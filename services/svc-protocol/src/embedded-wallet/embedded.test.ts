@@ -16,6 +16,8 @@ import {
 import { embeddedWalletKey, type EmbeddedWalletPasskey } from '@intafaced/contracts/protocol-embedded-wallet';
 import { createProtocolRouter, type ProtocolRouterDeps } from '../router.js';
 import { EmbeddedWalletRefusedError, MemoryEmbeddedWalletStore, createEmbeddedWallet, type EmbeddedWalletDeps } from './embedded.js';
+import { walletNodesFromSetting } from './node-read.js';
+import type { EmbeddedWalletRouterDeps } from './router.js';
 import {
   ProviderUnavailableError,
   TEST_PROVIDER_DISPLAY_NAME,
@@ -377,7 +379,7 @@ function signedIn(userId: string, region = 'DE') {
   });
 }
 const ZERO = '0x0000000000000000000000000000000000000000' as Address;
-function caller(embeddedWallet: EmbeddedWalletDeps | undefined, ctx = signedIn(ALICE)) {
+function caller(embeddedWallet: EmbeddedWalletRouterDeps | undefined, ctx = signedIn(ALICE)) {
   const routerDeps = {
     chain: { config: { chainId: 84532, factory: ZERO, implementation: ZERO }, isDeployed: async () => false },
     registry: { accountsOf: async () => [] },
@@ -389,6 +391,83 @@ function caller(embeddedWallet: EmbeddedWalletDeps | undefined, ctx = signedIn(A
   } as unknown as ProtocolRouterDeps;
   return createProtocolRouter(routerDeps).createCaller(ctx);
 }
+
+describe('#15498 embeddedWallet.read: a made wallet reads its own chain through our node', () => {
+  const NODE = 'https://node.example/421614';
+  const node = (answers: Record<string, unknown>) => {
+    const asked: Array<{ url: string; method: string; params: unknown[] }> = [];
+    const nodePost = async (url: string, body: string) => {
+      const { method, params } = JSON.parse(body) as { method: string; params: unknown[] };
+      asked.push({ url, method, params });
+      if (!(method in answers)) throw new Error('connection refused');
+      return answers[method];
+    };
+    return { asked, nodePost };
+  };
+  const made = async (d: EmbeddedWalletDeps) => {
+    await createEmbeddedWallet(d, { userId: ALICE, passkey: PASSKEY }, T0);
+    return d;
+  };
+  const nodes = () => ({ kind: 'set' as const, urls: new Map([[421614, NODE]]) });
+
+  it('answers the node’s own reading for the person’s made wallet, after checking the node is on that chain', async () => {
+    const n = node({ eth_chainId: { result: '0x66eee' }, eth_getBalance: { result: '0x2386f26fc10000' } });
+    const d = { ...(await made(deps({ kind: 'ready', adapter: fakeProvider().adapter }))), nodes, nodePost: n.nodePost };
+    const read = await caller(d).embeddedWallet.read({ chainId: 421614, method: 'eth_getBalance', params: [ADDRESS, 'latest'] });
+    expect(read).toEqual({ chainId: 421614, result: '0x2386f26fc10000', error: null });
+    expect(n.asked).toEqual([
+      { url: NODE, method: 'eth_chainId', params: [] },
+      { url: NODE, method: 'eth_getBalance', params: [ADDRESS, 'latest'] },
+    ]);
+    const reverted = node({ eth_chainId: { result: '0x66eee' }, eth_call: { error: { code: 3, message: 'execution reverted' } } });
+    const r = { ...d, nodePost: reverted.nodePost };
+    expect(
+      await caller(r).embeddedWallet.read({ chainId: 421614, method: 'eth_call', params: [{ to: ADDRESS, data: '0x' }, 'latest'] }),
+    ).toEqual({
+      chainId: 421614,
+      result: null,
+      error: { code: 3, message: 'execution reverted' },
+    });
+  });
+
+  it('planted faults: no node set, a chain with no node, no made wallet, a node on another chain or not answering, each refuse by code', async () => {
+    const code = (p: Promise<unknown>) =>
+      p.then(
+        () => 'answered',
+        (e: { cause?: { code?: string } }) => e.cause?.code,
+      );
+    const ask = { chainId: 421614, method: 'eth_getBalance' as const, params: [ADDRESS, 'latest'] };
+    const good = node({ eth_chainId: { result: '0x66eee' }, eth_getBalance: { result: '0x1' } });
+    const wallet = await made(deps({ kind: 'ready', adapter: fakeProvider().adapter }));
+    expect(await code(caller({ ...wallet, nodePost: good.nodePost }).embeddedWallet.read(ask))).toBe('wallet.node_unset');
+    expect(await code(caller({ ...wallet, nodes, nodePost: good.nodePost }).embeddedWallet.read({ ...ask, chainId: 1 }))).toBe(
+      'wallet.node_unset',
+    );
+    const none = deps({ kind: 'ready', adapter: fakeProvider().adapter });
+    expect(await code(caller({ ...none, nodes, nodePost: good.nodePost }).embeddedWallet.read(ask))).toBe('wallet.node_no_wallet');
+    const elsewhere = node({ eth_chainId: { result: '0x1' }, eth_getBalance: { result: '0x1' } });
+    expect(await code(caller({ ...wallet, nodes, nodePost: elsewhere.nodePost }).embeddedWallet.read(ask))).toBe('wallet.node_down');
+    expect(elsewhere.asked.map((a) => a.method)).toEqual(['eth_chainId']);
+    const silent = node({});
+    expect(await code(caller({ ...wallet, nodes, nodePost: silent.nodePost }).embeddedWallet.read(ask))).toBe('wallet.node_down');
+    expect(
+      await code(
+        caller({ ...wallet, nodes, nodePost: good.nodePost }).embeddedWallet.read({
+          ...ask,
+          method: 'eth_sendRawTransaction' as 'eth_call',
+        }),
+      ),
+    ).not.toBe('answered');
+  });
+
+  it('PROTOCOL_WALLET_NODE_URLS: blank is unset; a node by chain id is kept; anything else refuses to boot', () => {
+    expect(walletNodesFromSetting(undefined)).toEqual({ kind: 'unset' });
+    expect(walletNodesFromSetting('  ')).toEqual({ kind: 'unset' });
+    expect(walletNodesFromSetting(JSON.stringify({ 421614: NODE }))).toEqual({ kind: 'set', urls: new Map([[421614, NODE]]) });
+    for (const bad of ['{}', 'not json', '{"x":"https://a.example"}', '{"1":"not a url"}', '{"1":"ftp://a.example"}'])
+      expect(() => walletNodesFromSetting(bad)).toThrow(/PROTOCOL_WALLET_NODE_URLS/);
+  });
+});
 
 describe('embeddedWallet.* mounted', () => {
   const saved = { regions: process.env[SANCTIONS_REGIONS_ENV], source: process.env[SANCTIONS_SOURCE_ENV] };
