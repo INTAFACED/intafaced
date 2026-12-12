@@ -104,7 +104,7 @@ export function UptimeRow({
   return (
     <li className="app-uptrow" data-testid={testId} data-state={dataState}>
       <div className="app-uptrow__top">
-        <span className="app-uptrow__name">{name}</span>
+        <strong className="app-uptrow__name">{name}</strong>
         {state}
       </div>
       {sub !== undefined && <span className="app-uptrow__sub">{sub}</span>}
