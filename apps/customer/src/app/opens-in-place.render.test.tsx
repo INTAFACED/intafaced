@@ -72,6 +72,8 @@ describe('a deleted address opens its target in place (beta blueprint, issue 150
     ['/developers/downloads', 'Developers · INTAFACED'],
     ['/developers/permissions', 'Developers · INTAFACED'],
     ['/developers/idempotency', 'Developers · INTAFACED'],
+    ['/developers/changelog', 'Developers · INTAFACED'],
+    ['/developers/changelog/upcoming', 'Developers · INTAFACED'],
   ] as const) {
     // Catches: App redirecting a deleted address or drawing its old room instead of its target in place; App's routing is not typed against the room table and no other test renders these addresses.
     it(`${path} draws ${title} and keeps ${path} in the bar`, async () => {
@@ -131,6 +133,8 @@ describe('a deleted address opens its target in place (beta blueprint, issue 150
   for (const [path, heading, part] of [
     ['/developers/permissions', 'Permissions', 'developers-permissions'],
     ['/developers/idempotency', 'Idempotency', 'developers-idempotency'],
+    ['/developers/changelog', 'Changelog', 'developers-changelog'],
+    ['/developers/changelog/upcoming', 'Upcoming breaking changes', 'developers-upcoming'],
   ] as const) {
     // Catches: a folded API reference address (a refusal's docs link, an emailed link) opening Developers without its part, or with focus left at the top, so a developer never sees the table or rules the link was for.
     it(`${path} opens Developers at ${heading}, focus on its heading`, async () => {
