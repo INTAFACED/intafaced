@@ -73,6 +73,10 @@
   order: 3;
 }
 @media (max-width: 1023.98px) {
+  /* Drawn on a phone, the balance starts right under the search. */
+  :root .app-main--host .hm-app > .app-shell.app-scope {
+    padding-block-start: 0;
+  }
   /* The wallet's own name can be long: its key goes under the words, level with them. */
   .hm-app [data-testid='home-standing-connect'] .app-row {
     flex-wrap: wrap;
