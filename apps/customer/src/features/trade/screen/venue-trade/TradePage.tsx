@@ -29,7 +29,7 @@ import { venueConvertCopy } from '../convert/venue-convert-copy';
 import { useConvertApi } from '../convert/venue-conversion';
 import { DrawnIcon, SheetLines, SheetState } from '../sheet-parts';
 import { coinNameOf, venueTradeCopy, type TradeCopy } from './copy';
-import { inUnit, useStamp } from './figures';
+import { Grey, inUnit, pairName, useStamp } from './figures';
 import { cents, freeOf, inOrder, PAY, PERP_CASH, units } from './math';
 import { ACTIVITY_HREF, LinkedLegs } from './steps';
 import { futuresFree } from './use-move-to-spot';
@@ -296,8 +296,8 @@ function Orders({ rows, cancel }: { rows: readonly Placed[]; cancel: Cancel }) {
                 <Row
                   lead={<Icon name={o.side === 'buy' ? 'deposit' : 'withdraw'} />}
                   name={`${side(o)} ${amountWords(o, t)}`}
-                  sub={placedAt ? `${marketName(o.symbol)} · ${time(placedAt)}` : marketName(o.symbol)}
-                  note={press ? undefined : word(v, 'status', o.status)}
+                  sub={placedAt ? `${pairName(o.symbol)} · ${time(placedAt)}` : pairName(o.symbol)}
+                  note={press ? undefined : <Grey>{word(v, 'status', o.status)}</Grey>}
                   trailing={press ?? undefined}
                 />
               </li>
@@ -321,7 +321,7 @@ function Orders({ rows, cancel }: { rows: readonly Placed[]; cancel: Cancel }) {
             id: idOf(o),
             cells: {
               time: placedAt ? <span className="app-t2">{time(placedAt)}</span> : '—',
-              market: <TableMark mark={<Coin asset={o.symbol.split('-')[0] ?? o.symbol} />}>{marketName(o.symbol)}</TableMark>,
+              market: <TableMark mark={<Coin asset={o.symbol.split('-')[0] ?? o.symbol} />}>{pairName(o.symbol)}</TableMark>,
               side: side(o),
               amount: <span className="app-num">{amountWords(o, t)}</span>,
               filled: <span className="app-num">{num.exact(o.filled)}</span>,
@@ -512,7 +512,7 @@ function Conversions({ read, rows }: { read: { failure: unknown; reload: () => v
                   }
                   sub={<span data-cell="time">{time(c.filledAt ?? c.acceptedAt)}</span>}
                   value={<span data-cell="received">{inUnit(c.received.amount, c.received.asset)}</span>}
-                  note={vt(`state_${c.state}` as 'state_filled')}
+                  note={<Grey>{vt(`state_${c.state}` as 'state_filled')}</Grey>}
                   href={ACTIVITY_HREF}
                 />
                 {c.legs ? <LinkedLegs legs={c.legs} testId="cvt-recent-legs" /> : null}

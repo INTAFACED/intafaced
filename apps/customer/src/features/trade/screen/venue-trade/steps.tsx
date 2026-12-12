@@ -12,7 +12,7 @@ import { venueConvertCopy } from '../convert/venue-convert-copy';
 import { useConvertApi, type VenueConversion } from '../convert/venue-conversion';
 import { SheetLine, SheetLines, SheetNotice, type SheetLine as Line } from '../sheet-parts';
 import { venueTradeCopy, type TradeCopy } from './copy';
-import { CoinWords, HeroAmount, inUnit, Reference, useStamp } from './figures';
+import { CoinWords, Grey, HeroAmount, inUnit, Reference, useStamp } from './figures';
 import { cutTo, freeOf, netOf, over, PAY, units } from './math';
 import type { Trade } from './use-trade';
 
@@ -118,7 +118,7 @@ export function useReviewStep(trade: Trade, onWallet: () => void): StepParts {
                 sub={t(buying ? 'Buy on {market}' : 'Sell on {market}', { market: `${coin}/${marketName(quoteAsset)}` })}
                 name={<CoinWords asset={base} />}
                 value={num.exactPrice(q.bestPrice.price)}
-                note={t('per {coin}', { coin })}
+                note={<Grey>{t('per {coin}', { coin })}</Grey>}
               />
             </li>
           </Rows>

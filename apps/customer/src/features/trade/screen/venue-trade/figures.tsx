@@ -1,5 +1,6 @@
-import { useRef, useState } from 'react';
+import { useRef, useState, type ReactNode } from 'react';
 import { Amount, Icon, IconKey, ShortAddress } from '@intafaced/ui/app';
+import '@intafaced/ui/app/parts-wayin.css';
 import { marketName, num } from '../../../../data';
 import { useLifetime } from '../../../../shared/lifetime';
 import { usePreferences } from '../../../../shared/preferences';
@@ -9,6 +10,10 @@ import { PAY, placesOf } from './math';
 
 export const inUnit = (value: string, asset: string): string =>
   `${asset === PAY ? num.exactPrice(value) : num.exact(value)} ${marketName(asset)}`;
+
+export const pairName = (symbol: string): string => marketName(symbol).replace(/-(?!PERP$)/, '/');
+
+export const Grey = ({ children }: { children: ReactNode }) => <span className="app-t2">{children}</span>;
 
 export function CoinWords({ asset }: { asset: string }) {
   const { t } = venueTradeCopy.useCopy();

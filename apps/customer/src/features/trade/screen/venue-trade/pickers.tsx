@@ -6,7 +6,7 @@ import { readWalletFunds, useOwnerReader, usePolled } from '../../../protocol';
 import type { VenueUp } from '../../venue-api';
 import { ListRow, SheetLine } from '../sheet-parts';
 import { coinNameOf, venueTradeCopy } from './copy';
-import { Chosen } from './figures';
+import { Chosen, Grey } from './figures';
 import { cents, freeOf, inOrder, PAY, reachable, shownAmount } from './math';
 import type { Trade } from './use-trade';
 
@@ -111,7 +111,7 @@ export function Picker({
                 name={t('{asset} balance', { asset: PAY })}
                 sub={status.test ? t('Trading account test') : t('Trading account')}
                 value={cents(freeOf(balances, PAY))}
-                note={t('Available')}
+                note={<Grey>{t('Available')}</Grey>}
                 trailing={<Chosen />}
                 onPress={onPicked}
               />
@@ -151,15 +151,15 @@ export function Picker({
                   sub={kind === 'coin' ? (status.test ? t('Spot test') : t('Spot')) : limitOf(asset)}
                   value={value}
                   note={
-                    kind === 'from'
-                      ? partner
-                        ? t('In your bank account')
-                        : t('You have')
-                      : kind === 'to' && asset === PAY
-                        ? undefined
-                        : t('USDC each', {
-                            asset: kind === 'to' && trade.from !== PAY ? (trade.partner?.via ?? marketName(trade.from)) : PAY,
-                          })
+                    kind === 'to' && asset === PAY ? undefined : (
+                      <Grey>
+                        {kind === 'from'
+                          ? t(partner ? 'In your bank account' : 'You have')
+                          : t('USDC each', {
+                              asset: kind === 'to' && trade.from !== PAY ? (trade.partner?.via ?? marketName(trade.from)) : PAY,
+                            })}
+                      </Grey>
+                    )
                   }
                   trailing={asset === chosen ? <Chosen /> : undefined}
                   onPress={() => pick(asset)}
@@ -205,7 +205,7 @@ function MoneyIn({ owner, status, onDeposit }: { owner: string; status: VenueUp;
             name={t('Your wallet')}
             sub={t('Deposit to trading')}
             value={cents(held)}
-            note={PAY}
+            note={<Grey>{PAY}</Grey>}
             onPress={onDeposit}
             chevron
           />

@@ -1036,9 +1036,6 @@
 .app-tradesheet .app-sheet__body > .app-seg {
   margin-inline: 0;
 }
-.app-tradesheet .app-seg button {
-  text-align: center;
-}
 .app-tradesheet__flow {
   display: flex;
   flex-direction: column;
@@ -1056,6 +1053,20 @@ dialog.app-sheet {
 }
 dialog.app-sheet:not([open]) {
   display: none;
+}
+/* a dialog shrinks to its words by itself; on a phone the sheet reaches both sides and the foot of the screen */
+@media (max-width: 1023.98px) {
+  dialog.app-tradesheet--dialog {
+    inline-size: auto;
+    block-size: auto;
+    max-block-size: none;
+  }
+}
+.app-tradesheet--dialog .app-door {
+  justify-self: center;
+}
+.app-tradesheet--dialog .app-only-l:has(> .app-door) {
+  text-align: center;
 }
 dialog.app-sheet::backdrop {
   background: var(--app-veil);
@@ -1120,6 +1131,11 @@ dialog.app-sheet::backdrop {
 .app-sheet .app-seg button:focus-visible {
   outline: var(--app-focus-ring);
   outline-offset: var(--app-focus-gap);
+}
+/* the amount shows its caret, as drawn, and no ring */
+.app-tradeentry .app-field__in:focus-visible {
+  outline: none;
+  caret-color: var(--app-text-1);
 }
 
 /* a list inside a row (Pay with): the system's choice field at the row's height */

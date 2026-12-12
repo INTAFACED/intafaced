@@ -349,7 +349,7 @@ test(`${J} #2 types a TEST amount below the minimum or above the balance: "Too s
   await card(page).getByRole('button', { name: 'Deposit USDC', exact: true }).click();
   const deposit = page.getByRole('dialog', { name: 'Move money', exact: true });
   await expect(deposit).toBeVisible();
-  await expect(deposit.getByRole('button', { name: 'Deposit', exact: true })).toHaveAttribute('aria-pressed', 'true');
+  await expect(deposit.getByRole('tab', { name: 'Deposit', exact: true })).toHaveAttribute('aria-selected', 'true');
 
   expect(sent, 'no price was asked for and nothing was sent').toEqual([]);
 });

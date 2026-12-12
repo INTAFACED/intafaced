@@ -222,6 +222,10 @@ export function seededAccount(calls, { now, venueId }) {
       const recorded = calls[`GET /api/v1/venue/best-prices?symbol=${u.searchParams.get('symbol')}`];
       return recorded?.json ? { ...recorded, json: { ...recorded.json, slippageCapBps: { known: true, value: '50' } } } : recorded;
     },
+    '/api/v1/venue/status': {
+      ...calls['GET /api/v1/venue/status'],
+      json: { ...calls['GET /api/v1/venue/status']?.json, cancelsPerAction: 20 },
+    },
     '/api/v1/venue/convert/history': { status: 200, json: { conversions, asOf: at(0) } },
     '/api/v1/venue/session': (u) => ({
       status: 200,

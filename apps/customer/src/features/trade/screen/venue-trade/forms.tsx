@@ -23,7 +23,7 @@ import { venueConvertCopy } from '../convert/venue-convert-copy';
 import { typedDecimal } from '../kit-parts';
 import { AmountEntry, AmountPad, DrawnIcon, PickRow, QuickKeys, SheetLines, SheetNotice } from '../sheet-parts';
 import { venueTradeCopy, type TradeCopy } from './copy';
-import { CoinWords, inUnit } from './figures';
+import { CoinWords, Grey, inUnit } from './figures';
 import { cents, PAY, shownAmount, units } from './math';
 import type { Trade } from './use-trade';
 
@@ -298,7 +298,7 @@ export function useBuySellForm(trade: Trade, open: OpenStep, onDeposit: () => vo
               sub={buying ? t('Pay with') : t('Receive in')}
               name={t('{asset} balance', { asset: PAY })}
               value={cents(usdc)}
-              note={t('Available')}
+              note={<Grey>{t('Available')}</Grey>}
               testId="pay-row"
               onPress={() => open('pay')}
               chevron
@@ -410,7 +410,7 @@ export function useConvertForm(trade: Trade, open: OpenStep, onDeposit: () => vo
               end={
                 <span data-testid="cvt-available">
                   <span className="app-row__value app-num">{shownAmount(trade.free, from)}</span>{' '}
-                  <span className="app-row__note">{partner ? t('In your bank account') : t('Available')}</span>
+                  <span className="app-row__note app-t2">{partner ? t('In your bank account') : t('Available')}</span>
                 </span>
               }
               label={t('Change the From asset')}
@@ -440,7 +440,7 @@ export function useConvertForm(trade: Trade, open: OpenStep, onDeposit: () => vo
                         ? '—'
                         : num.price(ownPrice)}
                   </span>
-                  <span className="app-row__note">
+                  <span className="app-row__note app-t2">
                     {trade.getAbout !== null || ownPrice === null ? marketName(to) : t('USDC each', { asset: quoteAsset })}
                   </span>
                 </>
