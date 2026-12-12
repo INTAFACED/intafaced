@@ -214,6 +214,16 @@ fn answer(ctx: &Ctx<'_>, d: &Deps<'_>) -> Result<Json, OwnError> {
                 ("deleted", Json::Bool(true)),
             ]))
         }
+        "own.pause" | "own.resume" => {
+            let pool = pool_of(d.store)?;
+            let agent = store::get(pool, user, text(input, "id"))?;
+            let status = if ctx.call.path == "own.pause" {
+                test_runs::pause(pool, user, &agent.id)?
+            } else {
+                test_runs::resume(pool, user, &agent.id)?
+            };
+            Ok(Json::obj([("status", Json::str(status))]))
+        }
         "own.status" => {
             let pool = pool_of(d.store)?;
             let agent = store::get(pool, user, text(input, "id"))?;

@@ -145,7 +145,47 @@ export interface OwnAgentOrderView {
   readonly refusal: VenueRefusal | null;
   readonly replayed: boolean;
   readonly test: boolean;
+  /** When the agent asked for it: the allowance draw's own time, kept by us, never the venue's. */
+  readonly placedAt: Date;
 }
+
+/** One day of an agent's realised profit and loss, from the venue's fills of the orders it placed. */
+export interface OwnAgentPnlDay {
+  readonly day: string;
+  readonly realised: Amount;
+}
+
+/** The fill that made or lost the most, as the venue reported it. */
+export interface OwnAgentPnlFill {
+  readonly symbol: string;
+  readonly side: 'buy' | 'sell';
+  readonly amount: Amount;
+  readonly price: Amount;
+  readonly realised: Amount;
+  readonly filledAt: Date;
+}
+
+/**
+ * What one agent made or lost: realised profit and loss on the venue's fills of the orders it placed (each order's
+ * client id, matched to the venue's fill), in its allowance's asset, for the last PNL_DAYS UTC days. The venue is the
+ * source; a fill with no realised figure (an opening fill) counts as nothing. Nothing is estimated or marked.
+ */
+export interface OwnAgentPnlView {
+  readonly asset: string | null;
+  readonly days: readonly OwnAgentPnlDay[];
+  readonly today: Amount;
+  readonly week: Amount;
+  readonly total: Amount;
+  readonly fills: number;
+  readonly best: OwnAgentPnlFill | null;
+  readonly worst: OwnAgentPnlFill | null;
+  readonly asOf: Date;
+  readonly test: boolean;
+}
+
+export const PNL_DAYS = 30;
+const DAY_MS = 86_400_000;
+const utcDay = (at: Date) => at.toISOString().slice(0, 10);
 
 function fail(code: OwnAgentTradingCode, message: string, status: number, detail: Record<string, unknown> = {}): never {
   throw new OwnAgentTradingError(code, message, status, detail);
@@ -855,6 +895,81 @@ export class OwnAgentTrading {
       order,
       refusal,
       replayed,
+      test: isTestVenue(venue.venue),
+      placedAt: d.createdAt,
+    };
+  }
+
+  async pnl(principal: Principal, agentIdRaw: string): Promise<OwnAgentPnlView> {
+    assertPerson(principal);
+    const agentId = uuid(agentIdRaw, 'agentId');
+    const venue = await this.venue();
+    const now = this.deps.now();
+    const todayStart = Date.parse(`${utcDay(now)}T00:00:00Z`);
+    const since = new Date(todayStart - (PNL_DAYS - 1) * DAY_MS);
+    const weekFrom = todayStart - 6 * DAY_MS;
+    const allowances = await this.deps.store.listForAgent(principal.userId, agentId);
+    const asset = allowances[0]?.asset ?? null;
+    const ours = new Set<string>();
+    const accounts = new Map<string, AllowanceRecord>();
+    for (const a of allowances) {
+      if (a.asset !== asset) continue;
+      accounts.set(`${a.venueId}|${a.owner}|${a.subAccount}`, a);
+      for (const d of await this.deps.store.draws(a.userId, a.allowanceId)) {
+        const key = ownAgentOrderKey(agentId, d.orderId);
+        const stored = await this.deps.door.stored(principal, key);
+        if (!stored?.signature) continue;
+        const read = await this.deps.door.orderByKey(principal, key);
+        if (read.venueClientOrderId) ours.add(read.venueClientOrderId);
+      }
+    }
+    const byDay = new Map<string, Amount>();
+    for (let i = 0; i < PNL_DAYS; i++) byDay.set(utcDay(new Date(since.getTime() + i * DAY_MS)), ZERO);
+    let today: Amount = ZERO;
+    let week: Amount = ZERO;
+    let total: Amount = ZERO;
+    let fills = 0;
+    let best: OwnAgentPnlFill | null = null;
+    let worst: OwnAgentPnlFill | null = null;
+    let asOf = now;
+    if (ours.size > 0 && asset !== null) {
+      const quoteOf = new Map<string, string>();
+      for (const m of (await venue.markets(null)).value) quoteOf.set(m.symbol, m.quoteAsset);
+      for (const a of accounts.values()) {
+        const read = await venue.fills(this.sub(a), since);
+        if (read.asOf < asOf) asOf = read.asOf;
+        for (const f of read.value) {
+          if (f.realisedPnl === null || f.venueClientOrderId === null || !ours.has(f.venueClientOrderId)) continue;
+          if (f.filledAt < since || f.filledAt > now || quoteOf.get(f.symbol) !== asset) continue;
+          const day = utcDay(f.filledAt);
+          byDay.set(day, add(byDay.get(day) ?? ZERO, f.realisedPnl));
+          total = add(total, f.realisedPnl);
+          if (f.filledAt.getTime() >= weekFrom) week = add(week, f.realisedPnl);
+          if (f.filledAt.getTime() >= todayStart) today = add(today, f.realisedPnl);
+          fills++;
+          const fill: OwnAgentPnlFill = {
+            symbol: f.symbol,
+            side: f.side,
+            amount: f.amount,
+            price: f.price,
+            realised: f.realisedPnl,
+            filledAt: f.filledAt,
+          };
+          if (compare(f.realisedPnl, ZERO) > 0 && (!best || compare(f.realisedPnl, best.realised) > 0)) best = fill;
+          if (compare(f.realisedPnl, ZERO) < 0 && (!worst || compare(f.realisedPnl, worst.realised) < 0)) worst = fill;
+        }
+      }
+    }
+    return {
+      asset,
+      days: [...byDay].map(([day, realised]) => ({ day, realised })),
+      today,
+      week,
+      total,
+      fills,
+      best,
+      worst,
+      asOf,
       test: isTestVenue(venue.venue),
     };
   }

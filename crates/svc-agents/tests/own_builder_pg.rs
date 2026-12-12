@@ -812,3 +812,60 @@ fn saves_ask_before_for_the_comment_tool_refuses_acting_without_asking_on_it_and
         Json::Array(vec![saved])
     );
 }
+
+#[test]
+fn the_owner_pauses_their_agent_its_venue_policy_door_refuses_it_and_a_resume_turns_it_back_on() {
+    let db = db_or_skip!();
+    let d = door(&db, Own::unwired());
+    let me = person(USER);
+    let id = s(
+        &data(&create(&d, &me, "service-starter", "picker:pause")),
+        "id",
+    );
+    let status = |who: &[(String, String)]| {
+        query(
+            &d,
+            "own.status",
+            &obj(&[("id", Json::str(id.clone()))]),
+            who,
+        )
+    };
+    let switch = |path: &str, who: &[(String, String)]| {
+        mutate(&d, path, &obj(&[("id", Json::str(id.clone()))]), who)
+    };
+    let check = || {
+        query(
+            &d,
+            "own.policy.check",
+            &obj(&[
+                ("id", Json::str(id.clone())),
+                ("action", Json::str("place_order")),
+                ("account", Json::str("main")),
+            ]),
+            &me,
+        )
+    };
+    assert_eq!(s(&data(&status(&me)), "status"), "active");
+    let before = check();
+    assert_ne!(
+        refused_or_none(&before),
+        Some("agents.agent.disabled".to_owned())
+    );
+    assert_eq!(s(&data(&switch("own.pause", &me)), "status"), "paused");
+    assert_eq!(s(&data(&switch("own.pause", &me)), "status"), "paused");
+    assert_eq!(s(&data(&status(&me)), "status"), "paused");
+    assert_eq!(refused(&check()).1, "agents.agent.disabled");
+    let other = person(OTHER);
+    assert_eq!(
+        refused(&switch("own.resume", &other)).1,
+        "agents.own.not_found"
+    );
+    assert_eq!(s(&data(&status(&me)), "status"), "paused");
+    assert_eq!(s(&data(&switch("own.resume", &me)), "status"), "active");
+    assert_eq!(s(&data(&switch("own.resume", &me)), "status"), "active");
+    assert_eq!(refused_or_none(&check()), refused_or_none(&before));
+}
+
+fn refused_or_none(answer: &(u16, Json)) -> Option<String> {
+    (answer.0 != 200).then(|| refused(answer).1)
+}

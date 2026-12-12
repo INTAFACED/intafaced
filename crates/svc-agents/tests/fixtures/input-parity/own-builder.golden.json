@@ -655,6 +655,8 @@
     ["own.save", [81, ["id"], "\"100\""], 7],
     ["own.save", [81, ["id"], "\"1\""], 7],
     ["own.save", "{\"id\":7,\"name\":\"\",\"instructions\":\"\",\"tools\":[\"\"],\"perSessionCap\":null}", 259],
+    ["own.pause", "{\"id\":\" \"}", 7],
+    ["own.resume", "{\"id\":\" \"}", 7],
     ["own.status", "{\"id\":\" \"}", 7],
     ["own.testApprove", null, 1],
     ["own.testApprove", "null", 2],

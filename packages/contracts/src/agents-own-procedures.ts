@@ -68,7 +68,7 @@ import {
   ownAgentDryRunStartSchema,
 } from './agents-own.js';
 import { ownAgentUsageLimitsInputSchema, ownAgentUsageLimitsSchema } from './agents-usage-limits.js';
-import { idInput, ownBackgroundRunSchema } from './agents-call-schemas.js';
+import { idInput, ownAgentStatusSchema, ownBackgroundRunSchema } from './agents-call-schemas.js';
 
 const base = { service: 'svc-agents', module: 'agents', transport: 'trpc' } as const;
 
@@ -252,7 +252,40 @@ export const AGENTS_OWN_STATUS = defineProcedure({
   access: { caller: 'scope', scope: 'agents:read', module: 'agents', person: true },
   refusals: {},
   input: idInput,
-  output: z.object({ status: z.enum(['active', 'quarantined', 'disabled_by_kind']) }),
+  output: ownAgentStatusSchema,
+  samples: [
+    { verdict: 'accept', input: { id: 'USDC' } },
+    { verdict: 'refuse', input: 42 },
+  ],
+});
+
+/** The owner pauses their own agent: no run, session, tool call or venue order of it starts until they resume it; a
+ *  call in flight finishes. Staff's quarantine and a kind switch still win over a resume. Twice is one pause. */
+export const AGENTS_OWN_PAUSE = defineProcedure({
+  ...base,
+  name: 'agents.own.pause',
+  kind: 'mutation',
+  path: 'own.pause',
+  access: { caller: 'scope', scope: 'agents:read', module: 'agents', person: true },
+  refusals: {},
+  input: idInput,
+  output: ownAgentStatusSchema,
+  samples: [
+    { verdict: 'accept', input: { id: 'USDC' } },
+    { verdict: 'refuse', input: 42 },
+  ],
+});
+
+/** The owner resumes their own paused agent. Twice, or on an agent not paused, answers its status unchanged. */
+export const AGENTS_OWN_RESUME = defineProcedure({
+  ...base,
+  name: 'agents.own.resume',
+  kind: 'mutation',
+  path: 'own.resume',
+  access: { caller: 'scope', scope: 'agents:read', module: 'agents', person: true },
+  refusals: {},
+  input: idInput,
+  output: ownAgentStatusSchema,
   samples: [
     { verdict: 'accept', input: { id: 'USDC' } },
     { verdict: 'refuse', input: 42 },

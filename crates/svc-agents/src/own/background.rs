@@ -16,6 +16,8 @@ pub struct Settings {
 fn stop_code(switch: &str) -> &'static str {
     if switch == "quarantined" {
         "agents.agent.quarantined"
+    } else if switch == "paused" {
+        "agents.agent.paused"
     } else {
         "agents.agent.disabled_by_kind"
     }

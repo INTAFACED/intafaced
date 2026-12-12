@@ -151,6 +151,12 @@ fn answer(ctx: &Ctx<'_>, d: &Deps<'_>) -> Result<Json, OwnError> {
             };
             let pool = pool_of(d.store)?;
             let agent = store::get(pool, user, id)?;
+            // A paused, quarantined or switched-off agent places no venue order (intafaced#15412).
+            if super::super::test_runs::own_agent_switch(pool, &agent.id)? != "active" {
+                return Err(
+                    TrpcError::plain("FORBIDDEN", super::super::test_runs::AGENT_DISABLED).into(),
+                );
+            }
             let account = text(input, "account");
             crate::own::access::assert_allows(pool, user, &agent.id, account, ctx.now)?;
             Ok(

@@ -29,6 +29,31 @@ pub fn own_agent_switch(pool: &Pool, agent_id: &str) -> Result<&'static str, Own
     })?)
 }
 
+/// The owner pauses their own agent: one row, so twice is one pause. Answers the agent's switch after it.
+pub fn pause(pool: &Pool, owner_id: &str, agent_id: &str) -> Result<&'static str, OwnError> {
+    db::with_client(pool, |c| {
+        c.execute(
+            "INSERT INTO agents.own_agent_pauses (agent_id, owner_id) VALUES ($1::text::uuid, $2::text)
+             ON CONFLICT (agent_id) DO NOTHING",
+            &[&agent_id, &owner_id],
+        )?;
+        Ok(())
+    })?;
+    own_agent_switch(pool, agent_id)
+}
+
+/// The owner resumes their own agent; on one not paused it changes nothing. Staff's quarantine still holds.
+pub fn resume(pool: &Pool, owner_id: &str, agent_id: &str) -> Result<&'static str, OwnError> {
+    db::with_client(pool, |c| {
+        c.execute(
+            "DELETE FROM agents.own_agent_pauses WHERE agent_id = $1::text::uuid AND owner_id = $2::text",
+            &[&agent_id, &owner_id],
+        )?;
+        Ok(())
+    })?;
+    own_agent_switch(pool, agent_id)
+}
+
 pub(crate) fn caps_set(pool: &Pool, owner_id: &str, agent_id: &str) -> Result<bool, OwnError> {
     if !is_uuid(agent_id) {
         return Ok(false);

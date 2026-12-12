@@ -14,6 +14,7 @@ import {
   type PreparedVenueAction,
   type UserVenue,
   type UserVenueAccount,
+  type UserVenueFill,
   type VenueIntent,
 } from '@intafaced/venue-contracts';
 import { startTestVenueServer, type TestVenueSimulator, type TestVenueTypedData } from '@intafaced/venue-sim';
@@ -22,7 +23,14 @@ import { HttpUserVenue } from './http-user-venue.js';
 import { InMemoryAllowanceStore } from './own-agent-allowance-store.js';
 import { FixedOwnAgentPolicy } from './own-agent-policy-client.js';
 import { attachOwnAgentTradingRoutes } from './own-agent-trading-rest.js';
-import { OwnAgentTrading, allowanceApproveKey, allowanceRevokeKey, ownAgentOrderKey, type AllowanceView } from './own-agent-trading.js';
+import {
+  OwnAgentTrading,
+  PNL_DAYS,
+  allowanceApproveKey,
+  allowanceRevokeKey,
+  ownAgentOrderKey,
+  type AllowanceView,
+} from './own-agent-trading.js';
 import { InMemoryPreparedActionStore } from './prepared-action-store.js';
 import { UserVenueDoor } from './user-venue-door.js';
 import { listedTestStore } from './venue-listing-store.js';
@@ -105,6 +113,8 @@ describe("a person's own agent trading their venue sub-account under an allowanc
   let freeze: MemoryFreezeRead;
   let policy: FixedOwnAgentPolicy;
   let submitFault: 'none' | 'lost_after_send' = 'none';
+  /** TEST: the venue's fills as the P&L read gets them: each given a realised figure, plus one fill not ours. */
+  let fillsAs: ((fills: readonly UserVenueFill[]) => readonly UserVenueFill[]) | null = null;
   let subA: UserVenueAccount;
   let subB: UserVenueAccount;
 
@@ -130,6 +140,13 @@ describe("a person's own agent trading their venue sub-account under an allowanc
                 if (fault === 'lost_after_send')
                   throw new VenueRefusalError({ venueId: target.venue.id, code: 'venue_down', detail: 'TEST: the answer was lost' });
                 return answer;
+              };
+            }
+            if (prop === 'fills' && fillsAs) {
+              const shape = fillsAs;
+              return async (...args: Parameters<UserVenue['fills']>) => {
+                const read = await target.fills(...args);
+                return { ...read, value: shape(read.value) };
               };
             }
             const v = Reflect.get(target, prop, receiver);
@@ -173,6 +190,7 @@ describe("a person's own agent trading their venue sub-account under an allowanc
     });
     build();
     submitFault = 'none';
+    fillsAs = null;
   });
 
   const grant = (allowanceId: string, amount: string | undefined = '20', period = 'week', subAccount = subA.subAccount) =>
@@ -406,6 +424,31 @@ describe("a person's own agent trading their venue sub-account under an allowanc
     expect((await sim.agents(subA)).value.map((x) => x.address.toLowerCase())).not.toContain(v.agentAddress);
     const orders = await trading.orders(person, AGENT);
     expect(orders.map((o) => [o.orderId, o.state])).toEqual([[first.orderId, 'accepted']]);
+  });
+
+  it("J-agents-08: an order keeps when it was placed; the agent's P&L sums the venue's realised figure on its own orders' fills only", async () => {
+    await active();
+    const before = Date.now();
+    const placed = await trading.place(person, AGENT, buy(uuid('0e')));
+    expect(placed.placedAt.getTime()).toBeGreaterThanOrEqual(before - 1000);
+    const [listed] = await trading.orders(person, AGENT);
+    expect(listed!.placedAt.getTime()).toBe(placed.placedAt.getTime());
+    const empty = await trading.pnl(person, AGENT);
+    expect(empty).toMatchObject({ asset: 'USDC', fills: 0, total: a('0'), best: null, worst: null, test: true });
+    expect(empty.days).toHaveLength(PNL_DAYS);
+    fillsAs = (fills) => [
+      ...fills.map((f) => ({ ...f, realisedPnl: a('1.25') })),
+      { ...fills[0]!, fillId: 'TEST-not-ours', venueClientOrderId: 'TEST-someone-else', realisedPnl: a('-9') },
+      { ...fills[0]!, fillId: 'TEST-no-client-id', venueClientOrderId: null, realisedPnl: a('-9') },
+    ];
+    const read = await trading.pnl(person, AGENT);
+    const mine = (await sim.fills(subA, new Date(0))).value.length;
+    expect(mine).toBeGreaterThan(0);
+    const total = mul(a('1.25'), a(String(mine)), 'floor');
+    expect(read).toMatchObject({ asset: 'USDC', fills: mine, total, week: total, today: total, worst: null });
+    expect(read.best).toMatchObject({ symbol: 'BTC-USDC', side: 'buy', realised: a('1.25') });
+    expect(read.days.at(-1)).toEqual({ day: new Date().toISOString().slice(0, 10), realised: total });
+    await expect(trading.pnl(person, uuid('ff'))).resolves.toMatchObject({ asset: null, fills: 0, total: a('0') });
   });
 
   it('J-wallet-13 #1: the event revokes every live allowance of that person at once, none of another, and twice is one revoke', async () => {
