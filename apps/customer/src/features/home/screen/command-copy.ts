@@ -75,7 +75,7 @@ const messages = {
   'Step label deposit': 'Funded',
   'Step label trade': 'First trade',
   'Step label alert': 'Price alert',
-  'All {count} markets': 'All {count} markets',
+  'All {count} markets': { one: '{count} market', other: 'All {count} markets' },
   'Net worth wallet venue': 'Net worth, wallet and venue',
   'Wallet {value}': 'Wallet {value}',
   'Venue {value}': 'Venue {value}',

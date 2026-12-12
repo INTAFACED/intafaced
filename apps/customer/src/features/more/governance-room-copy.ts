@@ -34,7 +34,7 @@ const en = {
   grant: 'Grant',
   search: 'Search proposals',
   proposals: 'Proposals',
-  count: '{count} proposals shown, newest first (up to {limit})',
+  count: { one: '{count} proposal shown, newest first (up to {limit})', other: '{count} proposals shown, newest first (up to {limit})' },
   emptyAll: 'No proposals yet',
   emptyFiltered: 'No proposals match these filters',
   hTitle: 'Proposal',
