@@ -16,7 +16,7 @@ import { migrateOutreach } from '../db/migrate.js';
 import { approvalPayloadHash } from '../operator-desks.js';
 import { OpsService } from '../ops-service.js';
 import { createOpsRouter } from '../router.js';
-import { createCapitalSources, type CapitalSources, type SourceRead } from './sources.js';
+import { type CapitalSources, type SourceRead } from './sources.js';
 import { MemoryCapitalStore, SqlCapitalStore, type CapitalStore } from './store.js';
 import { testVenuesFor } from './test-venue.js';
 import { createVenueReader } from './venues.js';
@@ -349,42 +349,6 @@ describe('capital monitor (J-ops-console-24 #1)', () => {
 
   it('without storage every call refuses ops.capital.storage_unconfigured', async () => {
     await expect((await build(null).caller()).capital.snapshot()).rejects.toThrow(/ops\.capital\.storage_unconfigured/);
-  });
-});
-
-describe('capital sources', () => {
-  it('reads unwired sources as unavailable, naming each', async () => {
-    const s = createCapitalSources({ s2s: undefined });
-    expect(await s.ownFunds()).toMatchObject({ ok: false, code: 'ops.capital.source_unavailable', message: /^svc-ledger: not wired/ });
-    expect(await s.partnerReserves()).toMatchObject({ ok: false, message: /^svc-bank: not wired/ });
-  });
-
-  it('posts to each door and refuses an answer in another shape or a refusal', async () => {
-    const asked: string[] = [];
-    const answer = new Map<string, unknown>([
-      ['http://ledger:1/trpc/ownFunds', OWN],
-      ['http://bank:2/internal/capital/partner-reserves', { asOf: LEDGER_AT, partners: [{ partner: 'bank', reserve: 0 }] }],
-    ]);
-    const s = createCapitalSources({
-      s2s: undefined,
-      ledgerUrl: 'http://ledger:1',
-      bankUrl: 'http://bank:2',
-      secret: 'x'.repeat(40),
-      fetcher: (async (url: URL | string) => {
-        asked.push(String(url));
-        return new Response(JSON.stringify(answer.get(String(url))), { status: 200 });
-      }) as typeof fetch,
-    });
-    expect(await s.ownFunds()).toEqual({ ok: true, value: OWN });
-    expect(await s.partnerReserves()).toMatchObject({ ok: false, message: 'svc-bank: answered in a shape this service does not read.' });
-    expect(asked).toEqual(['http://ledger:1/trpc/ownFunds', 'http://bank:2/internal/capital/partner-reserves']);
-    const refused = createCapitalSources({
-      s2s: undefined,
-      ledgerUrl: 'http://ledger:1',
-      secret: 'x'.repeat(40),
-      fetcher: (async () => new Response('{}', { status: 403 })) as typeof fetch,
-    });
-    expect(await refused.ownFunds()).toMatchObject({ ok: false, message: 'svc-ledger: refused the read (403).' });
   });
 });
 

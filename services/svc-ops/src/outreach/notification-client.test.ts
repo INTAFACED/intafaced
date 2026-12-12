@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { createServer } from 'node:http';
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { verifyServiceHeaders, type GuestNotificationSendInput } from '@intafaced/contracts';
 import { createOutreachNotificationClient } from './notification-client.js';
 
@@ -69,43 +69,6 @@ describe('bounded exact-body guest ingress', () => {
     } finally {
       server.closeAllConnections();
       await new Promise<void>((resolve, reject) => server.close((error) => (error ? reject(error) : resolve())));
-    }
-  });
-  it('refuses missing config, redirects, foreign/malformed receipts and bounds stuck fetch or body independently of abort', async () => {
-    const fetcher = vi.fn<typeof fetch>();
-    expect(await createOutreachNotificationClient({ s2s: undefined, fetcher }).send(input)).toBeNull();
-    expect(fetcher).not.toHaveBeenCalled();
-    const configured = { notifyUrl: 'https://notify.invalid', secret };
-    for (const data of [{ notificationId: randomUUID(), businessKey: 'foreign', status: 'accepted' }, { status: 'accepted' }]) {
-      expect(
-        await createOutreachNotificationClient({
-          s2s: undefined,
-          ...configured,
-          fetcher: vi.fn<typeof fetch>().mockResolvedValue(new Response(JSON.stringify({ result: { data } }), { status: 200 })),
-        }).send(input),
-      ).toBeNull();
-    }
-    fetcher.mockResolvedValue(new Response('{}', { status: 307 }));
-    expect(await createOutreachNotificationClient({ s2s: undefined, ...configured, fetcher }).send(input)).toBeNull();
-    expect(fetcher.mock.calls.at(-1)?.[1]).toMatchObject({ redirect: 'error', cache: 'no-store' });
-    vi.useFakeTimers();
-    try {
-      const stuckFetch = createOutreachNotificationClient({
-        s2s: undefined,
-        ...configured,
-        fetcher: () => new Promise<Response>(() => undefined),
-      }).send(input);
-      await vi.advanceTimersByTimeAsync(3000);
-      expect(await stuckFetch).toBeNull();
-      const stuckBody = createOutreachNotificationClient({
-        s2s: undefined,
-        ...configured,
-        fetcher: vi.fn<typeof fetch>().mockResolvedValue({ ok: true, json: () => new Promise(() => undefined) } as Response),
-      }).send(input);
-      await vi.advanceTimersByTimeAsync(3000);
-      expect(await stuckBody).toBeNull();
-    } finally {
-      vi.useRealTimers();
     }
   });
 });

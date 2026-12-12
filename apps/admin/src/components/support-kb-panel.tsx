@@ -34,7 +34,7 @@ const KB_AUDIENCE_WORDS: Record<SupportKbAudience, string> = {
 
 const kbAudienceOf = (a: SupportKbArticle): SupportKbAudience => a.audience ?? 'public';
 
-export function kbPublishRequest(form: KbForm): SupportActionRequest | null {
+function kbPublishRequest(form: KbForm): SupportActionRequest | null {
   const base = form.baseRevision.trim() === '' ? NaN : Number(form.baseRevision);
   const tags = form.tags
     .split(',')
@@ -53,7 +53,7 @@ export function kbPublishRequest(form: KbForm): SupportActionRequest | null {
   };
 }
 
-export function kbPublishWhy(form: KbForm, busy: boolean): string | null {
+function kbPublishWhy(form: KbForm, busy: boolean): string | null {
   if (busy) return 'A step is already in progress.';
   if (!form.id.trim()) return 'Give the article an id.';
   if (!form.titleKey.trim() || !form.bodyKey.trim()) return 'Give both the title key and the body key.';

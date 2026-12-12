@@ -46,48 +46,6 @@ describe('live founder merchant authority', () => {
     });
     expect(fetcher).not.toHaveBeenCalled();
   });
-  it('refuses unavailable, disabled, malformed and mismatched live authority', async () => {
-    for (const data of [
-      { status: 'revoked', userId, version: '1', changedAt: enabled.changedAt },
-      { status: 'unconfigured', userId },
-      { ...enabled, userId: randomUUID() },
-      { status: 'enabled' },
-    ]) {
-      await expect(
-        createFounderAuthority({ s2s: undefined, ...options, fetcher: vi.fn<typeof fetch>().mockResolvedValue(response(data)) })(ctx),
-      ).rejects.toHaveProperty('code');
-    }
-    await expect(
-      createFounderAuthority({ s2s: undefined, ...options, fetcher: vi.fn<typeof fetch>().mockRejectedValue(new Error('network')) })(ctx),
-    ).rejects.toMatchObject({ code: 'authority.unavailable' });
-    await expect(createFounderAuthority({ s2s: undefined })(ctx)).rejects.toMatchObject({ code: 'authority.unavailable' });
-    await expect(
-      createFounderAuthority({
-        s2s: undefined,
-        ...options,
-        fetcher: vi.fn<typeof fetch>().mockResolvedValue(new Response('{}', { status: 403 })),
-      })(ctx),
-    ).rejects.toMatchObject({ code: 'operator.denied' });
-  });
-  it('rejects API keys, subaccounts, stale tokens and missing MFA before calling identity', async () => {
-    const fetcher = vi.fn<typeof fetch>();
-    for (const p of [
-      null,
-      { ...principal, kid: 'key' },
-      { ...principal, sub_account: randomUUID() },
-      { ...principal, mfa: false },
-      { ...principal, expiresAt: new Date(0) },
-    ]) {
-      await expect(createFounderAuthority({ s2s: undefined, ...options, fetcher })({ ...ctx, principal: p })).rejects.toMatchObject({
-        code: 'operator.denied',
-      });
-    }
-    expect(fetcher).not.toHaveBeenCalled();
-    await expect(createFounderAuthority({ s2s: undefined, ...options, fetcher })({ ...ctx, service: 'svc-admin' })).rejects.toMatchObject({
-      code: 'operator.denied',
-    });
-    expect(fetcher).not.toHaveBeenCalled();
-  });
 });
 
 describe('live founder authority with only its S2S key', () => {

@@ -61,8 +61,6 @@ import type { Severity } from './store.js';
 const QUANT_FILL_KIND = 'quant.fill';
 import { notifyEventConsumerCount } from './event-wiring-matrix.js';
 
-export { notifyEventConsumerCount };
-
 export interface PendingConsumer {
   readonly event: EventName;
   readonly subject: string;

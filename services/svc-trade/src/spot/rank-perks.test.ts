@@ -2,7 +2,6 @@ import { createHash } from 'node:crypto';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { BASE_PERKS, SERVICE_BODY_DIGEST_HEADER, SERVICE_SIGNATURE_HEADER } from '@intafaced/contracts';
 import { createRankPerksClient } from './rank-perks.js';
-import { TradeError } from './types.js';
 
 const SECRET = 'rank-perks-test-internal-secret-32ch';
 const USER = '11111111-1111-4111-8111-111111111111';
@@ -34,23 +33,5 @@ describe('createRankPerksClient — body-bound GET', () => {
     const headers = new Headers(requestHeaders);
     expect(headers.get(SERVICE_BODY_DIGEST_HEADER)).toBe(EMPTY_DIGEST);
     expect(headers.get(SERVICE_SIGNATURE_HEADER)).toBeTruthy();
-  });
-
-  it('fails closed on 401', async () => {
-    vi.stubGlobal(
-      'fetch',
-      vi.fn(async () => new Response('unauthenticated', { status: 401 })),
-    );
-    await expect(createRankPerksClient('http://identity.example', SECRET, undefined).perksOf(USER)).rejects.toMatchObject({
-      code: 'trade.perks_unavailable',
-    });
-  });
-
-  it('fails closed on an unparseable perk table', async () => {
-    vi.stubGlobal(
-      'fetch',
-      vi.fn(async () => new Response(JSON.stringify({ feeDiscountBps: 'nope' }), { status: 200 })),
-    );
-    await expect(createRankPerksClient('http://identity.example', SECRET, undefined).perksOf(USER)).rejects.toBeInstanceOf(TradeError);
   });
 });

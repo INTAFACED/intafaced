@@ -1,4 +1,5 @@
 import { useMemo, type ReactNode } from 'react';
+import { useHeldBy, useTimeOf } from '../../../../shared/held';
 import { Skel } from '@intafaced/ui/app';
 import { moneyCopy } from '../copy';
 import { fmtUsd, refusalCopy } from '../deps';
@@ -172,9 +173,8 @@ export function ValueOverTimeCards({
   const offset = useMemo(() => offsetMinutes(timeZone, Date.now()), [timeZone]);
   const parsed = rangeFromQuery(search);
   const askKey = rangeKey(parsed);
-  // eslint-disable-next-line react-hooks/exhaustive-deps -- kept by the range alone: `view=` or `by=` keeps the same read
-  const ask = useMemo(() => parsed, [askKey]);
-  const now = useMemo(() => Date.now(), [ask]);
+  const ask = useHeldBy(parsed, askKey);
+  const now = useTimeOf(ask);
   const range = useMemo(() => resolveRange(ask, now, offset, first), [ask, now, offset, first]);
   const result = useValueOverTime(range);
   const points = useMemo(() => (result.status === 'ready' ? valueLine(result.data.points) : []), [result]);

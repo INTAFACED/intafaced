@@ -1,7 +1,7 @@
 import type { PrivatePositionUpdate } from './hub.js';
 import { isLiveZeroBlotterPayload } from './hub.js';
 
-export const PRIVATE_POSITION_WIRE_KEYS = [
+const PRIVATE_POSITION_WIRE_KEYS = [
   'positionId',
   'userId',
   'marketId',
