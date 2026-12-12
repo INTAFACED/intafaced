@@ -54,10 +54,4 @@ describe('Move money at Supported assets and networks (beta blueprint fold of /u
     expect(dialogName()).toBe('Move money');
     expect(part()).toBeNull();
   });
-
-  it('without the part, Move money opens at its form', () => {
-    act(() => root.render(<MoveMoneySheet start="deposit" onClose={() => {}} />));
-    expect(dialogName()).toBe('Move money');
-    expect(part()).toBeNull();
-  });
 });
