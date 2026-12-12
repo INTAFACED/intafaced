@@ -51,12 +51,7 @@ export async function prepareDemoPage(page, { signedIn, node, refusal, onUnanswe
   const preferences = demoPreferences();
   await page.route('**/api/**', (route) => {
     const r = route.request();
-    const answer = demoAnswer(r.url(), r.method(), r.postData(), {
-      signedIn,
-      now: DEMO_NOW,
-      preferences,
-      room: new URL(page.url()).pathname,
-    });
+    const answer = demoAnswer(r.url(), r.method(), r.postData(), { signedIn, now: DEMO_NOW, preferences });
     if (answer) return route.fulfill({ status: answer.status, contentType: 'application/json', body: JSON.stringify(answer.json) });
     if (!signedIn && r.url().includes('/api/identity/trpc/auth.refresh'))
       return route.fulfill({ status: 401, contentType: 'application/json', body: JSON.stringify(NO_SESSION) });

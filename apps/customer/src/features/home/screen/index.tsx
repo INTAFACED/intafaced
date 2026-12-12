@@ -30,8 +30,16 @@ import { listings, whatsMoving, withPerpetuals, type Listing, type Moving } from
 import { GetStarted } from './GetStarted';
 import { NextStep, NextSteps } from './NextStep';
 import { useRecentActivityLimit } from './recent-activity-limit';
-import { classifyRefusal } from '../../../data/refusal-codes';
-import { StandingFigure, StandingScope, StandingSpendable, useHomeSpendable, useHomeStanding, useLaunchVenue } from './HomeStanding';
+import {
+  ConnectCard,
+  StandingFigure,
+  StandingScope,
+  StandingSpendable,
+  useHomeSpendable,
+  useHomeStanding,
+  useHomeStart,
+  useLaunchVenue,
+} from './HomeStanding';
 import { useNeedsYou, WorkListView } from './WorkList';
 import { useWorkList } from './work-list-data';
 import { TotalUnitNote } from './TotalFigure';
@@ -245,28 +253,13 @@ function movedMost({ gainers, losers }: Moving, tickers: Record<string, TickerRo
   return most?.symbol ?? null;
 }
 
-function useIsNew(launch: boolean, portfolio: Loadable<HomePortfolio>, noBankYet: boolean): boolean {
-  const standing = useHomeStanding();
-  if (launch)
-    return standing !== null && standing.parts.length > 0 && standing.parts.every((p) => p.state === 'read' && p.rows.length === 0);
-  return noBankYet || portfolio.status === 'empty' || (portfolio.status === 'ready' && portfolio.data.holdings.length === 0);
-}
-
-export default function Home() {
-  const { t } = homeCopy.useCopy();
-  const command = commandCopy.useCopy();
-  const { hideBalances, displayCurrency } = usePreferences();
+function useHomeReads() {
+  const { displayCurrency } = usePreferences();
   const portfolio = useHomePortfolio(moneyUnitOf(displayCurrency));
   const catalogue = useMarketCatalogue();
   const { markets, perpetuals, tickers } = catalogue;
   const activity = useActivity();
   const activityLimit = useRecentActivityLimit();
-  const launch = useLaunchVenue();
-  const [move, setMove] = useState<MoveStart | null>(null);
-  const [where, setWhere] = useState(false);
-  const [spending, setSpending] = useState(false);
-  const [spent, setSpent] = useState(false);
-
   const spot = useMemo(() => (markets.status === 'ready' ? listings(markets.data) : []), [markets]);
   const openPerpetuals = useMemo(
     () => (perpetuals.status === 'ready' && !isHiddenPath('/trade/futures') ? perpetuals.data.filter((market) => market.orderable) : []),
@@ -280,22 +273,85 @@ export default function Home() {
   const marketsBroken = markets.status === 'error' || markets.status === 'refused';
   const showMarkets = !answered || all.length > 0;
 
-  const noBankYet = launch !== null && portfolio.status === 'refused' && classifyRefusal(portfolio.code) === 'verify';
-  const fresh = useIsNew(launch !== null, portfolio, noBankYet);
-  const refused = launch === null && portfolio.status === 'refused' && !noBankYet;
-  const actionMode: ActionMode = refused ? 'refused' : fresh ? 'new' : 'normal';
-  const arriving = useArriving(fresh);
-
   const home = useHomeLayout();
   const shows = (id: HomeTileId) => !isHidden(home.layout, id);
   const started = useStartedTile(shows('started'));
   const startedOpen = shows('started') && started.show;
-  const [range, setRange] = useValueRange();
   const [needsYou, setNeedsYou] = useNeedsYou(shows('work'));
-  const toggleHidden = () => savePreferences({ hideBalances: !hideBalances });
   const work = useWorkList();
   const backup = useBackupReminder();
   const notice = useLatestNotice(needsYou);
+  return {
+    portfolio,
+    source: catalogue.source,
+    markets,
+    tickers,
+    tickerData,
+    moving,
+    marketsLoading,
+    marketsBroken,
+    showMarkets,
+    activity,
+    activityLimit,
+    home,
+    shows,
+    started,
+    startedOpen,
+    setNeedsYou,
+    work,
+    backup,
+    notice,
+  };
+}
+
+export default function Home() {
+  const launch = useLaunchVenue();
+  const reads = useHomeReads();
+  return (
+    <StandingScope status={launch}>
+      <HomeFace launch={launch} {...reads} />
+    </StandingScope>
+  );
+}
+
+function HomeFace({
+  launch,
+  portfolio,
+  source,
+  markets,
+  tickers,
+  tickerData,
+  moving,
+  marketsLoading,
+  marketsBroken,
+  showMarkets,
+  activity,
+  activityLimit,
+  home,
+  shows,
+  started,
+  startedOpen,
+  setNeedsYou,
+  work,
+  backup,
+  notice,
+}: ReturnType<typeof useHomeReads> & { launch: ReturnType<typeof useLaunchVenue> }) {
+  const { t } = homeCopy.useCopy();
+  const command = commandCopy.useCopy();
+  const { hideBalances } = usePreferences();
+  const [move, setMove] = useState<MoveStart | null>(null);
+  const [where, setWhere] = useState(false);
+  const [spending, setSpending] = useState(false);
+  const [spent, setSpent] = useState(false);
+  const [range, setRange] = useValueRange();
+  const start = useHomeStart();
+  const fresh = launch
+    ? start.state === 'new'
+    : portfolio.status === 'empty' || (portfolio.status === 'ready' && portfolio.data.holdings.length === 0);
+  const refused = launch === null && portfolio.status === 'refused';
+  const actionMode: ActionMode = refused ? 'refused' : fresh ? 'new' : 'normal';
+  const arriving = useArriving(fresh);
+  const toggleHidden = () => savePreferences({ hideBalances: !hideBalances });
   const next = {
     work: shows('work') ? work.list : null,
     retry: work.retry,
@@ -304,6 +360,7 @@ export default function Home() {
     notice,
     steps: startedOpen ? started.steps : [],
     onAll: () => setWhere(true),
+    connect: start.connect ? <ConnectCard /> : null,
   };
 
   const drawn: DrawnFace = {
@@ -355,7 +412,7 @@ export default function Home() {
     markets:
       showMarkets && shows('markets') ? (
         <HomeMarkets
-          source={catalogue.source}
+          source={source}
           moving={moving}
           tall={fresh}
           tickers={tickers}
@@ -411,57 +468,36 @@ export default function Home() {
   const actions = <HomeActions mode={actionMode} onMove={setMove} />;
 
   return (
-    <StandingScope status={launch}>
-      <div
-        data-testid="if-home"
-        className="hm-app"
-        data-new={fresh || undefined}
-        data-order={order.join() === 'work,markets,activity' ? 'drawn' : 'own'}
-      >
-        <AppScope>
-          <h1 data-sr-only="">{t('Home')}</h1>
-          <Grid>
-            <Col span={12} stack>
-              <HomeNotices />
-            </Col>
-            {fresh ? (
-              <>
-                <Col span={8} stack="col">
-                  {hero}
-                  <PositionsPreview />
-                </Col>
-                <Col span={4} stack="col">
-                  {actions}
-                  {stepsInHero ? null : first}
-                  {second}
-                  {third}
-                </Col>
-              </>
-            ) : (
-              <>
-                <Col span={8}>{hero}</Col>
-                <Col span={4} stack="col">
-                  {actions}
-                  {first}
-                  {second}
-                </Col>
-                <Col span={8}>
-                  <OpenPositions hidden={hideBalances} />
-                </Col>
-                <Col span={4} stack="col">
-                  {third}
-                </Col>
-              </>
-            )}
-          </Grid>
-          {spent ? (
-            <Sheet open={spending} title={command.t('Spendable now')} testId="home-spendable-sheet" onClose={() => setSpending(false)}>
-              <StandingSpendable hidden={hideBalances} waiting={<Skeleton shape="rows" />} />
-            </Sheet>
-          ) : null}
-          {move ? <MoveMoneySheet start={move} onClose={() => setMove(null)} /> : null}
-        </AppScope>
-      </div>
-    </StandingScope>
+    <div
+      data-testid="if-home"
+      className="hm-app"
+      data-new={fresh || undefined}
+      data-order={order.join() === 'work,markets,activity' ? 'drawn' : 'own'}
+    >
+      <AppScope>
+        <h1 data-sr-only="">{t('Home')}</h1>
+        <Grid>
+          <Col span={12} stack>
+            <HomeNotices />
+          </Col>
+          <Col span={8} stack="col">
+            {hero}
+            {fresh ? <PositionsPreview /> : <OpenPositions hidden={hideBalances} />}
+          </Col>
+          <Col span={4} stack="col">
+            {actions}
+            {stepsInHero ? null : first}
+            {second}
+            {third}
+          </Col>
+        </Grid>
+        {spent ? (
+          <Sheet open={spending} title={command.t('Spendable now')} testId="home-spendable-sheet" onClose={() => setSpending(false)}>
+            <StandingSpendable hidden={hideBalances} waiting={<Skeleton shape="rows" />} />
+          </Sheet>
+        ) : null}
+        {move ? <MoveMoneySheet start={move} onClose={() => setMove(null)} /> : null}
+      </AppScope>
+    </div>
   );
 }

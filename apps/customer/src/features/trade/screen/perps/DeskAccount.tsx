@@ -5,6 +5,7 @@ import { dateTimeFormatter } from '@intafaced/i18n/display';
 import { loadTradingAccountSheet } from '../..';
 import { navigate, useLocation } from '../../../../app/location';
 import { useUnverified } from '../../venue/public-reads';
+import { useAccountHistoryOf } from '../../venue/account-history';
 import { useVenueRead } from '../../venue/shared-read';
 import type { VenueUp } from '../../venue-api';
 import { ReadProblem, TestMark, VENUE_POLL_MS, useVenueApi } from '../../venue/VenueKit';
@@ -116,12 +117,7 @@ export function useAccountSummary(owner: string | null) {
 }
 
 export function useAccountHistory(owner: string | null, range: Range) {
-  const venue = useVenueApi();
-  return useVenueRead(
-    (signal) => (owner ? venue.accountHistory(owner, range, signal) : Promise.resolve(null)),
-    `perps-account-history:${owner ?? ''}:${range}`,
-    VENUE_POLL_MS,
-  );
+  return useAccountHistoryOf(useVenueApi(), owner, range);
 }
 
 function Summary({ status, owner, figures }: { status: VenueUp; owner: string; figures?: React.ReactNode }) {

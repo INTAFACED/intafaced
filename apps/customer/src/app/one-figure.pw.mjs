@@ -7,13 +7,13 @@ const NUMBER = /[-+−]?\$?\d[\d,]*(?:\.\d+)?/;
 const venueRow = (cells, column) => ({ within: '[data-testid="source-venue"]', row: cells, column });
 const deskPosition = (market, column) => ({ within: '[data-testid="venue-positions"]', row: [market], column });
 const allPositions = (market, column) => ({ within: '[data-testid="positions-all"]', row: [market], column });
-const homeRail = (market, pick) => ({ label: market, pick });
+const homePosition = (market, column) => ({ within: '[data-testid="home-open"]', row: [market], column });
 
 const FIGURES = [
   {
     name: 'margin the venue holds',
     rooms: {
-      '/home': { css: '[data-locked-amount]' },
+      '/home': { press: '[data-testid="home-spendable"]', within: '[data-testid="home-spendable-sheet"]', css: '[data-locked-amount]' },
       '/money': { label: 'Locked' },
       '/trade/futures': { label: 'Margin in use' },
       '/trade/positions': { css: '[data-metric="used"]' },
@@ -51,7 +51,6 @@ const FIGURES = [
     {
       name: `${market} position value`,
       rooms: {
-        '/home': homeRail(market, '\\$([\\d,]+(?:\\.\\d+)?)$'),
         '/trade/futures': deskPosition(market, 'Mkt val'),
         '/trade/positions': allPositions(market, 'Notional'),
       },
@@ -59,14 +58,18 @@ const FIGURES = [
     {
       name: `${market} open result`,
       rooms: {
-        '/home': homeRail(market, '^[-+\u2212]\\$[\\d,]+(?:\\.\\d+)?$'),
+        '/home': homePosition(market, 'Unrealised P&L'),
         '/trade/futures': deskPosition(market, 'Open P&L'),
         '/trade/positions': allPositions(market, 'Unrealised P&L'),
       },
     },
     {
       name: `${market} mark`,
-      rooms: { '/trade/futures': deskPosition(market, 'Mark'), '/trade/positions': allPositions(market, 'Mark') },
+      rooms: {
+        '/home': homePosition(market, 'Mark'),
+        '/trade/futures': deskPosition(market, 'Mark'),
+        '/trade/positions': allPositions(market, 'Mark'),
+      },
     },
   ]),
 ];
@@ -134,6 +137,7 @@ for (const figure of FIGURES) {
       await page.goto(path);
       await page.waitForLoadState('networkidle').catch(() => {});
       await connectDemoWallet(page, { signedIn: true });
+      if (how.press) await page.locator(how.press).click();
       let last = null;
       const settled = async () => {
         const now = amount(await shown(page, how), how.pick);

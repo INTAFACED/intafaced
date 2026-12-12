@@ -274,7 +274,7 @@
         display: none;
       }
       @media (max-width: 1023.98px) {
-        #boot-frame .app-c8:has(> .bf-open) {
+        #boot-frame .bf-open {
           order: 1;
         }
         #boot-frame .bf-markets {
@@ -405,7 +405,7 @@
           grid-area: chart;
         }
         #boot-frame .app-heropanel .app-chart {
-          margin-inline-end: 72px;
+          margin-inline-end: 92px;
         }
         #boot-frame .app-chart {
           block-size: var(--app-chart-h-l);
@@ -452,7 +452,7 @@
       <div data-system="app" class="app-shell app-scope">
         <div class="app-grid">
           <div class="app-c12 app-stack"></div>
-          <div class="app-c8">
+          <div class="app-c8 app-stack app-stack--col">
             <div class="app-panel app-heropanel">
               <div class="app-balance">
                 <div class="app-balance__label"><span class="bf-line"></span></div>
@@ -460,6 +460,14 @@
               </div>
               <div class="app-chips"><i class="app-chip"></i><i class="app-chip"></i><i class="app-chip"></i><i class="app-chip"></i><i class="app-chip"></i></div>
               <div class="app-chartwrap app-bleed"><div class="app-chart"></div></div>
+            </div>
+            <div class="app-panel bf-open">
+              <div class="app-panel__head"><span class="bf-line"></span></div>
+              <ul class="app-skel">
+                <li><span class="app-skel__lead"></span><span class="app-skel__main"><span class="app-skel__bar"></span><span class="app-skel__bar"></span></span><span class="app-skel__end"></span></li>
+                <li><span class="app-skel__lead"></span><span class="app-skel__main"><span class="app-skel__bar"></span><span class="app-skel__bar"></span></span><span class="app-skel__end"></span></li>
+                <li><span class="app-skel__lead"></span><span class="app-skel__main"><span class="app-skel__bar"></span><span class="app-skel__bar"></span></span><span class="app-skel__end"></span></li>
+              </ul>
             </div>
           </div>
           <div class="app-c4 app-stack app-stack--col">
@@ -483,18 +491,6 @@
                 <li><span class="app-skel__lead"></span><span class="app-skel__main"><span class="app-skel__bar"></span><span class="app-skel__bar"></span></span><span class="app-skel__end"></span></li>
               </ul>
             </div>
-          </div>
-          <div class="app-c8">
-            <div class="app-panel bf-open">
-              <div class="app-panel__head"><span class="bf-line"></span></div>
-              <ul class="app-skel">
-                <li><span class="app-skel__lead"></span><span class="app-skel__main"><span class="app-skel__bar"></span><span class="app-skel__bar"></span></span><span class="app-skel__end"></span></li>
-                <li><span class="app-skel__lead"></span><span class="app-skel__main"><span class="app-skel__bar"></span><span class="app-skel__bar"></span></span><span class="app-skel__end"></span></li>
-                <li><span class="app-skel__lead"></span><span class="app-skel__main"><span class="app-skel__bar"></span><span class="app-skel__bar"></span></span><span class="app-skel__end"></span></li>
-              </ul>
-            </div>
-          </div>
-          <div class="app-c4 app-stack app-stack--col">
             <div class="app-panel bf-activity">
               <div class="app-panel__head"><span class="bf-line"></span></div>
               <ul class="app-skel">

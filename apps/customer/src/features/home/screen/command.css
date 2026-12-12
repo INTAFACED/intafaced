@@ -524,6 +524,10 @@
   white-space: normal;
   overflow-wrap: anywhere;
 }
+.hm-chartof {
+  margin: 0;
+  padding-inline: var(--app-pad);
+}
 .hm-axis {
   position: absolute;
   inset-inline-end: var(--app-pad);
@@ -547,8 +551,16 @@
 .hm-side {
   font-weight: var(--app-w-strong);
 }
+.hm-app .app-row {
+  padding-block: var(--app-sp-2);
+}
 .hm-app .app-row .app-key {
   flex: none;
+}
+.hm-connect {
+  display: grid;
+  gap: var(--app-sp-2);
+  justify-items: end;
 }
 .hm-app .app-table .app-label {
   color: inherit;
@@ -569,8 +581,15 @@
   order: 3;
 }
 @media (max-width: 1023.98px) {
-  .hm-app[data-order='drawn'] .app-grid > .app-c8:has(> [data-testid='home-open']:only-child),
-  .hm-app[data-order='drawn'] [data-testid='home-open'] {
+  /* The wallet's own name can be long: its key goes under the words, level with them. */
+  .hm-app [data-testid='home-standing-connect'] .app-row {
+    flex-wrap: wrap;
+  }
+  .hm-connect {
+    flex-basis: 100%;
+    justify-items: stretch;
+  }
+  .hm-app [data-testid='home-open'] {
     order: 1;
   }
   .hm-app[data-order='drawn'] [data-testid='hp-markets'] {

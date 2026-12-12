@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const OWNER = '0x1111111111111111111111111111111111111111';
 const rest = vi.fn(async () => ({ ok: false, reason: 'unavailable', message: 'TEST' }));
+const failure = vi.hoisted(() => ({ now: {} as { reason: string; code: string } }));
 const call = vi.fn(async () => ({ ok: false, reason: 'unavailable', message: 'TEST' }));
 vi.mock('../../session', () => ({ useSession: () => ({ api: { rest, call }, userId: 'u1' }) }));
 vi.mock('../../protocol', async (actual) => ({
@@ -12,7 +13,7 @@ vi.mock('../../protocol', async (actual) => ({
   useWallet: () => ({ sign: async () => ({ status: 'cancelled' }) }),
   usePolled: () => ({
     data: null,
-    failure: { ok: false, reason: 'unavailable', message: 'TEST', code: 'bank.unavailable' },
+    failure: { ok: false, message: 'TEST', ...failure.now },
     reload: () => {},
   }),
 }));
@@ -26,6 +27,7 @@ const { default: PayYourself } = await import('./PayYourself');
 let host: HTMLDivElement;
 let root: Root;
 beforeEach(() => {
+  failure.now = { reason: 'unavailable', code: 'bank.unavailable' };
   host = document.createElement('div');
   document.body.append(host);
   root = createRoot(host);
@@ -56,5 +58,23 @@ describe('Pay yourself when its summary could not be read', () => {
     expect(unread, pay!.innerHTML).not.toBeNull();
     expect(unread!.textContent).toContain('Pay yourself couldn’t be read right now, so nothing is offered.');
     expect(unread!.querySelector('[data-testid="refusal-reference"] code')?.textContent).toBe('bank.unavailable');
+  });
+
+  it('asks an unverified person to verify, and shows no raw code (#15317)', async () => {
+    failure.now = { reason: 'forbidden', code: 'denied.kyc_required' };
+    await act(async () =>
+      root.render(
+        <PayYourself
+          owner={OWNER}
+          status={{ venue: { displayName: 'TEST venue' } } as never}
+          partner={{ state: 'unread', verify: true } as never}
+          venue={{ data: null, failure: { reason: 'unavailable' } } as never}
+          wallet={{ data: { ok: false } } as never}
+        />,
+      ),
+    );
+    const pay = host.querySelector('[data-testid="pay-yourself"]')!;
+    expect(pay.querySelector('a[href="/verification"]'), pay.innerHTML).not.toBeNull();
+    expect(pay.textContent).not.toContain('denied.');
   });
 });

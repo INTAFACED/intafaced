@@ -36,6 +36,7 @@ type NextReads = {
   notice: ReturnType<typeof useLatestNotice>;
   steps: readonly Step[];
   onAll: () => void;
+  connect: ReactNode;
 };
 
 function useWorkCard({ work, retry, hidden, onAll }: NextReads): ReactNode {
@@ -85,7 +86,7 @@ function useWorkCard({ work, retry, hidden, onAll }: NextReads): ReactNode {
 export function NextStep(reads: NextReads) {
   const { t } = homeCopy.useCopy();
   const command = commandCopy.useCopy();
-  const { work, backup, notice, steps } = reads;
+  const { work, backup, notice, steps, connect } = reads;
   const needs = useWorkCard(reads);
   const step = steps.find((entry) => entry.status === 'todo');
   const reading =
@@ -111,20 +112,30 @@ export function NextStep(reads: NextReads) {
         }
       />
     ) : null);
-  return card ? (
-    <section className="app-panel" data-testid="home-next" aria-label={command.t('Your next step')}>
-      {card}
-    </section>
-  ) : null;
+  return (
+    <>
+      {connect ? (
+        <section className="app-panel" data-testid="home-connect" aria-label={command.t('Connect your wallet')}>
+          {connect}
+        </section>
+      ) : null}
+      {card ? (
+        <section className="app-panel" data-testid="home-next" aria-label={command.t('Your next step')}>
+          {card}
+        </section>
+      ) : null}
+    </>
+  );
 }
 
 export function NextSteps(reads: NextReads & { busiest: string | null; desk: string | null }) {
   const { t } = commandCopy.useCopy();
-  const { backup, steps, busiest, desk } = reads;
+  const { backup, steps, busiest, desk, connect } = reads;
   const needs = useWorkCard(reads);
   const trades = desk !== null && steps.some((step) => step.id === 'trade' && step.status !== 'done');
   const rows = [
     needs,
+    connect,
     trades ? (
       <Row
         size="card"
@@ -150,7 +161,7 @@ export function NextSteps(reads: NextReads & { busiest: string | null; desk: str
     ) : backup.wallet ? (
       <Row size="card" lead={<Icon name="shield" small />} name={t('Back up your wallet')} sub={t('Back up later')} />
     ) : null,
-  ].filter((row) => row !== null);
+  ].filter(Boolean);
   if (rows.length === 0) return null;
   return (
     <section className="hm-steps" data-testid="home-next" aria-labelledby="home-next-title">

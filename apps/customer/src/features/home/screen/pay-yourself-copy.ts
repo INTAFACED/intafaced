@@ -35,6 +35,8 @@ export const payYourselfCopy = defineCopy('home.payYourself', {
   realisedNone: 'Nothing realised to pay yourself since your last move.',
   realisedUnread: 'Your realised profit couldn’t be read from the venue right now, so nothing is offered.',
   payUnread: 'Pay yourself couldn’t be read right now, so nothing is offered.',
+  payVerify: 'To pay yourself from your trading account, verify your identity first.',
+  payVerifyGo: 'Verify your identity',
   payButton: 'Pay yourself {amount}',
   amountLabel: 'Amount (USDC)',
   payInUnset: 'No partner account a venue can pay into is set up, so paying yourself is not available.',

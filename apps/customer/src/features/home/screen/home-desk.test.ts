@@ -12,15 +12,14 @@ describe('Simple Home keeps the desk only', () => {
     expect(css).toMatch(/\.hm-chart\s*\{\s*block-size:\s*clamp\(/);
   });
 
-  it('balances the columns: the balance beside the actions and markets, then Positions beside Recent activity', () => {
+  it('each column stacks by itself: the balance then Positions, beside the actions, markets and Recent activity (#15317; project-state decision PR #4820)', () => {
     const screen = read('./index.tsx');
-    const funded = screen.slice(screen.indexOf('<Col span={8}>{hero}</Col>'));
-    const side = funded.slice(0, funded.indexOf('<OpenPositions'));
+    const main = screen.slice(screen.indexOf('<Col span={8} stack="col">'));
+    expect(main.slice(0, main.indexOf('</Col>'))).toMatch(/\{hero\}[\s\S]*<OpenPositions/);
+    const side = main.slice(main.indexOf('<Col span={4} stack="col">'));
     expect(side).toContain('{actions}');
     expect(orderedPanels(null)).toEqual(['work', 'markets', 'activity']);
-    expect(side).toContain('{first}\n                  {second}');
-    const lower = funded.slice(funded.indexOf('<Col span={8}>\n                  <OpenPositions'));
-    expect(lower).toContain('<Col span={4} stack="col">\n                  {third}');
+    expect(side).toMatch(/first\}\s+\{second\}\s+\{third\}\s+<\/Col>/);
     const css = read('./home-desk.css');
     expect(css).not.toMatch(/--if-(?!space-|dur-|ease)/);
   });

@@ -1,5 +1,6 @@
 import { useId, useMemo, useState } from 'react';
 import { Button, EmptyState, Field } from '@intafaced/ui/lit';
+import { isVerifyFirst } from '../../../shared/api';
 import { displayAmount } from '../../../shared/money';
 import { useSession } from '../../session';
 import { StepUpConfirm } from '../../money';
@@ -278,9 +279,18 @@ export default function PayYourself({
       <section aria-label={t('payTitle')} data-testid="pay-yourself" className="lt-stack">
         <h2>{t('payTitle')}</h2>
         {!s && summary.failure ? (
-          <p data-testid="pay-yourself-unread">
-            {t('payUnread')} <RefusalReference code={summary.failure.code ?? summary.failure.reason} />
-          </p>
+          isVerifyFirst(summary.failure) ? (
+            <p data-testid="pay-yourself-verify">
+              {t('payVerify')}{' '}
+              <a className="lt-link" href="/verification">
+                {t('payVerifyGo')}
+              </a>
+            </p>
+          ) : (
+            <p data-testid="pay-yourself-unread">
+              {t('payUnread')} <RefusalReference code={summary.failure.code ?? summary.failure.reason} />
+            </p>
+          )
         ) : !s ? (
           <p className="lt-hint">{t('partReading')}</p>
         ) : !payIn ? (

@@ -74,6 +74,7 @@ export function StandingTotal({
   lineStart,
   lineEnd,
   drawn,
+  holdsNothing = false,
 }: {
   standing: Standing;
   pricesFailed: boolean;
@@ -87,6 +88,7 @@ export function StandingTotal({
   lineStart?: ReactNode;
   lineEnd?: ReactNode;
   drawn?: DrawnFace;
+  holdsNothing?: boolean;
 }) {
   const { t } = standingCopy.useCopy();
   const asOfText = useAsOfText();
@@ -163,9 +165,15 @@ export function StandingTotal({
           data-testid="standing-figure"
           data-unit={btcTotal !== null ? 'BTC' : 'USD'}
           data-total-usd={totalUsd ?? ''}
-          className={totalUsd === null ? undefined : 'app-hero'}
+          className={totalUsd === null && !holdsNothing ? undefined : 'app-hero'}
         >
-          {totalUsd === null ? (
+          {totalUsd === null && holdsNothing ? (
+            drawn.figure({ value: '0', unit: 'usd' })
+          ) : totalUsd === null && standing.reading ? (
+            <span className="app-hero" aria-busy="true">
+              <HeroNumber value={null} unit="usd" hidden={hidden} />
+            </span>
+          ) : totalUsd === null ? (
             <span data-testid="standing-no-total" className="app-head">
               {t('No total')}
             </span>

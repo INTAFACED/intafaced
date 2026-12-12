@@ -23,6 +23,8 @@ vi.mock('./HomeStanding', () => ({
   useLaunchVenue: () => null,
   useHomeStanding: () => null,
   useHomeSpendable: () => null,
+  useHomeStart: () => ({ state: 'known', connect: false }),
+  ConnectCard: () => null,
   StandingScope: ({ children }: { children: React.ReactNode }) => children,
   StandingSpendable: () => null,
   StandingFigure: () => null,
@@ -123,7 +125,7 @@ describe("Home's boot frame (intafaced issue 12858)", () => {
     const columns = (html: string) => [...html.matchAll(/class="(app-c\d+[^"]*)"/g)].map((match) => match[1]);
     expect(home).toMatch(scope);
     expect(frame).toMatch(scope);
-    expect(columns(home)).toContain('app-c8');
+    expect(columns(home).some((name) => name.startsWith('app-c8'))).toBe(true);
     expect(columns(frame)).toEqual(columns(home));
   });
 });

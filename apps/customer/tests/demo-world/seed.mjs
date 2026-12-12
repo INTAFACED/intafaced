@@ -25,7 +25,7 @@ function recordedMid(calls, symbol) {
   return (big(best.bid) + big(best.ask)) / 2n;
 }
 
-export function seededAccount(calls, { now, venueId, third = false }) {
+export function seededAccount(calls, { now, venueId }) {
   const at = (msAgo) => new Date(now - msAgo).toISOString();
   const asOf = (value) => ({ status: 200, json: { venueId, value, asOf: at(0), reportedAt: at(0), test: true } });
   const btc = recordedMid(calls, 'BTC-PERP') ?? big('58000');
@@ -33,9 +33,8 @@ export function seededAccount(calls, { now, venueId, third = false }) {
   const positions = [
     { symbol: 'BTC-PERP', side: 'long', size: big('0.25'), entry: (btc * 98n) / 100n, lev: 10n },
     { symbol: 'ETH-PERP', side: 'short', size: big('3'), entry: (eth * 103n) / 100n, lev: 5n },
-    ...(third ? [{ symbol: 'SOL-PERP', side: 'long', size: big('40'), entry: big('98.75'), lev: 10n }] : []),
   ].map((p) => {
-    const mark = { 'BTC-PERP': btc, 'ETH-PERP': eth, 'SOL-PERP': big('96.42') }[p.symbol];
+    const mark = p.symbol === 'ETH-PERP' ? eth : btc;
     const pnl = mul(p.side === 'long' ? mark - p.entry : p.entry - mark, p.size);
     const margin = mul(p.entry, p.size) / p.lev;
     const liq = p.side === 'long' ? (p.entry * (100n - 100n / p.lev + 2n)) / 100n : (p.entry * (100n + 100n / p.lev - 2n)) / 100n;
@@ -43,8 +42,8 @@ export function seededAccount(calls, { now, venueId, third = false }) {
       symbol: p.symbol,
       side: p.side,
       size: dec(p.size),
-      entryPrice: dec(p.entry, p.symbol === 'SOL-PERP' ? 2 : 1),
-      markPrice: dec(mark, p.symbol === 'SOL-PERP' ? 2 : 1),
+      entryPrice: dec(p.entry, 1),
+      markPrice: dec(mark, 1),
       unrealisedPnl: dec(pnl, 2),
       marginMode: 'cross',
       margin: dec(margin, 2),
