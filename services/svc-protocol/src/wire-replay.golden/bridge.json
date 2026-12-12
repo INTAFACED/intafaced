@@ -5,6 +5,10 @@
       "sample": "{\"wallet\":\"0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"id\":\"22222222-2222-4222-8222-222222222222\",\"txHash\":\"0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}",
       "sample-nulls": "{\"wallet\":null,\"id\":null,\"txHash\":null}"
     },
+    "bridge.transfers.leave": {
+      "sample": "{\"wallet\":\"0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"id\":\"22222222-2222-4222-8222-222222222222\"}",
+      "sample-nulls": "{\"wallet\":null,\"id\":null}"
+    },
     "bridge.transfers.list": {
       "sample": "{\"wallet\":\"0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}",
       "sample-nulls": "{\"wallet\":null}"
@@ -24,6 +28,13 @@
     "{\"error\":{\"message\":\"[\\n  {\\n    \\\"expected\\\": \\\"string\\\",\\n    \\\"code\\\": \\\"invalid_type\\\",\\n    \\\"path\\\": [\\n      \\\"wallet\\\"\\n    ],\\n    \\\"message\\\": \\\"Invalid input: expected string, received undefined\\\"\\n  },\\n  {\\n    \\\"expected\\\": \\\"string\\\",\\n    \\\"code\\\": \\\"invalid_type\\\",\\n    \\\"path\\\": [\\n      \\\"id\\\"\\n    ],\\n    \\\"message\\\": \\\"Invalid input: expected string, received undefined\\\"\\n  },\\n  {\\n    \\\"expected\\\": \\\"string\\\",\\n    \\\"code\\\": \\\"invalid_type\\\",\\n    \\\"path\\\": [\\n      \\\"txHash\\\"\\n    ],\\n    \\\"message\\\": \\\"Invalid input: expected string, received undefined\\\"\\n  }\\n]\",\"code\":-32600,\"data\":{\"code\":\"BAD_REQUEST\",\"httpStatus\":400,\"stack\":\"<stack>\",\"path\":\"bridge.transfers.burnSubmitted\",\"requestId\":\"req-replay\"}}}",
     "{\"error\":{\"message\":\"bridge.routes_unset: the owner has published no bridge route\",\"code\":-32012,\"data\":{\"code\":\"PRECONDITION_FAILED\",\"httpStatus\":412,\"stack\":\"<stack>\",\"path\":\"bridge.transfers.burnSubmitted\",\"requestId\":\"req-replay\",\"cause\":{\"code\":\"bridge.routes_unset\"}}}}",
     "{\"error\":{\"message\":\"[\\n  {\\n    \\\"expected\\\": \\\"string\\\",\\n    \\\"code\\\": \\\"invalid_type\\\",\\n    \\\"path\\\": [\\n      \\\"wallet\\\"\\n    ],\\n    \\\"message\\\": \\\"Invalid input: expected string, received null\\\"\\n  },\\n  {\\n    \\\"expected\\\": \\\"string\\\",\\n    \\\"code\\\": \\\"invalid_type\\\",\\n    \\\"path\\\": [\\n      \\\"id\\\"\\n    ],\\n    \\\"message\\\": \\\"Invalid input: expected string, received null\\\"\\n  },\\n  {\\n    \\\"expected\\\": \\\"string\\\",\\n    \\\"code\\\": \\\"invalid_type\\\",\\n    \\\"path\\\": [\\n      \\\"txHash\\\"\\n    ],\\n    \\\"message\\\": \\\"Invalid input: expected string, received null\\\"\\n  }\\n]\",\"code\":-32600,\"data\":{\"code\":\"BAD_REQUEST\",\"httpStatus\":400,\"stack\":\"<stack>\",\"path\":\"bridge.transfers.burnSubmitted\",\"requestId\":\"req-replay\"}}}",
+    "{\"error\":{\"message\":\"[\\n  {\\n    \\\"expected\\\": \\\"object\\\",\\n    \\\"code\\\": \\\"invalid_type\\\",\\n    \\\"path\\\": [],\\n    \\\"message\\\": \\\"Invalid input: expected object, received undefined\\\"\\n  }\\n]\",\"code\":-32600,\"data\":{\"code\":\"BAD_REQUEST\",\"httpStatus\":400,\"stack\":\"<stack>\",\"path\":\"bridge.transfers.leave\",\"requestId\":\"req-replay\"}}}",
+    "{\"error\":{\"message\":\"The United States is not served at launch.\",\"code\":-32003,\"data\":{\"code\":\"FORBIDDEN\",\"httpStatus\":403,\"stack\":\"<stack>\",\"path\":\"bridge.transfers.leave\",\"requestId\":\"req-replay\",\"intafacedCode\":\"denied.region_blocked\",\"cause\":{\"code\":\"denied.region_blocked\"}}}}",
+    "{\"error\":{\"message\":\"[\\n  {\\n    \\\"expected\\\": \\\"object\\\",\\n    \\\"code\\\": \\\"invalid_type\\\",\\n    \\\"path\\\": [],\\n    \\\"message\\\": \\\"Invalid input: expected object, received null\\\"\\n  }\\n]\",\"code\":-32600,\"data\":{\"code\":\"BAD_REQUEST\",\"httpStatus\":400,\"stack\":\"<stack>\",\"path\":\"bridge.transfers.leave\",\"requestId\":\"req-replay\"}}}",
+    "{\"error\":{\"message\":\"[\\n  {\\n    \\\"expected\\\": \\\"object\\\",\\n    \\\"code\\\": \\\"invalid_type\\\",\\n    \\\"path\\\": [],\\n    \\\"message\\\": \\\"Invalid input: expected object, received number\\\"\\n  }\\n]\",\"code\":-32600,\"data\":{\"code\":\"BAD_REQUEST\",\"httpStatus\":400,\"stack\":\"<stack>\",\"path\":\"bridge.transfers.leave\",\"requestId\":\"req-replay\"}}}",
+    "{\"error\":{\"message\":\"[\\n  {\\n    \\\"expected\\\": \\\"string\\\",\\n    \\\"code\\\": \\\"invalid_type\\\",\\n    \\\"path\\\": [\\n      \\\"wallet\\\"\\n    ],\\n    \\\"message\\\": \\\"Invalid input: expected string, received undefined\\\"\\n  },\\n  {\\n    \\\"expected\\\": \\\"string\\\",\\n    \\\"code\\\": \\\"invalid_type\\\",\\n    \\\"path\\\": [\\n      \\\"id\\\"\\n    ],\\n    \\\"message\\\": \\\"Invalid input: expected string, received undefined\\\"\\n  }\\n]\",\"code\":-32600,\"data\":{\"code\":\"BAD_REQUEST\",\"httpStatus\":400,\"stack\":\"<stack>\",\"path\":\"bridge.transfers.leave\",\"requestId\":\"req-replay\"}}}",
+    "{\"error\":{\"message\":\"bridge.routes_unset: the owner has published no bridge route\",\"code\":-32012,\"data\":{\"code\":\"PRECONDITION_FAILED\",\"httpStatus\":412,\"stack\":\"<stack>\",\"path\":\"bridge.transfers.leave\",\"requestId\":\"req-replay\",\"cause\":{\"code\":\"bridge.routes_unset\"}}}}",
+    "{\"error\":{\"message\":\"[\\n  {\\n    \\\"expected\\\": \\\"string\\\",\\n    \\\"code\\\": \\\"invalid_type\\\",\\n    \\\"path\\\": [\\n      \\\"wallet\\\"\\n    ],\\n    \\\"message\\\": \\\"Invalid input: expected string, received null\\\"\\n  },\\n  {\\n    \\\"expected\\\": \\\"string\\\",\\n    \\\"code\\\": \\\"invalid_type\\\",\\n    \\\"path\\\": [\\n      \\\"id\\\"\\n    ],\\n    \\\"message\\\": \\\"Invalid input: expected string, received null\\\"\\n  }\\n]\",\"code\":-32600,\"data\":{\"code\":\"BAD_REQUEST\",\"httpStatus\":400,\"stack\":\"<stack>\",\"path\":\"bridge.transfers.leave\",\"requestId\":\"req-replay\"}}}",
     "{\"error\":{\"message\":\"[\\n  {\\n    \\\"expected\\\": \\\"object\\\",\\n    \\\"code\\\": \\\"invalid_type\\\",\\n    \\\"path\\\": [],\\n    \\\"message\\\": \\\"Invalid input: expected object, received undefined\\\"\\n  }\\n]\",\"code\":-32600,\"data\":{\"code\":\"BAD_REQUEST\",\"httpStatus\":400,\"stack\":\"<stack>\",\"path\":\"bridge.transfers.list\",\"requestId\":\"req-replay\"}}}",
     "{\"error\":{\"message\":\"The United States is not served at launch.\",\"code\":-32003,\"data\":{\"code\":\"FORBIDDEN\",\"httpStatus\":403,\"stack\":\"<stack>\",\"path\":\"bridge.transfers.list\",\"requestId\":\"req-replay\",\"intafacedCode\":\"denied.region_blocked\",\"cause\":{\"code\":\"denied.region_blocked\"}}}}",
     "{\"error\":{\"message\":\"[\\n  {\\n    \\\"expected\\\": \\\"object\\\",\\n    \\\"code\\\": \\\"invalid_type\\\",\\n    \\\"path\\\": [],\\n    \\\"message\\\": \\\"Invalid input: expected object, received null\\\"\\n  }\\n]\",\"code\":-32600,\"data\":{\"code\":\"BAD_REQUEST\",\"httpStatus\":400,\"stack\":\"<stack>\",\"path\":\"bridge.transfers.list\",\"requestId\":\"req-replay\"}}}",
@@ -92,7 +103,7 @@
       "sample-nulls all": [400, 8],
       "sample-nulls all-US": [403, 3]
     },
-    "bridge.transfers.list": {
+    "bridge.transfers.leave": {
       "absent anon": [400, 9],
       "absent no-scope": [400, 9],
       "absent all": [400, 9],
@@ -118,7 +129,7 @@
       "sample-nulls all": [400, 15],
       "sample-nulls all-US": [403, 10]
     },
-    "bridge.transfers.start": {
+    "bridge.transfers.list": {
       "absent anon": [400, 16],
       "absent no-scope": [400, 16],
       "absent all": [400, 16],
@@ -143,6 +154,32 @@
       "sample-nulls no-scope": [400, 22],
       "sample-nulls all": [400, 22],
       "sample-nulls all-US": [403, 17]
+    },
+    "bridge.transfers.start": {
+      "absent anon": [400, 23],
+      "absent no-scope": [400, 23],
+      "absent all": [400, 23],
+      "absent all-US": [403, 24],
+      "null anon": [400, 25],
+      "null no-scope": [400, 25],
+      "null all": [400, 25],
+      "null all-US": [403, 24],
+      "wrong-type anon": [400, 26],
+      "wrong-type no-scope": [400, 26],
+      "wrong-type all": [400, 26],
+      "wrong-type all-US": [403, 24],
+      "empty anon": [400, 27],
+      "empty no-scope": [400, 27],
+      "empty all": [400, 27],
+      "empty all-US": [403, 24],
+      "sample anon": [412, 28],
+      "sample no-scope": [412, 28],
+      "sample all": [412, 28],
+      "sample all-US": [403, 24],
+      "sample-nulls anon": [400, 29],
+      "sample-nulls no-scope": [400, 29],
+      "sample-nulls all": [400, 29],
+      "sample-nulls all-US": [403, 24]
     }
   }
 }

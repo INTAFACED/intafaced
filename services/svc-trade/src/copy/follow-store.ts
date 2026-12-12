@@ -7,6 +7,7 @@ import { drawdownDecision, mirrorOccupiesConcurrencySlot } from './follow-limits
 import { canonicalizeCopyFillId } from './fee-share.js';
 import {
   copyFollowHoldsLeader,
+  STATES_HOLDING_LEADER,
   followRelationshipState,
   parseCopyRelationshipState,
   type CopyRelationshipState,
@@ -135,7 +136,7 @@ export interface CopyFollowStore {
   listCopyingFollows(now: Date, states?: readonly CopyRelationshipState[]): Promise<CopyFollow[]>;
   setCopyCursor(followId: string, cursor: CopyCursor, mode: 'forward' | 'reset'): Promise<void>;
   listFollowsByFollower(followerId: string, limit?: number): Promise<CopyFollow[]>;
-  countActiveFollowsByLeader(leaderId: string): Promise<number>;
+  countFollowsHoldingLeader(leaderId: string, now: Date): Promise<number>;
   sumUnusedReserves(followerId: string, asset: string): Promise<Amount>;
   lockReserves(followerId: string, asset: string): Promise<void>;
   lockFollowerLeader(followerId: string, leaderId: string): Promise<void>;
@@ -319,10 +320,10 @@ export class MemoryCopyFollowStore implements CopyFollowStore {
 
   async lockFollowerLeader(): Promise<void> {}
 
-  async countActiveFollowsByLeader(leaderId: string): Promise<number> {
+  async countFollowsHoldingLeader(leaderId: string, now: Date): Promise<number> {
     let n = 0;
     for (const follow of this.follows.values()) {
-      if (follow.leaderId === leaderId && followRelationshipState(follow) === 'ACTIVE') n += 1;
+      if (follow.leaderId === leaderId && copyFollowHoldsLeader(follow) && follow.envelope.expiresAt > now) n += 1;
     }
     return n;
   }
@@ -1021,12 +1022,13 @@ export class SqlCopyFollowStore implements CopyFollowStore {
     return rows.map(followFromRow);
   }
 
-  async countActiveFollowsByLeader(leaderId: string): Promise<number> {
+  async countFollowsHoldingLeader(leaderId: string, now: Date): Promise<number> {
     const [row] = await this.sql<Array<{ n: number }>>`
       SELECT count(*)::int AS n
         FROM trade.copy_follows
        WHERE leader_id = ${leaderId}
-         AND relationship_state = 'ACTIVE'
+         AND relationship_state IN ${this.sql([...STATES_HOLDING_LEADER])}
+         AND expires_at > ${now}
     `;
     return row?.n ?? 0;
   }
