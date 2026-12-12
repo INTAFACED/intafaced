@@ -646,8 +646,8 @@ const venueOn = (page) =>
     venueChartCandles: venueChartCandles,
   });
 for (const [asset, symbol, price] of [
-  ['BTC', 'BTC-PERP', '$91,234'],
-  ['ETH', 'ETH-PERP', '$3,012.5'],
+  ['BTC', 'BTC-PERP', '$91,234.00'],
+  ['ETH', 'ETH-PERP', '$3,012.50'],
 ]) {
   test(`venue on: ${asset} trades as ${symbol}, so the page shows its price and a Trade button to its desk`, async ({ page }) => {
     const api = await venueOn(page);
