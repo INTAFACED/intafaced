@@ -103,7 +103,7 @@ function places(points: readonly TimePoint[]) {
   return { runs, xs, zeroY: bottom <= 0 && top >= 0 ? y(0) : null, lastKnown };
 }
 
-function nearest(points: readonly TimePoint[], share: number): number {
+export function nearest(points: readonly { at: string }[], share: number): number {
   const t0 = Date.parse(points[0]?.at ?? '');
   const at = t0 + share * (Date.parse(points[points.length - 1]?.at ?? '') - t0);
   let best = 0;
@@ -115,7 +115,7 @@ function nearest(points: readonly TimePoint[], share: number): number {
   return best;
 }
 
-function step(key: string, current: number | null, count: number): number | null | undefined {
+export function step(key: string, current: number | null, count: number): number | null | undefined {
   const last = count - 1;
   if (key === 'Escape') return null;
   if (key === 'Home') return 0;

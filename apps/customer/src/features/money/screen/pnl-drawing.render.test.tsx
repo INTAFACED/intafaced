@@ -8,6 +8,8 @@ const reads = vi.hoisted(() => ({
   book: { status: 'empty' } as unknown,
   value: { status: 'loading' } as unknown,
   perps: { status: 'none' } as unknown,
+  history: { status: 'none' } as unknown,
+  overTime: { status: 'loading' } as unknown,
 }));
 vi.mock('./pnl-source', async (original) => ({
   ...(await original<typeof import('./pnl-source')>()),
@@ -16,10 +18,11 @@ vi.mock('./pnl-source', async (original) => ({
   useBasisOverride: () => ({}),
   useSaveLotChoice: () => async () => ({ ok: true }),
   useVenuePrices: () => new Map(),
-  usePnlOverTime: () => ({ status: 'loading' }),
+  usePnlOverTime: () => reads.overTime,
   useValueOverTime: () => reads.value,
 }));
 vi.mock('./pnl-perps-source', () => ({ useVenuePerps: () => reads.perps }));
+vi.mock('./pnl-history-source', () => ({ useVenueIsTest: () => true, useTradingHistory: () => reads.history }));
 vi.mock('./portfolio-source', async (original) => ({
   ...(await original<typeof import('./portfolio-source')>()),
   useMoneyPortfolio: () => ({ status: 'loading' }),
@@ -79,7 +82,17 @@ const TRADING: PerpRead = {
         times: '5',
       },
     ],
-    closed: [{ id: 'f1', symbol: 'ETH-PERP', side: 'long', at: '2026-12-05T10:00:00.000Z', realisedUsd: '265' }],
+    closed: [
+      {
+        id: 'f1',
+        symbol: 'ETH-PERP',
+        side: 'long',
+        at: '2026-12-05T10:00:00.000Z',
+        realisedUsd: '265',
+        proceedsUsd: '3165',
+        costUsd: '2900',
+      },
+    ],
     unrealisedUsd: '256.95',
     realisedUsd: '265',
     feesUsd: '1.2',
@@ -105,6 +118,17 @@ describe('/money/pnl counts the venue’s perpetuals', () => {
     reads.book = { status: 'ready', data: BOOK };
     const withBook = words(page());
     expect(withBook).toContain('ETH-PERP long closed');
-    expect(withBook).toMatch(/Closed\s*1\s*Realised \+\$265\.00/);
+    expect(withBook).toMatch(/Closed\s*1, in USDC\s*Realised \+\$265\.00/);
+    expect(withBook).toContain('5 Dec · proceeds 3,165.00, cost 2,900.00');
+  });
+
+  // Catches: an account holding a long told "No trades to measure yet" because the venue could not be read; a read's failure and an empty account are both "no perps" to the page, and no type parts them.
+  it('never says there are no trades when the trading account could not be read', () => {
+    reads.book = { status: 'empty' };
+    reads.perps = { status: 'failed', retry: () => undefined } satisfies PerpRead;
+    const text = words(page());
+    expect(text).not.toContain('No trades to measure');
+    expect(text).toContain('Couldn’t load your profit and loss');
+    expect(text).toContain('Try again');
   });
 });

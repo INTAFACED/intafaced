@@ -14,6 +14,8 @@ const fill = (over: Partial<PerpFill>): PerpFill => ({
   fillId: 'f1',
   symbol: 'BTC-PERP',
   side: 'sell',
+  price: '48000',
+  amount: '0.15',
   venueFee: '0.5',
   builderFee: '0.1',
   feeAsset: 'USDC',
@@ -50,6 +52,10 @@ describe('Profit and loss reads the venue’s perpetual positions', () => {
       expect(book.closed.map((c) => [c.id, c.side, c.realisedUsd])).toEqual([
         ['close-short', 'short', '-146.9'],
         ['close-long', 'long', '412.3'],
+      ]);
+      expect(book.closed.map((c) => [c.proceedsUsd, c.costUsd])).toEqual([
+        ['7053.1', '7200'],
+        ['7200', '6787.7'],
       ]);
       expect(book.realisedUsd).toBe('265.4');
       expect(book.feesUsd).toBe('2.4');

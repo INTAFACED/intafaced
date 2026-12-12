@@ -43,6 +43,26 @@ export function PanelLink({ children, href, onPress }: { children: ReactNode; hr
   );
 }
 
+const OPENS = { plain: 'app-opens', quiet: 'app-opens app-t3', link: 'app-link' } as const;
+
+export function Opens({
+  sheet,
+  look = 'plain',
+  onPress,
+  children,
+}: {
+  sheet: string;
+  look?: keyof typeof OPENS;
+  onPress: () => void;
+  children: ReactNode;
+}) {
+  return (
+    <button type="button" className={OPENS[look]} aria-haspopup="dialog" data-opens={sheet} onClick={onPress}>
+      {children}
+    </button>
+  );
+}
+
 export function PFig({ children, top = false }: { children: ReactNode; top?: boolean }) {
   return <div className={top ? 'app-pfig app-pfig--top' : 'app-pfig'}>{children}</div>;
 }

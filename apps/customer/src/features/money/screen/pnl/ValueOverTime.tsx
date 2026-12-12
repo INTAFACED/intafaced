@@ -1,11 +1,13 @@
 import { useMemo, type ReactNode } from 'react';
 import { useHeldBy, useTimeOf } from '../../../../shared/held';
-import { Skel } from '@intafaced/ui/app';
+import { Opens, Skel } from '@intafaced/ui/app';
 import { moneyCopy } from '../copy';
 import { refusalCopy, num } from '../deps';
 import { useValueOverTime } from '../pnl-source';
 import { offsetMinutes, rangeFromQuery, rangeKey, resolveRange } from '../pnl-time-model';
-import { Amount, Card, ErrorNote, RefusedNote, TableBox } from './parts';
+import { Amount, Card, ErrorNote, TableBox, dayText } from './parts';
+import type { TradingBridge } from '../pnl-result';
+import { dec, decOrNull } from '../../../../data/decimal';
 import { INTERVAL_COPY, RangePicker, TimeLine } from './time-line';
 import { stamp } from '../../../../shared/time';
 import {
@@ -103,7 +105,7 @@ function ValueMissing({ data, copy }: { data: BankValueOverTime; copy: Copy }) {
 type ValueRead =
   | { status: 'ready'; data: BankValueOverTime }
   | { status: 'verify'; words: ReturnType<typeof refusalCopy> }
-  | { status: 'other'; note: ReactNode };
+  | { status: 'other'; note: ReactNode; loading?: true };
 
 export interface ValueTime {
   readonly read: ValueRead;
@@ -144,7 +146,7 @@ export function useValueTime(search: string, first: string | null): ValueTime {
       ),
     };
   } else if (result.status === 'loading') {
-    read = { status: 'other', note: <Skel rows={2} label={t('Value over time')} /> };
+    read = { status: 'other', loading: true, note: <Skel rows={2} label={t('Value over time')} /> };
   } else if (result.status === 'error') {
     read = {
       status: 'other',
@@ -170,17 +172,7 @@ export function useValueTime(search: string, first: string | null): ValueTime {
   return { read, offset, points };
 }
 
-export function ValueOverTimeCard({
-  value,
-  search,
-  picker,
-  hidden,
-}: {
-  value: ValueTime;
-  search: string;
-  picker: boolean;
-  hidden: boolean;
-}) {
+export function ValueOverTimeCard({ value, search, hidden }: { value: ValueTime; search: string; hidden: boolean }) {
   const copy = moneyCopy.useCopy();
   const { t } = copy;
   const { timeZone } = usePreferences();
@@ -188,7 +180,7 @@ export function ValueOverTimeCard({
   if (read.status === 'verify') return null;
   return (
     <Card label={t('Value over time')}>
-      {picker ? <RangePicker key={search} search={search} offset={offset} copy={copy} /> : null}
+      <RangePicker key={search} search={search} offset={offset} copy={copy} />
       {read.status === 'ready' ? (
         <>
           <TimeLine
@@ -217,38 +209,129 @@ export function ValueOverTimeCard({
   );
 }
 
-export function ChangeInValueCard({ value, hidden }: { value: ValueTime; hidden: boolean }) {
+const PANEL_LEGS = ['opening', 'deposits', 'withdrawals', 'otherFlows', 'marketMove', 'closing'] as const;
+
+function netOther(bridge: BankValueOverTime['bridge']): string | null {
+  const other = dec(bridge.otherFlowsUsd);
+  const fees = dec(bridge.feesUsd);
+  return other === null || fees === null ? null : decOrNull(other - fees);
+}
+
+const isZero = (value: string | null) => dec(value) === 0n;
+
+interface WorthLine {
+  leg: string;
+  label: string;
+  usd: string | null;
+  text: string | null;
+}
+
+function WorthLines({ lines, hidden, copy }: { lines: readonly WorthLine[]; hidden: boolean; copy: Copy }) {
+  return (
+    <table data-testid="money-table" className="app-pnl-lines" data-bridge="value">
+      <tbody>
+        {lines.map((line) => (
+          <tr
+            key={line.leg}
+            data-leg={line.leg}
+            data-usd={line.usd ?? 'unknown'}
+            className={line.leg === 'closing' ? 'app-pnl-lines__tot' : undefined}
+          >
+            <th scope="row">{line.label}</th>
+            <td className="app-num">{line.text === null ? copy.t('Unknown') : <Amount value={line.text} hidden={hidden} />}</td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  );
+}
+
+export function ChangeInValueCard({
+  value,
+  trading,
+  span,
+  onDetails,
+  hidden,
+}: {
+  value: ValueTime;
+  trading: TradingBridge | null;
+  span: string;
+  onDetails: () => void;
+  hidden: boolean;
+}) {
   const copy = moneyCopy.useCopy();
   const { t } = copy;
   const { timeZone } = usePreferences();
   const { read } = value;
-  if (read.status === 'verify') {
-    return (
-      <Card label={t('Bridge')}>
-        <RefusedNote words={read.words} />
-      </Card>
-    );
+  if (read.status === 'verify') return null;
+  const signed = (usd: string | null, sign: 1 | -1) => {
+    const shown = signedLine(usd, sign);
+    return shown === null ? null : num.moneyChange(shown);
+  };
+  const plain = (usd: string | null) => (usd === null ? null : num.money(usd));
+  const bridge = read.status === 'ready' ? read.data.bridge : null;
+  const bankEmpty = bridge !== null && BRIDGE_LEGS.every(({ leg }) => isZero(bridgeValue(bridge, leg)));
+  let lines: WorthLine[] | null = null;
+  if (trading !== null && (bankEmpty || (read.status === 'other' && !read.loading))) {
+    const { opening, deposits, withdrawals, other, trades, closing, from } = trading;
+    lines = [
+      { leg: 'opening', label: t('Worth on', { day: dayText(from, timeZone) }), usd: opening, text: plain(opening) },
+      ...(deposits !== null && withdrawals !== null
+        ? [
+            { leg: 'deposits', label: t('Bridge deposits'), usd: deposits, text: signed(deposits, 1) },
+            { leg: 'withdrawals', label: t('Bridge withdrawals'), usd: withdrawals, text: signed(withdrawals, -1) },
+            ...(isZero(other) ? [] : [{ leg: 'otherFlows', label: t('Other money'), usd: other, text: signed(other, 1) }]),
+          ]
+        : [{ leg: 'otherFlows', label: t('Deposits less withdrawals'), usd: other, text: signed(other, 1) }]),
+      { leg: 'trades', label: t('Your trades'), usd: trades, text: signed(trades, 1) },
+      { leg: 'closing', label: t('Worth now'), usd: closing, text: plain(closing) },
+    ];
+  } else if (bridge !== null && read.status === 'ready') {
+    const other = netOther(bridge);
+    const words = {
+      opening: t('Worth on', { day: dayText(read.data.from, timeZone) }),
+      deposits: t('Bridge deposits'),
+      withdrawals: t('Bridge withdrawals'),
+      otherFlows: t('Other money'),
+      marketMove: t('Trades and prices'),
+      closing: t('Worth now'),
+    };
+    lines = PANEL_LEGS.map((leg) => {
+      const usd = leg === 'otherFlows' ? other : bridgeValue(bridge, leg);
+      const ends = leg === 'opening' || leg === 'closing';
+      return { leg, label: words[leg], usd, text: ends ? plain(usd) : signed(usd, leg === 'withdrawals' ? -1 : 1) };
+    });
   }
-  if (read.status !== 'ready') {
-    return (
-      <Card label={t('Bridge')}>
-        {read.note}
-        <p data-testid="money-note" className="app-pline">
-          {t('Bridge rule')}
-        </p>
-      </Card>
-    );
-  }
-  const { data } = read;
-  const { bridge } = data;
   return (
     <Card
       label={t('Bridge')}
       action={
+        <Opens sheet="value" look="quiet" onPress={onDetails}>
+          {span}
+        </Opens>
+      }
+    >
+      {lines !== null ? <WorthLines lines={lines} hidden={hidden} copy={copy} /> : read.status === 'ready' ? null : read.note}
+    </Card>
+  );
+}
+
+export function FullBridgeCard({ value, hidden }: { value: ValueTime; hidden: boolean }) {
+  const copy = moneyCopy.useCopy();
+  const { t } = copy;
+  const { timeZone } = usePreferences();
+  const { read } = value;
+  if (read.status !== 'ready') return null;
+  const { data } = read;
+  const { bridge } = data;
+  return (
+    <Card
+      label={t('How it adds up')}
+      action={
         <span className="app-label app-t3">{t('Bridge range', { from: stamp(data.from, timeZone), to: stamp(data.to, timeZone) })}</span>
       }
     >
-      <table data-testid="money-table" className="app-pnl-lines" data-bridge="value">
+      <table data-testid="money-table" className="app-pnl-lines" data-bridge="full">
         <tbody>
           {BRIDGE_LEGS.map(({ leg, sign }) => {
             const legValue = bridgeValue(bridge, leg);

@@ -15,8 +15,11 @@ export interface PerpPosition {
 
 export interface PerpFill {
   readonly fillId: string;
+  readonly venueClientOrderId?: string | null;
   readonly symbol: string;
   readonly side: 'buy' | 'sell';
+  readonly price: string;
+  readonly amount: string;
   readonly venueFee: string;
   readonly builderFee: string;
   readonly feeAsset: string;
@@ -43,6 +46,8 @@ export interface PerpClosed {
   readonly side: 'long' | 'short';
   readonly at: string;
   readonly realisedUsd: Decimal;
+  readonly proceedsUsd: Decimal | null;
+  readonly costUsd: Decimal | null;
 }
 
 export interface PerpBook {
@@ -82,16 +87,29 @@ export function perpBook(positions: readonly PerpPosition[], fills: readonly Per
       };
     });
   const perpFills = fills.filter((f) => perps.has(f.symbol));
-  const closed: PerpClosed[] = perpFills
+  const closes = new Map<string, PerpFill[]>();
+  for (const f of perpFills
     .filter((f) => f.realisedPnl !== null && (dec(f.realisedPnl) ?? 0n) !== 0n)
-    .sort((a, b) => b.filledAt.localeCompare(a.filledAt) || a.fillId.localeCompare(b.fillId))
-    .map((f) => ({
+    .sort((a, b) => b.filledAt.localeCompare(a.filledAt) || a.fillId.localeCompare(b.fillId))) {
+    const key = f.venueClientOrderId ? `${f.symbol}:${f.side}:${f.venueClientOrderId}` : f.fillId;
+    closes.set(key, [...(closes.get(key) ?? []), f]);
+  }
+  const closed: PerpClosed[] = [...closes.values()].map((parts) => {
+    const f = parts[0]!;
+    const result = sumOf(parts.map((part) => dec(part.realisedPnl)!));
+    const worths = parts.map((part) => product(part.price, part.amount));
+    const worth = worths.some((w) => w === null) ? null : sumOf(worths as Scaled[]);
+    const long = f.side === 'sell';
+    return {
       id: f.fillId,
       symbol: f.symbol,
-      side: f.side === 'sell' ? 'long' : 'short',
+      side: long ? 'long' : 'short',
       at: f.filledAt,
-      realisedUsd: f.realisedPnl!,
-    }));
+      realisedUsd: decOrNull(result)!,
+      proceedsUsd: worth === null ? null : decOrNull(long ? worth : worth + result),
+      costUsd: worth === null ? null : decOrNull(long ? worth - result : worth),
+    };
+  });
   const fees = perpFills.map((f) => (DOLLAR.test(f.feeAsset) ? add(dec(f.venueFee) ?? 0n, dec(f.builderFee) ?? 0n) : null));
   return {
     open,

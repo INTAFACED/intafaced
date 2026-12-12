@@ -230,7 +230,14 @@ function BreakdownCard({ data, search, hidden, copy }: { data: PnlOverTime; sear
   );
 }
 
+export function rangeRefusal(code: string, copy: Copy): string {
+  const own = RANGE_REFUSAL[code];
+  const words = refusalCopy(code);
+  return `${own ? copy.t(own) : `${words.title}. ${words.body ?? ''}`} ${words.reference ?? ''}`.trim();
+}
+
 export interface PnlTime {
+  readonly now: number;
   readonly ask: ReturnType<typeof rangeFromQuery>;
   readonly range: ReturnType<typeof resolveRange>;
   readonly offset: number;
@@ -246,7 +253,7 @@ export function usePnlTime(first: string | null, search: string): PnlTime {
   const now = useTimeOf(ask, offset);
   const range = useMemo(() => resolveRange(ask, now, offset, first), [ask, now, offset, first]);
   const result = usePnlOverTime(range === null ? null : { ...range, utcOffsetMinutes: offset });
-  return { ask, range, offset, result };
+  return { ask, range, offset, result, now };
 }
 
 export function PnlTimePart({ time, search, hidden }: { time: PnlTime; search: string; hidden: boolean }) {
@@ -272,11 +279,9 @@ export function PnlTimePart({ time, search, hidden }: { time: PnlTime; search: s
   } else if (result.status === 'error') {
     body = <ErrorNote title={t('Pnl over time unreadable')} onRetry={result.retry} retryLabel={t('Try again')} />;
   } else if (result.status === 'refused') {
-    const own = RANGE_REFUSAL[result.code];
-    const words = refusalCopy(result.code);
     body = (
       <p data-testid="money-note" className="app-pline" data-refused={result.code}>
-        {own ? t(own) : `${words.title}. ${words.body ?? ''}`} {words.reference ?? ''}
+        {rangeRefusal(result.code, copy)}
       </p>
     );
   } else {
@@ -294,13 +299,13 @@ export function PnlTimePart({ time, search, hidden }: { time: PnlTime; search: s
   }
 
   return (
-    <section className="app-pnl-time" aria-label={t('Pnl over time')}>
+    <Card label={t('Pnl over time')}>
       <RangePicker key={search} search={search} offset={offset} copy={copy} />
       {body}
       <p data-testid="money-note" className="app-pline">
         {t('Pnl over time rule')}
       </p>
-    </section>
+    </Card>
   );
 }
 

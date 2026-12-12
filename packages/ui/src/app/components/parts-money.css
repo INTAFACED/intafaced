@@ -341,20 +341,23 @@
   opacity: 0;
   vector-effect: non-scaling-stroke;
 }
-.app-pnlchart__dot {
-  fill: var(--app-text-1);
-  stroke: var(--app-page);
-  stroke-width: 2;
-  opacity: 0;
+/* a point on a stretched line: a line of no length with round ends, so it stays a circle at any width */
+.app-pnlchart__end,
+.app-pnlchart__at {
+  stroke: var(--app-down);
+  stroke-width: 7;
+  stroke-linecap: round;
+  vector-effect: non-scaling-stroke;
 }
-.app-pnlchart__endpoint {
-  fill: var(--app-down);
+.app-pnlchart--gain .app-pnlchart__end {
+  stroke: var(--app-gain);
 }
-.app-pnlchart--gain .app-pnlchart__endpoint {
-  fill: var(--app-gain);
+.app-pnlchart--flat .app-pnlchart__end {
+  stroke: var(--app-line-2);
 }
-.app-pnlchart--flat .app-pnlchart__endpoint {
-  fill: var(--app-line-2);
+.app-pnlchart__at {
+  stroke: var(--app-text-1);
+  stroke-width: 9;
 }
 .app-pnlchart__pill {
   position: absolute;
@@ -371,7 +374,6 @@
   pointer-events: none;
 }
 .app-pnlchart--scrubbing .app-pnlchart__x,
-.app-pnlchart--scrubbing .app-pnlchart__dot,
 .app-pnlchart--scrubbing .app-pnlchart__pill {
   opacity: 1;
 }
@@ -419,10 +421,18 @@
   }
   .app-heropanel.app-pnlhero {
     grid-template-areas: 'bal chips' 'figs figs' 'chart chart';
+    grid-template-rows: repeat(2, auto) 1fr;
+    align-self: stretch;
   }
   .app-heropanel.app-pnlhero .app-pnlchart {
     grid-area: chart;
     margin-inline-end: 72px;
+    block-size: auto;
+    min-block-size: var(--app-pnlchart-h-l);
+  }
+  .app-pnlhero__words {
+    grid-area: chart;
+    min-block-size: var(--app-pnlchart-h-l);
   }
   .app-qr {
     inline-size: var(--app-qr-l);
@@ -503,24 +513,55 @@
   font-size: var(--app-t-label);
   color: var(--app-text-2);
 }
-/* the result: its figure under its label, the notes under the figures across the panel */
-.app-pnlhero .app-balance .app-hero {
+/* the result: its figure under its label; a press on a label, a range or a total opens the rest in a sheet */
+.app-pnlhero .app-balance .app-hero,
+.app-pnlhero .app-balance__change {
   margin: 0;
 }
-.app-pnlhero__notes {
-  grid-column: 1 / -1;
+.app-pnlhero__words {
+  order: 3;
+  min-block-size: var(--app-pnlchart-h);
   display: grid;
+  align-content: center;
 }
-.app-pnlhero .app-figs dt {
-  display: flex;
-  align-items: center;
-  gap: var(--app-sp-1);
-}
-.app-pnlhero .app-figs dt .app-key {
-  min-block-size: 0;
-  block-size: auto;
+.app-opens {
+  position: relative;
   padding: 0;
+  border: 0;
+  background: transparent;
+  font-size: var(--app-t-label);
+  line-height: var(--app-lh-label);
+  color: var(--app-text-2);
+  text-align: start;
+  cursor: pointer;
+}
+.app-opens.app-t3 {
   color: var(--app-text-3);
+}
+.app-opens:hover {
+  text-decoration: underline;
+  text-decoration-color: var(--app-line-2);
+  text-underline-offset: 3px;
+}
+.app-opens::after {
+  content: '';
+  position: absolute;
+  inset-inline: 0;
+  inset-block: calc(50% - var(--app-hit) / 2);
+}
+.app-pnl-sheet {
+  display: grid;
+  gap: var(--app-sp-3);
+  min-inline-size: 0;
+}
+.app-pnl-sheet > * {
+  min-inline-size: 0;
+}
+.app-pnl-kind {
+  font-weight: var(--app-w-label);
+}
+.app-pnl-scroll .app-pnl-open tbody .app-label {
+  font-size: var(--app-t-label);
 }
 /* a chart drawn inside a panel: the line inside its padding, its ends and range under it */
 .app-pnl-plot {
@@ -555,19 +596,6 @@
 }
 .app-pnl-notice:empty {
   display: none;
-}
-.app-pnlhero__notes {
-  order: 5;
-}
-/* the result's line inside the result hero (pnl.html): its range, the line and its own dates, across the panel */
-.app-pnl-time {
-  grid-column: 1 / -1;
-  order: 3;
-  display: grid;
-  min-inline-size: 0;
-}
-.app-pnl-time > .app-pnl-row:first-child {
-  padding-block-start: var(--app-sp-2);
 }
 /* a position's side beside its market: Long 5×, Short 3× */
 .app-pnl-side {
@@ -618,41 +646,16 @@
   border-block-start: var(--app-hairline) solid var(--app-line);
   color: var(--app-text-1);
 }
-/* the new account's dimmed preview: a still line and still rows, no live shimmer */
-.app-pnl-ghost .app-pnlchart {
+/* the new account's dimmed preview: its zero and still bars */
+.app-pnl-ghost {
+  display: grid;
+  gap: var(--app-sp-3);
+  padding: 0 var(--app-pad) var(--app-sp-3);
+}
+.app-pnl-ghostbars {
   block-size: var(--app-pnlchart-h);
-  margin: 0;
-}
-.app-pnl-ghostrows .app-row__main {
-  gap: var(--app-sp-2);
-}
-.app-pnl-ghostbar {
-  display: block;
-  block-size: var(--app-skel-bar);
-  inline-size: 46%;
-  border-radius: var(--app-r-chip);
-  background: var(--app-e2);
-}
-.app-pnl-ghostbar--short {
-  inline-size: 28%;
-}
-.app-pnl-ghostbar--end {
-  flex: none;
-  inline-size: var(--app-mark);
-}
-@media (max-width: 1023.98px) {
-  .app-pnlhero__notes > .app-pline,
-  .app-pnl-time > .app-pline,
-  .app-pnl-time > .app-pnl-row,
-  .app-pnl-time .app-pnl-plot,
-  .app-pnl-time .app-pnl-points > summary {
-    padding-inline: 0;
-  }
-}
-@media (min-width: 1024px) {
-  .app-heropanel.app-pnlhero .app-pnl-time {
-    grid-area: chart;
-  }
+  inline-size: 100%;
+  fill: var(--app-text-3);
 }
 
 /* Wallet */

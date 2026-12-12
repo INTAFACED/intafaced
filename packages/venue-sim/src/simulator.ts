@@ -2965,7 +2965,7 @@ export class TestVenueSimulator implements UserVenue, UserVenueSubAccountReads {
     const now = this.clock();
     const from = range === 'all' ? null : new Date(now.getTime() - HISTORY_RANGE_MS[range]);
     const inRange = (at: Date) => from === null || at.getTime() >= from.getTime();
-    const { asset, equity } = this.perpEquityOf(state);
+    const { asset, equity, unrealised } = this.perpEquityOf(state);
 
     const accountValue: UserVenueHistoryPoint[] = [];
     const before = from === null ? undefined : state.valueAtFills.filter((p) => !inRange(p.at)).at(-1);
@@ -2981,11 +2981,11 @@ export class TestVenueSimulator implements UserVenue, UserVenueSubAccountReads {
       total = sub(add(total, f.realisedPnl ?? ZERO), add(f.venueFee, f.builderFee));
       pnl.push({ at: f.filledAt, value: total });
     }
-    pnl.push({ at: now, value: total });
+    pnl.push({ at: now, value: add(total, unrealised) });
     return this.asOf({ range, asset, accountValue: { known: true, value: accountValue }, pnl: { known: true, value: pnl } });
   }
 
-  private perpEquityOf(state: AccountState): { asset: string; equity: Amount } {
+  private perpEquityOf(state: AccountState): { asset: string; equity: Amount; unrealised: Amount } {
     const perps = [...this.marketsBySymbol.values()].filter((m) => m.kind === 'perpetual' && !m.marginAccount);
     const asset = perps[0]?.quoteAsset ?? 'USDC';
     const b = state.balances.get(asset) ?? { free: ZERO, locked: ZERO };
@@ -2996,7 +2996,7 @@ export class TestVenueSimulator implements UserVenue, UserVenueSubAccountReads {
       if (market.marginAccount || market.quoteAsset !== asset) continue;
       unrealised = add(unrealised, this.pnl(p, this.marks.get(symbol) ?? p.entryPrice, p.size));
     }
-    return { asset, equity: add(add(b.free, b.locked), unrealised) };
+    return { asset, equity: add(add(b.free, b.locked), unrealised), unrealised };
   }
 
   private summaryOf(account: UserVenueAccount): UserVenueAccountSummary {

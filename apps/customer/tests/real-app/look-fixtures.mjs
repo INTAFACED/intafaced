@@ -21,6 +21,7 @@ import {
   summary,
 } from '../../src/features/money/screen/money.fixtures.mjs';
 import { utcDay } from './clock.mjs';
+import { PNL_REST, PNL_TRPC } from './pnl-fixtures.mjs';
 import { alertList, balances, hourlyCandles, markets, tickers } from '../../src/shared/wire.fixtures.mjs';
 import {
   apiKeys,
@@ -63,6 +64,7 @@ const TEST_OWN_AGENTS = [
 ];
 
 export const TRPC = {
+  ...PNL_TRPC,
   // identity
   'identity:kyc.status': () => kyc('basic', [kycRecord()]),
   'identity:webauthn.list': () => passkeys(),
@@ -240,6 +242,7 @@ export const TRPC = {
 };
 
 export const REST = {
+  ...PNL_REST,
   markets: () => markets,
   tickers: () => tickers(),
   'account/balance': () => balances(),

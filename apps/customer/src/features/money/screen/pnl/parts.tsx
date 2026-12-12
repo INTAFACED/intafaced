@@ -1,9 +1,26 @@
 import type { ReactNode } from 'react';
 import { ChipGroup, Fail, Key, Note } from '@intafaced/ui/app';
 import type { RefusalCopy } from '../../../../data/types';
+import { stamp } from '../../../../shared/time';
+import type { Preferences } from '../../../../shared/preferences';
 import { moneyCopy } from '../copy';
+import { num } from '../deps';
 
-const MASK = '••••';
+export const MASK = '••••';
+
+export function trendOf(value: string | null): string {
+  if (value === null) return '';
+  if (value.startsWith('-') || value.startsWith('−')) return ' app-down';
+  return /[1-9]/.test(value) ? ' app-gain' : '';
+}
+
+export function changeWord(ratio: string): string {
+  const trend = trendOf(ratio);
+  const share = num.share(ratio.replace(/^[-−]/, ''));
+  return trend === '' ? share : `${trend === ' app-gain' ? '▲' : '▼'} ${share}`;
+}
+
+export const dayText = (iso: string, zone: Preferences['timeZone']): string => stamp(iso, zone).split(',')[0] ?? '';
 
 export function Amount({ value, hidden }: { value: string; hidden: boolean }) {
   const { t } = moneyCopy.useCopy();
@@ -80,11 +97,12 @@ export function TableBox({ children }: { children: ReactNode }) {
   return <div className="app-pnl-scroll">{children}</div>;
 }
 
-export function ErrorNote({ title, onRetry, retryLabel }: { title: string; onRetry: () => void; retryLabel: string }) {
+export function ErrorNote({ title, sub, onRetry, retryLabel }: { title: string; sub?: string; onRetry: () => void; retryLabel: string }) {
   return (
     <div data-testid="money-state" data-kind="error" data-refusal="unreachable">
       <Fail
         name={title}
+        sub={sub}
         action={
           <Key variant="line" onClick={onRetry}>
             {retryLabel}

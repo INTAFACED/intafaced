@@ -90,32 +90,6 @@ export function Coin({ asset, label }: { asset: string; label?: string }) {
   );
 }
 
-export function CoinGhost() {
-  return <span className="app-coin" aria-hidden="true" />;
-}
-
-export type PnlPoint = { at: number; value: number };
-
-export function PnlChart({ points, label }: { points: readonly PnlPoint[]; label: string }) {
-  const values = points.map((p) => p.value);
-  const lo = Math.min(0, ...values);
-  const hi = Math.max(0, ...values);
-  const span = hi - lo || 1;
-  const y = (v: number) => Math.round((1 - (v - lo) / span) * 1000) / 10;
-  const x = (i: number) => Math.round((i / Math.max(1, points.length - 1)) * 1000) / 10;
-  const last = values.at(-1) ?? 0;
-  const trend = last > 0 ? ' app-pnlchart--gain' : last < 0 ? '' : ' app-pnlchart--flat';
-  const d = values.map((v, i) => `${i ? 'L' : 'M'}${x(i)} ${y(v)}`).join(' ');
-  return (
-    <div className={`app-pnlchart${trend}`} role="img" aria-label={label}>
-      <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
-        <line className="app-pnlchart__zero" x1="0" x2="100" y1={y(0)} y2={y(0)} />
-        {points.length > 0 && <path className="app-pnlchart__line" d={d} />}
-      </svg>
-    </div>
-  );
-}
-
 function barLeft(pct: number): CSSProperties & { '--app-left': string } {
   return { '--app-left': `${pct}%` };
 }
