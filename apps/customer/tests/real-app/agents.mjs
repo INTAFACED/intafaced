@@ -136,7 +136,7 @@ const SIGN_IN_RECOVERY = { timeout: 60_000 };
  */
 export async function clickNewAgent(page) {
   const main = page.getByRole('main');
-  const key = main.getByRole('button', { name: 'New agent', exact: true });
+  const key = main.getByRole('link', { name: 'New agent', exact: true });
   const unchecked = main.getByRole('heading', { name: SIGN_IN_UNCHECKED, exact: true });
   await expect(key.or(unchecked).first()).toBeVisible();
   if (await unchecked.isVisible()) await expect(unchecked).toBeHidden(SIGN_IN_RECOVERY);

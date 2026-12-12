@@ -5,7 +5,12 @@ import { privateKeyToAccount } from 'viem/accounts';
 import type { Principal } from '@intafaced/auth';
 import type { StepUpCheck } from '@intafaced/contracts';
 import { add, formatAmount, parseAmount } from '@intafaced/ledger-client/money';
-import { VenueRefusalError, type PlaceUserOrderIntent, type PreparedVenueAction } from '@intafaced/venue-contracts';
+import {
+  subAccountTransferAssetOf,
+  VenueRefusalError,
+  type PlaceUserOrderIntent,
+  type PreparedVenueAction,
+} from '@intafaced/venue-contracts';
 import { startTestVenueServer, type TestVenueSimulator, type TestVenueTypedData } from '@intafaced/venue-sim';
 import { HttpUserVenue } from './http-user-venue.js';
 import { listedTestStore } from './venue-listing-store.js';
@@ -241,7 +246,7 @@ describe('venue.ownActivity against the TEST simulator', () => {
           kind: 'sub_account_transfer',
           subAccount: sub,
           direction: 'into_sub_account',
-          asset: 'BTC',
+          asset: subAccountTransferAssetOf({}, 'BTC'),
           amount: a(amount),
           moveKey: `own:move:${owner}:${n}`,
         },

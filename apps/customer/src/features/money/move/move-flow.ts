@@ -7,6 +7,7 @@ import {
   type TypedDataDocument,
 } from '../../protocol';
 import type { SignResult } from '../../protocol';
+import type { VenueWithdrawalAsset } from '@intafaced/contracts/trade-venue-door';
 
 type VenueAccountApi = ReturnType<typeof createVenueAccountApi>;
 import type { VenueDeposit, VenueWithdrawal } from '@intafaced/contracts/protocol-venue-account';
@@ -55,7 +56,7 @@ function depositFor(deposits: readonly VenueDeposit[], hash: string): VenueDepos
 
 type Sign = (request: { kind: 'typedData'; typedData: TypedDataDocument }) => Promise<SignResult>;
 
-export type WithdrawAsk = { owner: string; asset: string; amount: string; destination: string; key: string };
+export type WithdrawAsk = { owner: string; asset: VenueWithdrawalAsset; amount: string; destination: string; key: string };
 
 export type WithdrawSent =
   | { kind: 'sent'; nonce: string }

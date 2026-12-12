@@ -5,7 +5,13 @@ import { privateKeyToAccount } from 'viem/accounts';
 import type { Principal } from '@intafaced/auth';
 import { StepUpCheckError, type StepUpCheck, type StepUpCheckRequest } from '@intafaced/contracts';
 import { parseAmount } from '@intafaced/ledger-client/money';
-import { VenueRefusalError, type PlaceUserOrderIntent, type PreparedVenueAction, type VenueIntent } from '@intafaced/venue-contracts';
+import {
+  withdrawalAssetOf,
+  VenueRefusalError,
+  type PlaceUserOrderIntent,
+  type PreparedVenueAction,
+  type VenueIntent,
+} from '@intafaced/venue-contracts';
 import { creditDepositLogs, startTestVenueServer, type TestVenueSimulator, type TestVenueTypedData } from '@intafaced/venue-sim';
 import { HttpUserVenue, readDepositRoute, readWalletReads } from './http-user-venue.js';
 import { listedTestStore, type MemoryVenueListingStore } from './venue-listing-store.js';
@@ -237,6 +243,7 @@ describe('the deposit route and a withdrawal read back through the door (J-walle
     confirmations: 3,
     network: 'TEST chain',
     warning: 'TEST: send only TEST USDC on TEST chain.',
+    credits: 'sender' as const,
   };
   let server: http.Server;
   let sim: TestVenueSimulator;
@@ -303,7 +310,13 @@ describe('the deposit route and a withdrawal read back through the door (J-walle
     const prepared = await d.prepare(principal, {
       owner,
       signer,
-      intent: { kind: 'withdraw', asset: 'USDC', amount: a('10'), destination: owner, withdrawalKey: `venue-withdraw:${owner}:route-1` },
+      intent: {
+        kind: 'withdraw',
+        asset: withdrawalAssetOf({}, 'USDC'),
+        amount: a('10'),
+        destination: owner,
+        withdrawalKey: `venue-withdraw:${owner}:route-1`,
+      },
       stepUpApprovalId: 'approval-1',
     });
     const submitted = await d.submit(principal, prepared.actionKey, await sign(prepared.prepared));
@@ -359,7 +372,7 @@ describe('the deposit route and a withdrawal read back through the door (J-walle
       asset: ROUTE.asset,
     };
     expect(readDepositRoute(bare)).toEqual({ ...bare, minimum: null, confirmations: null, network: null, warning: null });
-    expect(readDepositRoute({ ...ROUTE, minimum: 5, confirmations: 0, network: ' ', warning: 7 })).toEqual({
+    expect(readDepositRoute({ ...ROUTE, minimum: 5, confirmations: 0, network: ' ', warning: 7, credits: 'anyone' })).toEqual({
       ...bare,
       minimum: null,
       confirmations: null,

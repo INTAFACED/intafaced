@@ -80,7 +80,7 @@ function OwnerRead({ owner, status, chainId, children }: { owner: string; status
   const standing = useStanding(
     owner,
     chainId,
-    { network: networkLabel(chainId).name, venue: status.venue.displayName, venueTest: status.test },
+    { network: networkLabel(chainId).name, venue: status.venue.displayName, venueTest: status.test, deposit: status.deposit ?? null },
     displayCurrency === 'BTC' ? 'BTC' : 'USD',
   );
   return <StandingContext.Provider value={{ status, owner, standing }}>{children}</StandingContext.Provider>;

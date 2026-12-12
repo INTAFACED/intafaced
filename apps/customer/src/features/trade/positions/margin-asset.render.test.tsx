@@ -2,6 +2,7 @@
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, expect, it, vi } from 'vitest';
+import { venueSubAccountAssetSchema } from '@intafaced/contracts/trade-venue-door';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -47,7 +48,7 @@ const VENUE = {
   down: null,
   modes: ['one_way'],
   moves: false,
-  marginAsset: 'USDC-PERP',
+  marginAsset: venueSubAccountAssetSchema.parse('USDC-PERP'),
 } as const;
 
 function draw(run: Parameters<typeof SubAccounts>[0]['run']): HTMLElement {

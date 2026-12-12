@@ -2,6 +2,7 @@
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { venueAccountSummarySchema } from '@intafaced/contracts/trade-venue-door';
 
 const OWNER = '0x1111111111111111111111111111111111111111';
 const VENUE = { id: undefined, name: 'TEST venue simulator' };
@@ -9,7 +10,7 @@ const SUMMARY = {
   venueId: 'test-venue',
   asOf: '2026-11-29T00:00:00.000Z',
   value: {
-    asset: 'USDC',
+    asset: venueAccountSummarySchema.shape.asset.parse('USDC'),
     equity: '100',
     free: '100',
     usedMargin: '0',

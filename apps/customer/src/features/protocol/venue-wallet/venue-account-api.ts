@@ -12,6 +12,7 @@ import {
   type VenuePrepared,
   type VenueStatus,
 } from '@intafaced/contracts/protocol-venue-account';
+import type { VenueWithdrawalAsset } from '@intafaced/contracts/trade-venue-door';
 import type { ApiClient, ApiResult, RefusalReason } from '../../../shared/api';
 import type { Resource } from '../../../shared/resource';
 
@@ -47,7 +48,7 @@ export function createVenueAccountApi(api: ApiClient) {
       api.rest('/venue/withdrawal-terms', venueWithdrawalTermsSchema, { query: { owner, asset }, signal }),
     prepareWithdrawal: (input: {
       owner: string;
-      asset: string;
+      asset: VenueWithdrawalAsset;
       amount: string;
       destination: string;
       withdrawalKey: string;

@@ -151,7 +151,7 @@ export function VenueSpotDesk({
       const id = order.venueClientOrderId;
       const batch = await run(
         { kind: 'cancel_orders', orders: [{ symbol: order.symbol, venueClientOrderId: id }] },
-        { actionKey: keys.cancelBatch(owner, `one-${draftId()}`) },
+        { actionKey: keys.cancelBatch(owner, `one-${draftId()}`), removesStop: true },
       );
       setLastResult(batch);
       if (batch.kind === 'outcome' && batch.outcome.accepted) setCancelledElsewhere((now) => (now.includes(id) ? now : [...now, id]));
@@ -435,7 +435,7 @@ export function VenueSpotDesk({
         }}
         withdrawal={owner && withdrawalNonce ? <WithdrawalTracker owner={owner} nonce={withdrawalNonce} /> : null}
       />
-      {owner && <SubAccountsPanel owner={owner} balances={account.balances.data} test={status.test} run={run} onMoved={account.reload} />}
+      {owner && <SubAccountsPanel owner={owner} status={status} balances={account.balances.data} run={run} onMoved={account.reload} />}
     </>
   );
   const pendingPart =
@@ -481,8 +481,7 @@ export function VenueSpotDesk({
       {dialog === 'withdraw' && owner ? (
         <WithdrawDialog
           owner={owner}
-          asset={market.quoteAsset}
-          test={status.test}
+          status={status}
           onClose={() => setDialog(null)}
           onSigned={(nonce) => {
             setWithdrawalNonce(nonce);

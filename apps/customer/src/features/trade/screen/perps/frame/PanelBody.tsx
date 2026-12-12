@@ -17,8 +17,6 @@ import { PanelKeysProvider } from '../panel-keys';
 import { withSettings } from '../layouts';
 import { isRecent } from './panel-names';
 import { lazyPart } from '../../../../../shared/lazy-room';
-import { useMediaQuery } from '../../../../../shared/outside';
-import { WIDE } from './frame-fit';
 
 const DeskScanner = lazyPart(() => import('../DeskScanner').then((m) => ({ default: m.DeskScanner })));
 const DeskAsset = lazyPart(() => import('../DeskAsset').then((m) => ({ default: m.DeskAsset })));
@@ -70,7 +68,6 @@ export function PanelBody({
   orderShown: string | null;
 }) {
   const { t } = perpsCopy.useCopy();
-  const wide = useMediaQuery(WIDE);
   return panel.type === 'watchlist' ? (
     <PortalContainer container={layer}>
       <DeskMarkets
@@ -104,7 +101,6 @@ export function PanelBody({
       {parts.blotter}
       {totalsHere}
       {parts.header}
-      {wide ? parts.ticker : null}
       {parts.specs}
     </PanelKeysProvider>
   ) : panel.type === 'pnl' ? (

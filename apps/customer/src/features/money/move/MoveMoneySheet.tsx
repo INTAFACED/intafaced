@@ -42,7 +42,8 @@ import {
   useWallet,
   type VenueDepositRoute,
 } from '../../protocol';
-import { useOwner, useVenueMode } from '../../trade';
+import { useOwner, useVenueApi, useVenueMode } from '../../trade';
+import { useAddPasskey } from '../../account';
 import { useStepUpConfirm } from '../StepUpConfirm';
 import { AppFrame } from '../screen/activity-app';
 import { usePartnerRead } from '../screen/standing-data';
@@ -137,6 +138,7 @@ function Move({ start, onClose }: { start: MoveTab; onClose: () => void }) {
   const venueUp = venueMode.mode === 'on' && venueMode.status.available ? venueMode.status : null;
   const venueName = venueUp?.venue.displayName ?? '';
   const account = useMemo(() => createVenueAccountApi(api), [api]);
+  const venueReads = useVenueApi();
   const connections = useMemo(() => createVenueWalletApi(api), [api]);
   const route = useVenueDepositRoute();
   const partner = usePartnerRead();
@@ -148,8 +150,9 @@ function Move({ start, onClose }: { start: MoveTab; onClose: () => void }) {
   const venueRead = useResource(
     async () => {
       if (!owner || !venueUp) return { ok: true as const, data: null };
-      const read = await account.balances(owner);
-      return read.ok ? { ok: true as const, data: venueFigures(read.data.value) } : read;
+      const [read, drawn] = await Promise.all([account.balances(owner), venueReads.accountSummary(owner)]);
+      if (!read.ok) return read;
+      return drawn.ok ? { ok: true as const, data: venueFigures(read.data.value, drawn.data.value.asset) } : drawn;
     },
     `move-venue:${owner ?? ''}:${venueUp ? 'up' : 'down'}:${revision}`,
   );
@@ -312,7 +315,7 @@ function Move({ start, onClose }: { start: MoveTab; onClose: () => void }) {
     setStep({ kind: 'stepUp', tab: kind, ask: { owner, asset: venue.asset, amount, destination, key } });
   }
 
-  async function payout(kind: 'withdraw' | 'pay', ask: WithdrawAsk, stepUpApprovalId: string | null) {
+  async function payout(kind: 'withdraw' | 'pay', ask: WithdrawAsk, stepUpApprovalId: string) {
     setStep({ kind: 'signing' });
     const sent = await sendVenueWithdrawal(account, wallet.sign, ask, stepUpApprovalId);
     if (!mounted.current) return;
@@ -476,16 +479,16 @@ function Move({ start, onClose }: { start: MoveTab; onClose: () => void }) {
   }
 
   const needWallet = !owner;
-  if (needWallet && !(tab === 'deposit' && from !== 'wallet'))
-    return plain(
-      <Note
-        center
-        tight
-        disc="money"
-        name={t('Need wallet')}
-        keys={isHiddenPath('/wallet') ? undefined : <Door href="/wallet">{t('Need wallet door')}</Door>}
-      />,
-    );
+  const needWalletNote = (
+    <Note
+      center
+      tight
+      disc="money"
+      name={t('Need wallet')}
+      keys={isHiddenPath('/wallet') ? undefined : <Door href="/wallet">{t('Need wallet door')}</Door>}
+    />
+  );
+  if (needWallet && !(tab === 'deposit' && from !== 'wallet')) return plain(needWalletNote);
   if (!venueUp && tab !== 'send') return plain(<Note center tight disc="alert" name={t('Venue off')} />);
 
   if (tab === 'deposit') {
@@ -523,18 +526,23 @@ function Move({ start, onClose }: { start: MoveTab; onClose: () => void }) {
           {t('Place partner')}
         </Key>,
       );
-    if (from === 'address' && routeOk)
+    if (from === 'address' && routeOk) {
+      const straight = routeOk.credits === 'account';
+      const address = straight ? routeOk.address : owner;
+      if (!address) return plain(needWalletNote);
       return plain(
         <>
           <RouteBox
             from={places.address}
-            to={places.trading}
+            to={straight ? places.trading : places.wallet}
             lines={[]}
             currency={coin}
             decimals={MOVE_PLACES}
             onFrom={() => setStep({ kind: 'pick', side: 'from' })}
           />
-          <p className="app-label app-t2">{t('Deposit address lead', { asset: coin, network, venue: venueName })}</p>
+          <p className="app-label app-t2">
+            {t(straight ? 'Deposit address lead' : 'Receive address lead', { asset: coin, network, venue: venueName })}
+          </p>
           <div className="app-box" data-testid="deposit-terms">
             <Lines
               lines={[
@@ -542,7 +550,7 @@ function Move({ start, onClose }: { start: MoveTab; onClose: () => void }) {
                   label: t('Line to address'),
                   value: (
                     <span className="app-num" data-testid="move-deposit-address">
-                      {routeOk.address}
+                      {address}
                     </span>
                   ),
                 },
@@ -551,9 +559,21 @@ function Move({ start, onClose }: { start: MoveTab; onClose: () => void }) {
               ]}
             />
           </div>
-          <CopyKey text={routeOk.address} t={t} />
+          <CopyKey text={address} t={t} />
         </>,
+        straight ? undefined : (
+          <Key
+            variant="lime"
+            onClick={() => {
+              setRevision((n) => n + 1);
+              setFrom('wallet');
+            }}
+          >
+            {t('Receive address next')}
+          </Key>
+        ),
       );
+    }
     if (!routeOk) return plain(<Note center tight disc="alert" name={t('Deposit no route')} />);
     return (
       <MoveMoney
@@ -689,20 +709,12 @@ function StepUpSheet({
   t,
 }: {
   ask: WithdrawAsk;
-  onApproved: (id: string | null) => void;
+  onApproved: (id: string) => void;
   onBack: () => void;
   onClose: () => void;
   t: T;
 }) {
-  const words = {
-    why: t('Step up why'),
-    code: t('Step up code'),
-    codeHint: t('Step up code hint'),
-    codeShort: t('Step up code short'),
-    noFactor: t('Step up no factor'),
-    sendWithout: t('Step up send without'),
-  };
-  const { factors, code, setCode, busy, problem, confirm, withCode } = useStepUpConfirm({
+  const { factors, reload, code, setCode, busy, problem, confirm, withCode } = useStepUpConfirm({
     request: () => ({
       scope: 'trade.step_up.venue.withdraw',
       purpose: 'venue.withdraw',
@@ -717,11 +729,19 @@ function StepUpSheet({
         destination: ask.destination,
       },
     }),
-    words,
+    words: { codeShort: t('Step up code short') },
     disabled: false,
     onApproved,
   });
+  const passkey = useAddPasskey(reload);
+  const kept = { amount: ask.amount, asset: ask.asset, address: shortAddress(ask.destination) };
   const none = factors.status === 'ready' && !factors.data.authenticator.on && factors.data.passkeys.count === 0;
+  const passkeyOnly = factors.status === 'ready' && !factors.data.authenticator.on && factors.data.passkeys.count > 0;
+  const usePasskey = (
+    <Key variant={passkeyOnly ? 'lime' : 'grey'} disabled={busy !== null} onClick={() => void confirm({ passkey: true }, 'passkey')}>
+      {t('Step up passkey')}
+    </Key>
+  );
   return (
     <Sheet
       title={t('Step up why')}
@@ -740,18 +760,21 @@ function StepUpSheet({
             center
             tight
             disc="lock"
-            name={words.noFactor}
+            name={t('Step up no factor')}
+            sub={t('Step up no factor body', kept)}
             keys={
-              <Key variant="lime" onClick={() => onApproved(null)}>
-                {words.sendWithout}
+              <Key variant="lime" disabled={passkey.busy} onClick={() => void passkey.add()}>
+                {passkey.busy ? t('Step up adding') : passkey.label}
               </Key>
             }
           />
+        ) : passkeyOnly ? (
+          <Note center tight disc="lock" name={t('Step up with passkey', kept)} keys={usePasskey} />
         ) : (
           <form onSubmit={withCode} noValidate>
             <TextField
-              label={words.code}
-              hint={words.codeHint}
+              label={t('Step up code')}
+              hint={t('Step up code hint')}
               name="step-up-code"
               autoComplete="one-time-code"
               inputMode="numeric"
@@ -765,11 +788,10 @@ function StepUpSheet({
                 {busy === 'code' ? t('Step up checking') : t('Step up confirm')}
               </Key>
             ) : null}
-            <Key variant="grey" disabled={busy !== null} onClick={() => void confirm({ passkey: true }, 'passkey')}>
-              {t('Step up passkey')}
-            </Key>
+            {usePasskey}
           </form>
         )}
+        {none && passkey.problem ? <ErrLine>{passkey.problem}</ErrLine> : null}
         {problem ? <ErrLine>{problem}</ErrLine> : null}
       </section>
     </Sheet>

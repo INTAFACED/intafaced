@@ -92,7 +92,10 @@ function Account({ owner, status, t }: { owner: string; status: VenueUp; t: T })
     draft.current ??= draftId();
     const answers: ActionResult[] = [];
     for (const [i, batch] of batches.entries()) {
-      const answer = await ask({ kind: 'cancel_orders', orders: batch }, { actionKey: keys.cancelBatch(owner, `${draft.current}-${i}`) });
+      const answer = await ask(
+        { kind: 'cancel_orders', orders: batch },
+        { actionKey: keys.cancelBatch(owner, `${draft.current}-${i}`), removesStop: true },
+      );
       answers.push(answer);
       if (answer.kind !== 'outcome' || !answer.outcome.accepted) break;
     }

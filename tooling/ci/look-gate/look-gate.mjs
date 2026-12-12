@@ -19,6 +19,7 @@ import { fixtureAnswer as answerAt } from './fixture-answer.mjs';
 import { adminRoutes, edgeAnswer, isAddressInUse, sealSession, startAdmin } from './admin.mjs';
 import { DEMO_ROOMS, LOADING, connectDemoWallet, prepareDemoPage, startDemoNode } from '../../../apps/customer/tests/demo-world/page.mjs';
 import { readFit } from './layout-fit.mjs';
+import { drawnFindings, readDrawn } from './drawn-rules.mjs';
 
 export { LOADING };
 
@@ -707,6 +708,11 @@ async function check(context, origin, target, vpName, opts) {
 
     add('font', await fontFindings(page, m));
 
+    if (target.customer && (await page.locator('[data-system="app"]').count())) {
+      row.drawn = await page.evaluate(readDrawn, {});
+      for (const [kind, items] of Object.entries(drawnFindings(row.drawn))) add(kind, items);
+    }
+
     if (target.customer) {
       await freeze.evaluate((el) => (el.disabled = true));
       const kit = judgeKit(await page.evaluate(measureKit, KIT_CONFIG));
@@ -1335,6 +1341,11 @@ async function prMain(opts) {
     ).flat();
   const rows = {};
   for (const side of ['before', 'after']) rows[side] = await checkSide(side, reached);
+  for (const { route, views } of manifest)
+    for (const v of views) {
+      const on = (side) => rows[side].find((r) => r.target === route && r.viewport === v.viewport && r.drawn)?.drawn;
+      if (on('after')) v.drawn = { ...on('after'), before: on('before')?.headings ?? [] };
+    }
 
   const litTargets = new Set(rows.after.filter((r) => r.lit).map((r) => r.target));
   let fresh = policy.newFindings(rows.before, rows.after);
@@ -1421,6 +1432,19 @@ async function selfTestBrowser(eq) {
     eq(await page.evaluate(CLIPPED_COPY, GENERATED_ID), [], 'a fixed bar escapes the row around it');
     await cut(`<div class="row" style="${box}"><div style="transform:translateX(300px)">%</div></div>`);
     eq(await page.evaluate(CLIPPED_COPY, GENERATED_ID), [], 'text wholly outside the row is hidden, not cut');
+    const drawn = async (revoke, when) => {
+      await page.setContent(
+        `<main style="font-size:13px"><div class="app-panel"><span class="app-head">Keys <span class="app-panel__count">3</span></span><h3>Grid bot</h3><div><a href="#a">Rotate</a> <a href="#b" style="font-size:${revoke}">Revoke</a></div><p>9 Dec 2026</p><p>${when}</p></div></main>`,
+      );
+      const got = await page.evaluate(readDrawn, {});
+      return [got.headings, drawnFindings(got)];
+    };
+    eq(
+      await drawn('15px', '10/21/26, 11:58:02 AM'),
+      [['Keys'], { sizes: ['keys in one row: "Rotate" 13px, "Revoke" 15px'], dates: ['2 date styles on one page: 9 Dec and 12/9/26'] }],
+      'two key sizes in a row and two date styles are findings; a panel goes by its own heading, h2 or not, never an item in it',
+    );
+    eq(await drawn('13px', '21 Oct, 11:58'), [['Keys'], { sizes: [], dates: [] }], 'one key size and one date style find nothing');
     await cut(`<div inert data-look-gate-picture><div class="row" style="${box}">%</div></div>`);
     eq(await page.evaluate(CLIPPED_COPY, GENERATED_ID), [], 'the gallery picture of a page is not copy that is cut');
     await cut(`<div inert><div class="row" style="${box}">%</div></div>`);

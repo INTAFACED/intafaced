@@ -110,6 +110,7 @@ describe('the venue protocol over HTTP (answerUserVenue)', () => {
         confirmations: null,
         network: 'Arbitrum Sepolia',
         warning: null,
+        credits: 'sender',
       });
     } finally {
       await new Promise((resolve) => server.close(resolve));

@@ -16,7 +16,7 @@ import {
   type VenueWithdrawal,
   type VenueWithdrawalTerms,
 } from '../../protocol';
-import type { VenueUp } from '../../trade';
+import { useVenueApi, type VenueUp } from '../../trade';
 import type { PartnerRead } from '../../money';
 import type { VenueRow, WalletRead } from '../../money';
 import { payYourselfCopy } from './pay-yourself-copy';
@@ -41,6 +41,7 @@ import {
   BANK_PAY_YOURSELF_SET_RULE,
 } from '@intafaced/contracts/bank-pay-yourself-procedures';
 import { type ProcedureOutput } from '@intafaced/contracts/procedure';
+import type { VenueWithdrawalAsset } from '@intafaced/contracts/trade-venue-door';
 import { localeDateTime, localeTime } from '@intafaced/i18n/display';
 import { RefusalReference } from '../../../shared/refusal-reference';
 
@@ -56,6 +57,7 @@ function At({ iso }: { iso: string | null | undefined }) {
 interface Ask {
   readonly moveKey: string;
   readonly amount: string;
+  readonly asset: VenueWithdrawalAsset;
   readonly terms: VenueWithdrawalTerms | null;
   readonly phase: 'review' | 'stepUp';
 }
@@ -77,6 +79,7 @@ export default function PayYourself({
   const { api, userId } = useSession();
   const wallet = useWallet();
   const account = useMemo(() => createVenueAccountApi(api), [api]);
+  const venueReads = useVenueApi();
   const summary = usePolled((signal) => api.call(BANK_PAY_YOURSELF_SUMMARY, undefined, { signal }), `payYourself:${userId}`, READ_EVERY_MS);
   const [amount, setAmount] = useState<string | null>(null);
   const [ask, setAsk] = useState<Ask | null>(null);
@@ -92,7 +95,6 @@ export default function PayYourself({
         ? t('partVenue', { name: status.venue.displayName })
         : t('partWallet');
   const venueRows = venue.data?.rows ?? [];
-  const { asset: payAsset, withdrawable } = venueFigures(venueRows);
   const parts = spendableFrom({ partner, venue, wallet: walletRead });
   const s = summary.data;
   const realised = s && !('unread' in s.realised) ? s.realised : null;
@@ -103,7 +105,10 @@ export default function PayYourself({
     setRefusal(null);
     setBusy(true);
     try {
-      const terms = await account.withdrawalTerms(owner, payAsset);
+      const drawn = await venueReads.accountSummary(owner);
+      if (!drawn.ok) return setRefusal({ title: t('refusedTitle'), body: t('refusedBody', { detail: drawn.message }), code: drawn.code });
+      const { asset, withdrawable } = venueFigures(venueRows, drawn.data.value.asset);
+      const terms = await account.withdrawalTerms(owner, asset);
       const published = terms.ok ? terms.data.value : null;
       const fee = published && published.fee.known ? published.fee.value : null;
       const why = payRefusal(value, withdrawable, fee);
@@ -114,7 +119,7 @@ export default function PayYourself({
           body: t('aboveBody', { withdrawable: displayAmount(withdrawable) }),
           code: 'bank.above_withdrawable',
         });
-      setAsk({ moveKey, amount: canonicalAmount(value) ?? value, terms: published, phase: 'review' });
+      setAsk({ moveKey, amount: canonicalAmount(value) ?? value, asset, terms: published, phase: 'review' });
     } finally {
       setBusy(false);
     }
@@ -125,7 +130,7 @@ export default function PayYourself({
     purpose: 'venue.withdraw',
     target: a.moveKey,
     amount: a.amount,
-    fields: { withdrawalKey: a.moveKey, owner, subAccount: '', asset: payAsset, amount: a.amount, destination },
+    fields: { withdrawalKey: a.moveKey, owner, subAccount: '', asset: a.asset, amount: a.amount, destination },
   });
 
   async function send(a: Ask, destination: string, stepUpApprovalId: string | null) {
@@ -134,7 +139,7 @@ export default function PayYourself({
     try {
       const prepared = await account.prepareWithdrawal({
         owner,
-        asset: payAsset,
+        asset: a.asset,
         amount: a.amount,
         destination,
         withdrawalKey: a.moveKey,

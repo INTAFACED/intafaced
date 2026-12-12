@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import type { VenueWithdrawalAsset } from '@intafaced/contracts/trade-venue-door';
 import { formatAmount, parseAmount } from '../../../shared/money';
 
 const SPENDABLE_ASSETS: readonly string[] = ['USDC', 'USDC-PERP', 'USDT', 'USD', 'TESTUSD'];
@@ -17,8 +18,10 @@ export interface Spendable {
   readonly notCounted: readonly SourceFigure['id'][];
 }
 
+export const isSpendable = (asset: string): boolean => SPENDABLE_ASSETS.includes(asset);
+
 const sumOf = (rows: readonly { asset: string; amount: string }[]): string =>
-  formatAmount(rows.filter((r) => SPENDABLE_ASSETS.includes(r.asset)).reduce((sum, r) => sum + parseAmount(r.amount), 0n));
+  formatAmount(rows.filter((r) => isSpendable(r.asset)).reduce((sum, r) => sum + parseAmount(r.amount), 0n));
 
 export function sourceFigure(
   id: SourceFigure['id'],
@@ -43,7 +46,9 @@ type AssetRows = readonly { asset: string; amount: string }[];
 export function spendableFrom(reads: {
   partner: { state: 'read'; asOf: string; rows: AssetRows } | { state: 'reading' | 'unread' | 'none' };
   venue: { data: { asOf: string; rows: readonly { asset: string; withdrawable: string }[] } | null; failure: unknown };
-  wallet: { data: { ok: true; asOf: string; rows: readonly { symbol: string; amount: string }[] } | { ok: false } | null };
+  wallet: {
+    data: { ok: true; asOf: string; rows: readonly { symbol: string; amount: string }[]; unread: readonly string[] } | { ok: false } | null;
+  };
 }): Spendable {
   const { partner, venue, wallet } = reads;
   return spendableNow([
@@ -58,23 +63,19 @@ export function spendableFrom(reads: {
       'wallet',
       !wallet.data
         ? { state: 'reading' }
-        : wallet.data.ok
+        : wallet.data.ok && !wallet.data.unread.some(isSpendable)
           ? { state: 'read', asOf: wallet.data.asOf, rows: wallet.data.rows.map((r) => ({ asset: r.symbol, amount: r.amount })) }
           : { state: 'unread' },
     ),
   ]);
 }
 
-/** External: Hyperliquid in standard mode pays out only from the perpetual account's USDC, which it reports as its own `USDC-PERP` row apart from spot `USDC`. */
-const PERP_PAY_ASSET = 'USDC-PERP';
-
-export function venueFigures(rows: readonly { asset: string; free: string; locked: string }[]): {
-  asset: string;
-  withdrawable: string;
-  locked: string;
-} {
-  const row = rows.find((r) => r.asset === PERP_PAY_ASSET) ?? rows.find((r) => r.asset === PAY_ASSET);
-  return { asset: row?.asset ?? PAY_ASSET, withdrawable: row?.free ?? '0', locked: row?.locked ?? '0' };
+export function venueFigures(
+  rows: readonly { asset: string; free: string; locked: string }[],
+  asset: VenueWithdrawalAsset,
+): { asset: VenueWithdrawalAsset; withdrawable: string; locked: string } {
+  const row = rows.find((r) => r.asset === asset);
+  return { asset, withdrawable: row?.free ?? '0', locked: row?.locked ?? '0' };
 }
 
 export function lockedInTrades(rows: readonly { asset: string; locked: string }[]): string {
