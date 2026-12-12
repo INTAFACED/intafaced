@@ -143,6 +143,11 @@ describe('/trade/buy on the venue (the beta)', () => {
     await act(async () => type('30'));
     expect(sheet().textContent).toContain('Not enough USDC. You have 25 available.');
     expect((button('Review buy') as HTMLButtonElement).disabled).toBe(true);
+    world.balances = [];
+    await render();
+    const foot = sheet().querySelector('.app-sheet__foot .app-what__v') as HTMLElement;
+    expect(foot.textContent).toBe('From your wallet to your trading account');
+    expect(foot.classList.contains('app-num')).toBe(false);
   });
 
   // Catches: a buy the venue refuses at accept still showing a receipt, or accepting a quote other than the one reviewed; the accept's failure branch runs only against a venue answer, which types do not model.
