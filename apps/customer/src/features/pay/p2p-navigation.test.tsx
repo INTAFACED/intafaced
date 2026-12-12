@@ -46,13 +46,13 @@ describe('person-to-person rooms with nothing chosen', () => {
     expect(current(html)).toEqual(['Your orders']);
   });
 
-  // The old case held that the board marks one room tab, Offers. The drawn board has no room tabs; the one-tab rule is
-  // checked where they are now, Trading access, with the board's way there.
   it('the board carries no rooms row, and its Verification row opens Trading access, which marks one tab only', () => {
     const board = render('/p2p');
     expect(current(board)).toEqual([]);
     expect(board).toContain('href="/p2p/access"');
-    expect(current(render('/p2p/access'))).toEqual(['Trading access']);
+    expect(current(render('/p2p/access')), 'the one marked tab the board used to hold is checked where the room tabs are now').toEqual([
+      'Trading access',
+    ]);
   });
 
   it('/uc/ad/update with no offer is headed Edit offer, never Create an offer, and links to Your offers', () => {
@@ -77,11 +77,12 @@ describe('person-to-person rooms with nothing chosen', () => {
     expect(html).toMatch(/<a[^>]*href="\/uc\/order"[^>]*>Go to Your orders<\/a>/);
   });
 
-  // The old case also held that the board offers a refresh and a specific offer by its ID. Refresh is checked on the
-  // loaded board in p2p-empty-board.test.tsx, and the ID box on Trading access, where it is now.
   it('the offer board no longer talks about windows, references or responses', () => {
     const html = render('/p2p');
-    expect(render('/p2p/access')).toContain('Open a specific offer');
+    expect(
+      render('/p2p/access'),
+      'the ID box left the board for Trading access; Refresh is checked on the loaded board in p2p-empty-board.test.tsx',
+    ).toContain('Open a specific offer');
     expect(html).not.toMatch(/known offer reference|offer window|per response|complete history/i);
   });
 });

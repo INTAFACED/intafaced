@@ -45,14 +45,14 @@ async function render(page: ReactNode) {
   await act(async () => mounted.render(page));
   return host;
 }
-// These cases used to read the next steps and the Asset box on the board itself. The drawn empty board carries one
-// door, the Verification row, to Trading access, which holds the next steps; so the board must be empty and keep that
-// door before the steps behind it count. The Asset box they read stays on Your offers; the board's own is the last case.
 async function renderBoard() {
   const board = await render(<P2PBoard pay={emptyPay} userId={trader} />);
   expect(board.textContent, 'the empty board').toContain('No offers right now');
   const door = board.querySelector('[data-testid="p2p-verification"]')?.closest('a');
-  expect(door?.getAttribute('href'), 'the way from the empty board to the next steps').toBe('/p2p/access');
+  expect(
+    door?.getAttribute('href'),
+    'the empty board used to list the next steps itself; its Verification row is now the way to them',
+  ).toBe('/p2p/access');
   act(() => root?.unmount());
   return render(
     <>
