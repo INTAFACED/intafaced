@@ -1,6 +1,7 @@
-import { useRef, type Ref } from 'react';
-import { CodeField, Door, Fields, Key, Lines, TextField } from '@intafaced/ui/app';
+import { useRef, useState, type Ref } from 'react';
+import { CodeField, Door, Key, Lines, TextField } from '@intafaced/ui/app';
 import { IDENTITY_MFA_RESET_CONFIRM, IDENTITY_MFA_RESET_START } from '@intafaced/contracts/identity-mfa-reset-procedures';
+import { useFocusStep } from '../../shared/focus-step';
 import { FailureNote } from '../../shared/failure-note';
 import { usePreferences } from '../../shared/preferences';
 import { stamp } from '../../shared/time';
@@ -25,7 +26,9 @@ export function SecondStepPart({
   const { api } = useSession();
   const { timeZone } = usePreferences();
   const { view, busy, refusal, run, send, again } = useMfaReset();
-  const start = useRef<HTMLFormElement | null>(null);
+  const [identifier, setIdentifier] = useState<string | null>(null);
+  const proof = useRef<HTMLFormElement | null>(null);
+  useFocusStep([identifier !== null], () => proof.current?.querySelector('input') ?? null);
   const code = refusal?.code;
   const refused = !refusal ? null : worded(code) && refusal.reason !== 'uncertain' ? (
     <>
@@ -87,27 +90,27 @@ export function SecondStepPart({
         </div>
       </GetBackInCard>
     );
-  return (
-    <GetBackInCard
-      title={t('title')}
-      headingRef={headingRef}
-      lede={t('lede')}
-      formRef={start}
-      onSubmit={(event) =>
-        void send(event, (form) => {
-          const input = { identifier: formValue(form, 'mfaResetIdentifier'), password: formValue(form, 'mfaResetPassword') };
-          return () => api.call(IDENTITY_MFA_RESET_START, input);
-        })
-      }
-      step={t('order')}
-      action={
-        <Key variant="lime" type="submit" disabled={busy}>
-          {busy ? t('sending') : t('send')}
-        </Key>
-      }
-    >
-      <Fields>
-        <TextField label={t('identifier')} formName="mfaResetIdentifier" autoComplete="username" required disabled={busy} />
+  if (identifier !== null)
+    return (
+      <GetBackInCard
+        key="proof"
+        title={t('title')}
+        headingRef={headingRef}
+        lede={t('proof')}
+        formRef={proof}
+        onSubmit={(event) =>
+          void send(event, (form) => {
+            const input = { identifier, password: formValue(form, 'mfaResetPassword') };
+            return () => api.call(IDENTITY_MFA_RESET_START, input);
+          })
+        }
+        step={t('order')}
+        action={
+          <Key variant="lime" type="submit" disabled={busy}>
+            {busy ? t('sending') : t('send')}
+          </Key>
+        }
+      >
         <TextField
           label={t('password')}
           formName="mfaResetPassword"
@@ -116,22 +119,46 @@ export function SecondStepPart({
           required
           disabled={busy}
         />
-      </Fields>
-      <div className="app-keys">
-        <OwnerPasskey
-          look="app"
-          disabled={busy}
-          identifier={() => {
-            const field = start.current?.elements.namedItem('mfaResetIdentifier');
-            return field instanceof HTMLInputElement && field.reportValidity() ? field.value.trim() : null;
-          }}
-          onAnswer={(passkey) => {
-            const identifier = start.current ? formValue(start.current, 'mfaResetIdentifier') : '';
-            void run(() => api.call(IDENTITY_MFA_RESET_START, { identifier, passkey }));
-          }}
-        />
-      </div>
-      {refused}
+        <div className="app-keys">
+          <OwnerPasskey
+            look="app"
+            disabled={busy}
+            identifier={() => identifier}
+            onAnswer={(passkey) => void run(() => api.call(IDENTITY_MFA_RESET_START, { identifier, passkey }))}
+          />
+        </div>
+        {refused}
+        <div className="app-gbi__doors">
+          <Door
+            onPress={() => {
+              again();
+              setIdentifier(null);
+            }}
+            disabled={busy}
+          >
+            {t('otherAccount')}
+          </Door>
+        </div>
+      </GetBackInCard>
+    );
+  return (
+    <GetBackInCard
+      key="who"
+      title={t('title')}
+      headingRef={headingRef}
+      lede={t('lede')}
+      onSubmit={(event) => {
+        event.preventDefault();
+        if (event.currentTarget.reportValidity()) setIdentifier(formValue(event.currentTarget, 'mfaResetIdentifier') || null);
+      }}
+      step={t('order')}
+      action={
+        <Key variant="lime" type="submit">
+          {t('send')}
+        </Key>
+      }
+    >
+      <TextField label={t('identifier')} formName="mfaResetIdentifier" autoComplete="username" required />
       <div className="app-box">
         <Lines
           lines={[

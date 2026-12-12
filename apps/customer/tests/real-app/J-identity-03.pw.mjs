@@ -448,7 +448,7 @@ test(`${J} #7 a mailed link opens only on INTAFACED's own address, never the hos
   const tampered = await (await browser.newContext()).newPage();
   await tampered.goto('/resetEverything?' + query);
   await expect(tampered).toHaveTitle(/^Page not found/);
-  await expect(tampered.getByText('This address is not available', { exact: true })).toBeVisible();
+  await expect(tampered.getByText('Nothing lives at this address.', { exact: true })).toBeVisible();
   await expect(tampered.getByLabel('New password', { exact: true })).toHaveCount(0);
   await expect(tampered.getByRole('button', { name: 'Save new password', exact: true })).toHaveCount(0);
   await tampered.context().close();

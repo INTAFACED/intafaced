@@ -15,7 +15,6 @@ import { publicAuthContext, publicAuthHref } from './auth-context';
 import './public.css';
 import { publicCopy } from './public-copy';
 import { PasswordRecovery } from './PasswordRecovery';
-import { NoticeRoom } from './notices/NoticeRoom';
 import { AboutPage } from './AboutPage';
 import { PartnerPage } from './PartnerPage';
 import { LabPage } from './LabPage';
@@ -134,10 +133,10 @@ export function PublicRoutes({
           <GuestNewRequest />
         ) : path === '/partner' ? (
           <PartnerPage />
-        ) : path === '/notice' || path === '/announcement' ? (
-          <NoticeRoom />
-        ) : path.startsWith('/notice/') || path.startsWith('/announcement/') ? (
-          <NoticeRoom detail id={path.split('/')[2] ?? null} />
+        ) : path === '/notice' ? (
+          <StatusRoom at="notices" />
+        ) : path.startsWith('/notice/') ? (
+          <StatusRoom at="notices" noticeId={path.split('/')[2] ?? ''} />
         ) : path.startsWith('/quant/share/') ? (
           <Suspense fallback={null}>
             <SharedResult path={path} />

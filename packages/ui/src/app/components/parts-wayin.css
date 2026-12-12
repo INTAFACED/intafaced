@@ -324,6 +324,7 @@
   padding-block-end: var(--app-sp-6);
 }
 @media (min-width: 1024px) {
+  .app-gbi__card,
   .app-gbi__card .app-sheet__head {
     padding-block-start: var(--app-sp-2);
   }

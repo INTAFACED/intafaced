@@ -6,6 +6,8 @@ const messages = {
   intro:
     'Lost your phone and every recovery code? Enter your password again, or use a passkey, and we email a code to the address on your account. After the code, the reset waits a set time, and everyone on your account is told, so you can stop it if it was not you.',
   lede: 'For a lost authenticator, when no recovery code is left.',
+  proof: 'Confirm it is you first. Then we email the code.',
+  otherAccount: 'Use a different account',
   order: 'Then a code, then the wait',
   waitLine: 'Waiting time',
   toldLine: 'Who is told',
