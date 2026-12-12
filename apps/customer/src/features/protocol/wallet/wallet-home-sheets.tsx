@@ -77,74 +77,81 @@ export function ConnectSheet({
   const ok = wallet.guard?.ok !== false;
   return (
     <Sheet title={t('connOwn')} onClose={onClose}>
-      {connected && (
-        <div className="app-box">
-          <Lines
-            lines={[
-              { label: t('walletName'), value: connected.connected?.info.name },
-              {
-                label: t('connectedAs'),
-                value: (
-                  <span className="app-mono" data-wallet-address>
-                    {connected.address}
-                  </span>
-                ),
-              },
-              {
-                label: t('networkTitle'),
-                value: (
-                  <span data-wallet-network={ok ? 'ok' : 'chain_mismatch'}>
-                    {ok ? t('networkOk', { name: network.name, note: network.note }) : t('networkWrong', { name: network.name })}
-                  </span>
-                ),
-              },
-            ]}
-          />
-          <PanelKeys>
-            {!ok && (
-              <Key variant="lime" onClick={() => void wallet.switchNetwork()}>
-                {t('switchNetwork')}
-              </Key>
-            )}
-            <Key variant="line" onClick={wallet.disconnect}>
-              {t('disconnect')}
-            </Key>
-          </PanelKeys>
-          {connected.connected?.info.rdns === EMBEDDED_WALLET_RDNS ? null : (
-            <TextField
-              label={t('idleLabel')}
-              hint={t('idleHint')}
-              inputMode="numeric"
-              value={wallet.idleMinutes === null ? '' : String(wallet.idleMinutes)}
-              onChange={(event) => {
-                const text = event.target.value.trim();
-                wallet.setIdleMinutes(/^[1-9]\d{0,4}$/.test(text) ? Number(text) : null);
-              }}
+      <div className="app-connectsheet">
+        {connected && (
+          <div className="app-box">
+            <Lines
+              lines={[
+                { label: t('walletName'), value: connected.connected?.info.name },
+                {
+                  label: t('connectedAs'),
+                  value: (
+                    <span className="app-mono" data-wallet-address>
+                      {connected.address}
+                    </span>
+                  ),
+                },
+                {
+                  label: t('networkTitle'),
+                  value: (
+                    <span data-wallet-network={ok ? 'ok' : 'chain_mismatch'}>
+                      {ok ? t('networkOk', { name: network.name, note: network.note }) : t('networkWrong', { name: network.name })}
+                    </span>
+                  ),
+                },
+              ]}
             />
-          )}
-        </div>
-      )}
-      {wallet.wallets.length === 0 ? (
-        <PLine>{t('connectNone')}</PLine>
-      ) : others.length > 0 ? (
-        <PanelKeys>
-          {others.map((entry) => (
-            <Key key={entry.info.uuid} variant="grey" disabled={wallet.status === 'connecting'} onClick={() => void wallet.connect(entry)}>
-              {t('connectButton', { name: entry.info.name })}
-            </Key>
-          ))}
-        </PanelKeys>
-      ) : null}
-      {wallet.problem && (
-        <div data-wallet-problem>
-          <ErrLine>{wallet.problem}</ErrLine>
-        </div>
-      )}
-      {rooms && (
-        <div className="app-box">
-          <WalletRooms t={t} />
-        </div>
-      )}
+            <PanelKeys>
+              {!ok && (
+                <Key variant="lime" onClick={() => void wallet.switchNetwork()}>
+                  {t('switchNetwork')}
+                </Key>
+              )}
+              <Key variant="line" onClick={wallet.disconnect}>
+                {t('disconnect')}
+              </Key>
+            </PanelKeys>
+            {connected.connected?.info.rdns === EMBEDDED_WALLET_RDNS ? null : (
+              <TextField
+                label={t('idleLabel')}
+                hint={t('idleHint')}
+                inputMode="numeric"
+                value={wallet.idleMinutes === null ? '' : String(wallet.idleMinutes)}
+                onChange={(event) => {
+                  const text = event.target.value.trim();
+                  wallet.setIdleMinutes(/^[1-9]\d{0,4}$/.test(text) ? Number(text) : null);
+                }}
+              />
+            )}
+          </div>
+        )}
+        {wallet.wallets.length === 0 ? (
+          <p className="app-label app-t2">{t('connectNone')}</p>
+        ) : others.length > 0 ? (
+          <PanelKeys>
+            {others.map((entry) => (
+              <Key
+                key={entry.info.uuid}
+                variant="grey"
+                disabled={wallet.status === 'connecting'}
+                onClick={() => void wallet.connect(entry)}
+              >
+                {t('connectButton', { name: entry.info.name })}
+              </Key>
+            ))}
+          </PanelKeys>
+        ) : null}
+        {wallet.problem && (
+          <div data-wallet-problem>
+            <ErrLine>{wallet.problem}</ErrLine>
+          </div>
+        )}
+        {rooms && (
+          <div className="app-box">
+            <WalletRooms t={t} />
+          </div>
+        )}
+      </div>
     </Sheet>
   );
 }

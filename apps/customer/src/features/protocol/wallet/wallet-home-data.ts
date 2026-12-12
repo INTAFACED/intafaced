@@ -1,4 +1,5 @@
 import { useMemo } from 'react';
+import { formatAmount, mul, parseAmount } from '@intafaced/money-math';
 import { BANK_CARDS_LIST } from '@intafaced/contracts/bank-cards-procedures';
 import type { VenueDeposit, VenueWithdrawal } from '@intafaced/contracts/protocol-venue-account';
 import { useResource } from '../../../shared/resource';
@@ -13,6 +14,7 @@ import { usePolled } from './use-polled';
 
 const MOVES_EVERY_MS = 5_000;
 const RECENT_MOVES = 3;
+const PRICE_EVERY_MS = 30_000;
 const ALL_FILLS_SINCE = new Date(0).toISOString();
 
 export interface HeldRow {
@@ -24,6 +26,16 @@ export interface HeldRow {
 
 export type Held =
   { state: 'reading' } | { state: 'unread' } | { state: 'read'; asOf: string; coin: HeldRow; gas: HeldRow; others: HeldRow[] };
+
+function usePerpBid(asset: string, venueOn: boolean): string | null {
+  const { api } = useSession();
+  const read = usePolled(
+    (signal) => (venueOn ? venueApi(api).bestPrices(`${asset}-PERP`, signal) : Promise.resolve(null)),
+    `wallet-home:bid:${venueOn}:${asset}`,
+    PRICE_EVERY_MS,
+  );
+  return read.data?.value.bid ?? null;
+}
 
 export function useWalletHeld(address: string, chainId: number, venue: VenueUp | null) {
   const network = networkLabel(chainId).name;
@@ -37,6 +49,8 @@ export function useWalletHeld(address: string, chainId: number, venue: VenueUp |
   const { wallet, standing, partner } = read;
   const valued = standing.parts.find((part) => part.id === 'wallet')?.rows ?? [];
   const data = wallet.data;
+  const gasSymbol = nativeCurrency(chainId)?.symbol ?? 'ETH';
+  const gasBid = usePerpBid(gasSymbol, venue !== null);
   const held: Held = !data
     ? { state: wallet.failure ? 'unread' : 'reading' }
     : !data.ok
@@ -44,7 +58,6 @@ export function useWalletHeld(address: string, chainId: number, venue: VenueUp |
       : (() => {
           const paid = deposit?.chainId === chainId ? deposit : null;
           const coinSymbol = paid ? depositCoin(paid) : 'USDC';
-          const gasSymbol = nativeCurrency(chainId)?.symbol ?? 'ETH';
           const valueOf = (token: string | null, symbol: string) =>
             valued.find((row) => (token === null ? row.asset === symbol && row.key === undefined : row.key === token))?.valueUsd ?? null;
           const coinRow = data.rows.find((row) =>
@@ -58,11 +71,18 @@ export function useWalletHeld(address: string, chainId: number, venue: VenueUp |
             amount: row?.amount ?? nothing(asked, symbol),
             valueUsd: row ? valueOf(row.token, row.symbol) : null,
           });
+          const gas = rowOf(gasRow, gasSymbol, nativeCurrency(chainId) !== null);
+          const gasUsd =
+            gas.amount === null
+              ? null
+              : !/[1-9]/.test(gas.amount)
+                ? '0'
+                : (gas.valueUsd ?? (gasBid === null ? null : formatAmount(mul(parseAmount(gas.amount), parseAmount(gasBid)))));
           return {
             state: 'read' as const,
             asOf: data.asOf,
             coin: rowOf(coinRow, coinSymbol, paid !== null),
-            gas: rowOf(gasRow, gasSymbol, nativeCurrency(chainId) !== null),
+            gas: { ...gas, valueUsd: gasUsd },
             others: data.rows
               .filter((row) => row !== coinRow && row !== gasRow)
               .map((row) => ({ ...row, valueUsd: valueOf(row.token, row.symbol) })),

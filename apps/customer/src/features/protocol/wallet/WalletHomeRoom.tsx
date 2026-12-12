@@ -121,7 +121,7 @@ function Home({ venue, chainId }: { venue: VenueUp | null; chainId: number }) {
   const trouble = own.refusal && sheet !== 'backup' ? own.refusal.body : null;
   const unread = !view.address && own.status.resource.status === 'failed' ? t('madeUnread') : null;
   return (
-    <div data-route="wallet" data-wallet-source={view.source ?? 'none'}>
+    <div className="app-wallet" data-route="wallet" data-wallet-source={view.source ?? 'none'}>
       {view.address ? (
         <WithWallet
           key={view.address}

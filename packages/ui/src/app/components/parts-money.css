@@ -376,16 +376,86 @@
   opacity: 1;
 }
 
-/* ── choosing a wallet: one centred message and its tags ── */
+/* ── choosing a wallet: one centred message, its tags on their own line, then its keys one under the other ── */
 .app-walletchoice .app-note {
   padding: var(--app-sp-7) var(--app-pad);
+}
+.app-walletchoice .app-note__keys {
+  flex-direction: column;
+  align-items: center;
 }
 .app-walletchoice .app-tags {
   justify-content: center;
 }
 
+/* ── the Wallet screen: its card carries the page's one hero figure; its rows keep to one line each ── */
+.app-walletcard .app-metal__top > span:first-child {
+  display: flex;
+  align-items: center;
+  gap: var(--app-sp-2);
+}
+.app-walletcard .app-metal__figure {
+  font-size: var(--app-t-hero);
+  line-height: var(--app-lh-hero);
+  font-weight: var(--app-w-hero);
+  letter-spacing: var(--app-track-hero);
+}
+.app-walletcard .app-metal__cur {
+  font-size: var(--app-t-head);
+  font-weight: var(--app-w-label);
+  letter-spacing: 0;
+}
+.app-wallet > .app-grid :is(.app-row__name, .app-row__sub, .app-row > .app-label) {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.app-wallet > .app-grid .app-row--one .app-row__main {
+  flex: 1 0 auto;
+}
+.app-wallet > .app-grid .app-row > .app-label {
+  min-inline-size: 0;
+}
+.app-wallet > .app-grid .app-row__end {
+  flex: none;
+}
+.app-wallet > .app-grid .app-row__note {
+  color: var(--app-text-2);
+}
+.app-wallet > .app-grid .app-row__chev {
+  display: grid;
+  place-items: center;
+}
+.app-wallet a.app-panel__head .app-head {
+  font-size: var(--app-t-body);
+}
+.app-wallet .app-moneyacct__sub {
+  padding-block: 2px var(--app-sp-1);
+}
+.app-connectsheet {
+  display: grid;
+  gap: var(--app-sp-3);
+}
+.app-connectsheet .app-lines dd,
+.app-connectsheet .app-lines dd > span {
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+}
+.app-connectsheet .app-lines > div {
+  padding-block: var(--app-sp-1);
+}
+.app-connectsheet .app-box > .app-field {
+  padding: 0 var(--app-pad) var(--app-pad);
+}
+.app-connectsheet > .app-panelkeys {
+  padding: 0;
+}
+
 /* ── a sheet with no keypad is as tall as what it holds, its foot under the last line ── */
 @media (max-width: 1023.98px) {
+  .app-wallet a.app-panel__head .app-panel__count {
+    display: none;
+  }
   .app-sheet:not(:has(.app-pad)) {
     inset-block-start: auto;
     max-block-size: calc(100% - var(--app-sp-6));

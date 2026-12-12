@@ -137,7 +137,10 @@ vi.mock('../../trade', () => ({
       deposit: { chainId: 421614, token: `0x${'11'.repeat(20)}`, asset: 'USDC', decimals: 6 },
     },
   }),
-  venueApi: () => ({ fills: async () => ({ ok: true, data: { value: state.traded ? [{}] : [] } }) }),
+  venueApi: () => ({
+    bestPrices: async () => ({ ok: true, data: { value: { symbol: 'ETH-PERP', bid: '1600', ask: '1601' } } }),
+    fills: async () => ({ ok: true, data: { value: state.traded ? [{}] : [] } }),
+  }),
 }));
 vi.mock('../../account', () => ({ FreezeSheet: () => null }));
 vi.mock('../../money', () => ({
@@ -217,6 +220,7 @@ describe('/wallet is the drawn wallet page for the person’s own wallet', () =>
     expect(card).toContain('25.00');
     expect(card).toContain('USDC');
     expect(card).toContain('ETH 0.5');
+    await vi.waitFor(() => expect(host.querySelector('[data-asset="ETH"]')?.textContent).toContain('≈ $800.00'));
     expect(heads()).toEqual(['In your wallet', 'Receive', 'Protection', 'Spending account', 'Connected']);
     expect([...host.querySelectorAll('[data-asset]')].map((row) => row.getAttribute('data-asset'))).toEqual(['USDC', 'ETH']);
     expect(host.textContent).toContain('Verify your identity');

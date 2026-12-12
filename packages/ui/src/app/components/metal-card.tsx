@@ -12,7 +12,7 @@ export function MetalCard({
   name,
 }: {
   label: ReactNode;
-  figure: string;
+  figure: ReactNode;
   unit?: string;
   corner?: ReactNode;
   foot?: ReactNode;

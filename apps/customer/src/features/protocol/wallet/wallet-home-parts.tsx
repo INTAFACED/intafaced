@@ -11,7 +11,6 @@ import {
   MetalCard,
   Note,
   Panel,
-  PanelLink,
   PLine,
   QrBox,
   QuickActions,
@@ -28,7 +27,7 @@ import { encodeQr } from '@intafaced/ui/lit/templates';
 import { coinHref } from '../../../app/navigation';
 import { isHiddenPath } from '../../../app/feature-registry';
 import { navigate } from '../../../app/location';
-import { marketName, num } from '../../../data';
+import { marketName, num, splitNumber } from '../../../data';
 import { usePreferences } from '../../../shared/preferences';
 import { useResource } from '../../../shared/resource';
 import { clockTime, dayIn, stamp } from '../../../shared/time';
@@ -44,6 +43,7 @@ import { POST_QUANTUM_PATH } from '../post-quantum/signing-link';
 import { WALLET_SECTIONS } from '../routes';
 import { accountLinkOf } from '../venue-wallet/AccountLink';
 import { useConnects } from '../venue-wallet/connect-wallet';
+import { depositCoin } from '../venue-wallet/venue-account-api';
 import { createVenueWalletApi } from '../venue-wallet/venue-wallet-api';
 import type { walletCopy } from './copy';
 import { shortAddress } from './eip1193';
@@ -61,7 +61,12 @@ const RECEIVE_ID = 'receive';
 const HIDDEN = '••••';
 const lead = (name: IconName) => <Icon name={name} small />;
 const side = (words: ReactNode) => <span className="app-label app-t2">{words}</span>;
-const positive = (amount: string | null) => amount !== null && /[1-9]/.test(amount);
+const headLink = (href: string, words: string) => (
+  <a className="app-link" href={href}>
+    {words}
+  </a>
+);
+const toTheCent = (amount: string) => (amount.split('.')[1] ?? '').replace(/0+$/, '').length <= 2;
 const end = (word: ReactNode, note?: ReactNode) => (
   <span className="app-row__end">
     {word}
@@ -165,6 +170,7 @@ export function WalletCard({
   const { hideBalances } = usePreferences();
   const read = view.readable && held.state === 'read' ? held : null;
   const amount = read ? num.cents(read.coin.amount) : '—';
+  const { whole, cents } = splitNumber(amount);
   const coin = read?.coin.symbol ?? 'USDC';
   const gas = read?.gas.symbol ?? 'ETH';
   const status = !view.readable ? (
@@ -185,13 +191,22 @@ export function WalletCard({
           </>
         }
         corner={<span className="app-metal__addr app-mono">{shortAddress(view.address ?? '')}</span>}
-        figure={hideBalances ? HIDDEN : amount}
+        figure={
+          hideBalances ? (
+            HIDDEN
+          ) : (
+            <>
+              {whole}
+              {cents ? <span className="app-hero__cents">{cents}</span> : null}
+            </>
+          )
+        }
         unit={coin}
         hidden={hideBalances}
         foot={
           <>
             <span>
-              {gas} <span className="app-num app-t1 app-mask">{hideBalances ? HIDDEN : read ? num.coin(read.gas.amount) : '—'}</span>
+              {gas} <span className="app-num app-mask">{hideBalances ? HIDDEN : read ? num.coin(read.gas.amount) : '—'}</span>
             </span>
             <span>{t('testNetwork')}</span>
             <span className="app-grow" />
@@ -249,7 +264,7 @@ function Actions({
 function HeldLine({ row, sub, cents = false, t }: { row: HeldRow; sub?: string; cents?: boolean; t: WalletT }) {
   const { hideBalances } = usePreferences();
   const name = marketName(row.symbol);
-  const unit = cents || row.valueUsd === null || !positive(row.amount) ? name : `≈ ${num.money(row.valueUsd)}`;
+  const unit = cents || row.valueUsd === null ? name : `≈ ${num.money(row.valueUsd)}`;
   return (
     <li data-asset={row.symbol}>
       <Row
@@ -342,7 +357,7 @@ export function OnItsWay({ moves, t }: { moves: WalletMoves; t: WalletT }) {
   const { depositing, withdrawing } = moves;
   if (!depositing && !withdrawing) return null;
   const amount = depositing ?? withdrawing;
-  const what = { amount: num.asSent(amount?.amount), asset: marketName(amount?.asset ?? '') };
+  const what = { amount: num.asSent(amount?.amount), asset: marketName(depositCoin({ asset: amount?.asset ?? '' })) };
   return (
     <ArrivalCard
       label={t('arriveLabel')}
@@ -445,7 +460,7 @@ export function ProtectionPanel({
       <StatusWord>{t('pqOff')}</StatusWord>
     );
   return (
-    <Panel title={t('protectionTitle')} label={t('protectionTitle')} action={<PanelLink href="/uc/safe">{t('securityLink')}</PanelLink>}>
+    <Panel title={t('protectionTitle')} label={t('protectionTitle')} action={headLink('/uc/safe', t('securityLink'))}>
       <Rows label={t('protectionTitle')}>
         {(backup === 'due' || backup === 'done') && (
           <li>
@@ -682,7 +697,7 @@ export function RecentPanel({ moves, t }: { moves: WalletMoves; t: WalletT }) {
   const when = (iso: string) =>
     dayIn(iso, timeZone) === today ? t('recentToday', { time: clockTime(Date.parse(iso), timeZone) }) : stamp(iso, timeZone);
   const amountOf = (line: WalletMove) =>
-    `${line.direction === 'in' ? '+' : '−'}${num.exact(line.amount)}${line.baseUnits ? ` ${t('recentUnits')}` : ''}`;
+    `${line.direction === 'in' ? '+' : '−'}${!line.baseUnits && marketName(line.asset) === 'USDC' && toTheCent(line.amount) ? num.cents(line.amount) : num.exact(line.amount)}${line.baseUnits ? ` ${t('recentUnits')}` : ''}`;
   const stateOf = (line: WalletMove) =>
     line.state === 'completed'
       ? t('recentDone')
@@ -693,12 +708,7 @@ export function RecentPanel({ moves, t }: { moves: WalletMoves; t: WalletT }) {
   const coins = new Set(lines.map((line) => marketName(line.asset)));
   const one = coins.size === 1 ? [...coins][0] : undefined;
   return (
-    <Panel
-      title={t('recentTitle')}
-      label={t('recentTitle')}
-      count={one}
-      action={<PanelLink href="/money/activity">{t('recentAll')}</PanelLink>}
-    >
+    <Panel title={t('recentTitle')} label={t('recentTitle')} count={one} action={headLink('/money/activity', t('recentAll'))}>
       {moves.state === 'reading' ? (
         <Skel rows={3} label={t('recentTitle')} />
       ) : moves.state === 'unread' ? (
@@ -709,7 +719,7 @@ export function RecentPanel({ moves, t }: { moves: WalletMoves; t: WalletT }) {
             <li key={line.id} data-move={line.name}>
               <Row
                 lead={lead(MOVE_ICON[line.name])}
-                name={t(`recent_${line.name}`)}
+                name={t(`recent_${line.name}`, { asset: marketName(line.asset) })}
                 sub={when(line.at)}
                 value={hideBalances ? HIDDEN : one ? amountOf(line) : `${amountOf(line)} ${marketName(line.asset)}`}
                 note={stateOf(line)}

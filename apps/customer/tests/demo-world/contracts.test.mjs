@@ -12,7 +12,7 @@ import { ohlcvSchema, tickerSchema, tradeSchema } from '@intafaced/exchange-cont
 import { accountBalancesSchema, orderSchema } from '@intafaced/exchange-contract/customer-reads';
 import { listingSchema } from '../../src/features/trade/trade-api';
 import * as fixtures from '../real-app/look-fixtures.mjs';
-import { venueDepositsSchema, venueWithdrawalsSchema } from '@intafaced/contracts/protocol-venue-account';
+import { venueDepositsSchema, venueWithdrawalsSchema, venueWithdrawalTermsSchema } from '@intafaced/contracts/protocol-venue-account';
 import { DEMO_NOW, RECORDING, SEEDED_READS, demoAnswer } from './index.mjs';
 import { DEMO_WALLET, WALLET_READS, walletAnswer } from './wallet.mjs';
 
@@ -58,10 +58,13 @@ const REST = {
   'venue/session': tradingSessionStatusSchema,
   'venue/spreads': door.venueSpreadsReadSchema,
   'venue/staking': asOf(door.venueStakingSchema),
+  'venue/staking-account': asOf(door.venueStakingAccountSchema),
   'venue/status': door.venueStatusSchema,
   'venue/tickers': door.venueTickersReadSchema,
   'venue/trades': door.venueTradesReadSchema,
+  'venue/vault-holdings': asOf(door.venueVaultHoldingsSchema),
   'venue/vaults': asOf(z.array(door.venueVaultSchema)),
+  'venue/withdrawal-terms': venueWithdrawalTermsSchema,
   'venue/withdrawals': venueWithdrawalsSchema,
 };
 
