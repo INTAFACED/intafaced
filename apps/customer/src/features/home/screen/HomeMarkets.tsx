@@ -40,7 +40,7 @@ export function HomeMarkets({
   const points = useMemo(() => (sparklines.status === 'ready' ? sparklines.data : {}), [sparklines]);
   const columns: TableColumn<Column>[] = [
     { id: 'market', label: t('Market'), start: true },
-    { id: 'trend', label: t('Last day') },
+    { id: 'trend', label: t('Last day'), laptopOnly: true },
     { id: 'price', label: t('Price') },
     { id: 'change', label: t('24h') },
   ];

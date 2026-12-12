@@ -116,7 +116,7 @@ export function WhereTiles({
   return (
     <section aria-label={t('Tiles label')} data-testid="assets-tiles">
       <Panel>
-        <dl className="app-figs" data-count={3}>
+        <dl className="app-figs app-moneytiles" data-count={3}>
           {(['withdrawable', 'locked', 'moving'] as const).map((key) => (
             <TileFace key={key} id={key} tile={tiles[key]} reading={reading[key]} sentence={sentence[key]} hidden={hidden} t={t} />
           ))}

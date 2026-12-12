@@ -1249,6 +1249,9 @@ dialog.app-sheet::backdrop {
   gap: var(--app-sp-4);
   padding: var(--app-pad);
 }
+.app-moneyhero > * {
+  min-inline-size: 0;
+}
 .app-moneyhero__keys {
   display: flex;
   gap: var(--app-sp-2);
@@ -1268,6 +1271,11 @@ dialog.app-sheet::backdrop {
 }
 .app-moneypair--one {
   grid-template-columns: minmax(0, 1fr);
+}
+@media (max-width: 1023.98px) {
+  .app-moneypair {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 .app-moneyacct {
   padding-block-end: var(--app-sp-3);
@@ -1294,6 +1302,7 @@ dialog.app-sheet::backdrop {
   margin-block-start: var(--app-sp-2);
 }
 .app-sourcetab {
+  container: sourcetab / inline-size;
   overflow-x: auto;
   min-inline-size: 0;
 }
@@ -1309,6 +1318,81 @@ dialog.app-sheet::backdrop {
 }
 .app-sourcetab tbody tr {
   cursor: auto;
+}
+/* in a narrow room (a phone) a source's table stacks: one block per row, each cell a labelled line */
+@container sourcetab (max-width: 599px) {
+  .app-sourcetab table,
+  .app-sourcetab tbody,
+  .app-sourcetab tr {
+    display: block;
+  }
+  .app-sourcetab thead {
+    position: absolute;
+    inline-size: var(--app-hairline);
+    block-size: var(--app-hairline);
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  .app-sourcetab tbody tr {
+    padding-block: var(--app-sp-2);
+    border-block-start: var(--app-hairline) solid var(--app-line);
+  }
+  .app-sourcetab td:not(.app-sr),
+  .app-sourcetab tbody th {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: var(--app-sp-3);
+    block-size: auto;
+    padding: var(--app-sp-1) var(--app-pad);
+    border: 0;
+    text-align: end;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  .app-sourcetab td:first-child,
+  .app-sourcetab tbody th:first-child {
+    justify-content: flex-start;
+    text-align: start;
+  }
+  .app-sourcetab tbody tr > td:not(:first-child)::before {
+    content: attr(data-label);
+    flex: none;
+    font-size: var(--app-t-label);
+    line-height: var(--app-lh-label);
+    color: var(--app-text-2);
+    text-align: start;
+  }
+  .app-sourcetab td:empty {
+    display: none;
+  }
+  .app-sourcetab td:has(> .app-key) {
+    justify-content: flex-end;
+  }
+  .app-sourcetab tbody tr > td:has(> .app-key)::before {
+    content: none;
+  }
+}
+/* the withdrawable, locked and moving tiles: their sentences wrap in their column; one tile a line on a phone */
+.app-moneytiles {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.app-moneytiles dd.app-pline {
+  padding: 0;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+@media (max-width: 1023.98px) {
+  .app-moneytiles {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .app-moneytiles > div + div::before {
+    inset-block: 0 auto;
+    inset-inline: var(--app-pad);
+    inline-size: auto;
+    block-size: var(--app-hairline);
+  }
 }
 /* a name said, not shown: a table's hidden columns, a figure's spoken label */
 .app-sr {

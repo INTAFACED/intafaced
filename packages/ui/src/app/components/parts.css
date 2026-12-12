@@ -293,6 +293,7 @@
 .app-panel__head {
   min-block-size: var(--app-row-head);
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: var(--app-sp-2);
   padding: 0 var(--app-pad);
@@ -474,9 +475,10 @@
   color: var(--app-text-2);
   box-shadow: var(--app-hair-inset-2);
 }
+/* the TEST edge is a border, not an inset shadow: the tag's words keep their contrast clear of it */
 .app-tag--test {
   color: var(--app-warn);
-  box-shadow: var(--app-hair-inset-warn);
+  border: var(--app-hairline) solid var(--app-warn-edge);
 }
 
 /* ── keys: one lime per screen, 44 on a phone and 40 on a laptop ── */

@@ -47,6 +47,10 @@
 .app-stack {
   display: contents;
 }
+/* a stack's parts are the grid's items on a phone: none may widen the one column past the screen */
+.app-stack > * {
+  min-inline-size: 0;
+}
 .app-bleed {
   margin-inline: calc(var(--app-margin-phone) * -1);
 }
@@ -948,6 +952,14 @@ select.app-field__in {
   }
   .app-chips--scroll .app-chip {
     min-inline-size: var(--app-hit);
+  }
+  /* a table's start column wraps its name under its mark, so the table fits a phone */
+  .app-table td.app-table__l {
+    white-space: normal;
+  }
+  .app-table td.app-table__l .app-table__mk {
+    flex-wrap: wrap;
+    row-gap: 0;
   }
 }
 
