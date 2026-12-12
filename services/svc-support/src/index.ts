@@ -37,7 +37,7 @@ import { createIdentityChatMail, NO_CHAT_MAIL } from './chat-email.js';
 import { eventRatingRequestSink, RatingRequestOutbox, SqlRatingRequestBook } from './rating-request.js';
 import { SqlStaffBook } from './desk-staff.js';
 import { UNCONFIGURED_ATTACHMENTS } from './attachments.js';
-import { openLocalTestAttachments } from './local-test-attachments.js';
+import { openLocalTestAttachments, withTestLimits } from './local-test-attachments.js';
 import { SupportService } from './support-service.js';
 import { PostgresSupportStore } from './store.js';
 import { createSupportRouter } from './router.js';
@@ -167,7 +167,6 @@ const connectBus = (): Promise<JetStreamEventBus | null> => {
     });
   return connecting;
 };
-const attachmentSettings = new SqlAttachmentSettingsBook(sql);
 const ratingRequests = new RatingRequestOutbox(new SqlRatingRequestBook(sql), async () => {
   const connected = await connectBus();
   return connected ? eventRatingRequestSink(connected) : null;
@@ -183,7 +182,9 @@ const testAttachments = openLocalTestAttachments({
   store: env.SUPPORT_ATTACHMENT_STORE,
   scanner: env.SUPPORT_MALWARE_SCANNER,
   scanDelayMs: env.SUPPORT_LOCAL_TEST_SCAN_DELAY_MS,
+  limits: env.SUPPORT_LOCAL_TEST_ATTACHMENT_LIMITS,
 });
+const attachmentSettings = withTestLimits(new SqlAttachmentSettingsBook(sql), testAttachments.limits);
 const staffBook = new SqlStaffBook(sql);
 const groupBook = new SqlGroupBook(sql);
 const support = new SupportService(

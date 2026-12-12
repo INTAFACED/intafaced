@@ -44,6 +44,9 @@ export default ({ c, secrets, dbUrl, urlOf, PORTS, CUSTOMER_ORIGIN }) => ({
     SUPPORT_CUSTOMER_SEES: 'priority,type',
     ...(process.env.LOCAL_STACK_SUPPORT_ATTACHMENT_STORE === 'off' ? {} : { SUPPORT_ATTACHMENT_STORE: 'local-test-memory' }),
     ...(process.env.LOCAL_STACK_SUPPORT_MALWARE_SCANNER === 'off' ? {} : { SUPPORT_MALWARE_SCANNER: 'local-test-eicar' }),
+    ...(process.env.LOCAL_STACK_SUPPORT_ATTACHMENT_LIMITS === 'test'
+      ? { SUPPORT_LOCAL_TEST_ATTACHMENT_LIMITS: loadProfile().values.SUPPORT_LOCAL_TEST_ATTACHMENT_LIMITS.value }
+      : {}),
     ...(/^[1-9][0-9]{0,4}$/.test(process.env.LOCAL_STACK_SUPPORT_SCAN_DELAY_MS ?? '') &&
     process.env.LOCAL_STACK_SUPPORT_MALWARE_SCANNER !== 'off'
       ? { SUPPORT_LOCAL_TEST_SCAN_DELAY_MS: process.env.LOCAL_STACK_SUPPORT_SCAN_DELAY_MS }

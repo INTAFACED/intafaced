@@ -18,10 +18,13 @@ export type SupportHttpAppDeps = {
   testAge?: Omit<TestAgeDoorDeps, 'installRawBody'>;
 };
 
+const BODY_LIMIT_BYTES = 14 * 1024 * 1024;
+
 export async function createSupportHttpApp(deps: SupportHttpAppDeps): Promise<FastifyInstance> {
   const app = Fastify({
     logger: deps.logLevel ? { level: deps.logLevel } : false,
     maxParamLength: 5_000,
+    bodyLimit: BODY_LIMIT_BYTES,
   });
 
   app.get('/health', async () => supportHealthHonesty({ serviceName: deps.serviceName, identitySecret: deps.identitySecret }));

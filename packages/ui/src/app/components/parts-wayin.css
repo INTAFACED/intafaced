@@ -506,7 +506,7 @@ button.app-file:hover {
   gap: var(--app-sp-2);
 }
 .app-rate .app-chip {
-  justify-content: center;
+  text-align: center;
   min-inline-size: 44px;
 }
 .app-rate .app-chip[aria-pressed='false'] {
