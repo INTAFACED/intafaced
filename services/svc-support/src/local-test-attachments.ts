@@ -36,9 +36,9 @@ const testLimitsSchema = z.object({
 });
 
 function parseTestLimits(raw: string | undefined): AttachmentLimitValues | null {
-  if ((raw?.trim() ?? '') === '') return null;
+  if (raw === undefined || raw.trim() === '') return null;
   try {
-    return testLimitsSchema.parse(JSON.parse(raw!));
+    return testLimitsSchema.parse(JSON.parse(raw));
   } catch (cause) {
     throw new Error(`${ATTACHMENT_ADAPTER_REFUSED}: SUPPORT_LOCAL_TEST_ATTACHMENT_LIMITS must name maxBytes, allowedTypes and maxCount`, {
       cause,
