@@ -121,7 +121,7 @@ export function FillSounds({ owner, events }: { owner: string; events: DeskEvent
 }
 
 function BetaMoveWhenClosed({ account }: { account: Pick<VenueAccount, 'fills'> }) {
-  const closed = (account.fills.data?.value ?? []).some((fill) => fill.realisedPnl !== null);
+  const closed = account.fills.data !== null && account.fills.data.value.some((fill) => fill.realisedPnl !== null);
   return closed ? <BetaMoveQuestion /> : null;
 }
 

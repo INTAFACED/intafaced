@@ -694,8 +694,11 @@ export abstract class HyperliquidCore {
     try {
       dexs = arr(await this.info({ type: 'perpDexs' }), 'perpDexs');
     } catch (error) {
-      this.warn(`venue listing: the perp DEXs ${this.perpDexs.join(', ')} are left out: ${messageOf(error)}`);
-      return [];
+      const kept = this.perpDexs.flatMap((name) => this.lastReadOfDex(name));
+      this.warn(
+        `venue listing: the perp DEXs ${this.perpDexs.join(', ')} are ${kept.length > 0 ? 'kept as last read' : 'left out'}: ${messageOf(error)}`,
+      );
+      return kept;
     }
     const out: (HlMarket & { canonical: boolean })[] = [];
     for (const name of this.perpDexs) {
@@ -707,10 +710,17 @@ export abstract class HyperliquidCore {
       try {
         out.push(...(await this.readDex({ name, index, dex: obj(dexs[index], 'perpDexs[]'), tokens })));
       } catch (error) {
-        this.warn(`venue listing: the perp DEX ${name} is left out: ${messageOf(error)}`);
+        const kept = this.lastReadOfDex(name);
+        this.warn(`venue listing: the perp DEX ${name} is ${kept.length > 0 ? 'kept as last read' : 'left out'}: ${messageOf(error)}`);
+        out.push(...kept);
       }
     }
     return out;
+  }
+
+  private lastReadOfDex(name: string): (HlMarket & { canonical: boolean })[] {
+    const last = this.marketsCache?.index.bySymbol.values() ?? [];
+    return [...last].filter((m) => m.dex?.name === name).map((m) => ({ ...m, canonical: true }));
   }
 
   private async readDex({
