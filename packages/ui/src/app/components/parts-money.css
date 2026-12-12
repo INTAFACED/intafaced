@@ -818,8 +818,8 @@
 }
 /* the list: the first column wraps, the row is not one key */
 @media (min-width: 1024px) {
-  .app-table.app-acttable tr > :last-child {
-    padding-inline-end: var(--app-pad);
+  .app-actreading .app-skel li {
+    min-block-size: var(--app-row-1);
   }
 }
 .app-acttable td.app-actwhat {
@@ -967,7 +967,7 @@
 }
 /* a line that keeps to one row and ends in an ellipsis */
 .app-actone .app-row__sub,
-.app-actlist .app-actsub {
+.app-table.app-actlist .app-actsub {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -1025,27 +1025,31 @@
 .app-sheet .app-chip {
   text-align: center;
 }
-.app-actlist {
+.app-table.app-actlist {
   margin-block-start: var(--app-sp-3);
 }
-.app-actlist td.app-actheld {
+.app-table.app-actlist td.app-actheld {
   color: var(--app-text-2);
 }
 /* a chosen row, a line of the list and the days between them */
-.app-actlist td.app-actwhat {
+.app-table.app-actlist td.app-actwhat {
   white-space: normal;
   overflow-wrap: anywhere;
 }
-.app-actlist .app-table__mk {
+.app-table.app-actlist .app-table__mk {
   flex-wrap: nowrap;
 }
-.app-actlist .app-table__two {
+.app-table.app-acttable td.app-actwhat .app-table__mk {
+  flex-wrap: nowrap;
+}
+.app-table.app-acttable .app-table__two,
+.app-table.app-actlist .app-table__two {
   min-inline-size: 0;
 }
-.app-actlist .app-actlink:hover {
+.app-table.app-actlist .app-actlink:hover {
   text-decoration: none;
 }
-.app-actgroup > th.app-actgroup__h {
+.app-table .app-actgroup > th.app-actgroup__h {
   padding: 0;
   block-size: auto;
   border-block-start: var(--app-hairline) solid var(--app-line);
@@ -1113,20 +1117,20 @@
   }
 }
 @media (max-width: 1023.98px) {
-  .app-actlist,
-  .app-actlist tbody {
+  .app-table.app-actlist,
+  .app-table.app-actlist tbody {
     display: block;
   }
-  .app-actlist thead {
+  .app-table.app-actlist thead {
     display: none;
   }
-  .app-actlist .app-actgroup,
-  .app-actlist .app-actgroup > th {
+  .app-table.app-actlist .app-actgroup,
+  .app-table.app-actlist .app-actgroup > th {
     display: block;
     border: 0;
     text-align: start;
   }
-  .app-actlist tr[data-testid='money-act'] {
+  .app-table.app-actlist tr[data-testid='money-act'] {
     display: grid;
     grid-template-columns: minmax(0, 1fr) auto;
     align-content: center;
@@ -1135,7 +1139,7 @@
     padding: var(--app-sp-2) var(--app-pad);
     position: relative;
   }
-  .app-actlist tr[data-testid='money-act'] + tr[data-testid='money-act']::before {
+  .app-table.app-actlist tr[data-testid='money-act'] + tr[data-testid='money-act']::before {
     content: '';
     position: absolute;
     inset-block-start: 0;
@@ -1143,30 +1147,30 @@
     block-size: var(--app-hairline);
     background: var(--app-line);
   }
-  .app-actlist tr[data-testid='money-act'] > td {
+  .app-table.app-actlist tr[data-testid='money-act'] > td {
     display: block;
     block-size: auto;
     padding: 0;
     border: 0;
   }
-  .app-actlist tr[data-testid='money-act'] > td.app-only-l {
+  .app-table.app-actlist tr[data-testid='money-act'] > td.app-only-l {
     display: none;
   }
-  .app-actlist td.app-actwhat {
+  .app-table.app-actlist td.app-actwhat {
     grid-row: 1 / span 2;
     min-inline-size: 0;
   }
-  .app-actlist td.app-actwhat .app-table__mk {
+  .app-table.app-actlist td.app-actwhat .app-table__mk {
     flex-wrap: nowrap;
   }
   .app-actentry > .app-door {
     justify-self: center;
   }
-  .app-actlist .app-table__mk .app-row__lead {
+  .app-table.app-actlist .app-table__mk .app-row__lead {
     inline-size: var(--app-mark);
     block-size: var(--app-mark);
   }
-  .app-actlist td[data-testid='money-act__amount'] {
+  .app-table.app-actlist td[data-testid='money-act__amount'] {
     align-self: end;
     font-weight: var(--app-w-body);
   }
@@ -1464,9 +1468,6 @@ dialog.app-sheet::backdrop {
   .app-tradesheet .app-sheet__foot {
     padding-block-end: var(--app-sp-3);
   }
-}
-.app-actskel .app-skel li {
-  min-block-size: var(--app-row-1);
 }
 /* Activity's Trades and Orders tabs: the desk's table, its rows at the app table's one-line height */
 .app-tradetab {

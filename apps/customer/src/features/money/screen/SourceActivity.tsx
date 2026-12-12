@@ -517,7 +517,7 @@ function LineRow({
                 <span data-testid="money-act__title">{titleOf(line, t)}</span>
               )}
               {sub ? (
-                <span data-testid="money-act__sub" className="app-label app-t2">
+                <span data-testid="money-act__sub" className="app-label app-t2 app-actwrap">
                   {sub}
                 </span>
               ) : null}

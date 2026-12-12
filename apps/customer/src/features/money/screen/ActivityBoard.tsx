@@ -24,6 +24,7 @@ import { useRestart } from '../../../shared/chart-binding';
 import { useMediaQuery, useWhenSet } from '../../../shared/outside';
 import { usePreferences } from '../../../shared/preferences';
 import { useResource, type Resource } from '../../../shared/resource';
+import { useReveal } from '../../../shared/reveal';
 import { useSession } from '../../session';
 import { StateNote } from './activity-app';
 import { DormancyNotice } from './DormancyNotice';
@@ -130,6 +131,7 @@ export function ActivityBoard({
   const [picked, setPicked] = useState<string | null>(null);
 
   const chip = chipOf(tabFromSearch(search));
+  const reveal = useReveal<HTMLElement>(chip, { onMount: true });
   const asset = assetFromSearch(search);
   const fill = fillFromSearch(search);
   const { entries, feed } = read;
@@ -267,7 +269,7 @@ export function ActivityBoard({
     );
   else if (read.state === 'reading' || searching)
     list = (
-      <div data-testid="money-reading">
+      <div data-testid="money-reading" className="app-actreading">
         <Skel rows={8} label={t('Reading')} />
       </div>
     );
@@ -370,7 +372,11 @@ export function ActivityBoard({
               </LinkKey>
             </span>
           </div>
-          <div className="app-filters" data-testid="money-tabs">
+          <div
+            ref={(strip) => reveal(strip?.querySelector<HTMLElement>('[aria-pressed="true"]') ?? null)}
+            className="app-filters"
+            data-testid="money-tabs"
+          >
             <ChipGroup
               scroll
               label={t('Kind')}

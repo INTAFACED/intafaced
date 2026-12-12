@@ -86,6 +86,9 @@ const bankDefaults = {
   'activity.list': (input) => (input?.cursor ? activityPage2() : activityPage1()),
   'business.list': () => [],
   'dormancy.notices': () => [],
+  'deposits.pending': () => ({ items: [] }),
+  'activity.notes': () => ({ notes: [] }),
+  'activity.taxEffects': () => ({ label: 'TEST', effects: {} }),
 };
 
 async function mock(page, { bank = {}, rest = {} } = {}) {
@@ -924,7 +927,7 @@ test('All shows a resting order as one "Set aside" row, never as completed money
     bank: { 'activity.list': () => ({ items: [holdLines()[1]], nextCursor: null }) },
   });
   await open(page, ALL);
-  expect(await texts(page.getByTestId('money-act__title'))).toEqual(['Set aside for an order']);
+  await expect(page.getByTestId('money-act__title')).toHaveText(['Set aside for an order']);
   expect(await texts(page.getByTestId('money-act__hold'))).toEqual(['Set aside']);
   await expect(page.getByTestId('money-act__done')).toHaveCount(0);
 });
@@ -1153,7 +1156,7 @@ test('activity error: inside the page with Try again; refusal in plain words', a
   await mock(page, { bank: { 'activity.list': () => (fail ? { status: 500, json: { error: 'x' } } : activityPage1()) } });
   await open(page, ALL);
   const block = page.locator('[data-slot="state-block"][data-kind="error"]');
-  await expect(block).toContainText('Couldn’t load your activity.');
+  await expect(block).toContainText('Couldn’t load your activity');
   await shootBoth(page, 'activity-error');
   fail = false;
   await block.getByRole('button', { name: 'Try again' }).click();
@@ -1173,8 +1176,9 @@ test('activity refused: words, never a code', async ({ page }) => {
 test('activity loading shows 8 final-size skeleton rows; a failed "load more" keeps the rows', async ({ page }) => {
   const api = await mock(page, { bank: { 'activity.list': null } });
   await open(page, ALL);
-  expect(await page.getByTestId('money-act-skeleton__row').count()).toBe(8);
-  expect(Math.round((await page.getByTestId('money-act-skeleton__row').first().boundingBox()).height)).toBe(await appRow(page));
+  const reading = page.getByTestId('money-reading').locator('li');
+  await expect(reading).toHaveCount(8);
+  expect(Math.round((await reading.first().boundingBox()).height)).toBe(await appRow(page));
   await shootBoth(page, 'activity-loading');
   await api.release();
   await expect(page.getByTestId('money-act')).toHaveCount(10);

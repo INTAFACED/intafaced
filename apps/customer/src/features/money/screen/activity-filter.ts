@@ -5,7 +5,7 @@ import type { ActivityGroup } from './activity-view';
 type Zone = Preferences['timeZone'];
 
 export type DirectionFilter = 'all' | 'in' | 'out';
-export const LINE_TYPES = ['trade', 'deposit', 'withdrawal', 'convert', 'transfer', 'other'] as const;
+const LINE_TYPES = ['trade', 'deposit', 'withdrawal', 'convert', 'transfer', 'other'] as const;
 export type LineType = (typeof LINE_TYPES)[number];
 export interface ActivityFilters {
   q: string;
