@@ -47,6 +47,7 @@ const messages = {
   lockedTitle: 'Reset locked',
   lockedBody: 'For {email}: a code was sent.',
   lockedName: 'Too many attempts',
+  lockedFor: 'Locked for {window}',
   lockedUntil: 'Too many wrong codes lock the reset. Try again after {time}.',
   lockedNoTime: 'Too many wrong codes lock the reset. Try again later.',
   askSupport: 'Ask support',

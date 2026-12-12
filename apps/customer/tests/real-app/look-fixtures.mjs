@@ -66,8 +66,8 @@ export const TRPC = {
   // identity
   'identity:kyc.status': () => kyc('basic', [kycRecord()]),
   'identity:webauthn.list': () => passkeys(),
-  // TEST: svc-identity's own test limits (password-reset.ts), as the Get back in page reads them signed out.
-  'identity:auth.passwordResetLimits': () => ({ requestMax: 3, windowSeconds: 3600, codeSeconds: 900, secondStepWaitSeconds: 259200 }),
+  // TEST: the reset's limits, as the Get back in page reads them signed out, and the drawing's 72-hour wait.
+  'identity:auth.passwordResetLimits': () => ({ requestMax: 10, windowSeconds: 3600, codeSeconds: 600, secondStepWaitSeconds: 259200 }),
   'identity:rank.get': () => rank(),
   'identity:rank.perks': () => perks(),
   'identity:subAccounts.list': () => [],

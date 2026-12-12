@@ -40,7 +40,7 @@ export interface RecoveryState {
   sentAgain: boolean;
   fromLink: boolean;
   deadLink: boolean;
-  locked: { until: string | null } | null;
+  locked: { until: string | null; seconds: number | null } | null;
   done: ResetDone | null;
   problem: RecoveryProblem | null;
 }
@@ -109,8 +109,9 @@ export function recoveryReducer(state: RecoveryState, event: RecoveryEvent): Rec
       const { result } = event;
       if (result.ok) return { ...state, step: 'done', code: '', busy: false, done: result.data, problem: null };
       if (result.code === 'auth.too_many_attempts') {
-        const until = result.retryAfterSeconds ? new Date(event.now + result.retryAfterSeconds * 1_000).toISOString() : null;
-        return { ...state, step: 'code', code: '', busy: false, locked: { until }, problem: null };
+        const seconds = result.retryAfterSeconds || null;
+        const until = seconds && new Date(event.now + seconds * 1_000).toISOString();
+        return { ...state, step: 'code', code: '', busy: false, locked: { until, seconds }, problem: null };
       }
       const problem = passwordProblem(result);
       if (problem !== 'badCode') return { ...state, busy: false, problem };

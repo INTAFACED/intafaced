@@ -142,11 +142,13 @@ export function PasswordRecovery({ search = '' }: { search?: string } = {}) {
   if (dead)
     return (
       <GetBackInFrame signInHref={signInHref}>
-        <DeadLink
-          kind={dead}
-          codeSeconds={dead === 'reset' ? (limits?.codeSeconds ?? null) : null}
-          onNew={() => (dead === 'reset' ? reset() : open('locked-out'))}
-        />
+        <Grid>
+          <DeadLink
+            kind={dead}
+            codeSeconds={dead === 'reset' ? (limits?.codeSeconds ?? null) : null}
+            onNew={() => (dead === 'reset' ? reset() : open('locked-out'))}
+          />
+        </Grid>
       </GetBackInFrame>
     );
   return (
@@ -270,14 +272,14 @@ function Track({ state }: { state: RecoveryState }) {
         return (
           <li key={step} data-step={at} aria-current={at === 'current' ? 'step' : undefined}>
             <span className="app-gbi-track__name">
-              {index + 1}&ensp;{t(`step_${step}`)}
+              {index + 1} {t(`step_${step}`)}
             </span>
             {at === 'done' ? (
               <StatusWord tone="done">{t('stateDone')}</StatusWord>
             ) : at === 'upcoming' ? (
               <span className="app-t3">{t('stateNext')}</span>
             ) : state.locked ? (
-              <StatusWord>{t('stateLocked')}</StatusWord>
+              <span className="app-gbi__locked">{t('stateLocked')}</span>
             ) : (
               <StatusWord tone="live">{t('stateNow')}</StatusWord>
             )}
@@ -364,6 +366,9 @@ function ResetCard({
         title={t('lockedTitle')}
         headingRef={headingRef}
         lede={t('lockedBody', { email: maskedEmail(state.email) })}
+        step={
+          state.locked.seconds === null ? undefined : t('lockedFor', { window: windowWords(Math.ceil(state.locked.seconds / 60) * 60) })
+        }
         action={
           <Key variant="lime" onClick={onSupport}>
             {t('askSupport')}

@@ -287,6 +287,21 @@
 .app-gbi .app-sheet__body {
   overflow: visible;
 }
+.app-gbi .app-row__chev {
+  display: grid;
+}
+.app-gbi .app-receipt__mark .app-ic {
+  inline-size: var(--app-done-check);
+  block-size: var(--app-done-check);
+  stroke-width: 2;
+}
+.app-gbi__dead > .app-rows {
+  border-block-start: var(--app-hairline) solid var(--app-line);
+}
+.app-gbi__locked {
+  font-size: var(--app-t-label);
+  color: var(--app-text-2);
+}
 .app-gbi-track {
   list-style: none;
   margin: 0;
@@ -309,8 +324,19 @@
   padding-block-end: var(--app-sp-6);
 }
 @media (min-width: 1024px) {
-  .app-gbi__card {
+  .app-gbi__card .app-sheet__head {
     padding-block-start: var(--app-sp-2);
+  }
+  .app-grid > .app-gbi__dead {
+    grid-column: 4 / span 6;
+  }
+  /* signed out the bar holds no Trade key, so the card's own key is the screen's one lime key */
+  .app-gbi .app-c7 .app-key--lime {
+    background: var(--app-key);
+    color: var(--app-on-key);
+  }
+  .app-gbi .app-c7 .app-key--lime:hover {
+    background: var(--app-key-hover);
   }
 }
 
