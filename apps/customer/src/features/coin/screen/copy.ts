@@ -92,12 +92,18 @@ const es = {
   'No market title': 'No hay mercado de {asset} en este exchange',
   'No pair market title': 'No hay mercado {pair}',
   'No market body': 'Sin mercado, no hay precio ni gráfico que mostrar.',
+  'Trade on the desk': 'Operar en el escritorio',
+  Value: 'Valor',
+  'Couldn’t load your trades': 'No se pudieron cargar tus operaciones.',
 } as const;
 const fr = {
   'Loading the chart': 'Chargement du graphique…',
   'No market title': 'Pas de marché pour {asset} sur cet exchange',
   'No pair market title': 'Pas de marché {pair}',
   'No market body': 'Sans marché, il n’y a ni prix ni graphique à afficher.',
+  'Trade on the desk': 'Trader sur le bureau',
+  Value: 'Valeur',
+  'Couldn’t load your trades': 'Impossible de charger vos transactions.',
 } as const;
 
 export const coinCopy: ReturnType<typeof defineCopy<typeof messages>> = defineCopy('customer.coin', messages, { es, fr });
