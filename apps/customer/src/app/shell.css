@@ -184,9 +184,6 @@
   .tb-option .tb-option-name {
     text-align: start;
   }
-  .tb-option-price {
-    font-variant-numeric: tabular-nums;
-  }
   .tb-option small {
     font-size: var(--lit-type-micro-size);
     color: var(--lit-text-2);
@@ -417,14 +414,6 @@
     font-size: var(--lit-type-micro-size);
     line-height: var(--lit-type-label-line);
     font-weight: 500;
-  }
-  .tb-tag--live {
-    border-color: var(--lit-text-1);
-    color: var(--lit-text-1);
-  }
-  .tb-tag--hidden,
-  .tb-tag--blocked {
-    color: var(--lit-text-2);
   }
 
   /* Phone */

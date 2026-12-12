@@ -302,7 +302,7 @@ test('the coin bar stays under the top bar when the page scrolls, and About scro
   const topBar = await page.evaluate(() => {
     const probe = document.createElement('div');
     probe.style.blockSize = 'var(--a11y-obscured-top, var(--lit-topbar-h))';
-    document.querySelector('[data-look]')?.append(probe);
+    document.querySelector('#main').append(probe);
     const height = probe.getBoundingClientRect().height;
     probe.remove();
     return height;
