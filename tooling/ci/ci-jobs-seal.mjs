@@ -320,15 +320,18 @@ export async function awaitGatesRerun({ repo, step, get, sleep = (ms) => new Pro
 
 export async function judgeWaitingOnGates({ judge, rerun, wait, log = console.log }) {
   let v = await judge();
-  for (let round = 0; ; round++) {
+  const rounds = new Map();
+  for (;;) {
     const step = staleRulesRerun(v);
     if (!step) break;
     for (const x of [v.ci, v.money, v.model, v.rules, v.merged].filter(Boolean)) for (const l of x.lines) log(`${x.ok ? '✓' : '…'} ${l}`);
     const said = await rerun(step);
     log(said);
     if (!said.startsWith(reran(step.name))) break;
+    const round = rounds.get(step.name) ?? 0;
+    rounds.set(step.name, round + 1);
     if (round >= RERUN_ROUNDS) {
-      log(`main changed again after ${RERUN_ROUNDS} re-runs; this seal ends here and that job's end starts it again`);
+      log(`main changed again after ${RERUN_ROUNDS} re-runs of one job; this seal ends here and that job's end starts it again`);
       break;
     }
     const waited = await wait(step);

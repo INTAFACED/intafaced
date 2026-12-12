@@ -232,6 +232,15 @@ if (!available) {
       expect(expired).toMatchObject({ trpc: 'BAD_REQUEST', code: 'auth.email_confirm_expired' });
       expect(await verifiedAt(user.userId)).toBeNull();
       expect(JSON.stringify(expired)).not.toContain(token);
+      const reader = router.createCaller({ principal: null, service: null, region: 'DE', requestId: 'req-dead-link' });
+      const masked = `${user.email.slice(0, 1)}***@example.com`;
+      const facts = { sentAt: new Date(T0).toISOString(), worksSeconds: TTL, newGoesTo: masked, verified: false };
+      await expect(reader.auth.deadLink({ kind: 'email', token })).resolves.toEqual(facts);
+      await expect(reader.auth.deadLink({ kind: 'email', token: 'not-a-real-token' })).resolves.toEqual({
+        ...facts,
+        sentAt: null,
+        newGoesTo: null,
+      });
 
       sent.length = 0;
       await api.auth.requestEmailConfirmation();
@@ -261,6 +270,7 @@ if (!available) {
         SELECT reason FROM email_confirmation_audit WHERE user_id = ${fresh.userId} AND event = 'refused'
       `;
       expect(reasons.map((r) => r.reason)).toContain('mismatch');
+      await expect(reader.auth.deadLink({ kind: 'email', token: rebound })).resolves.toMatchObject({ newGoesTo: null, verified: false });
       expect(JSON.stringify(reasons)).not.toContain(rebound);
     });
 

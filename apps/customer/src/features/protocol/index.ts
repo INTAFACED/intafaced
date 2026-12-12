@@ -10,6 +10,8 @@ export {
   venueWithdrawalKey,
   withDomainTypes,
   withdrawalAfter,
+  WITHDRAWAL_FOLLOW_EVERY_MS,
+  WITHDRAWAL_FOLLOW_MS,
   type VenueDepositRoute,
   type VenueWithdrawal,
   type VenueWithdrawalTerms,
@@ -57,4 +59,5 @@ export { PostQuantumLink } from './post-quantum/PostQuantumLink';
 export { PostQuantumRoom } from './post-quantum/loaders';
 export { createVenueWalletApi } from './venue-wallet/venue-wallet-api';
 export { useVenueDepositRoute, VenueDepositPanel } from './venue-wallet/VenueDepositPanel';
+export { readWalletFunds } from './embedded-wallet/venue-deposit';
 export { routeNetwork as depositNetworkName } from './venue-wallet/DepositTerms';

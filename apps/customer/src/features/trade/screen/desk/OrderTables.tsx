@@ -51,7 +51,7 @@ export function precisionOf(markets: readonly DeskMarket[], fallback?: DeskMarke
   };
 }
 
-export const byNewest = <T extends { timestamp: number }>(rows: readonly T[]): T[] => [...rows].sort((a, b) => b.timestamp - a.timestamp);
+const byNewest = <T extends { timestamp: number }>(rows: readonly T[]): T[] => [...rows].sort((a, b) => b.timestamp - a.timestamp);
 
 function Side({ side }: { side: 'buy' | 'sell' }) {
   const { t } = deskCopy.useCopy();
