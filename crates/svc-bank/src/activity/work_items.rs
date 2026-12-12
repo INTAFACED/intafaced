@@ -239,6 +239,8 @@ mod tests {
         assert!(bps_ratio(-1).is_err());
     }
 
+    // Catches: a loan already in a margin call listed twice (its call and a warning), or a warning that drops its server
+    // loan-to-value; both are plain Json items, so types miss it, and the db test never sets a warning level.
     #[test]
     fn a_loan_over_the_warning_level_is_a_warning_with_its_ratio_unless_its_call_is_already_listed()
     {

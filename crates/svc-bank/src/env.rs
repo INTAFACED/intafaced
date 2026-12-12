@@ -654,6 +654,9 @@ mod tests {
         }
     }
 
+    // Catches: a margin warning level taken with the custodial layer off (Home warning about loans launch never makes) or a
+    // fraction or out-of-range number loaded as basis points; the env parity golden holds only one refused case, and the
+    // type of the setting (Option<i64>) cannot say which layer may set it.
     #[test]
     fn a_margin_warning_level_loads_only_with_the_custodial_layer_on_and_only_as_basis_points() {
         let level = |extra: &[(&str, &str)]| {
