@@ -103,8 +103,8 @@ describe('Post-quantum account (/uc/safe/post-quantum)', () => {
     const on = await open('on');
     expect(on.panels).toEqual(['Post-quantum account', 'Activity', 'Can approve', 'Withdrawal addresses', 'Rules on money out']);
     expect(words('[data-pq-balance]')).toBe('TEST 78 USDC');
-    expect(words('[data-pq-address]')).toBe(ACCOUNT.address);
-    expect(words('[data-pq-out-today]')).toMatch(/^20\.00 of 50\.00$/);
+    expect(host.querySelector('[data-pq-address]')?.getAttribute('data-pq-address')).toBe(ACCOUNT.address);
+    expect(words('[data-pq-out-today]')).toMatch(/^20\.00 of 50$/);
     expect(words('[data-pq-arrival="transfer_in"] [data-pq-arrived]')).toBe('TEST 99 USDC');
     expect(words('[data-pq-account-fee]')).toBe('TEST 1 USDC');
     expect(words(`[data-pq-departure="${WAITED}"] [data-pq-sent]`)).toBe('TEST 20 USDC');

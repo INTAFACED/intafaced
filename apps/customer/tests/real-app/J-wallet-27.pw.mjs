@@ -182,7 +182,7 @@ test(`${J} #2 turns it on with their passkey, then adds their second passkey as 
   await expect(account(page).locator('[data-pq-status="on"]')).toHaveText('Status: On', { timeout: 60_000 });
 
   // The address shown is the person's own contract on the chain, holding exactly the two keys shown as able to approve.
-  const address = await account(page).locator('[data-pq-address]').textContent();
+  const address = await account(page).locator('[data-pq-address]').getAttribute('data-pq-address');
   expect(address).toMatch(/^0x[0-9a-fA-F]{40}$/);
   const approvers = account(page).locator('[data-pq-approver]');
   await expect(approvers).toHaveText(['Can approve', 'Can approve']);
@@ -195,7 +195,7 @@ test(`${J} #2 turns it on with their passkey, then adds their second passkey as 
   expect([await read(address, MAIN_KEY), await read(address, BACKUP_KEY)]).toEqual(keys);
   // It is the same account when they come back, and the ledger posted nothing.
   await openPostQuantum(page);
-  await expect(account(page).locator('[data-pq-address]')).toHaveText(address);
+  await expect(account(page).locator('[data-pq-address]')).toHaveAttribute('data-pq-address', address);
   await expect(approvers).toHaveText(['Can approve', 'Can approve']);
   expect(await ledgerView(who)).toEqual(ledger);
   run.write({ address });
@@ -676,7 +676,7 @@ test(`${J} #8 signs in on another device with only the backup passkey and withdr
   }
   await expect(page).not.toHaveURL(/\/login/, { timeout: 15_000 });
   await openPostQuantum(page);
-  await expect(account(page).locator('[data-pq-address]')).toHaveText(address);
+  await expect(account(page).locator('[data-pq-address]')).toHaveAttribute('data-pq-address', address);
 
   // Where it starts, after #6 and #7: the account holds TEST 78 USDC, and the waited address TEST 20, its venue account
   // already open, so no fee this time.

@@ -1,6 +1,6 @@
 import { useMemo, useState, type ReactNode } from 'react';
 import { localeDate } from '@intafaced/i18n/display';
-import { Figures, Icon, Key, Panel, PanelKeys, PLine, Sheet, ShortAddress, Skel, TextField } from '@intafaced/ui/app';
+import { Figures, Icon, Key, Panel, PanelKeys, PLine, Sheet, Skel, TextField } from '@intafaced/ui/app';
 import type { Refusal } from '@intafaced/ui/lit/templates';
 import type { ProtocolPqAccount } from '@intafaced/contracts/protocol-pq-account';
 import type { ProtocolPqWithdrawalAddresses } from '@intafaced/contracts/protocol-pq-account';
@@ -187,9 +187,9 @@ export function PqMoneyIn(props: {
           </p>
         )}
         <p className="app-pline">
-          <span data-pq-address>
-            <ShortAddress address={account.address} />
-          </span>
+          <code className="app-addr" data-pq-address={account.address} title={account.address}>
+            {`${account.address.slice(0, 6)}…${account.address.slice(-4)}`}
+          </code>
         </p>
         <Figures
           items={[
@@ -198,7 +198,7 @@ export function PqMoneyIn(props: {
               value:
                 limits && used !== null ? (
                   <span data-pq-out-today>
-                    {num.cents(str(used))} <span className="app-label">{t('ofLimit', { limit: num.cents(limits.dayLimit) })}</span>
+                    {num.cents(str(used))} <span className="app-label">{t('ofLimit', { limit: num.exact(limits.dayLimit) })}</span>
                   </span>
                 ) : (
                   UNKNOWN
@@ -207,7 +207,9 @@ export function PqMoneyIn(props: {
             {
               label: t('openingFee'),
               value: opening ? (
-                <span data-pq-opening-fee>{num.cents(opening)}</span>
+                <span data-pq-opening-fee>
+                  {num.cents(opening)} <span className="app-label">USDC</span>
+                </span>
               ) : (
                 <span className="app-label">{t('openingFeeNone')}</span>
               ),
