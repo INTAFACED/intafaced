@@ -28,7 +28,7 @@ const holdsMoney = (total: string): boolean => /^[0-9]+(\.[0-9]+)?$/.test(total)
 export function depositStatus(venue: VenueAccounts): StepStatus {
   if (venue.state === 'loading') return 'checking';
   if (venue.state === 'unread') return 'unknown';
-  if (venue.accounts.some((account) => account?.balances.some((balance) => holdsMoney(balance.total)))) return 'done';
+  if (venue.accounts.some((account) => account?.balances.some((balance) => !holdsMoney(balance.total)))) return 'done';
   return venue.accounts.some((account) => account === null) ? 'unknown' : 'todo';
 }
 
