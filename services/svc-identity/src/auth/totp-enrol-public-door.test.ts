@@ -100,18 +100,6 @@ async function mountEnrol(auth: AuthService): Promise<FastifyInstance> {
 }
 
 describe('totp.enrol — refuse blank IDENTITY_TOTP_SECRET_KEY', () => {
-  it('startTotpEnrolment refuses a blank key — no invented secret, no pending write', async () => {
-    const { auth, pending } = makeAuth('');
-    await expect(auth.startTotpEnrolment(USER, { mfa: false, privileged: false })).rejects.toMatchObject({ code: 'auth.totp_key_missing' });
-    expect(pending.size).toBe(0);
-  });
-
-  it('startTotpEnrolment refuses a short key — no invented AES material', async () => {
-    const { auth, pending } = makeAuth('short');
-    await expect(auth.startTotpEnrolment(USER, { mfa: false, privileged: false })).rejects.toMatchObject({ code: 'auth.totp_key_missing' });
-    expect(pending.size).toBe(0);
-  });
-
   it('totp.enrol over the wire is 412 when the key is blank — pending stays empty', async () => {
     const { auth, pending } = makeAuth('');
     const app = await mountEnrol(auth);

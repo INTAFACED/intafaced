@@ -30,8 +30,13 @@
 <div class="lt-room" data-template="flow" data-state="ready" data-mode="simple">
 <header class="lt-title-row">
 <div>
-<h1 class="lt-title">Locked out? A person answers</h1>
-<p class="lt-description">ACCOUNT RECOVERY</p>
+<h1 class="lt-title">Get back into your account</h1>
+<p class="lt-description">Resetting a forgotten password takes three steps. We email you a code, you choose a new password, then you sign in.</p>
+</div>
+<div class="lt-room-action">
+<a class="lt-link" href="/login">
+<span class="lt-arrow lt-arrow-back" aria-hidden="true">
+</span> Back to sign in</a>
 </div>
 </header>
 <div class="lt-body">
@@ -39,8 +44,43 @@
 <div class="lt-col-main">
 <section class="lt-region" data-region="step" aria-label="This step">
 <div class="lt-stack">
+<ol class="lt-list lt-stack" aria-label="Reset steps">
+<li class="lt-stack" data-step="current" aria-current="step">
+<span class="lt-hint">Step 1</span>
+<h2>Ask for a reset code</h2>
+<p class="lt-muted">Enter the email address on your account. We send a one-time code to it.</p>
+<form method="post" class="lt-stack" novalidate="">
+<div class="lit-field-control">
+<label for="_r_1_">Email address</label>
+<input autocomplete="email" maxlength="320" required="" id="_r_1_" data-slot="input" type="email" value="" name="email">
+</div>
+<div class="lt-actions">
+<button type="submit" class="lit-button" data-slot="button" data-variant="primary" data-tone="primary" data-size="md">Send reset code</button>
+</div>
+</form>
+</li>
+<li class="lt-stack" data-step="upcoming">
+<span class="lt-hint">Step 2</span>
+<h2>Enter the code and a new password</h2>
+<p class="lt-muted">Paste the code from the email and choose a new password you do not use anywhere else. The code works once and runs out after a short time.</p>
+</li>
+<li class="lt-stack" data-step="upcoming">
+<span class="lt-hint">Step 3</span>
+<h2>Sign in</h2>
+<p class="lt-muted">Sign in with your new password.</p>
+</li>
+</ol>
+<button type="button" class="lit-button" data-slot="button" data-variant="ghost" data-tone="quiet" data-size="md">I forgot my handle</button>
+</div>
+</section>
+</div>
+<div class="lt-col-side">
+<section class="lt-region" data-region="help">
+<div class="lt-stack">
+<section id="locked-out" class="lt-stack" aria-labelledby="_r_2_">
+<h2 id="_r_2_" tabindex="-1">Locked out? A person answers</h2>
 <p class="lt-muted">If you lost your authenticator app and your recovery codes, and the reset on the sign-in page cannot help, Support can recover your account.</p>
-<h2>How it works</h2>
+<h3>How it works</h3>
 <ol>
 <li>Write to Support from the email address on your account. A member of Support opens a recovery case for it.</li>
 <li>A second member of Support must approve the case. One person alone can never recover an account.</li>
@@ -48,33 +88,37 @@
 <li>The link removes your authenticator app and recovery codes and signs you out everywhere. You then sign in with your password and set up a new authenticator app.</li>
 </ol>
 <p class="lt-note" role="note">Support never asks for your password, a code or the link itself.</p>
-<p>Still know your password? Try the reset on the sign-in page first: <a class="lt-link" href="/login">Back to sign in</a>
-</p>
-</div>
 </section>
+<aside data-testid="contact-card" data-system="app" class="app-panel" aria-labelledby="contact-title">
+<div class="app-panel__head">
+<h2 class="app-head" id="contact-title">Locked out? A person can help</h2>
 </div>
-<div class="lt-col-side">
-<section class="lt-region" data-region="help">
-<aside data-testid="contact-card" class="lt-stack" aria-labelledby="contact-title">
-<h2 id="contact-title">Locked out? A person can help</h2>
-<p class="lt-hint">If the reset above says it isn’t switched on, a person has to help. Send a request without signing in, or email us.</p>
+<div class="app-panel__body">
+<p class="app-label app-t2">If the reset above says it isn’t switched on, a person has to help. Send a request without signing in, or email us.</p>
 <p>
-<a class="lt-link" href="/support/new" data-testid="support-guest-link">Send a request without signing in</a>
+<a class="app-link" href="/support/new" data-testid="support-guest-link">Send a request without signing in</a>
 </p>
 <p data-testid="support-chat-link">
-<a class="lt-link" href="/support/chat">
+<a class="app-link" href="/support/chat">
 <span lang="en" dir="ltr" data-i18n="support-chat.openChat">Chat with a person on our support team</span>
 </a>
 </p>
-<h3>In your email, tell us</h3>
+<h3 class="app-label app-t2">In your email, tell us</h3>
 <ul>
 <li>The email or handle on your account.</li>
 <li>What happened, and what you saw on the screen.</li>
 <li>When it happened, and which device or browser you used.</li>
 </ul>
-<p role="note">Never write your password, recovery codes or one-time codes. We will never ask for them.</p>
+<p role="note" class="app-note">Never write your password, recovery codes or one-time codes. We will never ask for them.</p>
 <p role="status" data-testid="support-contact-unread">The published contact details could not be read just now, so only what this page was built with is shown.</p>
+</div>
 </aside>
+<p>
+<a class="lt-link" href="/help">Help centre <span class="lt-arrow lt-arrow-go" aria-hidden="true">
+</span>
+</a>
+</p>
+</div>
 </section>
 </div>
 </div>

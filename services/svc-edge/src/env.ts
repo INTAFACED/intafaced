@@ -56,13 +56,8 @@ const schema = baseEnvSchema
       EDGE_RATE_LIMIT_MAX: z.coerce.number().int().min(1),
       EDGE_RATE_LIMIT_WINDOW_MS: z.coerce.number().int().min(1000).max(3_600_000),
 
-      /**
-       * Owner value: what one API-key call costs from the key's token bucket, per route (DV-limits-01, J-developer-06).
-       * JSON list of `{"route":"METHOD /path","cost":n}`; `*` stands for one path segment, a trailing `**` for the
-       * rest, `*` as the method for any; the first row that matches wins. Published at `/api/edge/rate-limits/costs`.
-       * NO DEFAULT. Blank: every key call at the trade and pay doors is refused `edge.cost_unset`; a call no row matches
-       * is refused the same way. A value that does not parse stops the service (`parseRouteCosts`).
-       */
+      /** Owner value: what one API-key call costs from the key's token bucket, per route (DV-limits-01, J-developer-06).
+       * NO DEFAULT edge.cost_unset */
       EDGE_RATE_ROUTE_COSTS: z.string().optional(),
 
       EDGE_SANDBOX_HOSTS: z.string().optional().refine(sandboxHostsValid, {
@@ -77,16 +72,8 @@ const schema = baseEnvSchema
           message: 'EDGE_TRUST_PROXY takes comma-separated IPv4/IPv6 addresses or CIDRs only (no "true" or hop count)',
         }),
 
-      /**
-       * Trusted geo country header name (mechanism half of socket.geo-region-resolution).
-       *
-       * Empty/unset → every request still stamps `DEFAULT_REGION` (constant).
-       * Set (e.g. `cf-ipcountry`) **and** `EDGE_TRUST_PROXY` set → per-request
-       * region from that header. Header without trustProxy is ignored (forge path).
-       * Missing/invalid header → unresolved `XX` (regionResolved false).
-       *
-       * Never invents a geo vendor product or sanctions list content (Class X).
-       */
+      /** Trusted geo country header name (mechanism half of socket.geo-region-resolution).
+       * NO DEFAULT */
       EDGE_GEO_COUNTRY_HEADER: z.string().optional(),
 
       EDGE_BODY_LIMIT_BYTES: z.coerce

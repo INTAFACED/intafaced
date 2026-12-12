@@ -78,7 +78,7 @@ export interface CostLineView {
 
 const FORMULA_START = /^[=+\-@\t\r]/;
 
-export function csvCell(text: string): string {
+function csvCell(text: string): string {
   const guarded = FORMULA_START.test(text) ? `'${text}` : text;
   return /[",\r\n]/.test(guarded) || guarded !== guarded.trim() ? `"${guarded.replace(/"/g, '""')}"` : guarded;
 }

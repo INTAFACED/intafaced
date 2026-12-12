@@ -4,11 +4,15 @@ import { Button, Figure, type FigurePart } from '@intafaced/ui/lit';
 import { RefusalBox, TextAreaField, type Refusal } from '@intafaced/ui/lit/templates';
 import { AGENTS_COACH_JOURNAL } from '@intafaced/contracts/agents-coach-procedures';
 import type { ProcedureOutput } from '@intafaced/contracts/procedure';
+import type { TradeJournal } from '@intafaced/contracts/trade-journal-procedures';
+import { compare, formatAmount, parseAmount, sub } from '@intafaced/money-math';
 import { useApi } from '../../session';
 import { usePreferences } from '../../../shared/preferences';
 import { displayAmount } from '../../../shared/money';
 import { TestMark } from '../venue/volt/VoltVenue';
+import { counted, useDailyLoss } from '../risk/daily-loss-source';
 import { journalCoachCopy } from './journal-coach-copy';
+import { ownFigures, tradePrice } from './journal-model';
 
 type Result = ProcedureOutput<typeof AGENTS_COACH_JOURNAL> | { status: 'refused'; code: string };
 type Answered = Extract<Result, { status: 'answered' }>;
@@ -16,6 +20,7 @@ type CopyKey =
   | 'advice'
   | 'journalUnavailable'
   | 'journalNotOwn'
+  | 'journalForbidden'
   | 'engineUnavailable'
   | 'priceUnset'
   | 'spendLimit'
@@ -30,6 +35,7 @@ const REFUSALS: Readonly<Record<string, CopyKey>> = {
   'agents.advice_forbidden': 'advice',
   'agents.coach_journal_unavailable': 'journalUnavailable',
   'agents.coach_journal_not_own': 'journalNotOwn',
+  'agents.coach_journal_forbidden': 'journalForbidden',
   'agents.coach_engine_unavailable': 'engineUnavailable',
   'agents.price_unset': 'priceUnset',
   'agents.spend_limit': 'spendLimit',
@@ -40,7 +46,6 @@ const REFUSALS: Readonly<Record<string, CopyKey>> = {
   'agents.execute_person_only': 'personOnly',
 };
 
-/** The same question on the same account is the same request: a retry looks the answer up, never asks twice. */
 async function requestIdFor(owner: string, question: string): Promise<string> {
   const bytes = new TextEncoder().encode(`journal:${owner.toLowerCase()}\n${question.trim()}`);
   const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', bytes));
@@ -54,8 +59,7 @@ type Asked =
   | { kind: 'uncertain'; question: string }
   | { kind: 'error'; code?: string };
 
-/** The Coach asked from Journal (J-portfolio-19 #7): an answer over the person's own trades opened after a losing close. */
-export function JournalCoach({ owner }: { owner: string }) {
+export function JournalCoach({ owner, journal }: { owner: string; journal: TradeJournal }) {
   const api = useApi();
   const { t, Copy } = journalCoachCopy.useCopy();
   const fieldId = useId();
@@ -135,6 +139,9 @@ export function JournalCoach({ owner }: { owner: string }) {
           <RefusalBox refusal={refusalOf(asked.result.code)} />
         </div>
       )}
+      {asked.kind === 'done' && asked.result.status === 'refused' && asked.result.code === 'agents.advice_forbidden' && (
+        <OwnChecklist owner={owner} journal={journal} />
+      )}
       {asked.kind === 'done' && asked.result.status === 'answered' && <CoachAnswer result={asked.result} />}
     </section>
   );
@@ -162,9 +169,6 @@ function CoachAnswer({ result }: { result: Answered }) {
           <Copy k="answerReplayed" />
         </p>
       )}
-      <h4>
-        <Copy k="patternTitle" />
-      </h4>
       <p data-testid="coach-pattern">
         {j.trades.length === 0
           ? t('patternNone', { read: String(j.read) })
@@ -191,11 +195,8 @@ function CoachAnswer({ result }: { result: Answered }) {
       <p data-testid="coach-suggest">
         <Copy k="suggest" />
       </p>
-      <h4>
-        <Copy k="words" />
-      </h4>
       <p data-testid="coach-words">
-        <TestMark test={test} />{' '}
+        <TestMark test={test} /> <Copy k="words" />:{' '}
         <span lang="und" data-coach-answer="">
           {result.answer}
         </span>
@@ -207,6 +208,85 @@ function CoachAnswer({ result }: { result: Answered }) {
       ) : (
         <RefusalBox refusal={{ variant: 'account-hold', title: t('billed'), body: t('unpaid'), reference: result.charge.code }} />
       )}
+    </section>
+  );
+}
+
+function OwnChecklist({ owner, journal }: { owner: string; journal: TradeJournal }) {
+  const { t, Copy } = journalCoachCopy.useCopy();
+  const figures = ownFigures(journal);
+  const daily = useDailyLoss(owner);
+  const asset = journal.trades[0]?.feeAsset ?? '';
+  const usd = (v: string) => `${displayAmount(v)} ${asset}`.trim();
+  const { stop, size } = figures;
+  let loss: string;
+  let lossState: string;
+  if (daily.status === 'ready') {
+    const view = daily.data;
+    const active = view.active;
+    const read = counted(view);
+    if (!active) {
+      loss = t('lossOff');
+      lossState = 'off';
+    } else {
+      const mode = t(active.mode === 'advisory' ? 'modeAdvisory' : 'modeBlocking');
+      const unit = view.asset ?? asset;
+      if (!read || read.today.loss === null) {
+        loss = t('lossTodayUnread', { limit: displayAmount(active.limit), asset: unit, mode });
+        lossState = 'unread';
+      } else {
+        const today = read.today.loss;
+        const head = t('lossOn', { limit: displayAmount(active.limit), asset: unit, mode, loss: displayAmount(today) });
+        const reached = read.today.reached || compare(parseAmount(today), parseAmount(active.limit)) >= 0;
+        loss = `${head} ${reached ? t('lossReached') : t('lossLeft', { left: displayAmount(formatAmount(sub(parseAmount(active.limit), parseAmount(today)))), asset: unit })}`;
+        lossState = reached ? 'reached' : 'under';
+      }
+    }
+  } else if (daily.status === 'loading' || daily.status === 'empty') {
+    loss = t('lossChecking');
+    lossState = 'checking';
+  } else {
+    loss = t('lossUnread');
+    lossState = 'unread';
+  }
+  return (
+    <section className="lt-stack" aria-label={t('checklistTitle')} data-testid="coach-checklist">
+      <h3>
+        <Copy k="checklistTitle" />
+      </h3>
+      <p className="lt-hint">
+        <Copy k="checklistIntro" />
+      </p>
+      <ul className="lt-stack">
+        <li data-check="stop">
+          {stop
+            ? t('stopItem', {
+                market: stop.trade.symbol,
+                stop: displayAmount(stop.trade.plannedStop ?? ''),
+                entry: displayAmount(tradePrice(stop.trade.entryPrice, stop.trade)),
+                oneR: usd(stop.oneR),
+                withStop: String(figures.withStop),
+                read: String(figures.read),
+              })
+            : t('stopNone', { read: String(figures.read) })}
+        </li>
+        {size && (
+          <li data-check="size">
+            {t('sizeItem', {
+              market: size.trade.symbol,
+              size: displayAmount(size.trade.size),
+              entry: displayAmount(tradePrice(size.trade.entryPrice, size.trade)),
+              value: usd(size.value),
+            })}
+          </li>
+        )}
+        <li data-check="daily-loss" data-state={lossState}>
+          {loss}
+        </li>
+      </ul>
+      <a className="lt-link" href="/trade/risk/rules">
+        <Copy k="openRules" />
+      </a>
     </section>
   );
 }

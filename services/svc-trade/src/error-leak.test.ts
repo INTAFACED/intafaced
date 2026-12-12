@@ -61,7 +61,7 @@ describe('matching upstream error bodies never reach clients', () => {
       'fetch',
       vi.fn(async () => new Response(UPSTREAM_SENTINEL, { status: 500 })),
     );
-    const client = createMatchingClient('http://matching:4005', SECRET);
+    const client = createMatchingClient('http://matching:4005', SECRET, undefined);
 
     let submitErr: unknown;
     try {
@@ -193,7 +193,7 @@ describe('matching upstream error bodies never reach clients', () => {
         throw new TypeError(TRANSPORT_SENTINEL);
       }),
     );
-    const client = createMatchingClient('http://matching:4005', SECRET);
+    const client = createMatchingClient('http://matching:4005', SECRET, undefined);
 
     let err: unknown;
     try {
@@ -265,18 +265,24 @@ describe('matching upstream error bodies never reach clients', () => {
       },
     });
 
-    await expect(getNetPosition('http://matching:4005', SECRET, MARKET_ID, ALICE)).rejects.toSatisfy(
+    await expect(getNetPosition('http://matching:4005', SECRET, MARKET_ID, ALICE, undefined)).rejects.toSatisfy(
       (e: unknown) =>
         e instanceof MatchingUnavailableError &&
         !e.message.includes(UPSTREAM_SENTINEL) &&
         readUpstreamDetail(e)?.includes(UPSTREAM_SENTINEL) === true,
     );
     await expect(
-      postClosePosition('http://matching:4005', SECRET, MARKET_ID, {
-        orderId: ORDER_ID,
-        accountId: ALICE,
-        lifecycleProof: partial<LifecycleAdmissionProof>({}),
-      }),
+      postClosePosition(
+        'http://matching:4005',
+        SECRET,
+        MARKET_ID,
+        {
+          orderId: ORDER_ID,
+          accountId: ALICE,
+          lifecycleProof: partial<LifecycleAdmissionProof>({}),
+        },
+        undefined,
+      ),
     ).rejects.toSatisfy(
       (e: unknown) =>
         e instanceof MatchingUnavailableError &&

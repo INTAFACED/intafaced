@@ -23,7 +23,7 @@ import {
 import { mountRecord } from '@intafaced/contracts/procedure-mount';
 import { payRefusal } from '../../record-refusal.js';
 
-export const DEPOSIT_ADDRESS_UNFREEZE_ACTION = 'pay.deposit_address_unfreeze';
+const DEPOSIT_ADDRESS_UNFREEZE_ACTION = 'pay.deposit_address_unfreeze';
 
 export type DepositFreezeErrorCode =
   'deposit_freeze.address_unknown' | 'deposit_freeze.already_frozen' | 'deposit_freeze.not_frozen' | 'deposit_freeze.freeze_changed';
@@ -81,7 +81,7 @@ const viewOf = (row: FreezeRow): DepositFreezeView => ({
   unfrozenAt: row.unfrozen_at ? row.unfrozen_at.toISOString() : null,
 });
 
-export function unfreezeApprovalFields(input: Pick<DepositUnfreezeInput, 'userId' | 'networkId' | 'address' | 'freezeId' | 'reason'>) {
+function unfreezeApprovalFields(input: Pick<DepositUnfreezeInput, 'userId' | 'networkId' | 'address' | 'freezeId' | 'reason'>) {
   return {
     freezeId: input.freezeId.toLowerCase(),
     userId: input.userId,

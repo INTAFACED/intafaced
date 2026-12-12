@@ -131,17 +131,14 @@ pub fn parse_market(raw: &str) -> Result<Market, String> {
             .collect::<Result<Vec<_>, _>>()?,
         _ => return Err(bad("pools must list 1 to 16 addresses")),
     };
-    let slippage_bps = match v.get("slippageBps") {
-        Some(Json::Number(n)) if n.fract() == 0.0 && (1.0..=5_000.0).contains(n) => {
-            #[allow(
-                clippy::cast_possible_truncation,
-                clippy::cast_sign_loss,
-                reason = "an integer from 1 to 5000"
-            )]
-            let n = *n as u32;
-            n
-        }
-        _ => return Err(bad("slippageBps must be an integer from 1 to 5000")),
+    let slippage = match v.get("slippageBps") {
+        Some(Json::Number(n)) => service_kit::json::whole(*n)
+            .filter(|w| (1..=5_000).contains(w))
+            .and_then(|w| u32::try_from(w).ok()),
+        _ => None,
+    };
+    let Some(slippage_bps) = slippage else {
+        return Err(bad("slippageBps must be an integer from 1 to 5000"));
     };
     Ok(Market {
         router,

@@ -2,15 +2,9 @@ import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import { decodeFreezeExecute } from './execute-decode';
 
-// The desk's words must say what the ledger's answer allows. svc-ledger's operator catch-all
-// (`ledger.operator_request_failed`) is its answer to whatever was thrown, before or after the commit: a freeze that
-// committed and then failed to publish answers with it too. So that answer never reads as "nothing changed", whatever
-// its status, its message or the direction asked.
-
 const CATCH_ALL = 'ledger.operator_request_failed';
 const NOTHING_CHANGED = /nothing (?:was )?changed/i;
 
-/** A non-2xx answer from the ledger carrying its catch-all code, with any status, message and extra fields. */
 const catchAllAnswer = fc.record({
   status: fc.integer({ min: 400, max: 599 }),
   message: fc.option(fc.constantFrom('bus down', 'outbox publish failed', 'connection reset', 'internal error', ''), { nil: undefined }),

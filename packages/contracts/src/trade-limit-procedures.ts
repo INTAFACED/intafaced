@@ -1,11 +1,6 @@
 import { z } from 'zod';
 import { defineProcedure, type Refusals } from './procedure.js';
 
-// "Trade limit" (J-derivatives-35 #8) on the person's own venue account: off until set; at most `perHour` opening orders
-// in any hour and `perDay` in the UTC day, counted from the venue's own order history since the limit was turned on.
-// Past either, an opening order warns ("advisory") or is refused ("blocking"); a reducing order is never counted or
-// held. A loosening waits 24 hours.
-
 const base = { service: 'svc-trade', module: 'trade', transport: 'trpc' } as const;
 const READ = { caller: 'scope', scope: 'trade:read', module: 'trade' } as const;
 const WRITE = { caller: 'scope', scope: 'trade:write', module: 'trade' } as const;
@@ -24,13 +19,7 @@ export const tradeLimitViewSchema = z.object({
   owner: z.string(),
   active: tradeLimitTermsSchema.nullable(),
   pending: z.object({ terms: tradeLimitTermsSchema.nullable(), effectiveAt: z.string() }).nullable(),
-  /** Opening orders count from this time: when the limit was last turned on. */
   countsFrom: z.string().nullable(),
-  /**
-   * The opening orders the venue lists in the last hour and today, while the limit is on; null while it is off or when the
-   * venue's order history could not be read. `reached` names the cap one more opening order would pass, and `clearsAt`
-   * when that order would fit again.
-   */
   counted: z
     .object({
       asOf: z.string(),

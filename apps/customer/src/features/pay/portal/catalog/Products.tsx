@@ -1,5 +1,3 @@
-// volt-room: /pay/products/new
-// volt-room: portal:product-new
 import { useState, type ChangeEvent } from 'react';
 import { useBlobUrlLifetime } from '../../../../shared/object-url';
 import { Button, Field } from '@intafaced/ui/lit';

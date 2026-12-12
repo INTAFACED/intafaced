@@ -86,11 +86,21 @@ export function useVenueChartMarkets(): VenueMarketsRead {
   }, [snap, env]);
 }
 
+export function newestPrintMs(prints: readonly { readonly tradedAt: string }[] | null | undefined): number | null {
+  let newest: number | null = null;
+  for (const print of prints ?? []) {
+    const at = Date.parse(print.tradedAt);
+    if (Number.isFinite(at) && (newest === null || at > newest)) newest = at;
+  }
+  return newest;
+}
+
 export function venueStatusInputs(
   venue: Extract<ChartSource, { kind: 'venue' }>,
   symbol: string,
   candles: Loadable<Candle[]>,
   nowMs: number,
+  newestPrintMs: number | null = null,
 ): {
   lifecycle: Loadable<LifecycleView>;
   bookHalt: Loadable<BookHaltView>;
@@ -105,7 +115,6 @@ export function venueStatusInputs(
     status: 'ready',
     data: {
       state,
-      // The venue names no time a halt or other stop began, so the state is told as of the venue's read of it.
       effectiveAt: state !== 'OPEN' && venue.asOf > 0 ? venue.asOf : null,
       evidenceRefs: venue.test ? [`${TEST_EVIDENCE_PREFIX}venue:${venue.venueId}`] : [],
     },
@@ -130,9 +139,10 @@ export function venueStatusInputs(
         break;
       }
     }
+    if (newestPrintMs !== null && (newest === null || newestPrintMs > newest)) newest = newestPrintMs;
     lastTrade = { status: 'ready', data: newest, asOf: candles.asOf };
   } else if (candles.status === 'empty') {
-    lastTrade = { status: 'ready', data: null, asOf: nowMs };
+    lastTrade = { status: 'ready', data: newestPrintMs, asOf: nowMs };
   } else {
     lastTrade = candles as Loadable<never>;
   }

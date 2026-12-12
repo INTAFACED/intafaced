@@ -70,30 +70,23 @@
 <div class="desk-room">
 <div lang="en" style="display: contents;">
 <div class="pay-p2p">
-<div class="lt-room" data-template="record-list" data-state="ready" data-mode="simple">
-<header class="lt-title-row">
-<div>
-<h1 class="lt-title">Person-to-person</h1>
-<p class="lt-description">Buy and sell crypto directly with other people. Crypto stays in escrow until payment is confirmed.</p>
+<div data-system="app" class="app-shell app-scope">
+<div class="app-grid">
+<div class="app-c12 app-pagehead app-only-l">
+<h1 class="app-title">Person-to-person</h1>
+<span class="app-label app-t2">Buy and sell crypto directly with other people. Crypto stays in escrow until payment is confirmed.</span>
 </div>
-</header>
-<div class="lt-room-section">
-<div data-testid="p2p-rooms">
-<nav class="lt-tabs" aria-label="P2P rooms" data-region="section-tabs">
-<a href="/p2p" class="lt-tab">Offers</a>
-<a href="/uc/order" class="lt-tab" aria-current="page">Your orders</a>
-<a href="/uc/ad" class="lt-tab">Your offers</a>
-<a href="/p2p/methods" class="lt-tab">Payment methods</a>
-<a href="/p2p/access" class="lt-tab">Trading access</a>
+<p class="app-lede app-only-p">Buy and sell crypto directly with other people. Crypto stays in escrow until payment is confirmed.</p>
+<div class="app-c12">
+<nav class="app-chips app-chips--scroll" aria-label="P2P rooms" data-testid="p2p-rooms">
+<a href="/p2p" class="app-chip">Offers</a>
+<a href="/uc/order" class="app-chip" aria-current="page">Your orders</a>
+<a href="/uc/ad" class="app-chip">Your offers</a>
+<a href="/p2p/methods" class="app-chip">Payment methods</a>
+<a href="/p2p/access" class="app-chip">Trading access</a>
 </nav>
 </div>
-</div>
-<div class="lt-body">
-<div class="lt-toolbar">
-</div>
-<div class="lt-grid">
-<section class="lt-region" data-region="list" aria-label="Records">
-<div class="lt-stack">
+<div class="app-c12 app-stack app-stack--col">
 <section class="lt-stack" aria-label="To do" data-testid="merchant-todos">
 <h3>
 <span lang="en" dir="ltr" data-i18n="pay.p2p.console.todoTitle">To do</span>
@@ -108,40 +101,54 @@
 </div>
 </div>
 </section>
-<section data-testid="pay-section">
-<h2>Your orders</h2>
-<p class="lt-hint">Your active, disputed, completed, and cancelled orders.</p>
-<div class="lt-actions">
-<button type="button" class="lit-button" data-slot="button" data-variant="secondary" data-tone="secondary" data-size="md">
-<span lang="en" dir="ltr" data-i18n="pay.surface.refreshOrders">Refresh orders</span>
+<section class="app-panel">
+<div class="app-panel__head">
+<h2 class="app-head">Your orders</h2>
+<button type="button" class="app-link">Refresh orders<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="m9.5 6 6 6-6 6">
+</path>
+</svg>
 </button>
 </div>
-<div lang="und">
-<div class="lt-refusal" data-refusal="refused" role="status">
-<h3 class="lt-refusal-title">Can’t connect right now</h3>
-<p class="lt-refusal-body">
+<p class="app-pline app-pline--top">Your active, disputed, completed, and cancelled orders.</p>
+<div lang="und" data-refusal="refused">
+<div class="app-fail" role="alert">
+<span class="app-fail__lead" aria-hidden="true">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M12 3.2a8.8 8.8 0 1 1 0 17.6 8.8 8.8 0 0 1 0-17.6zM12 7.5v5.5M12 16v.5">
+</path>
+</svg>
+</span>
+<span class="app-fail__main">
+<span class="app-fail__name">Can’t connect right now</span>
+<span class="app-fail__sub">
 <span>No services run in the look gate.</span>
-</p>
-<button type="button" class="lit-button" data-slot="button" data-variant="secondary" data-tone="secondary" data-size="md">Try again</button>
+</span>
+</span>
+<button type="button" class="app-key app-key--line">Try again</button>
 </div>
 </div>
 </section>
-<section data-testid="pay-section">
-<h2>Export order history</h2>
-<p class="lt-hint">Download a CSV file of the orders you opened between two dates. Amounts are exact.</p>
-<form class="lt-field-row p2p-toolbar">
-<div class="lit-field-control">
-<label for="_r_3_">From</label>
-<input inputmode="numeric" pattern="\d{4}-\d{2}-\d{2}" placeholder="YYYY-MM-DD" required="" id="_r_3_" data-slot="input" type="text" value="2026-09-22">
+<section class="app-panel">
+<div class="app-panel__head">
+<h2 class="app-head">Export order history</h2>
 </div>
-<div class="lit-field-control">
-<label for="_r_4_">To</label>
-<input inputmode="numeric" pattern="\d{4}-\d{2}-\d{2}" placeholder="YYYY-MM-DD" required="" id="_r_4_" data-slot="input" type="text" value="2026-10-21">
+<p class="app-pline app-pline--top">Download a CSV file of the orders you opened between two dates. Amounts are exact.</p>
+<form class="app-pfig">
+<div class="app-fields app-fields--two">
+<div class="app-field">
+<label class="app-field__k" for="_r_3_">From</label>
+<input inputmode="numeric" pattern="\d{4}-\d{2}-\d{2}" placeholder="YYYY-MM-DD" required="" id="_r_3_" class="app-field__in" type="text" value="2026-09-22">
 </div>
-<button type="submit" class="lit-button" data-slot="button" data-variant="secondary" data-tone="secondary" data-size="md">Export CSV</button>
+<div class="app-field">
+<label class="app-field__k" for="_r_4_">To</label>
+<input inputmode="numeric" pattern="\d{4}-\d{2}-\d{2}" placeholder="YYYY-MM-DD" required="" id="_r_4_" class="app-field__in" type="text" value="2026-10-21">
+</div>
+</div>
+<div class="app-panelkeys app-panelkeys--even">
+<button type="submit" class="app-key app-key--grey">Export CSV</button>
+</div>
 </form>
-</section>
-</div>
 </section>
 </div>
 </div>

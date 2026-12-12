@@ -1,5 +1,3 @@
-// volt-room: /pay/developer/webhooks/:endpointId
-// volt-room: portal:developer-endpoint
 import { useState } from 'react';
 import { Field } from '@intafaced/ui/lit';
 import { DateTime } from '../../ui/DateTime';

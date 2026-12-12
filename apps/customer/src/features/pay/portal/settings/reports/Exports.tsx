@@ -1,6 +1,3 @@
-// volt-room: /pay/exports
-// volt-room: /pay/reports/exports
-// volt-room: portal:report-exports
 import { useMemo, useState } from 'react';
 import { useInterval } from '../../../../../shared/outside';
 import { Button, Checkbox, Field } from '@intafaced/ui/lit';

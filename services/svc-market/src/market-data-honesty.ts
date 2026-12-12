@@ -7,7 +7,7 @@ export const MARKET_NOT_NATIVE_EXECUTABLE = 'market.not_native_executable' as co
 export const MARKET_REFERENCE_NOT_BOOK = 'market.reference_not_book' as const;
 const MARKET_QUOTE_PRICE_INVALID = 'market.quote_price_invalid' as const;
 
-export const MARKET_DATA_CEILING = ['L1', 'L2', 'index'] as const;
+const MARKET_DATA_CEILING = ['L1', 'L2', 'index'] as const;
 
 export type BookProduct = 'L1' | 'L2' | 'L3' | 'queue' | 'executable_l3';
 export type QuoteKind = 'native_executable' | 'implied' | 'synthetic' | 'indicative' | 'index' | 'mark';

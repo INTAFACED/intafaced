@@ -165,6 +165,24 @@ describe('fraud read validation and rendering', () => {
     expect(parseFraud([{ ...sample, status: 'claimed', claimedBy: null, claimedAt: null }])).toBeNull();
     expect(parseFraud([{ ...sample, status: 'open', claimedBy: 'operator-7', claimedAt: now.toISOString() }])).toBeNull();
   });
+  it('does not turn unavailable into zero or empty', () => {
+    const screen = SCREENS.find((s) => s.id === 'F30')!;
+    const html = renderToStaticMarkup(
+      <FounderScreenView
+        screen={screen}
+        data={{
+          readAt: now.toISOString(),
+          userId: USER,
+          expiresAt: session.expiresAt,
+          fraud: { kind: 'unavailable', uncertain: false, requestId: 'request-test' },
+        }}
+        path="/fraud"
+      />,
+    );
+    expect(html).toContain('This is an error, not an empty list');
+    expect(html).toContain('request-test');
+    expect(html).not.toContain('0 open reviews loaded');
+  });
 });
 describe('fraud reviews read with the authority its record names (#9942)', () => {
   function pay(seen: Array<{ url: string; auth: string | null }>) {

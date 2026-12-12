@@ -27,11 +27,11 @@ Post `builderFeeEarn` once per fill on an order our door signed; both sides of o
 
 ## Events
 
-Publishes `intafaced.identity.xp.earned`. Consumes `intafaced.matching.order.filled` (`trade-fills`) and `intafaced.matching.order.cancelled` (`trade-cancels`), both idempotent. A cancel arriving before its fill refuses `trade.cancel_ahead_of_fill` and is redelivered; after `POST_IN_FLIGHT_BOUND_SECONDS` a person's cancel moves the order to `recovery_required` with its hold.
+Publishes `intafaced.identity.xp.earned`. Consumes `intafaced.matching.order.filled` (`trade-fills`) and `intafaced.matching.order.cancelled` (`trade-cancels`), both idempotent. A cancel arriving before its fill refuses `trade.cancel_ahead_of_fill` and is redelivered, and if the fill never settles the cancel is abandoned with the hold kept, never released while a fill is owed; after `POST_IN_FLIGHT_BOUND_SECONDS` a person's cancel moves the order to `recovery_required` with its hold.
 
 ## Ledger
 
-Recipes `orderHold`, `tradeFill`, `orderHoldRelease`, keyed `order.hold:<orderId>`, `trade.fill:<fillId>`, `order.release:<orderId>:0`. Reuse one `clientOrderId` per intent on retries, or a retry can double-hold. Buy hold rounds up, fills and fee discounts round down. Market buy: blank cap refuses `trade.slippage_cap_unset`, never invent 200. Fee discount is snapshotted at placement; `tierProgram` is the owner's, and unappliable rules must be `null`. `TRADE_VIP_PROOF_KEY` blank refuses `vip.proof_key_unset`. Buying against the house maker refuses `trade.buyback_house_maker`.
+Recipes `orderHold`, `tradeFill`, `orderHoldRelease`, keyed `order.hold:<orderId>`, `trade.fill:<fillId>`, `order.release:<orderId>:0`. Reuse one `clientOrderId` per intent on retries, or a retry can double-hold. Buy hold rounds up, fills and fee discounts round down. Market buy: blank cap refuses `trade.slippage_cap_unset`, never invent 200. Fee discount is snapshotted at placement and refused if the perk table is unreadable; the fill path never calls identity, so a fill settles while it is down; `tierProgram` is the owner's, and unappliable rules must be `null`. `TRADE_VIP_PROOF_KEY` blank refuses `vip.proof_key_unset`. Buying against the house maker refuses `trade.buyback_house_maker`. The buyback IOC buy is svc-token's only and runs on engine account `house:buyback`, distinct from `house:market-maker` so self-trade prevention does not pull the house maker's orders.
 
 ## Operations
 

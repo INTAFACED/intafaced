@@ -28,7 +28,7 @@ export type FeeSummary =
 
 export type FeePart = { kind: 'percent' | 'flat' | 'minimum' | 'maximum'; amount: string };
 
-export function checkedParts(fee: string, parts: readonly FeePart[] | null | undefined): FeePart[] | null {
+function checkedParts(fee: string, parts: readonly FeePart[] | null | undefined): FeePart[] | null {
   if (!parts || parts.length === 0) return null;
   const sum = parts.reduce((total, p) => (p.kind === 'maximum' ? total - parseAmount(p.amount) : total + parseAmount(p.amount)), 0n);
   return sum === parseAmount(fee) ? [...parts] : null;

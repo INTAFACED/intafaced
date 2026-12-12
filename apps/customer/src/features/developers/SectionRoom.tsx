@@ -1,6 +1,3 @@
-// volt-room: /developers/permissions
-// volt-room: /developers/idempotency
-// volt-room: /developers/:section
 import { ReadingTemplate } from '@intafaced/ui/lit/templates';
 import { type JSX } from 'react';
 import { betaDropsLink } from '../../app/beta-links';
@@ -11,13 +8,13 @@ import {
   ConnectivityPage,
   DataTermsPage,
   OpenApiPage,
-  PermissionsPage,
   QuickstartPage,
   ReferencePage,
   RestPage,
   WebSocketPage,
 } from './DocsPages';
 import { sectionById, type Audience, type PageSectionId } from './developers-model';
+import { DevelopersHome, isDevelopersPart, type DevelopersPart } from './DevelopersHome';
 import { ChangelogPage } from './ChangelogPages';
 import { StatusPage } from './StatusPage';
 import { ErrorsPage } from './errors/TradeErrorsCatalogue';
@@ -25,7 +22,6 @@ import { RateLimitsPage } from './rate-limits/RateLimitsPage';
 import { ExplorerPage } from './explorer/ExplorerPage';
 import { BotPolicyPage } from './trading/BotPolicyPage';
 import { OrderTypesPage } from './trading/OrderTypesPage';
-import { IdempotencyPage } from './idempotency/IdempotencyPage';
 import { QuantApiPage } from './quant/QuantApiPage';
 import { DeveloperSupportPage } from './support/DeveloperSupportPage';
 
@@ -36,8 +32,7 @@ type BlockerKey = Extract<Parameters<PortalCopy>[0], `blocker_${string}`>;
 const sectionKey = (id: string) => `section_${key(id)}` as SectionKey;
 const blockerKey = (id: string) => `blocker_${key(id)}` as BlockerKey;
 
-const PAGES: Record<PageSectionId, (props: { title: string }) => JSX.Element> = {
-  permissions: PermissionsPage,
+const PAGES: Record<Exclude<PageSectionId, DevelopersPart>, (props: { title: string }) => JSX.Element> = {
   rest: RestPage,
   reference: ReferencePage,
   changelog: () => <ChangelogPage />,
@@ -52,7 +47,6 @@ const PAGES: Record<PageSectionId, (props: { title: string }) => JSX.Element> = 
   explorer: ExplorerPage,
   'order-types': OrderTypesPage,
   'bot-policy': BotPolicyPage,
-  idempotency: IdempotencyPage,
   quant: QuantApiPage,
   websocket: WebSocketPage,
   support: DeveloperSupportPage,
@@ -63,6 +57,7 @@ export function SectionPage({ id }: { id: string }) {
   const section = sectionById(id)!;
   const title = t(sectionKey(id));
   if (section.page) {
+    if (isDevelopersPart(section.id)) return <DevelopersHome at={section.id} />;
     const Written = PAGES[section.id];
     return <Written title={title} />;
   }

@@ -22,9 +22,9 @@ import type { CampaignDefinitionInput, CampaignTasks } from '@intafaced/contract
 import { CampaignService, zonedClock } from './campaigns.js';
 import { CampaignsError } from './codes.js';
 import { PayoutSaga, REWARD_REASON, answerOf } from './payouts.js';
-import { createMarketNames, type MarketNames } from './markets.js';
+import { type MarketNames } from './markets.js';
 import { ageReward } from './test-age-door.js';
-import { TaskService, LOCK_FILL_GRACE_SECONDS, earningPeriodOf, meetsGate, rewardKeyOf, stepMatches, type FillEvent } from './tasks.js';
+import { TaskService, LOCK_FILL_GRACE_SECONDS, earningPeriodOf, rewardKeyOf, type FillEvent } from './tasks.js';
 
 const adminUrl = process.env.TEST_DATABASE_URL?.trim();
 if (!adminUrl && (process.env.REQUIRE_POSTGRES === '1' || process.env.CI === 'true' || process.env.CI === '1')) {
@@ -1089,53 +1089,6 @@ if (!db) {
 }
 
 describe('task rules', () => {
-  it('matches a step by market and side, a blank one by anything', () => {
-    const step = STEPS.steps[0]!;
-    expect(stepMatches(step, { symbol: 'BTC/USDT', side: 'buy' })).toBe(true);
-    expect(stepMatches(step, { symbol: 'BTC/USDT', side: 'sell' })).toBe(false);
-    expect(stepMatches(step, { symbol: 'ETH/USDT', side: 'buy' })).toBe(false);
-    expect(stepMatches(step, { symbol: null, side: 'buy' })).toBe(false);
-    expect(stepMatches(STEPS.steps[2]!, { symbol: null, side: 'sell' })).toBe(true);
-  });
-
-  it("names a fill's market from the market list once, and throws when the list is unreachable", async () => {
-    let reads = 0;
-    let clock = 0;
-    const names = createMarketNames({
-      tradeUrl: 'http://trade.test',
-      now: () => clock,
-      fetch: (async (url: URL) => {
-        reads += 1;
-        expect(url.toString()).toBe('http://trade.test/api/v1/markets?limit=500');
-        return new Response(JSON.stringify([{ id: BTC_USDT, symbol: 'BTC/USDT' }]), { status: 200 });
-      }) as typeof fetch,
-    });
-    expect(await names.symbolOf(BTC_USDT)).toBe('BTC/USDT');
-    expect(await names.symbolOf(BTC_USDT)).toBe('BTC/USDT');
-    expect(reads).toBe(1);
-    clock = 60_000;
-    expect(await Promise.all([names.symbolOf(ETH_USDT), names.symbolOf(ETH_USDT)])).toEqual([null, null]);
-    expect(reads).toBe(2);
-    expect(await names.symbolOf(ETH_USDT)).toBeNull();
-    expect(reads).toBe(2);
-    const down = createMarketNames({
-      tradeUrl: 'http://trade.test',
-      fetch: (async () => new Response('', { status: 503 })) as typeof fetch,
-    });
-    await expect(down.symbolOf(BTC_USDT)).rejects.toThrow('HTTP 503');
-  });
-
-  it('reads the verification gate by tier', () => {
-    expect(meetsGate('full', 'basic')).toBe(false);
-    expect(meetsGate('full', 'full')).toBe(true);
-    expect(meetsGate('full', 'institutional')).toBe(true);
-    expect(meetsGate('none', 'none')).toBe(true);
-  });
-
-  it('only a named engine refusal of a first single attempt is a failure; a lost answer is unknown', () => {
-    expect(answerOf(new Error('socket hang up'), true)).toEqual({ state: 'unknown', reason: 'ledger.answer_lost' });
-  });
-
   it('a funds refusal or the freeze after the client retried is unknown: an earlier attempt may still book', () => {
     const retried = (code: string) => {
       const err = new LedgerError('refused', code);

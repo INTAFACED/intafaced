@@ -1,9 +1,3 @@
-/**
- * The APP system's tokens: the everyday screens (Home, Money, Account, the coin page, Move money, receipts), the
- * desk's calmer twin. Colours are only mixes of the lit roles (--lit-*, src/lit/lit.css): the app sets no colour of
- * its own. GENERATED into app.css by src/app/generate.ts; src/app/app.test.ts fails when the two drift.
- */
-
 export type AppToken = readonly [name: string, value: string, note: string];
 
 const lit = (role: string) => `var(--lit-${role})`;
@@ -11,7 +5,6 @@ const mix = (a: string, pct: number, b: string) => `color-mix(in srgb, ${a} ${pc
 const mixLab = (a: string, pct: number, b: string) => `color-mix(in oklab, ${a} ${pct}%, ${b})`;
 const app = (name: string) => `var(--app-${name})`;
 
-/** The base's colour roles and shared measures, each read from the lit role that holds it. */
 export const roles: readonly AppToken[] = [
   ['page', lit('page'), 'the page'],
   ['panel', lit('solid-bg'), 'a panel'],
@@ -28,6 +21,7 @@ export const roles: readonly AppToken[] = [
   ['down', lit('down'), 'a loss'],
   ['warn', lit('warn-text'), 'TEST only'],
   ['focus', lit('focus'), 'the focus ring: never the colour of a lit or chosen thing'],
+  ['control-rim-on', lit('control-rim-active'), "a refused field's brighter rim (parts.css .field.bad, --control-rim-on)"],
   ['key-hover', mix(app('key'), 88, app('text-1')), 'the lime key, hovered'],
   ['key-press', mixLab(app('key'), 90, app('page')), 'the lime key, pressed'],
   ['key-wash', mixLab(app('key'), 10, 'transparent'), "the chosen chip's pill"],
@@ -45,12 +39,9 @@ export const roles: readonly AppToken[] = [
   ['r-action', '0.428571429rem', 'action keys, as the desk builds them'],
 ];
 
-/** The app layer: light, type, space, rows, controls, shape, depth, the metal card and motion. */
 export const tokens: readonly AppToken[] = [
-  // Light
   ['glow', mix(app('key'), 12, app('page')), "the page's one light from above"],
   ['glow-reach', '280px', 'how far down the glow fades'],
-  // Type: five sizes, weights 400 to 600, tabular figures
   ['t-hero', '40px', 'the one hero figure'],
   ['lh-hero', '44px', ''],
   ['w-hero', '400', ''],
@@ -73,7 +64,6 @@ export const tokens: readonly AppToken[] = [
   ['cents', app('t-title'), 'cents a step down, no sixth size'],
   ['track-hero', '-0.01em', "the hero figure's tracking"],
   ['numerals', 'tabular-nums', 'figures are tabular'],
-  // Space: a 4-point grid
   ['sp-1', '4px', '4-point grid'],
   ['sp-2', '8px', ''],
   ['sp-3', '12px', ''],
@@ -86,13 +76,11 @@ export const tokens: readonly AppToken[] = [
   ['gap-panel', '8px', 'between panels'],
   ['pad', '16px', 'inside a panel: = the phone margin, so rows line up with the page edge'],
   ['content-max', '1376px', '1440 less two laptop margins'],
-  // Rows
   ['row-1', '52px', 'a one-line row'],
   ['row-2', '60px', 'a two-line row'],
   ['row-card', '64px', 'a card row'],
   ['row-receipt', '40px', 'a receipt line'],
   ['row-head', '48px', "a panel's head"],
-  // Controls
   ['key-h', '44px', 'a key: 44 on a phone, 40 on a laptop'],
   ['chip-h', '28px', 'a chip, drawn; its hit band is --app-hit'],
   ['field-h', '44px', '= the key, so a field and a key sit level'],
@@ -105,7 +93,6 @@ export const tokens: readonly AppToken[] = [
   ['tabbar-h', '64px', 'the floating tab bar'],
   ['tabbar-inset', '12px', "the tab bar's distance from the screen's sides and foot"],
   ['sheet-w', '480px', 'Move money on a laptop'],
-  // Shape
   ['r-panel', '12px', 'a panel'],
   ['r-sheet', '16px', "a sheet's top corners"],
   ['r-tile', '8px', 'a tile'],
@@ -115,7 +102,6 @@ export const tokens: readonly AppToken[] = [
   ['r-round', '999px', 'the tab bar, avatars, discs, tags'],
   ['r-card', '14px', 'the metal wallet card'],
   ['hairline', '1px', 'rows are divided, never boxed'],
-  // Depth: four steps, light from above; no sheen, no glow on the key
   ['rim', mix(app('text-1'), 6, 'transparent'), "a panel's lit top edge"],
   ['rim-hi', mix(app('text-1'), 10, 'transparent'), 'the same on floating things'],
   ['edge', mix(app('text-1'), 3.5, 'transparent'), "a panel's side, so it parts from the page without a drawn border"],
@@ -137,11 +123,9 @@ export const tokens: readonly AppToken[] = [
     'floating',
   ],
   ['e-sunk', `inset 0 1px 2px ${app('shade')}, inset 0 0 0 1px ${app('edge')}`, 'a field, and a pressed thing'],
-  // The metal wallet card: flat metal, no sheen
   ['metal', mix(app('page'), 42, app('panel')), 'darker than a panel; flat, no sheen'],
   ['metal-cut', mix(app('page'), 60, 'transparent'), "the engraving's floor"],
   ['metal-lip', mix(app('text-1'), 9, 'transparent'), "the engraving's lit lower lip"],
-  // Motion: the desk's
   ['ease', 'cubic-bezier(0.2, 0.8, 0.2, 1)', "the desk's curve"],
   ['m-quick', '120ms', 'hover, press'],
   ['m-tab', '150ms', 'tab and chip selection'],
@@ -153,7 +137,6 @@ export const tokens: readonly AppToken[] = [
   ['nudge', '2px', "a row's chevron toward where it goes"],
 ];
 
-/** Sizes the parts draw, named so a part takes every size, radius, shadow and duration from a token. */
 export const parts: readonly AppToken[] = [
   ['ic', '20px', 'an icon'],
   ['ic-s', '16px', 'a small icon'],
@@ -194,9 +177,31 @@ export const parts: readonly AppToken[] = [
   ['m-live', '2000ms', "a live status dot's pulse"],
   ['m-caret', '1100ms', "the typed amount's caret blink"],
   ['m-track', '2400ms', 'an arrival stage filling'],
+  ['hair-inset-control-on', `inset 0 0 0 ${app('hairline')} ${app('control-rim-on')}`, "a refused field's edge (parts.css .field.bad)"],
+  ['ring-tick', `inset 0 0 0 1.5px ${app('line-2')}`, 'a tick box or step mark, unticked (parts.css .tick, .mark)'],
+  ['switch-w', '40px', 'a switch (parts.css .switch)'],
+  ['switch-h', '24px', 'a switch (parts.css .switch)'],
+  ['switch-knob', '18px', "a switch's knob (parts.css .switch::before)"],
+  ['tick', '20px', 'a tick box (parts.css .tick)'],
+  ['ic-xs', '14px', "a tick's or a removable chip's icon (parts.css .tick svg, parts-money.css .chip.x svg)"],
+  ['step-mark', '24px', 'a checklist or step mark (parts.css .mark)'],
+  ['disc', '44px', "a note's or banner's disc (parts.css .note .disc, .banner .disc)"],
+  ['skel-bar', '12px', "a waiting row's bar (parts.css .skel b, .skel u)"],
+  ['skel-bar-2', '10px', "a waiting row's second bar (parts.css .skel b + b)"],
+  ['field-tall', '76px', 'a tall field (parts.css .field .in.tall)'],
+  ['field-area', '96px', 'a text area (parts.css .field textarea.in)'],
+  ['daylabel-h', '32px', "a day's label in a list (parts-money.css .daylabel)"],
+  ['held-bar', '3px', "a held price's bar (parts-money.css .held .bar)"],
+  ['coin-trade', '36px', "the trade sheet's coin (parts-money.css .tradecoin .coin)"],
+  ['qr', '112px', 'a code to scan on a phone (parts-money.css .qr)'],
+  ['qr-l', '128px', 'a code to scan on a laptop (parts-money.css .qr)'],
+  ['pnlchart-h', '136px', 'the P&L chart on a phone (parts-money.css .pnlchart)'],
+  ['pnlchart-h-l', '236px', 'the P&L chart on a laptop (parts-money.css .pnlchart)'],
+  ['metal-h-wallet', '232px', "the Wallet screen's metal card on a laptop (parts-money.css .walletcard .metal)"],
+  ['m-held', '1000ms', "a held price's bar running down (parts-money.css .held .bar i)"],
+  ['m-stagger', '150ms', "the delay between waiting rows' pulses (parts.css .skel)"],
 ];
 
-/** Layout changes at 1024: a pointer, not a thumb. */
 export const laptop: readonly AppToken[] = [
   ['key-h', '40px', 'a key: 44 on a phone, 40 on a laptop'],
   ['field-h', '40px', '= the key, so a field and a key sit level'],
@@ -204,9 +209,10 @@ export const laptop: readonly AppToken[] = [
   ['action-disc', '40px', "a quick action's disc"],
 ];
 
-/** With reduced motion, everything is 0. */
 export const still: readonly AppToken[] = [
-  ...['m-quick', 'm-tab', 'm-swap', 'm-sheet', 'm-flash', 'm-live', 'm-caret', 'm-track'].map((n) => [n, '0ms', 'reduced motion'] as const),
+  ...['m-quick', 'm-tab', 'm-swap', 'm-sheet', 'm-flash', 'm-live', 'm-caret', 'm-track', 'm-held', 'm-stagger'].map(
+    (n) => [n, '0ms', 'reduced motion'] as const,
+  ),
   ['press', '1', 'reduced motion'],
   ['press-row', '1', 'reduced motion'],
   ['nudge', '0px', 'reduced motion'],

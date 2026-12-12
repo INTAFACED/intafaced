@@ -1,4 +1,3 @@
-// volt-room: /freeze/confirm
 import { useState } from 'react';
 import { useMounted } from '../../shared/outside';
 import { useLinkToken } from '../../shared/link-token';

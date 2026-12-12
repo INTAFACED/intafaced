@@ -275,8 +275,6 @@ function runStep(name, { keys, plan, edit = (s) => s, setup = () => {} }) {
 }
 const reviewEdit = (s) => s.replaceAll('node "$GITHUB_WORKSPACE/tooling/ci/ci-review.mjs" read "$dir"', 'echo READ-ANSWER');
 
-// The credit keys (project-state#4724): a stand-in api-review.mjs in place of the real caller, logging the key it got and
-// any other key it could see, answering on c-ok, refused on c-spent as a spent org is, cut short on c-turns.
 const FAKE_API = (log) =>
   `const e = process.env, k = e.ANTHROPIC_API_KEY, fs = await import('node:fs');
 fs.readFileSync(0);

@@ -40,7 +40,7 @@ export function createUnconfiguredWalletConnectionGate(): VenueWalletConnectionG
 }
 
 export interface VenueWalletConnectionGateOptions {
-  readonly s2s?: { signer: ServiceSigner; mode: ServiceAuthMode } | undefined;
+  readonly s2s: { signer: ServiceSigner; mode: ServiceAuthMode } | undefined;
   readonly fetcher?: typeof fetch | undefined;
 }
 
@@ -54,7 +54,7 @@ const REFUSAL_MAP: ReadonlyArray<{ readonly prefix: string; readonly code: UserV
 export function createVenueWalletConnectionGate(
   protocolUrl: string,
   internalSecret: string,
-  options: VenueWalletConnectionGateOptions = {},
+  options: VenueWalletConnectionGateOptions,
 ): VenueWalletConnectionGate {
   const fetcher = options.fetcher ?? fetch;
   const sign = serviceCallSigner({

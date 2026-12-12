@@ -1,5 +1,3 @@
-// volt-room: /pay/subscriptions/new
-// volt-room: portal:subscription-new
 import { useMemo, useRef, useState } from 'react';
 import { useLifetime } from '../../../../shared/lifetime';
 import { z } from 'zod';

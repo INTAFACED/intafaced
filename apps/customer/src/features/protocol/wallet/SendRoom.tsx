@@ -1,4 +1,3 @@
-// volt-room: /wallet/send
 import { FlowTemplate } from '@intafaced/ui/lit/templates';
 import { ConnectPanel } from './ConnectPanel';
 import { SendPanel } from './SendPanel';

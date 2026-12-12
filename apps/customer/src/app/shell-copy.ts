@@ -123,6 +123,9 @@ const messages = {
   Pro: 'Pro',
   'Hidden from customers: {reason}': 'Hidden from customers: {reason}',
   'Waits for: {reason}': 'Waits for: {reason}',
+  '{page} ({address}) is not offered in this beta, so this page opened instead.':
+    '{page} ({address}) is not offered in this beta, so this page opened instead.',
+  'That page': 'That page',
   'Hidden features': 'Hidden features',
   'Developer view. Every feature the customer app hides or still has to confirm, with the reason and what unlocks it.':
     'Developer view. Every feature the customer app hides or still has to confirm, with the reason and what unlocks it.',
@@ -138,6 +141,9 @@ export const shellCopy: ReturnType<typeof defineCopy<typeof messages>> = defineC
   es: {
     'Skip to content': 'Ir al contenido',
     'Waits for: {reason}': 'A la espera de: {reason}',
+    '{page} ({address}) is not offered in this beta, so this page opened instead.':
+      '{page} ({address}) no se ofrece en esta beta, así que se abrió esta página en su lugar.',
+    'That page': 'Esa página',
     'Customer doors': 'Secciones del cliente',
     'One account.': 'Una cuenta.',
     'Your next move.': 'Tu próximo paso.',
@@ -197,6 +203,9 @@ export const shellCopy: ReturnType<typeof defineCopy<typeof messages>> = defineC
   fr: {
     'Skip to content': 'Aller au contenu',
     'Waits for: {reason}': 'En attente de : {reason}',
+    '{page} ({address}) is not offered in this beta, so this page opened instead.':
+      '{page} ({address}) n’est pas proposée dans cette bêta, cette page s’est donc ouverte à la place.',
+    'That page': 'Cette page',
     'Customer doors': 'Espaces clients',
     'One account.': 'Un compte.',
     'Your next move.': 'Votre prochaine étape.',

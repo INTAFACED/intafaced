@@ -1,5 +1,3 @@
-// volt-room: /pay/approvals
-// volt-room: portal:approvals
 import { useState } from 'react';
 import { Button } from '@intafaced/ui/lit';
 import { useResource } from '../../../../shared/resource';

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { type HomeConfig, type WorkItem } from '@intafaced/contracts/home-work-items';
-import { ratioPercent, workList, type SourceRead } from './work-list';
+import { needsYouShown, ratioPercent, rowsShown, workList, type SourceRead } from './work-list';
 
 const config = (over: Partial<HomeConfig> = {}) =>
   ({
@@ -23,6 +23,15 @@ const verify: WorkItem = {
   severity: 'action',
   titleKey: 'identity.verification.start',
   link: '/verification',
+};
+const card: WorkItem = {
+  id: 'card_frozen:c1',
+  kind: 'card_frozen',
+  source: 'bank',
+  severity: 'warning',
+  titleKey: 'bank.card.frozen',
+  link: '/bank/cards',
+  reasonCode: 'card.frozen_by_owner',
 };
 const payout: WorkItem = {
   id: 'payout_waiting:p1',
@@ -67,6 +76,26 @@ describe('Home work list (HM-dashboard-03)', () => {
     expect(workList(config(), all(ready(verify), { state: 'failed', code: 'bank.unavailable' }, ready()))).toMatchObject({
       missing: [{ source: 'bank', state: 'failed', code: 'bank.unavailable' }],
     });
+  });
+});
+
+describe('what "Needs you" shows, as the inbox on Home reads it', () => {
+  const NOTICE_KEY = 'factor-changed:u1:2';
+  const device: WorkItem = {
+    id: `new_device:${NOTICE_KEY}`,
+    kind: 'new_device',
+    source: 'identity',
+    severity: 'action',
+    titleKey: 'identity.new_device.review',
+    link: '/uc/safe',
+  };
+
+  it('draws two new-device sign-ins as one row, the newest, and still carries both notices (#10315)', () => {
+    const older: WorkItem = { ...device, id: 'new_device:factor-changed:u1:1' };
+    const list = workList(config(), all(ready(verify, device, older), ready(card), ready()));
+    if (list.state !== 'ready') throw new Error(list.state);
+    expect(rowsShown(list.items).map((item) => item.id)).toEqual([verify.id, device.id, card.id]);
+    expect(needsYouShown(list).noticeKeys).toEqual(new Set([NOTICE_KEY, 'factor-changed:u1:1']));
   });
 });
 

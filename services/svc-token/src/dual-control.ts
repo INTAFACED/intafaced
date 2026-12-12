@@ -8,13 +8,6 @@ export class DualControlError extends Error {
   }
 }
 
-export function readConfirmOperatorId(cmd: { readonly confirmOperatorId?: string | null }): string | null {
-  const raw = cmd.confirmOperatorId;
-  if (raw === undefined || raw === null) return null;
-  const trimmed = raw.trim();
-  return trimmed.length === 0 ? null : trimmed;
-}
-
 export function dualControlRefuse(
   operatorId: string | null,
   confirmOperatorId: string | null,

@@ -15,7 +15,7 @@ import {
   type ApprovalBook,
 } from './common.js';
 
-export const MARKET_MODE_SET_ACTION = 'trade.market_mode_set' as const;
+const MARKET_MODE_SET_ACTION = 'trade.market_mode_set' as const;
 
 export const SETTABLE_MARKET_MODES = ['OPEN', 'POST_ONLY', 'LIMIT_ONLY', 'CANCEL_ONLY'] as const;
 export type SettableMarketMode = (typeof SETTABLE_MARKET_MODES)[number];
@@ -51,7 +51,7 @@ export interface MarketModeDeps {
   readonly now: () => Date;
 }
 
-export function marketModePayloadHash(input: { symbol: string; mode: string; expectedMode: string; reason: string }): string {
+function marketModePayloadHash(input: { symbol: string; mode: string; expectedMode: string; reason: string }): string {
   return payloadHash({
     actionType: MARKET_MODE_SET_ACTION,
     symbol: input.symbol,

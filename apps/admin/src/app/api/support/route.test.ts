@@ -67,6 +67,32 @@ describe('GET queue', () => {
   });
 });
 
+describe('POST claim', () => {
+  it('a founder without the permission is told so', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => trpcErr(403, 'Missing scope')),
+    );
+    const json = await (await post({ action: 'claim', ticketId: T1 })).json();
+    expect(json.refusal.title).toBe('Your console session does not have support operations permission');
+  });
+});
+
+describe('GET extras and articles', () => {
+  it('a forbidden session is shown as forbidden on both parts, never as "none"', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => trpcErr(403, 'scope.denied')),
+    );
+    const json = await (await get(`?view=extras&id=${T1}`)).json();
+    for (const part of [json.caseFile, json.rating]) {
+      expect(part).toMatchObject({ kind: 'failed', forbidden: true });
+      expect(part.message).toContain('Your console session does not have support operations permission');
+      expect(part).not.toHaveProperty('data');
+    }
+  });
+});
+
 describe('POST desk writes', () => {
   it.each([
     ['reply', { action: 'reply', ticketId: T1, body: 'Hello' }],

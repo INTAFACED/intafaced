@@ -731,7 +731,7 @@ describe('svc-pay metrics read model PG-hard', { timeout: 30_000 }, () => {
           ),
       );
     const mount = (fetcher: typeof fetch = entitled('enabled')) =>
-      createPayNamespaces({ founderAuthority: createFounderAuthority({ ...identity, fetcher }), metrics });
+      createPayNamespaces({ founderAuthority: createFounderAuthority({ s2s: undefined, ...identity, fetcher }), metrics });
     const today = { kind: 'preset', preset: 'today' } as const;
     type Caller = {
       merchantMetrics: {

@@ -521,8 +521,12 @@
   }
 }
 @media (max-width: 50rem) {
+  /* A phone's public bar wraps when its words grow (public.css); it grows with them, so a wrapped "Open your account"
+     never lies over the room's own first link (look gate, /findPwd at 130% copy). Unwrapped it stays the kit's height. */
   :root .public-header {
     gap: 0.5714rem;
+    block-size: auto;
+    min-block-size: var(--lit-topbar-h);
   }
 }
 :root .public-header > nav a {

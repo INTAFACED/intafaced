@@ -260,7 +260,9 @@ describe("svc-token's discount", () => {
 
   it('reads feeDiscountBps from the stake route', async () => {
     reply(200, { staked: '150', tier: { name: 'Base' }, feeDiscountBps: 2000 });
-    expect(await createIfcDiscountSource('http://token.test/', 'svc-trade-ifc-test-secret-0123456789').discountBps(USER)).toBe(2000);
+    expect(await createIfcDiscountSource('http://token.test/', 'svc-trade-ifc-test-secret-0123456789', undefined).discountBps(USER)).toBe(
+      2000,
+    );
     const [url] = (globalThis.fetch as unknown as { mock: { calls: Array<[string]> } }).mock.calls[0]!;
     expect(url).toBe(`http://token.test/internal/stake/${USER}`);
   });
@@ -272,7 +274,7 @@ describe("svc-token's discount", () => {
     ['a discount out of range', 200, { feeDiscountBps: 10_000 }, 'carried no discount'],
   ])('fails closed on %s', async (_name, status, body, text) => {
     reply(status, body);
-    const err = await createIfcDiscountSource('http://token.test', 'svc-trade-ifc-test-secret-0123456789')
+    const err = await createIfcDiscountSource('http://token.test', 'svc-trade-ifc-test-secret-0123456789', undefined)
       .discountBps(USER)
       .catch((e: unknown) => e);
     expect(err).toBeInstanceOf(TradeError);

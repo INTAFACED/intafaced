@@ -1934,9 +1934,6 @@ describe('svc-p2p escrow', () => {
       expect(rows[0]!.deadline_at).not.toBeNull();
       expect(rows[0]!.deadline_at!.getTime()).toBeGreaterThan(Date.now());
 
-      // The DISPUTE's own deadline stays in the past on purpose: it is the SLA,
-      // the SLA was missed, and the moderator queue orders by it. Moving it
-      // would push the most neglected dispute to the bottom of the list.
       const dispute = await p2p.getDispute(trade.id);
       expect(dispute.deadlineAt.getTime()).toBeLessThan(Date.now());
     });

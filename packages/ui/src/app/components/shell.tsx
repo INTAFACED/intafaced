@@ -5,7 +5,6 @@ import { Key } from './key.js';
 export type AppTab = 'home' | 'trade' | 'money' | 'account';
 export type ShellLinks = Record<AppTab, string>;
 export type PaletteItem = { id: string; name: string; sub?: string; href: string };
-/** A visitor's bar: the public reading screens show these two in place of the tabs. */
 export type GuestLinks = { desk: string; signIn: string };
 
 const TABS: readonly { id: AppTab; label: string; icon: IconName }[] = [
@@ -15,7 +14,6 @@ const TABS: readonly { id: AppTab; label: string; icon: IconName }[] = [
   { id: 'account', label: 'Account', icon: 'account' },
 ];
 
-/** The TEST bar: the only amber on a screen besides the TEST tag. */
 export function TestBar({ words = 'Test prices, test USDC, not real money' }: { words?: string }) {
   return (
     <div className="app-testbar" role="note">
@@ -26,7 +24,6 @@ export function TestBar({ words = 'Test prices, test USDC, not real money' }: { 
   );
 }
 
-/** The Ctrl K search: markets and screens, opened from either bar's search field. */
 export function Palette({ items, onClose }: { items: readonly PaletteItem[]; onClose: () => void }) {
   const [query, setQuery] = useState('');
   const shown = items.filter((i) => `${i.name} ${i.sub ?? ''}`.toLowerCase().includes(query.trim().toLowerCase()));
@@ -59,10 +56,6 @@ export function Palette({ items, onClose }: { items: readonly PaletteItem[]; onC
   );
 }
 
-/**
- * The phone's floating tab bar: Home, Trade, Money, Account. The shell draws it; a screen with a frame of its own (the
- * desk) draws it alone, so the way back is one tap.
- */
 export function TabBar({ tab, links, label = 'Main' }: { tab?: AppTab; links: ShellLinks; label?: string }) {
   return (
     <nav data-system="app" className="app-tabbar" aria-label={label} data-obscures="bottom">
@@ -76,13 +69,6 @@ export function TabBar({ tab, links, label = 'Main' }: { tab?: AppTab; links: Sh
   );
 }
 
-/**
- * The app's frame: the TEST bar, the phone's top bar and floating tab bar, the laptop's one top bar with the one lime
- * Trade key, and the Ctrl K palette. Layout changes at 1024. `sheetOpen` hands the one lime key to the open sheet.
- *
- * A screen may hand in its own `search` (it then owns Ctrl K), `bell` and `account` (in place of the avatar link). With
- * `guest`, a visitor's bar: "Open the desk" and "Sign in" in place of the tabs, and no tab bar.
- */
 export function Shell({
   tab,
   title,
@@ -110,17 +96,13 @@ export function Shell({
   news?: number;
   sheetOpen?: boolean;
   sheet?: ReactNode;
-  /** the laptop bar's search; with it, the screen owns Ctrl K */
   search?: ReactNode;
-  /** the phone bar's search, when it is not the laptop's */
   phoneSearch?: ReactNode;
   bell?: ReactNode;
   account?: ReactNode;
   guest?: GuestLinks;
   labels?: { nav?: string; tabs?: string; signIn?: string; desk?: string };
-  /** false where the page already carries its own TEST banner (a test stack's) */
   testBar?: boolean;
-  /** a screen with a frame of its own (the desk): no bars and no page margins, only the phone's tab bar */
   bare?: boolean;
   children: ReactNode;
 }) {

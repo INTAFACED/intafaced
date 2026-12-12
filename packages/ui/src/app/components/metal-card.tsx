@@ -2,10 +2,6 @@ import type { ReactNode } from 'react';
 import { BRAND_GEOMETRY } from '../../brand/geometry.generated.js';
 import { grouped } from '../amount.js';
 
-/**
- * The wallet as a held object: darker, blacker metal than a panel, the brand mark cut in almost card-wide, flat with
- * no sheen.
- */
 export function MetalCard({
   label,
   value,

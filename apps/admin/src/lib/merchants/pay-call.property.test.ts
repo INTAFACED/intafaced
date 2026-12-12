@@ -4,10 +4,6 @@ import { fromFailure } from './bff';
 import { reviewKybDocument, sendKybRequest } from './kyb-review-client';
 import { payCall, type PayCallContext } from './pay-call';
 
-// A merchant write whose answer never came may have been applied, so the console never tells the operator
-// "Nothing was saved" (they would send it again); a read saves nothing, so its lost answer still says so; and a
-// definite, typed refusal stays that refusal, never an unknown.
-
 const ctx: PayCallContext = {
   session: {
     userId: '11111111-1111-4111-8111-111111111111',
@@ -23,7 +19,6 @@ const identity = (x: unknown) => x as { n: number } | null;
 
 afterEach(() => vi.unstubAllGlobals());
 
-/** An answer that never came, or came as nothing the console can read as a definite outcome. */
 type Lost =
   | { readonly kind: 'thrown'; readonly error: () => Error }
   | { readonly kind: 'untyped'; readonly status: number; readonly body: string }
@@ -92,6 +87,7 @@ describe('a merchant write whose answer never came is never reported as not save
       if (method === 'POST') {
         expect(`${refusal.title} ${refusal.body} ${refusal.next}`).not.toMatch(NOTHING_HAPPENED);
         expect(refusal.body).toBe('This may or may not have been saved.');
+        expect(refusal.next).toBe('Check before sending it again.');
         expect(result).toMatchObject({ uncertain: true });
       } else {
         expect(refusal.body).toBe('Nothing was saved.');

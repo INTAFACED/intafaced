@@ -93,7 +93,7 @@ export function publishedTiers(policy: RatePolicy | null, now: Date = new Date()
   };
 }
 
-export function keyRateLimit(
+function keyRateLimit(
   policy: RatePolicy | null,
   key: { mode: string; rate_refill_per_minute_granted: number | null },
 ): KeyRateLimit | null {

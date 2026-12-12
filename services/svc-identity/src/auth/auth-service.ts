@@ -165,7 +165,7 @@ import { encryptTotpSecret, materializeTotpSecret, parseTotpSecretKey } from './
 import { apiKeyOriginAllowed } from './api-key-origin.js';
 import { currentRequestIp, currentRequestRegion, currentUserAgent } from './request-meta.js';
 import { recordSignInSignal } from '../account/safety.js';
-import { recordSuccess, reserveAttempt, type AttemptKind } from './attempt-lockout.js';
+import { recordSuccess, reserveAttempt, type AttemptKind, type Reservation } from './attempt-lockout.js';
 import { matchInvite, type FounderEnrolmentConfig } from './founder-enrolment.js';
 import { SqlPendingTotpEnrolmentStore, type PendingTotpEnrolmentStore } from './pending-totp-store.js';
 import {
@@ -1056,7 +1056,13 @@ export class AuthService {
     deviceKey: string | null | undefined,
   ): Promise<{ trustedDeviceId: string; deviceKey?: string }> {
     try {
-      return await this.gateDevice(userId, step.mfa, deviceKey);
+      return await gateDevice(this.deviceDeps(), {
+        userId,
+        mfa: step.mfa,
+        deviceKey,
+        label: deviceLabel(currentUserAgent()),
+        recoveryCode: step.recoveryCodesLeft !== undefined,
+      });
     } catch (err) {
       const waiting = err instanceof TrustedDeviceError ? err.details?.deviceAuthorisation : undefined;
       if (!(err instanceof TrustedDeviceError) || !waiting || step.recoveryCodesLeft === undefined) throw err;
@@ -1315,9 +1321,11 @@ export class AuthService {
     };
   }
 
-  private async reserve(userId: string, kind: AttemptKind): Promise<void> {
-    const { lockedForSeconds } = await reserveAttempt(this.sql, userId, kind);
-    if (lockedForSeconds !== null) this.log.warn({ userId, kind, lockedForSeconds }, 'identity.account_locked');
+  private async reserve<K extends AttemptKind>(userId: string, kind: K): Promise<Reservation<K>> {
+    const reservation = await reserveAttempt(this.sql, userId, kind);
+    if (reservation.lockedForSeconds !== null)
+      this.log.warn({ userId, kind, lockedForSeconds: reservation.lockedForSeconds }, 'identity.account_locked');
+    return reservation;
   }
 
   private tryOpenTotpSecret(userId: string, stored: string): string | null {
@@ -1329,13 +1337,14 @@ export class AuthService {
     }
   }
 
-  private async verifyMfaCode(userId: string, storedSecret: string, code: string): Promise<{ recoveryCodesLeft: number } | null> {
+  private async verifyMfaCode(mfa: Reservation<'mfa'>, storedSecret: string, code: string): Promise<{ recoveryCodesLeft: number } | null> {
+    const { userId } = mfa;
     const secret = this.tryOpenTotpSecret(userId, storedSecret);
     if (secret !== null && matchTotpStep(secret, code) !== null) {
       await this.consumeTotpCode(userId, secret, code);
       return null;
     }
-    const left = await this.tryRedeemRecoveryCode(userId, code);
+    const left = await this.tryRedeemRecoveryCode(mfa, code);
     if (left === null) throw new AuthError('Invalid two-factor code', 'auth.mfa_invalid');
     return { recoveryCodesLeft: left };
   }
@@ -1604,8 +1613,8 @@ export class AuthService {
       });
     }
     if (user.totp_secret) {
-      await this.reserve(user.id, 'mfa');
-      const recovery = await this.verifyMfaCode(user.id, user.totp_secret, totpCode!);
+      const mfa = await this.reserve(user.id, 'mfa');
+      const recovery = await this.verifyMfaCode(mfa, user.totp_secret, totpCode!);
       await recordSuccess(this.sql, user.id, 'mfa');
       await stopMfaResetByProof(this.mfaResetDeps(), user.id);
       return { mfa: true, ...recovery };
@@ -2336,7 +2345,8 @@ export class AuthService {
     return { id: row.id, userId: row.user_id };
   }
 
-  private async tryRedeemRecoveryCode(userId: string, code: string): Promise<number | null> {
+  private async tryRedeemRecoveryCode(mfa: Reservation<'mfa'>, code: string): Promise<number | null> {
+    const { userId } = mfa;
     const trimmed = code.trim();
     if (!trimmed) return null;
     return transaction(
@@ -2344,7 +2354,7 @@ export class AuthService {
       async (tx) => {
         const rows = RecoveryHashesRow.array().parse(await tx`SELECT recovery_code_hashes FROM users WHERE id = ${userId} FOR UPDATE`);
         const hashes = asStringList(rows[0]?.recovery_code_hashes);
-        const idx = await indexOfVerifiedRecoveryCode(hashes, trimmed);
+        const idx = await indexOfVerifiedRecoveryCode(mfa, hashes, trimmed);
         if (idx < 0) return null;
         const next = hashes.slice(0, idx).concat(hashes.slice(idx + 1));
         await tx`UPDATE users SET recovery_code_hashes = ${tx.json(next as never)}, updated_at = now() WHERE id = ${userId}`;
@@ -3358,8 +3368,8 @@ export class AuthService {
     if (!sessions[0]) throw new AuthError('Session is no longer valid', 'auth.session_invalid');
     if (hasRecovery) {
       if (!user.totp_secret) throw new AuthError('Invalid two-factor code', 'auth.mfa_invalid');
-      await this.reserve(input.userId, 'mfa');
-      if ((await this.tryRedeemRecoveryCode(input.userId, input.recoveryCode!)) === null) {
+      const mfa = await this.reserve(input.userId, 'mfa');
+      if ((await this.tryRedeemRecoveryCode(mfa, input.recoveryCode!)) === null) {
         throw new AuthError('Invalid two-factor code', 'auth.mfa_invalid');
       }
       await recordSuccess(this.sql, input.userId, 'mfa');
@@ -3428,8 +3438,8 @@ export class AuthService {
       if (!user.totp_secret) {
         throw new AuthError('Enrol two-factor authentication before withdrawing', 'auth.mfa_not_enrolled');
       }
-      await this.reserve(input.userId, 'mfa');
-      await this.verifyMfaCode(input.userId, user.totp_secret, input.totpCode!);
+      const mfa = await this.reserve(input.userId, 'mfa');
+      await this.verifyMfaCode(mfa, user.totp_secret, input.totpCode!);
       await recordSuccess(this.sql, input.userId, 'mfa');
     } else {
       if (asCredentialList(user.webauthn_creds).length === 0) {

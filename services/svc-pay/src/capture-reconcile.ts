@@ -111,18 +111,14 @@ export function setCaptureReconcileLogger(log: CaptureReconcileLog): void {
   reconcileLog = log;
 }
 
-export function resetCaptureReconcileLoggerForTests(): void {
-  reconcileLog = noopLog;
-}
-
 function safeWarn(fields: Record<string, unknown>, message: string): void {
   try {
     reconcileLog.warn(fields, message);
   } catch {}
 }
 
-export const CAPTURE_RECONCILE_LOCK_A = 7411;
-export const CAPTURE_RECONCILE_LOCK_B = 2075;
+const CAPTURE_RECONCILE_LOCK_A = 7411;
+const CAPTURE_RECONCILE_LOCK_B = 2075;
 
 async function inReservedTransaction<T>(conn: Sql, fn: (tx: Sql) => Promise<T>): Promise<T> {
   await conn`BEGIN ISOLATION LEVEL READ COMMITTED`;

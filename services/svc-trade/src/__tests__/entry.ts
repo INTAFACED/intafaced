@@ -1,20 +1,8 @@
 import { vi } from 'vitest';
 import { MemoryEventBus } from '@intafaced/events';
 import { partial } from '@intafaced/service-kit/testing';
-import { tradeEnvSchema } from '../env.js';
 import { createTradeRouter } from '../router.js';
 import type { TradeService } from '../spot/trade-service.js';
-
-const REQUIRED_TRADE_ENV = {
-  DATABASE_URL: 'postgres://svc_trade@127.0.0.1:5432/intafaced_trade_test',
-  DATABASE_POOL_MAX: '2',
-  EDGE_PRINCIPAL_SECRET: 'test-only-edge-principal-secret-0123456789',
-  INTERNAL_SERVICE_SECRET: 'test-only-internal-service-secret-0123456789',
-} as const;
-
-export function tradeEnvOf(over: Record<string, string> = {}) {
-  return tradeEnvSchema.parse({ ...REQUIRED_TRADE_ENV, ...over });
-}
 
 export interface BootedTrade {
   url: string;

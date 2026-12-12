@@ -1,4 +1,3 @@
-// volt-room: /invite
 import { useRef, useState } from 'react';
 import { useEventListener, useMounted } from '../../shared/outside';
 import { useLeave } from '../../shared/leave';

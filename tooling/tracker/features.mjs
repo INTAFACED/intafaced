@@ -689,8 +689,6 @@ export const FEATURES = [
     owner: 'Phantom-X-007',
     dependsOn: ['pay.rails'],
     requires: [
-      'services/svc-pay/src/routing/mount-vs-tracker.ts',
-      'services/svc-pay/src/routing/mount-vs-tracker.test.ts',
       'services/svc-pay/src/routing/decide.ts',
       'services/svc-pay/src/routing-policy.ts',
       'services/svc-pay/src/routing-no-invent.test.ts',

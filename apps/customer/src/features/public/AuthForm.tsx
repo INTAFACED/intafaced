@@ -1,5 +1,3 @@
-// volt-room: /login
-// volt-room: /login/returnUrl/:returnUrl
 import { useMemo, useRef, useState, type FormEvent } from 'react';
 import { useEventListener, useMounted, useWhenSet } from '../../shared/outside';
 import { useLeave } from '../../shared/leave';

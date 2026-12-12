@@ -72,6 +72,8 @@ mod card_ops_partner_db;
 mod card_ops_product_db;
 #[path = "card_programme_db.rs"]
 mod card_programme_db;
+#[path = "cards_conversion_quote.rs"]
+mod cards_conversion_quote;
 #[path = "cards_core_db.rs"]
 mod cards_core_db;
 #[path = "cards_orders_db.rs"]

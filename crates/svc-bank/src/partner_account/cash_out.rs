@@ -1228,11 +1228,7 @@ pub fn answer(d: &Deps<'_>, ctx: &Ctx<'_>) -> Option<Result<Json, Refusal>> {
         )
         .map(|r| view(&r)),
         "cashOut.requests" => {
-            #[allow(
-                clippy::cast_possible_truncation,
-                reason = "the schema holds limit to an integer in 1..=50"
-            )]
-            let limit = i.get("limit").as_number().unwrap_or(1.0) as i64;
+            let limit = i.get("limit").as_whole().unwrap_or(1);
             list(d, user, limit).map(|rs| Json::Array(rs.iter().map(view).collect()))
         }
         "cashOut.receipt" => receipt(d, user, &text(i, "requestId")),
@@ -1383,11 +1379,7 @@ pub fn job(d: &Deps<'_>, path: &str, body: &Value) -> Option<Response> {
             returned(d, &id, &text(b, "amount"), &text(b, "assetId"), &reason).map(|r| view(&r))
         }
         _ => {
-            #[allow(
-                clippy::cast_possible_truncation,
-                reason = "held to an integer in 1..=1000 above"
-            )]
-            let n = b.get("limit").as_number().unwrap_or(1.0) as i64;
+            let n = b.get("limit").as_whole().unwrap_or(1);
             redrive(d, n).map(|o| redrive_counts(&o))
         }
     };

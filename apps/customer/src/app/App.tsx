@@ -3,7 +3,7 @@ import { lazyRoom, retryFailedRooms } from '../shared/lazy-room';
 import { Page, EmptyState, Button } from '../shared/ui';
 import { RoomLoading } from './RoomLoading';
 import { deskPairLabel, findRoom, opensInPlace, resolveAlias, roomTitle, type Room } from './navigation';
-import { useLocation, navigate } from './location';
+import { useLocation, navigate, noteNotOffered, useNotOffered } from './location';
 import { Shell } from './Shell';
 import { preloadMerchantChrome } from './TopBar';
 import { useSession } from '../features/session/session';
@@ -79,15 +79,7 @@ function DevRibbon({ feature }: { feature: Feature }) {
   );
 }
 
-const SIGN_IN_PAGES = new Set([
-  '/login',
-  '/findPwd',
-  '/completePasswordReset',
-  '/cannot-sign-in',
-  '/recover-account',
-  '/freeze/confirm',
-  '/appeal',
-]);
+const SIGN_IN_PAGES = new Set(['/login', '/findPwd', '/completePasswordReset', '/freeze/confirm', '/appeal']);
 
 function RoomBlocker({ feature, waitsFor }: { feature: Feature; waitsFor: WaitsFor }) {
   const { t } = shellCopy.useCopy();
@@ -95,6 +87,21 @@ function RoomBlocker({ feature, waitsFor }: { feature: Feature; waitsFor: WaitsF
   return (
     <p className="room-blocker" role="note" data-room-blocker={feature.id}>
       {t('Waits for: {reason}', { reason: reasons.t(waitsFor) })}
+    </p>
+  );
+}
+
+function NotOfferedNote({ path }: { path: string }) {
+  const { t, requestedLocale } = shellCopy.useCopy();
+  const from = useNotOffered(path);
+  const room = from ? findRoom(from) : undefined;
+  if (!from) return null;
+  return (
+    <p className="room-blocker" role="note" data-not-offered={from}>
+      {t('{page} ({address}) is not offered in this beta, so this page opened instead.', {
+        page: room ? roomTitle(room, requestedLocale) : t('That page'),
+        address: from,
+      })}
     </p>
   );
 }
@@ -136,16 +143,14 @@ export function App() {
     const email = new URLSearchParams(query).get('email')?.slice(0, 320);
     openWayIn({ step: 'start', email, invite, returnTo: hasReturn ? destination : undefined });
   });
-  const redirectTo = room?.alias
-    ? resolveAlias(room, path, search)
-    : arrival && !restoring
-      ? session
-        ? '/home'
-        : DESK_PATH
-      : betaAddressRedirect(path);
+  const notOffered = room?.alias || (arrival && !restoring) ? undefined : betaAddressRedirect(path);
+  const redirectTo = room?.alias ? resolveAlias(room, path, search) : arrival && !restoring ? (session ? '/home' : DESK_PATH) : notOffered;
   useCustomerRoomArrival(path, devFeatures || !room || !['public', 'team', 'web3'].includes(room.area), Boolean(redirectTo));
   const teamHref = room?.area === 'team' ? teamConsoleHref(current, import.meta.env.VITE_TEAM_URL, import.meta.env.DEV) : undefined;
-  useWhenSet(redirectTo ?? null, (to) => navigate(to + location.hash, true));
+  useWhenSet(redirectTo ?? null, (to) => {
+    navigate(to + location.hash, true);
+    if (to === notOffered) noteNotOffered(path, to);
+  });
   useWhenSet(room && !redirectTo && !['public', 'team'].includes(room.area) ? path : null, rememberShellRoute);
   const pair = deskPairLabel(path);
   const coin = /^\/coin\/([A-Za-z0-9]+)\/?$/.exec(path)?.[1];
@@ -266,7 +271,7 @@ export function App() {
       {ribbon}
       <RoomBoundary key={path}>
         <Suspense fallback={fallback}>
-          <PublicRoutes path={path} SharedResult={SharedResultRoute} framed />
+          <PublicRoutes path={path} search={search} SharedResult={SharedResultRoute} framed />
         </Suspense>
       </RoomBoundary>
     </Shell>
@@ -275,7 +280,7 @@ export function App() {
       {ribbon}
       <SessionNotice />
       <Suspense fallback={framedFallback}>
-        <PublicRoutes path={path} SharedResult={SharedResultRoute} />
+        <PublicRoutes path={path} search={search} SharedResult={SharedResultRoute} />
       </Suspense>
     </div>
   ) : room?.area === 'team' ? (
@@ -295,6 +300,7 @@ export function App() {
   ) : (
     <Shell door={room?.door ?? (room?.area === 'web3' ? 'Money' : undefined)} path={path}>
       {ribbon}
+      <NotOfferedNote path={path} />
       {blocked?.waitsFor && <RoomBlocker feature={blocked} waitsFor={blocked.waitsFor} />}
       <RoomBoundary key={path}>{body}</RoomBoundary>
     </Shell>

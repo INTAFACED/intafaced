@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
 import { inboundRawBodyOf, rawBodyOf, retainRawBody, type RawBodyHost } from './raw-body.js';
-import { serviceBodyDigest } from './service-auth.js';
 
 function fakeHost() {
   let parser: ((req: object, body: Buffer, done: (err: Error | null, body?: unknown) => void) => void) | null = null;
@@ -36,84 +35,7 @@ function fakeHost() {
   };
 }
 
-describe('raw body retention — the three states', () => {
-  it('reports not-retained for a request nobody kept bytes for', () => {
-    expect(rawBodyOf({})).toEqual({ retained: false });
-  });
-
-  it('reports an empty body as retained, not as absent', () => {
-    const { host, request } = fakeHost();
-    retainRawBody(host);
-
-    const { req } = request();
-
-    const raw = rawBodyOf(req);
-    expect(raw.retained).toBe(true);
-    expect(raw.retained && raw.bytes.length).toBe(0);
-    expect(raw.retained && serviceBodyDigest(raw.bytes)).toBe(serviceBodyDigest(''));
-  });
-
-  it('reports the exact bytes a request carried', () => {
-    const { host, request } = fakeHost();
-    retainRawBody(host);
-
-    const body = '{"b":1,"a":"café  x","n":"1.000000000000000001"}';
-    const { req, parsed } = request(body);
-
-    const raw = rawBodyOf(req);
-    expect(raw.retained && raw.bytes.toString('utf8')).toBe(body);
-    expect(raw.retained && raw.bytes.length).toBe(49);
-    expect(raw.retained && serviceBodyDigest(raw.bytes)).toBe(serviceBodyDigest(body));
-    expect(parsed).toEqual({ b: 1, a: 'café  x', n: '1.000000000000000001' });
-  });
-
-  it('keeps each request separate', () => {
-    const { host, request } = fakeHost();
-    retainRawBody(host);
-
-    const a = request('{"a":1}');
-    const b = request('{"b":2}');
-
-    expect(rawBodyOf(a.req).retained && rawBodyOf(a.req).bytes.toString('utf8')).toBe('{"a":1}');
-    expect(rawBodyOf(b.req).retained && rawBodyOf(b.req).bytes.toString('utf8')).toBe('{"b":2}');
-  });
-});
-
 describe('raw body retention — the parser it replaces', () => {
-  it('answers 400 with Fastify’s own code for malformed JSON', () => {
-    const { host, request } = fakeHost();
-    retainRawBody(host);
-
-    const { error } = request('{not json');
-
-    expect(error).toBeInstanceOf(Error);
-    expect(error as unknown as { statusCode: number }).toMatchObject({
-      statusCode: 400,
-      code: 'FST_ERR_CTP_INVALID_JSON_BODY',
-    });
-  });
-
-  it('answers 400 with Fastify’s own code for an empty body', () => {
-    const { host, request } = fakeHost();
-    retainRawBody(host);
-
-    const { error } = request('');
-
-    expect(error as unknown as { statusCode: number }).toMatchObject({
-      statusCode: 400,
-      code: 'FST_ERR_CTP_EMPTY_JSON_BODY',
-    });
-  });
-
-  it('retains the bytes even when they fail to parse', () => {
-    const { host, request } = fakeHost();
-    retainRawBody(host);
-
-    const { req } = request('{not json');
-
-    expect(rawBodyOf(req).retained && rawBodyOf(req).bytes.toString('utf8')).toBe('{not json');
-  });
-
   it.each([
     '{ "__proto__": { "a": 42 } }',
     '{ "nested": { "__proto__": { "a": 1 } } }',

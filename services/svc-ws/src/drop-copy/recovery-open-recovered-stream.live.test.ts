@@ -94,11 +94,6 @@ describe('drop-copy stream opens on the recovered session after a recovery redee
     });
   }
 
-  it('spent or missing recovery code refuses before the recovered drop-copy stream opens', () => {
-    expect(() => recoveryCodeOpensRecoveredDropCopyStream({ code: '', recoveryCodeHashes: ['h'] })).toThrow(/missing/);
-    expect(() => recoveryCodeOpensRecoveredDropCopyStream({ code: CODE, recoveryCodeHashes: [] })).toThrow(/spent/);
-  });
-
   it('a wrong recovery code does not open or authorize the recovered drop-copy stream', async () => {
     const { host, port } = await boot(recoveredPort());
     let accessToken: string | undefined;

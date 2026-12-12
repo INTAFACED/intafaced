@@ -82,7 +82,7 @@ const SellableStateRow = z.object({
   listing_has_slot: z.boolean(),
 });
 
-export function listingReviewState(
+function listingReviewState(
   listingStatus: ListingStatus,
   vendorStatus: 'applied' | 'approved' | 'rejected' | 'suspended',
 ): ListingReviewState {

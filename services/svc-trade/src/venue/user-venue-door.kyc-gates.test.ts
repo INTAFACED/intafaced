@@ -168,6 +168,7 @@ describe('createIdentityKycGatesRead client', () => {
   const ID = '11111111-1111-4111-8111-111111116537';
   const reading = (answer: (url: string) => Response) =>
     createIdentityKycGatesRead({
+      s2s: undefined,
       baseUrl: 'http://identity.test/',
       internalSecret: 'a-kyc-gates-read-test-secret-32chars',
       fetchFn: (async (input: string | URL | Request) => answer(String(input))) as typeof fetch,

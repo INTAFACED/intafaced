@@ -1,5 +1,5 @@
-// volt-room: /status
-import { useMemo } from 'react';
+import { useMemo, useRef } from 'react';
+import { useFocusStep } from '../../../shared/focus-step';
 import { Button } from '@intafaced/ui/lit';
 import { ReadingTemplate } from '@intafaced/ui/lit/templates';
 import { useDataEnv, useSource } from '../../../data/hooks';
@@ -16,6 +16,7 @@ import {
 } from '../status';
 import { statusCopy } from '../status-copy';
 import { StatusComponents } from './StatusComponents';
+import { StatusLinkPart, type StatusPart } from './StatusLinkPart';
 
 const whenUtc = (instant: string) => `${instant.slice(0, 16).replace('T', ' ')} UTC`;
 
@@ -30,8 +31,10 @@ function ModesAsOf({ at }: { at: string | null }) {
   );
 }
 
-export function StatusRoom() {
+export function StatusRoom({ at }: { at?: StatusPart } = {}) {
   const copy = statusCopy.useCopy();
+  const part = useRef<HTMLHeadingElement | null>(null);
+  useFocusStep([at], () => part.current);
   const env = useDataEnv();
   const source = useMemo(
     () => env.poller.source<MarketMode[]>('public-status-modes', marketModesFetcher(env.api), { intervalMs: 30_000 }),
@@ -53,6 +56,7 @@ export function StatusRoom() {
         state={{ kind: 'ready' }}
         body={
           <div className="lt-stack">
+            {at ? <StatusLinkPart at={at} headingRef={part} /> : null}
             <StatusComponents />
             <MarketModes load={load} />
             <Maintenance maintenance={maintenance} />

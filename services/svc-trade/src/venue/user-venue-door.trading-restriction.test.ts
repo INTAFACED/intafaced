@@ -383,6 +383,7 @@ describe("identity's trading restriction read", () => {
   const ID = '11111111-1111-4111-8111-1111111120a8';
   const reading = (answer: (url: string) => Response) =>
     createIdentityTradingRestrictionRead({
+      s2s: undefined,
       baseUrl: 'http://identity.test/',
       internalSecret: 'a-trading-restriction-read-test-secret-32x',
       fetchFn: (async (input: string | URL | Request) => answer(String(input))) as typeof fetch,

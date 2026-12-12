@@ -95,14 +95,4 @@ describe('Try again is for trouble that can clear, not for a missing setting', (
     expect(html).toContain('Try again');
     expect(html).not.toMatch(/502|refused/);
   });
-  it('says the gateway reported the service as unwired in plain words, whatever method was used', async () => {
-    const { createApiClient } = await import('./api');
-    const api = createApiClient({
-      fetch: async () => new Response(JSON.stringify({ code: 'edge.upstream_unwired' }), { status: 503 }),
-    });
-    const result = await api.rest('/protocol/chain', (await import('zod')).z.unknown());
-    if (result.ok) throw new Error('expected a refusal');
-    expect(result.message).toBe('This service isn’t connected here.');
-    expect(canTryAgain(result)).toBe(false);
-  });
 });

@@ -233,8 +233,6 @@ async function standingNetwork(context) {
       read.refusal = readRefusals.unavailable();
       return send(read.refusal);
     } catch (error) {
-      // Native context departure may abort an intentionally held reply. Keep the
-      // raw transport outcome; do not filter pageerrors or turn it into pass.
       state.transportErrors.push({
         path: url.pathname,
         input,

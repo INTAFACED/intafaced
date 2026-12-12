@@ -103,8 +103,7 @@ pub fn markets_page_limit(limit: Option<f64>) -> Result<i64, PortError> {
     if n < 1.0 {
         return Err(PortError::MarketsLimitUnset);
     }
-    #[allow(clippy::cast_possible_truncation, reason = "bounded to 500 here")]
-    Ok(n.min(500.0) as i64)
+    service_kit::json::whole(n.min(500.0)).ok_or(PortError::MarketsLimitUnset)
 }
 
 pub struct TradeHttp {

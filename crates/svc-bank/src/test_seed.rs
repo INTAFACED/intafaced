@@ -35,13 +35,9 @@ fn text(v: &Json, key: &str) -> String {
     }
 }
 
-#[allow(
-    clippy::cast_possible_truncation,
-    reason = "the seed's whole numbers are small; a fraction is refused by the service's own checks"
-)]
 fn int(v: &Json, key: &str) -> Option<i64> {
     match v.get(key) {
-        Some(Json::Number(n)) if n.fract() == 0.0 => Some(*n as i64),
+        Some(Json::Number(n)) => service_kit::json::whole(*n),
         _ => None,
     }
 }

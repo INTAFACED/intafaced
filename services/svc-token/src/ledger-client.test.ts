@@ -109,7 +109,7 @@ afterEach(() => {
 });
 
 const SECRET = 'test-internal-service-secret-32-chars';
-const client = () => createLedgerClient('http://ledger.test', SECRET);
+const client = () => createLedgerClient('http://ledger.test', SECRET, undefined);
 
 function numbersIn(value: unknown, path = '$'): string[] {
   if (typeof value === 'number') return [path];
@@ -234,7 +234,7 @@ describe('postRecipe — the recipe and its inputs, amounts as decimal strings',
   });
 
   it('normalises a trailing slash on the base URL rather than doubling it', async () => {
-    await createLedgerClient('http://ledger.test/', SECRET).postRecipe(movement(9));
+    await createLedgerClient('http://ledger.test/', SECRET, undefined).postRecipe(movement(9));
     expect(sent[0]!.url).toBe('http://ledger.test/trpc/postRecipe');
   });
 
@@ -397,7 +397,7 @@ describe('against a fake ledger door', () => {
     globalThis.fetch = fakeLedgerDoor(book, DOOR_SECRET, calls);
   });
 
-  const door = () => createLedgerClient('http://ledger.test', DOOR_SECRET);
+  const door = () => createLedgerClient('http://ledger.test', DOOR_SECRET, undefined);
   const request = (n = 100) => movement(n, '12.5');
 
   it(`authenticates as exactly ${SERVICE} on every call (a wrong secret would be a 401)`, async () => {
@@ -411,7 +411,7 @@ describe('against a fake ledger door', () => {
       ['/trpc/balance', SERVICE],
     ]);
     await expect(
-      createLedgerClient('http://ledger.test', 'a-different-secret-of-32-characters!!').balance(userAvailable(USER, ASSET)),
+      createLedgerClient('http://ledger.test', 'a-different-secret-of-32-characters!!', undefined).balance(userAvailable(USER, ASSET)),
     ).rejects.toThrow(/401|unauthenticated/);
   });
 
@@ -479,8 +479,10 @@ describe('against a fake ledger door', () => {
     }) as typeof fetch;
 
     await door().postRecipe(request());
-    await expect(createLedgerClient('http://ledger.test', DOOR_SECRET + 'x').balance(userAvailable(USER, ASSET))).rejects.toThrow();
-    const failure = await createLedgerClient('http://ledger.test', DOOR_SECRET + 'x')
+    await expect(
+      createLedgerClient('http://ledger.test', DOOR_SECRET + 'x', undefined).balance(userAvailable(USER, ASSET)),
+    ).rejects.toThrow();
+    const failure = await createLedgerClient('http://ledger.test', DOOR_SECRET + 'x', undefined)
       .balance(userAvailable(USER, ASSET))
       .catch((e: Error) => e);
 

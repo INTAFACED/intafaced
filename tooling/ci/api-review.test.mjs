@@ -1,4 +1,3 @@
-// api-review.mjs, the CI review on a credit key (project-state#4724), against a stand-in API that keeps each request.
 import assert from 'node:assert/strict';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -7,7 +6,6 @@ import test from 'node:test';
 import { parseArgs, readInput, review } from '../../.github/workflows/ci-review/api-review.mjs';
 import { REVIEW_ASK, streamInput } from './ci-review.mjs';
 
-// The model the workflow pins for every review call (read, not named: the brand scan keeps vendor names out of this tree).
 const MODEL = /--model (\S+) --effort medium/.exec(
   readFileSync(new URL('../../.github/workflows/ci-review.yml', import.meta.url), 'utf8'),
 )[1];

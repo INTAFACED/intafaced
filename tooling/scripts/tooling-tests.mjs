@@ -16,14 +16,6 @@ const SKIP_DIRS = new Set(['node_modules', 'dist', '.turbo']);
 const TIMEOUT_MS = 5 * 60_000;
 const FILE_TIMEOUT_MS = Math.min(3 * 60_000, Number(process.env.TOOLING_TESTS_FILE_TIMEOUT_MS) || Infinity);
 const AT_ONCE = Math.max(1, Math.min(4, availableParallelism()));
-/**
- * A test file whose first lines hold `// tooling-tests: alone. <why>` runs alone, after the others, with nothing beside
- * it: it writes outside its own temporary folders (the checkout's tree or .git, a fixed path) or listens on a fixed
- * port, so a file beside it could read its half-written state or lose the port. Every other file was traced (strace,
- * every write and bind of its processes; 22 Nov, all 168 files, four at a time, every one passing) and writes only into
- * temporary folders it made itself and listens only on ports the system picks. The mark is in the file, not a list
- * here, so it moves with a renamed file, and this file names no test by its path (tooling-reach.mjs would follow it).
- */
 export const runsAlone = (text) => text.split('\n', 12).some((l) => l.startsWith('// tooling-tests: alone.'));
 export const runsFirst = (text) => text.split('\n', 12).some((l) => l.startsWith('// tooling-tests: first.'));
 const SLOW_MS = 25_000;

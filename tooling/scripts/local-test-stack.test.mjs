@@ -886,7 +886,6 @@ console.log('local-test-stack: 6 refusal checks passed');
   console.log('local-test-stack: matching ledger hold wiring check passed');
 }
 
-// stack starts or is listed as intentionally absent with a reason. `plan` changes nothing.
 const repo = resolve(here, '..', '..');
 const planHome = mkdtempSync(join(tmpdir(), 'local-test-stack-plan-'));
 try {
@@ -2267,7 +2266,7 @@ console.log('local-test-stack: customer folder override checks passed');
 }
 
 {
-  const { settledHealth } = await import('./local-test-stack.mjs');
+  const { settledHealth, natsHealthRow } = await import('./local-test-stack.mjs');
   const clock = () => {
     let t = 0;
     return { now: () => t, pause: async (ms) => void (t += ms) };
@@ -2299,6 +2298,22 @@ console.log('local-test-stack: customer folder override checks passed');
     source,
     /settledHealth\(\(\) => httpGet\(`\$\{urlOf\(n\)\}\/health`, 2500\), \{ alive: \(\) => ownedAlive\(procs\[n\]\) \}\)/,
     'the table reads each service through it',
+  );
+  c = clock();
+  r = reads(0, 0, 200);
+  const natsRead = () => settledHealth(r.read, { alive: () => true, ...c });
+  assert.equal(
+    (await natsHealthRow({ procs: { nats: { pid: 9 } }, read: natsRead }))[3],
+    'ok',
+    'a running nats that answers late is ok (#15199: one slow read refused a beta main)',
+  );
+  r = reads(0);
+  const goneRead = () => settledHealth(r.read, { alive: () => false, ...clock() });
+  assert.equal((await natsHealthRow({ procs: {}, read: goneRead }))[3], 'DOWN', 'a gone nats is DOWN');
+  assert.match(
+    source,
+    /settledHealth\(\(\) => httpGet\(`http:\/\/\$\{HOST\}:\$\{PORTS\.natsMonitor\}\/healthz`, 2000\), \{ alive: \(\) => ownedAlive\(procs\.nats\) \}\)/,
+    'the table reads nats through it',
   );
   console.log('local-test-stack: the health table waits for a running service that answers late, never for a gone one');
 }

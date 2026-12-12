@@ -1,6 +1,6 @@
-// volt-room: /uc/safe
 import { useRef, useState, type FormEvent } from 'react';
-import { StaffAccessLink } from './StaffAccess';
+import { StaffAccessLink, StaffAccessPart } from './StaffAccess';
+import { useFocusStep } from '../../shared/focus-step';
 import { PostQuantumLink } from '../protocol';
 import { flushSync } from 'react-dom';
 import { passkeyRegisteredSchema, totpConfirmedSchema } from '@intafaced/contracts/identity-account-room';
@@ -99,7 +99,15 @@ type Response = {
 };
 const emptyJournal: SecurityJournal = { records: [], failed: false };
 
-export function Security() {
+export type SecurityPart = 'staff-access';
+
+export function securityPart(search: string): SecurityPart | undefined {
+  return new URLSearchParams(search).get('at') === 'staff-access' ? 'staff-access' : undefined;
+}
+
+export function Security({ at }: { at?: SecurityPart } = {}) {
+  const part = useRef<HTMLHeadingElement | null>(null);
+  useFocusStep([at], () => part.current);
   const { api, userId, clear } = useSession();
   const { t, Copy, languageFor, requestedLocale } = copy.useCopy();
   const { timeZone } = usePreferences();
@@ -591,6 +599,7 @@ export function Security() {
         explain={<p>{t('explain')}</p>}
         sections={
           <>
+            {at === 'staff-access' ? <StaffAccessPart headingRef={part} /> : null}
             <VerifyEmail />
             <SecurityChecklist revision={methodsRevision} />
             <MfaResetWaiting />

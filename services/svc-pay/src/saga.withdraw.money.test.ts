@@ -48,9 +48,7 @@ function withdrawScenario(name: string, refused: boolean): MoneyDoorScenario {
     },
     run: (fetchImpl) =>
       overHarness(fetchImpl, async () => {
-        const money = serviceOver(createLedgerClient('http://ledger.test', SAGA_SECRET));
-        // A refused attempt is finished (`failed`, one reverse booked). Asking again with the same ref opens the NEXT
-        // attempt on purpose, so only an unfinished withdrawal is resumed, the way a retry after a lost reply would.
+        const money = serviceOver(createLedgerClient('http://ledger.test', SAGA_SECRET, undefined));
         if (refused) {
           const [row] = await pg.database().sql`SELECT status FROM pay.withdrawals WHERE user_id = ${USER} AND client_ref = ${CLIENT_REF}`;
           if (row?.status === 'failed') return undefined;

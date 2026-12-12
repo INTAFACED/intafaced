@@ -1,4 +1,3 @@
-/** One 24-grid line set, drawn here; decorative, so hidden from assistive tech. */
 const PATHS = {
   home: 'M4 10.5 12 4l8 6.5V20h-5.5v-5.5h-5V20H4z',
   trade: 'M7 3.5v17M17 3.5v17M5 7.5h4v8H5zM15 6h4v6.5h-4z',
@@ -17,7 +16,12 @@ const PATHS = {
   close: 'm6.5 6.5 11 11M17.5 6.5l-11 11',
   check: 'm5.5 12.5 4 4 9-9',
   arrow: 'M5 12h14M13.5 6.5 19 12l-5.5 5.5',
+  book: 'M5 4.5h9.5A2.5 2.5 0 0 1 17 7v13H7.5A2.5 2.5 0 0 1 5 17.5zM5 17.5A2.5 2.5 0 0 1 7.5 15H17M9 8.5h4.5',
   clock: 'M12 3.2a8.8 8.8 0 1 1 0 17.6 8.8 8.8 0 0 1 0-17.6zM12 7.5V12l3 2',
+  chevdown: 'm6 9.5 6 6 6-6',
+  alert: 'M12 3.2a8.8 8.8 0 1 1 0 17.6 8.8 8.8 0 0 1 0-17.6zM12 7.5v5.5M12 16v.5',
+  filter: 'M4 6.5h16M7 12h10M10 17.5h4',
+  lock: 'M6 10.5h12v9.5H6zM8.5 10.5V7.5a3.5 3.5 0 0 1 7 0v3',
 } as const;
 
 export type IconName = keyof typeof PATHS;

@@ -16,6 +16,7 @@ const messages = {
   'Amount to convert': 'Amount to convert',
   'Available {value}': 'Available {value}',
   Max: 'Max',
+  'Quick amounts': 'Amount shortcuts',
   'Available loading': 'Available —',
   'Rate: 1 {base} ≈ {price}': 'Rate: 1 {base} ≈ {price}',
   Rate: 'Rate',

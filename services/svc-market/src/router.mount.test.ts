@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { partial } from '@intafaced/service-kit/testing';
 import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -137,7 +138,7 @@ describe('svc-market mount — perpetual proposal authority', () => {
   });
 
   it('derives the perpetual proposal proposer from a market:write principal', async () => {
-    const proposals = {
+    const proposals = partial<PerpProposalService>({
       propose: vi.fn(async (input) => ({
         ...input,
         id: input.clientProposalId,
@@ -146,7 +147,7 @@ describe('svc-market mount — perpetual proposal authority', () => {
         createdAt: '2026-08-23T12:00:00.000Z',
         updatedAt: '2026-08-23T12:00:00.000Z',
       })),
-    } as unknown as PerpProposalService;
+    });
     const input = {
       clientProposalId: '22222222-2222-4222-8222-222222222222',
       symbol: 'fixture-perp',
@@ -159,7 +160,7 @@ describe('svc-market mount — perpetual proposal authority', () => {
   });
 
   it('does not reach perpetual proposals without market:write', async () => {
-    const proposals = { propose: vi.fn() } as unknown as PerpProposalService;
+    const proposals = partial<PerpProposalService>({ propose: vi.fn() });
     const input = {
       clientProposalId: '22222222-2222-4222-8222-222222222222',
       symbol: 'fixture-perp',
@@ -176,11 +177,11 @@ describe('svc-market mount — perpetual proposal authority', () => {
   });
 
   it('passes a blank oracle to the domain gate and preserves its typed refusal', async () => {
-    const proposals = {
+    const proposals = partial<PerpProposalService>({
       propose: vi.fn(async () => {
         throw new MarketError('market.oracle_source_unset', 'market.oracle_source_unset');
       }),
-    } as unknown as PerpProposalService;
+    });
     await expect(
       createMarketRouter(stubVendors(), undefined, proposals).createCaller(signed()).proposePerpMarket({
         clientProposalId: '22222222-2222-4222-8222-222222222222',

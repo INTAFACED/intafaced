@@ -48,7 +48,7 @@ On 2026-12-11 main tracks no file under `vendor/`, no `.jar` and no Maven POM, a
 
 ### 2.4 · `@img/sharp-win32-x64` — the only non-permissive Node package
 
-`@img/sharp-win32-x64@0.34.5` is `Apache-2.0 AND LGPL-3.0-or-later` (bundled `libvips`), an optional dependency of Next.js image optimisation; other platforms resolve the matching variant. No GPL, AGPL or SSPL in the resolved Node tree.
+`@img/sharp-win32-x64@0.34.5` is `Apache-2.0 AND LGPL-3.0-or-later` (bundled `libvips`), an optional dependency of Next.js image optimisation; other platforms resolve the matching variant. LGPL does not reach our source but binds a distributed binary (relinking, library source offer). No GPL, AGPL or SSPL in the resolved Node tree.
 **Action (Denon):** add a CI licence gate failing on GPL/AGPL/SSPL in the Node tree; decide whether Next.js image optimisation is used at all, else drop the dependency.
 
 ## Priority 3 — Record the position; no work needed unless something changes

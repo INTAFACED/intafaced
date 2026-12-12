@@ -57,6 +57,6 @@ export {
   flattenFollowerCopyPosition,
   presentCopyFlattenAck,
 } from './copy-flatten.js';
-export { copyFlattenClientOrderId, createFollowerFlattenPort } from './follower-flatten-port.js';
+export { createFollowerFlattenPort } from './follower-flatten-port.js';
 export { bindCopyFollowerLimits, bindEnvelopeLimits } from './follower-limits.js';
 export { planMirror, parseLeaderFillObservation, presentMirrorPlan, refuseCopyLeaderRanking } from './mirror.js';

@@ -518,7 +518,7 @@ const litBaseType: Record<TypeRole, { size: string; line: string; weight: string
 export const lit: RoleMap = { ...litBase, ...voltDark };
 export const litLight: Partial<RoleMap> = { ...litBaseLight, ...volt.light };
 export const litType: Record<TypeRole, { size: string; line: string; weight: string; tracking: string }> = { ...litBaseType, ...volt.type };
-const flatTypeMap: Record<TypeRole, string> = {
+export const flatTypeMap: Record<TypeRole, string> = {
   hero: 'hero',
   figure: 'xl',
   title: '2xl',
