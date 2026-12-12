@@ -1,4 +1,4 @@
-import { defineCopy } from '../../../shared/i18n';
+import { defineCopy, type CopyMessage } from '../../../shared/i18n';
 
 const en = {
   lede: 'Let an agent or your own AI assistant trade for you, inside limits you set and can revoke.',
@@ -60,7 +60,7 @@ const en = {
   templates: 'Templates',
   templatesAside: 'Nothing runs until you say',
   templateStarter: 'Service starter',
-  templateStarterSub: '{count} tools to begin with; you set the cap.',
+  templateStarterSub: { one: '{count} tool to begin with; you set the cap.', other: '{count} tools to begin with; you set the cap.' },
   startBlank: 'Start blank',
   feedTitle: 'Agent activity',
   allActivity: 'All activity',
@@ -101,7 +101,7 @@ const en = {
   actsAs: 'Acts as',
   actsAsValue: 'You, never with broader access',
   opensNothing: 'Opening a session never starts a request by itself.',
-  compareSheet: 'Compare {count} agents',
+  compareSheet: { one: 'Compare {count} agent', other: 'Compare {count} agents' },
   howUsed: 'How it is used',
   neverMoves: 'Never moves money, withdraws, banks, pays or uses cards',
   ownAccount: 'Trade spot and perps in its own account',
@@ -170,7 +170,10 @@ const es = {
   templates: 'Plantillas',
   templatesAside: 'Nada se ejecuta hasta que tú lo digas',
   templateStarter: 'Inicio de servicio',
-  templateStarterSub: '{count} herramientas para empezar; tú fijas el límite.',
+  templateStarterSub: {
+    one: '{count} herramienta para empezar; tú fijas el límite.',
+    other: '{count} herramientas para empezar; tú fijas el límite.',
+  },
   startBlank: 'Empezar en blanco',
   feedTitle: 'Actividad de agentes',
   allActivity: 'Toda la actividad',
@@ -211,14 +214,14 @@ const es = {
   actsAs: 'Actúa como',
   actsAsValue: 'Tú, nunca con más acceso',
   opensNothing: 'Abrir una sesión nunca inicia una solicitud por sí solo.',
-  compareSheet: 'Comparar {count} agentes',
+  compareSheet: { one: 'Comparar {count} agente', other: 'Comparar {count} agentes' },
   howUsed: 'Cómo se usa',
   neverMoves: 'Nunca mueve dinero, retira, usa el banco, paga ni usa tarjetas',
   ownAccount: 'Opera spot y perpetuos en su propia cuenta',
   insideCap: 'Solo dentro del límite que fijas',
   compareActs: 'Cada uno actúa como tú, nunca con más acceso.',
   back: 'Volver a Agentes',
-} satisfies Record<keyof typeof en, string>;
+} satisfies Record<keyof typeof en, CopyMessage>;
 
 const fr = {
   lede: 'Laisse un agent ou ton propre assistant IA trader pour toi, dans des limites que tu fixes et peux révoquer.',
@@ -280,7 +283,10 @@ const fr = {
   templates: 'Modèles',
   templatesAside: 'Rien ne s’exécute sans ton accord',
   templateStarter: 'Départ service',
-  templateStarterSub: '{count} outils pour commencer ; tu fixes le plafond.',
+  templateStarterSub: {
+    one: '{count} outil pour commencer ; tu fixes le plafond.',
+    other: '{count} outils pour commencer ; tu fixes le plafond.',
+  },
   startBlank: 'Partir de zéro',
   feedTitle: 'Activité des agents',
   allActivity: 'Toute l’activité',
@@ -321,13 +327,13 @@ const fr = {
   actsAs: 'Agit comme',
   actsAsValue: 'Toi, jamais avec plus d’accès',
   opensNothing: 'Ouvrir une session ne lance jamais de requête tout seul.',
-  compareSheet: 'Comparer {count} agents',
+  compareSheet: { one: 'Comparer {count} agent', other: 'Comparer {count} agents' },
   howUsed: 'Comment il s’utilise',
   neverMoves: 'Ne déplace jamais d’argent, ne retire pas, ne passe pas par la banque, ne paie pas et n’utilise pas de carte',
   ownAccount: 'Trade le spot et les perps dans son propre compte',
   insideCap: 'Seulement dans le plafond que tu fixes',
   compareActs: 'Chacun agit comme toi, jamais avec plus d’accès.',
   back: 'Retour aux agents',
-} satisfies Record<keyof typeof en, string>;
+} satisfies Record<keyof typeof en, CopyMessage>;
 
 export const agentsHomeCopy = defineCopy('more.agents.home', en, { es, fr });

@@ -223,6 +223,8 @@
     "more.agents.evals/fr",
     "more.agents.guardrails/es",
     "more.agents.guardrails/fr",
+    "more.agents.home/es",
+    "more.agents.home/fr",
     "more.agents.memory/es",
     "more.agents.memory/fr",
     "more.agents.research-provenance/es",
