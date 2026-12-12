@@ -430,7 +430,7 @@ function OfferRows({
     return (
       <Rows label={payCopy.t('p2pOffers')}>
         {drawn.map(({ offer, ...row }) => (
-          <li key={offer.id} data-testid="p2p-offer-row" data-offer-id={offer.id}>
+          <li key={offer.id} className="app-p2p-wraps" data-testid="p2p-offer-row" data-offer-id={offer.id}>
             <Row
               size="card"
               lead={row.mark}

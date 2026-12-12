@@ -49,7 +49,7 @@ export function Verification({ pay, userId, openOffer }: Props) {
                     const href = one.id === 'verification' ? '/verification' : one.state === 'not_met' ? (one.fix ?? undefined) : undefined;
                     const leads = href !== undefined && !betaHidden(href);
                     return (
-                      <li key={one.id} data-check={one.id} data-state={one.state}>
+                      <li key={one.id} className="app-p2p-wraps" data-check={one.id} data-state={one.state}>
                         <Row
                           href={leads ? href : undefined}
                           name={needs.t(`check_${one.id}` as const)}
@@ -90,7 +90,7 @@ function NextSteps() {
     <div className="app-box" data-testid="p2p-moves">
       <Rows>
         {steps.map(({ words, href }) => (
-          <li key={words}>
+          <li key={words} className="app-p2p-wraps">
             <Row size="one" href={href} name={words} chevron={href !== undefined} />
           </li>
         ))}

@@ -707,6 +707,10 @@
   justify-items: end;
   gap: 2px;
 }
+/* a row whose words can wrap: they keep clear of the lines above and below */
+.app-p2p-wraps .app-row__main {
+  padding-block: var(--app-sp-2);
+}
 /* the amount a person pays, typed in its sheet */
 .app-p2p-amount {
   display: grid;
