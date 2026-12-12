@@ -111,7 +111,7 @@ for (const [size, viewport] of [
       await expect(sheet).toContainText('Type your email first, then press Use a passkey.');
 
       await page.route('**/api/identity/trpc/auth.loginCodeRequest', (route) =>
-        reply(route, { accepted: true, flowId: FLOW, resendAfterSeconds: 1 }),
+        reply(route, { accepted: true, flowId: FLOW, resendAfterSeconds: 1, expiresAt: '2030-01-01T00:10:00Z' }),
       );
       await name.fill('walk@example.invalid');
       await next.click();
@@ -125,7 +125,7 @@ for (const [size, viewport] of [
       expect(called('auth.loginWithCode')).toHaveLength(0);
 
       await page.route('**/api/identity/trpc/auth.loginCodeResend', (route) =>
-        reply(route, { accepted: true, flowId: FLOW, resendAfterSeconds: 30 }),
+        reply(route, { accepted: true, flowId: FLOW, resendAfterSeconds: 30, expiresAt: '2030-01-01T00:10:00Z' }),
       );
       const resend = sheet.getByRole('button', { name: 'Send a new code', exact: true });
       await expect(resend).toBeEnabled({ timeout: 5000 });

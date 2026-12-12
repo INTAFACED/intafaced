@@ -121,7 +121,8 @@ if (!available) {
       const before = await sessionsOf(who.userId);
       const answer = await anon().auth.loginCodeRequest({ identifier: who.handle });
 
-      expect(answer).toEqual({ accepted: true, flowId: expect.any(String), resendAfterSeconds: 60 });
+      expect(answer).toEqual({ accepted: true, flowId: expect.any(String), resendAfterSeconds: 60, expiresAt: expect.any(String) });
+      expect(Date.parse(answer.expiresAt)).toBe(nowMs + 600_000);
       const [code] = codesTo(who.email);
       expect(code).toMatch(/^\d{6}$/);
       expect(JSON.stringify(await db.sql`SELECT * FROM auth_flows`)).not.toContain(code);
@@ -148,7 +149,8 @@ if (!available) {
         await anon().auth.loginCodeRequest({ identifier: frozen.email }),
         await anon().auth.loginCodeRequest({ identifier: `nobody${counter}@example.com` }),
       ];
-      for (const a of answers) expect(Object.keys(a).sort()).toEqual(['accepted', 'flowId', 'resendAfterSeconds']);
+      for (const a of answers) expect(Object.keys(a).sort()).toEqual(['accepted', 'expiresAt', 'flowId', 'resendAfterSeconds']);
+      expect(new Set(answers.map((a) => a.expiresAt)).size).toBe(1);
       expect(await count('auth_flows')).toBe(4);
       expect(await count('mail_outbox')).toBe(4);
       expect(sent.map((m) => m.email)).toEqual([real.email, `nobody${counter}@example.com`]);
@@ -182,7 +184,8 @@ if (!available) {
       const { flowId } = await anon().auth.loginCodeRequest({ identifier: who.email });
       expect(await refusal(anon().auth.loginCodeResend({ flowId }))).toMatchObject({ code: 'identity.resend_too_soon' });
       nowMs += 61_000;
-      await anon().auth.loginCodeResend({ flowId });
+      const again = await anon().auth.loginCodeResend({ flowId });
+      expect(Date.parse(again.expiresAt)).toBe(nowMs + 600_000);
       const [oldCode, newCode] = codesTo(who.email);
       expect(newCode).toMatch(/^\d{6}$/);
       if (oldCode !== newCode) {
@@ -273,6 +276,7 @@ if (!available) {
         accepted: true,
         flowId: expect.any(String),
         resendAfterSeconds: 60,
+        expiresAt: expect.any(String),
       });
       expect(codesTo(who.email)).toHaveLength(1);
       expect(await refusal(anon().auth.loginWithCode({ flowId, code: code! }))).toMatchObject({ trpc: 'UNAUTHORIZED' });

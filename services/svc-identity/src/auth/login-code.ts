@@ -52,6 +52,7 @@ export interface LoginCodeAccepted {
   readonly accepted: true;
   readonly flowId: string;
   readonly resendAfterSeconds: number;
+  readonly expiresAt: string;
 }
 
 type Budget = {
@@ -241,7 +242,7 @@ export async function requestLoginCode(
     { isolation: 'read committed' },
   );
   await deps.afterCommit?.();
-  return { accepted: true, flowId, resendAfterSeconds: budget.resendSeconds };
+  return { accepted: true, flowId, resendAfterSeconds: budget.resendSeconds, expiresAt: expiresAt.toISOString() };
 }
 
 type OpenFlow = {
@@ -282,7 +283,7 @@ export async function resendLoginCode(
   const since = new Date(now.getTime() - budget.requestWindowSeconds * 1000);
   const sourceHash = mailSourceHash(budget.subjectKey, input.sourceIp);
   const code = newCode();
-  await transaction(
+  const expiresAt = await transaction(
     deps.sql,
     async (tx) => {
       const flow = await lockFlow(tx, input.flowId);
@@ -338,11 +339,12 @@ export async function resendLoginCode(
       `;
       await queueMail(tx, deps, { id: flow.id, identifier, mailbox, code, expiresAt });
       await recordMailSourceAttempt(tx, { door: 'login_code', sourceHash, windowSeconds: budget.requestWindowSeconds, now });
+      return expiresAt;
     },
     { isolation: 'read committed' },
   );
   await deps.afterCommit?.();
-  return { accepted: true, flowId: input.flowId, resendAfterSeconds: budget.resendSeconds };
+  return { accepted: true, flowId: input.flowId, resendAfterSeconds: budget.resendSeconds, expiresAt: expiresAt.toISOString() };
 }
 
 export async function checkLoginCode(
