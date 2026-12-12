@@ -758,7 +758,12 @@ test(`${J} #8 signs in on another device with only the backup passkey and withdr
   await expect(passkeys.locator('[data-pq-removed="main"]')).toHaveText('Removed: it approves nothing now', { timeout: 60_000 });
   await expect(passkeys.locator('[data-pq-approver]')).toHaveText(['Can approve']);
   await expect(passkeys.locator(`[data-pq-approver="${backupKey}"]`)).toHaveCount(1);
-  await expect(passkeys.getByRole('button', { name: 'Remove this passkey', exact: true })).toHaveCount(0);
+  // The one passkey left can't be removed: its own sheet offers no removal.
+  await passkeys.locator('[data-pq-passkey-row="backup"]').getByRole('button', { name: 'Your backup passkey', exact: true }).click();
+  const kept = passkeys.getByRole('dialog', { name: 'Your backup passkey', exact: true });
+  await expect(kept).toBeVisible();
+  await expect(kept.getByRole('button', { name: 'Remove this passkey', exact: true })).toHaveCount(0);
+  await kept.getByRole('button', { name: 'Close', exact: true }).click();
   expect(await read(address, MAIN_KEY)).toBe(`0x${'0'.repeat(64)}`);
   expect(await read(address, BACKUP_KEY)).toBe(backupKey);
   expect(prompts, 'the removal asked for one more passkey prompt').toBe(2);
