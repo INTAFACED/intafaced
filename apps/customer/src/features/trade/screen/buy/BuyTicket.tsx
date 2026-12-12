@@ -107,7 +107,7 @@ export function BuyTicket(props: BuyFormProps) {
             rows.fee === null
               ? t('Not known')
               : [
-                  `${num.coin(rows.fee.amount)} ${rows.fee.asset ?? ''}`.trim(),
+                  `${num.exact(rows.fee.amount)} ${rows.fee.asset ?? ''}`.trim(),
                   rows.fee.usd === null ? null : t('Fee in dollars', { value: num.money(rows.fee.usd) }),
                 ]
                   .filter(Boolean)
