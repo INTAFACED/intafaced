@@ -16,7 +16,6 @@ import { MAX_INPUT_LENGTH, passwordIssue, passwordProblem, singleFlight } from '
 import { passwordCopy } from '../../shared/password-copy';
 import { ContactSupport } from './help/ContactSupport';
 import { AppealPart } from './AppealPart';
-import { appealSignedOutCopy } from './appeal-signed-out-copy';
 import { HandleRecovery } from './HandleRecovery';
 import { LockedOutCard, RecoveryLinkPart, type GetBackInPart } from './GetBackInParts';
 import {
@@ -45,7 +44,6 @@ const BODY = { request: 'step1Body', reset: 'step2Body', done: 'step3Body' } as 
 export function PasswordRecovery({ linkCode, at }: { linkCode?: string; at?: GetBackInPart } = {}) {
   const copy = recoveryCopy.useCopy();
   const { t: pw } = passwordCopy.useCopy();
-  const { t: appeal } = appealSignedOutCopy.useCopy();
   const { api } = useSession();
   const [state, dispatch] = useReducer(recoveryReducer, linkCode ? linkRecovery : initialRecovery);
   const limitsRead = useResource(
@@ -205,11 +203,10 @@ export function PasswordRecovery({ linkCode, at }: { linkCode?: string; at?: Get
             <div className="app-panel__body">
               <HandleRecovery />
               <Door href="#locked-out">{copy.t('cannotSignIn')}</Door>
-              {at === 'appeal' ? null : <Door href="/appeal">{appeal('title')}</Door>}
               <Door href="/help">{copy.t('help')}</Door>
             </div>
           </Panel>
-          <LockedOutCard headingRef={at === 'locked-out' ? part : undefined} />
+          <LockedOutCard headingRef={at === 'locked-out' ? part : undefined} appealDoor={at !== 'appeal'} />
           <ContactSupport context="recovery" />
           <Panel title={copy.t('resetDoesTitle')}>
             <div className="app-panel__body">

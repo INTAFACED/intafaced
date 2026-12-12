@@ -1,10 +1,11 @@
 import { useId, useState, type Ref } from 'react';
 import { useMounted } from '../../shared/outside';
 import { useLinkToken } from '../../shared/link-token';
-import { Key } from '@intafaced/ui/app';
+import { Door, Key } from '@intafaced/ui/app';
 import { useSession } from '../session';
 import type { ApiResult } from '../../shared/api';
 import { FailureNote } from '../../shared/failure-note';
+import { appealSignedOutCopy } from './appeal-signed-out-copy';
 import { supportRecoveryCopy } from './support-recovery-copy';
 import { IDENTITY_SUPPORT_RECOVERY_REDEEM } from '@intafaced/contracts/identity-support-recovery-procedures';
 import { RefusalReference } from '../../shared/refusal-reference';
@@ -18,8 +19,9 @@ export function getBackInPart(search: string): GetBackInPart | undefined {
   return at === 'locked-out' || at === 'recovery-link' || at === 'appeal' ? at : undefined;
 }
 
-export function LockedOutCard({ headingRef }: { headingRef?: Ref<HTMLHeadingElement> }) {
+export function LockedOutCard({ headingRef, appealDoor }: { headingRef?: Ref<HTMLHeadingElement>; appealDoor: boolean }) {
   const { t } = supportRecoveryCopy.useCopy();
+  const { t: appeal } = appealSignedOutCopy.useCopy();
   const heading = useId();
   return (
     <section id="locked-out" className="app-panel" aria-labelledby={heading}>
@@ -40,6 +42,7 @@ export function LockedOutCard({ headingRef }: { headingRef?: Ref<HTMLHeadingElem
         <p className="app-label app-t2" role="note">
           {t('never')}
         </p>
+        {appealDoor ? <Door href="/appeal">{appeal('title')}</Door> : null}
       </div>
     </section>
   );
