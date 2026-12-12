@@ -98,6 +98,7 @@ describe('#15111: /agents is drawn in the app design system', () => {
     };
     const page = await draw();
     const press = (words: string) => [...page.querySelectorAll('button')].find((button) => button.textContent === words)!;
+    expect(press('Pause all'), 'a Pause all key').toBeTruthy();
     await act(async () => press('Pause all').click());
     for (let i = 0; i < 3; i++) await act(async () => {});
     expect(paused).toEqual([{ id: 'a', paused: true }]);

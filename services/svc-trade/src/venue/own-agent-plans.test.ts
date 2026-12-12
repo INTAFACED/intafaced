@@ -36,7 +36,7 @@ import { InMemoryRebalanceStore, OwnAgentRebalance } from './own-agent-rebalance
 import { fillResults, ownAgentResults } from './own-agent-results.js';
 import { OwnAgentTrading } from './own-agent-trading.js';
 import { InMemoryPreparedActionStore } from './prepared-action-store.js';
-import { ProtectionError, type VenueProtections } from './protections.js';
+import { ProtectionError, type ProtectionCreated, type VenueProtections } from './protections.js';
 import { UserVenueDoor } from './user-venue-door.js';
 import { StoreVenueRoutingGate } from './venue-listing.js';
 import { listedTestStore } from './venue-listing-store.js';
@@ -190,10 +190,20 @@ describe('what a trading agent does by itself (TEST venue)', () => {
       trading,
       rebalance: new OwnAgentRebalance({ trading, store: new InMemoryRebalanceStore(), now: () => new Date() }),
       protections: partial<VenueProtections>({
-        agent: async () => ({ approved: true }),
-        create: async (_: Principal, input: Record<string, unknown>) => {
+        agent: async () => ({
+          agentAddress: owner,
+          agentName: 'TEST',
+          approved: true,
+          validUntil: null,
+          renewBefore: null,
+          needsRenewal: false,
+          activeUses: 1,
+          revokePending: false,
+        }),
+        create: async (_, input) => {
           if (stopRefusal) throw stopRefusal;
-          stops.push(input);
+          stops.push({ ...input });
+          return partial<ProtectionCreated>({});
         },
       }),
       venue,
@@ -218,6 +228,7 @@ describe('what a trading agent does by itself (TEST venue)', () => {
   const GRID: OwnAgentRules = { kind: 'grid', base: 'BTC', lower: '58000', upper: '62000', grids: 2, perGrid: '20' };
   const DCA: OwnAgentRules = { kind: 'dca', base: 'BTC', amount: '20', every: 'daily' };
 
+  // Catches: a grid selling a step it never bought, or its result leaving out the cost or a fee: every amount is valid, so only the sums show it.
   it('a grid buys at its line, sells what it bought at the next, and its result is the sale less its cost and fees', async () => {
     await running(GRID);
     await plans.tick();
@@ -244,6 +255,7 @@ describe('what a trading agent does by itself (TEST venue)', () => {
     expect(await btc()).toBeLessThan(a('0.0001'));
   });
 
+  // Catches: the pause read being dropped from the order path, so a paused agent keeps spending; the switch lives in another service, which no type sees.
   it('a paused agent sends nothing however often its rules fall due, and goes on once resumed', async () => {
     await running(DCA);
     paused = () => true;
@@ -259,6 +271,7 @@ describe('what a trading agent does by itself (TEST venue)', () => {
     expect(await fills()).toHaveLength(1);
   });
 
+  // Catches: the switch read only before the quote: the order signs after the pause, and its allowance stays held.
   it('a pause that lands while an order is being prepared stops it before it is signed, and gives its room back', async () => {
     await running(DCA);
     let asked = 0;
@@ -273,6 +286,7 @@ describe('what a trading agent does by itself (TEST venue)', () => {
     expect(await fills()).toHaveLength(1);
   });
 
+  // Catches: a lost answer or a crash after the send buying twice, when the next pass makes a new order id instead of sending the same one.
   it('a set amount is bought once a period, also when the answer is lost or the pass dies after the send', async () => {
     await running(DCA);
     submitFault = 'lost_after_send';
@@ -292,6 +306,7 @@ describe('what a trading agent does by itself (TEST venue)', () => {
     expect(await fills()).toHaveLength(2);
   });
 
+  // Catches: the engine sending past the signed allowance, or a refused order still using it up.
   it('it never spends past its allowance: the order over it is refused, shown with what was asked and left, and costs nothing', async () => {
     await running({ ...DCA, amount: '40' } as OwnAgentRules);
     for (let i = 0; i < 5; i += 1) {
@@ -311,6 +326,7 @@ describe('what a trading agent does by itself (TEST venue)', () => {
     });
   });
 
+  // Catches: Stop leaving the plan due, so the next pass still trades, or new rules saved over a plan that is running.
   it('a stopped agent sends nothing more, and its rules cannot change under it while it runs', async () => {
     await running(DCA);
     await expect(plans.save(person, { agentId: AGENT, planId: uuid('97a'), rules: GRID }, 'DE')).rejects.toMatchObject({
@@ -322,6 +338,7 @@ describe('what a trading agent does by itself (TEST venue)', () => {
     expect(await fills()).toEqual([]);
   });
 
+  // Catches: a rebalance that trades the wrong way or leaves the drift, with every order valid by itself.
   it('a rebalancer brings the coins back to the shares set', async () => {
     await running({ kind: 'rebalance', targets: [{ asset: 'BTC', percent: '30' }], every: 'weekly' });
     await plans.tick();
@@ -331,6 +348,7 @@ describe('what a trading agent does by itself (TEST venue)', () => {
     expect(await fills()).toHaveLength(1);
   });
 
+  // Catches: a second pass setting a second stop on one position, or a stop on the wrong side of the entry price.
   it('a stop guard sets one stop on a position opened after it started, for its whole size, and none on one it was started over', async () => {
     const open = (size: string, tag: string) =>
       own(main(), {
@@ -367,6 +385,7 @@ describe('what a trading agent does by itself (TEST venue)', () => {
     expect(compare(sub(entry, a(stops[0]!.triggerPrice as string)), mul(entry, a('0.06'), 'ceil'))).toBe(-1);
   });
 
+  // Catches: a sale of coins with no known cost shown as pure profit.
   it('coins the agent did not buy have no known cost, so their sale claims no result', () => {
     const sale = partial<UserVenueFill>({
       symbol: 'BTC-USDC',
@@ -384,6 +403,7 @@ describe('what a trading agent does by itself (TEST venue)', () => {
 });
 
 describe('SqlPlanStore (shared test postgres)', () => {
+  // Catches: two passes both writing one plan, so one order goes out twice: only the real table holds the revision check.
   it('keeps one plan an agent, lets one writer win, holds a running plan, and keeps an event once', async () => {
     const dir = join(import.meta.dirname, '..', '..', 'drizzle');
     const migrations = readdirSync(dir)
