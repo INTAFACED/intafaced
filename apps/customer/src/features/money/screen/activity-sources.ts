@@ -431,6 +431,32 @@ export function venueLines(
   return out;
 }
 
+export interface VenueArrivalRead {
+  arrivalId: string;
+  kind: 'deposit' | 'transfer_in';
+  asset: string;
+  amount: string;
+  arrivedAt: string;
+}
+
+export function venueTransferLines(arrivals: readonly VenueArrivalRead[], venue: string): SourceLine[] {
+  return arrivals
+    .filter((arrival) => arrival.kind === 'transfer_in')
+    .map((arrival) => ({
+      id: `venue:transfer:${arrival.arrivalId}`,
+      source: 'venue',
+      sourceName: venue,
+      kind: 'transfer_in',
+      direction: 'in',
+      asset: coinOf(arrival.asset),
+      amount: arrival.amount,
+      at: arrival.arrivedAt,
+      ref: arrival.arrivalId,
+      state: 'completed',
+      detail: null,
+    }));
+}
+
 export interface VenueWithdrawalRead {
   nonce: string;
   asset: string;
@@ -640,9 +666,10 @@ export function orderLines(lines: readonly SourceLine[], line: SourceLine): Sour
   return lines.filter((l) => l.source === 'venue' && l.detail?.kind === 'trade' && l.detail.order === order);
 }
 
-export function venueActivityRead<F, D, W, C, O>(
+export function venueActivityRead<F, D, A, W, C, O>(
   fills: ApiResult<{ value: F[]; asOf: string }>,
   deposits: ApiResult<{ value: D[] }>,
+  arrivals: ApiResult<{ value: A[] }>,
   withdrawals: ApiResult<{ value: W[] }>,
   conversions: ApiResult<{ conversions: C[] }>,
   orders: ApiResult<O[]>,
@@ -659,6 +686,7 @@ export function venueActivityRead<F, D, W, C, O>(
       depositsOffered: deposits.ok || depositsUnread,
       depositsUnread,
       conversionsUnread,
+      arrivals: arrivals.ok ? arrivals.data.value : /not_offered/.test(`${arrivals.code ?? ''} ${arrivals.message}`) ? [] : null,
       withdrawals: withdrawals.ok ? withdrawals.data.value : null,
       conversions: conversions.ok ? conversions.data.conversions : [],
       orders: orders.data,

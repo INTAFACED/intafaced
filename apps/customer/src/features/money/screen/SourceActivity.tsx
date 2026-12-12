@@ -29,6 +29,7 @@ import {
   partnerAccount,
   venueLines,
   venueActivityRead,
+  venueTransferLines,
   venueWithdrawalLines,
   walletLines,
   type SourceKind,
@@ -154,14 +155,15 @@ function Sources({
   const venueRead = usePolled(
     async (signal) => {
       if (!owner) return null;
-      const [fills, deposits, withdrawals, conversions, orders] = await Promise.all([
+      const [fills, deposits, arrivals, withdrawals, conversions, orders] = await Promise.all([
         venue.fills(owner, ALL_FILLS_SINCE, signal),
         venueAccount.deposits(owner, signal),
+        venue.arrivals(owner, signal),
         venueAccount.withdrawals(owner, signal),
         converts.history(owner, signal),
         includeOrders ? readAllVenueOrders(venue, owner, signal) : Promise.resolve({ ok: true as const, data: [] }),
       ]);
-      return venueActivityRead(fills, deposits, withdrawals, conversions, orders);
+      return venueActivityRead(fills, deposits, arrivals, withdrawals, conversions, orders);
     },
     `activity:venue:${owner ?? 'none'}:${includeOrders ? 'orders' : 'records'}`,
     READ_EVERY_MS,
@@ -181,6 +183,7 @@ function Sources({
     ? partOf(venueRead, (read) => ({
         lines: [
           ...venueLines(read.fills, read.deposits, venueName, read.conversions, read.orders, { includeOrders }),
+          ...venueTransferLines(read.arrivals ?? [], venueName),
           ...venueWithdrawalLines(read.withdrawals ?? [], venueName),
         ],
         note: [
@@ -188,6 +191,7 @@ function Sources({
           read.depositsOffered ? null : t('Venue no deposit list', { name: venueName }),
           read.depositsUnread ? t('Venue deposits unread', { name: venueName }) : null,
           read.conversionsUnread ? t('Venue conversions unread', { name: venueName }) : null,
+          read.arrivals ? null : t('Venue transfers unread', { name: venueName }),
           read.withdrawals ? null : t('Venue withdrawals unread', { name: venueName }),
         ]
           .filter((sentence) => sentence !== null)
@@ -430,6 +434,7 @@ function titleOf(line: SourceLine, t: T): string {
       return t('Converted {from} to {to}', { from: line.detail.convert.from, to: line.detail.convert.to });
     if (line.detail?.kind === 'trade') return t(line.detail.side === 'buy' ? 'Bought {asset}' : 'Sold {asset}', { asset: line.asset });
     if (line.kind === 'withdrawal') return t('Withdrawal from your venue account');
+    if (line.kind === 'transfer_in') return t('Received in your trading account');
     return t('Deposit to your venue account');
   }
   switch (line.kind) {

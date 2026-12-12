@@ -269,7 +269,14 @@ describe("venueActivityRead (#15390: Money's Activity was empty after a deposit 
   const down = { ok: false as const, reason: 'error' as const, message: 'Service unavailable', code: 'venue.unavailable' };
 
   it('a deposit list or conversion history that does not answer keeps the fills, and marks what was not read', () => {
-    const read = venueActivityRead(ok({ value: [fill], asOf: '2026-12-12T10:00:00.000Z' }), down, ok({ value: [] }), down, ok([]));
+    const read = venueActivityRead(
+      ok({ value: [fill], asOf: '2026-12-12T10:00:00.000Z' }),
+      down,
+      ok({ value: [] }),
+      ok({ value: [] }),
+      down,
+      ok([]),
+    );
     expect(read.ok).toBe(true);
     if (!read.ok) return;
     expect(read.data.fills).toEqual([fill]);
@@ -284,11 +291,14 @@ describe("venueActivityRead (#15390: Money's Activity was empty after a deposit 
       ok({ value: [], asOf: '2026-12-12T10:00:00.000Z' }),
       offered,
       ok({ value: [] }),
+      ok({ value: [] }),
       ok({ conversions: [] }),
       ok([]),
     );
     expect(read.ok && read.data.depositsUnread).toBe(false);
     expect(read.ok && read.data.depositsOffered).toBe(false);
-    expect(venueActivityRead(down, ok({ value: [] }), ok({ value: [] }), ok({ conversions: [] }), ok([])).ok).toBe(false);
+    expect(venueActivityRead(down, ok({ value: [] }), ok({ value: [] }), ok({ value: [] }), ok({ conversions: [] }), ok([])).ok).toBe(
+      false,
+    );
   });
 });
