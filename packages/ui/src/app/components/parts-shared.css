@@ -497,7 +497,9 @@ select.app-field__in {
   outline: var(--app-focus-ring);
   outline-offset: var(--app-focus-gap);
 }
-.app-choice__in:disabled,
+.app-choice__in:disabled {
+  cursor: default;
+}
 .app-choice__in:disabled ~ * {
   cursor: default;
   opacity: 0.5;
