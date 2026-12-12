@@ -148,7 +148,7 @@ function KeyLimit({ apiKey }: { apiKey: ApiKeyRecord }) {
     <div className="app-devrate">
       <TierProgress
         from={t('rateUsed', { name: apiKey.name })}
-        to={<span className="app-num app-t1">{t('rateOf', { used, burst })}</span>}
+        to={<span className="app-num app-t2">{t('rateOf', { used, burst })}</span>}
         share={used / burst}
         label={t('rateMeter')}
       />

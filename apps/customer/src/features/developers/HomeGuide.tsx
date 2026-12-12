@@ -203,7 +203,12 @@ export function HostsPanel() {
   const { api } = useSession();
   const { read, reload } = useRead((signal) => readDeveloperHosts(api, signal), [api]);
   const view = hostsView(read);
-  const rows = view.kind === 'table' ? hostTable(view.read).filter((row) => row.environment !== 'regional') : [];
+  const rows =
+    view.kind === 'table'
+      ? hostTable(view.read).filter(
+          (row) => row.environment === 'production' || (row.environment !== 'regional' && row.cell.state === 'set'),
+        )
+      : [];
   const unset = portal('hostUnset');
   return (
     <Panel
@@ -229,11 +234,6 @@ export function HostsPanel() {
                   <Row
                     name={`${portal(`protocol_${row.protocol}` as const)} · ${portal(`environment_${row.environment}` as const)}`}
                     sub={row.cell.state === 'set' ? <span className="app-mono">{row.cell.host}</span> : unset}
-                    trailing={
-                      row.cell.state === 'set' ? (
-                        <CopyKey value={row.cell.host} label={t('hostCopy', { host: row.cell.host })} />
-                      ) : undefined
-                    }
                   />
                 </li>
               ))}

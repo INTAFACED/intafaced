@@ -622,6 +622,11 @@
 .app-devhosts .app-table tbody tr:hover {
   background: none;
 }
+.app-devhosts .app-table td:first-child,
+.app-devhosts .app-table td .app-t3 {
+  font-size: var(--app-t-body);
+  line-height: var(--app-lh-body);
+}
 .app-devhosts .app-table td:last-child {
   inline-size: var(--app-icon-key);
   padding-inline: 0 var(--app-sp-2);
