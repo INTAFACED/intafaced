@@ -26,3 +26,47 @@ export function DeadEnd({
     </div>
   );
 }
+
+export function CardNote({
+  icon,
+  name,
+  sub,
+  quiet = false,
+  children,
+}: {
+  icon: IconName;
+  name: ReactNode;
+  sub?: ReactNode;
+  quiet?: boolean;
+  children?: ReactNode;
+}) {
+  return (
+    <div className={quiet ? 'app-cardnote app-cardnote--quiet' : 'app-cardnote'}>
+      <Icon name={icon} small />
+      <div className="app-cardnote__main">
+        <p className="app-cardnote__name">{name}</p>
+        {sub !== undefined && <p className="app-cardnote__sub">{sub}</p>}
+        {children}
+      </div>
+    </div>
+  );
+}
+
+export function ShortAddress({ address, ...marks }: { address: string; 'data-embedded-address'?: boolean }) {
+  return (
+    <span {...marks} className="app-mono app-shortaddr">
+      {address.slice(0, 6)}
+      <span className="app-shortaddr__mid">{address.slice(6, -4)}</span>
+      {address.slice(-4)}
+    </span>
+  );
+}
+
+export function DoneSoFar({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <section className="app-box" aria-label={title}>
+      <p className="app-sofar">{title}</p>
+      {children}
+    </section>
+  );
+}

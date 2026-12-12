@@ -255,24 +255,113 @@
 </div>
 </div>
 <div>
-<dialog class="lt-dialog" data-testid="way-in" aria-labelledby="_r_6_" open="">
-<header class="lt-sheet-head">
-<h2 id="_r_6_" class="lt-sheet-title">Sign in or create your account</h2>
-<button type="button" class="lt-button lt-button-secondary" aria-label="Close">×</button>
-</header>
-<div class="lt-sheet-body">
-<div class="lt-stack">
-<form method="post" class="lt-stack" aria-label="Sign in or create your account">
-<div class="lit-field-control">
-<label for="_r_7_">Email or phone number</label>
-<input autocomplete="username" maxlength="320" required="" id="_r_7_" data-slot="input" name="identifier">
+<dialog data-system="app" data-room="way-in" data-testid="way-in" class="app-shell app-sheet app-wi" aria-labelledby="_r_6_" open="">
+<div class="app-sheet__grab" aria-hidden="true">
 </div>
-<button type="submit" class="lit-button" data-slot="button" data-variant="primary" data-tone="primary" data-size="lg" data-block="true">Continue</button>
-<button type="button" class="lit-button" data-slot="button" data-variant="secondary" data-tone="secondary" data-size="md" data-block="true">Use a passkey</button>
-<button type="button" class="lit-button" data-slot="button" data-variant="secondary" data-tone="secondary" data-size="md" data-block="true">Connect a wallet</button>
-<button type="button" class="lit-button" data-slot="button" data-variant="ghost" data-tone="quiet" data-size="md" data-block="true">Use a password</button>
+<div class="app-sheet__head">
+<h2 class="app-head" id="_r_6_">Sign in or create your account</h2>
+<span class="app-tag app-tag--test">TEST</span>
+<button aria-label="Close" type="button" class="app-key app-key--quiet">
+<svg class="app-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="m6.5 6.5 11 11M17.5 6.5l-11 11">
+</path>
+</svg>
+</button>
+</div>
+<div class="app-wi__cards" aria-hidden="true" data-card="1">
+<i data-state="now">
+</i>
+<i data-state="next">
+</i>
+<i data-state="next">
+</i>
+<i data-state="next">
+</i>
+</div>
+<div class="app-sheet__body">
+<form method="post" class="app-wi__form" aria-label="Sign in or create your account">
+<p class="app-wi__lede">New or returning, it starts with your email.</p>
+<div class="app-field">
+<label class="app-field__k" for="_r_7_">Email or phone number</label>
+<input autocomplete="username" maxlength="320" required="" id="_r_7_" class="app-field__in" name="identifier">
+</div>
+<div class="app-sheet__foot app-sheet__foot--end app-wi__foot">
+<span class="app-label">Card 1 of 4</span>
+<button type="submit" class="app-key app-key--lime">Continue</button>
+</div>
+<div class="app-box">
+<ul class="app-rows" aria-label="Other ways in">
+<li>
+<div class="app-row">
+<span class="app-row__lead">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M8.5 11a3.5 3.5 0 1 1 7 0c0 3.2-.6 5.8-2 8.5M12 11v2.5c0 2.4-.7 4.6-2 6.5M5.5 9.5A6.7 6.7 0 0 1 18.4 9M5 13.5c.2 2.4-.3 4.3-1.2 6">
+</path>
+</svg>
+</span>
+<span class="app-row__main">
+<button type="button" class="app-row__name app-row__press" aria-describedby="_r_8_">Use a passkey</button>
+<span class="app-row__sub" id="_r_8_">Face, fingerprint or screen lock</span>
+</span>
+<span class="app-row__chev">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="m9.5 6 6 6-6 6">
+</path>
+</svg>
+</span>
+</div>
+</li>
+<li>
+<div class="app-row">
+<span class="app-row__lead">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M4 7.5A2.5 2.5 0 0 1 6.5 5H18v3M6.5 8H18a2.5 2.5 0 0 1 2.5 2.5V17a2.5 2.5 0 0 1-2.5 2.5H6.5A2.5 2.5 0 0 1 4 17v-6.5A2.5 2.5 0 0 1 6.5 8zM16 13.8h1.5">
+</path>
+</svg>
+</span>
+<span class="app-row__main">
+<button type="button" class="app-row__name app-row__press" aria-describedby="_r_9_">Connect a wallet</button>
+<span class="app-row__sub" id="_r_9_">Sign in with the wallet you use</span>
+</span>
+<span class="app-row__chev">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="m9.5 6 6 6-6 6">
+</path>
+</svg>
+</span>
+</div>
+</li>
+<li>
+<div class="app-row">
+<span class="app-row__lead">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M6 10.5h12v9.5H6zM8.5 10.5V7.5a3.5 3.5 0 0 1 7 0v3">
+</path>
+</svg>
+</span>
+<span class="app-row__main">
+<button type="button" class="app-row__name app-row__press" aria-describedby="_r_10_">Use a password</button>
+<span class="app-row__sub" id="_r_10_">If your account has one</span>
+</span>
+<span class="app-row__chev">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="m9.5 6 6 6-6 6">
+</path>
+</svg>
+</span>
+</div>
+</li>
+</ul>
+</div>
+<div class="app-box">
+<dl class="app-lines">
+<div>
+<dt>Your money</dt>
+<dd>In a wallet only you control</dd>
+</div>
+</dl>
+</div>
 </form>
-</div>
 </div>
 </dialog>
 </div>

@@ -571,10 +571,22 @@ test(`${J} #9 copy the badge snippet for a component: operational with a cache t
   await expect(share.getByTestId('status-share-image')).toHaveJSProperty('complete', true);
   expect(await share.getByTestId('status-share-image').evaluate((img) => img.naturalWidth)).toBeGreaterThan(0);
 
-  const fresh = await fetch(image);
+  // The image route answers from a page read up to 5 seconds old (svc-notify index.ts badgeRead, 5_000 ms), so a read
+  // from just before the reading above may still be served: the badge says operational once that read has expired.
+  let fresh;
+  let svg;
+  await expect
+    .poll(
+      async () => {
+        fresh = await fetch(image);
+        svg = await fresh.text();
+        return svg.match(/<title>[^<]*<\/title>/)?.[0];
+      },
+      { timeout: 10_000 },
+    )
+    .toBe('<title>Trading: operational</title>');
   expect(fresh.status).toBe(200);
   expect(fresh.headers.get('content-type')).toContain('image/svg+xml');
-  const svg = await fresh.text();
   expect(svg).toContain('<title>Trading: operational</title>');
   expect(svg).not.toMatch(/<script|<foreignObject/i);
   const json = await (
