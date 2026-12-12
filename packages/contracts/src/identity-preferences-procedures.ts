@@ -144,7 +144,7 @@ export const IDENTITY_PREFERENCES_GET = defineProcedure({
     desk_sorts_holds: { at: 'output|11.value.sorts', says: 'too many tables' },
   },
   samples: [
-    { verdict: 'accept', input: { namespace: 'USDC' } },
+    { verdict: 'accept', input: { namespace: 'trade.desk.layouts' } },
     { verdict: 'refuse', input: 42 },
   ],
 });

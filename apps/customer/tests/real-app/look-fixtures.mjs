@@ -20,6 +20,7 @@ import {
   spaces,
   summary,
 } from '../../src/features/money/screen/money.fixtures.mjs';
+import { utcDay } from './clock.mjs';
 import { alertList, balances, hourlyCandles, markets, tickers } from '../../src/shared/wire.fixtures.mjs';
 import {
   apiKeys,
@@ -69,7 +70,7 @@ export const TRPC = {
   'identity:rank.perks': () => perks(),
   'identity:subAccounts.list': () => [],
   'identity:me': () => ({ userId: owner, handle: 'test_friend' }),
-  'identity:listSessions': () => sessions(),
+  'identity:listSessions': ({ userId = owner } = {}) => ({ ...sessions(), userId }),
   'identity:apiKeys.list': () => apiKeys(),
   'identity:developerKeys.list': () => developerKeys(),
   'identity:developerKeys.calls': (input) => developerKeyCalls(input),
@@ -121,7 +122,7 @@ export const TRPC = {
   // none shared with them; the sharing ID is the TEST account's own id.
   'quant:quickStart': () => ({ strategy: false, backtest: false, paperRun: false }),
   'quant:studio.list': () => ({ strategies: [], nextCursor: null }),
-  'quant:team.shared': () => ({ accountId: owner, strategies: [] }),
+  'quant:team.shared': ({ accountId = owner } = {}) => ({ accountId, strategies: [] }),
   'quant:studio.listDeleted': () => ({ strategies: [], nextCursor: null }),
   // The TEST plan the new developer runs under, its usage and its sandbox limits, as J-algo-dev-12 #4 sets them.
   'quant:quota.get': () => ({
@@ -222,9 +223,9 @@ export const TRPC = {
     ],
     tools: [],
   }),
-  'agents:analytics.summary': (input = {}) => ({
-    from: input.from,
-    to: input.to,
+  'agents:analytics.summary': ({ from = today(), to = today() } = {}) => ({
+    from,
+    to,
     includesTest: false,
     totals: { sessions: 2, actions: 17, executed: 16, refused: 1, failed: 0, testRuns: null, spend: [] },
     days: [],
@@ -308,6 +309,7 @@ function venueConnection() {
   };
 }
 
+const today = () => utcDay(Date.now());
 const ago = (minutes) => new Date(Date.now() - minutes * 60_000).toISOString();
 
 function testOwnAgent({ id, name }) {

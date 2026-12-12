@@ -37381,7 +37381,7 @@
         {
           "verdict": "accept",
           "input": {
-            "namespace": "USDC"
+            "namespace": "trade.desk.layouts"
           }
         },
         {
