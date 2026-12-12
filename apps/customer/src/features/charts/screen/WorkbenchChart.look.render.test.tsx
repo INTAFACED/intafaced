@@ -229,6 +229,7 @@ describe('a replay framed on its whole trade (#15228)', () => {
   const bars = (n: number) => Array.from({ length: n }, (_, i) => bar(i + 1));
 
   it('keeps every planned bar in view as the bars arrive, not only the newest two', async () => {
+    // Catches: the replay fitting once at its first two bars and then following the newest bar, so the entry scrolls out of view; only the chart's view range shows it, no type does.
     await draw(DEFAULT_CHART_LOOK, 'candles', { candles: bars(2), frame: 13 });
     await draw(DEFAULT_CHART_LOOK, 'candles', { candles: bars(11), frame: 13 });
     expect(ranges.at(-1)).toEqual({ from: 99.5, to: 112.5 });
@@ -236,6 +237,7 @@ describe('a replay framed on its whole trade (#15228)', () => {
   });
 
   it('leaves the view alone once the person moves the chart', async () => {
+    // Catches: the replay's framing snapping back over a person's own drag or zoom on every new bar; nothing but the drawn range shows it.
     await draw(DEFAULT_CHART_LOOK, 'candles', { candles: bars(2), frame: 13 });
     host.querySelector('[data-testid="wc-host"]')!.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true }));
     await draw(DEFAULT_CHART_LOOK, 'candles', { candles: bars(3), frame: 13 });
