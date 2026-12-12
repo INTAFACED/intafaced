@@ -39,7 +39,7 @@ export function Moves() {
       </form>
       <ul data-testid="p2p-moves">
         <li>
-          <PostingLine />
+          <PostingLine className="lt-link" />
         </li>
         <li>
           <a className="lt-link" href="/wallet/venue">

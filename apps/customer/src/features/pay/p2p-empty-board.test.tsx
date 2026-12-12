@@ -7,7 +7,7 @@ import { betaHidden } from '../../app/feature-registry';
 import { rooms } from '../../app/navigation';
 import betaScreens from '../../app/beta-screens.json';
 import type { PersonalPayApi } from './pay-api';
-import { Moves } from './p2p-access/Moves';
+import { AccessRoom } from './p2p-access/AccessRoom';
 import { P2PBoard } from './p2p-board/Board';
 import { P2POffers } from './P2POffers';
 
@@ -45,13 +45,22 @@ async function render(page: ReactNode) {
   await act(async () => mounted.render(page));
   return host;
 }
-const renderBoard = () =>
-  render(
+// These cases used to read the next steps and the Asset box on the board itself. The drawn empty board carries one
+// door, the Verification row, to Trading access, which holds the next steps; so the board must be empty and keep that
+// door before the steps behind it count. The Asset box they read stays on Your offers; the board's own is the last case.
+async function renderBoard() {
+  const board = await render(<P2PBoard pay={emptyPay} userId={trader} />);
+  expect(board.textContent, 'the empty board').toContain('No offers right now');
+  const door = board.querySelector('[data-testid="p2p-verification"]')?.closest('a');
+  expect(door?.getAttribute('href'), 'the way from the empty board to the next steps').toBe('/p2p/access');
+  act(() => root?.unmount());
+  return render(
     <>
-      <Moves />
+      <AccessRoom pay={emptyPay} userId={trader} />
       <P2POffers pay={emptyPay} userId={trader} />
     </>,
   );
+}
 const nextSteps = (page: HTMLElement) => {
   const steps = page.querySelector('[data-testid="p2p-moves"]');
   expect(steps, 'the next steps sit on Trading access, one tap from the drawn board (project-state decision PR #4839)').not.toBeNull();
@@ -92,6 +101,7 @@ describe('J-p2p empty offer board (issue 14896)', () => {
   it('the drawn board offers USDC and USDT in its Asset list, not a blank text box', async () => {
     history.replaceState(null, '', '/p2p?side=sell');
     const page = await render(<P2PBoard pay={emptyPay} userId={trader} />);
+    expect([...page.querySelectorAll('button')].map((one) => one.textContent)).toContain('Refresh');
     const pick = [...page.querySelectorAll<HTMLButtonElement>('[data-testid="pay-filters"] button')].find((one) =>
       one.textContent?.startsWith('Asset'),
     );
