@@ -6347,7 +6347,7 @@
           },
           "state": {
             "type": "string",
-            "enum": ["awaiting_burn", "burn_submitted", "mint_ready", "minted"]
+            "enum": ["awaiting_burn", "left", "burn_submitted", "mint_ready", "minted"]
           },
           "burnTx": {
             "anyOf": [
@@ -6454,6 +6454,206 @@
         }
       ]
     },
+    "protocol.bridge.transfers.leave": {
+      "service": "svc-protocol",
+      "module": "protocol",
+      "transport": "trpc",
+      "kind": "mutation",
+      "path": "bridge.transfers.leave",
+      "access": {
+        "caller": "jurisdiction",
+        "module": "protocol",
+        "plane": "protocol"
+      },
+      "refusals": {
+        "bridge.routes_unset": "PRECONDITION_FAILED",
+        "bridge.provider_unset": "PRECONDITION_FAILED",
+        "bridge.routes_invalid": "SERVICE_UNAVAILABLE",
+        "bridge.route_kind_forbidden": "SERVICE_UNAVAILABLE",
+        "bridge.unreachable": "SERVICE_UNAVAILABLE",
+        "bridge.transfer_not_found": "NOT_FOUND",
+        "bridge.not_leavable": "CONFLICT"
+      },
+      "input": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "wallet": {
+            "type": "string",
+            "pattern": "^0x[0-9a-fA-F]{40}$"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+          }
+        },
+        "required": ["wallet", "id"],
+        "additionalProperties": false
+      },
+      "output": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+          },
+          "intentId": {
+            "type": "string",
+            "pattern": "^0x[0-9a-fA-F]{64}$"
+          },
+          "wallet": {
+            "type": "string",
+            "pattern": "^0x[0-9a-fA-F]{40}$"
+          },
+          "from": {
+            "type": "object",
+            "properties": {
+              "chainId": {
+                "type": "integer",
+                "exclusiveMinimum": 0,
+                "maximum": 9007199254740991
+              },
+              "name": {
+                "type": "string"
+              }
+            },
+            "required": ["chainId", "name"],
+            "additionalProperties": false
+          },
+          "to": {
+            "type": "object",
+            "properties": {
+              "chainId": {
+                "type": "integer",
+                "exclusiveMinimum": 0,
+                "maximum": 9007199254740991
+              },
+              "name": {
+                "type": "string"
+              }
+            },
+            "required": ["chainId", "name"],
+            "additionalProperties": false
+          },
+          "token": {
+            "type": "string"
+          },
+          "amount": {
+            "type": "string"
+          },
+          "provider": {
+            "type": ["string", "null"]
+          },
+          "state": {
+            "type": "string",
+            "enum": ["awaiting_burn", "left", "burn_submitted", "mint_ready", "minted"]
+          },
+          "burnTx": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^0x[0-9a-fA-F]{64}$"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "burnCall": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "chainId": {
+                    "type": "integer",
+                    "exclusiveMinimum": 0,
+                    "maximum": 9007199254740991
+                  },
+                  "to": {
+                    "type": "string",
+                    "pattern": "^0x[0-9a-fA-F]{40}$"
+                  },
+                  "data": {
+                    "type": "string",
+                    "pattern": "^0x([0-9a-fA-F]{2})*$"
+                  }
+                },
+                "required": ["chainId", "to", "data"],
+                "additionalProperties": false
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "mintCall": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "chainId": {
+                    "type": "integer",
+                    "exclusiveMinimum": 0,
+                    "maximum": 9007199254740991
+                  },
+                  "to": {
+                    "type": "string",
+                    "pattern": "^0x[0-9a-fA-F]{40}$"
+                  },
+                  "data": {
+                    "type": "string",
+                    "pattern": "^0x([0-9a-fA-F]{2})*$"
+                  }
+                },
+                "required": ["chainId", "to", "data"],
+                "additionalProperties": false
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "createdAt": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "intentId",
+          "wallet",
+          "from",
+          "to",
+          "token",
+          "amount",
+          "provider",
+          "state",
+          "burnTx",
+          "burnCall",
+          "mintCall",
+          "createdAt"
+        ],
+        "additionalProperties": false
+      },
+      "samples": [
+        {
+          "verdict": "accept",
+          "input": {
+            "wallet": "0x00000000000000000000000000000000000a11ce",
+            "id": "00000000-0000-4000-8000-000000000001"
+          }
+        },
+        {
+          "verdict": "refuse",
+          "input": {
+            "wallet": "0x00000000000000000000000000000000000a11ce",
+            "id": "not-a-transfer"
+          }
+        }
+      ]
+    },
     "protocol.bridge.transfers.list": {
       "service": "svc-protocol",
       "module": "protocol",
@@ -6547,7 +6747,7 @@
                 },
                 "state": {
                   "type": "string",
-                  "enum": ["awaiting_burn", "burn_submitted", "mint_ready", "minted"]
+                  "enum": ["awaiting_burn", "left", "burn_submitted", "mint_ready", "minted"]
                 },
                 "burnTx": {
                   "anyOf": [
@@ -6771,7 +6971,7 @@
           },
           "state": {
             "type": "string",
-            "enum": ["awaiting_burn", "burn_submitted", "mint_ready", "minted"]
+            "enum": ["awaiting_burn", "left", "burn_submitted", "mint_ready", "minted"]
           },
           "burnTx": {
             "anyOf": [
