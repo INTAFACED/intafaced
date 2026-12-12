@@ -1,5 +1,5 @@
 import { useCallback, useMemo, useRef, useState, type ReactNode, type Ref } from 'react';
-import { Column, Key, Notice, Panel, PanelLink, PLine, Skel, ToolsPage } from '@intafaced/ui/app';
+import { Column, Key, Notice, PageHead, Panel, PanelLink, PLine, Skel, ToolsPage } from '@intafaced/ui/app';
 import { AppScope } from '../../shared/app-system';
 import { useFocusStep } from '../../shared/focus-step';
 import { usePreferences } from '../../shared/preferences';
@@ -199,18 +199,21 @@ export function FeesView({
   const published = fees.status === 'ready' ? fees.data : null;
   const builderUnset =
     published !== null && published.value.markets.length > 0 && published.value.markets.every((m) => !m.builderFeeBps.known);
+  const readAt = published ? t('readAt', { time: clockTime(Date.parse(published.asOf), timeZone) }) : undefined;
   const discount = tier.state === 'ready' ? (tier.tier.value.account?.stakingDiscount ?? null) : null;
   return (
     <AppScope label={t('title')}>
       <div data-room="fees" className={hideBalances ? 'app-hidden' : undefined}>
         <ToolsPage label={t('title')}>
-          <div className="app-c12 app-pagehead">
-            <h1 className="app-title">{t('title')}</h1>
-            <span className="app-label app-t2 app-only-l">{t('lead')}</span>
-            {published ? (
-              <span className="app-label app-t3 app-only-l">{t('readAt', { time: clockTime(Date.parse(published.asOf), timeZone) })}</span>
-            ) : null}
-          </div>
+          {tier.state === 'signed-out' ? (
+            <div className="app-c12 app-pagehead">
+              <h1 className="app-title">{t('title')}</h1>
+              <span className="app-label app-t2 app-only-l">{t('lead')}</span>
+              {readAt === undefined ? null : <span className="app-label app-t3 app-only-l">{readAt}</span>}
+            </div>
+          ) : (
+            <PageHead title={t('title')} words={t('lead')} aside={readAt} />
+          )}
           {fees.status === 'error' || fees.status === 'refused' || fees.status === 'empty' ? (
             <Notice
               icon="refresh"
