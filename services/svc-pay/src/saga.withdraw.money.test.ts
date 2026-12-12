@@ -48,7 +48,7 @@ function withdrawScenario(name: string, refused: boolean): MoneyDoorScenario {
     },
     run: (fetchImpl) =>
       overHarness(fetchImpl, async () => {
-        const money = serviceOver(createLedgerClient('http://ledger.test', SAGA_SECRET));
+        const money = serviceOver(createLedgerClient('http://ledger.test', SAGA_SECRET, undefined));
         if (refused) {
           const [row] = await pg.database().sql`SELECT status FROM pay.withdrawals WHERE user_id = ${USER} AND client_ref = ${CLIENT_REF}`;
           if (row?.status === 'failed') return undefined;

@@ -60,7 +60,7 @@ const placeOrder: MoneyDoorScenario = {
     const realFetch = globalThis.fetch;
     globalThis.fetch = fetchImpl;
     try {
-      const trade = tradeOver(database(), createLedgerClient('http://ledger.test', SECRET), matching);
+      const trade = tradeOver(database(), createLedgerClient('http://ledger.test', SECRET, undefined), matching);
       try {
         await trade.placeOrder(principalFor(ALICE), {
           marketId: MARKET_ID,
@@ -111,7 +111,7 @@ const placeOrderUnheard: MoneyDoorScenario = {
     const realFetch = globalThis.fetch;
     globalThis.fetch = deafLedger(fetchImpl);
     try {
-      const trade = tradeOver(database(), createLedgerClient('http://ledger.test', SECRET), matching);
+      const trade = tradeOver(database(), createLedgerClient('http://ledger.test', SECRET, undefined), matching);
       await trade
         .placeOrder(principalFor(ALICE), {
           marketId: MARKET_ID,
@@ -134,7 +134,7 @@ const placeOrderUnheard: MoneyDoorScenario = {
     }
     globalThis.fetch = fetchImpl;
     try {
-      await tradeOver(database(), createLedgerClient('http://ledger.test', SECRET), matching).sweepHoldUnknown();
+      await tradeOver(database(), createLedgerClient('http://ledger.test', SECRET, undefined), matching).sweepHoldUnknown();
     } finally {
       globalThis.fetch = realFetch;
     }

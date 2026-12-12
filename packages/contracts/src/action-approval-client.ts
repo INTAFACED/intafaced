@@ -4,7 +4,6 @@ import {
   type ActionApproval,
   type ActionApprovalConsumeInput,
 } from './action-approval.js';
-import { serviceAuthHeadersForBody } from './service-auth.js';
 import { serviceCallSigner, type ServiceAuthMode } from './service-auth-http.js';
 import type { ServiceName, ServiceSigner } from './service-keys.js';
 
@@ -51,22 +50,18 @@ export function createIdentityApprovalClient(opts: IdentityApprovalClientOptions
 } {
   const url = opts.baseUrl.replace(/\/$/, '');
   const timeoutMs = opts.timeoutMs ?? IDENTITY_CONSUME_TIMEOUT_MS;
-  const authHeadersFor = opts.s2s
-    ? serviceCallSigner({
-        service: opts.service as ServiceName,
-        audience: 'svc-identity',
-        legacySecret: opts.internalSecret,
-        s2s: opts.s2s,
-      })
-    : undefined;
+  const authHeadersFor = serviceCallSigner({
+    service: opts.service as ServiceName,
+    audience: 'svc-identity',
+    legacySecret: opts.internalSecret,
+    s2s: opts.s2s,
+  });
   return {
     async consume(input) {
       const parsed = actionApprovalConsumeInputSchema.parse(input);
       const payload = JSON.stringify(parsed);
       const target = `${url}/trpc/actionApproval.consume`;
-      const authHeaders = authHeadersFor
-        ? authHeadersFor(payload, { method: 'POST', url: new URL(target), contentType: 'application/json' })
-        : serviceAuthHeadersForBody(opts.service, opts.internalSecret, payload);
+      const authHeaders = authHeadersFor(payload, { method: 'POST', url: new URL(target), contentType: 'application/json' });
       const res = await fetch(target, {
         method: 'POST',
         headers: { 'content-type': 'application/json', ...authHeaders },

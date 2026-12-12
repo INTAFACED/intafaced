@@ -82,7 +82,7 @@ function payoutScenario(name: string, refused: boolean): MoneyDoorScenario {
     },
     run: (fetchImpl) =>
       overHarness(fetchImpl, async () => {
-        const pay = payServiceOver(pg.database(), createLedgerClient('http://ledger.test', SAGA_SECRET), rails.registry);
+        const pay = payServiceOver(pg.database(), createLedgerClient('http://ledger.test', SAGA_SECRET, undefined), rails.registry);
         if (refused && (await pay.getSettlement(settlementId)).status === 'failed') return undefined;
         try {
           return await pay.payoutSettlement({ settlementId, railId: 'crypto-native', destination: DEST });

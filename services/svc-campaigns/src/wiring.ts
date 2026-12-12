@@ -80,7 +80,7 @@ export function wireCampaigns(deps: {
   const markets = env.TRADE_URL ? createMarketNames({ tradeUrl: env.TRADE_URL }) : null;
   const tradeReads =
     env.TRADE_URL && env.INTERNAL_SERVICE_SECRET
-      ? { tradeUrl: env.TRADE_URL, internalSecret: env.INTERNAL_SERVICE_SECRET, ...(s2sKey ? { s2s: s2sKey } : {}) }
+      ? { tradeUrl: env.TRADE_URL, internalSecret: env.INTERNAL_SERVICE_SECRET, s2s: s2sKey }
       : null;
   const venueDeposits = env.PROTOCOL_URL && tradeReads ? createVenueDepositSource({ protocolUrl: env.PROTOCOL_URL, ...tradeReads }) : null;
   const tasks = new TaskService({

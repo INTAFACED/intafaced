@@ -79,7 +79,7 @@ afterEach(() => {
 });
 
 const SECRET = 'test-internal-service-secret-32-chars';
-const client = () => createLedgerClient('http://ledger.test', SECRET);
+const client = () => createLedgerClient('http://ledger.test', SECRET, undefined);
 
 function numbersIn(value: unknown, path = '$'): string[] {
   if (typeof value === 'number') return [path];
@@ -194,7 +194,7 @@ describe('postRecipe — amounts leave as decimal strings', () => {
   });
 
   it('normalises a trailing slash on the base URL rather than doubling it', async () => {
-    await createLedgerClient('http://ledger.test/', SECRET).postRecipe(captureCall('p-3', '1', 'card-sandbox', 'ch_3'));
+    await createLedgerClient('http://ledger.test/', SECRET, undefined).postRecipe(captureCall('p-3', '1', 'card-sandbox', 'ch_3'));
     expect(sent[0]!.url).toBe('http://ledger.test/trpc/postRecipe');
   });
 });
@@ -320,7 +320,7 @@ describe('against a fake ledger door', () => {
     globalThis.fetch = fakeLedgerDoor(book, DOOR_SECRET, calls);
   });
 
-  const door = () => createLedgerClient('http://ledger.test', DOOR_SECRET);
+  const door = () => createLedgerClient('http://ledger.test', DOOR_SECRET, undefined);
   const capture = (paymentId = 'p-door', amount = '12.5') => captureCall(paymentId, amount, 'card-sandbox', `ch_${paymentId}`);
 
   it('authenticates as exactly svc-pay on every call (a wrong secret would be a 401)', async () => {
@@ -336,7 +336,7 @@ describe('against a fake ledger door', () => {
       ['/trpc/balance', 'svc-pay'],
     ]);
     await expect(
-      createLedgerClient('http://ledger.test', 'a-different-secret-of-32-characters!!').balance(userAvailable(USER, 'USDT')),
+      createLedgerClient('http://ledger.test', 'a-different-secret-of-32-characters!!', undefined).balance(userAvailable(USER, 'USDT')),
     ).rejects.toThrow(/401|unauthenticated/);
   });
 
@@ -396,8 +396,10 @@ describe('against a fake ledger door', () => {
     }) as typeof fetch;
 
     await door().postRecipe(capture());
-    await expect(createLedgerClient('http://ledger.test', DOOR_SECRET + 'x').balance(userAvailable(USER, 'USDT'))).rejects.toThrow();
-    const failure = await createLedgerClient('http://ledger.test', DOOR_SECRET + 'x')
+    await expect(
+      createLedgerClient('http://ledger.test', DOOR_SECRET + 'x', undefined).balance(userAvailable(USER, 'USDT')),
+    ).rejects.toThrow();
+    const failure = await createLedgerClient('http://ledger.test', DOOR_SECRET + 'x', undefined)
       .balance(userAvailable(USER, 'USDT'))
       .catch((e: Error) => e);
 
@@ -538,7 +540,7 @@ describe('getTx — the txById door', () => {
 });
 
 describe('receipt places — the published asset precision', () => {
-  const places = () => createReceiptAssetPlaces('http://ledger.test', SECRET);
+  const places = () => createReceiptAssetPlaces('http://ledger.test', SECRET, undefined);
   const row = (precision: unknown) => ({
     id: 'USDT',
     kind: 'crypto',

@@ -83,7 +83,7 @@ export interface ApprovalConsumer {
 export function createExecutionApprovalClient(
   baseUrl: string,
   internalSecret: string,
-  s2s?: { signer: ServiceSigner; mode: ServiceAuthMode },
+  s2s: { signer: ServiceSigner; mode: ServiceAuthMode } | undefined,
   timeoutMs?: number,
 ): ApprovalConsumer {
   return createIdentityApprovalClient({

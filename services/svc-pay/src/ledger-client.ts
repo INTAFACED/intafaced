@@ -32,7 +32,7 @@ export function payLedgerOver(book: MemoryLedgerBook): PayLedger {
 export function createLedgerClient(
   baseUrl: string,
   internalSecret: string,
-  s2s?: { signer: ServiceSigner; mode: ServiceAuthMode },
+  s2s: { signer: ServiceSigner; mode: ServiceAuthMode } | undefined,
 ): PayLedger {
   const shared: Pick<HttpLedgerOptions, 'baseUrl' | 'sign' | 'fetch'> = {
     baseUrl,
@@ -54,7 +54,7 @@ export function createLedgerClient(
 export function createReceiptAssetPlaces(
   baseUrl: string,
   internalSecret: string,
-  s2s?: { signer: ServiceSigner; mode: ServiceAuthMode },
+  s2s: { signer: ServiceSigner; mode: ServiceAuthMode } | undefined,
 ): ReceiptAssetPlaces {
   const call = createLedgerTransport({
     baseUrl,

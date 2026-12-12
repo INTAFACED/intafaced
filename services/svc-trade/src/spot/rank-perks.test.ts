@@ -26,7 +26,7 @@ describe('createRankPerksClient — body-bound GET', () => {
       }),
     );
 
-    await expect(createRankPerksClient('http://identity.example', SECRET).perksOf(USER)).resolves.toEqual(BASE_PERKS);
+    await expect(createRankPerksClient('http://identity.example', SECRET, undefined).perksOf(USER)).resolves.toEqual(BASE_PERKS);
 
     expect(method).toBe('GET');
     expect(requestBody).toBeUndefined();

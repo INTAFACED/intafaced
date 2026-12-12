@@ -15,6 +15,7 @@ describe('assertIdentitySessionPasskey', () => {
     const other = '99999999-9999-4999-8999-999999999999';
     await expect(
       assertIdentitySessionPasskey({
+        s2s: undefined,
         ...options,
         fetch: async () =>
           new Response(
@@ -30,6 +31,7 @@ describe('assertIdentitySessionPasskey', () => {
   it('tRPC envelope for the requested user with an honest passkey keeps the stream open', async () => {
     await expect(
       assertIdentitySessionPasskey({
+        s2s: undefined,
         ...options,
         fetch: async () =>
           new Response(
@@ -45,6 +47,7 @@ describe('assertIdentitySessionPasskey', () => {
   it('missing userId on the request refuses', async () => {
     await expect(
       assertIdentitySessionPasskey({
+        s2s: undefined,
         ...options,
         userId: '   ',
         fetch: async () =>

@@ -333,7 +333,7 @@ export const MATCHING_FETCH_MS = 5_000;
 export function createMatchingClient(
   baseUrl: string,
   internalSecret: string,
-  s2s?: { signer: ServiceSigner; mode: ServiceAuthMode },
+  s2s: { signer: ServiceSigner; mode: ServiceAuthMode } | undefined,
   options: { timeoutMs?: number } = {},
 ): MatchingClient {
   const url = baseUrl.replace(/\/$/, '');

@@ -7,9 +7,9 @@ describe('P2P ledger transport budget', () => {
   it.each([0, -1, Number.NaN, Number.POSITIVE_INFINITY, 0.5, 2_147_483_648, null as unknown as number, '15' as unknown as number])(
     'refuses invalid timeoutMs %s instead of disabling its deadline',
     (timeoutMs) => {
-      expect(() => createLedgerClient('http://fixture.invalid', 'synthetic-p2p-fixture-internal-secret', { timeoutMs })).toThrow(
-        RangeError,
-      );
+      expect(() =>
+        createLedgerClient('http://fixture.invalid', 'synthetic-p2p-fixture-internal-secret', { s2s: undefined, timeoutMs }),
+      ).toThrow(RangeError);
     },
   );
 });
@@ -31,7 +31,7 @@ it('accepts the actual published ACK fields without inventing transaction-ID or 
     ),
   );
   try {
-    const ledger = createLedgerClient('http://fixture.invalid', 'synthetic-p2p-fixture-internal-secret');
+    const ledger = createLedgerClient('http://fixture.invalid', 'synthetic-p2p-fixture-internal-secret', { s2s: undefined });
     await expect(ledger.postRecipe(lock())).resolves.toMatchObject({
       id: 'opaque-server-id',
       hash: 'opaque-server-hash',
@@ -103,7 +103,7 @@ describe('funds refusal is definitive only when the ledger body and the balance 
   ) => scripted((path) => (path === '/trpc/postRecipe' ? { status: 400, body } : balance));
 
   const run = () =>
-    createLedgerClient('http://ledger.test', SCRIPT_SECRET)
+    createLedgerClient('http://ledger.test', SCRIPT_SECRET, { s2s: undefined })
       .postRecipe(lock('100'))
       .catch((error: unknown) => error as Error);
 

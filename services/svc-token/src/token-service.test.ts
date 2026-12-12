@@ -2558,10 +2558,15 @@ describe('svc-token money PG-hard', () => {
 
     it('absorbs one lost response inside the client: the retry replays the same key and the mint lands once', async () => {
       const cap = amt('100');
-      const tight = new TokenService(sql, createLedgerClient('http://ledger.test', 'fixture-secret-for-token-recovery-test'), bus, {
-        ...options,
-        emission: { initialEpochReward: cap, halvingIntervalEpochs: 1000, maxSupply: cap },
-      });
+      const tight = new TokenService(
+        sql,
+        createLedgerClient('http://ledger.test', 'fixture-secret-for-token-recovery-test', undefined),
+        bus,
+        {
+          ...options,
+          emission: { initialEpochReward: cap, halvingIntervalEpochs: 1000, maxSupply: cap },
+        },
+      );
       const nativeFetch = globalThis.fetch;
       const keys: string[] = [];
       let requests = 0;
@@ -2591,10 +2596,15 @@ describe('svc-token money PG-hard', () => {
 
     it('recovers a mint when the ledger commits and the HTTP response is lost on every attempt', async () => {
       const cap = amt('100');
-      const tight = new TokenService(sql, createLedgerClient('http://ledger.test', 'fixture-secret-for-token-recovery-test'), bus, {
-        ...options,
-        emission: { initialEpochReward: cap, halvingIntervalEpochs: 1000, maxSupply: cap },
-      });
+      const tight = new TokenService(
+        sql,
+        createLedgerClient('http://ledger.test', 'fixture-secret-for-token-recovery-test', undefined),
+        bus,
+        {
+          ...options,
+          emission: { initialEpochReward: cap, halvingIntervalEpochs: 1000, maxSupply: cap },
+        },
+      );
       const nativeFetch = globalThis.fetch;
       let lostResponses = 3;
       globalThis.fetch = async (_input, init) => {
@@ -2625,10 +2635,15 @@ describe('svc-token money PG-hard', () => {
 
     it('keeps committed emission reserved when a later retry is rejected before ledger idempotency lookup', async () => {
       const cap = amt('100');
-      const tight = new TokenService(sql, createLedgerClient('http://ledger.test', 'fixture-secret-for-token-recovery-test'), bus, {
-        ...options,
-        emission: { initialEpochReward: cap, halvingIntervalEpochs: 1000, maxSupply: cap },
-      });
+      const tight = new TokenService(
+        sql,
+        createLedgerClient('http://ledger.test', 'fixture-secret-for-token-recovery-test', undefined),
+        bus,
+        {
+          ...options,
+          emission: { initialEpochReward: cap, halvingIntervalEpochs: 1000, maxSupply: cap },
+        },
+      );
       const nativeFetch = globalThis.fetch;
       let requestCount = 0;
       let unauthenticatedRetry = true;

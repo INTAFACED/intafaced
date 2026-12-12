@@ -29,7 +29,7 @@ describe('createOtcStakeSource — body-bound GET', () => {
       }),
     );
 
-    await expect(createOtcStakeSource('http://token.example', SECRET).stakeOf(USER)).resolves.toEqual(parseAmount('1000'));
+    await expect(createOtcStakeSource('http://token.example', SECRET, undefined).stakeOf(USER)).resolves.toEqual(parseAmount('1000'));
 
     expect(method).toBe('GET');
     expect(url).toBe(`http://token.example/internal/stake/${USER}`);

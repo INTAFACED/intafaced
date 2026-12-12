@@ -69,7 +69,7 @@ const UNREAD_PROFILES: ChatProfileSource = { profileOf: async () => null };
 export function createChatProfileClient(
   baseUrl: string,
   internalSecret: string,
-  s2s?: { signer: ServiceSigner; mode: ServiceAuthMode },
+  s2s: { signer: ServiceSigner; mode: ServiceAuthMode } | undefined,
 ): ChatProfileSource {
   if (!internalSecret) return UNREAD_PROFILES;
   const url = baseUrl.replace(/\/$/, '');

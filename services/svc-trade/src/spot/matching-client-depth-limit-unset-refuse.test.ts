@@ -18,7 +18,7 @@ describe('MatchingClient depth limit refuse-closed', () => {
         return new Response('not found', { status: 404 });
       }),
     );
-    const client = createMatchingClient('http://matching:4005', SECRET);
+    const client = createMatchingClient('http://matching:4005', SECRET, undefined);
     await expect(client.depth(MARKET, 1)).rejects.toBeInstanceOf(MatchingNoBookError);
     expect(calls[0]).toContain('limit=1');
   });

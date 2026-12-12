@@ -59,7 +59,7 @@ function unavailable(): SupportError {
 export function createIdentityWithdrawalFreezeClient(
   baseUrl: string,
   internalSecret: string,
-  s2s?: { signer: ServiceSigner; mode: ServiceAuthMode },
+  s2s: { signer: ServiceSigner; mode: ServiceAuthMode } | undefined,
 ): IdentityWithdrawalFreeze | null {
   if (!baseUrl || !identitySecretSet(internalSecret)) return null;
   const target = new URL(`${baseUrl.replace(/\/$/, '')}${SUPPORT_WITHDRAWAL_FREEZE_PATH}`);

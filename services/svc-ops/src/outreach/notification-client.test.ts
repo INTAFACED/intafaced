@@ -44,7 +44,12 @@ describe('bounded exact-body guest ingress', () => {
     const address = server.address();
     if (!address || typeof address === 'string') throw new Error('fixture address missing');
     try {
-      const client = createOutreachNotificationClient({ notifyUrl: `http://127.0.0.1:${address.port}`, secret, timeoutMs: 20_000 });
+      const client = createOutreachNotificationClient({
+        s2s: undefined,
+        notifyUrl: `http://127.0.0.1:${address.port}`,
+        secret,
+        timeoutMs: 20_000,
+      });
       const sent = client.send(input);
       const starvedUntil = Date.now() + 3_500;
       while (Date.now() < starvedUntil);

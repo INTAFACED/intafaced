@@ -90,7 +90,7 @@ const SUPPORT_ORDER_READ_PATH = '/internal/orders/';
 export function createTicketOrderClient(
   baseUrl: string,
   internalSecret: string,
-  s2s?: { signer: ServiceSigner; mode: ServiceAuthMode },
+  s2s: { signer: ServiceSigner; mode: ServiceAuthMode } | undefined,
 ): TicketOrderSource {
   if (!identitySecretSet(internalSecret)) return new DarkTicketOrderSource();
 

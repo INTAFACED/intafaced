@@ -34,7 +34,7 @@ describe('payment ledger receipt identity', () => {
         }),
       );
     };
-    const ledger = createLedgerClient('http://ledger.test', 'fixture-internal-service-secret-32-chars');
+    const ledger = createLedgerClient('http://ledger.test', 'fixture-internal-service-secret-32-chars', undefined);
     const ack = await postPayRecipe(ledger, call);
     expect(ack.entries).toHaveLength(0);
     expect(wire).toEqual(call);

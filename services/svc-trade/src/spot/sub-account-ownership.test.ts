@@ -31,7 +31,7 @@ describe('createSubAccountOwnershipClient — body-bound GET', () => {
       }),
     );
 
-    await expect(createSubAccountOwnershipClient('http://identity.example', SECRET).get(SUB)).resolves.toEqual(row);
+    await expect(createSubAccountOwnershipClient('http://identity.example', SECRET, undefined).get(SUB)).resolves.toEqual(row);
 
     expect(method).toBe('GET');
     expect(url).toBe(`http://identity.example/internal/sub-accounts/${SUB}`);

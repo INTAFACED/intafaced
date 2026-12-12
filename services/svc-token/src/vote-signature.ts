@@ -35,7 +35,7 @@ export function createIdentityVoteSignatures(
   baseUrl: string,
   internalSecret: string,
   fetchFn: typeof globalThis.fetch = globalThis.fetch,
-  s2s?: { signer: ServiceSigner; mode: ServiceAuthMode },
+  s2s: { signer: ServiceSigner; mode: ServiceAuthMode } | undefined,
 ): VoteSignaturePort {
   const target = `${baseUrl.replace(/\/+$/, '')}${WALLET_SIGNATURE_VERIFY_PATH}`;
   const sign = serviceCallSigner({ service: 'svc-token', audience: 'svc-identity', legacySecret: internalSecret, s2s });

@@ -68,7 +68,7 @@ export class AccountFreezeUnavailable extends Error {}
 export function createIdentityFreezeRead(
   baseUrl: string,
   internalSecret: string,
-  s2s?: { signer: ServiceSigner; mode: ServiceAuthMode },
+  s2s: { signer: ServiceSigner; mode: ServiceAuthMode } | undefined,
   fetchFn: typeof globalThis.fetch = globalThis.fetch,
 ): AccountFreezeRead {
   const base = baseUrl.replace(/\/+$/, '');

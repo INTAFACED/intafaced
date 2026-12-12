@@ -83,7 +83,7 @@ export interface LoadSessionPasskeyOptions {
   readonly userId: string;
   readonly identityOwnershipSecret: string;
   readonly fetch?: typeof globalThis.fetch;
-  readonly s2s?: { signer: ServiceSigner; mode: ServiceAuthMode };
+  readonly s2s: { signer: ServiceSigner; mode: ServiceAuthMode } | undefined;
 }
 
 export async function assertIdentitySessionPasskey(options: LoadSessionPasskeyOptions): Promise<void> {
