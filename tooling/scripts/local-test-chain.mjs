@@ -25,7 +25,7 @@ const PQ_MADE_SELECTOR = '0x64909623';
 const PQ_RELAY_MAX_CHARS = 24_000;
 const RELAY_SWAP_SELECTOR = '0xff292559';
 export const SECOND_CHAIN_ID = 31337;
-const SECOND_CHAIN_PORTS = { gate: CHAIN_PORTS.secondGate, anvil: CHAIN_PORTS.secondAnvil };
+export const SECOND_CHAIN_PORTS = { gate: CHAIN_PORTS.secondGate, anvil: CHAIN_PORTS.secondAnvil };
 export const SECOND_GATE_URL = `http://${HOST}:${SECOND_CHAIN_PORTS.gate}`;
 
 export const BRIDGE_TOKEN = '0x000000000000000000000000000000000000b41d';

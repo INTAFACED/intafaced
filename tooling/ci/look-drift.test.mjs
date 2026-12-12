@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { judgeFile, judgeLine } from './look-drift.mjs';
+import { blockSides, judgeFile, judgeLine } from './look-drift.mjs';
 
 function counter() {
   const eq = (got, want, m) => {
@@ -11,6 +11,7 @@ function counter() {
   return eq;
 }
 const css = (l) => judgeLine(l, 'css');
+const ts = (l) => judgeLine(l, 'ts');
 
 test('judgeLine: CSS colours, sizes and sides', () => {
   const eq = counter();
@@ -51,6 +52,67 @@ test('judgeLine: CSS colours, sizes and sides', () => {
   eq(css('#add,'), [], 'a selector list line');
   eq(css('    #0a0a0a 3%, #ececec 20%,'), ['raw colour'], 'a gradient carried over a line');
   assert.equal(eq.count, 36, 'every case ran');
+});
+
+test('judgeLine: TS and TSX colours, sizes and sides', () => {
+  const eq = counter();
+  eq(ts(`  <div style={{ color: '#3f7dff' }} />`), ['raw colour'], 'inline hex');
+  eq(ts(`  <a href="#add">Add</a>`), [], 'a fragment link is not a colour');
+  eq(ts(`  const accent = '#3f7dff';`), ['raw colour'], 'a bare hex string');
+  eq(ts(`  const glow = 'drop-shadow(0 0 4px #3f7dff)';`), ['raw colour', 'pixel size'], 'hex inside a style string');
+  eq(ts(`  const id = '#deadbeef-row';`), [], 'a hex-like id with a suffix');
+  eq(ts(`  <div className="bg-red-500 text-white" />`), ['raw colour'], 'tailwind palette');
+  eq(ts(`  <div className="bg-[#123456]" />`), ['raw colour'], 'tailwind arbitrary colour');
+  eq(ts(`  <div className="bg-[var(--lit-solid-bg)] text-[color:var(--lit-text-1)]" />`), [], 'tailwind with tokens');
+  eq(ts(`  <div className="w-[12px]" />`), ['pixel size'], 'tailwind arbitrary px');
+  eq(ts(`  <div style={{ width: '12px' }} />`), ['pixel size'], 'style px');
+  eq(ts(`  <div className="ml-2 pr-4" />`), ['physical side'], 'tailwind ml/pr');
+  eq(ts(`  <div className={cn('text-right', x)} />`), ['physical side'], 'tailwind text-right in cn');
+  eq(ts(`  <div className="ms-2 pe-4 text-end start-0 border-s rounded-ss" />`), [], 'tailwind logical');
+  eq(ts(`  <div style={{ marginLeft: 4 }} />`), ['physical side'], 'style marginLeft');
+  eq(ts(`  const rect = { left: 0, right: 10 };`), [], 'geometry objects are not judged');
+  eq(ts(`  const mode = 'left';`), [], 'a word is not a class');
+  eq(ts(`  <Icon className="size-4" aria-label="Move left" />`), [], 'words in labels');
+  eq(ts(`  // was ml-2 and #fff`), [], 'comment ignored');
+  eq(ts(`   * A handle like "#A1B2C3D4" a person can quote.`), [], 'doc comment ignored');
+  eq(ts(`  <li className="tb-mode min-[1000px]:hidden">`), [], 'a breakpoint variant is a query');
+  eq(ts(`  const url = 'https://x.test/#abc';`), [], 'url fragment');
+  eq(ts(`  const title = 'Order #123 is on its way';`), [], 'a number sign in copy');
+  eq(ts(`  <aside className="left-rail" />`), [], 'a class named left-rail');
+  eq(ts(`  <aside className="left-0 right-1/2 ml-auto pl-[var(--lit-gap)]" />`), ['physical side'], 'tailwind side values');
+  eq(ts(`  <Link to="/x" style={{ color: '#ff0000' }}>`), ['raw colour'], 'a link on the line does not hide a colour');
+  eq(ts(`  const g = { from: '#fff', to: '#000' };`), ['raw colour'], 'a gradient object');
+  eq(ts(`  <div style={{ marginTop: '-8px' }} />`), ['pixel size'], 'negative px string');
+  eq(ts(`  const wide = window.matchMedia('(min-width: 768px)');`), [], 'a media query string');
+  eq(ts(`  const s = 'margin-left: 4px';`), ['pixel size', 'physical side'], 'CSS inside a string');
+  assert.equal(eq.count, 29, 'every case ran');
+});
+
+test('judgeLine: top and bottom sides in the new look only', () => {
+  const eq = counter();
+  const litCss = (l) => judgeLine(l, 'css', { query: 0 }, { newLook: true });
+  const litTs = (l) => judgeLine(l, 'ts', { query: 0 }, { newLook: true });
+  eq(css('  margin-top: var(--lit-gap);'), [], 'a top side passes in an old room');
+  eq(litCss('  margin-top: var(--lit-gap);'), ['top or bottom side'], 'margin-top in the new look');
+  eq(litCss('  padding-bottom: 0;'), ['top or bottom side'], 'padding-bottom');
+  eq(litCss('  border-top: 1px solid var(--lit-line);'), ['top or bottom side'], 'border-top');
+  eq(litCss('  position: sticky; top: 0;'), ['top or bottom side'], 'top:');
+  eq(litCss('  border-top-left-radius: var(--lit-r);'), ['physical side'], 'a corner is one finding, not two');
+  eq(litCss('  margin-block-start: var(--lit-gap); inset-block-end: 0;'), [], 'block sides pass');
+  eq(litCss('  vertical-align: top; background-position: bottom;'), [], 'top as a value is not a side');
+  eq(litCss('  --lit-gap-top: 1rem;'), [], 'a custom property name is not a side');
+  eq(litTs(`  <div className="mt-2 pb-4 border-b" />`), ['top or bottom side'], 'tailwind mt/pb/border-b');
+  eq(litTs(`  <div className="mbs-2 pbe-4 inset-bs-0 border-be rounded-ss" />`), [], 'tailwind block logical');
+  eq(litTs(`  <div style={{ marginTop: 4 }} />`), ['top or bottom side'], 'style marginTop');
+  eq(litTs(`  const rect = { top: 0, bottom: 10 };`), [], 'geometry objects are not judged');
+  eq(litTs(`  <p className="top-note" />`), [], 'a class named top-note');
+  eq(litCss('  border-bottom-color: var(--lit-line); border-top-width: 1px;'), ['top or bottom side'], 'border longhands');
+  eq(litTs(`  const s = 'border-top-left-radius: 1rem';`), [], 'a corner in a string is not a block side');
+  eq(litTs(`  <div className="mt-(--lit-gap) top-(--lit-gap)" />`), ['top or bottom side'], 'tailwind variable values');
+  eq(litTs(`  const { marginTop } = getComputedStyle(el);`), [], 'a measurement read is not a style');
+  eq(litTs(`  el.style.marginTop = '0';`), ['top or bottom side'], 'a style write');
+  eq(ts(`  <div className="mt-2" />`), [], 'tailwind mt passes in an old room');
+  assert.equal(eq.count, 20, 'every case ran');
 });
 
 test('judgeFile: scope, changed lines and what is not judged', () => {
@@ -121,6 +183,22 @@ test('judgeFile: scope, changed lines and what is not judged', () => {
     'allowed lines listed',
   );
   assert.equal(eq.count, 29, 'every case ran');
+});
+
+test('judgeFile and blockSides: migrated rooms', () => {
+  const eq = counter();
+  const rooms = new Set(['apps/customer/src/features/home']);
+  const b = (path, text) => judgeFile(path, text, null, rooms).findings.map((x) => x.rule);
+  eq(b('apps/customer/src/features/home/screen/home.css', '.h { margin-top: 0; }'), ['top or bottom side'], 'a migrated room');
+  eq(b('apps/customer/src/features/money/screen/money.css', '.m { margin-top: 0; }'), [], 'a room not migrated');
+  eq(b('packages/ui/src/lit/components/key.css', '.k { padding-bottom: 0; }'), ['top or bottom side'], 'the lit kit');
+  eq(
+    b('apps/customer/src/app/App.tsx', "import { X } from '@intafaced/ui/lit';\nconst s = { marginTop: 4 };"),
+    [],
+    'the app shell is old look',
+  );
+  eq(blockSides('apps/customer/src/app/App.tsx', rooms), false, 'the app shell is not a room');
+  assert.equal(eq.count, 5, 'every case ran');
 });
 
 test('judgeFile: rule 5, a room never restyles a kit part (issue 12064)', () => {

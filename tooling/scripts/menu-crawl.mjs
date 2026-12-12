@@ -2,7 +2,7 @@ export const MENU_REACH = 'menu reach';
 
 const NOT_A_PAGE = /^\/(?:api|trpc|assets|static)\/|\.(?:pdf|csv|json|png|jpe?g|svg|zip|txt|xml)$|(?:^|\/)(?:logout|sign-?out)(?:\/|$)/i;
 
-function linkPath(href, origin) {
+export function linkPath(href, origin) {
   if (!href || /^(?:mailto|tel|javascript|data|blob):/i.test(href)) return null;
   let url;
   try {

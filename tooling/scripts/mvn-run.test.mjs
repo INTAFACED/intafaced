@@ -144,3 +144,26 @@ test('#9531: every package Maven runs for restores its Maven repository, saved o
     assert.deepEqual(mavenRepoCacheProblems(ACTION, CI, dir), []);
   }
 });
+
+test('planted: an uncached repository, a kept failure record, a key off the pom or a save without its tests is caught', () => {
+  const dir = 'packages/sbe-codec';
+  const problems = (action, ci = CI) => mavenRepoCacheProblems(action, ci, dir).join('; ');
+  assert.match(problems(ACTION.replaceAll(`${dir}/.tools/m2\n`, `${dir}/.tools/other\n`)), /restores no/);
+  assert.match(problems(ACTION, CI.replaceAll(`${dir}/.tools/m2\n`, `${dir}/.tools/other\n`)), /saves no/);
+  assert.match(problems(ACTION.replace(`!${dir}/.tools/m2/**/*.lastUpdated`, `${dir}/.tools/m2/x`)), /lastUpdated is not excluded/);
+  assert.match(problems(ACTION.replace(`hashFiles('${dir}/pom.xml')`, 'github.sha')), /not its pom.xml/);
+  assert.match(problems(ACTION, CI.replace(`hashFiles('${dir}/pom.xml')`, 'github.sha')), /another path or key/);
+  assert.match(
+    problems(ACTION, CI.replace(`hashFiles('${dir}/target/surefire-reports/TEST-*.xml') != ''`, 'true')),
+    /did not run its Maven tests/,
+  );
+  assert.match(
+    problems(
+      ACTION.replace(
+        "Restore sbe-codec's Maven repository\n      uses: actions/cache/restore@",
+        "Restore sbe-codec's Maven repository\n      uses: actions/cache@",
+      ),
+    ),
+    /restores no/,
+  );
+});

@@ -1,10 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { mkdtempSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, writeFileSync, readFileSync, existsSync, chmodSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { carriedVerdict } from './ci-review.mjs';
+import { carriedVerdict, writeCarried, readVerdicts, CARRY_HEADS } from './ci-review.mjs';
 
 const PR = 41;
 
@@ -65,6 +65,135 @@ const io = (s, jobsByRun) => ({
   diffOf: s.diffOf,
   baseAtOf: async () => Date.parse('2026-11-22T08:00:00Z'),
   briefsAt: Date.parse('2026-11-22T07:00:00Z'),
+});
+const carry = async (s, runs, jobsByRun) => carriedVerdict({ ...io(s, jobsByRun), runs, diff: await s.diffOf(s.head) });
+
+test('the same patch over a main that touched other files carries the earlier PASS', async () => {
+  const s = scene({ 'b.txt': 'b\nmoved on main\n' });
+  const got = await carry(s, [run(1, s.first, '2026-11-22T10:00:00Z')], { 1: [job(s.first, 'success')] });
+  assert.deepEqual(got, { from: s.first.toLowerCase(), review: 'PASS', tests: 'PASS' });
+  const dir = mkdtempSync(join(tmpdir(), 'ci-review-carry-out-'));
+  writeCarried(dir, { head: s.head, carried: got });
+  assert.ok(existsSync(join(dir, 'skip-reviewer')) && existsSync(join(dir, 'tests', 'skip-judge')), 'the reviewer is not called');
+  assert.equal(readVerdicts(dir).ok, true);
+  assert.equal(JSON.parse(readFileSync(join(dir, 'verdict.json'), 'utf8')).verdict, 'PASS');
+  assert.equal(JSON.parse(readFileSync(join(dir, 'tests', 'verdict.json'), 'utf8')).verdict, 'PASS');
+});
+
+test('the same patch over a main that touched a patched file is reviewed afresh', async () => {
+  const s = scene({ 'a.txt': `line 0 changed on main\n${LINES.slice(1).join('\n')}\n` });
+  assert.equal(
+    s
+      .git('diff', `${s.base}...${s.first}`)
+      .split('\n')
+      .filter((l) => /^[+-][^+-]/.test(l))
+      .join(),
+    s
+      .git('diff', `${s.base}...${s.head}`)
+      .split('\n')
+      .filter((l) => /^[+-][^+-]/.test(l))
+      .join(),
+    'the same changed lines',
+  );
+  const got = await carry(s, [run(1, s.first, '2026-11-22T10:00:00Z')], { 1: [job(s.first, 'success')] });
+  assert.equal(got, null);
+});
+
+test('a review FAIL of a patch citing a project-state decision PR is not carried: the decision may have merged since', async () => {
+  const cites = { 'a.txt': PATCHED.replace('fixed', 'fixed (project-state decision PR #3989)') };
+  const s = scene({ 'b.txt': 'b\nmoved on main\n' }, cites);
+  const runs = [run(1, s.first, '2026-11-22T10:00:00Z')];
+  assert.equal(await carry(s, runs, { 1: [job(s.first, 'failure', 'success')] }), null);
+  assert.deepEqual(await carry(s, runs, { 1: [job(s.first, 'success')] }), { from: s.first.toLowerCase(), review: 'PASS', tests: 'PASS' });
+  assert.deepEqual(await carry(s, runs, { 1: [job(s.first, 'success', 'failure')] }), {
+    from: s.first.toLowerCase(),
+    review: 'PASS',
+    tests: 'FAIL',
+  });
+});
+
+test('a changed patch is reviewed afresh, even by whitespace alone', async () => {
+  const s = scene({ 'b.txt': 'b\nmoved on main\n' });
+  s.commit({ 'a.txt': PATCHED.replace('fixed', 'fixed ') }, 'a trailing space');
+  const head = s.git('rev-parse', 'HEAD');
+  const got = await carriedVerdict({
+    ...io({ ...s, head }, { 1: [job(s.first, 'success')] }),
+    runs: [run(1, s.first, '2026-11-22T10:00:00Z')],
+    diff: await s.diffOf(head),
+  });
+  assert.equal(got, null);
+});
+
+test('an earlier FAIL on the same patch stands, in either part, even after a later attempt passed', async () => {
+  const s = scene({ 'b.txt': 'b\nmoved on main\n' });
+  const runs = [{ ...run(1, s.first, '2026-11-22T10:00:00Z'), run_attempt: 2 }];
+  const failThenPass = { attempts: async () => [[job(s.first, 'failure', 'success')], [job(s.first, 'success')]] };
+  const got = await carriedVerdict({ ...io(s, {}), ...failThenPass, runs, diff: await s.diffOf(s.head) });
+  assert.deepEqual(got, { from: s.first.toLowerCase(), review: 'FAIL', tests: 'PASS' });
+  const testsFail = await carry(s, [run(1, s.first, '2026-11-22T10:00:00Z')], { 1: [job(s.first, 'success', 'failure')] });
+  assert.deepEqual(testsFail, { from: s.first.toLowerCase(), review: 'PASS', tests: 'FAIL' });
+  const dir = mkdtempSync(join(tmpdir(), 'ci-review-carry-out-'));
+  writeCarried(dir, { head: s.head, carried: got });
+  const v = JSON.parse(readFileSync(join(dir, 'verdict.json'), 'utf8'));
+  assert.equal(v.verdict, 'FAIL');
+  assert.match(v.findings[0], /^the CI review FAILed on [0-9a-f]{40}/, 'a blocking finding, never a note');
+});
+
+test('a head with no verdict, another pull request, or a run outside the workflow carries nothing', async () => {
+  const s = scene({ 'b.txt': 'b\nmoved on main\n' });
+  const at = '2026-11-22T10:00:00Z';
+  const down = { ...job(s.first, 'skipped', 'skipped'), conclusion: 'success' };
+  assert.equal(await carry(s, [run(1, s.first, at)], { 1: [down] }), null, 'judge down');
+  assert.equal(
+    await carry(s, [{ ...run(1, s.first, at), pull_requests: [{ number: PR + 1, base: { ref: 'main' } }] }], {
+      1: [job(s.first, 'success')],
+    }),
+    null,
+  );
+  assert.equal(await carry(s, [{ ...run(1, s.first, at), event: 'pull_request' }], { 1: [job(s.first, 'success')] }), null);
+  assert.equal(await carry(s, [run(1, s.head, at)], { 1: [job(s.head, 'success')] }), null, 'its own head is the seal’s, not a carry');
+});
+
+test('a FAIL on any matching head stands over a PASS on another, and only the newest CARRY_HEADS heads are read', async () => {
+  const s = scene({ 'b.txt': 'b\nmoved on main\n' });
+  const twin = s.git('commit-tree', `${s.first}^{tree}`, '-p', s.first, '-m', 'empty');
+  const runs = [run(1, s.first, '2026-11-22T09:00:00Z'), run(2, twin, '2026-11-22T10:00:00Z')];
+  assert.equal((await carry(s, runs, { 1: [job(s.first, 'success')], 2: [job(twin, 'failure')] })).review, 'FAIL');
+  const older = await carry(s, runs, { 1: [job(s.first, 'failure')], 2: [job(twin, 'success')] });
+  assert.deepEqual(older, { from: s.first.toLowerCase(), review: 'FAIL', tests: 'FAIL' }, 'a newer PASS never clears an older FAIL');
+  const again = twin;
+  const many = Array.from({ length: CARRY_HEADS }, (_, i) => run(10 + i, again.replace(/.$/, String(i)), `2026-11-22T11:0${i}:00Z`));
+  assert.equal(await carry(s, [...many, run(1, s.first, '2026-11-22T09:00:00Z')], { 1: [job(s.first, 'success')] }), null);
+});
+
+test('a mode change names no blob, so main editing that file can not be seen in the diff: nothing is carried', async () => {
+  const r = repo();
+  r.commit({ 'run.sh': 'echo a\n', 'b.txt': 'b\n' }, 'base');
+  r.git('switch', '-q', '-c', 'pr');
+  chmodSync(join(r.dir, 'run.sh'), 0o755);
+  r.git('add', 'run.sh');
+  r.git('commit', '-q', '-m', 'executable');
+  const first = r.git('rev-parse', 'HEAD');
+  r.git('switch', '-q', 'main');
+  const base = r.commit({ 'run.sh': 'echo changed on main\n' }, 'main edits the script');
+  r.git('switch', '-q', 'pr');
+  r.git('merge', '-q', '--no-edit', 'main');
+  const head = r.git('rev-parse', 'HEAD');
+  const diffOf = async (sha) => r.git('diff', `${base}...${sha}`);
+  assert.equal(await diffOf(first), await diffOf(head), 'git gives the same bytes: the planted fault is real');
+  const s = { head, base, first, diffOf };
+  assert.equal(await carry(s, [run(1, first, '2026-11-22T10:00:00Z')], { 1: [job(first, 'success')] }), null);
+});
+
+test('an earlier head whose merge base reached main after it was reviewed carries nothing', async () => {
+  const s = scene({ 'b.txt': 'b\nmoved on main\n' });
+  const got = await carriedVerdict({
+    ...io(s, { 1: [job(s.first, 'success')] }),
+    baseAtOf: async () => Date.parse('2026-11-22T11:00:00Z'),
+    runs: [run(1, s.first, '2026-11-22T10:00:00Z')],
+    diff: await s.diffOf(s.head),
+  });
+  assert.equal(got, null);
 });
 
 test('a brief changed on main since the earlier review carries nothing, so a FAIL a new owner entry answers is reviewed again', async () => {

@@ -15,14 +15,14 @@ export const STEPS = Object.freeze({
 });
 export const DEFAULT_STEPS = Object.freeze(Object.keys(STEPS));
 
-class GuardError extends Error {
+export class GuardError extends Error {
   constructor(message) {
     super(message);
     this.name = 'GuardError';
   }
 }
 
-function assertTesterBuild(env) {
+export function assertTesterBuild(env) {
   if (env.NODE_ENV === 'production')
     throw new GuardError('refusing: NODE_ENV is "production". The tester seed runs on dev or test builds only.');
   if (env.APP_ENV !== 'dev' && env.APP_ENV !== 'test') {
@@ -42,7 +42,7 @@ function takeOption(args, flag, what) {
   return value;
 }
 
-function parseArgs(argv) {
+export function parseArgs(argv) {
   const args = [...argv];
   const state = takeOption(args, '--state', 'a directory');
   const noticeMinutes = takeOption(args, '--notice-minutes', 'a number of minutes');

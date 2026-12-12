@@ -34,7 +34,7 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 const TIER_KINDS = ['open', 'priced', 'blank', 'capped'];
 
-function pricingArgs(argv) {
+export function pricingArgs(argv) {
   const [merchantId, ...rest] = argv;
   if (!UUID.test(String(merchantId ?? ''))) return null;
   let tier = null;
@@ -47,19 +47,19 @@ function pricingArgs(argv) {
   return tier ? { merchantId: merchantId.toLowerCase(), tier, payoutNotCharged } : null;
 }
 
-const JOURNEY_PRICING_RULE = MERCHANT_TIER_PRICING_RULE;
+export const JOURNEY_PRICING_RULE = MERCHANT_TIER_PRICING_RULE;
 
-const JOURNEY_CAPPED_DAILY_PAYOUT = '1';
+export const JOURNEY_CAPPED_DAILY_PAYOUT = '1';
 
-const JOURNEY_OPEN_ASSETS = ['USDT', 'USDC', 'USD', 'EUR'];
+export const JOURNEY_OPEN_ASSETS = ['USDT', 'USDC', 'USD', 'EUR'];
 
-const journeyIntakeCaps = (assetCode) => [
+export const journeyIntakeCaps = (assetCode) => [
   { kind: 'per_payment', assetCode, limit: '1000' },
   { kind: 'daily_intake', assetCode, limit: '10000' },
   { kind: 'monthly_intake', assetCode, limit: '100000' },
 ];
 
-function journeyPricingRules(kind) {
+export function journeyPricingRules(kind) {
   if (kind === 'open') return JOURNEY_OPEN_ASSETS.map((assetCode) => ({ ...JOURNEY_PRICING_RULE, assetCode }));
   return kind === 'priced' ? [JOURNEY_PRICING_RULE] : [];
 }
@@ -131,15 +131,15 @@ export function planPricingLayer({ live, wanted }) {
   return same ? { kind: 'exists', version: expectedVersion } : { kind: 'set', expectedVersion };
 }
 
-function planMove({ profile, tierId }) {
+export function planMove({ profile, tierId }) {
   if (profile?.tierId === tierId) return { kind: 'exists', version: String(profile.version ?? '0') };
   return { kind: 'move', expectedVersion: String(profile?.version ?? '0') };
 }
 
-const tierUpsertRequestId = (tier, expectedVersion) =>
+export const tierUpsertRequestId = (tier, expectedVersion) =>
   populateUuid(`journey-tier-upsert-${tier.id}-v${expectedVersion}-${tier.payoutFee?.kind ?? 'none'}`);
-const tierLayerRequestId = (tierId, expectedVersion) => populateUuid(`journey-tier-layer-${tierId}-v${expectedVersion}`);
-const tierMoveRequestId = (merchantId, tierId, expectedVersion) =>
+export const tierLayerRequestId = (tierId, expectedVersion) => populateUuid(`journey-tier-layer-${tierId}-v${expectedVersion}`);
+export const tierMoveRequestId = (merchantId, tierId, expectedVersion) =>
   populateUuid(`journey-tier-move-${merchantId}-${tierId}-v${expectedVersion}`);
 
 async function founderPair(ctx) {
