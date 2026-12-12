@@ -422,12 +422,21 @@ export const publicRooms = areaRooms('public', publicCopy, [
     inPlace: true,
   },
   { path: '/developers/status', title: 'Service status', description: 'Components, incidents and maintenance', area: 'public' },
-  { path: '/developers/changelog', title: 'Changelog', description: 'What changed in the developer interfaces', area: 'public' },
+  {
+    path: '/developers/changelog',
+    title: 'Changelog',
+    description: 'What changed in the developer interfaces',
+    area: 'public',
+    alias: '/developers?at=changelog',
+    inPlace: true,
+  },
   {
     path: '/developers/changelog/upcoming',
     title: 'Upcoming breaking changes',
     description: 'Breaking changes and retired endpoints',
     area: 'public',
+    alias: '/developers?at=upcoming',
+    inPlace: true,
   },
   {
     path: '/developers/errors/auth',

@@ -108,7 +108,7 @@ test(`${J} #2 reads the error format and the changelog: each code with its sever
   await page.goto('/login');
   await page.getByLabel('Language').selectOption('es');
   await page.goto('/developers/changelog');
-  await expect(page.getByRole('heading', { name: 'Registro de cambios', level: 1 })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Registro de cambios', level: 2 })).toBeVisible();
   const inSpanish = page.locator('article').filter({ has: page.getByRole('heading', { name: es.title, exact: true }) });
   await expect(inSpanish).toHaveCount(1);
   await expect(inSpanish).toHaveAttribute('lang', 'es');
@@ -126,7 +126,7 @@ test(`${J} #2 reads the error format and the changelog: each code with its sever
   await page.goto('/login');
   await page.getByLabel('Idioma').selectOption('en');
   await page.goto('/developers/changelog');
-  await expect(page.getByRole('heading', { name: 'Changelog', level: 1 })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Changelog', level: 2 })).toBeVisible();
   const inEnglish = page.locator('article').filter({ has: page.getByRole('heading', { name: translated.title, exact: true }) });
   await expect(inEnglish).toHaveAttribute('lang', 'en');
   await expect(inEnglish).toContainText(translated.body);
