@@ -23,7 +23,7 @@ import { AppRead } from './agents-room/app-parts';
 import { readTicketFiles } from './support-calls';
 import { categoryLabel } from './support-category';
 import { deskCopy } from './support-desk-copy';
-import { canReply, supportNewHref, SUPPORT_TICKETS_HREF, ticketReference } from './support-desk';
+import { canReply, supportNewHref, SUPPORT_TICKETS_HREF } from './support-desk';
 import type { Ticket } from './support-schemas';
 import { whenWords } from './support-when';
 import { SupportReadAccess } from './SupportReadAccess';
@@ -33,6 +33,7 @@ import {
   MyRequestsPanel,
   NoRequestsYet,
   RequestDetails,
+  RequestReference,
   RequestStatusWord,
   solvedArticleHref,
   typeWords,
@@ -245,7 +246,10 @@ function RequestHead({ ticket, type }: { ticket: Ticket; type: string | null }) 
       </div>
       <p className="app-reqhead__meta">
         <span>
-          {copy.t('reference')} <b lang="zxx">{ticketReference(ticket.id)}</b>
+          {copy.t('reference')}{' '}
+          <b>
+            <RequestReference id={ticket.id} />
+          </b>
         </span>
         {type && (
           <span>

@@ -3,7 +3,7 @@ import { Door, Fail, FileChip, Icon, PersonMark, StatusWord, type IconName } fro
 import type { SupportAttachment } from '@intafaced/contracts/support-attachments';
 import type { SupportComment, SupportTicketEvent } from '@intafaced/contracts/support';
 import type { SupportMyLinkedRecord } from '@intafaced/contracts/support-customer-procedures';
-import { usePreferences } from '../../shared/preferences';
+import { usePreferences, type Preferences } from '../../shared/preferences';
 import { dayIn } from '../../shared/time';
 import { marketCoin, marketName, num } from '../../data';
 import { useApi } from '../session';
@@ -98,6 +98,9 @@ function SentFile({ file }: { file: SupportAttachment }) {
   );
 }
 
+const timeBeside = (at: string, before: string, zone: Preferences['timeZone']): string =>
+  dayIn(at, zone) === dayIn(before, zone) ? clockOf(at, zone) : whenWords(at, zone);
+
 const RECORD_ICON = { deposit: 'deposit', withdrawal: 'withdraw', order: 'trade' } as const satisfies Record<string, IconName>;
 const RECORD_NAME = { deposit: 'recordDeposit', withdrawal: 'recordWithdrawal', order: 'recordOrder' } as const;
 const RECORD_STATE = {
@@ -109,7 +112,7 @@ const RECORD_STATE = {
   unknown: 'recordUnknown',
 } as const;
 
-function LinkedRecord({ record, article }: { record: SupportMyLinkedRecord; article: string | null }) {
+function LinkedRecord({ record, article, openedAt }: { record: SupportMyLinkedRecord; article: string | null; openedAt: string }) {
   const copy = deskCopy.useCopy();
   const { timeZone } = usePreferences();
   const { facts, kind } = record;
@@ -128,7 +131,10 @@ function LinkedRecord({ record, article }: { record: SupportMyLinkedRecord; arti
         </span>
         <span>
           {facts
-            ? [`${num.coin(facts.amount)} ${order ? marketCoin(facts.asset) : facts.asset}`, facts.at && whenWords(facts.at, timeZone)]
+            ? [
+                `${num.coin(facts.amount)} ${order ? marketCoin(facts.asset) : facts.asset}`,
+                facts.at && timeBeside(facts.at, openedAt, timeZone),
+              ]
                 .filter(Boolean)
                 .join(' · ')
             : copy.t('recordUnread')}
@@ -171,11 +177,10 @@ export function SupportThread({
   return (
     <ul className="app-thread" aria-label={copy.t('conversation')}>
       {records.map((record) => (
-        <LinkedRecord key={`${record.kind}:${record.recordId}`} record={record} article={article} />
+        <LinkedRecord key={`${record.kind}:${record.recordId}`} record={record} article={article} openedAt={ticket.createdAt} />
       ))}
       {entries.map((entry, index) => {
-        const sameDay = dayIn(entry.at, timeZone) === dayIn(entries[index - 1]?.at ?? ticket.createdAt, timeZone);
-        const time = sameDay ? clockOf(entry.at, timeZone) : whenWords(entry.at, timeZone);
+        const time = timeBeside(entry.at, entries[index - 1]?.at ?? ticket.createdAt, timeZone);
         if (entry.kind === 'noted')
           return (
             <li key={entry.key} className="app-sysline">
@@ -197,9 +202,11 @@ export function SupportThread({
               </span>
             </span>
             {entry.words !== null && (
-              <p className="app-msg__bubble" lang="und">
-                {entry.words}
-              </p>
+              <div className="app-msg__bubble" lang="und">
+                {entry.words.split(/\n{2,}/).map((part, at) => (
+                  <p key={at}>{part}</p>
+                ))}
+              </div>
             )}
             {entry.files.length > 0 && (
               <ul className="app-files" data-testid="attach-files">

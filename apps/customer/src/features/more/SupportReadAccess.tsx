@@ -117,10 +117,12 @@ export function SupportReadAccess({
                       <div key={`${read.readAt}:${index}`} data-testid="support-read-row" data-kind={read.kind} data-read-by={read.readBy}>
                         <dt>{copy.t(KIND_KEY[read.kind])}</dt>
                         <dd>
-                          <span lang="zxx">{names.get(read.readBy) ?? `${copy.t('readAccessAgent')} ${read.readBy}`}</span> ·{' '}
-                          <time dateTime={read.readAt} lang="zxx">
-                            {whenWords(read.readAt, timeZone)}
-                          </time>
+                          <span>
+                            <span lang="zxx">{names.get(read.readBy) ?? `${copy.t('readAccessAgent')} ${read.readBy}`}</span> ·{' '}
+                            <time dateTime={read.readAt} lang="zxx">
+                              {whenWords(read.readAt, timeZone)}
+                            </time>
+                          </span>
                         </dd>
                       </div>
                     ))}

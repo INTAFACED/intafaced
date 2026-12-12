@@ -27,7 +27,7 @@ import { whenShort, whenWords } from './support-when';
 import { KitDetails, type KitAction } from './volt-action';
 
 const CUSTOMER_KEY = { awaiting_reply: 'customerAwaiting', open: 'customerOpen', solved: 'customerSolved' } as const;
-const CUSTOMER_WORD = { awaiting_reply: 'live', open: 'plain', solved: 'done' } as const;
+const CUSTOMER_WORD = { awaiting_reply: 'waiting', open: 'plain', solved: 'done' } as const;
 const STATUS_HELP_KEY = {
   open: 'statusOpenHelp',
   pending: 'statusPendingHelp',
@@ -45,6 +45,12 @@ export function RequestStatusWord({ row, tested = false }: { row: Pick<Ticket, '
     </span>
   );
 }
+
+export const RequestReference = ({ id }: { id: string }) => (
+  <span className="app-mono" lang="zxx">
+    {ticketReference(id)}
+  </span>
+);
 
 type Properties = Resource<MyTicketProperties>;
 export function typeWords(properties: Properties): string | null {
@@ -84,7 +90,7 @@ export function RequestDetails({
         </SheetWord>
       ),
     },
-    { label: copy.t('reference'), value: <span lang="zxx">{ticketReference(ticket.id)}</span> },
+    { label: copy.t('reference'), value: <RequestReference id={ticket.id} /> },
     { label: copy.t('typeRow'), value: propertyLine(properties, 'ticketType') },
     { label: copy.t('topic'), value: categoryLabel(ticket.category) },
     { label: copy.t('started'), value: <span lang="zxx">{whenWords(ticket.createdAt, timeZone)}</span> },
@@ -187,7 +193,16 @@ export function MyRequestsPanel({ mine, canStart = true }: { mine: MyRequests; c
   const copy = deskCopy.useCopy();
   const { timeZone } = usePreferences();
   return (
-    <Panel title={copy.t('pageMyRequests')} action={canStart && <PanelLink href={supportNewHref()}>{copy.t('pageNewRequest')}</PanelLink>}>
+    <Panel
+      title={copy.t('pageMyRequests')}
+      action={
+        canStart && (
+          <PanelLink plain href={supportNewHref()}>
+            {copy.t('pageNewRequest')}
+          </PanelLink>
+        )
+      }
+    >
       <AppRead resource={mine.resource} retry={mine.reload}>
         {(rows) =>
           rows.length === 0 ? (

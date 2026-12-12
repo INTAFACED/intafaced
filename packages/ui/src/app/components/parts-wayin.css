@@ -406,6 +406,12 @@
   justify-self: end;
   justify-items: end;
 }
+.app-msg__bubble p {
+  margin: 0;
+}
+.app-msg__bubble p + p {
+  margin-block-start: var(--app-sp-2);
+}
 .app-msg--me .app-msg__bubble {
   background: var(--app-e1);
   box-shadow: var(--app-e-sunk);
@@ -460,14 +466,14 @@ button.app-file:hover {
   box-shadow: var(--app-hair-inset);
 }
 .app-linked__lead {
-  inline-size: var(--app-mark);
-  block-size: var(--app-mark);
   flex: none;
   display: grid;
-  place-items: center;
-  border-radius: var(--app-r-round);
-  background: var(--app-e2);
-  color: var(--app-text-2);
+}
+[data-room='support-request'] .app-panel > .app-lines {
+  border-block-start: 0;
+}
+[data-room='support-request'] [data-status] {
+  display: contents;
 }
 .app-linked__main {
   flex: 1;
@@ -500,6 +506,7 @@ button.app-file:hover {
   gap: var(--app-sp-2);
 }
 .app-rate .app-chip {
+  justify-content: center;
   min-inline-size: 44px;
 }
 .app-rate .app-chip[aria-pressed='false'] {
