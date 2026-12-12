@@ -69,8 +69,8 @@ function doorDeps(
     appEnv: 'test',
     store: new InMemoryPreparedActionStore(),
     stepUp: {
-      async require() {
-        if (withdrawStepUp === 'required') throw new StepUpCheckError('confirm first', 'identity.step_up_required');
+      async require(req) {
+        if (withdrawStepUp === 'required' && !req.approvalId) throw new StepUpCheckError('confirm first', 'identity.step_up_required');
         return { stepUpEventId: 'x', consumedAt: null, replayed: false };
       },
     },
@@ -84,6 +84,36 @@ function doorDeps(
 }
 
 describe('/api/v1/venue/*', () => {
+  // Catches: a venue withdrawal prepared with no second-factor approval; the approval is optional on the wire, so types pass, and no other test sends one without it.
+  it('a withdrawal with no step-up approval is refused and prepares nothing; the same one with an approval is prepared', async () => {
+    await mount(door('required'));
+    const withdraw = (approval: object) =>
+      app.inject({
+        method: 'POST',
+        url: '/api/v1/venue/prepare',
+        payload: {
+          owner,
+          signer: { role: 'owner', address: owner },
+          intent: {
+            kind: 'withdraw',
+            asset: 'USDC',
+            amount: '2.5',
+            destination: owner,
+            withdrawalKey: `withdraw:${USER.userId}:no-factor:1`,
+          },
+          ...approval,
+        },
+      });
+    for (const none of [{}, { stepUpApprovalId: null }]) {
+      const refused = await withdraw(none);
+      expect(refused.statusCode, refused.body).toBe(403);
+      expect(refused.json().intafacedCode).toBe('identity.step_up_required');
+      expect(refused.json().prepared).toBeUndefined();
+    }
+    const allowed = await withdraw({ stepUpApprovalId: 'approval-1' });
+    expect(allowed.statusCode, allowed.body).toBe(200);
+  });
+
   it('J-wallet-08 #2 (#13167): withdrawals lists each one the person signed, as the venue reports it; one prepared and never signed is not listed', async () => {
     await mount(door());
     const me = privateKeyToAccount(keccak256(toHex('intafaced TEST wallet svc-trade venue rest withdrawals')));
