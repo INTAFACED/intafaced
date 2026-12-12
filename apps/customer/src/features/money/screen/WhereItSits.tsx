@@ -801,7 +801,6 @@ function SourcePanel({
   );
 }
 
-/* the allocation is drawn only once its fold opens: a closed fold's chips would sit clipped inside it, nameless and out of reach */
 function AllocationFold({ title, children }: { title: string; children: ReactNode }) {
   const [open, setOpen] = useState(false);
   return (
