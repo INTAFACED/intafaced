@@ -1,4 +1,4 @@
-import { useMemo, type ReactNode } from 'react';
+import { useMemo, type ReactNode, type Ref } from 'react';
 import { Icon, IconKey, MetalCard, Meter, OnlyOn, Panel, PnlBars, Row, Rows, StatusWord, Tag } from '@intafaced/ui/app';
 import { BANK_CARDS_LIST } from '@intafaced/contracts/bank-cards-procedures';
 import type { VenueAccountSummary, VenuePosition } from '@intafaced/contracts/trade-venue-door';
@@ -284,6 +284,7 @@ export function TradingAccount({
   status,
   hidden,
   t,
+  headingRef,
 }: {
   owner: string | null;
   venue: Polled<VenueRead> | null;
@@ -291,6 +292,7 @@ export function TradingAccount({
   status: VenueUp;
   hidden: boolean;
   t: T;
+  headingRef?: Ref<HTMLHeadingElement>;
 }) {
   const account = useTradingAccount(owner);
   const data = venue?.data ?? null;
@@ -311,6 +313,7 @@ export function TradingAccount({
     <section data-testid="assets-trading" aria-labelledby="assets-trading-title">
       <Panel
         title={<span id="assets-trading-title">{t('Place trading')}</span>}
+        headingRef={headingRef}
         count={
           <span className="app-only-l">
             {status.test && !/\bTEST\b/.test(status.venue.displayName)

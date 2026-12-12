@@ -1,4 +1,4 @@
-import { useMemo, useState, type ReactNode } from 'react';
+import { useMemo, useRef, useState, type ReactNode } from 'react';
 import {
   Coin,
   Col,
@@ -53,6 +53,8 @@ import { balanceEntriesHref } from './balance-entries-model';
 import { SourceActivity } from './SourceActivity';
 import { NO_FILTERS } from './activity-filter';
 import { WhereSide, type DepositsRead } from './WhereSide';
+import { useFocusStep } from '../../../shared/focus-step';
+import type { MoneyPart } from './money-part';
 import { MoreInMoney, PnlPanel, ProtectionPanel, SpendingAccount, TradingAccount, WalletCard } from './money-drawn';
 import { localeDateTime } from '@intafaced/i18n/display';
 import { AppFrame } from './activity-app';
@@ -62,18 +64,18 @@ const RECENT_LINES = 5;
 
 type T = ReturnType<typeof whereCopy.useCopy>['t'];
 
-export function WhereItSits({ status, onLeaveMove }: { status: VenueUp; onLeaveMove?: () => void }) {
+export function WhereItSits({ status, onLeaveMove, at }: { status: VenueUp; onLeaveMove?: () => void; at?: MoneyPart }) {
   const chainId = status.chainId ?? APP_CHAIN_ID;
   return (
     <WalletProvider chainId={chainId} scope="assets">
       <AppFrame>
-        <Sources status={status} chainId={chainId} onLeaveMove={onLeaveMove} />
+        <Sources status={status} chainId={chainId} onLeaveMove={onLeaveMove} at={at} />
       </AppFrame>
     </WalletProvider>
   );
 }
 
-function Sources({ status, chainId, onLeaveMove }: { status: VenueUp; chainId: number; onLeaveMove?: () => void }) {
+function Sources({ status, chainId, onLeaveMove, at }: { status: VenueUp; chainId: number; onLeaveMove?: () => void; at?: MoneyPart }) {
   const { t } = whereCopy.useCopy();
   const owner = useTradingAddress();
   const [withdrawOpen, setWithdrawOpen] = useState(() => new URLSearchParams(location.search).get('withdraw') === 'partner');
@@ -104,7 +106,7 @@ function Sources({ status, chainId, onLeaveMove }: { status: VenueUp; chainId: n
   return (
     <div data-testid="assets-by-source" className="money-where">
       {owner ? (
-        <Read owner={owner} status={status} chainId={chainId} t={t} onWithdraw={openWithdraw} onMove={setMoving} where={where} />
+        <Read owner={owner} status={status} chainId={chainId} t={t} onWithdraw={openWithdraw} onMove={setMoving} where={where} at={at} />
       ) : (
         <BeforeWallet status={status} t={t} onWithdraw={openWithdraw} onMove={setMoving} where={where} />
       )}
@@ -347,6 +349,7 @@ function Read({
   onWithdraw,
   onMove,
   where,
+  at,
 }: {
   owner: string;
   status: VenueUp;
@@ -355,7 +358,10 @@ function Read({
   onWithdraw: () => void;
   onMove: (tab: MoveStart) => void;
   where: Where;
+  at?: MoneyPart;
 }) {
+  const tradingHeading = useRef<HTMLHeadingElement | null>(null);
+  useFocusStep([at], () => (at === 'trading' ? tradingHeading.current : null));
   const { displayCurrency, hideBalances, timeZone } = usePreferences();
   const money = moneyCopy.useCopy();
   const network = networkLabel(chainId).name;
@@ -415,7 +421,15 @@ function Read({
         </Col>
         <Col span={8} stack>
           <div className={partner.state === 'none' ? 'app-moneypair app-moneypair--one' : 'app-moneypair'}>
-            <TradingAccount owner={owner} venue={venue} valued={part('venue')} status={status} hidden={hideBalances} t={t} />
+            <TradingAccount
+              owner={owner}
+              venue={venue}
+              valued={part('venue')}
+              status={status}
+              hidden={hideBalances}
+              t={t}
+              headingRef={at === 'trading' ? tradingHeading : undefined}
+            />
             {partner.state === 'none' ? null : (
               <SpendingAccount read={partner} valued={part('partner')} hidden={hideBalances} t={t} onMove={onMove} onOpen={where.onOpen} />
             )}
