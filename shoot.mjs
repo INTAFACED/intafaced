@@ -85,132 +85,63 @@ async function step(size, what, run) {
     report.push({ size, what, ok: false, error: String(e.message).slice(0, 500) });
   }
 }
+// The beta build (INTAFACED_BETA_VOLT_ONLY=1): the board, and the sheet its Verification row opens, in each world.
 for (const size of [1440, 390]) {
-  const { page, errors, refused, close } = await open(size, 'trading');
-  const sheet = page.getByRole('dialog');
-  const wide = await page.evaluate(() => ({ page: document.documentElement.scrollWidth, view: innerWidth }));
-  report.push({ size, what: 'sideways overflow', ok: wide.page <= wide.view, seen: wide });
-  await shot(page, 'p2p-' + size, true);
-  const shut = async () => {
-    if (await sheet.count()) await sheet.getByRole('button', { name: 'Close', exact: true }).first().click();
-    await page.waitForTimeout(200);
-  };
-  for (const pick of ['Asset', 'Fiat', 'Payment method', ...(size === 1440 ? ['Amount in fiat', 'Sort'] : [])])
-    await step(size, 'pick ' + pick, async () => {
-      await page.getByTestId('pay-filters').getByRole('button', { name: new RegExp('^' + pick) }).click();
+  for (const world of ['trading', 'new', 'empty']) {
+    const { page, errors, close } = await open(size, world);
+    const sheet = page.getByRole('dialog');
+    const name = (what) => 'beta-' + what + '-' + world + '-' + size;
+    await shot(page, name('board'), true);
+    const press = async () => {
+      await page.getByTestId('p2p-verification').click();
       await sheet.waitFor({ timeout: 5000 });
       await settle(page);
-      await shot(page, 'pick-' + pick.replaceAll(' ', '-').toLowerCase() + '-' + size);
-      const text = (await sheet.innerText()).replace(/\s+/g, ' ').slice(0, 300);
-      await shut();
-      return text;
+    };
+    await step(size, world + ': the Verification row opens its sheet', async () => {
+      await press();
+      await shot(page, name('sheet'));
+      await sheet.getByRole('textbox', { name: 'Offer ID' }).scrollIntoViewIfNeeded();
+      await shot(page, name('sheet-end'));
+      const links = await sheet.getByRole('link').evaluateAll((all) => all.map((a) => [a.getAttribute('href'), a.textContent]));
+      const wide = await sheet.evaluate((el) => el.scrollWidth - el.clientWidth);
+      if (wide > 1) throw new Error('the sheet scrolls sideways by ' + wide);
+      return { links, text: (await sheet.innerText()).replace(/\s+/g, ' ') };
     });
-  const rows = page.getByTestId('p2p-offer-row');
-  await step(size, 'I want to sell', async () => {
-    await page.getByRole('button', { name: 'I want to sell' }).click();
-    await settle(page);
-    const n = await rows.count();
-    await shot(page, 'sell-' + size);
-    await page.getByRole('button', { name: 'I want to buy' }).click();
-    await settle(page);
-    return { sell: n, buy: await rows.count() };
-  });
-  await step(size, 'choose a payment method applies at once', async () => {
-    await page.getByTestId('pay-filters').getByRole('button', { name: /^Payment method/ }).click();
-    await sheet.getByRole('button', { name: 'GoPay', exact: true }).click();
-    await settle(page);
-    const n = await rows.count();
-    await page.getByTestId('pay-filters').getByRole('button', { name: /^Payment method/ }).click();
-    await sheet.getByRole('button', { name: 'Any', exact: true }).click();
-    await settle(page);
-    return { gopay: n, any: await rows.count(), sheets: await sheet.count() };
-  });
-  await step(size, 'Refresh', async () => {
-    await page.getByRole('button', { name: 'Refresh', exact: true }).click();
-    await settle(page);
-    return await rows.count();
-  });
-  await step(size, 'open an offer', async () => {
-    if (size === 1440) await rows.first().getByRole('button').first().click();
-    else await rows.first().getByRole('button').first().click();
-    await sheet.waitFor({ timeout: 5000 });
-    await settle(page);
-    await shot(page, 'offer-blank-' + size);
-    await sheet.getByTestId('take-fiat-amount').fill('1000000');
-    await sheet.getByTestId('take-fiat-amount').evaluate((box) => box.blur());
-    await page.waitForTimeout(900);
-    await settle(page);
-    await shot(page, 'offer-' + size);
-    for (const [name, open] of [['escrow', sheet.getByTestId('take-escrow-open')], ['safe', sheet.getByText('Stay safe', { exact: true })], ['coin', sheet.getByText('Amount in USDC', { exact: true })], ['quote', sheet.getByText('Quote details', { exact: true })]]) {
-      await open.click();
-      await page.waitForTimeout(250);
-      await open.scrollIntoViewIfNeeded();
-      await shot(page, 'offer-' + name + '-' + size);
-      if (name !== 'escrow') await open.click();
-    }
-    report.push({ size, what: 'the key after an amount', ok: await sheet.getByTestId('take-review').isEnabled(), seen: await sheet.getByTestId('take-review').innerText() });
-    const text = (await sheet.innerText()).replace(/\s+/g, ' ').slice(0, 1800);
-    await sheet.getByText('More about this offer', { exact: true }).click();
-    await settle(page);
-    await sheet.getByText('More about this offer', { exact: true }).scrollIntoViewIfNeeded();
-    await shot(page, 'offer-more-' + size);
-    const address = page.url();
-    await shut();
-    return { text, address, after: page.url(), sheets: await sheet.count() };
-  });
-  if (size === 390)
-    await step(size, 'Your orders tab', async () => {
-      await page.getByRole('tab', { name: 'Your orders' }).or(page.getByRole('button', { name: 'Your orders', exact: true })).first().click();
-      await settle(page);
-      await shot(page, 'orders-' + size, true);
+    await step(size, world + ': a bad offer ID is refused in words', async () => {
+      await sheet.getByRole('textbox', { name: 'Offer ID' }).fill('nope');
+      await sheet.getByRole('textbox', { name: 'Offer ID' }).press('Enter');
+      await sheet.getByText('Enter a valid offer ID.').waitFor({ timeout: 3000 });
+      await shot(page, name('bad-id'));
       return true;
     });
-  for (const tab of ['Disputed', 'Completed', 'Cancelled', 'Active'])
-    await step(size, 'orders ' + tab, async () => {
-      await page.getByTestId('order-filters').getByRole('button', { name: new RegExp('^' + tab) }).click();
-      await settle(page);
-      return await page.locator('[data-order]').count();
-    });
-  await step(size, 'Export CSV', async () => {
-    await page.getByRole('button', { name: 'Export CSV', exact: true }).click();
-    await settle(page);
-    await shot(page, 'export-pressed-' + size);
-    return (await page.locator('main').innerText()).slice(-300);
-  });
-  await step(size, 'an order opens', async () => {
-    await page.locator('[data-order]').first().locator('xpath=ancestor-or-self::a | descendant-or-self::a').first().click();
-    await settle(page);
-    const at = page.url();
-    await page.goBack();
-    await settle(page);
-    return at;
-  });
-  if (size === 390)
-    await step(size, 'back to Offers', async () => {
-      await page.getByRole('tab', { name: 'Offers' }).or(page.getByRole('button', { name: 'Offers', exact: true })).first().click();
-      return true;
-    });
-  await step(size, 'Verification row', async () => {
-    await page.getByTestId('p2p-verification').click();
-    await settle(page);
-    await shot(page, 'access-' + size, true);
-    return page.url();
-  });
-  report.push({ size, what: 'page errors', ok: errors.length === 0, seen: errors });
-  report.push({ size, what: 'reads with no TEST answer', ok: true, seen: [...refused] });
-  await close();
-  for (const world of ['empty', 'new']) {
-    const one = await open(size, world);
-    await shot(one.page, world + '-' + size, true);
-    if (world === 'new')
-      await step(size, 'new person opens an offer', async () => {
-        await one.page.getByTestId('p2p-offer-row').first().getByRole('button').first().click();
-        await settle(one.page);
-        await shot(one.page, 'offer-new-' + size);
-        return (await one.page.getByRole('dialog').innerText()).replace(/\s+/g, ' ').slice(0, 600);
+    if (world === 'trading')
+      await step(size, 'an offer ID opens that offer', async () => {
+        const id = await page.locator('[data-offer-id]').first().getAttribute('data-offer-id');
+        await sheet.getByRole('textbox', { name: 'Offer ID' }).fill(id);
+        await sheet.getByRole('textbox', { name: 'Offer ID' }).press('Enter');
+        await sheet.getByTestId('take-offer').waitFor({ timeout: 8000 });
+        await settle(page);
+        await shot(page, name('opened'));
+        await sheet.getByRole('button', { name: 'Close', exact: true }).first().click();
+        await page.waitForTimeout(300);
+        if (await sheet.count()) throw new Error('the offer did not close');
+        return page.url();
       });
-    report.push({ size, what: world + ' page errors', ok: one.errors.length === 0, seen: one.errors });
-    await one.close();
+    else await sheet.getByRole('button', { name: 'Close', exact: true }).first().click();
+    for (const [words, want] of [['Deposit from your wallet', '/wallet/venue'], ['Convert what you hold', '/trade/convert'], ['Identity verification', '/verification']])
+      await step(size, world + ': ' + words, async () => {
+        await press();
+        await sheet.getByRole('link', { name: new RegExp(words) }).click();
+        await settle(page);
+        const landed = new URL(page.url()).pathname;
+        await page.goto(ORIGIN + '/p2p');
+        await page.getByTestId('p2p-verification').waitFor({ timeout: 30000 });
+        await settle(page);
+        if (landed !== want) throw new Error('landed on ' + landed + ', not ' + want);
+        return landed;
+      });
+    report.push({ size, what: world + ' page errors', ok: errors.length === 0, seen: errors });
+    await close();
   }
 }
 writeFileSync(join(OUT, 'report.json'), JSON.stringify(report, null, 1));
