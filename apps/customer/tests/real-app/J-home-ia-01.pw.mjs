@@ -209,12 +209,22 @@ async function approvedPerson(browser, prefix) {
   return { who, page, context };
 }
 
+/** Presses "Verify now" where a bank room says what it needs: identity records the ask, and Verification opens. */
+async function asksToVerify(page, room) {
+  await page.goto(room);
+  const asked = page.waitForResponse((r) => r.request().method() === 'POST' && r.url().includes('/kyc.'));
+  await page.getByRole('main').getByRole('link', { name: 'Verify now', exact: true }).first().click();
+  expect((await asked).status()).toBe(200);
+  await expect(page).toHaveURL(/\/verification$/);
+}
+
 test(`${J} #4 Needs you asks nobody to verify until they ask for the bank account or a card; then one item links to Verification, and it is gone after approval`, async ({
   browser,
   stepPicture,
 }) => {
   test.setTimeout(300_000);
   const context = await browser.newContext({ baseURL: ORIGIN, viewport: { width: 1440, height: 900 } });
+  const other = await browser.newContext({ baseURL: ORIGIN, viewport: { width: 1440, height: 900 } });
   // Home as the beta draws it: the person's total is the venue's, and the bank holds nothing until it is asked for.
   await restartService('trade', { LOCAL_STACK_USER_VENUE: 'on' });
   try {
@@ -229,11 +239,7 @@ test(`${J} #4 Needs you asks nobody to verify until they ask for the bank accoun
     await expect(page.getByRole('main').getByText(/verify your identity/i)).toHaveCount(0);
 
     // Asks for a card: its room says what it needs, and "Verify now" asks for it.
-    await page.goto('/bank/cards');
-    const asked = page.waitForResponse((r) => r.request().method() === 'POST' && r.url().includes('/kyc.'));
-    await page.getByRole('main').getByRole('link', { name: 'Verify now', exact: true }).first().click();
-    expect((await asked).status()).toBe(200);
-    await expect(page).toHaveURL(/\/verification$/);
+    await asksToVerify(page, '/bank/cards');
 
     // After: identity's one item, linking to Verification, and nothing else.
     await page.goto('/home');
@@ -247,6 +253,19 @@ test(`${J} #4 Needs you asks nobody to verify until they ask for the bank accoun
     await openHow(page);
     await rows.first().click();
     await expect(page).toHaveURL(/\/verification$/);
+
+    // Someone else asks for the bank account instead, in the bank's own room: the same one item, where there was none.
+    const banking = await other.newPage();
+    await signUp(banking, 'hmb');
+    const theirs = needsYou(banking);
+    await banking.goto('/home');
+    await theirs.settled();
+    await expect(theirs.rows).toHaveCount(0);
+    await asksToVerify(banking, '/bank');
+    await banking.goto('/home');
+    await expect(theirs.rows).toHaveCount(1);
+    await expect(theirs.rows.first()).toHaveAttribute('data-kind', 'verification');
+    await expect(theirs.rows.first()).toHaveAttribute('href', '/verification');
 
     // Approved by the stack's TEST operators: on the next load the item is gone, read from identity's record.
     await verify(page, fresh);
@@ -263,6 +282,7 @@ test(`${J} #4 Needs you asks nobody to verify until they ask for the bank accoun
   } finally {
     await restartService('trade', { LOCAL_STACK_USER_VENUE: 'off' });
     await context.close();
+    await other.close();
   }
 });
 
