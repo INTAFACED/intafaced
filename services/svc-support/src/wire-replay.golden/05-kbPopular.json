@@ -1,0 +1,96 @@
+{
+  "callers": [
+    {
+      "path": "kbPopular",
+      "type": "query",
+      "caller": "public"
+    }
+  ],
+  "inputs": {
+    "kbPopular": {
+      "limit": 1
+    }
+  },
+  "answers": {
+    "kbPopular valid anon": {
+      "status": 200,
+      "body": "{\"result\":{\"data\":[{\"id\":\"kb-beta-guide\",\"titleKey\":\"support.kb.stored.title\",\"bodyKey\":\"support.kb.stored.body\",\"version\":1,\"revision\":1,\"published\":true,\"category\":\"getting-started\",\"title\":\"What you can do on the beta\",\"body\":\"The beta runs on a test network. Prices, balances and orders there are for trying the product, and nothing on it is real money.\\n\\nYou can create an account, make a wallet or connect one you already use, hold TEST USDC, place your first order on the desk and close it again. You can move TEST USDC between your wallet and your trading account, and sign each move yourself.\\n\\nSome rooms are open to look at while a part behind them is not connected yet. Those screens say what is missing instead of showing a made-up figure.\\n\\nIf something looks wrong, tell us. Open Help, send a request, and say which screen you were on and what you expected to see.\",\"language\":\"en\",\"sectionId\":\"your-account\"}]}}"
+    },
+    "kbPopular valid customer": {
+      "status": 200,
+      "body": "{\"result\":{\"data\":[{\"id\":\"kb-beta-guide\",\"titleKey\":\"support.kb.stored.title\",\"bodyKey\":\"support.kb.stored.body\",\"version\":1,\"revision\":1,\"published\":true,\"category\":\"getting-started\",\"title\":\"What you can do on the beta\",\"body\":\"The beta runs on a test network. Prices, balances and orders there are for trying the product, and nothing on it is real money.\\n\\nYou can create an account, make a wallet or connect one you already use, hold TEST USDC, place your first order on the desk and close it again. You can move TEST USDC between your wallet and your trading account, and sign each move yourself.\\n\\nSome rooms are open to look at while a part behind them is not connected yet. Those screens say what is missing instead of showing a made-up figure.\\n\\nIf something looks wrong, tell us. Open Help, send a request, and say which screen you were on and what you expected to see.\",\"language\":\"en\",\"sectionId\":\"your-account\"}]}}"
+    },
+    "kbPopular valid ops": {
+      "status": 200,
+      "body": "{\"result\":{\"data\":[{\"id\":\"kb-beta-guide\",\"titleKey\":\"support.kb.stored.title\",\"bodyKey\":\"support.kb.stored.body\",\"version\":1,\"revision\":1,\"published\":true,\"category\":\"getting-started\",\"title\":\"What you can do on the beta\",\"body\":\"The beta runs on a test network. Prices, balances and orders there are for trying the product, and nothing on it is real money.\\n\\nYou can create an account, make a wallet or connect one you already use, hold TEST USDC, place your first order on the desk and close it again. You can move TEST USDC between your wallet and your trading account, and sign each move yourself.\\n\\nSome rooms are open to look at while a part behind them is not connected yet. Those screens say what is missing instead of showing a made-up figure.\\n\\nIf something looks wrong, tell us. Open Help, send a request, and say which screen you were on and what you expected to see.\",\"language\":\"en\",\"sectionId\":\"your-account\"}]}}"
+    },
+    "kbPopular valid none": {
+      "status": 200,
+      "body": "{\"result\":{\"data\":[{\"id\":\"kb-beta-guide\",\"titleKey\":\"support.kb.stored.title\",\"bodyKey\":\"support.kb.stored.body\",\"version\":1,\"revision\":1,\"published\":true,\"category\":\"getting-started\",\"title\":\"What you can do on the beta\",\"body\":\"The beta runs on a test network. Prices, balances and orders there are for trying the product, and nothing on it is real money.\\n\\nYou can create an account, make a wallet or connect one you already use, hold TEST USDC, place your first order on the desk and close it again. You can move TEST USDC between your wallet and your trading account, and sign each move yourself.\\n\\nSome rooms are open to look at while a part behind them is not connected yet. Those screens say what is missing instead of showing a made-up figure.\\n\\nIf something looks wrong, tell us. Open Help, send a request, and say which screen you were on and what you expected to see.\",\"language\":\"en\",\"sectionId\":\"your-account\"}]}}"
+    },
+    "kbPopular absent anon": {
+      "status": 400,
+      "body": "{\"error\":{\"message\":\"[\\n  {\\n    \\\"expected\\\": \\\"object\\\",\\n    \\\"code\\\": \\\"invalid_type\\\",\\n    \\\"path\\\": [],\\n    \\\"message\\\": \\\"Invalid input: expected object, received undefined\\\"\\n  }\\n]\",\"code\":-32600,\"data\":{\"code\":\"BAD_REQUEST\",\"httpStatus\":400,\"path\":\"kbPopular\",\"requestId\":\"<request>\"}}}"
+    },
+    "kbPopular absent customer": {
+      "status": 400,
+      "body": "{\"error\":{\"message\":\"[\\n  {\\n    \\\"expected\\\": \\\"object\\\",\\n    \\\"code\\\": \\\"invalid_type\\\",\\n    \\\"path\\\": [],\\n    \\\"message\\\": \\\"Invalid input: expected object, received undefined\\\"\\n  }\\n]\",\"code\":-32600,\"data\":{\"code\":\"BAD_REQUEST\",\"httpStatus\":400,\"path\":\"kbPopular\",\"requestId\":\"<request>\"}}}"
+    },
+    "kbPopular absent ops": {
+      "status": 400,
+      "body": "{\"error\":{\"message\":\"[\\n  {\\n    \\\"expected\\\": \\\"object\\\",\\n    \\\"code\\\": \\\"invalid_type\\\",\\n    \\\"path\\\": [],\\n    \\\"message\\\": \\\"Invalid input: expected object, received undefined\\\"\\n  }\\n]\",\"code\":-32600,\"data\":{\"code\":\"BAD_REQUEST\",\"httpStatus\":400,\"path\":\"kbPopular\",\"requestId\":\"<request>\"}}}"
+    },
+    "kbPopular absent none": {
+      "status": 400,
+      "body": "{\"error\":{\"message\":\"[\\n  {\\n    \\\"expected\\\": \\\"object\\\",\\n    \\\"code\\\": \\\"invalid_type\\\",\\n    \\\"path\\\": [],\\n    \\\"message\\\": \\\"Invalid input: expected object, received undefined\\\"\\n  }\\n]\",\"code\":-32600,\"data\":{\"code\":\"BAD_REQUEST\",\"httpStatus\":400,\"path\":\"kbPopular\",\"requestId\":\"<request>\"}}}"
+    },
+    "kbPopular wrong-type anon": {
+      "status": 400,
+      "body": "{\"error\":{\"message\":\"[\\n  {\\n    \\\"expected\\\": \\\"object\\\",\\n    \\\"code\\\": \\\"invalid_type\\\",\\n    \\\"path\\\": [],\\n    \\\"message\\\": \\\"Invalid input: expected object, received number\\\"\\n  }\\n]\",\"code\":-32600,\"data\":{\"code\":\"BAD_REQUEST\",\"httpStatus\":400,\"path\":\"kbPopular\",\"requestId\":\"<request>\"}}}"
+    },
+    "kbPopular wrong-type customer": {
+      "status": 400,
+      "body": "{\"error\":{\"message\":\"[\\n  {\\n    \\\"expected\\\": \\\"object\\\",\\n    \\\"code\\\": \\\"invalid_type\\\",\\n    \\\"path\\\": [],\\n    \\\"message\\\": \\\"Invalid input: expected object, received number\\\"\\n  }\\n]\",\"code\":-32600,\"data\":{\"code\":\"BAD_REQUEST\",\"httpStatus\":400,\"path\":\"kbPopular\",\"requestId\":\"<request>\"}}}"
+    },
+    "kbPopular wrong-type ops": {
+      "status": 400,
+      "body": "{\"error\":{\"message\":\"[\\n  {\\n    \\\"expected\\\": \\\"object\\\",\\n    \\\"code\\\": \\\"invalid_type\\\",\\n    \\\"path\\\": [],\\n    \\\"message\\\": \\\"Invalid input: expected object, received number\\\"\\n  }\\n]\",\"code\":-32600,\"data\":{\"code\":\"BAD_REQUEST\",\"httpStatus\":400,\"path\":\"kbPopular\",\"requestId\":\"<request>\"}}}"
+    },
+    "kbPopular wrong-type none": {
+      "status": 400,
+      "body": "{\"error\":{\"message\":\"[\\n  {\\n    \\\"expected\\\": \\\"object\\\",\\n    \\\"code\\\": \\\"invalid_type\\\",\\n    \\\"path\\\": [],\\n    \\\"message\\\": \\\"Invalid input: expected object, received number\\\"\\n  }\\n]\",\"code\":-32600,\"data\":{\"code\":\"BAD_REQUEST\",\"httpStatus\":400,\"path\":\"kbPopular\",\"requestId\":\"<request>\"}}}"
+    },
+    "kbPopular empty anon": {
+      "status": 400,
+      "body": "{\"error\":{\"message\":\"[\\n  {\\n    \\\"expected\\\": \\\"number\\\",\\n    \\\"code\\\": \\\"invalid_type\\\",\\n    \\\"path\\\": [\\n      \\\"limit\\\"\\n    ],\\n    \\\"message\\\": \\\"Invalid input: expected number, received undefined\\\"\\n  }\\n]\",\"code\":-32600,\"data\":{\"code\":\"BAD_REQUEST\",\"httpStatus\":400,\"path\":\"kbPopular\",\"requestId\":\"<request>\"}}}"
+    },
+    "kbPopular empty customer": {
+      "status": 400,
+      "body": "{\"error\":{\"message\":\"[\\n  {\\n    \\\"expected\\\": \\\"number\\\",\\n    \\\"code\\\": \\\"invalid_type\\\",\\n    \\\"path\\\": [\\n      \\\"limit\\\"\\n    ],\\n    \\\"message\\\": \\\"Invalid input: expected number, received undefined\\\"\\n  }\\n]\",\"code\":-32600,\"data\":{\"code\":\"BAD_REQUEST\",\"httpStatus\":400,\"path\":\"kbPopular\",\"requestId\":\"<request>\"}}}"
+    },
+    "kbPopular empty ops": {
+      "status": 400,
+      "body": "{\"error\":{\"message\":\"[\\n  {\\n    \\\"expected\\\": \\\"number\\\",\\n    \\\"code\\\": \\\"invalid_type\\\",\\n    \\\"path\\\": [\\n      \\\"limit\\\"\\n    ],\\n    \\\"message\\\": \\\"Invalid input: expected number, received undefined\\\"\\n  }\\n]\",\"code\":-32600,\"data\":{\"code\":\"BAD_REQUEST\",\"httpStatus\":400,\"path\":\"kbPopular\",\"requestId\":\"<request>\"}}}"
+    },
+    "kbPopular empty none": {
+      "status": 400,
+      "body": "{\"error\":{\"message\":\"[\\n  {\\n    \\\"expected\\\": \\\"number\\\",\\n    \\\"code\\\": \\\"invalid_type\\\",\\n    \\\"path\\\": [\\n      \\\"limit\\\"\\n    ],\\n    \\\"message\\\": \\\"Invalid input: expected number, received undefined\\\"\\n  }\\n]\",\"code\":-32600,\"data\":{\"code\":\"BAD_REQUEST\",\"httpStatus\":400,\"path\":\"kbPopular\",\"requestId\":\"<request>\"}}}"
+    },
+    "kbPopular extra-key anon": {
+      "status": 200,
+      "body": "{\"result\":{\"data\":[{\"id\":\"kb-beta-guide\",\"titleKey\":\"support.kb.stored.title\",\"bodyKey\":\"support.kb.stored.body\",\"version\":1,\"revision\":1,\"published\":true,\"category\":\"getting-started\",\"title\":\"What you can do on the beta\",\"body\":\"The beta runs on a test network. Prices, balances and orders there are for trying the product, and nothing on it is real money.\\n\\nYou can create an account, make a wallet or connect one you already use, hold TEST USDC, place your first order on the desk and close it again. You can move TEST USDC between your wallet and your trading account, and sign each move yourself.\\n\\nSome rooms are open to look at while a part behind them is not connected yet. Those screens say what is missing instead of showing a made-up figure.\\n\\nIf something looks wrong, tell us. Open Help, send a request, and say which screen you were on and what you expected to see.\",\"language\":\"en\",\"sectionId\":\"your-account\"}]}}"
+    },
+    "kbPopular extra-key customer": {
+      "status": 200,
+      "body": "{\"result\":{\"data\":[{\"id\":\"kb-beta-guide\",\"titleKey\":\"support.kb.stored.title\",\"bodyKey\":\"support.kb.stored.body\",\"version\":1,\"revision\":1,\"published\":true,\"category\":\"getting-started\",\"title\":\"What you can do on the beta\",\"body\":\"The beta runs on a test network. Prices, balances and orders there are for trying the product, and nothing on it is real money.\\n\\nYou can create an account, make a wallet or connect one you already use, hold TEST USDC, place your first order on the desk and close it again. You can move TEST USDC between your wallet and your trading account, and sign each move yourself.\\n\\nSome rooms are open to look at while a part behind them is not connected yet. Those screens say what is missing instead of showing a made-up figure.\\n\\nIf something looks wrong, tell us. Open Help, send a request, and say which screen you were on and what you expected to see.\",\"language\":\"en\",\"sectionId\":\"your-account\"}]}}"
+    },
+    "kbPopular extra-key ops": {
+      "status": 200,
+      "body": "{\"result\":{\"data\":[{\"id\":\"kb-beta-guide\",\"titleKey\":\"support.kb.stored.title\",\"bodyKey\":\"support.kb.stored.body\",\"version\":1,\"revision\":1,\"published\":true,\"category\":\"getting-started\",\"title\":\"What you can do on the beta\",\"body\":\"The beta runs on a test network. Prices, balances and orders there are for trying the product, and nothing on it is real money.\\n\\nYou can create an account, make a wallet or connect one you already use, hold TEST USDC, place your first order on the desk and close it again. You can move TEST USDC between your wallet and your trading account, and sign each move yourself.\\n\\nSome rooms are open to look at while a part behind them is not connected yet. Those screens say what is missing instead of showing a made-up figure.\\n\\nIf something looks wrong, tell us. Open Help, send a request, and say which screen you were on and what you expected to see.\",\"language\":\"en\",\"sectionId\":\"your-account\"}]}}"
+    },
+    "kbPopular extra-key none": {
+      "status": 200,
+      "body": "{\"result\":{\"data\":[{\"id\":\"kb-beta-guide\",\"titleKey\":\"support.kb.stored.title\",\"bodyKey\":\"support.kb.stored.body\",\"version\":1,\"revision\":1,\"published\":true,\"category\":\"getting-started\",\"title\":\"What you can do on the beta\",\"body\":\"The beta runs on a test network. Prices, balances and orders there are for trying the product, and nothing on it is real money.\\n\\nYou can create an account, make a wallet or connect one you already use, hold TEST USDC, place your first order on the desk and close it again. You can move TEST USDC between your wallet and your trading account, and sign each move yourself.\\n\\nSome rooms are open to look at while a part behind them is not connected yet. Those screens say what is missing instead of showing a made-up figure.\\n\\nIf something looks wrong, tell us. Open Help, send a request, and say which screen you were on and what you expected to see.\",\"language\":\"en\",\"sectionId\":\"your-account\"}]}}"
+    }
+  }
+}
