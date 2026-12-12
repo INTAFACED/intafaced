@@ -18,6 +18,7 @@ const world = vi.hoisted(() => ({
   run: vi.fn(),
   leverageChange: null as unknown,
   leverageSet: null as unknown,
+  builder: null as VenueUp['builder'],
 }));
 
 vi.mock('../../risk/daily-loss-source', async (original) => ({
@@ -145,6 +146,7 @@ beforeEach(() => {
   world.run.mockReset();
   world.leverageChange = null;
   world.leverageSet = null;
+  world.builder = null;
 });
 
 afterEach(() => {
@@ -160,7 +162,13 @@ function render() {
   root = createRoot(host);
   const mounted = root;
   act(() =>
-    mounted.render(<VenueFuturesDesk mode={{ mode: 'on', status: STATUS, reload: vi.fn() }} symbol="BTC-PERP" frame={flatFrame} />),
+    mounted.render(
+      <VenueFuturesDesk
+        mode={{ mode: 'on', status: { ...STATUS, builder: world.builder }, reload: vi.fn() }}
+        symbol="BTC-PERP"
+        frame={flatFrame}
+      />,
+    ),
   );
 }
 
@@ -212,7 +220,7 @@ describe('the ladder feeds the order form before any wallet (#12311)', () => {
     expect(previewInput('Price')?.value).toBe('60010');
     const summary = host.querySelector('[data-testid="venue-ticket-preview-summary"]')!.textContent;
     expect(summary).toContain('360.06');
-    expect(summary).toContain('0.054009');
+    expect(summary).toContain('Venue fee, as maker 0.015%0.0541 USDC');
   });
 
   it('a picked price cleared from its field is a market order again, at the best ask', () => {
@@ -280,7 +288,7 @@ describe('the futures order form before any wallet or session', () => {
     expect(summary).toContain('626.2');
     expect(summary).toContain('Margin at 5x');
     expect(summary).toContain('125.24');
-    expect(summary).toContain('0.28179');
+    expect(summary).toContain('0.2818 USDC');
     expect(form!.querySelector('[data-testid="venue-ticket-preview-fees"]')!.textContent).toContain('0.045%');
     expect(form!.querySelector('[data-testid="venue-ticket-preview-fees"]')!.textContent).toContain('0.015%');
     const actions = form!.querySelectorAll('[data-testid="venue-ticket-preview-go"]');
@@ -337,7 +345,7 @@ describe('the futures order form before any wallet or session', () => {
     expect(form.querySelector('[data-testid="venue-ticket-preview-fees"]')!.textContent).toContain('by your fee tier on the venue');
     const summary = form.querySelector('[data-testid="venue-ticket-preview-summary"]')!.textContent;
     expect(summary).toContain('626.2');
-    expect(summary).toMatch(/Opening fee\s*At review/);
+    expect(summary).toMatch(/Venue fee\s*At review/);
   });
 });
 
@@ -484,5 +492,45 @@ describe('J-derivatives-08 #1, issue 14857: the funding rate on the ticket', () 
     order();
     expect(fundingLine()).toBeNull();
     expect(summary()?.textContent).toContain('Fundingnot published by this venue');
+  });
+});
+
+describe('J-derivatives-01 #6, issue 15534: the ticket shows the venue’s fee and our builder fee apart', () => {
+  const BUILDER = { address: '0x2222222222222222222222222222222222222222', feeBps: '0.5' };
+  const rows = (within: Element) =>
+    [...within.querySelectorAll('[data-slot="key-value-row"]')].map((r) => [
+      r.querySelector('dt')!.textContent,
+      r.querySelector('dd')!.textContent,
+    ]);
+
+  it('before any wallet: a typed size shows two lines, each a rate and USDC to four decimals, summing to the Fees page’s 0.050%', () => {
+    world.builder = BUILDER;
+    render();
+    type('Size (BTC)', '0.01');
+    const lines = rows(host.querySelector('[data-testid="venue-ticket-preview-summary"]')!);
+    expect(lines).toContainEqual(['Venue fee, as taker 0.045%', '0.2818 USDC']);
+    expect(lines).toContainEqual(['Our builder fee 0.005%', '0.0314 USDC']);
+    expect(lines.map(([label]) => label)).not.toContain('Opening fee, as taker');
+  });
+
+  it('with a wallet: a size typed at the ask takes, and the ticket names both fees', () => {
+    world.builder = BUILDER;
+    world.owner = '0x1111111111111111111111111111111111111111';
+    world.leverageSet = { symbol: 'BTC-PERP', leverageBps: 200_000, marginMode: 'cross' };
+    render();
+    const ticket = host.querySelector<HTMLElement>('[data-testid="venue-ticket"]')!;
+    for (const [id, value] of [
+      ['perps-ticket-size', '0.01'],
+      ['perps-ticket-price', '62620'],
+    ]) {
+      const field = ticket.querySelector<HTMLInputElement>(`input[data-testid="${id}"], [data-testid="${id}"] input`)!;
+      act(() => {
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(field, value);
+        field.dispatchEvent(new Event('input', { bubbles: true }));
+      });
+    }
+    const lines = rows(ticket.querySelector('[data-testid="venue-ticket-summary"]')!);
+    expect(lines).toContainEqual(['Venue fee, as taker 0.045%', '0.2818 USDC']);
+    expect(lines).toContainEqual(['Our builder fee 0.005%', '0.0314 USDC']);
   });
 });

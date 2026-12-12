@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { VenueMarket } from '../../venue-api';
-import { ticketSummary } from './ticket-summary';
+import { feeDrawn, ratePercent, ticketSummary } from './ticket-summary';
 
 const MARKET: Pick<VenueMarket, 'marginTiers' | 'maintenanceMarginRate' | 'maxLeverageBps' | 'makerFeeBps' | 'takerFeeBps'> = {
   maxLeverageBps: 200_000,
@@ -32,6 +32,8 @@ describe('ticketSummary', () => {
       liquidationGap: null,
       fee: '0.5',
       feeRole: 'taker',
+      venueFee: { bps: '4.5', amount: '0.45' },
+      builderFee: { bps: '0.5', amount: '0.05' },
     });
   });
 
@@ -61,6 +63,8 @@ describe('ticketSummary', () => {
       liquidationGap: 'leverage',
       fee: '0.5',
       feeRole: 'taker',
+      venueFee: { bps: '4.5', amount: '0.45' },
+      builderFee: { bps: '0.5', amount: '0.05' },
     });
   });
 
@@ -132,5 +136,25 @@ describe('ticketSummary', () => {
     it('reduce-only: none', () => {
       expect(ticketSummary({ ...sell, market: fee, size: '0.75', reduceOnly: true })).toMatchObject({ margin: '0' });
     });
+  });
+
+  it('#15534: the opening fee splits into the venue’s part and ours, at their own rates', () => {
+    const s = ticketSummary({ ...base, size: '0.5', entry: '1453.1', position: undefined });
+    expect(s).toMatchObject({
+      fee: '0.363275',
+      venueFee: { bps: '4.5', amount: '0.3269475' },
+      builderFee: { bps: '0.5', amount: '0.0363275' },
+    });
+    expect(ticketSummary({ ...base, position: undefined, builderFeeBps: null })).toMatchObject({ builderFee: null });
+    expect(ticketSummary({ ...base, type: 'limit', book: null, position: undefined })).toMatchObject({ feeRole: null, venueFee: null });
+  });
+
+  it('#15534: a fee is drawn with two to four decimals, rounded against the trader; a rate as the Fees page draws it', () => {
+    expect(feeDrawn('0.3269475')).toBe('0.327');
+    expect(feeDrawn('0.0363275')).toBe('0.0364');
+    expect(feeDrawn('0.5')).toBe('0.50');
+    expect(feeDrawn('-0.01234')).toBe('-0.0123');
+    expect(ratePercent('4.5')).toBe('0.045');
+    expect(ratePercent('0.5')).toBe('0.005');
   });
 });

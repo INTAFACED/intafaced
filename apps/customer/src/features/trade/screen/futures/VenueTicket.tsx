@@ -55,6 +55,7 @@ import { exitStands, readExitBack } from './exit-read-back';
 import { useEntryExits } from './EntryExits';
 import { venueProtectCopy } from './venue-protect-copy';
 import { ticketSummary } from './ticket-summary';
+import { feeRows } from './ticket-fee-rows';
 import { useTicketFundingRow } from './TicketFunding';
 import { sizeBelowMinimum, sizeFromValue, sizingPrice, type ValueSize } from './value-size';
 import { centsUp, marginShortfall, openingShare, type OpeningOrder } from './margin-short';
@@ -1280,15 +1281,7 @@ export function Ticket({
                   label: summary.leverage ? t('Margin at', { times: summary.leverage }) : t('Margin'),
                   value: summary.margin === null ? quoted(null) : balance(quoted(summary.margin)),
                 },
-                {
-                  label:
-                    summary.feeRole === 'maker'
-                      ? t('Opening fee maker')
-                      : summary.feeRole === 'taker'
-                        ? t('Opening fee taker')
-                        : t('Opening fee'),
-                  value: summary.feeRole === null ? t('At review') : summary.fee === null ? t('Not published') : quoted(summary.fee),
-                },
+                ...feeRows(summary, t, market.quoteAsset, summary.feeRole === null ? t('At review') : t('Not published')),
                 {
                   label: t('Line liquidation'),
                   value:
