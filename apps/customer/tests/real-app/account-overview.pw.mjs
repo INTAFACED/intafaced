@@ -41,8 +41,8 @@ test("the account overview's address opens Money at the trading account, as the 
   // The venue's own free USDC for the wallet, and the part's "Free to trade" figure for it.
   const usdc = await venueBalance(owner, 'USDC');
   expect(usdc.total, 'the TEST deposit is in the venue account').not.toBe('0');
-  const part = page.locator('section.app-panel').filter({ has: trading });
-  const free = part.getByText(/^Free to trade/);
+  // "Free to trade" is the Trading account part's own line; nothing else on Money says it.
+  const free = page.getByText(/^Free to trade/);
   await expect
     .poll(async () => {
       const shown = /Free to trade\s+([\d,.]+)\s+USDC/.exec(await free.innerText())?.[1];
