@@ -42,8 +42,6 @@ export function useCompromiseCase() {
   );
 }
 
-// The "My account is compromised" sheet over Security: /uc/safe/compromised opens Security in place with it open
-// (beta blueprint: the address folds into Security, issue 15059). Closing it leaves Security at its own address.
 export function CompromisedSheet() {
   const { t, languageFor } = copy.useCopy();
   const { resource, reload } = useCompromiseCase();
