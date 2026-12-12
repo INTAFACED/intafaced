@@ -1,0 +1,70 @@
+FIT funded 390 01-buy-first {"page":0,"sheet":0,"cut":[]}
+FIT funded 390 02-buy {"page":0,"sheet":0,"cut":[]}
+FIT funded 390 03-page {"page":0,"sheet":0,"cut":[]}
+FIT funded 390 04-coin {"page":0,"sheet":0,"cut":[]}
+FIT funded 390 05-coin-search {"page":0,"sheet":0,"cut":[]}
+FIT funded 390 06-pay {"page":0,"sheet":0,"cut":[]}
+FIT funded 390 07-wallet {"page":0,"sheet":0,"cut":[]}
+FIT funded 390 08-buy-500 {"page":0,"sheet":0,"cut":[]}
+FIT funded 390 09-buy-review {"page":0,"sheet":0,"cut":[]}
+FIT funded 390 10-buy-max {"page":0,"sheet":0,"cut":[]}
+FIT funded 390 11-buy-in-btc {"page":0,"sheet":0,"cut":[]}
+FIT funded 390 12-buy-small {"page":0,"sheet":0,"cut":[]}
+FIT funded 390 13-buy-short {"page":0,"sheet":0,"cut":[]}
+FIT funded 390 14-buy-large {"page":0,"sheet":0,"cut":[]}
+FIT funded 390 15-sell {"page":0,"sheet":0,"cut":[]}
+FIT funded 390 16-sell-half {"page":0,"sheet":0,"cut":[]}
+FIT funded 390 17-sell-review {"page":0,"sheet":0,"cut":[]}
+FIT funded 390 18-convert {"page":0,"sheet":0,"cut":[]}
+FIT funded 390 19-convert-500 {"page":0,"sheet":0,"cut":[]}
+FIT funded 390 20-convert-review {"page":0,"sheet":0,"cut":[]}
+FIT funded 390 21-from {"page":0,"sheet":0,"cut":[]}
+FIT funded 390 22-to {"page":0,"sheet":0,"cut":[]}
+FIT funded 390 23-convert-swapped {"page":0,"sheet":0,"cut":[]}
+FIT funded 390 24-convert-limit {"page":0,"sheet":0,"cut":[]}
+FIT funded 390 25-desk {"page":0,"sheet":0,"cut":[]}
+FIT funded 390 26-convert-large {"page":0,"sheet":0,"cut":[]}
+FIT funded 390 30-waiting {"page":0,"sheet":0,"cut":["app-shortaddr__mid: abababababababababababab"]}
+FIT funded 390 31-receipt-buy {"page":0,"sheet":0,"cut":["app-shortaddr__mid: 000000000000000000000000"]}
+FIT funded 390 31-receipt-convert {"page":0,"sheet":0,"cut":["app-shortaddr__mid: 000000000000000000000000"]}
+FIT funded 390 31-receipt-failed {"page":0,"sheet":0,"cut":[]}
+FIT funded 390 36-convert-direct {"page":0,"sheet":0,"cut":[]}
+FIT funded 1440 01-buy-first {"page":0,"sheet":0,"cut":[]}
+FIT funded 1440 02-buy {"page":0,"sheet":0,"cut":[]}
+FIT funded 1440 03-page {"page":0,"sheet":0,"cut":[]}
+FIT funded 1440 04-coin {"page":0,"sheet":0,"cut":[]}
+FIT funded 1440 05-coin-search {"page":0,"sheet":0,"cut":[]}
+FIT funded 1440 06-pay {"page":0,"sheet":0,"cut":[]}
+FIT funded 1440 07-wallet {"page":0,"sheet":0,"cut":[]}
+FIT funded 1440 08-buy-500 {"page":0,"sheet":0,"cut":[]}
+FIT funded 1440 09-buy-review {"page":0,"sheet":0,"cut":[]}
+FIT funded 1440 10-buy-max {"page":0,"sheet":0,"cut":[]}
+FIT funded 1440 11-buy-in-btc {"page":0,"sheet":0,"cut":[]}
+FIT funded 1440 12-buy-small {"page":0,"sheet":0,"cut":[]}
+FIT funded 1440 13-buy-short {"page":0,"sheet":0,"cut":[]}
+FIT funded 1440 14-buy-large {"page":0,"sheet":0,"cut":[]}
+FIT funded 1440 15-sell {"page":0,"sheet":0,"cut":[]}
+FIT funded 1440 16-sell-half {"page":0,"sheet":0,"cut":[]}
+FIT funded 1440 17-sell-review {"page":0,"sheet":0,"cut":[]}
+FIT funded 1440 18-convert {"page":0,"sheet":0,"cut":[]}
+FIT funded 1440 19-convert-500 {"page":0,"sheet":0,"cut":[]}
+FIT funded 1440 20-convert-review {"page":0,"sheet":0,"cut":[]}
+FIT funded 1440 21-from {"page":0,"sheet":0,"cut":[]}
+FIT funded 1440 22-to {"page":0,"sheet":0,"cut":[]}
+FIT funded 1440 23-convert-swapped {"page":0,"sheet":0,"cut":[]}
+FIT funded 1440 24-convert-limit {"page":0,"sheet":0,"cut":[]}
+FIT funded 1440 25-desk {"page":0,"sheet":0,"cut":[]}
+FIT funded 1440 26-convert-large {"page":0,"sheet":0,"cut":[]}
+FIT funded 1440 30-waiting {"page":0,"sheet":0,"cut":["app-shortaddr__mid: abababababababababababab"]}
+FIT funded 1440 31-receipt-buy {"page":0,"sheet":0,"cut":["app-shortaddr__mid: 000000000000000000000000"]}
+FIT funded 1440 31-receipt-convert {"page":0,"sheet":0,"cut":["app-shortaddr__mid: 000000000000000000000000"]}
+FIT funded 1440 31-receipt-failed {"page":0,"sheet":0,"cut":[]}
+FIT funded 1440 36-convert-direct {"page":0,"sheet":0,"cut":[]}
+{
+ "misses": [
+  "GET /api/protocol/trpc/embeddedWallet.status"
+ ],
+ "errs": [
+  "Failed to load resource: the server responded with a status of 503 (Service Unavailable)"
+ ]
+}
