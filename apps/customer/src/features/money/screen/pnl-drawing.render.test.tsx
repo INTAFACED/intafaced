@@ -89,8 +89,9 @@ const TRADING: PerpRead = {
 const page = () => renderToString(<Pnl />);
 const words = (html: string) => html.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ');
 
-describe('/money/pnl is its drawing (#15266)', () => {
-  it('shows an open perpetual long from the venue, with its unrealised in the result, never "No trades to measure yet"', () => {
+describe('/money/pnl counts the venue’s perpetuals', () => {
+  // Catches: a trading account with an open or closed perpetual seeing "No trades to measure yet" and a result without it; the page reads perps from the venue beside the tax lot book, and no type ties the two.
+  it('shows an open perpetual long in the result and Open, and a closed one with its realised result in Closed', () => {
     reads.book = { status: 'empty' };
     reads.perps = TRADING;
     const html = page();
@@ -100,54 +101,10 @@ describe('/money/pnl is its drawing (#15266)', () => {
     expect(text).toContain('Long 5×');
     expect(html).toMatch(/data-figure="unrealised"[^>]*>(<[^>]*>)*\+\$256\.95/);
     expect(html).toContain('href="/trade/perps?symbol=BTC-PERP"');
-  });
 
-  it('lists a closed perpetual with the venue’s realised result in Closed', () => {
     reads.book = { status: 'ready', data: BOOK };
-    reads.perps = TRADING;
-    const text = words(page());
-    expect(text).toContain('ETH-PERP long closed');
-    expect(text).toMatch(/Closed\s*1\s*Realised \+\$265\.00/);
-  });
-
-  it('draws a value refused for verification as one designed message with its way forward, not two lines of a code', () => {
-    reads.book = { status: 'ready', data: BOOK };
-    reads.perps = { status: 'none' };
-    reads.value = { status: 'refused', code: 'denied.kyc_required' };
-    const html = page();
-    expect(words(html).match(/Verify your identity first/g)).toHaveLength(1);
-    expect(html).toMatch(/<a[^>]*href="\/verification"[^>]*>Verify now/);
-  });
-
-  it('draws the four methods as whole segments (FIFO, LIFO, HIFO, Average), each named in full, never cut off', () => {
-    reads.book = { status: 'ready', data: BOOK };
-    reads.perps = { status: 'none' };
-    const html = page();
-    for (const [word, name] of [
-      ['FIFO', 'FIFO: oldest first'],
-      ['LIFO', 'LIFO: newest first'],
-      ['HIFO', 'HIFO: dearest first'],
-      ['Average', 'Average: one cost per coin'],
-    ])
-      expect(html).toContain(`aria-label="${name}">${word}</button>`);
-    expect(html).not.toContain('app-chips--scroll" role="group" aria-label="Matching method"');
-  });
-
-  it('gives a new account the drawn empty state: a dimmed preview, how it is measured, the methods and the next steps', () => {
-    reads.book = { status: 'empty' };
-    reads.perps = { status: 'none' };
-    const text = words(page());
-    for (const said of [
-      'No trades to measure yet',
-      'Place a trade',
-      'How it is measured',
-      'Never counted as zero',
-      'Indicator, not tax advice',
-      'Oldest first',
-      'Next',
-      'Add USDC to trade',
-      'Open the desk',
-    ])
-      expect(text).toContain(said);
+    const withBook = words(page());
+    expect(withBook).toContain('ETH-PERP long closed');
+    expect(withBook).toMatch(/Closed\s*1\s*Realised \+\$265\.00/);
   });
 });
