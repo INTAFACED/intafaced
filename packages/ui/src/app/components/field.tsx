@@ -10,12 +10,14 @@ export function Field({
   label,
   htmlFor,
   hint,
+  hintId,
   bad = false,
   children,
 }: {
   label: ReactNode;
   htmlFor?: string;
   hint?: ReactNode;
+  hintId?: string;
   bad?: boolean;
   children: ReactNode;
 }) {
@@ -25,7 +27,11 @@ export function Field({
         {label}
       </label>
       {children}
-      {hint !== undefined && <small className="app-field__hint">{hint}</small>}
+      {hint !== undefined && (
+        <small className="app-field__hint" id={hintId}>
+          {hint}
+        </small>
+      )}
     </div>
   );
 }
@@ -42,9 +48,17 @@ export function TextField({
   'className' | 'id' | 'name'
 >) {
   const id = useId();
+  const hintId = `${id}-hint`;
   return (
-    <Field label={label} htmlFor={id} hint={hint} bad={bad}>
-      <input {...input} id={id} name={formName} className={FIELD_INPUT} aria-label={name} />
+    <Field label={label} htmlFor={id} hint={hint} hintId={hintId} bad={bad}>
+      <input
+        {...input}
+        id={id}
+        name={formName}
+        className={FIELD_INPUT}
+        aria-label={name}
+        aria-describedby={describedBy(input['aria-describedby'], hint, hintId)}
+      />
     </Field>
   );
 }
@@ -60,9 +74,16 @@ export function TextAreaField({
   'className' | 'id' | 'name'
 >) {
   const id = useId();
+  const hintId = `${id}-hint`;
   return (
-    <Field label={label} htmlFor={id} hint={hint} bad={bad}>
-      <textarea {...area} id={id} className={`${FIELD_INPUT} ${FIELD_INPUT}--tall`} aria-label={name} />
+    <Field label={label} htmlFor={id} hint={hint} hintId={hintId} bad={bad}>
+      <textarea
+        {...area}
+        id={id}
+        className={`${FIELD_INPUT} ${FIELD_INPUT}--tall`}
+        aria-label={name}
+        aria-describedby={describedBy(area['aria-describedby'], hint, hintId)}
+      />
     </Field>
   );
 }
@@ -103,4 +124,8 @@ export function ChooseField({
       </select>
     </Field>
   );
+}
+
+function describedBy(given: string | undefined, hint: ReactNode, hintId: string): string | undefined {
+  return [given, hint === undefined || hint === null ? null : hintId].filter(Boolean).join(' ') || undefined;
 }
