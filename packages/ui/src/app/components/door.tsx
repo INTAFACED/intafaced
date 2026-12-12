@@ -1,5 +1,6 @@
 import { useId, type ReactNode } from 'react';
 import { Icon } from './icon.js';
+import { linkPress } from './link-press.js';
 
 export function Door({
   children,
@@ -34,7 +35,7 @@ export function Door({
     </>
   );
   return href ? (
-    <a className="app-door" href={href}>
+    <a className="app-door" href={href} onClick={linkPress(onPress)}>
       {inside}
     </a>
   ) : (
