@@ -71,6 +71,7 @@ export async function rotateApiKey(
     domainWhitelist: old.domain_whitelist ?? [],
     expiresAt: old.expires_at ?? undefined,
     mode: old.mode === 'sandbox' ? 'sandbox' : 'live',
+    replacesKeyId: old.id,
   });
 
   let signingSecret: string | null = null;

@@ -607,6 +607,8 @@ installApiKeyProductExchange(auth, sql);
 installDisabledMintRefuse(auth, sql);
 installPasskeyMintRefuse(auth, sql);
 auth.usePasskeyLimit(env.PASSKEY_MAX_PER_ACCOUNT);
+const apiKeyCapByTier = parseApiKeyCapByTier(env.IDENTITY_API_KEYS_MAX_BY_TIER);
+auth.useApiKeyCap(apiKeyCapByTier);
 installApiKeyAttribution(auth);
 installApiKeyRequestSignExchange(auth, sql, signingEncKey, requestSignWindowSeconds);
 
@@ -787,7 +789,7 @@ export const appRouter = mergeRouters(
     sql,
     gate: auth,
     kycTier: (userId, executor) => auth.kycTier(userId, executor),
-    capByTier: parseApiKeyCapByTier(env.IDENTITY_API_KEYS_MAX_BY_TIER),
+    capByTier: apiKeyCapByTier,
     ratePolicy,
     portfolioKeyCap: parsePortfolioKeyCap(env.IDENTITY_PORTFOLIO_KEYS_MAX),
     developerRoles: parseDeveloperRoles(env.IDENTITY_DEVELOPER_ROLES),
@@ -807,7 +809,7 @@ export const appRouter = mergeRouters(
     sql,
     gate: auth,
     kycTier: (userId, executor) => auth.kycTier(userId, executor),
-    capByTier: parseApiKeyCapByTier(env.IDENTITY_API_KEYS_MAX_BY_TIER),
+    capByTier: apiKeyCapByTier,
     ratePolicy,
     mayMint: passkeyMintRule(sql),
     sandboxCapByTier: parseSandboxCapByTier(env.IDENTITY_SANDBOXES_MAX_BY_TIER),
