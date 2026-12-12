@@ -1,7 +1,7 @@
 import { useId, useState } from 'react';
 import { SUPPORT_AWAITING_MINE } from '@intafaced/contracts/support-awaiting-mine-procedures';
 import { useResource } from '../../shared/resource';
-import { Key } from '@intafaced/ui/app';
+import { Button } from '@intafaced/ui/lit';
 import { useApi, useSession } from '../session';
 import { helpCopy as copy } from './help-copy';
 import { supportNewHref, supportRequestHref } from '../more';
@@ -19,40 +19,30 @@ function WaitingBanner({ userId }: { userId: string }) {
   if (read.status === 'loading') return null;
   if (read.status === 'failed')
     return (
-      <section className="app-panel" aria-label={t('actionRequiredTitle')} data-testid="action-required-unread">
-        <div className="app-panel__body">
-          <p className="app-label app-t2">{t('actionRequiredUnread')}</p>
-          <div className="app-keys">
-            <Key variant="grey" onClick={waiting.reload}>
-              {t('retry')}
-            </Key>
-          </div>
-        </div>
+      <section className="lt-stack" aria-label={t('actionRequiredTitle')} data-testid="action-required-unread">
+        <p className="lt-hint">{t('actionRequiredUnread')}</p>
+        <Button tone="secondary" onClick={waiting.reload}>
+          {t('retry')}
+        </Button>
       </section>
     );
   const { count, longestWaiting } = read.data;
   if (count === 0 || !longestWaiting) return null;
   return (
-    <section className="app-panel" role="status" aria-label={t('actionRequiredTitle')} data-testid="action-required">
-      <div className="app-panel__head">
-        <h2 className="app-head">{t('actionRequiredTitle')}</h2>
-      </div>
-      <div className="app-panel__body">
-        <p>
-          {count === 1 ? (
-            t('actionRequiredOne')
-          ) : (
-            <>
-              <span lang="zxx">{count}</span> {t('actionRequiredMany')}
-            </>
-          )}
-        </p>
-        <div className="app-keys">
-          <a className="app-key" href={supportRequestHref(longestWaiting.ticketId)}>
-            {t('actionRequiredOpen')}
-          </a>
-        </div>
-      </div>
+    <section className="lt-stack" role="status" aria-label={t('actionRequiredTitle')} data-testid="action-required">
+      <h2>{t('actionRequiredTitle')}</h2>
+      <p>
+        {count === 1 ? (
+          t('actionRequiredOne')
+        ) : (
+          <>
+            <span lang="zxx">{count}</span> {t('actionRequiredMany')}
+          </>
+        )}
+      </p>
+      <a className="lt-button lt-button-primary" href={supportRequestHref(longestWaiting.ticketId)}>
+        {t('actionRequiredOpen')}
+      </a>
     </section>
   );
 }
@@ -76,26 +66,26 @@ export function RequestEntry({ query = '', found = true, contact = false }: { qu
   const label = t(contact || (session && toForm) ? 'contactSupport' : session ? 'requestOpenDesk' : 'requestStart');
   if (session)
     return (
-      <a className="app-key" href={destination}>
+      <a className="lt-button lt-button-secondary" href={destination}>
         {label}
       </a>
     );
   return (
     <>
-      <Key variant="grey" aria-expanded={asking} aria-controls={prompt} onClick={() => setAsking(true)}>
+      <Button tone="secondary" aria-expanded={asking} aria-controls={prompt} onClick={() => setAsking(true)}>
         {label}
-      </Key>
+      </Button>
       {asking && (
-        <section id={prompt} className="app-note" role="status" data-testid="request-sign-in">
-          <h2 className="app-head">{t('requestSignInTitle')}</h2>
-          <p>{t('requestSignInBody')}</p>
-          <div className="app-keys">
-            <a className="app-key" href={`/login?redirect=${encodeURIComponent(destination)}`}>
+        <section id={prompt} className="lt-stack" role="status" data-testid="request-sign-in">
+          <h2>{t('requestSignInTitle')}</h2>
+          <p className="lt-hint">{t('requestSignInBody')}</p>
+          <div className="lt-actions">
+            <a className="lt-button lt-button-primary" href={`/login?redirect=${encodeURIComponent(destination)}`}>
               {t('requestSignIn')}
             </a>
-            <Key variant="grey" onClick={() => setAsking(false)}>
+            <Button tone="secondary" onClick={() => setAsking(false)}>
               {t('requestSignInClose')}
-            </Key>
+            </Button>
           </div>
         </section>
       )}

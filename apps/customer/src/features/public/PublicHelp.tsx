@@ -1,11 +1,8 @@
 import { useMemo, useRef, useState } from 'react';
 import { parsesAs, type ApiClient, type ApiResult } from '../../shared/api';
 import { SUPPORT_GET_KB, SUPPORT_SEARCH_KB } from '@intafaced/contracts/support-customer-procedures';
-import { ChooseField, DeadEnd, Icon, Key, Panel, TextField } from '@intafaced/ui/app';
-import '@intafaced/ui/app/app.css';
-import '@intafaced/ui/app/parts.css';
-import '@intafaced/ui/app/parts-shared.css';
-import '@intafaced/ui/app/parts-wayin.css';
+import { Button } from '@intafaced/ui/lit';
+import { ReadingTemplate, SelectField, TextField, type RoomState } from '@intafaced/ui/lit/templates';
 import { useLocation } from '../../app/location';
 import { safeReturnTo } from '../../app/navigation';
 import { held, useResource } from '../../shared/resource';
@@ -179,12 +176,12 @@ export function PublicHelp({ at }: { at?: HelpPart } = {}) {
   const titleLanguage =
     article && !switchedOff ? (rendered(article).titleLanguage ?? languageFor('textUnavailable')) : languageFor('title');
   const original = selection.kind === 'article' && (
-    <div className="app-panel__body" data-testid="help-original">
-      <p className="app-label app-t2">{t('requestedArticle')}</p>
-      <p lang="und" className="app-label" data-testid="help-private">
+    <div className="lt-stack" data-testid="help-original">
+      <p className="lt-hint">{t('requestedArticle')}</p>
+      <p lang="und" className="lt-mono lt-wrap" data-testid="help-private">
         {selection.id}
       </p>
-      <p className="app-label app-t2">
+      <p className="lt-hint">
         {selection.version === undefined ? (
           t('latestRequested')
         ) : (
@@ -196,310 +193,279 @@ export function PublicHelp({ at }: { at?: HelpPart } = {}) {
     </div>
   );
   const support = (articleRecovery = false) => (
-    <>
+    <div className="lt-stack">
       <ContactSupport />
       {!articleRecovery && <HostDispatch />}
       {articleRecovery && (
-        <Panel>
-          <div className="app-panel__body">
-            <a href="/findPwd" className="app-link" data-testid="help-link">
-              {t('recovery')}
-            </a>
-          </div>
-        </Panel>
+        <a href="/findPwd" className="lt-link lt-link-alone" data-testid="help-link">
+          {t('recovery')}
+        </a>
       )}
-    </>
-  );
-  const retryButton = (
-    <Key variant="grey" onClick={retry}>
-      {t('retry')}
-    </Key>
-  );
-  const failed = (failure: FailureResult, line: string) => (
-    <div className="app-panel__body">
-      <div lang="und">
-        <FailureNote result={failure} />
-      </div>
-      <p className="app-label app-t2">{line}</p>
-      <div className="app-keys">{retryButton}</div>
     </div>
   );
-  const published = (article: HelpArticle) =>
-    helpVersion(article) === undefined ? (
-      t('publishedAnswer')
-    ) : (
-      <>
-        {t('publishedVersion')} <span lang="zxx">{helpVersion(article)}</span>
-      </>
-    );
+  const retryButton = (
+    <Button tone="secondary" onClick={retry}>
+      {t('retry')}
+    </Button>
+  );
+  const state: RoomState = settingsLoading
+    ? { kind: 'loading' }
+    : switchedOff
+      ? { kind: 'refused', refusal: { variant: 'refused', title: t('switchedOffTitle'), body: t('switchedOffBody') } }
+      : { kind: 'ready' };
   const meta = !settingsLoading && !switchedOff && (selection.kind !== 'browse' || article) && (
-    <>
+    <div className="lt-stack">
       {selection.kind !== 'browse' && (
-        <nav className="app-crumbs" aria-label={t('breadcrumbs')}>
-          <a href="/help" className="app-link" data-testid="help-link">
-            {t('back')}
-          </a>
-        </nav>
+        <a href="/help" className="lt-link lt-link-alone" data-testid="help-link">
+          <span className="lt-arrow lt-arrow-back" aria-hidden="true" /> {t('back')}
+        </a>
       )}
       {article && (
-        <div className="app-art__meta" data-testid="help-heading">
-          <p>{published(article)} </p>
+        <div className="lt-stack" data-testid="help-heading">
+          <p className="lt-hint">
+            {helpVersion(article) === undefined ? (
+              t('publishedAnswer')
+            ) : (
+              <>
+                {t('publishedVersion')} <span lang="zxx">{helpVersion(article)}</span>
+              </>
+            )}{' '}
+          </p>
           {offered && reading && (
-            <>
-              <ChooseField
+            <div className="lt-stack">
+              <SelectField
                 label={t('articleLanguage')}
+                name="help-language"
                 value={reading}
                 onChange={(code) => setPicked({ id: article.id, code })}
                 options={offered.map((row) => ({ value: row.code, label: languageName(row.code, row.code), lang: row.code }))}
               />
               {instead && (
-                <p role="status" data-testid="help-language-fallback">
+                <p className="lt-hint" role="status" data-testid="help-language-fallback">
                   {t('languageFallback', {
                     wanted: languageName(reading, requestedLocale),
                     shown: languageName(instead, requestedLocale),
                   })}
                 </p>
               )}
-            </>
+            </div>
           )}
-          {!offered && fallback(article) && <p>{t('englishFallback')}</p>}
+          {!offered && fallback(article) && <p className="lt-hint">{t('englishFallback')}</p>}
         </div>
       )}
-    </>
+    </div>
   );
   const browse = loaded && (
     <>
-      <ul className="app-answers" data-testid="help-list">
+      <div className="lt-stack" data-testid="help-list">
         {articles.map((row) => {
           const text = rendered(row);
           return (
-            <li key={row.id} className="app-answer">
-              <article data-testid="help__row">
-                <h2 lang={text.titleLanguage ?? languageFor('textUnavailable')}>{text.title ?? t('textUnavailable')}</h2>
-                <p lang={text.bodyLanguage ?? languageFor('bodyUnavailable')}>{paragraphs(row)[0] ?? t('bodyUnavailable')}</p>
-                <p>
-                  {published(row)}
-                  {fallback(row) && <> · {t('englishFallback')}</>}
-                </p>
-                <a
-                  href={helpHref(row.id, helpVersion(row))}
-                  className="app-door"
-                  data-testid="help-row-open"
-                  aria-label={`${t('readAnswer')}: ${text.title ?? t('textUnavailable')}`}
-                >
-                  {t('readAnswer')} <Icon name="chev" small />
-                </a>
-              </article>
-            </li>
+            <article data-testid="help__row" className="lt-stack" key={row.id}>
+              <h2 lang={text.titleLanguage ?? languageFor('textUnavailable')}>{text.title ?? t('textUnavailable')}</h2>
+              <a
+                href={helpHref(row.id, helpVersion(row))}
+                className="lt-link lt-link-alone"
+                data-testid="help-row-open"
+                aria-label={`${t('readAnswer')}: ${text.title ?? t('textUnavailable')}`}
+              >
+                {t('readAnswer')} <span className="lt-arrow lt-arrow-go" aria-hidden="true" />
+              </a>
+              <p lang={text.bodyLanguage ?? languageFor('bodyUnavailable')}>{paragraphs(row)[0] ?? t('bodyUnavailable')}</p>
+              <p className="lt-hint">
+                {helpVersion(row) === undefined ? (
+                  t('publishedAnswer')
+                ) : (
+                  <>
+                    {t('publishedVersion')} <span lang="zxx">{helpVersion(row)}</span>
+                  </>
+                )}
+              </p>
+              {fallback(row) && <p className="lt-hint">{t('englishFallback')}</p>}
+            </article>
           );
         })}
-      </ul>
+      </div>
       {!articles.length && !ranking && (
-        <div role="status" data-testid="help-empty">
-          <DeadEnd title={t(loaded.articles.length ? 'noMatches' : 'empty')} icon="search">
-            <p>{t(loaded.articles.length ? 'noMatchesBody' : 'emptyBody')}</p>
-            {typed && (
-              <div className="app-keys">
-                <RequestEntry query={typed} found={false} contact />
-              </div>
-            )}
-          </DeadEnd>
+        <div className="lt-empty" role="status" data-testid="help-empty">
+          <h2 className="lt-empty-title">{t(loaded.articles.length ? 'noMatches' : 'empty')}</h2>
+          <p className="lt-empty-body">{t(loaded.articles.length ? 'noMatchesBody' : 'emptyBody')}</p>
+          {typed && <RequestEntry query={typed} found={false} contact />}
         </div>
       )}
-      <div className="app-panel__body">
-        {ranking && <Waiting label={t('searching')} />}
-        {typed && ranked.resource.status === 'failed' && (
-          <p className="app-label app-t2" role="status" data-testid="help-search-unranked">
-            {t('searchUnranked')}
-          </p>
-        )}
-        {typed && !ranking && (
-          <p className="app-label app-t2" role="status">
-            <span lang="zxx">{articles.length}</span> {t('matches')}
-          </p>
-        )}
-        {loaded.articles.length === loaded.limit && loaded.limit < 500 && (
-          <div className="app-keys">
-            <Key variant="grey" onClick={() => setWindow({ actor, limit: loaded.limit + 100 })}>
-              {t('loadMore')}
-            </Key>
-          </div>
-        )}
-        {loaded.articles.length === 500 && <p className="app-label app-t2">{t('maximumWindow')}</p>}
-      </div>
+      {ranking && <Waiting label={t('searching')} />}
+      {typed && ranked.resource.status === 'failed' && (
+        <p className="lt-hint" role="status" data-testid="help-search-unranked">
+          {t('searchUnranked')}
+        </p>
+      )}
+      {typed && !ranking && (
+        <p className="lt-hint" role="status">
+          <span lang="zxx">{articles.length}</span> {t('matches')}
+        </p>
+      )}
+      {loaded.articles.length === loaded.limit && loaded.limit < 500 && (
+        <div className="lt-actions">
+          <Button tone="secondary" onClick={() => setWindow({ actor, limit: loaded.limit + 100 })}>
+            {t('loadMore')}
+          </Button>
+        </div>
+      )}
+      {loaded.articles.length === 500 && <p className="lt-hint">{t('maximumWindow')}</p>}
     </>
   );
-  const search = selection.kind === 'browse' && !settingsLoading && !switchedOff && (
-    <form
-      className="app-helphead__search"
-      role="search"
-      data-testid="help-search"
-      onSubmit={(event) => {
-        event.preventDefault();
-        setSubmitted({ actor, text: queryText });
-      }}
-    >
-      <TextField
-        label={t('searchLabel')}
-        type="text"
-        placeholder={t('searchPlaceholder')}
-        maxLength={200}
-        value={queryText}
-        onChange={(event) => setQuery({ actor, text: event.target.value })}
-      />
-      <Key variant="grey" type="submit">
-        {t('search')}
-      </Key>
-    </form>
-  );
-  const room = settingsLoading ? null : switchedOff ? (
-    <Panel>
-      <DeadEnd title={t('switchedOffTitle')} icon="book">
-        <p>{t('switchedOffBody')}</p>
-      </DeadEnd>
-    </Panel>
-  ) : invalid ? (
-    <Panel>
-      <div className="app-panel__body">
-        <p>{t('invalidBody')}</p>
-        <a href="/help" className="app-link" data-testid="help-link">
-          {t('browse')}
-        </a>
-      </div>
-    </Panel>
+  const room = settingsLoading ? null : switchedOff ? null : invalid ? (
+    <div className="lt-stack">
+      <p>{t('invalidBody')}</p>
+      <a href="/help" className="lt-link lt-link-alone" data-testid="help-link">
+        {t('browse')}
+      </a>
+    </div>
   ) : selection.kind === 'browse' ? (
-    <>
+    <div className="lt-stack">
       <ActionRequired />
+      <form
+        className="lt-field-row"
+        role="search"
+        data-testid="help-search"
+        onSubmit={(event) => {
+          event.preventDefault();
+          setSubmitted({ actor, text: queryText });
+        }}
+      >
+        <TextField
+          label={t('searchLabel')}
+          name="help-search"
+          placeholder={t('searchPlaceholder')}
+          maxLength={200}
+          value={queryText}
+          onChange={(text) => setQuery({ actor, text })}
+        />
+        <Button type="submit" tone="primary">
+          {t('search')}
+        </Button>
+      </form>
+      <div className="lt-stack" data-testid="help-request">
+        <RequestEntry query={typed} found={!typed || !loaded || ranking || articles.length > 0} />
+      </div>
       <HelpLibraryNav />
-      <Panel title={t('back')} count={loaded ? <span lang="zxx">{loaded.articles.length}</span> : undefined}>
-        {visible?.status !== 'failed' && (
-          <div className="app-panel__body">
-            <p className="app-label app-t2" role="status">
-              {loaded ? (
-                <>
-                  <span lang="zxx">{loaded.articles.length}</span> {t('loaded')} · {t('window')} <span lang="zxx">{loaded.limit}</span>
-                </>
-              ) : (
-                t('loadingCatalogue')
-              )}
-            </p>
-            {(!visible || visible.status === 'loading') && <Waiting label={t('loadingCatalogue')} />}
+      {visible?.status !== 'failed' && (
+        <p className="lt-hint" role="status">
+          {loaded ? (
+            <>
+              <span lang="zxx">{loaded.articles.length}</span> {t('loaded')} · {t('window')} <span lang="zxx">{loaded.limit}</span>
+            </>
+          ) : (
+            t('loadingCatalogue')
+          )}
+        </p>
+      )}
+      {(!visible || visible.status === 'loading') && <Waiting label={t('loadingCatalogue')} />}
+      {visible?.status === 'failed' && (
+        <div className="lt-stack">
+          <div lang="und">
+            <FailureNote result={visible.failure} />
           </div>
-        )}
-        {visible?.status === 'failed' && failed(visible.failure, t('retryCatalogue'))}
-        {browse}
-      </Panel>
-    </>
+          <p className="lt-hint">{t('retryCatalogue')}</p>
+          <div className="lt-actions">{retryButton}</div>
+        </div>
+      )}
+      {browse}
+    </div>
   ) : (
-    <Panel>
-      {meta}
+    <div className="lt-stack">
       {!article && original}
-      <div className="app-panel__body">
-        {(!visible || visible.status === 'loading') && <Waiting label={t('loadingArticle')} />}
-        {article && (
-          <>
-            <article
-              data-testid="help__body"
-              className="app-art__words"
-              lang={rendered(article).bodyLanguage ?? languageFor('bodyUnavailable')}
-            >
-              {rendered(article).body ? (
-                paragraphs(article).map((paragraph, index) => <p key={index}>{paragraph}</p>)
-              ) : (
-                <p>{t('bodyUnavailable')}</p>
-              )}
-            </article>
-            {article.id === MONEY_ARTICLE_ID && <MoneyTerms />}
-            {selection.version !== undefined && (
-              <div className="app-panel__body">
-                <a href={helpHref(selection.id)} className="app-link" data-testid="help-link">
-                  {t('readLatest')}
-                </a>
-                <p className="app-label app-t2">{t('latestBoundary')}</p>
-              </div>
+      {(!visible || visible.status === 'loading') && <Waiting label={t('loadingArticle')} />}
+      {article && (
+        <>
+          <article data-testid="help__body" className="lt-stack" lang={rendered(article).bodyLanguage ?? languageFor('bodyUnavailable')}>
+            {rendered(article).body ? (
+              paragraphs(article).map((paragraph, index) => <p key={index}>{paragraph}</p>)
+            ) : (
+              <p>{t('bodyUnavailable')}</p>
             )}
-          </>
-        )}
-        {missing && (
-          <>
-            <p className="app-label app-t2">{t('versionMissingBody')}</p>
-            <section className="app-note">
-              <h2 className="app-head">{t('latestTitle')}</h2>
-              <p>{t('latestBody')}</p>
-              <div className="app-keys">
-                <a href={helpHref(selection.id)} className="app-key">
-                  {t('readLatestShort')}
+          </article>
+          {article.id === MONEY_ARTICLE_ID && <MoneyTerms />}
+          {selection.version !== undefined && (
+            <div className="lt-stack">
+              <a href={helpHref(selection.id)} className="lt-link lt-link-alone" data-testid="help-link">
+                {t('readLatest')}
+              </a>
+              <p className="lt-hint">{t('latestBoundary')}</p>
+            </div>
+          )}
+          {selection.version === undefined && helpVersion(article) !== undefined && (
+            <HelpFeedback key={`${article.id}:${helpVersion(article)}`} articleId={article.id} version={helpVersion(article)!} />
+          )}
+        </>
+      )}
+      {missing && (
+        <>
+          <p className="lt-hint">{t('versionMissingBody')}</p>
+          <section className="lt-stack">
+            <h2>{t('latestTitle')}</h2>
+            <p className="lt-hint">{t('latestBody')}</p>
+            <div className="lt-actions">
+              <a href={helpHref(selection.id)} className="lt-button lt-button-primary">
+                {t('readLatestShort')}
+              </a>
+            </div>
+          </section>
+          <p className="lt-hint">{t('resultBoundary')}</p>
+        </>
+      )}
+      {visible?.status === 'failed' && !missing && (
+        <div className="lt-stack">
+          <div lang="und">
+            <FailureNote result={visible.failure} />
+          </div>
+          <p className="lt-hint">{t('retryArticle')}</p>
+          <div className="lt-actions">{retryButton}</div>
+        </div>
+      )}
+      {readyNull && (
+        <>
+          <p className="lt-hint">{t('notReturnedBody')}</p>
+          {!session && (
+            <section className="lt-stack" role="status" data-testid="help-sign-in">
+              <h2>{t('signInTitle')}</h2>
+              <p className="lt-hint">{t('signInBody')}</p>
+              <div className="lt-actions">
+                <a
+                  className="lt-button lt-button-primary"
+                  href={`/login?redirect=${encodeURIComponent(safeReturnTo(location.pathname + location.search))}`}
+                >
+                  {t('signInAction')}
                 </a>
               </div>
             </section>
-            <p className="app-label app-t2">{t('resultBoundary')}</p>
-          </>
-        )}
-        {visible?.status === 'failed' && !missing && failed(visible.failure, t('retryArticle'))}
-        {readyNull && (
-          <>
-            <p className="app-label app-t2">{t('notReturnedBody')}</p>
-            {!session && (
-              <section className="app-note" role="status" data-testid="help-sign-in">
-                <h2 className="app-head">{t('signInTitle')}</h2>
-                <p>{t('signInBody')}</p>
-                <div className="app-keys">
-                  <a className="app-key" href={`/login?redirect=${encodeURIComponent(safeReturnTo(location.pathname + location.search))}`}>
-                    {t('signInAction')}
-                  </a>
-                </div>
-              </section>
-            )}
-            {selection.version !== undefined && (
-              <a href={helpHref(selection.id)} className="app-link" data-testid="help-link">
-                {t('readLatest')}
-              </a>
-            )}
-          </>
-        )}
-      </div>
-      {article && selection.version === undefined && helpVersion(article) !== undefined && (
-        <div className="app-vote">
-          <HelpFeedback key={`${article.id}:${helpVersion(article)}`} articleId={article.id} version={helpVersion(article)!} />
-        </div>
+          )}
+          {selection.version !== undefined && (
+            <a href={helpHref(selection.id)} className="lt-link lt-link-alone" data-testid="help-link">
+              {t('readLatest')}
+            </a>
+          )}
+        </>
       )}
-    </Panel>
+    </div>
   );
-  const main = at ? (
-    <>
-      <Panel>
-        <div className="app-panel__body">
-          {at === 'mule-policy' ? <MulePolicyPart headingRef={part} /> : <OfficialChannelsPart headingRef={part} />}
-        </div>
-      </Panel>
-      {room}
-    </>
+  const body = at ? (
+    <div className="lt-stack">
+      {at === 'mule-policy' ? <MulePolicyPart headingRef={part} /> : <OfficialChannelsPart headingRef={part} />}
+      {settingsLoading ? <Waiting label={t('loadingCatalogue')} /> : switchedOff ? <p role="status">{t('switchedOffBody')}</p> : room}
+    </div>
   ) : (
     room
   );
   const contact = settingsLoading ? undefined : switchedOff ? (
-    <>
-      <Panel title={t('accountChecked')}>
-        <div className="app-panel__body" data-testid="help-request">
-          <RequestEntry />
-        </div>
-      </Panel>
+    <div className="lt-stack">
+      <div className="lt-stack" data-testid="help-request">
+        <RequestEntry />
+      </div>
       {support()}
-    </>
-  ) : invalid ? (
+    </div>
+  ) : invalid || selection.kind === 'browse' ? (
     support()
-  ) : selection.kind === 'browse' ? (
-    <>
-      <Panel title={t('accountChecked')}>
-        <div className="app-panel__body">
-          <p className="app-label app-t2">{t('accountBoundary')}</p>
-          <div className="app-keys" data-testid="help-request">
-            <RequestEntry query={typed} found={!typed || !loaded || ranking || articles.length > 0} />
-          </div>
-        </div>
-      </Panel>
-      {support()}
-    </>
   ) : article ? (
     support(true)
   ) : missing ? (
@@ -509,19 +475,17 @@ export function PublicHelp({ at }: { at?: HelpPart } = {}) {
   ) : undefined;
   return (
     <div data-room="help" data-testid="help" lang={languageFor('title')}>
-      <div data-system="app" className="app-shell" data-testid={switchedOff ? 'help-centre-off' : undefined}>
-        <div className="app-cols" aria-busy={settingsLoading || undefined}>
-          <header className="app-c12 app-helphead">
-            <h1 className="app-title" lang={titleLanguage} ref={heading} tabIndex={-1}>
-              {title}
-            </h1>
-            {selection.kind === 'browse' && !switchedOff && !settingsLoading && <p className="app-t2">{t('description')}</p>}
-            {settingsLoading && <Waiting />}
-            {search}
-          </header>
-          <div className="app-c8 app-col">{main}</div>
-          {contact !== undefined && <div className="app-c4 app-col">{contact}</div>}
-        </div>
+      <div data-testid={switchedOff ? 'help-centre-off' : undefined}>
+        <ReadingTemplate
+          title={title}
+          titleLang={titleLanguage}
+          titleRef={heading}
+          description={selection.kind === 'browse' && !switchedOff && !settingsLoading ? t('description') : undefined}
+          state={at ? { kind: 'ready' } : state}
+          meta={meta || undefined}
+          body={body}
+          contact={contact}
+        />
       </div>
     </div>
   );

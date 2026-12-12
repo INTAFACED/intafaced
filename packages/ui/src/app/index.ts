@@ -25,4 +25,3 @@ export { Field, Fields, FIELD_INPUT, TextField, TextAreaField, ChooseField } fro
 export { Switch, Tick, TickRow, Mark, Seg } from './components/controls.js';
 export { Pick, Filters, RemoveChip, DayLabel, ErrLine, Held, QrBox, Coin, PnlChart, type PnlPoint } from './components/money-parts.js';
 export { Table, TableMark, type TableColumn, type TableRow } from './components/table.js';
-export { DeadEnd } from './components/wayin.js';

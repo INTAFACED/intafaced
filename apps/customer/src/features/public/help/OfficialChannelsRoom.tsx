@@ -1,6 +1,6 @@
 import { useId, useState, type FormEvent, type Ref } from 'react';
 import { checkOfficialChannel, type OfficialChannelList } from '@intafaced/contracts/support-official-channels';
-import { DeadEnd, Key, TextField } from '@intafaced/ui/app';
+import { Button, EmptyState, Field } from '@intafaced/ui/lit';
 import { useResource } from '../../../shared/resource';
 import { useSession } from '../../session';
 import { defineCopy } from '../../../shared/i18n';
@@ -48,44 +48,42 @@ export function OfficialChannelsPart({ headingRef }: { headingRef?: Ref<HTMLHead
   return (
     <section
       id="official-channels"
-      className="app-art__words"
+      className="lt-stack"
       aria-labelledby={heading}
       data-testid="official-channels"
       lang={languageFor('title')}
     >
-      <h2 id={heading} className="app-head" ref={headingRef} tabIndex={-1}>
+      <h2 id={heading} ref={headingRef} tabIndex={-1}>
         {t('title')}
       </h2>
-      <p className="app-label app-t2">{t('intro')}</p>
+      <p className="lt-hint">{t('intro')}</p>
       {resource.status === 'loading' ? (
         <Waiting label={t('loading')} />
       ) : (
-        <div className="app-art__words">
+        <div className="lt-stack">
           {resource.status === 'failed' && <FailureNote result={resource.failure} retry={reload} />}
           {resource.status === 'ready' && !resource.data.published && (
             <div role="status" data-testid="official-channels__unpublished">
-              <DeadEnd title={t('unpublished')} icon="book" headingLevel={3} />
+              <EmptyState title={t('unpublished')} />
             </div>
           )}
           {list && <Published list={list} />}
           {resource.status === 'ready' && <Check list={list} />}
         </div>
       )}
-      <section aria-labelledby="official-guides" className="app-art__words">
-        <h3 id="official-guides" className="app-head">
-          {t('guidesTitle')}
-        </h3>
+      <section aria-labelledby="official-guides" className="lt-stack">
+        <h3 id="official-guides">{t('guidesTitle')}</h3>
         <ul data-testid="official-channels__guides">
           {GUIDES.map(([id, key]) => (
             <li key={id}>
-              <a className="app-link" href={`/helpdetail?id=${id}`}>
+              <a className="lt-link" href={`/helpdetail?id=${id}`}>
                 {t(key)}
               </a>
             </li>
           ))}
         </ul>
         <p>
-          <a className="app-link" href="/support/new?topic=phishing">
+          <a className="lt-link" href="/support/new?topic=phishing">
             {t('report')}
           </a>
         </p>
@@ -97,13 +95,13 @@ export function OfficialChannelsPart({ headingRef }: { headingRef?: Ref<HTMLHead
 function Published({ list }: { list: OfficialChannelList }) {
   const { t } = copy.useCopy();
   return (
-    <section data-testid="official-channels__list" aria-label={t('title')} className="app-art__words">
+    <section data-testid="official-channels__list" aria-label={t('title')} className="lt-stack">
       {list.test && (
-        <p role="note" className="app-note" data-testid="official-channels__test">
+        <p role="note" data-testid="official-channels__test">
           {t('test')}
         </p>
       )}
-      <h3 className="app-head">{t('domainsTitle')}</h3>
+      <h3>{t('domainsTitle')}</h3>
       <ul lang="zxx">
         {list.domains.map((domain) => (
           <li key={domain}>{domain}</li>
@@ -111,7 +109,7 @@ function Published({ list }: { list: OfficialChannelList }) {
       </ul>
       {list.senders.length > 0 && (
         <>
-          <h3 className="app-head">{t('sendersTitle')}</h3>
+          <h3>{t('sendersTitle')}</h3>
           <ul lang="zxx">
             {list.senders.map((sender) => (
               <li key={sender}>{sender}</li>
@@ -121,7 +119,7 @@ function Published({ list }: { list: OfficialChannelList }) {
       )}
       {list.channels.length > 0 && (
         <>
-          <h3 className="app-head">{t('channelsTitle')}</h3>
+          <h3>{t('channelsTitle')}</h3>
           <ul>
             {list.channels.map((channel) => (
               <li key={channel.url}>
@@ -145,13 +143,11 @@ function Check({ list }: { list: OfficialChannelList | null }) {
     setResult(checkOfficialChannel(list, value));
   }
   return (
-    <section aria-labelledby="official-check" className="app-art__words">
-      <h3 id="official-check" className="app-head">
-        {t('checkTitle')}
-      </h3>
-      <p className="app-label app-t2">{t('checkBody')}</p>
-      <form className="app-art__words" onSubmit={submit} noValidate>
-        <TextField
+    <section aria-labelledby="official-check" className="lt-stack">
+      <h3 id="official-check">{t('checkTitle')}</h3>
+      <p className="lt-hint">{t('checkBody')}</p>
+      <form className="lt-stack" onSubmit={submit} noValidate>
+        <Field
           label={t('checkField')}
           lang="zxx"
           value={value}
@@ -163,10 +159,10 @@ function Check({ list }: { list: OfficialChannelList | null }) {
           autoComplete="off"
           spellCheck={false}
         />
-        <div className="app-keys">
-          <Key variant="grey" type="submit" aria-disabled={!list}>
+        <div className="lt-actions">
+          <Button type="submit" tone="primary" disabled={!list}>
             {t('check')}
-          </Key>
+          </Button>
         </div>
       </form>
       {list && result && (
