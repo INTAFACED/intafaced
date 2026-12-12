@@ -120,6 +120,7 @@ async function expectLaunchFeesOnly(page) {
   await expect(page.locator('[data-tier-page="volume"]')).toHaveCount(0);
   await expect(page.locator('[data-tier-page="snapshot"]')).toHaveCount(0);
   await expect(page.locator('[data-tier-page="snapshots"]')).toHaveCount(0);
+  await closeSheet(page);
 }
 
 test('custody-off agreement (partner-funded TEST $1,000, empty ledger): Home, Money, Withdraw, Activity, P&L, Fees and Trade > Orders agree', async ({
