@@ -1,12 +1,12 @@
-import { useRef, useState, type ReactNode, type RefObject } from 'react';
+import { useRef, useState, type MouseEvent, type ReactNode, type RefObject } from 'react';
 import { Bell } from 'lucide-react';
 import './notifications.css';
 import { useWhenSet } from '../../../shared/outside';
-import { Button, Popover, PopoverContent, PopoverTitle, PopoverTrigger, StateBlock, navigate } from './deps';
+import { Fail, Icon, Key, Note, Skel } from '@intafaced/ui/app';
+import { Popover, PopoverContent, PopoverTitle, PopoverTrigger, navigate } from './deps';
 import { notifyCopy } from './copy';
 import { announceChange } from './notify-api';
-import { InboxFailure, NotificationRow } from './NotificationRow';
-import { Loading } from './parts';
+import { InboxFailure, InboxRow } from './InboxRow';
 import { badgeText, useInboxPolicy, useInboxView, useUnreadCount } from './use-notifications';
 
 const POPOVER_ITEMS = 8;
@@ -65,57 +65,63 @@ function BellContent({
   const { inbox, state, markets } = useInboxView({ limit: POPOVER_ITEMS, unreadOnly: false });
   const anyUnread = state.status === 'ready' ? state.items.some((item) => !item.readAt) : unread > 0;
   const now = Date.now();
+  const follow = (event: MouseEvent<HTMLElement>) => {
+    const link = (event.target as HTMLElement).closest<HTMLAnchorElement>('a[href]');
+    if (!link) return;
+    onClose();
+    if (event.button === 0 && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey) {
+      event.preventDefault();
+      navigate(link.getAttribute('href') ?? '/notifications');
+    }
+  };
   return (
-    <div className="nf-pop__inner" ref={innerRef} tabIndex={-1}>
-      <div className="nf-pop__head">
-        <PopoverTitle data-testid="nf-pop__title" className="nf-pop__title">
-          {copy.t('Notifications')}
-        </PopoverTitle>
-        {unread && shown ? (
-          <span data-testid="nf-pop__count" className="nf-pop__count">
-            {copy.t('{count} new', { count: shown })}
-          </span>
-        ) : null}
-        <Button tone="quiet" size="sm" disabled={!anyUnread || state.status !== 'ready'} onClick={() => void inbox.readAll()}>
+    <div className="nf-pop__inner app-scope" data-system="app" ref={innerRef} tabIndex={-1} onClick={follow}>
+      <div className="app-panel__head">
+        <span className="nf-pop__heading">
+          <PopoverTitle data-testid="nf-pop__title" className="app-head">
+            {copy.t('Notifications')}
+          </PopoverTitle>
+          {unread && shown ? (
+            <span data-testid="nf-pop__count" className="app-panel__count">
+              {copy.t('{count} new', { count: shown })}
+            </span>
+          ) : null}
+        </span>
+        <Key
+          variant="quiet"
+          aria-disabled={!anyUnread || state.status !== 'ready' || undefined}
+          onClick={(event) => {
+            event.stopPropagation();
+            if (anyUnread && state.status === 'ready') void inbox.readAll();
+          }}
+        >
           {copy.t('Mark all as read')}
-        </Button>
+        </Key>
       </div>
       <div className="nf-pop__body">
         {state.status === 'loading' ? (
-          <Loading rows={3} label={copy.t('Latest notifications')} className="nf-pop__loading" />
+          <div role="status" data-kind="loading">
+            <Skel rows={3} label={copy.t('Latest notifications')} />
+          </div>
         ) : state.status === 'failed' ? (
           <InboxFailure state={state} onRetry={inbox.reload} />
         ) : state.items.length === 0 ? (
-          <StateBlock kind="empty" title={copy.t("You're all caught up.")} body={copy.t('Caught up body')} />
+          <Note center disc="check" name={copy.t("You're all caught up.")} sub={copy.t('Caught up body')} />
         ) : (
-          <ul className="nf-list" aria-label={copy.t('Latest notifications')}>
+          <ul className="app-rows" aria-label={copy.t('Latest notifications')}>
             {state.items.slice(0, POPOVER_ITEMS).map((item) => (
               <li key={item.id}>
-                <NotificationRow item={item} markets={markets} now={now} onOpen={(row) => inbox.read(row.id)} onNavigate={onClose} />
+                <InboxRow item={item} markets={markets} now={now} onOpen={(row) => inbox.read(row.id)} />
               </li>
             ))}
           </ul>
         )}
-        {inbox.actionFailed && state.status === 'ready' ? (
-          <p className="nf-pop__note" role="alert">
-            {copy.t('Couldn’t update your notifications.')}
-          </p>
-        ) : null}
+        {inbox.actionFailed && state.status === 'ready' ? <Fail name={copy.t('Couldn’t update your notifications.')} /> : null}
       </div>
-      <div className="nf-pop__foot">
-        <a
-          data-testid="nf-pop__all"
-          className="nf-pop__all"
-          href="/notifications"
-          onClick={(event) => {
-            onClose();
-            if (event.button === 0 && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey) {
-              event.preventDefault();
-              navigate('/notifications');
-            }
-          }}
-        >
-          {copy.t('See all')}
+      <div className="app-pfoot app-pfoot--center">
+        <a data-testid="nf-pop__all" className="app-link" href="/notifications">
+          {copy.t('See all notifications')}
+          <Icon name="chev" small />
         </a>
       </div>
     </div>
