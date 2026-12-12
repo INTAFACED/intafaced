@@ -12,6 +12,8 @@ export {
   type VenueArrival,
   type VenueBalance,
   type VenueFill,
+  type VenueMarket,
+  type VenuePosition,
   type VenueOrder,
   type VenueStakingAccount,
   type VenueUp,
