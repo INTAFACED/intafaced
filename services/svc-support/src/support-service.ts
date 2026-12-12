@@ -131,6 +131,7 @@ import {
   type KbFeedbackCount,
   type KbFeedbackVote,
   type KbSearchMiss,
+  type KbUse,
   type KbAudienceChange,
   type SupportStore,
   type TicketRating,
@@ -1107,6 +1108,10 @@ export class SupportService implements SupportContract {
 
   async listKbVisible(viewer: SupportKbViewer = ANONYMOUS_KB_VIEWER): Promise<SupportKbArticle[]> {
     return this.visibleKb(await this.store.listPublishedKb({ audiences: audiencesFor(viewer) }), viewer).map(toPublicKb);
+  }
+
+  async listKbUse(): Promise<KbUse[]> {
+    return this.store.listKbUse();
   }
 
   async unpublishKb(input: { id: string; baseRevision: number }): Promise<SupportKbArticle> {
@@ -2145,6 +2150,11 @@ export class SupportService implements SupportContract {
   async kbFeedbackSummary(input: { limit?: number } = {}): Promise<KbFeedbackCount[]> {
     const limit = assertListKbLimit(input.limit);
     return this.store.listKbFeedbackSummary(limit);
+  }
+
+  async kbNeedsSignIn(id: string, viewer: SupportKbViewer): Promise<boolean> {
+    const article = await this.store.getPublishedKb(id);
+    return article?.audience === 'signed_in' && !kbAudienceVisibleTo(article.audience, viewer);
   }
 
   async kbSearchMisses(input: { limit?: number } = {}): Promise<KbSearchMiss[]> {

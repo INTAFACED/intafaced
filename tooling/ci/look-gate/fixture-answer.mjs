@@ -14,15 +14,15 @@ function atFrozen(now, fn, arg) {
   }
 }
 
-export function fixtureAnswer(href, method, body, { signedIn, now }) {
+export function fixtureAnswer(href, method, body, { signedIn, now, plain = world.PLAIN ?? {}, plainRefused = world.PLAIN_REFUSED ?? {} }) {
   try {
-    return answer(href, method, body, signedIn, now);
+    return answer(href, method, body, signedIn, now, plain, plainRefused);
   } catch {
     return null;
   }
 }
 
-function answer(href, method, body, signedIn, now) {
+function answer(href, method, body, signedIn, now, plain, plainRefused) {
   const { pathname, searchParams } = new URL(href);
   const trpc = pathname.match(/^\/api\/([a-z0-9-]+)\/trpc\/(.+)$/);
   if (trpc) {
@@ -34,6 +34,8 @@ function answer(href, method, body, signedIn, now) {
     const input = method === 'GET' ? JSON.parse(searchParams.get('input') ?? 'null') : JSON.parse(body || 'null');
     return { status: 200, json: result(atFrozen(now, fn, input ?? undefined)) };
   }
+  if (method === 'GET' && Object.hasOwn(plainRefused, pathname)) return plainRefused[pathname];
+  if (method === 'GET' && Object.hasOwn(plain, pathname)) return { status: 200, json: atFrozen(now, plain[pathname]) };
   const rest = pathname.match(/^\/api\/v1\/(.+)$/);
   if (!rest || method !== 'GET') return null;
   const path = rest[1];

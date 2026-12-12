@@ -21,6 +21,8 @@ import {
   summary,
 } from '../../src/features/money/screen/money.fixtures.mjs';
 import { DAY, utcDay } from './clock.mjs';
+import { helpCalls } from './help-fixtures.mjs';
+import { helpArticleCalls } from './help-article-fixtures.mjs';
 import {
   categoryPrefsEmail,
   channelsEmailSms,
@@ -96,6 +98,9 @@ export const TRPC = {
   }),
   'workItems.list': () => ({ items: [] }),
   'notify:notify.alerts': () => alertList(),
+  // support and the status page: what Help reads
+  ...helpCalls(owner),
+  ...helpArticleCalls(helpCalls(owner)),
   // notify: the screen tests' TEST inbox, owned by the TEST account, with email set up and confirmed and no number for texts yet (/notifications).
   'notify:notify.inboxPolicy': () => inboxPolicy,
   'notify:notify.unreadCount': () => ({ count: notifyInbox().filter((item) => !item.readAt).length }),
