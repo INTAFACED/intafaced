@@ -201,6 +201,8 @@ const schema = serviceEnvSchema
       /** The embedded self-custody wallet's provider (J-wallet-22, src/embedded-wallet/provider.ts; OWNER 237). The owner's setting, NO DEFAULT: blank refuses `wallet.embedded_provider_unset` and no wallet is made. `turnkey` is the owner's provider, reached through svc-identity at IDENTITY_URL below; `privy` is known but unwired in this build (`wallet.embedded_provider_unwired`). `TEST:test` is the labelled TEST provider, refused at boot outside APP_ENV dev or test; it needs the TEST provider's loopback URL below. */
       PROTOCOL_EMBEDDED_WALLET_PROVIDER: blankIsUnset(z.string().max(64).optional()),
       PROTOCOL_EMBEDDED_WALLET_TEST_URL: blankIsUnset(z.string().max(200).optional()),
+      /** The nodes a made wallet's own balances are read from, as JSON {"<chainId>": "<node URL>"} (src/embedded-wallet/node-read.ts). The owner's setting, NO DEFAULT: blank refuses every read (`wallet.node_unset`) and a wallet at the owner's provider shows its balances unread. */
+      PROTOCOL_WALLET_NODE_URLS: blankIsUnset(z.string().max(4000).optional()),
       /** The calendar month's (UTC) ceiling on signatures prepared for wallets at the owner's paid provider (src/embedded-wallet/paid-signatures.ts). The owner's setting, NO DEFAULT: blank refuses every one (`wallet.paid_signature_ceiling_unset`); a wallet at the TEST provider is never counted. */
       PROTOCOL_PAID_SIGNATURES_PER_MONTH: blankIsUnset(z.string().max(16).optional()),
       IDENTITY_URL: blankIsUnset(z.string().url().optional()),

@@ -85,6 +85,26 @@
   },
   "overrides": [
     {
+      "files": ["tooling/ci/**/*.mjs"],
+      "excludeFiles": [
+        "**/*.test.mjs",
+        "tooling/ci/github-fetch.mjs",
+        "tooling/ci/dependency-audit.mjs",
+        "tooling/ci/rust-p99.mjs",
+        "tooling/ci/seal-app-check.mjs",
+        "tooling/ci/look-gate/admin.mjs"
+      ],
+      "rules": {
+        "no-restricted-globals": [
+          "error",
+          {
+            "name": "fetch",
+            "message": "Ask GitHub through githubFetch (tooling/ci/github-fetch.mjs): it counts the call against the shared hourly budget, waits for the reset, tries a failed read again, and says when the budget is why."
+          }
+        ]
+      }
+    },
+    {
       "files": ["services/*/src/**", "packages/*/src/**"],
       "excludeFiles": ["**/*.test.*", "**/*.spec.*", "**/test/**", "**/tests/**", "**/testing/**", "**/__tests__/**", "**/fixtures/**"],
       "rules": {
