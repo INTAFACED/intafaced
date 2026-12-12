@@ -427,7 +427,7 @@ const messages = {
   'Measured unknown how': 'Never counted as zero',
   'Measured result': 'Result',
   Next: 'Next',
-  'Next count': '{count} steps',
+  'Next count': '2 steps',
   'Next deposit': 'Add USDC to trade',
   'Next deposit sub': 'Move USDC from your wallet to your trading account.',
   'Next trade': 'Your first trade',
@@ -693,7 +693,7 @@ const messages = {
   'Dispute reason': 'There is no way to dispute a transaction online. Contact support with the reference.',
 } as const;
 
-export const moneyCopy: ReturnType<typeof defineCopy<typeof messages>> = defineCopy('customer.money', messages);
+export const moneyCopy: ReturnType<typeof defineCopy<typeof messages>> = defineCopy('customer.money.screen', messages);
 
 const assetNameKey = {
   BTC: 'Bitcoin',
