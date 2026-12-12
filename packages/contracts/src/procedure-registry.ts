@@ -2559,6 +2559,8 @@ import {
   SUPPORT_ATTACHMENT_LIMITS,
   SUPPORT_KB_FEEDBACK,
   SUPPORT_KB_RELATED,
+  SUPPORT_KB_POPULAR,
+  SUPPORT_KB_SEARCH_CLICK,
   SUPPORT_MY_TICKET_PROPERTIES,
   SUPPORT_REQUEST_FORMS,
 } from './support-customer-procedures.js';
@@ -2642,6 +2644,8 @@ import { SUPPORT_GUEST_REPLY } from './support-guest-reply-procedures.js';
 import { SUPPORT_GUEST_THREAD } from './support-guest-thread-procedures.js';
 
 import { SUPPORT_GUEST_VERIFY } from './support-guest-verify-procedures.js';
+
+import { SUPPORT_KB_TOPIC, SUPPORT_KB_NEEDS_SIGN_IN } from './support-kb-browse-procedures.js';
 
 import { SUPPORT_KB_SECTION } from './support-kb-section-procedures.js';
 
@@ -5577,6 +5581,8 @@ const part_support_customer_procedures: readonly ProcedureRecord[] = [
   SUPPORT_ATTACHMENT_LIMITS,
   SUPPORT_KB_FEEDBACK,
   SUPPORT_KB_RELATED,
+  SUPPORT_KB_POPULAR,
+  SUPPORT_KB_SEARCH_CLICK,
   SUPPORT_MY_TICKET_PROPERTIES,
   SUPPORT_REQUEST_FORMS,
 ];
@@ -5660,6 +5666,8 @@ const part_support_guest_reply_procedures: readonly ProcedureRecord[] = [SUPPORT
 const part_support_guest_thread_procedures: readonly ProcedureRecord[] = [SUPPORT_GUEST_THREAD];
 
 const part_support_guest_verify_procedures: readonly ProcedureRecord[] = [SUPPORT_GUEST_VERIFY];
+
+const part_support_kb_browse_procedures: readonly ProcedureRecord[] = [SUPPORT_KB_TOPIC, SUPPORT_KB_NEEDS_SIGN_IN];
 
 const part_support_kb_section_procedures: readonly ProcedureRecord[] = [SUPPORT_KB_SECTION];
 
@@ -6296,6 +6304,7 @@ export const CONTRACT_PROCEDURES: readonly ProcedureRecord[] = [
   ...part_support_guest_reply_procedures,
   ...part_support_guest_thread_procedures,
   ...part_support_guest_verify_procedures,
+  ...part_support_kb_browse_procedures,
   ...part_support_kb_section_procedures,
   ...part_support_list_queue_procedures,
   ...part_support_official_channels_procedures,

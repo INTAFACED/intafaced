@@ -61,7 +61,15 @@ async function desk() {
     await reviewer.kbApprove({ id: draft.id, revision: draft.revision });
     return staff.kbPublishDraft({ id: draft.id, revision: draft.revision });
   };
-  return { library, staff, reviewer, publish, visitor: await as(null), customer: await as(CUSTOMER, ['support:read', 'support:write']) };
+  return {
+    library,
+    store,
+    staff,
+    reviewer,
+    publish,
+    visitor: await as(null),
+    customer: await as(CUSTOMER, ['support:read', 'support:write']),
+  };
 }
 
 const article = (over: Record<string, unknown> = {}) => ({
@@ -133,6 +141,15 @@ describe('help library (SP-kb-01)', () => {
     expect(await visitor.getKb({ id: 'withdraw-time' })).toBeNull();
     expect((await visitor.kbSection({ sectionId: 'withdrawals', limit: 50 })).articles).toEqual([]);
     expect((await customer.kbSection({ sectionId: 'withdrawals', limit: 50 })).articles.map((a) => a.body)).toEqual(['Second body.']);
+
+    await publish(article({ id: 'withdraw-open', title: 'Open to all' }));
+    const ids = (read: { articles: { id: string }[] } | null) => read?.articles.map((a) => a.id);
+    expect(await visitor.kbNeedsSignIn({ id: 'withdraw-time' })).toEqual({ signIn: true });
+    expect(await customer.kbNeedsSignIn({ id: 'withdraw-time' })).toEqual({ signIn: false });
+    expect(await visitor.kbNeedsSignIn({ id: 'never-existed' })).toEqual({ signIn: false });
+    expect(await visitor.kbTopic({ id: 'withdraw-time', limit: 4 })).toBeNull();
+    expect(await visitor.kbTopic({ id: 'withdraw-open', limit: 4 })).toMatchObject({ topic: { name: 'Money' }, count: 1, articles: [] });
+    expect(ids(await customer.kbTopic({ id: 'withdraw-open', limit: 4 }))).toEqual(['withdraw-time']);
   });
 
   it('refuses a blank title, a bad body, an unknown or retired section and an unknown category, and stores nothing', async () => {
