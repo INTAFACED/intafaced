@@ -77,11 +77,26 @@
 <h2 id="_r_3_" class="app-head" tabindex="-1">Official channels</h2>
 <p class="app-label app-t2">The only web addresses, email senders and support channels that are ours. A message from anywhere else is not from us, whatever it looks like.</p>
 <div class="app-art__words">
-<div data-testid="failure" class="lt-refusal" role="status">
-<h3 class="lt-refusal-title">Can’t connect right now</h3>
-<p class="lt-refusal-body">No services run in the look gate.</p>
-<button type="button" class="lit-button" data-slot="button" data-variant="secondary" data-tone="secondary" data-size="md">Try again</button>
+<section data-testid="official-channels__list" aria-label="Official channels" class="app-art__words">
+<p role="note" class="app-note" data-testid="official-channels__test">TEST list: sample channels for this test beta. Official channels will be published before launch.</p>
+<h3 class="app-head">Our web addresses</h3>
+<ul lang="zxx">
+<li>intafaced.com</li>
+</ul>
+</section>
+<section aria-labelledby="official-check" class="app-art__words">
+<h3 id="official-check" class="app-head">Check an address</h3>
+<p class="app-label app-t2">Type a web address or an email sender. This only says whether it is on the list above, exactly. It is checked on this page and sent nowhere.</p>
+<form class="app-art__words" novalidate="">
+<div class="app-field">
+<label class="app-field__k" for="_r_4_">Domain or sender address</label>
+<input lang="zxx" autocomplete="off" spellcheck="false" id="_r_4_" class="app-field__in" value="">
 </div>
+<div class="app-keys">
+<button aria-disabled="false" type="submit" class="app-key app-key--grey">Check</button>
+</div>
+</form>
+</section>
 </div>
 <section aria-labelledby="official-guides" class="app-art__words">
 <h3 id="official-guides" class="app-head">Scam guides</h3>
@@ -118,28 +133,459 @@
 <div class="app-panel__head">
 <h2 class="app-head" lang="en">Browse by topic</h2>
 </div>
-<div class="app-panel__body">
-<p class="app-label app-t2" lang="en">The topics could not be loaded. Every published answer is still listed below.</p>
-<div class="app-keys">
-<button type="button" class="app-key app-key--grey">Try again</button>
+<ul class="app-topics">
+<li>
+<div class="app-topic">
+<a class="app-topic__name" href="/help/category/getting-started" lang="und">Getting started</a>
+<ul class="app-topic__sections">
+<li>
+<a href="/help/section/your-account" lang="und">Your account</a> <span class="app-t3">Published answers: <span lang="zxx">1</span>
+</span>
+</li>
+<li>
+<a href="/help/section/test-money" lang="und">Test money</a> <span class="app-t3">Published answers: <span lang="zxx">1</span>
+</span>
+</li>
+<li>
+<a href="/help/section/the-desk" lang="und">The desk</a> <span class="app-t3">Published answers: <span lang="zxx">1</span>
+</span>
+</li>
+</ul>
 </div>
+</li>
+<li>
+<div class="app-topic">
+<a class="app-topic__name" href="/help/category/deposits-withdrawals" lang="und">Deposits and withdrawals</a>
+<ul class="app-topic__sections">
+<li>
+<a href="/help/section/into-your-account" lang="und">Into your account</a> <span class="app-t3">Published answers: <span lang="zxx">2</span>
+</span>
+</li>
+<li>
+<a href="/help/section/out-of-your-account" lang="und">Out of your account</a> <span class="app-t3">Published answers: <span lang="zxx">1</span>
+</span>
+</li>
+</ul>
 </div>
+</li>
+<li>
+<div class="app-topic">
+<a class="app-topic__name" href="/help/category/trading-desk" lang="und">Trading on the desk</a>
+<ul class="app-topic__sections">
+<li>
+<a href="/help/section/orders" lang="und">Orders</a> <span class="app-t3">Published answers: <span lang="zxx">1</span>
+</span>
+</li>
+<li>
+<a href="/help/section/positions" lang="und">Positions</a> <span class="app-t3">Published answers: <span lang="zxx">3</span>
+</span>
+</li>
+<li>
+<a href="/help/section/leverage" lang="und">Leverage</a> <span class="app-t3">Published answers: <span lang="zxx">0</span>
+</span>
+</li>
+</ul>
+</div>
+</li>
+<li>
+<div class="app-topic">
+<a class="app-topic__name" href="/help/category/your-wallet" lang="und">Your wallet</a>
+<ul class="app-topic__sections">
+<li>
+<a href="/help/section/passkeys" lang="und">Passkeys</a> <span class="app-t3">Published answers: <span lang="zxx">1</span>
+</span>
+</li>
+<li>
+<a href="/help/section/wallet-backup" lang="und">Backup</a> <span class="app-t3">Published answers: <span lang="zxx">1</span>
+</span>
+</li>
+<li>
+<a href="/help/section/connecting" lang="und">Connecting</a> <span class="app-t3">Published answers: <span lang="zxx">1</span>
+</span>
+</li>
+</ul>
+</div>
+</li>
+<li>
+<div class="app-topic">
+<a class="app-topic__name" href="/help/category/account-security" lang="und">Account and security</a>
+<ul class="app-topic__sections">
+<li>
+<a href="/help/section/sign-in" lang="und">Sign-in</a> <span class="app-t3">Published answers: <span lang="zxx">2</span>
+</span>
+</li>
+<li>
+<a href="/help/section/two-factor" lang="und">Two-factor</a> <span class="app-t3">Published answers: <span lang="zxx">1</span>
+</span>
+</li>
+<li>
+<a href="/help/section/devices" lang="und">Devices</a> <span class="app-t3">Published answers: <span lang="zxx">1</span>
+</span>
+</li>
+<li>
+<a href="/help/section/scams" lang="und">Scams</a> <span class="app-t3">Published answers: <span lang="zxx">6</span>
+</span>
+</li>
+</ul>
+</div>
+</li>
+<li>
+<div class="app-topic">
+<a class="app-topic__name" href="/help/category/fees-limits" lang="und">Fees and limits</a>
+<ul class="app-topic__sections">
+<li>
+<a href="/help/section/order-costs" lang="und">What each order costs</a> <span class="app-t3">Published answers: <span lang="zxx">1</span>
+</span>
+</li>
+<li>
+<a href="/help/section/levels" lang="und">Levels and limits</a> <span class="app-t3">Published answers: <span lang="zxx">1</span>
+</span>
+</li>
+</ul>
+</div>
+</li>
+</ul>
 </nav>
 <section class="app-panel">
 <div class="app-panel__head">
-<h2 class="app-head">Published answers</h2>
+<h2 class="app-head">Published answers<span class="app-panel__count">
+<span lang="zxx">25</span>
+</span>
+</h2>
 </div>
 <div class="app-panel__body">
-<div lang="und">
-<div data-testid="failure" class="lt-refusal" role="status">
-<h3 class="lt-refusal-title">Can’t connect right now</h3>
-<p class="lt-refusal-body">No services run in the look gate.</p>
+<p class="app-label app-t2" role="status">
+<span lang="zxx">25</span> answers shown · up to <span lang="zxx">100</span>
+</p>
 </div>
-</div>
-<p class="app-label app-t2">Trying again reloads the same list of answers.</p>
-<div class="app-keys">
-<button type="button" class="app-key app-key--grey">Try again</button>
-</div>
+<ul class="app-answers" data-testid="help-list">
+<li class="app-answer">
+<article data-testid="help__row">
+<h2 lang="en">Deposit to your trading account</h2>
+<p lang="en">Orders draw from your trading account. You move money into it from your own wallet, and your wallet signs every move. INTAFACED never holds it.</p>
+<p>Published version <span lang="zxx">1</span>
+</p>
+<a href="/helpdetail?id=kb-deposit-trading" class="app-door" data-testid="help-row-open" aria-label="Read answer: Deposit to your trading account">Read answer <svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="m9.5 6 6 6-6 6">
+</path>
+</svg>
+</a>
+</article>
+</li>
+<li class="app-answer">
+<article data-testid="help__row">
+<h2 lang="en">Withdraw to your wallet</h2>
+<p lang="en">A withdrawal moves money from your trading account back to your own wallet. You sign it, and nobody else can.</p>
+<p>Published version <span lang="zxx">1</span>
+</p>
+<a href="/helpdetail?id=kb-withdraw" class="app-door" data-testid="help-row-open" aria-label="Read answer: Withdraw to your wallet">Read answer <svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="m9.5 6 6 6-6 6">
+</path>
+</svg>
+</a>
+</article>
+</li>
+<li class="app-answer">
+<article data-testid="help__row">
+<h2 lang="en">What you pay on each order</h2>
+<p lang="en">Each order can carry two fees: the venue’s own fee, and INTAFACED’s fee where one is set. The order shows both before you confirm.</p>
+<p>Published version <span lang="zxx">1</span>
+</p>
+<a href="/helpdetail?id=kb-order-fees" class="app-door" data-testid="help-row-open" aria-label="Read answer: What you pay on each order">Read answer <svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="m9.5 6 6 6-6 6">
+</path>
+</svg>
+</a>
+</article>
+</li>
+<li class="app-answer">
+<article data-testid="help__row">
+<h2 lang="en">Turn on two-factor sign-in</h2>
+<p lang="en">Two-factor sign-in asks for a six-digit code from an authenticator app after your password. A stolen password alone then lets nobody in.</p>
+<p>Published version <span lang="zxx">1</span>
+</p>
+<a href="/helpdetail?id=kb-two-factor" class="app-door" data-testid="help-row-open" aria-label="Read answer: Turn on two-factor sign-in">Read answer <svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="m9.5 6 6 6-6 6">
+</path>
+</svg>
+</a>
+</article>
+</li>
+<li class="app-answer">
+<article data-testid="help__row">
+<h2 lang="en">How your liquidation price is set</h2>
+<p lang="en">Your liquidation price is the price at which the venue closes your position because the margin behind it has run out.</p>
+<p>Published version <span lang="zxx">1</span>
+</p>
+<a href="/helpdetail?id=kb-liquidation-price" class="app-door" data-testid="help-row-open" aria-label="Read answer: How your liquidation price is set">Read answer <svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="m9.5 6 6 6-6 6">
+</path>
+</svg>
+</a>
+</article>
+</li>
+<li class="app-answer">
+<article data-testid="help__row">
+<h2 lang="en">Our official addresses</h2>
+<p lang="en">People who run scams copy our name and our look. The address is the part to check.</p>
+<p>Published version <span lang="zxx">1</span>
+</p>
+<a href="/helpdetail?id=kb-official-addresses" class="app-door" data-testid="help-row-open" aria-label="Read answer: Our official addresses">Read answer <svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="m9.5 6 6 6-6 6">
+</path>
+</svg>
+</a>
+</article>
+</li>
+<li class="app-answer">
+<article data-testid="help__row">
+<h2 lang="en">When does my test money arrive?</h2>
+<p lang="en">On the beta every new account is sent 25 TEST USDC once, so you can try an order without using your own money.</p>
+<p>Published version <span lang="zxx">1</span>
+</p>
+<a href="/helpdetail?id=kb-test-money" class="app-door" data-testid="help-row-open" aria-label="Read answer: When does my test money arrive?">Read answer <svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="m9.5 6 6 6-6 6">
+</path>
+</svg>
+</a>
+</article>
+</li>
+<li class="app-answer">
+<article data-testid="help__row">
+<h2 lang="en">What you can do on the beta</h2>
+<p lang="en">The beta runs on a test network. Prices, balances and orders there are for trying the product, and nothing on it is real money.</p>
+<p>Published version <span lang="zxx">1</span>
+</p>
+<a href="/helpdetail?id=kb-beta-guide" class="app-door" data-testid="help-row-open" aria-label="Read answer: What you can do on the beta">Read answer <svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="m9.5 6 6 6-6 6">
+</path>
+</svg>
+</a>
+</article>
+</li>
+<li class="app-answer">
+<article data-testid="help__row">
+<h2 lang="en">Close a position, all or part</h2>
+<p lang="en">Open the desk, go to Positions, and find the position you want to close. Press Close.</p>
+<p>Published version <span lang="zxx">1</span>
+</p>
+<a href="/helpdetail?id=kb-close-position" class="app-door" data-testid="help-row-open" aria-label="Read answer: Close a position, all or part">Read answer <svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="m9.5 6 6 6-6 6">
+</path>
+</svg>
+</a>
+</article>
+</li>
+<li class="app-answer">
+<article data-testid="help__row">
+<h2 lang="en">When funding is paid</h2>
+<p lang="en">Perpetual markets have no end date. Funding is a payment between the people holding them that keeps the price near the price of the coin itself.</p>
+<p>Published version <span lang="zxx">1</span>
+</p>
+<a href="/helpdetail?id=kb-funding" class="app-door" data-testid="help-row-open" aria-label="Read answer: When funding is paid">Read answer <svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="m9.5 6 6 6-6 6">
+</path>
+</svg>
+</a>
+</article>
+</li>
+<li class="app-answer">
+<article data-testid="help__row">
+<h2 lang="en">Why there is no seed phrase</h2>
+<p lang="en">Many wallets give you twelve words to write down. Anyone who reads those words can take everything, and if you lose them the wallet is gone.</p>
+<p>Published version <span lang="zxx">1</span>
+</p>
+<a href="/helpdetail?id=kb-no-seed-phrase" class="app-door" data-testid="help-row-open" aria-label="Read answer: Why there is no seed phrase">Read answer <svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="m9.5 6 6 6-6 6">
+</path>
+</svg>
+</a>
+</article>
+</li>
+<li class="app-answer">
+<article data-testid="help__row">
+<h2 lang="en">Back up your wallet</h2>
+<p lang="en">What you back up depends on which wallet you use.</p>
+<p>Published version <span lang="zxx">1</span>
+</p>
+<a href="/helpdetail?id=kb-wallet-backup" class="app-door" data-testid="help-row-open" aria-label="Read answer: Back up your wallet">Read answer <svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="m9.5 6 6 6-6 6">
+</path>
+</svg>
+</a>
+</article>
+</li>
+<li class="app-answer">
+<article data-testid="help__row">
+<h2 lang="en">Connect a wallet you already use</h2>
+<p lang="en">If you already have a wallet, you can use it here. You do not need to make a new one.</p>
+<p>Published version <span lang="zxx">1</span>
+</p>
+<a href="/helpdetail?id=kb-connect-wallet" class="app-door" data-testid="help-row-open" aria-label="Read answer: Connect a wallet you already use">Read answer <svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="m9.5 6 6 6-6 6">
+</path>
+</svg>
+</a>
+</article>
+</li>
+<li class="app-answer">
+<article data-testid="help__row">
+<h2 lang="en">Approve a new device</h2>
+<p lang="en">When you sign in on a browser we have not seen before, we ask you to approve it. This stops someone who has your password from getting in on their own computer.</p>
+<p>Published version <span lang="zxx">1</span>
+</p>
+<a href="/helpdetail?id=kb-new-device" class="app-door" data-testid="help-row-open" aria-label="Read answer: Approve a new device">Read answer <svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="m9.5 6 6 6-6 6">
+</path>
+</svg>
+</a>
+</article>
+</li>
+<li class="app-answer">
+<article data-testid="help__row">
+<h2 lang="en">Passing money on for someone else</h2>
+<p lang="en">If someone asks you to receive money and send it on for them, stop. It is a common way to hide stolen money, and the account in the middle is the one that gets found.</p>
+<p>Published version <span lang="zxx">1</span>
+</p>
+<a href="/helpdetail?id=kb-money-mule" class="app-door" data-testid="help-row-open" aria-label="Read answer: Passing money on for someone else">Read answer <svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="m9.5 6 6 6-6 6">
+</path>
+</svg>
+</a>
+</article>
+</li>
+<li class="app-answer">
+<article data-testid="help__row">
+<h2 lang="en">Your level and its limits</h2>
+<p lang="en">Your verification level says how much we have checked about who you are. Each level opens more of INTAFACED and has its own limits.</p>
+<p>Published version <span lang="zxx">1</span>
+</p>
+<a href="/helpdetail?id=kb-levels-limits" class="app-door" data-testid="help-row-open" aria-label="Read answer: Your level and its limits">Read answer <svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="m9.5 6 6 6-6 6">
+</path>
+</svg>
+</a>
+</article>
+</li>
+<li class="app-answer">
+<article data-testid="help__row">
+<h2 lang="en">Sign-in and account access</h2>
+<p lang="en">If you cannot sign in, choose “Recover account access” on the sign-in screen.</p>
+<p>Published version <span lang="zxx">2</span>
+</p>
+<a href="/helpdetail?id=kb-account-access" class="app-door" data-testid="help-row-open" aria-label="Read answer: Sign-in and account access">Read answer <svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="m9.5 6 6 6-6 6">
+</path>
+</svg>
+</a>
+</article>
+</li>
+<li class="app-answer">
+<article data-testid="help__row">
+<h2 lang="en">Security basics</h2>
+<p lang="en">Enable two-factor verification, review sessions, and treat unexpected withdrawal prompts as urgent.</p>
+<p>Published version <span lang="zxx">2</span>
+</p>
+<a href="/helpdetail?id=kb-security-basics" class="app-door" data-testid="help-row-open" aria-label="Read answer: Security basics">Read answer <svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="m9.5 6 6 6-6 6">
+</path>
+</svg>
+</a>
+</article>
+</li>
+<li class="app-answer">
+<article data-testid="help__row">
+<h2 lang="en">Order status</h2>
+<p lang="en">Open, partial, and filled orders show in your order history.</p>
+<p>Published version <span lang="zxx">2</span>
+</p>
+<a href="/helpdetail?id=kb-orders-status" class="app-door" data-testid="help-row-open" aria-label="Read answer: Order status">Read answer <svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="m9.5 6 6 6-6 6">
+</path>
+</svg>
+</a>
+</article>
+</li>
+<li class="app-answer">
+<article data-testid="help__row">
+<h2 lang="en">Deposits and withdrawals</h2>
+<p lang="en">Deposits credit when the network confirms; withdrawals follow your account limits.</p>
+<p>Published version <span lang="zxx">2</span>
+</p>
+<a href="/helpdetail?id=kb-deposit-withdraw-honest" class="app-door" data-testid="help-row-open" aria-label="Read answer: Deposits and withdrawals">Read answer <svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="m9.5 6 6 6-6 6">
+</path>
+</svg>
+</a>
+</article>
+</li>
+<li class="app-answer">
+<article data-testid="help__row">
+<h2 lang="en">Paper vs live trading</h2>
+<p lang="en">Paper drills never move real funds.</p>
+<p>Published version <span lang="zxx">2</span>
+</p>
+<a href="/helpdetail?id=kb-paper-vs-live" class="app-door" data-testid="help-row-open" aria-label="Read answer: Paper vs live trading">Read answer <svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="m9.5 6 6 6-6 6">
+</path>
+</svg>
+</a>
+</article>
+</li>
+<li class="app-answer">
+<article data-testid="help__row">
+<h2 lang="en">How scams work</h2>
+<p lang="en">Scammers create urgency, promise returns that are too good to be true, and ask you to move funds, share a code or install software.</p>
+<p>Published version <span lang="zxx">2</span>
+</p>
+<a href="/helpdetail?id=kb-security-scam-tactics" class="app-door" data-testid="help-row-open" aria-label="Read answer: How scams work">Read answer <svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="m9.5 6 6 6-6 6">
+</path>
+</svg>
+</a>
+</article>
+</li>
+<li class="app-answer">
+<article data-testid="help__row">
+<h2 lang="en">Spoofed text messages</h2>
+<p lang="en">A text message can show a sender name that is not real, and it can appear inside a thread of genuine messages.</p>
+<p>Published version <span lang="zxx">2</span>
+</p>
+<a href="/helpdetail?id=kb-security-spoofed-sms" class="app-door" data-testid="help-row-open" aria-label="Read answer: Spoofed text messages">Read answer <svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="m9.5 6 6 6-6 6">
+</path>
+</svg>
+</a>
+</article>
+</li>
+<li class="app-answer">
+<article data-testid="help__row">
+<h2 lang="en">Unknown tokens and dust in your wallet</h2>
+<p lang="en">Small unrequested token deposits can arrive at any address.</p>
+<p>Published version <span lang="zxx">2</span>
+</p>
+<a href="/helpdetail?id=kb-security-dusting" class="app-door" data-testid="help-row-open" aria-label="Read answer: Unknown tokens and dust in your wallet">Read answer <svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="m9.5 6 6 6-6 6">
+</path>
+</svg>
+</a>
+</article>
+</li>
+<li class="app-answer">
+<article data-testid="help__row">
+<h2 lang="en">If your email may be compromised</h2>
+<p lang="en">Someone with access to your email can try to reset your sign-in.</p>
+<p>Published version <span lang="zxx">2</span>
+</p>
+<a href="/helpdetail?id=kb-security-email-compromise" class="app-door" data-testid="help-row-open" aria-label="Read answer: If your email may be compromised">Read answer <svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="m9.5 6 6 6-6 6">
+</path>
+</svg>
+</a>
+</article>
+</li>
+</ul>
+<div class="app-panel__body">
 </div>
 </section>
 </div>
