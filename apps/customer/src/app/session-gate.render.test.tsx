@@ -115,6 +115,7 @@ describe('no room renders while the stored session is still restoring (#8658)', 
   // Catches: a search typed at / while the session restores is wiped when / opens Home; a remount no type or lint sees
   it('keeps the search typed at / open with its words when the restored session opens Home', async () => {
     await open('/');
+    await act(async () => host.querySelector<HTMLButtonElement>('button.tb-search')!.click());
     const box = host.querySelector<HTMLInputElement>('input[name="global-search"]')!;
     await act(async () => {
       box.focus();

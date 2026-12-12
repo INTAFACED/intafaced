@@ -14,8 +14,15 @@ let helpCap: number | null = null;
 
 const input = () => host.querySelector<HTMLInputElement>('input[name="global-search"]')!;
 const panel = () => host.querySelector('.tb-search-panel');
+const rowNames = () => Array.from(host.querySelectorAll('[role="option"] .app-row__name')).map((name) => name.textContent);
 const rowTexts = () => Array.from(host.querySelectorAll('[role="option"]')).map((row) => row.textContent);
+async function openBox() {
+  if (!host.querySelector('input[name="global-search"]'))
+    await act(async () => host.querySelector<HTMLButtonElement>('button.tb-search')!.click());
+  await act(async () => input().focus());
+}
 async function type(value: string) {
+  await openBox();
   await act(async () => {
     Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input(), value);
     input().dispatchEvent(new Event('input', { bubbles: true }));
@@ -90,7 +97,7 @@ describe('header search: where a page lives and the Help group', () => {
     await mount(3);
     await type('zzqx nothing here');
     await act(async () => void (await vi.advanceTimersByTimeAsync(300)));
-    expect(rowTexts()).toEqual(['Sign-in and account access', 'Open Help']);
+    expect(rowNames()).toEqual(['Sign-in and account access', 'Open Help']);
     expect(host.textContent).not.toContain('No results for');
   });
 
@@ -114,7 +121,7 @@ describe('header search: where a page lives and the Help group', () => {
     expect(host.textContent).toContain('No results for "zzqx nothing here"');
     await press('Enter', input());
     expect(window.location.pathname).toBe('/support');
-    await act(async () => input().focus());
+    await openBox();
     await type('zzqx nothing');
     await type('zzqx nothing here');
     expect(panel()).not.toBeNull();
@@ -204,7 +211,7 @@ describe('header search: the window crosses from the laptop bar to the phone bar
         </SessionProvider>,
       ),
     );
-    await act(async () => input().focus());
+    await openBox();
     await type('convert');
     const laptopBox = input();
     for (const matches of [false, true]) {
@@ -257,9 +264,11 @@ describe('header search: the venue markets (intafaced issue 12318)', () => {
     );
     await mount();
     await type('btc');
-    await vi.waitFor(() => expect(rowTexts()).toEqual(expect.arrayContaining(['BTC-PERP', 'BTC-USDC'])));
-    expect(rowTexts().map((text) => text?.trim())).toEqual(['BTCBitcoin', 'BTC-USDC', 'BTC-PERP', 'Open Help']);
-    const perp = Array.from(host.querySelectorAll<HTMLElement>('[role="option"]')).find((row) => row.textContent === 'BTC-PERP')!;
+    await vi.waitFor(() => expect(rowNames()).toEqual(expect.arrayContaining(['BTC-PERP', 'BTC-USDC'])));
+    expect(rowNames()).toEqual(['BTC-USDC', 'BTC-PERP', 'Trade BTC-USDC on the desk', 'Bitcoin', 'Open Help']);
+    const perp = Array.from(host.querySelectorAll<HTMLElement>('[role="option"]')).find(
+      (row) => row.querySelector('.app-row__name')?.textContent === 'BTC-PERP',
+    )!;
     await act(async () => perp.click());
     expect(window.location.pathname).toBe('/trade/futures/BTC-PERP');
   });

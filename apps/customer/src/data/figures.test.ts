@@ -51,6 +51,17 @@ describe('one number part', () => {
   });
 
   // Catches: two venues’ AAPL-PERP rows reading the same with neither saying which venue holds it; both are strings, so types pass it.
+  // Catches: a day's volume written in full, or an hourly funding rate rounded to <0.01%, in the search's preview (issue 15401).
+  it('writes a large total in short words and a small rate to four places', () => {
+    expect(num.total('2840000000')).toBe('2.84 bn');
+    expect(num.total('412000000')).toBe('412.00 m');
+    expect(num.total('999')).toBe('999.00');
+    expect(num.total(null)).toBe('—');
+    expect(num.rate('0.000042')).toBe('+0.0042%');
+    expect(num.rate('-0.0001')).toBe('−0.01%');
+    expect(num.rate('0')).toBe('0.00%');
+  });
+
   it('names a market, and the venue of each when two read the same', () => {
     expect(['xyz:AAPL-PERP', 'BTC/USDC', 'BTC/USDT:USDT'].map(marketName)).toEqual(['AAPL-PERP', 'BTC/USDC', 'BTC/USDT:USDT']);
     expect(marketCoin('xyz:AAPL-PERP')).toBe('AAPL');

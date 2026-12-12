@@ -299,7 +299,7 @@ test(`${J} #4 typing "chain", a room the hosted beta does not show, finds no res
       .filter({ hasText: /Chain/ })
       .filter({ hasText: / > Chain/ }),
   ).toHaveCount(0);
-  await expect(searchGroup(panel, 'Pages')).toHaveCount(0);
+  await expect(searchGroup(panel, 'Screens')).toHaveCount(0);
   await stepPicture();
 
   // Whatever the search does offer (markets, Help) opens a room the beta shows: each result, pressed in turn. The results

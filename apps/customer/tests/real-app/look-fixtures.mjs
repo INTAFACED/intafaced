@@ -48,6 +48,15 @@ export const session = (now) => ({
   expiresAt: new Date(now + 30 * 86_400_000).toISOString(),
 });
 
+/** Help articles the search can find: the published ones, by id and copy key, with their English titles to match on. */
+const TEST_KB = [
+  { id: 'kb-account-access', key: 'account_access', title: 'Sign-in and account access' },
+  { id: 'kb-deposit-withdraw', key: 'deposit_withdraw', title: 'Deposits and withdrawals' },
+  { id: 'kb-orders-status', key: 'orders_status', title: 'Order status' },
+  { id: 'kb-paper-vs-live', key: 'paper_vs_live', title: 'Paper vs live trading' },
+  { id: 'kb-security-basics', key: 'security_basics', title: 'Security basics' },
+];
+
 /** The product agents that open a session, each with the one task it runs. */
 const TEST_AGENT_TASKS = {
   navigator: 'navigator.plan',
@@ -80,12 +89,21 @@ export const TRPC = {
   'ops:home.config': () => ({
     workListCap: 5,
     workListOrder: null,
-    searchResultCap: null,
+    searchResultCap: 4, // TEST: how many Help articles the search shows
     noticeStripLimit: 3,
     recentActivityLimit: 3,
     revision: 1,
   }),
   'workItems.list': () => ({ items: [] }),
+  // support: Help articles the header search finds, by their published titles (the article copy ships with the app).
+  'support:searchKb': (input) => {
+    const q = String(input?.q ?? '')
+      .toLowerCase()
+      .trim();
+    return TEST_KB.filter((a) => q && a.title.toLowerCase().includes(q))
+      .slice(0, input?.limit ?? 4)
+      .map(({ id, key }) => ({ id, titleKey: `support.kb.${key}.title`, bodyKey: `support.kb.${key}.body`, version: 1 }));
+  },
   'notify:notify.alerts': () => alertList(),
   // bank
   'bank:portfolio.summary': () => summary(),
