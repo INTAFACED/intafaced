@@ -12,6 +12,7 @@ let load: Loadable<MarketMode[]> = { status: 'loading' };
 let maintenanceLoad: Loadable<MaintenanceWindow[]> = { status: 'loading' };
 let pageLoad: Loadable<StatusPageRead> = { status: 'loading' };
 let postmortemLoad: Loadable<PublishedPostmortem[]> = { status: 'loading' };
+const noticesLoad: Loadable<unknown[]> = { status: 'loading' };
 vi.mock('../../data/hooks', () => ({
   useDataEnv: () => ({ poller: { source: (key: string) => ({ key }) }, api: {}, userId: null }),
   useSource: (source: { key: string }) =>
@@ -23,10 +24,13 @@ vi.mock('../../data/hooks', () => ({
           ? pageLoad
           : source.key === 'public-status-postmortems'
             ? postmortemLoad
-            : load,
+            : source.key === 'public-status-notices'
+              ? noticesLoad
+              : load,
 }));
 
 import { StatusRoom as StatusPage } from './status-room/StatusRoom';
+import { ComponentDetail } from './status-room/StatusComponents';
 
 describe('/status', () => {
   it('says each reported mode and what it does to orders', () => {
@@ -168,8 +172,12 @@ describe('/status components', () => {
     const html = renderToString(<StatusPage />);
     expect(html).toContain('Not every component has a current reading');
     expect(html).toContain('No data');
-    expect(html.replace(/<!-- -->/g, '')).toContain('Reading from TEST probe at 2026-10-23 11:59 UTC');
-    expect(html).not.toContain('All components report operational');
+    // The reading's source and time are one tap away, in the row's details.
+    const alpha = pageLoad.data.components[0]!;
+    expect(renderToString(<ComponentDetail row={alpha} uptimeDays={3} />).replace(/<!-- -->/g, '')).toContain(
+      'Reading from TEST probe at 2026-10-23 11:59 UTC',
+    );
+    expect(html).not.toContain('Everything is working');
     expect(html).not.toMatch(/\d+(\.\d+)?\s?%/);
     expect(html.match(/data-state="empty"/g)).toHaveLength(6);
   });
@@ -212,7 +220,7 @@ describe('/status components', () => {
     };
     const html = renderToString(<StatusPage />);
     expect(html).toContain('Partial outage');
-    expect(html).toContain('From a published incident');
+    expect(renderToString(<ComponentDetail row={pageLoad.data.components[0]!} uptimeDays={3} />)).toContain('From a published incident');
     expect(html.replace(/<!-- -->/g, '')).toContain('Affects: Trading');
     expect(html.indexOf('Fix deployed')).toBeLessThan(html.indexOf('Investigating'));
   });

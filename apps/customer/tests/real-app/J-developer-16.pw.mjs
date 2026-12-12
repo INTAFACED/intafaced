@@ -56,12 +56,18 @@ test(`${J} #1 /status shows each component's state with an as-of time and an emp
   const page = await signedOutVisitor(browser);
   await page.goto('/status');
   const main = page.locator('main');
-  await expect(main.getByRole('heading', { level: 1, name: 'Platform status', exact: true })).toBeVisible();
+  await expect(main.getByRole('heading', { level: 1, name: 'Status', exact: true })).toBeVisible();
   // The page's own as-of time, and the time of the reading the state rests on.
   await expect(main.getByTestId('status-asof')).toContainText(/As of \d{4}-\d{2}-\d{2} \d{2}:\d{2} UTC/);
   await expect(component(main, 'rest-api')).toHaveAttribute('data-state', 'operational');
-  await expect(component(main, 'rest-api')).toContainText('Operational');
-  await expect(component(main, 'rest-api')).toContainText(`Reading from TEST probe at ${whenUtc(observedAt)}`);
+  await expect(component(main, 'rest-api')).toContainText('Working');
+  // The reading's source and time are in the row's details, one tap away.
+  await component(main, 'rest-api')
+    .getByRole('button', { name: /^Details of / })
+    .click();
+  const sheet = component(main, 'rest-api').getByRole('dialog');
+  await expect(sheet).toContainText(`Reading from TEST probe at ${whenUtc(observedAt)}`);
+  await sheet.getByRole('button', { name: 'Close', exact: true }).click();
   await expect(component(main, 'webhooks')).toHaveAttribute('data-state', 'no_data');
   await expect(component(main, 'webhooks')).toContainText('No data');
   const incidents = main.getByTestId('status-incidents');
