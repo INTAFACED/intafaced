@@ -29,7 +29,6 @@ const messages = {
   liftCodeHint: 'The 6-digit code your app shows now.',
   liftCodeShort: 'Enter all 6 digits.',
   liftNoFactor: 'Lifting a freeze needs an authenticator app or a passkey, and this account has neither.',
-  liftSendWithout: 'Ask without one',
   liftTooSoonOneSecond: 'Too soon. You can reactivate in 1 second.',
   liftTooSoonSeconds: 'Too soon. You can reactivate in {n} seconds.',
   liftTooSoonMinutes: 'Too soon. You can reactivate in {n} minutes.',
