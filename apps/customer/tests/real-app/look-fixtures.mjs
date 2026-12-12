@@ -20,7 +20,7 @@ import {
   spaces,
   summary,
 } from '../../src/features/money/screen/money.fixtures.mjs';
-import { utcDay } from './clock.mjs';
+import { DAY, utcDay } from './clock.mjs';
 import { alertList, balances, hourlyCandles, markets, tickers } from '../../src/shared/wire.fixtures.mjs';
 import {
   apiKeys,
@@ -229,7 +229,7 @@ export const TRPC = {
     alertAt: '300',
     hardLimit: '400',
     email: true,
-    month: new Date(Date.now()).toISOString().slice(0, 7),
+    month: utcDay(Date.now()).slice(0, 7),
     spent: '212.4',
     alertCrossed: false,
     alert: null,
@@ -441,7 +441,7 @@ function testOwnRuns() {
 function testOwnPnl() {
   const shape = [3, -2, 4, 1, 0, -2, 5, 6, 5, -3, -1, 6, 2, 1, 3, 0, -3, -2, -2, 0, 1, 6, -3, 1, 2, -1, 4, -3, 5, 2];
   const days = shape.map((v, i) => ({
-    day: new Date(Date.now() - (29 - i) * 86_400_000).toISOString().slice(0, 10),
+    day: utcDay(Date.now() - (29 - i) * DAY),
     realised: (v * 1.3).toFixed(2),
   }));
   const sum = (from) =>
