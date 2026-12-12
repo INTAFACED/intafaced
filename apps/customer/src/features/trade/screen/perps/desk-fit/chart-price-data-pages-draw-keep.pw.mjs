@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { useDemoNode } from '../testing/desk-fit.test-util.mjs';
-import { chart, closeSettings, deskAt, drawn, kept, main, reload, set, settingsAt } from '../testing/chart-settings.test-util.mjs';
+import { chart, closeSettings, deskAt, drawn, host, kept, main, reload, set, settingsAt } from '../testing/chart-settings.test-util.mjs';
 import { mainSeries } from '../testing/chart-drawn.test-util.mjs';
 
 useDemoNode();
@@ -193,4 +193,30 @@ test('desk at 1440x900: each switch and choice on the chart Price and Data pages
   await expect(legend).toContainText(TIME);
   await expect(legend.locator('.lt-signed')).toHaveCount(1);
   expect((await drawn(page)).options.timeScale.visible).toBe(true);
+});
+
+// Catches: the countdown switched on draws nothing while the chart is zoomed or dragged back; the case above only reads it at the newest candle.
+test('desk at 1440x900: zoomed in on past candles, the countdown to the next candle still shows on the price scale when switched on (#15306)', async ({
+  page,
+}) => {
+  await deskAt(page, 1440, 900);
+  const plot = await host(page).boundingBox();
+  await page.mouse.move(plot.x + plot.width * 0.2, plot.y + plot.height * 0.5);
+  await expect
+    .poll(async () => {
+      await page.mouse.wheel(0, -240);
+      return (await drawn(page)).range.to - (await main(page)).bars.length;
+    })
+    .toBeLessThan(-2);
+
+  const countdown = chart(page).getByRole('timer');
+  await expect(countdown).toHaveCount(0);
+  await set(page, 'chart-price', [['countdown', true]]);
+  await expect(countdown).toBeVisible();
+  await expect(countdown).toHaveText(/^\d+(:\d{2})+$/);
+  const at = await countdown.boundingBox();
+  expect(at.y).toBeGreaterThanOrEqual(plot.y);
+  expect(at.y + at.height).toBeLessThanOrEqual(plot.y + plot.height);
+  await set(page, 'chart-price', [['countdown', false]]);
+  await expect(countdown).toHaveCount(0);
 });
