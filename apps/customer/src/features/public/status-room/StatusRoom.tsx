@@ -19,7 +19,6 @@ import { StatusComponents } from './StatusComponents';
 import { ServiceStatusPart } from '../../developers';
 import { StatusLinkPart, statusPart, type StatusPart } from './StatusLinkPart';
 
-/** A part of Platform status an address opens it at: an emailed link's part, or Service status (/developers/status). */
 export type StatusRoomPart = StatusPart | 'api';
 
 export function statusRoomPart(search: string): StatusRoomPart | undefined {

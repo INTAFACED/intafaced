@@ -7,7 +7,6 @@ import { ReadFailed, ReadLoading } from './ReadState';
 
 const when = (instant: string) => `${instant.slice(0, 16).replace('T', ' ')} UTC`;
 
-/** Service status (API, webhooks, console) as a part of Platform status: /developers/status opens /status at it, in place. */
 export function ServiceStatusPart({ headingRef }: { headingRef?: Ref<HTMLHeadingElement> }) {
   const { t } = liveCopy.useCopy();
   const { api } = useSession();
