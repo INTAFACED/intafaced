@@ -157,7 +157,7 @@ test('the images: a note naming every reached room, then a before and an after b
   );
 });
 
-function rooms(list, height = 1200) {
+function rooms(list, height = 1200, drawn = undefined) {
   const dir = mkdtempSync(join(tmpdir(), 'look-rank-'));
   const art = join(dir, 'look-pr-1');
   const reached = list.map(([route, paint]) => {
@@ -169,7 +169,7 @@ function rooms(list, height = 1200) {
     const views = ['phone', 'computer'].map((vp) => {
       writeFileSync(join(art, 'pictures', room, `${vp}.before.png`), picture(30, height));
       writeFileSync(join(art, 'pictures', room, `${vp}.after.png`), picture(30, height, paint[vp]));
-      return { viewport: vp, before: `pictures/${room}/${vp}.before.png`, after: `pictures/${room}/${vp}.after.png` };
+      return { viewport: vp, before: `pictures/${room}/${vp}.before.png`, after: `pictures/${room}/${vp}.after.png`, drawn };
     });
     return { route, room, views };
   });
@@ -257,7 +257,7 @@ test('#15264: a drawn room is shown beside its drawing, on the venue where it ha
           { shot: 'coin', rows: ['/coin/BTC'] },
         ]),
       );
-    if (optional && path.includes('coin')) return null;
+    if (optional && /coin|panels/.test(path)) return null;
     return picture(60, 1800);
   };
   const got = await drawnImages(dir, { head: HEAD, read, notes: 'Not drawn: the fee tier' });
@@ -286,4 +286,26 @@ test('#15264: a drawn room is shown beside its drawing, on the venue where it ha
     throw new Error('HTTP 500');
   };
   await assert.rejects(drawnImages(dir, { head: HEAD, read: unread }), /HTTP 500/, 'an unreadable drawing decides nothing');
+});
+
+// Catches: an undrawn panel called drawn, or the comparison switched off in silence (#15419); no type, schema or other test reads panel names.
+test('the measured panels: each one no drawing holds is named, a count or a figure is not a name, and a missing list is said', async () => {
+  const drawn = { headings: ['Your orders 3', 'Each market', 'VIP benefits'], before: ['VIP benefits'] };
+  const text = async (panels, measured) => {
+    const dir = rooms([['/fees', { phone: [0, 5], computer: [0, 5] }]], 1200, measured);
+    const read = async (path) => {
+      if (path.endsWith('screens.json')) return Buffer.from(JSON.stringify([{ shot: 'fees', rows: ['/fees'] }]));
+      if (path.endsWith('panels.json')) return panels && Buffer.from(JSON.stringify(panels));
+      return picture(60, 900);
+    };
+    return (await drawnImages(dir, { head: HEAD, read }))[0].text;
+  };
+  const panels = { '/fees': ['Your orders', 'Fee schedule'] };
+  assert.match(
+    await text(panels, drawn),
+    /\/fees \(phone\): panels no drawing of it holds: "Each market", "VIP benefits"\. The base had "VIP benefits" too\./,
+  );
+  assert.match(await text(null, drawn), /panels\.json is missing from project-state/);
+  assert.match(await text(panels, undefined), /not measured/);
+  assert.doesNotMatch(await text({}, drawn), /no drawing of it holds/, 'a sheet route has no list');
 });
