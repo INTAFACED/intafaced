@@ -1,8 +1,10 @@
 import assert from 'node:assert/strict';
 import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { readFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
+import { Worker } from 'node:worker_threads';
 import { WAIT_ENV } from './api-budget.mjs';
 import { SERVER_ERROR_WAITS_MS, githubFetch, parseIncluded } from './github-fetch.mjs';
 
@@ -107,6 +109,59 @@ test('#2548: a write, a refusal and a not-found are never asked twice', async ()
       assert.equal(asked.length, 1);
       assert.deepEqual(slept, []);
     });
+  }
+});
+
+// Catches: the CI review dying on "fetch failed": comparing hundreds of pictures blocks the event loop, GitHub closes the
+// idle connection meanwhile, and the next read goes out on it. Only work begun from an I/O callback, as the review's is, hides the close; from a
+// timer, node sees it first. A write sent on it may have landed, so it is never repeated.
+test('a read whose idle connection was closed while the script was busy is asked again, and a write is not', async () => {
+  const closed = new Int32Array(new SharedArrayBuffer(4));
+  const worker = new Worker(
+    `const { createServer } = require('node:http');
+const { parentPort, workerData: closed } = require('node:worker_threads');
+const seen = [];
+const server = createServer((req, res) => {
+  seen.push(req.method);
+  res.setHeader('Connection', 'keep-alive');
+  res.end(JSON.stringify(seen));
+});
+server.keepAliveTimeout = 0;
+server.listen(0, '127.0.0.1', () => parentPort.postMessage(server.address().port));
+parentPort.on('message', () => {
+  server.closeIdleConnections();
+  setTimeout(() => (Atomics.add(closed, 0, 1), Atomics.notify(closed, 0)), 50);
+});`,
+    { eval: true, workerData: closed },
+  );
+  const env = { ...process.env };
+  process.env.GH_TOKEN = 'test-token-not-real';
+  const slept = [];
+  const opts = { sleep: async (ms) => void slept.push(ms), timeoutMs: 60_000 };
+  const goOnFromAnIoCallback = () => readFile(import.meta.filename);
+  const busyWhileItCloses = async () => {
+    await goOnFromAnIoCallback();
+    const before = Atomics.load(closed, 0);
+    worker.postMessage('close the idle connections');
+    Atomics.wait(closed, 0, before);
+  };
+  try {
+    const url = `http://127.0.0.1:${await new Promise((r) => worker.once('message', r))}/shot.png`;
+    const ask = async (init) => (await githubFetch(`${url}?ref=main`, init, opts)).json();
+    await ask();
+    await busyWhileItCloses();
+    assert.deepEqual(await ask(), ['GET', 'GET']);
+    assert.deepEqual(slept.splice(0), [SERVER_ERROR_WAITS_MS[0]]);
+    await busyWhileItCloses();
+    await assert.rejects(ask({ method: 'POST', body: '{}' }), /^TypeError: fetch failed$/);
+    assert.deepEqual(slept, []);
+    assert.deepEqual(await ask(), ['GET', 'GET', 'GET'], 'the write never reached the server');
+    await worker.terminate();
+    await assert.rejects(ask(), (e) => e.message.startsWith(`fetch failed on GET ${url}: `) && /^(ECONN|UND_ERR_)/.test(e.cause.code));
+    assert.deepEqual(slept, SERVER_ERROR_WAITS_MS);
+  } finally {
+    await worker.terminate();
+    process.env = env;
   }
 });
 
