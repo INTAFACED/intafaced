@@ -92,6 +92,7 @@ export function AgentsCatalogue({
   const row = (id: string) => rows.find((r) => r.agentId === id);
   const label = (id: string) => (known(id) ? t(`name_${id}` as 'name_navigator') : (row(id)?.name ?? id));
   const about = (id: string) => (known(id) ? t(`about_${id}` as 'about_navigator') : (row(id)?.purpose ?? null));
+  const line = (id: string) => (known(id) ? t(`line_${id}` as 'line_navigator') : about(id));
   const shown = sortCatalogue(filterCatalogue(catalogue, { query, kind }, label), sort, label);
   const chosen = catalogue.find((agent) => agent.id === selected) ?? null;
   const pair = [...comparing, ...metered.filter((id) => !comparing.includes(id))].slice(0, Math.max(2, comparing.length));
@@ -136,7 +137,7 @@ export function AgentsCatalogue({
         </AppRead>
         {shown.map((agent) => {
           const usable = agentEnabled(agent, rows);
-          const words = about(agent.id);
+          const words = line(agent.id);
           return (
             <article key={agent.id} className="app-agentrow">
               <span className="app-agentrow__tick">

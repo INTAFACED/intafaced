@@ -543,6 +543,7 @@
   white-space: normal;
 }
 .app-agenthero__keys .app-moneyhero__keys {
+  flex-wrap: wrap;
   align-items: center;
   padding: var(--app-sp-2) 0;
 }
@@ -780,12 +781,6 @@ dialog.app-sheet .app-sheet__body > p {
   }
   .app-agentrow__end {
     display: none;
-  }
-  .app-agentrow .app-row__sub {
-    display: -webkit-box;
-    -webkit-box-orient: vertical;
-    -webkit-line-clamp: 2;
-    overflow: hidden;
   }
   /* a phone reads each row as a block: its first two cells on one line, the rest below */
   .app-wordtable--stack thead {
