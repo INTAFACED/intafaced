@@ -50,7 +50,7 @@ test(`${J} #1 opens Algo dev from the Trade menu: every room listed, quick start
   run.reset({ account: who });
   await signIn(page, developer());
 
-  // The Trade menu opens on hover; Algo dev sits in its list (under Advanced in Simple mode).
+  // The Trade menu opens on hover; Algo dev sits in its list (under Advanced).
   await page.goto('/home');
   await page.getByTestId('tb-tab').filter({ hasText: 'Trade' }).hover();
   await page

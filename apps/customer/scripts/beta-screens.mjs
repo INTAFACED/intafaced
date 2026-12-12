@@ -34,6 +34,7 @@ const SHOWN_WITHOUT_STEP = {
     'the lesson a Learn card opens (issue 14391): Learn is on the beta, so its cards open here; no journey step shows it yet',
   '/learn':
     "Learn, the Academy's index: its issue asks for it on the beta with our real courses (issue 14391), and the desk walk looks for it under More (issue 14543); no journey step shows it yet",
+  '/money/move': "the Move money sheet's own address (issue 15312), one of the beta's app screens; no journey step opens it by address yet",
 };
 
 export function orderOneScreens(report, journeys) {

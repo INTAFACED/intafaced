@@ -106,6 +106,7 @@ import { bindCollar, withCollarPlace } from './spot/collar-place.js';
 import { bindCombo, withComboPlace } from './spot/combo-place.js';
 import { memoryOutcomeCatalogue, registerOutcomesRest } from './outcomes-rest.js';
 import { registerPositionPreviewRest } from './futures/position-preview-rest.js';
+import { riskPass } from './futures/overload.js';
 import { resolveAdmissionLimits } from './futures/pretrade-limits.js';
 import { registerGreeksWhatIfRest } from './greeks/what-if-rest.js';
 import { registerDeltaHedgeRest } from './greeks/delta-hedge-rest.js';
@@ -845,7 +846,7 @@ const venueCopy =
         resultMeta: sqlFollowResultMeta(sql),
         slippageCapBps: env.TRADE_MARKET_SLIPPAGE_CAP_BPS,
         admitCopy: (principal, businessId, payload, parent) =>
-          trade.admitAccountOperation(principal, 'copy.mirror', businessId, payload, parent),
+          trade.admitAccountOperation(principal, riskPass('copy.mirror', 'not_an_order_on_our_book'), businessId, payload, parent),
       })
     : null;
 const onVenue = async (followId: string | undefined) =>
@@ -1005,7 +1006,8 @@ const grid = new GridService({
   depth: (marketId) => matching.depth(marketId, 1),
   freeBalance: async (userId, asset) => freeSpotBalance(await ledger.balances('user', userId), asset),
   copyUnusedReserves: (userId, asset) => copyStore.sumUnusedReserves(userId, asset),
-  admitStart: (principal, businessId, payload) => trade.admitAccountOperation(principal, 'strategy.start', businessId, payload),
+  admitStart: (principal, businessId, payload) =>
+    trade.admitAccountOperation(principal, riskPass('strategy.start', 'not_an_order_on_our_book'), businessId, payload),
   placeLevel: (principal, input, botId) => trade.placeGridLevel(principal, input, botId),
   findOrder: (orderId) => trade.findOrder(orderId),
   cancelOrder: (principal, orderId) => trade.cancelOrder(principal, orderId),
@@ -1049,9 +1051,17 @@ const signalDesk = new SignalDesk({
   now: () => new Date(),
   venueMarkets: async () => (userVenue ? (await userVenue.markets()).value.map((m) => m.symbol) : null),
   liveTier: (userId) => signalLiveTier.tierOf(userId),
-  admitStart: (principal, businessId, payload) => trade.admitAccountOperation(principal, 'strategy.start', businessId, payload),
+  admitStart: (principal, businessId, payload) =>
+    trade.admitAccountOperation(principal, riskPass('strategy.start', 'not_an_order_on_our_book'), businessId, payload),
   admitAlert: (principal, businessId, payload, webhookId) =>
-    tradingControls.admitStanding(principal.userId, webhookId, businessId, payload, 'svc-trade'),
+    tradingControls.admitStanding(
+      principal.userId,
+      webhookId,
+      riskPass('order.place', 'not_an_order_on_our_book'),
+      businessId,
+      payload,
+      'svc-trade',
+    ),
   prepareOrder: async (principal, input) => {
     if (!userVenue) return { ok: false, code: 'trade.user_venue_off' };
     try {

@@ -18,7 +18,7 @@ import {
   JUDGE_BRIEF,
   JUDGE_SCHEMA,
 } from './test-judge.mjs';
-import { lookImages, waitForLook } from './look-pictures.mjs';
+import { drawnImages, lookImages, waitForLook } from './look-pictures.mjs';
 import { reachesLook } from './ci-affected.mjs';
 import { AUTO_REVERT_AUTHOR, AUTO_REVERT_BRANCH } from './journey-seal.mjs';
 import { exactReverse, revertTreeMatches } from './exact-revert.mjs';
@@ -166,6 +166,34 @@ export function summarizeGenerated(diff, { readBlob = null } = {}) {
         '',
       ].join('\n');
       return Buffer.byteLength(out) < Buffer.byteLength(part) ? out : part;
+    })
+    .join('');
+}
+
+const SCREEN_RECORDING = /^diff --git a\/(apps\/customer\/render-record\/[\w.-]+\.html) b\/\1\n/;
+
+export function foldRepeatedRecordings(diff) {
+  if (Buffer.byteLength(diff) <= MAX_DIFF_BYTES) return diff;
+  const shown = new Map();
+  return diff
+    .split(/^(?=diff --git )/m)
+    .map((part) => {
+      const path = SCREEN_RECORDING.exec(part)?.[1];
+      if (!path) return part;
+      const [head, ...hunks] = part.split(/^(?=@@ )/m);
+      const folded = hunks.map((hunk) => {
+        const at = hunk.slice(0, hunk.indexOf('\n'));
+        const changed = hunk.split('\n').filter((l) => /^[-+\\]/.test(l));
+        const key = changed.join('\n');
+        const first = shown.get(key);
+        if (!first) {
+          shown.set(key, `${path} ${at}`);
+          return hunk;
+        }
+        const same = `${at}\n[the same ${changed.length} changed lines, byte for byte, as ${first}, shown whole there; only the unchanged lines around them may differ]\n`;
+        return same.length < hunk.length ? same : hunk;
+      });
+      return [head, ...folded].join('');
     })
     .join('');
 }
@@ -993,6 +1021,7 @@ export function eventPull(payload, repo) {
     userType: pr.user?.type,
     commits: pr.commits,
     ref: pr.head?.ref,
+    body: String(pr.body ?? ''),
   };
 }
 
@@ -1454,6 +1483,22 @@ async function cmdDiff(dir) {
       console.log(`export blobs: not read (${String(e.message).split('\n')[0]}); a changed export file stays whole`);
     }
   }
+  const psToken = (what) => {
+    const t = process.env.PROJECT_STATE_READ_TOKEN;
+    if (!t)
+      throw new Error(
+        `no project-state read token (the App token minted in ci-review.yml), so ${what} is unreadable and nothing is decided`,
+      );
+    return t;
+  };
+  const readDrawing = async (path, optional = false) => {
+    const url = `https://api.github.com/repos/INTAFACED/project-state/contents/${path}`;
+    const headers = { accept: 'application/vnd.github.raw+json', authorization: `Bearer ${psToken("the owner's drawings")}` };
+    const res = await fetch(url, { headers, signal: AbortSignal.timeout(60_000) });
+    if (optional && res.status === 404) return null;
+    if (!res.ok) throw new Error(`could not read the drawing ${path}: HTTP ${res.status}`);
+    return Buffer.from(await res.arrayBuffer());
+  };
   let images = [];
   if (Buffer.byteLength(diff) <= MAX_DIFF_BYTES) {
     const dir2 = join(process.env.RUNNER_TEMP ?? dir, 'look-pictures');
@@ -1474,21 +1519,15 @@ async function cmdDiff(dir) {
         maxBytes: MAX_IMAGES_TOTAL_BYTES,
       });
       console.log(`look pictures: ${got2.why}`);
-      images = got2.images;
+      const drawn = await drawnImages(dir2, { head: pull.head, read: readDrawing, notes: pull.body });
+      console.log(`drawings: ${drawn.filter((i) => i.data).length / 2} view(s) beside the real room`);
+      images = [...got2.images, ...drawn];
     } else console.log(`look pictures: none (${look.why})`);
   }
-  const psToken = (what) => {
-    const t = process.env.PROJECT_STATE_READ_TOKEN;
-    if (!t)
-      throw new Error(
-        `no project-state read token (the App token minted in ci-review.yml), so ${what} is unreadable and nothing is decided`,
-      );
-    return t;
-  };
   const loadWords = async () => readWordsApi(psToken('the step words'));
   console.log(
     await writeReviewInputs(dir, {
-      diff: summarizeDeleted(summarizeGenerated(narrowed?.diff ?? diff, { readBlob }), (p) =>
+      diff: summarizeDeleted(foldRepeatedRecordings(summarizeGenerated(narrowed?.diff ?? diff, { readBlob })), (p) =>
         readFileSync(join(process.env.GITHUB_WORKSPACE ?? '.', p), 'utf8'),
       ),
       base: pull.base,

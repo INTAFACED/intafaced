@@ -3,11 +3,12 @@ import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { BOOT_SCRIPT, VIEW_KEY, homeBoot } from './boot';
+import { BOOT_SCRIPT, homeBoot } from './boot';
 import { savePreferences } from '../shared/preferences';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const html = document.documentElement;
+const VIEW_KEY = 'intafaced.customer.view.v1';
 
 function boot(path: string, view?: object) {
   history.replaceState(null, '', path);
@@ -27,7 +28,7 @@ afterEach(() => {
 });
 
 describe('the boot script', () => {
-  it('marks Simple Home on its paths, and nothing else', () => {
+  it('marks Home on its paths, and nothing else', () => {
     for (const path of ['/', '/home', '/home/']) {
       boot(path);
       expect(html.getAttribute('data-boot'), path).toBe('home');
@@ -38,9 +39,10 @@ describe('the boot script', () => {
     }
   });
 
-  it('leaves Pro Home unmarked, and reads a broken preference as Simple', () => {
+  it('marks the one Home on a device that once kept the old Pro layout, or keeps a broken preference', () => {
     boot('/home', { layoutMode: 'pro' });
-    expect(html.hasAttribute('data-boot')).toBe(false);
+    expect(html.getAttribute('data-boot')).toBe('home');
+    html.removeAttribute('data-boot');
     history.replaceState(null, '', '/home');
     localStorage.setItem(VIEW_KEY, '{not json');
     new Function(BOOT_SCRIPT)();
@@ -92,7 +94,7 @@ describe('the boot script', () => {
       expect(frame(), path).toBeNull();
     }
     boot('/home', { layoutMode: 'pro' });
-    expect(frame()).toBeNull();
+    expect(frame()).not.toBeNull();
     const root = boot('/home');
     expect(frame()).not.toBeNull();
     root.innerHTML = '<div data-testid="if-home"></div>';
@@ -116,17 +118,14 @@ describe('the boot script', () => {
     expect(html.hasAttribute('data-boot')).toBe(false);
   });
 
-  it('reads the key the app keeps its layout preference under: a Pro choice the app saved leaves Home unmarked', () => {
-    history.replaceState(null, '', '/home');
-    localStorage.clear();
-    savePreferences({ layoutMode: 'pro' });
-    expect(JSON.parse(localStorage.getItem(VIEW_KEY) ?? '{}')).toMatchObject({ layoutMode: 'pro' });
+  it('marks Home and keeps the frame whatever choices the app saved on the device', () => {
+    boot('/home');
     html.removeAttribute('data-boot');
-    new Function(BOOT_SCRIPT)();
-    expect(html.hasAttribute('data-boot')).toBe(false);
-    savePreferences({ layoutMode: 'simple' });
+    savePreferences({ hideBalances: true, displayCurrency: 'EUR' });
+    expect(JSON.parse(localStorage.getItem(VIEW_KEY) ?? '{}')).toMatchObject({ hideBalances: true, displayCurrency: 'EUR' });
     new Function(BOOT_SCRIPT)();
     expect(html.getAttribute('data-boot')).toBe('home');
+    expect(document.getElementById('boot-frame')).not.toBeNull();
   });
 
   it('sets no look: Volt is on the root from index.html, whatever the query says', () => {

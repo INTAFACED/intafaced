@@ -9,6 +9,7 @@ import {
   type MatchedOrderView,
   type PlaceMatchedOrderInput,
 } from './matched-orders.js';
+import { openOrderDoor } from './overload.js';
 import { FuturesError } from './position-service.js';
 
 export type ReverseStatus = 'closing' | 'opening' | 'done' | 'opened_part' | 'closed_only' | 'close_incomplete' | 'refused';
@@ -381,6 +382,7 @@ export function createReverseService(deps: ReverseDeps) {
             409,
           );
         }
+        openOrderDoor({}, FuturesError);
         const inserted = await sql<{ id: string }[]>`
           INSERT INTO trade.futures_reverse_requests
             (id, user_id, client_request_id, position_id, market_id, from_side, size, leverage, confirm_tier)

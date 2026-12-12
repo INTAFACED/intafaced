@@ -150,6 +150,7 @@ import {
 } from './leader-profile.js';
 import type { LeaderEventsPage } from './leader-events.js';
 import type { UpsertLeaderListingInput } from './leader-listing.js';
+import { riskPass } from '../futures/overload.js';
 import { CopyCloseError } from './copy-close-errors.js';
 import { copyCloseAttemptKey, copyCloseKey, type CopyClosePort } from './copy-close.js';
 import {
@@ -798,7 +799,7 @@ export class CopyService {
     if (!this.accountAdmission) throw new TradingControlError('authority.unavailable');
     await this.accountAdmission.admit(
       principal,
-      'strategy.start',
+      riskPass('strategy.start', 'not_an_order_on_our_book'),
       `copy.follow:${follow.followId}`,
       businessPayload({
         followId: follow.followId,

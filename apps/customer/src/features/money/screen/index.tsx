@@ -16,7 +16,7 @@ export default function MoneyScreen({ path, search, params }: ScreenProps) {
   if (path === '/money/pnl') return <Pnl search={search} />;
   if (path === '/money/activity') return <Activity search={search} />;
   if (path.startsWith('/money/activity/')) return <ActivityDetail rawId={params.id ?? path.slice('/money/activity/'.length)} />;
-  return <MoneyRoom />;
+  return <MoneyRoom move={path === '/money/move'} />;
 }
 
 function Entries({ rawAsset, search }: { rawAsset: string; search: string }) {

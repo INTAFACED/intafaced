@@ -36,7 +36,7 @@ import { spotOrderMove, startSpotOrder } from '../order-status.js';
 import type { Queryable } from '@intafaced/db';
 import type { PlaceOrderInput, TradeServiceInternal } from '../trade-service.js';
 import { assertSamePlaceCommand } from './internal.js';
-import { assertAdmittedUnderOverload } from '../../futures/overload.js';
+import { openOrderDoor, riskPass, type RiskChecks } from '../../futures/overload.js';
 
 export async function placeOrder(svc: TradeServiceInternal, principal: Principal, input: PlaceOrderInput): Promise<OrderRecord> {
   return withMoneySpan(
@@ -72,7 +72,7 @@ export async function placeOrderInner(
     throw new TradeError('the token buyback places only through its service door', BUYBACK_INVALID);
   }
 
-  assertAdmittedUnderOverload(input as { readonly reduceOnly?: boolean; readonly closePosition?: boolean });
+  const door = openOrderDoor(input);
 
   if (!svc.spotEnabled && !svc.futuresEnabled) {
     throw new TradeError('spot trading is disabled by the operator kill-switch', 'trade.spot_disabled');
@@ -108,7 +108,14 @@ export async function placeOrderInner(
   if (original) {
     const evidence = original.payload as Record<string, unknown>;
     if (canonicalPayload(evidence.request) !== canonicalPayload(request)) throw new TradingControlError('operation.conflict');
-    await svc.admitAccountOperation(principal, kind, businessId, evidence, parentBusinessId, input.subAccountId);
+    await svc.admitAccountOperation(
+      principal,
+      riskPass(kind, 'replays_stored_admission'),
+      businessId,
+      evidence,
+      parentBusinessId,
+      input.subAccountId,
+    );
     return svc.executeAdmittedOrder(evidence);
   }
 
@@ -245,8 +252,10 @@ export async function placeOrderInner(
     marketSellLimitPrice = bid != null && bid > floor ? bid : floor;
   }
 
+  let checks: RiskChecks = seeded ? { door, limits: 'seeded' } : 'reduces';
   if (!seeded && (input as { reduceOnly?: boolean }).reduceOnly !== true) {
-    await svc.assertOwnerOrderLimit(market, input.qty, fundingPrice ?? marketSellLimitPrice ?? protectionPrice);
+    const limits = await svc.assertOwnerOrderLimit(market, input.qty, fundingPrice ?? marketSellLimitPrice ?? protectionPrice);
+    checks = { door, limits };
     if (orderType !== 'market' && tif !== 'IOC' && tif !== 'FOK' && input.replacementOf == null) {
       await svc.assertOpenOrdersCap(userId, input.clientOrderId);
     }
@@ -274,7 +283,7 @@ export async function placeOrderInner(
     lifecycleProof,
     engineRequest: svc.toEngineRequest(orderId, userId, input, orderType, tif, protectionPrice, lifecycleProof),
   });
-  await svc.admitAccountOperation(principal, kind, businessId, evidence, parentBusinessId, input.subAccountId);
+  await svc.admitAccountOperation(principal, riskPass(kind, checks), businessId, evidence, parentBusinessId, input.subAccountId);
   return svc.executeAdmittedOrder(evidence);
 }
 

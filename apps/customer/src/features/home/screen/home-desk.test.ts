@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
+import { orderedPanels } from './tiles';
 
 const read = (file: string) => readFileSync(new URL(file, import.meta.url), 'utf8');
 
@@ -16,9 +17,10 @@ describe('Simple Home keeps the desk only', () => {
     const funded = screen.slice(screen.indexOf('<Col span={8}>{hero}</Col>'));
     const side = funded.slice(0, funded.indexOf('<OpenPositions'));
     expect(side).toContain('{actions}');
-    expect(side).toContain('{marketsPanel}');
+    expect(orderedPanels(null)).toEqual(['work', 'markets', 'activity']);
+    expect(side).toContain('{first}\n                  {second}');
     const lower = funded.slice(funded.indexOf('<Col span={8}>\n                  <OpenPositions'));
-    expect(lower).toContain('<Col span={4} stack="col">\n                  {activityPanel}');
+    expect(lower).toContain('<Col span={4} stack="col">\n                  {third}');
     const css = read('./home-desk.css');
     expect(css).not.toMatch(/--if-(?!space-|dur-|ease)/);
   });
