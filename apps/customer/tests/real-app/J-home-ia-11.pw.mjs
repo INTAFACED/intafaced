@@ -48,7 +48,7 @@ const INVITATION = stackUrl('invitation');
 
 test.describe.configure({ mode: 'default' });
 
-/** Home's bell, pressed: the inbox's rows, one tap from Home (project-state decision PR #4840). */
+/** Home's bell, pressed: the inbox's rows, one tap from Home's one-row card. */
 async function openBell(page) {
   await page.getByTestId('tb-bell').click();
   const inbox = page.getByTestId('nf-pop');
