@@ -496,6 +496,7 @@ test('J-p2p-03 #5 methods over the owner cap refuse; a taker below the requireme
   const failure = take.getByTestId('take-failure');
   await expect(failure).toHaveAttribute('data-kind', 'requirementNotMet');
   await expect(failure).toContainText('This ad asks for at least 1 finished order; you have 0. Nothing was placed.');
+  await failure.scrollIntoViewIfNeeded();
   await stepPicture();
   await s.mutate('offers.close', { offerId: ad.id });
 });
