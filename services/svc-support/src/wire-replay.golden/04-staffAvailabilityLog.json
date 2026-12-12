@@ -1,6 +1,16 @@
 {
   "callers": [
     {
+      "path": "staffAvailabilityLog",
+      "type": "query",
+      "caller": "scope"
+    },
+    {
+      "path": "staffAvailabilityPolicy",
+      "type": "query",
+      "caller": "scope"
+    },
+    {
       "path": "staffHeartbeat",
       "type": "mutation",
       "caller": "scope"
@@ -117,6 +127,8 @@
     }
   ],
   "inputs": {
+    "staffAvailabilityLog": {},
+    "staffAvailabilityPolicy": null,
     "staffHeartbeat": null,
     "staffList": null,
     "staffSetAvailability": {
@@ -190,6 +202,166 @@
     }
   },
   "answers": {
+    "staffAvailabilityLog valid anon": {
+      "status": 401,
+      "body": "{\"error\":{\"message\":\"Authentication required\",\"code\":-32001,\"data\":{\"code\":\"UNAUTHORIZED\",\"httpStatus\":401,\"path\":\"staffAvailabilityLog\",\"requestId\":\"<request>\"}}}"
+    },
+    "staffAvailabilityLog valid customer": {
+      "status": 403,
+      "body": "{\"error\":{\"message\":\"Scope \\\"support:ops\\\" is required\",\"code\":-32003,\"data\":{\"code\":\"FORBIDDEN\",\"httpStatus\":403,\"path\":\"staffAvailabilityLog\",\"requestId\":\"<request>\",\"intafacedCode\":\"scope.denied\",\"cause\":{\"code\":\"scope.denied\"}}}}"
+    },
+    "staffAvailabilityLog valid ops": {
+      "status": 403,
+      "body": "{\"error\":{\"message\":\"support.not_staff\",\"code\":-32003,\"data\":{\"code\":\"FORBIDDEN\",\"httpStatus\":403,\"path\":\"staffAvailabilityLog\",\"requestId\":\"<request>\"}}}"
+    },
+    "staffAvailabilityLog valid none": {
+      "status": 403,
+      "body": "{\"error\":{\"message\":\"Scope \\\"support:ops\\\" is required\",\"code\":-32003,\"data\":{\"code\":\"FORBIDDEN\",\"httpStatus\":403,\"path\":\"staffAvailabilityLog\",\"requestId\":\"<request>\",\"intafacedCode\":\"scope.denied\",\"cause\":{\"code\":\"scope.denied\"}}}}"
+    },
+    "staffAvailabilityLog absent anon": {
+      "status": 401,
+      "body": "{\"error\":{\"message\":\"Authentication required\",\"code\":-32001,\"data\":{\"code\":\"UNAUTHORIZED\",\"httpStatus\":401,\"path\":\"staffAvailabilityLog\",\"requestId\":\"<request>\"}}}"
+    },
+    "staffAvailabilityLog absent customer": {
+      "status": 403,
+      "body": "{\"error\":{\"message\":\"Scope \\\"support:ops\\\" is required\",\"code\":-32003,\"data\":{\"code\":\"FORBIDDEN\",\"httpStatus\":403,\"path\":\"staffAvailabilityLog\",\"requestId\":\"<request>\",\"intafacedCode\":\"scope.denied\",\"cause\":{\"code\":\"scope.denied\"}}}}"
+    },
+    "staffAvailabilityLog absent ops": {
+      "status": 403,
+      "body": "{\"error\":{\"message\":\"support.not_staff\",\"code\":-32003,\"data\":{\"code\":\"FORBIDDEN\",\"httpStatus\":403,\"path\":\"staffAvailabilityLog\",\"requestId\":\"<request>\"}}}"
+    },
+    "staffAvailabilityLog absent none": {
+      "status": 403,
+      "body": "{\"error\":{\"message\":\"Scope \\\"support:ops\\\" is required\",\"code\":-32003,\"data\":{\"code\":\"FORBIDDEN\",\"httpStatus\":403,\"path\":\"staffAvailabilityLog\",\"requestId\":\"<request>\",\"intafacedCode\":\"scope.denied\",\"cause\":{\"code\":\"scope.denied\"}}}}"
+    },
+    "staffAvailabilityLog wrong-type anon": {
+      "status": 401,
+      "body": "{\"error\":{\"message\":\"Authentication required\",\"code\":-32001,\"data\":{\"code\":\"UNAUTHORIZED\",\"httpStatus\":401,\"path\":\"staffAvailabilityLog\",\"requestId\":\"<request>\"}}}"
+    },
+    "staffAvailabilityLog wrong-type customer": {
+      "status": 403,
+      "body": "{\"error\":{\"message\":\"Scope \\\"support:ops\\\" is required\",\"code\":-32003,\"data\":{\"code\":\"FORBIDDEN\",\"httpStatus\":403,\"path\":\"staffAvailabilityLog\",\"requestId\":\"<request>\",\"intafacedCode\":\"scope.denied\",\"cause\":{\"code\":\"scope.denied\"}}}}"
+    },
+    "staffAvailabilityLog wrong-type ops": {
+      "status": 400,
+      "body": "{\"error\":{\"message\":\"[\\n  {\\n    \\\"expected\\\": \\\"object\\\",\\n    \\\"code\\\": \\\"invalid_type\\\",\\n    \\\"path\\\": [],\\n    \\\"message\\\": \\\"Invalid input: expected object, received number\\\"\\n  }\\n]\",\"code\":-32600,\"data\":{\"code\":\"BAD_REQUEST\",\"httpStatus\":400,\"path\":\"staffAvailabilityLog\",\"requestId\":\"<request>\"}}}"
+    },
+    "staffAvailabilityLog wrong-type none": {
+      "status": 403,
+      "body": "{\"error\":{\"message\":\"Scope \\\"support:ops\\\" is required\",\"code\":-32003,\"data\":{\"code\":\"FORBIDDEN\",\"httpStatus\":403,\"path\":\"staffAvailabilityLog\",\"requestId\":\"<request>\",\"intafacedCode\":\"scope.denied\",\"cause\":{\"code\":\"scope.denied\"}}}}"
+    },
+    "staffAvailabilityLog empty anon": {
+      "status": 401,
+      "body": "{\"error\":{\"message\":\"Authentication required\",\"code\":-32001,\"data\":{\"code\":\"UNAUTHORIZED\",\"httpStatus\":401,\"path\":\"staffAvailabilityLog\",\"requestId\":\"<request>\"}}}"
+    },
+    "staffAvailabilityLog empty customer": {
+      "status": 403,
+      "body": "{\"error\":{\"message\":\"Scope \\\"support:ops\\\" is required\",\"code\":-32003,\"data\":{\"code\":\"FORBIDDEN\",\"httpStatus\":403,\"path\":\"staffAvailabilityLog\",\"requestId\":\"<request>\",\"intafacedCode\":\"scope.denied\",\"cause\":{\"code\":\"scope.denied\"}}}}"
+    },
+    "staffAvailabilityLog empty ops": {
+      "status": 403,
+      "body": "{\"error\":{\"message\":\"support.not_staff\",\"code\":-32003,\"data\":{\"code\":\"FORBIDDEN\",\"httpStatus\":403,\"path\":\"staffAvailabilityLog\",\"requestId\":\"<request>\"}}}"
+    },
+    "staffAvailabilityLog empty none": {
+      "status": 403,
+      "body": "{\"error\":{\"message\":\"Scope \\\"support:ops\\\" is required\",\"code\":-32003,\"data\":{\"code\":\"FORBIDDEN\",\"httpStatus\":403,\"path\":\"staffAvailabilityLog\",\"requestId\":\"<request>\",\"intafacedCode\":\"scope.denied\",\"cause\":{\"code\":\"scope.denied\"}}}}"
+    },
+    "staffAvailabilityLog extra-key anon": {
+      "status": 401,
+      "body": "{\"error\":{\"message\":\"Authentication required\",\"code\":-32001,\"data\":{\"code\":\"UNAUTHORIZED\",\"httpStatus\":401,\"path\":\"staffAvailabilityLog\",\"requestId\":\"<request>\"}}}"
+    },
+    "staffAvailabilityLog extra-key customer": {
+      "status": 403,
+      "body": "{\"error\":{\"message\":\"Scope \\\"support:ops\\\" is required\",\"code\":-32003,\"data\":{\"code\":\"FORBIDDEN\",\"httpStatus\":403,\"path\":\"staffAvailabilityLog\",\"requestId\":\"<request>\",\"intafacedCode\":\"scope.denied\",\"cause\":{\"code\":\"scope.denied\"}}}}"
+    },
+    "staffAvailabilityLog extra-key ops": {
+      "status": 403,
+      "body": "{\"error\":{\"message\":\"support.not_staff\",\"code\":-32003,\"data\":{\"code\":\"FORBIDDEN\",\"httpStatus\":403,\"path\":\"staffAvailabilityLog\",\"requestId\":\"<request>\"}}}"
+    },
+    "staffAvailabilityLog extra-key none": {
+      "status": 403,
+      "body": "{\"error\":{\"message\":\"Scope \\\"support:ops\\\" is required\",\"code\":-32003,\"data\":{\"code\":\"FORBIDDEN\",\"httpStatus\":403,\"path\":\"staffAvailabilityLog\",\"requestId\":\"<request>\",\"intafacedCode\":\"scope.denied\",\"cause\":{\"code\":\"scope.denied\"}}}}"
+    },
+    "staffAvailabilityPolicy valid anon": {
+      "status": 401,
+      "body": "{\"error\":{\"message\":\"Authentication required\",\"code\":-32001,\"data\":{\"code\":\"UNAUTHORIZED\",\"httpStatus\":401,\"path\":\"staffAvailabilityPolicy\",\"requestId\":\"<request>\"}}}"
+    },
+    "staffAvailabilityPolicy valid customer": {
+      "status": 403,
+      "body": "{\"error\":{\"message\":\"Scope \\\"support:ops\\\" is required\",\"code\":-32003,\"data\":{\"code\":\"FORBIDDEN\",\"httpStatus\":403,\"path\":\"staffAvailabilityPolicy\",\"requestId\":\"<request>\",\"intafacedCode\":\"scope.denied\",\"cause\":{\"code\":\"scope.denied\"}}}}"
+    },
+    "staffAvailabilityPolicy valid ops": {
+      "status": 200,
+      "body": "{\"result\":{\"data\":{\"automaticOffline\":\"not_set\",\"heartbeatWindowSeconds\":null}}}"
+    },
+    "staffAvailabilityPolicy valid none": {
+      "status": 403,
+      "body": "{\"error\":{\"message\":\"Scope \\\"support:ops\\\" is required\",\"code\":-32003,\"data\":{\"code\":\"FORBIDDEN\",\"httpStatus\":403,\"path\":\"staffAvailabilityPolicy\",\"requestId\":\"<request>\",\"intafacedCode\":\"scope.denied\",\"cause\":{\"code\":\"scope.denied\"}}}}"
+    },
+    "staffAvailabilityPolicy absent anon": {
+      "status": 401,
+      "body": "{\"error\":{\"message\":\"Authentication required\",\"code\":-32001,\"data\":{\"code\":\"UNAUTHORIZED\",\"httpStatus\":401,\"path\":\"staffAvailabilityPolicy\",\"requestId\":\"<request>\"}}}"
+    },
+    "staffAvailabilityPolicy absent customer": {
+      "status": 403,
+      "body": "{\"error\":{\"message\":\"Scope \\\"support:ops\\\" is required\",\"code\":-32003,\"data\":{\"code\":\"FORBIDDEN\",\"httpStatus\":403,\"path\":\"staffAvailabilityPolicy\",\"requestId\":\"<request>\",\"intafacedCode\":\"scope.denied\",\"cause\":{\"code\":\"scope.denied\"}}}}"
+    },
+    "staffAvailabilityPolicy absent ops": {
+      "status": 200,
+      "body": "{\"result\":{\"data\":{\"automaticOffline\":\"not_set\",\"heartbeatWindowSeconds\":null}}}"
+    },
+    "staffAvailabilityPolicy absent none": {
+      "status": 403,
+      "body": "{\"error\":{\"message\":\"Scope \\\"support:ops\\\" is required\",\"code\":-32003,\"data\":{\"code\":\"FORBIDDEN\",\"httpStatus\":403,\"path\":\"staffAvailabilityPolicy\",\"requestId\":\"<request>\",\"intafacedCode\":\"scope.denied\",\"cause\":{\"code\":\"scope.denied\"}}}}"
+    },
+    "staffAvailabilityPolicy wrong-type anon": {
+      "status": 401,
+      "body": "{\"error\":{\"message\":\"Authentication required\",\"code\":-32001,\"data\":{\"code\":\"UNAUTHORIZED\",\"httpStatus\":401,\"path\":\"staffAvailabilityPolicy\",\"requestId\":\"<request>\"}}}"
+    },
+    "staffAvailabilityPolicy wrong-type customer": {
+      "status": 403,
+      "body": "{\"error\":{\"message\":\"Scope \\\"support:ops\\\" is required\",\"code\":-32003,\"data\":{\"code\":\"FORBIDDEN\",\"httpStatus\":403,\"path\":\"staffAvailabilityPolicy\",\"requestId\":\"<request>\",\"intafacedCode\":\"scope.denied\",\"cause\":{\"code\":\"scope.denied\"}}}}"
+    },
+    "staffAvailabilityPolicy wrong-type ops": {
+      "status": 200,
+      "body": "{\"result\":{\"data\":{\"automaticOffline\":\"not_set\",\"heartbeatWindowSeconds\":null}}}"
+    },
+    "staffAvailabilityPolicy wrong-type none": {
+      "status": 403,
+      "body": "{\"error\":{\"message\":\"Scope \\\"support:ops\\\" is required\",\"code\":-32003,\"data\":{\"code\":\"FORBIDDEN\",\"httpStatus\":403,\"path\":\"staffAvailabilityPolicy\",\"requestId\":\"<request>\",\"intafacedCode\":\"scope.denied\",\"cause\":{\"code\":\"scope.denied\"}}}}"
+    },
+    "staffAvailabilityPolicy empty anon": {
+      "status": 401,
+      "body": "{\"error\":{\"message\":\"Authentication required\",\"code\":-32001,\"data\":{\"code\":\"UNAUTHORIZED\",\"httpStatus\":401,\"path\":\"staffAvailabilityPolicy\",\"requestId\":\"<request>\"}}}"
+    },
+    "staffAvailabilityPolicy empty customer": {
+      "status": 403,
+      "body": "{\"error\":{\"message\":\"Scope \\\"support:ops\\\" is required\",\"code\":-32003,\"data\":{\"code\":\"FORBIDDEN\",\"httpStatus\":403,\"path\":\"staffAvailabilityPolicy\",\"requestId\":\"<request>\",\"intafacedCode\":\"scope.denied\",\"cause\":{\"code\":\"scope.denied\"}}}}"
+    },
+    "staffAvailabilityPolicy empty ops": {
+      "status": 200,
+      "body": "{\"result\":{\"data\":{\"automaticOffline\":\"not_set\",\"heartbeatWindowSeconds\":null}}}"
+    },
+    "staffAvailabilityPolicy empty none": {
+      "status": 403,
+      "body": "{\"error\":{\"message\":\"Scope \\\"support:ops\\\" is required\",\"code\":-32003,\"data\":{\"code\":\"FORBIDDEN\",\"httpStatus\":403,\"path\":\"staffAvailabilityPolicy\",\"requestId\":\"<request>\",\"intafacedCode\":\"scope.denied\",\"cause\":{\"code\":\"scope.denied\"}}}}"
+    },
+    "staffAvailabilityPolicy extra-key anon": {
+      "status": 401,
+      "body": "{\"error\":{\"message\":\"Authentication required\",\"code\":-32001,\"data\":{\"code\":\"UNAUTHORIZED\",\"httpStatus\":401,\"path\":\"staffAvailabilityPolicy\",\"requestId\":\"<request>\"}}}"
+    },
+    "staffAvailabilityPolicy extra-key customer": {
+      "status": 403,
+      "body": "{\"error\":{\"message\":\"Scope \\\"support:ops\\\" is required\",\"code\":-32003,\"data\":{\"code\":\"FORBIDDEN\",\"httpStatus\":403,\"path\":\"staffAvailabilityPolicy\",\"requestId\":\"<request>\",\"intafacedCode\":\"scope.denied\",\"cause\":{\"code\":\"scope.denied\"}}}}"
+    },
+    "staffAvailabilityPolicy extra-key ops": {
+      "status": 200,
+      "body": "{\"result\":{\"data\":{\"automaticOffline\":\"not_set\",\"heartbeatWindowSeconds\":null}}}"
+    },
+    "staffAvailabilityPolicy extra-key none": {
+      "status": 403,
+      "body": "{\"error\":{\"message\":\"Scope \\\"support:ops\\\" is required\",\"code\":-32003,\"data\":{\"code\":\"FORBIDDEN\",\"httpStatus\":403,\"path\":\"staffAvailabilityPolicy\",\"requestId\":\"<request>\",\"intafacedCode\":\"scope.denied\",\"cause\":{\"code\":\"scope.denied\"}}}}"
+    },
     "staffHeartbeat valid anon": {
       "status": 401,
       "body": "{\"error\":{\"message\":\"Authentication required\",\"code\":-32001,\"data\":{\"code\":\"UNAUTHORIZED\",\"httpStatus\":401,\"path\":\"staffHeartbeat\",\"requestId\":\"<request>\"}}}"

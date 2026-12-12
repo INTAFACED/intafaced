@@ -37,7 +37,7 @@ export const deskCopy = defineCopy('support-desk', {
   noMatchTitle: 'No request matches',
   noMatchBody: 'Change the filter or the words you searched for.',
   startRequest: 'Send a request',
-  allRequests: 'All {count} requests',
+  allRequests: { one: 'All {count} request', other: 'All {count} requests' },
   answeredHeading: 'Often answered already',
   readMinutes: '{count} min',
   whenToday: 'Today, {time}',
