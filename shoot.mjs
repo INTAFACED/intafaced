@@ -46,6 +46,11 @@ async function open(size, world, path = '/p2p') {
   });
   await page.routeWebSocket(/\/ws(\/|$)/, (ws) => ws.close());
   await page.goto(ORIGIN + path);
+  // The loading skeleton can outlast settle() on a busy box: wait for the room itself, and report it if it never draws.
+  await step(size, world + ' room drawn', async () => {
+    await page.getByTestId('p2p-verification').waitFor({ timeout: 30000 });
+    return true;
+  });
   await settle(page);
   return { page, errors, refused, close: () => context.close() };
 }
