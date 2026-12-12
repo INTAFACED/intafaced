@@ -164,23 +164,45 @@ export function unrestored(unnamed, heldAt) {
     return n === 0;
   });
 }
+export function heldBeyond(versions, now) {
+  const most = new Map();
+  for (const v of versions) {
+    const n = new Map();
+    for (const t of v) n.set(t, (n.get(t) ?? 0) + 1);
+    for (const [t, c] of n) most.set(t, Math.max(most.get(t) ?? 0, c));
+  }
+  const left = new Map();
+  for (const t of now) left.set(t, (left.get(t) ?? 0) + 1);
+  return [...most].flatMap(([t, c]) => Array.from({ length: Math.max(0, c - (left.get(t) ?? 0)) }, () => t));
+}
+
 const heldOn = (base, now) => (path) => {
-  let sha, at;
-  try {
-    [sha, at] = git(['log', '-1', '--diff-filter=D', '--format=%H%x09%at', base, '--', path]).trim().split('\t');
-  } catch {
-    return null;
-  }
-  if (!sha || (now ?? Date.now() / 1000) - Number(at) > RESTORE_DAYS * 86400) return null;
   const kind = kindOf(path);
+  const casesOf = (ref) => {
+    try {
+      return execFileSync('git', ['show', `${ref}:${path}`], { encoding: 'utf8', maxBuffer: 1 << 30, stdio: ['ignore', 'pipe', 'ignore'] })
+        .split('\n')
+        .filter((l) => kind && CASE[kind].test(l))
+        .map((l) => l.trim());
+    } catch {
+      return [];
+    }
+  };
+  const since = (now ?? Date.now() / 1000) - RESTORE_DAYS * 86400;
+  let shas;
   try {
-    return git(['show', `${sha}^:${path}`])
+    shas = git(['log', '--format=%H %at', base, '--', path])
       .split('\n')
-      .filter((l) => kind && CASE[kind].test(l))
-      .map((l) => l.trim());
+      .filter((l) => l && Number(l.split(' ')[1]) >= since)
+      .map((l) => l.split(' ')[0]);
   } catch {
     return null;
   }
+  const held = heldBeyond(
+    shas.map((s) => casesOf(`${s}^`)),
+    casesOf(base),
+  );
+  return held.length ? held : null;
 };
 
 function guard(base) {
@@ -205,7 +227,7 @@ function guard(base) {
   const left = unrestored(delta.unnamed, heldOn(base));
   if (left.length < delta.unnamed.length)
     console.log(
-      `${delta.unnamed.length - left.length} case(s) come back as a test file main deleted in the last ${RESTORE_DAYS} days held them: main's own tests, so they need no naming`,
+      `${delta.unnamed.length - left.length} case(s) come back as main held them before a cut in the last ${RESTORE_DAYS} days: main's own tests, so they need no naming`,
     );
   delta.unnamed = left;
   for (const u of delta.unnamed) {
