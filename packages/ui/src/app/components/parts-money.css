@@ -1121,6 +1121,12 @@ dialog.app-sheet::backdrop {
   outline: var(--app-focus-ring);
   outline-offset: var(--app-focus-gap);
 }
+/* the head's icon key draws its ring inside itself, so the ring never covers the words under the head */
+.app-sheet__head > .app-key--quiet:focus-visible,
+.app-sheet__head > .app-iconkey:focus-visible {
+  outline: var(--app-focus-ring);
+  outline-offset: calc(-2 * var(--app-focus-gap));
+}
 
 /* a list inside a row (Pay with): the system's choice field at the row's height */
 .app-tradesheet__select .app-field {

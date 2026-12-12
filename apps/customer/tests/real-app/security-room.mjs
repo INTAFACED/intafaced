@@ -27,9 +27,9 @@ const securityPanel = (page, title) =>
 /** Closes the sheet that is open, if one is, and a confirmation open over it first. */
 export async function closeSecurity(page) {
   const sheet = page.getByRole('dialog');
-  for (let open = await sheet.count(); open > 0; open -= 1) {
+  for (let open = await sheet.count(); open > 0; open = await sheet.count()) {
     await sheet.last().getByRole('button', { name: 'Close dialog', exact: true }).click();
-    await expect(sheet).toHaveCount(open - 1);
+    await expect.poll(() => sheet.count(), 'closing a confirmation may close the sheet under it too').toBeLessThan(open);
   }
   await expect(sheet).toHaveCount(0);
 }
