@@ -92,7 +92,7 @@ export function PqAddresses(props: {
       <Panel
         title={t('addressesTitle')}
         action={
-          <PanelLink icon="plus" chevron={false} onPress={onAdd}>
+          <PanelLink icon="plus" plain onPress={onAdd}>
             {t('addAnAddress')}
           </PanelLink>
         }
@@ -144,7 +144,7 @@ export function PqAddresses(props: {
                     }
                     trailing={
                       waiting ? (
-                        <PanelLink chevron={false} onPress={busy !== null ? undefined : () => void ask('cancel', address)}>
+                        <PanelLink plain onPress={busy !== null ? undefined : () => void ask('cancel', address)}>
                           {t('cancelAddress')}
                         </PanelLink>
                       ) : undefined

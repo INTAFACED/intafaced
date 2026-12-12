@@ -28,7 +28,7 @@ function Page() {
   const path = here.split('?')[0]!;
   const asset = /^\/coin\/([^/]+)/.exec(path)?.[1];
   return (
-    <Shell door="Trade" path={path}>
+    <Shell door="Home" path={path}>
       {asset !== undefined ? (
         <Coin path={path} search={here.slice(path.length)} params={{ asset: decodeURIComponent(asset) }} />
       ) : (

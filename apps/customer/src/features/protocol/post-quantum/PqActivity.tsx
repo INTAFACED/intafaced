@@ -107,7 +107,7 @@ export function PqActivity(props: { api: ApiClient; userId: string; account: Pro
         title={t('activityTitle')}
         action={
           lines.length > 0 ? (
-            <PanelLink chevron={false} onPress={() => setAll(true)}>
+            <PanelLink plain onPress={() => setAll(true)}>
               {t('activityAll')}
             </PanelLink>
           ) : undefined

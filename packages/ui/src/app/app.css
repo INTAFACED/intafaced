@@ -144,6 +144,7 @@
   --app-bar-split: 6px; /* the proportion bar */
   --app-tag-h: 20px; /* a tag */
   --app-upt-h: 20px; /* a 90-day uptime strip */
+  --app-code-h: 204px; /* a short code sample; the rest scrolls */
   --app-ident-disc: 48px; /* the disc beside one thing's name (an agent, a key) */
   --app-contents-row: 36px; /* a contents rail's link */
   --app-act-h: 84px; /* a quick action's cell */
