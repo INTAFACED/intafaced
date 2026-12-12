@@ -215,11 +215,11 @@ function OwnerVenueOrders({ owner, status }: { owner: string; status: Extract<Ve
     const key = keysHeld.get(id);
     let answer: ActionResult;
     if (key) {
-      answer = await run({ kind: 'cancel_order', symbol: order.symbol, clientOrderKey: key });
+      answer = await run({ kind: 'cancel_order', symbol: order.symbol, clientOrderKey: key }, { removesStop: true });
     } else if (cancelsPerAction >= 1) {
       answer = await run(
         { kind: 'cancel_orders', orders: [{ symbol: order.symbol, venueClientOrderId: id }] },
-        { actionKey: keys.cancelBatch(owner, `one-${draftId()}`) },
+        { actionKey: keys.cancelBatch(owner, `one-${draftId()}`), removesStop: true },
       );
     } else {
       return;

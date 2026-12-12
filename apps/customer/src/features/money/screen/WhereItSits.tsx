@@ -273,7 +273,7 @@ function Read({
   const { wallet, venue, partner, standing, pricesFailed, prices } = useStanding(
     owner,
     chainId,
-    { network, venue: status.venue.displayName, venueTest: status.test },
+    { network, venue: status.venue.displayName, venueTest: status.test, deposit: status.deposit ?? null },
     displayCurrency === 'BTC' ? 'BTC' : 'USD',
   );
   const { api } = useSession();
@@ -429,6 +429,7 @@ function WalletCard({
   const data = read.data;
   if (!data) return null;
   if (!data.ok) return <Fail name={t('Card wallet read failed')} />;
+  if (data.rows.length === 0 && data.unread.length > 0) return <Fail name={t('Wallet unread', { tokens: data.unread.join(', ') })} />;
   const first = data.rows[0];
   const value = valued?.valueUsd ?? null;
   return (
@@ -442,7 +443,7 @@ function WalletCard({
         data.rows.length > 0 ? (
           <>
             {data.rows.slice(0, 3).map((row) => (
-              <span key={row.symbol}>
+              <span key={row.token ?? row.symbol}>
                 {marketName(row.symbol)} <span className="app-num app-mask">{hidden ? '••••' : num.coin(row.amount)}</span>
               </span>
             ))}
@@ -862,7 +863,9 @@ function WalletSource({
         ) : !data.ok ? (
           <Fail name={t('Wallet read failed')} />
         ) : data.rows.length === 0 ? (
-          <p className="app-pline">{t('Wallet empty')}</p>
+          data.unread.length > 0 ? null : (
+            <p className="app-pline">{t('Wallet empty')}</p>
+          )
         ) : (
           <SourceTable
             label={t('Wallet network totals', { network })}
@@ -872,12 +875,12 @@ function WalletSource({
               const source = t('Source wallet', { network, block: data.block });
               const href = entriesHrefOf(valued, row.symbol);
               return (
-                <tr key={row.symbol} data-asset={row.symbol} data-token={row.token ?? 'native'}>
+                <tr key={row.token ?? row.symbol} data-asset={row.symbol} data-token={row.token ?? 'native'}>
                   <AssetCell asset={row.symbol} entries={href ? { href, source } : null} t={t} />
                   <td data-cell="amount" data-label={t('Amount')} className="app-num">
                     {num.exact(row.amount)}
                   </td>
-                  <ValueCells valued={valued} asset={row.symbol} source={source} t={t} />
+                  <ValueCells valued={valued} asset={row.symbol} rowKey={row.token ?? undefined} source={source} t={t} />
                   <td data-label={t('Row action')}>
                     {move ? (
                       <Key variant="quiet" href={move}>
@@ -890,6 +893,11 @@ function WalletSource({
             })}
           </SourceTable>
         )}
+        {data?.ok && data.unread.length > 0 ? (
+          <p role="status" data-testid="source-wallet-unread" className="app-pline">
+            {t('Wallet unread', { tokens: data.unread.join(', ') })}
+          </p>
+        ) : null}
         <Fold title={t('Worked out')}>
           <p>
             {t('Wallet address')}:{' '}
@@ -905,9 +913,6 @@ function WalletSource({
               <h3 className="app-label" data-testid="source-wallet-network" data-chain-id={String(data.chainId)}>
                 {t('Wallet network', { network, chainId: String(data.chainId) })}
               </h3>
-              {data.unread.length > 0 ? (
-                <p data-testid="source-wallet-unread">{t('Wallet unread', { tokens: data.unread.join(', ') })}</p>
-              ) : null}
             </>
           ) : null}
         </Fold>
