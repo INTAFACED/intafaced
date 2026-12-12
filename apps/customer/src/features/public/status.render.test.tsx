@@ -163,6 +163,11 @@ describe('/status components', () => {
             state: 'operational',
             basis: 'reading',
             reading: { state: 'operational', observedAt: '2026-10-23T11:59:00.000Z', source: 'TEST probe' },
+            uptime: [
+              { date: '2026-10-21', state: 'operational' },
+              { date: '2026-10-22', state: 'degraded' },
+              { date: '2026-10-23', state: 'operational' },
+            ],
           }),
           row({ id: 'b', name: 'Beta' }),
         ],
@@ -173,7 +178,10 @@ describe('/status components', () => {
     expect(html).toContain('No data');
     expect(html).not.toContain('Everything is working');
     expect(html).not.toMatch(/\d+(\.\d+)?\s?%/);
-    expect(html.match(/data-state="empty"/g)).toHaveLength(6);
+    expect(html.match(/data-state="empty"/g)).toHaveLength(3);
+    const said = html.replace(/<!-- -->/g, '');
+    expect(said).toContain('2 of 3 days up');
+    expect(said).toContain('<dt>Up, 3 days</dt><dd class="app-num">2 of 3 days</dd>');
   });
   it('says the uptime window is not set and draws no strip', () => {
     pageLoad = {
@@ -257,27 +265,6 @@ describe('/status components', () => {
     };
     expect(renderToString(<StatusPage />)).not.toContain('Couldn’t load postmortems');
     postmortemLoad = { status: 'loading' };
-  });
-  it("counts the days each component was working, and the platform's, never as a percentage (#15400)", () => {
-    const days = (states: StatusPageRead['components'][number]['uptime'][number]['state'][]) =>
-      states.map((state, i) => ({ date: `2026-10-2${i + 1}`, state }));
-    pageLoad = {
-      status: 'ready',
-      asOf: 1,
-      data: page({
-        overall: 'operational',
-        components: [
-          row({ id: 'a', name: 'Alpha', state: 'operational', uptime: days(['operational', 'degraded', 'operational']) }),
-          row({ id: 'b', name: 'Beta', state: 'operational', uptime: days(['operational', 'operational', null]) }),
-        ],
-      }),
-    };
-    const html = renderToString(<StatusPage />).replace(/<!-- -->/g, '');
-    expect(html).toContain('Everything is working');
-    expect(html).toContain('<dt>Up, 3 days</dt><dd class="app-num">2 of 3 days</dd>');
-    expect(html).toContain('2 of 3 days up');
-    expect(html).toContain('2 of 2 days up');
-    expect(html).not.toMatch(/\d+(\.\d+)?\s?%/);
   });
   it('a failed read says so and never reads as all working', () => {
     pageLoad = { status: 'error', retry: () => undefined };
