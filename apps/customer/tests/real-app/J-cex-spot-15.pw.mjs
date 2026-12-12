@@ -58,7 +58,7 @@ test(`${J} #1 opens /developers: each listed surface links to a real route, and 
   await page.getByRole('main').getByRole('link', { name: 'Your own orders need a key', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'All developer sections', level: 2, exact: true })).toBeFocused();
   for (const name of ['Order types', 'Bot policy']) {
-    const link = main.getByRole('link', { name, exact: true });
+    const link = main.locator('li[data-section-state]').getByRole('link', { name, exact: true });
     await expect(link).toBeVisible();
     await expect(link.locator('xpath=..')).toHaveAttribute('data-section-state', 'page');
   }

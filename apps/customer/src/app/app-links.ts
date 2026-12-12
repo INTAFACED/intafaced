@@ -15,6 +15,7 @@ export function appTab(door: Door | undefined, path: string): AppTab | undefined
   if (door === 'More') return 'account';
   const room = findRoom(path.split(/[?#]/)[0] ?? path);
   const account =
-    room?.area === 'person' || room?.path === '/fees' || room?.path === '/fees/my-tier' || /^\/developers(\/|$)/.test(room?.path ?? '');
+    room !== undefined &&
+    (room.area === 'person' || ['/fees', '/fees/my-tier', '/helpdetail'].includes(room.path) || /^\/developers(\/|$)/.test(room.path));
   return account ? 'account' : undefined;
 }
