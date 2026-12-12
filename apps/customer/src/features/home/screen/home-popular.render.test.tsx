@@ -99,6 +99,7 @@ describe("Home's What's moving, the drawn list in place of Popular, with the ven
     };
   });
 
+  // Catches: Home listing a faller among Gainers, or a coin twice because its spot market and perpetual share a name. Every row is a valid market, so types and lint miss it.
   it('lists the risers, perpetuals included, each once and opening where it trades, and no market that fell', () => {
     expect(tradeLinks()).toEqual(['/trade/futures/BTC-PERP', '/coin/PURR']);
   });
