@@ -672,7 +672,8 @@ dialog.app-sheet.app-wi::backdrop {
 
 /* ── a row whose key is its name alone: the press still covers the whole row ── */
 .app-row__press {
-  padding: 0;
+  padding: 0 0 var(--app-sp-5);
+  margin-block-end: calc(var(--app-sp-5) * -1);
   border: 0;
   background: transparent;
   text-align: start;
