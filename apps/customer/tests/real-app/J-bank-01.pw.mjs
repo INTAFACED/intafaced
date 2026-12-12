@@ -193,7 +193,8 @@ test(`${J} #1 opens /bank and sees its own Overview with the Bank rooms`, async 
   await expect(page.locator('main [data-testid="money-space-row"]').filter({ hasText: 'Main' }).first()).toContainText('100 USDT');
   // An address the bank does not have is an honest unavailable page, not a blank one.
   await page.goto('/bank/no-such-room');
-  await expect(page.getByText('This address is not available')).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Not found', exact: true })).toBeVisible();
+  await expect(page.getByText('Nothing lives at this address.', { exact: true })).toBeVisible();
 });
 
 test(`${J} #2 reads the account panel: the published TEST terms, and with the owner's terms blank "terms not published" with its code and no fee-free claim`, async ({

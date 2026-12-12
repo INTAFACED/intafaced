@@ -243,6 +243,7 @@ describe('the deposit route and a withdrawal read back through the door (J-walle
     confirmations: 3,
     network: 'TEST chain',
     warning: 'TEST: send only TEST USDC on TEST chain.',
+    credits: 'sender' as const,
   };
   let server: http.Server;
   let sim: TestVenueSimulator;
@@ -371,7 +372,7 @@ describe('the deposit route and a withdrawal read back through the door (J-walle
       asset: ROUTE.asset,
     };
     expect(readDepositRoute(bare)).toEqual({ ...bare, minimum: null, confirmations: null, network: null, warning: null });
-    expect(readDepositRoute({ ...ROUTE, minimum: 5, confirmations: 0, network: ' ', warning: 7 })).toEqual({
+    expect(readDepositRoute({ ...ROUTE, minimum: 5, confirmations: 0, network: ' ', warning: 7, credits: 'anyone' })).toEqual({
       ...bare,
       minimum: null,
       confirmations: null,
