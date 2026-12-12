@@ -54,6 +54,7 @@ import { savePreferences, usePreferences } from '../../../shared/preferences';
 import { HeroNumber } from '../../../shared/hero-number';
 import { AppState, Shown, moveText, trendOf } from './app-parts';
 import { Arrival, useArriving } from './Arrival';
+import './command.css';
 
 type ActionId = 'deposit' | 'withdraw' | 'pay' | 'trade';
 type ActionMode = 'normal' | 'new' | 'refused';

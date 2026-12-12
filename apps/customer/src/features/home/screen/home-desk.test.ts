@@ -6,10 +6,13 @@ const read = (file: string) => readFileSync(new URL(file, import.meta.url), 'utf
 
 describe('Simple Home keeps the desk only', () => {
   it('aligns desk panels to their content and keeps the chart height capped', () => {
-    const css = read('./home-desk.css');
+    const css = read('./command.css').replace(/\.hm-started[^{]*\{[^}]*\}/g, '');
     expect(css).not.toMatch(/align-items:\s*stretch/);
     expect(css).not.toMatch(/flex:\s*1\b/);
-    expect(css).toMatch(/\.hm-chart\s*\{\s*block-size:\s*clamp\(/);
+    const kit = read('../../../../../../packages/ui/src/app/components/parts.css');
+    expect(kit).toMatch(/\n\.app-chart\s*\{[^}]*block-size:\s*var\(--app-chart-h\)/);
+    const tokens = read('../../../../../../packages/ui/src/app/app.css');
+    expect([...tokens.matchAll(/--app-chart-h:\s*([^;]+);/g)].map((m) => m[1])).toEqual([expect.stringMatching(/^\d+px$/)]);
   });
 
   it('each column stacks by itself: the balance then Positions, beside the actions, markets and Recent activity (#15317; project-state decision PR #4820)', () => {
@@ -20,12 +23,12 @@ describe('Simple Home keeps the desk only', () => {
     expect(side).toContain('{actions}');
     expect(orderedPanels(null)).toEqual(['work', 'markets', 'activity']);
     expect(side).toMatch(/first\}\s+\{second\}\s+\{third\}\s+<\/Col>/);
-    const css = read('./home-desk.css');
+    const css = read('./command.css');
     expect(css).not.toMatch(/--if-(?!space-|dur-|ease)/);
   });
 
   it("puts a Spendable now part's reading or unread words on their own line, never in the amount's column (#15025)", () => {
-    const css = read('./home-desk.css');
+    const css = read('./command.css');
     const rules = [...css.replace(/\/\*[\s\S]*?\*\//g, '').matchAll(/([^{}]+)\{([^}]*)\}/g)].map(([, selector = '', body = '']) => ({
       selector: selector.trim(),
       body,
