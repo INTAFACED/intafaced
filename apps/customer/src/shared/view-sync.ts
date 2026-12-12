@@ -10,17 +10,8 @@ const storedSchema = uiViewPreferenceSchema.extend({ outcome: z.literal('stored'
 export type ViewSyncStatus = 'idle' | 'synced' | 'not-saved';
 
 type SyncedFields =
-  | 'layoutMode'
-  | 'hideBalances'
-  | 'displayCurrency'
-  | 'theme'
-  | 'activeProfile'
-  | 'accessibleColours'
-  | 'soundLoading'
-  | 'soundTrading'
-  | 'deskKeys';
+  'hideBalances' | 'displayCurrency' | 'theme' | 'activeProfile' | 'accessibleColours' | 'soundLoading' | 'soundTrading' | 'deskKeys';
 const SYNCED: readonly SyncedFields[] = [
-  'layoutMode',
   'hideBalances',
   'displayCurrency',
   'theme',
@@ -34,7 +25,6 @@ type Fields = Pick<Preferences, SyncedFields>;
 
 export function accountFields(preferences: Preferences): Fields {
   return {
-    layoutMode: preferences.layoutMode,
     hideBalances: preferences.hideBalances,
     displayCurrency: preferences.displayCurrency,
     theme: preferences.theme,

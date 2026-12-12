@@ -164,7 +164,7 @@ interface MemAdjustment {
 function recordingAdmission(): TradingAdmissionPort {
   const parents = new Map<string, { payload: unknown; admission: CommittedOperationAdmission; grantId: string }>();
   return {
-    async admit(principal, kind, businessId, payload) {
+    async admit(principal, { kind }, businessId, payload) {
       const admission: CommittedOperationAdmission = {
         operation: { service: 'svc-trade', kind, userId: principal.userId },
         businessId,

@@ -6,7 +6,6 @@ import { Col, Grid, PageHead } from '@intafaced/ui/app';
 import { AppScope } from '../../../shared/app-system';
 import type { ApiResult } from '../../../shared/api';
 import { displayAmount } from '../../../shared/money';
-import { usePreferences } from '../../../shared/preferences';
 import { useResource } from '../../../shared/resource';
 import { payCopy, PayCopy, payRefusal } from '../copy';
 import { CancelOrder, RequestCancel } from '../p2p-cancel';
@@ -30,15 +29,12 @@ import { Field, PayAmount, PayDetails, PayNotice, PaySection, PayState, Reviewed
 import { Stamp } from '../../../shared/Stamp';
 
 export function OrderRoom({ pay, tradeId, userId }: { pay: PersonalPayApi; tradeId: string | null; userId: string | null }) {
-  const { layoutMode } = usePreferences();
-  const mode = layoutMode === 'pro' ? 'pro' : 'simple';
   if (tradeId) {
     return (
       <RecordListTemplate
         title={payCopy.t('p2pOrder')}
         section={<P2PTabs order current="/uc/order" />}
         state={{ kind: 'ready' }}
-        mode={mode}
         list={<OrderDetail pay={pay} tradeId={tradeId} userId={userId} />}
       />
     );

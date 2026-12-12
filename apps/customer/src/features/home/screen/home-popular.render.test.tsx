@@ -3,10 +3,6 @@ import { renderToString } from 'react-dom/server';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { MarketRow, TickerRow } from './deps';
 
-vi.mock('../../../shared/preferences', async (original) => {
-  const real = await original<typeof import('../../../shared/preferences')>();
-  return { ...real, usePreferences: () => ({ ...real.currentPreferences(), layoutMode: 'simple' }) };
-});
 vi.mock('../../session', async (original) => ({
   ...(await original<typeof import('../../session')>()),
   useSession: () => ({ userId: 'user-a', session: null }),
@@ -34,7 +30,6 @@ vi.mock('./HomeRail', () => ({ AgentSection: () => null, LevelsSection: () => nu
 vi.mock('./ValueChart', () => ({ ValueChart: () => null, ValueRanges: () => null, useValueRange: () => ['1D', () => undefined] }));
 vi.mock('./WorkList', () => ({ WorkList: () => null, useNeedsYou: () => [null, () => undefined] }));
 vi.mock('./GetStarted', () => ({ GetStarted: () => null, NextStepHead: () => null }));
-vi.mock('./RecentActivity', () => ({ RecentActivity: () => null }));
 vi.mock('./recent-activity-limit', () => ({ useRecentActivityLimit: () => ({ state: 'unset' }) }));
 vi.mock('./started-data', () => ({ useStartedTile: () => ({ show: false, steps: [], hide: () => undefined }) }));
 vi.mock('./CustomiseHome', () => ({ CustomiseHome: () => null }));

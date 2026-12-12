@@ -7,6 +7,8 @@ export const moneyCopy = areaCopy({
     'Trades, orders and transfers': 'Trades, orders and transfers',
     'Profit and loss': 'Profit and loss',
     'What your trades have made or lost': 'What your trades have made or lost',
+    'Move money': 'Move money',
+    'Deposit, withdraw, send or pay yourself': 'Deposit, withdraw, send or pay yourself',
     'Transaction details': 'Transaction details',
     'Activity details': 'Activity details',
     Money: 'Money',
@@ -126,6 +128,8 @@ export const moneyCopy = areaCopy({
     'Approval rules on your accounts': 'Approval rules on your accounts',
   },
   es: {
+    'Move money': 'Mover dinero',
+    'Deposit, withdraw, send or pay yourself': 'Deposita, retira, envía o págate a ti mismo',
     'Trades, orders and transfers': 'Operaciones, órdenes y transferencias',
     'Transaction details': 'Detalles de la transacción',
     'Activity details': 'Detalles de la actividad',
@@ -247,6 +251,8 @@ export const moneyCopy = areaCopy({
     'Approval rules on your accounts': 'Reglas de aprobación en tus cuentas',
   },
   fr: {
+    'Move money': 'Déplacer de l’argent',
+    'Deposit, withdraw, send or pay yourself': 'Déposez, retirez, envoyez ou payez-vous vous-même',
     'Trades, orders and transfers': 'Opérations, ordres et transferts',
     'Transaction details': 'Détails de la transaction',
     'Activity details': 'Détails de l’activité',
@@ -830,6 +836,15 @@ export const moneyRooms = areaRooms('money', moneyCopy, [
     description: 'What your trades have made or lost',
     door: 'Money',
     area: 'money',
+    screen: 'money',
+  },
+  {
+    path: '/money/move',
+    title: 'Move money',
+    description: 'Deposit, withdraw, send or pay yourself',
+    door: 'Money',
+    area: 'money',
+    hidden: true,
     screen: 'money',
   },
   {

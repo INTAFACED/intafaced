@@ -51,7 +51,7 @@ let latestHome: HomeLayout | null = null;
 function Harness() {
   const home = useHomeLayout();
   latestHome = home;
-  return <CustomiseHome home={home} mode="pro" />;
+  return <CustomiseHome home={home} />;
 }
 
 async function mount() {
