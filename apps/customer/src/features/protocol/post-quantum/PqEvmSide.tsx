@@ -1,6 +1,6 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useState, type ReactNode } from 'react';
 import { sleep } from '@intafaced/contracts/sleep';
-import { Lines, OptRow, Panel, PLine, Skel, StatusWord, TextField } from '@intafaced/ui/app';
+import { Lines, OptRow, PLine, Skel, StatusWord, TextField, Sheet } from '@intafaced/ui/app';
 import type { Refusal } from '@intafaced/ui/lit/templates';
 import type { ProtocolPqAccount, ProtocolPqEvmMoveSend, ProtocolPqWithdrawSend } from '@intafaced/contracts/protocol-pq-account';
 import type { VenueDepartures } from '@intafaced/contracts/protocol-venue-account';
@@ -40,10 +40,12 @@ export function PqEvmSide(props: {
   api: ApiClient;
   userId: string;
   account: ProtocolPqAccount;
+  sheetRefusal?: ReactNode;
+  onClose: () => void;
   onRefusal: (r: Refusal | null) => void;
   onMoved: () => void;
 }) {
-  const { api, userId, account, onRefusal, onMoved } = props;
+  const { api, userId, account, sheetRefusal, onClose, onRefusal, onMoved } = props;
   const { t } = postQuantumCopy.useCopy();
   const owner = account.address.toLowerCase();
   const pq = useMemo(() => createPostQuantumApi(api), [api]);
@@ -206,7 +208,8 @@ export function PqEvmSide(props: {
   const usable = read ? read.addresses.filter((a) => Number(a.usableAt) * 1000 <= now) : [];
   return (
     <div data-pq-evm>
-      <Panel title={t('evmTitle')}>
+      <Sheet title={t('evmTitle')} onClose={onClose} test={ready?.test ?? false}>
+        {sheetRefusal}
         <PLine>{t('evmAbout')}</PLine>
         {read ? (
           <Lines
@@ -310,7 +313,7 @@ export function PqEvmSide(props: {
             {t('withdrawDoorOff')}
           </p>
         )}
-      </Panel>
+      </Sheet>
     </div>
   );
 }
