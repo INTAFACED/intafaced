@@ -1,11 +1,9 @@
 import { useId, useMemo, useRef, useState, type FormEvent } from 'react';
-import { Button, Field, RadioTrack } from '@intafaced/ui/lit';
-import { SelectField } from '@intafaced/ui/lit/templates';
+import { ChooseField, ChoiceRow, Fields, Icon, Key, Note, TextField } from '@intafaced/ui/app';
 import { IDENTITY_AUTH_SIGN_UP_FINISH, IDENTITY_AUTH_SIGN_UP_PASSWORD_SCREENING } from '@intafaced/contracts/identity-auth-procedures';
 import type { ApiResult } from '../../../shared/api';
 import { RefusalReference } from '../../../shared/refusal-reference';
 import type { SignUpTicket } from '../../../app/way-in';
-import { FailureNote } from '../../../shared/failure-note';
 import { useFocusStep } from '../../../shared/focus-step';
 import { useMounted } from '../../../shared/outside';
 import { singleFlight } from '../../../shared/password';
@@ -18,6 +16,7 @@ import { signUpCopy } from '../sign-up-copy';
 import { subdivisionOptions } from '../subdivisions';
 import { homeCountry } from './home-country';
 import { wayInCopy } from './way-in-copy';
+import { RefusalWords, SoFar, WayInFailure, WayInFoot, WayInLede, WayInRefusal } from './WayInFrame';
 
 type Refusal = Extract<ApiResult<unknown>, { ok: false }>;
 const GENERAL_BLOCK = 'We cannot open accounts for this country right now.';
@@ -29,10 +28,12 @@ function blockReason(refusal: Refusal | null): string | undefined {
 export function AboutYou({
   signUp,
   invite,
+  settled,
   onOpened,
 }: {
   signUp: SignUpTicket;
   invite: string | undefined;
+  settled: readonly { label: string; done: string }[];
   onOpened: (cleared: boolean) => void;
 }) {
   const { t } = wayInCopy.useCopy();
@@ -42,6 +43,8 @@ export function AboutYou({
   const [country, setCountry] = useState(() => homeCountry(countries.map((entry) => entry.code)));
   const [subdivision, setSubdivision] = useState('');
   const [nationality, setNationality] = useState('');
+  const [usPerson, setUsPerson] = useState<'' | 'no' | 'yes'>('');
+  const [longEnough, setLongEnough] = useState(false);
   const [busy, setBusy] = useState(false);
   const [refusal, setRefusal] = useState<Refusal | null>(null);
   const flight = useRef(singleFlight()).current;
@@ -59,7 +62,6 @@ export function AboutYou({
     event.preventDefault();
     const data = new FormData(event.currentTarget);
     const field = (name: string) => String(data.get(name) ?? '').trim();
-    const usPerson = field('usPerson');
     await flight.run(async () => {
       setBusy(true);
       setRefusal(null);
@@ -79,6 +81,7 @@ export function AboutYou({
       setBusy(false);
       const password = form.current?.elements.namedItem('password');
       if (password instanceof HTMLInputElement) password.value = '';
+      setLongEnough(false);
       if (!answer.ok) return setRefusal(answer);
       const { accessToken, expiresAt, userId, trading } = answer.data;
       const session = { accessToken, expiresAt, userId };
@@ -103,83 +106,118 @@ export function AboutYou({
 
   const pick = countries.map((entry) => ({ value: entry.code, label: entry.name }));
   return (
-    <form ref={form} method="post" className="lt-stack" onSubmit={(event) => void open(event)} aria-label={t('aboutTitle')}>
-      <p>{t('aboutBody')}</p>
-      <Field label={t('legalName')} name="legalName" autoComplete="name" minLength={2} maxLength={200} required disabled={busy} />
-      <Field label={t('dateOfBirth')} name="dateOfBirth" type="date" autoComplete="bday" max={todayIso()} required disabled={busy} />
-      <SelectField
-        label={t('country')}
-        name="country"
-        required
-        disabled={busy}
-        value={country}
-        onChange={(next) => {
-          setCountry(next);
-          setSubdivision('');
-        }}
-        options={[{ value: '', label: words.t('countryPick'), disabled: true }, ...pick]}
-      />
-      {provinces.length > 0 && (
-        <SelectField
-          key={country}
-          label={words.t('subdivision')}
-          name="subdivision"
+    <form ref={form} method="post" className="app-wi__form" onSubmit={(event) => void open(event)} aria-label={t('aboutTitle')}>
+      <WayInLede>{t('aboutBody')}</WayInLede>
+      <Fields>
+        <TextField
+          label={t('legalName')}
+          formName="legalName"
+          autoComplete="name"
+          hint={t('legalNameHint')}
+          minLength={2}
+          maxLength={200}
+          required
           disabled={busy}
-          value={subdivision}
-          onChange={setSubdivision}
-          options={[{ value: '', label: words.t('subdivisionPick') }, ...provinces.map((p) => ({ value: p.code, label: p.name }))]}
         />
-      )}
-      <SelectField
-        label={t('nationality')}
-        name="nationality"
-        required
-        disabled={busy}
-        value={nationality}
-        onChange={setNationality}
-        options={[{ value: '', label: t('nationalityPick'), disabled: true }, ...pick]}
-      />
-      <fieldset className="lt-group lt-stack" disabled={busy}>
-        <legend>{t('usPerson')}</legend>
-        <small className="lt-muted">{t('usPersonHint')}</small>
-        <RadioTrack
-          name="usPerson"
-          options={[
-            { value: 'no', label: t('usPersonNo') },
-            { value: 'yes', label: t('usPersonYes') },
-          ]}
-        />
-      </fieldset>
-      <Field
+        <Fields two>
+          <TextField
+            label={t('dateOfBirth')}
+            formName="dateOfBirth"
+            type="date"
+            autoComplete="bday"
+            max={todayIso()}
+            required
+            disabled={busy}
+          />
+          <ChooseField
+            chevron
+            label={t('nationality')}
+            formName="nationality"
+            required
+            disabled={busy}
+            value={nationality}
+            onChange={setNationality}
+            options={[{ value: '', label: t('nationalityPick'), disabled: true }, ...pick]}
+          />
+        </Fields>
+        <Fields two>
+          <ChooseField
+            chevron
+            label={t('country')}
+            formName="country"
+            required
+            disabled={busy}
+            value={country}
+            onChange={(next) => {
+              setCountry(next);
+              setSubdivision('');
+            }}
+            options={[{ value: '', label: words.t('countryPick'), disabled: true }, ...pick]}
+          />
+          {provinces.length > 0 && (
+            <ChooseField
+              chevron
+              key={country}
+              label={words.t('subdivision')}
+              formName="subdivision"
+              disabled={busy}
+              value={subdivision}
+              onChange={setSubdivision}
+              options={[{ value: '', label: words.t('subdivisionPick') }, ...provinces.map((p) => ({ value: p.code, label: p.name }))]}
+            />
+          )}
+        </Fields>
+      </Fields>
+      <div className="app-box">
+        <fieldset className="app-wi__pick" disabled={busy}>
+          <legend data-sr-only="">{t('usPerson')}</legend>
+          <ChoiceRow name="usPerson" value="no" checked={usPerson === 'no'} onChoose={() => setUsPerson('no')}>
+            {t('usPersonNo')}
+          </ChoiceRow>
+          <ChoiceRow name="usPerson" value="yes" checked={usPerson === 'yes'} sub={t('usPersonHint')} onChoose={() => setUsPerson('yes')}>
+            {t('usPersonYes')}
+          </ChoiceRow>
+        </fieldset>
+      </div>
+      <TextField
         label={words.t('password')}
-        name="password"
+        formName="password"
         type="password"
         autoComplete="new-password"
-        hint={words.t('passwordRule')}
+        onInput={(event) => setLongEnough(event.currentTarget.value.length >= 12)}
+        hint={
+          <>
+            {longEnough && <Icon name="check" small />}
+            <span>{words.t('passwordRule')}</span>
+          </>
+        }
         maxLength={200}
         required
         disabled={busy}
       />
       {screening.status === 'ready' && screening.data.breachedList === 'unset' && (
-        <p className="lt-note" role="status">
-          {words.t('screeningUnset')}
-        </p>
+        <div role="status">
+          <Note name={words.t('screeningUnset')} />
+        </div>
       )}
-      <Button tone="primary" size="lg" block type="submit" disabled={busy} aria-describedby={refusal ? problemId : undefined}>
-        {busy ? t('opening') : t('continue')}
-      </Button>
       {refusal && (
         <div id={problemId}>
           {problem ? (
-            <div className="lt-refusal" role="alert">
-              <p className="lt-refusal-body">{problem}</p>
+            <WayInRefusal>
+              <RefusalWords text={problem} />
               {refusal.code && <RefusalReference code={refusal.code} />}
-            </div>
+            </WayInRefusal>
           ) : (
-            <FailureNote result={refusal} />
+            <WayInFailure result={refusal} />
           )}
         </div>
       )}
+      <SoFar title={t('soFar')} steps={settled} />
+      <WayInFoot label={t('cardOf', { n: 3, of: 4 })}>
+        <Key variant="lime" type="submit" aria-disabled={busy || undefined} aria-describedby={refusal ? problemId : undefined}>
+          {busy ? t('opening') : t('continue')}
+        </Key>
+      </WayInFoot>
     </form>
   );
 }
