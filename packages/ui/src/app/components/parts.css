@@ -14,9 +14,13 @@
   );
   background-repeat: no-repeat;
 }
-/* The shell's type and resets reach its own parts only: screens drawn by another system inside it (.app-main--host)
-   keep the type and the link and key colours they were drawn with. */
-.app-shell > :not(.app-main--host) {
+/* The app's frame holds rooms of two kinds in .app-main--host. A room drawn by another system keeps the type and the
+   link and key colours it was drawn with, so the frame sets its own on its bars alone; a room on this system brings its
+   own .app-shell inside, which sets them as it does anywhere. */
+.app-shell:not(:where(:has(> .app-main--host))),
+.app-topbar-l,
+.app-topbar-p,
+.app-tabbar {
   color: var(--app-text-1);
   font-family: var(--app-font-ui);
   font-size: var(--app-t-body);
@@ -30,11 +34,11 @@
 .app-shell *::after {
   box-sizing: border-box;
 }
-.app-shell :where(button, input):not(:where(.app-main--host *)) {
+.app-shell :where(button, input):not(:where(.app-main--host *:not(.app-shell .app-shell *))) {
   font: inherit;
   color: inherit;
 }
-.app-shell :where(a):not(:where(.app-main--host *)) {
+.app-shell :where(a):not(:where(.app-main--host *:not(.app-shell .app-shell *))) {
   color: inherit;
   text-decoration: none;
 }

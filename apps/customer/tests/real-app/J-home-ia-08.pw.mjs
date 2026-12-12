@@ -209,7 +209,9 @@ test(`${J} #4 switching back returns the last Exchange room; a device with no hi
   const phone = await browser.newContext({ baseURL: ORIGIN, viewport: { width: 390, height: 844 } });
   const visitor = await phone.newPage();
   await visitor.goto('/dex');
-  await expectWeb3(visitor);
+  // A phone draws the Web3 rooms as its bottom tabs, so the laptop's row of them is not looked for here.
+  await expect(visitor.locator('[data-shell="web3"]')).toBeVisible();
+  await expect(switcher(visitor).getByRole('link', { name: 'Web3' })).toHaveAttribute('aria-current', 'page');
   expect(
     await visitor.evaluate(() => document.documentElement.scrollWidth),
     'a signed-out phone visitor on /dex scrolls no wider than 390',

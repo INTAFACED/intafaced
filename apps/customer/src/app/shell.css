@@ -903,3 +903,12 @@
     gap: var(--if-space-0-5);
   }
 }
+
+/* The shell fills the screen the TEST banner leaves, as .if-app does: never the screen and the banner. */
+:root [data-system='app'] {
+  --app-screen: calc(100dvh - var(--if-banner-offset, 0rem));
+}
+/* A room's own shell stands inside the app's, which fills the screen already. */
+:root .app-main--host .app-shell {
+  min-block-size: 0;
+}

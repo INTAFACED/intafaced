@@ -1,9 +1,9 @@
 // World: stack
 import { test, expect } from './journey.mjs';
-import { signIn, signUp } from './desk.mjs';
+import { signIn, signUp, verify } from './desk.mjs';
 import { nextCode } from './identity-factors.mjs';
 import { businessReadyPerson, openBusiness, uuidOf, verifiedBusiness } from './merchant.mjs';
-import { DEVICE_KEY, EDGE, ORIGIN } from './stack.mjs';
+import { api, DEVICE_KEY, EDGE, ORIGIN } from './stack.mjs';
 import { pageRow, search, searchGroup, settledSearch } from './header-search.mjs';
 import { rooms } from '../../src/app/navigation.ts';
 import { blockedFeatureFor, isHiddenPath } from '../../src/app/feature-registry.ts';
@@ -29,6 +29,7 @@ test.beforeAll(async ({ browser }) => {
 });
 
 test(`${J} #1 each parked or blocked room's name in the header search finds it and opens it to its blocker; /bank is its own Overview, not Money; every room is reachable by address`, async ({
+  browser,
   page,
   stepPicture,
 }) => {
@@ -81,6 +82,7 @@ test(`${J} #1 each parked or blocked room's name in the header search finds it a
   // The blocked rooms, each with the registry row its note carries. Which rooms are blocked is written here, not read
   // from the registry the app reads, so a room the registry stops marking blocked fails this step.
   const BLOCKED = {
+    '/uc/withdraw': 'withdraw',
     '/uc/withdraw/address': 'withdraw',
     '/bank/ramps': 'bank-ramps',
     '/bank/analytics': 'bank-analytics',
@@ -91,16 +93,43 @@ test(`${J} #1 each parked or blocked room's name in the header search finds it a
     '/execution': 'execution-quote',
     '/quant': 'quant',
     '/quant/editor': 'quant',
+    '/pay/request': 'request-bills-global',
+    '/pay/bills': 'request-bills-global',
+    '/pay/global': 'request-bills-global',
   };
-  // A Business-only room (Business approvals, /bank/business) is absent from search in Personal mode, as #5 says; it is
-  // still reached by its address.
+  expect(
+    ROOMS.filter((href) => blockedFeatureFor(href)?.waitsFor).sort(),
+    'every room that waits for something is named here with its blocker, and no other is',
+  ).toEqual(Object.keys(BLOCKED).sort());
+  // A Business-only room (Business approvals, /bank/business) is absent from search in Personal mode, as #5 says; its
+  // name is typed in Business mode, by a TEST person with a business, after the rest.
   const BUSINESS_ONLY = new Set(['/bank/business']);
   const escape = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  const blocker = () =>
-    page.evaluate(() => {
-      const note = document.querySelector('main [data-room-blocker]');
-      return note ? { id: note.getAttribute('data-room-blocker'), text: note.textContent } : null;
-    });
+  const blocker =
+    (on = page) =>
+    () =>
+      on.evaluate(() => {
+        const note = document.querySelector('main [data-room-blocker]');
+        return note ? { id: note.getAttribute('data-room-blocker'), text: note.textContent } : null;
+      });
+  // By its name in the header search: titles are unique among these rooms, so the option with this exact title is this
+  // room's; choosing it opens the room, a blocked one to its blocker.
+  const opensBySearch = async (on, href) => {
+    const { title } = rooms.find((candidate) => candidate.path === href);
+    await on.goto('/home');
+    const panel = await search(on, title);
+    const option = panel
+      .getByRole('option')
+      .filter({ has: on.getByText(title, { exact: true }) })
+      .first();
+    await expect(option, `${title} (${href}) by search`).toBeVisible();
+    await option.click();
+    await expect(on, `${title} (${href}) by search opens it`).toHaveURL(new RegExp(`${escape(href)}(\\?|$)`));
+    if (BLOCKED[href])
+      await expect
+        .poll(blocker(on), { message: `${href} from search opens to its blocker` })
+        .toEqual({ id: BLOCKED[href], text: `Waits for: ${blockedFeatureFor(href).waitsFor}` });
+  };
   await signIn(page, who);
 
   // /bank opens the Bank's own overview and stays there: not the Money page.
@@ -128,24 +157,35 @@ test(`${J} #1 each parked or blocked room's name in the header search finds it a
       expect(row?.id, `${href}'s registry row`).toBe(id);
       // Customer words, not an internal code.
       expect(row?.waitsFor ?? '', `${href} says what it waits for in words`).toMatch(/^[^_]{12,}$/);
-      await expect.poll(blocker, { message: `${href} opens to its blocker` }).toEqual({ id, text: `Waits for: ${row.waitsFor}` });
-    } else await expect.poll(blocker, { message: `${href} is not blocked` }).toBeNull();
-    if (BUSINESS_ONLY.has(href)) continue;
-    // By its name in the header search: titles are unique among these rooms, so the option with this exact title is this
-    // room's; choosing it opens the room, a blocked one to its blocker.
-    await page.goto('/home');
-    const panel = await search(page, room.title);
-    const option = panel
-      .getByRole('option')
-      .filter({ has: page.getByText(room.title, { exact: true }) })
-      .first();
-    await expect(option, `${room.title} (${href}) by search`).toBeVisible();
-    await option.click();
-    await expect(page, `${room.title} (${href}) by search opens it`).toHaveURL(new RegExp(`${escape(href)}(\\?|$)`));
-    if (id)
-      await expect
-        .poll(blocker, { message: `${href} from search opens to its blocker` })
-        .toEqual({ id, text: `Waits for: ${row.waitsFor}` });
+      await expect.poll(blocker(), { message: `${href} opens to its blocker` }).toEqual({ id, text: `Waits for: ${row.waitsFor}` });
+    } else await expect.poll(blocker(), { message: `${href} is not blocked` }).toBeNull();
+    if (!BUSINESS_ONLY.has(href)) await opensBySearch(page, href);
+  }
+
+  // Business mode: a verified TEST person with a TEST business account at the bank picks it in the account menu.
+  const context = await browser.newContext({ baseURL: ORIGIN, viewport: { width: 1440, height: 900 } });
+  try {
+    const business = await context.newPage();
+    const owner = await signUp(business, 'nav1');
+    await verify(business, owner);
+    const name = `TEST Rooms ${RUN}`;
+    const opened = await (
+      await api(owner)
+    ).post('/api/bank/trpc/business.create', {
+      accountId: uuidOf(`${J}:business-rooms:${RUN}`),
+      name,
+      assetId: 'USDT',
+      spendThreshold: '10',
+    });
+    expect(opened.status, `business.create: ${JSON.stringify(opened.body).slice(0, 300)}`).toBe(200);
+    await signIn(business, owner);
+    await business.goto('/home');
+    await business.getByRole('button', { name: 'Account menu', exact: true }).click();
+    await business.getByTestId('profile-business').filter({ hasText: name }).click();
+    await expect(business).toHaveURL(/\/pay\/merchant/);
+    for (const href of BUSINESS_ONLY) await opensBySearch(business, href);
+  } finally {
+    await context.close();
   }
 
   const LEFT_THE_MENU = [
