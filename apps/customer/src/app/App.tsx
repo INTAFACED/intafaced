@@ -79,7 +79,7 @@ function DevRibbon({ feature }: { feature: Feature }) {
   );
 }
 
-const SIGN_IN_PAGES = new Set(['/login', '/findPwd', '/freeze/confirm', '/appeal']);
+const SIGN_IN_PAGES = new Set(['/login', '/findPwd', '/freeze/confirm']);
 
 function RoomBlocker({ feature, waitsFor }: { feature: Feature; waitsFor: WaitsFor }) {
   const { t } = shellCopy.useCopy();
@@ -106,7 +106,7 @@ function NotOfferedNote({ path }: { path: string }) {
   );
 }
 
-const isAcademyPath = (path: string) => path === '/academy' || path.startsWith('/academy/') || path === '/learn';
+const isAcademyPath = (path: string) => path === '/academy' || path.startsWith('/academy/');
 const isQuantPreviewPath = (path: string) => path === '/quant/editor' || path === '/quant/tester' || path === '/quant/optimise';
 const isLaunchCataloguePath = (path: string) => {
   if (path === '/launch') return true;

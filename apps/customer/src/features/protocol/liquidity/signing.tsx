@@ -79,7 +79,7 @@ export function useLiquiditySigning(t: LiquidityTranslate) {
     }
     onSent();
     const hash = result.hashes[result.hashes.length - 1]!;
-    const mined = await waitMined((h) => wallet.read('eth_getTransactionReceipt', [h]), hash, MINED_TIMEOUT_MS);
+    const mined = await waitMined(wallet.receipt, hash, MINED_TIMEOUT_MS);
     if (mined.status === 'success') return { ok: true, hash };
     if (mined.status === 'timeout') return { ok: false, reason: t('waiting') };
     return { ok: false, reason: await why(last, t('failed', { reason: hash })) };

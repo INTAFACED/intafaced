@@ -497,3 +497,33 @@
 .app-feelist > li + li {
   margin-block-start: var(--app-sp-1);
 }
+
+/* ── Developers: a search field with its key at its end, on one line ── */
+.app-searchform {
+  display: flex;
+  align-items: flex-end;
+  gap: var(--app-sp-2);
+  margin: 0;
+  padding: 0 var(--app-pad) var(--app-sp-3);
+}
+.app-searchform > .app-field {
+  flex: 1;
+  min-inline-size: 0;
+}
+
+/* ── a part drawn in words and tables inside a panel: inset from the panel's frame, its blocks spaced ── */
+.app-partbody {
+  padding: var(--app-pad);
+}
+.app-partbody section {
+  display: grid;
+  gap: var(--app-sp-3);
+  margin: 0;
+}
+.app-partbody section > * {
+  margin: 0;
+  min-inline-size: 0;
+}
+.app-partbody section > h2[tabindex='-1']:focus-visible {
+  outline: none;
+}

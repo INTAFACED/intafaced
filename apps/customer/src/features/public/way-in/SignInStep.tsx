@@ -47,7 +47,6 @@ export function SignInStep({
   onPassword,
 }: {
   email: string | undefined;
-  /** How many times the sheet's Back key was pressed. */
   back: number;
   onCard: (card: SignInCard) => void;
   onNew: (signUp: SignUpTicket) => void;

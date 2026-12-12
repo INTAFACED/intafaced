@@ -43,7 +43,6 @@ export function YourWallet({
   foot?: (key: React.ReactNode) => React.ReactNode;
   network?: string | undefined;
   settled?: React.ReactNode;
-  /** The made wallet's card was left for the choice, to connect another instead. */
   choosingAgain?: boolean;
   onChosen?: () => void;
   onMade?: () => void;

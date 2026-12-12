@@ -263,7 +263,7 @@ test(`${J} #1 opens Assets: the wallet's assets read from the chain and the venu
       await expect(page).toHaveURL(/\/money(\?|$)/);
     },
   });
-  await expect(page.getByRole('heading', { name: 'Assets', level: 1 })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Money', level: 1 })).toBeVisible();
 
   // The wallet, read from the chain: the block it was read at, that block's own time, the network, and each asset's
   // amount exactly as the node reports it at that block.

@@ -20,6 +20,7 @@ export function Row({
   masked = false,
   testId,
   unread = false,
+  label,
   subApart = false,
 }: {
   lead?: ReactNode;
@@ -37,11 +38,12 @@ export function Row({
   masked?: boolean;
   testId?: string;
   unread?: boolean;
+  label?: string;
   subApart?: boolean;
 }) {
   const subId = useId();
   const apart = subApart && onPress !== undefined && !href;
-  const marks = { 'data-testid': testId, 'data-unread': unread || undefined };
+  const marks = { 'data-testid': testId, 'data-unread': unread || undefined, 'aria-label': href || onPress ? label : undefined };
   const plain = !href && !onPress;
   const cls = `app-row${size === 'one' ? ' app-row--one' : size === 'card' ? ' app-row--card' : ''}${plain ? ' app-row--plain' : ''}`;
   const inside = (
@@ -107,7 +109,8 @@ export function Rows({ children, label }: { children: ReactNode; label?: string 
   );
 }
 
-export function Sparkline({ points, trend }: { points: readonly number[]; trend: Trend }) {
+export function Sparkline({ points: drawn, trend }: { points: readonly (number | string)[]; trend: Trend }) {
+  const points = drawn.map(Number);
   const lo = Math.min(...points);
   const hi = Math.max(...points);
   const at = (n: number) => String(Math.round(n * 10) / 10);

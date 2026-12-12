@@ -55,20 +55,26 @@ export function RouteBox({
   lines,
   currency,
   decimals,
+  onFrom,
+  onTo,
 }: {
   from: Place;
   to: Place;
   lines: readonly Line[];
   currency: string;
   decimals: number;
+  onFrom?: () => void;
+  onTo?: () => void;
 }) {
   return (
     <div className="app-box">
       <div className="app-route">
         <Rows label="Route">
-          {[['From', from] as const, ['To', to] as const].map(([k, p]) => (
+          {[['From', from, onFrom] as const, ['To', to, onTo] as const].map(([k, p, pick]) => (
             <li key={k}>
               <Row
+                onPress={pick}
+                chevron={pick !== undefined}
                 lead={<Icon name={p.icon} small />}
                 name={p.name}
                 sub={k}
@@ -115,6 +121,9 @@ export function MoveMoney<Id extends string>({
   goLabel,
   onGo,
   onClose,
+  onFrom,
+  onTo,
+  extra,
 }: {
   kinds: readonly MoveKind<Id>[];
   kind: Id;
@@ -130,6 +139,9 @@ export function MoveMoney<Id extends string>({
   goLabel: string;
   onGo: () => void;
   onClose: () => void;
+  onFrom?: () => void;
+  onTo?: () => void;
+  extra?: ReactNode;
 }) {
   const amount = typed.endsWith('.') ? typed.slice(0, -1) : typed;
   const units = scaled(amount, decimals);
@@ -175,7 +187,8 @@ export function MoveMoney<Id extends string>({
           onChoose={(q) => onType(q)}
         />
       )}
-      <RouteBox from={from} to={to} lines={lines} currency={currency} decimals={decimals} />
+      <RouteBox from={from} to={to} lines={lines} currency={currency} decimals={decimals} onFrom={onFrom} onTo={onTo} />
+      {extra}
       <div className="app-pad" role="group" aria-label="Keypad">
         {PAD.map((k) => (
           <button key={k} type="button" aria-label={k === 'back' ? 'Delete' : k} onClick={() => onType(typeKey(typed, k, decimals))}>
@@ -194,6 +207,8 @@ export function Receipt({
   backLabel,
   onBack,
   onClose,
+  hero,
+  after,
 }: {
   title: string;
   status: ReactNode;
@@ -201,6 +216,8 @@ export function Receipt({
   backLabel: string;
   onBack: () => void;
   onClose: () => void;
+  hero?: ReactNode;
+  after?: ReactNode;
 }) {
   return (
     <Sheet
@@ -217,11 +234,13 @@ export function Receipt({
           <Icon name="check" />
         </span>
         <h3 className="app-title">{title}</h3>
+        {hero}
         {status}
       </div>
       <div className="app-box">
         <Lines lines={lines} />
       </div>
+      {after}
     </Sheet>
   );
 }

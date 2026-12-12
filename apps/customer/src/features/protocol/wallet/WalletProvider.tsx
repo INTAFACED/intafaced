@@ -8,6 +8,7 @@ import { useDiscoveredWallets } from '../../../shared/wallet-discovery';
 import { useWalletEvents } from '../../../shared/wallet-events';
 import { EMBEDDED_WALLET_RDNS } from '../embedded-wallet/embedded-provider';
 import { walletCopy } from './copy';
+import { parseReceipt, type ChainReceipt, type ReadReceipt } from './receipt';
 import {
   APP_CHAIN_ID,
   chainGuard,
@@ -50,10 +51,8 @@ function browserStore(): Storage | undefined {
   }
 }
 
-export type ReadMethod =
-  'eth_getTransactionReceipt' | 'eth_blockNumber' | 'eth_getBlockByNumber' | 'eth_getBalance' | 'eth_call' | 'eth_getTransactionCount';
+export type ReadMethod = 'eth_blockNumber' | 'eth_getBlockByNumber' | 'eth_getBalance' | 'eth_call' | 'eth_getTransactionCount';
 const READ_METHODS: ReadonlySet<string> = new Set<ReadMethod>([
-  'eth_getTransactionReceipt',
   'eth_blockNumber',
   'eth_getBlockByNumber',
   'eth_getBalance',
@@ -98,6 +97,7 @@ export interface WalletApi extends WalletState {
   sign(request: SignRequest): Promise<SignResult>;
   call(to: string, data: string): Promise<string | null>;
   read(method: ReadMethod, params: unknown[]): Promise<unknown>;
+  receipt: ReadReceipt;
   sendSequence(sequence: Sequence): Promise<SequenceResult>;
   code(address: string): Promise<string | null>;
   idleMinutes: number | null;
@@ -117,6 +117,7 @@ const empty: WalletApi = {
   switchNetwork: async () => undefined,
   sign: async () => ({ status: 'failed', reason: 'not_connected', message: 'No wallet is connected.' }),
   read: async () => null,
+  receipt: async () => null,
   sendSequence: async () => ({ status: 'failed', step: 0, sent: [], message: 'No wallet is connected.' }),
   call: async () => null,
   code: async () => null,
@@ -148,10 +149,10 @@ interface PendingSequence {
   started?: boolean;
 }
 
-export type MinedOutcome = { status: 'success' | 'reverted'; blockNumber: bigint | null } | { status: 'timeout' };
+export type MinedOutcome = ChainReceipt | { status: 'timeout' };
 
 export async function waitMined(
-  readReceipt: (hash: string) => Promise<unknown>,
+  readReceipt: ReadReceipt,
   hash: string,
   timeoutMs: number,
   stopped: () => boolean = () => false,
@@ -159,12 +160,8 @@ export async function waitMined(
   const until = Date.now() + timeoutMs;
   while (Date.now() < until && !stopped()) {
     try {
-      const receipt = (await readReceipt(hash)) as { status?: string; blockNumber?: string } | null;
-      if (receipt?.status === '0x1' || receipt?.status === '0x0')
-        return {
-          status: receipt.status === '0x1' ? 'success' : 'reverted',
-          blockNumber: receipt.blockNumber ? BigInt(receipt.blockNumber) : null,
-        };
+      const receipt = await readReceipt(hash);
+      if (receipt) return receipt;
     } catch {}
     await new Promise((resolve) => setTimeout(resolve, 500));
   }
@@ -396,6 +393,18 @@ export function WalletProvider({
     [connected],
   );
 
+  const receipt = useCallback(
+    async (hash: string): Promise<ChainReceipt | null> => {
+      if (!connected) return null;
+      try {
+        return parseReceipt(await connected.provider.request({ method: 'eth_getTransactionReceipt', params: [hash] }));
+      } catch {
+        return null;
+      }
+    },
+    [connected],
+  );
+
   const sendSequence = useCallback(
     (next: Sequence): Promise<SequenceResult> => {
       const notConnected: SequenceResult = { status: 'failed', step: 0, sent: [], message: t('signNotConnected') };
@@ -482,7 +491,7 @@ export function WalletProvider({
             if (index === next.steps.length - 1) break;
             const provider = wallet.provider;
             const mined = await waitMined(
-              (hash) => provider.request({ method: 'eth_getTransactionReceipt', params: [hash] }),
+              async (hash) => parseReceipt(await provider.request({ method: 'eth_getTransactionReceipt', params: [hash] })),
               result.hash,
               STEP_MINED_TIMEOUT_MS,
             );
@@ -516,6 +525,7 @@ export function WalletProvider({
     sign,
     call,
     read,
+    receipt,
     sendSequence,
     code,
     idleMinutes,

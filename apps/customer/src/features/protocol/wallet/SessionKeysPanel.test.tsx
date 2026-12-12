@@ -3,6 +3,7 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { SessionKeysPanel } from './SessionKeysPanel';
+import { parseReceipt } from './receipt';
 
 const ME = '0x1111111111111111111111111111111111111111';
 const SMART = '0x2222222222222222222222222222222222222222';
@@ -26,7 +27,14 @@ const list = (keys: object[], blockNumber = '40') => ({
   ok: true,
   data: { account: SMART, chainId: 84532, deployed: true, blockNumber, blockTime: '2026-11-07T08:00:00.000Z', logsFromBlock: '0', keys },
 });
-const wallet = { status: 'connected', address: ME as string | null, guard: { ok: true }, sendSequence: vi.fn(), read: vi.fn() };
+const wallet = {
+  status: 'connected',
+  address: ME as string | null,
+  guard: { ok: true },
+  sendSequence: vi.fn(),
+  read: vi.fn(),
+  receipt: vi.fn(),
+};
 const api = {
   predictAccount: vi.fn(),
   sessionsList: vi.fn(),
@@ -77,7 +85,7 @@ beforeEach(() => {
   api.buildRevokeAllSessions.mockReset().mockResolvedValue({ ok: true, data: { to: SMART, data: '0xfeedface', value: '0', summary: 's' } });
   api.buildSessionGrant.mockReset();
   wallet.sendSequence.mockReset().mockResolvedValue({ status: 'sent', hashes: [HASH] });
-  wallet.read.mockReset().mockResolvedValue({ status: '0x1', blockNumber: '0x29' });
+  wallet.receipt.mockReset().mockResolvedValue(parseReceipt({ status: '0x1', blockNumber: '0x29' }));
 });
 afterEach(() => {
   act(() => root.unmount());

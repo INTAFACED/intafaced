@@ -243,12 +243,14 @@ describe('route table', () => {
     expect(opensInPlace('/uc/trade?tab=display')).toBe('/view?tab=display');
     expect(opensInPlace('/cannot-sign-in')).toBe('/findPwd?at=locked-out');
     expect(opensInPlace('/recover-account?token=abc')).toBe('/findPwd?token=abc&at=recovery-link');
+    expect(opensInPlace('/appeal')).toBe('/findPwd?at=appeal');
     expect(opensInPlace('/completePasswordReset?code=abc')).toBe('/findPwd?code=abc');
     expect(opensInPlace('/status/confirm?token=abc')).toBe('/status?token=abc&at=confirm');
     expect(opensInPlace('/status/manage?token=abc')).toBe('/status?token=abc&at=manage');
     expect(opensInPlace('/status/unsubscribe?token=abc')).toBe('/status?token=abc&at=unsubscribe');
     expect(opensInPlace('/help/mule-policy')).toBe('/help?at=mule-policy');
     expect(opensInPlace('/help/official-channels')).toBe('/help?at=official-channels');
+    expect(opensInPlace('/learn')).toBe('/help?at=learn');
     expect(opensInPlace('/developers/hosts')).toBe('/developers?at=hosts');
     expect(opensInPlace('/developers/downloads?kind=trades')).toBe('/developers?kind=trades&at=downloads');
     expect(opensInPlace('/developers/permissions')).toBe('/developers?at=permissions');

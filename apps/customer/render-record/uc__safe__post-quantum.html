@@ -112,28 +112,30 @@
 </nav>
 <div data-testid="acct-body" class="acct-body">
 <div lang="en" style="display: contents;">
-<div class="lt-room" data-template="flow" data-state="refused" data-mode="simple">
-<header class="lt-title-row">
+<div data-room="post-quantum" data-system="app" class="app-shell app-scope">
 <div>
-<h1 class="lt-title">Post-quantum account</h1>
-<p class="lt-description">An account of your own for trading, where moving money out needs a post-quantum signature from your passkey.</p>
-</div>
-<div class="lt-room-action">
-<a class="lt-link" href="/uc/safe">Security</a>
+<div class="app-grid">
+<header class="app-c12 app-pagehead">
+<h1 class="app-title">Post-quantum account</h1>
+<p class="app-label app-t2">An account of your own for trading, where moving money out needs a post-quantum signature from your passkey.</p>
+<div>
+<a class="app-link" href="/uc/safe">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="m14.5 6-6 6 6 6">
+</path>
+</svg>Security</a>
 </div>
 </header>
-<div class="lt-body">
-<div class="lt-grid lt-grid-flow">
-<div class="lt-col-main">
-<section class="lt-region" data-region="step" aria-label="This step" data-holds-state="">
-<div class="lt-refusal" data-refusal="unreachable" role="alert">
-<p class="lt-refusal-title">Your post-quantum account could not be read</p>
-<p class="lt-refusal-body">Nothing changed. Try again in a moment.</p>
-<a class="lt-button lt-button-secondary" href="/uc/safe/post-quantum">Try again</a>
+<div class="app-c12">
+<section class="app-panel">
+<div class="app-refusal" data-refusal="unreachable" role="alert">
+<h3 class="app-head">Your post-quantum account could not be read</h3>
+<p>Nothing changed. Try again in a moment.</p>
+<div>
+<button type="button" class="app-key app-key--line">Try again</button>
+</div>
 </div>
 </section>
-</div>
-<div class="lt-col-side">
 </div>
 </div>
 </div>

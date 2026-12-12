@@ -1,6 +1,5 @@
 import { useMemo, useState } from 'react';
-import { Button, RefusalBox, Segmented } from '@intafaced/ui/lit';
-import { Skeleton } from '@intafaced/ui/lit/templates';
+import { ChipGroup, Fail, Key, Skel } from '@intafaced/ui/app';
 import type { ValuationPrices } from '@intafaced/contracts/valuation-prices';
 import { useSession } from '../../session';
 import { usePolled } from '../../protocol';
@@ -103,29 +102,31 @@ export function WhereHoldingsChange({
 
   let body;
   if (!read.data && !read.failure) {
-    body = <Skeleton shape="rows" count={2} />;
+    body = <Skel rows={2} />;
   } else if (read.failure && !read.data) {
     if (read.failure.code === 'venue.arrivals_not_offered') {
       body = (
-        <p data-testid="money-note" className="lt-hint" data-refused="venue.arrivals_not_offered">
+        <p data-testid="money-note" className="app-pline" data-refused="venue.arrivals_not_offered">
           {t('Holdings change credits unavailable')}
         </p>
       );
     } else {
       body = (
-        <div data-testid="money-state" data-slot="state-block" data-kind="error" className="lt-stack">
-          <RefusalBox refusal={{ variant: 'unreachable', title: mt('Change unreadable'), body: '' }} />
-          <div className="lt-actions">
-            <Button tone="secondary" onClick={read.reload}>
-              {mt('Try again')}
-            </Button>
-          </div>
+        <div data-testid="money-state" data-slot="state-block" data-kind="error">
+          <Fail
+            name={mt('Change unreadable')}
+            action={
+              <Key variant="grey" onClick={read.reload}>
+                {mt('Try again')}
+              </Key>
+            }
+          />
         </div>
       );
     }
   } else if (!read.data || read.data.rows.length === 0) {
     body = (
-      <p data-testid="money-note" className="lt-hint">
+      <p data-testid="money-note" className="app-pline">
         {mt('Change nothing held')}
       </p>
     );
@@ -134,7 +135,7 @@ export function WhereHoldingsChange({
     body = (
       <table
         data-testid="money-table"
-        className="lt-table"
+        className="app-table"
         aria-label={mt('Holdings change table', { from: stamp(data.from, timeZone), to: stamp(data.to, timeZone) })}
       >
         <thead>
@@ -203,18 +204,18 @@ export function WhereHoldingsChange({
   }
 
   return (
-    <section data-testid="money-card" data-venue-holdings-change="" className="lt-stack" aria-label={mt('Holdings change')}>
-      <header data-testid="money-card__head" className="lt-title-row">
-        <h2>{mt('Holdings change')}</h2>
+    <section data-testid="money-card" data-venue-holdings-change="" aria-label={mt('Holdings change')}>
+      <header data-testid="money-card__head">
+        <h3 className="app-head">{mt('Holdings change')}</h3>
       </header>
-      <Segmented
+      <ChipGroup
         label={mt('Change range')}
-        value={key}
-        onChange={setKey}
-        options={CHANGE_RANGES.map((range) => ({ value: range.key, label: mt(range.label) }))}
+        chosen={key}
+        onChoose={setKey}
+        options={CHANGE_RANGES.map((range) => ({ id: range.key, label: mt(range.label) }))}
       />
-      {body}
-      <p data-testid="money-note" className="lt-hint">
+      <div className="app-sourcetab">{body}</div>
+      <p data-testid="money-note" className="app-pline">
         {t('Holdings change rule')}
       </p>
     </section>

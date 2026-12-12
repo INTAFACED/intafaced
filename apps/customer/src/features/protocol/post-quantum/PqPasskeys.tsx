@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { Button } from '@intafaced/ui/lit';
+import { Icon, Panel, PLine, Row, Rows } from '@intafaced/ui/app';
 import type { Refusal } from '@intafaced/ui/lit/templates';
 import type { ProtocolPqAccount } from '@intafaced/contracts/protocol-pq-account';
 import { leaveTo, navigate } from '../../../app/location';
@@ -9,6 +9,7 @@ import { signedBack } from './pq-approval';
 import { dropPasskeyTrip, keepPasskeyTrip, passkeyApprovalFrom, passkeyApprovalLink, readPasskeyTrip } from './pq-passkey-approval';
 import { createPostQuantumApi } from './post-quantum-api';
 import { postQuantumCopy } from './post-quantum-copy';
+import { PressKey } from './pq-parts';
 import { POST_QUANTUM_PATH } from './signing-link';
 
 type Failed = Extract<ApiResult<unknown>, { ok: false }>;
@@ -72,29 +73,41 @@ export function PqPasskeys(props: {
   const row = (which: Which, key: string) => {
     const gone = key === REMOVED;
     return (
-      <div data-pq-passkey-row={which}>
-        <dt>{which === 'main' ? t('main') : t('backup')}</dt>
-        <dd {...(gone ? { 'data-pq-removed': which } : { 'data-pq-approver': key })}>{gone ? t('passkeyRemoved') : t('canApprove')}</dd>
-        {both ? (
-          <dd>
-            <Button aria-busy={busy === which || undefined} disabled={busy !== null} onClick={() => void remove(which)}>
-              {t('removePasskey')}
-            </Button>
-          </dd>
-        ) : null}
-      </div>
+      <li data-pq-passkey-row={which}>
+        <Row
+          lead={<Icon name="finger" small />}
+          name={which === 'main' ? t('main') : t('backup')}
+          sub={
+            <span {...(gone ? { 'data-pq-removed': which } : { 'data-pq-approver': key })}>
+              {gone ? t('passkeyRemoved') : t('canApprove')}
+            </span>
+          }
+          trailing={
+            both ? (
+              <PressKey off={busy !== null} busy={busy === which} onPress={() => void remove(which)}>
+                {t('removePasskey')}
+              </PressKey>
+            ) : undefined
+          }
+        />
+      </li>
     );
   };
 
   return (
-    <section data-pq-passkeys aria-label={t('passkeys')}>
-      <h2>{t('passkeys')}</h2>
-      <dl className="lt-kv">
-        {row('main', account.mainKey)}
-        {row('backup', account.backupKey)}
-      </dl>
-      {both ? <p>{t('removeAbout')}</p> : null}
-      {busy === 'removing' ? <p role="status">{t('removing')}</p> : null}
-    </section>
+    <div data-pq-passkeys>
+      <Panel title={t('passkeys')}>
+        <Rows>
+          {row('main', account.mainKey)}
+          {row('backup', account.backupKey)}
+        </Rows>
+        {both ? <PLine top>{t('removeAbout')}</PLine> : null}
+        {busy === 'removing' ? (
+          <p role="status" className="app-pline">
+            {t('removing')}
+          </p>
+        ) : null}
+      </Panel>
+    </div>
   );
 }

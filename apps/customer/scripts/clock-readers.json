@@ -110,6 +110,7 @@
     "src/features/protocol/embedded-wallet/trading-session.render.test.tsx",
     "src/features/protocol/embedded-wallet/venue-connect-provider.render.test.tsx",
     "src/features/protocol/embedded-wallet/your-wallet-cancelled.render.test.tsx",
+    "src/features/protocol/post-quantum/post-quantum-room.render.test.tsx",
     "src/features/protocol/post-quantum/pq-money-in.render.test.tsx",
     "src/features/protocol/venue-wallet/deposit-credit.render.test.tsx",
     "src/features/protocol/venue/VenueFunds.resend.test.tsx",

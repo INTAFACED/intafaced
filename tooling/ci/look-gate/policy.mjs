@@ -58,7 +58,13 @@ export function verdict({ failing, changed, today, importsLit = () => false }) {
   return { mode: 'block', blocking, rows };
 }
 
-const findingKey = (item) => String(item).replace(/\d+(?:\.\d+)?/g, '#');
+export const GENERATED_ID = String.raw`[:«»]|^(?:base-ui|radix)-|^_r_\w*_$`;
+const generated = new RegExp(GENERATED_ID, 'i');
+const withoutGeneratedIds = (s) =>
+  s
+    .replace(/#((?:\\.|[\w«»-])+)/g, (m, id) => (generated.test(id.replace(/\\(.)/g, '$1')) ? '#~' : m))
+    .replace(/\[id="([^"]*)"\]/g, (m, id) => (generated.test(id) ? '#~' : m));
+const findingKey = (item) => withoutGeneratedIds(String(item)).replace(/\d+(?:\.\d+)?/g, '#');
 
 export function newFindings(before, after) {
   const was = new Map(before.map((r) => [`${r.target}|${r.viewport}`, r.findings ?? {}]));

@@ -123,12 +123,7 @@ function Allowances({ owner, headers }: { owner: string; headers: string[] }) {
             ok: true as const,
             data: {
               hash: following,
-              mined: await waitMined(
-                (receipt) => wallet.read('eth_getTransactionReceipt', [receipt]),
-                following,
-                REVOKE_FOLLOW_MS,
-                () => signal.aborted,
-              ),
+              mined: await waitMined(wallet.receipt, following, REVOKE_FOLLOW_MS, () => signal.aborted),
             },
           }
         : held<{ hash: string; mined: Awaited<ReturnType<typeof waitMined>> }>(),

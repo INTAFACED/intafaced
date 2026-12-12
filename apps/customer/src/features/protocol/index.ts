@@ -7,6 +7,7 @@ export {
   createVenueAccountApi,
   depositCoin,
   toTokenUnits,
+  venueWithdrawalKey,
   withDomainTypes,
   withdrawalAfter,
   type VenueDepositRoute,
@@ -27,6 +28,7 @@ export { TabList } from './tokens/TabList';
 export { RepresentationPanel } from './wallet/RepresentationPanel';
 export { transferCalldata, nativeCurrency } from './wallet/transfer';
 export { usePolled } from './wallet/use-polled';
+export { parseReceipt, type ChainReceipt, type ReadReceipt } from './wallet/receipt';
 export { useWallet, waitMined, WalletProvider, type MinedOutcome, type SequenceResult } from './wallet/WalletProvider';
 export { isFactoryUnset, toWei, utcTime } from './wallet/wallet-text';
 export { ConnectedUntil, YourWallet, type ConnectedWallet } from './embedded-wallet/YourWallet';
@@ -50,7 +52,8 @@ export type { SignResult } from './wallet/eip1193';
 export { createExplorerApi } from './explorer/explorer-api';
 export { exactUnits } from './tokens/format';
 export { networkLabel, roomStandingBlockers, type Slug } from './blockers';
-export { PostQuantumLink, PostQuantumRoom } from './post-quantum/PostQuantumRoom';
+export { PostQuantumLink } from './post-quantum/PostQuantumLink';
+export { PostQuantumRoom } from './post-quantum/loaders';
 export { createVenueWalletApi } from './venue-wallet/venue-wallet-api';
 export { useVenueDepositRoute, VenueDepositPanel } from './venue-wallet/VenueDepositPanel';
 export { routeNetwork as depositNetworkName } from './venue-wallet/DepositTerms';
