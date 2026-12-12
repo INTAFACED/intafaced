@@ -68,9 +68,9 @@ const TEST_AGENT_TASKS = {
   'copy-intel': 'copy_intel.read',
 };
 const TEST_OWN_AGENTS = [
-  { id: '11111111-1111-4111-8111-111111111111', name: 'TEST BTC helper' },
-  { id: '22222222-2222-4222-8222-222222222222', name: 'TEST ETH helper' },
-  { id: '33333333-3333-4333-8333-333333333333', name: 'TEST price reader' },
+  { id: '11111111-1111-4111-8111-111111111111', name: 'TEST BTC grid', template: 'grid-trader' },
+  { id: '22222222-2222-4222-8222-222222222222', name: 'TEST ETH buyer', template: 'dca-buyer' },
+  { id: '33333333-3333-4333-8333-333333333333', name: 'TEST stop guard', template: 'stop-guard' },
 ];
 
 export const TRPC = {
@@ -108,12 +108,24 @@ export const TRPC = {
     challengeBits: 16,
     rateLimitSet: true,
   }),
-  'notify:notify.statusFeed': () => testStatusFeed(),
   // The full list only (/status, /notice): Home's announcement strip asks by kind and stays as it was.
   'notify:notify.notices': (input = {}) => {
     if (input.kind) throw new Error('not answered here');
     return testNotices();
   },
+  'identity:apiRateTiers': () => ({
+    asOf: new Date(Date.now()).toISOString(),
+    tiers: [{ id: 'base', burst: 1200, refillPerMinute: 1200 }],
+    grantCeilingPerMinute: null,
+  }),
+  'identity:developerSandboxes.list': () => ({ sandboxes: [], cap: { limit: 3, held: 0 }, baseUrl: null }),
+  'notify:notify.changelog': () => testChangelog(),
+  'notify:notify.upcomingChanges': () => ({ upcoming: testChangelog().slice(1, 2), retired: [] }),
+  // TEST: the status feed: the API's component as Developers reads it, and the maintenance windows /status lists.
+  'notify:notify.statusFeed': () => ({
+    ...testStatusFeed(),
+    components: [{ component: 'api', state: 'unknown', basis: 'no_measurement', since: null }],
+  }),
   // support and the status page: what Help reads
   ...helpCalls(owner),
   ...helpArticleCalls(helpCalls(owner)),
@@ -234,6 +246,12 @@ export const TRPC = {
       source: 'INTAFACED exchange public market data',
     };
   },
+  'trade:ownAgents.results': ({ agentIds = [] } = {}) => ({
+    asOf: new Date().toISOString(),
+    dayStart: `${today()}T00:00:00.000Z`,
+    test: true,
+    agents: agentIds.map(testAgentResult),
+  }),
   // protocol: the one TEST wallet the account connected; the venue account it owns is its trading account (row d115).
   'protocol:venueWallet.status': () => ({ connections: [venueConnection()] }),
   // agents: TEST person with three agents of their own, the product agents the stack stores, and today's log.
@@ -253,15 +271,22 @@ export const TRPC = {
       capability: 'complete',
       inputPerMillion: '1',
       outputPerMillion: '2',
-      assetId: 'USDT',
+      assetId: 'USDC',
       engine: 'sandbox',
       metered: true,
     })),
+  'agents:own.get': ({ id }) => {
+    const agent = TEST_OWN_AGENTS.find((one) => one.id === id);
+    if (!agent) throw new Error('no such TEST agent');
+    return testOwnAgent(agent);
+  },
   'agents:own.list': () => TEST_OWN_AGENTS.map(testOwnAgent),
   'agents:own.sharedWithMe': () => [],
-  'agents:own.status': (input = {}) => ({ status: input.id === TEST_OWN_AGENTS[1].id ? 'quarantined' : 'active' }),
+  'agents:own.status': (input = {}) =>
+    input.id === TEST_OWN_AGENTS[1].id ? { status: 'paused', pausedAt: ago(2 * 24 * 60) } : { status: 'active' },
   'agents:own.catalogue': () => ({
     templates: [
+      ...['grid-trader', 'dca-buyer', 'rebalancer', 'stop-guard'].map((id) => ({ id, tools: ['trade.quote'] })),
       { id: 'service-starter', tools: ['trade.quote', 'support.article.read'] },
       { id: 'blank', tools: [] },
     ],
@@ -286,7 +311,22 @@ export const TRPC = {
 export const REST = {
   // TEST: each market's mode as the desk reads it (/status's Trading modes): every one open, so no other room's list changes.
   markets: () => markets.map((m) => ({ ...m, lifecycle: { state: 'OPEN', observedAt: ago(1) } })),
+  time: () => ({ serverTime: Date.now() }),
+  'history/datasets': () => ({
+    datasets: [
+      testDataset(1, 'BTC-USDC', 'trades', 412_000_000, '9f2c'.padEnd(60, '0') + '41ab'),
+      testDataset(2, 'ETH-USDC', 'book_snapshots', 1_800_000_000, '7d0e'.padEnd(60, '0') + 'c3f1'),
+      testDataset(3, 'BTC-USDC', 'candles', 96_000_000, 'a14b'.padEnd(60, '0') + '07e2'),
+    ],
+    bookIntervalMs: 1000,
+    bookSnapshotsStatus: 'configured',
+    bookSnapshotsCode: null,
+  }),
   tickers: () => tickers(),
+  // One market's ticker, as the coin page reads it (/ticker/BTC%2FUSDT): the same TEST prices as the list's.
+  ...Object.fromEntries(
+    markets.filter(({ quote }) => quote === 'USDT').map(({ symbol }) => [`ticker/${encodeURIComponent(symbol)}`, () => tickers()[symbol]]),
+  ),
   'account/balance': () => balances(),
   'ohlcv/*': (symbol) => hourlyCandles(symbol),
   'account/trades': () => fills(),
@@ -298,6 +338,20 @@ export const REST = {
   [`venue/own-agents/${TEST_OWN_AGENTS[1].id}/allowances`]: () => ({ allowances: [testAllowance('b', '10', '10')] }),
   [`venue/own-agents/${TEST_OWN_AGENTS[2].id}/allowances`]: () => ({ allowances: [] }),
   'venue/agent-accounts': () => ({ accounts: [testAgentAccount()] }),
+  [`venue/agent-accounts/connections/${developerKeys().keys.find((one) => one.kind === 'agent').id}/activity`]: () => ({
+    keyId: developerKeys().keys.find((one) => one.kind === 'agent').id,
+    accountId: 'test-agent-account-1',
+    asOf: new Date().toISOString(),
+    rows: Array.from({ length: 62 }, (_, i) => ({
+      at: ago(i * 10),
+      tool: 'trade.quote',
+      outcome: 'accepted',
+      status: 200,
+      code: null,
+      order: null,
+      requestId: `test-request-${i}`,
+    })),
+  }),
   'venue/agent-accounts/connections': () => ({
     // The account's own agent key, "My assistant" (account.fixtures.mjs).
     connections: [
@@ -314,12 +368,88 @@ export const REST = {
     asset: 'USDC',
     agentPermission: { venue: 'TEST venue', reach: 'own_account_only' },
   }),
+  // TEST: the trading account's open long and its opening fill, so the coin page's Your position and activity are drawn.
+  'venue/positions': () => ({
+    venueId: 'test-venue',
+    asOf: new Date(Date.now()).toISOString(),
+    value: [
+      {
+        symbol: 'BTC-PERP',
+        side: 'long',
+        size: '0.15',
+        entryPrice: '45210',
+        markPrice: '46923',
+        unrealisedPnl: '256.95',
+        marginMode: 'cross',
+        margin: '1407.69',
+        leverageBps: 50000,
+        liquidationPrice: { known: true, value: '37200' },
+      },
+    ],
+  }),
+  'venue/fills': () => ({
+    venueId: 'test-venue',
+    asOf: new Date(Date.now()).toISOString(),
+    value: [
+      {
+        fillId: 'test-fill-1',
+        venueClientOrderId: null,
+        symbol: 'BTC-PERP',
+        side: 'buy',
+        price: '45210',
+        amount: '0.15',
+        role: 'taker',
+        venueFee: '2.71',
+        builderFee: '0',
+        feeAsset: 'USDC',
+        realisedPnl: null,
+        filledAt: ago(5 * 60),
+      },
+    ],
+  }),
   // TEST: what the venue reports in that trading account, so Home's Get started has its money step done.
   'venue/balances': () => ({
     venueId: 'test-venue',
     asOf: new Date(Date.now()).toISOString(),
     value: [{ asset: 'USDC', free: '25', locked: '0', total: '25' }],
   }),
+};
+
+/** The GET reads that are neither tRPC nor /api/v1, by their whole path: the developer portal's, an edge read and svc-ws's. */
+export const PLAIN = {
+  '/api/trade/developer-portal/hosts': () => ({
+    hosts: [
+      { protocol: 'rest', environment: 'production', host: 'api.local-test.test' },
+      { protocol: 'rest', environment: 'sandbox', host: 'api.sandbox.local-test.test' },
+      { protocol: 'rest', environment: 'regional', host: null },
+      { protocol: 'websocket', environment: 'production', host: 'ws.local-test.test' },
+      { protocol: 'websocket', environment: 'sandbox', host: 'ws.sandbox.local-test.test' },
+      { protocol: 'websocket', environment: 'regional', host: null },
+      { protocol: 'fix', environment: 'production', host: null },
+      { protocol: 'fix', environment: 'sandbox', host: null },
+      { protocol: 'fix', environment: 'regional', host: null },
+    ],
+  }),
+  '/api/edge/rate-limits/keys/55555555-5555-4555-8555-555555555555/usage': () => ({
+    state: 'counted',
+    asOf: new Date(Date.now()).toISOString(),
+    keyId: '55555555-5555-4555-8555-555555555555',
+    since: ago(180),
+    used: 4120,
+    refused: 0,
+    remaining: 888,
+    burst: 1200,
+    refillPerMinute: 1200,
+  }),
+  '/ws/streams': () => ({ timing: { heartbeatMs: 20_000, muxIdleMs: 60_000 } }),
+};
+
+/** The reads above that their service refuses: no bot policy is published. */
+export const PLAIN_REFUSED = {
+  '/api/trade/developer-portal/bot-policy': {
+    status: 503,
+    json: { error: 'no bot policy is published', code: 'trade.developer_bot_policy_unset' },
+  },
 };
 
 /**
@@ -354,13 +484,80 @@ function venueConnection() {
   };
 }
 
+/** Four TEST changelog entries, newest first: one breaking with its date, one breaking without. */
+function testChangelog() {
+  const entry = (n, title, area, publishedAt, breaking = false, releaseOn = null) => ({
+    id: `cccccccc-cccc-4ccc-8ccc-ccccccccccc${n}`,
+    kind: 'changelog',
+    title: `TEST: ${title}`,
+    body: 'TEST',
+    status: 'published',
+    publishedAt,
+    startsAt: null,
+    endsAt: null,
+    version: 1,
+    asset: null,
+    network: null,
+    phase: null,
+    changelog: {
+      area,
+      breaking,
+      endpoints: [],
+      scopes: [],
+      addedOn: null,
+      releaseOn,
+      before: null,
+      after: null,
+      migrationNote: null,
+      retired: [],
+    },
+    category: null,
+    audience: 'everyone',
+    language: 'en',
+  });
+  return [
+    entry(4, 'cancel by client id returns the first outcome on a repeat', 'trading', '2026-10-19T08:00:00.000Z'),
+    entry(3, 'balances event renamed to balance.changed', 'websocket', '2026-10-14T08:00:00.000Z', true, '2026-11-18'),
+    entry(2, 'new read: your tier and the volume counted', 'account', '2026-10-08T08:00:00.000Z'),
+    entry(1, 'sub-account list gains a cursor', 'account', null, true),
+  ];
+}
+
+function testDataset(n, symbol, kind, byteLength, sha256) {
+  const day = '2026-10-20';
+  return {
+    id: `test-dataset-${n}`,
+    key: `${kind}/${symbol}/${day}`,
+    symbol,
+    kind,
+    day,
+    windowStart: `${day}T00:00:00.000Z`,
+    windowEnd: '2026-10-21T00:00:00.000Z',
+    schemaVersion: '1',
+    format: 'ndjson',
+    compression: 'gzip',
+    rowCount: 1000,
+    byteLength,
+    sha256,
+    firstSequence: null,
+    lastSequence: null,
+    completenessPct: '100',
+    gaps: [],
+    provenance: 'TEST',
+    generatedAt: '2026-10-21T00:10:00.000Z',
+    supersededBy: null,
+    corrections: [],
+    downloadPath: `test-dataset-${n}/download`,
+  };
+}
+
 const today = () => utcDay(Date.now());
 const ago = (minutes) => new Date(Date.now() - minutes * 60_000).toISOString();
 
-function testOwnAgent({ id, name }) {
+function testOwnAgent({ id, name, template }) {
   return {
     id,
-    template: 'service-starter',
+    template,
     name,
     instructions: 'TEST',
     tools: ['trade.quote'],
@@ -370,6 +567,76 @@ function testOwnAgent({ id, name }) {
     findings: [],
     createdAt: ago(3 * 24 * 60),
     updatedAt: ago(60),
+  };
+}
+
+/** TEST: what each of the person's three agents did: a grid that trades, a buyer that is paused, a guard that sets stops. */
+function testAgentResult(agentId) {
+  const n = Math.max(
+    0,
+    TEST_OWN_AGENTS.findIndex((agent) => agent.id === agentId),
+  );
+  const event = (id, minutes, kind, rest) => ({
+    id,
+    at: ago(minutes),
+    kind,
+    side: null,
+    symbol: null,
+    size: null,
+    price: null,
+    state: null,
+    made: null,
+    code: null,
+    asked: null,
+    left: null,
+    ...rest,
+  });
+  const btc = { symbol: 'BTC-USDC', size: '0.002', state: 'filled' };
+  const rules = [
+    { kind: 'grid', base: 'BTC', lower: '44000', upper: '48000', grids: 8, perGrid: '2.5' },
+    { kind: 'dca', base: 'ETH', amount: '10', every: 'daily' },
+    { kind: 'stop', owner: `0x${'a1'.repeat(20)}`, distancePct: '4' },
+  ][n];
+  return {
+    agentId,
+    asset: n === 2 ? null : 'USDC',
+    today: [
+      { made: '18.2', orders: 14, refused: 1 },
+      { made: '0', orders: 0, refused: 0 },
+      { made: '0', orders: 3, refused: 0 },
+    ][n],
+    week: [
+      { made: '126.4', orders: 96, refused: 1 },
+      { made: '-4.8', orders: 5, refused: 0 },
+      { made: '0', orders: 8, refused: 0 },
+    ][n],
+    markets: [['BTC-USDC'], ['ETH-USDC'], []][n],
+    plan: {
+      agentId,
+      planId: `cccccccc-cccc-4ccc-8ccc-ccccccccccc${n}`,
+      rules,
+      status: 'running',
+      lastCode: null,
+      nextAt: null,
+      startedAt: ago(9 * 24 * 60),
+      stoppedAt: null,
+    },
+    recent: [
+      [
+        event('o1', 4, 'order', { ...btc, side: 'buy', price: '46880' }),
+        event('o2', 23, 'order', { ...btc, side: 'sell', price: '46940', made: '0.12' }),
+        event('r1', 37, 'refused', {
+          side: 'buy',
+          symbol: 'BTC-USDC',
+          size: '0.0003',
+          code: 'agents.allowance_exceeded',
+          asked: '14',
+          left: '12.4',
+        }),
+      ],
+      [],
+      [event('s1', 320, 'stop_set', { side: 'sell', symbol: 'SOL-PERP', size: '2', price: '92.4' })],
+    ][n],
   };
 }
 

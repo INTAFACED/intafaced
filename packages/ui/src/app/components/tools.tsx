@@ -174,12 +174,17 @@ export function Timeline({
   );
 }
 
-export function CodeBlock({ code, head, label }: { code: string; head?: ReactNode; label?: string }) {
+export function CodeBlock({ code, head, label, short = false }: { code: string; head?: ReactNode; label?: string; short?: boolean }) {
   return (
     <>
       {head !== undefined && <div className="app-codehead">{head}</div>}
-      <pre className="app-code" aria-label={label}>
-        <code>{code}</code>
+      <pre
+        className={short ? 'app-code app-code--short' : 'app-code'}
+        aria-label={label}
+        role={short ? 'region' : undefined}
+        tabIndex={short ? 0 : undefined}
+      >
+        <code translate="no">{code}</code>
       </pre>
     </>
   );
@@ -190,9 +195,19 @@ export type ContentsGroup = {
   items: readonly { href: string; label: ReactNode; note?: ReactNode; current?: boolean }[];
 };
 
-export function Contents({ groups, label, rail = false }: { groups: readonly ContentsGroup[]; label: string; rail?: boolean }) {
+export function Contents({
+  groups,
+  label,
+  rail = false,
+  foot,
+}: {
+  groups: readonly ContentsGroup[];
+  label: string;
+  rail?: boolean;
+  foot?: ReactNode;
+}) {
   return (
-    <nav className={rail ? 'app-contents app-contents--rail' : 'app-contents'} aria-label={label}>
+    <nav className={rail ? 'app-panel app-contents app-contents--rail' : 'app-contents'} aria-label={label}>
       {groups.map((g) => (
         <div key={g.title}>
           <div className="app-contents__group">{g.title}</div>
@@ -201,13 +216,14 @@ export function Contents({ groups, label, rail = false }: { groups: readonly Con
               <li key={i.href}>
                 <a href={i.href} aria-current={i.current ? 'location' : undefined}>
                   {i.label}
-                  {i.note !== undefined && <span className="app-contents__note">{i.note}</span>}
+                  {i.note !== undefined && <span className="app-contents__note"> {i.note}</span>}
                 </a>
               </li>
             ))}
           </ul>
         </div>
       ))}
+      {foot !== undefined && <p className="app-contents__foot">{foot}</p>}
     </nav>
   );
 }

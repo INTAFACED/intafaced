@@ -4,6 +4,7 @@ import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { budgetRetry, reportBudget } from './api-budget.mjs';
 import { countCall } from './api-count.mjs';
 import { NUMBERS } from './ceilings.mjs';
 
@@ -62,10 +63,11 @@ export function verdict(step, report) {
 const run = (cmd, args, opts = {}) =>
   execFileSync(cmd, args, { encoding: 'utf8', maxBuffer: 1 << 28, stdio: ['ignore', 'pipe', 'pipe'], ...opts });
 const git = (...a) => run('git', a);
-const gh = (...a) => {
-  countCall();
-  return run('gh', a);
-};
+const gh = (...a) =>
+  budgetRetry(() => {
+    countCall();
+    return run('gh', a);
+  });
 const show = (ref, f) => {
   try {
     return git('show', `${ref}:${f}`);
@@ -211,4 +213,11 @@ async function main(argv) {
   }
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) await main(process.argv.slice(2));
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  try {
+    await main(process.argv.slice(2));
+  } catch (e) {
+    if (!reportBudget(e)) throw e;
+    process.exitCode = 1;
+  }
+}
