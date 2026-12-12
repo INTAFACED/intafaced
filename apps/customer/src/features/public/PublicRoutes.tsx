@@ -123,9 +123,7 @@ export function PublicRoutes({
         ) : library ? (
           <HelpLibraryRoom at={library} />
         ) : path === '/findPwd' ? (
-          <PasswordRecovery at={getBackInPart(search)} />
-        ) : path === '/completePasswordReset' ? (
-          <PasswordRecovery linkCode={new URLSearchParams(window.location.search).get('code') ?? undefined} />
+          <PasswordRecovery at={getBackInPart(search)} linkCode={new URLSearchParams(search).get('code') ?? undefined} />
         ) : path === '/about-us' ? (
           <AboutPage />
         ) : path === '/developers' || path.startsWith('/developers/') ? (
