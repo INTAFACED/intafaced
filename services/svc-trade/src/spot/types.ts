@@ -352,6 +352,7 @@ export type TradeErrorCode =
   | 'trade.price_band_unset'
   | 'trade.open_orders_cap_unset'
   | 'trade.min_notional_unset'
+  | 'trade.system_overload'
   | 'trade.limit_max_order'
   | 'trade.limit_max_position'
   | 'trade.limit_max_loss'
