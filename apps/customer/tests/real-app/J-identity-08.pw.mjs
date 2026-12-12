@@ -667,8 +667,11 @@ test(`${J}, part of #6 (I-kyc-compliance-01): one case record with history; a re
   await expect(cases.first()).toHaveAttribute('data-state', 'approved');
   await expect(cases.first().getByTestId('verification__case-steps').locator('li')).toHaveText([/^Sent for review · /, /^Approved · /]);
   await expect(rung('full')).toHaveAttribute('aria-current', 'step');
-  for (const feature of ['deposit', 'withdraw', 'trade'])
-    await expect(rung('full').locator(`[data-feature="${feature}"]`)).toContainText('Included in your level');
+  await closeSheet(page, 'Your requests');
+  await inRung(page, rung, 'full', async (full) => {
+    for (const feature of ['deposit', 'withdraw', 'trade'])
+      await expect(full.locator(`[data-feature="${feature}"]`)).toContainText('Included in your level');
+  });
 });
 
 test(`${J} #6: one case record with history; an approval unlocks the mapped features at once`, async ({ page, browser }) => {
@@ -708,8 +711,11 @@ test(`${J} #6: one case record with history; an approval unlocks the mapped feat
     await expect(capability(name)).toContainText('Active');
   }
   await expect(rung('full')).toHaveAttribute('aria-current', 'step');
-  for (const feature of ['deposit', 'withdraw', 'trade'])
-    await expect(rung('full').locator(`[data-feature="${feature}"]`)).toContainText('Included in your level');
+  await closeSheet(page, 'Your requests');
+  await inRung(page, rung, 'full', async (full) => {
+    for (const feature of ['deposit', 'withdraw', 'trade'])
+      await expect(full.locator(`[data-feature="${feature}"]`)).toContainText('Included in your level');
+  });
 
   // The other outcome the step names: another person's case, sent for Full, is rejected with a plain reason code. It
   // stays one case with its two steps, the reason and its code read in words, and nothing it would have unlocked turns

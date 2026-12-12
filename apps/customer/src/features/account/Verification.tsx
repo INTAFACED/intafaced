@@ -158,7 +158,7 @@ export function Verification() {
     setCountry('');
     setTier('basic');
     setProblem(null);
-    sheets.close();
+    if (seenActor.userId !== null && seenActor.userId !== userId) sheets.close();
     setLimit(50);
     setStored({ owner: userId, value: userId ? readVerification(userId) : emptyJournal });
   }
