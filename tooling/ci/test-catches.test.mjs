@@ -174,6 +174,46 @@ test('cases a fix changed: each case its lines touch; setup lines alone or a tit
   assert.equal(casesFixed('x.test.ts', src, [[1, 2]]).size, 0);
 });
 
+// Catches: a file whose fix touched only a helper or a hook kept whole, so its cases that never use that setup could not be cut (project-state#4594)
+test('setup a fix touched: the cases that use it, a hook keeps its describe, the top of the file keeps it whole', () => {
+  const src = [
+    "import { a } from './a';",
+    'const rate = 2;',
+    'function price(n) {',
+    '  return n * rate;',
+    '}',
+    'const fee = price(1);',
+    "describe('pay', () => {",
+    '  beforeEach(() => {',
+    '    a();',
+    '  });',
+    "  it('prices a lot', () => {",
+    '    expect(price(3)).toBe(6);',
+    '  });',
+    "  it('takes the fee', () => {",
+    '    expect(fee).toBe(2);',
+    '  });',
+    "  it('sends', () => {",
+    '    expect(1).toBe(1);',
+    '  });',
+    '});',
+    "describe('refund', () => {",
+    "  it('refunds', () => {",
+    '    expect(0).toBe(0);',
+    '  });',
+    '});',
+  ].join('\n');
+  assert.deepEqual([...casesFixed('x.test.ts', src, [[2, 2]])], ['pay > prices a lot', 'pay > takes the fee']);
+  assert.deepEqual([...casesFixed('x.test.ts', src, [[9, 9]])], ['pay > prices a lot', 'pay > takes the fee', 'pay > sends']);
+  assert.deepEqual([...casesFixed('x.test.ts', src, [[21, 21]])], ['refund > refunds']);
+  assert.equal(
+    casesFixed('x.test.ts', src.replace("describe('refund', () => {", "afterEach(() => {});\ndescribe('refund', () => {"), [[21, 21]]),
+    null,
+  );
+  assert.equal(casesFixed('x.test.ts', `${src}\nbeforeAll(() => price(1));`, [[2, 2]]), null);
+  assert.equal(casesFixed('x.test.ts', `${src}\nconst spare = 9;`, [[26, 26]]), null);
+});
+
 // Catches: a file with one catch naming no case listed with only another catch's cases, so its unnamed catching cases could be cut
 test("cases per file: the union of the window's catches; any catch naming none keeps the file whole", () => {
   assert.deepEqual(
