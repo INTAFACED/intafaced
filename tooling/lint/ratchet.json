@@ -16,6 +16,7 @@
     "garden/no-raw-stream",
     "garden/no-bank-list",
     "garden/no-box-own-read",
+    "garden/no-plain-gh",
     "garden/no-old-kit",
     "garden/no-own-market-read",
     "garden/no-read-only-use-owner",

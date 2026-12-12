@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 import { appendFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
+import { githubFetch } from './github-fetch.mjs';
 import { runJobs } from './run-jobs.mjs';
 
 export const SEAL = 'CI merge seal';
@@ -41,7 +42,7 @@ const output = (runUrl, title) => ({
   summary: `The verdict of the \`${SEAL}\` job in ${runUrl}; its steps and errors are there.`,
 });
 
-export function caller(token, { fetchFn = fetch, wait = (ms) => new Promise((r) => setTimeout(r, ms)) } = {}) {
+export function caller(token, { fetchFn = githubFetch, wait = (ms) => new Promise((r) => setTimeout(r, ms)) } = {}) {
   return async (method, path, body) => {
     let last;
     for (let i = 0; i < 3; i++) {
@@ -56,7 +57,7 @@ export function caller(token, { fetchFn = fetch, wait = (ms) => new Promise((r) 
             'content-type': 'application/json',
           },
           body: body ? JSON.stringify(body) : undefined,
-          signal: AbortSignal.timeout(30_000),
+          timeoutMs: 30_000,
         });
         const text = await res.text();
         if (res.status >= 200 && res.status < 300) return text ? JSON.parse(text) : null;
