@@ -8,6 +8,8 @@ import type { Principal } from '@intafaced/auth';
 import type { StepUpCheck } from '@intafaced/contracts';
 import { mul, parseAmount, sub } from '@intafaced/ledger-client/money';
 import {
+  withdrawalAssetOf,
+  subAccountTransferAssetOf,
   VenueRefusalError,
   type PreparedVenueAction,
   type UserVenue,
@@ -165,7 +167,7 @@ describe("a person's own agent trading their venue sub-account under an allowanc
       kind: 'sub_account_transfer',
       subAccount: subA.subAccount!,
       direction: 'into_sub_account',
-      asset: 'USDC',
+      asset: subAccountTransferAssetOf({}, 'USDC'),
       amount: a('50'),
       moveKey: `own:${runs}:fund`,
     });
@@ -326,7 +328,7 @@ describe("a person's own agent trading their venue sub-account under an allowanc
     await expect(
       sim.prepare(subA, { role: 'agent', address: v.agentAddress }, {
         kind: 'withdraw',
-        asset: 'USDC',
+        asset: withdrawalAssetOf({}, 'USDC'),
         amount: a('1'),
         destination: owner,
         withdrawalKey: 'withdraw:test:agent',

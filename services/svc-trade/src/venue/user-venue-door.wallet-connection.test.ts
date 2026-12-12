@@ -1,3 +1,4 @@
+import { withdrawalAssetOf } from '@intafaced/venue-contracts';
 import http from 'node:http';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { keccak256, toHex } from 'viem';
@@ -416,7 +417,7 @@ describe('UserVenueDoor requires a live, unsanctioned venue-wallet connection (#
 
     const mkWithdraw = (suffix: string, dest = destination) => ({
       kind: 'withdraw' as const,
-      asset: 'USDC',
+      asset: withdrawalAssetOf({}, 'USDC'),
       amount: a('10'),
       destination: dest,
       withdrawalKey: `withdraw:${LIVE}:12774:${suffix}`,

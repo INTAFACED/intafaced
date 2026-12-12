@@ -18,6 +18,7 @@ import {
   type UserVenueOrder,
   type UserVenuePosition,
   type VenueSignature,
+  subAccountTransferAssetOf,
 } from '@intafaced/venue-contracts';
 import { isExplicitDevOrTest } from '@intafaced/config';
 import { assertPlaceEligible } from '../../spot/place-eligibility.js';
@@ -469,7 +470,7 @@ export class LiveRuns {
             kind: 'sub_account_transfer',
             subAccount,
             direction: 'into_sub_account',
-            asset: v.asset,
+            asset: subAccountTransferAssetOf(venue.venue, v.asset),
             amount: fund,
             moveKey: fundKey,
           },

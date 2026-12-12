@@ -1,3 +1,4 @@
+import { subAccountTransferAssetOf } from '@intafaced/venue-contracts';
 import { MemoryFreezeRead } from '../quant/live-run/ports.js';
 import http from 'node:http';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
@@ -299,7 +300,14 @@ describe('the agent account on the TEST venue', () => {
       door.prepare(principal, {
         owner,
         signer: { role: 'owner', address: owner },
-        intent: { kind: 'sub_account_transfer', subAccount, direction, asset: 'USDC', amount: a(amount), moveKey },
+        intent: {
+          kind: 'sub_account_transfer',
+          subAccount,
+          direction,
+          asset: subAccountTransferAssetOf({}, 'USDC'),
+          amount: a(amount),
+          moveKey,
+        },
       });
     async function openOwn(name: string): Promise<string> {
       const asked = await createOwn(name);

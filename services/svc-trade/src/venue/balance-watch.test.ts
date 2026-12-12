@@ -3,7 +3,14 @@ import { partial } from '@intafaced/service-kit/testing';
 import { keccak256, toHex } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
 import { formatAmount, parseAmount } from '@intafaced/ledger-client/money';
-import { VenueRefusalError, type AsOf, type UserVenue, type UserVenueAccount, type VenueIntent } from '@intafaced/venue-contracts';
+import {
+  withdrawalAssetOf,
+  VenueRefusalError,
+  type AsOf,
+  type UserVenue,
+  type UserVenueAccount,
+  type VenueIntent,
+} from '@intafaced/venue-contracts';
 import { TEST_VENUE_MARKETS, TestVenueSimulator, seedTestVenue, type TestVenueTypedData } from '@intafaced/venue-sim';
 import { InMemoryBalanceWatchStore } from './balance-watch-store.js';
 import { VenueBalanceWatch, type VenueBalanceChange } from './balance-watch.js';
@@ -123,7 +130,13 @@ describe('the venue balance watch (J-cex-spot-15 #9)', () => {
     const w = await world();
     w.sim.deposit(w.account, 'USDC', a('1000'), '84532:0xaa:0');
     await w.watch.tick();
-    await w.run({ kind: 'withdraw', asset: 'USDC', amount: a('100'), destination: w.account.owner, withdrawalKey: 'balance-watch:w1' });
+    await w.run({
+      kind: 'withdraw',
+      asset: withdrawalAssetOf({}, 'USDC'),
+      amount: a('100'),
+      destination: w.account.owner,
+      withdrawalKey: 'balance-watch:w1',
+    });
     await w.watch.tick();
     expect(w.published).toHaveLength(1);
     expect(w.published[0]!.change).toMatchObject({ source: 'other', sourceId: null, total: await w.total('USDC') });
