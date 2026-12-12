@@ -1045,9 +1045,6 @@ html:has(.app-finder) {
   min-inline-size: 0;
   padding: var(--app-sp-1) var(--app-margin-phone);
 }
-.app-finder__kinds .app-chip {
-  min-block-size: var(--app-hit);
-}
 .app-finder__results {
   min-inline-size: 0;
 }
@@ -1211,9 +1208,6 @@ html:has(.app-finder) {
     grid-column: 1 / -1;
     padding: var(--app-sp-2) var(--app-pad);
     border-block-end: var(--app-hairline) solid var(--app-line);
-  }
-  .app-finder__kinds .app-chip {
-    min-block-size: 0;
   }
   .app-finder__results {
     overflow-y: auto;
