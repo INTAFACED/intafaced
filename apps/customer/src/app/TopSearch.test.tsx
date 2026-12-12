@@ -4,7 +4,8 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Storage } from 'happy-dom';
 import { SessionProvider } from '../features/session/session';
-import { TopSearch } from './TopSearch';
+import { TopSearch, useHeldSearch } from './TopSearch';
+import { Shell } from './Shell';
 import { setDefaultPoller } from '../data/poll';
 
 let host: HTMLDivElement, root: Root;
@@ -28,9 +29,16 @@ const venueDoorOff = () =>
     status: 422,
   });
 
+function Search({ helpCap }: { helpCap?: number | null }) {
+  return <TopSearch held={useHeldSearch()} helpCap={helpCap} />;
+}
 async function mount(helpCap?: number | null) {
   await act(async () => {
-    root.render(<SessionProvider>{helpCap === undefined ? <TopSearch /> : <TopSearch helpCap={helpCap} />}</SessionProvider>);
+    root.render(
+      <SessionProvider>
+        <Search helpCap={helpCap} />
+      </SessionProvider>,
+    );
   });
 }
 
@@ -64,6 +72,7 @@ afterEach(async () => {
   await act(async () => root.unmount());
   host.remove();
   vi.useRealTimers();
+  vi.unstubAllGlobals();
   setDefaultPoller(null);
 });
 
@@ -173,6 +182,44 @@ describe('header search: where a page lives and the Help group', () => {
     expect(host.textContent).toContain('Help articles did not load.');
     await press('Enter', input());
     expect(fetcher.mock.calls.filter(([url]) => String(url).includes('navMetrics.searchMiss'))).toHaveLength(0);
+  });
+});
+
+describe('header search: the window crosses from the laptop bar to the phone bar (intafaced issue 15369)', () => {
+  it('keeps the words, the open results and the focus when the other bar draws the box, so a row can still be pressed', async () => {
+    const wide = Object.assign(new EventTarget(), { matches: true });
+    vi.stubGlobal('matchMedia', (query: string) =>
+      query === '(min-width: 1024px)' ? wide : Object.assign(new EventTarget(), { matches: false }),
+    );
+    const cross = (matches: boolean) =>
+      act(async () => {
+        wide.matches = matches;
+        wide.dispatchEvent(new Event('change'));
+      });
+    await act(async () =>
+      root.render(
+        <SessionProvider>
+          <Shell path="/home">room</Shell>
+        </SessionProvider>,
+      ),
+    );
+    await act(async () => input().focus());
+    await type('convert');
+    const laptopBox = input();
+    for (const matches of [false, true]) {
+      await cross(matches);
+      expect(input().closest('header')?.className).toBe(matches ? 'app-topbar-l' : 'app-topbar-p');
+      expect(input().value).toBe('convert');
+      expect(document.activeElement).toBe(input());
+      expect(rowTexts().some((text) => text?.includes('Trade > Convert'))).toBe(true);
+    }
+    expect(input(), 'the laptop bar drew a new box').not.toBe(laptopBox);
+    const row = Array.from(host.querySelectorAll<HTMLElement>('[role="option"]')).find((el) =>
+      el.textContent?.includes('Trade > Convert'),
+    )!;
+    await act(async () => row.click());
+    expect(window.location.pathname).toBe('/trade/convert');
+    expect(panel()).toBeNull();
   });
 });
 
