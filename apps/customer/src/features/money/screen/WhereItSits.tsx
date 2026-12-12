@@ -367,9 +367,9 @@ function Read({
           t={t}
         />
         {standing.totalUsd !== null ? (
-          <AllocationFold title={t('Allocation fold')}>
+          <Fold title={t('Allocation fold')} testId="assets-allocation-fold" panel>
             <WhereAllocation standing={standing} venueRows={venue.data?.rows ?? []} />
-          </AllocationFold>
+          </Fold>
         ) : null}
         <VenueSource
           status={status}
@@ -801,25 +801,16 @@ function SourcePanel({
   );
 }
 
-function AllocationFold({ title, children }: { title: string; children: ReactNode }) {
+function Fold({ title, testId, panel, children }: { title: string; testId?: string; panel?: boolean; children: ReactNode }) {
   const [open, setOpen] = useState(false);
   return (
     <details
-      className="app-panel app-moneyfold"
-      data-testid="assets-allocation-fold"
+      className={panel ? 'app-panel app-moneyfold' : 'app-moneyfold'}
+      data-testid={testId}
       onToggle={(event) => setOpen(event.currentTarget.open)}
     >
       <summary>{title}</summary>
       {open ? <div>{children}</div> : null}
-    </details>
-  );
-}
-
-function Fold({ title, testId, children }: { title: string; testId?: string; children: ReactNode }) {
-  return (
-    <details className="app-moneyfold" data-testid={testId}>
-      <summary>{title}</summary>
-      <div>{children}</div>
     </details>
   );
 }
