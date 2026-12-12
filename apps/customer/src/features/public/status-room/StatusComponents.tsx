@@ -132,14 +132,12 @@ export function StatusHero({
           <span className="app-balance__when">
             {none ? (
               copy.t('noneWhen')
-            ) : page.overall === 'no_data' ? (
-              copy.t('overall_no_data_body')
             ) : (
               <>
                 <span data-testid="status-asof">
                   {copy.t('pageAsOf')} {whenUtc(page.asOf)}
                 </span>{' '}
-                · {copy.t('fromLastReading')}
+                · {page.overall === 'no_data' ? copy.t('overall_no_data_body') : copy.t('fromLastReading')}
               </>
             )}
           </span>

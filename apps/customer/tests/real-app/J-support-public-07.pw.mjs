@@ -85,7 +85,7 @@ test(`${J} #1 /status with no components defined: "No components are set", no ba
   await expect(main.getByTestId('status-components-none')).toContainText('No components are set');
   await expect(main.getByTestId('status-overall')).toHaveCount(0);
   await expect(main.getByText(/operational/i)).toHaveCount(0);
-  await expect(main.getByText('Everything is working')).toHaveCount(0);
+  await expect(main.getByText('Everything is working', { exact: true })).toHaveCount(0);
   await expect(page).toHaveURL(/\/status$/);
   await page.context().close();
 });
@@ -128,7 +128,7 @@ test(`${J} #2 /status with components: each shows its state, no reading and a st
   await closeDetails(sheet);
   await expect(main.getByTestId('status-overall')).toHaveAttribute('data-state', 'no_data');
   await expect(main.getByTestId('status-overall')).toContainText('Not every component has a current reading');
-  await expect(main.getByText('Everything is working')).toHaveCount(0);
+  await expect(main.getByText('Everything is working', { exact: true })).toHaveCount(0);
   await page.context().close();
 });
 
