@@ -116,7 +116,7 @@ describe('UserVenueDoor: a cancel whose answer was lost while the venue still ho
   afterAll(async () => closeServer(venue.server));
 
   async function press(intent: VenueIntent, actionKey?: string) {
-    const prepared = await d.prepare(principal, { owner, signer, intent, ...(actionKey ? { actionKey } : {}) });
+    const prepared = await d.prepare(principal, { owner, signer, intent, removesStop: true, ...(actionKey ? { actionKey } : {}) });
     const sent = await d.submit(principal, prepared.actionKey, await sign(prepared.prepared));
     return { prepared, sent };
   }

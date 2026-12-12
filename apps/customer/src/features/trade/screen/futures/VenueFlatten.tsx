@@ -109,12 +109,16 @@ export function FlattenHold({
       const answer = key
         ? await run(
             { kind: 'cancel_order', symbol: leg.symbol, clientOrderKey: key },
-            { actionKey: flattenCancelKey(keys.cancel(key), flatDraft.current, tries), onSigned },
+            { actionKey: flattenCancelKey(keys.cancel(key), flatDraft.current, tries), onSigned, removesStop: true },
           )
         : (cancelsPerAction ?? 0) >= 1
           ? await run(
               { kind: 'cancel_orders', orders: [{ symbol: leg.symbol, venueClientOrderId: id }] },
-              { actionKey: keys.cancelBatch(owner, flattenCancelKey(`flatten-${id.slice(2)}`, flatDraft.current, tries)), onSigned },
+              {
+                actionKey: keys.cancelBatch(owner, flattenCancelKey(`flatten-${id.slice(2)}`, flatDraft.current, tries)),
+                onSigned,
+                removesStop: true,
+              },
             )
           : null;
       if (answer === null) return update(leg.id, { state: 'failed', reason: t('Flatten cancel not offered', { venue: venueName }), tries });

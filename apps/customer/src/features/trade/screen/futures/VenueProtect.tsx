@@ -484,7 +484,7 @@ function ProtectionItem({
       const answer = await venue.cancelProtection(p.id);
       setCancelled(answer.ok ? t('status_cancelled') : answer.message);
     } else if (p.actionKey) {
-      const answer = await run({ kind: 'cancel_order', symbol: p.symbol, clientOrderKey: p.actionKey });
+      const answer = await run({ kind: 'cancel_order', symbol: p.symbol, clientOrderKey: p.actionKey }, { removesStop: true });
       setCancelled(outcomeText(v, answer));
     }
     onDone();
