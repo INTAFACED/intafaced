@@ -3,12 +3,13 @@ import { Icon, Key, ToolsPage } from '@intafaced/ui/app';
 import { AppScope } from '../../../shared/app-system';
 import { AgentPage, type AgentSettingsPage } from './AgentPage';
 import { agentPageCopy } from './agent-page-copy';
+import { openedOnBuilder, opensOnBuilder } from './fresh-draft';
 import { OwnAgentPage, useOwnAgentTitle } from './own-agent';
 
 export function OwnAgentRoom({ id }: { id: string }) {
   const { t } = agentPageCopy.useCopy();
   const title = useOwnAgentTitle(id);
-  const [settings, setSettings] = useState<AgentSettingsPage | null>(null);
+  const [settings, setSettings] = useState<AgentSettingsPage | null>(() => (opensOnBuilder(id) ? 'Build' : null));
   return (
     <AppScope label={title}>
       <ToolsPage label={title}>
@@ -17,7 +18,13 @@ export function OwnAgentRoom({ id }: { id: string }) {
         ) : (
           <>
             <div className="app-agentback">
-              <Key variant="quiet" onClick={() => setSettings(null)}>
+              <Key
+                variant="quiet"
+                onClick={() => {
+                  openedOnBuilder(id);
+                  setSettings(null);
+                }}
+              >
                 <Icon name="back" small />
                 {t('allSettings', { name: title })}
               </Key>
