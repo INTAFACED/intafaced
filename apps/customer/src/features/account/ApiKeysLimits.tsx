@@ -8,8 +8,6 @@ import { useSession } from '../session';
 import { apiKeysCopy as copy } from './api-keys-copy';
 import { Failure } from './kit-parts';
 
-// The Limits panel the drawing puts beside the keys (#15489): what a live key may call, read live from svc-identity's
-// owner-set rate tiers. The venue's own order limits are not ours to state here: they are per market, on the desk.
 export function ApiKeysLimits() {
   const { t, requestedLocale } = copy.useCopy();
   const { api, userId } = useSession();

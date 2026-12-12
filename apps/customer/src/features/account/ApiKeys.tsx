@@ -147,8 +147,6 @@ function SandboxPanel() {
   );
 }
 
-// Connected apps, one tap away (#15489): the drawing draws the panel only for an account with an outside app, and this
-// platform gives none, so its honest empty statement sits in a sheet behind one row of the API version panel.
 function ConnectedAppsSheet({ onClose }: { onClose: () => void }) {
   const { t } = copy.useCopy();
   return (

@@ -76,7 +76,7 @@ export const TRPC = {
   'identity:developerKeys.calls': (input) => developerKeyCalls(input),
   'identity:listOrgs': () => ({ orgs: [] }),
   'identity:developer.apiVersion.get': () => ({ version: null, setAt: null }),
-  // TEST: the owner-set rate tiers and the sandbox address the API keys screen reads (#15489).
+  // TEST: the owner-set rate tiers and the sandbox address the API keys screen reads.
   'identity:apiRateTiers': () => ({
     asOf: '2026-10-20T12:00:00.000Z',
     tiers: [

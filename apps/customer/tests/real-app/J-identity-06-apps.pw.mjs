@@ -13,7 +13,7 @@ test(`J-identity-06 #6 Connected apps and API access lists both keys with prefix
     await page.goto('/uc/safe/api-keys');
     await expect(page.getByRole('heading', { name: 'API keys', level: 1 })).toBeVisible();
     await expect(page.getByText('You have no API keys.')).toBeVisible();
-    // Connected apps is one tap away (#15489, project-state decision PR #4839): its row opens a sheet holding the same words.
+    // Connected apps is one tap away: its row opens a sheet holding the same words.
     await page.getByRole('button', { name: 'Connected apps', exact: true }).click();
     const apps = page.getByRole('dialog', { name: 'Connected apps' });
     await expect(apps.getByRole('heading', { name: 'Connected apps' })).toBeVisible();
