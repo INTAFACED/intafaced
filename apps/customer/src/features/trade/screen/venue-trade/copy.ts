@@ -156,6 +156,7 @@ const messages = {
   'Most you could pay': 'Most you could pay',
   'Least you could get': 'Least you could get',
   Sent: 'Sent',
+  'After the fee': '{value} after the fee',
   'Your balance': 'Your balance',
   'Balance until answered': 'Unchanged until the venue answers',
   'Order not filled': 'Your order wasn’t filled',

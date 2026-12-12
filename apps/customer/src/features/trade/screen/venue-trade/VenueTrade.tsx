@@ -321,7 +321,7 @@ function Trading({
       testId="cvt-card"
       wallet={owner}
       title={shown.title}
-      test={status.test && shown.step === 'form'}
+      test={status.test}
       testWord={t('TEST')}
       step={shown.step}
       focusId={shown.focusId}

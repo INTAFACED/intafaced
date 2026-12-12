@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { Coin, Door, Icon, Key, PanelLink, Row, Rows, StatusWord } from '@intafaced/ui/app';
+import { Coin, Door, Icon, Key, PanelLink, Row, StatusWord } from '@intafaced/ui/app';
 import { marketName, num } from '../../../../data';
 import { formatAmount } from '../../../../shared/money';
 import { usePreferences } from '../../../../shared/preferences';
@@ -91,7 +91,12 @@ export function useReviewStep(trade: Trade, onWallet: () => void): StepParts {
           line: 'spend',
           testId: 'review-pay',
         },
-        { label: t('You get about'), value: get, line: 'get-about', testId: 'review-get' },
+        {
+          label: t('You get about'),
+          value: buying && net !== null ? t('After the fee', { value: get }) : get,
+          line: 'get-about',
+          testId: 'review-get',
+        },
         {
           label: t('Price'),
           value: t('Price per coin', { price: num.exactPrice(q.bestPrice.price), coin }),
@@ -111,7 +116,7 @@ export function useReviewStep(trade: Trade, onWallet: () => void): StepParts {
     <div className="app-stack" data-testid="cvt-review">
       <div className="app-box" data-testid="dlg-breakdown" data-quote-id={q.quoteId}>
         {converting ? null : (
-          <Rows>
+          <ul className="app-rows app-route">
             <li>
               <Row
                 lead={<Coin asset={base} />}
@@ -121,7 +126,7 @@ export function useReviewStep(trade: Trade, onWallet: () => void): StepParts {
                 note={<Grey>{t('per {coin}', { coin })}</Grey>}
               />
             </li>
-          </Rows>
+          </ul>
         )}
         <SheetLines lines={[...lines, { label: vt('Fresh until'), value: time(q.freshUntil, true), line: 'fresh-until' }]} />
       </div>
