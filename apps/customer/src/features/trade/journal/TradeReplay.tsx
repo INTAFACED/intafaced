@@ -153,6 +153,7 @@ function ReplayChart({ replay, plan }: { replay: Replay; plan: ReplayPlan }) {
         tickSize={replay.tickSize ?? barStep(plan.bars)}
         timeZone="UTC"
         labels={labels}
+        frame={plan.bars.length}
       >
         {(host) => <ReplayMarks host={host} plan={plan} drawn={drawn} shown={shown} />}
       </WorkbenchChart>
