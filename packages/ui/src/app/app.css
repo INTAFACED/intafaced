@@ -89,6 +89,7 @@
   --app-tabbar-h: 64px; /* the floating tab bar */
   --app-tabbar-inset: 12px; /* the tab bar's distance from the screen's sides and foot */
   --app-sheet-w: 480px; /* Move money on a laptop */
+  --app-sheet-tallest: 960px; /* a sheet with a keypad on a screen taller than a phone */
   --app-r-panel: 12px; /* a panel */
   --app-r-sheet: 16px; /* a sheet's top corners */
   --app-r-tile: 8px; /* a tile */
@@ -177,7 +178,6 @@
   --app-ring-chosen: inset 0 0 0 1.5px var(--app-text-1); /* a choice's ring, chosen */
   --app-ring-dot: 10px; /* a chosen choice's dot (parts-wayin.css .wi-pick .ring) */
   --app-code-box: 56px; /* one digit's box of a code (parts-wayin.css .code) */
-  --app-caret-h: 44px; /* the typed amount's caret */
   --app-done-check: 28px; /* the check inside the receipt's mark (parts-wayin.css) */
   --app-veil-light: color-mix(
     in srgb,

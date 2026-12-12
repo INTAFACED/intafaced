@@ -563,11 +563,11 @@
   background: var(--app-row-hover);
 }
 /* under a sheet, the sheet's key is the screen's one lime key */
-:is(.app-shell--sheet-open, .app-shell:has(.app-sheet)) .app-key--lime:not(.app-sheet .app-key--lime) {
+:is(.app-shell--sheet-open, .app-shell:has(.app-veil)) .app-key--lime:not(.app-sheet .app-key--lime) {
   background: var(--app-e2);
   color: var(--app-text-1);
 }
-:is(.app-shell--sheet-open, .app-shell:has(.app-sheet)) .app-tabbar {
+:is(.app-shell--sheet-open, .app-shell:has(.app-veil)) .app-tabbar {
   display: none;
 }
 
@@ -692,7 +692,7 @@
 .app-act--lime:hover .app-act__disc {
   background: var(--app-key-hover);
 }
-:is(.app-shell--sheet-open, .app-shell:has(.app-sheet)) .app-act--lime .app-act__disc {
+:is(.app-shell--sheet-open, .app-shell:has(.app-veil)) .app-act--lime .app-act__disc {
   background: var(--app-e2);
   color: var(--app-text-1);
 }
@@ -963,7 +963,7 @@
 }
 
 /* ── sheets: Move money, and its receipt ── */
-html:has(.app-sheet) {
+html:has(.app-veil) {
   overflow: hidden;
 }
 .app-veil {
@@ -1064,6 +1064,15 @@ html:has(.app-sheet) {
 }
 .app-seg button:hover {
   color: var(--app-text-1);
+}
+/* longer words take a second line, never the next tab's room */
+.app-veil + .app-sheet > .app-seg button {
+  block-size: auto;
+  min-block-size: var(--app-seg-h);
+  padding-inline: 0;
+  line-height: var(--app-lh-label);
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 .app-seg button[aria-selected='true'] {
   background: var(--app-e2);
@@ -1397,11 +1406,11 @@ html:has(.app-sheet) {
   }
   /* on a laptop the bar's Trade key is the screen's one lime key, so page actions go grey */
   .app-main .app-act--lime .app-act__disc,
-  .app-main .app-key--lime:not(.app-sheet .app-key--lime) {
+  .app-main .app-key--lime:not(.app-veil + .app-sheet .app-key--lime) {
     background: var(--app-e2);
     color: var(--app-text-1);
   }
-  .app-main .app-key--lime:not(.app-sheet .app-key--lime):hover {
+  .app-main .app-key--lime:not(.app-veil + .app-sheet .app-key--lime):hover {
     background: var(--app-raised-hover);
   }
   .app-sheet {

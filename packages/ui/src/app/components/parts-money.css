@@ -390,6 +390,9 @@
     inset-block-start: auto;
     max-block-size: calc(100% - var(--app-sp-6));
   }
+  .app-veil + .app-sheet:has(.app-pad, .app-receipt) {
+    inset-block-start: max(var(--app-sp-6), 100% - var(--app-sheet-tallest));
+  }
   .app-grid .app-stack--col {
     display: contents;
   }

@@ -7,6 +7,7 @@ import { chartOwnerValuesSchema } from '@intafaced/contracts/customer-screens-ch
 import { feeTierSchema } from '@intafaced/contracts/customer-public-fee-tier';
 import { publicFeeScheduleSchema } from '@intafaced/contracts/customer-public-fees';
 import { allowancesSchema } from '@intafaced/contracts/customer-more-agentallowance';
+import { venueWithdrawalTermsSchema } from '@intafaced/contracts/protocol-venue-account';
 import { tradingSessionStatusSchema } from '@intafaced/contracts/protocol-trading-session';
 import { ohlcvSchema, tickerSchema, tradeSchema } from '@intafaced/exchange-contract/schemas';
 import { accountBalancesSchema, orderSchema } from '@intafaced/exchange-contract/customer-reads';
@@ -58,6 +59,7 @@ const REST = {
   'venue/status': door.venueStatusSchema,
   'venue/tickers': door.venueTickersReadSchema,
   'venue/trades': door.venueTradesReadSchema,
+  'venue/withdrawal-terms': venueWithdrawalTermsSchema,
   'venue/vaults': asOf(z.array(door.venueVaultSchema)),
 };
 
@@ -115,6 +117,7 @@ describe('the demo world answers what the services answer', () => {
     const served = new Set(CONTRACT_PROCEDURES.filter((record) => record.transport === 'trpc').map(pathOf));
     const held = [
       ...Object.keys(RECORDING.trpc).map((key) => new URL(key.slice(4), 'http://x').pathname),
+      ...SEEDED_READS.filter((path) => !path.startsWith('/api/v1/')),
       ...Object.keys(fixtures.TRPC)
         .filter((key) => key.includes(':'))
         .map((key) => `/api/${key.replace(':', '/trpc/')}`),
@@ -129,7 +132,7 @@ describe('the demo world answers what the services answer', () => {
       ...Object.keys(RECORDING.calls.signedOut),
       ...Object.keys(RECORDING.calls.signedIn),
       ...Object.keys(fixtures.REST).map((path) => `GET /api/v1/${path.replace('*', 'BTC%2FUSDT')}`),
-      ...SEEDED_READS.map((path) => `GET ${path}`),
+      ...SEEDED_READS.filter((path) => path.startsWith('/api/v1/')).map((path) => `GET ${path}`),
     ].map((key) => key.slice(4));
     const wrong = [];
     for (const href of held)

@@ -14,12 +14,15 @@ export const DEMO_ROOMS = [
   { path: '/trade/spot/PURR-USDC', signedIn: true },
   { path: '/trade/futures', signedIn: true },
   { path: '/money', signedIn: true },
+  { path: '/money/move', signedIn: true },
   { path: '/uc/recharge', signedIn: true },
   { path: '/verification', signedIn: true },
   { path: '/trade/convert', signedIn: true },
   { path: '/fees', signedIn: true },
   { path: '/fees/my-tier', signedIn: true },
 ];
+
+const TYPED_AMOUNTS = { '/money/move': '500' };
 
 const DEMO_CHAIN_ID = demoAnswer('http://x/api/v1/venue/status', 'GET', null, { signedIn: true })?.json?.chainId ?? null;
 
@@ -67,6 +70,18 @@ export async function prepareDemoPage(page, { signedIn, node, refusal, onUnanswe
 
 export async function connectDemoWallet(page, { signedIn }) {
   if (!signedIn) return;
+  await connectWallet(page);
+  const amount = TYPED_AMOUNTS[new URL(page.url()).pathname];
+  if (!amount) return;
+  const entry = page.locator('[data-typed]');
+  const asked = await entry.waitFor({ state: 'visible', timeout: 10_000 }).then(
+    () => true,
+    () => false,
+  );
+  if (asked && (await entry.textContent()) === '0') await page.keyboard.type(amount);
+}
+
+async function connectWallet(page) {
   const connect = page.getByRole('button', { name: 'Connect TEST Wallet' }).first();
   const parts = page.getByTestId('perps-phone-tabs');
   const order = parts.getByRole('button', { name: 'Order', exact: true });
@@ -105,7 +120,8 @@ async function connectShown(page, connect) {
     for (let el = button.parentElement; el; el = el.parentElement) boxes.push([el, el.scrollTop, el.scrollLeft]);
     window.__demoScrolls = boxes;
   });
-  await connect.click();
+  if (await page.locator('.app-veil').count()) await connect.dispatchEvent('click');
+  else await connect.click();
   const sheet = page.getByRole('button', { name: 'Continue in wallet' });
   if (await sheet.isVisible({ timeout: 1500 }).catch(() => false)) await sheet.click();
   await page.mouse.move(-1, -1);

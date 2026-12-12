@@ -1,8 +1,10 @@
 import { privateKeyToAccount } from 'viem/accounts';
-import { demoWalletKey } from './seed.mjs';
+import { DEMO_DEPOSIT_ROUTE, DEMO_WALLET_USDC, demoWalletKey } from './seed.mjs';
 
 const DEMO_GAS_WEI = 420_000_000_000_000_000n;
 const DEMO_BLOCK = 98_765_432n;
+
+const BALANCE_OF = '0x70a08231';
 
 const hex = (v) => `0x${BigInt(v).toString(16)}`;
 const refused = (code, message) => ({ error: { code, message } });
@@ -27,7 +29,13 @@ export function demoChain(method, params = [], { chainId, now }) {
       return { result: hex(String(params[0]).toLowerCase() === owner ? DEMO_GAS_WEI : 0n) };
     case 'eth_gasPrice':
       return { result: hex(100_000_000n) };
+    case 'eth_estimateGas':
+      return { result: hex(55_000n) };
     case 'eth_call':
+      if (String(params[0]?.to).toLowerCase() === DEMO_DEPOSIT_ROUTE.token && String(params[0]?.data).startsWith(BALANCE_OF))
+        return {
+          result: `0x${(String(params[0].data).toLowerCase().endsWith(owner.slice(2)) ? DEMO_WALLET_USDC : 0n).toString(16).padStart(64, '0')}`,
+        };
       return refused(-32000, 'execution reverted');
     default:
       return refused(-32601, `The demo chain does not answer ${method}`);
