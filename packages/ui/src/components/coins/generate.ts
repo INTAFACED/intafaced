@@ -2,6 +2,8 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
 const ART_ID = '__art';
+const HEAVY_ART = 10_000;
+const UNITS = 1e10;
 
 type Manifest = { assets: Record<string, { file: string | null; gradients?: true }> };
 
@@ -36,6 +38,42 @@ export function withOwnGradients(svg: string, file: string): string {
   return out;
 }
 
+const shortest = (value: number) => String(Math.round(value * UNITS) / UNITS).replace(/^(-?)0\./, '$1.');
+
+function relativePath(d: string): string {
+  let [x, y, startX, startY] = [0, 0, 0, 0];
+  return [...d.matchAll(/([a-zA-Z])([^a-zA-Z]*)/g)]
+    .map(([, command = '', rest = '']) => {
+      const all = (rest.match(/-?(?:\d+\.?\d*|\.\d+)/g) ?? []).map(Number);
+      const size = { M: 2, L: 2, C: 6, H: 1, V: 1, Z: 0 }[command];
+      if (
+        size === undefined ||
+        (size === 0 ? all.length > 0 : all.length === 0 || all.length % size > 0) ||
+        (command === 'M' && all.length > 2)
+      )
+        throw new Error(`path command ${command}${rest} is not one this rewrites`);
+      if (command === 'Z') {
+        [x, y] = [startX, startY];
+        return 'z';
+      }
+      const out: number[] = [];
+      for (let i = 0; i < all.length; i += size) {
+        const point = all.slice(i, i + size);
+        const upright = command === 'V';
+        out.push(...point.map((v, n) => (command === 'M' ? v : v - (upright || n % 2 === 1 ? y : x))));
+        if (upright) y = point.at(-1) ?? y;
+        else if (command === 'H') x = point.at(-1) ?? x;
+        else [x = x, y = y] = point.slice(-2);
+      }
+      if (command === 'M') [startX, startY] = [x, y];
+      const numbers = out.map(shortest).reduce((text, n) => `${text}${text && !n.startsWith('-') ? ' ' : ''}${n}`, '');
+      return `${command === 'M' ? 'M' : command.toLowerCase()}${numbers}`;
+    })
+    .join('');
+}
+
+const lighter = (svg: string) => (svg.length < HEAVY_ART ? svg : svg.replace(/ d="([^"]*)"/g, (_, d: string) => ` d="${relativePath(d)}"`));
+
 function renderCoinArt(dir: string): string {
   const manifest = JSON.parse(readFileSync(`${dir}/manifest.json`, 'utf8')) as Manifest;
   const entries = (gradients: boolean) =>
@@ -43,7 +81,7 @@ function renderCoinArt(dir: string): string {
       .filter(([, a]) => a.file && (a.gradients ?? false) === gradients)
       .map(([asset, a]) => {
         const svg = readFileSync(`${dir}/${a.file}`, 'utf8').trim();
-        return `  ${asset}: ${JSON.stringify((gradients ? withOwnGradients : withoutFullClip)(svg, a.file!))},`;
+        return `  ${asset}: ${JSON.stringify(lighter((gradients ? withOwnGradients : withoutFullClip)(svg, a.file!)))},`;
       })
       .join('\n');
   return `/**
