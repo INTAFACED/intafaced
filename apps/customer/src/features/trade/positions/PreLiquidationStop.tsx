@@ -171,7 +171,7 @@ export function PreLiquidationStopPanel({
     try {
       const answer = await run(
         { kind: 'cancel_order', symbol: position.symbol, clientOrderKey: stop.protection.actionKey },
-        { venueId: on.id },
+        { venueId: on.id, removesStop: true },
       );
       const refused = refusalOf(answer, (r) => outcomeText(v, r));
       setSaid(refused ? { tone: 'refused', text: refused.message } : { tone: 'ok', text: t('plsRemoved', words) });

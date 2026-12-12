@@ -80,7 +80,7 @@ function OwnerRead({ owner, status, chainId, children }: { owner: string; status
   const standing = useStanding(
     owner,
     chainId,
-    { network: networkLabel(chainId).name, venue: status.venue.displayName, venueTest: status.test },
+    { network: networkLabel(chainId).name, venue: status.venue.displayName, venueTest: status.test, deposit: status.deposit ?? null },
     displayCurrency === 'BTC' ? 'BTC' : 'USD',
   );
   return <StandingContext.Provider value={{ status, owner, standing }}>{children}</StandingContext.Provider>;
@@ -99,7 +99,8 @@ export function useHomeStart(): { state: 'reading' | 'new' | 'known'; connect: b
   if (read?.standing) {
     const { standing, partner } = read.standing;
     const nothing = standing.parts.every(
-      (part) => (part.state === 'read' && part.rows.length === 0) || (part.id === 'partner' && noPartner(partner)),
+      (part) =>
+        (part.state === 'read' && part.rows.length === 0 && part.missing.length === 0) || (part.id === 'partner' && noPartner(partner)),
     );
     const waiting = standing.reading && standing.totalUsd === null;
     return { state: nothing ? 'new' : waiting ? 'reading' : 'known', connect: false };

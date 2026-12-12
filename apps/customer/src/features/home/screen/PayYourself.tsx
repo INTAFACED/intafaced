@@ -42,7 +42,9 @@ import {
 } from '@intafaced/contracts/bank-pay-yourself-procedures';
 import { type ProcedureOutput } from '@intafaced/contracts/procedure';
 import type { VenueWithdrawalAsset } from '@intafaced/contracts/trade-venue-door';
-import { localeDateTime, localeTime } from '@intafaced/i18n/display';
+import { localeDateTime } from '@intafaced/i18n/display';
+import { usePreferences } from '../../../shared/preferences';
+import { clockTime } from './clock';
 import { RefusalReference } from '../../../shared/refusal-reference';
 
 type T = ReturnType<typeof payYourselfCopy.useCopy>['t'];
@@ -50,8 +52,9 @@ const WEEKDAYS = ['monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'satur
 const READ_EVERY_MS = 2_000;
 
 function At({ iso }: { iso: string | null | undefined }) {
+  const { timeZone } = usePreferences();
   if (!iso) return null;
-  return <time dateTime={iso}>{localeTime(new Date(iso))}</time>;
+  return <time dateTime={iso}>{clockTime(Date.parse(iso), timeZone)}</time>;
 }
 
 interface Ask {
@@ -96,6 +99,7 @@ export default function PayYourself({
         : t('partWallet');
   const venueRows = venue.data?.rows ?? [];
   const parts = spendableFrom({ partner, venue, wallet: walletRead });
+  const someRead = parts.parts.some((part) => part.state === 'read');
   const s = summary.data;
   const realised = s && !('unread' in s.realised) ? s.realised : null;
   const shownAmount = amount ?? (realised && /[1-9]/.test(realised.amount) && !realised.amount.startsWith('-') ? realised.amount : '');
@@ -208,23 +212,21 @@ export default function PayYourself({
       <section aria-label={t('spendableTitle')} data-testid="spendable-now" className="lt-stack">
         <h2>{t('spendableTitle')}</h2>
         {parts.total !== null ? (
-          <>
-            <p data-testid="spendable-total">{t('spendableTotal', { amount: displayAmount(parts.total) })}</p>
-            {parts.notCounted.length > 0 ? (
-              <p className="lt-hint" data-testid="spendable-not-counted">
-                {t('spendableNotCounted', { names: parts.notCounted.map(partName).join(', ') })}
-              </p>
-            ) : null}
-          </>
+          <p data-testid="spendable-total">{t('spendableTotal', { amount: displayAmount(parts.total) })}</p>
         ) : (
           <div data-testid="spendable-no-total">
             {parts.parts.some((part) => part.state === 'reading') ? (
               <EmptyState title={t('partReading')} />
             ) : (
-              <EmptyState title={t('spendableNoTotalTitle')} body={t('spendableNoTotalBody')} />
+              <EmptyState title={t('spendableNoTotalTitle')} body={t(someRead ? 'spendableNoneReadHolds' : 'spendableNoTotalBody')} />
             )}
           </div>
         )}
+        {someRead && parts.notCounted.length > 0 ? (
+          <p className="lt-hint" data-testid="spendable-not-counted">
+            {t('spendableNotCounted', { names: parts.notCounted.map(partName).join(', ') })}
+          </p>
+        ) : null}
         <p className="lt-hint">{t('spendableNote')}</p>
         <ul>
           {parts.parts.map((part) => (
@@ -272,7 +274,7 @@ export default function PayYourself({
           <p>
             <strong data-locked-amount>{displayAmount(lockedInTrades(venueRows))} USD</strong>{' '}
             <span className="lt-hint">
-              {t('sourceVenue')}, {t('asOf')} <At iso={venue.data.asOf} />
+              {t('sourceLocked')}, {t('asOf')} <At iso={venue.data.asOf} />
             </span>
           </p>
         ) : (

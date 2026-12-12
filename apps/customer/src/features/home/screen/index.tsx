@@ -207,7 +207,7 @@ function StandingStrip({ hidden, onSpendable }: { hidden: boolean; onSpendable: 
     const part = standing.parts.find((p) => p.id === id);
     if (!part) return [];
     const word =
-      part.state === 'unread'
+      part.state === 'unread' || (part.rows.length === 0 && part.missing.length > 0)
         ? t('Not read')
         : part.state === 'reading'
           ? t('Reading')

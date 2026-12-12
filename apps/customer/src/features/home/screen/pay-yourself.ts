@@ -18,8 +18,10 @@ export interface Spendable {
   readonly notCounted: readonly SourceFigure['id'][];
 }
 
+const isSpendable = (asset: string): boolean => SPENDABLE_ASSETS.includes(asset);
+
 const sumOf = (rows: readonly { asset: string; amount: string }[]): string =>
-  formatAmount(rows.filter((r) => SPENDABLE_ASSETS.includes(r.asset)).reduce((sum, r) => sum + parseAmount(r.amount), 0n));
+  formatAmount(rows.filter((r) => isSpendable(r.asset)).reduce((sum, r) => sum + parseAmount(r.amount), 0n));
 
 export function sourceFigure(
   id: SourceFigure['id'],
@@ -32,11 +34,10 @@ export function sourceFigure(
 export function spendableNow(parts: readonly SourceFigure[]): Spendable {
   const shown = parts.filter((p) => p.state !== 'none');
   const read = shown.filter((p) => p.state === 'read');
-  const total =
-    read.length > 0 && !shown.some((p) => p.state === 'reading')
-      ? formatAmount(read.reduce((sum, p) => sum + parseAmount(p.amount ?? '0'), 0n))
-      : null;
-  return { parts: shown, total, notCounted: shown.filter((p) => p.state === 'unread').map((p) => p.id) };
+  const notCounted = shown.filter((p) => p.state === 'unread').map((p) => p.id);
+  const sum = read.reduce((all, p) => all + parseAmount(p.amount ?? '0'), 0n);
+  const known = read.length > 0 && !shown.some((p) => p.state === 'reading') && (sum > 0n || notCounted.length === 0);
+  return { parts: shown, total: known ? formatAmount(sum) : null, notCounted };
 }
 
 type AssetRows = readonly { asset: string; amount: string }[];
@@ -44,7 +45,9 @@ type AssetRows = readonly { asset: string; amount: string }[];
 export function spendableFrom(reads: {
   partner: { state: 'read'; asOf: string; rows: AssetRows } | { state: 'reading' | 'unread' | 'none' };
   venue: { data: { asOf: string; rows: readonly { asset: string; withdrawable: string }[] } | null; failure: unknown };
-  wallet: { data: { ok: true; asOf: string; rows: readonly { symbol: string; amount: string }[] } | { ok: false } | null };
+  wallet: {
+    data: { ok: true; asOf: string; rows: readonly { symbol: string; amount: string }[]; unread: readonly string[] } | { ok: false } | null;
+  };
 }): Spendable {
   const { partner, venue, wallet } = reads;
   return spendableNow([
@@ -59,7 +62,7 @@ export function spendableFrom(reads: {
       'wallet',
       !wallet.data
         ? { state: 'reading' }
-        : wallet.data.ok
+        : wallet.data.ok && !wallet.data.unread.some(isSpendable)
           ? { state: 'read', asOf: wallet.data.asOf, rows: wallet.data.rows.map((r) => ({ asset: r.symbol, amount: r.amount })) }
           : { state: 'unread' },
     ),
@@ -75,7 +78,7 @@ export function venueFigures(
 }
 
 export function lockedInTrades(rows: readonly { asset: string; locked: string }[]): string {
-  return formatAmount(rows.filter((r) => SPENDABLE_ASSETS.includes(r.asset)).reduce((sum, r) => sum + parseAmount(r.locked), 0n));
+  return formatAmount(rows.filter((r) => isSpendable(r.asset)).reduce((sum, r) => sum + parseAmount(r.locked), 0n));
 }
 
 export function payRefusal(amount: string, withdrawable: string, fee: string | null): 'amount' | 'above_withdrawable' | null {
