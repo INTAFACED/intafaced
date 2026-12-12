@@ -252,7 +252,7 @@ function OffersPanel({ pay, userId, arrival, first }: Props & { first: OfferPage
         </AppState>
         {filter.fiatAmount ? <PLine>{words.t('fiatAmountFloats')}</PLine> : null}
         <PLine>
-          {t(isTestBuild() ? 'openTest' : 'open')} <PostingLine />
+          {list.resource.status === 'ready' ? t(isTestBuild() ? 'openTest' : 'open') : null} <PostingLine />
         </PLine>
       </Panel>
       {open ? (
@@ -390,7 +390,7 @@ function OfferRows({
     return {
       offer,
       name,
-      record: recordOf(record, !laptop),
+      record: recordOf(record),
       mark: (
         <span className="app-avatar" aria-hidden="true">
           {initials(name)}

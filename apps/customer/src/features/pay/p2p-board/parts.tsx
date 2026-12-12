@@ -38,7 +38,7 @@ export function initials(name: string): string {
 export function usePersonRecord() {
   const board = boardCopy.useCopy();
   const depth = p2pDepth.useCopy();
-  return (record: Read, phone = false): string => {
+  return (record: Read): string => {
     if (!record) return '';
     if (!record.ok) return depth.t('traderRecordOff');
     const summary = makerSummary(record.data);
@@ -47,7 +47,7 @@ export function usePersonRecord() {
     const orders = depth.t(one ? 'traderOrdersOne' : 'traderOrdersMany', { n: num.count(summary.orders) });
     if (summary.kind === 'unfinished') return depth.t('traderRecordOpen', { orders });
     const rate = num.share(String(summary.completionRate));
-    if (phone || summary.releaseSecs === null) return board.t('recordShort', { orders, rate });
+    if (summary.releaseSecs === null) return board.t('recordShort', { orders, rate });
     const { unit, major, minor } = splitDuration(summary.releaseSecs);
     const time =
       unit === 'seconds'
@@ -55,7 +55,7 @@ export function usePersonRecord() {
         : unit === 'minutes'
           ? depth.t('durMinutes', { m: major })
           : depth.t('durHours', { h: major, m: minor ?? 0 });
-    return board.t('record', { orders, rate, time });
+    return board.t('record', { orders, rate, time: time.replaceAll(' ', '\u00a0') });
   };
 }
 

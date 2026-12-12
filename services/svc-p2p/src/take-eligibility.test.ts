@@ -112,8 +112,7 @@ describe('svc-p2p take eligibility (P-trade-orders-02)', () => {
     return createTakeGate({ contact: reader });
   }
 
-  function caller(takeGate: TakeGate | undefined, options: { tier?: Principal['tier']; kid?: string; region?: string } = {}) {
-    const region = options.region ?? 'DE';
+  function caller(takeGate: TakeGate | undefined, options: { tier?: Principal['tier']; kid?: string } = {}) {
     vi.stubEnv('INTAFACED_SANCTIONS_REGIONS', 'none');
     vi.stubEnv('INTAFACED_SANCTIONS_LIST_SOURCE', 'test-fixture:p2p-eligibility');
     vi.stubEnv('INTAFACED_SCREENING_FAIL_CLOSED', 'false');
@@ -133,8 +132,8 @@ describe('svc-p2p take eligibility (P-trade-orders-02)', () => {
       edge({
         headers: {
           'x-intafaced-principal': raw,
-          'x-intafaced-principal-sig': signPrincipalHeader(raw, SECRET, region),
-          'x-intafaced-region': region,
+          'x-intafaced-principal-sig': signPrincipalHeader(raw, SECRET, 'DE'),
+          'x-intafaced-region': 'DE',
         },
         id: 'req-eligibility',
       }),
@@ -161,25 +160,6 @@ describe('svc-p2p take eligibility (P-trade-orders-02)', () => {
       ['jurisdiction', 'met', 'region.allowed', null],
       ['deposit', 'met', 'deposit.none_for_takers', null],
     ]);
-  });
-
-  // Catches: the board refusing a person cleared to trade but not verified, or its looser read gate reaching an order or a blocked region; the gate is a runtime check by name, so no type ties a read or a write to the right one.
-  it('opens the board to a person cleared for trading only, keeps the order gate, and keeps the region block', async () => {
-    const offer = await sellOffer();
-    const { reader } = contact(true);
-    const cleared = caller(gate(reader), { tier: 'none' });
-    expect((await cleared.offers.page({ limit: 50 })).offers.map((row) => row.id)).toEqual([offer.id]);
-    expect((await cleared.offers.get({ offerId: offer.id })).id).toBe(offer.id);
-    expect((await cleared.trades.page({ limit: 50 })).trades).toEqual([]);
-    await expect(take(cleared, offer.id)).rejects.toMatchObject({
-      code: 'FORBIDDEN',
-      cause: expect.objectContaining({ code: 'denied.kyc_required' }),
-    });
-    await nothingReserved(offer.id);
-    await expect(caller(gate(reader), { tier: 'none', region: 'KP' }).offers.page({ limit: 50 })).rejects.toMatchObject({
-      code: 'FORBIDDEN',
-      cause: expect.objectContaining({ code: 'denied.region_blocked' }),
-    });
   });
 
   it('refuses a take without a confirmed email as p2p.contact_required, and nothing is reserved', async () => {

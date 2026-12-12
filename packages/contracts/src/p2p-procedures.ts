@@ -7,7 +7,6 @@ import { unsignedAmountSchema } from './wire-amount.js';
 
 const base = { service: 'svc-p2p', module: 'p2p', transport: 'trpc' } as const;
 const READ = { caller: 'scope', scope: 'p2p:read', module: 'p2p' } as const;
-const BOARD_READ = { caller: 'scope', scope: 'p2p:read', check: 'boardRegion' } as const;
 const WRITE = { caller: 'scope', scope: 'p2p:write', module: 'p2p' } as const;
 
 const refuse = (codes: Readonly<Record<string, RefusalStatus>> = {}): Refusals => Object.freeze({ ...codes });
@@ -546,7 +545,7 @@ export const P2P_REPUTATION_GET = defineProcedure({
   name: 'p2p.reputation.get',
   kind: 'query',
   path: 'reputation.get',
-  access: BOARD_READ,
+  access: READ,
   refusals: refuse({
     'p2p.blocked': 'FORBIDDEN',
     'p2p.user_not_found': 'NOT_FOUND',
@@ -1300,7 +1299,7 @@ export const P2P_TRADES_CONTRACT_ESCROW = defineProcedure({
   name: 'p2p.trades.contractEscrow',
   kind: 'query',
   path: 'trades.contractEscrow',
-  access: BOARD_READ,
+  access: READ,
   refusals: refuse(REFUSALS_CONTRACT_ESCROW),
   input: z.object({ asset: z.string().min(1).max(32) }),
   output: z.object({
@@ -1534,7 +1533,7 @@ export const P2P_TRADES_PAGE = defineProcedure({
   name: 'p2p.trades.page',
   kind: 'query',
   path: 'trades.page',
-  access: BOARD_READ,
+  access: READ,
   refusals: refuse(REFUSALS_PAGE),
   input: z.object({
     limit: z.number().int().min(1).max(200).optional(),
@@ -1649,7 +1648,7 @@ export const P2P_TRADES_EXPORT = defineProcedure({
   name: 'p2p.trades.export',
   kind: 'query',
   path: 'trades.export',
-  access: BOARD_READ,
+  access: READ,
   refusals: refuse(REFUSALS_EXPORT),
   input: z.object({ from: z.string().min(1), to: z.string().min(1), format: z.enum(EXPORT_FORMATS).optional() }),
   output: z.object({
@@ -1993,7 +1992,7 @@ export const P2P_OFFERS_PAGE = defineProcedure({
   name: 'p2p.offers.page',
   kind: 'query',
   path: 'offers.page',
-  access: BOARD_READ,
+  access: READ,
   refusals: refuse({ ...LIST_LIMIT, 'p2p.offer_cursor_invalid': 'BAD_REQUEST' }),
   input: z.object({ ...offerBoardShape, cursor: z.string().max(500).nullable().optional() }).optional(),
   output: z.object({ offers: z.array(P2P_OFFER), nextCursor: z.string().nullable() }),
@@ -2014,7 +2013,7 @@ export const P2P_OFFERS_GET = defineProcedure({
   name: 'p2p.offers.get',
   kind: 'query',
   path: 'offers.get',
-  access: BOARD_READ,
+  access: READ,
   refusals: refuse({
     ...OFFER_NOT_FOUND,
     'p2p.offer_private': 'NOT_FOUND',
@@ -2382,7 +2381,7 @@ export const P2P_INSTRUMENTS_METHODS_LIST = defineProcedure({
   name: 'p2p.instruments.methods.list',
   kind: 'query',
   path: 'instruments.methods.list',
-  access: BOARD_READ,
+  access: READ,
   refusals: refuse({
     'p2p.method_schema_list_limit_unset': 'PRECONDITION_FAILED',
     'p2p.instrument_country_invalid': 'BAD_REQUEST',
