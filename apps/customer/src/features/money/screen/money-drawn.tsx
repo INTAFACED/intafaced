@@ -390,9 +390,7 @@ export function TradingAccount({
                         ? t('Positions')
                         : positions.length === 0
                           ? t('Positions none')
-                          : positions.length === 1
-                            ? t('Position open')
-                            : t('Positions open', { n: String(positions.length) })
+                          : t('Positions open', { count: positions.length })
                     }
                     trailing={<span className="app-door">{t('Open the desk')}</span>}
                     href={desk}
