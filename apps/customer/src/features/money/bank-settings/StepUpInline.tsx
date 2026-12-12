@@ -1,16 +1,9 @@
 import { Button, Field } from '@intafaced/ui/lit';
-import type { StepUpBegin } from '../../account';
-import { useStepUpConfirm, type StepUpWords } from '../StepUpConfirm';
+import { useStepUpConfirm, type StepUpPartProps } from '../StepUpConfirm';
 import { withdrawStepUpCopy } from '../withdraw-step-up-copy';
 import { Loading } from './parts';
 
-type StepUpInlineProps = { request: () => StepUpBegin; disabled: boolean } & (
-  | { needsFactor: true; words: Omit<StepUpWords, 'sendWithout'>; onApproved: (stepUpApprovalId: string) => void }
-  | { needsFactor?: false; words: StepUpWords; onApproved: (stepUpApprovalId: string | null) => void }
-);
-
-export function StepUpInline(props: StepUpInlineProps) {
-  const { request, words, disabled, onApproved } = props;
+export function StepUpInline({ request, words, disabled, onApproved }: StepUpPartProps) {
   const { t } = withdrawStepUpCopy.useCopy();
   const { factors: status, code, setCode, busy, problem, confirm, withCode } = useStepUpConfirm({ request, words, disabled, onApproved });
   if (status.status === 'loading') return <Loading label={t('checking')} />;
@@ -19,14 +12,7 @@ export function StepUpInline(props: StepUpInlineProps) {
     <section aria-label={t('title')} data-testid="step-up-confirm">
       <h3>{t('title')}</h3>
       {none ? (
-        <>
-          <p className="lt-hint">{words.noFactor}</p>
-          {props.needsFactor ? null : (
-            <Button tone="primary" disabled={disabled} onClick={() => props.onApproved(null)}>
-              {props.words.sendWithout}
-            </Button>
-          )}
-        </>
+        <p className="lt-hint">{words.noFactor}</p>
       ) : (
         <>
           <p className="lt-hint">{words.why}</p>

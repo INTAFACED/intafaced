@@ -110,7 +110,6 @@ export function GridWithdraw({ bot, api, onDone }: { bot: GridBot; api: RoomApi;
                 </Button>
               ) : (
                 <StepUpConfirm
-                  needsFactor
                   request={() => ({
                     scope: 'trade.step_up.bots.grid.withdrawProfit',
                     purpose: 'bots.grid.withdrawProfit',

@@ -126,7 +126,6 @@ export function FreezeAccount() {
         {liftFailure && <LiftRefusal failure={liftFailure} />}
         {confirming ? (
           <StepUpInline
-            needsFactor
             request={() => ({
               scope: 'identity.step_up.self_freeze_lift',
               purpose: 'account.selfFreeze.lift',

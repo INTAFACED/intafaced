@@ -413,7 +413,6 @@ export function VenueFollowWizard({
           </section>
           {asking ? (
             <StepUpConfirm
-              needsFactor
               request={() => createStepUp(ask())}
               words={{
                 why: t('Confirm it’s you to open the agent account for this follow and move {amount} {asset} into it.', {

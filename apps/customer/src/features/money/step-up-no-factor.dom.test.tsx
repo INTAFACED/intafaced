@@ -3,7 +3,7 @@ import { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { expect, it, vi } from 'vitest';
 
-vi.mock('../../../session/session', async (original) => {
+vi.mock('../session/session', async (original) => {
   const api = {
     canWrite: () => true,
     call: async (record: { name: string }) =>
@@ -15,10 +15,11 @@ vi.mock('../../../session/session', async (original) => {
   return { ...(await original<object>()), useSession: () => session as never, useApi: () => api as never };
 });
 
-import { GridWithdraw } from './GridWithdraw';
+import { GridWithdraw } from '../trade/screen/copybots/GridWithdraw';
+import { CardDetailsReveal } from './cards-room/CardSecrets';
 
-// Catches: a grid profit withdrawal offering a person with no second factor a key that sends it with no approval, which svc-trade’s grid step-up always refuses.
-it('a grid profit withdrawal with no second factor offers only adding a passkey and sends nothing', async () => {
+// Catches: a confirmation offering a person with no second factor a key that goes on with no approval, which the server always refuses (grid profit withdrawal #15469, card details #15475); no type or other test sees which keys the two real confirmation parts draw.
+it('with no second factor, a grid profit withdrawal offers only adding a passkey, card details offer no way on, and nothing is sent', async () => {
   vi.useFakeTimers({ toFake: ['Date'] });
   vi.setSystemTime(Date.parse('2026-12-13T00:00:00.000Z'));
   (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -41,9 +42,15 @@ it('a grid profit withdrawal with no second factor offers only adding a passkey 
     input.dispatchEvent(new Event('input', { bubbles: true }));
   });
   await press(/^Continue$/);
-  const keys = [...document.querySelectorAll('[data-testid="step-up-confirm"] button')].map((each) => each.textContent);
-  expect(keys).toEqual(['Add passkey']);
+  const keys = () => [...document.querySelectorAll('[data-testid="step-up-confirm"] button')].map((each) => each.textContent);
+  expect(keys()).toEqual(['Add passkey']);
   expect(gridWithdraw).not.toHaveBeenCalled();
+
+  const offered = { details: true, pin: true, wallet: true, test: true, walletNotOffered: false };
+  await act(async () => root.render(<CardDetailsReveal card={{ id: 'card-test-1', status: 'active' } as never} offered={offered} />));
+  await press(/^Show card number and security code$/);
+  expect(document.querySelector('[data-testid="step-up-confirm"]')?.textContent).toContain('Add one in Security first.');
+  expect(keys()).toEqual([]);
   act(() => root.unmount());
   vi.useRealTimers();
 });

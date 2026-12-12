@@ -385,7 +385,6 @@ function CreateAccount({ terms, reload }: { terms: AgentTerms; reload: () => voi
         <>
           <PermissionReach permission={terms.agentPermission ?? null} />
           <StepUpConfirm
-            needsFactor
             request={() => createStepUp(ask)}
             words={stepUpWords(t, 'stepUpWhy')}
             disabled={busy !== null}
@@ -505,7 +504,6 @@ function ConnectAssistant({ open, keys, reload }: { open: AgentAccount[]; keys: 
         <p className="lt-muted">{t('connectNeedsAccount')}</p>
       ) : pending ? (
         <StepUpConfirm
-          needsFactor
           request={() => connectStepUp(pending.made.record.id, pending.account.accountId)}
           words={stepUpWords(t, 'connectStepUpWhy')}
           disabled={busy}

@@ -162,7 +162,6 @@ function FollowActions({
         <Dialog title={t('Confirm it’s you')} closeLabel={t('Close')} onClose={() => setConfirmingFlatten(null)}>
           <p className="lt-hint">{t('Your copied positions are closed at the market price, then the follow ends.')}</p>
           <StepUpConfirm
-            needsFactor
             request={() => ({
               scope: 'trade.step_up.copy.flatten',
               purpose: 'copy.flatten',
