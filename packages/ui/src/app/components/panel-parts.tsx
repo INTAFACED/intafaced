@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { Icon } from './icon.js';
+import { Icon, type IconName } from './icon.js';
 
 export function PFoot({
   children,
@@ -25,11 +25,24 @@ export function PLine({ children, top = false, ruled = false }: { children: Reac
   return <p className={cls}>{children}</p>;
 }
 
-export function PanelLink({ children, href, onPress }: { children: ReactNode; href?: string; onPress?: () => void }) {
+export function PanelLink({
+  children,
+  href,
+  onPress,
+  icon,
+  chevron = true,
+}: {
+  children: ReactNode;
+  href?: string;
+  onPress?: () => void;
+  icon?: IconName;
+  chevron?: boolean;
+}) {
   const inside = (
     <>
+      {icon !== undefined && <Icon name={icon} small />}
       {children}
-      <Icon name="chev" small />
+      {chevron && <Icon name="chev" small />}
     </>
   );
   return href ? (

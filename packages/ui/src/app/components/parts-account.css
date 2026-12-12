@@ -288,3 +288,9 @@
 .app-keys__table td.app-keys__wrap [data-cell='can-do'] {
   white-space: nowrap;
 }
+
+/* the post-quantum account's figures: their labels wrap onto two lines, as drawn, rather than run past the panel */
+[data-pq-money] .app-figs dt {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}

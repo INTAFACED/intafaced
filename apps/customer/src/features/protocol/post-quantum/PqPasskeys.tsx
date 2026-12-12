@@ -88,7 +88,6 @@ export function PqPasskeys(props: {
           value={gone ? undefined : <StatusWord tone="done">{t('active')}</StatusWord>}
           label={which === 'main' ? t('main') : t('backup')}
           onPress={() => setOpen(which)}
-          chevron
         />
       </li>
     );

@@ -191,9 +191,7 @@ export function PqMoneyIn(props: {
             {
               label: t('openingFee'),
               value: opening ? (
-                <span data-pq-opening-fee>
-                  {num.cents(opening)} <span className="app-label">USDC</span>
-                </span>
+                <span data-pq-opening-fee>{num.cents(opening)}</span>
               ) : (
                 <span className="app-label">{t('openingFeeNone')}</span>
               ),

@@ -1,5 +1,5 @@
 import { useMemo, useState, type ReactNode } from 'react';
-import { Icon, Key, Panel, PLine, Row, Rows, Sheet, Skel, type IconName } from '@intafaced/ui/app';
+import { Icon, Panel, PanelLink, PLine, Row, Rows, Sheet, Skel, type IconName } from '@intafaced/ui/app';
 import { MINUS, PLUS } from '../../../data';
 import type { ProtocolPqAccount } from '@intafaced/contracts/protocol-pq-account';
 import type { ApiClient } from '../../../shared/api';
@@ -107,9 +107,9 @@ export function PqActivity(props: { api: ApiClient; userId: string; account: Pro
         title={t('activityTitle')}
         action={
           lines.length > 0 ? (
-            <Key variant="quiet" onClick={() => setAll(true)}>
+            <PanelLink chevron={false} onPress={() => setAll(true)}>
               {t('activityAll')}
-            </Key>
+            </PanelLink>
           ) : undefined
         }
       >

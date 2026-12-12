@@ -1,5 +1,5 @@
 import { useMemo, useState, type ReactNode } from 'react';
-import { Door, Icon, Key, Panel, PLine, Row, Rows, Sheet, Skel, StatusWord, TextField } from '@intafaced/ui/app';
+import { Icon, Panel, PanelLink, PLine, Row, Rows, Sheet, Skel, StatusWord, TextField } from '@intafaced/ui/app';
 import type { Refusal } from '@intafaced/ui/lit/templates';
 import type { ProtocolPqAccount, ProtocolPqWithdrawalAddresses } from '@intafaced/contracts/protocol-pq-account';
 import { leaveTo, navigate } from '../../../app/location';
@@ -92,10 +92,9 @@ export function PqAddresses(props: {
       <Panel
         title={t('addressesTitle')}
         action={
-          <Key variant="quiet" onClick={onAdd}>
-            <Icon name="plus" small />
+          <PanelLink icon="plus" chevron={false} onPress={onAdd}>
             {t('addAnAddress')}
-          </Key>
+          </PanelLink>
         }
       >
         {busy === 'approving' ? (
@@ -145,9 +144,9 @@ export function PqAddresses(props: {
                     }
                     trailing={
                       waiting ? (
-                        <Door disabled={busy !== null} onPress={() => void ask('cancel', address)}>
+                        <PanelLink chevron={false} onPress={busy !== null ? undefined : () => void ask('cancel', address)}>
                           {t('cancelAddress')}
-                        </Door>
+                        </PanelLink>
                       ) : undefined
                     }
                   />

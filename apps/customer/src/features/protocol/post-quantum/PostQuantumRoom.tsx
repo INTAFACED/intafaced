@@ -340,7 +340,6 @@ export function PostQuantumRoom() {
                           value={<StatusWord tone="plain">{t('notAdded')}</StatusWord>}
                           label={t(which)}
                           onPress={() => open('about')}
-                          chevron
                         />
                       </li>
                     ))}

@@ -112,7 +112,7 @@ describe('Post-quantum account (/uc/safe/post-quantum)', () => {
     expect(words(`[data-pq-departure="${WAITED}"] [data-pq-send-fee]`)).toBe('TEST 1 USDC');
     expect(words('[data-pq-rule-left]')).toBe('30.00 left');
     expect(host.querySelector('[data-pq-money] .app-figs')?.textContent).toContain('No trading key yet');
-    expect(words(`[data-pq-withdrawal-address="${WAITING}"] button`)).toBe('Cancel this address');
+    expect(words(`[data-pq-withdrawal-address="${WAITING}"] button`)).toBe('Cancel');
     expect(host.querySelector('[role="dialog"]')).toBeNull();
 
     await press('Withdraw');

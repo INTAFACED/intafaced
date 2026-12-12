@@ -411,7 +411,7 @@ test(`${J} #5 adds their second TEST address as a withdrawal address: usable onl
   await stepPicture(page);
 
   // Cancelled before its wait is over: gone from the room and from the account.
-  await entry.getByRole('button', { name: 'Cancel this address', exact: true }).click();
+  await entry.getByRole('button', { name: 'Cancel', exact: true }).click();
   await approveOnSigningPage('Cancel a withdrawal address', second);
   // The room's list read again after the account's cancel (an empty list says so; a list still loading shows nothing).
   await expect(addresses.getByText('No withdrawal addresses yet.', { exact: true })).toBeVisible({ timeout: 60_000 });
@@ -427,11 +427,11 @@ test(`${J} #5 adds their second TEST address as a withdrawal address: usable onl
   // Read in one look, so the minute ending between two reads can't split them: Cancel is there exactly while it waits.
   const shown = await entry.evaluate((el) => ({
     status: el.querySelector('[data-pq-address-status]')?.textContent,
-    cancel: [...el.querySelectorAll('button')].some((b) => b.textContent === 'Cancel this address'),
+    cancel: [...el.querySelectorAll('button')].some((b) => b.textContent === 'Cancel'),
   }));
   expect(shown.cancel).toBe(shown.status === 'Waiting');
-  await expect(entry.locator('[data-pq-address-status]')).toHaveText('Usable', { timeout: 120_000 });
-  await expect(entry.getByRole('button', { name: 'Cancel this address', exact: true })).toHaveCount(0);
+  await expect(entry.locator('[data-pq-address-status]')).toHaveText('Ready', { timeout: 120_000 });
+  await expect(entry.getByRole('button', { name: 'Cancel', exact: true })).toHaveCount(0);
 
   // INTAFACED signed nothing and moved nothing: the ledger posted nothing.
   expect(await ledgerView(who)).toEqual(ledger);
