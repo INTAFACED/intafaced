@@ -145,7 +145,7 @@
 }
 .hm-started-head h2 {
   margin: 0;
-  flex: 1;
+  margin-inline-end: auto;
   font-size: var(--app-t-label);
   font-weight: var(--app-w-body);
   color: var(--app-text-1);
@@ -178,7 +178,7 @@
 }
 .hm-started-list .lt-lines {
   display: grid;
-  flex: 1;
+  margin-inline-end: auto;
   min-inline-size: 0;
 }
 .hm-started-list .lt-hint {

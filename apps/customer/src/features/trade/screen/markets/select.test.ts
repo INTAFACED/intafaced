@@ -57,8 +57,9 @@ const tickers = {
   'BTC-USDC': ticker('BTC-USDC', '67800.00', '0.0270', '1000'),
 };
 
-describe("the favourites Home's watchlist held, on the markets list Home's All markets opens (#12748; project-state decision PR #4818)", () => {
-  it('keeps a favourite perpetual, and only the favourites', () => {
+describe("the favourites Home's watchlist held, now in the markets list Home's All markets opens (#12748; project-state decision PR #4839)", () => {
+  // Catches: a starred perpetual dropped from Favourites, as when the list was cut to spot markets. Both are valid entries, so types and lint miss it.
+  it('keeps a favourite perpetual on the watchlist', () => {
     const perp = { maxLeverage: '25', funding1h: null, openInterest: null };
     const entries = [
       ...entriesFor([market('PURR', 'USDC')], undefined),

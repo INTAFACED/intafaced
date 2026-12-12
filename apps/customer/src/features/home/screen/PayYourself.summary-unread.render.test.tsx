@@ -60,6 +60,7 @@ describe('Pay yourself when its summary could not be read', () => {
     expect(unread!.querySelector('[data-testid="refusal-reference"] code')?.textContent).toBe('bank.unavailable');
   });
 
+  // Catches: an unverified person shown "denied.kyc_required" and no way on, when the bank refuses the read. The refusal is a valid string, so types and lint miss it.
   it('asks an unverified person to verify, and shows no raw code (#15317)', async () => {
     failure.now = { reason: 'forbidden', code: 'denied.kyc_required' };
     await act(async () =>

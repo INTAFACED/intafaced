@@ -80,7 +80,7 @@ const tradeLinks = () => [
   ...new Set([...renderToString(<Home />).matchAll(/href="(\/(?:coin|trade\/futures)\/[^"]+)"/g)].map((match) => match[1])),
 ];
 
-describe("Home's What's moving with the venue on, in place of Popular and the watchlist (#12748, #15317; project-state decision PR #4818)", () => {
+describe("Home's What's moving, the drawn list in place of Popular, with the venue on (intafaced issues 12748 and 15317; project-state decision PR #4839)", () => {
   beforeEach(() => {
     shown.catalogue = {
       source: 'venue',
@@ -103,7 +103,7 @@ describe("Home's What's moving with the venue on, in place of Popular and the wa
     expect(tradeLinks()).toEqual(['/trade/futures/BTC-PERP', '/coin/PURR']);
   });
 
-  it('lists the busiest open markets when nothing has risen', () => {
+  it('lists the busiest open markets, perpetuals included, each once and opening where it trades, when nothing has risen', () => {
     const { tickers } = shown.catalogue as { tickers: { data: Record<string, TickerRow> } };
     for (const row of Object.values(tickers.data)) row.changePct24h = '0';
     expect(tradeLinks()).toEqual(['/trade/futures/BTC-PERP', '/trade/futures/ETH-PERP', '/coin/PURR', '/trade/futures/PURR-PERP']);
@@ -125,7 +125,7 @@ describe("Home's boot frame (intafaced issue 12858)", () => {
     const columns = (html: string) => [...html.matchAll(/class="(app-c\d+[^"]*)"/g)].map((match) => match[1]);
     expect(home).toMatch(scope);
     expect(frame).toMatch(scope);
-    expect(columns(home).some((name) => name?.startsWith('app-c8'))).toBe(true);
+    expect(columns(home)).toContain('app-c8 app-stack app-stack--col');
     expect(columns(frame)).toEqual(columns(home));
   });
 });

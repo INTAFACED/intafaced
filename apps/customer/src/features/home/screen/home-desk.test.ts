@@ -4,9 +4,9 @@ import { orderedPanels } from './tiles';
 
 const read = (file: string) => readFileSync(new URL(file, import.meta.url), 'utf8');
 
-describe('Simple Home keeps the desk only', () => {
+describe('Home keeps its panels to their content, its columns balanced and Spendable now readable, on the styles the drawn Home uses in place of the old desk sheet (project-state decision PR #4839)', () => {
   it('aligns desk panels to their content and keeps the chart height capped', () => {
-    const css = read('./command.css').replace(/\.hm-started[^{]*\{[^}]*\}/g, '');
+    const css = read('./command.css');
     expect(css).not.toMatch(/align-items:\s*stretch/);
     expect(css).not.toMatch(/flex:\s*1\b/);
     const kit = read('../../../../../../packages/ui/src/app/components/parts.css');
@@ -15,7 +15,7 @@ describe('Simple Home keeps the desk only', () => {
     expect([...tokens.matchAll(/--app-chart-h:\s*([^;]+);/g)].map((m) => m[1])).toEqual([expect.stringMatching(/^\d+px$/)]);
   });
 
-  it('each column stacks by itself: the balance then Positions, beside the actions, markets and Recent activity (#15317; project-state decision PR #4820)', () => {
+  it('each column stacks by itself: the balance then Positions, beside the actions, markets and Recent activity (#15317)', () => {
     const screen = read('./index.tsx');
     const main = screen.slice(screen.indexOf('<Col span={8} stack="col">'));
     expect(main.slice(0, main.indexOf('</Col>'))).toMatch(/\{hero\}[\s\S]*<OpenPositions/);

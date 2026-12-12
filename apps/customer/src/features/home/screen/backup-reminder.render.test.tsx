@@ -41,7 +41,7 @@ it('says nothing to a person with no INTAFACED wallet', async () => {
   world.fills = [{}];
   expect(await shown()).toBeNull();
 });
-it('after the first trade it opens the wallet room, and opening it puts it away, as Later did (project-state decision PR #4818)', async () => {
+it('after the first trade it opens the wallet room, and opening it puts it away, as Later did (project-state decision PR #4839)', async () => {
   world.fills = [{}];
   expect((await shown())?.querySelector('a')?.getAttribute('href')).toBe('/wallet/embedded');
   await act(async () => host.querySelector('a')!.click());
