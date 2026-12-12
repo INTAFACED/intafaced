@@ -886,7 +886,7 @@ test(`${J} #4 opens an entry on the launch model: both legs of a venue fill, and
   // the coin's page.
   await entryRow.getByRole('button', { name: `Bought ${base}`, exact: true }).click();
   const panel = page.getByTestId('money-entry');
-  const exact = (value, asset) => `${/^USD/.test(asset) ? dollars(value) : shown(value)} ${asset}`;
+  const exact = (value, asset) => `${asset.startsWith('USD') ? dollars(value) : shown(value)} ${asset}`;
   const spent = before.fills.reduce((sum, f) => sum + (units(f.price) * units(f.amount) + SCALE - 1n) / SCALE, 0n);
   const setAside = decimal((units(before.order.price) * units(before.order.amount) + SCALE - 1n) / SCALE);
   await expect(panel.getByRole('heading', { name: `Bought ${base}`, exact: true })).toBeVisible();

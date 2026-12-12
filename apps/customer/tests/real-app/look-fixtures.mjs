@@ -59,6 +59,26 @@ export const session = (now) => ({
   expiresAt: new Date(now + 30 * 86_400_000).toISOString(),
 });
 
+/** TEST: how each kind of line counts in the year's tax groups, as svc-bank publishes them on a test stack. */
+const taxEffects = {
+  deposit: 'neutral',
+  welcome_funds: 'income',
+  transfer_in: 'neutral',
+  transfer_out: 'neutral',
+  trade: 'disposal',
+  convert: 'disposal',
+  fee: 'neutral',
+  payment: 'disposal',
+  withdrawal: 'neutral',
+  space_move: 'neutral',
+  order_hold: 'neutral',
+  order_release: 'neutral',
+  earn: 'income',
+  staking: 'neutral',
+  reward: 'income',
+  other: 'neutral',
+};
+
 /** The product agents that open a session, each with the one task it runs. */
 const TEST_AGENT_TASKS = {
   navigator: 'navigator.plan',
@@ -146,6 +166,10 @@ export const TRPC = {
     );
     return { ...page, items: input.limit ? items.slice(0, input.limit) : items };
   },
+  // Activity: no notes written yet, nothing on its way, and the TEST groups the server keeps.
+  'bank:activity.notes': () => ({ notes: [] }),
+  'bank:deposits.pending': () => ({ items: [] }),
+  'bank:activity.taxEffects': () => ({ label: 'TEST', effects: taxEffects }),
   // quant: a new developer, as J-algo-dev-01 #1 starts: none of the three quick start steps done, no strategy saved,
   // none shared with them; the sharing ID is the TEST account's own id.
   'quant:quickStart': () => ({ strategy: false, backtest: false, paperRun: false }),

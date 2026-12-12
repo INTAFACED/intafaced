@@ -817,6 +817,11 @@
   text-underline-offset: 3px;
 }
 /* the list: the first column wraps, the row is not one key */
+@media (min-width: 1024px) {
+  .app-table.app-acttable tr > :last-child {
+    padding-inline-end: var(--app-pad);
+  }
+}
 .app-acttable td.app-actwhat {
   white-space: normal;
   padding-block: var(--app-sp-2);
