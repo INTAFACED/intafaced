@@ -33,7 +33,7 @@ describe('a run cut off by a stopped process', () => {
     await db?.drop();
   }, 30_000);
 
-  // Catches: a run left open by a stopped process counting as running for good, so its owner can start no other (#15349); only two connections to a real database show a hold going with its process.
+  // Catches: a run left open by a stopped process counting as running for good, so its owner can start no other; only two connections to a real database show a hold going with its process.
   it('is ended as interrupted, freeing its place and its key, while a live run and a paper run stay open', async () => {
     const env = { DATABASE_URL: db!.url, DATABASE_POOL_MAX: '2' };
     const stopped = openRunRepository(env, oneAtATime);
