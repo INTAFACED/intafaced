@@ -93,7 +93,6 @@ const stepUpWords = (t: Words, why: 'stepUpWhy' | 'connectStepUpWhy') => ({
   codeHint: t('stepUpCodeHint'),
   codeShort: t('stepUpCodeShort'),
   noFactor: t('stepUpNoFactor'),
-  sendWithout: t('stepUpSendWithout'),
 });
 
 export function AgentConnect() {
@@ -305,7 +304,7 @@ function CreateAccount({ terms, reload }: { terms: AgentTerms; reload: () => voi
     setMessage({ text: t('created', { balance: total, cap: view.cap, asset: view.asset }), failed: false });
   }
 
-  async function confirmed(stepUpApprovalId: string | null) {
+  async function confirmed(stepUpApprovalId: string) {
     if (!ask || busy) return;
     setBusy(t('connecting'));
     setMessage(null);
@@ -386,6 +385,7 @@ function CreateAccount({ terms, reload }: { terms: AgentTerms; reload: () => voi
         <>
           <PermissionReach permission={terms.agentPermission ?? null} />
           <StepUpConfirm
+            needsFactor
             request={() => createStepUp(ask)}
             words={stepUpWords(t, 'stepUpWhy')}
             disabled={busy !== null}
@@ -473,7 +473,7 @@ function ConnectAssistant({ open, keys, reload }: { open: AgentAccount[]; keys: 
     }
   }
 
-  async function bind(stepUpApprovalId: string | null) {
+  async function bind(stepUpApprovalId: string) {
     if (!pending || busy) return;
     setBusy(true);
     setRefusal(null);
@@ -505,6 +505,7 @@ function ConnectAssistant({ open, keys, reload }: { open: AgentAccount[]; keys: 
         <p className="lt-muted">{t('connectNeedsAccount')}</p>
       ) : pending ? (
         <StepUpConfirm
+          needsFactor
           request={() => connectStepUp(pending.made.record.id, pending.account.accountId)}
           words={stepUpWords(t, 'connectStepUpWhy')}
           disabled={busy}

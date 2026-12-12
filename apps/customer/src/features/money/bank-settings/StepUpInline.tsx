@@ -4,17 +4,13 @@ import { useStepUpConfirm, type StepUpWords } from '../StepUpConfirm';
 import { withdrawStepUpCopy } from '../withdraw-step-up-copy';
 import { Loading } from './parts';
 
-export function StepUpInline({
-  request,
-  words,
-  disabled,
-  onApproved,
-}: {
-  request: () => StepUpBegin;
-  words: StepUpWords;
-  disabled: boolean;
-  onApproved: (stepUpApprovalId: string | null) => void;
-}) {
+type StepUpInlineProps = { request: () => StepUpBegin; disabled: boolean } & (
+  | { needsFactor: true; words: Omit<StepUpWords, 'sendWithout'>; onApproved: (stepUpApprovalId: string) => void }
+  | { needsFactor?: false; words: StepUpWords; onApproved: (stepUpApprovalId: string | null) => void }
+);
+
+export function StepUpInline(props: StepUpInlineProps) {
+  const { request, words, disabled, onApproved } = props;
   const { t } = withdrawStepUpCopy.useCopy();
   const { factors: status, code, setCode, busy, problem, confirm, withCode } = useStepUpConfirm({ request, words, disabled, onApproved });
   if (status.status === 'loading') return <Loading label={t('checking')} />;
@@ -25,9 +21,11 @@ export function StepUpInline({
       {none ? (
         <>
           <p className="lt-hint">{words.noFactor}</p>
-          <Button tone="primary" disabled={disabled} onClick={() => onApproved(null)}>
-            {words.sendWithout}
-          </Button>
+          {props.needsFactor ? null : (
+            <Button tone="primary" disabled={disabled} onClick={() => props.onApproved(null)}>
+              {props.words.sendWithout}
+            </Button>
+          )}
         </>
       ) : (
         <>
