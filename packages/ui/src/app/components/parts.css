@@ -156,11 +156,12 @@
   flex: 1;
   min-inline-size: 0;
 }
-/* beside a title the phone's search is a key; pressed, its field opens over the bar */
-.app-topbar-p:has(.app-title) {
+/* beside a title, or in a visitor's bar beside "Sign in" and "Sign up", the phone's search is a key; pressed, its field
+   opens over the bar (#15359: as a field in a visitor's bar it shrank to a sliver under "Sign in") */
+.app-topbar-p:is(:has(.app-title), :has(.app-topbar__link)) {
   position: relative;
 }
-.app-topbar-p .app-title ~ .app-search:not(:focus-within) {
+.app-topbar-p:is(:has(.app-title), :has(.app-topbar__link)) .app-search:not(:focus-within) {
   flex: none;
   justify-content: center;
   inline-size: var(--app-icon-key);
@@ -170,7 +171,7 @@
   box-shadow: none;
   color: var(--app-text-2);
 }
-.app-topbar-p .app-title ~ .app-search:focus-within {
+.app-topbar-p:is(:has(.app-title), :has(.app-topbar__link)) .app-search:focus-within {
   position: absolute;
   inset-inline: var(--app-margin-phone);
   z-index: 1;
@@ -1240,10 +1241,14 @@
 .app-topbar__link:hover {
   color: var(--app-text-1);
 }
-/* a phone's bar gives its keys the room left, so longer words wrap inside them instead of widening the screen */
+/* a visitor's phone bar keeps "Sign in" and "Sign up" each on one line, its parts closer so all five fit at 360 (#15359) */
+.app-topbar-p:has(.app-topbar__link) {
+  gap: var(--app-sp-1);
+}
 .app-topbar-p .app-topbar__link {
-  min-inline-size: 0;
-  text-align: center;
+  flex: none;
+  padding: 0 var(--app-sp-2);
+  white-space: nowrap;
 }
 .app-key__name--phone {
   position: absolute;
