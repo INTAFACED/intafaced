@@ -199,12 +199,6 @@ export function PostQuantumRoom() {
           <header className="app-c12 app-pagehead">
             <h1 className="app-title">{t('title')}</h1>
             <p className="app-label app-t2">{t('description')}</p>
-            <div>
-              <a className="app-link" href="/uc/safe">
-                <Icon name="back" small />
-                {t('back')}
-              </a>
-            </div>
           </header>
           {stop ? <RefusalPanel refusal={stop} /> : null}
           {ready && refusal && sheet === null ? <RefusalPanel refusal={refusal} /> : null}

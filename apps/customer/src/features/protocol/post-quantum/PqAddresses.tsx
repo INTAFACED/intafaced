@@ -126,20 +126,29 @@ export function PqAddresses(props: {
                       </code>
                     }
                     sub={
-                      <>
-                        {waiting ? t('usableFrom') : t('usableSinceWord')} {usable}
-                        {waiting ? ' · ' : null}
-                        {waiting ? (
-                          <Door disabled={busy !== null} onPress={() => void ask('cancel', address)}>
-                            {t('cancelAddress')}
-                          </Door>
-                        ) : null}
-                      </>
+                      waiting ? (
+                        <>
+                          <span data-pq-address-status="waiting">{t('addressWaiting')}</span> · {t('usableFrom')} {usable}
+                        </>
+                      ) : (
+                        <>
+                          {t('usableSinceWord')} {usable}
+                        </>
+                      )
                     }
                     value={
-                      <span data-pq-address-status={waiting ? 'waiting' : 'usable'}>
-                        <StatusWord tone={waiting ? 'waiting' : 'done'}>{waiting ? t('addressWaiting') : t('addressUsable')}</StatusWord>
-                      </span>
+                      waiting ? undefined : (
+                        <span data-pq-address-status="usable">
+                          <StatusWord tone="done">{t('addressUsable')}</StatusWord>
+                        </span>
+                      )
+                    }
+                    trailing={
+                      waiting ? (
+                        <Door disabled={busy !== null} onPress={() => void ask('cancel', address)}>
+                          {t('cancelAddress')}
+                        </Door>
+                      ) : undefined
                     }
                   />
                 </li>
