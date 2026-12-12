@@ -185,7 +185,6 @@ describe('password sign-in refusals the service names (J-identity-02 #2, #7)', (
   it('rounds the lockout up to whole minutes from the service’s own wait', async () => {
     const alert = await signInAnswered(429, { intafacedCode: 'auth.too_many_attempts', retryAfterSeconds: 842 });
     expect(alert.textContent).toBe('Too many tries. You can try again in 15 min.');
-    // The typed identifier and password reach auth.login as typed: a blanked password still shows the refusal.
     const login = fetcher.mock.calls.find(([url]) => String(url).includes('auth.login'))!;
     expect(JSON.parse(String(login[1].body))).toEqual({ identifier: 'someone@example.invalid', password: 'a long enough password' });
   });

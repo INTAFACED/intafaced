@@ -104,7 +104,6 @@ describe('planConvertSettle / postConvertSettle', () => {
     } catch (err) {
       expect((err as { code: string }).code).toBe('trade.convert_quote_expired');
     }
-    // A firm quote with a blank expiry is refused by the quote's own check, not left to a later date parse.
     expect(() => assertFirmConvertQuote({ ...bound.quote, expiresAt: ' ' })).toThrow(
       expect.objectContaining({ code: 'trade.convert_expiry_missing' }),
     );

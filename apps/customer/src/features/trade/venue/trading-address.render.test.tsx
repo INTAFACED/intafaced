@@ -13,7 +13,6 @@ const walletState = vi.hoisted(() => ({
   loaders: {} as Record<string, (signal: AbortSignal) => Promise<unknown>>,
 }));
 
-// A venue door that, like the service, reads the default venue when no venueId is named.
 const positionsAsked = vi.hoisted(() => (at: { venueId?: string } = {}) => {
   const venueId = at.venueId ?? 'venue-a';
   return { ok: true, data: { venueId, value: [{ symbol: `${venueId}:BTC-PERP` }], asOf: '2026-12-01T00:00:00.000Z' } };
