@@ -1,4 +1,4 @@
-import type { KeyRateLimit, KeyUsageOutput, RateLimitReason, RouteCost } from '@intafaced/contracts/api-rate-limits';
+import type { AccountUsageOutput, KeyRateLimit, KeyUsageOutput, RateLimitReason, RouteCost } from '@intafaced/contracts/api-rate-limits';
 import { routeCostSchema } from '@intafaced/contracts/api-rate-limits';
 import { z } from 'zod';
 
@@ -67,6 +67,8 @@ interface UserBucket {
   at: number;
   burst: number;
   refillPerMinute: number;
+  since: number;
+  used: number;
 }
 
 export class KeyBuckets {
@@ -99,7 +101,14 @@ export class KeyBuckets {
     const userKey = `${userId}:${limit.tier === 'sandbox' ? 'sandbox' : 'live'}`;
     let user = this.users.get(userKey);
     if (!user) {
-      user = { tokens: limit.user.burst, at: now, burst: limit.user.burst, refillPerMinute: limit.user.refillPerMinute };
+      user = {
+        tokens: limit.user.burst,
+        at: now,
+        burst: limit.user.burst,
+        refillPerMinute: limit.user.refillPerMinute,
+        since: now,
+        used: 0,
+      };
       this.users.set(userKey, user);
     }
     const userPerMs = limit.user.refillPerMinute / 60_000;
@@ -130,6 +139,7 @@ export class KeyBuckets {
     bucket.tokens -= cost;
     bucket.used += cost;
     user.tokens -= cost;
+    user.used += cost;
     return {
       ok: true,
       remaining: Math.floor(Math.min(bucket.tokens, user.tokens) + 1e-9),
@@ -157,6 +167,22 @@ export class KeyBuckets {
       remaining: Math.floor(tokens + 1e-9),
       burst: bucket.burst,
       refillPerMinute: bucket.refillPerMinute,
+    };
+  }
+
+  accountUsage(userId: string, now: number): AccountUsageOutput {
+    const asOf = new Date(now).toISOString();
+    const user = this.users.get(`${userId}:live`);
+    if (!user) return { state: 'none', asOf };
+    const tokens = Math.min(user.burst, user.tokens + Math.max(0, now - user.at) * (user.refillPerMinute / 60_000));
+    return {
+      state: 'counted',
+      asOf,
+      since: new Date(user.since).toISOString(),
+      used: user.used,
+      remaining: Math.floor(tokens + 1e-9),
+      burst: user.burst,
+      refillPerMinute: user.refillPerMinute,
     };
   }
 

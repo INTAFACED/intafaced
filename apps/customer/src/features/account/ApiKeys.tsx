@@ -32,6 +32,7 @@ import { ApiVersionPanel } from './ApiVersionPanel';
 import { RevokeAllKeys } from './ApiKeysRevokeAll';
 import { ApiKeysCallLog } from './ApiKeysCallLog';
 import { ApiKeysLimits } from './ApiKeysLimits';
+import { ApiKeysUsage } from './ApiKeysUsage';
 import { IDENTITY_DEVELOPER_SANDBOXES_LIST } from '@intafaced/contracts/identity-developer-sandboxes-procedures';
 import { dateTimeFormatter } from '@intafaced/i18n/display';
 
@@ -147,14 +148,12 @@ function SandboxPanel() {
   );
 }
 
-function ConnectedAppsSheet({ onClose }: { onClose: () => void }) {
+function ConnectedApps() {
   const { t } = copy.useCopy();
   return (
-    <AppSheet title={t('appsTitle')} test={false} onClose={onClose}>
-      <div data-testid="security__card">
-        <Note name={t('appsEmpty')} />
-      </div>
-    </AppSheet>
+    <Panel title={t('appsTitle')} headingId="api-keys-apps" testId="security__card">
+      <Note name={t('appsEmpty')} />
+    </Panel>
   );
 }
 
@@ -260,7 +259,6 @@ export function ApiKeys() {
   );
   const [sheet, setSheet] = useState<Sheet | null>(null);
   const [notice, setNotice] = useState<ApiKeysPlainKey | null>(null);
-  const [apps, setApps] = useState(false);
   const sending = useRef(false);
   const showAccount = labels.size > 0 || (resource.status === 'ready' && resource.data.keys.some((key) => key.accountId !== null));
   const when = useMemo(() => dateTimeFormatter({ dateStyle: 'medium', timeZone: 'UTC' }, requestedLocale), [requestedLocale]);
@@ -510,13 +508,15 @@ export function ApiKeys() {
               <>
                 <Col span={8} stack="col">
                   {keysPanel}
+                  <ApiKeysUsage />
                   <ApiKeysCallLog keys={keys.filter((key) => stateOf(key, now) === 'stateActive')} />
                   <OrgKeys at={at} />
                 </Col>
                 <Col span={4} stack="col">
                   <KeySafetyPanel />
+                  <ConnectedApps />
                   <ApiKeysLimits />
-                  <ApiVersionPanel onApps={() => setApps(true)} />
+                  <ApiVersionPanel />
                 </Col>
               </>
             ) : (
@@ -533,14 +533,14 @@ export function ApiKeys() {
                 </Col>
                 <Col span={4} stack="col">
                   <KeySafetyPanel />
+                  <ConnectedApps />
                   <ApiKeysLimits />
-                  <ApiVersionPanel onApps={() => setApps(true)} />
+                  <ApiVersionPanel />
                 </Col>
               </>
             )}
           </Grid>
         </div>
-        {apps && <ConnectedAppsSheet onClose={() => setApps(false)} />}
         {sheet && <RevokeSheet sheet={sheet} onClose={() => !sheet.busy && setSheet(null)} onSubmit={(reason) => void revoke(reason)} />}
       </AppScope>
     </div>

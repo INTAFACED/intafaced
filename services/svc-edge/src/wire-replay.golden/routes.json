@@ -84,6 +84,8 @@
   "HEAD /api/edge/rate-limits/costs",
   "GET /api/edge/rate-limits/keys/:keyId/usage",
   "HEAD /api/edge/rate-limits/keys/:keyId/usage",
+  "GET /api/edge/rate-limits/usage",
+  "HEAD /api/edge/rate-limits/usage",
   "GET /admin/trade-ops/adapters/status",
   "HEAD /admin/trade-ops/adapters/status",
   "GET /api/widget/ramp",

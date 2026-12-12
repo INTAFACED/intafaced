@@ -36,6 +36,19 @@ const api = {
     return Promise.resolve({ ok: true, data: { version: null, setAt: null } });
   },
   plain: (_module: string, path: string) => {
+    if (path === '/rate-limits/usage')
+      return Promise.resolve({
+        ok: true,
+        data: {
+          state: 'counted',
+          asOf: '2026-11-07T08:00:00.000Z',
+          since: '2026-11-07T07:30:00.000Z',
+          used: 38,
+          remaining: 1146,
+          burst: 1200,
+          refillPerMinute: 1200,
+        },
+      });
     if (world.usage) return world.usage;
     const keyId = /keys\/([^/]+)\/usage/.exec(path)?.[1] ?? '';
     return Promise.resolve({ ok: true, data: { state: 'none', asOf: '2026-11-07T08:00:00.000Z', keyId } });
@@ -141,10 +154,24 @@ describe('the key list on the app system (#15109)', () => {
     expect(scope.querySelector('h1')?.textContent).toBe('API keys');
     expect([...scope.querySelectorAll('section.app-panel h2')].map((h) => h.textContent)).toEqual([
       'Keys on this account',
+      'Usage',
       'Call log',
       'Keeping a key safe',
+      'Connected apps',
       'Limits',
       'API version',
+    ]);
+    await settleUntil(shows('Used since'));
+    expect(
+      [...scope.querySelectorAll('[data-testid="api-keys__usage"] dl div')].map((d) => [
+        d.querySelector('dt')?.textContent,
+        d.querySelector('dd')?.textContent,
+      ]),
+      'the account budget the edge counted, never a figure of our own',
+    ).toEqual([
+      ['Used since 07:30 UTC', '38'],
+      ['Limit a minute', '1,200'],
+      ['Left now', '1,146'],
     ]);
     expect(scope.querySelector('[data-testid="api-keys__limits"]')?.textContent, 'no tier set: no figure').toContain(
       'No limits are set yet',
@@ -193,8 +220,8 @@ describe('the key list on the app system (#15109)', () => {
   });
 
   // Catches: the empty list losing "You have no API keys." or its one Create a key (J-developer-03 #1, J-identity-06-apps read both), or a second Create a key link the journey's click by name would then find twice;
-  // and the drawn screen's Limits showing a figure the server did not send, Connected apps drawn on the page when there is none, or the sandbox rows drifting from the drawing.
-  it('with no keys: the one empty line, the one lime Create a key, Limits, the sandbox rows and Connected apps one tap away', async () => {
+  // and the drawn screen's Limits showing a figure the server did not send, Connected apps losing its honest empty state, or the sandbox rows drifting from the drawing.
+  it('with no keys: the one empty line, the one lime Create a key, Limits, the sandbox rows and Connected apps with its empty state', async () => {
     world.queries['developerKeys.list'] = [list([])];
     world.queries.apiRateTiers = [
       {
@@ -226,6 +253,7 @@ describe('the key list on the app system (#15109)', () => {
       'What a key can do',
       'Try it on TEST first',
       'Keeping a key safe',
+      'Connected apps',
       'Limits',
       'API version',
     ]);
@@ -237,12 +265,9 @@ describe('the key list on the app system (#15109)', () => {
     const sandbox = scope.querySelector('section[aria-labelledby="api-keys-sandbox"]')!;
     expect([...sandbox.querySelectorAll('.app-row__name')].map((n) => n.textContent)).toEqual(['Address', 'Money', 'API guide']);
     expect(sandbox.querySelector('[data-testid="api-keys__sandbox-address"]')?.textContent).toBe('sandbox.example.test');
-    expect(scope.textContent).not.toContain('No connected apps.');
-    const open = [...scope.querySelectorAll('button')].find((b) => b.getAttribute('aria-label') === 'Connected apps')!;
-    act(() => open.click());
-    const dialog = scope.querySelector('[role="dialog"]')!;
-    expect(dialog.querySelector('h2')?.textContent).toBe('Connected apps');
-    expect(dialog.textContent).toContain('No connected apps.');
+    const apps = scope.querySelector('section[aria-labelledby="api-keys-apps"]')!;
+    expect(apps.textContent).toContain('No connected apps.');
+    expect(apps.querySelectorAll('button, li')).toHaveLength(0);
   });
 });
 
