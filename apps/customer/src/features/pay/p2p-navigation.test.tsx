@@ -24,8 +24,6 @@ vi.mock('./pay-api', async (original) => {
   };
 });
 import { P2P } from './P2P';
-// @ts-expect-error: a plain .mjs script with no type declarations
-import * as world from './p2p-board/p2p.fixtures.mjs';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -44,6 +42,8 @@ const current = (html: string) =>
 
 const shut: (() => void)[] = [];
 async function loadedBoard() {
+  type Sample = Record<'offerPage' | 'methods' | 'fiat' | 'eligibility', () => unknown>;
+  const world = await vi.importActual<Sample>('./p2p-board/p2p.fixtures.mjs');
   const read = (data: unknown) => async () => ({ ok: true, data });
   answers.loaded = {
     offerPage: read(world.offerPage()),
