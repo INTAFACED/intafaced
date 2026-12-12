@@ -76,7 +76,7 @@ async function open(path: string) {
   await act(async () => root.render(<App />));
 }
 const heading = () => host.querySelector('h1')?.textContent ?? '';
-const menu = () => host.querySelector('nav[aria-label="Main navigation"]');
+const menu = () => host.querySelector('[data-system="app"] .app-topbar-l');
 const tryAgain = () => [...host.querySelectorAll('button')].find((button) => button.textContent === 'Try again');
 
 describe('a room whose file fails to load', () => {

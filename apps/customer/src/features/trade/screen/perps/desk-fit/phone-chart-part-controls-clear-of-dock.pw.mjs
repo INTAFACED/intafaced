@@ -6,10 +6,9 @@ useDemoNode();
 
 const controlsUnderBars = (page) =>
   page.evaluate(() => {
-    const bars = [
-      document.querySelector('nav[aria-label="Customer doors on phone"]'),
-      document.querySelector('[data-testid="venue-phone-bar"]'),
-    ].flatMap((bar) => (bar && bar.getBoundingClientRect().height > 0 ? [bar.getBoundingClientRect()] : []));
+    const bars = [document.querySelector('nav[aria-label="Main"]'), document.querySelector('[data-testid="venue-phone-bar"]')].flatMap(
+      (bar) => (bar && bar.getBoundingClientRect().height > 0 ? [bar.getBoundingClientRect()] : []),
+    );
     const shown = (el) => {
       const r = el.getBoundingClientRect();
       let [l, t, rt, b] = [r.left, r.top, r.right, r.bottom];

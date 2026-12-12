@@ -5,7 +5,7 @@
  */
 
 /* The desk is the whole page, edge to edge: the room's own gutters and gaps go. */
-:root :is(.if-app, .public-shell) > main .pd .xd .lt-room:not(.lt-room .lt-room):has(.pd-room) {
+:root :is(.if-app, .public-shell, .app-bare) > main .pd .xd .lt-room:not(.lt-room .lt-room):has(.pd-room) {
   max-inline-size: none;
   padding: 0;
   gap: 0;
@@ -661,8 +661,10 @@
       inset-block-end: calc(var(--lit-dock-h, 0rem) + env(safe-area-inset-bottom, 0rem) + 0.5rem);
     }
   }
+  /* Hidden, not taken away: a press that ends the typing must meet what it was aimed at, so the bar still measures as
+     covering its strip and the press lands on no bar that comes back under it. */
   .pd-room:has(:is(input, textarea, select, [contenteditable='true']):focus) > .pd-foot-pair {
-    display: none;
+    visibility: hidden;
   }
   /* A panel not drawn yet holds a panel's height, so the ones after it stay below the screen until it is drawn. */
   .pd-later {

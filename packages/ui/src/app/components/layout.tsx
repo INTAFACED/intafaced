@@ -1,4 +1,6 @@
-import type { ReactNode } from 'react';
+import { createContext, useContext, useLayoutEffect, type ReactNode } from 'react';
+
+export const PhoneTitle = createContext<((title: ReactNode) => void) | null>(null);
 
 export type Span = 3 | 4 | 5 | 6 | 7 | 8 | 12;
 const only = (on: 'phone' | 'laptop' | undefined) => (on === 'phone' ? ' app-only-p' : on === 'laptop' ? ' app-only-l' : '');
@@ -27,6 +29,11 @@ export function Col({
 }
 
 export function PageHead({ title, words, aside, lede }: { title: ReactNode; words?: ReactNode; aside?: ReactNode; lede?: ReactNode }) {
+  const toBar = useContext(PhoneTitle);
+  useLayoutEffect(() => {
+    toBar?.(title);
+    return () => toBar?.(undefined);
+  }, [toBar, title]);
   return (
     <>
       <div className="app-c12 app-pagehead app-only-l">

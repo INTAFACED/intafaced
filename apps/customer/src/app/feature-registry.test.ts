@@ -1,9 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { blockedFeatureFor, featureById, features, hiddenFeatureFor, isFeatureLive, isHiddenPath, tabHome } from './feature-registry';
-import { findRoom, rooms } from './navigation';
+import { findRoom, rooms, searchRooms } from './navigation';
 import { matchPath } from './path-match';
-import { menuItemWords, MOBILE_DOOR_ORDER, tabSpecs } from './menus';
-import { shellCopy } from './shell-copy';
+import { APP_LINKS, appMenuLinks, appTab } from './app-links';
 
 describe('feature registry (UI-SPEC 3.4)', () => {
   it('lists only real routes: every concrete registry path is a room', () => {
@@ -127,28 +126,17 @@ describe('path matching', () => {
 });
 
 describe('top-bar menus link rooms that open', () => {
-  const { t } = shellCopy.forLocale('en');
-  it('lists every row in both modes: mode only changes grouping, never what is reachable', () => {
-    const hrefs = (mode: 'simple' | 'pro') => tabSpecs(mode).flatMap((tab) => tab.items.map((item) => item.href));
-    expect(hrefs('pro')).toEqual(hrefs('simple'));
+  it('open the four places, Home, the desk, Money and the Account hub, in that order, and Help from the desk', () => {
+    expect(APP_LINKS).toEqual({ home: '/home', trade: '/trade/futures', money: '/money', account: '/uc/account' });
+    expect(appMenuLinks()).toEqual(['/home', '/trade/futures', '/money', '/uc/account', '/help']);
   });
-  it('links the Merchant home from Pay and Academy from More, and uses only plain words', () => {
-    expect(
-      tabSpecs('simple')
-        .find((tab) => tab.door === 'Pay')!
-        .items.map((item) => item.href),
-    ).toContain('/pay/merchant');
-    for (const tab of tabSpecs('simple'))
-      for (const item of tab.items) {
-        const words = menuItemWords(item, t, 'en');
-        const room = findRoom(item.href.split('?')[0] ?? '');
-        expect(room, item.href).toBeDefined();
-        expect(room?.alias, `${item.href} is an alias, link its target`).toBeUndefined();
-        expect(isHiddenPath(item.href.split('?')[0] ?? ''), item.href).toBe(false);
-        expect(`${words.title.replace('All rooms', '')} ${words.description}`).not.toMatch(
-          /unavailable|not connected|restricted|fixture|lifecycle|room|door|ledger/i,
-        );
-      }
+  it('link only rooms that open, never an alias or a hidden room', () => {
+    for (const href of appMenuLinks()) {
+      const room = findRoom(href);
+      expect(room, href).toBeDefined();
+      expect(room?.alias, `${href} is an alias, link its target`).toBeUndefined();
+      expect(isHiddenPath(href), href).toBe(false);
+    }
   });
   it('gives every money room, the Bank rooms included, the one Money door', () => {
     for (const room of rooms.filter((r) =>
@@ -158,25 +146,21 @@ describe('top-bar menus link rooms that open', () => {
     expect(findRoom('/bank')?.door).toBe('Money');
     expect(findRoom('/money')?.door).toBe('Money');
   });
-  it('sends a signed-out visitor to the public Help centre, never to a page that needs a session', () => {
-    const more = tabSpecs('simple', false).find((tab) => tab.door === 'More')!;
-    expect(more.href).toBe('/help');
-    expect(more.items.map((item) => item.href)).toEqual(['/help']);
-    for (const path of ['/help']) expect(findRoom(path)?.area).toBe('public');
-    const signedIn = tabSpecs('simple', true).find((tab) => tab.door === 'More')!;
-    expect(signedIn.href).toBe('/more');
-    expect(signedIn.items.map((item) => item.href)).toEqual(['/academy', '/more', '/support', '/view']);
+  it('points the Trade tab at the desk in Simple and in Pro, never the empty spot desk, and finds the Trade menu rooms by search', () => {
+    const found = (words: string) => searchRooms(words, 'Personal').map((room) => room.path);
+    expect(found('markets')).toContain('/trade');
+    expect(found('positions')).toContain('/trade/positions');
+    expect(found('order history')).toContain('/trade/orders');
+    expect(found('journal')).toContain('/trade/journal');
+    expect(found('risk rules')).toContain('/trade/risk/rules');
+    expect(APP_LINKS.trade).not.toMatch(/^\/trade\/spot\//);
   });
-  it('points the Trade tab at the markets list in Simple and in Pro', () => {
-    expect(tabSpecs('simple').find((tab) => tab.door === 'Trade')?.href).toBe('/trade');
-    expect(tabSpecs('pro').find((tab) => tab.door === 'Trade')?.href).toBe('/trade');
-  });
-  it('puts the same five doors on the phone bar, in the same order, More included', () => {
-    expect(MOBILE_DOOR_ORDER).toEqual(tabSpecs('simple').map((tab) => tab.door));
-    for (const door of MOBILE_DOOR_ORDER)
-      expect(
-        tabSpecs('simple').some((tab) => tab.door === door),
-        door,
-      ).toBe(true);
+  it("puts each room under the tab it lives in: Pay's under Money, More's and the person rooms under Account", () => {
+    expect(appTab('Home', '/home')).toBe('home');
+    expect(appTab('Trade', '/trade/buy')).toBe('trade');
+    expect(appTab('Pay', '/pay/send')).toBe('money');
+    expect(appTab('More', '/more')).toBe('account');
+    expect(appTab(undefined, '/uc/safe')).toBe('account');
+    expect(appTab(undefined, '/help')).toBeUndefined();
   });
 });
