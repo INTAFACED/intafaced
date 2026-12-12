@@ -205,6 +205,16 @@ export const CUSTOMER_STEP_UP_DOORS: readonly CustomerStepUpDoor[] = [
     fixed: {},
   },
   {
+    scope: 'bank.step_up.businessPayouts.approveRun',
+    purpose: 'businessPayouts.approveRun',
+    clientFields: ['runId'],
+    targetField: 'runId',
+    targetRequired: true,
+    emptyOk: [],
+    decimalFields: [],
+    fixed: {},
+  },
+  {
     scope: 'bank.step_up.businessPayouts.payBatch',
     purpose: 'businessPayouts.payBatch',
     clientFields: ['accountId', 'batchId'],

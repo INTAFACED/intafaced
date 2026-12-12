@@ -46,7 +46,14 @@ fn handle(d: &Deps<'_>, ctx: &Ctx<'_>) -> Option<Result<Json, Refusal>> {
             ))?;
             svc::confirm_run(d, text("runId"), user)
         })(),
-        "businessPayouts.approveRun" => svc::approve_run(d, text("runId"), user),
+        "businessPayouts.approveRun" => (|| {
+            step_up(binding(
+                "bank.step_up.businessPayouts.approveRun",
+                text("runId"),
+                &[("actor", user), ("runId", text("runId"))],
+            ))?;
+            svc::approve_run(d, text("runId"), user)
+        })(),
         "businessPayouts.contractors" => svc::contractors(d, account_id, user),
         "businessPayouts.addContractor" => {
             svc::add_contractor(d, account_id, user, text("contractorId"), &fields())
