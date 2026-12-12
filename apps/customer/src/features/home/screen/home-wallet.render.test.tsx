@@ -25,8 +25,8 @@ vi.mock('../../protocol', () => ({
     return <>{children}</>;
   },
 }));
-vi.mock('../../trade', async () => ({
-  useOwnMadeWalletConnectedOnEveryDevice: (await import('../../trade/venue/own-wallet')).useOwnMadeWalletConnectedOnEveryDevice,
+vi.mock('../../trade', async (original) => ({
+  useOwnMadeWalletConnectedOnEveryDevice: (await original<typeof import('../../trade')>()).useOwnMadeWalletConnectedOnEveryDevice,
   useTradingAddress: () => null,
   useVenueMode: () => ({ mode: 'off' }),
   WalletBar: () => null,
@@ -42,7 +42,7 @@ vi.mock('../../../shared/lazy-room', () => ({ lazyRoom: () => () => null }));
 
 let host: HTMLDivElement;
 let root: Root;
-const status = { available: true, chainId: 421614, test: true, venue: { displayName: 'TEST venue' } } as unknown as VenueUp;
+const status: Pick<VenueUp, 'chainId' | 'test'> = { chainId: 421614, test: true };
 
 beforeEach(() => {
   vi.resetModules();
@@ -65,7 +65,7 @@ describe('Home and the Trade desk agree on the wallet (#15535)', () => {
   it('Home connects the person’s own made wallet, as the desk does, so both show the same connected address', async () => {
     const { StandingScope } = await import('./HomeStanding');
     wallet.wallets = [own];
-    act(() => root.render(<StandingScope status={status}>{null}</StandingScope>));
+    act(() => root.render(<StandingScope status={status as VenueUp}>{null}</StandingScope>));
     expect(scopes).toContain('home');
     expect(wallet.connect).toHaveBeenCalledTimes(1);
     expect(wallet.connect).toHaveBeenCalledWith(own);
@@ -75,7 +75,7 @@ describe('Home and the Trade desk agree on the wallet (#15535)', () => {
     sessionStorage.setItem('if.desk.own-wallet-tried', '1');
     const { StandingScope } = await import('./HomeStanding');
     wallet.wallets = [own];
-    act(() => root.render(<StandingScope status={status}>{null}</StandingScope>));
+    act(() => root.render(<StandingScope status={status as VenueUp}>{null}</StandingScope>));
     expect(wallet.connect).not.toHaveBeenCalled();
   });
 });
