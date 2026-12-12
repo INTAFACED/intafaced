@@ -226,7 +226,7 @@ test('rooms fit: the account menu Sign out stays clear of the phone bottom dock 
   await page.setViewportSize(PHONE);
   await signIn(page, who);
   await open(page, '/home');
-  const dock = page.getByRole('navigation', { name: 'Customer doors on phone', exact: true });
+  const dock = page.getByRole('navigation', { name: 'Main', exact: true });
   await expect(dock).toBeVisible();
   await page.getByRole('button', { name: 'Account menu', exact: true }).click();
   const signOut = page.getByRole('button', { name: 'Sign out', exact: true });

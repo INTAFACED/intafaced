@@ -7,6 +7,7 @@ import { signIn, signUp, verify } from './desk.mjs';
 import { closedBarsSince, tapeWindow } from './tape.mjs';
 import { FIRST_BACKTEST_WAIT } from './resample-window.mjs';
 import { answerAfterNavigation } from './navigation.mjs';
+import { search } from './header-search.mjs';
 
 // J-algo-dev-01, in the running app (docs/roadmap/journeys.json): build a first strategy, save it and backtest it on
 // history. One test per step this build serves, titled "J-algo-dev-01 #<n>", run in order on one TEST developer who
@@ -41,7 +42,7 @@ const ROOMS = [
   ['Execution', '/execution'],
 ];
 
-test(`${J} #1 opens Algo dev from the Trade menu: every room listed, quick start at zero of three, no strategy saved`, async ({
+test(`${J} #1 opens Algo dev from the header search: every room listed, quick start at zero of three, no strategy saved`, async ({
   page,
   stepPicture,
 }) => {
@@ -50,12 +51,13 @@ test(`${J} #1 opens Algo dev from the Trade menu: every room listed, quick start
   run.reset({ account: who });
   await signIn(page, developer());
 
-  // The Trade menu opens on hover; Algo dev sits in its list (under Advanced).
+  // The header search finds Algo dev by its name (the four tabs have no Trade menu: the beta blueprint's spine).
   await page.goto('/home');
-  await page.getByTestId('tb-tab').filter({ hasText: 'Trade' }).hover();
-  await page
-    .getByTestId('tb-menu')
-    .getByRole('link', { name: /Algo dev/ })
+  const found = await search(page, 'Algo dev');
+  await found
+    .getByRole('option')
+    .filter({ has: page.getByText('Algo dev', { exact: true }) })
+    .first()
     .click();
   await expect(page).toHaveURL(/\/quant$/);
   await expect(page.getByRole('heading', { name: 'Algo dev', level: 1 })).toBeVisible();

@@ -105,25 +105,7 @@ test.beforeAll(async ({ browser }) => {
 });
 
 const mainNav = (page) => page.getByRole('navigation', { name: 'Main navigation', exact: true });
-const doorItem = (page, door) =>
-  mainNav(page)
-    .getByTestId('tb-item')
-    .filter({ has: page.locator('[data-testid="tb-tab"]', { hasText: new RegExp(`^${door}$`) }) });
-
-/** The rows of one top-bar door's dropdown, as { href, title, advanced } (advanced: the row sits under the Advanced heading). */
-async function dropdown(page, door) {
-  const item = doorItem(page, door);
-  await item.hover();
-  const menu = item.getByRole('group', { name: door });
-  await expect(menu).toBeVisible();
-  return menu.locator('a').evaluateAll((links) =>
-    links.map((link) => ({
-      href: link.getAttribute('href'),
-      title: link.querySelector('strong')?.textContent?.trim() ?? '',
-      advanced: Boolean(link.closest('ul[aria-label="Advanced"]')),
-    })),
-  );
-}
+const phoneBar = (page) => page.getByRole('navigation', { name: 'Main', exact: true });
 
 /**
  * Runs `fn` with svc-ops restarted on one owner value blank (`LOCAL_STACK_OPS_<NAME>=off`,
@@ -138,121 +120,72 @@ async function withOpsValueBlank(key, fn) {
   }
 }
 
-const DOORS = ['Home', 'Money', 'Trade', 'Pay', 'More'];
+// The spine: on a laptop the bar holds Home, Money and Account and one Trade key to the desk; on a phone the tab bar holds
+// the four tabs.
+const LAPTOP = [
+  ['Home', '/home'],
+  ['Money', '/money'],
+  ['Account', '/uc/account'],
+];
+const DESK = '/trade/futures';
+const PHONE = [
+  ['Home', '/home'],
+  ['Trade', DESK],
+  ['Money', '/money'],
+  ['Account', '/uc/account'],
+];
 
-/**
- * The full app's top bar for `who` (the stack's build, no beta list): each door's own address and its dropdown's
- * rows, read from a browser of its own, so what the beta keeps of it is judged against the menu as built, not a copy.
- */
-async function fullMenu(browser) {
-  const context = await browser.newContext({ baseURL: ORIGIN, viewport: { width: 1440, height: 900 } });
-  try {
-    const page = await context.newPage();
-    await signIn(page, who);
-    await page.goto('/home');
-    await expect(mainNav(page).getByTestId('tb-tab')).toHaveText(DOORS);
-    const doors = [];
-    for (const door of DOORS) {
-      const tab = doorItem(page, door).getByTestId('tb-tab');
-      const href = await tab.getAttribute('href');
-      const rows = (await tab.getAttribute('aria-expanded')) === null ? [] : await dropdown(page, door);
-      doors.push({ door, href, rows: rows.map((row) => row.href) });
-    }
-    return doors;
-  } finally {
-    await context.close();
-  }
-}
-
-/**
- * What the hosted beta keeps of the full menu, by the beta's own rule (feature-registry.ts isHiddenPath with the beta's
- * list, for this account): each row whose room it shows; a door's own address, or its first kept row when the beta hides
- * the door's own room; a door left with neither is dropped.
- */
-function betaMenu(full, access) {
-  const hidden = (href) => inBeta(access, () => isHiddenPath(href.split(/[?#]/)[0]));
-  return full.flatMap(({ door, href, rows }) => {
-    const kept = rows.filter((row) => !hidden(row));
-    if (!hidden(href)) return [{ door, href, own: href, rows: kept }];
-    return kept.length ? [{ door, href: kept[0], own: href, rows: kept }] : [];
-  });
-}
-
-test(`${J} #1 the top bar has five doors, the same five on the phone bar; every door and row opens a room the hosted beta shows, a door whose room it hides opens its first shown row, and no Simple or Pro layout is offered`, async ({
-  browser,
+test(`${J} #1 the top bar holds Home, Money, Account and one Trade key to the desk, the phone bar the four tabs; each opens a room the hosted beta shows, with no Pay, More or switch`, async ({
   page,
   stepPicture,
 }) => {
-  test.setTimeout(600_000);
-  const access = await accessOf(who);
-  const tabs = betaMenu(await fullMenu(browser), access);
+  test.setTimeout(300_000);
   await asBeta(page.context());
-  await signIn(page, who);
-
-  // The app has one layout, so one menu is read. What the two-layout comparison held, that
-  // no layout loses a room, is held by each dropdown listing exactly the rows the beta keeps of the full menu.
-  await page.goto('/home');
-  await expect(page.getByRole('group', { name: 'Simple or Pro layout' })).toHaveCount(0);
-  // Five doors (one Money door), each one the beta keeps.
-  expect(
-    tabs.map((tab) => tab.door),
-    "the beta's doors",
-  ).toEqual(DOORS);
-  await expect(mainNav(page).getByTestId('tb-tab')).toHaveText(DOORS);
-  const seen = {};
-  for (const tab of tabs) {
-    const tabLink = doorItem(page, tab.door).getByTestId('tb-tab');
-    // Every door opens a room the beta shows. A door whose own room the beta hides (Pay's /pay) opens its first row
-    // the beta shows instead.
-    await expect(tabLink, `${tab.door}'s door (its own room ${tab.own})`).toHaveAttribute('href', tab.href);
-    expect(betaShows(tab.href), `${tab.door}'s door ${tab.href} opens a room the beta shows`).toBe(true);
-    if (!tab.rows.length) continue;
-    // Its dropdown lists exactly the rows the beta keeps, in order, each a room the beta shows.
-    await expect
-      .poll(async () => (await dropdown(page, tab.door)).map((row) => row.href), { message: `${tab.door}'s rows` })
-      .toEqual(tab.rows);
-    seen[tab.door] = await dropdown(page, tab.door);
-    for (const row of seen[tab.door]) expect(betaShows(row.href), `${row.href} in ${tab.door} is a room the beta shows`).toBe(true);
-  }
-
-  // Every door and every row, pressed in the top bar, opens its room, never one the beta sends elsewhere.
-  for (const tab of tabs) {
-    await page.goto('/home');
-    await doorItem(page, tab.door).getByTestId('tb-tab').click();
-    await openedRoom(page, tab.href, `the ${tab.door} door`);
-    for (const row of seen[tab.door] ?? []) {
-      await page.goto('/home');
-      const item = doorItem(page, tab.door);
-      await item.hover();
-      await item.getByRole('group', { name: tab.door }).locator(`a[href="${row.href}"]`).click();
-      await openedRoom(page, row.href, `${tab.door} > ${row.title || row.href}`);
-    }
-  }
-
-  // On a phone the same five doors sit in the bottom bar, in the same order and to the same rooms, More included.
-  await page.goto('/home');
-  await page.setViewportSize({ width: 390, height: 844 });
-  const phoneBar = page.getByRole('navigation', { name: 'Customer doors on phone', exact: true });
-  await expect(phoneBar.getByRole('link')).toHaveText(DOORS);
-  expect(await phoneBar.getByRole('link').evaluateAll((links) => links.map((link) => link.getAttribute('href')))).toEqual(
-    tabs.map((tab) => tab.href),
-  );
-  const pay = tabs.find((tab) => tab.door === 'Pay');
-  await phoneBar.getByRole('link', { name: 'Pay', exact: true }).click();
-  await openedRoom(page, pay.href, 'the phone Pay door');
-  await phoneBar.getByRole('link', { name: 'More', exact: true }).click();
-  await openedRoom(page, '/more', 'the phone More door');
-
-  // Back on the computer: the five doors, and Trade's dropdown open with its Advanced group under its heading.
   await page.setViewportSize({ width: 1440, height: 900 });
+  await signIn(page, who);
   await page.goto('/home');
-  await expect(mainNav(page).getByTestId('tb-tab')).toHaveText(DOORS);
-  // After a fresh load the venue-gated rows (Positions) join once the venue-mode read answers, so the read waits for
-  // them, as the reads above do.
-  await expect
-    .poll(async () => (await dropdown(page, 'Trade')).map((row) => row.href), { message: "Trade's rows back on the computer" })
-    .toEqual(seen.Trade.map((row) => row.href));
+
+  // The laptop bar: Home, Money and Account, and one Trade key, each to a room the beta shows.
+  const bar = page.getByRole('banner');
+  await expect(mainNav(page).getByRole('link')).toHaveText(LAPTOP.map(([name]) => name));
+  expect(
+    await mainNav(page)
+      .getByRole('link')
+      .evaluateAll((links) => links.map((link) => link.getAttribute('href'))),
+  ).toEqual(LAPTOP.map(([, href]) => href));
+  const trade = bar.getByRole('link', { name: 'Trade', exact: true });
+  await expect(trade).toHaveAttribute('href', DESK);
+  for (const [, href] of PHONE) expect(betaShows(href), `${href} is a room the beta shows`).toBe(true);
+  // No Pay or More door, and neither switch: Simple/Pro and Exchange/Web3 are gone.
+  await expect(bar.getByRole('link', { name: /^(Pay|More)$/ })).toHaveCount(0);
+  await expect(page.getByRole('group', { name: 'Simple or Pro layout', exact: true })).toHaveCount(0);
+  await expect(page.getByRole('navigation', { name: 'Switch between the Exchange and Web3', exact: true })).toHaveCount(0);
   await stepPicture();
+
+  // Each, pressed in the bar, opens its room, never one the beta sends elsewhere.
+  for (const [name, href] of LAPTOP) {
+    await page.goto('/home');
+    await mainNav(page).getByRole('link', { name, exact: true }).click();
+    await openedRoom(page, href, `the ${name} tab`);
+  }
+  await page.goto('/home');
+  await page.getByRole('banner').getByRole('link', { name: 'Trade', exact: true }).click();
+  await openedRoom(page, DESK, 'the Trade key');
+
+  // On a phone the four tabs sit in the bottom bar, in that order, to the same places, and each opens its room.
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/home');
+  await expect(phoneBar(page).getByRole('link')).toHaveText(PHONE.map(([name]) => name));
+  expect(
+    await phoneBar(page)
+      .getByRole('link')
+      .evaluateAll((links) => links.map((link) => link.getAttribute('href'))),
+  ).toEqual(PHONE.map(([, href]) => href));
+  for (const [name, href] of PHONE) {
+    await page.goto('/home');
+    await phoneBar(page).getByRole('link', { name, exact: true }).click();
+    await openedRoom(page, href, `the phone ${name} tab`);
+  }
 });
 
 // #2's route table: the app's one list of rooms (apps/customer/src/app/navigation.ts), read here as the app reads it, with

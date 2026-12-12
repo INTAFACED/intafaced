@@ -213,7 +213,7 @@ async function invoke(page, slot = '__savedP2P') {
 async function capture(page, name) {
   const facts = await page.locator('#main').evaluate((main) => {
     const button = [...main.querySelectorAll('button')].find((b) => b.textContent.trim() === 'Release escrow');
-    const footer = document.querySelector('.mobile-doors');
+    const footer = document.querySelector('.app-tabbar');
     return {
       viewport: { width: innerWidth, height: innerHeight },
       scrollY,

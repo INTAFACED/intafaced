@@ -18,7 +18,10 @@ import {
   onStep,
   sumDecimals,
   type AsOf,
+  type KeptSignature,
   type OrderIntent,
+  type ProtectionCreated,
+  type ProtectionRequest,
   type VenueMarket,
   type VenuePosition,
   type VenuePreview,
@@ -47,7 +50,8 @@ import { useEmbeddedWalletAddress } from '../../../protocol';
 import { priceStepOf } from '../perps/price-step';
 import { useReveal } from '../../../../shared/reveal';
 import { RoutedReview } from './VenueRoutes';
-import { refusalOf, useApproveProtectionAgent, useExitSigner, useSignPrepared } from './VenueProtect';
+import { refusalOf, useApproveProtectionAgent, useExitSigner, useSignPrepared, type Refusal } from './VenueProtect';
+import { exitStands, readExitBack } from './exit-read-back';
 import { useEntryExits } from './EntryExits';
 import { venueProtectCopy } from './venue-protect-copy';
 import { ticketSummary } from './ticket-summary';
@@ -59,7 +63,7 @@ import { lossInCents, sizeFromRisk, type RiskFees, type RiskSize } from './risk-
 import { ChecklistSettings, ChecklistTicks } from './PreTradeChecklist';
 import { deviceStore, firstUnticked, holdsOrder, readChecklist, type Checklist } from './pre-trade-checklist';
 import { VenueSplitReview, type SplitReviewData } from './VenueSplitReview';
-import { VenueTierConfirm } from './VenueTierConfirm';
+import { TierWaits, VenueTierConfirm } from './VenueTierConfirm';
 import { DailyLossConfirm, DeskDailyLoss, DailyLossRefused, dailyLossRefusal } from '../../risk/DailyLossParts';
 import {
   advisoryReached,
@@ -176,6 +180,8 @@ export function Ticket({
   const p = venueProtectCopy.useCopy().t;
   const r = venueRiskCopy.useCopy().t;
   const signPrepared = useSignPrepared(owner);
+  const exitSignatures = useRef(new Map<string, KeptSignature>());
+  const attaching = useRef(false);
   const connected = useWhenConnected(owner);
   const exitSigner = useExitSigner(owner);
   const approveAgent = useApproveProtectionAgent(owner);
@@ -201,7 +207,7 @@ export function Ticket({
     type: 'limit' | 'market';
     request: number;
   } | null>(null);
-  const [splitReview, setSplitReview] = useState<SplitReviewData | null>(null);
+  const [splitReview, setSplitReview] = useState<Omit<SplitReviewData, 'tier'> | null>(null);
   const [splitResult, setSplitResult] = useState<ActionResult | null>(null);
   const [splitPlaced, setSplitPlaced] = useState<{
     count: number;
@@ -247,7 +253,7 @@ export function Ticket({
       if (label.trim() !== '') tags.set(answer.clientOrderId, label.trim());
     }
   };
-  const assets = marginAssetChoices(market, account.balances.data?.value.map((b) => b.asset) ?? []);
+  const assets = marginAssetChoices(market, account.balances.data?.value.map((b) => b.asset) ?? null);
   const offered = market.orderTypes.filter((x): x is 'limit' | 'market' => x === 'limit' || x === 'market');
   const band = market.priceBand?.known ? market.priceBand.value : null;
   const slippageCap = best.data?.slippageCapBps ?? null;
@@ -745,16 +751,8 @@ export function Ticket({
       }
       previews.push(answered.data);
     }
-    const tier = projectedVenueTier(
-      market,
-      account.positions.data?.value ?? [],
-      side,
-      sumDecimals(splitOffer.parts),
-      splitOffer.price,
-      reduceOnly,
-    );
     setSplitResult(null);
-    setSplitReview({ actionKey, orders, previews, priceCorrected: splitOffer.priceCorrected, tier });
+    setSplitReview({ actionKey, orders, previews, priceCorrected: splitOffer.priceCorrected });
   }
 
   async function confirmSplit() {
@@ -817,45 +815,81 @@ export function Ticket({
     if (resting && entryCloid === null) return setAttached({ state: 'nothing' });
     const linking = entryCloid !== null && (resting || rests);
     const quantity = linking ? canonical(entry.amount) : filled;
+    await attachLegs({ entry, legs, quantity, filled, linking, set: [], held: false }, null);
+  }
+
+  async function attachLegs(job: AttachJob, again: LegAgain | null) {
+    const { linking, filled, set, quantity } = job;
     setAttached({ state: 'working' });
-    const set: Array<'take_profit' | 'stop_loss'> = [];
-    let held = false;
-    for (const [kind, price] of legs) {
-      const chosen = exitSigner();
-      if ('refusal' in chosen) {
-        return setAttached({ state: 'failed', kind, filled: quantity, set, refusal: chosen.refusal });
-      }
-      const clientOrderId = protectionClientId(Date.now(), counter.current++);
-      const created = await connected(() =>
-        venue.createProtection({
-          owner,
-          symbol: entry.symbol,
-          kind,
-          side: entry.side === 'buy' ? 'sell' : 'buy',
-          quantity,
-          triggerPrice: canonical(price),
-          triggerSource: exitSource(market.triggerSources) ?? 'mark',
-          clientOrderId,
-          attachTo: entry.clientOrderKey,
-          signer: chosen.signer,
-        }),
-      );
-      const refused = !created.ok
-        ? { message: created.message, code: created.code ?? null }
-        : created.data.restsOn === 'venue'
-          ? refusalOf(await signPrepared(created.data), (r) => outcomeText(v, r))
-          : null;
-      if (refused) {
-        return setAttached({ state: 'failed', kind, filled: quantity, set, refusal: refused });
-      }
-      held ||= created.ok && created.data.restsOn === 'entry';
+    let resume = again;
+    for (const [kind, price] of job.legs.slice(set.length)) {
+      const placed = await placeLeg(job, [kind, price], resume);
+      resume = null;
+      if (placed.is === 'refused') return setAttached({ state: 'failed', kind, filled: quantity, set, refusal: placed.refusal });
+      if (placed.is === 'missing')
+        return setAttached({ state: 'missing', kind, filled: quantity, set, linking, why: placed.why, again: placed.again, job });
+      job.held ||= placed.held;
       set.push(kind);
     }
-    if (!held) return setAttached(linking ? { state: 'linked', set } : { state: 'done', filled, set });
+    if (!job.held) return setAttached(linking ? { state: 'linked', set } : { state: 'done', filled, set });
     setAttached({ state: 'waiting' });
     entryExits.reload();
     const agent = await venue.protectionAgent(owner);
     if (agent.ok && !agent.data.approved) await approveAgent();
+  }
+
+  async function placeLeg({ entry, quantity }: AttachJob, [kind, price]: ExitLeg, again: LegAgain | null): Promise<LegPlaced> {
+    let request = again?.request;
+    if (!request) {
+      const chosen = exitSigner();
+      if ('refusal' in chosen) return { is: 'refused', refusal: chosen.refusal };
+      request = {
+        owner,
+        symbol: entry.symbol,
+        kind,
+        side: entry.side === 'buy' ? 'sell' : 'buy',
+        quantity,
+        triggerPrice: canonical(price),
+        triggerSource: exitSource(market.triggerSources) ?? 'mark',
+        clientOrderId: protectionClientId(Date.now(), counter.current++),
+        attachTo: entry.clientOrderKey,
+        signer: chosen.signer,
+      };
+    }
+    let prepared = again?.prepared;
+    if (!prepared) {
+      const asked = request;
+      const created = await connected(() => venue.createProtection(asked));
+      if (!created.ok)
+        return created.reason === 'uncertain'
+          ? { is: 'missing', why: 'unprepared', again: { request } }
+          : { is: 'refused', refusal: { message: created.message, code: created.code ?? null } };
+      if (created.data.restsOn !== 'venue') return { is: 'set', held: created.data.restsOn === 'entry' };
+      prepared = created.data;
+    }
+    const answer = await signPrepared(prepared, exitSignatures.current);
+    const firstSendInDoubt = again?.prepared !== undefined;
+    if (answer.kind === 'outcome' || (answer.kind !== 'unknown' && !firstSendInDoubt)) {
+      const refusal = refusalOf(answer, (r) => outcomeText(v, r));
+      if (refusal) return { is: 'refused', refusal };
+      const order = answer.kind === 'outcome' && answer.outcome.accepted ? answer.outcome.order : null;
+      return !order || exitStands(order) ? { is: 'set', held: false } : { is: 'missing', why: 'gone', again: null };
+    }
+    setAttached({ state: 'checking', kind });
+    const id = prepared.prepared.venueClientOrderId;
+    const back = id === null ? 'unread' : await readExitBack(() => venue.orderByClientId(owner, id));
+    if (back === 'set') return { is: 'set', held: false };
+    const sameSignedOrder = { request, prepared };
+    return { is: 'missing', why: back, again: back === 'gone' ? null : sameSignedOrder };
+  }
+
+  function setMissingExit(missing: Extract<Attached, { state: 'missing' }>) {
+    if (attaching.current) return;
+    attaching.current = true;
+    void attachLegs(missing.job, missing.again).finally(() => {
+      attaching.current = false;
+      account.reload();
+    });
   }
 
   const asking =
@@ -873,31 +907,15 @@ export function Ticket({
   const reviewMargin: PerpMargin | null = perp && reviewOpens ? openingMarginOf(perp.initialMargin, reviewOpens) : null;
   const commit = review && reviewOpens ? commitBreakdown(review.preview.value, reviewOpens) : null;
   const total = commit?.total ?? null;
-  const reviewTier =
-    perp?.riskTier ??
-    (review
-      ? projectedVenueTier(
-          market,
-          account.positions.data?.value ?? [],
-          review.intent.side,
-          review.intent.amount,
-          review.intent.price,
-          review.intent.reduceOnly,
-        )
-      : null);
+  const tierOf = (order: Pick<OrderIntent, 'side' | 'price' | 'reduceOnly'>, size: string) =>
+    projectedVenueTier(market, account.positions.data?.value ?? null, order.side, size, order.price, order.reduceOnly);
+  const projected = perp?.riskTier ?? (review ? tierOf(review.intent, review.intent.amount) : null);
+  const tierWaits = projected === 'unread';
+  const reviewTier = projected === 'unread' ? null : projected;
   const needsTierConfirm = reviewTier?.confirmRequired === true;
   const routedTier = routed
     ? (routed.route.chosen?.preview.value.perpetual?.riskTier ??
-      (routed.route.chosen && routed.route.chosen.venueId !== status.venue.id
-        ? null
-        : projectedVenueTier(
-            market,
-            account.positions.data?.value ?? [],
-            routed.intent.side,
-            routed.intent.amount,
-            routed.intent.price,
-            routed.intent.reduceOnly,
-          )))
+      (routed.route.chosen && routed.route.chosen.venueId !== status.venue.id ? null : tierOf(routed.intent, routed.intent.amount)))
     : null;
   const routedExitsElsewhere =
     routed?.route.chosen && routed.route.chosen.venueId !== status.venue.id ? routed.route.chosen.displayName : null;
@@ -979,7 +997,7 @@ export function Ticket({
       <h2 className="lt-panel-title">{t('Ticket')}</h2>
       <TicketFields>
         <LeverageInForce symbol={market.symbol} inForce={inForce ?? null} read={leverageSet.data !== null} />
-        {!review && attached ? <AttachedLine attached={attached} /> : null}
+        {!review && attached ? <AttachedLine attached={attached} onSetMissing={setMissingExit} /> : null}
         <DeskDailyLoss view={dailyLoss} />
         <Segmented
           options={[
@@ -1354,7 +1372,7 @@ export function Ticket({
       {asking}
       {splitReview && !asking ? (
         <VenueSplitReview
-          data={splitReview}
+          data={{ ...splitReview, tier: tierOf(splitReview.orders[0]!, sumDecimals(splitReview.orders.map((o) => o.amount))) }}
           size={<SizeRows size={sumDecimals(splitReview.orders.map((o) => o.amount))} worth={splitOffer?.worth ?? null} market={market} />}
           market={market}
           status={status}
@@ -1404,7 +1422,7 @@ export function Ticket({
             setRouted(null);
             setAttached(null);
           }}
-          after={attached ? <AttachedLine attached={attached} /> : null}
+          after={attached ? <AttachedLine attached={attached} onSetMissing={setMissingExit} /> : null}
         />
       ) : null}
       {review && !asking ? (
@@ -1418,6 +1436,7 @@ export function Ticket({
           run={run}
           confirmLabel={review.intent.side === 'buy' ? t('Open long') : t('Open short')}
           confirmDisabled={
+            tierWaits ||
             (needsTierConfirm && !tierAccepted) ||
             (needsLossConfirm && !lossAccepted) ||
             (coolWarn !== null && !coolAccepted) ||
@@ -1425,6 +1444,7 @@ export function Ticket({
           }
           beforeConfirm={
             <>
+              {tierWaits ? <TierWaits venue={status.venue.displayName} /> : null}
               {needsTierConfirm && reviewTier && perp ? (
                 <VenueTierConfirm
                   symbol={market.symbol}
@@ -1480,7 +1500,7 @@ export function Ticket({
               {result?.kind === 'refused' && tradeLimitRefusal(result.code) ? (
                 <TradeLimitRefused view={tradeLimit} code={result.code ?? ''} />
               ) : null}
-              {attached ? <AttachedLine attached={attached} /> : null}
+              {attached ? <AttachedLine attached={attached} onSetMissing={setMissingExit} /> : null}
               {review.plan && (attached?.state === 'done' || attached?.state === 'linked') && attached.set.includes('stop_loss') ? (
                 <p className="lt-note" data-testid="venue-planned-stop" data-stop={review.plan.stop}>
                   {t('Planned stop kept', { stop: displayAmount(review.plan.stop), asset: market.quoteAsset })}
@@ -1749,8 +1769,38 @@ function riskSizeText(
 
 type ExitLeg = readonly ['stop_loss' | 'take_profit', string];
 
+interface AttachJob {
+  readonly entry: OrderIntent;
+  readonly legs: ExitLeg[];
+  readonly quantity: string;
+  readonly filled: string;
+  readonly linking: boolean;
+  readonly set: Array<'take_profit' | 'stop_loss'>;
+  held: boolean;
+}
+
+type PreparedExit = Extract<ProtectionCreated, { restsOn: 'venue' }>;
+interface LegAgain {
+  readonly request: ProtectionRequest;
+  readonly prepared?: PreparedExit;
+}
+type MissingWhy = 'none' | 'gone' | 'unread' | 'unprepared';
+type LegPlaced =
+  { is: 'set'; held: boolean } | { is: 'refused'; refusal: Refusal } | { is: 'missing'; why: MissingWhy; again: LegAgain | null };
+
 type Attached =
   | { state: 'working' }
+  | { state: 'checking'; kind: 'take_profit' | 'stop_loss' }
+  | {
+      state: 'missing';
+      kind: 'take_profit' | 'stop_loss';
+      filled: string;
+      set: Array<'take_profit' | 'stop_loss'>;
+      linking: boolean;
+      why: MissingWhy;
+      again: LegAgain | null;
+      job: AttachJob;
+    }
   | { state: 'nothing' }
   | { state: 'waiting' }
   | { state: 'linked'; set: Array<'take_profit' | 'stop_loss'> }
@@ -1763,7 +1813,13 @@ type Attached =
       refusal: { message: string; code: string | null };
     };
 
-function AttachedLine({ attached }: { attached: Attached }) {
+function AttachedLine({
+  attached,
+  onSetMissing,
+}: {
+  attached: Attached;
+  onSetMissing: (missing: Extract<Attached, { state: 'missing' }>) => void;
+}) {
   const { t } = venueProtectCopy.useCopy();
   const reveal = useReveal<HTMLElement>(attached.state, { onMount: true });
   const setWords = (set: Array<'take_profit' | 'stop_loss'>, filled: string) =>
@@ -1782,6 +1838,20 @@ function AttachedLine({ attached }: { attached: Attached }) {
         : set[0] === 'stop_loss'
           ? t('Linked stop loss')
           : '';
+  if (attached.state === 'missing') {
+    const kind = t(`kind_${attached.kind}`).toLowerCase();
+    const on = attached.linking ? 'Attach order' : 'Attach position';
+    return (
+      <div ref={reveal} role="alert" className="lt-callout lt-callout-bad" data-testid="venue-attached-missing">
+        {attached.set.length > 0 ? <p>{setWords(attached.set, attached.filled)}</p> : null}
+        <p>{t(`Attach ${attached.why}`, { kind, what: t(attached.why === 'unread' ? `${on} inside` : on) })}</p>
+        {attached.again?.prepared ? <p className="lt-quiet">{t('Attach again same')}</p> : null}
+        <Button tone="primary" onClick={() => onSetMissing(attached)}>
+          {t('Attach again', { kind })}
+        </Button>
+      </div>
+    );
+  }
   if (attached.state === 'failed') {
     return (
       <div ref={reveal} role="alert" className="lt-callout lt-callout-bad" data-testid="venue-attached-failed">
@@ -1795,13 +1865,15 @@ function AttachedLine({ attached }: { attached: Attached }) {
     <p ref={reveal} role="status" data-testid="venue-attached">
       {attached.state === 'working'
         ? t('Attaching')
-        : attached.state === 'nothing'
-          ? t('Attach nothing filled')
-          : attached.state === 'waiting'
-            ? t('Attach waiting')
-            : attached.state === 'linked'
-              ? linkedWords(attached.set)
-              : setWords(attached.set, attached.filled)}
+        : attached.state === 'checking'
+          ? t('Attach checking', { kind: t(`kind_${attached.kind}`).toLowerCase() })
+          : attached.state === 'nothing'
+            ? t('Attach nothing filled')
+            : attached.state === 'waiting'
+              ? t('Attach waiting')
+              : attached.state === 'linked'
+                ? linkedWords(attached.set)
+                : setWords(attached.set, attached.filled)}
     </p>
   );
 }

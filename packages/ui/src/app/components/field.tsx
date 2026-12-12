@@ -111,6 +111,38 @@ export function CodeField({
   );
 }
 
+export function UnitField({
+  label,
+  hint,
+  unit,
+  value,
+  onChange,
+}: {
+  label: ReactNode;
+  hint: ReactNode;
+  unit: ReactNode;
+  value: string;
+  onChange: (value: string) => void;
+}) {
+  const id = useId();
+  const hintId = `${id}-hint`;
+  return (
+    <Field label={label} htmlFor={id} hint={hint} hintId={hintId}>
+      <div className={`${FIELD_INPUT} app-unitfield`}>
+        <input
+          id={id}
+          inputMode="decimal"
+          autoComplete="off"
+          aria-describedby={hintId}
+          value={value}
+          onChange={(event) => onChange(event.target.value)}
+        />
+        <span className="app-field__cur">{unit}</span>
+      </div>
+    </Field>
+  );
+}
+
 export function TextAreaField({
   label,
   name,

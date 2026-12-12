@@ -75,18 +75,18 @@ describe('fillParts', () => {
     status: 'partially_filled',
     locked: '60',
     lockedAsset: 'USDC',
+    symbol: 'BTC-USDC',
+    reduceOnly: false,
     ...patch,
   });
   const parts = (lines: SourceLine[], o: VenueOrderRead | null) =>
     fillParts(lines, o).map((p) => [p.part, p.up, p.amount, p.asset, p.fill, ...(p.fromHold ? ['from hold'] : [])]);
 
-  it('J-portfolio-03 #3: a perp sell holds USDC collateral, so its hold and release are its value in USDC, never its BTC size (#13877)', () => {
+  it('J-portfolio-03 #3: a perp order locks margin only the venue knows, so its parts name no hold or release (#15333)', () => {
     const lines = venueLines([{ ...fill('f1', 'sell', '0.001'), symbol: 'BTC-PERP' }], [], 'TEST venue');
-    expect(parts(lines, order({ side: 'sell', status: 'canceled', locked: '0', lockedAsset: 'USDC' }))).toEqual([
+    expect(parts(lines, order({ symbol: 'BTC-PERP', side: 'sell', status: 'canceled', locked: '0', lockedAsset: 'USDC' }))).toEqual([
       ['sold', false, '0.001', 'BTC', 'f1'],
       ['got', true, '60', 'USDC', 'f1'],
-      ['held', false, '120', 'USDC', null],
-      ['released', true, '60', 'USDC', null],
     ]);
   });
 });
@@ -122,6 +122,7 @@ describe('venueLines with includeOrders (J-portfolio-03 #3)', () => {
       status: string;
       locked: string;
       lockedAsset: string;
+      reduceOnly: boolean;
       placedAt: string;
     }> = {},
   ) => ({
@@ -136,6 +137,7 @@ describe('venueLines with includeOrders (J-portfolio-03 #3)', () => {
       status: patch.status ?? 'open',
       locked: patch.locked ?? '59',
       lockedAsset: patch.lockedAsset ?? 'USDC',
+      reduceOnly: patch.reduceOnly ?? false,
     },
     placedAt: patch.placedAt ?? '2026-11-24T09:50:00.000Z',
   });
@@ -187,7 +189,7 @@ describe('venueLines with includeOrders (J-portfolio-03 #3)', () => {
     ]);
   });
 
-  it('J-portfolio-03 #3: a cancelled or resting perp sell shows its USDC value in USDC, never its BTC size labelled USDC (#13877)', () => {
+  it('J-portfolio-03 #3: a cancelled perp shows its USDC value; a resting one only what the venue locked; a stop and a target, nothing (#13877, #15333)', () => {
     const perp = (entry: ReturnType<typeof orderEntry>) => ({ ...entry, order: { ...entry.order, symbol: 'BTC-PERP' } });
     const lines = venueLines(
       [],
@@ -199,14 +201,36 @@ describe('venueLines with includeOrders (J-portfolio-03 #3)', () => {
           orderEntry({ venueClientOrderId: '0xsell', side: 'sell', status: 'canceled', locked: '0', price: '38250', amount: '0.00114' }),
         ),
         perp(orderEntry({ venueClientOrderId: '0xbuy', side: 'buy', status: 'canceled', locked: '0', price: '34539', amount: '0.0003' })),
-        perp(orderEntry({ venueClientOrderId: '0xrest', side: 'sell', status: 'open', locked: '0', price: '37984', amount: '0.0019' })),
+        perp(
+          orderEntry({
+            venueClientOrderId: '0xrest',
+            side: 'sell',
+            locked: '14.43392',
+            lockedAsset: 'USDC-PERP',
+            price: '37984',
+            amount: '0.0019',
+          }),
+        ),
+        ...['49848', '36844'].map((price) =>
+          perp(
+            orderEntry({
+              venueClientOrderId: `0xexit${price}`,
+              side: 'sell',
+              locked: '0',
+              lockedAsset: 'USDC-PERP',
+              price,
+              reduceOnly: true,
+            }),
+          ),
+        ),
+        perp(orderEntry({ venueClientOrderId: '0xexitgone', side: 'sell', status: 'canceled', locked: '0', reduceOnly: true })),
       ],
       { includeOrders: true },
     );
     expect(lines.map((l) => [l.ref, l.kind, l.amount, l.asset])).toEqual([
       ['0xsell', 'order_cancelled', '43.605', 'USDC'],
       ['0xbuy', 'order_cancelled', '10.3617', 'USDC'],
-      ['0xrest', 'order_hold', '72.1696', 'USDC'],
+      ['0xrest', 'order_hold', '14.43392', 'USDC'],
     ]);
   });
 

@@ -293,7 +293,9 @@ export function MarketRoom() {
                               onFocus={(event) => {
                                 const target = event.currentTarget;
                                 if (!target.matches(':focus-visible')) return;
-                                const navigation = document.querySelector<HTMLElement>('.mobile-doors')?.getBoundingClientRect();
+                                const navigation = document
+                                  .querySelector<HTMLElement>('.app-tabbar, .mobile-doors')
+                                  ?.getBoundingClientRect();
                                 if (navigation?.height && target.getBoundingClientRect().bottom > navigation.top)
                                   target.scrollIntoView({ block: 'center', inline: 'nearest', behavior: 'instant' });
                               }}

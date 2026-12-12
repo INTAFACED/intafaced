@@ -1,5 +1,4 @@
 import { useCallback } from 'react';
-import { Disclosure } from '@intafaced/ui/lit/templates';
 import { useOptionalMerchantAccess } from '../access/MerchantAccess';
 import { layoutCopy as c } from './copy';
 
@@ -34,26 +33,6 @@ export function useVisibleGroups(): NavGroup[] {
     .filter((group) => group.items.length > 0);
 }
 
-export function GroupedMenu({ here, close }: { here: string; close?: () => void }) {
-  const { t } = c.useCopy();
-  const visible = useVisibleGroups();
-  const current = currentItem(here)?.item;
-  return (
-    <nav className="plo-grouped" aria-label={t('portalNav')}>
-      <Disclosure
-        items={visible.map((group) => ({
-          value: group.label,
-          title: t(group.label),
-          body: group.items.map((item) => (
-            <a href={item[0]} key={item[0]} aria-current={current && current[0] === item[0] ? 'page' : undefined} onClick={close}>
-              {t(item[1])}
-            </a>
-          )),
-        }))}
-      />
-    </nav>
-  );
-}
 export function LayoutNavigation({ here }: { here: string }) {
   const { t } = c.useCopy();
   const visible = useVisibleGroups();
