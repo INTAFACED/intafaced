@@ -39,7 +39,6 @@ function useStepUpWords(why: 'whyDetails' | 'whyPin' | 'whyPinSet') {
     codeHint: t('codeHint'),
     codeShort: t('codeShort'),
     noFactor: t('noFactor'),
-    sendWithout: t('sendWithout'),
   };
 }
 
@@ -62,10 +61,10 @@ export function CardDetailsReveal({ card, offered }: { card: CardRecord; offered
   useDropAt(shown?.expiresAt ?? null, () => setShown(null));
   if (!offered?.details || card.status === 'closed') return <DisabledAction label={depth('detailsShow')} reason={depth('detailsReason')} />;
 
-  async function reveal(revealId: string, stepUpApprovalId: string | null) {
+  async function reveal(revealId: string, stepUpApprovalId: string) {
     setBusy(true);
     setFailure(null);
-    const done = await api.call(BANK_CARDS_REVEAL, { cardId: card.id, revealId, ...(stepUpApprovalId ? { stepUpApprovalId } : {}) });
+    const done = await api.call(BANK_CARDS_REVEAL, { cardId: card.id, revealId, stepUpApprovalId });
     setBusy(false);
     setAsking(null);
     if (!done.ok) return setFailure(withPlainRefusal(done));
@@ -146,19 +145,18 @@ export function CardPinPanel({ card, offered }: { card: CardRecord; offered: Off
     );
   }
 
-  async function send(kind: 'view' | 'set', id: string, stepUpApprovalId: string | null) {
+  async function send(kind: 'view' | 'set', id: string, stepUpApprovalId: string) {
     setBusy(true);
     setFailure(null);
-    const approval = stepUpApprovalId ? { stepUpApprovalId } : {};
     if (kind === 'view') {
-      const read = await api.call(BANK_CARDS_PIN_REVEAL, { cardId: card.id, revealId: id, ...approval });
+      const read = await api.call(BANK_CARDS_PIN_REVEAL, { cardId: card.id, revealId: id, stepUpApprovalId });
       setBusy(false);
       setAsking(null);
       if (!read.ok) return setFailure(withPlainRefusal(read));
       setShown(read.data);
       return;
     }
-    const set = await api.call(BANK_CARDS_PIN_SET, { cardId: card.id, commandId: id, pin, ...approval });
+    const set = await api.call(BANK_CARDS_PIN_SET, { cardId: card.id, commandId: id, pin, stepUpApprovalId });
     setBusy(false);
     setAsking(null);
     setPin('');
