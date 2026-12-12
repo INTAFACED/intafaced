@@ -53,6 +53,7 @@ const WEIGHT_RE = /^[0-9]+(\.[0-9]{1,2})?$/;
 const HUNDRED = parseAmount('100');
 const CENT = parseAmount('0.01');
 const LIVE: readonly RecurringStatus[] = ['active', 'suspended_insufficient_funds'];
+const KEPT: readonly RecurringStatus[] = [...LIVE, 'paused'];
 const OPEN: ReadonlySet<string> = new Set(['pending', 'open', 'partially_filled']);
 const PERIOD_MS: Record<RecurringFrequency, number> = { hourly: 3_600_000, daily: 86_400_000, weekly: 604_800_000 };
 export const CARD_FUNDING_OFF = 'Card funding needs the card processor, which is switched off in this build. Nothing was saved.';
@@ -71,6 +72,9 @@ export type RecurringErrorCode =
   | 'trade.recurring_not_found'
   | 'trade.recurring_not_signing'
   | 'trade.recurring_ended'
+  | 'trade.recurring_not_running'
+  | 'trade.recurring_not_paused'
+  | 'trade.recurring_buy_running'
   | 'trade.recurring_topup_no_max'
   | 'trade.recurring_topup_cap'
   | 'trade.recurring_topup_cap_unset'
@@ -543,10 +547,59 @@ export class RecurringBuys {
     });
   }
 
+  async pause(principal: Principal, ruleId: string): Promise<RecurringView> {
+    assertBotVerification(this.deps.verification(), principal.tier);
+    const rule = await this.own(principal, ruleId);
+    return this.locked(rule.ruleId, async () => {
+      const now = await this.stored(rule.ruleId);
+      if (now.status === 'terminated' || now.status === 'completed') {
+        throw new RecurringError('This recurring buy has ended; nothing was paused', 'trade.recurring_ended');
+      }
+      if (now.status !== 'paused') {
+        if (!LIVE.includes(now.status)) {
+          throw new RecurringError(
+            'This recurring buy waits for your wallet to sign its permission, so it has nothing to pause yet',
+            'trade.recurring_not_running',
+          );
+        }
+        if ((await this.deps.store.slots(now.ruleId)).some((s) => s.outcome === 'pending')) {
+          throw new RecurringError(
+            'A buy of this recurring buy is running now; pause it once that buy has finished. Nothing was paused.',
+            'trade.recurring_buy_running',
+          );
+        }
+        await this.deps.store.setStatus({ ruleId: now.ruleId, status: 'paused', reason: 'user_pause', at: this.deps.now(), from: LIVE });
+      }
+      return this.view(principal, await this.stored(rule.ruleId), 'ifConnected');
+    });
+  }
+
+  async resume(principal: Principal, ruleId: string): Promise<RecurringView> {
+    assertBotVerification(this.deps.verification(), principal.tier);
+    const rule = await this.own(principal, ruleId);
+    return this.locked(rule.ruleId, async () => {
+      const now = await this.stored(rule.ruleId);
+      if (now.status === 'terminated' || now.status === 'completed') {
+        throw new RecurringError('This recurring buy has ended; nothing was resumed', 'trade.recurring_ended');
+      }
+      if (now.status === 'paused') {
+        const at = this.deps.now();
+        const period = PERIOD_MS[now.frequency];
+        let next = now.nextRunAt?.getTime() ?? at.getTime() + period;
+        if (next <= at.getTime()) next += Math.ceil((at.getTime() - next + 1) / period) * period;
+        await this.deps.store.setNextRun({ ruleId: now.ruleId, from: now.nextRunAt, to: new Date(next), at });
+        await this.deps.store.setStatus({ ruleId: now.ruleId, status: 'active', reason: null, at, from: ['paused'] });
+      } else if (!LIVE.includes(now.status)) {
+        throw new RecurringError('This recurring buy is not paused; nothing was resumed', 'trade.recurring_not_paused');
+      }
+      return this.view(principal, await this.stored(rule.ruleId), 'ifConnected');
+    });
+  }
+
   private async stopKeyIfLastUse(userId: string, venueId: string, owner: string): Promise<void> {
     const o = owner.toLowerCase();
     const stillLive = (await this.deps.store.listForUser(userId)).some(
-      (r) => r.venueId === venueId && sameOwner(r.owner, o) && (r.status === 'signing' || LIVE.includes(r.status)),
+      (r) => r.venueId === venueId && sameOwner(r.owner, o) && (r.status === 'signing' || KEPT.includes(r.status)),
     );
     if (!stillLive) await this.keys.stopKey({ userId, venueId, owner: o, kind: 'recurring-buys' }, 'last_use_ended');
   }
@@ -561,7 +614,7 @@ export class RecurringBuys {
         status: 'terminated',
         reason: 'user_end',
         at,
-        from: ['signing', 'active', 'suspended_insufficient_funds', 'completed'],
+        from: ['signing', 'active', 'suspended_insufficient_funds', 'paused', 'completed'],
       });
       const now = await this.stored(rule.ruleId);
       if (now.nextRunAt !== null) await this.deps.store.setNextRun({ ruleId: rule.ruleId, from: now.nextRunAt, to: null, at });
@@ -575,10 +628,10 @@ export class RecurringBuys {
     const rules = await this.deps.store.listForUser(userId);
     let stopped = 0;
     for (const r of rules) {
-      if (r.status !== 'signing' && !LIVE.includes(r.status)) continue;
+      if (r.status !== 'signing' && !KEPT.includes(r.status)) continue;
       await this.locked(r.ruleId, async () => {
         const current = await this.deps.store.find(r.ruleId);
-        if (!current || (current.status !== 'signing' && !LIVE.includes(current.status))) return;
+        if (!current || (current.status !== 'signing' && !KEPT.includes(current.status))) return;
         const at = this.deps.now();
         if (
           await this.deps.store.setStatus({
@@ -586,7 +639,7 @@ export class RecurringBuys {
             status: 'terminated',
             reason: 'account_frozen',
             at,
-            from: ['signing', 'active', 'suspended_insufficient_funds'],
+            from: ['signing', 'active', 'suspended_insufficient_funds', 'paused'],
           })
         ) {
           stopped += 1;
@@ -915,7 +968,7 @@ export class RecurringBuys {
     const keyStatus = await this.keys.statusOnVenue({ userId: rule.userId, kind: 'recurring-buys', venue, account });
     let next: RecurringNext | null = null;
     if (mode !== 'none' && isInteractive(principal)) {
-      if (rule.status === 'signing' || (LIVE.includes(rule.status) && (keyStatus.needsRenewal || !keyStatus.approved))) {
+      if (rule.status === 'signing' || (KEPT.includes(rule.status) && (keyStatus.needsRenewal || !keyStatus.approved))) {
         const approval = { door: this.deps.door, principal, kind: 'recurring-buys' as const, owner: rule.owner };
         const prepared =
           mode === 'ifConnected' ? await this.keys.prepareApprovalIfConnected(approval) : await this.keys.prepareApproval(approval);
@@ -1018,7 +1071,7 @@ export class RecurringBuys {
         name: venue.venue.displayName,
         test: isTestVenue(venue.venue),
         owner: rule.owner,
-        agentAddress: LIVE.includes(rule.status) && keyStatus.active ? keyStatus.active.agentAddress : rule.agentAddress,
+        agentAddress: KEPT.includes(rule.status) && keyStatus.active ? keyStatus.active.agentAddress : rule.agentAddress,
         agentName: AGENT_NAME,
         validUntil: keyStatus.validUntil?.toISOString() ?? null,
         renewBefore: keyStatus.renewBefore?.toISOString() ?? null,

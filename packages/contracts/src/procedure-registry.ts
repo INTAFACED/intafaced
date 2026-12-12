@@ -2878,6 +2878,8 @@ import {
   RECURRING_LIST,
   RECURRING_UPDATE,
   RECURRING_TERMINATE,
+  RECURRING_PAUSE,
+  RECURRING_RESUME,
 } from './trade-recurring-procedures.js';
 
 import { TRADE_RFQ_GET, TRADE_RFQ_ACCEPT, TRADE_RFQ_EXPIRE, TRADE_RFQ_QUOTE, TRADE_RFQ_BOARD } from './trade-rfq-procedures.js';
@@ -5902,6 +5904,8 @@ const part_trade_recurring_procedures: readonly ProcedureRecord[] = [
   RECURRING_LIST,
   RECURRING_UPDATE,
   RECURRING_TERMINATE,
+  RECURRING_PAUSE,
+  RECURRING_RESUME,
 ];
 
 const part_trade_rfq_procedures: readonly ProcedureRecord[] = [
