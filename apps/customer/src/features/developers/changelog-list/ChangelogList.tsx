@@ -106,22 +106,12 @@ export function ChangelogList({
   );
 }
 
-export function UpcomingView({
-  data,
-  language,
-  first = false,
-  level = 2,
-}: {
-  data: UpcomingChanges;
-  language?: string;
-  first?: boolean;
-  level?: Level;
-}) {
+export function UpcomingView({ data, language, level = 2 }: { data: UpcomingChanges; language?: string; level?: Level }) {
   const { t } = liveCopy.useCopy();
   const Heading = `h${level}` as const;
   return (
     <>
-      {data.upcoming.length === 0 && first ? (
+      {data.upcoming.length === 0 ? (
         <section role="status">
           <FirstState
             level={level}
@@ -130,10 +120,6 @@ export function UpcomingView({
             body={t('upcomingFirstBody')}
             action={{ label: t('upcomingFirstAction'), href: '/developers/changelog' }}
           />
-        </section>
-      ) : data.upcoming.length === 0 ? (
-        <section className="lt-empty" role="status">
-          <p className="lt-empty-body">{t('upcomingNone')}</p>
         </section>
       ) : (
         <ChangelogList entries={data.upcoming} language={language} level={level} />

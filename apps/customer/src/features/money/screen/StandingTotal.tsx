@@ -140,6 +140,13 @@ export function StandingTotal({
           })}
         </p>
       ) : null}
+      {standing.parts
+        .filter((part) => part.missing.length > 0)
+        .map((part) => (
+          <p key={part.id} data-testid="standing-missing" role="status" data-part={part.id}>
+            {t('Missing note', { assets: part.missing.join(', ') })}
+          </p>
+        ))}
       {standing.unpriced.length > 0 && prices ? (
         <p data-testid="standing-unpriced" data-assets={standing.unpriced.join(',')}>
           {t('Unpriced note', { assets: standing.unpriced.join(', ') })}
@@ -189,12 +196,13 @@ function PartsLine({ standing, hidden, t, start, end }: { standing: Standing; hi
             ) : part.state === 'unread' ? (
               t('Line not known', { part: name })
             ) : part.rows.length === 0 ? (
-              t('Line empty', { part: name })
+              t(part.missing.length > 0 ? 'Line not known' : 'Line empty', { part: name })
             ) : part.valueUsd === null ? (
               t('Line not valued', { part: name })
             ) : (
               <>
                 {name} <Shown text={num.money(part.valueUsd)} hidden={hidden} />
+                {part.missing.length > 0 ? ` (${t('Line missing', { assets: part.missing.join(', ') })})` : null}
               </>
             )}
           </span>
@@ -312,7 +320,9 @@ function Part({ part, hidden, t, asOfText }: { part: ValuedPart; hidden: boolean
           <Held state="unknown" t={t} /> <span data-testid="standing-part-unread">{t('Part unread')}</span>
         </span>
       ) : part.rows.length === 0 ? (
-        <span className="lt-hint">{t('Part empty')}</span>
+        <span className="lt-hint">
+          {part.missing.length > 0 ? t('Line missing', { assets: part.missing.join(', ') }) : t('Part empty')}
+        </span>
       ) : part.valueUsd === null ? (
         <span>
           <Shown

@@ -131,7 +131,9 @@ export function ReviewDialog({
   }
 
   async function confirm() {
-    if (approved === true || (approved === false && (await approve()))) onConfirm();
+    if (approved !== true && !(approved === false && (await approve()))) return;
+    setApproving(null);
+    onConfirm();
   }
 
   const actions = (
@@ -145,7 +147,7 @@ export function ReviewDialog({
       {beforeConfirm}
       <div className="lt-row">
         <Button
-          tone="primary"
+          tone={approved === false ? 'secondary' : 'primary'}
           disabled={
             approved === null ||
             busy ||

@@ -219,7 +219,7 @@ test(`${J} #5 /notice lists published notices with their kind and category, and 
     const page = await visitor(browser);
     await page.goto('/notice');
     const main = page.locator('main');
-    await expect(main.getByRole('heading', { level: 1, name: 'Notices' })).toBeVisible();
+    await expect(main.getByRole('heading', { level: 2, name: 'Notices' })).toBeVisible();
     const none = main.getByRole('status').filter({ has: page.getByRole('heading', { name: 'No public notices are published' }) });
     await expect(none.getByRole('heading', { name: 'No public notices are published' })).toBeVisible();
     await expect(none).toContainText('None is published right now.');

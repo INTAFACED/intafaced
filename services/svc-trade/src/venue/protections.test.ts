@@ -715,16 +715,17 @@ describe('venue protections (J-derivatives-03)', { timeout: 60_000 }, () => {
 
       const clientOrderId = id('be');
       const first = await p.breakeven(person, { owner, symbol: ETH, clientOrderId });
-      expect(first.steps.map((s) => s.does)).toEqual(['cancel_stop']);
+      expect(first.steps.map((s) => s.does)).toEqual(['place_stop']);
       expect(first.replaces).toEqual([before.prepared.venueClientOrderId!.toLowerCase()]);
       expect(first.next).toBe('call_again');
       for (const step of first.steps) expect((await send(step)).outcome).toMatchObject({ definite: true, accepted: true });
       const press = await p.breakeven(person, { owner, symbol: ETH, clientOrderId });
       expect(press.triggerPrice).toBe(first.triggerPrice);
-      expect(press.steps.map((s) => s.does)).toEqual(['place_stop']);
+      expect(press.steps.map((s) => s.does)).toEqual(['cancel_stop']);
+      expect(press.replaces).toEqual(first.replaces);
       expect(press.next).toBe('done');
       for (const answer of [first, press]) expect(breakevenAnswerSchema.safeParse(encodeVenueWire(answer)).success).toBe(true);
-      expect(press.steps[0]!.prepared.intent).toMatchObject({
+      expect(first.steps[0]!.prepared.intent).toMatchObject({
         kind: 'place_order',
         side: 'sell',
         amount: a('2'),

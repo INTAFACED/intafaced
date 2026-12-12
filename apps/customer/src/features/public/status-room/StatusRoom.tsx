@@ -41,9 +41,10 @@ import { feedNotices, maintenancePhase, readNotices, type Notice } from '../noti
 import { StatusBadgeShare } from './StatusBadgeShare';
 import { StatusSubscribe } from './StatusSubscribe';
 import { ServiceStatusPart } from '../../developers';
+import { NoticesPart } from '../notices/NoticesPart';
 import { StatusLinkPart, statusPart, type StatusPart } from './StatusLinkPart';
 
-export type StatusRoomPart = StatusPart | 'api';
+export type StatusRoomPart = StatusPart | 'api' | 'notices';
 
 export function statusRoomPart(search: string): StatusRoomPart | undefined {
   return new URLSearchParams(search).get('at') === 'api' ? 'api' : statusPart(search);
@@ -61,10 +62,10 @@ const MODE_TONE: Record<string, 'done' | 'waiting' | 'plain'> = {
   REFUSED: 'plain',
 };
 
-export function StatusRoom({ at }: { at?: StatusRoomPart } = {}) {
+export function StatusRoom({ at, noticeId }: { at?: StatusRoomPart; noticeId?: string } = {}) {
   const copy = statusCopy.useCopy();
   const part = useRef<HTMLHeadingElement | null>(null);
-  useFocusStep([at], () => part.current);
+  useFocusStep([at, noticeId], () => part.current);
   const env = useDataEnv();
   const source = useMemo(
     () => env.poller.source<MarketMode[]>('public-status-modes', marketModesFetcher(env.api), { intervalMs: 30_000 }),
@@ -122,7 +123,13 @@ export function StatusRoom({ at }: { at?: StatusRoomPart } = {}) {
               {asOf === undefined ? null : <span className="app-label app-t3 app-only-l">{asOf}</span>}
             </div>
           )}
-          {at === 'api' ? <ServiceStatusPart headingRef={part} /> : at ? <StatusLinkPart at={at} headingRef={part} /> : null}
+          {at === 'api' ? (
+            <ServiceStatusPart headingRef={part} />
+          ) : at === 'notices' ? (
+            <NoticesPart id={noticeId} headingRef={part} />
+          ) : at ? (
+            <StatusLinkPart at={at} headingRef={part} />
+          ) : null}
           <StatusHero load={page} maintenance={maintenance} notices={notices} onBadge={ready ? () => setBadge(true) : null} />
           <Column span={8}>
             <StatusComponents load={page} />
