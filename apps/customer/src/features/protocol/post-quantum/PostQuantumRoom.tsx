@@ -46,18 +46,6 @@ function refusalOf(failure: Pick<Failed, 'code' | 'reason'>, t: T): Refusal {
   }
 }
 
-export function PostQuantumLink() {
-  const { t } = postQuantumCopy.useCopy();
-  return (
-    <section aria-label={t('link')}>
-      <a className="lt-link" href={POST_QUANTUM_PATH}>
-        {t('link')}
-      </a>
-      <p className="lt-hint">{t('about2')}</p>
-    </section>
-  );
-}
-
 export function PostQuantumRoom() {
   const { t } = postQuantumCopy.useCopy();
   const walletCopy = embeddedWalletCopy.useCopy();
