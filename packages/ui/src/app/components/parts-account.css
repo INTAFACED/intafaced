@@ -226,3 +226,29 @@
   padding: 0 var(--app-pad) var(--app-pad);
   flex-wrap: wrap;
 }
+
+/* API keys (/uc/safe/api-keys): the key table keeps every column the journeys read, so a narrow window scrolls it
+   inside its panel rather than pushing the page wide; long words (permissions, addresses, a revoke reason) wrap */
+.app-keys {
+  overflow-x: auto;
+}
+.app-keys__table td.app-keys__wrap {
+  white-space: normal;
+  min-inline-size: var(--app-row-2);
+  line-height: var(--app-lh-label);
+}
+.app-keys__table td:last-child {
+  white-space: nowrap;
+}
+.app-keys__table th[scope='row'] {
+  text-align: start;
+  font-size: var(--app-t-body);
+  font-weight: var(--app-w-body);
+  color: var(--app-text-1);
+  white-space: nowrap;
+}
+[data-room='api-keys'] .app-key--line[disabled] {
+  display: inline-flex;
+  color: var(--app-text-3);
+  cursor: not-allowed;
+}

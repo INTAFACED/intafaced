@@ -1,8 +1,7 @@
 import { useRef, useState } from 'react';
 import type { ApiResult } from '../../shared/api';
 import { defineCopy } from '../../shared/i18n';
-import { Button } from '@intafaced/ui/lit';
-import { Sheet } from '@intafaced/ui/lit/templates';
+import { Key, PFoot, PLine, Sheet } from '@intafaced/ui/app';
 import { useSession } from '../session';
 import { IDENTITY_REVOKE_ALL_API_KEYS } from '@intafaced/contracts/identity-revoke-all-api-keys-procedures';
 import { Failure } from './kit-parts';
@@ -49,30 +48,42 @@ export function RevokeAllKeys({ liveKeys, onDone }: { liveKeys: number; onDone: 
 
   return (
     <>
-      {done && <p role="status">{t('done')}</p>}
+      {done && (
+        <PLine>
+          <span role="status">{t('done')}</span>
+        </PLine>
+      )}
       {liveKeys > 0 && (
-        <Button
-          tone="secondary"
-          onClick={() => {
-            setDone(false);
-            setOpen(true);
-          }}
-        >
-          {t('open')}
-        </Button>
+        <PFoot>
+          <Key
+            variant="grey"
+            onClick={() => {
+              setDone(false);
+              setOpen(true);
+            }}
+          >
+            {t('open')}
+          </Key>
+        </PFoot>
       )}
       {open && (
-        <Sheet open title={t('title')} onClose={() => !busy && setOpen(false)}>
+        <Sheet
+          title={t('title')}
+          test={false}
+          onClose={() => !busy && setOpen(false)}
+          foot={
+            <>
+              <Key variant="lime" aria-disabled={busy || undefined} onClick={() => void revokeAll()}>
+                {busy ? t('sending') : t('confirm')}
+              </Key>
+              <Key variant="grey" aria-disabled={busy || undefined} onClick={() => !busy && setOpen(false)}>
+                {t('cancel')}
+              </Key>
+            </>
+          }
+        >
           <p>{t('body')}</p>
           {failure && <Failure result={failure} />}
-          <div className="lt-actions">
-            <Button tone="primary" onClick={() => void revokeAll()} disabled={busy}>
-              {busy ? t('sending') : t('confirm')}
-            </Button>
-            <Button tone="secondary" onClick={() => setOpen(false)} disabled={busy}>
-              {t('cancel')}
-            </Button>
-          </div>
         </Sheet>
       )}
     </>
