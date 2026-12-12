@@ -3,6 +3,7 @@ import { isVenueOrderStatus, type VenueOrderStatus } from '@intafaced/venue-cont
 import { formatAmount, parseAmount } from '../../../shared/money';
 import type { ActivityItem } from '../../../data/activity';
 import type { Preferences } from '../../../shared/preferences';
+import { collateralPar } from './standing';
 import { ADDRESS_MIN, inRange, type ActivityFilters, type LineType } from './activity-filter';
 
 type Zone = Preferences['timeZone'];
@@ -155,6 +156,8 @@ export function walletLines(rows: readonly IndexedTx[], network: string): Source
   return out;
 }
 
+export const isHeld = (order: Pick<VenueOrderRead, 'locked'>): boolean => parseAmount(order.locked) > 0n;
+
 export interface VenueFillRead {
   fillId: string;
   venueClientOrderId?: string | null;
@@ -212,7 +215,10 @@ function sides(symbol: string, feeAsset: string): { base: string; quote: string 
   return { base, quote: !quote || quote === 'PERP' ? feeAsset : quote };
 }
 
-function heldFor(holdIsBase: boolean, price: string, size: string): string {
+/** External: Hyperliquid names its perpetual collateral `USDC-PERP`; the money in it is USDC. */
+export const coinOf = (asset: string): string => collateralPar(asset) ?? asset;
+
+function orderValue(holdIsBase: boolean, price: string, size: string): string {
   return holdIsBase ? size : product(price, size);
 }
 
@@ -226,7 +232,6 @@ export interface VenueOrderHistoryRead {
   order: VenueOrderRead & {
     venueOrderId?: string | null;
     venueClientOrderId: string | null;
-    symbol: string;
     filled: string;
   };
   placedAt: string;
@@ -349,11 +354,13 @@ export function venueLines(
       const key = ref.toLowerCase();
       if (seenOrders.has(key) || filledOrderIds.has(key) || parseAmount(order.filled) > 0n) continue;
       seenOrders.add(key);
-      const { base, quote } = sides(order.symbol, order.lockedAsset || '');
+      if (order.reduceOnly) continue;
+      const lockedAsset = coinOf(order.lockedAsset);
+      const { base, quote } = sides(order.symbol, lockedAsset);
       const buy = order.side === 'buy';
-      const holdAsset = order.lockedAsset || (buy ? quote : base);
+      const holdAsset = lockedAsset || (buy ? quote : base);
       if (order.status === 'open') {
-        const holdAmount = parseAmount(order.locked) > 0n ? order.locked : heldFor(holdAsset === base, order.price, order.amount);
+        if (!isHeld(order)) continue;
         out.push({
           id: `venue:order-open:${ref}`,
           source: 'venue',
@@ -361,7 +368,7 @@ export function venueLines(
           kind: 'order_hold',
           direction: 'out',
           asset: holdAsset,
-          amount: holdAmount,
+          amount: order.locked,
           at: placedAt,
           ref,
           state: 'set_aside',
@@ -377,7 +384,6 @@ export function venueLines(
           },
         });
       } else if (order.status === 'canceled') {
-        const heldAmount = heldFor(holdAsset === base, order.price, order.amount);
         out.push({
           id: `venue:order-cancelled:${ref}`,
           source: 'venue',
@@ -385,7 +391,7 @@ export function venueLines(
           kind: 'order_cancelled',
           direction: 'in',
           asset: holdAsset,
-          amount: heldAmount,
+          amount: orderValue(holdAsset === base, order.price, order.amount),
           at: placedAt,
           ref,
           state: 'cancelled',
@@ -412,7 +418,7 @@ export function venueLines(
       sourceName: venue,
       kind: 'deposit',
       direction: 'in',
-      asset: deposit.asset,
+      asset: coinOf(deposit.asset),
       amount: deposit.amount,
       at: deposit.seenAt,
       ref: deposit.txHash.toLowerCase(),
@@ -449,7 +455,7 @@ export function venueWithdrawalLines(withdrawals: readonly VenueWithdrawalRead[]
     sourceName: venue,
     kind: 'withdrawal',
     direction: 'out',
-    asset: w.asset,
+    asset: coinOf(w.asset),
     amount: w.amount,
     at: w.requestedAt ?? w.askedAt,
     ref: w.txHash ?? w.nonce,
@@ -535,6 +541,7 @@ export const partnerAccount = (accountId: string): string | undefined =>
   accountId && accountSource(accountId) === 'partner' ? accountId : undefined;
 
 export interface VenueOrderRead {
+  symbol: string;
   side: 'buy' | 'sell';
   price: string;
   amount: string;
@@ -542,6 +549,7 @@ export interface VenueOrderRead {
   status: string;
   locked: string;
   lockedAsset: string;
+  reduceOnly: boolean;
 }
 
 export type FillPartKind = 'received' | 'sold' | 'paid' | 'got' | 'fee' | 'rebate' | 'held' | 'released';
@@ -557,10 +565,14 @@ export interface FillPart {
 const RESTED: ReadonlySet<VenueOrderStatus> = new Set<VenueOrderStatus>(['open', 'partially_filled', 'canceled']);
 const restedOnBook = (status: string): boolean => isVenueOrderStatus(status) && RESTED.has(status);
 
+const locksFullValue = (order: VenueOrderRead): boolean => !order.reduceOnly && !order.symbol.endsWith('-PERP');
+
 export function fillParts(fills: readonly SourceLine[], order: VenueOrderRead | null): FillPart[] {
-  const rested = order !== null && restedOnBook(order.status);
+  const rested = order !== null && restedOnBook(order.status) && locksFullValue(order);
   const orderBuy = order?.side === 'buy';
-  const asset = order?.lockedAsset || (fills[0]?.detail?.kind === 'trade' ? (orderBuy ? fills[0].detail.quote.asset : fills[0].asset) : '');
+  const asset =
+    coinOf(order?.lockedAsset ?? '') ||
+    (fills[0]?.detail?.kind === 'trade' ? (orderBuy ? fills[0].detail.quote.asset : fills[0].asset) : '');
   const holdIsBase = fills[0] ? asset === fills[0].asset : !orderBuy;
   const out: FillPart[] = [];
   for (const line of fills) {
@@ -604,7 +616,7 @@ export function fillParts(fills: readonly SourceLine[], order: VenueOrderRead | 
       part: 'held',
       up: false,
       asset,
-      amount: heldFor(holdIsBase, order.price, order.amount),
+      amount: orderValue(holdIsBase, order.price, order.amount),
       fill: null,
       fromHold: false,
     });
@@ -613,7 +625,7 @@ export function fillParts(fills: readonly SourceLine[], order: VenueOrderRead | 
         part: 'released',
         up: true,
         asset,
-        amount: heldFor(holdIsBase, order.price, order.remaining),
+        amount: orderValue(holdIsBase, order.price, order.remaining),
         fill: null,
         fromHold: false,
       });
