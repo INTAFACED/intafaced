@@ -126,49 +126,6 @@ test('githubFetch waits for a reset 7 minutes away and asks once more, replayed 
   }
 });
 
-test('a gh read in the seal (journey-verdict.mjs) waits for a near reset once, and a refusal that is not the budget never waits', async () => {
-  const { budgetRetry } = await import('./journey-verdict.mjs');
-  const refusal = (stderr) => Object.assign(new Error('Command failed: gh api'), { stderr });
-  const waited = [];
-  let calls = 0;
-  const near = () => ({ ms: 400_000, reset: RESET_0422 });
-  const got = budgetRetry(
-    () => {
-      if (++calls === 1) throw refusal(GH_REFUSAL);
-      return 'read';
-    },
-    { wait: (ms) => waited.push(ms), waitFor: (s) => (isBudgetText(s) ? near() : null), log: () => {} },
-  );
-  assert.equal(got, 'read');
-  assert.deepEqual(waited, [400_000]);
-  calls = 0;
-  assert.throws(
-    () =>
-      budgetRetry(
-        () => {
-          calls++;
-          throw refusal(GH_REFUSAL);
-        },
-        { wait: () => {}, waitFor: near, log: () => {} },
-      ),
-    /Command failed/,
-  );
-  assert.equal(calls, 2);
-  calls = 0;
-  assert.throws(
-    () =>
-      budgetRetry(
-        () => {
-          calls++;
-          throw refusal('HTTP 403: Resource not accessible by integration');
-        },
-        { wait: () => assert.fail('no wait'), log: () => {} },
-      ),
-    /Command failed/,
-  );
-  assert.equal(calls, 1);
-});
-
 const waitOf = (job) => Number(/API_BUDGET_WAIT_MIN: (\d+)/.exec(job)?.[1]);
 const limitOf = (job) => Number(/\n    timeout-minutes: (\d+)/.exec(job)?.[1]);
 

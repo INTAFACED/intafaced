@@ -5,9 +5,9 @@ import { TICK_MS } from './service-reach.mjs';
 
 export const REACH_ATTACHMENT = 'journey-reach';
 const REACH_VERSION = 2;
-export const POSITIONS_SUFFIX = '.positions.json';
+const POSITIONS_SUFFIX = '.positions.json';
 
-export const INCOMPLETE = {
+const INCOMPLETE = {
   popup: 'the app opened a page by itself that asked the customer app for something before its coverage started',
   closed: 'a page closed before its coverage was read',
   detached: 'a page lost its coverage session before it was read',
@@ -25,7 +25,7 @@ const SERVICE = /^[a-z][a-z0-9-]{0,39}$/;
 const BUILT_SCRIPT = /^\/assets\/[A-Za-z0-9._-]{1,120}\.js$/;
 const REPO_SOURCE = /^(apps|packages|services)\/[A-Za-z0-9._@/-]{1,300}$/;
 
-export function routeTable(root) {
+function routeTable(root) {
   try {
     const text = readFileSync(path.join(root, 'services/svc-edge/src/routes.ts'), 'utf8');
     return [...new Set([...text.matchAll(/prefix:\s*'(\/api\/[a-z0-9-]+(?:\/[a-z0-9-]+)*)'/g)].map((m) => m[1]))].sort(
@@ -36,7 +36,7 @@ export function routeTable(root) {
   }
 }
 
-export const routeOf = (routes, pathname) => {
+const routeOf = (routes, pathname) => {
   const p = String(pathname ?? '');
   return routes.find((r) => p === r || p.startsWith(`${r}/`)) ?? null;
 };
@@ -46,7 +46,7 @@ const method = (m) => {
   return METHODS.has(u) ? u : 'OTHER';
 };
 
-export function requestKey(routes, url, m = 'GET') {
+function requestKey(routes, url, m = 'GET') {
   let u;
   try {
     u = new URL(String(url));
@@ -62,7 +62,7 @@ export function requestKey(routes, url, m = 'GET') {
 
 const B64_VAL = new Map([...'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/'].map((c, i) => [c, i]));
 
-export function decodeMappings(mappings) {
+function decodeMappings(mappings) {
   const lines = [];
   let src = 0;
   let srcLine = 0;
@@ -225,7 +225,7 @@ export function executedRanges(script, functions) {
   return { sources: out, loaded };
 }
 
-export function mergeRanges(ranges) {
+function mergeRanges(ranges) {
   const s = [...ranges].sort((x, y) => x[0] - y[0] || x[1] - y[1]);
   const out = [];
   for (const [a, b] of s) {

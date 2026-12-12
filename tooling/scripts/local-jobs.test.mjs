@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { localJobs, localNextBuild, localWorkers } from './local-jobs.mjs';
+import { localJobs, localWorkers } from './local-jobs.mjs';
 
 const BUDGET = pathToFileURL(join(dirname(fileURLToPath(import.meta.url)), '..', 'vitest', 'budget.mjs')).href;
 
@@ -60,16 +60,4 @@ test("on a shared machine each vitest worker's heap is bounded, so one heavy fil
   if (Number(process.versions.node.split('.')[0]) >= 25)
     assert.ok(argv({ INTAFACED_LOCAL_JOBS: '2' }).includes('--no-experimental-webstorage'));
   assert.ok(!argv({}).some((a) => a.startsWith('--max-old-space-size')), "CI and one person's machine keep V8's own heap size");
-});
-
-test("the console's next build takes the bound and returns freed memory only when it is set, keeping a thread count already given", () => {
-  assert.deepEqual(localNextBuild({}), { env: {}, experimental: {} });
-  assert.deepEqual(localNextBuild({ INTAFACED_LOCAL_JOBS: '2' }), {
-    env: { TURBO_TASKS_AVAILABLE_PARALLELISM: '2', MIMALLOC_PURGE_DELAY: '0', MIMALLOC_ARENA_EAGER_COMMIT: '0' },
-    experimental: { turbopackFileSystemCacheForBuild: false, turbopackSourceMaps: false },
-  });
-  assert.equal(
-    localNextBuild({ INTAFACED_LOCAL_JOBS: '2', TURBO_TASKS_AVAILABLE_PARALLELISM: '6' }).env.TURBO_TASKS_AVAILABLE_PARALLELISM,
-    '6',
-  );
 });

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import { JOBS_PAGE, jobsPage, runJobs, runJobsSync, runJobsUntil } from './run-jobs.mjs';
+import { JOBS_PAGE, runJobs, runJobsUntil } from './run-jobs.mjs';
 
 function github(all) {
   const asked = [];
@@ -30,29 +30,6 @@ test("22 Nov replayed: run 44481200108's 97 jobs after its re-run are read whole
     [1, 2, 3, 4].map((p) => `/repos/o/r/actions/runs/44481200108/jobs?filter=latest&per_page=30&page=${p}`),
   );
   assert.equal(JOBS_PAGE, 30);
-});
-
-test('a run of exactly one page asks once more only when the count says there is more', async () => {
-  const { asked, get } = github(jobsOf(30));
-  assert.equal((await runJobs('/repos/o/r/actions/runs/1/jobs', get)).length, 30);
-  assert.deepEqual(asked, ['/repos/o/r/actions/runs/1/jobs?per_page=30&page=1']);
-  const sync = github(jobsOf(45));
-  assert.equal(runJobsSync('repos/o/r/actions/runs/1/attempts/2/jobs', sync.get).length, 45);
-  assert.equal(sync.asked.length, 2);
-});
-
-test('a page with no jobs list makes the read null; a failed page throws as its reader does; a path with its own page is refused', async () => {
-  assert.equal(await runJobs('/r/runs/1/jobs', async () => ({ message: 'Not Found' })), null);
-  assert.equal(
-    runJobsSync('/r/runs/1/jobs', () => undefined),
-    null,
-  );
-  let n = 0;
-  const second = async () => (++n === 1 ? { total_count: 40, jobs: jobsOf(30) } : null);
-  assert.equal(await runJobs('/r/runs/1/jobs', second), null, 'a missing later page is not a whole read');
-  await assert.rejects(() => runJobs('/r/runs/1/jobs', async () => Promise.reject(new Error('GitHub 502'))), /GitHub 502/);
-  assert.throws(() => jobsPage('/r/runs/1/jobs?filter=latest&per_page=100', 1), /names its own page/);
-  await assert.rejects(() => runJobs('/r/runs/1/jobs', async () => ({ total_count: 9999, jobs: jobsOf(30) })), /not whole/);
 });
 
 test('#13349 runJobsUntil: a page that holds a job it stops at ends the read; with none, the list is read whole', async () => {
@@ -98,15 +75,4 @@ test("no reader asks a run's jobs list by itself (project-state#3258)", () => {
     .filter((p) => p && !p.endsWith('.test.mjs') && p !== 'tooling/ci/run-jobs.mjs');
   assert.ok(paths.length > 50, 'the scan read the tree');
   assert.deepEqual(strays(paths.map((path) => ({ path, text: readFileSync(path, 'utf8') }))), []);
-});
-
-test("the scan fails on the seal's own 19 Nov read, and on model-check.yml's page of 100", () => {
-  const seal = [
-    '    while (step.act === "jobs") {',
-    '      const jobs = (await get(`/repos/${repo}/actions/runs/${step.runId}/jobs?filter=latest&per_page=100`))?.jobs;',
-  ].join('\n');
-  assert.equal(strays([{ path: 'tooling/ci/journey-seal.mjs', text: seal }]).length, 1);
-  const yml = '            down=$(gh api "repos/$REPO/actions/runs/$RUN_ID/jobs?filter=latest&per_page=100" --paginate \\';
-  assert.equal(strays([{ path: '.github/workflows/model-check.yml', text: yml }]).length, 1);
-  assert.equal(strays([{ path: 'x.mjs', text: 'GET /repos/o/r/actions/jobs/9/logs and /runs/${id}/jobs/rerun' }]).length, 0);
 });

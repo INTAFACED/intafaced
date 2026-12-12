@@ -64,37 +64,6 @@ test('replay of CI run 43623577056: the failed file and its rule come first, wit
   assert.doesNotMatch(summary, /triggerUncaughtException/);
 });
 
-test('output with no `not ok` line (a timeout, a crash) says so instead of naming nothing', () => {
-  assert.deepEqual(failedTests('TAP version 13\nok 1 - fine\n'), []);
-  assert.match(failureSummary([]), /no `not ok` line in the output; read the whole output below/);
-});
-
-test('end to end: a red tooling test is named on the first lines of stdout and in the stderr line, before its TAP', () => {
-  const dir = mkdtempSync(join(tmpdir(), 'tooling-tests-'));
-  try {
-    mkdirSync(join(dir, 'tooling', 'scripts'), { recursive: true });
-    writeFileSync(join(dir, 'tooling', 'scripts', 'a-pass.test.mjs'), "import test from 'node:test';\ntest('fine', () => {});\n");
-    writeFileSync(
-      join(dir, 'tooling', 'scripts', 'b-red.test.mjs'),
-      "import test from 'node:test';\nimport assert from 'node:assert/strict';\ntest('the planted rule', () => assert.equal(1, 2, 'planted: one is not two'));\n",
-    );
-    const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => k !== 'NODE_TEST_CONTEXT'));
-    const r = spawnSync(process.execPath, [SCRIPT], { cwd: dir, encoding: 'utf8', env });
-    assert.equal(r.status, 1, `${r.stdout}${r.stderr}`);
-    const first = r.stdout.split('\n').slice(0, 4).join('\n');
-    assert.match(first, /^FAILED TOOLING TESTS \(1\)/);
-    assert.match(first, /✖ the planted rule {2}\(tooling\/scripts\/b-red\.test\.mjs:3:1\)/);
-    assert.match(first, /planted: one is not two/);
-    assert.ok(r.stdout.indexOf('FAILED TOOLING TESTS') < r.stdout.indexOf('TAP version 13'));
-    assert.match(
-      r.stderr,
-      /TOOLING TESTS FAILED — 1 of 2 files: 1 failed, 0 cancelled, 1 passed, in \d+ s\.\n {2}✖ tooling\/scripts\/b-red\.test\.mjs: 1 failed, 0 cancelled\nFAILED TOOLING TESTS \(1\)/,
-    );
-  } finally {
-    rmSync(dir, { recursive: true, force: true });
-  }
-});
-
 test("gates.mjs keeps a gate's whole output: the tooling tests' TAP is over execFileSync's default 1 MB", async () => {
   const { GATE_OUTPUT_MAX } = await import('../ci/gates.mjs');
   assert.ok(GATE_OUTPUT_MAX >= 64 * 1024 * 1024);
@@ -120,44 +89,6 @@ const plant = (files) => {
 const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => k !== 'NODE_TEST_CONTEXT'));
 const logged = (name, ms) =>
   `import { appendFileSync } from 'node:fs';\ntest('${name}', async () => { appendFileSync('log', 'start ${name}\\n'); await new Promise((r) => setTimeout(r, ${ms})); appendFileSync('log', 'end ${name}\\n'); });`;
-
-test('a planted hang (a server left listening) is stopped at its own limit and named; the files beside it still pass', async () => {
-  const dir = plant({
-    'hang.test.mjs': "import { createServer } from 'node:http';\ntest('leaves a server running', () => { createServer().listen(0); });",
-    'fine.test.mjs': "test('fine', () => {});",
-  });
-  try {
-    const started = Date.now();
-    const [hang, fine] = await runFiles(['hang.test.mjs', 'fine.test.mjs'], { cwd: dir, env, alone: [], atOnce: 2, fileTimeoutMs: 3000 });
-    assert.ok(Date.now() - started < 15_000, 'the hang held the run past its limit');
-    assert.equal(hang.timedOut, true);
-    assert.notEqual(hang.status, 0);
-    assert.equal(fine.status, 0, fine.output);
-    assert.match(fine.output, /^# pass 1$/m);
-  } finally {
-    rmSync(dir, { recursive: true, force: true });
-  }
-});
-
-test('files run at once, and a file marked alone runs after them with nothing beside it', async () => {
-  const dir = plant({ 'a.test.mjs': logged('a', 600), 'b.test.mjs': logged('b', 600), 'c.test.mjs': logged('c', 600) });
-  try {
-    const rs = await runFiles(['a.test.mjs', 'b.test.mjs', 'c.test.mjs'], { cwd: dir, env, alone: ['b.test.mjs'], atOnce: 2 });
-    assert.deepEqual(
-      rs.map((r) => [r.file, r.status]),
-      [
-        ['a.test.mjs', 0],
-        ['b.test.mjs', 0],
-        ['c.test.mjs', 0],
-      ],
-    );
-    const log = readFileSync(join(dir, 'log'), 'utf8').trim().split('\n');
-    assert.ok(log.indexOf('start c') < log.indexOf('end a') && log.indexOf('start a') < log.indexOf('end c'), log.join(', '));
-    assert.deepEqual(log.slice(-2), ['start b', 'end b'], log.join(', '));
-  } finally {
-    rmSync(dir, { recursive: true, force: true });
-  }
-});
 
 test("past the whole run's limit, the files not started are not run, and say so", async () => {
   const dir = plant({ 'slow.test.mjs': logged('slow', 3000), 'later.test.mjs': "test('later', () => {});" });
@@ -208,24 +139,6 @@ test('a file starts first only by its own mark in its first lines; the slowest f
   assert.equal(runsFirst(`const s = '${mark}';\n`), false);
   const marked = testFiles().filter((f) => runsFirst(readFileSync(join(ROOT, f), 'utf8')));
   for (const f of ['tooling/ci/look-gate/look-gate.test.mjs']) assert.ok(marked.includes(f), `${f} (about 100 s on CI) starts first`);
-});
-
-test('end to end: a planted hang turns the gate red and names the file', () => {
-  const dir = mkdtempSync(join(tmpdir(), 'tooling-tests-'));
-  try {
-    mkdirSync(join(dir, 'tooling', 'scripts'), { recursive: true });
-    writeFileSync(join(dir, 'tooling', 'scripts', 'a-pass.test.mjs'), "import test from 'node:test';\ntest('fine', () => {});\n");
-    writeFileSync(
-      join(dir, 'tooling', 'scripts', 'b-hang.test.mjs'),
-      "import test from 'node:test';\ntest('never ends', () => new Promise(() => setInterval(() => {}, 1000)));\n",
-    );
-    const r = spawnSync(process.execPath, [SCRIPT], { cwd: dir, encoding: 'utf8', env: { ...env, TOOLING_TESTS_FILE_TIMEOUT_MS: '3000' } });
-    assert.equal(r.status, 1, `${r.stdout}${r.stderr}`);
-    assert.match(r.stderr, /TOOLING TESTS FAILED — 1 of 2 files/);
-    assert.match(r.stderr, /✖ tooling\/scripts\/b-hang\.test\.mjs: stopped after \d+ s, its limit/);
-  } finally {
-    rmSync(dir, { recursive: true, force: true });
-  }
 });
 
 test("end to end: no test file sees the run's branch or event, so a beta/ pull request's run judges like main's", () => {

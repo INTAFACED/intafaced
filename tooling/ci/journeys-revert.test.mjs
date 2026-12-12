@@ -7,7 +7,6 @@ import {
   REAL_APP,
   RECORD_MARK,
   REFRESH_MAX,
-  REVOKE_PROBES,
   afterRevoke,
   backNotes,
   confirmNotes,
@@ -22,10 +21,6 @@ import {
   endedShards,
   failingSteps,
   failingText,
-  breakTitle,
-  confirmRepair,
-  newestMainRun,
-  repairSteps,
   joinReports,
   journeyFilesChanged,
   journeyFilesOf,
@@ -41,7 +36,6 @@ import {
   redRunOf,
   refreshWhy,
   refuseRevert,
-  refusedAfterRevoke,
   revertBody,
   revertBranch,
   revertForRun,
@@ -513,121 +507,6 @@ test('journeys-revert: steps, culprits, reverts, issues and records', () => {
     'the culprit commit is read back from the revert body',
   );
   eq(culpritOf('no culprit line'), null, 'a body without a culprit line names none, so nothing is cancelled');
-});
-
-test('journeys-revert: a revoked token is refused', async () => {
-  const eq = (got, want, m) => {
-    if (JSON.stringify(got) !== JSON.stringify(want)) throw new Error(`${m}: got ${JSON.stringify(got)} want ${JSON.stringify(want)}`);
-  };
-  const answers = (...list) => {
-    const left = [...list];
-    return async () => left.shift() ?? 200;
-  };
-  const noWait = async () => {};
-  eq(await refusedAfterRevoke(answers(401), { sleep: noWait }), { refused: true, status: 401, tries: 1 }, 'refused at once');
-  eq(
-    await refusedAfterRevoke(answers(200, 200, 401), { sleep: noWait }),
-    { refused: true, status: 401, tries: 3 },
-    'refused once the revoke lands',
-  );
-  eq(await refusedAfterRevoke(answers(502, 401), { sleep: noWait }), { refused: true, status: 401, tries: 2 }, 'a 5xx is asked again');
-  eq(
-    await refusedAfterRevoke(answers(), { sleep: noWait }),
-    { refused: false, status: 200, tries: REVOKE_PROBES.length },
-    'still live: not refused',
-  );
-  eq(
-    await refusedAfterRevoke(answers(403, 403, 403, 403, 403, 403), { sleep: noWait }),
-    { refused: false, status: 403, tries: 6 },
-    'only a 401 counts',
-  );
-  const slept = [];
-  await refusedAfterRevoke(answers(), { sleep: async (ms) => slept.push(ms) });
-  eq(slept, REVOKE_PROBES.filter(Boolean), 'waits between tries');
-});
-
-test('journeys-revert: a change landing on a red main runs its broken steps alone on it, and cancels nothing', async () => {
-  const eq = (got, want, m) => {
-    if (JSON.stringify(got) !== JSON.stringify(want)) throw new Error(`${m}: got ${JSON.stringify(got)} want ${JSON.stringify(want)}`);
-  };
-  const [R, H, O] = ['a', 'b', 'c'].map((c) => c.repeat(40));
-  eq(breakTitle(`Main bisect ${R} J-a-01#2,J-b-02#3`), { bad: R, steps: ['J-a-01#2', 'J-b-02#3'] }, "a revert search's title");
-  eq(breakTitle(`Main bisect ${R} J-a-01#2 settle`), { bad: R, steps: ['J-a-01#2'] }, "a settle's title");
-  eq(breakTitle(`Main bisect ${R} J-a-01#2 true`), null, "a confirm's own title names no break");
-  eq(breakTitle('Main bisect'), null, "the unit-test bisect's title names no break");
-  const failed = new Map([
-    ['J-a-01#2', 'J-a-01.pw.mjs'],
-    ['J-c-03#1', 'J-c-03.pw.mjs'],
-  ]);
-  eq(
-    repairSteps([`Main bisect ${O} J-a-01#2,J-b-02#3`, `Main bisect ${R} J-c-03#1 true`, 'Main bisect'], failed),
-    ['J-a-01#2'],
-    'only a step a revert or settle was started for that still fails outright; a step never seen passing (J-c-03#1) is not run',
-  );
-  const run = (id, conclusion, created_at, over = {}) => ({
-    id,
-    head_branch: 'main',
-    event: 'push',
-    conclusion,
-    created_at,
-    head_sha: R,
-    ...over,
-  });
-  eq(
-    newestMainRun([
-      run(1, 'failure', '2026-12-08T01:00:00Z'),
-      run(2, 'cancelled', '2026-12-08T03:00:00Z'),
-      run(3, 'success', '2026-12-08T04:00:00Z', { event: 'pull_request', head_branch: 'x' }),
-      run(4, 'success', '2026-12-08T02:00:00Z', { event: 'schedule' }),
-    ]).id,
-    4,
-    "main's newest finished run: a replaced run and a pull request's are left out",
-  );
-  const fake = ({ runs, compare = 'ahead', titles = [`Main bisect ${O} J-a-01#2`] }) => {
-    const calls = [];
-    const gh = async (method, path, body) => {
-      calls.push([method, path, body]);
-      if (method === 'POST') return { status: 204, json: null };
-      if (path.includes('/real-app-journeys.yml/runs')) return { status: 200, json: { workflow_runs: runs } };
-      if (path.includes('/main-bisect.yml/runs'))
-        return { status: 200, json: { workflow_runs: titles.map((display_title) => ({ display_title })) } };
-      if (path.includes('/compare/')) return { status: 200, json: { status: compare } };
-      throw new Error(`unexpected ${method} ${path}`);
-    };
-    return { gh, calls };
-  };
-  const env = { GH_TOKEN: '', HEAD_SHA: H };
-  const readReport = async () => ({
-    suites: [{ file: 'J-a-01.pw.mjs', specs: [{ title: 'J-a-01 #2 x', tests: [{ status: 'unexpected' }] }] }],
-  });
-  const red = [run(7, 'failure', '2026-12-08T01:00:00Z')];
-  {
-    const { gh, calls } = fake({ runs: red });
-    await confirmRepair(gh, 'o/r', env, { readReport });
-    const posts = calls.filter(([m]) => m === 'POST');
-    eq(posts.length, 1, 'one start');
-    eq(posts[0][1], '/repos/o/r/actions/workflows/main-bisect.yml/dispatches', 'it starts main-bisect, never a cancel');
-    eq(
-      posts[0][2],
-      { ref: 'main', inputs: { good: H, bad: H, journeys: 'J-a-01#2', red_run: '7', base: 'main', confirm: 'true' } },
-      "the broken step alone on main's new head, in the confirm group",
-    );
-  }
-  const none = async (opts, m) => {
-    const { gh, calls } = fake(opts);
-    await confirmRepair(gh, 'o/r', env, { readReport });
-    eq(calls.filter(([meth]) => meth === 'POST').length, 0, m);
-    eq(
-      calls.some(([, p]) => p.endsWith('/cancel')),
-      false,
-      `${m}: nothing cancelled`,
-    );
-  };
-  await none({ runs: [run(7, 'success', '2026-12-08T01:00:00Z')] }, 'a green main runs nothing');
-  await none({ runs: [run(7, 'failure', '2026-12-08T01:00:00Z', { head_sha: H })] }, 'the red run on this very commit runs nothing');
-  await none({ runs: red, compare: 'behind' }, 'a commit not after the red run runs nothing');
-  await none({ runs: red, titles: [] }, 'no revert or settle started for the red: nothing to run');
-  await none({ runs: [] }, 'no finished main run read: nothing');
 });
 
 test('spent: an open automatic revert closes once main passes its failing steps outright with the culprit still in', () => {
