@@ -14,7 +14,6 @@ export function displayAmount(value: string | null | undefined, places?: number)
   return places ? `${grouped}.${fraction.slice(0, places).padEnd(places, '0')}` : grouped;
 }
 
-/** A USDC-like amount to the cent: half away from zero, grouped, always two places (`-193.04160512` → `-193.04`). */
 export function displayCents(value: string | null | undefined): string {
   if (value === undefined || value === null) return '—';
   const scaled = parseAmount(value);
