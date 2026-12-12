@@ -24,7 +24,7 @@ export function Sheet({
   const head = useId();
   return (
     <>
-      <div className="app-veil" aria-hidden="true" onClick={onClose} />
+      <div className="app-veil" data-layer="sheet" aria-hidden="true" onClick={onClose} />
       <section className="app-sheet" role="dialog" aria-modal="true" aria-labelledby={head}>
         <div className="app-sheet__grab" aria-hidden="true" />
         <div className="app-sheet__head">

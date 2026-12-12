@@ -35,6 +35,7 @@ import { spotOrderMove } from '../order-status.js';
 import { assertSubAccountOwned } from '../sub-account-ownership.js';
 import { assertEmailProved } from '../email-proof.js';
 import { type EngineAmendResult, type MatchingClient } from '../matching-client.js';
+import { openOrderDoor } from '../../futures/overload.js';
 import { attributionFromOrder, withCallAttribution } from '../auth-attribution.js';
 import { type LifecycleAdmissionProof } from '../../lifecycle-proof.js';
 import {
@@ -742,6 +743,7 @@ export async function replaceOrder(
       }
 
       try {
+        openOrderDoor(input);
         await assertOperatorRiskOnPlace(
           svc.sql,
           market,
