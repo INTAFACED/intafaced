@@ -127,7 +127,7 @@ async function shot(page, name) {
     fullPage: true,
     mask: [
       page.locator(
-        '[data-testid="help-private"],input[name="help-search"],input[autocomplete="username"],input[autocomplete="current-password"]',
+        '[data-testid="help-private"],[data-testid="help-search"] input,input[autocomplete="username"],input[autocomplete="current-password"]',
       ),
     ],
   });
