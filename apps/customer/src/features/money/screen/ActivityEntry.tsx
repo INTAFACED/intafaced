@@ -59,7 +59,7 @@ export type EntryView = {
 };
 
 const bankId = (entry: Entry): string | null => entry.line?.entry?.id ?? entry.group?.id ?? null;
-export const noteId = (entry: Entry): string => entry.line?.entry?.id ?? entry.group?.main.id ?? entry.id;
+const noteId = (entry: Entry): string => entry.line?.entry?.id ?? entry.group?.main.id ?? entry.id;
 
 function wherefrom({ entry, test }: EntryView, t: T): string {
   const place = placeWord(entry.place, t);

@@ -115,7 +115,7 @@ function feeWords(list: readonly Money[], t: T, none: string): string {
 }
 type Turn = 'opened' | 'added' | 'reduced' | 'closed' | 'turned';
 
-export function perpTurn(records: readonly VenueFillRecord[]): { side: 'long' | 'short'; turn: Turn } | null {
+function perpTurn(records: readonly VenueFillRecord[]): { side: 'long' | 'short'; turn: Turn } | null {
   const ordered = [...records].sort((a, b) => Date.parse(a.at) - Date.parse(b.at) || a.fillId.localeCompare(b.fillId));
   const first = ordered[0];
   if (!first || first.positionBefore === undefined) return null;

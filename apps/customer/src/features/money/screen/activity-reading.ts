@@ -33,8 +33,6 @@ export type Part =
   | { state: 'off' }
   | { state: 'read'; lines: SourceLine[]; note: string; missing?: boolean };
 
-export type ActivityReading = ReturnType<typeof useActivityReading>;
-
 function partOf<D>(read: Read<D>, lines: (data: D) => { lines: SourceLine[]; note: string; missing?: boolean }): Part {
   if (read.data) return { state: 'read', ...lines(read.data) };
   return read.failure ? { state: 'unread' } : { state: 'reading' };

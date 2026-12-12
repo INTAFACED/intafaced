@@ -5,7 +5,7 @@ import { csvFileName } from './activity-csv';
 import { saveText } from './CsvExport';
 
 const EXPORT_MAX_PAGES = 100;
-export type ExportSaid = { state: 'idle' | 'loading' | 'done' | 'nothing' | 'failed'; count: number };
+type ExportSaid = { state: 'idle' | 'loading' | 'done' | 'nothing' | 'failed'; count: number };
 export type Exporter = { said: ExportSaid; press: () => void; cancel: () => void };
 
 export function useActivityExport({ feed, count, make }: { feed: ActivityFeed | null; count: number; make: () => string }): Exporter {

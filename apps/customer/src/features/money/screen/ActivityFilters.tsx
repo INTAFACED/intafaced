@@ -233,7 +233,7 @@ export function FiltersSheet({
           </Key>
           <span className="app-grow" />
           <Key variant="lime" onClick={onClose}>
-            {count === '1' ? t('Show one result') : t('Show results', { count })}
+            {t('Show results', { count })}
           </Key>
         </div>
       }

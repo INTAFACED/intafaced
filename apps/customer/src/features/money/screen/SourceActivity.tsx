@@ -251,7 +251,7 @@ function RefusedBlock({ code }: { code: string }) {
     <StateNote kind="refused" testId="money-state" title={words.title} body={words.body} code={words.reference} action={words.action} />
   );
 }
-export function SourceNote({
+function SourceNote({
   kind,
   part,
   words,

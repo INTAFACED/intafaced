@@ -126,8 +126,8 @@ describe('Activity: venue withdrawals (#13167)', () => {
     expect(pending!.querySelector('[data-testid="money-act__time"] time')?.getAttribute('datetime')).toBe('2026-12-01T01:00:00.000Z');
   });
 
-  // Catches: one venue record that can't be read empties the whole list (#15394); the types allow it and
-  // the cases above are handed a read that already answered.
+  // Catches: one venue record that can't be read empties the whole list; the types allow it and the cases
+  // above are handed a read that already answered.
   it('still lists a deposit when another of the venue’s records can’t be read', async () => {
     const credited = {
       depositRef: `421614:${HASH}`,
