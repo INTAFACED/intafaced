@@ -736,6 +736,8 @@ test(`${J} #8 signs in on another device with only the backup passkey and withdr
   await stepPicture(page);
 
   // The first passkey removed with the backup's signature: the signing page names which passkey goes and its key.
+  await withdraw.getByRole('dialog').getByRole('button', { name: 'Close', exact: true }).click();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
   const passkeys = account(page).locator('[data-pq-passkeys]');
   await passkeys.locator('[data-pq-passkey-row="main"]').getByRole('button', { name: 'Your passkey', exact: true }).click();
   await passkeys.getByRole('dialog').getByRole('button', { name: 'Remove this passkey', exact: true }).click();
