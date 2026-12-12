@@ -44,6 +44,7 @@ import { oldKitRules } from './old-kit-rule.js';
 import { ownMarketReadRules } from './own-market-read-rule.js';
 import { tradingWalletRules } from './trading-wallet-rule.js';
 import { handVenueAnswerRules } from './hand-venue-answer-rule.js';
+import { unreadReadRules } from './unread-read-rule.js';
 
 const TEST_FILE = /(\.(test|spec|testkit)\.[cm]?[jt]sx?$)|(\.pw\.[cm]?[jt]s$)|(\/(test|tests|__tests__)\/)/u;
 const isTest = (context) => TEST_FILE.test(context.filename ?? context.getFilename());
@@ -260,5 +261,6 @@ export default {
     ...ownMarketReadRules,
     ...tradingWalletRules,
     ...handVenueAnswerRules,
+    ...unreadReadRules,
   },
 };

@@ -62,13 +62,7 @@
 <input role="combobox" aria-expanded="false" aria-autocomplete="list" aria-label="Search markets" autocomplete="off" spellcheck="false" placeholder="Search markets" data-slot="input" type="text" value="" name="global-search">
 <kbd aria-hidden="true">Ctrl K</kbd>
 </div>
-<span class="tb-mode max-[1000px]:hidden" id="base-ui-_r_1_" data-base-ui-tooltip-trigger="" data-slot="tooltip-trigger">
-<div class="lit-segmented" role="group" aria-label="Simple or Pro layout">
-<button type="button" aria-pressed="true">Simple</button>
-<button type="button" aria-pressed="false">Pro</button>
-</div>
-</span>
-<button type="button" tabindex="0" data-base-ui-click-trigger="" id="base-ui-_r_2_" aria-haspopup="dialog" aria-expanded="false" data-slot="popover-trigger" data-testid="tb-bell" aria-label="Notifications" class="tb-icon-button tb-bell">
+<button type="button" tabindex="0" data-base-ui-click-trigger="" id="base-ui-_r_1_" aria-haspopup="dialog" aria-expanded="false" data-slot="popover-trigger" data-testid="tb-bell" aria-label="Notifications" class="tb-icon-button tb-bell">
 <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-bell" aria-hidden="true">
 <path d="M10.268 21a2 2 0 0 0 3.464 0">
 </path>
@@ -112,7 +106,7 @@
 </svg>
 </button>
 <span class="lit-tip" data-side="end">
-<button type="button" class="lit-tip__button" data-testid="if-tip" aria-label="How the total is worked out" aria-describedby="_r_3_-text" aria-expanded="false">
+<button type="button" class="lit-tip__button" data-testid="if-tip" aria-label="How the total is worked out" aria-describedby="_r_2_-text" aria-expanded="false">
 <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" aria-hidden="true">
 <circle cx="12" cy="12" r="9">
 </circle>
@@ -120,7 +114,7 @@
 </path>
 </svg>
 </button>
-<span id="_r_3_-text" class="lit-sr">USDT and USDC count as 1 USD. Other assets are valued at their last price against USDT, or USDC if there is no USDT market. Assets without a price are not counted.</span>
+<span id="_r_2_-text" class="lit-sr">USDT and USDC count as 1 USD. Other assets are valued at their last price against USDT, or USDC if there is no USDT market. Assets without a price are not counted.</span>
 </span>
 </div>
 <div data-testid="money-total">
@@ -157,7 +151,7 @@
 </span>
 <span class="lt-hint">Today</span>
 <span class="lit-tip" data-side="below">
-<button type="button" class="lit-tip__button" data-testid="if-tip" aria-label="About this change" aria-describedby="_r_4_-text" aria-expanded="false">
+<button type="button" class="lit-tip__button" data-testid="if-tip" aria-label="About this change" aria-describedby="_r_3_-text" aria-expanded="false">
 <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" aria-hidden="true">
 <circle cx="12" cy="12" r="9">
 </circle>
@@ -165,11 +159,11 @@
 </path>
 </svg>
 </button>
-<span id="_r_4_-text" class="lit-sr">Based on what you hold now and today’s prices. Trades and transfers made today are not counted.</span>
+<span id="_r_3_-text" class="lit-sr">Based on what you hold now and today’s prices. Trades and transfers made today are not counted.</span>
 </span>
 </p>
 <p data-testid="money-note" class="lt-hint">Excludes 1 coin (no USD price)<span class="lit-tip" data-side="below">
-<button type="button" class="lit-tip__button" data-testid="if-tip" aria-label="Coins not counted" aria-describedby="_r_5_-text" aria-expanded="false">
+<button type="button" class="lit-tip__button" data-testid="if-tip" aria-label="Coins not counted" aria-describedby="_r_4_-text" aria-expanded="false">
 <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" aria-hidden="true">
 <circle cx="12" cy="12" r="9">
 </circle>
@@ -177,7 +171,7 @@
 </path>
 </svg>
 </button>
-<span id="_r_5_-text" class="lit-sr">Not counted: ZED</span>
+<span id="_r_4_-text" class="lit-sr">Not counted: ZED</span>
 </span>
 </p>
 </div>
@@ -194,8 +188,8 @@
 <section class="lt-region" data-region="sections" aria-label="Activity">
 <div class="lt-stack">
 <label class="lt-field">
-<span id="_r_6_-label">Accounts shown</span>
-<select aria-labelledby="_r_6_-label">
+<span id="_r_5_-label">Accounts shown</span>
+<select aria-labelledby="_r_5_-label">
 <option value="combined">All accounts</option>
 <option value="main">Main account</option>
 <option value="s1">Rent</option>
@@ -292,6 +286,10 @@
 <th scope="col" data-align="end">Price</th>
 <th scope="col" data-testid="money-cell--value" data-align="end">Value</th>
 <th scope="col" data-testid="money-cell--today" data-align="end">Today</th>
+<th scope="col" data-align="end">Available</th>
+<th scope="col" data-align="end">In orders</th>
+<th scope="col" data-align="end">Locked</th>
+<th scope="col" data-align="end">In spaces</th>
 <th scope="col">
 <span class="lt-sr">Actions</span>
 </th>
@@ -332,6 +330,18 @@
 <td data-testid="money-cell--today" data-align="end" data-label="Today">
 <span data-slot="change-text">—</span>
 </td>
+<td data-align="end" data-col="available" data-label="Available">
+<span data-slot="amount" dir="ltr">4,100</span>
+</td>
+<td data-align="end" data-col="in-orders" data-label="In orders">
+<span data-slot="amount" dir="ltr">0</span>
+</td>
+<td data-align="end" data-col="locked" data-label="Locked">
+<span data-slot="amount" dir="ltr">—</span>
+</td>
+<td data-align="end" data-col="in-spaces" data-label="In spaces">
+<span data-slot="amount" dir="ltr">300</span>
+</td>
 <td>
 <div data-testid="money-row__actions" class="lt-actions">
 <a class="lt-row-link" href="/trade/convert?from=USDT" aria-label="Convert USDT">Convert</a>
@@ -342,6 +352,7 @@
 </tbody>
 </table>
 </div>
+<p class="lt-hint" data-testid="held-note">Available, In orders, Locked and In spaces don’t add up to Amount right now. Money on hold for an approval counts in Amount but not in these columns.</p>
 </section>
 <section id="crypto" data-testid="money-card" class="lt-stack" aria-labelledby="money-crypto-title">
 <header data-testid="money-card__head" class="lt-title-row">
@@ -357,6 +368,10 @@
 <th scope="col" data-align="end">Price</th>
 <th scope="col" data-testid="money-cell--value" data-align="end">Value</th>
 <th scope="col" data-testid="money-cell--today" data-align="end">Today</th>
+<th scope="col" data-align="end">Available</th>
+<th scope="col" data-align="end">In orders</th>
+<th scope="col" data-align="end">Locked</th>
+<th scope="col" data-align="end">In spaces</th>
 <th scope="col">
 <span class="lt-sr">Actions</span>
 </th>
@@ -402,6 +417,18 @@
 <span dir="ltr" data-ltr="">+$181.24 (+2.75%)</span>
 </span>
 </span>
+</td>
+<td data-align="end" data-col="available" data-label="Available">
+<span data-slot="amount" dir="ltr">0.1</span>
+</td>
+<td data-align="end" data-col="in-orders" data-label="In orders">
+<span data-slot="amount" dir="ltr">0</span>
+</td>
+<td data-align="end" data-col="locked" data-label="Locked">
+<span data-slot="amount" dir="ltr">—</span>
+</td>
+<td data-align="end" data-col="in-spaces" data-label="In spaces">
+<span data-slot="amount" dir="ltr">0.04</span>
 </td>
 <td>
 <div data-testid="money-row__actions" class="lt-actions">
@@ -465,6 +492,18 @@
 </span>
 </span>
 </td>
+<td data-align="end" data-col="available" data-label="Available">
+<span data-slot="amount" dir="ltr">0.5</span>
+</td>
+<td data-align="end" data-col="in-orders" data-label="In orders">
+<span data-slot="amount" dir="ltr">0</span>
+</td>
+<td data-align="end" data-col="locked" data-label="Locked">
+<span data-slot="amount" dir="ltr">—</span>
+</td>
+<td data-align="end" data-col="in-spaces" data-label="In spaces">
+<span data-slot="amount" dir="ltr">0</span>
+</td>
 <td>
 <div data-testid="money-row__actions" class="lt-actions">
 <a class="lt-row-link" href="/trade/buy?asset=ETH&amp;side=buy" aria-label="Buy ETH">Buy</a>
@@ -495,6 +534,18 @@
 </td>
 <td data-testid="money-cell--today" data-align="end" data-label="Today">
 <span data-slot="change-text">—</span>
+</td>
+<td data-align="end" data-col="available" data-label="Available">
+<span data-slot="amount" dir="ltr">0</span>
+</td>
+<td data-align="end" data-col="in-orders" data-label="In orders">
+<span data-slot="amount" dir="ltr">0</span>
+</td>
+<td data-align="end" data-col="locked" data-label="Locked">
+<span data-slot="amount" dir="ltr">—</span>
+</td>
+<td data-align="end" data-col="in-spaces" data-label="In spaces">
+<span data-slot="amount" dir="ltr">0</span>
 </td>
 <td>
 <div data-testid="money-row__actions" class="lt-actions">
@@ -628,6 +679,18 @@
 <span dir="ltr" data-ltr="">−$0.0321 (−4.94%)</span>
 </span>
 </span>
+</td>
+<td data-align="end" data-col="available" data-label="Available">
+<span data-slot="amount" dir="ltr">0</span>
+</td>
+<td data-align="end" data-col="in-orders" data-label="In orders">
+<span data-slot="amount" dir="ltr">0</span>
+</td>
+<td data-align="end" data-col="locked" data-label="Locked">
+<span data-slot="amount" dir="ltr">—</span>
+</td>
+<td data-align="end" data-col="in-spaces" data-label="In spaces">
+<span data-slot="amount" dir="ltr">0</span>
 </td>
 <td>
 <div data-testid="money-row__actions" class="lt-actions">
@@ -1111,11 +1174,11 @@
 <div data-system="app" class="app-shell app-scope">
 <div class="app-veil" data-layer="sheet" aria-hidden="true">
 </div>
-<section class="app-sheet" role="dialog" aria-modal="true" aria-labelledby="_r_7_">
+<section class="app-sheet" role="dialog" aria-modal="true" aria-labelledby="_r_6_">
 <div class="app-sheet__grab" aria-hidden="true">
 </div>
 <div class="app-sheet__head">
-<h2 class="app-head" id="_r_7_">Move money</h2>
+<h2 class="app-head" id="_r_6_">Move money</h2>
 <span class="app-tag app-tag--test">TEST</span>
 <button type="button" class="app-iconkey" aria-label="Close">
 <svg class="app-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
