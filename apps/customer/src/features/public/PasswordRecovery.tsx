@@ -177,11 +177,11 @@ export function PasswordRecovery({ linkCode, at }: { linkCode?: string; at?: Get
               }
               track={
                 <div className="app-panel__body">
-                  <ol className="app-box app-track" aria-label={copy.t('stepsLabel')}>
+                  <ol className="app-box app-gbi-track" aria-label={copy.t('stepsLabel')}>
                     {RECOVERY_STEPS.map((step, index) => (
                       <li key={step} data-step={states[step]} aria-current={states[step] === 'current' ? 'step' : undefined}>
-                        <span className="app-track__n">{index + 1}</span>
-                        <span className="app-track__name">{copy.t(TITLE[step])}</span>
+                        <span className="app-gbi-track__n">{index + 1}</span>
+                        <span className="app-gbi-track__name">{copy.t(TITLE[step])}</span>
                         {states[step] === 'done' ? (
                           <StatusWord tone="done">{copy.t('stateDone')}</StatusWord>
                         ) : states[step] === 'current' ? (

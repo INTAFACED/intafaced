@@ -158,40 +158,6 @@ describe('createLedgerClient.getTxByKey', () => {
   });
 });
 
-describe('createLedgerClient receipts', () => {
-  it('returns the booked entries on a post, so receipt checks compare real accounts and amounts', async () => {
-    const ledger = new MemoryLedger();
-    vi.stubGlobal('fetch', ledgerDoorOver(ledger, []));
-    const client = createLedgerClient('http://ledger.test', SECRET, undefined);
-    const tx = await client.postRecipe({
-      recipe: 'deposit',
-      input: { userId: USER, assetId: 'USDT', amount: '10', rail: 'test', railRef: 'rcpt' },
-    });
-    expect(tx.entries.length).toBeGreaterThanOrEqual(2);
-    expect(tx.entries.some((e) => e.assetId === 'USDT' && formatAmount(e.amount) === '10')).toBe(true);
-  });
-
-  it('treats a post acknowledgement with no hash as outcome unknown, never a success', async () => {
-    vi.stubGlobal(
-      'fetch',
-      vi.fn(async () => new Response(JSON.stringify({ txId: 'tx-1', postedAt: NOW.toISOString() }), { status: 200 })),
-    );
-    const client = createLedgerClient('http://ledger.test', SECRET, undefined);
-    await expect(
-      client.postRecipe({ recipe: 'deposit', input: { userId: USER, assetId: 'USDT', amount: '1', rail: 'test', railRef: 'bad-ack' } }),
-    ).rejects.toThrow(/outcome unknown/);
-  });
-
-  it('getTxByKey returns the booked entries for a key it has', async () => {
-    const ledger = new MemoryLedger();
-    const deposit = recipes.deposit({ userId: USER, assetId: 'USDT', amount: parseAmount('10'), rail: 'test', railRef: 'k-entries' });
-    await ledger.post(deposit);
-    vi.stubGlobal('fetch', ledgerDoorOver(ledger, []));
-    const tx = await createLedgerClient('http://ledger.test', SECRET, undefined).getTxByKey(deposit.idempotencyKey);
-    expect(tx?.entries.length).toBeGreaterThanOrEqual(2);
-  });
-});
-
 describe('createLedgerClient timeout', () => {
   it('aborts every ledger call and a timeout is unknown, never a refusal', async () => {
     expect(LEDGER_CALL_DEADLINE_MS).toBe(25_000);

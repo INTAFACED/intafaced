@@ -20,6 +20,7 @@ const TITLE = {
   'identity.new_device.review': 'Work new device review',
   'bank.margin.call_open': 'Work margin call open',
   'bank.margin.liquidating': 'Work margin liquidating',
+  'bank.margin.warning': 'Work margin warning',
   'bank.card.frozen_by_you': 'Work card frozen by you',
   'bank.card.frozen_by_bank': 'Work card frozen by bank',
   'bank.card.frozen': 'Work kind card_frozen',

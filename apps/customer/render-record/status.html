@@ -51,82 +51,204 @@
 <div class="app-room">
 <div class="public-shell">
 <div>
+<div data-system="app" class="app-shell app-scope" aria-label="Platform status">
 <div data-room="status">
-<div class="lt-room" data-template="reading" data-state="ready" data-mode="simple">
-<header class="lt-title-row">
-<div>
-<h1 class="lt-title">Platform status</h1>
-<p class="lt-description">Each component’s state comes from a recorded reading or a published notice, and each market’s trading mode from the same place the trading desk reads it.</p>
+<div class="app-tools" aria-label="Platform status">
+<div class="app-c12 app-pagehead">
+<h1 class="app-title">Platform status</h1>
+<span class="app-label app-t2">Each component’s state comes from a recorded reading or a published notice, and each market’s trading mode from the same place the trading desk reads it.</span>
 </div>
-</header>
-<div class="lt-body">
-<div class="lt-grid lt-grid-reading-toc">
-<div class="lt-reading-main">
-<section class="lt-region" data-region="body" aria-label="Article">
-<div class="lt-stack">
-<p role="alert">Couldn’t load component status. Nothing here should be read as “all working”. <button type="button" class="lit-button" data-slot="button" data-variant="ghost" data-tone="quiet" data-size="md">Try again</button>
-</p>
-<section class="lt-stack" aria-labelledby="status-modes">
-<h2 id="status-modes">Trading modes</h2>
-<p class="lt-hint" data-testid="status-modes-asof">No market reported a mode, so there is no time to show.</p>
-<table class="lt-table" data-testid="status-modes">
-<thead>
-<tr>
-<th>Market</th>
-<th>Mode</th>
-<th>What it means</th>
-</tr>
-</thead>
-<tbody>
-<tr data-testid="status-mode-BTC-USDT" data-state="none">
-<td data-label="Market">BTC-USDT</td>
-<td data-label="Mode">Not reported</td>
-<td data-label="What it means">The service gave no mode for this market, so none is shown.</td>
-</tr>
-<tr data-testid="status-mode-ETH-USDT" data-state="none">
-<td data-label="Market">ETH-USDT</td>
-<td data-label="Mode">Not reported</td>
-<td data-label="What it means">The service gave no mode for this market, so none is shown.</td>
-</tr>
-<tr data-testid="status-mode-IFC-USDT" data-state="none">
-<td data-label="Market">IFC-USDT</td>
-<td data-label="Mode">Not reported</td>
-<td data-label="What it means">The service gave no mode for this market, so none is shown.</td>
-</tr>
-<tr data-testid="status-mode-SOL-USDT" data-state="none">
-<td data-label="Market">SOL-USDT</td>
-<td data-label="Mode">Not reported</td>
-<td data-label="What it means">The service gave no mode for this market, so none is shown.</td>
-</tr>
-<tr data-testid="status-mode-BTC-USDC" data-state="none">
-<td data-label="Market">BTC-USDC</td>
-<td data-label="Mode">Not reported</td>
-<td data-label="What it means">The service gave no mode for this market, so none is shown.</td>
-</tr>
-<tr data-testid="status-mode-XRP-USDT" data-state="none">
-<td data-label="Market">XRP-USDT</td>
-<td data-label="Mode">Not reported</td>
-<td data-label="What it means">The service gave no mode for this market, so none is shown.</td>
-</tr>
-<tr data-testid="status-mode-DOGE-USDT" data-state="none">
-<td data-label="Market">DOGE-USDT</td>
-<td data-label="Mode">Not reported</td>
-<td data-label="What it means">The service gave no mode for this market, so none is shown.</td>
-</tr>
-</tbody>
-</table>
-</section>
-<section class="lt-stack" aria-labelledby="status-maintenance">
-<h2 id="status-maintenance">Scheduled maintenance</h2>
-<p role="alert">Couldn’t load the maintenance schedule. <button type="button" class="lit-button" data-slot="button" data-variant="ghost" data-tone="quiet" data-size="md">Try again</button>
-</p>
-<a class="lt-link" href="/notice">Open notices <span class="lt-arrow lt-arrow-go" aria-hidden="true">
+<div class="app-notice" role="alert">
+<span class="app-notice__lead">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M19.5 12a7.5 7.5 0 1 1-2.2-5.3M19.5 4.5v4h-4">
+</path>
+</svg>
 </span>
+<div class="app-notice__main">
+<div class="app-notice__name">Couldn’t load component status. Nothing here should be read as “all working”.</div>
+</div>
+<button type="button" class="app-key app-key--grey">Try again</button>
+</div>
+<div class="app-tools__col" data-span="8">
+<section class="app-panel" aria-labelledby="status-components">
+<div class="app-panel__head">
+<h2 class="app-head" id="status-components">Components</h2>
+</div>
+<div data-testid="status-components">
+<ul class="app-rows">
+<li>
+<div class="app-row app-row--plain">
+<span class="app-row__lead">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M12 3.2a8.8 8.8 0 1 1 0 17.6 8.8 8.8 0 0 1 0-17.6zM12 7.5v5.5M12 16v.5">
+</path>
+</svg>
+</span>
+<span class="app-row__main">
+<span class="app-row__name">Hidden until it reads again</span>
+<span class="app-row__sub">The notice above says why.</span>
+</span>
+</div>
+</li>
+</ul>
+</div>
+</section>
+<section class="app-panel" aria-labelledby="status-modes">
+<div class="app-panel__head">
+<h2 class="app-head" id="status-modes">Trading modes</h2>
+</div>
+<p class="app-pline" data-testid="status-modes-asof">No market reported a mode, so there is no time to show.</p>
+<div data-testid="status-modes">
+<ul class="app-rows" aria-label="Trading modes">
+<li data-testid="status-mode-BTC-USDT" data-state="none">
+<div class="app-row app-row--plain">
+<span class="app-row__lead">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M7 3.5v17M17 3.5v17M5 7.5h4v8H5zM15 6h4v6.5h-4z">
+</path>
+</svg>
+</span>
+<span class="app-row__main">
+<span class="app-row__name">BTC-USDT</span>
+<span class="app-row__sub">The service gave no mode for this market, so none is shown.</span>
+</span>
+<span class="app-state app-state--plain">
+<span class="app-state__dot" aria-hidden="true">
+</span>Not reported</span>
+</div>
+</li>
+<li data-testid="status-mode-ETH-USDT" data-state="none">
+<div class="app-row app-row--plain">
+<span class="app-row__lead">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M7 3.5v17M17 3.5v17M5 7.5h4v8H5zM15 6h4v6.5h-4z">
+</path>
+</svg>
+</span>
+<span class="app-row__main">
+<span class="app-row__name">ETH-USDT</span>
+<span class="app-row__sub">The service gave no mode for this market, so none is shown.</span>
+</span>
+<span class="app-state app-state--plain">
+<span class="app-state__dot" aria-hidden="true">
+</span>Not reported</span>
+</div>
+</li>
+<li data-testid="status-mode-IFC-USDT" data-state="none">
+<div class="app-row app-row--plain">
+<span class="app-row__lead">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M7 3.5v17M17 3.5v17M5 7.5h4v8H5zM15 6h4v6.5h-4z">
+</path>
+</svg>
+</span>
+<span class="app-row__main">
+<span class="app-row__name">IFC-USDT</span>
+<span class="app-row__sub">The service gave no mode for this market, so none is shown.</span>
+</span>
+<span class="app-state app-state--plain">
+<span class="app-state__dot" aria-hidden="true">
+</span>Not reported</span>
+</div>
+</li>
+<li data-testid="status-mode-SOL-USDT" data-state="none">
+<div class="app-row app-row--plain">
+<span class="app-row__lead">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M7 3.5v17M17 3.5v17M5 7.5h4v8H5zM15 6h4v6.5h-4z">
+</path>
+</svg>
+</span>
+<span class="app-row__main">
+<span class="app-row__name">SOL-USDT</span>
+<span class="app-row__sub">The service gave no mode for this market, so none is shown.</span>
+</span>
+<span class="app-state app-state--plain">
+<span class="app-state__dot" aria-hidden="true">
+</span>Not reported</span>
+</div>
+</li>
+<li data-testid="status-mode-BTC-USDC" data-state="none">
+<div class="app-row app-row--plain">
+<span class="app-row__lead">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M7 3.5v17M17 3.5v17M5 7.5h4v8H5zM15 6h4v6.5h-4z">
+</path>
+</svg>
+</span>
+<span class="app-row__main">
+<span class="app-row__name">BTC-USDC</span>
+<span class="app-row__sub">The service gave no mode for this market, so none is shown.</span>
+</span>
+<span class="app-state app-state--plain">
+<span class="app-state__dot" aria-hidden="true">
+</span>Not reported</span>
+</div>
+</li>
+<li data-testid="status-mode-XRP-USDT" data-state="none">
+<div class="app-row app-row--plain">
+<span class="app-row__lead">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M7 3.5v17M17 3.5v17M5 7.5h4v8H5zM15 6h4v6.5h-4z">
+</path>
+</svg>
+</span>
+<span class="app-row__main">
+<span class="app-row__name">XRP-USDT</span>
+<span class="app-row__sub">The service gave no mode for this market, so none is shown.</span>
+</span>
+<span class="app-state app-state--plain">
+<span class="app-state__dot" aria-hidden="true">
+</span>Not reported</span>
+</div>
+</li>
+<li data-testid="status-mode-DOGE-USDT" data-state="none">
+<div class="app-row app-row--plain">
+<span class="app-row__lead">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M7 3.5v17M17 3.5v17M5 7.5h4v8H5zM15 6h4v6.5h-4z">
+</path>
+</svg>
+</span>
+<span class="app-row__main">
+<span class="app-row__name">DOGE-USDT</span>
+<span class="app-row__sub">The service gave no mode for this market, so none is shown.</span>
+</span>
+<span class="app-state app-state--plain">
+<span class="app-state__dot" aria-hidden="true">
+</span>Not reported</span>
+</div>
+</li>
+</ul>
+</div>
+</section>
+</div>
+<div class="app-tools__col" data-span="4">
+<section class="app-panel" aria-labelledby="status-maintenance">
+<div class="app-panel__head">
+<h2 class="app-head" id="status-maintenance">Scheduled maintenance</h2>
+</div>
+<div class="app-fail" role="alert">
+<span class="app-fail__lead" aria-hidden="true">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M19.5 12a7.5 7.5 0 1 1-2.2-5.3M19.5 4.5v4h-4">
+</path>
+</svg>
+</span>
+<span class="app-fail__main">
+<span class="app-fail__name">Couldn’t load the maintenance schedule.</span>
+</span>
+<button type="button" class="app-key app-key--grey">Try again</button>
+</div>
+<div class="app-pfoot">
+<a class="app-link" href="/notice">Open notices<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="m9.5 6 6 6-6 6">
+</path>
+</svg>
 </a>
-</section>
 </div>
 </section>
-</div>
 </div>
 </div>
 </div>

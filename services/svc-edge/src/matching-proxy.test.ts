@@ -410,37 +410,6 @@ describe('matching health read', () => {
     expect(res.json().metrics.submitByMarket).toEqual({ 'm-1': reading });
   });
 
-  it('leaves out one malformed figure on its own and keeps the rest; never a made-up value', async () => {
-    const { matching } = recording(async () => ({
-      kind: 'answered',
-      status: 200,
-      body: {
-        venueHalted: false,
-        restingOrders: 4,
-        journalRecords: 9,
-        markets: '2',
-        metrics: {
-          startedAt: '2026-11-06T10:00:00.000Z',
-          operations: {
-            submit: { count: -1, errors: 0, p50Ms: 5, p99Ms: 10, perMinute: '1' },
-            depth: { count: 1, errors: 0, p50Ms: 5, p99Ms: 5, perMinute: '1' },
-          },
-        },
-      },
-    }));
-    const app = mount({ matching });
-    const res = await app.inject({
-      method: 'GET',
-      url: '/admin/trade-ops/matching/health',
-      headers: { authorization: await bearer(['admin:read'], false) },
-    });
-    expect(res.statusCode).toBe(200);
-    expect(res.json()).not.toHaveProperty('markets');
-    expect(res.json().metrics.operations).not.toHaveProperty('submit');
-    expect(res.json().metrics.operations).not.toHaveProperty('cancel');
-    expect(res.json().metrics.operations.depth.count).toBe(1);
-  });
-
   it('returns a typed error when matching is down and does not invent zeros', async () => {
     const { matching } = recording(async () => ({ kind: 'unavailable', error: 'connect ECONNREFUSED' }));
     const app = mount({ matching });

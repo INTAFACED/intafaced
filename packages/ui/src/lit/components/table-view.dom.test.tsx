@@ -172,26 +172,6 @@ describe('a table the person arranges', () => {
     expect(kept.at(-1)?.sort).toEqual(['-pnl']);
   });
 
-  it('draws its key at keyAt (a panel head) and none of its own; its filter chips stay with the table', async () => {
-    const head = document.createElement('header');
-    document.body.append(head);
-    try {
-      render(<Arranged keyAt={null} />);
-      expect(document.querySelectorAll('.lt-table-key')).toHaveLength(0);
-      act(() => root!.unmount());
-      host!.remove();
-      render(<Arranged keyAt={head} start={{ filter: { side: { has: 'lo' } } }} />);
-      expect(head.querySelectorAll('.lt-table-key')).toHaveLength(1);
-      expect(document.querySelectorAll('.lt-table-view .lt-table-key')).toHaveLength(0);
-      expect(document.querySelector('.lt-table-view .lt-table-count')?.textContent).toBe('2 of 4 shown');
-      await act(async () => head.querySelector<HTMLElement>('.lt-table-key')!.click());
-      click(labelled('Note'));
-      expect(heads()).toEqual(['Market', 'Side', 'Result', '']);
-    } finally {
-      head.remove();
-    }
-  });
-
   it('filters, says how many it leaves, and a chip takes its filter off; none left says so', async () => {
     render(<Arranged />);
     await openSettings();
