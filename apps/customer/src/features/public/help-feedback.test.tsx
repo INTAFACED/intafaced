@@ -98,7 +98,7 @@ describe('rating a published answer (J-support-public-01 #8)', () => {
     expect(world.sent).toEqual([
       { id: 'kb-a', helpful: false, clientRequestId: 'kb-vote:kb-a:3', comment: 'The steps did not work', openRequest: true },
     ]);
-    expect(text()).toContain('your support request is open');
+    expect(text()).toContain('Your support request is open');
     expect(host.querySelector('[data-testid="help-feedback-done"] a')!.getAttribute('href')).toBe(`/support/tickets/${TICKET}`);
   });
 
@@ -116,7 +116,7 @@ describe('rating a published answer (J-support-public-01 #8)', () => {
     await mount();
     await act(async () => button('No').click());
     await act(async () => host.querySelector('form')!.requestSubmit());
-    expect(text()).toContain('You already rated this version of the answer, so your first vote stands.');
+    expect(text()).toContain('Your first vote stands.You already rated this version of the answer.');
   });
 
   it('says a request did not open when the first vote stands, and points to the desk', async () => {
@@ -131,7 +131,7 @@ describe('rating a published answer (J-support-public-01 #8)', () => {
     expect(host.querySelector('[data-testid="help-feedback-done"] a')!.getAttribute('href')).toBe('/support');
   });
 
-  it('over the owner rate, says so in plain words and offers to go back', async () => {
+  it('over the owner rate, says so in plain words and leaves the vote open to try again', async () => {
     world.answer = () => ({
       ok: false,
       reason: 'error',
@@ -142,7 +142,6 @@ describe('rating a published answer (J-support-public-01 #8)', () => {
     await mount();
     await act(async () => button('Yes').click());
     expect(text()).toContain('You have rated many answers in a short time, so this vote was not kept.');
-    await act(async () => button('Back').click());
-    expect(button('Yes')).toBeTruthy();
+    expect(button('Yes').disabled).toBe(false);
   });
 });

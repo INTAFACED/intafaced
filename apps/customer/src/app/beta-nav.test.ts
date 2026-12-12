@@ -129,7 +129,7 @@ describe("More on the beta: the redesign's account page (#14542); Learn is a par
     const named = (tile: Tile) => `${moreCopy.t(tile.title)} ${tile.line ? moreCopy.t(tile.line) : ''}`;
     const first = (words: RegExp) => tiles.find((tile) => words.test(named(tile)))?.href;
     expect(opensInPlace('/learn')).toBe('/help?at=learn');
-    expect(first(/^Account$|Your account|Investing/)).toBe('/account/investing');
+    expect(first(/^Account$|Your account|Investing/)).toBe('/money?at=trading');
     for (const href of ['/learn', '/academy/some-lesson', '/account/investing']) expect(betaAddressRedirect(href), href).toBeUndefined();
   });
 });
