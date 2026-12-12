@@ -11,6 +11,7 @@ const ALL = 18;
 const COIN_PLACES = 6;
 const PRICE_PLACES = 2;
 const PRICE_DIGITS = 4;
+const TOTAL_UNITS = ['', ' k', ' m', ' bn', ' tn'] as const;
 
 const abs = (value: Scaled) => (value < 0n ? -value : value);
 const sign = (value: Scaled, plus: boolean) => (value < 0n ? MINUS : plus && value > 0n ? PLUS : '');
@@ -94,6 +95,20 @@ export const num = {
   },
   btc: (value: Maybe) => read(value, (v) => `${sign(v, false)}₿${digits(roundScaled(abs(v), 8), 8, 8)}`),
   percent: (ratio: Maybe) => read(ratio, (v) => percentOf(v, true)),
+  rate: (ratio: Maybe) =>
+    read(ratio, (v) => {
+      const rounded = roundScaled(abs(v), 6);
+      const text = formatPercent(toFixedString(rounded, 6), displayLocale(), { minFractionDigits: 2, maxFractionDigits: 4 });
+      return `${rounded === 0n ? '' : sign(v, true)}${text}`;
+    }),
+  total: (value: Maybe) =>
+    read(value, (v) => {
+      const size = abs(v);
+      const step = TOTAL_UNITS.findLastIndex((_, i) => size >= SCALE * 1000n ** BigInt(i));
+      const at = Math.max(0, step);
+      const scaled = (size * 100n + (SCALE * 1000n ** BigInt(at)) / 2n) / (SCALE * 1000n ** BigInt(at));
+      return `${sign(v, false)}${digits((scaled * SCALE) / 100n, 2, 2)}${TOTAL_UNITS[at]}`;
+    }),
   share: (ratio: Maybe) => read(ratio, (v) => percentOf(v, false)),
   times: (bps: number) => `${digits((BigInt(Math.round(bps)) * SCALE) / 10_000n, 0, 2)}×`,
   count: (value: number) => digits(BigInt(Math.trunc(value)) * SCALE, 0, 0),

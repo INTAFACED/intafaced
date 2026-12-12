@@ -3,11 +3,10 @@ import { Award, Bell, CircleCheck, CircleX, ShieldCheck, type LucideIcon } from 
 import { usePreferences } from '../../../shared/preferences';
 import { isTestBuild } from '../../../shared/test-build';
 import { Button } from '@intafaced/ui/lit';
-import { navigate, refusalCopy } from './data';
+import { navigate } from './data';
 import { notifyCopy } from './copy';
 import type { Notification } from './notify-api';
 import { carriesFigure, describe, fullTime, linkFor, whenLabel, type NotifyIcon, type NotifyMarket } from './notify-view';
-import type { InboxState } from './use-notifications';
 
 const ICONS: Record<NotifyIcon, LucideIcon> = { fill: CircleCheck, ended: CircleX, verified: ShieldCheck, rank: Award, bell: Bell };
 
@@ -84,32 +83,4 @@ export function TestFigureTag({ item }: { item: Pick<Notification, 'params'> }) 
       {copy.t('TEST')}
     </span>
   ) : null;
-}
-
-export function InboxFailure({ state, onRetry }: { state: Extract<InboxState, { status: 'failed' }>; onRetry: () => void }) {
-  const copy = notifyCopy.useCopy();
-  const { failure } = state;
-  if (failure.code && (failure.reason === 'forbidden' || failure.reason === 'error')) {
-    const words = refusalCopy(failure.code);
-    return (
-      <div data-slot="state-block" data-kind="refused" className="lt-refusal" data-refusal="refused">
-        <p className="lt-refusal-title">{words.title}</p>
-        <p className="lt-refusal-body">{words.body}</p>
-        {words.action ? (
-          <a className="lt-button lt-button-secondary" href={words.action.href}>
-            {words.action.label}
-          </a>
-        ) : null}
-        {words.reference ? <p className="lt-ref">{words.reference}</p> : null}
-      </div>
-    );
-  }
-  return (
-    <div data-slot="state-block" data-kind="error" role="alert" className="lt-refusal" data-refusal="unreachable">
-      <p className="lt-refusal-title">{copy.t('Couldn’t load your notifications.')}</p>
-      <Button tone="secondary" onClick={onRetry}>
-        {copy.t('Try again')}
-      </Button>
-    </div>
-  );
 }

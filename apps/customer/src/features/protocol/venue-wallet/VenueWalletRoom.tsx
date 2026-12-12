@@ -775,7 +775,6 @@ export function VenueWalletRoom({ chainId = APP_CHAIN_ID }: { chainId?: number }
                 {withdrawAsk ? (
                   <div data-venue-step-up>
                     <StepUpConfirm
-                      needsFactor
                       key={`${withdrawAsk.key}#${withdrawTry}`}
                       request={() => withdrawStepUp(withdrawAsk)}
                       words={{

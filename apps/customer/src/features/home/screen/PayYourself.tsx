@@ -348,7 +348,6 @@ export default function PayYourself({
             ) : (
               <div data-pay-step-up>
                 <StepUpConfirm
-                  needsFactor
                   key={ask.moveKey}
                   request={() => stepUp(ask, payIn.address)}
                   words={{

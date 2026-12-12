@@ -1,4 +1,4 @@
-import { useState, type KeyboardEvent, type ReactNode } from 'react';
+import { useState, type KeyboardEvent, type ReactNode, type Ref } from 'react';
 import { Icon, type IconName } from './icon.js';
 import { Key } from './key.js';
 import { PhoneTitle } from './layout.js';
@@ -22,6 +22,40 @@ export function TestBar({ words = 'Test prices, test USDC, not real money' }: { 
       <b>TEST network</b>
       <span className="app-testbar__words">{words}</span>
     </div>
+  );
+}
+
+export function SearchKey({
+  words,
+  label,
+  kbd,
+  expanded,
+  onPress,
+  ref,
+  className,
+}: {
+  className?: string;
+  words: ReactNode;
+  label?: string;
+  kbd?: string;
+  expanded?: boolean;
+  onPress: () => void;
+  ref?: Ref<HTMLButtonElement>;
+}) {
+  return (
+    <button
+      ref={ref}
+      type="button"
+      className={className ? `app-search ${className}` : 'app-search'}
+      aria-label={label}
+      aria-haspopup={expanded === undefined ? undefined : 'dialog'}
+      aria-expanded={expanded}
+      onClick={onPress}
+    >
+      <Icon name="search" small />
+      <span className="app-search__words">{words}</span>
+      {kbd && <kbd aria-hidden="true">{kbd}</kbd>}
+    </button>
   );
 }
 

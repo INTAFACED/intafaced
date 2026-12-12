@@ -592,7 +592,7 @@ async function gh(method, path, body, raw = false, token = githubToken()) {
     console.log(`DRY_RUN ${method} ${path}`);
     return { status: 0, json: null };
   }
-  const res = await githubFetch(`https://api.github.com${path}`, {
+  const res = await githubFetch(path, {
     method,
     headers: {
       authorization: `Bearer ${token}`,

@@ -13,8 +13,6 @@ export interface Listing {
 const quoteRank: Record<string, number> = { USDT: 0, USDC: 1 };
 const fallbackOrder = ['BTC', 'ETH', 'IFC'];
 
-export const isUsdQuote = (quote: string) => quote === 'USDT' || quote === 'USDC' || quote === 'USD';
-
 export function listings(markets: MarketRow[]): Listing[] {
   const byBase = new Map<string, Listing>();
   for (const market of markets) {
