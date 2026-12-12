@@ -29,6 +29,7 @@ import { capRefusal, changeRefusal, readDeveloperKeys, readKeySubaccounts, revok
 import { OrgKeys } from './OrgKeys';
 import { ApiVersionPanel } from './ApiVersionPanel';
 import { RevokeAllKeys } from './ApiKeysRevokeAll';
+import { ApiKeysCallLog } from './ApiKeysCallLog';
 import { dateTimeFormatter } from '@intafaced/i18n/display';
 
 export function KeySafety() {
@@ -124,6 +125,14 @@ function ConnectedApps() {
       <Note name={t('appsEmpty')} />
     </Panel>
   );
+}
+
+const READ_AND_TRADE = new Set(['trade:read', 'trade:write']);
+
+export function canDoOf(scopes: readonly string[]): 'canRead' | 'canTrade' | 'canChosen' {
+  if (scopes.length > 0 && scopes.every((scope) => scope.endsWith(':read'))) return 'canRead';
+  if (scopes.includes('trade:write') && scopes.every((scope) => READ_AND_TRADE.has(scope) || scope.endsWith(':read'))) return 'canTrade';
+  return 'canChosen';
 }
 
 export function stateOf(key: ApiKeyRecord, now: number): 'stateRevoked' | 'stateEnded' | 'stateActive' {
@@ -334,7 +343,7 @@ export function ApiKeys() {
                         <Row
                           lead={<Icon name={key.kind === 'agent' ? 'agent' : 'key'} small />}
                           name={<bdi lang="und">{key.name}</bdi>}
-                          sub={state === 'stateRevoked' ? <RevokedReason apiKey={key} /> : <bdi lang="und">{key.scopes.join(', ')}</bdi>}
+                          sub={state === 'stateRevoked' ? <RevokedReason apiKey={key} /> : t(canDoOf(key.scopes))}
                           href={`/uc/safe/api-keys/${key.id}`}
                           chevron
                           trailing={
@@ -387,7 +396,10 @@ export function ApiKeys() {
                             </span>
                           </th>
                           <td className="app-keys__wrap">
-                            <span className="app-keys__line" data-cell="scopes">
+                            <span className="app-keys__line" data-cell="can-do">
+                              {t(canDoOf(key.scopes))}
+                            </span>
+                            <span className="app-sr" data-cell="scopes">
                               <bdi lang="und">{key.scopes.join(', ')}</bdi>
                             </span>
                             <span className="app-keys__line app-label app-t3" data-cell="ips">
@@ -410,7 +422,7 @@ export function ApiKeys() {
                             </span>
                           </td>
                           <td className="app-t2">{key.lastUsedAt === null ? t('neverUsed') : at(key.lastUsedAt)}</td>
-                          <td className="app-t2 app-keys__wrap">{key.expiresAt === null ? t('noEnd') : at(key.expiresAt)}</td>
+                          <td className="app-t2">{key.expiresAt === null ? t('noEnd') : at(key.expiresAt)}</td>
                           <td className="app-keys__wrap">
                             <StateWord apiKey={key} state={state} />
                           </td>
@@ -459,15 +471,14 @@ export function ApiKeys() {
             </header>
             {keys.length > 0 ? (
               <>
-                <Col span={12}>{keysPanel}</Col>
-                <Col span={4} stack="col">
-                  <KeySafetyPanel />
-                </Col>
-                <Col span={4} stack="col">
-                  <ConnectedApps />
+                <Col span={8} stack="col">
+                  {keysPanel}
+                  <ApiKeysCallLog keys={keys.filter((key) => stateOf(key, now) === 'stateActive')} />
                   <OrgKeys at={at} />
                 </Col>
                 <Col span={4} stack="col">
+                  <KeySafetyPanel />
+                  <ConnectedApps />
                   <ApiVersionPanel />
                 </Col>
               </>

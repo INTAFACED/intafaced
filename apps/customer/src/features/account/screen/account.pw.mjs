@@ -137,8 +137,11 @@ test('layout c on the settings pages: docked panel with header bar, 13.75rem rai
   await expect(page.getByTestId('acct-nav').locator('a[aria-current="page"]')).toHaveText('Security');
   await links.nth(4).click();
   await expect(page.getByRole('heading', { level: 1, name: 'Display' })).toBeVisible();
-  await expect(page.getByTestId('acct-nav').locator('a[aria-current="page"]')).toHaveText('Display');
+  await expect(page.getByTestId('acct-nav'), 'a page in the app system has no settings frame, project-state decision PR #4818').toHaveCount(
+    0,
+  );
   expect(await noOverflow(page)).toBe(true);
+  await open(page, '/uc/safe');
   await links.nth(0).click();
   await expect(page.getByRole('heading', { level: 1, name: 'Account' })).toBeVisible();
   await expect(page.getByTestId('acct-nav').getByRole('link', { name: 'Trading permissions', exact: true })).toHaveAttribute(
@@ -464,7 +467,7 @@ test('display: dark only, the general choices save to this device, no internal w
   const errors = watch(page);
   await mock(page);
   await open(page, '/view');
-  const body = page.getByTestId('acct-body');
+  const body = page.getByTestId('acct');
   await expect(body.getByRole('heading', { level: 1, name: 'Display' })).toBeVisible();
   await expect(body.getByLabel('Theme')).toHaveCount(0);
   await expect(body).not.toContainText('Light');

@@ -23,6 +23,7 @@ import {
 import { alertList, balances, hourlyCandles, markets, tickers } from '../../src/shared/wire.fixtures.mjs';
 import {
   apiKeys,
+  developerKeyCalls,
   developerKeys,
   kyc,
   kycRecord,
@@ -57,6 +58,7 @@ export const TRPC = {
   'identity:listSessions': () => sessions(),
   'identity:apiKeys.list': () => apiKeys(),
   'identity:developerKeys.list': () => developerKeys(),
+  'identity:developerKeys.calls': (input) => developerKeyCalls(input),
   'identity:listOrgs': () => ({ orgs: [] }),
   'identity:developer.apiVersion.get': () => ({ version: null, setAt: null }),
   // Home's owner values and every owner's work list: an established account owes nothing.

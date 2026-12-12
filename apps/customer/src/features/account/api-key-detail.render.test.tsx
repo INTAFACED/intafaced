@@ -139,6 +139,7 @@ describe('the key list on the app system (#15109)', () => {
     expect(scope.querySelector('h1')?.textContent).toBe('API keys');
     expect([...scope.querySelectorAll('section.app-panel h2')].map((h) => h.textContent)).toEqual([
       'Keys on this account',
+      'Call log',
       'Keeping a key safe',
       'Connected apps',
       'API version',
@@ -157,7 +158,7 @@ describe('the key list on the app system (#15109)', () => {
     const row = table.querySelector(`tbody tr[data-key-id="${KEY}"]`)!;
     expect(row.querySelector('th[scope="row"]')?.textContent).toBe('reader-1');
     expect([...row.querySelectorAll('td')].map((td) => td.textContent)).toEqual([
-      'trade:read203.0.113.7',
+      'Read onlytrade:read203.0.113.7',
       'ifc_ab12cdLive',
       'Not used',
       'No end date',

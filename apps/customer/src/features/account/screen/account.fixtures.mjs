@@ -139,6 +139,55 @@ export const developerKeys = () => ({
   ],
   cap: { limit: 3, live: 3 },
 });
+export const developerKeyCalls = ({ keyId }) => ({
+  keyId,
+  asOf: '2026-10-21T12:00:00.000Z',
+  calls:
+    {
+      '7a1d2c3b-4e5f-4a6b-8c7d-9e0f1a2b3c4d': [
+        {
+          requestId: 'req_TEST_01',
+          method: 'POST',
+          path: '/api/v1/orders',
+          status: 201,
+          errorCode: null,
+          outsideIpList: false,
+          at: '2026-10-21T11:58:02.000Z',
+        },
+        {
+          requestId: 'req_TEST_02',
+          method: 'DELETE',
+          path: '/api/v1/orders',
+          status: 200,
+          errorCode: null,
+          outsideIpList: false,
+          at: '2026-10-21T11:58:01.000Z',
+        },
+      ],
+      '3c4d5e6f-7a8b-4c9d-8e1f-2a3b4c5d6e7f': [
+        {
+          requestId: 'req_TEST_03',
+          method: 'POST',
+          path: '/api/v1/orders',
+          status: 429,
+          errorCode: 'rate_limited',
+          outsideIpList: false,
+          at: '2026-10-21T11:57:44.000Z',
+        },
+      ],
+      '2b3c4d5e-6f7a-4b8c-9d0e-1f2a3b4c5d6e': [
+        {
+          requestId: 'req_TEST_04',
+          method: 'GET',
+          path: '/api/v1/history',
+          status: 200,
+          errorCode: null,
+          outsideIpList: false,
+          at: '2026-10-21T11:30:12.000Z',
+        },
+      ],
+    }[keyId] ?? [],
+});
 export const attempts = () => ({ limit: null, denialsInWindow: null, lockedUntil: null });
 
 const at = '2026-10-08T12:00:00.000Z';

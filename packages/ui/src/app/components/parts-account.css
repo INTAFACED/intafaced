@@ -234,11 +234,12 @@
 }
 .app-keys__table td.app-keys__wrap {
   white-space: normal;
-  min-inline-size: calc(var(--app-row-2) * 2);
+  min-inline-size: var(--app-row-2);
   line-height: var(--app-lh-label);
 }
 .app-keys__table td:last-child {
   white-space: nowrap;
+  padding-inline-end: var(--app-pad);
 }
 .app-keys__table th[scope='row'] {
   text-align: start;
@@ -271,4 +272,16 @@
 .app-keys__more .app-pline,
 .app-keys__more .app-cando li {
   padding-inline: 0;
+}
+[data-room='api-keys'] .app-rows .app-row {
+  padding-block: var(--app-sp-2);
+}
+.app-keys__acts .app-key {
+  min-inline-size: 0;
+  padding-inline: 0;
+  block-size: auto;
+  min-block-size: var(--app-row-receipt);
+}
+.app-keys__table td.app-keys__wrap [data-cell='can-do'] {
+  white-space: nowrap;
 }
