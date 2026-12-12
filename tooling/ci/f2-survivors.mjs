@@ -166,7 +166,6 @@ async function main(argv) {
   const changed = changedSteps(read(base), read(head), plants);
   if (!changed.size) return void console.log(`${NAME}: 0 of ceiling ${c.max} (no planted step's test changed)`);
   git('fetch', '--no-tags', '-q', 'origin', ...new Set(changed.values()));
-  // A run stopped by a newer push leaves its branches, and a new replay commit is no descendant of one (#15337).
   clean(pr, 'leftover replay');
   const replays = [];
   for (const [step, sha] of changed) {
