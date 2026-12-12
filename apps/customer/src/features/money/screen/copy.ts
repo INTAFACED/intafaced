@@ -650,7 +650,7 @@ const messages = {
   'Dispute reason': 'There is no way to dispute a transaction online. Contact support with the reference.',
 } as const;
 
-export const moneyCopy: ReturnType<typeof defineCopy<typeof messages>> = defineCopy('customer.money', messages);
+export const moneyCopy: ReturnType<typeof defineCopy<typeof messages>> = defineCopy('customer.money.screen', messages);
 
 const assetNameKey = {
   BTC: 'Bitcoin',

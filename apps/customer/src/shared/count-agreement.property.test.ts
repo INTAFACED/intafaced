@@ -1,8 +1,10 @@
 import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
+import owed from './copy-owed.json';
 import { registeredCopy } from './i18n';
 
-const modules = import.meta.glob(['../features/trade/**/{copy,*-copy}.ts', '../screens/trade/**/{copy,*-copy}.ts'], { eager: true });
+const modules = import.meta.glob(['../**/{copy,*-copy}.ts', '!../**/*.test.*'], { eager: true });
+const OWED = new Set(owed.plural);
 
 type Catalog = { namespace: string; forLocale(locale: 'en'): { t(key: string, params?: Record<string, string | number>): string } };
 const isCatalog = (value: unknown): value is Catalog =>
@@ -74,16 +76,17 @@ function sameNounForOne(one: string[], many: string[], n: number): string | null
   return null;
 }
 
-describe('a count and its noun agree in every trading-room message', () => {
-  // Catches: a trading-room message added or reworded with one noun form after its count and no #one variant, so the
+describe('a count and its noun agree in every customer message', () => {
+  // Catches: a message added or reworded with one noun form after its count and no #one variant, so the
   // screen says "1 open spot orders"; types and lint never read copy, and the example tests check named messages only.
   it('says one thing in the singular: for every other count n, the noun after "1" is not the noun after n', () => {
-    expect(countMessages.length).toBeGreaterThan(20);
+    expect(countMessages.length).toBeGreaterThan(400);
     fc.assert(
       fc.property(
         fc.nat({ max: 1_000_000 }).filter((n) => n !== 1),
         (n) => {
           const wrong = countMessages.flatMap(({ at, render }) => {
+            if (OWED.has(at)) return [];
             const said = sameNounForOne(render(1), render(n), n);
             return said ? [`${at}: "${said}"`] : [];
           });
@@ -92,5 +95,13 @@ describe('a count and its noun agree in every trading-room message', () => {
       ),
       { includeErrorInReport: true, seed: Math.floor(Math.random() * 0x7fffffff) },
     );
+  });
+
+  it('owes only what is still wrong: each message copy-owed.json lists still says the noun for many after "1"', () => {
+    const paid = [...OWED].filter((at) => {
+      const message = countMessages.find((one) => one.at === at);
+      return !message || !sameNounForOne(message.render(1), message.render(2), 2);
+    });
+    expect(paid, "these read right now: take them out of copy-owed.json's plural list").toEqual([]);
   });
 });
