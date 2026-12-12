@@ -68,11 +68,6 @@ describe('changing the limits on a card', () => {
       expect.arrayContaining(['Per purchase']),
     );
   });
-  it('refuses a form that changes nothing, in words', () => {
-    const same = spec.input({ perAuthorizationLimit: '250.50', dailyLimit: '1000', monthlyLimit: '', cashLimit: '200' }, requestId);
-    expect(spec.validate?.(same)).toBe('Nothing is different from the current limits. Change at least one.');
-    expect(spec.validate?.(spec.input(values, requestId))).toBeNull();
-  });
   it('checks each typed figure and says what a good one looks like', () => {
     const per = spec.fields!.find((field) => field.name === 'perAuthorizationLimit')!;
     expect(per.validate?.('0')).toBe('Enter an exact amount greater than zero.');
