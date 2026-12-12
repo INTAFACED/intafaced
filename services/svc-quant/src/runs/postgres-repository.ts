@@ -224,10 +224,10 @@ const RUN_QUOTAS: readonly QuotaResource[] = ['concurrent_runs', 'paper_runs', '
 
 export function createPostgresRunRepository(
   sql: Sql,
-  holds: RunHolds,
   schema = 'quant',
   cap: number | null | undefined = undefined,
   quota?: QuotaGate,
+  holds?: RunHolds,
 ): RunRepository {
   const resultCap = assertRunResultCap(cap);
   const runs = relation(schema, 'runs');
@@ -348,17 +348,17 @@ export function createPostgresRunRepository(
     for (;;) {
       const open = await loadByKey(sql, input.userId, input.idempotencyKey);
       if (open?.finished) return open;
-      if (!open && input.userId) await endLost(input.userId);
+      if (!open && holds && input.userId) await endLost(input.userId);
       const id = open?.id ?? `run_${crypto.randomUUID()}`;
-      await holds.take(id);
+      await holds?.take(id);
       try {
         const row = open ? await loadByKey(sql, input.userId, input.idempotencyKey) : await admit(id, input);
         if (row?.id === id) return row;
       } catch (err) {
-        await holds.drop(id);
+        await holds?.drop(id);
         throw err;
       }
-      await holds.drop(id);
+      await holds?.drop(id);
     }
   }
 
@@ -369,9 +369,9 @@ export function createPostgresRunRepository(
 
     begin,
 
-    letGo: (id) => holds.drop(id),
+    letGo: async (id) => holds?.drop(id),
 
-    endLost: () => endLost(null),
+    endLost: async () => (holds ? endLost(null) : 0),
 
     async finish(input: FinishRun) {
       assertResultFits(input.stored, resultCap);

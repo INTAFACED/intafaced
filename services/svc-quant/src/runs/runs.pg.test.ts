@@ -16,7 +16,6 @@ import { QUANT_BACKTEST_SURFACE_REFUSED, QUANT_RUN_NOT_FOUND, QUANT_RUN_UNFINISH
 import { createQuantRouter } from '../router.js';
 import { createMemoryQuota } from '../quota/memory.js';
 import { RUN_RESULT_MAX_BYTES } from '../runs/limit.js';
-import type { RunHolds } from '../runs/holds.js';
 import { createPostgresRunRepository } from '../runs/postgres-repository.js';
 import { createPostgresStrategyRepository } from '../studio/postgres-repository.js';
 
@@ -82,7 +81,6 @@ function signed(userId: string, scopes: string[] = ['trade:read']) {
 describe('quant run records, detail, clone, claim, and the operator list', () => {
   const url = testDatabaseUrl();
   const sql = postgres(url, { max: 2, onnotice: () => undefined });
-  const holds: RunHolds = { take: async () => undefined, drop: async () => undefined, close: async () => undefined };
   const app = createQuantRouter({
     wired: true,
     venueVaultSet: false,
@@ -94,7 +92,7 @@ describe('quant run records, detail, clone, claim, and the operator list', () =>
       sandbox: { wall_clock_ms: 5_000n, memory_bytes: 1_000_000n, output_bytes: 1_000_000n },
     }).repository,
     strategies: createPostgresStrategyRepository(sql, SCHEMA),
-    runs: createPostgresRunRepository(sql, holds, SCHEMA, RUN_RESULT_MAX_BYTES),
+    runs: createPostgresRunRepository(sql, SCHEMA, RUN_RESULT_MAX_BYTES),
   });
   const a = app.createCaller(signed(ACCOUNT_A));
   const b = app.createCaller(signed(ACCOUNT_B));
@@ -292,7 +290,7 @@ describe('quant run records, detail, clone, claim, and the operator list', () =>
       /pnl|Unrecognized/i,
     );
 
-    const open = await createPostgresRunRepository(sql, holds, SCHEMA, RUN_RESULT_MAX_BYTES).begin({
+    const open = await createPostgresRunRepository(sql, SCHEMA, RUN_RESULT_MAX_BYTES).begin({
       userId: ACCOUNT_A,
       idempotencyKey: 'idem-open',
       kind: 'sandbox',
@@ -343,7 +341,7 @@ describe('quant run records, detail, clone, claim, and the operator list', () =>
   });
 
   it('lists own backtests newest first with labels kept beside the write-once run, and refuses another account', async () => {
-    const repo = createPostgresRunRepository(sql, holds, SCHEMA, RUN_RESULT_MAX_BYTES);
+    const repo = createPostgresRunRepository(sql, SCHEMA, RUN_RESULT_MAX_BYTES);
     const begin = (key: string) =>
       repo.begin({ userId: ACCOUNT_A, idempotencyKey: key, kind: 'backtest', strategyId: 'strategy-h', strategyVersion: 2 });
     const older = await begin('algo:bt:history:1');
@@ -402,7 +400,7 @@ describe('quant run records, detail, clone, claim, and the operator list', () =>
   });
 
   it('counts finished bar backtests of one strategy on one symbol and bar size as variants', async () => {
-    const repo = createPostgresRunRepository(sql, holds, SCHEMA, RUN_RESULT_MAX_BYTES);
+    const repo = createPostgresRunRepository(sql, SCHEMA, RUN_RESULT_MAX_BYTES);
     const done = async (key: string, response: unknown, outcome = 'ok') => {
       const row = await repo.begin({
         userId: ACCOUNT_A,

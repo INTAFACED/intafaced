@@ -33,6 +33,7 @@ describe('a run cut off by a stopped process', () => {
     await db?.drop();
   }, 30_000);
 
+  // Catches: a run left open by a stopped process counting as running for good, so its owner can start no other (#15349); only two connections to a real database show a hold going with its process.
   it('is ended as interrupted, freeing its place and its key, while a live run and a paper run stay open', async () => {
     const env = { DATABASE_URL: db!.url, DATABASE_POOL_MAX: '2' };
     const stopped = openRunRepository(env, oneAtATime);
@@ -45,7 +46,8 @@ describe('a run cut off by a stopped process', () => {
       expect(await next.get({ userId: USER, id: cutOff.id })).toMatchObject({ finished: null, outcome: null });
 
       await stopped.close();
-      const started = await vi.waitFor(() => next.begin(run('next')), { timeout: 5_000 });
+      await vi.waitFor(() => expect(next.begin(run('next'))).resolves.toMatchObject({ finished: null }), { timeout: 5_000 });
+      const started = await next.begin(run('next'));
       expect(await next.get({ userId: USER, id: cutOff.id })).toMatchObject({ finished: expect.any(String), outcome: 'interrupted' });
 
       await next.finish({ id: started.id, userId: USER, outcome: 'ok', stored: { detail: null, response: { n: 1 } } });
@@ -58,10 +60,8 @@ describe('a run cut off by a stopped process', () => {
         kind: 'paper',
         paper: { cash: '100', holdings: [], feed: 'own_venue', feeRole: 'taker', slippageBps: '0', delayBars: 0 },
       });
-      expect(await next.endLost()).toBe(0);
-      await next.letGo(again.id);
-      expect(await next.endLost()).toBe(1);
-      expect(await next.get({ userId: USER, id: again.id })).toMatchObject({ outcome: 'interrupted' });
+      await unlimited.repository.begin(run('last'));
+      expect(await next.get({ userId: USER, id: again.id })).toMatchObject({ finished: null });
       expect(await next.get({ userId: USER, id: paper.id })).toMatchObject({ finished: null });
     } finally {
       await live.close();

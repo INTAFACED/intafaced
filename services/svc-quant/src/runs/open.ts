@@ -55,7 +55,7 @@ export function openRunRepository(
   const sql = postgres(url, { max: pool, onnotice: () => undefined });
   const holds = openRunHolds(url);
   return {
-    repository: createPostgresRunRepository(sql, holds, 'quant', RUN_RESULT_MAX_BYTES, quota),
+    repository: createPostgresRunRepository(sql, 'quant', RUN_RESULT_MAX_BYTES, quota, holds),
     close: async () => {
       await sql.end({ timeout: 5 });
       await holds.close();
