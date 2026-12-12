@@ -1,20 +1,75 @@
+import { readFileSync, writeFileSync } from 'node:fs';
 import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
-import owed from './__fixtures__/copy-owed.json';
 import { registeredCopy } from './i18n';
 
 const modules = import.meta.glob(['../**/{copy,*-copy}.ts', '!../**/*.test.*'], { eager: true });
-const OWED = new Set<string>(owed.plural);
+const OWED_FILE = new URL('./__fixtures__/copy-owed.json', import.meta.url);
+type Owed = { plural: string[]; written: string[]; untranslated: Record<string, Record<string, string[]>> };
+const owed: Owed = JSON.parse(readFileSync(OWED_FILE, 'utf8'));
+const OWED = new Set(owed.plural);
+const LOCALES = ['es', 'fr'] as const;
 
-type Catalog = { namespace: string; forLocale(locale: 'en'): { t(key: string, params?: Record<string, string | number>): string } };
+type Catalog = {
+  namespace: string;
+  forLocale(locale: 'en'): { t(key: string, params?: Record<string, string | number>): string };
+  coverage(locale: string): { missing: string[]; translated: number };
+};
 const isCatalog = (value: unknown): value is Catalog =>
   typeof value === 'object' &&
   value !== null &&
   typeof (value as Catalog).namespace === 'string' &&
-  typeof (value as Catalog).forLocale === 'function';
+  typeof (value as Catalog).forLocale === 'function' &&
+  typeof (value as Catalog).coverage === 'function';
 const catalogs = new Map<string, Catalog>();
+const twice = new Set<string>();
 for (const exported of Object.values(modules))
-  for (const value of Object.values(exported as object)) if (isCatalog(value)) catalogs.set(value.namespace, value);
+  for (const value of Object.values(exported as object)) {
+    if (!isCatalog(value)) continue;
+    if (catalogs.has(value.namespace) && catalogs.get(value.namespace) !== value) twice.add(value.namespace);
+    catalogs.set(value.namespace, value);
+  }
+
+const owedFor = (namespace: string, locale: string) =>
+  Object.entries(owed.untranslated[namespace] ?? {}).flatMap(([locales, keys]) => (locales.split(',').includes(locale) ? keys : []));
+
+function translationProblems() {
+  const gaps: string[] = [];
+  const paid: string[] = [];
+  const written = new Set(owed.written);
+  const nowWritten: string[] = [];
+  const left: Owed['untranslated'] = {};
+  for (const [namespace, catalog] of [...catalogs].sort(([a], [b]) => a.localeCompare(b))) {
+    const byLocale: Record<string, string[]> = {};
+    for (const locale of LOCALES) {
+      const { missing, translated } = catalog.coverage(locale);
+      const owes = new Set(owedFor(namespace, locale));
+      if (translated === 0) {
+        if (written.has(`${namespace}/${locale}`)) gaps.push(`${namespace} (${locale}: no line of it is written any more)`);
+        for (const key of owes) paid.push(`${namespace}.${key} (${locale}: the catalog is no longer written in it)`);
+        continue;
+      }
+      nowWritten.push(`${namespace}/${locale}`);
+      for (const key of missing) if (!owes.has(key)) gaps.push(`${namespace}.${key} (${locale})`);
+      const still = new Set(missing);
+      for (const key of owes) if (!still.has(key)) paid.push(`${namespace}.${key} (${locale})`);
+      const kept = [...owes].filter((key) => still.has(key)).sort();
+      if (kept.length) byLocale[locale] = kept;
+    }
+    const [es, fr] = [byLocale.es ?? [], byLocale.fr ?? []];
+    if (es.length && JSON.stringify(es) === JSON.stringify(fr)) left[namespace] = { 'es,fr': es };
+    else if (es.length || fr.length) left[namespace] = byLocale;
+  }
+  for (const namespace of Object.keys(owed.untranslated))
+    if (!catalogs.has(namespace)) paid.push(`${namespace} (no such catalog in a copy file)`);
+  const unlisted = nowWritten.filter((one) => !written.has(one));
+  if (process.env.COPY_OWED_UPDATE === '1' && (paid.length || unlisted.length)) {
+    const keep = [...new Set([...owed.written, ...unlisted])].sort();
+    writeFileSync(OWED_FILE, JSON.stringify({ ...owed, written: keep, untranslated: left }, null, 1) + '\n');
+    return { gaps, paid: [], unlisted: [] };
+  }
+  return { gaps, paid, unlisted };
+}
 
 const isCount = (name: string) => name === 'count' || name === 'n' || name.endsWith('Count');
 const SEPARATE_ONE = 'the caller sends 1 to a message of its own';
@@ -150,11 +205,22 @@ function sameNounForOne(one: string[], many: string[], n: number): string | null
   return null;
 }
 
-describe('a count and its noun agree in every customer message', () => {
-  // Catches: a message added or reworded with one noun form after its count and no #one variant, so the
-  // screen says "1 open spot orders"; types and lint never read copy, and the example tests check named messages only.
-  // The messages copy-owed.json still owes are left out, and each must still be wrong, so that list only shrinks.
+describe('a count and its noun agree in every trading-room message', () => {
+  // Catches: over every customer catalog in a copy file,
+  // - a message added or reworded with one noun form after its count and no #one variant, so the screen says
+  //   "1 open spot orders"; types and lint never read copy, and the example tests check named messages only;
+  // - an English key added to a catalog written in Spanish and French with none beside it, so that line reads English
+  //   in every language (a blocked room's "Waits for: {reason}" in customer.shell), or a written language emptied out;
+  //   types allow both, because a catalog's dictionaries may be partial;
+  // - a second catalog under a name another holds: the register keeps one per name, so the other goes unchecked.
+  // copy-owed.json lists today's gaps and wrong counts; each list only shrinks (COPY_OWED_UPDATE=1 takes paid ones off).
   it('says one thing in the singular: for every other count n, the noun after "1" is not the noun after n', () => {
+    expect([...twice], 'give each of these catalogs a name of its own').toEqual([]);
+    expect(catalogs.size).toBeGreaterThan(400);
+    const { gaps, paid: written, unlisted } = translationProblems();
+    expect(gaps, "write these lines in Spanish and French beside the catalog's other translations").toEqual([]);
+    expect(written, 'these are written now: take them out of copy-owed.json (COPY_OWED_UPDATE=1 does it)').toEqual([]);
+    expect(unlisted, 'list these written catalogs in copy-owed.json (COPY_OWED_UPDATE=1 does it)').toEqual([]);
     expect(countMessages.length).toBeGreaterThan(400);
     const paid = [...OWED].filter((at) => {
       const message = countMessages.find((one) => one.at === at);

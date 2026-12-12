@@ -430,7 +430,7 @@ const messages = {
   'Measured unknown how': 'Never counted as zero',
   'Measured result': 'Result',
   Next: 'Next',
-  'Next count': { one: '{count} step', other: '{count} steps' },
+  'Next count': '2 steps',
   'Next deposit': 'Add USDC to trade',
   'Next deposit sub': 'Move USDC from your wallet to your trading account.',
   'Next trade': 'Your first trade',
