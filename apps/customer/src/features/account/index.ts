@@ -1,5 +1,6 @@
 export { accountStatusCopy } from './account-status-copy';
 export { endOfDayUtc, readDeveloperKeys } from './developer-keys-api';
+export { readKeyUsage } from './KeyUsage';
 export { makeRecoveryKey, readRecoveryKey, recoveryKeyPoint, signWithRecoveryKey } from './recovery-keys';
 export { IdentitySessions } from './IdentitySessions';
 export { useAddPasskey } from './use-add-passkey';

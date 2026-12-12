@@ -30,17 +30,19 @@ export function PanelLink({
   href,
   onPress,
   icon,
+  plain = false,
 }: {
   children: ReactNode;
   href?: string;
   onPress?: () => void;
   icon?: IconName;
+  plain?: boolean;
 }) {
   const inside = (
     <>
       {icon && <Icon name={icon} small />}
       {children}
-      {!icon && <Icon name="chev" small />}
+      {icon || plain ? null : <Icon name="chev" small />}
     </>
   );
   return href ? (

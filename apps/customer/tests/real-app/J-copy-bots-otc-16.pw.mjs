@@ -91,6 +91,7 @@ async function openCoin(page) {
   await installTestWallet(page, { chainId, privateKey: state('walletKey') });
   await signIn(page, state('who'));
   await page.goto('/coin/BTC');
+  await page.getByRole('button', { name: 'About Bitcoin', exact: true }).click();
   await page.getByRole('button', { name: 'Recurring buy', exact: true }).click();
   const box = page.getByRole('dialog', { name: 'Recurring buy' });
   await expect(box).toBeVisible();
