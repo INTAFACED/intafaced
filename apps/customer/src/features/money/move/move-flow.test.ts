@@ -1,8 +1,15 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { venueAccountSummarySchema } from '@intafaced/contracts/trade-venue-door';
 import { followDeposit, followWithdrawal, retryAsk, sendVenueWithdrawal, withdrawKey, type WithdrawAsk } from './move-flow';
 
 const OWNER = '0xAbCdEf0000000000000000000000000000000001';
-const ASK: WithdrawAsk = { owner: OWNER, asset: 'USDC', amount: '25', destination: OWNER, key: withdrawKey(OWNER, 1762678800000) };
+const ASK: WithdrawAsk = {
+  owner: OWNER,
+  asset: venueAccountSummarySchema.shape.asset.parse('USDC'),
+  amount: '25',
+  destination: OWNER,
+  key: withdrawKey(OWNER, 1762678800000),
+};
 const PREPARED = {
   ok: true as const,
   data: {

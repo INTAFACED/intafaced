@@ -6,6 +6,7 @@ import { OrderRequest } from '@nktkas/hyperliquid/api/exchange';
 import { createL1ActionHash } from '@nktkas/hyperliquid/signing';
 import { abs, formatAmount, mul, parseAmount, sub, ZERO } from '@intafaced/ledger-client/money';
 import {
+  withdrawalAssetOf,
   VenueRefusalError,
   encodeVenueWire,
   venueClientOrderId,
@@ -417,7 +418,7 @@ describe('prepare builds exactly what the wallet signs', () => {
     await refusedWith(venue.prepare(account, agentSigner, order()), 'signer_not_authorised');
     const withdraw: VenueIntent = {
       kind: 'withdraw',
-      asset: 'USDC',
+      asset: withdrawalAssetOf({}, 'USDC'),
       amount: a('10'),
       destination: OWNER,
       withdrawalKey: 'withdraw:test-user:1',
@@ -451,7 +452,7 @@ describe('prepare builds exactly what the wallet signs', () => {
     const venue = venueWith(fakeVenue());
     const withdraw = {
       kind: 'withdraw',
-      asset: PERP_COLLATERAL_ASSET,
+      asset: withdrawalAssetOf({}, PERP_COLLATERAL_ASSET),
       amount: a('12.5'),
       destination: OWNER,
       withdrawalKey: 'withdraw:test-user:2',
@@ -466,8 +467,8 @@ describe('prepare builds exactly what the wallet signs', () => {
       venue.prepare({ ...account, subAccount: '0x1719884eb866cb12b2287399b15f7db5e7d775ea' }, ownerSigner, withdraw),
       'not_offered',
     );
-    await refusedWith(venue.prepare(account, ownerSigner, { ...withdraw, asset: 'PURR' }), 'not_offered');
-    await refusedWith(venue.prepare(account, ownerSigner, { ...withdraw, asset: 'USDC' }), 'not_offered');
+    await refusedWith(venue.prepare(account, ownerSigner, { ...withdraw, asset: withdrawalAssetOf({}, 'PURR') }), 'not_offered');
+    await refusedWith(venue.prepare(account, ownerSigner, { ...withdraw, asset: withdrawalAssetOf({}, 'USDC') }), 'not_offered');
     await refusedWith(venue.prepare(account, ownerSigner, { ...withdraw, amount: a('1.0000001') }), 'venue_rejected');
   });
 
@@ -476,9 +477,15 @@ describe('prepare builds exactly what the wallet signs', () => {
   it('withdraw3 (#15182): a unified or portfolio-margin account withdraws the USDC its balances report; standard still refuses it', async () => {
     const fake = fakeVenue();
     fake.info.spotClearinghouseState = () => ({ balances: [{ coin: 'USDC', token: 0, total: '50.1', hold: '10', entryNtl: '0' }] });
+    fake.info.clearinghouseState = () => ({
+      marginSummary: { accountValue: '0', totalMarginUsed: '0' },
+      crossMaintenanceMarginUsed: '0',
+      withdrawable: '0',
+      assetPositions: [],
+    });
     const withdraw = {
       kind: 'withdraw',
-      asset: 'USDC',
+      asset: withdrawalAssetOf({}, 'USDC'),
       amount: a('12.5'),
       destination: OWNER,
       withdrawalKey: 'withdraw:test-user:15182',
@@ -489,12 +496,13 @@ describe('prepare builds exactly what the wallet signs', () => {
       const listed = (await venue.balances(account)).value.map((row) => row.asset);
       expect(listed).toContain(withdraw.asset);
       expect(listed).not.toContain(PERP_COLLATERAL_ASSET);
+      expect((await venue.accountSummary(account)).value.asset).toBe(withdraw.asset);
       const signed = await venue.prepare(account, ownerSigner, withdraw).then(
         (prepared) => (prepared.typedData as UserSignedTypedData).message,
         (error: unknown) => (error instanceof VenueRefusalError ? error.refusal : error),
       );
       expect(signed).toEqual({ hyperliquidChain: 'Testnet', destination: OWNER, amount: '12.5', time: BigInt(NOW) });
-      await refusedWith(venue.prepare(account, ownerSigner, { ...withdraw, asset: 'PURR' }), 'not_offered');
+      await refusedWith(venue.prepare(account, ownerSigner, { ...withdraw, asset: withdrawalAssetOf({}, 'PURR') }), 'not_offered');
     }
     for (const reported of ['default', 'dexAbstraction']) {
       fake.info.userAbstraction = () => reported;
@@ -510,7 +518,13 @@ describe('prepare builds exactly what the wallet signs', () => {
     const intents = [
       { kind: 'approve_agent', agentAddress: AGENT, agentName: 'TEST bot', validUntil: null },
       { kind: 'approve_builder_fee', builder: AGENT, maxFeeBps: a('1') },
-      { kind: 'withdraw', asset: PERP_COLLATERAL_ASSET, amount: a('12.5'), destination: OWNER, withdrawalKey: 'withdraw:test-user:9' },
+      {
+        kind: 'withdraw',
+        asset: withdrawalAssetOf({}, PERP_COLLATERAL_ASSET),
+        amount: a('12.5'),
+        destination: OWNER,
+        withdrawalKey: 'withdraw:test-user:9',
+      },
     ] as const;
     for (const [walletChainId, hex] of [
       [undefined, '0x14a34'],
@@ -679,7 +693,7 @@ describe('prepare builds exactly what the wallet signs', () => {
         kind: 'sub_account_transfer',
         subAccount: '0x00000000000000000000000000000000000000c3',
         direction: 'into_sub_account',
-        asset: 'USDC',
+        asset: subAccountTransferAssetOf({}, 'USDC'),
         amount: 1n,
         moveKey: 'move:owner:1',
       }),
@@ -1232,7 +1246,7 @@ describe('submit verifies before anything is sent', () => {
     await refusedWith(venue.submit(edited, await sign(ownerKey, prepared)), 'signature_mismatch');
     const withdraw = await venue.prepare(account, ownerSigner, {
       kind: 'withdraw',
-      asset: PERP_COLLATERAL_ASSET,
+      asset: withdrawalAssetOf({}, PERP_COLLATERAL_ASSET),
       amount: a('1'),
       destination: OWNER,
       withdrawalKey: 'withdraw:test-user:3',
@@ -2676,7 +2690,7 @@ describe('review fixes: nonces, listing, symbols, paging, marks, destinations', 
     const venue = venueWith(fake);
     const prepared = await venue.prepare(account, ownerSigner, {
       kind: 'withdraw',
-      asset: PERP_COLLATERAL_ASSET,
+      asset: withdrawalAssetOf({}, PERP_COLLATERAL_ASSET),
       amount: a('12.5'),
       destination: OWNER,
       withdrawalKey: 'withdraw:test-user:9',
@@ -4181,7 +4195,7 @@ describe("sub-accounts: the venue's own createSubAccount, subAccountTransfer and
     kind: 'sub_account_transfer',
     subAccount: SUB,
     direction: 'into_sub_account',
-    asset: PERP_COLLATERAL_ASSET,
+    asset: subAccountTransferAssetOf({}, PERP_COLLATERAL_ASSET),
     amount: a('250'),
     moveKey: 'own:move:test-user:1',
   } as const;
@@ -4245,7 +4259,10 @@ describe("sub-accounts: the venue's own createSubAccount, subAccountTransfer and
 
   it('refuses spot USDC, a move finer than a millionth, a malformed sub-account and a session key before anything is signed', async () => {
     const venue = venueWith(fakeVenue());
-    const spot = await refusedWith(venue.prepare(account, ownerSigner, { ...into, asset: 'USDC' }), 'not_offered');
+    const spot = await refusedWith(
+      venue.prepare(account, ownerSigner, { ...into, asset: subAccountTransferAssetOf({}, 'USDC') }),
+      'not_offered',
+    );
     expect(spot.refusal.detail).toBe("only USDC-PERP (the perpetual account's USDC) moves between the main account and a sub-account here");
     expect(subAccountTransferAssetOf(venue.venue, 'USDC')).toBe(into.asset);
     await refusedWith(venue.prepare(account, ownerSigner, { ...into, amount: a('1.0000001') }), 'venue_rejected');

@@ -7,6 +7,7 @@ import type { Principal } from '@intafaced/auth';
 import type { StepUpCheck } from '@intafaced/contracts';
 import { parseAmount } from '@intafaced/ledger-client/money';
 import {
+  subAccountTransferAssetOf,
   VenueRefusalError,
   type PreparedVenueAction,
   type UserVenue,
@@ -160,7 +161,7 @@ describe("the Portfolio planner's rebalance of a person's own agent's sub-accoun
       kind: 'sub_account_transfer',
       subAccount: subA.subAccount!,
       direction: 'into_sub_account',
-      asset: 'USDC',
+      asset: subAccountTransferAssetOf({}, 'USDC'),
       amount: a('100'),
       moveKey: `own:${runs}:fund`,
     });
@@ -169,7 +170,7 @@ describe("the Portfolio planner's rebalance of a person's own agent's sub-accoun
       kind: 'sub_account_transfer',
       subAccount: subA.subAccount!,
       direction: 'into_sub_account',
-      asset: 'BTC',
+      asset: subAccountTransferAssetOf({}, 'BTC'),
       amount: a('0.001'),
       moveKey: `own:${runs}:fund-btc`,
     });

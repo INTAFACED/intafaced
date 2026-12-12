@@ -43,7 +43,7 @@ import {
   useWallet,
   type VenueDepositRoute,
 } from '../../protocol';
-import { useOwner, useVenueMode } from '../../trade';
+import { useOwner, useVenueApi, useVenueMode } from '../../trade';
 import { useStepUpConfirm } from '../StepUpConfirm';
 import { AppFrame } from '../screen/activity-app';
 import { usePartnerRead } from '../screen/standing-data';
@@ -137,6 +137,7 @@ function Move({ start, onClose }: { start: MoveTab; onClose: () => void }) {
   const venueUp = venueMode.mode === 'on' && venueMode.status.available ? venueMode.status : null;
   const venueName = venueUp?.venue.displayName ?? '';
   const account = useMemo(() => createVenueAccountApi(api), [api]);
+  const venueReads = useVenueApi();
   const connections = useMemo(() => createVenueWalletApi(api), [api]);
   const route = useVenueDepositRoute();
   const partner = usePartnerRead();
@@ -148,8 +149,9 @@ function Move({ start, onClose }: { start: MoveTab; onClose: () => void }) {
   const venueRead = useResource(
     async () => {
       if (!owner || !venueUp) return { ok: true as const, data: null };
-      const read = await account.balances(owner);
-      return read.ok ? { ok: true as const, data: venueFigures(read.data.value) } : read;
+      const [read, drawn] = await Promise.all([account.balances(owner), venueReads.accountSummary(owner)]);
+      if (!read.ok) return read;
+      return drawn.ok ? { ok: true as const, data: venueFigures(read.data.value, drawn.data.value.asset) } : drawn;
     },
     `move-venue:${owner ?? ''}:${venueUp ? 'up' : 'down'}:${revision}`,
   );

@@ -684,9 +684,10 @@ export abstract class HyperliquidReads extends HyperliquidCore {
     const summary = obj(p.marginSummary, 'marginSummary');
     const equity = amt(summary.accountValue, 'accountValue');
     const maintenance = amt(p.crossMaintenanceMarginUsed, 'crossMaintenanceMarginUsed');
+    const mode = await this.reportedMode(account);
     return this.asOf(
       {
-        asset: PERP_COLLATERAL_ASSET,
+        asset: mode === 'unified' || mode === 'portfolio_margin' ? PERP_QUOTE : PERP_COLLATERAL_ASSET,
         equity,
         free: amt(p.withdrawable, 'withdrawable'),
         withdrawable: amt(p.withdrawable, 'withdrawable'),

@@ -15,7 +15,7 @@ import {
   useWallet,
   type VenueWithdrawal,
 } from '../../protocol';
-import { draftId, keys, type VenueAccountSummary } from '../venue-api';
+import { draftId, keys, type VenueAccountSummary, type VenueWithdrawalAsset } from '../venue-api';
 import { useVenueActions } from '../venue/VenueKit';
 import { moveOutCopy } from './move-out-copy';
 import {
@@ -42,7 +42,7 @@ const sentKey = (nonce: string) => `intafaced:trading-move-out:${nonce}`;
 type Leg = { at: 'withdrawal'; w: VenueWithdrawal; arrived: string } | { at: 'send'; w: VenueWithdrawal; arrived: string; tx: string };
 type Stage =
   | { at: 'idle' }
-  | { at: 'review'; amount: string; withdrawalKey: string; asset: string }
+  | { at: 'review'; amount: string; withdrawalKey: string; asset: VenueWithdrawalAsset }
   | { at: 'signing'; amount: string; withdrawalKey: string }
   | { at: 'paying'; kept: KeptWithdrawal }
   | { at: 'forwarding'; w: VenueWithdrawal; arrived: string; nonce: string }

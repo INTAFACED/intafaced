@@ -202,6 +202,7 @@ export const venueCopy = defineCopy('trade.venue', {
   'Sub-account balances': 'Balances in {name}',
   'Enter name': 'Enter a name.',
   'Choose sub-account': 'Choose a sub-account.',
+  'No coin to move': 'You hold no coin here that this venue moves into a sub-account.',
 
   'Session ask': 'Let the desk place your orders',
   'Session title': 'Trading session',
