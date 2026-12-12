@@ -72,6 +72,7 @@ const en = {
   act_deposit: 'Deposit',
   act_withdraw: 'Withdraw',
   act_send: 'Send',
+  act_sendName: 'Send from this wallet',
   act_pay: 'Pay yourself',
   backupTitle: 'Back up your wallet',
   backupNote: 'With your wallet provider',

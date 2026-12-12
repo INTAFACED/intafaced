@@ -229,7 +229,15 @@ function Actions({ t }: { t: WalletT }) {
         ]
       : []),
     ...(has('send')
-      ? [{ id: 'send' as const, icon: 'send' as const, label: t('act_send'), onPress: () => navigate(WALLET_SECTIONS.send) }]
+      ? [
+          {
+            id: 'send' as const,
+            icon: 'send' as const,
+            label: t('act_send'),
+            name: t('act_sendName'),
+            onPress: () => navigate(WALLET_SECTIONS.send),
+          },
+        ]
       : []),
     { id: 'pay', icon: 'pay', label: t('act_pay'), onPress: () => navigate('/home') },
   ];
@@ -409,6 +417,9 @@ export function ProtectionPanel({ view, t }: { view: WalletAddress; t: WalletT }
           <Row lead={lead('freeze')} name={t('freezeTitle')} sub={t('freezeNote')} href="/uc/safe" chevron />
         </li>
       </Rows>
+      <PFoot bare>
+        <Door href={WALLET_SECTIONS.embedded}>{t('embeddedOpen')}</Door>
+      </PFoot>
     </Panel>
   );
 }
