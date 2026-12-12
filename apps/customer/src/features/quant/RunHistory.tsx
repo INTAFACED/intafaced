@@ -1,4 +1,5 @@
 import {
+  QUANT_RUN_INTERRUPTED,
   QUANT_RUN_LABEL_MAX,
   type QuantBacktestHistoryRow,
   type QuantBacktestMetrics,
@@ -153,7 +154,13 @@ function HistoryRow({
 }) {
   const { t } = backtestCopy.useCopy();
   const outcome =
-    row.outcome === null ? t('outcomeRunning') : row.outcome === 'ok' ? t('outcomeOk') : t('outcomeRefused', { code: row.outcome });
+    row.outcome === null
+      ? t('outcomeRunning')
+      : row.outcome === 'ok'
+        ? t('outcomeOk')
+        : row.outcome === QUANT_RUN_INTERRUPTED
+          ? t('outcomeInterrupted')
+          : t('outcomeRefused', { code: row.outcome });
   return (
     <tr data-testid="quant-run-row" data-run-id={row.runId} data-started={row.started} data-label={row.label ?? ''}>
       <td>

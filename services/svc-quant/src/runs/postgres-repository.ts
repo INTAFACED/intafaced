@@ -4,6 +4,8 @@ import { decodeListCursor, encodeListCursor, idempotencyConflict } from '../stud
 import { assertResultFits, assertRunResultCap } from './limit.js';
 import type { BeginRun, ClaimInput, FinishRun, RunRepository } from './repository.js';
 import { accountCounts } from '../quota/counts.js';
+import { QUANT_RUN_INTERRUPTED } from '@intafaced/contracts/quant-algo';
+import { runHoldKey, type RunHolds } from './holds.js';
 import type { QuotaGate, QuotaResource } from '../quota/quota.js';
 import type {
   ClaimRow,
@@ -222,6 +224,7 @@ const RUN_QUOTAS: readonly QuotaResource[] = ['concurrent_runs', 'paper_runs', '
 
 export function createPostgresRunRepository(
   sql: Sql,
+  holds: RunHolds,
   schema = 'quant',
   cap: number | null | undefined = undefined,
   quota?: QuotaGate,
@@ -237,16 +240,17 @@ export function createPostgresRunRepository(
   }
 
   async function loadByKey(db: Sql | TransactionSql, userId: string | null, idempotencyKey: string): Promise<StoredRun | null> {
-    const rows = await query<RunSql>(db, `SELECT * FROM ${runs} WHERE scope_key = $1 AND idempotency_key = $2`, [
-      scopeKey(userId),
-      idempotencyKey,
-    ]);
+    const rows = await query<RunSql>(
+      db,
+      `SELECT * FROM ${runs}
+        WHERE scope_key = $1 AND idempotency_key = $2 AND outcome_code IS DISTINCT FROM '${QUANT_RUN_INTERRUPTED}'`,
+      [scopeKey(userId), idempotencyKey],
+    );
     const row = rows[0];
     return row ? runOf(row) : null;
   }
 
-  async function insertRun(db: Sql | TransactionSql, input: BeginRun): Promise<StoredRun> {
-    const id = `run_${crypto.randomUUID()}`;
+  async function insertRun(db: Sql | TransactionSql, id: string, input: BeginRun): Promise<StoredRun> {
     const insert = async (target: Sql | TransactionSql) =>
       query<RunSql>(
         target,
@@ -300,32 +304,74 @@ export function createPostgresRunRepository(
     }
   }
 
+  async function admit(id: string, input: BeginRun): Promise<StoredRun> {
+    const userId = input.userId;
+    if (quota && userId) {
+      return sql.begin(async (tx) => {
+        await quota.lock(tx, userId, RUN_QUOTAS);
+        const raced = await loadByKey(tx, userId, input.idempotencyKey);
+        if (raced) return raced;
+        const counts = await accountCounts(tx, schema, userId);
+        await quota.check(tx, userId, [
+          { resource: 'concurrent_runs', used: counts.running, adding: 1n },
+          { resource: 'runs', used: counts.runs, adding: 1n },
+          { resource: 'storage', used: counts.storage, adding: 1n },
+          ...(input.kind === 'paper' ? [{ resource: 'paper_runs' as const, used: counts.paperRuns, adding: 1n }] : []),
+        ]);
+        return insertRun(tx, id, input);
+      });
+    }
+    return input.paper ? sql.begin((tx) => insertRun(tx, id, input)) : insertRun(sql, id, input);
+  }
+
+  async function endLost(userId: string | null): Promise<number> {
+    const rows = await query<{ id: string }>(
+      sql,
+      `WITH open AS MATERIALIZED (
+         SELECT id FROM ${runs} WHERE finished_at IS NULL AND kind <> 'paper' AND ($1::uuid IS NULL OR user_id = $1::uuid)
+       ), lost AS MATERIALIZED (
+         SELECT id FROM open WHERE pg_try_advisory_xact_lock(hashtextextended($2 || id, 0))
+       )
+       UPDATE ${runs} r SET finished_at = $3, outcome_code = '${QUANT_RUN_INTERRUPTED}'
+         FROM lost WHERE r.id = lost.id AND r.finished_at IS NULL
+       RETURNING r.id`,
+      [userId, runHoldKey(schema, ''), new Date().toISOString()],
+    );
+    return rows.length;
+  }
+
+  async function begin(input: BeginRun): Promise<StoredRun> {
+    if (input.kind === 'paper') {
+      const existing = await loadByKey(sql, input.userId, input.idempotencyKey);
+      return existing ?? admit(`run_${crypto.randomUUID()}`, input);
+    }
+    for (;;) {
+      const open = await loadByKey(sql, input.userId, input.idempotencyKey);
+      if (open?.finished) return open;
+      if (!open && input.userId) await endLost(input.userId);
+      const id = open?.id ?? `run_${crypto.randomUUID()}`;
+      await holds.take(id);
+      try {
+        const row = open ? await loadByKey(sql, input.userId, input.idempotencyKey) : await admit(id, input);
+        if (row?.id === id) return row;
+      } catch (err) {
+        await holds.drop(id);
+        throw err;
+      }
+      await holds.drop(id);
+    }
+  }
+
   return {
     async replay(userId, idempotencyKey) {
       return loadByKey(sql, userId, idempotencyKey);
     },
 
-    async begin(input: BeginRun) {
-      const existing = await loadByKey(sql, input.userId, input.idempotencyKey);
-      if (existing) return existing;
-      const userId = input.userId;
-      if (quota && userId) {
-        return sql.begin(async (tx) => {
-          await quota.lock(tx, userId, RUN_QUOTAS);
-          const raced = await loadByKey(tx, userId, input.idempotencyKey);
-          if (raced) return raced;
-          const counts = await accountCounts(tx, schema, userId);
-          await quota.check(tx, userId, [
-            { resource: 'concurrent_runs', used: counts.running, adding: 1n },
-            { resource: 'runs', used: counts.runs, adding: 1n },
-            { resource: 'storage', used: counts.storage, adding: 1n },
-            ...(input.kind === 'paper' ? [{ resource: 'paper_runs' as const, used: counts.paperRuns, adding: 1n }] : []),
-          ]);
-          return insertRun(tx, input);
-        });
-      }
-      return input.paper ? sql.begin((tx) => insertRun(tx, input)) : insertRun(sql, input);
-    },
+    begin,
+
+    letGo: (id) => holds.drop(id),
+
+    endLost: () => endLost(null),
 
     async finish(input: FinishRun) {
       assertResultFits(input.stored, resultCap);
