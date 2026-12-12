@@ -279,6 +279,7 @@ function YourAgents({ agents }: { agents: readonly FleetAgent[] }) {
                 sub={builder.t(agent.state === 'published' ? 'versionPublished' : 'versionDraft', { version: String(agent.version) })}
                 value={trades(agent) ? money(trades(agent)!.left) : without(agent, t('noAllowance'))}
                 note={status(agent)}
+                chevron
               />
             </li>
           ))}
