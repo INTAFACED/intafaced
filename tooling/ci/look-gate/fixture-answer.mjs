@@ -34,6 +34,8 @@ function answer(href, method, body, signedIn, now) {
     const input = method === 'GET' ? JSON.parse(searchParams.get('input') ?? 'null') : JSON.parse(body || 'null');
     return { status: 200, json: result(atFrozen(now, fn, input ?? undefined)) };
   }
+  if (method === 'GET' && Object.hasOwn(world.PLAIN_REFUSED, pathname)) return world.PLAIN_REFUSED[pathname];
+  if (method === 'GET' && Object.hasOwn(world.PLAIN, pathname)) return { status: 200, json: atFrozen(now, world.PLAIN[pathname]) };
   const rest = pathname.match(/^\/api\/v1\/(.+)$/);
   if (!rest || method !== 'GET') return null;
   const path = rest[1];

@@ -55,6 +55,8 @@ test(`${J} #1 opens /developers: each listed surface links to a real route, and 
   }
   // The two surfaces a bot builder reads first are listed and written here.
   await page.goto('/developers');
+  await page.getByRole('main').getByRole('link', { name: 'Your own orders need a key', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'All developer sections', level: 2, exact: true })).toBeFocused();
   for (const name of ['Order types', 'Bot policy']) {
     const link = main.getByRole('link', { name, exact: true });
     await expect(link).toBeVisible();
@@ -149,7 +151,9 @@ test(`${J} #3 reads the bot policy: "Bot policy: not yet published" until it is,
   expect((await read.json()).code).toBe('trade.developer_bot_policy_unset');
 
   await page.goto('/developers');
-  await page.getByRole('main').getByRole('link', { name: 'Bot policy', exact: true }).click();
+  const listed = page.getByRole('navigation', { name: 'Contents', exact: true }).getByRole('link', { name: /^Bot policy/ });
+  await expect(listed).toContainText('Not published');
+  await listed.click();
   await expect(page).toHaveURL(/\/developers\/bot-policy$/);
   await expect(page.getByRole('heading', { name: 'Bot policy', level: 1 })).toBeVisible();
   const state = page.getByTestId('developers-bot-policy-state');

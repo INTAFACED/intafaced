@@ -80,18 +80,35 @@
 </div>
 <section aria-labelledby="notice-breaking" data-testid="breaking-changes">
 <h3 id="notice-breaking" class="app-pline">Upcoming breaking changes</h3>
-<div class="app-fail" role="alert">
-<span class="app-fail__lead" aria-hidden="true">
+<ul class="app-rows" aria-label="Upcoming breaking changes">
+<li>
+<article data-breaking="true" lang="en">
+<a class="app-row" href="/developers/changelog/upcoming">
+<span class="app-row__lead">
 <svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-<path d="M19.5 12a7.5 7.5 0 1 1-2.2-5.3M19.5 4.5v4h-4">
+<path d="M12 3.2a8.8 8.8 0 1 1 0 17.6 8.8 8.8 0 0 1 0-17.6zM12 7.5v5.5M12 16v.5">
 </path>
 </svg>
 </span>
-<span class="app-fail__main">
-<span class="app-fail__name">Could not load this page.</span>
+<span class="app-row__main">
+<span class="app-row__name">
+<span role="heading" aria-level="4">TEST: balances event renamed to balance.changed</span>
 </span>
-<button type="button" class="app-key app-key--grey">Try again</button>
-</div>
+<span class="app-row__sub">WebSocket · Breaking · In effect 2026-11-18</span>
+</span>
+<span class="app-row__chev">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="m9.5 6 6 6-6 6">
+</path>
+</svg>
+</span>
+</a>
+<p class="app-pline">TEST</p>
+</article>
+</li>
+</ul>
+<h3 id="notice-retired" class="app-pline">Retired endpoints</h3>
+<p class="app-pline">No endpoint has been retired.</p>
 <div class="app-pfoot">
 <a class="app-link" href="/developers/changelog">Changelog<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
 <path d="m9.5 6 6 6-6 6">
@@ -272,17 +289,8 @@
 <div class="app-panel__head">
 <h2 class="app-head" id="status-maintenance">Scheduled maintenance</h2>
 </div>
-<div class="app-fail" role="alert">
-<span class="app-fail__lead" aria-hidden="true">
-<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-<path d="M19.5 12a7.5 7.5 0 1 1-2.2-5.3M19.5 4.5v4h-4">
-</path>
-</svg>
-</span>
-<span class="app-fail__main">
-<span class="app-fail__name">Couldn’t load the maintenance schedule.</span>
-</span>
-<button type="button" class="app-key app-key--grey">Try again</button>
+<div class="app-note">
+<span class="app-note__name">No maintenance window has been published. This lists only what an operator has published.</span>
 </div>
 <div class="app-pfoot">
 <a class="app-link" href="/notice">Open notices<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">

@@ -28,7 +28,7 @@ const keyUsageCopy = defineCopy('api-key-usage', {
   limitsLink: 'How rate limits work',
 });
 
-const readKeyUsage = (api: ApiClient, keyId: string, signal: AbortSignal): Promise<ApiResult<KeyUsageOutput>> =>
+export const readKeyUsage = (api: ApiClient, keyId: string, signal: AbortSignal): Promise<ApiResult<KeyUsageOutput>> =>
   api.plain('edge', `/rate-limits/keys/${encodeURIComponent(keyId)}/usage`, keyUsageOutputSchema, { signal });
 
 export function KeyUsage({ keyId }: { keyId: string }) {

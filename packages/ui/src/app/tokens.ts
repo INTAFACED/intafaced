@@ -150,6 +150,7 @@ export const parts: readonly AppToken[] = [
   ['bar-split', '6px', 'the proportion bar'],
   ['tag-h', '20px', 'a tag'],
   ['upt-h', '20px', 'a 90-day uptime strip'],
+  ['code-h', '204px', 'a short code sample; the rest scrolls'],
   ['ident-disc', '48px', "the disc beside one thing's name (an agent, a key)"],
   ['contents-row', '36px', "a contents rail's link"],
   ['act-h', '84px', "a quick action's cell"],
