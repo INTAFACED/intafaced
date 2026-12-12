@@ -168,6 +168,7 @@ describe('the key list on the app system (#15109)', () => {
     expect(dialog.textContent).not.toContain('TEST');
   });
 
+  // Catches: the empty list losing "You have no API keys." or its one Create a key (J-developer-03 #1, J-identity-06-apps read both), or a second Create a key link the journey's click by name would then find twice.
   it('with no keys: the one empty line and the one lime Create a key', async () => {
     world.queries['developerKeys.list'] = [list([])];
     await render(<ApiKeys />);
