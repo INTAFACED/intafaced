@@ -275,31 +275,31 @@
 .app-gbi-head .app-link {
   justify-self: start;
 }
-.app-track {
+.app-gbi-track {
   list-style: none;
   margin: 0;
   padding: 0;
 }
-.app-track > li {
+.app-gbi-track > li {
   display: flex;
   align-items: center;
   gap: var(--app-sp-3);
   min-block-size: var(--app-row-1);
   padding-inline: var(--app-pad);
 }
-.app-track > li + li {
+.app-gbi-track > li + li {
   border-block-start: var(--app-hairline) solid var(--app-line);
 }
-.app-track__n {
+.app-gbi-track__n {
   inline-size: var(--app-sp-5);
   color: var(--app-text-3);
   font-variant-numeric: tabular-nums;
 }
-.app-track__name {
+.app-gbi-track__name {
   flex: 1;
   min-inline-size: 0;
 }
-.app-track > li[data-step='upcoming'] .app-track__name {
+.app-gbi-track > li[data-step='upcoming'] .app-gbi-track__name {
   color: var(--app-text-2);
 }
 .app-gbi-handle {

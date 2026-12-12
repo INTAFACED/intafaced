@@ -443,6 +443,7 @@ fn loans_wiring(env: &BankEnv) -> Result<loans::Wiring, String> {
             origination_fee_bps: owned("BANK_LOAN_ORIGINATION_FEE_BPS"),
             payoff_window_minutes: owned("BANK_LOAN_PAYOFF_WINDOW_MINUTES"),
             statement_secret: Some(secret.clone()),
+            margin_warning_ltv_bps: env.int("BANK_MARGIN_WARNING_LTV_BPS"),
             ..loans::ports::Settings::default()
         },
         prices: Box::new(loans::prices::TickerPriceSource::new(

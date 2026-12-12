@@ -243,6 +243,7 @@ describe('route table', () => {
     expect(opensInPlace('/uc/trade?tab=display')).toBe('/view?tab=display');
     expect(opensInPlace('/cannot-sign-in')).toBe('/findPwd?at=locked-out');
     expect(opensInPlace('/recover-account?token=abc')).toBe('/findPwd?token=abc&at=recovery-link');
+    expect(opensInPlace('/completePasswordReset?code=abc')).toBe('/findPwd?code=abc');
     expect(opensInPlace('/status/confirm?token=abc')).toBe('/status?token=abc&at=confirm');
     expect(opensInPlace('/status/manage?token=abc')).toBe('/status?token=abc&at=manage');
     expect(opensInPlace('/status/unsubscribe?token=abc')).toBe('/status?token=abc&at=unsubscribe');

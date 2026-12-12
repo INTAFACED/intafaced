@@ -475,6 +475,36 @@ select.app-field__in {
   line-height: var(--app-lh-body);
   cursor: pointer;
 }
+.app-choice {
+  position: relative;
+}
+.app-choice__in {
+  position: absolute;
+  inset: 0;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+  appearance: none;
+}
+.app-choice__in:checked + .app-tick {
+  background: var(--app-text-1);
+  box-shadow: none;
+}
+.app-choice__in:checked + .app-tick svg {
+  opacity: 1;
+}
+.app-choice__in:focus-visible + .app-tick {
+  outline: var(--app-focus-ring);
+  outline-offset: var(--app-focus-gap);
+}
+.app-choice__in:disabled,
+.app-choice__in:disabled ~ * {
+  cursor: default;
+  opacity: 0.5;
+}
+.app-tick--round {
+  border-radius: var(--app-r-round);
+}
 
 /* ── a checklist or step mark: done is filled white, to do a grey ring ── */
 .app-mark {
@@ -528,7 +558,8 @@ select.app-field__in {
     background var(--app-m-tab) var(--app-ease),
     color var(--app-m-tab) var(--app-ease);
 }
-.app-seg a[aria-selected='true'] {
+.app-seg a[aria-selected='true'],
+.app-seg a[aria-current='page'] {
   background: var(--app-e2);
   color: var(--app-text-1);
   box-shadow: var(--app-e2-depth);

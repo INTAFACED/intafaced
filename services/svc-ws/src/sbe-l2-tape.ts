@@ -1,6 +1,4 @@
-import { SBE_UNAVAILABLE, type SbeCodec } from '@intafaced/sbe-codec';
-
-export { SBE_UNAVAILABLE };
+import { type SbeCodec } from '@intafaced/sbe-codec';
 
 export type L2Ladder = {
   readonly marketId: string;
