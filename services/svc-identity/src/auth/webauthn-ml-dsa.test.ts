@@ -92,8 +92,9 @@ describe('registration offers ML-DSA-65 first, ES256 as fallback (#12958)', () =
       },
     });
     const userRow = { email: user.name, handle: user.displayName, webauthn_creds: [] };
-    const sql = (async (strings: TemplateStringsArray) =>
-      strings.join('?').includes('account_self_freezes') ? [] : [userRow]) as unknown as Parameters<typeof beginEnrollPasskey>[0];
+    const answer = async (strings: TemplateStringsArray) => (strings.join('?').includes('account_self_freezes') ? [] : [userRow]);
+    // oxlint-disable-next-line garden/no-double-cast -- a tagged-template stand-in: no real handle exists in a unit test
+    const sql = answer as unknown as Parameters<typeof beginEnrollPasskey>[0];
     await beginEnrollPasskey(sql, user.id, { rpId: config.rpID, origin: config.origin }, new ChallengeStore(), ceremony);
     expect(asked).toEqual([ML_DSA_65, ES256]);
   });

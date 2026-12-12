@@ -69,7 +69,6 @@ export async function assertMayAddFactor(sql: Queryable, userId: string, actor: 
   checkMayAddFactor(rows[0], actor);
 }
 
-// A self-freeze is lifted with a second factor, so no factor may be added while one holds (#15476).
 export async function assertFactorAddOpen(sql: Queryable, userId: string): Promise<void> {
   await assertNotSecurityLocked(sql, userId);
   const frozen = await sql`SELECT 1 FROM account_self_freezes WHERE user_id = ${userId} AND state = 'frozen'`;
