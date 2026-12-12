@@ -58,6 +58,37 @@
 <h1 data-sr-only="">Home</h1>
 <div class="app-grid">
 <div class="app-c12 app-stack">
+<section data-testid="home-inbox" class="lt-stack" aria-labelledby="home-inbox-title">
+<div class="lt-title-row">
+<h2 id="home-inbox-title">Latest in your inbox</h2>
+<a class="lt-link" href="/notifications">See all</a>
+</div>
+<ul class="lt-rows">
+<li>
+<a data-testid="nf-row" class="lt-row-link" data-span="row" data-unread="true" href="/money/activity?tab=trades&amp;fill=00000000-0000-4000-8000-000000000301">
+<span aria-hidden="true">
+<svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-circle-check lucide-check-circle-2" aria-hidden="true">
+<circle cx="12" cy="12" r="10">
+</circle>
+<path d="m16 9-5.5 5.5L8 12">
+</path>
+</svg>
+</span>
+<span class="lt-lines">
+<span data-testid="nf-title">Order filled</span>
+<span data-testid="nf-body" class="lt-hint">Your buy order was filled.</span>
+</span>
+<span class="lt-actions">
+<time class="lt-hint" datetime="2026-10-21T11:58:00.000Z" title="21 Oct, 11:58">2 min ago</time>
+<span data-testid="nf-dot" class="lt-chip" data-status="done" role="img" aria-label="Unread">
+<span class="lt-chip-mark" aria-hidden="true">
+</span>
+</span>
+</span>
+</a>
+</li>
+</ul>
+</section>
 </div>
 <div class="app-c8">
 <section class="app-panel app-heropanel" data-testid="home-hero" aria-label="Your balance">
