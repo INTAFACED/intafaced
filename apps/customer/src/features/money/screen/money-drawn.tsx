@@ -309,9 +309,11 @@ export function TradingAccount({
       <Panel
         title={<span id="assets-trading-title">{t('Place trading')}</span>}
         count={
-          status.test && !/\bTEST\b/.test(status.venue.displayName)
-            ? t('Venue count test', { venue: status.venue.displayName })
-            : status.venue.displayName
+          <span className="app-only-l">
+            {status.test && !/\bTEST\b/.test(status.venue.displayName)
+              ? t('Venue count test', { venue: status.venue.displayName })
+              : status.venue.displayName}
+          </span>
         }
         action={deskHead ? <HeadLink href={deskHead} label={t('Open the desk')} /> : undefined}
       >
@@ -436,7 +438,7 @@ export function SpendingAccount({
     <section data-testid="assets-spending" aria-labelledby="assets-spending-title">
       <Panel
         title={<span id="assets-spending-title">{t('Place spending')}</span>}
-        count={read.state === 'read' && read.label ? read.label : undefined}
+        count={read.state === 'read' && read.label ? <span className="app-only-l">{read.label}</span> : undefined}
         action={<HeadLink onPress={onOpen} label={t('Spending open')} />}
       >
         <div className="app-moneyacct">

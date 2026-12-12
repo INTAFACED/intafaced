@@ -273,6 +273,53 @@ export function seededTrpc({ now }) {
   const { pnlOverTime, sale } = moneyParts(at);
   return {
     '/api/tax/trpc/pnlOverTime': pnlOverTime,
+    '/api/bank/trpc/spaces.list': trpcOk([
+      {
+        id: 'test-partner-main',
+        assetId: 'USDT',
+        kind: 'primary',
+        name: 'Main',
+        goalTarget: null,
+        lockedUntil: null,
+        unlocksAt: null,
+        unlockRequestedAt: null,
+        billsPot: null,
+        balance: '750',
+        ledgerAccount: null,
+        heldAt: {
+          label: 'TEST partner',
+          asOf: at(0),
+          figure: { state: 'known', source: 'TEST partner', amount: '750', asOf: at(0), staleAfterMs: 600_000, reason: null },
+        },
+      },
+    ]),
+    '/api/bank/trpc/cards.list': trpcOk([
+      {
+        id: 'test-card-4821',
+        assetId: 'USDT',
+        settlementAssetId: 'USDT',
+        issuer: 'TEST partner',
+        simulated: true,
+        panTail: '4821',
+        status: 'active',
+        cashbackBps: 0,
+        perAuthorizationLimit: '500',
+        dailyLimit: null,
+        monthlyLimit: null,
+        cashLimit: null,
+        online: true,
+        contactless: true,
+        atm: false,
+        abroad: false,
+        cardType: 'virtual',
+        shippingAddress: null,
+        usesAllowed: null,
+        designId: null,
+        deliverySpeed: null,
+        replacesCardId: null,
+        replacedByCardId: null,
+      },
+    ]),
     '/api/tax/trpc/lotBook': (u) => {
       const method = JSON.parse(u.searchParams.get('input') ?? '{}')?.method ?? 'FIFO';
       return trpcOk({
