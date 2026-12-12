@@ -4,7 +4,7 @@ import { mkdirSync, mkdtempSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { decodePng, encodePng } from './look-gate/png.mjs';
-import { changedBand, changedRows, lookImages, lookState, pickViews, reachedViews, VIEWPORTS } from './look-pictures.mjs';
+import { changedBand, changedRows, drawnImages, lookImages, lookState, pickViews, reachedViews, VIEWPORTS } from './look-pictures.mjs';
 import { diffPaths, streamInput } from './ci-review.mjs';
 import { reachesLook } from './ci-affected.mjs';
 
@@ -161,7 +161,10 @@ function rooms(list) {
   const dir = mkdtempSync(join(tmpdir(), 'look-rank-'));
   const art = join(dir, 'look-pr-1');
   const reached = list.map(([route, paint]) => {
-    const room = route.slice(1).replaceAll('/', '-');
+    const room = route
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/^-/, '');
     mkdirSync(join(art, 'pictures', room), { recursive: true });
     const views = ['phone', 'computer'].map((vp) => {
       writeFileSync(join(art, 'pictures', room, `${vp}.before.png`), picture(30, 1200));
@@ -232,4 +235,40 @@ test('the stream input carries the note as text and numbers only the pictures', 
   assert.match(c[1].text, /^LOOK PICTURES/);
   assert.match(c[2].text, /^Image 1 of 4: Look picture: \/home at computer/);
   assert.match(c[8].text, /^Image 4 of 4: /);
+});
+
+// #15264: Home, Money and Account merged in their old layout, because the review never saw what was drawn.
+test('the drawings: a drawn room is shown beside its drawing, on the venue where it has one, and the gaps it names come along', async () => {
+  const paint = { computer: [100, 900], phone: [100, 900] };
+  const dir = rooms([
+    ['/home', paint],
+    ['venue /home', paint],
+    ['/coin/BTC', paint],
+    ['/terms', paint],
+  ]);
+  const asked = [];
+  const read = async (path, optional) => {
+    asked.push(path.split('/').pop());
+    if (path.endsWith('screens.json'))
+      return Buffer.from(
+        JSON.stringify([
+          { shot: 'home', rows: ['/home'] },
+          { shot: 'home-empty', rows: ['/home'] },
+          { shot: 'coin', rows: ['/coin/BTC'] },
+        ]),
+      );
+    if (optional && path.includes('coin')) return null;
+    return picture(60, 2400);
+  };
+  const got = await drawnImages(dir, { head: HEAD, read, notes: 'Not drawn: the fee tier' });
+  assert.match(got[0].text, /The owner drew \/coin\/BTC, \/home\./);
+  assert.match(got[0].text, /Not drawn: the fee tier/);
+  assert.equal(got.length, 1 + 8, 'each of the two rooms at both sizes, the drawing then the real room');
+  assert.ok(got.slice(1).every((i, n) => (n % 2 ? /^The real / : /^The owner's drawing of /).test(i.label)));
+  assert.ok(asked.includes('coin-390.png'), 'a drawing without a full phone picture uses the first screen');
+  assert.ok(!asked.some((a) => a.startsWith('home-empty')));
+  const unread = async () => {
+    throw new Error('HTTP 500');
+  };
+  await assert.rejects(drawnImages(dir, { head: HEAD, read: unread }), /HTTP 500/, 'an unreadable drawing decides nothing');
 });
