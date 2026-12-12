@@ -637,7 +637,7 @@ test(`${J} #5 A staff freeze shows its own page that only staff can lift, with t
     await failure.getByRole('link', { name: 'Appeal this freeze' }).click();
     await expect(page).toHaveURL(/\/appeal$/);
     // /appeal opens Get back in at its appeal card, keeping its own address (beta blueprint, issue 15059).
-    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Get back into your account');
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Get back in');
     await expect(page.getByRole('heading', { level: 2, name: 'Appeal a freeze', exact: true })).toBeFocused();
     await expect(page.getByText('Only support can lift a freeze.')).toBeVisible();
 
