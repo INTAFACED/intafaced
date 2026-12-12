@@ -105,38 +105,6 @@ describe('venue.aggregation mount vs tracker — D80 denon complete', () => {
   });
 });
 
-describe('venue.aggregation mount vs tracker — D110 denon complete', () => {
-  it('full mount board: tracker, exports, policy, factory, done-bar tests, honest gaps', () => {
-    expect(VENUE_AGGREGATION_TRACKER_ID).toBe('venue.aggregation');
-    const card = venueAggregationMountVsTrackerBoardCard();
-    expect(card.backendDoneBarMet).toBe(true);
-    expect(card.exportsPresent).toBe(VENUE_AGGREGATION_PACKAGE_EXPORTS.length);
-    expect(card.gaps).toBe(VENUE_AGGREGATION_HONEST_GAPS.length);
-    expect(venueAggregationTrackerBackendDoneBarMet()).toBe(true);
-    expect(venueAggregationExportsInIndexSource()).toEqual([...VENUE_AGGREGATION_PACKAGE_EXPORTS]);
-    expect(venueAggregationPolicyHonest()).toBe(true);
-    expect(venueAggregationTradeFactoryComplete()).toBe(true);
-    expect(venueAggregationDoneBarTestsPresent()).toBe(true);
-    expect(VENUE_AGGREGATION_HONEST_GAPS).toHaveLength(0);
-  });
-});
-
-describe('venue.aggregation mount vs tracker — D112 denon complete', () => {
-  it('full mount board: tracker, exports, policy, factory, done-bar tests, honest gaps', () => {
-    expect(VENUE_AGGREGATION_TRACKER_ID).toBe('venue.aggregation');
-    const card = venueAggregationMountVsTrackerBoardCard();
-    expect(card.backendDoneBarMet).toBe(true);
-    expect(card.exportsPresent).toBe(VENUE_AGGREGATION_PACKAGE_EXPORTS.length);
-    expect(card.gaps).toBe(VENUE_AGGREGATION_HONEST_GAPS.length);
-    expect(venueAggregationTrackerBackendDoneBarMet()).toBe(true);
-    expect(venueAggregationExportsInIndexSource()).toEqual([...VENUE_AGGREGATION_PACKAGE_EXPORTS]);
-    expect(venueAggregationPolicyHonest()).toBe(true);
-    expect(venueAggregationTradeFactoryComplete()).toBe(true);
-    expect(venueAggregationDoneBarTestsPresent()).toBe(true);
-    expect(VENUE_AGGREGATION_HONEST_GAPS).toHaveLength(0);
-  });
-});
-
 describe('venue.aggregation mount vs tracker — D114 denon complete', () => {
   it('full mount board: tracker, exports, policy, factory, done-bar tests, honest gaps', () => {
     expect(VENUE_AGGREGATION_TRACKER_ID).toBe('venue.aggregation');

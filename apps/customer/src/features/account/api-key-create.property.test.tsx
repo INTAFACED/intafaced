@@ -50,6 +50,23 @@ const reason = (within: ParentNode, el: Element) => {
   return id ? (within.querySelector(`#${id}`)?.textContent ?? '').trim() : '';
 };
 
+const aKey = {
+  id: '11111111-1111-4111-8111-111111111111',
+  name: 'reader-1',
+  prefix: 'ifc_ab12cd',
+  mode: 'live',
+  scopes: ['trade:read'],
+  ipAllowlist: [],
+  requireSignature: false,
+  createdAt: '2026-10-20T10:00:00.000Z',
+  expiresAt: null,
+  lastUsedAt: null,
+  revoked: false,
+  revokedAt: null,
+  revokedBy: null,
+  revokeReason: null,
+};
+
 describe('Create a key is offered only while the account can hold another key (#13189)', () => {
   // Catches: the API keys list or its form offering Create a key while the account's key cap is unset or full, so the
   // person fills the form and confirms a second factor only to be refused; types and lint can't see the cap, and the
@@ -66,7 +83,7 @@ describe('Create a key is offered only while the account can hold another key (#
         unmount();
         const room = limit !== null && live < limit;
         world.queries = {
-          'developerKeys.list': { ok: true, data: { keys: [], cap: { limit, live } } },
+          'developerKeys.list': { ok: true, data: { keys: live > 0 ? [aKey] : [], cap: { limit, live } } },
           'developerKeys.scopes': { ok: true, data: { scopes: [] } },
           'subAccounts.list': { ok: true, data: [] },
           'webauthn.list': { ok: true, data: [{ credentialId: 'AAAAAAAAAAAAAAAAAAAAAA', createdAt: '2026-10-01T00:00:00.000Z' }] },
@@ -77,7 +94,9 @@ describe('Create a key is offered only while the account can hold another key (#
         expect(offered, `the list offers Create at a cap of ${limit} with ${live} in use`).toBe(room);
         if (!room) {
           expect(buttons(list, /^Create a key$/)).toEqual([]);
-          expect(list.querySelector('#api-keys-cap-reason')?.textContent).not.toBe('');
+          expect(list.querySelector('#api-keys-cap-reason')?.textContent).toContain(
+            limit === null ? 'is not set, so new keys are refused.' : 'holds as many keys as it may.',
+          );
         }
         unmount();
 

@@ -2,11 +2,11 @@ import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import { DESK_PERP_PRESETS, type DeskPanel, type DeskWorkspaceV2 } from '@intafaced/contracts/desk-layouts-preferences';
 
-const modules = import.meta.glob<{ stackOf: (desk: DeskWorkspaceV2, stepFirst?: boolean) => DeskPanel[] }>(
-  ['./layouts.ts', '../../../../screens/trade/perps/layouts.ts'],
-  { eager: true },
-);
-const { stackOf } = Object.values(modules)[0]!;
+const modules = import.meta.glob<{
+  stackOf: (desk: DeskWorkspaceV2, stepFirst?: boolean) => DeskPanel[];
+  phoneTabs?: (desk: DeskWorkspaceV2, stepFirst?: boolean) => { tab: string; panels: DeskPanel[] }[];
+}>(['./layouts.ts', '../../../../screens/trade/perps/layouts.ts'], { eager: true });
+const { stackOf, phoneTabs } = Object.values(modules)[0]!;
 
 const TYPES = ['chart', 'account', 'positions', 'orders', 'order-entry', 'watchlist', 'pnl', 'depth', 'tape', 'scanner'] as const;
 
@@ -53,6 +53,8 @@ describe('the phone stack keeps the next step in the first screen (#13101)', () 
         expect(stepped.slice(0, 2).map((panel) => panel.id)).toEqual([chart.id, account.id]);
         const rest = (stack: DeskPanel[]) => stack.filter((panel) => panel !== chart && panel !== account).map((panel) => panel.id);
         expect(rest(stepped)).toEqual(rest(usual));
+        const opening = phoneTabs?.(one, true).find((tab) => tab.tab === 'chart');
+        if (opening) expect(opening.panels.slice(0, 2).map((panel) => panel.id)).toEqual([chart.id, account.id]);
         expect([...stepped].map((panel) => panel.id).sort()).toEqual(one.panels.map((panel) => panel.id).sort());
       }),
       { includeErrorInReport: true, seed: Math.floor(Math.random() * 0x7fffffff) },
