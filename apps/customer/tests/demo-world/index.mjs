@@ -50,6 +50,8 @@ export function recordedAnswer(href, method, { signedIn }) {
 const VENUE_ID = RECORDING.calls.signedIn['GET /api/v1/venue/status']?.json?.venue?.id ?? 'test-venue';
 const SEEDED = seededAccount(RECORDING.calls.signedIn, { now: DEMO_NOW, venueId: VENUE_ID });
 
+export const SEEDED_READS = Object.keys(SEEDED);
+
 const PREFERENCES_GET = '/api/identity/trpc/preferences.get';
 const PREFERENCES_SET = '/api/identity/trpc/preferences.set';
 
@@ -123,6 +125,7 @@ export function demoAnswer(href, method, body, { signedIn, now = DEMO_NOW, prefe
     const told = recordedTrpc(href, method);
     if (told) return told;
   }
+  if (signedIn && method === 'GET' && url.pathname === INBOX) return inboxAnswer(url);
   const chart = chartCandlesAnswer(url, method, { signedIn });
   if (chart) return chart;
   return (
@@ -130,6 +133,16 @@ export function demoAnswer(href, method, body, { signedIn, now = DEMO_NOW, prefe
     fixtureAnswer(href, method, body, { signedIn, now }) ??
     (signedIn ? recordedTrpc(href, method) : null)
   );
+}
+
+const INBOX = '/api/notify/trpc/notify.list';
+
+function inboxAnswer(url) {
+  const { unreadOnly, ...page } = JSON.parse(url.searchParams.get('input') ?? '{}');
+  const told = recordedTrpc(`${INBOX}?${new URLSearchParams({ input: JSON.stringify(page) })}`, 'GET');
+  if (!told || !unreadOnly) return told;
+  const { data } = told.json.result;
+  return { ...told, json: { result: { data: { ...data, items: data.items.filter((item) => item.readAt === null) } } } };
 }
 
 const CHART_CANDLE_DEPTH = 720;
@@ -145,11 +158,17 @@ function chartCandlesAnswer(url, method, { signedIn }) {
   return { ...recorded, json: { ...recorded.json, value, depth: CHART_CANDLE_DEPTH } };
 }
 
+function withoutLimit(href) {
+  const url = new URL(href, 'http://x');
+  const asked = Object.entries(JSON.parse(url.searchParams.get('input') ?? '{}') ?? {}).filter(([key]) => key !== 'limit');
+  return `${url.pathname} ${JSON.stringify(asked.sort(([a], [b]) => a.localeCompare(b)))}`;
+}
+
 function recordedTrpc(href, method) {
   if (method !== 'GET') return null;
   const key = callKey(method, href);
   if (Object.hasOwn(RECORDING.trpc, key)) return RECORDING.trpc[key];
-  const path = new URL(href, 'http://x').pathname;
-  const near = Object.keys(RECORDING.trpc).find((k) => new URL(k.slice(k.indexOf(' ') + 1), 'http://x').pathname === path);
+  const asked = withoutLimit(href);
+  const near = Object.keys(RECORDING.trpc).find((k) => withoutLimit(k.slice(k.indexOf(' ') + 1)) === asked);
   return near ? RECORDING.trpc[near] : null;
 }
