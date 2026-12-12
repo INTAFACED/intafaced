@@ -482,6 +482,7 @@ select.app-field__in {
   position: absolute;
   inset: 0;
   margin: 0;
+  z-index: 2;
   opacity: 0;
   cursor: pointer;
   appearance: none;
@@ -497,7 +498,9 @@ select.app-field__in {
   outline: var(--app-focus-ring);
   outline-offset: var(--app-focus-gap);
 }
-.app-choice__in:disabled,
+.app-choice__in:disabled {
+  cursor: default;
+}
 .app-choice__in:disabled ~ * {
   cursor: default;
   opacity: 0.5;
@@ -559,7 +562,8 @@ select.app-field__in {
     color var(--app-m-tab) var(--app-ease);
 }
 .app-seg a[aria-selected='true'],
-.app-seg a[aria-current='page'] {
+.app-seg a[aria-current='page'],
+.app-seg button[aria-pressed='true'] {
   background: var(--app-e2);
   color: var(--app-text-1);
   box-shadow: var(--app-e2-depth);

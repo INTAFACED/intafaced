@@ -552,7 +552,6 @@
     },
     "customer.account": {
       "es,fr": [
-        "view.account.sync.not.saved",
         "view.charts.and.trading",
         "view.default.view",
         "view.default.view.hint",

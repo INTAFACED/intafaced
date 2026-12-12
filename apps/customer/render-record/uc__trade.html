@@ -113,126 +113,171 @@
 <div data-testid="acct-body" class="acct-body">
 <div lang="en" style="display: contents;">
 <div lang="en" dir="ltr">
-<div class="lt-room" data-template="settings" data-state="ready" data-mode="simple">
-<header class="lt-title-row">
-<div>
-<h1 class="lt-title">Display</h1>
-<p class="lt-description">These choices are saved on this device.</p>
-</div>
+<div data-room="settings" data-system="app" class="app-shell app-scope">
+<div class="app-grid">
+<header class="app-c12 app-pagehead">
+<h1 class="app-title">Display</h1>
+<p class="app-label app-t2">These choices are saved on this device.</p>
 </header>
-<div class="lt-body">
-<div class="lt-grid lt-grid-settings">
-<section class="lt-region" data-region="sections" aria-label="Settings">
-<section id="view-display">
-<h2>
-<span lang="en" dir="ltr" data-i18n="customer.account.view.display">General</span>
-</h2>
-<label class="lt-field" data-layout="row">
-<span id="_r_3_-label">
-<span lang="en" dir="ltr" data-i18n="customer.account.view.language">Language</span>
+<div class="app-c12" data-view-sync="not-saved">
+<section class="app-banner" role="status">
+<span class="app-banner__disc" aria-hidden="true">
+<svg class="app-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M19.5 12a7.5 7.5 0 1 1-2.2-5.3M19.5 4.5v4h-4">
+</path>
+</svg>
 </span>
-<select aria-label="Language">
-<option value="en" lang="en" dir="ltr">English</option>
-<option value="es" lang="es" dir="ltr">español</option>
-<option value="fr" lang="fr" dir="ltr">français</option>
-</select>
-<small>
-<span lang="en" dir="ltr" data-i18n="customer.account.view.published.translations.are.used.where.available.new">Anything not translated is shown in English.</span>
-</small>
-</label>
-<label class="lt-field" data-layout="row">
-<span id="_r_4_-label">
-<span lang="en" dir="ltr" data-i18n="customer.account.view.up.and.down.colors">Up colour</span>
-</span>
-<select aria-label="Up colour">
-<option value="green" lang="en">Green for up, red for down</option>
-<option value="red" lang="en">Red for up, green for down</option>
-</select>
-</label>
-<div class="lt-field" data-layout="row">
-<span>
-<span lang="en" dir="ltr" data-i18n="customer.account.view.default.view">Default view</span>
-</span>
-<div class="lit-segmented" role="group" aria-label="Default view">
+<div class="app-banner__txt">
+<span class="app-head">Not saved to your account</span>
+<p>Your choice applies on this device.</p>
+</div>
+</section>
+</div>
+<div class="app-c6 app-stack app-stack--col">
+<section class="app-panel" id="view-display">
+<div class="app-panel__head">
+<h2 class="app-head">General</h2>
+</div>
+<div class="app-optrow">
+<div class="app-optrow__lab">Default view</div>
+<div class="app-seg app-seg--n2 app-seg--inpage" role="group" aria-label="Default view">
 <button type="button" aria-pressed="true">Simple</button>
 <button type="button" aria-pressed="false">Pro</button>
 </div>
-<small>
-<span lang="en" dir="ltr" data-i18n="customer.account.view.default.view.hint">Simple shows less at a time. Pro shows everything at once. You can switch any time from the top bar.</span>
-</small>
 </div>
-<label class="lt-field" data-layout="row">
-<input type="checkbox">
-<span>Hide balance values</span>
-</label>
-<label class="lt-field" data-layout="row">
-<span id="_r_5_-label">
-<span lang="en" dir="ltr" data-i18n="customer.account.view.display.currency">Display currency</span>
-</span>
-<select aria-label="Display currency">
+<p class="app-pline">Simple shows less at a time. Pro shows everything at once. You can switch any time from the top bar.</p>
+<div class="app-optrow">
+<div class="app-fields">
+<div class="app-field">
+<label class="app-field__k" for="_r_3_">Display currency</label>
+<select id="_r_3_" class="app-field__in">
 <option value="USD">USD</option>
 <option value="BTC">BTC</option>
 <option value="EUR">EUR</option>
 <option value="GBP">GBP</option>
 </select>
-<small>
-<span lang="en" dir="ltr" data-i18n="customer.account.view.display.currency.hint">Home and Money show your values in this unit. With no BTC price, or no exchange rate for the currency, they stay in dollars and say so.</span>
-</small>
-</label>
-<label class="lt-field" data-layout="row">
-<span id="_r_6_-label">
-<span lang="en" dir="ltr" data-i18n="customer.account.view.time.zone">Time zone</span>
-</span>
-<select aria-label="Time zone">
+<small class="app-field__hint">Home and Money show your values in this unit. With no BTC price, or no exchange rate for the currency, they stay in dollars and say so.</small>
+</div>
+<div class="app-field">
+<label class="app-field__k" for="_r_4_">Time zone</label>
+<select id="_r_4_" class="app-field__in">
 <option value="UTC">UTC</option>
 <option value="UTC+8">UTC+8</option>
 <option value="device" lang="en">Device time zone</option>
 </select>
-<small>
-<span lang="en" dir="ltr" data-i18n="customer.account.view.daily.labels.independent">Times on charts and in lists are shown in this time zone.</span>
-</small>
-</label>
+<small class="app-field__hint">Times on charts and in lists are shown in this time zone.</small>
+</div>
+</div>
+</div>
 </section>
-<section id="view-trading" aria-label="Trading">
-<h2>Trading</h2>
-<p class="lt-hint">How the order form behaves on this device.</p>
-<label class="lt-field">
-<input disabled="" aria-describedby="trading-summary-note" readonly="" type="checkbox" checked="">
+<section class="app-panel">
+<div class="app-panel__head">
+<h2 class="app-head">Appearance</h2>
+</div>
+<div class="app-optrow">
+<div class="app-fields">
+<div class="app-field">
+<label class="app-field__k" for="_r_5_">Language</label>
+<select id="_r_5_" class="app-field__in">
+<option value="en" lang="en">English</option>
+<option value="es" lang="es">español</option>
+<option value="fr" lang="fr">français</option>
+</select>
+<small class="app-field__hint">
+<span lang="en" dir="ltr" data-i18n="customer.account.view.published.translations.are.used.where.available.new">Anything not translated is shown in English.</span>
+</small>
+</div>
+</div>
+</div>
+</section>
+<section class="app-panel">
+<div class="app-panel__head">
+<h2 class="app-head">Money</h2>
+</div>
+<div class="app-optrow">
+<label class="app-tickrow app-choice">
+<input class="app-choice__in" type="checkbox">
+<span class="app-tick" aria-hidden="true">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="m5.5 12.5 4 4 9-9">
+</path>
+</svg>
+</span>
+<span>Hide balance values</span>
+</label>
+</div>
+</section>
+<div class="app-panelkeys">
+<button type="button" class="app-key app-key--quiet">Restore defaults</button>
+</div>
+<p role="status" class="app-pline">
+</p>
+<p class="app-pline">Each choice is saved as you make it. Restore defaults puts every choice back to how the app starts.</p>
+</div>
+<div class="app-c6 app-stack app-stack--col">
+<section class="app-panel">
+<div class="app-panel__head">
+<h2 class="app-head">Charts and trading</h2>
+</div>
+<div class="app-optrow">
+<div class="app-fields">
+<div class="app-field">
+<label class="app-field__k" for="_r_6_">Up colour</label>
+<select id="_r_6_" class="app-field__in">
+<option value="green" lang="en">Green for up, red for down</option>
+<option value="red" lang="en">Red for up, green for down</option>
+</select>
+</div>
+</div>
+</div>
+</section>
+<section class="app-panel" id="view-trading" aria-label="Trading">
+<div class="app-panel__head">
+<h2 class="app-head">Trading</h2>
+</div>
+<p class="app-pline">How the order form behaves on this device.</p>
+<div class="app-optrow">
+<label class="app-tickrow app-choice">
+<input class="app-choice__in" disabled="" type="checkbox" checked="">
+<span class="app-tick" aria-hidden="true">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="m5.5 12.5 4 4 9-9">
+</path>
+</svg>
+</span>
 <span>Show the order summary before sending</span>
 </label>
-<small id="trading-summary-note">Always on. The summary can be turned off only for limit orders under a size cap, and no cap is set. Market orders always show it.</small>
-<label class="lt-field">
-<input aria-describedby="trading-reset-note" type="checkbox" checked="">
+<p class="app-pline">Always on. The summary can be turned off only for limit orders under a size cap, and no cap is set. Market orders always show it.</p>
+</div>
+<div class="app-optrow">
+<label class="app-tickrow app-choice">
+<input class="app-choice__in" type="checkbox" checked="">
+<span class="app-tick" aria-hidden="true">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="m5.5 12.5 4 4 9-9">
+</path>
+</svg>
+</span>
 <span>Clear the amount after an order goes through</span>
 </label>
-<small id="trading-reset-note">Off keeps the amount, so the next order starts from the same size.</small>
-<form>
-<div class="lit-field-control">
-<label for="_r_7_">Quick sizes</label>
-<input inputmode="decimal" autocomplete="off" spellcheck="false" aria-describedby="trading-sizes-note" aria-invalid="false" id="_r_7_" data-slot="input" value="">
+<p class="app-pline">Off keeps the amount, so the next order starts from the same size.</p>
 </div>
-<small id="trading-sizes-note">Amounts in the asset you trade, separated by commas, up to 6. They fill the Amount field and never send an order. Blank shows no quick sizes.</small>
-<button type="submit" class="lit-button" data-slot="button" data-variant="secondary" data-tone="secondary" data-size="md">Save quick sizes</button>
+<form class="app-optrow">
+<div class="app-fields">
+<div class="app-field">
+<label class="app-field__k" for="_r_7_">Quick sizes</label>
+<input inputmode="decimal" autocomplete="off" spellcheck="false" aria-invalid="false" id="_r_7_" class="app-field__in" aria-describedby="_r_7_-hint" value="">
+<small class="app-field__hint" id="_r_7_-hint">Amounts in the asset you trade, separated by commas, up to 6. They fill the Amount field and never send an order. Blank shows no quick sizes.</small>
+</div>
+</div>
+<div class="app-panelkeys">
+<button type="submit" class="app-key app-key--grey">Save quick sizes</button>
+</div>
 </form>
-<p>
-<strong>Share an order</strong> <span class="lt-hint">Not available. A shared order needs a share window, and none is set; no share record service exists.</span>
-</p>
-</section>
-<div class="lt-actions">
-<button type="button" class="lit-button" data-slot="button" data-variant="secondary" data-tone="secondary" data-size="md">
-<span lang="en" dir="ltr" data-i18n="customer.account.view.restore.defaults">Restore defaults</span>
-</button>
-<p role="status" class="lt-hint">
-</p>
-<p role="status" class="lt-hint" data-view-sync="not-saved">
-<span lang="en" dir="ltr" data-i18n="customer.account.view.account.sync.not.saved">Not saved to your account. Your choice applies on this device.</span>
-</p>
+<div class="app-optrow">
+<div class="app-optrow__lab">Share an order</div>
+<p class="app-pline">Not available. A shared order needs a share window, and none is set; no share record service exists.</p>
 </div>
-</section>
-<section class="lt-region" data-region="explain" aria-label="What this means">
-<p>
-<span lang="en" dir="ltr" data-i18n="customer.account.view.explain">Each choice is saved as you make it. Restore defaults puts every choice back to how the app starts.</span>
-</p>
 </section>
 </div>
 </div>
