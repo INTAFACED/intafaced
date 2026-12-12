@@ -9,6 +9,8 @@ import { feeTierSchema } from '@intafaced/contracts/customer-public-fee-tier';
 import { publicFeeScheduleSchema } from '@intafaced/contracts/customer-public-fees';
 import { allowancesSchema } from '@intafaced/contracts/customer-more-agentallowance';
 import { tradingSessionStatusSchema } from '@intafaced/contracts/protocol-trading-session';
+import { serverTimeSchema } from '@intafaced/contracts/customer-shared-server-clock';
+import { historyDatasetsResponseSchema } from '@intafaced/contracts/trade-history';
 import { ohlcvSchema, tickerSchema, tradeSchema } from '@intafaced/exchange-contract/schemas';
 import { accountBalancesSchema, orderSchema } from '@intafaced/exchange-contract/customer-reads';
 import { listingSchema } from '../../src/features/trade/trade-api';
@@ -22,17 +24,20 @@ const REST = {
   'account/trades': z.array(tradeSchema),
   'charts/owner-values': chartOwnerValuesSchema,
   'fees/published': publicFeeScheduleSchema,
+  'history/datasets': historyDatasetsResponseSchema,
   markets: z.array(listingSchema),
   'ohlcv/*': z.array(ohlcvSchema),
   'orders/closed': z.array(orderSchema),
   'orders/open': z.array(orderSchema),
   'ticker/*': tickerSchema,
+  time: serverTimeSchema,
   tickers: z.record(z.string(), tickerSchema),
   'venue/account-history': asOf(door.venueAccountHistorySchema),
   'venue/account-mode': asOf(door.venueAccountModeSchema),
   'venue/account-summary': asOf(door.venueAccountSummarySchema),
   'venue/agent-accounts': agentAccountsSchema,
   'venue/agent-accounts/connections': agentConnectionsSchema,
+  'venue/agent-accounts/connections/*': door.venueAgentActivitySchema,
   'venue/agent-accounts/terms': agentTermsSchema,
   'venue/balances': asOf(z.array(door.venueBalanceSchema)),
   'venue/best-prices': door.venueBestPricesReadSchema,
