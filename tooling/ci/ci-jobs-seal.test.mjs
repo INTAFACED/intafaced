@@ -27,6 +27,9 @@ import {
   RERAN,
   GATES_WAIT_POLLS,
   awaitGatesRerun,
+  MERGED_JOB,
+  MERGED_STEP,
+  mergedVerdict,
   judgeWaitingOnGates,
   RERUN_ROUNDS,
   rerunStaleGates,
@@ -896,4 +899,59 @@ test('the beta lane, planted look failure: #9920 run with its Look gate red pass
   assert.equal(judgeCiJobs({ run: PR_9920.run, jobs: gatesRed, files: PR_9920.files, betaPull: true }).ok, false);
   const green = judgeCiJobs({ run: PR_9920.run, jobs: lookGreen(PR_9920.jobs), files: PR_9920.files, betaPull: true });
   assert.deepEqual([green.ok, green.lines.some((l) => /advisory/.test(l))], [true, false]);
+});
+
+// Catches: #15336, #15357: a change tested at 12:26 merged at 13:03 beside one that merged at 12:53, and main went red.
+test('main changed the app after the change was tested: the seal re-runs the merged job once, waits for it, and lets main move on', async () => {
+  const ci = run(7, { created_at: '2026-12-12T12:26:39Z' });
+  const at = (id, started_at, steps = []) => ({ ...job(id, MERGED_JOB), started_at, steps });
+  const idle = at(100, '2026-12-12T12:27:00Z', [{ name: MERGED_STEP, conclusion: 'skipped' }]);
+  const looked = at(200, '2026-12-12T12:56:00Z', [{ name: MERGED_STEP, conclusion: 'success' }]);
+  const commit = (date) => ({ path: 'apps/customer/', sha: 'b'.repeat(40), date, title: 'the app shell (#15134)' });
+  const files = ['apps/customer/src/features/more/Agents.tsx'];
+  const verdict = (jobs, changes, over = {}) =>
+    mergedVerdict({ run: ci, jobs, files, changes, now: Date.parse('2026-12-12T13:03:00Z'), ...over });
+  const shell = [commit('2026-12-12T12:53:00Z')];
+
+  const stale = verdict([idle], shell);
+  assert.equal(stale.ok, false);
+  assert.match(stale.lines[0], /the app shell \(#15134\).*gh run rerun 7 --job 100/);
+  const pass = { ok: true, lines: [] };
+  const step = staleRulesRerun({ ci: pass, money: pass, model: pass, rules: pass, merged: stale });
+  assert.equal(step.jobId, 100);
+  assert.equal(
+    staleRulesRerun({ ci: { ok: false }, money: pass, model: pass, rules: pass, merged: stale }),
+    null,
+    'a red run is not re-run',
+  );
+
+  const later = [...shell, commit('2026-12-12T13:01:00Z')];
+  assert.equal(verdict([idle, looked], later).ok, true, 'main may move on for 30 minutes after it');
+  assert.equal(verdict([idle, looked], later, { now: Date.parse('2026-12-12T13:40:00Z') }).ok, false);
+  assert.equal(verdict([idle], []).ok, true);
+  assert.equal(verdict([idle], shell, { files: ['services/svc-pay/src/a.ts'] }).ok, true);
+  assert.equal(verdict([], shell).ok, true, 'a run from before the job existed');
+
+  const asked = [];
+  const pages = [
+    [looked, { ...job(201, 'CI time', null, 'queued') }],
+    [looked, job(201, 'CI time'), job(202, 'Start the seal', null, 'in_progress')],
+  ];
+  const got = await awaitGatesRerun({
+    repo: 'o/r',
+    step,
+    get: async (p) => (asked.push(p), { jobs: pages.shift(), total_count: 1 }),
+    sleep: async (ms) => assert.equal(ms, step.pollMs),
+  });
+  assert.equal(got.done, true);
+  assert.equal(asked.length, 2, 'it waits for every job the re-run starts, not for the one that starts the seal');
+});
+
+// Catches: the job or its step renamed in ci.yml alone, so the seal finds neither and every change passes unlooked.
+test('the merged job is in ci.yml under the names the seal reads, and Start the seal waits for it', () => {
+  const ci = readFileSync(CI_WORKFLOW_PATH, 'utf8');
+  const merged = ci.split('\n  merged:\n')[1].split(/\n {2}[a-z][\w-]*:\n/)[0];
+  assert.match(merged, new RegExp('^ {4}name: ' + MERGED_JOB + '$', 'm'));
+  assert.match(merged, new RegExp('^ {6}- name: ' + MERGED_STEP + '$', 'm'));
+  assert.match(ci.split('\n  seal-start:\n')[1].split('runs-on')[0], /\bmerged\b/);
 });
