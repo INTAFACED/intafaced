@@ -115,7 +115,7 @@ export const developerKeys = () => ({
       lastUsedAt: '2026-10-20T08:00:00.000Z',
     }),
     testKey({
-      id: '3c4d5e6f-7a8b-4c9d-8e1f-2a3b4c5d6e7f',
+      id: '55555555-5555-4555-8555-555555555555',
       name: 'My assistant',
       prefix: 'ifc_K41p0e',
       scopes: ['trade:read', 'trade:write'],
@@ -164,7 +164,7 @@ export const developerKeyCalls = ({ keyId }) => ({
           at: '2026-10-21T11:58:01.000Z',
         },
       ],
-      '3c4d5e6f-7a8b-4c9d-8e1f-2a3b4c5d6e7f': [
+      '55555555-5555-4555-8555-555555555555': [
         {
           requestId: 'req_TEST_03',
           method: 'POST',
