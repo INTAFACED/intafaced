@@ -162,7 +162,7 @@ function VenueConvert({
   if (!owner)
     card = (
       <section data-testid="cvt-card" className="lt-stack cvt-ticket" data-mode="venue" aria-label={ct('Convert')}>
-        <p className="lt-hint">{t('Connect to convert')}</p>
+        <p className="app-label app-t2">{t('Connect to convert')}</p>
       </section>
     );
   else if (!pairs)
@@ -456,7 +456,7 @@ function VenueCard({
           {ct('Convert')} <TestMark test={status.test} />
         </h2>
       </div>
-      <p className="lt-hint">{t(bySession ? 'Venue tagline session' : 'Venue tagline')}</p>
+      <p className="app-label app-t2">{t(bySession ? 'Venue tagline session' : 'Venue tagline')}</p>
       <TabList
         label={ct('Convert mode')}
         value={tab}
@@ -471,7 +471,7 @@ function VenueCard({
       />
       <div className="lt-stack">
         <div className="lt-stack cvt-row" data-testid="from-field">
-          <span className="lt-hint">{ct('From')}</span>
+          <span className="app-label app-t2">{ct('From')}</span>
           <div className="lt-toolbar">
             <Button tone="secondary" aria-label={ct('Change From asset')} onClick={() => setPicker('from')}>
               <AssetIcon asset={from} size="md" />
@@ -490,12 +490,12 @@ function VenueCard({
               />
             </div>
           </div>
-          <p className="lt-hint" data-testid="cvt-available">
+          <p className="app-label app-t2" data-testid="cvt-available">
             {t(cashLeg ? 'Available at partner' : 'Available on venue', { value: free === null ? '—' : displayAmount(free), asset: from })}
           </p>
         </div>
         <div className="lt-stack cvt-row" data-testid="to-field">
-          <span className="lt-hint">{ct('To')}</span>
+          <span className="app-label app-t2">{ct('To')}</span>
           <div className="lt-toolbar">
             <Button tone="secondary" aria-label={ct('Change To asset')} onClick={() => setPicker('to')}>
               <AssetIcon asset={to} size="md" />
@@ -659,7 +659,7 @@ function VenueCard({
       {reviewing && shown ? (
         <KitDialog title={t('Review conversion')} onClose={() => !busy && setReviewing(false)}>
           <div data-testid="cvt-review" className="lt-stack">
-            <p className="lt-hint">{t(bySession ? 'Review hint session' : 'Review hint')}</p>
+            <p className="app-label app-t2">{t(bySession ? 'Review hint session' : 'Review hint')}</p>
             <QuoteFacts quote={shown} t={t} testid="dlg-breakdown" />
             {stale ? (
               <p className="lt-refusal" role="alert" data-testid="dlg-stale">
@@ -765,7 +765,7 @@ function QuoteFacts({ quote: q, t, testid }: { quote: ConvertQuote; t: T; testid
           </div>
         ))}
       </dl>
-      <p className="lt-hint" data-testid="cvt-no-hold">
+      <p className="app-label app-t2" data-testid="cvt-no-hold">
         {t('No hold')}
       </p>
       <TestMark test={q.test} />
@@ -821,7 +821,7 @@ function Receipt({
   const c = read.data?.conversions.find((x) => x.actionKey === done.actionKey) ?? null;
   if (!c || (c.fills === 0 && c.state !== 'not_filled'))
     return (
-      <p className="lt-hint" role="status" data-testid="cvt-receipt-wait">
+      <p className="app-label app-t2" role="status" data-testid="cvt-receipt-wait">
         {t('Receipt reading')}
       </p>
     );
@@ -879,14 +879,14 @@ function VenueRouteCard({ from, to }: { from: string; to: string }) {
     <section data-testid="cvt-card" className="lt-stack cvt-ticket" data-mode="venue" aria-label={ct('Convert')}>
       <div className="lt-stack">
         <div className="lt-stack cvt-row" data-testid="from-field">
-          <span className="lt-hint">{ct('From')}</span>
+          <span className="app-label app-t2">{ct('From')}</span>
           <span className="lt-toolbar">
             <AssetIcon asset={from} size="md" />
             <span>{from}</span>
           </span>
         </div>
         <div className="lt-stack cvt-row" data-testid="to-field">
-          <span className="lt-hint">{ct('To')}</span>
+          <span className="app-label app-t2">{ct('To')}</span>
           <span className="lt-toolbar">
             <AssetIcon asset={to} size="md" />
             <span>{to}</span>
