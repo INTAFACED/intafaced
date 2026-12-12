@@ -136,7 +136,7 @@ test('layout c on the settings pages: docked panel with header bar, 13.75rem rai
   await expect(page.getByRole('heading', { level: 1, name: 'Security' })).toBeVisible();
   await expect(page.getByTestId('acct-nav').locator('a[aria-current="page"]')).toHaveText('Security');
   await links.nth(4).click();
-  await expect(page.getByRole('heading', { level: 1, name: 'Display' })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1, name: 'Settings' })).toBeVisible();
   await expect(page.getByTestId('acct-nav'), 'a page in the app system has no settings frame, project-state decision PR #4818').toHaveCount(
     0,
   );
