@@ -432,7 +432,10 @@ test(`${J} #4 "Sign in to trade" opens a sheet over the desk; "We sent 6 digits 
     expect(res.status()).toBe(200);
     const reply = (await res.json()).result.data;
     expect(reply.flowId).toMatch(/^[0-9a-f-]{36}$/);
-    replies.push({ ...reply, flowId: 'X' });
+    const until = Date.parse(reply.expiresAt) - Date.now();
+    expect(until, 'the code works for a while from now, by the same rule for every address').toBeGreaterThan(60_000);
+    expect(until).toBeLessThan(60 * 60_000);
+    replies.push({ ...reply, flowId: 'X', expiresAt: 'T' });
     await expect(page.getByRole('dialog', { name: 'Enter the code', exact: true })).toBeVisible();
     await expect(sheet(page).getByRole('status').first()).toHaveText(`We sent 6 digits to ${email}`);
     await expect(sheet(page).getByRole('button', { name: 'Send a new code', exact: true })).toBeDisabled();
@@ -440,7 +443,7 @@ test(`${J} #4 "Sign in to trade" opens a sheet over the desk; "We sent 6 digits 
     // The card names the address twice and says when the code went out. Only the address and the clock are evened out:
     // every other word must still be the same for a known address and a new one.
     const words = (await sheet(page).innerText()).replaceAll(email, 'X').replace(/\d+ s\./, 'N s.');
-    said.push(words.replace(/\b\d{2}:\d{2}\b/, 'HH:MM'));
+    said.push(words.replace(/\b\d{2}:\d{2}\b/g, 'HH:MM'));
     await sheet(page).getByRole('button', { name: 'Use a different email or handle', exact: true }).click();
   }
   expect(said[1]).toBe(said[0]);
