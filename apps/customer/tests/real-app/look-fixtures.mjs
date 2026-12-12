@@ -87,6 +87,23 @@ export const TRPC = {
   }),
   'workItems.list': () => ({ items: [] }),
   'notify:notify.alerts': () => alertList(),
+  // TEST: Settings' ways we reach you (/view, as drawn for a funded account): every way switched on for the platform,
+  // a confirmed TEST email that is not paused, no phone registered and no text address saved.
+  'notify:notify.channels': () =>
+    ['inapp', 'email', 'push', 'sms'].map((channel) => ({
+      channel,
+      configured: true,
+      available: true,
+      reason: null,
+      requires: [],
+      socket: null,
+    })),
+  'notify:notify.mutePrefs': () => [
+    { channel: 'email', muted: false },
+    { channel: 'push', muted: false },
+    { channel: 'sms', muted: false },
+  ],
+  'notify:notify.targets': () => [{ channel: 'email', address: 'test@example.com', locale: 'en', verifiedAt: '2026-10-01T00:00:00.000Z' }],
   // bank
   'bank:portfolio.summary': () => summary(),
   // TEST: what the fixture person held a week ago and now (src/features/money/screen/money.pw.mjs, J-portfolio-06 #3).

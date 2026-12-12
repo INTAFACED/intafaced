@@ -463,16 +463,17 @@ test('verification: loading state', async ({ page }) => {
   await expect(page.getByTestId('verification__level-tag')).toHaveText('Basic');
 });
 
-test('display: dark only, the general choices save to this device, no internal words', async ({ page }) => {
+test('settings: the drawn screen, dark only, each choice saves to this device, no internal words', async ({ page }) => {
+  // The drawn Settings screen (project-state decision PR #4839: this test described the old Display screen and now matches the drawing).
   const errors = watch(page);
   await mock(page);
   await open(page, '/view');
   const body = page.getByTestId('acct');
-  await expect(body.getByRole('heading', { level: 1, name: 'Display' })).toBeVisible();
-  await expect(body.getByLabel('Theme')).toHaveCount(0);
-  await expect(body).not.toContainText('Light');
-  await expect(body).not.toContainText('Match device');
-  await expect(body).not.toContainText(/Chart on phone|Daily chart|working orders|old fills|confirm before|Favorites view/i);
+  await expect(body.getByRole('heading', { level: 1, name: 'Settings' })).toBeVisible();
+  const theme = body.getByRole('group', { name: 'Theme', exact: true });
+  await expect(theme.getByRole('button', { name: 'Dark' })).toHaveAttribute('aria-pressed', 'true');
+  for (const name of ['Light', 'Match device']) await expect(theme.getByRole('button', { name })).toBeDisabled();
+  await expect(body.getByText('Favorites view')).toHaveCount(0);
   expect(await body.getByRole('combobox', { name: 'Language', exact: true }).locator('option').count()).toBeLessThanOrEqual(4);
   const language = body.getByRole('combobox', { name: 'Language', exact: true });
   const upColour = body.getByRole('combobox', { name: 'Up colour', exact: true });
@@ -484,13 +485,22 @@ test('display: dark only, the general choices save to this device, no internal w
   await upColour.selectOption('red');
   await hide.check();
   await zone.selectOption('UTC+8');
+  await body.getByRole('group', { name: 'Chart on phone', exact: true }).getByRole('button', { name: 'Bottom' }).click();
+  await body.getByRole('checkbox', { name: 'Show old fills', exact: true }).check();
   const saved = JSON.parse(await page.evaluate((key) => localStorage.getItem(key), preferenceKey));
-  expect(saved).toMatchObject({ upColor: 'red', hideBalances: true, timeZone: 'UTC+8', theme: 'dark' });
+  expect(saved).toMatchObject({
+    upColor: 'red',
+    hideBalances: true,
+    timeZone: 'UTC+8',
+    phoneChart: 'bottom',
+    showFills: true,
+    theme: 'dark',
+  });
   expect(await body.innerText()).not.toMatch(forbidden);
   await shootBoth(page, 'display-loaded');
   await body.getByRole('button', { name: 'Restore defaults' }).click();
   const restored = JSON.parse(await page.evaluate((key) => localStorage.getItem(key), preferenceKey));
-  expect(restored).toMatchObject({ upColor: 'green', hideBalances: false, theme: 'dark' });
+  expect(restored).toMatchObject({ upColor: 'green', hideBalances: false, phoneChart: 'top', showFills: false, theme: 'dark' });
   expect(errors).toEqual([]);
 });
 

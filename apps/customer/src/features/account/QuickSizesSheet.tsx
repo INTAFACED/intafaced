@@ -1,32 +1,30 @@
 import { useState, type ReactNode } from 'react';
-import { Choice, Fields, Key, OptRow, Panel, PanelKeys, PLine, TextField } from '@intafaced/ui/app';
+import { Fields, Key, PLine, Rows, Sheet, TextField } from '@intafaced/ui/app';
 import { savePreferences, usePreferences } from '../../shared/preferences';
 import { parseQuickSizes, quickSizesText } from './trading-settings';
 import { tradingSettingsCopy } from './trading-settings-copy';
+import { SwitchRow } from './SettingsRows';
 
-export function TradingSettings({ foot }: { foot?: ReactNode }) {
+/** Settings' Quick sizes sheet (/view#quick, as drawn): the sizes, and the order form's after-send choice, one tap from the Quick sizes row. */
+export function QuickSizesSheet({ onClose, foot }: { onClose: () => void; foot?: ReactNode }) {
   const { t } = tradingSettingsCopy.useCopy();
   const preferences = usePreferences();
   const [text, setText] = useState(() => quickSizesText(preferences.quickSizes));
   const [note, setNote] = useState<'saved' | 'invalid' | 'tooMany' | null>(null);
   const bad = note === 'invalid' || note === 'tooMany';
   return (
-    <Panel title={t('title')} id="view-trading" label={t('title')}>
-      <PLine>{t('lead')}</PLine>
-      <div className="app-optrow">
-        <Choice checked disabled onChange={() => undefined}>
-          {t('summary')}
-        </Choice>
-        <PLine>{t('summaryLocked')}</PLine>
-      </div>
-      <div className="app-optrow">
-        <Choice checked={preferences.resetSizeOnSubmit} onChange={(checked) => savePreferences({ resetSizeOnSubmit: checked })}>
-          {t('reset')}
-        </Choice>
-        <PLine>{t('resetHint')}</PLine>
-      </div>
+    <Sheet
+      title={t('quickSizes')}
+      onClose={onClose}
+      test={false}
+      foot={
+        <Key variant="lime" type="submit" form="view-quick-sizes">
+          {t('save')}
+        </Key>
+      }
+    >
       <form
-        className="app-optrow"
+        id="view-quick-sizes"
         onSubmit={(event) => {
           event.preventDefault();
           const parsed = parseQuickSizes(text);
@@ -55,21 +53,22 @@ export function TradingSettings({ foot }: { foot?: ReactNode }) {
             hint={bad ? t(note) : t('quickSizesHint')}
           />
         </Fields>
-        <PanelKeys>
-          <Key variant="grey" type="submit">
-            {t('save')}
-          </Key>
-        </PanelKeys>
         {note === 'saved' ? (
           <p role="status" className="app-pline">
             {t('saved')}
           </p>
         ) : null}
       </form>
-      <OptRow name={t('share')}>
-        <PLine>{t('shareOff')}</PLine>
-      </OptRow>
+      <Rows>
+        <SwitchRow
+          name={t('reset')}
+          sub={t('resetHint')}
+          checked={preferences.resetSizeOnSubmit}
+          onChange={(checked) => savePreferences({ resetSizeOnSubmit: checked })}
+        />
+      </Rows>
       {foot}
-    </Panel>
+      <PLine>{t('lead')}</PLine>
+    </Sheet>
   );
 }

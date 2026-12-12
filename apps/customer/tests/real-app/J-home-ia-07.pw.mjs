@@ -89,7 +89,8 @@ test(`${J} #1 opens the avatar menu with no business: a profile summary, Persona
   await expect(menu.getByTestId('open-business')).toHaveAttribute('href', '/pay/onboarding');
   await display.click();
   await expect(page).toHaveURL((url) => url.pathname === '/view');
-  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Display');
+  // The Display entry opens the drawn Settings screen, whose head is Settings (project-state decision PR #4839: a test that only describes the old screen changes to match the drawing).
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Settings');
 });
 
 test(`${J} #2 picks the business membership: mode becomes Business, search shows business rooms and /pay/merchant opens`, async ({
