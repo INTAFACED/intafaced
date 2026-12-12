@@ -38,7 +38,7 @@ export function venueRates(
   product: Product,
   fees: VenuePublicFees['value'] | null,
 ): { rates: VenueFeeRates; yours: boolean; tier: string | null } {
-  const own = account?.[product];
+  const own = account?.perpetual;
   if (own && (own.makerFeeBps.known || own.takerFeeBps.known)) return { rates: own, yours: true, tier: account.tierName };
   const first = fees && ratedByTier(fees) ? fees.schedule.tiers?.[0] : undefined;
   if (first) return { rates: first[product], yours: false, tier: first.name };
