@@ -651,6 +651,8 @@ test(`${J} #5 opens the asset and network list: the same asset rows and precisio
   await expect(retired.locator('[data-col="state"]')).toContainText('Retired');
   await expect(retired.locator('[data-col="state"]')).toContainText('What you hold and your history with it stay.');
   await expect(retired.locator('[data-col="actions"]')).toHaveText('Nothing new');
+  // The sheet scrolls inside itself: the picture shows the retired row the step names.
+  await retired.scrollIntoViewIfNeeded();
   await stepPicture();
   // Its history, from the place that holds it (the partner), never our ledger's: the partner's one line for the coin.
   await retired.getByRole('link', { name: `Your ${RETIRED} history`, exact: true }).click();

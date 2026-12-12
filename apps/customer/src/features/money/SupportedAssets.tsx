@@ -130,7 +130,7 @@ function AssetTable({ assets, sourceRecords }: { assets: readonly SupportedAsset
       <p className="lt-hint" data-testid="supported-assets-count">
         {t('count', { count: assets.length, retired: assets.filter((a) => a.state === 'retired').length })}
       </p>
-      <table className="lt-table" data-testid="supported-assets">
+      <table className="lt-table" data-stack="always" data-testid="supported-assets">
         <thead>
           <tr>
             <th scope="col">{t('colAsset')}</th>
