@@ -48,6 +48,7 @@ async function phone(path: string) {
 }
 
 describe("the shared bars are the drawing's (#15490)", () => {
+  // Catches: an inner page on the phone showing the avatar and search field, or the wrong lit tab, because it has no PageHead or its route sits outside the tab's door (#15490); no type ties a route to its bar title or tab, and the room tests render without the shell.
   it("names an inner page on the phone's bar with Back and its title, from its route, with no page asking", async () => {
     expect(await phone('/fees')).toEqual({ title: 'Fees', back: 'Back to Account', lit: 'Account' });
     expect(await phone('/developers')).toEqual({ title: 'Developers', back: 'Back to Account', lit: 'Account' });
@@ -57,11 +58,13 @@ describe("the shared bars are the drawing's (#15490)", () => {
     expect(await phone('/notifications')).toEqual({ title: 'Notifications', back: 'Back to Home', lit: null });
   });
 
+  // Catches: Home taking a route title, or the coin page lighting Trade from its door (#15490); the door is typed but says nothing of the drawn tab.
   it('leaves Home untitled, and lights Home on the coin page', async () => {
     expect((await phone('/home')).title).toBeNull();
     expect(appTab(findRoom('/coin/BTC')?.door, '/coin/BTC')).toBe('home');
   });
 
+  // Catches: the public footer coming back on the app's framed pages or Get back in, or vanishing from the public site (#15490); PublicRoutes draws it for every route and no other test looks.
   it("draws no footer on the app's own pages or Get back in; the public site keeps its own", async () => {
     const footer = async (path: string, framed: boolean) => {
       await act(async () =>
