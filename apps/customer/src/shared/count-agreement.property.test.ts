@@ -45,11 +45,11 @@ function translationProblems() {
       const { missing, translated } = catalog.coverage(locale);
       const owes = new Set(owedFor(namespace, locale));
       if (translated === 0) {
-        if (written.has(`${namespace}:${locale}`)) gaps.push(`${namespace} (${locale}: no line of it is written any more)`);
+        if (written.has(`${namespace}/${locale}`)) gaps.push(`${namespace} (${locale}: no line of it is written any more)`);
         for (const key of owes) paid.push(`${namespace}.${key} (${locale}: the catalog is no longer written in it)`);
         continue;
       }
-      nowWritten.push(`${namespace}:${locale}`);
+      nowWritten.push(`${namespace}/${locale}`);
       for (const key of missing) if (!owes.has(key)) gaps.push(`${namespace}.${key} (${locale})`);
       const still = new Set(missing);
       for (const key of owes) if (!still.has(key)) paid.push(`${namespace}.${key} (${locale})`);
