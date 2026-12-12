@@ -1,6 +1,7 @@
 import { createHmac } from 'node:crypto';
 import { transaction } from '@intafaced/db';
 import type { Sql } from 'postgres';
+import { z } from 'zod';
 import { AuthError } from './auth-service.js';
 import { checkMailSourceCap, lockMailSource, mailSourceHash, publishedSourceRateMax, recordMailSourceAttempt } from './mail-source-cap.js';
 import { maskEmail } from '../ops/account-directory.js';
@@ -375,13 +376,17 @@ async function stillOwnAddress(sql: Sql, userId: string, recipient: string): Pro
   return user?.status === 'active' && user.email === recipient && user.email_verified_at !== null;
 }
 
+const SentAtRow = z.object({ created_at: z.coerce.date() });
+
 export async function resetLinkSentAt(sql: Sql, token: string): Promise<Date | null> {
-  const [flow] = await sql<Array<{ created_at: Date | string }>>`
-    SELECT created_at FROM auth_flows
-    WHERE code_hash = ${hashToken(token)} AND kind = 'password_reset' AND user_id IS NOT NULL
-    LIMIT 1
-  `;
-  return flow ? new Date(flow.created_at) : null;
+  const [flow] = SentAtRow.array().parse(
+    await sql`
+      SELECT created_at FROM auth_flows
+      WHERE code_hash = ${hashToken(token)} AND kind = 'password_reset' AND user_id IS NOT NULL
+      LIMIT 1
+    `,
+  );
+  return flow?.created_at ?? null;
 }
 
 type OpenFlow = { id: string; user_id: string | null; code_hash: string; status: string; attempts: number; expires_at: Date };

@@ -1,6 +1,7 @@
 import { createHmac, randomInt, timingSafeEqual } from 'node:crypto';
 import { transaction, type Queryable } from '@intafaced/db';
 import type { Sql } from 'postgres';
+import { z } from 'zod';
 import { AuthError } from './auth-service.js';
 import { maskEmail } from '../ops/account-directory.js';
 import { checkMailSourceCap, lockMailSource, mailSourceHash, publishedSourceRateMax, recordMailSourceAttempt } from './mail-source-cap.js';
@@ -271,24 +272,26 @@ export interface DeadLinkFacts {
   readonly verified: boolean;
 }
 
-/** A signed-out reader is named the account's address only when the mail went to that same address. */
+const LinkProofRow = z.object({ user_id: z.string(), email_hash: z.string(), created_at: z.coerce.date() });
+const LinkOwnerRow = z.object({ email: z.string(), email_verified_at: z.coerce.date().nullable() });
+
 export async function deadEmailLink(deps: EmailConfirmDeps, input: { token: string; userId: string | undefined }): Promise<DeadLinkFacts> {
-  const [proof] = await deps.sql<Array<{ user_id: string; email_hash: string; created_at: Date | string }>>`
-    SELECT user_id, email_hash, created_at FROM email_confirmation_proofs WHERE code_hash = ${hashToken(input.token)} LIMIT 1
-  `;
+  const [proof] = LinkProofRow.array().parse(
+    await deps.sql`SELECT user_id, email_hash, created_at FROM email_confirmation_proofs WHERE code_hash = ${hashToken(input.token)} LIMIT 1`,
+  );
   const userId = input.userId ?? proof?.user_id;
   const [user] = userId
-    ? await deps.sql<Array<{ email: string; email_verified_at: Date | string | null }>>`
-        SELECT email::text AS email, email_verified_at FROM users WHERE id = ${userId} AND status = 'active'
-      `
+    ? LinkOwnerRow.array().parse(
+        await deps.sql`SELECT email::text AS email, email_verified_at FROM users WHERE id = ${userId} AND status = 'active'`,
+      )
     : [];
-  const theirs =
-    user && (input.userId !== undefined || (proof && hashesEqual(proof.email_hash, hashToken(normalizeConfirmEmail(user.email)))));
-  const verified = Boolean(theirs && isEmailConfirmed(user));
+  const mailedToThisAddress = proof && user && hashesEqual(proof.email_hash, hashToken(normalizeConfirmEmail(user.email)));
+  const readerMaySee = input.userId !== undefined || mailedToThisAddress ? user : undefined;
+  const verified = readerMaySee !== undefined && isEmailConfirmed(readerMaySee);
   return {
-    sentAt: proof ? new Date(proof.created_at) : null,
+    sentAt: proof?.created_at ?? null,
     worksSeconds: publishedEmailConfirmTtlSeconds(deps.ttlSeconds) ?? null,
-    newGoesTo: theirs && !verified ? maskEmail(user.email) : null,
+    newGoesTo: readerMaySee && !verified ? maskEmail(readerMaySee.email) : null,
     verified,
   };
 }
