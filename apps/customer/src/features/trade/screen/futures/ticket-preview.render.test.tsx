@@ -503,7 +503,7 @@ describe('J-derivatives-01 #6, issue 15534: the ticket shows the venue’s fee a
       r.querySelector('dd')!.textContent,
     ]);
 
-  // Catches: the preview ticket drawing one opening fee again, so a trader can't check the venue's and our builder fee against the Fees page (#15534); the copy is plain strings, so types and lint pass it.
+  // Catches: the preview ticket drawing one opening fee again, so a trader can't check the venue's and our builder fee against the Fees page; the copy is plain strings, so types and lint pass it.
   it('before any wallet: a typed size shows two lines, each a rate and USDC to four decimals, summing to the Fees page’s 0.050%', () => {
     world.builder = BUILDER;
     render();
@@ -514,7 +514,7 @@ describe('J-derivatives-01 #6, issue 15534: the ticket shows the venue’s fee a
     expect(lines.map(([label]) => label)).not.toContain('Opening fee, as taker');
   });
 
-  // Catches: the wallet ticket drawing its own fee line instead of the split one the preview draws (#15534); two separate tickets, and nothing ties their rows together.
+  // Catches: the wallet ticket drawing its own fee line instead of the split one the preview draws; two separate tickets, and nothing ties their rows together.
   it('with a wallet: a size typed at the ask takes, and the ticket names both fees', () => {
     world.builder = BUILDER;
     world.owner = '0x1111111111111111111111111111111111111111';

@@ -138,7 +138,7 @@ describe('ticketSummary', () => {
     });
   });
 
-  // Catches: a ticket fee rounded down or to the cent, so the drawn fee is less than the venue and we charge (#15534); string in, string out, so types and lint pass it.
+  // Catches: a ticket fee rounded down or to the cent, so the drawn fee is less than the venue and we charge; string in, string out, so types and lint pass it.
   it('#15534: a fee is drawn with two to four decimals, rounded against the trader; a rate as the Fees page draws it', () => {
     expect(feeDrawn('0.3269475')).toBe('0.327');
     expect(feeDrawn('0.0363275')).toBe('0.0364');
