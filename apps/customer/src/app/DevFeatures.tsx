@@ -1,3 +1,4 @@
+import './dev-features.css';
 import { features } from './feature-registry';
 import { shellCopy } from './shell-copy';
 

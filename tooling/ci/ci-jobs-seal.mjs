@@ -248,8 +248,33 @@ export function rulesVerdict({ run, jobs, changes, rules = { atStart: LINT_PATHS
   };
 }
 
-export function staleRulesRerun({ ci, money, model, rules }) {
-  return ci?.ok && money?.ok && model?.ok && rules && !rules.ok ? (rules.rerun ?? null) : null;
+export const MERGED_JOB = 'Merged with main';
+export const MERGED_STEP = 'What the change and newer main both reach';
+export const MERGED_PATHS = ['apps/customer/', 'packages/'];
+export const MERGED_FRESH_MS = 30 * 60_000;
+
+export function mergedVerdict({ run, jobs, files, changes, now = Date.now() }) {
+  const ok = (line) => ({ ok: true, lines: [`the change beside main as it is now: ${line}`], rerun: null });
+  const job = newestStarted(jobs, MERGED_JOB);
+  if (!run || !job) return ok('this CI run has no such job');
+  if (files !== null && !files.some((f) => MERGED_PATHS.some((p) => f.startsWith(p))))
+    return ok('it touches neither the customer app nor a package');
+  const looked = (job.steps ?? []).some((s) => s?.name === MERGED_STEP && s?.conclusion === 'success');
+  const newer = (changes ?? []).filter((c) => Date.parse(c.date) > Date.parse(looked ? job.started_at : rulesTakenAt(run)));
+  if (!newer.length) return ok('main has not changed the app or its packages since this change was tested');
+  if (looked && now - Date.parse(job.started_at) < MERGED_FRESH_MS) return ok(`tested together at ${job.started_at}`);
+  return {
+    ok: false,
+    rerun: { runId: run.id, jobId: job.id, name: MERGED_JOB, pollMs: 60_000, polls: 40 },
+    lines: [
+      `main changed the customer app or its packages (${newer[0].sha.slice(0, 10)}, "${newer[0].title}") after CI run ${run.id} tested this change: re-run its ${MERGED_JOB} job (gh run rerun ${run.id} --job ${job.id})`,
+    ],
+  };
+}
+
+export function staleRulesRerun({ ci, money, model, rules, merged }) {
+  const stale = [rules, merged].find((v) => v && !v.ok);
+  return ci?.ok && money?.ok && model?.ok && stale ? (stale.rerun ?? null) : null;
 }
 
 export const RERUN_POLLS = 18;
@@ -265,7 +290,7 @@ export async function rerunStaleGates({ repo, step, get, post, sleep = (ms) => n
     if (r?.status === 'completed') {
       const { status, message = '' } = await post(`/repos/${repo}/actions/jobs/${step.jobId}/rerun`);
       if (status >= 200 && status < 300)
-        return `${reran(step.name)} ${step.jobId} of CI run ${step.runId} on main's rules now; the seal waits for it`;
+        return `${reran(step.name)} ${step.jobId} of CI run ${step.runId} on main as it is now; the seal waits for it`;
       return `could not re-run ${step.name ?? CI_JOBS.gates} job ${step.jobId} of CI run ${step.runId} (${status} ${message}); re-run it by hand`;
     }
     await sleep(RERUN_POLL_MS);
@@ -274,11 +299,14 @@ export async function rerunStaleGates({ repo, step, get, post, sleep = (ms) => n
 }
 
 export async function awaitGatesRerun({ repo, step, get, sleep = (ms) => new Promise((r) => setTimeout(r, ms)) }) {
-  for (let i = 0; i < GATES_WAIT_POLLS; i++) {
-    await sleep(RERUN_POLL_MS);
+  const { polls = GATES_WAIT_POLLS, pollMs = RERUN_POLL_MS } = step;
+  for (let i = 0; i < polls; i++) {
+    await sleep(pollMs);
     const jobs = await runJobs(`/repos/${repo}/actions/runs/${step.runId}/jobs?filter=latest`, get);
-    const gates = (Array.isArray(jobs) ? jobs : []).filter((j) => j?.name === (step.name ?? CI_JOBS.gates)).sort((a, b) => b.id - a.id)[0];
-    if (gates && String(gates.id) !== String(step.jobId) && gates.status === 'completed')
+    const all = Array.isArray(jobs) ? jobs : [];
+    const gates = all.filter((j) => j?.name === (step.name ?? CI_JOBS.gates)).sort((a, b) => b.id - a.id)[0];
+    const after = all.some((j) => j?.status !== 'completed' && !SEAL_JOBS.includes(j?.name) && j?.name !== START_JOB);
+    if (gates && String(gates.id) !== String(step.jobId) && gates.status === 'completed' && !after)
       return {
         done: true,
         line: `${step.name ?? CI_JOBS.gates} job ${gates.id} of CI run ${step.runId} ended ${gates.conclusion}; the seal judges again`,
@@ -286,7 +314,7 @@ export async function awaitGatesRerun({ repo, step, get, sleep = (ms) => new Pro
   }
   return {
     done: false,
-    line: `the re-run ${step.name ?? CI_JOBS.gates} job of CI run ${step.runId} had not ended after ${(GATES_WAIT_POLLS * RERUN_POLL_MS) / 60_000} min; its end starts the seal again`,
+    line: `the re-run ${step.name ?? CI_JOBS.gates} job of CI run ${step.runId} had not ended after ${(polls * pollMs) / 60_000} min; its end starts the seal again`,
   };
 }
 
@@ -295,12 +323,12 @@ export async function judgeWaitingOnGates({ judge, rerun, wait, log = console.lo
   for (let round = 0; ; round++) {
     const step = staleRulesRerun(v);
     if (!step) break;
-    for (const x of [v.ci, v.money, v.model, v.rules]) for (const l of x.lines) log(`${x.ok ? '✓' : '…'} ${l}`);
+    for (const x of [v.ci, v.money, v.model, v.rules, v.merged].filter(Boolean)) for (const l of x.lines) log(`${x.ok ? '✓' : '…'} ${l}`);
     const said = await rerun(step);
     log(said);
     if (!said.startsWith(reran(step.name))) break;
     if (round >= RERUN_ROUNDS) {
-      log(`main changed a rule again after ${RERUN_ROUNDS} re-runs; this seal ends here and that job's end starts it again`);
+      log(`main changed again after ${RERUN_ROUNDS} re-runs; this seal ends here and that job's end starts it again`);
       break;
     }
     const waited = await wait(step);
@@ -401,10 +429,10 @@ async function main() {
     rerun: (step) => rerunStaleGates({ repo: REPO, step, get, post: (p) => apiPost(p, GH_TOKEN) }),
     wait: (step) => awaitGatesRerun({ repo: REPO, step, get }),
   });
-  const { ci, money, model, rules } = v;
-  for (const x of [ci, money, model, rules]) for (const l of x.lines) console.log(`${x.ok ? '✓' : '✖'} ${l}`);
-  if (ci.ok && money.ok && model.ok && rules.ok) return;
-  for (const x of [ci, money, model, rules])
+  const all = [v.ci, v.money, v.model, v.rules, v.merged];
+  for (const x of all) for (const l of x.lines) console.log(`${x.ok ? '✓' : '✖'} ${l}`);
+  if (all.every((x) => x.ok)) return;
+  for (const x of all)
     if (!x.ok) for (const l of x.lines) console.error(`::error title=${x.down ? 'judge down: Model check' : 'CI merge seal'}::${l}`);
   process.exit(1);
 }
@@ -457,7 +485,13 @@ async function verdicts({ get, REPO, sha, PR_NUMBER }) {
         return rulesVerdict({ run, jobs, rules, changes: ruleChanges({ since: rulesTakenAt(run), rules }) });
       })()
     : { ok: true, lines: [] };
-  return { ci, money, model, rules };
+  const merged = mergedVerdict({
+    run,
+    jobs,
+    files,
+    changes: run ? ruleChanges({ since: rulesTakenAt(run), rules: { atStart: MERGED_PATHS, inTree: [] }, fetch: false }) : [],
+  });
+  return { ci, money, model, rules, merged };
 }
 
 if (import.meta.url === `file://${process.argv[1]}`) {

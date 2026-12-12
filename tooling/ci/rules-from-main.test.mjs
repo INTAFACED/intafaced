@@ -59,6 +59,7 @@ test('passes: a worktree of main, a comment, and a data file read from main', ()
 export const RUNS_PR_CODE_BY_DESIGN = {
   'bug-test': "it runs the pull request's own tests on the base",
   'rust-p99': "it times the svc-dex the pull request builds; main's copy only drives the calls and reads the times",
+  merged: "it runs the pull request's own tests beside main's newest commits; main's copy only picks them",
   'phone-cold': "it opens the desk the pull request's stack serves; main's copy only drives the browser and reads the times",
 };
 
