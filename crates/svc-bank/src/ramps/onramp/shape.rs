@@ -22,14 +22,7 @@ pub fn string<'j>(fields: &'j [(String, Json)], key: &str) -> Option<&'j str> {
 
 pub fn int_in(fields: &[(String, Json)], key: &str, lo: i64, hi: i64) -> Option<i64> {
     match field(fields, key) {
-        #[allow(
-            clippy::cast_possible_truncation,
-            clippy::cast_precision_loss,
-            reason = "a whole number inside the bounds"
-        )]
-        Some(Json::Number(n)) if n.fract() == 0.0 && *n >= lo as f64 && *n <= hi as f64 => {
-            Some(*n as i64)
-        }
+        Some(Json::Number(n)) => service_kit::json::whole(*n).filter(|w| (lo..=hi).contains(w)),
         _ => None,
     }
 }

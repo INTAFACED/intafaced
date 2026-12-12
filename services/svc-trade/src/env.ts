@@ -19,55 +19,31 @@ const schema = serviceEnvSchema
       TRADE_USER_VENUE_TIMEOUT_MS: z.coerce.number().int().min(100).max(60_000).default(5_000),
       TRADE_USER_VENUE_BUILDER_ADDRESS: z.string().default(''),
       TRADE_USER_VENUE_BUILDER_FEE_BPS: z.string().default(''),
-      /**
-       * J-derivatives-12 #5, NO DEFAULT: the verification level (`basic`, `full` or `institutional`) an account needs for the
-       * venue's perpetuals (src/venue/venue-eligibility.ts). Blank: the eligible list is empty with
-       * `trade.venue_eligibility_level_unset` named, and every new perpetual position refuses with it.
-       */
+      /** J-derivatives-12 #5, NO DEFAULT: the verification level (`basic`, `full` or `institutional`) an account needs for the venue's perpetuals (src/venue/venue-eligibility.ts). Blank: the eligible list is empty with `trade.venue_eligibility_level_unset` named, and every new perpetual position refuses with it. */
       TRADE_USER_VENUE_ELIGIBILITY_LEVEL: z.string().default(''),
-      /**
-       * J-agents-21 agent account, NO DEFAULT: the most any person's agent-account cap may be, a decimal in
-       * TRADE_AGENT_ACCOUNT_ASSET. Blank refuses every create `agents.account_ceiling_unset` (src/venue/agent-account.ts).
-       */
+      /** J-agents-21 agent account, NO DEFAULT: the most any person's agent-account cap may be, a decimal in TRADE_AGENT_ACCOUNT_ASSET. Blank refuses every create `agents.account_ceiling_unset` (src/venue/agent-account.ts). */
       TRADE_AGENT_ACCOUNT_CEILING: z.string().default(''),
-      /** NO DEFAULT: the one asset an agent account is funded in and its cap counted in. Blank refuses `agents.account_asset_unset`. */
+      /** NO DEFAULT agents.account_asset_unset */
       TRADE_AGENT_ACCOUNT_ASSET: z.string().default(''),
-      /**
-       * NO DEFAULT, a secret the owner sets: the seed the venue agent keys INTAFACED holds derive from
-       * (src/venue/agent-key.ts). Blank refuses every create `agents.agent_key_unset`.
-       */
+      /** NO DEFAULT agents.agent_key_unset */
       TRADE_AGENT_KEY_SEED: z.string().default(''),
       TRADE_PROTECTION_ENGINE_INTERVAL_MS: z.string().default(''),
       /** External: Hyperliquid's test network limits reads to 1200 weight a minute per IP. */
       TRADE_VENUE_BALANCE_WATCH_INTERVAL_MS: z.string().default(''),
       TRADE_VENUE_BALANCE_WATCH_ACCOUNTS_PER_MINUTE: z.string().default(''),
-      /**
-       * NO DEFAULT owner value: the margin-use levels in percent (`80,90`) at which every linked venue account's margin use
-       * (used margin over equity) sends one in-app warning per crossing, on by default (src/venue/margin-use-watch.ts).
-       * Blank: no margin-use warning is judged, and Home's trade read refuses `trade.margin_use_levels_unset`.
-       */
+      /** NO DEFAULT trade.margin_use_levels_unset */
       TRADE_MARGIN_USE_WARN_LEVELS: z.string().default(''),
-      /** NO DEFAULT drain bound: the largest notional of one agent order. Blank refuses every agent order `agents.order_bound_unset`. */
+      /** NO DEFAULT agents.order_bound_unset */
       TRADE_AGENT_MAX_ORDER_NOTIONAL: z.string().default(''),
-      /** NO DEFAULT drain bound: the worst price an agent order may name, bps from the mark. Blank refuses `agents.price_bound_unset`. */
+      /** NO DEFAULT agents.price_bound_unset */
       TRADE_AGENT_WORST_PRICE_BPS: z.string().default(''),
-      /** NO DEFAULT drain bound: the markets an assistant may trade, comma-separated venue symbols. Blank refuses `agents.markets_unset`. */
+      /** NO DEFAULT agents.markets_unset */
       TRADE_AGENT_MARKETS: z.string().default(''),
-      /**
-       * NO DEFAULT (J-agents-21 #16): the highest leverage cap a person may set on an agent account, whole times ("5" is
-       * 5x). Blank refuses every leverage cap `agents.limit_ceiling_unset`. The per-order cap's ceiling is
-       * TRADE_AGENT_MAX_ORDER_NOTIONAL.
-       */
+      /** NO DEFAULT agents.limit_ceiling_unset */
       TRADE_AGENT_MAX_LEVERAGE: z.string().default(''),
-      /**
-       * NO DEFAULT (J-agents-21 #16): the highest daily-loss cap a person may set on an agent account, a decimal in
-       * TRADE_AGENT_ACCOUNT_ASSET. Blank refuses every daily-loss cap `agents.limit_ceiling_unset`.
-       */
+      /** NO DEFAULT agents.limit_ceiling_unset */
       TRADE_AGENT_MAX_DAILY_LOSS: z.string().default(''),
-      /**
-       * Owner value: the largest page of GET /api/v1/venue/orders (J-developer-05 #6), a whole number 1 to 1000. Blank
-       * refuses every list `trade.venue_orders_page_max_unset`, never a guessed page size.
-       */
+      /** Owner value: the largest page of GET /api/v1/venue/orders (J-developer-05 #6), a whole number 1 to 1000. Blank refuses every list `trade.venue_orders_page_max_unset`, never a guessed page size. */
       TRADE_USER_VENUE_ORDERS_PAGE_MAX: z.string().default(''),
       TRADE_BUILDER_FEE_POSTER: z.enum(['on', 'off']).default('on'),
       TRADE_BUILDER_FEE_POSTER_INTERVAL_MS: z.coerce.number().int().min(1_000).max(3_600_000).default(10_000),
@@ -75,11 +51,7 @@ const schema = serviceEnvSchema
       TRADE_BUILDER_FEE_RECON_INTERVAL_MS: z.coerce.number().int().min(10_000).max(86_400_000).default(300_000),
       TRADE_BUILDER_FEE_RECON_ACCOUNTS_PER_MINUTE: z.string().default(''),
       TRADE_BUILDER_MODE_CHECK_INTERVAL_MS: z.coerce.number().int().min(1_000).max(86_400_000).default(60_000),
-      /**
-       * J-ops-console-28 (owner value): the named contact an alert goes to when our builder address leaves the mode a venue
-       * requires to accrue builder fees. Blank: the console still shows the modes, and alerting refuses
-       * `trade.builder_mode_alert_contact_unset`; no alert is recorded.
-       */
+      /** J-ops-console-28 (owner value): the named contact an alert goes to when our builder address leaves the mode a venue requires to accrue builder fees. Blank: the console still shows the modes, and alerting refuses `trade.builder_mode_alert_contact_unset`; no alert is recorded. */
       TRADE_BUILDER_MODE_ALERT_CONTACT: z.string().default(''),
       TRADE_BUILDER_FEE_COLLECT: z.enum(['on', 'off']).default('on'),
       TRADE_BUILDER_FEE_COLLECT_INTERVAL_MS: z.coerce.number().int().min(1_000).max(86_400_000).default(60_000),
@@ -92,16 +64,10 @@ const schema = serviceEnvSchema
       TRADE_BOTS_VERIFICATION: z.enum(['required', 'off']).optional(),
       TRADE_BOTS_VERIFICATION_LEVEL: z.string().default(''),
       TRADE_OPS_METRICS_WINDOW_SECONDS: z.string().default(''),
-      /**
-       * J-charts-desk-19 #3 (C-ops-03 (b)): the owner's fallback chart feed sources, a comma list of names
-       * (`^[a-z][a-z0-9_-]{0,31}$`, never `primary`). NO DEFAULT: blank or malformed refuses every switch to a fallback
-       * `trade.chart_feed.fallback_sources_unset` (admin/chart-feed-controls.ts). A switch back to primary needs no list.
-       */
+      /** J-charts-desk-19 #3 (C-ops-03 (b)): the owner's fallback chart feed sources, a comma list of names (`^[a-z][a-z0-9_-]{0,31}$`, never `primary`). NO DEFAULT: blank or malformed refuses every switch to a fallback `trade.chart_feed.fallback_sources_unset` (admin/chart-feed-controls.ts). A switch back to primary needs no list. */
       TRADE_CHART_FEED_FALLBACK_SOURCES: z.string().default(''),
-      /**
-       * J-charts-desk-19 #4 (C-ops-03 (c)): the most chart control changes one audit export holds, 1 to 1000000. NO DEFAULT:
-       * blank refuses `trade.chart_feed.export_row_limit_unset`; more matching rows refuse `trade.chart_feed.export_over_limit`.
-       */
+      /** J-charts-desk-19 #4 (C-ops-03 (c)): the most chart control changes one audit export holds, 1 to 1000000. NO DEFAULT:
+       * NO DEFAULT trade.chart_feed.export_row_limit_unset */
       TRADE_CHART_CONTROL_EXPORT_ROW_LIMIT: z.string().default(''),
       TRADE_OPERATOR_SWEEP_ENABLED: z.string().default(''),
       TRADE_OPERATOR_SWEEP_LIMIT: z.string().default(''),
@@ -118,11 +84,7 @@ const schema = serviceEnvSchema
       CAMPAIGNS_URL: z.string().default(''),
       QUANT_URL: z.string().default(''),
       TRADE_QUANT_LIVE: z.string().default(''),
-      /**
-       * Owner value: the heartbeat interval a live run's process is watched by, in milliseconds (at least 200). A run with
-       * no heartbeat for this long reads unknown and goes to the reconciler. Blank refuses every start
-       * quant.heartbeat_interval_unset.
-       */
+      /** Owner value: the heartbeat interval a live run's process is watched by, in milliseconds (at least 200). A run with no heartbeat for this long reads unknown and goes to the reconciler. Blank refuses every start quant.heartbeat_interval_unset. */
       TRADE_QUANT_LIVE_HEARTBEAT_MS: z.string().default(''),
       IDENTITY_ADMISSION_SECRET: z.string().default(''),
 
@@ -149,47 +111,22 @@ const schema = serviceEnvSchema
           }
         }),
 
-      /**
-       * Worst price a market BUY may be funded at, above the best ask.
-       *
-       * A market buy has no price, so there is no honest amount to hold for it
-       * until one is chosen. This is that choice: the order is funded at
-       * `bestAsk x (1 + cap)` and submitted to the engine as a marketable IOC
-       * LIMIT at exactly that price, so the engine physically cannot fill it above
-       * what was held.
-       *
-       * NO DEFAULT. Blank / unset / non-integer → null; market-buy
-       * `protectionPriceFor` refuses `trade.slippage_cap_unset`. Never invent 200.
-       */
+      /** Worst price a market BUY may be funded at, above the best ask.
+       * NO DEFAULT trade.slippage_cap_unset */
       TRADE_MARKET_SLIPPAGE_CAP_BPS: z.string().default('').transform(parseOwnerIntegerEnv),
 
-      /**
-       * The owner's spread limit for a spot market order on the user's venue, in basis points of the venue's best bid
-       * (J-cex-spot-03 #2): a market order is refused while the venue's best ask is further than this above its best bid.
-       *
-       * NO DEFAULT. Blank / unset / non-integer → null; a venue spot market order then refuses
-       * `trade.spread_limit_unset` ("protection not set"), on preview and on prepare. Never invented.
-       */
+      /** The owner's spread limit for a spot market order on the user's venue, in basis points of the venue's best bid (J-cex-spot-03 #2): a market order is refused while the venue's best ask is further than this above its best bid.
+       * NO DEFAULT trade.spread_limit_unset */
       TRADE_MARKET_SPREAD_LIMIT_BPS: z.string().default('').transform(parseOwnerIntegerEnv),
-      /**
-       * How far a stop's fired market exit and a reduce-only close on the person's own venue account may cross the
-       * market, in bps from the price it is judged on (venue/close-slippage.ts): the one home of the close tolerance.
-       * NO DEFAULT. Blank / unset / non-integer → null, and every such close refuses `trade.close_slippage_unset`.
-       */
+      /** How far a stop's fired market exit and a reduce-only close on the person's own venue account may cross the market, in bps from the price it is judged on (venue/close-slippage.ts): the one home of the close tolerance.
+       * NO DEFAULT trade.close_slippage_unset */
       TRADE_CLOSE_SLIPPAGE_BPS: z.string().default('').transform(parseOwnerIntegerEnv),
-      /**
-       * The largest order the desk may send at once, without its review (instant placement), as a positive decimal in
-       * the market's quote asset (src/venue/user-venue-door.ts `assertInstantOrderCap`). A trader may set a lower one.
-       * NO DEFAULT. Blank refuses every instant order `trade.instant_cap_unset`; a reviewed order is untouched.
-       */
+      /** The largest order the desk may send at once, without its review (instant placement), as a positive decimal in the market's quote asset (src/venue/user-venue-door.ts `assertInstantOrderCap`). A trader may set a lower one.
+       * NO DEFAULT trade.instant_cap_unset */
       TRADE_INSTANT_ORDER_MAX_QUOTE: z.string().default(''),
 
-      /**
-       * Cancel-all-after timeouts the owner publishes, in seconds, comma separated (for example "10,30,60").
-       *
-       * NO DEFAULT. Blank / unset / any non-integer entry → null; arming refuses `trade.cancel_all_after_unset`.
-       * Timeout 0 (disarm) is always allowed. Never invent 10 or 120.
-       */
+      /** Cancel-all-after timeouts the owner publishes, in seconds, comma separated (for example "10,30,60").
+       * NO DEFAULT trade.cancel_all_after_unset */
       TRADE_CANCEL_ALL_AFTER_TIMEOUTS_SEC: z
         .string()
         .default('')
@@ -216,28 +153,15 @@ const schema = serviceEnvSchema
         .default(true)
         .transform((v) => (typeof v === 'boolean' ? v : !['0', 'false', 'off', 'no'].includes(v.toLowerCase()))),
 
-      /**
-       * House edge shown on convert RFQs, in bps of book notional.
-       * Execution still settles through the normal market IOC money path.
-       *
-       * NO DEFAULT. Blank / unset / non-integer → null; convert quote/execute
-       * refuse `trade.convert_spread_unset`. Never invent 10.
-       */
+      /** House edge shown on convert RFQs, in bps of book notional.
+       * NO DEFAULT trade.convert_spread_unset */
       TRADE_CONVERT_SPREAD_BPS: z.string().default('').transform(parseOwnerIntegerEnv),
 
-      /**
-       * How long a firm convert quote binds, in milliseconds.
-       *
-       * NO DEFAULT. Blank / unset / non-integer → null; convert quote/execute
-       * refuse `trade.convert_quote_ttl_unset`. Never invent 15000.
-       */
+      /** How long a firm convert quote binds, in milliseconds.
+       * NO DEFAULT trade.convert_quote_ttl_unset */
       TRADE_CONVERT_QUOTE_TTL_MS: z.string().default('').transform(parseOwnerIntegerEnv),
 
-      /**
-       * Convert on the person's own venue account (J-cex-spot-11 #4, src/venue/venue-convert.ts): how long a venue
-       * price may be accepted, in milliseconds, before a fresh one must be. The venue holds no price; this is only how
-       * long ours is fresh. NO DEFAULT: blank refuses every venue convert quote `trade.convert_window_unset`.
-       */
+      /** Convert on the person's own venue account (J-cex-spot-11 #4, src/venue/venue-convert.ts): how long a venue price may be accepted, in milliseconds, before a fresh one must be. The venue holds no price; this is only how long ours is fresh. NO DEFAULT: blank refuses every venue convert quote `trade.convert_window_unset`. */
       TRADE_CONVERT_ACCEPT_WINDOW_MS: z.string().default('').transform(parseOwnerIntegerEnv),
 
       TRADE_ALGO_ENABLED: z
@@ -262,43 +186,23 @@ const schema = serviceEnvSchema
         .default(false)
         .transform((v) => (typeof v === 'boolean' ? v : ['1', 'true', 'on', 'yes'].includes(v.toLowerCase()))),
 
-      /**
-       * OPTIONS SETTLEMENT ASSET LAW stamp (trade.options / D26-P0-05).
-       *
-       * EMPTY BY DEFAULT — and empty is a refusal, not a crash. listMarket with
-       * kind=options throws `trade.options_settlement_law_unset` until this is a
-       * non-empty opaque string meaning the P0-05 ADR (live set, settlement asset,
-       * refuse matrix) is published. The string is NEVER parsed for assets or
-       * matrix rows — inventing those is SOCKET §13
-       * `socket.options-settlement-asset-law`. Stamp only after the ADR exists.
-       */
+      /** OPTIONS SETTLEMENT ASSET LAW stamp (trade.options / D26-P0-05).
+       * NO DEFAULT trade.options_settlement_law_unset */
       TRADE_OPTIONS_SETTLEMENT_ASSET_LAW: z.string().default(''),
 
       TRADE_OPTIONS_TEST_QUOTES: z.string().default(''),
 
-      /**
-       * The paper options starting amount per account (spot/paper-options.ts), a decimal string in the paper contracts'
-       * quote asset. An owner value: blank refuses every paper option order and read with
-       * `trade.paper_options_balance_unset`. The local stack sets a labelled TEST amount. Paper only: never a real balance.
-       */
+      /** The paper options starting amount per account (spot/paper-options.ts), a decimal string in the paper contracts' quote asset. An owner value: blank refuses every paper option order and read with `trade.paper_options_balance_unset`. The local stack sets a labelled TEST amount. Paper only: never a real balance. */
       TRADE_PAPER_OPTIONS_START_BALANCE: z.string().default(''),
 
       TRADE_PAPER_OPTIONS_TEST_UNDERLYING_MARKS: z.string().default(''),
 
       TRADE_OPTIONS_QUOTE_SOURCE: z.enum(OPTION_QUOTE_SOURCES).default(''),
 
-      /**
-       * Where the desk's asset panel reads a coin's market cap, supply and description (`facts.coin`,
-       * market-facts/coin-facts.ts). Blank refuses every read by name (`trade.coin_facts_source_unset`); `coingecko` reads
-       * CoinGecko's public API, which takes no key and no sign-up.
-       */
+      /** Where the desk's asset panel reads a coin's market cap, supply and description (`facts.coin`, market-facts/coin-facts.ts). Blank refuses every read by name (`trade.coin_facts_source_unset`); `coingecko` reads CoinGecko's public API, which takes no key and no sign-up. */
       TRADE_COIN_FACTS_SOURCE: z.enum(COIN_FACTS_SOURCES).default(''),
 
-      /**
-       * Where the desk's asset panel reads its Recent headlines (`facts.headlines`, market-facts/headlines.ts). Blank
-       * refuses every read by name (`trade.headlines_source_unset`); `rss` reads two news sites' public RSS feeds, which
-       * take no key and no sign-up.
-       */
+      /** Where the desk's asset panel reads its Recent headlines (`facts.headlines`, market-facts/headlines.ts). Blank refuses every read by name (`trade.headlines_source_unset`); `rss` reads two news sites' public RSS feeds, which take no key and no sign-up. */
       TRADE_HEADLINES_SOURCE: z.enum(HEADLINES_SOURCES).default(''),
 
       TRADE_OPTIONS_SETTLEMENT_FIXING: z.string().default(''),
@@ -310,28 +214,18 @@ const schema = serviceEnvSchema
 
       TRADE_OPTIONS_JOBS_INTERVAL_MS: z.coerce.number().int().min(1_000).max(3_600_000).default(15_000),
 
-      /**
-       * Auto delta-hedge owner sockets (R-E6 / PTX-M11-R09 / PX-S08-O11).
-       * EMPTY BY DEFAULT — blank target/range/instrument refuse by name.
-       * Decimal strings. Never invent 0 / MMP thresholds / a hedge instrument.
-       * Does not unlock live listing.
-       */
+      /** Auto delta-hedge owner sockets (R-E6 / PTX-M11-R09 / PX-S08-O11).
+       * NO DEFAULT */
       TRADE_DELTA_HEDGE_TARGET: z.string().default(''),
       TRADE_DELTA_HEDGE_RANGE: z.string().default(''),
       TRADE_DELTA_HEDGE_INSTRUMENT: z.string().default(''),
 
-      /**
-       * Quant live-deploy eligibility pin (R-quant / PX-S15).
-       * EMPTY BY DEFAULT — blank refuses `trade.quant_live_deploy_unpinned`.
-       * Opaque owner string. Never invent eligibility JSON or launch a runtime.
-       */
+      /** Quant live-deploy eligibility pin (R-quant / PX-S15).
+       * NO DEFAULT */
       TRADE_QUANT_LIVE_DEPLOY_PIN: z.string().default(''),
 
-      /**
-       * Promotion budget/end (R-promo / PTX-M21-R06 / socket.promotion-law).
-       * EMPTY BY DEFAULT — blank budget or end refuses create-promo by name.
-       * Decimal-string budget. Never invent rebate bps. Absent funding = no rebate.
-       */
+      /** Promotion budget/end (R-promo / PTX-M21-R06 / socket.promotion-law).
+       * NO DEFAULT */
       TRADE_PROMO_BUDGET: z.string().default(''),
       TRADE_PROMO_END: z.string().default(''),
 
@@ -339,10 +233,8 @@ const schema = serviceEnvSchema
 
       TRADE_FUTURES_SETTLE_ASSETS: z.string().default(''),
 
-      /**
-       * Futures residual jobs (liquidation scan + funding ticks).
-       * Default OFF — must be explicitly enabled. Never invents markets/rates.
-       */
+      /** Futures residual jobs (liquidation scan + funding ticks).
+       * NO DEFAULT */
       TRADE_FUTURES_JOBS_ENABLED: z
         .union([z.boolean(), z.string()])
         .default(false)
@@ -412,38 +304,12 @@ const schema = serviceEnvSchema
 
       TRADE_FUTURES_FUNDING_MARKET_IDS: z.string().default(''),
 
-      /**
-       * Absolute max |period funding rate| as a positive decimal string
-       * (same units as published rates — absolute, not bps).
-       *
-       * NO DEFAULT. The product ceiling is owner residual D2
-       * (`docs/BUILD-STOP-TRADE-2026-08-08.md`). Inventing e.g. "0.01" here
-       * would dress an interim number as law.
-       *
-       * Empty: publish + settlement refuse rate application (fail-closed).
-       * Non-empty funding market list without this set: boot fails.
-       * See `futures/funding-rate-bound.ts`.
-       */
+      /** Absolute max |period funding rate| as a positive decimal string (same units as published rates — absolute, not bps).
+       * NO DEFAULT */
       TRADE_FUTURES_FUNDING_MAX_ABS_RATE: z.string().default(''),
 
-      /**
-       * THE ACCOUNT REALISED FUTURES PROFIT IS PAID FROM: the futures clearing
-       * pot that realised losses fill (docs/adr/2026-10-20-futures-matched-traders.md).
-       * What it cannot cover yet is owed, not refused (`futures/futures-payouts.ts`).
-       *
-       * `ownerType:ownerId:kind[:purpose]`, i.e. `house:futures-loss:available`.
-       *
-       * NO DEFAULT, and that is the decision. `futuresRealizeProfit` used to
-       * draw on a fee pot with no ceiling — a house account is not an insurance
-       * fund and a fee balance is not a risk budget. Which account funds profit,
-       * and how it is capitalised, is a fee and revenue recipe and an owner
-       * decision (`docs/adr/2026-08-05-futures-risk-and-mark-law.md`,
-       * `DIRECTION` §8 item 6). A default here would BE that decision, made
-       * silently by whoever wrote this line.
-       *
-       * Unset, the service refuses to boot rather than picking a pot. See
-       * `futures/profit-source.ts`.
-       */
+      /** THE ACCOUNT REALISED FUTURES PROFIT IS PAID FROM: the futures clearing pot that realised losses fill (docs/adr/2026-10-20-futures-matched-traders.md).
+       * NO DEFAULT */
       TRADE_FUTURES_PROFIT_SOURCE: z.string().default(''),
 
       TRADE_FUTURES_MAX_LEVERAGE: z.string().default(''),
@@ -453,25 +319,14 @@ const schema = serviceEnvSchema
         .default(false)
         .transform((v) => (typeof v === 'boolean' ? v : ['1', 'true', 'on', 'yes'].includes(v.toLowerCase()))),
 
-      /**
-       * The futures collateral haircut, in whole bps of posted cash (0 to 10000). An opening order's hold, and an at-mark
-       * open, must fit inside the account's posted cash less this cut. NO DEFAULT — empty refuses an opening order with
-       * `trade.haircut_unset`, and the Collateral read shows "haircut not set". Read by futures/haircut-credit.ts.
-       */
+      /** The futures collateral haircut, in whole bps of posted cash (0 to 10000). An opening order's hold, and an at-mark open, must fit inside the account's posted cash less this cut. NO DEFAULT — empty refuses an opening order with `trade.haircut_unset`, and the Collateral read shows "haircut not set". Read by futures/haircut-credit.ts. */
       TRADE_COLLATERAL_HAIRCUT_BPS: z.string().default(''),
 
-      /**
-       * The futures price band (slice 6): a decimal fraction of the mark, for example 0.05 for five per cent either
-       * side. EMPTY BY DEFAULT — and empty refuses a matched futures order with `trade.futures_price_band_unset`.
-       * The number is the owner's; a value that is not a fraction strictly between 0 and 1 fails boot.
-       */
+      /** The futures price band (slice 6): a decimal fraction of the mark, for example 0.05 for five per cent either side. EMPTY BY DEFAULT — and empty refuses a matched futures order with `trade.futures_price_band_unset`. */
       TRADE_FUTURES_PRICE_BAND: z.string().default(''),
 
-      /**
-       * Market-maker seed job (trade.mm-bot residual).
-       * Default OFF — ops must enable + fund pot + set markets + mids.
-       * Never invents mid or market list.
-       */
+      /** Market-maker seed job (trade.mm-bot residual).
+       * NO DEFAULT */
       TRADE_MM_SEED_ENABLED: z
         .union([z.boolean(), z.string()])
         .default(false)
@@ -483,25 +338,16 @@ const schema = serviceEnvSchema
 
       TRADE_MM_SEED_MIDS: z.string().default(''),
 
-      /**
-       * When true, after env mid map miss, try public venue book mid
-       * (same venue id + symbol map as TRADE_VENUE_MARK_*). Default OFF.
-       * Never invents if venue down / unmapped / empty book.
-       */
+      /** When true, after env mid map miss, try public venue book mid (same venue id + symbol map as TRADE_VENUE_MARK_*). Default OFF.
+       * NO DEFAULT */
       TRADE_MM_SEED_MID_FROM_VENUE: z
         .union([z.boolean(), z.string()])
         .default(false)
         .transform((v) => (typeof v === 'boolean' ? v : ['1', 'true', 'on', 'yes'].includes(v.toLowerCase()))),
 
-      /**
-       * First-level half-spread from mid, in bps. NO DEFAULT. Blank / unset /
-       * non-integer → null; seed refuses `trade.mm_seed_bps_unset`. Never invent 10.
-       */
+      /** First-level half-spread from mid, in bps. NO DEFAULT. Blank / unset / non-integer → null; seed refuses `trade.mm_seed_bps_unset`. Never invent 10. */
       TRADE_MM_SEED_HALF_SPREAD_BPS: z.string().default('').transform(parseOwnerIntegerEnv),
-      /**
-       * Extra bps between successive seed levels. NO DEFAULT. Blank / unset /
-       * non-integer → null; seed refuses `trade.mm_seed_bps_unset`. Never invent 10.
-       */
+      /** Extra bps between successive seed levels. NO DEFAULT. Blank / unset / non-integer → null; seed refuses `trade.mm_seed_bps_unset`. Never invent 10. */
       TRADE_MM_SEED_STEP_BPS: z.string().default('').transform(parseOwnerIntegerEnv),
       TRADE_MM_SEED_LEVELS: z.coerce.number().int().min(1).max(50).default(3),
       TRADE_MM_SEED_QTY: z.string().default('1'),
@@ -510,13 +356,8 @@ const schema = serviceEnvSchema
 
       TRADE_FUTURES_INDEX_SPOT_MARKETS: z.string().default(''),
 
-      /**
-       * Venue fabric mark source (A-TRADE-VENUE-1 / venue.aggregation).
-       * Empty (default) = off — marks fall back to matching depth mid only.
-       * Known ids: `binance-spot`, `bybit-spot`, `okx-spot` — PUBLIC MarketDataAdapters,
-       * none holding a credential.
-       * Unknown id → no adapter (refuse invent). Never invents mid.
-       */
+      /** Venue fabric mark source (A-TRADE-VENUE-1 / venue.aggregation).
+       * NO DEFAULT */
       TRADE_VENUE_MARK_VENUE: z.string().default(''),
 
       TRADE_VENUE_MARK_SYMBOLS: z.string().default(''),
@@ -526,12 +367,8 @@ const schema = serviceEnvSchema
         .default(false)
         .transform((v) => (typeof v === 'boolean' ? v : ['1', 'true', 'on', 'yes'].includes(v.toLowerCase()))),
 
-      /**
-       * Spot candle materialization job (A-TRADE-SPOT-1).
-       * Default OFF — REST OHLCV always reads live fills; this job only
-       * copies closed non-seeded buckets into trade.spot_candles.
-       * Never invents empty candles, a market list, 1m, or 500.
-       */
+      /** Spot candle materialization job (A-TRADE-SPOT-1).
+       * NO DEFAULT */
       TRADE_CANDLE_JOBS_ENABLED: z
         .union([z.boolean(), z.string()])
         .default(false)
@@ -541,57 +378,34 @@ const schema = serviceEnvSchema
 
       TRADE_CANDLE_JOBS_MARKET_IDS: z.string().default(''),
 
-      /**
-       * Comma-separated timeframes (e.g. `1m,1h`). Invalid tokens dropped.
-       * NO DEFAULT. Blank / unset → []; enabled + markets refuse
-       * `trade.candle_jobs_timeframes_unset`. Never invent 1m. Owner may set `1m`.
-       */
+      /** Comma-separated timeframes (e.g. `1m,1h`). Invalid tokens dropped.
+       * NO DEFAULT trade.candle_jobs_timeframes_unset */
       TRADE_CANDLE_JOBS_TIMEFRAMES: z.string().default(''),
 
-      /**
-       * Max closed buckets per market/timeframe per tick.
-       * NO DEFAULT. Blank / unset / non-integer → null; enabled + markets
-       * refuse `trade.candle_jobs_limit_unset`. Never invent 500. Owner may set 500.
-       */
+      /** Max closed buckets per market/timeframe per tick.
+       * NO DEFAULT trade.candle_jobs_limit_unset */
       TRADE_CANDLE_JOBS_LIMIT: z.string().default('').transform(parseOwnerIntegerEnv),
 
-      /**
-       * Trailing-stop mark pump. Default OFF. Reads a mark from the market's own book and posts it to svc-matching,
-       * which walks that market's trailing stops. Never invents a market list, a tick rate or a mark.
-       */
+      /** Trailing-stop mark pump. Default OFF. Reads a mark from the market's own book and posts it to svc-matching, which walks that market's trailing stops. Never invents a market list, a tick rate or a mark. */
       TRADE_TRAILING_MARK_JOBS_ENABLED: z
         .union([z.boolean(), z.string()])
         .default(false)
         .transform((v) => (typeof v === 'boolean' ? v : ['1', 'true', 'on', 'yes'].includes(v.toLowerCase()))),
 
-      /**
-       * Tick interval in ms. NO DEFAULT. Blank / unset / non-integer → null; enabled + markets refuse
-       * `trade.trailing_mark_jobs_interval_unset`. Never invent a tick rate.
-       */
+      /** Tick interval in ms. NO DEFAULT. Blank / unset / non-integer → null; enabled + markets refuse `trade.trailing_mark_jobs_interval_unset`. Never invent a tick rate. */
       TRADE_TRAILING_MARK_JOBS_INTERVAL_MS: z.string().default('').transform(parseOwnerIntegerEnv),
 
       TRADE_TRAILING_MARK_JOBS_MARKET_IDS: z.string().default(''),
 
-      /**
-       * Fee tier snapshot check interval in ms (fee-tier-jobs.ts). NO DEFAULT: blank → the job is not scheduled, no
-       * snapshot runs and every tier stays where the last one left it. The snapshot time itself is the owner's, in
-       * the fee schedule's `tierProgram`.
-       */
+      /** Fee tier snapshot check interval in ms (fee-tier-jobs.ts). NO DEFAULT: blank → the job is not scheduled, no snapshot runs and every tier stays where the last one left it. The snapshot time itself is the owner's, in the fee schedule's `tierProgram`. */
       TRADE_FEE_TIER_JOBS_INTERVAL_MS: z.string().default('').transform(parseOwnerIntegerEnv),
 
-      /**
-       * Owner value (RC-cex-spot-05; J-cex-spot-15 #10): how often book snapshots are captured for downloadable
-       * historical datasets, in ms. NO DEFAULT: blank refuses `trade.history_book_interval_unset` and builds no book
-       * snapshot dataset.
-       */
+      /** Owner value (RC-cex-spot-05; J-cex-spot-15 #10): how often book snapshots are captured for downloadable historical datasets, in ms. NO DEFAULT: blank refuses `trade.history_book_interval_unset` and builds no book snapshot dataset. */
       TRADE_HISTORY_BOOK_INTERVAL_MS: z.string().default('').transform(parseOwnerIntegerEnv),
 
       TRADE_HISTORY_JOBS_INTERVAL_MS: z.string().default('').transform(parseOwnerIntegerEnv),
 
-      /**
-       * The key VIP application proof files are encrypted with (spot/vip-applications.ts): 32 bytes as base64 or 64 hex
-       * characters. NO DEFAULT: blank or malformed → every application refuses `vip.proof_key_unset`; no key is improvised.
-       */
+      /** The key VIP application proof files are encrypted with (spot/vip-applications.ts): 32 bytes as base64 or 64 hex characters. NO DEFAULT: blank or malformed → every application refuses `vip.proof_key_unset`; no key is improvised. */
       TRADE_VIP_PROOF_KEY: z.string().default(''),
 
       TRADE_RECONCILE_JOBS_ENABLED: z
@@ -610,26 +424,14 @@ const schema = serviceEnvSchema
 
       TRADE_HOLD_UNKNOWN_TAKER_MAX_AGE_MS: z.coerce.number().int().min(1_000).max(600_000).default(30_000),
 
-      /**
-       * OTC RFQ desk law (trade.otc / D-S-02). JSON or empty.
-       *
-       * Empty (default) = unpublished → refuse-closed. Never invent spread bps,
-       * min stake, or principal-vs-maker — DIRECTION §8 owner-only.
-       * Published shape: {"published":true,"spreadBps":N,"minStake":"…","counterparty":"platform"|"maker","quoteTtlMs":30000,"maxMidAgeSeconds":N}
-       * maxMidAgeSeconds is required when published — never invent mid freshness.
-       */
+      /** OTC RFQ desk law (trade.otc / D-S-02). JSON or empty.
+       * NO DEFAULT */
       TRADE_OTC_DESK_LAW: z.string().default(''),
       TRADE_OTC_MAKER_DIRECTORY: z.string().default(''),
 
       TRADE_OTC_MIDS: z.string().default(''),
 
-      /**
-       * When true, OTC quotes source mid from the same public venue adapter as
-       * TRADE_VENUE_MARK_VENUE. Default OFF. With TRADE_VENUE_MARK_STREAM also
-       * on, uses the same MaintainedBook port as futures marks / MM (desynced
-       * → null). Never invents if venue down / unmapped / empty book. Boot
-       * TRADE_OTC_MIDS is not mixed in when this is on.
-       */
+      /** When true, OTC quotes source mid from the same public venue adapter as TRADE_VENUE_MARK_VENUE. Default OFF. With TRADE_VENUE_MARK_STREAM also on, uses the same MaintainedBook port as futures marks / MM (desynced → null). Never invents if venue down / unmapped / empty book. Boot TRADE_OTC_MIDS is not mixed in when this is on. */
       TRADE_OTC_MID_FROM_VENUE: z
         .union([z.boolean(), z.string()])
         .default(false)
@@ -638,53 +440,24 @@ const schema = serviceEnvSchema
       TRADE_OTC_VENUE_SYMBOLS: z.string().default(''),
       TRADE_OTC_CONVERT_BOUNDS: z.string().default(''),
 
-      /**
-       * Copy fee-share law (trade.copy / D-S-03 / D26-P0-02). JSON or empty.
-       *
-       * Empty (default) = unpublished → refuse-closed. Never invent
-       * leader_share_bps / caps / decay — DIRECTION §8 owner-only.
-       * Published shape: {"published":true,"leaderShareBps":N,"earningsCapPerFollower":"…",
-       * "decayRoundTrips":N,"decayShareBps":N}
-       */
+      /** Copy fee-share law (trade.copy / D-S-03 / D26-P0-02). JSON or empty.
+       * NO DEFAULT */
       TRADE_COPY_FEE_SHARE_LAW: z.string().default(''),
 
-      /**
-       * Copy jurisdiction allowlist (trade.copy / D-S-03 / D26-P0-15).
-       *
-       * Empty (default) = unpublished → follow refuses. Never invent a second
-       * list in callers (adr/2026-08-15-copy-jurisdiction-refuse-closed.md).
-       * Counsel has not supplied a served-region list; `.env.example` and
-       * compose therefore remain blank.
-       * Published shape: {"published":true,"allowedRegions":["…"]}
-       * Published empty array = serve none (still fail closed).
-       */
+      /** Copy jurisdiction allowlist (trade.copy / D-S-03 / D26-P0-15).
+       * NO DEFAULT */
       TRADE_COPY_JURISDICTION_LAW: z.string().default(''),
 
-      /**
-       * Verification level a follower needs to copy (CB-copy-03): basic, full or institutional.
-       *
-       * Empty (default) = unset → every Start copying refuses `trade.copy_tier_unset`.
-       * Owner and compliance content. Never invent a level.
-       */
+      /** Verification level a follower needs to copy (CB-copy-03): basic, full or institutional.
+       * NO DEFAULT trade.copy_tier_unset */
       TRADE_COPY_MIN_TIER: z.string().default(''),
 
-      /**
-       * How long, in whole seconds (0 to one year), a rejected lead applicant waits from the decision before applying
-       * again (CB-copy-12, J-copy-bots-otc-10 #4).
-       *
-       * Empty (default) = unset → every new application after a rejection refuses `trade.copy_lead_reapply_wait_unset`.
-       * Owner value. Never invent a wait; blank never means no wait.
-       */
+      /** How long, in whole seconds (0 to one year), a rejected lead applicant waits from the decision before applying again (CB-copy-12, J-copy-bots-otc-10 #4).
+       * NO DEFAULT trade.copy_lead_reapply_wait_unset */
       TRADE_COPY_LEAD_REAPPLY_WAIT_SECONDS: z.string().default(''),
 
-      /**
-       * The least USDC a lead applicant's own venue account must hold, as the venue reports it, in a decimal string
-       * (CB-copy-12, J-copy-bots-otc-04 #1). Read from the account the person's own wallet signed for through the
-       * user-venue door; INTAFACED holds none of it.
-       *
-       * Empty (default) = unset → every application to lead refuses `trade.copy_lead_balance_threshold_unset`.
-       * Owner value. Never invent a threshold; blank never means zero.
-       */
+      /** The least USDC a lead applicant's own venue account must hold, as the venue reports it, in a decimal string (CB-copy-12, J-copy-bots-otc-04 #1). Read from the account the person's own wallet signed for through the user-venue door; INTAFACED holds none of it.
+       * NO DEFAULT trade.copy_lead_balance_threshold_unset */
       TRADE_COPY_LEAD_MIN_VENUE_USDC: z.string().default(''),
 
       TRADE_COPY_LEAD_MISSION_MIN_USDC: z.string().default(''),
@@ -693,11 +466,8 @@ const schema = serviceEnvSchema
 
       TRADE_COPY_LEAD_PAIR_HOLDING_LIMITS: z.string().default(''),
 
-      /**
-       * The smallest most-in-total a follow may have, in the quote asset (CB-copy-06, J-copy-bots-otc-02 #2).
-       *
-       * Empty (default) = unset → every Start copying refuses `trade.copy_min_not_set`. Owner value. Never invent one.
-       */
+      /** The smallest most-in-total a follow may have, in the quote asset (CB-copy-06, J-copy-bots-otc-02 #2).
+       * NO DEFAULT */
       TRADE_COPY_MIN_INVESTMENT: z.string().default(''),
 
       TRADE_COPY_DAY_START_UTC_OFFSET_MINUTES: z.string().default(''),
@@ -706,10 +476,7 @@ const schema = serviceEnvSchema
 
       TRADE_SIGNAL_WEBHOOK_DAYS: z.string().default(''),
 
-      /**
-       * How often the limit-convert sweep prices each waiting limit convert (J-cex-spot-11 #8). Blank (default): no
-       * sweep runs, and placing a limit convert refuses `trade.convert_limit_unset`; nothing is ever held unwatched.
-       */
+      /** How often the limit-convert sweep prices each waiting limit convert (J-cex-spot-11 #8). Blank (default): no sweep runs, and placing a limit convert refuses `trade.convert_limit_unset`; nothing is ever held unwatched. */
       TRADE_CONVERT_LIMIT_SWEEP_INTERVAL_MS: z
         .string()
         .default('')
@@ -722,71 +489,32 @@ const schema = serviceEnvSchema
 
       TRADE_COPY_MIRROR_SWEEP_INTERVAL_MS: z.coerce.number().int().min(250).max(60_000).default(2_000),
 
-      /**
-       * Copy lead-page metric definitions (CB-copy-02). JSON or empty.
-       *
-       * Empty (default) = unpublished → every metric on a lead page reads
-       * "Not set by the platform". Never invent what a metric means.
-       * Published shape: {"published":true,"version":"…","definitions":{"publishedReturn":"…","maximumDrawdown":"…"}}
-       * Keys: publishedReturn, maximumDrawdown, winRate, sharpeRatio. The text is owner content.
-       */
+      /** Copy lead-page metric definitions (CB-copy-02). JSON or empty.
+       * NO DEFAULT */
       TRADE_COPY_METRIC_DEFINITIONS: z.string().default(''),
 
-      /**
-       * Spot maker/taker fee/rebate schedule (PTX-M21). JSON or empty.
-       *
-       * Empty (default) = unpublished → preview and place/fill refuse.
-       * Never invent bps. Magnitudes are owner-only. Listing row 10/20 is not
-       * a schedule.
-       * Published shape: {"published":true,"version":"…","makerBps":"10","takerBps":"20"}
-       * Bps are decimal strings of integer 0..9999 — never a JSON number.
-       */
+      /** Spot maker/taker fee/rebate schedule (PTX-M21). JSON or empty.
+       * NO DEFAULT */
       TRADE_FEE_SCHEDULE: z.string().default(''),
 
-      /**
-       * The API hosts the developer portal publishes (developer-portal-rest.ts). JSON or empty, for example
-       * {"rest":{"production":"api.example.test","sandbox":"…"},"fix":{"production":"fix.example.test:9878"}}.
-       *
-       * NO DEFAULT. Empty → GET /developer-portal/hosts refuses trade.developer_hosts_unset and every host reads
-       * "host not set". A host left out reads "host not set" on its own. Malformed refuses boot. Never invent a host.
-       */
+      /** The API hosts the developer portal publishes (developer-portal-rest.ts). JSON or empty, for example {"rest":{"production":"api.example.test","sandbox":"…"},"fix":{"production":"fix.example.test:9878"}}.
+       * NO DEFAULT trade.developer_hosts_unset */
       TRADE_DEVELOPER_HOSTS: z.string().default(''),
 
-      /**
-       * The stream endpoint hosts the WebSocket developer page publishes (developer-portal-rest.ts, J-developer-09 #1):
-       * JSON or empty, {"public":{"primary":"stream.example.test","failover":"…"},"private":{…},"business":{…}}.
-       *
-       * NO DEFAULT. Empty → GET /developer-portal/stream-hosts refuses trade.developer_stream_hosts_unset and every host
-       * reads "host not set". A host left out reads "host not set" on its own. Malformed refuses boot. Never invent a host.
-       */
+      /** The stream endpoint hosts the WebSocket developer page publishes (developer-portal-rest.ts, J-developer-09 #1):
+       * NO DEFAULT trade.developer_stream_hosts_unset */
       TRADE_DEVELOPER_STREAM_HOSTS: z.string().default(''),
 
-      /**
-       * The market data terms per product the developer portal publishes (developer-portal-rest.ts). JSON or empty:
-       * {"ticker":{"entitlement":"…","redistribution":"…","retention":"…","privacy":"…","commercial":"…"},…}.
-       *
-       * NO DEFAULT. Empty → GET /developer-portal/data-terms refuses trade.developer_data_terms_unset and every term
-       * reads "not set". A product left out reads "not set". Malformed refuses boot. The text is owner content.
-       */
+      /** The market data terms per product the developer portal publishes (developer-portal-rest.ts). JSON or empty:
+       * NO DEFAULT trade.developer_data_terms_unset */
       TRADE_DEVELOPER_DATA_TERMS: z.string().default(''),
 
-      /**
-       * The rule for the regional hosts the developer portal states under its base-address table (developer-portal-rest.ts):
-       * plain text, who may use a regional host and when.
-       *
-       * NO DEFAULT. Empty → GET /developer-portal/regional-rule refuses trade.developer_regional_rule_unset and the page says
-       * the rule waits for the owner. Longer than 1000 characters refuses boot. The text is owner content.
-       */
+      /** The rule for the regional hosts the developer portal states under its base-address table (developer-portal-rest.ts):
+       * NO DEFAULT trade.developer_regional_rule_unset */
       TRADE_DEVELOPER_REGIONAL_RULE: z.string().default(''),
 
-      /**
-       * The bot policy the developer portal publishes (developer-portal-rest.ts; J-cex-spot-15 #3): plain text, what
-       * automated trading through the API the platform permits and on what terms.
-       *
-       * NO DEFAULT. Empty → GET /developer-portal/bot-policy refuses trade.developer_bot_policy_unset and the page reads
-       * "Bot policy: not yet published"; nothing claims a bot is permitted. Longer than 4000 characters refuses boot.
-       * The text is owner content.
-       */
+      /** The bot policy the developer portal publishes (developer-portal-rest.ts; J-cex-spot-15 #3): plain text, what automated trading through the API the platform permits and on what terms.
+       * NO DEFAULT trade.developer_bot_policy_unset */
       TRADE_DEVELOPER_BOT_POLICY: z.string().default(''),
 
       TOKEN_URL: z.string().url().default('http://localhost:4003'),

@@ -7,7 +7,7 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-
 const DEFAULT_TIMEOUT_MS = 5_000;
 const MIN_SERVICE_SECRET_LENGTH = 32;
 const SERVICE_SECRET_ENV = 'INTERNAL_SERVICE_SECRET';
-export const MATCHING_SERVICE_NAME = 'svc-execution';
+const MATCHING_SERVICE_NAME = 'svc-execution';
 
 export type OmsMatchingS2s = { readonly signer: ServiceSigner; readonly mode: ServiceAuthMode };
 

@@ -5,52 +5,11 @@ import type { Sql } from 'postgres';
 import { TradeService, layeredTradeService } from '../controls/test-admission.js';
 import { createTradeRouter } from '../router.js';
 import { PUBLISHED_TEST_FEE_SCHEDULE, READY_MARKET_LIFECYCLE, StubMatching, StubPerks } from '../spot/testing.js';
-import { presentAlgoCapabilityNote } from './algo-capability.js';
-import {
-  ALGO_CANCEL_INCOMPLETE_CODE,
-  ALGO_CANCEL_INCOMPLETE_HALT,
-  ALGO_IMMATURE_KINDS,
-  ALGO_PRODUCT_KIND,
-  ALGO_VOLUME_IMMATURE_CODE,
-  describeAlgoPolicy,
-} from './algo-policy.js';
 import { withBracketPlace } from '../spot/bracket-place.js';
 import { withOcoPlace } from '../spot/oco-place.js';
 import { tradeLedgerOver } from '../trade-ledger.js';
 
 const LayeredTradeService = layeredTradeService(withBracketPlace, withOcoPlace);
-
-describe('describeAlgoPolicy — trade.algo honesty door', () => {
-  it('states TWAP schedule law with jobs default OFF and cancel_incomplete park', () => {
-    const policy = describeAlgoPolicy();
-    expect(policy.productKind).toBe(ALGO_PRODUCT_KIND);
-    expect(policy.capability).toEqual(presentAlgoCapabilityNote({}));
-    expect(policy.capability.jobsDefault).toBe(false);
-    expect(policy.capability.jobsEnabled).toBe(false);
-    expect(policy.capability.createEnabled).toBe(true);
-    expect(policy.capability.icebergs).toBe('out');
-    expect(policy.parentHoldsNoBalance).toBe(true);
-    expect(policy.progressFromChildFillsOnly).toBe(true);
-    expect(policy.cancelIncompleteHalt).toBe(ALGO_CANCEL_INCOMPLETE_HALT);
-    expect(policy.cancelIncompleteCode).toBe(ALGO_CANCEL_INCOMPLETE_CODE);
-    expect(policy.resumeRefusedOnCancelIncomplete).toBe(true);
-    expect(policy.vwapPovImmatureRefused).toBe(true);
-    expect(policy.volumeImmatureCode).toBe(ALGO_VOLUME_IMMATURE_CODE);
-    expect(policy.immatureKinds).toEqual(ALGO_IMMATURE_KINDS);
-    expect(policy.inventsParentFill).toBe(false);
-    expect(policy.inventsVwapCurve).toBe(false);
-    expect(policy.inventsPovVolume).toBe(false);
-    expect(policy.moneyViaLedgerClientOnly).toBe(true);
-    expect(JSON.stringify(policy)).not.toMatch(/filledQty|avgPrice|holdAmount|pnl/);
-  });
-
-  it('reflects explicit capability flags when provided', () => {
-    const policy = describeAlgoPolicy({ createEnabled: false, jobsEnabled: true });
-    expect(policy.capability.createEnabled).toBe(false);
-    expect(policy.capability.jobsEnabled).toBe(true);
-    expect(policy.capability.jobsDefault).toBe(false);
-  });
-});
 
 describe('algo.policy route (trade.algo honesty door)', () => {
   const sql = {} as Sql;

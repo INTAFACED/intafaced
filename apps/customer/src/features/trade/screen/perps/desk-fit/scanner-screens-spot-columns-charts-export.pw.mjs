@@ -21,9 +21,6 @@ for (const [width, height] of [
     await scan.getByRole('button', { name: 'Add filter', exact: true }).click();
     const form = page.getByRole('form', { name: 'Screen filters' });
     await form.getByRole('combobox', { name: 'Market kind' }).selectOption({ label: 'Spot' });
-    // The form opens above the Scan title on a phone and re-places itself, side and all, when the page scrolls; a click's own
-    // scroll to reach Apply could move Apply between its press and release. A key acts on the focused key wherever
-    // it sits.
     await form.getByRole('button', { name: 'Apply', exact: true }).press('Enter');
     await expect(scan).toHaveAttribute('data-kind', 'spot');
     const table = scan.getByRole('grid', { name: 'Screener results' });

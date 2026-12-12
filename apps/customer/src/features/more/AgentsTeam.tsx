@@ -1,4 +1,3 @@
-// volt-room: /agents/team
 import { BANK_BUSINESS_LIST } from '@intafaced/contracts/bank-business-procedures';
 import { Children, cloneElement, isValidElement, useRef, useState, type FormEvent, type ReactElement, type ReactNode } from 'react';
 import { AGENTS_TEAM_ROLES, type AgentsTeamRole, type AgentsTeamView } from '@intafaced/contracts/agents-team';

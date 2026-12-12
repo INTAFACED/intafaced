@@ -1,4 +1,3 @@
-// volt-room: /uc/assets
 import { useId, type ReactNode } from 'react';
 import { EmptyState } from '@intafaced/ui/lit';
 import { RecordListTemplate } from '@intafaced/ui/lit/templates';

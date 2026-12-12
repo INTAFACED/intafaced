@@ -6,7 +6,7 @@ import { pathToFileURL } from 'node:url';
 import { parseSync } from 'oxc-parser';
 import { BASELINE, KEEPERS, compare, findingsOf, runKnip } from './dead-code.mjs';
 import { casesKept, titleMatches } from './test-diff-guard.mjs';
-import { renamesOf } from './test-catches.mjs';
+import { isFixSubject, renamesOf } from './test-catches.mjs';
 
 const JOURNEY = /\.pw\.mjs$|(^|\/)tests\/real-app\//;
 export const snappable = (f) => !f.startsWith('tooling/') && !JOURNEY.test(f);
@@ -244,7 +244,14 @@ export function cited(files, grep, gone, tracked = [], read = () => '') {
 }
 
 const TEST_ROOTS = new Set(['it', 'test', 'describe', 'suite']);
-const JOURNEY_STEP = /\bJ-[a-z0-9-]+ #\d+/;
+const JOURNEY_NAMED = /\bJ-[a-z][a-z0-9]*(?:-[a-z0-9]+)*-\d+\b/;
+const CITES_ISSUE = /#\d{4,}\b/;
+const TITLE = /\b(?:describe|suite|it|test)(?:\.\w+)*\(\s*(['"`])((?:(?!\1)[^\n])*)\1/g;
+
+export function namesInTitles(src) {
+  return [...src.matchAll(TITLE)].some((m) => JOURNEY_NAMED.test(m[2]) || CITES_ISSUE.test(m[2]));
+}
+const SAYS_RED = /\bRED before\b|\bwent red\b|\bregression (?:test|case)\b|\b\d{11}\b/i;
 
 function testCall(stmt) {
   if (stmt.type !== 'ExpressionStatement' || stmt.expression.type !== 'CallExpression') return null;
@@ -271,7 +278,7 @@ function testCall(stmt) {
   return { kind: callee.name === 'describe' || callee.name === 'suite' ? 'describe' : 'test', title, dynamic, fn };
 }
 
-export function cutCases(file, src, keep) {
+export function cutCases(file, src, keep, free = false) {
   const want = new Set(keep);
   const program = parse(file, src);
   const edits = [];
@@ -314,7 +321,13 @@ export function cutCases(file, src, keep) {
           want.has(t.title) ||
           (t.dynamic &&
             [...want].some((w) => titleMatches([...path, t.title].join(' > '), w) || titleMatches(t.title, w.split(' > ').pop()))));
-      const stays = t.title === null || t.dynamic || JOURNEY_STEP.test(name) || wanted;
+      const stays =
+        t.title === null ||
+        (t.dynamic && !free) ||
+        JOURNEY_NAMED.test(name) ||
+        CITES_ISSUE.test(name) ||
+        SAYS_RED.test(src.slice(st.start, st.end)) ||
+        wanted;
       if (wanted) matched++;
       if (stays) {
         left++;
@@ -327,7 +340,7 @@ export function cutCases(file, src, keep) {
     return { tests, left };
   };
   visit(program.body, []);
-  if (!matched || !kept) return { src: null, removed: 0, kept };
+  if ((!matched && !free) || !kept) return { src: null, removed: 0, kept };
   let out = apply(src, edits);
   const names = parse(file, out).body.flatMap((s) => (s.type.startsWith('Export') ? [] : declared(s)));
   out = prune(file, prune(file, out, names), []);
@@ -417,16 +430,12 @@ export function emptied(tests, tracked) {
   return [...pkgs].filter((p) => p.includes('/')).sort();
 }
 
-const PURGE = /delete \d+ tests|test files? that caught no bug|90-day rule|Theo's rule|test purge/i;
-const FIX = /^(fix|revert)\b|\bregress|\bbug\b/i;
-const TAG_FIX = /^[A-Z][A-Z0-9-]{2,}:/;
-
 export function bugEvidence(text, subjects, runMin) {
   const run = [...text.matchAll(/\b\d{11}\b/g)].map(Number).find((n) => n >= runMin);
   if (run) return `names run ${run}`;
   const red = /\bRED before\b|\bwent red\b|\bregression (?:test|case)\b/i.exec(text);
   if (red) return `reads "${red[0]}"`;
-  const fix = subjects.find((s) => !PURGE.test(s) && (FIX.test(s) || TAG_FIX.test(s)));
+  const fix = subjects.find(isFixSubject);
   return fix ? `touched by "${fix.slice(0, 90)}"` : null;
 }
 
@@ -568,6 +577,19 @@ function main() {
       ]).stdout,
     ),
   );
+  const held = new Map();
+  for (const f of listed) {
+    const before = readFileSync(f, 'utf8');
+    if (before.includes('\0') || !(JOURNEY_NAMED.test(before) || CITES_ISSUE.test(before))) continue;
+    let r;
+    try {
+      r = cutCases(f, before, [], true);
+    } catch {
+      r = { src: before, removed: 0, kept: 1 };
+    }
+    if (r.src && r.kept) held.set(f, r);
+    else if (namesInTitles(before)) held.set(f, { src: before, removed: 0, kept: 1 });
+  }
   const keepFor = (namers, quiet) => {
     const named = new Set(namedTests(listed, namers, (f) => readFileSync(f, 'utf8')));
     if (!quiet && named.size) console.log(`named by path in a kept file, kept: ${named.size} test file(s)`);
@@ -602,7 +624,7 @@ function main() {
     );
     const dead = deadAfter(
       root,
-      listed.filter((f) => !named.has(f) && !shown.has(f)),
+      listed.filter((f) => !named.has(f) && !shown.has(f) && !held.has(f)),
       baselineNow(root),
     );
     const next = new Set([...deadNamers].filter((f) => dead.has(f)));
@@ -612,10 +634,23 @@ function main() {
   }
   const { named, shown } = keepFor(naming.filter((f) => !deadNamers.has(f)));
   if (at('--evidence-out')) writeFileSync(at('--evidence-out'), [...shown].map(([f, w]) => `${f}\t${w}\n`).join(''));
-  const gone = listed.filter((f) => !named.has(f) && !shown.has(f));
+  const gone = listed.filter((f) => !named.has(f) && !shown.has(f) && !held.has(f));
   for (let i = 0; i < gone.length; i += 200) git(['rm', '-q', '--', ...gone.slice(i, i + 200)]);
   console.log(`deleted ${gone.length} test file(s)`);
   const touched = new Set();
+  let heldCases = 0;
+  let heldFiles = 0;
+  for (const [f, r] of held) {
+    if (named.has(f) || shown.has(f)) continue;
+    heldFiles++;
+    if (!r.removed) continue;
+    writeFileSync(f, r.src);
+    git(['add', '--', f]);
+    touched.add(f);
+    heldCases += r.removed;
+  }
+  if (heldFiles)
+    console.log(`a case names a journey or cites an issue, cut to those cases: ${heldFiles} test file(s), ${heldCases} case(s) gone`);
   if (casesMode) {
     let cases = 0;
     for (const f of list) {

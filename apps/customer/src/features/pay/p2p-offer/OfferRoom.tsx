@@ -1,5 +1,3 @@
-// volt-room: /uc/ad/create
-// volt-room: /uc/ad/update
 import { FlowTemplate } from '@intafaced/ui/lit/templates';
 import { usePreferences } from '../../../shared/preferences';
 import { useResource } from '../../../shared/resource';

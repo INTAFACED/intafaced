@@ -30,11 +30,7 @@ fn opt_text<'v>(v: &'v Value, key: &str) -> Option<&'v str> {
 }
 
 fn int_of(v: &Value, key: &str) -> Option<i64> {
-    #[allow(
-        clippy::cast_possible_truncation,
-        reason = "the schema held it to a whole number"
-    )]
-    v.get(key).as_number().map(|n| n as i64)
+    v.get(key).as_whole()
 }
 
 fn amount_of(s: &str) -> Result<Amount, Refusal> {

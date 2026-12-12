@@ -3,10 +3,6 @@ import { test } from 'node:test';
 import fc from 'fast-check';
 import { postgresProcessMatches } from './local-test-state.mjs';
 
-// The stack's own Postgres is checked against postmaster.pid's start time (whole seconds) and ps's lstart. On WSL ps
-// reads that start 1 to 2 s off, so a time allowance alone refuses the stack's own database at random. The kernel's
-// birth mark (/proc/<pid>/stat field 22) moves with neither clock: when the stack holds the mark for this PID, the
-// skew must not matter, and a different mark (a reused PID) must be refused however close the clocks read.
 const pgdata = fc
   .array(fc.stringMatching(/^[a-z0-9._-]{1,12}$/), { minLength: 1, maxLength: 4 })
   .map((parts) => `/home/${parts.join('/')}/data/postgres`);

@@ -1,5 +1,3 @@
-// volt-room: /pay/activity
-// volt-room: portal:activity
 import { Fragment, type ReactNode } from 'react';
 import { Button, Field } from '@intafaced/ui/lit';
 import { useSession } from '../../../../session';

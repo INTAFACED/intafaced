@@ -1,14 +1,17 @@
 import { useState } from 'react';
-import { Download } from 'lucide-react';
-import { Button, Field } from '@intafaced/ui/lit';
-import { SelectField } from '@intafaced/ui/lit/templates';
+import { ChooseField, Door, Fields, Icon, Key, PLine, TextField } from '@intafaced/ui/app';
 import { refusalCopy } from './deps';
 import { moneyCopy } from './copy';
 import { decodeBase64, lastFullMonth, monthIsOver, monthRange, saveFile, shortFingerprint } from './statement-model';
 import { useSession } from '../../session';
 import { statementCentreCopy } from '../statement-centre-copy';
-import { LinkLine } from '../link-line';
+import { betaDropsLink } from '../../../app/beta-links';
 import { BANK_STATEMENTS_EXPORT } from '@intafaced/contracts/bank-statements-procedures';
+
+const FORMATS = [
+  { value: 'pdf', label: 'PDF' },
+  { value: 'csv', label: 'CSV' },
+] as const;
 
 type Outcome = { kind: 'done'; filename: string; rows: number; fingerprint: string } | { kind: 'error'; words: string } | null;
 
@@ -58,39 +61,45 @@ export function StatementPanel() {
 
   return (
     <form
-      className="lt-stack"
+      className="app-actstatement"
       aria-label={t('Statement')}
       onSubmit={(event) => {
         event.preventDefault();
         void download();
       }}
     >
-      <h2 className="lt-heading">{t('Statement')}</h2>
-      <p className="lt-hint">{t('Statement hint')}</p>
-      <LinkLine className="lt-hint" href="/bank/statements" label={centre.t('activityLink')} hint={centre.t('activityLinkHint')} />
-      <div className="lt-toolbar">
-        <Field
-          type="month"
-          label={t('Statement month')}
-          value={month}
-          max={lastFullMonth(new Date())}
-          onChange={(event) => setMonth(event.target.value)}
-        />
-        <SelectField
-          label={t('Statement format')}
-          value={format}
-          options={[
-            { value: 'pdf', label: 'PDF' },
-            { value: 'csv', label: 'CSV' },
-          ]}
-          onChange={(value) => setFormat(value as 'pdf' | 'csv')}
-        />
-        <Button type="submit" tone="secondary" disabled={busy || problem !== null}>
-          <Download size={16} aria-hidden="true" />
-          {t('Download statement')}
-        </Button>
+      <PLine top ruled>
+        <b>{t('Statement')}</b> {t('Statement hint')}
+      </PLine>
+      {betaDropsLink('/bank/statements') ? null : (
+        <PLine>
+          <Door href="/bank/statements">{centre.t('activityLink')}</Door> {centre.t('activityLinkHint')}
+        </PLine>
+      )}
+      <div className="app-actpad">
+        <Fields two>
+          <TextField
+            label={t('Statement month')}
+            type="month"
+            value={month}
+            max={lastFullMonth(new Date())}
+            onChange={(event) => setMonth(event.target.value)}
+          />
+          <ChooseField
+            label={t('Statement format')}
+            value={format}
+            options={FORMATS}
+            onChange={(value) => setFormat(value as 'pdf' | 'csv')}
+          />
+        </Fields>
       </div>
-      <p className="lt-hint" role="status" aria-live="polite">
+      <div className="app-panelkeys">
+        <Key variant="line" type="submit" aria-disabled={busy || problem !== null || undefined}>
+          <Icon name="deposit" small />
+          {t('Download statement')}
+        </Key>
+      </div>
+      <p className="app-pline app-pline--top" role="status" aria-live="polite">
         {problem ??
           (busy
             ? t('Statement preparing')

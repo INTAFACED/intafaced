@@ -1,24 +1,14 @@
 #!/usr/bin/env node
-// The CI reviewer on a Claude API key (project-state#4724; a copy of project-state's .github/workflows/pr-review/api-review.mjs
-// that also takes the look gate's stream input, --input-format and --output-format stream-json): the subscription plans' monthly API credit pays only for the raw
-// Messages API (`claude -p` and the Agent SDK answered "Credit balance is too low" on it, 11 Dec 2026, #4716), so this
-// runs the same review as the pinned CLI's `-p` call: the model and effort, the brief on stdin, Read, Grep and Glob over
-// the --add-dir folders alone with the CLI's denies (.git, .env files, /proc, $RUNNER_TEMP), the turn and budget caps,
-// and the answer in the --json-schema. It writes the CLI's `--output-format json` result line, so the step reads it
-// unchanged. No tool runs or writes anything. The key is ANTHROPIC_API_KEY in this process's environment; it is never
-// printed. Node built-ins only.
 import { lstatSync, readdirSync, readFileSync, realpathSync, statSync } from 'node:fs';
 import { request } from 'node:https';
 import { basename, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
-// Per million tokens (project-state tooling/board/cost.mjs PRICE): a 5-minute cache write, as the CLI is told to use.
 const PRICE = { 'claude-opus-5-5': { input: 4, write5m: 5, read: 0.2, output: 20 } };
 const MAX_LINES = 2000;
 const MAX_LINE = 2000;
 const MAX_OUT = 30000;
 const MAX_FILE = 1 << 20;
-// ripgrep's names for the common types, as the CLI's Grep reads `type`.
 const TYPES = {
   js: ['js', 'mjs', 'cjs', 'jsx'],
   ts: ['ts', 'tsx', 'mts', 'cts'],
@@ -54,7 +44,6 @@ export function parseArgs(argv) {
   return o;
 }
 
-/** A glob (`*`, `**`, `?`, `{a,b}`) as a regular expression over a path with / separators. */
 export function globRe(glob) {
   let re = '';
   for (let i = 0; i < glob.length; i++) {
@@ -67,8 +56,7 @@ export function globRe(glob) {
       } else re += '.*';
     } else if (c === '*') re += '[^/]*';
     else if (c === '?') re += '[^/]';
-    else if (c === '{' && glob.indexOf('}', i) < 0)
-      re += '\\{'; // unclosed: a literal brace
+    else if (c === '{' && glob.indexOf('}', i) < 0) re += '\\{';
     else if (c === '{') {
       const end = glob.indexOf('}', i);
       re +=
@@ -85,7 +73,6 @@ export function globRe(glob) {
   return new RegExp('^' + re + '$');
 }
 
-/** The folders the tools may read, and the CLI's denies; a path is checked after its symlinks resolve. */
 export function confine(addDirs, runnerTemp) {
   const roots = addDirs.map((d) => realpathSync(d));
   const temp = runnerTemp
@@ -193,7 +180,7 @@ export function tools(check) {
     const before = a['-B'] ?? ctx;
     const after = a['-A'] ?? ctx;
     const out = [];
-    const head = a.head_limit > 0 ? a.head_limit : a.head_limit === 0 ? Infinity : 250; // 0: no limit, as the CLI's Grep
+    const head = a.head_limit > 0 ? a.head_limit : a.head_limit === 0 ? Infinity : 250;
     for (const f of files(a.path ?? check.root, a.glob)) {
       if (a.type && !(TYPES[a.type] ?? [a.type]).some((x) => f.endsWith('.' + x))) continue;
       const t = text(f);
@@ -260,7 +247,6 @@ export const TOOL_DEFS = [
   },
 ];
 
-/** One request; an overload, a rate limit, a server error or a dropped connection is asked again twice, 20 s and 60 s on. */
 async function post(body, key, base, waits = [20000, 60000]) {
   for (let i = 0; ; i++) {
     let r;
@@ -300,7 +286,6 @@ function once(body, key, base) {
   });
 }
 
-/** The input: the prompt as text, or the stream input's user message lines (ci-review.mjs streamInput), their blocks, pictures among them, as they are. */
 export function readInput(raw, stream) {
   if (!stream) return raw;
   return raw
@@ -343,7 +328,6 @@ export async function review(o, input, { key, base, runnerTemp, send = post }) {
   while (true) {
     if (turns >= o.maxTurns) return result('error_max_turns', { result: 'Reached the maximum number of turns (' + o.maxTurns + ')' });
     turns++;
-    // One cache point, on the newest message: each call reads the one before it.
     for (const m of messages) for (const b of m.content) delete b.cache_control;
     messages.at(-1).content.at(-1).cache_control = { type: 'ephemeral' };
     const { status, json } = await send(

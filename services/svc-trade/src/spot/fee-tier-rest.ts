@@ -24,7 +24,7 @@ const ACCOUNT_FEE_TIER_PATH = '/api/v1/account/fee-tier';
 
 const FEE_TIER_PASS_ROWS = 10;
 
-export function tierRates(
+function tierRates(
   schedule: OwnerFeeSchedule,
   tierIds: readonly string[],
 ): Array<{ tierId: string; makerBps: number; takerBps: number; takerMultiplier: string | null }> | null {

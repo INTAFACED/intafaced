@@ -140,23 +140,26 @@ export function useDeskLayout(userId: string | null) {
   const remove = useCallback((id: string) => changeSaved((value) => deleteLayout(value, id, new Date())), [changeSaved]);
   const restore = useCallback((id: string) => changeSaved((value) => restoreLayout(value, id)), [changeSaved]);
 
-  return {
-    layout,
-    recovered,
-    arranging,
-    setArranging,
-    choosePreset,
-    reset,
-    swap,
-    resize,
-    saved,
-    note,
-    saveDesk,
-    openLayout,
-    copy,
-    remove,
-    restore,
-  };
+  return useMemo(
+    () => ({
+      layout,
+      recovered,
+      arranging,
+      setArranging,
+      choosePreset,
+      reset,
+      swap,
+      resize,
+      saved,
+      note,
+      saveDesk,
+      openLayout,
+      copy,
+      remove,
+      restore,
+    }),
+    [layout, recovered, arranging, choosePreset, reset, swap, resize, saved, note, saveDesk, openLayout, copy, remove, restore],
+  );
 }
 
 export type DeskLayoutState = ReturnType<typeof useDeskLayout>;

@@ -22,8 +22,7 @@ import { AboutPage } from './AboutPage';
 import { AppPage } from './AppPage';
 import { PartnerPage } from './PartnerPage';
 import { LabPage } from './LabPage';
-import { OfficialChannelsRoom } from './help/OfficialChannelsRoom';
-import { MulePolicyRoom } from './help/MulePolicyRoom';
+import { helpPart } from './help/help-part';
 import { FeesPage } from './FeesPage';
 import { MyTierPage } from './MyTierPage';
 import { RulebookRoom } from './rulebook/RulebookRoom';
@@ -120,12 +119,8 @@ export function PublicRoutes({
           <AuthForm register={false} />
         ) : path === '/invite' ? (
           <Invitation />
-        ) : path === '/help/official-channels' ? (
-          <OfficialChannelsRoom />
-        ) : path === '/help/mule-policy' ? (
-          <MulePolicyRoom />
         ) : path === '/help' || path === '/helpdetail' ? (
-          <Help />
+          <Help at={path === '/help' ? helpPart(search) : undefined} />
         ) : library ? (
           <HelpLibraryRoom at={library} />
         ) : path === '/findPwd' ? (
@@ -135,7 +130,7 @@ export function PublicRoutes({
         ) : path === '/about-us' ? (
           <AboutPage />
         ) : path === '/developers' || path.startsWith('/developers/') ? (
-          <DevelopersRoutes path={path} />
+          <DevelopersRoutes path={path} search={search} />
         ) : path === '/status' ? (
           <StatusRoom at={statusPart(search)} />
         ) : path === '/support/guest/verify' ? (

@@ -28,12 +28,8 @@ fn text<'a>(v: &'a Value, key: &str) -> &'a str {
     v.get(key).as_str().unwrap_or("")
 }
 
-#[allow(
-    clippy::cast_possible_truncation,
-    reason = "the input check bounds it to a small whole number"
-)]
 fn whole(v: &Value, key: &str) -> i64 {
-    v.get(key).as_number().map_or(0, |n| n as i64)
+    v.get(key).as_whole().unwrap_or(0)
 }
 
 fn flag(v: &Value, key: &str) -> bool {

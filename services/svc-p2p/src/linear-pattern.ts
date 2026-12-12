@@ -10,7 +10,7 @@ export class PatternError extends Error {
   }
 }
 
-export const MAX_NFA_STATES = 2_000;
+const MAX_NFA_STATES = 2_000;
 
 const MAX_REPEAT = 1_000;
 

@@ -1,4 +1,3 @@
-// volt-room: /campaigns/drops
 import { useState } from 'react';
 import { type DropReward, type DropView, type TgeNetwork, type TgeView } from '@intafaced/contracts/campaigns-drops';
 import { useApi } from '../session';

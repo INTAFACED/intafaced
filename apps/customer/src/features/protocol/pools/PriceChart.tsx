@@ -2,7 +2,7 @@ import { Candles, type Candle } from '@intafaced/ui/lit/templates';
 import type { PoolCandle } from './pools-api';
 import type { PoolsTranslate } from './copy';
 
-export function poolCandles(candles: readonly PoolCandle[], when: (date: Date) => string, t: PoolsTranslate): Candle[] {
+function poolCandles(candles: readonly PoolCandle[], when: (date: Date) => string, t: PoolsTranslate): Candle[] {
   return candles.map((c) => ({
     key: String(c.start),
     at: c.start,
@@ -35,7 +35,7 @@ function extreme(values: readonly string[], pick: 'min' | 'max'): string {
   });
 }
 
-export function compareDecimal(a: string, b: string): number {
+function compareDecimal(a: string, b: string): number {
   const [ai = '0', af = ''] = a.split('.');
   const [bi = '0', bf = ''] = b.split('.');
   const width = Math.max(af.length, bf.length);

@@ -43,7 +43,7 @@ export function sameAmount(a: string, b: string): boolean {
   return parseAmount(a) === parseAmount(b);
 }
 
-export function dayStart(day: string): Date | null {
+function dayStart(day: string): Date | null {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) return null;
   const at = new Date(`${day}T00:00:00.000Z`);
   return Number.isNaN(at.getTime()) || at.toISOString().slice(0, 10) !== day ? null : at;

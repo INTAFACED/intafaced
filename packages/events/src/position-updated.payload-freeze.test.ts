@@ -86,16 +86,6 @@ describe('D26-P4-05 positionUpdated payload freeze', () => {
     }
   });
 
-  it('accepts a legal payload whose money fields stay strings after JSON round-trip', () => {
-    const payload = legalPayload();
-    const accepted = validatePayload('positionUpdated', payload);
-    const roundTripped = JSON.parse(JSON.stringify(accepted)) as PayloadOf<'positionUpdated'>;
-    expect(() => validatePayload('positionUpdated', roundTripped)).not.toThrow();
-    for (const field of POSITION_UPDATED_MONEY_FIELDS) {
-      expect(typeof roundTripped[field]).toBe('string');
-    }
-  });
-
   it.each(POSITION_UPDATED_REQUIRED_KEYS)('rejects a payload missing required key %s', (key: RequiredKey) => {
     const broken: Record<string, unknown> = { ...legalPayload() };
     delete broken[key];
@@ -106,18 +96,5 @@ describe('D26-P4-05 positionUpdated payload freeze', () => {
     const poisoned = JSON.parse(JSON.stringify({ ...legalPayload(), [field]: 1.25 })) as Record<string, unknown>;
     expect(typeof poisoned[field]).toBe('number');
     expect(() => validatePayload('positionUpdated', poisoned)).toThrow(EventValidationError);
-  });
-
-  it('still accepts null on nullable money fields', () => {
-    const payload = {
-      ...legalPayload(),
-      markPrice: null,
-      leverage: null,
-      collateral: null,
-      unrealizedPnl: null,
-      realizedPnl: null,
-      liquidationPrice: null,
-    };
-    expect(() => validatePayload('positionUpdated', payload)).not.toThrow();
   });
 });

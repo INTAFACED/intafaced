@@ -1,4 +1,3 @@
-// volt-room: /bank/spaces
 import { useState } from 'react';
 import { Button } from '@intafaced/ui/lit';
 import { OverviewTemplate, Table } from '@intafaced/ui/lit/templates';

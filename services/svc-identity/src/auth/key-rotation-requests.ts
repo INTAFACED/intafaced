@@ -27,7 +27,7 @@ export class RotationRequestError extends Error {
 
 export type RotationRequest = { requestId: string; keyId: string; overlapSeconds: number; createdAt: string };
 
-export async function requestRotation(
+async function requestRotation(
   sql: Sql,
   input: { userId: string; keyId: string; overlapSeconds: number },
   now: Date = new Date(),
@@ -56,7 +56,7 @@ export async function requestRotation(
   return { requestId: row.id, keyId: row.key_id, overlapSeconds: row.overlap_seconds, createdAt: row.created_at.toISOString() };
 }
 
-export async function approveByKey(sql: Sql, input: { userId: string; keyId: string; requestId: string }): Promise<never> {
+async function approveByKey(sql: Sql, input: { userId: string; keyId: string; requestId: string }): Promise<never> {
   const [row] = await sql<Array<{ key_id: string }>>`
     SELECT key_id FROM api_key_rotation_requests WHERE id = ${input.requestId} AND user_id = ${input.userId} AND status = 'waiting'
   `;

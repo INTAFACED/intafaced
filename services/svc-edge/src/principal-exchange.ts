@@ -76,7 +76,7 @@ const HOP_BY_HOP_HEADERS: ReadonlySet<string> = new Set([
   'x-real-ip',
 ]);
 
-export function requestOrigin(headers: Record<string, string | string[] | undefined>): string | null {
+function requestOrigin(headers: Record<string, string | string[] | undefined>): string | null {
   const raw = headers.origin ?? headers.Origin;
   const value = Array.isArray(raw) ? raw[0] : raw;
   if (typeof value !== 'string') return null;
@@ -392,7 +392,7 @@ export async function exchangePrincipal(
   };
 }
 
-export function apiVersionDefaultFromExchange(data: unknown): ApiVersion | null {
+function apiVersionDefaultFromExchange(data: unknown): ApiVersion | null {
   if (!data || typeof data !== 'object' || !('apiVersionDefault' in data)) return null;
   return parseApiVersion(data.apiVersionDefault);
 }

@@ -1,4 +1,3 @@
-// volt-room: /agents/:agentId
 import { CatalogueTemplate } from '@intafaced/ui/lit/templates';
 import { OwnAgentPage, useOwnAgentTitle } from './own-agent';
 
