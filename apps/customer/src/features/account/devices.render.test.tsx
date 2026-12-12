@@ -48,12 +48,10 @@ afterEach(() => {
   host.remove();
 });
 
-const kitCss = readFileSync(join(process.cwd(), '../../packages/ui/src/lit/components/components.css'), 'utf8');
-const ruleBody = (selector: string) => {
-  const escaped = selector.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  return new RegExp(`(?:^|\\n)${escaped}\\s*\\{([^}]*)\\}`).exec(kitCss)?.[1] ?? '';
-};
-const px = (body: string, property: string) => new RegExp(`(?:^|[;\\s])${property}:\\s*([^;]+);`).exec(body)?.[1]?.trim() ?? '';
+const sharedCss = readFileSync(join(process.cwd(), '../../packages/ui/src/app/components/parts-shared.css'), 'utf8');
+const accountCss = readFileSync(join(process.cwd(), '../../packages/ui/src/app/components/parts-account.css'), 'utf8');
+const ruleBody = (text: string, selector: string) =>
+  new RegExp(`(?:^|\\n)${selector.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\s*\\{([^}]*)\\}`).exec(text)?.[1] ?? '';
 
 describe('Your devices', () => {
   it('#13679: "Show more" lines its words up with the section text, its press area unchanged', async () => {
@@ -62,12 +60,9 @@ describe('Your devices', () => {
     await settleUntil(() => !!host.querySelector('button[aria-expanded]'));
     const more = host.querySelector<HTMLButtonElement>('button[aria-expanded]');
     expect(more?.textContent).toBe('Show more (2 idle for over a day)');
-    expect(more?.dataset.tone).toBe('quiet');
-    expect(more?.dataset.size).toBe('md');
-    expect(more?.hasAttribute('data-flush')).toBe(true);
-    expect(px(ruleBody('.lit-button'), 'padding')).toBe('0 14px');
-    expect(ruleBody('.lit-button[data-flush]').trim()).toBe('margin-inline-start: -14px;');
-    expect(px(ruleBody(".lit-button[data-size='sm']"), 'padding-inline')).toBe('12px');
-    expect(ruleBody(".lit-button[data-size='sm'][data-flush]").trim()).toBe('margin-inline-start: -12px;');
+    expect(more?.className).toContain('app-key--quiet');
+    expect(more?.parentElement?.tagName).toBe('SECTION');
+    expect(ruleBody(sharedCss, '.app-key--quiet')).toContain('padding: 0 var(--app-sp-3);');
+    expect(ruleBody(accountCss, '.app-safe section > .app-key--quiet').trim()).toBe('margin-inline-start: calc(var(--app-sp-3) * -1);');
   });
 });

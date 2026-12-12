@@ -9,6 +9,7 @@ import { utcMinuteOf } from './clock.mjs';
 import { PASSKEY_ORIGIN, addPasskey, virtualAuthenticator } from './identity-factors.mjs';
 import { privateKeyToAccount } from 'viem/accounts';
 import { installTestWallet, testWalletKey } from './test-wallet.mjs';
+import { openSecurity } from './security-room.mjs';
 
 // J-more-catalogue-09, in the running app (docs/roadmap/journeys.json): read a governance proposal and cast my vote. One
 // test per step, titled "J-more-catalogue-09 #<n>", run in order. No value moves: staking is TEST IFC funded through the
@@ -625,6 +626,7 @@ test(`${J} #7 Casts a vote on an approval, weighted or ranked ballot: A ballot w
   await addPasskey(page);
   // Adding a first passkey ends the account's other sessions, so the test signs in again for its own reads.
   client = await api(who);
+  await openSecurity(page, 'methods');
   const methods = page.getByTestId('security__signin-methods');
   const walletsRow = methods.getByRole('listitem', { name: 'Wallets', exact: true });
   await walletsRow.getByRole('button', { name: 'Link a wallet' }).click();

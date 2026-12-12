@@ -25,11 +25,23 @@ export function PLine({ children, top = false, ruled = false }: { children: Reac
   return <p className={cls}>{children}</p>;
 }
 
-export function PanelLink({ children, href, onPress }: { children: ReactNode; href?: string; onPress?: () => void }) {
+export function PanelLink({
+  children,
+  href,
+  onPress,
+  bare = false,
+  disabled,
+}: {
+  children: ReactNode;
+  href?: string;
+  onPress?: () => void;
+  bare?: boolean;
+  disabled?: boolean;
+}) {
   const inside = (
     <>
       {children}
-      <Icon name="chev" small />
+      {!bare && <Icon name="chev" small />}
     </>
   );
   return href ? (
@@ -37,7 +49,7 @@ export function PanelLink({ children, href, onPress }: { children: ReactNode; hr
       {inside}
     </a>
   ) : (
-    <button type="button" className="app-link" onClick={onPress}>
+    <button type="button" className="app-link" disabled={disabled} onClick={onPress}>
       {inside}
     </button>
   );

@@ -43,7 +43,8 @@ import {
   passkeys,
   perks,
   rank,
-  sessions,
+  securityRoom,
+  settled,
 } from '../../src/features/account/screen/account.fixtures.mjs';
 
 /** Rooms a signed-in person never sees as themselves (they redirect or sign in), so they render signed out. */
@@ -81,7 +82,28 @@ export const TRPC = {
   'identity:rank.perks': () => perks(),
   'identity:subAccounts.list': () => [],
   'identity:me': () => ({ userId: owner, handle: 'test_friend' }),
-  'identity:listSessions': ({ userId = owner } = {}) => ({ ...sessions(), userId }),
+  // Security: the person's own sign-in, devices, recovery and log, and who on the staff looked.
+  ...Object.fromEntries(
+    [
+      'factorStatus',
+      'signinMethods',
+      'listPasskeys',
+      'listSessions',
+      'totpManage.status',
+      'trustedDevices.list',
+      'deviceKey.view',
+      'profile.antiPhishing.get',
+      'recovery.keys.list',
+      'securityLock.read',
+      'sessionSettings',
+      'securityLog',
+      'mfaReset.status',
+      'account.compromised.mine',
+      'auth.selfFreezeStatus',
+    ].map((call) => [`identity:${call}`, securityRoom[call] ?? settled[call]]),
+  ),
+  'trade:staffAccess.mine': () => ({ rows: [] }),
+  'protocol:pqAccount.status': () => ({ available: true, account: null }),
   'identity:apiKeys.list': () => apiKeys(),
   'identity:developerKeys.list': () => developerKeys(),
   'identity:developerKeys.calls': (input) => developerKeyCalls(input),

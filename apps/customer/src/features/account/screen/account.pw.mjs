@@ -2,20 +2,7 @@ import { test, expect } from '@playwright/test';
 import { mkdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import {
-  apiKeys,
-  attempts,
-  failure,
-  settled,
-  kyc,
-  kycRecord,
-  noSessions,
-  passkeys,
-  perks,
-  rank,
-  recentSessions,
-  trpc,
-} from './account.fixtures.mjs';
+import { apiKeys, attempts, failure, settled, kyc, kycRecord, passkeys, perks, rank, recentSessions, trpc } from './account.fixtures.mjs';
 
 const shots = process.env.ACCOUNT_SHOTS ?? join(tmpdir(), 'intafaced-account-shots');
 mkdirSync(shots, { recursive: true });
@@ -102,7 +89,7 @@ test('layout c on the settings pages: docked panel with header bar, 13.75rem rai
 }) => {
   const errors = watch(page);
   await mock(page);
-  await open(page, '/uc/safe');
+  await open(page, '/uc/trading-permissions');
   const frame = page.getByTestId('acct');
   expect(await frame.getAttribute('data-layout')).toBe(null);
   const unit = await rem(page);
@@ -133,15 +120,15 @@ test('layout c on the settings pages: docked panel with header bar, 13.75rem rai
     '/verification',
     '/view',
   ]);
-  await expect(page.getByRole('heading', { level: 1, name: 'Security' })).toBeVisible();
-  await expect(page.getByTestId('acct-nav').locator('a[aria-current="page"]')).toHaveText('Security');
+  await expect(page.getByRole('heading', { level: 1, name: 'Trading permissions' })).toBeVisible();
+  await expect(page.getByTestId('acct-nav').locator('a[aria-current="page"]')).toHaveText('Trading permissions');
   await links.nth(4).click();
   await expect(page.getByRole('heading', { level: 1, name: 'Settings' })).toBeVisible();
   await expect(page.getByTestId('acct-nav'), 'a page in the app system has no settings frame, project-state decision PR #4818').toHaveCount(
     0,
   );
   expect(await noOverflow(page)).toBe(true);
-  await open(page, '/uc/safe');
+  await open(page, '/uc/trading-permissions');
   await links.nth(0).click();
   await expect(page.getByRole('heading', { level: 1, name: 'Account' })).toBeVisible();
   await expect(page.getByTestId('acct-nav').getByRole('link', { name: 'Trading permissions', exact: true })).toHaveAttribute(
@@ -149,7 +136,7 @@ test('layout c on the settings pages: docked panel with header bar, 13.75rem rai
     '/uc/trading-permissions',
   );
   for (const variant of ['a', 'b']) {
-    await open(page, `/uc/safe?look=${variant}`);
+    await open(page, `/uc/trading-permissions?look=${variant}`);
     expect(await frame.getAttribute('data-layout')).toBe(null);
     expect(Math.round((await rail.boundingBox()).width)).toBe(Math.round(13.75 * unit));
     expect(await links.evaluateAll((nodes) => nodes.map((node) => node.getAttribute('href')))).toEqual([
@@ -161,7 +148,7 @@ test('layout c on the settings pages: docked panel with header bar, 13.75rem rai
     ]);
   }
   await page.setViewportSize({ width: 390, height: 844 });
-  await open(page, '/uc/safe?look=a');
+  await open(page, '/uc/trading-permissions?look=a');
   await expect(title).toBeVisible();
   const [phoneTitle, phoneRail, phoneBody] = [await title.boundingBox(), await rail.boundingBox(), await body.boundingBox()];
   expect(phoneRail.y).toBeGreaterThanOrEqual(phoneTitle.y + phoneTitle.height - 1);
@@ -280,32 +267,40 @@ test('account hub: a failed security read shows one designed refusal in its pane
   await snap(page, 'account-hub-security-failed');
 });
 
-test('security: passkeys visible, sessions with Sign out, Sign out everywhere, no empty two-factor status line', async ({ page }) => {
+const panel = (page, title) => page.locator('section').filter({ has: page.getByRole('heading', { level: 2, name: title, exact: true }) });
+
+test('security: passkeys and devices on the page, their sign-outs and removal one tap away, no raw id', async ({ page }) => {
   const errors = watch(page);
   await mock(page);
   await open(page, '/uc/safe');
-  const keys = page.getByRole('region', { name: 'Passkeys', exact: true });
-  await expect(keys.getByRole('button', { name: 'Add passkey', exact: true })).toBeVisible();
+  const methods = panel(page, 'Sign-in methods');
+  await expect(methods.getByRole('button', { name: 'Passkeys', exact: true })).toBeVisible();
+  await expect(methods.getByRole('button', { name: 'Add passkey', exact: true })).toBeVisible();
+  await expect(methods.getByRole('button', { name: 'An authenticator app', exact: true })).toBeVisible();
+  const devices = panel(page, 'Your devices');
+  await expect(devices).toContainText('2 signed in');
+  await expect(devices.getByRole('button', { name: 'Sign out everywhere', exact: true })).toBeVisible();
+  expect(await pageWords(page)).not.toMatch(forbidden);
+  expect(await pageWords(page)).not.toMatch(/11111111|22222222/);
+  await shootBoth(page, 'security-loaded');
+  const sheet = page.getByRole('dialog');
+  await methods.getByRole('button', { name: 'Passkeys', exact: true }).click();
+  const keys = sheet.getByRole('region', { name: 'Passkeys', exact: true });
   await expect(keys).toContainText('Added');
   await expect(keys.getByRole('button', { name: /^Remove passkey / })).toHaveCount(1);
-  const seats = page.getByRole('region', { name: 'Where you’re signed in', exact: true });
-  await expect(seats.getByRole('button', { name: /^Sign out the session last active / })).toHaveCount(2);
-  await expect(page.getByRole('button', { name: 'Sign out everywhere', exact: true })).toBeVisible();
-  await expect(page.getByRole('region', { name: 'Authenticator app', exact: true })).toBeVisible();
-  await expect(page.getByTestId('acct')).not.toContainText('Status is not available here');
-  expect(await pageWords(page)).not.toMatch(forbidden);
-  const visibleIds = await page
-    .locator('[data-testid="identity-sessions__ref"], [data-testid="security__rows"] [data-testid="security__ref"]')
+  const visibleIds = await keys
+    .locator('[data-testid="security__rows"] [data-testid="security__ref"]')
     .evaluateAll((nodes) => nodes.filter((node) => node.getBoundingClientRect().width > 2).length);
   expect(visibleIds).toBe(0);
+  await sheet.getByRole('button', { name: 'Close dialog', exact: true }).click();
+  await devices.getByRole('listitem').getByRole('button').first().click();
+  const seats = sheet.getByRole('region', { name: 'Where you’re signed in', exact: true });
+  const signOut = seats.getByRole('button', { name: /^Sign out the session last active / });
+  await expect(signOut).toHaveCount(2);
   expect(await seats.innerText()).not.toMatch(/11111111|22222222/);
-  await shootBoth(page, 'security-loaded');
-  await seats
-    .getByRole('button', { name: /^Sign out the session last active / })
-    .first()
-    .click();
-  await expect(page.getByRole('dialog')).toContainText('Sign out this session?');
-  await page.getByRole('dialog').getByRole('button', { name: 'Sign out this session' }).waitFor();
+  await signOut.first().click();
+  await expect(sheet.last()).toContainText('Sign out this session?');
+  await sheet.last().getByRole('button', { name: 'Sign out this session', exact: true }).waitFor();
   await snap(page, 'security-dialog');
   expect(errors).toEqual([]);
 });
@@ -314,33 +309,37 @@ test('security: empty and error states', async ({ page }) => {
   const errors = watch(page);
   await mock(page, {
     'webauthn.list': () => [],
-    listSessions: () => noSessions(),
+    listPasskeys: () => ({ ...settled.listPasskeys(), passkeys: [] }),
     'apiKeys.list': () => [],
   });
   await open(page, '/uc/safe');
-  const keys = page.getByRole('region', { name: 'Passkeys', exact: true });
-  await expect(keys).toContainText('No passkeys yet');
-  await expect(keys.getByRole('button', { name: 'Add passkey', exact: true })).toBeVisible();
-  await expect(page.getByTestId('identity-sessions')).toContainText('No active sessions');
+  const methods = panel(page, 'Sign-in methods');
+  await expect(methods.getByRole('listitem').filter({ hasText: 'Passkeys' })).toContainText('None yet');
+  await expect(methods.getByRole('button', { name: 'Add passkey', exact: true })).toBeVisible();
+  await expect(panel(page, 'Security log')).toContainText('Nothing has happened on this account yet.');
   await shootBoth(page, 'security-empty');
+  await methods.getByRole('button', { name: 'Passkeys', exact: true }).click();
+  await expect(page.getByRole('dialog').getByRole('region', { name: 'Passkeys', exact: true })).toContainText('No passkeys yet');
   const failed = await page.context().newPage();
-  await mock(failed, { 'webauthn.list': 'refuse', listSessions: 'refuse' });
+  await mock(failed, { listPasskeys: 'refuse', listSessions: 'refuse' });
   await failed.goto('/uc/safe');
   await failed.getByTestId('acct').waitFor();
-  await expect(
-    failed.getByRole('region', { name: 'Passkeys', exact: true }).getByRole('button', { name: /try again|retry/i }),
-  ).toBeVisible();
+  await expect(panel(failed, 'Sign-in methods').getByRole('button', { name: 'Try again', exact: true })).toBeVisible();
+  await expect(failed.getByRole('alert').filter({ hasText: 'We couldn’t read your devices' })).toBeVisible();
   await shootBoth(failed, 'security-error');
   expect(errors).toEqual([]);
 });
 
 test('security: loading state', async ({ page }) => {
-  const api = await mock(page, { 'webauthn.list': null, listSessions: null });
+  const api = await mock(page, { listPasskeys: null, listSessions: null });
   await open(page, '/uc/safe');
-  await expect(page.getByRole('region', { name: 'Passkeys', exact: true })).toBeVisible();
+  const methods = panel(page, 'Sign-in methods');
+  await expect(methods.getByRole('status')).toBeVisible();
+  await expect(panel(page, 'Your devices').getByRole('status')).toBeVisible();
   await shootBoth(page, 'security-loading');
   await api.release();
-  await expect(page.getByRole('region', { name: 'Passkeys', exact: true })).toContainText('Added');
+  await expect(methods.getByRole('button', { name: 'Passkeys', exact: true })).toBeVisible();
+  await expect(panel(page, 'Your devices')).toContainText('2 signed in');
 });
 
 for (const [tier, tag, status] of [
@@ -511,7 +510,7 @@ test('settings: the drawn screen, dark only, each choice saves to this device, n
 
 test('keyboard: Tab reaches the sub-nav links first and the focus ring shows', async ({ page }) => {
   await mock(page);
-  await open(page, '/uc/safe');
+  await open(page, '/uc/trading-permissions');
   await page.locator('[data-testid="harness-bar"] a').last().focus();
   await page.keyboard.press('Tab');
   const focused = await page.evaluate(() => ({

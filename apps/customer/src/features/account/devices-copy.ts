@@ -7,7 +7,6 @@ const messages = {
   unknownDevice: 'Unknown device',
   lastActive: 'Last active {time}',
   signedIn: 'Signed in {time}',
-  country: 'Country {country}',
   signOut: 'Sign out',
   signOutLabel: 'Sign out {device}',
   signOutOthers: 'Sign out all other devices',

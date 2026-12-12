@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { act } from 'react';
+import { act, type ReactNode } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -16,7 +16,6 @@ const { api, none } = vi.hoisted(() => ({
   },
 }));
 vi.mock('../session', () => ({ useSession: () => ({ userId: USER, api, clear: () => undefined }) }));
-vi.mock('./StaffAccess', () => ({ StaffAccessLink: none }));
 vi.mock('./IdentitySessions', () => ({ IdentitySessions: none }));
 vi.mock('./ApiKeyRecords', () => ({ ApiKeyRecords: none }));
 vi.mock('./ChangePassword', () => ({ ChangePassword: none }));
@@ -31,7 +30,16 @@ vi.mock('./SessionLimits', () => ({ SessionLimits: none }));
 vi.mock('./CloseAccount', () => ({ CloseAccount: none }));
 vi.mock('./FreezeAccount', () => ({ FreezeAccount: none }));
 vi.mock('./CompromiseDeviceReview', () => ({ CompromiseDeviceReview: none }));
-vi.mock('./CompromisedEntry', () => ({ CompromisedEntry: none }));
+vi.mock('./SecurityPanels', () => ({
+  SecurityLog: none,
+  SecurityPanels: (props: { onAddPasskey: () => void; onSignOutEverywhere: () => void; children?: ReactNode }) => (
+    <>
+      <button onClick={props.onAddPasskey}>Add passkey</button>
+      <button onClick={props.onSignOutEverywhere}>Sign out everywhere</button>
+      {props.children}
+    </>
+  ),
+}));
 vi.mock('./SecurityLock', () => ({ SecurityLock: none }));
 vi.mock('./MfaResetWaiting', () => ({ MfaResetWaiting: none }));
 vi.mock('./TrustedDevices', () => ({ TrustedDevices: none }));
@@ -89,7 +97,7 @@ describe('Security: a refused change (#13312)', () => {
 
 describe('Security: the Add passkey dialog (#13099)', () => {
   it('says what happens next and what to press, in plain words, and never shows the account id', async () => {
-    const add = button(host.querySelector('[data-testid="security__passkeys"]')!, 'Add passkey');
+    const add = button(host, 'Add passkey');
     expect(add).not.toBeNull();
     await act(async () => add!.click());
     const dialog = host.querySelector('dialog');

@@ -53,7 +53,7 @@ export type { SignResult } from './wallet/eip1193';
 export { createExplorerApi } from './explorer/explorer-api';
 export { exactUnits } from './tokens/format';
 export { networkLabel, roomStandingBlockers, type Slug } from './blockers';
-export { PostQuantumLink } from './post-quantum/PostQuantumLink';
+export { createPostQuantumApi, createPqMoneyApi } from './post-quantum/post-quantum-api';
 export { PostQuantumRoom } from './post-quantum/loaders';
 export { createVenueWalletApi } from './venue-wallet/venue-wallet-api';
 export { useVenueDepositRoute, VenueDepositPanel } from './venue-wallet/VenueDepositPanel';

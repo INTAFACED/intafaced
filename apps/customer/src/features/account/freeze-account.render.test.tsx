@@ -65,7 +65,7 @@ afterEach(() => {
 
 describe('Freeze your account: the confirmation', () => {
   it('shows "You froze this account" from the freeze answer and reads nothing more on the ended session', async () => {
-    expect(host.querySelector('h2')?.textContent).toBe('Freeze your account');
+    expect(host.querySelector('section')?.getAttribute('aria-label')).toBe('Freeze your account');
     const password = host.querySelector<HTMLInputElement>('input[name="freeze-password"]')!;
     password.value = 'TEST-password';
     await act(async () => host.querySelector('form')!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })));

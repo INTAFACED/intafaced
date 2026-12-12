@@ -4,6 +4,7 @@ import path from 'node:path';
 import { test, expect } from './journey.mjs';
 import { EDGE, ORIGIN, ROOT, mailedLines, signUpInBrowser, tool } from './stack.mjs';
 import { addAuthenticator, nextCode } from './identity-factors.mjs';
+import { openSecurity } from './security-room.mjs';
 
 // J-identity-03, in the running app (docs/roadmap/journeys.json): I forgot my password or my handle. One test per step,
 // titled "J-identity-03 #<n>". Every person is a TEST person on the local stack, signed up through the browser
@@ -359,6 +360,7 @@ test(`${J} #6 with an anti-phishing code set, the "your password was changed" ma
   // The person sets an anti-phishing code in Security, confirmed with an authenticator, as J-identity-04 #8 does.
   let { secret, step } = await addAuthenticator(own, totp);
   await own.goto('/uc/safe');
+  await openSecurity(own, 'phishing');
   const card = own.getByTestId('security__anti-phishing');
   const antiPhishing = `Owl${randomBytes(3).toString('hex')}`;
   await card.getByRole('button', { name: 'Set a code' }).click();

@@ -3,8 +3,7 @@ import { RECOVERY_LABEL_MAX, recoveryViewSchema, type RecoveryKeyChange, type Re
 import { useSession } from '../session';
 import type { ApiResult } from '../../shared/api';
 import { useResource } from '../../shared/resource';
-import { Button, Field, TextArea } from '@intafaced/ui/lit';
-import { Failure, Loading } from './kit-parts';
+import { Button, Failure, Field, Loading, TextArea } from './security-parts';
 import { stamp } from '../../shared/time';
 import { usePreferences } from '../../shared/preferences';
 import { recoveryKeysCopy as copy } from './recovery-keys-copy';
@@ -183,31 +182,30 @@ export function RecoveryKeys() {
       aria-label={t('title')}
       lang={languageFor('title')}
     >
-      <h2>{t('title')}</h2>
       <p>{t('body')}</p>
       <p>
         <strong>{t('promise')}</strong>
       </p>
       {current.keys.length === 0 ? (
-        <p className="lt-hint" role="status">
+        <p className="app-label app-t2" role="status">
           {t('noKeys')}
         </p>
       ) : current.ready && current.heir?.active && current.threshold ? (
-        <p className="lt-hint" role="status">
+        <p className="app-label app-t2" role="status">
           {t('ready', { threshold: current.threshold, count: current.activeKeys, heir: current.heir.handle })}
         </p>
       ) : (
-        <p className="lt-hint" role="status">
+        <p className="app-label app-t2" role="status">
           {t('notReady', { missing: missing.join(', ') })}
         </p>
       )}
       {note && (
-        <p className="lt-hint" role="status">
+        <p className="app-label app-t2" role="status">
           {note}
         </p>
       )}
       {problem && (
-        <p className="lt-hint" role="alert">
+        <p className="app-label app-t2" role="alert">
           {problem}
         </p>
       )}
@@ -217,7 +215,7 @@ export function RecoveryKeys() {
           <h3>{t('madeTitle', { label: shown.label })}</h3>
           <p>{t('madeBody')}</p>
           {shown.unsure && (
-            <p className="lt-hint" role="alert">
+            <p className="app-label app-t2" role="alert">
               {t('madeUnsure')}
             </p>
           )}
@@ -229,7 +227,7 @@ export function RecoveryKeys() {
             lang="zxx"
             data-security-sensitive="true"
           />
-          <div className="lt-actions">
+          <div className="app-safe__acts">
             <Button
               tone="secondary"
               onClick={() => saveFile(`intafaced-recovery-key-${shown.key.fingerprint.slice(0, 8)}.txt`, shown.key.text)}
@@ -264,7 +262,7 @@ export function RecoveryKeys() {
             disabled={busy}
             data-security-sensitive="true"
           />
-          <div className="lt-actions">
+          <div className="app-safe__acts">
             <Button tone="primary" type="submit" disabled={busy}>
               {busy ? t('working') : t('save')}
             </Button>
@@ -279,7 +277,7 @@ export function RecoveryKeys() {
       )}
 
       <h3>{t('heirTitle')}</h3>
-      <p className="lt-hint">
+      <p className="app-label app-t2">
         {current.heir && !current.heir.active
           ? t('heirGone', { heir: current.heir.handle })
           : current.heir && current.threshold
@@ -299,7 +297,7 @@ export function RecoveryKeys() {
           defaultValue={current.threshold ?? ''}
           hint={t('thresholdHint', { count: live.length })}
         />
-        <div className="lt-actions">
+        <div className="app-safe__acts">
           <Button type="submit" tone="secondary" disabled={busy}>
             {t('savePlan')}
           </Button>
@@ -313,12 +311,12 @@ export function RecoveryKeys() {
             <li key={key.id} data-testid="security__row" aria-label={key.label}>
               <div>
                 <strong>{key.label}</strong>{' '}
-                <span className="lt-hint">
+                <span className="app-label app-t2">
                   {key.revokedAt
                     ? t('keyRevoked', { time: stamp(key.revokedAt, timeZone) })
                     : t('keyAdded', { time: stamp(key.createdAt, timeZone) })}
                 </span>{' '}
-                <span className="lt-hint" lang="zxx">
+                <span className="app-label app-t2" lang="zxx">
                   {t('fingerprint', { fingerprint: shortFingerprint(key.fingerprint) })}
                 </span>
               </div>
@@ -348,15 +346,15 @@ export function RecoveryKeys() {
 
       <form aria-label={t('makeTitle')} noValidate onSubmit={(event) => void make(event)}>
         <h3>{t('makeTitle')}</h3>
-        <p className="lt-hint">{t('makeBody')}</p>
+        <p className="app-label app-t2">{t('makeBody')}</p>
         <Field label={t('labelField')} name="label" maxLength={RECOVERY_LABEL_MAX} autoComplete="off" disabled={busy || shown !== null} />
-        <div className="lt-actions">
+        <div className="app-safe__acts">
           <Button tone="primary" type="submit" disabled={busy || shown !== null}>
             {t('make')}
           </Button>
         </div>
       </form>
-      <div className="lt-actions">
+      <div className="app-safe__acts">
         <Button tone="secondary" onClick={() => (setView(null), reload())}>
           {t('refresh')}
         </Button>
