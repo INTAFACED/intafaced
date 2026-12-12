@@ -105,95 +105,6 @@
     align-items: center;
     margin-inline-start: auto;
   }
-  .tb-search {
-    position: relative;
-    display: flex;
-    align-items: center;
-    gap: var(--if-space-2);
-    padding: 0;
-    color: var(--lit-text-2);
-  }
-  .tb-search:focus-within {
-    outline: 2px solid var(--lit-text-1);
-    outline-offset: 2px;
-  }
-  .tb-search input {
-    flex: 1;
-    min-inline-size: 0;
-    block-size: 100%;
-    padding: 0;
-    background: none;
-    border: 0;
-    color: var(--lit-text-1);
-    font: inherit;
-    font-size: var(--lit-type-label-size);
-  }
-  .tb-search input:focus-visible {
-    outline: none;
-  }
-  .tb-search svg {
-    flex: none;
-  }
-  .tb-search kbd {
-    flex: none;
-    font: inherit;
-    font-size: var(--lit-type-micro-size);
-    line-height: var(--lit-type-micro-line);
-    color: var(--lit-text-3);
-  }
-  .tb-search-panel {
-    inset-block-start: calc(100% + var(--if-space-2));
-    inset-inline-end: 0;
-    inline-size: calc(var(--if-space-1) * 120);
-    max-block-size: min(70vh, calc(var(--if-space-1) * 130));
-    overflow-y: auto;
-  }
-  .tb-search-panel ul {
-    list-style: none;
-    margin: 0;
-    padding: 0;
-  }
-  .tb-group-title {
-    padding: var(--if-space-2) var(--if-space-3) var(--if-space-1);
-    font-size: var(--lit-type-micro-size);
-    line-height: var(--lit-type-micro-line);
-    color: var(--lit-text-2);
-  }
-  .tb-option {
-    display: flex;
-    align-items: baseline;
-    justify-content: space-between;
-    gap: var(--if-space-3);
-    padding: var(--if-space-2) var(--if-space-3);
-    border-radius: var(--if-space-2);
-    font-size: var(--lit-type-body-size);
-    line-height: var(--lit-type-body-line);
-    color: var(--lit-text-1);
-    cursor: pointer;
-  }
-  .tb-option[aria-selected='true'] {
-    background: var(--lit-solid-bg-raised);
-  }
-  .tb-option-main {
-    display: flex;
-    align-items: center;
-    gap: var(--if-space-2);
-    min-inline-size: 0;
-  }
-  .tb-option .tb-option-name {
-    text-align: start;
-  }
-  .tb-option small {
-    font-size: var(--lit-type-micro-size);
-    color: var(--lit-text-2);
-    text-align: end;
-  }
-  .tb-empty {
-    margin: 0;
-    padding: var(--if-space-4) var(--if-space-3);
-    font-size: var(--lit-type-body-size);
-    color: var(--lit-text-2);
-  }
   .tb-icon-button {
     position: relative;
     display: inline-grid;
@@ -370,11 +281,6 @@
       justify-content: center;
       gap: var(--if-space-0-5);
       text-decoration: none;
-    }
-    .tb-search-panel {
-      position: fixed;
-      inset-inline: var(--if-space-2);
-      inline-size: auto;
     }
   }
 }
@@ -708,13 +614,6 @@
   font-weight: 600;
 }
 
-/* The phone's search panel opens under the phone's bar (the kit's top-bar height). */
-@media (max-width: 50rem) {
-  :root .tb-search-panel {
-    inset-block-start: calc(var(--lit-topbar-h) + var(--if-banner-offset, 0rem));
-  }
-}
-
 /* The app system's bars stay on screen while a page scrolls, under the TEST banner: over the phone's tab bar (20), so
    their menus never fall behind it, and under a sheet's veil (40). They take the shell's own ground, glow and all. */
 :root .app-shell > :is(.app-topbar-l, .app-topbar-p) {
@@ -749,13 +648,18 @@
 :root .app-topbar-p .tb-search kbd {
   display: none;
 }
-:root .app-topbar-p:is(:has(.app-title), :has(.app-topbar__link)) .tb-search:not(:focus-within) input {
-  position: absolute;
-  inset: 0;
-  opacity: 0;
+/* The bar's field only opens the finder (TopSearch.tsx); the finder holds the one search box. */
+:root .tb-search-host {
+  display: contents;
 }
-:root .tb-search input::placeholder {
-  color: var(--app-text-3);
+:root .tb-search .app-search__words {
+  min-inline-size: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+:root .app-topbar-p:is(:has(.app-title), :has(.app-topbar__link)) .tb-search .app-search__words {
+  display: none;
 }
 
 /* The app system's bars (Shell.tsx, @intafaced/ui/app) hold the app's one search, TopSearch: a field on a laptop, the
