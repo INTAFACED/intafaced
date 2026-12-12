@@ -56,7 +56,7 @@ import { SourceActivity } from './SourceActivity';
 import { NO_FILTERS } from './activity-filter';
 import { WhereSide, type DepositsRead } from './WhereSide';
 import { useFocusStep } from '../../../shared/focus-step';
-import type { MoneyPart } from './money-part';
+import type { MoneyPart, MovePart } from './money-part';
 import { localeDateTime } from '@intafaced/i18n/display';
 import { AppFrame } from './activity-app';
 import { MoveMoneySheet, type MoveStart } from '../move/MoveMoneySheet';
@@ -65,18 +65,40 @@ const RECENT_LINES = 5;
 
 type T = ReturnType<typeof whereCopy.useCopy>['t'];
 
-export function WhereItSits({ status, onLeaveMove, at }: { status: VenueUp; onLeaveMove?: () => void; at?: MoneyPart }) {
+export function WhereItSits({
+  status,
+  onLeaveMove,
+  moveAt,
+  at,
+}: {
+  status: VenueUp;
+  onLeaveMove?: () => void;
+  moveAt?: MovePart;
+  at?: MoneyPart;
+}) {
   const chainId = status.chainId ?? APP_CHAIN_ID;
   return (
     <WalletProvider chainId={chainId} scope="assets">
       <AppFrame>
-        <Sources status={status} chainId={chainId} onLeaveMove={onLeaveMove} at={at} />
+        <Sources status={status} chainId={chainId} onLeaveMove={onLeaveMove} moveAt={moveAt} at={at} />
       </AppFrame>
     </WalletProvider>
   );
 }
 
-function Sources({ status, chainId, onLeaveMove, at }: { status: VenueUp; chainId: number; onLeaveMove?: () => void; at?: MoneyPart }) {
+function Sources({
+  status,
+  chainId,
+  onLeaveMove,
+  moveAt,
+  at,
+}: {
+  status: VenueUp;
+  chainId: number;
+  onLeaveMove?: () => void;
+  moveAt?: MovePart;
+  at?: MoneyPart;
+}) {
   const { t } = whereCopy.useCopy();
   const owner = useTradingAddress();
   const [withdrawOpen, setWithdrawOpen] = useState(() => new URLSearchParams(location.search).get('withdraw') === 'partner');
@@ -110,7 +132,7 @@ function Sources({ status, chainId, onLeaveMove, at }: { status: VenueUp; chainI
         <PartnerHolds />
         <PartnerSend />
       </Sheet>
-      {moving ? <MoveMoneySheet start={moving} onClose={closeMove} /> : null}
+      {moving ? <MoveMoneySheet start={moving} at={onLeaveMove ? moveAt : undefined} onClose={closeMove} /> : null}
     </div>
   );
 }

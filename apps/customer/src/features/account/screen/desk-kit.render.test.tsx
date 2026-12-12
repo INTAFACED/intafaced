@@ -62,7 +62,7 @@ describe('account, security, rewards, verification and order-record rooms sit on
   );
 
   it.each([
-    ['money', '/uc/assets'],
+    ['money', '/approveAddress'],
     ['more', '/uc/innovation/myorders'],
   ] as const)('the %s room %s draws with no old wrapper around it', async (area, path) => {
     act(() => root.render(<LegacyRoom area={area} path={path} />));

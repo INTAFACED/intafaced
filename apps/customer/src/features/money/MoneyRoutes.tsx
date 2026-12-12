@@ -15,7 +15,6 @@ import { WithdrawalApprovals } from './WithdrawalApprovals';
 import { WithdrawalAddresses } from './WithdrawalAddresses';
 import { ApproveAddress } from './ApproveAddress';
 import { Deposit } from './Deposit';
-import { SupportedAssets } from './SupportedAssets';
 import { pendingKey, pendingOutcomes, restorePendingOutcomes } from './pending-outcomes';
 import './money.css';
 import './bank-room.css';
@@ -106,7 +105,6 @@ function MoneyRooms({ path }: { path: string }) {
   const match = pathname.match(/^\/(?:portfolio|money\/asset)\/([^/]+)(\/repeat-buy)?$/);
   let content;
   if (pathname === '/uc/recharge') content = <Deposit />;
-  else if (pathname === '/uc/assets') content = <SupportedAssets />;
   else if (pathname === '/uc/withdraw/address')
     content = <WithdrawalAddresses key={`addresses:${revision}:${context.epoch}`} open={open} />;
   else if (pathname === '/approveAddress') content = <ApproveAddress search={new URL(context.href).search} />;
