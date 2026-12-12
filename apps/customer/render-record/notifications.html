@@ -89,41 +89,47 @@
 </div>
 </header>
 <main id="main" tabindex="-1" data-panels="tiles">
-<div data-testid="if-notify" class="nf-room">
-<div class="lt-room" data-template="record-list" data-state="ready" data-mode="simple">
-<header class="lt-title-row">
-<div>
-<h1 class="lt-title">Notifications</h1>
-</div>
+<div data-testid="if-notify" data-room="notifications" data-system="app" class="app-shell app-scope">
+<div class="app-grid">
+<header class="app-c12 app-pagehead">
+<h1 class="app-title">Notifications</h1>
+<p class="app-label app-t2">What happened to your account and your orders.</p>
 </header>
-<div class="lt-body">
-<div class="lt-toolbar">
-<section class="lt-region" data-region="filters">
-<nav class="lt-tabs" aria-label="Notifications sections" data-region="section-tabs">
-<a href="/notifications" class="lt-tab" aria-current="page">Inbox</a>
-<a href="/notifications?view=alerts" class="lt-tab">Price alerts</a>
-<a href="/notifications?view=settings" class="lt-tab">Preferences</a>
-<a href="/notifications?view=delivery" class="lt-tab">Delivery history</a>
+<nav class="app-c12" aria-label="Notifications sections">
+<div class="app-seg app-seg--inpage">
+<a href="/notifications" aria-current="page">Inbox</a>
+<a href="/notifications?view=alerts">Price alerts</a>
+<a href="/notifications?view=settings">Preferences</a>
+<a href="/notifications?view=delivery">Delivery history</a>
+</div>
 </nav>
+<div class="app-c12 app-stack app-stack--col">
+<section class="app-panel">
+<div class="app-panel__head">
+<h2 class="app-head">Inbox</h2>
+<button aria-disabled="true" type="button" class="app-key app-key--quiet">Mark all as read</button>
+</div>
+<div class="app-panel__tools">
+<div class="app-seg app-seg--n2 app-seg--inpage" role="tablist" aria-label="Notification filters">
+<button type="button" role="tab" aria-selected="true" tabindex="0">All</button>
+<button type="button" role="tab" aria-selected="false" tabindex="-1">Unread</button>
+</div>
+</div>
+<div data-testid="nf-card" role="region" aria-label="Your notifications">
+<div class="app-fail" role="alert">
+<span class="app-fail__lead" aria-hidden="true">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M12 3.2a8.8 8.8 0 1 1 0 17.6 8.8 8.8 0 0 1 0-17.6zM12 7.5v5.5M12 16v.5">
+</path>
+</svg>
+</span>
+<span class="app-fail__main">
+<span class="app-fail__name">Couldn’t load your notifications.</span>
+</span>
+<button type="button" class="app-key app-key--quiet">Try again</button>
+</div>
+</div>
 </section>
-</div>
-<div class="lt-grid">
-<section class="lt-region" data-region="list" aria-label="Records">
-<div class="lt-actions">
-<div class="lt-tabs" role="tablist" aria-label="Notification filters">
-<button type="button" role="tab" class="lt-tab" aria-selected="true" tabindex="0">All</button>
-<button type="button" role="tab" class="lt-tab" aria-selected="false" tabindex="-1">Unread</button>
-</div>
-<button disabled="" type="button" class="lit-button" data-slot="button" data-variant="ghost" data-tone="quiet" data-size="md">Mark all as read</button>
-</div>
-<section data-testid="nf-card" aria-label="Your notifications">
-<div class="lt-refusal" role="alert">
-<p class="lt-refusal-title">Couldn’t load your notifications.</p>
-<button type="button" class="lit-button" data-slot="button" data-variant="secondary" data-tone="secondary" data-size="md">Try again</button>
-</div>
-</section>
-</section>
-</div>
 </div>
 </div>
 </div>

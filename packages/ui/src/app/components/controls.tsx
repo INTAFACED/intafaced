@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import type { KeyboardEvent, ReactNode } from 'react';
 import { Icon } from './icon.js';
 
 export function Switch({
@@ -59,19 +59,28 @@ export function Seg<Id extends string>({
   onChoose,
   label,
   inPage = false,
+  onKeyDown,
 }: {
   options: readonly { id: Id; label: string }[];
   chosen: Id;
   onChoose: (id: Id) => void;
   label: string;
   inPage?: boolean;
+  onKeyDown?: (event: KeyboardEvent<HTMLElement>) => void;
 }) {
   const n = options.length;
   const cls = `app-seg${n === 2 ? ' app-seg--n2' : n === 3 ? ' app-seg--n3' : ''}${inPage ? ' app-seg--inpage' : ''}`;
   return (
-    <div className={cls} role="tablist" aria-label={label}>
+    <div className={cls} role="tablist" aria-label={label} onKeyDown={onKeyDown}>
       {options.map((o) => (
-        <button key={o.id} type="button" role="tab" aria-selected={o.id === chosen} onClick={() => onChoose(o.id)}>
+        <button
+          key={o.id}
+          type="button"
+          role="tab"
+          aria-selected={o.id === chosen}
+          tabIndex={onKeyDown ? (o.id === chosen ? 0 : -1) : undefined}
+          onClick={() => onChoose(o.id)}
+        >
           {o.label}
         </button>
       ))}
