@@ -65,8 +65,15 @@ export async function assertMayAddFactor(sql: Queryable, userId: string, actor: 
         Array<{ totp_secret: string | null; webauthn_creds: unknown }>
       >`SELECT totp_secret, webauthn_creds FROM users WHERE id = ${userId}`;
   if (!rows[0]) throw new AuthError('User not found', 'auth.not_found');
-  await assertNotSecurityLocked(sql, userId);
+  await assertFactorAddOpen(sql, userId);
   checkMayAddFactor(rows[0], actor);
+}
+
+// A self-freeze is lifted with a second factor, so no factor may be added while one holds (#15476).
+export async function assertFactorAddOpen(sql: Queryable, userId: string): Promise<void> {
+  await assertNotSecurityLocked(sql, userId);
+  const frozen = await sql`SELECT 1 FROM account_self_freezes WHERE user_id = ${userId} AND state = 'frozen'`;
+  if (frozen.length > 0) throw new AuthError('You froze this account', 'identity.account_frozen_self');
 }
 
 export function checkMayAddFactor(row: { totp_secret: string | null; webauthn_creds: unknown }, actor: FactorActor): void {
@@ -152,6 +159,11 @@ export function factorGateTrpcError(err: unknown): TRPCError | null {
     });
   }
   if (!(err instanceof AuthError)) return null;
-  if (err.code !== 'auth.mfa_required' && err.code !== 'auth.privileged_enrolment_requires_invite') return null;
+  if (
+    err.code !== 'auth.mfa_required' &&
+    err.code !== 'identity.account_frozen_self' &&
+    err.code !== 'auth.privileged_enrolment_requires_invite'
+  )
+    return null;
   return new TRPCError({ code: 'FORBIDDEN', message: userCopy(err.code), cause: err });
 }

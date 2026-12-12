@@ -3,7 +3,7 @@ import { ml_dsa44 } from '@noble/post-quantum/ml-dsa.js';
 import { describe, expect, it } from 'vitest';
 import { encodeCbor, type CborValue } from './cbor.js';
 import { beginEnrollPasskey, enrollPasskey, toRegistrationResponseJSON, type PasskeyCeremony } from './enroll-passkey.js';
-import { fakeSql, partial } from '@intafaced/service-kit/testing';
+import { partial } from '@intafaced/service-kit/testing';
 import { coseKeyFromMlDsa65, softMlDsaPasskey } from './soft-passkey.testkit.js';
 import { toAuthenticationResponseJSON, verifyPasskey, type VerifyPasskeyCeremony } from './verify-passkey.js';
 import {
@@ -91,7 +91,9 @@ describe('registration offers ML-DSA-65 first, ES256 as fallback (#12958)', () =
         return partial<Awaited<ReturnType<PasskeyCeremony['generate']>>>({ challenge: 'c' });
       },
     });
-    const sql = fakeSql<Parameters<typeof beginEnrollPasskey>[0]>([{ email: user.name, handle: user.displayName, webauthn_creds: [] }]);
+    const userRow = { email: user.name, handle: user.displayName, webauthn_creds: [] };
+    const sql = (async (strings: TemplateStringsArray) =>
+      strings.join('?').includes('account_self_freezes') ? [] : [userRow]) as unknown as Parameters<typeof beginEnrollPasskey>[0];
     await beginEnrollPasskey(sql, user.id, { rpId: config.rpID, origin: config.origin }, new ChallengeStore(), ceremony);
     expect(asked).toEqual([ML_DSA_65, ES256]);
   });
@@ -247,6 +249,7 @@ describe('the step-up passkey door with an ML-DSA-65 passkey (#12958)', () => {
       if (text.includes('UPDATE users') && text.includes('webauthn_creds')) creds = values[0] as unknown[];
       if (text.includes('UPDATE sessions')) return [];
       if (text.includes('security_locked') || text.includes('security_lock')) return [];
+      if (text.includes('account_self_freezes')) return [];
       return [{ email: user.name, handle: user.displayName, totp_secret: null, webauthn_creds: creds }];
     };
     const sql = stand<Parameters<typeof enrollPasskey>[0]>(
