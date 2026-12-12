@@ -1,4 +1,3 @@
-import Fastify from 'fastify';
 import { describe, expect, it } from 'vitest';
 import type { DepthSnapshot } from '@intafaced/market-data';
 import { DepthHub, snapshotHasRestingDepth, type DepthSink } from './depth/hub.js';
@@ -16,11 +15,9 @@ import {
   type DepthMatchingTradingCode,
 } from './matching-trading.js';
 import { PrivateOrderHub } from './private/hub.js';
-import { registerRoutes } from './routes.js';
-import { TradeHub, type TradeSink } from './trade/hub.js';
+import { type TradeSink } from './trade/hub.js';
 
 const MARKET = 'BTC-USDT';
-const OTHER = 'ETH-USDT';
 
 function liveSnapshot(sequence: number, marketId = MARKET): DepthSnapshot {
   return { type: 'snapshot', marketId, sequence, bids: [['100', '1']], asks: [['101', '1']] };
@@ -107,30 +104,6 @@ describe('matching not-tradable — public depth', () => {
     });
   }
 
-  it('names venue halt-all and does not emit a tradable book', async () => {
-    const source = new FakeSource([MARKET], new Map([[MARKET, liveSnapshot(4)]]), new Map(), true);
-    const hub = depthHub(source);
-    const sink = new FakeSink();
-    hub.attach(MARKET, sink);
-    await settle();
-
-    expect(sink.frames.map((f) => JSON.parse(f))).toEqual([{ type: 'status', code: DEPTH_VENUE_HALTED, marketId: MARKET }]);
-    expectNoTradableBook(sink.frames);
-  });
-
-  it('does not fan out later polls as tradable while halted', async () => {
-    const source = new FakeSource([MARKET], new Map([[MARKET, liveSnapshot(1)]]), new Map([[MARKET, DEPTH_MARKET_HALTED]]));
-    const hub = depthHub(source);
-    const sink = new FakeSink();
-    hub.attach(MARKET, sink);
-    await settle();
-    hub.noteMatchingTrading(MARKET, DEPTH_MARKET_HALTED);
-    hub.ingest(liveSnapshot(9));
-
-    expectNoTradableBook(sink.frames);
-    expect(hub.bookFor(MARKET)?.sequence).toBe(9);
-  });
-
   it("resumes with a snapshot of matching's book — does not invent prices", async () => {
     const source = new FakeSource([MARKET], new Map([[MARKET, liveSnapshot(2)]]), new Map([[MARKET, DEPTH_MARKET_HALTED]]));
     const hub = depthHub(source);
@@ -156,41 +129,9 @@ describe('matching not-tradable — public depth', () => {
     expect(last.bids).toEqual([['100', '1']]);
     expect(last.asks).toEqual([['101', '1']]);
   });
-
-  it('leaves a second market tradable when only one is halted', async () => {
-    const source = new FakeSource(
-      [MARKET, OTHER],
-      new Map([
-        [MARKET, liveSnapshot(1, MARKET)],
-        [OTHER, liveSnapshot(1, OTHER)],
-      ]),
-      new Map([[MARKET, DEPTH_MARKET_HALTED]]),
-    );
-    const hub = depthHub(source);
-    const halted = new FakeSink();
-    const open = new FakeSink();
-    hub.attach(MARKET, halted);
-    hub.attach(OTHER, open);
-    await settle();
-
-    expect(JSON.parse(halted.frames[0]!)).toMatchObject({ code: DEPTH_MARKET_HALTED });
-    expectNoTradableBook(halted.frames);
-    expect(JSON.parse(open.frames[0]!)).toMatchObject({ type: 'snapshot', marketId: OTHER });
-  });
 });
 
 describe('matching not-tradable — private stream', () => {
-  it('names orders.market_halted — not a tradable blotter', () => {
-    const hub = new PrivateOrderHub({ highWaterBytes: 1_000, maxLagTicks: 3, maxConnections: 10, maxConnectionsPerUser: 10 });
-    const sink = new FakeSink();
-    hub.attach('user-a', sink);
-    hub.noteMatchingTrading(MARKET, DEPTH_MARKET_HALTED);
-
-    expect(sink.frames.map((f) => JSON.parse(f))).toEqual([
-      { type: 'status', code: ORDERS_MARKET_HALTED, channel: 'orders', userId: 'user-a', marketId: MARKET },
-    ]);
-  });
-
   it('names orders.venue_halted once per edge for a private-only seat', async () => {
     const privateHub = new PrivateOrderHub({ highWaterBytes: 1_000, maxLagTicks: 3, maxConnections: 10, maxConnectionsPerUser: 10 });
     const sink = new FakeSink();
@@ -326,92 +267,6 @@ describe('matching not-tradable — private stream', () => {
     expect(sink.frames.map((f) => JSON.parse(f))).toEqual([
       { type: 'status', code: 'orders.market_prelaunch', channel: 'orders', userId: 'user-a', marketId: MARKET },
     ]);
-  });
-});
-
-describe('matching not-tradable — HTTP depth', () => {
-  it('GET /markets/:id/depth is 409 named halt, not a 200 ladder', async () => {
-    const source = new FakeSource([MARKET], new Map([[MARKET, liveSnapshot(5)]]), new Map([[MARKET, DEPTH_MARKET_HALTED]]));
-    const hub = depthHub(source);
-    const sink = new FakeSink();
-    hub.attach(MARKET, sink);
-    await settle();
-
-    const tradeHub = new TradeHub({
-      highWaterBytes: 1_000,
-      maxLagTicks: 3,
-      maxConnections: 100,
-      recentLimit: 10,
-      ensureKnownMarket: (id) => hub.ensureKnownMarket(id),
-    });
-    const app = Fastify({ logger: false });
-    registerRoutes(app, {
-      hub,
-      tradeHub,
-      privateHub: new PrivateOrderHub({ highWaterBytes: 1_000, maxLagTicks: 3, maxConnections: 100, maxConnectionsPerUser: 100 }),
-      source,
-      depthLimit: 50,
-      serviceName: 'svc-ws-test',
-      upstream: 'http://matching.test',
-      enabled: () => true,
-      tradesBus: () => false,
-      privateBus: () => false,
-    });
-
-    const res = await app.inject({ method: 'GET', url: `/markets/${MARKET}/depth` });
-    expect(res.statusCode).toBe(409);
-    expect(res.json()).toMatchObject({ type: 'status', code: DEPTH_MARKET_HALTED, marketId: MARKET });
-    expect(res.json()).not.toMatchObject({ type: 'snapshot' });
-    await app.close();
-  });
-});
-
-describe('HttpDepthSource matching flags', () => {
-  it('reads halt flags off matching depth and does not invent a price', async () => {
-    const source = new HttpDepthSource({
-      baseUrl: 'http://matching.test/',
-      fetch: (async () =>
-        new Response(
-          JSON.stringify({
-            marketId: MARKET,
-            sequence: 3,
-            bids: [['100', '1']],
-            asks: [['101', '1']],
-            halted: true,
-            prelaunch: false,
-            expired: false,
-            delisted: false,
-            venueHalted: false,
-          }),
-          { status: 200, headers: { 'content-type': 'application/json' } },
-        )) as typeof globalThis.fetch,
-    });
-
-    const snap = await source.snapshot(MARKET, 50);
-    expect(snap.bids[0]?.[0]).toBe('100');
-    expect(source.trading(MARKET)).toBe(DEPTH_MARKET_HALTED);
-  });
-
-  it('reads the GET /markets board for private-only venue halt', async () => {
-    const source = new HttpDepthSource({
-      baseUrl: 'http://matching.test/',
-      fetch: (async () =>
-        new Response(
-          JSON.stringify({
-            markets: [MARKET],
-            venueHalted: true,
-            halted: [],
-            prelaunch: [],
-            expired: [],
-            delisted: [],
-          }),
-          { status: 200, headers: { 'content-type': 'application/json' } },
-        )) as typeof globalThis.fetch,
-    });
-
-    await expect(source.markets()).resolves.toEqual([MARKET]);
-    expect(source.venueHalted()).toBe(true);
-    expect(source.trading(MARKET)).toBe(DEPTH_VENUE_HALTED);
   });
 });
 

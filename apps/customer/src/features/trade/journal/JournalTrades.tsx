@@ -1,6 +1,7 @@
 import type { JournalTrade, TradeJournal } from '@intafaced/contracts/trade-journal-procedures';
 import { ButtonLink } from '@intafaced/ui/lit';
 import { Table, type Column } from '@intafaced/ui/lit/templates';
+import { displayAmount } from '../../../shared/money';
 import { TestMark } from '../venue/volt/VoltVenue';
 import { journalCopy } from './journal-copy';
 import { tradePrice } from './journal-model';
@@ -15,7 +16,9 @@ export function tradeFromPath(path: string): string | null {
 
 const href = (tradeId: string) => `/trade/journal?trade=${encodeURIComponent(tradeId)}`;
 
-const inAsset = (value: string, asset: string) => `${value} ${asset}`;
+const inAsset = (value: string, asset: string) => `${displayAmount(value, 2)} ${asset}`;
+
+const figure = (value: string) => displayAmount(value);
 
 const when = (iso: string) => new Date(iso).toISOString().replace('T', ' ').slice(0, 19) + ' UTC';
 
@@ -35,7 +38,7 @@ function Summary({ journal, t }: { journal: TradeJournal; t: T }) {
   const { totals } = journal;
   return (
     <p data-testid="journal-summary" className="lt-muted">
-      {t('Journal summary', { count: String(totals.count), net: totals.netPnl })}
+      {t('Journal summary', { count: String(totals.count), net: displayAmount(totals.netPnl, 2) })}
       {totals.netUnknown > 0 ? ` ${t('Journal summary unknown', { count: String(totals.netUnknown) })}` : ''}{' '}
       <TestMark test={journal.venue.test} />
     </p>
@@ -51,17 +54,17 @@ function Trades({ journal, picked, t }: { journal: TradeJournal; picked: string 
       key: 'entry',
       label: t('Journal entry'),
       align: 'end',
-      cell: (r) => tradePrice(r.entryPrice, r),
+      cell: (r) => figure(tradePrice(r.entryPrice, r)),
       cellMarks: () => ({ 'data-cell': 'entry' }),
     },
     {
       key: 'exit',
       label: t('Journal exit'),
       align: 'end',
-      cell: (r) => tradePrice(r.exitPrice, r),
+      cell: (r) => figure(tradePrice(r.exitPrice, r)),
       cellMarks: () => ({ 'data-cell': 'exit' }),
     },
-    { key: 'size', label: t('Journal size'), align: 'end', cell: (r) => r.size, cellMarks: () => ({ 'data-cell': 'size' }) },
+    { key: 'size', label: t('Journal size'), align: 'end', cell: (r) => figure(r.size), cellMarks: () => ({ 'data-cell': 'size' }) },
     {
       key: 'net',
       label: t('Journal net'),
@@ -127,7 +130,14 @@ function ExcursionLine({ part, label, value, t }: { part: string; label: string;
     >
       <dt>{label}</dt>
       <dd>
-        <bdi dir="ltr">{t('Journal excursion figures', value)}</bdi>
+        <bdi dir="ltr">
+          {t('Journal excursion figures', {
+            price: figure(value.price),
+            perUnit: figure(value.perUnit),
+            usd: displayAmount(value.usd, 2),
+            pct: value.pct,
+          })}
+        </bdi>
       </dd>
     </div>
   );
@@ -188,13 +198,13 @@ function TradeDetail({ trade, journal, t }: { trade: JournalTrade; journal: Trad
 
       <dl data-testid="journal-prices" className="lt-stack-tight">
         <Line part="entry" label={t('Journal entry average')}>
-          {tradePrice(trade.entryPrice, trade)}
+          {figure(tradePrice(trade.entryPrice, trade))}
         </Line>
         <Line part="exit" label={t('Journal exit average')}>
-          {tradePrice(trade.exitPrice, trade)}
+          {figure(tradePrice(trade.exitPrice, trade))}
         </Line>
         <Line part="size" label={t('Journal largest size')}>
-          {trade.size}
+          {figure(trade.size)}
         </Line>
       </dl>
 
@@ -216,10 +226,10 @@ function TradeDetail({ trade, journal, t }: { trade: JournalTrade; journal: Trad
             </p>
             <dl className="lt-stack-tight">
               <Line part="price" cell="price" label={t('Journal fill price')}>
-                {f.price}
+                {figure(f.price)}
               </Line>
               <Line part="size" cell="size" label={t('Journal size')}>
-                {f.amount}
+                {figure(f.amount)}
               </Line>
               <Line part="venue-fee" cell="venue-fee" label={t('Journal fill fee')}>
                 {inAsset(f.venueFee, f.feeAsset)}
@@ -254,7 +264,7 @@ function TradeDetail({ trade, journal, t }: { trade: JournalTrade; journal: Trad
 
       <dl data-testid="journal-r" className="lt-stack-tight">
         <Line part="stop" label={t('Journal stop')}>
-          {trade.plannedStop ?? t('Journal no stop')}
+          {trade.plannedStop === null ? t('Journal no stop') : figure(trade.plannedStop)}
         </Line>
         {trade.rMissing === 'no_stop_when_opened' ? (
           <Line part="r" label={t('Journal r')}>

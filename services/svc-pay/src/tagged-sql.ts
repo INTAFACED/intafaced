@@ -1,2 +1,3 @@
-// eslint-disable-next-line @typescript-eslint/no-explicit-any -- each store reads its own row shape from the rows a query returns
-export type TaggedSql = (strings: TemplateStringsArray, ...values: any[]) => Promise<readonly any[]>;
+import type postgres from 'postgres';
+
+export type TaggedSql = (strings: TemplateStringsArray, ...values: postgres.ParameterOrFragment<never>[]) => Promise<readonly unknown[]>;

@@ -115,7 +115,7 @@ export function leaseRangeFromEnv(min: number | undefined, max: number | undefin
   return { minTtlMs: min, maxTtlMs: max };
 }
 
-export function computeExpiryMs(receivedAtMs: number, ttlMs: number): number {
+function computeExpiryMs(receivedAtMs: number, ttlMs: number): number {
   return receivedAtMs + ttlMs;
 }
 
@@ -134,7 +134,7 @@ function isScope(value: unknown): value is CodScope {
   return value === 'session' || value === 'account' || value === 'market';
 }
 
-export function parseCodCommand(raw: unknown): ParsedCodCommand {
+function parseCodCommand(raw: unknown): ParsedCodCommand {
   const rec = asRecord(raw);
   if (!rec) return { kind: 'ignore' };
   const type = rec.type;
@@ -302,7 +302,7 @@ export function targetsFromCancel(input: {
   };
 }
 
-export function firedFrame(input: {
+function firedFrame(input: {
   readonly lease: CodLease;
   readonly activation: CodActivation;
   readonly firedAtMs: number;
@@ -327,31 +327,6 @@ export function firedFrame(input: {
     targets: input.targets,
   };
   return JSON.stringify(body);
-}
-
-export function wouldInventCodMassSuccess(value: unknown): boolean {
-  const rec = asRecord(value);
-  if (!rec) return false;
-  if (rec.channel === COD_CHANNEL && rec.type === 'cod.fired') {
-    if (rec.complete === true && rec.tradeReached !== true) return true;
-    if (rec.complete === true && rec.tradeReached === true && Array.isArray(rec.targets)) {
-      const invented = rec.targets.some(
-        (t) => typeof t === 'object' && t !== null && 'outcome' in t && t.outcome === 'APPLIED' && rec.tradeReached !== true,
-      );
-      if (invented) return true;
-    }
-  }
-  if (rec.type === 'snapshot' && rec.channel === 'orders' && rec.codComplete === true) return true;
-  return false;
-}
-
-export function wouldInventCodMassSuccessFrame(frame: string): boolean {
-  try {
-    const parsed: unknown = JSON.parse(frame);
-    return wouldInventCodMassSuccess(parsed);
-  } catch {
-    return false;
-  }
 }
 
 export interface CodSchedule {

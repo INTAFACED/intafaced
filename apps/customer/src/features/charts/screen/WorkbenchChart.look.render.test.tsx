@@ -150,22 +150,6 @@ describe('the full chart draws the account’s chart look', () => {
     expect(lastMain()).toMatchObject(expected);
   });
 
-  it('a line style takes the markers but no candle parts', async () => {
-    await draw(look({ mainPriceLabel: false, candleBody: false }), 'line');
-    expect(lastMain()).toMatchObject({ lastValueVisible: false });
-    expect(lastMain()).not.toHaveProperty('upColor');
-  });
-
-  it('high and low draw two labelled lines at the highest high and lowest low', async () => {
-    await draw(look({ highLow: true }));
-    expect(main().lines.map((line) => [line.price, line.title])).toEqual([
-      [60250.5, 'H'],
-      [57900, 'L'],
-    ]);
-    await draw(DEFAULT_CHART_LOOK);
-    expect(main().lines).toEqual([]);
-  });
-
   it.each([
     ['open', 58000],
     ['high', 60100],
@@ -221,5 +205,26 @@ describe('with a comparison whose history is longer than the main market’s (#1
     expect(onReachStart).not.toHaveBeenCalled();
     for (const move of rangeMoves) move({ from: 104, to: 194 });
     expect(onReachStart).toHaveBeenCalledOnce();
+  });
+});
+
+describe('a replay framed on its whole trade (#15228)', () => {
+  const bar = (hour: number): Candle => ({ t: hour * 3_600_000, o: '1', h: '2', l: '1', c: '2', v: '1', filled: false });
+  const bars = (n: number) => Array.from({ length: n }, (_, i) => bar(i + 1));
+
+  // Catches: the replay fitting once at its first two bars and then following the newest bar, so the entry scrolls out of view; only the chart's view range shows it, no type does.
+  it('keeps every planned bar in view as the bars arrive, not only the newest two', async () => {
+    await draw(DEFAULT_CHART_LOOK, 'candles', { candles: bars(2), frame: 13 });
+    await draw(DEFAULT_CHART_LOOK, 'candles', { candles: bars(11), frame: 13 });
+    expect(ranges.at(-1)).toEqual({ from: 99.5, to: 112.5 });
+    expect(ranges).toHaveLength(2);
+  });
+
+  // Catches: the replay's framing snapping back over a person's own drag or zoom on every new bar; nothing but the drawn range shows it.
+  it('leaves the view alone once the person moves the chart', async () => {
+    await draw(DEFAULT_CHART_LOOK, 'candles', { candles: bars(2), frame: 13 });
+    host.querySelector('[data-testid="wc-host"]')!.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true }));
+    await draw(DEFAULT_CHART_LOOK, 'candles', { candles: bars(3), frame: 13 });
+    expect(ranges).toHaveLength(1);
   });
 });

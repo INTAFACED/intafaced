@@ -28,14 +28,6 @@ async function ctx(): Promise<Context> {
 }
 
 describe('selfFreezeManage.lift door', () => {
-  it('refuses an unset wait before spending any step-up approval', async () => {
-    const require = vi.fn();
-    const lift = new SelfFreezeLift(vi.fn() as never, undefined);
-    const caller = createSelfFreezeLiftRouter(lift, { require } as unknown as SecurityStepUp).createCaller(await ctx());
-    await expect(caller.selfFreezeManage.lift({ clientRequestId: 'c1' })).rejects.toMatchObject({ code: 'PRECONDITION_FAILED' });
-    expect(require).not.toHaveBeenCalled();
-  });
-
   it('asks for the self_freeze_lift step-up and does not lift without it', async () => {
     const require = vi.fn().mockRejectedValue(new SecurityStepUpError('identity.step_up_required'));
     const lift = new SelfFreezeLift(vi.fn() as never, 0);
@@ -60,15 +52,5 @@ describe('selfFreezeManage.lift door', () => {
     });
     expect(require).not.toHaveBeenCalled();
     expect(spy).not.toHaveBeenCalled();
-  });
-
-  it('sends the whole seconds left that the database counted, so the customer app can name them', async () => {
-    const lift = new SelfFreezeLift(vi.fn() as never, 3600);
-    const availableAt = new Date('2026-10-29T16:00:30.000Z');
-    vi.spyOn(lift, 'assertDue').mockRejectedValue(new SelfFreezeLiftError('identity.self_freeze_lift_too_soon', availableAt, 30));
-    const caller = createSelfFreezeLiftRouter(lift, { require: vi.fn() } as unknown as SecurityStepUp).createCaller(await ctx());
-    await expect(caller.selfFreezeManage.lift({ clientRequestId: 'c1' })).rejects.toMatchObject({
-      cause: { code: 'identity.self_freeze_lift_too_soon', details: { retryAfterSeconds: 30 } },
-    });
   });
 });

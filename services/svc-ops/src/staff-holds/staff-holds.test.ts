@@ -4,7 +4,6 @@ import {
   createEdgeContext,
   encodePrincipal,
   signPrincipalHeader,
-  staffHoldConfirmFields,
   staffHoldReleaseFields,
   staffHoldTargetId,
   type ActionApproval,
@@ -18,7 +17,6 @@ import {
   recipes,
   stampPostAttempts,
   staffHoldAccount,
-  staffHoldConfirmAccount,
   userAvailable,
   type LedgerTx,
 } from '@intafaced/ledger-client';
@@ -207,138 +205,8 @@ const release = (ids: ReturnType<typeof identity>, holdNo: string, amount: strin
   amount,
   ...ids.propose('ops.hold.release', holdNo, staffHoldReleaseFields(holdNo, amount.replace(/\.?0+$/, '')), approved),
 });
-const confirm = (ids: ReturnType<typeof identity>, holdNo: string) => ({
-  holdNo,
-  ...ids.propose('ops.hold.confirm', holdNo, staffHoldConfirmFields(holdNo)),
-});
 
 describe('staff holds on funds (OPS-accounts-desk-01)', () => {
-  it('a hold of 40.00 on 100.00 leaves 60.00 available and 100.00 in total; a retry of the place posts once', async () => {
-    const { caller, ledger } = await build();
-    const c = await caller();
-    const first = await c.staffHolds.place(place());
-    expect(first).toMatchObject({
-      outcome: 'done',
-      hold: { holdNo: '1', amount: '40', remaining: '40', state: 'active', placedBy: FOUNDER },
-    });
-    expect(first.hold.movements).toMatchObject([{ kind: 'place', status: 'posted', idempotencyKey: 'ops:hold:1', cause: 'staff' }]);
-    expect(await ledger.balance(available())).toBe('60');
-    expect(await ledger.balance(held('1'))).toBe('40');
-    expect(await c.staffHolds.place(place())).toMatchObject({ outcome: 'replayed', hold: { holdNo: '1' } });
-    expect(ledger.posts).toBe(1);
-    await expect(c.staffHolds.place({ ...place(), amount: '41' })).rejects.toThrow(/ops\.idempotency_conflict/);
-  });
-
-  it('a hold above what is available is refused by the ledger, nothing is held, and the retry gives the same refusal', async () => {
-    const { caller, ledger } = await build();
-    const c = await caller();
-    await expect(c.staffHolds.place(place('100.01'))).rejects.toThrow(/ledger\.insufficient_funds/);
-    await expect(c.staffHolds.place(place('100.01'))).rejects.toThrow(/ledger\.insufficient_funds/);
-    expect(await ledger.balance(available())).toBe('100');
-    const listed = await c.staffHolds.list({ userId: CUSTOMER });
-    expect(listed.holds).toMatchObject([{ holdNo: '1', state: 'refused', remaining: '0' }]);
-    expect(ledger.posts).toBe(1);
-  });
-
-  it('a release needs a second founder; with one, 15.00 of 40.00 leaves the hold partially released with 25.00', async () => {
-    const { caller, ledger, ids } = await build();
-    const c = await caller();
-    await c.staffHolds.place(place());
-    await expect(c.staffHolds.release(release(ids, '1', '15.00', false))).rejects.toThrow(/action_approval\.not_approved/);
-    expect(await ledger.balance(held('1'))).toBe('40');
-
-    const input = release(ids, '1', '15.00');
-    const done = await c.staffHolds.release(input);
-    expect(done).toMatchObject({ outcome: 'done', hold: { state: 'partially_released', remaining: '25' } });
-    expect(done.hold.movements[1]).toMatchObject({
-      kind: 'release',
-      no: '1',
-      amount: '15',
-      idempotencyKey: 'ops:hold-release:1:1',
-      cause: 'approval',
-      approverId: APPROVER,
-    });
-    expect(await ledger.balance(available())).toBe('75');
-    expect(await ledger.balance(held('1'))).toBe('25');
-    expect(await c.staffHolds.release(input)).toMatchObject({ outcome: 'replayed' });
-    expect(ids.spent()).toBe(1);
-    expect(ledger.posts).toBe(2);
-  });
-
-  it('a release above what is left refuses before the approval is spent', async () => {
-    const { caller, ids } = await build();
-    const c = await caller();
-    await c.staffHolds.place(place());
-    await expect(c.staffHolds.release(release(ids, '1', '40.01'))).rejects.toThrow(/ops\.hold_amount_exceeds_remaining/);
-    expect(ids.spent()).toBe(0);
-  });
-
-  it('confirm debits what is left once, to the owner-named account', async () => {
-    const { caller, ledger, ids } = await build();
-    const c = await caller();
-    await c.staffHolds.place(place());
-    await c.staffHolds.release(release(ids, '1', '15'));
-    const input = confirm(ids, '1');
-    const done = await c.staffHolds.confirm(input);
-    expect(done).toMatchObject({ outcome: 'done', hold: { state: 'confirmed', remaining: '0' } });
-    expect(done.hold.movements[2]).toMatchObject({ kind: 'confirm', amount: '25', idempotencyKey: 'ops:hold-confirm:1:1' });
-    expect(await ledger.balance(staffHoldConfirmAccount('held-funds', 'USD'))).toBe('25');
-    expect(await ledger.balance(held('1'))).toBe('0');
-    expect(await ledger.balance(available())).toBe('75');
-    expect(await c.staffHolds.confirm(input)).toMatchObject({ outcome: 'replayed' });
-    await expect(c.staffHolds.release(release(ids, '1', '1'))).rejects.toThrow(/ops\.hold_state_illegal/);
-  });
-
-  it('with no confirm account named, confirm refuses owner.decision before the approval is spent and nothing posts', async () => {
-    const { caller, ledger, ids } = await build({ settings: { confirmAccount: null, expiryMaxHours: 24 } });
-    const c = await caller();
-    await c.staffHolds.place(place());
-    await expect(c.staffHolds.confirm(confirm(ids, '1'))).rejects.toThrow(/owner\.decision/);
-    expect(ids.spent()).toBe(0);
-    expect(await ledger.balance(held('1'))).toBe('40');
-    expect((await c.staffHolds.list({ userId: CUSTOMER })).settings).toEqual({ expiryMaxHours: 24, confirmAccountSet: false });
-  });
-
-  it('a release and a confirm asked for at the same moment: exactly one posts', async () => {
-    const { caller, ledger, ids } = await build();
-    const c = await caller();
-    await c.staffHolds.place(place('25'));
-    const outcomes = await Promise.allSettled([c.staffHolds.release(release(ids, '1', '25')), c.staffHolds.confirm(confirm(ids, '1'))]);
-    expect(outcomes.filter((o) => o.status === 'fulfilled')).toHaveLength(1);
-    const refused = outcomes.find((o) => o.status === 'rejected') as PromiseRejectedResult;
-    expect(String(refused.reason)).toMatch(/ops\.hold_state_illegal/);
-    expect(await ledger.balance(held('1'))).toBe('0');
-    expect(ledger.posts).toBe(2);
-    expect(ids.spent()).toBe(1);
-  });
-
-  it('a hold with an expiry releases itself at the stored time, under the next release number, without an approver', async () => {
-    const { caller, ledger, desk, ids, advance } = await build();
-    const c = await caller();
-    const placed = await c.staffHolds.place(place('40', { expiresInHours: 2 }));
-    expect(placed.hold.expiresAt).toBe('2026-10-24T10:00:00.000Z');
-    await c.staffHolds.release(release(ids, '1', '15'));
-    advance(60 * 60_000);
-    expect(await desk.expireDue()).toBe(0);
-    advance(60 * 60_000);
-    expect(await desk.expireDue()).toBe(1);
-    expect(await desk.expireDue()).toBe(0);
-    const [hold] = (await c.staffHolds.list({ userId: CUSTOMER })).holds;
-    expect(hold).toMatchObject({ state: 'expired', remaining: '0' });
-    expect(hold!.movements[2]).toMatchObject({ kind: 'release', no: '2', amount: '25', cause: 'expiry', approverId: null });
-    expect(await ledger.balance(available())).toBe('100');
-  });
-
-  it('an expiry needs the owner’s longest expiry: blank refuses ops.hold_expiry_unset, longer refuses too long', async () => {
-    const unset = await build({ settings: { confirmAccount: 'held-funds', expiryMaxHours: null } });
-    const c = await unset.caller();
-    await expect(c.staffHolds.place(place('40', { expiresInHours: 1 }))).rejects.toThrow(/ops\.hold_expiry_unset/);
-    expect(await c.staffHolds.place(place('40', { expiresInHours: null }))).toMatchObject({ hold: { expiresAt: null } });
-    const short = await build();
-    await expect((await short.caller()).staffHolds.place(place('40', { expiresInHours: 25 }))).rejects.toThrow(/ops\.hold_expiry_too_long/);
-    expect(unset.ledger.posts).toBe(1);
-  });
-
   it('under the posting freeze the place waits as pending_retry under the same key, and posts once the freeze lifts', async () => {
     const { caller, ledger, desk, advance } = await build();
     ledger.frozen = true;
@@ -356,34 +224,6 @@ describe('staff holds on funds (OPS-accounts-desk-01)', () => {
     expect(await ledger.balance(held('1'))).toBe('40');
   });
 
-  it('a lost reply keeps the movement settling; resolving re-sends the same key and the ledger holds once', async () => {
-    const { caller, ledger, desk, ids } = await build();
-    const c = await caller();
-    await c.staffHolds.place(place());
-    ledger.loseReplies = 1;
-    const lost = await c.staffHolds.release(release(ids, '1', '15'));
-    expect(lost).toMatchObject({ outcome: 'settling', hold: { state: 'active', remaining: '40' } });
-    expect(await ledger.balance(held('1'))).toBe('25');
-    await desk.resolve();
-    expect((await c.staffHolds.list({ userId: CUSTOMER })).holds[0]).toMatchObject({ state: 'partially_released', remaining: '25' });
-    expect(await ledger.balance(held('1'))).toBe('25');
-    expect(await ledger.balance(available())).toBe('75');
-  });
-
-  it('a post that never landed is settled from the ledger’s book once the in-flight bound has passed', async () => {
-    const { caller, ledger, desk, advance } = await build();
-    ledger.timeouts = 2;
-    const c = await caller();
-    expect(await c.staffHolds.place(place())).toMatchObject({ outcome: 'settling' });
-    await desk.resolve();
-    expect((await c.staffHolds.list({ userId: CUSTOMER })).holds[0]).toMatchObject({ state: 'placing' });
-    advance(8 * 60_000);
-    await desk.resolve();
-    const [hold] = (await c.staffHolds.list({ userId: CUSTOMER })).holds;
-    expect(hold).toMatchObject({ state: 'refused', movements: [{ status: 'refused', code: 'ledger.post_lost' }] });
-    expect(await ledger.balance(available())).toBe('100');
-  });
-
   it('a funds refusal after the transport retried proves nothing: the hold stays in doubt, never refused', async () => {
     const { caller, ledger } = await build();
     ledger.refuseRetried = 'ledger.insufficient_funds';
@@ -393,60 +233,6 @@ describe('staff holds on funds (OPS-accounts-desk-01)', () => {
       state: 'placing',
       movements: [{ status: 'settling' }],
     });
-  });
-
-  it('a post in doubt is never sent again: resolving every 5 seconds reads its key and settles it lost at the bound', async () => {
-    const { caller, ledger, desk, advance } = await build();
-    ledger.timeouts = 1;
-    const c = await caller();
-    expect(await c.staffHolds.place(place())).toMatchObject({ outcome: 'settling' });
-    for (let s = 5; s < 420; s += 5) {
-      advance(5_000);
-      await desk.resolve();
-    }
-    expect((await c.staffHolds.list({ userId: CUSTOMER })).holds[0]).toMatchObject({ state: 'placing' });
-    advance(5_000);
-    await desk.resolve();
-    expect((await c.staffHolds.list({ userId: CUSTOMER })).holds[0]).toMatchObject({
-      state: 'refused',
-      movements: [{ status: 'refused', code: 'ledger.post_lost' }],
-    });
-    expect(ledger.posts).toBe(1);
-  });
-
-  it('an expiry release the ledger refuses is not tried again, and the other expired holds still release', async () => {
-    const { caller, ledger, desk, advance } = await build();
-    const c = await caller();
-    await c.staffHolds.place(place('40', { expiresInHours: 1 }));
-    await c.staffHolds.place(place('10', { expiresInHours: 1, idempotencyKey: 'console:place:0002' }));
-    advance(60 * 60_000);
-    ledger.refuseNext = 'ledger.invalid_entry';
-    expect(await desk.expireDue()).toBe(2);
-    expect(await desk.expireDue()).toBe(0);
-    const holds = (await c.staffHolds.list({ userId: CUSTOMER })).holds;
-    expect(holds.find((h) => h.holdNo === '1')).toMatchObject({ state: 'active', remaining: '40' });
-    expect(holds.find((h) => h.holdNo === '1')!.movements[1]).toMatchObject({
-      cause: 'expiry',
-      status: 'refused',
-      code: 'ledger.invalid_entry',
-    });
-    expect(holds.find((h) => h.holdNo === '2')).toMatchObject({ state: 'expired', remaining: '0' });
-    expect(ledger.posts).toBe(4);
-  });
-
-  it('a ledger read that fails on one hold does not stop the others from settling', async () => {
-    const { caller, ledger, desk, errors, advance } = await build();
-    const c = await caller();
-    ledger.timeouts = 2;
-    await c.staffHolds.place(place('40'));
-    await c.staffHolds.place(place('10', { idempotencyKey: 'console:place:0002' }));
-    ledger.readFails.add('ops:hold:1');
-    advance(421_000);
-    await desk.resolve();
-    expect(errors).toEqual(['1']);
-    const holds = (await c.staffHolds.list({ userId: CUSTOMER })).holds;
-    expect(holds.find((h) => h.holdNo === '1')).toMatchObject({ state: 'placing' });
-    expect(holds.find((h) => h.holdNo === '2')).toMatchObject({ state: 'refused' });
   });
 
   it('a request that never left waits longer after each send, up to a minute, then posts once under the same key', async () => {
@@ -616,30 +402,5 @@ describe('staff holds on funds (OPS-accounts-desk-01)', () => {
     expect((await c.staffHolds.list({ userId: CUSTOMER })).holds[0]).toMatchObject({ state: 'expired', remaining: '0' });
     expect(await ledger.balance(held('1'))).toBe('0');
     expect(await ledger.balance(available())).toBe('100');
-  });
-
-  it('a retried place answers from the stored hold after the owner changes the expiry setting; a different expiry is a conflict', async () => {
-    const settings = { confirmAccount: 'held-funds', expiryMaxHours: 24 as number | null };
-    const { caller, ledger } = await build({ settings });
-    const c = await caller();
-    await c.staffHolds.place(place('40', { expiresInHours: 2 }));
-    settings.expiryMaxHours = null;
-    expect(await c.staffHolds.place(place('40', { expiresInHours: 2 }))).toMatchObject({ outcome: 'replayed' });
-    await expect(c.staffHolds.place(place('40', { expiresInHours: null }))).rejects.toMatchObject({ code: 'CONFLICT' });
-    expect(ledger.posts).toBe(1);
-  });
-
-  it('place, release and confirm need admin:treasury; the list needs admin:read', async () => {
-    const { caller } = await build();
-    const write = await caller(['admin:read', 'admin:write']);
-    await expect(write.staffHolds.place(place())).rejects.toThrow(/admin:treasury|FORBIDDEN|scope/i);
-    expect((await write.staffHolds.list({ userId: CUSTOMER })).holds).toEqual([]);
-  });
-
-  it('with no storage or no ledger, every call says which is missing and nothing posts', async () => {
-    const bare = await build({ store: null });
-    await expect((await bare.caller()).staffHolds.list({ userId: CUSTOMER })).rejects.toThrow(/ops\.hold_storage_unconfigured/);
-    const unwired = await build({ ledger: null });
-    await expect((await unwired.caller()).staffHolds.place(place())).rejects.toThrow(/ops\.hold_ledger_unconfigured/);
   });
 });

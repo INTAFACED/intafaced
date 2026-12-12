@@ -109,20 +109,9 @@ export const readLimit = (raw: string): number => {
   return (LIST_LIMITS as readonly number[]).includes(n) ? n : DEFAULT_LIMIT;
 };
 
-export const sortKeys = ['newest', 'oldest', 'largest', 'smallest'] as const;
+const sortKeys = ['newest', 'oldest', 'largest', 'smallest'] as const;
 
 export type SortKey = (typeof sortKeys)[number];
-
-export const matchesSearch = (fields: ReadonlyArray<string | null | undefined>, q: string): boolean => {
-  const needle = q.trim().toLowerCase();
-  return needle === '' || fields.some((f) => (f ?? '').toLowerCase().includes(needle));
-};
-
-export const compareAmounts = (a: string, b: string) => {
-  const x = parseAmount(a);
-  const y = parseAmount(b);
-  return x === y ? 0 : x < y ? -1 : 1;
-};
 
 export const text = (value: unknown): string | null => (typeof value === 'string' && value.trim() !== '' ? value : null);
 

@@ -10,6 +10,8 @@ import {
   REVOKE_PROBES,
   afterRevoke,
   backNotes,
+  confirmNotes,
+  splitByResult,
   bisectTitle,
   breakIssueNotes,
   earlyJob,
@@ -337,6 +339,40 @@ test('journeys-revert: steps, culprits, reverts, issues and records', () => {
     /did not finish/.test(backNotes({ steps: ['J-a-01#2'], back: null, sha: A, runUrl: 'u' })[0].body),
     true,
     'a run that broke says nothing',
+  );
+  const mixed = ['J-cex-spot-15#1', 'J-copy-bots-otc-06#1', 'J-copy-bots-otc-24#9'];
+  const noted = confirmNotes({ steps: mixed, back: false, failing: 'J-copy-bots-otc-06#1,J-copy-bots-otc-24#9', sha: A, runUrl: 'u' });
+  eq(
+    noted.map((n) => [n.title, /pass again/.test(n.body), /still fail/.test(n.body)]),
+    [
+      ['Journey broken on main: J-cex-spot-15', true, false],
+      ['Journey broken on main: J-copy-bots-otc-06', false, true],
+      ['Journey broken on main: J-copy-bots-otc-24', false, true],
+    ],
+    "a mixed confirm run: the passing step's issue hears pass again, the failing ones still fail",
+  );
+  eq(
+    confirmNotes({ steps: mixed, back: false, sha: A, runUrl: 'u' }).every((n) => /still fail/.test(n.body)),
+    true,
+    'no FAILING (an older probe): every step takes the run result, as before',
+  );
+  eq(
+    [
+      splitByResult({ steps: mixed, back: null, failing: 'J-cex-spot-15#1' }),
+      splitByResult({ steps: mixed, back: true, failing: '' }),
+      splitByResult({ steps: mixed, back: false, failing: 'J-other-01#1' }),
+    ],
+    [
+      { pass: [], fail: [], unfinished: mixed },
+      { pass: mixed, fail: [], unfinished: [] },
+      { pass: [], fail: mixed, unfinished: [] },
+    ],
+    'a run that did not finish says nothing; a green run passes all; a FAILING naming none of the steps counts the run',
+  );
+  eq(
+    splitByResult({ steps: mixed, back: false, failing: 'J-copy-bots-otc-06#1' }),
+    { pass: ['J-cex-spot-15#1', 'J-copy-bots-otc-24#9'], fail: ['J-copy-bots-otc-06#1'], unfinished: [] },
+    'settle: the passing steps take the flaky path, the failing one the regression path',
   );
   const settle = (back) =>
     settleNotes({

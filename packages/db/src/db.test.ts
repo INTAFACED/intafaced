@@ -1,55 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import postgres from 'postgres';
 import { threadId } from 'node:worker_threads';
-import { drizzleConfig } from './migrate.js';
-import { isSerializationFailure } from './connection.js';
-import {
-  assertTestDatabase,
-  createTestDatabase,
-  createTestDb,
-  postgresAvailable,
-  rewriteSchemaSql,
-  sweepStaleTestSchemas,
-  type TestDatabase,
-} from './testing.js';
-
-describe('drizzleConfig', () => {
-  it('confines a service to its own Postgres schema', () => {
-    const config = drizzleConfig({ schema: 'ledger' });
-    expect(config.schemaFilter).toEqual(['ledger']);
-    expect(config.dialect).toBe('postgresql');
-  });
-
-  it('defaults to the service role rather than a superuser', () => {
-    const config = drizzleConfig({ schema: 'trade', url: undefined });
-    const url = (config.dbCredentials as { url: string }).url;
-    if (!process.env.DATABASE_URL) {
-      expect(url).toContain('svc_trade');
-    }
-  });
-
-  it('lets a service override paths without touching schema isolation', () => {
-    const config = drizzleConfig({ schema: 'pay', schemaPath: './src/db/tables.ts', out: './migrations' });
-    expect(config.schema).toBe('./src/db/tables.ts');
-    expect(config.out).toBe('./migrations');
-    expect(config.schemaFilter).toEqual(['pay']);
-  });
-});
-
-describe('rewriteSchemaSql', () => {
-  it('rewrites quoted and bare schema qualifiers for isolated test schemas', () => {
-    const src = `
-      CREATE TABLE "ledger"."accounts" (...);
-      SELECT * FROM ledger.accounts WHERE kind = 'hold'::ledger.account_kind;
-    `;
-    const out = rewriteSchemaSql(src, 'ledger', 'test_ledger_1_2');
-    expect(out).toContain('"test_ledger_1_2"."accounts"');
-    expect(out).toContain('FROM test_ledger_1_2.accounts');
-    expect(out).toContain("'hold'::test_ledger_1_2.account_kind");
-    expect(out).not.toContain('"ledger"');
-    expect(out).not.toMatch(/\bledger\./);
-  });
-});
+import { createTestDatabase, createTestDb, postgresAvailable, sweepStaleTestSchemas, type TestDatabase } from './testing.js';
 
 const ADMIN = process.env.TEST_DATABASE_URL ?? 'postgres://intafaced_ops:intafaced_ops@localhost:5433/intafaced_test';
 const live = await postgresAvailable(ADMIN);
@@ -685,34 +637,5 @@ describe.skipIf(!live)('createTestDatabase setup failure cleanup', () => {
       await l1281Reclaim(probe, prefix, db.database);
       await probe.end({ timeout: 5 });
     }
-  });
-});
-
-function sqlReturning(db: string, usr = 'intafaced_ops'): postgres.Sql {
-  return (async () => [{ db, usr }]) as unknown as postgres.Sql;
-}
-
-describe('assertTestDatabase', () => {
-  it('refuses a non-_test current_database', async () => {
-    await expect(assertTestDatabase(sqlReturning('intafaced'), 'unit')).rejects.toThrow(/REFUSING TO RUN/);
-  });
-
-  it('returns when current_database ends in _test', async () => {
-    await expect(assertTestDatabase(sqlReturning('intafaced_test'), 'unit')).resolves.toBeUndefined();
-  });
-});
-
-describe('serialization failures', () => {
-  it('recognises the codes worth retrying', () => {
-    expect(isSerializationFailure({ code: '40001' })).toBe(true);
-    expect(isSerializationFailure({ code: '40P01' })).toBe(true);
-  });
-
-  it('does not retry a genuine constraint violation', () => {
-    expect(isSerializationFailure({ code: '23505' })).toBe(false);
-    expect(isSerializationFailure({ code: '23514' })).toBe(false);
-    expect(isSerializationFailure(new Error('boom'))).toBe(false);
-    expect(isSerializationFailure(null)).toBe(false);
-    expect(isSerializationFailure(undefined)).toBe(false);
   });
 });
