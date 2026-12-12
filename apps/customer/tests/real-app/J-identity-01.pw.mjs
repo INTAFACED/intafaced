@@ -437,13 +437,13 @@ test(`${J} #4 "Sign in to trade" opens a sheet over the desk; "We sent 6 digits 
     await expect(sheet(page).getByRole('status').first()).toHaveText(`We sent 6 digits to ${email}`);
     await expect(sheet(page).getByRole('button', { name: 'Send a new code', exact: true })).toBeDisabled();
     await expect(sheet(page).getByText(/^You can ask for a new code in \d+ s\.$/)).toBeVisible();
-    // The drawn card names the address twice and says when the code went out (project-state decision PR #4818). Only the
-    // address and the clock are evened out: every other word must still be the same for a known address and a new one.
+    // The card names the address twice and says when the code went out. Only the address and the clock are evened out:
+    // every other word must still be the same for a known address and a new one.
     const words = (await sheet(page).innerText()).replaceAll(email, 'X').replace(/\d+ s\./, 'N s.');
     said.push(words.replace(/\b\d{2}:\d{2}\b/, 'HH:MM'));
     await sheet(page).getByRole('button', { name: 'Use a different email or handle', exact: true }).click();
   }
-  expect(said[1]).toBe(said[0]);
+  expect(said[1], 'the drawn card says the same to both, project-state decision PR #4818').toBe(said[0]);
   expect(replies[1]).toEqual(replies[0]);
 
   // A phone number needs a text-message provider, which is off: named, nothing sent by any channel, the number still typed.

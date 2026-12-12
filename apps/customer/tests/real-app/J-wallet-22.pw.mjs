@@ -169,9 +169,9 @@ test(`${J} #1 reads the choice on "Your wallet" and presses Create with a passke
   run.reset({ who });
   await expect(card(page).getByText('Your money stays in a wallet only you control. We never hold it.', { exact: true })).toBeVisible();
   await expect(card(page).getByText('No seed phrase to lose', { exact: true })).toBeVisible();
-  // The drawn card (project-state decision PR #4818) offers the two wallets as a choice and says in two lines what one
-  // sentence said: where the key is kept, and that only the person can sign. Both are still checked.
-  await expect(card(page).getByRole('radio', { name: 'Connect the one I use', exact: true })).toBeEnabled();
+  // The card offers the two wallets as a choice, and says in two lines where the key is kept and that only the person can sign.
+  const own = card(page).getByRole('radio', { name: 'Connect the one I use', exact: true });
+  await expect(own, 'the drawn choice, project-state decision PR #4818').toBeEnabled();
   await expect(card(page).locator('[data-embedded-provider]')).toHaveText(PROVIDER);
   await expect(card(page).getByText('Only you, after your passkey', { exact: true })).toBeVisible();
   await expect(create(page)).toBeEnabled();

@@ -127,7 +127,7 @@ export function DeviceApproval({
               <li>
                 <Row
                   size="card"
-                  lead={<Icon name="phone" small />}
+                  lead={<Icon name="mobile" small />}
                   name={t('approveThere')}
                   sub={t('approveWhere')}
                   trailing={<StatusWord tone="live">{t('waiting')}</StatusWord>}
@@ -147,9 +147,9 @@ export function DeviceApproval({
             required
             disabled={busy}
             hint={
-              <>
+              <span>
                 <span role="status">{t('mailed')}</span> {t('expires', { time: expires })}
-              </>
+              </span>
             }
           />
         ) : (

@@ -43,7 +43,11 @@ export function Row({
 }) {
   const subId = useId();
   const apart = subApart && onPress !== undefined && !href;
-  const marks = { 'data-testid': testId, 'data-unread': unread || undefined, 'aria-label': href || onPress ? label : undefined };
+  const marks = {
+    'data-testid': testId,
+    'data-unread': unread || undefined,
+    'aria-label': href || (onPress && !apart) ? label : undefined,
+  };
   const plain = !href && !onPress;
   const cls = `app-row${size === 'one' ? ' app-row--one' : size === 'card' ? ' app-row--card' : ''}${plain ? ' app-row--plain' : ''}`;
   const inside = (
