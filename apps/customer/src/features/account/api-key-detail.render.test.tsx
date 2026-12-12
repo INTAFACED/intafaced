@@ -139,28 +139,45 @@ describe('the key list on the app system (#15109)', () => {
     expect(scope.querySelector('h1')?.textContent).toBe('API keys');
     expect([...scope.querySelectorAll('section.app-panel h2')].map((h) => h.textContent)).toEqual([
       'Keys on this account',
-      'API version',
+      'Call log',
       'Keeping a key safe',
       'Connected apps',
+      'API version',
     ]);
     const table = scope.querySelector('table[data-testid="api-keys__table"]')!;
     expect(table.classList.contains('app-table')).toBe(true);
     expect([...table.querySelectorAll('thead th')].map((th) => th.textContent)).toEqual([
       'Name',
-      'Prefix',
-      'Mode',
-      'Permissions',
-      'IP addresses',
-      'Created',
-      'Ends',
+      'Can do',
+      'Key',
       'Last used',
+      'Ends',
       'State',
       'Actions',
     ]);
     const row = table.querySelector(`tbody tr[data-key-id="${KEY}"]`)!;
     expect(row.querySelector('th[scope="row"]')?.textContent).toBe('reader-1');
-    expect(row.querySelector('code')?.textContent).toBe('ifc_ab12cd');
-    expect([...scope.querySelectorAll('a[href="/uc/safe/api-keys/new"]')].map((a) => a.textContent)).toEqual(['Create a key']);
+    expect(
+      [...row.querySelectorAll('a')].filter((link) => (link.getAttribute('aria-label') ?? link.textContent ?? '').includes('reader-1')),
+      'one link in the row is named for the key (J-developer-03 #9 finds it by name)',
+    ).toHaveLength(1);
+    expect([...row.querySelectorAll('td')].map((td) => td.textContent)).toEqual([
+      'Read onlytrade:read203.0.113.7',
+      'ifc_ab12cdLive',
+      'Not used',
+      'No end date',
+      'Active',
+      'RotateRevoke',
+    ]);
+    expect(
+      [...scope.querySelectorAll('a[href="/uc/safe/api-keys/new"]')].map((a) => [
+        a.textContent,
+        a.closest('.app-only-l, .app-only-p')?.className,
+      ]),
+    ).toEqual([
+      ['Create a key', 'app-link app-only-l'],
+      ['Create a key', 'app-only-p'],
+    ]);
     act(() => buttons(/^Revoke$/, row)[0]!.click());
     const dialog = scope.querySelector('[role="dialog"]')!;
     expect(dialog.querySelector('h2')?.textContent).toBe('Revoke this key');
@@ -202,10 +219,9 @@ describe('an account that can hold no more keys', () => {
     world.queries['developerKeys.list'] = [listed(limit, used)];
     await render(<ApiKeys />);
     await settleUntil(shows(reason));
-    expect(host.querySelector('a[href="/uc/safe/api-keys/new"]')).toBeNull();
-    const [create] = buttons(/^Create a key$/);
-    expect(create!.disabled).toBe(true);
-    expect(described(create!)).toContain(reason);
+    expect(host.querySelector('a[href="/uc/safe/api-keys/new"]'), 'no create at the cap, project-state decision PR #4818').toBeNull();
+    expect(buttons(/^Create a key$/)).toEqual([]);
+    expect(host.querySelector('#api-keys-cap-reason')?.textContent).toContain(reason);
     act(() => root?.unmount());
 
     const submits = await form(limit, used);
