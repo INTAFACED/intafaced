@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Key } from '@intafaced/ui/app';
 import { held, useResource } from '../../../shared/resource';
 import { useEmbeddedWalletAddress } from '../../protocol';
+import { navigate } from '../../../app/location';
 import { useSession } from '../../session';
 import { venueApi } from '../../trade';
 import { commandCopy } from './command-copy';
@@ -50,7 +51,14 @@ export function BackupCard({ backup }: { backup: ReturnType<typeof useBackupRemi
         </>
       }
       end={
-        <Key variant="grey" href="/wallet/embedded" onFollow={backup.seen}>
+        <Key
+          variant="grey"
+          href="/wallet/embedded"
+          onPress={() => {
+            backup.seen();
+            navigate('/wallet/embedded');
+          }}
+        >
           {t('Back up')}
         </Key>
       }

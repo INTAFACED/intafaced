@@ -4,7 +4,6 @@ import { linkPress } from './link-press.js';
 export type KeyProps = Omit<ButtonHTMLAttributes<HTMLButtonElement>, 'className' | 'style'> & {
   children: ReactNode;
   href?: string;
-  onFollow?: () => void;
   onPress?: () => void;
   'data-testid'?: string;
 } & (
@@ -21,11 +20,11 @@ export function AreaKey({ children, onPress, testId }: { children: ReactNode; on
 
 const VARIANT = { lime: 'app-key--lime', grey: 'app-key--grey', line: 'app-key--line', quiet: 'app-key--quiet' } as const;
 
-export function Key({ variant, wide, children, href, onFollow, onPress, type = 'button', 'data-testid': testId, ...rest }: KeyProps) {
+export function Key({ variant, wide, children, href, onPress, type = 'button', 'data-testid': testId, ...rest }: KeyProps) {
   const cls = ['app-key', VARIANT[variant], wide ? 'app-key--wide' : ''].filter(Boolean).join(' ');
   if (href)
     return (
-      <a className={cls} href={href} data-testid={testId} onClick={linkPress(onPress) ?? onFollow}>
+      <a className={cls} href={href} onClick={linkPress(onPress)} data-testid={testId}>
         {children}
       </a>
     );
