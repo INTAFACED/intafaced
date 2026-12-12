@@ -429,7 +429,7 @@ export function ApiKeys() {
                           <td>
                             {!key.revoked && (
                               <span className="app-keys__acts">
-                                <a className="app-door" href={`/uc/safe/api-keys/${key.id}`} aria-label={`${t('rotate')} ${key.name}`}>
+                                <a className="app-door" href={`/uc/safe/api-keys/${key.id}`}>
                                   {t('rotate')}
                                 </a>
                                 <Key

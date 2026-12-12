@@ -157,6 +157,10 @@ describe('the key list on the app system (#15109)', () => {
     ]);
     const row = table.querySelector(`tbody tr[data-key-id="${KEY}"]`)!;
     expect(row.querySelector('th[scope="row"]')?.textContent).toBe('reader-1');
+    expect(
+      [...row.querySelectorAll('a')].filter((link) => (link.getAttribute('aria-label') ?? link.textContent ?? '').includes('reader-1')),
+      'one link in the row is named for the key (J-developer-03 #9 finds it by name)',
+    ).toHaveLength(1);
     expect([...row.querySelectorAll('td')].map((td) => td.textContent)).toEqual([
       'Read onlytrade:read203.0.113.7',
       'ifc_ab12cdLive',
