@@ -17,7 +17,7 @@ export async function trackRun<T>(
     if (existing.outcome !== 'ok') throwOutcome(existing.outcome ?? 'quant.params_invalid');
     return existing.response as T;
   }
-  const row = existing ?? (await runs.begin(begin));
+  const row = await runs.begin(begin);
   if (row.finished) {
     if (row.outcome !== 'ok') throwOutcome(row.outcome ?? 'quant.params_invalid');
     return row.response as T;
@@ -54,5 +54,7 @@ export async function trackRun<T>(
       if (!(finishErr instanceof QuantError) || finishErr.code !== QUANT_RUN_IMMUTABLE) throw finishErr;
     }
     throw err;
+  } finally {
+    await runs.letGo(row.id).catch(() => undefined);
   }
 }

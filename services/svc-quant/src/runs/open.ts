@@ -2,6 +2,7 @@ import postgres from 'postgres';
 import type { QuotaGate } from '../quota/quota.js';
 import { QUANT_DATABASE_POOL_MAX_UNSET, QUANT_DATABASE_URL_UNSET, QuantError } from '../errors.js';
 import { assertRunResultCap, RUN_RESULT_MAX_BYTES } from './limit.js';
+import { openRunHolds } from './holds.js';
 import { createPostgresRunRepository } from './postgres-repository.js';
 import type { RunRepository } from './repository.js';
 
@@ -12,6 +13,8 @@ function refuse(code: typeof QUANT_DATABASE_URL_UNSET | typeof QUANT_DATABASE_PO
   return {
     replay: async () => fail(),
     begin: async () => fail(),
+    letGo: async () => fail(),
+    endLost: async () => fail(),
     finish: async () => fail(),
     get: async () => fail(),
     list: async () => fail(),
@@ -50,8 +53,12 @@ export function openRunRepository(
   }
   assertRunResultCap(RUN_RESULT_MAX_BYTES);
   const sql = postgres(url, { max: pool, onnotice: () => undefined });
+  const holds = openRunHolds(url);
   return {
-    repository: createPostgresRunRepository(sql, 'quant', RUN_RESULT_MAX_BYTES, quota),
-    close: () => sql.end({ timeout: 5 }),
+    repository: createPostgresRunRepository(sql, 'quant', RUN_RESULT_MAX_BYTES, quota, holds),
+    close: async () => {
+      await sql.end({ timeout: 5 });
+      await holds.close();
+    },
   };
 }

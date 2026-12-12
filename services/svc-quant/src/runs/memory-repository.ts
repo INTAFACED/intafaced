@@ -98,6 +98,10 @@ export function createMemoryRunRepository(cap: number | null | undefined, quota?
       return cloneRun(row);
     },
 
+    letGo: async () => undefined,
+
+    endLost: async () => 0,
+
     async finish(input: FinishRun) {
       const row = rows.get(input.id);
       if (!row || row.scopeKey !== scopeKey(input.userId)) throw new QuantError(QUANT_RUN_NOT_FOUND, 'run not found');
