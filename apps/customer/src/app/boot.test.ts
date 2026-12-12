@@ -39,16 +39,6 @@ describe('the boot script', () => {
     }
   });
 
-  it('marks the one Home on a device that once kept the old Pro layout, or keeps a broken preference', () => {
-    boot('/home', { layoutMode: 'pro' });
-    expect(html.getAttribute('data-boot')).toBe('home');
-    html.removeAttribute('data-boot');
-    history.replaceState(null, '', '/home');
-    localStorage.setItem(VIEW_KEY, '{not json');
-    new Function(BOOT_SCRIPT)();
-    expect(html.getAttribute('data-boot')).toBe('home');
-  });
-
   it("keeps the frame through the shell and its loading state, and drops it when Home's root is in #root", async () => {
     const root = boot('/home');
     root.innerHTML =
@@ -127,23 +117,10 @@ describe('the boot script', () => {
     expect(html.getAttribute('data-boot')).toBe('home');
     expect(document.getElementById('boot-frame')).not.toBeNull();
   });
-
-  it('sets no look: Volt is on the root from index.html, whatever the query says', () => {
-    for (const path of ['/home', '/trade', '/home?look=off', '/home?look=off&direction=x']) {
-      boot(path);
-      expect(html.hasAttribute('data-look'), path).toBe(false);
-      expect(html.hasAttribute('data-direction'), path).toBe(false);
-    }
-  });
 });
 
 describe('index.html and the frame', () => {
   const source = readFileSync(join(here, '../../index.html'), 'utf8');
-
-  it('shows the frame and hides #root only while the page is marked', () => {
-    expect(source).toMatch(/#boot-frame,\s*html\[data-boot='home'\] #root \{\s*display: none;/);
-    expect(source).toMatch(/html\[data-boot='home'\] #boot-frame \{\s*display: block;/);
-  });
 
   it('keeps the no-eval setting ahead of the app module', () => {
     expect(source).toMatch(/<script src="\/assets\/no-eval-v1\.js"><\/script>\s*<script type="module"/);

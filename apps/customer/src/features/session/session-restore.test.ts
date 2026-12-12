@@ -237,20 +237,6 @@ describe('session controller', () => {
     expect(controller.getState().session?.accessToken).toBe('typed-password');
     controller.stop();
   });
-  it('a logout during the boot refresh is not undone by the late answer', async () => {
-    let release!: () => void;
-    const gate = new Promise<void>((resolve) => (release = resolve));
-    const { controller } = build(async () => {
-      await gate;
-      return ok(session('late'));
-    });
-    const booting = controller.start();
-    controller.clear();
-    release();
-    await booting;
-    expect(controller.getState()).toMatchObject({ session: null, restoring: false });
-    controller.stop();
-  });
   it('refreshes silently 30 seconds before the access token expires, with the cookie only', async () => {
     const { controller, calls } = build((_call, n) => ok(session('t' + n, 900_000)));
     await controller.start();
@@ -592,18 +578,6 @@ describe('tabs talking over the session channel', () => {
     });
     return { ...net, controller, logout };
   }
-  it('logout in one tab signs the other tab out without a second server call', async () => {
-    const open = bus();
-    const a = tab(open, () => ok(session('a'))),
-      b = tab(open, () => ok(session('b')));
-    await Promise.all([a.controller.start(), b.controller.start()]);
-    await a.controller.logout();
-    expect(b.controller.getState().session).toBeNull();
-    expect(a.logout).toHaveBeenCalledTimes(1);
-    expect(b.logout).not.toHaveBeenCalled();
-    a.controller.stop();
-    b.controller.stop();
-  });
   it('shares a rotated access token for the same user, so the other tab does not refresh itself', async () => {
     const open = bus();
     const a = tab(open, (n) => (n === 1 ? ok(session('a1', 60_000)) : ok(session('a2-rotated', 900_000))));

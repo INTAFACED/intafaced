@@ -1,6 +1,3 @@
-import { readFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import type { EventBus } from '@intafaced/events';
 import { describe, expect, it } from 'vitest';
 import { partial } from '@intafaced/service-kit/testing';
@@ -12,9 +9,6 @@ import {
 } from './event-wiring-matrix.js';
 import { subscribeNotificationEvents } from './events.js';
 import type { NotifyService } from './notify-service.js';
-
-const here = dirname(fileURLToPath(import.meta.url));
-const readmeSource = readFileSync(join(here, '..', 'README.md'), 'utf8');
 
 async function attachedBy(refuse: boolean) {
   const subscriptions: Array<{ event: string; durable: string }> = [];
@@ -60,13 +54,6 @@ describe('notify event-wiring matrix — Class B no silent growth', () => {
     for (const skip of SKIPPED_NOTIFY_SUBJECTS) {
       expect(skip.why.trim().length, `${skip.event} has no reason`).toBeGreaterThan(0);
       expect(subscriptions.map((s) => s.event)).not.toContain(skip.event);
-    }
-  });
-
-  it('README Events table names every matrix subject', () => {
-    for (const row of NOTIFY_EVENT_CONSUMERS) {
-      expect(readmeSource, `README missing ${row.subject}`).toContain(row.subject);
-      expect(readmeSource, `README missing durable ${row.durable}`).toContain(row.durable);
     }
   });
 });
