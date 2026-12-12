@@ -305,6 +305,7 @@ export function LayoutPanel({
           <span ref={setKeys} />
         ) : undefined
       }
+      strip={wide && panel.type === 'positions' ? parts.ticker : undefined}
     >
       <WhenNear always={panel.type === 'order-entry' || ordersHere || panel === totalsHost(desk)}>
         <PanelBody
