@@ -18,6 +18,8 @@ import { buyHref } from './links';
 import { stamp } from '../../../shared/time';
 import { hasFilters, type ActivityFilters } from './activity-filter';
 import {
+  coinOf,
+  isHeld,
   keepLine,
   fillParts,
   oneList,
@@ -744,9 +746,9 @@ function FillParts({ id, line, group, t, hidden }: { id: string; line: SourceLin
               {t('Order reference')} <code className="app-actmono">{order}</code>
             </p>
           ) : null}
-          {record && OPEN.has(record.status) ? (
+          {record && OPEN.has(record.status) && isHeld(record) ? (
             <p className="app-pline" data-label="still-held">
-              {t('Still held', { amount: num.exact(record.locked), asset: record.lockedAsset })}
+              {t('Still held', { amount: num.exact(record.locked), asset: coinOf(record.lockedAsset) })}
             </p>
           ) : null}
           <table className="app-table">

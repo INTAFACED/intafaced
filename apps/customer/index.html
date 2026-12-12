@@ -32,8 +32,8 @@
        * carries Home's own grid, columns and part classes, and the rules below repeat, under #boot-frame, what the
        * app's sheets (packages/ui/src/app/components/parts*.css) give those classes, in the app's tokens only. When
        * Home's sheets arrive they draw the same boxes, so the hand-over moves nothing (boot-frame.pw.mjs measures it).
-       * The top bar and the phone's doors are today's frame (the kit's tokens, from the entry stylesheet). The script
-       * takes the mark off once Home's root is in the page.
+       * The top bar and the phone's tabs are the app's own (packages/ui/src/app/components/shell.tsx). The script takes
+       * the mark off once Home's root is in the page.
        */
       #boot-frame,
       html[data-boot='home'] #root {
@@ -46,57 +46,61 @@
         min-block-size: 100dvh;
         background: var(--lit-page);
       }
-      #boot-frame .bf-top {
-        display: flex;
-        align-items: center;
-        box-sizing: border-box;
-        block-size: var(--lit-topbar-h);
-        padding-inline: clamp(1rem, 2vw, 2.5rem);
-        border-block-end: 1px solid var(--lit-line);
-        background: var(--lit-solid-bg);
-      }
-      /* the bar's brand, as the app bar draws it: the top-bar lockup, 24 pixels tall; the mark alone on a phone. The
-         kit's own files paint through a mask, so the colour is the text token */
-      #boot-frame .bf-brand {
-        display: block;
-        block-size: 1.7143rem;
-        inline-size: 10.8183rem;
-        background: var(--if-text);
-        -webkit-mask: url(/brand/lockup-topbar.svg) center / contain no-repeat;
-        mask: url(/brand/lockup-topbar.svg) center / contain no-repeat;
-      }
       #boot-frame * {
         box-sizing: border-box;
       }
-      #boot-frame .bf-doors {
+      /* the app's bar: the phone's account and search, the laptop's wordmark; below, the phone's floating tabs */
+      #boot-frame .bf-top {
+        display: flex;
+        align-items: center;
+        gap: var(--app-sp-3);
+        min-block-size: var(--app-topbar-phone);
+        padding-inline: var(--app-margin-phone);
+      }
+      #boot-frame .bf-brand {
         display: none;
       }
-      /* the phone: the mark alone in the bar and the doors bar at the foot */
-      @media (max-width: 47.99rem) {
+      #boot-frame .bf-top i {
+        display: block;
+        background: var(--app-e1);
+      }
+      #boot-frame .bf-account {
+        inline-size: var(--app-avatar);
+        block-size: var(--app-avatar);
+        border-radius: var(--app-r-round);
+      }
+      #boot-frame .bf-search {
+        flex: 1;
+        block-size: var(--app-field-h);
+        border-radius: var(--app-r-field);
+      }
+      #boot-frame .bf-doors {
+        position: fixed;
+        inset-inline: var(--app-tabbar-inset);
+        inset-block-end: var(--app-tabbar-inset);
+        block-size: var(--app-tabbar-h);
+        border-radius: var(--app-r-round);
+        background: var(--app-e3);
+        box-shadow: var(--app-e3-depth);
+      }
+      @media (min-width: 1024px) {
         #boot-frame .bf-top {
-          padding-inline: var(--if-space-4);
+          block-size: var(--app-topbar-laptop);
+          padding-inline: var(--app-margin-laptop);
+          border-block-end: var(--app-hairline) solid var(--app-grid-line);
         }
         #boot-frame .bf-brand {
-          inline-size: 1.7143rem;
-          -webkit-mask-image: url(/brand/mark-small.svg);
-          mask-image: url(/brand/mark-small.svg);
-        }
-        #boot-frame .bf-doors {
-          display: flex;
-          justify-content: space-around;
-          align-items: center;
-          position: fixed;
-          inset: auto 0 0;
-          block-size: 4.3571rem;
-          border-block-start: 1px solid var(--lit-line-strong);
-          background: var(--lit-page);
-        }
-        #boot-frame .bf-doors i {
           display: block;
-          inline-size: 1.4286rem;
-          block-size: 1.4286rem;
-          border-radius: 0.5714rem;
-          background: var(--lit-solid-bg);
+          block-size: var(--app-ic-s);
+          inline-size: calc(var(--app-ic-s) * 6.31);
+          background: var(--app-text-1);
+          -webkit-mask: url(/brand/lockup-topbar.svg) center / contain no-repeat;
+          mask: url(/brand/lockup-topbar.svg) center / contain no-repeat;
+        }
+        #boot-frame .bf-account,
+        #boot-frame .bf-search,
+        #boot-frame .bf-doors {
+          display: none;
         }
       }
 
@@ -446,7 +450,7 @@
   </head>
   <body>
     <div id="boot-frame" aria-hidden="true">
-      <div class="bf-top"><span class="bf-brand"></span></div>
+      <div data-system="app" class="bf-top"><span class="bf-brand"></span><i class="bf-account"></i><i class="bf-search"></i></div>
       <!-- Home's scope and grid, column for column as Home draws them while its reads are on their way (the render test
            holds the columns to Home's); a block below the fold of both sizes is left empty -->
       <div data-system="app" class="app-shell app-scope">
@@ -502,7 +506,7 @@
           </div>
         </div>
       </div>
-      <div class="bf-doors"><i></i><i></i><i></i><i></i><i></i></div>
+      <div data-system="app" class="bf-doors"></div>
     </div>
     <div id="root"></div>
     <script src="/assets/no-eval-v1.js"></script>

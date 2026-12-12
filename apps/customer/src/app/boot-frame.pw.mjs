@@ -5,7 +5,8 @@ const TOLERANCE = 4;
 const USER = '11111111-1111-4111-8111-111111111111';
 
 const BLOCKS = [
-  ['top bar', '.bf-top', 'header.tb'],
+  ['top bar', '.bf-top', 'header:is(.app-topbar-l, .app-topbar-p)', true],
+  ['tabs', '.bf-doors', '.app-tabbar', true],
   ['hero', '.app-heropanel', '[data-testid="home-hero"]'],
   ['label', '.app-balance__label', '[data-testid="home-label"]'],
   ['figure', '.app-balance > .app-hero', '[data-testid="home-total"]'],

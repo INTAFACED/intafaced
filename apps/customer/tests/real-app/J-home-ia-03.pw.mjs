@@ -124,8 +124,8 @@ test(`${J} #1 Customise Home hides and reorders tiles on the account: the same l
   dialog = await openCustomise(a.page);
   expect(await listed(dialog)).toEqual(chosen);
   await done(a.page, dialog);
-  // Hiding the tile hid nothing else: the markets are still a door in the top bar.
-  await expect(a.page.getByRole('navigation', { name: 'Main navigation' }).getByRole('link', { name: 'Trade' })).toBeVisible();
+  // Hiding the tile hid nothing else: the desk is still the top bar's Trade key.
+  await expect(a.page.getByRole('banner').getByRole('link', { name: 'Trade', exact: true })).toBeVisible();
 
   // Another device, with nothing stored in its browser, shows the same Home.
   const b = await device(browser);

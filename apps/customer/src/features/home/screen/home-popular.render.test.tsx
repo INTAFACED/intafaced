@@ -125,7 +125,7 @@ describe("Home's boot frame (intafaced issue 12858)", () => {
     const columns = (html: string) => [...html.matchAll(/class="(app-c\d+[^"]*)"/g)].map((match) => match[1]);
     expect(home).toMatch(scope);
     expect(frame).toMatch(scope);
-    expect(columns(home).some((name) => name.startsWith('app-c8'))).toBe(true);
+    expect(columns(home).some((name) => name?.startsWith('app-c8'))).toBe(true);
     expect(columns(frame)).toEqual(columns(home));
   });
 });

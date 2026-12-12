@@ -13,6 +13,7 @@ import {
   heldReadSeconds,
   keys,
   walletTypedData,
+  type KeptSignature,
   type OrderIntent,
   type PreparedAnswer,
   type ProtectionKind,
@@ -86,16 +87,21 @@ export function useSignPrepared(owner: string, given?: SessionSigning | null) {
   const { events } = useDeskView();
   const v = venueCopy.useCopy().t;
   const sign = useCallback(
-    async (answer: Pick<PreparedAnswer, 'actionKey' | 'prepared'> & Partial<Pick<PreparedAnswer, 'signed' | 'lastOutcome'>>) => {
+    async (
+      answer: Pick<PreparedAnswer, 'actionKey' | 'prepared'> & Partial<Pick<PreparedAnswer, 'signed' | 'lastOutcome'>>,
+      signedBefore?: Map<string, KeptSignature>,
+    ) => {
       const p = answer.prepared;
-      if (answer.signed) {
+      const again = signedBefore?.get(answer.actionKey);
+      if (answer.signed && !again) {
         const last = answer.lastOutcome;
         return last?.definite
           ? ({ kind: 'outcome', outcome: last, reused: true, clientOrderId: p.venueClientOrderId, nonce: p.nonce } as const)
           : ({ kind: 'unknown', clientOrderId: p.venueClientOrderId, nonce: p.nonce } as const);
       }
-      let signature: { digest: string; signature: string; signedBy: string };
-      if (p.signer.role === 'agent') {
+      let signature: KeptSignature;
+      if (again) signature = again;
+      else if (p.signer.role === 'agent') {
         const live = signing?.live ?? null;
         if (!live || live.address.toLowerCase() !== p.signer.address.toLowerCase())
           return { kind: 'refused', code: SESSION_KEY_GONE, message: v('Session key gone'), beforeWallet: true } as const;
@@ -108,6 +114,7 @@ export function useSignPrepared(owner: string, given?: SessionSigning | null) {
           return { kind: 'wallet_failed', message: signed.status === 'failed' ? signed.message : '' } as const;
         signature = { digest: p.digest, signature: signed.signature, signedBy: owner };
       }
+      signedBefore?.set(answer.actionKey, signature);
       const sent = await whenConnected({ connect, owner }, () => venue.submit(answer.actionKey, signature));
       if ('kind' in sent) return { kind: 'wallet_failed', message: sent.detail ?? v('Connect declined') } as const;
       if (!sent.ok) {
@@ -122,8 +129,8 @@ export function useSignPrepared(owner: string, given?: SessionSigning | null) {
     [venue, wallet, connect, owner, signing, v],
   );
   return useCallback(
-    async (prepared: Parameters<typeof sign>[0]) => {
-      const answer = await sign(prepared);
+    async (prepared: Parameters<typeof sign>[0], signedBefore?: Map<string, KeptSignature>) => {
+      const answer = await sign(prepared, signedBefore);
       if (prepared.prepared.venueClientOrderId !== null) events?.answered(answer);
       return answer;
     },

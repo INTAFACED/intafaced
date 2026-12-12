@@ -82,14 +82,6 @@
     gap: var(--if-space-1);
     line-height: var(--lit-type-body-line);
   }
-  .tb-chev {
-    flex: none;
-    transition: transform var(--lit-t-quick) var(--if-ease);
-  }
-  .tb-item--open .tb-chev {
-    transform: rotate(180deg);
-  }
-
   /* Popovers: the panel's paint, one line, one shadow */
   .tb-popover {
     position: absolute;
@@ -107,54 +99,6 @@
       transform: scale(0.98);
     }
   }
-  .tb-menu {
-    inset-block-start: calc(100% - var(--if-space-1));
-    inset-inline-start: calc(var(--if-space-4) * -1);
-    inline-size: calc(var(--if-space-1) * 85);
-    /* Money and Trade list 13 and 14 rows in Pro: a short screen scrolls the menu, so every row stays reachable. */
-    max-block-size: calc(100vh - var(--if-space-16) - var(--if-banner-offset, 0rem));
-    overflow-y: auto;
-  }
-  .tb-menu-item {
-    display: flex;
-    align-items: center;
-    gap: var(--if-space-3);
-    min-block-size: var(--if-space-14);
-    padding: var(--if-space-2) var(--if-space-3);
-    border-radius: var(--lit-radius-tile);
-    color: var(--lit-text-1);
-  }
-  .tb-menu-item:hover,
-  .tb-menu-item:focus-visible {
-    background: var(--lit-solid-bg-raised);
-  }
-  .tb-menu-item > svg {
-    flex: none;
-    color: var(--lit-text-2);
-  }
-  .tb-menu-item span {
-    display: flex;
-    flex-direction: column;
-    min-inline-size: 0;
-  }
-  .tb-menu-item strong {
-    font-size: var(--lit-type-body-size);
-    line-height: var(--lit-type-body-line);
-    font-weight: 500;
-  }
-  .tb-menu-item small {
-    font-size: var(--lit-type-micro-size);
-    line-height: var(--lit-type-micro-line);
-    color: var(--lit-text-2);
-  }
-  .tb-menu-group {
-    margin: var(--if-space-2) var(--if-space-3) var(--if-space-1);
-    font-size: var(--lit-type-micro-size);
-    color: var(--lit-text-2);
-    text-transform: uppercase;
-    letter-spacing: 0.04em;
-  }
-
   /* Right cluster */
   .tb-right {
     display: flex;
@@ -238,9 +182,6 @@
   }
   .tb-option .tb-option-name {
     text-align: start;
-  }
-  .tb-option-price {
-    font-variant-numeric: tabular-nums;
   }
   .tb-option small {
     font-size: var(--lit-type-micro-size);
@@ -331,24 +272,6 @@
   .tb-account-value {
     float: inline-end;
     color: var(--lit-text-2);
-  }
-  .tb-profile-chip {
-    max-inline-size: calc(var(--if-space-1) * 40);
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-    padding: var(--if-space-1) var(--if-space-2-5);
-    border-radius: var(--lit-radius-key);
-    border: 1px solid var(--lit-line-strong);
-    font-size: var(--lit-type-micro-size);
-    line-height: var(--lit-type-micro-line);
-    color: var(--lit-text-1);
-  }
-  .tb-account-mode {
-    display: flex;
-    flex-direction: column;
-    gap: var(--if-space-1-5);
-    padding: var(--if-space-2-5) var(--if-space-3);
   }
   .tb-account-divider {
     block-size: 1px;
@@ -480,31 +403,6 @@
     line-height: var(--lit-type-label-line);
     font-weight: 500;
   }
-  .tb-tag--live {
-    border-color: var(--lit-text-1);
-    color: var(--lit-text-1);
-  }
-  .tb-tag--hidden,
-  .tb-tag--blocked {
-    color: var(--lit-text-2);
-  }
-
-  /* Below 1000px the search field shrinks to an icon button: tabs, search, bell and account no longer fit side by side
-     (768px overflowed by 75px). The input stays in place, transparent, so a tap still opens the results and Cmd+K still
-     focuses it. */
-  @media (max-width: 62.4375rem) {
-    .tb-search kbd {
-      display: none;
-    }
-    .tb-search {
-      justify-content: center;
-    }
-    .tb-search input {
-      position: absolute;
-      inset: 0;
-      opacity: 0;
-    }
-  }
 
   /* Phone */
   .mobile-doors {
@@ -533,9 +431,6 @@
       position: fixed;
       inset-inline: var(--if-space-2);
       inline-size: auto;
-    }
-    .tb-menu {
-      display: none;
     }
   }
 }
@@ -660,8 +555,7 @@
     background-color var(--lit-t-quick) var(--lit-ease),
     color var(--lit-t-quick) var(--lit-ease);
 }
-:root .tb-tab:hover,
-:root .tb-item--open .tb-tab {
+:root .tb-tab:hover {
   color: var(--lit-text-1);
 }
 /* The open door is a raised tab, as the desk's open layout is (.tab-pill--active), not an underline. */
@@ -675,40 +569,10 @@
   /* In a narrow window the search field gives up its width, so the bell and the account menu stay in view. */
   min-inline-size: 0;
 }
-:root .tb-search {
-  block-size: 2.2857rem;
-  border-radius: var(--if-space-2);
-  background: var(--lit-secondary-bg);
-  box-shadow: var(--lit-secondary-shadow);
-}
-/* From 1000px the search is a field; narrower it is a square key. */
-@media (min-width: 62.5rem) {
-  :root .tb-search {
-    inline-size: 18.2143rem;
-    /* Its words would hold it wide: it may close up to its glass. */
-    min-inline-size: 2.2857rem;
-    padding-inline: 0.8571rem;
-    font-size: 0.9286rem;
-  }
-}
-/* Under 1200px the field has no room for its shortcut beside its words. */
-@media (max-width: 74.9375rem) {
-  :root .tb-search kbd {
-    display: none;
-  }
-}
-@media (max-width: 62.4375rem) {
-  :root .tb-search {
-    inline-size: 2.2857rem;
-  }
-}
 @media (max-width: 47.9375rem) {
-  /* Phone: the brand keeps its name, the controls close up, and signed out the search waits in the page. */
+  /* Phone: the brand keeps its name, and the controls close up. */
   :root .tb-right {
     gap: min(0.7143rem, 2.6vw);
-  }
-  :root .tb-search {
-    display: none;
   }
 }
 :root .tb-login,
@@ -765,18 +629,10 @@
   box-shadow: var(--lit-secondary-shadow);
   color: var(--lit-text-1);
 }
-/* The search's glass and words sit quieter than its field. */
-:root .tb-search svg {
-  color: var(--lit-text-3);
-}
-:root .tb-search input::placeholder {
-  color: var(--lit-text-3);
-  font-weight: 600;
-}
 /* The bell's count: a ring of the bar's own colour cuts it from the bell. At 18px the digit's whole text box (the
    font's ascent and descent) sits on the pill; at 15px its corners reached the ring and read 1:1, at 17px the pill's
    anti-aliased edge 4.3:1 (issue 10984). Its centre stays where the 15px pill's was. */
-:root .tb .tb-badge {
+:root :is(.tb, .app-topbar-l, .app-topbar-p) .tb-badge {
   inset-block-start: -0.3929rem;
   inset-inline-end: -0.5357rem;
   min-inline-size: 1.2857rem;
@@ -785,6 +641,16 @@
   font-size: 0.7857rem;
   line-height: 1.2857rem;
   box-shadow: 0 0 0 0.1429rem var(--lit-page);
+}
+/* In the app system's bars the count sits in the middle of its disc, its line no taller than its figure. */
+:root :is(.app-topbar-l, .app-topbar-p) .tb-badge {
+  display: grid;
+  place-items: center;
+  min-inline-size: 1.4286rem;
+  block-size: 1.4286rem;
+  /* it reaches no further past the bell than the bar's own margin, at any text size */
+  inset-inline-end: -0.2857rem;
+  line-height: 1;
 }
 /* The bar's icon keys at the desk's measure and in its icon tone (redesign/shell.css .topbar-icon). */
 :root .tb .tb-icon-button {
@@ -861,7 +727,7 @@
   :root .if-app {
     padding-block-end: max(7rem, calc(var(--a11y-obscured-bottom, 0rem) + 2.5rem));
   }
-  :root .mobile-doors {
+  :root :is(.mobile-doors, .app-bare > .app-tabbar) {
     inset-inline: 0.875rem;
     inset-block-end: max(0.875rem, env(safe-area-inset-bottom));
   }
@@ -871,7 +737,7 @@
     );
   }
 }
-:root .mobile-doors {
+:root :is(.mobile-doors, .app-bare > .app-tabbar) {
   gap: 0.125rem;
   padding: 0.375rem;
   border: 1px solid var(--lit-glass-rim-dim);
@@ -881,7 +747,7 @@
   backdrop-filter: var(--lit-glass-blur);
   box-shadow: var(--lit-glass-shadow);
 }
-:root .mobile-doors a {
+:root :is(.mobile-doors, .app-bare > .app-tabbar) a {
   min-block-size: 3.25rem;
   border-radius: var(--lit-radius-key);
   color: var(--lit-text-2);
@@ -892,7 +758,7 @@
     background-color var(--lit-t-quick) var(--lit-ease),
     color var(--lit-t-quick) var(--lit-ease);
 }
-:root .mobile-doors a[aria-current='page'] {
+:root :is(.mobile-doors, .app-bare > .app-tabbar) a[aria-current='page'] {
   background: var(--lit-text-1);
   color: var(--lit-page);
   font-weight: 600;
@@ -903,4 +769,109 @@
   :root .tb-search-panel {
     inset-block-start: calc(var(--lit-topbar-h) + var(--if-banner-offset, 0rem));
   }
+}
+
+/* The app's brand in the app system's bars, the lockup 16 pixels tall. */
+:root .app-topbar-l .tb-brand {
+  block-size: var(--app-brand-h);
+  padding-inline-end: var(--app-sp-4);
+  margin-inline-end: var(--app-sp-2);
+}
+:root .app-topbar-p .tb-brand {
+  flex: 1;
+}
+:root :is(.app-topbar-l, .app-topbar-p) .tb-brand svg {
+  inline-size: auto;
+  block-size: var(--app-ic-s);
+}
+
+/* The app's search in the app system's bars: the kit's field, which gives up width before a key leaves the bar. */
+:root .app-topbar-l .tb-search {
+  flex: 0 1 auto;
+  min-inline-size: 0;
+}
+:root .app-topbar-p .tb-search {
+  min-inline-size: 0;
+}
+:root .app-topbar-p .tb-search kbd {
+  display: none;
+}
+:root .app-topbar-p .app-title ~ .tb-search:not(:focus-within) input {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+}
+:root .tb-search input::placeholder {
+  color: var(--app-text-3);
+}
+
+/* The app system's bars (Shell.tsx, @intafaced/ui/app) hold the app's one search, TopSearch: a field on a laptop, the
+   phone's bar gives it the room left beside the account and the bell, or a key beside the page's title. */
+@layer components {
+  /* The phone's bar holds the account at its start, so its menu opens from there into the screen. */
+  .app-topbar-p .tb-account-menu {
+    inset-inline-start: 0;
+    inset-inline-end: auto;
+  }
+  .app-room,
+  .app-bare > main {
+    min-inline-size: 0;
+  }
+  .app-main:focus,
+  .app-bare > main:focus {
+    /* main only takes focus when the room arrives (room-arrival.ts), never from the keyboard */
+    outline: none;
+  }
+}
+
+/* The desk keeps the dock it was built around: the app's four tabs in the doors' glass pill above (.mobile-doors), on a
+   phone only, where its frame and ticket leave room for it (--lit-dock-h). Unlayered, as the kit's tab bar is. */
+:root .app-bare > .app-tabbar {
+  display: none;
+}
+@media (max-width: 47.9375rem) {
+  :root .app-bare > .app-tabbar {
+    display: flex;
+    position: fixed;
+    inset-block-start: auto;
+    z-index: 40;
+    block-size: auto;
+  }
+  :root .app-bare > .app-tabbar a {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: var(--if-space-0-5);
+  }
+}
+
+/* The shell fills the screen the TEST banner leaves, as .if-app does: never the screen and the banner. */
+:root [data-system='app'] {
+  --app-screen: calc(100dvh - var(--if-banner-offset, 0rem));
+}
+/* A room's own shell stands inside the app's, which fills the screen already. */
+:root .app-main--host .app-shell {
+  min-block-size: 0;
+  background: none;
+}
+/* It stands on the page's edges, too: the app's main keeps the gutter, the width and the foot's room once. */
+:root .app-main--host .app-shell.app-scope,
+:root .app-main--host .app-shell .app-cols {
+  max-inline-size: none;
+  padding: 0;
+}
+@media (max-width: 1023.98px) {
+  :root .app-main--host .app-shell.app-scope,
+  :root .app-main--host .app-shell .app-cols {
+    padding-block-start: var(--app-sp-4);
+  }
+  :root .if-app:has(.app-main--host) {
+    padding-block-end: 0;
+  }
+}
+/* The app's bars scroll away with the page, so what a room keeps in view stays under the TEST banner alone. */
+:root .app-main--host {
+  --lit-topbar-h: var(--if-banner-offset, 0rem);
 }

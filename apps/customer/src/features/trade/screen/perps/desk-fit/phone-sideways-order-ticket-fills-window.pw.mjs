@@ -43,7 +43,7 @@ for (const [width, height] of [
     await expect(card).toBeVisible();
     const at = await card.evaluate((el) => {
       const box = el.getBoundingClientRect();
-      const dock = document.querySelector('.mobile-doors').getBoundingClientRect();
+      const dock = document.querySelector('.app-tabbar').getBoundingClientRect();
       return {
         top: box.top - document.querySelector('.pd-head').getBoundingClientRect().bottom,
         foot: (dock.height > 0 ? dock.top : innerHeight) - box.bottom,

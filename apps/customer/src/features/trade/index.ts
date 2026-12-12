@@ -33,6 +33,7 @@ export {
   OutcomeLine,
   TestMark,
   heldKeys,
+  orderPrice,
   readAllVenueOrders,
   useVenueAccount,
   useVenueActions,

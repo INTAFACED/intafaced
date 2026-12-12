@@ -11,6 +11,7 @@ import { fundAtPartner, holdAtPartner } from './partner.mjs';
 import { signedOnVenue } from './sources.mjs';
 import { testDeposit, venueForThisFile, venueRecord } from './venue.mjs';
 import { connectedNow } from './venue-wallet-room.mjs';
+import { search } from './header-search.mjs';
 
 // Cross-screen agreement under the launch model (custody off: money held at the partner and venue, INTAFACED's ledger
 // empty). Guards against any screen falling back to a custodial branch or showing $0 while another shows the live
@@ -57,7 +58,6 @@ test.afterAll(async () => {
   await restartService('ops', { LOCAL_STACK_VALUATION_PRICES: null });
 });
 
-const mainNav = (page) => page.getByRole('navigation', { name: 'Main navigation', exact: true });
 const spokenHero = (scope) => scope.getByTestId('standing-figure').locator('[data-slot="hero-number"] [role=img]');
 
 /** Asserts INTAFACED's ledger holds zero balance for `who`. */
@@ -67,15 +67,15 @@ async function expectEmptyLedger(who) {
   expect(nonZero, 'INTAFACED ledger must stay empty under custody off').toEqual([]);
 }
 
-/** Opens Trade > Orders from the top navigation menu (must land on /trade/orders, never /money/activity?tab=orders). */
+/** Opens Trade > Order history from the header search (must land on /trade/orders, never /money/activity?tab=orders). */
 async function openTradeOrdersFromMenu(page) {
-  const trade = mainNav(page)
-    .getByTestId('tb-item')
-    .filter({ has: page.locator('[data-testid="tb-tab"]', { hasText: /^Trade$/ }) });
-  await trade.hover();
-  const menu = trade.getByRole('group', { name: 'Trade', exact: true });
-  await expect(menu).toBeVisible();
-  await menu.getByRole('link', { name: /^Orders\b/ }).click();
+  const panel = await search(page, 'Order history');
+  await panel
+    .getByRole('option')
+    .filter({ has: page.getByText('Order history', { exact: true }) })
+    .filter({ hasText: 'Trade > Order history' })
+    .first()
+    .click();
   await expect(page).toHaveURL(/\/trade\/orders(?:\?.*)?$/);
 }
 
