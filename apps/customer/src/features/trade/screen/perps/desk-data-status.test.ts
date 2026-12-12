@@ -8,7 +8,11 @@ const NOW = 1_800_000_000_000;
 const BAR: Candle = { t: NOW - 60_000, o: '1', h: '1', l: '1', c: '1', v: '1', filled: false };
 const retry = () => undefined;
 
-const chipOf = (feed: ReturnType<typeof deskFeed>, lastTradeMs: number | null = BAR.t) =>
+const chipOf = (
+  feed: ReturnType<typeof deskFeed>,
+  lastTradeMs: number | null = BAR.t,
+  over: Partial<Parameters<typeof dataStatus>[0]> = {},
+) =>
   dataStatus({
     now: NOW,
     serverClock: { status: 'ready', data: 0, asOf: NOW },
@@ -18,6 +22,7 @@ const chipOf = (feed: ReturnType<typeof deskFeed>, lastTradeMs: number | null = 
     candles: feed,
     lastTrade: { status: 'ready', data: lastTradeMs, asOf: NOW },
     pollIntervalMs: CANDLE_POLL_MS,
+    ...over,
   });
 
 describe('the desk chart feed as the data status reads it (J-charts-desk-02 #4)', () => {
@@ -41,6 +46,16 @@ describe('the desk chart feed as the data status reads it (J-charts-desk-02 #4)'
     const streamed = deskFeed([BAR], false, true, NOW - 10 * CANDLE_POLL_MS, NOW, retry);
     expect(streamed).toMatchObject({ status: 'ready', asOf: NOW });
     expect(chipOf(streamed).feed).toBe('connected');
+  });
+
+  // Catches: the chip never reading stale by age, or judging the trade's age on the client clock instead of the server's; both are plain numbers and no test set an owner stale age or a clock offset.
+  it('reads stale once the newest trade is past the owner stale age on the server clock', () => {
+    const feed = deskFeed([BAR], false, true, NOW, NOW, retry);
+    const status = chipOf(feed, NOW - 30_000, {
+      serverClock: { status: 'ready', data: 60_000, asOf: NOW },
+      owner: { status: 'ready', data: { dataClass: 'real_time', delayedBoundarySeconds: 15, staleAgeSeconds: 60 }, asOf: NOW },
+    });
+    expect(status).toMatchObject({ chip: 'stale', staleBy: 'age', ageSeconds: 90 });
   });
 });
 

@@ -57,8 +57,6 @@
     "/developers/changelog",
     "/developers/changelog/upcoming",
     "/developers/errors/auth",
-    "/developers/idempotency",
-    "/developers/permissions",
     "/developers/status",
     "/dex",
     "/execution",

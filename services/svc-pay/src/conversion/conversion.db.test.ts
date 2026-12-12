@@ -34,7 +34,7 @@ import { createRegistryReader } from '../registries/read-api.js';
 import { createConversionInventory } from './inventory.js';
 import { ConversionService, conversionClientOrderId, type ConversionLedger, type ConversionServiceDeps } from './service.js';
 import { payLedgerOver } from '../ledger-client.js';
-import { createMemoryConversionVenue, type ConversionVenue, type MemoryFill } from './venue.js';
+import { createMemoryConversionVenue, readConversionConfig, type ConversionVenue, type MemoryFill } from './venue.js';
 import {
   CONVERSION_LATE_FILL_HORIZON_MS,
   CONVERSION_LATE_FILL_VENUE_CALLS_PER_TICK,
@@ -867,5 +867,23 @@ describe('W6 USD to USDT conversion', () => {
       { request_id: expect.any(String), settlement: sentence, status: 'confirmed' },
       { request_id: prior.requestId, settlement: 'sentence before the book', status: 'rejected' },
     ]);
+  });
+});
+
+describe('conversion boot config', () => {
+  // Catches: the sandbox conversion venue booting against a non-testnet REST base, i.e. a live exchange; the base is a free-form env string, so types, schemas and lint pass, and no existing test reads the boot config.
+  it('boots only against a known testnet REST base', () => {
+    const sandbox = { PAY_CONVERSION_MODE: 'sandbox' };
+    expect(readConversionConfig({ ...sandbox, PAY_CONVERSION_REST_BASE: 'https://testnet.binance.vision' }).restBase).toBe(
+      'https://testnet.binance.vision',
+    );
+    expect(readConversionConfig({ ...sandbox, PAY_CONVERSION_REST_BASE: 'https://api-testnet.bybit.com' }).restBase).toBe(
+      'https://api-testnet.bybit.com',
+    );
+    for (const live of ['https://api.binance.com', 'https://api.bybit.com', 'not a url']) {
+      expect(() => readConversionConfig({ ...sandbox, PAY_CONVERSION_REST_BASE: live })).toThrow(
+        'pay.conversion_live_refused: PAY_CONVERSION_REST_BASE is not a known venue testnet host',
+      );
+    }
   });
 });
