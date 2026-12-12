@@ -163,7 +163,7 @@ test(`${J} #1 exports a month as PDF: every line the partner reports, a hash pro
   const sha = createHash('sha256').update(bytes).digest('hex');
   const fingerprint = sha.slice(0, 12).match(/.{4}/g).join(' ');
   await expect(page.getByTestId('statement-centre-status')).toHaveText(
-    `Downloaded ${file.suggestedFilename()}: ${lines.length} lines. Fingerprint ${fingerprint}; support can check it.`,
+    `Downloaded ${file.suggestedFilename()}: ${lines.length} ${lines.length === 1 ? 'line' : 'lines'}. Fingerprint ${fingerprint}; support can check it.`,
   );
   await stepPicture(page);
 

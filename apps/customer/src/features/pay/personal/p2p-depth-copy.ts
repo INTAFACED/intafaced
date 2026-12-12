@@ -1,4 +1,4 @@
-import { defineCopy } from '../../../shared/i18n';
+import { defineCopy, type CopyMessage } from '../../../shared/i18n';
 
 const en = {
   escrowTitle: 'Where this order is',
@@ -118,7 +118,10 @@ const en = {
     'You already have {cap} ongoing orders, the most you can hold at once. Finish or cancel one to place another. Nothing was placed.',
   failOrderCapPlain:
     'You already have the most ongoing orders you can hold at once. Finish or cancel one to place another. Nothing was placed.',
-  failReqOrders: 'This ad asks for at least {required} finished orders; you have {current}. Nothing was placed.',
+  failReqOrders: {
+    one: 'This ad asks for at least {count} finished order; you have {current}. Nothing was placed.',
+    other: 'This ad asks for at least {count} finished orders; you have {current}. Nothing was placed.',
+  },
   failReqRate: 'This ad asks for a completion rate of at least {required}%; yours is {current}%. Nothing was placed.',
   failReqRateNone: 'This ad asks for a completion rate of at least {required}%; you have no finished order yet. Nothing was placed.',
   failReqLevel: 'This ad asks for verification level {required} or higher; yours is {current}. Nothing was placed.',
@@ -425,7 +428,10 @@ const es = {
     'Ya tienes {cap} pedidos en curso, el máximo que puedes tener a la vez. Termina o cancela uno para hacer otro. No se hizo nada.',
   failOrderCapPlain:
     'Ya tienes el máximo de pedidos en curso que puedes tener a la vez. Termina o cancela uno para hacer otro. No se hizo nada.',
-  failReqOrders: 'Este anuncio pide al menos {required} órdenes terminadas; tienes {current}. No se creó nada.',
+  failReqOrders: {
+    one: 'Este anuncio pide al menos {count} orden terminada; tienes {current}. No se creó nada.',
+    other: 'Este anuncio pide al menos {count} órdenes terminadas; tienes {current}. No se creó nada.',
+  },
   failReqRate: 'Este anuncio pide una tasa de finalización de al menos {required} %; la tuya es {current} %. No se creó nada.',
   failReqRateNone:
     'Este anuncio pide una tasa de finalización de al menos {required} %; aún no tienes ninguna orden terminada. No se creó nada.',
@@ -616,7 +622,7 @@ const es = {
   howPayBody: 'Con su método de pago, fuera de la app, y márcalo como pagado. Una vez pagado no se cancela: abre una disputa.',
   howReleaseTitle: 'El vendedor libera',
   howReleaseBody: 'Las monedas salen del depósito hacia ti. Si no lo hace, abre una disputa.',
-} satisfies Record<keyof typeof en, string>;
+} satisfies Record<keyof typeof en, CopyMessage>;
 
 const fr = {
   escrowTitle: 'Où en est cette commande',
@@ -739,7 +745,10 @@ const fr = {
     'Vous avez déjà {cap} commandes en cours, le maximum autorisé en même temps. Terminez ou annulez-en une pour en passer une autre. Rien n’a été passé.',
   failOrderCapPlain:
     'Vous avez déjà le maximum de commandes en cours autorisé en même temps. Terminez ou annulez-en une pour en passer une autre. Rien n’a été passé.',
-  failReqOrders: 'Cette annonce demande au moins {required} ordres terminés ; vous en avez {current}. Rien n’a été passé.',
+  failReqOrders: {
+    one: 'Cette annonce demande au moins {count} ordre terminé ; vous en avez {current}. Rien n’a été passé.',
+    other: 'Cette annonce demande au moins {count} ordres terminés ; vous en avez {current}. Rien n’a été passé.',
+  },
   failReqRate: 'Cette annonce demande un taux de réalisation d’au moins {required} % ; le vôtre est de {current} %. Rien n’a été passé.',
   failReqRateNone:
     'Cette annonce demande un taux de réalisation d’au moins {required} % ; vous n’avez encore aucun ordre terminé. Rien n’a été passé.',
@@ -937,6 +946,6 @@ const fr = {
   howPayBody: 'Par son moyen de paiement, hors de l’app, puis marquez-le payé. Plus d’annulation une fois payé : ouvrez un litige.',
   howReleaseTitle: 'Le vendeur libère',
   howReleaseBody: 'Les cryptos quittent le séquestre vers vous. Sinon, ouvrez un litige.',
-} satisfies Record<keyof typeof en, string>;
+} satisfies Record<keyof typeof en, CopyMessage>;
 
 export const p2pDepth = defineCopy('pay.p2p.depth', en, { es, fr });

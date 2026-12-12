@@ -1,9 +1,10 @@
 import type { VenueAssetRoute, VenueDepositRoute } from '../venue-wallet/venue-account-api';
 import { toTokenUnits } from '../venue-wallet/venue-account-api';
 import { exactUnits, nativeCurrency, transferCalldata } from '../wallet/transfer';
+import type { ReadReceipt } from '../wallet/receipt';
 import type { ChainReadMethod, WalletTransaction } from './provider-client';
 
-export type ChainRead = (method: ChainReadMethod, params: unknown[]) => Promise<unknown>;
+export type ChainRead = (method: Exclude<ChainReadMethod, 'eth_getTransactionReceipt'>, params: unknown[]) => Promise<unknown>;
 
 const word = (answer: unknown): bigint | null =>
   typeof answer === 'string' && /^0x[0-9a-fA-F]{1,64}$/.test(answer) ? BigInt(answer) : null;
@@ -100,20 +101,14 @@ export async function readNonce(read: ChainRead, owner: string): Promise<number 
 }
 
 export async function paidNetworkFee(
-  read: ChainRead,
+  readReceipt: ReadReceipt,
   hash: string,
   chainId: number,
 ): Promise<{ status: 'mined' | 'reverted'; fee: Read } | null> {
-  const receipt = (await read('eth_getTransactionReceipt', [hash]).catch(() => null)) as {
-    status?: unknown;
-    gasUsed?: unknown;
-    effectiveGasPrice?: unknown;
-  } | null;
+  const receipt = await readReceipt(hash).catch(() => null);
   if (!receipt) return null;
-  const used = word(receipt.gasUsed ?? null);
-  const price = word(receipt.effectiveGasPrice ?? null);
-  const fee = used === null || price === null ? ({ known: false } as const) : known(used * price, gasToken(chainId).decimals);
-  return { status: receipt.status === '0x1' ? 'mined' : 'reverted', fee };
+  const fee = receipt.fee === null ? ({ known: false } as const) : known(receipt.fee, gasToken(chainId).decimals);
+  return { status: receipt.status === 'success' ? 'mined' : 'reverted', fee };
 }
 
 export type AssetWay = { kind: 'bridge' } | { kind: 'other_route'; network: string; how: string | null } | { kind: 'not_offered' };
