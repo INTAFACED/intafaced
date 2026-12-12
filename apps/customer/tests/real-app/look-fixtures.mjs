@@ -60,8 +60,8 @@ export const session = (now) => ({
   expiresAt: new Date(now + 30 * 86_400_000).toISOString(),
 });
 
-/** TEST: three positions the venue reports in the connected trading account, the ones the drawn Home shows. */
-const position = (symbol, side, size, leverage, entryPrice, markPrice, unrealisedPnl, margin) => ({
+/** TEST: three positions the venue reports in the connected trading account, the ones the drawn Home shows; the coin page shows the BTC one. */
+const position = (symbol, side, size, leverage, entryPrice, markPrice, unrealisedPnl, margin, liquidationPrice) => ({
   symbol,
   side,
   size,
@@ -71,7 +71,7 @@ const position = (symbol, side, size, leverage, entryPrice, markPrice, unrealise
   marginMode: 'cross',
   margin,
   leverageBps: leverage * 10_000,
-  liquidationPrice: { known: false },
+  liquidationPrice: liquidationPrice ? { known: true, value: liquidationPrice } : { known: false },
   maintenanceMargin: { known: false },
 });
 /** The product agents that open a session, each with the one task it runs. */
@@ -339,7 +339,7 @@ export const REST = {
     venueId: 'test-venue',
     asOf: new Date(Date.now()).toISOString(),
     value: [
-      position('BTC-PERP', 'long', '0.15', 5, '45210', '46923', '256.95', '1356.3'),
+      position('BTC-PERP', 'long', '0.15', 5, '45210', '46923', '256.95', '1407.69', '37200'),
       position('ETH-PERP', 'short', '2', 3, '1482.1', '1449.8', '64.6', '988.07'),
       position('SOL-PERP', 'long', '40', 10, '98.75', '96.42', '-93.2', '395'),
     ],
@@ -379,25 +379,7 @@ export const REST = {
     asset: 'USDC',
     agentPermission: { venue: 'TEST venue', reach: 'own_account_only' },
   }),
-  // TEST: the trading account's open long and its opening fill, so the coin page's Your position and activity are drawn.
-  'venue/positions': () => ({
-    venueId: 'test-venue',
-    asOf: new Date(Date.now()).toISOString(),
-    value: [
-      {
-        symbol: 'BTC-PERP',
-        side: 'long',
-        size: '0.15',
-        entryPrice: '45210',
-        markPrice: '46923',
-        unrealisedPnl: '256.95',
-        marginMode: 'cross',
-        margin: '1407.69',
-        leverageBps: 50000,
-        liquidationPrice: { known: true, value: '37200' },
-      },
-    ],
-  }),
+  // TEST: the open long's opening fill, so the coin page's activity is drawn.
   'venue/fills': () => ({
     venueId: 'test-venue',
     asOf: new Date(Date.now()).toISOString(),
