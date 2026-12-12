@@ -23,7 +23,7 @@ import {
   type PendingReservation,
 } from './pending-outcomes';
 import { settleRefusal } from './money-refusal-copy';
-import { StepUpConfirm } from './StepUpConfirm';
+import { StepUpConfirm, type StepUpWords } from './StepUpConfirm';
 import type { StepUpBegin } from '../account';
 
 const identities = new WeakMap<object, number>();
@@ -177,7 +177,7 @@ export type ActionSpec = {
   };
   stepUp?: {
     request: (input: Record<string, unknown>) => StepUpBegin;
-    words: { why: string; code: string; codeHint: string; codeShort: string; noFactor: string; sendWithout: string };
+    words: StepUpWords;
   };
   submit?: string;
   unit?: string;
@@ -506,9 +506,9 @@ export function MutationDialog({
     setStage('outcome');
     if (outcome.ok) onDone();
   }
-  const latestSubmit = useRef<(stepUpApprovalId?: string | null) => Promise<void>>(async () => {});
+  const latestSubmit = useRef<(stepUpApprovalId?: string) => Promise<void>>(async () => {});
   latestSubmit.current = (approval) => submit(approval);
-  async function submit(stepUpApprovalId?: string | null) {
+  async function submit(stepUpApprovalId?: string) {
     if (!admitted() || stage !== 'review' || sending.current || !reviewInput || reviewed.current !== reviewInput || termsHold) return;
     if (spec.stepUp && stepUpApprovalId === undefined) return;
     const run = {};
