@@ -1,7 +1,7 @@
-import { useState, type KeyboardEvent, type ReactNode } from 'react';
+import { useState, type KeyboardEvent, type ReactNode, type Ref } from 'react';
 import { Icon, type IconName } from './icon.js';
 import { Key } from './key.js';
-import { PhoneTitle } from './layout.js';
+import { PhoneTitle, type PhoneBar } from './layout.js';
 
 export type AppTab = 'home' | 'trade' | 'money' | 'account';
 export type ShellLinks = Record<AppTab, string>;
@@ -22,6 +22,40 @@ export function TestBar({ words = 'Test prices, test USDC, not real money' }: { 
       <b>TEST network</b>
       <span className="app-testbar__words">{words}</span>
     </div>
+  );
+}
+
+export function SearchKey({
+  words,
+  label,
+  kbd,
+  expanded,
+  onPress,
+  ref,
+  className,
+}: {
+  className?: string;
+  words: ReactNode;
+  label?: string;
+  kbd?: string;
+  expanded?: boolean;
+  onPress: () => void;
+  ref?: Ref<HTMLButtonElement>;
+}) {
+  return (
+    <button
+      ref={ref}
+      type="button"
+      className={className ? `app-search ${className}` : 'app-search'}
+      aria-label={label}
+      aria-haspopup={expanded === undefined ? undefined : 'dialog'}
+      aria-expanded={expanded}
+      onClick={onPress}
+    >
+      <Icon name="search" small />
+      <span className="app-search__words">{words}</span>
+      {kbd && <kbd aria-hidden="true">{kbd}</kbd>}
+    </button>
   );
 }
 
@@ -73,7 +107,7 @@ export function TabBar({ tab, links, label = 'Main' }: { tab?: AppTab; links: Sh
 export function Shell({
   tab,
   title: ownTitle,
-  back,
+  back: ownBack,
   brand,
   links,
   palette = [],
@@ -118,8 +152,9 @@ export function Shell({
   children: ReactNode;
 }) {
   const [searching, setSearching] = useState(false);
-  const [roomTitle, setRoomTitle] = useState<ReactNode>();
-  const title = ownTitle ?? roomTitle;
+  const [roomBar, setRoomBar] = useState<PhoneBar>();
+  const title = ownTitle ?? roomBar?.title;
+  const back = roomBar?.back ?? ownBack;
   const ownSearch = search !== undefined || phoneSearch !== undefined;
   const onKey = (e: KeyboardEvent<HTMLDivElement>) => {
     if (ownSearch) return;
@@ -242,7 +277,7 @@ export function Shell({
         </header>
       )}
       <main id="main" tabIndex={-1} className={bare ? undefined : host ? 'app-main app-main--host' : 'app-main'}>
-        <PhoneTitle value={setRoomTitle}>{children}</PhoneTitle>
+        <PhoneTitle value={setRoomBar}>{children}</PhoneTitle>
       </main>
       {!guest && <TabBar tab={tab} links={links} label={labels.tabs} />}
       {sheet}

@@ -219,7 +219,7 @@ export function MoveOut({
     });
   };
 
-  const withdraw = async (stepUpApprovalId: string | null) => {
+  const withdraw = async (stepUpApprovalId: string) => {
     if (stage.at !== 'review') return;
     const { amount: asked, withdrawalKey, asset } = stage;
     setStage({ at: 'signing', amount: asked, withdrawalKey });
@@ -293,7 +293,6 @@ export function MoveOut({
               codeHint: t('stepUpCodeHint'),
               codeShort: t('stepUpCodeShort'),
               noFactor: t('stepUpNoFactor'),
-              sendWithout: t('stepUpSendWithout'),
             }}
             disabled={busy}
             onApproved={(id) => void withdraw(id)}

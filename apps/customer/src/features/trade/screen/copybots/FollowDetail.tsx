@@ -111,7 +111,7 @@ function FollowActions({
     if (action === 'flatten') return setConfirmingFlatten(newRequestKey('flatten'));
     run(action, () => (action === 'stop' ? api.stop(follow.followId) : api.followAction(action, follow.followId)));
   };
-  const flatten = (requestId: string, stepUpApprovalId: string | null) => {
+  const flatten = (requestId: string, stepUpApprovalId: string) => {
     setConfirmingFlatten(null);
     run('flatten', () => api.flatten({ followId: follow.followId, requestId, stepUpApprovalId }));
   };
@@ -173,8 +173,9 @@ function FollowActions({
               code: t('Authenticator code'),
               codeHint: t('The 6-digit code from your authenticator app'),
               codeShort: t('Enter all 6 digits'),
-              noFactor: t('You have no passkey or authenticator app, so closing everything cannot be confirmed.'),
-              sendWithout: t('Send without confirming'),
+              noFactor: t(
+                'Closing everything needs a second factor and you have none. A passkey is your fingerprint, face, screen lock or security key. Add one here and this goes on.',
+              ),
             }}
             disabled={guard.busy}
             onApproved={(id) => flatten(confirmingFlatten, id)}

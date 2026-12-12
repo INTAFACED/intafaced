@@ -841,10 +841,9 @@ function TakeOfferForm({ offer, pay, userId, lines, more }: TakeProps) {
                           codeHint: t('takeStepUpCodeHint'),
                           codeShort: t('takeStepUpCodeShort'),
                           noFactor: t('takeStepUpNoFactor'),
-                          sendWithout: t('takeStepUpSendWithout'),
                         }}
                         disabled={busy || ended}
-                        onApproved={(approval) => void confirm(approval ?? undefined)}
+                        onApproved={(approval) => void confirm(approval)}
                       />
                     </>
                   ) : null}

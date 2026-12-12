@@ -20,23 +20,24 @@
 </nav>
 <span class="app-topbar-l__space">
 </span>
-<div class="app-search tb-search">
-<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-search" aria-hidden="true" focusable="false">
-<path d="m21 21-4.34-4.34">
+<div class="tb-search-host">
+<button type="button" class="app-search tb-search" aria-label="Search markets and screens" aria-haspopup="dialog" aria-expanded="false">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M11 4.5a6.5 6.5 0 1 1 0 13 6.5 6.5 0 0 1 0-13zm5 11.5 4 4">
 </path>
-<circle cx="11" cy="11" r="8">
-</circle>
 </svg>
-<input role="combobox" aria-expanded="false" aria-autocomplete="list" aria-label="Search markets" autocomplete="off" spellcheck="false" placeholder="Search markets and screens" data-slot="input" type="text" value="" name="global-search">
+<span class="app-search__words">Search markets and screens</span>
 <kbd aria-hidden="true">Ctrl K</kbd>
+</button>
 </div>
-<button type="button" tabindex="0" data-base-ui-click-trigger="" id="base-ui-_r_1_" aria-haspopup="dialog" aria-expanded="false" data-slot="popover-trigger" data-testid="tb-bell" aria-label="Notifications" class="tb-icon-button tb-bell">
+<button type="button" tabindex="0" data-base-ui-click-trigger="" id="base-ui-_r_1_" aria-haspopup="dialog" aria-expanded="false" data-slot="popover-trigger" data-testid="tb-bell" aria-label="Notifications, 3 unread" class="tb-icon-button tb-bell">
 <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-bell" aria-hidden="true">
 <path d="M10.268 21a2 2 0 0 0 3.464 0">
 </path>
 <path d="M3.262 15.326A1 1 0 0 0 4 17h16a1 1 0 0 0 .74-1.673C19.41 13.956 18 12.499 18 8A6 6 0 0 0 6 8c0 4.499-1.411 5.956-2.738 7.326">
 </path>
 </svg>
+<span data-testid="tb-badge" class="tb-badge">3</span>
 </button>
 <a class="app-key app-key--lime" href="/trade/futures">
 <svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
@@ -74,13 +75,49 @@
 <button type="button" aria-pressed="true">Your requests</button>
 <button type="button" aria-pressed="false">New request</button>
 </div>
-<div lang="und">
-<div data-testid="failure" class="lt-refusal" role="status">
-<h3 class="lt-refusal-title">Can’t connect right now</h3>
-<p class="lt-refusal-body">No services run in the look gate.</p>
-<button type="button" class="lit-button" data-slot="button" data-variant="secondary" data-tone="secondary" data-size="md">Try again</button>
+<section class="lt-stack" aria-label="Your requests">
+<p class="lt-hint">Everything you have asked us, newest activity first.</p>
+<div class="lt-toolbar">
+<div class="lt-actions" role="group" aria-label="Show requests">
+<button aria-pressed="true" type="button" class="lit-button" data-slot="button" data-variant="primary" data-tone="primary" data-size="md">All <span aria-hidden="true">2</span>
+</button>
+<button aria-pressed="false" type="button" class="lit-button" data-slot="button" data-variant="secondary" data-tone="secondary" data-size="md">Active <span aria-hidden="true">1</span>
+</button>
+<button aria-pressed="false" type="button" class="lit-button" data-slot="button" data-variant="secondary" data-tone="secondary" data-size="md">Resolved <span aria-hidden="true">1</span>
+</button>
+<button aria-pressed="false" type="button" class="lit-button" data-slot="button" data-variant="secondary" data-tone="secondary" data-size="md">Closed <span aria-hidden="true">0</span>
+</button>
+</div>
+<div class="lt-field">
+<label for="_r_2_">Search your requests</label>
+<input maxlength="200" id="_r_2_" data-slot="input" value="">
 </div>
 </div>
+<ul class="lt-stack">
+<li>
+<button data-testid="support-row" aria-label="Open request: Deposit not showing" type="button" class="lit-button" data-slot="button" data-variant="ghost" data-tone="quiet" data-size="md" data-block="true">
+<span class="lt-stack">
+<strong class="lt-wrap" lang="und">Deposit not showing</strong>
+<span class="lt-hint">
+<span lang="zxx">#7A2C4821</span> · Account and sign-in · Last activity <span lang="zxx">21 Oct, 11:35</span>
+</span>
+</span>
+<span data-testid="support-status" data-status="awaiting_reply" class="lit-tag" data-tone="accent">Awaiting your reply</span>
+</button>
+</li>
+<li>
+<button data-testid="support-row" aria-label="Open request: Change the email on my account" type="button" class="lit-button" data-slot="button" data-variant="ghost" data-tone="quiet" data-size="md" data-block="true">
+<span class="lt-stack">
+<strong class="lt-wrap" lang="und">Change the email on my account</strong>
+<span class="lt-hint">
+<span lang="zxx">#3B8D4821</span> · Account and sign-in · Last activity <span lang="zxx">11 Oct, 12:00</span>
+</span>
+</span>
+<span data-testid="support-status" data-status="solved" class="lit-tag" data-tone="up">Solved</span>
+</button>
+</li>
+</ul>
+</section>
 </div>
 </section>
 </div>
