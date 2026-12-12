@@ -6,7 +6,8 @@ import { OwnerPasskey, useSession, type PasskeyAssertion } from '../session';
 import { useResource } from '../../shared/resource';
 import { usePreferences } from '../../shared/preferences';
 import { Button, Field } from '@intafaced/ui/lit';
-import { SettingsTemplate, TextAreaField } from '@intafaced/ui/lit/templates';
+import { Sheet, TextAreaField } from '@intafaced/ui/lit/templates';
+import { navigate } from '../../app/location';
 import { Failure, Loading } from './kit-parts';
 import { stamp } from '../../shared/time';
 import { compromiseCopy as copy } from './compromise-copy';
@@ -41,37 +42,37 @@ export function useCompromiseCase() {
   );
 }
 
-export function Compromised() {
+export function CompromisedSheet() {
   const { t, languageFor } = copy.useCopy();
   const { resource, reload } = useCompromiseCase();
   const last = useRef<{ case: CompromiseCase | null } | null>(null);
   if (resource.status === 'ready') last.current = { case: resource.data?.case ?? null };
   const shown = resource.status === 'ready' || resource.status === 'loading' ? last.current : null;
   return (
-    <div data-testid="compromised" lang={languageFor('title')}>
-      <SettingsTemplate
-        title={t('title')}
-        description={t('intro')}
-        state={{ kind: 'ready' }}
-        sections={
-          <>
-            {resource.status === 'loading' && !shown && <Loading />}
-            {resource.status === 'failed' && <Failure result={resource.failure} retry={reload} />}
-            {shown && (shown.case ? <OpenCase open={shown.case} reload={reload} /> : <Start />)}
-            <p className="lt-hint">
-              <a className="lt-link" href="/help/official-channels">
-                {t('scamLinks')}
-              </a>{' '}
-              ·{' '}
-              <a className="lt-link" href="/support/new?topic=phishing">
-                {t('reportScam')}
-              </a>
-            </p>
-          </>
-        }
-        explain={<p>{t('explain')}</p>}
-      />
-    </div>
+    <Sheet
+      open
+      testId="compromised"
+      title={t('title')}
+      titleLang={languageFor('title')}
+      description={t('intro')}
+      onClose={() => navigate('/uc/safe')}
+    >
+      <div className="lt-stack" lang={languageFor('title')}>
+        {resource.status === 'loading' && !shown && <Loading />}
+        {resource.status === 'failed' && <Failure result={resource.failure} retry={reload} />}
+        {shown && (shown.case ? <OpenCase open={shown.case} reload={reload} /> : <Start />)}
+        <p className="lt-hint">{t('explain')}</p>
+        <p className="lt-hint">
+          <a className="lt-link" href="/help/official-channels">
+            {t('scamLinks')}
+          </a>{' '}
+          ·{' '}
+          <a className="lt-link" href="/support/new?topic=phishing">
+            {t('reportScam')}
+          </a>
+        </p>
+      </div>
+    </Sheet>
   );
 }
 
@@ -110,7 +111,7 @@ function Start() {
   if (secured) {
     return (
       <section data-testid="security__card" role="status">
-        <h2>{t('securedTitle')}</h2>
+        <h3>{t('securedTitle')}</h3>
         <p>{t('securedBody')}</p>
       </section>
     );
@@ -118,7 +119,7 @@ function Start() {
   const refusal = failure?.code ? START_REFUSALS[failure.code] : undefined;
   return (
     <section data-testid="security__card" aria-labelledby="compromised-what">
-      <h2 id="compromised-what">{t('whatTitle')}</h2>
+      <h3 id="compromised-what">{t('whatTitle')}</h3>
       <ul data-testid="compromised__what">
         <li>{t('whatSessions')}</li>
         <li>{t('whatFreeze')}</li>
@@ -178,9 +179,9 @@ function OpenCase({ open, reload }: { open: CompromiseCase; reload: () => void }
   return (
     <>
       <section data-testid="compromised__case" data-case-id={open.id} aria-labelledby="compromised-case">
-        <h2 id="compromised-case">{t('caseTitle')}</h2>
+        <h3 id="compromised-case">{t('caseTitle')}</h3>
         <p>{t('caseOpened', { date: stamp(open.openedAt, timeZone), sessions: open.sessionsEnded, keys: open.keysEnded })}</p>
-        <h3>{t('checklistTitle')}</h3>
+        <h4>{t('checklistTitle')}</h4>
         <p className="lt-hint">{t('checklistBody')}</p>
         {failure && <Failure result={failure} />}
         <ol data-testid="compromised__checklist">
@@ -255,7 +256,7 @@ function StolenFunds({ open, onFiled }: { open: CompromiseCase; onFiled: () => v
 
   return (
     <section data-testid="compromised__stolen-funds" aria-labelledby="compromised-stolen">
-      <h2 id="compromised-stolen">{t('stolenTitle')}</h2>
+      <h3 id="compromised-stolen">{t('stolenTitle')}</h3>
       <p>{t('stolenBody')}</p>
       {filed && <p role="status">{t('stolenFiled')}</p>}
       {failure && <Failure result={failure} />}
@@ -278,7 +279,7 @@ function StolenFunds({ open, onFiled }: { open: CompromiseCase; onFiled: () => v
           </Button>
         </div>
       </form>
-      <h3>{t('notesTitle')}</h3>
+      <h4>{t('notesTitle')}</h4>
       {open.notes.length === 0 ? (
         <p className="lt-hint">{t('notesNone')}</p>
       ) : (

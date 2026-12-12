@@ -27,6 +27,7 @@ import { CloseAccount } from './CloseAccount';
 import { FreezeAccount } from './FreezeAccount';
 import { CompromiseDeviceReview } from './CompromiseDeviceReview';
 import { CompromisedEntry } from './CompromisedEntry';
+import { CompromisedSheet } from './Compromised';
 import { SecurityLock } from './SecurityLock';
 import { MfaResetWaiting } from './MfaResetWaiting';
 import { TrustedDevices } from './TrustedDevices';
@@ -99,10 +100,11 @@ type Response = {
 };
 const emptyJournal: SecurityJournal = { records: [], failed: false };
 
-export type SecurityPart = 'staff-access';
+export type SecurityPart = 'staff-access' | 'compromised';
 
 export function securityPart(search: string): SecurityPart | undefined {
-  return new URLSearchParams(search).get('at') === 'staff-access' ? 'staff-access' : undefined;
+  const at = new URLSearchParams(search).get('at');
+  return at === 'staff-access' || at === 'compromised' ? at : undefined;
 }
 
 export function Security({ at }: { at?: SecurityPart } = {}) {
@@ -855,6 +857,7 @@ export function Security({ at }: { at?: SecurityPart } = {}) {
             <RecoveryKeys />
             <SecurityLock />
             <CompromisedEntry />
+            {at === 'compromised' ? <CompromisedSheet /> : null}
             <FreezeAccount />
             <CloseAccount />
             <section data-testid="security__card" id="security-sessions">
