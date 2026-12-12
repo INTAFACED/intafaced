@@ -799,7 +799,9 @@
 .app-actscroll {
   overflow-x: auto;
 }
-.app-actcopied td {
+/* .app-table names the table too: the built app loads parts-shared.css after this file, so a tie with .app-table td
+   (white-space: nowrap) would go to it and run the lead's share past the panel (J-copy-bots-otc-06 #1, #15260) */
+.app-table.app-actcopied td {
   white-space: normal;
   overflow-wrap: anywhere;
 }
