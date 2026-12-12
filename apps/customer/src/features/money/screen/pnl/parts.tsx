@@ -21,6 +21,7 @@ export function Pressed<T extends string>({
   options,
   value,
   words,
+  names,
   onChoose,
   spread = false,
   scroll = false,
@@ -29,6 +30,7 @@ export function Pressed<T extends string>({
   options: readonly T[];
   value: T | null;
   words: (option: T) => string;
+  names?: (option: T) => string;
   onChoose: (option: T) => void;
   spread?: boolean;
   scroll?: boolean;
@@ -36,7 +38,7 @@ export function Pressed<T extends string>({
   return (
     <ChipGroup
       label={label}
-      options={options.map((option) => ({ id: option, label: words(option) }))}
+      options={options.map((option) => ({ id: option, label: words(option), name: names?.(option) }))}
       chosen={value}
       onChoose={onChoose}
       spread={spread}
