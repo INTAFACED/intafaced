@@ -2614,7 +2614,7 @@ export class MatchedFuturesOrders {
     });
     const bandAt = priceBandAround(input.mark, band);
     const closes = input.closesPosition && input.sizeClosed === size;
-    const insurance = closes ? await this.insuranceAvailable(position.margin_asset) : 0n;
+    const insurance = closes ? ((await this.insuranceAvailable(position.margin_asset)) ?? 0n) : 0n;
     const lot = market.lot_size == null ? 0n : parseAmount(market.lot_size);
     const { limit, widened } = liquidationLimit({
       side: position.side,
@@ -2646,12 +2646,12 @@ export class MatchedFuturesOrders {
     return this.loadOrder(orderId);
   }
 
-  private async insuranceAvailable(assetId: string): Promise<Amount> {
+  private async insuranceAvailable(assetId: string): Promise<Amount | null> {
     try {
       const { amount } = await this.deps.ledger.balance(recipeInsuranceAccount(assetId));
       return amount > 0n ? amount : 0n;
     } catch {
-      return 0n;
+      return null;
     }
   }
 

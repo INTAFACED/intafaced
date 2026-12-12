@@ -33,11 +33,15 @@ export interface PreLiquidationStopView {
   readonly protection: ProtectionView;
 }
 
-export function usePreLiquidationStops(owner: string): { stops: ReadonlyMap<string, PreLiquidationStopView>; reload: () => void } {
+export function usePreLiquidationStops(owner: string): {
+  stops: ReadonlyMap<string, PreLiquidationStopView> | null;
+  reload: () => void;
+} {
   const venue = useVenueApi();
   const list = usePolled((signal) => venue.protections(owner, signal), `pre-liquidation-stops:${owner}`, VENUE_POLL_MS);
+  if (!list.data) return { stops: null, reload: list.reload };
   const stops = new Map<string, PreLiquidationStopView>();
-  for (const p of list.data?.protections ?? []) {
+  for (const p of list.data.protections) {
     const level = levelOf(p.clientOrderId);
     if (level === null || p.restsOn !== 'venue' || (p.status !== 'armed' && p.status !== 'triggered')) continue;
     stops.set(p.symbol, { level, protection: p });
@@ -45,9 +49,9 @@ export function usePreLiquidationStops(owner: string): { stops: ReadonlyMap<stri
   return { stops, reload: list.reload };
 }
 
-export function StopOnRow({ stop }: { stop: PreLiquidationStopView | undefined }) {
+export function StopOnRow({ stop }: { stop: PreLiquidationStopView | 'unread' | undefined }) {
   const { t } = positionsCopy.useCopy();
-  if (!stop) return null;
+  if (!stop || stop === 'unread') return null;
   return (
     <span className="lt-mono" data-testid="pre-liquidation-stop" data-status={stop.protection.status}>
       {t('plsRow', { level: stop.level, trigger: stop.protection.triggerPrice ?? '—' })}
@@ -61,7 +65,7 @@ export function PreLiquidationStopPanel({
   venue: on,
   desk,
   market,
-  stop,
+  stop: resting,
   builder,
   run,
   onDone,
@@ -72,7 +76,7 @@ export function PreLiquidationStopPanel({
   venue: { id: string; name: string };
   desk: { id: string; name: string };
   market: VenueMarket | undefined;
-  stop: PreLiquidationStopView | undefined;
+  stop: PreLiquidationStopView | 'unread' | undefined;
   builder: VenueUp['builder'];
   run: RunAction;
   onDone: () => void;
@@ -111,7 +115,9 @@ export function PreLiquidationStopPanel({
   const typed = level.trim();
   const at = typed === '' ? null : preLiquidationStop(position, typed, market?.tickSize ?? '0');
   const why = at && !at.ok ? t(`plsWhy_${at.why}`, words) : at?.ok && bpsOf(typed) === null ? t('plsWhy_level') : null;
-  const ready = !blocked && !stop && at?.ok === true && bpsOf(typed) !== null;
+  const unread = resting === 'unread';
+  const stop = resting === 'unread' ? undefined : resting;
+  const ready = !blocked && !unread && !stop && at?.ok === true && bpsOf(typed) !== null;
 
   async function set() {
     if (busy.current || !ready || !at?.ok) return;
@@ -213,7 +219,7 @@ export function PreLiquidationStopPanel({
                 })}
           </p>
         ) : (
-          <p>{t('plsNone')}</p>
+          <p role="status">{unread ? t('plsUnread', words) : t('plsNone')}</p>
         )}
       </section>
       {blocked ? (

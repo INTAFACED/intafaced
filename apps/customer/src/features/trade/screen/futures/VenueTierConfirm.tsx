@@ -2,6 +2,15 @@ import { Checkbox } from '@intafaced/ui/lit';
 import { venueRiskCopy } from './venue-risk-copy';
 import { percentOf, type ProjectedVenueTier } from './venue-risk-logic';
 
+export function TierWaits({ venue }: { venue: string }) {
+  const { t } = venueRiskCopy.useCopy();
+  return (
+    <p role="status" className="lt-callout" data-testid="venue-tier-waits">
+      {t('Tier positions unread', { venue })}
+    </p>
+  );
+}
+
 export function VenueTierConfirm({
   symbol,
   tier,

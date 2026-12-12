@@ -59,7 +59,7 @@ import { lossInCents, sizeFromRisk, type RiskFees, type RiskSize } from './risk-
 import { ChecklistSettings, ChecklistTicks } from './PreTradeChecklist';
 import { deviceStore, firstUnticked, holdsOrder, readChecklist, type Checklist } from './pre-trade-checklist';
 import { VenueSplitReview, type SplitReviewData } from './VenueSplitReview';
-import { VenueTierConfirm } from './VenueTierConfirm';
+import { TierWaits, VenueTierConfirm } from './VenueTierConfirm';
 import { DailyLossConfirm, DeskDailyLoss, DailyLossRefused, dailyLossRefusal } from '../../risk/DailyLossParts';
 import {
   advisoryReached,
@@ -201,7 +201,7 @@ export function Ticket({
     type: 'limit' | 'market';
     request: number;
   } | null>(null);
-  const [splitReview, setSplitReview] = useState<SplitReviewData | null>(null);
+  const [splitReview, setSplitReview] = useState<Omit<SplitReviewData, 'tier'> | null>(null);
   const [splitResult, setSplitResult] = useState<ActionResult | null>(null);
   const [splitPlaced, setSplitPlaced] = useState<{
     count: number;
@@ -247,7 +247,7 @@ export function Ticket({
       if (label.trim() !== '') tags.set(answer.clientOrderId, label.trim());
     }
   };
-  const assets = marginAssetChoices(market, account.balances.data?.value.map((b) => b.asset) ?? []);
+  const assets = marginAssetChoices(market, account.balances.data?.value.map((b) => b.asset) ?? null);
   const offered = market.orderTypes.filter((x): x is 'limit' | 'market' => x === 'limit' || x === 'market');
   const band = market.priceBand?.known ? market.priceBand.value : null;
   const slippageCap = best.data?.slippageCapBps ?? null;
@@ -745,16 +745,8 @@ export function Ticket({
       }
       previews.push(answered.data);
     }
-    const tier = projectedVenueTier(
-      market,
-      account.positions.data?.value ?? [],
-      side,
-      sumDecimals(splitOffer.parts),
-      splitOffer.price,
-      reduceOnly,
-    );
     setSplitResult(null);
-    setSplitReview({ actionKey, orders, previews, priceCorrected: splitOffer.priceCorrected, tier });
+    setSplitReview({ actionKey, orders, previews, priceCorrected: splitOffer.priceCorrected });
   }
 
   async function confirmSplit() {
@@ -873,31 +865,15 @@ export function Ticket({
   const reviewMargin: PerpMargin | null = perp && reviewOpens ? openingMarginOf(perp.initialMargin, reviewOpens) : null;
   const commit = review && reviewOpens ? commitBreakdown(review.preview.value, reviewOpens) : null;
   const total = commit?.total ?? null;
-  const reviewTier =
-    perp?.riskTier ??
-    (review
-      ? projectedVenueTier(
-          market,
-          account.positions.data?.value ?? [],
-          review.intent.side,
-          review.intent.amount,
-          review.intent.price,
-          review.intent.reduceOnly,
-        )
-      : null);
+  const tierOf = (order: Pick<OrderIntent, 'side' | 'price' | 'reduceOnly'>, size: string) =>
+    projectedVenueTier(market, account.positions.data?.value ?? null, order.side, size, order.price, order.reduceOnly);
+  const projected = perp?.riskTier ?? (review ? tierOf(review.intent, review.intent.amount) : null);
+  const tierWaits = projected === 'unread';
+  const reviewTier = projected === 'unread' ? null : projected;
   const needsTierConfirm = reviewTier?.confirmRequired === true;
   const routedTier = routed
     ? (routed.route.chosen?.preview.value.perpetual?.riskTier ??
-      (routed.route.chosen && routed.route.chosen.venueId !== status.venue.id
-        ? null
-        : projectedVenueTier(
-            market,
-            account.positions.data?.value ?? [],
-            routed.intent.side,
-            routed.intent.amount,
-            routed.intent.price,
-            routed.intent.reduceOnly,
-          )))
+      (routed.route.chosen && routed.route.chosen.venueId !== status.venue.id ? null : tierOf(routed.intent, routed.intent.amount)))
     : null;
   const routedExitsElsewhere =
     routed?.route.chosen && routed.route.chosen.venueId !== status.venue.id ? routed.route.chosen.displayName : null;
@@ -1354,7 +1330,7 @@ export function Ticket({
       {asking}
       {splitReview && !asking ? (
         <VenueSplitReview
-          data={splitReview}
+          data={{ ...splitReview, tier: tierOf(splitReview.orders[0]!, sumDecimals(splitReview.orders.map((o) => o.amount))) }}
           size={<SizeRows size={sumDecimals(splitReview.orders.map((o) => o.amount))} worth={splitOffer?.worth ?? null} market={market} />}
           market={market}
           status={status}
@@ -1418,6 +1394,7 @@ export function Ticket({
           run={run}
           confirmLabel={review.intent.side === 'buy' ? t('Open long') : t('Open short')}
           confirmDisabled={
+            tierWaits ||
             (needsTierConfirm && !tierAccepted) ||
             (needsLossConfirm && !lossAccepted) ||
             (coolWarn !== null && !coolAccepted) ||
@@ -1425,6 +1402,7 @@ export function Ticket({
           }
           beforeConfirm={
             <>
+              {tierWaits ? <TierWaits venue={status.venue.displayName} /> : null}
               {needsTierConfirm && reviewTier && perp ? (
                 <VenueTierConfirm
                   symbol={market.symbol}
