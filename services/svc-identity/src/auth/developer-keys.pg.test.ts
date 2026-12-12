@@ -61,7 +61,21 @@ if (!available) {
   });
   const bus = new MemoryEventBus('svc-identity');
   const rank = new RankService(db.sql, bus);
-  const auth = new AuthService(db.sql, bus, rank, tokenConfig, undefined, randomBytes(32).toString('base64'), undefined, undefined, 25);
+  const auth = new AuthService(
+    db.sql,
+    bus,
+    rank,
+    tokenConfig,
+    undefined,
+    randomBytes(32).toString('base64'),
+    undefined,
+    undefined,
+    25,
+    undefined,
+    undefined,
+    undefined,
+    () => caps,
+  );
   await rank.seedTiers();
 
   let caps: ReadonlyMap<KycTier, number> | null = parseApiKeyCapByTier('none=3');
@@ -90,7 +104,6 @@ if (!available) {
     signingEncKey = sealKey;
     signingWindowSeconds = 300;
     leadAnswer = 'not_lead';
-    auth.useApiKeyCap(caps);
     await db.truncateAll();
     await rank.seedTiers();
   });
@@ -488,6 +501,7 @@ if (!available) {
       expect((await c.developerKeys.list({ limit: 50 })).cap).toEqual({ limit: 3, live: 3 });
     });
 
+    // Catches: a door that makes keys without asking the account's cap, as the pay portal's did (#15347); no type ties a mint to the cap, and the other cases only ask the developer page.
     it('refuses the pay portal and every older key door past the cap, and lets a rotation through (#15347)', async () => {
       const s = await register();
       const c = await caller(s, undefined, ['pay:read']);
@@ -509,7 +523,7 @@ if (!available) {
       const [first] = await db.sql<Array<{ id: string }>>`SELECT id FROM api_keys WHERE user_id = ${s.userId} LIMIT 1`;
       await rotateApiKey(auth, db.sql, { userId: s.userId, keyId: first!.id, grantorScopes: SESSION_SCOPES });
       expect((await c.developerKeys.list({ limit: 50 })).cap).toEqual({ limit: 3, live: 3 });
-      auth.useApiKeyCap(null);
+      caps = null;
       await expect(doors[0]!()).rejects.toMatchObject({ message: expect.stringContaining('[identity.key_cap_unset]') });
       expect((await keysOf(s.userId)).filter((key) => !key.revoked)).toHaveLength(3);
     });

@@ -813,6 +813,7 @@ export class AuthService {
     reuseGraceSeconds: number = DEFAULT_REFRESH_REUSE_GRACE_SECONDS,
     recoverySeconds?: number,
     offeredSubAccountKinds?: readonly string[],
+    private readonly apiKeyCapByTier?: () => ApiKeyCapByTier,
   ) {
     this.webauthn = webauthn;
     this.subAccountKinds = new Set(
@@ -1193,12 +1194,6 @@ export class AuthService {
 
   usePasskeyLimit(maxPerAccount: number | undefined): void {
     this.passkeyLimit = maxPerAccount;
-  }
-
-  private apiKeyCapByTier: ApiKeyCapByTier | undefined;
-
-  useApiKeyCap(capByTier: ApiKeyCapByTier): void {
-    this.apiKeyCapByTier = capByTier;
   }
 
   useFounderDirectory(directory: { isFounder(userId: string, query?: Sql): Promise<boolean> } | undefined): void {
@@ -2696,7 +2691,7 @@ export class AuthService {
       const own = IdRow.array().parse(await tx`SELECT id FROM account_self_freezes WHERE user_id = ${input.userId} AND state = 'frozen'`);
       if (own[0]) throw new AuthError('You froze this account', 'identity.account_frozen_self');
       if (this.apiKeyCapByTier !== undefined && input.replacesKeyId === undefined) {
-        const source = { capByTier: this.apiKeyCapByTier, kycTier: (userId: string, sql?: Queryable) => this.kycTier(userId, sql) };
+        const source = { capByTier: this.apiKeyCapByTier(), kycTier: (userId: string, sql?: Queryable) => this.kycTier(userId, sql) };
         const refusal = await apiKeyCapRefusal(source, input.userId, tx);
         if (refusal !== null) throw new AuthError(API_KEY_CAP_WORDS[refusal], refusal);
       }

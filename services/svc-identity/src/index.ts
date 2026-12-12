@@ -367,6 +367,7 @@ const accessTokenConfig = authKeyRing.tokenConfig({
   accessTtlSeconds: env.JWT_ACCESS_TTL_SECONDS,
   refreshTtlSeconds: env.JWT_REFRESH_TTL_SECONDS,
 });
+const apiKeyCapByTier = parseApiKeyCapByTier(env.IDENTITY_API_KEYS_MAX_BY_TIER);
 const auth = new AuthService(
   sql,
   bus,
@@ -386,6 +387,7 @@ const auth = new AuthService(
   env.REFRESH_REUSE_GRACE_SECONDS,
   env.REFRESH_RECOVERY_SECONDS,
   env.IDENTITY_SUB_ACCOUNT_KINDS,
+  () => apiKeyCapByTier,
 );
 const sessionLimits = parseSessionLimits(env, { accessTtlSeconds: env.JWT_ACCESS_TTL_SECONDS });
 auth.setSessionLimits(sessionLimits);
@@ -607,8 +609,6 @@ installApiKeyProductExchange(auth, sql);
 installDisabledMintRefuse(auth, sql);
 installPasskeyMintRefuse(auth, sql);
 auth.usePasskeyLimit(env.PASSKEY_MAX_PER_ACCOUNT);
-const apiKeyCapByTier = parseApiKeyCapByTier(env.IDENTITY_API_KEYS_MAX_BY_TIER);
-auth.useApiKeyCap(apiKeyCapByTier);
 installApiKeyAttribution(auth);
 installApiKeyRequestSignExchange(auth, sql, signingEncKey, requestSignWindowSeconds);
 
