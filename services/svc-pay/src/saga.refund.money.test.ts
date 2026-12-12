@@ -52,7 +52,7 @@ function refundScenario(name: string, afterSettlement: boolean): MoneyDoorScenar
     },
     run: (fetchImpl) =>
       overHarness(fetchImpl, async () => {
-        const pay = payServiceOver(pg.database(), createLedgerClient('http://ledger.test', SAGA_SECRET), rails.registry);
+        const pay = payServiceOver(pg.database(), createLedgerClient('http://ledger.test', SAGA_SECRET, undefined), rails.registry);
         return pay.refund(PAYMENT_ID, amt('4'), { refundId: REFUND_ID });
       }),
     async invariant() {

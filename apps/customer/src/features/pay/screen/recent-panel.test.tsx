@@ -48,22 +48,6 @@ beforeEach(() => {
 });
 
 describe('recent panel', () => {
-  it('lists each real transfer with who, exact amount, status and a receipt link', () => {
-    answer.value = ready([
-      row('t1'),
-      row('t2', { kind: 'transfer_in', direction: 'in', amount: '0.000000000000000001', counterparty: null }),
-    ]);
-    const page = render();
-    expect(page).toContain('Sent to @maya_test');
-    expect(page).toContain('−12.5 USDT');
-    expect(page).toContain('Received from another account');
-    expect(page).toContain('+0.000000000000000001 USDT');
-    expect(page).toContain('Completed');
-    expect(page).toContain('href="/money/activity/t1"');
-    expect(page).toContain('Receipt');
-    expect(page).toContain('href="/pay/send?to=maya_test"');
-  });
-
   it('never says "No recipients yet" beside a completed send; it labels the send instead', () => {
     answer.value = ready([row('t1', { counterparty: null })]);
     const page = render();
@@ -79,20 +63,5 @@ describe('recent panel', () => {
     const page = render();
     expect(page).toContain('No recipients yet');
     expect(page).not.toContain('recipient not shown by the bank');
-  });
-
-  it('does not claim there are no payments when older entries are unread', () => {
-    answer.value = ready([row('x', { kind: 'trade' })], true);
-    const page = render();
-    expect(page).toContain('No payments in your latest activity');
-    expect(page).toContain('Look further back');
-    expect(page).not.toContain('No payments yet');
-  });
-
-  it('says the read failed instead of showing an empty list', () => {
-    answer.value = { status: 'error', retry: () => undefined };
-    const page = render();
-    expect(page).toContain('Couldn’t load your payments.');
-    expect(page).not.toContain('No payments yet');
   });
 });

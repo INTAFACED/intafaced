@@ -23,7 +23,7 @@ export const RECORDING = load();
 
 export const DEMO_NOW = Date.parse(RECORDING.at);
 
-export function callKey(method, href) {
+function callKey(method, href) {
   const u = new URL(href, 'http://x');
   const q = [...u.searchParams.entries()].sort(([a], [b]) => a.localeCompare(b));
   return `${method} ${u.pathname}${q.length ? `?${new URLSearchParams(q)}` : ''}`;

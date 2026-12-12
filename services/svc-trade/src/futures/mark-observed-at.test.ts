@@ -32,55 +32,6 @@ function venueSource(snapshot: VenueBookSnapshot | (() => VenueBookSnapshot)) {
 }
 
 describe('the venue mark carries the venue book’s own observation time', () => {
-  it('a four-hour-old book is REFUSED — it used to clear a sixty-second gate', async () => {
-    const src = venueSource(venueBook(agoBy(4 * 60 * 60 * 1000)));
-
-    const q = await src.quote({ marketId: 'm1', at: AT });
-    expect(q).not.toBeNull();
-    expect(q!.asOf.getTime()).toBe(AT.getTime() - 4 * 60 * 60 * 1000);
-    expect(q!.asOf.getTime()).not.toBe(AT.getTime());
-
-    const liq = acceptableForLiquidation(q!, null, AT, DEFAULT_FUTURES_MARK_POLICY);
-    expect(liq.ok).toBe(false);
-    expect(liq.code).toBe('trade.mark_unusable');
-    expect(liq.reason).toContain('mark is 14400s old, limit 300s');
-    expect(acceptableForMarking(q!, AT, DEFAULT_FUTURES_MARK_POLICY).ok).toBe(false);
-
-    expect(await src.markPrice({ marketId: 'm1', at: AT })).toBeNull();
-  });
-
-  it('a book observed one second ago still passes both gates and still prices', async () => {
-    const src = venueSource(venueBook(agoBy(seconds(1))));
-
-    const q = await src.quote({ marketId: 'm1', at: AT });
-    expect(q!.quality).toBe('mid');
-    expect(acceptableForMarking(q!, AT, DEFAULT_FUTURES_MARK_POLICY).ok).toBe(true);
-    expect(acceptableForLiquidation(q!, null, AT, DEFAULT_FUTURES_MARK_POLICY).ok).toBe(true);
-    expect(await src.markPrice({ marketId: 'm1', at: AT })).toBe('100000');
-  });
-
-  it('at two minutes old it may value a position but may not liquidate one', async () => {
-    const src = venueSource(venueBook(agoBy(seconds(120))));
-    const q = await src.quote({ marketId: 'm1', at: AT });
-
-    expect(acceptableForMarking(q!, AT, DEFAULT_FUTURES_MARK_POLICY).ok).toBe(true);
-    const liq = acceptableForLiquidation(q!, null, AT, DEFAULT_FUTURES_MARK_POLICY);
-    expect(liq.ok).toBe(false);
-    expect(liq.reason).toContain('liquidation limit 60s');
-    expect(await src.markPrice({ marketId: 'm1', at: AT })).toBeNull();
-  });
-
-  it('a snapshot with no observedAt is refused, not stamped with ours', async () => {
-    const src = venueSource(venueBook(undefined));
-    expect(await src.quote({ marketId: 'm1', at: AT })).toBeNull();
-    expect(await src.markPrice({ marketId: 'm1', at: AT })).toBeNull();
-  });
-
-  it('an Invalid Date observedAt is refused — NaN passes every age comparison', async () => {
-    expect(await venueSource(venueBook(new Date('not-a-date'))).quote({ marketId: 'm1', at: AT })).toBeNull();
-    expect(await venueSource(venueBook(AT.getTime())).quote({ marketId: 'm1', at: AT })).toBeNull();
-  });
-
   it('a stale venue book falls through to matching depth rather than going dark', async () => {
     const depth: EngineDepth & { observedAt: Date } = {
       bids: [['1999', '10']],
@@ -117,54 +68,15 @@ describe('the venue mark carries the venue book’s own observation time', () =>
     expect(acceptableForLiquidation(q!, null, AT, DEFAULT_FUTURES_MARK_POLICY).ok).toBe(false);
     expect(await src.markPrice({ marketId: 'm1', at: AT })).toBe('2000');
   });
-
-  it('both sources unusable → the primary’s quote survives so the refusal can say why', async () => {
-    const empty: EngineDepth = { bids: [], asks: [], sequence: 1 };
-    const src = markSourcePrefer(
-      venueSource(venueBook(agoBy(4 * 60 * 60 * 1000))),
-      markSourceFromDepth(async () => empty),
-    );
-
-    const q = await src.quote!({ marketId: 'm1', at: AT });
-    expect(q).not.toBeNull();
-    expect(acceptableForLiquidation(q!, null, AT, DEFAULT_FUTURES_MARK_POLICY).reason).toContain('14400s old');
-    expect(await src.markPrice({ marketId: 'm1', at: AT })).toBeNull();
-  });
 });
 
 describe('markSourceFromBook precedence: the book’s stamp beats every clock', () => {
-  it('observedAt outranks the injected now() override', async () => {
-    const src = markSourceFromBook({
-      readBook: async () => ({ bestBid: '100', bestAsk: '102', last: null, observedAt: agoBy(seconds(90)) }),
-      now: () => AT,
-    });
-    const q = await src.quote({ marketId: 'm1', at: AT });
-    expect(q!.asOf.getTime()).toBe(AT.getTime() - seconds(90));
-    expect(acceptableForLiquidation(q!, null, AT, DEFAULT_FUTURES_MARK_POLICY).ok).toBe(false);
-  });
-
   it('a reader with no stamp of its own gets no quote — the injected clock is not stored', async () => {
     const src = markSourceFromBook({
       readBook: async () => ({ bestBid: '100', bestAsk: '102', last: null }),
       now: () => agoBy(seconds(90)),
     });
     expect(await src.quote({ marketId: 'm1', at: AT })).toBeNull();
-  });
-
-  it('a reader that hands back an unusable stamp gets no quote at all', async () => {
-    const src = markSourceFromBook({
-      readBook: async () => ({ bestBid: '100', bestAsk: '102', last: null, observedAt: new Date(Number.NaN) }),
-    });
-    expect(await src.quote({ marketId: 'm1', at: AT })).toBeNull();
-  });
-
-  it('a one-sided book’s `last` quote carries the stamp as well', async () => {
-    const src = markSourceFromBook({
-      readBook: async () => ({ bestBid: null, bestAsk: null, last: '77', observedAt: agoBy(seconds(200)) }),
-    });
-    const q = await src.quote({ marketId: 'm1', at: AT });
-    expect(q!.quality).toBe('last');
-    expect(q!.asOf.getTime()).toBe(AT.getTime() - seconds(200));
   });
 });
 

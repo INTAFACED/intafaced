@@ -97,7 +97,7 @@ describe('native P2P original terms and decisions', () => {
       });
       vi.stubGlobal('fetch', fetcher);
       try {
-        const ledger = createLedgerClient('http://fixture.invalid', 'synthetic-p2p-fixture-internal-secret');
+        const ledger = createLedgerClient('http://fixture.invalid', 'synthetic-p2p-fixture-internal-secret', { s2s: undefined });
         const bus = new MemoryEventBus('svc-p2p');
         const publish = vi.spyOn(bus, 'publish');
         const service = new P2pService(db.sql, ledger, bus, { instruments: new InstrumentService(db.sql), feeBps: 100 });
@@ -198,7 +198,7 @@ describe('native P2P original terms and decisions', () => {
       const serviceWith = (timeoutMs: number) =>
         new P2pService(
           db.sql,
-          createLedgerClient(`http://127.0.0.1:${address.port}`, 'synthetic-p2p-fixture-internal-secret', { timeoutMs }),
+          createLedgerClient(`http://127.0.0.1:${address.port}`, 'synthetic-p2p-fixture-internal-secret', { s2s: undefined, timeoutMs }),
           bus,
           {
             instruments: new InstrumentService(db.sql),
@@ -321,7 +321,7 @@ describe('native P2P original terms and decisions', () => {
     const publish = vi.spyOn(bus, 'publish');
     const service = new P2pService(
       db.sql,
-      createLedgerClient(`http://127.0.0.1:${address.port}`, 'synthetic-p2p-fixture-internal-secret'),
+      createLedgerClient(`http://127.0.0.1:${address.port}`, 'synthetic-p2p-fixture-internal-secret', { s2s: undefined }),
       bus,
       {
         instruments: new InstrumentService(db.sql),
@@ -400,7 +400,7 @@ describe('native P2P original terms and decisions', () => {
       const publish = vi.spyOn(bus, 'publish');
       const service = new P2pService(
         db.sql,
-        createLedgerClient(`http://127.0.0.1:${address.port}`, 'synthetic-p2p-fixture-internal-secret'),
+        createLedgerClient(`http://127.0.0.1:${address.port}`, 'synthetic-p2p-fixture-internal-secret', { s2s: undefined }),
         bus,
         { instruments: new InstrumentService(db.sql), feeBps: 100 },
       );
@@ -504,7 +504,7 @@ describe('native P2P original terms and decisions', () => {
     const publish = vi.spyOn(bus, 'publish');
     const service = new P2pService(
       db.sql,
-      createLedgerClient(`http://127.0.0.1:${address.port}`, 'synthetic-p2p-fixture-internal-secret'),
+      createLedgerClient(`http://127.0.0.1:${address.port}`, 'synthetic-p2p-fixture-internal-secret', { s2s: undefined }),
       bus,
       { instruments: new InstrumentService(db.sql), feeBps: 100 },
     );
@@ -611,7 +611,7 @@ describe('native P2P original terms and decisions', () => {
       if (!address || typeof address === 'string') throw new Error('owned HTTP fixture unavailable');
       const service = new P2pService(
         db.sql,
-        createLedgerClient(`http://127.0.0.1:${address.port}`, 'synthetic-p2p-fixture-internal-secret'),
+        createLedgerClient(`http://127.0.0.1:${address.port}`, 'synthetic-p2p-fixture-internal-secret', { s2s: undefined }),
         new MemoryEventBus('svc-p2p'),
         { instruments: new InstrumentService(db.sql), feeBps: 100 },
       );

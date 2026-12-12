@@ -289,6 +289,7 @@ export async function createWorld(): Promise<World> {
   const founderAuthority = createFounderAuthority({
     identityUrl: 'https://identity.invalid',
     serviceSecret: 's'.repeat(32),
+    s2s: undefined,
     fetcher: identity.fetcher,
   });
   const metrics = createMetricsRuntime({ sql, pay, trees: subMerchants, rails }, { settlementAssets: ['USDT'] });

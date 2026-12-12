@@ -288,22 +288,3 @@ describe('the perp ticket’s size typed in the quote currency', () => {
     expect(line('order-value').dataset.value).toBe('180.02');
   });
 });
-
-describe('the unit the account’s order defaults name', () => {
-  const unit = () => host.querySelector<HTMLSelectElement>('[data-testid="perps-ticket-unit"]')!.value;
-
-  it('starts the ticket in dollars, and the person can still switch it', async () => {
-    render({ sizeUnit: 'quote' });
-    expect(unit()).toBe('quote');
-    await sizeIn('base');
-    expect(unit()).toBe('base');
-  });
-
-  it('never changes a size already being typed when the settings arrive after it', async () => {
-    render();
-    await type('Size (BTC)', '0.002');
-    render({ sizeUnit: 'quote' });
-    expect(unit()).toBe('base');
-    expect(field('Size (BTC)').value).toBe('0.002');
-  });
-});

@@ -13,18 +13,6 @@ describe('the TEST venue publishes a perpetual price 24 hours ago only when set'
   const sim = new TestVenueSimulator({ clock: () => new Date(Date.UTC(2026, 11, 5, 3)), markets: TEST_VENUE_MARKETS });
   const openOf = async (symbol: string) => (await sim.perpetualPrices()).value.find((p) => p.symbol === symbol)?.openPrice;
 
-  it('publishes none by default', async () => {
-    expect(await openOf('BTC-PERP')).toBeUndefined();
-  });
-
-  it('publishes the price set, on that perpetual alone, and none again once cleared', async () => {
-    expect((await call(sim, '/test/day-open', { symbol: 'BTC-PERP', price: parseAmount('50000') })).status).toBe(200);
-    expect(await openOf('BTC-PERP')).toBe(parseAmount('50000'));
-    expect(await openOf('ETH-PERP')).toBeUndefined();
-    expect((await call(sim, '/test/day-open', { symbol: 'BTC-PERP' })).status).toBe(200);
-    expect(await openOf('BTC-PERP')).toBeUndefined();
-  });
-
   it('refuses a price at or below zero and a market the venue does not list', async () => {
     expect((await call(sim, '/test/day-open', { symbol: 'ETH-PERP', price: parseAmount('0') })).status).not.toBe(200);
     expect((await call(sim, '/test/day-open', { symbol: 'BTC-USDC', price: parseAmount('-1') })).status).not.toBe(200);

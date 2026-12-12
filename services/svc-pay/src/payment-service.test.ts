@@ -784,7 +784,7 @@ describe('svc-pay money PG-hard', { timeout: 30_000 }, () => {
             }
             return door(input, init);
           }) as typeof fetch;
-          return createLedgerClient('http://ledger.test', SECRET);
+          return createLedgerClient('http://ledger.test', SECRET, undefined);
         },
       };
 
@@ -2918,7 +2918,7 @@ describe('svc-pay money PG-hard', { timeout: 30_000 }, () => {
       },
     );
     it('missing owner transport refuses fresh creation and preserves unresolved original intent without payment effects', async () => {
-      const owner = admittedService(createIdentityOperationDecisionClient({ owner: 'svc-pay' })),
+      const owner = admittedService(createIdentityOperationDecisionClient({ s2s: undefined, owner: 'svc-pay' })),
         m = await merchant(0);
       await expect(owner.createPayment(paymentInput(m.id))).rejects.toMatchObject({ code: 'pay.identity_admission_unavailable' });
       expect(await sql`SELECT id FROM pay.payments`).toHaveLength(0);
@@ -3100,7 +3100,9 @@ describe('svc-pay money PG-hard', { timeout: 30_000 }, () => {
       const realFetch = globalThis.fetch;
       globalThis.fetch = fakeLedgerDoor(ledger, SECRET, calls);
       try {
-        const overHttp = new PayService(sql, createLedgerClient('http://ledger.test', SECRET), rails, { payoutDestinations: dests });
+        const overHttp = new PayService(sql, createLedgerClient('http://ledger.test', SECRET, undefined), rails, {
+          payoutDestinations: dests,
+        });
         const paid = await overHttp.payoutSettlement({
           settlementId: settlement.id,
           railId: 'crypto-native',
@@ -3130,7 +3132,7 @@ describe('svc-pay money PG-hard', { timeout: 30_000 }, () => {
       const realFetch = globalThis.fetch;
       globalThis.fetch = fakeLedgerDoor(ledger, SECRET, calls);
       try {
-        const http = createLedgerClient('http://ledger.test', SECRET);
+        const http = createLedgerClient('http://ledger.test', SECRET, undefined);
         const crashing = new PayService(sql, http, rails, {
           payoutDestinations: dests,
           afterPayoutAdmission: () => {

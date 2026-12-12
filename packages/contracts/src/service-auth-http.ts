@@ -130,7 +130,7 @@ export interface ServiceCallSignerOptions {
   service: ServiceName;
   audience: ServiceName;
   legacySecret: string;
-  s2s?: { signer: ServiceSigner; mode: ServiceAuthMode } | undefined;
+  s2s: { signer: ServiceSigner; mode: ServiceAuthMode } | undefined;
 }
 
 export interface ServiceCallRequest {

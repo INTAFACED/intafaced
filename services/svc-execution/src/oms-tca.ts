@@ -3,7 +3,7 @@ import { add, div, formatAmount, mul, parseAmount, sub, type Amount } from '@int
 import { CaptureLake, midFromCapture, type CaptureRecord } from '@intafaced/venue-adapter';
 import type { EmsOrderEvidence, EmsOrderStore } from './oms-ems-store.js';
 
-export const TCA_METHODOLOGY_VERSION = 'svc-execution.tca.v1' as const;
+const TCA_METHODOLOGY_VERSION = 'svc-execution.tca.v1' as const;
 
 export const TCA_BENCHMARK_CLASSES = [
   'decision',

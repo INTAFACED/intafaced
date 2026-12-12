@@ -96,7 +96,7 @@ export function getUserOperationHash(args: { userOp: UserOperation; entryPoint: 
 const SIGNATURE_MODE = { owner: 0x00, session: 0x01 } as const;
 export type SignatureMode = keyof typeof SIGNATURE_MODE;
 
-export class SignatureEnvelopeError extends Error {
+class SignatureEnvelopeError extends Error {
   constructor(message: string) {
     super(message);
     this.name = 'SignatureEnvelopeError';
@@ -108,14 +108,4 @@ export function encodeSignatureEnvelope(mode: SignatureMode, signature: Hex): He
     throw new SignatureEnvelopeError('An ECDSA signature is 65 bytes');
   }
   return concat([numberToHex(SIGNATURE_MODE[mode], { size: 1 }), signature]);
-}
-
-export function decodeSignatureEnvelope(envelope: Hex): { mode: SignatureMode; signature: Hex } {
-  if (!/^0x[0-9a-fA-F]{132}$/.test(envelope)) {
-    throw new SignatureEnvelopeError('A signature envelope is 1 mode byte + 65 signature bytes');
-  }
-  const modeByte = Number.parseInt(envelope.slice(2, 4), 16);
-  const mode = (Object.keys(SIGNATURE_MODE) as SignatureMode[]).find((k) => SIGNATURE_MODE[k] === modeByte);
-  if (!mode) throw new SignatureEnvelopeError(`Unknown signature mode 0x${envelope.slice(2, 4)}`);
-  return { mode, signature: `0x${envelope.slice(4)}` as Hex };
 }

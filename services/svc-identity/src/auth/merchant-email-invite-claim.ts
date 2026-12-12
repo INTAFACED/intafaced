@@ -17,7 +17,7 @@ export function createPayMerchantEmailInviteClaimer(
   payUrl: string,
   internalSecret: string,
   fetchImpl: typeof fetch = fetch,
-  s2s?: { signer: ServiceSigner; mode: ServiceAuthMode },
+  s2s: { signer: ServiceSigner; mode: ServiceAuthMode } | undefined,
 ): MerchantEmailInviteClaimer {
   const sign = serviceCallSigner({ service: 'svc-identity', audience: 'svc-pay', legacySecret: internalSecret, s2s });
   return {

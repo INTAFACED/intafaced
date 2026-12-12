@@ -6,7 +6,7 @@ import { listedSymbol } from './model';
 const EXPORT_HEADER = ['symbol', 'section', 'last', 'change_pct_24h', 'high_24h', 'low_24h', 'volume_24h'] as const;
 
 export const IMPORT_MAX_BYTES = 256 * 1024;
-export const IMPORT_MAX_ROWS = 1000;
+const IMPORT_MAX_ROWS = 1000;
 const REFUSED_VALUE_MAX = 64;
 
 function cell(value: string | null | undefined): string {
@@ -47,7 +47,7 @@ export function exportFileName(name: string): string {
   return `watchlist-${stem || 'list'}.csv`;
 }
 
-export function splitCsvLine(line: string): string[] {
+function splitCsvLine(line: string): string[] {
   const out: string[] = [];
   let field = '';
   let quoted = false;

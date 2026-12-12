@@ -32,7 +32,7 @@ function logCheckFailure(detail: { userId: string; reason: string; httpStatus?: 
 export function createIdentityCounterpartyState(
   baseUrl: string,
   internalSecret: string,
-  s2s?: { signer: ServiceSigner; mode: ServiceAuthMode },
+  s2s: { signer: ServiceSigner; mode: ServiceAuthMode } | undefined,
   fetchFn: typeof globalThis.fetch = globalThis.fetch,
 ): CounterpartyStatePort {
   const base = baseUrl.replace(/\/+$/, '');

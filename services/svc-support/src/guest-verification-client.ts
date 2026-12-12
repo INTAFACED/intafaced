@@ -35,7 +35,7 @@ export interface GuestVerificationDoor {
 export function createGuestVerificationClient(options: {
   notifyUrl?: string;
   secret?: string;
-  s2s?: { signer: ServiceSigner; mode: ServiceAuthMode };
+  s2s: { signer: ServiceSigner; mode: ServiceAuthMode } | undefined;
   timeoutMs?: number;
   fetcher?: typeof fetch;
 }): GuestVerificationDoor {

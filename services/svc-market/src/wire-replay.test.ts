@@ -87,8 +87,8 @@ type Built = { router: ReturnType<typeof createMarketRouter>; seed: Seed };
 
 async function blank(sql: TestDatabase['sql']): Promise<Built> {
   vi.stubEnv(MARKET_LISTING_PIN_ENV, undefined);
-  const vendors = new VendorService(sql, createStakeSource(NOWHERE, 'replay-internal-secret'));
-  const commerce = new CommerceService(sql, vendors, createLedgerClient(NOWHERE, 'replay-internal-secret'), {
+  const vendors = new VendorService(sql, createStakeSource(NOWHERE, 'replay-internal-secret', undefined));
+  const commerce = new CommerceService(sql, vendors, createLedgerClient(NOWHERE, 'replay-internal-secret', undefined), {
     commissionBps: null,
     hold: { on: false, refundWindowSeconds: null, releaseSweepSeconds: null, refundPolicy: null },
   });

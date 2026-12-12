@@ -16,7 +16,7 @@ export async function fetchPayStepUpGrant(input: {
   merchantId: string;
   fetchImpl?: typeof fetch;
   timeoutMs?: number;
-  s2s?: { signer: ServiceSigner; mode: ServiceAuthMode };
+  s2s: { signer: ServiceSigner; mode: ServiceAuthMode } | undefined;
 }): Promise<PayStepUpGrantRead> {
   const body = JSON.stringify({ userId: input.userId, merchantId: input.merchantId });
   const ctrl = new AbortController();

@@ -92,6 +92,7 @@ describe('merchant team reads, list pages, and stored detail', () => {
     );
     createPayHaltsRouter(
       createFounderAuthority({
+        s2s: undefined,
         identityUrl: 'https://identity.invalid',
         serviceSecret: 's'.repeat(32),
         fetcher: async () => new Response('{}', { status: 403 }),

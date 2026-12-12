@@ -6,7 +6,7 @@ export interface IdentityReadOptions {
   readonly internalSecret: string;
   readonly timeoutMs?: number;
   readonly fetchImpl?: typeof fetch;
-  readonly s2s?: { signer: ServiceSigner; mode: ServiceAuthMode };
+  readonly s2s: { signer: ServiceSigner; mode: ServiceAuthMode } | undefined;
 }
 
 const DEFAULT_TIMEOUT_MS = 2_000;

@@ -14,7 +14,7 @@ export async function fetchOwnerPayScopes(input: {
   user?: OwnerPayScopeUserSnapshot | null;
   fetchImpl?: typeof fetch;
   timeoutMs?: number;
-  s2s?: { signer: ServiceSigner; mode: ServiceAuthMode };
+  s2s: { signer: ServiceSigner; mode: ServiceAuthMode } | undefined;
 }): Promise<readonly string[]> {
   const body = JSON.stringify({
     userId: input.userId,

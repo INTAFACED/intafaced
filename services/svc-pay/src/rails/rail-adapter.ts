@@ -318,10 +318,6 @@ export function isLive(adapter: RailAdapter): boolean {
   return adapter.mode === 'live';
 }
 
-export function isSandbox(adapter: RailAdapter): boolean {
-  return adapter.mode === 'sandbox';
-}
-
 export const VALUE_LEAVING_CAPABILITIES: readonly RailCapability[] = ['payout', 'refund'];
 
 export const RAIL_HEALTH_MAX_STALENESS_MS = 30_000;
