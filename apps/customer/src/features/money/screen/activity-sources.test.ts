@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { fillParts, typeOf, venueLines, type SourceLine, type VenueOrderRead } from './activity-sources';
+import { fillParts, typeOf, venueActivityRead, venueLines, type SourceLine, type VenueOrderRead } from './activity-sources';
 
 describe('venueLines', () => {
   it('a fill is one trade line with what was paid and the fee, as the venue records them', () => {
@@ -260,5 +260,35 @@ describe('venueLines with includeOrders (J-portfolio-03 #3)', () => {
     );
     expect(lines).toHaveLength(1);
     expect(lines[0]).toMatchObject({ kind: 'trade', state: 'completed', ref: 'f1' });
+  });
+});
+
+describe("venueActivityRead (#15390: Money's Activity was empty after a deposit and a trade)", () => {
+  const fill = { fillId: 'f1', filledAt: '2026-12-12T09:05:00.000Z' };
+  const ok = <T>(data: T) => ({ ok: true as const, data });
+  const down = { ok: false as const, reason: 'error' as const, message: 'Service unavailable', code: 'venue.unavailable' };
+
+  it('a deposit list or conversion history that does not answer keeps the fills, and marks what was not read', () => {
+    const read = venueActivityRead(ok({ value: [fill], asOf: '2026-12-12T10:00:00.000Z' }), down, ok({ value: [] }), down, ok([]));
+    expect(read.ok).toBe(true);
+    if (!read.ok) return;
+    expect(read.data.fills).toEqual([fill]);
+    expect(read.data.depositsUnread).toBe(true);
+    expect(read.data.conversionsUnread).toBe(true);
+    expect(read.data.deposits).toEqual([]);
+  });
+
+  it('a venue that offers no deposit list is not called unread; a failed fills read still fails the whole read', () => {
+    const offered = { ok: false as const, reason: 'error' as const, message: 'no list', code: 'protocol.venue_deposits_not_offered' };
+    const read = venueActivityRead(
+      ok({ value: [], asOf: '2026-12-12T10:00:00.000Z' }),
+      offered,
+      ok({ value: [] }),
+      ok({ conversions: [] }),
+      ok([]),
+    );
+    expect(read.ok && read.data.depositsUnread).toBe(false);
+    expect(read.ok && read.data.depositsOffered).toBe(false);
+    expect(venueActivityRead(down, ok({ value: [] }), ok({ value: [] }), ok({ conversions: [] }), ok([])).ok).toBe(false);
   });
 });

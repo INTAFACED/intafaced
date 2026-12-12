@@ -2,6 +2,7 @@ import { formatUnits } from 'viem';
 import { isVenueOrderStatus, type VenueOrderStatus } from '@intafaced/venue-contracts';
 import { formatAmount, parseAmount } from '../../../shared/money';
 import type { ActivityItem } from '../../../data/activity';
+import type { ApiResult } from '../../../shared/api';
 import type { Preferences } from '../../../shared/preferences';
 import { collateralPar } from './standing';
 import { ADDRESS_MIN, inRange, type ActivityFilters, type LineType } from './activity-filter';
@@ -637,4 +638,31 @@ export function orderLines(lines: readonly SourceLine[], line: SourceLine): Sour
   const order = line.detail?.kind === 'trade' ? line.detail.order : null;
   if (line.source !== 'venue' || !order) return [line];
   return lines.filter((l) => l.source === 'venue' && l.detail?.kind === 'trade' && l.detail.order === order);
+}
+
+export function venueActivityRead<F, D, W, C, O>(
+  fills: ApiResult<{ value: F[]; asOf: string }>,
+  deposits: ApiResult<{ value: D[] }>,
+  withdrawals: ApiResult<{ value: W[] }>,
+  conversions: ApiResult<{ conversions: C[] }>,
+  orders: ApiResult<O[]>,
+) {
+  if (!fills.ok) return fills;
+  if (!orders.ok) return orders;
+  const depositsUnread = !deposits.ok && !/not_offered/.test(`${deposits.code ?? ''} ${deposits.message}`);
+  const conversionsUnread = !conversions.ok && !/venue_convert_unwired/.test(`${conversions.code ?? ''} ${conversions.message}`);
+  return {
+    ok: true as const,
+    data: {
+      fills: fills.data.value,
+      deposits: deposits.ok ? deposits.data.value : [],
+      depositsOffered: deposits.ok || depositsUnread,
+      depositsUnread,
+      conversionsUnread,
+      withdrawals: withdrawals.ok ? withdrawals.data.value : null,
+      conversions: conversions.ok ? conversions.data.conversions : [],
+      orders: orders.data,
+      asOf: fills.data.asOf,
+    },
+  };
 }
