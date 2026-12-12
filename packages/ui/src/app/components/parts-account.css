@@ -323,3 +323,6 @@
 .app-figwords .app-figs dd {
   white-space: normal;
 }
+.app-figwords .app-figs dt {
+  white-space: normal;
+}

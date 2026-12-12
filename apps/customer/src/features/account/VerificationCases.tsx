@@ -23,13 +23,11 @@ export function VerificationCases({
   offered,
   resubmitDisabled,
   onResubmit,
-  onOpen,
 }: {
   recordsKey: string;
   offered: readonly Tier[];
   resubmitDisabled: boolean;
   onResubmit: (tier: Tier) => void;
-  onOpen?: () => void;
 }) {
   const { api, userId } = useSession();
   const { t, Copy, requestedLocale } = copy.useCopy();
@@ -90,7 +88,6 @@ export function VerificationCases({
                   </ol>
                 }
                 trailing={<StatusWord tone={toneOf[c.state]}>{t(c.state)}</StatusWord>}
-                {...(onOpen ? { onPress: onOpen, subApart: true, chevron: true } : {})}
               />
               {c.followsCaseId && (
                 <PLine>

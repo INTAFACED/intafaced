@@ -1,6 +1,6 @@
 import { useState } from 'react';
 
-const SHEETS = ['request', 'records', 'trading', 'restrictions', 'poa', 'guided', 'selfie'] as const;
+const SHEETS = ['request', 'trading', 'restrictions', 'poa', 'guided', 'selfie'] as const;
 type VerificationSheet = (typeof SHEETS)[number];
 
 function opened(): VerificationSheet | null {

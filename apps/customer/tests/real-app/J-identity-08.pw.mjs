@@ -63,13 +63,24 @@ async function openBankVerification(page) {
 }
 
 /**
- * Open the request sheet, "Ask for a level", from that level's own rung: the drawn screen keeps the form one tap away
+ * Open the request sheet, "Your requests", from that level's own rung: the drawn screen keeps the form one tap away
  *. The rung's tap also chooses the level.
  */
 async function askFor(page, level) {
   await page
     .locator(`[data-testid="verification__rung"][data-level="${level}"]`)
     .getByRole('button', { name: 'Verify to unlock', exact: true })
+    .click();
+}
+
+/**
+ * Open "Your requests" from What we keep in Your documents: the request form, the case history and every request, one
+ * tap away. It opens again by itself after a request is sent, and a reload keeps it open.
+ */
+async function openRequests(page) {
+  await page
+    .getByRole('region', { name: 'Your documents', exact: true })
+    .getByRole('button', { name: /^What we keep/ })
     .click();
 }
 
@@ -127,7 +138,7 @@ test(`${J} #1 (I-kyc-compliance-04): a ladder of levels, and every gated feature
   // Every level above none can be started from here; it fills the request form, it grants nothing.
   await rung('basic').getByRole('button', { name: 'Verify to unlock', exact: true }).click();
   await expect(page.getByLabel(/^Level to request/)).toHaveValue('basic');
-  await closeSheet(page, 'Ask for a level');
+  await closeSheet(page, 'Your requests');
   await rung('full').getByRole('button', { name: 'Verify to unlock', exact: true }).click();
   await expect(page.getByLabel(/^Level to request/)).toHaveValue('full');
   await expect(rung('none').getByRole('button', { name: /Verify to unlock/i })).toHaveCount(0);
@@ -279,6 +290,8 @@ test(`${J} #2: guided verification resumes at the step left, a country with no d
   await guided.getByRole('button', { name: 'Send for review', exact: true }).click();
   await expect(guided.getByTestId('verification__guided-sent')).toBeVisible();
   await expect(guided.getByTestId('verification__guided-manual')).toContainText('a person reviews your documents');
+  await closeSheet(page, 'Guided verification');
+  await openRequests(page);
   await expect(cases).toHaveCount(1);
   await expect(cases.first()).toHaveAttribute('data-state', 'submitted');
 });
@@ -431,7 +444,6 @@ test(`${J} #4: too many failed attempts give a typed lockout with the seconds le
     expect(tool('local-test-gates.mjs', 'kyc-reject', who.handle, 'document_unreadable')).toContain('rejected (document_unreadable)');
     await page.reload();
     await expect(cases.first()).toHaveAttribute('data-state', 'rejected');
-    await askFor(page, 'basic');
   }
 
   // At the cap: the seconds left, counting down, and the form held.
@@ -524,6 +536,7 @@ test(`${J} #5: proof of address, with honest refusals`, async ({ page, stepPictu
   await page.getByLabel(/^Level to request/).selectOption({ label: 'Basic' });
   await sendRequest(page);
   tool('local-test-gates.mjs', 'verify');
+  await closeSheet(page, 'Your requests');
   await openPoa();
   await page.reload();
 
@@ -614,10 +627,10 @@ test(`${J}, part of #6 (I-kyc-compliance-01): one case record with history; a re
   const { who, rung } = await atVerification(page);
   const history = page.getByRole('region', { name: /Case history/i });
   const cases = history.getByTestId('verification__case');
+  await openRequests(page);
   await expect(history.getByText('No verification requests yet.', { exact: true })).toBeVisible();
 
   // Sent: one case, pending review, with its one step.
-  await askFor(page, 'full');
   await page.getByLabel(/^Level to request/).selectOption({ label: 'Full' });
   await sendRequest(page);
   await page.reload();
@@ -797,8 +810,8 @@ test(`${J} #7: a restriction on another screen gives its reason in plain words a
   // one typed code before anything is stored, and the refusal gives the reason in the owner's words and the next step.
   await page.goto('/verification');
   const cases = page.getByRole('region', { name: /Case history/i }).getByTestId('verification__case');
-  await expect(cases).toHaveCount(0);
   await askFor(page, 'basic');
+  await expect(cases).toHaveCount(0);
   await page.getByLabel(/^Level to request/).selectOption({ label: 'Basic' });
   await page.getByLabel('Country code', { exact: true }).fill('DE');
   await page.getByRole('button', { name: 'Review request', exact: true }).click();

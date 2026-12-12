@@ -246,7 +246,7 @@
 </div>
 </li>
 <li>
-<div class="app-row app-row--plain">
+<button type="button" class="app-row">
 <span class="app-row__lead">
 <svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
 <path d="M5 4.5h9.5A2.5 2.5 0 0 1 17 7v13H7.5A2.5 2.5 0 0 1 5 17.5zM5 17.5A2.5 2.5 0 0 1 7.5 15H17M9 8.5h4.5">
@@ -257,7 +257,13 @@
 <span class="app-row__name">What we keep</span>
 <span class="app-row__sub">What you send for a request, with its case history</span>
 </span>
-</div>
+<span class="app-row__chev">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="m9.5 6 6 6-6 6">
+</path>
+</svg>
+</span>
+</button>
 </li>
 <li>
 <button type="button" class="app-row">
@@ -489,47 +495,6 @@
 <span lang="en" dir="ltr" data-i18n="account.verificationGuided.intro">Six short steps. Each one is saved as you go, so you can leave and come back where you stopped.</span>
 </span>
 </div>
-</section>
-<section class="app-panel" aria-labelledby="verification-cases-title">
-<div class="app-panel__head">
-<h2 class="app-head" id="verification-cases-title">Case history</h2>
-</div>
-<ol class="app-rows">
-<li data-testid="verification__case" data-case="44444444-4444-4444-8444-444444444444" data-state="approved">
-<div class="app-row">
-<span class="app-row__lead">
-<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-<path d="M5 4.5h9.5A2.5 2.5 0 0 1 17 7v13H7.5A2.5 2.5 0 0 1 5 17.5zM5 17.5A2.5 2.5 0 0 1 7.5 15H17M9 8.5h4.5">
-</path>
-</svg>
-</span>
-<span class="app-row__main">
-<button type="button" class="app-row__name app-row__press" aria-describedby="_r_5_">
-<span lang="en" dir="ltr" data-i18n="account.verificationCases.basic">Basic</span> · <span lang="zxx">US</span>
-</button>
-<span class="app-row__sub" id="_r_5_">
-<ol class="app-inline" data-testid="verification__case-steps" aria-label="What happened">
-<li data-state="submitted">
-<span lang="en" dir="ltr" data-i18n="account.verificationCases.step_submitted">Sent for review</span> · <time datetime="2026-10-08T12:00:00.000Z" lang="en">8 Oct, 12:00</time>
-</li>
-<li data-state="approved">
-<span lang="en" dir="ltr" data-i18n="account.verificationCases.step_approved">Approved</span> · <time datetime="2026-10-09T12:00:00.000Z" lang="en">9 Oct, 12:00</time>
-</li>
-</ol>
-</span>
-</span>
-<span class="app-state app-state--done">
-<span class="app-state__dot" aria-hidden="true">
-</span>Approved</span>
-<span class="app-row__chev">
-<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-<path d="m9.5 6 6 6-6 6">
-</path>
-</svg>
-</span>
-</div>
-</li>
-</ol>
 </section>
 </div>
 </div>

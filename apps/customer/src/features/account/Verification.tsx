@@ -94,7 +94,6 @@ export function Verification() {
   const trading = verificationTradingCopy.useCopy();
   const sheets = useVerificationSheet();
   const [requestOpen, setRequestOpen] = [sheets.sheet === 'request', sheets.door('request')],
-    [recordsOpen, setRecordsOpen] = [sheets.sheet === 'records', sheets.door('records')],
     [tradingOpen, setTradingOpen] = [sheets.sheet === 'trading', sheets.door('trading')],
     [restrictionsOpen, setRestrictionsOpen] = [sheets.sheet === 'restrictions', sheets.door('restrictions')],
     [poaOpen, setPoaOpen] = [sheets.sheet === 'poa', sheets.door('poa')],
@@ -287,6 +286,7 @@ export function Verification() {
       if (same(intent)) {
         original.current = null;
         setActive(null);
+        setRequestOpen(true);
       }
     }
   }
@@ -571,7 +571,13 @@ export function Verification() {
           <Row lead={<Icon name="people" small />} name={page.t('whoSees')} sub={page.t('whoSeesSub')} />
         </li>
         <li>
-          <Row lead={<Icon name="book" small />} name={page.t('whatKept')} sub={page.t('whatKeptSub')} />
+          <Row
+            lead={<Icon name="book" small />}
+            name={page.t('whatKept')}
+            sub={page.t('whatKeptSub')}
+            onPress={() => setRequestOpen(true)}
+            chevron
+          />
         </li>
         <li>
           <Row
@@ -599,8 +605,72 @@ export function Verification() {
       />
     </li>
   );
+  const records = ready && (
+    <section data-testid="verification__records" aria-label={t('records')}>
+      <PFoot bare>
+        <Key variant="grey" onPress={reload}>
+          <Copy k="refresh" />
+        </Key>
+        <span className="app-label app-t2">
+          <Copy k="window" params={{ limit }} />
+        </span>
+      </PFoot>
+      {ready.records.length ? (
+        <Rows>
+          {ready.records.map((row) => (
+            <li key={row.id}>
+              <Row
+                name={
+                  <>
+                    <Copy k={row.tier} /> · <span lang="zxx">{row.jurisdiction}</span>
+                  </>
+                }
+                sub={time(row.createdAt)}
+                trailing={
+                  <StatusWord tone={row.status === 'approved' ? 'done' : row.status === 'pending' ? 'waiting' : 'plain'}>
+                    {t(row.status)}
+                  </StatusWord>
+                }
+                onPress={() => setSelected({ ...row })}
+                label={t('inspectId', { id: row.id })}
+                chevron
+              />
+            </li>
+          ))}
+        </Rows>
+      ) : (
+        <Note name={t('empty')} sub={<Copy k="emptyBody" />} />
+      )}
+      {limit < 200 && ready.records.length === limit && (
+        <Key variant="quiet" onPress={() => setLimit((value) => Math.min(200, value + 50))}>
+          <Copy k="expand" params={{ limit: limit + 50 }} />
+        </Key>
+      )}
+      {limit === 200 && (
+        <PLine>
+          <Copy k="maximum" />
+        </PLine>
+      )}
+      {privateVisible && selected && (
+        <section className="app-pline" aria-label={t('selected')}>
+          <h3 className="app-head">
+            <Copy k="selected" />
+          </h3>
+          {!ready.records.some((row) => row.id === selected.id) && (
+            <p>
+              <Copy k="selectionMissing" />
+            </p>
+          )}
+          {record(selected)}
+          <p className="app-label app-t2">
+            <Copy k="recordBoundary" />
+          </p>
+        </section>
+      )}
+    </section>
+  );
   const requestSheet = requestOpen && (
-    <Sheet title={page.t('askLevel')} onClose={() => setRequestOpen(false)} test={false}>
+    <Sheet title={t('records')} onClose={() => setRequestOpen(false)} test={false}>
       <section data-testid="verification__request" aria-label={t('requestTitle')}>
         <PLine>
           <Copy k="requestBody" />
@@ -656,72 +726,20 @@ export function Verification() {
           </a>
         </PLine>
       </section>
-    </Sheet>
-  );
-  const recordsSheet = recordsOpen && ready && (
-    <Sheet title={t('records')} onClose={() => setRecordsOpen(false)} test={false}>
-      <section data-testid="verification__records" aria-label={t('records')}>
-        <PFoot bare>
-          <Key variant="grey" onPress={reload}>
-            <Copy k="refresh" />
-          </Key>
-          <span className="app-label app-t2">
-            <Copy k="window" params={{ limit }} />
-          </span>
-        </PFoot>
-        {ready.records.length ? (
-          <Rows>
-            {ready.records.map((row) => (
-              <li key={row.id}>
-                <Row
-                  name={
-                    <>
-                      <Copy k={row.tier} /> · <span lang="zxx">{row.jurisdiction}</span>
-                    </>
-                  }
-                  sub={time(row.createdAt)}
-                  trailing={
-                    <StatusWord tone={row.status === 'approved' ? 'done' : row.status === 'pending' ? 'waiting' : 'plain'}>
-                      {t(row.status)}
-                    </StatusWord>
-                  }
-                  onPress={() => setSelected({ ...row })}
-                  label={t('inspectId', { id: row.id })}
-                  chevron
-                />
-              </li>
-            ))}
-          </Rows>
-        ) : (
-          <Note name={t('empty')} sub={<Copy k="emptyBody" />} />
-        )}
-        {limit < 200 && ready.records.length === limit && (
-          <Key variant="quiet" onPress={() => setLimit((value) => Math.min(200, value + 50))}>
-            <Copy k="expand" params={{ limit: limit + 50 }} />
-          </Key>
-        )}
-        {limit === 200 && (
-          <PLine>
-            <Copy k="maximum" />
-          </PLine>
-        )}
-        {privateVisible && selected && (
-          <section className="app-pline" aria-label={t('selected')}>
-            <h3 className="app-head">
-              <Copy k="selected" />
-            </h3>
-            {!ready.records.some((row) => row.id === selected.id) && (
-              <p>
-                <Copy k="selectionMissing" />
-              </p>
-            )}
-            {record(selected)}
-            <p className="app-label app-t2">
-              <Copy k="recordBoundary" />
-            </p>
-          </section>
-        )}
-      </section>
+      {casesKey !== null && (
+        <VerificationCases
+          recordsKey={casesKey}
+          offered={offeredTiers}
+          resubmitDisabled={blocked}
+          onResubmit={(level) => {
+            const parsed = requestedTier.safeParse(level);
+            if (!parsed.success) return;
+            setTier(parsed.data);
+            setRequestOpen(true);
+          }}
+        />
+      )}
+      {records}
     </Sheet>
   );
   return (
@@ -731,13 +749,7 @@ export function Verification() {
           <PageHead title={t('title')} words={page.t('line')} aside={page.t('aside')} />
           <Col span={5} stack="col">
             {bank}
-            {casesKey === null ? (
-              <Panel title={trading.t('form')} headingId="verification-capabilities-title">
-                <Skel rows={3} />
-              </Panel>
-            ) : (
-              <VerificationCapabilities recordsKey={casesKey} lead={tradingRow} tail={restrictionsRow} />
-            )}
+            <VerificationCapabilities recordsKey={casesKey ?? 'reading'} lead={tradingRow} tail={restrictionsRow} />
             {documents}
           </Col>
           <Col span={7} stack="col">
@@ -760,28 +772,9 @@ export function Verification() {
               onSheet={setGuidedSheet}
               selfie={selfieRow}
             />
-            {casesKey === null ? (
-              <Panel title={trading.t('form')} headingId="verification-cases-title">
-                <Skel rows={2} />
-              </Panel>
-            ) : (
-              <VerificationCases
-                recordsKey={casesKey}
-                offered={offeredTiers}
-                resubmitDisabled={blocked}
-                onResubmit={(level) => {
-                  const parsed = requestedTier.safeParse(level);
-                  if (!parsed.success) return;
-                  setTier(parsed.data);
-                  setRequestOpen(true);
-                }}
-                onOpen={ready ? () => setRecordsOpen(true) : undefined}
-              />
-            )}
           </Col>
         </Grid>
         {requestSheet}
-        {recordsSheet}
         {tradingOpen && (
           <Sheet title={page.t('trading')} onClose={() => setTradingOpen(false)} test={false}>
             <VerificationTradingChecks
