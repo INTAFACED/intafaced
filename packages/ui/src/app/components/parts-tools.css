@@ -751,6 +751,34 @@ dialog.app-sheet .app-sheet__body > p {
   text-decoration: underline;
 }
 
+/* six columns in a sheet: each row folds into two lines of three, under headers folded the same way */
+.app-wordtable--fold .app-table,
+.app-wordtable--fold .app-table :is(thead, tbody) {
+  display: block;
+}
+.app-wordtable--fold .app-table tr {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--app-sp-2) var(--app-sp-3);
+  padding: var(--app-sp-3) var(--app-pad);
+}
+.app-wordtable--fold .app-table tbody tr {
+  border-block-start: var(--app-hairline) solid var(--app-line);
+}
+.app-wordtable--fold .app-table tbody tr:hover {
+  background: none;
+}
+.app-wordtable--fold .app-table :is(th, td):is(th, td, :first-child, :last-child) {
+  block-size: auto;
+  min-inline-size: 0;
+  padding: 0;
+  border: 0;
+  font-size: var(--app-t-label);
+  line-height: var(--app-lh-label);
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
 @media (max-width: 1023.98px) {
   dialog.app-agentsheet {
     inline-size: 100%;

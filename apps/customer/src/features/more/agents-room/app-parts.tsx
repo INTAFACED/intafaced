@@ -65,17 +65,19 @@ export function WordTable({
   headers,
   stack = false,
   pair = false,
+  fold = false,
   children,
 }: {
   label: string;
   headers: readonly ReactNode[];
   stack?: boolean;
   pair?: boolean;
+  fold?: boolean;
   children: ReactNode;
 }) {
   return (
     <div
-      className={`app-wordtable${stack ? ' app-wordtable--stack' : ''}${pair ? ' app-wordtable--pair' : ''}`}
+      className={`app-wordtable${stack ? ' app-wordtable--stack' : ''}${pair ? ' app-wordtable--pair' : ''}${fold ? ' app-wordtable--fold' : ''}`}
       role="region"
       aria-label={label}
       tabIndex={0}

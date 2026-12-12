@@ -357,6 +357,7 @@ export function DetailSheet({
                   <>
                     <div className="app-box">
                       <WordTable
+                        fold
                         headers={[
                           old.t('toolName'),
                           old.t('toolAccess'),
