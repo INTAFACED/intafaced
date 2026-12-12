@@ -100,6 +100,21 @@ export const TRPC = {
   }),
   'workItems.list': () => ({ items: [] }),
   'notify:notify.alerts': () => alertList(),
+  'identity:apiRateTiers': () => ({
+    asOf: new Date(Date.now()).toISOString(),
+    tiers: [{ id: 'base', burst: 1200, refillPerMinute: 1200 }],
+    grantCeilingPerMinute: null,
+  }),
+  'identity:developerSandboxes.list': () => ({ sandboxes: [], cap: { limit: 3, held: 0 }, baseUrl: null }),
+  'notify:notify.changelog': () => testChangelog(),
+  'notify:notify.upcomingChanges': () => ({ upcoming: testChangelog().slice(1, 2), retired: [] }),
+  'notify:notify.statusFeed': () => ({
+    asOf: new Date(Date.now()).toISOString(),
+    components: [{ component: 'api', state: 'unknown', basis: 'no_measurement', since: null }],
+    incidents: [],
+    maintenance: [],
+    history: { basis: 'incident_notices_only', days: [] },
+  }),
   // support and the status page: what Help reads
   ...helpCalls(owner),
   ...helpArticleCalls(helpCalls(owner)),
@@ -283,6 +298,17 @@ export const TRPC = {
 };
 
 export const REST = {
+  time: () => ({ serverTime: Date.now() }),
+  'history/datasets': () => ({
+    datasets: [
+      testDataset(1, 'BTC-USDC', 'trades', 412_000_000, '9f2c'.padEnd(60, '0') + '41ab'),
+      testDataset(2, 'ETH-USDC', 'book_snapshots', 1_800_000_000, '7d0e'.padEnd(60, '0') + 'c3f1'),
+      testDataset(3, 'BTC-USDC', 'candles', 96_000_000, 'a14b'.padEnd(60, '0') + '07e2'),
+    ],
+    bookIntervalMs: 1000,
+    bookSnapshotsStatus: 'configured',
+    bookSnapshotsCode: null,
+  }),
   markets: () => markets,
   tickers: () => tickers(),
   // One market's ticker, as the coin page reads it (/ticker/BTC%2FUSDT): the same TEST prices as the list's.
@@ -377,6 +403,43 @@ export const REST = {
   }),
 };
 
+/** The GET reads that are neither tRPC nor /api/v1, by their whole path: the developer portal's, an edge read and svc-ws's. */
+export const PLAIN = {
+  '/api/trade/developer-portal/hosts': () => ({
+    hosts: [
+      { protocol: 'rest', environment: 'production', host: 'api.local-test.test' },
+      { protocol: 'rest', environment: 'sandbox', host: 'api.sandbox.local-test.test' },
+      { protocol: 'rest', environment: 'regional', host: null },
+      { protocol: 'websocket', environment: 'production', host: 'ws.local-test.test' },
+      { protocol: 'websocket', environment: 'sandbox', host: 'ws.sandbox.local-test.test' },
+      { protocol: 'websocket', environment: 'regional', host: null },
+      { protocol: 'fix', environment: 'production', host: null },
+      { protocol: 'fix', environment: 'sandbox', host: null },
+      { protocol: 'fix', environment: 'regional', host: null },
+    ],
+  }),
+  '/api/edge/rate-limits/keys/55555555-5555-4555-8555-555555555555/usage': () => ({
+    state: 'counted',
+    asOf: new Date(Date.now()).toISOString(),
+    keyId: '55555555-5555-4555-8555-555555555555',
+    since: ago(180),
+    used: 4120,
+    refused: 0,
+    remaining: 888,
+    burst: 1200,
+    refillPerMinute: 1200,
+  }),
+  '/ws/streams': () => ({ timing: { heartbeatMs: 20_000, muxIdleMs: 60_000 } }),
+};
+
+/** The reads above that their service refuses: no bot policy is published. */
+export const PLAIN_REFUSED = {
+  '/api/trade/developer-portal/bot-policy': {
+    status: 503,
+    json: { error: 'no bot policy is published', code: 'trade.developer_bot_policy_unset' },
+  },
+};
+
 /**
  * The REST reads the TEST account's deployment refuses, each with its typed answer: the venue door is off here, so the
  * venue's market states refuse as off and the Markets list and /status read their own markets (J-cex-spot-14 #1 #2).
@@ -406,6 +469,73 @@ function venueConnection() {
     expiresAt: new Date(now + 30 * 86_400_000).toISOString(),
     status: 'live',
     holdsKey: false,
+  };
+}
+
+/** Four TEST changelog entries, newest first: one breaking with its date, one breaking without. */
+function testChangelog() {
+  const entry = (n, title, area, publishedAt, breaking = false, releaseOn = null) => ({
+    id: `cccccccc-cccc-4ccc-8ccc-ccccccccccc${n}`,
+    kind: 'changelog',
+    title: `TEST: ${title}`,
+    body: 'TEST',
+    status: 'published',
+    publishedAt,
+    startsAt: null,
+    endsAt: null,
+    version: 1,
+    asset: null,
+    network: null,
+    phase: null,
+    changelog: {
+      area,
+      breaking,
+      endpoints: [],
+      scopes: [],
+      addedOn: null,
+      releaseOn,
+      before: null,
+      after: null,
+      migrationNote: null,
+      retired: [],
+    },
+    category: null,
+    audience: 'everyone',
+    language: 'en',
+  });
+  return [
+    entry(4, 'cancel by client id returns the first outcome on a repeat', 'trading', '2026-10-19T08:00:00.000Z'),
+    entry(3, 'balances event renamed to balance.changed', 'websocket', '2026-10-14T08:00:00.000Z', true, '2026-11-18'),
+    entry(2, 'new read: your tier and the volume counted', 'account', '2026-10-08T08:00:00.000Z'),
+    entry(1, 'sub-account list gains a cursor', 'account', null, true),
+  ];
+}
+
+function testDataset(n, symbol, kind, byteLength, sha256) {
+  const day = '2026-10-20';
+  return {
+    id: `test-dataset-${n}`,
+    key: `${kind}/${symbol}/${day}`,
+    symbol,
+    kind,
+    day,
+    windowStart: `${day}T00:00:00.000Z`,
+    windowEnd: '2026-10-21T00:00:00.000Z',
+    schemaVersion: '1',
+    format: 'ndjson',
+    compression: 'gzip',
+    rowCount: 1000,
+    byteLength,
+    sha256,
+    firstSequence: null,
+    lastSequence: null,
+    completenessPct: '100',
+    gaps: [],
+    provenance: 'TEST',
+    generatedAt: '2026-10-21T00:10:00.000Z',
+    supersededBy: null,
+    corrections: [],
+    downloadPath: `test-dataset-${n}/download`,
   };
 }
 

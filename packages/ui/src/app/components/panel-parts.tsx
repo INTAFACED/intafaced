@@ -39,7 +39,7 @@ export function PanelLink({
   const inside = (
     <>
       {children}
-      {!plain && <Icon name="chev" small />}
+      {plain ? null : <Icon name="chev" small />}
     </>
   );
   return href ? (
