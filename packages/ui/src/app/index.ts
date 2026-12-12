@@ -28,7 +28,7 @@ export { ArrivalCard, type ArrivalStage } from './components/arrival-card.js';
 export { MetalCard } from './components/metal-card.js';
 export { StatusWord, Tag } from './components/status-word.js';
 export { AppScope } from './components/scope.js';
-export { Grid, Col, PageHead, PhoneHead, Lede, OnlyOn, type Span } from './components/layout.js';
+export { Grid, Col, PageHead, PhoneHead, Lede, OnlyOn, BackBesideSearch, type Span } from './components/layout.js';
 export { Note, Fail, Skel, Banner, EmptyPreview } from './components/note.js';
 export { PFoot, PanelKeys, PLine, PanelLink, PFig, What, SheetFootEnd, Tags, CanDo } from './components/panel-parts.js';
 export { Field, Fields, FIELD_INPUT, TextField, CodeField, TextAreaField, UnitField, ChooseField, FileField } from './components/field.js';

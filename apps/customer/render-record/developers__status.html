@@ -66,10 +66,55 @@
 <section class="lt-stack" data-testid="developers-status" aria-labelledby="st-service">
 <h2 id="st-service" tabindex="-1">Service status</h2>
 <p>Read by people and by programs. A component shows a problem only when an operator has published one; nothing here measures health.</p>
-<div role="alert" data-kind="error">
-<p>Could not load this page.</p>
-<button type="button" class="lit-button" data-slot="button" data-variant="secondary" data-tone="secondary" data-size="md">Try again</button>
-</div>
+<p>As of 2026-10-21 12:00 UTC</p>
+<section aria-labelledby="st-components">
+<h3 id="st-components">Components</h3>
+<table class="lt-table">
+<thead>
+<tr>
+<th scope="col">Component</th>
+<th scope="col">State</th>
+<th scope="col">Since</th>
+</tr>
+</thead>
+<tbody>
+<tr data-component-state="unknown">
+<th scope="row">API</th>
+<td>Not measured<small> · Nothing in this build checks this component, so no all-clear is shown.</small>
+</td>
+<td>
+</td>
+</tr>
+<tr data-component-state="unknown">
+<th scope="row">Webhooks</th>
+<td>Not measured<small> · Nothing in this build checks this component, so no all-clear is shown.</small>
+</td>
+<td>
+</td>
+</tr>
+<tr data-component-state="unknown">
+<th scope="row">Console</th>
+<td>Not measured<small> · Nothing in this build checks this component, so no all-clear is shown.</small>
+</td>
+<td>
+</td>
+</tr>
+</tbody>
+</table>
+</section>
+<section aria-labelledby="st-incidents">
+<h3 id="st-incidents">Incidents</h3>
+<p>No incident has been published.</p>
+</section>
+<section aria-labelledby="st-maintenance">
+<h3 id="st-maintenance">Planned maintenance</h3>
+<p>No maintenance window has been published.</p>
+</section>
+<section aria-labelledby="st-history">
+<h3 id="st-history">Incident minutes by day</h3>
+<p>Minutes covered by published incidents. This is not an uptime figure: nothing measures uptime.</p>
+<p>No incident minutes in this period.</p>
+</section>
 </section>
 <section class="app-balance" aria-label="Platform status" role="status" data-testid="status-overall" data-state="operational">
 <div class="app-bigstate">
@@ -280,17 +325,8 @@
 <div class="app-panel__head">
 <h2 class="app-head" id="status-maintenance">Scheduled maintenance</h2>
 </div>
-<div class="app-fail" role="alert">
-<span class="app-fail__lead" aria-hidden="true">
-<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-<path d="M19.5 12a7.5 7.5 0 1 1-2.2-5.3M19.5 4.5v4h-4">
-</path>
-</svg>
-</span>
-<span class="app-fail__main">
-<span class="app-fail__name">Couldn’t load the maintenance schedule.</span>
-</span>
-<button type="button" class="app-key app-key--grey">Try again</button>
+<div class="app-note">
+<span class="app-note__name">No maintenance window has been published. This lists only what an operator has published.</span>
 </div>
 <div class="app-pfoot">
 <a class="app-link" href="/notice">Open notices<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
