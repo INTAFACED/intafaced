@@ -8,3 +8,12 @@ test('a refused read is refused only on GET, and a read with no fixture still ge
   assert.equal(fixtureAnswer('http://x/api/v1/venue/market-states', 'POST', '{}', at), null);
   assert.equal(fixtureAnswer('http://x/api/v1/venue/no-such-read', 'GET', null, at), null);
 });
+
+test('a read outside tRPC and /api/v1 is answered from PLAIN, on GET only, and refused from PLAIN_REFUSED', () => {
+  const refused = { status: 503, json: { code: 'test.unset' } };
+  const held = { ...at, plain: { '/ws/streams': () => ({ at: Date.now() }) }, plainRefused: { '/api/trade/unset': refused } };
+  assert.deepEqual(fixtureAnswer('http://x/ws/streams', 'GET', null, held), { status: 200, json: { at: at.now } });
+  assert.equal(fixtureAnswer('http://x/ws/streams', 'POST', '{}', held), null);
+  assert.deepEqual(fixtureAnswer('http://x/api/trade/unset', 'GET', null, held), refused);
+  assert.equal(fixtureAnswer('http://x/ws/other', 'GET', null, held), null);
+});
