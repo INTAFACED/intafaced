@@ -108,8 +108,10 @@ export const planView = (p: PlanRecord): OwnAgentPlanView => ({
   stoppedAt: iso(p.stoppedAt),
 });
 
-export function planOrderId(plan: Pick<PlanRecord, 'planId' | 'createdAt'>, part: string): string {
-  const h = createHash('sha256').update(`own-agent-plan:${plan.planId}:${plan.createdAt.getTime()}:${part}`).digest('hex');
+export function planOrderId(plan: Pick<PlanRecord, 'userId' | 'agentId' | 'planId' | 'createdAt'>, part: string): string {
+  const h = createHash('sha256')
+    .update(`own-agent-plan:${plan.userId}:${plan.agentId}:${plan.planId}:${plan.createdAt.getTime()}:${part}`)
+    .digest('hex');
   return `${h.slice(0, 8)}-${h.slice(8, 12)}-4${h.slice(13, 16)}-${((parseInt(h.slice(16, 17), 16) & 0x3) | 0x8).toString(16)}${h.slice(17, 20)}-${h.slice(20, 32)}`;
 }
 

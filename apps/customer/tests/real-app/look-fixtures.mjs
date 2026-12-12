@@ -219,7 +219,11 @@ export const TRPC = {
       engine: 'sandbox',
       metered: true,
     })),
-  'agents:own.get': ({ id } = {}) => testOwnAgent(TEST_OWN_AGENTS.find((agent) => agent.id === id) ?? TEST_OWN_AGENTS[0]),
+  'agents:own.get': ({ id }) => {
+    const agent = TEST_OWN_AGENTS.find((one) => one.id === id);
+    if (!agent) throw new Error('no such TEST agent');
+    return testOwnAgent(agent);
+  },
   'agents:own.list': () => TEST_OWN_AGENTS.map(testOwnAgent),
   'agents:own.sharedWithMe': () => [],
   'agents:own.status': (input = {}) =>
@@ -353,7 +357,10 @@ function testOwnAgent({ id, name, template }) {
 
 /** TEST: what each of the person's three agents did: a grid that trades, a buyer that is paused, a guard that sets stops. */
 function testAgentResult(agentId) {
-  const n = TEST_OWN_AGENTS.findIndex((agent) => agent.id === agentId);
+  const n = Math.max(
+    0,
+    TEST_OWN_AGENTS.findIndex((agent) => agent.id === agentId),
+  );
   const event = (id, minutes, kind, rest) => ({
     id,
     at: ago(minutes),

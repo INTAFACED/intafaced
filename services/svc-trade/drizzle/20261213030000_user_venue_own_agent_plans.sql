@@ -24,8 +24,6 @@ CREATE TABLE IF NOT EXISTS trade.user_venue_own_agent_plans (
   PRIMARY KEY (user_id, agent_id),
   CONSTRAINT user_venue_own_agent_plans_running_ck CHECK ((status = 'running') = (next_at IS NOT NULL))
 );
--- One plan id, ever: an order id is derived from it.
-CREATE UNIQUE INDEX IF NOT EXISTS user_venue_own_agent_plans_plan_uq ON trade.user_venue_own_agent_plans (plan_id);
 CREATE INDEX IF NOT EXISTS user_venue_own_agent_plans_due_idx ON trade.user_venue_own_agent_plans (next_at) WHERE status = 'running';
 
 CREATE TABLE IF NOT EXISTS trade.user_venue_own_agent_events (
