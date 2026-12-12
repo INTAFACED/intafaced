@@ -425,6 +425,7 @@ test(`${J} #4 "Sign in to trade" opens a sheet over the desk; "We sent 6 digits 
   const fresh = person();
   const said = [];
   const replies = [];
+  const lasting = [];
   for (const { email } of [known, fresh]) {
     const asked = page.waitForResponse((r) => r.url().includes('auth.loginCodeRequest'));
     await askCode(page, email);
@@ -432,7 +433,10 @@ test(`${J} #4 "Sign in to trade" opens a sheet over the desk; "We sent 6 digits 
     expect(res.status()).toBe(200);
     const reply = (await res.json()).result.data;
     expect(reply.flowId).toMatch(/^[0-9a-f-]{36}$/);
-    replies.push({ ...reply, flowId: 'X' });
+    const lasts = Date.parse(reply.expiresAt) - Date.parse(res.headers()['date']);
+    expect(lasts).toBeGreaterThan(0);
+    lasting.push(lasts);
+    replies.push({ ...reply, flowId: 'X', expiresAt: 'X' });
     await expect(page.getByRole('dialog', { name: 'Enter the code', exact: true })).toBeVisible();
     await expect(sheet(page).getByRole('status').first()).toHaveText(`We sent 6 digits to ${email}`);
     await expect(sheet(page).getByRole('button', { name: 'Send a new code', exact: true })).toBeDisabled();
@@ -440,11 +444,12 @@ test(`${J} #4 "Sign in to trade" opens a sheet over the desk; "We sent 6 digits 
     // The card names the address twice and says when the code went out. Only the address and the clock are evened out:
     // every other word must still be the same for a known address and a new one.
     const words = (await sheet(page).innerText()).replaceAll(email, 'X').replace(/\d+ s\./, 'N s.');
-    said.push(words.replace(/\b\d{2}:\d{2}\b/, 'HH:MM'));
+    said.push(words.replace(/\b\d{2}:\d{2}\b/g, 'HH:MM'));
     await sheet(page).getByRole('button', { name: 'Use a different email or handle', exact: true }).click();
   }
   expect(said[1]).toBe(said[0]);
   expect(replies[1]).toEqual(replies[0]);
+  expect(Math.abs(lasting[1] - lasting[0])).toBeLessThan(5_000);
 
   // A phone number needs a text-message provider, which is off: named, nothing sent by any channel, the number still typed.
   // The person then types an email themself, and only then is a code mailed. The outbox is the whole stack's, so only the
