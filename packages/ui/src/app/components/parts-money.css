@@ -965,13 +965,6 @@
 .app-filters > .app-actsearch:focus-within {
   outline: 2px solid var(--app-focus);
 }
-/* a line that keeps to one row and ends in an ellipsis */
-.app-actone .app-row__sub,
-.app-table.app-actlist .app-actsub {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
 .app-actfoot {
   display: flex;
   align-items: center;
