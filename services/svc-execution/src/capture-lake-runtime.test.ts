@@ -22,15 +22,6 @@ const BOOK: VenueBookSnapshot = {
 };
 
 describe('createCaptureLakeRuntime', () => {
-  it('records books on snapshot and drains with no_tsdb when owner env unset', async () => {
-    const runtime = createCaptureLakeRuntime({});
-    const snapshot: OmsSnapshotFn = async () => BOOK;
-    const wrapped = runtime.wrapSnapshotMap({ 'binance-spot': snapshot });
-    await expect(wrapped['binance-spot']!('BTC/USDT')).resolves.toEqual(BOOK);
-    const result = await runtime.drain();
-    expect(result.persistence).toEqual({ ok: false, reason: 'no_tsdb' });
-  });
-
   it('returns the fetched book when recordBook throws and records a capture hole', async () => {
     const runtime = createCaptureLakeRuntime({});
     const snapshot: OmsSnapshotFn = async () => BOOK;

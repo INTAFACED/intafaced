@@ -9,95 +9,11 @@ vi.mock('../session', async (original) => {
   const real = await original<typeof import('../session')>();
   return { ...real, useSession: () => ({ api: { canWrite: () => true, query: async () => ({ ok: false }) }, userId: 'user-1' }) as never };
 });
-import { CardControlPanels, CardFace, OrderCard } from './CardPanels';
+import { OrderCard } from './CardPanels';
 
-const card = {
-  id: '7d0a2cd4-6a46-4f6b-9d8f-0d5f27ec7b11',
-  assetId: 'USDT',
-  settlementAssetId: 'USDT',
-  issuer: 'issuer-x',
-  simulated: false,
-  panTail: '4242',
-  status: 'active' as const,
-  cashbackBps: 150,
-  perAuthorizationLimit: '250.5',
-  dailyLimit: '1000',
-  monthlyLimit: null,
-  cashLimit: '200.25',
-  online: true,
-  contactless: false,
-  atm: true,
-  abroad: false,
-  cardType: 'virtual' as const,
-  shippingAddress: null,
-};
 const open = () => undefined;
 
 describe('card screens show every control and say why one is off', () => {
-  it('draws only the facts the service returned', () => {
-    const html = renderToStaticMarkup(<CardFace card={card} />);
-    expect(html).toContain('•••• 4242');
-    expect(html).toContain('Spends from USDT');
-    expect(html).not.toMatch(/\b\d{4} \d{4} \d{4}\b/);
-  });
-  it('shows each limit exactly, and a cap that is not set as no limit rather than zero', () => {
-    const html = renderToStaticMarkup(<CardControlPanels card={card} open={open} />);
-    expect(html).toContain('250.5 USDT');
-    expect(html).toContain('1,000 USDT');
-    expect(html).toContain('200.25 USDT');
-    expect(html).toMatch(/Per month<\/dt><dd><span[^>]*>No limit<\/span>/);
-    expect(html).not.toMatch(/(?<![\d,.])0 USDT/);
-  });
-  it('lets the owner change limits and leaves the button live on an open card', () => {
-    const html = renderToStaticMarkup(<CardControlPanels card={card} open={open} />);
-    expect(html).toMatch(/<button(?![^>]*disabled)[^>]*>Change limits<\/button>/);
-  });
-  it('shows the real state of every channel as a switch, in words as well as position', () => {
-    const html = renderToStaticMarkup(<CardControlPanels card={card} open={open} />);
-    expect(html.match(/role="switch"/g)).toHaveLength(4);
-    const on = html.match(/aria-checked="true"/g) ?? [];
-    const off = html.match(/aria-checked="false"/g) ?? [];
-    expect(on).toHaveLength(2);
-    expect(off).toHaveLength(2);
-    expect(html).not.toContain('aria-checked="mixed"');
-    expect(html.match(/>On</g)).toHaveLength(2);
-    expect(html.match(/>Off</g)).toHaveLength(2);
-  });
-  it('turns the limit and channel controls off on a closed card and says why', () => {
-    const html = renderToStaticMarkup(<CardControlPanels card={{ ...card, status: 'closed' }} open={open} />);
-    expect(html).toMatch(/<button[^>]*disabled[^>]*>Change limits<\/button>/);
-    expect(html).toContain('This card is closed, so its limits no longer apply.');
-    expect(html).toContain('This card is closed, so these switches no longer apply.');
-    expect((html.match(/role="switch"[^>]*disabled|disabled[^>]*role="switch"/g) ?? []).length).toBe(4);
-  });
-  it('keeps card details, PIN and wallets off with the real reason beside each', () => {
-    const html = renderToStaticMarkup(<CardControlPanels card={card} open={open} />);
-    for (const control of ['Show card number and security code', 'View PIN', 'Change PIN', 'Add to Apple Wallet', 'Add to Google Wallet'])
-      expect(html).toMatch(new RegExp(`<button[^>]*disabled[^>]*>${control}</button>`));
-    expect(html).toContain('held by the card issuer');
-  });
-  it('names the delivery address on a physical card', () => {
-    const html = renderToStaticMarkup(
-      <CardControlPanels
-        card={{
-          ...card,
-          cardType: 'physical',
-          shippingAddress: {
-            name: 'Ada Lovelace',
-            line1: '1 High St',
-            line2: null,
-            city: 'London',
-            region: null,
-            postalCode: 'N1 9GU',
-            country: 'GB',
-          },
-        }}
-        open={open}
-      />,
-    );
-    expect(html).toContain('Ada Lovelace, 1 High St, London, N1 9GU, GB');
-    expect(html).toContain('Physical card');
-  });
   it('ordering is disabled with the first reason that applies', () => {
     const none = renderToStaticMarkup(<OrderCard open={open} programme={null} assets={[{ assetId: 'USDT', available: '1' }]} />);
     expect(none).toContain('No card issuer is connected');

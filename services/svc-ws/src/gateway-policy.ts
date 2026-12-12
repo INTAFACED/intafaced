@@ -11,8 +11,6 @@ import {
   ORDERS_VENUE_HALTED,
 } from './matching-trading.js';
 
-export { DEPTH_MARKET_HALTED };
-
 export const DEPTH_ENGINE_UNAVAILABLE = 'depth.engine_unavailable' as const;
 
 export const DEPTH_L3_UNAVAILABLE = 'depth.l3_unavailable' as const;
@@ -228,7 +226,7 @@ export function writeMarketDataFeedRefuse(
 
 export const ORDERS_ENGINE_UNAVAILABLE = 'orders.engine_unavailable' as const;
 
-export const GATEWAY_DEPTH_REFUSE_CODES = [
+const GATEWAY_DEPTH_REFUSE_CODES = [
   'NoBook',
   'MarketNotFound',
   DEPTH_ENGINE_UNAVAILABLE,
@@ -244,7 +242,7 @@ export const GATEWAY_DEPTH_REFUSE_CODES = [
   DEPTH_MARKET_DELISTED,
 ] as const;
 
-export const GATEWAY_PRIVATE_REFUSE_CODES = [
+const GATEWAY_PRIVATE_REFUSE_CODES = [
   ORDERS_ENGINE_UNAVAILABLE,
   ORDERS_MARKET_HALTED,
   ORDERS_VENUE_HALTED,
@@ -257,11 +255,11 @@ export const DROP_COPY_RECOVERY_REQUIRED = 'drop_copy.recovery_required' as cons
 export const DROP_COPY_COMMON_UPSTREAM_FAILURE = 'drop_copy.common_upstream_failure' as const;
 export const DROP_COPY_GAP = 'drop_copy.gap' as const;
 
-export const GATEWAY_DROP_COPY_REFUSE_CODES = [DROP_COPY_RECOVERY_REQUIRED, DROP_COPY_COMMON_UPSTREAM_FAILURE, DROP_COPY_GAP] as const;
+const GATEWAY_DROP_COPY_REFUSE_CODES = [DROP_COPY_RECOVERY_REQUIRED, DROP_COPY_COMMON_UPSTREAM_FAILURE, DROP_COPY_GAP] as const;
 
-export const COD_LEASE_RANGE_UNCONFIGURED = 'cod.lease_range_unconfigured' as const;
+const COD_LEASE_RANGE_UNCONFIGURED = 'cod.lease_range_unconfigured' as const;
 
-export const GATEWAY_COD_REFUSE_CODES = [
+const GATEWAY_COD_REFUSE_CODES = [
   'cod.malformed',
   COD_LEASE_RANGE_UNCONFIGURED,
   'cod.write_required',
@@ -277,10 +275,6 @@ export interface DepthSnapshotSides {
 }
 
 export type GatewayPolicySummary = ReturnType<typeof describeGatewayPolicy>;
-
-function snapshotHasRestingDepth(snapshot: DepthSnapshotSides): boolean {
-  return snapshot.bids.length > 0 || snapshot.asks.length > 0;
-}
 
 export function describeGatewayPolicy() {
   return {
@@ -320,20 +314,4 @@ export function describeGatewayPolicy() {
     inventsQuietMarket: false as const,
     inventsFuturesPositions: false as const,
   };
-}
-
-export function allowsConnectDepthSnapshot(hasRestingDepth: boolean, hasPriorBook: boolean): boolean {
-  return hasRestingDepth || hasPriorBook;
-}
-
-export function wouldInventInitialEmptyLadder(snapshot: DepthSnapshotSides, hasPriorBook: boolean): boolean {
-  return !hasPriorBook && !snapshotHasRestingDepth(snapshot);
-}
-
-export function wouldInventQuietMarketFromEngineDown(wouldSendEmptySnapshot: boolean, engineAvailable: boolean): boolean {
-  return !engineAvailable && wouldSendEmptySnapshot;
-}
-
-export function wouldInventTradableWhileMatchingClosed(hasRestingDepth: boolean, matchingNotTradable: boolean): boolean {
-  return hasRestingDepth && matchingNotTradable;
 }

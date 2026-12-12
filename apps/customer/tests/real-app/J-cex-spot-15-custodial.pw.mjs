@@ -155,7 +155,8 @@ test(`${J}, part of #10, checked on our own book: historical tick, book and trad
   await page.goto('/developers');
   await page.getByRole('main').getByRole('link', { name: 'Open data downloads', exact: true }).click();
   await expect(page).toHaveURL(/\/developers\/downloads$/);
-  await expect(page.getByRole('heading', { name: 'Data downloads', level: 1, exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Developers', level: 1, exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Data downloads', level: 2, exact: true })).toBeFocused();
   const table = page.getByTestId('history-datasets-table');
   await expect(table).toBeVisible();
   for (const kind of ['trades', 'candles']) {

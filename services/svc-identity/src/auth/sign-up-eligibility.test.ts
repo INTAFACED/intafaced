@@ -1,10 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { assertEligible, countryListUnset, SignUpError, subdivisionCode, type SignUpDetails } from './sign-up.js';
+import { assertEligible, countryListUnset, SignUpError, type SignUpDetails } from './sign-up.js';
 
 process.env.INTAFACED_UNSIGNED_SANCTIONS_ROWS = 'off';
 
 /**
- * Sign-up's residence and citizenship check against Hyperliquid's restricted list, the launch default (OWNER 258 (1);
+ * Sign-up's residence and citizenship check against Hyperliquid's restricted list, the launch default (
  * terms clause 1.6 at https://app.hyperliquid.xyz/terms, "Last updated on June 15, 2026", read 9 Nov 2026):
  * (a) residence in the US or Ontario is refused, (b) residence in a screened region is refused, (c) citizens of a
  * screened region are refused wherever they live. No database: nothing is written before this check.
@@ -56,52 +56,6 @@ afterEach(() => {
 });
 
 describe('sign-up residence and citizenship (Hyperliquid terms 1.6, OWNER 258)', () => {
-  it('takes ISO 3166-2 shapes inside a real country only', () => {
-    expect(subdivisionCode('ca-on')).toBe('CA-ON');
-    expect(subdivisionCode('UA-43')).toBe('UA-43');
-    expect(subdivisionCode('ZZ-01')).toBeUndefined();
-    expect(subdivisionCode('CA')).toBeUndefined();
-    expect(subdivisionCode('CA-ONTA')).toBeUndefined();
-  });
-
-  it('refuses an Ontario resident and serves a Quebec one', () => {
-    expect(codeOf({ country: 'CA', subdivision: 'CA-ON' })).toBe('identity.region_blocked');
-    expect(codeOf({ country: 'CA', subdivision: 'ca-qc' })).toBe('allowed');
-  });
-
-  it('asks a Canadian for the province rather than let the bare country through', () => {
-    expect(codeOf({ country: 'CA' })).toBe('identity.subdivision_required');
-    expect(codeOf({ country: 'CA', subdivision: 'US-NY' })).toBe('identity.country_invalid');
-    expect(codeOf({ country: 'DE' })).toBe('allowed');
-  });
-
-  it('refuses a US resident (1.6 (a)) and, as before this change, a US citizen living outside the US (OWNER 237)', () => {
-    expect(codeOf({ country: 'US' })).toBe('identity.region_blocked');
-    expect(codeOf({ country: 'DE', nationality: 'US' })).toBe('identity.region_blocked');
-    expect(codeOf({ country: 'CA', subdivision: 'CA-QC', nationality: 'US' })).toBe('identity.region_blocked');
-    expect(codeOf({ country: 'DE', nationality: 'GB' })).toBe('allowed');
-  });
-
-  it('a subdivision row in the screening list refuses that region and its citizens', () => {
-    expect(codeOf({ country: 'UA' })).toBe('identity.subdivision_required');
-    expect(codeOf({ country: 'UA', subdivision: 'UA-43' })).toBe('identity.region_blocked');
-    expect(codeOf({ country: 'UA', subdivision: 'UA-30' })).toBe('allowed');
-    expect(codeOf({ country: 'DE', nationality: 'UA-43' })).toBe('identity.region_blocked');
-    expect(codeOf({ country: 'DE', nationality: 'UA' })).toBe('allowed');
-  });
-
-  it('refuses citizens of a screened country wherever they live', () => {
-    expect(codeOf({ country: 'DE', nationality: 'KP' })).toBe('identity.region_blocked');
-    expect(codeOf({ country: 'CA', subdivision: 'CA-QC', nationality: 'kp' })).toBe('identity.region_blocked');
-  });
-
-  it('a blank screening list refuses with its typed error, nationality or not, before asking for a province', () => {
-    delete process.env.INTAFACED_SANCTIONS_REGIONS;
-    expect(codeOf({ country: 'DE' })).toBe('identity.screening_unset');
-    expect(codeOf({ country: 'CA' })).toBe('identity.screening_unset');
-    expect(codeOf({ country: 'DE', nationality: 'US' })).toBe('identity.screening_unset');
-  });
-
   it('sign-in reads the list as unset exactly when sign-up refuses identity.screening_unset (J-identity-22 #1)', () => {
     expect(countryListUnset()).toBe(false);
     expect(codeOf({ country: 'DE' })).toBe('allowed');

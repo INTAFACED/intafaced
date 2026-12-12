@@ -30,9 +30,9 @@ function useProtocol() {
   return useMemo(() => createProtocolApi(transport), [transport]);
 }
 
-export const compareDecimal = (a: string, b: string): number => compareDecimals(a, b) ?? 0;
+const compareDecimal = (a: string, b: string): number => compareDecimals(a, b) ?? 0;
 
-export function rowsFor(tab: ListTab, rows: readonly TokenListRow[], query: string): TokenListRow[] {
+function rowsFor(tab: ListTab, rows: readonly TokenListRow[], query: string): TokenListRow[] {
   const needle = query.trim().toLowerCase();
   const found = needle
     ? rows.filter((row) => [row.token.name, row.token.symbol, row.token.address].some((field) => field.toLowerCase().includes(needle)))

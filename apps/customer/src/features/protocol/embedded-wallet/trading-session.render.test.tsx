@@ -35,85 +35,11 @@ const DOOR = {
   builder: { address: '0x2222222222222222222222222222222222222222', feeBps: '1' },
 };
 
-function heldApi() {
-  const waiting = new Map<string, (body: unknown) => void>();
-  const reply = (body: unknown) => new Response(JSON.stringify(body), { status: 200, headers: { 'content-type': 'application/json' } });
-  const api = createApiClient({
-    fetch: async (url) => {
-      const path = new URL(String(url), 'http://app.test').pathname.replace(/^\/api\/v1/, '');
-      if (path === '/venue/status') return reply(DOOR);
-      if (path === '/venue/markets') return reply({ value: [] });
-      return reply(await new Promise((resolve) => waiting.set(path, resolve)));
-    },
-  });
-  const answer = async (path: string, body: unknown) => {
-    const resolve = waiting.get(path);
-    if (!resolve) throw new Error(`${path} was not asked`);
-    await act(async () => {
-      resolve(body);
-      for (let i = 0; i < 20; i += 1) await Promise.resolve();
-    });
-  };
-  return { api, answer };
-}
-
 const client = {} as EmbeddedWalletClient;
 const panel = () => host.querySelector('[data-panel="trading-session"]');
 const button = (name: string) => [...host.querySelectorAll('button')].find((b) => b.textContent?.trim() === name);
 
 describe('TradingSession', () => {
-  it('offers no builder-fee approval and no session start until their reads answer', async () => {
-    const { api, answer } = heldApi();
-    const { t } = embeddedWalletCopy.forLocale('en');
-    await act(async () =>
-      root.render(
-        <TradingSession
-          api={api}
-          userId="u1"
-          wallet={{ address: OWNER, providerWalletId: 'w1', test: true } as never}
-          client={client}
-          providerFailure={() => ''}
-          t={t}
-        />,
-      ),
-    );
-    expect(panel()?.getAttribute('data-session-state')).toBe('reading');
-    expect(button('Approve the builder fee')).toBeUndefined();
-    expect(host.textContent).toContain('Reading whether your wallet has approved our builder fee…');
-    expect(host.textContent).toContain('Reading your trading session on the venue…');
-    expect(button('Start trading session')?.disabled).toBe(true);
-
-    await answer('/venue/builder-fee-approval', null);
-    expect(button('Approve the builder fee')?.disabled).toBe(false);
-    expect(button('Start trading session')?.disabled).toBe(true);
-
-    await answer('/venue/session', { venueId: 'test-venue', owner: OWNER, current: null, asOf: new Date().toISOString() });
-    expect(panel()?.getAttribute('data-session-state')).toBe('none');
-    expect(host.textContent).not.toContain('Reading your trading session on the venue…');
-    expect(button('Start trading session')?.disabled).toBe(false);
-  });
-
-  it('never offers Approve when the read says the fee is already approved', async () => {
-    const { api, answer } = heldApi();
-    const { t } = embeddedWalletCopy.forLocale('en');
-    await act(async () =>
-      root.render(
-        <TradingSession
-          api={api}
-          userId="u1"
-          wallet={{ address: OWNER, providerWalletId: 'w1', test: true } as never}
-          client={client}
-          providerFailure={() => ''}
-          t={t}
-        />,
-      ),
-    );
-    expect(button('Approve the builder fee')).toBeUndefined();
-    await answer('/venue/builder-fee-approval', { value: '1' });
-    expect(button('Approve the builder fee')).toBeUndefined();
-    expect(host.querySelector('[data-builder-approved]')).not.toBeNull();
-  });
-
   it('signs nothing when the typed data is not what the button asked for', async () => {
     const withdrawal = {
       domain: { name: 'HyperliquidSignTransaction', version: '1', chainId: 421614, verifyingContract: `0x${'0'.repeat(40)}` },

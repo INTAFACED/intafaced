@@ -59,7 +59,7 @@ export interface RecipientHealthStore {
   }): Promise<ReleaseResult>;
 }
 
-export function maskAddress(address: string): string {
+function maskAddress(address: string): string {
   const at = address.indexOf('@');
   if (at > 0) return `${address.slice(0, 1)}***${address.slice(at)}`;
   if (address.length <= 6) return '***';

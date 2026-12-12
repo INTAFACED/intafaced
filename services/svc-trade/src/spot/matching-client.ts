@@ -110,7 +110,7 @@ export interface EngineCancelResult {
   readonly rejected?: EngineRejection | null;
 }
 
-export const SESSION_UNSUPPORTED = 'session_unsupported' as const;
+const SESSION_UNSUPPORTED = 'session_unsupported' as const;
 
 export type EngineMassCancelRefuse = typeof SESSION_UNSUPPORTED | 'missing_account';
 
@@ -278,7 +278,7 @@ export interface MatchingClient {
   markTrailingStops(marketId: string, mark: string): Promise<EngineMarkResult>;
 }
 
-export function publishedMatchingDepthLimit(value: number | undefined | null): number {
+function publishedMatchingDepthLimit(value: number | undefined | null): number {
   if (value === undefined || value === null) {
     throw new Error('MatchingClient depth limit is unset — refuse to invent 1');
   }

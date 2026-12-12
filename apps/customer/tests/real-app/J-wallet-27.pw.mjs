@@ -84,6 +84,15 @@ test.afterAll(async () => {
 const account = (page) => page.locator('[data-panel="post-quantum"]');
 const passkey = (page, which) => page.locator(`[data-pq-passkey="${which}"]`);
 const read = (address, data) => chainRpc('eth_call', [{ to: address, data }, 'latest']);
+const DAY_SECONDS = 86_400n;
+const LIMIT_STEPS_SECONDS = 900n;
+async function startLimitStepsClearOfUtcMidnight() {
+  const block = await chainRpc('eth_getBlockByNumber', ['latest', false]);
+  const toMidnight = DAY_SECONDS - (BigInt(block.timestamp) % DAY_SECONDS);
+  if (toMidnight >= LIMIT_STEPS_SECONDS) return;
+  await chainRpc('evm_increaseTime', [`0x${(toMidnight + 1n).toString(16)}`]);
+  await chainRpc('evm_mine');
+}
 
 /** From Security, as the person goes. */
 async function openPostQuantum(page) {
@@ -424,6 +433,7 @@ test(`${J} #6 withdraws TEST 20 USDC to that address after the wait, with one pa
   if (!withdrawalAddress) throw new Error(`${J} #5 left no waited withdrawal address, so this step has nowhere to withdraw to`);
   if (!device?.authenticator) throw new Error(`${J} #2 left no device holding the passkey, so nothing can approve here`);
   const { page, authenticator } = device;
+  await startLimitStepsClearOfUtcMidnight();
   const ledger = await ledgerView(who);
   let prompts = 0;
   const prompted = () => (prompts += 1);
