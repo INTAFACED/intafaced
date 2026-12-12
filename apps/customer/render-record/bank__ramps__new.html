@@ -46,26 +46,8 @@
 </div>
 </header>
 <header class="app-topbar-p">
-<div class="tb-account">
-<button aria-label="Account menu" aria-haspopup="true" aria-expanded="false" type="button" class="lit-bare tb-icon-button" data-slot="button" data-variant="bare" data-tone="bare" data-size="md">
-<svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-user" aria-hidden="true" focusable="false">
-<path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2">
-</path>
-<circle cx="12" cy="7" r="4">
-</circle>
-</svg>
-</button>
-</div>
-<button type="button" tabindex="0" data-base-ui-click-trigger="" id="base-ui-_r_2_" aria-haspopup="dialog" aria-expanded="false" data-slot="popover-trigger" data-testid="tb-bell" aria-label="Notifications" class="tb-icon-button tb-bell">
-<svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-bell" aria-hidden="true">
-<path d="M10.268 21a2 2 0 0 0 3.464 0">
-</path>
-<path d="M3.262 15.326A1 1 0 0 0 4 17h16a1 1 0 0 0 .74-1.673C19.41 13.956 18 12.499 18 8A6 6 0 0 0 6 8c0 4.499-1.411 5.956-2.738 7.326">
-</path>
-</svg>
-</button>
 </header>
-<main id="main" tabindex="-1" class="app-main">
+<main id="main" tabindex="-1" class="app-main app-main--host">
 <div class="app-room">
 <div class="money-room">
 <div lang="en" style="display: contents;">
@@ -99,8 +81,8 @@
 <div class="lt-col-main">
 <section class="lt-region" data-region="step" aria-label="This step">
 <div class="lt-stack" data-testid="add-money">
-<section aria-labelledby="_r_3_">
-<h2 id="_r_3_">What to add</h2>
+<section aria-labelledby="_r_2_">
+<h2 id="_r_2_">What to add</h2>
 <div class="lt-refusal" data-testid="failure" data-refusal="refused" role="status">
 <h3 class="lt-refusal-title">Can’t connect right now</h3>
 <p class="lt-refusal-body">No services run in the look gate.</p>
@@ -113,8 +95,8 @@
 <div class="lt-col-side">
 <section class="lt-region" data-region="summary" aria-label="Summary">
 <div class="lt-stack">
-<section aria-labelledby="_r_4_">
-<h2 id="_r_4_">Money that came in</h2>
+<section aria-labelledby="_r_3_">
+<h2 id="_r_3_">Money that came in</h2>
 <p class="lt-hint">Your latest payments in, newest first, with when each arrived and when you can use it.</p>
 <div class="lt-stack">
 <div data-testid="incoming-payments">
@@ -163,8 +145,8 @@
 </div>
 </div>
 </section>
-<section aria-labelledby="_r_5_">
-<h2 id="_r_5_">Your add-money requests</h2>
+<section aria-labelledby="_r_4_">
+<h2 id="_r_4_">Your add-money requests</h2>
 <p class="lt-hint">Every request you made, newest first, with where it stands.</p>
 <div class="lt-rows" data-testid="add-money-requests">
 <div class="lt-refusal" data-testid="failure" data-refusal="refused" role="status">
@@ -184,7 +166,7 @@
 </div>
 </div>
 </main>
-<nav data-system="app" class="app-tabbar" aria-label="Main" data-obscures="bottom">
+<nav data-system="app" class="app-tabbar" aria-label="Main" data-layer="nav" data-obscures="bottom">
 <a href="/home">
 <svg class="app-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
 <path d="M4 10.5 12 4l8 6.5V20h-5.5v-5.5h-5V20H4z">

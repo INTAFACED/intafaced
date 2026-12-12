@@ -46,26 +46,8 @@
 </div>
 </header>
 <header class="app-topbar-p">
-<div class="tb-account">
-<button aria-label="Account menu" aria-haspopup="true" aria-expanded="false" type="button" class="lit-bare tb-icon-button" data-slot="button" data-variant="bare" data-tone="bare" data-size="md">
-<svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-user" aria-hidden="true" focusable="false">
-<path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2">
-</path>
-<circle cx="12" cy="7" r="4">
-</circle>
-</svg>
-</button>
-</div>
-<button type="button" tabindex="0" data-base-ui-click-trigger="" id="base-ui-_r_2_" aria-haspopup="dialog" aria-expanded="false" data-slot="popover-trigger" data-testid="tb-bell" aria-label="Notifications" class="tb-icon-button tb-bell">
-<svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-bell" aria-hidden="true">
-<path d="M10.268 21a2 2 0 0 0 3.464 0">
-</path>
-<path d="M3.262 15.326A1 1 0 0 0 4 17h16a1 1 0 0 0 .74-1.673C19.41 13.956 18 12.499 18 8A6 6 0 0 0 6 8c0 4.499-1.411 5.956-2.738 7.326">
-</path>
-</svg>
-</button>
 </header>
-<main id="main" tabindex="-1" class="app-main">
+<main id="main" tabindex="-1" class="app-main app-main--host">
 <div class="app-room">
 <div class="desk-room">
 <div class="lt-page" data-scale="auto">
@@ -110,9 +92,9 @@
 <p class="lt-refusal-body">Nothing was changed. Check your connection and try again.</p>
 <button type="button" class="lit-button" data-slot="button" data-variant="secondary" data-tone="secondary" data-size="md">Try again</button>
 </div>
-<section data-slot="page-section" aria-labelledby="_r_3_" class="lt-stack lt-room-section">
+<section data-slot="page-section" aria-labelledby="_r_2_" class="lt-stack lt-room-section">
 <div class="lt-panel-head" data-part="panel-head">
-<h2 id="_r_3_" class="lt-panel-title">Bot types</h2>
+<h2 id="_r_2_" class="lt-panel-title">Bot types</h2>
 </div>
 <ul class="cb-types" aria-label="Bot types">
 <li>
@@ -141,9 +123,9 @@
 </li>
 </ul>
 </section>
-<section data-slot="page-section" aria-labelledby="_r_4_" class="lt-stack lt-room-section">
+<section data-slot="page-section" aria-labelledby="_r_3_" class="lt-stack lt-room-section">
 <div class="lt-panel-head" data-part="panel-head">
-<h2 id="_r_4_" class="lt-panel-title">My bots</h2>
+<h2 id="_r_3_" class="lt-panel-title">My bots</h2>
 <div class="lt-panel-aside">
 <span class="cb-meta">
 <span class="lt-chip" role="status" data-freshness="unknown" title="Could not be read">
@@ -195,20 +177,20 @@
 </p>
 <form class="cb-byid">
 <div class="lit-field-control">
-<label for="_r_5_">Open a bot that isn’t listed</label>
-<input autocomplete="off" id="_r_5_" data-slot="input" value="">
+<label for="_r_4_">Open a bot that isn’t listed</label>
+<input autocomplete="off" id="_r_4_" data-slot="input" value="">
 </div>
 <button disabled="" type="submit" class="lit-button" data-slot="button" data-variant="secondary" data-tone="secondary" data-size="md">Open</button>
 </form>
 </section>
 <div class="lt-tabs" role="tablist" aria-label="Bot sections">
-<button type="button" role="tab" id="_r_6_-tab-catalogue" aria-controls="_r_6_-panel-catalogue" aria-selected="true" tabindex="0" class="lt-tab">Catalogue</button>
-<button type="button" role="tab" id="_r_6_-tab-paper" aria-controls="_r_6_-panel-paper" aria-selected="false" tabindex="-1" class="lt-tab">Paper strategies</button>
+<button type="button" role="tab" id="_r_5_-tab-catalogue" aria-controls="_r_5_-panel-catalogue" aria-selected="true" tabindex="0" class="lt-tab">Catalogue</button>
+<button type="button" role="tab" id="_r_5_-tab-paper" aria-controls="_r_5_-panel-paper" aria-selected="false" tabindex="-1" class="lt-tab">Paper strategies</button>
 </div>
-<div class="lt-tab-panel" role="tabpanel" id="_r_6_-panel-catalogue" aria-labelledby="_r_6_-tab-catalogue">
-<section data-slot="page-section" aria-labelledby="_r_7_" class="lt-stack lt-room-section">
+<div class="lt-tab-panel" role="tabpanel" id="_r_5_-panel-catalogue" aria-labelledby="_r_5_-tab-catalogue">
+<section data-slot="page-section" aria-labelledby="_r_6_" class="lt-stack lt-room-section">
 <div class="lt-panel-head" data-part="panel-head">
-<h2 id="_r_7_" class="lt-panel-title">Bot catalogue</h2>
+<h2 id="_r_6_" class="lt-panel-title">Bot catalogue</h2>
 </div>
 <div class="lt-table-scroll" tabindex="0" role="region" aria-label="Bot catalogue">
 <table class="lt-table" data-mode="simple">
@@ -403,7 +385,7 @@
 </div>
 </div>
 </main>
-<nav data-system="app" class="app-tabbar" aria-label="Main" data-obscures="bottom">
+<nav data-system="app" class="app-tabbar" aria-label="Main" data-layer="nav" data-obscures="bottom">
 <a href="/home">
 <svg class="app-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
 <path d="M4 10.5 12 4l8 6.5V20h-5.5v-5.5h-5V20H4z">

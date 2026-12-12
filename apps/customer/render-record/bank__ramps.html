@@ -46,26 +46,8 @@
 </div>
 </header>
 <header class="app-topbar-p">
-<div class="tb-account">
-<button aria-label="Account menu" aria-haspopup="true" aria-expanded="false" type="button" class="lit-bare tb-icon-button" data-slot="button" data-variant="bare" data-tone="bare" data-size="md">
-<svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-user" aria-hidden="true" focusable="false">
-<path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2">
-</path>
-<circle cx="12" cy="7" r="4">
-</circle>
-</svg>
-</button>
-</div>
-<button type="button" tabindex="0" data-base-ui-click-trigger="" id="base-ui-_r_2_" aria-haspopup="dialog" aria-expanded="false" data-slot="popover-trigger" data-testid="tb-bell" aria-label="Notifications" class="tb-icon-button tb-bell">
-<svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-bell" aria-hidden="true">
-<path d="M10.268 21a2 2 0 0 0 3.464 0">
-</path>
-<path d="M3.262 15.326A1 1 0 0 0 4 17h16a1 1 0 0 0 .74-1.673C19.41 13.956 18 12.499 18 8A6 6 0 0 0 6 8c0 4.499-1.411 5.956-2.738 7.326">
-</path>
-</svg>
-</button>
 </header>
-<main id="main" tabindex="-1" class="app-main">
+<main id="main" tabindex="-1" class="app-main app-main--host">
 <div class="app-room">
 <p class="room-blocker" role="note" data-room-blocker="bank-ramps">Waits for: a payment partner, so a bank account can be linked and verified</p>
 <div class="money-room">
@@ -98,8 +80,8 @@
 <div class="lt-body">
 <div class="lt-grid lt-grid-settings">
 <section class="lt-region" data-region="sections" aria-label="Settings">
-<section aria-labelledby="_r_3_" id="ramps-provider">
-<h2 id="_r_3_">Payment provider</h2>
+<section aria-labelledby="_r_2_" id="ramps-provider">
+<h2 id="_r_2_">Payment provider</h2>
 <p class="lt-hint">Cash in and cash out run through a payment provider. This is what is connected right now.</p>
 <dl class="lt-kv">
 <div>
@@ -118,16 +100,16 @@
 <p class="lt-hint">No payment provider is connected.</p>
 <p class="lt-hint">No bank or card payment partner is connected.</p>
 </section>
-<section aria-labelledby="_r_4_" id="ramps-add">
-<h2 id="_r_4_">Add money</h2>
+<section aria-labelledby="_r_3_" id="ramps-add">
+<h2 id="_r_3_">Add money</h2>
 <p class="lt-hint">Top up your balance by card or bank transfer.</p>
 <div class="lt-actions">
 <a class="lt-button lt-button-primary" href="/bank/ramps/new">Add money</a>
 <a class="lt-button lt-button-secondary" href="/bank/ramps/accounts">Linked bank accounts</a>
 </div>
 </section>
-<section aria-labelledby="_r_5_" id="ramps-out">
-<h2 id="_r_5_">Cash out</h2>
+<section aria-labelledby="_r_4_" id="ramps-out">
+<h2 id="_r_4_">Cash out</h2>
 <p class="lt-hint">Send crypto from your balance to a wallet you control.</p>
 <ol class="lt-stepper">
 <li aria-current="step" data-step="current">
@@ -150,8 +132,8 @@
 </div>
 <p class="lt-hint">Paying out to a bank account needs a bank payment partner, and none is connected.</p>
 </section>
-<section aria-labelledby="_r_6_" id="ramps-history">
-<h2 id="_r_6_">Your cash-in and cash-out history</h2>
+<section aria-labelledby="_r_5_" id="ramps-history">
+<h2 id="_r_5_">Your cash-in and cash-out history</h2>
 <p class="lt-hint">Every request you have made, with its latest status.</p>
 <div lang="en" dir="ltr">
 <div>
@@ -172,8 +154,8 @@
 <button type="button" aria-pressed="false">Outgoing</button>
 </div>
 <div lang="en" dir="ltr">
-<section aria-labelledby="_r_7_">
-<h2 id="_r_7_">
+<section aria-labelledby="_r_6_">
+<h2 id="_r_6_">
 <span id="money-ramp-list-heading" tabindex="-1">
 <span lang="en" dir="ltr" data-i18n="customer.money.railRecords.recordsIn">Incoming records</span>
 </span>
@@ -195,16 +177,16 @@
 <summary>
 <span lang="en" dir="ltr" data-i18n="customer.money.railRecords.connections">Payment partner details</span>
 </summary>
-<section aria-labelledby="_r_8_">
-<h3 id="_r_8_">Payment partner</h3>
+<section aria-labelledby="_r_7_">
+<h3 id="_r_7_">Payment partner</h3>
 <div class="lt-refusal" data-testid="failure" data-refusal="refused" role="status">
 <h3 class="lt-refusal-title">Can’t connect right now</h3>
 <p class="lt-refusal-body">No services run in the look gate.</p>
 <button type="button" class="lit-button" data-slot="button" data-variant="secondary" data-tone="secondary" data-size="md">Try again</button>
 </div>
 </section>
-<section aria-labelledby="_r_9_">
-<h3 id="_r_9_">Bank payments</h3>
+<section aria-labelledby="_r_8_">
+<h3 id="_r_8_">Bank payments</h3>
 <div class="lt-refusal" data-testid="failure" data-refusal="refused" role="status">
 <h3 class="lt-refusal-title">Can’t connect right now</h3>
 <p class="lt-refusal-body">No services run in the look gate.</p>
@@ -225,7 +207,7 @@
 </div>
 </div>
 </main>
-<nav data-system="app" class="app-tabbar" aria-label="Main" data-obscures="bottom">
+<nav data-system="app" class="app-tabbar" aria-label="Main" data-layer="nav" data-obscures="bottom">
 <a href="/home">
 <svg class="app-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
 <path d="M4 10.5 12 4l8 6.5V20h-5.5v-5.5h-5V20H4z">

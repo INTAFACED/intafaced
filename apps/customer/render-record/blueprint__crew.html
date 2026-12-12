@@ -46,26 +46,8 @@
 </div>
 </header>
 <header class="app-topbar-p">
-<div class="tb-account">
-<button aria-label="Account menu" aria-haspopup="true" aria-expanded="false" type="button" class="lit-bare tb-icon-button" data-slot="button" data-variant="bare" data-tone="bare" data-size="md">
-<svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-user" aria-hidden="true" focusable="false">
-<path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2">
-</path>
-<circle cx="12" cy="7" r="4">
-</circle>
-</svg>
-</button>
-</div>
-<button type="button" tabindex="0" data-base-ui-click-trigger="" id="base-ui-_r_2_" aria-haspopup="dialog" aria-expanded="false" data-slot="popover-trigger" data-testid="tb-bell" aria-label="Notifications" class="tb-icon-button tb-bell">
-<svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-bell" aria-hidden="true">
-<path d="M10.268 21a2 2 0 0 0 3.464 0">
-</path>
-<path d="M3.262 15.326A1 1 0 0 0 4 17h16a1 1 0 0 0 .74-1.673C19.41 13.956 18 12.499 18 8A6 6 0 0 0 6 8c0 4.499-1.411 5.956-2.738 7.326">
-</path>
-</svg>
-</button>
 </header>
-<main id="main" tabindex="-1" class="app-main">
+<main id="main" tabindex="-1" class="app-main app-main--host">
 <div class="app-room">
 <div class="desk-room">
 <div lang="en" class="more-density">
@@ -93,12 +75,12 @@
 <p>Open a crew member’s or mentor’s card from their row, or paste the account code they gave you. Their sharing settings decide whether you can view it.</p>
 <form>
 <div class="lit-field-control">
-<label for="_r_3_">Account code they gave you</label>
-<input autocomplete="off" spellcheck="false" maxlength="36" id="_r_3_" data-slot="input" value="">
+<label for="_r_2_">Account code they gave you</label>
+<input autocomplete="off" spellcheck="false" maxlength="36" id="_r_2_" data-slot="input" value="">
 </div>
 <div class="lt-field">
-<label for="_r_4_">Card size</label>
-<select id="_r_4_">
+<label for="_r_3_">Card size</label>
+<select id="_r_3_">
 <option value="portrait">Portrait</option>
 <option value="landscape">Landscape</option>
 </select>
@@ -119,8 +101,8 @@
 <section>
 <h2 class="lt-heading">Share card</h2>
 <label class="lt-field">
-<span id="_r_5_-label">Card size</span>
-<select aria-labelledby="_r_5_-label">
+<span id="_r_4_-label">Card size</span>
+<select aria-labelledby="_r_4_-label">
 <option value="portrait">Portrait</option>
 <option value="landscape">Landscape</option>
 </select>
@@ -159,8 +141,8 @@
 <span lang="en" dir="ltr" data-i18n="customer.more.blueprint.hard.delete.the.profile.crew.membership.match">Permanently delete your Blueprint profile, crew membership, matches and mentor links. Your financial account stays separate.</span>
 </p>
 <div class="lit-field-control">
-<label for="_r_6_">Type ERASE BLUEPRINT</label>
-<input id="_r_6_" data-slot="input" value="">
+<label for="_r_5_">Type ERASE BLUEPRINT</label>
+<input id="_r_5_" data-slot="input" value="">
 </div>
 <div class="lt-actions">
 <button disabled="" type="button" class="lit-button" data-slot="button" data-variant="secondary" data-tone="secondary" data-size="md">
@@ -177,8 +159,8 @@
 <form aria-describedby="blueprint-session-reason">
 <fieldset disabled="" class="lt-stack">
 <label class="lt-field">
-<span id="_r_7_-label">Initial visibility</span>
-<select aria-labelledby="_r_7_-label">
+<span id="_r_6_-label">Initial visibility</span>
+<select aria-labelledby="_r_6_-label">
 <option value="private">Only me</option>
 <option value="crew">My crew</option>
 <option value="public">Any signed-in account</option>
@@ -197,8 +179,8 @@
 <legend>Birth date (optional)</legend>
 <div class="lt-toolbar">
 <label class="lt-field">
-<span id="_r_8_-label">Day</span>
-<select aria-labelledby="_r_8_-label">
+<span id="_r_7_-label">Day</span>
+<select aria-labelledby="_r_7_-label">
 <option value="">Not given</option>
 <option value="1">1</option>
 <option value="2">2</option>
@@ -234,8 +216,8 @@
 </select>
 </label>
 <label class="lt-field">
-<span id="_r_9_-label">Month</span>
-<select aria-labelledby="_r_9_-label">
+<span id="_r_8_-label">Month</span>
+<select aria-labelledby="_r_8_-label">
 <option value="">Not given</option>
 <option value="1">January</option>
 <option value="2">February</option>
@@ -252,8 +234,8 @@
 </select>
 </label>
 <label class="lt-field">
-<span id="_r_10_-label">Year</span>
-<select aria-labelledby="_r_10_-label">
+<span id="_r_9_-label">Year</span>
+<select aria-labelledby="_r_9_-label">
 <option value="">Not given</option>
 <option value="2026">2026</option>
 <option value="2025">2025</option>
@@ -381,12 +363,12 @@
 </div>
 </fieldset>
 <div class="lit-field-control">
-<label for="_r_11_">Birth time (optional)</label>
-<input id="_r_11_" data-slot="input" type="time" value="">
+<label for="_r_10_">Birth time (optional)</label>
+<input id="_r_10_" data-slot="input" type="time" value="">
 </div>
 <div class="lit-field-control">
-<label for="_r_12_">Birth place (optional)</label>
-<input maxlength="200" id="_r_12_" data-slot="input" value="">
+<label for="_r_11_">Birth place (optional)</label>
+<input maxlength="200" id="_r_11_" data-slot="input" value="">
 </div>
 </div>
 </details>
@@ -406,7 +388,7 @@
 </div>
 </div>
 </main>
-<nav data-system="app" class="app-tabbar" aria-label="Main" data-obscures="bottom">
+<nav data-system="app" class="app-tabbar" aria-label="Main" data-layer="nav" data-obscures="bottom">
 <a href="/home">
 <svg class="app-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
 <path d="M4 10.5 12 4l8 6.5V20h-5.5v-5.5h-5V20H4z">

@@ -46,26 +46,8 @@
 </div>
 </header>
 <header class="app-topbar-p">
-<div class="tb-account">
-<button aria-label="Account menu" aria-haspopup="true" aria-expanded="false" type="button" class="lit-bare tb-icon-button" data-slot="button" data-variant="bare" data-tone="bare" data-size="md">
-<svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-user" aria-hidden="true" focusable="false">
-<path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2">
-</path>
-<circle cx="12" cy="7" r="4">
-</circle>
-</svg>
-</button>
-</div>
-<button type="button" tabindex="0" data-base-ui-click-trigger="" id="base-ui-_r_2_" aria-haspopup="dialog" aria-expanded="false" data-slot="popover-trigger" data-testid="tb-bell" aria-label="Notifications" class="tb-icon-button tb-bell">
-<svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-bell" aria-hidden="true">
-<path d="M10.268 21a2 2 0 0 0 3.464 0">
-</path>
-<path d="M3.262 15.326A1 1 0 0 0 4 17h16a1 1 0 0 0 .74-1.673C19.41 13.956 18 12.499 18 8A6 6 0 0 0 6 8c0 4.499-1.411 5.956-2.738 7.326">
-</path>
-</svg>
-</button>
 </header>
-<main id="main" tabindex="-1" class="app-main">
+<main id="main" tabindex="-1" class="app-main app-main--host">
 <div class="app-room">
 <div class="money-room">
 <div lang="en" style="display: contents;">
@@ -119,18 +101,18 @@
 </nav>
 <div class="bd-columns">
 <div class="lt-stack">
-<section class="bd-panel" aria-labelledby="_r_3_">
-<h3 id="_r_3_">Asset</h3>
-<label class="lt-field" for="field-_r_4_">
-<span id="field-_r_4_-label">Search assets</span>
-<input autocomplete="off" id="field-_r_4_" aria-labelledby="field-_r_4_-label" aria-invalid="false" aria-describedby="field-_r_4_-help" data-slot="input" type="search" value="">
-<small id="field-_r_4_-help">
+<section class="bd-panel" aria-labelledby="_r_2_">
+<h3 id="_r_2_">Asset</h3>
+<label class="lt-field" for="field-_r_3_">
+<span id="field-_r_3_-label">Search assets</span>
+<input autocomplete="off" id="field-_r_3_" aria-labelledby="field-_r_3_-label" aria-invalid="false" aria-describedby="field-_r_3_-help" data-slot="input" type="search" value="">
+<small id="field-_r_3_-help">
 <span role="status">7 of 7 assets</span>
 </small>
 </label>
 <label class="lt-field">
-<span id="_r_5_-label">Asset</span>
-<select aria-labelledby="_r_5_-label" aria-describedby="_r_6_">
+<span id="_r_4_-label">Asset</span>
+<select aria-labelledby="_r_4_-label" aria-describedby="_r_5_">
 <option value="USDT">USDT</option>
 <option value="BTC">BTC</option>
 <option value="ETH">ETH</option>
@@ -140,22 +122,22 @@
 <option value="XRP">XRP</option>
 </select>
 <small>
-<span id="_r_6_">Coins you hold come first.</span>
+<span id="_r_5_">Coins you hold come first.</span>
 </small>
 </label>
 <label class="lt-field">
-<span id="_r_7_-label">Network</span>
-<select aria-labelledby="_r_7_-label" disabled="" aria-describedby="_r_8_">
+<span id="_r_6_-label">Network</span>
+<select aria-labelledby="_r_6_-label" disabled="" aria-describedby="_r_7_">
 <option value="">No networks available</option>
 </select>
 <small>
-<span id="_r_8_">We could not load the networks. Try again.</span>
+<span id="_r_7_">We could not load the networks. Try again.</span>
 <button type="button" class="lit-button" data-slot="button" data-variant="ghost" data-tone="quiet" data-size="md">Try again</button>
 </small>
 </label>
 </section>
-<section class="bd-panel" aria-labelledby="_r_9_">
-<h3 id="_r_9_">Your deposit address</h3>
+<section class="bd-panel" aria-labelledby="_r_8_">
+<h3 id="_r_8_">Your deposit address</h3>
 <div class="bd-address" role="status">
 <p>Choose an asset and a network, then confirm below to see your address.</p>
 </div>
@@ -174,8 +156,8 @@
 </div>
 </dl>
 </section>
-<section class="lt-region lt-stack" aria-labelledby="_r_10_">
-<h3 id="_r_10_">Bank transfer details</h3>
+<section class="lt-region lt-stack" aria-labelledby="_r_9_">
+<h3 id="_r_9_">Bank transfer details</h3>
 <p class="lt-hint">The account numbers a bank transfer to you uses, one set for each currency.</p>
 <div data-testid="failure" class="lt-refusal" data-refusal="unreachable" role="status">
 <p class="lt-refusal-title">
@@ -187,8 +169,8 @@
 </button>
 </div>
 </section>
-<section class="bd-panel" aria-labelledby="_r_11_">
-<h3 id="_r_11_">Before you send</h3>
+<section class="bd-panel" aria-labelledby="_r_10_">
+<h3 id="_r_10_">Before you send</h3>
 <ul class="bd-list">
 <li>Send only the asset you chose, on the network you chose. Anything else can be lost for good.</li>
 <li>A deposit under the minimum may not be credited. The minimum for the network you choose is shown with the address, when it is published.</li>
@@ -197,21 +179,21 @@
 </section>
 </div>
 <div class="lt-stack">
-<section class="bd-panel" aria-labelledby="_r_12_">
-<h3 id="_r_12_">On its way</h3>
+<section class="bd-panel" aria-labelledby="_r_11_">
+<h3 id="_r_11_">On its way</h3>
 <p class="lt-muted">Deposits seen on the network that are waiting to be credited.</p>
 <div class="lt-empty">
 <h3 class="lt-empty-title">We could not load your deposit records.</h3>
 <button type="button" class="lit-button" data-slot="button" data-variant="secondary" data-tone="secondary" data-size="md">Try again</button>
 </div>
 </section>
-<section class="bd-panel" aria-labelledby="_r_13_">
-<h3 id="_r_13_">Deposit records</h3>
+<section class="bd-panel" aria-labelledby="_r_12_">
+<h3 id="_r_12_">Deposit records</h3>
 <p class="lt-muted">Every crypto deposit to your addresses, with its state, newest first.</p>
 <div class="bd-filter">
 <label class="lt-field">
-<span id="_r_14_-label">Asset</span>
-<select aria-labelledby="_r_14_-label">
+<span id="_r_13_-label">Asset</span>
+<select aria-labelledby="_r_13_-label">
 <option value="">Any</option>
 <option value="USDT">USDT</option>
 <option value="BTC">BTC</option>
@@ -223,8 +205,8 @@
 </select>
 </label>
 <label class="lt-field">
-<span id="_r_15_-label">Status</span>
-<select aria-labelledby="_r_15_-label">
+<span id="_r_14_-label">Status</span>
+<select aria-labelledby="_r_14_-label">
 <option value="">Any</option>
 <option value="detected">Detected</option>
 <option value="confirming">Confirming</option>
@@ -239,13 +221,13 @@
 <option value="needs_review">Needs review</option>
 </select>
 </label>
-<label class="lt-field" for="field-_r_16_">
-<span id="field-_r_16_-label">Transaction id</span>
-<input id="field-_r_16_" aria-labelledby="field-_r_16_-label" aria-invalid="false" data-slot="input" value="">
+<label class="lt-field" for="field-_r_15_">
+<span id="field-_r_15_-label">Transaction id</span>
+<input id="field-_r_15_" aria-labelledby="field-_r_15_-label" aria-invalid="false" data-slot="input" value="">
 </label>
-<label class="lt-field" for="field-_r_17_">
-<span id="field-_r_17_-label">Address</span>
-<input id="field-_r_17_" aria-labelledby="field-_r_17_-label" aria-invalid="false" data-slot="input" value="">
+<label class="lt-field" for="field-_r_16_">
+<span id="field-_r_16_-label">Address</span>
+<input id="field-_r_16_" aria-labelledby="field-_r_16_-label" aria-invalid="false" data-slot="input" value="">
 </label>
 </div>
 <div class="lt-empty">
@@ -253,8 +235,8 @@
 <button type="button" class="lit-button" data-slot="button" data-variant="secondary" data-tone="secondary" data-size="md">Try again</button>
 </div>
 </section>
-<section class="bd-panel" aria-labelledby="_r_18_">
-<h3 id="_r_18_">Your deposits</h3>
+<section class="bd-panel" aria-labelledby="_r_17_">
+<h3 id="_r_17_">Your deposits</h3>
 <p class="lt-muted">Money credited to your account, newest first.</p>
 <div class="bd-filter">
 <span class="lt-muted">Showing USDT only</span>
@@ -304,7 +286,7 @@
 </div>
 </div>
 </main>
-<nav data-system="app" class="app-tabbar" aria-label="Main" data-obscures="bottom">
+<nav data-system="app" class="app-tabbar" aria-label="Main" data-layer="nav" data-obscures="bottom">
 <a href="/home">
 <svg class="app-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
 <path d="M4 10.5 12 4l8 6.5V20h-5.5v-5.5h-5V20H4z">

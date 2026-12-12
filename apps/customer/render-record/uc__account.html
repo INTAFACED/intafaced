@@ -46,26 +46,8 @@
 </div>
 </header>
 <header class="app-topbar-p">
-<div class="tb-account">
-<button aria-label="Account menu" aria-haspopup="true" aria-expanded="false" type="button" class="lit-bare tb-icon-button" data-slot="button" data-variant="bare" data-tone="bare" data-size="md">
-<svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-user" aria-hidden="true" focusable="false">
-<path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2">
-</path>
-<circle cx="12" cy="7" r="4">
-</circle>
-</svg>
-</button>
-</div>
-<button type="button" tabindex="0" data-base-ui-click-trigger="" id="base-ui-_r_2_" aria-haspopup="dialog" aria-expanded="false" data-slot="popover-trigger" data-testid="tb-bell" aria-label="Notifications" class="tb-icon-button tb-bell">
-<svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-bell" aria-hidden="true">
-<path d="M10.268 21a2 2 0 0 0 3.464 0">
-</path>
-<path d="M3.262 15.326A1 1 0 0 0 4 17h16a1 1 0 0 0 .74-1.673C19.41 13.956 18 12.499 18 8A6 6 0 0 0 6 8c0 4.499-1.411 5.956-2.738 7.326">
-</path>
-</svg>
-</button>
 </header>
-<main id="main" tabindex="-1" class="app-main">
+<main id="main" tabindex="-1" class="app-main app-main--host">
 <div class="app-room">
 <div data-testid="acct" class="acct" data-section="account">
 <nav data-testid="acct-nav" class="acct-nav" aria-label="Settings sections">
@@ -137,9 +119,9 @@
 </span>
 </section>
 <section id="rank-perks" data-testid="rank-perks" aria-label="Rank and perks">
-<section data-testid="rank-perks__rank" aria-labelledby="_r_3_-rank">
+<section data-testid="rank-perks__rank" aria-labelledby="_r_2_-rank">
 <header class="lt-title-row">
-<h2 id="_r_3_-rank">
+<h2 id="_r_2_-rank">
 <span lang="en" dir="ltr" data-i18n="account.rankPerks.rank">Current rank</span>
 </h2>
 <button type="button" class="lit-button" data-slot="button" data-variant="secondary" data-tone="secondary" data-size="md">
@@ -173,9 +155,9 @@
 <span lang="en" dir="ltr" data-i18n="account.rankPerks.updated">Rank updated</span> <time datetime="2026-10-10T08:00:00.000Z" lang="en">10 Oct, 08:00</time>
 </p>
 </section>
-<section data-testid="rank-perks__perks" aria-labelledby="_r_3_-perks">
+<section data-testid="rank-perks__perks" aria-labelledby="_r_2_-perks">
 <header class="lt-title-row">
-<h2 id="_r_3_-perks">
+<h2 id="_r_2_-perks">
 <span lang="en" dir="ltr" data-i18n="account.rankPerks.perks">Current perks</span>
 </h2>
 <button type="button" class="lit-button" data-slot="button" data-variant="secondary" data-tone="secondary" data-size="md">
@@ -200,8 +182,8 @@
 </p>
 </section>
 </section>
-<section aria-labelledby="_r_4_" id="membership">
-<h3 id="_r_4_">Membership</h3>
+<section aria-labelledby="_r_3_" id="membership">
+<h3 id="_r_3_">Membership</h3>
 <p class="lt-hint">The membership tiers this platform publishes, and yours.</p>
 <div data-testid="failure" class="lt-refusal" role="status">
 <h3 class="lt-refusal-title">
@@ -213,8 +195,8 @@
 </button>
 </div>
 </section>
-<section aria-labelledby="_r_5_">
-<h3 id="_r_5_">Who can open an account</h3>
+<section aria-labelledby="_r_4_">
+<h3 id="_r_4_">Who can open an account</h3>
 <p class="lt-hint">The countries, account types and product limits the bank has published.</p>
 <div class="lt-refusal" data-testid="failure" data-refusal="refused" role="status">
 <h3 class="lt-refusal-title">Can’t connect right now</h3>
@@ -223,9 +205,9 @@
 </div>
 <form novalidate="">
 <div class="lit-field-control">
-<label for="_r_6_">Check a country</label>
-<input maxlength="2" autocomplete="off" autocapitalize="characters" spellcheck="false" id="_r_6_" aria-describedby="_r_6_-hint" data-slot="input" value="">
-<span id="_r_6_-hint" data-part="hint">Two letters, such as DE.</span>
+<label for="_r_5_">Check a country</label>
+<input maxlength="2" autocomplete="off" autocapitalize="characters" spellcheck="false" id="_r_5_" aria-describedby="_r_5_-hint" data-slot="input" value="">
+<span id="_r_5_-hint" data-part="hint">Two letters, such as DE.</span>
 </div>
 <button disabled="" type="submit" class="lit-button" data-slot="button" data-variant="secondary" data-tone="secondary" data-size="md">Check</button>
 </form>
@@ -254,12 +236,12 @@
 </header>
 <form>
 <div class="lit-field-control">
-<label for="_r_7_">Label</label>
-<input required="" maxlength="64" lang="und" autocomplete="off" id="_r_7_" data-slot="input" value="" name="subaccount-label">
+<label for="_r_6_">Label</label>
+<input required="" maxlength="64" lang="und" autocomplete="off" id="_r_6_" data-slot="input" value="" name="subaccount-label">
 </div>
 <div class="lit-field-control">
-<label for="_r_8_">Purpose (optional)</label>
-<input maxlength="200" lang="und" autocomplete="off" id="_r_8_" data-slot="input" value="" name="subaccount-purpose">
+<label for="_r_7_">Purpose (optional)</label>
+<input maxlength="200" lang="und" autocomplete="off" id="_r_7_" data-slot="input" value="" name="subaccount-purpose">
 </div>
 <button type="submit" class="lit-button" data-slot="button" data-variant="primary" data-tone="primary" data-size="md">Review subaccount</button>
 <p class="lt-hint">Review the label and purpose before creating this subaccount.</p>
@@ -281,7 +263,7 @@
 </div>
 </div>
 </main>
-<nav data-system="app" class="app-tabbar" aria-label="Main" data-obscures="bottom">
+<nav data-system="app" class="app-tabbar" aria-label="Main" data-layer="nav" data-obscures="bottom">
 <a href="/home">
 <svg class="app-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
 <path d="M4 10.5 12 4l8 6.5V20h-5.5v-5.5h-5V20H4z">

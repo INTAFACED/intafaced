@@ -46,26 +46,8 @@
 </div>
 </header>
 <header class="app-topbar-p">
-<div class="tb-account">
-<button aria-label="Account menu" aria-haspopup="true" aria-expanded="false" type="button" class="lit-bare tb-icon-button" data-slot="button" data-variant="bare" data-tone="bare" data-size="md">
-<svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-user" aria-hidden="true" focusable="false">
-<path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2">
-</path>
-<circle cx="12" cy="7" r="4">
-</circle>
-</svg>
-</button>
-</div>
-<button type="button" tabindex="0" data-base-ui-click-trigger="" id="base-ui-_r_2_" aria-haspopup="dialog" aria-expanded="false" data-slot="popover-trigger" data-testid="tb-bell" aria-label="Notifications" class="tb-icon-button tb-bell">
-<svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-bell" aria-hidden="true">
-<path d="M10.268 21a2 2 0 0 0 3.464 0">
-</path>
-<path d="M3.262 15.326A1 1 0 0 0 4 17h16a1 1 0 0 0 .74-1.673C19.41 13.956 18 12.499 18 8A6 6 0 0 0 6 8c0 4.499-1.411 5.956-2.738 7.326">
-</path>
-</svg>
-</button>
 </header>
-<main id="main" tabindex="-1" class="app-main">
+<main id="main" tabindex="-1" class="app-main app-main--host">
 <div class="app-room">
 <div data-testid="if-money" data-unit="USD" data-source="server">
 <div class="lt-room" data-template="overview" data-state="ready" data-mode="simple">
@@ -90,7 +72,7 @@
 </svg>
 </button>
 <span class="lit-tip" data-side="end">
-<button type="button" class="lit-tip__button" data-testid="if-tip" aria-label="How the total is worked out" aria-describedby="_r_3_-text" aria-expanded="false">
+<button type="button" class="lit-tip__button" data-testid="if-tip" aria-label="How the total is worked out" aria-describedby="_r_2_-text" aria-expanded="false">
 <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" aria-hidden="true">
 <circle cx="12" cy="12" r="9">
 </circle>
@@ -98,7 +80,7 @@
 </path>
 </svg>
 </button>
-<span id="_r_3_-text" class="lit-sr">USDT and USDC count as 1 USD. Other assets are valued at their last price against USDT, or USDC if there is no USDT market. Assets without a price are not counted.</span>
+<span id="_r_2_-text" class="lit-sr">USDT and USDC count as 1 USD. Other assets are valued at their last price against USDT, or USDC if there is no USDT market. Assets without a price are not counted.</span>
 </span>
 </div>
 <div data-testid="money-total">
@@ -135,7 +117,7 @@
 </span>
 <span class="lt-hint">Today</span>
 <span class="lit-tip" data-side="below">
-<button type="button" class="lit-tip__button" data-testid="if-tip" aria-label="About this change" aria-describedby="_r_4_-text" aria-expanded="false">
+<button type="button" class="lit-tip__button" data-testid="if-tip" aria-label="About this change" aria-describedby="_r_3_-text" aria-expanded="false">
 <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" aria-hidden="true">
 <circle cx="12" cy="12" r="9">
 </circle>
@@ -143,11 +125,11 @@
 </path>
 </svg>
 </button>
-<span id="_r_4_-text" class="lit-sr">Based on what you hold now and today’s prices. Trades and transfers made today are not counted.</span>
+<span id="_r_3_-text" class="lit-sr">Based on what you hold now and today’s prices. Trades and transfers made today are not counted.</span>
 </span>
 </p>
 <p data-testid="money-note" class="lt-hint">Excludes 1 coin (no USD price)<span class="lit-tip" data-side="below">
-<button type="button" class="lit-tip__button" data-testid="if-tip" aria-label="Coins not counted" aria-describedby="_r_5_-text" aria-expanded="false">
+<button type="button" class="lit-tip__button" data-testid="if-tip" aria-label="Coins not counted" aria-describedby="_r_4_-text" aria-expanded="false">
 <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" aria-hidden="true">
 <circle cx="12" cy="12" r="9">
 </circle>
@@ -155,7 +137,7 @@
 </path>
 </svg>
 </button>
-<span id="_r_5_-text" class="lit-sr">Not counted: ZED</span>
+<span id="_r_4_-text" class="lit-sr">Not counted: ZED</span>
 </span>
 </p>
 </div>
@@ -172,8 +154,8 @@
 <section class="lt-region" data-region="sections" aria-label="Activity">
 <div class="lt-stack">
 <label class="lt-field">
-<span id="_r_6_-label">Accounts shown</span>
-<select aria-labelledby="_r_6_-label">
+<span id="_r_5_-label">Accounts shown</span>
+<select aria-labelledby="_r_5_-label">
 <option value="combined">All accounts</option>
 <option value="main">Main account</option>
 <option value="s1">Rent</option>
@@ -1088,7 +1070,7 @@
 </div>
 </div>
 </main>
-<nav data-system="app" class="app-tabbar" aria-label="Main" data-obscures="bottom">
+<nav data-system="app" class="app-tabbar" aria-label="Main" data-layer="nav" data-obscures="bottom">
 <a href="/home">
 <svg class="app-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
 <path d="M4 10.5 12 4l8 6.5V20h-5.5v-5.5h-5V20H4z">
