@@ -281,6 +281,10 @@ export const TRPC = {
 export const REST = {
   markets: () => markets,
   tickers: () => tickers(),
+  // One market's ticker, as the coin page reads it (/ticker/BTC%2FUSDT): the same TEST prices as the list's.
+  ...Object.fromEntries(
+    markets.filter(({ quote }) => quote === 'USDT').map(({ symbol }) => [`ticker/${encodeURIComponent(symbol)}`, () => tickers()[symbol]]),
+  ),
   'account/balance': () => balances(),
   'ohlcv/*': (symbol) => hourlyCandles(symbol),
   'account/trades': () => fills(),
@@ -307,6 +311,45 @@ export const REST = {
     ceiling: '1000',
     asset: 'USDC',
     agentPermission: { venue: 'TEST venue', reach: 'own_account_only' },
+  }),
+  // TEST: the trading account's open long and its opening fill, so the coin page's Your position and activity are drawn.
+  'venue/positions': () => ({
+    venueId: 'test-venue',
+    asOf: new Date(Date.now()).toISOString(),
+    value: [
+      {
+        symbol: 'BTC-PERP',
+        side: 'long',
+        size: '0.15',
+        entryPrice: '45210',
+        markPrice: '46923',
+        unrealisedPnl: '256.95',
+        marginMode: 'cross',
+        margin: '1407.69',
+        leverageBps: 50000,
+        liquidationPrice: { known: true, value: '37200' },
+      },
+    ],
+  }),
+  'venue/fills': () => ({
+    venueId: 'test-venue',
+    asOf: new Date(Date.now()).toISOString(),
+    value: [
+      {
+        fillId: 'test-fill-1',
+        venueClientOrderId: null,
+        symbol: 'BTC-PERP',
+        side: 'buy',
+        price: '45210',
+        amount: '0.15',
+        role: 'taker',
+        venueFee: '2.71',
+        builderFee: '0',
+        feeAsset: 'USDC',
+        realisedPnl: null,
+        filledAt: ago(5 * 60),
+      },
+    ],
   }),
   // TEST: what the venue reports in that trading account, so Home's Get started has its money step done.
   'venue/balances': () => ({

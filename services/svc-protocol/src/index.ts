@@ -32,6 +32,7 @@ import { venueConnectionTtlFromSetting, walletSanctionsFromSetting } from './ven
 import { PostgresVenueConnectionStore } from './venue-wallet/connection.pg.js';
 import { embeddedWalletFromSetting } from './embedded-wallet/provider.js';
 import { gasSponsorFromSetting } from './embedded-wallet/gas-sponsor.js';
+import { walletNodesFromSetting } from './embedded-wallet/node-read.js';
 import { PostgresEmbeddedWalletStore } from './embedded-wallet/embedded.pg.js';
 import { PostgresPaidSignatureStore } from './embedded-wallet/paid-signatures.pg.js';
 import { monthOf, paidSignatureCeilingFromSetting } from './embedded-wallet/paid-signatures.js';
@@ -135,6 +136,7 @@ const embeddedWalletSetting = embeddedWalletFromSetting(
   env.IDENTITY_URL,
   { internalSecret: env.INTERNAL_SERVICE_SECRET, s2sMode: s2s.s2sMode, signer: s2s.signer },
 );
+const walletNodes = walletNodesFromSetting(env.PROTOCOL_WALLET_NODE_URLS);
 const paidSignatureCeiling = paidSignatureCeilingFromSetting(env.PROTOCOL_PAID_SIGNATURES_PER_MONTH);
 const paidSignatureStore = new PostgresPaidSignatureStore(db.sql);
 const pqRelaySendsPerDay = relayCapFromSetting(env.PROTOCOL_PQ_RELAY_SENDS_PER_DAY);
@@ -240,6 +242,7 @@ export const appRouter = createProtocolRouter({
     paid: paidSignatureStore,
     paidCeiling: () => paidSignatureCeiling,
     paidLog: writeLine,
+    nodes: () => walletNodes,
   },
   peers: createPeers({
     indexer: { url: env.INDEXER_URL, timeoutMs: env.PROTOCOL_PEER_TIMEOUT_MS },
