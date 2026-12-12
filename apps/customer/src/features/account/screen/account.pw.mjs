@@ -440,11 +440,15 @@ test("desk look (#14308): the settings panel is a desk tile, its open section a 
   await page.getByRole('button', { name: 'Review request' }).click();
   const dialog = page.getByRole('dialog', { name: 'Review your request' });
   await expect(dialog).toContainText('Submit this request');
-  const dialogLook = await dialog.evaluate((node) => ({
-    edge: getComputedStyle(node).borderTopColor,
-    sheet: node.classList.contains('app-sheet'),
-  }));
+  const dialogLook = await dialog.evaluate((node) => {
+    const css = getComputedStyle(node);
+    return {
+      edge: css.borderTopStyle === 'none' || parseFloat(css.borderTopWidth) === 0 ? 'rgba(0, 0, 0, 0)' : css.borderTopColor,
+      sheet: node.classList.contains('app-sheet'),
+    };
+  });
   expect(dialogLook.sheet).toBe(true);
+  expect(dialogLook.edge).toBe('rgba(0, 0, 0, 0)');
   await expect(dialog).toHaveAttribute('aria-modal', 'true');
   await expect(dialog.locator('.app-head').first()).toHaveText('Review your request');
   await snap(page, 'verification-review-1440x900');
