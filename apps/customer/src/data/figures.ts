@@ -60,6 +60,7 @@ export const num = {
   money: (value: Maybe) => read(value, (v) => dollars(v, false)),
   moneyChange: (value: Maybe, ratio?: Maybe) =>
     read(value, (v) => `${dollars(v, true)}${dec(ratio) === null ? '' : ` (${num.percent(ratio)})`}`),
+  moneyExact: (value: Maybe) => read(value, (v) => `${sign(v, false)}$${digits(abs(v), PRICE_PLACES, ALL)}`),
   price: (value: Maybe) => read(value, (v) => `${sign(v, false)}${priced(v)}`),
   priceUsd: (value: Maybe) => read(value, (v) => `${sign(v, false)}$${priced(v)}`),
   priceIn: (value: Maybe, quote: string) =>
