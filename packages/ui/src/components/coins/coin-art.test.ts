@@ -1,6 +1,9 @@
+import { createElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
-import { withoutFullClip } from './generate.js';
-import { coinArt } from './coin-art.generated.js';
+import { CoinArt } from './coin-art.js';
+import { withoutFullClip, withOwnGradients } from './generate.js';
+import { coinArt, gradientArt } from './coin-art.generated.js';
 
 describe('coin manifest', () => {
   it('SVG files contain no script, event handler or external reference', () => {
@@ -23,5 +26,30 @@ describe('coin manifest', () => {
     expect(() => withoutFullClip('<svg viewBox="0 0 24 24"><linearGradient id="g"/><path fill="url(#g)"/></svg>', 'g.svg')).toThrow(
       /no id/,
     );
+  });
+
+  // Catches: a logo let into the gradient list carrying any id or reference beyond its own gradients.
+  it('keeps the gradient list to Solana, whose only ids are its own gradients', () => {
+    expect(Object.keys(gradientArt)).toEqual(['SOL']);
+    const svg = gradientArt.SOL ?? '';
+    expect(svg).not.toMatch(/<script|\son[a-z]+=|<foreignObject|href\s*=/i);
+    const ids = [...svg.matchAll(/\sid\s*=\s*("[^"]*"|'[^']*'|\S+)/gi)].map((m) => m[1]);
+    expect(ids).toEqual(['"__art0"', '"__art1"', '"__art2"']);
+    expect([...svg.matchAll(/url\(([^)]*)\)/gi)].map((m) => `"${m[1]?.slice(1)}"`)).toEqual(ids);
+    expect(() => withOwnGradients('<svg viewBox="0 0 24 24"><filter id="g"/><path filter="url(#g)"/></svg>', 'g.svg')).toThrow(/no id/);
+    expect(() => withOwnGradients('<svg viewBox="0 0 24 24"><linearGradient id="g"/><path fill="url(#x)"/></svg>', 'g.svg')).toThrow(
+      /no id/,
+    );
+  });
+
+  // Catches: the Solana logo drawn twice on a page sharing one gradient id, so a hidden first copy leaves the second blank.
+  it('gives every drawn copy of a gradient logo its own ids', () => {
+    const html = renderToStaticMarkup(
+      createElement('div', null, createElement(CoinArt, { asset: 'sol' }), createElement(CoinArt, { asset: 'SOL' })),
+    );
+    const ids = [...html.matchAll(/\sid="([^"]+)"/g)].map((m) => m[1]);
+    expect(ids.length).toBeGreaterThan(0);
+    expect(new Set(ids).size).toBe(ids.length);
+    expect([...html.matchAll(/url\(#([^)]+)\)/g)].map((m) => m[1])).toEqual(ids);
   });
 });

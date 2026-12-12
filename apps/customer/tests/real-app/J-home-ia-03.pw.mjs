@@ -1,6 +1,6 @@
 // World: none
 import { test, expect } from './journey.mjs';
-import { signIn, signUp } from './desk.mjs';
+import { closeHow, openHow, signIn, signUp } from './desk.mjs';
 import { ORIGIN } from './stack.mjs';
 import { answerAfterNavigation } from './navigation.mjs';
 
@@ -45,11 +45,17 @@ async function drawnTiles(page) {
     .evaluateAll((nodes, panels) => nodes.map((node) => panels.find(([, selector]) => node.matches(selector))[0]), PANELS);
 }
 
+/** Customise Home sits in Home's "Where you stand", which stays open behind it. */
 async function openCustomise(page) {
+  await openHow(page);
   await page.getByRole('button', { name: 'Customise Home' }).click();
   const dialog = page.getByRole('dialog', { name: 'Customise Home' });
   await expect(dialog).toBeVisible();
   return dialog;
+}
+async function done(page, dialog) {
+  await dialog.getByRole('button', { name: 'Done' }).click();
+  await closeHow(page);
 }
 const outcome = (dialog) => dialog.getByRole('status');
 
@@ -81,9 +87,9 @@ test(`${J} #1 Customise Home hides and reorders tiles on the account: the same l
 }) => {
   test.setTimeout(180_000);
   const a = await device(browser);
-  const shipped = await drawnTiles(a.page);
   // Home has one layout, so one shipped order: the next step, the markets, the activity.
-  expect(shipped).toEqual(['work', 'markets', 'activity']);
+  const shipped = ['work', 'markets', 'activity'];
+  await expect.poll(() => drawnTiles(a.page)).toEqual(shipped);
 
   // Hide the markets tile and move Recent activity up two places: past Markets and past the work list, which is drawn,
   // so the move shows on Home itself.
@@ -103,7 +109,7 @@ test(`${J} #1 Customise Home hides and reorders tiles on the account: the same l
   const order = ['activity', 'started', 'work', 'markets'];
   const chosen = await listed(dialog);
   expect(chosen).toEqual(order.map((tile) => (tile === 'markets' ? 'markets (hidden)' : tile)));
-  await dialog.getByRole('button', { name: 'Done' }).click();
+  await done(a.page, dialog);
 
   // After a reload the account answers that layout to the app's own read: this order, Markets hidden.
   const reread = await answerAfterNavigation(a.page, isRead, () => a.page.reload());
@@ -113,18 +119,18 @@ test(`${J} #1 Customise Home hides and reorders tiles on the account: the same l
   await expect(a.page.getByTestId('if-home')).toBeVisible();
   await expect(a.page.getByTestId('hp-markets')).toHaveCount(0);
   // Home draws its tiles in the stored order: Recent activity now sits above the tile it passed, and Markets is gone.
-  const mine = await drawnTiles(a.page);
-  expect(mine).toEqual(['activity', 'work']);
+  const mine = ['activity', 'work'];
+  await expect.poll(() => drawnTiles(a.page)).toEqual(mine);
   dialog = await openCustomise(a.page);
   expect(await listed(dialog)).toEqual(chosen);
-  await dialog.getByRole('button', { name: 'Done' }).click();
+  await done(a.page, dialog);
   // Hiding the tile hid nothing else: the desk is still the top bar's Trade key.
   await expect(a.page.getByRole('banner').getByRole('link', { name: 'Trade', exact: true })).toBeVisible();
 
   // Another device, with nothing stored in its browser, shows the same Home.
   const b = await device(browser);
   await expect(b.page.getByTestId('hp-markets')).toHaveCount(0);
-  expect(await drawnTiles(b.page)).toEqual(mine);
+  await expect.poll(() => drawnTiles(b.page)).toEqual(mine);
 
   // Both devices have the layout open at the same version. A changes it first; B's change then meets a version
   // conflict, and B shows the newer layout instead of writing over it.
@@ -141,7 +147,7 @@ test(`${J} #1 Customise Home hides and reorders tiles on the account: the same l
   await expect(outcome(onB)).toHaveAttribute('data-outcome', 'conflict');
   await expect(onB.locator('[data-tile="activity"]')).toHaveAttribute('data-hidden', 'true');
   await expect(onB.locator('[data-tile="markets"]')).toHaveAttribute('data-hidden', 'true');
-  await onB.getByRole('button', { name: 'Done' }).click();
+  await done(b.page, onB);
   await b.page.reload();
   await expect.poll(() => drawnTiles(b.page)).toEqual(['work']);
 
@@ -150,9 +156,9 @@ test(`${J} #1 Customise Home hides and reorders tiles on the account: the same l
   await reset.getByRole('button', { name: 'Reset' }).click();
   await expect(outcome(reset)).toHaveText('Saved to your account.');
   expect(await listed(reset)).toEqual(shippedList);
-  await reset.getByRole('button', { name: 'Done' }).click();
+  await done(b.page, reset);
   await expect.poll(() => drawnTiles(b.page)).toEqual(shipped);
-  await onA.getByRole('button', { name: 'Done' }).click();
+  await done(a.page, onA);
   await a.page.reload();
   await expect(a.page.getByTestId('if-home')).toBeVisible();
   await expect.poll(() => drawnTiles(a.page)).toEqual(shipped);

@@ -1,7 +1,7 @@
 import { privateKeyToAccount } from 'viem/accounts';
-import { demoWalletKey } from './seed.mjs';
+import { DEMO_GAS_ETH, demoWalletKey } from './seed.mjs';
 
-const DEMO_GAS_WEI = 420_000_000_000_000_000n;
+const DEMO_GAS_WEI = BigInt(DEMO_GAS_ETH * 1000) * 10n ** 15n;
 const DEMO_BLOCK = 98_765_432n;
 
 const hex = (v) => `0x${BigInt(v).toString(16)}`;

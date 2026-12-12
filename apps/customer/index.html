@@ -273,11 +273,20 @@
       #boot-frame .app-panel__tools .app-chip {
         inline-size: 4.5rem;
       }
-      /* the next step's head (Home's command.css classes) over the work list's waiting rows (the kit's ghost) */
-      #boot-frame .hm-started-head .bf-line {
-        inline-size: 6.25rem;
-        block-size: var(--lit-type-heading-line);
-        padding-block: var(--app-sp-1);
+      /* Home's command.css: an empty slot takes no gap; on a phone Positions comes before What's moving */
+      #boot-frame .app-grid > :empty {
+        display: none;
+      }
+      @media (max-width: 1023.98px) {
+        #boot-frame .bf-open {
+          order: 1;
+        }
+        #boot-frame .bf-markets {
+          order: 2;
+        }
+        #boot-frame .bf-activity {
+          order: 3;
+        }
       }
       /* a panel's waiting rows (parts-shared.css .app-skel) */
       #boot-frame .app-skel {
@@ -403,7 +412,7 @@
           margin-inline-end: 72px;
         }
         #boot-frame .app-chart {
-          block-size: var(--app-chart-h-l);
+          block-size: 316px;
         }
       }
       /* the waiting pulse: today's frame's on its doors; the app's waiting rows' own (parts.css app-live) on Home's parts */
@@ -447,60 +456,108 @@
       <div data-system="app" class="app-shell app-scope">
         <div class="app-grid">
           <div class="app-c12 app-stack"></div>
-          <div class="app-c8">
+          <div class="app-c8 app-stack app-stack--col">
             <div class="app-panel app-heropanel">
               <div class="app-balance">
                 <div class="app-balance__label"><span class="bf-line"></span></div>
                 <div class="app-hero"><span data-slot="hero-number">&nbsp;</span></div>
               </div>
-              <div class="app-chips"><i class="app-chip"></i><i class="app-chip"></i><i class="app-chip"></i><i class="app-chip"></i><i class="app-chip"></i></div>
+              <div class="app-chips">
+                <i class="app-chip"></i><i class="app-chip"></i><i class="app-chip"></i><i class="app-chip"></i><i class="app-chip"></i>
+              </div>
               <div class="app-chartwrap app-bleed"><div class="app-chart"></div></div>
+            </div>
+            <div class="app-panel bf-open">
+              <div class="app-panel__head"><span class="bf-line"></span></div>
+              <ul class="app-skel">
+                <li>
+                  <span class="app-skel__lead"></span
+                  ><span class="app-skel__main"><span class="app-skel__bar"></span><span class="app-skel__bar"></span></span
+                  ><span class="app-skel__end"></span>
+                </li>
+                <li>
+                  <span class="app-skel__lead"></span
+                  ><span class="app-skel__main"><span class="app-skel__bar"></span><span class="app-skel__bar"></span></span
+                  ><span class="app-skel__end"></span>
+                </li>
+                <li>
+                  <span class="app-skel__lead"></span
+                  ><span class="app-skel__main"><span class="app-skel__bar"></span><span class="app-skel__bar"></span></span
+                  ><span class="app-skel__end"></span>
+                </li>
+              </ul>
             </div>
           </div>
           <div class="app-c4 app-stack app-stack--col">
             <div class="app-panel app-actions">
-              <span class="app-act"><i class="app-act__disc"></i><span class="bf-line"></span></span><span class="app-act"><i class="app-act__disc"></i><span class="bf-line"></span></span>
-              <span class="app-act"><i class="app-act__disc"></i><span class="bf-line"></span></span><span class="app-act"><i class="app-act__disc"></i><span class="bf-line"></span></span>
+              <span class="app-act"><i class="app-act__disc"></i><span class="bf-line"></span></span
+              ><span class="app-act"><i class="app-act__disc"></i><span class="bf-line"></span></span>
+              <span class="app-act"><i class="app-act__disc"></i><span class="bf-line"></span></span
+              ><span class="app-act"><i class="app-act__disc"></i><span class="bf-line"></span></span>
             </div>
             <div class="app-panel bf-next">
-              <div class="hm-started"><div class="hm-started-head"><span class="bf-line"></span></div></div>
-              <div class="lt-stack">
-                <div class="lt-ghost" data-ghost="rows" data-busy=""><span class="lt-ghost-item"></span><span class="lt-ghost-item"></span></div>
-              </div>
+              <ul class="app-skel">
+                <li>
+                  <span class="app-skel__lead"></span
+                  ><span class="app-skel__main"><span class="app-skel__bar"></span><span class="app-skel__bar"></span></span
+                  ><span class="app-skel__end"></span>
+                </li>
+              </ul>
             </div>
             <div class="app-panel bf-markets">
               <div class="app-panel__head"><span class="bf-line"></span></div>
-              <div class="app-panel__tools"><div class="app-chips"><i class="app-chip"></i></div></div>
+              <div class="app-panel__tools">
+                <div class="app-chips"><i class="app-chip"></i><i class="app-chip"></i><i class="app-chip"></i></div>
+              </div>
               <ul class="app-skel">
-                <li><span class="app-skel__lead"></span><span class="app-skel__main"><span class="app-skel__bar"></span><span class="app-skel__bar"></span></span><span class="app-skel__end"></span></li>
-                <li><span class="app-skel__lead"></span><span class="app-skel__main"><span class="app-skel__bar"></span><span class="app-skel__bar"></span></span><span class="app-skel__end"></span></li>
-                <li><span class="app-skel__lead"></span><span class="app-skel__main"><span class="app-skel__bar"></span><span class="app-skel__bar"></span></span><span class="app-skel__end"></span></li>
-                <li><span class="app-skel__lead"></span><span class="app-skel__main"><span class="app-skel__bar"></span><span class="app-skel__bar"></span></span><span class="app-skel__end"></span></li>
-                <li><span class="app-skel__lead"></span><span class="app-skel__main"><span class="app-skel__bar"></span><span class="app-skel__bar"></span></span><span class="app-skel__end"></span></li>
-                <li><span class="app-skel__lead"></span><span class="app-skel__main"><span class="app-skel__bar"></span><span class="app-skel__bar"></span></span><span class="app-skel__end"></span></li>
+                <li>
+                  <span class="app-skel__lead"></span
+                  ><span class="app-skel__main"><span class="app-skel__bar"></span><span class="app-skel__bar"></span></span
+                  ><span class="app-skel__end"></span>
+                </li>
+                <li>
+                  <span class="app-skel__lead"></span
+                  ><span class="app-skel__main"><span class="app-skel__bar"></span><span class="app-skel__bar"></span></span
+                  ><span class="app-skel__end"></span>
+                </li>
+                <li>
+                  <span class="app-skel__lead"></span
+                  ><span class="app-skel__main"><span class="app-skel__bar"></span><span class="app-skel__bar"></span></span
+                  ><span class="app-skel__end"></span>
+                </li>
+                <li>
+                  <span class="app-skel__lead"></span
+                  ><span class="app-skel__main"><span class="app-skel__bar"></span><span class="app-skel__bar"></span></span
+                  ><span class="app-skel__end"></span>
+                </li>
+                <li>
+                  <span class="app-skel__lead"></span
+                  ><span class="app-skel__main"><span class="app-skel__bar"></span><span class="app-skel__bar"></span></span
+                  ><span class="app-skel__end"></span>
+                </li>
               </ul>
             </div>
-          </div>
-          <div class="app-c8">
-            <div class="app-panel bf-open">
-              <div class="app-panel__head"><span class="bf-line"></span></div>
-              <ul class="app-skel">
-                <li><span class="app-skel__lead"></span><span class="app-skel__main"><span class="app-skel__bar"></span><span class="app-skel__bar"></span></span><span class="app-skel__end"></span></li>
-                <li><span class="app-skel__lead"></span><span class="app-skel__main"><span class="app-skel__bar"></span><span class="app-skel__bar"></span></span><span class="app-skel__end"></span></li>
-              </ul>
-            </div>
-          </div>
-          <div class="app-c4 app-stack app-stack--col">
             <div class="app-panel bf-activity">
               <div class="app-panel__head"><span class="bf-line"></span></div>
               <ul class="app-skel">
-                <li><span class="app-skel__lead"></span><span class="app-skel__main"><span class="app-skel__bar"></span><span class="app-skel__bar"></span></span><span class="app-skel__end"></span></li>
-                <li><span class="app-skel__lead"></span><span class="app-skel__main"><span class="app-skel__bar"></span><span class="app-skel__bar"></span></span><span class="app-skel__end"></span></li>
-                <li><span class="app-skel__lead"></span><span class="app-skel__main"><span class="app-skel__bar"></span><span class="app-skel__bar"></span></span><span class="app-skel__end"></span></li>
+                <li>
+                  <span class="app-skel__lead"></span
+                  ><span class="app-skel__main"><span class="app-skel__bar"></span><span class="app-skel__bar"></span></span
+                  ><span class="app-skel__end"></span>
+                </li>
+                <li>
+                  <span class="app-skel__lead"></span
+                  ><span class="app-skel__main"><span class="app-skel__bar"></span><span class="app-skel__bar"></span></span
+                  ><span class="app-skel__end"></span>
+                </li>
+                <li>
+                  <span class="app-skel__lead"></span
+                  ><span class="app-skel__main"><span class="app-skel__bar"></span><span class="app-skel__bar"></span></span
+                  ><span class="app-skel__end"></span>
+                </li>
               </ul>
             </div>
           </div>
-          <div class="app-c12"></div>
         </div>
       </div>
       <div data-system="app" class="bf-doors"></div>

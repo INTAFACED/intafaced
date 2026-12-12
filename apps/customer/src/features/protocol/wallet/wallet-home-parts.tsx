@@ -46,11 +46,11 @@ import { activityRows } from './ActivityPanel';
 import type { walletCopy } from './copy';
 import { APP_CHAIN_ID, shortAddress } from './eip1193';
 import type { usePortfolio } from './PortfolioPanel';
-import { tokenAmount } from './portfolio-format';
 import { receivePayload } from './transfer';
 import { transfersCopy } from './transfers-copy';
 import type { WalletAddress } from './use-wallet-address';
 import { useWallet } from './WalletProvider';
+import { num, marketName } from '../../../data';
 
 type WalletT = ReturnType<typeof walletCopy.forLocale>['t'];
 type Wallet = ReturnType<typeof useWallet>;
@@ -131,7 +131,7 @@ export function WalletPreview({ t }: { t: WalletT }) {
     <Rows>
       {(['USDC', 'ETH'] as const).map((symbol) => (
         <li key={symbol}>
-          <Row lead={<Coin>{symbol.slice(0, 1)}</Coin>} name={symbol} sub={symbol === 'ETH' ? t('ethSub') : t('tokenSub')} value="—" />
+          <Row lead={<Coin asset={symbol} />} name={symbol} sub={symbol === 'ETH' ? t('ethSub') : t('tokenSub')} value="—" />
         </li>
       ))}
     </Rows>
@@ -195,13 +195,12 @@ export function WalletCard({ view, portfolio, t }: { view: WalletAddress; portfo
       <MetalCard
         label={label}
         corner={<span className="app-metal__addr app-mono">{shortAddress(address)}</span>}
-        value={portfolio.data.totalUsd}
-        currency="USD"
+        figure={num.money(portfolio.data.totalUsd)}
         foot={
           <>
             {eth.status === 'ready' && eth.data.balance !== null && (
               <span>
-                ETH <span className="app-num app-t1">{tokenAmount(eth.data.balance, 18)}</span>
+                ETH <span className="app-num app-t1">{num.units(eth.data.balance, 18)}</span>
               </span>
             )}
             <span>{network.name}</span>
@@ -248,11 +247,11 @@ function holdingRow(h: ProtocolPortfolio['holdings'][number]) {
   return (
     <li key={h.token}>
       <Row
-        lead={<Coin>{h.symbol.slice(0, 1)}</Coin>}
-        name={h.symbol}
+        lead={<Coin asset={h.symbol} />}
+        name={marketName(h.symbol)}
         sub={h.name}
-        value={tokenAmount(h.balance, h.decimals)}
-        note={h.symbol}
+        value={num.units(h.balance, h.decimals)}
+        note={marketName(h.symbol)}
         href={`/wallet/tokens/${h.token.toLowerCase()}`}
         masked
       />
@@ -288,10 +287,10 @@ export function InYourWallet({ address, portfolio, t, locale }: { address: strin
           {data.holdings.map(holdingRow)}
           <li>
             <Row
-              lead={<Coin>E</Coin>}
+              lead={<Coin asset="ETH" />}
               name="ETH"
               sub={t('ethSub')}
-              value={eth.status === 'ready' && eth.data.balance !== null ? tokenAmount(eth.data.balance, 18) : undefined}
+              value={eth.status === 'ready' && eth.data.balance !== null ? num.units(eth.data.balance, 18) : undefined}
               note={eth.status === 'failed' || (eth.status === 'ready' && eth.data.balance === null) ? t('chainUnread') : 'ETH'}
               masked
             />

@@ -1,13 +1,11 @@
 import { PLine, Tag } from '@intafaced/ui/app';
-import { fmtAmount } from './deps';
 import { stamp } from '../../../shared/time';
 import { copiedFeesCopy } from './copied-fees-copy';
 import { useMyCopyFees, type CopiedFillFees } from './copied-fees-source';
 import { usePreferences } from '../../../shared/preferences';
+import { num, marketName, marketVenue } from '../../../data';
 
 type T = ReturnType<typeof copiedFeesCopy.useCopy>['t'];
-
-const exact = (value: string) => fmtAmount(value, { places: 18 });
 
 export function CopiedFees() {
   const { t } = copiedFeesCopy.useCopy();
@@ -71,12 +69,12 @@ function shareWords(row: CopiedFillFees, t: T): { amount: string | null; state: 
       };
     case 'waiting_collection':
       return {
-        amount: t('{amount} {asset} to {lead}', { amount: exact(s.share.amount), asset: s.share.asset, lead }),
+        amount: t('{amount} {asset} to {lead}', { amount: num.exact(s.share.amount), asset: s.share.asset, lead }),
         state: t('Owed once the venue pays us this fee'),
       };
     case 'owed':
       return {
-        amount: t('{amount} {asset} to {lead}', { amount: exact(s.share.amount), asset: s.share.asset, lead }),
+        amount: t('{amount} {asset} to {lead}', { amount: num.exact(s.share.amount), asset: s.share.asset, lead }),
         state: t('Owed by INTAFACED in our ledger'),
       };
   }
@@ -93,7 +91,7 @@ function FillRow({
   t: T;
   zone: ReturnType<typeof usePreferences>['timeZone'];
 }) {
-  const words = { amount: exact(row.amount), symbol: row.symbol, price: exact(row.price) };
+  const words = { amount: num.exact(row.amount), symbol: marketName(row.symbol), price: num.exactPrice(row.price) };
   const share = shareWords(row, t);
   return (
     <tr data-testid="money-copied-fill" data-fill={row.fillId} data-share={row.feeShare.state}>
@@ -107,19 +105,20 @@ function FillRow({
             {t('Fill {id}', { id: row.fillId })}
           </span>
           <span className="app-label app-t2">
+            {marketVenue(row.symbol) ? `${marketVenue(row.symbol)} · ` : ''}
             <time dateTime={row.filledAt}>{stamp(row.filledAt, zone)}</time>
           </span>
         </span>
       </td>
       <td data-testid="money-copied-fill__venue-fee" data-label={t('Venue fee')}>
         <span className="app-table__two">
-          <span>{t('{amount} {asset}', { amount: exact(row.venueFee.amount), asset: row.venueFee.asset })}</span>
+          <span>{t('{amount} {asset}', { amount: num.exact(row.venueFee.amount), asset: row.venueFee.asset })}</span>
           <span className="app-label app-t2">{t('From {venue}, as it reports it', { venue })}</span>
         </span>
       </td>
       <td data-testid="money-copied-fill__builder-fee" data-label={t('Our builder fee')}>
         <span className="app-table__two">
-          <span>{t('{amount} {asset}', { amount: exact(row.builderFee.amount), asset: row.builderFee.asset })}</span>
+          <span>{t('{amount} {asset}', { amount: num.exact(row.builderFee.amount), asset: row.builderFee.asset })}</span>
           <span className="app-label app-t2">{t('From INTAFACED, charged on the venue')}</span>
         </span>
       </td>

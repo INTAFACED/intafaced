@@ -9,6 +9,14 @@ export function clockTime(at: number, zone: Zone): string {
   return zone === 'device' ? time : `${time} ${zone}`;
 }
 
+export function axisTime(iso: string, zone: Zone, withinDay: boolean): string {
+  const timeZone = zone === 'UTC' ? 'UTC' : zone === 'UTC+8' ? 'Etc/GMT-8' : undefined;
+  const shown = withinDay
+    ? ({ hour: '2-digit', minute: '2-digit', hour12: false } as const)
+    : ({ day: 'numeric', month: 'short' } as const);
+  return dateTimeFormatter({ ...shown, timeZone }, 'en-GB').format(Date.parse(iso));
+}
+
 export function dayTime(iso: string, zone: Zone): string | null {
   const at = Date.parse(iso);
   if (!Number.isFinite(at)) return null;

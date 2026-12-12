@@ -77,7 +77,7 @@ export function NotificationRow({
   );
 }
 
-function TestFigureTag({ item }: { item: Pick<Notification, 'params'> }) {
+export function TestFigureTag({ item }: { item: Pick<Notification, 'params'> }) {
   const copy = notifyCopy.useCopy();
   return isTestBuild() && carriesFigure(item) ? (
     <span data-testid="nf-test" className="lt-test" data-slot="status-tag" data-status="test">

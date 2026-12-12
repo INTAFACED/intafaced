@@ -1,3 +1,4 @@
+export { marketCoin, marketName, num, sharedNames, venueNote } from '../../../data';
 export { fmtAmount, fmtChangeLine, fmtPct, fmtUsd, refusalCopy, useMarkets, useTickers } from '../../../data';
 export type { Decimal, Loadable, MarketRow } from '../../../data';
 export type { BalanceEntry } from '../../../data/derive';
@@ -9,5 +10,4 @@ export { primarySymbolFor } from '../../../data/derive';
 export { isHiddenPath } from '../../../app/feature-registry';
 export { coinHref, defaultDeskPair } from '../../../app/navigation';
 export { navigate } from '../../../app/location';
-export { quotePlaces } from '../../trade';
 export { manualMoveKey, payRefusal, venueFigures } from '../../home';

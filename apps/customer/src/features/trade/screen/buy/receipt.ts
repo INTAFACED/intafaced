@@ -9,6 +9,7 @@ export interface Receipt {
   filled: string;
   amount: string;
   cost: string | null;
+  quote: string;
   average: string | null;
   fee: { cost: string; currency: string; usd: string | null } | null;
   orderId: string;
@@ -58,6 +59,7 @@ export function receiptFrom(order: Order, fills: readonly Trade[] | null = null)
     filled: str(filled),
     amount: str(total),
     cost: cost === null ? null : str(cost),
+    quote: quoteAsset,
     average: average === null ? null : str(average),
     fee:
       fee === null ? null : { ...fee, usd: feeUsd(fee.cost, fee.currency, baseAsset, quoteAsset, average === null ? null : str(average)) },

@@ -4,7 +4,7 @@ import { randomBytes, randomUUID } from 'node:crypto';
 import { privateKeyToAccount } from 'viem/accounts';
 import { test, expect } from './journey.mjs';
 import { ROOT, api, fromUnits, journeyState, toUnits } from './stack.mjs';
-import { signIn, signUp, verify } from './desk.mjs';
+import { openSpendable, signIn, signUp, verify } from './desk.mjs';
 import { addAuthenticator, nextCode } from './identity-factors.mjs';
 import { ageRecord } from './test-age.mjs';
 import { CHAIN_ID, connectWhenAsked, fundOnTestChain, testChain } from './dex.mjs';
@@ -248,7 +248,7 @@ async function toHome(page) {
   await connectWhenAsked(page, standing);
   const show = page.getByRole('button', { name: 'Show balances', exact: true }).first();
   if (await show.isVisible().catch(() => false)) await show.click();
-  await expect(page.getByTestId('pay-yourself-home')).toBeVisible({ timeout: 30_000 });
+  await openSpendable(page);
 }
 
 async function openHome(page) {

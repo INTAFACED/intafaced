@@ -2,6 +2,8 @@ import { keccak256, toHex } from 'viem';
 
 export const demoWalletKey = () => keccak256(toHex('intafaced TEST demo wallet'));
 
+export const DEMO_GAS_ETH = 0.42;
+
 const SCALE = 10n ** 8n;
 const big = (s) => {
   const [w, f = ''] = String(s).split('.');
@@ -63,8 +65,8 @@ export function seededAccount(calls, { now, venueId }) {
     { symbol: 'BTC-PERP', side: 'long', size: big('0.25'), entry: (btc * 98n) / 100n, lev: 10n },
     { symbol: 'ETH-PERP', side: 'short', size: big('3'), entry: (eth * 103n) / 100n, lev: 5n },
   ].map((p) => {
-    const pnl = mul(p.side === 'long' ? btc - p.entry : p.entry - (p.symbol === 'ETH-PERP' ? eth : btc), p.size);
     const mark = p.symbol === 'ETH-PERP' ? eth : btc;
+    const pnl = mul(p.side === 'long' ? mark - p.entry : p.entry - mark, p.size);
     const margin = mul(p.entry, p.size) / p.lev;
     const liq = p.side === 'long' ? (p.entry * (100n - 100n / p.lev + 2n)) / 100n : (p.entry * (100n + 100n / p.lev - 2n)) / 100n;
     return {

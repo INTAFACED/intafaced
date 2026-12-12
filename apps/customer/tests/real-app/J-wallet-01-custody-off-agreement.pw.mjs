@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import { privateKeyToAccount } from 'viem/accounts';
 import { test, expect } from './journey.mjs';
 import { api, restartService, toUnits } from './stack.mjs';
-import { signIn, signUp, verify } from './desk.mjs';
+import { openSpendable, signIn, signUp, verify } from './desk.mjs';
 import { CHAIN_ID, connectWhenAsked, testChain } from './dex.mjs';
 import { TEST_WALLET, installTestWallet, testWalletKey } from './test-wallet.mjs';
 import { fundAtPartner, holdAtPartner } from './partner.mjs';
@@ -245,6 +245,7 @@ test('custody-off agreement (venue-funded TEST $1,000, empty ledger): Home, Mone
   await connectWhenAsked(page, homeStanding);
   await expect(homeStanding.locator('[data-testid="standing-part"][data-state="reading"]')).toHaveCount(0, { timeout: 30_000 });
   await expect(spokenHero(homeStanding)).toHaveAttribute('aria-label', DOLLARS, { timeout: 30_000 });
+  await openSpendable(page);
   await expect(page.getByTestId('spendable-total')).toHaveText('1,000 USD', { timeout: 30_000 });
 
   // Money: same total $1,000.00 and Withdrawable now $1,000.00.

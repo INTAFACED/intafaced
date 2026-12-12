@@ -142,7 +142,7 @@ test(`${J}, with the user-venue door off: the eye hides amounts and keeps prices
   await expect(totalOn(page, HOME_TOTAL)).toHaveAttribute('data-hidden', 'true');
   await expect(totalOn(page, HOME_TOTAL).getByLabel(/Hidden/)).toBeVisible();
   // Prices are not balances: the markets on Home still show theirs.
-  await expect(page.getByTestId('hp-markets').getByRole('row').nth(1)).toContainText(/\d/);
+  await expect(page.getByTestId('hp-markets').getByRole('listitem').first().getByTestId('home-market-price')).toContainText(/\d/);
   await expect(page.getByRole('button', { name: /Show balances/ }).first()).toBeVisible();
 
   // A second device: a fresh browser with nothing stored, signed in as the same person.
@@ -169,8 +169,9 @@ test(`${J}, with the user-venue door off: the total's Assets link opens the Asse
   await signIn(page, who);
   await showsBankTotal(page, '/', HOME_TOTAL, usd);
   const onHome = await spokenTotal(page, HOME_TOTAL);
-  // The total's own link, not the Assets door in the top bar.
-  await page.getByTestId('home-label').getByRole('link', { name: 'Money', exact: true }).click();
+  // The total's own link, in Where you stand, not the Money door in the top bar.
+  await openHow(page);
+  await page.getByTestId('home-where').getByRole('link', { name: 'Money', exact: true }).click();
   await expect(page).toHaveURL(/\/money(\?|#|$)/);
   // The same reading of the bank's valuation that Home showed, or a newer one if a price moved since.
   await expect
@@ -199,7 +200,7 @@ test(`${J}, part of #5, checked on our own ledger: Recent activity lists the thr
   await expect(rows.nth(2)).toContainText('+0.01 BTC');
   // The stack's TEST funding posts on its own rail, which the list names as welcome funds.
   for (let i = 0; i < 3; i++) await expect(rows.nth(i).getByTestId('home-activity__kind')).toHaveText(/^(Deposit|Welcome funds)$/);
-  await expect(list.getByRole('link', { name: /See all/ })).toHaveAttribute('href', '/money/activity');
+  await expect(list.getByRole('link', { name: 'Money', exact: true })).toHaveAttribute('href', '/money/activity');
 
   // Each row opens that movement's own record: three different links, each landing on the record its id names.
   const assets = ['USDT', 'EUR', 'BTC'];
@@ -413,6 +414,7 @@ test(`${J} #7 with a loan over the owner's margin warning level, the list shows 
       const again = await client.get('/api/bank/trpc/loans.health');
       expect(again.body.result.data.loans.find((r) => r.loanId === loan.loanId).ltvBps).toBe(ltvBps);
     }).toPass({ timeout: 60_000 });
+    await openHow(page);
     await stepPicture(page);
     await context.close();
   } finally {
@@ -439,6 +441,7 @@ test(`${J} #8 with the margin warning level blank, a loan as close to its margin
   await page.goto('/');
   await settled();
   await expect(work.locator('[data-kind="margin_health"]')).toHaveCount(0);
+  await openHow(page);
   await expect(work.getByText(/Nothing needs you right now\./)).toBeVisible();
   await stepPicture(page);
   await context.close();
@@ -513,6 +516,7 @@ test(`${J} #6 on our own ledger: a brand-new account's Get started list has regi
     await page.goto('/');
     expect(statuses(await startedSteps(page))).toEqual(funded);
     await expect(page.getByTestId('home-started__count')).toHaveText('2 of 5 done');
+    await openHow(page);
     await stepPicture(page);
     // The venue's deposit posted nothing to our ledger, which still holds what was put there and no more.
     expect(await ledgerUsdt()).toBe(toUnits(LEDGER_USDT));

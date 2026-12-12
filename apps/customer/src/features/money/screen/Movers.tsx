@@ -1,5 +1,5 @@
 import { AssetIcon } from '@intafaced/ui/lit';
-import { fmtChangeLine } from './deps';
+import { num } from './deps';
 import { moneyCopy } from './copy';
 import { ChangeLine, signOf } from './money-parts';
 import { moversOf } from './movers-model';
@@ -39,7 +39,7 @@ function MoverList({
                 <AssetIcon asset={row.asset} size="sm" />
                 <span>{row.asset}</span>
                 <ChangeLine
-                  text={fmtChangeLine(row.usdChange24h, row.changeRatio)}
+                  text={num.moneyChange(row.usdChange24h, row.changeRatio)}
                   sign={signOf(row.usdChange24h)}
                   hidden={hidden}
                   spoken={spokenOf(copy)}

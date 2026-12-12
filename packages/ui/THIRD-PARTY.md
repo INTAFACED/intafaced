@@ -41,6 +41,9 @@ generated `coin-art.generated.ts` drifts from the SVG files.
 | `eth.svg`  | ETH (the upstream "background" variant is a black tile; kept as shipped)            |
 | `usdt.svg` | USDT                                                                                |
 | `usdc.svg` | USDC                                                                                |
+| `sol.svg`  | SOL, from `networks/branded/solana.svg`: the project's own three-bar mark           |
+| `arb.svg`  | ARB, from `networks/branded/arbitrum-one.svg` (upstream `ARB.svg` is another coin)  |
+| `doge.svg` | DOGE, from `tokens/branded/DOGE.svg` (the white tile hides the mark's white D)      |
 | none       | IFC: INTAFACED's own asset has no brand art yet, so it renders as a lettered circle |
 
 **The drawings are MIT; the marks themselves are trademarks of their projects.** They are shown only to identify

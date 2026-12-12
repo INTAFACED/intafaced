@@ -1,18 +1,9 @@
-import { Icon, PanelLink, Skel, type IconName } from '@intafaced/ui/app';
+import { Icon, Skel, type IconName } from '@intafaced/ui/app';
 import { RECENT_ACTIVITY_LIMIT_UNSET } from '@intafaced/contracts/home-work-items';
 import { usePreferences } from '../../../shared/preferences';
 import { dayTime } from './clock';
 import { homeCopy } from './copy';
-import {
-  classifyRefusal,
-  detailHref,
-  fmtAmount,
-  groupActivity,
-  refusalCopy,
-  type ActivityFeed,
-  type ActivityItem,
-  type Loadable,
-} from './deps';
+import { classifyRefusal, detailHref, groupActivity, num, refusalCopy, type ActivityFeed, type ActivityItem, type Loadable } from './deps';
 import { HOME_LINKS } from './links';
 import type { ActivityLimit } from './recent-activity-limit';
 import { AppState, HomePanel, Shown } from './app-parts';
@@ -55,7 +46,13 @@ export function ActivityPanel({ activity, limit, hidden }: { activity: Loadable<
     <HomePanel
       id="home-activity-title"
       title={t('Recent activity')}
-      action={ready ? <PanelLink href={HOME_LINKS.activity}>{t('See all')}</PanelLink> : undefined}
+      action={
+        ready ? (
+          <a className="app-link" href={HOME_LINKS.activity}>
+            {t('Assets')}
+          </a>
+        ) : undefined
+      }
     >
       {limit.state === 'unset' ? (
         <AppState
@@ -79,7 +76,7 @@ export function ActivityPanel({ activity, limit, hidden }: { activity: Loadable<
               .groups.slice(0, limit.count)
               .map((group) => {
                 const item = group.main;
-                const amount = `${item.direction === 'in' ? '+' : '−'}${fmtAmount(item.amount, { places: 18 })} ${item.asset}`;
+                const amount = `${item.direction === 'in' ? '+' : '−'}${num.exact(item.amount)} ${item.asset}`;
                 return (
                   <li key={group.id}>
                     <a className="app-row" href={detailHref(group)} data-testid="home-activity__row" data-dir={item.direction}>

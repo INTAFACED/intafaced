@@ -5,7 +5,7 @@ export { Icon, type IconName } from './components/icon.js';
 export { Shell, TabBar, TestBar, Palette, type AppTab, type ShellLinks, type PaletteItem, type GuestLinks } from './components/shell.js';
 export { Panel } from './components/panel.js';
 export { Row, Rows, Sparkline, type Trend } from './components/row.js';
-export { Key, type KeyProps } from './components/key.js';
+export { AreaKey, Key, type KeyProps } from './components/key.js';
 export { Door } from './components/door.js';
 export { ChipGroup } from './components/chip-group.js';
 export { QuickActions, type QuickAction } from './components/quick-actions.js';
@@ -23,7 +23,19 @@ export { Note, Fail, Skel, Banner, EmptyPreview } from './components/note.js';
 export { PFoot, PanelKeys, PLine, PanelLink, PFig, What, SheetFootEnd, Tags, CanDo } from './components/panel-parts.js';
 export { Field, Fields, FIELD_INPUT, TextField, CodeField, TextAreaField, UnitField, ChooseField, FileField } from './components/field.js';
 export { Switch, Tick, TickRow, Choice, ChoiceRow, Mark, Seg } from './components/controls.js';
-export { Pick, Filters, RemoveChip, DayLabel, ErrLine, Held, QrBox, Coin, PnlChart, type PnlPoint } from './components/money-parts.js';
+export {
+  Pick,
+  Filters,
+  RemoveChip,
+  DayLabel,
+  ErrLine,
+  Held,
+  QrBox,
+  Coin,
+  CoinGhost,
+  PnlChart,
+  type PnlPoint,
+} from './components/money-parts.js';
 export { Table, TableMark, type TableColumn, type TableRow } from './components/table.js';
 export { DeadEnd, CardNote, ShortAddress, DoneSoFar } from './components/wayin.js';
 export { Split, type SplitPart } from './components/split.js';

@@ -229,12 +229,25 @@ export function placements(page) {
 }
 
 /**
- * Opens Home's "How this is worked out", the total's own fold where its provenance lines sit (closed by default). With
- * `within`, the fold of that total (Home can draw the partner's total before a wallet beside its own), else the first.
+ * Opens Home's "Where you stand": pressing the total opens the sheet where its parts, sources, "Needs you", "Get started"
+ * and the Money link sit. The sheet is modal, so close it (closeHow) before pressing anything on Home itself.
  */
-export async function openHow(page, within) {
-  const scope =
-    within ?? page.locator('[data-testid="home-standing"], [data-testid="home-standing-before-wallet"], [data-testid="home-hero"]');
-  const fold = scope.locator('[data-testid="standing-worked-out"], [data-testid="home-worked-out"]').first();
-  if ((await fold.getAttribute('open')) === null) await fold.locator('summary').click();
+export async function openHow(page) {
+  const sheet = page.getByTestId('home-where');
+  if (await sheet.isVisible()) return;
+  await page.getByTestId('home-label').getByRole('button', { name: 'Total balance', exact: true }).click({ timeout: 30_000 });
+  await expect(sheet).toBeVisible();
 }
+
+/** Opens Home's "Spendable now" from its figure: what it is made of, each part with its source, and Pay yourself. */
+export async function openSpendable(page) {
+  if (!(await page.getByTestId('home-spendable-sheet').isVisible())) await page.getByTestId('home-spendable').click({ timeout: 30_000 });
+  await expect(page.getByTestId('pay-yourself-home')).toBeVisible({ timeout: 30_000 });
+}
+
+async function closeSheet(sheet) {
+  await sheet.getByRole('button', { name: 'Close', exact: true }).click();
+  await expect(sheet).toBeHidden();
+}
+export const closeHow = (page) => closeSheet(page.getByTestId('home-where'));
+export const closeSpendable = (page) => closeSheet(page.getByTestId('home-spendable-sheet'));

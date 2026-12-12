@@ -838,7 +838,7 @@ test('activity ?asset= narrows Trades and All to one coin, shows a removable chi
   await open(page, '/money/activity?tab=all&asset=BTC');
   await expect(page.getByTestId('money-act')).toHaveCount(1);
   expect(await texts(page.getByTestId('money-act__title'))).toEqual(['Trade']);
-  expect(await texts(page.getByTestId('money-act__sub'))).toEqual(['Paid 678.124000 USDT · Fee 0.678100 USDT']);
+  expect(await texts(page.getByTestId('money-act__sub'))).toEqual(['Paid 678.124 USDT · Fee 0.6781 USDT']);
   await open(page, '/money/activity?tab=all&asset=ETH');
   await expect(page.getByTestId('money-act')).toHaveCount(2);
   await open(page, '/money/activity?tab=all&asset=ZZZ');
@@ -951,7 +951,7 @@ test('activity: rows in plain words, signed amounts, local time, completed', asy
     'Withdrawal',
     'Other activity',
   ]);
-  expect(await texts(page.getByTestId('money-act__sub'))).toEqual(['Paid 678.124000 USDT · Fee 0.678100 USDT', 'Account: Rent']);
+  expect(await texts(page.getByTestId('money-act__sub'))).toEqual(['Paid 678.124 USDT · Fee 0.6781 USDT', 'Account: Rent']);
   expect(await texts(page.getByTestId('money-act').locator('[data-slot="amount"]'))).toEqual([
     '+50 USDT',
     '+0.01 BTC',

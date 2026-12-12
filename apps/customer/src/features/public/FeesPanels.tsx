@@ -21,10 +21,10 @@ import {
   Tag,
   TierProgress,
 } from '@intafaced/ui/app';
+import { marketName, num } from '../../data';
 import { dec } from '../../data/decimal';
 import type { Loadable } from '../../data/types';
 import { navigate } from '../../app/location';
-import { displayAmount, displayCents } from '../../shared/money';
 import { Stamp } from '../../shared/Stamp';
 import { shortAddress } from '../protocol';
 import { WalletBar, bpsToPercent, venueCopy, type VenueFeeTier, type VenueFeeTiers, type VenuePublicFees } from '../trade';
@@ -47,7 +47,7 @@ import {
 } from './fees-math';
 import { feesRoomCopy } from './fees-room-copy';
 import { venueFeesCopy } from './venue-fees-copy';
-import { BuilderFeeCell, RateCell } from './VenueFees';
+import { BuilderFeeCell, MarketLabel, RateCell } from './VenueFees';
 
 export type TierRead =
   | { state: 'signed-out'; signIn: string }
@@ -228,8 +228,8 @@ function Counted({ tier, owner, made, t }: { tier: VenueFeeTier; owner: string; 
           {place ? ' · ' : null}
           {place?.next
             ? left !== null
-              ? t('toNext', { amount: displayCents(left), tier: place.next.name })
-              : t('stop', { tier: place.next.name, from: displayAmount(place.next.from) })
+              ? t('toNext', { amount: num.cents(left), tier: place.next.name })
+              : t('stop', { tier: place.next.name, from: num.asSent(place.next.from) })
             : place
               ? t('topTier')
               : null}
@@ -246,11 +246,9 @@ function Progress({ tier, t }: { tier: VenueFeeTier; t: T }) {
     <TierProgress
       label={t('progress')}
       share={place.share}
-      from={t('stop', { tier: place.tier, from: displayAmount(place.from) })}
+      from={t('stop', { tier: place.tier, from: num.asSent(place.from) })}
       to={
-        <span data-cell="next">
-          {place.next ? t('stop', { tier: place.next.name, from: displayAmount(place.next.from) }) : t('topTier')}
-        </span>
+        <span data-cell="next">{place.next ? t('stop', { tier: place.next.name, from: num.asSent(place.next.from) }) : t('topTier')}</span>
       }
     />
   );
@@ -269,7 +267,7 @@ function TierFigures({ account, fees, paid, t }: { account: Account; fees: Venue
           label: t('paid30', { days: String(PAID_DAYS) }),
           value: (
             <span className="app-mask">
-              {paid.state === 'ready' ? displayCents(paid.paid.total) : paid.state === 'none' ? displayCents('0') : '—'}
+              {paid.state === 'ready' ? num.cents(paid.paid.total) : paid.state === 'none' ? num.cents('0') : '—'}
             </span>
           ),
         },
@@ -364,7 +362,7 @@ function Cost({ fees, account, product, t }: { fees: VenuePublicFees; account: A
                 : t('venueFeeYours')
               : tier
                 ? t('venueFeeFirst', { tier })
-                : t('venueFeeMarket', { symbol: market.symbol }),
+                : t('venueFeeMarket', { symbol: marketName(market.symbol) }),
             cells: [
               <span data-cell="cost-maker">
                 <RateText rate={rates.makerFeeBps} />
@@ -409,16 +407,16 @@ function Cost({ fees, account, product, t }: { fees: VenuePublicFees; account: A
       {example ? (
         <Example>
           {t(spot ? 'exampleSell' : 'example', {
-            amount: displayAmount(EXAMPLE),
+            amount: num.asSent(EXAMPLE),
             asset: schedule.volumeAsset,
-            symbol: market.symbol,
+            symbol: marketName(market.symbol),
           })}{' '}
           <strong className="app-t1">
-            {displayAmount(example.total, 2)} {schedule.volumeAsset}
+            {num.exactPrice(example.total)} {schedule.volumeAsset}
           </strong>
           {t('exampleSplit', {
-            venue: displayAmount(example.venue, 2),
-            ours: displayAmount(example.ours, 2),
+            venue: num.exactPrice(example.venue),
+            ours: num.exactPrice(example.ours),
           })}
         </Example>
       ) : null}
@@ -459,8 +457,8 @@ function Ladder({ schedule, account, product, t }: { schedule: VenueFeeTiers; ac
                 name={named(tier.name)}
                 sub={
                   first(i)
-                    ? t('underIn', { from: displayAmount(tiers[1]?.fromVolume), days })
-                    : t('fromIn', { from: displayAmount(tier.fromVolume), days })
+                    ? t('underIn', { from: num.asSent(tiers[1]?.fromVolume), days })
+                    : t('fromIn', { from: num.asSent(tier.fromVolume), days })
                 }
                 value={
                   <>
@@ -494,7 +492,7 @@ function Ladder({ schedule, account, product, t }: { schedule: VenueFeeTiers; ac
                 >
                   <th scope="row">{named(tier.name)}</th>
                   <td data-cell="from" data-value={tier.fromVolume}>
-                    {first(i) ? t('under', { from: displayAmount(tiers[1]?.fromVolume) }) : displayAmount(tier.fromVolume)}
+                    {first(i) ? t('under', { from: num.asSent(tiers[1]?.fromVolume) }) : num.asSent(tier.fromVolume)}
                   </td>
                   <td data-cell="maker">
                     <RateText rate={tier[product].makerFeeBps} />
@@ -556,7 +554,7 @@ export function Markets({ fees }: { fees: VenuePublicFees }) {
           {shown.map((m) => (
             <li key={m.symbol}>
               <Row
-                name={m.symbol}
+                name={<MarketLabel symbol={m.symbol} all={markets} venue={fees.value.venue.displayName} />}
                 sub={
                   <>
                     {t('builderFee')} <BuilderFeeCell market={m} t={words.t} />, {t('capShort', { cap: cap(m) })}
@@ -592,7 +590,9 @@ export function Markets({ fees }: { fees: VenuePublicFees }) {
             <tbody>
               {shown.map((m) => (
                 <tr key={m.symbol} data-market={m.symbol}>
-                  <th scope="row">{m.symbol}</th>
+                  <th scope="row">
+                    <MarketLabel symbol={m.symbol} all={markets} venue={fees.value.venue.displayName} />
+                  </th>
                   <td data-cell="venue-maker">{rate(m.makerFeeBps)}</td>
                   <td data-cell="venue-taker">{rate(m.takerFeeBps)}</td>
                   <td data-cell="builder-fee">
@@ -641,23 +641,23 @@ export function PaidPanel({ read }: { read: PaidRead }) {
         {read.state === 'ready' ? (
           <>
             <div className="app-feepaid" data-cell="paid-total" data-value={read.paid.total}>
-              <span className="app-feepaid__fig app-num app-mask">{displayCents(read.paid.total)}</span>{' '}
+              <span className="app-feepaid__fig app-num app-mask">{num.cents(read.paid.total)}</span>{' '}
               <span className="app-label app-t2">{read.asset}</span>
             </div>
             <DayBars shares={read.paid.days} label={t('paidBars', { days })} />
             <Rows>
               <li data-cell="paid-venue" data-value={read.paid.venue}>
-                <Row size="one" name={t('paidVenue')} value={displayCents(read.paid.venue)} masked />
+                <Row size="one" name={t('paidVenue')} value={num.cents(read.paid.venue)} masked />
               </li>
               <li data-cell="paid-builder" data-value={read.paid.ours}>
-                <Row size="one" name={t('paidOurs')} value={displayCents(read.paid.ours)} masked />
+                <Row size="one" name={t('paidOurs')} value={num.cents(read.paid.ours)} masked />
               </li>
               <li data-cell="paid-rebates" data-value={read.paid.rebates}>
-                <Row name={t('paidRebates')} sub={t('paidRebatesSub')} value={displayCents(read.paid.rebates)} masked />
+                <Row name={t('paidRebates')} sub={t('paidRebatesSub')} value={num.cents(read.paid.rebates)} masked />
               </li>
               {read.paid.others.map((o) => (
                 <li key={o.asset} data-cell="paid-other" data-asset={o.asset}>
-                  <Row size="one" name={t('paidOther', { asset: o.asset })} value={displayAmount(o.paid)} masked />
+                  <Row size="one" name={t('paidOther', { asset: o.asset })} value={num.asSent(o.paid)} masked />
                 </li>
               ))}
             </Rows>
@@ -703,8 +703,8 @@ export function PayLess({
               name={t('reach', { tier: place.next.name })}
               sub={
                 place.next.left !== null
-                  ? t('reachSub', { amount: displayCents(place.next.left), days })
-                  : t('reachFromSub', { from: displayAmount(place.next.from), days })
+                  ? t('reachSub', { amount: num.cents(place.next.left), days })
+                  : t('reachFromSub', { from: num.asSent(place.next.from), days })
               }
               trailing={saved ? <span className="app-label app-t2">{t('reachSaves', { pct: drawnPercent(saved) })}</span> : undefined}
               chevron

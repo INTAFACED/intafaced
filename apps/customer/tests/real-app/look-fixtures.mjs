@@ -20,6 +20,7 @@ import {
   spaces,
   summary,
 } from '../../src/features/money/screen/money.fixtures.mjs';
+import { valueOverTime } from '../demo-world/value-over-time.mjs';
 import { alertList, balances, hourlyCandles, markets, tickers } from '../../src/shared/wire.fixtures.mjs';
 import {
   apiKeys,
@@ -47,6 +48,20 @@ export const session = (now) => ({
   expiresAt: new Date(now + 30 * 86_400_000).toISOString(),
 });
 
+/** TEST: three positions the venue reports in the connected trading account, the ones the drawn Home shows. */
+const position = (symbol, side, size, leverage, entryPrice, markPrice, unrealisedPnl, margin) => ({
+  symbol,
+  side,
+  size,
+  entryPrice,
+  markPrice,
+  unrealisedPnl,
+  marginMode: 'cross',
+  margin,
+  leverageBps: leverage * 10_000,
+  liquidationPrice: { known: false },
+  maintenanceMargin: { known: false },
+});
 /** The product agents that open a session, each with the one task it runs. */
 const TEST_AGENT_TASKS = {
   navigator: 'navigator.plan',
@@ -105,6 +120,7 @@ export const TRPC = {
       },
     ],
   }),
+  'bank:portfolio.valueOverTime': (input) => valueOverTime(input, { now: Date.now(), end: 12481.91, move: 0.0168 }),
   'bank:spaces.list': () => spaces(),
   'bank:business.list': () => [],
   // The TEST account's money is not held at a partner, so Withdraw shows no partner holds (J-wallet-01 #3).
@@ -247,6 +263,15 @@ export const REST = {
   'orders/open': () => openOrders(),
   'orders/closed': () => closedOrders(),
   'venue/status': () => ({ enabled: false }),
+  'venue/positions': () => ({
+    venueId: 'test-venue',
+    asOf: new Date(Date.now()).toISOString(),
+    value: [
+      position('BTC-PERP', 'long', '0.15', 5, '45210', '46923', '256.95', '1356.3'),
+      position('ETH-PERP', 'short', '2', 3, '1482.1', '1449.8', '64.6', '988.07'),
+      position('SOL-PERP', 'long', '40', 10, '98.75', '96.42', '-93.2', '395'),
+    ],
+  }),
   // TEST: two of the person's agents trade a sub-account under an allowance, and their own assistant has one account.
   [`venue/own-agents/${TEST_OWN_AGENTS[0].id}/allowances`]: () => ({ allowances: [testAllowance('a', '12.4', '20')] }),
   [`venue/own-agents/${TEST_OWN_AGENTS[1].id}/allowances`]: () => ({ allowances: [testAllowance('b', '10', '10')] }),

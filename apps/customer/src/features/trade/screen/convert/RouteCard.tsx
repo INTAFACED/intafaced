@@ -1,10 +1,10 @@
 import { useMemo, useState } from 'react';
-import { Key } from '@intafaced/ui/app';
+import { Key, Coin } from '@intafaced/ui/app';
 import { useSession } from '../../../session';
 import { createToolApi } from '../../tool-api';
 import { buyCopy } from '../buy/copy';
 import { typedDecimal } from '../kit-parts';
-import { AmountEntry, CoinMark, PickRow, SheetBody, SheetFrame, SheetHead, SheetLine, SheetNotice, TradeTabs } from '../sheet-parts';
+import { AmountEntry, PickRow, SheetBody, SheetFrame, SheetHead, SheetLine, SheetNotice, TradeTabs } from '../sheet-parts';
 import { convertCopy } from './copy';
 import { useConvertRoute } from './use-pairs';
 
@@ -25,7 +25,7 @@ export function RouteCard({ from, to }: { from: string; to: string }) {
           <div className="app-box lt-field">
             <ul className="app-rows app-route">
               <li>
-                <PickRow lead={<CoinMark asset={from} />} sub={t('From')} name={from} />
+                <PickRow lead={<Coin asset={from} />} sub={t('From')} name={from} />
               </li>
             </ul>
           </div>
@@ -43,7 +43,7 @@ export function RouteCard({ from, to }: { from: string; to: string }) {
           <div className="app-box lt-field">
             <ul className="app-rows app-route">
               <li>
-                <PickRow lead={<CoinMark asset={to} />} sub={t('To')} name={to} />
+                <PickRow lead={<Coin asset={to} />} sub={t('To')} name={to} />
               </li>
             </ul>
           </div>

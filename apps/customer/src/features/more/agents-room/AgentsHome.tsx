@@ -27,7 +27,8 @@ import type { OwnAgentCatalogue } from '@intafaced/contracts/agents-own';
 import { AGENTS_OWN_CATALOGUE } from '@intafaced/contracts/agents-own-procedures';
 import { useApi, useSession } from '../../session';
 import { navigate } from '../../../app/location';
-import { displayAmount, formatAmount, parseAmount } from '../../../shared/money';
+import { num } from '../../../data/figures';
+import { formatAmount, parseAmount } from '../../../shared/money';
 import { savePreferences, usePreferences } from '../../../shared/preferences';
 import { useResource, type Resource } from '../../../shared/resource';
 import { Stamp } from '../../../shared/Stamp';
@@ -199,7 +200,7 @@ function Hero({ agents, today }: { agents: readonly FleetAgent[]; today: { actio
                   ? '••••'
                   : left.totals.length === 0
                     ? '0'
-                    : left.totals.map((total) => `${displayAmount(total.amount, 2)} ${total.asset}`).join(' + '),
+                    : left.totals.map((total) => `${num.exactPrice(total.amount)} ${total.asset}`).join(' + '),
           },
           { label: t('actionsToday'), value: today ? today.actions : '—' },
           { label: t('refusedToday'), value: today ? today.refused : '—' },
@@ -255,7 +256,7 @@ function YourAgents({ agents }: { agents: readonly FleetAgent[] }) {
   const { t } = agentsHomeCopy.useCopy();
   const builder = agentBuilderCopy.useCopy();
   const { hideBalances } = usePreferences();
-  const money = (value: string) => (hideBalances ? '••••' : displayAmount(value, 2));
+  const money = (value: string) => (hideBalances ? '••••' : num.exactPrice(value));
   const name = (agent: FleetAgent) => agent.name || builder.t('untitled');
   const trades = (agent: FleetAgent) => (typeof agent.allowance === 'string' ? null : agent.allowance);
   const without = (agent: FleetAgent, none: string) => (agent.allowance === 'unread' ? '—' : none);
@@ -335,7 +336,7 @@ function YourAgents({ agents }: { agents: readonly FleetAgent[] }) {
 function AllowanceCell({ agent: { allowance } }: { agent: FleetAgent }) {
   const { t } = agentsHomeCopy.useCopy();
   const { hideBalances } = usePreferences();
-  const money = (value: string) => (hideBalances ? '••••' : displayAmount(value, 2));
+  const money = (value: string) => (hideBalances ? '••••' : num.exactPrice(value));
   if (allowance === 'unread' || allowance === 'none')
     return <span className="app-t3">{allowance === 'unread' ? '—' : t('noAllowance')}</span>;
   return (
@@ -367,7 +368,7 @@ function YourAssistant({ onConnect }: { onConnect: () => void }) {
     return { ok: true as const, data: { account, names } };
   }, `agents-assistant:${userId}`);
   const data = read.resource.status === 'ready' ? read.resource.data : null;
-  const money = (value: string) => (hideBalances ? '••••' : displayAmount(value, 2));
+  const money = (value: string) => (hideBalances ? '••••' : num.exactPrice(value));
   if (!data)
     return (
       <Panel title={t('yourAssistant')}>
@@ -389,7 +390,7 @@ function YourAssistant({ onConnect }: { onConnect: () => void }) {
       <Figures
         items={[
           { label: t('balance'), value: total === null ? t('notOpened') : money(total) },
-          { label: t('cap'), value: displayAmount(account.cap, 2) },
+          { label: t('cap'), value: num.exactPrice(account.cap) },
           { label: t('movedIn'), value: money(formatAmount(parseAmount(account.cap) - parseAmount(account.room))) },
         ]}
       />
