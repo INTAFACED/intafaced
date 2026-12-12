@@ -49,7 +49,7 @@ vi.mock('../session/webauthn', () => ({
   },
 }));
 
-import { ApiKeyCreate } from './ApiKeyCreate';
+import { ApiKeyCreateSheet } from './ApiKeyCreate';
 import { ApiKeys } from './ApiKeys';
 import { ApiKeyDetail } from './ApiKeyDetail';
 
@@ -207,7 +207,7 @@ describe('an account that can hold no more keys', () => {
     world.queries['developerKeys.list'] = [listed(limit, used)];
     world.queries['developerKeys.scopes'] = [{ ok: true, data: { scopes: [] } }];
     world.queries['subAccounts.list'] = [{ ok: true, data: [] }];
-    await render(<ApiKeyCreate />);
+    await render(<ApiKeyCreateSheet onClose={() => {}} />);
     await settleUntil(() => buttons(/^Create key$/).length > 0);
     return [...buttons(/^Create key$/), ...buttons(/^Create with a passkey$/)];
   };
@@ -247,7 +247,7 @@ describe('an account with no passkey (#13336)', () => {
     world.queries['developerKeys.scopes'] = [{ ok: true, data: { scopes: [] } }];
     world.queries['subAccounts.list'] = [{ ok: true, data: [] }];
     world.queries['webauthn.list'] = [passkeys];
-    await render(<ApiKeyCreate />);
+    await render(<ApiKeyCreateSheet onClose={() => {}} />);
     await settleUntil(() => buttons(/^Create key$/).length > 0);
   };
   const notice =

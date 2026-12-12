@@ -1,13 +1,13 @@
-import { useMemo, useState, type FormEvent } from 'react';
+import { useMemo, useState, type FormEvent, type ReactNode } from 'react';
 import type { ApiKeyCreateOutput, ApiKeyList, ApiKeyScopeEntry } from '@intafaced/contracts/api-keys';
 import type { ApiResult } from '../../shared/api';
 import { useResource } from '../../shared/resource';
 import { Button, Checkbox, Field, Radio } from '@intafaced/ui/lit';
-import { FlowTemplate, SelectField, TextAreaField } from '@intafaced/ui/lit/templates';
+import { SelectField, TextAreaField } from '@intafaced/ui/lit/templates';
+import { Sheet as AppSheet } from '@intafaced/ui/app';
 import { useSession } from '../session';
 import { Failure, Loading } from './kit-parts';
 import { apiKeysCopy as copy, scopeWords, type ApiKeysPlainKey } from './api-keys-copy';
-import { KeySafety } from './ApiKeys';
 import type { Subaccount } from './subaccount-guards';
 import {
   capRefusal,
@@ -72,9 +72,59 @@ async function readForm(api: ReturnType<typeof useSession>['api'], signal: Abort
   };
 }
 
+function KeySafety() {
+  const { t } = copy.useCopy();
+  return (
+    <section aria-labelledby="api-key-create-safety">
+      <h3 id="api-key-create-safety">{t('safetyTitle')}</h3>
+      <ul>
+        <li>{t('safetyOnePurpose')}</li>
+        <li>{t('safetyLeast')}</li>
+        <li>{t('safetySource')}</li>
+        <li>{t('safetyIps')}</li>
+        <li>{t('safetyAgents')}</li>
+        <li>{t('safetyWithdraw')}</li>
+      </ul>
+      <p>
+        <a className="lt-link lt-link-alone" href="/developers/permissions">
+          {t('permissionsTableLink')} <span className="lt-arrow lt-arrow-go" aria-hidden="true" />
+        </a>
+      </p>
+      <p>
+        <a className="lt-link lt-link-alone" href="/developers/idempotency">
+          {t('idempotencyGuideLink')} <span className="lt-arrow lt-arrow-go" aria-hidden="true" />
+        </a>
+      </p>
+    </section>
+  );
+}
+
+function CreateFrame({ onClose, children, safety = true }: { onClose: () => void; children: ReactNode; safety?: boolean }) {
+  const { t, languageFor } = copy.useCopy();
+  return (
+    <AppSheet title={t('formTitle')} test={false} onClose={onClose}>
+      <div className="lt-stack" lang={languageFor('formTitle')} data-testid="api-keys__create">
+        <p className="app-label app-t2">{t('formIntro')}</p>
+        {children}
+        {safety && <KeySafety />}
+      </div>
+    </AppSheet>
+  );
+}
+
 const plainText = (text: string) => new Blob([text], { type: 'text/plain' });
 
-export function ShownOnce({ made, onDone }: { made: ApiKeyCreateOutput & { key: string }; onDone: () => void }) {
+export function ShownOnce({
+  made,
+  onDone,
+  nested = false,
+}: {
+  made: ApiKeyCreateOutput & { key: string };
+  onDone: () => void;
+  nested?: boolean;
+}) {
+  const Title = nested ? 'h3' : 'h2';
+  const Sub = nested ? 'h4' : 'h3';
   const { t } = copy.useCopy();
   const [stored, setStored] = useState(false);
   const [copied, setCopied] = useState<'yes' | 'failed' | null>(null);
@@ -82,7 +132,7 @@ export function ShownOnce({ made, onDone }: { made: ApiKeyCreateOutput & { key: 
   const [href] = useObjectUrls(file, plainText);
   return (
     <section className="lt-stack" data-testid="security__card" aria-labelledby="api-key-secret">
-      <h2 id="api-key-secret">{t('createdTitle')}</h2>
+      <Title id="api-key-secret">{t('createdTitle')}</Title>
       <p role="alert">{t('createdOnce')}</p>
       <p>
         <bdi lang="und">{made.record.name}</bdi> · <code lang="und">{made.record.prefix}</code>
@@ -92,7 +142,7 @@ export function ShownOnce({ made, onDone }: { made: ApiKeyCreateOutput & { key: 
       </output>
       {made.signingSecret && (
         <>
-          <h3 id="api-key-signing-secret">{t('signingTitle')}</h3>
+          <Sub id="api-key-signing-secret">{t('signingTitle')}</Sub>
           <p>{t('signingOnce')}</p>
           <output data-testid="api-keys__signing-secret" className="lt-mono" aria-labelledby="api-key-signing-secret">
             <code lang="und">{made.signingSecret}</code>
@@ -135,8 +185,8 @@ export function ShownOnce({ made, onDone }: { made: ApiKeyCreateOutput & { key: 
   );
 }
 
-export function ApiKeyCreate() {
-  const { t, languageFor } = copy.useCopy();
+export function ApiKeyCreateSheet({ onClose }: { onClose: () => void }) {
+  const { t } = copy.useCopy();
   const { api, userId } = useSession();
   const { resource, reload } = useResource((signal) => readForm(api, signal), `developer-key-form:${userId}`);
   const [preset, setPreset] = useState<Preset>('custom');
@@ -149,50 +199,23 @@ export function ApiKeyCreate() {
   const [made, setMade] = useState<(ApiKeyCreateOutput & { key: string }) | null>(null);
   const mounted = useMounted();
 
-  const back = (
-    <a className="lt-link lt-link-alone" href="/uc/safe/api-keys">
-      <span className="lt-arrow lt-arrow-back" aria-hidden="true" /> {t('backToKeys')}
-    </a>
-  );
-  const safety = <KeySafety />;
-
   if (resource.status === 'loading')
     return (
-      <div lang={languageFor('formTitle')}>
-        <FlowTemplate
-          title={t('formTitle')}
-          description={t('formIntro')}
-          roomAction={back}
-          state={{ kind: 'ready' }}
-          step={<Loading label={t('scopesLoading')} />}
-          summary={safety}
-        />
-      </div>
+      <CreateFrame onClose={onClose}>
+        <Loading label={t('scopesLoading')} />
+      </CreateFrame>
     );
   if (resource.status === 'failed')
     return (
-      <div lang={languageFor('formTitle')}>
-        <FlowTemplate
-          title={t('formTitle')}
-          description={t('formIntro')}
-          roomAction={back}
-          state={{ kind: 'ready' }}
-          step={<Failure result={resource.failure} retry={reload} />}
-          summary={safety}
-        />
-      </div>
+      <CreateFrame onClose={onClose}>
+        <Failure result={resource.failure} retry={reload} />
+      </CreateFrame>
     );
   if (made)
     return (
-      <div lang={languageFor('formTitle')}>
-        <FlowTemplate
-          title={t('formTitle')}
-          description={t('formIntro')}
-          roomAction={back}
-          state={{ kind: 'ready' }}
-          step={<ShownOnce made={made} onDone={() => leaveTo('/uc/safe/api-keys')} />}
-        />
-      </div>
+      <CreateFrame onClose={() => leaveTo('/uc/safe/api-keys')} safety={false}>
+        <ShownOnce nested made={made} onDone={() => leaveTo('/uc/safe/api-keys')} />
+      </CreateFrame>
     );
 
   const { keys, cap, scopes, subaccounts, passkey } = resource.data;
@@ -250,139 +273,122 @@ export function ApiKeyCreate() {
 
   const summary = PRESET_SUMMARY[preset];
   return (
-    <div lang={languageFor('formTitle')}>
-      <FlowTemplate
-        title={t('formTitle')}
-        description={t('formIntro')}
-        roomAction={back}
-        state={{ kind: 'ready' }}
-        step={
-          <form
-            className="lt-stack"
-            data-testid="security__card"
-            noValidate
-            onSubmit={(event: FormEvent<HTMLFormElement>) => {
-              event.preventDefault();
-              void submit(event.currentTarget, 'code');
-            }}
-          >
-            {capped && (
-              <p id={cappedBy} role="status">
-                {t(capped)}
-              </p>
-            )}
-            {passkey === false && (
-              <p role="status" data-testid="api-keys__needs-passkey">
-                {t('needsPasskey')}{' '}
-                <a className="lt-link" href="/uc/safe">
-                  {t('needsPasskeyLink')}
-                </a>
-              </p>
-            )}
-            <Field label={t('name')} hint={t('nameHint')} name="name" autoComplete="off" maxLength={64} />
-            <SelectField
-              label={t('subaccount')}
-              name="accountId"
-              value={accountId}
-              onChange={setAccountId}
-              disabled={subaccounts === null}
-              required={orgId !== ''}
-              hint={t(subaccounts === null ? 'subaccountUnread' : orgId ? 'subaccountOrgHint' : 'subaccountHint')}
-              options={[
-                { value: '', label: t(orgId ? 'subaccountChoose' : 'subaccountNone'), disabled: orgId !== '' },
-                ...(subaccounts ?? []).map((row) => ({ value: row.id, label: row.nickname ?? row.label })),
-              ]}
-            />
-            <div className="lt-stack-tight">
-              <Checkbox name="agent" aria-describedby="api-key-agent-hint">
-                {t('agentKey')}
-              </Checkbox>
-              <small id="api-key-agent-hint" className="lt-hint">
-                {t('agentKeyHint')}
-              </small>
-            </div>
-            <fieldset className="lt-stack">
-              <legend>{t('permissions')}</legend>
-              <div className="lt-toolbar" role="radiogroup" aria-label={t('permissions')}>
-                {PRESETS.map((choice) => (
-                  <Radio key={choice} name="preset" checked={preset === choice} onSelect={() => choose(choice)}>
-                    {t(PRESET_LABEL[choice])}
-                  </Radio>
-                ))}
-              </div>
-              <p className="lt-hint" role="status">
-                {t(summary)} {ticked.length === 0 ? t('noScopes') : ''}
-              </p>
+    <CreateFrame onClose={onClose}>
+      <form
+        className="lt-stack"
+        data-testid="security__card"
+        noValidate
+        onSubmit={(event: FormEvent<HTMLFormElement>) => {
+          event.preventDefault();
+          void submit(event.currentTarget, 'code');
+        }}
+      >
+        {capped && (
+          <p id={cappedBy} role="status">
+            {t(capped)}
+          </p>
+        )}
+        {passkey === false && (
+          <p role="status" data-testid="api-keys__needs-passkey">
+            {t('needsPasskey')}{' '}
+            <a className="lt-link" href="/uc/safe">
+              {t('needsPasskeyLink')}
+            </a>
+          </p>
+        )}
+        <Field label={t('name')} hint={t('nameHint')} name="name" autoComplete="off" maxLength={64} />
+        <SelectField
+          label={t('subaccount')}
+          name="accountId"
+          value={accountId}
+          onChange={setAccountId}
+          disabled={subaccounts === null}
+          required={orgId !== ''}
+          hint={t(subaccounts === null ? 'subaccountUnread' : orgId ? 'subaccountOrgHint' : 'subaccountHint')}
+          options={[
+            { value: '', label: t(orgId ? 'subaccountChoose' : 'subaccountNone'), disabled: orgId !== '' },
+            ...(subaccounts ?? []).map((row) => ({ value: row.id, label: row.nickname ?? row.label })),
+          ]}
+        />
+        <div className="lt-stack-tight">
+          <Checkbox name="agent" aria-describedby="api-key-agent-hint">
+            {t('agentKey')}
+          </Checkbox>
+          <small id="api-key-agent-hint" className="lt-hint">
+            {t('agentKeyHint')}
+          </small>
+        </div>
+        <fieldset className="lt-stack">
+          <legend>{t('permissions')}</legend>
+          <div className="lt-toolbar" role="radiogroup" aria-label={t('permissions')}>
+            {PRESETS.map((choice) => (
+              <Radio key={choice} name="preset" checked={preset === choice} onSelect={() => choose(choice)}>
+                {t(PRESET_LABEL[choice])}
+              </Radio>
+            ))}
+          </div>
+          <p className="lt-hint" role="status">
+            {t(summary)} {ticked.length === 0 ? t('noScopes') : ''}
+          </p>
+          <ul className="lt-list">
+            {offered.map((entry) => (
+              <li key={entry.scope}>
+                <Checkbox
+                  name="scope"
+                  value={entry.scope}
+                  checked={ticked.includes(entry.scope)}
+                  onCheckedChange={(on) => {
+                    setPreset('custom');
+                    setTicked((current) => (on ? [...current, entry.scope] : current.filter((scope) => scope !== entry.scope)));
+                  }}
+                >
+                  {scopeWords(t, entry.scope)}{' '}
+                  <code lang="und" className="lt-hint">
+                    {entry.scope}
+                  </code>{' '}
+                  <span className="lt-hint">{t(entry.access === 'read' ? 'accessRead' : 'accessWrite')}</span>
+                </Checkbox>
+              </li>
+            ))}
+          </ul>
+          {blocked.length > 0 && (
+            <div className="lt-stack-tight" data-testid="api-keys__blocked">
+              <h4>{t('blockedTitle')}</h4>
               <ul className="lt-list">
-                {offered.map((entry) => (
-                  <li key={entry.scope}>
-                    <Checkbox
-                      name="scope"
-                      value={entry.scope}
-                      checked={ticked.includes(entry.scope)}
-                      onCheckedChange={(on) => {
-                        setPreset('custom');
-                        setTicked((current) => (on ? [...current, entry.scope] : current.filter((scope) => scope !== entry.scope)));
-                      }}
-                    >
-                      {scopeWords(t, entry.scope)}{' '}
-                      <code lang="und" className="lt-hint">
-                        {entry.scope}
-                      </code>{' '}
-                      <span className="lt-hint">{t(entry.access === 'read' ? 'accessRead' : 'accessWrite')}</span>
-                    </Checkbox>
+                {blocked.map((entry) => (
+                  <li key={entry.scope} className="lt-muted">
+                    {scopeWords(t, entry.scope)} — {t(`blocked_${entry.blockedBy ?? 'interactive_only'}`)}
                   </li>
                 ))}
               </ul>
-              {blocked.length > 0 && (
-                <div className="lt-stack-tight" data-testid="api-keys__blocked">
-                  <h3>{t('blockedTitle')}</h3>
-                  <ul className="lt-list">
-                    {blocked.map((entry) => (
-                      <li key={entry.scope} className="lt-muted">
-                        {scopeWords(t, entry.scope)} — {t(`blocked_${entry.blockedBy ?? 'interactive_only'}`)}
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-              )}
-            </fieldset>
-            <TextAreaField
-              label={t('ips')}
-              name="ips"
-              rows={3}
-              spellCheck={false}
-              value={ipsText}
-              onChange={setIpsText}
-              hint={t('ipsHint')}
-            />
-            <Field label={t('ends')} hint={t('endsHint')} name="ends" type="date" />
-            <fieldset className="lt-stack">
-              <legend>{t('confirmTitle')}</legend>
-              <Field label={t('otp')} name="otp" inputMode="numeric" autoComplete="one-time-code" maxLength={6} />
-            </fieldset>
-            {refusal && <p role="alert">{t(refusal)}</p>}
-            {failure && <Failure result={failure} />}
-            <div className="lt-actions">
-              <Button tone="primary" type="submit" disabled={busy || capped !== null} aria-describedby={cappedBy}>
-                {busy ? t('working') : t('submit')}
-              </Button>
-              <Button
-                tone="secondary"
-                disabled={busy || capped !== null}
-                aria-describedby={cappedBy}
-                onClick={(event) => {
-                  const form = event.currentTarget.form;
-                  if (form) void submit(form, 'passkey');
-                }}
-              >
-                {t('submitPasskey')}
-              </Button>
             </div>
-          </form>
-        }
-        summary={safety}
-      />
-    </div>
+          )}
+        </fieldset>
+        <TextAreaField label={t('ips')} name="ips" rows={3} spellCheck={false} value={ipsText} onChange={setIpsText} hint={t('ipsHint')} />
+        <Field label={t('ends')} hint={t('endsHint')} name="ends" type="date" />
+        <fieldset className="lt-stack">
+          <legend>{t('confirmTitle')}</legend>
+          <Field label={t('otp')} name="otp" inputMode="numeric" autoComplete="one-time-code" maxLength={6} />
+        </fieldset>
+        {refusal && <p role="alert">{t(refusal)}</p>}
+        {failure && <Failure result={failure} />}
+        <div className="lt-actions">
+          <Button tone="primary" type="submit" disabled={busy || capped !== null} aria-describedby={cappedBy}>
+            {busy ? t('working') : t('submit')}
+          </Button>
+          <Button
+            tone="secondary"
+            disabled={busy || capped !== null}
+            aria-describedby={cappedBy}
+            onClick={(event) => {
+              const form = event.currentTarget.form;
+              if (form) void submit(form, 'passkey');
+            }}
+          >
+            {t('submitPasskey')}
+          </Button>
+        </div>
+      </form>
+    </CreateFrame>
   );
 }

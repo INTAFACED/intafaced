@@ -19,7 +19,7 @@ const api = {
 vi.mock('../session/session', () => ({ useSession: () => ({ userId: '12345678-1234-4234-8234-123456789abc', api }) }));
 vi.mock('../session/webauthn', () => ({ requestPasskeyAssertion: () => Promise.resolve({ ok: false, reason: 'cancelled' }) }));
 
-import { ApiKeyCreate } from './ApiKeyCreate';
+import { ApiKeyCreateSheet } from './ApiKeyCreate';
 import { ApiKeys } from './ApiKeys';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -100,7 +100,7 @@ describe('Create a key is offered only while the account can hold another key (#
         }
         unmount();
 
-        const form = await render(<ApiKeyCreate />, (h) => buttons(h, /^Create key$/).length > 0);
+        const form = await render(<ApiKeyCreateSheet onClose={() => {}} />, (h) => buttons(h, /^Create key$/).length > 0);
         const submits = [...buttons(form, /^Create key$/), ...buttons(form, /^Create with a passkey$/)];
         expect(submits.length).toBeGreaterThan(0);
         for (const submit of submits) {
