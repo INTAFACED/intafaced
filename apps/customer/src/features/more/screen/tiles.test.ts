@@ -50,7 +50,7 @@ describe('More tiles (UI-SPEC 5.11, IA-SPEC 1.4)', () => {
         'journal',
         'risk',
       ],
-      ['learn', 'academy', 'agents', 'quant', 'blueprint'],
+      ['academy', 'agents', 'quant', 'blueprint'],
       ['market', 'launch', 'token', 'mining'],
       ['bank', 'spaces', 'merchant', 'p2p'],
       ['promotions', 'campaigns'],
@@ -67,7 +67,6 @@ describe('More tiles (UI-SPEC 5.11, IA-SPEC 1.4)', () => {
       merchant: '/pay/merchant',
       p2p: '/p2p',
       academy: '/academy',
-      learn: '/learn',
       overview: '/account/investing',
       agents: '/agents',
       quant: '/quant',
@@ -110,7 +109,7 @@ describe('More tiles (UI-SPEC 5.11, IA-SPEC 1.4)', () => {
     const reachable = (path: string): boolean => {
       if (linked.includes(path) || linked.some((room) => path.startsWith(`${room}/`))) return true;
       const room = rooms.find((candidate) => candidate.path === path);
-      return room?.alias ? reachable(room.alias) : room?.hidden === true;
+      return room?.alias ? reachable(room.alias.split('?')[0] ?? room.alias) : room?.hidden === true;
     };
     for (const feature of features) {
       expect(feature.status, `${feature.id} is hidden, so More leaves it out`).not.toBe('hidden');
