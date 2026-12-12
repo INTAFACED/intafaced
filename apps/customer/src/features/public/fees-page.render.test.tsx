@@ -55,6 +55,7 @@ describe('/fees', () => {
     expect(html).not.toMatch(/\d\.\d\d%/);
   });
 
+  // Catches: /fees falling back to the old kit's tables; the journeys read its words and data attributes, which both looks carry, not the app scope.
   it('#15111: is drawn in the app design system, each pair group a panel and no old-kit table', () => {
     const html = renderToString(<FeesView load={ready(schedule)} venue={<p>VENUE</p>} />);
     expect(html).toContain('data-system="app"');
