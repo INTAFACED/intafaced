@@ -17,6 +17,7 @@ import {
   toUnits,
 } from './stack.mjs';
 import { signIn, signUp, verify } from './desk.mjs';
+import { pageRow, search } from './header-search.mjs';
 import { addAuthenticator, nextCode } from './identity-factors.mjs';
 import { fundAtPartner, holdAtPartner, partnerBookAccounts, partnerBookMoves, partnerMainBalance, withPartner } from './partner.mjs';
 
@@ -322,10 +323,10 @@ test(`${J} #1 opens Pay from the navigation or a deep link and lands on Send, wi
   expect(run.read().before).toEqual({ sender: await book(sender), recipient: await book(recipient) });
   expect({ sender: await ledgerUsdt(sender), recipient: await ledgerUsdt(recipient) }).toEqual({ sender: '0', recipient: '0' });
 
-  // From the navigation.
+  // From the navigation: Pay has no door in the bar, so it is found by its name in the bar's search.
   await signIn(page, sender);
   await page.goto('/');
-  await page.getByRole('link', { name: 'Pay', exact: true }).first().click();
+  await pageRow(await search(page, 'Pay'), { title: 'Pay', door: 'Pay' }).click();
   await onSend(page);
   // The other personal rooms are listed in the room itself: the card's tabs, then a list of links to the rest.
   for (const name of TABS) await expect(page.getByRole('tab', { name, exact: true })).toBeVisible();

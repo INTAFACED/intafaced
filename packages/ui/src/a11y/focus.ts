@@ -14,6 +14,7 @@ export function obscuredInsets(bars: Iterable<Bar>): { top: number; bottom: numb
   const edges = { top: { reach: 0, stacked: 0 }, bottom: { reach: 0, stacked: 0 } };
   for (const bar of bars) {
     if (bar.edge !== 'top' && bar.edge !== 'bottom') continue;
+    if (size(bar.height) === 0) continue;
     const at = edges[bar.edge];
     if (bar.reach === undefined) at.stacked += size(bar.height);
     else at.reach = Math.max(at.reach, size(bar.reach));
@@ -89,6 +90,7 @@ export function trackObscuringBars(root: HTMLElement = document.documentElement)
     const el = event.target;
     if (!(el instanceof Element) || bars.length === 0 || el.closest(`[${OBSCURES_ATTRIBUTE}]`)) return;
     if (!focusIsVisible(el)) return;
+    if (el.getAttribute('tabindex') === '-1') return;
     let topEdge = 0;
     let bottomEdge = window.innerHeight;
     for (const bar of bars) {

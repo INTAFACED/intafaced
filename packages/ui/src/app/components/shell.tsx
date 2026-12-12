@@ -1,10 +1,12 @@
 import { useState, type KeyboardEvent, type ReactNode } from 'react';
 import { Icon, type IconName } from './icon.js';
 import { Key } from './key.js';
+import { PhoneTitle } from './layout.js';
 
 export type AppTab = 'home' | 'trade' | 'money' | 'account';
 export type ShellLinks = Record<AppTab, string>;
 export type PaletteItem = { id: string; name: string; sub?: string; href: string };
+export type GuestLinks = { desk: string; signIn: string; signUp?: string };
 
 const TABS: readonly { id: AppTab; label: string; icon: IconName }[] = [
   { id: 'home', label: 'Home', icon: 'home' },
@@ -55,100 +57,196 @@ export function Palette({ items, onClose }: { items: readonly PaletteItem[]; onC
   );
 }
 
+export function TabBar({ tab, links, label = 'Main' }: { tab?: AppTab; links: ShellLinks; label?: string }) {
+  return (
+    <nav data-system="app" className="app-tabbar" aria-label={label} data-layer="nav" data-obscures="bottom">
+      {TABS.map((t) => (
+        <a key={t.id} href={links[t.id]} aria-current={t.id === tab ? 'page' : undefined}>
+          <Icon name={t.icon} />
+          {t.label}
+        </a>
+      ))}
+    </nav>
+  );
+}
+
 export function Shell({
   tab,
-  title,
+  title: ownTitle,
+  back,
+  brand,
   links,
-  palette,
-  initials,
+  palette = [],
+  initials = '',
   news = 0,
   sheetOpen = false,
   sheet,
+  search,
+  phoneSearch = search,
+  bell,
+  phoneBell = bell,
+  account,
+  phoneAccount = account,
+  guest,
+  labels = {},
+  testBar = true,
+  bare = false,
+  host = false,
   children,
 }: {
-  tab: AppTab;
+  tab?: AppTab;
   title?: string;
+  back?: { href: string; label: string };
+  brand?: ReactNode;
   links: ShellLinks;
-  palette: readonly PaletteItem[];
-  initials: string;
+  palette?: readonly PaletteItem[];
+  initials?: string;
   news?: number;
   sheetOpen?: boolean;
   sheet?: ReactNode;
+  search?: ReactNode;
+  phoneSearch?: ReactNode;
+  bell?: ReactNode;
+  phoneBell?: ReactNode;
+  account?: ReactNode;
+  phoneAccount?: ReactNode;
+  guest?: GuestLinks;
+  labels?: { nav?: string; tabs?: string; signIn?: string; signUp?: string; desk?: string };
+  testBar?: boolean;
+  bare?: boolean;
+  host?: boolean;
   children: ReactNode;
 }) {
   const [searching, setSearching] = useState(false);
+  const [roomTitle, setRoomTitle] = useState<ReactNode>();
+  const title = ownTitle ?? roomTitle;
+  const ownSearch = search !== undefined || phoneSearch !== undefined;
   const onKey = (e: KeyboardEvent<HTMLDivElement>) => {
+    if (ownSearch) return;
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
       e.preventDefault();
       setSearching((s) => !s);
     }
     if (e.key === 'Escape') setSearching(false);
   };
-  const bell = (
+  const ownBell = (
     <button type="button" className="app-iconkey" aria-label={news ? `Notifications, ${news} new` : 'Notifications'}>
       <Icon name="bell" />
       {news > 0 && <span className="app-iconkey__news" aria-hidden="true" />}
     </button>
   );
-  return (
-    <div data-system="app" className={sheetOpen ? 'app-shell app-shell--sheet-open' : 'app-shell'} onKeyDown={onKey} tabIndex={-1}>
-      <TestBar />
-      <header className="app-topbar-l">
-        <a className="app-topbar-l__brand" href={links.home} aria-label="INTAFACED, Home">
-          INTAFACED
+  const ownAvatar = (
+    <a className="app-avatar" href={links.account} aria-label="Account">
+      {initials}
+    </a>
+  );
+  const bellKey = bell !== undefined ? bell : ownBell;
+  const phoneBellKey = phoneBell !== undefined ? phoneBell : ownBell;
+  const avatar = account !== undefined ? account : ownAvatar;
+  const phoneAvatar = phoneAccount !== undefined ? phoneAccount : ownAvatar;
+  const guestKeys = (phone: boolean) =>
+    guest && (
+      <>
+        <a className="app-topbar__link" href={guest.signIn}>
+          {labels.signIn ?? 'Sign in'}
         </a>
-        <nav aria-label="App">
-          {TABS.filter((t) => t.id !== 'trade').map((t) => (
-            <a key={t.id} href={links[t.id]} aria-current={t.id === tab ? 'page' : undefined}>
-              {t.label}
-            </a>
-          ))}
-        </nav>
-        <span className="app-topbar-l__space" />
-        <button type="button" className="app-search" onClick={() => setSearching(true)}>
-          <Icon name="search" small />
-          Search markets and screens
-          <kbd>Ctrl K</kbd>
-        </button>
-        {bell}
-        <Key variant="lime" href={links.trade}>
-          <Icon name="trade" small />
-          Trade
-        </Key>
-        <a className="app-avatar" href={links.account} aria-label="Account">
-          {initials}
-        </a>
-      </header>
-      <header className="app-topbar-p">
-        <a className="app-avatar" href={links.account} aria-label="Account">
-          {initials}
-        </a>
-        {title ? (
-          <h1 className="app-title">{title}</h1>
-        ) : (
-          <button type="button" className="app-search" onClick={() => setSearching(true)}>
-            <Icon name="search" small />
-            Search
-          </button>
-        )}
-        {title && (
-          <button type="button" className="app-iconkey" aria-label="Search" onClick={() => setSearching(true)}>
-            <Icon name="search" />
-          </button>
-        )}
-        {bell}
-      </header>
-      <main className="app-main">{children}</main>
-      <nav className="app-tabbar" aria-label="Main">
-        {TABS.map((t) => (
-          <a key={t.id} href={links[t.id]} aria-current={t.id === tab ? 'page' : undefined}>
-            <Icon name={t.icon} />
-            {t.label}
+        {guest.signUp !== undefined && (
+          <a className="app-topbar__link" href={guest.signUp}>
+            {labels.signUp ?? 'Sign up'}
           </a>
-        ))}
-      </nav>
+        )}
+        <Key variant="lime" href={guest.desk}>
+          <Icon name="trade" small />
+          <span className={phone ? 'app-key__name--phone' : undefined}>{labels.desk ?? 'Open the desk'}</span>
+        </Key>
+      </>
+    );
+  return (
+    <div
+      data-system="app"
+      className={bare ? 'app-bare' : sheetOpen ? 'app-shell app-shell--sheet-open' : 'app-shell'}
+      onKeyDown={onKey}
+      tabIndex={-1}
+    >
+      {!bare && testBar && <TestBar />}
+      {!bare && (
+        <header className="app-topbar-l">
+          {brand ?? (
+            <a className="app-topbar-l__brand" href={guest ? guest.desk : links.home} aria-label={guest ? 'INTAFACED' : 'INTAFACED, Home'}>
+              INTAFACED
+            </a>
+          )}
+          {!guest && (
+            <nav aria-label={labels.nav ?? 'App'}>
+              {TABS.filter((t) => t.id !== 'trade').map((t) => (
+                <a key={t.id} href={links[t.id]} aria-current={t.id === tab ? 'page' : undefined}>
+                  {t.label}
+                </a>
+              ))}
+            </nav>
+          )}
+          <span className="app-topbar-l__space" />
+          {search !== undefined ? (
+            search
+          ) : (
+            <button type="button" className="app-search" onClick={() => setSearching(true)}>
+              <Icon name="search" small />
+              Search markets and screens
+              <kbd>Ctrl K</kbd>
+            </button>
+          )}
+          {guest ? (
+            guestKeys(false)
+          ) : (
+            <>
+              {bellKey}
+              <Key variant="lime" href={links.trade}>
+                <Icon name="trade" small />
+                Trade
+              </Key>
+              {avatar}
+            </>
+          )}
+        </header>
+      )}
+      {!bare && (
+        <header className="app-topbar-p">
+          {guest ? (
+            (brand ?? (
+              <a className="app-topbar-l__brand" href={guest.desk} aria-label="INTAFACED">
+                INTAFACED
+              </a>
+            ))
+          ) : title && back ? (
+            <a className="app-iconkey" href={back.href} aria-label={back.label}>
+              <Icon name="back" />
+            </a>
+          ) : (
+            phoneAvatar
+          )}
+          {title && <h1 className="app-title">{title}</h1>}
+          {phoneSearch !== undefined ? (
+            phoneSearch
+          ) : title ? null : (
+            <button type="button" className="app-search" onClick={() => setSearching(true)}>
+              <Icon name="search" small />
+              Search
+            </button>
+          )}
+          {title && !ownSearch && (
+            <button type="button" className="app-iconkey" aria-label="Search" onClick={() => setSearching(true)}>
+              <Icon name="search" />
+            </button>
+          )}
+          {guest ? guestKeys(true) : phoneBellKey}
+        </header>
+      )}
+      <main id="main" tabIndex={-1} className={bare ? undefined : host ? 'app-main app-main--host' : 'app-main'}>
+        <PhoneTitle value={setRoomTitle}>{children}</PhoneTitle>
+      </main>
+      {!guest && <TabBar tab={tab} links={links} label={labels.tabs} />}
       {sheet}
-      {searching && <Palette items={palette} onClose={() => setSearching(false)} />}
+      {searching && !ownSearch && <Palette items={palette} onClose={() => setSearching(false)} />}
     </div>
   );
 }

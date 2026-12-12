@@ -261,7 +261,7 @@ test(`${J} #1 the count stops at the owner's cap, is read again on a page change
   // A page change inside the app (no reload: the marker survives), well inside the poll's 50 to 60 seconds.
   await page.evaluate(() => (window.__sameDocument = true));
   const here = new URL(page.url()).pathname;
-  const tab = page.locator(`a[data-testid="tb-tab"]:not([href="${here}"])`).first();
+  const tab = page.getByRole('navigation', { name: 'Main navigation', exact: true }).locator(`a:not([href="${here}"])`).first();
   const target = new URL(await tab.getAttribute('href'), page.url()).pathname;
   await tab.click();
   await expect(page).toHaveURL((url) => url.pathname === target);

@@ -1103,9 +1103,13 @@
   gap: 0.285714286rem;
   min-inline-size: 0;
 }
+/* On a narrow foot the group gives up its room and the star runs on over the auto-scale lock's empty start: it stands on
+   top and is 28 wide, so each of the two keeps a whole 24px target and neither moves. */
 .chart-footer > .interval-favourites > .interval-btn {
+  position: relative;
+  z-index: 1;
   justify-content: center;
-  inline-size: 2.285714286rem;
+  inline-size: 2rem;
 }
 .pdc-date {
   display: grid;
