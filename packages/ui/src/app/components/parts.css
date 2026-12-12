@@ -175,13 +175,6 @@
   inset-inline: var(--app-margin-phone);
   z-index: 1;
 }
-.app-topbar-l .app-topbar-l__brand {
-  margin-inline-end: var(--app-sp-2);
-}
-.app-topbar-l__brand svg {
-  inline-size: auto;
-  block-size: var(--app-ic-s);
-}
 .app-topbar-l {
   display: none;
 }

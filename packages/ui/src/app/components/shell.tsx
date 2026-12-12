@@ -74,7 +74,7 @@ export function Shell({
   tab,
   title: ownTitle,
   back,
-  brand = 'INTAFACED',
+  brand,
   links,
   palette = [],
   initials = '',
@@ -171,9 +171,11 @@ export function Shell({
       {!bare && testBar && <TestBar />}
       {!bare && (
         <header className="app-topbar-l">
-          <a className="app-topbar-l__brand" href={guest ? guest.desk : links.home} aria-label={guest ? 'INTAFACED' : 'INTAFACED, Home'}>
-            {brand}
-          </a>
+          {brand ?? (
+            <a className="app-topbar-l__brand" href={guest ? guest.desk : links.home} aria-label={guest ? 'INTAFACED' : 'INTAFACED, Home'}>
+              INTAFACED
+            </a>
+          )}
           {!guest && (
             <nav aria-label={labels.nav ?? 'App'}>
               {TABS.filter((t) => t.id !== 'trade').map((t) => (
@@ -210,9 +212,11 @@ export function Shell({
       {!bare && (
         <header className="app-topbar-p">
           {guest ? (
-            <a className="app-topbar-l__brand" href={guest.desk} aria-label="INTAFACED">
-              {brand}
-            </a>
+            (brand ?? (
+              <a className="app-topbar-l__brand" href={guest.desk} aria-label="INTAFACED">
+                INTAFACED
+              </a>
+            ))
           ) : title && back ? (
             <a className="app-iconkey" href={back.href} aria-label={back.label}>
               <Icon name="back" />

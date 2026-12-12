@@ -794,6 +794,20 @@
   }
 }
 
+/* The app's brand in the app system's bars, the lockup 16 pixels tall. */
+:root .app-topbar-l .tb-brand {
+  block-size: var(--app-brand-h);
+  padding-inline-end: var(--app-sp-4);
+  margin-inline-end: var(--app-sp-2);
+}
+:root .app-topbar-p .tb-brand {
+  flex: 1;
+}
+:root :is(.app-topbar-l, .app-topbar-p) .tb-brand svg {
+  inline-size: auto;
+  block-size: var(--app-ic-s);
+}
+
 /* The app's search in the app system's bars: the kit's field, which gives up width before a key leaves the bar. */
 :root .app-topbar-l .tb-search {
   flex: 0 1 auto;

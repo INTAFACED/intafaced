@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from 'react';
-import { BrandLockup, HideBalancesProvider, ToastProvider, TooltipProvider } from '@intafaced/ui/lit';
+import { BrandBar, HideBalancesProvider, ToastProvider, TooltipProvider } from '@intafaced/ui/lit';
 import { Shell as AppShell } from '@intafaced/ui/app';
 import '@intafaced/ui/app/app.css';
 import '@intafaced/ui/app/parts.css';
@@ -71,6 +71,7 @@ export function Shell({ door, path, children }: { door?: Door; path: string; chi
     </>
   );
   const signIn = `/login?redirect=${encodeURIComponent(safeReturnTo(currentReturnLocation()))}`;
+  const guest = session || restoring ? undefined : { desk: DESK_PATH, signIn, signUp: '/register' };
   return (
     <HideBalancesProvider hidden={hideBalances}>
       <TooltipProvider>
@@ -94,7 +95,11 @@ export function Shell({ door, path, children }: { door?: Door; path: string; chi
               <AppShell
                 tab={slots ? 'trade' : tab}
                 back={back}
-                brand={<BrandLockup size={24} title="" />}
+                brand={
+                  <a className="tb-brand" href={guest ? guest.desk : APP_LINKS.home} aria-label={guest ? 'INTAFACED' : t('Go to Home')}>
+                    <BrandBar />
+                  </a>
+                }
                 links={APP_LINKS}
                 bare={Boolean(slots)}
                 host
@@ -105,7 +110,7 @@ export function Shell({ door, path, children }: { door?: Door; path: string; chi
                 phoneBell={session && !wide ? <BellPopover path={path} /> : null}
                 account={session && wide ? <AccountButton avatar onSignOut={signOut} /> : null}
                 phoneAccount={session && !wide ? <AccountButton avatar onSignOut={signOut} /> : null}
-                guest={session || restoring ? undefined : { desk: DESK_PATH, signIn, signUp: '/register' }}
+                guest={guest}
                 labels={{
                   nav: t('Main navigation'),
                   tabs: t('Main'),
