@@ -2,7 +2,7 @@ import { Coin, Door, EmptyPreview, Fail, Note, Row, Rows, Skel } from '@intaface
 import { HIDDEN_MASK } from '@intafaced/ui/lit';
 import type { VenueOrder, VenuePosition } from '@intafaced/contracts/trade-venue-door';
 import { useSession } from '../../session';
-import { venueApi } from '../../trade';
+import { orderPrice, venueApi } from '../../trade';
 import { authoredRefusal, type ApiResult } from '../../../shared/api';
 import { useResource, type Resource } from '../../../shared/resource';
 import { commandCopy } from './command-copy';
@@ -105,7 +105,7 @@ export function OpenPositions({ hidden }: { hidden: boolean }) {
                   order.side === 'buy' ? 'Order buy {amount} at {price}' : 'Order sell {amount} at {price}',
                   {
                     amount: hidden ? HIDDEN_MASK : num.exact(order.remaining),
-                    price: hidden ? HIDDEN_MASK : `$${num.exactPrice(order.price)}`,
+                    price: hidden ? HIDDEN_MASK : `$${num.exactPrice(orderPrice(order))}`,
                   },
                 )}`}
                 note={t('Order open')}

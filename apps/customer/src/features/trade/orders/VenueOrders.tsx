@@ -26,6 +26,7 @@ import {
   TestMark,
   VENUE_POLL_MS,
   heldKeys,
+  orderPrice,
   useVenueActions,
   useVenueApi,
   word,
@@ -270,7 +271,7 @@ function VenueOpenOrders({ ctx }: { ctx: VenueRoomContext }) {
                     <td>{o.symbol}</td>
                     <td>{word(v, 'side', o.side)}</td>
                     <td>{word(v, 'type', o.type)}</td>
-                    <td className="lt-num">{displayAmount(o.price)}</td>
+                    <td className="lt-num">{displayAmount(orderPrice(o))}</td>
                     <td className="lt-num">{displayAmount(o.amount)}</td>
                     <td className="lt-num">{displayAmount(o.filled)}</td>
                     <td className="lt-num">{`${displayAmount(o.locked)} ${o.lockedAsset}`}</td>
@@ -477,7 +478,7 @@ function VenueHistory({ path, ctx }: { path: string; ctx: VenueRoomContext }) {
                     <td>{o.symbol}</td>
                     <td>{word(v, 'side', o.side)}</td>
                     <td>{word(v, 'type', o.type)}</td>
-                    <td className="lt-num">{displayAmount(o.price)}</td>
+                    <td className="lt-num">{displayAmount(orderPrice(o))}</td>
                     <td className="lt-num">{displayAmount(o.amount)}</td>
                     <td className="lt-num">{displayAmount(o.filled)}</td>
                     <td data-cell="origin" data-origin={origin}>
