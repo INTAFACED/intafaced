@@ -64,6 +64,8 @@ const named = (name: string) =>
   [...(card()?.querySelectorAll('a, button') ?? [])].find((el) => el.textContent?.trim().startsWith(name)) as HTMLElement | undefined;
 
 describe('Not found (#15411, app-states.html#notfound)', () => {
+  // Catches: Search for it on Not found doing nothing when the bar's search stops listening for the open event or is
+  // renamed; types only see a function call and no journey presses this key.
   it('names the address, goes home, and Search for it opens the bar search as Ctrl K does', async () => {
     history.replaceState(null, '', '/no-such-page');
     await act(async () => root.render(<App />));

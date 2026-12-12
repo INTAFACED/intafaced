@@ -1458,6 +1458,8 @@ test("#14917: the browser's ResizeObserver loop notice is no crash of the app's 
   );
 });
 
+// Catches: an edit to the hold page's script that its CSP hash no longer allows, so the countdown and local time
+// silently never run in a browser; no type or lint reads a header against an inline script.
 test('while the beta updates, a page load gets the drawn hold page, read from the box, and its own CSP lets only its one script run (#15411)', async () => {
   const fs = await import('node:fs');
   const path = await import('node:path');

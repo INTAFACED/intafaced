@@ -189,6 +189,8 @@ test('an update round: status reads updating, and the front shows its updating p
   assert.equal(holdOf(readStatus(paths)), null, 'the app is shown once it is up');
 });
 
+// Catches: the hold page showing a made-up step or duration when beta-host stops writing phase or took, or writes
+// them at the wrong point of the round; only the round's own fakes see the status between steps.
 test("an update's hold page reads the box: building until the stack launches, then going live, and the next update says how long this one took (#15411)", async () => {
   const paths = home();
   fs.writeFileSync(paths.status, JSON.stringify({ state: 'up', sha: OLD, updatedAt: '2026-11-23T06:00:00Z' }));
