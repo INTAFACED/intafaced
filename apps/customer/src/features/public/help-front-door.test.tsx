@@ -39,12 +39,12 @@ vi.mock('../more/support-contact', () => ({
   useSupportContact: () => ({ status: 'ready', email: null, phone: null, chatHours: null }),
 }));
 
-import { HelpHome } from './help/HelpHome';
+import { PublicHelp } from './PublicHelp';
 
 let host: HTMLDivElement, root: Root;
 async function mount() {
   await act(async () => {
-    root.render(<HelpHome />);
+    root.render(<PublicHelp />);
   });
   await act(async () => undefined);
 }
