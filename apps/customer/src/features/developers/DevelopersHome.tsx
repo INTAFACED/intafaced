@@ -51,13 +51,15 @@ export function DevelopersHome({ at }: { at?: DevelopersPart } = {}) {
           {at ? (
             <Column span={12}>
               <Panel>
-                {at === 'hosts' ? <HostsPart headingRef={part} /> : null}
-                {at === 'downloads' ? <DataDownloadsPart headingRef={part} /> : null}
-                {at === 'permissions' ? <PermissionsPart headingRef={part} /> : null}
-                {at === 'idempotency' ? <IdempotencyPart headingRef={part} /> : null}
-                {at === 'changelog' ? <ChangelogPart headingRef={part} /> : null}
-                {at === 'upcoming' ? <UpcomingPart headingRef={part} /> : null}
-                {at === 'errors-auth' ? <ErrorsAuthPart headingRef={part} /> : null}
+                <div className="app-partbody">
+                  {at === 'hosts' ? <HostsPart headingRef={part} /> : null}
+                  {at === 'downloads' ? <DataDownloadsPart headingRef={part} /> : null}
+                  {at === 'permissions' ? <PermissionsPart headingRef={part} /> : null}
+                  {at === 'idempotency' ? <IdempotencyPart headingRef={part} /> : null}
+                  {at === 'changelog' ? <ChangelogPart headingRef={part} /> : null}
+                  {at === 'upcoming' ? <UpcomingPart headingRef={part} /> : null}
+                  {at === 'errors-auth' ? <ErrorsAuthPart headingRef={part} /> : null}
+                </div>
               </Panel>
             </Column>
           ) : null}
