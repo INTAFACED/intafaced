@@ -98,7 +98,8 @@ async function moveIn(amount: string) {
     input.dispatchEvent(new Event('input', { bubbles: true }));
   });
   const button = [...host.querySelectorAll<HTMLButtonElement>('[role="dialog"] button')].find((b) => b.textContent === 'Move into it');
-  if (!button) throw new Error('no move button');
+  expect(button, 'the move-in sheet’s Move into it key').toBeDefined();
+  if (!button) return;
   await act(async () => button.click());
   await act(async () => {});
 }

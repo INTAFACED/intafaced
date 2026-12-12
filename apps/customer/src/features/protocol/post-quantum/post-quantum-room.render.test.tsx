@@ -61,7 +61,6 @@ vi.mock('./post-quantum-api', () => ({
 }));
 
 import { PostQuantumRoom } from './PostQuantumRoom';
-import { signingHost } from './signing-link';
 
 let host: HTMLDivElement;
 let root: Root;
@@ -98,8 +97,6 @@ describe('Post-quantum account (/uc/safe/post-quantum)', () => {
     expect(words('[data-pq-status="off"]')).toBe('Status: Off');
     expect(host.querySelectorAll('[data-pq-about] li')).toHaveLength(4);
     expect(words('button')).toBe('Turn it on with my passkey');
-    expect(() => new URL('http://sign.127.0.0.1:47300/')).toThrow();
-    expect(signingHost('http://127.0.0.1:47300')).toBe('sign.127.0.0.1:47300');
 
     const on = await open('on');
     expect(on.panels).toEqual(['Post-quantum account', 'Activity', 'Can approve', 'Withdrawal addresses', 'Rules on money out']);
@@ -125,6 +122,13 @@ describe('Post-quantum account (/uc/safe/post-quantum)', () => {
     expect(words('[data-pq-addresses] .app-fail button')).toBe('Try again');
     await press('Withdraw');
     expect(words('[data-pq-withdraw] .app-fail button')).toBe('Try again');
+
+    const served = window.location.href;
+    (window as unknown as { happyDOM: { setURL: (url: string) => void } }).happyDOM.setURL('http://127.0.0.1:47300/uc/safe/post-quantum');
+    const fromIp = await open('off').catch(() => null);
+    (window as unknown as { happyDOM: { setURL: (url: string) => void } }).happyDOM.setURL(served);
+    expect(fromIp?.panels[0], 'the off page opens on an app served from an IP address').toBe('Post-quantum account');
+    expect(host.textContent).toContain('Opens our signing page, sign.127.0.0.1:47300');
 
     const unread = await open('failed');
     expect(words('[data-refusal="unreachable"] h3')).toBe('Your post-quantum account could not be read');
