@@ -129,7 +129,7 @@ function ConnectedApps() {
 
 const READ_AND_TRADE = new Set(['trade:read', 'trade:write']);
 
-export function canDoOf(scopes: readonly string[]): 'canRead' | 'canTrade' | 'canChosen' {
+function canDoOf(scopes: readonly string[]): 'canRead' | 'canTrade' | 'canChosen' {
   if (scopes.length > 0 && scopes.every((scope) => scope.endsWith(':read'))) return 'canRead';
   if (scopes.includes('trade:write') && scopes.every((scope) => READ_AND_TRADE.has(scope) || scope.endsWith(':read'))) return 'canTrade';
   return 'canChosen';
