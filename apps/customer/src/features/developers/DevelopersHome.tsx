@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState, type FormEvent } from 'react';
+import { useRef, useState, type FormEvent } from 'react';
 import { Button, Field } from '@intafaced/ui/lit';
 import { ReadingTemplate } from '@intafaced/ui/lit/templates';
 import { betaDropsLink } from '../../app/beta-links';
@@ -122,17 +122,14 @@ export function DevelopersHome({ at }: { at?: DevelopersPart } = {}) {
 }
 
 function DocsSearch() {
-  const { t, requestedLocale } = developersCopy.useCopy();
+  const { t } = developersCopy.useCopy();
   const [draft, setDraft] = useState('');
   const [query, setQuery] = useState('');
   const submit = (event: FormEvent) => {
     event.preventDefault();
     setQuery(draft.trim());
   };
-  // One index per language; `t` is rebuilt every render, the language is what really changes it.
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  const search = useMemo(() => createDocsSearch((id) => t(sectionKey(id)), t('hostsTitle')), [requestedLocale]);
-  const results = query ? search(query) : [];
+  const results = query ? createDocsSearch((id) => t(sectionKey(id)), t('hostsTitle'))(query) : [];
   return (
     <section aria-labelledby="dev-search">
       <h2 id="dev-search">{t('searchTitle')}</h2>

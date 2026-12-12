@@ -1,6 +1,6 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useState } from 'react';
 import {
   Field,
   Input,
@@ -27,8 +27,9 @@ import {
 export function AuditTable({ rows, label, emptyText }: { rows: readonly AuditRow[]; label: string; emptyText: string }) {
   const [filter, setFilter] = useState<AuditFilter>(NO_FILTER);
   const [sort, setSort] = useState<SortState | null>({ columnId: 'at', direction: 'desc' });
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  const now = useMemo(() => Date.now(), [rows, filter.window]);
+  const [stamp, setStamp] = useState(() => ({ rows, window: filter.window, at: Date.now() }));
+  if (stamp.rows !== rows || stamp.window !== filter.window) setStamp({ rows, window: filter.window, at: Date.now() });
+  const now = stamp.at;
   const modules = modulesOf(rows);
   const columns: TableColumn<AuditRow>[] = [
     {
