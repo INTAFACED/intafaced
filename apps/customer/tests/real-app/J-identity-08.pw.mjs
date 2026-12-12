@@ -73,6 +73,16 @@ async function askFor(page, level) {
     .click();
 }
 
+/** Each level as its rung names it. */
+const LEVEL_NAMES = { none: 'Not verified', basic: 'Basic', full: 'Full', institutional: 'Institutional' };
+
+/** Open a level's details from its rung's name (they sit one tap away, in a sheet), run `read`, and close it. */
+async function inRung(page, rung, level, read) {
+  await rung(level).getByRole('button', { name: LEVEL_NAMES[level], exact: true }).click();
+  await read(rung(level));
+  await closeSheet(page, LEVEL_NAMES[level]);
+}
+
 /** Close the sheet named `name`, so the page under it takes taps again. */
 async function closeSheet(page, name) {
   await page.getByRole('dialog', { name, exact: true }).getByRole('button', { name: 'Close', exact: true }).click();
@@ -96,16 +106,24 @@ test(`${J} #1 (I-kyc-compliance-04): a ladder of levels, and every gated feature
   await expect(rung('none')).toHaveAttribute('aria-current', 'step');
   await expect(rung('none')).toContainText('Your level');
   // At level none every gated feature names the level that unlocks it, and that level shows it unlocked.
-  for (const feature of GATED) {
-    const item = rung('none').locator(`[data-feature="${feature}"]`);
-    await expect(item).toHaveAttribute('data-state', 'needs_level');
-    const needs = await item.getAttribute('data-needs');
-    expect(LEVELS.slice(1)).toContain(needs);
-    await expect(item).toContainText(/Needs level (Basic|Full|Institutional)/);
-    await expect(rung(needs).locator(`[data-feature="${feature}"]`)).toHaveAttribute('data-state', 'allowed');
-  }
-  // Each reward names its own level, so the ladder says so instead of a level.
-  await expect(rung('none').locator('[data-feature="rewards"]')).toContainText('Set per reward');
+  const unlockedAt = {};
+  await inRung(page, rung, 'none', async (none) => {
+    for (const feature of GATED) {
+      const item = none.locator(`[data-feature="${feature}"]`);
+      await expect(item).toHaveAttribute('data-state', 'needs_level');
+      const needs = await item.getAttribute('data-needs');
+      expect(LEVELS.slice(1)).toContain(needs);
+      await expect(item).toContainText(/Needs level (Basic|Full|Institutional)/);
+      unlockedAt[feature] = needs;
+    }
+    // Each reward names its own level, so the ladder says so instead of a level.
+    await expect(none.locator('[data-feature="rewards"]')).toContainText('Set per reward');
+  });
+  for (const level of new Set(Object.values(unlockedAt)))
+    await inRung(page, rung, level, async (at) => {
+      for (const [feature, needs] of Object.entries(unlockedAt))
+        if (needs === level) await expect(at.locator(`[data-feature="${feature}"]`)).toHaveAttribute('data-state', 'allowed');
+    });
   // Every level above none can be started from here; it fills the request form, it grants nothing.
   await rung('basic').getByRole('button', { name: 'Verify to unlock', exact: true }).click();
   await expect(page.getByLabel(/^Level to request/)).toHaveValue('basic');
@@ -121,17 +139,20 @@ test(`${J} #1 (I-kyc-compliance-05): requirements not published say none are pub
   test.setTimeout(90_000);
   const { rung } = await atVerification(page);
   // The stack's TEST owner values publish basic's list and review time only (tooling/profiles/test-owner-values/identity.json).
-  const basic = rung('basic').getByTestId('verification__requirements');
-  await expect(basic).toHaveAttribute('data-published', 'true');
-  await expect(basic.locator('li')).toHaveText(['Legal name', 'Date of birth', 'Home address', 'Photo ID']);
-  await expect(rung('basic').getByTestId('verification__review-time')).toHaveText('Review usually takes up to 24 hours.');
-  for (const level of ['full', 'institutional']) {
-    const list = rung(level).getByTestId('verification__requirements');
-    await expect(list).toHaveAttribute('data-published', 'false');
-    await expect(list).toHaveText('No requirements are published for this level yet.');
-    await expect(list.locator('li')).toHaveCount(0);
-    await expect(rung(level).getByTestId('verification__review-time')).toContainText('No review time is stated.');
-  }
+  await inRung(page, rung, 'basic', async (at) => {
+    const basic = at.getByTestId('verification__requirements');
+    await expect(basic).toHaveAttribute('data-published', 'true');
+    await expect(basic.locator('li')).toHaveText(['Legal name', 'Date of birth', 'Home address', 'Photo ID']);
+    await expect(at.getByTestId('verification__review-time')).toHaveText('Review usually takes up to 24 hours.');
+  });
+  for (const level of ['full', 'institutional'])
+    await inRung(page, rung, level, async (at) => {
+      const list = at.getByTestId('verification__requirements');
+      await expect(list).toHaveAttribute('data-published', 'false');
+      await expect(list).toHaveText('No requirements are published for this level yet.');
+      await expect(list.locator('li')).toHaveCount(0);
+      await expect(at.getByTestId('verification__review-time')).toContainText('No review time is stated.');
+    });
 });
 
 test(`${J} #1 (I-kyc-compliance-04, withdrawal limits): owner limits not set read "not set"`, async ({ page }) => {
@@ -140,17 +161,22 @@ test(`${J} #1 (I-kyc-compliance-04, withdrawal limits): owner limits not set rea
   // Each level's withdrawal limits are svc-pay's owner-set figures (D-148). The stack's TEST gates set figures for the
   // verified levels only (local-test-gates.mjs TEST_WITHDRAWAL_LIMITS), so level none reads "Limit not set", never a number.
   for (const level of LEVELS)
-    await expect(rung(level).locator('[data-testid="verification__limits"] [data-limits]').first()).toHaveAttribute(
-      'data-limits',
-      /^(set|unset)$/,
-    );
-  const none = rung('none').getByTestId('verification__limits');
-  await expect(none.locator('[data-limits="unset"]')).toHaveText('Limit not set');
-  await expect(none.locator('li')).toHaveCount(0);
-  // A level with figures lists each coin's figures as the owner set them (the gates publish TEST figures for basic).
-  await expect(rung('basic').locator('[data-testid="verification__limits"] [data-limits="set"] li').first()).toHaveText(
-    /^[A-Z0-9]+: up to \d+(\.\d+)? per withdrawal and \d+(\.\d+)? in 24 hours$/,
-  );
+    await inRung(page, rung, level, async (at) => {
+      await expect(at.locator('[data-testid="verification__limits"] [data-limits]').first()).toHaveAttribute(
+        'data-limits',
+        /^(set|unset)$/,
+      );
+      if (level === 'none') {
+        const none = at.getByTestId('verification__limits');
+        await expect(none.locator('[data-limits="unset"]')).toHaveText('Limit not set');
+        await expect(none.locator('li')).toHaveCount(0);
+      }
+      // A level with figures lists each coin's figures as the owner set them (the gates publish TEST figures for basic).
+      if (level === 'basic')
+        await expect(at.locator('[data-testid="verification__limits"] [data-limits="set"] li').first()).toHaveText(
+          /^[A-Z0-9]+: up to \d+(\.\d+)? per withdrawal and \d+(\.\d+)? in 24 hours$/,
+        );
+    });
 });
 
 test(`${J} #2: guided verification resumes at the step left, a country with no document list says so, an over-size file names the cap`, async ({

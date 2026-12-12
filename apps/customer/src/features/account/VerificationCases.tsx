@@ -1,5 +1,4 @@
 import { useState } from 'react';
-import type { ReactNode } from 'react';
 import { Icon, Key, Note, Panel, PFoot, PLine, Row, Skel, StatusWord } from '@intafaced/ui/app';
 import { type KycCase, type KycCaseState } from '@intafaced/contracts/identity-kyc-cases';
 import { useSession } from '../session';
@@ -24,13 +23,13 @@ export function VerificationCases({
   offered,
   resubmitDisabled,
   onResubmit,
-  action,
+  onOpen,
 }: {
   recordsKey: string;
   offered: readonly Tier[];
   resubmitDisabled: boolean;
   onResubmit: (tier: Tier) => void;
-  action?: ReactNode;
+  onOpen?: () => void;
 }) {
   const { api, userId } = useSession();
   const { t, Copy, requestedLocale } = copy.useCopy();
@@ -91,6 +90,7 @@ export function VerificationCases({
                   </ol>
                 }
                 trailing={<StatusWord tone={toneOf[c.state]}>{t(c.state)}</StatusWord>}
+                {...(onOpen ? { onPress: onOpen, subApart: true, chevron: true } : {})}
               />
               {c.followsCaseId && (
                 <PLine>
@@ -157,7 +157,7 @@ export function VerificationCases({
     );
   };
   return (
-    <Panel title={t('title')} headingId="verification-cases-title" action={action}>
+    <Panel title={t('title')} headingId="verification-cases-title">
       {body()}
     </Panel>
   );

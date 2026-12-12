@@ -289,24 +289,18 @@
   white-space: nowrap;
 }
 
-/* a row's details, one tap away: a level's full list of what it unlocks, asks for and limits */
+/* a level's details in its sheet: what it unlocks, asks for and its limits, each under a small heading */
 .app-details {
-  margin-block-start: calc(-1 * var(--app-sp-2));
-  padding: 0 var(--app-pad) var(--app-sp-2) calc(var(--app-pad) + var(--app-mark) + var(--app-sp-3));
-}
-.app-details > summary {
-  cursor: pointer;
-  min-block-size: var(--app-sp-5);
-}
-.app-details[open] > summary {
-  margin-block-end: var(--app-sp-2);
+  padding: 0 var(--app-pad) var(--app-sp-3);
 }
 .app-details ul {
-  margin: 0 0 var(--app-sp-2);
+  margin: 0 0 var(--app-sp-3);
   padding: 0;
   list-style: none;
 }
-.app-details h3,
+.app-details h3 {
+  margin: var(--app-sp-3) 0 var(--app-sp-1);
+}
 .app-details p {
   margin: 0 0 var(--app-sp-1);
 }

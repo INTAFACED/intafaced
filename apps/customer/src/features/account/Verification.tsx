@@ -11,7 +11,6 @@ import {
   Note,
   PageHead,
   Panel,
-  PanelLink,
   PFoot,
   PLine,
   Row,
@@ -729,7 +728,7 @@ export function Verification() {
     <div data-testid="verification" lang={languageFor('title')}>
       <AppScope label={t('title')}>
         <Grid>
-          <PageHead title={t('title')} words={page.t('line')} />
+          <PageHead title={t('title')} words={page.t('line')} aside={page.t('aside')} />
           <Col span={5} stack="col">
             {bank}
             {casesKey === null ? (
@@ -776,7 +775,7 @@ export function Verification() {
                   setTier(parsed.data);
                   setRequestOpen(true);
                 }}
-                action={ready ? <PanelLink onPress={() => setRecordsOpen(true)}>{page.t('allRequests')}</PanelLink> : undefined}
+                onOpen={ready ? () => setRecordsOpen(true) : undefined}
               />
             )}
           </Col>

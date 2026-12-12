@@ -258,6 +258,13 @@ export function VerificationGuided({
               <Row
                 lead={<Mark done={i + 1 < reached} n={i + 1 < reached ? undefined : i + 1} />}
                 name={`${i + 1}. ${t(step)}`}
+                sub={
+                  i + 1 < reached
+                    ? page.t(draft?.recordId && step === 'review' ? 'stepSent' : 'stepSaved')
+                    : i + 1 === reached
+                      ? page.t('stepNext')
+                      : page.t('stepNotStarted')
+                }
                 trailing={i + 1 < reached ? <StatusWord tone="done">{page.t('stepDone')}</StatusWord> : undefined}
               />
             </li>

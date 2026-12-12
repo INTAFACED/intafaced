@@ -68,6 +68,7 @@
 <div class="app-c12 app-pagehead app-only-l">
 <h1 class="app-title">Verification</h1>
 <span class="app-label app-t2">Prove who you are, only when your spending account needs it.</span>
+<span class="app-label app-t3">TEST network: reviews here are TEST reviews</span>
 </div>
 <div class="app-c5 app-stack app-stack--col">
 <section class="app-panel" data-testid="verification__bank" aria-labelledby="verification-bank-title">
@@ -308,7 +309,7 @@
 </div>
 <ul class="app-rows">
 <li data-testid="verification__rung" data-level="none">
-<div class="app-row app-row--plain">
+<div class="app-row">
 <span class="app-row__lead">
 <span class="app-mark app-mark--done" aria-hidden="true">
 <svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
@@ -318,54 +319,15 @@
 </span>
 </span>
 <span class="app-row__main">
-<span class="app-row__name">
+<button type="button" class="app-row__name app-row__press" aria-describedby="_r_2_">
 <span lang="en" dir="ltr" data-i18n="account.verificationLadder.none">Not verified</span>
-</span>
-<span class="app-row__sub">Deposit, Withdraw, Trade</span>
+</button>
+<span class="app-row__sub" id="_r_2_">Deposit, Withdraw, Trade</span>
 </span>
 </div>
-<details class="app-details">
-<summary class="app-label app-t2">What it unlocks and asks</summary>
-<h3 class="app-label">
-<span lang="en" dir="ltr" data-i18n="account.verificationLadder.unlocks">What it unlocks</span>
-</h3>
-<ul class="app-label app-t2">
-<li data-feature="deposit" data-state="allowed">
-<span lang="en" dir="ltr" data-i18n="account.verificationLadder.deposit">Deposit</span> · Included in your level</li>
-<li data-feature="withdraw" data-state="allowed">
-<span lang="en" dir="ltr" data-i18n="account.verificationLadder.withdraw">Withdraw</span> · Included in your level</li>
-<li data-feature="trade" data-state="allowed">
-<span lang="en" dir="ltr" data-i18n="account.verificationLadder.trade">Trade</span> · Included in your level</li>
-<li data-feature="card" data-state="needs_level" data-needs="basic">
-<span lang="en" dir="ltr" data-i18n="account.verificationLadder.card">Card</span> · Needs level Basic</li>
-<li data-feature="earn" data-state="needs_level" data-needs="full">
-<span lang="en" dir="ltr" data-i18n="account.verificationLadder.earn">Earn</span> · Needs level Full</li>
-<li data-feature="rewards" data-state="allowed">
-<span lang="en" dir="ltr" data-i18n="account.verificationLadder.rewards">Rewards</span> · Set per reward</li>
-</ul>
-<h3 class="app-label">
-<span lang="en" dir="ltr" data-i18n="account.verificationLadder.asks">What it asks for</span>
-</h3>
-<p data-testid="verification__requirements" class="app-label app-t2" data-published="false">
-<span lang="en" dir="ltr" data-i18n="account.verificationLadder.notPublished">No requirements are published for this level yet.</span>
-</p>
-<p data-testid="verification__review-time" class="app-label app-t2" data-stated="false">
-<span lang="en" dir="ltr" data-i18n="account.verificationLadder.noReviewTime">No review time is stated.</span> </p>
-<h3 class="app-label">
-<span lang="en" dir="ltr" data-i18n="account.verificationLadder.limitsTitle">Withdrawal limits</span>
-</h3>
-<div data-testid="verification__limits" data-level="none" class="app-label app-t2">
-<p data-limits="unset">
-<span lang="en" dir="ltr" data-i18n="account.verificationLadder.limitUnset">Limit not set</span>
-</p>
-<p>
-<span lang="en" dir="ltr" data-i18n="account.verificationLadder.limitUnsetRefused">No limit is published for this level, so withdrawals at this level are refused.</span>
-</p>
-</div>
-</details>
 </li>
 <li data-testid="verification__rung" data-level="basic" aria-current="step">
-<div class="app-row app-row--plain">
+<div class="app-row">
 <span class="app-row__lead">
 <span class="app-mark app-mark--done" aria-hidden="true">
 <svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
@@ -375,186 +337,46 @@
 </span>
 </span>
 <span class="app-row__main">
-<span class="app-row__name">
+<button type="button" class="app-row__name app-row__press" aria-describedby="_r_3_">
 <span lang="en" dir="ltr" data-i18n="account.verificationLadder.basic">Basic</span>
-</span>
-<span class="app-row__sub">Card · USDC 10,000 a day</span>
+</button>
+<span class="app-row__sub" id="_r_3_">Card · USDC 10,000 a day</span>
 </span>
 <span class="app-label app-t2">
 <span lang="en" dir="ltr" data-i18n="account.verificationLadder.yourLevel">Your level</span>
 </span>
 </div>
-<details class="app-details">
-<summary class="app-label app-t2">What it unlocks and asks</summary>
-<h3 class="app-label">
-<span lang="en" dir="ltr" data-i18n="account.verificationLadder.unlocks">What it unlocks</span>
-</h3>
-<ul class="app-label app-t2">
-<li data-feature="deposit" data-state="allowed">
-<span lang="en" dir="ltr" data-i18n="account.verificationLadder.deposit">Deposit</span> · Included in your level</li>
-<li data-feature="withdraw" data-state="allowed">
-<span lang="en" dir="ltr" data-i18n="account.verificationLadder.withdraw">Withdraw</span> · Included in your level</li>
-<li data-feature="trade" data-state="allowed">
-<span lang="en" dir="ltr" data-i18n="account.verificationLadder.trade">Trade</span> · Included in your level</li>
-<li data-feature="card" data-state="allowed">
-<span lang="en" dir="ltr" data-i18n="account.verificationLadder.card">Card</span> · Included in your level</li>
-<li data-feature="earn" data-state="needs_level" data-needs="full">
-<span lang="en" dir="ltr" data-i18n="account.verificationLadder.earn">Earn</span> · Needs level Full</li>
-<li data-feature="rewards" data-state="allowed">
-<span lang="en" dir="ltr" data-i18n="account.verificationLadder.rewards">Rewards</span> · Set per reward</li>
-</ul>
-<h3 class="app-label">
-<span lang="en" dir="ltr" data-i18n="account.verificationLadder.asks">What it asks for</span>
-</h3>
-<ul data-testid="verification__requirements" class="app-label app-t2" data-published="true">
-<li data-requirement="legal_name">
-<span lang="en" dir="ltr" data-i18n="account.verificationLadder.legal_name">Legal name</span>
-</li>
-<li data-requirement="date_of_birth">
-<span lang="en" dir="ltr" data-i18n="account.verificationLadder.date_of_birth">Date of birth</span>
-</li>
-<li data-requirement="id_document">
-<span lang="en" dir="ltr" data-i18n="account.verificationLadder.id_document">Photo ID</span>
-</li>
-<li data-requirement="face_photo">
-<span lang="en" dir="ltr" data-i18n="account.verificationLadder.face_photo">Face photo</span>
-</li>
-</ul>
-<p data-testid="verification__review-time" class="app-label app-t2" data-stated="true">
-<span lang="en" dir="ltr" data-i18n="account.verificationLadder.reviewTime">Review usually takes up to 24 hours.</span>
-</p>
-<h3 class="app-label">
-<span lang="en" dir="ltr" data-i18n="account.verificationLadder.limitsTitle">Withdrawal limits</span>
-</h3>
-<div data-testid="verification__limits" data-level="basic" class="app-label app-t2">
-<ul data-limits="set">
-<li>
-<span lang="en" dir="ltr" data-i18n="account.verificationLadder.limitRow">USDC: up to 2000 per withdrawal and 10000 in 24 hours</span>
-</li>
-</ul>
-<p>
-<span lang="en" dir="ltr" data-i18n="account.verificationLadder.limitOthersRefused">A coin not listed has no limit set, and withdrawals of it are refused at this level.</span>
-</p>
-</div>
-</details>
 </li>
 <li data-testid="verification__rung" data-level="full">
-<div class="app-row app-row--plain">
+<div class="app-row">
 <span class="app-row__lead">
 <span class="app-mark app-mark--n" aria-hidden="true">2</span>
 </span>
 <span class="app-row__main">
-<span class="app-row__name">
+<button type="button" class="app-row__name app-row__press" aria-describedby="_r_4_">
 <span lang="en" dir="ltr" data-i18n="account.verificationLadder.full">Full</span>
-</span>
-<span class="app-row__sub">Earn · USDC 50,000 a day</span>
+</button>
+<span class="app-row__sub" id="_r_4_">Earn · USDC 50,000 a day</span>
 </span>
 <button type="button" class="app-key app-key--quiet">
 <span lang="en" dir="ltr" data-i18n="account.verificationLadder.verify">Verify to unlock</span>
 </button>
 </div>
-<details class="app-details">
-<summary class="app-label app-t2">What it unlocks and asks</summary>
-<h3 class="app-label">
-<span lang="en" dir="ltr" data-i18n="account.verificationLadder.unlocks">What it unlocks</span>
-</h3>
-<ul class="app-label app-t2">
-<li data-feature="deposit" data-state="allowed">
-<span lang="en" dir="ltr" data-i18n="account.verificationLadder.deposit">Deposit</span> · Unlocked at this level</li>
-<li data-feature="withdraw" data-state="allowed">
-<span lang="en" dir="ltr" data-i18n="account.verificationLadder.withdraw">Withdraw</span> · Unlocked at this level</li>
-<li data-feature="trade" data-state="allowed">
-<span lang="en" dir="ltr" data-i18n="account.verificationLadder.trade">Trade</span> · Unlocked at this level</li>
-<li data-feature="card" data-state="allowed">
-<span lang="en" dir="ltr" data-i18n="account.verificationLadder.card">Card</span> · Unlocked at this level</li>
-<li data-feature="earn" data-state="allowed">
-<span lang="en" dir="ltr" data-i18n="account.verificationLadder.earn">Earn</span> · Unlocked at this level</li>
-<li data-feature="rewards" data-state="allowed">
-<span lang="en" dir="ltr" data-i18n="account.verificationLadder.rewards">Rewards</span> · Set per reward</li>
-</ul>
-<h3 class="app-label">
-<span lang="en" dir="ltr" data-i18n="account.verificationLadder.asks">What it asks for</span>
-</h3>
-<ul data-testid="verification__requirements" class="app-label app-t2" data-published="true">
-<li data-requirement="proof_of_address">
-<span lang="en" dir="ltr" data-i18n="account.verificationLadder.proof_of_address">Proof of address</span>
-</li>
-<li data-requirement="source_of_funds">
-<span lang="en" dir="ltr" data-i18n="account.verificationLadder.source_of_funds">Source of funds</span>
-</li>
-</ul>
-<p data-testid="verification__review-time" class="app-label app-t2" data-stated="true">
-<span lang="en" dir="ltr" data-i18n="account.verificationLadder.reviewTime">Review usually takes up to 24 hours.</span>
-</p>
-<h3 class="app-label">
-<span lang="en" dir="ltr" data-i18n="account.verificationLadder.limitsTitle">Withdrawal limits</span>
-</h3>
-<div data-testid="verification__limits" data-level="full" class="app-label app-t2">
-<ul data-limits="set">
-<li>
-<span lang="en" dir="ltr" data-i18n="account.verificationLadder.limitRow">USDC: up to 10000 per withdrawal and 50000 in 24 hours</span>
-</li>
-</ul>
-<p>
-<span lang="en" dir="ltr" data-i18n="account.verificationLadder.limitOthersRefused">A coin not listed has no limit set, and withdrawals of it are refused at this level.</span>
-</p>
-</div>
-</details>
 </li>
 <li data-testid="verification__rung" data-level="institutional">
-<div class="app-row app-row--plain">
+<div class="app-row">
 <span class="app-row__lead">
 <span class="app-mark app-mark--n" aria-hidden="true">3</span>
 </span>
 <span class="app-row__main">
-<span class="app-row__name">
+<button type="button" class="app-row__name app-row__press">
 <span lang="en" dir="ltr" data-i18n="account.verificationLadder.institutional">Institutional</span>
-</span>
+</button>
 </span>
 <button type="button" class="app-key app-key--quiet">
 <span lang="en" dir="ltr" data-i18n="account.verificationLadder.verify">Verify to unlock</span>
 </button>
 </div>
-<details class="app-details">
-<summary class="app-label app-t2">What it unlocks and asks</summary>
-<h3 class="app-label">
-<span lang="en" dir="ltr" data-i18n="account.verificationLadder.unlocks">What it unlocks</span>
-</h3>
-<ul class="app-label app-t2">
-<li data-feature="deposit" data-state="allowed">
-<span lang="en" dir="ltr" data-i18n="account.verificationLadder.deposit">Deposit</span> · Unlocked at this level</li>
-<li data-feature="withdraw" data-state="allowed">
-<span lang="en" dir="ltr" data-i18n="account.verificationLadder.withdraw">Withdraw</span> · Unlocked at this level</li>
-<li data-feature="trade" data-state="allowed">
-<span lang="en" dir="ltr" data-i18n="account.verificationLadder.trade">Trade</span> · Unlocked at this level</li>
-<li data-feature="card" data-state="allowed">
-<span lang="en" dir="ltr" data-i18n="account.verificationLadder.card">Card</span> · Unlocked at this level</li>
-<li data-feature="earn" data-state="allowed">
-<span lang="en" dir="ltr" data-i18n="account.verificationLadder.earn">Earn</span> · Unlocked at this level</li>
-<li data-feature="rewards" data-state="allowed">
-<span lang="en" dir="ltr" data-i18n="account.verificationLadder.rewards">Rewards</span> · Set per reward</li>
-</ul>
-<h3 class="app-label">
-<span lang="en" dir="ltr" data-i18n="account.verificationLadder.asks">What it asks for</span>
-</h3>
-<p data-testid="verification__requirements" class="app-label app-t2" data-published="false">
-<span lang="en" dir="ltr" data-i18n="account.verificationLadder.notPublished">No requirements are published for this level yet.</span>
-</p>
-<p data-testid="verification__review-time" class="app-label app-t2" data-stated="true">
-<span lang="en" dir="ltr" data-i18n="account.verificationLadder.reviewTime">Review usually takes up to 24 hours.</span>
-</p>
-<h3 class="app-label">
-<span lang="en" dir="ltr" data-i18n="account.verificationLadder.limitsTitle">Withdrawal limits</span>
-</h3>
-<div data-testid="verification__limits" data-level="institutional" class="app-label app-t2">
-<p data-limits="unset">
-<span lang="en" dir="ltr" data-i18n="account.verificationLadder.limitUnset">Limit not set</span>
-</p>
-<p>
-<span lang="en" dir="ltr" data-i18n="account.verificationLadder.limitUnsetRefused">No limit is published for this level, so withdrawals at this level are refused.</span>
-</p>
-</div>
-</details>
 </li>
 </ul>
 <div class="app-figwords">
@@ -582,6 +404,7 @@
 </span>
 <span class="app-row__main">
 <span class="app-row__name">1. Where you live</span>
+<span class="app-row__sub">Not started</span>
 </span>
 </div>
 </li>
@@ -592,6 +415,7 @@
 </span>
 <span class="app-row__main">
 <span class="app-row__name">2. Your name and date of birth</span>
+<span class="app-row__sub">Not started</span>
 </span>
 </div>
 </li>
@@ -602,6 +426,7 @@
 </span>
 <span class="app-row__main">
 <span class="app-row__name">3. ID document</span>
+<span class="app-row__sub">Not started</span>
 </span>
 </div>
 </li>
@@ -612,6 +437,7 @@
 </span>
 <span class="app-row__main">
 <span class="app-row__name">4. Your address</span>
+<span class="app-row__sub">Not started</span>
 </span>
 </div>
 </li>
@@ -622,6 +448,7 @@
 </span>
 <span class="app-row__main">
 <span class="app-row__name">5. Photo of your ID</span>
+<span class="app-row__sub">Not started</span>
 </span>
 </div>
 </li>
@@ -632,6 +459,7 @@
 </span>
 <span class="app-row__main">
 <span class="app-row__name">6. Check and send</span>
+<span class="app-row__sub">Not started</span>
 </span>
 </div>
 </li>
@@ -665,15 +493,10 @@
 <section class="app-panel" aria-labelledby="verification-cases-title">
 <div class="app-panel__head">
 <h2 class="app-head" id="verification-cases-title">Case history</h2>
-<button type="button" class="app-link">All requests<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-<path d="m9.5 6 6 6-6 6">
-</path>
-</svg>
-</button>
 </div>
 <ol class="app-rows">
 <li data-testid="verification__case" data-case="44444444-4444-4444-8444-444444444444" data-state="approved">
-<div class="app-row app-row--plain">
+<div class="app-row">
 <span class="app-row__lead">
 <svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
 <path d="M5 4.5h9.5A2.5 2.5 0 0 1 17 7v13H7.5A2.5 2.5 0 0 1 5 17.5zM5 17.5A2.5 2.5 0 0 1 7.5 15H17M9 8.5h4.5">
@@ -681,10 +504,10 @@
 </svg>
 </span>
 <span class="app-row__main">
-<span class="app-row__name">
+<button type="button" class="app-row__name app-row__press" aria-describedby="_r_5_">
 <span lang="en" dir="ltr" data-i18n="account.verificationCases.basic">Basic</span> · <span lang="zxx">US</span>
-</span>
-<span class="app-row__sub">
+</button>
+<span class="app-row__sub" id="_r_5_">
 <ol class="app-inline" data-testid="verification__case-steps" aria-label="What happened">
 <li data-state="submitted">
 <span lang="en" dir="ltr" data-i18n="account.verificationCases.step_submitted">Sent for review</span> · <time datetime="2026-10-08T12:00:00.000Z" lang="en">8 Oct, 12:00</time>
@@ -698,6 +521,12 @@
 <span class="app-state app-state--done">
 <span class="app-state__dot" aria-hidden="true">
 </span>Approved</span>
+<span class="app-row__chev">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="m9.5 6 6 6-6 6">
+</path>
+</svg>
+</span>
 </div>
 </li>
 </ol>
