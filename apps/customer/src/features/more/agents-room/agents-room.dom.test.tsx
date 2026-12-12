@@ -38,8 +38,8 @@ async function draw() {
   return host;
 }
 
-// Catches: /agents falling back to the old kit. The journeys read its words and roles, which both looks carry, not the app scope.
 describe('#15111: /agents is drawn in the app design system', () => {
+  // Catches: /agents falling back to the old kit. The journeys read its words and roles, which both looks carry, not the app scope.
   it('each stored agent is a row of the app system, and a parked one keeps its open key off with the blocker named', async () => {
     answers = {
       'agent.catalogue': {
@@ -64,6 +64,7 @@ describe('#15111: /agents is drawn in the app design system', () => {
     expect(document.getElementById(open.getAttribute('aria-describedby')!)?.textContent).toContain('No session can be opened');
   });
 
+  // Catches: a panel of /agents left loading, or its retry key lost, when its read fails; the journeys run with every read answered.
   it("a read that failed shows the app system's message with Try again, and nothing is left loading", async () => {
     const page = await draw();
     const failures = [...page.querySelectorAll('[data-system="app"] [data-testid="failure"]')];
