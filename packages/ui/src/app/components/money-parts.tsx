@@ -116,6 +116,38 @@ export function PnlChart({ points, label }: { points: readonly PnlPoint[]; label
   );
 }
 
+export function PnlBars({ days, label }: { days: readonly number[]; label: string }) {
+  const most = Math.max(0, ...days.map((d) => Math.abs(d)));
+  const ups = Math.max(0, ...days);
+  const downs = Math.max(0, ...days.map((d) => -d));
+  const zero = most === 0 ? 50 : Math.round((ups / (ups + downs || 1)) * 1000) / 10;
+  return (
+    <div className="app-pnlbars" role="img" aria-label={label} style={zeroAt(zero)}>
+      {days.map((d, i) => {
+        const size = most === 0 ? 0 : Math.round((Math.abs(d) / (ups + downs || 1)) * 1000) / 10;
+        return (
+          <b key={i}>
+            {d === 0 ? null : <i className={d > 0 ? 'app-pnlbars__gain' : 'app-pnlbars__loss'} style={{ blockSize: `${size}%` }} />}
+          </b>
+        );
+      })}
+    </div>
+  );
+}
+
+export function Meter({ share, label }: { share: number | null; label: string }) {
+  const pct = share === null ? 0 : Math.round(Math.max(0, Math.min(1, share)) * 1000) / 10;
+  return (
+    <div className="app-meter" role="img" aria-label={label}>
+      {share === null ? null : <i style={{ inlineSize: `${pct}%` }} />}
+    </div>
+  );
+}
+
+function zeroAt(pct: number): CSSProperties & { '--app-zero': string } {
+  return { '--app-zero': `${pct}%` };
+}
+
 function barLeft(pct: number): CSSProperties & { '--app-left': string } {
   return { '--app-left': `${pct}%` };
 }

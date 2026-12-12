@@ -34,6 +34,8 @@ export {
   Coin,
   CoinGhost,
   PnlChart,
+  PnlBars,
+  Meter,
   type PnlPoint,
 } from './components/money-parts.js';
 export { Table, TableMark, type TableColumn, type TableRow } from './components/table.js';

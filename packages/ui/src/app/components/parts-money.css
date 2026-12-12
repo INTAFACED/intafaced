@@ -1289,6 +1289,20 @@ dialog.app-sheet::backdrop {
   gap: var(--app-sp-2);
   min-inline-size: 0;
 }
+.app-split--press {
+  inline-size: 100%;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+.app-split--press:focus-visible {
+  outline: var(--app-focus-ring);
+  outline-offset: var(--app-focus-gap);
+}
 .app-split__bar {
   display: flex;
   gap: 2px;
@@ -1300,11 +1314,11 @@ dialog.app-sheet::backdrop {
   background: var(--app-text-1);
 }
 .app-split__bar i:nth-child(2),
-.app-split__legend li:nth-child(2) i {
+.app-split__legend .app-split__item:nth-child(2) i {
   background: var(--app-text-3);
 }
 .app-split__bar i:nth-child(3),
-.app-split__legend li:nth-child(3) i {
+.app-split__legend .app-split__item:nth-child(3) i {
   background: var(--app-line-2);
 }
 .app-split__legend {
@@ -1318,12 +1332,12 @@ dialog.app-sheet::backdrop {
   line-height: var(--app-lh-label);
   color: var(--app-text-2);
 }
-.app-split__legend li {
+.app-split__legend .app-split__item {
   display: inline-flex;
   align-items: center;
   gap: var(--app-sp-1);
 }
-.app-split__legend li i {
+.app-split__legend .app-split__item i {
   inline-size: var(--app-sp-2);
   block-size: var(--app-sp-2);
   border-radius: var(--app-r-mark);
@@ -1352,6 +1366,14 @@ dialog.app-sheet::backdrop {
   box-shadow: none;
   background: transparent;
 }
+@media (max-width: 1023.98px) {
+  .app-panel.app-moneyhero {
+    padding: 0;
+    background: transparent;
+    box-shadow: none;
+    overflow: visible;
+  }
+}
 .app-moneypair {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -1360,11 +1382,6 @@ dialog.app-sheet::backdrop {
 }
 .app-moneypair--one {
   grid-template-columns: minmax(0, 1fr);
-}
-@media (max-width: 1023.98px) {
-  .app-moneypair {
-    grid-template-columns: minmax(0, 1fr);
-  }
 }
 .app-moneyacct {
   padding-block-end: var(--app-sp-3);
@@ -1516,7 +1533,74 @@ dialog.app-sheet::backdrop {
 }
 @media (min-width: 1024px) {
   .app-moneyhero {
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr) auto;
+    grid-template-columns: minmax(0, 1fr) minmax(min-content, 1.2fr) minmax(0, 0.9fr);
     align-items: center;
+    gap: var(--app-sp-6);
+    padding-block: var(--app-sp-2);
   }
+  .app-moneyhero__actions {
+    align-self: stretch;
+    display: grid;
+    margin-block: calc(var(--app-sp-2) * -1);
+    margin-inline-end: calc(var(--app-pad) * -1);
+    border-inline-start: var(--app-hairline) solid var(--app-line);
+  }
+  .app-moneyhero__actions > div,
+  .app-moneyhero__actions .app-actions {
+    block-size: 100%;
+  }
+}
+
+/* ── Money: a day's P&L as a bar from the zero line, and margin used as a thin track ── */
+.app-pnlbars {
+  position: relative;
+  display: flex;
+  gap: var(--app-sp-1);
+  block-size: var(--app-bars-h);
+  margin: 0 var(--app-pad) var(--app-sp-3);
+}
+.app-pnlbars::before {
+  content: '';
+  position: absolute;
+  inset-inline: 0;
+  inset-block-start: var(--app-zero, 50%);
+  block-size: var(--app-hairline);
+  background: var(--app-line);
+}
+.app-pnlbars > b {
+  position: relative;
+  flex: 1;
+  min-inline-size: 0;
+}
+.app-pnlbars i {
+  position: absolute;
+  inset-inline: 0;
+  border-radius: var(--app-r-bar);
+}
+.app-pnlbars__gain {
+  inset-block-end: calc(100% - var(--app-zero, 50%));
+  background: var(--app-gain);
+}
+.app-pnlbars__loss {
+  inset-block-start: var(--app-zero, 50%);
+  background: var(--app-down);
+}
+@media (min-width: 1024px) {
+  .app-pnlbars {
+    block-size: var(--app-bars-h-l);
+  }
+}
+.app-meter {
+  block-size: var(--app-bar-thin);
+  margin-block-start: var(--app-sp-2);
+  max-inline-size: 50%;
+  background: var(--app-line);
+  border-radius: var(--app-r-round);
+  overflow: hidden;
+}
+.app-meter > i {
+  display: block;
+  block-size: 100%;
+  background: var(--app-text-2);
+  border-radius: inherit;
 }
