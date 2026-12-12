@@ -8,7 +8,7 @@ import { MemoryEventBus } from '@intafaced/events';
 import { createTestDb } from '../fixture-truncate.testkit.js';
 import { RankService } from '../rank/rank-service.js';
 import { AuthService } from './auth-service.js';
-import { queueFactorChangedNotice, relaySecurityFactorEvents } from './factor-changed-notice.js';
+import { recordFactorChange, relaySecurityFactorEvents } from './factor-changed-notice.js';
 import { localMailLine } from './local-mail.js';
 import { relayMailOutbox } from './password-reset.js';
 import { MemoryPendingTotpEnrolmentStore } from './pending-totp-store.js';
@@ -146,7 +146,7 @@ if (!available) {
       const userId = await account();
       await expect(
         db.sql.begin(async (tx) => {
-          await queueFactorChangedNotice(tx, { userId, change: 'passkey_added', now: new Date() });
+          await recordFactorChange(tx, { userId, change: 'passkey_added', signIns: { endAllBut: null }, now: new Date() });
           throw new Error('rolled back');
         }),
       ).rejects.toThrow('rolled back');

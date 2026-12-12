@@ -289,6 +289,85 @@
   white-space: nowrap;
 }
 
+/* Settings: a row whose whole band is the device's own choice list (the value and chevron drawn, the list native) */
+.app-pickrow {
+  cursor: pointer;
+}
+.app-pickrow__in {
+  position: absolute;
+  inset: 0;
+  inline-size: 100%;
+  block-size: 100%;
+  margin: 0;
+  border: 0;
+  opacity: 0;
+  cursor: pointer;
+  appearance: none;
+}
+.app-pickrow:has(.app-pickrow__in:focus-visible) {
+  outline: var(--app-focus-ring);
+  outline-offset: var(--app-focus-gap);
+}
+/* a switch on a native checkbox: the box is the input, unseen and over the kit's switch, which draws its state */
+.app-switchbox {
+  position: relative;
+  flex: none;
+  display: inline-grid;
+}
+.app-switchbox .app-choice__in:checked + .app-switch {
+  background: var(--app-text-1);
+  box-shadow: none;
+}
+.app-switchbox .app-choice__in:checked + .app-switch::before {
+  transform: translateX(16px);
+  background: var(--app-page);
+}
+[dir='rtl'] .app-switchbox .app-choice__in:checked + .app-switch::before {
+  transform: translateX(-16px);
+}
+.app-switchbox:has(.app-choice__in:focus-visible) {
+  outline: var(--app-focus-ring);
+  outline-offset: var(--app-focus-gap);
+  border-radius: var(--app-r-round);
+}
+/* a pressed segment in a settings row centres its word */
+.app-optrow .app-seg button {
+  text-align: center;
+  white-space: normal;
+  block-size: auto;
+  min-block-size: var(--app-seg-h);
+}
+/* a panel's first choice sits under its head with no rule */
+.app-panel__head + .app-optrow {
+  border-block-start: 0;
+}
+/* always on: a lock and its word, grey, where a switch would be */
+.app-fixedon {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--app-sp-1);
+  flex: none;
+  font-size: var(--app-t-label);
+  line-height: var(--app-lh-label);
+  color: var(--app-text-2);
+}
+/* Restore defaults: one quiet key, centred under the left column */
+.app-restore {
+  display: flex;
+  justify-content: center;
+}
+.app-restore .app-key {
+  gap: var(--app-sp-2);
+}
+.app-optrow .app-seg button:disabled {
+  color: var(--app-text-3);
+  cursor: default;
+}
+.app-switchbox .app-choice__in:disabled {
+  opacity: 0;
+  cursor: default;
+}
+
 /* the post-quantum account's figures: their labels wrap onto two lines, as drawn, rather than run past the panel */
 [data-pq-money] .app-figs dt {
   white-space: normal;

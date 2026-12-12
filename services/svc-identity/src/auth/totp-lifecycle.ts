@@ -7,7 +7,7 @@ import type { PendingTotpEnrolmentStore } from './pending-totp-store.js';
 import { generateRecoveryCodes, generateSecret, matchTotpStep, totpUri } from './totp.js';
 import { encryptTotpSecret, materializeTotpSecret } from './totp-crypto.js';
 import { syncNavigatorSessionClosed } from '../agents/navigator-session-projection-sync.js';
-import { queueFactorChangedNotice } from './factor-changed-notice.js';
+import { recordFactorChange } from './factor-changed-notice.js';
 
 const TOTP_LABEL_MAX = 64;
 const CONTROL_OR_LINE_SEPARATOR = /[\p{Cc}\p{Zl}\p{Zp}]/u;
@@ -140,7 +140,12 @@ export class TotpLifecycle {
       const proof = await this.proveCurrent(mfa, tx, u, code);
       await tx`UPDATE users SET totp_secret = NULL, totp_label = NULL, totp_enrolled_at = NULL, totp_last_step = NULL,
         recovery_code_hashes = '[]'::jsonb, updated_at = now() WHERE id = ${userId}`;
-      await queueFactorChangedNotice(tx, { userId, change: 'totp_removed', now: this.now() });
+      await recordFactorChange(tx, {
+        userId,
+        change: 'totp_removed',
+        signIns: { endNone: 'owner_proved_the_factor' },
+        now: this.now(),
+      });
       return proof;
     });
     await recordSuccess(this.deps.sql, userId, 'mfa');
@@ -183,16 +188,17 @@ export class TotpLifecycle {
         await tx`UPDATE users SET totp_secret = ${encryptTotpSecret(key, input.secret)}, totp_last_step = ${matchedNew.toString()},
           totp_enrolled_at = now(), recovery_code_hashes = ${tx.json(recoveryHashes as never)},
           updated_at = now() WHERE id = ${userId}`;
-        const ended = await tx<Array<{ id: string }>>`
-          UPDATE sessions SET revoked = true
-          WHERE user_id = ${userId} AND revoked = false AND id IS DISTINCT FROM ${keepSessionId}::uuid
-          RETURNING id`;
         await tx`
           UPDATE trusted_devices SET removed_at = now()
           WHERE user_id = ${userId} AND removed_at IS NULL
             AND id IS DISTINCT FROM (SELECT trusted_device_id FROM sessions WHERE id = ${keepSessionId}::uuid)`;
-        await queueFactorChangedNotice(tx, { userId, change: 'totp_replaced', now: this.now() });
-        return { ...proof, recoveryCodes, ended: ended.map((r) => r.id) };
+        const { ended } = await recordFactorChange(tx, {
+          userId,
+          change: 'totp_replaced',
+          signIns: { endAllBut: keepSessionId },
+          now: this.now(),
+        });
+        return { ...proof, recoveryCodes, ended };
       },
       { isolation: 'read committed' },
     );
