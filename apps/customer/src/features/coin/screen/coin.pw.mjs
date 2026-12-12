@@ -298,15 +298,9 @@ test('the coin bar stays under the top bar when the page scrolls, and About scro
   await ready(page);
   await page.mouse.wheel(0, 700);
   await page.waitForTimeout(300);
-  const topBar = await page.evaluate(() => {
-    const probe = document.createElement('div');
-    probe.style.blockSize = 'var(--a11y-obscured-top, var(--lit-topbar-h))';
-    document.querySelector('#main').append(probe);
-    const height = probe.getBoundingClientRect().height;
-    probe.remove();
-    return height;
-  });
-  expect(Math.round((await box(page.getByTestId('coin-bar'))).y)).toBe(Math.round(topBar));
+  const topBar = await box(page.locator('header.app-topbar-l'));
+  expect(topBar.y, 'the top bar stays on screen').toBe(0);
+  expect(Math.round((await box(page.getByTestId('coin-bar'))).y)).toBe(Math.round(topBar.y + topBar.height));
   await page.getByTestId('coin-bar__tabs').locator('button', { hasText: 'About' }).click();
   await expect(page.getByTestId('coin-bar__tabs').locator('button', { hasText: 'About' })).toHaveAttribute('aria-pressed', 'true');
   await shot(page, 'simple-scrolled-about');
