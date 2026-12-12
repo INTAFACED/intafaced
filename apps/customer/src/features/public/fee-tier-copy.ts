@@ -55,7 +55,6 @@ export const feeTierCopy = defineCopy('public-fee-tier', {
   colVolume: 'Counted volume',
   colTrades: 'Trades',
   colVersion: 'Schedule',
-  feesLink: 'See every rate on the fee schedule',
   benefitsTitle: 'VIP benefits',
   benefitsLead: 'Additional benefits included with each tier. Items marked "not set" are not currently offered.',
   benefitsNotSet: 'Benefits not set: no tier has published benefits beyond its rates.',

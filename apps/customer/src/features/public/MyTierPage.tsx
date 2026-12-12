@@ -1,7 +1,5 @@
-import { useMemo, type ReactNode } from 'react';
-import { Button } from '@intafaced/ui/lit';
-import { FirstState, ReadingTemplate } from '@intafaced/ui/lit/templates';
-import { BadgePercent } from 'lucide-react';
+import { useId, useMemo, type ReactNode, type Ref } from 'react';
+import { Fail, Key, Panel, PLine, Skel } from '@intafaced/ui/app';
 import { useDataEnv, useSource } from '../../data/hooks';
 import { refusalCopy } from '../../data';
 import type { Loadable } from '../../data/types';
@@ -13,36 +11,43 @@ import { publicFeesFetcher, scheduleCharges, type PublicFeeSchedule } from './fe
 import { feeTierCopy } from './fee-tier-copy';
 import { VipApply } from './VipApply';
 import { VenueTier } from './VenueFees';
-import { isHiddenPath } from '../../app/feature-registry';
 
-export function MyTierPage() {
+type HeadingRef = Ref<HTMLHeadingElement>;
+
+export function MyTierPart({ headingRef }: { headingRef?: HeadingRef }) {
   const { session } = useSession();
   const location = useLocation();
   const copy = feeTierCopy.useCopy();
-  if (!session) {
-    return (
-      <div data-room="my-tier">
-        <ReadingTemplate
-          title={copy.t('title')}
-          description={copy.t('lead')}
-          state={{ kind: 'ready' }}
-          body={
-            <section role="status" data-tier-page="sign-in">
-              <h2>{copy.t('signInTitle')}</h2>
-              <p>{copy.t('signInBody')}</p>
-              <a className="lt-button lt-button-primary" href={`/login?redirect=${encodeURIComponent(safeReturnTo(location))}`}>
-                {copy.t('signInAction')}
-              </a>
-            </section>
-          }
-        />
+  if (session) return <SignedInTier headingRef={headingRef} />;
+  return (
+    <Head headingRef={headingRef}>
+      <div role="status" data-tier-page="sign-in">
+        <h3 className="app-subhead">{copy.t('signInTitle')}</h3>
+        <PLine>{copy.t('signInBody')}</PLine>
+        <div className="app-panelkeys">
+          <Key variant="lime" href={`/login?redirect=${encodeURIComponent(safeReturnTo(location))}`}>
+            {copy.t('signInAction')}
+          </Key>
+        </div>
       </div>
-    );
-  }
-  return <SignedInTier />;
+    </Head>
+  );
 }
 
-function SignedInTier() {
+function Head({ headingRef, children }: { headingRef?: HeadingRef; children?: ReactNode }) {
+  const copy = feeTierCopy.useCopy();
+  const heading = useId();
+  return (
+    <div data-room="my-tier">
+      <Panel id="my-tier" headingId={heading} headingRef={headingRef} title={copy.t('title')}>
+        <PLine>{copy.t('lead')}</PLine>
+        {children}
+      </Panel>
+    </div>
+  );
+}
+
+function SignedInTier({ headingRef }: { headingRef?: HeadingRef }) {
   const env = useDataEnv();
   const source = useMemo(() => env.poller.source<FeeTier | null>('my-fee-tier', feeTierFetcher(env.api), { intervalMs: 15_000 }), [env]);
   const schedule = useMemo(
@@ -51,7 +56,7 @@ function SignedInTier() {
   );
   const published = useSource(schedule);
   const ownBook = !(published.status === 'ready' && published.data && !scheduleCharges(published.data));
-  return <MyTierView load={useSource(source)} apply={<VipApply />} venue={<VenueTier />} ownBook={ownBook} />;
+  return <MyTierView load={useSource(source)} apply={<VipApply />} venue={<VenueTier />} ownBook={ownBook} headingRef={headingRef} />;
 }
 
 export function MyTierView({
@@ -59,59 +64,63 @@ export function MyTierView({
   apply,
   venue,
   ownBook = true,
+  headingRef,
 }: {
   load: Loadable<FeeTier | null>;
   apply?: ReactNode;
   venue?: ReactNode;
   ownBook?: boolean;
+  headingRef?: HeadingRef;
 }) {
   const copy = feeTierCopy.useCopy();
   return (
-    <div data-room="my-tier">
-      <ReadingTemplate
-        title={copy.t('title')}
-        description={copy.t('lead')}
-        state={{ kind: 'ready' }}
-        body={
-          <>
-            {load.status === 'loading' ? <p role="status">{copy.t('loading')}</p> : null}
-            {load.status === 'error' ? (
-              <p role="alert">
-                {copy.t('failed')}{' '}
-                <Button tone="quiet" onClick={load.retry}>
-                  {copy.t('retry')}
-                </Button>
-              </p>
-            ) : null}
-            {load.status === 'refused' ? <p role="alert">{refusalCopy(load.code).title}</p> : null}
-            {load.status === 'empty' || (load.status === 'ready' && load.data === null) ? (
-              <section role="status" data-tier-page="blank">
-                <h2>{copy.t('blankTitle')}</h2>
-                <p>{copy.t('blankBody')}</p>
-              </section>
-            ) : null}
-            {venue}
-            {load.status === 'ready' && load.data && ownBook ? <Tier tier={load.data} /> : null}
-            {!ownBook ? (
-              <section role="status" data-tier-page="own-book-off" aria-labelledby="tier-own-book-off">
-                <h2 id="tier-own-book-off">{copy.t('ownBookOffTitle')}</h2>
-                <p>{copy.t('ownBookOffBody')}</p>
-              </section>
-            ) : null}
-            {load.status === 'ready' && load.data && !ownBook ? <Programme tier={load.data} /> : null}
-            {apply}
-          </>
-        }
-        related={
-          isHiddenPath('/fees') ? undefined : (
-            <p>
-              <a className="lt-link lt-link-alone" href="/fees">
-                {copy.t('feesLink')} <span className="lt-arrow lt-arrow-go" aria-hidden="true" />
-              </a>
-            </p>
-          )
-        }
-      />
+    <>
+      <Head headingRef={headingRef}>
+        {load.status === 'loading' ? <Skel rows={2} label={copy.t('loading')} /> : null}
+        {load.status === 'error' ? (
+          <Fail
+            icon="refresh"
+            name={copy.t('failed')}
+            action={
+              <Key variant="grey" onClick={load.retry}>
+                {copy.t('retry')}
+              </Key>
+            }
+          />
+        ) : null}
+        {load.status === 'refused' ? <Fail name={refusalCopy(load.code).title} /> : null}
+        {load.status === 'empty' || (load.status === 'ready' && load.data === null) ? (
+          <div role="status" data-tier-page="blank">
+            <h3 className="app-subhead">{copy.t('blankTitle')}</h3>
+            <PLine>{copy.t('blankBody')}</PLine>
+          </div>
+        ) : null}
+        {venue ? <div className="app-partbody">{venue}</div> : null}
+        {!ownBook ? (
+          <div role="status" data-tier-page="own-book-off">
+            <h3 className="app-subhead">{copy.t('ownBookOffTitle')}</h3>
+            <PLine>{copy.t('ownBookOffBody')}</PLine>
+          </div>
+        ) : null}
+      </Head>
+      {load.status === 'ready' && load.data ? ownBook ? <Tier tier={load.data} /> : <Programme tier={load.data} /> : null}
+      {apply}
+    </>
+  );
+}
+
+function TierPanel({ page, title, tier, children }: { page: string; title: string; tier?: string; children: ReactNode }) {
+  const heading = useId();
+  return (
+    <div data-tier-page={page}>
+      <section className="app-panel" aria-labelledby={heading}>
+        <div className="app-panel__head">
+          <h2 className="app-head" id={heading} data-tier={tier}>
+            {title}
+          </h2>
+        </div>
+        {children}
+      </section>
     </div>
   );
 }
@@ -124,18 +133,22 @@ function Tier({ tier }: { tier: FeeTier }) {
   return (
     <>
       {first ? (
-        <FirstState
-          level={2}
-          icon={<BadgePercent size={24} />}
-          title={copy.t('firstTitle')}
-          body={copy.t('firstBody')}
-          points={[copy.t('firstPointVolume'), copy.t('firstPointSnapshot'), copy.t('firstPointVip')]}
-          action={{ label: copy.t('firstAction'), href: '/trade/spot/BTC-USDT' }}
-        />
+        <Panel title={copy.t('firstTitle')}>
+          <PLine>{copy.t('firstBody')}</PLine>
+          <ul className="app-feelist">
+            <li>{copy.t('firstPointVolume')}</li>
+            <li>{copy.t('firstPointSnapshot')}</li>
+            <li>{copy.t('firstPointVip')}</li>
+          </ul>
+          <div className="app-panelkeys">
+            <Key variant="grey" href="/trade/spot/BTC-USDT">
+              {copy.t('firstAction')}
+            </Key>
+          </div>
+        </Panel>
       ) : null}
-      <section aria-label={copy.t('yourTier', { tier: name(tier.tier) })} data-tier-page="tier">
-        <h2 data-tier={tier.tier}>{copy.t('yourTier', { tier: name(tier.tier) })}</h2>
-        <p>
+      <TierPanel page="tier" title={copy.t('yourTier', { tier: name(tier.tier) })} tier={tier.tier}>
+        <PLine>
           {tier.trial ? (
             <span data-tier-page="trial">{copy.t('tierFromTrial', { time: snapshotTime(tier.trial.endsAt) })}</span>
           ) : tier.lastSnapshot ? (
@@ -143,53 +156,58 @@ function Tier({ tier }: { tier: FeeTier }) {
           ) : (
             copy.t('tierNoSnapshot')
           )}
-        </p>
-        {program === null ? <p data-tier-page="thresholds-not-set">{copy.t('thresholdsNotSet')}</p> : null}
-      </section>
+        </PLine>
+        {program === null ? (
+          <p className="app-pline" data-tier-page="thresholds-not-set">
+            {copy.t('thresholdsNotSet')}
+          </p>
+        ) : null}
+      </TierPanel>
       {program && volume ? (
         <>
-          <section aria-label={copy.t('volumeTitle')} data-tier-page="volume">
-            <h2>{copy.t('volumeTitle')}</h2>
-            <p data-volume={volume.amount}>
+          <TierPanel page="volume" title={copy.t('volumeTitle')}>
+            <p className="app-pline" data-volume={volume.amount}>
               <strong>{copy.t('volumeLine', { amount: volume.amount, fills: String(volume.fills) })}</strong>
             </p>
-            <p data-reaches={volume.reaches}>{copy.t('reaches', { tier: name(volume.reaches) })}</p>
-            <p data-tier-page="next">
+            <p className="app-pline" data-reaches={volume.reaches}>
+              {copy.t('reaches', { tier: name(volume.reaches) })}
+            </p>
+            <p className="app-pline" data-tier-page="next">
               {tier.next
                 ? copy.t('nextTier', { tier: name(tier.next.tierId), min: tier.next.minVolume30d, remaining: tier.next.remaining })
                 : copy.t('topTier')}
             </p>
-            <table className="lt-table" aria-label={copy.t('thresholdsTitle')}>
-              <thead>
-                <tr>
-                  <th scope="col">{copy.t('colTier')}</th>
-                  <th scope="col">{copy.t('colFrom')}</th>
-                </tr>
-              </thead>
-              <tbody>
-                {program.thresholds.map((threshold) => (
-                  <tr key={threshold.tierId} data-threshold={threshold.tierId}>
-                    <th scope="row">{name(threshold.tierId)}</th>
-                    <td>{threshold.minVolume30d}</td>
+            <div className="app-feetable">
+              <table className="app-table" aria-label={copy.t('thresholdsTitle')}>
+                <thead>
+                  <tr>
+                    <th scope="col">{copy.t('colTier')}</th>
+                    <th scope="col">{copy.t('colFrom')}</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
-          </section>
-          <section aria-label={copy.t('snapshotTitle')} data-tier-page="snapshot">
-            <h2>{copy.t('snapshotTitle')}</h2>
-            <p data-next-snapshot={tier.nextSnapshotAt ?? ''}>
+                </thead>
+                <tbody>
+                  {program.thresholds.map((threshold) => (
+                    <tr key={threshold.tierId} data-threshold={threshold.tierId}>
+                      <th scope="row">{name(threshold.tierId)}</th>
+                      <td>{threshold.minVolume30d}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </TierPanel>
+          <TierPanel page="snapshot" title={copy.t('snapshotTitle')}>
+            <p className="app-pline" data-next-snapshot={tier.nextSnapshotAt ?? ''}>
               {!tier.snapshotsRunning
                 ? copy.t('snapshotsStopped')
                 : tier.nextSnapshotAt
                   ? copy.t('nextSnapshot', { time: snapshotTime(tier.nextSnapshotAt) })
                   : copy.t('noSnapshotTime')}
             </p>
-            <p>{copy.t('graceNotSet')}</p>
-          </section>
-          <section aria-label={copy.t('countsTitle')} data-tier-page="counts">
-            <h2>{copy.t('countsTitle')}</h2>
-            <ul>
+            <p className="app-pline">{copy.t('graceNotSet')}</p>
+          </TierPanel>
+          <TierPanel page="counts" title={copy.t('countsTitle')}>
+            <ul className="app-feelist">
               <li data-counted="spot">{copy.t('counted', { quotes: program.volumeQuotes.join(', ') })}</li>
               {tier.excluded.map((code) => (
                 <li key={code} data-excluded={code}>
@@ -197,7 +215,7 @@ function Tier({ tier }: { tier: FeeTier }) {
                 </li>
               ))}
             </ul>
-          </section>
+          </TierPanel>
         </>
       ) : null}
       <Benefits
@@ -206,35 +224,36 @@ function Tier({ tier }: { tier: FeeTier }) {
         yours={tier.tier}
         name={name}
       />
-      <section aria-label={copy.t('snapshotsTitle')} data-tier-page="snapshots">
-        <h2>{copy.t('snapshotsTitle')}</h2>
+      <TierPanel page="snapshots" title={copy.t('snapshotsTitle')}>
         {tier.snapshots.length === 0 ? (
-          <p>{copy.t('noSnapshots')}</p>
+          <p className="app-pline">{copy.t('noSnapshots')}</p>
         ) : (
-          <table className="lt-table">
-            <thead>
-              <tr>
-                <th scope="col">{copy.t('colTime')}</th>
-                <th scope="col">{copy.t('colTier')}</th>
-                <th scope="col">{copy.t('colVolume')}</th>
-                <th scope="col">{copy.t('colTrades')}</th>
-                <th scope="col">{copy.t('colVersion')}</th>
-              </tr>
-            </thead>
-            <tbody>
-              {tier.snapshots.map((row) => (
-                <tr key={row.key} data-snapshot={row.key}>
-                  <th scope="row">{snapshotTime(row.instant)}</th>
-                  <td>{name(row.tierId)}</td>
-                  <td>{row.volume30d}</td>
-                  <td>{row.countedFills}</td>
-                  <td>{row.scheduleVersion}</td>
+          <div className="app-feetable">
+            <table className="app-table">
+              <thead>
+                <tr>
+                  <th scope="col">{copy.t('colTime')}</th>
+                  <th scope="col">{copy.t('colTier')}</th>
+                  <th scope="col">{copy.t('colVolume')}</th>
+                  <th scope="col">{copy.t('colTrades')}</th>
+                  <th scope="col">{copy.t('colVersion')}</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
+              </thead>
+              <tbody>
+                {tier.snapshots.map((row) => (
+                  <tr key={row.key} data-snapshot={row.key}>
+                    <th scope="row">{snapshotTime(row.instant)}</th>
+                    <td>{name(row.tierId)}</td>
+                    <td>{row.volume30d}</td>
+                    <td>{row.countedFills}</td>
+                    <td>{row.scheduleVersion}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         )}
-      </section>
+      </TierPanel>
     </>
   );
 }
@@ -245,18 +264,15 @@ function Programme({ tier }: { tier: FeeTier }) {
   const { program } = tier;
   return (
     <>
-      <section aria-labelledby="tier-programme-title" data-tier-page="programme">
-        <h2 id="tier-programme-title" data-tier={tier.tier}>
-          {copy.t('programmeTitle', { tier: name(tier.tier) })}
-        </h2>
-        <p>
+      <TierPanel page="programme" title={copy.t('programmeTitle', { tier: name(tier.tier) })} tier={tier.tier}>
+        <p className="app-pline">
           {tier.trial ? (
             <span data-tier-page="trial">{copy.t('programmeFromTrial', { time: snapshotTime(tier.trial.endsAt) })}</span>
           ) : (
             copy.t('programmeNoTrial')
           )}
         </p>
-      </section>
+      </TierPanel>
       <Benefits
         benefits={program?.benefits ?? null}
         tiers={program ? ['regular', ...program.thresholds.map((threshold) => threshold.tierId)] : []}
@@ -283,45 +299,50 @@ function Benefits({
   const copy = feeTierCopy.useCopy();
   const flag = (value: boolean | null) => (value === null ? copy.t('benefitNotSet') : value ? copy.t('benefitYes') : copy.t('benefitNo'));
   return (
-    <section aria-labelledby="tier-benefits-title" data-tier-page="benefits">
-      <h2 id="tier-benefits-title">{copy.t('benefitsTitle')}</h2>
+    <TierPanel page="benefits" title={copy.t('benefitsTitle')}>
       {benefits === null ? (
-        <p data-benefits="not-set">{copy.t('benefitsNotSet')}</p>
+        <p className="app-pline" data-benefits="not-set">
+          {copy.t('benefitsNotSet')}
+        </p>
       ) : (
         <>
-          <p>{copy.t('benefitsLead')}</p>
-          <table className="lt-table" aria-labelledby="tier-benefits-title">
-            <thead>
-              <tr>
-                <th scope="col">{copy.t('colTier')}</th>
-                <th scope="col">{copy.t('colPrioritySupport')}</th>
-                <th scope="col">{copy.t('colVipPortal')}</th>
-                <th scope="col">{copy.t('colAmbassador')}</th>
-                <th scope="col">{copy.t('colSubAccountCap')}</th>
-                <th scope="col">{copy.t('colWithdrawalLimit')}</th>
-              </tr>
-            </thead>
-            <tbody>
-              {tiers
-                .map((tierId) => benefits.find((row) => row.tierId === tierId) ?? { ...NOT_SET, tierId })
-                .map((row) => (
-                  <tr key={row.tierId} data-benefits={row.tierId} aria-current={row.tierId === yours ? 'true' : undefined}>
-                    <th scope="row">{row.tierId === yours ? copy.t('benefitYours', { tier: name(row.tierId) }) : name(row.tierId)}</th>
-                    <td data-benefit="prioritySupport">{flag(row.prioritySupport)}</td>
-                    <td data-benefit="vipPortal">{flag(row.vipPortal)}</td>
-                    <td data-benefit="ambassador">{flag(row.ambassador)}</td>
-                    <td data-benefit="subAccountCap">{row.subAccountCap === null ? copy.t('benefitNotSet') : String(row.subAccountCap)}</td>
-                    <td data-benefit="withdrawalLimit24h">
-                      {row.withdrawalLimit24h === null
-                        ? copy.t('benefitNotSet')
-                        : copy.t('benefitLimit', { amount: row.withdrawalLimit24h.amount, asset: row.withdrawalLimit24h.asset })}
-                    </td>
-                  </tr>
-                ))}
-            </tbody>
-          </table>
+          <p className="app-pline">{copy.t('benefitsLead')}</p>
+          <div className="app-feetable">
+            <table className="app-table" aria-label={copy.t('benefitsTitle')}>
+              <thead>
+                <tr>
+                  <th scope="col">{copy.t('colTier')}</th>
+                  <th scope="col">{copy.t('colPrioritySupport')}</th>
+                  <th scope="col">{copy.t('colVipPortal')}</th>
+                  <th scope="col">{copy.t('colAmbassador')}</th>
+                  <th scope="col">{copy.t('colSubAccountCap')}</th>
+                  <th scope="col">{copy.t('colWithdrawalLimit')}</th>
+                </tr>
+              </thead>
+              <tbody>
+                {tiers
+                  .map((tierId) => benefits.find((row) => row.tierId === tierId) ?? { ...NOT_SET, tierId })
+                  .map((row) => (
+                    <tr key={row.tierId} data-benefits={row.tierId} aria-current={row.tierId === yours ? 'true' : undefined}>
+                      <th scope="row">{row.tierId === yours ? copy.t('benefitYours', { tier: name(row.tierId) }) : name(row.tierId)}</th>
+                      <td data-benefit="prioritySupport">{flag(row.prioritySupport)}</td>
+                      <td data-benefit="vipPortal">{flag(row.vipPortal)}</td>
+                      <td data-benefit="ambassador">{flag(row.ambassador)}</td>
+                      <td data-benefit="subAccountCap">
+                        {row.subAccountCap === null ? copy.t('benefitNotSet') : String(row.subAccountCap)}
+                      </td>
+                      <td data-benefit="withdrawalLimit24h">
+                        {row.withdrawalLimit24h === null
+                          ? copy.t('benefitNotSet')
+                          : copy.t('benefitLimit', { amount: row.withdrawalLimit24h.amount, asset: row.withdrawalLimit24h.asset })}
+                      </td>
+                    </tr>
+                  ))}
+              </tbody>
+            </table>
+          </div>
         </>
       )}
-    </section>
+    </TierPanel>
   );
 }

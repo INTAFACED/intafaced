@@ -22,8 +22,7 @@ import { AppPage } from './AppPage';
 import { PartnerPage } from './PartnerPage';
 import { LabPage } from './LabPage';
 import { helpPart } from './help/help-part';
-import { FeesPage } from './FeesPage';
-import { MyTierPage } from './MyTierPage';
+import { FeesPage, feesPart } from './FeesPage';
 import { RulebookRoom } from './rulebook/RulebookRoom';
 import { SecurityRoom } from './security/SecurityRoom';
 import { StatusRoom, statusRoomPart } from './status-room/StatusRoom';
@@ -146,9 +145,7 @@ export function PublicRoutes({
             <SharedResult path={path} />
           </Suspense>
         ) : path === '/fees' ? (
-          <FeesPage />
-        ) : path === '/fees/my-tier' ? (
-          <MyTierPage />
+          <FeesPage at={feesPart(search)} />
         ) : path === '/rulebook' ? (
           <RulebookRoom />
         ) : path === '/security' ? (

@@ -404,7 +404,8 @@ test(`${J}, part of #5, checked on today's custodial desk: opens My tier: the ti
 
     await signIn(page, who);
     await page.goto('/fees/my-tier');
-    await expect(page.getByRole('heading', { level: 1, name: 'My fee tier', exact: true })).toBeVisible();
+    await expect(page.getByRole('heading', { level: 1, name: 'Trading fees', exact: true })).toBeVisible();
+    await expect(page.getByRole('heading', { level: 2, name: 'My fee tier', exact: true })).toBeFocused();
     await expect(page.locator('h2[data-tier=regular]')).toHaveText('Your tier: Regular');
     await expect(page.locator(`[data-volume="${tier.volume.amount}"]`)).toHaveText(
       `${tier.volume.amount} counted toward the next snapshot so far, from ${count} trades`,

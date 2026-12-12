@@ -1,4 +1,4 @@
-import { useMemo, type ReactNode } from 'react';
+import { useMemo, useRef, type ReactNode } from 'react';
 import { Column, Key, Notice, Panel, PanelLink, PLine, Skel, ToolsPage } from '@intafaced/ui/app';
 import { AppScope } from '../../shared/app-system';
 import { VenueFees } from './VenueFees';
@@ -7,17 +7,27 @@ import { refusalCopy } from '../../data';
 import type { Loadable } from '../../data/types';
 import { bpsAsPercent, publicFeesFetcher, rowFor, scheduleCharges, type PublicFeeRow, type PublicFeeSchedule } from './fees';
 import { feesCopy } from './fees-copy';
+import { MyTierPart } from './MyTierPage';
+import { useFocusStep } from '../../shared/focus-step';
 
-export function FeesPage() {
+type FeesPart = 'my-tier';
+
+export function feesPart(search: string): FeesPart | undefined {
+  return new URLSearchParams(search).get('at') === 'my-tier' ? 'my-tier' : undefined;
+}
+
+export function FeesPage({ at }: { at?: FeesPart } = {}) {
+  const part = useRef<HTMLHeadingElement | null>(null);
+  useFocusStep([at], () => part.current);
   const env = useDataEnv();
   const source = useMemo(
     () => env.poller.source<PublicFeeSchedule | null>('public-fees', publicFeesFetcher(env.api), { intervalMs: 60_000 }),
     [env],
   );
-  return <FeesView load={useSource(source)} venue={<VenueFees />} />;
+  return <FeesView load={useSource(source)} venue={<VenueFees />} tier={at ? <MyTierPart headingRef={part} /> : undefined} />;
 }
 
-export function FeesView({ load, venue }: { load: Loadable<PublicFeeSchedule | null>; venue?: ReactNode }) {
+export function FeesView({ load, venue, tier }: { load: Loadable<PublicFeeSchedule | null>; venue?: ReactNode; tier?: ReactNode }) {
   const copy = feesCopy.useCopy();
   const charges = load.status === 'ready' && load.data ? scheduleCharges(load.data) : true;
   const blank = load.status === 'empty' || (load.status === 'ready' && load.data === null);
@@ -56,6 +66,7 @@ export function FeesView({ load, venue }: { load: Loadable<PublicFeeSchedule | n
             </div>
           ) : null}
           <Column span={8}>
+            {tier}
             {venue}
             {load.status === 'loading' ? (
               <Panel title={copy.t('scheduleTitle')}>
@@ -65,12 +76,14 @@ export function FeesView({ load, venue }: { load: Loadable<PublicFeeSchedule | n
             {load.status === 'ready' && load.data && charges ? <Groups schedule={load.data} /> : null}
           </Column>
           <Column span={4}>
-            <Panel title={copy.t('tierTitle')}>
-              <PLine>{copy.t('tierBody')}</PLine>
-              <div className="app-pline">
-                <PanelLink href="/fees/my-tier">{copy.t('myTierLink')}</PanelLink>
-              </div>
-            </Panel>
+            {tier ? null : (
+              <Panel title={copy.t('tierTitle')}>
+                <PLine>{copy.t('tierBody')}</PLine>
+                <div className="app-pline">
+                  <PanelLink href="/fees/my-tier">{copy.t('myTierLink')}</PanelLink>
+                </div>
+              </Panel>
+            )}
             <Panel title={copy.t('makerTakerTitle')} headingId="fees-maker-taker">
               <PLine>{copy.t('makerTakerBody')}</PLine>
               <div className="app-pline">
