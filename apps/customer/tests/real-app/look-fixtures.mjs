@@ -402,6 +402,22 @@ export const REST = {
   'orders/open': () => openOrders(),
   'orders/closed': () => closedOrders(),
   'venue/status': () => ({ enabled: false }),
+  // Fees, read with the venue door off: the TEST venue's published schedule, and our own book off, as at launch.
+  'venue/fees': () => testVenueFees(),
+  'fees/published': () => ({
+    version: 'TEST',
+    groups: [
+      {
+        pairGroup: 'all',
+        isDefault: true,
+        symbols: ['BTC/USDT'],
+        rows: [{ tierId: 'regular', zeroFee: false, makerBps: 8, takerBps: 10, makerRebateBps: null }],
+      },
+    ],
+    tiers: ['regular'],
+    feeToken: null,
+    ownBook: false,
+  }),
   // TEST: two of the person's agents trade a sub-account under an allowance, and their own assistant has one account.
   [`venue/own-agents/${TEST_OWN_AGENTS[0].id}/allowances`]: () => ({ allowances: [testAllowance('a', '12.4', '20')] }),
   [`venue/own-agents/${TEST_OWN_AGENTS[1].id}/allowances`]: () => ({ allowances: [testAllowance('b', '10', '10')] }),
@@ -805,4 +821,48 @@ function testAgentLog() {
     row(2, 52, 'navigator', 'session_open', 'executed'),
     row(1, 90, TEST_OWN_AGENTS[2].id, 'session_open', 'executed'),
   ];
+}
+
+const bps = (value) => ({ known: true, value });
+const tierRates = (name, fromVolume, [spotMaker, spotTaker, perpMaker, perpTaker]) => ({
+  name,
+  fromVolume,
+  spot: { makerFeeBps: bps(spotMaker), takerFeeBps: bps(spotTaker) },
+  perpetual: { makerFeeBps: bps(perpMaker), takerFeeBps: bps(perpTaker) },
+});
+const testMarket = (symbol, kind, cap) => ({
+  symbol,
+  kind,
+  makerFeeBps: { known: false },
+  takerFeeBps: { known: false },
+  builderFeeCapBps: bps(cap),
+  builderFeeBps: bps('0.5'),
+});
+
+/** The TEST venue's public fee schedule: four tiers and three markets, each rate set by tier as the TEST venue sets it. */
+function testVenueFees() {
+  return {
+    venueId: 'test-venue',
+    value: {
+      venue: { id: 'test-venue', displayName: 'TEST venue' },
+      schedule: {
+        tiers: [
+          tierRates('Tier 0', '0', ['4', '7', '1.5', '4.5']),
+          tierRates('Tier 1', '5000000', ['3', '6', '1.2', '4']),
+          tierRates('Tier 2', '25000000', ['2', '5', '0.8', '3.5']),
+          tierRates('Tier 3', '100000000', ['1', '4', '0.4', '3']),
+        ],
+        volumeAsset: 'USDC',
+        volumeDays: 14,
+      },
+      markets: [
+        testMarket('BTC-PERP', 'perpetual', '10'),
+        testMarket('ETH-PERP', 'perpetual', '10'),
+        testMarket('PURR-USDC', 'spot', '100'),
+      ],
+      test: true,
+      label: 'TEST',
+    },
+    asOf: new Date(Date.now()).toISOString(),
+  };
 }
