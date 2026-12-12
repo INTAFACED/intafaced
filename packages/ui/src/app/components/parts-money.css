@@ -1415,6 +1415,9 @@ dialog.app-sheet::backdrop {
   color: var(--app-text-2);
   cursor: pointer;
 }
+.app-moneyfold > div[hidden] {
+  display: none;
+}
 .app-moneyfold > div {
   display: grid;
   gap: var(--app-sp-2);
