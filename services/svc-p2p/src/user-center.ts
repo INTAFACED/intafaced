@@ -20,7 +20,7 @@ export interface OwnStats {
   readonly volume: VolumeRow[];
 }
 
-function rateOf(part: number, whole: number): number | null {
+export function rateOf(part: number, whole: number): number | null {
   if (whole <= 0) return null;
   return Math.round((part / whole) * 10_000) / 10_000;
 }

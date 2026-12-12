@@ -1,6 +1,59 @@
 import { describe, expect, it } from 'vitest';
 import { fillParts, typeOf, venueLines, type SourceLine, type VenueOrderRead } from './activity-sources';
 
+describe('venueLines', () => {
+  it('a fill is one trade line with what was paid and the fee, as the venue records them', () => {
+    const [line] = venueLines(
+      [
+        {
+          fillId: 'f1',
+          symbol: 'BTC-USDC',
+          side: 'buy',
+          price: '60000',
+          amount: '0.001',
+          venueFee: '0.03',
+          builderFee: '0.012',
+          feeAsset: 'USDC',
+          filledAt: '2026-11-14T00:00:00.000Z',
+        },
+      ],
+      [],
+      'TEST venue',
+    );
+    expect(line).toMatchObject({
+      source: 'venue',
+      kind: 'trade',
+      direction: 'in',
+      asset: 'BTC',
+      amount: '0.001',
+      ref: 'f1',
+      state: 'completed',
+    });
+    expect(line!.detail).toEqual({
+      kind: 'trade',
+      side: 'buy',
+      order: null,
+      convert: null,
+      quote: { asset: 'USDC', amount: '60' },
+      fee: { asset: 'USDC', amount: '0.042', rebate: false },
+      records: [
+        {
+          fillId: 'f1',
+          at: '2026-11-14T00:00:00.000Z',
+          market: 'BTC-USDC',
+          side: 'buy',
+          price: '60000',
+          size: '0.001',
+          venueFee: '0.03',
+          builderFee: '0.012',
+          feeAsset: 'USDC',
+          realisedPnl: null,
+        },
+      ],
+    });
+  });
+});
+
 describe('fillParts', () => {
   const fill = (fillId: string, side: 'buy' | 'sell', amount: string, venueFee = '0') => ({
     fillId,

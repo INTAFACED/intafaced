@@ -5,8 +5,6 @@ import {
   securityLockSchema,
 } from '@intafaced/contracts/identity';
 
-export { securityLockSchema };
-export const securityLockChangeSchema = securityLockSchema.extend({ changed: z.boolean() }).strict();
 export type SecurityLockState = z.infer<typeof securityLockSchema>;
 
 export function unlockStepUp(clientRequestId: string) {

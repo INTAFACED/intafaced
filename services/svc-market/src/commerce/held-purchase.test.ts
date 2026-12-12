@@ -3,7 +3,16 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createTestDatabase, type TestDatabase } from '@intafaced/db';
-import { MemoryLedger, parseAmount, recipes } from '@intafaced/ledger-client';
+import {
+  LedgerError,
+  MemoryLedger,
+  formatAmount,
+  marketPurchaseEscrowAccount,
+  parseAmount,
+  recipes,
+  userAvailable,
+  type AccountRef,
+} from '@intafaced/ledger-client';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { MARKET_OPS_SCOPE, VendorService } from '../vendor-service.js';
 import type { SlotEntitlementSource, VendorEntitlement } from '../stake-source.js';
@@ -53,6 +62,10 @@ describe('market held purchase (MC-market-02)', () => {
       affiliatePayout: { payoutMarketFee: payout },
       onSweepError: (purchaseId, err) => sweepErrors.push({ purchaseId, err }),
     });
+
+  const balance = async (account: AccountRef) => formatAmount((await ledger.balance(account)).amount);
+  const buyer = () => balance(userAvailable(BUYER, 'USDT'));
+  const pot = (purchaseId: string) => balance(marketPurchaseEscrowAccount(BUYER, 'USDT', purchaseId));
   const later = (seconds: number) => {
     now = new Date(now.getTime() + seconds * 1000);
   };
@@ -112,6 +125,43 @@ describe('market held purchase (MC-market-02)', () => {
     await db?.drop();
   }, 30_000);
 
+  describe('the owner switch', () => {
+    it('a claimed purchase keeps its flow when the switch changes before its retry', async () => {
+      const listingId = await listing();
+      const poor = randomUUID();
+      const spend = vi.spyOn(ledger, 'post').mockRejectedValueOnce(new LedgerError('Insufficient USDT', 'ledger.insufficient_funds'));
+      await expect(service(ON).purchase({ buyerId: BUYER, listingId, purchaseId: poor })).rejects.toMatchObject({
+        code: 'market.insufficient_funds',
+      });
+      spend.mockRestore();
+      expect(
+        await service({ on: false, refundWindowSeconds: null, releaseSweepSeconds: null }).purchase({
+          buyerId: BUYER,
+          listingId,
+          purchaseId: poor,
+        }),
+      ).toMatchObject({
+        status: 'held',
+        flow: 'hold',
+        refundWindowSeconds: WINDOW,
+      });
+      const plain = randomUUID();
+      const fail = vi.spyOn(ledger, 'post').mockRejectedValueOnce(new Error('ledger down'));
+      await expect(
+        service({ on: false, refundWindowSeconds: null, releaseSweepSeconds: null }).purchase({
+          buyerId: BUYER,
+          listingId,
+          purchaseId: plain,
+        }),
+      ).rejects.toThrow('ledger down');
+      fail.mockRestore();
+      expect(await service(ON).purchase({ buyerId: BUYER, listingId, purchaseId: plain })).toMatchObject({
+        status: 'settled',
+        flow: 'pay',
+      });
+    });
+  });
+
   describe('refund', () => {
     it('refuses a pay-through purchase, an expired window and a released purchase (market.refund_not_held)', async () => {
       const listingId = await listing();
@@ -129,6 +179,26 @@ describe('market held purchase (MC-market-02)', () => {
         code: 'market.refund_not_held',
       });
       expect(await ledger.getTxByKey(`market:refund:${purchase.id}:1`)).toBeNull();
+    });
+  });
+
+  describe('release', () => {
+    it("a pot short of the price is reported as market.held_pot_short, never as the buyer's balance", async () => {
+      const listingId = await listing();
+      const released = await held(listingId);
+      const refunded = await held(listingId);
+      const short = () => new LedgerError('Insufficient USDT', 'ledger.insufficient_funds');
+      const refuse = vi.spyOn(ledger, 'post').mockRejectedValueOnce(short());
+      await expect(service(ON).held.refund({ sellerUserId: SELLER, purchaseId: refunded.id })).rejects.toMatchObject({
+        code: 'market.held_pot_short',
+      });
+      refuse.mockRestore();
+      later(WINDOW);
+      const refuseAgain = vi.spyOn(ledger, 'post').mockRejectedValue(short());
+      expect(await service(ON).held.sweep()).toEqual({ released: 0, refunded: 0, failed: 2 });
+      refuseAgain.mockRestore();
+      expect(sweepErrors.map((e) => (e.err as { code?: string }).code)).toEqual(['market.held_pot_short', 'market.held_pot_short']);
+      expect([await pot(released.id), await pot(refunded.id), await buyer()]).toEqual(['10', '10', '80']);
     });
   });
 });

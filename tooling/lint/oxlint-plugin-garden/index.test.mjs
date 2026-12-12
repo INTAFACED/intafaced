@@ -33,8 +33,108 @@ function lint(files) {
     rmSync(dir, { recursive: true, force: true });
   }
 }
+const has = (out, file, rule) => out.some((l) => l.startsWith(`${file}:`) && l.includes(rule));
+
+test('the six garden rules fire on their weeds and name the fix', { skip: !existsSync(OXLINT) && 'no node_modules' }, () => {
+  const out = lint({
+    'cast.ts': 'export const n = ("1" as unknown as number) + 1;\n',
+    'reasonless.ts': '// eslint-disable-next-line no-console\nconsole.log(1);\n',
+    'src/wait.test.ts': 'export async function t() {\n  await new Promise((r) => setTimeout(r, 50));\n}\n',
+    'page.pw.mjs': 'export async function t(page) {\n  await page.waitForTimeout(500);\n}\n',
+    'any.ts': 'export const f = (x: any) => x;\n',
+  });
+  assert.ok(has(out, 'cast.ts', 'garden(no-double-cast)'), out.join('\n'));
+  assert.ok(
+    out.some((l) => l.includes('no-double-cast') && l.includes('type guard')),
+    'the cast message names the fix',
+  );
+  const db = lint({ 'db.ts': "import type { Sql } from 'postgres';\nexport const f = (tx: unknown) => tx as unknown as Sql;\n" });
+  assert.ok(
+    db.some((l) => l.includes('no-double-cast') && l.includes('Queryable') && l.includes('requireConnection')),
+    `a cast to a postgres handle names the shared type: ${db.join('\n')}`,
+  );
+  assert.ok(has(out, 'reasonless.ts', 'garden(require-suppression-reason)'), out.join('\n'));
+  assert.ok(has(out, 'src/wait.test.ts', 'garden(no-real-clock-wait-in-tests)'), out.join('\n'));
+  assert.ok(
+    out.some(
+      (l) =>
+        l.includes('no-real-clock-wait-in-tests') &&
+        l.includes('useFakeTimers') &&
+        l.includes('agePast') &&
+        l.includes('jobPass (apps/customer/tests/real-app/job-pass.mjs;'),
+    ),
+    'the wait message names the fix: a fake clock in a unit test, the TEST age door or a job pass in a journey',
+  );
+  assert.ok(has(out, 'page.pw.mjs', 'garden(no-wait-for-timeout)'), out.join('\n'));
+  assert.ok(
+    out.some(
+      (l) =>
+        l.includes('no-wait-for-timeout') &&
+        l.includes(
+          'agePast (the test-age helper in apps/customer/tests/real-app; a service with TEST_AGE_DOOR in tooling/scripts/local-stack-services has the door',
+        ) &&
+        l.includes('locator, response or event') &&
+        l.includes('jobPass (apps/customer/tests/real-app/job-pass.mjs;') &&
+        l.includes('oxlint-disable-next-line garden/no-wait-for-timeout -- why'),
+    ),
+    'the waitForTimeout message names the TEST age door, the event, the job pass door for nothing happening, and how to keep a wait no pass replaces',
+  );
+  assert.ok(has(out, 'any.ts', 'no-explicit-any'), out.join('\n'));
+});
+
+import { handSchemaScope } from './copy-rules.js';
 
 const skip = { skip: !existsSync(OXLINT) && 'no node_modules' };
+
+test('no-hand-schema: which customer files it reads', () => {
+  const screen = `import { z } from 'zod';\nconst s = z.object({ a: z.string() });\nexport const read = (api) => api.query('x', 'y', undefined, s);\n`;
+  const f = 'apps/customer/src/features/x/api.ts';
+  assert.equal(handSchemaScope(f, screen), true);
+  assert.equal(handSchemaScope('apps/customer/src/features/x/schemas.ts', `export const a = 1;\n`), true);
+  assert.equal(
+    handSchemaScope('apps/customer/src/features/x/draft.ts', `import { z } from 'zod';\nexport const d = z.object({});\n`),
+    false,
+  );
+  assert.equal(
+    handSchemaScope('apps/customer/src/features/x/draft.ts', `// api.query('x', 'y') in a comment only\nexport const a = 1;\n`),
+    false,
+  );
+  assert.equal(handSchemaScope('apps/customer/src/features/x/api.test.ts', screen), false);
+  assert.equal(handSchemaScope('apps/customer/src/features/x/api.d.ts', screen), false);
+  assert.equal(handSchemaScope('apps/admin/src/api.ts', screen), false);
+});
+
+test('no-hand-schema: each hand declaration fails on its own, beside a contracts import or an old exemption comment', skip, () => {
+  const f = 'apps/customer/src/features/x/api.ts';
+  const reads = `export const read = (api) => api.query('x', 'y', undefined, s);\n`;
+  const lines = (text) => lint({ [f]: text }).filter((l) => l.includes('garden(no-hand-schema)'));
+  const one = lines(`import { z } from 'zod';\nconst s = z.object({ a: z.string() });\n${reads}`);
+  assert.equal(one.length, 1, one.join('\n'));
+  assert.ok(one[0].startsWith(`${f}:2:`) && one[0].includes('@intafaced/contracts'), one[0]);
+  const beside = lines(
+    `import { z } from 'zod';\nimport { rankStateSchema } from '@intafaced/contracts/identity';\n` +
+      `export const rank = rankStateSchema.pick({ rank: true });\nconst s = z.object({ a: z.string() });\n${reads}`,
+  );
+  assert.equal(beside.length, 1, `a hand schema beside a contracts import still fails: ${beside.join('\n')}`);
+  assert.ok(beside[0].startsWith(`${f}:4:`), beside[0]);
+  const excused = lines(
+    `// hand-declared-ok: svc-x has no schema in packages/contracts\nimport { z } from 'zod';\nconst s = z.object({});\n${reads}`,
+  );
+  assert.equal(excused.length, 1, `the old exemption comment excuses nothing: ${excused.join('\n')}`);
+  const many = lines(
+    `import { z } from 'zod';\nconst s = z.object({ a: z.object({ b: z.string() }) });\n` +
+      `const t = z.array(z.object({ c: z.string() }));\nconst u = z.discriminatedUnion('k', [z.object({ k: z.literal('a') })]);\n${reads}`,
+  );
+  assert.deepEqual(
+    many.map((l) => l.split(':')[1]),
+    ['2', '3', '4'],
+    many.join('\n'),
+  );
+  assert.deepEqual(
+    lines(`import { rankStateSchema } from '@intafaced/contracts/identity';\nconst s = rankStateSchema.extend({});\n${reads}`),
+    [],
+  );
+});
 
 test('no-number-money: the customer app never makes money a float, and chartValue() is the one way onto a chart', skip, () => {
   const C = 'apps/customer/src/';
@@ -145,3 +245,46 @@ test('no-number-money: the customer app never makes money a float, and chartValu
     fires(`${C}${quiet}`, 0);
   fires('services/svc-x/src/rate.ts', 0);
 });
+
+test(
+  'no-effect-in-product: an effect in a room, screen, the shell or an admin desk fires; the data layers, shared hooks and tests do not',
+  skip,
+  () => {
+    const effect = "import { useEffect } from 'react';\nexport function R() {\n  useEffect(() => {}, []);\n  return null;\n}\n";
+    const out = lint({
+      'apps/customer/src/features/money/Room.tsx': effect,
+      'apps/customer/src/features/home/screen/index.tsx': effect.replace(/useEffect/g, 'useLayoutEffect'),
+      'apps/customer/src/app/Shell.tsx':
+        "import React from 'react';\nexport function S() {\n  React.useEffect(() => {}, []);\n  return null;\n}\n",
+      'apps/customer/src/shared/resource.ts': effect,
+      'apps/customer/src/data/hooks.ts': effect,
+      'apps/customer/src/features/money/Room.test.tsx': effect,
+      'apps/admin/src/components/desk.tsx': effect,
+      'apps/admin/src/lib/hooks/use-resource.ts': effect,
+      'apps/admin/src/components/desk.test.tsx': effect,
+    });
+    for (const f of [
+      'apps/customer/src/features/money/Room.tsx',
+      'apps/customer/src/features/home/screen/index.tsx',
+      'apps/customer/src/app/Shell.tsx',
+      'apps/admin/src/components/desk.tsx',
+    ])
+      assert.ok(has(out, f, 'garden(no-effect-in-product)'), `${f}\n${out.join('\n')}`);
+    assert.ok(
+      out.some((l) => l.includes('no-effect-in-product') && l.includes('src/shared/resource.ts')),
+      'the message names the fix',
+    );
+    assert.ok(
+      out.some((l) => l.startsWith('apps/admin/src/components/desk.tsx:') && l.includes('src/lib/hooks/use-resource.ts')),
+      'the admin message names its own hook',
+    );
+    for (const f of [
+      'apps/customer/src/shared/resource.ts',
+      'apps/customer/src/data/hooks.ts',
+      'apps/customer/src/features/money/Room.test.tsx',
+      'apps/admin/src/lib/hooks/use-resource.ts',
+      'apps/admin/src/components/desk.test.tsx',
+    ])
+      assert.ok(!has(out, f, 'garden(no-effect-in-product)'), `${f}\n${out.join('\n')}`);
+  },
+);

@@ -196,7 +196,7 @@ function orderView(row: OrderRow): ConversionOrder {
 }
 
 /** External: Binance and Bybit both refuse a client id longer than 36 characters. */
-function conversionClientOrderId(settlementId: string, attempt: number): string {
+export function conversionClientOrderId(settlementId: string, attempt: number): string {
   const bare = settlementId.replace(/-/g, '').toLowerCase();
   if (!/^[0-9a-f]{32}$/.test(bare) || !Number.isInteger(attempt) || attempt < 1) {
     throw new ConversionError('pay.conversion_client_id_invalid', 'BAD_REQUEST');

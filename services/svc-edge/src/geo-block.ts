@@ -224,15 +224,6 @@ export function looksLikeGeoClearance(result: GeoBlockDecision | Record<string, 
   return false;
 }
 
-export function inventedBlockedTrueList(result: GeoBlockDecision | Record<string, unknown>): boolean {
-  if ('inventedBlockedList' in result && result.inventedBlockedList === true) return true;
-  if (!('blocked' in result)) return false;
-  const blocked = result.blocked;
-  if (blocked === true) return true;
-  if (!Array.isArray(blocked)) return false;
-  return blocked.some((row) => row && typeof row === 'object' && 'blocked' in row && (row as { blocked: unknown }).blocked === true);
-}
-
 export function geoBlockHttpStatus(decision: GeoBlockDecision): number {
   if (decision.code === GEO_BLOCK_HIT_CODE) return 403;
   if (decision.allowed) return 200;
