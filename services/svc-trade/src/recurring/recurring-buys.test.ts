@@ -366,6 +366,7 @@ describe('the recurring buy on the venue (J-copy-bots-otc-16)', { timeout: 60_00
     expect((await nextDay(made.ruleId)).slots.at(-1)?.outcome).toBe('bought');
   });
 
+  // Catches: a paused rule still buying on the tick, or a resumed one buying the dates it missed late, so a person who paused is charged anyway; the tick reads status by a list and no type ties pause to it.
   it('pauses: no buy on the dates it misses; resumes on the next date still ahead, never late; ends from paused (#15209)', async () => {
     await approveBuilder();
     const made = await sign(await create());
@@ -396,6 +397,7 @@ describe('the recurring buy on the venue (J-copy-bots-otc-16)', { timeout: 60_00
     expect((await refused(recurring.pause(person, made.ruleId))).code).toBe('trade.recurring_ended');
   });
 
+  // Catches: a rule still waiting for its wallet permission moved to paused or active by a stray resume, skipping the signature that lets it trade.
   it('refuses to pause a rule still waiting for its permission, and resuming one that never paused', async () => {
     await approveBuilder();
     const waiting = await create();

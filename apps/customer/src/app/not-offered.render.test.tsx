@@ -67,6 +67,7 @@ async function open(path: string) {
 }
 
 describe('an address the beta does not offer says so (#15209)', () => {
+  // Catches: a hidden address on the beta landing on another page with no word; App's redirect and the note are separate and no type ties them.
   it('the repeat-buy address names its page and that the beta does not offer it, instead of landing on Home with no word', async () => {
     vi.stubGlobal('__BETA_VOLT_ROOMS__', betaRoomList(betaScreens.rooms, rooms));
     const note = await open('/portfolio/BTC/repeat-buy');
@@ -74,12 +75,14 @@ describe('an address the beta does not offer says so (#15209)', () => {
     expect(note?.textContent).toBe('Repeat buy (/portfolio/BTC/repeat-buy) is not offered in this beta, so this page opened instead.');
   });
 
+  // Catches: the not-offered note showing on a page the beta does offer, telling a trader a room is missing when it is not.
   it('an address the beta offers opens with no such note', async () => {
     vi.stubGlobal('__BETA_VOLT_ROOMS__', betaRoomList(betaScreens.rooms, rooms));
     expect(await open('/more')).toBeNull();
     expect(location.pathname).toBe('/more');
   });
 
+  // Catches: the beta's redirect leaking into every other build, so the full app sends the repeat-buy address away too.
   it('outside the beta the address keeps its room and no note shows', async () => {
     expect(await open('/portfolio/BTC/repeat-buy')).toBeNull();
     expect(location.pathname).toBe('/portfolio/BTC/repeat-buy');

@@ -9,6 +9,7 @@ import { allServices, SECTIONS, sectionId, TILES, visibleSections, web3TileBlock
 const allLive = { hidden: () => false };
 
 describe('More tiles (UI-SPEC 5.11, IA-SPEC 1.4)', () => {
+  // Catches: Repeat buy dropping out of the beta's More, or its tile pointing at a room the beta hides, so a trader finds no recurring buy again.
   it('offers Repeat buy under Your trading, opening the repeat buy form on a coin page the beta shows (#15209)', () => {
     vi.stubGlobal('__BETA_VOLT_ROOMS__', betaRoomList(betaScreens.rooms, rooms));
     try {
