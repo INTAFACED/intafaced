@@ -58,7 +58,7 @@ export const offerPage = (input = {}) => {
   );
   return { offers: input.sort === 'price_desc' ? asked.reverse() : asked, nextCursor: null };
 };
-export const offer = ({ offerId }) => offers().find((one) => one.id === offerId);
+export const offer = ({ offerId }) => offers().find((one) => one.id === offerId) ?? { ...offers()[0], id: offerId };
 
 const E18 = 10n ** 18n;
 const scaled = (text) => {
