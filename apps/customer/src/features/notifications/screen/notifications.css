@@ -96,3 +96,7 @@
 .lt-pop.nf-pop {
   max-inline-size: revert-layer;
 }
+/* The kit's popover title keeps a margin under it the same way, which lifted the title off its line in this head. */
+.nf-pop .nf-pop__title {
+  margin: revert-layer;
+}
