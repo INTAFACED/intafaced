@@ -208,7 +208,7 @@ const expectNextTier = async (tier, next) => {
 
 /** The person's own spot rates from the venue, in What a trade costs under Spot. */
 async function expectSpotRates(page, rates) {
-  const cost = page.getByRole('region', { name: 'What a trade costs', exact: true });
+  const cost = page.locator('[data-fees="venue"]');
   await cost.getByRole('button', { name: 'Spot', exact: true }).click();
   await expect(cost.locator('[data-cell="cost-maker"]')).toHaveText(drawnPct(rates.makerFeeBps.value));
   await expect(cost.locator('[data-cell="cost-taker"]')).toHaveText(drawnPct(rates.takerFeeBps.value));
