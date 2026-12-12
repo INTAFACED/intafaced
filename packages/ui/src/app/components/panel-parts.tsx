@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { Icon } from './icon.js';
+import { Icon, type IconName } from './icon.js';
 
 export function PFoot({
   children,
@@ -29,15 +29,18 @@ export function PanelLink({
   children,
   href,
   onPress,
+  icon,
   plain = false,
 }: {
   children: ReactNode;
   href?: string;
   onPress?: () => void;
+  icon?: IconName;
   plain?: boolean;
 }) {
   const inside = (
     <>
+      {icon !== undefined && <Icon name={icon} small />}
       {children}
       {plain ? null : <Icon name="chev" small />}
     </>

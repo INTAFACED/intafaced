@@ -426,3 +426,9 @@
   opacity: 0;
   cursor: default;
 }
+
+/* the post-quantum account's figures: their labels wrap onto two lines, as drawn, rather than run past the panel */
+[data-pq-money] .app-figs dt {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
