@@ -214,9 +214,9 @@ test(`${J} #4 /notice gives advance notice of breaking changes, with cutover dat
   const page = await signedOutVisitor(browser);
   await page.goto('/notice');
   const main = page.locator('main');
-  await expect(main.getByRole('heading', { level: 1, name: 'Notices', exact: true })).toBeVisible();
+  await expect(main.getByRole('heading', { level: 2, name: 'Notices', exact: true })).toBeVisible();
   const notice = main.getByTestId('breaking-changes');
-  await expect(notice.getByRole('heading', { level: 2, name: 'Upcoming breaking changes', exact: true })).toBeVisible();
+  await expect(notice.getByRole('heading', { level: 3, name: 'Upcoming breaking changes', exact: true })).toBeVisible();
   const entry = notice.locator('article').filter({ has: page.getByRole('heading', { name: dated.title, exact: true }) });
   await expect(entry).toHaveAttribute('data-breaking', 'true');
   await expect(entry).toContainText(`In effect ${releaseOn}`);
@@ -224,8 +224,8 @@ test(`${J} #4 /notice gives advance notice of breaking changes, with cutover dat
   // An entry with no cutover date is no advance notice: it is not here.
   await expect(notice.getByRole('heading', { name: undated.title, exact: true })).toHaveCount(0);
   // The retired list: the endpoint, the entry that retires it and its date.
-  await expect(notice.getByRole('heading', { level: 2, name: 'Retired endpoints', exact: true })).toBeVisible();
-  const row = notice.locator('tr').filter({ has: page.getByRole('rowheader', { name: retiredEndpoint }) });
+  await expect(notice.getByRole('heading', { level: 3, name: 'Retired endpoints', exact: true })).toBeVisible();
+  const row = notice.getByRole('listitem').filter({ has: page.getByText(retiredEndpoint, { exact: true }) });
   await expect(row).toContainText(`Retired by ${dated.title}`);
   await expect(row).toContainText(releaseOn);
   await stepPicture(page);

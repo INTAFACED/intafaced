@@ -875,6 +875,7 @@ export interface UserVenueDepositRoute {
   readonly confirmations?: number | null;
   readonly network?: string | null;
   readonly warning?: string | null;
+  readonly credits?: 'sender' | 'account';
 }
 
 export interface UserVenueAssetRoute {

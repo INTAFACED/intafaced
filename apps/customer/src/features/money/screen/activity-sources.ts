@@ -430,6 +430,32 @@ export function venueLines(
   return out;
 }
 
+export interface VenueArrivalRead {
+  arrivalId: string;
+  kind: 'deposit' | 'transfer_in';
+  asset: string;
+  amount: string;
+  arrivedAt: string;
+}
+
+export function venueTransferLines(arrivals: readonly VenueArrivalRead[], venue: string): SourceLine[] {
+  return arrivals
+    .filter((arrival) => arrival.kind === 'transfer_in')
+    .map((arrival) => ({
+      id: `venue:transfer:${arrival.arrivalId}`,
+      source: 'venue',
+      sourceName: venue,
+      kind: 'transfer_in',
+      direction: 'in',
+      asset: coinOf(arrival.asset),
+      amount: arrival.amount,
+      at: arrival.arrivedAt,
+      ref: arrival.arrivalId,
+      state: 'completed',
+      detail: null,
+    }));
+}
+
 export interface VenueWithdrawalRead {
   nonce: string;
   asset: string;

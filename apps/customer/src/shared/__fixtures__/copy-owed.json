@@ -165,6 +165,8 @@
     "customer.more/fr",
     "customer.navigation/es",
     "customer.navigation/fr",
+    "customer.not-found/es",
+    "customer.not-found/fr",
     "customer.payGlobal/es",
     "customer.payGlobal/fr",
     "customer.payPersonal/es",
