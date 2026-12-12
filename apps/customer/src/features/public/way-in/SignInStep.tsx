@@ -344,6 +344,11 @@ export function SignInStep({
         defaultValue={email}
         aria-describedby={problem ? problemId : undefined}
       />
+      <WayInFoot label={t('cardOf', { n: 1, of: 4 })}>
+        <Key variant="lime" type="submit" aria-disabled={held || undefined}>
+          {busy ? t('sending') : t('continue')}
+        </Key>
+      </WayInFoot>
       <div className="app-box">
         <Rows label={t('otherWays')}>
           <li>
@@ -364,11 +369,6 @@ export function SignInStep({
         </Rows>
       </div>
       {said}
-      <WayInFoot label={t('cardOf', { n: 1, of: 4 })}>
-        <Key variant="lime" type="submit" aria-disabled={held || undefined}>
-          {busy ? t('sending') : t('continue')}
-        </Key>
-      </WayInFoot>
     </form>
   );
 }

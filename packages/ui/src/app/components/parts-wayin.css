@@ -556,7 +556,9 @@ dialog.app-sheet.app-wi::backdrop {
   color: var(--app-text-2);
 }
 /* the foot stays under the card as it scrolls; its key is the card's one lime key, at its own width */
+/* drawn last wherever it stands in the card: on the first card Continue follows its field, before the other ways in */
 .app-wi__foot {
+  order: 1;
   position: sticky;
   inset-block-end: 0;
   z-index: 1;
