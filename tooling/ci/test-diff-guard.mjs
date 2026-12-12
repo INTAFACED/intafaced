@@ -372,7 +372,7 @@ async function mergedCloserParent(api, repo, bug) {
 
 export function restReader(token, { fetchImpl = githubFetch } = {}) {
   const get = async (path, body) => {
-    const res = await fetchImpl(`https://api.github.com${path}`, {
+    const res = await fetchImpl(path, {
       headers: { authorization: `Bearer ${token}`, accept: 'application/vnd.github+json', 'x-github-api-version': '2022-11-28' },
       ...(body ? { method: 'POST', body: JSON.stringify(body) } : {}),
     });
