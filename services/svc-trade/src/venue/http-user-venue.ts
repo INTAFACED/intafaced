@@ -93,6 +93,7 @@ export function readDepositRoute(raw: unknown): UserVenueDepositRoute | null {
     confirmations,
     network,
     warning,
+    ...(r.credits === 'sender' || r.credits === 'account' ? { credits: r.credits } : {}),
   };
 }
 
