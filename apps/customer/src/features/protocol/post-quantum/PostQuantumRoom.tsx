@@ -1,6 +1,6 @@
 import { Suspense, useMemo, useState } from 'react';
-import { Button, Tag } from '@intafaced/ui/lit';
-import { FlowTemplate, type Refusal, type RoomState } from '@intafaced/ui/lit/templates';
+import { Col, Grid, Icon, Mark, Panel, PFoot, PLine, Row, Rows, Skel, StatusWord, type IconName } from '@intafaced/ui/app';
+import type { Refusal } from '@intafaced/ui/lit/templates';
 import type { ProtocolPqAccount } from '@intafaced/contracts/protocol-pq-account';
 import { leaveTo } from '../../../app/location';
 import type { ApiResult } from '../../../shared/api';
@@ -16,6 +16,7 @@ import { postQuantumCopy } from './post-quantum-copy';
 import { PqAddresses } from './PqAddresses';
 import { PqMoneyIn } from './PqMoneyIn';
 import { PqPasskeys } from './PqPasskeys';
+import { PressKey, RefusalPanel } from './pq-parts';
 import { keysBack, POST_QUANTUM_PATH, signingLink } from './signing-link';
 
 const PqTrading = lazyRoom(() => import('./PqTrading').then((m) => ({ default: m.PqTrading })));
@@ -111,101 +112,151 @@ export function PostQuantumRoom() {
     setBusy(false);
   }
 
-  const state: RoomState = !userId
+  const stop: Refusal | null = !userId
     ? {
-        kind: 'refused',
-        refusal: {
-          variant: 'refused',
-          title: t('signedOutTitle'),
-          body: t('signedOutBody'),
-          action: { label: t('signIn'), href: `/login?redirect=${encodeURIComponent(POST_QUANTUM_PATH)}` },
-        },
+        variant: 'refused',
+        title: t('signedOutTitle'),
+        body: t('signedOutBody'),
+        action: { label: t('signIn'), href: `/login?redirect=${encodeURIComponent(POST_QUANTUM_PATH)}` },
       }
-    : status.resource.status === 'loading'
-      ? { kind: 'loading' }
-      : status.resource.status === 'failed'
-        ? {
-            kind: 'refused',
-            refusal: {
-              variant: 'unreachable',
-              title: t('readTitle'),
-              body: t('readBody'),
-              reference: status.resource.failure.code,
-              action: { label: t('tryAgain'), href: POST_QUANTUM_PATH, onPress: status.reload },
-            },
-          }
-        : { kind: 'ready', ...(refusal ? { partial: { missing: refusal } } : {}) };
+    : status.resource.status === 'failed'
+      ? {
+          variant: 'unreachable',
+          title: t('readTitle'),
+          body: t('readBody'),
+          reference: status.resource.failure.code,
+          action: { label: t('tryAgain'), href: POST_QUANTUM_PATH, onPress: status.reload },
+        }
+      : null;
+  const ready = stop === null && status.resource.status === 'ready';
+  const part = (
+    <Panel label={t('title')}>
+      <Skel rows={2} label={t('reading')} />
+    </Panel>
+  );
+  const word = (
+    <span data-pq-status={account ? 'on' : 'off'}>
+      <StatusWord tone={account ? 'done' : 'plain'}>
+        {t('status')}: {account ? t('on') : t('off')}
+      </StatusWord>
+    </span>
+  );
+  const about: [IconName, string][] = [
+    ['trade', t('about1')],
+    ['finger', t('about2')],
+    ...(account ? [] : ([['lock', t('about3')]] satisfies [IconName, string][])),
+    ['shield', t('about4')],
+  ];
+  const aboutRows = (
+    <ul className="app-rows" data-pq-about>
+      {about.map(([icon, words]) => (
+        <li key={icon}>
+          <Row lead={<Icon name={icon} small />} name={words} />
+        </li>
+      ))}
+    </ul>
+  );
+  const whose = (
+    <Panel title={t('summaryTitle')}>
+      <PLine>{t('summaryOwn')}</PLine>
+      <PLine>{t('summaryKeys')}</PLine>
+      <PLine>{t('summaryBackup')}</PLine>
+    </Panel>
+  );
 
   return (
-    <FlowTemplate
-      title={t('title')}
-      description={t('description')}
-      roomAction={
-        <a className="lt-link" href="/uc/safe">
-          {t('back')}
-        </a>
-      }
-      state={state}
-      step={
-        <section data-panel="post-quantum">
-          <p data-pq-status={account ? 'on' : 'off'}>
-            {t('status')}: <Tag tone="neutral">{account ? t('on') : t('off')}</Tag>
-          </p>
-          <ul data-pq-about>
-            <li>{t('about1')}</li>
-            <li>{t('about2')}</li>
-            {account ? null : <li>{t('about3')}</li>}
-            <li>{t('about4')}</li>
-          </ul>
-          {account ? (
+    <div data-room="post-quantum" data-system="app" className="app-shell app-scope">
+      <div data-panel={ready ? 'post-quantum' : undefined}>
+        <Grid>
+          <header className="app-c12 app-pagehead">
+            <h1 className="app-title">{t('title')}</h1>
+            <p className="app-label app-t2">{t('description')}</p>
+            <div>
+              <a className="app-link" href="/uc/safe">
+                <Icon name="back" small />
+                {t('back')}
+              </a>
+            </div>
+          </header>
+          {stop ? <RefusalPanel refusal={stop} /> : null}
+          {ready && refusal ? <RefusalPanel refusal={refusal} /> : null}
+          {stop === null && !ready ? (
+            <Col span={12}>
+              <Panel label={t('title')}>
+                <Skel rows={4} label={t('reading')} />
+              </Panel>
+            </Col>
+          ) : null}
+          {ready && userId && account ? (
             <>
-              <h2>{t('accountTitle')}</h2>
-              <dl className="lt-kv">
-                <div>
-                  <dt>{t('address')}</dt>
-                  <dd data-pq-address>{account.address}</dd>
-                </div>
-              </dl>
-              <p>{t('test')}</p>
-              {userId ? <PqPasskeys api={api} userId={userId} account={account} onAccount={setMade} onRefusal={setRefusal} /> : null}
-              {userId ? <PqMoneyIn api={api} userId={userId} account={account} moved={moved} onRefusal={setRefusal} /> : null}
-              {userId ? (
-                <Suspense fallback={null}>
-                  <PqTrading api={api} userId={userId} account={account} onRefusal={setRefusal} />
-                </Suspense>
-              ) : null}
-              {userId ? <PqAddresses api={api} userId={userId} account={account} onRefusal={setRefusal} /> : null}
-              {userId ? (
-                <Suspense fallback={null}>
+              <Col span={7} stack="col">
+                <PqMoneyIn api={api} userId={userId} account={account} moved={moved} word={word} onRefusal={setRefusal} />
+                <Suspense fallback={part}>
                   <PqWithdraw api={api} userId={userId} account={account} onRefusal={setRefusal} onMoved={() => setMoved((n) => n + 1)} />
                 </Suspense>
-              ) : null}
-              {userId ? (
-                <Suspense fallback={null}>
+                <Suspense fallback={part}>
                   <PqEvmSide api={api} userId={userId} account={account} onRefusal={setRefusal} onMoved={() => setMoved((n) => n + 1)} />
                 </Suspense>
-              ) : null}
+              </Col>
+              <Col span={5} stack="col">
+                <PqPasskeys api={api} userId={userId} account={account} onAccount={setMade} onRefusal={setRefusal} />
+                <PqAddresses api={api} userId={userId} account={account} onRefusal={setRefusal} />
+                <Suspense fallback={part}>
+                  <PqTrading api={api} userId={userId} account={account} onRefusal={setRefusal} />
+                </Suspense>
+                <Panel title={t('whatItDoes')}>{aboutRows}</Panel>
+                {whose}
+              </Col>
             </>
-          ) : keys ? (
-            <p role="status">{t('ready')}</p>
           ) : null}
-        </section>
-      }
-      actions={
-        account ? null : (
-          <Button tone="primary" aria-busy={busy || undefined} disabled={busy} onClick={() => void once(keys ? finish : start)}>
-            {keys ? (busy ? t('finishing') : t('finish')) : t('turnOn')}
-          </Button>
-        )
-      }
-      summary={
-        <div>
-          <h2>{t('summaryTitle')}</h2>
-          <p>{t('summaryOwn')}</p>
-          <p>{t('summaryKeys')}</p>
-          <p>{t('summaryBackup')}</p>
-        </div>
-      }
-    />
+          {ready && !account ? (
+            <>
+              <Col span={7} stack="col">
+                <Panel title={t('whatItDoes')} action={word}>
+                  {aboutRows}
+                  <PFoot col>
+                    {keys ? (
+                      <p role="status" className="app-label">
+                        {t('ready')}
+                      </p>
+                    ) : null}
+                    <PressKey lime off={busy} busy={busy} onPress={() => void once(keys ? finish : start)}>
+                      {keys ? (busy ? t('finishing') : t('finish')) : t('turnOn')}
+                    </PressKey>
+                    {keys ? null : (
+                      <span className="app-label">
+                        {t('opensSigning', { host: new URL(signingLink(window.location.origin, '')).host })}
+                      </span>
+                    )}
+                  </PFoot>
+                </Panel>
+                <Panel title={t('coversTitle')}>
+                  <Rows>
+                    <li>
+                      <Row lead={<Icon name="shield" small />} name={t('coversOut')} sub={t('coversOutSub')} />
+                    </li>
+                    <li>
+                      <Row lead={<Icon name="eye" small />} name={t('coversNot')} sub={t('coversNotSub')} />
+                    </li>
+                  </Rows>
+                </Panel>
+              </Col>
+              <Col span={5} stack="col">
+                <Panel title={t('howTitle')}>
+                  <Rows>
+                    {([1, 2, 3] as const).map((n) => (
+                      <li key={n}>
+                        <Row lead={<Mark n={n} />} name={t(`how${n}`)} sub={t(`how${n}Sub`)} />
+                      </li>
+                    ))}
+                  </Rows>
+                </Panel>
+                {whose}
+              </Col>
+            </>
+          ) : null}
+        </Grid>
+      </div>
+    </div>
   );
 }

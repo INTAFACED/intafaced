@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { sleep } from '@intafaced/contracts/sleep';
-import { Button, Field, Tag } from '@intafaced/ui/lit';
+import { Lines, OptRow, Panel, PLine, Skel, StatusWord, TextField } from '@intafaced/ui/app';
 import type { Refusal } from '@intafaced/ui/lit/templates';
 import type { ProtocolPqAccount, ProtocolPqEvmMoveSend, ProtocolPqWithdrawSend } from '@intafaced/contracts/protocol-pq-account';
 import type { VenueDepartures } from '@intafaced/contracts/protocol-venue-account';
@@ -18,6 +18,7 @@ import { weiOf, withdrawApprovalFrom, withdrawApprovalLink } from './pq-withdraw
 import { venueApi } from '../../trade';
 import { createPostQuantumApi } from './post-quantum-api';
 import { postQuantumCopy } from './post-quantum-copy';
+import { Addr, PressKey, Unread } from './pq-parts';
 import { POST_QUANTUM_PATH } from './signing-link';
 
 type Failed = Extract<ApiResult<unknown>, { ok: false }>;
@@ -204,74 +205,113 @@ export function PqEvmSide(props: {
   const read = list.resource.status === 'ready' ? list.resource.data : null;
   const usable = read ? read.addresses.filter((a) => Number(a.usableAt) * 1000 <= now) : [];
   return (
-    <section data-pq-evm aria-label={t('evmTitle')}>
-      <h2>{t('evmTitle')}</h2>
-      <p>{t('evmAbout')}</p>
-      {read ? (
-        <dl className="lt-kv">
-          <div>
-            <dt>{t('evmBalance')}</dt>
-            <dd data-pq-evm-balance>{mark(read.evmBalance)}</dd>
+    <div data-pq-evm>
+      <Panel title={t('evmTitle')}>
+        <PLine>{t('evmAbout')}</PLine>
+        {read ? (
+          <Lines
+            lines={[
+              {
+                label: t('evmBalance'),
+                value: (
+                  <span className="app-amt" data-pq-evm-balance>
+                    {mark(read.evmBalance)}
+                  </span>
+                ),
+              },
+              {
+                label: t('leftToday'),
+                value: (
+                  <span className="app-amt" data-pq-evm-left-today>
+                    {mark(read.leftToday)}
+                  </span>
+                ),
+              },
+            ]}
+          />
+        ) : list.resource.status === 'failed' ? (
+          <Unread name={t('limitUnread')} onRetry={list.reload} />
+        ) : (
+          <Skel rows={1} label={t('reading')} />
+        )}
+        {move ? <MoveShown move={move} mark={mark} t={t} checking={busy === 'moving'} /> : null}
+        {out ? (
+          <div className="app-optrow" data-pq-evm-withdrawal="done" role="status">
+            <StatusWord tone="done">{t('evmWithdrawDone')}</StatusWord>
+            <p className="app-label app-t2">{t('evmWithdrawDoneBody')}</p>
+            <div className="app-box">
+              <Lines
+                lines={[
+                  {
+                    label: t('sent'),
+                    value: (
+                      <span className="app-amt" data-pq-evm-withdrawal-amount>
+                        {mark(out.amount)}
+                      </span>
+                    ),
+                  },
+                  { label: t('withdrawalAddress'), value: <Addr>{out.to}</Addr> },
+                  { label: t('chainTx'), value: <Addr marks={{ 'data-pq-evm-withdrawal-tx': true }}>{out.txHash}</Addr> },
+                ]}
+              />
+            </div>
           </div>
-          <div>
-            <dt>{t('leftToday')}</dt>
-            <dd data-pq-evm-left-today>{mark(read.leftToday)}</dd>
-          </div>
-        </dl>
-      ) : null}
-      {move ? <MoveShown move={move} mark={mark} t={t} checking={busy === 'moving'} /> : null}
-      {out ? (
-        <div data-pq-evm-withdrawal="done" role="status">
-          <p>
-            <Tag tone="neutral">{t('evmWithdrawDone')}</Tag> {t('evmWithdrawDoneBody')}
+        ) : busy === 'sending' ? (
+          <p role="status" className="app-pline">
+            {t('evmWithdrawing')}
           </p>
-          <dl className="lt-kv">
-            <div>
-              <dt>{t('sent')}</dt>
-              <dd data-pq-evm-withdrawal-amount>{mark(out.amount)}</dd>
+        ) : null}
+        {ready ? (
+          <>
+            <div className="app-optrow" data-pq-evm-move>
+              <TextField
+                label={t('evmMoveAmount')}
+                inputMode="decimal"
+                autoComplete="off"
+                value={moveAmount}
+                onChange={(e) => setMoveAmount(e.target.value)}
+              />
+              <div>
+                <PressKey off={busy !== null} busy={busy === 'move'} onPress={() => void askMove()}>
+                  {t('evmMove')}
+                </PressKey>
+              </div>
             </div>
-            <div>
-              <dt>{t('withdrawalAddress')}</dt>
-              <dd>{out.to}</dd>
+            <div className="app-optrow">
+              <TextField
+                label={t('evmWithdrawAmount')}
+                inputMode="decimal"
+                autoComplete="off"
+                value={outAmount}
+                onChange={(e) => setOutAmount(e.target.value)}
+              />
+              {read && usable.length === 0 ? <p className="app-label app-t2">{t('withdrawNoUsable')}</p> : null}
             </div>
-            <div>
-              <dt>{t('chainTx')}</dt>
-              <dd data-pq-evm-withdrawal-tx>{out.txHash}</dd>
-            </div>
-          </dl>
-        </div>
-      ) : busy === 'sending' ? (
-        <p role="status">{t('evmWithdrawing')}</p>
-      ) : null}
-      {ready ? (
-        <>
-          <div data-pq-evm-move>
-            <Field label={t('evmMoveAmount')} inputMode="decimal" value={moveAmount} onChange={(e) => setMoveAmount(e.target.value)} />
-            <Button tone="primary" disabled={busy !== null} aria-busy={busy === 'move' || undefined} onClick={() => void askMove()}>
-              {t('evmMove')}
-            </Button>
-          </div>
-          <Field label={t('evmWithdrawAmount')} inputMode="decimal" value={outAmount} onChange={(e) => setOutAmount(e.target.value)} />
-          {usable.length === 0 ? <p>{t('withdrawNoUsable')}</p> : null}
-          <ul>
-            {usable.map(({ address }) => (
-              <li key={address} data-pq-evm-withdraw-to={address.toLowerCase()}>
-                <span>{address}</span>
-                <Button
-                  disabled={busy !== null}
-                  aria-busy={busy === `out:${address.toLowerCase()}` || undefined}
-                  onClick={() => void askOut(address)}
-                >
-                  {t('evmWithdrawTo')}
-                </Button>
-              </li>
-            ))}
-          </ul>
-        </>
-      ) : (
-        <p data-pq-door="off">{door.resource.status === 'loading' ? '…' : t('withdrawDoorOff')}</p>
-      )}
-    </section>
+            <ul className="app-rows">
+              {usable.map(({ address }) => (
+                <li key={address} data-pq-evm-withdraw-to={address.toLowerCase()}>
+                  <OptRow name={<Addr>{address}</Addr>}>
+                    <div>
+                      <PressKey off={busy !== null} busy={busy === `out:${address.toLowerCase()}`} onPress={() => void askOut(address)}>
+                        {t('evmWithdrawTo')}
+                      </PressKey>
+                    </div>
+                  </OptRow>
+                </li>
+              ))}
+            </ul>
+          </>
+        ) : door.resource.status === 'loading' ? (
+          <Skel rows={1} label={t('reading')} />
+        ) : door.resource.status === 'failed' ? (
+          <Unread name={t('doorUnread')} onRetry={door.reload} />
+        ) : (
+          <p className="app-pline" data-pq-door="off">
+            {t('withdrawDoorOff')}
+          </p>
+        )}
+      </Panel>
+    </div>
   );
 }
 
@@ -284,27 +324,36 @@ function MoveShown(props: {
   const { move, mark, t, checking } = props;
   const done = move.venue !== null && move.evm !== null;
   return (
-    <div data-pq-evm-move-state={done ? 'done' : 'pending'} role="status">
-      <p>
-        <Tag tone="neutral">{done ? t('evmMoveDone') : t('evmMovePending')}</Tag>{' '}
-        {done ? t('evmMoveDoneBody') : checking ? t('evmMovePendingBody') : t('evmMoveUnreported')}
-      </p>
-      <dl className="lt-kv">
-        <div>
-          <dt>{t('evmMoved')}</dt>
-          <dd data-pq-evm-move-amount>{mark(move.venue?.amount ?? move.amount)}</dd>
-        </div>
-        {move.evm !== null ? (
-          <div>
-            <dt>{t('evmBalance')}</dt>
-            <dd data-pq-evm-move-held>{mark(move.evm)}</dd>
-          </div>
-        ) : null}
-        <div>
-          <dt>{t('chainTx')}</dt>
-          <dd data-pq-evm-move-tx>{move.chain.txHash}</dd>
-        </div>
-      </dl>
+    <div className="app-optrow" data-pq-evm-move-state={done ? 'done' : 'pending'} role="status">
+      <StatusWord tone={done ? 'done' : 'waiting'}>{done ? t('evmMoveDone') : t('evmMovePending')}</StatusWord>
+      <p className="app-label app-t2">{done ? t('evmMoveDoneBody') : checking ? t('evmMovePendingBody') : t('evmMoveUnreported')}</p>
+      <div className="app-box">
+        <Lines
+          lines={[
+            {
+              label: t('evmMoved'),
+              value: (
+                <span className="app-amt" data-pq-evm-move-amount>
+                  {mark(move.venue?.amount ?? move.amount)}
+                </span>
+              ),
+            },
+            ...(move.evm !== null
+              ? [
+                  {
+                    label: t('evmBalance'),
+                    value: (
+                      <span className="app-amt" data-pq-evm-move-held>
+                        {mark(move.evm)}
+                      </span>
+                    ),
+                  },
+                ]
+              : []),
+            { label: t('chainTx'), value: <Addr marks={{ 'data-pq-evm-move-tx': true }}>{move.chain.txHash}</Addr> },
+          ]}
+        />
+      </div>
     </div>
   );
 }

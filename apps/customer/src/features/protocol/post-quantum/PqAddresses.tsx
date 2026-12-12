@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { localeDateTime } from '@intafaced/i18n/display';
-import { Button, Field, Tag } from '@intafaced/ui/lit';
+import { OptRow, Panel, PLine, Skel, StatusWord, TextField } from '@intafaced/ui/app';
 import type { Refusal } from '@intafaced/ui/lit/templates';
 import type { ProtocolPqAccount } from '@intafaced/contracts/protocol-pq-account';
 import { leaveTo, navigate } from '../../../app/location';
@@ -13,6 +13,7 @@ import { dropAddressTrip, keepAddressTrip, readAddressTrip } from './pq-address-
 import { signedBack } from './pq-approval';
 import { createPostQuantumApi } from './post-quantum-api';
 import { postQuantumCopy, waitText } from './post-quantum-copy';
+import { Addr, PressKey, Unread } from './pq-parts';
 import { POST_QUANTUM_PATH } from './signing-link';
 
 type Failed = Extract<ApiResult<unknown>, { ok: false }>;
@@ -76,54 +77,76 @@ export function PqAddresses(props: { api: ApiClient; userId: string; account: Pr
   const read = list.resource.status === 'ready' ? list.resource.data : null;
   const wait = read ? waitText(read.delaySeconds, t) : '';
   return (
-    <section data-pq-addresses aria-label={t('addressesTitle')}>
-      <h2>{t('addressesTitle')}</h2>
-      {read ? <p>{t('addressesAbout', { wait })}</p> : null}
-      {read && Number(read.delaySeconds) < LIVE_ADDRESS_DELAY_SECONDS ? <p data-pq-test-wait>{t('addressesTestWait', { wait })}</p> : null}
-      {busy === 'approving' ? <p role="status">{t('addressApproving')}</p> : null}
-      {list.resource.status === 'failed' ? <p data-pq-addresses-unread>{t('addressesUnread')}</p> : null}
-      {read && read.addresses.length === 0 ? <p>{t('addressesNone')}</p> : null}
-      {read && read.addresses.length > 0 ? (
-        <ul>
-          {read.addresses.map(({ address, usableAt }) => {
-            const at = new Date(Number(usableAt) * 1000);
-            const waiting = at.getTime() > now;
-            return (
-              <li key={address} data-pq-withdrawal-address={address.toLowerCase()}>
-                <dl className="lt-kv">
-                  <div>
-                    <dt>{t('withdrawalAddress')}</dt>
-                    <dd>{address}</dd>
-                  </div>
-                  <div>
-                    <dt>{t('status')}</dt>
-                    <dd data-pq-address-status={waiting ? 'waiting' : 'usable'}>
-                      <Tag tone="neutral">{waiting ? t('addressWaiting') : t('addressUsable')}</Tag>
-                    </dd>
-                  </div>
-                  <div>
-                    <dt>{t('usableFrom')}</dt>
-                    <dd data-pq-usable-at={at.toISOString()}>{localeDateTime(at)}</dd>
-                  </div>
-                </dl>
-                {waiting ? (
-                  <Button
-                    aria-busy={busy === `cancel:${address.toLowerCase()}` || undefined}
-                    disabled={busy !== null}
-                    onClick={() => void ask('cancel', address)}
+    <div data-pq-addresses>
+      <Panel title={t('addressesTitle')}>
+        {read ? <PLine>{t('addressesAbout', { wait })}</PLine> : null}
+        {read && Number(read.delaySeconds) < LIVE_ADDRESS_DELAY_SECONDS ? (
+          <p className="app-pline" data-pq-test-wait>
+            {t('addressesTestWait', { wait })}
+          </p>
+        ) : null}
+        {busy === 'approving' ? (
+          <p role="status" className="app-pline">
+            {t('addressApproving')}
+          </p>
+        ) : null}
+        {list.resource.status === 'loading' ? <Skel rows={1} label={t('reading')} /> : null}
+        {list.resource.status === 'failed' ? (
+          <div data-pq-addresses-unread>
+            <Unread name={t('addressesUnread')} onRetry={list.reload} />
+          </div>
+        ) : null}
+        {read && read.addresses.length === 0 ? <PLine>{t('addressesNone')}</PLine> : null}
+        {read && read.addresses.length > 0 ? (
+          <ul className="app-rows">
+            {read.addresses.map(({ address, usableAt }) => {
+              const at = new Date(Number(usableAt) * 1000);
+              const waiting = at.getTime() > now;
+              return (
+                <li key={address} data-pq-withdrawal-address={address.toLowerCase()}>
+                  <OptRow
+                    name={<Addr>{address}</Addr>}
+                    end={
+                      <span data-pq-address-status={waiting ? 'waiting' : 'usable'}>
+                        <StatusWord tone={waiting ? 'waiting' : 'done'}>{waiting ? t('addressWaiting') : t('addressUsable')}</StatusWord>
+                      </span>
+                    }
                   >
-                    {t('cancelAddress')}
-                  </Button>
-                ) : null}
-              </li>
-            );
-          })}
-        </ul>
-      ) : null}
-      <Field label={t('newAddress')} value={to} onChange={(e) => setTo(e.target.value.trim())} />
-      <Button tone="primary" aria-busy={busy?.startsWith('add:') || undefined} disabled={busy !== null} onClick={() => void ask('add', to)}>
-        {t('addAddress')}
-      </Button>
-    </section>
+                    <div className="app-label app-t2">
+                      {t('usableFrom')} <span data-pq-usable-at={at.toISOString()}>{localeDateTime(at)}</span>
+                    </div>
+                    {waiting ? (
+                      <div>
+                        <PressKey
+                          off={busy !== null}
+                          busy={busy === `cancel:${address.toLowerCase()}`}
+                          onPress={() => void ask('cancel', address)}
+                        >
+                          {t('cancelAddress')}
+                        </PressKey>
+                      </div>
+                    ) : null}
+                  </OptRow>
+                </li>
+              );
+            })}
+          </ul>
+        ) : null}
+        <div className="app-optrow">
+          <TextField
+            label={t('newAddress')}
+            value={to}
+            autoComplete="off"
+            spellCheck={false}
+            onChange={(e) => setTo(e.target.value.trim())}
+          />
+          <div>
+            <PressKey off={busy !== null} busy={busy?.startsWith('add:')} onPress={() => void ask('add', to)}>
+              {t('addAddress')}
+            </PressKey>
+          </div>
+        </div>
+      </Panel>
+    </div>
   );
 }
