@@ -12,8 +12,8 @@ import { gateFilesTouched } from '../scripts/gate-files.mjs';
 import { parseJobs, parseTests } from './bisect-main.mjs';
 import { AUTO_REVERT_AUTHOR, AUTO_REVERT_BRANCH } from './exact-revert.mjs';
 import { BASELINE_PATH, moneyGuardAt } from './journey-verdict.mjs';
-import { countCall } from './api-count.mjs';
-import { afterReset, budgetLine, isBudgetResponse } from './api-budget.mjs';
+import { budgetLine, isBudgetResponse } from './api-budget.mjs';
+import { githubFetch } from './github-fetch.mjs';
 
 const SHA = /^[0-9a-f]{40}$/;
 const STEP = /^J-[a-z0-9-]+-\d+#\d+$/;
@@ -182,24 +182,8 @@ export function revertBody({ repo, sha, subject, prNumber, redRun, steps, base, 
   ].join('\n');
 }
 
-const API = 'https://api.github.com';
-
 const refusal = (res, what) =>
   `GitHub ${res.status} on ${what}: stopping, not retrying${isBudgetResponse(res) ? `; ${budgetLine(res.headers.get('x-ratelimit-reset'))}` : ''}`;
-
-export async function askGitHub(ask, { sleep, now } = {}) {
-  const first = await ask();
-  countCall(first);
-  return afterReset(
-    first,
-    async () => {
-      const again = await ask();
-      countCall(again);
-      return again;
-    },
-    { ...(sleep ? { sleep } : {}), ...(now ? { now } : {}) },
-  );
-}
 
 export function client(token, deps = {}) {
   return async (method, path, body) => {
@@ -207,20 +191,17 @@ export function client(token, deps = {}) {
       console.log(`DRY_RUN ${method} ${path}${body ? `\n${JSON.stringify(body, null, 2)}` : ''}`);
       return { status: 0, json: null };
     }
-    const res = await askGitHub(
-      () =>
-        fetch(path.startsWith('https://') ? path : `${API}${path}`, {
-          method,
-          headers: {
-            ...(token ? { authorization: `Bearer ${token}` } : {}),
-            accept: 'application/vnd.github+json',
-            'x-github-api-version': '2022-11-28',
-            'content-type': 'application/json',
-          },
-          body: body ? JSON.stringify(body) : undefined,
-        }),
-      deps,
-    );
+    const init = {
+      method,
+      headers: {
+        ...(token ? { authorization: `Bearer ${token}` } : {}),
+        accept: 'application/vnd.github+json',
+        'x-github-api-version': '2022-11-28',
+        'content-type': 'application/json',
+      },
+      body: body ? JSON.stringify(body) : undefined,
+    };
+    const res = await githubFetch(path, init, deps);
     const text = await res.text();
     if (res.status === 403 || res.status === 429) throw new Error(refusal(res, `${method} ${path.split('?')[0]}`));
     let json = null;
@@ -258,7 +239,7 @@ async function runLeftOut(gh, repo, runId, token) {
   const { json } = await gh('GET', `/repos/${repo}/actions/runs/${runId}/artifacts?per_page=100`);
   const artifact = (json?.artifacts ?? []).find((a) => !a.expired && a.name === LEAVE_OUT_ARTIFACT);
   if (!artifact) return new Set();
-  const res = await askGitHub(() => fetch(artifact.archive_download_url, { headers: token ? { authorization: `Bearer ${token}` } : {} }));
+  const res = await githubFetch(artifact.archive_download_url, { headers: token ? { authorization: `Bearer ${token}` } : {} });
   if (res.status === 403 || res.status === 429) throw new Error(refusal(res, `the leave-out list of run ${runId}`));
   if (!res.ok) return new Set();
   const dir = mkdtempSync(join(tmpdir(), 'revert-'));
@@ -275,7 +256,7 @@ async function runLeftOut(gh, repo, runId, token) {
 }
 
 async function artifactReport(artifact, runId, token) {
-  const res = await askGitHub(() => fetch(artifact.archive_download_url, { headers: token ? { authorization: `Bearer ${token}` } : {} }));
+  const res = await githubFetch(artifact.archive_download_url, { headers: token ? { authorization: `Bearer ${token}` } : {} });
   if (res.status === 403 || res.status === 429) throw new Error(refusal(res, `the artifact of run ${runId}`));
   if (!res.ok) return null;
   const dir = mkdtempSync(join(tmpdir(), 'revert-'));
@@ -1103,11 +1084,11 @@ async function openRevert(env, revoke) {
     if (token && !dry) {
       // External: Revoke, then prove it: GitHub must refuse the token afterwards (401). A revoke takes a moment to reach every
       // GitHub front end (run 42748252246: revoke 204, then 200 at once), so the refusal is asked for a few times.
-      const end = await fetch(`${API}/installation/token`, { method: 'DELETE', headers: { authorization: `Bearer ${token}` } });
+      const end = await githubFetch('/installation/token', { method: 'DELETE', headers: { authorization: `Bearer ${token}` } });
       const after =
         end.status === 204
           ? await refusedAfterRevoke(
-              async () => (await fetch(`${API}/repos/${repo}`, { headers: { authorization: `Bearer ${token}` } })).status,
+              async () => (await githubFetch(`/repos/${repo}`, { headers: { authorization: `Bearer ${token}` } })).status,
             )
           : { refused: false, status: 'not asked', tries: 0 };
       if (end.status !== 204 || !after.refused)
@@ -1183,7 +1164,7 @@ async function refresh(env) {
     const gh = client(token);
     try {
       for (const pr of picked) {
-        const r = await gh('POST', `${API}/graphql`, {
+        const r = await gh('POST', '/graphql', {
           query: REBASE_QUERY,
           variables: { id: pr.node_id, oid: pr.head.sha },
         });
@@ -1196,7 +1177,7 @@ async function refresh(env) {
       }
     } finally {
       if (token && !dry) {
-        const end = await fetch(`${API}/installation/token`, { method: 'DELETE', headers: { authorization: `Bearer ${token}` } });
+        const end = await githubFetch('/installation/token', { method: 'DELETE', headers: { authorization: `Bearer ${token}` } });
         lines.push(`- the App token: revoke ${end.status}`);
       }
     }

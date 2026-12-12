@@ -67,7 +67,7 @@ describe('More tiles (UI-SPEC 5.11, IA-SPEC 1.4)', () => {
       merchant: '/pay/merchant',
       p2p: '/p2p',
       academy: '/academy',
-      overview: '/account/investing',
+      overview: '/money?at=trading',
       agents: '/agents',
       quant: '/quant',
       launch: '/launch',

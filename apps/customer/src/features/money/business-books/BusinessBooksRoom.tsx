@@ -78,8 +78,8 @@ const copy = defineCopy('money.business-books', {
   scaCode: 'Authenticator code',
   scaHint: 'The 6-digit code from your authenticator app',
   scaShort: 'Enter the 6-digit code',
-  scaNoFactor: 'You have no authenticator app or passkey, so no fresh confirmation can be given.',
-  scaSendWithout: 'Export without it',
+  scaNoFactor:
+    'This export needs a second factor and you have none. A passkey is your fingerprint, face, screen lock or security key. Add one here and this export goes on.',
   scaDone: 'Confirmed for this month’s export.',
 });
 type T = ReturnType<typeof copy.useCopy>['t'];
@@ -561,7 +561,7 @@ function Statements({
 }) {
   const { api } = useSession();
   const [exportId] = useState(() => crypto.randomUUID());
-  const [approval, setApproval] = useState<string | null | undefined>(undefined);
+  const [approval, setApproval] = useState<string | undefined>(undefined);
   const [files, setFiles] = useState<BusinessBookStatement[]>([]);
   const confirmed = !needsSca || approval !== undefined;
   return (
@@ -581,7 +581,6 @@ function Statements({
             codeHint: t('scaHint'),
             codeShort: t('scaShort'),
             noFactor: t('scaNoFactor'),
-            sendWithout: t('scaSendWithout'),
           }}
           disabled={busy}
           onApproved={(id) => setApproval(id)}

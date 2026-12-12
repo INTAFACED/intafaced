@@ -20,9 +20,9 @@ export function judgeSwitch(text) {
   };
 }
 
-export async function readSwitch({ repo, token, fetchImpl = token ? githubFetch : fetch }) {
+export async function readSwitch({ repo, token, fetchImpl = githubFetch }) {
   const path = `/repos/${repo}/contents/${SWITCH_FILE}?ref=${SWITCH_BRANCH}`;
-  const res = await fetchImpl(`https://api.github.com${path}`, {
+  const res = await fetchImpl(path, {
     headers: { ...(token ? { authorization: `Bearer ${token}` } : {}), accept: 'application/vnd.github.raw' },
   });
   if (!res.ok) throw new Error(httpMessage(path, res));
@@ -116,12 +116,12 @@ function apiFor(token) {
   const headers = { authorization: `Bearer ${token}`, accept: 'application/vnd.github+json' };
   return {
     async get(path) {
-      const res = await githubFetch(`https://api.github.com${path}`, { headers });
+      const res = await githubFetch(path, { headers });
       if (!res.ok) throw new Error(httpMessage(path, res));
       return res.json();
     },
     async post(path) {
-      const res = await githubFetch(`https://api.github.com${path}`, { method: 'POST', headers });
+      const res = await githubFetch(path, { method: 'POST', headers });
       const text = await res.text();
       let message = text;
       try {

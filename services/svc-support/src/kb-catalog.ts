@@ -123,6 +123,7 @@ export function toPublicKb(article: SupportKbArticle): SupportKbArticle {
       ? { title: article.title, body: article.body, language: article.language }
       : {}),
     ...(article.sectionId != null ? { sectionId: article.sectionId } : {}),
+    ...(article.updatedAt != null ? { updatedAt: article.updatedAt } : {}),
   };
 }
 

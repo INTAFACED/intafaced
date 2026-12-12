@@ -78,11 +78,14 @@ describe('Not found (#15411, app-states.html#notfound)', () => {
     expect(named('Money')?.getAttribute('href')).toBe('/money');
     expect(named('Trade on the desk')?.getAttribute('href')).toBe('/trade/futures');
 
+    const field = () => host.querySelector<HTMLButtonElement>('button.tb-search');
     const search = () => host.querySelector<HTMLInputElement>('input[role="combobox"]');
-    await settle(() => expect(search()).not.toBeNull());
-    expect(search()?.getAttribute('aria-expanded')).toBe('false');
+    await settle(() => expect(field()).not.toBeNull());
+    expect(field()?.getAttribute('aria-expanded')).toBe('false');
+    expect(search()).toBeNull();
     await act(async () => named('Search for it')?.click());
     await settle(() => expect(search()?.getAttribute('aria-expanded')).toBe('true'));
+    expect(field()?.getAttribute('aria-expanded')).toBe('true');
     expect(document.activeElement).toBe(search());
   });
 });

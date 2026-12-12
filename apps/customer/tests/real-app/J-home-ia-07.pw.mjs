@@ -45,6 +45,11 @@ async function openMenu(page) {
 
 /** Type into the header search and return its open results panel. */
 async function search(page, words) {
+  // The bar's field opens the finder, which holds the one search box (intafaced issue 15401).
+  await page
+    .getByRole('button', { name: /^Search( markets and screens)?$/ })
+    .filter({ visible: true })
+    .click();
   await page.getByRole('combobox', { name: 'Search markets' }).fill(words);
   const panel = page.getByTestId('tb-search-panel');
   await expect(panel).toBeVisible();
@@ -89,7 +94,7 @@ test(`${J} #1 opens the avatar menu with no business: a profile summary, Persona
   await expect(menu.getByTestId('open-business')).toHaveAttribute('href', '/pay/onboarding');
   await display.click();
   await expect(page).toHaveURL((url) => url.pathname === '/view');
-  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Display');
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Settings');
 });
 
 test(`${J} #2 picks the business membership: mode becomes Business, search shows business rooms and /pay/merchant opens`, async ({
