@@ -813,6 +813,8 @@ fn saves_ask_before_for_the_comment_tool_refuses_acting_without_asking_on_it_and
     );
 }
 
+// Catches: an owner's Pause that still lets the agent place a venue order (svc-trade asks own.policy.forService), or a
+// pause another person can lift; the door's types accept both and no other test pauses an agent.
 #[test]
 fn the_owner_pauses_their_agent_its_venue_policy_door_refuses_it_and_a_resume_turns_it_back_on() {
     let db = db_or_skip!();

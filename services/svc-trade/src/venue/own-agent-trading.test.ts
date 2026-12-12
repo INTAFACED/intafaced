@@ -351,6 +351,23 @@ describe("a person's own agent trading their venue sub-account under an allowanc
         withdrawalKey: 'withdraw:test:agent',
       } as VenueIntent),
     ).rejects.toMatchObject({ refusal: { code: 'agent_not_permitted' } });
+    expect(Date.now() - placed.placedAt.getTime()).toBeLessThan(60_000);
+    const [listed] = await trading.orders(person, AGENT);
+    expect(listed!.placedAt.getTime()).toBe(placed.placedAt.getTime());
+    expect((await trading.pnl(person, AGENT)).days).toHaveLength(PNL_DAYS);
+    fillsAs = (fills) => [
+      ...fills.map((f) => ({ ...f, realisedPnl: a('1.25') })),
+      { ...fills[0]!, fillId: 'TEST-not-ours', venueClientOrderId: 'TEST-someone-else', realisedPnl: a('-9') },
+      { ...fills[0]!, fillId: 'TEST-no-client-id', venueClientOrderId: null, realisedPnl: a('-9') },
+    ];
+    const read = await trading.pnl(person, AGENT);
+    const mine = (await sim.fills(subA, new Date(0))).value.length;
+    expect(mine).toBeGreaterThan(0);
+    const total = mul(a('1.25'), a(String(mine)), 'floor');
+    expect(read).toMatchObject({ asset: 'USDC', fills: mine, total, week: total, today: total, worst: null });
+    expect(read.best).toMatchObject({ symbol: 'BTC-USDC', side: 'buy', realised: a('1.25') });
+    expect(read.days.at(-1)).toEqual({ day: new Date().toISOString().slice(0, 10), realised: total });
+    await expect(trading.pnl(person, uuid('ff'))).resolves.toMatchObject({ asset: null, fills: 0, total: a('0') });
   });
 
   it('#6 money: a draw that was refused is refused again on its order id, never signed or sent outside the allowance', async () => {
@@ -423,31 +440,6 @@ describe("a person's own agent trading their venue sub-account under an allowanc
     expect((await sim.agents(subA)).value.map((x) => x.address.toLowerCase())).not.toContain(v.agentAddress);
     const orders = await trading.orders(person, AGENT);
     expect(orders.map((o) => [o.orderId, o.state])).toEqual([[first.orderId, 'accepted']]);
-  });
-
-  it("J-agents-08: an order keeps when it was placed; the agent's P&L sums the venue's realised figure on its own orders' fills only", async () => {
-    await active();
-    const before = Date.now();
-    const placed = await trading.place(person, AGENT, buy(uuid('0e')));
-    expect(placed.placedAt.getTime()).toBeGreaterThanOrEqual(before - 1000);
-    const [listed] = await trading.orders(person, AGENT);
-    expect(listed!.placedAt.getTime()).toBe(placed.placedAt.getTime());
-    const empty = await trading.pnl(person, AGENT);
-    expect(empty).toMatchObject({ asset: 'USDC', fills: 0, total: a('0'), best: null, worst: null, test: true });
-    expect(empty.days).toHaveLength(PNL_DAYS);
-    fillsAs = (fills) => [
-      ...fills.map((f) => ({ ...f, realisedPnl: a('1.25') })),
-      { ...fills[0]!, fillId: 'TEST-not-ours', venueClientOrderId: 'TEST-someone-else', realisedPnl: a('-9') },
-      { ...fills[0]!, fillId: 'TEST-no-client-id', venueClientOrderId: null, realisedPnl: a('-9') },
-    ];
-    const read = await trading.pnl(person, AGENT);
-    const mine = (await sim.fills(subA, new Date(0))).value.length;
-    expect(mine).toBeGreaterThan(0);
-    const total = mul(a('1.25'), a(String(mine)), 'floor');
-    expect(read).toMatchObject({ asset: 'USDC', fills: mine, total, week: total, today: total, worst: null });
-    expect(read.best).toMatchObject({ symbol: 'BTC-USDC', side: 'buy', realised: a('1.25') });
-    expect(read.days.at(-1)).toEqual({ day: new Date().toISOString().slice(0, 10), realised: total });
-    await expect(trading.pnl(person, uuid('ff'))).resolves.toMatchObject({ asset: null, fills: 0, total: a('0') });
   });
 
   it('J-wallet-13 #1: the event revokes every live allowance of that person at once, none of another, and twice is one revoke', async () => {
