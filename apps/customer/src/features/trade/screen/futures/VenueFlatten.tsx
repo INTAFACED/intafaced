@@ -4,7 +4,7 @@ import { displayAmount } from '../../../../shared/money';
 import { usePreferences } from '../../../../shared/preferences';
 import { stamp } from '../../../../shared/time';
 import { draftId, keys, type VenueMarket, type VenueOrder, type VenuePosition } from '../../venue-api';
-import { outcomeText, useDeskSigning, useVenueApi, type RunAction } from '../../venue/VenueKit';
+import { orderPrice, outcomeText, useDeskSigning, useVenueApi, type RunAction } from '../../venue/VenueKit';
 import { venueCopy } from '../../venue/venue-copy';
 import { futuresVenueCopy } from './venue-copy';
 import { flattenHowWords } from './flatten-words';
@@ -313,7 +313,7 @@ export function FlattenHold({
                     symbol: leg.symbol,
                     side: leg.order.side,
                     amount: displayAmount(leg.order.remaining),
-                    price: displayAmount(leg.order.price),
+                    price: displayAmount(orderPrice(leg.order)),
                   })
                 : t('Flatten close line', {
                     symbol: leg.symbol,
