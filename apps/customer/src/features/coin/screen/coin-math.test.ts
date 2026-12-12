@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { coinMarkets, pickMarket, positionOf } from './coin-math';
-import type { Loadable, MarketRow } from './deps';
+import { coinMarkets, heldEverywhere, pickMarket, positionOf } from './coin-math';
+import type { Holding, Loadable, MarketRow } from './deps';
 
 describe('positionOf (J-portfolio-10 #4)', () => {
   it('works out the average price, cost basis and result from the open lots, to the cent, half up', () => {
@@ -65,5 +65,47 @@ describe('coinMarkets and pickMarket: the coin page prices a spot market, else t
       spot: [],
       perpetual: null,
     });
+  });
+});
+
+describe('heldEverywhere (J-portfolio-10 #4): a coin bought on the venue counts as held', () => {
+  const ledger: Holding = {
+    asset: 'BTC',
+    class: 'crypto',
+    total: '0.1',
+    available: '0.08',
+    inOrders: '0.02',
+    usdValue: '6000',
+    usdChange24h: null,
+    share: null,
+    priceSymbol: 'BTC/USDT',
+    priceUsd: '60000',
+  };
+  it('shows the venue holding alone, valued at the page price, when the ledger holds none', () => {
+    expect(heldEverywhere('BTC', null, { total: '0.003', free: '0.002' }, '65000')).toMatchObject({
+      asset: 'BTC',
+      total: '0.003',
+      available: '0.002',
+      inOrders: '0.001',
+      usdValue: '195',
+      priceUsd: '65000',
+    });
+  });
+  it('adds the venue holding to the ledger one, at the ledger price', () => {
+    expect(heldEverywhere('BTC', ledger, { total: '0.05', free: '0.05' }, '65000')).toMatchObject({
+      total: '0.15',
+      available: '0.13',
+      inOrders: '0.02',
+      usdValue: '9000',
+      priceUsd: '60000',
+    });
+  });
+  it('leaves the ledger holding as it is when the venue holds none', () => {
+    expect(heldEverywhere('BTC', ledger, null, '65000')).toBe(ledger);
+    expect(heldEverywhere('BTC', ledger, { total: '0', free: '0' }, '65000')).toBe(ledger);
+    expect(heldEverywhere('BTC', null, null, '65000')).toBeNull();
+  });
+  it('has no value without a price', () => {
+    expect(heldEverywhere('BTC', null, { total: '1', free: '1' }, null)?.usdValue).toBeNull();
   });
 });
