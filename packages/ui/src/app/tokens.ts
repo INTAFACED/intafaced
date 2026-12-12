@@ -202,6 +202,7 @@ export const parts: readonly AppToken[] = [
   ['pnlchart-h-l', '236px', 'the P&L chart on a laptop (parts-money.css .pnlchart)'],
   ['metal-h-wallet', '232px', "the Wallet screen's metal card on a laptop (parts-money.css .walletcard .metal)"],
   ['m-held', '1000ms', "a held price's bar running down (parts-money.css .held .bar i)"],
+  ['dot-unread', '8px', 'an unread notification (parts-account.css .app-unread)'],
   ['m-stagger', '150ms', "the delay between waiting rows' pulses (parts.css .skel)"],
 ];
 

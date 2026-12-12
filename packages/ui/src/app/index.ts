@@ -26,6 +26,7 @@ export { Switch, Tick, TickRow, Mark, Seg } from './components/controls.js';
 export { Pick, Filters, RemoveChip, DayLabel, ErrLine, Held, QrBox, Coin, PnlChart, type PnlPoint } from './components/money-parts.js';
 export { Table, TableMark, type TableColumn, type TableRow } from './components/table.js';
 export { DeadEnd } from './components/wayin.js';
+export { OptRow, Secret, Matrix, Unread, Origin, LevelHead, KeyRow, type MatrixCell } from './components/account.js';
 export {
   ToolsPage,
   Column,
