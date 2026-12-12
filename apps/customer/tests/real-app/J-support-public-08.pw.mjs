@@ -30,8 +30,8 @@ test(`${J} #1 /lab is its own screen: the owner-decision reason and no sample en
   // Not a copy of the Campaigns room: none of its words, and no listed entry.
   await expect(main.getByText(/campaign/i)).toHaveCount(0);
   await expect(main.locator('li')).toHaveCount(0);
-  // The room's own links: a signed-out visitor now reads public rooms in the app's frame (#15134), so main also holds the
-  // site's shared footer (Help, Status, Fees, ...), which is the same on every public page and not a Lab entry.
+  // The room's own links: in the app's frame, main also holds the site's shared footer (Help, Status, Fees, ...), which is
+  // the same on every public page and not a Lab entry.
   for (const link of await main.locator('[data-room="lab"]').getByRole('link').all()) {
     const href = await link.getAttribute('href');
     expect(['/', '/help'], `link ${href}`).toContain(href);
