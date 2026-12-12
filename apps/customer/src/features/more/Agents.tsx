@@ -11,13 +11,17 @@ import { useResource, type Resource } from '../../shared/resource';
 import { displayAmount, parseAmount } from '../../shared/money';
 import type { ApiResult } from '../../shared/api';
 import { Button, Field, Select, TextArea, Text as KitText } from '@intafaced/ui/lit';
-import { SectionTabs, SelectField } from '@intafaced/ui/lit/templates';
+import { ChipGroup } from '@intafaced/ui/app';
+import { SelectField } from '@intafaced/ui/lit/templates';
 import { FailureNote, KitRead as Read, ScrollTable, Section } from './volt-parts';
 import { Details, Limit } from './catalogue-parts';
 import { useKitAction as useAction } from './volt-action';
 import { presentActionFailure } from './action-state';
 import { Campaigns } from './Campaigns';
-import { AgentsCatalogue, agentRefusal, coachReasonWords, refusalKeyWords } from './AgentsCatalogue';
+import { agentRefusal, coachReasonWords, MyAgents, refusalKeyWords } from './AgentsCatalogue';
+import { AgentsHome } from './agents-room/AgentsHome';
+import { MadeAgents, SharedAgents } from './agents-room/MadeAgents';
+import { NavigatorOnChain } from './NavigatorOnChain';
 import { RefusalReference } from '../../shared/refusal-reference';
 import { agentsCatalogueCopy } from './agents-catalogue-copy';
 import { costRange, runCosts, SESSION_AGENT_IDS } from './agents-catalogue';
@@ -87,8 +91,18 @@ function actionList(limit: number, selected?: Inspection | null) {
       }
     });
 }
-export type AgentTab = 'Catalogue' | 'Sessions' | 'Activity' | 'Dashboard' | 'Usage' | 'Coach' | 'Product boundaries' | 'Campaigns';
-const TABS: readonly AgentTab[] = ['Catalogue', 'Sessions', 'Activity', 'Dashboard', 'Usage', 'Coach', 'Product boundaries', 'Campaigns'];
+export type AgentTab =
+  'Catalogue' | 'Sessions' | 'Activity' | 'Dashboard' | 'Usage' | 'Coach' | 'On-chain access' | 'Product boundaries' | 'Campaigns';
+const TABS: readonly AgentTab[] = [
+  'Sessions',
+  'Activity',
+  'Dashboard',
+  'Usage',
+  'Coach',
+  'On-chain access',
+  'Product boundaries',
+  'Campaigns',
+];
 
 export function AgentSectionTabs({ tab, onTab }: { tab: AgentTab; onTab: (tab: AgentTab) => void }) {
   const labels: Readonly<Record<AgentTab, string>> = {
@@ -98,15 +112,17 @@ export function AgentSectionTabs({ tab, onTab }: { tab: AgentTab; onTab: (tab: A
     Dashboard: agentsReviewCopy.t('tabDashboard'),
     Usage: agentsReviewCopy.t('tabUsage'),
     Coach: copyText('agents.coach'),
+    'On-chain access': agentsCatalogueCopy.t('onChain'),
     'Product boundaries': copyText('agents.product.boundaries'),
     Campaigns: copyText('agents.campaigns'),
   };
   const visibleTabs = isHiddenPath('/campaigns') ? TABS.filter((value) => value !== 'Campaigns') : TABS;
   return (
-    <SectionTabs<AgentTab>
-      items={visibleTabs.map((value) => ({ value, label: labels[value] }))}
-      value={tab}
-      onChange={onTab}
+    <ChipGroup<AgentTab>
+      scroll
+      options={visibleTabs.map((id) => ({ id, label: labels[id] }))}
+      chosen={tab}
+      onChoose={onTab}
       label={copyText('agents.agent.sections')}
     />
   );
@@ -427,20 +443,24 @@ export function AgentsSections({ paper = false, tab, onTab: setTab }: { paper?: 
       },
     });
   }
+  if (tab === 'Catalogue')
+    return (
+      <AgentsHome
+        log={log.resource}
+        reload={log.reload}
+        onSession={(id) => {
+          setAgent(id);
+          setTab('Sessions');
+        }}
+        onTab={setTab}
+      />
+    );
   return (
     <div className="lt-stack">
-      {tab === 'Catalogue' ? (
-        <AgentsCatalogue
-          log={log.resource}
-          reload={log.reload}
-          onSession={(id) => {
-            setAgent(id);
-            setTab('Sessions');
-          }}
-          onCoach={() => setTab('Coach')}
-        />
-      ) : tab === 'Sessions' ? (
+      {tab === 'Sessions' ? (
         <>
+          <MadeAgents />
+          <SharedAgents />
           <div className="lt-grid">
             <Section className="lt-region" title={sessionCopy.t('records')} role="region" aria-label={sessionCopy.t('records')}>
               <p className="lt-muted">{sessionCopy.t('intro')}</p>
@@ -985,7 +1005,12 @@ export function AgentsSections({ paper = false, tab, onTab: setTab }: { paper?: 
           empty={copyText('agents.no.agent.actions.have.been.recorded')}
         />
       ) : tab === 'Dashboard' ? (
-        <AgentsDashboard />
+        <>
+          <AgentsDashboard />
+          <MyAgents log={log.resource} reload={log.reload} />
+        </>
+      ) : tab === 'On-chain access' ? (
+        <NavigatorOnChain />
       ) : tab === 'Usage' ? (
         <AgentsUsage />
       ) : tab === 'Coach' ? (
