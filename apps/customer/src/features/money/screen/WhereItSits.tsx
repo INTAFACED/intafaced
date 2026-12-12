@@ -116,11 +116,18 @@ function PricesRefused() {
   return (
     <div data-testid="assets-prices-refused" data-code={PRICES_DOWN}>
       <Fail
-        name={words.title}
+        name={<span data-part="title">{words.title}</span>}
         sub={
           <>
-            {words.body}
-            {words.reference ? <span className="app-t3"> {words.reference}</span> : null}
+            <span data-part="body">{words.body}</span>
+            {words.reference ? (
+              <>
+                {' '}
+                <span data-part="reference" className="app-t3">
+                  {words.reference}
+                </span>
+              </>
+            ) : null}
           </>
         }
       />

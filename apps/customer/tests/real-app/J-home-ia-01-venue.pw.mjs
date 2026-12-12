@@ -424,6 +424,10 @@ test(`${J} #3 the total's Assets link opens Assets with the same total and the s
     ]),
   );
   expect(usd).toBe(100_000_000n);
+  const gas = BigInt(await rpc('eth_getBalance', [owner, tag]));
+  expect(gas).toBeGreaterThan(0n);
+  await expect(page.getByTestId('source-wallet').locator('tr[data-asset="ETH"] [data-cell="amount"]')).toHaveText(exact(gas, 18));
+  await expect(page.getByTestId('source-wallet').locator('tr[data-asset="ETH"] [data-cell="value"]')).toHaveText('No price published');
   await expect(page.getByTestId('source-wallet').locator('tr[data-asset="TESTUSD"] [data-cell="amount"]')).toHaveText('100');
   await expect(page.getByTestId('source-wallet').locator('tr[data-asset="TESTUSD"] [data-cell="value"]')).toHaveText('No price published');
   const venueRow = page.getByTestId('source-venue').locator('tr[data-asset="USDC"]');
