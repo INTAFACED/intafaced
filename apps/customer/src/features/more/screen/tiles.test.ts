@@ -1,4 +1,6 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+import { betaRoomList } from '../../../app/beta-volt';
+import betaScreens from '../../../app/beta-screens.json';
 import { findRoom, rooms, type Room } from '../../../app/navigation';
 import { features, isFeatureLive, isHiddenPath } from '../../../app/feature-registry';
 import { moreCopy } from './copy';
@@ -7,6 +9,18 @@ import { allServices, SECTIONS, sectionId, TILES, visibleSections, web3TileBlock
 const allLive = { hidden: () => false };
 
 describe('More tiles (UI-SPEC 5.11, IA-SPEC 1.4)', () => {
+  it('offers Repeat buy under Your trading, opening the repeat buy form on a coin page the beta shows (#15209)', () => {
+    vi.stubGlobal('__BETA_VOLT_ROOMS__', betaRoomList(betaScreens.rooms, rooms));
+    try {
+      const trading = visibleSections().find((group) => group.section === 'Your trading');
+      const tile = trading?.tiles.find((candidate) => candidate.id === 'repeat-buy');
+      expect(tile && moreCopy.t(tile.title)).toBe('Repeat buy');
+      expect(tile?.href).toBe('/coin/BTC?open=repeat-buy');
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it('draws the sections in IA-SPEC order, with the spec tiles', () => {
     const groups = visibleSections(allLive);
     expect(groups.map((group) => group.section)).toEqual([
@@ -20,7 +34,21 @@ describe('More tiles (UI-SPEC 5.11, IA-SPEC 1.4)', () => {
       'Account',
     ]);
     expect(groups.map((group) => group.tiles.map((tile) => tile.id))).toEqual([
-      ['markets', 'spot', 'buy', 'convert', 'futures', 'trading-account', 'activity', 'pnl', 'orders', 'positions', 'journal', 'risk'],
+      [
+        'markets',
+        'spot',
+        'buy',
+        'convert',
+        'repeat-buy',
+        'futures',
+        'trading-account',
+        'activity',
+        'pnl',
+        'orders',
+        'positions',
+        'journal',
+        'risk',
+      ],
       ['learn', 'academy', 'agents', 'quant', 'blueprint'],
       ['market', 'launch', 'token', 'mining'],
       ['bank', 'spaces', 'merchant', 'p2p'],

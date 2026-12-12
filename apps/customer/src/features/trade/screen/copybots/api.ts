@@ -4,6 +4,8 @@ import {
   RECURRING_CREATE,
   RECURRING_GET,
   RECURRING_LIST,
+  RECURRING_PAUSE,
+  RECURRING_RESUME,
   RECURRING_SUBMIT_PERMISSION,
   RECURRING_TERMINATE,
   RECURRING_UPDATE,
@@ -283,6 +285,8 @@ export function createRoomApi(api: ApiClient) {
     recurringList: (signal?: AbortSignal) => api.call(RECURRING_LIST, {}, { signal }),
     recurringUpdate: (input: z.input<typeof RECURRING_UPDATE.input>) => api.call(RECURRING_UPDATE, input),
     recurringTerminate: (ruleId: string) => api.call(RECURRING_TERMINATE, { ruleId }),
+    recurringPause: (ruleId: string) => api.call(RECURRING_PAUSE, { ruleId }),
+    recurringResume: (ruleId: string) => api.call(RECURRING_RESUME, { ruleId }),
     studio: (signal?: AbortSignal) => api.call(QUANT_STUDIO_LIST, { limit: 50 }, { signal, accept: parsesAs(studioListSchema) }),
   };
 }

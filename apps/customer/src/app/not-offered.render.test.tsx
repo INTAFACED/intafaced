@@ -1,0 +1,87 @@
+// @vitest-environment happy-dom
+import { act } from 'react';
+import { createRoot, type Root } from 'react-dom/client';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+vi.mock('../features/session/session', async (original) => {
+  const real = await original<typeof import('../features/session/session')>();
+  const api = {
+    query: () => new Promise(() => undefined),
+    mutate: () => new Promise(() => undefined),
+    call: () => new Promise(() => undefined),
+    canWrite: () => false,
+  };
+  const value = () => ({
+    session: null,
+    userId: null,
+    api,
+    restoring: false,
+    restoreFailed: false,
+    retryRestore: () => undefined,
+    commit: () => undefined,
+    clear: () => undefined,
+    logout: async () => ({ ok: true, data: { ok: true } }),
+    retryLogout: async () => ({ ok: true, data: { ok: true } }),
+    notice: null,
+    subAccountWaiting: false,
+    mode: 'Personal',
+    profiles: { list: [], business: null, select: () => undefined },
+    enterSubAccount: async () => ({ ok: false }),
+    leaveSubAccount: async () => ({ ok: false }),
+  });
+  return { ...real, useSession: () => value() as never, useApi: () => api as never };
+});
+vi.mock('../shared/lazy-room', () => ({
+  lazyRoom: () =>
+    function StubRoutes({ path }: { path?: string }) {
+      return <p data-testid="room">{path}</p>;
+    },
+}));
+
+import { App } from './App';
+import { betaRoomList } from './beta-volt';
+import betaScreens from './beta-screens.json';
+import { rooms } from './navigation';
+
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+let host: HTMLDivElement;
+let root: Root;
+
+beforeEach(() => {
+  host = document.createElement('div');
+  document.body.append(host);
+  root = createRoot(host);
+});
+afterEach(() => {
+  act(() => root.unmount());
+  host.remove();
+  vi.unstubAllGlobals();
+});
+
+async function open(path: string) {
+  history.replaceState(null, '', path);
+  await act(async () => root.render(<App />));
+  await act(async () => undefined);
+  return host.querySelector('[data-not-offered]');
+}
+
+describe('an address the beta does not offer says so (#15209)', () => {
+  it('the repeat-buy address names its page and that the beta does not offer it, instead of landing on Home with no word', async () => {
+    vi.stubGlobal('__BETA_VOLT_ROOMS__', betaRoomList(betaScreens.rooms, rooms));
+    const note = await open('/portfolio/BTC/repeat-buy');
+    expect(location.pathname).not.toBe('/portfolio/BTC/repeat-buy');
+    expect(note?.textContent).toBe('Repeat buy (/portfolio/BTC/repeat-buy) is not offered in this beta, so this page opened instead.');
+  });
+
+  it('an address the beta offers opens with no such note', async () => {
+    vi.stubGlobal('__BETA_VOLT_ROOMS__', betaRoomList(betaScreens.rooms, rooms));
+    expect(await open('/more')).toBeNull();
+    expect(location.pathname).toBe('/more');
+  });
+
+  it('outside the beta the address keeps its room and no note shows', async () => {
+    expect(await open('/portfolio/BTC/repeat-buy')).toBeNull();
+    expect(location.pathname).toBe('/portfolio/BTC/repeat-buy');
+  });
+});

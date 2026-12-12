@@ -366,6 +366,45 @@ describe('the recurring buy on the venue (J-copy-bots-otc-16)', { timeout: 60_00
     expect((await nextDay(made.ruleId)).slots.at(-1)?.outcome).toBe('bought');
   });
 
+  it('pauses: no buy on the dates it misses; resumes on the next date still ahead, never late; ends from paused (#15209)', async () => {
+    await approveBuilder();
+    const made = await sign(await create());
+    expect(made.slots).toHaveLength(1);
+    const paused = await recurring.pause(person, made.ruleId);
+    expect(paused.status).toBe('paused');
+    expect((await recurring.pause(person, made.ruleId)).status).toBe('paused');
+    store.age(made.ruleId, 3 * DAY);
+    await recurring.tickAll();
+    await recurring.tickAll();
+    const still = await recurring.get(person, made.ruleId);
+    expect(still.status).toBe('paused');
+    expect(still.slots).toHaveLength(1);
+    expect(await free('USDC')).toBe(a('90'));
+    const resumed = await recurring.resume(person, made.ruleId);
+    expect(resumed.status).toBe('active');
+    expect(new Date(resumed.nextRunAt!).getTime()).toBe(clock.getTime() + DAY);
+    await recurring.tickAll();
+    expect((await recurring.get(person, made.ruleId)).slots).toHaveLength(1);
+    expect(await free('USDC')).toBe(a('90'));
+    expect((await recurring.resume(person, made.ruleId)).status).toBe('active');
+    const next = await nextDay(made.ruleId);
+    expect(next.slots.map((s) => s.outcome)).toEqual(['bought', 'bought']);
+    expect(await free('USDC')).toBe(a('80'));
+    await recurring.pause(person, made.ruleId);
+    expect((await recurring.terminate(person, made.ruleId)).status).toBe('terminated');
+    expect((await refused(recurring.resume(person, made.ruleId))).code).toBe('trade.recurring_ended');
+    expect((await refused(recurring.pause(person, made.ruleId))).code).toBe('trade.recurring_ended');
+  });
+
+  it('refuses to pause a rule still waiting for its permission, and resuming one that never paused', async () => {
+    await approveBuilder();
+    const waiting = await create();
+    expect(waiting.status).toBe('signing');
+    expect((await refused(recurring.pause(person, waiting.ruleId))).code).toBe('trade.recurring_not_running');
+    expect((await refused(recurring.resume(person, waiting.ruleId))).code).toBe('trade.recurring_not_paused');
+    expect((await recurring.get(person, waiting.ruleId)).status).toBe('signing');
+  });
+
   it('with max investment blank never closes itself; set, a slot past it completes the rule and buys nothing', async () => {
     await approveBuilder();
     const open = await sign(await create());

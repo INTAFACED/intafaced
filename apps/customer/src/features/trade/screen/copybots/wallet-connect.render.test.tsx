@@ -16,6 +16,7 @@ const world = vi.hoisted(() => ({
   expiresBeforeSubmit: false,
   calls: [] as string[],
   made: [] as Array<{ clientRequestId?: string }>,
+  rule: null as object | null,
 }));
 const sign = vi.fn();
 
@@ -92,8 +93,14 @@ const api = {
       return ok({ address: OWNER, status: 'live', expiresAt: '2026-12-05T00:00:00.000Z' });
     }
     if (record.path === 'bots.recurring.create') return create(input, 'trade.recurring_builder_fee_unapproved', { status: 'active' });
-    if (record.path === 'bots.recurring.list') return ok([RULE]);
-    if (record.path === 'bots.recurring.get') return prepare(input, RULE);
+    if (record.path === 'bots.recurring.list') return ok([world.rule ?? RULE]);
+    if (record.path === 'bots.recurring.get') return prepare(input, world.rule ?? RULE);
+    if (record.path === 'bots.recurring.pause' || record.path === 'bots.recurring.resume') {
+      const paused = record.path === 'bots.recurring.pause';
+      world.calls.push(paused ? 'pause' : 'resume');
+      world.rule = { ...(world.rule ?? RULE), status: paused ? 'paused' : 'active', nextRunAt: paused ? null : '2026-12-26T00:00:00.000Z' };
+      return ok(world.rule);
+    }
     if (record.path === 'bots.recurring.submitPermission') return permitted({ ...RULE, status: 'active' });
     return no('test.not_answered');
   },
@@ -158,6 +165,7 @@ beforeEach(() => {
     expiresBeforeSubmit: false,
     calls: [],
     made: [],
+    rule: null,
   });
   sign.mockReset().mockImplementation(async (request: { kind: string }) => {
     await vi.waitFor(() => expect(document.querySelector('[role="dialog"]')).toBeNull());
@@ -254,6 +262,31 @@ describe('a recurring buy', () => {
     await press('Save');
     await vi.waitFor(() => expect(document.querySelector('[role="status"]')?.textContent).toContain('Saved.'));
     expect(new Set(world.made.map((m) => m.clientRequestId)).size).toBe(1);
+  });
+});
+
+describe('a weekly recurring buy, managed from the coin page (#15209)', () => {
+  it('lists it with its next buy, and its Manage shows the source, the cap and a Pause that becomes Resume', async () => {
+    world.connected = true;
+    world.rule = { ...RULE, status: 'active', frequency: 'weekly', maxInvestment: '100', nextRunAt: '2026-12-19T00:00:00.000Z' };
+    await act(async () => root.render(<RecurringBuyButton asset="BTC" />));
+    await press('My recurring buys');
+    await vi.waitFor(() => expect(document.querySelector('table')?.textContent).toContain('19 Dec'));
+    await press('Manage');
+    const facts = () => [...document.querySelectorAll('dialog, [role="dialog"]')].map((d) => d.textContent).join(' ');
+    await vi.waitFor(() => expect(facts()).toContain('Next buy'));
+    expect(facts()).toContain('Weekly');
+    expect(facts()).toContain('19 Dec');
+    expect(facts()).toContain('USDC on your venue account');
+    expect(facts()).toContain('100 USDC');
+    await press('Pause');
+    await vi.waitFor(() =>
+      expect(document.querySelector('[role="status"]')?.textContent).toBe('Paused. Nothing is bought until you resume it.'),
+    );
+    expect(facts()).toContain('None while paused');
+    await press('Resume');
+    await vi.waitFor(() => expect(document.querySelector('[role="status"]')?.textContent).toContain('Resumed. The next buy is 26 Dec'));
+    expect(world.calls).toEqual(['pause', 'resume']);
   });
 });
 

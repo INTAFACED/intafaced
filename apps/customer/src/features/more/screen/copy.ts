@@ -12,6 +12,8 @@ export const moreCopy = defineCopy('more', {
   'Buy line': 'Buy crypto in a few steps',
   'Convert tile': 'Convert',
   'Convert line': 'Swap one asset for another',
+  'Repeat buy tile': 'Repeat buy',
+  'Repeat buy line': 'Buy coins every hour, day or week, with a cap and a pause',
   'Futures tile': 'Futures',
   'Futures line': 'Perpetual and dated contracts',
   'Trading account tile': 'Trading account',
