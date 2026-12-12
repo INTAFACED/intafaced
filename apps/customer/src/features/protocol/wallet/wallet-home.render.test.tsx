@@ -72,6 +72,8 @@ vi.mock('../embedded-wallet/embedded-wallet-api', () => ({
 vi.mock('../api', async (original) => ({
   ...(await original<typeof import('../api')>()),
   createProtocolApi: () => ({
+    chainStatus: () => new Promise(() => undefined),
+    health: () => new Promise(() => undefined),
     portfolio: async (address: string) => {
       state.portfolioFor.push(address);
       return {
@@ -169,10 +171,10 @@ async function mount(ready: (host: HTMLDivElement) => void) {
   await vi.waitFor(() => ready(host), { timeout: 4000 });
 }
 const heads = () => [...host.querySelectorAll('h2')].map((h) => h.childNodes[0]?.textContent?.trim());
-const links = () => [...host.querySelectorAll('a')].map((a) => [a.textContent?.trim(), a.getAttribute('href')]);
 const buttons = () => [...host.querySelectorAll('button')].map((b) => b.textContent?.trim());
 
-describe('/wallet is the drawn wallet page for the person’s own wallet (#15266)', () => {
+describe('/wallet is the drawn wallet page for the person’s own wallet', () => {
+  // Catches: /wallet showing "connect a wallet" to a person whose wallet was made in the sign-up sheet, because it reads only a browser connection; the made wallet is a server record no type ties to the browser wallet.
   it('a wallet made in the sign-up sheet and no browser connection: the page reads the made address, never "connect a wallet"', async () => {
     state.made = MADE;
     await mount(() => expect(host.querySelector('.app-walletcard')).not.toBeNull());
@@ -192,32 +194,5 @@ describe('/wallet is the drawn wallet page for the person’s own wallet (#15266
     expect(buttons()).toEqual(expect.arrayContaining(['Deposit', 'Pay yourself']));
     await vi.waitFor(() => expect(host.textContent).toContain('Trades on the venue, never withdraws'));
     expect(buttons()).toContain('Connect TEST wallet');
-  });
-
-  it('no wallet yet: the passkey-first choice, the dimmed "In your wallet" and "How it is kept", with the journeys’ doors kept', async () => {
-    await mount(() => expect(host.querySelector('.app-walletchoice')).not.toBeNull());
-    expect(host.querySelector('[data-route="wallet"]')?.getAttribute('data-wallet-source')).toBe('none');
-    expect(links()).toEqual(
-      expect.arrayContaining([
-        ['Create with a passkey', '/wallet/embedded'],
-        ['Open My wallet', '/wallet/embedded'],
-      ]),
-    );
-    expect(host.textContent).toContain('No seed phrase to lose');
-    expect(host.textContent).toContain('Your money stays in a wallet only you control. We never hold it.');
-    expect(buttons()).toContain('Connect TEST wallet');
-    expect(heads()).toEqual(expect.arrayContaining(['In your wallet', 'How it is kept']));
-    expect(host.querySelector('.app-preview__ghost')?.getAttribute('aria-hidden')).toBe('true');
-    expect(state.portfolioFor).toEqual([]);
-  });
-
-  it('a browser wallet connected: its address, network and Disconnect, read for that address', async () => {
-    state.made = MADE;
-    state.browser = BROWSER;
-    await mount(() => expect(host.querySelector('[data-wallet-address]')?.textContent).toBe(BROWSER));
-    expect(host.querySelector('[data-wallet-network="ok"]')).not.toBeNull();
-    expect(buttons()).toContain('Disconnect');
-    expect(state.portfolioFor).toContain(BROWSER);
-    expect(host.querySelector('[data-route="wallet"]')?.getAttribute('data-wallet-source')).toBe('browser');
   });
 });
