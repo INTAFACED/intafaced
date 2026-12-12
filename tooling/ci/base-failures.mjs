@@ -239,7 +239,7 @@ export function verdictText({ verdict, base, runUrl, record = { sha: base, behin
 }
 
 async function getJson(path) {
-  const res = await githubFetch(`https://api.github.com${path}`, {
+  const res = await githubFetch(path, {
     headers: { authorization: `Bearer ${githubToken()}`, accept: 'application/vnd.github+json', 'x-github-api-version': '2022-11-28' },
   });
   const text = await res.text();

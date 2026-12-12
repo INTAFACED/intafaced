@@ -30,7 +30,7 @@ export function decide({ run, runs, head }) {
 }
 
 async function gh(method, path, body) {
-  const res = await githubFetch(`https://api.github.com${path}`, {
+  const res = await githubFetch(path, {
     method,
     headers: {
       accept: 'application/vnd.github+json',

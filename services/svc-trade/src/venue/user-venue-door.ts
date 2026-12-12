@@ -98,6 +98,7 @@ import {
   type IdentityOrderGates,
   type TradingRestrictionRead,
 } from './trading-restriction.js';
+import type { LiveSignInsRead } from './live-sign-ins.js';
 import { KycGatesUnavailable, type KycGatesRead } from './kyc-gates.js';
 
 export function assertInteractive(principal: Principal, kind: VenueIntent['kind']): void {
@@ -561,6 +562,7 @@ export interface UserVenueDoorDeps {
   readonly coolDown?: CoolDownGuard;
   readonly tradeLimit?: TradeLimitGuard;
   readonly tradingRestriction?: TradingRestrictionRead;
+  readonly liveSignIns?: LiveSignInsRead;
   readonly kycGates?: KycGatesRead;
   readonly paidSignatures?: PaidSignatureGate;
   readonly walletConnection?: VenueWalletConnectionGate;
@@ -905,8 +907,12 @@ export class UserVenueDoor {
 
   constructor(private readonly deps: UserVenueDoorDeps) {}
 
-  get sessionDeps(): { readonly store: Omit<PreparedActionStore, 'signOnce'>; readonly now: () => Date } {
-    return { store: this.deps.store, now: this.deps.now };
+  get sessionDeps(): {
+    readonly store: Omit<PreparedActionStore, 'signOnce'>;
+    readonly now: () => Date;
+    readonly liveSignIns: LiveSignInsRead;
+  } {
+    return { store: this.deps.store, now: this.deps.now, liveSignIns: this.deps.liveSignIns ?? (async () => 'unknown') };
   }
 
   async venue(): Promise<ConnectedUserVenue> {
