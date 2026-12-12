@@ -222,6 +222,33 @@ export function measure({ maxText }) {
   // External: Text on an inactive control (a disabled button, input, select or textarea, or aria-disabled) has no contrast
   // requirement (WCAG 1.4.3, "Incidental"), and axe's color-contrast skips it the same way.
   const INACTIVE = 'button:disabled, input:disabled, select:disabled, textarea:disabled, [aria-disabled="true"]';
+  // External: The page behind an open modal is inactive too (WCAG 1.4.3, "Incidental"), and its veil dims the pixels the check
+  // reads but not the colour it reads. Only text under the modal or its veil counts: a toast drawn over them is still seen.
+  const MODAL = 'dialog:modal, [aria-modal="true"]';
+  const modals = [...document.querySelectorAll(MODAL)].filter(
+    (el) => visible(el) && !undrawn(el) && !el.closest('[aria-hidden="true"]') && !el.querySelector(MODAL),
+  );
+  const hittable = new CSSStyleSheet();
+  if (modals.length) {
+    hittable.replaceSync('* { pointer-events: auto !important; }');
+    document.adoptedStyleSheets = [...document.adoptedStyleSheets, hittable];
+  }
+  const topModals = modals.filter((m) => {
+    const r = m.getBoundingClientRect();
+    const hits = document.elementsFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+    return hits.find((h) => h.closest(MODAL))?.closest(MODAL) === m;
+  });
+  const behindModal = (el, rects) => {
+    if (!topModals.length || topModals.some((m) => m.contains(el)) || el.closest(':popover-open')) return false;
+    return rects.every((r) => {
+      for (const h of document.elementsFromPoint(r.x - sx + r.width / 2, r.y - sy + r.height / 2)) {
+        if (h.contains(el)) return false;
+        if (topModals.some((m) => m.contains(h))) return true;
+        if (visible(h) && rgba(getComputedStyle(h).backgroundColor)?.[3] > 0) return true;
+      }
+      return false;
+    });
+  };
   const texts = [];
   let probe = 0;
   for (const el of document.querySelectorAll('body *')) {
@@ -270,9 +297,10 @@ export function measure({ maxText }) {
       fontWeight: Number(c.fontWeight) || 400,
       fontFamily: c.fontFamily,
       rects,
-      inactive: Boolean(el.closest(INACTIVE)),
+      inactive: Boolean(el.closest(INACTIVE)) || behindModal(el, rects),
     });
   }
+  if (modals.length) document.adoptedStyleSheets = document.adoptedStyleSheets.filter((s) => s !== hittable);
 
   const opaqueBehind = (el) => {
     for (let n = el; n && n !== document.documentElement; n = n.parentElement) {
