@@ -34,6 +34,8 @@ afterAll(async () => {
   await admin.end();
 });
 
+// Catches: a database built from the migrations with no topics, or a topic with no answer filed under it, so Help opens on
+// "no topics" (the beta did). The rows live in SQL, which types, schemas and the in-memory tests never read.
 it('a fresh support database gives Help six topics with answers in each, and leads with the answer people open', async () => {
   const support = new SupportService(new PostgresSupportStore(sql));
   const help = router(
