@@ -856,6 +856,10 @@ const messages = {
   'Waiting for the first read': 'Waiting for the first read',
   'Waiting for your wallet': 'Waiting for your wallet',
   'We could not check right now. Try again in a moment.': 'We could not check right now. Try again in a moment.',
+  'We couldn’t check whether the platform has paused any copying. It is checked again on its own.':
+    'We couldn’t check whether the platform has paused any copying. It is checked again on its own.',
+  'The venue’s markets couldn’t be read. They are read again on their own.':
+    'The venue’s markets couldn’t be read. They are read again on their own.',
   'We couldn’t find that grid bot': 'We couldn’t find that grid bot',
   Webhooks: 'Webhooks',
   Weekly: 'Weekly',

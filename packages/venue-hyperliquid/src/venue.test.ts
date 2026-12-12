@@ -3292,6 +3292,28 @@ describe('HIP-3 perp DEXs: the stock, index and gold perpetuals', () => {
     expect(warnings[0]).toMatch(/^venue listing: the perp DEXs xyz are left out: /);
   });
 
+  // Catches: a rate-limited DEX read dropping markets the venue still lists, so a person's open position there loses its market for five minutes; types pass.
+  it('a DEX read that fails after one that answered keeps the markets last read', async () => {
+    const { fake } = hip3Venue();
+    const warnings: string[] = [];
+    let now = NOW;
+    const venue = new HyperliquidTestnetUserVenue({
+      appEnv: 'test',
+      fetch: fake.fetch,
+      clock: () => new Date(now),
+      timeoutMs: 50,
+      perpDexs: ['xyz'],
+      warn: (message) => warnings.push(message),
+    });
+    const listed = async () => (await venue.markets(null)).value.map((m) => m.symbol).filter((s) => s.startsWith('xyz:'));
+    const before = await listed();
+    expect(before).toContain('xyz:TSLA-PERP');
+    delete fake.info.perpDexs;
+    now += 6 * 60_000;
+    expect(await listed()).toEqual(before);
+    expect(warnings[0]).toMatch(/^venue listing: the perp DEXs xyz are kept as last read: /);
+  });
+
   it('with no DEX named, nothing beyond the main listing is read', async () => {
     const fake = fakeVenue();
     const symbols = (await venueWith(fake).markets(null)).value.map((m) => m.symbol);

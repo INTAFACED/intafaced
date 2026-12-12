@@ -257,7 +257,7 @@ export function ClaimLinksPanel() {
           {list.length === 0 ? (
             <tr>
               <td colSpan={headers.length}>
-                <EmptyState title={t('linksNone')} />
+                <EmptyState title={links.data || !address ? t('linksNone') : links.failure ? t('linksUnread') : t('linksReading')} />
               </td>
             </tr>
           ) : (
