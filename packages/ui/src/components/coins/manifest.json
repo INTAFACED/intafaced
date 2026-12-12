@@ -91,6 +91,7 @@
     },
     "SOL": {
       "file": "sol.svg",
+      "gradients": true,
       "source": "https://github.com/0xa3k5/web3icons",
       "sourcePath": "raw-svgs/networks/branded/solana.svg",
       "commit": "172f57f38fca75007002a4d707e08f33d82ba3a5",

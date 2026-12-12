@@ -163,7 +163,7 @@ const COIN_PART = 'use <Coin asset={…}> from @intafaced/ui/app';
 const NUMBER_PART = 'use num from apps/customer/src/data/figures.ts';
 const NAME_PART = 'use marketName from apps/customer/src/data/market-name.ts';
 const HAND_LETTER = /(?:\.(?:slice|substring|substr)\(0,\s*1\)|\.charAt\(0\)|\[0\]!?\??\.toUpperCase\(\))/;
-const HAND_LOGO = /(?<![\w-])app-coin(?![\w-])|<(?:AssetIcon|CoinMark|CoinArt)\b|@web3icons|\bcoinArt\b/;
+const HAND_LOGO = /(?<![\w-])app-coin(?![\w-])|<(?:AssetIcon|CoinMark|CoinArt)\b|@web3icons|\b(?:coin|gradient)Art\b/;
 const HAND_NUMBER =
   /\b(?:fmt(?:Usd|UsdChange|ChangeLine|Price|Amount|Pct|PctPoints)|display(?:Amount|Cents)|usdDisplay|tokenAmount|priceText|amountText|numberFormatter|localeNumber|format(?:Number|Money|Percent|Price|Usd)|shownUsd|AppHeroFigure)\b|\.toFixed\(|\.toLocaleString\(|\bIntl\.NumberFormat\b/;
 const CODE = /(?:[\w$)\]!?.]*\.)(?:symbol|marketId)/.source;
