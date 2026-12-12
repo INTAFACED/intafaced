@@ -810,7 +810,7 @@ function Fold({ title, testId, panel, children }: { title: string; testId?: stri
       onToggle={(event) => setOpen(event.currentTarget.open)}
     >
       <summary>{title}</summary>
-      {open ? <div>{children}</div> : null}
+      <div hidden={!open}>{children}</div>
     </details>
   );
 }
