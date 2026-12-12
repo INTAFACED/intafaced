@@ -260,6 +260,7 @@ describe('route table', () => {
     expect(opensInPlace('/developers/errors/auth')).toBe('/developers?at=errors-auth');
     expect(opensInPlace('/fees/my-tier')).toBe('/fees?at=my-tier');
     expect(opensInPlace('/uc/safe/staff-access')).toBe('/uc/safe?at=staff-access');
+    expect(opensInPlace('/uc/safe/compromised')).toBe('/uc/safe?at=compromised');
     expect(opensInPlace('/developers/status')).toBe('/status?at=api');
     expect(opensInPlace('/ops')).toBeUndefined();
     expect(opensInPlace('/view')).toBeUndefined();

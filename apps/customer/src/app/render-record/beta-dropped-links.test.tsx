@@ -119,7 +119,7 @@ describe("the beta's rooms keep nothing around a link the beta drops (#13313)", 
   });
 
   it('/uc/safe/compromised: the addresses item says the address book is not in this beta, with no empty line and no "I reviewed" for a page it cannot open', async () => {
-    const { Compromised } = await import('../../features/account/Compromised');
+    const { CompromisedSheet } = await import('../../features/account/Compromised');
     answers['account.compromised.mine'] = {
       ok: true,
       data: {
@@ -136,7 +136,7 @@ describe("the beta's rooms keep nothing around a link the beta drops (#13313)", 
         },
       },
     };
-    const root = await draw(<Compromised />);
+    const root = await draw(<CompromisedSheet />);
     const addresses = host.querySelector('[data-item="addresses"]');
     expect(addresses?.textContent).toContain('Review your withdrawal addresses');
     expect(addresses?.textContent).toContain('not in this beta');
