@@ -163,6 +163,7 @@ describe('svc-p2p take eligibility (P-trade-orders-02)', () => {
     ]);
   });
 
+  // Catches: the board refusing a person cleared to trade but not verified, or its looser read gate reaching an order or a blocked region; the gate is a runtime check by name, so no type ties a read or a write to the right one.
   it('opens the board to a person cleared for trading only, keeps the order gate, and keeps the region block', async () => {
     const offer = await sellOffer();
     const { reader } = contact(true);

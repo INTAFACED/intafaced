@@ -88,6 +88,7 @@ describe('J-p2p empty offer board (issue 14896)', () => {
     expect([...(picker as HTMLSelectElement).options].map((option) => option.value)).toEqual(['', 'USDT', 'USDC']);
   });
 
+  // Catches: the drawn board's Asset pick opening an empty list or a blank box when no offer names a coin; the choices are built at render from the offers read, so no type or schema holds them.
   it('the drawn board offers USDC and USDT in its Asset list, not a blank text box', async () => {
     history.replaceState(null, '', '/p2p?side=sell');
     const page = await render(<P2PBoard pay={emptyPay} userId={trader} />);
