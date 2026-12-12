@@ -31,6 +31,11 @@ describe('support Stage-2 KB catalog', () => {
     expect(searchKb('account').some((a) => a.id === 'kb-account-access')).toBe(true);
     expect(searchKb('definitely-not-an-article-xyz')).toEqual([]);
     expect(searchKb('').length).toBe(PLATFORM_KB_SPINE.length);
+    for (const words of ['', 'account', 'help', 'kb-account-access']) expect(searchKb(words, []), words).toEqual([]);
+    expect(getKbById('kb-account-access')?.titleKey).toContain('account_access');
+    expect(getKbById('nope')).toBeNull();
+    for (const id of ['kb-account-access', 'kb-default', '']) expect(getKbById(id, []), id).toBeNull();
+    expect(getKbById('   ', PLATFORM_KB_SPINE)).toBeNull();
   });
 
   it('refuses vendor-named keys', () => {
@@ -94,6 +99,12 @@ describe('ops.kb-workflow Stage-1 published catalog', () => {
     await svc.unpublishKb({ id: 'kb-orders-status', baseRevision: 1 });
     expect(await svc.getKbArticle('kb-orders-status')).toBeNull();
     expect(await svc.getKbArticle('kb-invented-never-existed')).toBeNull();
+    for (const article of await svc.listKb({ limit: 100 })) await svc.unpublishKb({ id: article.id, baseRevision: 1 });
+    expect(await svc.listKb({ limit: 100 })).toEqual([]);
+    expect(await svc.searchKb('', { limit: 100 })).toEqual([]);
+    expect(await svc.searchKb('account', { limit: 100 })).toEqual([]);
+    expect(await svc.getKbArticle('kb-account-access')).toBeNull();
+    expect(await svc.getKbArticle('kb-default')).toBeNull();
   });
 
   it('searchKb empty query returns published only', async () => {

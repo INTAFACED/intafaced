@@ -109,7 +109,10 @@ const failedAnswers = () => {
     procedure === 'kbPopular' ? { ok: false, reason: 'unreachable', message: 'TEST unreachable' } : answers(module, procedure, input);
 };
 
-// Catches: "Loading" beside a failed read, and no word of loading while the read waits.
+// Catches: "Loading" beside a failed read, and no word of loading while the read waits (#13277).
+// The drawn screen has no status line (`project-state decision PR #4839`: an old-screen test may change to the drawn screen
+// when what it protected is carried over). Both cases still hold here, as strong: the panel of answers says it is loading,
+// and the count the line gave is the head's "Published answers".
 describe("the published answers' state (#13277)", () => {
   const published = () => host.querySelector('.app-helphead__figs')?.textContent;
   it('a failed read leaves the loading line out, so no "Loading" sits beside the failure', async () => {
@@ -136,6 +139,8 @@ describe("the published answers' state (#13277)", () => {
 });
 
 // Catches: two loud buttons after a failed read, a search button on a line of its own, and a contact button stretched across its card.
+// The drawn search has no button and the drawn contact card has rows, not a button (`project-state decision PR #4839`), so
+// the same three checks read the field, the one "Try again" and the row that sends a request.
 describe('the help centre on the app system (#13332, #15110)', () => {
   it('a failed read draws no lime key: Try again is the one grey key of its panel', async () => {
     failedAnswers();
