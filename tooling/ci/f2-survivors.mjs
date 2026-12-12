@@ -4,8 +4,7 @@ import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { budgetRetry, reportBudget } from './api-budget.mjs';
-import { countCall } from './api-count.mjs';
+import { reportBudget, runGh } from './api-budget.mjs';
 import { NUMBERS } from './ceilings.mjs';
 
 const NAME = 'F2 survivors';
@@ -63,11 +62,7 @@ export function verdict(step, report) {
 const run = (cmd, args, opts = {}) =>
   execFileSync(cmd, args, { encoding: 'utf8', maxBuffer: 1 << 28, stdio: ['ignore', 'pipe', 'pipe'], ...opts });
 const git = (...a) => run('git', a);
-const gh = (...a) =>
-  budgetRetry(() => {
-    countCall();
-    return run('gh', a);
-  });
+const gh = (...a) => runGh(a);
 const show = (ref, f) => {
   try {
     return git('show', `${ref}:${f}`);
