@@ -426,6 +426,9 @@ fn stepped_run(run_id: &str, approval: &str) -> Json {
     obj(&[("runId", st(run_id)), ("stepUpApprovalId", st(approval))])
 }
 
+// Catches: the approval a run's threshold needs sending the whole run with no fresh step-up bound to that approver
+// and run (#15532); the router arm compiles either way, the record's schema only admits the field, and every other
+// payouts case runs with step-up off.
 #[test]
 fn with_step_up_on_the_last_approver_sends_the_run_only_with_a_fresh_confirmation_bound_to_them_and_the_run()
  {
