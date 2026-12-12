@@ -2,7 +2,7 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 
 const modules = import.meta.glob(['../**/{copy,*-copy}.ts', '!../**/*.test.*'], { eager: true });
-const OWED_FILE = new URL('./copy-owed.json', import.meta.url);
+const OWED_FILE = new URL('./__fixtures__/copy-owed.json', import.meta.url);
 
 type Coverage = { missing: string[]; translated: number };
 type Catalog = { namespace: string; coverage(locale: string): Coverage };

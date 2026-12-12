@@ -1,6 +1,6 @@
 import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
-import owed from './copy-owed.json';
+import owed from './__fixtures__/copy-owed.json';
 import { registeredCopy } from './i18n';
 
 const modules = import.meta.glob(['../**/{copy,*-copy}.ts', '!../**/*.test.*'], { eager: true });
