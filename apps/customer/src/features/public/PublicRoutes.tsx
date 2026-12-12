@@ -27,8 +27,7 @@ import { FeesPage } from './FeesPage';
 import { MyTierPage } from './MyTierPage';
 import { RulebookRoom } from './rulebook/RulebookRoom';
 import { SecurityRoom } from './security/SecurityRoom';
-import { StatusRoom } from './status-room/StatusRoom';
-import { statusPart } from './status-room/StatusLinkPart';
+import { StatusRoom, statusRoomPart } from './status-room/StatusRoom';
 import { GuestChat, GuestNewRequest, GuestRequest, GuestVerify } from '../more';
 import { isHiddenPath } from '../../app/feature-registry';
 
@@ -132,7 +131,7 @@ export function PublicRoutes({
         ) : path === '/developers' || path.startsWith('/developers/') ? (
           <DevelopersRoutes path={path} search={search} />
         ) : path === '/status' ? (
-          <StatusRoom at={statusPart(search)} />
+          <StatusRoom at={statusRoomPart(search)} />
         ) : path === '/support/guest/verify' ? (
           <GuestVerify />
         ) : path === '/support/guest/request' ? (

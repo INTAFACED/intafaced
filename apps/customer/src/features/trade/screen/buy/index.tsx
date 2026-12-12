@@ -1,9 +1,11 @@
 import { useState } from 'react';
 import { BuyCard, ORDERS_HREF } from './BuyCard';
 import { buyCopy } from './copy';
+import { VenueBuyRoom } from './VenueBuy';
 import { YourOrders } from './YourOrders';
 import { EmailProofNotice } from '../../../account';
 import { AppScope } from '../../../../shared/app-system';
+import { useVenueMode } from '../../use-venue-mode';
 import { TradePageHead } from '../sheet-page';
 import type { ScreenProps } from '../../../../app/screen-types';
 
@@ -17,7 +19,41 @@ export default function TradeBuyScreen({ search }: ScreenProps) {
   const { t } = buyCopy.useCopy();
   const { asset, side: initialSide } = readSearch(search);
   const [side, setSide] = useState(initialSide);
+  const venue = useVenueMode();
   const selling = side === 'sell';
+  const crumbs = (
+    <nav data-testid="buy-crumbs" className="app-tradepage__crumbs" aria-label={selling ? t('Sell crypto') : t('Buy crypto')}>
+      <a className="app-link" href="/trade">
+        {t('Trade')}
+      </a>
+      <span aria-hidden="true">›</span>
+      <span aria-current="page">{selling ? t('Sell crypto') : t('Buy crypto')}</span>
+    </nav>
+  );
+  const history = (
+    <a data-testid="buy-crumbs__history" className="app-link" href={ORDERS_HREF}>
+      {t('Order history')}
+    </a>
+  );
+  if (venue.mode === 'on')
+    return (
+      <div data-testid="if-buy">
+        <AppScope>
+          <VenueBuyRoom
+            mode={venue}
+            asked={asset}
+            side={side}
+            onSide={setSide}
+            head={
+              <>
+                <TradePageHead testId="buy-hero" title={t('Trade')} words={t('Trade page words')} crumbs={crumbs} action={history} />
+                <EmailProofNotice />
+              </>
+            }
+          />
+        </AppScope>
+      </div>
+    );
   return (
     <div data-testid="if-buy">
       <AppScope>
@@ -25,20 +61,8 @@ export default function TradeBuyScreen({ search }: ScreenProps) {
           testId="buy-hero"
           title={selling ? t('Sell crypto in a few steps') : t('Buy crypto in a few steps')}
           words={selling ? t('Sell crypto intro') : t('Buy crypto intro')}
-          crumbs={
-            <nav data-testid="buy-crumbs" className="app-tradepage__crumbs" aria-label={selling ? t('Sell crypto') : t('Buy crypto')}>
-              <a className="app-link" href="/trade">
-                {t('Trade')}
-              </a>
-              <span aria-hidden="true">›</span>
-              <span aria-current="page">{selling ? t('Sell crypto') : t('Buy crypto')}</span>
-            </nav>
-          }
-          action={
-            <a data-testid="buy-crumbs__history" className="app-link" href={ORDERS_HREF}>
-              {t('Order history')}
-            </a>
-          }
+          crumbs={crumbs}
+          action={history}
         />
         <EmailProofNotice />
         <div data-testid="buy-desk" className="app-tradepage">

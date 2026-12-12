@@ -16,7 +16,14 @@ import {
 } from '../status';
 import { statusCopy } from '../status-copy';
 import { StatusComponents } from './StatusComponents';
-import { StatusLinkPart, type StatusPart } from './StatusLinkPart';
+import { ServiceStatusPart } from '../../developers';
+import { StatusLinkPart, statusPart, type StatusPart } from './StatusLinkPart';
+
+export type StatusRoomPart = StatusPart | 'api';
+
+export function statusRoomPart(search: string): StatusRoomPart | undefined {
+  return new URLSearchParams(search).get('at') === 'api' ? 'api' : statusPart(search);
+}
 
 const whenUtc = (instant: string) => `${instant.slice(0, 16).replace('T', ' ')} UTC`;
 
@@ -31,7 +38,7 @@ function ModesAsOf({ at }: { at: string | null }) {
   );
 }
 
-export function StatusRoom({ at }: { at?: StatusPart } = {}) {
+export function StatusRoom({ at }: { at?: StatusRoomPart } = {}) {
   const copy = statusCopy.useCopy();
   const part = useRef<HTMLHeadingElement | null>(null);
   useFocusStep([at], () => part.current);
@@ -56,7 +63,7 @@ export function StatusRoom({ at }: { at?: StatusPart } = {}) {
         state={{ kind: 'ready' }}
         body={
           <div className="lt-stack">
-            {at ? <StatusLinkPart at={at} headingRef={part} /> : null}
+            {at === 'api' ? <ServiceStatusPart headingRef={part} /> : at ? <StatusLinkPart at={at} headingRef={part} /> : null}
             <StatusComponents />
             <MarketModes load={load} />
             <Maintenance maintenance={maintenance} />
