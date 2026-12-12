@@ -4,7 +4,6 @@ import { connectDemoWallet, prepareDemoPage, startDemoNode } from '../../tests/d
 const REFUSAL = { code: 'one_figure.unanswered', message: 'The demo world has no answer for this call.' };
 const NUMBER = /[-+−]?\$?\d[\d,]*(?:\.\d+)?/;
 
-// Money's tiles, total worked out and venue table sit in "Where your money sits", the sheet its drawn split opens.
 const MONEY = '/money';
 const OPENS = { [MONEY]: 'assets-where-open' };
 const venueRow = (cells, column) => ({ within: '[data-testid="source-venue"]', row: cells, column });

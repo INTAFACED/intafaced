@@ -11,7 +11,6 @@ const ROOMS = {
   '/home': '[data-locked-amount]',
   '/money': '[data-testid="source-venue"]',
 };
-// Money's venue table sits in "Where your money sits", the sheet its drawn split opens: pressed once connected.
 const OPENS = { '/money': 'assets-where-open' };
 const SETTLE_MS = 30000;
 const STILL_EVERY_MS = 300;
