@@ -79,7 +79,8 @@ export function Rows({ children, label }: { children: ReactNode; label?: string 
   );
 }
 
-export function Sparkline({ points, trend }: { points: readonly number[]; trend: Trend }) {
+export function Sparkline({ points: drawn, trend }: { points: readonly (number | string)[]; trend: Trend }) {
+  const points = drawn.map(Number);
   const lo = Math.min(...points);
   const hi = Math.max(...points);
   const at = (n: number) => String(Math.round(n * 10) / 10);

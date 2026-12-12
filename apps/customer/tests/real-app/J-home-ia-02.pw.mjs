@@ -621,8 +621,8 @@ test(`${J} #8 a deep link while signed out: public rooms open, private rooms ask
   const target = '/money?asset=BTC';
   await page.goto(target);
   await expect(page.getByRole('heading', { name: 'Sign in to continue', exact: true })).toBeVisible();
-  // Signed out, the private room draws nothing of its own: no Assets heading, no wallet region.
-  await expect(main.getByRole('heading', { level: 1, name: 'Assets', exact: true })).toHaveCount(0);
+  // Signed out, the private room draws nothing of its own: no Money heading, no wallet region.
+  await expect(main.getByRole('heading', { level: 1, name: 'Money', exact: true })).toHaveCount(0);
   await expect(main.getByRole('region', { name: 'Your wallet', exact: true })).toHaveCount(0);
   await page.locator('main').getByRole('link', { name: 'Sign in', exact: true }).click();
   // The prompt opens the sign-in sheet over the room, and the code lands the person back in that same room.
@@ -635,7 +635,7 @@ test(`${J} #8 a deep link while signed out: public rooms open, private rooms ask
   await expect(page.getByRole('heading', { name: 'Sign in to continue', exact: true })).toHaveCount(0);
   // It is the Money room itself (Assets on the launch model, WhereItSits), signed in: its own heading and wallet region,
   // and no sign-in form or link is left.
-  await expect(main.getByRole('heading', { level: 1, name: 'Assets', exact: true })).toBeVisible();
+  await expect(main.getByRole('heading', { level: 1, name: 'Money', exact: true })).toBeVisible();
   await expect(main.getByRole('region', { name: 'Your wallet', exact: true })).toBeVisible();
   await expect(page.locator('input[name=password]')).toHaveCount(0);
   await expect(main.getByRole('link', { name: 'Sign in', exact: true })).toHaveCount(0);

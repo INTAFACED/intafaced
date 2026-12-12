@@ -97,12 +97,12 @@ const watch = (page) => {
 const rem = (page) => page.evaluate(() => parseFloat(getComputedStyle(document.documentElement).fontSize));
 const noOverflow = (page) => page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth);
 
-test('layout c: docked panel with header bar, 13.75rem rail beside the room, current link marked, ?look=a and ?look=b draw c', async ({
+test('layout c on the settings pages: docked panel with header bar, 13.75rem rail beside the room, current link marked, ?look=a and ?look=b draw c', async ({
   page,
 }) => {
   const errors = watch(page);
   await mock(page);
-  await open(page, '/uc/account');
+  await open(page, '/uc/safe');
   const frame = page.getByTestId('acct');
   expect(await frame.getAttribute('data-layout')).toBe(null);
   const unit = await rem(page);
@@ -133,16 +133,20 @@ test('layout c: docked panel with header bar, 13.75rem rail beside the room, cur
     '/verification',
     '/view',
   ]);
-  await expect(page.getByTestId('acct-nav').locator('a[aria-current="page"]')).toHaveText('Account');
-  await links.nth(1).click();
   await expect(page.getByRole('heading', { level: 1, name: 'Security' })).toBeVisible();
   await expect(page.getByTestId('acct-nav').locator('a[aria-current="page"]')).toHaveText('Security');
   await links.nth(4).click();
   await expect(page.getByRole('heading', { level: 1, name: 'Display' })).toBeVisible();
   await expect(page.getByTestId('acct-nav').locator('a[aria-current="page"]')).toHaveText('Display');
   expect(await noOverflow(page)).toBe(true);
+  await links.nth(0).click();
+  await expect(page.getByRole('heading', { level: 1, name: 'Account' })).toBeVisible();
+  await expect(page.getByTestId('acct-nav').getByRole('link', { name: 'Trading permissions', exact: true })).toHaveAttribute(
+    'href',
+    '/uc/trading-permissions',
+  );
   for (const variant of ['a', 'b']) {
-    await open(page, `/uc/account?look=${variant}`);
+    await open(page, `/uc/safe?look=${variant}`);
     expect(await frame.getAttribute('data-layout')).toBe(null);
     expect(Math.round((await rail.boundingBox()).width)).toBe(Math.round(13.75 * unit));
     expect(await links.evaluateAll((nodes) => nodes.map((node) => node.getAttribute('href')))).toEqual([
@@ -154,7 +158,7 @@ test('layout c: docked panel with header bar, 13.75rem rail beside the room, cur
     ]);
   }
   await page.setViewportSize({ width: 390, height: 844 });
-  await open(page, '/uc/account?look=a');
+  await open(page, '/uc/safe?look=a');
   await expect(title).toBeVisible();
   const [phoneTitle, phoneRail, phoneBody] = [await title.boundingBox(), await rail.boundingBox(), await body.boundingBox()];
   expect(phoneRail.y).toBeGreaterThanOrEqual(phoneTitle.y + phoneTitle.height - 1);
@@ -188,9 +192,8 @@ test('account: ID in mono with Copy, rank card, the blocked subaccount cards sho
   await expect(page.getByTestId('rank-perks')).not.toContainText(/Card level|Copy follower cap|Lobby host|OTC access|Launchpad|P2P limit/);
   await expect(page.getByTestId('subaccounts__list')).toContainText('No strategy subaccounts yet');
   await expect(page.getByTestId('subaccounts__create')).toBeVisible();
-  expect(
-    await page.locator('[data-testid="acct-body"] a[href="/uc/safe"], [data-testid="acct-body"] a[href="/verification"]').count(),
-  ).toBe(0);
+  for (const href of ['/uc/safe/api-keys', '/uc/trading-permissions', '/verification', '/uc/safe/post-quantum'])
+    await expect(page.getByTestId('acct').locator(`a[href="${href}"]`)).toHaveCount(1);
   expect(await pageWords(page)).not.toMatch(forbidden);
   await shootBoth(page, 'account-loaded');
   expect(errors).toEqual([]);
@@ -214,6 +217,64 @@ test('account: loading, error and empty states sit inside their cards', async ({
   await expect(failed.locator('section[aria-label="Account ID"]')).toContainText('Account ID');
   await shootBoth(failed, 'account-error');
   expect(errors).toEqual([]);
+});
+
+const appRow = (page) =>
+  page.evaluate(() => {
+    const scope = document.querySelector('[data-testid="acct"] [data-system="app"]');
+    const probe = document.createElement('div');
+    probe.style.blockSize = 'var(--app-row-1)';
+    scope.append(probe);
+    const one = probe.getBoundingClientRect().height;
+    probe.remove();
+    return one;
+  });
+
+test('account hub (#15061): the app system draws the room, its doors are one-line rows, Security says what it holds', async ({ page }) => {
+  const errors = watch(page);
+  await mock(page);
+  for (const size of [
+    { width: 1440, height: 900 },
+    { width: 390, height: 844 },
+  ]) {
+    await page.setViewportSize(size);
+    await open(page, '/uc/account');
+    const hub = page.getByTestId('acct');
+    await expect(hub.locator('[data-system="app"]')).toHaveCount(1);
+    await expect(hub.getByTestId('acct-body')).toHaveCount(0);
+    const security = hub.getByRole('region', { name: 'Security', exact: true });
+    await expect(security.getByRole('link', { name: /^Passkey/ })).toHaveAttribute('href', '/uc/safe#security-passkeys');
+    await expect(security.getByRole('link', { name: /^Passkey/ })).toContainText('On');
+    await expect(security.getByRole('link', { name: /^Devices/ })).toContainText('signed in');
+    await expect(hub.getByTestId('acct-nav').getByRole('link', { name: /^API keys/ })).toHaveAttribute('href', '/uc/safe/api-keys');
+    const one = await appRow(page);
+    expect(one).toBeGreaterThanOrEqual(52);
+    const heights = await security
+      .locator('a.app-row')
+      .evaluateAll((rows) =>
+        rows.filter((row) => row.getClientRects().length).map((row) => Math.round(row.getBoundingClientRect().height)),
+      );
+    expect(heights.length).toBeGreaterThan(3);
+    for (const height of heights) expect(height).toBe(Math.round(one));
+    const phone = size.width < 1024;
+    await expect(hub.getByRole('region', { name: 'App', exact: true })).toBeVisible({ visible: phone });
+    await expect(hub.getByRole('button', { name: 'Sign out', exact: true })).toBeVisible({ visible: phone });
+    await expect(hub.getByRole('heading', { level: 1, name: 'Account' })).toBeVisible({ visible: !phone });
+    expect(await noOverflow(page)).toBe(true);
+    await snap(page, `account-hub-${size.width}`);
+  }
+  await page.setViewportSize({ width: 1440, height: 900 });
+  expect(errors).toEqual([]);
+});
+
+test('account hub: a failed security read shows one designed refusal in its panel, never text over text', async ({ page }) => {
+  await mock(page, { 'webauthn.list': 'refuse', listSessions: 'refuse' });
+  await open(page, '/uc/account');
+  const security = page.getByTestId('acct').getByRole('region', { name: 'Security', exact: true });
+  await expect(security.getByRole('alert')).toHaveCount(1);
+  await expect(security.getByRole('alert')).toContainText('Couldn’t read your security settings');
+  await expect(security.getByRole('link', { name: /^Passkey/ })).not.toContainText('On');
+  await snap(page, 'account-hub-security-failed');
 });
 
 test('security: passkeys visible, sessions with Sign out, Sign out everywhere, no empty two-factor status line', async ({ page }) => {

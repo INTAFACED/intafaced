@@ -1,8 +1,7 @@
-import { Button, ButtonLink, PanelHead, Tag } from '@intafaced/ui/lit';
+import { ArrivalCard, Fail, Key, Lines, Panel, PanelLink, StatusWord, Tag, type ArrivalStage } from '@intafaced/ui/app';
 import { IDENTITY_KYC_STATUS } from '@intafaced/contracts/identity-kyc-procedures';
 import { useSession } from '../../session';
 import { useResource } from '../../../shared/resource';
-import { KeyValue, Stepper } from '@intafaced/ui/lit/templates';
 import type { VenueDeposit } from '@intafaced/contracts/protocol-venue-account';
 import { useWallet, WalletAccountLink } from '../../protocol';
 import { shortAddress } from '../../protocol';
@@ -31,65 +30,65 @@ function depositStep(deposit: VenueDeposit): number {
   return deposit.status === 'credited' ? 3 : 1;
 }
 
+function stagesOf(labels: readonly [string, string, string], current: number): readonly [ArrivalStage, ArrivalStage, ArrivalStage] {
+  const at = (i: number): ArrivalStage => ({ label: labels[i] ?? '', state: i < current ? 'done' : i === current ? 'now' : 'next' });
+  return [at(0), at(1), at(2)];
+}
+
 function MovingNow({ deposits, t }: { deposits: DepositsRead; t: T }) {
   const moving = deposits.status === 'ready' ? deposits.data.value.filter((d) => d.status === 'confirming') : [];
   const recent = deposits.status === 'ready' ? deposits.data.value.filter((d) => d.status !== 'confirming').slice(0, 2) : [];
-  const steps = [t('Moving signed'), t('Moving on chain'), t('Moving credited')];
+  const steps = [t('Moving signed'), t('Moving on chain'), t('Moving credited')] as const;
   return (
-    <section className="lt-stack" aria-labelledby="where-moving-title" data-testid="assets-moving">
-      <PanelHead
+    <section aria-labelledby="where-moving-title" data-testid="assets-moving">
+      <Panel
         title={<span id="where-moving-title">{t('Moving title')}</span>}
-        aside={moving.length > 0 ? <Tag tone="warn">{t('Moving pending')}</Tag> : undefined}
-      />
-      {deposits.status === 'loading' ? <p className="lt-hint">{t('Moving reading')}</p> : null}
-      {deposits.status === 'failed' ? <p className="lt-hint">{t('Moving unread')}</p> : null}
-      {deposits.status === 'ready' && moving.length === 0 ? <p className="lt-hint">{t('Moving none')}</p> : null}
-      {moving.map((deposit) => (
-        <div key={deposit.depositRef} className="lt-stack" data-deposit-status={deposit.status}>
-          <KeyValue
-            rows={[
-              { label: t('Moving into venue'), value: `${deposit.amount} ${deposit.asset}` },
-              {
-                label: t('Moving confirmations'),
-                value: t('Moving confirmations value', { n: String(deposit.confirmations), of: String(deposit.required) }),
-              },
-            ]}
+        action={moving.length > 0 ? <StatusWord tone="waiting">{t('Moving pending')}</StatusWord> : undefined}
+      >
+        {deposits.status === 'loading' ? <p className="app-pline">{t('Moving reading')}</p> : null}
+        {deposits.status === 'failed' ? <Fail name={t('Moving unread')} /> : null}
+        {deposits.status === 'ready' && moving.length === 0 ? <p className="app-pline">{t('Moving none')}</p> : null}
+        {recent.length > 0 ? (
+          <Lines
+            lines={recent.map((d) => ({
+              label: `${d.amount} ${d.asset}`,
+              value: d.status === 'credited' ? t('Moving done') : t('Moving not credited'),
+            }))}
           />
-          <Stepper labels={steps} current={depositStep(deposit)} />
+        ) : null}
+      </Panel>
+      {moving.map((deposit) => (
+        <div key={deposit.depositRef} data-deposit-status={deposit.status}>
+          <ArrivalCard
+            label={t('Moving into venue')}
+            title={`${deposit.amount} ${deposit.asset}`}
+            sub={`${t('Moving confirmations')}: ${t('Moving confirmations value', { n: String(deposit.confirmations), of: String(deposit.required) })}`}
+            stages={stagesOf(steps, depositStep(deposit))}
+          />
         </div>
       ))}
-      {recent.length > 0 ? (
-        <KeyValue
-          label={t('Moving recent')}
-          rows={recent.map((d) => ({
-            label: `${d.amount} ${d.asset}`,
-            value: d.status === 'credited' ? t('Moving done') : t('Moving not credited'),
-          }))}
-        />
-      ) : null}
     </section>
   );
 }
 
 function WithdrawTo({ owner, t }: { owner: string; t: T }) {
   return (
-    <section className="lt-stack" aria-labelledby="where-withdraw-title" data-testid="assets-withdraw-to">
-      <PanelHead title={<span id="where-withdraw-title">{t('Withdraw to title')}</span>} />
-      <div className="lt-row lt-row-between lt-row-nowrap" data-testid="assets-withdraw-to-wallet">
-        <span className="lt-stack lt-stack-tight money-where__address">
-          <span>{t('Withdraw to wallet')}</span>
-          <span className="lt-hint" title={owner}>
-            {shortAddress(owner)}
+    <section aria-labelledby="where-withdraw-title" data-testid="assets-withdraw-to">
+      <Panel
+        title={<span id="where-withdraw-title">{t('Withdraw to title')}</span>}
+        action={isHiddenPath('/uc/assets') ? undefined : <PanelLink href="/uc/assets">{t('Supported assets short')}</PanelLink>}
+      >
+        <div className="app-row app-row--plain" data-testid="assets-withdraw-to-wallet">
+          <span className="app-row__main">
+            <span className="app-row__name">{t('Withdraw to wallet')}</span>
+            <span className="app-row__sub app-num" title={owner}>
+              {shortAddress(owner)}
+            </span>
           </span>
-        </span>
-        <Tag tone="up">{t('Withdraw to ready')}</Tag>
-      </div>
-      <p className="lt-hint">{t('Withdraw to note')}</p>
-      {isHiddenPath('/uc/assets') ? null : (
-        <a className="lt-hint" href="/uc/assets" aria-label={t('Supported assets')}>
-          {t('Supported assets short')}
-        </a>
-      )}
+          <StatusWord tone="done">{t('Withdraw to ready')}</StatusWord>
+        </div>
+        <p className="app-pline">{t('Withdraw to note')}</p>
+      </Panel>
     </section>
   );
 }
@@ -99,30 +98,27 @@ function OwnWallet({ owner, t }: { owner: string; t: T }) {
   const onVenueNetwork = !wallet.guard || wallet.guard.ok;
   if (wallet.status !== 'connected' || !onVenueNetwork) return <WalletBar />;
   return (
-    <section className="lt-stack" aria-labelledby="where-own-wallet-title" data-testid="venue-wallet">
-      <PanelHead title={<span id="where-own-wallet-title">{t('Own wallet title')}</span>} />
-      <div className="lt-row lt-row-between lt-row-nowrap">
-        <span className="lt-stack lt-stack-tight money-where__address">
-          <span>{wallet.connected?.info.name ?? t('Own wallet unnamed')}</span>
-          <span className="lt-hint">{shortAddress(owner)}</span>
-          <small className="lt-hint lt-wrap" data-testid="venue-wallet-address" data-address={owner}>
-            {owner}
-          </small>
-        </span>
-        <Tag tone="up">{t('Own wallet connected')}</Tag>
-      </div>
-      <p className="lt-hint">{t('Own wallet note')}</p>
-      <WalletAccountLink address={owner} href={isHiddenPath('/wallet/venue') ? null : '/wallet/venue'} />
-      <div className="lt-actions">
-        <Button tone="secondary" size="sm" onClick={wallet.disconnect} data-testid="assets-disconnect">
+    <section aria-labelledby="where-own-wallet-title" data-testid="venue-wallet">
+      <Panel
+        title={<span id="where-own-wallet-title">{t('Own wallet title')}</span>}
+        action={<StatusWord tone="done">{t('Own wallet connected')}</StatusWord>}
+      >
+        <div className="app-row app-row--plain">
+          <span className="app-row__main">
+            <span className="app-row__name">{wallet.connected?.info.name ?? t('Own wallet unnamed')}</span>
+            <span className="app-row__sub app-num">{shortAddress(owner)}</span>
+            <small className="app-row__sub app-num" data-testid="venue-wallet-address" data-address={owner}>
+              {owner}
+            </small>
+          </span>
+        </div>
+        <p className="app-pline">{t('Own wallet note')}</p>
+        <WalletAccountLink address={owner} href={isHiddenPath('/wallet/venue') ? null : '/wallet/venue'} />
+        <Key variant="grey" onClick={wallet.disconnect} data-testid="assets-disconnect">
           {t('Disconnect')}
-        </Button>
-      </div>
-      {wallet.problem ? (
-        <p className="lt-refusal" role="alert">
-          {wallet.problem}
-        </p>
-      ) : null}
+        </Key>
+        {wallet.problem ? <Fail name={wallet.problem} /> : null}
+      </Panel>
     </section>
   );
 }
@@ -130,20 +126,20 @@ function OwnWallet({ owner, t }: { owner: string; t: T }) {
 function Emergency({ t }: { t: T }) {
   const room = isHiddenPath('/uc/safe') ? null : '/uc/safe';
   return (
-    <section className="lt-stack" aria-labelledby="where-emergency-title" data-testid="assets-emergency">
-      <PanelHead title={<span id="where-emergency-title">{t('Emergency title')}</span>} />
-      <p className="lt-hint">{t('Emergency note')}</p>
-      {room ? (
-        <ButtonLink tone="secondary" block href={room} data-testid="assets-freeze">
-          {t('Freeze everything')}
-        </ButtonLink>
-      ) : (
-        <p className="lt-refusal">{t('Freeze not here')}</p>
-      )}
+    <section aria-labelledby="where-emergency-title" data-testid="assets-emergency">
+      <Panel title={<span id="where-emergency-title">{t('Emergency title')}</span>}>
+        <p className="app-pline">{t('Emergency note')}</p>
+        {room ? (
+          <Key variant="grey" href={room} data-testid="assets-freeze">
+            {t('Freeze everything')}
+          </Key>
+        ) : (
+          <Fail name={t('Freeze not here')} icon="lock" />
+        )}
+      </Panel>
     </section>
   );
 }
-
 const LEVEL_WORD = { none: 'Level none', basic: 'Level basic', full: 'Level full', institutional: 'Level institutional' } as const;
 const LEVEL_SENTENCE = {
   none: 'Level none sentence',
@@ -158,25 +154,32 @@ function YourLevel({ t }: { t: T }) {
   const room = isHiddenPath('/verification') ? null : '/verification';
   const level = resource.status === 'ready' ? resource.data : null;
   return (
-    <section className="lt-stack" aria-labelledby="where-level-title" data-testid="assets-level">
-      <PanelHead
+    <section aria-labelledby="where-level-title" data-testid="assets-level">
+      <Panel
         title={<span id="where-level-title">{t('Level title')}</span>}
-        aside={
+        action={
           level ? (
-            <Tag tone={level.tier === 'none' ? 'neutral' : 'up'} data-testid="assets-level-tier" data-tier={level.tier}>
-              {t(LEVEL_WORD[level.tier])}
-            </Tag>
+            <span data-testid="assets-level-tier" data-tier={level.tier}>
+              <Tag>{t(LEVEL_WORD[level.tier])}</Tag>
+            </span>
           ) : undefined
         }
-      />
-      {level ? (
-        <p className="lt-hint">
-          {t(level.tier === 'basic' && level.tradingOnly ? 'Level basic trading sentence' : LEVEL_SENTENCE[level.tier])}{' '}
-          {room ? <a href={room}>{t('Level open')}</a> : null}
-        </p>
-      ) : (
-        <p className="lt-hint">{resource.status === 'loading' ? t('Level reading') : t('Level unread')}</p>
-      )}
+      >
+        {level ? (
+          <p className="app-pline">
+            {t(level.tier === 'basic' && level.tradingOnly ? 'Level basic trading sentence' : LEVEL_SENTENCE[level.tier])}{' '}
+            {room ? (
+              <a className="app-link" href={room}>
+                {t('Level open')}
+              </a>
+            ) : null}
+          </p>
+        ) : resource.status === 'loading' ? (
+          <p className="app-pline">{t('Level reading')}</p>
+        ) : (
+          <Fail name={t('Level unread')} />
+        )}
+      </Panel>
     </section>
   );
 }

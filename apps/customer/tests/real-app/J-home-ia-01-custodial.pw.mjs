@@ -170,7 +170,7 @@ test(`${J}, with the user-venue door off: the total's Assets link opens the Asse
   await showsBankTotal(page, '/', HOME_TOTAL, usd);
   const onHome = await spokenTotal(page, HOME_TOTAL);
   // The total's own link, not the Assets door in the top bar.
-  await page.locator('[data-testid="hp-label"], [data-testid="home-label"]').getByRole('link', { name: 'Assets', exact: true }).click();
+  await page.locator('[data-testid="hp-label"], [data-testid="home-label"]').getByRole('link', { name: 'Money', exact: true }).click();
   await expect(page).toHaveURL(/\/money(\?|#|$)/);
   // The same reading of the bank's valuation that Home showed, or a newer one if a price moved since.
   await expect

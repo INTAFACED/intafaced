@@ -1,10 +1,10 @@
 import { createContext, useContext, useMemo, type ReactNode } from 'react';
-import { Skeleton } from '@intafaced/ui/lit/templates';
+import { Fail, Skel } from '@intafaced/ui/app';
 import { coinCopy } from './copy';
+import { Problem } from './parts';
 import {
   ChartSourceContext,
   constantSource,
-  KitState,
   refusalCopy,
   tickerSource,
   useDataEnv,
@@ -52,14 +52,21 @@ export function useVenueTickerStates(symbols: readonly string[]): Readonly<Recor
 export function VenueChartScope({ children }: { children: ReactNode }) {
   const { t } = coinCopy.useCopy();
   const read = useVenueChartMarkets();
-  if (read.status === 'loading') return <Skeleton shape="chart" />;
+  if (read.status === 'loading')
+    return (
+      <section className="app-panel coin-hero" aria-busy="true">
+        <Skel rows={3} label={t('Loading the chart')} />
+      </section>
+    );
   if (read.status !== 'ready')
     return (
-      <section data-testid="coin-chart-problem">
+      <section data-testid="coin-chart-problem" className="app-panel coin-hero">
         {read.status === 'error' ? (
-          <KitState kind="error" title={t('Couldn’t load the chart')} onRetry={read.retry} retryLabel={t('Try again')} />
+          <Problem load={read} title={t('Couldn’t load the chart')} />
         ) : (
-          <KitState kind="refused" title={t('Couldn’t load the chart')} body={refusalCopy(VENUE_DOOR_OFF).body} />
+          <div data-kind="refused">
+            <Fail name={t('Couldn’t load the chart')} sub={refusalCopy(VENUE_DOOR_OFF).body} />
+          </div>
         )}
       </section>
     );

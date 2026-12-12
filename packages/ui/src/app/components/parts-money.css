@@ -1193,3 +1193,154 @@ dialog.app-sheet::backdrop {
     block-size: var(--app-row-1);
   }
 }
+
+/* Money (/money): the proportion bar, the total's panel, the three places, each source's table */
+.app-split {
+  display: grid;
+  gap: var(--app-sp-2);
+  min-inline-size: 0;
+}
+.app-split__bar {
+  display: flex;
+  gap: 2px;
+  block-size: var(--app-bar-split);
+}
+.app-split__bar i {
+  flex: 0 0 var(--app-share);
+  border-radius: var(--app-r-mark);
+  background: var(--app-text-1);
+}
+.app-split__bar i:nth-child(2),
+.app-split__legend li:nth-child(2) i {
+  background: var(--app-text-3);
+}
+.app-split__bar i:nth-child(3),
+.app-split__legend li:nth-child(3) i {
+  background: var(--app-line-2);
+}
+.app-split__legend {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--app-sp-1) var(--app-sp-4);
+  font-size: var(--app-t-label);
+  line-height: var(--app-lh-label);
+  color: var(--app-text-2);
+}
+.app-split__legend li {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--app-sp-1);
+}
+.app-split__legend li i {
+  inline-size: var(--app-sp-2);
+  block-size: var(--app-sp-2);
+  border-radius: var(--app-r-mark);
+  background: var(--app-text-1);
+}
+.app-split__legend b {
+  font-weight: var(--app-w-label);
+  color: var(--app-text-1);
+}
+.app-moneyhero {
+  display: grid;
+  gap: var(--app-sp-4);
+  padding: var(--app-pad);
+}
+.app-moneyhero__keys {
+  display: flex;
+  gap: var(--app-sp-2);
+}
+.app-moneyhero__keys > .app-key {
+  flex: 1;
+}
+.app-moneyhero .app-actions {
+  box-shadow: none;
+  background: transparent;
+}
+.app-moneypair {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--app-gap-panel);
+  align-items: start;
+}
+.app-moneypair--one {
+  grid-template-columns: minmax(0, 1fr);
+}
+.app-moneyacct {
+  padding-block-end: var(--app-sp-3);
+}
+.app-moneyacct__fig {
+  padding: 0 var(--app-pad);
+  font-size: var(--app-t-head);
+  line-height: var(--app-lh-head);
+  font-weight: var(--app-w-figure);
+}
+.app-moneyacct__fig small {
+  font-size: var(--app-t-label);
+  font-weight: var(--app-w-body);
+  color: var(--app-text-2);
+  margin-inline-start: var(--app-sp-1);
+}
+.app-moneyacct__sub {
+  padding: 0 var(--app-pad);
+  font-size: var(--app-t-label);
+  line-height: var(--app-lh-label);
+  color: var(--app-text-2);
+}
+.app-moneyacct .app-rows {
+  margin-block-start: var(--app-sp-2);
+}
+.app-sourcetab {
+  overflow-x: auto;
+  min-inline-size: 0;
+}
+.app-sourcetab td.app-sourcetab__notes {
+  white-space: normal;
+}
+.app-sourcetab__notes ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  font-size: var(--app-t-label);
+  color: var(--app-text-2);
+}
+.app-sourcetab tbody tr {
+  cursor: auto;
+}
+/* a name said, not shown: a table's hidden columns, a figure's spoken label */
+.app-sr {
+  position: absolute;
+  inline-size: var(--app-hairline);
+  block-size: var(--app-hairline);
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.app-moneyfold > summary {
+  min-block-size: var(--app-row-1);
+  display: flex;
+  align-items: center;
+  padding: 0 var(--app-pad);
+  font-size: var(--app-t-label);
+  color: var(--app-text-2);
+  cursor: pointer;
+}
+.app-moneyfold > div {
+  display: grid;
+  gap: var(--app-sp-2);
+  padding: 0 var(--app-pad) var(--app-sp-3);
+  font-size: var(--app-t-label);
+  line-height: var(--app-lh-label);
+  color: var(--app-text-2);
+  overflow-wrap: anywhere;
+}
+@media (min-width: 1024px) {
+  .app-moneyhero {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr) auto;
+    align-items: center;
+  }
+}

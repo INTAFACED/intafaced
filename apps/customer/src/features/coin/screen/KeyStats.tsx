@@ -1,6 +1,6 @@
-import { InfoTip } from '@intafaced/ui/lit';
+import { useId, useState } from 'react';
+import { Icon, Key, Panel } from '@intafaced/ui/app';
 import { useCoinTicker } from './coin-prices';
-import { Skeleton } from '@intafaced/ui/lit/templates';
 import { coinCopy } from './copy';
 import {
   Amount,
@@ -17,12 +17,58 @@ import {
   type PortfolioSummary,
 } from './deps';
 
-function Term({ label, rule }: { label: string; rule: string }) {
+const UNKNOWN = '—';
+
+function Term({ label, rule, open, onOpen }: { label: string; rule: string; open: boolean; onOpen: (open: boolean) => void }) {
   const { t } = coinCopy.useCopy();
+  const id = useId();
   return (
-    <dt>
-      {label} <InfoTip text={rule} label={t('About {label}', { label })} data-testid="coin-term" />
-    </dt>
+    <>
+      <dt>
+        {label}
+        <Key
+          variant="quiet"
+          data-testid="coin-term"
+          aria-label={t('About {label}', { label })}
+          aria-expanded={open}
+          aria-describedby={open ? id : undefined}
+          onClick={() => onOpen(!open)}
+          onFocus={() => onOpen(true)}
+          onBlur={() => onOpen(false)}
+          onPointerEnter={() => onOpen(true)}
+          onPointerLeave={() => onOpen(false)}
+        >
+          <Icon name="alert" small />
+        </Key>
+      </dt>
+      {open ? (
+        <p className="coin-tip" role="tooltip" id={id}>
+          {rule}
+        </p>
+      ) : null}
+    </>
+  );
+}
+
+function Stat({
+  testId,
+  label,
+  rule,
+  children,
+  network,
+}: {
+  testId: string;
+  label: string;
+  rule: string;
+  children: React.ReactNode;
+  network?: string;
+}) {
+  const [open, setOpen] = useState(false);
+  return (
+    <div data-testid={testId} data-network={network}>
+      <Term label={label} rule={rule} open={open} onOpen={setOpen} />
+      <dd data-testid="coin-stats__value">{children}</dd>
+    </div>
   );
 }
 
@@ -47,68 +93,51 @@ export function KeyStats({
   const { timeZone, hideBalances } = usePreferences();
   const held = holdingOf(portfolio, asset);
   return (
-    <section data-testid="coin-stats" className="lt-stack" aria-label={t('Key stats')}>
-      <dl className="lt-kv">
-        {symbol ? <MarketRows symbol={symbol} asset={asset} tickSize={tickSize} timeZone={timeZone} /> : null}
-        <div data-testid="stat-balance">
-          <Term label={t('Your balance')} rule={t('Your balance rule')} />
-          <dd data-testid="coin-stats__value">
-            {portfolio.status === 'loading' ? (
-              <Skeleton shape="text" count={1} />
-            ) : held === 'unknown' ? (
-              '—'
+    <div className="coin-stats" data-testid="coin-stats">
+      <Panel title={t('Key stats')} label={t('Key stats')}>
+        <dl className="app-lines">
+          {symbol ? <MarketRows symbol={symbol} asset={asset} tickSize={tickSize} /> : null}
+          <Stat testId="stat-balance" label={t('Your balance')} rule={t('Your balance rule')}>
+            {portfolio.status === 'loading' || held === 'unknown' ? (
+              UNKNOWN
             ) : held === null ? (
               <Amount value={`0 ${asset}`} hidden={hideBalances} />
             ) : (
               <>
                 <Amount value={`${fmtAmount(held.total, { places: 8 })} ${asset}`} hidden={hideBalances} />
-                <Money value={held.usdValue === null ? null : fmtUsd(held.usdValue)} hidden={hideBalances} />
+                <span className="app-t2">
+                  <Money value={held.usdValue === null ? null : fmtUsd(held.usdValue)} hidden={hideBalances} />
+                </span>
               </>
             )}
-          </dd>
-        </div>
-        <div data-testid="stat-market-cap">
-          <Term label={t('Market cap')} rule={t('Market cap rule')} />
-          <dd data-testid="coin-stats__value">{t('not published')}</dd>
-        </div>
-        <CoinNetworks asset={asset} />
-      </dl>
-      {symbol ? <YoungNote symbol={symbol} timeZone={timeZone} /> : null}
-    </section>
+          </Stat>
+          <Stat testId="stat-market-cap" label={t('Market cap')} rule={t('Market cap rule')}>
+            {t('not published')}
+          </Stat>
+          <CoinNetworks asset={asset} />
+        </dl>
+        {symbol ? <YoungNote symbol={symbol} timeZone={timeZone} /> : null}
+      </Panel>
+    </div>
   );
 }
 
-function MarketRows({
-  symbol,
-  asset,
-  tickSize,
-  timeZone,
-}: {
-  symbol: string;
-  asset: string;
-  tickSize: string | null;
-  timeZone: Parameters<typeof sinceLabel>[1];
-}) {
+function MarketRows({ symbol, asset, tickSize }: { symbol: string; asset: string; tickSize: string | null }) {
   const { t } = coinCopy.useCopy();
   const ticker = useCoinTicker(symbol);
   const row = ticker.status === 'ready' ? ticker.data : null;
-  const loading = ticker.status === 'loading';
-  const price = (value: string | null | undefined) => (value ? `$${fmtPrice(value, tickSize)}` : '—');
-  const cell = (value: string) => (loading ? <Skeleton shape="text" count={1} /> : value);
+  const price = (value: string | null | undefined) => (value ? `$${fmtPrice(value, tickSize)}` : UNKNOWN);
   return (
     <>
-      <div data-testid="stat-high">
-        <Term label={t('24h high')} rule={t('24h high rule')} />
-        <dd data-testid="coin-stats__value">{cell(price(row?.high24h))}</dd>
-      </div>
-      <div data-testid="stat-low">
-        <Term label={t('24h low')} rule={t('24h low rule')} />
-        <dd data-testid="coin-stats__value">{cell(price(row?.low24h))}</dd>
-      </div>
-      <div data-testid="stat-volume">
-        <Term label={t('24h volume', { asset })} rule={t('24h volume rule')} />
-        <dd data-testid="coin-stats__value">{cell(row?.baseVolume24h ? fmtAmount(row.baseVolume24h, { places: 4 }) : '—')}</dd>
-      </div>
+      <Stat testId="stat-high" label={t('24h high')} rule={t('24h high rule')}>
+        {price(row?.high24h)}
+      </Stat>
+      <Stat testId="stat-low" label={t('24h low')} rule={t('24h low rule')}>
+        {price(row?.low24h)}
+      </Stat>
+      <Stat testId="stat-volume" label={t('24h volume', { asset })} rule={t('24h volume rule')}>
+        {row?.baseVolume24h ? fmtAmount(row.baseVolume24h, { places: 4 }) : UNKNOWN}
+      </Stat>
     </>
   );
 }
@@ -119,7 +148,7 @@ function YoungNote({ symbol, timeZone }: { symbol: string; timeZone: Parameters<
   const partial = partialWindowStart(ticker.status === 'ready' ? ticker.data : undefined, Date.now());
   if (partial === null) return null;
   return (
-    <p className="lt-hint" data-testid="stat-young">
+    <p className="app-pline" data-testid="stat-young">
       {t('Younger than a day', { time: sinceLabel(partial, timeZone) })}
     </p>
   );
@@ -140,38 +169,34 @@ function CoinNetworks({ asset }: { asset: string }) {
   const known = (row?.networks ?? []).filter((network) => network.contract !== null || network.links.length > 0);
   return (
     <>
-      <div data-testid="coin-network">
-        <Term label={t('Networks')} rule={t('Networks rule')} />
-        <dd data-testid="coin-stats__value">
-          {registry.resource.status === 'loading'
-            ? '—'
-            : registry.resource.status === 'failed'
-              ? t('not read')
-              : row === null || row.networks.length === 0
-                ? t('not listed')
-                : row.networks.map((network) => network.label).join(', ')}
-        </dd>
-      </div>
+      <Stat testId="coin-network" label={t('Networks')} rule={t('Networks rule')}>
+        {registry.resource.status === 'loading'
+          ? UNKNOWN
+          : registry.resource.status === 'failed'
+            ? t('not read')
+            : row === null || row.networks.length === 0
+              ? t('not listed')
+              : row.networks.map((network) => network.label).join(', ')}
+      </Stat>
       {known.map((network) => (
-        <div key={network.networkId} data-testid="coin-network-detail" data-network={network.networkId}>
-          <Term label={t('On {network}', { network: network.label })} rule={t('Network detail rule')} />
-          <dd data-testid="coin-stats__value">
-            {network.contract !== null ? (
-              <span
-                className="lt-mono lt-wrap"
-                data-testid="coin-contract"
-                aria-label={t('Contract on {network}', { network: network.label })}
-              >
-                {network.contract}
-              </span>
-            ) : null}
-            {network.links.map((link) => (
-              <a key={link.url} className="lt-link" data-testid="coin-link" href={link.url} target="_blank" rel="noopener noreferrer">
-                {link.label}
-              </a>
-            ))}
-          </dd>
-        </div>
+        <Stat
+          key={network.networkId}
+          testId="coin-network-detail"
+          network={network.networkId}
+          label={t('On {network}', { network: network.label })}
+          rule={t('Network detail rule')}
+        >
+          {network.contract !== null ? (
+            <span className="coin-contract" data-testid="coin-contract" aria-label={t('Contract on {network}', { network: network.label })}>
+              {network.contract}
+            </span>
+          ) : null}
+          {network.links.map((link) => (
+            <a key={link.url} data-testid="coin-link" href={link.url} target="_blank" rel="noopener noreferrer">
+              {link.label}
+            </a>
+          ))}
+        </Stat>
       ))}
     </>
   );

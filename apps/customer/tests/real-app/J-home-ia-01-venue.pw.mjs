@@ -395,7 +395,7 @@ test(`${J} #3 the total's Assets link opens Assets with the same total and the s
     ),
   };
   // The total's own link, not the Money door in the top bar.
-  await page.locator('[data-testid="home-label"], [data-testid="hp-label"]').getByRole('link', { name: 'Assets', exact: true }).click();
+  await page.locator('[data-testid="home-label"], [data-testid="hp-label"]').getByRole('link', { name: 'Money', exact: true }).click();
   await expect(page).toHaveURL(/\/money(\?|#|$)/);
   await connectWhenAsked(page, page.locator(`[data-testid="source-wallet"][data-address="${owner}"]`));
   const assets = page.getByTestId('assets-total');

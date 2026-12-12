@@ -1,21 +1,23 @@
 import { useState } from 'react';
+import { ChipGroup, Coin, Key } from '@intafaced/ui/app';
 import { useIntersecting } from '../../../shared/intersection';
-import { Star } from 'lucide-react';
-import { AssetIcon, Button } from '@intafaced/ui/lit';
-import { RoomBar, SectionTabs } from '@intafaced/ui/lit/templates';
 import { coinCopy } from './copy';
+
+const STAR = 'm12 3.8 2.5 5.1 5.6.8-4 3.9.9 5.6-5-2.6-5 2.6.9-5.6-4-3.9 5.6-.8z';
 
 const behavior = (): ScrollBehavior =>
   typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth';
 
 export function CoinBar({
   asset,
-  name,
+  name = null,
+  pair = null,
   hasAbout,
   star,
 }: {
   asset: string;
-  name: string | null;
+  name?: string | null;
+  pair?: string | null;
   hasAbout: boolean;
   star: { on: boolean; toggle: () => void } | null;
 }) {
@@ -35,42 +37,44 @@ export function CoinBar({
   };
 
   return (
-    <RoomBar marks={{ 'data-testid': 'coin-bar' }}>
-      <div className="lt-toolbar">
-        <AssetIcon asset={asset} size="lg" />
-        <span className="lt-lines">
-          <span data-testid="coin-name">{name ?? asset}</span>
-          {name ? (
-            <span data-testid="coin-bar__ticker" className="lt-hint">
-              {asset}
-            </span>
-          ) : null}
+    <div className="app-c12 coin-bar" data-testid="coin-bar">
+      <Coin>{asset.slice(0, 1)}</Coin>
+      <h1 className="coin-said">{t('{name} price', { name: name ?? asset })}</h1>
+      <div className="coin-bar__name">
+        <span data-testid="coin-name">{name ?? asset}</span>
+        <span className="coin-bar__sub">
+          {name ? <span data-testid="coin-bar__ticker">{asset}</span> : null}
+          {name && pair ? ', ' : null}
+          {pair ? <span data-testid="pair">{pair}</span> : null}
         </span>
-        {star ? (
-          <Button
-            tone="quiet"
-            size="sm"
+      </div>
+      {star ? (
+        <span className="coin-star">
+          <Key
+            variant="quiet"
             aria-pressed={star.on}
             aria-label={star.on ? t('Remove {asset} from watchlist', { asset }) : t('Add {asset} to watchlist', { asset })}
             onClick={star.toggle}
           >
-            <Star size={16} aria-hidden="true" fill={star.on ? 'currentColor' : 'none'} />
-          </Button>
-        ) : null}
-      </div>
+            <svg className="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+              <path d={STAR} />
+            </svg>
+          </Key>
+        </span>
+      ) : null}
       {hasAbout ? (
         <div data-testid="coin-bar__tabs">
-          <SectionTabs
+          <ChipGroup
             label={t('Coin sections')}
-            items={[
-              { value: 'overview', label: t('Overview') },
-              { value: 'about', label: t('About') },
+            options={[
+              { id: 'overview', label: t('Overview') },
+              { id: 'about', label: t('About') },
             ]}
-            value={section}
-            onChange={go}
+            chosen={section}
+            onChoose={go}
           />
         </div>
       ) : null}
-    </RoomBar>
+    </div>
   );
 }
