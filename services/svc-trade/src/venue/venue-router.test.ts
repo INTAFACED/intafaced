@@ -100,6 +100,17 @@ async function sign(prepared: PreparedVenueAction) {
 }
 
 describe('UserVenueRouter', () => {
+  // Catches: the route preview offering a venue where the wallet has no account it can sign for; the account state is a runtime value types cannot see, and no other case previews a route with a connect-only venue.
+  it('the route preview offers only the venue this wallet can sign for; the other is left out as no_account', async () => {
+    const { router: r } = router();
+    const who = privateKeyToAccount(keccak256(toHex('router #1'))).address.toLowerCase();
+    fund(A, who, 'USDC', '1000', 'r1:a');
+    const route = await r.routePreview(USER, who, buy('0.01', 'p1'));
+    expect(route.chosen?.venueId).toBe(A);
+    expect(route.others).toEqual([]);
+    expect(route.excluded).toEqual([expect.objectContaining({ venueId: B, code: 'no_account' })]);
+  });
+
   it('#2 and #4: a venue whose preview names the refusal submit would give is left out with its words, never chosen (#11753)', async () => {
     const { router: r } = router();
     fund(A, owner, 'USDC', '1000000', 'r11753:a');

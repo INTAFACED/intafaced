@@ -130,6 +130,25 @@ describe('executeOmsRoute', () => {
     expect(emsStore.get(result.children[0]!.clientOrderId)?.execution?.venueOrderId).toBe('v-first');
   });
 
+  // Catches: a missing or blank buying power read as '0' or any invented figure so worst-case pre-trade risk goes ahead and submits; the field is typed string | null so types allow both, and no existing test sends an unset buying power.
+  it('refuses a null or blank buying power as buying_power_unset before submit', async () => {
+    const venue = new FakeSource('bp-venue');
+    for (const buyingPower of [null, '']) {
+      const res = await executeOmsRoute({
+        symbol: 'BTC/USDT',
+        side: 'buy',
+        amount: '1',
+        parentClientOrderId: 'bp-unset-parent',
+        buyingPower,
+        venues: [completeVenue({ id: 'bp-venue', price: '100' })],
+        submitByVenue: { 'bp-venue': venue.submit },
+        emsStore: new InMemoryEmsOrderStore(),
+      });
+      expect(res, String(buyingPower)).toMatchObject({ ok: false, reason: 'buying_power_unset' });
+    }
+    expect(venue.calls).toHaveLength(0);
+  });
+
   it('refuses an overlapping execute with the same parent and a different side', async () => {
     const buyVenue = new FakeSource('street');
     const sellVenue = new FakeSource('street');
