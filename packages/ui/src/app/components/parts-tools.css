@@ -497,3 +497,16 @@
 .app-feelist > li + li {
   margin-block-start: var(--app-sp-1);
 }
+
+/* ── Developers: a search field with its key at its end, on one line ── */
+.app-searchform {
+  display: flex;
+  align-items: flex-end;
+  gap: var(--app-sp-2);
+  margin: 0;
+  padding: 0 var(--app-pad) var(--app-sp-3);
+}
+.app-searchform > .app-field {
+  flex: 1;
+  min-inline-size: 0;
+}
