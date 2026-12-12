@@ -45,8 +45,10 @@ const payYourself = (asOf) => ({
   rule: null,
 });
 
-const venueThatTakesDeposits = (recorded) =>
-  recorded?.json ? { '/api/v1/venue/status': { ...recorded, json: { ...recorded.json, deposit: DEMO_DEPOSIT_ROUTE } } } : {};
+const venueThatTakesDeposits = (recorded) => ({
+  ...recorded,
+  json: { ...recorded?.json, cancelsPerAction: 20, deposit: DEMO_DEPOSIT_ROUTE },
+});
 
 const SCALE = 10n ** 8n;
 const big = (s) => {
@@ -239,7 +241,6 @@ export function seededAccount(calls, { now, venueId }) {
         lockedBy: { inOrders: '0', margin: dec(usedMargin, 2), staked: '0' },
       },
     ]),
-    ...venueThatTakesDeposits(calls['GET /api/v1/venue/status']),
     '/api/v1/venue/withdrawal-terms': asOf({
       asset: 'USDC-PERP',
       fee: { known: false },
@@ -277,10 +278,7 @@ export function seededAccount(calls, { now, venueId }) {
       const recorded = calls[`GET /api/v1/venue/best-prices?symbol=${u.searchParams.get('symbol')}`];
       return recorded?.json ? { ...recorded, json: { ...recorded.json, slippageCapBps: { known: true, value: '50' } } } : recorded;
     },
-    '/api/v1/venue/status': {
-      ...calls['GET /api/v1/venue/status'],
-      json: { ...calls['GET /api/v1/venue/status']?.json, cancelsPerAction: 20 },
-    },
+    '/api/v1/venue/status': venueThatTakesDeposits(calls['GET /api/v1/venue/status']),
     '/api/v1/venue/convert/history': { status: 200, json: { conversions, asOf: at(0) } },
     '/api/v1/venue/session': (u) => ({
       status: 200,
