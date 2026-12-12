@@ -10,7 +10,7 @@ import { AppState, HomePanel } from './app-parts';
 type View = 'watch' | 'movers';
 type Column = 'market' | 'price' | 'change' | 'trend';
 
-const trendOf = (change: string | null) => (change === null ? 'flat' : change.startsWith('-') ? 'loss' : 'gain');
+export const trendOf = (raw: Decimal | null | undefined) => (raw == null ? 'flat' : String(raw).trim().startsWith('-') ? 'loss' : 'gain');
 
 export function HomeMarkets({
   watch,
@@ -49,6 +49,7 @@ export function HomeMarkets({
       shown.map((item) => {
         const ticker = tickers.status === 'ready' ? tickers.data[item.symbol] : undefined;
         const change = ticker?.changePct24h != null ? fmtPct(ticker.changePct24h) : null;
+        const trend = trendOf(ticker?.changePct24h);
         const line = points[item.symbol];
         const href = item.perp ? `/trade/futures/${encodeURIComponent(item.symbol)}` : coinHref(item.base, 'simple');
         const name = assetName(item.base, home);
@@ -64,14 +65,12 @@ export function HomeMarkets({
             trend:
               line && line.length > 1 ? (
                 <span role="img" aria-label={t('{asset}, last day', { asset: item.base })}>
-                  <Sparkline points={line} trend={trendOf(change)} />
+                  <Sparkline points={line} trend={trend} />
                 </span>
               ) : null,
             price: <span className="app-num">{ticker ? priceText(item, ticker) : '—'}</span>,
             change: (
-              <span className={`app-num${change === null ? '' : trendOf(change) === 'loss' ? ' app-down' : ' app-gain'}`}>
-                {change ?? '—'}
-              </span>
+              <span className={`app-num${change === null ? '' : trend === 'loss' ? ' app-down' : ' app-gain'}`}>{change ?? '—'}</span>
             ),
           },
         };
