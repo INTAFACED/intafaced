@@ -1,6 +1,7 @@
-import { useId, type ReactNode } from 'react';
+import { useEffect, useId, useRef, type ReactNode } from 'react';
 import { amountText, scaled, typeKey, type PadKey } from '../amount.js';
 import { ChipGroup } from './chip-group.js';
+import { Seg } from './controls.js';
 import { Icon, type IconName } from './icon.js';
 import { Key } from './key.js';
 import { Row, Rows } from './row.js';
@@ -78,15 +79,14 @@ export function RouteBox({
                 lead={<Icon name={p.icon} small />}
                 name={p.name}
                 sub={k}
-                value={p.available === undefined ? undefined : `${amountText(p.available, decimals)} ${currency}`}
-                note={p.available === undefined ? p.sub : 'available'}
-                size="one"
+                value={p.available === undefined ? undefined : amountText(p.available, decimals)}
+                note={p.available === undefined ? p.sub : currency}
               />
             </li>
           ))}
         </Rows>
       </div>
-      <Lines lines={lines} />
+      {lines.length > 0 && <Lines lines={lines} />}
     </div>
   );
 }
@@ -102,6 +102,24 @@ export function Lines({ lines }: { lines: readonly Line[] }) {
       ))}
     </dl>
   );
+}
+
+function useTypedKeys(press: (key: PadKey) => void) {
+  const latest = useRef(press);
+  latest.current = press;
+  useEffect(() => {
+    const typedKey = (event: KeyboardEvent) => {
+      if (event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey) return;
+      if (event.target instanceof Element && event.target.closest('input, textarea, select, [contenteditable]')) return;
+      const pressed = event.key === 'Backspace' ? 'back' : event.key === ',' ? '.' : event.key;
+      const key = PAD.find((k) => k === pressed);
+      if (key === undefined) return;
+      event.preventDefault();
+      latest.current(key);
+    };
+    window.addEventListener('keydown', typedKey);
+    return () => window.removeEventListener('keydown', typedKey);
+  }, []);
 }
 
 export type MoveKind<Id extends string> = { id: Id; label: string };
@@ -123,6 +141,7 @@ export function MoveMoney<Id extends string>({
   onClose,
   onFrom,
   onTo,
+  note,
   extra,
 }: {
   kinds: readonly MoveKind<Id>[];
@@ -141,24 +160,19 @@ export function MoveMoney<Id extends string>({
   onClose: () => void;
   onFrom?: () => void;
   onTo?: () => void;
+  note?: (available: string, over: boolean) => string;
   extra?: ReactNode;
 }) {
   const amount = typed.endsWith('.') ? typed.slice(0, -1) : typed;
   const units = scaled(amount, decimals);
-  const canGo = units > 0n && (from.available === undefined || units <= scaled(from.available, decimals));
+  const over = from.available !== undefined && units > scaled(from.available, decimals);
+  const canGo = units > 0n && !over;
+  useTypedKeys((key) => onType(typeKey(typed, key, decimals)));
   return (
     <Sheet
       title="Move money"
       onClose={onClose}
-      tabs={
-        <div className="app-seg" role="tablist" aria-label="Kind of move">
-          {kinds.map((k) => (
-            <button key={k.id} type="button" role="tab" aria-selected={k.id === kind} onClick={() => onKind(k.id)}>
-              {k.label}
-            </button>
-          ))}
-        </div>
-      }
+      tabs={<Seg options={kinds} chosen={kind} onChoose={onKind} label="Kind of move" />}
       foot={
         canGo ? (
           <Key variant="lime" wide="money-last-step" onClick={onGo}>
@@ -167,26 +181,27 @@ export function MoveMoney<Id extends string>({
         ) : undefined
       }
     >
-      <div className="app-entry">
+      <div className="app-entry" data-over={over || undefined}>
         <div className="app-entry__amount app-num" aria-label="Amount" aria-live="polite">
           <span data-typed="">{typed}</span>
+          <span className="app-entry__caret app-only-laptop" aria-hidden="true" />
           <span className="app-entry__cur">{currency}</span>
         </div>
         {from.available !== undefined && (
           <span className="app-entry__note">
-            {amountText(from.available, decimals)} {currency} available
+            {note ? note(amountText(from.available, decimals), over) : `${amountText(from.available, decimals)} ${currency} available`}
           </span>
         )}
+        {quick && quick.length > 0 && (
+          <ChipGroup
+            quick
+            label="Quick amounts"
+            options={quick.map((q) => ({ id: q, label: q }))}
+            chosen={null}
+            onChoose={(q) => onType(q)}
+          />
+        )}
       </div>
-      {quick && quick.length > 0 && (
-        <ChipGroup
-          quick
-          label="Quick amounts"
-          options={quick.map((q) => ({ id: q, label: q }))}
-          chosen={null}
-          onChoose={(q) => onType(q)}
-        />
-      )}
       <RouteBox from={from} to={to} lines={lines} currency={currency} decimals={decimals} onFrom={onFrom} onTo={onTo} />
       {extra}
       <div className="app-pad" role="group" aria-label="Keypad">

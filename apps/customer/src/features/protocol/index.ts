@@ -29,6 +29,7 @@ export { RepresentationPanel } from './wallet/RepresentationPanel';
 export { transferCalldata, nativeCurrency } from './wallet/transfer';
 export { usePolled } from './wallet/use-polled';
 export { parseReceipt, type ChainReceipt, type ReadReceipt } from './wallet/receipt';
+export { estimateNetworkFee, gasToken, paidNetworkFee } from './embedded-wallet/venue-deposit';
 export { useWallet, waitMined, WalletProvider, type MinedOutcome, type SequenceResult } from './wallet/WalletProvider';
 export { isFactoryUnset, toWei, utcTime } from './wallet/wallet-text';
 export { ConnectedUntil, YourWallet, type ConnectedWallet } from './embedded-wallet/YourWallet';

@@ -29,6 +29,7 @@ export const HL_TESTNET_WALLET_CHAIN_ID = 421_614;
 /**
  * External: Hyperliquid docs (for-developers/api/bridge2): the minimum deposit is 5 USDC; a smaller amount is not credited and is lost.
  * External: Hyperliquid docs (for-developers/api/usdc, Legacy Bridge): a deposit "is credited to the account that sent it".
+ * A deposit is credited "in less than 1 minute".
  */
 export const HL_TESTNET_DEPOSIT_ROUTE: UserVenueDepositRoute = {
   chainId: HL_TESTNET_WALLET_CHAIN_ID,
@@ -41,6 +42,7 @@ export const HL_TESTNET_DEPOSIT_ROUTE: UserVenueDepositRoute = {
   network: 'Arbitrum Sepolia',
   warning: null,
   credits: 'sender',
+  arrivalSeconds: 60,
 };
 
 export interface UserVenueServerInfo {

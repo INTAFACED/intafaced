@@ -185,6 +185,7 @@ export const parts: readonly AppToken[] = [
   ['ring-chosen', `inset 0 0 0 1.5px ${app('text-1')}`, "a choice's ring, chosen"],
   ['ring-dot', '10px', "a chosen choice's dot (parts-wayin.css .wi-pick .ring)"],
   ['code-box', '56px', "one digit's box of a code (parts-wayin.css .code)"],
+  ['caret-h', '44px', "the typed amount's caret"],
   ['done-check', '28px', "the check inside the receipt's mark (parts-wayin.css)"],
   ['veil-light', mix(app('veil'), 55, 'transparent'), 'the way in: the desk reads through it (parts-wayin.css .veil)'],
   ['ring-tick', `inset 0 0 0 1.5px ${app('line-2')}`, 'a tick box or step mark, unticked (parts.css .tick, .mark)'],

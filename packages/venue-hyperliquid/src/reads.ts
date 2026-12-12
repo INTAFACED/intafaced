@@ -67,6 +67,8 @@ import {
   HL_TESTNET_BRIDGE_CHAIN_ID,
   HyperliquidCore,
   PERP_COLLATERAL_ASSET,
+  WITHDRAWAL_ARRIVAL_SECONDS,
+  WITHDRAWAL_FEE,
   PERP_QUOTE,
   amt,
   arr,
@@ -1186,7 +1188,12 @@ export abstract class HyperliquidReads extends HyperliquidCore {
         'not_offered',
         `only ${PERP_COLLATERAL_ASSET} (the perpetual account's USDC) can be withdrawn here; move spot funds to the perpetual account first`,
       );
-    return this.asOf({ asset, fee: { known: false }, networkFee: { known: false }, arrivalSeconds: null });
+    return this.asOf({
+      asset,
+      fee: { known: false },
+      networkFee: { known: true, value: WITHDRAWAL_FEE },
+      arrivalSeconds: WITHDRAWAL_ARRIVAL_SECONDS,
+    });
   }
 
   async deposits(account: UserVenueAccount): Promise<AsOf<readonly UserVenueDeposit[]>> {
