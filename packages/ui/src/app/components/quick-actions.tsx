@@ -1,13 +1,29 @@
 import { Icon, type IconName } from './icon.js';
 
-export type QuickAction<Id extends string> = { id: Id; label: string; icon: IconName; onPress: () => void };
+export type QuickAction<Id extends string> = { id: Id; label: string; accessibleName?: string; icon: IconName; onPress: () => void };
 
-export function QuickActions<Id extends string>({ actions, lime }: { actions: readonly QuickAction<Id>[]; lime?: Id }) {
+export function QuickActions<Id extends string>({
+  actions,
+  lime,
+  bare = false,
+  label = 'Quick actions',
+}: {
+  actions: readonly QuickAction<Id>[];
+  lime?: Id;
+  bare?: boolean;
+  label?: string;
+}) {
   if (actions.length > 4) throw new RangeError('at most four quick actions');
   return (
-    <div className="app-panel app-actions" role="group" aria-label="Quick actions" data-count={actions.length}>
+    <div className={bare ? 'app-actions' : 'app-panel app-actions'} role="group" aria-label={label} data-count={actions.length}>
       {actions.map((a) => (
-        <button key={a.id} type="button" className={a.id === lime ? 'app-act app-act--lime' : 'app-act'} onClick={a.onPress}>
+        <button
+          key={a.id}
+          type="button"
+          className={a.id === lime ? 'app-act app-act--lime' : 'app-act'}
+          aria-label={a.accessibleName}
+          onClick={a.onPress}
+        >
           <span className="app-act__disc">
             <Icon name={a.icon} />
           </span>
