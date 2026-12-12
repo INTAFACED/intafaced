@@ -14,6 +14,7 @@ import {
   BRIDGE_AMOUNT_INVALID,
   BRIDGE_BURN_MISMATCH,
   BRIDGE_KEY_CONFLICT,
+  BRIDGE_NOT_LEAVABLE,
   BRIDGE_PROVIDER_UNSET,
   BRIDGE_ROUTE_UNKNOWN,
   BRIDGE_TOO_MANY_WAITING,
@@ -261,7 +262,7 @@ export async function burnSubmitted(
   const row = await deps.store.get(wallet, input.id);
   if (!row) throw new BridgeTransferError(BRIDGE_TRANSFER_NOT_FOUND, 'no transfer with this id belongs to this wallet');
   const hash = lowerHex(input.txHash);
-  if (row.state !== 'awaiting_burn') {
+  if (row.state !== 'awaiting_burn' && row.state !== 'left') {
     if (row.burnTx === hash) return toWire(row, routes, provider);
     throw new BridgeTransferError(BRIDGE_BURN_MISMATCH, 'this transfer already has its burn on chain; it is never burned twice');
   }
@@ -286,9 +287,22 @@ export async function burnSubmitted(
   )
     throw new BridgeTransferError(BRIDGE_BURN_MISMATCH, "this transaction does not burn this transfer's intent and amount");
   if (tx.status === 'reverted') throw new BridgeTransferError(BRIDGE_BURN_MISMATCH, 'this burn reverted on chain; nothing was burned');
-  await deps.store.advance(row.id, 'awaiting_burn', { state: 'burn_submitted', burnTx: hash, attestation: null });
+  await deps.store.advance(row.id, row.state, { state: 'burn_submitted', burnTx: hash, attestation: null });
   const now = await deps.store.get(wallet, row.id);
   return toWire(now ?? row, routes, provider);
+}
+
+export async function leaveTransfer(deps: BridgeTransfersDeps, input: { wallet: string; id: string }): Promise<BridgeTransfer> {
+  const routes = deps.routes();
+  const provider = requireProvider(deps);
+  const wallet = getAddress(input.wallet);
+  const row = await deps.store.get(wallet, input.id);
+  if (!row) throw new BridgeTransferError(BRIDGE_TRANSFER_NOT_FOUND, 'no transfer with this id belongs to this wallet');
+  if (row.state === 'awaiting_burn') await deps.store.advance(row.id, 'awaiting_burn', { state: 'left', burnTx: null, attestation: null });
+  const now = (await deps.store.get(wallet, row.id)) ?? row;
+  if (now.state !== 'left')
+    throw new BridgeTransferError(BRIDGE_NOT_LEAVABLE, 'this transfer already has its burn on chain; it is followed to its mint');
+  return toWire(now, routes, provider);
 }
 
 async function refresh(provider: BridgeProvider, store: BridgeTransferStore, row: BridgeTransferRecord): Promise<BridgeTransferRecord> {
@@ -299,7 +313,7 @@ async function refresh(provider: BridgeProvider, store: BridgeTransferStore, row
   const move = async (next: Pick<BridgeTransferRecord, 'state' | 'burnTx' | 'attestation'>) =>
     (await store.advance(row.id, row.state, next)) ? { ...row, ...next } : ((await store.get(row.wallet, row.id)) ?? row);
   try {
-    if (row.state === 'awaiting_burn') {
+    if (row.state === 'awaiting_burn' || row.state === 'left') {
       if (!(await source.burned(token.address, row.intentId))) return row;
       const burnTx = await source.burnTx(token.address, row.intentId);
       return burnTx ? move({ state: 'burn_submitted', burnTx, attestation: null }) : row;
