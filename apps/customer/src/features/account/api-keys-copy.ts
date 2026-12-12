@@ -54,7 +54,7 @@ const messages = {
   canNever: 'Never',
   sandboxTitle: 'Try it on TEST first',
   sandboxAddress: 'Address',
-  sandboxAddressUnset: 'Not set yet, so a sandbox key cannot be used',
+  sandboxAddressUnset: 'No address is set, so a sandbox key cannot be used',
   sandboxAddressFailed: 'Could not be read',
   sandboxMoney: 'Money',
   sandboxMoneyWhat: 'TEST money only, never your real balances',
