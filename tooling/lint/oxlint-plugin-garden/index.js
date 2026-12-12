@@ -26,6 +26,7 @@ import { restartServiceRules } from './restart-service-rule.js';
 import { storedSearchRules } from './stored-search-rule.js';
 import { callByNameRules } from './call-by-name-rule.js';
 import { runtimeSwapRules } from './runtime-swap-rule.js';
+import { holdReleaseDoorRules } from './hold-release-door-rule.js';
 import { rawLedgerPostRules } from './raw-ledger-post-rule.js';
 import { postOutcomeRules } from './post-outcome-rule.js';
 import { unlockedReadRules } from './unlocked-read-rule.js';
@@ -245,6 +246,7 @@ export default {
     ...storedSearchRules,
     ...callByNameRules,
     ...runtimeSwapRules,
+    ...holdReleaseDoorRules,
     ...rawLedgerPostRules,
     ...postOutcomeRules,
     ...unlockedReadRules,
