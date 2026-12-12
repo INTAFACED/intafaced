@@ -25,27 +25,43 @@ function blockReason(refusal: Refusal | null): string | undefined {
   return reason && reason !== GENERAL_BLOCK ? reason : undefined;
 }
 
+/** What "About you" sent once the account opened, so its Back key can show the card again, read only. */
+export type AboutAnswers = {
+  legalName: string;
+  dateOfBirth: string;
+  country: string;
+  subdivision: string;
+  nationality: string;
+  usPerson: '' | 'no' | 'yes';
+};
+
 export function AboutYou({
   signUp,
   invite,
   settled,
   onOpened,
+  kept,
+  onForward,
 }: {
   signUp: SignUpTicket;
   invite: string | undefined;
   settled: readonly { label: string; done: string }[];
-  onOpened: (cleared: boolean) => void;
+  onOpened: (cleared: boolean, answers: AboutAnswers) => void;
+  /** The account is open: the card shows what it sent, read only, and Continue goes forward again. */
+  kept?: AboutAnswers | undefined;
+  onForward?: () => void;
 }) {
   const { t } = wayInCopy.useCopy();
   const words = signUpCopy.useCopy();
   const { api, commit } = useSession();
   const countries = useMemo(() => countryOptions(words.requestedLocale), [words.requestedLocale]);
-  const [country, setCountry] = useState(() => homeCountry(countries.map((entry) => entry.code)));
-  const [subdivision, setSubdivision] = useState('');
-  const [nationality, setNationality] = useState('');
-  const [usPerson, setUsPerson] = useState<'' | 'no' | 'yes'>('');
-  const [longEnough, setLongEnough] = useState(false);
-  const [busy, setBusy] = useState(false);
+  const [country, setCountry] = useState(() => kept?.country ?? homeCountry(countries.map((entry) => entry.code)));
+  const [subdivision, setSubdivision] = useState(kept?.subdivision ?? '');
+  const [nationality, setNationality] = useState(kept?.nationality ?? '');
+  const [usPerson, setUsPerson] = useState<'' | 'no' | 'yes'>(kept?.usPerson ?? '');
+  const [longEnough, setLongEnough] = useState(kept !== undefined);
+  const [sending, setBusy] = useState(false);
+  const busy = sending || kept !== undefined;
   const [refusal, setRefusal] = useState<Refusal | null>(null);
   const flight = useRef(singleFlight()).current;
   const form = useRef<HTMLFormElement>(null);
@@ -60,8 +76,17 @@ export function AboutYou({
 
   async function open(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (kept) return onForward?.();
     const data = new FormData(event.currentTarget);
     const field = (name: string) => String(data.get(name) ?? '').trim();
+    const answers: AboutAnswers = {
+      legalName: field('legalName'),
+      dateOfBirth: field('dateOfBirth'),
+      country,
+      subdivision,
+      nationality,
+      usPerson,
+    };
     await flight.run(async () => {
       setBusy(true);
       setRefusal(null);
@@ -87,7 +112,7 @@ export function AboutYou({
       const session = { accessToken, expiresAt, userId };
       if (!validAuthSession(session)) return setRefusal({ ok: false, reason: 'uncertain', message: words.t('identity.signup_code_used') });
       commit(session);
-      onOpened(trading.state === 'cleared');
+      onOpened(trading.state === 'cleared', answers);
     });
   }
 
@@ -117,6 +142,7 @@ export function AboutYou({
           minLength={2}
           maxLength={200}
           required
+          defaultValue={kept?.legalName}
           disabled={busy}
         />
         <Fields two>
@@ -127,6 +153,7 @@ export function AboutYou({
             autoComplete="bday"
             max={todayIso()}
             required
+            defaultValue={kept?.dateOfBirth}
             disabled={busy}
           />
           <ChooseField
@@ -214,8 +241,8 @@ export function AboutYou({
       )}
       <SoFar title={t('soFar')} steps={settled} />
       <WayInFoot label={t('cardOf', { n: 3, of: 4 })}>
-        <Key variant="lime" type="submit" aria-disabled={busy || undefined} aria-describedby={refusal ? problemId : undefined}>
-          {busy ? t('opening') : t('continue')}
+        <Key variant="lime" type="submit" aria-disabled={sending || undefined} aria-describedby={refusal ? problemId : undefined}>
+          {sending ? t('opening') : t('continue')}
         </Key>
       </WayInFoot>
     </form>
