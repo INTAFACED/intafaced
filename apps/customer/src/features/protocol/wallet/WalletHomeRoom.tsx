@@ -3,7 +3,8 @@ import { localeDateTime } from '@intafaced/i18n/display';
 import { AppScope } from '../../../shared/app-system';
 import { usePreferences } from '../../../shared/preferences';
 import { walletCopy } from './copy';
-import { usePortfolio } from './PortfolioPanel';
+import { PortfolioPanel, usePortfolio } from './PortfolioPanel';
+import { WalletPositions } from './WalletPositions';
 import { useWalletAddress } from './use-wallet-address';
 import {
   ConnectedPanel,
@@ -60,6 +61,9 @@ export function WalletHomeRoom() {
               </Col>
               <Col span={4}>
                 <RecentPanel address={address} t={t} locale={renderedLocale} />
+              </Col>
+              <Col span={12}>
+                <PortfolioPanel portfolio={portfolio} positions={<WalletPositions />} />
               </Col>
             </>
           ) : (
