@@ -64,9 +64,10 @@ for (const path of ['/bots', '/trade/bots', '/copy/lead/apply']) {
 /**
  * Text a person sees drawn over other text: pairs of visible text boxes, neither inside the other, that cross by more
  * than a fifth of the smaller one. "Visible" is what the browser paints: `checkVisibility` leaves out the body of a
- * closed `<details>` and anything hidden, and each box is cut to its scrolling or clipping ancestors, so text scrolled out
- * of a table is not counted. A fixed or sticky bar drawn over the page is layering, not an overlap, so it is measured
- * only against text in the same bar.
+ * closed `<details>` and anything hidden. Inline text that wraps is one box per line it paints: one box round all its
+ * lines would also cover the words beside it on the first or last line. Each box is cut to its scrolling or clipping
+ * ancestors, so text scrolled out of a table is not counted. A fixed or sticky bar drawn over the page is layering, not
+ * an overlap, so it is measured only against text in the same bar.
  */
 function overlapsInPage() {
   const layer = (el) => {
@@ -76,8 +77,8 @@ function overlapsInPage() {
     }
     return null;
   };
-  const shown = (el) => {
-    let r = el.getBoundingClientRect();
+  const shown = (el, box) => {
+    let r = box;
     for (let a = el.parentElement; a && a !== document.body; a = a.parentElement) {
       const c = getComputedStyle(a);
       if (c.overflowX === 'visible' && c.overflowY === 'visible') continue;
@@ -95,8 +96,10 @@ function overlapsInPage() {
   for (const el of document.querySelectorAll('main *')) {
     if (![...el.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim())) continue;
     if (!el.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true, contentVisibilityAuto: true })) continue;
-    const r = shown(el);
-    if (r) texts.push({ el, r, layer: layer(el) });
+    for (const box of el.getClientRects()) {
+      const r = shown(el, box);
+      if (r) texts.push({ el, r, layer: layer(el) });
+    }
   }
   const name = (el) =>
     `${el.tagName.toLowerCase()}${typeof el.className === 'string' && el.className.trim() ? `.${el.className.trim().split(/\s+/)[0]}` : ''}`;
