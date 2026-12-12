@@ -10,7 +10,7 @@ import { IDENTITY_FACTOR_STATUS } from '@intafaced/contracts/identity-factor-sta
 
 const refusalKeys = { ...stepUpRefusalKeys, 'stepUp.no_passkey': 'noPasskey' } as const;
 
-export type StepUpWords = { why: string; code: string; codeHint: string; codeShort: string; noFactor: string; sendWithout: string };
+export type StepUpWords = { why: string; code: string; codeHint: string; codeShort: string; noFactor: string };
 
 export function useStepUpConfirm({
   request,
@@ -59,13 +59,14 @@ export function useStepUpConfirm({
   return { factors: factors.resource, reload: factors.reload, code, setCode, busy, problem, confirm, withCode };
 }
 
-type StepUpConfirmProps = { request: () => StepUpBegin; disabled: boolean } & (
-  | { needsFactor: true; words: Omit<StepUpWords, 'sendWithout'>; onApproved: (stepUpApprovalId: string) => void }
-  | { needsFactor?: false; words: StepUpWords; onApproved: (stepUpApprovalId: string | null) => void }
-);
+export type StepUpPartProps = {
+  request: () => StepUpBegin;
+  words: StepUpWords;
+  disabled: boolean;
+  onApproved: (stepUpApprovalId: string) => void;
+};
 
-export function StepUpConfirm(props: StepUpConfirmProps) {
-  const { request, words, disabled, onApproved } = props;
+export function StepUpConfirm({ request, words, disabled, onApproved }: StepUpPartProps) {
   const { t } = withdrawStepUpCopy.useCopy();
   const {
     factors: status,
@@ -80,22 +81,16 @@ export function StepUpConfirm(props: StepUpConfirmProps) {
   const passkey = useAddPasskey(reload);
   if (status.status === 'loading') return <LoadingLine label={t('checking')} />;
   const none = status.status === 'ready' && !status.data.authenticator.on && status.data.passkeys.count === 0;
-  const passkeyOnly = props.needsFactor && status.status === 'ready' && !status.data.authenticator.on && status.data.passkeys.count > 0;
+  const passkeyOnly = status.status === 'ready' && !status.data.authenticator.on && status.data.passkeys.count > 0;
   return (
     <section className="lt-review" aria-label={t('title')} data-testid="step-up-confirm">
       <h3 className="lt-sheet-title">{t('title')}</h3>
       {none ? (
         <>
           <p className="lt-hint">{words.noFactor}</p>
-          {props.needsFactor ? (
-            <Button tone="primary" disabled={disabled || passkey.busy} onClick={() => void passkey.add()}>
-              {passkey.busy ? t('passkeyWaiting') : passkey.label}
-            </Button>
-          ) : (
-            <Button tone="primary" disabled={disabled} onClick={() => props.onApproved(null)}>
-              {props.words.sendWithout}
-            </Button>
-          )}
+          <Button tone="primary" disabled={disabled || passkey.busy} onClick={() => void passkey.add()}>
+            {passkey.busy ? t('passkeyWaiting') : passkey.label}
+          </Button>
           {passkey.problem ? (
             <p data-testid="failure" className="lt-refusal" role="alert">
               {passkey.problem}
