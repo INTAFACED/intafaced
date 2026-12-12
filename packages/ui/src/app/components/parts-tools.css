@@ -1,0 +1,454 @@
+/*
+ * The tools and states family's parts (project-state#4760, design/new-look/app-2026-12-11/system/app/parts-tools.css):
+ * Agents, Agent detail, Developers, Fees, Status and the three whole-app states build from these and parts.css.
+ * Tokens only, as parts.css: a raw number is a layout fact. Status is white or grey, never lime and never amber.
+ * Load after parts.css.
+ */
+
+/* ── a page's grid inside the shell's frame: twelve columns on a laptop, each column ending at its content ── */
+.app-tools {
+  display: grid;
+  gap: var(--app-gap-panel);
+}
+.app-tools > * {
+  grid-column: 1 / -1;
+  min-inline-size: 0;
+}
+.app-tools__col {
+  display: grid;
+  gap: var(--app-gap-panel);
+  align-content: start;
+}
+/* ── a page's one notice line: what is late or off, said once at the top ── */
+.app-notice {
+  display: flex;
+  align-items: center;
+  gap: var(--app-sp-3);
+  min-block-size: var(--app-row-2);
+  padding: var(--app-sp-2) var(--app-sp-2) var(--app-sp-2) var(--app-pad);
+  background: var(--app-e1);
+  border-radius: var(--app-r-panel);
+  box-shadow: var(--app-e1-depth);
+}
+.app-notice__lead,
+.app-ident__disc,
+.app-bigstate__ring {
+  flex: none;
+  display: grid;
+  place-items: center;
+  border-radius: var(--app-r-round);
+  background: var(--app-e2);
+  color: var(--app-text-1);
+}
+.app-notice__lead {
+  inline-size: var(--app-mark);
+  block-size: var(--app-mark);
+}
+.app-notice__main,
+.app-ident__main {
+  flex: 1;
+  min-inline-size: 0;
+  display: grid;
+  gap: 2px;
+}
+.app-notice__name {
+  font-size: var(--app-t-body);
+  line-height: var(--app-lh-body);
+  font-weight: var(--app-w-body);
+}
+.app-notice__sub,
+.app-ident__sub {
+  font-size: var(--app-t-label);
+  line-height: var(--app-lh-label);
+  color: var(--app-text-2);
+}
+
+/* ── a hero that is a word, not a figure (Status) ── */
+.app-bigstate {
+  display: flex;
+  align-items: center;
+  gap: var(--app-sp-3);
+}
+.app-bigstate__ring {
+  inline-size: var(--app-mark-l);
+  block-size: var(--app-mark-l);
+  box-shadow: var(--app-e2-depth);
+}
+
+/* ── the identity of one thing at the top of a panel: a disc, its name, its words ── */
+.app-ident {
+  display: flex;
+  align-items: center;
+  gap: var(--app-sp-3);
+  padding: var(--app-pad) var(--app-pad) var(--app-sp-3);
+}
+.app-ident__disc {
+  inline-size: var(--app-ident-disc);
+  block-size: var(--app-ident-disc);
+  box-shadow: var(--app-e2-depth);
+}
+.app-ident__name {
+  font-size: var(--app-t-head);
+  line-height: var(--app-lh-head);
+  font-weight: var(--app-w-head);
+  display: flex;
+  align-items: center;
+  gap: var(--app-sp-2);
+  flex-wrap: wrap;
+  margin: 0;
+}
+
+/* ── uptime: one bar a day; a day with an incident stands up white, a day without a reading is hollow ── */
+.app-uptrow {
+  display: grid;
+  gap: var(--app-sp-2);
+  padding: var(--app-sp-3) var(--app-pad);
+  position: relative;
+}
+.app-uptrow + .app-uptrow::before {
+  content: '';
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline: var(--app-pad);
+  block-size: var(--app-hairline);
+  background: var(--app-line);
+}
+.app-uptrow__top {
+  display: flex;
+  align-items: center;
+  gap: var(--app-sp-3);
+}
+.app-uptrow__name {
+  flex: 1;
+  min-inline-size: 0;
+  font-size: var(--app-t-body);
+  line-height: var(--app-lh-body);
+  font-weight: var(--app-w-body);
+}
+.app-uptrow__sub {
+  font-size: var(--app-t-label);
+  line-height: var(--app-lh-label);
+  color: var(--app-text-2);
+}
+.app-uptrow__foot {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--app-sp-2);
+  font-size: var(--app-t-label);
+  line-height: var(--app-lh-label);
+  color: var(--app-text-3);
+}
+.app-upt {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  gap: 1px;
+  block-size: var(--app-upt-h);
+  align-items: end;
+}
+.app-upt > li {
+  block-size: 100%;
+  border-radius: var(--app-r-bar);
+  background: var(--app-line-2);
+}
+.app-upt > li[data-mark='down'] {
+  background: var(--app-text-1);
+}
+.app-upt > li[data-mark='part'] {
+  background: var(--app-text-2);
+  block-size: 70%;
+}
+.app-upt > li[data-mark='none'] {
+  background: transparent;
+  box-shadow: var(--app-hair-inset);
+}
+
+/* ── a timeline: an incident's updates, newest first ── */
+.app-tl {
+  list-style: none;
+  margin: 0;
+  padding: 0 var(--app-pad) var(--app-pad);
+  display: grid;
+}
+.app-tl > li {
+  display: grid;
+  grid-template-columns: 16px 1fr;
+  gap: var(--app-sp-1) var(--app-sp-3);
+  position: relative;
+  padding-block-end: var(--app-sp-3);
+}
+.app-tl > li::before {
+  content: '';
+  grid-row: 1;
+  inline-size: var(--app-sp-2);
+  block-size: var(--app-sp-2);
+  margin-block-start: 6px;
+  margin-inline-start: 4px;
+  border-radius: var(--app-r-round);
+  background: var(--app-text-1);
+}
+.app-tl > li + li::before {
+  background: transparent;
+  box-shadow: var(--app-ring-wait);
+}
+.app-tl > li::after {
+  content: '';
+  position: absolute;
+  inset-inline-start: 7px;
+  inset-block: 18px 2px;
+  inline-size: var(--app-hairline);
+  background: var(--app-line-2);
+}
+.app-tl > li:last-child::after {
+  display: none;
+}
+.app-tl__word {
+  font-size: var(--app-t-body);
+  line-height: var(--app-lh-body);
+  font-weight: var(--app-w-body);
+  display: flex;
+  gap: var(--app-sp-2);
+  align-items: baseline;
+  flex-wrap: wrap;
+}
+.app-tl__when {
+  font-size: var(--app-t-label);
+  font-weight: var(--app-w-label);
+  color: var(--app-text-3);
+}
+.app-tl__body {
+  grid-column: 2;
+  margin: 0;
+  font-size: var(--app-t-label);
+  line-height: var(--app-lh-label);
+  color: var(--app-text-2);
+}
+
+/* ── code: monospace only for code, addresses and keys ── */
+.app-codehead {
+  display: flex;
+  align-items: center;
+  gap: var(--app-sp-2);
+  padding: 0 var(--app-pad) var(--app-sp-2);
+}
+.app-code {
+  margin: 0 var(--app-pad) var(--app-pad);
+  padding: var(--app-sp-3) var(--app-sp-4);
+  border-radius: var(--app-r-tile);
+  background: var(--app-e0);
+  box-shadow: var(--app-e-sunk);
+  overflow: auto;
+  font-family: var(--app-font-mono);
+  font-size: var(--app-t-label);
+  line-height: 20px;
+  color: var(--app-text-2);
+  white-space: pre;
+}
+
+/* ── a contents rail: a list on a phone, a sticky rail on a laptop ── */
+.app-contents__group {
+  padding: var(--app-sp-3) var(--app-pad) var(--app-sp-1);
+  font-size: var(--app-t-label);
+  line-height: var(--app-lh-label);
+  color: var(--app-text-3);
+}
+.app-contents ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.app-contents a {
+  display: flex;
+  align-items: center;
+  gap: var(--app-sp-2);
+  min-block-size: var(--app-contents-row);
+  margin: 0 var(--app-sp-2);
+  padding: 0 var(--app-sp-2);
+  border-radius: var(--app-r-tile);
+  font-size: var(--app-t-body);
+  color: var(--app-text-2);
+  transition:
+    background var(--app-m-quick) var(--app-ease),
+    color var(--app-m-quick) var(--app-ease);
+}
+.app-contents a:hover {
+  background: var(--app-row-hover);
+  color: var(--app-text-1);
+}
+.app-contents a[aria-current] {
+  background: var(--app-e2);
+  color: var(--app-text-1);
+}
+.app-contents__note {
+  margin-inline-start: auto;
+  font-size: var(--app-t-label);
+  color: var(--app-text-3);
+}
+
+/* ── progress to the next tier: grey, a tier is not a gain ── */
+.app-progress {
+  display: grid;
+  gap: var(--app-sp-2);
+}
+.app-progress__ends {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--app-sp-2);
+  font-size: var(--app-t-label);
+  line-height: var(--app-lh-label);
+  color: var(--app-text-2);
+}
+.app-progress__track {
+  block-size: var(--app-bar-split);
+  background: var(--app-line);
+  border-radius: var(--app-r-round);
+  overflow: hidden;
+}
+.app-progress__track > span {
+  display: block;
+  block-size: 100%;
+  background: var(--app-text-1);
+  border-radius: inherit;
+}
+
+/* ── what a thing costs: each fee its own line, the hairlines unbroken across the columns ── */
+.app-cost {
+  display: grid;
+  grid-template-columns: 1fr auto auto;
+  align-items: stretch;
+  margin: 0 var(--app-pad) var(--app-sp-2);
+}
+.app-cost__row {
+  display: contents;
+}
+.app-cost__row > * {
+  min-block-size: var(--app-row-1);
+  display: flex;
+  align-items: center;
+  padding: var(--app-sp-1) 0;
+  border-block-start: var(--app-hairline) solid var(--app-line);
+}
+.app-cost__row > .app-cost__h {
+  min-block-size: var(--app-row-receipt);
+  border-block-start: 0;
+  font-size: var(--app-t-label);
+  color: var(--app-text-2);
+}
+.app-cost__row > .app-cost__r {
+  justify-content: flex-end;
+  padding-inline-start: var(--app-sp-5);
+  font-variant-numeric: tabular-nums;
+}
+.app-cost__row > .app-cost__span {
+  grid-column: span 2;
+}
+.app-cost__name {
+  display: grid;
+  gap: 2px;
+}
+.app-cost__sub {
+  font-size: var(--app-t-label);
+  line-height: var(--app-lh-label);
+  color: var(--app-text-2);
+}
+.app-example {
+  margin: 0 var(--app-pad) var(--app-pad);
+  padding: var(--app-sp-3) var(--app-sp-4);
+  border-radius: var(--app-r-tile);
+  background: var(--app-e0);
+  box-shadow: var(--app-e-sunk);
+  font-size: var(--app-t-label);
+  line-height: var(--app-lh-label);
+  color: var(--app-text-2);
+}
+
+/* ── a whole-app state: one card, one key, a way on ── */
+.app-statecard {
+  display: grid;
+  justify-items: center;
+  gap: var(--app-sp-2);
+  text-align: center;
+  padding: var(--app-sp-6) var(--app-pad) var(--app-sp-5);
+}
+.app-statecard .app-receipt__mark {
+  margin-block-end: var(--app-sp-2);
+}
+.app-statecard .app-title {
+  max-inline-size: 22ch;
+}
+.app-statecard__line {
+  margin: 0;
+  font-size: var(--app-t-body);
+  line-height: var(--app-lh-body);
+  color: var(--app-text-2);
+  max-inline-size: 34ch;
+}
+.app-statecard__keys {
+  display: flex;
+  gap: var(--app-sp-3);
+  align-items: center;
+  margin-block-start: var(--app-sp-3);
+}
+.app-statecard__mono {
+  font-family: var(--app-font-mono);
+  font-size: var(--app-t-label);
+  color: var(--app-text-2);
+  padding: 2px var(--app-sp-2);
+  border-radius: var(--app-r-chip);
+  background: var(--app-e0);
+  box-shadow: var(--app-e-sunk);
+}
+.app-statecard + .app-lines,
+.app-statecard ~ .app-rows {
+  border-block-start: var(--app-hairline) solid var(--app-line);
+}
+
+@media (max-width: 1023.98px) {
+  .app-contents--rail {
+    display: none;
+  }
+  /* a phone shows the last 60 days of the strip */
+  .app-upt > li:nth-last-child(n + 61) {
+    display: none;
+  }
+}
+@media (min-width: 1024px) {
+  .app-tools {
+    grid-template-columns: repeat(12, minmax(0, 1fr));
+    align-items: start;
+  }
+  .app-tools > [data-span='4'] {
+    grid-column: span 4;
+  }
+  .app-tools > [data-span='6'] {
+    grid-column: span 6;
+  }
+  .app-tools > [data-span='8'] {
+    grid-column: span 8;
+  }
+  .app-tools > [data-span='3'] {
+    grid-column: span 3;
+  }
+  .app-tools > [data-span='9'] {
+    grid-column: span 9;
+  }
+  .app-tools > [data-span='centre'] {
+    grid-column: 4 / span 6;
+  }
+  .app-only-phone {
+    display: none;
+  }
+  .app-notice {
+    padding-inline-end: var(--app-pad);
+  }
+  .app-contents--rail {
+    position: sticky;
+    inset-block-start: var(--app-sp-5);
+  }
+  .app-statecard {
+    padding: var(--app-sp-7) var(--app-sp-6) var(--app-sp-6);
+  }
+}
