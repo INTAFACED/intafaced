@@ -16,7 +16,7 @@
 <nav aria-label="Main navigation">
 <a href="/home">Home</a>
 <a href="/money">Money</a>
-<a href="/uc/account">Account</a>
+<a href="/uc/account" aria-current="page">Account</a>
 </nav>
 <span class="app-topbar-l__space">
 </span>
@@ -50,6 +50,13 @@
 </div>
 </header>
 <header class="app-topbar-p" data-obscures="top">
+<a class="app-iconkey" href="/uc/account" aria-label="Back to Account">
+<svg class="app-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="m14.5 6-6 6 6 6">
+</path>
+</svg>
+</a>
+<h1 class="app-title">Help</h1>
 </header>
 <main id="main" tabindex="-1" class="app-main app-main--host">
 <div class="app-room">
@@ -58,29 +65,39 @@
 <div data-room="help" data-testid="help" lang="en">
 <div data-system="app" class="app-shell">
 <div class="app-cols">
-<header class="app-c12 app-helphead">
-<h1 class="app-title" lang="en" tabindex="-1">How can we help?</h1>
-<p class="app-t2">Published answers, with a clear path to support when you need your account checked.</p>
-<form class="app-helphead__search" role="search" data-testid="help-search">
-<div class="app-field">
-<label class="app-field__k" for="_r_2_">Search answers</label>
-<input placeholder="Account access, orders…" maxlength="200" id="_r_2_" class="app-field__in" type="text" value="">
-</div>
-<button type="submit" class="app-key app-key--grey">Search</button>
-</form>
+<header class="app-c12">
+<h1 class="app-title">How can we help?</h1>
 </header>
 <div class="app-c8 app-col">
 <section class="app-panel">
+<nav class="app-crumbs" aria-label="Where you are">
+<a href="/help" class="app-link" data-testid="help-link">Back to Help</a>
+</nav>
 <div class="app-panel__body">
-<section id="official-channels" class="app-art__words" aria-labelledby="_r_3_" data-testid="official-channels" lang="en">
-<h2 id="_r_3_" class="app-head" tabindex="-1">Official channels</h2>
+<section id="official-channels" class="app-art__words" aria-labelledby="_r_2_" data-testid="official-channels" lang="en">
+<h2 id="_r_2_" class="app-head" tabindex="-1">Official channels</h2>
 <p class="app-label app-t2">The only web addresses, email senders and support channels that are ours. A message from anywhere else is not from us, whatever it looks like.</p>
 <div class="app-art__words">
-<div data-testid="failure" class="lt-refusal" role="status">
-<h3 class="lt-refusal-title">Can’t connect right now</h3>
-<p class="lt-refusal-body">No services run in the look gate.</p>
-<button type="button" class="lit-button" data-slot="button" data-variant="secondary" data-tone="secondary" data-size="md">Try again</button>
+<section data-testid="official-channels__list" aria-label="Official channels" class="app-art__words">
+<p role="note" class="app-note" data-testid="official-channels__test">TEST list: sample channels for this test beta. Official channels will be published before launch.</p>
+<h3 class="app-head">Our web addresses</h3>
+<ul lang="zxx">
+<li>intafaced.com</li>
+</ul>
+</section>
+<section aria-labelledby="official-check" class="app-art__words">
+<h3 id="official-check" class="app-head">Check an address</h3>
+<p class="app-label app-t2">Type a web address or an email sender. This only says whether it is on the list above, exactly. It is checked on this page and sent nowhere.</p>
+<form class="app-art__words" novalidate="">
+<div class="app-field">
+<label class="app-field__k" for="_r_3_">Domain or sender address</label>
+<input lang="zxx" autocomplete="off" spellcheck="false" id="_r_3_" class="app-field__in" value="">
 </div>
+<div class="app-keys">
+<button aria-disabled="false" type="submit" class="app-key app-key--grey">Check</button>
+</div>
+</form>
+</section>
 </div>
 <section aria-labelledby="official-guides" class="app-art__words">
 <h3 id="official-guides" class="app-head">Scam guides</h3>
@@ -105,75 +122,6 @@
 </section>
 </div>
 </section>
-<section class="app-panel" aria-label="Action required" data-testid="action-required-unread">
-<div class="app-panel__body">
-<p class="app-label app-t2">We could not check whether a request is waiting for your reply.</p>
-<div class="app-keys">
-<button type="button" class="app-key app-key--grey">Try again</button>
-</div>
-</div>
-</section>
-<nav class="app-panel" aria-label="Browse by topic" data-testid="help-library">
-<div class="app-panel__head">
-<h2 class="app-head" lang="en">Browse by topic</h2>
-</div>
-<div class="app-panel__body">
-<p class="app-label app-t2" lang="en">The topics could not be loaded. Every published answer is still listed below.</p>
-<div class="app-keys">
-<button type="button" class="app-key app-key--grey">Try again</button>
-</div>
-</div>
-</nav>
-<section class="app-panel">
-<div class="app-panel__head">
-<h2 class="app-head">Published answers</h2>
-</div>
-<div class="app-panel__body">
-<div lang="und">
-<div data-testid="failure" class="lt-refusal" role="status">
-<h3 class="lt-refusal-title">Can’t connect right now</h3>
-<p class="lt-refusal-body">No services run in the look gate.</p>
-</div>
-</div>
-<p class="app-label app-t2">Trying again reloads the same list of answers.</p>
-<div class="app-keys">
-<button type="button" class="app-key app-key--grey">Try again</button>
-</div>
-</div>
-</section>
-</div>
-<div class="app-c4 app-col">
-<section class="app-panel">
-<div class="app-panel__head">
-<h2 class="app-head">Need your account checked?</h2>
-</div>
-<div class="app-panel__body">
-<p class="app-label app-t2">Published guidance cannot confirm an order, payment or account change.</p>
-<div class="app-keys" data-testid="help-request">
-<a class="app-key" href="/support">Open your support requests</a>
-</div>
-</div>
-</section>
-<section class="app-panel">
-<div class="app-panel__head">
-<h2 class="app-head">Learn the basics</h2>
-</div>
-<div class="app-panel__body" data-testid="help-learn">
-<p class="app-label app-t2">Courses from the INTAFACED Academy on how markets and money work.</p>
-<a href="/learn" class="app-link">Open Learn →</a>
-</div>
-</section>
-<aside data-testid="contact-card" data-system="app" class="app-panel" aria-labelledby="contact-title">
-<div class="app-panel__head">
-<h2 class="app-head" id="contact-title">You are signed in</h2>
-</div>
-<div class="app-panel__body">
-<p class="app-label app-t2">Open the support desk to start a request, follow a reply or search the help articles.</p>
-<div class="app-keys">
-<a class="app-key" href="/support">Open the support desk</a>
-</div>
-</div>
-</aside>
 <section class="app-panel" data-testid="host-dispatch" aria-labelledby="host-dispatch-title">
 <div class="app-panel__head">
 <h2 class="app-head" id="host-dispatch-title">Where this app is served</h2>
@@ -194,27 +142,138 @@
 </div>
 </section>
 </div>
+<div class="app-c4 app-col">
+<section class="app-panel" data-testid="help-requests">
+<div class="app-panel__head">
+<h2 class="app-head">
+<a href="/support/tickets">My requests</a>
+<span class="app-panel__count">1 open</span>
+</h2>
+<a class="app-link" href="/support/new">New request</a>
 </div>
-</div>
-</div>
-</div>
-<footer class="public-footer">
-<a href="/" class="brand" aria-label="INTAFACED">
-<svg data-slot="brand-wordmark" viewBox="0 0 2730.45 200" width="150" height="10.99" fill="currentColor" focusable="false" aria-hidden="true">
-<path d="M0 200L63.06 0L143.7 0L80.65 200ZM134.92 200L215.56 200L260.83 56.45C261.62 53.93 265.01 52.58 266.39 54.23L374.87 184.13C383.41 194.36 396.71 200 412.31 200L476.85 200L539.91 0L459.27 0L423.64 113L340.77 13.76C333.36 4.89 321.83 0 308.31 0L231.85 0C213.14 0 193.2 15.16 187.3 33.87ZM558.79 0L865.24 0L849.47 50L736.57 50L689.27 200L608.63 200L655.92 50L543.02 50ZM772.02 200L934.33 27.36C950.33 10.34 972.24 0 992.31 0L1061.24 0C1072.31 0 1080.86 5.6 1083.96 14.88L1131.8 158.07C1132.2 159.26 1134.23 158.71 1134.68 157.29L1162.66 68.55L1432.01 68.55L1415.23 121.77L1226.52 121.77L1201.85 200L1059.52 200L1012.87 49.31C1012.08 46.78 1008.4 46.78 1006.03 49.31L864.35 200ZM1168.5 50L1168.5 50C1177.21 22.38 1201.6 0 1222.98 0L1466.53 0L1450.76 50ZM1386.13 200L1548.44 27.36C1564.44 10.34 1586.35 0 1606.42 0L1675.36 0C1686.42 0 1694.97 5.6 1698.07 14.88L1759.92 200L1673.63 200L1626.98 49.31C1626.2 46.78 1622.52 46.78 1620.14 49.31L1478.47 200ZM2083.46 0L2067.7 50L1915.68 50C1900.54 50 1884.39 62.28 1879.62 77.42L1865.38 122.58C1860.6 137.72 1869.01 150 1884.15 150L2036.17 150L2020.4 200L1857.1 200C1799.03 200 1768.26 174.84 1780.16 137.1L1803.04 64.52C1815.25 25.81 1854.35 0 1900.8 0ZM2112.09 0L2393.14 0L2377.38 50L2176.97 50L2169.6 73.39L2363.55 73.39L2348.29 121.77L2154.34 121.77L2145.44 150L2349.07 150L2333.31 200L2049.03 200ZM2430.24 0L2651.2 0C2709.27 0 2740.05 25.16 2728.15 62.9L2705.26 135.48C2693.06 174.19 2653.95 200 2607.5 200L2367.18 200L2408.62 68.55L2489.27 68.55L2463.59 150L2592.62 150C2607.76 150 2623.91 137.72 2628.68 122.58L2642.92 77.42C2647.7 62.28 2639.29 50 2624.15 50L2414.47 50Z">
+<ul class="app-rows" aria-label="My requests">
+<li>
+<a class="app-row" href="/support/tickets/7a2c4821-4821-4821-8821-482148214821">
+<span class="app-row__main">
+<span class="app-row__name">
+<span lang="und">Deposit not showing</span>
+</span>
+<span class="app-row__sub">21 Oct, 11:35 · <span class="app-mono">#7A2C4821</span>
+</span>
+</span>
+<span class="app-state app-state--waiting">
+<span class="app-state__dot" aria-hidden="true">
+</span>Awaiting your reply</span>
+<span class="app-row__chev">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="m9.5 6 6 6-6 6">
 </path>
 </svg>
+</span>
 </a>
-<div>
-<a href="/help">Help</a>
-<a href="/status">Status</a>
-<a href="/fees">Fees</a>
-<a href="/notice">Notices</a>
-<a href="/partner">Partners</a>
-<a href="/about-us">About</a>
+</li>
+<li>
+<a class="app-row" href="/support/tickets/3b8d4821-4821-4821-8821-482148214821">
+<span class="app-row__main">
+<span class="app-row__name">
+<span lang="und">Change the email on my account</span>
+</span>
+<span class="app-row__sub">11 Oct, 12:00 · <span class="app-mono">#3B8D4821</span>
+</span>
+</span>
+<span class="app-state app-state--done">
+<span class="app-state__dot" aria-hidden="true">
+</span>Solved</span>
+<span class="app-row__chev">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="m9.5 6 6 6-6 6">
+</path>
+</svg>
+</span>
+</a>
+</li>
+</ul>
+</section>
+<aside data-testid="contact-card" class="app-panel" aria-labelledby="_r_4_">
+<div class="app-panel__head">
+<h2 class="app-head" id="_r_4_">Talk to a person</h2>
 </div>
-<p>Your money. Your decisions.</p>
-</footer>
+<ul class="app-rows" aria-label="Talk to a person">
+<li data-testid="help-request">
+<a class="app-row" href="/support/new">
+<span class="app-row__lead">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M4.5 6.5a2 2 0 0 1 2-2h11a2 2 0 0 1 2 2V15a2 2 0 0 1-2 2H11l-4.5 3.5V17a2 2 0 0 1-2-2zM8.5 10.5h7">
+</path>
+</svg>
+</span>
+<span class="app-row__main">
+<span class="app-row__name">Send a request</span>
+<span class="app-row__sub">A person answers here and by email</span>
+</span>
+<span class="app-row__chev">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="m9.5 6 6 6-6 6">
+</path>
+</svg>
+</span>
+</a>
+</li>
+<li>
+<div class="app-row app-row--one app-row--plain" data-testid="support-email-unset">
+<span class="app-row__lead">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M5.5 5.5h13a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2v-9a2 2 0 0 1 2-2zM4 7l8 6 8-6">
+</path>
+</svg>
+</span>
+<span class="app-row__main">
+<span class="app-row__name">Support email is not set.</span>
+</span>
+</div>
+</li>
+<li>
+<div data-testid="support-phone-unset" class="app-row app-row--one app-row--plain">
+<span class="app-row__lead">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M7 3h10v18H7zM11 18h2">
+</path>
+</svg>
+</span>
+<span class="app-row__main">
+<span class="app-row__name">Support phone is not set.</span>
+</span>
+</div>
+</li>
+<li>
+<a class="app-row app-row--one" href="/status">
+<span class="app-row__lead">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M3 12h4l2.2-5.5 4.6 11 2.2-5.5h5">
+</path>
+</svg>
+</span>
+<span class="app-row__main">
+<span class="app-row__name">Status</span>
+</span>
+<span class="app-state app-state--done">
+<span class="app-state__dot" aria-hidden="true">
+</span>All working</span>
+<span class="app-row__chev">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="m9.5 6 6 6-6 6">
+</path>
+</svg>
+</span>
+</a>
+</li>
+</ul>
+</aside>
+</div>
+</div>
+</div>
+</div>
+</div>
 </div>
 </div>
 </main>
@@ -234,7 +293,7 @@
 <path d="M3 5.5h18v14H3zM3 9.5h18M15.5 14.5h2">
 </path>
 </svg>Money</a>
-<a href="/uc/account">
+<a href="/uc/account" aria-current="page">
 <svg class="app-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
 <path d="M12 4.7a3.8 3.8 0 1 1 0 7.6 3.8 3.8 0 0 1 0-7.6zM4.5 20c1.4-3.6 4.4-5.3 7.5-5.3s6.1 1.7 7.5 5.3">
 </path>

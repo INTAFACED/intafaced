@@ -119,6 +119,7 @@ const READS_NO_REQUEST = [
   'getKb',
   'kbFeedback',
   'kbRelated',
+  'kbPopular',
   'safety.complain',
   'safety.reportBereavement',
   'safety.mine',

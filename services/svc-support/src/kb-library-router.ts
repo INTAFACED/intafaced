@@ -19,6 +19,7 @@ import { supportRefusal } from './record-refusal.js';
 import { KbCategoryUnknownError, type KbCategoryRow, type KbLibraryBook, type KbSectionRow } from './kb-library.js';
 import { namesVendor } from './kb-catalog.js';
 import { assertListKbLimit, kbViewerOf, requireSupportOps, type SupportService } from './support-service.js';
+import { SUPPORT_KB_POPULAR } from '@intafaced/contracts/support-customer-procedures';
 import { SUPPORT_KB_SECTION } from '@intafaced/contracts/support-kb-section-procedures';
 
 type Gate = (principal: Pick<Principal, 'scopes'> | null | undefined) => Promise<void>;
@@ -37,9 +38,37 @@ function refuseName(name: string): void {
 
 const byTitle = (a: SupportKbArticle, b: SupportKbArticle) => (a.title ?? a.id).localeCompare(b.title ?? b.id) || a.id.localeCompare(b.id);
 
+function mostUsedThenOneATopic({
+  articles,
+  categories,
+  sections,
+  uses,
+}: {
+  articles: readonly SupportKbArticle[];
+  categories: readonly KbCategoryRow[];
+  sections: readonly KbSectionRow[];
+  uses: ReadonlyMap<string, number>;
+}): SupportKbArticle[] {
+  const open = categories.filter((category) => !category.retired);
+  const shelves = open.map((category) =>
+    sections
+      .filter((section) => section.categoryId === category.id && !section.retired)
+      .flatMap((section) => articles.filter((article) => article.sectionId === section.id).sort(byTitle)),
+  );
+  const filed = new Set(shelves.flat().map((article) => article.id));
+  const turns = Array.from({ length: Math.max(0, ...shelves.map((shelf) => shelf.length)) }, (_, turn) =>
+    shelves.flatMap((shelf) => shelf.slice(turn, turn + 1)),
+  ).flat();
+  const unfiled = articles.filter((article) => !filed.has(article.id)).sort(byTitle);
+  return [...turns, ...unfiled]
+    .map((article, place) => ({ article, place, uses: uses.get(article.id) ?? 0 }))
+    .sort((a, b) => b.uses - a.uses || a.place - b.place)
+    .map((row) => row.article);
+}
+
 export function kbLibraryProcedures(
   book: KbLibraryBook,
-  support: Pick<SupportService, 'listKbVisible' | 'publishKbText'>,
+  support: Pick<SupportService, 'listKbVisible' | 'listKbUse' | 'publishKbText'>,
   helpCentreOpen: Gate,
   mapError: (err: unknown) => never,
 ) {
@@ -98,6 +127,24 @@ export function kbLibraryProcedures(
           if (err instanceof TRPCError) throw err;
           mapError(err);
         }
+      },
+      supportRefusal,
+    ),
+
+    kbPopular: mountRecord(
+      SUPPORT_KB_POPULAR,
+      async ({ ctx, input }) => {
+        await helpCentreOpen(ctx.principal);
+        const [categories, sections, articles, used] = await Promise.all([
+          book.categories(),
+          book.sections(),
+          support.listKbVisible(kbViewerOf(ctx.principal)),
+          support.listKbUse(),
+        ]);
+        return mostUsedThenOneATopic({ articles, categories, sections, uses: new Map(used.map((row) => [row.articleId, row.uses])) }).slice(
+          0,
+          input.limit,
+        );
       },
       supportRefusal,
     ),

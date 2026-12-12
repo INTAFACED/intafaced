@@ -21,6 +21,7 @@ import {
   summary,
 } from '../../src/features/money/screen/money.fixtures.mjs';
 import { utcDay } from './clock.mjs';
+import { helpCalls } from './help-fixtures.mjs';
 import { alertList, balances, hourlyCandles, markets, tickers } from '../../src/shared/wire.fixtures.mjs';
 import {
   apiKeys,
@@ -87,6 +88,8 @@ export const TRPC = {
   }),
   'workItems.list': () => ({ items: [] }),
   'notify:notify.alerts': () => alertList(),
+  // support and the status page: what Help reads
+  ...helpCalls(owner),
   // bank
   'bank:portfolio.summary': () => summary(),
   // TEST: what the fixture person held a week ago and now (src/features/money/screen/money.pw.mjs, J-portfolio-06 #3).
