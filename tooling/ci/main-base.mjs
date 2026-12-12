@@ -39,7 +39,7 @@ export function pickBase({ self, head, runs, contains }) {
 
 export async function mainRuns(repo) {
   const path = `/repos/${repo}/actions/workflows/ci.yml/runs?branch=main&event=push&per_page=${RUNS}`;
-  const res = await githubFetch(`https://api.github.com${path}`, {
+  const res = await githubFetch(path, {
     headers: { authorization: `Bearer ${githubToken()}`, accept: 'application/vnd.github+json', 'x-github-api-version': '2022-11-28' },
   });
   const text = await res.text();

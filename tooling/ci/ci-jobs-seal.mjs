@@ -320,15 +320,18 @@ export async function awaitGatesRerun({ repo, step, get, sleep = (ms) => new Pro
 
 export async function judgeWaitingOnGates({ judge, rerun, wait, log = console.log }) {
   let v = await judge();
-  for (let round = 0; ; round++) {
+  const rounds = new Map();
+  for (;;) {
     const step = staleRulesRerun(v);
     if (!step) break;
     for (const x of [v.ci, v.money, v.model, v.rules, v.merged].filter(Boolean)) for (const l of x.lines) log(`${x.ok ? '✓' : '…'} ${l}`);
     const said = await rerun(step);
     log(said);
     if (!said.startsWith(reran(step.name))) break;
+    const round = rounds.get(step.name) ?? 0;
+    rounds.set(step.name, round + 1);
     if (round >= RERUN_ROUNDS) {
-      log(`main changed again after ${RERUN_ROUNDS} re-runs; this seal ends here and that job's end starts it again`);
+      log(`main changed again after ${RERUN_ROUNDS} re-runs of one job; this seal ends here and that job's end starts it again`);
       break;
     }
     const waited = await wait(step);
@@ -387,7 +390,7 @@ export function ruleChanges({ since, until, rules = watchedRules(), cwd = fileUR
 }
 
 async function api(path, token) {
-  const res = await githubFetch(`https://api.github.com${path}`, {
+  const res = await githubFetch(path, {
     headers: { authorization: `Bearer ${token}`, accept: 'application/vnd.github+json', 'x-github-api-version': '2022-11-28' },
   });
   if (!res.ok) throw new Error(httpMessage(path, res, (await res.text()).slice(0, 200)));
@@ -395,7 +398,7 @@ async function api(path, token) {
 }
 
 async function apiPost(path, token) {
-  const res = await githubFetch(`https://api.github.com${path}`, {
+  const res = await githubFetch(path, {
     method: 'POST',
     headers: { authorization: `Bearer ${token}`, accept: 'application/vnd.github+json', 'x-github-api-version': '2022-11-28' },
   });

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { z } from 'zod';
 import * as door from '@intafaced/contracts/trade-venue-door';
+import { venueDepositsSchema, venueWithdrawalsSchema } from '@intafaced/contracts/protocol-venue-account';
 import { CONTRACT_PROCEDURES } from '@intafaced/contracts/procedure-registry';
 import { agentAccountsSchema, agentConnectionsSchema, agentTermsSchema } from '@intafaced/contracts/customer-more-agent-connect-api';
 import { chartOwnerValuesSchema } from '@intafaced/contracts/customer-screens-charts-owner-values';
@@ -27,6 +28,7 @@ const REST = {
   'orders/open': z.array(orderSchema),
   'ticker/*': tickerSchema,
   tickers: z.record(z.string(), tickerSchema),
+  'venue/account-history': asOf(door.venueAccountHistorySchema),
   'venue/account-mode': asOf(door.venueAccountModeSchema),
   'venue/account-summary': asOf(door.venueAccountSummarySchema),
   'venue/agent-accounts': agentAccountsSchema,
@@ -40,6 +42,7 @@ const REST = {
   'venue/chart-candles': door.venueChartCandlesReadSchema,
   'venue/convert/history': door.venueConvertHistorySchema,
   'venue/convert/pairs': door.venueConvertPairsSchema,
+  'venue/deposits': venueDepositsSchema,
   'venue/fee-tier': door.venueFeeTierSchema,
   'venue/fees': door.venuePublicFeesSchema,
   'venue/fills': asOf(z.array(door.venueFillSchema)),
@@ -59,6 +62,7 @@ const REST = {
   'venue/tickers': door.venueTickersReadSchema,
   'venue/trades': door.venueTradesReadSchema,
   'venue/vaults': asOf(z.array(door.venueVaultSchema)),
+  'venue/withdrawals': venueWithdrawalsSchema,
 };
 
 const restSchema = (path) =>

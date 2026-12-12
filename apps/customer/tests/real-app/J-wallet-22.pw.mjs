@@ -340,7 +340,8 @@ test(`${J} #4 on the sign-up card, one signature connects the new wallet and the
       if (beta) {
         // The send itself is the beta host's (tooling/beta/beta-testnet.mjs TESTNET_GRANT, to the wallet's address once the
         // trading checks pass, proven by beta-testnet.test.mjs); a test stack has no testnet funder, so the card's words are read.
-        await expect(done.getByText('25 TEST USDC is on its way to your wallet', { exact: true })).toBeVisible();
+        // The venue credits it to that address's account there, never to the wallet on chain.
+        await expect(done.getByText('25 TEST USDC is on its way to your trading account', { exact: true })).toBeVisible();
         await expect(done).toContainText('This is test money on the venue’s test network.');
         await stepPicture(page);
         await done.getByRole('button', { name: 'Open the desk', exact: true }).click();
@@ -967,7 +968,8 @@ test(`${J} #8 starts a trading session and places two orders: one approval after
     expect(afterSignOut.body.intafacedCode).toBe('trade.venue_session_signed_out');
     const fifth = await startSession(b);
     expect(bPrompts).toHaveLength(4);
-    expect(await sessionAgents(address)).toEqual(sorted(second, fourth, fifth));
+    // The new session took the signed-out key's place: the venue no longer lists it, and the first device's key stays.
+    expect(await sessionAgents(address)).toEqual(sorted(second, fifth));
     const used = [first, second, third, fourth, fifth];
     expect(new Set(used).size).toBe(5);
 
@@ -977,7 +979,7 @@ test(`${J} #8 starts a trading session and places two orders: one approval after
       expect(again.status, JSON.stringify(again.body)).toBe(409);
       expect(again.body.intafacedCode).toBe('trade.venue_session_key_reused');
     }
-    expect(await sessionAgents(address)).toEqual(sorted(second, fourth, fifth));
+    expect(await sessionAgents(address)).toEqual(sorted(second, fifth));
     await sessionPanel(b).getByRole('button', { name: 'End trading session' }).click();
     await expect(
       sessionPanel(b).getByText('You ended your trading session. Its key is revoked on the venue and is never approved again.'),

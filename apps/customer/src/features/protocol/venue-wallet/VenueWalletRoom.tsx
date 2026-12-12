@@ -25,6 +25,8 @@ import {
   venueWithdrawalKey,
   withdrawalAfter,
   withDomainTypes,
+  WITHDRAWAL_FOLLOW_EVERY_MS,
+  WITHDRAWAL_FOLLOW_MS,
   type VenueDeposit,
   type VenueDepositRoute,
   type VenueStatus,
@@ -432,7 +434,7 @@ export function VenueWalletRoom({ chainId = APP_CHAIN_ID }: { chainId?: number }
 
   async function followWithdrawal(nonce: string, withdrawn: string, retry?: WithdrawAsk) {
     if (!owner) return;
-    const until = Date.now() + FOLLOW_MS;
+    const until = Date.now() + WITHDRAWAL_FOLLOW_MS;
     let seen = false;
     while (mounted.current && Date.now() < until) {
       const read = await account.withdrawal(owner, nonce);
@@ -448,7 +450,7 @@ export function VenueWalletRoom({ chainId = APP_CHAIN_ID }: { chainId?: number }
           return;
         }
       }
-      await pause(FOLLOW_EVERY_MS);
+      await pause(WITHDRAWAL_FOLLOW_EVERY_MS);
     }
     if (retry && !seen && mounted.current) {
       setUnsettledNonce(null);
@@ -505,7 +507,7 @@ export function VenueWalletRoom({ chainId = APP_CHAIN_ID }: { chainId?: number }
     },
   });
 
-  const confirmedWithdraw = (stepUpApprovalId: string | null) =>
+  const confirmedWithdraw = (stepUpApprovalId: string) =>
     once(async () => {
       const ask = withdrawAsk;
       if (!ask || !owner) return;
@@ -783,7 +785,6 @@ export function VenueWalletRoom({ chainId = APP_CHAIN_ID }: { chainId?: number }
                         codeHint: t('stepUpCodeHint'),
                         codeShort: t('stepUpCodeShort'),
                         noFactor: t('stepUpNoFactor'),
-                        sendWithout: t('stepUpSendWithout'),
                       }}
                       disabled={busy}
                       onApproved={(id) => void confirmedWithdraw(id)}

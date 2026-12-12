@@ -17,7 +17,7 @@ function walk(points, start, end, wobble) {
   });
 }
 
-const position = (symbol, side, size, leverage, entryPrice, markPrice, unrealisedPnl, margin) => ({
+const position = (symbol, side, size, leverage, entryPrice, markPrice, unrealisedPnl, margin, liquidation) => ({
   symbol,
   side,
   size,
@@ -27,11 +27,11 @@ const position = (symbol, side, size, leverage, entryPrice, markPrice, unrealise
   marginMode: 'cross',
   margin,
   leverageBps: leverage * 10_000,
-  liquidationPrice: { known: false },
+  liquidationPrice: liquidation === undefined ? { known: false } : { known: true, value: liquidation },
   maintenanceMargin: { known: false },
 });
 
-const close = (fillId, symbol, side, price, amount, realisedPnl, days) => ({
+const fill = (fillId, symbol, side, price, amount, realisedPnl, days, venueFee = '8.25') => ({
   fillId,
   venueClientOrderId: null,
   symbol,
@@ -39,7 +39,7 @@ const close = (fillId, symbol, side, price, amount, realisedPnl, days) => ({
   price,
   amount,
   role: 'taker',
-  venueFee: '8.25',
+  venueFee,
   builderFee: '0',
   feeAsset: 'USDC',
   realisedPnl,
@@ -62,6 +62,9 @@ const market = (base) => ({
   listedBy: { known: true, value: { kind: 'venue', name: 'TEST venue' } },
   oracleRule: { known: false },
   markRule: { known: false },
+  contractSize: { known: false },
+  mark: { known: false },
+  funding: { known: false },
   tradingHours: { known: false },
   feed: { known: false },
   session: { known: false },
@@ -73,16 +76,17 @@ const spread = (values, from, to) => values.map((value, i) => ({ at: iso(from + 
 export const PNL_REST = {
   'venue/positions': () =>
     read([
-      position('BTC-PERP', 'long', '0.15', 5, '45210', '46923', '256.95', '1356.3'),
+      position('BTC-PERP', 'long', '0.15', 5, '45210', '46923', '256.95', '1407.69', '37200'),
       position('ETH-PERP', 'short', '2', 3, '1482.1', '1449.8', '64.6', '988.07'),
       position('SOL-PERP', 'long', '40', 10, '98.75', '96.42', '-93.2', '395'),
     ]),
   'venue/fills': () =>
     read([
-      close('test-close-1', 'BTC-PERP', 'sell', '48082', '0.15', '412.3', 6),
-      close('test-close-2', 'SOL-PERP', 'sell', '106.71', '40', '318.4', 9),
-      close('test-close-3', 'ETH-PERP', 'sell', '1582.5', '2', '265', 20),
-      close('test-close-4', 'ETH-PERP', 'buy', '1555.55', '2', '-146.9', 13),
+      fill('test-close-1', 'BTC-PERP', 'sell', '48082', '0.15', '412.3', 6),
+      fill('test-close-2', 'SOL-PERP', 'sell', '106.71', '40', '318.4', 9),
+      fill('test-close-3', 'ETH-PERP', 'sell', '1582.5', '2', '265', 20),
+      fill('test-close-4', 'ETH-PERP', 'buy', '1555.55', '2', '-146.9', 13, '5.54'),
+      fill('test-fill-1', 'BTC-PERP', 'buy', '45210', '0.15', null, 5 / 24, '2.71'),
     ]),
   'venue/markets': () => read(['BTC', 'ETH', 'SOL'].map(market)),
   'venue/account-history': () => {

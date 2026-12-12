@@ -32,6 +32,7 @@ import {
   mergedVerdict,
   judgeWaitingOnGates,
   RERUN_ROUNDS,
+  reran,
   rerunStaleGates,
   gateScripts,
   mainRuleScripts,
@@ -945,6 +946,47 @@ test('main changed the app after the change was tested: the seal re-runs the mer
   });
   assert.equal(got.done, true);
   assert.equal(asked.length, 2, 'it waits for every job the re-run starts, not for the one that starts the seal');
+});
+
+// Catches: #15457, #15479, #15502: #15504 made three jobs stale and the app moved too; the seal re-ran three, then went red.
+test('project-state#2548: one commit on main makes four jobs stale: the seal re-runs each in turn and passes', async () => {
+  const ci = run(49023281474, { created_at: '2026-12-12T20:36:41Z' });
+  const rules = {
+    atStart: ['tooling/ci/test-diff-guard.mjs', 'tooling/ci/bug-test-base.mjs'],
+    inTree: ['tooling/ci/gates.mjs'],
+    readBy: { 'tooling/ci/test-diff-guard.mjs': 'Rules from main', 'tooling/ci/bug-test-base.mjs': 'Bug test on the base' },
+  };
+  const commit = (path, date) => ({ path, sha: 'd'.repeat(40), date, title: 'one GitHub client (#15504)' });
+  const changes = [...rules.inTree, ...rules.atStart].map((p) => commit(p, '2026-12-12T20:43:43Z'));
+  const app = [commit('apps/customer/', '2026-12-12T21:06:21Z')];
+  const steps = [FRESH_MAIN_STEP, MERGED_STEP].map((name) => ({ name, conclusion: 'success' }));
+  const names = ['Doctrine gates', 'Rules from main', 'Bug test on the base', MERGED_JOB];
+  const jobs = names.map((name, i) => ({
+    ...job(i + 1, name),
+    started_at: '2026-12-12T20:36:46Z',
+    steps: name === MERGED_JOB ? [] : steps,
+  }));
+  const pass = { ok: true, lines: [] };
+  const calls = [];
+  const v = await judgeWaitingOnGates({
+    judge: async () => ({
+      ci: pass,
+      money: pass,
+      model: pass,
+      rules: rulesVerdict({ run: ci, jobs, changes, rules }),
+      merged: mergedVerdict({ run: ci, jobs, files: ['apps/customer/src/a.tsx'], changes: app, now: Date.parse('2026-12-12T21:20:00Z') }),
+    }),
+    rerun: async (step) => {
+      const name = step.name ?? 'Doctrine gates';
+      calls.push(name);
+      jobs.push({ ...job(100 + calls.length, name), started_at: '2026-12-12T21:10:00Z', steps });
+      return `${reran(step.name)} ${step.jobId} of CI run ${step.runId}`;
+    },
+    wait: async () => ({ done: true, line: 'ended' }),
+    log: () => {},
+  });
+  assert.deepEqual(calls, names);
+  assert.equal(v.rules.ok && v.merged.ok, true, [...v.rules.lines, ...v.merged.lines].join('\n'));
 });
 
 // Catches: the job or its step renamed in ci.yml alone, so the seal finds neither and every change passes unlooked.

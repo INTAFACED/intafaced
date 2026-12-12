@@ -64,8 +64,15 @@ export const moveCopy = defineCopy('money.move', {
   'Deposit address title': 'Send to this address',
   'Deposit address lead':
     'Send only {asset} on {network} to this address, from a wallet you control. It is credited to your trading account at {venue}.',
+  'Receive address lead':
+    'Send only {asset} on {network} to your own wallet, at this address. Then deposit it from your wallet: {venue} credits the wallet a deposit comes from, so a deposit sent straight from another wallet would not reach your trading account.',
+  'Receive address next': 'Next: deposit from your wallet',
   'Deposit address copy': 'Copy address',
   'Deposit address copied': 'Copied',
+  'Wallet empty': 'Your wallet has no {asset} to deposit',
+  'Wallet empty ready': '{amount} {asset} is already in your trading account, ready to trade.',
+  'Wallet empty fund': 'Send {asset} on {network} to your wallet first, then deposit it here. Your wallet’s address:',
+  'Wallet empty desk': 'Open the desk',
   'Deposit no route': 'The venue has published no deposit address, so nothing can be deposited.',
   'Deposit wrong network': 'Your wallet is on another network. Switch it to {network} first.',
   'Deposit below minimum': 'The venue’s minimum deposit is {amount} {asset}.',

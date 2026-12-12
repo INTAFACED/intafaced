@@ -103,6 +103,15 @@ import {
   SPOT_MAX_DECIMALS,
 } from './wire.js';
 
+interface AccountCredit {
+  readonly kind: UserVenueArrival['kind'];
+  readonly ref: string;
+  readonly txHash: string;
+  readonly asset: string;
+  readonly amount: Amount;
+  readonly at: Date;
+}
+
 const REMOVAL_FLOOR_SHARE = parseAmount('0.1');
 
 const SCHEDULED_CANCEL_SETTLE_MS = 5_000;
@@ -1146,6 +1155,11 @@ export abstract class HyperliquidReads extends HyperliquidCore {
     return this.asOf(list, typeof time === 'number' ? time : undefined);
   }
 
+  /**
+   * External: the venue lists a withdrawal in `userNonFundingLedgerUpdates` only once its validators have seen the bridge pay it on Arbitrum,
+   * four to five minutes after the wallet signed. That entry's `nonce` is the signed millisecond nonce times 1000, its `hash` the
+   * bridge's payout transaction and its `usdc` what that transaction paid. Until then the venue reports nothing, so the read is null.
+   */
   async withdrawal(account: UserVenueAccount, nonce: string): Promise<AsOf<UserVenueWithdrawal | null>> {
     if (!/^\d+$/.test(nonce)) throw refusal(this.venue.id, 'venue_rejected', `nonce ${nonce} is not a millisecond nonce`);
     const startTime = Math.max(0, Number(nonce) - 60_000);
@@ -1153,16 +1167,20 @@ export abstract class HyperliquidReads extends HyperliquidCore {
     for (const entry of raw) {
       const e = obj(entry, 'ledger update');
       const delta = obj(e.delta, 'ledger delta');
-      if (delta.type !== 'withdraw' || String(delta.nonce) !== nonce) continue;
+      if (delta.type !== 'withdraw' || String(delta.nonce) !== `${nonce}000`) continue;
+      const txHash = str(e.hash, 'withdraw hash').toLowerCase();
+      if (!/^0x[0-9a-f]{64}$/.test(txHash)) throw new Error(`venue answer: withdraw hash ${txHash} is not a 32-byte hash`);
       return this.asOf(
         {
           nonce,
           asset: PERP_COLLATERAL_ASSET,
           amount: amt(delta.usdc, 'withdraw usdc'),
           destination: this.withdrawalDestinations.get(nonce) ?? null,
-          status: 'pending',
+          status: 'done',
           fee: typeof delta.fee === 'string' ? { known: true, value: parseAmount(delta.fee) } : { known: false },
           networkFee: { known: false },
+          txHash,
+          requestedAt: new Date(Number(nonce)),
         },
         typeof e.time === 'number' ? e.time : undefined,
       );
@@ -1181,13 +1199,14 @@ export abstract class HyperliquidReads extends HyperliquidCore {
   }
 
   async deposits(account: UserVenueAccount): Promise<AsOf<readonly UserVenueDeposit[]>> {
-    const credits = await this.depositCredits(account);
+    const credits = await this.credits(account);
     return this.asOf(
       credits
+        .filter((c) => c.kind === 'deposit')
         .map((c): UserVenueDeposit => ({
           depositRef: c.ref,
           txHash: c.txHash,
-          asset: PERP_COLLATERAL_ASSET,
+          asset: c.asset,
           amount: c.amount,
           status: 'credited',
           confirmations: 1,
@@ -1201,36 +1220,54 @@ export abstract class HyperliquidReads extends HyperliquidCore {
   }
 
   async arrivals(account: UserVenueAccount): Promise<AsOf<readonly UserVenueArrival[]>> {
-    const credits = await this.depositCredits(account);
+    const credits = await this.credits(account);
     return this.asOf(
       credits.map((c): UserVenueArrival => ({
         arrivalId: c.ref,
-        kind: 'deposit',
-        asset: PERP_COLLATERAL_ASSET,
+        kind: c.kind,
+        asset: c.asset,
         amount: c.amount,
         arrivedAt: c.at,
       })),
     );
   }
 
-  private async depositCredits(account: UserVenueAccount): Promise<readonly { ref: string; txHash: string; amount: Amount; at: Date }[]> {
-    const raw = arr(await this.info({ type: 'userNonFundingLedgerUpdates', user: this.user(account), startTime: 0 }), 'ledger updates');
+  /**
+   * External: `userNonFundingLedgerUpdates` lists a bridge deposit as `deposit`, and money another account sent on the
+   * venue as `internalTransfer` (usdSend, perps USDC), `spotTransfer` (spotSend) or `send` (sendAsset, whose
+   * `destinationDex` is `spot` or a perps dex, `''` the first). Both sides of a send list it, so only one to this account
+   * from another is a credit. Shapes as the testnet answers them.
+   */
+  private async credits(account: UserVenueAccount): Promise<readonly AccountCredit[]> {
+    const user = this.user(account);
+    const raw = arr(await this.info({ type: 'userNonFundingLedgerUpdates', user, startTime: 0 }), 'ledger updates');
     const seen = new Map<string, number>();
-    const value: { ref: string; txHash: string; amount: Amount; at: Date }[] = [];
+    const value: AccountCredit[] = [];
     for (const entry of raw) {
       const e = obj(entry, 'ledger update');
       const delta = obj(e.delta, 'ledger delta');
-      if (delta.type !== 'deposit') continue;
-      const txHash = str(e.hash, 'deposit hash').toLowerCase();
-      if (!/^0x[0-9a-f]{64}$/.test(txHash)) throw new Error(`venue answer: deposit hash ${txHash} is not a 32-byte hash`);
-      const time = int(e.time, 'deposit time');
-      const n = seen.get(txHash) ?? 0;
-      seen.set(txHash, n + 1);
+      const kind = delta.type === 'deposit' ? 'deposit' : 'transfer_in';
+      if (kind === 'transfer_in') {
+        if (delta.type !== 'internalTransfer' && delta.type !== 'spotTransfer' && delta.type !== 'send') continue;
+        const to = str(delta.destination, 'transfer destination').toLowerCase();
+        if (to !== user || str(delta.user, 'transfer user').toLowerCase() === user) continue;
+      }
+      const txHash = str(e.hash, `${kind} hash`).toLowerCase();
+      if (!/^0x[0-9a-f]{64}$/.test(txHash)) throw new Error(`venue answer: ${kind} hash ${txHash} is not a 32-byte hash`);
+      const at = new Date(int(e.time, `${kind} time`));
+      const base = kind === 'deposit' ? `${HL_TESTNET_BRIDGE_CHAIN_ID}:${txHash}` : `transfer:${txHash}`;
+      const n = seen.get(base) ?? 0;
+      seen.set(base, n + 1);
+      const inUsdc = delta.type === 'deposit' || delta.type === 'internalTransfer';
+      const token = inUsdc ? PERP_QUOTE : str(delta.token, 'transfer token');
+      const toPerps = inUsdc || (delta.type === 'send' && delta.destinationDex !== 'spot');
       value.push({
-        ref: `${HL_TESTNET_BRIDGE_CHAIN_ID}:${txHash}${n === 0 ? '' : `/${n}`}`,
+        kind,
+        ref: `${base}${n === 0 ? '' : `/${n}`}`,
         txHash,
-        amount: amt(delta.usdc, 'deposit usdc'),
-        at: new Date(time),
+        asset: toPerps && token === PERP_QUOTE ? PERP_COLLATERAL_ASSET : token,
+        amount: inUsdc ? amt(delta.usdc, `${kind} usdc`) : amt(delta.amount, 'transfer amount'),
+        at,
       });
     }
     return value.sort((a, b) => a.at.getTime() - b.at.getTime());

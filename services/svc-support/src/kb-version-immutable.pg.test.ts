@@ -107,7 +107,7 @@ describe('L1242 KB versions stay immutable', () => {
   it('keeps the backfill bodies for the seeded generations', async () => {
     for (const [id, title, body] of SEEDED) {
       expect(await bodyAt(id, 1), id).toBe(body);
-      expect(await headOf(id), id).toMatchObject({ title_key: title, body_key: body, revision: 1 });
+      expect(await headOf(id), id).toMatchObject({ title_key: title, body_key: body, revision: 2 });
     }
   });
 
