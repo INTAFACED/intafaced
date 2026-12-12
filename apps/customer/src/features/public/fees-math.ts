@@ -69,7 +69,7 @@ export function placeIn(schedule: VenueFeeTiers, account: Account): Place | null
   const at = tiers && account?.tierName ? tiers.findIndex((x) => x.name === account.tierName) : -1;
   const here = tiers?.[at];
   if (!tiers || !here) return null;
-  const next = tiers[at + 1] ?? null;
+  const next = tiers[at] ?? null;
   const volume = account?.volume.known ? dec(account.volume.value) : null;
   if (!next) return { tier: here.name, from: here.fromVolume, next: null, share: 1 };
   const from = dec(here.fromVolume) ?? ZERO;
