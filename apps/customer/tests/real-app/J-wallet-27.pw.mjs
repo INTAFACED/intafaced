@@ -288,7 +288,7 @@ test(`${J} #4 starts trading, approving the trading key with one passkey prompt,
   }
 
   await openPostQuantum(page);
-  await openSheet(page, 'Open trading');
+  await openSheet(page, 'Trading');
   const startedAt = Date.now();
   const first = await startTrading('Start trading');
   expect(prompts, 'starting trading asked for one passkey prompt').toBe(1);

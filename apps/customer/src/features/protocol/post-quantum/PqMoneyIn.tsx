@@ -1,5 +1,6 @@
 import { useMemo, useState, type ReactNode } from 'react';
-import { Door, Figures, Icon, Key, Panel, PanelKeys, PLine, Sheet, ShortAddress, Skel, TextField } from '@intafaced/ui/app';
+import { localeDate } from '@intafaced/i18n/display';
+import { Figures, Icon, Key, Panel, PanelKeys, PLine, Sheet, ShortAddress, Skel, TextField } from '@intafaced/ui/app';
 import type { Refusal } from '@intafaced/ui/lit/templates';
 import type { ProtocolPqAccount } from '@intafaced/contracts/protocol-pq-account';
 import type { ProtocolPqWithdrawalAddresses } from '@intafaced/contracts/protocol-pq-account';
@@ -14,8 +15,10 @@ import { embeddedWalletClient } from '../embedded-wallet/provider-client';
 import { createTradingSessionApi } from '../embedded-wallet/trading-session';
 import { matchesOwnerActionTypedData } from '../embedded-wallet/TradingSession';
 import { canonicalAmount, outcomeUnknown, plainDecimal } from '../venue-wallet/venue-account-api';
+import { venueApi } from '../../trade';
 import { createPqMoneyApi } from './post-quantum-api';
 import { forgetPqSendKey, holdPqSendKey } from './pq-send-key';
+import { liveTradingKey } from './pq-trading-key';
 import { postQuantumCopy } from './post-quantum-copy';
 import { PressKey, Unread, UsdcFigure, when } from './pq-parts';
 
@@ -59,6 +62,7 @@ export function PqMoneyIn(props: {
   const walletCopy = embeddedWalletCopy.useCopy();
   const money = useMemo(() => createPqMoneyApi(api), [api]);
   const venue = useMemo(() => createTradingSessionApi(api), [api]);
+  const reads = useMemo(() => venueApi(api), [api]);
   const wallets = useMemo(() => createEmbeddedWalletApi(api), [api]);
   const [epoch, setEpoch] = useState(0);
   const door = useResource((signal) => venue.door(signal), `pq-door:${userId}`);
@@ -66,6 +70,10 @@ export function PqMoneyIn(props: {
   const balance = useResource(
     (signal) => (ready ? money.balances(account.address, signal) : Promise.resolve({ ok: true as const, data: null })),
     `pq-balance:${account.address}:${ready ? 'on' : 'off'}:${epoch}:${moved}`,
+  );
+  const agents = useResource(
+    (signal) => (ready ? reads.agents(account.address.toLowerCase(), signal) : Promise.resolve({ ok: true as const, data: null })),
+    `pq-money-agents:${account.address}:${ready ? 'on' : 'off'}`,
   );
   const arrivals = useResource(
     (signal) => (ready ? money.arrivals(account.address, signal) : Promise.resolve({ ok: true as const, data: null })),
@@ -145,6 +153,13 @@ export function PqMoneyIn(props: {
   const usdc = held?.value.find((b) => b.asset === ASSET || b.asset === `${ASSET}-PERP`) ?? null;
   const credits = arrivals.resource.status === 'ready' ? (arrivals.resource.data?.value ?? []) : [];
   const opening = credits.find((c) => c.accountFee)?.accountFee ?? null;
+  const live = liveTradingKey(userId, account.address.toLowerCase());
+  const listed = agents.resource.status === 'ready' ? (agents.resource.data?.value ?? []) : [];
+  const ends = listed
+    .filter((a) => a.validUntil !== null && (!live || a.address.toLowerCase() === live.address))
+    .map((a) => Date.parse(a.validUntil ?? ''))
+    .filter((ms) => Number.isFinite(ms));
+  const keyEnds = ends.length > 0 ? new Date(Math.max(...ends)) : null;
   const used = limits ? sub(dec(limits.dayLimit) ?? 0n, dec(limits.leftToday) ?? 0n) : null;
   return (
     <div data-pq-money>
@@ -198,8 +213,12 @@ export function PqMoneyIn(props: {
               ),
             },
             {
-              label: t('trading'),
-              value: <Door onPress={onTrading}>{t('tradingOpen')}</Door>,
+              label: t('tradingKeyEnds'),
+              value: keyEnds ? (
+                <span data-pq-key-ends={keyEnds.toISOString()}>{localeDate(keyEnds, { day: 'numeric', month: 'short' })}</span>
+              ) : (
+                t('noTradingKey')
+              ),
             },
           ]}
         />
@@ -212,6 +231,10 @@ export function PqMoneyIn(props: {
             <Key variant="grey" onClick={onWithdraw}>
               <Icon name="withdraw" small />
               {t('withdrawTitle')}
+            </Key>
+            <Key variant="quiet" onClick={onTrading}>
+              <Icon name="trade" small />
+              {t('tradingTitle')}
             </Key>
           </PanelKeys>
         ) : null}

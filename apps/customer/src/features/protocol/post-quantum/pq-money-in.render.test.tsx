@@ -33,6 +33,7 @@ vi.mock('../embedded-wallet/embedded-wallet-api', () => ({
     status: async () => ({ ok: true, data: { provider: 'TEST', wallet: { address: OWNER, providerWalletId: 'w1' } } }),
   }),
 }));
+vi.mock('../../trade', () => ({ venueApi: () => ({ agents: async () => ({ ok: true, data: { value: [] } }) }) }));
 vi.mock('../embedded-wallet/provider-client', () => ({ embeddedWalletClient: () => ({ signTypedData: vi.fn() }) }));
 vi.mock('./post-quantum-api', async (original) => ({
   ...(await original<typeof import('./post-quantum-api')>()),

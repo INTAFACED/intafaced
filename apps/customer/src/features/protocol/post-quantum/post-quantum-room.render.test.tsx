@@ -109,6 +109,7 @@ describe('Post-quantum account (/uc/safe/post-quantum)', () => {
     expect(words('[data-pq-account-fee]')).toBe('TEST 1 USDC');
     expect(words(`[data-pq-departure="${WAITED}"] [data-pq-sent]`)).toBe('TEST 20 USDC');
     expect(words('[data-pq-rule-left]')).toBe('30.00 left');
+    expect(host.querySelector('[data-pq-money] .app-figs')?.textContent).toContain('No trading key yet');
     expect(words(`[data-pq-withdrawal-address="${WAITING}"] button`)).toBe('Cancel this address');
     expect(host.querySelector('[role="dialog"]')).toBeNull();
 
@@ -124,6 +125,8 @@ describe('Post-quantum account (/uc/safe/post-quantum)', () => {
     expect(words('[data-pq-addresses] .app-fail button')).toBe('Try again');
     await press('Withdraw');
     expect(words('[data-pq-withdraw] .app-fail button')).toBe('Try again');
+    await press('HyperEVM side');
+    expect(words('[data-pq-evm] .app-fail button')).toBe('Try again');
 
     const served = window.location.href;
     browser().setURL('http://127.0.0.1:47300/uc/safe/post-quantum');
