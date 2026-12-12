@@ -43,7 +43,7 @@ const failure = fc.record({
   frames: fc.array(frame, { minLength: 1, maxLength: 6 }),
 });
 
-describe('an API error reply carries no server stack (raw-code-shown)', () => {
+describe('an API error reply carries no server stack (raw-code-shown) (#10604)', () => {
   // Catches: a formatter that lets tRPC's `data.stack` through (tRPC adds it whenever NODE_ENV isn't 'production', which
   // the beta and test stacks run), or one that copies the stack or a frame's path into another field; types allow any
   // `data` shape, and the example tests pin only one refused query and one crashed mutation.
