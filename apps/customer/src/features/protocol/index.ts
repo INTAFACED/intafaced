@@ -10,6 +10,8 @@ export {
   venueWithdrawalKey,
   withDomainTypes,
   withdrawalAfter,
+  WITHDRAWAL_FOLLOW_EVERY_MS,
+  WITHDRAWAL_FOLLOW_MS,
   type VenueDepositRoute,
   type VenueWithdrawal,
   type VenueWithdrawalTerms,

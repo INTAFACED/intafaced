@@ -145,6 +145,7 @@ import { createDeathNoticesRouter } from './death-notices-router.js';
 import { listRecoveryEstates, relayDeathNoticeEvents, verifyRecoveryClaim } from './auth/death-notices.js';
 import { relaySelfFreezeEvents } from './auth/self-freeze-events.js';
 import { registerTradingRestrictionRoute } from './auth/trading-restriction-door.js';
+import { registerLiveSignInsRoute } from './auth/live-sign-ins-door.js';
 import { registerSupportAccountFreezeRoutes, relaySupportAccountFreezeEvents } from './auth/support-account-freeze.js';
 import { relayStaffAccountFreezeEvents } from './controls/staff-account-freeze.js';
 import { registerRecoveryClaimVerifyRoute } from './auth/recovery-claim-verify.js';
@@ -1306,6 +1307,13 @@ registerSupportWithdrawalFreezeRoute(app, {
 });
 
 registerSupportAccountFreezeRoutes(app, { sql, internalSecret: env.INTERNAL_SERVICE_SECRET, s2s: doorS2s });
+
+registerLiveSignInsRoute(app, {
+  sql,
+  internalSecret: env.INTERNAL_SERVICE_SECRET,
+  bodyBind: env.INTERNAL_SERVICE_BODY_BIND,
+  s2s: doorS2s,
+});
 
 registerTradingRestrictionRoute(app, {
   sql,

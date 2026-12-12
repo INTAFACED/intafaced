@@ -53,7 +53,6 @@ export { type Draft, draftSchema, type Preview } from './trade-api';
 export type { LiveBook } from './live-book';
 export type { FavoriteControl } from './screen/markets/MarketRow';
 export type { MarketData } from './screen/markets/deps';
-export { BuyCard } from './screen/buy/BuyCard';
 export { NewsWidget } from './news/NewsWidget';
 export { REFUSED_NAME_KEY, TYPE_TAB_KEY } from './screen/desk/tif';
 export { RecurringBuyButton } from './screen/copybots/RecurringBuy';
@@ -70,7 +69,7 @@ export {
   venueRowsOf,
 } from './screen/chart/candles';
 export { deskCopy } from './screen/desk/copy';
-export { byNewest, FillsTable as DeskFillsTable, LoadState, OrdersTable as DeskOrdersTable, precisionOf } from './screen/desk/OrderTables';
+export { FillsTable as DeskFillsTable, LoadState, OrdersTable as DeskOrdersTable, precisionOf } from './screen/desk/OrderTables';
 export { forgetReviewId, reviewIdFor } from './screen/desk/review-id';
 export { futuresRefusal } from './screen/futures/refusals';
 export { legendValues, planUpdate, priceFormat, stepOf, toBar, toLinePoint, toSeconds } from './screen/chart/chart-data';

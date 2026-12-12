@@ -73,7 +73,7 @@ export function ApiKeysCallLog({ keys }: { keys: readonly ApiKeyRecord[] }) {
     `api-keys-calls:${userId}:${limit}:${keys.map((key) => key.id).join(',')}`,
   );
   const when = useMemo(
-    () => dateTimeFormatter({ timeStyle: 'medium', dateStyle: 'short', timeZone: 'UTC' }, requestedLocale),
+    () => dateTimeFormatter({ timeStyle: 'medium', dateStyle: 'medium', timeZone: 'UTC' }, requestedLocale),
     [requestedLocale],
   );
   return (
