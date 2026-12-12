@@ -34,6 +34,7 @@ export { isFactoryUnset, toWei, utcTime } from './wallet/wallet-text';
 export { ConnectedUntil, YourWallet, type ConnectedWallet } from './embedded-wallet/YourWallet';
 export { EmbeddedWalletAnnouncer } from './embedded-wallet/EmbeddedWalletAnnouncer';
 export { useEmbeddedWalletAddress } from './embedded-wallet/use-embedded-wallet-address';
+export { useOwnerReader, type OwnerReader } from './embedded-wallet/use-owner-chain-read';
 export { EMBEDDED_WALLET_RDNS } from './embedded-wallet/embedded-provider';
 export { answerSessionKeyAsks, heldKey, type HeldKey, type KeyChannel } from './embedded-wallet/session-key-channel';
 export {

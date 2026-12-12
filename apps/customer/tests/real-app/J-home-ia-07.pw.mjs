@@ -110,13 +110,16 @@ test(`${J} #2 picks the business membership: mode becomes Business, search shows
     .filter({ hasText: `${businessName} · Business` })
     .click();
   await expect(page).toHaveURL((url) => url.pathname === '/pay/merchant');
-  await expect(page.locator('#main')).toBeVisible();
-  // The mode is Business: the chip names it, the menu marks it, and search offers business rooms.
+  // The room itself opened: its own heading and its own navigation.
+  const room = page.locator('#main');
+  await expect(room.getByRole('heading', { level: 1, name: 'Business overview', exact: true })).toBeVisible();
+  await expect(room.getByRole('navigation', { name: 'Business navigation', exact: true })).toBeVisible();
+  // The mode is Business: search offers business rooms, and the account menu names it and marks it.
   await page.goto('/home');
-  await expect(page.getByText(`Business: ${businessName}`)).toBeVisible();
   const business = await search(page, 'payouts');
   await expect(business.getByRole('option', { name: /Payouts/ }).first()).toBeVisible();
   const again = await openMenu(page);
+  await expect(again.getByTestId('account-summary')).toContainText(`Business: ${businessName}`);
   await expect(again.getByTestId('profile-business')).toHaveAttribute('aria-pressed', 'true');
   await expect(again.getByTestId('profile-personal')).toHaveAttribute('aria-pressed', 'false');
 });
@@ -130,9 +133,8 @@ test(`${J} #3 has the membership removed by an owner, then reloads: the app fall
 
   await bankWrite(owner, 'business.removeMember', { accountId, userId: personId, requestId: uuidOf(`${J}:remove:${RUN}`) });
   // A fresh load of Home reads the memberships again.
-  await page.goto('/home');
-  await expect(page.getByText(`Business: ${businessName}`)).toHaveCount(0);
   menu = await openMenu(page);
+  await expect(menu.getByTestId('account-summary')).not.toContainText('Business:');
   await expect(menu.getByTestId('profile-gone')).toHaveText('That business is not one of your accounts, so Personal is shown.');
   await expect(menu.getByTestId('profile-personal')).toHaveAttribute('aria-pressed', 'true');
   await expect(menu.getByTestId('profile-business')).toHaveCount(0);

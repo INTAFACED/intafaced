@@ -5,7 +5,7 @@ import type { ValuationPrices } from '@intafaced/contracts/valuation-prices';
 import { useApi, useSession } from '../../session';
 import { createProtocolApi } from '../../protocol';
 import { nativeCurrency } from '../../protocol';
-import { useWallet } from '../../protocol';
+import { useOwnerReader } from '../../protocol';
 import { usePolled } from '../../protocol';
 import { useResource } from '../../../shared/resource';
 import { useVenueApi } from '../../trade';
@@ -20,15 +20,15 @@ export const READ_EVERY_MS = 3_000;
 export const VALUATION_REFRESH_MS = READ_EVERY_MS * 10;
 
 function useWalletRead(owner: string, chainId: number) {
-  const wallet = useWallet();
+  const reader = useOwnerReader(owner, chainId);
   const transport = useApi();
   const protocol = useMemo(() => createProtocolApi(transport), [transport]);
   const pairs = useResource((signal) => protocol.ammPairs(signal), 'assets:pairs');
   const tokens = useMemo(() => walletTokens(nativeCurrency(chainId), pairs.resource), [pairs.resource, chainId]);
-  const node: NodeRead = (method, params) => wallet.read(method, params);
-  const key = `${owner}:${chainId}:${tokens === null ? 'tokens-loading' : tokens.map((token) => token.symbol).join(',')}`;
+  const node: NodeRead | null = reader ? (method, params) => reader.read(method, params) : null;
+  const key = `${owner}:${chainId}:${reader?.via ?? 'reader-loading'}:${tokens === null ? 'tokens-loading' : tokens.map((token) => token.symbol).join(',')}`;
   return usePolled<WalletRead>(
-    async () => (tokens === null ? null : { ok: true as const, data: await readWallet(node, chainId, owner, tokens) }),
+    async () => (tokens === null || node === null ? null : { ok: true as const, data: await readWallet(node, chainId, owner, tokens) }),
     key,
     READ_EVERY_MS,
   );

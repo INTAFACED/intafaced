@@ -3,6 +3,7 @@ import { test, expect } from './journey.mjs';
 import { signIn, signUp } from './desk.mjs';
 import { expectServiceOff } from './service-off.mjs';
 import { ORIGIN, tool } from './stack.mjs';
+import { search } from './header-search.mjs';
 
 // J-home-ia-08, in the running app (docs/roadmap/journeys.json): I move between the Exchange and the Web3 shell. Tests titled
 // "J-home-ia-08 #<n>" prove a whole step.
@@ -39,46 +40,42 @@ async function expectWeb3(page) {
   await expect(switcher(page).getByRole('link', { name: 'Web3' })).toHaveAttribute('aria-current', 'page');
 }
 
+/** The app's frame: the app system's bars, none of the Web3 frame's, and no switch to Web3 in them (the beta blueprint's spine). */
 async function expectExchange(page) {
   await expect(page.getByRole('navigation', { name: 'Main navigation' })).toBeVisible();
   await expect(page.locator('[data-shell="web3"]')).toHaveCount(0);
-  await expect(switcher(page).getByRole('link', { name: 'Exchange' })).toHaveAttribute('aria-current', 'page');
+  await expect(switcher(page)).toHaveCount(0);
 }
 
-test(`${J} #1 the Exchange and Web3 switch opens /dex, then the last Web3 room, in a different top bar and navigation`, async ({
-  browser,
-}) => {
+/** Opens a Web3 room from the header search: its row, by its name. */
+async function openFromSearch(page, name, path) {
+  const panel = await search(page, name);
+  await panel
+    .getByRole('option')
+    .filter({ has: page.getByText(name, { exact: true }) })
+    .first()
+    .click();
+  await expect(page).toHaveURL(new RegExp(`${path}$`));
+}
+
+test(`${J} #1 /dex, opened from the header search, opens in a different top bar, bottom bar and navigation`, async ({ browser }) => {
   const page = await device(browser);
   await expectExchange(page);
-  await switcher(page).getByRole('link', { name: 'Web3' }).click();
-  await expect(page).toHaveURL(/\/dex$/);
+  await openFromSearch(page, 'DEX', '/dex');
   await expectWeb3(page);
   await page.getByRole('navigation', { name: 'Web3 navigation' }).getByRole('link', { name: 'Pools' }).click();
   await expect(page).toHaveURL(/\/dex\/pools$/);
-  await switcher(page).getByRole('link', { name: 'Exchange' }).click();
-  await expectExchange(page);
-  await switcher(page).getByRole('link', { name: 'Web3' }).click();
-  await expect(page).toHaveURL(/\/dex\/pools$/);
-  await expectWeb3(page);
 
-  // Narrower than 1280 px the signed-in bar has no room for the switch, so the account menu carries it.
-  await page.setViewportSize({ width: 1100, height: 900 });
-  await page.goto('/money');
-  await expect(switcher(page)).toHaveCount(0);
-  await page.getByRole('button', { name: 'Account menu' }).click();
-  await switcher(page).getByRole('link', { name: 'Web3' }).click();
-  await expect(page).toHaveURL(/\/dex\/pools$/);
-
-  // On a phone the bottom bar differs too: Web3 has its own sections, never the Exchange's doors, and back again.
+  // On a phone the bottom bar differs too: Web3 has its own sections, never the app's tabs, and back again.
   await page.setViewportSize({ width: 390, height: 844 });
   const web3Bar = page.getByRole('navigation', { name: 'Web3 sections on phone' });
-  const exchangeBar = page.getByRole('navigation', { name: 'Customer doors on phone' });
+  const appBar = page.getByRole('navigation', { name: 'Main', exact: true });
   await expect(web3Bar).toBeVisible();
   await expect.poll(async () => await web3Bar.getByRole('link').allInnerTexts()).toEqual(['Swap', 'Pools', 'Wallet', 'Explorer', 'All']);
   await expect(web3Bar.getByRole('link', { name: 'Pools' })).toHaveAttribute('aria-current', 'page');
-  await expect(exchangeBar).toHaveCount(0);
+  await expect(appBar).toHaveCount(0);
   await page.goto('/money');
-  await expect(exchangeBar).toBeVisible();
+  await expect(appBar).toBeVisible();
   await expect(web3Bar).toHaveCount(0);
   await page.context().close();
 });
@@ -185,18 +182,34 @@ test(`${J} #3 a blocked action names its blocker: an outside one is the shared s
   await page.context().close();
 });
 
-test(`${J} #4 switching back returns the last Exchange room; a device with no history gets the defaults`, async ({ browser }) => {
+test(`${J} #4 switching back returns the last Exchange room; a device with no history gets the defaults`, async ({
+  browser,
+  stepPicture,
+}) => {
   const page = await device(browser);
   await page.goto('/money');
   await expectExchange(page);
-  await switcher(page).getByRole('link', { name: 'Web3' }).click();
-  await expect(page).toHaveURL(/\/dex$/);
+  await openFromSearch(page, 'DEX', '/dex');
   await switcher(page).getByRole('link', { name: 'Exchange' }).click();
   await expect(page).toHaveURL(/\/money$/);
   await expectExchange(page);
   await page.context().close();
 
-  // A device with no history (here signed out, so nothing was opened before): Exchange opens the start page.
+  // Signed in on a device that remembers no room (the two kept addresses are cleared, as on a first visit): Exchange
+  // opens the start page, which for a signed-in person is Home, not the room another device left.
+  const first = await device(browser);
+  await first.goto('/chain');
+  await expectWeb3(first);
+  await first.evaluate(() => ['if.shell.exchange', 'if.shell.web3'].forEach((key) => localStorage.removeItem(key)));
+  await first.reload();
+  await expectWeb3(first);
+  await expect(switcher(first).getByRole('link', { name: 'Exchange', exact: true })).toHaveAttribute('href', '/');
+  await switcher(first).getByRole('link', { name: 'Exchange', exact: true }).click();
+  await expect(first).toHaveURL(/\/home$/);
+  await expectExchange(first);
+  await first.context().close();
+
+  // Signed out, with nothing opened before: Exchange opens the start page too, which is the public desk.
   const context = await browser.newContext({ baseURL: ORIGIN, viewport: { width: 1440, height: 900 } });
   const fresh = await context.newPage();
   await fresh.goto('/chain');
@@ -204,18 +217,19 @@ test(`${J} #4 switching back returns the last Exchange room; a device with no hi
   await expect(switcher(fresh).getByRole('link', { name: 'Exchange' })).toHaveAttribute('href', '/');
   await switcher(fresh).getByRole('link', { name: 'Exchange' }).click();
   await expect(fresh).toHaveURL(/\/trade\/futures$/);
+  await stepPicture(fresh);
   await context.close();
 
-  // Signed out on a phone there is no account menu, so the Exchange bar keeps the switch itself.
   const phone = await browser.newContext({ baseURL: ORIGIN, viewport: { width: 390, height: 844 } });
   const visitor = await phone.newPage();
-  await visitor.goto('/trade');
-  await expect(switcher(visitor).getByRole('link', { name: 'Exchange' })).toHaveAttribute('aria-current', 'page');
-  await switcher(visitor).getByRole('link', { name: 'Web3' }).click();
-  await expect(visitor).toHaveURL(/\/dex$/);
+  await visitor.goto('/dex');
+  // A phone draws the Web3 rooms as its bottom tabs, so the laptop's row of them is not looked for here.
   await expect(visitor.locator('[data-shell="web3"]')).toBeVisible();
   await expect(switcher(visitor).getByRole('link', { name: 'Web3' })).toHaveAttribute('aria-current', 'page');
-  expect(await visitor.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+  expect(
+    await visitor.evaluate(() => document.documentElement.scrollWidth),
+    'a signed-out phone visitor on /dex scrolls no wider than 390',
+  ).toBeLessThanOrEqual(390);
   await phone.close();
 });
 

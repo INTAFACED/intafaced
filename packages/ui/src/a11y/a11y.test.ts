@@ -47,6 +47,13 @@ describe('focus not obscured', () => {
     expect(OBSCURED_BOTTOM_VAR).toBe('--a11y-obscured-bottom');
   });
 
+  // Catches: a bar hidden at this width (display: none, an empty box at top 0) counted as covering the whole bottom,
+  // which scrolls a focused phone desk control under the head; types and lint cannot see layout, and the other
+  // obscuredInsets cases only draw bars that are shown.
+  it('counts nothing for a fixed bar not drawn at this width, whose empty box reads its top as 0', () => {
+    expect(obscuredInsets([{ edge: 'bottom', height: 0, reach: 900 }])).toEqual({ top: 0, bottom: 0 });
+  });
+
   it('scrolls a focused control clear of the bar that covers it, and leaves a clear one alone', () => {
     expect(focusScroll({ top: 684, bottom: 700 }, { topEdge: 48, bottomEdge: 686 })).toBe(22);
     expect(focusScroll({ top: 300, bottom: 320 }, { topEdge: 48, bottomEdge: 686 })).toBe(0);

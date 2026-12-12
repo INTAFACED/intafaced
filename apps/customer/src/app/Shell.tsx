@@ -1,15 +1,28 @@
 import { useState, type ReactNode } from 'react';
-import { HideBalancesProvider, ToastProvider, TooltipProvider } from '@intafaced/ui/lit';
+import { BrandBar, HideBalancesProvider, ToastProvider, TooltipProvider } from '@intafaced/ui/lit';
+import { Shell as AppShell } from '@intafaced/ui/app';
+import '@intafaced/ui/app/app.css';
+import '@intafaced/ui/app/parts.css';
 import { useSession } from '../features/session/session';
 import { usePreferences } from '../shared/preferences';
+import { useBarSlots } from '../shared/bar-slots';
+import { useBannerOffset } from '../shared/banner-offset';
+import { useMediaQuery } from '../shared/outside';
 import type { Door } from './navigation';
+import { safeReturnTo } from './navigation';
 import { shellCopy } from './shell-copy';
-import { MobileTabs, TopBar } from './TopBar';
+import { AccountButton, TopBar } from './TopBar';
+import { TopSearch } from './TopSearch';
 import { isMerchantArea } from '../features/pay/portal/chrome/model';
 import { SessionNotice } from './SessionNotice';
 import { Button } from '../shared/ui';
 import { currentReturnLocation, navigate } from './location';
 import { AlertPopups } from '../features/notifications/screen/AlertPopups';
+import { BellPopover } from '../features/notifications/screen/BellPopover';
+import { DESK_PATH } from './way-in';
+import { APP_LINKS, appTab } from './app-links';
+
+const PARENT_BACK = { home: 'Back to Home', money: 'Back to Money', account: 'Back to Account' } as const;
 
 function drawsDeskTiles(path: string): boolean {
   const pathname = path.split(/[?#]/)[0] ?? path;
@@ -32,32 +45,87 @@ export function useSignOut() {
 
 export function Shell({ door, path, children }: { door?: Door; path: string; children: ReactNode }) {
   const { t } = shellCopy.useCopy();
-  const { language, hideBalances } = usePreferences();
+  const { hideBalances } = usePreferences();
+  const { session, restoring } = useSession();
   const { logoutNote, signOut, retrySignOut } = useSignOut();
+  const slots = useBarSlots();
+  const wide = useMediaQuery('(min-width: 1024px)');
+  useBannerOffset();
+  const merchant = isMerchantArea(path);
+  const tab = appTab(door, path);
+  const parent = tab === 'money' ? 'money' : tab === 'account' ? 'account' : 'home';
+  const root = Object.values(APP_LINKS).includes(path.split(/[?#]/)[0] ?? path);
+  const back = root ? undefined : { href: APP_LINKS[parent], label: t(PARENT_BACK[parent]) };
+  const body = (
+    <>
+      {logoutNote === 'not-confirmed' && (
+        <p className="tb-note" role="status">
+          {t('Not signed out yet. Reloading would sign you back in.')}{' '}
+          <Button variant="secondary" onClick={retrySignOut}>
+            {t('Retry')}
+          </Button>
+        </p>
+      )}
+      <SessionNotice />
+      {children}
+    </>
+  );
+  const signIn = `/login?redirect=${encodeURIComponent(safeReturnTo(currentReturnLocation()))}`;
+  const guest = session || restoring ? undefined : { desk: DESK_PATH, signIn, signUp: '/register' };
   return (
     <HideBalancesProvider hidden={hideBalances}>
       <TooltipProvider>
         <ToastProvider closeLabel={t('Dismiss')}>
           <AlertPopups />
-          <div className={isMerchantArea(path) ? 'if-app pfo-app' : 'if-app'}>
-            <a href="#main" className="skip-link">
-              {t('Skip to content')}
-            </a>
-            <TopBar door={door} path={path} onSignOut={signOut} />
-            <main id="main" tabIndex={-1} data-panels={drawsDeskTiles(path) ? 'tiles' : undefined}>
-              {logoutNote === 'not-confirmed' && (
-                <p className="tb-note" role="status">
-                  {t('Not signed out yet. Reloading would sign you back in.')}{' '}
-                  <Button variant="secondary" onClick={retrySignOut}>
-                    {t('Retry')}
-                  </Button>
-                </p>
-              )}
-              <SessionNotice />
-              {children}
-            </main>
-            {!isMerchantArea(path) && <MobileTabs door={door} language={language} />}
-          </div>
+          {merchant ? (
+            <div className="if-app pfo-app">
+              <a href="#main" className="skip-link">
+                {t('Skip to content')}
+              </a>
+              <TopBar door={door} path={path} onSignOut={signOut} />
+              <main id="main" tabIndex={-1}>
+                {body}
+              </main>
+            </div>
+          ) : (
+            <div className="if-app">
+              <a href="#main" className="skip-link">
+                {t('Skip to content')}
+              </a>
+              <AppShell
+                tab={slots ? 'trade' : tab}
+                back={back}
+                brand={
+                  <a className="tb-brand" href={guest ? guest.desk : APP_LINKS.home} aria-label={guest ? 'INTAFACED' : t('Go to Home')}>
+                    <BrandBar />
+                  </a>
+                }
+                links={APP_LINKS}
+                bare={Boolean(slots)}
+                host
+                testBar={false}
+                search={wide ? <TopSearch words={t('Search markets and screens')} /> : null}
+                phoneSearch={wide ? null : <TopSearch words={t('Search')} />}
+                bell={session && wide ? <BellPopover path={path} /> : null}
+                phoneBell={session && !wide ? <BellPopover path={path} /> : null}
+                account={session && wide ? <AccountButton avatar onSignOut={signOut} /> : null}
+                phoneAccount={session && !wide ? <AccountButton avatar onSignOut={signOut} /> : null}
+                guest={guest}
+                labels={{
+                  nav: t('Main navigation'),
+                  tabs: t('Main'),
+                  signIn: t('Sign in'),
+                  signUp: t('Sign up'),
+                  desk: t('Open the desk'),
+                }}
+              >
+                <div className="app-room" data-panels={drawsDeskTiles(path) ? 'tiles' : undefined}>
+                  {slots && <TopBar door={door} path={path} onSignOut={signOut} />}
+                  {body}
+                </div>
+              </AppShell>
+            </div>
+          )}
         </ToastProvider>
       </TooltipProvider>
     </HideBalancesProvider>

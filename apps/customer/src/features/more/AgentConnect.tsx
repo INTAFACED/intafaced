@@ -38,6 +38,7 @@ import {
 import { agentConnectCopy as copy } from './agent-connect-copy';
 import { STEP_KEY, refusalText, type Words } from './agent-connect-shared';
 import { AccountControls, Connections } from './AgentAccountControls';
+import { carriedAccount, carryAccount } from './agents-room/carried';
 
 type Ready =
   | { off: true }
@@ -234,7 +235,8 @@ function CreateAccount({ terms, reload }: { terms: AgentTerms; reload: () => voi
   const { t } = copy.useCopy();
   const { api } = useSession();
   const wallet = useWallet();
-  const [formOpen, setFormOpen] = useState(false);
+  const [carried] = useState(carriedAccount);
+  const [formOpen, setFormOpen] = useState(carried !== null);
   const [ask, setAsk] = useState<CreateAsk | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [message, setMessage] = useState<{ text: string; failed: boolean } | null>(null);
@@ -262,6 +264,7 @@ function CreateAccount({ terms, reload }: { terms: AgentTerms; reload: () => voi
     if (!alive.current) return;
     if (!made.ok && made.code === STEP_UP_REQUIRED) return setAsk(next);
     if (!made.ok) return setMessage({ text: refusalText(t, made), failed: true });
+    carryAccount(null);
     setFormOpen(false);
     try {
       await signAll(made.data);
@@ -314,6 +317,7 @@ function CreateAccount({ terms, reload }: { terms: AgentTerms; reload: () => voi
         return;
       }
       setAsk(null);
+      carryAccount(null);
       setFormOpen(false);
       await signAll(made.data);
     } finally {
@@ -337,8 +341,22 @@ function CreateAccount({ terms, reload }: { terms: AgentTerms; reload: () => voi
         <form className="lt-stack" noValidate onSubmit={(event) => void start(event)}>
           <p className="lt-muted">{t('createIntro')}</p>
           <PermissionReach permission={terms.agentPermission ?? null} />
-          <Field label={t('cap', { asset })} hint={t('capHint')} name="cap" inputMode="decimal" autoComplete="off" />
-          <Field label={t('fund', { asset })} hint={t('fundHint')} name="fund" inputMode="decimal" autoComplete="off" />
+          <Field
+            label={t('cap', { asset })}
+            hint={t('capHint')}
+            name="cap"
+            inputMode="decimal"
+            autoComplete="off"
+            defaultValue={carried?.cap}
+          />
+          <Field
+            label={t('fund', { asset })}
+            hint={t('fundHint')}
+            name="fund"
+            inputMode="decimal"
+            autoComplete="off"
+            defaultValue={carried?.fund}
+          />
           {!owner && (
             <p className="lt-muted">
               {t('walletNeeded')}{' '}
@@ -351,7 +369,14 @@ function CreateAccount({ terms, reload }: { terms: AgentTerms; reload: () => voi
             <Button tone="primary" type="submit" disabled={busy !== null}>
               {t('create')}
             </Button>
-            <Button tone="secondary" disabled={busy !== null} onClick={() => setFormOpen(false)}>
+            <Button
+              tone="secondary"
+              disabled={busy !== null}
+              onClick={() => {
+                carryAccount(null);
+                setFormOpen(false);
+              }}
+            >
               {t('cancel')}
             </Button>
           </div>

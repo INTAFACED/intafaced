@@ -2,7 +2,7 @@ export { renderAppCss, APP_SCOPE } from './tokens.js';
 export { scaled, grouped, amountText, typeKey, type PadKey } from './amount.js';
 export { walk } from './walk.js';
 export { Icon, type IconName } from './components/icon.js';
-export { Shell, TestBar, Palette, type AppTab, type ShellLinks, type PaletteItem } from './components/shell.js';
+export { Shell, TabBar, TestBar, Palette, type AppTab, type ShellLinks, type PaletteItem, type GuestLinks } from './components/shell.js';
 export { Panel } from './components/panel.js';
 export { Row, Rows, Sparkline, type Trend } from './components/row.js';
 export { Key, type KeyProps } from './components/key.js';
@@ -21,7 +21,7 @@ export { AppScope } from './components/scope.js';
 export { Grid, Col, PageHead, Lede, OnlyOn, type Span } from './components/layout.js';
 export { Note, Fail, Skel, Banner, EmptyPreview } from './components/note.js';
 export { PFoot, PanelKeys, PLine, PanelLink, PFig, What, SheetFootEnd, Tags, CanDo } from './components/panel-parts.js';
-export { Field, Fields, FIELD_INPUT, TextField, TextAreaField, ChooseField, FileField } from './components/field.js';
+export { Field, Fields, FIELD_INPUT, TextField, TextAreaField, UnitField, ChooseField, FileField } from './components/field.js';
 export { Switch, Tick, TickRow, Choice, Mark, Seg } from './components/controls.js';
 export {
   Pick,

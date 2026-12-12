@@ -33,7 +33,7 @@ for (const phone of PHONES) {
       await connectDemoWallet(page, { signedIn: true });
       await page.waitForFunction((loading) => !document.querySelector(loading), LOADING, { timeout: 10_000 }).catch(() => {});
 
-      const dock = page.getByRole('navigation', { name: 'Customer doors on phone', exact: true });
+      const dock = page.getByRole('navigation', { name: 'Main', exact: true });
       await expect(dock).toBeVisible();
       const opener = page.getByRole('banner').getByRole('button', { name: key, exact: true });
       await opener.click();
