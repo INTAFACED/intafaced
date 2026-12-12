@@ -4,9 +4,6 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { VenueUp } from '../../venue-api';
 
-// /trade/buy on a venue stack (the beta, issue #15266): the drawn Trade sheet over the person's own trading account, not
-// a list of links to the spot desk. A buy is one venue conversion from USDC: priced, reviewed with its price protection,
-// then accepted; a refusal at any step says so in the sheet and nothing else happens.
 const OWNER = '0x1111111111111111111111111111111111111111';
 const world = vi.hoisted(() => ({
   balances: [] as Array<{ asset: string; free: string; locked: string; total: string }>,

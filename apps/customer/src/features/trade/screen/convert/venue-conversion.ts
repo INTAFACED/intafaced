@@ -37,11 +37,6 @@ export function useConvertApi() {
   return useMemo(() => venueConvertApi(api), [api]);
 }
 
-/**
- * One venue conversion: its price, the signed accept, and an answer that never came. The Convert sheet and the
- * Buy sheet both run their instant conversions through it, so a crash between the signature and the venue's
- * answer leaves the same kept note (`venue-convert-unconfirmed:<owner>`) on either screen.
- */
 export function useVenueConversion(owner: string) {
   const { t } = venueConvertCopy.useCopy();
   const v = venueCopy.useCopy().t;

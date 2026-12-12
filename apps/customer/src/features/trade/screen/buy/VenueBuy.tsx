@@ -42,11 +42,6 @@ import { AssetPicker } from './AssetPicker';
 import { ACTIVITY_HREF } from './BuyCard';
 import { buyCopy } from './copy';
 
-/**
- * /trade/buy on a venue stack (the beta): the drawn Trade sheet (families/money.md, "Trade sheet") over the person's own
- * trading account. Buy and Sell are one conversion each on the venue between USDC and the coin, run through the same
- * quote, signed accept and lost-answer note as Convert (useVenueConversion); we hold none of it.
- */
 type Side = 'buy' | 'sell';
 const PAY = 'USDC';
 const POLL_MS = 5_000;
@@ -58,8 +53,7 @@ const units = (v: string): bigint | null => {
     return null;
   }
 };
-/** a decimal string cut (never rounded up) to `places`: what Half and Max may offer */
-export function cutTo(value: string, places: number): string {
+function cutTo(value: string, places: number): string {
   const [whole = '0', fraction = ''] = value.split('.');
   const kept = fraction.slice(0, places).replace(/0+$/, '');
   return kept ? `${whole}.${kept}` : whole;
@@ -381,7 +375,7 @@ function VenueSheet({
         <SheetFootEnd
           what={
             <What
-              label={buying ? t('Add to buy', { asset: PAY }) : t('Nothing to sell yet')}
+              label={buying ? t('Add to buy', { asset: PAY }) : t('Nothing to sell', { coin: pair.base })}
               value={buying ? t('From your wallet') : t('Buy {coin} first', { coin: pair.base })}
             />
           }
@@ -438,7 +432,8 @@ function VenueSheet({
 }
 
 function TestTag({ test }: { test: boolean }) {
-  return test ? <Tag test>TEST</Tag> : null;
+  const { t } = buyCopy.useCopy();
+  return test ? <Tag test>{t('TEST')}</Tag> : null;
 }
 
 function CoinPrice({ symbol, quote }: { symbol: string; quote: string }) {
@@ -735,7 +730,12 @@ function VenueLists({ owner, status, pairs }: { owner: string; status: VenueUp; 
           )}
         </div>
       </Panel>
-      <Panel title={t('Trading account')} count={PAY} action={status.test ? <Tag test>TEST</Tag> : undefined} label={t('Trading account')}>
+      <Panel
+        title={t('Trading account')}
+        count={PAY}
+        action={status.test ? <Tag test>{t('TEST')}</Tag> : undefined}
+        label={t('Trading account')}
+      >
         {held === null ? (
           balances.failure ? (
             failed(balances)

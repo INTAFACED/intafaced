@@ -11,19 +11,8 @@ import { draftId, type VenueOrder, type VenueUp } from '../../venue-api';
 import type { CashOffer, Conversion, ConvertPair, ConvertQuote } from '../../venue-convert-api';
 import type { VenueMode } from '../../use-venue-mode';
 import { VenueReconnecting } from '../../venue-loading';
-import {
-  BalancesPanel,
-  TestMark,
-  VenueFrame,
-  DeskSigningContext,
-  WalletBar,
-  useDeskSigning,
-  useOwner,
-  useVenueAccount,
-  useVenueApi,
-} from '../../venue/VenueKit';
+import { BalancesPanel, TestMark, VenueFrame, DeskSigningContext, WalletBar, useDeskSigning, useOwner } from '../../venue/VenueKit';
 import { VenueSessionPanel, useDeskSession } from '../../venue/VenueSession';
-import { venueCopy } from '../../venue/venue-copy';
 import { useExitSigner } from '../futures/VenueProtect';
 import { DepositDialog } from '../desk/VenueAccountPanel';
 import { convertCopy } from './copy';
