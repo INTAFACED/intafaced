@@ -707,8 +707,12 @@
   font-weight: var(--app-w-strong);
   color: var(--app-text-1);
 }
+.app-wordtable--pair .app-table th:first-child {
+  inline-size: 27%;
+}
 .app-wordtable--pair .app-table :is(th, td) {
   min-inline-size: 0;
+  white-space: normal;
   overflow-wrap: anywhere;
 }
 .app-wordtable--pair .app-table tbody tr:hover {
@@ -747,6 +751,15 @@ dialog.app-sheet .app-sheet__body > p {
 }
 
 @media (max-width: 1023.98px) {
+  dialog.app-agentsheet {
+    inline-size: 100%;
+  }
+  .app-agentsheet .app-sheet__foot .app-key {
+    block-size: auto;
+    min-block-size: var(--app-key-h);
+    padding: var(--app-sp-1) var(--app-sp-2);
+    white-space: normal;
+  }
   .app-panel.app-agenthero {
     background: transparent;
     box-shadow: none;

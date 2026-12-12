@@ -122,12 +122,187 @@
 </ul>
 </section>
 <p class="lt-muted">The most it can lose is what you move into its account. INTAFACED holds none of it.</p>
+<p class="lt-muted" data-testid="agent-connect__ceiling">Any agent account’s cap can be at most 1000 USDC.</p>
 </section>
-<div data-testid="failure" class="lt-refusal" role="status">
-<h3 class="lt-refusal-title">Can’t connect right now</h3>
-<p class="lt-refusal-body">No services run in the look gate.</p>
-<button type="button" class="lit-button" data-slot="button" data-variant="secondary" data-tone="secondary" data-size="md">Try again</button>
+<section class="lt-stack" data-testid="agent-connect__accounts">
+<h2 class="lt-heading">Your agent accounts</h2>
+<div role="region" aria-label="Your agent accounts" tabindex="0">
+<table class="lt-table">
+<thead>
+<tr>
+<th scope="col">Account</th>
+<th scope="col">Status</th>
+<th scope="col">Balance (as the venue reports it)</th>
+<th scope="col">Cap</th>
+<th scope="col">Caps on its orders</th>
+</tr>
+</thead>
+<tbody>
+<tr data-account="test-agent-account-1">
+<td>
+<bdi lang="und">Agent account 1</bdi> <span class="lit-tag" data-tone="neutral">TEST</span>
+</td>
+<td data-testid="agent-connect__status">Open</td>
+<td data-testid="agent-connect__balance">168.42 USDC</td>
+<td data-testid="agent-connect__cap">200 USDC</td>
+<td data-testid="agent-connect__limits">
+<ul>
+<li>Per-order size cap: not set</li>
+<li>Leverage cap: not set</li>
+<li>Daily-loss cap: not set</li>
+</ul>
+</td>
+</tr>
+</tbody>
+</table>
 </div>
+<section class="lt-stack" data-testid="agent-connect__manage" data-account="test-agent-account-1" aria-labelledby="agent-connect-manage-test-agent-account-1">
+<h3 id="agent-connect-manage-test-agent-account-1">Manage <bdi lang="und">Agent account 1</bdi>
+</h3>
+<p class="lt-muted" data-testid="agent-connect__room">Room left under the cap of 200 USDC: 50 USDC.</p>
+<form class="lt-stack" novalidate="" data-testid="agent-connect__fund">
+<div class="lit-field-control">
+<label for="_r_3_">Move in (USDC)</label>
+<input inputmode="decimal" autocomplete="off" id="_r_3_" aria-describedby="_r_3_-hint" data-slot="input" name="amount">
+<span id="_r_3_-hint" data-part="hint">From your main venue account, up to the room left under the cap. Your wallet signs it.</span>
+</div>
+<div class="lt-actions">
+<button type="submit" class="lit-button" data-slot="button" data-variant="secondary" data-tone="secondary" data-size="md">Move in</button>
+</div>
+</form>
+<form class="lt-stack" novalidate="" data-testid="agent-connect__withdraw">
+<div class="lit-field-control">
+<label for="_r_4_">Move back (USDC)</label>
+<input inputmode="decimal" autocomplete="off" id="_r_4_" aria-describedby="_r_4_-hint" data-slot="input" name="amount">
+<span id="_r_4_-hint" data-part="hint">To your main venue account. Your wallet signs it; your assistant cannot.</span>
+</div>
+<div class="lt-actions">
+<button type="submit" class="lit-button" data-slot="button" data-variant="secondary" data-tone="secondary" data-size="md">Move back</button>
+</div>
+</form>
+<form class="lt-stack" novalidate="" data-testid="agent-connect__change-cap">
+<div class="lit-field-control">
+<label for="_r_5_">Change the funding cap to (USDC)</label>
+<input inputmode="decimal" autocomplete="off" id="_r_5_" aria-describedby="_r_5_-hint" data-slot="input" name="cap">
+<span id="_r_5_-hint" data-part="hint">At most the ceiling for agent accounts.</span>
+</div>
+<div class="lt-actions">
+<button type="submit" class="lit-button" data-slot="button" data-variant="secondary" data-tone="secondary" data-size="md">Change cap</button>
+</div>
+</form>
+<form class="lt-stack" novalidate="" data-testid="agent-connect__set-limits">
+<p class="lt-muted">Caps on your assistant’s orders. One left empty stays as it is.</p>
+<div class="lit-field-control">
+<label for="_r_6_">Per-order size cap (USDC)</label>
+<input inputmode="decimal" autocomplete="off" id="_r_6_" data-slot="input" name="maxOrderNotional">
+</div>
+<div class="lit-field-control">
+<label for="_r_7_">Leverage cap (times)</label>
+<input inputmode="numeric" autocomplete="off" id="_r_7_" data-slot="input" name="maxLeverage">
+</div>
+<div class="lit-field-control">
+<label for="_r_8_">Daily-loss cap (USDC)</label>
+<input inputmode="decimal" autocomplete="off" id="_r_8_" data-slot="input" name="maxDailyLoss">
+</div>
+<div class="lt-actions">
+<button type="submit" class="lit-button" data-slot="button" data-variant="secondary" data-tone="secondary" data-size="md">Save caps</button>
+</div>
+</form>
+<div class="lt-actions">
+<button type="button" class="lit-button" data-slot="button" data-variant="secondary" data-tone="secondary" data-size="md">Close agent account</button>
+</div>
+</section>
+<section class="lt-stack" data-testid="agent-connect__create" aria-labelledby="agent-connect-create">
+<h3 id="agent-connect-create">Create agent account</h3>
+<section class="lt-stack" aria-label="Your wallet" data-testid="venue-wallet">
+<h2>Your wallet</h2>
+<p class="lt-hint">
+<span class="app-label">No wallet found in this browser. Open a wallet that supports browser connections, then reload.</span>
+</p>
+<a class="lt-link" href="/wallet/embedded" data-testid="venue-wallet-make">Make your INTAFACED wallet: a passkey on this device, no seed phrase.</a>
+</section>
+<button type="button" class="lit-button" data-slot="button" data-variant="primary" data-tone="primary" data-size="md">Create agent account</button>
+</section>
+</section>
+<section class="lt-stack" data-testid="agent-connect__connect">
+<h2 class="lt-heading">Connect your assistant</h2>
+<p class="lt-muted">Makes an API key tagged Agent and binds it to one agent account. Its secret and the MCP setup are shown once.</p>
+<form class="lt-stack" novalidate="">
+<label class="lt-field">
+<span id="_r_9_-label">Agent account</span>
+<select aria-labelledby="_r_9_-label" name="accountId">
+<option value="test-agent-account-1">Agent account 1</option>
+</select>
+</label>
+<div class="lit-field-control">
+<label for="_r_10_">Key name</label>
+<input autocomplete="off" maxlength="64" id="_r_10_" aria-describedby="_r_10_-hint" data-slot="input" name="name">
+<span id="_r_10_-hint" data-part="hint">So you can tell your assistants apart.</span>
+</div>
+<fieldset class="lt-stack">
+<legend>Permissions</legend>
+<label class="lt-field">
+<input type="checkbox" value="trade:read" checked="" name="scope">
+<span>Read orders and balances (trade:read)</span>
+</label>
+<label class="lt-field">
+<input type="checkbox" value="trade:write" checked="" name="scope">
+<span>Place and cancel orders (trade:write)</span>
+</label>
+<label class="lt-field">
+<input type="checkbox" value="trade:withdraw" name="scope">
+<span>Withdraw (trade:withdraw)</span>
+</label>
+</fieldset>
+<div class="lit-field-control">
+<label for="_r_11_">Ends on (optional)</label>
+<span class="lit-date" data-empty="">
+<input id="_r_11_" aria-describedby="_r_11_-hint" type="date" name="ends">
+<span data-part="shown" aria-hidden="true" data-shown="mo day, yr" style="inset-inline-start: calc(0px + 0px); font: 16px &quot;Times New Roman&quot;;">
+</span>
+</span>
+<span id="_r_11_-hint" data-part="hint">The key stops working after this day (UTC).</span>
+</div>
+<div class="lit-field-control">
+<label for="_r_12_">At (UTC, optional)</label>
+<input id="_r_12_" aria-describedby="_r_12_-hint" data-slot="input" type="time" name="endsTime">
+<span id="_r_12_-hint" data-part="hint">The key stops working at this time on that day. Empty: at the end of that day.</span>
+</div>
+<button type="submit" class="lit-button" data-slot="button" data-variant="primary" data-tone="primary" data-size="md">Connect with a passkey</button>
+</form>
+</section>
+<section class="lt-stack" data-testid="agent-connect__connections">
+<h2 class="lt-heading">Connected assistants</h2>
+<div role="region" aria-label="Connected assistants" tabindex="0">
+<table class="lt-table">
+<thead>
+<tr>
+<th scope="col">Key</th>
+<th scope="col">Account</th>
+<th scope="col">Ends</th>
+<th scope="col">Actions</th>
+</tr>
+</thead>
+<tbody>
+<tr data-key="55555555-5555-4555-8555-555555555555">
+<td>
+<bdi lang="und">Desk assistant</bdi> <span class="lit-tag" data-tone="neutral">Agent</span>
+</td>
+<td>
+<bdi lang="und">Agent account 1</bdi>
+</td>
+<td data-testid="agent-connect__ends">Could not be read just now</td>
+<td>
+<div class="lt-actions">
+<button type="button" class="lit-button" data-slot="button" data-variant="secondary" data-tone="secondary" data-size="md">Activity</button>
+<button type="button" class="lit-button" data-slot="button" data-variant="secondary" data-tone="secondary" data-size="md">Revoke</button>
+</div>
+</td>
+</tr>
+</tbody>
+</table>
+</div>
+</section>
 </div>
 </section>
 </div>
