@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import { useId, type ReactNode } from 'react';
 import { Icon } from './icon.js';
 
 export type Trend = 'gain' | 'loss' | 'flat';
@@ -21,6 +21,7 @@ export function Row({
   testId,
   unread = false,
   label,
+  subApart = false,
 }: {
   lead?: ReactNode;
   name: ReactNode;
@@ -38,16 +39,38 @@ export function Row({
   testId?: string;
   unread?: boolean;
   label?: string;
+  subApart?: boolean;
 }) {
-  const marks = { 'data-testid': testId, 'data-unread': unread || undefined, 'aria-label': href || onPress ? label : undefined };
+  const subId = useId();
+  const apart = subApart && onPress !== undefined && !href;
+  const marks = {
+    'data-testid': testId,
+    'data-unread': unread || undefined,
+    'aria-label': href || (onPress && !apart) ? label : undefined,
+  };
   const plain = !href && !onPress;
   const cls = `app-row${size === 'one' ? ' app-row--one' : size === 'card' ? ' app-row--card' : ''}${plain ? ' app-row--plain' : ''}`;
   const inside = (
     <>
       {lead !== undefined && <span className="app-row__lead">{lead}</span>}
       <span className="app-row__main">
-        <span className="app-row__name">{name}</span>
-        {sub !== undefined && <span className="app-row__sub">{sub}</span>}
+        {apart ? (
+          <button
+            type="button"
+            className="app-row__name app-row__press"
+            aria-describedby={sub === undefined ? undefined : subId}
+            onClick={onPress}
+          >
+            {name}
+          </button>
+        ) : (
+          <span className="app-row__name">{name}</span>
+        )}
+        {sub !== undefined && (
+          <span className="app-row__sub" id={apart ? subId : undefined}>
+            {sub}
+          </span>
+        )}
       </span>
       {trailing}
       {(value !== undefined || note !== undefined) && (
@@ -69,7 +92,7 @@ export function Row({
         {inside}
       </a>
     );
-  if (onPress)
+  if (onPress && !apart)
     return (
       <button {...marks} type="button" className={cls} onClick={onPress}>
         {inside}

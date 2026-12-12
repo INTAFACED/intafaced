@@ -483,3 +483,366 @@
   font-size: var(--app-t-label);
   line-height: var(--app-lh-label);
 }
+
+/* ── the way in: the system's sheet in the browser's modal dialog (way-in.html) ── */
+dialog.app-sheet.app-wi {
+  min-block-size: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  max-inline-size: none;
+  overflow: hidden;
+  background: var(--app-e3);
+  color: var(--app-text-1);
+}
+dialog.app-sheet.app-wi:not([open]) {
+  display: none;
+}
+/* the desk reads through a light veil, never a blur */
+dialog.app-sheet.app-wi::backdrop {
+  background: var(--app-veil-light);
+  backdrop-filter: none;
+}
+.app-wi .app-sheet__head > .app-key--quiet:first-child {
+  margin-inline-start: calc(var(--app-sp-2) * -1);
+}
+.app-wi .app-sheet__head > .app-key--quiet {
+  inline-size: var(--app-icon-key);
+  block-size: var(--app-icon-key);
+  flex: none;
+  padding: 0;
+  border-radius: var(--app-r-round);
+  background: transparent;
+  color: var(--app-text-2);
+}
+.app-wi .app-sheet__head > .app-key--quiet:hover {
+  background: var(--app-e2);
+  color: var(--app-text-1);
+}
+.app-wi .app-sheet__body {
+  padding-block-end: 0;
+}
+/* the card's place in the four, under the head */
+.app-wi__cards {
+  flex: none;
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 6px;
+  padding: 0 var(--app-pad) var(--app-sp-3);
+}
+.app-wi__cards > i {
+  block-size: var(--app-bar-thin);
+  border-radius: var(--app-r-mark);
+  background: var(--app-line-2);
+}
+.app-wi__cards > i[data-state='done'] {
+  background: var(--app-text-1);
+}
+.app-wi__cards > i[data-state='now'] {
+  background: linear-gradient(to right, var(--app-text-1) 0 50%, var(--app-line-2) 50%);
+}
+.app-wi__form {
+  display: grid;
+  gap: var(--app-sp-3);
+}
+.app-wi__lede {
+  margin: 0;
+  font-size: var(--app-t-body);
+  line-height: var(--app-lh-body);
+  color: var(--app-text-2);
+}
+.app-wi__doors {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--app-sp-2) var(--app-sp-5);
+}
+.app-wi__doors > .app-label {
+  color: var(--app-text-2);
+}
+/* the foot stays under the card as it scrolls; its key is the card's one lime key, at its own width */
+/* drawn last wherever it stands in the card: on the first card Continue follows its field, before the other ways in */
+.app-wi__foot {
+  order: 1;
+  position: sticky;
+  inset-block-end: 0;
+  z-index: 1;
+  margin-inline: calc(var(--app-pad) * -1);
+  background: var(--app-e3);
+}
+/* a notice inside a card, refused or quiet: plain, never the loss colour (families/wayin.md) */
+.app-wi__refusal,
+.app-cardnote {
+  display: flex;
+  gap: var(--app-sp-3);
+  align-items: flex-start;
+  padding: var(--app-sp-3);
+  border-radius: var(--app-r-field);
+  background: var(--app-e1);
+  box-shadow: var(--app-e-sunk);
+}
+.app-cardnote--quiet {
+  background: transparent;
+  box-shadow: var(--app-hair-inset);
+}
+.app-wi__refusal-mark,
+.app-cardnote > .app-ic {
+  flex: none;
+  margin-block-start: 1px;
+  color: var(--app-text-1);
+}
+.app-wi__refusal-main,
+.app-cardnote__main {
+  display: grid;
+  gap: 2px;
+  min-inline-size: 0;
+}
+.app-wi__refusal-main :is(h3, p),
+.app-cardnote__main p {
+  margin: 0;
+}
+.app-wi__refusal-main > :is(h3, p:first-child),
+.app-cardnote__name {
+  font-size: var(--app-t-body);
+  line-height: var(--app-lh-body);
+  font-weight: var(--app-w-body);
+}
+.app-wi__refusal-main > p:not(:first-child),
+.app-cardnote__sub {
+  font-size: var(--app-t-label);
+  line-height: var(--app-lh-label);
+  color: var(--app-text-2);
+}
+.app-wi__pick {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-inline-size: 0;
+}
+/* the arrival inside a card: sunk, as the card's boxes are */
+.app-wi__arrival {
+  display: grid;
+  gap: var(--app-sp-1);
+  padding: var(--app-pad);
+  border-radius: var(--app-r-panel);
+  background: var(--app-e1);
+  box-shadow: var(--app-e-sunk);
+}
+.app-wi__arrival p {
+  margin: 0;
+}
+.app-wi .app-receipt {
+  padding-block: var(--app-sp-2);
+}
+.app-wi .app-receipt .app-title {
+  margin-block-start: var(--app-sp-2);
+}
+.app-wi .app-receipt__mark .app-ic {
+  inline-size: var(--app-done-check);
+  block-size: var(--app-done-check);
+  stroke-width: 2;
+}
+.app-wi__arrival .app-head {
+  margin-block: 2px;
+}
+.app-wi .app-row__chev {
+  display: grid;
+}
+.app-sofar {
+  margin: 0;
+  padding: var(--app-sp-3) var(--app-pad) var(--app-sp-1);
+  font-size: var(--app-t-label);
+  line-height: var(--app-lh-label);
+  color: var(--app-text-2);
+}
+.app-wi .app-lines dt {
+  flex: none;
+}
+.app-wi .app-lines dd {
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+}
+.app-wi .app-box > :is(.app-wi__pick, .app-rows, .app-choicerow) + .app-lines {
+  border-block-start: var(--app-hairline) solid var(--app-line);
+}
+/* two fields side by side whose names take one line and two: the boxes stay level */
+.app-wi .app-fields--two > .app-field {
+  align-content: end;
+}
+
+/* ── a row whose key is its name alone: the press still covers the whole row ── */
+.app-row__press {
+  padding: 0 0 var(--app-sp-5);
+  margin-block-end: calc(var(--app-sp-5) * -1);
+  border: 0;
+  background: transparent;
+  text-align: start;
+  color: inherit;
+  cursor: pointer;
+}
+.app-row__press::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+}
+.app-row__press:focus-visible {
+  outline: none;
+}
+.app-row:has(> .app-row__main > .app-row__press:focus-visible) {
+  outline: var(--app-focus-ring);
+  outline-offset: calc(var(--app-focus-gap) * -1);
+}
+
+/* ── a choice of two or more: a ring, never lime ── */
+.app-choicerow .app-row__main {
+  padding-block: var(--app-sp-2);
+}
+.app-ring {
+  inline-size: var(--app-tick);
+  block-size: var(--app-tick);
+  flex: none;
+  display: grid;
+  place-items: center;
+  border-radius: var(--app-r-round);
+  box-shadow: var(--app-ring-choice);
+}
+.app-choice__in:checked + .app-ring {
+  box-shadow: var(--app-ring-chosen);
+}
+.app-choice__in:checked + .app-ring::after {
+  content: '';
+  inline-size: var(--app-ring-dot);
+  block-size: var(--app-ring-dot);
+  border-radius: var(--app-r-round);
+  background: var(--app-text-1);
+}
+.app-choice__in:focus-visible + .app-ring {
+  outline: var(--app-focus-ring);
+  outline-offset: var(--app-focus-gap);
+}
+
+/* ── a mailed code: one real field over the six boxes that show it; the next box is ringed ── */
+.app-code6 {
+  position: relative;
+}
+.app-code6__in {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  inline-size: 100%;
+  block-size: 100%;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: transparent;
+  caret-color: transparent;
+  font-size: var(--app-t-title);
+  outline: none;
+}
+.app-code6 > .app-code6__in.app-code6__in:focus-visible {
+  outline: none;
+  box-shadow: none;
+}
+.app-code6__in::selection {
+  background: transparent;
+}
+.app-code6__cells {
+  display: grid;
+  grid-template-columns: repeat(6, 1fr);
+  gap: var(--app-sp-2);
+}
+.app-code6__cell {
+  block-size: var(--app-code-box);
+  display: grid;
+  place-items: center;
+  border-radius: var(--app-r-field);
+  background: var(--app-e1);
+  box-shadow: var(--app-e-sunk);
+  font-size: var(--app-t-title);
+  line-height: var(--app-lh-title);
+  font-weight: var(--app-w-figure);
+  font-variant-numeric: var(--app-numerals);
+}
+.app-code6__cell--now {
+  box-shadow: var(--app-e-sunk), var(--app-hair-inset-control);
+}
+.app-code6__in:focus-visible + .app-code6__cells > .app-code6__cell--now,
+.app-code6--bad .app-code6__cell {
+  box-shadow: var(--app-e-sunk), var(--app-hair-inset-control-on);
+}
+.app-code6__in:disabled + .app-code6__cells {
+  color: var(--app-text-2);
+}
+
+/* ── an address drawn short: the middle is kept for a reader and for copying ── */
+.app-shortaddr {
+  display: inline-flex;
+  white-space: nowrap;
+}
+.app-shortaddr__mid {
+  position: relative;
+  inline-size: 1ch;
+  overflow: hidden;
+  color: transparent;
+}
+.app-shortaddr__mid::before {
+  content: '…';
+  color: var(--app-text-1);
+}
+.app-row__sub .app-shortaddr__mid::before {
+  color: var(--app-text-2);
+}
+.app-door--waiting[aria-disabled='true'] {
+  min-block-size: 0;
+  color: var(--app-text-2);
+  font-weight: var(--app-w-label);
+}
+
+/* on a phone the way-in sheet ends at its content */
+@media (max-width: 1023.98px) {
+  dialog.app-sheet.app-wi {
+    inset-block-start: auto;
+    inline-size: 100%;
+    max-block-size: calc(100% - var(--app-sp-6));
+  }
+}
+/* on a laptop it is centred on whole pixels: half of an odd height blurs every edge inside it */
+@media (min-width: 1024px) {
+  dialog.app-sheet.app-wi {
+    inset-block-start: round(down, 50%, var(--app-hairline));
+    inset-inline-start: round(down, 50%, var(--app-hairline));
+    transform: translate(round(down, -50%, var(--app-hairline)), round(down, -50%, var(--app-hairline)));
+  }
+}
+/* a list's own chevron, drawn over its end */
+.app-selbox {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+.app-selbox > select.app-field__in {
+  padding-inline-end: var(--app-sp-6);
+  text-overflow: ellipsis;
+}
+.app-selbox > .app-ic {
+  position: absolute;
+  inset-inline-end: var(--app-sp-3);
+  color: var(--app-text-2);
+  pointer-events: none;
+}
+/* the same card on /login, outside the sheet */
+.app-shell.app-wi__solo {
+  min-block-size: 0;
+  padding: var(--app-pad) var(--app-pad) 0;
+  border-radius: var(--app-r-panel);
+  background: var(--app-e3);
+}
+.app-wi__addr {
+  overflow-wrap: anywhere;
+}
+
+/* the second-step reset is still drawn by the older kit: its boxes take this sheet's field, or they vanish on it */
+.app-wi [data-testid='public-auth-mfa-reset'] input {
+  background: var(--app-e1);
+  box-shadow: var(--app-e-sunk);
+}
