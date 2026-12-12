@@ -594,6 +594,7 @@ test(`${J} #5 the apex, app and join hosts are checked: a receipt of three serve
     expect(await publishedReceipt(page)).toBeNull();
     expect((await page.request.get('/host-dispatch.json')).status(), 'no receipt is published').toBe(404);
     await page.goto('/help');
+    await page.getByRole('link', { name: 'Official channels and scam guides', exact: true }).click();
     await expect(page.getByTestId('host-dispatch')).toBeVisible();
     for (const role of ['apex', 'app', 'join'])
       await expect(page.getByTestId(`host-dispatch-${role}`)).toHaveAttribute('data-result', 'host.receipt_missing');
@@ -628,6 +629,7 @@ test(`${J} #5 the apex, app and join hosts are checked: a receipt of three serve
   for (const asset of builtAssets) expect(joinBody).toContain(asset);
   expect(new Set(Object.values(buildIds)).size, 'three distinct builds').toBe(3);
   await page.goto('/help');
+  await page.getByRole('link', { name: 'Official channels and scam guides', exact: true }).click();
   await expect(page.getByTestId('host-dispatch')).toBeVisible();
   await expect(page.getByTestId('host-dispatch-test')).toHaveText('TEST');
   for (const [role, host] of Object.entries(want)) {
