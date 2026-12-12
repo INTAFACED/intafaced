@@ -202,6 +202,7 @@ jobs:
           PR: ${{ github.event.pull_request.number }}
           SAME_REPO: ${{ github.event.pull_request.head.repo.full_name == github.repository }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
           TITLE: ${{ github.event.pull_request.title }}
           BODY: ${{ github.event.pull_request.body }}
         run: |
@@ -231,6 +232,18 @@ jobs:
           if [ "$SAME_REPO" != true ]; then
             echo "::notice::a fork's pull request runs no journeys here"
             { echo "mode=none"; echo "target="; } >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          # A re-run attempt runs the pick its run first kept, word for word (journey-touch.mjs --kept, rerunPick; the
+          # default branch's copy, where it has one): a later run on this head left out what this run runs by that pick, and
+          # the seal reads this run's own report, so picking again from the pull request as it is now (its head moved on, or
+          # main's map changed) would leave those journeys run by no one (PR #15223, run 48900467494). An attempt none
+          # before it kept a pick for (a deferred or failed one) picks as below.
+          if [ "$GITHUB_RUN_ATTEMPT" != 1 ] && kept=$(node "$GITHUB_WORKSPACE/.base/tooling/ci/journey-touch.mjs" --kept) &&
+            target=$(jq -er '.target' <<<"$kept") && [[ "$target" =~ ^[A-Za-z0-9._\ -]+$ ]] &&
+            named=$(jq -er '.named' <<<"$kept") && [[ "$named" =~ ^[A-Za-z0-9._\ -]*$ ]]; then
+            jq -r '.why' <<<"$kept"
+            { echo "mode=run"; echo "target=$target"; echo "named=$named"; echo "named_read=$(jq -r 'if .named_read == true then "1" else "" end' <<<"$kept")"; echo "kept=1"; } >> "$GITHUB_OUTPUT"
             exit 0
           fi
           # A pull request never runs the full suite: what can't be read or judged runs the CANARY (journey-touch.mjs
@@ -333,11 +346,17 @@ jobs:
           NAMED: ${{ steps.pick.outputs.named }}
           NAMED_READ: ${{ steps.pick.outputs.named_read }}
           CARRIED: ${{ steps.carried.outputs.heads }}
+          KEPT: ${{ steps.pick.outputs.kept }}
         run: |
           # A pull request's run that would run journeys with no target would be the full suite, which it never is.
           if [ "$EVENT" = pull_request ] && [ "$MODE" = run ] && [ -z "$TARGET" ]; then
             echo "::error::a pull request's journeys run is never the full suite (tooling/ci/journey-touch.mjs pullPick)"
             exit 1
+          fi
+          # A re-run attempt's kept pick is already what its first attempt left after this step: nothing more is left out.
+          if [ "$KEPT" = 1 ]; then
+            { echo "mode=$MODE"; echo "target=$TARGET"; } >> "$GITHUB_OUTPUT"
+            exit 0
           fi
           if [ "$EVENT" = pull_request ] && [ "$MODE" = run ] && out=$(node "$GITHUB_WORKSPACE/.base/tooling/ci/journey-touch.mjs" --reuse 2>/dev/null) && jq -e '.mode == "run" or .mode == "none"' <<<"$out" >/dev/null 2>&1; then
             why=$(jq -r '.why' <<<"$out")
@@ -522,6 +541,9 @@ jobs:
           jq -n --arg head "$HEAD_SHA" --argjson pr "$PR_NUMBER" --arg target "$TARGET" --arg named "$NAMED" --arg read "$NAMED_READ" \
             '{head: $head, pr: $pr, mode: "run", target: $target, named: $named, named_read: ($read == "1")}' > "$RUNNER_TEMP/pick/pick.json"
           cat "$RUNNER_TEMP/pick/pick.json"
+          # The same pick on one line of this job's log, which outlives the artifact a re-run replaces (journey-touch.mjs
+          # KEPT_MARK, rerunPick): a re-run attempt reads it back.
+          echo "journeys-pick-kept $GITHUB_RUN_ID: $(jq -c . "$RUNNER_TEMP/pick/pick.json")"
       - name: Keep what this run runs (upload)
         if: steps.keep.outcome == 'success'
         continue-on-error: true

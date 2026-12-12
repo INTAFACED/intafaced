@@ -41,6 +41,9 @@ import {
   browserKept,
   readBelowBrowser,
   belowBrowserAt,
+  KEPT_MARK,
+  checkoutJourneyFiles,
+  rerunPick,
 } from './journey-touch.mjs';
 import { mapChosenAt } from './journey-seal.mjs';
 import { JOURNEYS_WORKFLOW, JOURNEY_TEST, isSharedSetup, judgeTouchedRun, sealPull } from './journey-seal.mjs';
@@ -1493,6 +1496,126 @@ test("real-app-journeys.yml's one-run-per-head step: off a pull request, or when
     rmSync(dir, { recursive: true, force: true });
   }
   assert.match(t, /\nrun-name: \$\{\{ github\.event_name == 'workflow_dispatch' && format\('Real-app journeys by hand, \{0\}'/);
+});
+
+// Catches: a re-run attempt re-picking a moved pull request (or reading a forged or foreign marked line), so it runs only the CANARY
+// while a later run left its 202 files to it and the seal finds them nowhere; only the workflow's bash steps run together show it.
+test('PR #15223, run 48900467494: a re-run attempt runs the 202 files its first attempt kept, never a new pick of the moved pull request', () => {
+  const t = readFileSync(join(ROOT, '.github/workflows/real-app-journeys.yml'), 'utf8');
+  const stepScript = (id) => {
+    const at = t.indexOf(`\n        id: ${id}\n`);
+    assert.ok(at > 0, `the ${id} step`);
+    const from = t.indexOf('\n        run: |\n', at) + '\n        run: |\n'.length;
+    const lines = [];
+    for (const l of t.slice(from).split('\n')) {
+      if (l !== '' && !l.startsWith('          ')) break;
+      lines.push(l.slice(10));
+    }
+    return lines.join('\n');
+  };
+  const files = [...checkoutJourneyFiles(ROOT)].sort();
+  assert.ok(files.length >= 202, 'the checkout has 202 journey files to pick');
+  const first = files.slice(0, 202).join(' ');
+  const SHA = '8cd4856b5cda45287893ff931b18a4e87b7dfc00';
+  const RUN = 48900467494;
+  const dir = execFileSync('mktemp', ['-d'], { encoding: 'utf8' }).trim();
+  const bash = (script, env) => {
+    const out = join(dir, `out-${Math.random().toString(36).slice(2)}`);
+    writeFileSync(out, '');
+    const said = execFileSync('bash', ['-e', '-c', script], {
+      encoding: 'utf8',
+      cwd: dir,
+      stdio: ['ignore', 'pipe', 'ignore'],
+      env: { PATH: process.env.PATH, GITHUB_OUTPUT: out, GITHUB_WORKSPACE: dir, RUNNER_TEMP: dir, ...env },
+    });
+    const outputs = Object.fromEntries(
+      readFileSync(out, 'utf8')
+        .split('\n')
+        .filter(Boolean)
+        .map((l) => [l.slice(0, l.indexOf('=')), l.slice(l.indexOf('=') + 1)]),
+    );
+    return { said, outputs };
+  };
+  try {
+    const kept = bash(stepScript('keep'), {
+      HEAD_SHA: SHA,
+      PR_NUMBER: '15223',
+      TARGET: first,
+      NAMED: 'J-agents-21.pw.mjs',
+      NAMED_READ: '1',
+      GITHUB_RUN_ID: String(RUN),
+    }).said;
+    const line = kept.split('\n').find((l) => l.startsWith(`${KEPT_MARK} ${RUN}: `));
+    assert.ok(line, 'the keep step prints the pick on one marked line');
+    const forged = `${KEPT_MARK} ${RUN}: ${JSON.stringify({ head: SHA, pr: 15223, mode: 'run', target: files[0], named: '', named_read: true })}`;
+    const log = [
+      `2026-12-11T23:45:30.1000000Z   BODY: ${forged}`,
+      `2026-12-11T23:45:30.2000000Z ${forged}`,
+      ...kept.split('\n').map((l) => `2026-12-11T23:46:10.0000000Z ${l}`),
+    ].join('\n');
+    const journeyFiles = new Set(files);
+    const want = { mode: 'run', target: first, named: 'J-agents-21.pw.mjs', named_read: true };
+    assert.deepEqual(rerunPick(log, { runId: RUN, sha: SHA, pr: 15223, journeyFiles }), want, "the last marked line, the keep step's own");
+    assert.equal(
+      rerunPick(log, { runId: RUN, sha: '9197b9fcc12ef7f091568ec793405b46ebfce686', pr: 15223, journeyFiles }),
+      null,
+      'another head',
+    );
+    assert.equal(rerunPick(log, { runId: RUN, sha: SHA, pr: 15224, journeyFiles }), null, 'another pull request');
+    assert.equal(rerunPick(log, { runId: RUN + 1, sha: SHA, pr: 15223, journeyFiles }), null, 'another run');
+    assert.equal(
+      rerunPick(log, { runId: RUN, sha: SHA, pr: 15223, journeyFiles: new Set(files.slice(1)) }),
+      null,
+      'a file not at this checkout',
+    );
+    assert.equal(
+      rerunPick(`2026-12-11T23:45:30.1000000Z   BODY: ${forged}`, { runId: RUN, sha: SHA, pr: 15223, journeyFiles }),
+      null,
+      'text inside a line',
+    );
+    assert.equal(rerunPick('', { runId: RUN, sha: SHA, pr: 15223, journeyFiles }), null, 'no kept pick');
+
+    const base = join(dir, '.base/tooling/ci');
+    mkdirSync(base, { recursive: true });
+    const stub = (keptJson) =>
+      writeFileSync(
+        join(base, 'journey-touch.mjs'),
+        `const a = process.argv[2];
+if (a === '--kept') { if (${JSON.stringify(keptJson)} === null) process.exit(1); console.log(JSON.stringify(${JSON.stringify(keptJson)})); }
+else if (a === '--fallback') console.log('J-cex-spot-01.pw.mjs J-p2p-01.pw.mjs');
+else if (a === '--reuse') console.log(JSON.stringify({ mode: 'none', target: '', why: 'every file already run by an earlier run' }));
+else process.exit(1);`,
+      );
+    const pickEnv = (attempt) => ({
+      GITHUB_REF: 'refs/pull/15223/merge',
+      EVENT: 'pull_request',
+      SAME_REPO: 'true',
+      PR: '15223',
+      PR_NUMBER: '15223',
+      HEAD_SHA: SHA,
+      GITHUB_RUN_ID: String(RUN),
+      GITHUB_RUN_ATTEMPT: String(attempt),
+    });
+    stub({ ...want, why: 'kept' });
+    const re = bash(stepScript('pick'), pickEnv(3)).outputs;
+    assert.deepEqual(
+      re,
+      { mode: 'run', target: first, named: 'J-agents-21.pw.mjs', named_read: '1', kept: '1' },
+      'attempt 3 runs the 202 files',
+    );
+    const touch = bash(stepScript('touch'), { EVENT: 'pull_request', MODE: re.mode, TARGET: re.target, KEPT: re.kept }).outputs;
+    assert.deepEqual(touch, { mode: 'run', target: first });
+    stub(null);
+    for (const attempt of [1, 3]) {
+      const fresh = bash(stepScript('pick'), pickEnv(attempt)).outputs;
+      assert.equal(fresh.kept, undefined, `attempt ${attempt} keeps nothing`);
+      assert.deepEqual([fresh.mode, fresh.target], ['run', 'J-cex-spot-01.pw.mjs J-p2p-01.pw.mjs']);
+    }
+    stub({ ...want, target: `${files[0]}; rm -rf /`, why: 'kept' });
+    assert.equal(bash(stepScript('pick'), pickEnv(3)).outputs.kept, undefined, 'a kept target that is not file names is not used');
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });
 
 test('14 Nov, #8320: a named change to the stack runs both J-home-ia-01 files, never the canary file alone', () => {

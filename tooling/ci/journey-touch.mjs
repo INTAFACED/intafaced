@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { runJobsSync } from './run-jobs.mjs';
+import { runJobs, runJobsSync } from './run-jobs.mjs';
 import { execFileSync } from 'node:child_process';
 import { githubFetch, githubToken } from './github-fetch.mjs';
 import { existsSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs';
@@ -1013,6 +1013,64 @@ function readPicks(repo, sha, runs, self) {
   return picks;
 }
 
+export const KEPT_MARK = 'journeys-pick-kept';
+
+export function rerunPick(log, { runId, sha, pr, journeyFiles }) {
+  const mark = `${KEPT_MARK} ${Number(runId)}: `;
+  let found = null;
+  for (const line of String(log ?? '').split(/\r?\n/)) {
+    const at = line.indexOf(mark);
+    if (at >= 0 && /^(?:\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d+)?Z )?$/.test(line.slice(0, at))) found = line.slice(at + mark.length).trim();
+  }
+  if (found === null) return null;
+  let p;
+  try {
+    p = JSON.parse(found);
+  } catch {
+    return null;
+  }
+  if (p?.head !== sha || !/^[0-9a-f]{40}$/.test(String(sha)) || p?.pr !== Number(pr) || !(Number(pr) > 0) || p?.mode !== 'run') return null;
+  if (typeof p.target !== 'string' || typeof p.named !== 'string' || typeof p.named_read !== 'boolean') return null;
+  const names = p.target.split(/\s+/).filter(Boolean);
+  const named = p.named.split(/\s+/).filter(Boolean);
+  const ok = (f) => JOURNEY_FILE_NAME.test(f) && journeyFiles?.has(f);
+  if (!names.length || !names.every(ok) || !named.every(ok)) return null;
+  return { mode: 'run', target: names.join(' '), named: named.join(' '), named_read: p.named_read };
+}
+
+async function keptMain() {
+  const repo = process.env.GITHUB_REPOSITORY || 'INTAFACED/intafaced';
+  const runId = Number(process.env.GITHUB_RUN_ID);
+  const attempt = Number(process.env.GITHUB_RUN_ATTEMPT);
+  const sha = process.env.HEAD_SHA ?? '';
+  const pr = Number(process.env.PR_NUMBER);
+  if (!(runId > 0) || !(attempt > 1)) throw new Error('not a re-run attempt');
+  const journeyFiles = checkoutJourneyFiles();
+  const get = async (path) => {
+    const res = await githubFetch(`https://api.github.com/${path}`, {
+      headers: { authorization: `Bearer ${githubToken()}`, accept: 'application/vnd.github+json' },
+    });
+    if (!res.ok) throw new Error(`${path}: HTTP ${res.status}`);
+    return res;
+  };
+  for (let k = 1; k < attempt; k++) {
+    const jobs = (await runJobs(`repos/${repo}/actions/runs/${runId}/attempts/${k}/jobs`, async (p) => (await get(p)).json())) ?? [];
+    const job = jobs.find((j) => j?.name === TOUCH_JOB && j?.conclusion === 'success');
+    if (!job) continue;
+    const pick = rerunPick(await (await get(`repos/${repo}/actions/jobs/${Number(job.id)}/logs`)).text(), { runId, sha, pr, journeyFiles });
+    if (pick) {
+      console.log(
+        JSON.stringify({
+          ...pick,
+          why: `attempt ${attempt} of run ${runId} runs the pick attempt ${k} kept (${pick.target.split(' ').length} journey file(s)), word for word: a run on this head that left them out read that pick`,
+        }),
+      );
+      return;
+    }
+  }
+  throw new Error(`no earlier attempt of run ${runId} kept a pick`);
+}
+
 export async function pullPaths(get, repo, n, sha) {
   const head = (await get(`/repos/${repo}/pulls/${n}`))?.head?.sha;
   if (!sha || head !== sha) throw new Error(`#${n}'s head is ${head ?? 'unreadable'}, not this run's checkout ${sha || '(none)'}`);
@@ -1022,6 +1080,7 @@ export async function pullPaths(get, repo, n, sha) {
 async function main() {
   const args = process.argv.slice(2);
   if (args[0] === '--reuse') return reuseMain();
+  if (args[0] === '--kept') return keptMain();
   if (args[0] === '--carried') return carriedMain();
   if (args[0] === '--pull-files') {
     const paths = await pullPaths(
