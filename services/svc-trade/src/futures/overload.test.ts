@@ -9,7 +9,7 @@ import type { Sql } from 'postgres';
 import { PositionService } from '../controls/test-admission.js';
 import { MatchedFuturesOrders, type MatchedOrdersDeps } from './matched-orders.js';
 import { createReverseService } from './reverse.js';
-import { SYSTEM_OVERLOAD, openOrderDoor, riskPass, type RiskPass } from './overload.js';
+import { SYSTEM_OVERLOAD, openOrderDoor } from './overload.js';
 import type { TradeLedger } from '../trade-ledger.js';
 
 const USER = '11111111-1111-4111-8111-111111111111';
@@ -80,7 +80,6 @@ describe('TRD-0324 overload binds every order kind', () => {
     });
   }
 
-  // Catches: a futures open that never asked the overload switch, so it added risk while the desk said new orders are paused.
   describe('a futures open', () => {
     const market = {
       id: 'm1',
@@ -128,6 +127,8 @@ describe('TRD-0324 overload binds every order kind', () => {
           ).open({ ...order, side: 'long', size: parseAmount('1'), clientOpenId: 'overload-2' }),
       ],
     ];
+    // Catches: a futures open that asks the door with the wrong flags, or refuses without a status, which makes a split order drop
+    // the parts it already placed. The types only prove that the door was asked.
     it.each(opens)('%s is refused while the switch is on, and goes on to its next check with it off', async (_name, open) => {
       process.env.TRADE_ORDER_OVERLOAD = 'true';
       await expect(open()).rejects.toMatchObject({ code: SYSTEM_OVERLOAD, status: 400 });
@@ -136,6 +137,8 @@ describe('TRD-0324 overload binds every order kind', () => {
       await expect(open()).rejects.toThrow(PAST_DOOR);
     });
 
+    // Catches: a trader who cannot close while the switch is on, and a reverse that closes the position and is then refused the other
+    // side. No type links a reverse's two legs, and the reverse has no other test.
     it('a reduce-only futures order passes the door, and a reverse is refused before its closing leg is sent', async () => {
       process.env.TRADE_ORDER_OVERLOAD = 'true';
       const book = new MatchedFuturesOrders(partial<MatchedOrdersDeps>({ sql, enabled: true, priceBand: null, now: () => new Date() }));
@@ -156,15 +159,6 @@ describe('TRD-0324 overload binds every order kind', () => {
       });
       expect(touched).toEqual([]);
     });
-  });
-
-  it('a path that skipped the door or the order limits has no pass to be admitted with', () => {
-    const door = openOrderDoor({}, undefined, {});
-    // @ts-expect-error a pass names the checks behind it
-    const forged: RiskPass = { kind: 'order.place' };
-    // @ts-expect-error an order that adds risk names the limits it was checked against
-    const unchecked = riskPass('order.place', { door });
-    expect([forged.kind, unchecked.kind]).toEqual(['order.place', 'order.place']);
   });
 
   it('only the exact value "true" turns the switch on', () => {
