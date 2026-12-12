@@ -126,10 +126,10 @@ const person = (handle) => ({
 async function verifyAs(page, who, level, tier) {
   await signIn(page, who);
   await page.goto('/verification');
-  // The request form is one tap away, in the level's own rung (project-state decision PR #4839).
+  // The request form is one tap away, in the level's own rung.
   await page
     .locator(`[data-testid="verification__rung"][data-level="${level.toLowerCase()}"]`)
-    .getByRole('button', { name: 'Verify to unlock' })
+    .getByRole('button', { name: 'Verify to unlock', exact: true })
     .click();
   await page.getByLabel('Level to request').selectOption({ label: level });
   await page.getByLabel('Country code').fill('DE');

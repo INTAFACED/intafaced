@@ -170,7 +170,7 @@ test(`${J} #2 with the TEST list back, a person whose account was made before th
     // The trading checks: legal name, and the country given at sign-up (Cuba) confirmed.
     await signIn(page, cuban);
     await page.goto('/verification');
-    // The trading checks open from the Trading row in Capabilities, one tap away (project-state decision PR #4839).
+    // The trading checks open from the Trading row in Capabilities, one tap away.
     await page.getByTestId('verification__trading-row').getByRole('button').click();
     const checks = page.getByRole('form', { name: /trading checks/i });
     await expect(checks).toBeVisible();

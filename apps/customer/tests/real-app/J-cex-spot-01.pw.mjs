@@ -413,8 +413,8 @@ test(`${J} #3 passes the trading checks on "About you" while signing up (no ID d
     const answered = blankPage.waitForResponse(
       (r) => r.request().method() === 'POST' && /\/api\/identity\//.test(r.url()) && /tradingChecks\.run/i.test(r.url()),
     );
-    // The checks open from the Trading row in Capabilities, one tap away, in their own sheet (project-state decision PR
-    // #4839); the sheet is what asks, so no ID, selfie or vendor is asked there.
+    // The checks open from the Trading row in Capabilities, one tap away, in their own sheet; the sheet is what asks,
+    // so no ID, selfie or vendor is asked there.
     await blankPage.getByTestId('verification__trading-row').getByRole('button').click();
     await runChecks(blankPage.getByRole('dialog', { name: 'Trading', exact: true }), {
       legalName: `TEST Trader ${other.handle}`,

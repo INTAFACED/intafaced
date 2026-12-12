@@ -64,7 +64,7 @@ async function openBankVerification(page) {
 
 /**
  * Open the request sheet, "Ask for a level", from that level's own rung: the drawn screen keeps the form one tap away
- * (project-state decision PR #4839). The rung's tap also chooses the level.
+ *. The rung's tap also chooses the level.
  */
 async function askFor(page, level) {
   await page
@@ -277,7 +277,7 @@ test(`${J} #3: with the face check switched off the selfie is kept for manual re
     });
     const page = await context.newPage();
     const { who } = await atVerification(page);
-    // The selfie step opens from its row in Guided verification, one tap away (project-state decision PR #4839).
+    // The selfie step opens from its row in Guided verification, one tap away.
     await page
       .getByRole('region', { name: 'Guided verification', exact: true })
       .getByRole('button', { name: /^Selfie and liveness/ })
@@ -391,7 +391,7 @@ test(`${J} #4: too many failed attempts give a typed lockout with the seconds le
   const { who } = await atVerification(page);
   const attempts = page.getByTestId('verification__attempts');
   const cases = page.getByRole('region', { name: /Case history/i }).getByTestId('verification__case');
-  // The attempts sit in the request sheet, one tap away (project-state decision PR #4839); a reload keeps it open.
+  // The attempts sit in the request sheet, one tap away; a reload keeps it open.
   await askFor(page, 'basic');
   // The TEST limit: two rejected requests in 24 hours, then a new request is refused for an hour after the last.
   await expect(attempts).toHaveAttribute('data-state', 'open');
@@ -483,7 +483,7 @@ test(`${J} #5: proof of address, with honest refusals`, async ({ page, stepPictu
   test.setTimeout(240_000);
   await atVerification(page);
   const poa = page.getByRole('region', { name: /Proof of address/i });
-  // Proof of address opens from its row in Your documents, one tap away (project-state decision PR #4839); a reload
+  // Proof of address opens from its row in Your documents, one tap away; a reload
   // keeps the sheet open.
   const openPoa = () =>
     page
@@ -715,7 +715,7 @@ test(`${J} #6: one case record with history; an approval unlocks the mapped feat
 test(`${J} #7: a restriction on another screen gives its reason in plain words and the next step`, async ({ page }) => {
   test.setTimeout(120_000);
   const { who } = await atVerification(page);
-  // Restrictions open from their row in Capabilities, one tap away (project-state decision PR #4839); a reload keeps
+  // Restrictions open from their row in Capabilities, one tap away; a reload keeps
   // the sheet open.
   await page
     .getByRole('region', { name: 'Capabilities', exact: true })
@@ -743,7 +743,6 @@ test(`${J} #7: a restriction on another screen gives its reason in plain words a
   await expect(capability).toContainText('Switched off');
   await expect(capability).toContainText(CAPABILITY_REASON.text);
   await expect(restrictions.getByTestId('verification__restrictions-capabilities')).toHaveText(
-    // "above" described the old screen, where restrictions sat below Capabilities (project-state decision PR #4839).
     'A capability compliance switched off is listed under Capabilities.',
   );
   await expect(restrictions.getByTestId('verification__restrictions-none')).toHaveCount(0);
