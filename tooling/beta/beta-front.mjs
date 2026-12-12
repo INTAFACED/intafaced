@@ -401,7 +401,7 @@ export function holdOf(status) {
   return null;
 }
 
-export const HOLD_RECHECK_S = 20;
+const HOLD_RECHECK_S = 20;
 
 const HOLD_COPY = {
   updating: { title: 'Updating the beta', line: 'A newer build is going live. This page comes back by itself.', icon: 'refresh' },
@@ -437,13 +437,13 @@ const instant = (text) => {
 };
 const hhmm = (at) => `${String(at.getUTCHours()).padStart(2, '0')}:${String(at.getUTCMinutes()).padStart(2, '0')} UTC`;
 
-export function usuallyTakes(took) {
+function usuallyTakes(took) {
   if (!Number.isFinite(took) || took <= 0) return null;
   const minutes = Math.round(took / 60);
   return minutes <= 1 ? 'About a minute' : `About ${minutes} minutes`;
 }
 
-export function holdSteps(status) {
+function holdSteps(status) {
   const live = status?.phase === 'going-live';
   return [
     { name: 'Built', step: live ? 'done' : 'now' },
