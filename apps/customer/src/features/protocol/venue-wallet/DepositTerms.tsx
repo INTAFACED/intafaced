@@ -41,7 +41,7 @@ export function DepositTerms({ route, t }: { route: VenueDepositRoute; t: T }) {
         <dt>{t('termsArrival')}</dt>
         <dd>
           {route.confirmations
-            ? t('termsArrivalValue', { n: String(route.confirmations), network: route.network ?? network })
+            ? t('termsArrivalValue', { count: String(route.confirmations), network: route.network ?? network })
             : t('termsArrivalNone')}
         </dd>
       </div>

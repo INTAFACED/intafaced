@@ -72,7 +72,81 @@ function translationProblems() {
 }
 
 const isCount = (name: string) => name === 'count' || name === 'n' || name.endsWith('Count');
-const NEVER_ONE = new Set(['trade.execution.Confirm ladder body']);
+const SEPARATE_ONE = 'the caller sends 1 to a message of its own';
+const NEVER_ONE: Record<string, string> = {
+  'trade.execution.Confirm ladder body': 'a ladder holds at least MIN_ORDERS orders, ScaledForm.tsx',
+  'account.notifications.attempts': SEPARATE_ONE,
+  'account.session-limits.days': SEPARATE_ONE,
+  'account.session-limits.hours': SEPARATE_ONE,
+  'account.session-limits.minutes': SEPARATE_ONE,
+  'account.session-limits.seconds': SEPARATE_ONE,
+  'account.verificationAttempts.hoursMany': SEPARATE_ONE,
+  'customer.bank.card-feed.recurringPayments': SEPARATE_ONE,
+  'customer.home.Assets not counted': SEPARATE_ONE,
+  'customer.money.screen.Assets not counted': SEPARATE_ONE,
+  'customer.money.screen.{count} coins under $1': SEPARATE_ONE,
+  'customer.payScreen.Changes left {n}': SEPARATE_ONE,
+  'customer.protocol.explorer.holdingsUnpricedMany': SEPARATE_ONE,
+  'customer.protocol.tokens.scamMany': SEPARATE_ONE,
+  'customer.protocol.wallet.portfolio.noPriceNote_other': SEPARATE_ONE,
+  'customer.protocol.watch.risk.reportsMany': SEPARATE_ONE,
+  'more.academyLms.attemptsCount': SEPARATE_ONE,
+  'more.academyLms.discussionLikes': SEPARATE_ONE,
+  'more.academyLms.discussionReplies': SEPARATE_ONE,
+  'more.academyLms.discussionTopicPosts': SEPARATE_ONE,
+  'more.academyLms.gradesAverageQuiz': SEPARATE_ONE,
+  'more.academyLms.gradesPending': SEPARATE_ONE,
+  'more.academyLms.playbookCount': SEPARATE_ONE,
+  'more.academyLms.workbookCount': SEPARATE_ONE,
+  'more.agents.automation.manyRuns': SEPARATE_ONE,
+  'notifications-centre.attempts': SEPARATE_ONE,
+  'pay.p2p.my-ads.closeHasOpenTrades': SEPARATE_ONE,
+  'pay.p2p.settlement.days': SEPARATE_ONE,
+  'pay.p2p.settlement.hours': SEPARATE_ONE,
+  'pay.portal.catalog.importCommit': SEPARATE_ONE,
+  'pay.portal.catalog.importDone': SEPARATE_ONE,
+  'pay.portal.catalog.importProblems': SEPARATE_ONE,
+  'pay.portal.catalog.importReady': SEPARATE_ONE,
+  'pay.portal.catalog.importReplayed': SEPARATE_ONE,
+  'pay.portal.catalog.replaceUsageMany': SEPARATE_ONE,
+  'pay.portal.payments.cyclesShown': SEPARATE_ONE,
+  'pay.portal.payments.mandatesMany': SEPARATE_ONE,
+  'pay.portal.payments.recentPaymentsBody': SEPARATE_ONE,
+  'pay.portal.payments.seriesCount': SEPARATE_ONE,
+  'pay.portal.payments.subscriptionsMany': SEPARATE_ONE,
+  'pay.portal.settings.account.detailAttempts': SEPARATE_ONE,
+  'pay.portal.settings.account.netPaymentsCount': SEPARATE_ONE,
+  'pay.portal.settings.account.netRecentBody': SEPARATE_ONE,
+  'pay.portal.settings.account.pendingBodyMany': SEPARATE_ONE,
+  'pay.portal.settings.analytics.chartAlt': SEPARATE_ONE,
+  'pay.portal.settings.developers.capShown': SEPARATE_ONE,
+  'pay.portal.settings.developers.guideToleranceBody': SEPARATE_ONE,
+  'pay.portal.settings.developers.newestKeys': SEPARATE_ONE,
+  'pay.portal.settings.developers.overlapEffect': SEPARATE_ONE,
+  'pay.portal.settings.developers.policyWindowSeconds': SEPARATE_ONE,
+  'pay.portal.settings.developers.protIps': SEPARATE_ONE,
+  'pay.portal.settings.developers.recoverAgain': SEPARATE_ONE,
+  'pay.portal.settings.developers.recoverDone': SEPARATE_ONE,
+  'pay.portal.settings.reports.allColumns': SEPARATE_ONE,
+  'pay.portal.settings.reports.columnCount': SEPARATE_ONE,
+  'pay.portal.stepup.suNoteMany': SEPARATE_ONE,
+  'pay.portal.ui.resultsExact': SEPARATE_ONE,
+  'post-quantum.hours': SEPARATE_ONE,
+  'post-quantum.minutes': SEPARATE_ONE,
+  'quant.limits.seconds': SEPARATE_ONE,
+  'support-desk.articleCount': SEPARATE_ONE,
+  'customer.money.railSend.bookMore': 'always PAYEE_PAGE (50), RecipientBook.tsx',
+  'more.academyLms.teamMessagesEarlier': 'always ACADEMY_COURSE_MESSAGES_LIST_MAX (200)',
+  'more.market.listing.reviewUnseen': 'always PURCHASES_READ (50)',
+  'quant.strategy.runsLatest': 'always RUN_PAGE (20)',
+  'merchant-refund.historyWindow': 'only when shown.count >= HISTORY_WINDOW (200), MerchantRefund.tsx',
+  'money.activity-sources.{count} fills': 'only when fills.length > 1, SourceActivity.tsx',
+  'more.agents.catalogue.compareCount': 'only with 2 or more, AgentsCatalogue.tsx',
+  'account.freeze.liftTooSoonSeconds': 'self-freeze.ts: 1 second has liftTooSoonOneSecond; minutes and hours start at 2',
+  'account.freeze.liftTooSoonMinutes': 'self-freeze.ts: starts at 120 seconds, so 2 minutes',
+  'account.freeze.liftTooSoonHours': 'self-freeze.ts: starts at 7200 seconds, so 2 hours',
+  'pay.p2p.depth.traderOrdersMany': 'Trader.tsx and parts.tsx use it only when PluralRules picks other',
+};
 
 type CountMessage = { at: string; render(n: number): string[] };
 const countMessages: CountMessage[] = registeredCopy()
@@ -84,7 +158,7 @@ const countMessages: CountMessage[] = registeredCopy()
     return [...keys].flatMap((key) => {
       const plural = `${key}#other` in en;
       const names = [...new Set([...(en[key] ?? en[`${key}#other`] ?? '').matchAll(/\{(\w+)\}/g)].map((m) => m[1]!))];
-      if (NEVER_ONE.has(`${namespace}.${key}`) || !(plural || names.some(isCount))) return [];
+      if (Object.hasOwn(NEVER_ONE, `${namespace}.${key}`) || !(plural || names.some(isCount))) return [];
       return [
         {
           at: `${namespace}.${key}`,
