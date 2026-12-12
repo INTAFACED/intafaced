@@ -745,7 +745,7 @@ function EmptyPage({ copy, side }: { copy: Copy; side: ReactNode }) {
             ))}
           </Rows>
         </Card>
-        <Card label={t('Next')} count={t('Next count', { count: '2' })}>
+        <Card label={t('Next')} count={t('Next count')}>
           <Rows label={t('Next')}>
             <li>
               <Row
