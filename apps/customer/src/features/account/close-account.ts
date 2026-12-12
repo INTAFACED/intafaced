@@ -15,7 +15,6 @@ const closureView = z.object({
   blockers: z.array(closureBlocker),
 });
 export type ClosureView = z.infer<typeof closureView>;
-export const closureStatus = z.object({ closure: closureView.nullable() });
 
 const CLOSE_SCOPE = 'identity.step_up.close_account';
 

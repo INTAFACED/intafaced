@@ -3,6 +3,8 @@ import { keccak256, toHex } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
 import { add, parseAmount, sub } from '@intafaced/ledger-client/money';
 import {
+  decodeVenueWire,
+  encodeVenueWire,
   type PlaceUserOrderIntent,
   type PreparedVenueAction,
   type UserVenueAccount,
@@ -11,7 +13,10 @@ import {
 } from '@intafaced/venue-contracts';
 import { TestVenueSimulator } from './simulator.js';
 import { type TestVenueTypedData } from './signing.js';
-import { TEST_VENUE_MARKETS, seedTestVenue } from './http-server.js';
+import { TEST_VENUE_MARKETS, answerTestVenue, seedTestVenue } from './http-server.js';
+
+// oxlint-disable-next-line typescript/no-explicit-any -- the venue answer is read field by field as the wire sends it; its shape is what this test checks
+type WireAnswer = any;
 
 const a = parseAmount;
 
@@ -243,5 +248,130 @@ describe('preview', () => {
     const resting = (await sim.preview(account, order({ timeInForce: 'ALO', price: a('59000') }))).value;
     expect(resting.refusal ?? null).toBeNull();
     expect(resting.venueFee.known && resting.venueFee.value.amount > 0n).toBe(true);
+  });
+});
+
+describe('HTTP answers', () => {
+  it('runs prepare → sign → submit → read with every Amount as a decimal string on the wire', async () => {
+    const { sim, w, account } = world(84532);
+    const call = async (path: string, body: unknown) => {
+      const [status, out] = await answerTestVenue(sim, 'POST', path, JSON.stringify(encodeVenueWire(body)));
+      return { status, out: decodeVenueWire<WireAnswer>(JSON.parse(JSON.stringify(out))), raw: out as WireAnswer };
+    };
+    expect((await call('/test/seed', {})).out.orders).toBe(170);
+    expect((await call('/test/seed', {})).out.orders).toBe(0);
+    expect((await call('/test/deposit', { account, asset: 'USDC', amount: a('70000'), depositRef: 'dep:http' })).out.credited).toBe(true);
+    expect((await call('/test/deposit', { account, asset: 'USDC', amount: a('70000'), depositRef: 'dep:http' })).out.credited).toBe(false);
+
+    const best = await call('/best-prices', { symbol: 'BTC-USDC' });
+    expect(best.status).toBe(200);
+    expect(typeof best.raw.value.bid).toBe('string');
+    expect(typeof best.raw.value.ask).toBe('string');
+    expect(best.out.value.bid < best.out.value.ask).toBe(true);
+    expect((await call('/best-prices', { symbol: 'XRP-USDC' })).raw.refusal.code).toBe('unknown_market');
+
+    const intent = order({ amount: a('1'), price: a('60010'), clientOrderKey: 'order:preview-trader:http' });
+    const preview = await call('/preview', { account, intent });
+    expect(preview.raw.value.lock.amount).toBe('60010');
+    expect(preview.raw.value.fill).toEqual({ known: true, value: { amount: '1', averagePrice: '60010' } });
+    expect(preview.out.value.fill).toEqual({ known: true, value: { amount: a('1'), averagePrice: a('60010') } });
+    const resting = await call('/preview', { account, intent: { ...intent, price: a('59000') } });
+    expect(resting.out.value.fill).toEqual({ known: true, value: { amount: 0n, averagePrice: null } });
+    const prepared = await call('/prepare', { account, signer: w.signer, intent });
+    expect(prepared.status).toBe(200);
+    expect(typeof prepared.raw.intent.amount).toBe('string');
+    const signature = await w.sign(prepared.out);
+    const submitted = await call('/submit', { prepared: prepared.out, signature });
+    expect(submitted.out).toMatchObject({ definite: true, accepted: true });
+    const again = await call('/submit', { prepared: prepared.out, signature });
+    expect(again.out.order.venueOrderId).toBe(submitted.out.order.venueOrderId);
+    const balances = await call('/balances', { account });
+    expect(balances.raw.value.find((b: WireAnswer) => b.asset === 'BTC').free).toBe('0.99965');
+
+    const [status, body] = await answerTestVenue(
+      sim,
+      'POST',
+      '/prepare',
+      JSON.stringify({ account, signer: w.signer, intent: { ...(encodeVenueWire(intent) as object), amount: 1 } }),
+    );
+    expect(status).toBe(400);
+    expect(JSON.stringify(body)).toMatch(/decimal string/);
+
+    await call('/test/switches', { venueDown: true });
+    const down = await call('/balances', { account });
+    expect(down.status).toBe(422);
+    expect(down.raw.refusal.code).toBe('venue_down');
+  });
+
+  it("reports each market's own state and largest order, and refuses a new order its state or size does not admit (TEST controls)", async () => {
+    const { sim, w, account, run } = world(84532);
+    const call = async (path: string, body: unknown) => {
+      const [status, out] = await answerTestVenue(sim, 'POST', path, JSON.stringify(encodeVenueWire(body)));
+      return { status, out: decodeVenueWire<WireAnswer>(JSON.parse(JSON.stringify(out))), raw: out as WireAnswer };
+    };
+    await call('/test/seed', {});
+    sim.deposit(account, 'USDC', a('10000000'), 'dep:status');
+    const markets = await call('/markets', { account: null });
+    const eth = markets.raw.value.find((m: WireAnswer) => m.symbol === 'ETH-USDC');
+    expect(eth).toMatchObject({ status: 'trading', maxOrderQty: '500', maxOrderNotional: '2000000' });
+    expect(markets.raw.value.map((m: WireAnswer) => m.symbol)).toEqual([
+      'BTC-USDC',
+      'BTC-PERP',
+      'ETH-USDC',
+      'ETH-PERP',
+      'XAU-PERP',
+      'XSTK-PERP',
+      'XSTD-PERP',
+      'XRSK-PERP',
+      'XLIQ-PERP',
+      'XFND-PERP',
+      'XBIL-PERP',
+      'XCRS-PERP',
+      'XTGM-PERP',
+      'XDEV-PERP',
+      'XJRN-PERP',
+      'XJRL-PERP',
+      'XEXA-PERP',
+      'XEXB-PERP',
+      'XRPY-PERP',
+      'XCRB-PERP',
+      'XCDK-PERP',
+      'XCST-PERP',
+    ]);
+
+    const resting = await run(order({ price: a('59000'), amount: a('0.1'), clientOrderKey: 'order:preview-trader:rest' }));
+    expect(resting).toMatchObject({ definite: true, accepted: true });
+    for (const [status, code] of [
+      ['halted', 'market_halted'],
+      ['cancel_only', 'market_cancel_only'],
+      ['delisted', 'market_delisted'],
+    ] as const) {
+      expect((await call('/test/market-status', { symbol: 'BTC-USDC', status })).status).toBe(200);
+      await expect(sim.prepare(account, w.signer, order({ clientOrderKey: `order:preview-trader:${status}` }))).rejects.toMatchObject({
+        refusal: { code },
+      });
+      expect((await sim.openOrders(account)).value.map((o) => o.venueClientOrderId)).toHaveLength(1);
+    }
+    await call('/test/market-status', { symbol: 'BTC-USDC', status: null });
+    expect((await call('/markets', { account: null })).raw.value[0].status).toBeNull();
+    expect((await call('/test/market-status', { symbol: 'BTC-USDC', status: 'paused' })).status).toBe(400);
+    await call('/test/market-status', { symbol: 'BTC-USDC', status: 'cancel_only' });
+    const cancel = await run({ kind: 'cancel_order', symbol: 'BTC-USDC', clientOrderKey: 'order:preview-trader:rest' });
+    expect(cancel).toMatchObject({ definite: true, accepted: true });
+    await call('/test/market-status', { symbol: 'BTC-USDC', status: 'trading' });
+
+    await call('/test/market-limits', { symbol: 'BTC-USDC', maxOrderQty: a('0.2'), maxOrderNotional: a('6000') });
+    await expect(
+      sim.prepare(account, w.signer, order({ amount: a('0.3'), clientOrderKey: 'order:preview-trader:big' })),
+    ).rejects.toMatchObject({
+      refusal: { code: 'order_above_venue_max' },
+    });
+    await expect(
+      sim.prepare(account, w.signer, order({ amount: a('0.1'), price: a('60020'), clientOrderKey: 'order:preview-trader:notional' })),
+    ).rejects.toMatchObject({ refusal: { code: 'order_above_venue_max' } });
+    await call('/test/market-limits', { symbol: 'BTC-USDC', maxOrderQty: null, maxOrderNotional: null });
+    const read = (await call('/markets', { account: null })).raw.value[0];
+    expect(read).toMatchObject({ maxOrderQty: null, maxOrderNotional: null });
+    expect((await call('/test/market-limits', { symbol: 'BTC-USDC', maxOrderQty: 5, maxOrderNotional: null })).status).toBe(400);
   });
 });

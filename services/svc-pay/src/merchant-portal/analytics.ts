@@ -239,7 +239,7 @@ export class MerchantAnalyticsService {
   }
 }
 
-export function declineSummary(
+function declineSummary(
   merchantId: string,
   range: DayRange,
   asOf: string,

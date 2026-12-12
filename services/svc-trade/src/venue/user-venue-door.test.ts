@@ -5,7 +5,7 @@ import { privateKeyToAccount } from 'viem/accounts';
 import type { Principal } from '@intafaced/auth';
 import { StepUpCheckError, type StepUpCheck, type StepUpCheckRequest } from '@intafaced/contracts';
 import { parseAmount } from '@intafaced/ledger-client/money';
-import { type PlaceUserOrderIntent, type PreparedVenueAction, type VenueIntent } from '@intafaced/venue-contracts';
+import { VenueRefusalError, type PlaceUserOrderIntent, type PreparedVenueAction, type VenueIntent } from '@intafaced/venue-contracts';
 import { creditDepositLogs, startTestVenueServer, type TestVenueSimulator, type TestVenueTypedData } from '@intafaced/venue-sim';
 import { HttpUserVenue, readDepositRoute, readWalletReads } from './http-user-venue.js';
 import { listedTestStore, type MemoryVenueListingStore } from './venue-listing-store.js';
@@ -112,6 +112,56 @@ describe('UserVenueDoor against the TEST simulator over loopback HTTP', () => {
     ...over,
   });
 
+  it('council round 1: a send that landed but lost its answer, then a resend that hits a refused connection, stays not definite with its read-back', async () => {
+    const store = new InMemoryPreparedActionStore();
+    let refuseNext = false;
+    const d = new UserVenueDoor({
+      connect: async () => {
+        const inner = await HttpUserVenue.connect({ baseUrl: url, timeoutMs: 2000 });
+        return Object.assign(Object.create(inner) as typeof inner, {
+          submit: async (prepared: PreparedVenueAction, signature: Parameters<typeof inner.submit>[1]) => {
+            if (refuseNext) throw new VenueRefusalError({ venueId: inner.venue.id, code: 'venue_down', detail: 'connection refused' });
+            return inner.submit(prepared, signature);
+          },
+        });
+      },
+      appEnv: 'test',
+      store,
+      stepUp: stepUp('approve').check,
+      builder: BUILDER,
+      slippageCapBps: null,
+      closeSlippageBps: 1000,
+      now: () => new Date(),
+      listings: new StoreVenueRoutingGate(listedTestStore(['BTC-USDC', 'BTC-PERP'])),
+    });
+    const actionKey = `approve-builder:${USER}:council-r1`;
+    const prepared = await d.prepare(principal, {
+      owner,
+      signer,
+      intent: { kind: 'approve_builder_fee', builder: BUILDER.address, maxFeeBps: a('1') },
+      actionKey,
+    });
+    const signature = await sign(prepared.prepared);
+    sim.switches.loseAnswers = 1;
+    const first = await d.submit(principal, actionKey, signature);
+    expect(first.outcome).toEqual({ definite: false, reason: 'timeout' });
+    expect(await sim.builderFeeApproval(await d.account(owner), BUILDER.address).then((r) => r.value)).toBe(a('1'));
+    refuseNext = true;
+    const second = await d.submit(principal, actionKey, signature);
+    expect(second.outcome).toEqual({ definite: false, reason: 'timeout' });
+    expect(second.readBack).toEqual({ nonce: prepared.prepared.nonce });
+    expect((await store.find(USER, actionKey))?.lastOutcome).toEqual({ definite: false, reason: 'timeout' });
+    const fresh = await d.prepare(principal, {
+      owner,
+      signer,
+      intent: { kind: 'approve_builder_fee', builder: BUILDER.address, maxFeeBps: a('1') },
+      actionKey: `${actionKey}:b`,
+    });
+    await expect(d.submit(principal, `${actionKey}:b`, await sign(fresh.prepared))).rejects.toMatchObject({
+      refusal: { code: 'venue_down' },
+    });
+  });
+
   it('a market the venue lists and we approved since the last list read is found at once, inside the 5s window (#11322)', async () => {
     let t = Date.UTC(2026, 10, 9, 12);
     const venueId = (await door().d.venue()).venue.id;
@@ -137,6 +187,25 @@ describe('UserVenueDoor against the TEST simulator over loopback HTTP', () => {
       refusal: { code: 'unknown_market' },
     });
     expect(markets).toHaveBeenCalledTimes(2);
+  });
+
+  it('an approved listing the venue does not list re-reads the venue at most once per symbol every 5 seconds', async () => {
+    let t = Date.UTC(2026, 10, 9, 12);
+    const venueId = (await door().d.venue()).venue.id;
+    const { d } = door({ builder: null, now: () => new Date(t), listings: listedTestStore(['BTC-USDC', 'GONE-USDC'], venueId) });
+    const venue = await d.venue();
+    const markets = vi.spyOn(venue, 'markets');
+    await d.preview(principal, owner, order(49, { price: a('50000') }));
+    expect(markets).toHaveBeenCalledTimes(1);
+    const gone = (n: number) => d.preview(principal, owner, order(n, { symbol: 'GONE-USDC', side: 'sell' }));
+    t += 1_000;
+    await expect(gone(50)).rejects.toMatchObject({ refusal: { code: 'unknown_market' } });
+    expect(markets).toHaveBeenCalledTimes(2);
+    for (let n = 51; n < 60; n += 1) await expect(gone(n)).rejects.toMatchObject({ refusal: { code: 'unknown_market' } });
+    expect(markets).toHaveBeenCalledTimes(2);
+    t += 5_000;
+    await expect(gone(60)).rejects.toMatchObject({ refusal: { code: 'unknown_market' } });
+    expect(markets).toHaveBeenCalledTimes(3);
   });
 
   it('an order below the trading level is refused tier.insufficient before anything is stored; a cancel and a withdrawal stay open (J-cex-spot-01 #3)', async () => {

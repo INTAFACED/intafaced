@@ -6,8 +6,7 @@ import { DecimalInput, Disclosure, KeyValue, ListSelect, TextField } from '@inta
 import { Button, ButtonLink, Checkbox, Field, Segmented, Select, Switch, useToastIfAny } from '@intafaced/ui/lit';
 import { useLocation } from '../../../../app/location';
 import { accountSheetHref } from '../perps/account-sheet-address';
-import { displayAmount, displayCents, formatAmount, parseAmount } from '../../../../shared/money';
-import { fmtPrice } from '../../../../data/format';
+import { displayAmount, formatAmount, parseAmount } from '../../../../shared/money';
 import { useVenueRead } from '../../venue/shared-read';
 import { useVenueBest } from '../../venue/live-reads';
 import {
@@ -315,7 +314,6 @@ export function Ticket({
   });
   const fundingRow = useTicketFundingRow(market, side);
   const quoted = (value: string | null) => (value === null ? t('At review') : `${displayAmount(value)} ${market.quoteAsset}`);
-  const priced = (value: string | null) => (value === null ? t('At review') : fmtPrice(value, market.tickSize));
   const smallSize =
     bought || sized || reduceOnly || entry === null
       ? null
@@ -1104,7 +1102,7 @@ export function Ticket({
                   asset: market.quoteAsset,
                   stop: displayAmount(canonicalDecimal(stopLoss)),
                   lot: market.lotSize,
-                  loss: displayCents(lossShown),
+                  loss: displayAmount(lossShown),
                 })
               : riskRefusal(sized, side)}
           </p>
@@ -1276,7 +1274,7 @@ export function Ticket({
                   value:
                     summary.liquidationGap !== null
                       ? t(`Liquidation gap ${summary.liquidationGap}`)
-                      : priced(summary.liquidation ?? summary.liquidationMarginAlone),
+                      : quoted(summary.liquidation ?? summary.liquidationMarginAlone),
                   note: summary.liquidationMarginAlone === null ? undefined : t('Liquidation margin alone'),
                 },
               ]}
@@ -1667,10 +1665,10 @@ function OrderRows({
           <dt>{p(`kind_${kind}`)}</dt>
           <dd className="lt-num" data-line={kind} data-price={at} data-sent={intent.reduceOnly || notSentOn !== null ? 'no' : 'yes'}>
             {intent.reduceOnly
-              ? t('Review exit reduce-only', { price: fmtPrice(at, market.tickSize), quote: market.quoteAsset })
+              ? t('Review exit reduce-only', { price: at, quote: market.quoteAsset })
               : notSentOn !== null
-                ? t('Review exit other venue', { price: fmtPrice(at, market.tickSize), quote: market.quoteAsset, venue: notSentOn })
-                : t('Review exit', { price: fmtPrice(at, market.tickSize), quote: market.quoteAsset })}
+                ? t('Review exit other venue', { price: at, quote: market.quoteAsset, venue: notSentOn })
+                : t('Review exit', { price: at, quote: market.quoteAsset })}
           </dd>
         </div>
       ))}
@@ -1733,13 +1731,13 @@ function riskSizeText(
       return t(`risk_size_stop_${side}_${sized.against}`, { price: displayAmount(sized.price), asset });
     case 'below_minimum':
       return sized.minNotional === null
-        ? t('risk_size_below_lot', { size: sized.size, base, minSize: sized.minSize, minLoss: displayCents(centsUp(sized.minLoss)), asset })
+        ? t('risk_size_below_lot', { size: sized.size, base, minSize: sized.minSize, minLoss: displayAmount(sized.minLoss), asset })
         : t('risk_size_below_value', {
             size: sized.size,
             base,
             minNotional: displayAmount(sized.minNotional),
             minSize: sized.minSize,
-            minLoss: displayCents(centsUp(sized.minLoss)),
+            minLoss: displayAmount(sized.minLoss),
             asset,
           });
     default:

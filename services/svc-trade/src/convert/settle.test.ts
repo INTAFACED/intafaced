@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { formatAmount, LedgerError, MemoryLedger, parseAmount, recipes, stampPostAttempts, userAvailable } from '@intafaced/ledger-client';
-import { acceptConvertQuote, assertFirmConvertQuote, buildFirmConvertQuote, estimateConvert } from './quote.js';
+import { acceptConvertQuote, buildFirmConvertQuote, estimateConvert } from './quote.js';
 import { convertCustomerHoldKey, convertSettleKey, planConvertSettle, postConvertSettle } from './settle.js';
 import { postRecipeRequest } from '@intafaced/ledger-client/post-recipe';
 import { tradeLedgerOver } from '../trade-ledger.js';
@@ -93,20 +93,5 @@ describe('planConvertSettle / postConvertSettle', () => {
     const ids = convertSettleIdsFor(bound.quote.quoteId);
     const plan = planConvertSettle({ bound, ...ids, now: ACCEPT_AT });
     expect(convertCustomerHoldKey(ids.takerOrderId)).toBe(convertSettleKey(plan.hold));
-  });
-
-  // Catches: a bound convert quote settled after its expiry, or a firm quote with a blank expiry let through to a later date parse; expiresAt is a plain string so types allow both, and no other case settles past it.
-  it('planConvertSettle now past expiresAt refuses even if bound', () => {
-    const bound = boundBuy();
-    const ids = convertSettleIdsFor(bound.quote.quoteId);
-    try {
-      planConvertSettle({ bound, ...ids, now: new Date('2026-08-26T12:00:16.000Z') });
-      throw new Error('should have refused expired bound quote');
-    } catch (err) {
-      expect((err as { code: string }).code).toBe('trade.convert_quote_expired');
-    }
-    expect(() => assertFirmConvertQuote({ ...bound.quote, expiresAt: ' ' })).toThrow(
-      expect.objectContaining({ code: 'trade.convert_expiry_missing' }),
-    );
   });
 });

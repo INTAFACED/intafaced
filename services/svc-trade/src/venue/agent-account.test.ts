@@ -129,6 +129,37 @@ describe('the agent account on the TEST venue', () => {
   const create200 = (accountId = id()) =>
     accounts.create(principal, { accountId, owner, asset: 'USDC', cap: '200', fund: '150', stepUpApprovalId: 'approval-1' });
 
+  it("#3: a venue that does not declare its agent permission's reach is read as reaching the person's other accounts", async () => {
+    const undeclared = () =>
+      HttpUserVenue.connect({ baseUrl: url, timeoutMs: 2000 }).then(
+        (real) =>
+          new Proxy(real, {
+            get: (t, p, r) => (p === 'venue' ? { ...real.venue, agentPermissionReach: undefined } : Reflect.get(t, p, r)),
+          }),
+      );
+    door = new UserVenueDoor({
+      connect: undeclared,
+      appEnv: 'test',
+      store: actions,
+      stepUp: su.check,
+      builder: { address: '0x00000000000000000000000000000000000000b1', feeBps: a('1') },
+      listings: new StoreVenueRoutingGate(listedTestStore(['BTC-USDC', 'BTC-PERP'])),
+      slippageCapBps: null,
+      closeSlippageBps: 1000,
+      now: () => new Date(),
+    });
+    accounts = new AgentAccounts({
+      door,
+      store: new InMemoryAgentAccountStore(),
+      stepUp: su.check,
+      values: VALUES,
+      freeze: new MemoryFreezeRead(),
+      now: () => new Date(),
+    });
+    expect((await accounts.terms()).agentPermission).toEqual({ venue: sim.venue.displayName, reach: 'owner_accounts' });
+    expect((await create200()).agentPermission.reach).toBe('owner_accounts');
+  });
+
   it("#3: the move in names the venue's own asset where it declares one (Hyperliquid: USDC-PERP); the cap stays in USDC", async () => {
     const perpOnly = () =>
       HttpUserVenue.connect({ baseUrl: url, timeoutMs: 2000 }).then(
@@ -165,6 +196,31 @@ describe('the agent account on the TEST venue', () => {
     expect(v.next?.prepared.intent).toMatchObject({ kind: 'sub_account_transfer', asset: 'USDC-PERP', direction: 'into_sub_account' });
     expect(v.asset).toBe('USDC');
     expect(formatAmount(v.room)).toBe('50');
+  });
+
+  it('#3: terms still answer when the venue cannot be read, with the reach not known', async () => {
+    door = new UserVenueDoor({
+      connect: () => HttpUserVenue.connect({ baseUrl: 'http://127.0.0.1:1', timeoutMs: 500 }),
+      appEnv: 'test',
+      store: actions,
+      stepUp: su.check,
+      builder: { address: '0x00000000000000000000000000000000000000b1', feeBps: a('1') },
+      listings: new StoreVenueRoutingGate(listedTestStore(['BTC-USDC', 'BTC-PERP'])),
+      slippageCapBps: null,
+      closeSlippageBps: 1000,
+      now: () => new Date(),
+    });
+    accounts = new AgentAccounts({
+      door,
+      store: new InMemoryAgentAccountStore(),
+      stepUp: su.check,
+      values: VALUES,
+      freeze: new MemoryFreezeRead(),
+      now: () => new Date(),
+    });
+    const terms = await accounts.terms();
+    expect(terms.agentPermission).toBeNull();
+    expect(terms.ceiling).not.toBeNull();
   });
 
   describe('J-agents-21 #3: a rejected later signature leaves an empty sub-account, and the next agent account takes it (project-state#4671)', () => {
