@@ -1,0 +1,374 @@
+[
+ {
+  "size": 1440,
+  "what": "trading room drawn",
+  "ok": true,
+  "seen": {
+   "waitedMs": 483
+  }
+ },
+ {
+  "size": 1440,
+  "what": "trading: the Verification row opens its sheet",
+  "ok": true,
+  "seen": {
+   "links": [
+    [
+     "/verification",
+     "Identity verificationVerified at the basic level.Met"
+    ],
+    [
+     "/wallet/venue",
+     "Deposit from your wallet"
+    ],
+    [
+     "/trade/convert",
+     "Convert what you hold"
+    ]
+   ],
+   "text": "Verification TEST Before you trade Identity verification Verified at the basic level. Met Confirmed email address Your email address is confirmed. Met Your region P2P is open in your region. Met Security deposit Takers post no deposit. Only a merchant’s ads can need one. Met Posting your own offer waits for a provider that encrypts your payment details. Deposit from your wallet Convert what you hold Open a specific offer Offer ID Inspect current offer"
+  }
+ },
+ {
+  "size": 1440,
+  "what": "trading: a bad offer ID is refused in words",
+  "ok": true,
+  "seen": true
+ },
+ {
+  "size": 1440,
+  "what": "an offer ID opens that offer",
+  "ok": true,
+  "seen": "http://127.0.0.1:33761/p2p"
+ },
+ {
+  "size": 1440,
+  "what": "trading: Deposit from your wallet",
+  "ok": true,
+  "seen": "/wallet/venue"
+ },
+ {
+  "size": 1440,
+  "what": "trading: Convert what you hold",
+  "ok": true,
+  "seen": "/trade/convert"
+ },
+ {
+  "size": 1440,
+  "what": "trading: Identity verification",
+  "ok": true,
+  "seen": "/verification"
+ },
+ {
+  "size": 1440,
+  "what": "trading page errors",
+  "ok": true,
+  "seen": []
+ },
+ {
+  "size": 1440,
+  "what": "new room drawn",
+  "ok": true,
+  "seen": {
+   "waitedMs": 778
+  }
+ },
+ {
+  "size": 1440,
+  "what": "new: the Verification row opens its sheet",
+  "ok": true,
+  "seen": {
+   "links": [
+    [
+     "/verification",
+     "Identity verificationYour region was checked first and refused, so verification was not reached.Not met"
+    ],
+    [
+     "/wallet/venue",
+     "Deposit from your wallet"
+    ],
+    [
+     "/trade/convert",
+     "Convert what you hold"
+    ]
+   ],
+   "text": "Verification TEST Before you trade Identity verification Your region was checked first and refused, so verification was not reached. Not met Confirmed email address Your email address is confirmed. Met Your region P2P is open in your region. Met Security deposit Takers post no deposit. Only a merchant’s ads can need one. Met Posting your own offer waits for a provider that encrypts your payment details. Deposit from your wallet Convert what you hold Open a specific offer Offer ID Inspect current offer"
+  }
+ },
+ {
+  "size": 1440,
+  "what": "new: a bad offer ID is refused in words",
+  "ok": true,
+  "seen": true
+ },
+ {
+  "size": 1440,
+  "what": "new: Deposit from your wallet",
+  "ok": true,
+  "seen": "/wallet/venue"
+ },
+ {
+  "size": 1440,
+  "what": "new: Convert what you hold",
+  "ok": true,
+  "seen": "/trade/convert"
+ },
+ {
+  "size": 1440,
+  "what": "new: Identity verification",
+  "ok": true,
+  "seen": "/verification"
+ },
+ {
+  "size": 1440,
+  "what": "new page errors",
+  "ok": true,
+  "seen": []
+ },
+ {
+  "size": 1440,
+  "what": "empty room drawn",
+  "ok": true,
+  "seen": {
+   "waitedMs": 880
+  }
+ },
+ {
+  "size": 1440,
+  "what": "empty: the Verification row opens its sheet",
+  "ok": true,
+  "seen": {
+   "links": [
+    [
+     "/verification",
+     "Identity verificationVerified at the basic level.Met"
+    ],
+    [
+     "/wallet/venue",
+     "Deposit from your wallet"
+    ],
+    [
+     "/trade/convert",
+     "Convert what you hold"
+    ]
+   ],
+   "text": "Verification TEST Before you trade Identity verification Verified at the basic level. Met Confirmed email address Your email address is confirmed. Met Your region P2P is open in your region. Met Security deposit Takers post no deposit. Only a merchant’s ads can need one. Met Posting your own offer waits for a provider that encrypts your payment details. Deposit from your wallet Convert what you hold Open a specific offer Offer ID Inspect current offer"
+  }
+ },
+ {
+  "size": 1440,
+  "what": "empty: a bad offer ID is refused in words",
+  "ok": true,
+  "seen": true
+ },
+ {
+  "size": 1440,
+  "what": "empty: Deposit from your wallet",
+  "ok": true,
+  "seen": "/wallet/venue"
+ },
+ {
+  "size": 1440,
+  "what": "empty: Convert what you hold",
+  "ok": true,
+  "seen": "/trade/convert"
+ },
+ {
+  "size": 1440,
+  "what": "empty: Identity verification",
+  "ok": true,
+  "seen": "/verification"
+ },
+ {
+  "size": 1440,
+  "what": "empty page errors",
+  "ok": true,
+  "seen": []
+ },
+ {
+  "size": 390,
+  "what": "trading room drawn",
+  "ok": true,
+  "seen": {
+   "waitedMs": 809
+  }
+ },
+ {
+  "size": 390,
+  "what": "trading: the Verification row opens its sheet",
+  "ok": true,
+  "seen": {
+   "links": [
+    [
+     "/verification",
+     "Identity verificationVerified at the basic level.Met"
+    ],
+    [
+     "/wallet/venue",
+     "Deposit from your wallet"
+    ],
+    [
+     "/trade/convert",
+     "Convert what you hold"
+    ]
+   ],
+   "text": "Verification TEST Before you trade Identity verification Verified at the basic level. Met Confirmed email address Your email address is confirmed. Met Your region P2P is open in your region. Met Security deposit Takers post no deposit. Only a merchant’s ads can need one. Met Posting your own offer waits for a provider that encrypts your payment details. Deposit from your wallet Convert what you hold Open a specific offer Offer ID Inspect current offer"
+  }
+ },
+ {
+  "size": 390,
+  "what": "trading: a bad offer ID is refused in words",
+  "ok": true,
+  "seen": true
+ },
+ {
+  "size": 390,
+  "what": "an offer ID opens that offer",
+  "ok": true,
+  "seen": "http://127.0.0.1:33761/p2p"
+ },
+ {
+  "size": 390,
+  "what": "trading: Deposit from your wallet",
+  "ok": true,
+  "seen": "/wallet/venue"
+ },
+ {
+  "size": 390,
+  "what": "trading: Convert what you hold",
+  "ok": true,
+  "seen": "/trade/convert"
+ },
+ {
+  "size": 390,
+  "what": "trading: Identity verification",
+  "ok": true,
+  "seen": "/verification"
+ },
+ {
+  "size": 390,
+  "what": "trading page errors",
+  "ok": true,
+  "seen": []
+ },
+ {
+  "size": 390,
+  "what": "new room drawn",
+  "ok": true,
+  "seen": {
+   "waitedMs": 623
+  }
+ },
+ {
+  "size": 390,
+  "what": "new: the Verification row opens its sheet",
+  "ok": true,
+  "seen": {
+   "links": [
+    [
+     "/verification",
+     "Identity verificationYour region was checked first and refused, so verification was not reached.Not met"
+    ],
+    [
+     "/wallet/venue",
+     "Deposit from your wallet"
+    ],
+    [
+     "/trade/convert",
+     "Convert what you hold"
+    ]
+   ],
+   "text": "Verification TEST Before you trade Identity verification Your region was checked first and refused, so verification was not reached. Not met Confirmed email address Your email address is confirmed. Met Your region P2P is open in your region. Met Security deposit Takers post no deposit. Only a merchant’s ads can need one. Met Posting your own offer waits for a provider that encrypts your payment details. Deposit from your wallet Convert what you hold Open a specific offer Offer ID Inspect current offer"
+  }
+ },
+ {
+  "size": 390,
+  "what": "new: a bad offer ID is refused in words",
+  "ok": true,
+  "seen": true
+ },
+ {
+  "size": 390,
+  "what": "new: Deposit from your wallet",
+  "ok": true,
+  "seen": "/wallet/venue"
+ },
+ {
+  "size": 390,
+  "what": "new: Convert what you hold",
+  "ok": true,
+  "seen": "/trade/convert"
+ },
+ {
+  "size": 390,
+  "what": "new: Identity verification",
+  "ok": true,
+  "seen": "/verification"
+ },
+ {
+  "size": 390,
+  "what": "new page errors",
+  "ok": true,
+  "seen": []
+ },
+ {
+  "size": 390,
+  "what": "empty room drawn",
+  "ok": true,
+  "seen": {
+   "waitedMs": 440
+  }
+ },
+ {
+  "size": 390,
+  "what": "empty: the Verification row opens its sheet",
+  "ok": true,
+  "seen": {
+   "links": [
+    [
+     "/verification",
+     "Identity verificationVerified at the basic level.Met"
+    ],
+    [
+     "/wallet/venue",
+     "Deposit from your wallet"
+    ],
+    [
+     "/trade/convert",
+     "Convert what you hold"
+    ]
+   ],
+   "text": "Verification TEST Before you trade Identity verification Verified at the basic level. Met Confirmed email address Your email address is confirmed. Met Your region P2P is open in your region. Met Security deposit Takers post no deposit. Only a merchant’s ads can need one. Met Posting your own offer waits for a provider that encrypts your payment details. Deposit from your wallet Convert what you hold Open a specific offer Offer ID Inspect current offer"
+  }
+ },
+ {
+  "size": 390,
+  "what": "empty: a bad offer ID is refused in words",
+  "ok": true,
+  "seen": true
+ },
+ {
+  "size": 390,
+  "what": "empty: Deposit from your wallet",
+  "ok": true,
+  "seen": "/wallet/venue"
+ },
+ {
+  "size": 390,
+  "what": "empty: Convert what you hold",
+  "ok": true,
+  "seen": "/trade/convert"
+ },
+ {
+  "size": 390,
+  "what": "empty: Identity verification",
+  "ok": true,
+  "seen": "/verification"
+ },
+ {
+  "size": 390,
+  "what": "empty page errors",
+  "ok": true,
+  "seen": []
+ }
+]
