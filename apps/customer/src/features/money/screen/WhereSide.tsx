@@ -107,16 +107,20 @@ function OwnWallet({ owner, t }: { owner: string; t: T }) {
           <span className="app-row__main">
             <span className="app-row__name">{wallet.connected?.info.name ?? t('Own wallet unnamed')}</span>
             <span className="app-row__sub app-num">{shortAddress(owner)}</span>
-            <small className="app-row__sub app-num" data-testid="venue-wallet-address" data-address={owner}>
+            <small className="app-row__sub app-mono" data-testid="venue-wallet-address" data-address={owner}>
               {owner}
             </small>
           </span>
         </div>
         <p className="app-pline">{t('Own wallet note')}</p>
-        <WalletAccountLink address={owner} href={isHiddenPath('/wallet/venue') ? null : '/wallet/venue'} />
-        <Key variant="grey" onClick={wallet.disconnect} data-testid="assets-disconnect">
-          {t('Disconnect')}
-        </Key>
+        <div className="app-pline">
+          <WalletAccountLink address={owner} href={isHiddenPath('/wallet/venue') ? null : '/wallet/venue'} />
+        </div>
+        <div className="app-panelkeys">
+          <Key variant="grey" onClick={wallet.disconnect} data-testid="assets-disconnect">
+            {t('Disconnect')}
+          </Key>
+        </div>
         {wallet.problem ? <Fail name={wallet.problem} /> : null}
       </Panel>
     </section>
@@ -130,9 +134,11 @@ function Emergency({ t }: { t: T }) {
       <Panel title={<span id="where-emergency-title">{t('Emergency title')}</span>}>
         <p className="app-pline">{t('Emergency note')}</p>
         {room ? (
-          <Key variant="grey" href={room} data-testid="assets-freeze">
-            {t('Freeze everything')}
-          </Key>
+          <div className="app-panelkeys">
+            <Key variant="grey" href={room} data-testid="assets-freeze">
+              {t('Freeze everything')}
+            </Key>
+          </div>
         ) : (
           <Fail name={t('Freeze not here')} icon="lock" />
         )}

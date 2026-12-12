@@ -475,10 +475,10 @@
   color: var(--app-text-2);
   box-shadow: var(--app-hair-inset-2);
 }
-/* the TEST edge is a border, not an inset shadow: the tag's words keep their contrast clear of it */
+/* the TEST edge is drawn outside the tag's box: inside it, it touched the words' box and dimmed their contrast */
 .app-tag--test {
   color: var(--app-warn);
-  border: var(--app-hairline) solid var(--app-warn-edge);
+  box-shadow: var(--app-hair-ring-warn);
 }
 
 /* ── keys: one lime per screen, 44 on a phone and 40 on a laptop ── */
