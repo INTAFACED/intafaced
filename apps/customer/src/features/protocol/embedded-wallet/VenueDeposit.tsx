@@ -4,6 +4,7 @@ import type { ProtocolEmbeddedWalletRecord } from '@intafaced/contracts/protocol
 import type { ApiClient } from '../../../shared/api';
 import { useResource } from '../../../shared/resource';
 import { createVenueAccountApi, plainDecimal, toTokenUnits, type VenueDepositRoute } from '../venue-wallet/venue-account-api';
+import { parseReceipt, type ReadReceipt } from '../wallet/receipt';
 import { usePolled } from '../wallet/use-polled';
 import type { ClientFailure, EmbeddedWalletClient } from './provider-client';
 import {
@@ -44,6 +45,9 @@ export function VenueDeposit(props: {
   const route: VenueDepositRoute | null = open?.deposit ?? null;
   const read: ChainRead = (method, params) => (client && route ? client.read(method, params, route.chainId) : Promise.resolve(null));
 
+  const readReceipt: ReadReceipt = async (hash) =>
+    client && route ? parseReceipt(await client.read('eth_getTransactionReceipt', [hash], route.chainId)) : null;
+
   const funds = usePolled(
     async () => (route && client ? { ok: true as const, data: await readWalletFunds(read, route, owner) } : null),
     `venue-deposit-funds:${owner}:${route?.token ?? ''}`,
@@ -58,7 +62,7 @@ export function VenueDeposit(props: {
   const inFlight = useRef(false);
 
   const receipt = usePolled(
-    async () => (sent && route ? { ok: true as const, data: await paidNetworkFee(read, sent.hash, route.chainId) } : null),
+    async () => (sent && route ? { ok: true as const, data: await paidNetworkFee(readReceipt, sent.hash, route.chainId) } : null),
     `venue-deposit-receipt:${sent?.hash ?? ''}`,
     READ_EVERY_MS,
   );

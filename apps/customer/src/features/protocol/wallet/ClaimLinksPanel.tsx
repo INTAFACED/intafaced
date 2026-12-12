@@ -129,7 +129,7 @@ export function ClaimLinksPanel() {
         return setProblem(result.sent.length > 0 ? `${failed} ${t('linksAllowanceLeft', { amount: amount.trim(), token: name })}` : failed);
       }
       for (const hash of result.hashes) recordSent(APP_CHAIN_ID, address, { hash, sentAt: Date.now(), kind: 'other', label: name });
-      const mined = await waitMined((hash) => wallet.read('eth_getTransactionReceipt', [hash]), result.hashes.at(-1)!, 120_000);
+      const mined = await waitMined(wallet.receipt, result.hashes.at(-1)!, 120_000);
       const held = mined.status === 'success' ? await api.claimLinkGet(id) : null;
       setBusy(false);
       links.reload();
@@ -167,7 +167,7 @@ export function ClaimLinksPanel() {
         return;
       }
       recordSent(APP_CHAIN_ID, address, { hash: result.hash, sentAt: Date.now(), kind: 'other', label: t('linksClawBack') });
-      const mined = await waitMined((hash) => wallet.read('eth_getTransactionReceipt', [hash]), result.hash, 120_000);
+      const mined = await waitMined(wallet.receipt, result.hash, 120_000);
       if (mined.status === 'success') setNotice(t('linksClawedBack'));
       else setProblem(t('linksFailed', { message: mined.status === 'reverted' ? tw('seqReverted') : tw('seqNotMined') }));
       links.reload();
