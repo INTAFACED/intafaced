@@ -745,35 +745,37 @@ export function Verification() {
   return (
     <div data-testid="verification" lang={languageFor('title')}>
       <AppScope label={t('title')}>
-        <Grid>
-          <PageHead title={t('title')} words={page.t('line')} aside={page.t('aside')} />
-          <Col span={5} stack="col">
-            {bank}
-            <VerificationCapabilities recordsKey={casesKey ?? 'reading'} lead={tradingRow} tail={restrictionsRow} />
-            {documents}
-          </Col>
-          <Col span={7} stack="col">
-            <VerificationLadder
-              statusTier={ready ? ready.tier : null}
-              offered={offeredTiers}
-              verifyDisabled={!userId}
-              onVerify={(level) => {
-                const parsed = requestedTier.safeParse(level);
-                if (!parsed.success) return;
-                setTier(parsed.data);
-                setRequestOpen(true);
-              }}
-            />
-            <VerificationGuided
-              tier={chosenTier}
-              disabled={blocked || offeredTiers.length === 0}
-              onSent={reload}
-              sheet={guidedSheet}
-              onSheet={setGuidedSheet}
-              selfie={selfieRow}
-            />
-          </Col>
-        </Grid>
+        <div className="app-verify">
+          <Grid>
+            <PageHead title={t('title')} words={page.t('line')} aside={page.t('aside')} />
+            <Col span={5} stack="col">
+              {bank}
+              <VerificationCapabilities recordsKey={casesKey ?? 'reading'} lead={tradingRow} tail={restrictionsRow} />
+              {documents}
+            </Col>
+            <Col span={7} stack="col">
+              <VerificationLadder
+                statusTier={ready ? ready.tier : null}
+                offered={offeredTiers}
+                verifyDisabled={!userId}
+                onVerify={(level) => {
+                  const parsed = requestedTier.safeParse(level);
+                  if (!parsed.success) return;
+                  setTier(parsed.data);
+                  setRequestOpen(true);
+                }}
+              />
+              <VerificationGuided
+                tier={chosenTier}
+                disabled={blocked || offeredTiers.length === 0}
+                onSent={reload}
+                sheet={guidedSheet}
+                onSheet={setGuidedSheet}
+                selfie={selfieRow}
+              />
+            </Col>
+          </Grid>
+        </div>
         {requestSheet}
         {tradingOpen && (
           <Sheet title={page.t('trading')} onClose={() => setTradingOpen(false)} test={false}>

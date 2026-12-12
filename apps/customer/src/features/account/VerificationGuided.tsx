@@ -273,8 +273,8 @@ export function VerificationGuided({
         </ul>
       )}
       {!sheet && (
-        <PFoot col>
-          <Key variant="grey" disabled={disabled} onPress={() => onSheet(true)}>
+        <PFoot>
+          <Key variant="quiet" disabled={disabled} onPress={() => onSheet(true)}>
             {draft && !draft.recordId ? page.t('continue') : <Copy k="start" />}
           </Key>
           <span className="app-label app-t2">
