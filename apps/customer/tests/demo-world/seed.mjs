@@ -203,7 +203,7 @@ export function seededAccount(calls, { now, venueId }) {
       json: { venueId, owner: (u.searchParams.get('owner') ?? '').toLowerCase(), current: null, asOf: at(0) },
     }),
     '/api/v1/venue/account-summary': asOf({
-      asset: 'USDC',
+      asset: 'USDC-PERP',
       equity: dec(equity, 2),
       free: dec(equity - usedMargin, 2),
       usedMargin: dec(usedMargin, 2),

@@ -1,3 +1,4 @@
+import { withdrawalAssetOf } from '@intafaced/venue-contracts';
 import Fastify from 'fastify';
 import { createServer, type Server } from 'node:http';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -83,7 +84,7 @@ describe('requiresLiveWalletConnection', () => {
     expect(
       requiresLiveWalletConnection({
         kind: 'withdraw',
-        asset: 'USDC',
+        asset: withdrawalAssetOf({}, 'USDC'),
         amount: a('10'),
         destination: OWNER,
         withdrawalKey: 'withdraw:1',
@@ -445,7 +446,7 @@ describe('wireUserVenue wires walletConnection from PROTOCOL_URL and fails close
         signer: { role: 'owner', address: OWNER },
         intent: {
           kind: 'withdraw',
-          asset: 'USDC',
+          asset: withdrawalAssetOf({}, 'USDC'),
           amount: a('10'),
           destination: OTHER,
           withdrawalKey: `withdraw:${OWNER}:wire:sanctioned`,

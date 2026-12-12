@@ -3,6 +3,7 @@ import { pathToFileURL } from 'node:url';
 import { privateKeyToAccount } from 'viem/accounts';
 import { abs, add, compare, div, formatAmount, max, mul, parseAmount, sub, ZERO, type Amount } from '@intafaced/ledger-client/money';
 import {
+  withdrawalAssetOf,
   VenueRefusalError,
   venueClientOrderId,
   type PlaceUserOrderIntent,
@@ -1364,7 +1365,7 @@ export async function runLiveSteps(deps: LiveStepsDeps): Promise<LiveStepsExit> 
       }
       const { prepared, outcome } = await act(trader, {
         kind: 'withdraw',
-        asset: PERP_COLLATERAL_ASSET,
+        asset: withdrawalAssetOf({}, PERP_COLLATERAL_ASSET),
         amount: withdrawAmount,
         destination: trader.address,
         withdrawalKey: key('withdraw-12'),

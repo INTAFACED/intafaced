@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import type { VenueWithdrawalAsset } from '@intafaced/contracts/trade-venue-door';
 import { formatAmount, parseAmount } from '../../../shared/money';
 
 const SPENDABLE_ASSETS: readonly string[] = ['USDC', 'USDC-PERP', 'USDT', 'USD', 'TESTUSD'];
@@ -65,16 +66,12 @@ export function spendableFrom(reads: {
   ]);
 }
 
-/** External: Hyperliquid in standard mode pays out only from the perpetual account's USDC, which it reports as its own `USDC-PERP` row apart from spot `USDC`. */
-const PERP_PAY_ASSET = 'USDC-PERP';
-
-export function venueFigures(rows: readonly { asset: string; free: string; locked: string }[]): {
-  asset: string;
-  withdrawable: string;
-  locked: string;
-} {
-  const row = rows.find((r) => r.asset === PERP_PAY_ASSET) ?? rows.find((r) => r.asset === PAY_ASSET);
-  return { asset: row?.asset ?? PAY_ASSET, withdrawable: row?.free ?? '0', locked: row?.locked ?? '0' };
+export function venueFigures(
+  rows: readonly { asset: string; free: string; locked: string }[],
+  asset: VenueWithdrawalAsset,
+): { asset: VenueWithdrawalAsset; withdrawable: string; locked: string } {
+  const row = rows.find((r) => r.asset === asset);
+  return { asset, withdrawable: row?.free ?? '0', locked: row?.locked ?? '0' };
 }
 
 export function lockedInTrades(rows: readonly { asset: string; locked: string }[]): string {

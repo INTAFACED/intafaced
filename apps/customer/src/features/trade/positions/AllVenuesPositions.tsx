@@ -21,7 +21,7 @@ import {
   type VenuePositionMode,
   type VenueUp,
 } from '../venue-api';
-import { isNotOffered } from '../venue-api';
+import { isNotOffered, type VenueSubAccountAsset } from '../venue-api';
 import { VENUE_POLL_MS } from '../venue/poll';
 import { AsOfLine, Known, OutcomeLine, TestMark } from '../venue/volt/VoltVenue';
 import { keepsDraft, knownText, useTradingAddress, useVenueApi, type ActionResult, type RunAction } from '../venue/VenueKit';
@@ -67,13 +67,13 @@ interface Venue {
   readonly modes: readonly VenuePositionMode[];
   readonly moves: boolean;
   /** External: Hyperliquid keeps perpetual margin in `USDC-PERP`, apart from spot `USDC`. */
-  readonly marginAsset: string;
+  readonly marginAsset: VenueSubAccountAsset | null;
 }
 
 function venuesOf(status: VenueUp): Venue[] {
   const listed = status.venues ?? [];
   if (listed.length === 0)
-    return [{ id: status.venue.id, name: status.venue.displayName, down: null, modes: ['one_way'], moves: false, marginAsset: 'USDC' }];
+    return [{ id: status.venue.id, name: status.venue.displayName, down: null, modes: ['one_way'], moves: false, marginAsset: null }];
   return listed
     .filter((v): v is typeof v & { venueId: string } => v.venueId !== null)
     .map((v) => ({
@@ -82,7 +82,7 @@ function venuesOf(status: VenueUp): Venue[] {
       down: v.health.state === 'down' ? String((v.health as { reason?: unknown }).reason ?? '') : null,
       modes: v.positionModes ?? ['one_way'],
       moves: v.positionMoves === true,
-      marginAsset: v.marginAsset ?? 'USDC',
+      marginAsset: v.marginAsset ?? null,
     }));
 }
 
@@ -1125,7 +1125,7 @@ export function SubAccounts({
   async function move() {
     setProblem(null);
     setResult(null);
-    if (!sub) return;
+    if (!sub || !v.marginAsset) return;
     let exact: string;
     try {
       exact = canonicalDecimal(amount);
@@ -1177,12 +1177,14 @@ export function SubAccounts({
           {t('subsNotOffered', { ...words, detail: subs.failure.message })}
         </p>
       ) : null}
-      <p data-line="main-free">
-        {t('mainFree')}:{' '}
-        <span className="lt-mono" data-value="main-free">
-          {mainMargin ? mainMargin.free : '0'}
-        </span>
-      </p>
+      {v.marginAsset ? (
+        <p data-line="main-free">
+          {t('mainFree')}:{' '}
+          <span className="lt-mono" data-value="main-free">
+            {mainMargin ? mainMargin.free : '0'}
+          </span>
+        </p>
+      ) : null}
       {subs.data && list.length === 0 ? <p className="lt-hint">{t('subsNone', words)}</p> : null}
       {list.map((s) => (
         <SubAccountCard key={s.subAccount} owner={owner} venue={v} id={s.subAccount} name={s.name} marketOf={marketOf} />
@@ -1198,7 +1200,7 @@ export function SubAccounts({
           </Button>
         </>
       ) : null}
-      {list.length > 0 ? (
+      {list.length > 0 && v.marginAsset ? (
         <fieldset className="lt-stack" data-testid="positions-move-margin">
           <legend>{t('moveTitle')}</legend>
           <label className="lt-field">
@@ -1308,12 +1310,14 @@ function SubAccountCard({
   return (
     <article className="lt-stack" data-testid="positions-sub" data-sub-account={id}>
       <h3>{t('subTitle', { name })}</h3>
-      <p data-line="sub-free">
-        {t('subFree')}:{' '}
-        <span className="lt-mono" data-value="sub-free">
-          {margin ? margin.free : '0'}
-        </span>
-      </p>
+      {v.marginAsset ? (
+        <p data-line="sub-free">
+          {t('subFree')}:{' '}
+          <span className="lt-mono" data-value="sub-free">
+            {margin ? margin.free : '0'}
+          </span>
+        </p>
+      ) : null}
       {positions.failure ? (
         <p className="lt-refusal" role="alert" data-refusal={positions.failure.code}>
           {t('addressedRefused', { detail: positions.failure.message })}

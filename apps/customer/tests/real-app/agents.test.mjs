@@ -14,7 +14,7 @@ beforeAll(async () => {
 afterAll(() => browser?.close());
 
 const UNCHECKED = `<h3>We could not check your sign-in</h3><p>The account service did not answer. Your sign-in is not lost; try again.</p><button>Retry</button>`;
-const ROOM = `<h1>Agents</h1><button onclick="location.hash = 'new-agent'">New agent</button>`;
+const ROOM = `<h1>Agents</h1><a href="#new-agent">New agent</a>`;
 
 /** A page whose main holds `first`, then the room after `afterMs` (the app's own ask again), or never. */
 async function pageOf(first, afterMs) {
@@ -32,7 +32,7 @@ describe('"New agent" after an unanswered sign-in check', { timeout: BROWSER_TES
     if (!browser) return t.skip(`no Chromium to drive: ${why}`);
     const [before, after] = await Promise.all([pageOf(UNCHECKED, 6_500), pageOf(UNCHECKED, 6_500)]);
     // The fault, as the helper stood before: the key alone within UNBUILT, while the app is still asking again.
-    const old = before.getByRole('main').getByRole('button', { name: 'New agent', exact: true }).click(UNBUILT);
+    const old = before.getByRole('main').getByRole('link', { name: 'New agent', exact: true }).click(UNBUILT);
     await Promise.all([expect(old).rejects.toThrow(/Timeout 5000ms exceeded/), clickNewAgent(after)]);
     expect(new URL(after.url()).hash).toBe('#new-agent');
     await Promise.all([before.close(), after.close()]);

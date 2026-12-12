@@ -47,6 +47,9 @@ import { ConnectSheet, NewAgentSheet, templateRow } from './AgentSheets';
 import { AppFailure, AppRead } from './app-parts';
 import { allowanceLeft, readFleet, type FleetAgent } from './fleet';
 
+const NEW_AGENT = '/agents/new';
+const CONNECT = '/agents/connect';
+
 type HomeSheet = { kind: 'new'; template?: string } | { kind: 'connect' };
 
 export function AgentsHome({
@@ -223,21 +226,23 @@ function HeroKeys({
 }) {
   const { t } = agentsHomeCopy.useCopy();
   const actions: QuickAction<'new' | 'assistant' | 'compare'>[] = [
-    { id: 'new', label: t('newAgent'), icon: 'plus', onPress: onNew },
-    { id: 'assistant', label: t('assistant'), icon: 'spark', onPress: onConnect },
+    { id: 'new', label: t('newAgent'), icon: 'plus', href: NEW_AGENT, onPress: onNew },
+    { id: 'assistant', label: t('assistant'), icon: 'spark', href: CONNECT, onPress: onConnect },
     { id: 'compare', label: t('compare'), icon: 'layers', onPress: onCompare },
   ];
   return (
     <div className="app-agenthero__keys">
       <div className="app-moneyhero__keys app-only-p">
-        <Key variant="lime" onClick={onNew}>
+        <Key variant="lime" href={NEW_AGENT} onPress={onNew}>
           <Icon name="plus" small />
           {t('newAgent')}
         </Key>
         {empty ? (
-          <Door onPress={onConnect}>{t('connectTitle')}</Door>
+          <Door href={CONNECT} onPress={onConnect}>
+            {t('connectTitle')}
+          </Door>
         ) : (
-          <Key variant="grey" onClick={onConnect}>
+          <Key variant="grey" href={CONNECT} onPress={onConnect}>
             <Icon name="spark" small />
             {t('connectTitle')}
           </Key>
@@ -376,7 +381,7 @@ function YourAssistant({ onConnect }: { onConnect: () => void }) {
         <CanDo label={connect.t('canTitle')} items={[t('ownAccount'), t('insideCap')]} />
         <CanDo cannot label={connect.t('cannotTitle')} items={[t('neverMoves')]} />
         <PanelKeys>
-          <Key variant="grey" onClick={onConnect}>
+          <Key variant="grey" href={CONNECT} onPress={onConnect}>
             <Icon name="spark" small />
             {t('connectTitle')}
           </Key>
@@ -399,7 +404,7 @@ function YourAssistant({ onConnect }: { onConnect: () => void }) {
           <li key={key.id}>
             <Row
               size="one"
-              href="/agents/connect"
+              href={CONNECT}
               lead={<Icon name="key" small />}
               name={
                 <>
@@ -426,14 +431,14 @@ function YourAssistant({ onConnect }: { onConnect: () => void }) {
           </li>
         ) : null}
         <li>
-          <Row size="one" href="/agents/connect" lead={<Icon name="clock" small />} name={t('everyCall')} chevron />
+          <Row size="one" href={CONNECT} lead={<Icon name="clock" small />} name={t('everyCall')} chevron />
         </li>
       </Rows>
       <PanelKeys>
-        <Key variant="grey" href="/agents/connect">
+        <Key variant="grey" href={CONNECT}>
           {t('moveIn')}
         </Key>
-        <Key variant="grey" href="/agents/connect">
+        <Key variant="grey" href={CONNECT}>
           {t('revoke')}
         </Key>
       </PanelKeys>
