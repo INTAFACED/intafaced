@@ -127,6 +127,59 @@ describe('the key list', () => {
   });
 });
 
+describe('the key list on the app system (#15109)', () => {
+  // Catches: /uc/safe/api-keys falling back to the old kit's settings template, or the port losing a column, the one
+  // Create a key link, or the revoke sheet's Reason field that the journeys read.
+  it('draws its panels in the app scope, keeps every column, and opens the revoke sheet inside the scope', async () => {
+    world.queries['developerKeys.list'] = [list([live])];
+    await render(<ApiKeys />);
+    await settleUntil(() => host.querySelector('[data-testid="api-keys__table"]') !== null);
+    const scope = host.querySelector('[data-system="app"]')!;
+    expect(scope.querySelector('h1')?.textContent).toBe('API keys');
+    expect([...scope.querySelectorAll('section.app-panel h2')].map((h) => h.textContent)).toEqual([
+      'Keys on this account',
+      'API version',
+      'Keeping a key safe',
+      'Connected apps',
+    ]);
+    const table = scope.querySelector('table[data-testid="api-keys__table"]')!;
+    expect(table.classList.contains('app-table')).toBe(true);
+    expect([...table.querySelectorAll('thead th')].map((th) => th.textContent)).toEqual([
+      'Name',
+      'Prefix',
+      'Mode',
+      'Permissions',
+      'IP addresses',
+      'Created',
+      'Ends',
+      'Last used',
+      'State',
+      'Actions',
+    ]);
+    const row = table.querySelector(`tbody tr[data-key-id="${KEY}"]`)!;
+    expect(row.querySelector('th[scope="row"]')?.textContent).toBe('reader-1');
+    expect(row.querySelector('code')?.textContent).toBe('ifc_ab12cd');
+    expect([...scope.querySelectorAll('a[href="/uc/safe/api-keys/new"]')].map((a) => a.textContent)).toEqual(['Create a key']);
+    act(() => buttons(/^Revoke$/, row)[0]!.click());
+    const dialog = scope.querySelector('[role="dialog"]')!;
+    expect(dialog.querySelector('h2')?.textContent).toBe('Revoke this key');
+    const reason = [...dialog.querySelectorAll('label')].find((l) => l.textContent?.startsWith('Reason (optional)'));
+    expect(dialog.querySelector(`#${CSS.escape(reason!.htmlFor)}`)?.getAttribute('name')).toBe('reason');
+    expect(dialog.textContent).not.toContain('TEST');
+  });
+
+  it('with no keys: the one empty line and the one lime Create a key', async () => {
+    world.queries['developerKeys.list'] = [list([])];
+    await render(<ApiKeys />);
+    await settleUntil(shows('You have no API keys.'));
+    const scope = host.querySelector('[data-system="app"]')!;
+    expect(scope.querySelector('[data-testid="api-keys__table"]')).toBeNull();
+    expect(scope.textContent).toContain('0 of 3 keys in use.');
+    const create = [...scope.querySelectorAll('a[href="/uc/safe/api-keys/new"]')];
+    expect(create.map((a) => [a.textContent, a.className])).toEqual([['Create a key', 'app-key app-key--lime']]);
+  });
+});
+
 describe('an account that can hold no more keys', () => {
   const described = (el: Element) => host.querySelector(`#${el.getAttribute('aria-describedby')}`)?.textContent;
   const listed = (limit: number | null, used: number) => ({ ok: true, data: { keys: [], cap: { limit, live: used } } });
