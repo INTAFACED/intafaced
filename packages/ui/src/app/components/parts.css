@@ -157,7 +157,7 @@
   min-inline-size: 0;
 }
 /* beside a title, or in a visitor's bar beside "Sign in" and "Sign up", the phone's search is a key; pressed, its field
-   opens over the bar (#15359: as a field in a visitor's bar it shrank to a sliver under "Sign in") */
+   opens over the bar, so a visitor's bar never squeezes the field to a sliver */
 .app-topbar-p:is(:has(.app-title), :has(.app-topbar__link)) {
   position: relative;
 }
@@ -1241,7 +1241,7 @@
 .app-topbar__link:hover {
   color: var(--app-text-1);
 }
-/* a visitor's phone bar keeps "Sign in" and "Sign up" each on one line, its parts closer so all five fit at 360 (#15359) */
+/* a visitor's phone bar keeps "Sign in" and "Sign up" each on one line, its parts closer so all five fit at 360 */
 .app-topbar-p:has(.app-topbar__link) {
   gap: var(--app-sp-1);
 }

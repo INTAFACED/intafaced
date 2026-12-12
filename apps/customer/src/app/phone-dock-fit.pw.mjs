@@ -99,11 +99,9 @@ for (const path of ROOMS) {
   });
 }
 
-// A visitor's phone bar (#15359): the brand, the search, "Sign in", "Sign up" and the desk's key each keep their own room,
-// and each word stays on one line. Rooms a visitor reaches without a session, behind the sheet or on their own.
-const VISITOR_ROOMS = ['/register', '/markets'];
+const VISITOR_ROOMS_BEHIND_A_SHEET_AND_ON_THEIR_OWN = ['/register', '/markets'];
 for (const phone of PHONES) {
-  for (const path of VISITOR_ROOMS) {
+  for (const path of VISITOR_ROOMS_BEHIND_A_SHEET_AND_ON_THEIR_OWN) {
     test(`${path} signed out at ${phone.width}x${phone.height}: nothing in the top bar overlaps and each of its words is on one line`, async ({
       page,
     }) => {
@@ -115,8 +113,8 @@ for (const phone of PHONES) {
       });
       await page.goto(path);
       const bar = page.locator('header.app-topbar-p');
-      // behind the way in's sheet the bar is inert, so it is found by its words, not its role
-      await expect(bar.locator('a', { hasText: 'Sign up' })).toBeVisible();
+      const signUpFoundByWordsSinceTheBarBehindASheetIsInert = bar.locator('a', { hasText: 'Sign up' });
+      await expect(signUpFoundByWordsSinceTheBarBehindASheetIsInert).toBeVisible();
       await page.evaluate(() => document.fonts.ready);
       const parts = await bar.evaluate((header) =>
         [...header.children]
@@ -126,22 +124,28 @@ for (const phone of PHONES) {
             const name = (el.getAttribute('aria-label') || el.querySelector('input')?.placeholder || el.textContent || el.tagName)
               .trim()
               .replace(/\s+/g, ' ');
-            // a word on one line: the part's words take no more lines than one line's height
             const words = [...el.querySelectorAll('*'), el].flatMap((node) =>
               [...node.childNodes].filter((n) => n.nodeType === 3 && n.textContent.trim()),
             );
-            const lines = words.map((text) => {
+            const linesPerWord = words.map((text) => {
               const range = document.createRange();
               range.selectNodeContents(text);
               return new Set([...range.getClientRects()].map((r) => Math.round(r.top))).size;
             });
-            // a field shown as a field holds its word whole: "Search" never runs under the next part
             const field = el.querySelector('input');
             const shown = field && getComputedStyle(field).opacity !== '0';
             const pen = document.createElement('canvas').getContext('2d');
             if (shown) pen.font = getComputedStyle(field).font;
-            const clipped = shown ? pen.measureText(field.value || field.placeholder).width > field.clientWidth + 1 : false;
-            return { name, left: b.left, right: b.right, top: b.top, bottom: b.bottom, lines: Math.max(0, ...lines), clipped };
+            const wordCutShort = shown ? pen.measureText(field.value || field.placeholder).width > field.clientWidth + 1 : false;
+            return {
+              name,
+              left: b.left,
+              right: b.right,
+              top: b.top,
+              bottom: b.bottom,
+              lines: Math.max(0, ...linesPerWord),
+              clipped: wordCutShort,
+            };
           }),
       );
       const overlaps = [];
