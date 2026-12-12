@@ -28,20 +28,6 @@ export interface TradeLimitStore {
   update(key: TradeLimitKey, fn: (current: TradeLimitRecord | null) => TradeLimitRecord): Promise<TradeLimitRecord>;
 }
 
-const id = (k: TradeLimitKey) => `${k.userId}\n${k.venueId}\n${k.owner}`;
-
-export class InMemoryTradeLimitStore implements TradeLimitStore {
-  readonly rows = new Map<string, TradeLimitRecord>();
-  async get(key: TradeLimitKey) {
-    return this.rows.get(id(key)) ?? null;
-  }
-  async update(key: TradeLimitKey, fn: (current: TradeLimitRecord | null) => TradeLimitRecord) {
-    const next = fn(this.rows.get(id(key)) ?? null);
-    this.rows.set(id(key), next);
-    return next;
-  }
-}
-
 const Mode = z.enum(['advisory', 'blocking']);
 const Row = z.object({
   user_id: z.string(),

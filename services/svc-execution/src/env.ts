@@ -15,26 +15,17 @@ const schema = baseEnvSchema
       HTTP_PORT: z.coerce.number().int().positive().default(4019),
       EXECUTION_VENUE_IDS: z.string().default(''),
       TRADE_URL: blankAsAbsent(z.string().url().optional()),
-      /**
-       * svc-matching base for TWAP/VWAP/POV start/approve/release halt-all consume
-       * (`GET /markets` `venueHalted`). Unset / blank → those doors refuse
-       * (missing halt source). Never invent localhost. Never POST /halt-all.
-       */
+      /** svc-matching base for TWAP/VWAP/POV start/approve/release halt-all consume (`GET /markets` `venueHalted`). Unset / blank → those doors refuse (missing halt source). Never invent localhost. Never POST /halt-all. */
       MATCHING_URL: blankAsAbsent(z.string().url().optional()),
       IDENTITY_URL: blankAsAbsent(z.string().url().optional()),
-      /**
-       * JSONL path for durable EMS ack journal. Parent/pause/fill journals sit beside it.
-       * Blank → boot throws execution.algo_store_path_unset (never in-memory parents/pauses/fills).
-       * Tests inject in-memory stores; they do not boot this process.
-       */
+      /** JSONL path for durable EMS ack journal. Parent/pause/fill journals sit beside it.
+       * NO DEFAULT execution.algo_store_path_unset */
       EXECUTION_EMS_STORE_PATH: z.string().default(''),
       EXECUTION_SOR_LETTER_BPS_SCHEDULE: z.string().default(''),
       EXECUTION_MM_SPREAD_SKEW_BANDS: z.string().default(''),
       EXECUTION_ARB_MAX_QUOTE_AGE_MS: z.string().default(''),
-      /**
-       * Master kill for starting already-approved TWAP/VWAP/POV parents.
-       * Default OFF. Only denylist strings enable. Never invent a live schedule when unset.
-       */
+      /** Master kill for starting already-approved TWAP/VWAP/POV parents.
+       * NO DEFAULT */
       EXECUTION_ALGO_JOBS_ENABLED: z
         .union([z.boolean(), z.string()])
         .default(false)

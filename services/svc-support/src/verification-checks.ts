@@ -47,7 +47,7 @@ function normalizeCheckValue(kind: SupportVerificationCheckKind, value: string):
   return kind === 'client_order_id' ? v : v.toLowerCase();
 }
 
-export function checkDigest(ticketId: string, kind: SupportVerificationCheckKind, value: string): string {
+function checkDigest(ticketId: string, kind: SupportVerificationCheckKind, value: string): string {
   return createHash('sha256')
     .update(`verify:${ticketId.toLowerCase()}:${kind}:${normalizeCheckValue(kind, value)}`)
     .digest('hex');

@@ -14,7 +14,7 @@ const UNAVAILABLE = { error: 'Key rotation is unavailable right now', code: 'tra
 export function createApiKeyRotationClient(
   baseUrl: string,
   internalSecret: string,
-  s2s?: { signer: ServiceSigner; mode: ServiceAuthMode },
+  s2s: { signer: ServiceSigner; mode: ServiceAuthMode } | undefined,
 ): ApiKeyRotationClient {
   const url = baseUrl.replace(/\/$/, '');
   const sign = serviceCallSigner({ service: 'svc-trade', audience: 'svc-identity', legacySecret: internalSecret, s2s });

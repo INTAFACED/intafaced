@@ -262,7 +262,7 @@ export class MemoryLinkBook implements LinkBook {
 export function createPayOwnershipClient(
   baseUrl: string,
   internalSecret: string,
-  s2s?: { signer: ServiceSigner; mode: ServiceAuthMode },
+  s2s: { signer: ServiceSigner; mode: ServiceAuthMode } | undefined,
 ): PayOwnership | null {
   if (!baseUrl || !identitySecretSet(internalSecret)) return null;
   const target = new URL(`${baseUrl.replace(/\/$/, '')}${SUPPORT_RECORD_OWNERSHIP_PATH}`);

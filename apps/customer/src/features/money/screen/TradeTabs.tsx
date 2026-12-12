@@ -55,7 +55,7 @@ export function TradesPanel({ asset = null, fill = null }: { asset?: string | nu
   const precision = usePrecision();
   const orders = useOrderIndex();
   return (
-    <div data-testid="money-trade-tab" className="lt-stack">
+    <div data-testid="money-trade-tab" className="lt-stack app-tradetab">
       <VenueTrades asset={asset} />
       <LoadState load={fills} thing="trades">
         {(all) => {
@@ -230,7 +230,7 @@ function OwnerVenueOrders({ owner, status }: { owner: string; status: Extract<Ve
 
   const ended = history.status === 'ready' ? history.data.map((entry) => entry.order) : [];
   return (
-    <div data-testid="money-trade-tab" className="lt-stack">
+    <div data-testid="money-trade-tab" className="lt-stack app-tradetab">
       <div className="lt-row">
         <h2 data-testid="money-trade-tab__head" className="lt-heading">
           {t('Open orders')}
@@ -292,7 +292,7 @@ function CustodialOrdersPanel() {
   const refresh = useRefreshPrivate();
   const precision = usePrecision();
   return (
-    <div data-testid="money-trade-tab" className="lt-stack">
+    <div data-testid="money-trade-tab" className="lt-stack app-tradetab">
       <h2 data-testid="money-trade-tab__head" className="lt-heading">
         {t('Open orders')}
       </h2>

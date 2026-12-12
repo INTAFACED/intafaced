@@ -10,7 +10,7 @@ import { useSession } from '../../session';
 import { venueApi, type VenueKeptOrder } from '../venue-api';
 import type { OrdersT } from './orders-copy';
 
-export const ASSISTANT_ORDER_PAGES = 20;
+const ASSISTANT_ORDER_PAGES = 20;
 
 type Refusal = Extract<ApiResult<unknown>, { ok: false }>;
 type State =
@@ -20,7 +20,7 @@ type State =
   | { status: 'ready'; rows: VenueKeptOrder[]; partial: number | null };
 type Read = Extract<State, { status: 'off' | 'ready' }>;
 
-export function assistantOrders(kept: readonly VenueKeptOrder[]): VenueKeptOrder[] {
+function assistantOrders(kept: readonly VenueKeptOrder[]): VenueKeptOrder[] {
   return kept.filter((o) => o.origin?.startsWith('agent:')).reverse();
 }
 

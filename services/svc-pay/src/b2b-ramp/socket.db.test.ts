@@ -114,6 +114,7 @@ describe('W10 bank-statement reconciliation (Postgres)', () => {
 
   const socket = () => new BankStatementReconciliation(db.sql, onEnv);
   const authority = createFounderAuthority({
+    s2s: undefined,
     identityUrl: 'https://identity.invalid',
     serviceSecret: 's'.repeat(32),
     fetcher: async () => new Response('{}', { status: 403 }),

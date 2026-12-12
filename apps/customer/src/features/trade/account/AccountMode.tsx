@@ -215,7 +215,7 @@ function Actions({ read, venue, t }: { read: VenueAccountModeRead & { mode: Venu
   );
 }
 
-export function PortfolioOffer({ read, venue }: { read: VenueAccountModeRead & { mode: VenueAccountMode }; venue: string }) {
+function PortfolioOffer({ read, venue }: { read: VenueAccountModeRead & { mode: VenueAccountMode }; venue: string }) {
   const { t } = accountModeCopy.useCopy();
   const pm = read.portfolioMargin ?? null;
   if (read.mode === 'portfolio_margin')

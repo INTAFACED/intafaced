@@ -1,4 +1,3 @@
-// volt-room: /uc/withdraw/allowlist
 import { useRef, useState, type ReactNode } from 'react';
 import { useMounted } from '../../../shared/outside';
 import { Button, Checkbox, EmptyState, Field, Select } from '@intafaced/ui/lit';

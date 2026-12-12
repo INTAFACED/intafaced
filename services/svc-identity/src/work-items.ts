@@ -41,7 +41,7 @@ export function verificationItem(
   return null;
 }
 
-function newDeviceItem(noticeKey: string): WorkItem {
+export function newDeviceItem(noticeKey: string): WorkItem {
   return {
     id: `new_device:${noticeKey}`,
     kind: 'new_device',

@@ -784,7 +784,7 @@ describe('svc-pay money PG-hard', { timeout: 30_000 }, () => {
             }
             return door(input, init);
           }) as typeof fetch;
-          return createLedgerClient('http://ledger.test', SECRET);
+          return createLedgerClient('http://ledger.test', SECRET, undefined);
         },
       };
 
@@ -1855,6 +1855,35 @@ describe('svc-pay money PG-hard', { timeout: 30_000 }, () => {
       expect(ledger.reconcile()).toEqual({ ok: true });
     });
 
+    // Catches: the loser of two concurrent deliveries of one event answered as a fresh delivery instead of duplicate: true; both pass the early seen check, so only the marker insert's ON CONFLICT decides, and the sequential replay test above stops at the seen check.
+    it('two concurrent deliveries of one event: one claims the marker, the other is answered duplicate', async () => {
+      const m = await merchant();
+      const payment = await cardPayment(m.id, '100');
+      const delivery = signed('card-sandbox', {
+        id: 'evt_capture_race',
+        type: 'captured',
+        ref: payment.railRef,
+        amount: '100',
+        assetId: 'USDT',
+      });
+
+      const realCapture = pay.capture.bind(pay);
+      let rival: Awaited<ReturnType<PayService['handleWebhook']>> | undefined;
+      pay.capture = async (...args: Parameters<PayService['capture']>) => {
+        const view = await realCapture(...args);
+        pay.capture = realCapture;
+        rival = await pay.handleWebhook('card-sandbox', delivery);
+        return view;
+      };
+
+      const first = await pay.handleWebhook('card-sandbox', delivery);
+      expect(rival).toMatchObject({ duplicate: false });
+      expect(first).toMatchObject({ duplicate: true });
+      const markers = await sql`SELECT id FROM pay.payment_events WHERE rail_event_id = 'card-sandbox:evt_capture_race'`;
+      expect(markers).toHaveLength(1);
+      expect(await clearingOf(m.id)).toBe('100');
+    });
+
     it('takes a payment from created to captured in one delivery when the rail says both', async () => {
       const m = await merchant();
       const payment = await pay.createPayment({
@@ -2918,7 +2947,7 @@ describe('svc-pay money PG-hard', { timeout: 30_000 }, () => {
       },
     );
     it('missing owner transport refuses fresh creation and preserves unresolved original intent without payment effects', async () => {
-      const owner = admittedService(createIdentityOperationDecisionClient({ owner: 'svc-pay' })),
+      const owner = admittedService(createIdentityOperationDecisionClient({ s2s: undefined, owner: 'svc-pay' })),
         m = await merchant(0);
       await expect(owner.createPayment(paymentInput(m.id))).rejects.toMatchObject({ code: 'pay.identity_admission_unavailable' });
       expect(await sql`SELECT id FROM pay.payments`).toHaveLength(0);
@@ -3100,7 +3129,9 @@ describe('svc-pay money PG-hard', { timeout: 30_000 }, () => {
       const realFetch = globalThis.fetch;
       globalThis.fetch = fakeLedgerDoor(ledger, SECRET, calls);
       try {
-        const overHttp = new PayService(sql, createLedgerClient('http://ledger.test', SECRET), rails, { payoutDestinations: dests });
+        const overHttp = new PayService(sql, createLedgerClient('http://ledger.test', SECRET, undefined), rails, {
+          payoutDestinations: dests,
+        });
         const paid = await overHttp.payoutSettlement({
           settlementId: settlement.id,
           railId: 'crypto-native',
@@ -3130,7 +3161,7 @@ describe('svc-pay money PG-hard', { timeout: 30_000 }, () => {
       const realFetch = globalThis.fetch;
       globalThis.fetch = fakeLedgerDoor(ledger, SECRET, calls);
       try {
-        const http = createLedgerClient('http://ledger.test', SECRET);
+        const http = createLedgerClient('http://ledger.test', SECRET, undefined);
         const crashing = new PayService(sql, http, rails, {
           payoutDestinations: dests,
           afterPayoutAdmission: () => {

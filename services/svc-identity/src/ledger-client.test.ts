@@ -83,7 +83,7 @@ afterEach(() => {
 });
 
 const SECRET = 'test-internal-service-secret-32-chars';
-const client = () => createLedgerClient('http://ledger.test', SECRET);
+const client = () => createLedgerClient('http://ledger.test', SECRET, undefined);
 
 describe('retries — bounded, same body, re-signed', () => {
   it('refuses a post acknowledgement with omitted/empty entries or blank account/asset as an unknown outcome', async () => {
@@ -112,7 +112,7 @@ describe('against a fake ledger door', () => {
     globalThis.fetch = fakeLedgerDoor(book, DOOR_SECRET, calls);
   });
 
-  const door = () => createLedgerClient('http://ledger.test', DOOR_SECRET);
+  const door = () => createLedgerClient('http://ledger.test', DOOR_SECRET, undefined);
   const request = (id = 'p-door') => movement(id, '12.5');
 
   it(`authenticates as exactly ${SERVICE} on every call (a wrong secret would be a 401)`, async () => {
@@ -123,7 +123,7 @@ describe('against a fake ledger door', () => {
       ['/trpc/postRecipe', SERVICE],
     ]);
     await expect(
-      createLedgerClient('http://ledger.test', 'a-different-secret-of-32-characters!!').postRecipe(request('p-auth-2')),
+      createLedgerClient('http://ledger.test', 'a-different-secret-of-32-characters!!', undefined).postRecipe(request('p-auth-2')),
     ).rejects.toThrow(/401|unauthenticated/);
   });
 });

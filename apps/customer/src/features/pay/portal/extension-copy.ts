@@ -75,7 +75,6 @@ const en = {
   openEnded: 'Open ended',
   fee: 'Fee',
   cadence: 'Billing cadence',
-  arrives: 'Not available here',
   backHome: 'Back to overview',
   reference: 'Reference',
   copy: 'Copy reference',

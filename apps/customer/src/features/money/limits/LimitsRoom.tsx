@@ -1,4 +1,3 @@
-// volt-room: /bank/limits
 import { isVerifyFirst } from '../../../shared/api';
 import { VerifyFirstNote } from '../../../shared/verify-first';
 import { BANK_TRANSFERS_QUOTE } from '@intafaced/contracts/bank-transfers-procedures';

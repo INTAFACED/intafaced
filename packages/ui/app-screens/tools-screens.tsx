@@ -37,7 +37,7 @@ const daysOf = (down: readonly number[]): UptimeDay[] =>
 export function StatusScreen({ failed = false }: { failed?: boolean }) {
   return (
     <ToolsPage label="Status">
-      <PageHead title="Status" line="Whether INTAFACED is working, and what it announced." asOf="As of 14:32 WITA · read every 30 s" />
+      <PageHead title="Status" words="Whether INTAFACED is working, and what it announced." aside="As of 14:32 WITA · read every 30 s" />
       {failed && (
         <Notice
           icon="refresh"

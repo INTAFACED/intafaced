@@ -376,6 +376,7 @@ async function serve(routes: Array<{ method: string; url: string; body: unknown 
     sql,
     stub('liveTradingOperator'),
     createIdentityOperationDecisionClient({
+      s2s: undefined,
       owner: 'svc-trade',
       identityUrl: env.IDENTITY_URL,
       secret:

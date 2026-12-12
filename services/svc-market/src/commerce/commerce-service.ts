@@ -38,7 +38,7 @@ const MARKET_MY_LISTINGS_LIST_LIMIT_UNSET = 'market.my_listings_list_limit_unset
 
 const MARKET_MY_PURCHASES_LIST_LIMIT_UNSET = 'market.my_purchases_list_limit_unset' as const;
 
-function assertPublicListingsListLimit(limit: number | undefined): number {
+export function assertPublicListingsListLimit(limit: number | undefined): number {
   if (limit === undefined || typeof limit !== 'number' || !Number.isFinite(limit)) {
     throw new MarketError(MARKET_PUBLIC_LISTINGS_LIST_LIMIT_UNSET, MARKET_PUBLIC_LISTINGS_LIST_LIMIT_UNSET);
   }
@@ -49,7 +49,7 @@ function assertPublicListingsListLimit(limit: number | undefined): number {
   return Math.min(50, n);
 }
 
-function assertMyListingsListLimit(limit: number | undefined): number {
+export function assertMyListingsListLimit(limit: number | undefined): number {
   if (limit === undefined || typeof limit !== 'number' || !Number.isFinite(limit)) {
     throw new MarketError(MARKET_MY_LISTINGS_LIST_LIMIT_UNSET, MARKET_MY_LISTINGS_LIST_LIMIT_UNSET);
   }
@@ -82,7 +82,7 @@ const SellableStateRow = z.object({
   listing_has_slot: z.boolean(),
 });
 
-export function listingReviewState(
+function listingReviewState(
   listingStatus: ListingStatus,
   vendorStatus: 'applied' | 'approved' | 'rejected' | 'suspended',
 ): ListingReviewState {

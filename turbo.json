@@ -305,16 +305,7 @@
         "$TURBO_ROOT$/tooling/ci/desk-perf/desk-perf.*",
         "$TURBO_ROOT$/tooling/ci/exact-revert.*",
         "$TURBO_ROOT$/tooling/ci/lint-ratchet.*",
-        "$TURBO_ROOT$/tooling/ci/look-gate/admin.*",
         "$TURBO_ROOT$/tooling/ci/look-gate/fixture-answer.*",
-        "$TURBO_ROOT$/tooling/ci/look-gate/gpu-budget.*",
-        "$TURBO_ROOT$/tooling/ci/look-gate/kit-set.*",
-        "$TURBO_ROOT$/tooling/ci/look-gate/layout-fit.*",
-        "$TURBO_ROOT$/tooling/ci/look-gate/look-gate.*",
-        "$TURBO_ROOT$/tooling/ci/look-gate/png.*",
-        "$TURBO_ROOT$/tooling/ci/look-gate/policy.*",
-        "$TURBO_ROOT$/tooling/ci/look-gate/revert.*",
-        "$TURBO_ROOT$/tooling/ci/look-gate/rooms.*",
         "$TURBO_ROOT$/tooling/ci/published-routes.*",
         "$TURBO_ROOT$/tooling/ci/test-results-reporter.*",
         "$TURBO_ROOT$/tooling/lint/count-rule.*",
@@ -366,16 +357,7 @@
         "$TURBO_ROOT$/tooling/ci/desk-perf/desk-perf.*",
         "$TURBO_ROOT$/tooling/ci/exact-revert.*",
         "$TURBO_ROOT$/tooling/ci/lint-ratchet.*",
-        "$TURBO_ROOT$/tooling/ci/look-gate/admin.*",
         "$TURBO_ROOT$/tooling/ci/look-gate/fixture-answer.*",
-        "$TURBO_ROOT$/tooling/ci/look-gate/gpu-budget.*",
-        "$TURBO_ROOT$/tooling/ci/look-gate/kit-set.*",
-        "$TURBO_ROOT$/tooling/ci/look-gate/layout-fit.*",
-        "$TURBO_ROOT$/tooling/ci/look-gate/look-gate.*",
-        "$TURBO_ROOT$/tooling/ci/look-gate/png.*",
-        "$TURBO_ROOT$/tooling/ci/look-gate/policy.*",
-        "$TURBO_ROOT$/tooling/ci/look-gate/revert.*",
-        "$TURBO_ROOT$/tooling/ci/look-gate/rooms.*",
         "$TURBO_ROOT$/tooling/ci/published-routes.*",
         "$TURBO_ROOT$/tooling/ci/test-results-reporter.*",
         "$TURBO_ROOT$/tooling/lint/count-rule.*",
@@ -540,16 +522,6 @@
         "!$TURBO_ROOT$/**/*.tsbuildinfo"
       ]
     },
-    "@intafaced/svc-blueprint#typecheck": {
-      "outputs": [],
-      "dependsOn": ["^build"],
-      "inputs": [
-        "$TURBO_DEFAULT$",
-        "$TURBO_ROOT$/tooling/ci/brand-scan.*",
-        "!$TURBO_ROOT$/**/{node_modules,dist,.next,.turbo,coverage}/**",
-        "!$TURBO_ROOT$/**/*.tsbuildinfo"
-      ]
-    },
     "@intafaced/svc-edge#typecheck": {
       "outputs": [],
       "dependsOn": [
@@ -603,16 +575,6 @@
         "$TURBO_ROOT$/packages/venue-sim/**",
         "$TURBO_ROOT$/services/svc-edge/**",
         "$TURBO_ROOT$/services/svc-trade/**",
-        "!$TURBO_ROOT$/**/{node_modules,dist,.next,.turbo,coverage}/**",
-        "!$TURBO_ROOT$/**/*.tsbuildinfo"
-      ]
-    },
-    "@intafaced/svc-notify#typecheck": {
-      "outputs": [],
-      "dependsOn": ["^build"],
-      "inputs": [
-        "$TURBO_DEFAULT$",
-        "$TURBO_ROOT$/tooling/scripts/local-test-notice.*",
         "!$TURBO_ROOT$/**/{node_modules,dist,.next,.turbo,coverage}/**",
         "!$TURBO_ROOT$/**/*.tsbuildinfo"
       ]
@@ -673,6 +635,8 @@
         "^build",
         "@intafaced/auth#build",
         "@intafaced/contracts#build",
+        "@intafaced/db#build",
+        "@intafaced/events#build",
         "@intafaced/exchange-contract#build",
         "@intafaced/ledger-client#build",
         "@intafaced/money-math#build",
@@ -683,9 +647,12 @@
       ],
       "inputs": [
         "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/apps/admin/**",
         "$TURBO_ROOT$/apps/customer/**",
         "$TURBO_ROOT$/packages/auth/**",
         "$TURBO_ROOT$/packages/contracts/**",
+        "$TURBO_ROOT$/packages/db/**",
+        "$TURBO_ROOT$/packages/events/**",
         "$TURBO_ROOT$/packages/exchange-contract/**",
         "$TURBO_ROOT$/packages/ledger-client/**",
         "$TURBO_ROOT$/packages/money-math/**",

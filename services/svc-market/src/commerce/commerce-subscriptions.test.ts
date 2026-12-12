@@ -126,7 +126,7 @@ describe('Stage C3 listing subscriptions', () => {
       }),
     );
 
-    const http = createLedgerClient('http://ledger.test', 'internal-secret-internal-secret-32');
+    const http = createLedgerClient('http://ledger.test', 'internal-secret-internal-secret-32', undefined);
 
     const posts: string[] = [];
     const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {

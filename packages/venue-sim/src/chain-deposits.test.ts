@@ -497,3 +497,21 @@ describe('TEST venue withdrawals paid on the chain (J-wallet-09 #5)', () => {
     expect(await w.free()).toBe(a('5'));
   });
 });
+
+describe('the TEST venue over HTTP names its deposit route and takes the network-fee switch', () => {
+  it('GET /venue names the route; /test/switches sets the network fee, and refuses a fee that is not a MaybeKnown', async () => {
+    const sim = new TestVenueSimulator({ clock: () => new Date(), markets: TEST_VENUE_MARKETS, chainId: ROUTE.chainId });
+    const [, venue] = await answerTestVenue(sim, 'GET', '/venue', '', ROUTE);
+    expect(venue).toMatchObject({ label: 'TEST', chainId: 84532, deposit: ROUTE, venue: { withdrawalChainId: ROUTE.chainId } });
+    const [, none] = await answerTestVenue(sim, 'GET', '/venue', '');
+    expect(none).toMatchObject({ deposit: null });
+    expect((none as { venue: object }).venue).not.toHaveProperty('withdrawalChainId');
+    const [status, body] = await answerTestVenue(sim, 'POST', '/test/switches', JSON.stringify({ networkFee: { known: false } }));
+    expect([status, body]).toMatchObject([200, { networkFee: { known: false } }]);
+    expect(sim.switches.networkFee).toEqual({ known: false });
+    await answerTestVenue(sim, 'POST', '/test/switches', JSON.stringify({ networkFee: { known: true, value: '0.4' } }));
+    expect(sim.switches.networkFee).toEqual({ known: true, value: a('0.4') });
+    const [bad] = await answerTestVenue(sim, 'POST', '/test/switches', JSON.stringify({ networkFee: 0.4 }));
+    expect(bad).toBe(400);
+  });
+});

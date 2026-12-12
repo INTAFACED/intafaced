@@ -30,12 +30,20 @@ test(`${J} #1 opens /developers: each listed surface links to a real route, and 
     await page.goto(href);
     const opened = page.getByRole('main');
     // A real route draws its own page with a top heading, and neither not-found screen.
-    await expect(opened.getByRole('heading', { level: 1 }).first(), `${href} has its own page`).toBeVisible();
+    const title = opened.getByRole('heading', { level: 1 }).first();
+    await expect(title, `${href} has its own page`).toBeVisible();
+    if (href.split(/[?#]/)[0] !== '/developers' && (await title.textContent())?.trim() === 'Developers') {
+      // A folded address (/developers/hosts, /developers/downloads) opens the home in place at its own part: focus
+      // lands on that part's heading, so the reader is taken to the surface the link named, not the top of the home.
+      await expect(page, `${href} keeps its address`).toHaveURL((url) => url.pathname === href.split(/[?#]/)[0]);
+      await expect(opened.locator('h2:focus'), `${href} opens at its part`).toHaveCount(1);
+      await expect(opened.locator('h2:focus'), `${href} opens at its part`).not.toHaveText('');
+    }
     await expect(opened, `${href} is not a dead entry`).not.toContainText(DEAD);
     // A section whose page is not written yet says what it is waiting on: an honest state on a real route, never a
-    // blank page.
-    const waits = opened.locator('[data-waits-for]');
-    if (await waits.count()) await expect(waits).toContainText(/It is waiting on /);
+    // blank page. A folded address (/developers/hosts, /developers/downloads) opens the home in place, whose waiting
+    // rows say it in their own words ("Not published — waiting on …"), so each row is read on its own.
+    for (const wait of await opened.locator('[data-waits-for]').all()) await expect(wait).toContainText(/waiting on /i);
   }
   // The two surfaces a bot builder reads first are listed and written here.
   await page.goto('/developers');
@@ -100,7 +108,7 @@ test(`${J} #2 reads the error format and the changelog: each code with its sever
   await page.goto('/login');
   await page.getByLabel('Language').selectOption('es');
   await page.goto('/developers/changelog');
-  await expect(page.getByRole('heading', { name: 'Registro de cambios', level: 1 })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Registro de cambios', level: 2 })).toBeVisible();
   const inSpanish = page.locator('article').filter({ has: page.getByRole('heading', { name: es.title, exact: true }) });
   await expect(inSpanish).toHaveCount(1);
   await expect(inSpanish).toHaveAttribute('lang', 'es');
@@ -118,7 +126,7 @@ test(`${J} #2 reads the error format and the changelog: each code with its sever
   await page.goto('/login');
   await page.getByLabel('Idioma').selectOption('en');
   await page.goto('/developers/changelog');
-  await expect(page.getByRole('heading', { name: 'Changelog', level: 1 })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Changelog', level: 2 })).toBeVisible();
   const inEnglish = page.locator('article').filter({ has: page.getByRole('heading', { name: translated.title, exact: true }) });
   await expect(inEnglish).toHaveAttribute('lang', 'en');
   await expect(inEnglish).toContainText(translated.body);

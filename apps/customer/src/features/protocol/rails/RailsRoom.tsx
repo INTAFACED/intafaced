@@ -1,4 +1,3 @@
-// volt-room: /protocol/rails
 import { MonitorTemplate } from '@intafaced/ui/lit/templates';
 import { Banner, useProtocolTab } from '../volt/frame';
 import { Panel } from '../volt/parts';

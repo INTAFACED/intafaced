@@ -1,4 +1,3 @@
-// volt-room: /wallet/tokens/:token
 import { RecordListTemplate } from '@intafaced/ui/lit/templates';
 import { usePreferences } from '../../../shared/preferences';
 import { EmptyState, Panel } from '../volt/parts';

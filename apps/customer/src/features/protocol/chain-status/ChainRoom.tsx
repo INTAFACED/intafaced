@@ -1,4 +1,3 @@
-// volt-room: /chain
 import { MonitorTemplate } from '@intafaced/ui/lit/templates';
 import { ChainHome } from '../explorer/ChainHome';
 import { NetworkPanel } from '../NetworkPanels';

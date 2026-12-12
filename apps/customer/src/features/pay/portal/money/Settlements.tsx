@@ -1,7 +1,3 @@
-// volt-room: /pay/settlements
-// volt-room: /pay/settlements/:settlementId
-// volt-room: portal:settlements
-// volt-room: portal:settlement
 import { useResource } from '../../../../shared/resource';
 import { formatAmount, parseAmount } from '../../../../shared/money';
 import { Button } from '@intafaced/ui/lit';

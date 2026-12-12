@@ -65,7 +65,7 @@ describe('merchant email team invites', () => {
   let merchant = '';
 
   const founderFetcher = vi.fn<typeof fetch>(async () => new Response('{}', { status: 200 }));
-  const founderAuthority = createFounderAuthority({ ...identity, fetcher: founderFetcher });
+  const founderAuthority = createFounderAuthority({ s2s: undefined, ...identity, fetcher: founderFetcher });
   const deps = (): MerchantOpsDeps => ({ sql, founderAuthority, teamEmailInvite: LIMIT });
   const as = (userId: string, over: Partial<Principal> = {}, routerDeps: MerchantOpsDeps = deps()) =>
     createMerchantOpsRouter(routerDeps).createCaller(ctxOf(principalOf(userId, over)));

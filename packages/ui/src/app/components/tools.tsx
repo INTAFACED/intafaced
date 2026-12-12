@@ -19,16 +19,6 @@ export function Column({ span = 12, children }: { span?: Span; children: ReactNo
   );
 }
 
-export function PageHead({ title, line, asOf }: { title: ReactNode; line?: ReactNode; asOf?: ReactNode }) {
-  return (
-    <div className="app-pagehead">
-      <h1 className="app-title">{title}</h1>
-      {line !== undefined && <span className="app-label app-t2">{line}</span>}
-      {asOf !== undefined && <span className="app-label app-t3">{asOf}</span>}
-    </div>
-  );
-}
-
 export function Notice({
   icon = 'alert',
   name,

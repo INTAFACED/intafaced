@@ -1,8 +1,9 @@
-// volt-room: /uc/order
 import type { P2pCancelReason } from '@intafaced/contracts/p2p-cancel';
 import { useState, type ReactNode } from 'react';
 import { Button, Checkbox } from '@intafaced/ui/lit';
 import { RecordListTemplate } from '@intafaced/ui/lit/templates';
+import { Col, Grid, PageHead } from '@intafaced/ui/app';
+import { AppScope } from '../../../shared/app-system';
 import type { ApiResult } from '../../../shared/api';
 import { displayAmount } from '../../../shared/money';
 import { usePreferences } from '../../../shared/preferences';
@@ -42,15 +43,19 @@ export function OrderRoom({ pay, tradeId, userId }: { pay: PersonalPayApi; trade
       />
     );
   }
+  const words = payCopy.t('externalPaymentLedgerEscrowAndARecorded');
   return (
-    <RecordListTemplate
-      title={payCopy.t('personToPerson')}
-      description={payCopy.t('externalPaymentLedgerEscrowAndARecorded')}
-      section={<P2PTabs current="/uc/order" />}
-      state={{ kind: 'ready' }}
-      mode={mode}
-      list={<OrderHistory pay={pay} userId={userId} />}
-    />
+    <AppScope>
+      <Grid>
+        <PageHead title={payCopy.t('personToPerson')} words={words} lede={words} />
+        <Col span={12}>
+          <P2PTabs look="app" current="/uc/order" />
+        </Col>
+        <Col span={12} stack="col">
+          <OrderHistory pay={pay} userId={userId} />
+        </Col>
+      </Grid>
+    </AppScope>
   );
 }
 

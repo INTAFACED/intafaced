@@ -22,7 +22,7 @@ export function marketLedgerOver(ledger: Pick<MemoryLedger, 'post' | 'balance' |
 export function createLedgerClient(
   baseUrl: string,
   internalSecret: string,
-  s2s?: { signer: ServiceSigner; mode: ServiceAuthMode },
+  s2s: { signer: ServiceSigner; mode: ServiceAuthMode } | undefined,
 ): MarketLedger {
   const shared: Pick<HttpLedgerOptions, 'baseUrl' | 'sign' | 'fetch'> = {
     baseUrl,

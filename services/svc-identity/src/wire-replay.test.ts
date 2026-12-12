@@ -294,7 +294,7 @@ export function createReplayIdentityRouter() {
       mayMint: passkeyMintRule(sql),
       signingEncKey,
       signingWindowSeconds: requestSignWindowSeconds,
-      leadCheck: httpLeadCheck({ url: env.IDENTITY_CLOSURE_TRADE_URL, secret: closureSecret }),
+      leadCheck: httpLeadCheck({ s2s: undefined, url: env.IDENTITY_CLOSURE_TRADE_URL, secret: closureSecret }),
     }),
     createApiRateLimitsRouter(sql, ratePolicy),
     createDeveloperSandboxesRouter({

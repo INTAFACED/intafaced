@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import fc from 'fast-check';
 import { mul, parseAmount as amt, type Amount } from '@intafaced/ledger-client';
-import { planLadderLiquidation, planLadderRung, type FuturesLadderPolicy } from './maintenance-ladder.js';
+import { maintenanceBpsFor, planLadderLiquidation, planLadderRung, type FuturesLadderPolicy } from './maintenance-ladder.js';
 import { DEFAULT_FUTURES_LADDER_POLICY } from './ladder-policy.test-harness.js';
 import type { LiquidationPosition } from './liquidation-planner.js';
 
@@ -32,6 +32,26 @@ const WIDE_POLICY: FuturesLadderPolicy = {
   targetBps: 15_000,
   maxTrancheBps: 10_000,
 };
+
+describe('maintenanceBpsFor', () => {
+  it('never requires LESS margin from a thinner book (property)', { timeout: LADDER_PROPERTY_TIMEOUT_MS }, () => {
+    fc.assert(
+      fc.property(
+        fc.bigInt({ min: 1n, max: 10n ** 30n }),
+        fc.bigInt({ min: 1n, max: 10n ** 30n }),
+        fc.bigInt({ min: 1n, max: 10n ** 30n }),
+        (notional, d1, d2) => {
+          const thin = d1 < d2 ? d1 : d2;
+          const deep = d1 < d2 ? d2 : d1;
+          const mmThin = maintenanceBpsFor(notional, thin, DEFAULT_FUTURES_LADDER_POLICY);
+          const mmDeep = maintenanceBpsFor(notional, deep, DEFAULT_FUTURES_LADDER_POLICY);
+          expect(mmThin).toBeGreaterThanOrEqual(mmDeep);
+        },
+      ),
+      { numRuns: 2_000 },
+    );
+  });
+});
 
 const positionArb = fc.record({
   side: fc.constantFrom<'long' | 'short'>('long', 'short'),

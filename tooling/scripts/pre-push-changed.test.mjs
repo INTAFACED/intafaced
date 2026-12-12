@@ -797,6 +797,9 @@ const DATABASE_REPORTS = {
   plantedAssertion: `${VITEST_HEAD} ❯ src/algo/algo-result.test.ts (12 tests | 1 failed | 10 skipped) 40ms\n\n⎯⎯⎯⎯⎯⎯ Failed Suites 1 ⎯⎯⎯⎯⎯⎯⎯\n\n${DATABASE_SUITE}⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯\n\n FAIL  src/algo/algo-result.test.ts > deriveAlgoResult (no database) > a fill without a fee amount makes feesPaid null\nAssertionError: planted: expected null to be 'fee_not_recorded'\n ❯ src/algo/algo-result.test.ts:88:5\n\n⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/2]⎯\n\n Test Files  1 failed (1)\n      Tests  1 failed | 1 passed | 10 skipped (12)\n`,
   loadFailed: `${VITEST_HEAD}⎯⎯⎯⎯⎯⎯ Failed Suites 1 ⎯⎯⎯⎯⎯⎯⎯\n\n FAIL  src/algo/algo-result.test.ts [ src/algo/algo-result.test.ts ]\nError: Cannot find module './algo-result.js'\n\n Test Files  1 failed (1)\n      Tests  no tests\n`,
   unhandled: `${VITEST_HEAD}⎯⎯⎯⎯⎯⎯ Failed Suites 1 ⎯⎯⎯⎯⎯⎯⎯\n\n${DATABASE_SUITE}\n Test Files  1 failed (1)\n\n⎯⎯⎯⎯⎯⎯ Unhandled Errors ⎯⎯⎯⎯⎯⎯\nTypeError: x is not a function\n`,
+  setupNoDatabase: `${VITEST_HEAD} ❯ src/wire-replay.test.ts (1 test | 1 skipped) 14ms\n\n⎯⎯⎯⎯⎯⎯ Failed Suites 1 ⎯⎯⎯⎯⎯⎯⎯\n\n FAIL  src/wire-replay.test.ts [ src/wire-replay.test.ts ]\nError: TEST_DATABASE_URL is required (database name must end with _test)\n ❯ src/wire-replay.test.ts:65:19\n\n⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯\n\n Test Files  1 failed | 4 passed (5)\n      Tests  36 passed | 1 skipped (37)\n`,
+  setupTypoNearDatabase: `${VITEST_HEAD}⎯⎯⎯⎯⎯⎯ Failed Suites 1 ⎯⎯⎯⎯⎯⎯⎯\n\n FAIL  src/wire-replay.test.ts [ src/wire-replay.test.ts ]\nReferenceError: seedRows is not defined\n ❯ src/wire-replay.test.ts:64:3\n     62|   await seedRows();\n     63|   const url = process.env.TEST_DATABASE_URL?.trim();\n\n Test Files  1 failed (1)\n      Tests  no tests\n`,
+  setupNoDatabaseAndLoadFailed: `${VITEST_HEAD}⎯⎯⎯⎯⎯⎯ Failed Suites 2 ⎯⎯⎯⎯⎯⎯⎯\n\n FAIL  src/wire-replay.test.ts [ src/wire-replay.test.ts ]\nError: TEST_DATABASE_URL is required (database name must end with _test)\n\n FAIL  src/algo/algo-result.test.ts [ src/algo/algo-result.test.ts ]\nError: Cannot find module './algo-result.js'\n\n Test Files  2 failed (2)\n      Tests  no tests\n`,
 };
 
 test('a test check whose only failures are suites that need a missing test database found nothing; a failed test still refuses (#13916)', () => {
@@ -813,6 +816,14 @@ test('a test check whose only failures are suites that need a missing test datab
   );
   assert.deepEqual(databaseSuites(DATABASE_REPORTS.plantedAssertion, reads), { suites: ['src/algo/algo-result.test.ts'], only: false });
   for (const real of ['loadFailed', 'unhandled']) assert.equal(databaseSuites(DATABASE_REPORTS[real], reads).only, false, real);
+  const replay = (f) => f === 'src/wire-replay.test.ts' || reads(f);
+  assert.deepEqual(databaseSuites(DATABASE_REPORTS.setupNoDatabase, replay), { suites: ['src/wire-replay.test.ts'], only: true });
+  assert.equal(databaseSuites(DATABASE_REPORTS.setupNoDatabase, () => false).only, false);
+  assert.equal(databaseSuites(DATABASE_REPORTS.setupTypoNearDatabase, replay).only, false);
+  assert.deepEqual(databaseSuites(DATABASE_REPORTS.setupNoDatabaseAndLoadFailed, replay), {
+    suites: ['src/wire-replay.test.ts'],
+    only: false,
+  });
   assert.equal(databaseSuites(VITEST_REPORTS.hookTimeout, () => true).only, true);
   assert.equal(databaseSuites(VITEST_REPORTS.hookTimeout, () => false).only, false);
   for (const real of Object.keys(VITEST_REPORTS).filter((k) => k !== 'hookTimeout'))

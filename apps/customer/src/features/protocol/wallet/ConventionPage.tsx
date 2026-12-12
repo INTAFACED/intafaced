@@ -1,4 +1,3 @@
-// volt-room: /wallet/conventions/:convention
 import { ReadingTemplate } from '@intafaced/ui/lit/templates';
 import { usePreferences } from '../../../shared/preferences';
 import { portfolioCopy } from './portfolio-copy';

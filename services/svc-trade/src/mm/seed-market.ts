@@ -245,14 +245,6 @@ export async function seedMarket(spec: SeedMarketSpec, deps: SeedMarketDeps): Pr
   return { ok: true, mid: formatAmount(plan.mid), placements };
 }
 
-export function summarizeSeedMarket(result: SeedMarketResult): string {
-  if (!result.ok) {
-    return `seed skip (${result.reason}) placements=${result.placements.length}`;
-  }
-  const resting = result.placements.filter((p) => p.status === 'resting').length;
-  return `seed ok mid=${result.mid} resting=${resting}/${result.placements.length}`;
-}
-
 export interface CancelSeedSpec {
   marketId: string;
   baseAsset: string;
@@ -289,7 +281,7 @@ export interface SeedOrderRef {
   level: number;
 }
 
-export function seedOrderIdsForRun(
+function seedOrderIdsForRun(
   runId: string,
   marketId: string,
   levels: number,
@@ -422,12 +414,4 @@ export async function cancelSeedMarket(spec: CancelSeedSpec, deps: CancelSeedDep
     return { ok: false, reason: 'release_failed', placements };
   }
   return { ok: true, placements };
-}
-
-export function summarizeCancelSeed(result: CancelSeedResult): string {
-  if (!result.ok) {
-    return `cancel fail (${result.reason}) placements=${result.placements.length}`;
-  }
-  const released = result.placements.filter((p) => p.status === 'cancelled_and_released').length;
-  return `cancel ok released=${released}/${result.placements.length}`;
 }

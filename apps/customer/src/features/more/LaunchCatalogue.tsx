@@ -1,4 +1,3 @@
-// volt-room: /launch/:projectId
 import { useState, type ReactNode } from 'react';
 import { useApi, useSession } from '../session';
 import { navigate } from '../../app/location';

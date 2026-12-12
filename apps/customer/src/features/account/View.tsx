@@ -1,4 +1,3 @@
-// volt-room: /view
 import { copy, t as copyText, Text } from './copy';
 import { useMemo, useState } from 'react';
 import { Button, Checkbox, Segmented, Select } from '@intafaced/ui/lit';

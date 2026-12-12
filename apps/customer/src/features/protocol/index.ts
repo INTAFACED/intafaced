@@ -5,6 +5,7 @@ export { formatUnits } from './swap/swap-math';
 export {
   canonicalAmount,
   createVenueAccountApi,
+  depositCoin,
   toTokenUnits,
   withDomainTypes,
   withdrawalAfter,
@@ -51,4 +52,5 @@ export { exactUnits } from './tokens/format';
 export { networkLabel, roomStandingBlockers, type Slug } from './blockers';
 export { PostQuantumLink, PostQuantumRoom } from './post-quantum/PostQuantumRoom';
 export { createVenueWalletApi } from './venue-wallet/venue-wallet-api';
-export { VenueDepositPanel } from './venue-wallet/VenueDepositPanel';
+export { useVenueDepositRoute, VenueDepositPanel } from './venue-wallet/VenueDepositPanel';
+export { routeNetwork as depositNetworkName } from './venue-wallet/DepositTerms';

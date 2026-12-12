@@ -22,7 +22,7 @@ describe('the staff hold ledger read by key', () => {
         reason: 'ops.hold.placed',
       });
     });
-    const ledger = createStaffHoldLedger({ ledgerUrl: 'http://ledger.test', secret: SECRET })!;
+    const ledger = createStaffHoldLedger({ s2s: undefined, ledgerUrl: 'http://ledger.test', secret: SECRET })!;
     expect(await ledger.findByKey('ops:hold:9')).toEqual({ txId: 'tx-9', module: 'ops', reason: 'ops.hold.placed' });
     expect(paths).toEqual(['/trpc/txByKey']);
   });
@@ -30,7 +30,7 @@ describe('the staff hold ledger read by key', () => {
   it('answers null only for an explicit not-found, and throws on anything unreadable', async () => {
     let body: unknown = { found: false };
     vi.stubGlobal('fetch', async () => Response.json(body));
-    const ledger = createStaffHoldLedger({ ledgerUrl: 'http://ledger.test', secret: SECRET })!;
+    const ledger = createStaffHoldLedger({ s2s: undefined, ledgerUrl: 'http://ledger.test', secret: SECRET })!;
     expect(await ledger.findByKey('ops:hold:1')).toBeNull();
     body = { found: true, module: 'ops' };
     await expect(ledger.findByKey('ops:hold:1')).rejects.toThrow(/malformed/);
@@ -39,8 +39,8 @@ describe('the staff hold ledger read by key', () => {
   });
 
   it('is absent without a URL or a credential', () => {
-    expect(createStaffHoldLedger({ secret: SECRET })).toBeUndefined();
-    expect(createStaffHoldLedger({ ledgerUrl: 'http://ledger.test', secret: 'short' })).toBeUndefined();
+    expect(createStaffHoldLedger({ s2s: undefined, secret: SECRET })).toBeUndefined();
+    expect(createStaffHoldLedger({ s2s: undefined, ledgerUrl: 'http://ledger.test', secret: 'short' })).toBeUndefined();
   });
 });
 
@@ -55,7 +55,7 @@ describe('the staff hold ledger post', () => {
     );
     const calls: DoorCall[] = [];
     vi.stubGlobal('fetch', fakeLedgerDoor(book, SECRET, verifyServiceHeaders, calls));
-    const ledger = createStaffHoldLedger({ ledgerUrl: 'http://ledger.test', secret: SECRET })!;
+    const ledger = createStaffHoldLedger({ s2s: undefined, ledgerUrl: 'http://ledger.test', secret: SECRET })!;
     const call = { recipe: 'staffHoldPlace', input: { holdNo: '9', userId: CUSTOMER, assetId: 'USD', amount: '40' } } as const;
 
     const tx = await ledger.postRecipe(call);
@@ -75,7 +75,7 @@ describe('the staff hold ledger post', () => {
       paths.push(new URL(url).pathname);
       return Response.json({});
     });
-    const ledger = createStaffHoldLedger({ ledgerUrl: 'http://ledger.test', secret: SECRET })!;
+    const ledger = createStaffHoldLedger({ s2s: undefined, ledgerUrl: 'http://ledger.test', secret: SECRET })!;
     await expect(
       ledger.postRecipe({
         recipe: 'staffHoldConfirm',

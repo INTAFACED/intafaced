@@ -134,4 +134,33 @@ describe('SqlAgentAccountStore on Postgres (trade.user_venue_agent_accounts, tra
       expect((await store.moves(USER, id)).length).toBe(1);
     }
   });
+  // Catches: two accounts made at once both taking one left-over sub-account, or a duplicate call losing it; the in-memory store runs one call at a time, so only Postgres shows the race.
+  it('an empty left-over sub-account goes to one new account only, even when many are made at once (J-agents-21 #3, project-state#4671)', async () => {
+    const store = new SqlAgentAccountStore(db!.sql);
+    const LEFT = '5a5a5a5a-0000-4000-8000-0000000010d1';
+    await store.insertOnce(
+      { ...account, accountId: LEFT, agentAddress: '0x00000000000000000000000000000000000010a1' },
+      { ...move(LEFT, '150'), accountId: LEFT },
+    );
+    const left = await store.update(USER, LEFT, { subAccount: '0xleftover', status: 'abandoned' });
+    const made = Array.from({ length: 6 }, (_, n) => {
+      const id = `5a5a5a5a-0000-4000-8000-${(0x1100 + n).toString(16).padStart(12, '0')}`;
+      return { ...account, accountId: id, name: `assistant-new-${n}`, agentAddress: `0x${(0x11a0 + n).toString(16).padStart(40, '0')}` };
+    });
+    const stored = await Promise.all([
+      ...made.map((m) => store.insertOnce(m, { ...move(m.accountId, '150'), accountId: m.accountId }, left)),
+      store.insertOnce(made[0]!, { ...move(made[0]!.accountId, '150'), accountId: made[0]!.accountId }, left),
+    ]);
+    const takers = made.map((m) => stored.find((s) => s.accountId === m.accountId)!).filter((s) => s.subAccount !== null);
+    expect(takers.map((s) => [s.subAccount, s.name])).toEqual([['0xleftover', left.name]]);
+    for (const m of made)
+      expect((await store.find(USER, m.accountId))?.subAccount ?? null).toBe(takers[0]!.accountId === m.accountId ? '0xleftover' : null);
+    expect(await store.find(USER, LEFT)).toMatchObject({ status: 'abandoned', subAccount: null });
+    const late = {
+      ...account,
+      accountId: '5a5a5a5a-0000-4000-8000-0000000012d1',
+      agentAddress: '0x00000000000000000000000000000000000012a1',
+    };
+    expect((await store.insertOnce(late, { ...move(late.accountId, '150'), accountId: late.accountId }, left)).subAccount).toBeNull();
+  });
 });

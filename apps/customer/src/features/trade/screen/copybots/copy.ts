@@ -949,6 +949,16 @@ const messages = {
   'Signal price every days': { one: '{price} {asset} every day', other: '{price} {asset} every {count} days' },
   '{share} of our fee, paid by the platform from that fee': '{share} of our fee, paid by the platform from that fee',
   '{share} of that fee, paid by the platform from the fee': '{share} of that fee, paid by the platform from the fee',
+  'Next buy': 'Next buy',
+  'Pays from': 'Pays from',
+  'None while paused': 'None while paused',
+  'Once your wallet signs': 'Once your wallet signs',
+  'Next buy: {when}': 'Next buy: {when}',
+  'Manage it: pause, change or end': 'Manage it: pause, change or end',
+  'Resumed. The next buy is {when}; a date missed while paused is not bought late.':
+    'Resumed. The next buy is {when}; a date missed while paused is not bought late.',
+  'Resumed.': 'Resumed.',
+  'Paused. Nothing is bought until you resume it.': 'Paused. Nothing is bought until you resume it.',
 } as const;
 
 export const roomCopy = defineCopy('trade.rooms', messages);

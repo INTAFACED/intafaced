@@ -16,14 +16,14 @@ export interface ChainWatcherCursorStore {
   save(watcherId: string, cursor: ChainWatcherCursor): Promise<void>;
 }
 
-export function parseWatcherBlockNumber(raw: string): bigint {
+function parseWatcherBlockNumber(raw: string): bigint {
   if (!/^\d+$/.test(raw)) {
     throw new Error(`chain watcher cursor blockNumber must be a decimal string (got ${JSON.stringify(raw)})`);
   }
   return BigInt(raw);
 }
 
-export function compareChainWatcherCursor(a: ChainWatcherCursor, b: ChainWatcherCursor): number {
+function compareChainWatcherCursor(a: ChainWatcherCursor, b: ChainWatcherCursor): number {
   const ab = parseWatcherBlockNumber(a.blockNumber);
   const bb = parseWatcherBlockNumber(b.blockNumber);
   if (ab < bb) return -1;
@@ -190,7 +190,7 @@ export class PostgresChainWatcherDeadLetterStore implements ChainWatcherDeadLett
   }
 }
 
-export function chainDeliveryId(item: FinalizedInbound): string {
+function chainDeliveryId(item: FinalizedInbound): string {
   return `chain:${item.transfer.txHash}:${item.address}:${item.logIndex}`;
 }
 

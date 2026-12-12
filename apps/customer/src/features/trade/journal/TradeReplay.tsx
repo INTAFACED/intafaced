@@ -65,7 +65,7 @@ export function TradeReplay({ owner, tradeId }: { owner: string; tradeId: string
           entry: displayAmount(tradePrice(trade.entryPrice, trade)),
           exit: displayAmount(tradePrice(trade.exitPrice, trade)),
           size: displayAmount(trade.size),
-          net: trade.netPnl === null ? t('replayNetUnknown') : `${displayAmount(trade.netPnl)} ${trade.feeAsset}`,
+          net: trade.netPnl === null ? t('replayNetUnknown') : `${displayAmount(trade.netPnl, 2)} ${trade.feeAsset}`,
         })}
       </p>
       {plan ? (
@@ -153,6 +153,7 @@ function ReplayChart({ replay, plan }: { replay: Replay; plan: ReplayPlan }) {
         tickSize={replay.tickSize ?? barStep(plan.bars)}
         timeZone="UTC"
         labels={labels}
+        frame={plan.bars.length}
       >
         {(host) => <ReplayMarks host={host} plan={plan} drawn={drawn} shown={shown} />}
       </WorkbenchChart>

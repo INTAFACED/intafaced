@@ -6,6 +6,7 @@ import {
   PAY_APPROVAL_DIGEST_V1,
   PAY_APPROVAL_DIGEST_V2,
   consumePayApproval,
+  createIdentityApprovalClient,
   payActionApprovalDigest,
   payActionPayloadHash,
   payActionPayloadHashV1,
@@ -38,6 +39,114 @@ function consumeResult(
 }
 
 describe('pay action-approval consume', () => {
+  it('a fetch that never resolves is aborted by the signal', async () => {
+    const realFetch = globalThis.fetch;
+    globalThis.fetch = ((_input: unknown, init?: RequestInit) =>
+      new Promise((_resolve, reject) => {
+        const signal = init?.signal;
+        if (signal == null) return;
+        const fail = () => reject(signal.reason);
+        if (signal.aborted) {
+          fail();
+          return;
+        }
+        signal.addEventListener('abort', fail, { once: true });
+      })) as typeof fetch;
+    try {
+      const consume = createIdentityApprovalClient('http://identity.test', 'test-internal-service-secret-32ch!!', undefined).consume({
+        approvalId: 'appr-1',
+        operationId: 'op-1',
+        payloadHash: 'sha256:abc',
+        targetService: 'svc-pay',
+        targetId: 'pay.kyb_decide',
+        expectedVersion: '1',
+      });
+      let caught: unknown;
+      try {
+        await consume;
+      } catch (error) {
+        caught = error;
+      }
+      expect(caught).toBeInstanceOf(Error);
+      expect(['TimeoutError', 'AbortError']).toContain((caught as Error).name);
+    } finally {
+      globalThis.fetch = realFetch;
+    }
+  }, 10_000);
+
+  describe('founder re-check at consume (no grandfathering)', () => {
+    const cmd = { approvalId: 'appr-1', operationId: 'op-1' };
+    const consume = (consumer: ActionApprovalConsumer) => consumePayApproval(consumer, cmd, 'pay.deposit_credit', { amount: '1' });
+
+    it('through the identity client: a payload mismatch is typed action_approval.payload_mismatch', async () => {
+      const realFetch = globalThis.fetch;
+      globalThis.fetch = (async () =>
+        new Response(
+          JSON.stringify({
+            error: {
+              message: 'payload hash does not match the approved action [action_approval.payload_mismatch]',
+              data: { code: 'PRECONDITION_FAILED', httpStatus: 412 },
+            },
+          }),
+          { status: 412 },
+        )) as typeof fetch;
+      try {
+        const client = createIdentityApprovalClient('http://identity.test', 'test-internal-service-secret-32ch!!', undefined);
+        await expect(consume(client)).rejects.toMatchObject({ code: 'action_approval.payload_mismatch' });
+      } finally {
+        globalThis.fetch = realFetch;
+      }
+    });
+
+    it('through the identity client: a pre-existing APPROVED row approved by a non-founder is refused by identity and surfaces as a failed consume', async () => {
+      const realFetch = globalThis.fetch;
+      globalThis.fetch = (async () =>
+        new Response(
+          JSON.stringify({
+            error: { message: 'founders only [action_approval.founder_only]', data: { code: 'FORBIDDEN', httpStatus: 403 } },
+          }),
+          { status: 403 },
+        )) as typeof fetch;
+      try {
+        const client = createIdentityApprovalClient('http://identity.test', 'test-internal-service-secret-32ch!!', undefined);
+        await expect(consume(client)).rejects.toMatchObject({ code: 'action_approval.consume_failed' });
+      } finally {
+        globalThis.fetch = realFetch;
+      }
+    });
+
+    it('through the identity client: a consumed row with no founder attestation is refused even though identity said 200', async () => {
+      const realFetch = globalThis.fetch;
+      globalThis.fetch = (async (_url: unknown, init?: RequestInit) => {
+        const input = JSON.parse(String(init?.body)) as ActionApprovalConsumeInput;
+        return new Response(JSON.stringify({ result: { data: consumeResult(input, 'CONSUMED', 'admin-1', {}) } }), { status: 200 });
+      }) as typeof fetch;
+      try {
+        const client = createIdentityApprovalClient('http://identity.test', 'test-internal-service-secret-32ch!!', undefined);
+        await expect(consume(client)).rejects.toMatchObject({ code: 'action_approval.not_founders' });
+      } finally {
+        globalThis.fetch = realFetch;
+      }
+    });
+
+    it('through the identity client: a 200 reply for a different payload than the request is refused', async () => {
+      const realFetch = globalThis.fetch;
+      globalThis.fetch = (async (_url: unknown, init?: RequestInit) => {
+        const input = JSON.parse(String(init?.body)) as ActionApprovalConsumeInput;
+        const other = { ...input, payloadHash: 'sha256:someone-elses-action' };
+        return new Response(JSON.stringify({ result: { data: consumeResult(other, 'CONSUMED', 'founder-b', FOUNDERS, 'founder-a') } }), {
+          status: 200,
+        });
+      }) as typeof fetch;
+      try {
+        const client = createIdentityApprovalClient('http://identity.test', 'test-internal-service-secret-32ch!!', undefined);
+        await expect(consume(client)).rejects.toMatchObject({ code: 'action_approval.consume_failed' });
+      } finally {
+        globalThis.fetch = realFetch;
+      }
+    });
+  });
+
   describe('versioned canonical approval digest transition (v1 -> v2)', () => {
     function statefulConsumer(row: { readonly payloadHash: string; readonly expectedVersion: string; readonly targetId: string }) {
       let consumedCount = 0;

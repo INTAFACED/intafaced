@@ -54,16 +54,16 @@ export const emptyForm = (ticket: { status: string }): ActionForm => ({
   signatureDraft: null,
 });
 
-export function effectiveStatus(ticket: { status: string }, form: ActionForm): string {
+function effectiveStatus(ticket: { status: string }, form: ActionForm): string {
   const next = allowedNextStatuses(ticket.status);
   return next.includes(form.statusNext as 'open') ? form.statusNext : (next[0] ?? '');
 }
 
-export function citedIds(text: string): string[] {
+function citedIds(text: string): string[] {
   return [...new Set(text.split(/[\s,]+/).filter((id) => id !== ''))];
 }
 
-export function buildRequest(
+function buildRequest(
   kind: ActionKind,
   ticket: { id: string; status: string },
   form: ActionForm,
@@ -127,16 +127,16 @@ export interface TicketActionsViewProps {
 
 const macroLabel = (m: SupportMacro) => `${m.folder === null ? m.title : `${m.folder} / ${m.title}`} (${m.shortcode})`;
 
-export function signatureBlock(signature: string | null): string {
+function signatureBlock(signature: string | null): string {
   return signature === null ? '' : `\n\n${signature}`;
 }
 
-export function draftWords(body: string, signature: string | null): string {
+function draftWords(body: string, signature: string | null): string {
   const block = signatureBlock(signature);
   return block !== '' && body.endsWith(block) ? body.slice(0, body.length - block.length) : body;
 }
 
-export function withMacro(body: string, text: string, signature: string | null): string {
+function withMacro(body: string, text: string, signature: string | null): string {
   const words = draftWords(body, signature).trimEnd();
   const filled = words.trim() === '' ? text : `${words}\n\n${text}`;
   const block = signatureBlock(signature);

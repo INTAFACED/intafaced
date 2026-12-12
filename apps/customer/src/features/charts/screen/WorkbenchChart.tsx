@@ -87,6 +87,7 @@ export interface WorkbenchChartProps {
   onHost?: (host: ChartHost | null) => void;
   settings?: ChartSettings;
   priceLines?: readonly PriceLine[];
+  frame?: number;
 }
 
 const NO_LINES: readonly PriceLine[] = [];
@@ -107,6 +108,7 @@ export function WorkbenchChart({
   onHost,
   settings = DEFAULT_CHART_SETTINGS,
   priceLines = NO_LINES,
+  frame,
 }: WorkbenchChartProps) {
   const { language, upColor } = usePreferences();
   const element = useRef<HTMLDivElement>(null);
@@ -253,7 +255,12 @@ export function WorkbenchChart({
     },
     onDrawn: (series, base) => {
       const first = firstHeldValue(series);
-      writeDrawn(element.current, stage.chart.current, series);
+      const api = stage.chart.current;
+      if (frame !== undefined && api && candles[0] && !moved.current) {
+        const first = barNumber(api, candles[0]) ?? 0;
+        api.timeScale().setVisibleLogicalRange({ from: first - 0.5, to: first + frame - 0.5 });
+      }
+      writeDrawn(element.current, api, series);
       setRebase({
         base: percent && base !== null ? String(base) : '',
         first: percent && first !== undefined ? first.toFixed(2) : '',

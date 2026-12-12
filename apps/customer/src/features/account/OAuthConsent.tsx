@@ -1,4 +1,3 @@
-// volt-room: /oauth/authorize
 import { useMemo, useRef, useState } from 'react';
 import { Button } from '@intafaced/ui/lit';
 import { FlowTemplate } from '@intafaced/ui/lit/templates';

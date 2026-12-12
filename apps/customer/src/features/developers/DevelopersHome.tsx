@@ -1,11 +1,16 @@
-// volt-room: /developers
-import { useMemo, useState, type FormEvent } from 'react';
+import { useRef, useState, type FormEvent } from 'react';
 import { Button, Field } from '@intafaced/ui/lit';
 import { ReadingTemplate } from '@intafaced/ui/lit/templates';
 import { betaDropsLink } from '../../app/beta-links';
+import { useFocusStep } from '../../shared/focus-step';
 import { developersCopy } from './developers-copy';
 import { createDocsSearch } from './developers-search';
 import { AUDIENCES, SECTIONS, type Section } from './developers-model';
+import { HostsPart } from './HostsRoom';
+import { DataDownloadsPart } from './data-downloads/DataDownloadsRoom';
+import { IdempotencyPart } from './idempotency/IdempotencyPart';
+import { PermissionsPart } from './DocsPages';
+import { ChangelogPart, UpcomingPart } from './ChangelogPages';
 import './developers-home.css';
 
 const key = (id: string) => id.replace(/-/g, '_');
@@ -21,8 +26,20 @@ function sectionState(section: Section, t: PortalCopy): string | null {
   return section.waitsFor ? t('waitsFor', { blocker: t(blockerKey(section.id)) }) : t('unpublished');
 }
 
-export function DevelopersHome() {
+const PARTS = ['hosts', 'downloads', 'permissions', 'idempotency', 'changelog', 'upcoming'] as const;
+export type DevelopersPart = (typeof PARTS)[number];
+
+export const isDevelopersPart = (id: string | null): id is DevelopersPart => (PARTS as readonly (string | null)[]).includes(id);
+
+export function developersPart(search: string): DevelopersPart | undefined {
+  const at = new URLSearchParams(search).get('at');
+  return isDevelopersPart(at) ? at : undefined;
+}
+
+export function DevelopersHome({ at }: { at?: DevelopersPart } = {}) {
   const { t } = developersCopy.useCopy();
+  const part = useRef<HTMLHeadingElement | null>(null);
+  useFocusStep([at], () => part.current);
   return (
     <div data-testid="developers-home">
       <ReadingTemplate
@@ -37,14 +54,22 @@ export function DevelopersHome() {
         }
         body={
           <>
+            {at === 'hosts' ? <HostsPart headingRef={part} /> : null}
+            {at === 'downloads' ? <DataDownloadsPart headingRef={part} /> : null}
+            {at === 'permissions' ? <PermissionsPart headingRef={part} /> : null}
+            {at === 'idempotency' ? <IdempotencyPart headingRef={part} /> : null}
+            {at === 'changelog' ? <ChangelogPart headingRef={part} /> : null}
+            {at === 'upcoming' ? <UpcomingPart headingRef={part} /> : null}
             <DocsSearch />
-            <section aria-labelledby="dev-hosts">
-              <h2 id="dev-hosts">{t('hostsTitle')}</h2>
-              <p>{t('hostsLead')}</p>
-              <a className="lt-link lt-link-alone" href="/developers/hosts">
-                {t('hostsOpen')} <span className="lt-arrow lt-arrow-go" aria-hidden="true" />
-              </a>
-            </section>
+            {at === 'hosts' ? null : (
+              <section aria-labelledby="dev-hosts">
+                <h2 id="dev-hosts">{t('hostsTitle')}</h2>
+                <p>{t('hostsLead')}</p>
+                <a className="lt-link lt-link-alone" href="/developers/hosts">
+                  {t('hostsOpen')} <span className="lt-arrow lt-arrow-go" aria-hidden="true" />
+                </a>
+              </section>
+            )}
             {AUDIENCES.map((audience) => (
               <section key={audience} aria-labelledby={`dev-${audience}`}>
                 <h2 id={`dev-${audience}`}>{t(`audience_${audience}` as const)}</h2>
@@ -90,13 +115,15 @@ export function DevelopersHome() {
                 {t('merchantOpen')} <span className="lt-arrow lt-arrow-go" aria-hidden="true" />
               </a>
             </section>
-            <section aria-labelledby="dev-downloads">
-              <h2 id="dev-downloads">{t('downloadsTitle')}</h2>
-              <p>{t('downloadsBody')}</p>
-              <a className="lt-link lt-link-alone" href="/developers/downloads">
-                {t('downloadsOpen')} <span className="lt-arrow lt-arrow-go" aria-hidden="true" />
-              </a>
-            </section>
+            {at === 'downloads' ? null : (
+              <section aria-labelledby="dev-downloads">
+                <h2 id="dev-downloads">{t('downloadsTitle')}</h2>
+                <p>{t('downloadsBody')}</p>
+                <a className="lt-link lt-link-alone" href="/developers/downloads">
+                  {t('downloadsOpen')} <span className="lt-arrow lt-arrow-go" aria-hidden="true" />
+                </a>
+              </section>
+            )}
           </>
         }
       />
@@ -105,17 +132,14 @@ export function DevelopersHome() {
 }
 
 function DocsSearch() {
-  const { t, requestedLocale } = developersCopy.useCopy();
+  const { t } = developersCopy.useCopy();
   const [draft, setDraft] = useState('');
   const [query, setQuery] = useState('');
   const submit = (event: FormEvent) => {
     event.preventDefault();
     setQuery(draft.trim());
   };
-  // One index per language; `t` is rebuilt every render, the language is what really changes it.
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  const search = useMemo(() => createDocsSearch((id) => t(sectionKey(id)), t('hostsTitle')), [requestedLocale]);
-  const results = query ? search(query) : [];
+  const results = query ? createDocsSearch((id) => t(sectionKey(id)), t('hostsTitle'))(query) : [];
   return (
     <section aria-labelledby="dev-search">
       <h2 id="dev-search">{t('searchTitle')}</h2>

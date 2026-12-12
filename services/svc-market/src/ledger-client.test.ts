@@ -80,7 +80,7 @@ afterEach(() => {
 });
 
 const SECRET = 'test-internal-service-secret-32-chars';
-const client = () => createLedgerClient('http://ledger.test', SECRET);
+const client = () => createLedgerClient('http://ledger.test', SECRET, undefined);
 
 describe('against a fake ledger door', () => {
   const DOOR_SECRET = 'door-internal-service-secret-32-chars!!';
@@ -94,7 +94,7 @@ describe('against a fake ledger door', () => {
     globalThis.fetch = fakeLedgerDoor(book, DOOR_SECRET, calls);
   });
 
-  const door = () => createLedgerClient('http://ledger.test', DOOR_SECRET);
+  const door = () => createLedgerClient('http://ledger.test', DOOR_SECRET, undefined);
   const request = (id = 'p-door') => movement(id, '12.5');
 
   it(`authenticates as exactly ${SERVICE} on every call (a wrong secret would be a 401)`, async () => {
@@ -105,7 +105,7 @@ describe('against a fake ledger door', () => {
       ['/trpc/balance', SERVICE],
     ]);
     await expect(
-      createLedgerClient('http://ledger.test', 'a-different-secret-of-32-characters!!').balance(userAvailable(USER, ASSET)),
+      createLedgerClient('http://ledger.test', 'a-different-secret-of-32-characters!!', undefined).balance(userAvailable(USER, ASSET)),
     ).rejects.toThrow(/401|unauthenticated/);
   });
 });
@@ -123,7 +123,7 @@ describe('getTxByKey — the txByKey door, chained to txById with verified meta'
     const restoreFetch = globalThis.fetch;
     globalThis.fetch = fakeLedgerDoor(book, secret, calls);
     try {
-      const market = createLedgerClient('http://ledger.test', secret);
+      const market = createLedgerClient('http://ledger.test', secret, undefined);
       const tx = await market.getTxByKey(request.idempotencyKey);
       expect(tx).not.toBeNull();
       expect(tx!.id).toBe(booked.id);

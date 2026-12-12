@@ -182,7 +182,7 @@ test(`${J} #3 the developer changelog shows dated entries by area with a breakin
 
   const page = await signedOutVisitor(browser);
   await page.goto('/developers/changelog');
-  await expect(page.getByRole('heading', { name: 'Changelog', level: 1, exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Changelog', level: 2, exact: true })).toBeVisible();
   const datedEntry = page.locator('article').filter({ has: page.getByRole('heading', { name: dated.title, exact: true }) });
   await expect(datedEntry).toHaveAttribute('data-breaking', 'true');
   await expect(datedEntry).toContainText('Trading · Breaking');
@@ -201,7 +201,7 @@ test(`${J} #3 the developer changelog shows dated entries by area with a breakin
   await expect(page.getByRole('heading', { name: undated.title, exact: true })).toHaveCount(0);
 
   await page.goto('/developers/changelog/upcoming');
-  await expect(page.getByRole('heading', { name: 'Upcoming breaking changes', level: 1, exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Upcoming breaking changes', level: 2, exact: true })).toBeVisible();
   await expect(page.getByRole('heading', { name: dated.title, exact: true })).toBeVisible();
   await expect(page.getByRole('heading', { name: undated.title, exact: true })).toHaveCount(0);
   await page.context().close();

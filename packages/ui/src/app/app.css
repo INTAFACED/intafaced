@@ -19,6 +19,7 @@
   --app-down: var(--lit-down); /* a loss */
   --app-warn: var(--lit-warn-text); /* TEST only */
   --app-focus: var(--lit-focus); /* the focus ring: never the colour of a lit or chosen thing */
+  --app-control-rim-on: var(--lit-control-rim-active); /* a refused field's brighter rim (parts.css .field.bad, --control-rim-on) */
   --app-key-hover: color-mix(in srgb, var(--app-key) 88%, var(--app-text-1)); /* the lime key, hovered */
   --app-key-press: color-mix(in oklab, var(--app-key) 90%, var(--app-page)); /* the lime key, pressed */
   --app-key-wash: color-mix(in oklab, var(--app-key) 10%, transparent); /* the chosen chip's pill */
@@ -171,6 +172,29 @@
   --app-m-live: 2000ms; /* a live status dot's pulse */
   --app-m-caret: 1100ms; /* the typed amount's caret blink */
   --app-m-track: 2400ms; /* an arrival stage filling */
+  --app-hair-inset-control-on: inset 0 0 0 var(--app-hairline) var(--app-control-rim-on); /* a refused field's edge (parts.css .field.bad) */
+  --app-ring-tick: inset 0 0 0 1.5px var(--app-line-2); /* a tick box or step mark, unticked (parts.css .tick, .mark) */
+  --app-switch-w: 40px; /* a switch (parts.css .switch) */
+  --app-switch-h: 24px; /* a switch (parts.css .switch) */
+  --app-switch-knob: 18px; /* a switch's knob (parts.css .switch::before) */
+  --app-tick: 20px; /* a tick box (parts.css .tick) */
+  --app-ic-xs: 14px; /* a tick's or a removable chip's icon (parts.css .tick svg, parts-money.css .chip.x svg) */
+  --app-step-mark: 24px; /* a checklist or step mark (parts.css .mark) */
+  --app-disc: 44px; /* a note's or banner's disc (parts.css .note .disc, .banner .disc) */
+  --app-skel-bar: 12px; /* a waiting row's bar (parts.css .skel b, .skel u) */
+  --app-skel-bar-2: 10px; /* a waiting row's second bar (parts.css .skel b + b) */
+  --app-field-tall: 76px; /* a tall field (parts.css .field .in.tall) */
+  --app-field-area: 96px; /* a text area (parts.css .field textarea.in) */
+  --app-daylabel-h: 32px; /* a day's label in a list (parts-money.css .daylabel) */
+  --app-held-bar: 3px; /* a held price's bar (parts-money.css .held .bar) */
+  --app-coin-trade: 36px; /* the trade sheet's coin (parts-money.css .tradecoin .coin) */
+  --app-qr: 112px; /* a code to scan on a phone (parts-money.css .qr) */
+  --app-qr-l: 128px; /* a code to scan on a laptop (parts-money.css .qr) */
+  --app-pnlchart-h: 136px; /* the P&L chart on a phone (parts-money.css .pnlchart) */
+  --app-pnlchart-h-l: 236px; /* the P&L chart on a laptop (parts-money.css .pnlchart) */
+  --app-metal-h-wallet: 232px; /* the Wallet screen's metal card on a laptop (parts-money.css .walletcard .metal) */
+  --app-m-held: 1000ms; /* a held price's bar running down (parts-money.css .held .bar i) */
+  --app-m-stagger: 150ms; /* the delay between waiting rows' pulses (parts.css .skel) */
 }
 
 @media (min-width: 1024px) {
@@ -192,6 +216,8 @@
     --app-m-live: 0ms; /* reduced motion */
     --app-m-caret: 0ms; /* reduced motion */
     --app-m-track: 0ms; /* reduced motion */
+    --app-m-held: 0ms; /* reduced motion */
+    --app-m-stagger: 0ms; /* reduced motion */
     --app-press: 1; /* reduced motion */
     --app-press-row: 1; /* reduced motion */
     --app-nudge: 0px; /* reduced motion */

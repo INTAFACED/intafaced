@@ -69,6 +69,14 @@ export const TILES: readonly Tile[] = [
   },
   { id: 'buy', href: '/trade/buy', icon: ArrowUpFromLine, title: 'Buy tile', line: 'Buy line', section: 'Your trading' },
   { id: 'convert', href: '/trade/convert', icon: Repeat2, title: 'Convert tile', line: 'Convert line', section: 'Your trading' },
+  {
+    id: 'repeat-buy',
+    href: '/coin/BTC?open=repeat-buy',
+    icon: CalendarClock,
+    title: 'Repeat buy tile',
+    line: 'Repeat buy line',
+    section: 'Your trading',
+  },
   { id: 'futures', href: '/trade/futures', icon: CalendarClock, title: 'Futures tile', line: 'Futures line', section: 'Your trading' },
   {
     id: 'trading-account',

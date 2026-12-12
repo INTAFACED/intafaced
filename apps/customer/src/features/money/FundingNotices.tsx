@@ -49,15 +49,7 @@ export function FundingNoticesBanner({ asset, networkId, networkLabel }: { asset
   return <FundingNoticesView asset={asset} networkLabel={networkLabel} notices={resource} />;
 }
 
-export function FundingNoticesView({
-  asset,
-  networkLabel,
-  notices,
-}: {
-  asset: string;
-  networkLabel: string;
-  notices: Resource<FundingNotices>;
-}) {
+function FundingNoticesView({ asset, networkLabel, notices }: { asset: string; networkLabel: string; notices: Resource<FundingNotices> }) {
   const { t } = fundingNoticesCopy.useCopy();
   const formatWhen = useFormatWhen();
   const where = { asset, network: networkLabel };

@@ -105,6 +105,7 @@ vi.mock('./submerchant-router.js', seen.w(['createSubMerchantRouter']));
 vi.mock('./merchant-account-controls.js', seen.w(['MerchantAccountControls']));
 vi.mock('./public-rest.js', seen.w(['registerPublicPayRest']));
 vi.mock('./founder-authority.js', seen.w(['createFounderAuthority']));
+
 const IDENTITY_URL = 'http://127.0.0.1:9';
 const edge = generateEdgePrincipalKeyPair();
 
@@ -183,6 +184,16 @@ describe('svc-pay boot (index.ts)', { timeout: 60_000 }, () => {
       await database?.stop();
     }
   }, 60_000);
+
+  describe('money wiring', () => {
+    it('constructs the durable journal and injects it into defaultChainFor', () => {
+      const store = one('PostgresBroadcastStore');
+      const deposits = one('PostgresDepositAddressStore');
+      expect(store.args[0]).toBe(argOf('PayService', 0));
+      expect(deposits.args[0]).toBe(argOf('PayService', 0));
+      expect(one('defaultChainFor').args).toEqual([process.env, store.result, undefined, undefined, deposits.result]);
+    });
+  });
 
   describe('composition', () => {
     it('src/index.ts still composes the routers this fixture mirrors, with the one live founder authority', async () => {

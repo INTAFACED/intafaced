@@ -1,4 +1,3 @@
-// volt-room: /wallet/claim/:linkId
 import { useMemo, useState } from 'react';
 import { encodeAbiParameters, encodeFunctionData, keccak256, type Hex } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';

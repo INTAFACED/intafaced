@@ -1,5 +1,3 @@
-// volt-room: /pay/reports
-// volt-room: portal:reports
 import { FinePrint } from '@intafaced/ui/lit';
 import { DateTime } from '../../ui/DateTime';
 import { EntityList, Gate, Section } from '../../volt/parts';

@@ -4,6 +4,8 @@ import {
   RECURRING_CREATE,
   RECURRING_GET,
   RECURRING_LIST,
+  RECURRING_PAUSE,
+  RECURRING_RESUME,
   RECURRING_SUBMIT_PERMISSION,
   RECURRING_TERMINATE,
   RECURRING_UPDATE,
@@ -21,7 +23,10 @@ export function recurringTrpcError(error: unknown): unknown {
         ? 'NOT_FOUND'
         : error.code === 'trade.recurring_request_conflict' ||
             error.code === 'trade.recurring_not_signing' ||
-            error.code === 'trade.recurring_ended'
+            error.code === 'trade.recurring_ended' ||
+            error.code === 'trade.recurring_not_running' ||
+            error.code === 'trade.recurring_not_paused' ||
+            error.code === 'trade.recurring_buy_running'
           ? 'CONFLICT'
           : error.code === 'trade.recurring_unavailable'
             ? 'SERVICE_UNAVAILABLE'
@@ -62,6 +67,8 @@ export function recurringRouter(recurring: RecurringBuys | null | undefined) {
     ),
     list: mountRecord(RECURRING_LIST, ({ ctx }) => call(async (r) => [...(await r.list(ctx.principal))]), refusalOf),
     update: mountRecord(RECURRING_UPDATE, ({ ctx, input }) => call((r) => r.update(ctx.principal, input)), refusalOf),
+    pause: mountRecord(RECURRING_PAUSE, ({ ctx, input }) => call((r) => r.pause(ctx.principal, input.ruleId)), refusalOf),
+    resume: mountRecord(RECURRING_RESUME, ({ ctx, input }) => call((r) => r.resume(ctx.principal, input.ruleId)), refusalOf),
     terminate: mountRecord(RECURRING_TERMINATE, ({ ctx, input }) => call((r) => r.terminate(ctx.principal, input.ruleId)), refusalOf),
   });
 }

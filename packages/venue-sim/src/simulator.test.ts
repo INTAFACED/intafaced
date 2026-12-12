@@ -205,7 +205,7 @@ describe('TEST venue simulator: J-cex-spot-01 at the venue', () => {
     await w.run(w.otherWallet, w.other, order('BTC-USDC', 'sell', '60000', '0.1', 'order:maker:desk:8'));
     const fill = (await w.sim.fills(w.trader, new Date(0))).value[0]!;
     // External: A spot buy pays the venue's fee in the BTC it receives (maker 1 bps of 0.1 BTC = 0.00001) and no builder fee:
-    // "builder codes do not apply to the buying side of spot trades" (Hyperliquid's builder-codes page; project-state #1888).
+    // "builder codes do not apply to the buying side of spot trades" (Hyperliquid's builder-codes page).
     expect([fill.role, fill.price, fill.amount, fill.venueFee, fill.builderFee, fill.feeAsset]).toEqual([
       'maker',
       a('60000'),
@@ -474,6 +474,36 @@ describe('TEST venue simulator: J-derivatives-01 at the venue', () => {
     const closes = (await w.sim.fills(w.trader, new Date(0))).value.filter((f) => f.realisedPnl !== null);
     expect(closes.map((f) => f.realisedPnl)).toEqual([a('40'), a('60')]);
     expect(balanceOf((await w.sim.balances(w.trader)).value, 'USDC')).toMatchObject({ free: a('1094.555'), locked: ZERO });
+  });
+});
+
+describe('TEST venue simulator: candles depth, since filter and seeded history', () => {
+  it('filters candles by since and returns up to 720 bars from seeded prints', async () => {
+    const w = world();
+    const baseMs = Date.UTC(2026, 10, 8, 7, 0, 0);
+    const entries = Array.from({ length: 300 }, (_, i) => ({
+      price: a(String(50000 + i)),
+      amount: a('0.01'),
+      takerSide: 'buy' as const,
+      tradedAt: new Date(baseMs + i * 60_000),
+    }));
+    const added = w.sim.testSeedPrints('BTC-USDC', entries);
+    expect(added).toBe(300);
+
+    const all = (await w.sim.candles('BTC-USDC', '1m', 720)).value;
+    expect(all.length).toBe(300);
+    expect(all[0]!.openPrice).toBe(a('50000'));
+    expect(all[all.length - 1]!.closePrice).toBe(a('50299'));
+
+    const since = new Date(baseMs + 250 * 60_000);
+    const tail = (await w.sim.candles('BTC-USDC', '1m', { limit: 720, since })).value;
+    expect(tail.length).toBe(50);
+    expect(tail[0]!.openAt.getTime()).toBe(since.getTime());
+    expect(tail[0]!.openPrice).toBe(a('50250'));
+
+    const older = (await w.sim.candles('BTC-USDC', '1m', { limit: 20, openBefore: since })).value;
+    expect(older.map((c) => c.openPrice)).toEqual(Array.from({ length: 20 }, (_, i) => a(String(50230 + i))));
+    expect((await w.sim.candles('BTC-USDC', '1m', { limit: 20, openBefore: new Date(baseMs) })).value).toEqual([]);
   });
 });
 

@@ -1,7 +1,3 @@
-// volt-room: /findPwd
-// volt-room: /completePasswordReset
-// volt-room: /cannot-sign-in
-// volt-room: /recover-account
 import { useId, useReducer, useRef, type FormEvent } from 'react';
 import { useMounted } from '../../shared/outside';
 import { useLeave } from '../../shared/leave';

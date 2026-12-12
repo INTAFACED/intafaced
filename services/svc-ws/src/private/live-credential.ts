@@ -63,7 +63,7 @@ export interface LiveCredentialPort {
     readonly identityUrl: string;
     readonly identityOwnershipSecret: string;
     readonly fetch?: typeof globalThis.fetch;
-    readonly s2s?: { signer: ServiceSigner; mode: ServiceAuthMode };
+    readonly s2s: { signer: ServiceSigner; mode: ServiceAuthMode } | undefined;
   };
 }
 
