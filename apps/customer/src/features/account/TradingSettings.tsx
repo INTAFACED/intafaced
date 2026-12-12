@@ -1,31 +1,32 @@
-import { useState } from 'react';
-import { Button, Checkbox, Field } from '@intafaced/ui/lit';
+import { useState, type ReactNode } from 'react';
+import { Choice, Fields, Key, OptRow, Panel, PanelKeys, PLine, TextField } from '@intafaced/ui/app';
 import { savePreferences, usePreferences } from '../../shared/preferences';
 import { parseQuickSizes, quickSizesText } from './trading-settings';
 import { tradingSettingsCopy } from './trading-settings-copy';
 
-export function TradingSettings() {
+export function TradingSettings({ foot }: { foot?: ReactNode }) {
   const { t } = tradingSettingsCopy.useCopy();
   const preferences = usePreferences();
   const [text, setText] = useState(() => quickSizesText(preferences.quickSizes));
   const [note, setNote] = useState<'saved' | 'invalid' | 'tooMany' | null>(null);
+  const bad = note === 'invalid' || note === 'tooMany';
   return (
-    <section id="view-trading" aria-label={t('title')}>
-      <h2>{t('title')}</h2>
-      <p className="lt-hint">{t('lead')}</p>
-      <Checkbox checked disabled aria-describedby="trading-summary-note" readOnly>
-        {t('summary')}
-      </Checkbox>
-      <small id="trading-summary-note">{t('summaryLocked')}</small>
-      <Checkbox
-        checked={preferences.resetSizeOnSubmit}
-        onCheckedChange={(checked) => savePreferences({ resetSizeOnSubmit: checked })}
-        aria-describedby="trading-reset-note"
-      >
-        {t('reset')}
-      </Checkbox>
-      <small id="trading-reset-note">{t('resetHint')}</small>
+    <Panel title={t('title')} id="view-trading" label={t('title')}>
+      <PLine>{t('lead')}</PLine>
+      <div className="app-optrow">
+        <Choice checked disabled onChange={() => undefined}>
+          {t('summary')}
+        </Choice>
+        <PLine>{t('summaryLocked')}</PLine>
+      </div>
+      <div className="app-optrow">
+        <Choice checked={preferences.resetSizeOnSubmit} onChange={(checked) => savePreferences({ resetSizeOnSubmit: checked })}>
+          {t('reset')}
+        </Choice>
+        <PLine>{t('resetHint')}</PLine>
+      </div>
       <form
+        className="app-optrow"
         onSubmit={(event) => {
           event.preventDefault();
           const parsed = parseQuickSizes(text);
@@ -38,32 +39,37 @@ export function TradingSettings() {
           setNote('saved');
         }}
       >
-        <Field
-          label={t('quickSizes')}
-          value={text}
-          onChange={(event) => {
-            setText(event.target.value);
-            setNote(null);
-          }}
-          inputMode="decimal"
-          autoComplete="off"
-          spellCheck={false}
-          aria-describedby="trading-sizes-note"
-          aria-invalid={note === 'invalid' || note === 'tooMany'}
-        />
-        <small id="trading-sizes-note">{note === 'invalid' || note === 'tooMany' ? t(note) : t('quickSizesHint')}</small>
-        <Button type="submit" tone="secondary">
-          {t('save')}
-        </Button>
+        <Fields>
+          <TextField
+            label={t('quickSizes')}
+            value={text}
+            onChange={(event) => {
+              setText(event.target.value);
+              setNote(null);
+            }}
+            inputMode="decimal"
+            autoComplete="off"
+            spellCheck={false}
+            bad={bad}
+            aria-invalid={bad}
+            hint={bad ? t(note) : t('quickSizesHint')}
+          />
+        </Fields>
+        <PanelKeys>
+          <Key variant="grey" type="submit">
+            {t('save')}
+          </Key>
+        </PanelKeys>
         {note === 'saved' ? (
-          <p role="status" className="lt-hint">
+          <p role="status" className="app-pline">
             {t('saved')}
           </p>
         ) : null}
       </form>
-      <p>
-        <strong>{t('share')}</strong> <span className="lt-hint">{t('shareOff')}</span>
-      </p>
-    </section>
+      <OptRow name={t('share')}>
+        <PLine>{t('shareOff')}</PLine>
+      </OptRow>
+      {foot}
+    </Panel>
   );
 }

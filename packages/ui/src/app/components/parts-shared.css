@@ -559,7 +559,8 @@ select.app-field__in {
     color var(--app-m-tab) var(--app-ease);
 }
 .app-seg a[aria-selected='true'],
-.app-seg a[aria-current='page'] {
+.app-seg a[aria-current='page'],
+.app-seg button[aria-pressed='true'] {
   background: var(--app-e2);
   color: var(--app-text-1);
   box-shadow: var(--app-e2-depth);

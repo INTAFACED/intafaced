@@ -95,6 +95,7 @@ export function Seg<Id extends string>({
   label,
   inPage = false,
   onKeyDown,
+  pressed = false,
 }: {
   options: readonly { id: Id; label: string }[];
   chosen: Id;
@@ -102,9 +103,20 @@ export function Seg<Id extends string>({
   label: string;
   inPage?: boolean;
   onKeyDown?: (event: KeyboardEvent<HTMLElement>) => void;
+  pressed?: boolean;
 }) {
   const n = options.length;
   const cls = `app-seg${n === 2 ? ' app-seg--n2' : n === 3 ? ' app-seg--n3' : ''}${inPage ? ' app-seg--inpage' : ''}`;
+  if (pressed)
+    return (
+      <div className={cls} role="group" aria-label={label}>
+        {options.map((o) => (
+          <button key={o.id} type="button" aria-pressed={o.id === chosen} onClick={() => onChoose(o.id)}>
+            {o.label}
+          </button>
+        ))}
+      </div>
+    );
   return (
     <div className={cls} role="tablist" aria-label={label} onKeyDown={onKeyDown}>
       {options.map((o) => (
