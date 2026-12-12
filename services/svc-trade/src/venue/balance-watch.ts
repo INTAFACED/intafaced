@@ -77,7 +77,11 @@ function balanceStep(input: {
   }
 
   const fresh: VenueRecord[] = [];
-  for (const arrival of reading.arrivals ?? []) if (!cursor.seen.has(`arrival:${arrival.arrivalId}`)) fresh.push(arrivalRecord(arrival));
+  for (const arrival of reading.arrivals ?? []) {
+    // External: a credit older than the last read is already in its totals, even when the venue only now lists it.
+    if (cursor.seen.has(`arrival:${arrival.arrivalId}`) || arrival.arrivedAt < cursor.fillsSince) continue;
+    fresh.push(arrivalRecord(arrival));
+  }
   for (const fill of reading.fills) {
     if (cursor.seen.has(`fill:${fill.fillId}`)) continue;
     const record = fillRecord(fill, markets.get(fill.symbol));
