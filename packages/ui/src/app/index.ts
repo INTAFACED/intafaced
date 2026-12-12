@@ -40,6 +40,7 @@ export {
   CodeBlock,
   Contents,
   TierProgress,
+  DayBars,
   CostLines,
   Example,
   StateCard,

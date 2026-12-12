@@ -2,10 +2,6 @@ import { defineCopy } from '../../shared/i18n';
 
 export const feeTierCopy = defineCopy('public-fee-tier', {
   title: 'My fee tier',
-  lead: 'The tier your orders are charged at, the trading volume counted toward the next one, and what does not count.',
-  signInTitle: 'Sign in to see your fee tier',
-  signInBody: 'Your tier comes from your own trading volume, so it is shown only to you.',
-  signInAction: 'Sign in',
   loading: 'Loading your fee tier…',
   failed: 'Your fee tier did not load.',
   retry: 'Try again',
@@ -19,7 +15,7 @@ export const feeTierCopy = defineCopy('public-fee-tier', {
   thresholdsNotSet: 'Thresholds not set. Every account is on the regular tier.',
   ownBookOffTitle: 'Your tier is the venue’s',
   ownBookOffBody:
-    'Every order is placed on the venue, which sets your tier by the volume it counts, shown above. Our own volume tiers count trades on our own order book, which is off, so they count nothing.',
+    'Every order is placed on the venue, which sets your tier by the volume it counts. A fill pays the venue’s rate for that tier and our builder fee where it applies, nothing else. Our own volume tiers count trades on our own order book, which is off, so they count nothing.',
   programmeTitle: 'Your VIP benefits: {tier}',
   programmeFromTrial: 'From your VIP trial, until {time}. The venue still sets your trading rates.',
   programmeNoTrial: 'The regular tier’s benefits. A VIP trial, once approved, gives its tier’s benefits until it ends.',

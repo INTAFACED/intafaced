@@ -1,111 +1,59 @@
-import { useId, useMemo, type ReactNode, type Ref } from 'react';
+import { useId, useMemo, type ReactNode } from 'react';
 import { Fail, Key, Panel, PLine, Skel } from '@intafaced/ui/app';
 import { useDataEnv, useSource } from '../../data/hooks';
 import { refusalCopy } from '../../data';
 import type { Loadable } from '../../data/types';
-import { useLocation } from '../../app/location';
-import { safeReturnTo } from '../../app/navigation';
-import { useSession } from '../session';
 import { feeTierFetcher, snapshotTime, type FeeTier, type FeeTierBenefits } from './fee-tier';
-import { publicFeesFetcher, scheduleCharges, type PublicFeeSchedule } from './fees';
 import { feeTierCopy } from './fee-tier-copy';
-import { VipApply } from './VipApply';
-import { VenueTier } from './VenueFees';
 
-type HeadingRef = Ref<HTMLHeadingElement>;
-
-export function MyTierPart({ headingRef }: { headingRef?: HeadingRef }) {
-  const { session } = useSession();
-  const location = useLocation();
-  const copy = feeTierCopy.useCopy();
-  if (session) return <SignedInTier headingRef={headingRef} />;
-  return (
-    <Head headingRef={headingRef}>
-      <div role="status" data-tier-page="sign-in">
-        <h3 className="app-subhead">{copy.t('signInTitle')}</h3>
-        <PLine>{copy.t('signInBody')}</PLine>
-        <div className="app-panelkeys">
-          <Key variant="lime" href={`/login?redirect=${encodeURIComponent(safeReturnTo(location))}`}>
-            {copy.t('signInAction')}
-          </Key>
-        </div>
-      </div>
-    </Head>
-  );
-}
-
-function Head({ headingRef, children }: { headingRef?: HeadingRef; children?: ReactNode }) {
-  const copy = feeTierCopy.useCopy();
-  const heading = useId();
-  return (
-    <div data-room="my-tier">
-      <Panel id="my-tier" headingId={heading} headingRef={headingRef} title={copy.t('title')}>
-        <PLine>{copy.t('lead')}</PLine>
-        {children}
-      </Panel>
-    </div>
-  );
-}
-
-function SignedInTier({ headingRef }: { headingRef?: HeadingRef }) {
+export function MyTier({ ownBook }: { ownBook: boolean }) {
   const env = useDataEnv();
-  const source = useMemo(() => env.poller.source<FeeTier | null>('my-fee-tier', feeTierFetcher(env.api), { intervalMs: 15_000 }), [env]);
-  const schedule = useMemo(
-    () => env.poller.source<PublicFeeSchedule | null>('public-fees', publicFeesFetcher(env.api), { intervalMs: 60_000 }),
+  const source = useMemo(
+    () =>
+      env.poller.source<FeeTier | null>('my-fee-tier', feeTierFetcher(env.api), {
+        intervalMs: 15_000,
+      }),
     [env],
   );
-  const published = useSource(schedule);
-  const ownBook = !(published.status === 'ready' && published.data && !scheduleCharges(published.data));
-  return <MyTierView load={useSource(source)} apply={<VipApply />} venue={<VenueTier />} ownBook={ownBook} headingRef={headingRef} />;
+  return <MyTierView load={useSource(source)} ownBook={ownBook} />;
 }
 
-export function MyTierView({
-  load,
-  apply,
-  venue,
-  ownBook = true,
-  headingRef,
-}: {
-  load: Loadable<FeeTier | null>;
-  apply?: ReactNode;
-  venue?: ReactNode;
-  ownBook?: boolean;
-  headingRef?: HeadingRef;
-}) {
+export function MyTierView({ load, ownBook = true }: { load: Loadable<FeeTier | null>; ownBook?: boolean }) {
+  const copy = feeTierCopy.useCopy();
+  if (load.status === 'ready' && load.data) return ownBook ? <Tier tier={load.data} /> : <Programme tier={load.data} />;
+  return (
+    <Panel title={copy.t(ownBook ? 'title' : 'benefitsTitle')}>
+      {load.status === 'loading' ? <Skel rows={2} label={copy.t('loading')} /> : null}
+      {load.status === 'error' ? (
+        <Fail
+          icon="refresh"
+          name={copy.t('failed')}
+          action={
+            <Key variant="grey" onClick={load.retry}>
+              {copy.t('retry')}
+            </Key>
+          }
+        />
+      ) : null}
+      {load.status === 'refused' ? <Fail name={refusalCopy(load.code).title} /> : null}
+      {load.status === 'empty' || load.status === 'ready' ? (
+        <div role="status" data-tier-page="blank">
+          <h3 className="app-subhead">{copy.t('blankTitle')}</h3>
+          <PLine>{copy.t('blankBody')}</PLine>
+        </div>
+      ) : null}
+    </Panel>
+  );
+}
+
+export function OwnBookOff() {
   const copy = feeTierCopy.useCopy();
   return (
-    <>
-      <Head headingRef={headingRef}>
-        {load.status === 'loading' ? <Skel rows={2} label={copy.t('loading')} /> : null}
-        {load.status === 'error' ? (
-          <Fail
-            icon="refresh"
-            name={copy.t('failed')}
-            action={
-              <Key variant="grey" onClick={load.retry}>
-                {copy.t('retry')}
-              </Key>
-            }
-          />
-        ) : null}
-        {load.status === 'refused' ? <Fail name={refusalCopy(load.code).title} /> : null}
-        {load.status === 'empty' || (load.status === 'ready' && load.data === null) ? (
-          <div role="status" data-tier-page="blank">
-            <h3 className="app-subhead">{copy.t('blankTitle')}</h3>
-            <PLine>{copy.t('blankBody')}</PLine>
-          </div>
-        ) : null}
-        {venue ? <div className="app-partbody">{venue}</div> : null}
-        {!ownBook ? (
-          <div role="status" data-tier-page="own-book-off">
-            <h3 className="app-subhead">{copy.t('ownBookOffTitle')}</h3>
-            <PLine>{copy.t('ownBookOffBody')}</PLine>
-          </div>
-        ) : null}
-      </Head>
-      {load.status === 'ready' && load.data ? ownBook ? <Tier tier={load.data} /> : <Programme tier={load.data} /> : null}
-      {apply}
-    </>
+    <div data-fees="own-book-off" data-tier-page="own-book-off">
+      <Panel title={copy.t('ownBookOffTitle')}>
+        <PLine>{copy.t('ownBookOffBody')}</PLine>
+      </Panel>
+    </div>
   );
 }
 
@@ -174,7 +122,11 @@ function Tier({ tier }: { tier: FeeTier }) {
             </p>
             <p className="app-pline" data-tier-page="next">
               {tier.next
-                ? copy.t('nextTier', { tier: name(tier.next.tierId), min: tier.next.minVolume30d, remaining: tier.next.remaining })
+                ? copy.t('nextTier', {
+                    tier: name(tier.next.tierId),
+                    min: tier.next.minVolume30d,
+                    remaining: tier.next.remaining,
+                  })
                 : copy.t('topTier')}
             </p>
             <div className="app-feetable">
@@ -283,7 +235,13 @@ function Programme({ tier }: { tier: FeeTier }) {
   );
 }
 
-const NOT_SET = { prioritySupport: null, vipPortal: null, ambassador: null, subAccountCap: null, withdrawalLimit24h: null } as const;
+const NOT_SET = {
+  prioritySupport: null,
+  vipPortal: null,
+  ambassador: null,
+  subAccountCap: null,
+  withdrawalLimit24h: null,
+} as const;
 
 function Benefits({
   benefits,
@@ -307,7 +265,7 @@ function Benefits({
       ) : (
         <>
           <p className="app-pline">{copy.t('benefitsLead')}</p>
-          <div className="app-feetable">
+          <div className="app-feetable" role="region" aria-label={copy.t('benefitsTitle')} tabIndex={0}>
             <table className="app-table" aria-label={copy.t('benefitsTitle')}>
               <thead>
                 <tr>
@@ -334,7 +292,10 @@ function Benefits({
                       <td data-benefit="withdrawalLimit24h">
                         {row.withdrawalLimit24h === null
                           ? copy.t('benefitNotSet')
-                          : copy.t('benefitLimit', { amount: row.withdrawalLimit24h.amount, asset: row.withdrawalLimit24h.asset })}
+                          : copy.t('benefitLimit', {
+                              amount: row.withdrawalLimit24h.amount,
+                              asset: row.withdrawalLimit24h.asset,
+                            })}
                       </td>
                     </tr>
                   ))}

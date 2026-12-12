@@ -173,7 +173,10 @@ export function CodeBlock({ code, head, label }: { code: string; head?: ReactNod
   );
 }
 
-export type ContentsGroup = { title: string; items: readonly { href: string; label: ReactNode; note?: ReactNode; current?: boolean }[] };
+export type ContentsGroup = {
+  title: string;
+  items: readonly { href: string; label: ReactNode; note?: ReactNode; current?: boolean }[];
+};
 
 export function Contents({ groups, label, rail = false }: { groups: readonly ContentsGroup[]; label: string; rail?: boolean }) {
   return (
@@ -215,6 +218,16 @@ export function TierProgress({ from, to, share, label }: { from: ReactNode; to: 
       >
         {share !== null && <span style={{ inlineSize: `${pct}%` }} />}
       </div>
+    </div>
+  );
+}
+
+export function DayBars({ shares, label }: { shares: readonly number[]; label: string }) {
+  return (
+    <div className="app-daybars" role="img" aria-label={label}>
+      {shares.map((share, i) => (
+        <i key={i} style={{ blockSize: `${Math.round(Math.min(1, Math.max(0, share)) * 1000) / 10}%` }} />
+      ))}
     </div>
   );
 }

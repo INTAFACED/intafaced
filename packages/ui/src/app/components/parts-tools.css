@@ -314,6 +314,97 @@
   border-radius: inherit;
 }
 
+/* ── what was paid, day by day: grey bars, a fee is a cost, never a gain ── */
+.app-daybars {
+  display: flex;
+  align-items: flex-end;
+  gap: 3px;
+  block-size: calc(var(--app-bars-h) + var(--app-sp-2));
+  margin: 0 var(--app-pad) var(--app-sp-3);
+  border-block-end: var(--app-hairline) solid var(--app-line);
+}
+.app-daybars > i {
+  flex: 1;
+  min-inline-size: 0;
+  border-radius: var(--app-r-bar);
+  background: var(--app-text-3);
+}
+.app-feepaid__fig {
+  font-size: var(--app-t-head);
+  line-height: var(--app-lh-head);
+}
+.app-feepaid {
+  padding: 0 var(--app-pad) var(--app-sp-1);
+}
+
+/* ── the Fees hero: on a phone on the page, on a laptop in its panel beside its actions ── */
+.app-feehero__where {
+  display: grid;
+  gap: var(--app-sp-3);
+}
+.app-feehero .app-figs dt {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.app-feehero .app-key {
+  white-space: normal;
+}
+.app-feehero .app-moneyhero__keys {
+  flex-wrap: wrap;
+}
+.app-feehero .app-moneyhero__keys > .app-key {
+  flex: 0 1 auto;
+}
+[data-room='fees'] .app-rows .app-row {
+  padding-block: var(--app-sp-2);
+}
+.app-feehero__line {
+  margin: 0;
+  padding: var(--app-sp-2) 0 var(--app-sp-3);
+  color: var(--app-text-1);
+}
+.app-feehero h2 {
+  margin: 0;
+}
+.app-feehero h2:focus-visible {
+  outline: none;
+}
+@media (max-width: 1023.98px) {
+  .app-panel.app-feehero {
+    background: transparent;
+    box-shadow: none;
+    border-radius: 0;
+    padding: 0;
+    overflow: visible;
+  }
+}
+
+/* ── the venue's tiers: your own row marked in white ── */
+.app-feetable .app-feeladder__you {
+  background: var(--app-row-hover);
+}
+.app-feeladder .app-feeladder__you > th {
+  position: relative;
+}
+.app-feeladder .app-feeladder__you > th::before {
+  content: '';
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: 0;
+  inline-size: var(--app-r-mark);
+  background: var(--app-text-1);
+}
+.app-feeladder .app-table :is(th, td):nth-child(2) {
+  text-align: start;
+}
+.app-feeladder .app-table td {
+  font-size: var(--app-t-body);
+}
+.app-feeladder .app-table td:nth-child(2) {
+  font-size: var(--app-t-label);
+  color: var(--app-text-2);
+}
+
 /* ── what a thing costs: each fee its own line, the hairlines unbroken across the columns ── */
 .app-cost {
   display: grid;
@@ -512,6 +603,22 @@
 }
 
 /* ── a part drawn in words and tables inside a panel: inset from the panel's frame, its blocks spaced ── */
+@media (min-width: 1024px) {
+  .app-daybars {
+    block-size: var(--app-bars-h-l);
+  }
+  .app-feehero {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr) 400px;
+    column-gap: var(--app-sp-6);
+  }
+  .app-feehero__actions {
+    align-self: stretch;
+    display: grid;
+    align-items: center;
+    margin: calc(var(--app-pad) * -1) calc(var(--app-pad) * -1) calc(var(--app-pad) * -1) 0;
+    border-inline-start: var(--app-hairline) solid var(--app-line);
+  }
+}
 .app-partbody {
   padding: var(--app-pad);
 }

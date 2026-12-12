@@ -1,9 +1,10 @@
-import { useMemo, useState } from 'react';
-import { Fail, Fields, FileField, Key, Panel, PLine, Skel, TextAreaField } from '@intafaced/ui/app';
+import { useMemo, useRef, useState } from 'react';
+import { Fail, Fields, FileField, Key, Sheet, Skel, TextAreaField } from '@intafaced/ui/app';
 import { useDataEnv, useSource } from '../../data/hooks';
 import { refusalCopy } from '../../data';
 import type { Loadable } from '../../data/types';
 import type { ApiResult } from '../../shared/api';
+import { useFocusTrap } from '../../shared/focus-trap';
 import { snapshotTime } from './fee-tier';
 import { feeTierCopy } from './fee-tier-copy';
 import {
@@ -16,17 +17,22 @@ import {
 } from './vip-application';
 
 const SOURCE_KEY = 'vip-applications';
+const FORM_ID = 'vip-apply-form';
 
-export function VipApply() {
+export function VipApply({ onClose }: { onClose: () => void }) {
   const env = useDataEnv();
   const source = useMemo(
-    () => env.poller.source<VipApplications>(SOURCE_KEY, vipApplicationsFetcher(env.api), { intervalMs: 30_000 }),
+    () =>
+      env.poller.source<VipApplications>(SOURCE_KEY, vipApplicationsFetcher(env.api), {
+        intervalMs: 30_000,
+      }),
     [env],
   );
   const load = useSource(source);
   return (
     <VipApplyView
       load={load}
+      onClose={onClose}
       send={async (file, note, after) => {
         const result = await sendVipApplication(
           env.api,
@@ -49,7 +55,10 @@ function refusedLine(copy: Copy, result: Extract<Sent, { ok: false }>, file: Fil
   const types = rules.proofTypes.map(typeName).join(', ');
   switch (result.code) {
     case 'vip.file_type_unsupported':
-      return copy.t('vipRefused_file_type_unsupported', { type: file.type ? typeName(file.type) : file.name, types });
+      return copy.t('vipRefused_file_type_unsupported', {
+        type: file.type ? typeName(file.type) : file.name,
+        types,
+      });
     case 'vip.file_not_its_type':
       return copy.t('vipRefused_file_not_its_type', { type: typeName(file.type), types });
     case 'vip.file_too_large':
@@ -75,7 +84,7 @@ function refusedLine(copy: Copy, result: Extract<Sent, { ok: false }>, file: Fil
   }
 }
 
-function VipApplyView({ load, send }: { load: Loadable<VipApplications>; send: Send }) {
+function VipApplyView({ load, send, onClose }: { load: Loadable<VipApplications>; send: Send; onClose: () => void }) {
   const copy = feeTierCopy.useCopy();
   const [file, setFile] = useState<File | null>(null);
   const [note, setNote] = useState('');
@@ -86,10 +95,16 @@ function VipApplyView({ load, send }: { load: Loadable<VipApplications>; send: S
   const waiting = data?.applications.some((application) => application.status === 'pending') ?? false;
   const after = data?.applications[0]?.id ?? 'none';
 
+  const pane = useRef<HTMLDivElement>(null);
+  useFocusTrap(pane, true, onClose, '[role="dialog"] button');
+
   const submit = async () => {
     if (!file || !rules || busy) return;
     if (file.size > rules.maxBytes) {
-      setLine({ ok: false, text: copy.t('vipRefused_file_too_large', { size: sizeName(rules.maxBytes) }) });
+      setLine({
+        ok: false,
+        text: copy.t('vipRefused_file_too_large', { size: sizeName(rules.maxBytes) }),
+      });
       return;
     }
     if (file.name.trim().length > 200) {
@@ -104,7 +119,10 @@ function VipApplyView({ load, send }: { load: Loadable<VipApplications>; send: S
         const status = copy.t(`vipStatus_${result.data.application.status}` as const);
         setLine({ ok: false, text: copy.t('vipEarlier', { status }) });
       } else if (result.ok) {
-        setLine({ ok: true, text: copy.t('vipSent', { file: result.data.application.proof.fileName }) });
+        setLine({
+          ok: true,
+          text: copy.t('vipSent', { file: result.data.application.proof.fileName }),
+        });
         setFile(null);
         setNote('');
       } else {
@@ -116,9 +134,19 @@ function VipApplyView({ load, send }: { load: Loadable<VipApplications>; send: S
   };
 
   return (
-    <div data-tier-page="vip-apply">
-      <Panel headingId="vip-apply-title" title={copy.t('vipTitle')}>
-        <PLine>{copy.t('vipLead')}</PLine>
+    <div data-tier-page="vip-apply" ref={pane} tabIndex={-1}>
+      <Sheet
+        title={copy.t('vipTitle')}
+        onClose={onClose}
+        foot={
+          rules && !waiting ? (
+            <Key variant="lime" type="submit" form={FORM_ID} disabled={!file || busy} aria-busy={busy || undefined}>
+              {busy ? copy.t('vipSending') : copy.t('vipSend')}
+            </Key>
+          ) : undefined
+        }
+      >
+        <p className="app-label app-t2">{copy.t('vipLead')}</p>
         {load.status === 'loading' ? <Skel rows={2} label={copy.t('vipLoading')} /> : null}
         {load.status === 'error' ? (
           <Fail
@@ -133,73 +161,74 @@ function VipApplyView({ load, send }: { load: Loadable<VipApplications>; send: S
         ) : null}
         {load.status === 'refused' ? <Fail name={refusalCopy(load.code).title} /> : null}
         {data && !rules ? (
-          <p className="app-pline" data-vip="not-open">
+          <p className="app-label app-t2" data-vip="not-open">
             {data.closed === 'vip.proof_key_unset' ? copy.t('vipNotOpenKey') : copy.t('vipNotOpen')}
           </p>
         ) : null}
         {rules ? (
-          <p className="app-pline" id="vip-apply-rules" data-vip="rules">
-            {copy.t('vipRules', { types: rules.proofTypes.map(typeName).join(', '), size: sizeName(rules.maxBytes) })}
+          <p className="app-label app-t2" id="vip-apply-rules" data-vip="rules">
+            {copy.t('vipRules', {
+              types: rules.proofTypes.map(typeName).join(', '),
+              size: sizeName(rules.maxBytes),
+            })}
           </p>
         ) : null}
         {rules && waiting ? (
-          <p className="app-pline" role="status" data-vip="waiting">
+          <p className="app-label app-t2" role="status" data-vip="waiting">
             {copy.t('vipWaiting')}
           </p>
         ) : null}
         {rules && !waiting ? (
           <form
+            id={FORM_ID}
             data-vip="form"
             onSubmit={(event) => {
               event.preventDefault();
               void submit();
             }}
           >
-            <div className="app-panel__body">
-              <Fields>
-                <FileField
-                  label={copy.t('vipFileLabel')}
-                  accept={rules.proofTypes.join(',')}
-                  bad={Boolean(line && !line.ok)}
-                  aria-describedby={line && !line.ok ? 'vip-apply-rules vip-apply-result' : 'vip-apply-rules'}
-                  aria-invalid={line && !line.ok ? true : undefined}
-                  onChange={(event) => {
-                    setFile(event.target.files?.[0] ?? null);
-                    setLine(null);
-                  }}
-                />
-                <TextAreaField
-                  label={copy.t('vipNoteLabel')}
-                  value={note}
-                  maxLength={1000}
-                  rows={3}
-                  onChange={(event) => setNote(event.target.value)}
-                />
-              </Fields>
-              <div className="app-keys">
-                <Key variant="grey" type="submit" disabled={!file || busy} aria-busy={busy || undefined}>
-                  {busy ? copy.t('vipSending') : copy.t('vipSend')}
-                </Key>
-              </div>
-            </div>
+            <Fields>
+              <FileField
+                label={copy.t('vipFileLabel')}
+                accept={rules.proofTypes.join(',')}
+                bad={Boolean(line && !line.ok)}
+                aria-describedby={line && !line.ok ? 'vip-apply-rules vip-apply-result' : 'vip-apply-rules'}
+                aria-invalid={line && !line.ok ? true : undefined}
+                onChange={(event) => {
+                  setFile(event.target.files?.[0] ?? null);
+                  setLine(null);
+                }}
+              />
+              <TextAreaField
+                label={copy.t('vipNoteLabel')}
+                value={note}
+                maxLength={1000}
+                rows={3}
+                onChange={(event) => setNote(event.target.value)}
+              />
+            </Fields>
           </form>
         ) : null}
         {line ? (
-          <p id="vip-apply-result" className="app-pline" role={line.ok ? 'status' : 'alert'} data-vip-result={line.ok ? 'sent' : 'refused'}>
+          <p
+            id="vip-apply-result"
+            className="app-label app-t2"
+            role={line.ok ? 'status' : 'alert'}
+            data-vip-result={line.ok ? 'sent' : 'refused'}
+          >
             {line.text}
           </p>
         ) : null}
         {data ? (
           <>
-            <h3 className="app-subhead">{copy.t('vipYoursTitle')}</h3>
+            <h3 className="app-label">{copy.t('vipYoursTitle')}</h3>
             {data.applications.length === 0 ? (
-              <p className="app-pline" data-vip="none">
+              <p className="app-label app-t2" data-vip="none">
                 {copy.t('vipNone')}
               </p>
             ) : (
               <div className="app-feetable">
                 <table className="app-table" aria-label={copy.t('vipYoursTitle')}>
-                  {' '}
                   <thead>
                     <tr>
                       <th scope="col">{copy.t('colSent')}</th>
@@ -223,7 +252,7 @@ function VipApplyView({ load, send }: { load: Loadable<VipApplications>; send: S
             )}
           </>
         ) : null}
-      </Panel>
+      </Sheet>
     </div>
   );
 }
