@@ -4,6 +4,7 @@ import { Tag } from '@intafaced/ui/lit';
 import { isRecord } from '@intafaced/contracts/guards';
 import type { ProtocolEmbeddedWalletRecord } from '@intafaced/contracts/protocol-embedded-wallet';
 import { tradingMarketsSchema } from '@intafaced/contracts/protocol-trading-session';
+import { isSessionKeyName, SESSION_KEY_NAME, SESSION_KEY_NAMES } from '@intafaced/contracts/trade-venue-door';
 import { keccak256, stringToHex } from 'viem';
 import type { ApiClient, ApiResult } from '../../../shared/api';
 import { useWhenSet } from '../../../shared/outside';
@@ -65,8 +66,6 @@ export interface OwnerActionContext {
 type FieldDef = { readonly name: string; readonly type: string };
 
 const ADDRESS_RE = /^0x[0-9a-f]{40}$/i;
-const SESSION_KEY_NAMES: readonly string[] = ['trading-session', 'trade-session2', 'trade-session3'];
-const SESSION_KEY_NAME_RE = /^(?:trading-session|trade-session[23])(?: valid_until \d+)?$/;
 const ZERO_ADDRESS = '0x0000000000000000000000000000000000000000';
 const REVOKE_STAND_IN_MS = 24n * 60n * 60n * 1000n;
 const MAX_UINT64 = 0xffffffffffffffffn;
@@ -200,7 +199,7 @@ function matchesHyperliquid(
       return (
         sameAddress(message.agentAddress, expected.agentAddress) &&
         typeof message.agentName === 'string' &&
-        SESSION_KEY_NAME_RE.test(message.agentName)
+        isSessionKeyName(message.agentName)
       );
     }
     const standIn = keylessStandIn(expected.agentAddress, nonce.toString());
@@ -539,7 +538,7 @@ export function TradingSession(props: {
       const result = await ownerSigns(ending.data, {
         kind: 'revoke_agent',
         agentAddress: held.address,
-        agentName: current.agentName ?? SESSION_KEY_NAMES[0]!,
+        agentName: current.agentName ?? SESSION_KEY_NAME,
       });
       if (result.status === 'sent' && result.data.outcome.definite && result.data.outcome.accepted) {
         dropKey(userId);

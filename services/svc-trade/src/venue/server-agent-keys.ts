@@ -51,8 +51,6 @@ const REVOKE_KEY_PREFIX: Readonly<Record<ServerAgentKeyKind, string>> = {
 const DAY_MS = 24 * 60 * 60 * 1000;
 export const SERVER_AGENT_TTL_MS = 90 * DAY_MS;
 const VENUE_MAX_SAFETY_MS = 60 * 60 * 1000;
-/** External: Hyperliquid's agent key lifetime ceiling is 180 days. */
-const VENUE_AGENT_MAX_DEFAULT_MS = 180 * DAY_MS;
 export const SERVER_AGENT_RENEW_BEFORE_MS = 14 * DAY_MS;
 
 export type NextMode = 'strict' | 'ifConnected' | 'none';
@@ -60,8 +58,8 @@ export type NextMode = 'strict' | 'ifConnected' | 'none';
 const WALLET_NOT_CONNECTED: ReadonlySet<string> = new Set(['trade.wallet_connection_none', 'trade.wallet_connection_expired']);
 
 export function agentValidUntil(now: Date, venueMaxMs?: number): Date {
-  const ceiling = venueMaxMs !== undefined && Number.isSafeInteger(venueMaxMs) && venueMaxMs > 0 ? venueMaxMs : VENUE_AGENT_MAX_DEFAULT_MS;
-  const maxAllowed = Math.max(60_000, ceiling - VENUE_MAX_SAFETY_MS);
+  const declared = venueMaxMs !== undefined && Number.isSafeInteger(venueMaxMs) && venueMaxMs > 0;
+  const maxAllowed = declared ? Math.max(60_000, venueMaxMs - VENUE_MAX_SAFETY_MS) : SERVER_AGENT_TTL_MS;
   return new Date(now.getTime() + Math.min(SERVER_AGENT_TTL_MS, maxAllowed));
 }
 
