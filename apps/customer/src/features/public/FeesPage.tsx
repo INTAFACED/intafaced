@@ -59,7 +59,8 @@ export function FeesPage({ at }: { at?: FeesPart } = {}) {
   const reads = { load: useSource(own), fees: useSource(venue), headingRef: part };
   if (session) return <SignedIn {...reads} />;
   const signIn = `/login?redirect=${encodeURIComponent(safeReturnTo(location))}`;
-  return <FeesView {...reads} tier={{ state: 'signed-out', signIn }} paid={{ state: 'signed-out' }} />;
+  const tier: TierRead = { state: 'signed-out', signIn };
+  return <FeesView {...reads} tier={tier} venue={<VenuePanels load={reads.fees} tier={tier} />} />;
 }
 
 type Reads = {
@@ -76,7 +77,15 @@ function SignedIn(reads: Reads) {
   return (
     <FeesVenueFrame mode={mode}>
       <WithVenueTier mode={mode}>
-        {(account) => <FeesView {...reads} {...account} onVip={() => setApplying(true)} programme={<MyTier ownBook={charges} />} />}
+        {(account) => (
+          <FeesView
+            {...reads}
+            {...account}
+            venue={<VenuePanels load={reads.fees} tier={account.tier} />}
+            onVip={() => setApplying(true)}
+            programme={<MyTier ownBook={charges} />}
+          />
+        )}
       </WithVenueTier>
       {applying ? (
         <AppScope>
@@ -168,16 +177,17 @@ const NO_VIP = () => undefined;
 
 export function FeesView({
   load,
-  fees,
-  tier,
-  paid,
+  venue,
+  fees = { status: 'loading' },
+  tier = { state: 'signed-out', signIn: '/login' },
+  paid = { state: 'signed-out' },
   stake = null,
   onVip = NO_VIP,
   programme,
   headingRef,
-}: Reads &
-  Pick<AccountReads, 'tier' | 'paid'> & {
-    stake?: AccountReads['stake'];
+}: Pick<Reads, 'load' | 'headingRef'> &
+  Partial<Pick<Reads, 'fees'> & AccountReads> & {
+    venue?: ReactNode;
     onVip?: () => void;
     programme?: ReactNode;
   }) {
@@ -186,8 +196,9 @@ export function FeesView({
   const { hideBalances, timeZone } = usePreferences();
   const charges = chargesOf(load);
   const blank = load.status === 'empty' || (load.status === 'ready' && load.data === null);
-  const venue = fees.status === 'ready' ? fees.data : null;
-  const builderUnset = venue !== null && venue.value.markets.length > 0 && venue.value.markets.every((m) => !m.builderFeeBps.known);
+  const published = fees.status === 'ready' ? fees.data : null;
+  const builderUnset =
+    published !== null && published.value.markets.length > 0 && published.value.markets.every((m) => !m.builderFeeBps.known);
   const discount = tier.state === 'ready' ? (tier.tier.value.account?.stakingDiscount ?? null) : null;
   return (
     <AppScope label={t('title')}>
@@ -196,8 +207,8 @@ export function FeesView({
           <div className="app-c12 app-pagehead">
             <h1 className="app-title">{t('title')}</h1>
             <span className="app-label app-t2 app-only-l">{t('lead')}</span>
-            {venue ? (
-              <span className="app-label app-t3 app-only-l">{t('readAt', { time: clockTime(Date.parse(venue.asOf), timeZone) })}</span>
+            {published ? (
+              <span className="app-label app-t3 app-only-l">{t('readAt', { time: clockTime(Date.parse(published.asOf), timeZone) })}</span>
             ) : null}
           </div>
           {fees.status === 'error' || fees.status === 'refused' || fees.status === 'empty' ? (
@@ -233,14 +244,12 @@ export function FeesView({
               <Notice name={own.t('blankTitle')} sub={own.t('blankBody')} />
             </div>
           ) : null}
-          <TierHero read={tier} fees={venue} paid={paid} onVip={onVip} headingRef={headingRef} />
-          <Column span={8}>
-            <VenuePanels load={fees} tier={tier} />
-          </Column>
+          <TierHero read={tier} fees={published} paid={paid} onVip={onVip} headingRef={headingRef} />
+          <Column span={8}>{venue}</Column>
           <Column span={4}>
             <PaidPanel read={paid} />
-            <PayLess tier={tier} fees={venue} stake={stake} onVip={onVip} />
-            <OtherFees fees={venue} />
+            <PayLess tier={tier} fees={published} stake={stake} onVip={onVip} />
+            <OtherFees fees={published} />
             {load.status === 'ready' && load.data && charges ? (
               <>
                 <Panel title={own.t('makerTakerTitle')} headingId="fees-maker-taker">
@@ -261,8 +270,8 @@ export function FeesView({
             ) : null}
           </Column>
           <Column>
-            {venue ? <Markets fees={venue} /> : null}
-            {discount ? <StakingPanel discount={discount} builder={venue?.value.markets ?? null} /> : null}
+            {published ? <Markets fees={published} /> : null}
+            {discount ? <StakingPanel discount={discount} builder={published?.value.markets ?? null} /> : null}
             {programme}
             {load.status === 'loading' ? (
               <Panel title={own.t('scheduleTitle')}>
@@ -270,7 +279,7 @@ export function FeesView({
               </Panel>
             ) : null}
             {load.status === 'ready' && load.data && charges ? <Groups schedule={load.data} /> : null}
-            {charges ? null : <OwnBookOff />}
+            {charges || programme ? null : <OwnBookOff />}
           </Column>
         </ToolsPage>
       </div>

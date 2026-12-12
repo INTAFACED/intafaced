@@ -19,6 +19,15 @@ export function MyTier({ ownBook }: { ownBook: boolean }) {
 }
 
 export function MyTierView({ load, ownBook = true }: { load: Loadable<FeeTier | null>; ownBook?: boolean }) {
+  return (
+    <>
+      <TierLoad load={load} ownBook={ownBook} />
+      {ownBook ? null : <OwnBookOff />}
+    </>
+  );
+}
+
+function TierLoad({ load, ownBook }: { load: Loadable<FeeTier | null>; ownBook: boolean }) {
   const copy = feeTierCopy.useCopy();
   if (load.status === 'ready' && load.data) return ownBook ? <Tier tier={load.data} /> : <Programme tier={load.data} />;
   return (

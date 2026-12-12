@@ -40,7 +40,8 @@ const ready = (data: FeeTier | null) => ({ status: 'ready' as const, data, asOf:
 describe('/fees/my-tier', () => {
   it("with our own book off, names the venue's tier and no 30-day programme of ours", () => {
     const html = renderToString(<MyTierView load={ready(tier)} ownBook={false} />);
-    expect(html).toContain('data-tier-page="programme"');
+    expect(html).toContain('data-tier-page="own-book-off"');
+    expect(html).toContain('Your tier is the venue’s');
     expect(html).not.toContain('30-day');
     expect(html).not.toContain('data-tier-page="tier"');
     expect(html).not.toContain('data-tier-page="volume"');
