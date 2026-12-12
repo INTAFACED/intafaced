@@ -91,114 +91,203 @@
 <main id="main" tabindex="-1">
 <div class="desk-room">
 <div lang="en" class="more-density">
-<div class="lt-room" data-template="catalogue" data-state="ready" data-mode="simple">
-<header class="lt-title-row">
-<div>
-<h1 class="lt-title">Agents</h1>
-<p class="lt-description">Browse agents, start a session and review your activity.</p>
-</div>
-<div class="lt-room-action">
-<a class="lt-button lt-button-secondary" href="/agents/connect">
+<div data-system="app" class="app-shell app-scope" aria-label="Agents">
+<div class="app-tools" aria-label="Agents">
+<div class="app-pagehead app-agentshead">
+<h1 class="app-title">Agents</h1>
+<p class="app-label app-t2">Browse agents, start a session and review your activity.</p>
+<div class="app-agentkeys">
+<a class="app-key app-key--lime" href="/agents/new">New agent</a>
+<a class="app-key app-key--grey" href="/agents/connect">
 <span lang="en" dir="ltr" data-i18n="more.agents.connect.title">Connect your assistant</span>
 </a>
 </div>
-</header>
-<div class="lt-body">
-<section class="lt-region" data-region="filters">
-<div class="lt-tabs" role="group" aria-label="Agent sections">
-<button type="button" class="lt-tab" aria-pressed="true">Catalogue</button>
-<button type="button" class="lt-tab" aria-pressed="false">Sessions</button>
-<button type="button" class="lt-tab" aria-pressed="false">Activity</button>
-<button type="button" class="lt-tab" aria-pressed="false">Dashboard</button>
-<button type="button" class="lt-tab" aria-pressed="false">Usage</button>
-<button type="button" class="lt-tab" aria-pressed="false">Coach</button>
-<button type="button" class="lt-tab" aria-pressed="false">Limits and scope</button>
-<button type="button" class="lt-tab" aria-pressed="false">Campaigns</button>
+</div>
+<div class="app-chips app-chips--scroll" role="group" aria-label="Agent sections">
+<button type="button" class="app-chip" aria-pressed="true">Catalogue</button>
+<button type="button" class="app-chip" aria-pressed="false">Sessions</button>
+<button type="button" class="app-chip" aria-pressed="false">Activity</button>
+<button type="button" class="app-chip" aria-pressed="false">Dashboard</button>
+<button type="button" class="app-chip" aria-pressed="false">Usage</button>
+<button type="button" class="app-chip" aria-pressed="false">Coach</button>
+<button type="button" class="app-chip" aria-pressed="false">Limits and scope</button>
+<button type="button" class="app-chip" aria-pressed="false">Campaigns</button>
+</div>
+<div class="app-tools">
+<div class="app-tools__col" data-span="8">
+<section class="app-panel">
+<div class="app-panel__head">
+<h2 class="app-head">Agents you made</h2>
+</div>
+<div data-testid="failure">
+<div class="app-fail" role="alert">
+<span class="app-fail__lead" aria-hidden="true">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M12 3.2a8.8 8.8 0 1 1 0 17.6 8.8 8.8 0 0 1 0-17.6zM12 7.5v5.5M12 16v.5">
+</path>
+</svg>
+</span>
+<span class="app-fail__main">
+<span class="app-fail__name">Can’t connect right now</span>
+<span class="app-fail__sub">
+<span>No services run in the look gate.</span>
+</span>
+</span>
+<button type="button" class="app-key app-key--grey">Try again</button>
+</div>
 </div>
 </section>
-<section class="lt-region" data-region="items" aria-label="Products">
-<div class="lt-stack">
-<div class="lt-stack">
-<section class="lt-region">
-<h2 class="lt-heading">Agent catalogue</h2>
-<p class="lt-muted">
+<section class="app-panel">
+<div class="app-panel__head">
+<h2 class="app-head">Agent catalogue</h2>
+</div>
+<p class="app-pline">
 <span lang="en" dir="ltr" data-i18n="more.agents.catalogue.catalogueIntro">Every product agent, how you can use it, and what it is allowed to do. Opening a session never starts a request by itself.</span>
 </p>
-<div class="lt-toolbar">
-<div class="lit-field-control">
-<label for="_r_3_">Search agents</label>
-<input maxlength="64" id="_r_3_" data-slot="input" value="">
+<div class="app-agentfilters">
+<div class="app-field">
+<label class="app-field__k" for="_r_3_">Search agents</label>
+<input maxlength="64" id="_r_3_" class="app-field__in" value="">
 </div>
-<label class="lt-field">
-<span id="_r_4_-label">How it is used</span>
-<select aria-labelledby="_r_4_-label">
+<div class="app-field">
+<label class="app-field__k" for="_r_4_">How it is used</label>
+<select id="_r_4_" class="app-field__in">
 <option value="all">All</option>
 <option value="session">Metered session</option>
 <option value="room">Inside a room</option>
 <option value="staff">Staff only</option>
 <option value="unwired">Not connected</option>
 </select>
-</label>
-<label class="lt-field">
-<span id="_r_5_-label">Sort</span>
-<select aria-labelledby="_r_5_-label">
+</div>
+<div class="app-field">
+<label class="app-field__k" for="_r_5_">Sort</label>
+<select id="_r_5_" class="app-field__in">
 <option value="catalogue">Catalogue order</option>
 <option value="name">Name</option>
 </select>
-</label>
-</div>
-<div class="lt-grid">
-</div>
-<div lang="und">
-<div data-testid="failure" class="lt-refusal" role="status">
-<h3 class="lt-refusal-title">Can’t connect right now</h3>
-<p class="lt-refusal-body">No services run in the look gate.</p>
-<button type="button" class="lit-button" data-slot="button" data-variant="secondary" data-tone="secondary" data-size="md">Try again</button>
 </div>
 </div>
-<button disabled="" type="button" class="lit-button" data-slot="button" data-variant="secondary" data-tone="secondary" data-size="md">Pick two agents to compare</button>
-</section>
-<section class="lt-region">
-<h2 class="lt-heading">Agent detail</h2>
-<p class="lt-muted">Select an agent to read its permissions.</p>
-</section>
-<section class="lt-stack">
-<h2 data-type-role="heading" class="m-0" style="font-size: var(--lit-type-heading-size); line-height: var(--lit-type-heading-line); font-weight: var(--lit-type-heading-weight); letter-spacing: var(--lit-type-heading-tracking);">Agents you made</h2>
-<a class="lt-button lt-button-secondary" href="/agents/new">New agent</a>
-<div lang="und">
-<div data-testid="failure" class="lt-refusal" role="status">
-<h3 class="lt-refusal-title">Can’t connect right now</h3>
-<p class="lt-refusal-body">No services run in the look gate.</p>
-<button type="button" class="lit-button" data-slot="button" data-variant="secondary" data-tone="secondary" data-size="md">Try again</button>
+<div data-testid="failure">
+<div class="app-fail" role="alert">
+<span class="app-fail__lead" aria-hidden="true">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M12 3.2a8.8 8.8 0 1 1 0 17.6 8.8 8.8 0 0 1 0-17.6zM12 7.5v5.5M12 16v.5">
+</path>
+</svg>
+</span>
+<span class="app-fail__main">
+<span class="app-fail__name">Can’t connect right now</span>
+<span class="app-fail__sub">
+<span>No services run in the look gate.</span>
+</span>
+</span>
+<button type="button" class="app-key app-key--grey">Try again</button>
 </div>
+</div>
+<div class="app-pfoot">
+<button aria-disabled="true" type="button" class="app-key app-key--grey">Pick two agents to compare</button>
 </div>
 </section>
-<section role="region" aria-label="Shared with you" class="lt-stack">
-<h2 data-type-role="heading" class="m-0" style="font-size: var(--lit-type-heading-size); line-height: var(--lit-type-heading-line); font-weight: var(--lit-type-heading-weight); letter-spacing: var(--lit-type-heading-tracking);">Shared with you</h2>
-<div lang="und">
-<div data-testid="failure" class="lt-refusal" role="status">
-<h3 class="lt-refusal-title">Can’t connect right now</h3>
-<p class="lt-refusal-body">No services run in the look gate.</p>
-<button type="button" class="lit-button" data-slot="button" data-variant="secondary" data-tone="secondary" data-size="md">Try again</button>
+<section class="app-panel">
+<div class="app-panel__head">
+<h2 class="app-head">My agents</h2>
 </div>
-</div>
-</section>
-<section class="lt-region">
-<h2 class="lt-heading">My agents</h2>
-<p class="lt-muted">
+<p class="app-pline">
 <span lang="en" dir="ltr" data-i18n="more.agents.catalogue.mineIntro">Agents you have used, counted from your own action log. Counts cover the rows loaded, not all history.</span>
 </p>
-<div lang="und">
-<div data-testid="failure" class="lt-refusal" role="status">
-<h3 class="lt-refusal-title">Can’t connect right now</h3>
-<p class="lt-refusal-body">No services run in the look gate.</p>
-<button type="button" class="lit-button" data-slot="button" data-variant="secondary" data-tone="secondary" data-size="md">Try again</button>
+<div data-testid="failure">
+<div class="app-fail" role="alert">
+<span class="app-fail__lead" aria-hidden="true">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M12 3.2a8.8 8.8 0 1 1 0 17.6 8.8 8.8 0 0 1 0-17.6zM12 7.5v5.5M12 16v.5">
+</path>
+</svg>
+</span>
+<span class="app-fail__main">
+<span class="app-fail__name">Can’t connect right now</span>
+<span class="app-fail__sub">
+<span>No services run in the look gate.</span>
+</span>
+</span>
+<button type="button" class="app-key app-key--grey">Try again</button>
+</div>
+</div>
+</section>
+</div>
+<div class="app-tools__col" data-span="4">
+<section class="app-panel">
+<div class="app-panel__head">
+<h2 class="app-head">What your assistant can do</h2>
+</div>
+<ul class="app-cando" aria-label="What your assistant can do">
+<li>
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="m5.5 12.5 4 4 9-9">
+</path>
+</svg>Trade spot and perps in its own agent account, a separate venue account that is yours.</li>
+<li>
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="m5.5 12.5 4 4 9-9">
+</path>
+</svg>Place orders only inside the caps you set on that account.</li>
+</ul>
+</section>
+<section class="app-panel">
+<div class="app-panel__head">
+<h2 class="app-head">What it cannot do</h2>
+</div>
+<ul class="app-cando app-cando--no" aria-label="What it cannot do">
+<li>
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="m6.5 6.5 11 11M17.5 6.5l-11 11">
+</path>
+</svg>Move money between your accounts</li>
+<li>
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="m6.5 6.5 11 11M17.5 6.5l-11 11">
+</path>
+</svg>Withdraw</li>
+<li>
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="m6.5 6.5 11 11M17.5 6.5l-11 11">
+</path>
+</svg>Bank</li>
+<li>
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="m6.5 6.5 11 11M17.5 6.5l-11 11">
+</path>
+</svg>Pay</li>
+<li>
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="m6.5 6.5 11 11M17.5 6.5l-11 11">
+</path>
+</svg>Use cards</li>
+</ul>
+</section>
+<section class="app-panel" aria-label="Shared with you">
+<div class="app-panel__head">
+<h2 class="app-head">Shared with you</h2>
+</div>
+<div data-testid="failure">
+<div class="app-fail" role="alert">
+<span class="app-fail__lead" aria-hidden="true">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M12 3.2a8.8 8.8 0 1 1 0 17.6 8.8 8.8 0 0 1 0-17.6zM12 7.5v5.5M12 16v.5">
+</path>
+</svg>
+</span>
+<span class="app-fail__main">
+<span class="app-fail__name">Can’t connect right now</span>
+<span class="app-fail__sub">
+<span>No services run in the look gate.</span>
+</span>
+</span>
+<button type="button" class="app-key app-key--grey">Try again</button>
 </div>
 </div>
 </section>
 </div>
 </div>
-</section>
 </div>
 </div>
 </div>

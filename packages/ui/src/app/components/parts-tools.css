@@ -527,3 +527,122 @@
 .app-partbody section > h2[tabindex='-1']:focus-visible {
   outline: none;
 }
+
+/* ── Agents: the page's two keys, the catalogue's fields, one agent a row, and a table whose cells are words ── */
+.app-agentshead > p {
+  margin: 0;
+}
+.app-agentkeys {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--app-sp-2);
+}
+.app-agentshead > .app-agentkeys {
+  margin-block-start: var(--app-sp-3);
+}
+.app-agentfilters {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--app-sp-3);
+  padding: var(--app-sp-1) var(--app-pad) var(--app-sp-3);
+}
+.app-agentfilters > :first-child {
+  grid-column: 1 / -1;
+}
+.app-agentrow {
+  display: grid;
+  grid-template-columns: var(--app-tick) auto 1fr;
+  align-items: center;
+  gap: var(--app-sp-2) var(--app-sp-3);
+  margin: 0 var(--app-pad);
+  padding: var(--app-sp-3) 0;
+  border-block-start: var(--app-hairline) solid var(--app-line);
+}
+.app-agentrow > .app-agentkeys {
+  grid-column: 3;
+}
+.app-agentrow__main {
+  display: grid;
+  gap: 2px;
+  min-inline-size: 0;
+}
+.app-agentrow__name {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--app-sp-1) var(--app-sp-2);
+}
+.app-agentrow :is(h3, p) {
+  margin: 0;
+}
+.app-wordtable {
+  overflow-x: auto;
+}
+.app-wordtable .app-table :is(th, td) {
+  text-align: start;
+}
+.app-wordtable .app-table td {
+  min-inline-size: 96px;
+  padding-block: var(--app-sp-2);
+  white-space: normal;
+}
+.app-wordtable .app-table tbody tr {
+  cursor: default;
+}
+.app-wordtable td ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.app-wordtable td p {
+  margin: var(--app-sp-1) 0 0;
+}
+.app-wordtable td a:hover {
+  text-decoration: underline;
+}
+
+@media (max-width: 1023.98px) {
+  /* a phone reads each row as a block: its first two cells on one line, the rest below */
+  .app-wordtable--stack thead {
+    display: none;
+  }
+  .app-wordtable--stack .app-table,
+  .app-wordtable--stack .app-table tbody {
+    display: block;
+  }
+  .app-wordtable--stack .app-table tbody tr {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--app-sp-1) var(--app-sp-3);
+    padding: var(--app-sp-3) var(--app-pad);
+    border-block-start: var(--app-hairline) solid var(--app-line);
+  }
+  .app-wordtable--stack .app-table tbody td {
+    block-size: auto;
+    min-inline-size: 0;
+    padding: 0;
+    border: 0;
+  }
+  .app-wordtable--stack .app-table tbody td:last-child {
+    flex-basis: 100%;
+  }
+}
+@media (min-width: 1024px) {
+  .app-agentshead > .app-agentkeys {
+    margin-block-start: 0;
+    margin-inline-start: auto;
+  }
+  .app-agentfilters {
+    grid-template-columns: 2fr 1fr 1fr;
+  }
+  .app-agentfilters > :first-child {
+    grid-column: auto;
+  }
+  .app-agentrow {
+    grid-template-columns: var(--app-tick) auto 1fr auto;
+  }
+  .app-agentrow > .app-agentkeys {
+    grid-column: auto;
+  }
+}

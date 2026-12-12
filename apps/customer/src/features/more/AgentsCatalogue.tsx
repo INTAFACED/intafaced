@@ -1,10 +1,28 @@
-import { useState } from 'react';
+import { useRef, useState, type Ref } from 'react';
 import { useApi } from '../session';
 import { useResource, type Resource } from '../../shared/resource';
 import { displayAmount } from '../../shared/money';
-import { Button, Checkbox, Field, Select, Tag, Text } from '@intafaced/ui/lit';
-import { Details } from './catalogue-parts';
-import { EmptyNote, KitRead as Read, ScrollTable, Section, Waiting } from './volt-parts';
+import {
+  CanDo,
+  ChooseField,
+  Column,
+  Icon,
+  Key,
+  Lines,
+  Note,
+  Panel,
+  PFoot,
+  PLine,
+  StatusWord,
+  Tag,
+  TextField,
+  Tick,
+  ToolsPage,
+  type IconName,
+} from '@intafaced/ui/app';
+import { useFocusStep } from '../../shared/focus-step';
+import { agentConnectCopy } from './agent-connect-copy';
+import { AppRead, PressKey, WordTable } from './agents-room/app-parts';
 import {
   actionLogRows,
   ACTION_LOG_HEADER,
@@ -22,7 +40,7 @@ import {
   type Guardrail,
 } from './agents-catalogue';
 import { agentsCatalogueCopy } from './agents-catalogue-copy';
-import { MadeAgents } from './agent-room/own-agent';
+import { MadeAgents, SharedAgents } from './agents-room/MadeAgents';
 import { NavigatorOnChain } from './NavigatorOnChain';
 import { downloadCsv, toCsv } from './depth-csv';
 import { usePreferences } from '../../shared/preferences';
@@ -73,106 +91,146 @@ export function AgentsCatalogue({
   const about = (id: string) => (known(id) ? t(`about_${id}` as 'about_navigator') : (row(id)?.purpose ?? null));
   const shown = sortCatalogue(filterCatalogue(catalogue, { query, kind }, label), sort, label);
   const chosen = catalogue.find((agent) => agent.id === selected) ?? null;
-  const enabled = (agent: CatalogueAgent) => agentEnabled(agent, rows);
+  const detail = useRef<HTMLHeadingElement | null>(null);
+  useFocusStep([selected], () => detail.current);
   return (
-    <div className="lt-stack">
-      <Section className="lt-region" title={t('catalogueTitle')}>
-        <p className="lt-muted">
-          <Copy k="catalogueIntro" />
-        </p>
-        <div className="lt-toolbar">
-          <Field label={t('search')} value={query} maxLength={64} onChange={(event) => setQuery(event.target.value)} />
-          <Select
-            label={t('kindFilter')}
-            value={kind}
-            onChange={(value) => setKind(value as AgentKind | 'all')}
-            options={KINDS.map((value) => ({ value, label: value === 'all' ? t('kindAll') : t(`kind_${value}`) }))}
-          />
-          <Select
-            label={t('sort')}
-            value={sort}
-            onChange={(value) => setSort(value as CatalogueSort)}
-            options={SORTS.map((value) => ({ value, label: t(`sort_${value}`) }))}
-          />
-        </div>
-        {stored.resource.status === 'loading' ? <Waiting /> : null}
-        {stored.resource.status === 'ready' && catalogue.length === 0 ? <EmptyNote title={t('catalogueEmpty')} /> : null}
-        <div className="lt-grid">
+    <ToolsPage>
+      <Column span={8}>
+        <MadeAgents />
+        <Panel title={t('catalogueTitle')} count={catalogue.length || undefined}>
+          <PLine>
+            <Copy k="catalogueIntro" />
+          </PLine>
+          <div className="app-agentfilters">
+            <TextField label={t('search')} value={query} maxLength={64} onChange={(event) => setQuery(event.target.value)} />
+            <ChooseField
+              label={t('kindFilter')}
+              value={kind}
+              onChange={(value) => setKind(value as AgentKind | 'all')}
+              options={KINDS.map((value) => ({ value, label: value === 'all' ? t('kindAll') : t(`kind_${value}`) }))}
+            />
+            <ChooseField
+              label={t('sort')}
+              value={sort}
+              onChange={(value) => setSort(value as CatalogueSort)}
+              options={SORTS.map((value) => ({ value, label: t(`sort_${value}`) }))}
+            />
+          </div>
+          <AppRead resource={stored.resource} retry={stored.reload} rows={5}>
+            {() => (catalogue.length === 0 ? <Note name={t('catalogueEmpty')} /> : null)}
+          </AppRead>
           {shown.map((agent) => {
-            const usable = enabled(agent);
+            const usable = agentEnabled(agent, rows);
             const parked = agent.kind === 'unwired' || agent.kind === 'staff';
+            const words = about(agent.id);
             return (
-              <article key={agent.id} className="lt-region" aria-current={selected === agent.id}>
-                <Text as="h3" variant="label">
-                  {label(agent.id)}
-                </Text>
-                <Tag tone={agent.kind === 'session' ? 'accent' : 'neutral'}>{t(`kind_${agent.kind}`)}</Tag>
-                <Tag tone={usable ? 'accent' : 'neutral'}>
-                  <span data-testid="agent-status">{usable ? t('enabled') : t('disabled')}</span>
-                </Tag>
-                {about(agent.id) ? <p>{about(agent.id)}</p> : null}
-                <div className="lt-actions">
-                  <Button tone="secondary" aria-pressed={selected === agent.id} onClick={() => setSelected(agent.id)}>
-                    <Copy k="open" />
-                  </Button>
+              <article key={agent.id} className="app-agentrow" aria-current={selected === agent.id}>
+                <span className="app-agentrow__tick">
                   {agent.kind === 'session' ? (
-                    <Checkbox
+                    <Tick
+                      label={t('compare')}
                       checked={comparing.includes(agent.id)}
-                      onCheckedChange={(checked) => {
+                      onChange={(checked) => {
                         setComparing((ids) => (checked ? [...ids, agent.id] : ids.filter((id) => id !== agent.id)));
                         if (!checked) setCompared((ids) => ids && ids.filter((id) => id !== agent.id));
                       }}
-                    >
-                      <Copy k="compare" />
-                    </Checkbox>
+                    />
                   ) : null}
-                  {agent.kind === 'session' ? (
-                    <Button tone="primary" disabled={!usable} onClick={() => onSession(agent.id)}>
-                      <Copy k="openSession" />
-                    </Button>
-                  ) : agent.tab === 'Coach' ? (
-                    <Button tone="primary" onClick={onCoach}>
-                      <Copy k="openCoach" />
-                    </Button>
-                  ) : agent.href ? (
-                    <a className="lt-button lt-button-secondary" href={agent.href}>
-                      <Copy k="openRoom" />
-                    </a>
-                  ) : parked ? (
-                    <Button tone="primary" disabled aria-describedby={`agent-blocker-${agent.id}`}>
-                      <Copy k="openSession" />
-                    </Button>
+                </span>
+                <span className="app-row__lead">
+                  <Icon name={AGENT_ICON[agent.id] ?? 'agent'} small />
+                </span>
+                <div className="app-agentrow__main">
+                  <div className="app-agentrow__name">
+                    <h3 className="app-row__name">{label(agent.id)}</h3>
+                    <Tag>{t(`kind_${agent.kind}`)}</Tag>
+                    <StatusWord tone={usable ? 'done' : 'plain'}>
+                      <span data-testid="agent-status">{usable ? t('enabled') : t('disabled')}</span>
+                    </StatusWord>
+                  </div>
+                  {words ? <p className="app-row__sub">{words}</p> : null}
+                  {parked ? (
+                    <p className="app-row__sub" role="note" id={`agent-blocker-${agent.id}`}>
+                      <Copy k={agent.kind === 'unwired' ? 'blocker_unwired' : 'blocker_staff'} />
+                    </p>
                   ) : null}
                 </div>
-                {parked ? (
-                  <p className="lt-muted" role="note" id={`agent-blocker-${agent.id}`}>
-                    <Copy k={agent.kind === 'unwired' ? 'blocker_unwired' : 'blocker_staff'} />
-                  </p>
-                ) : null}
+                <div className="app-agentkeys">
+                  <PressKey pressed={selected === agent.id} onPress={() => setSelected(agent.id)}>
+                    <Copy k="open" />
+                  </PressKey>
+                  {agent.kind === 'session' ? (
+                    <PressKey off={!usable} onPress={() => onSession(agent.id)}>
+                      <Copy k="openSession" />
+                    </PressKey>
+                  ) : agent.tab === 'Coach' ? (
+                    <PressKey onPress={onCoach}>
+                      <Copy k="openCoach" />
+                    </PressKey>
+                  ) : agent.href ? (
+                    <Key variant="grey" href={agent.href}>
+                      <Copy k="openRoom" />
+                    </Key>
+                  ) : parked ? (
+                    <PressKey off describedBy={`agent-blocker-${agent.id}`}>
+                      <Copy k="openSession" />
+                    </PressKey>
+                  ) : null}
+                </div>
               </article>
             );
           })}
-        </div>
-        {stored.resource.status === 'failed' ? (
-          <Read resource={stored.resource} retry={stored.reload}>
-            {() => null}
-          </Read>
-        ) : null}
-        <Button tone="secondary" disabled={comparing.length < 2} onClick={() => setCompared([...comparing])}>
-          {comparing.length < 2 ? t('compareNone') : t('compareCount', { count: String(comparing.length) })}
-        </Button>
-      </Section>
-      {compared ? <CompareAgents ids={compared} label={label} /> : null}
-      <Section className="lt-region" title={t('detailTitle')}>
+          <PFoot>
+            <PressKey off={comparing.length < 2} onPress={() => setCompared([...comparing])}>
+              {comparing.length < 2 ? t('compareNone') : t('compareCount', { count: String(comparing.length) })}
+            </PressKey>
+          </PFoot>
+        </Panel>
+        {compared ? <CompareAgents ids={compared} label={label} /> : null}
         {chosen ? (
-          <AgentDetail agent={chosen} name={label(chosen.id)} about={about(chosen.id)} onSession={onSession} />
-        ) : (
-          <p className="lt-muted">{t('pickAgent')}</p>
-        )}
-      </Section>
-      <MadeAgents />
-      <MyAgents log={log} reload={reload} />
-    </div>
+          <AgentDetail
+            key={chosen.id}
+            headingRef={detail}
+            agent={chosen}
+            name={label(chosen.id)}
+            about={about(chosen.id)}
+            onSession={onSession}
+          />
+        ) : null}
+        <MyAgents log={log} reload={reload} />
+      </Column>
+      <Column span={4}>
+        <AssistantWords />
+        <SharedAgents />
+      </Column>
+    </ToolsPage>
+  );
+}
+
+const AGENT_ICON: Readonly<Record<string, IconName>> = {
+  navigator: 'compass',
+  support: 'help',
+  scanner: 'pulse',
+  merchant: 'pay',
+  'copy-intel': 'copy',
+  coach: 'book',
+  launch: 'lock',
+  growth: 'mail',
+  portfolio: 'money',
+  'risk-compliance': 'shield',
+};
+
+function AssistantWords() {
+  const { t } = agentConnectCopy.useCopy();
+  return (
+    <>
+      <Panel title={t('canTitle')}>
+        <CanDo label={t('canTitle')} items={[t('can1'), t('can2')]} />
+      </Panel>
+      <Panel title={t('cannotTitle')}>
+        <CanDo cannot label={t('cannotTitle')} items={[t('cannot1'), t('cannot2'), t('cannot3'), t('cannot4'), t('cannot5')]} />
+      </Panel>
+    </>
   );
 }
 
@@ -181,11 +239,13 @@ function AgentDetail({
   name,
   about,
   onSession,
+  headingRef,
 }: {
   agent: CatalogueAgent;
   name: string;
   about: string | null;
   onSession: (agentId: string) => void;
+  headingRef: Ref<HTMLHeadingElement>;
 }) {
   const api = useApi();
   const { Copy, t } = agentsCatalogueCopy.useCopy();
@@ -197,37 +257,34 @@ function AgentDetail({
     `agent-detail:${agent.id}`,
   );
   return (
-    <>
-      <Text as="h3" variant="label">
-        {name}
-      </Text>
-      {about ? <p>{about}</p> : null}
+    <Panel title={t('detailTitle')} count={name} headingRef={headingRef}>
+      {about ? <PLine>{about}</PLine> : null}
       {agent.kind === 'unwired' || agent.kind === 'staff' ? (
-        <p className="lt-muted" role="note">
+        <p className="app-pline" role="note">
           <Copy k={agent.kind === 'unwired' ? 'blocker_unwired' : 'blocker_staff'} />
         </p>
       ) : null}
       {agent.kind === 'session' ? (
-        <Read resource={guardrail.resource} retry={guardrail.reload} empty={t('notRegistered')}>
+        <AppRead resource={guardrail.resource} retry={guardrail.reload} empty={t('notRegistered')}>
           {(g) =>
             g ? (
               <>
-                <Details
-                  items={[
-                    [t('state'), g.enabled ? t('enabled') : t('disabled')],
-                    [t('version'), g.version],
-                    [t('actions'), g.limits.maxActionsPerSession],
-                    [t('tokens'), g.limits.maxOutputTokensPerCall],
-                    [t('spendCap'), g.limits.maxSpendPerSession ? displayAmount(g.limits.maxSpendPerSession) : t('noCap')],
-                    [t('tasks'), g.limits.allowedTasks.join(', ') || t('none')],
-                    [t('modules'), g.limits.allowedModules.join(', ') || t('none')],
+                <Lines
+                  lines={[
+                    { label: t('state'), value: g.enabled ? t('enabled') : t('disabled') },
+                    { label: t('version'), value: g.version },
+                    { label: t('actions'), value: g.limits.maxActionsPerSession },
+                    { label: t('tokens'), value: g.limits.maxOutputTokensPerCall },
+                    { label: t('spendCap'), value: g.limits.maxSpendPerSession ? displayAmount(g.limits.maxSpendPerSession) : t('noCap') },
+                    { label: t('tasks'), value: g.limits.allowedTasks.join(', ') || t('none') },
+                    { label: t('modules'), value: g.limits.allowedModules.join(', ') || t('none') },
+                    { label: t('permissionMode'), value: modeWords(g.capacityMode) },
                   ]}
                 />
-                <Details items={[[t('permissionMode'), modeWords(g.capacityMode)]]} />
-                <p>
+                <PLine>
                   <Copy k="actsAsYou" />
-                </p>
-                <ScrollTable
+                </PLine>
+                <WordTable
                   headers={[t('toolName'), t('toolAccess'), t('toolApproval'), t('toolInputs'), t('toolOutputs'), t('toolRefusals')]}
                   label={t('tools')}
                 >
@@ -247,20 +304,26 @@ function AgentDetail({
                       </td>
                     </tr>
                   ))}
-                </ScrollTable>
-                <p className="lt-muted">
+                </WordTable>
+                <PLine top ruled>
                   <Copy k="costOpenNotice" />
-                </p>
-                <Button tone="primary" disabled={!g.enabled} onClick={() => onSession(agent.id)}>
-                  <Copy k="openSession" />
-                </Button>
+                </PLine>
+                <PFoot bare>
+                  <PressKey off={!g.enabled} onPress={() => onSession(agent.id)}>
+                    <Copy k="openSession" />
+                  </PressKey>
+                </PFoot>
               </>
             ) : null
           }
-        </Read>
+        </AppRead>
       ) : null}
-      {agent.id === 'navigator' ? <NavigatorOnChain /> : null}
-    </>
+      {agent.id === 'navigator' ? (
+        <div className="app-partbody">
+          <NavigatorOnChain />
+        </div>
+      ) : null}
+    </Panel>
   );
 }
 
@@ -360,10 +423,10 @@ function CompareAgents({ ids, label }: { ids: readonly string[]; label: (id: str
   );
   const list = (values: readonly string[]) => (values.length ? values.join(', ') : t('none'));
   return (
-    <Section className="lt-region" title={t('compareTitle')}>
-      <Read resource={both.resource} retry={both.reload}>
+    <Panel title={t('compareTitle')}>
+      <AppRead resource={both.resource} retry={both.reload}>
         {({ routes, rows }) => (
-          <ScrollTable headers={['', ...rows.map((row) => label(row.id))]} label={t('compareTitle')}>
+          <WordTable headers={['', ...rows.map((row) => label(row.id))]} label={t('compareTitle')}>
             {(
               [
                 [t('tools'), (g: Guardrail) => list(g.tools.map((tool) => tool.name))],
@@ -390,10 +453,10 @@ function CompareAgents({ ids, label }: { ids: readonly string[]; label: (id: str
                 ))}
               </tr>
             ))}
-          </ScrollTable>
+          </WordTable>
         )}
-      </Read>
-    </Section>
+      </AppRead>
+    </Panel>
   );
 }
 
@@ -414,17 +477,16 @@ function MyAgents({ log, reload }: { log: Resource<ActionRow[]>; reload: () => v
   const [exported, setExported] = useState<'done' | 'fail' | 'none' | null>(null);
   const when = (at: string) => dateTimeFormatter({ dateStyle: 'medium', timeStyle: 'short' }, preferences.language).format(new Date(at));
   return (
-    <Section className="lt-region" title={t('mineTitle')}>
-      <p className="lt-muted">
+    <Panel title={t('mineTitle')}>
+      <PLine>
         <Copy k="mineIntro" />
-      </p>
-      {log.status === 'loading' ? <Waiting /> : null}
-      <Read resource={log} retry={reload} empty={t('mineEmpty')}>
+      </PLine>
+      <AppRead resource={log} retry={reload} empty={t('mineEmpty')}>
         {(rows) => {
           const use = agentUse(rows);
           return (
             <>
-              <ScrollTable
+              <WordTable
                 headers={[t('colAgent'), t('colSessions'), t('colActions'), t('colOutcomes'), t('colSpend'), t('colLast')]}
                 label={t('mineTitle')}
               >
@@ -440,28 +502,29 @@ function MyAgents({ log, reload }: { log: Resource<ActionRow[]>; reload: () => v
                     <td>{when(row.lastUsed)}</td>
                   </tr>
                 ))}
-              </ScrollTable>
-              <p className="lt-muted">
+              </WordTable>
+              <PLine top ruled>
                 <Copy k="spendNote" />
-              </p>
-              <Button
-                tone="secondary"
-                onClick={() => {
-                  if (!rows.length) return setExported('none');
-                  setExported(downloadCsv('agent-action-log.csv', toCsv(ACTION_LOG_HEADER, actionLogRows(rows))) ? 'done' : 'fail');
-                }}
-              >
-                <Copy k="exportLog" />
-              </Button>
+              </PLine>
+              <PFoot bare>
+                <PressKey
+                  onPress={() => {
+                    if (!rows.length) return setExported('none');
+                    setExported(downloadCsv('agent-action-log.csv', toCsv(ACTION_LOG_HEADER, actionLogRows(rows))) ? 'done' : 'fail');
+                  }}
+                >
+                  <Copy k="exportLog" />
+                </PressKey>
+              </PFoot>
               {exported ? (
-                <p role="status">
+                <p className="app-pline" role="status">
                   <Copy k={exported === 'done' ? 'exportDone' : exported === 'fail' ? 'exportFail' : 'exportNone'} />
                 </p>
               ) : null}
             </>
           );
         }}
-      </Read>
-    </Section>
+      </AppRead>
+    </Panel>
   );
 }

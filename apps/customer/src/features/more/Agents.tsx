@@ -11,7 +11,8 @@ import { useResource, type Resource } from '../../shared/resource';
 import { displayAmount, parseAmount } from '../../shared/money';
 import type { ApiResult } from '../../shared/api';
 import { Button, Field, Select, TextArea, Text as KitText } from '@intafaced/ui/lit';
-import { SectionTabs, SelectField } from '@intafaced/ui/lit/templates';
+import { ChipGroup } from '@intafaced/ui/app';
+import { SelectField } from '@intafaced/ui/lit/templates';
 import { FailureNote, KitRead as Read, ScrollTable, Section } from './volt-parts';
 import { Details, Limit } from './catalogue-parts';
 import { useKitAction as useAction } from './volt-action';
@@ -103,10 +104,11 @@ export function AgentSectionTabs({ tab, onTab }: { tab: AgentTab; onTab: (tab: A
   };
   const visibleTabs = isHiddenPath('/campaigns') ? TABS.filter((value) => value !== 'Campaigns') : TABS;
   return (
-    <SectionTabs<AgentTab>
-      items={visibleTabs.map((value) => ({ value, label: labels[value] }))}
-      value={tab}
-      onChange={onTab}
+    <ChipGroup<AgentTab>
+      scroll
+      options={visibleTabs.map((id) => ({ id, label: labels[id] }))}
+      chosen={tab}
+      onChoose={onTab}
       label={copyText('agents.agent.sections')}
     />
   );
@@ -427,19 +429,21 @@ export function AgentsSections({ paper = false, tab, onTab: setTab }: { paper?: 
       },
     });
   }
+  if (tab === 'Catalogue')
+    return (
+      <AgentsCatalogue
+        log={log.resource}
+        reload={log.reload}
+        onSession={(id) => {
+          setAgent(id);
+          setTab('Sessions');
+        }}
+        onCoach={() => setTab('Coach')}
+      />
+    );
   return (
     <div className="lt-stack">
-      {tab === 'Catalogue' ? (
-        <AgentsCatalogue
-          log={log.resource}
-          reload={log.reload}
-          onSession={(id) => {
-            setAgent(id);
-            setTab('Sessions');
-          }}
-          onCoach={() => setTab('Coach')}
-        />
-      ) : tab === 'Sessions' ? (
+      {tab === 'Sessions' ? (
         <>
           <div className="lt-grid">
             <Section className="lt-region" title={sessionCopy.t('records')} role="region" aria-label={sessionCopy.t('records')}>

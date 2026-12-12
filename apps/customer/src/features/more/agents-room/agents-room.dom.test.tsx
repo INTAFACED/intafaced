@@ -1,0 +1,74 @@
+// @vitest-environment happy-dom
+import { act } from 'react';
+import { createRoot } from 'react-dom/client';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+let answers: Record<string, unknown> = {};
+
+vi.mock('../../../shared/preferences', async (original) => {
+  const real = await original<typeof import('../../../shared/preferences')>();
+  return { ...real, usePreferences: () => real.currentPreferences() };
+});
+vi.mock('../../session/session', () => {
+  const answer = async (path: string) => answers[path] ?? { ok: false, reason: 'unreachable', message: 'TEST: not answered here' };
+  const api = {
+    canWrite: () => true,
+    call: (record: { path: string }) => answer(record.path),
+    query: (_: string, path: string) => answer(path),
+  };
+  return { useApi: () => api, useSession: () => ({ userId: 'u-test', api }) };
+});
+
+const { AgentsRoom } = await import('./AgentsRoom');
+
+let host: HTMLElement | null = null;
+afterEach(() => {
+  host?.remove();
+  host = null;
+  answers = {};
+});
+
+async function draw() {
+  host = document.createElement('div');
+  document.body.append(host);
+  await act(async () => createRoot(host!).render(<AgentsRoom />));
+  for (let i = 0; i < 3; i++) await act(async () => {});
+  return host;
+}
+
+// Catches: /agents falling back to the old kit. The journeys read its words and roles, which both looks carry, not the app scope.
+describe('#15111: /agents is drawn in the app design system', () => {
+  it('each stored agent is a row of the app system, and a parked one keeps its open key off with the blocker named', async () => {
+    answers = {
+      'agent.catalogue': {
+        ok: true,
+        data: [
+          { agentId: 'navigator', name: null, purpose: null, enabled: true, version: 1 },
+          { agentId: 'portfolio', name: null, purpose: null, enabled: true, version: 1 },
+        ],
+      },
+      'own.list': { ok: true, data: [] },
+      'own.shared_with_me': { ok: true, data: [] },
+      'log.mine': { ok: true, data: [] },
+    };
+    const page = await draw();
+    const scope = page.querySelector('[data-system="app"]');
+    expect(scope?.querySelector('h1')?.textContent).toBe('Agents');
+    const cards = [...scope!.querySelectorAll('article')];
+    expect(cards.map((card) => card.querySelector('h3')?.textContent)).toEqual(['Navigator', 'Portfolio planner']);
+    expect(scope!.querySelector('.lt-region, .lt-table')).toBeNull();
+    const open = [...cards[1]!.querySelectorAll('button')].find((button) => button.textContent === 'Open a session')!;
+    expect(open.getAttribute('aria-disabled')).toBe('true');
+    expect(document.getElementById(open.getAttribute('aria-describedby')!)?.textContent).toContain('No session can be opened');
+  });
+
+  it("a read that failed shows the app system's message with Try again, and nothing is left loading", async () => {
+    const page = await draw();
+    const failures = [...page.querySelectorAll('[data-system="app"] [data-testid="failure"]')];
+    expect(failures).toHaveLength(4);
+    for (const failure of failures) expect(failure.querySelector('.app-fail button')?.textContent).toBe('Try again');
+    expect(page.querySelector('[aria-busy="true"]')).toBeNull();
+  });
+});
