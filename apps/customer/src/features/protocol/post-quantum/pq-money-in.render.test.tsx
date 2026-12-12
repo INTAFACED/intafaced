@@ -82,7 +82,6 @@ async function mount() {
         onMoveIn={() => {}}
         onClose={() => {}}
         onWithdraw={() => {}}
-        onTrading={() => {}}
         onMoved={() => {}}
         onRefusal={() => {}}
       />,

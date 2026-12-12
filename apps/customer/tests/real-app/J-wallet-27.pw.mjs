@@ -288,6 +288,7 @@ test(`${J} #4 starts trading, approving the trading key with one passkey prompt,
   }
 
   await openPostQuantum(page);
+  await openSheet(page, 'Withdraw');
   await openSheet(page, 'Trading');
   const startedAt = Date.now();
   const first = await startTrading('Start trading');
@@ -732,7 +733,8 @@ test(`${J} #8 signs in on another device with only the backup passkey and withdr
 
   // The first passkey removed with the backup's signature: the signing page names which passkey goes and its key.
   const passkeys = account(page).locator('[data-pq-passkeys]');
-  await passkeys.locator('[data-pq-passkey-row="main"]').getByRole('button', { name: 'Remove this passkey', exact: true }).click();
+  await passkeys.locator('[data-pq-passkey-row="main"]').getByRole('button', { name: 'Your passkey', exact: true }).click();
+  await passkeys.getByRole('dialog').getByRole('button', { name: 'Remove this passkey', exact: true }).click();
   await expect(page).toHaveURL((url) => url.origin === SIGNING_ORIGIN);
   const approveRemove = page.locator('[data-panel="pq-passkey-approve"]');
   await expect(approveRemove.getByRole('heading', { name: 'Remove a passkey', exact: true })).toBeVisible();

@@ -187,17 +187,20 @@ export function PostQuantumRoom() {
       ))}
     </ul>
   );
-  const whoseDoor = (
-    <PLine top>
-      <PanelLink onPress={() => setSheet('about')}>{t('whoseOpen')}</PanelLink>
-    </PLine>
+  const whose = (
+    <>
+      <h3 className="app-head">{t('summaryTitle')}</h3>
+      {account ? aboutRows : null}
+      <PLine>{t('summaryOwn')}</PLine>
+      <PLine>{t('summaryKeys')}</PLine>
+      <PLine>{t('summaryBackup')}</PLine>
+    </>
   );
   const close = () => setSheet(null);
   const inSheet = refusal && sheet !== null ? <RefusalWords refusal={refusal} /> : null;
   const aboutSheet =
     sheet === 'about' ? (
       <Sheet title={t('summaryTitle')} onClose={close} test={false}>
-        {account ? aboutRows : null}
         <PLine>{t('summaryOwn')}</PLine>
         <PLine>{t('summaryKeys')}</PLine>
         <PLine>{t('summaryBackup')}</PLine>
@@ -242,14 +245,21 @@ export function PostQuantumRoom() {
                   onMoveIn={() => open('move-in')}
                   onClose={close}
                   onWithdraw={() => open('withdraw')}
-                  onTrading={() => open('trading')}
                   onRefusal={setRefusal}
                   onMoved={movedOnce}
                 />
                 <PqActivity api={api} userId={userId} account={account} moved={moved} />
               </Col>
               <Col span={5} stack="col">
-                <PqPasskeys api={api} userId={userId} account={account} onAccount={setMade} onRefusal={setRefusal} />
+                <PqPasskeys
+                  api={api}
+                  userId={userId}
+                  account={account}
+                  details={whose}
+                  sheetRefusal={inSheet}
+                  onAccount={setMade}
+                  onRefusal={setRefusal}
+                />
                 <PqAddresses
                   api={api}
                   userId={userId}
@@ -262,7 +272,7 @@ export function PostQuantumRoom() {
                   onChanged={movedOnce}
                   onRefusal={setRefusal}
                 />
-                <PqRules limits={limits} door={whoseDoor} />
+                <PqRules limits={limits} />
               </Col>
               {sheet === 'withdraw' ? (
                 <Suspense fallback={part}>
@@ -273,6 +283,7 @@ export function PostQuantumRoom() {
                     sheetRefusal={inSheet}
                     onClose={close}
                     onEvm={() => open('evm')}
+                    onTrading={() => open('trading')}
                     onRefusal={setRefusal}
                     onMoved={movedOnce}
                   />
@@ -348,6 +359,9 @@ export function PostQuantumRoom() {
                           name={t(which)}
                           sub={t(sub)}
                           value={<StatusWord tone="plain">{t('notAdded')}</StatusWord>}
+                          label={t(which)}
+                          onPress={() => open('about')}
+                          chevron
                         />
                       </li>
                     ))}
@@ -362,7 +376,6 @@ export function PostQuantumRoom() {
                       </li>
                     ))}
                   </Rows>
-                  {whoseDoor}
                 </Panel>
               </Col>
               {aboutSheet}
@@ -374,7 +387,7 @@ export function PostQuantumRoom() {
   );
 }
 
-function PqRules({ limits, door }: { limits: Limits; door: ReactNode }) {
+function PqRules({ limits }: { limits: Limits }) {
   const { t } = postQuantumCopy.useCopy();
   const read = limits.resource.status === 'ready' ? limits.resource.data : null;
   return (
@@ -403,7 +416,6 @@ function PqRules({ limits, door }: { limits: Limits; door: ReactNode }) {
             </li>
           </Rows>
         ) : null}
-        {door}
       </Panel>
     </div>
   );

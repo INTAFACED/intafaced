@@ -55,10 +55,11 @@ export function PqWithdraw(props: {
   sheetRefusal?: ReactNode;
   onClose: () => void;
   onEvm: () => void;
+  onTrading: () => void;
   onRefusal: (r: Refusal | null) => void;
   onMoved: () => void;
 }) {
-  const { api, userId, account, sheetRefusal, onClose, onEvm, onRefusal, onMoved } = props;
+  const { api, userId, account, sheetRefusal, onClose, onEvm, onTrading, onRefusal, onMoved } = props;
   const { t } = postQuantumCopy.useCopy();
   const owner = account.address.toLowerCase();
   const pq = useMemo(() => createPostQuantumApi(api), [api]);
@@ -283,6 +284,9 @@ export function PqWithdraw(props: {
         ) : null}
         <PLine top>
           <PanelLink onPress={onEvm}>{t('evmOpen')}</PanelLink>
+        </PLine>
+        <PLine>
+          <PanelLink onPress={onTrading}>{t('tradingTitle')}</PanelLink>
         </PLine>
       </Sheet>
     </div>

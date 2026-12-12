@@ -40,24 +40,8 @@ export function PqMoneyIn(props: {
   onMoveIn: () => void;
   onClose: () => void;
   onWithdraw: () => void;
-  onTrading: () => void;
 }) {
-  const {
-    api,
-    userId,
-    account,
-    moved = 0,
-    word,
-    limits,
-    sheetRefusal,
-    moving,
-    onRefusal,
-    onMoved,
-    onMoveIn,
-    onClose,
-    onWithdraw,
-    onTrading,
-  } = props;
+  const { api, userId, account, moved = 0, word, limits, sheetRefusal, moving, onRefusal, onMoved, onMoveIn, onClose, onWithdraw } = props;
   const { t } = postQuantumCopy.useCopy();
   const walletCopy = embeddedWalletCopy.useCopy();
   const money = useMemo(() => createPqMoneyApi(api), [api]);
@@ -233,10 +217,6 @@ export function PqMoneyIn(props: {
             <Key variant="grey" onClick={onWithdraw}>
               <Icon name="withdraw" small />
               {t('withdrawTitle')}
-            </Key>
-            <Key variant="quiet" onClick={onTrading}>
-              <Icon name="trade" small />
-              {t('tradingTitle')}
             </Key>
           </PanelKeys>
         ) : null}
