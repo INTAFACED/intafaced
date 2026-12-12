@@ -170,6 +170,34 @@ export function summarizeGenerated(diff, { readBlob = null } = {}) {
     .join('');
 }
 
+const SCREEN_RECORDING = /^diff --git a\/(apps\/customer\/render-record\/[\w.-]+\.html) b\/\1\n/;
+
+export function foldRepeatedRecordings(diff) {
+  if (Buffer.byteLength(diff) <= MAX_DIFF_BYTES) return diff;
+  const shown = new Map();
+  return diff
+    .split(/^(?=diff --git )/m)
+    .map((part) => {
+      const path = SCREEN_RECORDING.exec(part)?.[1];
+      if (!path) return part;
+      const [head, ...hunks] = part.split(/^(?=@@ )/m);
+      const folded = hunks.map((hunk) => {
+        const at = hunk.slice(0, hunk.indexOf('\n'));
+        const changed = hunk.split('\n').filter((l) => /^[-+\\]/.test(l));
+        const key = changed.join('\n');
+        const first = shown.get(key);
+        if (!first) {
+          shown.set(key, `${path} ${at}`);
+          return hunk;
+        }
+        const same = `${at}\n[the same ${changed.length} changed lines, byte for byte, as ${first}, shown whole there; only the unchanged lines around them may differ]\n`;
+        return same.length < hunk.length ? same : hunk;
+      });
+      return [head, ...folded].join('');
+    })
+    .join('');
+}
+
 export function summarizeDeleted(diff, readFile) {
   if (Buffer.byteLength(diff) <= MAX_DIFF_BYTES) return diff;
   return diff
@@ -1499,7 +1527,7 @@ async function cmdDiff(dir) {
   const loadWords = async () => readWordsApi(psToken('the step words'));
   console.log(
     await writeReviewInputs(dir, {
-      diff: summarizeDeleted(summarizeGenerated(narrowed?.diff ?? diff, { readBlob }), (p) =>
+      diff: summarizeDeleted(foldRepeatedRecordings(summarizeGenerated(narrowed?.diff ?? diff, { readBlob })), (p) =>
         readFileSync(join(process.env.GITHUB_WORKSPACE ?? '.', p), 'utf8'),
       ),
       base: pull.base,
