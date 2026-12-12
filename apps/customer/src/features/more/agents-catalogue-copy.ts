@@ -9,6 +9,7 @@ const en = {
   notEligiblePlan: 'Not on your plan: it is published for {plans}, and your account is on {plan}',
   notEligibleUnpublished: 'Not on your plan: no plan is published for it, so no one can use it',
   planNone: 'none (not verified)',
+  onChain: 'On-chain access',
   tabCatalogue: 'Catalogue',
   catalogueTitle: 'Agent catalogue',
   catalogueIntro:
@@ -193,6 +194,7 @@ const es = {
   notEligiblePlan: 'No está en tu plan: está publicado para {plans}, y tu cuenta está en {plan}',
   notEligibleUnpublished: 'No está en tu plan: no hay ningún plan publicado para él, así que nadie puede usarlo',
   planNone: 'ninguno (sin verificar)',
+  onChain: 'Acceso en cadena',
   tabCatalogue: 'Catálogo',
   catalogueTitle: 'Catálogo de agentes',
   catalogueIntro:
@@ -384,6 +386,7 @@ const fr = {
   notEligiblePlan: 'Pas dans votre forfait : il est publié pour {plans}, et votre compte est en {plan}',
   notEligibleUnpublished: 'Pas dans votre forfait : aucun forfait n’est publié pour lui, donc personne ne peut l’utiliser',
   planNone: 'aucun (non vérifié)',
+  onChain: 'Accès on-chain',
   tabCatalogue: 'Catalogue',
   catalogueTitle: 'Catalogue des agents',
   catalogueIntro:

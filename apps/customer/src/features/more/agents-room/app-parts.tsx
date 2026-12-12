@@ -1,8 +1,10 @@
-import type { ReactNode } from 'react';
-import { Fail, Key, Note, Skel } from '@intafaced/ui/app';
+import { useId, useRef, type ReactNode } from 'react';
+import { Fail, IconKey, Key, Note, Skel, Tag } from '@intafaced/ui/app';
 import { isVerifyFirst, type ApiResult } from '../../../shared/api';
 import { useFailureWords } from '../../../shared/failure-words';
 import type { Resource } from '../../../shared/resource';
+import { isTestBuild } from '../../../shared/test-build';
+import { useModalDialog } from '../../../shared/modal-dialog';
 import { uiCopy } from '../../../shared/ui-copy';
 import { VerifyFirstNote } from '../../../shared/verify-first';
 import '@intafaced/ui/app/parts-wayin.css';
@@ -62,15 +64,22 @@ export function WordTable({
   label,
   headers,
   stack = false,
+  pair = false,
   children,
 }: {
   label: string;
   headers: readonly ReactNode[];
   stack?: boolean;
+  pair?: boolean;
   children: ReactNode;
 }) {
   return (
-    <div className={stack ? 'app-wordtable app-wordtable--stack' : 'app-wordtable'} role="region" aria-label={label} tabIndex={0}>
+    <div
+      className={`app-wordtable${stack ? ' app-wordtable--stack' : ''}${pair ? ' app-wordtable--pair' : ''}`}
+      role="region"
+      aria-label={label}
+      tabIndex={0}
+    >
       <table className="app-table">
         <thead>
           <tr>
@@ -92,17 +101,22 @@ export function PressKey({
   onPress,
   describedBy,
   pressed,
+  expanded,
+  lime = false,
   children,
 }: {
   off?: boolean;
   onPress?: () => void;
   describedBy?: string;
   pressed?: boolean;
+  expanded?: boolean;
+  lime?: boolean;
   children: ReactNode;
 }) {
   return (
     <Key
-      variant="grey"
+      variant={lime ? 'lime' : 'grey'}
+      aria-expanded={expanded}
       aria-disabled={off || undefined}
       aria-describedby={describedBy}
       aria-pressed={pressed}
@@ -110,5 +124,49 @@ export function PressKey({
     >
       {children}
     </Key>
+  );
+}
+
+export function AgentSheet({
+  title,
+  onClose,
+  foot,
+  wideFoot = false,
+  children,
+}: {
+  title: string;
+  onClose: () => void;
+  foot?: ReactNode;
+  wideFoot?: boolean;
+  children: ReactNode;
+}) {
+  const { t } = uiCopy.useCopy();
+  const ref = useRef<HTMLDialogElement>(null);
+  const titleId = useId();
+  useModalDialog(ref);
+  return (
+    <dialog
+      ref={ref}
+      className="app-sheet app-agentsheet"
+      aria-labelledby={titleId}
+      onCancel={(event) => {
+        event.preventDefault();
+        onClose();
+      }}
+      onClick={(event) => {
+        if (event.target === event.currentTarget) onClose();
+      }}
+    >
+      <div className="app-sheet__grab" aria-hidden="true" />
+      <div className="app-sheet__head">
+        <h2 className="app-head" id={titleId}>
+          {title}
+        </h2>
+        {isTestBuild() ? <Tag test>TEST</Tag> : null}
+        <IconKey icon="close" label={t('closeDialog')} onPress={onClose} />
+      </div>
+      <div className="app-sheet__body">{children}</div>
+      {foot ? <div className={wideFoot ? 'app-sheet__foot' : 'app-sheet__foot app-sheet__foot--end'}>{foot}</div> : null}
+    </dialog>
   );
 }

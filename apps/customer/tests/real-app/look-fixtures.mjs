@@ -36,6 +36,21 @@ export const session = (now) => ({
   expiresAt: new Date(now + 30 * 86_400_000).toISOString(),
 });
 
+const TEST_AGENT_KEY = '55555555-5555-4555-8555-555555555555';
+/** The product agents that open a session, each with the one task it runs. */
+const TEST_AGENT_TASKS = {
+  navigator: 'navigator.plan',
+  support: 'support.draft',
+  scanner: 'scanner.rank',
+  merchant: 'merchant.watch',
+  'copy-intel': 'copy_intel.read',
+};
+const TEST_OWN_AGENTS = [
+  { id: '11111111-1111-4111-8111-111111111111', name: 'TEST BTC helper' },
+  { id: '22222222-2222-4222-8222-222222222222', name: 'TEST ETH helper' },
+  { id: '33333333-3333-4333-8333-333333333333', name: 'TEST price reader' },
+];
+
 export const TRPC = {
   // identity
   'identity:kyc.status': () => kyc('basic', [kycRecord()]),
@@ -162,6 +177,48 @@ export const TRPC = {
   },
   // protocol: the one TEST wallet the account connected; the venue account it owns is its trading account (row d115).
   'protocol:venueWallet.status': () => ({ connections: [venueConnection()] }),
+  // agents: TEST person with three agents of their own, the product agents the stack stores, and today's log.
+  'agents:agent.catalogue': () =>
+    ['navigator', 'support', 'scanner', 'merchant', 'copy-intel', 'coach', 'portfolio'].map((agentId) => ({
+      agentId,
+      name: null,
+      purpose: null,
+      enabled: true,
+      version: 1,
+    })),
+  'agents:agent.get': (input = {}) => testGuardrail(input.agentId),
+  'agents:routes.list': () =>
+    Object.values(TEST_AGENT_TASKS).map((task) => ({
+      task,
+      maxOutputTokens: 512,
+      capability: 'complete',
+      inputPerMillion: '1',
+      outputPerMillion: '2',
+      assetId: 'USDT',
+      engine: 'sandbox',
+      metered: true,
+    })),
+  'agents:own.list': () => TEST_OWN_AGENTS.map(testOwnAgent),
+  'agents:own.sharedWithMe': () => [],
+  'agents:own.status': (input = {}) => ({ status: input.id === TEST_OWN_AGENTS[1].id ? 'quarantined' : 'active' }),
+  'agents:own.catalogue': () => ({
+    templates: [
+      { id: 'service-starter', tools: ['trade.quote', 'support.article.read'] },
+      { id: 'blank', tools: [] },
+    ],
+    tools: [],
+  }),
+  'agents:analytics.summary': (input = {}) => ({
+    from: input.from,
+    to: input.to,
+    includesTest: false,
+    totals: { sessions: 2, actions: 17, executed: 16, refused: 1, failed: 0, testRuns: null, spend: [] },
+    days: [],
+  }),
+  'agents:log.mine': () => testAgentLog(),
+  'agents:log.count': () => ({ total: testAgentLog().length }),
+  'agents:session.selected': () => null,
+  'identity:developerKeys.list': () => ({ keys: [testAgentKey()], cap: { limit: 5, live: 1 } }),
   // pay: a personal account with no business yet (matches `bank:business.list: () => []`), so business rooms show their
   // no-business state with one "Open a business account" menu entry and `/pay/onboarding` opens on the first setup step.
   'pay:merchant.myAccess': () => ({ memberships: [] }),
@@ -177,6 +234,20 @@ export const REST = {
   'orders/open': () => openOrders(),
   'orders/closed': () => closedOrders(),
   'venue/status': () => ({ enabled: false }),
+  // TEST: two of the person's agents trade a sub-account under an allowance, and their own assistant has one account.
+  [`venue/own-agents/${TEST_OWN_AGENTS[0].id}/allowances`]: () => ({ allowances: [testAllowance('a', '12.4', '20')] }),
+  [`venue/own-agents/${TEST_OWN_AGENTS[1].id}/allowances`]: () => ({ allowances: [testAllowance('b', '10', '10')] }),
+  [`venue/own-agents/${TEST_OWN_AGENTS[2].id}/allowances`]: () => ({ allowances: [] }),
+  'venue/agent-accounts': () => ({ accounts: [testAgentAccount()] }),
+  'venue/agent-accounts/connections': () => ({
+    connections: [{ keyId: TEST_AGENT_KEY, accountId: 'test-agent-account-1', subAccount: `0x${'51be'.repeat(10)}` }],
+    revokesWaiting: [],
+  }),
+  'venue/agent-accounts/terms': () => ({
+    ceiling: '1000',
+    asset: 'USDC',
+    agentPermission: { venue: 'TEST venue', reach: 'own_account_only' },
+  }),
   // TEST: what the venue reports in that trading account, so Home's Get started has its money step done.
   'venue/balances': () => ({
     venueId: 'test-venue',
@@ -215,4 +286,141 @@ function venueConnection() {
     status: 'live',
     holdsKey: false,
   };
+}
+
+const ago = (minutes) => new Date(Date.now() - minutes * 60_000).toISOString();
+
+function testOwnAgent({ id, name }) {
+  return {
+    id,
+    template: 'service-starter',
+    name,
+    instructions: 'TEST',
+    tools: ['trade.quote'],
+    perSessionCap: '1',
+    version: 1,
+    state: 'published',
+    findings: [],
+    createdAt: ago(3 * 24 * 60),
+    updatedAt: ago(60),
+  };
+}
+
+function testAllowance(id, left, amount) {
+  return {
+    allowanceId: `test-allowance-${id}`,
+    status: 'active',
+    subAccount: `0x${`51b${id}`.repeat(10)}`,
+    asset: 'USDC',
+    amount,
+    left,
+    period: 'day',
+    endsAt: new Date(Date.now() + 20 * 86_400_000).toISOString(),
+    agentAddress: `0x${'a1'.repeat(20)}`,
+    permissionOnVenue: true,
+    agentKeyHeld: true,
+    next: null,
+    test: true,
+  };
+}
+
+function testAgentAccount() {
+  return {
+    accountId: 'test-agent-account-1',
+    status: 'open',
+    owner: `0x${'a1'.repeat(20)}`,
+    subAccount: `0x${'51be'.repeat(10)}`,
+    name: 'Agent account 1',
+    asset: 'USDC',
+    cap: '200',
+    room: '50',
+    balances: { value: [{ asset: 'USDC', total: '168.42' }] },
+    next: null,
+    test: true,
+  };
+}
+
+function testAgentKey() {
+  return {
+    id: TEST_AGENT_KEY,
+    name: 'Desk assistant',
+    prefix: 'ik_test_desk',
+    mode: 'sandbox',
+    scopes: ['identity:read'],
+    ipAllowlist: [],
+    requireSignature: false,
+    createdAt: ago(2 * 24 * 60),
+    expiresAt: null,
+    lastUsedAt: ago(9),
+    revoked: false,
+    revokedAt: null,
+    revokedBy: null,
+    revokeReason: null,
+    accountId: null,
+    kind: 'agent',
+  };
+}
+
+function testGuardrail(agentId) {
+  const task = TEST_AGENT_TASKS[agentId];
+  if (!task) return null;
+  const tool = (name, shape) => ({
+    name,
+    module: name.split('.')[0],
+    mode: 'read',
+    requiresApproval: false,
+    maxCallsPerSession: null,
+    refusals: ['agents.tool_call_limit', 'agents.action_limit'],
+    shape,
+  });
+  return {
+    agentId,
+    version: 1,
+    enabled: true,
+    tools: [
+      tool('trade.quote', { input: { marketId: 'string' }, output: { marketId: 'string', last: 'decimal', asOf: 'instant' } }),
+      tool('identity.session.read', null),
+    ],
+    capacityMode: 'research_only',
+    limits: {
+      maxActionsPerSession: 50,
+      maxOutputTokensPerCall: 512,
+      maxSpendPerSession: agentId === 'support' ? '0.5' : '1',
+      allowedModules: ['trade', 'identity'],
+      allowedTasks: [task],
+    },
+    engine: 'sandbox',
+    metered: true,
+    eligibility: { rule: 'none', eligible: true, reason: null, code: null, yourPlan: 'basic' },
+  };
+}
+
+/** Today's TEST actions, newest first: two agents of the person's own and one product agent, one of them refused. */
+function testAgentLog() {
+  const row = (n, minutes, agentId, kind, status, rest = {}) => ({
+    id: `aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa${n}`,
+    sessionId: `bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbb${n}`,
+    agentId,
+    sequence: n,
+    kind,
+    status,
+    tool: null,
+    task: null,
+    model: null,
+    inputTokens: '0',
+    outputTokens: '0',
+    cost: '0',
+    refusalCode: null,
+    messageKey: 'agents.log',
+    messageParams: {},
+    occurredAt: ago(minutes),
+    ...rest,
+  });
+  return [
+    row(5, 4, TEST_OWN_AGENTS[0].id, 'tool_call', 'executed', { tool: 'trade.quote' }),
+    row(4, 22, TEST_OWN_AGENTS[0].id, 'tool_call', 'refused', { tool: 'trade.quote', refusalCode: 'agents.tool_call_limit' }),
+    row(3, 51, 'navigator', 'completion', 'executed', { task: 'navigator.plan', inputTokens: '120', outputTokens: '80', cost: '0.00028' }),
+    row(2, 52, 'navigator', 'session_open', 'executed'),
+    row(1, 90, TEST_OWN_AGENTS[2].id, 'session_open', 'executed'),
+  ];
 }

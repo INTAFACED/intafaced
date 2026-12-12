@@ -17,6 +17,7 @@ vi.mock('../../session/session', () => {
     canWrite: () => true,
     call: (record: { path: string }) => answer(record.path),
     query: (_: string, path: string) => answer(path),
+    rest: (path: string) => answer(path),
   };
   return { useApi: () => api, useSession: () => ({ userId: 'u-test', api }) };
 });
@@ -40,7 +41,7 @@ async function draw() {
 
 describe('#15111: /agents is drawn in the app design system', () => {
   // Catches: /agents falling back to the old kit. The journeys read its words and roles, which both looks carry, not the app scope.
-  it('each stored agent is a row of the app system, and a parked one keeps its open key off with the blocker named', async () => {
+  it('each stored agent is a row of the app system, and a parked one keeps its open key off with the blocker named in its Details', async () => {
     answers = {
       'agent.catalogue': {
         ok: true,
@@ -59,7 +60,10 @@ describe('#15111: /agents is drawn in the app design system', () => {
     const cards = [...scope!.querySelectorAll('article')];
     expect(cards.map((card) => card.querySelector('h3')?.textContent)).toEqual(['Navigator', 'Portfolio planner']);
     expect(scope!.querySelector('.lt-region, .lt-table')).toBeNull();
-    const open = [...cards[1]!.querySelectorAll('button')].find((button) => button.textContent === 'Open a session')!;
+    const press = (within: Element, words: string) =>
+      [...within.querySelectorAll('button')].find((button) => button.textContent === words)!;
+    await act(async () => press(cards[1]!, 'Details').click());
+    const open = press(page.querySelector('dialog')!, 'Open a session');
     expect(open.getAttribute('aria-disabled')).toBe('true');
     expect(document.getElementById(open.getAttribute('aria-describedby')!)?.textContent).toContain('No session can be opened');
   });
@@ -68,7 +72,7 @@ describe('#15111: /agents is drawn in the app design system', () => {
   it("a read that failed shows the app system's message with Try again, and nothing is left loading", async () => {
     const page = await draw();
     const failures = [...page.querySelectorAll('[data-system="app"] [data-testid="failure"]')];
-    expect(failures).toHaveLength(4);
+    expect(failures).toHaveLength(5);
     for (const failure of failures) expect(failure.querySelector('.app-fail button')?.textContent).toBe('Try again');
     expect(page.querySelector('[aria-busy="true"]')).toBeNull();
   });
