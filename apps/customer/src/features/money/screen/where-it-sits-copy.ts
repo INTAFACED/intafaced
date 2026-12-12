@@ -223,6 +223,8 @@ export const whereCopy = defineCopy('money.where', {
   'PnL days': '30 days',
   'PnL open': 'Open profit and loss',
   'PnL not known': 'Not known',
+  'PnL none': 'No trades in 30 days',
+  None: 'None',
   'PnL unread': 'Couldn’t be read',
   'PnL bars': 'Profit and loss per day, 30 days',
   'Best trade': 'Best trade',

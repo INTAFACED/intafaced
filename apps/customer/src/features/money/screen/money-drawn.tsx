@@ -6,6 +6,7 @@ import { useSession } from '../../session';
 import { useResource } from '../../../shared/resource';
 import { usePreferences } from '../../../shared/preferences';
 import { stamp } from '../../../shared/time';
+import { VerifyFirstNote } from '../../../shared/verify-first';
 import { authoredRefusal, type ApiResult } from '../../../shared/api';
 import { shortAddress, useEmbeddedWalletAddress, usePostQuantumStatus, WALLET_SECTIONS } from '../../protocol';
 import { venueApi } from '../../trade';
@@ -223,6 +224,8 @@ export function PnlPanel({ hidden, t }: { hidden: boolean; t: T }) {
             ) : over.status === 'ready' ? (
               period === null ? (
                 t('PnL not known')
+              ) : !/[1-9]/.test(period) ? (
+                t('PnL none')
               ) : (
                 <Shown text={num.moneyChange(period)} hidden={hidden} />
               )
@@ -354,7 +357,9 @@ export function TradingAccount({
                     </>
                   }
                   trailing={
-                    summary ? (
+                    summary && !/[1-9]/.test(summary.usedMargin) ? (
+                      <span className="app-label app-t2">{t('None')}</span>
+                    ) : summary ? (
                       <>
                         <span className="app-num">
                           <Shown text={num.money(summary.usedMargin)} hidden={hidden} />
@@ -374,6 +379,8 @@ export function TradingAccount({
                   trailing={
                     positions === null ? (
                       <span className="app-label app-t2">{account.status === 'loading' ? t('Reading') : t('Not known')}</span>
+                    ) : positions.length === 0 ? (
+                      <span className="app-label app-t2">{t('None')}</span>
                     ) : (
                       <span className={`app-num${upnl?.startsWith('-') ? ' app-down' : upnl && /[1-9]/.test(upnl) ? ' app-gain' : ''}`}>
                         <Shown text={num.moneyChange(upnl ?? '0')} hidden={hidden} />
@@ -457,6 +464,11 @@ export function SpendingAccount({
               t('Not valued')
             )}
           </div>
+          {read.state === 'unread' && read.verify ? (
+            <div className="app-moneyacct__sub" data-testid="partner-verify-first">
+              <VerifyFirstNote />
+            </div>
+          ) : null}
           {read.state === 'read' ? (
             <div className="app-moneyacct__sub" data-testid="assets-spending-card">
               {card ? (

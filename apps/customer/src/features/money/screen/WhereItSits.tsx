@@ -98,7 +98,7 @@ function Sources({ status, chainId, onLeaveMove }: { status: VenueUp; chainId: n
   };
   const closeWhere = () => {
     setWhereOpen(false);
-    navigate('/money');
+    if (new URLSearchParams(location.search).get('where') === WHERE_ALL) navigate('/money');
   };
   const where = { open: whereOpen, onOpen: openWhere, onClose: closeWhere };
   return (

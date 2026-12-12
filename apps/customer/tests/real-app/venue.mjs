@@ -7,6 +7,7 @@ import { api, fromUnits, ORIGIN, restartWithSetting, stackUrl, toUnits } from '.
 import { signIn } from './desk.mjs';
 import { installTestWallet } from './test-wallet.mjs';
 import { connectWhenAsked } from './dex.mjs';
+import { openWhere } from './money-where.mjs';
 import { HL_TRADER_KEY_ENV, HyperliquidFileError, hlLiveKey, hyperliquidFileRun } from './hl-file-run.mjs';
 
 // What the venue journeys (J-derivatives-01-venue; J-cex-spot-01 had one until its own file covered its venue steps) share: svc-trade's user-venue door switched on
@@ -376,6 +377,21 @@ export async function openVenuePage(page, who, path, privateKey) {
   const address = page.getByTestId('venue-wallet-address');
   await connectWhenAsked(page, address);
   await expect(address).toHaveText(wallet.address.toLowerCase());
+  return wallet;
+}
+
+/**
+ * Money with the TEST wallet connected: the drawn wallet card shows once connected, and "Where your money sits" (opened
+ * from the drawn split) shows the connected wallet's own address, as the venue rooms do.
+ */
+export async function openMoneyWithVenueWallet(page, who, privateKey) {
+  const { chainId } = await venueInfo();
+  const wallet = await installTestWallet(page, { chainId, privateKey });
+  await signIn(page, who);
+  await page.goto('/money');
+  await connectWhenAsked(page, page.getByTestId('assets-wallet-card'));
+  await openWhere(page);
+  await expect(page.getByTestId('venue-wallet-address')).toHaveText(wallet.address.toLowerCase());
   return wallet;
 }
 
