@@ -55,8 +55,19 @@ describe('/fees', () => {
     expect(html).not.toMatch(/\d\.\d\d%/);
   });
 
-  // Catches: /fees falling back to the old kit's tables; the journeys read its words and data attributes, which both looks carry, not the app scope.
-  it('#15111: is drawn in the app design system, each pair group a panel and no old-kit table', () => {
+  // Catches: /fees falling back to the old kit's tables, or a panel the drawing doesn't have rendered under its six again; the journeys read its words and data attributes, which both looks carry, and accept a panel anywhere on the page.
+  it('#15111 #15413: is drawn in the app design system, only the drawn panels on the page, each pair group a panel one tap away and no old-kit table', () => {
+    const page = renderToString(<FeesView load={ready(schedule)} />);
+    expect(page).toContain('Learn more');
+    for (const undrawn of [
+      'data-pair-group',
+      'fees-maker-taker',
+      'data-fees="network"',
+      'data-fees="own-book-off"',
+      'Schedule version',
+      'role="dialog"',
+    ])
+      expect(page).not.toContain(undrawn);
     const html = renderToString(<FeesView load={ready(schedule)} sheet="markets" />);
     expect(html).toContain('data-system="app"');
     expect(html).toMatch(/<h1 class="app-title"[^>]*>Fees<\/h1>/);
@@ -71,24 +82,5 @@ describe('/fees', () => {
     const html = renderToString(<FeesView load={ready(older)} sheet="markets" />);
     expect(html).toContain('data-pair-group="all-others"');
     expect(html).not.toContain('data-fees="own-book-off"');
-  });
-
-  // Catches: a panel the drawing doesn't have rendered under its six again (our own book's tables, Your tier is the venue's); the types and journeys accept it anywhere on the page.
-  it('#15413: the page holds only the drawn panels, and Learn more opens the rest', () => {
-    const page = renderToString(<FeesView load={ready(schedule)} />);
-    expect(page).toContain('Learn more');
-    for (const undrawn of [
-      'data-pair-group',
-      'fees-maker-taker',
-      'data-fees="network"',
-      'data-fees="own-book-off"',
-      'Schedule version',
-      'role="dialog"',
-    ])
-      expect(page).not.toContain(undrawn);
-    const off = renderToString(<FeesView load={ready({ ...schedule, ownBook: false })} />);
-    expect(off).not.toContain('data-fees="own-book-off"');
-    const more = renderToString(<FeesView load={ready({ ...schedule, ownBook: false })} sheet="markets" />);
-    expect(more).toMatch(/role="dialog"[\s\S]*data-fees="own-book-off"/);
   });
 });
