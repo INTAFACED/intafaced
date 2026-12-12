@@ -94,6 +94,9 @@ test('the parallel plan and the decision from every candidate', () => {
   eq(decideCulprit([c[0]], res('P')).culprit, null, 'a lone candidate that passes is not');
 });
 
+// Catches: a confirm run that carries several break issues' steps writing one result for all of them again, so a step that
+// passed alone is told "still fail" on its issue (#15216, run 48904188543). Types and lint can't see which steps a
+// report holds, and probeVerdict's tests only check the one verdict for the whole run.
 test("a confirm run of several steps names each one still red, not the run's result (failingStepsOf)", () => {
   const report = {
     suites: [
