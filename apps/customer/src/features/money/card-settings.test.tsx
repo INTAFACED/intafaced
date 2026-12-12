@@ -79,20 +79,7 @@ describe('changing the limits on a card', () => {
     expect(per.validate?.('12.5')).toBeNull();
     expect(spec.fields!.find((field) => field.name === 'dailyLimit')!.validate?.('-1')).toBe('Enter an exact amount greater than zero.');
   });
-  it('builds the same request for the same change, with the request id as the command id', () => {
-    const first = spec.input(values, requestId);
-    const again = spec.input(values, requestId);
-    expect(again).toEqual(first);
-    expect(first).toEqual({
-      cardId: id,
-      commandId: requestId,
-      perAuthorizationLimit: '300',
-      dailyLimit: '900',
-      monthlyLimit: null,
-      cashLimit: '200',
-    });
-  });
-  it('sends one POST with the exact caps, and accepts only the reply that matches them', async () => {
+  it('sends one POST with the exact caps and the request id as the command id, and accepts only the reply that matches them', async () => {
     const bodies: unknown[] = [];
     const fetcher: typeof fetch = async (url, init) => {
       expect(String(url)).toBe('/api/bank/trpc/cards.setLimits');
@@ -102,6 +89,14 @@ describe('changing the limits on a card', () => {
     const done = await sendReviewed(spec, values, requestId, fetcher);
     expect(done.outcome.ok).toBe(true);
     expect(bodies).toEqual([done.input]);
+    expect(done.input).toEqual({
+      cardId: id,
+      commandId: requestId,
+      perAuthorizationLimit: '300',
+      dailyLimit: '900',
+      monthlyLimit: null,
+      cashLimit: '200',
+    });
     const wrong = await sendReviewed(spec, values, requestId, async () => wire({ ...saved, dailyLimit: '901' }));
     expect(wrong.outcome).toMatchObject({ ok: false, reason: 'uncertain' });
   });

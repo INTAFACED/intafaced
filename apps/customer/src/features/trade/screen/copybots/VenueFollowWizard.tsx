@@ -248,7 +248,7 @@ export function VenueFollowWizard({
     }
   };
 
-  const approved = async (stepUpApprovalId: string | null) => {
+  const approved = async (stepUpApprovalId: string) => {
     if (busy) return;
     setAsking(false);
     setBusy(true);
@@ -413,6 +413,7 @@ export function VenueFollowWizard({
           </section>
           {asking ? (
             <StepUpConfirm
+              needsFactor
               request={() => createStepUp(ask())}
               words={{
                 why: t('Confirm it’s you to open the agent account for this follow and move {amount} {asset} into it.', {
@@ -422,8 +423,9 @@ export function VenueFollowWizard({
                 code: t('Authenticator code'),
                 codeHint: t('The 6-digit code from your authenticator app'),
                 codeShort: t('Enter the 6-digit code'),
-                noFactor: t('You have no authenticator app or passkey. The request is sent without one, and the service decides.'),
-                sendWithout: t('Continue'),
+                noFactor: t(
+                  'Opening an agent account needs a second factor and you have none. A passkey is your fingerprint, face, screen lock or security key. Add one here and this goes on.',
+                ),
               }}
               disabled={busy}
               onApproved={(id) => void approved(id)}
