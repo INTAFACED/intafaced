@@ -20,6 +20,8 @@ vi.mock('./deps', async (original) => ({
   useActivity: () => ({ status: 'loading' }),
   useSparklines: () => ({ status: 'empty' }),
   useVenueSparklines: () => ({ status: 'empty' }),
+  useFavorites: () => ({ favorites: [] }),
+  useMovers: () => ({ status: 'empty' }),
 }));
 vi.mock('./HomeStanding', () => ({
   useLaunchVenue: () => null,
@@ -30,17 +32,20 @@ vi.mock('./HomeStanding', () => ({
   StandingFigure: () => null,
 }));
 vi.mock('./NextStep', () => ({ NextStep: () => null, NextSteps: () => null }));
-vi.mock('./BackupReminder', () => ({ useBackupReminder: () => ({ state: 'none', wallet: false, seen: () => undefined }) }));
+vi.mock('./BackupReminder', () => ({
+  BackupReminder: () => null,
+  useBackupReminder: () => ({ state: 'none', wallet: false, seen: () => undefined }),
+}));
 vi.mock('./HomeRail', () => ({ AgentSection: () => null, LevelsSection: () => null, OpenPositions: () => null }));
 vi.mock('./ValueChart', () => ({ ValueChart: () => null, ValueRanges: () => null, useValueRange: () => ['1D', () => undefined] }));
-vi.mock('./WorkList', () => ({ WorkListView: () => null, useNeedsYou: () => [null, () => undefined] }));
+vi.mock('./WorkList', () => ({ WorkList: () => null, WorkListView: () => null, useNeedsYou: () => [null, () => undefined] }));
 vi.mock('./work-list-data', () => ({ useWorkList: () => ({ list: { state: 'loading' }, retry: () => undefined }) }));
-vi.mock('./GetStarted', () => ({ GetStarted: () => null }));
+vi.mock('./GetStarted', () => ({ GetStarted: () => null, NextStepHead: () => null }));
 vi.mock('./recent-activity-limit', () => ({ useRecentActivityLimit: () => ({ state: 'unset' }) }));
 vi.mock('./started-data', () => ({ useStartedTile: () => ({ show: false, steps: [], hide: () => undefined }) }));
 vi.mock('./CustomiseHome', () => ({ CustomiseHome: () => null }));
 vi.mock('./Notices', () => ({ HomeNotices: () => null }));
-vi.mock('./HomeInbox', () => ({ useLatestNotice: () => ({ reading: false, latest: null }) }));
+vi.mock('./HomeInbox', () => ({ HomeInbox: () => null, useLatestNotice: () => ({ reading: false, latest: null }) }));
 vi.mock('./tiles-data', () => ({ useHomeLayout: () => ({ layout: null }) }));
 
 import Home from './index';
