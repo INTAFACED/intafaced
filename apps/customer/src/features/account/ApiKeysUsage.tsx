@@ -1,6 +1,6 @@
 import { useMemo } from 'react';
 import { accountUsageOutputSchema, type AccountUsageOutput } from '@intafaced/contracts/api-rate-limits';
-import { Figures, Icon, Note, Panel, PLine, Skel } from '@intafaced/ui/app';
+import { Figures, Icon, Key, Note, Panel, PLine, Skel } from '@intafaced/ui/app';
 import { dateTimeFormatter } from '@intafaced/i18n/display';
 import { num } from '../../data/figures';
 import type { ApiClient, ApiResult } from '../../shared/api';
@@ -28,10 +28,10 @@ export function ApiKeysUsage() {
       headingId="api-keys-usage"
       testId="api-keys__usage"
       action={
-        <button type="button" className="app-link" onClick={reload}>
+        <Key variant="quiet" onClick={reload}>
           <Icon name="refresh" small />
           {t('usageRefresh')}
-        </button>
+        </Key>
       }
     >
       {resource.status === 'loading' && <Skel rows={1} label={t('usageLoading')} />}
