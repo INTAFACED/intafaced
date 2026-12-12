@@ -16,6 +16,7 @@
         .lt-tab,
         .has-dot,
         .lt-row-link,
+        [role='switch']:empty,
         #tv-attr-logo,
         :is([role='menu'], [role='listbox'], [role='dialog']:not(.lo-ticket), dialog, .lo-panel:not(.lo-ticket), .lo-root, .pdc-book) *
       )
@@ -24,6 +25,13 @@
     position: absolute;
     inset-block: min(0rem, calc((100% - var(--pd-touch)) / 2));
     inset-inline: min(0rem, calc((100% - var(--pd-touch)) / 2));
+  }
+  /* A switch draws its knob where the other keys take their press, so the kit's switch takes it on its track (issue 15362). */
+  .pd-room {
+    --switch-press: var(--pd-touch);
+  }
+  .pd-room :is([role='dialog']:not(.lo-ticket), dialog) {
+    --switch-press: 0px;
   }
   /* Its box is placed on the key: the chart's marks and the price's bell are already placed, every other key is here. */
   :where(.pd-room :is(button, a, [role='tab'], [role='radio']):not(.lt-row-link, .pdc-book *)) {
