@@ -1056,7 +1056,13 @@ export class AuthService {
     deviceKey: string | null | undefined,
   ): Promise<{ trustedDeviceId: string; deviceKey?: string }> {
     try {
-      return await this.gateDevice(userId, step.mfa, deviceKey);
+      return await gateDevice(this.deviceDeps(), {
+        userId,
+        mfa: step.mfa,
+        deviceKey,
+        label: deviceLabel(currentUserAgent()),
+        recoveryCode: step.recoveryCodesLeft !== undefined,
+      });
     } catch (err) {
       const waiting = err instanceof TrustedDeviceError ? err.details?.deviceAuthorisation : undefined;
       if (!(err instanceof TrustedDeviceError) || !waiting || step.recoveryCodesLeft === undefined) throw err;
