@@ -470,7 +470,7 @@ test(`${J} #5 in Business mode a merchant payment id finds the payment and opens
       await expect(pageRow(business, room), `${room.path} is offered in Business`).toBeVisible();
     }
     const found = await search(owner, payment.id);
-    const row = searchGroup(found, 'Payments').getByRole('option').filter({ hasText: payment.id });
+    const row = searchGroup(found, 'Your activity').getByRole('option').filter({ hasText: payment.id });
     await expect(row).toBeVisible();
     await stepPicture(owner);
     await row.click();

@@ -138,7 +138,6 @@ export function FreezeAccount() {
               codeHint: t('liftCodeHint'),
               codeShort: t('liftCodeShort'),
               noFactor: t('liftNoFactor'),
-              sendWithout: t('liftSendWithout'),
             }}
             disabled={lifting}
             onApproved={(approval) => void lift(since, approval)}

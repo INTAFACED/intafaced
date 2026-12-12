@@ -140,7 +140,9 @@ export const personRooms = areaRooms('person', personCopy, [
     title: 'Account overview',
     description: 'Your trading account’s value, holdings and programmes',
     area: 'person',
-    screen: 'account',
+    screen: 'money',
+    alias: '/money?at=trading',
+    inPlace: true,
   },
   { path: '/uc/safe', title: 'Security', description: 'Passkeys, sign-in checks and your devices', area: 'person', screen: 'account' },
   {
