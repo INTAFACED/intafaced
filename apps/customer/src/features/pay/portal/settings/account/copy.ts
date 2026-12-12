@@ -1,4 +1,4 @@
-import { defineCopy } from '../../../../../shared/i18n';
+import { defineCopy, type CopyMessage } from '../../../../../shared/i18n';
 
 const en = {
   actorYou: 'You',
@@ -259,7 +259,7 @@ const en = {
   destKind_bank: 'Bank account',
   detailHost: 'Receiver',
   detailEvent: 'Event',
-  detailAttempts: '{n} attempts',
+  detailAttempts: { one: '{count} attempt', other: '{count} attempts' },
   detailNone: 'No further details',
   detailStatusNow: 'Status now',
   payoutRequested: 'Payout requested',
@@ -342,4 +342,4 @@ const en = {
 } as const;
 
 export const accountCopy = defineCopy('pay.portal.settings.account', en);
-export const accountMessages: Record<string, string> = en;
+export const accountMessages: Record<string, CopyMessage> = en;

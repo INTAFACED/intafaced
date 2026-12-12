@@ -231,7 +231,7 @@ function ReceiverGuide({ api }: { api: Pick<SettingsBApi, 'webhookGuide'> }) {
                   label: t('guideTolerance'),
                   value: (
                     <span data-testid="webhook-guide-tolerance">
-                      {g.toleranceSeconds === null ? t('guideToleranceUnset') : t('guideToleranceBody', { n: g.toleranceSeconds })}
+                      {g.toleranceSeconds === null ? t('guideToleranceUnset') : t('guideToleranceBody', { count: g.toleranceSeconds })}
                     </span>
                   ),
                 },

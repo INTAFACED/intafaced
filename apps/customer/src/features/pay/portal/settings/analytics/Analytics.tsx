@@ -193,7 +193,7 @@ function Bars({ points, asset }: { points: readonly Point[]; asset: string }) {
       <KitBars
         label={t('chartAlt', {
           asset,
-          n: rows.length,
+          count: rows.length,
           from: first ? dayText(first.period) : '',
           to: last ? dayText(last.period) : '',
         })}

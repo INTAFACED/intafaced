@@ -18,7 +18,7 @@ const messages = {
   empty: 'No devices are signed in',
   endedOne: 'Device signed out.',
   endedNone: 'That device was already signed out.',
-  endedOthers: 'Signed out {count} other devices.',
+  endedOthers: { one: 'Signed out {count} other device.', other: 'Signed out {count} other devices.' },
   endedNoOthers: 'No other devices were signed in.',
   refresh: 'Refresh',
   showMore: 'Show more ({count} idle for over a day)',

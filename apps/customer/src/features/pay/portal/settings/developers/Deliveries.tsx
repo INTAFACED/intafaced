@@ -282,7 +282,7 @@ function PolicyNotice({ resource }: { resource: Resource<Policy> }) {
         ) : window % 86_400 === 0 ? (
           <p>{t('policyWindow', { days: window / 86_400 })}</p>
         ) : (
-          <p>{t('policyWindowSeconds', { n: window })}</p>
+          <p>{t('policyWindowSeconds', { count: window })}</p>
         )}
       </div>
     </Section>
@@ -338,10 +338,10 @@ function RecoverMissed({
             setRequestId(newRequestId());
             onDone(
               !result.recovered
-                ? t('recoverAgain', { n: result.queued })
+                ? t('recoverAgain', { count: result.queued })
                 : result.queued === 0
                   ? t('recoverNone')
-                  : t('recoverDone', { n: result.queued }),
+                  : t('recoverDone', { count: result.queued }),
             );
           }}
         />

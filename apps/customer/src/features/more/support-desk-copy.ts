@@ -153,7 +153,10 @@ export const deskCopy = defineCopy('support-desk', {
   attachTitle: 'Attach this file?',
   attachConfirm: 'Attach file',
   attachDone: 'File attached',
-  attachLimitsLine: 'Up to {count} files per request, each up to {size}. Accepted types: {types}.',
+  attachLimitsLine: {
+    one: 'Up to {count} file per request, up to {size}. Accepted types: {types}.',
+    other: 'Up to {count} files per request, each up to {size}. Accepted types: {types}.',
+  },
   attachLimitsOff: 'Attaching files is switched off. Describe what you see in your message instead.',
   attachLimitsUnread: 'We could not read the file limits just now. You can still try: our service checks every file.',
   attachFilesHeading: 'Files on this request',

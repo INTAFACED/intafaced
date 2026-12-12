@@ -168,7 +168,7 @@ function requirementText(t: CopyT, limit: { check?: string; current?: string; re
   if (!required) return null;
   switch (check) {
     case 'completed_orders':
-      return current === undefined ? null : t('failReqOrders', { required, current });
+      return current === undefined ? null : t('failReqOrders', { count: required, current });
     case 'completion_rate':
       return current === undefined ? t('failReqRateNone', { required }) : t('failReqRate', { required, current });
     case 'kyc_tier':

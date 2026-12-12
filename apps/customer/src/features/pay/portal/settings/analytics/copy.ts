@@ -1,4 +1,4 @@
-import { defineCopy } from '../../../../../shared/i18n';
+import { defineCopy, type CopyMessage } from '../../../../../shared/i18n';
 
 const en = {
   volumeTitle: 'Volume',
@@ -38,7 +38,10 @@ const en = {
   chartTitle: 'Captured {asset}',
   chartDaily: 'One bar per day. The table below has every exact amount.',
   chartWeekly: 'One bar per week. The table below has every exact amount.',
-  chartAlt: 'Bar chart of captured {asset}, {n} bars from {from} to {to}.',
+  chartAlt: {
+    one: 'Bar chart of captured {asset}, {count} bar from {from} to {to}.',
+    other: 'Bar chart of captured {asset}, {count} bars from {from} to {to}.',
+  },
   tableTitle: 'By period',
   tableBody: 'Every figure behind the chart, exactly.',
   colDay: 'Day',
@@ -86,4 +89,4 @@ const en = {
     'The fee summary for your account has not been switched on. Your settlements list already shows the fees on each settlement.',
 } as const;
 export const analyticsCopy = defineCopy('pay.portal.settings.analytics', en);
-export const analyticsMessages: Record<string, string> = en;
+export const analyticsMessages: Record<string, CopyMessage> = en;

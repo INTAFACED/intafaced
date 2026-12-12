@@ -195,7 +195,7 @@ function AddEndpoint({
           {t('capUnset')}
         </p>
       )}
-      {typeof cap === 'number' && <p className="lt-hint">{t('capShown', { n: cap })}</p>}
+      {typeof cap === 'number' && <p className="lt-hint">{t('capShown', { count: cap })}</p>}
       <div data-testid="form-stack">
         <Field
           label={t('urlLabel')}

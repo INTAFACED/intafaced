@@ -4,7 +4,7 @@ import owed from './__fixtures__/copy-owed.json';
 import { registeredCopy } from './i18n';
 
 const modules = import.meta.glob(['../**/{copy,*-copy}.ts', '!../**/*.test.*'], { eager: true });
-const OWED = new Set(owed.plural);
+const OWED = new Set<string>(owed.plural);
 
 type Catalog = { namespace: string; forLocale(locale: 'en'): { t(key: string, params?: Record<string, string | number>): string } };
 const isCatalog = (value: unknown): value is Catalog =>
@@ -17,7 +17,71 @@ for (const exported of Object.values(modules))
   for (const value of Object.values(exported as object)) if (isCatalog(value)) catalogs.set(value.namespace, value);
 
 const isCount = (name: string) => name === 'count' || name === 'n' || name.endsWith('Count');
-const NEVER_ONE = new Set(['trade.execution.Confirm ladder body']);
+// Messages never shown with a count of 1, so they need no one form (intafaced#15279).
+const NEVER_ONE = new Set([
+  'trade.execution.Confirm ladder body',
+  // The caller sends 1 to a message of its own ('…One', 'oneAttempt', 'hour', 'Asset not counted') and only 2 or more here.
+  'account.notifications.attempts',
+  'account.session-limits.days',
+  'account.session-limits.hours',
+  'account.session-limits.minutes',
+  'account.session-limits.seconds',
+  'account.verificationAttempts.hoursMany',
+  'customer.bank.card-feed.recurringPayments',
+  'customer.home.Assets not counted',
+  'customer.money.screen.Assets not counted',
+  'customer.money.screen.{count} coins under $1',
+  'customer.payScreen.Changes left {n}',
+  'customer.protocol.explorer.holdingsUnpricedMany',
+  'customer.protocol.tokens.scamMany',
+  'customer.protocol.wallet.portfolio.noPriceNote_other',
+  'customer.protocol.watch.risk.reportsMany',
+  'more.academyLms.attemptsCount',
+  'more.academyLms.discussionLikes',
+  'more.academyLms.discussionReplies',
+  'more.academyLms.discussionTopicPosts',
+  'more.academyLms.gradesAverageQuiz',
+  'more.academyLms.gradesPending',
+  'more.academyLms.playbookCount',
+  'more.academyLms.workbookCount',
+  'more.agents.automation.manyRuns',
+  'notifications-centre.attempts',
+  'pay.p2p.my-ads.closeHasOpenTrades',
+  'pay.p2p.settlement.days',
+  'pay.p2p.settlement.hours',
+  'pay.portal.catalog.importCommit',
+  'pay.portal.catalog.importDone',
+  'pay.portal.catalog.importProblems',
+  'pay.portal.catalog.importReady',
+  'pay.portal.catalog.importReplayed',
+  'pay.portal.catalog.replaceUsageMany',
+  'pay.portal.payments.cyclesShown',
+  'pay.portal.payments.mandatesMany',
+  'pay.portal.payments.recentPaymentsBody',
+  'pay.portal.payments.seriesCount',
+  'pay.portal.payments.subscriptionsMany',
+  'pay.portal.settings.account.netPaymentsCount',
+  'pay.portal.settings.account.netRecentBody',
+  'pay.portal.settings.account.pendingBodyMany',
+  'pay.portal.settings.developers.protIps',
+  'pay.portal.stepup.suNoteMany',
+  'post-quantum.hours',
+  'post-quantum.minutes',
+  'quant.limits.seconds',
+  'support-desk.articleCount',
+  // Shown only with a count above 1, for the reason beside each.
+  'customer.money.railSend.bookMore', // always PAYEE_PAGE (50), RecipientBook.tsx
+  'more.academyLms.teamMessagesEarlier', // always ACADEMY_COURSE_MESSAGES_LIST_MAX (200)
+  'more.market.listing.reviewUnseen', // always PURCHASES_READ (50)
+  'quant.strategy.runsLatest', // always RUN_PAGE (20)
+  'merchant-refund.historyWindow', // only when shown.count >= HISTORY_WINDOW (200), MerchantRefund.tsx
+  'money.activity-sources.{count} fills', // only when fills.length > 1, SourceActivity.tsx
+  'more.agents.catalogue.compareCount', // only with 2 or more, AgentsCatalogue.tsx
+  'account.freeze.liftTooSoonSeconds', // self-freeze.ts: 1 second has liftTooSoonOneSecond; minutes and hours start at 2
+  'account.freeze.liftTooSoonMinutes', // self-freeze.ts: starts at 120 seconds, so 2 minutes
+  'account.freeze.liftTooSoonHours', // self-freeze.ts: starts at 7200 seconds, so 2 hours
+  'pay.p2p.depth.traderOrdersMany', // Trader.tsx and parts.tsx use it only when PluralRules picks other
+]);
 
 type CountMessage = { at: string; render(n: number): string[] };
 const countMessages: CountMessage[] = registeredCopy()

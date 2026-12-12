@@ -106,8 +106,11 @@ export const payYourselfCopy = defineCopy('home.payYourself', {
   saturday: 'Saturday',
   sunday: 'Sunday',
   fromWalletTitle: 'Add to {partner} from your wallet',
-  fromWalletNote:
-    'Send from your own wallet to your own address at {partner}. Your wallet signs and sends it; {partner} credits it after {n} confirmations. INTAFACED holds none of it.',
+  fromWalletNote: {
+    one: 'Send from your own wallet to your own address at {partner}. Your wallet signs and sends it; {partner} credits it after {count} confirmation. INTAFACED holds none of it.',
+    other:
+      'Send from your own wallet to your own address at {partner}. Your wallet signs and sends it; {partner} credits it after {count} confirmations. INTAFACED holds none of it.',
+  },
   fromWalletAddress: 'Your pay-in address',
   fromWalletCopy: 'Copy address',
   fromWalletCopied: 'Address copied.',
@@ -119,7 +122,10 @@ export const payYourselfCopy = defineCopy('home.payYourself', {
   fromWalletMinimum: 'Minimum',
   fromWalletMinimumValue: '{amount} {asset}',
   fromWalletTime: 'Time to credit',
-  fromWalletTimeValue: 'Once {n} blocks on {network} have confirmed it',
+  fromWalletTimeValue: {
+    one: 'Once {count} block on {network} has confirmed it',
+    other: 'Once {count} blocks on {network} have confirmed it',
+  },
   fromWalletWrongChain:
     'Send only {asset} on {network} to this address. Anything sent on another network, or in another token, is not credited and cannot be got back.',
   fromWalletPartnerFee: 'Partner fee',

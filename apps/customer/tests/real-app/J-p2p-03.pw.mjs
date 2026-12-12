@@ -465,7 +465,7 @@ test('J-p2p-03 #5 methods over the owner cap refuse; a taker below the requireme
   const summary = page.getByTestId('offer-summary');
   await expect(summary).toContainText(notes);
   await expect(summary).toContainText(autoReply);
-  await expect(summary).toContainText('at least 1 finished orders');
+  await expect(summary).toContainText('at least 1 finished order');
   await page.getByTestId('offer-confirm').click();
   await expect(page.getByTestId('offer-receipt')).toContainText('Listed');
   const [ad] = await adsMarked(state, reqMarker);
@@ -495,7 +495,7 @@ test('J-p2p-03 #5 methods over the owner cap refuse; a taker below the requireme
   await take.getByTestId('take-fiat-amount').fill('20');
   const failure = take.getByTestId('take-failure');
   await expect(failure).toHaveAttribute('data-kind', 'requirementNotMet');
-  await expect(failure).toContainText('This ad asks for at least 1 finished orders; you have 0. Nothing was placed.');
+  await expect(failure).toContainText('This ad asks for at least 1 finished order; you have 0. Nothing was placed.');
   await stepPicture();
   await s.mutate('offers.close', { offerId: ad.id });
 });

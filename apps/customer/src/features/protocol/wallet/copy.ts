@@ -104,8 +104,11 @@ const en = {
   sheetExact: 'Exact data',
   sheetMovesFunds: 'This can move funds from your wallet.',
   sheetContinue: 'Continue in wallet',
-  seqSends:
-    'Your wallet will ask you to send these {count} transactions, one after another. Each waits for the one before it to be mined. Once sent, they cannot be undone from here.',
+  seqSends: {
+    one: 'Your wallet will ask you to send this {count} transaction. Once sent, it cannot be undone from here.',
+    other:
+      'Your wallet will ask you to send these {count} transactions, one after another. Each waits for the one before it to be mined. Once sent, they cannot be undone from here.',
+  },
   seqSignsAndSends:
     'Your wallet will ask you to sign {signs} message(s) that move nothing on their own, then send {count} transaction(s), in this order. Each transaction waits for the one before it to be mined. Once sent, they cannot be undone from here.',
   seqReverted: 'A step failed on the network, so the steps after it were not sent.',

@@ -77,7 +77,7 @@ const en = {
   gasTracker: 'Gas tracker',
   gasBaseFee: 'Base fee in block {height}',
   gasBaseFeeNone: 'This network’s blocks carry no base fee',
-  gasUsedShare: 'Gas used across the {count} newest blocks',
+  gasUsedShare: { one: 'Gas used in the newest {count} block', other: 'Gas used across the {count} newest blocks' },
   gasUsedOf: '{used} of {limit} ({share}%)',
   gasNoBlocks: 'No blocks are listed, so there is no gas reading.',
   gwei: '{amount} gwei',
