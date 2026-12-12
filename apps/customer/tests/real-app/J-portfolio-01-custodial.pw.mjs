@@ -35,18 +35,17 @@ function amountText(decimal) {
   return `${grouped(whole)}${frac ? `.${frac}` : ''}`;
 }
 
-/** The screen's dollar text for an exact amount (fmtUsd): under 1 dollar at up to 4 places, else cents, half-up. */
+const CENT = 10n ** 16n;
+/** The screen's dollar text for an exact amount: cents, half-up, and never a zero for a figure that is not zero. */
 function usd(decimal) {
   const units = toUnits(decimal);
   const negative = units < 0n;
   const abs = negative ? -units : units;
-  const places = abs < ONE ? 4 : 2;
-  const step = 10n ** BigInt(18 - places);
-  const rounded = (abs + step / 2n) / step;
-  let frac = (rounded % 10n ** BigInt(places)).toString().padStart(places, '0');
-  if (places === 4) frac = frac.replace(/0{1,2}$/, '');
-  const whole = grouped((rounded / 10n ** BigInt(places)).toString());
-  return `${negative && rounded !== 0n ? '−' : ''}$${whole}.${frac}`;
+  const cents = (abs + CENT / 2n) / CENT;
+  const frac = (cents % 100n).toString().padStart(2, '0');
+  const whole = grouped((cents / 100n).toString());
+  const sign = negative ? '−' : '';
+  return cents === 0n && abs !== 0n ? `${sign}<$0.01` : `${sign}$${whole}.${frac}`;
 }
 
 /** A ratio in 18-place units as the screen's percent (fmtPct): half-up to `places`, signed unless asked not to. */

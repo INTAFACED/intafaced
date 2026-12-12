@@ -1,16 +1,14 @@
 import { useMemo } from 'react';
 import { Panel, Split } from '@intafaced/ui/app';
 import type { PartnerWithdrawable } from '..';
-import { displayAmount } from '../../../shared/money';
-import { fmtPct } from './deps';
 import { Shown } from './money-parts';
-import { dollars } from './StandingTotal';
 import { collateralPar, type Standing } from './standing';
 import type { VenueRead } from './standing-data';
 import type { WalletRead } from './where-it-sits';
 import { tilesOf, type LockedPart, type Tile } from './where-tiles';
 import type { whereCopy } from './where-it-sits-copy';
 import type { DepositsRead } from './WhereSide';
+import { num } from '../../../data';
 
 type T = ReturnType<typeof whereCopy.useCopy>['t'];
 type Polled<D> = { data: D | null; failure: { message?: string } | null };
@@ -92,14 +90,14 @@ export function WhereTiles({
     locked:
       tiles.lockedParts.length > 0
         ? `${joined(
-            tiles.lockedParts.map((p) => t(LOCKED_WORD[p.kind], { amount: displayAmount(p.amount), asset: shownAsset(p.asset) })),
+            tiles.lockedParts.map((p) => t(LOCKED_WORD[p.kind], { amount: num.coin(p.amount), asset: shownAsset(p.asset) })),
             t,
           )}.`
         : t('Tile locked none'),
     moving: tiles.moving.any
       ? t('Tile moving sentence', {
           amounts: joined(
-            moving.map((d) => `${displayAmount(d.amount)} ${d.asset}`),
+            moving.map((d) => `${num.coin(d.amount)} ${d.asset}`),
             t,
           ),
         })
@@ -108,9 +106,7 @@ export function WhereTiles({
   const shares = tiles.shares
     ? (['withdrawable', 'locked', 'moving'] as const).flatMap((key) => {
         const share = tiles.shares?.[key] ?? null;
-        return share === null
-          ? []
-          : [{ id: key, name: t(TILE_TITLE[key]), share: Number(share), shareText: fmtPct(share, { signed: false }) }];
+        return share === null ? [] : [{ id: key, name: t(TILE_TITLE[key]), share: Number(share), shareText: num.share(share) }];
       })
     : [];
   return (
@@ -160,7 +156,7 @@ function TileFace({
             <dd className="app-pline">{t('Tile no price')}</dd>
           ) : (
             <dd className="app-num app-mask">
-              <Shown text={hidden ? null : dollars(tile.valueUsd)} hidden={hidden} />
+              <Shown text={hidden ? null : num.money(tile.valueUsd)} hidden={hidden} />
             </dd>
           )}
           <dd className="app-pline">

@@ -1,5 +1,5 @@
 import { useId, useRef, type ReactNode } from 'react';
-import { ChipGroup, Coin, Fail, Icon, Key, Note, Row, Seg, Skel, TextField, type IconName } from '@intafaced/ui/app';
+import { ChipGroup, Fail, Icon, Key, Note, Row, Seg, Skel, TextField, type IconName } from '@intafaced/ui/app';
 import { navigate } from '../../../app/location';
 import { isHiddenPath } from '../../../app/feature-registry';
 import { useModalDialog } from '../../../shared/modal-dialog';
@@ -19,10 +19,6 @@ export function DrawnIcon({ name }: { name: keyof typeof DRAWN }) {
       <path d={DRAWN[name]} />
     </svg>
   );
-}
-
-export function CoinMark({ asset }: { asset: string }) {
-  return <Coin>{asset.slice(0, 1)}</Coin>;
 }
 
 export function SheetFrame({

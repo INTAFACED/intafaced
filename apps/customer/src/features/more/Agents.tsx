@@ -8,7 +8,8 @@ import { useRef, useState } from 'react';
 import { z } from 'zod';
 import { useApi, useSession } from '../session';
 import { useResource, type Resource } from '../../shared/resource';
-import { displayAmount, parseAmount } from '../../shared/money';
+import { num } from '../../data/figures';
+import { parseAmount } from '../../shared/money';
 import type { ApiResult } from '../../shared/api';
 import { Button, Field, Select, TextArea, Text as KitText } from '@intafaced/ui/lit';
 import { ChipGroup } from '@intafaced/ui/app';
@@ -328,7 +329,7 @@ export function AgentsSections({ paper = false, tab, onTab: setTab }: { paper?: 
       title: () => agentsCatalogueCopy.t('ceilingTitle'),
       confirm: () =>
         cap
-          ? agentsCatalogueCopy.t('runUpTo', { amount: displayAmount(cap), asset: selectedRoute.assetId })
+          ? agentsCatalogueCopy.t('runUpTo', { amount: num.asSent(cap), asset: selectedRoute.assetId })
           : copyText('agents.run.engine.request'),
       success: () => copyText('agents.engine.response.received'),
       content: () => (
@@ -558,7 +559,7 @@ export function AgentsSections({ paper = false, tab, onTab: setTab }: { paper?: 
                                 className="lt-num lt-wrap"
                                 lang={preferences.hideBalances ? sessionCopy.forLocale(preferences.language).languageFor('hidden') : 'zxx'}
                               >
-                                {preferences.hideBalances ? sessionCopy.t('hidden') : `${displayAmount(usage.pending)} ${usage.assetId}`}
+                                {preferences.hideBalances ? sessionCopy.t('hidden') : `${num.asSent(usage.pending)} ${usage.assetId}`}
                               </span>,
                             ],
                             [
@@ -567,9 +568,7 @@ export function AgentsSections({ paper = false, tab, onTab: setTab }: { paper?: 
                                 className="lt-num lt-wrap"
                                 lang={preferences.hideBalances ? sessionCopy.forLocale(preferences.language).languageFor('hidden') : 'zxx'}
                               >
-                                {preferences.hideBalances
-                                  ? sessionCopy.t('hidden')
-                                  : `${displayAmount(usage.sessionTotal)} ${usage.assetId}`}
+                                {preferences.hideBalances ? sessionCopy.t('hidden') : `${num.asSent(usage.sessionTotal)} ${usage.assetId}`}
                               </span>,
                             ],
                           ]}
@@ -643,7 +642,7 @@ export function AgentsSections({ paper = false, tab, onTab: setTab }: { paper?: 
                             [
                               copyText('agents.spend.cap'),
                               cap && selectedRoute
-                                ? copyText('agents.per.session', { amount: displayAmount(cap), asset: selectedRoute.assetId })
+                                ? copyText('agents.per.session', { amount: num.asSent(cap), asset: selectedRoute.assetId })
                                 : copyText('agents.a.spend.cap.or.its.fee.asset'),
                             ],
                           ]}
@@ -791,12 +790,12 @@ export function AgentsSections({ paper = false, tab, onTab: setTab }: { paper?: 
                           <td>
                             {r.inputPerMillion === null
                               ? agentsCatalogueCopy.t('rateBlank')
-                              : `${displayAmount(r.inputPerMillion)} ${r.assetId}`}
+                              : `${num.asSent(r.inputPerMillion)} ${r.assetId}`}
                           </td>
                           <td>
                             {r.outputPerMillion === null
                               ? agentsCatalogueCopy.t('rateBlank')
-                              : `${displayAmount(r.outputPerMillion)} ${r.assetId}`}
+                              : `${num.asSent(r.outputPerMillion)} ${r.assetId}`}
                           </td>
                         </tr>
                       ))}
@@ -1178,7 +1177,7 @@ function SessionHistory({ rows }: { rows: AgentAction[] }) {
             <div>
               <dt>{copyText('agents.cost')}</dt>
               <dd lang={preferences.hideBalances ? sessionCopy.forLocale(preferences.language).languageFor('hidden') : 'zxx'}>
-                {preferences.hideBalances ? sessionCopy.t('hidden') : displayAmount(row.cost)}
+                {preferences.hideBalances ? sessionCopy.t('hidden') : num.asSent(row.cost)}
               </dd>
             </div>
           </dl>
@@ -1208,14 +1207,14 @@ function CostEstimate({
         {t('estimateTitle')}
       </KitText>
       <p data-testid="worst-case">
-        {cap && assetId && parseAmount(cap) > 0n ? t('worstCase', { amount: displayAmount(cap), asset: assetId }) : t('worstCaseNoCap')}
+        {cap && assetId && parseAmount(cap) > 0n ? t('worstCase', { amount: num.asSent(cap), asset: assetId }) : t('worstCaseNoCap')}
       </p>
       <p className="lt-muted">{t('worstCaseBasis')}</p>
       <p>
         {history === undefined
           ? t('historyUnloaded')
           : history.range
-            ? t('historyRange', { low: displayAmount(history.range.low), high: displayAmount(history.range.high) })
+            ? t('historyRange', { low: num.asSent(history.range.low), high: num.asSent(history.range.high) })
             : history.whole
               ? t('historyNone')
               : t('historyNotLoaded')}
@@ -1276,7 +1275,7 @@ function Runs({ rows, onSendAgain }: { rows: RunRow[]; onSendAgain: (row: RunRow
                 : '—'
               : preferences.hideBalances
                 ? '••••'
-                : `${displayAmount(row.cost)} ${row.assetId}`}
+                : `${num.asSent(row.cost)} ${row.assetId}`}
           </td>
         </tr>
       ))}
@@ -1305,7 +1304,7 @@ function SessionWindows({
             <td lang="zxx">{window.windowId}</td>
             <td>{t(`window_${window.state}`)}</td>
             <td data-testid="window-cost">
-              {window.amount === null ? '—' : preferences.hideBalances ? '••••' : `${displayAmount(window.amount)} ${detail.assetId}`}
+              {window.amount === null ? '—' : preferences.hideBalances ? '••••' : `${num.asSent(window.amount)} ${detail.assetId}`}
             </td>
             <td data-testid="charge-key" lang="zxx">
               {window.chargeKey ?? '—'}

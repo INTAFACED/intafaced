@@ -1,6 +1,6 @@
 import { useMemo, useState, type ReactNode } from 'react';
-import { Door, Icon, Key, Panel, PanelLink, PLine, Row, Rows, SheetFootEnd, StatusWord, Table, Tag, What } from '@intafaced/ui/app';
-import { displayAmount, formatAmount, parseAmount } from '../../../../shared/money';
+import { Door, Icon, Key, Panel, PanelLink, PLine, Row, Rows, SheetFootEnd, StatusWord, Table, Tag, What, Coin } from '@intafaced/ui/app';
+import { formatAmount, parseAmount } from '../../../../shared/money';
 import { usePreferences } from '../../../../shared/preferences';
 import { stamp } from '../../../../shared/time';
 import { usePolled } from '../../../protocol';
@@ -21,7 +21,6 @@ import { typedDecimal } from '../kit-parts';
 import {
   AmountEntry,
   AmountPad,
-  CoinMark,
   DrawnIcon,
   PickRow,
   QuickKeys,
@@ -41,6 +40,7 @@ import { useConvertApi, useVenueConversion, type VenueConversion } from '../conv
 import { AssetPicker } from './AssetPicker';
 import { ACTIVITY_HREF } from './BuyCard';
 import { buyCopy } from './copy';
+import { num, marketName } from '../../../../data';
 
 type Side = 'buy' | 'sell';
 const PAY = 'USDC';
@@ -268,9 +268,9 @@ function VenueSheet({
   const empty = free !== null && parseAmount(free) === 0n;
   const ready = typed !== null && typed > 0n && !short && !tooSmall && !paused;
   const hint = short
-    ? t('Not enough {asset}. You have {value} available.', { asset: spend, value: displayAmount(free) })
+    ? t('Not enough {asset}. You have {value} available.', { asset: spend, value: num.coin(free) })
     : tooSmall
-      ? vt('Too small', { min: displayAmount(min), asset: PAY })
+      ? vt('Too small', { min: num.exact(min), asset: PAY })
       : null;
   const quick = (fraction: 1n | 2n) => {
     if (free === null) return;
@@ -307,9 +307,7 @@ function VenueSheet({
           hint={hint ?? undefined}
           hintRole={hint ? 'alert' : undefined}
           note={
-            <span data-testid="available">
-              {vt('Available on venue', { value: free === null ? '—' : displayAmount(free), asset: spend })}
-            </span>
+            <span data-testid="available">{vt('Available on venue', { value: free === null ? '—' : num.coin(free), asset: spend })}</span>
           }
         />
         <QuickKeys
@@ -327,7 +325,7 @@ function VenueSheet({
               <PickRow
                 testId="buy-row"
                 nameTestId="coin-row"
-                lead={<CoinMark asset={pair.base} />}
+                lead={<Coin asset={pair.base} />}
                 sub={buying ? t('Coin row buy') : t('Coin row sell')}
                 name={pair.base}
                 end={<CoinPrice symbol={pair.symbol} quote={pair.quote} />}
@@ -340,7 +338,7 @@ function VenueSheet({
                 lead={<Icon name="money" />}
                 sub={buying ? t('Pay with') : t('Receive in')}
                 name={t('{asset} balance', { asset: PAY })}
-                value={freeOf(balances, PAY) === null ? '—' : displayAmount(freeOf(balances, PAY))}
+                value={freeOf(balances, PAY) === null ? '—' : num.coin(freeOf(balances, PAY))}
                 note={t('Available word')}
               />
             </li>
@@ -392,7 +390,7 @@ function VenueSheet({
           what={
             <What
               label={buying ? t('All-in cost') : t('You sell')}
-              value={typed !== null && typed > 0n ? `${displayAmount(amount)} ${spend}` : '—'}
+              value={typed !== null && typed > 0n ? `${num.exact(amount)} ${spend}` : '—'}
             />
           }
         >
@@ -417,7 +415,7 @@ function VenueSheet({
           title={t('Choose a coin')}
           searchLabel={t('Search coins')}
           noMatch={(query) => t('No coin matches', { query })}
-          items={pairs.map((p) => ({ asset: p.base, name: null, note: p.symbol }))}
+          items={pairs.map((p) => ({ asset: p.base, name: null, note: marketName(p.symbol) }))}
           selected={pair.base}
           onPick={(next) => {
             setBase(next);
@@ -445,7 +443,7 @@ function CoinPrice({ symbol, quote }: { symbol: string; quote: string }) {
   return (
     <>
       <span className="app-row__value app-num" data-testid="price">
-        {ask === null ? '—' : displayAmount(ask)}
+        {ask === null ? '—' : num.price(ask)}
       </span>
       <span className="app-row__note">{ask === null ? t('Price unknown') : t('Per coin in', { quote })}</span>
     </>
@@ -476,10 +474,10 @@ function VenueReview({
   };
   const get = q.fill.known
     ? buying
-      ? `${displayAmount(q.fill.amount)} ${q.to}`
+      ? `${num.exact(q.fill.amount)} ${q.to}`
       : q.fill.averagePrice === null
         ? t('Not known')
-        : `${displayAmount(formatAmount((parseAmount(q.fill.amount) * parseAmount(q.fill.averagePrice)) / 10n ** 18n))} ${q.to}`
+        : `${num.exact(formatAmount((parseAmount(q.fill.amount) * parseAmount(q.fill.averagePrice)) / 10n ** 18n))} ${q.to}`
     : t('Not known');
   return (
     <SheetDialog
@@ -511,17 +509,17 @@ function VenueReview({
         <SheetLines
           lines={[
             buying
-              ? { label: t('You pay about'), value: `${displayAmount(q.spend)} ${q.from}`, testId: 'review-pay', line: 'spend' }
-              : { label: t('You sell'), value: `${displayAmount(q.size)} ${q.from}`, testId: 'review-pay', line: 'spend' },
+              ? { label: t('You pay about'), value: `${num.exact(q.spend)} ${q.from}`, testId: 'review-pay', line: 'spend' }
+              : { label: t('You sell'), value: `${num.exact(q.size)} ${q.from}`, testId: 'review-pay', line: 'spend' },
             { label: t('You get about'), value: get, testId: 'review-get', total: true, line: 'get-about' },
             {
               label: t('Price'),
-              value: t('Price per coin', { price: `${displayAmount(q.bestPrice.price)} ${PAY}`, coin }),
+              value: t('Price per coin', { price: `${num.exactPrice(q.bestPrice.price)} ${PAY}`, coin }),
               line: 'best-price',
             },
             {
               label: t('Fee'),
-              value: q.venueFee.known ? `${displayAmount(q.venueFee.amount)} ${q.venueFee.asset}` : t('Not known'),
+              value: q.venueFee.known ? `${num.exact(q.venueFee.amount)} ${q.venueFee.asset}` : t('Not known'),
               line: 'venue-fee',
             },
             {
@@ -529,14 +527,14 @@ function VenueReview({
               value:
                 q.builderFee.kind === 'none'
                   ? t('Ours none on a buy')
-                  : `${q.builderFee.amount.known ? displayAmount(q.builderFee.amount.value) : t('Not known')} ${PAY}`,
+                  : `${q.builderFee.amount.known ? num.exact(q.builderFee.amount.value) : t('Not known')} ${PAY}`,
               line: 'builder-fee',
             },
             {
               label: t('Price protection'),
               value: buying
-                ? t('Protection buy', { price: `${displayAmount(q.limitPrice)} ${PAY}` })
-                : t('Protection sell', { price: `${displayAmount(q.limitPrice)} ${PAY}` }),
+                ? t('Protection buy', { price: `${num.exactPrice(q.limitPrice)} ${PAY}` })
+                : t('Protection sell', { price: `${num.exactPrice(q.limitPrice)} ${PAY}` }),
               testId: 'review-protection',
               line: 'slippage',
             },
@@ -633,8 +631,8 @@ function VenueReceipt({
               : none
                 ? t('Not filled title')
                 : side === 'buy'
-                  ? t('You bought {amount} {coin}', { amount: displayAmount(got!.amount), coin })
-                  : t('You sold {amount} {coin}', { amount: displayAmount(got!.amount), coin })}
+                  ? t('You bought {amount} {coin}', { amount: num.exact(got!.amount), coin })
+                  : t('You sold {amount} {coin}', { amount: num.exact(got!.amount), coin })}
           </h3>
           {none ? <p className="app-label app-t2">{t('Not filled body')}</p> : null}
         </div>
@@ -642,16 +640,16 @@ function VenueReceipt({
           <div className="app-box" data-testid="cvt-receipt" data-state={c.state} data-client-id={c.venueClientOrderId ?? ''}>
             <SheetLines
               lines={[
-                { label: t('Paid'), value: `${displayAmount(c.paid.amount)} ${c.paid.asset}`, testId: 'receipt-cost', line: 'paid' },
-                { label: t('Received'), value: `${displayAmount(c.received.amount)} ${c.received.asset}`, line: 'received' },
+                { label: t('Paid'), value: `${num.exact(c.paid.amount)} ${c.paid.asset}`, testId: 'receipt-cost', line: 'paid' },
+                { label: t('Received'), value: `${num.exact(c.received.amount)} ${c.received.asset}`, line: 'received' },
                 {
                   label: t('Fee'),
-                  value: c.venueFee ? `${displayAmount(c.venueFee.amount)} ${c.venueFee.asset}` : t('Not known'),
+                  value: c.venueFee ? `${num.exact(c.venueFee.amount)} ${c.venueFee.asset}` : t('Not known'),
                   testId: 'receipt-fee',
                   line: 'venue-fee',
                 },
                 c.builderFee
-                  ? { label: t('Our fee'), value: `${displayAmount(c.builderFee.amount)} ${c.builderFee.asset}`, line: 'builder-fee' }
+                  ? { label: t('Our fee'), value: `${num.exact(c.builderFee.amount)} ${c.builderFee.asset}`, line: 'builder-fee' }
                   : null,
                 { label: vt('Venue order'), value: <span className="app-mono">{c.venueClientOrderId ?? '—'}</span>, line: 'client-id' },
                 { label: t('Time'), value: c.filledAt ? time(c.filledAt) : '—', line: 'time' },
@@ -720,10 +718,10 @@ function VenueLists({ owner, status, pairs }: { owner: string; status: VenueUp; 
               rows={mine.map((o) => ({
                 id: o.venueClientOrderId ?? o.venueOrderId ?? `${o.symbol}:${o.price}`,
                 cells: {
-                  market: o.symbol,
+                  market: marketName(o.symbol),
                   side: o.side === 'buy' ? t('Buy') : t('Sell'),
-                  amount: `${displayAmount(o.amount)} @ ${displayAmount(o.price)}`,
-                  filled: displayAmount(o.filled),
+                  amount: `${num.exact(o.amount)} @ ${num.exactPrice(o.price)}`,
+                  filled: num.exact(o.filled),
                   status: <StatusWord tone="live">{t('Status open')}</StatusWord>,
                 },
               }))}
@@ -747,10 +745,10 @@ function VenueLists({ owner, status, pairs }: { owner: string; status: VenueUp; 
           <SheetLines
             marks={{ 'data-testid': 'buy-venue-account' }}
             lines={[
-              { label: t('Available to trade'), value: displayAmount(usdc?.free ?? '0'), line: 'free' },
+              { label: t('Available to trade'), value: num.coin(usdc?.free ?? '0'), line: 'free' },
               {
                 label: t('Set aside for open orders'),
-                value: displayAmount(usdc?.lockedBy?.inOrders ?? usdc?.locked ?? '0'),
+                value: num.coin(usdc?.lockedBy?.inOrders ?? usdc?.locked ?? '0'),
                 line: 'locked',
               },
             ]}
@@ -773,9 +771,9 @@ function VenueLists({ owner, status, pairs }: { owner: string; status: VenueUp; 
                 <li key={c.actionKey} data-testid="cvt-recent-row" data-state={c.state}>
                   <Row
                     lead={<DrawnIcon name="flip" />}
-                    name={t('You paid {amount}', { amount: `${displayAmount(c.paid.amount)} ${c.paid.asset}` })}
+                    name={t('You paid {amount}', { amount: `${num.exact(c.paid.amount)} ${c.paid.asset}` })}
                     sub={time(c.filledAt ?? c.acceptedAt)}
-                    value={`${displayAmount(c.received.amount)} ${c.received.asset}`}
+                    value={`${num.exact(c.received.amount)} ${c.received.asset}`}
                     note={vt(`state_${c.state}` as 'state_filled')}
                   />
                 </li>
@@ -793,8 +791,8 @@ function VenueLists({ owner, status, pairs }: { owner: string; status: VenueUp; 
               <li key={c.actionKey}>
                 <Row
                   lead={<Icon name="clock" />}
-                  name={t('Convert {amount} to {to}', { amount: `${displayAmount(c.paid.amount)} ${c.paid.asset}`, to: c.to })}
-                  sub={t('When the price reaches {price}', { price: displayAmount(c.limitPrice) })}
+                  name={t('Convert {amount} to {to}', { amount: `${num.exact(c.paid.amount)} ${c.paid.asset}`, to: c.to })}
+                  sub={t('When the price reaches {price}', { price: num.exactPrice(c.limitPrice) })}
                 />
               </li>
             ))}

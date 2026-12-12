@@ -11,10 +11,10 @@ import { Failure, Loading } from '../volt/parts';
 import { useApi } from '../../session';
 import { createProtocolApi } from '../api';
 import { portfolioCopy, type PortfolioTranslate } from './portfolio-copy';
-import { tokenAmount, usdDisplay } from './portfolio-format';
 import { usePolled } from './use-polled';
 import { conventionPath } from './portfolio-paths';
 import { useWalletAddress } from './use-wallet-address';
+import { num, marketName } from '../../../data';
 
 const READ_EVERY_MS = 3_000;
 
@@ -133,7 +133,7 @@ function Totals({ data, t }: { data: ProtocolPortfolio; t: PortfolioTranslate })
     <>
       <Figures
         items={[
-          { label: t('totalLabel'), value: <span data-testid="portfolio-total">{usdDisplay(data.totalUsd)}</span> },
+          { label: t('totalLabel'), value: <span data-testid="portfolio-total">{num.money(data.totalUsd)}</span> },
           {
             label: t('asOf', { block: data.blockNumber }),
             value: <time dateTime={data.asOf}>{localeDateTime(new Date(data.asOf))}</time>,
@@ -174,12 +174,12 @@ function Holdings({ data, t }: { data: ProtocolPortfolio; t: PortfolioTranslate 
                   <a className="app-link" href={holdingPath(row.token)}>
                     {row.name}
                   </a>{' '}
-                  <span className="app-t2">{row.symbol}</span>
+                  <span className="app-t2">{marketName(row.symbol)}</span>
                 </TableMark>
               ),
-              balance: <span className="app-num">{tokenAmount(row.balance, row.decimals)}</span>,
-              price: <span className="app-num">{row.usd === null ? t(`noPrice_${row.reason ?? 'no_route'}`) : usdDisplay(row.usd)}</span>,
-              value: <span className="app-num">{row.valueUsd === null ? '—' : usdDisplay(row.valueUsd)}</span>,
+              balance: <span className="app-num">{num.units(row.balance, row.decimals)}</span>,
+              price: <span className="app-num">{row.usd === null ? t(`noPrice_${row.reason ?? 'no_route'}`) : num.priceUsd(row.usd)}</span>,
+              value: <span className="app-num">{row.valueUsd === null ? '—' : num.money(row.valueUsd)}</span>,
             },
           }))}
         />
@@ -196,7 +196,7 @@ function ProfitAndLoss({ data, t }: { data: ProtocolPortfolio; t: PortfolioTrans
       ) : (
         <Figures
           items={[
-            { label: t('pnlLabel'), value: <span data-testid="pnl">{usdDisplay(data.pnl.usd)}</span> },
+            { label: t('pnlLabel'), value: <span data-testid="pnl">{num.moneyChange(data.pnl.usd)}</span> },
             {
               label: t('drawdownLabel'),
               value: (
@@ -205,9 +205,9 @@ function ProfitAndLoss({ data, t }: { data: ProtocolPortfolio; t: PortfolioTrans
                     ? t('drawdownNone')
                     : t('drawdownText', {
                         pct: data.drawdown.pct,
-                        peak: usdDisplay(data.drawdown.peakUsd),
+                        peak: num.money(data.drawdown.peakUsd),
                         peakBlock: data.drawdown.peakBlock,
-                        trough: usdDisplay(data.drawdown.troughUsd),
+                        trough: num.money(data.drawdown.troughUsd),
                         troughBlock: data.drawdown.troughBlock,
                       })}
                 </span>
@@ -219,8 +219,8 @@ function ProfitAndLoss({ data, t }: { data: ProtocolPortfolio; t: PortfolioTrans
       {data.pnl && (
         <p className="app-pline" data-testid="pnl-excludes">
           {t('pnlExcludes', {
-            deposits: usdDisplay(data.pnl.depositsUsd),
-            withdrawals: usdDisplay(data.pnl.withdrawalsUsd),
+            deposits: num.money(data.pnl.depositsUsd),
+            withdrawals: num.money(data.pnl.withdrawalsUsd),
             block: data.pnl.sinceBlock,
           })}
         </p>

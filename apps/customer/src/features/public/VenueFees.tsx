@@ -2,6 +2,7 @@ import { Panel, PanelLink } from '@intafaced/ui/app';
 import { bpsToPercent, rateShown, type VenueFeeRates, type VenueFeeTier, type VenueFeeTiers, type VenuePublicFees } from '../trade';
 import { venueFeesCopy } from './venue-fees-copy';
 import { FeesTestMark as TestMark } from './venue-fees-kit';
+import { marketName, sharedNames, venueNote } from '../../data';
 import { Stamp } from '../../shared/Stamp';
 
 type T = ReturnType<typeof venueFeesCopy.useCopy>['t'];
@@ -56,6 +57,16 @@ function TiersTable({ schedule, current, t }: { schedule: VenueFeeTiers; current
         ))}
       </tbody>
     </table>
+  );
+}
+
+export function MarketLabel({ symbol, all, venue }: { symbol: string; all: readonly { symbol: string }[]; venue?: string }) {
+  const note = venueNote(symbol, sharedNames(all.map((market) => market.symbol)), venue);
+  return (
+    <>
+      {marketName(symbol)}
+      {note ? <span className="app-t2"> {note.replace(' · ', '')}</span> : null}
+    </>
   );
 }
 
@@ -114,7 +125,9 @@ function StakingTable({ discount, builder, className, t }: { discount: Discount;
           const bps = (r: Rate) => (r.known ? r.value : '');
           return (
             <tr key={m.symbol} data-market={m.symbol}>
-              <th scope="row">{m.symbol}</th>
+              <th scope="row">
+                <MarketLabel symbol={m.symbol} all={discount.markets} />
+              </th>
               <td data-cell="maker-before" data-label={t('colVenueMakerBefore')} data-value={bps(m.before.makerFeeBps)}>
                 <RateCell rate={m.before.makerFeeBps} t={t} />
               </td>

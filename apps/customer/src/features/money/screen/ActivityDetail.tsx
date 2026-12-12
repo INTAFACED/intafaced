@@ -3,7 +3,7 @@ import { useWhenSet } from '../../../shared/outside';
 import type { ReactNode } from 'react';
 import { Door, Icon, Key, PFig, PLine, PageHead, Skel, Tag } from '@intafaced/ui/app';
 import { AmountText, AppFrame, StateNote } from './activity-app';
-import { coinHref, fmtAmount, navigate, refusalCopy, useActivity, type ActivityItem } from './deps';
+import { coinHref, navigate, refusalCopy, useActivity, type ActivityItem, num } from './deps';
 import { moneyCopy } from './copy';
 import { ActivityNote } from './ActivityNote';
 import { stamp } from '../../../shared/time';
@@ -147,7 +147,7 @@ export default function ActivityDetail({ rawId }: { rawId: string }) {
     const holding = group.kind === 'open' || item.kind === 'order_hold';
     const title = cancelled ? t('Order cancelled · nothing spent') : titleFor(item, copy);
     pageTitle = title;
-    const amount = fmtAmount(item.amount);
+    const amount = num.exact(item.amount);
     const bought = group.lines.find((line) => line.purchase === true)?.asset ?? null;
     const sharedOrderId = group.lines.length > 1 ? sharedOrder(group.lines) : null;
     const facts: Fact[] = [
@@ -250,7 +250,7 @@ export default function ActivityDetail({ rawId }: { rawId: string }) {
                       </td>
                       <td data-label={t('Amount')}>
                         <AmountText
-                          value={`${line.direction === 'in' ? '+' : '−'}${fmtAmount(line.amount)} ${line.asset}`}
+                          value={`${line.direction === 'in' ? '+' : '−'}${num.exact(line.amount)} ${line.asset}`}
                           hidden={hideBalances}
                           gain={line.direction === 'in'}
                         />

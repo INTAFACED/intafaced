@@ -38,9 +38,9 @@ export function CoinBar({
 
   return (
     <div className="app-c12 coin-bar" data-testid="coin-bar">
-      <Coin>{asset.slice(0, 1)}</Coin>
-      <h1 className="coin-said">{t('{name} price', { name: name ?? asset })}</h1>
+      <Coin asset={asset} />
       <div className="coin-bar__name">
+        <h1 className="coin-said">{t('{name} price', { name: name ?? asset })}</h1>
         <span data-testid="coin-name">{name ?? asset}</span>
         <span className="coin-bar__sub">
           {name ? <span data-testid="coin-bar__ticker">{asset}</span> : null}

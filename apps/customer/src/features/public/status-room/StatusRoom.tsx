@@ -3,7 +3,7 @@ import { useFocusStep } from '../../../shared/focus-step';
 import { AppScope } from '../../../shared/app-system';
 import { Column, Fail, Icon, Key, Note, Panel, PanelLink, PFoot, Row, Rows, Skel, StatusWord, ToolsPage } from '@intafaced/ui/app';
 import { useDataEnv, useSource } from '../../../data/hooks';
-import { refusalCopy, useVenueMarketStates } from '../../../data';
+import { refusalCopy, useVenueMarketStates, marketName, sharedNames, venueNote } from '../../../data';
 import type { Loadable } from '../../../data/types';
 import {
   knownMode,
@@ -107,6 +107,7 @@ export function StatusRoom({ at }: { at?: StatusRoomPart } = {}) {
 function MarketModes({ load }: { load: Loadable<MarketMode[]> }) {
   const copy = statusCopy.useCopy();
   const at = load.status === 'ready' && load.data.length > 0 ? modesAsOf(load.data) : null;
+  const shared = sharedNames(load.status === 'ready' ? load.data.map((row) => row.symbol) : []);
   return (
     <Panel title={copy.t('modesTitle')} headingId="status-modes">
       {load.status === 'loading' ? <Skel rows={3} label={copy.t('loading')} /> : null}
@@ -136,9 +137,10 @@ function MarketModes({ load }: { load: Loadable<MarketMode[]> }) {
                   <li key={row.symbol} data-testid={`status-mode-${row.symbol}`} data-state={row.state ?? 'none'}>
                     <Row
                       lead={<Icon name="trade" small />}
-                      name={row.symbol}
+                      name={marketName(row.symbol)}
                       sub={
                         <>
+                          {venueNote(row.symbol, shared)}
                           {mode
                             ? copy.t(`${mode}_effect` as CopyKey)
                             : row.state === null

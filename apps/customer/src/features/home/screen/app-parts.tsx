@@ -1,6 +1,5 @@
 import type { ReactNode } from 'react';
-import { Fail, Key, Note, grouped } from '@intafaced/ui/app';
-import { numberFormatter } from '@intafaced/i18n/display';
+import { Fail, Key, Note } from '@intafaced/ui/app';
 
 const UNKNOWN = '—';
 const HIDDEN_MASK = '••••';
@@ -63,48 +62,6 @@ export function AppState(props: AppStateProps) {
         keys={props.action ? <ActionKey action={props.action} /> : undefined}
       />
     </div>
-  );
-}
-
-function spoken(value: string, decimals: number, prefix: string): string {
-  const format = numberFormatter({ minimumFractionDigits: decimals, maximumFractionDigits: decimals }, 'en-US');
-  return `${prefix}${format.format(value as Intl.StringNumericLiteral)}`;
-}
-
-export function AppHeroFigure({
-  value,
-  decimals,
-  prefix,
-  unit,
-  hidden,
-}: {
-  value: string | null;
-  decimals: number;
-  prefix: string;
-  unit?: string;
-  hidden: boolean;
-}) {
-  const parts = value === null ? null : grouped(value, decimals);
-  return (
-    <span data-slot="hero-number" data-hidden={hidden || undefined} className="app-hero__figure" dir="ltr" data-ltr="">
-      {hidden ? (
-        <span aria-label={HIDDEN_NAME}>
-          {prefix}
-          {HIDDEN_MASK}
-        </span>
-      ) : value === null || parts === null ? (
-        <span>{UNKNOWN}</span>
-      ) : (
-        <span role="img" aria-label={spoken(value, decimals, prefix)}>
-          <span aria-hidden="true">
-            {prefix}
-            {parts.whole}
-            {parts.cents ? <span className="app-hero__cents">{parts.cents}</span> : null}
-          </span>
-        </span>
-      )}
-      {unit ? <span className="app-hero__cur"> {unit}</span> : null}
-    </span>
   );
 }
 

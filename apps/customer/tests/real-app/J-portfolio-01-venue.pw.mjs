@@ -122,15 +122,14 @@ const dollars = (v) => {
   const [whole, cents] = fixed(round(v, 2), 2).split('.');
   return `$${grouped(whole)}.${cents}`;
 };
-/** Signed dollar figure as Movers prints it (fmtUsd: under $1 up to 4 places, else cents, half up). */
+/** Signed dollar figure as Movers prints it: cents, half-up, and never a zero for a figure that is not zero. */
 function signedDollars(v) {
   const negative = v < 0n;
   const abs = negative ? -v : v;
-  const places = abs < SCALE ? 4 : 2;
-  const rounded = round(abs, places);
-  let [whole, frac] = fixed(rounded, places).split('.');
-  if (places === 4) frac = frac.replace(/0{1,2}$/, '');
-  const sign = rounded === 0n ? '' : negative ? '−' : '+';
+  const rounded = round(abs, 2);
+  const [whole, frac] = fixed(rounded, 2).split('.');
+  const sign = abs === 0n ? '' : negative ? '−' : '+';
+  if (rounded === 0n && abs !== 0n) return `${sign}<$0.01`;
   return `${sign}$${grouped(whole)}.${frac}`;
 }
 /** Signed percent as Movers prints it (fmtPct: half-up to 2 places). */

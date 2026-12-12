@@ -78,10 +78,7 @@ test('convert 10 USDT to ETH: quote, countdown, review, convert, receipt, new ba
   await expect(dialog(page)).toBeVisible();
   const quoted = [...api.world.quotes.values()].at(-1);
   const pay = await reviewRow(page, 'You pay').innerText();
-  expect(pay).toMatch(/^[\d,]+(\.\d{1,6})? USDT$/);
-  const shownPay = Number(pay.replace(/,/g, '').split(' ')[0]);
-  expect(shownPay).toBeGreaterThanOrEqual(Number(quoted.inAmount));
-  expect(shownPay - Number(quoted.inAmount)).toBeLessThan(0.000001);
+  expect(pay).toBe(`${quoted.inAmount} USDT`);
   const get = await reviewRow(page, 'You get').innerText();
   expect(get).toMatch(/^\d+(\.\d{1,4})? ETH$/);
   expect(Number(get.split(' ')[0])).toBeLessThanOrEqual(Number(quoted.outAmount));
@@ -107,7 +104,7 @@ test('convert 10 USDT to ETH: quote, countdown, review, convert, receipt, new ba
   await shot(page, 'convert-1440x900-success');
 
   await page.getByTestId('cvt-receipt').getByRole('button', { name: 'Done' }).click();
-  await expect(page.getByTestId('cvt-available')).toHaveText('Available 9,983.08942641 USDT');
+  await expect(page.getByTestId('cvt-available')).toHaveText('Available 9,983.089426 USDT');
   await shot(page, 'convert-1440x900-after-balance');
   expect(errors).toEqual([]);
   expect(api.calls.filter((call) => call.name.startsWith('/')).map((call) => call.name)).toEqual([]);

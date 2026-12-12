@@ -1,7 +1,7 @@
 import { useMemo, useRef, useState } from 'react';
-import { Door, Held, Icon, Key, Seg, SheetFootEnd, TextField, What } from '@intafaced/ui/app';
+import { Door, Held, Icon, Key, Seg, SheetFootEnd, TextField, What, Coin } from '@intafaced/ui/app';
 import type { ScreenProps } from '../../../../app/screen-types';
-import { classifyRefusal, defaultPoller, fmtAmount, fmtPrice, refusalCopy, useMarkets, useTicker, type MarketRow } from '../../../../data';
+import { classifyRefusal, defaultPoller, refusalCopy, useMarkets, useTicker, type MarketRow, num } from '../../../../data';
 import { TradingHoldReason } from '../../../account';
 import { useSession } from '../../../session';
 import { createToolApi } from '../../tool-api';
@@ -18,7 +18,6 @@ import { dec, fractionDigits, mulDown, toPlaces } from '../buy/trade-math';
 import { typedDecimal } from '../kit-parts';
 import {
   AmountEntry,
-  CoinMark,
   DrawnIcon,
   PickRow,
   QuickKeys,
@@ -36,7 +35,7 @@ import {
 import { TradePageHead } from '../sheet-page';
 import { canAccept, holdProgress, spreadPercent, validUntilClock } from './breakdown';
 import { acceptQuote, holdMs, newClientConvertId, refOf, useQuote, type AcceptRef, type Fill, type Quote } from './convert-flow';
-import { defaultPair, edgeFor, edges, fromAssets, planConvert, reviewAmount, spendCap, toAssets, type Edge } from './convert-model';
+import { defaultPair, edgeFor, edges, fromAssets, planConvert, spendCap, toAssets, type Edge } from './convert-model';
 import { convertCopy } from './copy';
 import { ConvertFaq } from './ConvertFaq';
 import { LimitConvert } from './LimitConvert';
@@ -47,32 +46,17 @@ import { useConvertPairs } from './use-pairs';
 import { VenueConvertRoom, type VenueConvertParts } from './VenueConvert';
 
 const ACTIVITY_HREF = '/money/activity?tab=all';
-const BALANCE_PLACES = 8;
-const isDollar = (asset: string) => asset === 'USDT' || asset === 'USDC' || asset === 'USD';
-
-function priceText(price: string, market: MarketRow): string {
-  const shown = fmtPrice(price, market.tickSize);
-  return isDollar(market.quote) ? `$${shown}` : `${shown} ${market.quote}`;
-}
 
 type T = ReturnType<typeof convertCopy.useCopy>['t'];
 
-function breakdownLines(
-  quote: Quote,
-  market: MarketRow,
-  placesFor: (asset: string) => number,
-  secondsLeft: number | null,
-  expired: boolean,
-  t: T,
-): Line[] {
-  const amountRow = (value: string, asset: string, side: 'pay' | 'get') =>
-    dec(value) === null ? null : `${reviewAmount(value, placesFor(asset), side)} ${asset}`;
+function breakdownLines(quote: Quote, market: MarketRow, secondsLeft: number | null, expired: boolean, t: T): Line[] {
+  const amountRow = (value: string, asset: string) => (dec(value) === null ? null : `${num.exact(value)} ${asset}`);
   const clock = validUntilClock(quote.expiresAt);
   const percent = spreadPercent(quote.convertSpreadBps);
-  const pay = amountRow(quote.inAmount, quote.inAsset, 'pay');
-  const get = amountRow(quote.outAmount, quote.outAsset, 'get');
+  const pay = amountRow(quote.inAmount, quote.inAsset);
+  const get = amountRow(quote.outAmount, quote.outAsset);
   const rate =
-    dec(quote.avgPrice) === null ? null : t('1 {base} ≈ {price}', { base: market.base, price: priceText(quote.avgPrice, market) });
+    dec(quote.avgPrice) === null ? null : t('1 {base} ≈ {price}', { base: market.base, price: num.priceIn(quote.avgPrice, market.quote) });
   const spread = percent ? t('Spread value', { bps: quote.convertSpreadBps, percent }) : null;
   const valid = expired ? t('Valid until expired') : clock ? t('Valid until value', { time: clock, n: secondsLeft ?? 0 }) : null;
   return [
@@ -274,7 +258,6 @@ function ConvertCard({
   const price = ticker.status === 'ready' ? ((edge.side === 'buy' ? ticker.data.ask : ticker.data.bid) ?? ticker.data.last) : null;
   const coinPlaces = fractionDigits(market.lotSize) ?? 8;
   const fromPlaces = edge.side === 'buy' ? 6 : coinPlaces;
-  const placesFor = (asset: string) => (asset === market.base ? coinPlaces : 6);
 
   const plan = useMemo(
     () => planConvert({ edge, amount, price, minAmount: limitRow?.minAmount ?? null, minCost: limitRow?.minCost ?? null }),
@@ -331,7 +314,7 @@ function ConvertCard({
   const shortText = (() => {
     const words = refusalCopy('ledger.insufficient_funds', {
       asset: from,
-      available: fmtAmount(available.value, { places: BALANCE_PLACES, round: 'down' }),
+      available: num.coin(available.value),
     });
     return `${words.title}. ${words.body}`;
   })();
@@ -359,7 +342,7 @@ function ConvertCard({
             offered === null
               ? undefined
               : limit
-                ? t('Limit per conversion', { amount: fmtAmount(limit.amount, { places: 0 }), asset: limit.asset })
+                ? t('Limit per conversion', { amount: num.exact(limit.amount), asset: limit.asset })
                 : t('Limit not set'),
           detail: showBalance ? <Balance asset={asset} /> : undefined,
         };
@@ -419,7 +402,7 @@ function ConvertCard({
     setAttempt({ ref: refOf(shown), id });
     const outcome = await acceptQuote(tools, userId, refOf(shown), id, {
       asset: from,
-      available: fmtAmount(available.value, { places: BALANCE_PLACES, round: 'down' }),
+      available: num.coin(available.value),
       availableRaw: available.value,
     }).finally(() => {
       sending.current = false;
@@ -492,7 +475,7 @@ function ConvertCard({
     !accepting &&
     !paused &&
     !tooLarge;
-  const rate = quote ? priceText(quote.avgPrice, market) : null;
+  const rate = quote ? num.priceIn(quote.avgPrice, market.quote) : null;
 
   if (result)
     return (
@@ -506,21 +489,21 @@ function ConvertCard({
               </span>
               <h3 data-testid="buy-receipt__title" className="app-title">
                 {t('Converted {from} to {to}', {
-                  from: `${fmtAmount(result.inAmount, { places: 18 })} ${result.inAsset}`,
-                  to: `${fmtAmount(result.outAmount, { places: 18 })} ${result.outAsset}`,
+                  from: `${num.exact(result.inAmount)} ${result.inAsset}`,
+                  to: `${num.exact(result.outAmount)} ${result.outAsset}`,
                 })}
               </h3>
             </div>
             <div className="app-box">
               <SheetLines
                 lines={[
-                  { label: t('Paid'), value: `${fmtAmount(result.inAmount, { places: 18 })} ${result.inAsset}`, testId: 'cvt-paid' },
+                  { label: t('Paid'), value: `${num.exact(result.inAmount)} ${result.inAsset}`, testId: 'cvt-paid' },
                   {
                     label: t('Received'),
-                    value: `${fmtAmount(result.outAmount, { places: 18 })} ${result.outAsset}`,
+                    value: `${num.exact(result.outAmount)} ${result.outAsset}`,
                     testId: 'cvt-received',
                   },
-                  { label: t('Rate'), value: priceText(result.fillPrice, market) },
+                  { label: t('Rate'), value: num.priceIn(result.fillPrice, market.quote) },
                 ]}
               />
             </div>
@@ -548,7 +531,7 @@ function ConvertCard({
     if (next !== null) setAmount(next);
   };
   const instant = !(mode === 'limit' && !signedOut);
-  const youGet = quote ? `${fmtAmount(quote.outAmount, { places: placesFor(quote.outAsset), round: 'down' })} ${quote.outAsset}` : '—';
+  const youGet = quote ? `${num.coin(quote.outAmount)} ${quote.outAsset}` : '—';
 
   return (
     <SheetFrame testId="cvt-card" label={t('Convert')} marks={{ 'data-look': 'app' }}>
@@ -592,7 +575,7 @@ function ConvertCard({
                 <ul className="app-rows app-route">
                   <li>
                     <PickRow
-                      lead={<CoinMark asset={from} />}
+                      lead={<Coin asset={from} />}
                       sub={t('From')}
                       name={from}
                       label={t('Change From asset')}
@@ -601,7 +584,7 @@ function ConvertCard({
                         <span className="app-row__note app-num" data-testid="cvt-available">
                           {available.state === 'ready'
                             ? t('Available {value}', {
-                                value: `${fmtAmount(available.value, { places: BALANCE_PLACES, round: 'down' })} ${from}`,
+                                value: `${num.coin(available.value)} ${from}`,
                               })
                             : t('Available loading')}
                         </span>
@@ -640,7 +623,7 @@ function ConvertCard({
                 <ul className="app-rows app-route">
                   <li>
                     <PickRow
-                      lead={<CoinMark asset={to} />}
+                      lead={<Coin asset={to} />}
                       sub={t('To')}
                       name={to}
                       label={t('Change To asset')}
@@ -657,7 +640,7 @@ function ConvertCard({
                       <TextField
                         label={t('You get')}
                         name={t('To')}
-                        value={quote ? fmtAmount(quote.outAmount, { places: placesFor(quote.outAsset), round: 'down' }) : ''}
+                        value={quote ? num.coin(quote.outAmount) : ''}
                         placeholder="0"
                         readOnly
                       />
@@ -716,12 +699,12 @@ function ConvertCard({
                   </a>
                 }
               >
-                {t('Too large body', { amount: fmtAmount(fromLimit.amount, { places: 0 }), asset: market.quote })}
+                {t('Too large body', { amount: num.exact(fromLimit.amount), asset: market.quote })}
               </SheetNotice>
             ) : null}
             {quote ? (
               <div className="app-box" data-testid="cvt-breakdown" aria-label={t('Price details')} role="group">
-                <SheetLines label={t('Price details')} lines={breakdownLines(quote, market, placesFor, secondsLeft, expired, t)} />
+                <SheetLines label={t('Price details')} lines={breakdownLines(quote, market, secondsLeft, expired, t)} />
               </div>
             ) : null}
 
@@ -860,7 +843,7 @@ function ConvertCard({
         >
           {quote ? (
             <div className="app-box" data-testid="dlg-breakdown" aria-busy={expired || undefined}>
-              <SheetLines label={t('Price details')} lines={breakdownLines(quote, market, placesFor, secondsLeft, expired, t)} />
+              <SheetLines label={t('Price details')} lines={breakdownLines(quote, market, secondsLeft, expired, t)} />
             </div>
           ) : (
             <SheetLine role="status">{t('Waiting for price')}</SheetLine>
@@ -924,9 +907,5 @@ function HoldBar({ secondsLeft, holdLengthMs, children }: { secondsLeft: number 
 
 function Balance({ asset }: { asset: string }) {
   const available = useAvailable(asset);
-  return (
-    <span className="app-num">
-      {available.state === 'ready' ? fmtAmount(available.value, { places: BALANCE_PLACES, round: 'down' }) : '—'}
-    </span>
-  );
+  return <span className="app-num">{available.state === 'ready' ? num.coin(available.value) : '—'}</span>;
 }

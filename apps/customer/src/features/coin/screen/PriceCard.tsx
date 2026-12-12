@@ -1,11 +1,11 @@
 import { useMemo, useState, type KeyboardEvent, type ReactNode } from 'react';
-import { Amount, amountText, ChipGroup, Skel } from '@intafaced/ui/app';
+import { ChipGroup, Skel } from '@intafaced/ui/app';
 import { useCoinTicker } from './coin-prices';
 import { CoinChart } from './CoinChart';
 import { QuotePicker } from './QuotePicker';
 import { coinCopy } from './copy';
-import { fallbackSince, heroPrice, moveSince, startsLate, tickerMove, type Move } from './coin-math';
-import { fmtChangeLine, fmtPrice, partialWindowStart, stepOf, usePreferences, type Candle, type Loadable, type TickerRow } from './deps';
+import { fallbackSince, moveSince, startsLate, tickerMove, type Move } from './coin-math';
+import { num, partialWindowStart, splitNumber, stepOf, usePreferences, type Candle, type Loadable, type TickerRow } from './deps';
 import { Empty, Problem } from './parts';
 import { DEFAULT_RANGE, RANGES, rangeById, type RangeSpec } from './ranges';
 import { dayAndTime, updatedAt } from './time';
@@ -22,22 +22,23 @@ const RANGE_SUFFIX = {
   All: 'All time',
 } as const satisfies Record<RangeSpec['id'], Parameters<Copy>[0]>;
 
-const DOLLAR = '$';
 const UNKNOWN = '—';
 
-function Price({ value, decimals }: { value: string | null; decimals: number }) {
+function Price({ value }: { value: string | null }) {
   if (value === null)
     return (
       <p className="app-hero app-num" data-testid="price">
         {UNKNOWN}
       </p>
     );
-  const said = `${DOLLAR}${amountText(value, decimals)}`;
+  const { text, whole, cents } = splitNumber(num.priceUsd(value));
   return (
     <p className="app-hero" data-testid="price">
-      <span role="img" aria-label={said}>
-        {DOLLAR}
-        <Amount value={value} decimals={decimals} />
+      <span role="img" aria-label={text}>
+        <span className="app-hero__figure">
+          {whole}
+          {cents ? <span className="app-hero__cents">{cents}</span> : null}
+        </span>
       </span>
     </p>
   );
@@ -46,7 +47,7 @@ function Price({ value, decimals }: { value: string | null; decimals: number }) 
 const ARROW = { up: 'M12 6.5 18.5 17h-13z', down: 'M12 17.5 5.5 7h13z' } as const;
 
 function Change({ move, suffix }: { move: Move | null; suffix: ReactNode }) {
-  const value = move ? fmtChangeLine(move.change, move.changeRatio) : null;
+  const value = move ? num.priceChange(move.change, move.changeRatio) : null;
   const direction = value === null ? 'flat' : (move?.direction ?? 'flat');
   return (
     <div className="app-balance__change" data-testid="change">
@@ -90,7 +91,6 @@ function rove(event: KeyboardEvent<HTMLDivElement>) {
 export function PriceCard({
   asset,
   symbol,
-  tickSize,
   quotes,
   quote,
   onQuote,
@@ -99,7 +99,6 @@ export function PriceCard({
 }: {
   asset: string;
   symbol: string;
-  tickSize: string;
   quotes: readonly string[];
   quote: string;
   onQuote: (quote: string) => void;
@@ -128,7 +127,6 @@ export function PriceCard({
     [list, live, range.id, tickerRow, candlesUnread],
   );
   const move: Move | null = useMemo(() => (scrub && list ? moveSince(list, scrub.c) : liveMove), [list, scrub, liveMove]);
-  const hero = heroPrice(live, tickSize);
 
   const tickerSince = fallbackSince(candlesUnread, range.id, tickerRow, Date.now());
   const step = stepOf(range.interval);
@@ -146,7 +144,7 @@ export function PriceCard({
         : t(RANGE_SUFFIX[rangeId]);
 
   const updated = ticker.status === 'ready' ? ticker.asOf : null;
-  const scrubText = scrub ? `${DOLLAR}${fmtPrice(scrub.c, tickSize)}` : null;
+  const scrubText = scrub ? num.priceUsd(scrub.c) : null;
   const picker = <QuotePicker quotes={quotes} quote={quote} onQuote={onQuote} />;
 
   return (
@@ -164,7 +162,7 @@ export function PriceCard({
                 {scrubText}
               </p>
             ) : (
-              <Price value={hero.value} decimals={hero.decimals} />
+              <Price value={live} />
             )}
             <Change move={move} suffix={suffix} />
           </>
@@ -190,7 +188,7 @@ export function PriceCard({
       ) : null}
 
       <div className="app-chartwrap app-bleed" data-testid="chart-area">
-        <ChartBody asset={asset} candles={candles} tickSize={tickSize} range={rangeId} onScrub={setScrub} />
+        <ChartBody asset={asset} candles={candles} range={rangeId} onScrub={setScrub} />
       </div>
 
       <p className="app-pline" data-testid="updated">
@@ -209,13 +207,11 @@ function TickerProblem({ ticker }: { ticker: Loadable<TickerRow> }) {
 function ChartBody({
   asset,
   candles,
-  tickSize,
   range,
   onScrub,
 }: {
   asset: string;
   candles: Loadable<Candle[]>;
-  tickSize: string;
   range: RangeSpec['id'];
   onScrub: (candle: Candle | null) => void;
 }) {
@@ -238,7 +234,7 @@ function ChartBody({
   return (
     <CoinChart
       candles={candles.data}
-      tickSize={tickSize}
+
       range={range}
       timeZone={timeZone}
       label={t('Price chart of {asset}', { asset })}

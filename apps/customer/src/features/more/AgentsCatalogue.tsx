@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useApi } from '../session';
 import { useResource, type Resource } from '../../shared/resource';
-import { displayAmount } from '../../shared/money';
+import { num } from '../../data/figures';
 import { ChipGroup, ChooseField, Icon, IconKey, Note, Panel, PFoot, PLine, Tag, TextField, Tick, type IconName } from '@intafaced/ui/app';
 import { AgentSheet, AppRead, PressKey, WordTable } from './agents-room/app-parts';
 import {
@@ -223,8 +223,8 @@ function capWords(g: Guardrail, routes: readonly ProcedureOutput<typeof AGENTS_R
   if (!cap) return agentsHomeCopy.t('capUnset');
   const asset = capAsset(g, routes);
   return asset
-    ? agentsHomeCopy.t('capLine', { amount: displayAmount(cap, 2), asset })
-    : agentsCatalogueCopy.t('capNoAsset', { amount: displayAmount(cap) });
+    ? agentsHomeCopy.t('capLine', { amount: num.exactPrice(cap), asset })
+    : agentsCatalogueCopy.t('capNoAsset', { amount: num.asSent(cap) });
 }
 
 const AGENT_ICON: Readonly<Record<string, IconName>> = {
@@ -340,9 +340,7 @@ function CompareAgents({ ids, label }: { ids: readonly string[]; label: (id: str
                     const cap = g.limits.maxSpendPerSession;
                     if (!cap) return t('noCap');
                     const asset = capAsset(g, routes);
-                    return asset
-                      ? t('capPerSession', { amount: displayAmount(cap), asset })
-                      : t('capNoAsset', { amount: displayAmount(cap) });
+                    return asset ? t('capPerSession', { amount: num.asSent(cap), asset }) : t('capNoAsset', { amount: num.asSent(cap) });
                   },
                 ],
                 [home.t('rate'), (g: Guardrail) => list(rateLines(home.t, t('rateBlank'), g, routes).map((line) => String(line.value)))],
@@ -402,7 +400,7 @@ export function MyAgents({ log, reload }: { log: Resource<ActionRow[]>; reload: 
                     <td>
                       {row.executed} / {row.refused} / {row.failed}
                     </td>
-                    <td>{preferences.hideBalances ? '••••' : displayAmount(row.spend)}</td>
+                    <td>{preferences.hideBalances ? '••••' : num.asSent(row.spend)}</td>
                     <td>{when(row.lastUsed)}</td>
                   </tr>
                 ))}

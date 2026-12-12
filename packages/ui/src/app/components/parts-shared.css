@@ -155,13 +155,16 @@ button.app-door:hover {
   place-items: center;
   background: var(--app-e2);
   color: var(--app-text-1);
+  overflow: hidden;
+}
+.app-coin:not(:has(svg)) {
   box-shadow: var(--app-hair-inset-rim);
 }
+.app-coin > span,
 .app-coin svg {
-  inline-size: var(--app-ic-s);
-  block-size: var(--app-ic-s);
-  fill: currentColor;
-  stroke: none;
+  display: block;
+  inline-size: 100%;
+  block-size: 100%;
 }
 
 /* ── a status word at a row's end; the chosen row ── */
@@ -224,10 +227,6 @@ button.app-door:hover {
 .app-table__mk .app-avatar {
   inline-size: var(--app-mark-s);
   block-size: var(--app-mark-s);
-}
-.app-table__mk .app-coin svg {
-  inline-size: var(--app-ic-xs);
-  block-size: var(--app-ic-xs);
 }
 .app-table__mk .app-row__lead {
   inline-size: var(--app-mark-s);

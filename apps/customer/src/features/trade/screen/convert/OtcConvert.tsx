@@ -1,6 +1,6 @@
 import { useMemo, useRef, useState, type ReactNode } from 'react';
 import { ChooseField, Key, Seg, Skel, StatusWord, TextField } from '@intafaced/ui/app';
-import { fmtAmount, fmtPrice, type Loadable } from '../../../../data';
+import { type Loadable, num, marketName } from '../../../../data';
 import { fractionDigits } from '../../../../data/decimal';
 import { usePreferences } from '../../../../shared/preferences';
 import { uiCopy } from '../../../../shared/ui-copy';
@@ -126,7 +126,7 @@ export function OtcConvert() {
   );
   const chosen = options.find((p) => p.symbol === pair);
   if (options[0] && !chosen) setPair(options[0].symbol);
-  const selectOptions = useMemo(() => options.map((p) => ({ value: p.symbol, label: p.symbol })), [options]);
+  const selectOptions = useMemo(() => options.map((p) => ({ value: p.symbol, label: marketName(p.symbol) })), [options]);
 
   const at = (iso: string | null | undefined) => {
     const ms = atOf(iso);
@@ -229,7 +229,7 @@ export function OtcConvert() {
           {t('OTC range')}{' '}
           {bounds.status === 'ready' && range ? (
             <span className="app-num">
-              {t('OTC range value', { min: fmtAmount(range.minQty), max: fmtAmount(range.maxQty), asset: chosen?.base ?? '' })}
+              {t('OTC range value', { min: num.exact(range.minQty), max: num.exact(range.maxQty), asset: chosen?.base ?? '' })}
             </span>
           ) : null}
           {bounds.status === 'error' || bounds.status === 'empty' ? <span>{t('OTC range unread')}</span> : null}
@@ -288,7 +288,7 @@ export function OtcConvert() {
             <p className="app-label app-num">
               {t('OTC price')}:{' '}
               <span data-testid="convert-otc-quoted">
-                {t('OTC price value', { price: fmtPrice(quote.quotedPrice, null), asset: quote.quoteAsset })}
+                {t('OTC price value', { price: num.exactPrice(quote.quotedPrice), asset: quote.quoteAsset })}
               </span>
             </p>
             <SheetLine testId="convert-otc-settles">{settleWords(quote)}</SheetLine>
@@ -296,10 +296,10 @@ export function OtcConvert() {
               <SheetLines
                 label={t('OTC price')}
                 lines={[
-                  { label: t('OTC quantity'), value: `${fmtAmount(quote.qty)} ${quote.baseAsset}` },
+                  { label: t('OTC quantity'), value: `${num.exact(quote.qty)} ${quote.baseAsset}` },
                   {
                     label: quote.side === 'buy' ? t('OTC you pay') : t('OTC you receive'),
-                    value: `${fmtAmount(quote.userNotional)} ${quote.quoteAsset}`,
+                    value: `${num.exact(quote.userNotional)} ${quote.quoteAsset}`,
                     note: <> {t('OTC spread included', { bps: String(quote.spreadBps) })}</>,
                   },
                   { label: t('OTC firm until'), value: at(quote.expiresAt) ?? '—' },
@@ -333,11 +333,11 @@ export function OtcConvert() {
             filled ? (
               <span data-testid="convert-otc-done">
                 {t('OTC done', {
-                  qty: fmtAmount(filled.qty),
+                  qty: num.exact(filled.qty),
                   base: filled.baseAsset,
-                  notional: fmtAmount(filled.fillNotional),
+                  notional: num.exact(filled.fillNotional),
                   quote: filled.quoteAsset,
-                  price: fmtPrice(filled.fillPrice, null),
+                  price: num.exactPrice(filled.fillPrice),
                 })}
               </span>
             ) : undefined

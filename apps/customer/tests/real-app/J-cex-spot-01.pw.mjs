@@ -37,10 +37,10 @@ const DESK_SYMBOL = 'BTC/USDC';
 const VENUE_DESK = '/trade/spot/BTC-USDC';
 const run = journeyState(`${J}-${process.env.JOURNEY_RUN_ID ?? 'local'}`);
 /**
- * A dollar figure as the app writes one (fmtUsd in apps/customer/src/data/format.ts): two decimals; under $1 up to four,
- * so a figure under $1 can read "$0.8094"; and "<$0.0001" for a non-zero figure below that.
+ * A dollar figure as the app writes one (num.money in apps/customer/src/data/figures.ts): two decimals, and "<$0.01" for a
+ * non-zero figure below half a cent.
  */
-const DOLLARS = String.raw`(?:\$[\d,]+\.\d{2}|\$0\.\d{3,4}|<\$0\.0001)`;
+const DOLLARS = String.raw`(?:\$[\d,]+\.\d{2}|<\$0\.01)`;
 
 test.describe.configure({ mode: 'default' });
 
@@ -71,14 +71,13 @@ function wireUnits(value) {
   return toUnits(value);
 }
 
-/** A dollar figure from the service as the app shows it (fmtUsd): half up to the cent, or to 0.0001 under $1. */
+/** A dollar figure from the service as the app shows it (num.money): half up to the cent. */
 function asShownUsd(value) {
   const units = wireUnits(value);
   const abs = units < 0n ? -units : units;
-  const one = toUnits('1');
-  const unit = one / 10n ** (abs < one ? 4n : 2n);
+  const unit = toUnits('0.01');
   let rounded = (abs / unit + ((abs % unit) * 2n >= unit ? 1n : 0n)) * unit;
-  // A non-zero figure that rounds to nothing reads "<$0.0001", which shownUnits reads as 0.0001.
+  // A non-zero figure that rounds to nothing reads "<$0.01", which shownUnits reads as 0.01.
   if (rounded === 0n && abs !== 0n) rounded = unit;
   return units < 0n ? -rounded : rounded;
 }
@@ -1233,7 +1232,7 @@ test(`${J} #11 reads the bought lot on Profit and loss, sells it, and reads the 
     await expect(row.locator('td[data-col=days]')).toHaveText(/^\d+$/);
   }
   expect(shownLeft, "the open lots hold the venue's BTC").toBe(wireUnits(btc.total));
-  // A shown cost is within half a cent of its own (fmtUsd); summed over the rows, within half a cent a row.
+  // A shown cost is within half a cent of its own; summed over the rows, within half a cent a row.
   const drift = shownCost > paid ? shownCost - paid : paid - shownCost;
   expect(drift <= BigInt(count) * toUnits('0.005'), `shown ${fromUnits(shownCost)} for paid ${fromUnits(paid)}`).toBe(true);
 

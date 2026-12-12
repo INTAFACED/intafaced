@@ -183,9 +183,6 @@
 .app-metal .app-hero__cents {
   font-size: var(--app-cents);
 }
-.app-metal .app-hero__cur {
-  font-size: var(--app-t-head);
-}
 .app-metal__addr {
   display: inline-flex;
   align-items: center;

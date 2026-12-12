@@ -2,8 +2,10 @@ import type { ReactNode } from 'react';
 import { Fold, Tag, heldStateOf, totalFreshness, useFreshnessClock, type HeldState } from '@intafaced/ui/lit';
 import type { UiDisplayCurrency } from '@intafaced/contracts/ui-view-preferences';
 import { useAsOfText } from '../../trade';
-import { STANDING_STALE_AFTER_MS, shownUsd, type PartId, type Standing, type ValuedPart } from './standing';
+import { STANDING_STALE_AFTER_MS, type PartId, type Standing, type ValuedPart } from './standing';
 import { standingCopy } from './standing-copy';
+import { HeroNumber } from '../../../shared/hero-number';
+import { num } from '../../../data';
 import { HeroTotal, Shown, btcParts, usdParts } from './money-parts';
 
 type T = ReturnType<typeof standingCopy.useCopy>['t'];
@@ -53,15 +55,6 @@ function Held({
 
 const PART_SOURCE = { wallet: 'Source wallet', venue: 'Source venue', partner: 'Source partner' } as const satisfies Record<PartId, string>;
 
-function grouped(decimal: string): string {
-  const [whole = '0', fraction] = decimal.split('.');
-  return `${whole.replace(/\B(?=(\d{3})+(?!\d))/g, ',')}${fraction === undefined ? '' : `.${fraction}`}`;
-}
-
-export function dollars(valueUsd: string): string {
-  return `$${grouped(shownUsd(valueUsd))}`;
-}
-
 export function StandingTotal({
   standing,
   pricesFailed,
@@ -80,7 +73,7 @@ export function StandingTotal({
   displayCurrency: UiDisplayCurrency;
   hidden: boolean;
   testId: string;
-  face?: 'full' | 'headline';
+  face?: 'full' | 'open' | 'headline';
   foldLead?: ReactNode;
   foldMore?: ReactNode;
   change?: ReactNode;
@@ -93,9 +86,16 @@ export function StandingTotal({
   const btcTotal = btc !== null && btc.total !== null ? btc.total : null;
   const test = Boolean(prices?.test) || standing.parts.some((part) => part.test);
   const figure = (
-    <div data-testid="standing-figure" data-unit={btcTotal !== null ? 'BTC' : 'USD'} data-total-usd={totalUsd ?? ''}>
+    <div
+      className={face === 'full' ? undefined : 'app-hero'}
+      data-testid="standing-figure"
+      data-unit={btcTotal !== null ? 'BTC' : 'USD'}
+      data-total-usd={totalUsd ?? ''}
+    >
       {totalUsd === null ? (
         <span data-testid="standing-no-total">{t('No total')}</span>
+      ) : face !== 'full' ? (
+        <HeroNumber value={btcTotal ?? totalUsd} unit={btcTotal !== null ? 'btc' : 'usd'} hidden={hidden} />
       ) : (
         <HeroTotal parts={btcTotal !== null ? btcParts(btcTotal) : usdParts(totalUsd)} hidden={hidden} unknownLabel={t('No total')} />
       )}{' '}
@@ -194,7 +194,7 @@ function PartsLine({ standing, hidden, t, start, end }: { standing: Standing; hi
               t('Line not valued', { part: name })
             ) : (
               <>
-                {name} <Shown text={dollars(part.valueUsd)} hidden={hidden} />
+                {name} <Shown text={num.money(part.valueUsd)} hidden={hidden} />
               </>
             )}
           </span>
@@ -254,7 +254,7 @@ function UnitNote({
       <p data-testid="standing-unit-note" data-total-unit="BTC">
         {hidden
           ? t('Shown in BTC hidden', { source: prices?.source ?? '' })
-          : t('Shown in BTC', { source: prices?.source ?? '', usd: dollars(totalUsd) })}
+          : t('Shown in BTC', { source: prices?.source ?? '', usd: num.money(totalUsd) })}
       </p>
     );
   return (
@@ -318,13 +318,13 @@ function Part({ part, hidden, t, asOfText }: { part: ValuedPart; hidden: boolean
           <Shown
             testId="standing-part-amounts"
             slot="amount"
-            text={part.rows.map((row) => `${row.amount} ${row.asset}`).join(', ')}
+            text={part.rows.map((row) => `${num.coin(row.amount)} ${row.asset}`).join(', ')}
             hidden={hidden}
           />{' '}
           <span className="lt-hint">{t('Part not valued')}</span>
         </span>
       ) : (
-        <Shown testId="standing-part-value" text={dollars(part.valueUsd)} hidden={hidden} />
+        <Shown testId="standing-part-value" text={num.money(part.valueUsd)} hidden={hidden} />
       )}
     </li>
   );

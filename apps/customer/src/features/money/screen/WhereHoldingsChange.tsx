@@ -7,11 +7,10 @@ import { createVenueAccountApi } from '../../protocol';
 import { useVenueApi } from '../../trade';
 import { usePreferences } from '../../../shared/preferences';
 import { moneyCopy } from './copy';
-import { dec, fmtAmount } from './deps';
+import { dec, num } from './deps';
 import { CHANGE_RANGES, type ChangeRangeKey } from './holdings-change-source';
 import { Shown } from './money-parts';
 import { READ_EVERY_MS } from './standing-data';
-import { dollars } from './StandingTotal';
 import { stamp } from '../../../shared/time';
 import { venueHoldingsChange, type VenueHoldingsChange } from './where-holdings-change';
 import { whereCopy } from './where-it-sits-copy';
@@ -19,7 +18,7 @@ import { whereCopy } from './where-it-sits-copy';
 type WhereT = ReturnType<typeof whereCopy.useCopy>['t'];
 
 function signedAmount(change: string, asset: string): string {
-  return `${(dec(change) ?? 0n) > 0n ? '+' : ''}${fmtAmount(change)} ${asset}`;
+  return `${(dec(change) ?? 0n) > 0n ? '+' : ''}${num.coin(change)} ${asset}`;
 }
 
 export function WhereHoldingsChange({
@@ -174,11 +173,11 @@ export function WhereHoldingsChange({
                   {none ? (
                     mt('No holding yet')
                   ) : (
-                    <Shown slot="amount" text={`${fmtAmount(row.startAmount)} ${row.assetId}`} hidden={hidden} />
+                    <Shown slot="amount" text={`${num.coin(row.startAmount)} ${row.assetId}`} hidden={hidden} />
                   )}
                 </td>
                 <td data-align="end" data-label={mt('Change now')}>
-                  <Shown slot="amount" text={`${fmtAmount(row.endAmount)} ${row.assetId}`} hidden={hidden} />
+                  <Shown slot="amount" text={`${num.coin(row.endAmount)} ${row.assetId}`} hidden={hidden} />
                 </td>
                 <td data-align="end" data-label={mt('Change amount')}>
                   <Shown slot="amount" text={signedAmount(row.change, row.assetId)} hidden={hidden} />
@@ -189,11 +188,11 @@ export function WhereHoldingsChange({
                   ) : row.startValueUsd === null ? (
                     mt('Not priced')
                   ) : (
-                    <Shown slot="amount" text={dollars(row.startValueUsd)} hidden={hidden} />
+                    <Shown slot="amount" text={num.money(row.startValueUsd)} hidden={hidden} />
                   )}
                 </td>
                 <td data-align="end" data-label={mt('Change value now')}>
-                  {row.endValueUsd === null ? mt('Not priced') : <Shown slot="amount" text={dollars(row.endValueUsd)} hidden={hidden} />}
+                  {row.endValueUsd === null ? mt('Not priced') : <Shown slot="amount" text={num.money(row.endValueUsd)} hidden={hidden} />}
                 </td>
               </tr>
             );

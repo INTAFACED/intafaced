@@ -338,6 +338,9 @@
 }
 
 /* ── the Fees hero: on a phone on the page, on a laptop in its panel beside its actions ── */
+.app-feehero .app-balance__label {
+  margin-block-end: var(--app-sp-2);
+}
 .app-feehero__where {
   display: grid;
   gap: var(--app-sp-3);

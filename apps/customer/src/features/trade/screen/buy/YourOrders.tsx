@@ -2,7 +2,7 @@ import { useMemo, useRef, useState, type ReactNode } from 'react';
 import { Icon, Key, Rows, StatusWord, Table, Tag, type TableColumn } from '@intafaced/ui/app';
 import { ORDERS_HREF } from './BuyCard';
 import { buyCopy } from './copy';
-import { defaultPoller, fmtAmount, refusalCopy, type Loadable } from '../../../../data';
+import { defaultPoller, refusalCopy, type Loadable, num, marketName } from '../../../../data';
 import { navigate } from '../../../../app/location';
 import { useSession } from '../../../session';
 import { useNow } from '../../../../shared/outside';
@@ -178,7 +178,7 @@ function OrdersPanel() {
       <Key
         variant="quiet"
         disabled={busy}
-        aria-label={t('Cancel order for {market}', { market: order.symbol, side: sideWord(order).toLowerCase() })}
+        aria-label={t('Cancel order for {market}', { market: marketName(order.symbol), side: sideWord(order).toLowerCase() })}
         onClick={(event) => {
           event.stopPropagation();
           setConfirming(order);
@@ -287,10 +287,10 @@ function OrdersPanel() {
                     </span>
                     <a className="app-row__main" href={ORDERS_HREF}>
                       <span className="app-row__name">
-                        {sideWord(order)} {fmtAmount(order.amount, { places: 8 })} {baseOf(order.symbol)}
+                        {sideWord(order)} {num.exact(order.amount)} {baseOf(order.symbol)}
                       </span>
                       <span className="app-row__sub">
-                        {order.symbol} · {timeFormat.format(order.timestamp)}
+                        {marketName(order.symbol)} · {timeFormat.format(order.timestamp)}
                       </span>
                     </a>
                     <span className="app-row__end">{cancelKey(order) ?? stateWord(order)}</span>
@@ -308,10 +308,10 @@ function OrdersPanel() {
                 onPress: () => navigate(ORDERS_HREF),
                 cells: {
                   time: <span className="app-t2">{timeFormat.format(order.timestamp)}</span>,
-                  market: order.symbol,
+                  market: marketName(order.symbol),
                   side: <Tag>{sideWord(order)}</Tag>,
-                  amount: `${fmtAmount(order.amount, { places: 8 })} ${baseOf(order.symbol)}`,
-                  filled: fmtAmount(order.filled, { places: 8 }),
+                  amount: `${num.exact(order.amount)} ${baseOf(order.symbol)}`,
+                  filled: num.exact(order.filled),
                   status: stateWord(order),
                   action: cancelKey(order) ?? '—',
                 },
@@ -324,7 +324,7 @@ function OrdersPanel() {
         <ul className="app-rows">
           {checking.map((order) => (
             <li key={order.id} className="app-pline">
-              {order.symbol}: {order.recoveryReason}
+              {marketName(order.symbol)}: {order.recoveryReason}
             </li>
           ))}
         </ul>
@@ -335,7 +335,7 @@ function OrdersPanel() {
           title={t('Cancel this order title')}
           description={t('Cancel this order body', {
             side: sideWord(confirming),
-            amount: fmtAmount(confirming.remaining, { places: 8 }),
+            amount: num.exact(confirming.remaining),
             coin: baseOf(confirming.symbol),
           })}
           onClose={() => {

@@ -23,7 +23,7 @@ import { AGENTS_OWN_CATALOGUE, AGENTS_OWN_CREATE } from '@intafaced/contracts/ag
 import { AGENTS_ROUTES_LIST } from '@intafaced/contracts/agents-routes-procedures';
 import { useApi } from '../../session';
 import { navigate } from '../../../app/location';
-import { displayAmount } from '../../../shared/money';
+import { num } from '../../../data/figures';
 import { useResource, type Resource } from '../../../shared/resource';
 import { Refusal, refusalCode } from '../agent-room/own-agent';
 import { agentConnectCopy } from '../agent-connect-copy';
@@ -147,7 +147,7 @@ export function ConnectSheet({ onClose }: { onClose: () => void }) {
       foot={
         <Key variant="lime" wide="money-last-step" onClick={create}>
           <Icon name="spark" small />
-          {moving && asset ? t('createAccountWith', { amount: displayAmount(moving, 2), asset }) : t('createAccount')}
+          {moving && asset ? t('createAccountWith', { amount: num.exactPrice(moving), asset }) : t('createAccount')}
         </Key>
       }
     >
@@ -181,13 +181,13 @@ export function ConnectSheet({ onClose }: { onClose: () => void }) {
                   lines={[
                     {
                       label: t('mostItCanLose'),
-                      value: moving && data.asset !== null ? `${displayAmount(moving, 2)} ${data.asset}` : t('whatYouMoveIn'),
+                      value: moving && data.asset !== null ? `${num.exactPrice(moving)} ${data.asset}` : t('whatYouMoveIn'),
                     },
                     {
                       label: t('capAllowed'),
                       value:
                         data.ceiling !== null && data.asset !== null
-                          ? t('capAllowedValue', { amount: displayAmount(data.ceiling, 2), asset: data.asset })
+                          ? t('capAllowedValue', { amount: num.exactPrice(data.ceiling), asset: data.asset })
                           : t('capAllowedUnset'),
                     },
                     ...(data.agentPermission?.reach === 'own_account_only' ? [{ label: t('reaches'), value: t('reachesValue') }] : []),
@@ -215,8 +215,8 @@ export function rateLines(t: ReturnType<typeof agentsHomeCopy.useCopy>['t'], bla
       route.inputPerMillion === null || route.outputPerMillion === null
         ? blank
         : t('rateValue', {
-            input: displayAmount(route.inputPerMillion),
-            output: displayAmount(route.outputPerMillion),
+            input: num.asSent(route.inputPerMillion),
+            output: num.asSent(route.outputPerMillion),
             asset: route.assetId,
           }),
   }));
@@ -341,7 +341,7 @@ export function DetailSheet({
                       { label: t('worstCase'), value: capWords(data.g, data.routes) },
                       {
                         label: t('expected'),
-                        value: range ? `${displayAmount(range.low)} – ${displayAmount(range.high)}` : t('expectedNone'),
+                        value: range ? `${num.asSent(range.low)} – ${num.asSent(range.high)}` : t('expectedNone'),
                       },
                       { label: t('actsAs'), value: t('actsAsValue') },
                       { label: old.t('permissionMode'), value: modeWords(data.g.capacityMode) },
