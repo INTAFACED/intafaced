@@ -20,6 +20,7 @@ import { tradeJournalRouter } from './venue/trade-journal-router.js';
 import type { TradeJournalDeps } from './venue/trade-journal.js';
 import type { VenueDailyLossLimits } from './venue/daily-loss-limit.js';
 import { dailyLossRouter } from './venue/daily-loss-router.js';
+import { ownAgentsRouter, type OwnAgentsDoor } from './venue/own-agents-router.js';
 import type { VenueCoolDowns } from './venue/cool-down.js';
 import { coolDownRouter } from './venue/cool-down-router.js';
 import type { VenueTradeLimits } from './venue/trade-limit.js';
@@ -767,6 +768,7 @@ export function createTradeRouter(
   facts?: DeskFacts | null,
   coolDowns?: VenueCoolDowns | null,
   tradeLimits?: VenueTradeLimits | null,
+  ownAgents?: OwnAgentsDoor | null,
 ) {
   const placeAttempts = new PlaceAttemptBook();
   const lead = async <T>(fn: (desk: LeadDesk) => Promise<T>): Promise<T> => {
@@ -845,6 +847,7 @@ export function createTradeRouter(
     dailyLoss: dailyLossRouter(dailyLoss),
     coolDown: coolDownRouter(coolDowns),
     tradeLimit: tradeLimitRouter(tradeLimits),
+    ownAgents: ownAgentsRouter(ownAgents),
     venueOrderLabels: venueOrderLabelsRouter(venueDoor),
     entryExits: entryExitsRouter(entryExits),
     health: publicProcedure

@@ -33,6 +33,7 @@ const REST = {
   'venue/account-summary': asOf(door.venueAccountSummarySchema),
   'venue/agent-accounts': agentAccountsSchema,
   'venue/agent-accounts/connections': agentConnectionsSchema,
+  'venue/agent-accounts/connections/*': door.venueAgentActivitySchema,
   'venue/agent-accounts/terms': agentTermsSchema,
   'venue/balances': asOf(z.array(door.venueBalanceSchema)),
   'venue/best-prices': door.venueBestPricesReadSchema,
