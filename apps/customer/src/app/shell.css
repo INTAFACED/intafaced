@@ -824,7 +824,3 @@
     padding-block-end: 0;
   }
 }
-/* The app's bars scroll away with the page, so what a room keeps in view stays under the TEST banner alone. */
-:root .app-main--host {
-  --lit-topbar-h: var(--if-banner-offset, 0rem);
-}
