@@ -750,7 +750,9 @@ test(`${J} #8 the customer reads a plain status, no promised time and no staff-o
   await expect(main.getByText(note)).toHaveCount(0);
   // The lengths the customer may allow a read for ("24 hours") are their own choice, never a promise to them.
   const promised = /within \d|by \d{1,2}:\d{2}|due|expected (by|on)|\d+ (hours|days)/i;
-  await expect(main.getByText(promised).and(page.locator(':not(option)'))).toHaveCount(0);
+  const lengths = main.getByTestId('support-read-access').getByLabel('Allow for', { exact: true }).locator('option');
+  await expect(lengths).toHaveText(['15 minutes', '1 hour', '24 hours', '7 days']);
+  await expect(main.getByText(promised).and(page.locator(':not([data-testid="support-read-access"] select > option)'))).toHaveCount(0);
   const client = await api(who);
   const read = await client.get(query('get', { ticketId: ticket.id }));
   expect(JSON.stringify(read.body)).not.toContain(note);
