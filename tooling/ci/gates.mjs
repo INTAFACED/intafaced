@@ -466,6 +466,8 @@ export const NOT_GATES = {
     "the base commit a push to main diffs against (main's newest green CI run), for ci.yml's Affected tests job. NOT a GATES entry: it reads main's runs and judges nothing; its tests run with the tooling tests.",
   'main-reuse.mjs':
     "whether a push to main's pull request's CI already passed its exact tree, for ci.yml's Affected tests and Doctrine gates jobs (project-state#4586). NOT a GATES entry: it reads that run and judges nothing; its tests run with the tooling tests.",
+  'merged-tests.mjs':
+    "runs from ci.yml's `Merged with main` job, main's copy, when the merge seal re-runs it: the tests, types and browser specs a change and main's newer commits both reach, on the two merged (project-state#4687). NOT a GATES entry: it needs main's newer commits, a build and minutes of tests.",
   'base-failures.mjs':
     "not a gate: the Tests job's own verdict on a pull request whose unit tests failed (ci.yml, `Failures main already has`): a failure main's run recorded the same way on the pull request's base, or on the nearest commit before it with a finished record, doesn't hold it, a protected test never is excused, and main's own runs stay red. It reads that job's results, so it runs there, not here. Its tests are base-failures.test.mjs.",
   'test-results-reporter.mjs':

@@ -347,62 +347,6 @@
     --room-blocker-max: var(--page-max);
     --room-blocker-gutter: var(--page-gutter);
   }
-  .tb-dev {
-    max-inline-size: calc(var(--if-space-1) * 306);
-    margin: 0 auto;
-    padding: var(--if-space-8) var(--if-space-6) var(--if-space-16);
-  }
-  .tb-dev h1 {
-    margin: 0 0 var(--if-space-2);
-    font-size: 1.714286rem;
-    line-height: 2.571429rem;
-    letter-spacing: -0.02em;
-  }
-  .tb-dev p {
-    margin: 0 0 var(--if-space-6);
-    color: var(--lit-text-2);
-  }
-  .tb-dev-scroll {
-    overflow-x: auto;
-  }
-  .tb-dev table {
-    inline-size: 100%;
-    border-collapse: collapse;
-    font-size: var(--lit-type-label-size);
-    line-height: var(--lit-type-label-line);
-  }
-  .tb-dev th,
-  .tb-dev td {
-    padding: var(--if-space-2-5) var(--if-space-3) var(--if-space-2-5) 0;
-    border-block-start: 1px solid var(--lit-line-strong);
-    text-align: start;
-    vertical-align: top;
-  }
-  .tb-dev thead th {
-    border-block-start: 0;
-    font-weight: 400;
-    color: var(--lit-text-2);
-    white-space: nowrap;
-  }
-  .tb-dev tbody th small {
-    display: block;
-    font-weight: 400;
-    color: var(--lit-text-2);
-  }
-  .tb-dev code {
-    display: block;
-    font-family: var(--lit-font-mono);
-    font-size: var(--lit-type-micro-size);
-  }
-  .tb-tag {
-    display: inline-block;
-    padding: 0 var(--if-space-2);
-    border: 1px solid var(--lit-line-strong);
-    border-radius: var(--if-space-1);
-    font-size: var(--lit-type-micro-size);
-    line-height: var(--lit-type-label-line);
-    font-weight: 500;
-  }
 
   /* Phone */
   .mobile-doors {
@@ -771,6 +715,15 @@
   }
 }
 
+/* The app system's bars stay on screen while a page scrolls, under the TEST banner: over the phone's tab bar (20), so
+   their menus never fall behind it, and under a sheet's veil (40). They take the shell's own ground, glow and all. */
+:root .app-shell > :is(.app-topbar-l, .app-topbar-p) {
+  position: sticky;
+  inset-block-start: var(--if-banner-offset, 0rem);
+  z-index: 30;
+  background: inherit;
+}
+
 /* The app's brand in the app system's bars, the lockup 16 pixels tall. */
 :root .app-topbar-l .tb-brand {
   block-size: var(--app-brand-h);
@@ -870,8 +823,4 @@
   :root .if-app:has(.app-main--host) {
     padding-block-end: 0;
   }
-}
-/* The app's bars scroll away with the page, so what a room keeps in view stays under the TEST banner alone. */
-:root .app-main--host {
-  --lit-topbar-h: var(--if-banner-offset, 0rem);
 }

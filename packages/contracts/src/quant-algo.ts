@@ -415,6 +415,8 @@ export const quantBacktestResultSchema = z.object({
 });
 export type QuantBacktestResult = z.infer<typeof quantBacktestResultSchema>;
 
+export const QUANT_RUN_INTERRUPTED = 'interrupted';
+
 export const quantBacktestHistoryRowSchema = z.object({
   runId: z.string(),
   strategyId: z.string().nullable(),

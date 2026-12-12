@@ -210,6 +210,7 @@ const en = {
   runOutcome: 'Outcome',
   outcomeOk: 'Finished',
   outcomeRunning: 'Running',
+  outcomeInterrupted: 'Cut off by a service restart. Run it again.',
   outcomeRefused: 'Refused ({code})',
   runStarted: 'Started (UTC)',
   runActions: 'Actions',

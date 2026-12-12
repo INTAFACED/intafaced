@@ -4,7 +4,7 @@ import { CoinIcon, DateOrInput } from '@intafaced/ui/lit';
 import { everyMarket, fmtPrice, useMarketCatalogue, type Loadable, type MarketRow, type TickerRow } from '../data';
 import { assetName, homeCopy } from '../features/home/screen/copy';
 import { isHiddenPath } from './feature-registry';
-import { navigate } from './location';
+import { navigate, useLocation } from './location';
 import { coinHref, roomTitle, roomDescription, roomPath, searchRooms } from './navigation';
 import { useHelpResultCap, useHelpSearch, type HelpState } from './search-help';
 import { paymentHref, usePaymentSearch, type PaymentState } from './search-payment';
@@ -52,6 +52,7 @@ export function TopSearch({ held, words, helpCap }: { held: ReturnType<typeof us
   const { open, setOpen, used, setUsed, query, setQuery, active, setActive, counted } = held;
   const listId = useId();
   useWhenSet(open || null, () => inputRef.current?.focus());
+  const passingThrough = useLocation().split('?')[0] === '/';
 
   useEventListener<globalThis.KeyboardEvent>(window, 'keydown', (event) => {
     const slash =
@@ -67,7 +68,7 @@ export function TopSearch({ held, words, helpCap }: { held: ReturnType<typeof us
   useEventListener<PointerEvent>(open ? document : null, 'pointerdown', (event) => {
     if (event.target instanceof Node && !boxRef.current?.contains(event.target)) setOpen(false);
   });
-  useEventListener(open ? window : null, 'popstate', () => setOpen(false));
+  useEventListener(open && !passingThrough ? window : null, 'popstate', () => setOpen(false));
 
   const pages = useMemo(
     () =>
