@@ -367,12 +367,9 @@ function Read({
           t={t}
         />
         {standing.totalUsd !== null ? (
-          <details className="app-panel app-moneyfold" data-testid="assets-allocation-fold">
-            <summary>{t('Allocation fold')}</summary>
-            <div>
-              <WhereAllocation standing={standing} venueRows={venue.data?.rows ?? []} />
-            </div>
-          </details>
+          <AllocationFold title={t('Allocation fold')}>
+            <WhereAllocation standing={standing} venueRows={venue.data?.rows ?? []} />
+          </AllocationFold>
         ) : null}
         <VenueSource
           status={status}
@@ -801,6 +798,21 @@ function SourcePanel({
       </p>
       {children}
     </Panel>
+  );
+}
+
+/* the allocation is drawn only once its fold opens: a closed fold's chips would sit clipped inside it, nameless and out of reach */
+function AllocationFold({ title, children }: { title: string; children: ReactNode }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <details
+      className="app-panel app-moneyfold"
+      data-testid="assets-allocation-fold"
+      onToggle={(event) => setOpen(event.currentTarget.open)}
+    >
+      <summary>{title}</summary>
+      {open ? <div>{children}</div> : null}
+    </details>
   );
 }
 
