@@ -1,4 +1,5 @@
-import { useId, type InputHTMLAttributes, type ReactNode, type Ref, type TextareaHTMLAttributes } from 'react';
+import { useId, useState, type InputHTMLAttributes, type ReactNode, type Ref, type TextareaHTMLAttributes } from 'react';
+import { Icon } from './icon.js';
 
 export const FIELD_INPUT = 'app-field__in';
 
@@ -63,6 +64,53 @@ export function TextField({
   );
 }
 
+export function CodeField({
+  label,
+  formName,
+  cells = 6,
+  bad = false,
+  plain = false,
+  ...input
+}: { label: ReactNode; formName: string; cells?: number; bad?: boolean; plain?: boolean } & Omit<
+  InputHTMLAttributes<HTMLInputElement>,
+  'className' | 'id' | 'name' | 'onInput'
+>) {
+  const id = useId();
+  const [typed, setTyped] = useState('');
+  const digits = typed.replace(/\s/g, '');
+  const boxed = !plain && /^\d*$/.test(digits) && digits.length <= cells;
+  return (
+    <div className={`app-field${bad ? ' app-field--bad' : ''}`}>
+      <label className="app-field__k" htmlFor={id} data-sr-only={boxed ? '' : undefined}>
+        {label}
+      </label>
+      <div className={`app-code6${bad ? ' app-code6--bad' : ''}`}>
+        <input
+          {...input}
+          id={id}
+          name={formName}
+          className={boxed ? 'app-code6__in' : FIELD_INPUT}
+          inputMode={plain ? undefined : 'numeric'}
+          aria-invalid={bad || undefined}
+          onInput={(event) => setTyped(event.currentTarget.value)}
+        />
+        {boxed && (
+          <span className="app-code6__cells" aria-hidden="true">
+            {Array.from({ length: cells }, (_, i) => (
+              <span
+                key={i}
+                className={i === Math.min(digits.length, cells - 1) ? 'app-code6__cell app-code6__cell--now' : 'app-code6__cell'}
+              >
+                {digits[i]}
+              </span>
+            ))}
+          </span>
+        )}
+      </div>
+    </div>
+  );
+}
+
 export function TextAreaField({
   label,
   name,
@@ -124,6 +172,7 @@ export function ChooseField({
   disabled = false,
   required,
   formName,
+  chevron = false,
 }: {
   label: ReactNode;
   name?: string;
@@ -134,26 +183,37 @@ export function ChooseField({
   disabled?: boolean;
   required?: boolean;
   formName?: string;
+  chevron?: boolean;
 }) {
   const id = useId();
+  const list = (
+    <select
+      id={id}
+      className={FIELD_INPUT}
+      aria-label={name}
+      name={formName}
+      value={value}
+      disabled={disabled}
+      required={required}
+      onChange={(event) => onChange(event.target.value)}
+    >
+      {options.map((option) => (
+        <option key={option.value} value={option.value} disabled={option.disabled} lang={option.lang}>
+          {option.label}
+        </option>
+      ))}
+    </select>
+  );
   return (
     <Field label={label} htmlFor={id} hint={hint}>
-      <select
-        id={id}
-        className={FIELD_INPUT}
-        aria-label={name}
-        name={formName}
-        value={value}
-        disabled={disabled}
-        required={required}
-        onChange={(event) => onChange(event.target.value)}
-      >
-        {options.map((option) => (
-          <option key={option.value} value={option.value} disabled={option.disabled} lang={option.lang}>
-            {option.label}
-          </option>
-        ))}
-      </select>
+      {chevron ? (
+        <span className="app-selbox">
+          {list}
+          <Icon name="chevdown" small />
+        </span>
+      ) : (
+        list
+      )}
     </Field>
   );
 }

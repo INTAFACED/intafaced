@@ -1,14 +1,15 @@
 import { useRef, useState, type FormEvent } from 'react';
 import { useInterval } from '../../shared/outside';
 import { useFocusStep } from '../../shared/focus-step';
-import { Door, Key, TextField } from '@intafaced/ui/app';
+import { CardNote, Door, Icon, Key, Row, Rows, StatusWord, TextField } from '@intafaced/ui/app';
 import type { ApiResult, DeviceAuthorisation } from '../../shared/api';
 import { useSession, type Session } from '../session';
 import { validAuthSession } from './public-auth-guards';
-import { WayInFailure, WayInFoot, WayInLede, WayInRefusal } from './way-in/WayInFrame';
+import { RefusalWords, WayInFailure, WayInFoot, WayInLede, WayInRefusal } from './way-in/WayInFrame';
 import { deviceApprovalCopy } from './device-approval-copy';
 import { IDENTITY_AUTH_DEVICE_COMPLETE, IDENTITY_AUTH_DEVICE_APPROVE } from '@intafaced/contracts/identity-auth-procedures';
-import { localeTime } from '@intafaced/i18n/display';
+import { usePreferences } from '../../shared/preferences';
+import { clockTime } from '../../shared/time';
 import { RefusalReference } from '../../shared/refusal-reference';
 
 type Refusal = Extract<ApiResult<unknown>, { ok: false }>;
@@ -44,6 +45,7 @@ export function DeviceApproval({
 }) {
   const { t } = deviceApprovalCopy.useCopy();
   const { api, commit } = useSession();
+  const { timeZone } = usePreferences();
   const [busy, setBusy] = useState(false);
   const [refusal, setRefusal] = useState<Refusal | null>(null);
   const [final, setFinal] = useState(false);
@@ -111,7 +113,7 @@ export function DeviceApproval({
     void call(() => api.call(IDENTITY_AUTH_DEVICE_APPROVE, { flowId: waiting.flowId, secret: waiting.secret, code }));
   }
 
-  const expires = localeTime(new Date(waiting.expiresAt), { hour: '2-digit', minute: '2-digit' });
+  const expires = clockTime(Date.parse(waiting.expiresAt), timeZone);
   const readNow = () => void call(() => api.call(IDENTITY_AUTH_DEVICE_COMPLETE, { flowId: waiting.flowId, secret: waiting.secret }));
   const byCode = waiting.mailed && !final;
   const card = (
@@ -119,29 +121,50 @@ export function DeviceApproval({
       <form method="post" className="app-wi__form" onSubmit={approve}>
         {!titled && <h2 className="app-head">{t('title')}</h2>}
         <WayInLede>{t('intro')}</WayInLede>
-        <WayInLede role="status">{waiting.mailed ? t('mailed') : t('unmailed')}</WayInLede>
-        {byCode && (
+        {!final && (
+          <div className="app-box">
+            <Rows>
+              <li>
+                <Row
+                  size="card"
+                  lead={<Icon name="phone" small />}
+                  name={t('approveThere')}
+                  sub={t('approveWhere')}
+                  trailing={<StatusWord tone="live">{t('waiting')}</StatusWord>}
+                />
+              </li>
+            </Rows>
+          </div>
+        )}
+        {byCode ? (
           <TextField
             label={t('code')}
             formName="deviceCode"
             inputMode="numeric"
             autoComplete="one-time-code"
             maxLength={12}
+            placeholder={t('digits')}
             required
             disabled={busy}
+            hint={
+              <>
+                <span role="status">{t('mailed')}</span> {t('expires', { time: expires })}
+              </>
+            }
           />
+        ) : (
+          !final && <WayInLede role="status">{t('unmailed')}</WayInLede>
         )}
-        {!final && <WayInLede>{t('fromOther')}</WayInLede>}
         {refusal &&
           (refusal.code === 'codeMissing' || worded(refusal.code) ? (
             <WayInRefusal>
-              <p>{refusal.code === 'codeMissing' ? t('codeMissing') : t(refusal.code as Worded)}</p>
+              <RefusalWords text={refusal.code === 'codeMissing' ? t('codeMissing') : t(refusal.code as Worded)} />
               {refusal.code !== 'codeMissing' && <RefusalReference code={refusal.code} />}
             </WayInRefusal>
           ) : (
             <WayInFailure result={refusal} />
           ))}
-        {!final && (
+        {!titled && !final && (
           <div className="app-wi__doors">
             {byCode && (
               <Door disabled={busy} onPress={readNow}>
@@ -153,7 +176,9 @@ export function DeviceApproval({
             </Door>
           </div>
         )}
-        <WayInFoot label={final ? undefined : t('expires', { time: expires })}>
+        {!final && !byCode && <p className="app-wi__lede app-label">{t('expires', { time: expires })}</p>}
+        {!final && <CardNote quiet icon="trade" name={t('positions')} sub={t('positionsSub')} />}
+        <WayInFoot label={byCode ? t('orCode') : undefined}>
           {byCode ? (
             <Key variant="lime" type="submit" aria-disabled={busy || undefined}>
               {busy ? t('checking') : t('approve')}

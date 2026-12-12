@@ -1,5 +1,5 @@
 import { useId, useRef, useState, type FormEvent } from 'react';
-import { Door, Icon, Key, Row, Rows, TextField } from '@intafaced/ui/app';
+import { CardNote, CodeField, Door, Icon, Key, Lines, Row, Rows, TextField, type Line } from '@intafaced/ui/app';
 import {
   IDENTITY_AUTH_LOGIN_CODE_REQUEST,
   IDENTITY_AUTH_LOGIN_CODE_RESEND,
@@ -12,33 +12,43 @@ import { callAs, type ApiResult, type DeviceAuthorisation, type SecondStep } fro
 import { RefusalReference } from '../../../shared/refusal-reference';
 import { useFocusStep } from '../../../shared/focus-step';
 import { useLeave } from '../../../shared/leave';
-import { useMounted, useTimeout } from '../../../shared/outside';
+import { useMounted, useTimeout, useWhenSet } from '../../../shared/outside';
 import { singleFlight } from '../../../shared/password';
+import { usePreferences } from '../../../shared/preferences';
+import { clockTime } from '../../../shared/time';
+import { betaRooms } from '../../../app/beta-volt';
 import type { SignUpTicket } from '../../../app/way-in';
+import { deviceName } from '../../account';
 import { sessionSchema, signAssertion, signInWithPasskey, signWithBrowserWallet, useSession, walletChallengeSchema } from '../../session';
 import { codeSignInCode } from '../code-sign-in';
 import { codeSignInCopy } from '../code-sign-in-copy';
 import { DeviceApproval } from '../DeviceApproval';
+import { MfaReset } from '../MfaReset';
+import { mfaResetCopy } from '../mfa-reset-copy';
 import { validAuthSession } from '../public-auth-guards';
 import { signInAnswerSchema, type SignInAnswer } from '../RecoveryCodeUsed';
 import { secondsLeft } from '../sign-up';
 import { wayInCopy } from './way-in-copy';
-import { WayInFailure, WayInFoot, WayInLede, WayInRefusal } from './WayInFrame';
+import { RefusalWords, SoFar, WayInFailure, WayInFoot, WayInLede, WayInRefusal } from './WayInFrame';
 
 type Refusal = Extract<ApiResult<unknown>, { ok: false }>;
 export type SignInCard = 'start' | 'code' | 'second' | 'device';
 type Way = 'code' | 'passkey' | 'wallet';
-type Sent = { flowId: string; name: string; resendAt: number };
+type Sent = { flowId: string; name: string; sentAt: number; resendAt: number };
+const kindOf = (name: string) => (name.includes('@') ? 'email' : /^\+?[\d\s()-]+$/.test(name) ? 'phone' : 'handle');
 type Second = { way: Way; code: string; options: SecondStep | undefined };
 
 export function SignInStep({
   email,
+  back,
   onCard,
   onNew,
   onSignedIn,
   onPassword,
 }: {
   email: string | undefined;
+  /** How many times the sheet's Back key was pressed. */
+  back: number;
   onCard: (card: SignInCard) => void;
   onNew: (signUp: SignUpTicket) => void;
   onSignedIn: (left: number | undefined) => void;
@@ -46,9 +56,13 @@ export function SignInStep({
 }) {
   const { t } = wayInCopy.useCopy();
   const codeWords = codeSignInCopy.useCopy();
+  const reset = mfaResetCopy.useCopy();
+  const { timeZone } = usePreferences();
   const { api, commit, restoring } = useSession();
   const [sent, setSent] = useState<Sent | null>(null);
   const [second, setSecond] = useState<Second | null>(null);
+  const [recovery, setRecovery] = useState(false);
+  const [lost, setLost] = useState(false);
   const [device, setDevice] = useState<DeviceAuthorisation | null>(null);
   const [refusal, setRefusal] = useState<Refusal | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -61,7 +75,7 @@ export function SignInStep({
   const mounted = useMounted();
   const problemId = useId();
   useLeave(() => abort.current?.abort());
-  useFocusStep([sent?.flowId, second?.way], () => form.current?.querySelector('input'));
+  useFocusStep([sent?.flowId, second?.way, recovery, lost], () => form.current?.querySelector('input'));
   useTimeout(() => setNow(Date.now()), sent && secondsLeft(sent.resendAt, now) !== 0 ? 1000 : null, now);
 
   const read = (name: string) => {
@@ -100,6 +114,7 @@ export function SignInStep({
       return onCard('device');
     }
     if (answer.code === 'auth.mfa_required') {
+      setRecovery(false);
       setSecond({ way, code, options: answer.secondStep });
       return onCard('second');
     }
@@ -121,7 +136,7 @@ export function SignInStep({
       if (!answer.ok) return refuse(answer);
       setResent(false);
       setNow(Date.now());
-      setSent({ flowId: answer.data.flowId, name, resendAt: Date.now() + answer.data.resendAfterSeconds * 1000 });
+      setSent({ flowId: answer.data.flowId, name, sentAt: Date.now(), resendAt: Date.now() + answer.data.resendAfterSeconds * 1000 });
       onCard('code');
     });
   };
@@ -199,8 +214,25 @@ export function SignInStep({
       if (!answer.ok) return refuse(answer);
       setResent(true);
       setNow(Date.now());
-      setSent({ ...sent, resendAt: Date.now() + answer.data.resendAfterSeconds * 1000 });
+      setSent({ ...sent, sentAt: Date.now(), resendAt: Date.now() + answer.data.resendAfterSeconds * 1000 });
     });
+
+  const startOver = () => {
+    setDevice(null);
+    setSecond(null);
+    setSent(null);
+    setRefusal(null);
+    onCard('start');
+  };
+  useWhenSet(back || null, () => {
+    if (busy) return;
+    if (lost) return setLost(false);
+    setNotice(null);
+    if (device || !second || !sent) return startOver();
+    setSecond(null);
+    setRefusal(null);
+    onCard('code');
+  });
 
   const wait = sent ? secondsLeft(sent.resendAt, now) : 0;
   const code = refusal ? codeSignInCode(refusal) : undefined;
@@ -218,27 +250,23 @@ export function SignInStep({
             : null);
 
   if (device)
-    return (
-      <DeviceApproval
-        titled
-        waiting={device}
-        onSignedIn={() => onSignedIn(device.recoveryCodesLeft)}
-        onCancel={() => {
-          setDevice(null);
-          setSecond(null);
-          setSent(null);
-          onCard('start');
-        }}
-      />
-    );
+    return <DeviceApproval titled waiting={device} onSignedIn={() => onSignedIn(device.recoveryCodesLeft)} onCancel={startOver} />;
+
+  if (lost && sent) return <MfaReset identifier={sent.name} onBack={() => setLost(false)} />;
 
   const held = busy || restoring;
+  const secondFacts: Line[] = [];
+  if (second) {
+    if (sent && second.way === 'code') secondFacts.push({ label: t('signingInAs'), value: sent.name });
+    const here = deviceName({ userAgent: navigator.userAgent, device: null });
+    if (here) secondFacts.push({ label: t('thisDevice'), value: here });
+  }
   const said = (
     <>
       {notice && <WayInRefusal>{notice}</WayInRefusal>}
       {problem ? (
         <WayInRefusal id={problemId}>
-          <p>{problem}</p>
+          <RefusalWords text={problem} />
           {code === 'auth.account_frozen' && <Door href="/help">{codeWords.t('stateHelp')}</Door>}
           {refusal?.code && <RefusalReference code={refusal.code} />}
         </WayInRefusal>
@@ -255,28 +283,70 @@ export function SignInStep({
     <form ref={form} method="post" className="app-wi__form" onSubmit={answerSecond} aria-label={t('secondTitle')}>
       <WayInLede>{t('secondBody')}</WayInLede>
       {second.options?.totp !== false && (
-        <TextField label={t('secondCode')} formName="secondCode" autoComplete="one-time-code" maxLength={64} required disabled={busy} />
+        <CodeField
+          label={t('secondCode')}
+          formName="secondCode"
+          autoComplete="one-time-code"
+          maxLength={64}
+          required
+          plain={recovery}
+          bad={code === 'auth.mfa_invalid'}
+          disabled={busy}
+          aria-describedby={problem ? problemId : undefined}
+        />
       )}
-      {second.options?.passkey && (
+      {said}
+      {secondFacts.length > 0 && (
+        <div className="app-box">
+          <Lines lines={secondFacts} />
+        </div>
+      )}
+      {(second.options?.passkey || second.options?.totp !== false) && (
         <div className="app-box">
           <Rows>
-            <li>
-              <Row
-                size="one"
-                lead={<Icon name="key" small />}
-                name={t('secondPasskey')}
-                chevron
-                onPress={() => {
-                  if (!busy) secondPasskey(second.options!.passkey!);
-                }}
-              />
-            </li>
+            {second.options?.passkey && (
+              <li>
+                <Row
+                  subApart
+                  lead={<Icon name="passkey" small />}
+                  name={t('secondPasskey')}
+                  sub={t('passkeySub')}
+                  chevron
+                  onPress={() => {
+                    if (!busy) secondPasskey(second.options!.passkey!);
+                  }}
+                />
+              </li>
+            )}
+            {second.options?.totp !== false && (
+              <li>
+                <Row
+                  subApart
+                  lead={<Icon name="key" small />}
+                  name={t(recovery ? 'authenticator' : 'recovery')}
+                  sub={t(recovery ? 'authenticatorSub' : 'recoverySub')}
+                  chevron
+                  onPress={() => !busy && setRecovery(!recovery)}
+                />
+              </li>
+            )}
+            {second.options?.totp !== false && sent && second.way === 'code' && (
+              <li>
+                <Row
+                  subApart
+                  lead={<Icon name="alert" small />}
+                  name={reset.t('lost')}
+                  sub={t('lostSub')}
+                  chevron
+                  onPress={() => !busy && setLost(true)}
+                />
+              </li>
+            )}
           </Rows>
         </div>
       )}
-      {said}
       {second.options?.totp !== false && (
-        <WayInFoot>
+        <WayInFoot label={t('secondFoot')}>
           <Key variant="lime" type="submit" aria-disabled={busy || undefined}>
             {busy ? t('checking') : t('continue')}
           </Key>
@@ -297,34 +367,36 @@ export function SignInStep({
     >
       <WayInLede role="status">{t('codeSent', { name: sent.name })}</WayInLede>
       {resent && <p className="app-wi__lede">{codeWords.t('resent')}</p>}
-      <TextField
+      <CodeField
         key={sent.flowId}
         label={t('code')}
         formName="code"
-        inputMode="numeric"
         autoComplete="one-time-code"
         maxLength={12}
         required
+        bad={code === 'auth.code_invalid'}
         disabled={busy}
         aria-describedby={problem ? problemId : undefined}
       />
+      {said}
       <div className="app-wi__doors">
-        {wait > 0 && <span className="app-label">{codeWords.t('resendIn', { seconds: wait })}</span>}
-        <Door disabled={busy || wait > 0} onPress={resend}>
+        <Door disabled={busy} waiting={wait > 0 ? codeWords.t('resendIn', { seconds: wait }) : undefined} onPress={resend}>
           {codeWords.t('resend')}
         </Door>
-        <Door
-          disabled={busy}
-          onPress={() => {
-            setSent(null);
-            setRefusal(null);
-            onCard('start');
-          }}
-        >
+        <Door disabled={busy} onPress={startOver}>
           {codeWords.t('differentName')}
         </Door>
       </div>
-      {said}
+      <div className="app-box">
+        <Lines
+          lines={[
+            { label: t('sentTo'), value: sent.name },
+            { label: t('sentAt'), value: clockTime(sent.sentAt, timeZone) },
+          ]}
+        />
+      </div>
+      {kindOf(sent.name) === 'email' && !refusal && <CardNote quiet icon="mail" name={t('checkSpam')} />}
+      <SoFar title={t('soFar')} steps={[{ label: t(kindOf(sent.name)), done: t('codeSentShort') }]} />
       <WayInFoot label={t('cardOf', { n: 2, of: 4 })}>
         <Key variant="lime" type="submit" aria-disabled={busy || undefined}>
           {busy ? t('checking') : t('continue')}
@@ -349,26 +421,54 @@ export function SignInStep({
           {busy ? t('sending') : t('continue')}
         </Key>
       </WayInFoot>
+      {said}
       <div className="app-box">
         <Rows label={t('otherWays')}>
           <li>
-            <Row size="one" lead={<Icon name="key" small />} name={t('passkey')} chevron onPress={() => !held && passkey()} />
+            <Row
+              subApart
+              lead={<Icon name="passkey" small />}
+              name={t('passkey')}
+              sub={t('passkeySub')}
+              chevron
+              onPress={() => !held && passkey()}
+            />
           </li>
           <li>
             <Row
-              size="one"
-              lead={<Icon name="plug" small />}
+              subApart
+              lead={<Icon name="wallet" small />}
               name={t('wallet')}
+              sub={t('walletSub')}
               chevron
               onPress={() => !held && void once((signal) => withWallet(signal, ''))}
             />
           </li>
           <li>
-            <Row size="one" lead={<Icon name="lock" small />} name={t('password')} chevron onPress={() => !busy && onPassword()} />
+            <Row
+              subApart
+              lead={<Icon name="lock" small />}
+              name={t('password')}
+              sub={t('passwordSub')}
+              chevron
+              onPress={() => !busy && onPassword()}
+            />
           </li>
         </Rows>
       </div>
-      {said}
+      <div className="app-box">
+        <Lines
+          lines={[
+            ...(betaRooms()
+              ? [
+                  { label: t('network'), value: t('networkBeta') },
+                  { label: t('testMoney'), value: t('testMoneyAfter') },
+                ]
+              : []),
+            { label: t('yourMoney'), value: t('yourMoneyKept') },
+          ]}
+        />
+      </div>
     </form>
   );
 }

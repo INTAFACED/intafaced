@@ -1,5 +1,5 @@
 import { useId, useMemo, useRef, useState, type FormEvent } from 'react';
-import { ChooseField, Choice, Fields, Key, Note, TextField } from '@intafaced/ui/app';
+import { ChooseField, ChoiceRow, Fields, Icon, Key, Note, TextField } from '@intafaced/ui/app';
 import { IDENTITY_AUTH_SIGN_UP_FINISH, IDENTITY_AUTH_SIGN_UP_PASSWORD_SCREENING } from '@intafaced/contracts/identity-auth-procedures';
 import type { ApiResult } from '../../../shared/api';
 import { RefusalReference } from '../../../shared/refusal-reference';
@@ -16,7 +16,7 @@ import { signUpCopy } from '../sign-up-copy';
 import { subdivisionOptions } from '../subdivisions';
 import { homeCountry } from './home-country';
 import { wayInCopy } from './way-in-copy';
-import { WayInFailure, WayInFoot, WayInLede, WayInRefusal } from './WayInFrame';
+import { RefusalWords, SoFar, WayInFailure, WayInFoot, WayInLede, WayInRefusal } from './WayInFrame';
 
 type Refusal = Extract<ApiResult<unknown>, { ok: false }>;
 const GENERAL_BLOCK = 'We cannot open accounts for this country right now.';
@@ -28,10 +28,12 @@ function blockReason(refusal: Refusal | null): string | undefined {
 export function AboutYou({
   signUp,
   invite,
+  settled,
   onOpened,
 }: {
   signUp: SignUpTicket;
   invite: string | undefined;
+  settled: readonly { label: string; done: string }[];
   onOpened: (cleared: boolean) => void;
 }) {
   const { t } = wayInCopy.useCopy();
@@ -42,6 +44,7 @@ export function AboutYou({
   const [subdivision, setSubdivision] = useState('');
   const [nationality, setNationality] = useState('');
   const [usPerson, setUsPerson] = useState<'' | 'no' | 'yes'>('');
+  const [longEnough, setLongEnough] = useState(false);
   const [busy, setBusy] = useState(false);
   const [refusal, setRefusal] = useState<Refusal | null>(null);
   const flight = useRef(singleFlight()).current;
@@ -78,6 +81,7 @@ export function AboutYou({
       setBusy(false);
       const password = form.current?.elements.namedItem('password');
       if (password instanceof HTMLInputElement) password.value = '';
+      setLongEnough(false);
       if (!answer.ok) return setRefusal(answer);
       const { accessToken, expiresAt, userId, trading } = answer.data;
       const session = { accessToken, expiresAt, userId };
@@ -105,8 +109,17 @@ export function AboutYou({
     <form ref={form} method="post" className="app-wi__form" onSubmit={(event) => void open(event)} aria-label={t('aboutTitle')}>
       <WayInLede>{t('aboutBody')}</WayInLede>
       <Fields>
-        <TextField label={t('legalName')} formName="legalName" autoComplete="name" minLength={2} maxLength={200} required disabled={busy} />
-        <Fields twoLaptop>
+        <TextField
+          label={t('legalName')}
+          formName="legalName"
+          autoComplete="name"
+          hint={t('legalNameHint')}
+          minLength={2}
+          maxLength={200}
+          required
+          disabled={busy}
+        />
+        <Fields two>
           <TextField
             label={t('dateOfBirth')}
             formName="dateOfBirth"
@@ -117,6 +130,7 @@ export function AboutYou({
             disabled={busy}
           />
           <ChooseField
+            chevron
             label={t('nationality')}
             formName="nationality"
             required
@@ -126,8 +140,9 @@ export function AboutYou({
             options={[{ value: '', label: t('nationalityPick'), disabled: true }, ...pick]}
           />
         </Fields>
-        <Fields twoLaptop>
+        <Fields two>
           <ChooseField
+            chevron
             label={t('country')}
             formName="country"
             required
@@ -141,6 +156,7 @@ export function AboutYou({
           />
           {provinces.length > 0 && (
             <ChooseField
+              chevron
               key={country}
               label={words.t('subdivision')}
               formName="subdivision"
@@ -152,22 +168,29 @@ export function AboutYou({
           )}
         </Fields>
       </Fields>
-      <fieldset className="app-box app-wi__pick" disabled={busy}>
-        <legend className="app-label">{t('usPerson')}</legend>
-        <Choice type="radio" name="usPerson" value="no" checked={usPerson === 'no'} onChange={(on) => on && setUsPerson('no')}>
-          {t('usPersonNo')}
-        </Choice>
-        <Choice type="radio" name="usPerson" value="yes" checked={usPerson === 'yes'} onChange={(on) => on && setUsPerson('yes')}>
-          {t('usPersonYes')}
-        </Choice>
-        <small className="app-field__hint">{t('usPersonHint')}</small>
-      </fieldset>
+      <div className="app-box">
+        <fieldset className="app-wi__pick" disabled={busy}>
+          <legend data-sr-only="">{t('usPerson')}</legend>
+          <ChoiceRow name="usPerson" value="no" checked={usPerson === 'no'} onChoose={() => setUsPerson('no')}>
+            {t('usPersonNo')}
+          </ChoiceRow>
+          <ChoiceRow name="usPerson" value="yes" checked={usPerson === 'yes'} sub={t('usPersonHint')} onChoose={() => setUsPerson('yes')}>
+            {t('usPersonYes')}
+          </ChoiceRow>
+        </fieldset>
+      </div>
       <TextField
         label={words.t('password')}
         formName="password"
         type="password"
         autoComplete="new-password"
-        hint={words.t('passwordRule')}
+        onInput={(event) => setLongEnough(event.currentTarget.value.length >= 12)}
+        hint={
+          <>
+            {longEnough && <Icon name="check" small />}
+            <span>{words.t('passwordRule')}</span>
+          </>
+        }
         maxLength={200}
         required
         disabled={busy}
@@ -181,7 +204,7 @@ export function AboutYou({
         <div id={problemId}>
           {problem ? (
             <WayInRefusal>
-              <p>{problem}</p>
+              <RefusalWords text={problem} />
               {refusal.code && <RefusalReference code={refusal.code} />}
             </WayInRefusal>
           ) : (
@@ -189,6 +212,7 @@ export function AboutYou({
           )}
         </div>
       )}
+      <SoFar title={t('soFar')} steps={settled} />
       <WayInFoot label={t('cardOf', { n: 3, of: 4 })}>
         <Key variant="lime" type="submit" aria-disabled={busy || undefined} aria-describedby={refusal ? problemId : undefined}>
           {busy ? t('opening') : t('continue')}

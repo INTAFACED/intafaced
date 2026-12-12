@@ -1,5 +1,5 @@
 import { useId, useRef, type ReactNode } from 'react';
-import { Door, Icon, Key, Tag } from '@intafaced/ui/app';
+import { DoneSoFar, Door, Icon, Key, Lines, StatusWord, Tag } from '@intafaced/ui/app';
 import '@intafaced/ui/app/app.css';
 import '@intafaced/ui/app/parts.css';
 import '@intafaced/ui/app/parts-shared.css';
@@ -12,13 +12,19 @@ const WAY_IN_CARDS = 4;
 
 export function WayInFrame({
   title,
+  named,
   closeLabel,
+  backLabel,
+  onBack,
   onClose,
   card,
   children,
 }: {
   title: ReactNode;
+  named?: string | undefined;
   closeLabel: string;
+  backLabel: string;
+  onBack?: (() => void) | undefined;
   onClose: () => void;
   card?: number | undefined;
   children: ReactNode;
@@ -33,7 +39,8 @@ export function WayInFrame({
       data-room="way-in"
       data-testid="way-in"
       className="app-shell app-sheet app-wi"
-      aria-labelledby={titleId}
+      aria-labelledby={named === undefined ? titleId : undefined}
+      aria-label={named}
       onCancel={(event) => {
         event.preventDefault();
         onClose();
@@ -41,6 +48,11 @@ export function WayInFrame({
     >
       <div className="app-sheet__grab" aria-hidden="true" />
       <div className="app-sheet__head">
+        {onBack && (
+          <Key variant="quiet" aria-label={backLabel} onClick={onBack}>
+            <Icon name="back" />
+          </Key>
+        )}
         <h2 className="app-head" id={titleId}>
           {title}
         </h2>
@@ -96,6 +108,23 @@ export function WayInRefusal({
       </span>
       <div className="app-wi__refusal-main">{children}</div>
     </div>
+  );
+}
+
+export function RefusalWords({ text }: { text: string }) {
+  const [, first = text, rest] = /^(.+?[.!?。؟।])\s+(.+)$/su.exec(text) ?? [];
+  return (
+    <>
+      <p>{first}</p> {rest && <p>{rest}</p>}
+    </>
+  );
+}
+
+export function SoFar({ title, steps }: { title: string; steps: readonly { label: string; done: string }[] }) {
+  return (
+    <DoneSoFar title={title}>
+      <Lines lines={steps.map((step) => ({ label: step.label, value: <StatusWord tone="done">{step.done}</StatusWord> }))} />
+    </DoneSoFar>
   );
 }
 

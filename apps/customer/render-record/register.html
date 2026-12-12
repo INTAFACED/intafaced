@@ -338,7 +338,7 @@
 </div>
 <div class="app-sheet__body">
 <form method="post" class="app-wi__form" aria-label="Sign in or create your account">
-<p class="app-wi__lede">New or returning, it starts with your email or phone number.</p>
+<p class="app-wi__lede">New or returning, it starts with your email.</p>
 <div class="app-field">
 <label class="app-field__k" for="_r_7_">Email or phone number</label>
 <input autocomplete="username" maxlength="320" required="" id="_r_7_" class="app-field__in" name="identifier">
@@ -350,15 +350,16 @@
 <div class="app-box">
 <ul class="app-rows" aria-label="Other ways in">
 <li>
-<button type="button" class="app-row app-row--one">
+<div class="app-row">
 <span class="app-row__lead">
 <svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-<path d="M8 11.5a4 4 0 1 1 0 8 4 4 0 0 1 0-8zM11 12.5 19.5 4M16 7l2.5 2.5M13.5 9.5l2 2">
+<path d="M8.5 11a3.5 3.5 0 1 1 7 0c0 3.2-.6 5.8-2 8.5M12 11v2.5c0 2.4-.7 4.6-2 6.5M5.5 9.5A6.7 6.7 0 0 1 18.4 9M5 13.5c.2 2.4-.3 4.3-1.2 6">
 </path>
 </svg>
 </span>
 <span class="app-row__main">
-<span class="app-row__name">Use a passkey</span>
+<button type="button" class="app-row__name app-row__press" aria-describedby="_r_8_">Use a passkey</button>
+<span class="app-row__sub" id="_r_8_">Face, fingerprint or screen lock</span>
 </span>
 <span class="app-row__chev">
 <svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
@@ -366,18 +367,19 @@
 </path>
 </svg>
 </span>
-</button>
+</div>
 </li>
 <li>
-<button type="button" class="app-row app-row--one">
+<div class="app-row">
 <span class="app-row__lead">
 <svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-<path d="M9 3.5v4M15 3.5v4M6.5 7.5h11v3a5.5 5.5 0 0 1-11 0zM12 16v4.5">
+<path d="M4 7.5A2.5 2.5 0 0 1 6.5 5H18v3M6.5 8H18a2.5 2.5 0 0 1 2.5 2.5V17a2.5 2.5 0 0 1-2.5 2.5H6.5A2.5 2.5 0 0 1 4 17v-6.5A2.5 2.5 0 0 1 6.5 8zM16 13.8h1.5">
 </path>
 </svg>
 </span>
 <span class="app-row__main">
-<span class="app-row__name">Connect a wallet</span>
+<button type="button" class="app-row__name app-row__press" aria-describedby="_r_9_">Connect a wallet</button>
+<span class="app-row__sub" id="_r_9_">Sign in with the wallet you use</span>
 </span>
 <span class="app-row__chev">
 <svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
@@ -385,10 +387,10 @@
 </path>
 </svg>
 </span>
-</button>
+</div>
 </li>
 <li>
-<button type="button" class="app-row app-row--one">
+<div class="app-row">
 <span class="app-row__lead">
 <svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
 <path d="M6 10.5h12v9.5H6zM8.5 10.5V7.5a3.5 3.5 0 0 1 7 0v3">
@@ -396,7 +398,8 @@
 </svg>
 </span>
 <span class="app-row__main">
-<span class="app-row__name">Use a password</span>
+<button type="button" class="app-row__name app-row__press" aria-describedby="_r_10_">Use a password</button>
+<span class="app-row__sub" id="_r_10_">If your account has one</span>
 </span>
 <span class="app-row__chev">
 <svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
@@ -404,9 +407,17 @@
 </path>
 </svg>
 </span>
-</button>
+</div>
 </li>
 </ul>
+</div>
+<div class="app-box">
+<dl class="app-lines">
+<div>
+<dt>Your money</dt>
+<dd>In a wallet only you control</dd>
+</div>
+</dl>
 </div>
 </form>
 </div>
