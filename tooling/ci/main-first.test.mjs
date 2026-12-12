@@ -8,6 +8,7 @@ import {
   decide,
   budgetSpent,
   deferWhy,
+  PICK_REFUSED,
   dispatchBusy,
   mainWaiting,
   toRelease,
@@ -344,4 +345,46 @@ test('strandedWhy: a deferred run past the release window is let go when main is
   assert.equal(await strandedWhy(young, async () => ((asked = true), null), now), null);
   assert.equal(asked, false, 'a run in the window costs no read of main');
   assert.equal(await strandedWhy({ id: 2 }, async () => null, now), null);
+});
+
+test("#15528: a pick GitHub's budget refused is deferred, even when a reset lets main-first's own read through (run 49027793416)", async () => {
+  const { execFileSync } = await import('node:child_process');
+  const { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } = await import('node:fs');
+  const { tmpdir } = await import('node:os');
+  const { join } = await import('node:path');
+  // The pick's read, as run 49027793416 met it: `gh api` printed the 403 on stdout and failed.
+  const dir = mkdtempSync(join(tmpdir(), 'pick-refused-'));
+  try {
+    const gh = join(dir, 'gh');
+    const refusal = '{"message":"API rate limit exceeded for installation. If you reach out to GitHub Support","status":"403"}';
+    writeFileSync(gh, `#!/bin/sh\necho '${refusal}'\nexit 1\n`);
+    chmodSync(gh, 0o755);
+    const out = join(dir, 'output');
+    writeFileSync(out, '');
+    const script = new URL('./journey-touch.mjs', import.meta.url).pathname;
+    const env = {
+      ...process.env,
+      PATH: `${dir}:${process.env.PATH}`,
+      GITHUB_OUTPUT: out,
+      HEAD_SHA: 'a'.repeat(40),
+      GITHUB_REPOSITORY: 'o/r',
+    };
+    assert.throws(() => execFileSync(process.execPath, [script, '--pull-files', '15500', join(dir, 'list')], { env, stdio: 'pipe' }));
+    assert.match(readFileSync(out, 'utf8'), /^budget_refused=1$/m, 'the refused pick wrote nothing the deferral reads');
+    // Any other failure of the read writes nothing: the CANARY stands, as before.
+    writeFileSync(gh, '#!/bin/sh\necho \'{"message":"Not Found","status":"404"}\'\nexit 1\n');
+    writeFileSync(out, '');
+    assert.throws(() => execFileSync(process.execPath, [script, '--pull-files', '15500', join(dir, 'list')], { env, stdio: 'pipe' }));
+    assert.equal(readFileSync(out, 'utf8'), '');
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+  // main-first takes the pick's refusal as it stands: a budget that reset between the two steps (11231 left) defers it too.
+  const reset = () => budgetSpent(async () => new Response('{}', { status: 200, headers: { 'x-ratelimit-remaining': '11231' } }));
+  assert.equal(await deferWhy({ attempt: '1', targeted: true, main: async () => null, budget: reset }), null);
+  for (const attempt of ['1', '2'])
+    assert.equal(await deferWhy({ attempt, targeted: true, main: async () => null, budget: reset, refused: true }), PICK_REFUSED);
+  // The workflow carries the pick's refusal to main-first.
+  const yml = readFileSync(new URL('../../.github/workflows/real-app-journeys.yml', import.meta.url), 'utf8');
+  assert.match(yml, /PICK_BUDGET_REFUSED: \$\{\{ steps\.pick\.outputs\.budget_refused \}\}/);
 });

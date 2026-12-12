@@ -149,7 +149,10 @@ async function api(repo, path, token, method = 'GET') {
 }
 const get = (repo, path, token) => api(repo, path, token);
 
-export async function deferWhy({ attempt = 1, main, cap = null, targeted = false, budget = null }) {
+export const PICK_REFUSED = "GitHub's hourly API budget refused this run's own pick, so it would have run only the CANARY";
+
+export async function deferWhy({ attempt = 1, main, cap = null, targeted = false, budget = null, refused = false }) {
+  if (refused) return PICK_REFUSED;
   const spent = budget ? await budget() : null;
   if (spent) return spent;
   const why = targeted || Number(attempt) > 1 ? null : await main();
@@ -191,6 +194,7 @@ async function main() {
     deferWhy({
       attempt: RUN_ATTEMPT,
       targeted: TARGETED === 'true',
+      refused: process.env.GITHUB_EVENT_NAME === 'pull_request' && process.env.PICK_BUDGET_REFUSED === '1',
       budget:
         process.env.GITHUB_EVENT_NAME === 'pull_request'
           ? () =>

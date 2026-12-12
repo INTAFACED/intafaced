@@ -2,7 +2,7 @@
 import { runJobs, runJobsSync } from './run-jobs.mjs';
 import { execFileSync } from 'node:child_process';
 import { githubFetch, githubToken } from './github-fetch.mjs';
-import { existsSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { appendFileSync, existsSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -25,6 +25,7 @@ import {
   subscribesVia,
 } from './journey-reach-map.mjs';
 import { countCall } from './api-count.mjs';
+import { isBudgetText } from './api-budget.mjs';
 import { reachesLook } from './look-paths.mjs';
 import { carriedHeads, supersededRuns } from './journey-carry.mjs';
 
@@ -1074,6 +1075,12 @@ export async function pullPaths(get, repo, n, sha) {
   return pullFiles(get, repo, n);
 }
 
+export const BUDGET_REFUSED_OUTPUT = 'budget_refused=1\n';
+
+export function budgetRefused(e) {
+  return isBudgetText(`${e?.message ?? ''}\n${e?.stdout ?? ''}\n${e?.stderr ?? ''}`);
+}
+
 async function main() {
   const args = process.argv.slice(2);
   if (args[0] === '--reuse') return reuseMain();
@@ -1172,5 +1179,6 @@ async function main() {
 if (process.argv[1] && import.meta.url === pathToFileURL(realpathSync(process.argv[1])).href)
   main().catch((e) => {
     console.error(e);
+    if (budgetRefused(e) && process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, BUDGET_REFUSED_OUTPUT);
     process.exitCode = 1;
   });

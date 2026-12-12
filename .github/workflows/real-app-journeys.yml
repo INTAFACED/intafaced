@@ -197,7 +197,10 @@ jobs:
       - name: What this run runs
         id: pick
         env:
-          API_BUDGET_WAIT_MIN: '' # Main's journeys first, below, defers the run until the reset
+          # Main's journeys first, below, defers the run until the reset: a read here that GitHub's budget refused writes
+          # budget_refused (journey-touch.mjs budgetRefused), which that step takes as it stands, never asking the budget
+          # again (a reset between the two steps let run 49027793416 run only the CANARY; #15528).
+          API_BUDGET_WAIT_MIN: ''
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           EVENT: ${{ github.event_name }}
           PR: ${{ github.event.pull_request.number }}
@@ -399,6 +402,7 @@ jobs:
           RUN_ID: ${{ github.run_id }}
           RUN_ATTEMPT: ${{ github.run_attempt }} # a re-run the release let go doesn't wait for main again
           TARGETED: ${{ steps.touch.outputs.target != '' }} # a targeted run (at most 60 shards) never waits for main
+          PICK_BUDGET_REFUSED: ${{ steps.pick.outputs.budget_refused }} # the pick met a spent budget: deferred (deferWhy refused)
         run: |
           script=.base/tooling/ci/main-first.mjs
           [ -f "$script" ] || script=tooling/ci/main-first.mjs
