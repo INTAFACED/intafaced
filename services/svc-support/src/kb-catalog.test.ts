@@ -31,10 +31,24 @@ describe('support Stage-2 KB catalog', () => {
     expect(searchKb('account').some((a) => a.id === 'kb-account-access')).toBe(true);
     expect(searchKb('definitely-not-an-article-xyz')).toEqual([]);
     expect(searchKb('').length).toBe(PLATFORM_KB_SPINE.length);
-    for (const words of ['', 'account', 'help', 'kb-account-access']) expect(searchKb(words, []), words).toEqual([]);
+  });
+
+  it('empty catalog searchKb stays empty — no default article', () => {
+    expect(searchKb('', [])).toEqual([]);
+    expect(searchKb('account', [])).toEqual([]);
+    expect(searchKb('help', [])).toEqual([]);
+    expect(searchKb('kb-account-access', [])).toEqual([]);
+  });
+
+  it('getKbById null when missing', () => {
     expect(getKbById('kb-account-access')?.titleKey).toContain('account_access');
     expect(getKbById('nope')).toBeNull();
-    for (const id of ['kb-account-access', 'kb-default', '']) expect(getKbById(id, []), id).toBeNull();
+  });
+
+  it('empty catalog getKbById is null — no default / first-spine fallback', () => {
+    expect(getKbById('kb-account-access', [])).toBeNull();
+    expect(getKbById('kb-default', [])).toBeNull();
+    expect(getKbById('', [])).toBeNull();
     expect(getKbById('   ', PLATFORM_KB_SPINE)).toBeNull();
   });
 
@@ -99,7 +113,13 @@ describe('ops.kb-workflow Stage-1 published catalog', () => {
     await svc.unpublishKb({ id: 'kb-orders-status', baseRevision: 1 });
     expect(await svc.getKbArticle('kb-orders-status')).toBeNull();
     expect(await svc.getKbArticle('kb-invented-never-existed')).toBeNull();
-    for (const article of await svc.listKb({ limit: 100 })) await svc.unpublishKb({ id: article.id, baseRevision: 1 });
+  });
+
+  it('searchKb/getKb refuse invent when every article is unpublished', async () => {
+    const svc = new SupportService();
+    for (const article of await svc.listKb({ limit: 100 })) {
+      await svc.unpublishKb({ id: article.id, baseRevision: 1 });
+    }
     expect(await svc.listKb({ limit: 100 })).toEqual([]);
     expect(await svc.searchKb('', { limit: 100 })).toEqual([]);
     expect(await svc.searchKb('account', { limit: 100 })).toEqual([]);
