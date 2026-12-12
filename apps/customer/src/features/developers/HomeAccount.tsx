@@ -52,7 +52,7 @@ function KeyLine({ apiKey }: { apiKey: ApiKeyRecord }) {
   return (
     <Row
       href={`/uc/safe/api-keys/${apiKey.id}`}
-      lead={<Icon name={apiKey.kind === 'agent' ? 'agent' : 'key'} small />}
+      lead={<Icon name="key" small />}
       name={apiKey.name}
       sub={`${mayDo(apiKey, t)} · ${when}`}
       trailing={
@@ -73,7 +73,15 @@ export function KeysPanel({ keys }: { keys: KeysRead }) {
   const { t } = homeCopy.useCopy();
   const signedOut = keys.kind === 'signed-out';
   return (
-    <Panel title={t('keysTitle')} headingId="dev-home-keys" action={<PanelLink href="/uc/safe/api-keys">{t('allKeys')}</PanelLink>}>
+    <Panel
+      title={t('keysTitle')}
+      headingId="dev-home-keys"
+      action={
+        <PanelLink plain href="/uc/safe/api-keys">
+          {t('allKeys')}
+        </PanelLink>
+      }
+    >
       {keys.kind === 'loading' ? (
         <Skel rows={SHOWN} label={t('loading')} />
       ) : keys.kind === 'failed' ? (
@@ -176,7 +184,15 @@ function Answering({ read }: { read: Read<unknown> }) {
 export function StatusPanel({ signedIn }: { signedIn: boolean }) {
   const { t } = homeCopy.useCopy();
   return (
-    <Panel title={t('statusTitle')} headingId="dev-home-status" action={<PanelLink href="/status">{t('statusOpen')}</PanelLink>}>
+    <Panel
+      title={t('statusTitle')}
+      headingId="dev-home-status"
+      action={
+        <PanelLink plain href="/status">
+          {t('statusOpen')}
+        </PanelLink>
+      }
+    >
       <Rows>
         <li>
           <Row size="one" href="/developers/status" name={t('statusRest')} trailing={<RestState />} />

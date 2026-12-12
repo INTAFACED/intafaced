@@ -150,7 +150,11 @@ export function ExchangePanel() {
     <Panel
       title={portal('audience_exchange')}
       headingId="dev-exchange-api"
-      action={<PanelLink href={ALL_SECTIONS}>{t('exchangeNeedsKey')}</PanelLink>}
+      action={
+        <PanelLink plain href={ALL_SECTIONS}>
+          {t('exchangeNeedsKey')}
+        </PanelLink>
+      }
     >
       <Rows>
         <li>
@@ -205,7 +209,11 @@ export function HostsPanel() {
     <Panel
       title={portal('hostsTitle')}
       headingId="dev-home-hosts"
-      action={<PanelLink href="/developers/hosts">{t('hostsBy')}</PanelLink>}
+      action={
+        <PanelLink plain href="/developers/hosts">
+          {t('hostsBy')}
+        </PanelLink>
+      }
       testId="developers-home-hosts"
     >
       {view.kind === 'loading' ? (
@@ -280,8 +288,18 @@ export function ChangelogPanel() {
     <Panel
       title={portal('section_changelog')}
       headingId="dev-home-changelog"
-      count={coming > 0 ? <a href="/developers/changelog/upcoming">{t('changelogUpcoming', { count: coming })}</a> : undefined}
-      action={<PanelLink href="/notice">{t('notices')}</PanelLink>}
+      count={
+        coming > 0 ? (
+          <a className="app-only-l" href="/developers/changelog/upcoming">
+            {t('changelogUpcoming', { count: coming })}
+          </a>
+        ) : undefined
+      }
+      action={
+        <PanelLink plain href="/notice">
+          {t('notices')}
+        </PanelLink>
+      }
     >
       {read.status === 'loading' ? (
         <Skel rows={NEWEST} label={t('loading')} />
@@ -290,27 +308,25 @@ export function ChangelogPanel() {
       ) : read.data.length === 0 ? (
         <Note name={t('changelogNone')} sub={t('changelogNoneSub')} />
       ) : (
-        <div className="app-devlog">
-          <Rows>
-            {read.data.slice(0, NEWEST).map((entry) => {
-              const breaking = entry.changelog?.breaking === true;
-              const day = entry.publishedAt ? shortDay(entry.publishedAt) : t('dateNotSet');
-              const area = entry.changelog ? live(`area_${entry.changelog.area}` as const) : live('areaNotSet');
-              return (
-                <li key={entry.id}>
-                  <Row
-                    href="/developers/changelog"
-                    lead={lead(breaking ? 'alert' : 'doc')}
-                    name={entry.title}
-                    sub={`${day} · ${area}`}
-                    trailing={breaking ? <Tag>{live('breaking')}</Tag> : undefined}
-                    chevron
-                  />
-                </li>
-              );
-            })}
-          </Rows>
-        </div>
+        <Rows>
+          {read.data.slice(0, NEWEST).map((entry) => {
+            const breaking = entry.changelog?.breaking === true;
+            const day = entry.publishedAt ? shortDay(entry.publishedAt) : t('dateNotSet');
+            const area = entry.changelog ? live(`area_${entry.changelog.area}` as const) : live('areaNotSet');
+            return (
+              <li key={entry.id}>
+                <Row
+                  href="/developers/changelog"
+                  lead={lead(breaking ? 'alert' : 'doc')}
+                  name={entry.title}
+                  sub={`${day} · ${area}`}
+                  trailing={breaking ? <Tag>{live('breaking')}</Tag> : undefined}
+                  chevron
+                />
+              </li>
+            );
+          })}
+        </Rows>
       )}
     </Panel>
   );

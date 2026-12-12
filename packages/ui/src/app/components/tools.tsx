@@ -172,7 +172,7 @@ export function CodeBlock({ code, head, label, short = false }: { code: string; 
         role={short ? 'region' : undefined}
         tabIndex={short ? 0 : undefined}
       >
-        <code>{code}</code>
+        <code translate="no">{code}</code>
       </pre>
     </>
   );
