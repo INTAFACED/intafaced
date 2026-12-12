@@ -179,8 +179,8 @@ export const venueCopy = defineCopy('trade.venue', {
   'Authenticator code': 'Authenticator code',
   'Authenticator hint': 'The 6-digit code from your authenticator app',
   'Enter six': 'Enter all 6 digits',
-  'No factor': 'You have no passkey or authenticator app, so this withdrawal cannot be confirmed.',
-  'Send without': 'Ask the venue without a confirmation',
+  'No factor':
+    'A withdrawal needs a second factor and you have none. A passkey is your fingerprint, face, screen lock or security key. Add one here and this withdrawal goes on.',
   'Withdrawal status': 'Withdrawal',
   withdrawal_pending: 'Pending on the venue',
   withdrawal_done: 'Done',

@@ -505,7 +505,7 @@ export function VenueWalletRoom({ chainId = APP_CHAIN_ID }: { chainId?: number }
     },
   });
 
-  const confirmedWithdraw = (stepUpApprovalId: string | null) =>
+  const confirmedWithdraw = (stepUpApprovalId: string) =>
     once(async () => {
       const ask = withdrawAsk;
       if (!ask || !owner) return;
@@ -775,6 +775,7 @@ export function VenueWalletRoom({ chainId = APP_CHAIN_ID }: { chainId?: number }
                 {withdrawAsk ? (
                   <div data-venue-step-up>
                     <StepUpConfirm
+                      needsFactor
                       key={`${withdrawAsk.key}#${withdrawTry}`}
                       request={() => withdrawStepUp(withdrawAsk)}
                       words={{
@@ -783,7 +784,6 @@ export function VenueWalletRoom({ chainId = APP_CHAIN_ID }: { chainId?: number }
                         codeHint: t('stepUpCodeHint'),
                         codeShort: t('stepUpCodeShort'),
                         noFactor: t('stepUpNoFactor'),
-                        sendWithout: t('stepUpSendWithout'),
                       }}
                       disabled={busy}
                       onApproved={(id) => void confirmedWithdraw(id)}

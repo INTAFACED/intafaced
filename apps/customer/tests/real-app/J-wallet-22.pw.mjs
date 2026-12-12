@@ -341,7 +341,8 @@ test(`${J} #4 on the sign-up card, one signature connects the new wallet and the
       if (beta) {
         // The send itself is the beta host's (tooling/beta/beta-testnet.mjs TESTNET_GRANT, to the wallet's address once the
         // trading checks pass, proven by beta-testnet.test.mjs); a test stack has no testnet funder, so the card's words are read.
-        await expect(done.getByText('25 TEST USDC is on its way to your wallet', { exact: true })).toBeVisible();
+        // The venue credits it to that address's account there, never to the wallet on chain.
+        await expect(done.getByText('25 TEST USDC is on its way to your trading account', { exact: true })).toBeVisible();
         await expect(done).toContainText('This is test money on the venue’s test network.');
         await stepPicture(page);
         await done.getByRole('button', { name: 'Open the desk', exact: true }).click();

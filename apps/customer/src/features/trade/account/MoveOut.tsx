@@ -219,7 +219,7 @@ export function MoveOut({
     });
   };
 
-  const withdraw = async (stepUpApprovalId: string | null) => {
+  const withdraw = async (stepUpApprovalId: string) => {
     if (stage.at !== 'review') return;
     const { amount: asked, withdrawalKey, asset } = stage;
     setStage({ at: 'signing', amount: asked, withdrawalKey });
@@ -279,6 +279,7 @@ export function MoveOut({
             <li data-leg="send">{t('legSend', { partner: partnerName, asset: ASSET })}</li>
           </ol>
           <StepUpConfirm
+            needsFactor
             key={stage.withdrawalKey}
             request={() => ({
               scope: 'trade.step_up.venue.withdraw',
@@ -293,7 +294,6 @@ export function MoveOut({
               codeHint: t('stepUpCodeHint'),
               codeShort: t('stepUpCodeShort'),
               noFactor: t('stepUpNoFactor'),
-              sendWithout: t('stepUpSendWithout'),
             }}
             disabled={busy}
             onApproved={(id) => void withdraw(id)}
