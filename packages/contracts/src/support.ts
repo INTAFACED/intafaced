@@ -116,6 +116,7 @@ export const supportKbArticleSchema = z.object({
   body: z.string().min(1).max(SUPPORT_KB_BODY_MAX).optional(),
   language: z.string().min(2).max(32).optional(),
   sectionId: z.string().min(1).max(SUPPORT_KB_LIBRARY_ID_MAX).optional(),
+  updatedAt: z.string().datetime().optional(),
 });
 export type SupportKbArticle = z.infer<typeof supportKbArticleSchema>;
 

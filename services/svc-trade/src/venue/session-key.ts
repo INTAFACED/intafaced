@@ -2,6 +2,7 @@ import type { Principal } from '@intafaced/auth';
 import { SESSION_KEY_NAME, SESSION_KEY_NAMES } from '@intafaced/contracts/trade-venue-door';
 import type { AsOf, UserVenueAgent, UserVenueDescriptor, VenueRefusal, VenueSubmitOutcome } from '@intafaced/venue-contracts';
 import type { PreparedActionStore, StoredVenueAction } from './prepared-action-store.js';
+import type { LiveSignInsRead } from './live-sign-ins.js';
 import {
   SESSION_KEY_END_PREFIX,
   SESSION_KEY_PREFIX,
@@ -62,6 +63,13 @@ export interface SessionKeysDeps {
   readonly door: UserVenueDoor;
   readonly store: Pick<PreparedActionStore, 'listByPrefix' | 'recordOutcome'>;
   readonly now: () => Date;
+  readonly liveSignIns: LiveSignInsRead;
+}
+
+interface SlotFacts {
+  readonly agents: AsOf<readonly UserVenueAgent[]>;
+  readonly limit: number | null;
+  readonly live: ReadonlySet<string> | 'unknown';
 }
 
 interface Parsed {
@@ -196,23 +204,25 @@ export class SessionKeys {
     return { ...base, state: 'ended' };
   }
 
-  private slot(sid: string, all: readonly Parsed[], on: { agents: AsOf<readonly UserVenueAgent[]>; limit: number | null }) {
+  private slot(sid: string, all: readonly Parsed[], on: SlotFacts) {
     const { agents, limit } = on;
+    const signedOut = (p: Parsed) => on.live !== 'unknown' && on.live.has(sid) && !on.live.has(p.sid);
     const asOf = agents.asOf.getTime();
     const live = agents.value.filter((a) => a.validUntil === null || a.validUntil.getTime() > asOf);
     const holderOf = (name: string) => live.find((a) => baseName(a.name) === name) ?? null;
-    const own = this.latestOf(all, sid);
-    if (own && isSessionName(own.agentName)) {
-      const holder = holderOf(own.agentName);
-      if (!holder || sameAddress(holder.address, own.agentAddress)) return { name: own.agentName, replaces: null };
-    }
-    const named = live.filter((a) => baseName(a.name) !== '').length;
-    const free = SESSION_KEY_NAMES.find((name) => !holderOf(name));
-    if (free && (limit === null || named < limit)) return { name: free, replaces: null };
+    const latest = this.latestOf(all, sid);
+    const own = latest && isSessionName(latest.agentName) ? { ...latest, holder: holderOf(latest.agentName) } : null;
+    if (own?.holder && sameAddress(own.holder.address, own.agentAddress)) return { name: own.agentName, replaces: null };
     const held = SESSION_KEY_NAMES.flatMap((name) => {
       const holder = holderOf(name);
       return holder ? [{ name, holder, session: all.filter((p) => sameAddress(p.agentAddress, holder.address)).at(-1) ?? null }] : [];
     });
+    const left = held.find((h) => h.session !== null && signedOut(h.session));
+    if (left) return { name: left.name, replaces: null };
+    if (own && !own.holder) return { name: own.agentName, replaces: null };
+    const named = live.filter((a) => baseName(a.name) !== '').length;
+    const free = SESSION_KEY_NAMES.find((name) => !holderOf(name));
+    if (free && (limit === null || named < limit)) return { name: free, replaces: null };
     const notOurs = held.find((h) => h.session === null);
     if (notOurs) return { name: notOurs.name, replaces: null };
     const oldest = held
@@ -233,10 +243,11 @@ export class SessionKeys {
     const venue = await this.deps.door.venue();
     const account = await this.deps.door.account(ownerAddress);
     const endPrefix = this.prefix(principal, venue.venue.id, true);
-    const [every, endRows, agents] = await Promise.all([
+    const [every, endRows, agents, live] = await Promise.all([
       this.approvals(principal, venue.venue.id),
       this.deps.store.listByPrefix(principal.userId, endPrefix),
       venue.agents(account),
+      this.deps.liveSignIns(principal.userId),
     ]);
     const ends = new Map(endRows.map((row) => [row.businessKey.slice(endPrefix.length), row]));
     const all = every.filter((p) => p.owner === account.owner);
@@ -246,19 +257,19 @@ export class SessionKeys {
       const landed: VenueSubmitOutcome = { definite: true, accepted: true, venueRef: null, order: null, asOf: agents.asOf };
       p.row = { ...p.row, lastOutcome: await this.deps.store.recordOutcome(principal.userId, p.row.businessKey, landed, this.deps.now()) };
     }
-    return { venue, account, all, every, ends, agents };
+    return { venue, account, all, every, ends, agents, live };
   }
 
   async status(principal: Principal, owner: string): Promise<SessionStatus> {
     const sid = this.sid(principal);
-    const { venue, account, all, ends, agents } = await this.read(principal, owner);
+    const { venue, account, all, ends, agents, live } = await this.read(principal, owner);
     const latest = this.latestOf(all, sid);
     const places = sessionPlaces(venue.venue, agents);
     return {
       venueId: venue.venue.id,
       owner: account.owner,
       current: latest ? this.view(latest, all, ends, agents) : null,
-      next: { replaces: this.slot(sid, all, { agents, limit: places.limit }).replaces },
+      next: { replaces: this.slot(sid, all, { agents, limit: places.limit, live }).replaces },
       places,
       asOf: agents.asOf,
     };
@@ -270,7 +281,7 @@ export class SessionKeys {
     if (!ADDRESS_RE.test(address)) {
       throw new UserVenueDoorError('agentAddress must be the session key’s address (0x and 40 hex)', 'trade.venue_request_invalid', 400);
     }
-    const { venue, account, all, every, ends, agents } = await this.read(principal, owner);
+    const { venue, account, all, every, ends, agents, live } = await this.read(principal, owner);
     if (sameAddress(address, account.owner)) {
       throw new UserVenueDoorError('the owner wallet cannot be its own session key', 'trade.venue_request_invalid', 400);
     }
@@ -324,7 +335,7 @@ export class SessionKeys {
         intent: {
           kind: 'approve_agent',
           agentAddress: address,
-          agentName: this.slot(sid, all, { agents, limit: places.limit }).name,
+          agentName: this.slot(sid, all, { agents, limit: places.limit, live }).name,
           validUntil,
         },
         actionKey: key,

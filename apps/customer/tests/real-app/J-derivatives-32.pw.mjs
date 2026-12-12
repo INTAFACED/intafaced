@@ -559,7 +559,7 @@ test(`${J} #5 presses Breakeven on the long's position row with the mark past br
     .locator(`tr[data-symbol="${LONG}"]`)
     .getByRole('button', { name: `Breakeven ${LONG}`, exact: true })
     .click();
-  // The old stop's cancel, then the new stop: each signed by the person.
+  // The new stop, then the old stop's cancel: each signed by the person.
   await continueInWallet(page);
   await continueInWallet(page);
   const basis = await basisOf(s, LONG);

@@ -108,8 +108,8 @@ import {
 } from './login-code.js';
 import { handleRetiredByOther, lockHandleClaim } from '../profile/handle-settings.js';
 import { queueServiceMail } from './service-mail.js';
-import { queuePasswordChangedNotice } from './password-changed-notice.js';
-import { queueFactorChangedNotice } from './factor-changed-notice.js';
+import { recordPasswordChange } from './password-changed-notice.js';
+import { endOtherSignIns, recordFactorChange } from './factor-changed-notice.js';
 import { applySelfFreeze, redeemFreezeLink, type FreezeLinkResult } from './freeze-link.js';
 import {
   markCompromiseReviewed,
@@ -2161,12 +2161,8 @@ export class AuthService {
       );
       if (!live[0]) throw new AuthError('Session is no longer valid', 'auth.session_invalid');
       await tx`UPDATE users SET password_hash = ${nextHash}, updated_at = now() WHERE id = ${userId}`;
-      const revoked = IdRow.array().parse(
-        await tx`UPDATE sessions SET revoked = true WHERE user_id = ${userId} AND revoked = false AND id <> ${sessionId} RETURNING id`,
-      );
       await recordSuccess(tx, userId, 'password');
-      const noticed = await queuePasswordChangedNotice(tx, { userId, now: this.passwordResetNow() });
-      return { revokedIds: revoked.map((r) => r.id), noticed };
+      return recordPasswordChange(tx, { userId, signIns: { endAllBut: sessionId }, now: this.passwordResetNow() });
     });
     if (noticed) await Promise.resolve(this.mailRelayTrigger?.()).catch(() => undefined);
     for (const id of revokedIds) await syncNavigatorSessionClosed(this.sql, id);
@@ -2442,14 +2438,13 @@ export class AuthService {
         if (turnedOn.length === 0) {
           throw new AuthError('Two-factor is already enrolled', 'auth.mfa_already_enrolled');
         }
-        await queueFactorChangedNotice(tx, { userId, change: 'totp_added', now: this.passwordResetNow() });
-        if (actor.sessionId) {
-          const revoked = IdRow.array().parse(
-            await tx`UPDATE sessions SET revoked = true WHERE user_id = ${userId} AND revoked = false AND id <> ${actor.sessionId} RETURNING id`,
-          );
-          return revoked.map((r) => r.id);
-        }
-        return [];
+        const { ended } = await recordFactorChange(tx, {
+          userId,
+          change: 'totp_added',
+          signIns: endOtherSignIns(actor),
+          now: this.passwordResetNow(),
+        });
+        return ended;
       },
       { isolation: 'read committed' },
     );
@@ -2511,14 +2506,13 @@ export class AuthService {
       const isFirstFactor = !accountHasSecondFactor(locked[0]);
       const next = [...existing, stored];
       await tx`UPDATE users SET webauthn_creds = ${tx.json(next as never)}, updated_at = now() WHERE id = ${userId}`;
-      await queueFactorChangedNotice(tx, { userId, change: 'passkey_added', now: this.passwordResetNow() });
-      const revoked =
-        isFirstFactor && actor.sessionId
-          ? IdRow.array().parse(
-              await tx`UPDATE sessions SET revoked = true WHERE user_id = ${userId} AND revoked = false AND id <> ${actor.sessionId} RETURNING id`,
-            )
-          : [];
-      return { existingCount: existing.length, revokedIds: revoked.map((r) => r.id) };
+      const { ended: revokedIds } = await recordFactorChange(tx, {
+        userId,
+        change: 'passkey_added',
+        signIns: isFirstFactor ? endOtherSignIns(actor) : { endNone: 'another_factor_already_guards' },
+        now: this.passwordResetNow(),
+      });
+      return { existingCount: existing.length, revokedIds };
     });
     for (const id of revokedIds) await syncNavigatorSessionClosed(this.sql, id);
     if (existingCount === 0) {
@@ -2646,7 +2640,12 @@ export class AuthService {
       if (next.length === creds.length) return false;
       assertLeavesAWayIn(await lockedSigninMethods(tx, userId));
       await tx`UPDATE users SET webauthn_creds = ${tx.json(next as never)}, updated_at = now() WHERE id = ${userId}`;
-      await queueFactorChangedNotice(tx, { userId, change: 'passkey_removed', now: this.passwordResetNow() });
+      await recordFactorChange(tx, {
+        userId,
+        change: 'passkey_removed',
+        signIns: { endNone: 'owner_proved_the_factor' },
+        now: this.passwordResetNow(),
+      });
       return true;
     });
   }
