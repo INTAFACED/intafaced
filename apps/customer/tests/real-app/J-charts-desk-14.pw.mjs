@@ -1004,7 +1004,10 @@ test(`${J} #7 one-click close, cancel and size presets each act once with the re
   const w = await openVenueDesk(page, s.account, DESK, s.walletKey);
   await page.goto('/view');
   await page.getByTestId('view-quick-sizes-row').click();
-  await page.getByRole('dialog', { name: 'Quick sizes' }).getByLabel('Quick sizes').fill(`${SMALL}, ${BETWEEN}`);
+  await page
+    .getByRole('dialog', { name: 'Quick sizes', exact: true })
+    .getByLabel('Quick sizes', { exact: true })
+    .fill(`${SMALL}, ${BETWEEN}`);
   await page.getByRole('button', { name: 'Save quick sizes' }).click();
   await expect(page.getByText('Quick sizes saved.')).toBeVisible();
   await backToDesk(page);
