@@ -118,9 +118,17 @@ describe('sweepOwnFunds', () => {
     expect(exchangeBodies[0]?.action).toMatchObject({ type: 'withdraw3', destination: WALLET.address, amount: '8' });
 
     ledgerUpdates = [
-      { time: now + 1000, hash: '0x02', delta: { type: 'withdraw', usdc: '8', nonce: Number(open!.prepared.nonce), fee: '1' } },
+      {
+        time: now + 1000,
+        hash: `0x${'0b'.repeat(32)}`,
+        delta: { type: 'withdraw', usdc: '7', nonce: Number(open!.prepared.nonce) * 1000, fee: '1' },
+      },
     ];
-    expect(await sweepOwnFunds(deps({ venue: hl }))).toEqual({ status: 'pending', key: `own-funds-sweep:${hl.venue.id}:1` });
+    expect(await sweepOwnFunds(deps({ venue: hl }))).toEqual({
+      status: 'held',
+      key: `own-funds-sweep:${hl.venue.id}:1`,
+      reason: 'trade.own_funds_sweep_fee_unknown',
+    });
     expect(exchangeBodies).toHaveLength(1);
   });
 
