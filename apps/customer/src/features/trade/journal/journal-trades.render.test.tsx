@@ -102,15 +102,15 @@ describe('closed trades whose funding the venue does not report (#12905)', () =>
   it('lists the trade with its realised result; its funding and net say not known, while a known one shows its figure', async () => {
     const journal = journalOf([trade('unknown', null), trade('known', { funding: '-0.5', fundingPayments: 2 })]);
     await act(async () => root.render(<JournalTrades journal={journal} picked="unknown" />));
-    expect(cell('unknown', 'realised')).toBe('50 USDC');
+    expect(cell('unknown', 'realised')).toBe('50.00 USDC');
     expect(cell('unknown', 'funding')).toBe('Not known: the venue offers no funding history');
     expect(cell('unknown', 'net')).toBe('Not reported by the venue');
-    expect(cell('known', 'funding')).toBe('-0.5 USDC');
+    expect(cell('known', 'funding')).toBe('-0.50 USDC');
     expect(part('funding')).toBe('FundingNot known: the venue offers no funding history');
     expect(part('net')).toBe('Net resultNot reported by the venue');
 
     await act(async () => root.render(<JournalTrades journal={journal} picked="known" />));
-    expect(part('funding')).toBe('Funding (2 payments)-0.5 USDC');
+    expect(part('funding')).toBe('Funding (2 payments)-0.50 USDC');
   });
 });
 
@@ -175,5 +175,39 @@ describe('a refusal for want of verification (#14346)', () => {
     await act(async () => root.render(<JournalView owner="0x1111111111111111111111111111111111111111" path="/trade/journal" />));
     expect(host.querySelector('[data-testid="journal-refused"]')?.textContent).toBe('The journal couldn’t be read: No venue is connected');
     expect(host.querySelector('[data-refusal="verify"]')).toBeNull();
+  });
+});
+
+describe('a trade entry shows money as the rest of the desk does (#15227)', () => {
+  it('grouped prices and two places for USDC, never the raw strings', async () => {
+    const base = trade('seen', { funding: '0', fundingPayments: 0 });
+    const seen = {
+      ...base,
+      entryPrice: '46853',
+      exitPrice: '46929',
+      fills: base.fills.map((f) => ({ ...f, price: f.opening ? '46853' : '46929', venueFee: '1.5' })),
+      realisedPnl: '178.31424',
+      netPnl: '9.2',
+      excursion: {
+        interval: '1m',
+        complete: true,
+        mae: { price: '46790', perUnit: '63', usd: '19.91808', pct: '0.13' },
+        mfe: { price: '46930', perUnit: '77', usd: '24.34432', pct: '0.16' },
+      },
+    } as JournalTrade;
+    await act(async () => root.render(<JournalTrades journal={journalOf([seen])} picked="seen" />));
+    const prices = (name: string) => host.querySelector(`[data-testid="journal-prices"] [data-part="${name}"] dd`)?.textContent;
+    const line = (name: string) => host.querySelector(`[data-testid="journal-excursion"] [data-part="${name}"] dd`)?.textContent;
+    expect(part('net')).toBe('Net result9.20 USDC');
+    expect(cell('seen', 'net')).toBe('9.20 USDC');
+    expect(part('venue-fee')).toContain('2.00 USDC');
+    expect(prices('entry')).toBe('46,853');
+    expect(prices('exit')).toBe('46,929');
+    expect(cell('seen', 'entry')).toBe('46,853');
+    expect(host.querySelector('[data-testid="journal-fill"] [data-cell="price"]')?.textContent).toBe('46,853');
+    expect(host.querySelector('[data-testid="journal-fill"] [data-cell="venue-fee"]')?.textContent).toBe('1.50 USDC');
+    expect(line('mae')).toBe('at 46,790: 63 a unit, 19.91808 USDC, 0.13%');
+    expect(line('mfe')).toBe('at 46,930: 77 a unit, 24.34432 USDC, 0.16%');
+    expect(host.querySelector('[data-testid="journal-summary"]')?.textContent).toContain('net 46.00 USDC');
   });
 });

@@ -432,7 +432,8 @@ test(`${J} #4 leaves replay: the live chart again; the journal trade and its fig
   await expect(row.locator('[data-cell="exit"]')).toHaveText(v.exit);
   const fees = toUnits(v.open.venueFee) + toUnits(v.open.builderFee) + toUnits(v.close.venueFee) + toUnits(v.close.builderFee);
   const net = toUnits(v.close.price) - toUnits(v.open.price) - fees;
-  await expect(row.locator('[data-cell="net"]')).toHaveText(`${fromUnits(net)} ${v.close.feeAsset}`);
+  const [whole, places = ''] = fromUnits(net).split('.');
+  await expect(row.locator('[data-cell="net"]')).toHaveText(`${whole}.${places.padEnd(2, '0')} ${v.close.feeAsset}`);
   // Its fills are still the venue's, both of them: replaying changed nothing.
   const fillIds = (await venueRecord(owner, '/fills', { since: new Date(Date.now() - 86_400_000).toISOString() })).value.map(
     (f) => f.fillId,
