@@ -27,6 +27,7 @@ import { inPersonLane } from './venue-lane.js';
 export interface HttpUserVenueOptions {
   readonly baseUrl: string;
   readonly timeoutMs: number;
+  readonly submitTimeoutMs?: number;
   readonly fetch?: typeof fetch;
   readonly onRead?: (path: string) => void;
 }
@@ -180,7 +181,11 @@ export class HttpUserVenue implements Pick<UserVenue, 'venue' | 'submit' | 'watc
     return new VenueRefusalError({ venueId: this.venue.id, code: 'venue_down', detail });
   }
 
-  private async post<T>(path: string, body: unknown): Promise<{ ok: true; value: T } | { ok: false; failure: Failure }> {
+  private async post<T>(
+    path: string,
+    body: unknown,
+    timeoutMs = this.opts.timeoutMs,
+  ): Promise<{ ok: true; value: T } | { ok: false; failure: Failure }> {
     const f = this.opts.fetch ?? fetch;
     let res: Response;
     try {
@@ -188,7 +193,7 @@ export class HttpUserVenue implements Pick<UserVenue, 'venue' | 'submit' | 'watc
         method: 'POST',
         headers: { 'content-type': 'application/json', ...(inPersonLane() ? { [VENUE_LANE_HEADER]: 'person' } : {}) },
         body: JSON.stringify(encodeVenueWire(body)),
-        signal: AbortSignal.timeout(this.opts.timeoutMs),
+        signal: AbortSignal.timeout(timeoutMs),
       });
     } catch (err) {
       return { ok: false, failure: classifyFetchFailure(err) };
@@ -301,7 +306,7 @@ export class HttpUserVenue implements Pick<UserVenue, 'venue' | 'submit' | 'watc
   }
 
   async submit(prepared: PreparedVenueAction, signature: VenueSignature): Promise<VenueSubmitOutcome> {
-    const answer = await this.post<VenueSubmitOutcome>('/submit', { prepared, signature });
+    const answer = await this.post<VenueSubmitOutcome>('/submit', { prepared, signature }, this.opts.submitTimeoutMs);
     if (answer.ok) {
       const o = answer.value as { definite?: unknown };
       if (typeof o.definite !== 'boolean') return { definite: false, reason: 'venue_error_after_send' };

@@ -9,7 +9,20 @@ import { flatFrame } from './flat-frame.test-util';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
-const { ASOF, mockState, held, preview, bestPrices, run, createProtection, protectionAgent, prepareProtectionAgent } = vi.hoisted(() => ({
+const {
+  ASOF,
+  mockState,
+  held,
+  preview,
+  bestPrices,
+  run,
+  createProtection,
+  protectionAgent,
+  prepareProtectionAgent,
+  submit,
+  orderByClientId,
+  walletSign,
+} = vi.hoisted(() => ({
   ASOF: '2026-11-25T00:00:00Z',
   mockState: { markets: [], best: { bid: '89990', ask: '90000' }, unpolled: [] } as {
     markets: VenueMarket[];
@@ -22,7 +35,10 @@ const { ASOF, mockState, held, preview, bestPrices, run, createProtection, prote
   createProtection: vi.fn(),
   protectionAgent: vi.fn(),
   prepareProtectionAgent: vi.fn(),
-  held: { exits: [] as unknown[], approved: true },
+  submit: vi.fn(),
+  orderByClientId: vi.fn(),
+  walletSign: vi.fn(),
+  held: { exits: [] as unknown[], approved: true, signs: false },
 }));
 
 const bestOf = (symbol: string) => (symbol === 'ETH-PERP' ? { bid: '2999', ask: '3000' } : mockState.best);
@@ -75,6 +91,8 @@ vi.mock('../../venue/VenueKit', async (original) => {
       createProtection,
       protectionAgent,
       prepareProtectionAgent,
+      submit,
+      orderByClientId,
       markets: async () => ({ ok: true, data: { asOf: ASOF, value: mockState.markets } }),
     }),
   };
@@ -89,11 +107,22 @@ vi.mock('./VenueAccount', () => ({ VenueAccount: () => null }));
 vi.mock('./VenueFunding', () => ({ VenueFunding: () => null }));
 vi.mock('./VenueRisk', () => ({ VenueCollateral: () => null, VenueTiers: () => null }));
 vi.mock('./VenueRoutes', () => ({ RoutedReview: () => null, VenueRoutes: () => null }));
-vi.mock('./VenueProtect', async (original) => ({
-  ...(await original<typeof import('./VenueProtect')>()),
-  useExitSigner: () => () => ({ signer: { role: 'agent', address: '0x2222222222222222222222222222222222222222' } }),
-  useSignPrepared: () => async () => ({ kind: 'outcome', outcome: { definite: true, accepted: true } }),
+vi.mock('../../../protocol', async (original) => ({
+  ...(await original<typeof import('../../../protocol')>()),
+  useConnectWallet: () => async () => ({ ok: true }),
+  useWallet: () => ({ sign: walletSign }),
 }));
+vi.mock('./VenueProtect', async (original) => {
+  const real = await original<typeof import('./VenueProtect')>();
+  return {
+    ...real,
+    useExitSigner: () => () => ({ signer: { role: 'agent', address: '0x2222222222222222222222222222222222222222' } }),
+    useSignPrepared: (owner: string) => {
+      const sign = real.useSignPrepared(owner, null);
+      return held.signs ? sign : async () => ({ kind: 'outcome', outcome: { definite: true, accepted: true } });
+    },
+  };
+});
 
 const STATUS: VenueUp = {
   enabled: true,
@@ -207,6 +236,7 @@ beforeEach(() => {
   ];
   held.exits = [];
   held.approved = true;
+  held.signs = false;
   run.mockReset().mockResolvedValue({
     kind: 'outcome',
     clientOrderId: ENTRY_CLOID,
@@ -318,4 +348,103 @@ it('on a venue that links exits: attaches them to the whole entry, which the ven
   await placeRestingLong();
   expect(calls()).toEqual(WHOLE);
   expect(line()).toBe('Take profit and stop loss attached to this order: the venue arms them on what it fills');
+});
+
+describe('a stop loss sent on a filled entry whose answer is lost', () => {
+  const STOP_ID = '0x57';
+  const SIGNATURE = '0xfirst';
+  const stopOnVenue = (status: string) => ({
+    ok: true,
+    data: { asOf: ASOF, value: { status, trigger: { state: status === 'open' ? 'waiting' : 'triggered' } } },
+  });
+  const noOrder = { ok: true, data: { asOf: ASOF, value: null } };
+  const lost = { ok: true, data: { outcome: { definite: false, reason: 'timeout' } } };
+  const missing = () => document.querySelector<HTMLElement>('[data-testid="venue-attached-missing"]');
+  const shown = () => document.body.textContent ?? '';
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    held.signs = true;
+    run.mockResolvedValue({
+      kind: 'outcome',
+      clientOrderId: ENTRY_CLOID,
+      outcome: { definite: true, accepted: true, order: { status: 'filled', filled: '0.8', venueClientOrderId: ENTRY_CLOID } },
+    });
+    createProtection.mockImplementation(async (req: { clientOrderId: string }) => ({
+      ok: true,
+      data: {
+        restsOn: 'venue',
+        actionKey: `protection:${req.clientOrderId}`,
+        reused: false,
+        prepared: {
+          digest: '0xd1',
+          typedData: { domain: {}, types: {}, primaryType: 'Order', message: {} },
+          signer: { role: 'owner', address: '0x1111111111111111111111111111111111111111' },
+          venueClientOrderId: STOP_ID,
+          nonce: '1',
+        },
+      },
+    }));
+    walletSign.mockReset().mockResolvedValue({ status: 'signed', signature: SIGNATURE });
+    submit.mockReset().mockResolvedValue(lost);
+    orderByClientId.mockReset().mockResolvedValue(noOrder);
+  });
+  afterEach(() => vi.useRealTimers());
+
+  async function fillLongWithStop() {
+    render();
+    await chooseType('Limit');
+    type(ticketField('Size (BTC)'), '0.8');
+    type(ticketField('Price'), '90000');
+    type(ticketField('Stop loss (optional)'), '85000');
+    await press(button(ticket(), 'Review long'));
+    await press(button(document.querySelector<HTMLElement>('[data-testid="venue-review"]')!, 'Open long'));
+    await readBackEnds();
+  }
+  const readBackEnds = () => act(() => vi.advanceTimersByTimeAsync(10_000));
+
+  // Catches: a stop the venue took but whose answer was lost being shown as "Not known"; every type and schema
+  // allows that end, and no other test loses the ticket's own attach.
+  it('is said to be set once the venue shows it, however late', async () => {
+    orderByClientId.mockResolvedValueOnce(noOrder).mockResolvedValue(stopOnVenue('open'));
+    await fillLongWithStop();
+    expect(orderByClientId.mock.calls.every(([, id]) => id === STOP_ID)).toBe(true);
+    expect(line()).toBe('Stop loss set on the 0.8 this order filled');
+    expect(shown()).not.toContain('Not known');
+    expect(submit).toHaveBeenCalledTimes(1);
+  });
+
+  // Catches: a position left with no stop and no way to set one, or a key that signs a second stop while the first is in
+  // doubt; types allow a fresh order there, and no other test presses the key.
+  it('is said to be missing, with a key that sends only the same signed order again', async () => {
+    await fillLongWithStop();
+    expect(missing()?.textContent).toContain('This position has no stop loss');
+    expect(shown()).not.toContain('Not known');
+
+    submit.mockResolvedValue({ ok: false, reason: 'error', code: 'idempotency.in_progress', message: 'being sent' });
+    await press(button(missing()!, 'Set the stop loss'));
+    await readBackEnds();
+    expect(missing()?.textContent).toContain('This position has no stop loss');
+
+    submit.mockResolvedValue({ ok: true, data: { outcome: { definite: true, accepted: true, order: { status: 'open' } } } });
+    await press(button(missing()!, 'Set the stop loss'));
+    await readBackEnds();
+    expect(line()).toBe('Stop loss set on the 0.8 this order filled');
+    expect(createProtection).toHaveBeenCalledTimes(1);
+    expect(walletSign).toHaveBeenCalledTimes(1);
+    expect(new Set(submit.mock.calls.map((call) => JSON.stringify(call))).size).toBe(1);
+  });
+
+  // Catches: an order the venue cancelled being read back as a set stop; its status is a plain string to the types,
+  // and no other test reads a dead stop back here.
+  it('is missing when the venue cancelled it, and the key signs a new one', async () => {
+    orderByClientId.mockResolvedValue(stopOnVenue('canceled'));
+    await fillLongWithStop();
+    expect(missing()?.textContent).toContain('This position has no stop loss');
+    submit.mockResolvedValue({ ok: true, data: { outcome: { definite: true, accepted: true, order: { status: 'open' } } } });
+    await press(button(missing()!, 'Set the stop loss'));
+    const ids = createProtection.mock.calls.map(([req]) => req.clientOrderId);
+    expect(new Set(ids).size).toBe(2);
+    expect(line()).toBe('Stop loss set on the 0.8 this order filled');
+  });
 });
