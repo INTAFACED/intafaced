@@ -48,7 +48,7 @@ describe('/findPwd on the app design system (#15110)', () => {
     expect(page).not.toContain('lt-button');
   });
 
-  // Catches: anything that is not in the drawing coming back onto /findPwd, or a drawn row leaving it (#15410).
+  // Catches: anything that is not in the drawing coming back onto /findPwd, or a drawn row leaving it.
   it('holds the drawn panels and rows and nothing else', () => {
     const page = text(html(<PublicRoutes path="/findPwd" SharedResult={() => null} />));
     for (const drawn of [
@@ -67,7 +67,7 @@ describe('/findPwd on the app design system (#15110)', () => {
       expect(page).not.toContain(undrawn);
   });
 
-  // Catches: a recovery link with no token still offering Recover instead of saying it is dead (#15410).
+  // Catches: a recovery link with no token still offering Recover instead of saying it is dead.
   it('says a link with nothing in it does not work, and offers a new one', () => {
     const page = text(html(<PasswordRecovery search="?at=recovery-link" />));
     expect(page).toContain('This link doesn’t work');

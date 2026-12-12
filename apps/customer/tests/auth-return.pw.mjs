@@ -74,7 +74,6 @@ async function switched(page, path, destination, invite) {
 }
 const formSwitch = (page) => page.locator('[data-testid="auth-form-links"] a');
 const headerSwitch = (page) => page.locator('.public-signin');
-// Get back in has its own bar: Sign in on a computer, Back on a phone.
 const recoveryExit = (page) => page.locator('.app-gbi > header a[href^="/login"]:visible');
 const recovery = (page) => page.locator('[data-testid="auth-form"] form > a[href^="/findPwd"]');
 async function fit(page) {
