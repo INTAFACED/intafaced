@@ -381,7 +381,7 @@ test(`${J} #6 presses Buy (Simple) or Trade (Pro): the Buy card with the coin ch
     expect(dollars(askText)).toBeGreaterThanOrEqual(dollars(bidText));
     await expect(review).toContainText(`${askText} per BTC`);
     const spreadText = await review.getByTestId('review-spread').innerText();
-    expect(spreadText).toMatch(/^\$[\d,]+\.\d{2} \(\d+\.\d{3}%\)$/);
+    expect(spreadText).toMatch(/^\$[\d,]+\.\d{2} \(<?\d+\.\d{2}%\)$/);
     // The spread is the ask less the bid, to the cent.
     expect(Math.round(dollars(spreadText.split(' ')[0]) * 100)).toBe(Math.round((dollars(askText) - dollars(bidText)) * 100));
     await expect(review.getByTestId('review-fee')).toHaveText(/^[\d.]+ (BTC|USDT)$/);

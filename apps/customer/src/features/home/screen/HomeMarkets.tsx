@@ -2,11 +2,11 @@ import { useMemo, useState } from 'react';
 import { ChipGroup, Note, PanelLink, Skel, Sparkline, Table, TableMark, type TableColumn, type TableRow } from '@intafaced/ui/app';
 import { assetName, homeCopy } from './copy';
 import { commandCopy } from './command-copy';
-import { priceText, type Tickers } from './MarketsSection';
-import { coinHref, fmtPct, isHiddenPath, type Decimal, type Loadable } from './deps';
+import { coinHref, isHiddenPath, marketName, num, sharedNames, venueNote, type Decimal, type Loadable, type TickerRow } from './deps';
 import type { Listing } from './select';
 import { AppState, HomePanel } from './app-parts';
 
+type Tickers = Loadable<Record<string, TickerRow>>;
 type View = 'watch' | 'movers';
 type Column = 'market' | 'price' | 'change' | 'trend';
 
@@ -44,39 +44,37 @@ export function HomeMarkets({
     { id: 'price', label: t('Price') },
     { id: 'change', label: t('24h') },
   ];
-  const rows = useMemo<TableRow<Column>[]>(
-    () =>
-      shown.map((item) => {
-        const ticker = tickers.status === 'ready' ? tickers.data[item.symbol] : undefined;
-        const change = ticker?.changePct24h != null ? fmtPct(ticker.changePct24h) : null;
-        const trend = trendOf(ticker?.changePct24h);
-        const line = points[item.symbol];
-        const href = item.perp ? `/trade/futures/${encodeURIComponent(item.symbol)}` : coinHref(item.base, 'simple');
-        const name = assetName(item.base, home);
-        return {
-          id: item.symbol,
-          cells: {
-            market: (
-              <TableMark>
-                <a href={href}>{item.base}</a>
-                {name ? <span className="app-t3"> {name}</span> : null}
-              </TableMark>
-            ),
-            trend:
-              line && line.length > 1 ? (
-                <span role="img" aria-label={t('{asset}, last day', { asset: item.base })}>
-                  <Sparkline points={line} trend={trend} />
-                </span>
-              ) : null,
-            price: <span className="app-num">{ticker ? priceText(item, ticker) : '—'}</span>,
-            change: (
-              <span className={`app-num${change === null ? '' : trend === 'loss' ? ' app-down' : ' app-gain'}`}>{change ?? '—'}</span>
-            ),
-          },
-        };
-      }),
-    [shown, tickers, points, home, t],
-  );
+  const rows = useMemo<TableRow<Column>[]>(() => {
+    const shared = sharedNames(shown.map((item) => item.base));
+    return shown.map((item) => {
+      const ticker = tickers.status === 'ready' ? tickers.data[item.symbol] : undefined;
+      const change = ticker?.changePct24h != null ? num.percent(ticker.changePct24h) : null;
+      const trend = trendOf(ticker?.changePct24h);
+      const line = points[item.symbol];
+      const href = item.perp ? `/trade/futures/${encodeURIComponent(item.symbol)}` : coinHref(item.base, 'simple');
+      const name = assetName(item.base, home);
+      return {
+        id: item.symbol,
+        cells: {
+          market: (
+            <TableMark>
+              <a href={href}>{marketName(item.base)}</a>
+              {shared.has(marketName(item.base)) ? <span className="app-t3"> {venueNote(item.base, shared)}</span> : null}
+              {name ? <span className="app-t3"> {name}</span> : null}
+            </TableMark>
+          ),
+          trend:
+            line && line.length > 1 ? (
+              <span role="img" aria-label={t('{asset}, last day', { asset: marketName(item.base) })}>
+                <Sparkline points={line} trend={trend} />
+              </span>
+            ) : null,
+          price: <span className="app-num">{ticker ? num.priceIn(ticker.last, item.market.quote) : '—'}</span>,
+          change: <span className={`app-num${change === null ? '' : trend === 'loss' ? ' app-down' : ' app-gain'}`}>{change ?? '—'}</span>,
+        },
+      };
+    });
+  }, [shown, tickers, points, home, t]);
   const all = isHiddenPath('/trade') ? null : '/trade';
   return (
     <HomePanel

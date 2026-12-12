@@ -1,6 +1,6 @@
 import * as React from 'react';
 import { clsx } from 'clsx';
-import { coinArt } from '../../components/coins/coin-art.generated.js';
+import { CoinArt, hasCoinArt } from '../../components/coins/coin-art.js';
 
 export type AssetIconProps = Omit<React.HTMLAttributes<HTMLSpanElement>, 'children'> & {
   asset: string;
@@ -8,11 +8,11 @@ export type AssetIconProps = Omit<React.HTMLAttributes<HTMLSpanElement>, 'childr
   label?: string;
 };
 
-export const hasAssetArt = (asset: string): boolean => asset.trim().toUpperCase() in coinArt;
+export const hasAssetArt = hasCoinArt;
 
 export function AssetIcon({ asset, size = 'md', label, className, ...rest }: AssetIconProps) {
   const key = asset.trim().toUpperCase();
-  const svg = coinArt[key];
+  const art = hasCoinArt(asset);
   const named = label ? { role: 'img' as const, 'aria-label': label } : { 'aria-hidden': true as const };
   return (
     <span
@@ -22,9 +22,9 @@ export function AssetIcon({ asset, size = 'md', label, className, ...rest }: Ass
       data-slot="asset-icon"
       data-asset={key}
       data-size={size}
-      data-fallback={svg ? undefined : 'lettered'}
+      data-fallback={art ? undefined : 'lettered'}
     >
-      {svg ? <span className="lit-asset__art" dangerouslySetInnerHTML={{ __html: svg }} /> : ([...key][0] ?? '?')}
+      {art ? <CoinArt asset={asset} className="lit-asset__art" /> : ([...key][0] ?? '?')}
     </span>
   );
 }

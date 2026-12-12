@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { moversOf } from './movers-model';
 import { recordedVenueAccount } from '../../../shared/recorded-venue.testkit';
 import { venueRows } from './where-it-sits';
-import { quoteFromCandles, shownUsd, standing, type PartInput, type VenueMarketQuotes } from './standing';
+import { quoteFromCandles, standing, type PartInput, type VenueMarketQuotes } from './standing';
 
 const PRICES = {
   published: true as const,
@@ -89,12 +89,6 @@ describe('where a person stands (J-home-ia-01 #1)', () => {
     const withBtc = { ...PRICES, prices: [...PRICES.prices, { asset: 'BTC', usd: '60000' }] };
     expect(standing([venue], withBtc, 'BTC').btc).toEqual({ total: '0.00833539' });
     expect(standing([], withBtc, 'BTC').btc).toEqual({ total: null, reason: 'nothing_priced' });
-  });
-
-  it('rounds half up to cents only when shown', () => {
-    expect(shownUsd('0.005')).toBe('0.01');
-    expect(shownUsd('0.004999999999999999')).toBe('0.00');
-    expect(shownUsd('1234.5')).toBe('1234.50');
   });
 });
 

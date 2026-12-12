@@ -20,6 +20,7 @@ import {
 import { venueFeesCopy } from './venue-fees-copy';
 import { FeesTestMark as TestMark, FeesVenueFrame as VenueFrame } from './venue-fees-kit';
 import { Stamp } from '../../shared/Stamp';
+import { marketName, sharedNames, venueNote } from '../../data';
 
 type T = ReturnType<typeof venueFeesCopy.useCopy>['t'];
 type Rate = VenueFeeRates['makerFeeBps'];
@@ -155,7 +156,7 @@ function VenueFeesBody({ fees, t }: { fees: VenuePublicFees['value']; t: T }) {
           <tbody>
             {fees.markets.map((m) => (
               <tr key={m.symbol} data-market={m.symbol}>
-                <th scope="row">{m.symbol}</th>
+                <MarketHead symbol={m.symbol} all={fees.markets} venue={fees.venue.displayName} />
                 <td data-cell="venue-maker" data-label={t('colVenueMaker')}>
                   <RateCell rate={m.makerFeeBps} t={t} />
                 </td>
@@ -315,7 +316,7 @@ function StakingDiscountView({ discount, builder, t }: { discount: Discount; bui
             const bps = (r: Rate) => (r.known ? r.value : '');
             return (
               <tr key={m.symbol} data-market={m.symbol}>
-                <th scope="row">{m.symbol}</th>
+                <MarketHead symbol={m.symbol} all={discount.markets} />
                 <td data-cell="maker-before" data-label={t('colVenueMakerBefore')} data-value={bps(m.before.makerFeeBps)}>
                   <RateCell rate={m.before.makerFeeBps} t={t} />
                 </td>
@@ -419,5 +420,15 @@ function RatesLine({ rates, t }: { rates: VenueFeeRates | null; t: T }) {
     <>
       {t('maker')} <RateCell rate={rates.makerFeeBps} t={t} />, {t('taker')} <RateCell rate={rates.takerFeeBps} t={t} />
     </>
+  );
+}
+
+function MarketHead({ symbol, all, venue }: { symbol: string; all: readonly { symbol: string }[]; venue?: string }) {
+  const note = venueNote(symbol, sharedNames(all.map((market) => market.symbol)), venue);
+  return (
+    <th scope="row">
+      {marketName(symbol)}
+      {note ? <span className="app-t2"> {note.replace(' · ', '')}</span> : null}
+    </th>
   );
 }

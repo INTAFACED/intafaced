@@ -1,0 +1,58 @@
+import { describe, expect, it } from 'vitest';
+import { num } from './figures';
+import { marketCoin, marketName, sharedNames, venueNote } from './market-name';
+
+// Catches: the same value drawn four ways on one screen, an amount of USDC under a dollar sign's rounding, a small holding
+// read as 0, and a market shown by its venue's raw code.
+describe('one number part', () => {
+  it('writes money in cents and never reads some as none', () => {
+    expect(['1234.5', '0', '-0.5', '0.004', '0.005'].map((v) => num.money(v))).toEqual(['$1,234.50', '$0.00', '−$0.50', '<$0.01', '$0.01']);
+    expect(num.moneyChange('-0.001', '-0.1234')).toBe('−<$0.01 (−12.34%)');
+    expect(num.money(null)).toBe('—');
+  });
+
+  it('writes a price in cents from 1 up and in four significant digits below', () => {
+    expect(['67812.4', '1', '0.99996', '0.5', '0.00001234567', '0'].map((v) => num.priceUsd(v))).toEqual([
+      '$67,812.40',
+      '$1.00',
+      '$1.00',
+      '$0.5000',
+      '$0.00001235',
+      '$0.00',
+    ]);
+  });
+
+  it('cuts a coin amount down at six places in a list, and leaves the exact one alone', () => {
+    expect(['0.1234569', '1.500000', '0.0000004', '0', '-2.1234567'].map((v) => num.coin(v))).toEqual([
+      '0.123456',
+      '1.5',
+      '<0.000001',
+      '0',
+      '−2.123456',
+    ]);
+    expect(num.exact('1234.123456789012345678')).toBe('1,234.123456789012345678');
+    expect(num.units('1500000', 6)).toBe('1.5');
+    expect(num.units('1', 18)).toBe('0.000000000000000001');
+    expect(num.asSent('1100.50')).toBe('1,100.50');
+  });
+
+  it('writes a percentage with two decimals, signed only when it has a direction', () => {
+    expect([num.percent('0.0275'), num.percent('-0.00001'), num.percent('0'), num.share('0.5333')]).toEqual([
+      '+2.75%',
+      '−<0.01%',
+      '0.00%',
+      '53.33%',
+    ]);
+  });
+
+  it('names a market, and the venue of each when two read the same', () => {
+    expect(['xyz:AAPL-PERP', 'BTC/USDC', 'BTC/USDT:USDT'].map(marketName)).toEqual(['AAPL-PERP', 'BTC/USDC', 'BTC/USDT:USDT']);
+    expect(marketCoin('xyz:AAPL-PERP')).toBe('AAPL');
+    const shared = sharedNames(['xyz:AAPL-PERP', 'abc:AAPL-PERP', 'BTC-PERP', 'BTC-PERP']);
+    expect([venueNote('xyz:AAPL-PERP', shared), venueNote('abc:AAPL-PERP', shared), venueNote('BTC-PERP', shared, 'Hub')]).toEqual([
+      'xyz · ',
+      'abc · ',
+      '',
+    ]);
+  });
+});

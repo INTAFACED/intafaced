@@ -85,7 +85,7 @@
   letter-spacing: 0;
 }
 .app-hero__cur {
-  font-size: var(--app-t-head);
+  font-size: var(--app-cents);
   font-weight: var(--app-w-label);
   color: var(--app-text-2);
   letter-spacing: 0;
@@ -916,7 +916,6 @@
   font-weight: var(--app-w-figure);
 }
 .app-metal__cur {
-  font-size: var(--app-t-label);
   color: var(--app-text-2);
   margin-inline-start: var(--app-sp-1);
 }

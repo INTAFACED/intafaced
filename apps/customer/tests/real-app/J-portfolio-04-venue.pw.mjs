@@ -36,7 +36,6 @@ const BUYS = [
 ];
 const MOVE = '1';
 const run = journeyState(`${J}-venue-${process.env.JOURNEY_RUN_ID ?? 'local'}`);
-const ONE = toUnits('1');
 const SCALE = 10n ** 18n;
 
 test.describe.configure({ mode: 'default' });
@@ -48,15 +47,14 @@ function state() {
   return s;
 }
 
-/** The screen's dollar text for an exact amount (fmtUsd): under 1 dollar at up to 4 places, else cents, half-up. */
+const CENT = 10n ** 16n;
+/** The screen's dollar text for an exact amount: cents, half-up, and never a zero for a figure that is not zero. */
 function usd(units) {
   const abs = units < 0n ? -units : units;
-  const places = abs < ONE ? 4 : 2;
-  const step = 10n ** BigInt(18 - places);
-  const rounded = (abs + step / 2n) / step;
-  let frac = (rounded % 10n ** BigInt(places)).toString().padStart(places, '0');
-  if (places === 4) frac = frac.replace(/0{1,2}$/, '');
-  return `${units < 0n ? '−' : ''}$${(rounded / 10n ** BigInt(places)).toLocaleString('en-US')}.${frac}`;
+  const cents = (abs + CENT / 2n) / CENT;
+  const frac = (cents % 100n).toString().padStart(2, '0');
+  if (cents === 0n && abs !== 0n) return `${units < 0n ? '−' : ''}<$0.01`;
+  return `${units < 0n ? '−' : ''}$${(cents / 100n).toLocaleString('en-US')}.${frac}`;
 }
 
 /**

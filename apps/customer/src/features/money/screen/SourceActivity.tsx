@@ -10,10 +10,10 @@ import { venueConvertApi } from '../../trade';
 import { WalletBar, readAllVenueOrders, useEventTime, useTradingAddress, useVenueApi } from '../../trade';
 import type { VenueUp } from '../../trade';
 import { currentPreferences, usePreferences } from '../../../shared/preferences';
-import { ActivityList, ActivityRow, AssetIcon, Tag } from '@intafaced/ui/lit';
-import { Door, Icon, Key, PLine, Tag as AppTag, type IconName } from '@intafaced/ui/app';
+import { ActivityList, ActivityRow, Tag } from '@intafaced/ui/lit';
+import { Coin, Door, Icon, Key, PLine, Tag as AppTag, type IconName } from '@intafaced/ui/app';
 import { ActivityFrame, AmountText, AppFrame, KindMark, Side, SidePanel, StateNote } from './activity-app';
-import { coinHref, fmtAmount, isHiddenPath, refusalCopy, useActivity } from './deps';
+import { coinHref, isHiddenPath, refusalCopy, useActivity, num } from './deps';
 import { buyHref } from './links';
 import { stamp } from '../../../shared/time';
 import { hasFilters, type ActivityFilters } from './activity-filter';
@@ -41,12 +41,10 @@ import { sourceCsv, sourceCsvCount } from './activity-csv';
 
 type T = ReturnType<typeof sourcesCopy.useCopy>['t'];
 
-const exact = (value: string) => fmtAmount(value, { places: 18 });
-
 export const lineAmount = (line: SourceLine, t: T, sign = '') =>
   line.baseUnits
-    ? t('{amount} base units of {asset}', { amount: `${sign}${exact(line.amount)}`, asset: line.asset })
-    : `${sign}${exact(line.amount)} ${line.asset}`;
+    ? t('{amount} base units of {asset}', { amount: `${sign}${num.exact(line.amount)}`, asset: line.asset })
+    : `${sign}${num.exact(line.amount)} ${line.asset}`;
 
 const READ_EVERY_MS = 3_000;
 const ALL_FILLS_SINCE = new Date(0).toISOString();
@@ -463,14 +461,14 @@ function subOf(line: SourceLine, t: T): string | null {
       if (detail.fills && detail.fills.length > 1) parts.push(t('{count} fills', { count: String(detail.fills.length) }));
       parts.push(
         t(detail.side === 'buy' ? 'Paid {amount} {asset}' : 'Got {amount} {asset}', {
-          amount: exact(detail.quote.amount),
+          amount: num.exact(detail.quote.amount),
           asset: detail.quote.asset,
         }),
       );
       if (detail.fee)
         parts.push(
           t(detail.fee.rebate ? 'Rebate {amount} {asset}' : 'Fee {amount} {asset}', {
-            amount: exact(detail.fee.amount),
+            amount: num.exact(detail.fee.amount),
             asset: detail.fee.asset,
           }),
         );
@@ -478,9 +476,9 @@ function subOf(line: SourceLine, t: T): string | null {
     }
     case 'order':
       return t(detail.side === 'buy' ? 'Order buy {amount} {base} at {price} {quote}' : 'Order sell {amount} {base} at {price} {quote}', {
-        amount: exact(detail.orderAmount),
+        amount: num.exact(detail.orderAmount),
         base: detail.base,
-        price: exact(detail.price),
+        price: num.exact(detail.price),
         quote: detail.quote,
       });
     case 'space':
@@ -495,12 +493,12 @@ function subOf(line: SourceLine, t: T): string | null {
       parts.push(detail.txHash ? t('Hash {hash}', { hash: detail.txHash }) : t('Hash not known'));
       parts.push(
         detail.fee.known
-          ? t('Venue fee {amount} {asset}', { amount: exact(detail.fee.value), asset: line.asset })
+          ? t('Venue fee {amount} {asset}', { amount: num.exact(detail.fee.value), asset: line.asset })
           : t('Venue fee not known'),
       );
       parts.push(
         detail.networkFee.known
-          ? t('Network fee {amount} {asset}', { amount: exact(detail.networkFee.value), asset: line.asset })
+          ? t('Network fee {amount} {asset}', { amount: num.exact(detail.networkFee.value), asset: line.asset })
           : t('Network fee not known'),
       );
       return parts.join(' · ');
@@ -562,7 +560,7 @@ function RecentRow({
   const amount = lineAmount(line, t, signed ? (line.direction === 'in' ? '+' : '−') : '');
   return (
     <ActivityRow
-      icon={<AssetIcon asset={line.asset} />}
+      icon={<Coin asset={line.asset} />}
       title={titleOf(line, t)}
       time={
         <>
@@ -748,7 +746,7 @@ function FillParts({ id, line, group, t, hidden }: { id: string; line: SourceLin
           ) : null}
           {record && OPEN.has(record.status) ? (
             <p className="app-pline" data-label="still-held">
-              {t('Still held', { amount: exact(record.locked), asset: record.lockedAsset })}
+              {t('Still held', { amount: num.exact(record.locked), asset: record.lockedAsset })}
             </p>
           ) : null}
           <table className="app-table">
@@ -779,7 +777,7 @@ function FillParts({ id, line, group, t, hidden }: { id: string; line: SourceLin
                   </td>
                   <td data-label={t('Amount')}>
                     <AmountText
-                      value={`${part.up ? '+' : '−'}${exact(part.amount)} ${part.asset}`}
+                      value={`${part.up ? '+' : '−'}${num.exact(part.amount)} ${part.asset}`}
                       hidden={hidden}
                       gain={part.up}
                       direction={part.up ? 'in' : 'out'}

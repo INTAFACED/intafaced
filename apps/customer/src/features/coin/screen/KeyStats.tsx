@@ -4,10 +4,8 @@ import { useCoinTicker } from './coin-prices';
 import { coinCopy } from './copy';
 import {
   Amount,
-  fmtAmount,
-  fmtPrice,
-  fmtUsd,
   Money,
+  num,
   partialWindowStart,
   sinceLabel,
   usePreferences,
@@ -78,17 +76,7 @@ export function holdingOf(portfolio: Loadable<PortfolioSummary>, asset: string):
   return 'unknown';
 }
 
-export function KeyStats({
-  asset,
-  symbol,
-  tickSize,
-  portfolio,
-}: {
-  asset: string;
-  symbol: string | null;
-  tickSize: string | null;
-  portfolio: Loadable<PortfolioSummary>;
-}) {
+export function KeyStats({ asset, symbol, portfolio }: { asset: string; symbol: string | null; portfolio: Loadable<PortfolioSummary> }) {
   const { t } = coinCopy.useCopy();
   const { timeZone, hideBalances } = usePreferences();
   const held = holdingOf(portfolio, asset);
@@ -96,7 +84,7 @@ export function KeyStats({
     <div className="coin-stats" data-testid="coin-stats">
       <Panel title={t('Key stats')} label={t('Key stats')}>
         <dl className="app-lines">
-          {symbol ? <MarketRows symbol={symbol} asset={asset} tickSize={tickSize} /> : null}
+          {symbol ? <MarketRows symbol={symbol} asset={asset} /> : null}
           <Stat testId="stat-balance" label={t('Your balance')} rule={t('Your balance rule')}>
             {portfolio.status === 'loading' || held === 'unknown' ? (
               UNKNOWN
@@ -104,9 +92,9 @@ export function KeyStats({
               <Amount value={`0 ${asset}`} hidden={hideBalances} />
             ) : (
               <>
-                <Amount value={`${fmtAmount(held.total, { places: 8 })} ${asset}`} hidden={hideBalances} />
+                <Amount value={`${num.coin(held.total)} ${asset}`} hidden={hideBalances} />
                 <span className="app-t2">
-                  <Money value={held.usdValue === null ? null : fmtUsd(held.usdValue)} hidden={hideBalances} />
+                  <Money value={held.usdValue === null ? null : num.money(held.usdValue)} hidden={hideBalances} />
                 </span>
               </>
             )}
@@ -122,21 +110,20 @@ export function KeyStats({
   );
 }
 
-function MarketRows({ symbol, asset, tickSize }: { symbol: string; asset: string; tickSize: string | null }) {
+function MarketRows({ symbol, asset }: { symbol: string; asset: string }) {
   const { t } = coinCopy.useCopy();
   const ticker = useCoinTicker(symbol);
   const row = ticker.status === 'ready' ? ticker.data : null;
-  const price = (value: string | null | undefined) => (value ? `$${fmtPrice(value, tickSize)}` : UNKNOWN);
   return (
     <>
       <Stat testId="stat-high" label={t('24h high')} rule={t('24h high rule')}>
-        {price(row?.high24h)}
+        {num.priceUsd(row?.high24h)}
       </Stat>
       <Stat testId="stat-low" label={t('24h low')} rule={t('24h low rule')}>
-        {price(row?.low24h)}
+        {num.priceUsd(row?.low24h)}
       </Stat>
       <Stat testId="stat-volume" label={t('24h volume', { asset })} rule={t('24h volume rule')}>
-        {row?.baseVolume24h ? fmtAmount(row.baseVolume24h, { places: 4 }) : UNKNOWN}
+        {num.coin(row?.baseVolume24h)}
       </Stat>
     </>
   );

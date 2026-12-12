@@ -5,7 +5,6 @@ import { RecordListTemplate } from '@intafaced/ui/lit/templates';
 import { Col, Grid, PageHead } from '@intafaced/ui/app';
 import { AppScope } from '../../../shared/app-system';
 import type { ApiResult } from '../../../shared/api';
-import { displayAmount } from '../../../shared/money';
 import { usePreferences } from '../../../shared/preferences';
 import { useResource } from '../../../shared/resource';
 import { payCopy, PayCopy, payRefusal } from '../copy';
@@ -28,6 +27,7 @@ import { DisputeProgress, EscrowPath } from '../personal/P2PDepth';
 import type { Trade, TradeDestination } from '../schemas';
 import { Field, PayAmount, PayDetails, PayNotice, PaySection, PayState, ReviewedAction } from '../volt/parts';
 import { Stamp } from '../../../shared/Stamp';
+import { num } from '../../../data';
 
 export function OrderRoom({ pay, tradeId, userId }: { pay: PersonalPayApi; tradeId: string | null; userId: string | null }) {
   const { layoutMode } = usePreferences();
@@ -168,7 +168,7 @@ function PaidChecklist({
       <legend>{t('paidChecklist')}</legend>
       {(
         [
-          ['amount', t('paidCheckAmount', { amount: displayAmount(trade.fiatAmount), currency: trade.fiatCurrency })],
+          ['amount', t('paidCheckAmount', { amount: num.asSent(trade.fiatAmount), currency: trade.fiatCurrency })],
           ['ownAccount', t('paidCheckOwnAccount')],
           ['details', t('paidCheckDetails')],
         ] as const

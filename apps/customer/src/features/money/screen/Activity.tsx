@@ -36,17 +36,7 @@ import {
   StateNote,
   TickLine,
 } from './activity-app';
-import {
-  fmtAmount,
-  isHiddenPath,
-  navigate,
-  quotePlaces,
-  refusalCopy,
-  useActivity,
-  type ActivityFeed,
-  type ActivityKind,
-  type Loadable,
-} from './deps';
+import { isHiddenPath, navigate, refusalCopy, useActivity, type ActivityFeed, type ActivityKind, type Loadable, num } from './deps';
 import { buyHref } from './links';
 import { detailHref } from './activity-detail';
 import {
@@ -377,11 +367,10 @@ function Row({ group, copy, hidden }: { group: ActivityGroup; copy: Copy; hidden
   const cancelled = group.kind === 'cancelled';
   const title = cancelled ? t('Order cancelled · nothing spent') : titleOf(item, t, (key, handle) => t(key, { handle }));
   const up = item.direction === 'in';
-  const amount = fmtAmount(item.amount);
+  const amount = num.exact(item.amount);
   const holding = item.kind === 'order_hold';
-  const places = (money: { asset: string; amount: string }) => fmtAmount(money.amount, { places: quotePlaces(money.asset), fixed: true });
   const say = (money: Money, key: 'Fee {amount} {asset}' | 'Set aside {amount} {asset}' | 'Returned {amount} {asset}') =>
-    t(key, { amount: places(money), asset: money.asset });
+    t(key, { amount: num.exact(money.amount), asset: money.asset });
   let sub: string | null = item.spaceName ? t('In account {name}', { name: item.spaceName }) : null;
   if (group.kind === 'trade') {
     const { counter } = group;
@@ -393,7 +382,7 @@ function Row({ group, copy, hidden }: { group: ActivityGroup; copy: Copy; hidden
                 ? 'Paid {amount} {asset}'
                 : 'Gave {amount} {asset}'
               : 'Got {amount} {asset}',
-            { amount: places(counter), asset: counter.asset },
+            { amount: num.exact(counter.amount), asset: counter.asset },
           )
         : null,
       ...group.notes.map((note) => say(note, note.direction === 'out' ? 'Set aside {amount} {asset}' : 'Returned {amount} {asset}')),
@@ -407,12 +396,12 @@ function Row({ group, copy, hidden }: { group: ActivityGroup; copy: Copy; hidden
           ? t('Fee not recorded')
           : ZERO.test(item.fees.fee)
             ? t('No fee')
-            : t('Fee {amount} {asset}', { amount: fmtAmount(item.fees.fee), asset: item.asset }),
+            : t('Fee {amount} {asset}', { amount: num.exact(item.fees.fee), asset: item.asset }),
         item.fees.networkFee === null
           ? t('Network fee not known')
           : ZERO.test(item.fees.networkFee)
             ? t('No network fee')
-            : t('Network fee {amount} {asset}', { amount: fmtAmount(item.fees.networkFee), asset: item.asset }),
+            : t('Network fee {amount} {asset}', { amount: num.exact(item.fees.networkFee), asset: item.asset }),
       ].join(' · ')
     : null;
   return (

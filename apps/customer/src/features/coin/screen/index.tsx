@@ -192,7 +192,6 @@ function CoinPage({
               key={market.symbol}
               asset={asset}
               symbol={market.symbol}
-              tickSize={market.tickSize}
               quotes={perpetual ? [] : priced}
               quote={perpetual ? market.quote : (quote ?? market.quote)}
               onQuote={setChosen}
@@ -214,9 +213,7 @@ function CoinPage({
             />
           </section>
         )}
-        {market || !holds ? (
-          <KeyStats asset={asset} symbol={market?.symbol ?? null} tickSize={market?.tickSize ?? null} portfolio={portfolio} />
-        ) : null}
+        {market || !holds ? <KeyStats asset={asset} symbol={market?.symbol ?? null} portfolio={portfolio} /> : null}
         <RecentActivity asset={asset} />
       </Col>
       <Col span={4} stack="col">

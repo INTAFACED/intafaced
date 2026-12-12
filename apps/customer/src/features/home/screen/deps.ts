@@ -1,4 +1,9 @@
 export {
+  num,
+  marketCoin,
+  marketName,
+  sharedNames,
+  venueNote,
   fmtAmount,
   fmtChangeLine,
   fmtPct,

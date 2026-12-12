@@ -2,9 +2,9 @@ import { RecordListTemplate } from '@intafaced/ui/lit/templates';
 import { usePreferences } from '../../../shared/preferences';
 import { EmptyState, Panel } from '../volt/parts';
 import { portfolioCopy } from './portfolio-copy';
-import { tokenAmount, usdDisplay } from './portfolio-format';
 import { conventionPath } from './portfolio-paths';
 import { ReadState, usePortfolio } from './PortfolioPanel';
+import { num } from '../../../data';
 
 export function HoldingPage({ token }: { token: string }) {
   const { language } = usePreferences();
@@ -31,9 +31,9 @@ export function HoldingPage({ token }: { token: string }) {
                 {row.entry === null
                   ? t('entryNone')
                   : row.entry.arrivals === 1
-                    ? t('entryOne', { price: usdDisplay(row.entry.usd), block: row.entry.lastBlock })
+                    ? t('entryOne', { price: num.priceUsd(row.entry.usd), block: row.entry.lastBlock })
                     : t('entryMany', {
-                        price: usdDisplay(row.entry.usd),
+                        price: num.priceUsd(row.entry.usd),
                         count: String(row.entry.arrivals),
                         first: row.entry.firstBlock,
                         last: row.entry.lastBlock,
@@ -44,16 +44,16 @@ export function HoldingPage({ token }: { token: string }) {
             <div>
               <dt>{t('tokenBalance')}</dt>
               <dd className="lt-num">
-                {tokenAmount(row.balance, row.decimals)} {row.symbol}
+                {num.units(row.balance, row.decimals)} {row.symbol}
               </dd>
             </div>
             <div>
               <dt>{t('tokenPrice')}</dt>
-              <dd className="lt-num">{row.usd === null ? t(`noPrice_${row.reason ?? 'no_route'}`) : usdDisplay(row.usd)}</dd>
+              <dd className="lt-num">{row.usd === null ? t(`noPrice_${row.reason ?? 'no_route'}`) : num.priceUsd(row.usd)}</dd>
             </div>
             <div>
               <dt>{t('tokenValue')}</dt>
-              <dd className="lt-num">{row.valueUsd === null ? '—' : usdDisplay(row.valueUsd)}</dd>
+              <dd className="lt-num">{row.valueUsd === null ? '—' : num.money(row.valueUsd)}</dd>
             </div>
           </dl>
           <p className="lt-muted">

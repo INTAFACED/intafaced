@@ -5,7 +5,7 @@ import { useSession } from '../../session';
 import { authoredRefusal } from '../../../shared/api';
 import { useResource } from '../../../shared/resource';
 import { commandCopy } from './command-copy';
-import { fmtAmount } from './deps';
+import { num } from './deps';
 
 export type Arriving = BankDepositPending['items'][number];
 
@@ -24,7 +24,7 @@ export function Arrival({ item }: { item: Arriving }) {
     <div data-testid="home-arriving" aria-live="polite">
       <ArrivalCard
         label={t('Arriving')}
-        title={t('Arriving title', { amount: fmtAmount(item.amount), asset: item.assetId })}
+        title={t('Arriving title', { amount: num.coin(item.amount), asset: item.assetId })}
         sub={
           item.confirmationsRequired === null
             ? t('Arriving waiting', { network: item.networkId })

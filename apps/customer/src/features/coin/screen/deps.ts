@@ -2,10 +2,9 @@ export { Amount, Money } from '../../home';
 
 export {
   classifyRefusal,
-  fmtAmount,
-  fmtChangeLine,
-  fmtPrice,
-  fmtUsd,
+  num,
+  pricePlaces,
+  splitNumber,
   refusalCopy,
   useDataEnv,
   useFavorites,
@@ -14,7 +13,7 @@ export {
   usePortfolio,
 } from '../../../data';
 export type { Candle, Decimal, Holding, Loadable, MarketRow, PortfolioSummary, TickerRow } from '../../../data';
-export { dec, decOrNull, fractionDigits, ratio, roundScaled, str, sub, times, toFixedString } from '../../../data/decimal';
+export { dec, decOrNull, ratio, roundScaled, str, sub, times, toFixedString } from '../../../data/decimal';
 export { PAR_ASSETS } from '../../../data/derive';
 
 export { tickerSource } from '../../../data/queries';
@@ -38,5 +37,4 @@ export { zoneName } from '../../trade';
 export { usePreferences } from '../../../shared/preferences';
 export { useSession } from '../../session';
 export { useLotBook } from '../../money';
-export { fmtUsdChange } from '../../../data/format';
 export { useSupportedAssets } from '../../money';

@@ -15,9 +15,8 @@ import { homeCopy } from './copy';
 import {
   computeMovers,
   dec,
-  fmtChangeLine,
-  fmtUsd,
   isHiddenPath,
+  num,
   useActivity,
   useFavorites,
   listedCount,
@@ -27,8 +26,6 @@ import {
   useHomePortfolio,
   DerivedTotalTag,
   useSparklines,
-  roundScaled,
-  toFixedString,
   type Loadable,
   type HomePortfolio,
 } from './deps';
@@ -50,7 +47,8 @@ import { shownTiles, type HomeTileId } from './tiles';
 import { savePreferences, usePreferences } from '../../../shared/preferences';
 import { lazyRoom } from '../../../shared/lazy-room';
 import { useSession } from '../../session';
-import { AppHeroFigure, AppState, Shown } from './app-parts';
+import { HeroNumber } from '../../../shared/hero-number';
+import { AppState, Shown } from './app-parts';
 import { Arrival, useArriving } from './Arrival';
 
 const HomePro = lazyRoom(() => import('./HomePro').then((module) => ({ default: module.HomePro })));
@@ -122,16 +120,11 @@ function StandingChange({ hidden }: { hidden: boolean }) {
   return (
     <ChangeLine
       testId="home-change"
-      value={fmtChangeLine(valuation.change24hUsd, valuation.change24hPct)}
+      value={num.moneyChange(valuation.change24hUsd, valuation.change24hPct)}
       when={t('today')}
       hidden={hidden}
     />
   );
-}
-
-function rounded(value: string | null, places: number): string | null {
-  const parsed = dec(value);
-  return parsed === null ? null : toFixedString(roundScaled(parsed, places), places);
 }
 
 function Balance({ portfolio, hidden }: { portfolio: Loadable<HomePortfolio>; hidden: boolean }) {
@@ -142,7 +135,7 @@ function Balance({ portfolio, hidden }: { portfolio: Loadable<HomePortfolio>; hi
     return (
       <div aria-busy="true" aria-label={t('Est. total value')}>
         <div data-testid="home-total" className="app-hero">
-          <AppHeroFigure value={null} decimals={2} prefix="$" hidden={false} />
+          <HeroNumber value={null} unit="usd" hidden={false} />
         </div>
       </div>
     );
@@ -160,7 +153,7 @@ function Balance({ portfolio, hidden }: { portfolio: Loadable<HomePortfolio>; hi
     return (
       <>
         <div data-testid="home-total" className="app-hero">
-          <AppHeroFigure value="0.00" decimals={2} prefix="$" hidden={hidden} />
+          <HeroNumber value="0" unit="usd" hidden={hidden} />
         </div>
         <p data-testid="home-note" className="app-balance__change">
           <span className="app-balance__when">{t('No crypto yet')}</span>
@@ -185,14 +178,10 @@ function Balance({ portfolio, hidden }: { portfolio: Loadable<HomePortfolio>; hi
   return (
     <>
       <div data-testid="home-total" className="app-hero">
-        {inBtc ? (
-          <AppHeroFigure value={rounded(data.btc!.total, 8)} decimals={8} prefix="₿" hidden={hidden} />
-        ) : (
-          <AppHeroFigure value={rounded(data.totalUsd, 2)} decimals={2} prefix="$" hidden={hidden} />
-        )}
+        <HeroNumber value={inBtc ? data.btc!.total : data.totalUsd} unit={inBtc ? 'btc' : 'usd'} hidden={hidden} />
       </div>
       {data.change24hUsd !== null && hasCrypto ? (
-        <ChangeLine testId="home-change" value={fmtChangeLine(data.change24hUsd, data.change24hPct)} when={changeLabel} hidden={hidden} />
+        <ChangeLine testId="home-change" value={num.moneyChange(data.change24hUsd, data.change24hPct)} when={changeLabel} hidden={hidden} />
       ) : null}
       <TotalUnitNote data={data} displayCurrency={displayCurrency} hidden={hidden} className="app-balance__when" testId="home-note" />
       <WorkedOut>
@@ -221,7 +210,7 @@ function StandingStrip({ hidden }: { hidden: boolean }) {
   const items = (['wallet', 'venue', 'partner'] as const).flatMap((id) => {
     const part = standing.parts.find((p) => p.id === id);
     if (!part) return [];
-    const value = part.state === 'read' && part.valueUsd !== null ? fmtUsd(part.valueUsd) : null;
+    const value = part.state === 'read' && part.valueUsd !== null ? num.money(part.valueUsd) : null;
     return [{ label: NAMES[id], value: <Shown value={value} hidden={hidden} /> }];
   });
   return items.length > 0 ? <Figures items={items} label={t('Where it sits')} /> : null;
@@ -279,7 +268,10 @@ function HomeSimple() {
     const movers = source === 'venue' ? computeMovers(tickerData ?? {}, listed, 6) : own;
     return movers ? topMovers([...movers.gainers, ...movers.losers], baseOf, 6) : [];
   }, [source, all, tickerData, ownMovers, markets, baseOf]);
-  const moverListings = useMemo(() => moverItems.flatMap((m) => all.filter((item) => item.base === m.base).slice(0, 1)), [moverItems, all]);
+  const moverListings = useMemo(
+    () => moverItems.map((m) => all.find((item) => item.base === m.base)).filter((item) => item !== undefined),
+    [moverItems, all],
+  );
   const answered = markets.status === 'empty' || markets.status === 'ready';
   const marketsLoading = markets.status === 'loading';
   const marketsBroken = markets.status === 'error' || markets.status === 'refused';

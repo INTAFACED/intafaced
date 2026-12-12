@@ -337,7 +337,3 @@ export function standing(
     valuation,
   };
 }
-
-export function shownUsd(value: string): string {
-  return fixed(roundTo(parseAmount(value), CENT), 2);
-}
