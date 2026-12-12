@@ -279,6 +279,8 @@ export const publicRooms = areaRooms('public', publicCopy, [
     title: 'Password recovery',
     description: 'Recover account access',
     area: 'public',
+    alias: '/findPwd',
+    inPlace: true,
     hidden: true,
     publicFrame: true,
   },
