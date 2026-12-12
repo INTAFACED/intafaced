@@ -70,6 +70,8 @@ describe('a deleted address opens its target in place (beta blueprint, issue 150
     ['/help/official-channels', 'Help centre · INTAFACED'],
     ['/developers/hosts', 'Developers · INTAFACED'],
     ['/developers/downloads', 'Developers · INTAFACED'],
+    ['/developers/permissions', 'Developers · INTAFACED'],
+    ['/developers/idempotency', 'Developers · INTAFACED'],
   ] as const) {
     // Catches: App redirecting a deleted address or drawing its old room instead of its target in place; App's routing is not typed against the room table and no other test renders these addresses.
     it(`${path} draws ${title} and keeps ${path} in the bar`, async () => {
@@ -126,4 +128,16 @@ describe('a deleted address opens its target in place (beta blueprint, issue 150
     ).not.toBeNull();
     expect(location.pathname).toBe('/developers/downloads');
   }, 90_000);
+  for (const [path, heading, part] of [
+    ['/developers/permissions', 'Permissions', 'developers-permissions'],
+    ['/developers/idempotency', 'Idempotency', 'developers-idempotency'],
+  ] as const) {
+    // Catches: a folded API reference address (a refusal's docs link, an emailed link) opening Developers without its part, or with focus left at the top, so a developer never sees the table or rules the link was for.
+    it(`${path} opens Developers at ${heading}, focus on its heading`, async () => {
+      await open(path);
+      await vi.waitFor(() => expect(document.activeElement?.textContent).toBe(heading), { timeout: 60_000 });
+      expect(document.activeElement?.closest(`[data-testid="${part}"]`)?.closest('[data-testid="developers-home"]')).not.toBeNull();
+      expect(location.pathname).toBe(path);
+    }, 90_000);
+  }
 });

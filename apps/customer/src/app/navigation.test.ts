@@ -250,6 +250,8 @@ describe('route table', () => {
     expect(opensInPlace('/help/official-channels')).toBe('/help?at=official-channels');
     expect(opensInPlace('/developers/hosts')).toBe('/developers?at=hosts');
     expect(opensInPlace('/developers/downloads?kind=trades')).toBe('/developers?kind=trades&at=downloads');
+    expect(opensInPlace('/developers/permissions')).toBe('/developers?at=permissions');
+    expect(opensInPlace('/developers/idempotency')).toBe('/developers?at=idempotency');
     expect(opensInPlace('/uc/safe/staff-access')).toBe('/uc/safe?at=staff-access');
     expect(opensInPlace('/ops')).toBeUndefined();
     expect(opensInPlace('/view')).toBeUndefined();

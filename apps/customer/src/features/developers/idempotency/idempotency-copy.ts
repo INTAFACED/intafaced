@@ -21,5 +21,4 @@ export const idempotencyCopy = defineCopy('developers-idempotency', {
     'GET /api/v1/venue/orders?owner= your wallet address lists your orders oldest first, each once. Pass limit for the page size and the nextCursor of one page as cursor for the next. On the last page nextCursor is empty.',
   listMax:
     'The largest page is the owner’s setting. While it is not set, every list call refuses with the code trade.venue_orders_page_max_unset. A limit above it refuses with trade.venue_orders_limit_invalid.',
-  back: 'Developer home',
 });
