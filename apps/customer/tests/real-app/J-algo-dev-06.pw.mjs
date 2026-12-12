@@ -80,8 +80,9 @@ async function criteriaDoor() {
 /** Saves a signal-rules strategy on 1 minute bars of BTC/USDT at version 1, with every risk limit set. TEST inputs. */
 async function saveSignalStrategy(page, name, { stopLoss = '' } = {}) {
   await page.goto('/quant/studio');
-  const fresh = page.getByRole('button', { name: 'Start a new strategy' });
-  if (await fresh.isVisible()) await fresh.click();
+  // Studio reopens on the last strategy this browser saved, so the form is cleared first, once it is there to clear.
+  await page.getByRole('button', { name: 'Start a new strategy', exact: true }).click();
+  await expect(page.getByLabel('How the strategy trades', { exact: true })).toHaveValue('blocks');
   await page.getByLabel('Strategy name').fill(name);
   await page.getByLabel('Simulated starting cash').fill('1000');
   await page.getByLabel('Block 1 symbol').fill('BTC/USDT');
