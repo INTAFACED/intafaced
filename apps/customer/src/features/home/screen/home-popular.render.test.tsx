@@ -80,7 +80,7 @@ const tradeLinks = () => [
   ...new Set([...renderToString(<Home />).matchAll(/href="(\/(?:coin|trade\/futures)\/[^"]+)"/g)].map((match) => match[1])),
 ];
 
-describe("Home's What's moving, the drawn list in place of Popular, with the venue on (intafaced issues 12748 and 15317; project-state decision PR #4839)", () => {
+describe("Home's What's moving, the drawn list in place of Popular, with the venue on (intafaced issues 12748 and 15317; project-state decision PR #4839; the watchlist's favourite perpetual is now checked in trade/screen/markets/select.test.ts)", () => {
   beforeEach(() => {
     shown.catalogue = {
       source: 'venue',
