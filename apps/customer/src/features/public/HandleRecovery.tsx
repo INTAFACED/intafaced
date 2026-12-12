@@ -2,7 +2,7 @@ import { useId, useRef, useState, type FormEvent } from 'react';
 import { useMounted } from '../../shared/outside';
 import { useLeave } from '../../shared/leave';
 import { useFocusStep } from '../../shared/focus-step';
-import { Button, Field } from '@intafaced/ui/lit';
+import { Door, Fail, Key, TextField } from '@intafaced/ui/app';
 import { singleFlight } from '../../shared/password';
 import { passwordCopy } from '../../shared/password-copy';
 import { useSession } from '../session';
@@ -52,13 +52,7 @@ export function HandleRecovery() {
     });
   }
 
-  if (!open) {
-    return (
-      <Button tone="quiet" onClick={() => setOpen(true)}>
-        {t('open')}
-      </Button>
-    );
-  }
+  if (!open) return <Door onPress={() => setOpen(true)}>{t('open')}</Door>;
   const problemText = !problem
     ? null
     : problem === 'invalidEmail' || problem === 'codeMissing'
@@ -69,13 +63,15 @@ export function HandleRecovery() {
           ? recovery.t(problem === 'mailOff' ? 'mailOff' : 'resetLimitUnnamed')
           : pw(problem);
   return (
-    <section className="lt-stack" aria-labelledby={`${problemId}-title`}>
-      <h2 id={`${problemId}-title`}>{t('title')}</h2>
-      <p className="lt-muted">{t('body')}</p>
-      <form ref={field} method="post" className="lt-stack" onSubmit={ask} noValidate>
-        <Field
+    <section className="app-gbi-handle" aria-labelledby={`${problemId}-title`}>
+      <h3 className="app-head" id={`${problemId}-title`}>
+        {t('title')}
+      </h3>
+      <p className="app-label app-t2">{t('body')}</p>
+      <form ref={field} method="post" className="app-inline" onSubmit={ask} noValidate>
+        <TextField
           label={t('emailField')}
-          name="handle-email"
+          formName="handle-email"
           type="email"
           autoComplete="email"
           maxLength={320}
@@ -83,19 +79,19 @@ export function HandleRecovery() {
           disabled={busy}
           aria-describedby={problemText ? problemId : undefined}
         />
-        <Button tone="primary" type="submit" disabled={busy}>
+        <Key variant="grey" type="submit" aria-disabled={busy || undefined}>
           {busy ? t('sending') : t('send')}
-        </Button>
+        </Key>
       </form>
       {sent && (
-        <p role="status" className="lt-muted">
+        <p role="status" className="app-label app-t2">
           {t('sent')}
         </p>
       )}
       {problemText && (
-        <p id={problemId} className="lt-refusal" role="alert">
-          {problemText}
-        </p>
+        <div id={problemId}>
+          <Fail name={problemText} />
+        </div>
       )}
     </section>
   );

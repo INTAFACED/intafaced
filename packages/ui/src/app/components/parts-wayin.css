@@ -271,6 +271,46 @@
     padding: var(--app-sp-3) var(--app-sp-6) 0;
   }
 }
+/* ── Get back in: the page head, the three-step track, and the handle form in its panel ── */
+.app-gbi-head .app-link {
+  justify-self: start;
+}
+.app-track {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.app-track > li {
+  display: flex;
+  align-items: center;
+  gap: var(--app-sp-3);
+  min-block-size: var(--app-row-1);
+  padding-inline: var(--app-pad);
+}
+.app-track > li + li {
+  border-block-start: var(--app-hairline) solid var(--app-line);
+}
+.app-track__n {
+  inline-size: var(--app-sp-5);
+  color: var(--app-text-3);
+  font-variant-numeric: tabular-nums;
+}
+.app-track__name {
+  flex: 1;
+  min-inline-size: 0;
+}
+.app-track > li[data-step='upcoming'] .app-track__name {
+  color: var(--app-text-2);
+}
+.app-gbi-handle {
+  display: grid;
+  gap: var(--app-sp-2);
+}
+.app-gbi-handle .app-head,
+.app-gbi-handle p {
+  margin: 0;
+}
+
 .app-pre-line {
   white-space: pre-line;
 }
