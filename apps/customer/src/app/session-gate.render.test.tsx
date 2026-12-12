@@ -3,7 +3,7 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
-const state = vi.hoisted(() => ({ restoring: true, restoreFailed: false }));
+const state = vi.hoisted(() => ({ restoring: true, restoreFailed: false, signedIn: false }));
 const reads = vi.hoisted(() => ({ count: 0 }));
 vi.mock('../features/session/session', async (original) => {
   const real = await original<typeof import('../features/session/session')>();
@@ -14,11 +14,12 @@ vi.mock('../features/session/session', async (original) => {
     },
     mutate: () => new Promise(() => undefined),
     call: (record: { kind: string }) => (record.kind === 'query' ? api.query() : api.mutate()),
+    rest: () => new Promise(() => undefined),
     canWrite: () => false,
   };
   const value = () => ({
-    session: null,
-    userId: null,
+    session: state.signedIn ? { userId: '11111111-1111-4111-8111-111111111111' } : null,
+    userId: state.signedIn ? '11111111-1111-4111-8111-111111111111' : null,
     api,
     restoring: state.restoring,
     restoreFailed: state.restoreFailed,
@@ -51,6 +52,7 @@ let root: Root;
 beforeEach(() => {
   state.restoring = true;
   state.restoreFailed = false;
+  state.signedIn = false;
   reads.count = 0;
   host = document.createElement('div');
   document.body.append(host);
@@ -103,5 +105,25 @@ describe('no room renders while the stored session is still restoring (#8658)', 
       await vi.waitFor(() => expect(host.querySelector('header')).not.toBeNull());
     });
     expect(host.textContent).not.toContain('Opening room');
+  });
+
+  // Catches: a search typed at / while the session restores is wiped when / opens Home; a remount no type or lint sees
+  it('keeps the search typed at / open with its words when the restored session opens Home', async () => {
+    await open('/');
+    const box = host.querySelector<HTMLInputElement>('input[name="global-search"]')!;
+    await act(async () => {
+      box.focus();
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(box, 'Pay');
+      box.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    expect(host.querySelector('.tb-search-panel')?.textContent).toContain('Pay > Pay');
+    state.restoring = false;
+    state.signedIn = true;
+    await act(async () => root.render(<App />));
+    await act(async () => {
+      await vi.waitFor(() => expect(location.pathname).toBe('/home'));
+    });
+    expect(host.querySelector<HTMLInputElement>('input[name="global-search"]')?.value).toBe('Pay');
+    expect(host.querySelector('.tb-search-panel')?.textContent).toContain('Pay > Pay');
   });
 });
