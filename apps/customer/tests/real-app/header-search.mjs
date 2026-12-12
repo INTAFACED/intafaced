@@ -17,6 +17,13 @@ export async function search(page, words) {
   return panel;
 }
 
+/** Close the open search with Esc, as a person does before using the page under it (the finder covers the page). */
+export async function closeSearch(page) {
+  const box = page.getByRole('combobox', { name: 'Search markets', exact: true });
+  if (await box.isVisible()) await box.press('Escape');
+  await expect(box).toHaveCount(0);
+}
+
 /** A header search once its answers are in: Help has answered (it is always offered) and nothing is still loading. */
 export async function settledSearch(page, words) {
   const panel = await search(page, words);

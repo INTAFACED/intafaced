@@ -4,7 +4,7 @@ import { signIn, signUp, verify } from './desk.mjs';
 import { uuidOf } from './merchant.mjs';
 import { api, EDGE, mailedCodes, nextMailedCode, ORIGIN, restartService } from './stack.mjs';
 import { ADMIN } from './admin.mjs';
-import { pageRow, search, searchGroup, settledSearch } from './header-search.mjs';
+import { closeSearch, pageRow, search, searchGroup, settledSearch } from './header-search.mjs';
 import { venueForThisFile } from './venue.mjs';
 import { askCode, sheet, typeCode } from './way-in.mjs';
 import { asBeta, BETA, betaScreens } from './as-beta.mjs';
@@ -481,7 +481,8 @@ test(`${J} #7 in Business mode "developer" finds the merchant Developer room und
     const personalDeveloper = await settledSearch(page, 'developer');
     await expect(pageRow(personalDeveloper, developer), '/pay/developer for "developer" in Personal').toHaveCount(0);
 
-    // Business: the owner picks the business profile in the account menu.
+    // Business: the owner closes the search and picks the business profile in the account menu.
+    await closeSearch(page);
     await page.getByRole('button', { name: 'Account menu', exact: true }).click();
     await page.getByTestId('profile-business').filter({ hasText: name }).click();
     await page.goto('/home');
