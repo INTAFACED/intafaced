@@ -153,6 +153,7 @@ import {
   completePasswordReset,
   completePasswordResetByCode,
   passwordResetLimits,
+  type CompletedReset,
   type PasswordResetLimits,
   publishedPasswordResetTtlSeconds,
   relayMailOutbox,
@@ -2177,8 +2178,9 @@ export class AuthService {
     return requestPasswordReset(this.resetDeps(), input);
   }
 
-  passwordResetLimits(): PasswordResetLimits | null {
-    return passwordResetLimits(this.resetDeps());
+  passwordResetLimits(): (PasswordResetLimits & { secondStepWaitSeconds: number | null }) | null {
+    const limits = passwordResetLimits(this.resetDeps());
+    return limits && { ...limits, secondStepWaitSeconds: this.mfaResetWaitSeconds ?? null };
   }
 
   async requestHandleRecovery(input: { email: string; sourceIp?: string | undefined }): Promise<{ accepted: true }> {
@@ -2201,13 +2203,14 @@ export class AuthService {
     return confirmed;
   }
 
-  async completePasswordReset(input: { email?: string | undefined; code: string; newPassword: string }): Promise<void> {
+  async completePasswordReset(input: { email?: string | undefined; code: string; newPassword: string }): Promise<CompletedReset> {
     const result =
       input.email === undefined
         ? await completePasswordResetByCode(this.resetDeps(), { code: input.code, newPassword: input.newPassword })
         : await completePasswordReset(this.resetDeps(), { email: input.email, code: input.code, newPassword: input.newPassword });
     if (result.sessionsRevoked > 0) await syncNavigatorSessionsClosedForUser(this.sql, result.userId);
     this.log.warn({ userId: result.userId, sessionsRevoked: result.sessionsRevoked }, 'auth.password_reset');
+    return result;
   }
 
   async selfFreeze(

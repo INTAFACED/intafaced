@@ -1814,8 +1814,13 @@ export function createIdentityRouter(
         IDENTITY_AUTH_COMPLETE_PASSWORD_RESET,
         async ({ input }) => {
           try {
-            await auth.completePasswordReset(input);
-            return { ok: true as const };
+            const done = await auth.completePasswordReset(input);
+            return {
+              ok: true as const,
+              sessionsEnded: done.sessionsRevoked,
+              noticeTo: done.noticeTo,
+              changedAt: done.changedAt.toISOString(),
+            };
           } catch (err) {
             throw toTrpcError(err);
           }

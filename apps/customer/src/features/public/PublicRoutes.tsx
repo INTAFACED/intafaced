@@ -15,7 +15,6 @@ import { publicAuthContext, publicAuthHref } from './auth-context';
 import './public.css';
 import { publicCopy } from './public-copy';
 import { PasswordRecovery } from './PasswordRecovery';
-import { getBackInPart } from './GetBackInParts';
 import { NoticeRoom } from './notices/NoticeRoom';
 import { AboutPage } from './AboutPage';
 import { PartnerPage } from './PartnerPage';
@@ -102,6 +101,7 @@ export function PublicRoutes({
   const auth = path.startsWith('/login') || path === '/register';
   const library = helpLibraryPath(path);
   const Body = framed ? 'div' : 'main';
+  if (path === '/findPwd') return <PasswordRecovery search={search} />;
   return (
     <div className="public-shell">
       {!framed && <PublicHeader path={path} />}
@@ -118,8 +118,6 @@ export function PublicRoutes({
           <Help at={path === '/help' ? helpPart(search) : undefined} />
         ) : library ? (
           <HelpLibraryRoom at={library} />
-        ) : path === '/findPwd' ? (
-          <PasswordRecovery at={getBackInPart(search)} linkCode={new URLSearchParams(search).get('code') ?? undefined} />
         ) : path === '/about-us' ? (
           <AboutPage />
         ) : path === '/developers' || path.startsWith('/developers/') ? (

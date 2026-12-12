@@ -36,7 +36,7 @@ import {
 } from '../../src/features/account/screen/account.fixtures.mjs';
 
 /** Rooms a signed-in person never sees as themselves (they redirect or sign in), so they render signed out. */
-export const SIGNED_OUT = ['/', '/login', '/register', '/reg', '/cannot-sign-in', '/recover-account', '/confirm-email'];
+export const SIGNED_OUT = ['/', '/login', '/register', '/reg', '/cannot-sign-in', '/recover-account', '/confirm-email', '/findPwd'];
 
 /** The view a first visit lands on (shared/preferences.ts), stated so a change of default is a visible baseline change. */
 export const VIEW = { theme: 'dark' };
@@ -66,6 +66,8 @@ export const TRPC = {
   // identity
   'identity:kyc.status': () => kyc('basic', [kycRecord()]),
   'identity:webauthn.list': () => passkeys(),
+  // TEST: svc-identity's own test limits (password-reset.ts), as the Get back in page reads them signed out.
+  'identity:auth.passwordResetLimits': () => ({ requestMax: 3, windowSeconds: 3600, codeSeconds: 900, secondStepWaitSeconds: 259200 }),
   'identity:rank.get': () => rank(),
   'identity:rank.perks': () => perks(),
   'identity:subAccounts.list': () => [],

@@ -70,8 +70,9 @@ export function CodeField({
   cells = 6,
   bad = false,
   plain = false,
+  named = false,
   ...input
-}: { label: ReactNode; formName: string; cells?: number; bad?: boolean; plain?: boolean } & Omit<
+}: { label: ReactNode; formName: string; cells?: number; bad?: boolean; plain?: boolean; named?: boolean } & Omit<
   InputHTMLAttributes<HTMLInputElement>,
   'className' | 'id' | 'name' | 'onInput'
 >) {
@@ -81,7 +82,7 @@ export function CodeField({
   const boxed = !plain && /^\d*$/.test(digits) && digits.length <= cells;
   return (
     <div className={`app-field${bad ? ' app-field--bad' : ''}`}>
-      <label className="app-field__k" htmlFor={id} data-sr-only={boxed ? '' : undefined}>
+      <label className="app-field__k" htmlFor={id} data-sr-only={boxed && !named ? '' : undefined}>
         {label}
       </label>
       <div className={`app-code6${bad ? ' app-code6--bad' : ''}`}>
@@ -90,7 +91,7 @@ export function CodeField({
           id={id}
           name={formName}
           className={boxed ? 'app-code6__in' : FIELD_INPUT}
-          inputMode={plain ? undefined : 'numeric'}
+          inputMode={plain ? undefined : (input.inputMode ?? 'numeric')}
           aria-invalid={bad || undefined}
           onInput={(event) => setTyped(event.currentTarget.value)}
         />

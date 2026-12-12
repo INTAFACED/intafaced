@@ -271,44 +271,47 @@
     padding: var(--app-sp-3) var(--app-sp-6) 0;
   }
 }
-/* ── Get back in: the page head, the three-step track, and the handle form in its panel ── */
-.app-gbi-head .app-link {
-  justify-self: start;
+/* ── Get back in (get-back-in.html): the card in hand, its three-step track, and the dead link ── */
+.app-gbi__lede {
+  margin: 0;
+  font-size: var(--app-t-body);
+  line-height: var(--app-lh-body);
+  color: var(--app-text-2);
+}
+.app-gbi__doors {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--app-sp-2) var(--app-sp-5);
+}
+.app-gbi .app-sheet__body {
+  overflow: visible;
 }
 .app-gbi-track {
   list-style: none;
   margin: 0;
-  padding: 0;
+  padding: var(--app-sp-1) 0;
 }
 .app-gbi-track > li {
   display: flex;
   align-items: center;
+  justify-content: space-between;
   gap: var(--app-sp-3);
-  min-block-size: var(--app-row-1);
-  padding-inline: var(--app-pad);
-}
-.app-gbi-track > li + li {
-  border-block-start: var(--app-hairline) solid var(--app-line);
-}
-.app-gbi-track__n {
-  inline-size: var(--app-sp-5);
-  color: var(--app-text-3);
-  font-variant-numeric: tabular-nums;
+  min-block-size: var(--app-row-receipt);
+  padding: 0 var(--app-pad);
 }
 .app-gbi-track__name {
-  flex: 1;
-  min-inline-size: 0;
-}
-.app-gbi-track > li[data-step='upcoming'] .app-gbi-track__name {
+  font-size: var(--app-t-label);
   color: var(--app-text-2);
 }
-.app-gbi-handle {
-  display: grid;
-  gap: var(--app-sp-2);
+/* signed out there is no tab bar to clear */
+.app-gbi > .app-main {
+  padding-block-end: var(--app-sp-6);
 }
-.app-gbi-handle .app-head,
-.app-gbi-handle p {
-  margin: 0;
+@media (min-width: 1024px) {
+  .app-gbi__card {
+    padding-block-start: var(--app-sp-2);
+  }
 }
 
 .app-pre-line {
