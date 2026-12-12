@@ -62,6 +62,7 @@ const PATHS = {
   star: 'm12 4 2.4 5 5.4.6-4 3.7 1.1 5.4L12 16l-4.9 2.7 1.1-5.4-4-3.7 5.4-.6z',
   chat: 'M4.5 6.5a2 2 0 0 1 2-2h11a2 2 0 0 1 2 2V15a2 2 0 0 1-2 2H11l-4.5 3.5V17a2 2 0 0 1-2-2zM8.5 10.5h7',
   desk: 'M5.5 4.5h13a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2v-11a2 2 0 0 1 2-2zM3.5 9h17M9.5 9v10.5',
+  sms: 'M4 5.5h16v11H9l-4 3.5v-3.5H4zM8 11h.01M12 11h.01M16 11h.01',
 } as const;
 
 export type IconName = keyof typeof PATHS;

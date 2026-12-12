@@ -1359,6 +1359,8 @@ import { IDENTITY_LIST_PASSKEYS } from './identity-list-passkeys-procedures.js';
 
 import { IDENTITY_LIST_SESSIONS } from './identity-list-sessions-procedures.js';
 
+import { IDENTITY_LIVE_SIGN_INS } from './identity-live-sign-ins-procedures.js';
+
 import { IDENTITY_MEMBERSHIP_OFFER } from './identity-membership-procedures.js';
 
 import {
@@ -2391,6 +2393,7 @@ import {
   PROTOCOL_VENUE_WALLET_CHECK,
   PROTOCOL_VENUE_WALLET_SCREEN,
   PROTOCOL_EMBEDDED_WALLET_STATUS,
+  PROTOCOL_EMBEDDED_WALLET_READ,
   PROTOCOL_EMBEDDED_WALLET_CREATE,
   PROTOCOL_EMBEDDED_WALLET_OUTCOME,
   PROTOCOL_EMBEDDED_WALLET_SPEND,
@@ -4342,6 +4345,8 @@ const part_identity_list_passkeys_procedures: readonly ProcedureRecord[] = [IDEN
 
 const part_identity_list_sessions_procedures: readonly ProcedureRecord[] = [IDENTITY_LIST_SESSIONS];
 
+const part_identity_live_sign_ins_procedures: readonly ProcedureRecord[] = [IDENTITY_LIVE_SIGN_INS];
+
 const part_identity_membership_procedures: readonly ProcedureRecord[] = [IDENTITY_MEMBERSHIP_OFFER];
 
 const part_identity_mfa_reset_procedures: readonly ProcedureRecord[] = [
@@ -5413,6 +5418,7 @@ const part_protocol_wallet_procedures: readonly ProcedureRecord[] = [
   PROTOCOL_VENUE_WALLET_CHECK,
   PROTOCOL_VENUE_WALLET_SCREEN,
   PROTOCOL_EMBEDDED_WALLET_STATUS,
+  PROTOCOL_EMBEDDED_WALLET_READ,
   PROTOCOL_EMBEDDED_WALLET_CREATE,
   PROTOCOL_EMBEDDED_WALLET_OUTCOME,
   PROTOCOL_EMBEDDED_WALLET_SPEND,
@@ -6158,6 +6164,7 @@ export const CONTRACT_PROCEDURES: readonly ProcedureRecord[] = [
   ...part_identity_list_orgs_procedures,
   ...part_identity_list_passkeys_procedures,
   ...part_identity_list_sessions_procedures,
+  ...part_identity_live_sign_ins_procedures,
   ...part_identity_membership_procedures,
   ...part_identity_mfa_reset_procedures,
   ...part_identity_oauth_procedures,
