@@ -1,70 +1,65 @@
-import { useMemo } from 'react';
 import { Col, Grid, PageHead } from '@intafaced/ui/app';
+import { localeDateTime } from '@intafaced/i18n/display';
 import { AppScope } from '../../../shared/app-system';
 import { usePreferences } from '../../../shared/preferences';
-import { useResource } from '../../../shared/resource';
-import { useApi } from '../../session';
-import { createProtocolApi } from '../api';
-import type { ProtocolSnapshot } from '../blockers';
-import { protocolCopy } from '../copy';
-import { toSource } from '../volt/answer';
 import { walletCopy } from './copy';
-import { PortfolioPanel, usePortfolio } from './PortfolioPanel';
+import { usePortfolio } from './PortfolioPanel';
+import { useWalletAddress } from './use-wallet-address';
 import {
-  ConnectionPanel,
-  KeysPanel,
-  OwnWalletPanel,
+  ConnectedPanel,
+  HowKept,
+  InYourWallet,
   ProtectionPanel,
   ReceivePanel,
+  RecentPanel,
+  SpendingPanel,
   WalletCard,
   WalletChoice,
+  WalletPreview,
   WalletSections,
 } from './wallet-home-parts';
-import { WalletPositions } from './WalletPositions';
 import { useWallet } from './WalletProvider';
 
 export function WalletHomeRoom() {
   const { language } = usePreferences();
   const { t, renderedLocale } = walletCopy.forLocale(language);
-  const { t: tp } = protocolCopy.forLocale(language);
-  const transport = useApi();
-  const api = useMemo(() => createProtocolApi(transport), [transport]);
-  const chain = useResource((signal) => api.chainStatus(signal), 'wallet-room:chain');
-  const health = useResource((signal) => api.health(signal), 'wallet-room:health');
-  const loading = { status: 'loading' as const };
-  const snapshot: ProtocolSnapshot = { chain: toSource(chain), health: toSource(health), audit: loading, indexer: loading, dex: loading };
   const wallet = useWallet();
+  const view = useWalletAddress();
   const portfolio = usePortfolio();
-  const connected = wallet.status === 'connected' && wallet.address && wallet.connected ? wallet.address : null;
-  const positions = <PortfolioPanel portfolio={portfolio} positions={<WalletPositions />} />;
+  const read = portfolio.data
+    ? t('homeRead', { time: localeDateTime(new Date(portfolio.data.asOf), { timeStyle: 'short' }, renderedLocale) })
+    : undefined;
+  const address = view.address;
   return (
-    <div lang={renderedLocale} data-route="wallet">
+    <div lang={renderedLocale} data-route="wallet" data-wallet-source={view.source ?? 'none'}>
       <AppScope>
         <Grid>
-          <PageHead title={t('title')} words={t('description')} aside={t('bannerLine')} lede={t('bannerLine')} />
+          <PageHead title={t('homeTitle')} words={t('homeLine')} aside={read} />
           <Col span={12}>
             <WalletSections t={t} />
           </Col>
-          {connected ? (
+          {address ? (
             <>
               <Col span={4}>
-                <WalletCard wallet={wallet} portfolio={portfolio} t={t} />
-              </Col>
-              <Col span={8}>{positions}</Col>
-              <Col span={4}>
-                <ReceivePanel address={connected} t={t} />
-              </Col>
-              <Col span={4}>
-                <ProtectionPanel t={t} />
-              </Col>
-              <Col span={4}>
-                <KeysPanel snapshot={snapshot} t={t} tp={tp} />
+                <WalletCard view={view} portfolio={portfolio} t={t} />
               </Col>
               <Col span={8}>
-                <ConnectionPanel wallet={wallet} t={t} />
+                <InYourWallet address={address} portfolio={portfolio} t={t} locale={renderedLocale} />
               </Col>
               <Col span={4}>
-                <OwnWalletPanel t={t} />
+                <ReceivePanel address={address} t={t} />
+              </Col>
+              <Col span={4}>
+                <ProtectionPanel view={view} t={t} />
+              </Col>
+              <Col span={4}>
+                <SpendingPanel t={t} />
+              </Col>
+              <Col span={8}>
+                <ConnectedPanel wallet={wallet} address={address} t={t} locale={renderedLocale} />
+              </Col>
+              <Col span={4}>
+                <RecentPanel address={address} t={t} locale={renderedLocale} />
               </Col>
             </>
           ) : (
@@ -72,10 +67,11 @@ export function WalletHomeRoom() {
               <Col span={12}>
                 <WalletChoice wallet={wallet} t={t} />
               </Col>
-              <Col span={8}>{positions}</Col>
-              <Col span={4} stack>
-                <ProtectionPanel t={t} />
-                <KeysPanel snapshot={snapshot} t={t} tp={tp} />
+              <Col span={8}>
+                <WalletPreview t={t} />
+              </Col>
+              <Col span={4}>
+                <HowKept t={t} />
               </Col>
             </>
           )}

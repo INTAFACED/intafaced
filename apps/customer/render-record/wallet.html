@@ -68,15 +68,13 @@
 </div>
 </header>
 <main id="main" tabindex="-1">
-<div lang="en" data-route="wallet">
+<div lang="en" data-route="wallet" data-wallet-source="none">
 <div data-system="app" class="app-shell app-scope">
 <div class="app-grid">
 <div class="app-c12 app-pagehead app-only-l">
-<h1 class="app-title">Wallet</h1>
-<span class="app-label app-t2">Connect a wallet you control. We never hold its keys and nothing here moves money until you sign in your wallet.</span>
-<span class="app-label app-t3">Read only until you sign · we never hold your keys</span>
+<h1 class="app-title">Your wallet</h1>
+<span class="app-label app-t2">Only you can sign with it. We never hold it.</span>
 </div>
-<p class="app-lede app-only-p">Read only until you sign · we never hold your keys</p>
 <div class="app-c12">
 <div class="app-chips app-chips--scroll" role="group" aria-label="Wallet sections">
 <button type="button" class="app-chip" aria-pressed="true">Overview</button>
@@ -97,7 +95,7 @@
 </div>
 <div class="app-c12">
 <div class="app-walletchoice">
-<section class="app-panel" aria-label="Connect a wallet">
+<section class="app-panel" aria-label="Your wallet">
 <div class="app-note app-note--center">
 <span class="app-note__disc" aria-hidden="true">
 <svg class="app-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
@@ -111,129 +109,107 @@
 <div class="app-tags">
 <span class="app-tag">No seed phrase to lose</span>
 </div>
-<a class="app-key app-key--lime" href="/wallet/embedded">Open My wallet</a>
+<a class="app-key app-key--lime" href="/wallet/embedded">Create with a passkey</a>
 <p class="app-pline">No wallet found in this browser. Install or open a wallet that supports browser connections, then reload.</p>
+<a class="app-door" href="/wallet/embedded">Open My wallet<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="m9.5 6 6 6-6 6">
+</path>
+</svg>
+</a>
 </div>
-</div>
-<div data-code="owner.decision" role="note">
-<p class="app-pline app-pline--ruled app-ruled">
-<b>Another wallet (QR).</b> This page connects only a wallet in this browser, not one on another device by QR code.</p>
 </div>
 </section>
 </div>
 </div>
 <div class="app-c8">
-<section class="app-panel" aria-label="Portfolio">
+<section class="app-panel" aria-label="In your wallet">
 <div class="app-panel__head">
-<h2 class="app-head">Portfolio</h2>
+<h2 class="app-head">In your wallet</h2>
 </div>
-<div class="app-note">
-<span class="app-note__name">Connect a wallet to see its portfolio.</span>
-</div>
-<p class="app-pline app-pline--ruled app-ruled">What this wallet holds on this network, priced from the pools at the latest block. Read from the chain; we hold none of it.</p>
-</section>
-</div>
-<div class="app-c4 app-stack">
-<section class="app-panel">
-<div class="app-panel__head">
-<h2 class="app-head">Protection</h2>
-<a class="app-link" href="/uc/safe">Security<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-<path d="m9.5 6 6 6-6 6">
-</path>
-</svg>
-</a>
-</div>
-<ul class="app-rows" aria-label="Protection">
+<div class="app-preview">
+<div class="app-preview__ghost" aria-hidden="true">
+<ul class="app-rows">
 <li>
-<a class="app-row app-row--one" href="/wallet/safety">
+<div class="app-row app-row--plain">
+<span class="app-row__lead">
+<span class="app-coin" aria-hidden="true">U</span>
+</span>
 <span class="app-row__main">
-<span class="app-row__name">Safety</span>
+<span class="app-row__name">USDC</span>
+<span class="app-row__sub">Read from the chain</span>
 </span>
-<span class="app-row__chev">
-<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-<path d="m9.5 6 6 6-6 6">
-</path>
-</svg>
+<span class="app-row__end">
+<span class="app-row__value app-num">—</span>
 </span>
-</a>
+</div>
 </li>
 <li>
-<a class="app-row app-row--one" href="/wallet/approvals">
+<div class="app-row app-row--plain">
+<span class="app-row__lead">
+<span class="app-coin" aria-hidden="true">E</span>
+</span>
 <span class="app-row__main">
-<span class="app-row__name">Approvals</span>
+<span class="app-row__name">ETH</span>
+<span class="app-row__sub">Pays the network fee when you send</span>
 </span>
-<span class="app-row__chev">
-<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-<path d="m9.5 6 6 6-6 6">
-</path>
-</svg>
+<span class="app-row__end">
+<span class="app-row__value app-num">—</span>
 </span>
-</a>
-</li>
-<li>
-<a class="app-row app-row--one" href="/wallet/session-keys">
-<span class="app-row__main">
-<span class="app-row__name">Session keys</span>
-</span>
-<span class="app-row__chev">
-<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-<path d="m9.5 6 6 6-6 6">
-</path>
-</svg>
-</span>
-</a>
-</li>
-<li>
-<a class="app-row" href="/uc/safe">
-<span class="app-row__main">
-<span class="app-row__name">Freeze your account</span>
-<span class="app-row__sub">Signs out every device and revokes every API key and agent permission at once</span>
-</span>
-<span class="app-row__chev">
-<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-<path d="m9.5 6 6 6-6 6">
-</path>
-</svg>
-</span>
-</a>
+</div>
 </li>
 </ul>
-</section>
-<section class="app-panel">
-<div class="app-panel__head">
-<h2 class="app-head">Keys</h2>
 </div>
-<p class="app-pline">We never hold your keys, so there is nothing to export. Back up your wallet’s recovery phrase in the wallet itself.</p>
-<ul class="app-rows" aria-label="Keys">
+<div class="app-preview__over">
+<p>Your balances show here, read from the chain, once your wallet is made.</p>
+</div>
+</div>
+</section>
+</div>
+<div class="app-c4">
+<section class="app-panel" aria-label="How it is kept">
+<div class="app-panel__head">
+<h2 class="app-head">How it is kept</h2>
+</div>
+<ul class="app-rows" aria-label="How it is kept">
 <li>
-<a class="app-row" href="/wallet/venue">
-<span class="app-row__main">
-<span class="app-row__name">Link to my exchange account</span>
-<span class="app-row__sub">Connect your wallet to your trading account by signing a message. It moves no funds and grants no key.</span>
-</span>
-<span class="app-row__chev">
-<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-<path d="m9.5 6 6 6-6 6">
+<div class="app-row app-row--plain">
+<span class="app-row__lead">
+<svg class="app-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M8 11.5a4 4 0 1 1 0 8 4 4 0 0 1 0-8zM11 12.5 19.5 4M16 7l2.5 2.5M13.5 9.5l2 2">
 </path>
 </svg>
 </span>
-</a>
-</li>
-<li data-blocker="dex_auth">
-<div class="app-row app-row--plain">
 <span class="app-row__main">
-<span class="app-row__name">Enable trading</span>
-<span class="app-row__sub">This wallet does not trade directly: trades go through your trading account.</span>
+<span class="app-row__name">Passkey</span>
+<span class="app-row__sub">This phone or computer signs; we never can.</span>
 </span>
 </div>
 </li>
-<li data-action="smartAccount">
+<li>
 <div class="app-row app-row--plain">
-<span class="app-row__main">
-<span class="app-row__name">Create smart account</span>
-<span class="app-row__sub">
-<span role="note">Blocked: network status unknown — the Protocol service didn’t answer.</span>
+<span class="app-row__lead">
+<svg class="app-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M6 10.5h12v9.5H6zM8.5 10.5V7.5a3.5 3.5 0 0 1 7 0v3">
+</path>
+</svg>
 </span>
+<span class="app-row__main">
+<span class="app-row__name">Freeze everything</span>
+<span class="app-row__sub">Ends every session and agent at once.</span>
+</span>
+</div>
+</li>
+<li>
+<div class="app-row app-row--plain">
+<span class="app-row__lead">
+<svg class="app-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M12 3.2 5 6v5.2c0 4.4 3 7.9 7 9.6 4-1.7 7-5.2 7-9.6V6zM9 12l2.2 2.2 4-4.2">
+</path>
+</svg>
+</span>
+<span class="app-row__main">
+<span class="app-row__name">Backup</span>
+<span class="app-row__sub">Asked for after your first trade.</span>
 </span>
 </div>
 </li>
