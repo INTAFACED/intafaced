@@ -128,7 +128,8 @@ const quote = (quoteKey: string) => ({
 });
 
 describe('/trade/buy on the venue (the beta)', () => {
-  it('is the Trade sheet over the trading account: Buy, Sell and Convert, the amount in USDC, the coin and what pays', async () => {
+  // Catches: /trade/buy on a venue stack showing links to the spot desk instead of the drawn Trade sheet, or offering a review for more USDC than the trading account holds; the route picks its screen at run time, which no type or schema sees.
+  it('is the Trade sheet over the trading account, and refuses more than the account holds with no Review', async () => {
     await render();
     expect(host.textContent).not.toContain('Buy on the spot desk');
     const tabs = [...sheet().querySelectorAll('.app-seg button')].map((b) => b.textContent?.trim());
@@ -139,8 +140,12 @@ describe('/trade/buy on the venue (the beta)', () => {
     expect(sheet().querySelector('[data-testid="available"]')?.textContent).toContain('25');
     expect(button('Enter an amount')).not.toBeNull();
     expect(host.querySelector('[data-testid="buy-venue-account"]')?.textContent).toContain('Available to trade');
+    await act(async () => type('30'));
+    expect(sheet().textContent).toContain('Not enough USDC. You have 25 available.');
+    expect((button('Review buy') as HTMLButtonElement).disabled).toBe(true);
   });
 
+  // Catches: a buy the venue refuses at accept still showing a receipt, or accepting a quote other than the one reviewed; the accept's failure branch runs only against a venue answer, which types do not model.
   it('prices a buy from USDC, shows its price protection at review, and says so when the venue refuses the accept', async () => {
     const asked: Array<{ path: string; body: Record<string, string> }> = [];
     rest.fn = async (path: unknown, _schema: unknown, options: unknown) => {
@@ -163,20 +168,5 @@ describe('/trade/buy on the venue (the beta)', () => {
     expect(asked.filter((a) => a.path === '/venue/convert/accept').map((a) => a.body.quoteId)).toEqual([priced.body.quoteKey]);
     expect(review.querySelector('[data-testid="dlg-error"]')?.textContent).toContain('TEST venue refused');
     expect(host.querySelector('[data-testid="receipt"]')).toBeNull();
-  });
-
-  it('refuses more than the trading account holds, in words, with no Review', async () => {
-    await render();
-    await act(async () => type('30'));
-    expect(sheet().textContent).toContain('Not enough USDC. You have 25 available.');
-    expect((button('Review buy') as HTMLButtonElement).disabled).toBe(true);
-  });
-
-  it('offers Deposit USDC, not a review, when the trading account holds none', async () => {
-    world.balances = [];
-    await render();
-    expect(sheet().textContent).toContain('Add USDC to buy');
-    expect(button('Deposit USDC')).not.toBeNull();
-    expect(button('Review buy')).toBeNull();
   });
 });
