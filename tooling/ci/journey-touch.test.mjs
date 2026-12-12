@@ -1970,7 +1970,7 @@ test('journeyTouch: a render record or a screen harness file runs no journeys; a
     'apps/customer/src/screens/notifications/harness/main.tsx',
     'apps/customer/src/screens/notifications/harness/index.html',
     'apps/customer/src/screens/notifications/harness/harness-tokens.css',
-    'apps/customer/src/features/home/screen/harness/pro.tsx',
+    'apps/customer/src/features/home/screen/harness/main.tsx',
   ];
   for (const p of harness) assert.deepEqual(pathKind(p), { kind: 'none' }, p);
   assert.deepEqual(journeyTouch(harness), { mode: 'none', full: [], files: [] });

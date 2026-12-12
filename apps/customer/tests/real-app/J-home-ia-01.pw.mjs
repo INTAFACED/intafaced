@@ -41,7 +41,7 @@ async function bankSummary() {
   return body.result.data;
 }
 const usd = (summary) => (summary.totalUsd === null ? null : `$${grouped(summary.totalUsd)}`);
-const HOME_TOTAL = '[data-testid="hp-total__figure"], [data-testid="home-total"]';
+const HOME_TOTAL = '[data-testid="home-total"]';
 /** What the total on the page says it is (the hero number's spoken label). */
 async function spokenTotal(page) {
   const figure = page

@@ -3,13 +3,12 @@ import { Icon, Key, Row, Rows, Skel, type IconName } from '@intafaced/ui/app';
 import { WORK_LIST_CAP_UNSET, type WorkItemKind } from '@intafaced/contracts/home-work-items';
 import { commandCopy } from './command-copy';
 import { homeCopy } from './copy';
-import { NotificationCard } from './deps';
-import { HOME_LINKS } from './links';
+import { StepCard } from './StepCard';
 import { STEP_HINT, STEP_TITLE } from './GetStarted';
 import { SEVERITY, WorkDetail, workTitleOf } from './WorkList';
 import { HOME_CONFIG_UNWIRED, type WorkList } from './work-list';
-import type { useBackupReminder } from './BackupReminder';
-import type { useLatestNotice } from './HomeInbox';
+import { BackupCard, type useBackupReminder } from './BackupReminder';
+import { HomeInbox, type useLatestNotice } from './HomeInbox';
 import type { Step, StepId } from './started';
 
 const WORK_ICON = {
@@ -28,24 +27,6 @@ const STEP_ICON = {
   trade: 'trade',
   alert: 'bell',
 } as const satisfies Record<StepId, IconName>;
-
-function Card({ testId, icon, title, sub, end }: { testId: string; icon: IconName; title: ReactNode; sub?: ReactNode; end?: ReactNode }) {
-  return (
-    <div data-testid={testId}>
-      <Row
-        size="card"
-        lead={<Icon name={icon} small />}
-        name={
-          <span role="heading" aria-level={2}>
-            {title}
-          </span>
-        }
-        sub={sub}
-        trailing={end}
-      />
-    </div>
-  );
-}
 
 type NextReads = {
   work: WorkList | null;
@@ -67,7 +48,7 @@ function useWorkCard({ work, retry, hidden, onAll }: NextReads): ReactNode {
     const count = work.items.length + work.more;
     const detail = first.dueAt || first.ratio || first.amount || first.reasonCode;
     return (
-      <Card
+      <StepCard
         testId="home-needs"
         icon={WORK_ICON[first.kind]}
         title={t(workTitleOf(first))}
@@ -88,7 +69,7 @@ function useWorkCard({ work, retry, hidden, onAll }: NextReads): ReactNode {
   }
   const failed = work.state === 'refused' ? !unset : work.missing.some((entry) => entry.state === 'failed');
   return failed ? (
-    <Card
+    <StepCard
       testId="home-needs-unread"
       icon="alert"
       title={command.t('Needs you unread')}
@@ -99,27 +80,6 @@ function useWorkCard({ work, retry, hidden, onAll }: NextReads): ReactNode {
       }
     />
   ) : null;
-}
-
-function BackupCard({ backup }: Pick<NextReads, 'backup'>) {
-  const { t } = commandCopy.useCopy();
-  return (
-    <Card
-      testId="home-backup"
-      icon="shield"
-      title={t('Back up your wallet')}
-      sub={
-        <>
-          {t('Back up line')} <span className="app-only-l">{t('Back up time')}</span>
-        </>
-      }
-      end={
-        <Key variant="grey" href="/wallet/embedded" onFollow={backup.seen}>
-          {t('Back up')}
-        </Key>
-      }
-    />
-  );
 }
 
 export function NextStep(reads: NextReads) {
@@ -137,17 +97,9 @@ export function NextStep(reads: NextReads) {
     ) : backup.state === 'due' ? (
       <BackupCard backup={backup} />
     ) : notice.latest ? (
-      <div data-testid="home-inbox">
-        <NotificationCard
-          item={notice.latest}
-          markets={notice.markets}
-          openLabel={command.t('Open')}
-          fallbackHref={HOME_LINKS.inbox}
-          onOpen={(row) => notice.read(row.id)}
-        />
-      </div>
+      <HomeInbox notice={notice} />
     ) : step ? (
-      <Card
+      <StepCard
         testId="home-step"
         icon={STEP_ICON[step.id]}
         title={t(STEP_TITLE[step.id])}

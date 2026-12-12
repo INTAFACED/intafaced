@@ -64,17 +64,7 @@ export function useHomeStanding(): ReturnType<typeof useStanding>['standing'] | 
   return useContext(StandingContext)?.standing?.standing ?? null;
 }
 
-export function StandingFigure({
-  hidden,
-  pro = false,
-  drawn,
-  change,
-}: {
-  hidden: boolean;
-  pro?: boolean;
-  drawn?: DrawnFace;
-  change?: ReactNode;
-}) {
+export function StandingFigure({ hidden, drawn, change }: { hidden: boolean; drawn?: DrawnFace; change?: ReactNode }) {
   const { t } = standingCopy.useCopy();
   const { displayCurrency } = usePreferences();
   const read = useContext(StandingContext);
@@ -82,7 +72,7 @@ export function StandingFigure({
   if (!read.owner || !read.standing)
     return (
       <>
-        <PartnerBeforeWallet hidden={hidden} pro={pro} drawn={drawn} />
+        <PartnerBeforeWallet hidden={hidden} drawn={drawn} />
         <div data-testid="home-standing-connect" className="lt-stack">
           <p className="lt-hint">{t('Connect first')}</p>
           <WalletBar />
@@ -95,7 +85,6 @@ export function StandingFigure({
       pricesFailed={read.standing.pricesFailed}
       displayCurrency={displayCurrency}
       hidden={hidden}
-      pro={pro}
       testId="home-standing"
       drawn={drawn}
       change={change}
@@ -119,16 +108,7 @@ export function StandingSpendable({ hidden, waiting = null }: { hidden: boolean;
   );
 }
 
-export function HomeStanding({ status, hidden, pro = false }: { status: VenueUp; hidden: boolean; pro?: boolean }) {
-  return (
-    <StandingScope status={status}>
-      <StandingFigure hidden={hidden} pro={pro} />
-      <StandingSpendable hidden={hidden} />
-    </StandingScope>
-  );
-}
-
-function PartnerBeforeWallet({ hidden, pro, drawn }: { hidden: boolean; pro: boolean; drawn?: DrawnFace }) {
+function PartnerBeforeWallet({ hidden, drawn }: { hidden: boolean; drawn?: DrawnFace }) {
   const { displayCurrency } = usePreferences();
   const { partner, standing, pricesFailed } = usePartnerStanding(displayCurrency === 'BTC' ? 'BTC' : 'USD');
   if (partner.state === 'none' || partner.state === 'reading')
@@ -144,7 +124,6 @@ function PartnerBeforeWallet({ hidden, pro, drawn }: { hidden: boolean; pro: boo
       pricesFailed={pricesFailed}
       displayCurrency={displayCurrency}
       hidden={hidden}
-      pro={pro}
       testId="home-standing-before-wallet"
       drawn={drawn}
     />

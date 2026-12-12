@@ -556,8 +556,10 @@
 .hm-unrealised {
   margin-inline-start: auto;
 }
-.hm-steps {
+.app-heropanel > .hm-steps {
   order: 5;
+}
+.hm-steps {
   margin-block-start: var(--app-sp-2);
   background: var(--app-e1);
   border-radius: var(--app-r-panel);
@@ -567,19 +569,19 @@
   order: 3;
 }
 @media (max-width: 1023.98px) {
-  .hm-app .app-grid > .app-c8:has(> [data-testid='home-open']:only-child),
-  .hm-app [data-testid='home-open'] {
+  .hm-app[data-order='drawn'] .app-grid > .app-c8:has(> [data-testid='home-open']:only-child),
+  .hm-app[data-order='drawn'] [data-testid='home-open'] {
     order: 1;
   }
-  .hm-app [data-testid='hp-markets'] {
+  .hm-app[data-order='drawn'] [data-testid='hp-markets'] {
     order: 2;
   }
-  .hm-app section[aria-labelledby='home-activity-title'] {
+  .hm-app[data-order='drawn'] section[aria-labelledby='home-activity-title'] {
     order: 3;
   }
 }
 @media (min-width: 1024px) {
-  .hm-steps {
+  .app-heropanel > .hm-steps {
     grid-column: 1 / -1;
     margin: 0;
     border-block-start: var(--app-hairline) solid var(--app-line);

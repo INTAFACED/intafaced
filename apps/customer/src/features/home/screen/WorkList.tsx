@@ -7,7 +7,7 @@ import { Button } from '@intafaced/ui/lit';
 import { fmtAmount } from './deps';
 import { Amount, Ghost, StateBlock, StatusTag } from './volt-parts';
 import { HOME_CONFIG_UNWIRED, needsYouShown, ratioPercent, rowsShown, type NeedsYouShown, type WorkList as List } from './work-list';
-import { useWorkList } from './work-list-data';
+import type { useWorkList } from './work-list-data';
 import { usePreferences } from '../../../shared/preferences';
 import { useWhenSet } from '../../../shared/outside';
 import { RefusalReference } from '../../../shared/refusal-reference';
@@ -59,10 +59,6 @@ export function useNeedsYou(shown: boolean): [NeedsYouShown | null, (next: Needs
 }
 
 type WorkListProps = { hidden: boolean; testId?: string; onShown?: (shown: NeedsYouShown | null) => void };
-
-export function WorkList(props: WorkListProps) {
-  return <WorkListView {...props} read={useWorkList()} />;
-}
 
 export function WorkListView({ hidden, testId, onShown, read: { list, retry } }: WorkListProps & { read: ReturnType<typeof useWorkList> }) {
   const { t } = homeCopy.useCopy();

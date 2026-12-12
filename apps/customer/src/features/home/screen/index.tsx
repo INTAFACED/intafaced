@@ -1,4 +1,4 @@
-import { Suspense, useMemo, useState, type ReactNode } from 'react';
+import { useMemo, useState, type ReactNode } from 'react';
 import { AreaKey, Col, Figures, Grid, IconKey, QuickActions, Tag, type QuickAction } from '@intafaced/ui/app';
 import { Sheet, Skeleton } from '@intafaced/ui/lit/templates';
 import { AppScope } from '../../../shared/app-system';
@@ -42,13 +42,10 @@ import { HomeNotices } from './Notices';
 import { useLatestNotice } from './HomeInbox';
 import { useBackupReminder } from './BackupReminder';
 import { useHomeLayout } from './tiles-data';
-import { shownTiles, type HomeTileId } from './tiles';
+import { isHidden, orderedPanels, type HomePanelId, type HomeTileId } from './tiles';
 import { savePreferences, usePreferences } from '../../../shared/preferences';
-import { lazyRoom } from '../../../shared/lazy-room';
 import { AppHeroFigure, AppState, Shown, moveText, plainUsd, trendOf } from './app-parts';
 import { Arrival, useArriving } from './Arrival';
-
-const HomePro = lazyRoom(() => import('./HomePro').then((module) => ({ default: module.HomePro })));
 
 type ActionId = 'deposit' | 'withdraw' | 'pay' | 'trade';
 type ActionMode = 'normal' | 'new' | 'refused';
@@ -65,7 +62,7 @@ function HomeActions({ mode, onMove }: { mode: ActionMode; onMove: (start: MoveS
     deposit: { id: 'deposit', label: t('Deposit'), icon: 'deposit', onPress: () => onMove('deposit') },
     withdraw: { id: 'withdraw', label: t('Withdraw'), icon: 'withdraw', onPress: () => onMove('withdraw') },
     pay: { id: 'pay', label: t('Pay yourself'), icon: 'pay', onPress: () => onMove('pay') },
-    trade: { id: 'trade', label: t('Trade'), icon: 'trade', onPress: () => navigate(DESK) },
+    trade: { id: 'trade', label: t('Trade'), icon: 'swap', onPress: () => navigate(DESK) },
   };
   const live = ACTIONS_FOR[mode].filter((id) => id !== 'trade' || !isHiddenPath(DESK)).map((id) => all[id]);
   return (
@@ -266,7 +263,7 @@ function useIsNew(launch: boolean, portfolio: Loadable<HomePortfolio>, noBankYet
   return noBankYet || portfolio.status === 'empty' || (portfolio.status === 'ready' && portfolio.data.holdings.length === 0);
 }
 
-function HomeSimple() {
+export default function Home() {
   const { t } = homeCopy.useCopy();
   const command = commandCopy.useCopy();
   const { hideBalances, displayCurrency } = usePreferences();
@@ -301,19 +298,17 @@ function HomeSimple() {
   const arriving = useArriving(fresh);
 
   const home = useHomeLayout();
-  const main = shownTiles(home.layout, 'simple', 'main');
-  const side = shownTiles(home.layout, 'simple', 'side');
-  const started = useStartedTile(side.includes('started'));
-  const startedOpen = side.includes('started') && started.show;
+  const shows = (id: HomeTileId) => !isHidden(home.layout, id);
+  const started = useStartedTile(shows('started'));
+  const startedOpen = shows('started') && started.show;
   const [range, setRange] = useValueRange();
-  const shown = new Set<HomeTileId>([...main, ...side]);
-  const [needsYou, setNeedsYou] = useNeedsYou(shown.has('work'));
+  const [needsYou, setNeedsYou] = useNeedsYou(shows('work'));
   const toggleHidden = () => savePreferences({ hideBalances: !hideBalances });
   const work = useWorkList();
   const backup = useBackupReminder();
-  const notice = useLatestNotice(needsYou, true);
+  const notice = useLatestNotice(needsYou);
   const next = {
-    work: shown.has('work') ? work.list : null,
+    work: shows('work') ? work.list : null,
     retry: work.retry,
     hidden: hideBalances,
     backup,
@@ -362,13 +357,37 @@ function HomeSimple() {
               </a>
             )}
           </section>
-          {shown.has('work') ? <WorkListView hidden={hideBalances} onShown={setNeedsYou} read={work} /> : null}
+          {shows('work') ? <WorkListView hidden={hideBalances} onShown={setNeedsYou} read={work} /> : null}
           {startedOpen ? <GetStarted steps={started.steps} onHide={started.hide} main /> : null}
-          <CustomiseHome home={home} mode="simple" />
+          <CustomiseHome home={home} />
         </div>
       </Sheet>
     ),
   };
+
+  const panels: Record<HomePanelId, ReactNode> = {
+    work: fresh ? (
+      <NextSteps {...next} busiest={movedMost(moving, tickerData)} desk={isHiddenPath(DESK) ? null : DESK} />
+    ) : (
+      <NextStep {...next} />
+    ),
+    markets:
+      showMarkets && shows('markets') ? (
+        <HomeMarkets
+          source={catalogue.source}
+          moving={moving}
+          tall={fresh}
+          tickers={tickers}
+          loading={marketsLoading}
+          broken={marketsBroken}
+          retry={markets.status === 'error' ? markets.retry : undefined}
+        />
+      ) : null,
+    activity: shows('activity') ? <ActivityPanel activity={activity} limit={activityLimit} hidden={hideBalances} /> : null,
+  };
+  const order = orderedPanels(home.layout);
+  const [first, second, third] = order.map((id) => panels[id]);
+  const stepsInHero = fresh && order[0] === 'work';
 
   const hero = (
     <section
@@ -404,29 +423,20 @@ function HomeSimple() {
         </div>
       )}
       {fresh && arriving ? <Arrival item={arriving} /> : null}
-      {fresh ? <NextSteps {...next} busiest={movedMost(moving, tickerData)} desk={isHiddenPath(DESK) ? null : DESK} /> : null}
+      {stepsInHero ? first : null}
     </section>
   );
 
-  const marketsPanel =
-    showMarkets && shown.has('markets') ? (
-      <HomeMarkets
-        source={catalogue.source}
-        moving={moving}
-        tall={fresh}
-        tickers={tickers}
-        loading={marketsLoading}
-        broken={marketsBroken}
-        retry={markets.status === 'error' ? markets.retry : undefined}
-      />
-    ) : null;
-
-  const activityPanel = shown.has('activity') ? <ActivityPanel activity={activity} limit={activityLimit} hidden={hideBalances} /> : null;
   const actions = <HomeActions mode={actionMode} onMove={setMove} />;
 
   return (
     <StandingScope status={launch}>
-      <div data-testid="if-home" className="hm-app" data-new={fresh || undefined}>
+      <div
+        data-testid="if-home"
+        className="hm-app"
+        data-new={fresh || undefined}
+        data-order={order.join() === 'work,markets,activity' ? 'drawn' : 'own'}
+      >
         <AppScope>
           <h1 data-sr-only="">{t('Home')}</h1>
           <Grid>
@@ -441,8 +451,9 @@ function HomeSimple() {
                 </Col>
                 <Col span={4} stack="col">
                   {actions}
-                  {marketsPanel}
-                  {activityPanel}
+                  {stepsInHero ? null : first}
+                  {second}
+                  {third}
                 </Col>
               </>
             ) : (
@@ -450,14 +461,14 @@ function HomeSimple() {
                 <Col span={8}>{hero}</Col>
                 <Col span={4} stack="col">
                   {actions}
-                  <NextStep {...next} />
-                  {marketsPanel}
+                  {first}
+                  {second}
                 </Col>
                 <Col span={8}>
                   <OpenPositions hidden={hideBalances} />
                 </Col>
                 <Col span={4} stack="col">
-                  {activityPanel}
+                  {third}
                 </Col>
               </>
             )}
@@ -471,16 +482,5 @@ function HomeSimple() {
         </AppScope>
       </div>
     </StandingScope>
-  );
-}
-
-export default function Home() {
-  const { layoutMode } = usePreferences();
-  return layoutMode === 'pro' ? (
-    <Suspense fallback={<Skeleton shape="rows" />}>
-      <HomePro />
-    </Suspense>
-  ) : (
-    <HomeSimple />
   );
 }

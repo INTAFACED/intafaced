@@ -50,6 +50,7 @@ export function recordedAnswer(href, method, { signedIn }) {
 
 const VENUE_ID = RECORDING.calls.signedIn['GET /api/v1/venue/status']?.json?.venue?.id ?? 'test-venue';
 const SEEDED = seededAccount(RECORDING.calls.signedIn, { now: DEMO_NOW, venueId: VENUE_ID });
+const HOME_SEEDED = seededAccount(RECORDING.calls.signedIn, { now: DEMO_NOW, venueId: VENUE_ID, third: true });
 const SIGNED_IN_CALLS = { ...RECORDING.calls.signedOut, ...RECORDING.calls.signedIn };
 const ETH_USD = Number(
   SIGNED_IN_CALLS['GET /api/v1/venue/candles?interval=1h&limit=240&symbol=ETH-PERP']?.json?.value?.at(-1)?.closePrice ?? '1650',
@@ -57,7 +58,7 @@ const ETH_USD = Number(
 const homeAnswer = homeWorld(SIGNED_IN_CALLS, { now: DEMO_NOW, eth: ETH_USD, total: demoTotal() });
 
 function demoTotal() {
-  const held = Object.fromEntries(SEEDED['/api/v1/venue/balances'].json.value.map((row) => [row.asset, Number(row.total)]));
+  const held = Object.fromEntries(HOME_SEEDED['/api/v1/venue/balances'].json.value.map((row) => [row.asset, Number(row.total)]));
   const purr = Number(SIGNED_IN_CALLS['GET /api/v1/venue/tickers']?.json?.value?.['PURR-USDC']?.last ?? '0');
   return held.USDC + held['USDC-PERP'] + held.PURR * purr + DEMO_GAS_ETH * ETH_USD;
 }
@@ -119,7 +120,7 @@ function preferencesAnswer(url, method, body, store) {
   return null;
 }
 
-export function demoAnswer(href, method, body, { signedIn, now = DEMO_NOW, preferences }) {
+export function demoAnswer(href, method, body, { signedIn, now = DEMO_NOW, preferences, room }) {
   const url = new URL(href, 'http://x');
   if (signedIn && (url.pathname === PREFERENCES_GET || url.pathname === PREFERENCES_SET))
     return preferencesAnswer(url, method, body, preferences);
@@ -130,7 +131,7 @@ export function demoAnswer(href, method, body, { signedIn, now = DEMO_NOW, prefe
   const home = signedIn ? homeAnswer(url, method) : null;
   if (home) return home;
   if (signedIn && method === 'GET' && Object.hasOwn(SEEDED, url.pathname)) {
-    const seeded = SEEDED[url.pathname];
+    const seeded = (room === '/home' ? HOME_SEEDED : SEEDED)[url.pathname];
     return typeof seeded === 'function' ? seeded(url) : seeded;
   }
   if (signedIn && url.pathname.startsWith('/api/identity/trpc/kyc.')) {

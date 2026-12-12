@@ -1,16 +1,23 @@
-import { describe, expect, it } from 'vitest';
-import { currentPreferences, savePreferences } from '../shared/preferences';
+// @vitest-environment happy-dom
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
-describe('layoutMode preference (UI-SPEC 3.3; Simple first, owner decision 2026-10-26)', () => {
-  it('defaults to Simple and stores either mode', () => {
-    expect(currentPreferences().layoutMode).toBe('simple');
-    savePreferences({ layoutMode: 'pro' });
-    expect(currentPreferences().layoutMode).toBe('pro');
-    savePreferences({ layoutMode: 'simple' });
-    expect(currentPreferences().layoutMode).toBe('simple');
-  });
-  it('refuses a value that is not a mode', () => {
-    expect(() => savePreferences({ layoutMode: 'dense' as never })).toThrow();
-    expect(currentPreferences().layoutMode).toBe('simple');
+const KEY = 'intafaced.customer.view.v1';
+
+afterEach(() => {
+  localStorage.clear();
+  vi.resetModules();
+});
+
+describe('one layout: a device that once kept the Simple or Pro choice (project-state decision PR #4818)', () => {
+  it.each(['pro', 'simple', 'dense'])('loads without it (%s) and keeps every other choice', async (layoutMode) => {
+    localStorage.setItem(KEY, JSON.stringify({ layoutMode, hideBalances: true, displayCurrency: 'EUR' }));
+    vi.resetModules();
+    const { currentPreferences, savePreferences } = await import('../shared/preferences');
+    expect(currentPreferences()).toMatchObject({ hideBalances: true, displayCurrency: 'EUR' });
+    expect(currentPreferences()).not.toHaveProperty('layoutMode');
+    savePreferences({ hideBalances: false, layoutMode } as never);
+    expect(currentPreferences()).not.toHaveProperty('layoutMode');
+    expect(JSON.parse(localStorage.getItem(KEY) ?? '{}')).toMatchObject({ hideBalances: false, displayCurrency: 'EUR' });
+    expect(JSON.parse(localStorage.getItem(KEY) ?? '{}')).not.toHaveProperty('layoutMode');
   });
 });

@@ -3,10 +3,6 @@ import { renderToString } from 'react-dom/server';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { MarketRow, TickerRow } from './deps';
 
-vi.mock('../../../shared/preferences', async (original) => {
-  const real = await original<typeof import('../../../shared/preferences')>();
-  return { ...real, usePreferences: () => ({ ...real.currentPreferences(), layoutMode: 'simple' }) };
-});
 vi.mock('../../session', async (original) => ({
   ...(await original<typeof import('../../session')>()),
   useSession: () => ({ userId: 'user-a', session: null }),
@@ -82,7 +78,7 @@ const tradeLinks = () => [
   ...new Set([...renderToString(<Home />).matchAll(/href="(\/(?:coin|trade\/futures)\/[^"]+)"/g)].map((match) => match[1])),
 ];
 
-describe("Home's What's moving with the venue on (intafaced issues 12748 and 15317)", () => {
+describe("Home's What's moving with the venue on, in place of Popular and the watchlist (#12748, #15317; project-state decision PR #4818)", () => {
   beforeEach(() => {
     shown.catalogue = {
       source: 'venue',

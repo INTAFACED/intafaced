@@ -55,7 +55,7 @@ async function spokenTotal(page, scope) {
   return totalOn(page, scope).locator('[role=img]').first().getAttribute('aria-label');
 }
 
-const HOME_TOTAL = '[data-testid="hp-total__figure"], [data-testid="home-total"]';
+const HOME_TOTAL = '[data-testid="home-total"]';
 
 const usd = (summary) => (summary.totalUsd === null ? null : `$${grouped(summary.totalUsd)}`);
 

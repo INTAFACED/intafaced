@@ -114,11 +114,6 @@ function asked(page, input) {
   return { ...page, items: input.limit ? items.slice(0, input.limit) : items };
 }
 async function mock(page, overrides = {}) {
-  await page.addInitScript(() => {
-    const key = 'intafaced.customer.view.v1';
-    const saved = JSON.parse(localStorage.getItem(key) ?? '{}');
-    if (!('layoutMode' in saved)) localStorage.setItem(key, JSON.stringify({ ...saved, layoutMode: 'simple' }));
-  });
   const served = { ...defaults, ...overrides };
   const held = [];
   const seen = [];
@@ -516,7 +511,7 @@ test('empty portfolio: zero is shown once, with one plain line and a way to star
   await page.screenshot({ path: join(shots, 'home-state-empty.png') });
 });
 
-test('a brand-new account: Get started, honest empty panels, a filled Simple Home', async ({ page }) => {
+test('a brand-new account: Get started, honest empty panels, a filled Home', async ({ page }) => {
   const errors = [];
   page.on('pageerror', (error) => errors.push(error.message));
   await mock(page, newAccount);
@@ -836,7 +831,7 @@ test('the server windowStart decides the label: 4 hours is "since", never "Today
 test('a zone the person picked is named, so "11:29" is never taken for local time (critic H6)', async ({ page }) => {
   const start = Date.now() - 4 * 3_600_000;
   await page.addInitScript(() =>
-    localStorage.setItem('intafaced.customer.view.v1', JSON.stringify({ timeZone: 'UTC+8', timeZoneChosen: true, layoutMode: 'simple' })),
+    localStorage.setItem('intafaced.customer.view.v1', JSON.stringify({ timeZone: 'UTC+8', timeZoneChosen: true })),
   );
   await mock(page, { tickers: () => tickers({ windowStart: start }) });
   await open(page);

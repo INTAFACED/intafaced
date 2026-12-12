@@ -83,7 +83,11 @@ export function Chart({
         <line className="app-chart__base" x1="0" x2={W} y1={y(first)} y2={y(first)} />
         <path fill={`url(#${CSS.escape(gid)})`} d={`${d} L${W} ${H} L0 ${H}Z`} />
         <path className="app-chart__line" d={d} data-line="" />
-        {at !== null && <line className="app-chart__x" x1={x(at)} x2={x(at)} y1="0" y2={H} />}
+        {at === null ? (
+          <path className="app-chart__endpoint" d={`M${W} ${y(last).toFixed(1)}h.01`} />
+        ) : (
+          <line className="app-chart__x" x1={x(at)} x2={x(at)} y1="0" y2={H} />
+        )}
       </svg>
       {shown && (
         <div

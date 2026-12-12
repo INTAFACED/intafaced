@@ -83,7 +83,7 @@ export function HomeMarkets({
             return (
               <li key={item.symbol} className={index < ROWS ? undefined : 'app-only-l'} data-market={item.symbol}>
                 <Row
-                  href={item.perp ? `/trade/futures/${encodeURIComponent(item.symbol)}` : coinHref(item.base, 'simple')}
+                  href={item.perp ? `/trade/futures/${encodeURIComponent(item.symbol)}` : coinHref(item.base)}
                   lead={<Coin>{item.base.slice(0, 1)}</Coin>}
                   name={symbolText(item)}
                   sub={assetName(item.base, home) ?? (item.perp ? t('Perpetual') : t('Spot'))}
