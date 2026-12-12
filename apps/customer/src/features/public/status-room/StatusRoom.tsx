@@ -301,9 +301,9 @@ function Notices({ notices }: { notices: Loadable<Notice[]> }) {
   return (
     <Panel
       title={copy.t('noticesTitle')}
-      headingId="status-notices"
+      headingId="status-notices-latest"
       id="notices"
-      testId="status-notices"
+      testId="status-notices-latest"
       action={<PanelLink href="/notice">{copy.t('noticesAll')}</PanelLink>}
     >
       {notices.status === 'loading' ? <Skel rows={2} label={copy.t('noticesLoading')} /> : null}

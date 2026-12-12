@@ -85,6 +85,7 @@ test(`${J} #1 /status with no components defined: "No components are set", no ba
   await expect(main.getByTestId('status-components-none')).toContainText('No components are set');
   await expect(main.getByTestId('status-overall')).toHaveCount(0);
   await expect(main.getByText(/operational/i)).toHaveCount(0);
+  await expect(main.getByText('Everything is working')).toHaveCount(0);
   await expect(page).toHaveURL(/\/status$/);
   await page.context().close();
 });

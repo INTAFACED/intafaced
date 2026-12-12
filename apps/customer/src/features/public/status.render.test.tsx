@@ -150,7 +150,7 @@ describe('/status components', () => {
     expect(html).not.toContain('data-testid="status-overall"');
     expect(html).not.toContain('operational');
   });
-  it('shows No data for a component with no reading and never an operational top level', () => {
+  it('shows No data for a component with no reading and never an operational top level', async () => {
     pageLoad = {
       status: 'ready',
       asOf: 1,
@@ -182,6 +182,14 @@ describe('/status components', () => {
     const said = html.replace(/<!-- -->/g, '');
     expect(said).toContain('2 of 3 days up');
     expect(said).toContain('<dt>Up, 3 days</dt><dd class="app-num">2 of 3 days</dd>');
+    const { ComponentDetail } = await import('./status-room/StatusComponents');
+    const alpha = renderToString(
+      <ComponentDetail
+        row={row({ basis: 'reading', reading: { state: 'operational', observedAt: '2026-10-23T11:59:00.000Z', source: 'TEST probe' } })}
+        uptimeDays={3}
+      />,
+    );
+    expect(alpha.replace(/<!-- -->/g, '')).toContain('Reading from TEST probe at 2026-10-23 11:59 UTC');
   });
   it('says the uptime window is not set and draws no strip', () => {
     pageLoad = {
@@ -197,7 +205,7 @@ describe('/status components', () => {
     expect(html).toContain('Uptime window is not set');
     expect(html).not.toContain('status-uptime-trading');
   });
-  it('shows an incident with its timeline, newest first, and the affected component by name', () => {
+  it('shows an incident with its timeline, newest first, and the affected component by name', async () => {
     pageLoad = {
       status: 'ready',
       asOf: 1,
@@ -223,6 +231,10 @@ describe('/status components', () => {
     const html = renderToString(<StatusPage />);
     expect(html).toContain('Partial outage');
     expect(html.replace(/<!-- -->/g, '')).toContain('Affects: Trading');
+    const { ComponentDetail } = await import('./status-room/StatusComponents');
+    expect(
+      renderToString(<ComponentDetail row={row({ state: 'partial_outage', basis: 'incident', incidentId: 'i1' })} uptimeDays={3} />),
+    ).toContain('From a published incident');
     expect(html.indexOf('Fix deployed')).toBeLessThan(html.indexOf('Investigating'));
   });
   it('shows a published postmortem under its resolved incident, and says so when postmortems cannot be read', () => {
