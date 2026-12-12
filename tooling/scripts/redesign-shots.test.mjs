@@ -427,7 +427,7 @@ try {
       assert.ok(c.overflow <= 0);
       const wide = await withPage('<main><div style="width:900px">x</div></main>', 390, pageChecks);
       assert.ok(wide.overflow > 400, 'a 900px block at 390px wide overflows');
-      const nf = await withPage('<main><h1>Page not found</h1><p>This address is not available</p></main>', 1280, pageChecks);
+      const nf = await withPage('<main><h1>Not found</h1><p>Nothing lives at this address.</p></main>', 1280, pageChecks);
       assert.equal(nf.notFound, true);
       const none = await withPage('<div>no main here</div>', 1280, pageChecks);
       assert.equal(none.hasMain, false);

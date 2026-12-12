@@ -34,6 +34,11 @@ const isMac = typeof navigator !== 'undefined' && /mac|iphone|ipad/i.test(naviga
 const typingTarget = (target: EventTarget | null) =>
   target instanceof HTMLElement && (target.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName));
 
+const OPEN_SEARCH = 'intafaced:open-search';
+export function openTopSearch() {
+  window.dispatchEvent(new Event(OPEN_SEARCH));
+}
+
 export function useHeldSearch() {
   const [open, setOpen] = useState(false);
   const [used, setUsed] = useState(false);
@@ -54,17 +59,21 @@ export function TopSearch({ held, words, helpCap }: { held: ReturnType<typeof us
   useWhenSet(open || null, () => inputRef.current?.focus());
   const passingThrough = useLocation().split('?')[0] === '/';
 
+  const openHere = () => {
+    inputRef.current?.focus();
+    inputRef.current?.select();
+    setUsed(true);
+    setOpen(true);
+  };
   useEventListener<globalThis.KeyboardEvent>(window, 'keydown', (event) => {
     const slash =
       event.key === '/' && !event.defaultPrevented && !event.metaKey && !event.ctrlKey && !event.altKey && !typingTarget(event.target);
     if (slash || ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k')) {
       event.preventDefault();
-      inputRef.current?.focus();
-      inputRef.current?.select();
-      setUsed(true);
-      setOpen(true);
+      openHere();
     }
   });
+  useEventListener<Event>(window, OPEN_SEARCH, openHere);
   useEventListener<PointerEvent>(open ? document : null, 'pointerdown', (event) => {
     if (event.target instanceof Node && !boxRef.current?.contains(event.target)) setOpen(false);
   });
