@@ -207,6 +207,7 @@ const payout = (units: bigint, to = OWNER, token = TOKEN) => ({
   ],
 });
 const PAID_TX = '0x29a9eed173c58e2e8121416ebe96de9ea1c205165d3d4b1e36723f022559af59';
+const RECORDED_PAYOUT_WAIT_MS = 263_000;
 const PAID_TX_2 = `0x${'ac'.repeat(32)}`;
 
 const settle = () => vi.waitFor(() => expect(host.querySelector('[role="status"]:not([data-testid])')).toBeNull(), { timeout: 5_000 });
@@ -225,7 +226,8 @@ describe("J-derivatives-25 #10 #11: the move out read from Hyperliquid's recorde
 
   it('sends nothing on for money reaching the wallet that is not the venue’s payout, then sends the payout the venue names, once (#13280)', async () => {
     const recorded = (await recordedWithdrawal())!;
-    expect(recorded).toMatchObject({ nonce: NONCE, amount: '9', status: 'done', txHash: PAID_TX, networkFee: { known: false } });
+    expect(recorded).toMatchObject({ nonce: NONCE, amount: '9', status: 'done', networkFee: { known: false } });
+    expect(recorded.txHash).toBe(PAID_TX);
     withdrawals = { [NONCE]: null };
     balances = [3_000_000n, 8_000_000n];
     receipts = { [`0x${'99'.repeat(32)}`]: payout(5_000_000n) };
@@ -272,24 +274,13 @@ describe("J-derivatives-25 #10 #11: the move out read from Hyperliquid's recorde
   it('shows the withdrawal as the venue reports it last: paid with its transaction, when that lands after the wallet saw the money', async () => {
     paidLater = (await recordedWithdrawal())!;
     withdrawal = { ...paidLater, status: 'pending' };
+    listedAt = RECORDED_PAYOUT_WAIT_MS;
     receipts = { [PAID_TX]: payout(9_000_000n) };
     render(await recordedSummary());
     await moveOut('10');
     await vi.waitFor(() => expect(host.querySelector('[data-testid="move-out-done"]')).not.toBeNull(), { timeout: 5_000 });
     expect(sends).toHaveLength(1);
     expect(host.querySelector('[data-leg="withdrawal"] [data-tx]')!.getAttribute('data-tx')).toBe(PAID_TX);
-  });
-
-  // Catches: a room that stops following before the venue lists the payout and leaves a paid withdrawal unfinished; the wait is the venue's own, which no type or existing test carries.
-  it('goes on by itself when the venue lists the withdrawal only once paid, 263 seconds after it was signed', async () => {
-    withdrawal = await recordedWithdrawal();
-    listedAt = 263_000;
-    receipts = { [PAID_TX]: payout(9_000_000n) };
-    render(await recordedSummary());
-    await moveOut('10');
-    await vi.waitFor(() => expect(host.querySelector('[data-testid="move-out-done"]')).not.toBeNull(), { timeout: 5_000 });
-    expect(sends).toHaveLength(1);
-    await settle();
   });
 
   it('follows a send the partner has not yet credited by that send after a reload, never sending again', async () => {

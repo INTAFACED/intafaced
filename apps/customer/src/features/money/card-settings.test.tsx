@@ -92,29 +92,21 @@ describe('changing the limits on a card', () => {
       cashLimit: '200',
     });
   });
-  it('sends one POST with the exact caps, and accepts only the reply that matches them', async () => {
-    const bodies: unknown[] = [];
+  it('sends one POST with the exact caps, the same byte for byte on a resend, and accepts only the reply that matches them', async () => {
+    const bodies: string[] = [];
     const fetcher: typeof fetch = async (url, init) => {
       expect(String(url)).toBe('/api/bank/trpc/cards.setLimits');
-      bodies.push(JSON.parse(String(init?.body)));
+      bodies.push(String(init?.body));
       return wire(saved);
     };
     const done = await sendReviewed(spec, values, requestId, fetcher);
     expect(done.outcome.ok).toBe(true);
-    expect(bodies).toEqual([done.input]);
-    const wrong = await sendReviewed(spec, values, requestId, async () => wire({ ...saved, dailyLimit: '901' }));
-    expect(wrong.outcome).toMatchObject({ ok: false, reason: 'uncertain' });
-  });
-  it('sends a resend byte for byte the same, so the bank applies it once', async () => {
-    const bodies: string[] = [];
-    const fetcher: typeof fetch = async (_url, init) => {
-      bodies.push(String(init?.body));
-      return wire(saved);
-    };
-    await sendReviewed(spec, values, requestId, fetcher);
+    expect(bodies.map((body) => JSON.parse(body))).toEqual([done.input]);
     await sendReviewed(spec, values, requestId, fetcher);
     expect(bodies).toHaveLength(2);
-    expect(bodies[0]).toBe(bodies[1]);
+    expect(bodies[1]).toBe(bodies[0]);
+    const wrong = await sendReviewed(spec, values, requestId, async () => wire({ ...saved, dailyLimit: '901' }));
+    expect(wrong.outcome).toMatchObject({ ok: false, reason: 'uncertain' });
   });
   it('turns a refused limit into plain words and lets it be corrected', async () => {
     const done = await sendReviewed(spec, values, requestId, async () => refusal(400, 'bank.card_limit_exceeded'));

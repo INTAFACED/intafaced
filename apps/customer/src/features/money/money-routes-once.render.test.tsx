@@ -48,16 +48,18 @@ async function settle() {
 }
 
 describe('a bank room opens once', () => {
-  it('keeps the same link on the page when there is no unconfirmed bank write to bring back', async () => {
+  // Catches: every bank room torn down and rebuilt just after it opens, so a press on its link is lost and its reads run twice; the rebuild comes from a key worked out at run time, which no type, lint or existing test sees.
+  it('keeps the same link on the page, and opens again only for an unconfirmed bank write it brings back and shows', async () => {
     act(() => root.render(<MoneyRoutes path="/bank/cards" />));
     const link = host.querySelector('a[href="/verification"]');
     expect(link).not.toBeNull();
     await settle();
     expect(host.querySelector('a[href="/verification"]')).toBe(link);
     expect(opened).toHaveBeenCalledTimes(1);
-  });
 
-  it('opens again when this tab still holds an unconfirmed bank write to bring back, and shows it', async () => {
+    act(() => root.unmount());
+    opened.mockClear();
+    root = createRoot(host);
     const reference = '22222222-2222-4222-8222-222222222222';
     sessionStorage.setItem(
       pendingKey(USER),
