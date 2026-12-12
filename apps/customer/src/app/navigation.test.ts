@@ -262,6 +262,8 @@ describe('route table', () => {
     expect(opensInPlace('/uc/safe/staff-access')).toBe('/uc/safe?at=staff-access');
     expect(opensInPlace('/uc/safe/compromised')).toBe('/uc/safe?at=compromised');
     expect(opensInPlace('/developers/status')).toBe('/status?at=api');
+    expect(opensInPlace('/announcement')).toBe('/notice');
+    expect(opensInPlace('/announcement/n-1')).toBe('/notice/n-1');
     expect(opensInPlace('/ops')).toBeUndefined();
     expect(opensInPlace('/view')).toBeUndefined();
     for (const room of rooms.filter((candidate) => candidate.inPlace)) expect(room.alias, room.path).toBeDefined();
