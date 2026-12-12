@@ -151,7 +151,7 @@ export function VenueSpotDesk({
       const id = order.venueClientOrderId;
       const batch = await run(
         { kind: 'cancel_orders', orders: [{ symbol: order.symbol, venueClientOrderId: id }] },
-        { actionKey: keys.cancelBatch(owner, `one-${draftId()}`) },
+        { actionKey: keys.cancelBatch(owner, `one-${draftId()}`), removesStop: true },
       );
       setLastResult(batch);
       if (batch.kind === 'outcome' && batch.outcome.accepted) setCancelledElsewhere((now) => (now.includes(id) ? now : [...now, id]));
