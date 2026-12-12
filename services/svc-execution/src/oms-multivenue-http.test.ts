@@ -1,3 +1,6 @@
+import { readFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import Fastify from 'fastify';
 import { parseAmount } from '@intafaced/ledger-client';
@@ -18,7 +21,9 @@ import {
 import { installOmsWriteRawBody } from './oms-write-hmac.js';
 
 const SECRET = 'a-execution-oms-multivenue-http-test-edge-secret';
+const OP = '33333333-3333-4333-8333-333333333333';
 const edgeContext = createEdgeContext({ secret: SECRET, serviceName: 'svc-execution' });
+const MILL = ['oms-plan.ts', 'venue-adapters.ts', 'oms-multivenue-refuse.ts'] as const;
 
 const SERVICE_SECRET = 'a'.repeat(32);
 
@@ -288,6 +293,15 @@ describe('POST /execution/oms/best-ex-claim and /dex-route', () => {
       ok: false,
       reason: 'invented_venue',
     });
+  });
+});
+
+describe('multi-venue mills stay mill', () => {
+  it('plan/adapters/refuse never match withdrawHold', () => {
+    const dir = dirname(fileURLToPath(import.meta.url));
+    for (const name of MILL) {
+      expect(readFileSync(join(dir, name), 'utf8'), name).not.toMatch(/withdrawHold/);
+    }
   });
 });
 

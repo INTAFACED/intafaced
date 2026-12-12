@@ -3,14 +3,16 @@ import { join } from 'node:path';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { roleNames, roleVar, templateSlots, templates, type Role } from './contracts.js';
+import { roleNames, roleVar, templateSlots, templates, typeRoles, type Role } from './contracts.js';
 import { formattedLitCss } from './format.js';
-import { flat, limeA, lit, litLight, litType, pro } from './tokens.js';
+import { looks } from '../theme/tokens.js';
+import { flat, flatTypeMap, limeA, lit, litLight, litType, pro } from './tokens.js';
 import { contrastRatio, deltaE2000, hue, toHex } from './colour.js';
 
 const here = fileURLToPath(new URL('.', import.meta.url));
 const require = createRequire(import.meta.url);
 const css = readFileSync(join(here, 'lit.css'), 'utf8');
+const themeTokens = readFileSync(join(here, '../theme/tokens.css'), 'utf8');
 
 const hex = (h: string) => {
   const m = /^#([0-9a-f]{6})$/i.exec(h);
@@ -67,6 +69,27 @@ describe('lit tokens: lit.ts and lit.css cannot drift', () => {
     expect(css).toContain(`${roleVar(r)}:`);
   });
 
+  it('declares every type role in both skins', () => {
+    for (const t of Object.keys(typeRoles))
+      for (const p of ['size', 'line', 'weight', 'tracking']) expect(css).toContain(`--lit-type-${t}-${p}:`);
+  });
+
+  it('the flat skin only points at tokens that exist today, and holds no colour of its own', () => {
+    for (const [role, value] of Object.entries(flat)) {
+      expect(value, role).not.toMatch(/#[0-9a-f]{3,8}\b|rgba?\(/i);
+      for (const m of value.matchAll(/var\((--if-[a-z0-9-]+)\)/g)) expect(themeTokens, `${role} -> ${m[1]}`).toContain(`${m[1]}:`);
+    }
+  });
+
+  it('the flat type roles point at text styles that exist today', () => {
+    for (const f of Object.values(flatTypeMap))
+      for (const p of ['text', 'leading', 'weight']) expect(themeTokens, `--if-${p}-${f}`).toContain(`--if-${p}-${f}:`);
+  });
+
+  it('lit is not also a theme look (one switch, one generator)', () => {
+    expect(Object.keys(looks)).not.toContain('lit');
+  });
+
   it('colour roles hold one value type in every skin (image roles are named in contracts)', () => {
     const imageRoles = new Set(['field', 'sheen', 'glass-bg', 'primary-bg', 'secondary-bg', 'object-bg', 'object-spark-bg']);
     const isImage = (x: string) => /gradient\(/.test(x);
@@ -86,6 +109,14 @@ describe('lit tokens: lit.ts and lit.css cannot drift', () => {
   it('the light set only re-values known roles', () => {
     const known = new Set<string>(roleNames);
     for (const k of Object.keys(litLight)) expect(known.has(k), k).toBe(true);
+  });
+
+  it('draws Lime A on the root with no switch: no direction or accent selector is left in lit.css', () => {
+    expect(css).not.toMatch(/data-direction|data-accent/);
+    expect(css.toLowerCase()).toContain(`--lit-accent: ${lit.accent.toLowerCase()};`);
+    expect(lit['primary-bg']).toBe('#A6D94E');
+    expect(lit['accent-fill']).toBe('#A6D94E');
+    expect(lit.accent).toBe('#EDF0F7');
   });
 
   it("today's medium and large radii are box radii, never the control's pill (a tall box drawn with a pill clips into an ellipse)", () => {
@@ -248,8 +279,27 @@ describe('lit contracts', () => {
   });
 });
 
+describe('the founder console never reaches the lit kit', () => {
+  it('no file in apps/admin imports @intafaced/ui/lit', () => {
+    const admin = join(here, '../../../../apps/admin');
+    const hits = walk(admin).filter(
+      (f) => /\.(tsx?|css|mjs|js)$/.test(f) && /@intafaced\/ui\/lit|ui\/src\/lit/.test(readFileSync(f, 'utf8')),
+    );
+    expect(hits).toEqual([]);
+  });
+});
+
 describe('lit fonts are self-hosted and named as the roles name them', () => {
   const fonts = readFileSync(join(here, 'fonts.css'), 'utf8');
+  it('imports only pinned local packages, never a URL', () => {
+    expect(fonts).not.toMatch(/https?:\/\//);
+    expect([...fonts.matchAll(/@import '([^']+)'/g)].map((m) => m[1])).toEqual([
+      '@fontsource-variable/geist/index.css',
+      '@fontsource-variable/geist-mono/index.css',
+      '@fontsource-variable/manrope/index.css',
+      '@fontsource-variable/inter/index.css',
+    ]);
+  });
   it('the font roles lead with the families those packages declare', () => {
     expect(lit['font-ui'].startsWith("'Manrope Variable'")).toBe(true);
     expect(lit['font-figure'].startsWith("'Manrope Variable'")).toBe(true);

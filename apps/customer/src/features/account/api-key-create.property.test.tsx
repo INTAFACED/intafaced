@@ -76,9 +76,8 @@ describe('Create a key is offered only while the account can hold another key (#
         const offered = list.querySelector('a[href="/uc/safe/api-keys/new"]') !== null;
         expect(offered, `the list offers Create at a cap of ${limit} with ${live} in use`).toBe(room);
         if (!room) {
-          const [held] = buttons(list, /^Create a key$/);
-          expect(held?.disabled).toBe(true);
-          expect(reason(list, held!)).not.toBe('');
+          expect(buttons(list, /^Create a key$/)).toEqual([]);
+          expect(list.querySelector('#api-keys-cap-reason')?.textContent).not.toBe('');
         }
         unmount();
 
