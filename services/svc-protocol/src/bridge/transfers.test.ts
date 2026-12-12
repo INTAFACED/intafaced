@@ -151,6 +151,8 @@ describe('bridge transfers: the burn, the attestation and the mint', () => {
 });
 
 describe('bridge transfers: leaving one whose burn was never signed (#15346)', () => {
+  // Catches: a left transfer still counted among those waiting for their burn, so five unsigned transfers lock the wallet
+  // out for good (#15346); the cap is a count over a state, which no type or schema ties to the states a person can leave.
   it('frees its place at once, so a wallet with five unsigned transfers can leave one and start a sixth', async () => {
     const w = world();
     const started = [];
@@ -165,6 +167,8 @@ describe('bridge transfers: leaving one whose burn was never signed (#15346)', (
     expect(await w.store.countWaiting(WALLET)).toBe(MAX_WAITING_PER_WALLET);
   });
 
+  // Catches: leave moving a burned transfer (dropping its mint from view) or another wallet's (#15346); the store's
+  // advance accepts any from-state, so only this case pins leave to awaiting_burn and to its own wallet.
   it("refuses to leave a transfer past its burn, or another wallet's", async () => {
     const w = world();
     const t = await startTransfer(w.deps, START);
@@ -175,6 +179,8 @@ describe('bridge transfers: leaving one whose burn was never signed (#15346)', (
     expect(w.store.rows[0]).toMatchObject({ state: 'burn_submitted', burnTx: burn });
   });
 
+  // Catches: refresh skipping left rows, so a burn signed before leaving is never followed to its mint and the person's
+  // tokens sit burned with no mint offered (#15346); the state machine is plain branching no type checks.
   it('follows a left transfer whose burn still reaches the chain on to its mint', async () => {
     const w = world();
     const t = await startTransfer(w.deps, START);
@@ -191,6 +197,8 @@ describe('bridge transfers: leaving one whose burn was never signed (#15346)', (
     expect(minted).toMatchObject({ id: t.id, state: 'minted' });
   });
 
+  // Catches: burnSubmitted refusing a burn for a left transfer the wallet was already signing, losing its hash (#15346);
+  // nothing but this case reaches the left branch of burnSubmitted.
   it('keeps the burn a wallet sends for a transfer it left while the wallet was already asking', async () => {
     const w = world();
     const t = await startTransfer(w.deps, START);

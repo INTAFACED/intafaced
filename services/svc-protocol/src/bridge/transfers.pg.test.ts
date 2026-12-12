@@ -96,6 +96,8 @@ if (!sql) {
       expect(await store.insert(row(C, 'bridge-pg-tab-3'), CAP)).toBe('full');
     });
 
+    // Catches: the migration's state or burn check refusing a left row, or the SQL waiting count still counting it
+    // (#15346); the in-memory store in the unit tests runs neither the table's checks nor the store's SQL.
     it('frees a place once a transfer waiting for its burn is left, and a left row carries no burn until one arrives (#15346)', async () => {
       const store = new PostgresBridgeTransferStore(sql!);
       const [first] = (await store.list(C)).filter((r) => r.state === 'awaiting_burn');
