@@ -867,7 +867,7 @@ test(`${J} #2 reading the customer's balance or withdrawal destination is refuse
   const section = main.getByTestId('support-read-access');
   const checkAgain = async () => {
     await main.getByTestId('support-detail-head').locator('button[aria-haspopup="dialog"]').click();
-    const about = page.getByRole('dialog', { name: 'About this request' });
+    const about = page.getByRole('dialog', { name: 'About this request', exact: true });
     await about.getByRole('button', { name: 'Check for new replies', exact: true }).click();
     await about.getByRole('button', { name: 'Close dialog', exact: true }).click();
   };

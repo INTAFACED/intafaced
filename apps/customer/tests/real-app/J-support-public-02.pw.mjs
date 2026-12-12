@@ -266,8 +266,10 @@ test(`${J} #5 the review step sends one request with an audit event and "Open"; 
   await expect(main.getByRole('heading', { name: subject })).toBeVisible();
   await expect(main.getByTestId('support-status').first()).toHaveText('Open');
   // The request's history is one tap away, behind its status.
-  await main.getByTestId('support-detail-head').getByRole('button', { name: 'Open' }).click();
-  await expect(page.getByRole('dialog', { name: 'About this request' }).getByText('Request opened')).toBeVisible();
+  await main.getByTestId('support-detail-head').getByRole('button', { name: 'Open', exact: true }).click();
+  await expect(
+    page.getByRole('dialog', { name: 'About this request', exact: true }).getByText('Request opened', { exact: true }),
+  ).toBeVisible();
 });
 
 test(`${J} #6 the request has its own address: a fresh page at /support/tickets/:ticketId opens it`, async ({ browser }) => {
@@ -328,7 +330,7 @@ test(`${J} #6 the request shows its type and priority where the owner allows it`
   // The owner lets customers read both (priority,type on this stack); the desk has set neither, so each says so.
   // The type is in Details; the priority is one tap away, behind the status.
   const details = main.getByTestId('support-detail-head');
-  const about = page.getByRole('dialog', { name: 'About this request' });
+  const about = page.getByRole('dialog', { name: 'About this request', exact: true });
   const openAbout = () => details.locator('button[aria-haspopup="dialog"]').click();
   await expect(details).toContainText('TypeNone set');
   await openAbout();

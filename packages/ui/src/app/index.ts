@@ -3,6 +3,7 @@ export { scaled, grouped, amountText, typeKey, type PadKey } from './amount.js';
 export { walk } from './walk.js';
 export { Icon, type IconName } from './components/icon.js';
 export { PersonMark } from './components/person-mark.js';
+export { FileChip, FileKey, SheetWord } from './components/file-parts.js';
 export { Shell, TabBar, TestBar, Palette, type AppTab, type ShellLinks, type PaletteItem, type GuestLinks } from './components/shell.js';
 export { Panel } from './components/panel.js';
 export { Row, Rows, Sparkline, type Trend } from './components/row.js';

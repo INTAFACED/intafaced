@@ -1,5 +1,5 @@
-import { useRef, useState } from 'react';
-import { CardNote, ChipGroup, Fail, Icon, IconKey, Key, TextAreaField } from '@intafaced/ui/app';
+import { useState } from 'react';
+import { CardNote, ChipGroup, Fail, FileChip, FileKey, Icon, Key, TextAreaField } from '@intafaced/ui/app';
 import type { SupportAttachment } from '@intafaced/contracts/support-attachments';
 import { SUPPORT_ATTACHMENT_NAME_MAX } from '@intafaced/contracts/support-attachments';
 import { SUPPORT_COMMENT } from '@intafaced/contracts/support-customer-procedures';
@@ -42,7 +42,6 @@ export function SupportReply({
     { userId } = useSession();
   const paper = usePaperMode();
   const id = ticket.id;
-  const input = useRef<HTMLInputElement>(null);
   const [words, setWords] = useState(''),
     [picked, setPicked] = useState<readonly Picked[]>([]),
     [problem, setProblem] = useState<Problem | null>(null),
@@ -168,22 +167,17 @@ export function SupportReply({
         <ul className="app-files" aria-label={copy.t('attachPicked')}>
           {picked.map(({ key, file }) => (
             <li key={key}>
-              <button
-                type="button"
-                className="app-file"
-                aria-label={copy.t('attachRemove', { name: file.name })}
-                aria-disabled={busy || undefined}
-                onClick={() => !busy && setPicked((now) => now.filter((row) => row.key !== key))}
+              <FileChip
+                name={file.name}
+                label={copy.t('attachRemove', { name: file.name })}
+                off={busy}
+                onPress={() => setPicked((now) => now.filter((row) => row.key !== key))}
               >
-                <Icon name="clip" small />
-                <span className="app-file__name" lang="und">
-                  {file.name}
-                </span>
                 <span className="app-t2" lang="zxx">
                   {fileSizeLabel(file.size)}
                 </span>
                 <Icon name="close" small />
-              </button>
+              </FileChip>
             </li>
           ))}
         </ul>
@@ -191,20 +185,13 @@ export function SupportReply({
       {problem && <Fail name={copy.t(problem.key)} sub={<span lang="und">{problem.name}</span>} />}
       {failure && <AppFailure result={failure} />}
       <div className="app-composer__bar">
-        <input
-          ref={input}
-          type="file"
-          multiple
-          hidden
-          aria-label={copy.t('attachFileLabel')}
-          disabled={busy || off}
+        <FileKey
+          label={copy.t('attachLabel')}
+          inputLabel={copy.t('attachFileLabel')}
           accept={view?.kind === 'ready' ? view.types.join(',') : undefined}
-          onChange={(event) => {
-            pick([...(event.target.files ?? [])]);
-            event.target.value = '';
-          }}
+          off={busy || off}
+          onPick={pick}
         />
-        <IconKey icon="clip" label={copy.t('attachLabel')} off={busy || off} onPress={() => input.current?.click()} />
         {limits.resource.status !== 'loading' && (
           <p className={view?.kind === 'ready' ? 'app-only-l' : undefined} data-testid="attach-limits">
             {view?.kind === 'ready'

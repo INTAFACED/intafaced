@@ -1,7 +1,12 @@
 import { createHash, randomUUID } from 'node:crypto';
 import type { Sql } from 'postgres';
 import type { SupportMacro, SupportMacroApplied, SupportMacroSaveInput, SupportSignature, SupportTicket } from '@intafaced/contracts';
-import { fillSupportMacro, supportMacroUnfilled, supportMacroUnknownPlaceholders } from '@intafaced/contracts/support-macros';
+import {
+  fillSupportMacro,
+  supportMacroUnfilled,
+  supportMacroUnknownPlaceholders,
+  supportRequestTeamSchema,
+} from '@intafaced/contracts/support-macros';
 import type { ConsumedSupportApproval } from './action-approval-consume.js';
 import type { StaffMember } from './desk-staff.js';
 
@@ -254,10 +259,12 @@ export class SqlMacroBook implements MacroBook {
 
   async publicNames(userIds: readonly string[]): Promise<{ id: string; name: string }[]> {
     if (userIds.length === 0) return [];
-    const rows = await this.sql<{ user_id: string; public_name: string }[]>`
-      SELECT user_id, public_name FROM support.staff_signatures WHERE user_id IN ${this.sql(userIds)} AND public_name IS NOT NULL
-    `;
-    return rows.map((row) => ({ id: row.user_id, name: row.public_name }));
+    return supportRequestTeamSchema.parse(
+      await this.sql`
+        SELECT user_id AS id, public_name AS name FROM support.staff_signatures
+        WHERE user_id IN ${this.sql(userIds)} AND public_name IS NOT NULL
+      `,
+    );
   }
 
   async setSignature(input: SignatureWrite & { at: string }): Promise<SupportSignature | null> {

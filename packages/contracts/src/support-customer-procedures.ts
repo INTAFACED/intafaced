@@ -22,7 +22,7 @@ import {
 import { supportCategoriesSchema } from './support-categories.js';
 import { supportRequestFormsSchema } from './support-forms.js';
 import { supportLinkedFactsSchema, SUPPORT_LINKED_KINDS } from './support-read-grants.js';
-import { SUPPORT_PUBLIC_NAME_MAX } from './support-macros.js';
+import { supportRequestTeamSchema } from './support-macros.js';
 import { supportExpectedSequenceSchema } from './support-workspace.js';
 
 const STATUS = {
@@ -529,7 +529,7 @@ export const SUPPORT_REQUEST_TEAM = defineProcedure({
   access: READ,
   refusals: refuse('support.not_found'),
   input: z.object({ ticketId }),
-  output: z.array(z.object({ id: z.string().guid(), name: z.string().min(1).max(SUPPORT_PUBLIC_NAME_MAX) }).strict()),
+  output: supportRequestTeamSchema,
   samples: TICKET_INPUT_SAMPLES,
 });
 

@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { parseAmount } from '@intafaced/ledger-client/money';
-import type { UserVenueAccount } from '@intafaced/venue-contracts';
+import { partial } from '@intafaced/service-kit/testing';
+import type { PlaceUserOrderIntent, UserVenueAccount, UserVenueOrder } from '@intafaced/venue-contracts';
+import type { StoredVenueAction } from '../venue/prepared-action-store.js';
 import { linkedRecords, venueLinks, type SupportLinkedSource, type SupportVenueLinkSource } from './venue-reads.js';
 
 const USER = '11111111-1111-4111-8111-111111111111';
@@ -75,36 +77,39 @@ describe("the customer's own venue orders and deposits, for a request's link (J-
   });
 });
 
-describe('what the customer reads of the records the team linked (#15409)', () => {
-  // Catches: the customer's request showing another account's order or a deposit as theirs (#15409); both are plain strings to the types, and no journey links a record that stopped being theirs.
+describe('what the customer reads of the records the team linked', () => {
+  // Catches: the customer's request showing another account's order or a deposit as theirs; both are plain strings to the types, and no journey links a record that stopped being theirs.
   it('answers only records of this customer, as their venue account has them now', async () => {
-    const row = {
+    const row = partial<StoredVenueAction>({
       signature: '0xsigned',
       createdAt: new Date('2026-12-01T09:31:00.000Z'),
       lastOutcome: null,
-      prepared: { intent: { kind: 'place_order', symbol: 'BTC-PERP', side: 'sell', amount: parseAmount('0.05') } },
-    };
-    const source = {
+      prepared: partial<StoredVenueAction['prepared']>({
+        intent: partial<PlaceUserOrderIntent>({ kind: 'place_order', symbol: 'BTC-PERP', side: 'sell', amount: parseAmount('0.05') }),
+      }),
+    });
+    const source: SupportLinkedSource = {
       venue: async () => ({
         venue: { id: 'test-venue' },
         arrivals: async ({ owner }: UserVenueAccount) => ({
           value: [
             {
               arrivalId: owner === A ? 'dep:1' : 'dep:theirs',
-              kind: 'deposit',
+              kind: 'deposit' as const,
               asset: 'USDC',
               amount: parseAmount('2000'),
               arrivedAt: new Date('2026-12-01T09:33:00.000Z'),
             },
           ],
         }),
+        withdrawal: async () => ({ value: null }),
       }),
       store: {
         ownerSignedAccounts: async (userId: string) => (userId === USER ? [{ owner: A, subAccount: null }] : []),
         find: async (userId: string, key: string) => (userId === USER && key === 'order:a:1' ? row : null),
       },
-      orderState: async () => ({ state: 'accepted', order: { status: 'partially_filled' } }),
-    } as unknown as SupportLinkedSource;
+      orderState: async () => ({ state: 'accepted', order: partial<UserVenueOrder>({ status: 'partially_filled' }) }),
+    };
     const records = [
       { kind: 'deposit' as const, recordId: 'dep:1' },
       { kind: 'deposit' as const, recordId: 'dep:theirs' },

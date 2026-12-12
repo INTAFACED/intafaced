@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from 'react';
-import { Door, Fail, Icon, PersonMark, StatusWord, type IconName } from '@intafaced/ui/app';
+import { Door, Fail, FileChip, Icon, PersonMark, StatusWord, type IconName } from '@intafaced/ui/app';
 import type { SupportAttachment } from '@intafaced/contracts/support-attachments';
 import type { SupportComment, SupportTicketEvent } from '@intafaced/contracts/support';
 import type { SupportMyLinkedRecord } from '@intafaced/contracts/support-customer-procedures';
@@ -66,44 +66,33 @@ function entriesOf(
   return out;
 }
 
-function FileChip({ file }: { file: SupportAttachment }) {
+function SentFile({ file }: { file: SupportAttachment }) {
   const copy = deskCopy.useCopy();
   const api = useApi();
   const [busy, setBusy] = useState(false),
     [failed, setFailed] = useState(false);
   const name = file.name ?? fileTypeLabel(file.contentType);
-  const inside = (
-    <>
-      <Icon name="clip" small />
-      <span className="app-file__name" lang="und">
-        {name}
-      </span>
-      <span data-scan-state={file.scanState}>
-        <StatusWord tone={file.scanState === 'clean' ? 'done' : file.scanState === 'scanning' ? 'live' : 'plain'}>
-          {copy.t(SCAN_STATE_KEY[file.scanState])}
-        </StatusWord>
-      </span>
-    </>
-  );
-  if (!canDownload(file.scanState)) return <span className="app-file">{inside}</span>;
+  const download = async () => {
+    setBusy(true);
+    setFailed(false);
+    const got = await downloadFile(api, file.id);
+    if (!got.ok || !saveBase64(got.data.bodyBase64, file.id)) setFailed(true);
+    setBusy(false);
+  };
   return (
     <>
-      <button
-        type="button"
-        className="app-file"
-        aria-label={copy.t('attachDownload', { name })}
-        aria-disabled={busy || undefined}
-        onClick={async () => {
-          if (busy) return;
-          setBusy(true);
-          setFailed(false);
-          const got = await downloadFile(api, file.id);
-          if (!got.ok || !saveBase64(got.data.bodyBase64, file.id)) setFailed(true);
-          setBusy(false);
-        }}
+      <FileChip
+        name={name}
+        label={copy.t('attachDownload', { name })}
+        off={busy}
+        onPress={canDownload(file.scanState) ? () => void download() : undefined}
       >
-        {inside}
-      </button>
+        <span data-scan-state={file.scanState}>
+          <StatusWord tone={file.scanState === 'clean' ? 'done' : file.scanState === 'scanning' ? 'live' : 'plain'}>
+            {copy.t(SCAN_STATE_KEY[file.scanState])}
+          </StatusWord>
+        </span>
+      </FileChip>
       {failed && <Fail name={copy.t('attachDownloadFailed')} />}
     </>
   );
@@ -216,7 +205,7 @@ export function SupportThread({
               <ul className="app-files" data-testid="attach-files">
                 {entry.files.map((file) => (
                   <li key={file.id}>
-                    <FileChip file={file} />
+                    <SentFile file={file} />
                   </li>
                 ))}
               </ul>

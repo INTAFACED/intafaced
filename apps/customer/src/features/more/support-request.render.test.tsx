@@ -80,8 +80,8 @@ afterEach(() => {
 
 const textOf = (node: Element | null | undefined) => node?.textContent ?? '';
 
-describe('a support request is the drawn screen (#15409)', () => {
-  // Catches: the request page growing back what the drawing leaves out, or losing a drawn part (#15409); every piece still typechecks on its own and the journeys read single words, not the whole page.
+describe('a support request is the drawn screen', () => {
+  // Catches: the request page growing back what the drawing leaves out, or losing a drawn part; every piece still typechecks on its own and the journeys read single words, not the whole page.
   it('draws the conversation, Details, Allow support to read and My requests; everything else opens from the status', async () => {
     const path = `/support/tickets/${TICKET}`;
     history.replaceState(null, '', path);

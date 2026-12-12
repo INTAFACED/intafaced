@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { DeadEnd, Icon, Key, Lines, Note, Panel, PanelLink, Row, Rows, StatusWord, type Line } from '@intafaced/ui/app';
+import { DeadEnd, Icon, Key, Lines, Note, Panel, PanelLink, Row, Rows, SheetWord, StatusWord, type Line } from '@intafaced/ui/app';
 import '@intafaced/ui/app/parts-tools.css';
 import { SUPPORT_SEARCH_KB } from '@intafaced/contracts/support-customer-procedures';
 import { usePreferences } from '../../shared/preferences';
@@ -79,10 +79,9 @@ export function RequestDetails({
     {
       label: copy.t('statusRow'),
       value: (
-        <button type="button" className="app-statuskey" aria-haspopup="dialog" onClick={() => setOpen(true)}>
+        <SheetWord onPress={() => setOpen(true)}>
           <RequestStatusWord row={ticket} />
-          <Icon name="chev" small />
-        </button>
+        </SheetWord>
       ),
     },
     { label: copy.t('reference'), value: <span lang="zxx">{ticketReference(ticket.id)}</span> },

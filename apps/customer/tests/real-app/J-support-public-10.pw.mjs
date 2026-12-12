@@ -596,8 +596,8 @@ test(`${J} #7 a macro with a placeholder fills the reply draft, the signature go
   const { revision } = await desk('lead', 'query', 'signature', undefined);
   try {
     await actions.getByLabel(/The name customers see/).fill('TEST Agent');
-    await actions.getByRole('button', { name: 'Review signature' }).click();
-    await actions.getByRole('button', { name: 'Yes, save my signature' }).click();
+    await actions.getByRole('button', { name: 'Review signature', exact: true }).click();
+    await actions.getByRole('button', { name: 'Yes, save my signature', exact: true }).click();
     await expect
       .poll(async () => (await asCustomer('requestTeam', { ticketId: ticket.id })).map((row) => row.name))
       .toEqual(['TEST Agent']);
