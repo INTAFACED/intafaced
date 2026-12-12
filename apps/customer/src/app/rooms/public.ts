@@ -440,12 +440,16 @@ export const publicRooms = areaRooms('public', publicCopy, [
     title: 'API permissions',
     description: 'Every permission a key may hold and the endpoints it reaches',
     area: 'public',
+    alias: '/developers?at=permissions',
+    inPlace: true,
   },
   {
     path: '/developers/idempotency',
     title: 'Idempotent order placement',
     description: 'Safe API order retries with Idempotency-Key and cursor pagination',
     area: 'public',
+    alias: '/developers?at=idempotency',
+    inPlace: true,
   },
   {
     path: '/developers/downloads',

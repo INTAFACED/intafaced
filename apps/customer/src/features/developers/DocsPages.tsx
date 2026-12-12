@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, type Ref } from 'react';
 import { Button } from '@intafaced/ui/lit';
 import { REQUEST_SIGN_VERSION, type RequestSigningPolicy } from '@intafaced/contracts/api-keys';
 import { useSession } from '../session';
@@ -143,28 +143,50 @@ export function ReferencePage({ title }: { title: string }) {
   );
 }
 
-export function PermissionsPage({ title }: { title: string }) {
+export function PermissionsPart({ headingRef }: { headingRef?: Ref<HTMLHeadingElement> }) {
   const { t } = docsCopy.useCopy();
+  const { t: portal } = developersCopy.useCopy();
   return (
-    <Page id="permissions" title={title} lead={t('permissionsLead')}>
-      <section>
-        <div>
-          <table className="lt-table" aria-label={t('permissionsTable')}>
-            <thead>
-              <tr>
-                <th scope="col">{t('colScope')}</th>
-                <th scope="col" data-align="start">
-                  {t('colEndpoints')}
+    <section id="dev-permissions-part" className="lt-stack" data-testid="developers-permissions" aria-labelledby="dev-permissions">
+      <h2 id="dev-permissions" ref={headingRef} tabIndex={-1}>
+        {portal('section_permissions')}
+      </h2>
+      <p>{t('permissionsLead')}</p>
+      <div>
+        <table className="lt-table" aria-label={t('permissionsTable')}>
+          <thead>
+            <tr>
+              <th scope="col">{t('colScope')}</th>
+              <th scope="col" data-align="start">
+                {t('colEndpoints')}
+              </th>
+            </tr>
+          </thead>
+          <tbody>
+            {permissionTable().map((row) => (
+              <tr key={row.scope} data-scope={row.scope}>
+                <th scope="row" data-valign="top">
+                  <code className="lt-mono lt-nowrap">{row.scope}</code>
                 </th>
+                <td data-align="start" data-valign="top" data-label={t('colEndpoints')}>
+                  <ul>
+                    {row.routes.map((route) => (
+                      <li key={routeLine(route)}>
+                        <code className="lt-mono">{routeLine(route)}</code>
+                      </li>
+                    ))}
+                  </ul>
+                </td>
               </tr>
-            </thead>
-            <tbody>
-              {permissionTable().map((row) => (
-                <tr key={row.scope} data-scope={row.scope}>
-                  <th scope="row" data-valign="top">
-                    <code className="lt-mono lt-nowrap">{row.scope}</code>
-                  </th>
-                  <td data-align="start" data-valign="top" data-label={t('colEndpoints')}>
+            ))}
+            {neverOnAKeyTable().map((row) => (
+              <tr key={row.scope} data-scope={row.scope} data-never-on-key="">
+                <th scope="row" data-valign="top">
+                  <code className="lt-mono lt-nowrap">{row.scope}</code>
+                </th>
+                <td data-align="start" data-valign="top" data-label={t('colEndpoints')}>
+                  {row.routes.length > 0 ? t('neverOnKeyStaff') : t('neverOnKey')}
+                  {row.routes.length > 0 ? (
                     <ul>
                       {row.routes.map((route) => (
                         <li key={routeLine(route)}>
@@ -172,33 +194,14 @@ export function PermissionsPage({ title }: { title: string }) {
                         </li>
                       ))}
                     </ul>
-                  </td>
-                </tr>
-              ))}
-              {neverOnAKeyTable().map((row) => (
-                <tr key={row.scope} data-scope={row.scope} data-never-on-key="">
-                  <th scope="row" data-valign="top">
-                    <code className="lt-mono lt-nowrap">{row.scope}</code>
-                  </th>
-                  <td data-align="start" data-valign="top" data-label={t('colEndpoints')}>
-                    {row.routes.length > 0 ? t('neverOnKeyStaff') : t('neverOnKey')}
-                    {row.routes.length > 0 ? (
-                      <ul>
-                        {row.routes.map((route) => (
-                          <li key={routeLine(route)}>
-                            <code className="lt-mono">{routeLine(route)}</code>
-                          </li>
-                        ))}
-                      </ul>
-                    ) : null}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      </section>
-    </Page>
+                  ) : null}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </section>
   );
 }
 
