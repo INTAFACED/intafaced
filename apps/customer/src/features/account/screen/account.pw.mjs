@@ -473,22 +473,21 @@ test('display: dark only, the general choices save to this device, no internal w
   expect(await body.getByRole('combobox', { name: 'Language', exact: true }).locator('option').count()).toBeLessThanOrEqual(4);
   const language = body.getByRole('combobox', { name: 'Language', exact: true });
   const upColour = body.getByRole('combobox', { name: 'Up colour', exact: true });
-  const mode = body.getByRole('group', { name: 'Default view', exact: true });
   const hide = body.getByRole('checkbox', { name: 'Hide balance values', exact: true });
   const currency = body.getByRole('combobox', { name: 'Display currency', exact: true });
   const zone = body.getByRole('combobox', { name: 'Time zone', exact: true });
-  for (const control of [language, upColour, mode, hide, currency, zone]) await expect(control).toBeVisible();
+  for (const control of [language, upColour, hide, currency, zone]) await expect(control).toBeVisible();
+  await expect(body.getByRole('group', { name: 'Default view', exact: true })).toHaveCount(0);
   await upColour.selectOption('red');
-  await mode.getByRole('button', { name: 'Pro', exact: true }).click();
   await hide.check();
   await zone.selectOption('UTC+8');
   const saved = JSON.parse(await page.evaluate((key) => localStorage.getItem(key), preferenceKey));
-  expect(saved).toMatchObject({ upColor: 'red', layoutMode: 'pro', hideBalances: true, timeZone: 'UTC+8', theme: 'dark' });
+  expect(saved).toMatchObject({ upColor: 'red', hideBalances: true, timeZone: 'UTC+8', theme: 'dark' });
   expect(await body.innerText()).not.toMatch(forbidden);
   await shootBoth(page, 'display-loaded');
   await body.getByRole('button', { name: 'Restore defaults' }).click();
   const restored = JSON.parse(await page.evaluate((key) => localStorage.getItem(key), preferenceKey));
-  expect(restored).toMatchObject({ upColor: 'green', layoutMode: 'simple', hideBalances: false, theme: 'dark' });
+  expect(restored).toMatchObject({ upColor: 'green', hideBalances: false, theme: 'dark' });
   expect(errors).toEqual([]);
 });
 

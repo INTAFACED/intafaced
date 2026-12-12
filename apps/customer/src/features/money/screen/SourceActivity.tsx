@@ -9,7 +9,7 @@ import { createVenueAccountApi } from '../../protocol';
 import { venueConvertApi } from '../../trade';
 import { WalletBar, readAllVenueOrders, useEventTime, useTradingAddress, useVenueApi } from '../../trade';
 import type { VenueUp } from '../../trade';
-import { currentPreferences, usePreferences } from '../../../shared/preferences';
+import { usePreferences } from '../../../shared/preferences';
 import { ActivityList, ActivityRow, Tag } from '@intafaced/ui/lit';
 import { Coin, Door, Icon, Key, PLine, Tag as AppTag, type IconName } from '@intafaced/ui/app';
 import { ActivityFrame, AmountText, AppFrame, KindMark, Side, SidePanel, StateNote } from './activity-app';
@@ -98,7 +98,7 @@ type Part =
   | { state: 'read'; lines: SourceLine[]; note: string };
 
 function emptyAction(t: T) {
-  const buy = buyHref(null, null, false, currentPreferences().layoutMode === 'pro' ? 'pro' : 'simple');
+  const buy = buyHref(null, null, false);
   if (buy) return { label: t('Buy crypto'), href: buy };
   return isHiddenPath('/pay/receive') ? undefined : { label: t('Receive'), href: '/pay/receive' };
 }
@@ -789,7 +789,7 @@ function FillParts({ id, line, group, t, hidden }: { id: string; line: SourceLin
           </table>
           {bought ? (
             <div className="app-panelkeys">
-              <Door href={coinHref(line.asset, 'simple')}>{t('See {asset} history', { asset: line.asset })}</Door>
+              <Door href={coinHref(line.asset)}>{t('See {asset} history', { asset: line.asset })}</Door>
             </div>
           ) : null}
         </section>

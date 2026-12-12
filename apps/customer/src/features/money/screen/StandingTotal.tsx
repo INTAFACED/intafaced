@@ -72,7 +72,6 @@ export function StandingTotal({
   pricesFailed: boolean;
   displayCurrency: UiDisplayCurrency;
   hidden: boolean;
-  pro?: boolean;
   testId: string;
   face?: 'full' | 'open' | 'headline';
   foldLead?: ReactNode;

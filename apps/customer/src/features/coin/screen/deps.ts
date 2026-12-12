@@ -21,7 +21,7 @@ export { useSource } from '../../../data/hooks';
 export { constantSource } from '../../../data/source';
 
 export { isHiddenPath } from '../../../app/feature-registry';
-export { coinHref } from '../../../app/navigation';
+export { normalizePair } from '../../../app/navigation';
 export { navigate } from '../../../app/location';
 
 export { BuyCard } from '../../trade';

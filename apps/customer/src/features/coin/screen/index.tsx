@@ -9,7 +9,7 @@ import { CoinBar } from './CoinBar';
 import { coinCopy, coinName } from './copy';
 import {
   BuyCard,
-  coinHref,
+  normalizePair,
   dec,
   everyMarket,
   isHiddenPath,
@@ -18,7 +18,6 @@ import {
   useFavorites,
   useMarketCatalogue,
   usePortfolio,
-  usePreferences,
   useSession,
   type Loadable,
   type MarketRow,
@@ -133,7 +132,6 @@ function CoinPage({
 }) {
   const copy = coinCopy.useCopy();
   const { t } = copy;
-  const { layoutMode } = usePreferences();
   const { userId } = useSession();
   const favorites = useFavorites(userId);
   const name = coinName(asset, copy);
@@ -153,9 +151,9 @@ function CoinPage({
       ? isHiddenPath('/trade/futures')
         ? null
         : `/trade/futures/${encodeURIComponent(market.symbol)}`
-      : coinHref(asset, 'pro', market.symbol)
+      : `/trade/spot/${normalizePair(market.symbol)}`
     : null;
-  const buyCard = market !== null && layoutMode !== 'pro' && !perpetual && !venue;
+  const buyCard = market !== null && !perpetual && !venue;
 
   const holding = holdingOf(portfolio, asset);
   const holds = holding !== null && holding !== 'unknown' && (dec(holding.total) ?? 0n) > 0n ? holding : null;

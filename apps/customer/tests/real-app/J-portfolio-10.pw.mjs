@@ -1,6 +1,6 @@
 // World: book
 import { test, expect } from './journey.mjs';
-import { chosePro, confirm, fundedTrader, openDesk, previewed, reviewSheet, signIn } from './desk.mjs';
+import { confirm, fundedTrader, openDesk, previewed, reviewSheet, signIn } from './desk.mjs';
 import { api, EDGE, ORIGIN, toUnits } from './stack.mjs';
 
 // J-portfolio-10, in the running app (docs/roadmap/journeys.json): I open a coin and see my own position in it. One test
@@ -349,14 +349,15 @@ test(`${J} #5 reads recent activity for the coin: this person's BTC fills, newes
   }
 });
 
-test(`${J} #6 presses Buy (Simple) or Trade (Pro): the Buy card with the coin chosen, or the spot desk for the pair`, async ({
+test(`${J} #6 presses Buy on the coin page, or Trade on the desk: the Buy card with the coin chosen, and the spot desk for the pair`, async ({
   browser,
   stepPicture,
 }) => {
-  // Simple: the Buy card on the page has BTC chosen and locked; pressing its Buy reaches the review of a BTC buy.
-  const simple = await browser.newContext({ baseURL: ORIGIN });
+  // The coin page has one layout: the Buy card and, beside it, the way to the desk.
+  // The Buy card on the page has BTC chosen and locked; pressing its Buy reaches the review of a BTC buy.
+  const context = await browser.newContext({ baseURL: ORIGIN });
   try {
-    const page = await simple.newPage();
+    const page = await context.newPage();
     await signIn(page, who);
     await openCoin(page);
     await expect(page.getByTestId('trade-button')).toHaveCount(0);
@@ -386,31 +387,19 @@ test(`${J} #6 presses Buy (Simple) or Trade (Pro): the Buy card with the coin ch
     expect(Math.round(dollars(spreadText.split(' ')[0]) * 100)).toBe(Math.round((dollars(askText) - dollars(bidText)) * 100));
     await expect(review.getByTestId('review-fee')).toHaveText(/^[\d.]+ (BTC|USDT)$/);
     await expect(review.getByTestId('review-fee-usd')).toHaveText(/^ ?\(about \$[\d,.]+\)$/);
-    // The step's picture: the coin room's own Buy card, BTC chosen, at its review (the Pro half below ends on the desk).
+    // The step's picture: the coin room's own Buy card, BTC chosen, at its review (the half below ends on the desk).
     await stepPicture(page);
     // Leaving the review places nothing.
     await review.getByRole('button', { name: 'Cancel' }).click();
     await expect(review).toHaveCount(0);
     expect((await (await api(who)).get('/api/v1/account/trades?limit=100')).body.length).toBe(fillsBefore);
-  } finally {
-    await simple.close();
-  }
-  // Pro: a Trade button replaces the Buy card and opens the spot desk for BTC/USDT.
-  const pro = await browser.newContext({ baseURL: ORIGIN });
-  try {
-    const page = await pro.newPage();
-    await chosePro(page);
-    await signIn(page, who);
-    await openCoin(page);
-    await expect(page.getByTestId('buy-card')).toHaveCount(0);
-    const trade = page.getByTestId('trade-button');
-    await expect(trade).toHaveText('Trade BTC/USDT');
-    await trade.click();
+    // Trade on the desk opens the spot desk for BTC/USDT.
+    await page.getByRole('link', { name: 'Trade on the desk', exact: true }).click();
     await expect(page).toHaveURL((url) => url.pathname === '/trade/spot/BTC-USDT');
     // The spot desk drew for that pair: its pair reads BTC/USDT and its ticket buys BTC.
     await expect(page.getByTestId('dk-pair')).toHaveText('BTC/USDT');
     await expect(page.getByRole('button', { name: 'Buy BTC' })).toBeVisible();
   } finally {
-    await pro.close();
+    await context.close();
   }
 });
