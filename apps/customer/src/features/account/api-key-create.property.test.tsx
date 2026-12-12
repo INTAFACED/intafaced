@@ -86,6 +86,8 @@ describe('Create a key is offered only while the account can hold another key (#
           'developerKeys.list': { ok: true, data: { keys: live > 0 ? [aKey] : [], cap: { limit, live } } },
           'developerKeys.scopes': { ok: true, data: { scopes: [] } },
           'subAccounts.list': { ok: true, data: [] },
+          apiRateTiers: { ok: true, data: { asOf: '2026-11-07T08:00:00.000Z', tiers: [], grantCeilingPerMinute: null } },
+          'developerSandboxes.list': { ok: true, data: { sandboxes: [], cap: { limit: null, held: 0 }, baseUrl: null } },
           'webauthn.list': { ok: true, data: [{ credentialId: 'AAAAAAAAAAAAAAAAAAAAAA', createdAt: '2026-10-01T00:00:00.000Z' }] },
         };
 
