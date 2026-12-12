@@ -8881,6 +8881,63 @@
         }
       ]
     },
+    "agents.own.pause": {
+      "service": "svc-agents",
+      "module": "agents",
+      "transport": "trpc",
+      "kind": "mutation",
+      "path": "own.pause",
+      "access": {
+        "caller": "scope",
+        "scope": "agents:read",
+        "module": "agents",
+        "person": true
+      },
+      "refusals": {},
+      "input": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          },
+          "paused": {
+            "type": "boolean"
+          }
+        },
+        "required": ["id", "paused"]
+      },
+      "output": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": ["active", "paused", "quarantined", "disabled_by_kind"]
+          },
+          "pausedAt": {
+            "type": "string"
+          }
+        },
+        "required": ["status"],
+        "additionalProperties": false
+      },
+      "samples": [
+        {
+          "verdict": "accept",
+          "input": {
+            "id": "USDC",
+            "paused": true
+          }
+        },
+        {
+          "verdict": "refuse",
+          "input": 42
+        }
+      ]
+    },
     "agents.own.paymentMethod.get": {
       "service": "svc-agents",
       "module": "agents",
@@ -12093,7 +12150,10 @@
         "properties": {
           "status": {
             "type": "string",
-            "enum": ["active", "quarantined", "disabled_by_kind"]
+            "enum": ["active", "paused", "quarantined", "disabled_by_kind"]
+          },
+          "pausedAt": {
+            "type": "string"
           }
         },
         "required": ["status"],
