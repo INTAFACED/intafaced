@@ -150,6 +150,7 @@ it('a payout token that could not be read is named as not known beside the total
   expect(document.querySelector('[data-testid="standing-missing"]')?.textContent).toContain('USDC');
 });
 
+// Catches: the venue's token address asked for on a network where it names some other contract, and that balance shown as USDC.
 it('a payout token on another network is not read on this one', async () => {
   chain.up = true;
   stubProviderNode();
