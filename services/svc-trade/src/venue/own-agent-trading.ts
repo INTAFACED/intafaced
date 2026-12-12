@@ -175,7 +175,7 @@ export interface OwnAgentPnlView {
   readonly test: boolean;
 }
 
-export const PNL_DAYS = 30;
+const PNL_DAYS = 30;
 const DAY_MS = 86_400_000;
 const utcDay = (at: Date) => at.toISOString().slice(0, 10);
 
