@@ -501,7 +501,7 @@ if (!available) {
       expect((await c.developerKeys.list({ limit: 50 })).cap).toEqual({ limit: 3, live: 3 });
     });
 
-    // Catches: a door that makes keys without asking the account's cap, as the pay portal's did (#15347); no type ties a mint to the cap, and the other cases only ask the developer page.
+    // Catches: a door that makes keys without asking the account's cap; no type ties a mint to the cap, and the other cases only ask the developer page.
     it('refuses the pay portal and every older key door past the cap, and lets a rotation through (#15347)', async () => {
       const s = await register();
       const c = await caller(s, undefined, ['pay:read']);
