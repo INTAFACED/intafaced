@@ -186,6 +186,7 @@ describe('header search: where a page lives and the Help group', () => {
 });
 
 describe('header search: the window crosses from the laptop bar to the phone bar (intafaced issue 15369)', () => {
+  // Catches: the laptop bar and the phone bar each holding their own search, so a tablet turned mid-search loses the typed words and results; types, lint and the one-bar tests above all pass.
   it('keeps the words, the open results and the focus when the other bar draws the box, so a row can still be pressed', async () => {
     const wide = Object.assign(new EventTarget(), { matches: true });
     vi.stubGlobal('matchMedia', (query: string) =>
