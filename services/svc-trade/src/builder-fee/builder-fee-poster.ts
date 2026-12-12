@@ -117,7 +117,7 @@ async function postAll(
         .filter((r) => r.status === 'posted' && r.account.owner === account.owner && r.account.subAccount === account.subAccount)
         .map((r) => r.fillId),
     );
-    const todo = fills.filter((fill) => fill.builderFee > 0n && !done.has(fill.fillId));
+    const todo = done.size > 0 ? [] : fills.filter((fill) => fill.builderFee > 0n);
     const clientIds = [...new Set(todo.map((f) => f.venueClientOrderId).filter((id): id is string => id !== null))];
     const ours = await deps.ourOrders(venueId, account, clientIds);
     for (const fill of todo) {
