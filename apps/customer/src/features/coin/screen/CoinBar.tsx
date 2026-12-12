@@ -71,7 +71,10 @@ export function CoinBar({
               { id: 'about', label: t('About') },
             ]}
             chosen={section}
-            onChoose={go}
+            onChoose={(target) => {
+              setSection(target);
+              go(target);
+            }}
           />
         </div>
       ) : null}

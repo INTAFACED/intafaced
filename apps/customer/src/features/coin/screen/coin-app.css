@@ -6,6 +6,11 @@
  * frame's own top-bar edge; a raw number here is a layout fact.
  */
 
+/* the recent fills: the desk's table, stacked one fill per block on a phone as the desk's room does */
+.coin-recent {
+  container: room / inline-size;
+}
+
 /* ── the coin bar: the coin head, staying under the frame's top bar while the page scrolls ── */
 .coin-bar {
   position: sticky;
