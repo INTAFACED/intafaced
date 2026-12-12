@@ -1,7 +1,7 @@
 import { useMemo, useRef } from 'react';
 import { useFocusStep } from '../../../shared/focus-step';
-import { Button } from '@intafaced/ui/lit';
-import { ReadingTemplate } from '@intafaced/ui/lit/templates';
+import { AppScope } from '../../../shared/app-system';
+import { Column, Fail, Icon, Key, Note, Panel, PanelLink, PFoot, Row, Rows, Skel, StatusWord, ToolsPage } from '@intafaced/ui/app';
 import { useDataEnv, useSource } from '../../../data/hooks';
 import { refusalCopy, useVenueMarketStates } from '../../../data';
 import type { Loadable } from '../../../data/types';
@@ -11,25 +11,34 @@ import {
   marketModesFetcher,
   modesAsOf,
   modesFrom,
+  statusPageFetcher,
+  statusPostmortemsFetcher,
   type MaintenanceWindow,
   type MarketMode,
+  type PublishedPostmortem,
+  type StatusPage,
 } from '../status';
 import { statusCopy } from '../status-copy';
-import { StatusComponents } from './StatusComponents';
+import { StatusComponents, StatusHero, StatusIncidents } from './StatusComponents';
+import { StatusBadgeShare } from './StatusBadgeShare';
+import { StatusSubscribe } from './StatusSubscribe';
 import { StatusLinkPart, type StatusPart } from './StatusLinkPart';
 
 const whenUtc = (instant: string) => `${instant.slice(0, 16).replace('T', ' ')} UTC`;
 
 type CopyKey = Parameters<ReturnType<typeof statusCopy.useCopy>['t']>[0];
 
-function ModesAsOf({ at }: { at: string | null }) {
-  const copy = statusCopy.useCopy();
-  return (
-    <p className="lt-hint" data-testid="status-modes-asof">
-      {at ? `${copy.t('modesAsOf')} ${whenUtc(at)}` : copy.t('modesAsOfNone')}
-    </p>
-  );
-}
+const MODE_TONE: Record<string, 'done' | 'waiting' | 'plain'> = {
+  OPEN: 'done',
+  POST_ONLY: 'waiting',
+  LIMIT_ONLY: 'waiting',
+  REDUCE_ONLY: 'waiting',
+  CANCEL_ONLY: 'plain',
+  HALTED: 'plain',
+  DELISTING: 'plain',
+  PRELAUNCH: 'plain',
+  REFUSED: 'plain',
+};
 
 export function StatusRoom({ at }: { at?: StatusPart } = {}) {
   const copy = statusCopy.useCopy();
@@ -48,117 +57,159 @@ export function StatusRoom({ at }: { at?: StatusPart } = {}) {
     [env],
   );
   const maintenance = useSource(maintenanceSource);
+  const pageSource = useMemo(
+    () => env.poller.source<StatusPage>('public-status-page', statusPageFetcher(env.api), { intervalMs: 30_000 }),
+    [env],
+  );
+  const page = useSource(pageSource);
+  const postmortemSource = useMemo(
+    () =>
+      env.poller.source<PublishedPostmortem[]>('public-status-postmortems', statusPostmortemsFetcher(env.api), {
+        intervalMs: 60_000,
+      }),
+    [env],
+  );
+  const postmortems = useSource(postmortemSource);
+  const ready = page.status === 'ready' ? page.data : null;
   return (
-    <div data-room="status">
-      <ReadingTemplate
-        title={copy.t('title')}
-        description={copy.t('lead')}
-        state={{ kind: 'ready' }}
-        body={
-          <div className="lt-stack">
-            {at ? <StatusLinkPart at={at} headingRef={part} /> : null}
-            <StatusComponents />
-            <MarketModes load={load} />
-            <Maintenance maintenance={maintenance} />
+    <AppScope label={copy.t('title')}>
+      <div data-room="status">
+        <ToolsPage label={copy.t('title')}>
+          <div className="app-c12 app-pagehead">
+            <h1 className="app-title">{copy.t('title')}</h1>
+            <span className="app-label app-t2">{copy.t('lead')}</span>
           </div>
-        }
-      />
-    </div>
+          {at ? <StatusLinkPart at={at} headingRef={part} /> : null}
+          <StatusHero load={page} maintenance={maintenance} />
+          <Column span={8}>
+            <StatusComponents load={page} />
+            <MarketModes load={load} />
+          </Column>
+          <Column span={4}>
+            {ready ? <StatusSubscribe components={ready.components} /> : null}
+            <Maintenance maintenance={maintenance} />
+            {ready ? <StatusIncidents page={ready} postmortems={postmortems} /> : null}
+            {ready ? <StatusBadgeShare components={ready.components} /> : null}
+          </Column>
+        </ToolsPage>
+      </div>
+    </AppScope>
   );
 }
 
 function MarketModes({ load }: { load: Loadable<MarketMode[]> }) {
   const copy = statusCopy.useCopy();
+  const at = load.status === 'ready' && load.data.length > 0 ? modesAsOf(load.data) : null;
   return (
-    <section className="lt-stack" aria-labelledby="status-modes">
-      <h2 id="status-modes">{copy.t('modesTitle')}</h2>
-      {load.status === 'loading' ? <p role="status">{copy.t('loading')}</p> : null}
-      {load.status === 'empty' ? <p role="status">{copy.t('none')}</p> : null}
-      {load.status === 'refused' ? <p role="alert">{refusalCopy(load.code).title || copy.t('refused')}</p> : null}
+    <Panel title={copy.t('modesTitle')} headingId="status-modes">
+      {load.status === 'loading' ? <Skel rows={3} label={copy.t('loading')} /> : null}
+      {load.status === 'empty' || (load.status === 'ready' && load.data.length === 0) ? <Note name={copy.t('none')} /> : null}
+      {load.status === 'refused' ? <Fail name={refusalCopy(load.code).title || copy.t('refused')} /> : null}
       {load.status === 'error' ? (
-        <p role="alert">
-          {copy.t('failed')}{' '}
-          <Button tone="quiet" onClick={load.retry}>
-            {copy.t('retry')}
-          </Button>
-        </p>
+        <Fail
+          icon="refresh"
+          name={copy.t('failed')}
+          action={
+            <Key variant="grey" onClick={load.retry}>
+              {copy.t('retry')}
+            </Key>
+          }
+        />
       ) : null}
-      {load.status === 'ready' && load.data.length === 0 ? <p role="status">{copy.t('none')}</p> : null}
-      {load.status === 'ready' && load.data.length > 0 ? <ModesAsOf at={modesAsOf(load.data)} /> : null}
       {load.status === 'ready' && load.data.length > 0 ? (
-        <table className="lt-table" data-testid="status-modes">
-          <thead>
-            <tr>
-              <th>{copy.t('colMarket')}</th>
-              <th>{copy.t('colMode')}</th>
-              <th>{copy.t('colEffect')}</th>
-            </tr>
-          </thead>
-          <tbody>
-            {load.data.map((row) => {
-              const mode = knownMode(row.state);
-              return (
-                <tr key={row.symbol} data-testid={`status-mode-${row.symbol}`} data-state={row.state ?? 'none'}>
-                  <td data-label={copy.t('colMarket')}>{row.symbol}</td>
-                  <td data-label={copy.t('colMode')}>{mode ? copy.t(mode) : row.state === null ? copy.t('notReported') : row.state}</td>
-                  <td data-label={copy.t('colEffect')}>
-                    {mode ? copy.t(`${mode}_effect` as CopyKey) : row.state === null ? copy.t('notReportedEffect') : copy.t('undescribed')}
-                    {row.maintenance ? (
-                      <span className="lt-hint" data-testid={`status-maintenance-${row.symbol}`}>
-                        {' '}
-                        {copy.t('marketMaintenance')}{' '}
-                        {row.maintenance.startsAt !== null
-                          ? whenUtc(new Date(row.maintenance.startsAt).toISOString())
-                          : copy.t('windowNotSet')}{' '}
-                        {copy.t('windowTo')}{' '}
-                        {row.maintenance.endsAt !== null ? whenUtc(new Date(row.maintenance.endsAt).toISOString()) : copy.t('endNotSet')}
-                      </span>
-                    ) : null}
-                  </td>
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
+        <>
+          <p className="app-pline" data-testid="status-modes-asof">
+            {at ? `${copy.t('modesAsOf')} ${whenUtc(at)}` : copy.t('modesAsOfNone')}
+          </p>
+          <div data-testid="status-modes">
+            <Rows label={copy.t('modesTitle')}>
+              {load.data.map((row) => {
+                const mode = knownMode(row.state);
+                return (
+                  <li key={row.symbol} data-testid={`status-mode-${row.symbol}`} data-state={row.state ?? 'none'}>
+                    <Row
+                      lead={<Icon name="trade" small />}
+                      name={row.symbol}
+                      sub={
+                        <>
+                          {mode
+                            ? copy.t(`${mode}_effect` as CopyKey)
+                            : row.state === null
+                              ? copy.t('notReportedEffect')
+                              : copy.t('undescribed')}
+                          {row.maintenance ? (
+                            <span data-testid={`status-maintenance-${row.symbol}`}>
+                              {' '}
+                              {copy.t('marketMaintenance')}{' '}
+                              {row.maintenance.startsAt !== null
+                                ? whenUtc(new Date(row.maintenance.startsAt).toISOString())
+                                : copy.t('windowNotSet')}{' '}
+                              {copy.t('windowTo')}{' '}
+                              {row.maintenance.endsAt !== null
+                                ? whenUtc(new Date(row.maintenance.endsAt).toISOString())
+                                : copy.t('endNotSet')}
+                            </span>
+                          ) : null}
+                        </>
+                      }
+                      trailing={
+                        <StatusWord tone={mode ? (MODE_TONE[mode] ?? 'plain') : 'plain'}>
+                          {mode ? copy.t(mode) : row.state === null ? copy.t('notReported') : row.state}
+                        </StatusWord>
+                      }
+                    />
+                  </li>
+                );
+              })}
+            </Rows>
+          </div>
+        </>
       ) : null}
-    </section>
+    </Panel>
   );
 }
 
 function Maintenance({ maintenance }: { maintenance: Loadable<MaintenanceWindow[]> }) {
   const copy = statusCopy.useCopy();
   return (
-    <section className="lt-stack" aria-labelledby="status-maintenance">
-      <h2 id="status-maintenance">{copy.t('maintenanceTitle')}</h2>
-      {maintenance.status === 'loading' ? <p role="status">{copy.t('maintenanceLoading')}</p> : null}
-      {maintenance.status === 'refused' ? <p role="alert">{refusalCopy(maintenance.code).title || copy.t('refused')}</p> : null}
+    <Panel title={copy.t('maintenanceTitle')} headingId="status-maintenance">
+      {maintenance.status === 'loading' ? <Skel rows={1} label={copy.t('maintenanceLoading')} /> : null}
+      {maintenance.status === 'refused' ? <Fail name={refusalCopy(maintenance.code).title || copy.t('refused')} /> : null}
       {maintenance.status === 'error' ? (
-        <p role="alert">
-          {copy.t('maintenanceFailed')}{' '}
-          <Button tone="quiet" onClick={maintenance.retry}>
-            {copy.t('retry')}
-          </Button>
-        </p>
+        <Fail
+          icon="refresh"
+          name={copy.t('maintenanceFailed')}
+          action={
+            <Key variant="grey" onClick={maintenance.retry}>
+              {copy.t('retry')}
+            </Key>
+          }
+        />
       ) : null}
       {maintenance.status === 'empty' || (maintenance.status === 'ready' && maintenance.data.length === 0) ? (
-        <p role="status">{copy.t('maintenanceNone')}</p>
+        <Note name={copy.t('maintenanceNone')} />
       ) : null}
       {maintenance.status === 'ready' && maintenance.data.length > 0 ? (
-        <ul>
+        <Rows label={copy.t('maintenanceTitle')}>
           {maintenance.data.map((window) => (
             <li key={window.id}>
-              <strong>{window.title}</strong>{' '}
-              <span className="lt-hint">
-                {window.startsAt ? whenUtc(window.startsAt) : copy.t('windowNotSet')} {copy.t('windowTo')}{' '}
-                {window.endsAt ? whenUtc(window.endsAt) : copy.t('endNotSet')}
-              </span>
+              <Row
+                lead={<Icon name="calendar" small />}
+                name={window.title}
+                sub={
+                  <>
+                    {window.startsAt ? whenUtc(window.startsAt) : copy.t('windowNotSet')} {copy.t('windowTo')}{' '}
+                    {window.endsAt ? whenUtc(window.endsAt) : copy.t('endNotSet')}
+                  </>
+                }
+              />
             </li>
           ))}
-        </ul>
+        </Rows>
       ) : null}
-      <a className="lt-link" href="/notice">
-        {copy.t('noticesLink')} <span className="lt-arrow lt-arrow-go" aria-hidden="true" />
-      </a>
-    </section>
+      <PFoot>
+        <PanelLink href="/notice">{copy.t('noticesLink')}</PanelLink>
+      </PFoot>
+    </Panel>
   );
 }
