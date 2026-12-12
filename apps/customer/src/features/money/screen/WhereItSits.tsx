@@ -128,7 +128,6 @@ function PricesRefused() {
   );
 }
 
-/** The page's head: Money, the lede, and the link to the supported assets list. */
 function Head({ t }: { t: T }) {
   return <PageHead title={t('Title')} words={t('Page words')} aside={<MoneyLinks t={t} />} />;
 }
@@ -142,7 +141,6 @@ function MoneyLinks({ t }: { t: T }) {
   );
 }
 
-/** Money's keys: Deposit and Withdraw on a phone; Deposit, Withdraw, Send and Pay yourself on a laptop. Each opens Move money at its tab. */
 function MoveKeys({ t, onMove, pay }: { t: T; onMove: (tab: MoveStart) => void; pay: boolean }) {
   const actions = [
     { id: 'deposit' as const, label: t('Move deposit'), icon: 'deposit' as const, onPress: () => onMove('deposit') },
@@ -173,7 +171,6 @@ function MoveKeys({ t, onMove, pay }: { t: T; onMove: (tab: MoveStart) => void; 
 
 const SPLIT_NAME = { wallet: 'Split wallet', venue: 'Split venue', partner: 'Split partner' } as const;
 
-/** Where the total sits: each part's share of the priced total, from the same valuation as the total. */
 function TotalSplit({ standing, hidden, t }: { standing: Standing; hidden: boolean; t: T }) {
   const total = standing.totalUsd === null ? 0n : parseAmount(standing.totalUsd);
   if (total <= 0n) return null;
@@ -407,7 +404,6 @@ function Read({
   );
 }
 
-/** The wallet as the metal card: what the chain reports it holds, valued when a price is published, never a figure of ours. */
 function WalletCard({
   owner,
   read,
@@ -759,7 +755,6 @@ function SourceTable({ headers, children, label }: { headers: readonly Head[]; c
   );
 }
 
-/** One source's panel: its title, its marks and total beside it, and the line saying where its figures come from. */
 function SourcePanel({
   chip,
   title,

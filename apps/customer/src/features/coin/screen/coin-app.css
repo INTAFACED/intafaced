@@ -147,7 +147,7 @@
 }
 .coin-stats dd a {
   text-decoration: underline;
-  text-underline-offset: 3px;
+  text-underline-offset: 0.2em;
 }
 .coin-contract {
   font-family: var(--app-font-mono);
