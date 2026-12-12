@@ -1498,6 +1498,8 @@ test("real-app-journeys.yml's one-run-per-head step: off a pull request, or when
   assert.match(t, /\nrun-name: \$\{\{ github\.event_name == 'workflow_dispatch' && format\('Real-app journeys by hand, \{0\}'/);
 });
 
+// Catches: a re-run attempt re-picking a moved pull request (or reading a forged or foreign marked line), so it runs only the CANARY
+// while a later run left its 202 files to it and the seal finds them nowhere; only the workflow's bash steps run together show it.
 test('PR #15223, run 48900467494: a re-run attempt runs the 202 files its first attempt kept, never a new pick of the moved pull request', () => {
   const t = readFileSync(join(ROOT, '.github/workflows/real-app-journeys.yml'), 'utf8');
   const stepScript = (id) => {

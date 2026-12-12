@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { runJobsSync } from './run-jobs.mjs';
+import { runJobs, runJobsSync } from './run-jobs.mjs';
 import { execFileSync } from 'node:child_process';
 import { githubFetch, githubToken } from './github-fetch.mjs';
 import { existsSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs';
@@ -1054,7 +1054,7 @@ async function keptMain() {
     return res;
   };
   for (let k = 1; k < attempt; k++) {
-    const jobs = (await (await get(`repos/${repo}/actions/runs/${runId}/attempts/${k}/jobs?per_page=100`)).json())?.jobs ?? [];
+    const jobs = (await runJobs(`repos/${repo}/actions/runs/${runId}/attempts/${k}/jobs`, async (p) => (await get(p)).json())) ?? [];
     const job = jobs.find((j) => j?.name === TOUCH_JOB && j?.conclusion === 'success');
     if (!job) continue;
     const pick = rerunPick(await (await get(`repos/${repo}/actions/jobs/${Number(job.id)}/logs`)).text(), { runId, sha, pr, journeyFiles });
