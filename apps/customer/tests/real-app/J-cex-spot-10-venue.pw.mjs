@@ -550,6 +550,8 @@ test(`${J} #2 opens the public fee page: the venue's schedule and our builder fe
         ? 'Arrival time not published by the venue'
         : `Arrives in about ${Math.max(1, Math.ceil(terms.arrivalSeconds / 60))} min`,
     );
+    // The step's picture: the page again, the venue's schedule beside the network fee's own line.
+    await closeSheet(page);
   } finally {
     if (prevSwitches.ratesByTier) await testVenue('/test/switches', { ratesByTier: true });
   }
@@ -1147,4 +1149,6 @@ test(`${J} #11 reads the fee and volume API: the same rates and volume as the sc
   await expectSpotRates(page, fees.spot);
   const details = await tierDetails(page);
   await expect(details.locator('[data-cell="updated"] time')).toHaveAttribute('datetime', fees.tierUpdatedAt);
+  // The step's picture: the page again, the same tier, volume and rates the API answered.
+  await closeSheet(page);
 });
