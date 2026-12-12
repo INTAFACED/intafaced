@@ -8,6 +8,9 @@ import { CANARY } from './journey-touch.mjs';
 import {
   currentReportArtifact,
   earlierReportArtifacts,
+  KEEP_REPORT_STEP,
+  keptReport,
+  REPORT_JOB,
   flakyWay,
   fileSteps,
   fullVerdict,
@@ -3072,7 +3075,14 @@ test("earlierReportArtifacts: each earlier attempt's newest report from its own 
     art(4, '2026-11-22T15:10:00Z'),
     { ...art(5, '2026-11-22T13:50:00Z'), name: 'real-app-journeys-pick' },
   ];
-  assert.deepEqual(earlierReportArtifacts(r, arts, starts), [{ attempt: 1, artifact: arts[1] }], 'attempt 2 made no report');
+  assert.deepEqual(
+    earlierReportArtifacts(r, arts, starts),
+    [
+      { attempt: 1, artifact: arts[1] },
+      { attempt: 2, missing: true, from: '2026-11-22T14:00:00.000Z' },
+    ],
+    "attempt 2's window holds no report: whether it kept one is asked of its jobs",
+  );
   assert.deepEqual(earlierReportArtifacts({ ...r, run_attempt: 1 }, arts, starts), []);
   assert.deepEqual(earlierReportArtifacts(r, arts, new Map([[2, '2026-11-22T14:00:00Z']]))[0], {
     attempt: 1,
@@ -3082,6 +3092,45 @@ test("earlierReportArtifacts: each earlier attempt's newest report from its own 
   const liveArts = [art(14759445439, '2026-11-22T14:44:00Z'), art(14758953776, '2026-11-22T14:52:02Z')];
   assert.deepEqual(earlierReportArtifacts(live, liveArts, new Map([[1, '2026-11-22T14:27:38Z']])), [{ attempt: 1, artifact: liveArts[0] }]);
   assert.equal(currentReportArtifact(live, liveArts).id, 14758953776);
+});
+
+test("keptReport (#15263): run 48900467494's attempts 1 and 2 kept a report a later attempt left unlisted, so the seal can't read them as clean", () => {
+  const art = (id, name, at) => ({ id, name, created_at: at, expired: false });
+  const run = { id: 48900467494, run_attempt: 3, run_started_at: '2026-12-12T00:39:50Z' };
+  const starts = new Map([
+    [1, '2026-12-11T23:45:22Z'],
+    [2, '2026-12-12T00:26:17Z'],
+  ]);
+  const left = [
+    art(16588680282, 'real-app-journeys', '2026-12-12T00:52:52Z'),
+    art(16586443609, 'real-app-journeys-pick', '2026-12-12T00:40:40Z'),
+  ];
+  const missing = earlierReportArtifacts(run, left, starts);
+  assert.deepEqual(
+    missing.map((e) => e.missing && e.attempt),
+    [1, 2],
+  );
+  const keep = (conclusion) => [
+    { name: 'Verdict against the list of steps not built yet', conclusion: 'failure' },
+    { name: KEEP_REPORT_STEP, conclusion },
+  ];
+  const report = (started_at, conclusion = 'failure', steps = keep('success')) => ({ name: REPORT_JOB, started_at, conclusion, steps });
+  const shard = { name: 'Journeys (shard 2 of 27)', started_at: '2026-12-11T23:48:37Z', conclusion: 'success' };
+  assert.equal(keptReport([shard, report('2026-12-12T00:18:57Z')], missing[0].from), true, 'attempt 1 kept its report');
+  assert.equal(
+    keptReport([shard, report('2026-12-12T00:26:22Z')], missing[1].from),
+    true,
+    'attempt 2 re-ran only the report job and kept it',
+  );
+  assert.equal(
+    keptReport([shard, report('2026-12-12T00:18:57Z')], missing[1].from),
+    false,
+    "a report job carried over from attempt 1 is attempt 1's",
+  );
+  assert.equal(keptReport([shard, report(null, 'skipped')], missing[0].from), false, 'no report job ran');
+  assert.equal(keptReport([report('2026-12-12T00:18:57Z', 'cancelled', keep('skipped'))], missing[0].from), false, 'it kept none');
+  assert.equal(keptReport([report('2026-12-12T00:18:57Z', 'failure', [])], missing[0].from), true, 'a renamed keep step fails closed');
+  assert.equal(keptReport(null, missing[0].from), null, 'unread jobs');
 });
 
 test('flakyWay names the step as open-flaky.mjs reads it, the head, and the failing run', () => {
@@ -4162,6 +4211,42 @@ test('earlierReports: an earlier attempt whose artifact holds no report.json rep
     const [broken] = await makeIo(REPO, 'x').earlierReports(run);
     assert.equal(broken?.attempt, 1);
     assert.ok(broken?.error, 'a zip that cannot be read still fails closed');
+  } finally {
+    globalThis.fetch = real;
+  }
+});
+
+test('earlierReports (#15263): an earlier attempt that kept a report no artifact holds any more fails closed; one that kept none reported nothing', async () => {
+  const { makeIo } = await import('./journey-seal.mjs');
+  const run = { id: 48900467494, run_attempt: 3, run_started_at: '2026-12-12T00:39:50Z' };
+  const starts = { 1: '2026-12-11T23:45:22Z', 2: '2026-12-12T00:26:17Z' };
+  const left = { id: 16588680282, name: 'real-app-journeys', created_at: '2026-12-12T00:52:52Z', expired: false };
+  const reportJob = (started_at, keep) => ({
+    name: 'Real-app journeys',
+    started_at,
+    conclusion: 'failure',
+    steps: [{ name: 'Keep the report', conclusion: keep }],
+  });
+  const jobsOf = { 1: [reportJob('2026-12-12T00:18:57Z', 'success')], 2: [reportJob('2026-12-12T00:26:22Z', 'success')] };
+  const real = globalThis.fetch;
+  const answer = (jobs) => async (url) => {
+    const u = String(url);
+    const k = u.match(/\/attempts\/(\d+)(\/jobs)?/);
+    if (k && !k[2]) return Response.json({ run_started_at: starts[k[1]] });
+    if (k) return Response.json({ total_count: jobs[k[1]].length, jobs: jobs[k[1]] });
+    if (u.includes('/artifacts?')) return Response.json({ total_count: 1, artifacts: [left] });
+    return new Response('{"message":"Not Found"}', { status: 404 });
+  };
+  try {
+    globalThis.fetch = answer(jobsOf);
+    const got = await makeIo(REPO, 'x').earlierReports(run);
+    assert.deepEqual(
+      got.map((e) => e.attempt),
+      [1, 2],
+    );
+    for (const e of got) assert.match(e.error, /kept a report, but no real-app-journeys artifact of it is left/);
+    globalThis.fetch = answer({ 1: [reportJob('2026-12-12T00:18:57Z', 'skipped')], 2: [] });
+    assert.deepEqual(await makeIo(REPO, 'x').earlierReports(run), [], 'neither attempt kept a report');
   } finally {
     globalThis.fetch = real;
   }
