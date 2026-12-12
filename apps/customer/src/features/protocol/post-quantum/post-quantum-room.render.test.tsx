@@ -62,6 +62,8 @@ vi.mock('./post-quantum-api', () => ({
 
 import { PostQuantumRoom } from './PostQuantumRoom';
 
+const browser = (): { setURL: (url: string) => void } => Reflect.get(window, 'happyDOM');
+
 let host: HTMLDivElement;
 let root: Root;
 beforeEach(() => {
@@ -124,9 +126,9 @@ describe('Post-quantum account (/uc/safe/post-quantum)', () => {
     expect(words('[data-pq-withdraw] .app-fail button')).toBe('Try again');
 
     const served = window.location.href;
-    (window as unknown as { happyDOM: { setURL: (url: string) => void } }).happyDOM.setURL('http://127.0.0.1:47300/uc/safe/post-quantum');
+    browser().setURL('http://127.0.0.1:47300/uc/safe/post-quantum');
     const fromIp = await open('off').catch(() => null);
-    (window as unknown as { happyDOM: { setURL: (url: string) => void } }).happyDOM.setURL(served);
+    browser().setURL(served);
     expect(fromIp?.panels[0], 'the off page opens on an app served from an IP address').toBe('Post-quantum account');
     expect(host.textContent).toContain('Opens our signing page, sign.127.0.0.1:47300');
 
