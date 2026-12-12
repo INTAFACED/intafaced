@@ -50,7 +50,7 @@ const BY_COPY_CODE: Partial<Record<string, CopySkipReason>> = {
   'trade.copy_not_lead_order': 'not_lead_order',
 };
 
-const BY_ACCOUNT_CODE: Record<AgentAccountCode | UserVenueDoorCode, CopySkipReason> = {
+const BY_ACCOUNT_CODE_TABLE: Record<AgentAccountCode | UserVenueDoorCode, CopySkipReason> = {
   'agents.order_size_cap_exceeded': 'max_copy_total',
   'agents.order_cap_exceeded': 'max_copy_total',
   'agents.account_cap_exceeded': 'max_copy_total',
@@ -212,6 +212,8 @@ const BY_ACCOUNT_CODE: Record<AgentAccountCode | UserVenueDoorCode, CopySkipReas
   'trade.kyc_gates_unavailable': 'refused',
 };
 
+const BY_ACCOUNT_CODE: ReadonlyMap<string, CopySkipReason> = new Map(Object.entries(BY_ACCOUNT_CODE_TABLE));
+
 const BY_LEDGER_CODE: Partial<Record<string, CopySkipReason>> = {
   'ledger.insufficient_funds': 'insufficient_funds',
 };
@@ -225,7 +227,7 @@ export function copySkipReasonFor(err: unknown): CopySkipReason {
   if (err instanceof AgentVenueRefusal || err instanceof VenueRefusalError) {
     return err.refusal.code === 'insufficient_balance' ? 'insufficient_funds' : 'refused';
   }
-  if (err instanceof AgentAccountError || err instanceof UserVenueDoorError) return BY_ACCOUNT_CODE[err.code];
+  if (err instanceof AgentAccountError || err instanceof UserVenueDoorError) return BY_ACCOUNT_CODE.get(err.code) ?? 'refused';
   return 'refused';
 }
 
