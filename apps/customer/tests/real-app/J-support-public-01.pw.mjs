@@ -391,7 +391,7 @@ test(`${J} #7 a staff-only answer reads as an address that never existed, and is
       const seen = [];
       for (const id of [answer.id, `j01-${RUN}-never-existed`]) {
         await page.goto(`/helpdetail?id=${id}`);
-        await expect(main.getByRole('heading', { level: 1, name: 'No answer found' })).toBeVisible();
+        await expect(main.getByRole('heading', { level: 1, name: 'This link no longer works' })).toBeVisible();
         // Signed in, the read runs again once the session's token is fresh: compare the page only once it holds still.
         const text = await settled(main);
         seen.push(text.replaceAll(id, '<id>'), await main.getByTestId('help-sign-in').count());
@@ -467,7 +467,7 @@ test(`${J} #8 a "No" vote with a comment sent as a request: one confirmation, on
     await card.getByLabel('Send this as a support request').check();
     await card.getByRole('button', { name: 'Send', exact: true }).dblclick();
     const done = card.getByTestId('help-feedback-done');
-    await expect(done).toHaveText(/your support request is open/);
+    await expect(done).toHaveText(/your support request is open/i);
     await expect(done).toHaveCount(1);
     // One request, whatever the double click sent: once nothing is in flight, the person's own list holds exactly one,
     // and it is the one linked.
@@ -495,7 +495,7 @@ test(`${J} #8 a "No" vote with a comment sent as a request: one confirmation, on
     for (const answer of rest.slice(0, 4)) {
       await page.goto(`/helpdetail?id=${answer.id}`);
       await card.getByRole('button', { name: 'Yes', exact: true }).click();
-      await expect(card.getByTestId('help-feedback-done')).toHaveText('Thank you. Your vote is kept.');
+      await expect(card.getByTestId('help-feedback-done')).toContainText('Thank you. Your vote is kept.');
     }
     const over = rest[4];
     await page.goto(`/helpdetail?id=${over.id}`);

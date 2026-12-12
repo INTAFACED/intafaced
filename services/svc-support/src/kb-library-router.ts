@@ -21,6 +21,7 @@ import { namesVendor } from './kb-catalog.js';
 import { assertListKbLimit, kbViewerOf, requireSupportOps, type SupportService } from './support-service.js';
 import { SUPPORT_KB_POPULAR } from '@intafaced/contracts/support-customer-procedures';
 import { SUPPORT_KB_SECTION } from '@intafaced/contracts/support-kb-section-procedures';
+import { SUPPORT_KB_NEEDS_SIGN_IN, SUPPORT_KB_TOPIC } from '@intafaced/contracts/support-kb-browse-procedures';
 
 type Gate = (principal: Pick<Principal, 'scopes'> | null | undefined) => Promise<void>;
 
@@ -68,7 +69,7 @@ function mostUsedThenOneATopic({
 
 export function kbLibraryProcedures(
   book: KbLibraryBook,
-  support: Pick<SupportService, 'listKbVisible' | 'listKbUse' | 'publishKbText'>,
+  support: Pick<SupportService, 'listKbVisible' | 'listKbUse' | 'publishKbText' | 'kbNeedsSignIn'>,
   helpCentreOpen: Gate,
   mapError: (err: unknown) => never,
 ) {
@@ -145,6 +146,40 @@ export function kbLibraryProcedures(
           0,
           input.limit,
         );
+      },
+      supportRefusal,
+    ),
+
+    kbTopic: mountRecord(
+      SUPPORT_KB_TOPIC,
+      async ({ ctx, input }) => {
+        await helpCentreOpen(ctx.principal);
+        const [categories, sections, visible] = await Promise.all([
+          book.categories(),
+          book.sections(),
+          support.listKbVisible(kbViewerOf(ctx.principal)),
+        ]);
+        const open = sections.filter((section) => !section.retired);
+        const filedIn = open.find((section) => section.id === visible.find((article) => article.id === input.id)?.sectionId);
+        const topic = categories.find((category) => category.id === filedIn?.categoryId && !category.retired);
+        if (!topic) return null;
+        const articles = open
+          .filter((section) => section.categoryId === topic.id)
+          .flatMap((section) => visible.filter((article) => article.sectionId === section.id).sort(byTitle));
+        return {
+          topic: { id: topic.id, name: topic.name },
+          count: articles.length,
+          articles: articles.filter((article) => article.id !== input.id).slice(0, input.limit),
+        };
+      },
+      supportRefusal,
+    ),
+
+    kbNeedsSignIn: mountRecord(
+      SUPPORT_KB_NEEDS_SIGN_IN,
+      async ({ ctx, input }) => {
+        await helpCentreOpen(ctx.principal);
+        return { signIn: await support.kbNeedsSignIn(input.id, kbViewerOf(ctx.principal)) };
       },
       supportRefusal,
     ),

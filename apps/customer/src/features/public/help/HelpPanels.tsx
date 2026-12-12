@@ -288,10 +288,6 @@ export function TalkToAPerson({
   );
 }
 
-export function AskAPerson() {
-  return <TalkToAPerson status={useServiceStatus()} />;
-}
-
 export function OfficialCheck() {
   const { t } = copy.useCopy();
   const { api } = useSession();

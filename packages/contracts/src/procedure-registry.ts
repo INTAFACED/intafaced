@@ -2645,6 +2645,8 @@ import { SUPPORT_GUEST_THREAD } from './support-guest-thread-procedures.js';
 
 import { SUPPORT_GUEST_VERIFY } from './support-guest-verify-procedures.js';
 
+import { SUPPORT_KB_TOPIC, SUPPORT_KB_NEEDS_SIGN_IN } from './support-kb-browse-procedures.js';
+
 import { SUPPORT_KB_SECTION } from './support-kb-section-procedures.js';
 
 import { SUPPORT_LIST_QUEUE, SUPPORT_LIST_ALL } from './support-list-queue-procedures.js';
@@ -5665,6 +5667,8 @@ const part_support_guest_thread_procedures: readonly ProcedureRecord[] = [SUPPOR
 
 const part_support_guest_verify_procedures: readonly ProcedureRecord[] = [SUPPORT_GUEST_VERIFY];
 
+const part_support_kb_browse_procedures: readonly ProcedureRecord[] = [SUPPORT_KB_TOPIC, SUPPORT_KB_NEEDS_SIGN_IN];
+
 const part_support_kb_section_procedures: readonly ProcedureRecord[] = [SUPPORT_KB_SECTION];
 
 const part_support_list_queue_procedures: readonly ProcedureRecord[] = [SUPPORT_LIST_QUEUE, SUPPORT_LIST_ALL];
@@ -6300,6 +6304,7 @@ export const CONTRACT_PROCEDURES: readonly ProcedureRecord[] = [
   ...part_support_guest_reply_procedures,
   ...part_support_guest_thread_procedures,
   ...part_support_guest_verify_procedures,
+  ...part_support_kb_browse_procedures,
   ...part_support_kb_section_procedures,
   ...part_support_list_queue_procedures,
   ...part_support_official_channels_procedures,

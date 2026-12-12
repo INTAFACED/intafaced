@@ -109,6 +109,8 @@ const READS_NO_REQUEST = [
   'kbAnswer',
   'kbLibrary',
   'kbSection',
+  'kbTopic',
+  'kbNeedsSignIn',
   'deskPolicy',
   'kbPolicy',
   'categories',

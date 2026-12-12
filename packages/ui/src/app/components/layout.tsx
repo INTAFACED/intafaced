@@ -1,6 +1,8 @@
 import { createContext, useContext, useLayoutEffect, type ReactNode } from 'react';
 
-export const PhoneTitle = createContext<((title: ReactNode) => void) | null>(null);
+type Back = { href: string; label: string };
+export type PhoneBar = { title: ReactNode; back?: Back };
+export const PhoneTitle = createContext<((bar: PhoneBar | undefined) => void) | null>(null);
 
 export type Span = 3 | 4 | 5 | 6 | 7 | 8 | 12;
 const only = (on: 'phone' | 'laptop' | undefined) => (on === 'phone' ? ' app-only-p' : on === 'laptop' ? ' app-only-l' : '');
@@ -28,18 +30,21 @@ export function Col({
   return <div className={cls}>{children}</div>;
 }
 
-export function usePhoneTitle(title: ReactNode): void {
+export function PhoneHead({ title, back }: { title: ReactNode; back?: Back }) {
   const toBar = useContext(PhoneTitle);
+  const href = back?.href;
+  const label = back?.label;
   useLayoutEffect(() => {
-    toBar?.(title);
+    toBar?.({ title, ...(href !== undefined && label !== undefined ? { back: { href, label } } : {}) });
     return () => toBar?.(undefined);
-  }, [toBar, title]);
+  }, [toBar, title, href, label]);
+  return null;
 }
 
 export function PageHead({ title, words, aside, lede }: { title: ReactNode; words?: ReactNode; aside?: ReactNode; lede?: ReactNode }) {
-  usePhoneTitle(title);
   return (
     <>
+      <PhoneHead title={title} />
       <div className="app-c12 app-pagehead app-only-l">
         <h1 className="app-title">{title}</h1>
         {words !== undefined && <span className="app-label app-t2">{words}</span>}

@@ -2152,6 +2152,11 @@ export class SupportService implements SupportContract {
     return this.store.listKbFeedbackSummary(limit);
   }
 
+  async kbNeedsSignIn(id: string, viewer: SupportKbViewer): Promise<boolean> {
+    const article = await this.store.getPublishedKb(id);
+    return article?.audience === 'signed_in' && !kbAudienceVisibleTo(article.audience, viewer);
+  }
+
   async kbSearchMisses(input: { limit?: number } = {}): Promise<KbSearchMiss[]> {
     const limit = assertListKbLimit(input.limit);
     return this.store.listSearchMisses(limit);

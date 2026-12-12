@@ -608,6 +608,7 @@ function kbFromPg(row: PgKb): SupportKbArticle {
     version: revision,
     revision,
     published: row.published,
+    updatedAt: row.updated_at.toISOString(),
     ...topicOn(row),
     ...(row.audience ? { audience: row.audience } : {}),
     ...textOn(row),

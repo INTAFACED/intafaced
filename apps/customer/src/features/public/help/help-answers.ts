@@ -8,10 +8,9 @@ import { useSession } from '../../session';
 import { HIDDEN_FEATURE_ARTICLES } from '../../more';
 import { useTradingAddress, useVenueApi } from '../../trade';
 import { helpWindow, type HelpArticle } from '../help-guards';
-import { kbArticleText } from '../kb-text';
+import { kbArticleText, kbMinutes } from '../kb-text';
 
 const ANSWERS_MAX = 500;
-const WORDS_A_MINUTE = 200;
 
 export type Topic = { id: string; name: string; sections: readonly { id: string; name: string }[] };
 export type Answer = { article: HelpArticle; title: string | null; language: string | undefined; minutes: number; topic: Topic | null };
@@ -34,12 +33,11 @@ export const sectionLine = (topic: Topic): string =>
 
 export function answerOf(article: HelpArticle, topics: readonly Topic[]): Answer {
   const text = kbArticleText(article);
-  const words = (text.body ?? '').split(/\s+/).filter(Boolean).length;
   return {
     article,
     title: text.title ?? null,
     language: text.titleLanguage ?? undefined,
-    minutes: Math.max(1, Math.round(words / WORDS_A_MINUTE)),
+    minutes: kbMinutes(text.body ?? ''),
     topic: topics.find((topic) => topic.sections.some((section) => section.id === article.sectionId)) ?? null,
   };
 }

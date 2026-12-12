@@ -75,7 +75,7 @@ function MoneyRooms({ path }: { path: string }) {
     setContextSeen(context);
     if (original.current && !original.current.context.current()) discard();
   }
-  const restore = useResource(
+  useResource(
     (): Promise<ApiResult<null>> =>
       userId
         ? restorePendingOutcomes(userId).then(
@@ -85,7 +85,6 @@ function MoneyRooms({ path }: { path: string }) {
         : held(),
     `pending-restore:${userId}:${context.epoch}`,
   );
-  const turn = revision + (restore.resource.status === 'ready' ? 1 : 0);
   useEventListener<StorageEvent>(window, 'storage', (event) => {
     if (userId && event.key === pendingKey(userId)) setRevision((value) => value + 1);
   });
@@ -108,7 +107,8 @@ function MoneyRooms({ path }: { path: string }) {
   let content;
   if (pathname === '/uc/recharge') content = <Deposit />;
   else if (pathname === '/uc/assets') content = <SupportedAssets />;
-  else if (pathname === '/uc/withdraw/address') content = <WithdrawalAddresses key={`addresses:${turn}:${context.epoch}`} open={open} />;
+  else if (pathname === '/uc/withdraw/address')
+    content = <WithdrawalAddresses key={`addresses:${revision}:${context.epoch}`} open={open} />;
   else if (pathname === '/approveAddress') content = <ApproveAddress search={new URL(context.href).search} />;
   else if (pathname === '/uc/withdraw/allowlist')
     content = (
@@ -131,9 +131,11 @@ function MoneyRooms({ path }: { path: string }) {
       <Withdrawal key={`withdrawal:${context.epoch}`} context={{ current: sameReadContext }} search={new URL(context.href).search} />
     );
   else if (match?.[2])
-    content = <RepeatBuy key={`${pathname}:${turn}:${context.epoch}`} asset={decodeURIComponent(match[1]!)} open={open} />;
+    content = <RepeatBuy key={`${pathname}:${revision}:${context.epoch}`} asset={decodeURIComponent(match[1]!)} open={open} />;
   else
-    content = <BankRoutes key={`${pathname}:${turn}:${context.epoch}`} path={pathname} search={new URL(context.href).search} open={open} />;
+    content = (
+      <BankRoutes key={`${pathname}:${revision}:${context.epoch}`} path={pathname} search={new URL(context.href).search} open={open} />
+    );
   return (
     <>
       {pending.length > 0 && (

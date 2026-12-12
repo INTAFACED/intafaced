@@ -1,6 +1,6 @@
 import { useRef, useState, type ReactNode } from 'react';
 import { SUPPORT_KB_SEARCH_CLICK } from '@intafaced/contracts/support-customer-procedures';
-import { ChipGroup, DeadEnd, Figures, HelpSearch, Icon, Key, Panel, Row, Rows, usePhoneTitle } from '@intafaced/ui/app';
+import { ChipGroup, DeadEnd, Figures, HelpSearch, Icon, Key, Panel, PhoneHead, Row, Rows } from '@intafaced/ui/app';
 import '@intafaced/ui/app/app.css';
 import '@intafaced/ui/app/parts.css';
 import '@intafaced/ui/app/parts-shared.css';
@@ -72,9 +72,9 @@ const answerCount = (t: T, count: number) => t('answers', { count });
 
 function HelpFrame({ children, testId, busy }: { children: ReactNode; testId?: string; busy?: boolean }) {
   const { t, languageFor } = copy.useCopy();
-  usePhoneTitle(t('help'));
   return (
     <div data-room="help" data-testid="help" lang={languageFor('title')}>
+      <PhoneHead title={t('help')} />
       <div data-system="app" className="app-shell" data-testid={testId}>
         <div className="app-cols" aria-busy={busy || undefined}>
           {children}
@@ -256,7 +256,7 @@ function HelpPartPage({ at }: { at: HelpPart }) {
   );
 }
 
-export function HelpHome({ at }: { at?: HelpPart }) {
+export function HelpHome({ at }: { at?: HelpPart | undefined }) {
   return at ? <HelpPartPage at={at} /> : <HelpBrowse />;
 }
 

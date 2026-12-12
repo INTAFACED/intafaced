@@ -9,8 +9,6 @@ import { Invitation } from './Invitation';
 import { DevelopersRoutes } from '../developers';
 import { PublicHelp as Help } from './PublicHelp';
 import { HelpLibraryRoom } from './help/HelpLibraryRoom';
-import { HelpHome } from './help/HelpHome';
-import { helpSelection } from './help-guards';
 import { helpLibraryPath } from './help-library';
 import { findRoom, roomTitle } from '../../app/navigation';
 import { publicAuthContext, publicAuthHref } from './auth-context';
@@ -116,11 +114,7 @@ export function PublicRoutes({
         ) : path === '/invite' ? (
           <Invitation />
         ) : path === '/help' || path === '/helpdetail' ? (
-          path === '/help' && (helpPart(search) || helpSelection(path, search).kind === 'browse') ? (
-            <HelpHome at={helpPart(search)} />
-          ) : (
-            <Help />
-          )
+          <Help at={path === '/help' ? helpPart(search) : undefined} />
         ) : library ? (
           <HelpLibraryRoom at={library} />
         ) : path === '/findPwd' ? (
@@ -165,7 +159,7 @@ export function PublicRoutes({
           <PublicInformation path={path} />
         )}
       </Body>
-      {path !== '/help' && !library && (
+      {path !== '/help' && path !== '/helpdetail' && !library && (
         <footer className="public-footer">
           <Brand footer />
           <div>
