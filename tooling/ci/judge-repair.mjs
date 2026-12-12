@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 import { appendFileSync, realpathSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
+import { githubFetch } from './github-fetch.mjs';
 import { runJobs } from './run-jobs.mjs';
 
 export const JUDGE_FILES = [
@@ -105,8 +106,8 @@ export function judge({ sha, runs, reviewJob, factory, fail = null }) {
   };
 }
 
-async function api(path, { token, raw = false, fetchImpl = fetch } = {}) {
-  const res = await fetchImpl(`https://api.github.com/${path}`, {
+async function api(path, { token, raw = false, fetchImpl = githubFetch } = {}) {
+  const res = await fetchImpl(`/${path}`, {
     headers: {
       accept: raw ? 'application/vnd.github.raw' : 'application/vnd.github+json',
       authorization: `Bearer ${token}`,

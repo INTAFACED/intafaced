@@ -220,10 +220,10 @@ function Activate({ card, onDone, onClose }: { card: CardRecord; onDone: () => v
   const { api } = useSession();
   const [failure, setFailure] = useState<Failed | null>(null);
   const [busy, setBusy] = useState(false);
-  async function activate(stepUpApprovalId: string | null) {
+  async function activate(stepUpApprovalId: string) {
     setBusy(true);
     setFailure(null);
-    const result = await api.call(BANK_CARDS_ACTIVATE, { cardId: card.id, ...(stepUpApprovalId ? { stepUpApprovalId } : {}) });
+    const result = await api.call(BANK_CARDS_ACTIVATE, { cardId: card.id, stepUpApprovalId });
     setBusy(false);
     if (!result.ok) return setFailure(result);
     onDone();
@@ -238,7 +238,6 @@ function Activate({ card, onDone, onClose }: { card: CardRecord; onDone: () => v
           codeHint: t('activateHint'),
           codeShort: t('activateShort'),
           noFactor: t('activateNoFactor'),
-          sendWithout: t('activateWithout'),
         }}
         disabled={busy}
         onApproved={(id) => void activate(id)}

@@ -5,7 +5,7 @@ import { appendFileSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { isJourneyFile, readReport } from './journey-verdict.mjs';
-import { countCall } from './api-count.mjs';
+import { githubFetch } from './github-fetch.mjs';
 
 export const JOURNEYS_WORKFLOW = 'Real-app journeys';
 export const JOURNEYS_ARTIFACT = 'real-app-journeys';
@@ -341,13 +341,12 @@ export function breakingCommitLines(commits, url) {
   ];
 }
 
-const API = 'https://api.github.com';
 async function gh(method, path, body, { alreadyRunningOk = false } = {}) {
   if (process.env.DRY_RUN === '1' && method !== 'GET') {
     console.log(`DRY_RUN ${method} ${path}${body ? `\n${JSON.stringify(body, null, 2)}` : ''}`);
     return { status: 0, json: null };
   }
-  const res = await fetch(path.startsWith('https://') ? path : `${API}${path}`, {
+  const res = await githubFetch(path, {
     method,
     headers: {
       ...(process.env.GH_TOKEN ? { authorization: `Bearer ${process.env.GH_TOKEN}` } : {}),
@@ -357,7 +356,6 @@ async function gh(method, path, body, { alreadyRunningOk = false } = {}) {
     },
     body: body ? JSON.stringify(body) : undefined,
   });
-  countCall(res);
   const text = await res.text();
   if (alreadyRunningOk && res.status === 403 && /already running/i.test(text)) return { status: 403, json: null, alreadyRunning: true };
   if (res.status === 403 || res.status === 429) {
@@ -502,7 +500,7 @@ async function journeyReport(repo, runId, file = 'report.json') {
   const { json } = await gh('GET', `/repos/${repo}/actions/runs/${runId}/artifacts?name=${JOURNEYS_ARTIFACT}&per_page=5`);
   const artifact = (json?.artifacts ?? []).find((a) => a.name === JOURNEYS_ARTIFACT && !a.expired);
   if (!artifact) return null;
-  const res = await fetch(artifact.archive_download_url, {
+  const res = await githubFetch(artifact.archive_download_url, {
     headers: process.env.GH_TOKEN ? { authorization: `Bearer ${process.env.GH_TOKEN}` } : {},
   });
   if (res.status === 403 || res.status === 429) throw new Error(`GitHub ${res.status} on the artifact of run ${runId}: stopping`);
