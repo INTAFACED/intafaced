@@ -19,6 +19,13 @@ const rowTexts = () => Array.from(host.querySelectorAll('[role="option"]')).map(
 async function openBox() {
   if (!host.querySelector('input[name="global-search"]'))
     await act(async () => host.querySelector<HTMLButtonElement>('button.tb-search')!.click());
+  await vi.waitFor(
+    async () => {
+      await act(async () => undefined);
+      expect(host.querySelector('input[name="global-search"]')).not.toBeNull();
+    },
+    { timeout: 10_000 },
+  );
   await act(async () => input().focus());
 }
 async function type(value: string) {

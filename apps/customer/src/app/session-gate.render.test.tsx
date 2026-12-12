@@ -116,6 +116,13 @@ describe('no room renders while the stored session is still restoring (#8658)', 
   it('keeps the search typed at / open with its words when the restored session opens Home', async () => {
     await open('/');
     await act(async () => host.querySelector<HTMLButtonElement>('button.tb-search')!.click());
+    await vi.waitFor(
+      async () => {
+        await act(async () => undefined);
+        expect(host.querySelector('input[name="global-search"]')).not.toBeNull();
+      },
+      { timeout: 10_000 },
+    );
     const box = host.querySelector<HTMLInputElement>('input[name="global-search"]')!;
     await act(async () => {
       box.focus();
