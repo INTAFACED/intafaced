@@ -496,6 +496,12 @@ test('settings: the drawn screen, dark only, each choice saves to this device, n
     theme: 'dark',
   });
   expect(await body.innerText()).not.toMatch(forbidden);
+  await body.getByTestId('view-quick-sizes-row').click();
+  await page.getByRole('dialog', { name: 'Quick sizes' }).getByLabel('Quick sizes').fill('0.1, 0.5');
+  await page.getByRole('button', { name: 'Save quick sizes' }).click();
+  await expect(page.getByText('Quick sizes saved.')).toBeVisible();
+  await page.getByRole('dialog', { name: 'Quick sizes' }).getByRole('button', { name: 'Close' }).click();
+  await expect(body.getByTestId('view-quick-sizes-row')).toContainText('0.1 · 0.5');
   await shootBoth(page, 'display-loaded');
   await body.getByRole('button', { name: 'Restore defaults' }).click();
   const restored = JSON.parse(await page.evaluate((key) => localStorage.getItem(key), preferenceKey));
