@@ -19,9 +19,9 @@ export function useStepUpConfirm({
   onApproved,
 }: {
   request: () => StepUpBegin;
-  words: StepUpWords;
+  words: Pick<StepUpWords, 'codeShort'>;
   disabled: boolean;
-  onApproved: (stepUpApprovalId: string | null) => void;
+  onApproved: (stepUpApprovalId: string) => void;
 }) {
   const { api, userId } = useSession();
   const { t } = withdrawStepUpCopy.useCopy();
@@ -56,7 +56,7 @@ export function useStepUpConfirm({
     }
     void confirm({ totpCode: code }, 'code');
   }
-  return { factors: factors.resource, code, setCode, busy, problem, confirm, withCode };
+  return { factors: factors.resource, reload: factors.reload, code, setCode, busy, problem, confirm, withCode };
 }
 
 export function StepUpConfirm({
