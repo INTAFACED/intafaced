@@ -8,7 +8,7 @@
 )]
 
 use crate::card_ops_kit::{
-    CUSTOMER, CardAsk, HOLDER, Kit, Opts, authorize, authorize_with, call, capture, count,
+    CUSTOMER, CardAsk, Fail, HOLDER, Kit, Opts, authorize, authorize_with, call, capture, count,
     fund_pot, issue, kit, now, partner_set, resume, row, text, uuid,
 };
 
@@ -617,6 +617,37 @@ fn on_a_lost_report_closes_the_card_once_reverses_its_open_hold_once() {
         ),
         1
     );
+}
+
+// Catches: a lost card closed with the uncaptured part of a purchase still held, because its failed reversal was never tried again.
+#[test]
+fn a_lost_report_returns_the_remainder_a_failed_reversal_left_held() {
+    let Some(k) = kit(Opts::default()) else {
+        return;
+    };
+    k.ledger.fund(HOLDER, "USDT", "500");
+    let c = issue(&k, CardAsk::default());
+    let auth = id(&authorize(&k, &c, "lost-part", "120").ok());
+    k.ledger.fail_on("withdraw.reverse", Fail::Unknown);
+    assert_eq!(capture(&k, &c, "lost-part", "50").0, 500);
+    k.ledger.heal();
+    assert_eq!(k.ledger.held(&auth, HOLDER, "USDT"), "70");
+
+    let report = call(
+        &k,
+        HOLDER,
+        CUSTOMER,
+        "cards.replace",
+        &Json::obj([
+            ("cardId", Json::str(c.clone())),
+            ("replacementId", Json::str(uuid())),
+            ("reason", Json::str("lost")),
+        ]),
+    );
+    assert_eq!(report.0, 200, "{}", report.1.compact());
+    assert_eq!(k.ledger.held(&auth, HOLDER, "USDT"), "0");
+    assert_eq!(k.ledger.available(HOLDER, "USDT"), "450");
+    assert_eq!(k.ledger.booked(&format!("withdraw.reverse:{auth}")), 1);
 }
 
 #[test]
