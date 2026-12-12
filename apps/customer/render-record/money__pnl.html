@@ -117,81 +117,19 @@
 <div class="app-c4 app-stack app-stack--col">
 <section data-testid="money-card" class="app-panel" aria-label="Matching method">
 <header data-testid="money-card__head" class="app-panel__head">
-<h2 class="app-head">Matching method</h2>
+<h2 class="app-head">Method</h2>
 </header>
 <div class="app-methods">
-<div class="app-chips app-chips--spread app-chips--scroll" role="group" aria-label="Matching method">
-<button type="button" class="app-chip" aria-pressed="false">FIFO: oldest first</button>
-<button type="button" class="app-chip" aria-pressed="false">LIFO: newest first</button>
-<button type="button" class="app-chip" aria-pressed="false">HIFO: dearest first</button>
-<button type="button" class="app-chip" aria-pressed="false">Average: one cost per coin</button>
+<div class="app-chips app-chips--spread" role="group" aria-label="Matching method">
+<button type="button" class="app-chip" aria-pressed="false" aria-label="FIFO: oldest first">FIFO</button>
+<button type="button" class="app-chip" aria-pressed="false" aria-label="LIFO: newest first">LIFO</button>
+<button type="button" class="app-chip" aria-pressed="false" aria-label="HIFO: dearest first">HIFO</button>
+<button type="button" class="app-chip" aria-pressed="false" aria-label="Average: one cost per coin">Average</button>
 </div>
 </div>
 <p data-testid="money-note" class="app-pline">Each sale is matched against the lots you bought, one lot at a time, using the method you pick. The fee on a buy is inside the cost: you paid the full price and received the coins less the fee, so the average price includes it. Coins that arrived by deposit or transfer have no cost recorded, so a sale of them has no result.</p>
 <p data-testid="money-note" class="app-pline" data-indicator="true">Indicator, not tax advice. It is worked out from your own trades and is not a tax form.</p>
 </section>
-<section data-testid="money-card" class="app-panel" aria-label="What your money was worth">
-<header data-testid="money-card__head" class="app-panel__head">
-<h2 class="app-head">What your money was worth</h2>
-</header>
-<div class="app-pnl-row">
-<div class="app-chips" role="group" aria-label="Range">
-<button type="button" class="app-chip" aria-pressed="false">1D</button>
-<button type="button" class="app-chip" aria-pressed="false">1W</button>
-<button type="button" class="app-chip" aria-pressed="true">1M</button>
-<button type="button" class="app-chip" aria-pressed="false">1Y</button>
-<button type="button" class="app-chip" aria-pressed="false">All</button>
-</div>
-</div>
-<form class="app-pnl-row" aria-label="Pick your own dates">
-<div class="app-field">
-<label class="app-field__k" for="_r_3_">From</label>
-<input max="2026-10-21" id="_r_3_" class="app-field__in" type="date" value="">
-</div>
-<div class="app-field">
-<label class="app-field__k" for="_r_4_">To</label>
-<input max="2026-10-21" id="_r_4_" class="app-field__in" type="date" value="2026-10-21">
-</div>
-<button disabled="" type="submit" class="app-key app-key--line">Show these dates</button>
-</form>
-<div data-testid="money-state" data-kind="error" data-refusal="unreachable">
-<div class="app-fail" role="alert">
-<span class="app-fail__lead" aria-hidden="true">
-<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-<path d="M12 3.2a8.8 8.8 0 1 1 0 17.6 8.8 8.8 0 0 1 0-17.6zM12 7.5v5.5M12 16v.5">
-</path>
-</svg>
-</span>
-<span class="app-fail__main">
-<span class="app-fail__name">Couldn’t load what your money was worth over time</span>
-</span>
-<button type="button" class="app-key app-key--line">Try again</button>
-</div>
-</div>
-<p data-testid="money-note" class="app-pline">Each point is what your main account and Spaces held at that moment, valued at the last closed price. Dollar coins count as 1 USD. A moment when a coin you held had no price is missing, never zero.</p>
-</section>
-<section data-testid="money-card" class="app-panel" aria-label="Change in value">
-<header data-testid="money-card__head" class="app-panel__head">
-<h2 class="app-head">Change in value</h2>
-</header>
-<div data-testid="money-state" data-kind="error" data-refusal="unreachable">
-<div class="app-fail" role="alert">
-<span class="app-fail__lead" aria-hidden="true">
-<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-<path d="M12 3.2a8.8 8.8 0 1 1 0 17.6 8.8 8.8 0 0 1 0-17.6zM12 7.5v5.5M12 16v.5">
-</path>
-</svg>
-</span>
-<span class="app-fail__main">
-<span class="app-fail__name">Couldn’t load what your money was worth over time</span>
-</span>
-<button type="button" class="app-key app-key--line">Try again</button>
-</div>
-</div>
-<p data-testid="money-note" class="app-pline">The worth at the start, plus deposits, less withdrawals and fees, plus other money in and out (transfers with other people, payments, rewards), plus the market move, is the worth at the end. The market move is what is left: what prices and your trades did. Moves between your own accounts cancel out.</p>
-</section>
-<p class="app-pline app-pnl-notice" role="status" data-testid="basis-notice">
-</p>
 </div>
 <p class="app-c12 app-pline">
 <a class="app-link" href="/money">Back to Money</a>
