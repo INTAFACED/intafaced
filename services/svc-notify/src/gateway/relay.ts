@@ -161,8 +161,8 @@ export function buildMailboxRelay(options: {
         [claimed] = await bounded(claim);
       } catch (error) {
         if (!(error instanceof Deadline)) throw error;
-        const [lateClaim] = await claim.catch(() => [] as Receipt[]);
-        if (lateClaim) await markUnknown(lateClaim.gateway_id);
+        const late = await claim.catch(() => null);
+        if (late?.[0]) await markUnknown(late[0].gateway_id);
         return unknown();
       }
       if (!claimed) {

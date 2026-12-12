@@ -114,7 +114,7 @@ export function VenueSpotDesk({
   ]);
   const filledIds = [
     ...new Set([
-      ...(account.fills.data?.value ?? [])
+      ...(account.fills.data ? account.fills.data.value : [])
         .filter((f) => f.symbol === market.symbol && f.venueClientOrderId)
         .sort((a, b) => Date.parse(a.filledAt) - Date.parse(b.filledAt))
         .map((f) => f.venueClientOrderId!),

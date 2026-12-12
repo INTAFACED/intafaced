@@ -358,6 +358,7 @@ export const futuresVenueCopy = defineCopy('trade.futures.venue', {
   'Place again on hidden row': 'Place again: {side} {symbol}',
   'Closed fees': 'Venue fees {venue}; our builder fees {builder}',
   Settlements: 'Settled by the venue',
+  'Settlements unread': 'What the venue settled couldn’t be read: {detail}',
   'Settlement market': 'Market',
   'Settlement why': 'Why',
   settlement_deployer_halt: 'Its deployer halted it',

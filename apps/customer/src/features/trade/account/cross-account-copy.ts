@@ -15,6 +15,7 @@ export const crossAccountCopy = defineCopy('trade.cross-account', {
   buyingPower: 'Buying power: {amount} {asset}, from {venue}',
   buyingPowerNone: '{venue} doesn’t report this account’s buying power.',
   positionsTitle: 'Cross positions',
+  positionsUnread: '{venue}: the positions couldn’t be read: {detail}',
   positionsLine:
     'Each one draws on this account’s one equity: {venue} locks no margin to any one position apart from the account, and gives none a liquidation price of its own. It judges the account, at the one margin ratio and liquidation level above.',
   hMarket: 'Market',
