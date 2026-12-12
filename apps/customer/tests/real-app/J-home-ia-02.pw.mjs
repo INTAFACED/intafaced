@@ -4,7 +4,7 @@ import { signIn, signUp, verify } from './desk.mjs';
 import { uuidOf } from './merchant.mjs';
 import { api, EDGE, mailedCodes, nextMailedCode, ORIGIN, restartService } from './stack.mjs';
 import { ADMIN } from './admin.mjs';
-import { chooseLayout, pageRow, search, searchGroup, settledSearch } from './header-search.mjs';
+import { pageRow, search, searchGroup, settledSearch } from './header-search.mjs';
 import { venueForThisFile } from './venue.mjs';
 import { askCode, sheet, typeCode } from './way-in.mjs';
 import { asBeta, BETA, betaScreens } from './as-beta.mjs';
@@ -141,15 +141,15 @@ async function withOpsValueBlank(key, fn) {
 const DOORS = ['Home', 'Money', 'Trade', 'Pay', 'More'];
 
 /**
- * The full app's top bar for `who` in `mode` (the stack's build, no beta list): each door's own address and its dropdown's
+ * The full app's top bar for `who` (the stack's build, no beta list): each door's own address and its dropdown's
  * rows, read from a browser of its own, so what the beta keeps of it is judged against the menu as built, not a copy.
  */
-async function fullMenu(browser, mode) {
+async function fullMenu(browser) {
   const context = await browser.newContext({ baseURL: ORIGIN, viewport: { width: 1440, height: 900 } });
   try {
     const page = await context.newPage();
     await signIn(page, who);
-    await chooseLayout(page, mode);
+    await page.goto('/home');
     await expect(mainNav(page).getByTestId('tb-tab')).toHaveText(DOORS);
     const doors = [];
     for (const door of DOORS) {
@@ -178,62 +178,49 @@ function betaMenu(full, access) {
   });
 }
 
-test(`${J} #1 the top bar has five doors, the same five on the phone bar; every door and row opens a room the hosted beta shows, a door whose room it hides opens its first shown row, and Simple and Pro list the same rooms`, async ({
+test(`${J} #1 the top bar has five doors, the same five on the phone bar; every door and row opens a room the hosted beta shows, a door whose room it hides opens its first shown row, and no Simple or Pro layout is offered`, async ({
   browser,
   page,
   stepPicture,
 }) => {
   test.setTimeout(600_000);
   const access = await accessOf(who);
-  const expected = {};
-  for (const mode of ['Pro', 'Simple']) expected[mode] = betaMenu(await fullMenu(browser, mode), access);
+  const tabs = betaMenu(await fullMenu(browser), access);
   await asBeta(page.context());
   await signIn(page, who);
 
+  // The app has one layout, so one menu is read. What the two-layout comparison held, that
+  // no layout loses a room, is held by each dropdown listing exactly the rows the beta keeps of the full menu.
+  await page.goto('/home');
+  await expect(page.getByRole('group', { name: 'Simple or Pro layout' })).toHaveCount(0);
+  // Five doors (one Money door), each one the beta keeps.
+  expect(
+    tabs.map((tab) => tab.door),
+    "the beta's doors",
+  ).toEqual(DOORS);
+  await expect(mainNav(page).getByTestId('tb-tab')).toHaveText(DOORS);
   const seen = {};
-  for (const mode of ['Pro', 'Simple']) {
-    await chooseLayout(page, mode);
-    const tabs = expected[mode];
-    // Five doors (one Money door), each one the beta keeps.
-    expect(
-      tabs.map((tab) => tab.door),
-      `the beta's doors in ${mode}`,
-    ).toEqual(DOORS);
-    await expect(mainNav(page).getByTestId('tb-tab')).toHaveText(DOORS);
-    seen[mode] = {};
-    for (const tab of tabs) {
-      const tabLink = doorItem(page, tab.door).getByTestId('tb-tab');
-      // Every door opens a room the beta shows. A door whose own room the beta hides (Pay's /pay) opens its first row
-      // the beta shows instead.
-      await expect(tabLink, `${tab.door}'s door in ${mode} (its own room ${tab.own})`).toHaveAttribute('href', tab.href);
-      expect(betaShows(tab.href), `${tab.door}'s door ${tab.href} opens a room the beta shows`).toBe(true);
-      if (!tab.rows.length) continue;
-      // Its dropdown lists exactly the rows the beta keeps, in order, each a room the beta shows.
-      await expect
-        .poll(async () => (await dropdown(page, tab.door)).map((row) => row.href), { message: `${tab.door}'s rows in ${mode}` })
-        .toEqual(tab.rows);
-      seen[mode][tab.door] = await dropdown(page, tab.door);
-      for (const row of seen[mode][tab.door]) expect(betaShows(row.href), `${row.href} in ${tab.door} is a room the beta shows`).toBe(true);
-    }
-  }
-  // Simple and Pro list the same shown rooms in each door; Simple only sets the advanced ones under their own heading.
-  for (const door of Object.keys(seen.Pro)) {
-    expect(seen.Simple[door].map((row) => row.href).sort(), `${door}: Simple lists Pro's rooms`).toEqual(
-      seen.Pro[door].map((row) => row.href).sort(),
-    );
-    expect(
-      seen.Pro[door].some((row) => row.advanced),
-      `${door} in Pro has no Advanced group`,
-    ).toBe(false);
+  for (const tab of tabs) {
+    const tabLink = doorItem(page, tab.door).getByTestId('tb-tab');
+    // Every door opens a room the beta shows. A door whose own room the beta hides (Pay's /pay) opens its first row
+    // the beta shows instead.
+    await expect(tabLink, `${tab.door}'s door (its own room ${tab.own})`).toHaveAttribute('href', tab.href);
+    expect(betaShows(tab.href), `${tab.door}'s door ${tab.href} opens a room the beta shows`).toBe(true);
+    if (!tab.rows.length) continue;
+    // Its dropdown lists exactly the rows the beta keeps, in order, each a room the beta shows.
+    await expect
+      .poll(async () => (await dropdown(page, tab.door)).map((row) => row.href), { message: `${tab.door}'s rows` })
+      .toEqual(tab.rows);
+    seen[tab.door] = await dropdown(page, tab.door);
+    for (const row of seen[tab.door]) expect(betaShows(row.href), `${row.href} in ${tab.door} is a room the beta shows`).toBe(true);
   }
 
   // Every door and every row, pressed in the top bar, opens its room, never one the beta sends elsewhere.
-  const tabs = expected.Simple;
   for (const tab of tabs) {
     await page.goto('/home');
     await doorItem(page, tab.door).getByTestId('tb-tab').click();
     await openedRoom(page, tab.href, `the ${tab.door} door`);
-    for (const row of seen.Simple[tab.door] ?? []) {
+    for (const row of seen[tab.door] ?? []) {
       await page.goto('/home');
       const item = doorItem(page, tab.door);
       await item.hover();
@@ -256,15 +243,15 @@ test(`${J} #1 the top bar has five doors, the same five on the phone bar; every 
   await phoneBar.getByRole('link', { name: 'More', exact: true }).click();
   await openedRoom(page, '/more', 'the phone More door');
 
-  // Back on the computer, in Simple: the five doors, and Trade's dropdown open with its Advanced group under its heading.
+  // Back on the computer: the five doors, and Trade's dropdown open with its Advanced group under its heading.
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto('/home');
   await expect(mainNav(page).getByTestId('tb-tab')).toHaveText(DOORS);
   // After a fresh load the venue-gated rows (Positions) join once the venue-mode read answers, so the read waits for
   // them, as the reads above do.
   await expect
-    .poll(async () => (await dropdown(page, 'Trade')).map((row) => row.href), { message: "Trade's rows back in Simple" })
-    .toEqual(seen.Simple.Trade.map((row) => row.href));
+    .poll(async () => (await dropdown(page, 'Trade')).map((row) => row.href), { message: "Trade's rows back on the computer" })
+    .toEqual(seen.Trade.map((row) => row.href));
   await stepPicture();
 });
 

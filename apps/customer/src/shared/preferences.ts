@@ -50,7 +50,6 @@ const fields = z.object({
     .default([])
     .catch([]),
   favoritesView: z.enum(['list', 'cards']).default('list'),
-  layoutMode: z.enum(['simple', 'pro']).default('simple'),
   activeProfile: z.string().regex(UI_ACTIVE_PROFILE_PATTERN).catch('personal').default('personal'),
 });
 const schema = fields.transform((value) => (value.timeZoneChosen ? value : { ...value, timeZone: 'device' as const }));

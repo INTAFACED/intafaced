@@ -24,7 +24,7 @@ afterEach(() => {
 
 describe('Settings (/view)', () => {
   // Catches: /view falling back to the old kit's settings template; the journeys read its words, which both looks carry, not the app scope.
-  it('is drawn in the app system: Display as its head, Default view as pressed buttons, and its choices as native controls by their labels', () => {
+  it('is drawn in the app system: Display as its head, no Simple or Pro view to pick, and its choices as native controls by their labels', () => {
     act(() => root.render(<View />));
     const scope = host.querySelector('[data-system="app"]');
     expect(scope?.querySelector('h1')?.textContent).toBe('Display');
@@ -35,17 +35,7 @@ describe('Settings (/view)', () => {
       'Charts and trading',
       'Trading',
     ]);
-    const mode = scope?.querySelector('[role="group"][aria-label="Default view"]');
-    const pressed = () => [...(mode?.querySelectorAll('button') ?? [])].map((b) => [b.textContent, b.getAttribute('aria-pressed')]);
-    expect(pressed()).toEqual([
-      ['Simple', 'true'],
-      ['Pro', 'false'],
-    ]);
-    act(() => mode?.querySelectorAll('button')[1]?.click());
-    expect(pressed()).toEqual([
-      ['Simple', 'false'],
-      ['Pro', 'true'],
-    ]);
+    expect(scope?.querySelector('[role="group"][aria-label="Default view"]')).toBeNull();
     const labelled = (name: string) => [...(scope?.querySelectorAll('label') ?? [])].find((label) => label.textContent?.trim() === name);
     for (const name of ['Display currency', 'Time zone', 'Language', 'Up colour', 'Quick sizes']) {
       const label = labelled(name);

@@ -38,7 +38,7 @@ import {
 export const SIGNED_OUT = ['/', '/login', '/register', '/reg', '/cannot-sign-in', '/recover-account', '/confirm-email'];
 
 /** The view a first visit lands on (shared/preferences.ts), stated so a change of default is a visible baseline change. */
-export const VIEW = { layoutMode: 'simple' };
+export const VIEW = { theme: 'dark' };
 
 /** The TEST session `auth.refresh` answers at boot; it never reaches a service. */
 export const session = (now) => ({

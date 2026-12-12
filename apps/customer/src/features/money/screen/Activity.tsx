@@ -68,7 +68,7 @@ import { PeriodTotals } from './PeriodTotals';
 import { DormancyNotice } from './DormancyNotice';
 import { TaxEffects } from './TaxEffects';
 import { stamp } from '../../../shared/time';
-import { currentPreferences, usePreferences } from '../../../shared/preferences';
+import { usePreferences } from '../../../shared/preferences';
 import { useVenueMode } from '../../trade';
 import { SourceActivity } from './SourceActivity';
 import { VENUE_ACCOUNT, WALLET_ACCOUNT } from './activity-sources';
@@ -475,7 +475,7 @@ function SkeletonRows({ count, label }: { count: number; label: string }) {
 
 function emptyAction(copy: Copy) {
   const { t } = copy;
-  const buy = buyHref(null, null, false, currentPreferences().layoutMode === 'pro' ? 'pro' : 'simple');
+  const buy = buyHref(null, null, false);
   if (buy) return { label: t('Buy crypto'), href: buy };
   return isHiddenPath('/pay/receive') ? undefined : { label: t('Receive'), href: '/pay/receive' };
 }
@@ -723,7 +723,7 @@ function LedgerTabs({
 export default function Activity({ search }: { search: string }) {
   const copy = moneyCopy.useCopy();
   const { t } = copy;
-  const { hideBalances, layoutMode } = usePreferences();
+  const { hideBalances } = usePreferences();
   const [filters, setFilters] = useState<ActivityFilters>(NO_FILTERS);
   const tab = tabFromSearch(search);
   const venue = useVenueMode();
@@ -754,7 +754,7 @@ export default function Activity({ search }: { search: string }) {
   );
   return (
     <AppFrame>
-      <div data-testid="if-money" data-density={layoutMode === 'pro' ? 'pro' : undefined}>
+      <div data-testid="if-money">
         <div className="app-grid">
           <PageHead title={t('Activity')} words={t('Activity lede')} lede={t('Activity lede')} />
           <DormancyNotice />

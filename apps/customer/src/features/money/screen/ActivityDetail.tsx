@@ -65,7 +65,7 @@ const titleFor = (item: ActivityItem, copy: Copy) => titleOf(item, copy.t, (key,
 export default function ActivityDetail({ rawId }: { rawId: string }) {
   const copy = moneyCopy.useCopy();
   const { t } = copy;
-  const { hideBalances, layoutMode, timeZone } = usePreferences();
+  const { hideBalances, timeZone } = usePreferences();
   const { userId } = useSession();
   const id = idFromPath(rawId);
   const activity = useActivity({ pageSize: 100 });
@@ -209,7 +209,7 @@ export default function ActivityDetail({ rawId }: { rawId: string }) {
             <RefundPointer item={item} copy={copy} />
             {bought || item.orderId ? (
               <div className="app-panelkeys app-actkeys">
-                {bought && <Door href={coinHref(bought, 'simple')}>{t('See {asset} history', { asset: bought })}</Door>}
+                {bought && <Door href={coinHref(bought)}>{t('See {asset} history', { asset: bought })}</Door>}
                 {item.orderId && <Door href="/money/activity?tab=orders">{t('See the order')}</Door>}
               </div>
             ) : null}
@@ -267,7 +267,7 @@ export default function ActivityDetail({ rawId }: { rawId: string }) {
   }
   return (
     <AppFrame>
-      <div data-testid="if-money" data-density={layoutMode === 'pro' ? 'pro' : undefined}>
+      <div data-testid="if-money">
         <div className="app-grid">
           <PageHead title={pageTitle} aside={back} lede={back} />
           {body}
