@@ -15,6 +15,7 @@ import { navigate } from '../../app/location';
 import { MAX_INPUT_LENGTH, passwordIssue, passwordProblem, singleFlight } from '../../shared/password';
 import { passwordCopy } from '../../shared/password-copy';
 import { ContactSupport } from './help/ContactSupport';
+import { AppealPart } from './AppealPart';
 import { HandleRecovery } from './HandleRecovery';
 import { LockedOutCard, RecoveryLinkPart, type GetBackInPart } from './GetBackInParts';
 import {
@@ -132,7 +133,7 @@ export function PasswordRecovery({ linkCode, at }: { linkCode?: string; at?: Get
           : copy.t('resetLimitUnnamed')
         : pw(problem)
     : null;
-  const quiet = at === 'recovery-link';
+  const quiet = at === 'recovery-link' || at === 'appeal';
   return (
     <div data-room="get-back-in" data-system="app" className="app-shell app-scope">
       <Grid>
@@ -144,7 +145,7 @@ export function PasswordRecovery({ linkCode, at }: { linkCode?: string; at?: Get
           </a>
         </header>
         <Col span={7} stack="col">
-          {at === 'recovery-link' ? <RecoveryLinkPart headingRef={part} /> : null}
+          {at === 'recovery-link' ? <RecoveryLinkPart headingRef={part} /> : at === 'appeal' ? <AppealPart headingRef={part} /> : null}
           <section className="app-panel" aria-labelledby={cardId}>
             <div className="app-panel__head">
               <h2 className="app-head" id={cardId}>
@@ -205,7 +206,7 @@ export function PasswordRecovery({ linkCode, at }: { linkCode?: string; at?: Get
               <Door href="/help">{copy.t('help')}</Door>
             </div>
           </Panel>
-          <LockedOutCard headingRef={at === 'locked-out' ? part : undefined} />
+          <LockedOutCard headingRef={at === 'locked-out' ? part : undefined} appealDoor={at !== 'appeal'} />
           <ContactSupport context="recovery" />
           <Panel title={copy.t('resetDoesTitle')}>
             <div className="app-panel__body">

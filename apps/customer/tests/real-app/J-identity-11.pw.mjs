@@ -628,7 +628,9 @@ test(`${J} #5 A staff freeze shows its own page that only staff can lift, with t
     await venueUntouched(venueAcct);
     await failure.getByRole('link', { name: 'Appeal this freeze' }).click();
     await expect(page).toHaveURL(/\/appeal$/);
-    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Appeal a freeze');
+    // /appeal opens Get back in at its appeal card, keeping its own address (beta blueprint, issue 15059).
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Get back into your account');
+    await expect(page.getByRole('heading', { level: 2, name: 'Appeal a freeze', exact: true })).toBeFocused();
     await expect(page.getByText('Only support can lift a freeze.')).toBeVisible();
 
     const form = page.getByTestId('appeal-signed-out__form');
@@ -645,7 +647,8 @@ test(`${J} #5 A staff freeze shows its own page that only staff can lift, with t
     // A wrong password is the sign-in refusal, and files nothing.
     const wrong = await send(`${who.password}x`, 'TEST: please look again');
     expect(wrong.code).toBe('auth.invalid_credentials');
-    await expect(page.locator('.lt-refusal .lt-ref')).toHaveText('auth.invalid_credentials');
+    const refusal = form.getByRole('alert');
+    await expect(refusal.locator('.lt-ref code')).toHaveText('auth.invalid_credentials');
     // With the password, the appeal of this staff freeze is filed and waits for a decision.
     const filed = await send(who.password, 'TEST: please look again');
     expect(filed.status, JSON.stringify(filed)).toBe(200);
@@ -658,10 +661,9 @@ test(`${J} #5 A staff freeze shows its own page that only staff can lift, with t
     const again = await send(who.password, 'TEST: a second appeal');
     expect(again.status).toBe(409);
     expect(again.code).toBe('identity.appeal_open');
-    // The refusal is the flow template's, in words with the typed code small under them.
-    const refusal = page.locator('.lt-refusal');
+    // The card's refusal, in words with the typed code small under them.
     await expect(refusal).toContainText('You already have an appeal waiting for this freeze. Only one can be open at a time.');
-    await expect(refusal.locator('.lt-ref')).toHaveText('identity.appeal_open');
+    await expect(refusal.locator('.lt-ref code')).toHaveText('identity.appeal_open');
 
     // Only staff lift it: the founder who froze it cannot decide the appeal; the other founder lifts it through the
     // unfreeze four-eyes, and the person can sign in again.
