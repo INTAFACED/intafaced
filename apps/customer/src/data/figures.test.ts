@@ -8,6 +8,7 @@ describe('one number part', () => {
   it('writes money in cents and never reads some as none', () => {
     expect(['1234.5', '0', '-0.5', '0.004', '0.005'].map((v) => num.money(v))).toEqual(['$1,234.50', '$0.00', '−$0.50', '<$0.01', '$0.01']);
     expect(num.moneyChange('-0.001', '-0.1234')).toBe('−<$0.01 (−12.34%)');
+    expect(['1234.5', '0.004', '0'].map((v) => num.cents(v))).toEqual(['1,234.50', '<0.01', '0.00']);
     expect(num.money(null)).toBe('—');
   });
 

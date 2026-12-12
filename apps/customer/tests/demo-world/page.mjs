@@ -17,6 +17,8 @@ export const DEMO_ROOMS = [
   { path: '/uc/recharge', signedIn: true },
   { path: '/verification', signedIn: true },
   { path: '/trade/convert', signedIn: true },
+  { path: '/fees', signedIn: true },
+  { path: '/fees/my-tier', signedIn: true },
 ];
 
 const DEMO_CHAIN_ID = demoAnswer('http://x/api/v1/venue/status', 'GET', null, { signedIn: true })?.json?.chainId ?? null;

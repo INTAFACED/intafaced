@@ -38,6 +38,14 @@ const TEST_BENEFITS = [
   },
 ];
 
+/** The application sheet, opened from the tier's own actions on Fees. */
+async function openVipApply(page) {
+  await page.getByRole('button', { name: 'Apply for VIP', exact: true }).click();
+  const card = page.locator('[data-tier-page=vip-apply]');
+  await expect(card.getByRole('dialog', { name: 'Apply for a VIP tier', exact: true })).toBeVisible();
+  return card;
+}
+
 test(`${J} #7 opens VIP benefits: each tier's published benefits, the person's own tier marked, a blank cell "not set"`, async ({
   page,
   stepPicture,
@@ -56,7 +64,7 @@ test(`${J} #7 opens VIP benefits: each tier's published benefits, the person's o
     const mine = read.tier;
     const label = (tierId) => (tierId === 'regular' ? 'Regular' : tierId);
     await signIn(page, who);
-    await page.goto('/fees/my-tier');
+    await page.goto('/fees');
     // The launch model: the venue sets the rates, and no tier of ours counts volume.
     await expect(page.locator('[data-tier-page=own-book-off]')).toBeVisible();
     await expect(page.locator('[data-tier-page=volume]')).toHaveCount(0);
@@ -99,8 +107,8 @@ test(`${J} #7 applies with a proof file: a type not accepted is refused naming t
     expect(before.status, JSON.stringify(before.body).slice(0, 300)).toBe(200);
     expect(before.body).toEqual({ rules: TEST_APPLICATION, closed: null, applications: [] });
     await signIn(page, who);
-    await page.goto('/fees/my-tier');
-    const card = page.locator('[data-tier-page=vip-apply]');
+    await page.goto('/fees');
+    const card = await openVipApply(page);
     await expect(card.getByRole('heading', { level: 2, name: 'Apply for a VIP tier' })).toBeVisible();
     await expect(card.locator('[data-vip=rules]')).toHaveText('Accepted files: PDF, PNG, up to 256 KB.');
     await expect(card.locator('[data-vip=none]')).toHaveText('You have not applied.');
@@ -155,7 +163,7 @@ test(`${J} #7 applies with a proof file: a type not accepted is refused naming t
   }
   // With no rules published, applications are not open, and the waiting application is still listed.
   await page.reload();
-  const card = page.locator('[data-tier-page=vip-apply]');
+  const card = await openVipApply(page);
   await expect(card.locator('[data-vip=not-open]')).toHaveText('Applications are not open: no accepted proof file is published.');
   await expect(card.locator('tr[data-vip-application=pending]')).toHaveCount(1);
 });
@@ -201,8 +209,8 @@ test(`${J} #7 compliance approves with no trial published: the grant is refused 
 
     // The person sees the decision on My tier, and stays on the tier their volume gives.
     await signIn(page, who);
-    await page.goto('/fees/my-tier');
-    const card = page.locator('[data-tier-page=vip-apply]');
+    await page.goto('/fees');
+    const card = await openVipApply(page);
     await expect(card.locator('tr[data-vip-application=approved_no_trial] td').last()).toHaveText('Approved, no trial period set');
     await expect(page.locator('[data-tier-page=programme] h2')).toHaveText('Your VIP benefits: Regular');
     await expect(page.locator('[data-tier-page=trial]')).toHaveCount(0);
@@ -222,6 +230,7 @@ test(`${J} #7 compliance approves with no trial published: the grant is refused 
     await page.reload();
     await expect(page.locator('[data-tier-page=programme] h2')).toHaveText('Your VIP benefits: test-vip-1');
     await expect(page.locator('[data-tier-page=trial]')).toContainText('From your VIP trial, until ');
+    await openVipApply(page);
     await expect(card.locator('tr[data-vip-application=approved] td').last()).toHaveText('Approved');
   } finally {
     await publish(SCHEDULE, 'VIP rules off');
@@ -331,7 +340,7 @@ test(`${J}, part of #7, compliance decides in the founder console: the proof sav
     expect(tier.tier).toBe('test-vip-1');
     expect(tier.trial).toMatchObject({ applicationId, tierId: 'test-vip-1' });
     await signIn(page, who);
-    await page.goto('/fees/my-tier');
+    await page.goto('/fees');
     await expect(page.locator('[data-tier-page=programme] h2')).toHaveText('Your VIP benefits: test-vip-1');
     await expect(page.locator('[data-tier-page=trial]')).toContainText('From your VIP trial, until ');
   } finally {

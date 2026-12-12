@@ -9,6 +9,7 @@ import {
   WITHDRAW_TOKEN_APPROVAL,
   type WithdrawTokenApproval,
 } from '@intafaced/contracts/device-signature';
+import { API_KEY_CAP_WORDS, apiKeyCapRefusal, type ApiKeyCapByTier } from './api-key-cap.js';
 import { verifyHybrid } from './hybrid-signature.js';
 import { liveDeviceKeyOfSession, namesDeviceKey } from './live-device-key.js';
 import { z } from 'zod';
@@ -225,6 +226,8 @@ export class AuthError extends Error {
       | 'kyc.screening_held'
       | 'auth.mfa_not_enrolled'
       | 'identity.passkey_limit'
+      | 'identity.key_cap_unset'
+      | 'identity.key_cap_reached'
       | 'auth.webauthn_invalid'
       | 'auth.webauthn_not_enrolled'
       | 'auth.device_signature_required'
@@ -810,6 +813,7 @@ export class AuthService {
     reuseGraceSeconds: number = DEFAULT_REFRESH_REUSE_GRACE_SECONDS,
     recoverySeconds?: number,
     offeredSubAccountKinds?: readonly string[],
+    private readonly apiKeyCapByTier?: () => ApiKeyCapByTier,
   ) {
     this.webauthn = webauthn;
     this.subAccountKinds = new Set(
@@ -2671,6 +2675,7 @@ export class AuthService {
     expiresAt?: Date;
     mode?: 'live' | 'sandbox';
     payStepUp?: boolean;
+    replacesKeyId?: string;
     executor?: Queryable;
   }): Promise<{ id: string; key: string; prefix: string; mode: 'live' | 'sandbox'; scopes: string[] }> {
     assertDelegateCannotGrant(input.grantorKid);
@@ -2685,6 +2690,11 @@ export class AuthService {
       if (!user || user.status !== 'active') throw new AuthError('Account is unavailable', 'auth.account_frozen');
       const own = IdRow.array().parse(await tx`SELECT id FROM account_self_freezes WHERE user_id = ${input.userId} AND state = 'frozen'`);
       if (own[0]) throw new AuthError('You froze this account', 'identity.account_frozen_self');
+      if (this.apiKeyCapByTier !== undefined && input.replacesKeyId === undefined) {
+        const source = { capByTier: this.apiKeyCapByTier(), kycTier: (userId: string, sql?: Queryable) => this.kycTier(userId, sql) };
+        const refusal = await apiKeyCapRefusal(source, input.userId, tx);
+        if (refusal !== null) throw new AuthError(API_KEY_CAP_WORDS[refusal], refusal);
+      }
       return IdRow.array().parse(
         await tx`INSERT INTO api_keys (user_id, name, key_hash, key_prefix, scopes, domain_whitelist, expires_at, mode) VALUES (${input.userId}, ${input.name}, ${hash}, ${prefix}, ${input.scopes}, ${input.domainWhitelist ?? []}, ${input.expiresAt ?? null}, ${mode}) RETURNING id`,
       );

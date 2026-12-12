@@ -13,6 +13,7 @@ export type RefusalKind =
   | 'protectionUnset'
   | 'priceBand'
   | 'openOrdersCap'
+  | 'spotOrdersCap'
   | 'priceBandUnset'
   | 'openOrdersCapUnset'
   | 'minNotionalUnset'
@@ -115,7 +116,7 @@ export const EXACT: Readonly<Record<string, RefusalKind>> = {
   'trade.protection_unset': 'protectionUnset',
   'trade.price_band': 'priceBand',
   'trade.operator_throttle': 'openOrdersCap',
-  'trade.limit_max_open_orders': 'openOrdersCap',
+  'trade.limit_max_open_orders': 'spotOrdersCap',
   'trade.price_band_unset': 'priceBandUnset',
   'trade.open_orders_cap_unset': 'openOrdersCapUnset',
   'trade.min_notional_unset': 'minNotionalUnset',
