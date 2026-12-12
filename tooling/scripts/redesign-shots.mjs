@@ -546,7 +546,7 @@ export async function pageChecks(page) {
       mainText: main ? main.innerText : '',
       overflow,
       money,
-      notFound: /page not found/i.test((main ? main.innerText : document.body.innerText).slice(0, 400)),
+      notFound: /page not found|nothing lives at this address/i.test((main ? main.innerText : document.body.innerText).slice(0, 400)),
       pathname: location.pathname + location.search,
       title: document.title,
     };

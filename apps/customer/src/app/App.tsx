@@ -19,6 +19,7 @@ import { useBetaAccess } from './BetaAccess';
 import { LegacyRoom, preloadAccountRoutes, type LegacyArea } from './LegacyRoom';
 import { matchPath } from './path-match';
 import { preloadScreen, screens } from './screens';
+import { NotFound } from './NotFound';
 import { shellCopy } from './shell-copy';
 import { waitsForCopy, type WaitsFor } from './waits-for-copy';
 import { isMerchantArea } from '../features/pay/portal/chrome/model';
@@ -258,14 +259,7 @@ export function App() {
         <ProtocolRoutes path={path} />
       </Suspense>
     );
-  else
-    body = (
-      <div className="legacy-room">
-        <Page title={t('Page not found')}>
-          <EmptyState title={t('This address is not available')}>{t('Return to one of the customer tabs.')}</EmptyState>
-        </Page>
-      </div>
-    );
+  else body = <NotFound path={path} />;
   const content = openingHome ? (
     framedFallback
   ) : redirectTo ? null : restoring ? (
