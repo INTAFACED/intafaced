@@ -31,6 +31,7 @@ for (const size of [{w:390,h:844},{w:1440,h:900}]) {
   await R('account-mode',r=>json(r,asOf({mode:'standard',spot:null,perps:null,actions:null})));
   await R('orders/open',r=>json(r,asOf(OPEN)));
   await R('orders/history',r=>json(r,{venueId:'hyperliquid-testnet',venueName:'TEST venue',orders:ORD,next:null,asOf:at(0)}));
+  await R('status',r=>json(r,{...demoAnswer(r.request().url(),'GET',null,{signedIn:true}).json,cancelsPerAction:20}));
   await R('convert/history',r=>json(r,{conversions:CONV,asOf:at(0)}));
   await R('builder-fee-approval',r=>json(r,asOf({approved:true})));
   await page.route(u=>u.pathname==='/api/v1/venue/tickers',async r=>{const base=demoAnswer(r.request().url(),'GET',null,{signedIn:true}).json;json(r,{...base,value:Object.fromEntries(Object.entries(PX).map(([s,[b,a,o]])=>[s,{symbol:s,last:b,high:a,low:b,baseVolume:'1',quoteVolume:'1',bid:b,ask:a,spread:'0.1',open:o,change:String((b-o).toFixed(4)),changePct:String(((b-o)/o).toFixed(6))}]))})});

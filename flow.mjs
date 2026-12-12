@@ -6,6 +6,7 @@ export default async ({ page, shot, size, port, connect, conv, at, scenario, sta
     try { await run(); } catch (e) { console.log('STEP FAIL', scenario, size.w, name, String(e).slice(0, 500)); await shot('FAIL-' + name); }
   };
   const form = () => page.waitForSelector('[data-testid="cvt-card"][data-step="form"]', { timeout: 15000 });
+  const tab = async (name) => { await sheet.getByRole('tab', { name, exact: true }).click({ timeout: 5000 }); await page.waitForTimeout(600); };
   const pressed = (name) => sheet.getByRole('button', { name, exact: true }).click({ timeout: 5000 });
   const enter = async (value) => { const box = sheet.getByRole('textbox').first(); await box.fill(value).catch(async () => { for (const c of value) await sheet.getByRole('button', { name: c, exact: true }).click(); }); await page.waitForTimeout(1200); };
   const overflow = async (name) => {
@@ -18,10 +19,11 @@ export default async ({ page, shot, size, port, connect, conv, at, scenario, sta
     console.log('FIT', scenario, size.w, name, JSON.stringify(found));
   };
   const view = async (name) => { await shot(name); await overflow(name); };
-  await page.goto(base + '/trade/buy'); await page.waitForTimeout(2500); await view('01-buy-first');
-  await step('connect', async () => { await connect(); await page.waitForTimeout(1500); await page.goto(base + '/trade/buy'); await page.waitForTimeout(2000); });
+  state.conversions.splice(0, state.conversions.length, ...state.conversions.filter((r) => !/^r\d/.test(r.actionKey)));
+  await page.goto(base + '/trade/buy'); await sheet.or(page.getByRole('button', { name: /Connect/ })).first().waitFor({ timeout: 15000 }).catch(() => {}); await page.waitForTimeout(2500); await view('01-buy-first');
+  await step('connect', async () => { await connect(); await page.waitForTimeout(1500); await page.goto(base + '/trade/buy'); await form(); await page.waitForTimeout(1500); });
   await view('02-buy');
-  await step('close', async () => { await pressed('Close dialog'); await page.waitForTimeout(600); await shot('03-page', true); await overflow('03-page'); await page.getByTestId(phone || scenario === 'new' ? 'trade-open' : 'trade-open-card').first().click(); await form(); });
+  await step('close', async () => { await pressed('Close dialog'); await page.waitForTimeout(600); await shot('03-page', true); await overflow('03-page'); await page.getByTestId('trade-open-card').or(page.getByTestId('trade-open')).filter({ visible: true }).first().click(); await form(); });
   await step('coin', async () => { await sheet.getByTestId('buy-row').getByRole('button').or(sheet.locator('button[data-testid="buy-row"]')).first().click(); await page.waitForTimeout(400); await view('04-coin'); await sheet.getByRole('searchbox').fill('eth'); await page.waitForTimeout(300); await view('05-coin-search'); await pressed('Back'); });
   await step('pay', async () => { await sheet.getByTestId('pay-row').getByRole('button').or(sheet.locator('button[data-testid="pay-row"]')).first().click(); await page.waitForTimeout(400); await view('06-pay'); await sheet.getByRole('button', { name: /Wallet and trading session/ }).click(); await page.waitForTimeout(600); await view('07-wallet'); await pressed('Back'); });
   await step('buy-typed', async () => { await enter('500'); await view('08-buy-500'); });
@@ -32,8 +34,8 @@ export default async ({ page, shot, size, port, connect, conv, at, scenario, sta
     await step('buy-short', async () => { await enter('9999'); await view('13-buy-short'); });
     await step('buy-large', async () => { await enter('30000'); await view('14-buy-large'); });
   }
-  await step('sell', async () => { await pressed('Sell'); await page.waitForTimeout(600); await view('15-sell'); if (scenario !== 'new' && scenario !== 'perps') { await pressed('Half'); await page.waitForTimeout(1200); await view('16-sell-half'); await pressed('Review sell'); await page.waitForTimeout(600); await view('17-sell-review'); await pressed('Back'); } });
-  await step('convert', async () => { await pressed('Convert'); await page.waitForTimeout(700); await view('18-convert'); await enter('500'); await view('19-convert-500'); });
+  await step('sell', async () => { await tab('Sell'); await page.waitForTimeout(600); await view('15-sell'); if (scenario !== 'new' && scenario !== 'perps') { await pressed('Half'); await page.waitForTimeout(1200); await view('16-sell-half'); await pressed('Review sell'); await page.waitForTimeout(600); await view('17-sell-review'); await pressed('Back'); } });
+  await step('convert', async () => { await tab('Convert'); await page.waitForTimeout(700); await view('18-convert'); await enter('500'); await view('19-convert-500'); });
   if (scenario !== 'new' && scenario !== 'perps') {
     await step('convert-review', async () => { await pressed('Preview conversion'); await page.waitForTimeout(700); await view('20-convert-review'); await pressed('Back'); });
     await step('convert-from', async () => { await pressed('Change the From asset'); await page.waitForTimeout(400); await view('21-from'); await pressed('Back'); await pressed('Change the To asset'); await page.waitForTimeout(400); await view('22-to'); await pressed('Back'); });
@@ -53,13 +55,13 @@ export default async ({ page, shot, size, port, connect, conv, at, scenario, sta
         const row = conv(rec); if (rec.st === 'not_filled') { row.fills = 0; row.filledAt = null; row.venueFee = null; }
         state.conversions.unshift(row);
         await put(rec.k, 'buy');
-        await page.goto(base + path); await page.waitForTimeout(2200); if (name === 'buy') await view('30-waiting');
+        await page.goto(base + path); await page.waitForSelector('[data-testid="cvt-unknown"]', { timeout: 15000 }); await page.waitForTimeout(800); if (name === 'buy') await view('30-waiting');
         await pressed('Check order'); await page.waitForTimeout(1500); await view('31-receipt-' + name);
         if (name === 'buy') { await pressed('Done'); await page.waitForTimeout(700); await shot('32-page-after', true); }
       }
     });
   } else {
-    await step('deposit', async () => { await page.goto(base + '/trade/buy'); await page.waitForTimeout(2000); await enter(scenario === 'perps' ? '500' : '50'); await view('33-foot'); if (scenario === 'new') { await pressed('Deposit USDC'); await page.waitForTimeout(2500); await shot('34-deposit'); await page.keyboard.press('Escape'); await page.waitForTimeout(800); await view('35-after-deposit'); } });
+    await step('deposit', async () => { await page.goto(base + '/trade/buy'); await form(); await page.waitForTimeout(1200); await enter(scenario === 'perps' ? '500' : '50'); await view('33-foot'); if (scenario === 'new') { await pressed('Deposit USDC'); await page.getByRole('dialog', { name: 'Move money' }).waitFor({ timeout: 10000 }); await page.waitForTimeout(2000); await shot('34-deposit'); await page.getByRole('dialog', { name: 'Move money' }).getByRole('button', { name: /close/i }).first().click(); await page.waitForTimeout(800); await view('35-after-deposit'); } });
   }
-  await step('header', async () => { await page.goto(base + '/trade/convert'); await page.waitForTimeout(2000); await view('36-convert-direct'); await page.keyboard.press('Escape'); await page.waitForTimeout(600); await shot('37-page-convert', true); });
+  await step('header', async () => { await page.goto(base + '/trade/convert'); await form(); await page.waitForTimeout(1500); await view('36-convert-direct'); await page.keyboard.press('Escape'); await page.waitForTimeout(600); await shot('37-page-convert', true); });
 };
