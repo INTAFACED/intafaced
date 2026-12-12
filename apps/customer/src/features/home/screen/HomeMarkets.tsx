@@ -51,7 +51,7 @@ export function HomeMarkets({
         const change = ticker?.changePct24h != null ? fmtPct(ticker.changePct24h) : null;
         const trend = trendOf(ticker?.changePct24h);
         const line = points[item.symbol];
-        const href = item.perp ? `/trade/futures/${encodeURIComponent(item.symbol)}` : coinHref(item.base, 'simple');
+        const href = item.perp ? `/trade/futures/${encodeURIComponent(item.symbol)}` : coinHref(item.base);
         const name = assetName(item.base, home);
         return {
           id: item.symbol,

@@ -256,6 +256,10 @@
 <th scope="col" data-align="end">Price</th>
 <th scope="col" data-testid="money-cell--value" data-align="end">Value</th>
 <th scope="col" data-testid="money-cell--today" data-align="end">Today</th>
+<th scope="col" data-align="end">Available</th>
+<th scope="col" data-align="end">In orders</th>
+<th scope="col" data-align="end">Locked</th>
+<th scope="col" data-align="end">In spaces</th>
 <th scope="col">
 <span class="lt-sr">Actions</span>
 </th>
@@ -296,6 +300,18 @@
 <td data-testid="money-cell--today" data-align="end" data-label="Today">
 <span data-slot="change-text">—</span>
 </td>
+<td data-align="end" data-col="available" data-label="Available">
+<span data-slot="amount" dir="ltr">4,100</span>
+</td>
+<td data-align="end" data-col="in-orders" data-label="In orders">
+<span data-slot="amount" dir="ltr">0</span>
+</td>
+<td data-align="end" data-col="locked" data-label="Locked">
+<span data-slot="amount" dir="ltr">—</span>
+</td>
+<td data-align="end" data-col="in-spaces" data-label="In spaces">
+<span data-slot="amount" dir="ltr">300</span>
+</td>
 <td>
 <div data-testid="money-row__actions" class="lt-actions">
 <a class="lt-row-link" href="/trade/convert?from=USDT" aria-label="Convert USDT">Convert</a>
@@ -306,6 +322,7 @@
 </tbody>
 </table>
 </div>
+<p class="lt-hint" data-testid="held-note">Available, In orders, Locked and In spaces don’t add up to Amount right now. Money on hold for an approval counts in Amount but not in these columns.</p>
 </section>
 <section id="crypto" data-testid="money-card" class="lt-stack" aria-labelledby="money-crypto-title">
 <header data-testid="money-card__head" class="lt-title-row">
@@ -321,6 +338,10 @@
 <th scope="col" data-align="end">Price</th>
 <th scope="col" data-testid="money-cell--value" data-align="end">Value</th>
 <th scope="col" data-testid="money-cell--today" data-align="end">Today</th>
+<th scope="col" data-align="end">Available</th>
+<th scope="col" data-align="end">In orders</th>
+<th scope="col" data-align="end">Locked</th>
+<th scope="col" data-align="end">In spaces</th>
 <th scope="col">
 <span class="lt-sr">Actions</span>
 </th>
@@ -366,6 +387,18 @@
 <span dir="ltr" data-ltr="">+$181.24 (+2.75%)</span>
 </span>
 </span>
+</td>
+<td data-align="end" data-col="available" data-label="Available">
+<span data-slot="amount" dir="ltr">0.1</span>
+</td>
+<td data-align="end" data-col="in-orders" data-label="In orders">
+<span data-slot="amount" dir="ltr">0</span>
+</td>
+<td data-align="end" data-col="locked" data-label="Locked">
+<span data-slot="amount" dir="ltr">—</span>
+</td>
+<td data-align="end" data-col="in-spaces" data-label="In spaces">
+<span data-slot="amount" dir="ltr">0.04</span>
 </td>
 <td>
 <div data-testid="money-row__actions" class="lt-actions">
@@ -429,6 +462,18 @@
 </span>
 </span>
 </td>
+<td data-align="end" data-col="available" data-label="Available">
+<span data-slot="amount" dir="ltr">0.5</span>
+</td>
+<td data-align="end" data-col="in-orders" data-label="In orders">
+<span data-slot="amount" dir="ltr">0</span>
+</td>
+<td data-align="end" data-col="locked" data-label="Locked">
+<span data-slot="amount" dir="ltr">—</span>
+</td>
+<td data-align="end" data-col="in-spaces" data-label="In spaces">
+<span data-slot="amount" dir="ltr">0</span>
+</td>
 <td>
 <div data-testid="money-row__actions" class="lt-actions">
 <a class="lt-row-link" href="/trade/buy?asset=ETH&amp;side=buy" aria-label="Buy ETH">Buy</a>
@@ -459,6 +504,18 @@
 </td>
 <td data-testid="money-cell--today" data-align="end" data-label="Today">
 <span data-slot="change-text">—</span>
+</td>
+<td data-align="end" data-col="available" data-label="Available">
+<span data-slot="amount" dir="ltr">0</span>
+</td>
+<td data-align="end" data-col="in-orders" data-label="In orders">
+<span data-slot="amount" dir="ltr">0</span>
+</td>
+<td data-align="end" data-col="locked" data-label="Locked">
+<span data-slot="amount" dir="ltr">—</span>
+</td>
+<td data-align="end" data-col="in-spaces" data-label="In spaces">
+<span data-slot="amount" dir="ltr">0</span>
 </td>
 <td>
 <div data-testid="money-row__actions" class="lt-actions">
@@ -592,6 +649,18 @@
 <span dir="ltr" data-ltr="">−$0.0321 (−4.94%)</span>
 </span>
 </span>
+</td>
+<td data-align="end" data-col="available" data-label="Available">
+<span data-slot="amount" dir="ltr">0</span>
+</td>
+<td data-align="end" data-col="in-orders" data-label="In orders">
+<span data-slot="amount" dir="ltr">0</span>
+</td>
+<td data-align="end" data-col="locked" data-label="Locked">
+<span data-slot="amount" dir="ltr">—</span>
+</td>
+<td data-align="end" data-col="in-spaces" data-label="In spaces">
+<span data-slot="amount" dir="ltr">0</span>
 </td>
 <td>
 <div data-testid="money-row__actions" class="lt-actions">

@@ -1,6 +1,6 @@
 import { copy, t as copyText, Text } from './copy';
 import { useMemo, useState } from 'react';
-import { Banner, ChooseField, Col, Fields, Grid, Key, OptRow, Panel, PanelKeys, PLine, Seg, Choice } from '@intafaced/ui/app';
+import { Banner, ChooseField, Col, Fields, Grid, Key, Panel, PanelKeys, PLine, Choice } from '@intafaced/ui/app';
 import '@intafaced/ui/app/app.css';
 import '@intafaced/ui/app/parts.css';
 import '@intafaced/ui/app/parts-shared.css';
@@ -24,7 +24,6 @@ import { canonicalUiLocale, uiLocales, uiLocaleDescriptor, uiDirection } from '.
 
 const DEFAULTS: Partial<Preferences> = {
   theme: 'dark',
-  layoutMode: 'simple',
   language: 'en',
   hideBalances: false,
   displayCurrency: 'USD',
@@ -117,20 +116,6 @@ export function View() {
           )}
           <Col span={6} stack="col">
             <Panel title={copyText('view.display')} id="view-display">
-              <OptRow name={copyText('view.default.view')}>
-                <Seg
-                  pressed
-                  inPage
-                  label={copyText('view.default.view')}
-                  chosen={preferences.layoutMode}
-                  onChoose={(value) => save({ layoutMode: value })}
-                  options={[
-                    { id: 'simple', label: copyText('view.simple') },
-                    { id: 'pro', label: copyText('view.pro') },
-                  ]}
-                />
-              </OptRow>
-              <PLine>{copyText('view.default.view.hint')}</PLine>
               <div className="app-optrow">
                 <Fields>
                   <ChooseField

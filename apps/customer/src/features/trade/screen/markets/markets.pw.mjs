@@ -44,7 +44,6 @@ const open = async (page, query = '') => {
   await page.goto(`/${query}`);
   await page.getByTestId('if-markets').waitFor();
 };
-const pro = (page) => page.addInitScript(() => localStorage.setItem('intafaced.customer.view.v1', JSON.stringify({ layoutMode: 'pro' })));
 const texts = (locator) => locator.evaluateAll((nodes) => nodes.map((node) => node.textContent.trim()));
 const rowSymbols = (page) => page.locator('[role="row"][data-symbol]').evaluateAll((nodes) => nodes.map((node) => node.dataset.symbol));
 const ready = (page) => expect(page.locator('[role="row"][data-symbol]').first()).toBeVisible();
@@ -195,20 +194,6 @@ test('ready state at 1440x900: layout, words, numbers, keyboard path', async ({ 
     await compare.screenshot({ path: join(shots, 'side-by-side-markets.png') });
     await compare.close();
   }
-});
-
-test('Pro mode: the action is Trade and every link goes to the desk', async ({ page }) => {
-  await pro(page);
-  await mock(page);
-  await open(page);
-  await ready(page);
-  const btc = page.locator('[data-symbol="BTC/USDT"]');
-  await expect(btc.locator('[data-col="action"] a').nth(0)).toHaveText('Trade');
-  await expect(btc.locator('[data-col="action"] a').nth(0)).toHaveAttribute('href', '/trade/spot/BTC-USDT');
-  await expect(btc.locator('[data-row-link]')).toHaveAttribute('href', '/trade/spot/BTC-USDT');
-  await expect(page.locator('[data-symbol="BTC/USDC"] [data-row-link]')).toHaveAttribute('href', '/trade/spot/BTC-USDC');
-  await expect(page.locator('[data-card="popular"] a').first()).toHaveAttribute('href', '/trade/spot/BTC-USDT');
-  await page.screenshot({ path: join(shots, 'markets-state-pro.png') });
 });
 
 test('clicking a header sorts: high to low, low to high, then the default order', async ({ page }) => {
@@ -505,37 +490,34 @@ test('with two top cards, the two share the row (no empty third) (critic M8)', a
   expect(widths.reduce((a, b) => a + b, 0) + (count - 1) * 24).toBeGreaterThanOrEqual(row - 2);
 });
 
-for (const mode of ['simple', 'pro']) {
-  test(`phase2 ${mode}: phone quote identifiers remain fully visible`, async ({ page }) => {
-    if (mode === 'pro') await pro(page);
-    await mock(page);
-    await page.setViewportSize({ width: 390, height: 844 });
-    await open(page);
-    await ready(page);
-    for (const symbol of ['BTC/USDT', 'BTC/USDC']) {
-      const row = page.locator(`[role="row"][data-symbol="${symbol}"]`);
-      const identity = await row.getByTestId('mkt-name__ticker').evaluate((node) => {
-        const quote = node.querySelector('[data-testid="mkt-name__quote"]');
-        const rect = node.getBoundingClientRect();
-        const ink = document.createRange();
-        ink.selectNodeContents(quote);
-        const value = ink.getBoundingClientRect();
-        return {
-          text: node.textContent,
-          right: rect.right,
-          inkRight: value.right,
-          top: rect.top,
-          inkTop: value.top,
-          bottom: rect.bottom,
-          inkBottom: value.bottom,
-        };
-      });
-      expect(identity.text.replace(/\s/g, '')).toBe(symbol);
-      expect(identity.inkRight).toBeLessThanOrEqual(identity.right + 1);
-      expect(identity.inkTop).toBeGreaterThanOrEqual(identity.top - 1);
-      expect(identity.inkBottom).toBeLessThanOrEqual(identity.bottom + 1);
-      expect((await row.boundingBox()).height).toBeGreaterThanOrEqual(60);
-    }
-    await page.screenshot({ path: join(shots, `phase2-phone-${mode}.png`), fullPage: true });
-  });
-}
+test('phase2: phone quote identifiers remain fully visible', async ({ page }) => {
+  await mock(page);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await open(page);
+  await ready(page);
+  for (const symbol of ['BTC/USDT', 'BTC/USDC']) {
+    const row = page.locator(`[role="row"][data-symbol="${symbol}"]`);
+    const identity = await row.getByTestId('mkt-name__ticker').evaluate((node) => {
+      const quote = node.querySelector('[data-testid="mkt-name__quote"]');
+      const rect = node.getBoundingClientRect();
+      const ink = document.createRange();
+      ink.selectNodeContents(quote);
+      const value = ink.getBoundingClientRect();
+      return {
+        text: node.textContent,
+        right: rect.right,
+        inkRight: value.right,
+        top: rect.top,
+        inkTop: value.top,
+        bottom: rect.bottom,
+        inkBottom: value.bottom,
+      };
+    });
+    expect(identity.text.replace(/\s/g, '')).toBe(symbol);
+    expect(identity.inkRight).toBeLessThanOrEqual(identity.right + 1);
+    expect(identity.inkTop).toBeGreaterThanOrEqual(identity.top - 1);
+    expect(identity.inkBottom).toBeLessThanOrEqual(identity.bottom + 1);
+    expect((await row.boundingBox()).height).toBeGreaterThanOrEqual(60);
+  }
+  await page.screenshot({ path: join(shots, 'phase2-phone.png'), fullPage: true });
+});

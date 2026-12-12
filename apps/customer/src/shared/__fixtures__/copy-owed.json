@@ -553,14 +553,10 @@
     "customer.account": {
       "es,fr": [
         "view.charts.and.trading",
-        "view.default.view",
-        "view.default.view.hint",
         "view.explain",
         "view.language.fallback",
         "view.language.partial",
         "view.language.visit.only",
-        "view.pro",
-        "view.simple",
         "view.time.zone"
       ]
     },
@@ -866,13 +862,11 @@
         "Pages",
         "Paths",
         "Payments",
-        "Pro",
         "Reason",
         "Search markets",
         "Search results",
         "Searching Help",
         "Sign up",
-        "Simple",
         "Status",
         "Sub-account in use",
         "Switch back to the main account",

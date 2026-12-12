@@ -57,8 +57,6 @@ const messages = {
   'Account menu': 'Account menu',
   'Log in': 'Log in',
   'Sign up': 'Sign up',
-  Simple: 'Simple',
-  Pro: 'Pro',
   'Hidden from customers: {reason}': 'Hidden from customers: {reason}',
   'Waits for: {reason}': 'Waits for: {reason}',
   '{page} ({address}) is not offered in this beta, so this page opened instead.':

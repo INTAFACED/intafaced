@@ -31,7 +31,6 @@ const ready = async (page) => {
   await expect(page.getByTestId('price')).toBeVisible();
   await expect(page.getByTestId('coin-chart').locator('[data-chart]').first()).toBeAttached();
 };
-const pro = (page) => page.addInitScript((key) => localStorage.setItem(key, JSON.stringify({ layoutMode: 'pro' })), PREFERENCES_KEY);
 const box = async (locator) => await locator.first().boundingBox();
 const tokenPx = (page, token) =>
   page.evaluate((name) => {
@@ -73,7 +72,7 @@ test.beforeEach(async ({ page }) => {
   await page.addInitScript(() => localStorage.clear());
 });
 
-test('Simple, loaded, 1440x900: grid, header, chart, range pills, stats, holding, about, activity', async ({ page }) => {
+test('loaded, 1440x900: grid, header, chart, range pills, stats, holding, about, activity', async ({ page }) => {
   const errors = [];
   page.on('pageerror', (error) => errors.push(error.message));
   const notify = (url) => url.includes('/api/notify/');
@@ -412,21 +411,18 @@ test('a coin with USDT and USDC markets has a quote pill, and the price follows 
   expect(await page.getByTestId('quote-pill').count()).toBe(0);
 });
 
-test('Pro: a Trade button to the desk replaces the Buy card, and the stats come first', async ({ page }) => {
-  await pro(page);
+test('the Buy card and the way to the desk are on one page, and the stats come under the price', async ({ page }) => {
   await mock(page);
   await open(page);
   await ready(page);
-  expect(await page.getByTestId('buy-card').count()).toBe(0);
-  const trade = page.getByTestId('trade-button');
-  await expect(trade).toHaveText('Trade BTC/USDT');
-  await expect(trade).toHaveAttribute('href', '/trade/spot/BTC-USDT');
-  const keyHeight = await tokenPx(page, '--app-key-h');
-  expect(Math.round((await box(trade)).height)).toBe(Math.round(keyHeight));
-  await expect(page.getByTestId('coin-price-card').getByTestId('trade-button')).toHaveCount(1);
+  await expect(page.getByTestId('buy-card')).toBeVisible();
+  const desk = page.getByTestId('coin-price-card').getByRole('link', { name: 'Trade on the desk', exact: true });
+  await expect(desk).toHaveAttribute('href', '/trade/spot/BTC-USDT');
+  expect(Math.round((await box(desk)).height)).toBe(Math.round(await tokenPx(page, '--app-key-h')));
+  await page.getByTestId('quote-pill').locator('select').selectOption('USDC');
+  await expect(desk).toHaveAttribute('href', '/trade/spot/BTC-USDC');
   const card = await box(page.getByTestId('coin-price-card'));
   expect((await box(page.getByTestId('coin-stats'))).y).toBeGreaterThan(card.y + card.height);
-  await shot(page, 'pro-loaded');
 });
 
 test('USDT: counted at 1 USD, no chart, no range pills, no buy card', async ({ page }) => {
@@ -576,76 +572,71 @@ test('hide balances masks the holding, never the price', async ({ page }) => {
   await expect(page.getByTestId('stat-high')).toContainText('$68,100.50');
 });
 
-for (const mode of ['simple', 'pro']) {
-  test(`phase2 ${mode}: loading and503 remain distinct from empty success`, async ({ page }) => {
-    if (mode === 'pro') await pro(page);
-    const api = await mock(page, { markets: 'hang' });
-    await open(page);
-    await expect(page.getByTestId('coin-loading')).toBeVisible();
-    await expect(page.getByTestId('coin-nomarket')).toHaveCount(0);
-    await api.release();
-    await expectPrice(page, '$67,812.40');
-    await mock(page, { markets: { status: 503, json: { error: { message: 'Test catalogue unavailable' } } } });
-    await open(page);
-    await expect(page.getByTestId('coin-problem')).toContainText('Couldn’t load the price');
-    await expect(page.getByRole('button', { name: 'Try again' })).toBeVisible();
-    await expect(page.getByTestId('coin-nomarket')).toHaveCount(0);
-    await expect(page.getByTestId('coin-loading')).toHaveCount(0);
-  });
+test('phase2: loading and503 remain distinct from empty success', async ({ page }) => {
+  const api = await mock(page, { markets: 'hang' });
+  await open(page);
+  await expect(page.getByTestId('coin-loading')).toBeVisible();
+  await expect(page.getByTestId('coin-nomarket')).toHaveCount(0);
+  await api.release();
+  await expectPrice(page, '$67,812.40');
+  await mock(page, { markets: { status: 503, json: { error: { message: 'Test catalogue unavailable' } } } });
+  await open(page);
+  await expect(page.getByTestId('coin-problem')).toContainText('Couldn’t load the price');
+  await expect(page.getByRole('button', { name: 'Try again' })).toBeVisible();
+  await expect(page.getByTestId('coin-nomarket')).toHaveCount(0);
+  await expect(page.getByTestId('coin-loading')).toHaveCount(0);
+});
 
-  test(`phase2 ${mode}: successful empty catalogue keeps the held asset and settles`, async ({ page }) => {
-    if (mode === 'pro') await pro(page);
-    await mock(page, { markets: () => [] });
-    await open(page);
-    await expect(page.getByTestId('coin-nomarket')).toContainText('BTC');
-    await expect(page.getByTestId('coin-loading')).toHaveCount(0);
-    await expect(page.getByTestId('your-coin')).toContainText('0.25 BTC');
-    await expect(page.getByTestId('your-coin')).toContainText('—');
-    await expect(page.getByTestId('price')).toHaveCount(0);
-    await expect(page.getByTestId('buy-card')).toHaveCount(0);
-    await expect(page.getByTestId('trade-button')).toHaveCount(0);
-    await page.screenshot({ path: join(shots, `phase2-empty-${mode}.png`) });
-    await open(page, '/coin/ZZZ');
-    await expect(page).toHaveURL(/\/trade$/);
-  });
+test('phase2: successful empty catalogue keeps the held asset and settles', async ({ page }) => {
+  await mock(page, { markets: () => [] });
+  await open(page);
+  await expect(page.getByTestId('coin-nomarket')).toContainText('BTC');
+  await expect(page.getByTestId('coin-loading')).toHaveCount(0);
+  await expect(page.getByTestId('your-coin')).toContainText('0.25 BTC');
+  await expect(page.getByTestId('your-coin')).toContainText('—');
+  await expect(page.getByTestId('price')).toHaveCount(0);
+  await expect(page.getByTestId('buy-card')).toHaveCount(0);
+  await expect(page.getByTestId('trade-button')).toHaveCount(0);
+  await page.screenshot({ path: join(shots, 'phase2-empty.png') });
+  await open(page, '/coin/ZZZ');
+  await expect(page).toHaveURL(/\/trade$/);
+});
 
-  test(`phase2 ${mode}: phone exact price and quote do not collide`, async ({ page }) => {
-    test.setTimeout(20000);
-    if (mode === 'pro') await pro(page);
-    const api = await mock(page);
-    await page.setViewportSize({ width: 390, height: 844 });
-    await open(page);
+test('phase2: phone exact price and quote do not collide', async ({ page }) => {
+  test.setTimeout(20000);
+  const api = await mock(page);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await open(page);
+  await expectPrice(page, '$67,812.40');
+  for (const enlarged of [false, true]) {
+    await page.evaluate((large) => {
+      document.documentElement.style.fontSize = large ? '24px' : '';
+      const price = document.querySelector('[data-testid=price]');
+      price.style.fontSize = large ? `${parseFloat(getComputedStyle(price).fontSize) * 1.5}px` : '';
+    }, enlarged);
+    await page.evaluate(async () => {
+      await document.fonts.ready;
+    });
     await expectPrice(page, '$67,812.40');
-    for (const enlarged of [false, true]) {
-      await page.evaluate((large) => {
-        document.documentElement.style.fontSize = large ? '24px' : '';
-        const price = document.querySelector('[data-testid=price]');
-        price.style.fontSize = large ? `${parseFloat(getComputedStyle(price).fontSize) * 1.5}px` : '';
-      }, enlarged);
-      await page.evaluate(async () => {
-        await document.fonts.ready;
-      });
-      await expectPrice(page, '$67,812.40');
-      const figure = await box(page.getByTestId('coin-price-card__figure'));
-      const number = page.getByTestId('price').locator('[role="img"]');
-      await expect.poll(async () => (await number.boundingBox())?.width ?? 0).toBeGreaterThan(100);
-      const price = await box(number);
-      const quote = await box(page.getByTestId('quote-pill'));
-      expect(price.x + price.width).toBeLessThanOrEqual(figure.x + figure.width + 1);
-      expect(price.y + price.height <= quote.y || quote.x >= price.x + price.width).toBe(true);
-      await page.screenshot({ path: join(shots, `phase2-phone-${mode}-${enlarged ? 'large' : 'normal'}.png`) });
-    }
-    await page.getByTestId('quote-pill').locator('select').selectOption('USDC');
-    await expectPrice(page, '$67,790.10');
-    await expect(page.getByTestId('pair')).toHaveText('BTC/USDC');
-    api.set('ticker', ({ symbol }) => ({ ...wireTicker(symbol, {}), last: '67.40' }));
-    await open(page);
-    await expectPrice(page, '$67.40');
-    await page.getByTestId('quote-pill').locator('select').selectOption('USDC');
-    await expectPrice(page, '$67.40');
-    await page.screenshot({ path: join(shots, `phase2-phone-${mode}-short.png`) });
-  });
-}
+    const figure = await box(page.getByTestId('coin-price-card__figure'));
+    const number = page.getByTestId('price').locator('[role="img"]');
+    await expect.poll(async () => (await number.boundingBox())?.width ?? 0).toBeGreaterThan(100);
+    const price = await box(number);
+    const quote = await box(page.getByTestId('quote-pill'));
+    expect(price.x + price.width).toBeLessThanOrEqual(figure.x + figure.width + 1);
+    expect(price.y + price.height <= quote.y || quote.x >= price.x + price.width).toBe(true);
+    await page.screenshot({ path: join(shots, `phase2-phone-${enlarged ? 'large' : 'normal'}.png`) });
+  }
+  await page.getByTestId('quote-pill').locator('select').selectOption('USDC');
+  await expectPrice(page, '$67,790.10');
+  await expect(page.getByTestId('pair')).toHaveText('BTC/USDC');
+  api.set('ticker', ({ symbol }) => ({ ...wireTicker(symbol, {}), last: '67.40' }));
+  await open(page);
+  await expectPrice(page, '$67.40');
+  await page.getByTestId('quote-pill').locator('select').selectOption('USDC');
+  await expectPrice(page, '$67.40');
+  await page.screenshot({ path: join(shots, 'phase2-phone-short.png') });
+});
 
 const venueOn = (page) =>
   mock(page, {
@@ -654,53 +645,47 @@ const venueOn = (page) =>
     venueChartMarkets: venueChartMarkets(),
     venueChartCandles: venueChartCandles,
   });
-for (const mode of ['simple', 'pro']) {
-  for (const [asset, symbol, price] of [
-    ['BTC', 'BTC-PERP', '$91,234'],
-    ['ETH', 'ETH-PERP', '$3,012.5'],
-  ]) {
-    test(`venue on, ${mode}: ${asset} trades as ${symbol}, so the page shows its price and a Trade button to its desk`, async ({
-      page,
-    }) => {
-      if (mode === 'pro') await pro(page);
-      const api = await venueOn(page);
-      await open(page, `/coin/${asset}`);
-      await expect(page.getByTestId('coin-nomarket')).toHaveCount(0);
-      await expectPrice(page, price);
-      await expect(page.getByTestId('coin-price-card__figure')).toContainText('Mark price');
-      await expect(page.getByTestId('coin-price-card__figure')).not.toContainText('Last trade price');
-      await expect(page.getByTestId('coin-chart').locator('[data-chart]').first()).toBeAttached();
-      await expect(page.getByTestId('pair')).toHaveText(symbol);
-      const trade = page.getByTestId('trade-button');
-      await expect(trade).toHaveText(`Trade ${symbol}`);
-      await expect(trade).toHaveAttribute('href', `/trade/futures/${symbol}`);
-      expect(api.seen('venueChartCandles').every((call) => call.symbol === symbol)).toBe(true);
-      expect(api.seen('venueChartCandles').length).toBeGreaterThan(0);
-      expect(api.seen('ticker').filter((call) => call.symbol === symbol)).toEqual([]);
-      expect(api.seen('ohlcv')).toEqual([]);
-      await noForbidden(page);
-      await page.screenshot({ path: join(shots, `venue-${mode}-${asset}.png`) });
-      await page.setViewportSize({ width: 390, height: 844 });
-      await expectPrice(page, price);
-      await expect(trade).toBeVisible();
-      await page.screenshot({ path: join(shots, `venue-${mode}-${asset}-390.png`), fullPage: true });
-    });
-  }
-
-  test(`venue on, ${mode}: a coin the venue lists with no price still says there is no market`, async ({ page }) => {
-    if (mode === 'pro') await pro(page);
-    await mock(page, {
-      venueMarketStates: venueMarketStates(),
-      venueTickers: { ...venueTickers(), value: {} },
-      venueChartMarkets: venueChartMarkets(),
-      venueChartCandles: venueChartCandles,
-    });
-    await open(page, '/coin/BTC');
-    await expect(page.getByTestId('coin-nomarket')).toContainText('No market for BTC on this exchange');
-    await expect(page.getByTestId('price')).toHaveCount(0);
-    await expect(page.getByTestId('trade-button')).toHaveCount(0);
+for (const [asset, symbol, price] of [
+  ['BTC', 'BTC-PERP', '$91,234'],
+  ['ETH', 'ETH-PERP', '$3,012.5'],
+]) {
+  test(`venue on: ${asset} trades as ${symbol}, so the page shows its price and a Trade button to its desk`, async ({ page }) => {
+    const api = await venueOn(page);
+    await open(page, `/coin/${asset}`);
+    await expect(page.getByTestId('coin-nomarket')).toHaveCount(0);
+    await expectPrice(page, price);
+    await expect(page.getByTestId('coin-price-card__figure')).toContainText('Mark price');
+    await expect(page.getByTestId('coin-price-card__figure')).not.toContainText('Last trade price');
+    await expect(page.getByTestId('coin-chart').locator('[data-chart]').first()).toBeAttached();
+    await expect(page.getByTestId('pair')).toHaveText(symbol);
+    const trade = page.getByTestId('trade-button');
+    await expect(trade).toHaveText(`Trade ${symbol}`);
+    await expect(trade).toHaveAttribute('href', `/trade/futures/${symbol}`);
+    expect(api.seen('venueChartCandles').every((call) => call.symbol === symbol)).toBe(true);
+    expect(api.seen('venueChartCandles').length).toBeGreaterThan(0);
+    expect(api.seen('ticker').filter((call) => call.symbol === symbol)).toEqual([]);
+    expect(api.seen('ohlcv')).toEqual([]);
+    await noForbidden(page);
+    await page.screenshot({ path: join(shots, `venue-${asset}.png`) });
+    await page.setViewportSize({ width: 390, height: 844 });
+    await expectPrice(page, price);
+    await expect(trade).toBeVisible();
+    await page.screenshot({ path: join(shots, `venue-${asset}-390.png`), fullPage: true });
   });
 }
+
+test('venue on: a coin the venue lists with no price still says there is no market', async ({ page }) => {
+  await mock(page, {
+    venueMarketStates: venueMarketStates(),
+    venueTickers: { ...venueTickers(), value: {} },
+    venueChartMarkets: venueChartMarkets(),
+    venueChartCandles: venueChartCandles,
+  });
+  await open(page, '/coin/BTC');
+  await expect(page.getByTestId('coin-nomarket')).toContainText('No market for BTC on this exchange');
+  await expect(page.getByTestId('price')).toHaveCount(0);
+  await expect(page.getByTestId('trade-button')).toHaveCount(0);
+});
 
 test('venue on: where the venue chart cannot be read, the card says so and never reads our own book (intafaced issue 13383)', async ({
   page,

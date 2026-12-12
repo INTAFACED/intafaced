@@ -1,6 +1,6 @@
 import { expect } from './journey.mjs';
 
-// The customer header's search and the layout choice, as a person uses them: shared by the journeys that find rooms.
+// The customer header's search, as a person uses it: shared by the journeys that find rooms.
 
 /** Type into the header search and return its open results panel. */
 export async function search(page, words) {

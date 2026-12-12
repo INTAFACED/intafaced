@@ -814,22 +814,18 @@ test(`${J} #7 a market inside its opening window or the higher-risk zone shows a
   await walletDoorAct(client, key, { intent: { kind: 'cancel_order', symbol: windowed.symbol, clientOrderKey: winKey } });
   expect(toUnits((await venueBalance(owner, 'USDC')).locked)).toBe(lockedBeforeWin);
 
-  // 2) Higher-risk zone market with order cap (opened from /trade in Pro layout in the same browser session)
+  // 2) Higher-risk zone market with order cap (opened from /trade in the same browser session)
   const zoneRecord = (await venueRecord(owner, '/markets')).value.find((m) => m.symbol === zoned.symbol);
   expect(zoneRecord).toMatchObject({ zone: 'higher_risk', zoneOrderCap: '100' });
 
   await page.goto('/trade');
-  // Pro is chosen in the account menu (the app's bar holds no Simple/Pro switch).
-  await page.getByRole('button', { name: 'Account menu', exact: true }).click();
-  await page.getByRole('button', { name: 'Pro', exact: true }).click();
-  await page.keyboard.press('Escape');
   await page.getByRole('textbox', { name: 'Search markets', exact: true }).fill(zoned.base);
   const zoneRow = page
     .getByRole('grid', { name: 'Markets', exact: true })
     .getByRole('row')
     .filter({ hasText: `${zoned.base}/${zoned.quote}` });
   const writesZone = venueWrites(page);
-  await zoneRow.getByRole('button', { name: /^Trade / }).click();
+  await zoneRow.getByRole('button', { name: `Buy ${zoned.base}`, exact: true }).click();
   await expect(page.getByTestId('dk-zone')).toContainText('Higher-risk zone', { timeout: UNBUILT_MS });
   await expect(page.getByTestId('dk-zone')).toContainText(`Limit orders only, up to 100 ${zoned.quote} an order`);
   await expect(page.locator('[role=tab]', { hasText: /^Market$/ })).toHaveCount(0);

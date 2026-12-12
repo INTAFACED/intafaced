@@ -20,7 +20,7 @@ afterAll(() => void vi.useRealTimers());
 
 describe('the shell draws its controls whatever the feature registry says', () => {
   it(
-    'draws the bell, the Trade key and the account menu, no switch in the bar, and Simple/Pro only in the account menu',
+    'draws the bell, the Trade key and the account menu, and neither offers a layout or an Exchange/Web3 switch',
     { timeout: 120_000 },
     async () => {
       const page = document.createElement('div');
@@ -43,10 +43,7 @@ describe('the shell draws its controls whatever the feature registry says', () =
       opened.innerHTML = html;
       const menu = opened.querySelector('.tb-account-menu');
       expect(menu, 'the account menu opens').not.toBeNull();
-      expect(
-        menu!.querySelector('[aria-label="Simple or Pro layout"]'),
-        'Simple/Pro in the menu, while Home has both layouts',
-      ).not.toBeNull();
+      expect(menu!.querySelector('[aria-label="Simple or Pro layout"]'), 'no Simple/Pro switch in the menu').toBeNull();
       expect(menu!.querySelector('.web3-switch'), 'no Exchange/Web3 switch in the menu').toBeNull();
     },
   );
