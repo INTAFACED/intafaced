@@ -18,6 +18,8 @@ export function Row({
   onPress,
   chevron = false,
   masked = false,
+  testId,
+  unread = false,
 }: {
   lead?: ReactNode;
   name: ReactNode;
@@ -32,7 +34,10 @@ export function Row({
   onPress?: () => void;
   chevron?: boolean;
   masked?: boolean;
+  testId?: string;
+  unread?: boolean;
 }) {
+  const marks = { 'data-testid': testId, 'data-unread': unread || undefined };
   const plain = !href && !onPress;
   const cls = `app-row${size === 'one' ? ' app-row--one' : size === 'card' ? ' app-row--card' : ''}${plain ? ' app-row--plain' : ''}`;
   const inside = (
@@ -58,17 +63,21 @@ export function Row({
   );
   if (href)
     return (
-      <a className={cls} href={href}>
+      <a {...marks} className={cls} href={href} onClick={onPress}>
         {inside}
       </a>
     );
   if (onPress)
     return (
-      <button type="button" className={cls} onClick={onPress}>
+      <button {...marks} type="button" className={cls} onClick={onPress}>
         {inside}
       </button>
     );
-  return <div className={cls}>{inside}</div>;
+  return (
+    <div {...marks} className={cls}>
+      {inside}
+    </div>
+  );
 }
 
 export function Rows({ children, label }: { children: ReactNode; label?: string }) {

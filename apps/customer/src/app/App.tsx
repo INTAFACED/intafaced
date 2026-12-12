@@ -79,7 +79,7 @@ function DevRibbon({ feature }: { feature: Feature }) {
   );
 }
 
-const SIGN_IN_PAGES = new Set(['/login', '/findPwd', '/completePasswordReset', '/freeze/confirm', '/appeal']);
+const SIGN_IN_PAGES = new Set(['/login', '/findPwd', '/freeze/confirm', '/appeal']);
 
 function RoomBlocker({ feature, waitsFor }: { feature: Feature; waitsFor: WaitsFor }) {
   const { t } = shellCopy.useCopy();

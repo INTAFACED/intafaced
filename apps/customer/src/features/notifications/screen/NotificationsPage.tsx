@@ -1,10 +1,9 @@
 import { useState } from 'react';
-import { Button, EmptyState, ToggleChips } from '@intafaced/ui/lit';
+import { ChipGroup, Col, Fail, Key, Note, Panel, Seg, Skel } from '@intafaced/ui/app';
 import { tabKeys } from '../../../shared/tab-keys';
 import { notifyCopy } from './copy';
 import { centreCopy } from './centre-copy';
 import { InboxFailure, InboxRow } from './InboxRow';
-import { Loading, Refused } from './parts';
 import { CATEGORIES, categoryOf, type Category } from './prefs';
 import { useInboxPolicy, useInboxView, type InboxState } from './use-notifications';
 
@@ -44,72 +43,93 @@ export default function NotificationsPage() {
   const shown = state.status === 'ready' ? state.items.filter((item) => topic === 'all' || categoryOf(item.kind) === topic) : [];
   const anyUnread = state.status === 'ready' && state.items.some((item) => !item.readAt);
   return (
-    <>
-      <div className="lt-actions">
-        <div className="lt-tabs" role="tablist" aria-label={copy.t('Notification filters')} onKeyDown={tabKeys(TABS, tab, setTab)}>
-          {TABS.map((value) => (
-            <button
-              key={value}
-              type="button"
-              role="tab"
-              className="lt-tab"
-              aria-selected={tab === value}
-              tabIndex={tab === value ? 0 : -1}
-              onClick={() => setTab(value)}
+    <Col span={12} stack="col">
+      <Panel
+        title={copy.t('Inbox')}
+        action={
+          <Key
+            variant="quiet"
+            aria-disabled={!anyUnread || undefined}
+            onClick={() => {
+              if (anyUnread) void inbox.readAll();
+            }}
+          >
+            {copy.t('Mark all as read')}
+          </Key>
+        }
+        tools={
+          <Seg
+            inPage
+            label={copy.t('Notification filters')}
+            chosen={tab}
+            onChoose={setTab}
+            onKeyDown={tabKeys(TABS, tab, setTab)}
+            options={TABS.map((id) => ({ id, label: copy.t(id === 'unread' ? 'Unread' : 'All') }))}
+          />
+        }
+      >
+        {state.status === 'ready' && state.items.length > 0 ? (
+          <div className="app-panel__tools">
+            <ChipGroup
+              scroll
+              label={centre.t('topicsLabel')}
+              chosen={topic}
+              onChoose={setTopic}
+              options={(['all', ...CATEGORIES] as const)
+                .filter((id) => id === 'all' || id === topic || present.has(id))
+                .map((id) => ({ id, label: centre.t(TOPIC[id]) }))}
+            />
+          </div>
+        ) : null}
+        <div
+          data-testid="nf-card"
+          role="region"
+          aria-label={copy.t('Notification list')}
+          aria-busy={state.status === 'loading' || undefined}
+        >
+          {policy.status === 'ready' && pageSize === null ? (
+            <Note center disc="bell" name={copy.t('Inbox not set up title')} sub={copy.t('Inbox not set up body')} />
+          ) : state.status === 'loading' ? (
+            <div role="status" data-kind="loading">
+              <Skel rows={5} label={copy.t('Notification list')} />
+            </div>
+          ) : state.status === 'failed' ? (
+            <InboxFailure state={state} onRetry={retry} />
+          ) : state.items.length === 0 ? (
+            <Note
+              center
+              disc="check"
+              name={copy.t("You're all caught up.")}
+              sub={copy.t(tab === 'unread' ? 'Nothing unread body' : 'Caught up body')}
+            />
+          ) : shown.length === 0 ? (
+            <Note center disc="filter" name={centre.t('topicEmpty')} sub={state.nextCursor ? centre.t('topicEmptyMore') : undefined} />
+          ) : (
+            <ul className="app-rows">
+              {shown.map((item) => (
+                <li key={item.id}>
+                  <InboxRow item={item} markets={markets} now={now} onOpen={(row) => inbox.read(row.id)} />
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+        {state.status === 'ready' && state.nextCursor ? (
+          <div className="app-pfoot">
+            <Key
+              variant="quiet"
+              aria-busy={inbox.loadingMore || undefined}
+              aria-disabled={inbox.loadingMore || undefined}
+              onClick={() => {
+                if (!inbox.loadingMore) inbox.loadMore();
+              }}
             >
-              {copy.t(value === 'unread' ? 'Unread' : 'All')}
-            </button>
-          ))}
-        </div>
-        <Button tone="quiet" disabled={!anyUnread} onClick={() => void inbox.readAll()}>
-          {copy.t('Mark all as read')}
-        </Button>
-      </div>
-      {state.status === 'ready' && state.items.length > 0 ? (
-        <ToggleChips
-          label={centre.t('topicsLabel')}
-          value={topic}
-          onChange={(next) => {
-            if (next) setTopic(next);
-          }}
-          options={(['all', ...CATEGORIES] as const)
-            .filter((id) => id === 'all' || id === topic || present.has(id))
-            .map((id) => ({ value: id, label: centre.t(TOPIC[id]) }))}
-        />
-      ) : null}
-      <section data-testid="nf-card" aria-label={copy.t('Notification list')} aria-busy={state.status === 'loading' || undefined}>
-        {policy.status === 'ready' && pageSize === null ? (
-          <Refused title={copy.t('Inbox not set up title')} body={copy.t('Inbox not set up body')} />
-        ) : state.status === 'loading' ? (
-          <Loading label={copy.t('Notification list')} rows={5} />
-        ) : state.status === 'failed' ? (
-          <InboxFailure state={state} onRetry={retry} />
-        ) : state.items.length === 0 ? (
-          <EmptyState title={copy.t("You're all caught up.")} body={copy.t(tab === 'unread' ? 'Nothing unread body' : 'Caught up body')} />
-        ) : shown.length === 0 ? (
-          <EmptyState title={centre.t('topicEmpty')} body={state.nextCursor ? centre.t('topicEmptyMore') : undefined} />
-        ) : (
-          <ul className="lt-rows">
-            {shown.map((item) => (
-              <li key={item.id}>
-                <InboxRow item={item} markets={markets} now={now} onOpen={(row) => inbox.read(row.id)} />
-              </li>
-            ))}
-          </ul>
-        )}
-      </section>
-      {inbox.actionFailed ? (
-        <p className="lt-refusal" role="alert">
-          {copy.t('Couldn’t update your notifications.')}
-        </p>
-      ) : null}
-      {state.status === 'ready' && state.nextCursor ? (
-        <div className="lt-actions">
-          <Button tone="secondary" aria-busy={inbox.loadingMore || undefined} disabled={inbox.loadingMore} onClick={inbox.loadMore}>
-            {copy.t('Load more')}
-          </Button>
-        </div>
-      ) : null}
-    </>
+              {copy.t('Load more')}
+            </Key>
+          </div>
+        ) : null}
+      </Panel>
+      {inbox.actionFailed ? <Fail name={copy.t('Couldn’t update your notifications.')} /> : null}
+    </Col>
   );
 }

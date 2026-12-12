@@ -1,12 +1,11 @@
-import { Button } from '@intafaced/ui/lit';
 import { Award, Bell, CircleCheck, CircleX, ShieldCheck, type LucideIcon } from 'lucide-react';
+import { Fail, Key, Note, Row } from '@intafaced/ui/app';
 import { usePreferences } from '../../../shared/preferences';
 import { isTestBuild } from '../../../shared/test-build';
 import { notifyCopy } from './copy';
 import { refusalCopy } from './data';
 import type { Notification } from './notify-api';
 import { carriesFigure, describe, fullTime, linkFor, whenLabel, type NotifyIcon, type NotifyMarket } from './notify-view';
-import { LoadFailed, Refused } from './parts';
 import type { InboxState } from './use-notifications';
 
 const ICONS: Record<NotifyIcon, LucideIcon> = { fill: CircleCheck, ended: CircleX, verified: ShieldCheck, rank: Award, bell: Bell };
@@ -29,42 +28,34 @@ export function InboxRow({
   const href = linkFor(item, markets);
   const unread = !item.readAt;
   const label = whenLabel(item.createdAt, now, timeZone, copy);
-  const inner = (
-    <span className="lt-record-line">
-      <span aria-hidden="true">
-        <Icon size={18} strokeWidth={2} />
-      </span>
-      <span className="lt-lines">
-        <span data-testid="nf-title">{title}</span>
-        {body ? <span data-testid="nf-body">{body}</span> : null}
-      </span>
-      <span data-part="end">
-        <TestFigureTag item={item} />
-        <time dateTime={item.createdAt} title={fullTime(item.createdAt, timeZone, now)}>
-          {label}
-        </time>
-        {unread ? <span data-testid="nf-dot" className="lt-chip-mark" role="img" aria-label={copy.t('Unread')} /> : null}
-      </span>
-    </span>
-  );
-  const handle = () => {
-    if (unread) onOpen(item);
-  };
-  return href ? (
-    <a data-testid="nf-row" className="lt-row-link" data-unread={unread || undefined} href={href} onClick={handle}>
-      {inner}
-    </a>
-  ) : (
-    <Button tone="quiet" block data-testid="nf-row" data-unread={unread || undefined} onClick={handle}>
-      {inner}
-    </Button>
+  return (
+    <Row
+      testId="nf-row"
+      unread={unread}
+      href={href ?? undefined}
+      onPress={() => {
+        if (unread) onOpen(item);
+      }}
+      lead={<Icon size={16} strokeWidth={2} aria-hidden="true" />}
+      name={<span data-testid="nf-title">{title}</span>}
+      sub={body ? <span data-testid="nf-body">{body}</span> : undefined}
+      trailing={
+        <span className="app-row__end">
+          <TestFigureTag item={item} />
+          <time className="app-row__note" dateTime={item.createdAt} title={fullTime(item.createdAt, timeZone, now)}>
+            {label}
+          </time>
+          {unread ? <span data-testid="nf-dot" className="app-unread" role="img" aria-label={copy.t('Unread')} /> : null}
+        </span>
+      }
+    />
   );
 }
 
 export function TestFigureTag({ item }: { item: Pick<Notification, 'params'> }) {
   const copy = notifyCopy.useCopy();
   return isTestBuild() && carriesFigure(item) ? (
-    <span data-testid="nf-test" data-status="test" className="lt-test">
+    <span data-testid="nf-test" data-status="test" className="app-tag app-tag--test">
       {copy.t('TEST')}
     </span>
   ) : null;
@@ -75,7 +66,40 @@ export function InboxFailure({ state, onRetry }: { state: Extract<InboxState, { 
   const { failure } = state;
   if (failure.code && (failure.reason === 'forbidden' || failure.reason === 'error')) {
     const words = refusalCopy(failure.code);
-    return <Refused title={words.title} body={words.body} code={words.reference} action={words.action} />;
+    return (
+      <Note
+        center
+        disc="bell"
+        name={words.title}
+        sub={
+          <>
+            {words.body}
+            {words.reference ? (
+              <>
+                {' '}
+                <small className="app-mono">{words.reference}</small>
+              </>
+            ) : null}
+          </>
+        }
+        keys={
+          words.action ? (
+            <a className="app-link" href={words.action.href}>
+              {words.action.label}
+            </a>
+          ) : undefined
+        }
+      />
+    );
   }
-  return <LoadFailed title={copy.t('Couldn’t load your notifications.')} onRetry={onRetry} retryLabel={copy.t('Try again')} />;
+  return (
+    <Fail
+      name={copy.t('Couldn’t load your notifications.')}
+      action={
+        <Key variant="quiet" onClick={onRetry}>
+          {copy.t('Try again')}
+        </Key>
+      }
+    />
+  );
 }

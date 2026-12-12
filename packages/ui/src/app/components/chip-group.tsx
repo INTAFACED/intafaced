@@ -9,7 +9,7 @@ export function ChipGroup<Id extends string>({
   quick = false,
   scroll = false,
 }: {
-  options: readonly { id: Id; label: string; count?: ReactNode }[];
+  options: readonly { id: Id; label: string; name?: string; count?: ReactNode }[];
   chosen: Id | null;
   onChoose: (id: Id) => void;
   label: string;
@@ -21,7 +21,14 @@ export function ChipGroup<Id extends string>({
   return (
     <div className={cls} role="group" aria-label={label}>
       {options.map((o) => (
-        <button key={o.id} type="button" className="app-chip" aria-pressed={!quick && o.id === chosen} onClick={() => onChoose(o.id)}>
+        <button
+          key={o.id}
+          type="button"
+          className="app-chip"
+          aria-pressed={!quick && o.id === chosen}
+          aria-label={o.name}
+          onClick={() => onChoose(o.id)}
+        >
           {o.label}
           {o.count !== undefined && <span className="app-chip__n">{o.count}</span>}
         </button>

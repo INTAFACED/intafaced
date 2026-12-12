@@ -821,6 +821,7 @@
  */
 [data-type='depth'] > .pd-panel-body {
   padding-inline: 1.1429rem;
+  container: ladder / inline-size;
 }
 .pdc-book[data-only='book'] {
   padding-block-start: 0.5714rem;
@@ -850,9 +851,16 @@
 .pdc-book[data-only='book'] .pdc-pnl-figures {
   gap: 0;
 }
+/* Each P&L name keeps one line, whole; short of room its figure takes two lines (issue 15281). */
 .pdc-book[data-only='book'] .pdc-pnl-figures > div {
   flex-direction: row-reverse;
   justify-content: flex-end;
+}
+.pdc-book[data-only='book'] .pdc-pnl dt {
+  white-space: nowrap;
+}
+.pdc-book[data-only='book'] .pdc-pnl dd {
+  white-space: normal;
 }
 .pdc-book[data-only='book'] .pdc-orders {
   color: var(--lit-text-2);
@@ -864,13 +872,41 @@
 .pdc-book[data-only='book'] .pdc-pnl-hide {
   align-self: start;
 }
+/* The size keeps room for its value whole (issue 15281); Long and Short share what is left. */
 .pdc-book[data-only='book'] .pdc-sides {
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: minmax(0, 1fr) minmax(8.5rem, 1fr) minmax(0, 1fr);
   gap: 0.5714rem;
   margin-inline: -1.1429rem;
   padding-inline: 1.1429rem;
   padding-block-end: 0.8571rem;
   border-block-end: 1px solid var(--lit-line);
+}
+/* A ladder too narrow for its P&L head on one row: the figures take their own line, each name under its figure if need
+   be, the position and order lines and keys under them (issue 15281). */
+@container ladder (inline-size < 26rem) {
+  .pdc-book[data-only='book'] .pdc-pnl,
+  .pdc-book[data-only='book'] .pdc-pnl:has(> .pdc-head-flatten) {
+    display: flex;
+    flex-flow: row wrap;
+    align-items: center;
+  }
+  .pdc-book[data-only='book'] .pdc-pnl > .pdc-pnl-figures {
+    flex: 1 0 100%;
+    min-inline-size: 0;
+  }
+  .pdc-book[data-only='book'] .pdc-pnl-figures > div {
+    flex-wrap: wrap;
+  }
+  .pdc-book[data-only='book'] .pdc-pnl > .pdc-orders {
+    flex: 1 1 auto;
+    text-align: start;
+  }
+}
+/* Too narrow for Long and Short beside a whole size: the three stack in their own order, each across the column. */
+@container ladder (inline-size < 18rem) {
+  .pdc-book[data-only='book'] .pdc-sides {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 .pdc-book[data-only='book'] .lt-book {
   font-family: var(--lit-font-ui);

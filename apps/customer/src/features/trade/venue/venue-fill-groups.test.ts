@@ -50,7 +50,7 @@ describe('groupVenueFillsByOrder (J-portfolio-03 #5)', () => {
     expect(fillTotal(groups[1]!.fills[0]!)).toBe('122');
   });
 
-  it('preserves negative rebates and never sums fees across different fee assets', () => {
+  it('preserves negative rebates, never sums fees across different fee assets, and keeps fills with no venueClientOrderId apart', () => {
     const rebate = groupVenueFillsByOrder([
       fill({ fillId: 'r1', venueFee: '-0.02', builderFee: '0', realisedPnl: '-1.5', filledAt: '2026-11-24T10:00:00.000Z' }),
       fill({ fillId: 'r2', venueFee: '-0.03', builderFee: '0', realisedPnl: '0.5', filledAt: '2026-11-24T10:01:00.000Z' }),
@@ -59,9 +59,7 @@ describe('groupVenueFillsByOrder (J-portfolio-03 #5)', () => {
 
     const mixed = groupVenueFillsByOrder([fill({ fillId: 'm1', feeAsset: 'USDC' }), fill({ fillId: 'm2', feeAsset: 'BTC' })]);
     expect(mixed[0]).toMatchObject({ feeAsset: null, venueFee: null, builderFee: null, realisedPnl: null });
-  });
 
-  it('keeps fills with no venueClientOrderId in separate single-fill groups', () => {
     const groups = groupVenueFillsByOrder([
       fill({ fillId: 'n1', venueClientOrderId: null, filledAt: '2026-11-24T10:00:00.000Z' }),
       fill({ fillId: 'n2', venueClientOrderId: null, filledAt: '2026-11-24T10:01:00.000Z' }),

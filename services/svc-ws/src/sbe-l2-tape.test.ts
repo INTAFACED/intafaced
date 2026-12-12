@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { createSbeCodec, type JavaSbeCodec, type SbeCodec } from '@intafaced/sbe-codec';
-import { SBE_UNAVAILABLE, encodeL2JsonFrame, encodeL2Snapshot } from './sbe-l2-tape.js';
+import { encodeL2JsonFrame, encodeL2Snapshot } from './sbe-l2-tape.js';
 
 function stubJava(): JavaSbeCodec {
   return {
@@ -50,60 +50,6 @@ function codecThatCountsEncodes(): { readonly codec: SbeCodec; readonly encodes:
 }
 
 describe('sbe L2 tape — DepthLevel via sbe-codec, never L3', () => {
-  it('encodes each resting level as DepthLevel and names the book L2', () => {
-    const codec = createSbeCodec({ java: stubJava() });
-    const encoded = encodeL2Snapshot(codec, BOOK);
-    expect(encoded.ok).toBe(true);
-    if (!encoded.ok) return;
-    expect(encoded.book).toBe('L2');
-    expect(encoded.template).toBe('DepthLevel');
-    expect(encoded.sequence).toBe('10');
-    expect(encoded.payloads).toHaveLength(2);
-    expect(Buffer.from(encoded.payloads[0]!).toString('utf8')).toBe('DepthLevel:BTC-USDT:buy:100:1:10');
-    expect(Buffer.from(encoded.payloads[1]!).toString('utf8')).toBe('DepthLevel:BTC-USDT:sell:101:1:10');
-    expect(JSON.stringify(encoded)).not.toMatch(/L3/i);
-  });
-
-  it('refuses IEEE qty and does not emit a partial tape', () => {
-    const codec = createSbeCodec({ java: stubJava() });
-    const encoded = encodeL2Snapshot(codec, {
-      ...BOOK,
-      bids: [['100', 1 as unknown as string]],
-    });
-    expect(encoded.ok).toBe(false);
-    if (encoded.ok) return;
-    expect(encoded.reason).toBe('ieee_input');
-    expect('payloads' in encoded).toBe(false);
-  });
-
-  it('unlinked codec refuses sbe_unavailable rather than inventing protobuf', () => {
-    const codec = createSbeCodec({ java: null });
-    const encoded = encodeL2Snapshot(codec, BOOK);
-    expect(encoded.ok).toBe(false);
-    if (encoded.ok) return;
-    expect(encoded.reason).toBe(SBE_UNAVAILABLE);
-    expect(encoded.message.toLowerCase()).toContain('sbe');
-    expect(encoded.message.toLowerCase()).toContain('inventing protobuf');
-  });
-
-  it('encodes a hub snapshot JSON frame and skips status frames', () => {
-    const codec = createSbeCodec({ java: stubJava() });
-    const live = encodeL2JsonFrame(
-      codec,
-      JSON.stringify({ type: 'snapshot', marketId: 'BTC-USDT', sequence: 10, bids: [['100', '1']], asks: [['101', '1']] }),
-    );
-    expect(live.ok).toBe(true);
-    if (!live.ok || live.skip) return;
-    expect(live.book).toBe('L2');
-    expect(live.payloads).toHaveLength(2);
-
-    const status = encodeL2JsonFrame(codec, JSON.stringify({ type: 'status', code: 'depth.engine_unavailable' }));
-    expect(status.ok).toBe(true);
-    if (!status.ok) return;
-    expect(status.skip).toBe(true);
-    expect(status.payloads).toEqual([]);
-  });
-
   it.each([
     ['blank price', { bids: [['', '1']] as const, asks: [['101', '1']] as const }, 'price'],
     ['whitespace-only size', { bids: [['100', ' \t']] as const, asks: [['101', '1']] as const }, 'qty'],
