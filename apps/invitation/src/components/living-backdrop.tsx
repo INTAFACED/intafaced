@@ -229,7 +229,7 @@ export function LivingBackdrop({ variant, photoSrc, dim = false, entrance = fals
     }
     stage.insertBefore(canvas, stage.firstChild);
 
-    let vs: WebGLShader, fs: WebGLShader, prog: WebGLProgram, parallel: any;
+    let vs: WebGLShader, fs: WebGLShader, prog: WebGLProgram, parallel: { COMPLETION_STATUS_KHR: GLenum } | null;
     try {
       const v = g.createShader(g.VERTEX_SHADER);
       const f = g.createShader(g.FRAGMENT_SHADER);
