@@ -1,6 +1,6 @@
 // World: restart
 import { test, expect } from './journey.mjs';
-import { OWN_AGENT, UNBUILT, agentsRun, createOwnAgent, openOwnAgent, tableIn } from './agents.mjs';
+import { OWN_AGENT, UNBUILT, agentsRun, createOwnAgent, openOwnAgent, tableIn, agentPages } from './agents.mjs';
 import { signIn } from './desk.mjs';
 import { api, restartWith, toUnits } from './stack.mjs';
 
@@ -25,7 +25,7 @@ const main = (page) => page.getByRole('main');
 const testPanel = (page) => main(page).getByRole('region', { name: 'Test' });
 const evals = (page) => main(page).getByRole('region', { name: 'Evaluations' });
 const startForm = (page) => evals(page).getByRole('form', { name: 'Start an evaluation' });
-const pages = (page) => page.getByRole('group', { name: 'Agent pages' });
+const pages = (page) => agentPages(page);
 
 /** The checks a real call of one of the agent's tools meets, in order, as the dry run words them. */
 const CHECKS = {

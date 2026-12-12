@@ -11,6 +11,7 @@ import {
   openFounderDesk,
   openOwnAgent,
   tableIn,
+  agentPages,
 } from './agents.mjs';
 import { signIn } from './desk.mjs';
 import { api, tool } from './stack.mjs';
@@ -287,7 +288,7 @@ test(`${J} #3 quarantines one agent with a reason: new sessions refuse as disabl
       if (latest.state !== 'stopped') {
         const read = runsRead();
         await own.reload();
-        await own.getByRole('group', { name: 'Agent pages' }).getByRole('button', { name: 'Runs', exact: true }).click(UNBUILT);
+        await (await agentPages(own)).getByRole('button', { name: 'Runs', exact: true }).click(UNBUILT);
         latest = await newestRun(await read);
       }
       expect(latest.state).toBe('stopped');

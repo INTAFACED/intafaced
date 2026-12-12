@@ -1,6 +1,6 @@
 // World: gates, restart
 import { test, expect } from './journey.mjs';
-import { OWN_AGENT, UNBUILT, createOwnAgent, launchAgentsRun, openOwnAgent, saveDraft, tableIn } from './agents.mjs';
+import { OWN_AGENT, UNBUILT, createOwnAgent, launchAgentsRun, openOwnAgent, saveDraft, tableIn, agentPages } from './agents.mjs';
 import { ADMIN, founderSignIn } from './admin.mjs';
 import { signIn, signUp, verify } from './desk.mjs';
 import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -65,7 +65,7 @@ test.describe.configure({ mode: 'default' });
 const main = (page) => page.getByRole('main');
 const limits = (page) => main(page).getByRole('form', { name: 'Spending limits' });
 const session = (page) => main(page).getByRole('region', { name: 'Session' });
-const pages = (page) => page.getByRole('group', { name: 'Agent pages' });
+const pages = (page) => agentPages(page);
 /** The person's ledger balances, every asset, as the ledger answers them through Edge. */
 const ledgerBalances = async (who) => (await api(who)).balances();
 /** A person's user id, as identity answers their sign-in: their name in the TEST partner's own book. */
@@ -204,7 +204,7 @@ test(`${J} #1 opens the agent's Limits page with no cap stored and opens a sessi
   await expect(session(page).getByText('No session is open.')).toBeVisible();
   // No run exists: the runs table, read again from the service after a reload, has only its header.
   await page.reload();
-  await page.getByRole('group', { name: 'Agent pages' }).getByRole('button', { name: 'Limits', exact: true }).click();
+  await (await agentPages(page)).getByRole('button', { name: 'Limits', exact: true }).click();
   await expect(tableIn(main(page), 'Runs').getByRole('row')).toHaveCount(1);
   await expect(main(page).getByText('This agent has not run.')).toBeVisible();
 });
@@ -242,7 +242,7 @@ test(`${J} #2 sets a per-call, a per-session and a per-period cap: the lower of 
   await expect(refusal.locator('code')).toHaveText('agents.spend.above_agent_cap');
   expect(await stored()).toEqual(saved);
   await page.reload();
-  await page.getByRole('group', { name: 'Agent pages' }).getByRole('button', { name: 'Limits', exact: true }).click();
+  await (await agentPages(page)).getByRole('button', { name: 'Limits', exact: true }).click();
   await expect(field(/^Per call/)).toHaveValue('0.012');
   await expect(field(/^Per session/)).toHaveValue('0.02');
   await expect(field(/^Per month/)).toHaveValue('5');

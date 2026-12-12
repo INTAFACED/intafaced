@@ -239,7 +239,7 @@ export const AGENTS_OWN_GET = defineProcedure({
   input: z.object({ id: z.string().min(1).max(64) }),
   output: ownAgentSchema,
   samples: [
-    { verdict: 'accept', input: { id: 'USDC' } },
+    { verdict: 'accept', input: { id: '11111111-1111-4111-8111-111111111111' } },
     { verdict: 'refuse', input: 42 },
   ],
 });

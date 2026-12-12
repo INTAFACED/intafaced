@@ -49,7 +49,7 @@ import { navigate } from '../../../app/location';
 import { num } from '../../../data/figures';
 import { parseAmount } from '../../../shared/money';
 import { chartValue } from '../../../shared/chart-value';
-import { marketCoin, marketName } from '../../../data/market-name';
+import { marketName } from '../../../data/market-name';
 import { savePreferences, usePreferences } from '../../../shared/preferences';
 import { useResource } from '../../../shared/resource';
 import { clockTime, dayIn, stamp } from '../../../shared/time';
@@ -172,7 +172,7 @@ export function AgentPage({ id, onPage }: { id: string; onPage: (page: AgentSett
           </Col>
         ) : null}
         <Col span={12}>
-          <section className="app-panel app-agenthero" aria-label={t('heroLabel', { name })}>
+          <section className="app-panel app-agenthero app-agenthero--agent" aria-label={t('heroLabel', { name })}>
             <div className="app-balance">
               <OnlyOn on="phone">
                 <Ident
@@ -186,7 +186,7 @@ export function AgentPage({ id, onPage }: { id: string; onPage: (page: AgentSett
                 />
               </OnlyOn>
               <Made pnl={pnl.resource.status === 'ready' ? pnl.resource.data : null} ran={ran} hide={hideBalances} t={t} />
-              {pnl.resource.status === 'failed' ? <AppFailure result={pnl.resource.failure} retry={pnl.reload} /> : null}
+              {ran && pnl.resource.status === 'failed' ? <AppFailure result={pnl.resource.failure} retry={pnl.reload} /> : null}
             </div>
             <div className="app-agenthero__figs">
               <Figures
@@ -221,7 +221,9 @@ export function AgentPage({ id, onPage }: { id: string; onPage: (page: AgentSett
                   },
                 ]}
               />
-              {active && parseAmount(active.amount) > 0n ? <Held left={1 - shareOf(active.left, active.amount)} /> : null}
+              {active && parseAmount(active.amount) > 0n ? (
+                <Held left={1 - shareOf(active.left, active.amount)} label={t('allowanceLeft', { asset: active.asset })} />
+              ) : null}
             </div>
             <div className="app-agenthero__keys">
               <div className="app-moneyhero__keys app-only-p">
@@ -288,24 +290,36 @@ export function AgentPage({ id, onPage }: { id: string; onPage: (page: AgentSett
                 const cap = view.limits?.perPeriod ?? null;
                 return (
                   <Rows>
-                    <Row size="one" name={t('perCall')} value={set(view.limits?.perCall)} />
-                    <Row size="one" name={t('perSession')} value={set(view.limits?.perSession)} />
-                    <Row
-                      name={t('perMonth')}
-                      sub={month && cap && parseAmount(cap) > 0n ? <Held left={shareOf(month.spent, cap)} /> : undefined}
-                      value={
-                        cap ? (
-                          <>
-                            {month ? num.exactPrice(month.spent) : t('unread')}{' '}
-                            <span className="app-t3">{t('ofAmount', { amount: money(cap, asset) })}</span>
-                          </>
-                        ) : (
-                          t('notSet')
-                        )
-                      }
-                      masked={hideBalances}
-                    />
-                    <Row size="one" name={t('alertAt')} value={month?.alertAt ? money(month.alertAt, month.assetId) : t('notSet')} />
+                    <li>
+                      <Row size="one" name={t('perCall')} value={set(view.limits?.perCall)} />
+                    </li>
+                    <li>
+                      <Row size="one" name={t('perSession')} value={set(view.limits?.perSession)} />
+                    </li>
+                    <li>
+                      <Row
+                        name={t('perMonth')}
+                        sub={
+                          month && cap && parseAmount(cap) > 0n ? (
+                            <Held left={shareOf(month.spent, cap)} label={t('perMonth')} />
+                          ) : undefined
+                        }
+                        value={
+                          cap ? (
+                            <>
+                              {month ? num.exactPrice(month.spent) : t('unread')}{' '}
+                              <span className="app-t3">{t('ofAmount', { amount: money(cap, asset) })}</span>
+                            </>
+                          ) : (
+                            t('notSet')
+                          )
+                        }
+                        masked={hideBalances}
+                      />
+                    </li>
+                    <li>
+                      <Row size="one" name={t('alertAt')} value={month?.alertAt ? money(month.alertAt, month.assetId) : t('notSet')} />
+                    </li>
                   </Rows>
                 );
               }}
@@ -455,17 +469,28 @@ function PnlPanel({
             {pnl.best || pnl.worst ? (
               <Rows>
                 {pnl.best ? (
-                  <Row size="one" name={t('bestFill')} sub={fill(pnl.best)} value={signed(pnl.best.realised)} trend="gain" masked={hide} />
+                  <li>
+                    <Row
+                      size="one"
+                      name={t('bestFill')}
+                      sub={fill(pnl.best)}
+                      value={signed(pnl.best.realised)}
+                      trend="gain"
+                      masked={hide}
+                    />
+                  </li>
                 ) : null}
                 {pnl.worst ? (
-                  <Row
-                    size="one"
-                    name={t('hardestFill')}
-                    sub={fill(pnl.worst)}
-                    value={signed(pnl.worst.realised)}
-                    trend="loss"
-                    masked={hide}
-                  />
+                  <li>
+                    <Row
+                      size="one"
+                      name={t('hardestFill')}
+                      sub={fill(pnl.worst)}
+                      value={signed(pnl.worst.realised)}
+                      trend="loss"
+                      masked={hide}
+                    />
+                  </li>
                 ) : null}
               </Rows>
             ) : null}
@@ -486,13 +511,18 @@ function OrdersList({ orders, t }: { orders: readonly Order[]; t: T }) {
       <OnlyOn on="phone">
         <Rows>
           {newest.slice(0, 4).map((o) => (
-            <Row
-              key={o.orderId}
-              lead={<Coin asset={baseOf(o.symbol)} />}
-              name={t('orderLine', { side: o.side === 'buy' ? t('buy') : t('sell'), size: num.exactPrice(o.size), base: baseOf(o.symbol) })}
-              sub={t('orderAt', { time: stamp(o.placedAt, timeZone), price: num.exactPrice(o.price) })}
-              value={<span className="app-firstcap">{statusOf(o)}</span>}
-            />
+            <li key={o.orderId}>
+              <Row
+                lead={<Coin asset={baseOf(marketName(o.symbol))} />}
+                name={t('orderLine', {
+                  side: o.side === 'buy' ? t('buy') : t('sell'),
+                  size: num.exactPrice(o.size),
+                  base: baseOf(o.symbol),
+                })}
+                sub={t('orderAt', { time: stamp(o.placedAt, timeZone), price: num.exactPrice(o.price) })}
+                value={<span className="app-firstcap">{statusOf(o)}</span>}
+              />
+            </li>
           ))}
         </Rows>
       </OnlyOn>
@@ -511,7 +541,7 @@ function OrdersList({ orders, t }: { orders: readonly Order[]; t: T }) {
             id: o.orderId,
             cells: {
               time: <span className="app-t2">{stamp(o.placedAt, timeZone)}</span>,
-              market: <TableMark mark={<Coin asset={marketCoin(o.symbol)} />}>{marketName(o.symbol)}</TableMark>,
+              market: <TableMark mark={<Coin asset={baseOf(marketName(o.symbol))} />}>{marketName(o.symbol)}</TableMark>,
               side: o.side === 'buy' ? t('buy') : t('sell'),
               size: num.exactPrice(o.size),
               price: num.exactPrice(o.price),
@@ -536,19 +566,20 @@ function RunsList({ rows, t }: { rows: readonly OwnAgentRunRow[]; t: T }) {
       <OnlyOn on="phone">
         <Rows>
           {newest.slice(0, 4).map((r, i) => (
-            <Row
-              key={`${r.sessionId}:${r.sequence ?? r.requestId}:${i}`}
-              lead={
-                <Icon
-                  name={r.status === 'refused' ? 'ban' : r.status === 'waiting' ? 'clock' : r.status === 'failed' ? 'alert' : 'check'}
-                  small
-                />
-              }
-              name={[nameOf(r), r.task].filter(Boolean).join(' · ')}
-              sub={`${stamp(r.occurredAt, timeZone)} · ${result(r)}`}
-              value={num.exactPrice(r.cost)}
-              note={r.assetId}
-            />
+            <li key={`${r.sessionId}:${r.sequence ?? r.requestId}:${i}`}>
+              <Row
+                lead={
+                  <Icon
+                    name={r.status === 'refused' ? 'ban' : r.status === 'waiting' ? 'clock' : r.status === 'failed' ? 'alert' : 'check'}
+                    small
+                  />
+                }
+                name={[nameOf(r), r.task].filter(Boolean).join(' · ')}
+                sub={`${stamp(r.occurredAt, timeZone)} · ${result(r)}`}
+                value={num.exactPrice(r.cost)}
+                note={r.assetId}
+              />
+            </li>
           ))}
         </Rows>
       </OnlyOn>
@@ -584,7 +615,9 @@ function AllowanceRows({ allowance, onPage, t }: { allowance: Allowance | null; 
     return (
       <>
         <Rows>
-          <Row lead={<Lead icon="money" />} name={t('allowanceNone')} sub={t('allowanceNoneSub')} />
+          <li>
+            <Row lead={<Lead icon="money" />} name={t('allowanceNone')} sub={t('allowanceNoneSub')} />
+          </li>
         </Rows>
         <PanelKeys>
           <Key variant="grey" onClick={() => onPage('Allowance')}>
@@ -603,24 +636,32 @@ function AllowanceRows({ allowance, onPage, t }: { allowance: Allowance | null; 
   return (
     <>
       <Rows>
-        <Row
-          lead={<Lead icon="money" />}
-          name={t('allowanceAmount', {
-            amount: num.exactPrice(allowance.amount),
-            asset: allowance.asset,
-            period: t(`period_${allowance.period}`),
-          })}
-          sub={sub}
-          value={
-            live ? <span className="app-label app-t2">{t('allowanceLeftOf', { amount: num.exactPrice(allowance.left) })}</span> : undefined
-          }
-        />
-        <Row lead={<Lead icon="layers" />} name={t('subOnly', { account: shortAddress(allowance.subAccount) })} sub={t('subOnlySub')} />
-        <Row
-          lead={<Lead icon="key" />}
-          name={t('permission')}
-          sub={allowance.permissionOnVenue ? t('permissionSigned') : t('permissionUnsigned')}
-        />
+        <li>
+          <Row
+            lead={<Lead icon="money" />}
+            name={t('allowanceAmount', {
+              amount: num.exactPrice(allowance.amount),
+              asset: allowance.asset,
+              period: t(`period_${allowance.period}`),
+            })}
+            sub={sub}
+            value={
+              live ? (
+                <span className="app-label app-t2">{t('allowanceLeftOf', { amount: num.exactPrice(allowance.left) })}</span>
+              ) : undefined
+            }
+          />
+        </li>
+        <li>
+          <Row lead={<Lead icon="layers" />} name={t('subOnly', { account: shortAddress(allowance.subAccount) })} sub={t('subOnlySub')} />
+        </li>
+        <li>
+          <Row
+            lead={<Lead icon="key" />}
+            name={t('permission')}
+            sub={allowance.permissionOnVenue ? t('permissionSigned') : t('permissionUnsigned')}
+          />
+        </li>
       </Rows>
       <PanelKeys>
         <Key variant="grey" onClick={() => onPage('Allowance')}>
@@ -645,19 +686,21 @@ function RulesRows({
   return (
     <Rows>
       {policy.rules.map((r) => (
-        <Row
-          key={r.id}
-          lead={<Lead icon={r.effect === 'deny' ? 'ban' : 'check'} />}
-          name={t(r.effect === 'deny' ? 'never' : 'allowed', { action: t(`policyAction_${r.action}`) })}
-          sub={r.effect === 'deny' ? t('denyWins') : t(`scope_${r.scope}`)}
-        />
+        <li key={r.id}>
+          <Row
+            lead={<Lead icon={r.effect === 'deny' ? 'ban' : 'check'} />}
+            name={t(r.effect === 'deny' ? 'never' : 'allowed', { action: t(`policyAction_${r.action}`) })}
+            sub={r.effect === 'deny' ? t('denyWins') : t(`scope_${r.scope}`)}
+          />
+        </li>
       ))}
       {tools.map((r) => (
-        <Row
-          key={r.id}
-          lead={<Lead icon={r.choice === 'hand_off' ? 'ban' : r.choice === 'ask_before' ? 'help' : 'check'} />}
-          name={ruleWords(gt, r)}
-        />
+        <li key={r.id}>
+          <Row
+            lead={<Lead icon={r.choice === 'hand_off' ? 'ban' : r.choice === 'ask_before' ? 'help' : 'check'} />}
+            name={ruleWords(gt, r)}
+          />
+        </li>
       ))}
     </Rows>
   );
@@ -681,7 +724,9 @@ function IdentityLines({
     return (
       <>
         <Rows>
-          <Row lead={<Lead icon="key" />} name={t('noToken')} sub={t('noTokenSub')} />
+          <li>
+            <Row lead={<Lead icon="key" />} name={t('noToken')} sub={t('noTokenSub')} />
+          </li>
         </Rows>
         <PanelKeys>
           <Key variant="grey" onClick={() => onPage('Identity')}>
