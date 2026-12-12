@@ -2,7 +2,6 @@ import type { CSSProperties, ReactNode } from 'react';
 
 export type SplitPart = { id: string; name: ReactNode; share: number; figure?: ReactNode; shareText: string };
 
-/** The proportion bar and its legend: where a total sits, each part's share of it (SYSTEM.md, base parts). */
 export function Split({ parts, label }: { parts: readonly SplitPart[]; label: string }) {
   return (
     <div className="app-split" role="group" aria-label={label}>

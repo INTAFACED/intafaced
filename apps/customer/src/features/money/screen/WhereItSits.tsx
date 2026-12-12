@@ -489,11 +489,18 @@ function TradingCard({
             ) : null}
           </>
         )}
-        {desk ? (
+        {desk || !isHiddenPath('/wallet/venue') ? (
           <Rows>
-            <li>
-              <Row size="one" lead={<Icon name="trade" small />} name={t('Open the desk')} href={desk} chevron />
-            </li>
+            {desk ? (
+              <li>
+                <Row size="one" lead={<Icon name="trade" small />} name={t('Open the desk')} href={desk} chevron />
+              </li>
+            ) : null}
+            {isHiddenPath('/wallet/venue') ? null : (
+              <li>
+                <Row size="one" lead={<Icon name="money" small />} name={t('Venue wallet room')} href="/wallet/venue" chevron />
+              </li>
+            )}
           </Rows>
         ) : null}
       </div>

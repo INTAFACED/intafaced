@@ -6,7 +6,6 @@ import type { VenueDeposit, VenueWithdrawal } from '@intafaced/contracts/protoco
 
 export type MoveTab = 'deposit' | 'withdraw' | 'send' | 'pay';
 
-/** Typed amounts carry two places; a source's figure is cut down to two, never rounded up past what it holds. */
 export const MOVE_PLACES = 2;
 
 export function floorPlaces(amount: string, places: number = MOVE_PLACES): string {
@@ -17,7 +16,6 @@ export function floorPlaces(amount: string, places: number = MOVE_PLACES): strin
   return frac === '' ? whole : `${whole}.${frac}`;
 }
 
-/** Half of a two-place figure, cut down, as a typed amount. */
 function halfOf(amount: string): string {
   const [whole = '0', frac = ''] = floorPlaces(amount).split('.');
   const cents = BigInt(whole) * 100n + BigInt(frac.padEnd(2, '0') || '0');
@@ -25,7 +23,6 @@ function halfOf(amount: string): string {
   return floorPlaces(`${half / 100n}.${String(half % 100n).padStart(2, '0')}`);
 }
 
-/** What a quick chip types: a number as it is, Half and Max from what the source holds. */
 export function quickTyped(chip: string, available: string | undefined): string {
   if (chip === 'Max') return available === undefined ? '0' : floorPlaces(available);
   if (chip === 'Half') return available === undefined ? '0' : halfOf(available);
@@ -59,10 +56,6 @@ export type WithdrawSent =
   | { kind: 'refused'; at: 'prepare' | 'submit' | 'venue'; detail: string; code?: string; again: boolean }
   | { kind: 'wallet'; status: 'rejected' | 'failed'; detail: string };
 
-/**
- * One venue withdrawal, as /wallet/venue and Pay yourself send it: the venue prepares the action under the move's own
- * key, the wallet signs it, the venue takes it. A submit whose answer is lost is followed by its nonce, never sent twice.
- */
 export async function sendVenueWithdrawal(
   account: Pick<VenueAccountApi, 'prepareWithdrawal' | 'submit'>,
   sign: Sign,
@@ -85,7 +78,7 @@ export async function sendVenueWithdrawal(
       code: prepared.code,
       again: withdrawalAfter({ at: 'prepare', failed: prepared.reason }) === 'retry',
     };
-  const typedData = withDomainTypes(prepared.data.prepared.typedData) as unknown as TypedDataDocument;
+  const typedData = withDomainTypes(prepared.data.prepared.typedData) as TypedDataDocument;
   const signed = await sign({ kind: 'typedData', typedData });
   if (signed.status !== 'signed')
     return {
@@ -113,7 +106,6 @@ export async function sendVenueWithdrawal(
 
 export type Pause = (ms: number) => Promise<void>;
 
-/** Reads the venue's record of one withdrawal until it settles or the time runs out; each record read is handed on. */
 export async function followWithdrawal(
   read: (nonce: string) => Promise<VenueWithdrawal | null>,
   nonce: string,
@@ -139,7 +131,6 @@ export async function followWithdrawal(
   return last;
 }
 
-/** Reads the venue's deposits until the one with this transaction is credited or refused, or the time runs out. */
 export async function followDeposit(
   read: () => Promise<readonly VenueDeposit[] | null>,
   hash: string,

@@ -256,14 +256,15 @@ test('custody-off agreement (venue-funded TEST $1,000, empty ledger): Home, Mone
   const withdrawableTile = page.locator('[data-testid="assets-tile"][data-tile="withdrawable"]');
   await expect(withdrawableTile).toHaveAttribute('data-value-usd', AMOUNT, { timeout: 30_000 });
 
-  // Venue Withdraw: Money's Withdraw opens Move money at Withdraw, from the trading account (intafaced#15061); the venue
-  // wallet room holds 1000 TEST USDC with live withdraw controls.
+  // Venue Withdraw: Money's Withdraw opens Move money at Withdraw, from the trading account; the trading account's
+  // venue room holds 1000 TEST USDC with live withdraw controls.
   await page.getByTestId('assets-actions').getByRole('button', { name: 'Withdraw', exact: true }).click();
   const move = page.getByRole('dialog', { name: 'Move money', exact: true });
   await expect(move.getByRole('tab', { name: 'Withdraw', exact: true })).toHaveAttribute('aria-selected', 'true');
   await expect(move.getByText('Trading account', { exact: true })).toBeVisible({ timeout: 30_000 });
   await move.getByRole('button', { name: 'Close', exact: true }).click();
-  await page.goto('/wallet/venue');
+  await page.getByRole('link', { name: 'Deposits and withdrawals on the venue', exact: true }).click();
+  await expect(page).toHaveURL(/\/wallet\/venue$/);
   const connectBrowser = page.getByRole('button', { name: `Connect ${TEST_WALLET.name}`, exact: true });
   const connectedHeading = page.getByRole('heading', { name: 'Connected', exact: true });
   const connectAccount = page.getByRole('button', { name: 'Connect to my account', exact: true });

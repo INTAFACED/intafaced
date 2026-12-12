@@ -17,6 +17,7 @@ export const whereCopy = defineCopy('money.where', {
   'Place spending': 'Spending account',
   'Free to trade': 'Free to trade',
   'Open the desk': 'Open the desk',
+  'Venue wallet room': 'Deposits and withdrawals on the venue',
   'Pay yourself row': 'Pay yourself',
   'Pay yourself note': 'From your profit',
   'Verification row': 'Verification',
