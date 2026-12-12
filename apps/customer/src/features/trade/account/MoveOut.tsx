@@ -188,7 +188,7 @@ export function MoveOut({
   };
 
   const paidByPayout = async (txHash: string): Promise<bigint | null> =>
-    payIn && !('unset' in payIn) ? paidToWallet(await wallet.read('eth_getTransactionReceipt', [txHash]), payIn.token, owner) : null;
+    payIn && !('unset' in payIn) ? paidToWallet(await wallet.receipt(txHash), payIn.token, owner) : null;
 
   const arrive = async (k: KeptWithdrawal) => {
     setRefusal(null);
