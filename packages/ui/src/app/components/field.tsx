@@ -33,17 +33,18 @@ export function Field({
 export function TextField({
   label,
   name,
+  formName,
   hint,
   bad = false,
   ...input
-}: { label: ReactNode; name?: string; hint?: ReactNode; bad?: boolean } & Omit<
+}: { label: ReactNode; name?: string; formName?: string; hint?: ReactNode; bad?: boolean } & Omit<
   InputHTMLAttributes<HTMLInputElement>,
   'className' | 'id' | 'name'
 >) {
   const id = useId();
   return (
     <Field label={label} htmlFor={id} hint={hint} bad={bad}>
-      <input {...input} id={id} className={FIELD_INPUT} aria-label={name} />
+      <input {...input} id={id} name={formName} className={FIELD_INPUT} aria-label={name} />
     </Field>
   );
 }

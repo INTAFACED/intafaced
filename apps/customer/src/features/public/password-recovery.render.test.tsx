@@ -47,6 +47,19 @@ describe('/findPwd', () => {
   });
 });
 
+describe('/findPwd on the app design system (#15110)', () => {
+  it('draws the reset as an app panel with its three-step track, one lime key, and fields that keep their form names', () => {
+    const page = html(<PasswordRecovery />);
+    expect(page).toContain('data-system="app"');
+    expect(page).toContain('aria-label="Reset steps"');
+    expect(page).toContain('Step 1 of 3');
+    expect(page.match(/app-key--lime/g)).toHaveLength(1);
+    expect(page).toContain('name="email"');
+    expect(page).toContain('Other ways back in');
+    expect(page).not.toContain('lt-button');
+  });
+});
+
 describe('other public pages', () => {
   it('points a partner enquiry at an email draft when no invitation address is configured, and never at a fake form', () => {
     vi.stubEnv('VITE_SUPPORT_EMAIL', TEST_ADDRESS);

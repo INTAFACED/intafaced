@@ -1,12 +1,15 @@
-import { useId, useReducer, useRef, type FormEvent } from 'react';
+import { useId, useReducer, useRef, type FormEvent, type ReactNode } from 'react';
 import { useMounted } from '../../shared/outside';
 import { useLeave } from '../../shared/leave';
 import { useFocusStep } from '../../shared/focus-step';
 import { useKept } from '../../shared/kept';
 import { useResource } from '../../shared/resource';
 import { keyOf } from '../../shared/resource-key';
-import { Button, Field } from '@intafaced/ui/lit';
-import { FlowTemplate } from '@intafaced/ui/lit/templates';
+import { Col, Door, Fail, Grid, Key, Panel, PFoot, StatusWord, TextField } from '@intafaced/ui/app';
+import '@intafaced/ui/app/app.css';
+import '@intafaced/ui/app/parts.css';
+import '@intafaced/ui/app/parts-shared.css';
+import '@intafaced/ui/app/parts-wayin.css';
 import { useSession } from '../session';
 import { navigate } from '../../app/location';
 import { MAX_INPUT_LENGTH, passwordIssue, passwordProblem, singleFlight } from '../../shared/password';
@@ -54,6 +57,7 @@ export function PasswordRecovery({ linkCode, at }: { linkCode?: string; at?: Get
   const abort = useRef<AbortController | null>(null);
   const states = stepStates(state.step);
   const problemId = useId();
+  const cardId = useId();
 
   useLeave(() => abort.current?.abort());
   const part = useRef<HTMLHeadingElement | null>(null);
@@ -128,69 +132,102 @@ export function PasswordRecovery({ linkCode, at }: { linkCode?: string; at?: Get
           : copy.t('resetLimitUnnamed')
         : pw(problem)
     : null;
+  const quiet = at === 'recovery-link';
   return (
-    <FlowTemplate
-      title={copy.t('title')}
-      description={copy.t('intro')}
-      state={{ kind: 'ready' }}
-      roomAction={
-        <a className="lt-link" href="/login">
-          <span className="lt-arrow lt-arrow-back" aria-hidden="true" /> {copy.t('backToSignIn')}
-        </a>
-      }
-      step={
-        <div className="lt-stack">
+    <div data-room="get-back-in" data-system="app" className="app-shell app-scope">
+      <Grid>
+        <header className="app-c12 app-pagehead app-gbi-head">
+          <h1 className="app-title">{copy.t('title')}</h1>
+          <p className="app-label app-t2">{copy.t('intro')}</p>
+          <a className="app-link" href="/login">
+            {copy.t('backToSignIn')}
+          </a>
+        </header>
+        <Col span={7} stack="col">
           {at === 'recovery-link' ? <RecoveryLinkPart headingRef={part} /> : null}
-          <ol className="lt-list lt-stack" aria-label={copy.t('stepsLabel')}>
-            {RECOVERY_STEPS.map((step, index) => (
-              <li key={step} className="lt-stack" data-step={states[step]} aria-current={states[step] === 'current' ? 'step' : undefined}>
-                <span className="lt-hint">{copy.t('stepNumber', { number: index + 1 })}</span>
-                <h2>{copy.t(TITLE[step])}</h2>
-                <p className="lt-muted">{copy.t(BODY[step])}</p>
-                {step === state.step && (
-                  <StepBody
-                    step={step}
-                    formRef={form}
-                    busy={state.busy}
-                    email={state.email}
-                    codeAsked={state.codeAsked}
-                    linkCode={state.fromLink ? linkCode : undefined}
-                    limitLine={limitLine}
-                    onAsk={askCode}
-                    onFinish={finish}
-                    describedBy={problemText ? problemId : undefined}
-                    onRestart={() => dispatch({ type: 'restart' })}
-                  />
-                )}
-              </li>
-            ))}
-          </ol>
-          {problemText && (
-            <p id={problemId} className="lt-refusal" role="alert">
-              {problemText}
-              {problem === 'mailOff' ? (
-                <>
-                  {' '}
-                  <RefusalReference code="vendor.email" />
-                </>
-              ) : null}
-            </p>
-          )}
-          <HandleRecovery />
-        </div>
-      }
-      help={
-        <div className="lt-stack">
+          <section className="app-panel" aria-labelledby={cardId}>
+            <div className="app-panel__head">
+              <h2 className="app-head" id={cardId}>
+                {copy.t(TITLE[state.step])}
+              </h2>
+              {state.step === 'done' ? <StatusWord tone="done">{copy.t('stateDone')}</StatusWord> : null}
+            </div>
+            <div className="app-panel__body">
+              <p className="app-t2">{copy.t(BODY[state.step])}</p>
+            </div>
+            <StepBody
+              step={state.step}
+              formRef={form}
+              busy={state.busy}
+              email={state.email}
+              codeAsked={state.codeAsked}
+              linkCode={state.fromLink ? linkCode : undefined}
+              limitLine={limitLine}
+              quiet={quiet}
+              onAsk={askCode}
+              onFinish={finish}
+              describedBy={problemText ? problemId : undefined}
+              onRestart={() => dispatch({ type: 'restart' })}
+              problem={
+                problemText ? (
+                  <div id={problemId}>
+                    <Fail name={problemText} sub={problem === 'mailOff' ? <RefusalReference code="vendor.email" /> : undefined} />
+                  </div>
+                ) : null
+              }
+              track={
+                <div className="app-panel__body">
+                  <ol className="app-box app-track" aria-label={copy.t('stepsLabel')}>
+                    {RECOVERY_STEPS.map((step, index) => (
+                      <li key={step} data-step={states[step]} aria-current={states[step] === 'current' ? 'step' : undefined}>
+                        <span className="app-track__n">{index + 1}</span>
+                        <span className="app-track__name">{copy.t(TITLE[step])}</span>
+                        {states[step] === 'done' ? (
+                          <StatusWord tone="done">{copy.t('stateDone')}</StatusWord>
+                        ) : states[step] === 'current' ? (
+                          <StatusWord tone="live">{copy.t('stateNow')}</StatusWord>
+                        ) : (
+                          <span className="app-label app-t3">{copy.t('stateNext')}</span>
+                        )}
+                      </li>
+                    ))}
+                  </ol>
+                </div>
+              }
+            />
+          </section>
+        </Col>
+        <Col span={5} stack="col">
+          <Panel title={copy.t('otherWaysTitle')}>
+            <div className="app-panel__body">
+              <HandleRecovery />
+              <Door href="#locked-out">{copy.t('cannotSignIn')}</Door>
+              <Door href="/help">{copy.t('help')}</Door>
+            </div>
+          </Panel>
           <LockedOutCard headingRef={at === 'locked-out' ? part : undefined} />
           <ContactSupport context="recovery" />
-          <p>
-            <a className="lt-link" href="/help">
-              {copy.t('help')} <span className="lt-arrow lt-arrow-go" aria-hidden="true" />
-            </a>
-          </p>
-        </div>
-      }
-    />
+          <Panel title={copy.t('resetDoesTitle')}>
+            <div className="app-panel__body">
+              <dl className="app-box app-lines">
+                <div>
+                  <dt>{copy.t('otherDevices')}</dt>
+                  <dd>{copy.t('otherDevicesValue')}</dd>
+                </div>
+                <div>
+                  <dt>{copy.t('notice')}</dt>
+                  <dd>{copy.t('noticeValue')}</dd>
+                </div>
+                <div>
+                  <dt>{copy.t('apiKeys')}</dt>
+                  <dd>{copy.t('apiKeysValue')}</dd>
+                </div>
+              </dl>
+            </div>
+          </Panel>
+        </Col>
+      </Grid>
+    </div>
   );
 }
 
@@ -202,10 +239,13 @@ function StepBody({
   codeAsked,
   linkCode,
   limitLine,
+  quiet,
   onAsk,
   onFinish,
   onRestart,
   describedBy,
+  problem,
+  track,
 }: {
   step: RecoveryStep;
   formRef: React.RefObject<HTMLFormElement | null>;
@@ -214,99 +254,123 @@ function StepBody({
   codeAsked: boolean;
   linkCode: string | undefined;
   limitLine: string | null;
+  quiet: boolean;
   onAsk: (event: FormEvent<HTMLFormElement>) => void;
   onFinish: (event: FormEvent<HTMLFormElement>) => void;
   onRestart: () => void;
   describedBy: string | undefined;
+  problem: ReactNode;
+  track: ReactNode;
 }) {
   const copy = recoveryCopy.useCopy();
   const { t: pw } = passwordCopy.useCopy();
+  const variant = quiet ? 'grey' : 'lime';
+  const foot = (number: number, key: ReactNode) => (
+    <PFoot>
+      <span className="app-label app-grow">{copy.t('stepOf', { number })}</span>
+      {key}
+    </PFoot>
+  );
   if (step === 'done') {
     return (
-      <div className="lt-stack">
-        <p role="status">{copy.t('doneBody')}</p>
-        <div className="lt-actions">
-          <Button tone="primary" onClick={() => navigate('/login')}>
-            {copy.t('signIn')}
-          </Button>
+      <>
+        <div className="app-panel__body">
+          <p role="status">{copy.t('doneBody')}</p>
         </div>
-      </div>
+        {track}
+        {foot(
+          3,
+          <Key variant={variant} onClick={() => navigate('/login')}>
+            {copy.t('signIn')}
+          </Key>,
+        )}
+      </>
     );
   }
   if (step === 'request') {
     return (
-      <form ref={formRef} method="post" className="lt-stack" onSubmit={onAsk} noValidate>
-        <Field
-          label={copy.t('emailField')}
-          name="email"
-          type="email"
-          autoComplete="email"
-          defaultValue={email}
-          maxLength={320}
-          required
-          disabled={busy}
-          aria-describedby={describedBy}
-        />
-        <div className="lt-actions">
-          <Button tone="primary" type="submit" disabled={busy}>
-            {busy ? copy.t('sending') : copy.t('sendCode')}
-          </Button>
+      <form ref={formRef} method="post" onSubmit={onAsk} noValidate>
+        <div className="app-panel__body">
+          <TextField
+            label={copy.t('emailField')}
+            formName="email"
+            type="email"
+            autoComplete="email"
+            defaultValue={email}
+            maxLength={320}
+            required
+            disabled={busy}
+            aria-describedby={describedBy}
+            hint={limitLine ?? undefined}
+          />
         </div>
-        {limitLine ? <p className="lt-muted">{limitLine}</p> : null}
+        {problem}
+        {track}
+        {foot(
+          1,
+          <Key variant={variant} type="submit" aria-disabled={busy || undefined}>
+            {busy ? copy.t('sending') : copy.t('sendCode')}
+          </Key>,
+        )}
       </form>
     );
   }
   return (
-    <form ref={formRef} method="post" className="lt-stack" onSubmit={onFinish} noValidate>
-      {codeAsked && (
-        <p role="status" className="lt-muted">
-          {copy.t('codeOnItsWay')}
-        </p>
-      )}
-      {limitLine ? (
-        <p className="lt-muted" data-testid="reset-limit">
-          {limitLine}
-        </p>
-      ) : null}
-      <Field
-        label={copy.t('codeField')}
-        name="code"
-        defaultValue={linkCode}
-        autoComplete="one-time-code"
-        autoCapitalize="none"
-        spellCheck={false}
-        maxLength={MAX_INPUT_LENGTH}
-        required
-        disabled={busy}
-      />
-      <Field
-        label={copy.t('newPasswordField')}
-        name="new-password"
-        type="password"
-        autoComplete="new-password"
-        hint={pw('hint')}
-        maxLength={MAX_INPUT_LENGTH}
-        required
-        disabled={busy}
-        aria-describedby={describedBy}
-      />
-      <Field
-        label={copy.t('confirmField')}
-        name="confirm-password"
-        type="password"
-        autoComplete="new-password"
-        maxLength={MAX_INPUT_LENGTH}
-        required
-        disabled={busy}
-      />
-      <div className="lt-actions">
-        <Button tone="primary" type="submit" disabled={busy}>
-          {busy ? copy.t('saving') : copy.t('saveNewPassword')}
-        </Button>
-        <Button tone="quiet" disabled={busy} onClick={onRestart}>
-          {copy.t('askAgain')}
-        </Button>
+    <form ref={formRef} method="post" onSubmit={onFinish} noValidate>
+      <div className="app-panel__body">
+        {codeAsked && (
+          <p role="status" className="app-label app-t2">
+            {copy.t('codeOnItsWay')}
+          </p>
+        )}
+        {limitLine ? (
+          <p className="app-label app-t2" data-testid="reset-limit">
+            {limitLine}
+          </p>
+        ) : null}
+        <TextField
+          label={copy.t('codeField')}
+          formName="code"
+          defaultValue={linkCode}
+          autoComplete="one-time-code"
+          autoCapitalize="none"
+          spellCheck={false}
+          maxLength={MAX_INPUT_LENGTH}
+          required
+          disabled={busy}
+        />
+        <TextField
+          label={copy.t('newPasswordField')}
+          formName="new-password"
+          type="password"
+          autoComplete="new-password"
+          hint={pw('hint')}
+          maxLength={MAX_INPUT_LENGTH}
+          required
+          disabled={busy}
+          aria-describedby={describedBy}
+        />
+        <TextField
+          label={copy.t('confirmField')}
+          formName="confirm-password"
+          type="password"
+          autoComplete="new-password"
+          maxLength={MAX_INPUT_LENGTH}
+          required
+          disabled={busy}
+        />
+        <div className="app-keys">
+          <Door onPress={busy ? undefined : onRestart}>{copy.t('askAgain')}</Door>
+        </div>
       </div>
+      {problem}
+      {track}
+      {foot(
+        2,
+        <Key variant={variant} type="submit" aria-disabled={busy || undefined}>
+          {busy ? copy.t('saving') : copy.t('saveNewPassword')}
+        </Key>,
+      )}
     </form>
   );
 }
