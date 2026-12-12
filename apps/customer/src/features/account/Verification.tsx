@@ -39,6 +39,7 @@ import { VerificationSelfie } from './VerificationSelfie';
 import { VerificationTradingChecks } from './VerificationTradingChecks';
 import { verificationTradingCopy } from './verification-trading-copy';
 import { verificationPageCopy } from './verification-page-copy';
+import { verificationCapabilitiesCopy } from './verification-capabilities-copy';
 import { useVerificationSheet } from './verification-sheet';
 import { KYC_PROFILE_STEPS } from '@intafaced/contracts/identity-kyc-profile';
 import { KYC_LADDER_LEVELS } from '@intafaced/contracts/identity-kyc-levels';
@@ -85,6 +86,7 @@ export function Verification() {
   const { t, Copy, requestedLocale, languageFor } = copy.useCopy();
   const { timeZone } = usePreferences();
   const page = verificationPageCopy.useCopy();
+  const capabilitiesWords = verificationCapabilitiesCopy.useCopy();
   const [limit, setLimit] = useState(50),
     [tier, setTier] = useState<RequestedTier>('basic'),
     [country, setCountry] = useState('');
@@ -751,7 +753,13 @@ export function Verification() {
             <PageHead title={t('title')} words={page.t('line')} aside={page.t('aside')} />
             <Col span={5} stack="col">
               {bank}
-              <VerificationCapabilities recordsKey={casesKey ?? 'reading'} lead={tradingRow} tail={restrictionsRow} />
+              {casesKey === null ? (
+                <Panel title={capabilitiesWords.t('title')} headingId="verification-capabilities-title">
+                  <Skel rows={3} />
+                </Panel>
+              ) : (
+                <VerificationCapabilities recordsKey={casesKey} lead={tradingRow} tail={restrictionsRow} />
+              )}
               {documents}
             </Col>
             <Col span={7} stack="col">
