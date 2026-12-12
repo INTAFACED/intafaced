@@ -95,6 +95,7 @@ describe('planConvertSettle / postConvertSettle', () => {
     expect(convertCustomerHoldKey(ids.takerOrderId)).toBe(convertSettleKey(plan.hold));
   });
 
+  // Catches: a bound convert quote settled after its expiry, or a firm quote with a blank expiry let through to a later date parse; expiresAt is a plain string so types allow both, and no other case settles past it.
   it('planConvertSettle now past expiresAt refuses even if bound', () => {
     const bound = boundBuy();
     const ids = convertSettleIdsFor(bound.quote.quoteId);
