@@ -701,7 +701,9 @@ test(`${J} #2 filters by date, asset, type, account, address and year on the lau
     .toEqual(
       [
         ...deposits.map((d) => `venue:${d.txHash.toLowerCase()}`),
-        ...everything.filter((r) => r.source === 'wallet').map((r) => r.key),
+        ...new Set(
+          chain.rows.filter((row) => row.transfers.some((t) => t.direction === 'in')).map((row) => `wallet:${row.hash.toLowerCase()}`),
+        ),
         ...partner.filter((p) => p.kind === 'deposit' || p.kind === 'withdrawal').map((p) => `partner:${p.txId}`),
       ].sort(),
     );

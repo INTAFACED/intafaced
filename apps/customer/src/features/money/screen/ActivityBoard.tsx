@@ -278,7 +278,23 @@ export function ActivityBoard({
     list = <StateNote kind="error" testId="money-state" title={t('Couldn’t load')} onRetry={read.retry} retryLabel={t('Try again')} />;
   else if (typeof read.state === 'object') {
     const refusal = refusalCopy(read.state.refused);
-    list = <StateNote kind="refused" testId="money-state" title={refusal.title} body={refusal.body} action={refusal.action} />;
+    list = (
+      <StateNote
+        kind="refused"
+        testId="money-state"
+        title={refusal.title}
+        body={
+          refusal.reference ? (
+            <>
+              {refusal.body} <SupportRef reference={refusal.reference} />
+            </>
+          ) : (
+            refusal.body
+          )
+        }
+        action={refusal.action}
+      />
+    );
   } else if (read.connect && !narrowed) list = null;
   else
     list = (
@@ -454,6 +470,18 @@ export function ActivityBoard({
       ) : null}
       {sheet === 'statement' ? <StatementSheet onClose={() => setSheet(null)} /> : null}
     </>
+  );
+}
+
+function SupportRef({ reference }: { reference: string }) {
+  const { t } = activityPageCopy.useCopy();
+  const [shown, setShown] = useState(false);
+  return shown ? (
+    <span className="app-t3" data-testid="money-state-ref">
+      {reference}
+    </span>
+  ) : (
+    <LinkKey onPress={() => setShown(true)}>{t('For support')}</LinkKey>
   );
 }
 

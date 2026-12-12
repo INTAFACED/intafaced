@@ -248,7 +248,9 @@ test(`${J}, with the user-venue door off, on our own ledger (the custodial branc
   expect(converted.map((l) => [l.direction, l.amount, l.asset])).toEqual([['in', CONVERTED, 'BTC']]);
   const conversion = page.locator('[data-testid="money-act"][data-kind="convert"]');
   await expect(conversion).toHaveCount(1);
-  await expect(conversion).toContainText(`${CONVERTED} BTC`);
+  // Signed: the coin it brought in, plus; the row's own amount is that coin in, or the money it took out.
+  await expect(conversion).toContainText(`+${CONVERTED} BTC`);
+  await expect(amountOf(conversion)).toHaveText(/^(\+[\d,.]+ BTC|−[\d,.]+)$/);
   await expect(atOf(conversion)).toHaveAttribute('datetime', new Date(converted[0].postedAt).toISOString());
   await expect(titled(page, 'Set aside for an order')).toHaveCount(1);
   await expect(titled(page, 'Order cancelled')).toHaveCount(1);
@@ -269,7 +271,8 @@ test(`${J}, with the user-venue door off, on our own ledger (the custodial branc
   await expect(atOf(fundsRow)).toHaveAttribute('datetime', new Date(funds.postedAt).toISOString());
   await expect(fundsRow.getByTestId('money-act__time')).toHaveText(new RegExp(`, ${local(funds.postedAt).split(', ')[1]}$`));
   const trade = lines.find((l) => l.kind === 'trade' && l.direction === 'in');
-  await expect(bought).toContainText(`${trade.amount} BTC`);
+  await expect(bought).toContainText(`+${trade.amount} BTC`);
+  await expect(amountOf(bought)).toHaveText(/^(\+[\d,.]+ BTC|−[\d,.]+)$/);
   await expect(list.filter({ hasText: 'Set aside for an order' }).getByTestId('money-act__status')).toHaveText('Set aside');
   await expect(fundsRow.getByTestId('money-act__status')).toHaveText('Completed');
 });
@@ -682,7 +685,10 @@ test(`${J}, with the user-venue door off, on our own ledger (the custodial branc
   await openActivity(page);
   const refused = activity(page).locator('[data-slot="state-block"][data-kind="refused"]');
   await expect(refused).toContainText('Verify your identity first');
+  // The support reference is one tap away, never on the list itself.
   await expect(page.getByText(/Ref [A-Z]+-\d+/)).toHaveCount(0);
+  await refused.getByRole('button', { name: 'For support', exact: true }).click();
+  await expect(refused).toContainText(/Ref [A-Z]+-\d+/);
   await expect(refused.getByRole('link', { name: 'Verify now', exact: true })).toHaveAttribute('href', '/verification');
   await expect(rows(page)).toHaveCount(0);
 

@@ -844,6 +844,9 @@ fn takes_a_description_alone_and_refuses_a_write_with_neither_a_note_nor_a_descr
     assert_eq!(stranger.trpc(), "NOT_FOUND");
 }
 
+// Catches: a note on a wallet or venue line (ids outside the bank's own feed) stored or read under another person's
+// user_id, or activity.notes answering someone else's notes; the ids are free text the feed never checks, and no other
+// case sets a note on a line the bank did not post.
 #[test]
 fn keeps_a_note_on_a_wallet_or_a_venue_line_for_the_person_who_wrote_it_alone() {
     let Some(db) = db() else { return };

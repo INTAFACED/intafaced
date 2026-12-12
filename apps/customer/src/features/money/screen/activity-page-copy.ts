@@ -85,6 +85,7 @@ export const activityPageCopy = defineCopy('money.activity-page', {
   'That’s everything': 'That’s everything since {day}.',
   Reading: 'Reading your activity',
   'Couldn’t load': 'Couldn’t load your activity',
+  'For support': 'For support',
   'Connect to list': 'Your wallet isn’t connected',
   'Connect to list words': 'Connect it to see its moves and your trading account’s.',
   Entry: 'Entry',

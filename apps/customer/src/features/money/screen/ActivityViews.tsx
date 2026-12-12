@@ -1,10 +1,11 @@
-import { PageHead } from '@intafaced/ui/app';
+import { PageHead, RemoveChip } from '@intafaced/ui/app';
 import { usePreferences } from '../../../shared/preferences';
 import type { VenueUp } from '../../trade';
 import { BackToActivity } from './ActivityFilters';
 import { NO_FILTERS } from './activity-filter';
 import { activityPageCopy } from './activity-page-copy';
-import { assetFromSearch, fillFromSearch, type View } from './activity-view';
+import { assetFromSearch, fillFromSearch, viewHref, type View } from './activity-view';
+import { navigate } from './deps';
 import { CopiedFees } from './CopiedFees';
 import { SourceActivity } from './SourceActivity';
 import { OrdersPanel, TradesPanel } from './TradeTabs';
@@ -15,6 +16,7 @@ const WORDS = { trades: 'Every trade words', orders: 'Every order words', source
 export function ActivityView({ view, search, status }: { view: View; search: string; status: VenueUp | null }) {
   const { t } = activityPageCopy.useCopy();
   const { hideBalances } = usePreferences();
+  const asset = view === 'trades' ? assetFromSearch(search) : null;
   return (
     <>
       <PageHead title={t(TITLE[view])} words={t(WORDS[view])} lede={t(WORDS[view])} />
@@ -23,7 +25,14 @@ export function ActivityView({ view, search, status }: { view: View; search: str
         {view === 'trades' ? (
           <>
             <section className="app-panel app-actview" aria-label={t('Every trade')}>
-              <TradesPanel asset={assetFromSearch(search)} fill={fillFromSearch(search)} />
+              {asset ? (
+                <div className="app-filters app-actchosen" data-testid="money-chosen-filters">
+                  <RemoveChip label={t('Remove {filter}', { filter: asset })} onRemove={() => navigate(viewHref('trades'))}>
+                    {asset}
+                  </RemoveChip>
+                </div>
+              ) : null}
+              <TradesPanel asset={asset} fill={fillFromSearch(search)} />
             </section>
             <CopiedFees />
           </>

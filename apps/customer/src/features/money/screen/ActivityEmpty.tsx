@@ -51,18 +51,17 @@ const Big = ({ amount, asset }: { amount: string; asset: string }) => (
 );
 
 const GHOST = [
-  { icon: 'trade', title: 'Bought {asset}', asset: 'BTC', place: 'trading', time: '14:36', amount: '−500.00', status: 'Filled' },
+  { icon: 'trade', title: 'Bought {asset}', asset: 'BTC', place: 'trading', time: '14:36', status: 'Filled' },
   {
     icon: 'deposit',
     title: 'Deposit to trading account',
     asset: 'USDC',
     place: 'wallet',
     time: '14:32',
-    amount: '−2,000.00',
     status: 'Completed',
   },
-  { icon: 'clock', title: 'buy resting', asset: 'BTC limit', place: 'trading', time: '09:05', amount: '366.40 USDC', status: 'Set aside' },
-  { icon: 'receive', title: 'Received {asset}', asset: 'USDC', place: 'wallet', time: '18:40', amount: '+1,500.00', status: 'Completed' },
+  { icon: 'clock', title: 'buy resting', asset: 'BTC limit', place: 'trading', time: '09:05', status: 'Set aside' },
+  { icon: 'receive', title: 'Received {asset}', asset: 'USDC', place: 'wallet', time: '18:40', status: 'Completed' },
 ] as const;
 
 export function ConnectNote() {
@@ -150,7 +149,6 @@ export function ActivityEmpty({
                       lead={<Icon name={row.icon} small />}
                       name={row.title === 'buy resting' ? t(row.title, { what: row.asset }) : t(row.title, { asset: row.asset })}
                       sub={`${place(row.place)} · ${row.time}`}
-                      value={row.amount}
                       note={t(row.status)}
                     />
                   </li>

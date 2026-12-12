@@ -835,14 +835,25 @@ test('activity, every trade fill by fill, is built from fills: one row per trade
 test('activity ?asset= narrows every chip and the trades to one coin, shows a removable chip, and unknown coins read as empty', async ({
   page,
 }) => {
+  test.slow();
   await mock(page);
   const remove = (name) => page.getByRole('button', { name: `Remove the ${name} filter` });
   const fillRows = page.getByTestId('money-trade-tab').locator('tbody tr');
   await open(page, '/money/activity?view=trades&asset=BTC');
   await expect(fillRows).toHaveCount(2);
+  await expect(remove('BTC')).toHaveText('BTC');
+  await open(page, '/money/activity?view=trades&asset=USDT');
+  await expect(fillRows).toHaveCount(2);
   await open(page, '/money/activity?view=trades&asset=ETH');
+  await expect(remove('ETH')).toBeVisible();
   await expect(fillRows).toHaveCount(0);
   await expect(page.getByTestId('money-state')).toContainText('No ETH trades yet');
+  await open(page, '/money/activity?view=trades&asset=ZZZ');
+  await expect(page.getByTestId('money-state')).toContainText('No ZZZ trades yet');
+  await remove('ZZZ').click();
+  await expect(page).toHaveURL(/\/money\/activity\?view=trades$/);
+  await expect(remove('ZZZ')).toHaveCount(0);
+  await expect(fillRows).toHaveCount(2);
   await open(page, '/money/activity?tab=all&asset=BTC');
   await expect(remove('BTC')).toHaveText('BTC');
   await expect(page.getByTestId('money-act')).toHaveCount(1);
@@ -1126,9 +1137,10 @@ test('activity empty: a way forward', async ({ page }) => {
   const block = page.getByTestId('money-state');
   await expect(block).toContainText('No activity yet');
   await expect(block).toContainText('Trades, deposits and withdrawals show here.');
-  await expect(block.getByRole('button', { name: 'Deposit' })).toBeVisible();
   await expect(page.getByTestId('money-month')).toHaveCount(0);
   await shootBoth(page, 'activity-empty');
+  await block.getByRole('button', { name: 'Deposit' }).click();
+  await expect(page.getByRole('dialog')).toBeVisible();
 });
 
 test('Trades with no trades says so, and Orders with no orders says so', async ({ page }) => {
@@ -1163,7 +1175,7 @@ test('activity error: inside the page with Try again; refusal in plain words', a
   await expect(page.getByTestId('money-act')).toHaveCount(10);
 });
 
-test('activity refused: words, never a code', async ({ page }) => {
+test('activity refused: words, and the reference one tap away, never the raw code', async ({ page }) => {
   await mock(page, { bank: { 'activity.list': paused } });
   await open(page, ALL);
   const block = page.locator('[data-slot="state-block"][data-kind="refused"]');
@@ -1171,6 +1183,8 @@ test('activity refused: words, never a code', async ({ page }) => {
   await expect(page.getByText('Ref SCR-1')).toHaveCount(0);
   expect(await page.getByTestId('if-money').innerText()).not.toMatch(forbidden);
   await shootBoth(page, 'activity-refused');
+  await block.getByRole('button', { name: 'For support', exact: true }).click();
+  await expect(block).toContainText('Ref SCR-1');
 });
 
 test('activity loading shows 8 final-size skeleton rows; a failed "load more" keeps the rows', async ({ page }) => {
