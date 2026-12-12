@@ -430,6 +430,7 @@ test(`${J}, part of #5, checked on today's custodial desk: opens My tier: the ti
   // With no programme every account is regular, and the page says the thresholds are not set.
   expect(await myTier(client)).toMatchObject({ tier: 'regular', program: null, volume: null, next: null });
   await page.reload();
+  await tierDetails(page);
   await expect(page.locator('[data-tier-page=thresholds-not-set]')).toHaveText('Thresholds not set. Every account is on the regular tier.');
 });
 
