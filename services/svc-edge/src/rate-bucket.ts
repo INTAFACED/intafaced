@@ -67,9 +67,11 @@ interface UserBucket {
   at: number;
   burst: number;
   refillPerMinute: number;
-  since: number;
-  used: number;
+  day: string;
+  calls: number;
 }
+
+const dayOf = (now: number) => new Date(now).toISOString().slice(0, 10);
 
 export class KeyBuckets {
   private readonly buckets = new Map<string, Bucket>();
@@ -106,11 +108,16 @@ export class KeyBuckets {
         at: now,
         burst: limit.user.burst,
         refillPerMinute: limit.user.refillPerMinute,
-        since: now,
-        used: 0,
+        day: dayOf(now),
+        calls: 0,
       };
       this.users.set(userKey, user);
     }
+    if (user.day !== dayOf(now)) {
+      user.day = dayOf(now);
+      user.calls = 0;
+    }
+    user.calls += 1;
     const userPerMs = limit.user.refillPerMinute / 60_000;
     user.tokens = Math.min(limit.user.burst, user.tokens + Math.max(0, now - user.at) * userPerMs);
     user.at = Math.max(user.at, now);
@@ -139,7 +146,6 @@ export class KeyBuckets {
     bucket.tokens -= cost;
     bucket.used += cost;
     user.tokens -= cost;
-    user.used += cost;
     return {
       ok: true,
       remaining: Math.floor(Math.min(bucket.tokens, user.tokens) + 1e-9),
@@ -175,11 +181,12 @@ export class KeyBuckets {
     const user = this.users.get(`${userId}:live`);
     if (!user) return { state: 'none', asOf };
     const tokens = Math.min(user.burst, user.tokens + Math.max(0, now - user.at) * (user.refillPerMinute / 60_000));
+    const day = dayOf(now);
     return {
       state: 'counted',
       asOf,
-      since: new Date(user.since).toISOString(),
-      used: user.used,
+      day,
+      callsToday: user.day === day ? user.calls : 0,
       remaining: Math.floor(tokens + 1e-9),
       burst: user.burst,
       refillPerMinute: user.refillPerMinute,
@@ -193,7 +200,7 @@ export class KeyBuckets {
     }
     for (const [key, user] of this.users) {
       const full = user.tokens + Math.max(0, now - user.at) * (user.refillPerMinute / 60_000) >= user.burst;
-      if (now - user.at > 3_600_000 && full) this.users.delete(key);
+      if (now - user.at > 3_600_000 && full && user.day !== dayOf(now)) this.users.delete(key);
     }
   }
 }

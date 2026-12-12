@@ -72,8 +72,8 @@ export const accountUsageOutputSchema = z.discriminatedUnion('state', [
     .object({
       state: z.literal('counted'),
       asOf: isoInstant,
-      since: isoInstant,
-      used: z.number().int().min(0),
+      day: isoDay,
+      callsToday: z.number().int().min(0),
       remaining: z.number().int().min(0),
       burst: count,
       refillPerMinute: count,

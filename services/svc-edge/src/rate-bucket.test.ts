@@ -20,13 +20,17 @@ describe('the per-user budget every key of one account shares (J-cex-spot-15 #7)
     expect(buckets.accountUsage(USER, 1_000), 'the account reads the one budget its keys share').toEqual({
       state: 'counted',
       asOf: '1970-01-01T00:00:01.000Z',
-      since: '1970-01-01T00:00:00.000Z',
-      used: 8,
+      day: '1970-01-01',
+      callsToday: 9,
       remaining: 0,
       burst: 7,
       refillPerMinute: 60,
     });
     expect(buckets.accountUsage(OTHER, 1_000)).toEqual({ state: 'none', asOf: '1970-01-01T00:00:01.000Z' });
+    const nextDay = 86_400_000 + 5_000;
+    buckets.prune(nextDay);
+    expect(buckets.take(KID2, USER, SHARED, 1, nextDay).ok).toBe(true);
+    expect(buckets.accountUsage(USER, nextDay), 'a new UTC day counts from zero').toMatchObject({ day: '1970-01-02', callsToday: 1 });
   });
 
   it('another account, or the same account in the sandbox, has a budget of its own', () => {

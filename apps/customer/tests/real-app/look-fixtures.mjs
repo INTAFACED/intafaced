@@ -364,8 +364,8 @@ export const PLAIN = {
   '/api/edge/rate-limits/usage': () => ({
     state: 'counted',
     asOf: new Date(Date.now()).toISOString(),
-    since: new Date(Date.now() - 30 * 60_000).toISOString(),
-    used: 38,
+    day: new Date(Date.now()).toISOString().slice(0, 10),
+    callsToday: 38,
     remaining: 1146,
     burst: 1200,
     refillPerMinute: 1200,

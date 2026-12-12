@@ -41,6 +41,7 @@ export function ApiKeysUsage() {
           <Figures
             label={t('usageTitle')}
             items={[
+              { label: t('usageToday'), value: num.count(usage.callsToday) },
               { label: t('usageLimit'), value: num.count(usage.refillPerMinute) },
               { label: t('usageLeft'), value: num.count(usage.remaining) },
             ]}

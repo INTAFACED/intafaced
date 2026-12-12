@@ -42,8 +42,8 @@ const api = {
         data: {
           state: 'counted',
           asOf: '2026-11-07T08:00:00.000Z',
-          since: '2026-11-07T07:30:00.000Z',
-          used: 38,
+          day: '2026-11-07',
+          callsToday: 38,
           remaining: 1146,
           burst: 1200,
           refillPerMinute: 1200,
@@ -169,6 +169,7 @@ describe('the key list on the app system (#15109)', () => {
       ]),
       'the account budget the edge counted, never a figure of our own',
     ).toEqual([
+      ['Calls today', '38'],
       ['Limit a minute', '1,200'],
       ['Left this minute', '1,146'],
     ]);
