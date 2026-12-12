@@ -140,7 +140,7 @@ fn the_binary_applies_every_migration_once_then_skips_them_then_reverses_them() 
     assert_eq!(code, 0, "{out}");
     assert_eq!(
         out.lines().next(),
-        Some("↓ 20261212180000_own_agent_pause.down.sql")
+        Some("↓ 20261213020000_own_agent_pause.down.sql")
     );
     assert_eq!(out.lines().last(), Some("✓ reversed"));
     assert_eq!(db.count("SELECT count(*) FROM agents.__migrations"), 0);

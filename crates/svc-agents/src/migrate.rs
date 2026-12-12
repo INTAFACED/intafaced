@@ -388,12 +388,12 @@ pub const FILES: [(&str, &str); 98] = [
         include_str!("../migrations/20261211130000_coach_run_journal.sql"),
     ),
     (
-        "20261212180000_own_agent_pause.down.sql",
-        include_str!("../migrations/20261212180000_own_agent_pause.down.sql"),
+        "20261213020000_own_agent_pause.down.sql",
+        include_str!("../migrations/20261213020000_own_agent_pause.down.sql"),
     ),
     (
-        "20261212180000_own_agent_pause.sql",
-        include_str!("../migrations/20261212180000_own_agent_pause.sql"),
+        "20261213020000_own_agent_pause.sql",
+        include_str!("../migrations/20261213020000_own_agent_pause.sql"),
     ),
 ];
 

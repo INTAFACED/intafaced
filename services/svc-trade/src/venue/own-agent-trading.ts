@@ -31,6 +31,7 @@ import {
   type AllowanceStore,
   type DrawRecord,
 } from './own-agent-allowance-store.js';
+import type { AgentEventStore } from './own-agent-plan-store.js';
 import type { OwnAgentPolicy } from './own-agent-policy-client.js';
 import type { AccountFreezeRead } from '../quant/live-run/ports.js';
 import { assertNotSelfFrozen, freezePrincipal } from './self-freeze.js';
@@ -69,6 +70,7 @@ export interface OwnAgentTradingDeps {
   readonly door: UserVenueDoor;
   readonly store: AllowanceStore;
   readonly policy: OwnAgentPolicy | null;
+  readonly events?: AgentEventStore;
   readonly values: AgentAccountValues;
   readonly freeze: AccountFreezeRead | null;
   readonly now: () => Date;
@@ -231,15 +233,21 @@ export class OwnAgentTrading {
     return seed;
   }
 
-  private async assertPolicy(userId: string, agentId: string, subAccount: string): Promise<void> {
-    const answer = this.deps.policy ? await this.deps.policy.check(userId, agentId, 'place_order', `sub:${subAccount}`) : null;
+  async assertPolicy(userId: string, agentId: string, subAccount: string | null): Promise<void> {
+    const account = subAccount === null ? 'main' : (`sub:${subAccount}` as const);
+    const answer = this.deps.policy ? await this.deps.policy.check(userId, agentId, 'place_order', account) : null;
     if (answer === null) {
       fail('agents.policy_unavailable', "the agent's rules could not be checked just now; nothing was granted or sent", 503);
     }
     if (!answer.allowed) {
-      throw new OwnAgentTradingError(answer.code, `the agent's rules refuse an order on sub-account ${subAccount}: ${answer.code}`, 403, {
-        account: `sub:${subAccount}`,
-      });
+      throw new OwnAgentTradingError(
+        answer.code,
+        answer.code === 'agents.agent.paused'
+          ? 'this agent is paused, so it sends no order'
+          : `the agent's rules refuse an order on ${subAccount === null ? 'the main account' : `sub-account ${subAccount}`}: ${answer.code}`,
+        403,
+        { account },
+      );
     }
   }
 
@@ -580,9 +588,15 @@ export class OwnAgentTrading {
     venue: UserVenue,
     a: AllowanceRecord,
     order: { readonly side: 'buy' | 'sell'; readonly base: string; readonly size: Amount },
-  ): Promise<{ symbol: string; lotSize: Amount; price: Amount; notional: Amount }> {
+  ): Promise<{ symbol: string; lotSize: Amount; tickSize: Amount; price: Amount; notional: Amount }> {
     const t = await this.terms(venue, a, { side: order.side, base: order.base, size: formatAmount(order.size), type: 'market' });
-    return { symbol: t.market.symbol, lotSize: t.market.lotSize, price: t.price, notional: mul(t.size, t.price, 'ceil') };
+    return {
+      symbol: t.market.symbol,
+      lotSize: t.market.lotSize,
+      tickSize: t.market.tickSize,
+      price: t.price,
+      notional: mul(t.size, t.price, 'ceil'),
+    };
   }
 
   async preview(principal: Principal, agentIdRaw: string, req: Record<string, unknown>): Promise<OwnAgentOrderPreview> {
@@ -659,6 +673,53 @@ export class OwnAgentTrading {
   }
 
   async place(principal: Principal, agentIdRaw: string, req: Record<string, unknown>): Promise<OwnAgentOrderView> {
+    try {
+      return await this.placeOnce(principal, agentIdRaw, req);
+    } catch (error) {
+      await this.noteRefused({ userId: principal.userId, agentId: agentIdRaw }, req, error);
+      throw error;
+    }
+  }
+
+  private async noteRefused(of: { userId: string; agentId: string }, req: Record<string, unknown>, error: unknown): Promise<void> {
+    const events = this.deps.events;
+    const code =
+      error instanceof AgentVenueRefusal
+        ? `trade.venue.${error.refusal.code}`
+        : error instanceof AgentAccountError && error.status !== 400 && error.status !== 404 && error.status < 500
+          ? error.code
+          : null;
+    if (!events || code === null || typeof req.orderId !== 'string') return;
+    const detail: Record<string, string> = { code };
+    for (const field of ['side', 'size'] as const) if (typeof req[field] === 'string') detail[field] = req[field];
+    if (error instanceof AgentAccountError)
+      for (const field of ['asked', 'left'] as const) {
+        const value = error.detail?.[field];
+        if (typeof value === 'string') detail[field] = value;
+      }
+    await events.add({
+      userId: of.userId,
+      agentId: of.agentId.trim().toLowerCase(),
+      key: `refused:${req.orderId}:${code}`,
+      kind: 'refused',
+      detail,
+      at: this.deps.now(),
+    });
+  }
+
+  async release(principal: Principal, agentId: string, orderId: string): Promise<'released' | 'kept'> {
+    const draw = await this.deps.store.findDraw(principal.userId, orderId);
+    if (!draw || draw.state === 'refused') return 'released';
+    if ((await this.deps.door.stored(principal, ownAgentOrderKey(agentId, orderId)))?.signature) return 'kept';
+    await this.deps.store.refuse(principal.userId, orderId);
+    return 'released';
+  }
+
+  async drew(userId: string, orderId: string): Promise<boolean> {
+    return (await this.deps.store.findDraw(userId, orderId)) !== null;
+  }
+
+  private async placeOnce(principal: Principal, agentIdRaw: string, req: Record<string, unknown>): Promise<OwnAgentOrderView> {
     assertPerson(principal);
     const agentId = uuid(agentIdRaw, 'agentId');
     const orderId = uuid(req.orderId, 'orderId');
@@ -706,7 +767,7 @@ export class OwnAgentTrading {
             'agents.allowance_exceeded',
             `this order commits ${formatAmount(draw.amount)} ${a.asset}; the allowance has ${left.left} left; nothing was sent`,
             422,
-            left,
+            { ...left, asked: formatAmount(draw.amount) },
           );
         case 'draw_refused':
           fail('agents.order_refused', `the order ${orderId} was refused and is never sent again; a new order needs a new id`, 409);
@@ -744,6 +805,12 @@ export class OwnAgentTrading {
     if (now.status !== 'active') {
       await this.deps.store.refuse(a.userId, orderId);
       fail('agents.allowance_revoked', 'this agent’s allowance was revoked before the order was signed; nothing was sent', 409);
+    }
+    try {
+      await this.assertPolicy(a.userId, agentId, a.subAccount);
+    } catch (error) {
+      await this.deps.store.refuse(a.userId, orderId);
+      throw error;
     }
     const signer = this.signerFor(now, venue);
     await this.refreshMarks(now, venue, t.market.baseAsset, t.market.symbol);
@@ -822,6 +889,7 @@ export class OwnAgentTrading {
       await this.deps.store.refuse(a.userId, d.orderId);
       throw new AgentVenueRefusal(read.refusal, venue.venue.displayName, key);
     }
+    await this.assertPolicy(principal.userId, a.agentId, a.subAccount);
     return this.send(principal, a, d, key, signature, venue, true);
   }
 

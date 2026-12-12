@@ -654,7 +654,11 @@
     "issues [{\"origin\":\"string\",\"code\":\"too_small\",\"minimum\":1,\"inclusive\":true,\"path\":[\"owner\"],\"message\":\"Too small: expected string to have >=1 characters\"}]",
     "issues [{\"origin\":\"string\",\"code\":\"too_big\",\"maximum\":64,\"inclusive\":true,\"path\":[\"owner\"],\"message\":\"Too big: expected string to have <=64 characters\"}]",
     "issues [{\"expected\":\"string\",\"code\":\"invalid_type\",\"path\":[\"owner\"],\"message\":\"Invalid input: expected string, received number\"}]",
-    "issues [{\"expected\":\"string\",\"code\":\"invalid_type\",\"path\":[\"owner\"],\"message\":\"Invalid input: expected string, received undefined\"}]"
+    "issues [{\"expected\":\"string\",\"code\":\"invalid_type\",\"path\":[\"owner\"],\"message\":\"Invalid input: expected string, received undefined\"}]",
+    "issues [{\"expected\":\"string\",\"code\":\"invalid_type\",\"path\":[\"id\"],\"message\":\"Invalid input: expected string, received undefined\"},{\"expected\":\"boolean\",\"code\":\"invalid_type\",\"path\":[\"paused\"],\"message\":\"Invalid input: expected boolean, received undefined\"}]",
+    "ok {\"id\":\" \",\"paused\":true}",
+    "issues [{\"expected\":\"boolean\",\"code\":\"invalid_type\",\"path\":[\"paused\"],\"message\":\"Invalid input: expected boolean, received null\"}]",
+    "issues [{\"expected\":\"string\",\"code\":\"invalid_type\",\"path\":[\"id\"],\"message\":\"Invalid input: expected string, received number\"},{\"expected\":\"boolean\",\"code\":\"invalid_type\",\"path\":[\"paused\"],\"message\":\"Invalid input: expected boolean, received null\"}]"
   ],
   "bases": [
     "{\"agentId\":\" \"}",
@@ -806,6 +810,7 @@
     "{\"limit\":1}",
     "{\"endpointId\":\"33333333-3333-4333-8333-333333333333\",\"runId\":\"33333333-3333-4333-8333-333333333333\",\"limit\":1}",
     "{\"limit\":1}",
-    "{\"endpointId\":\"33333333-3333-4333-8333-333333333333\",\"url\":\" \"}"
+    "{\"endpointId\":\"33333333-3333-4333-8333-333333333333\",\"url\":\" \"}",
+    "{\"id\":\" \",\"paused\":true}"
   ]
 }

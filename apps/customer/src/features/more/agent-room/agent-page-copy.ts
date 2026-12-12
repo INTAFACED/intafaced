@@ -7,7 +7,6 @@ const en = {
   hide: 'Hide figures',
   show: 'Show figures',
   today: '{amount} today',
-  thirtyDays: '30 days: {amount}',
   noAsset: 'No allowance, so nothing it made is counted',
   notRunTitle: 'It has never run.',
   notRunBody: 'Its limits, rules and allowance are set. Run it once to see what it does.',

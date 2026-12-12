@@ -7862,7 +7862,7 @@
         {
           "verdict": "accept",
           "input": {
-            "id": "11111111-1111-4111-8111-111111111111"
+            "id": "USDC"
           }
         },
         {
@@ -8902,9 +8902,12 @@
             "type": "string",
             "minLength": 1,
             "maxLength": 64
+          },
+          "paused": {
+            "type": "boolean"
           }
         },
-        "required": ["id"]
+        "required": ["id", "paused"]
       },
       "output": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -8913,6 +8916,9 @@
           "status": {
             "type": "string",
             "enum": ["active", "paused", "quarantined", "disabled_by_kind"]
+          },
+          "pausedAt": {
+            "type": "string"
           }
         },
         "required": ["status"],
@@ -8922,7 +8928,8 @@
         {
           "verdict": "accept",
           "input": {
-            "id": "USDC"
+            "id": "USDC",
+            "paused": true
           }
         },
         {
@@ -10155,56 +10162,6 @@
           "input": {
             "id": "USDC",
             "surfaces": ["USDC"]
-          }
-        },
-        {
-          "verdict": "refuse",
-          "input": 42
-        }
-      ]
-    },
-    "agents.own.resume": {
-      "service": "svc-agents",
-      "module": "agents",
-      "transport": "trpc",
-      "kind": "mutation",
-      "path": "own.resume",
-      "access": {
-        "caller": "scope",
-        "scope": "agents:read",
-        "module": "agents",
-        "person": true
-      },
-      "refusals": {},
-      "input": {
-        "$schema": "https://json-schema.org/draft/2020-12/schema",
-        "type": "object",
-        "properties": {
-          "id": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 64
-          }
-        },
-        "required": ["id"]
-      },
-      "output": {
-        "$schema": "https://json-schema.org/draft/2020-12/schema",
-        "type": "object",
-        "properties": {
-          "status": {
-            "type": "string",
-            "enum": ["active", "paused", "quarantined", "disabled_by_kind"]
-          }
-        },
-        "required": ["status"],
-        "additionalProperties": false
-      },
-      "samples": [
-        {
-          "verdict": "accept",
-          "input": {
-            "id": "USDC"
           }
         },
         {
@@ -12194,6 +12151,9 @@
           "status": {
             "type": "string",
             "enum": ["active", "paused", "quarantined", "disabled_by_kind"]
+          },
+          "pausedAt": {
+            "type": "string"
           }
         },
         "required": ["status"],

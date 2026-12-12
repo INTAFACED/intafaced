@@ -80,8 +80,6 @@ export const changeSchema = routeChangeSchema;
 
 export const idInput = z.object({ id: z.string().min(1).max(64) });
 
-export const ownAgentStatusSchema = z.object({ status: z.enum(['active', 'paused', 'quarantined', 'disabled_by_kind']) });
-
 export const BACKGROUND_STATES = ['running', 'done', 'stopped'] as const;
 
 export const ownBackgroundRunSchema = z.object({

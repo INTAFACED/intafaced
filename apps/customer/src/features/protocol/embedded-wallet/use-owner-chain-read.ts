@@ -1,4 +1,7 @@
+import { useMemo } from 'react';
+import { useSession } from '../../session';
 import { useWallet } from '../wallet/WalletProvider';
+import { createEmbeddedWalletApi } from './embedded-wallet-api';
 import type { ReadMethod } from '../wallet/WalletProvider';
 import { embeddedWalletClient, type EmbeddedWalletClient } from './provider-client';
 import { useEmbeddedWalletStatus } from './use-embedded-wallet-address';
@@ -28,11 +31,13 @@ function ownerReader(
 
 export function useOwnerReader(owner: string, chainId: number): OwnerReader | null {
   const wallet = useWallet();
+  const { api } = useSession();
+  const node = useMemo(() => createEmbeddedWalletApi(api).read, [api]);
   const { resource } = useEmbeddedWalletStatus();
   if (resource.status === 'loading') return ownerReader(owner, chainId, wallet, { status: 'loading' });
   const status = resource.status === 'ready' ? resource.data : null;
   const made = status?.wallet ?? null;
   const provider = status?.provider ?? null;
-  const client = made && provider?.id === made.provider ? embeddedWalletClient(provider, made) : null;
+  const client = made && provider?.id === made.provider ? embeddedWalletClient(provider, made, node) : null;
   return ownerReader(owner, chainId, wallet, { status: 'known', address: made?.address ?? null, client });
 }

@@ -401,7 +401,7 @@ pub fn own_agent_switch(
     let r = c.query_one(
         "SELECT EXISTS (SELECT 1 FROM agents.agent_switches WHERE agent_ref = $1::text),
                 EXISTS (SELECT 1 FROM agents.agent_kind_switches WHERE kind = 'customer_built'),
-                EXISTS (SELECT 1 FROM agents.own_agent_pauses WHERE agent_id::text = $2::text)",
+                EXISTS (SELECT 1 FROM agents.own_agents WHERE id::text = $2::text AND paused_at IS NOT NULL)",
         &[&reference, &agent_id],
     )?;
     let (quarantined, kind_off, paused): (bool, bool, bool) =

@@ -68,7 +68,7 @@ import {
   ownAgentDryRunStartSchema,
 } from './agents-own.js';
 import { ownAgentUsageLimitsInputSchema, ownAgentUsageLimitsSchema } from './agents-usage-limits.js';
-import { idInput, ownAgentStatusSchema, ownBackgroundRunSchema } from './agents-call-schemas.js';
+import { idInput, ownBackgroundRunSchema } from './agents-call-schemas.js';
 
 const base = { service: 'svc-agents', module: 'agents', transport: 'trpc' } as const;
 
@@ -239,9 +239,14 @@ export const AGENTS_OWN_GET = defineProcedure({
   input: z.object({ id: z.string().min(1).max(64) }),
   output: ownAgentSchema,
   samples: [
-    { verdict: 'accept', input: { id: '11111111-1111-4111-8111-111111111111' } },
+    { verdict: 'accept', input: { id: 'USDC' } },
     { verdict: 'refuse', input: 42 },
   ],
+});
+
+const ownAgentStatusSchema = z.object({
+  status: z.enum(['active', 'paused', 'quarantined', 'disabled_by_kind']),
+  pausedAt: z.string().optional(),
 });
 
 export const AGENTS_OWN_STATUS = defineProcedure({
@@ -266,25 +271,10 @@ export const AGENTS_OWN_PAUSE = defineProcedure({
   path: 'own.pause',
   access: { caller: 'scope', scope: 'agents:read', module: 'agents', person: true },
   refusals: {},
-  input: idInput,
+  input: idInput.extend({ paused: z.boolean() }),
   output: ownAgentStatusSchema,
   samples: [
-    { verdict: 'accept', input: { id: 'USDC' } },
-    { verdict: 'refuse', input: 42 },
-  ],
-});
-
-export const AGENTS_OWN_RESUME = defineProcedure({
-  ...base,
-  name: 'agents.own.resume',
-  kind: 'mutation',
-  path: 'own.resume',
-  access: { caller: 'scope', scope: 'agents:read', module: 'agents', person: true },
-  refusals: {},
-  input: idInput,
-  output: ownAgentStatusSchema,
-  samples: [
-    { verdict: 'accept', input: { id: 'USDC' } },
+    { verdict: 'accept', input: { id: 'USDC', paused: true } },
     { verdict: 'refuse', input: 42 },
   ],
 });

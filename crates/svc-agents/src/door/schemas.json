@@ -3452,6 +3452,13 @@
         { "k": "min_length", "n": 1 },
         { "k": "max_length", "n": 64 }
       ]
+    },
+    {
+      "t": "object",
+      "shape": [
+        ["id", 334],
+        ["paused", 448]
+      ]
     }
   ],
   "inputs": {
@@ -3532,7 +3539,7 @@
     "own.memory.clear": 420,
     "own.memory.get": 423,
     "own.memory.setEnabled": 425,
-    "own.pause": 333,
+    "own.pause": 944,
     "own.paymentMethod.get": 333,
     "own.paymentMethod.set": 428,
     "own.policy.add": 432,
@@ -3545,7 +3552,6 @@
     "own.privacy.keepTranscripts": 449,
     "own.publication": 333,
     "own.publish": 452,
-    "own.resume": 333,
     "own.review.check": 456,
     "own.review.list": 461,
     "own.reviewer.get": 333,

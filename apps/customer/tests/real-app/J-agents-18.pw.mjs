@@ -1,7 +1,18 @@
 // World: restart
 import { privateKeyToAccount } from 'viem/accounts';
 import { test, expect } from './journey.mjs';
-import { UNBUILT, agentCard, agentDetails, agentsRun, createOwnAgent, openAgents, openOwnAgent, tableIn, agentPages } from './agents.mjs';
+import {
+  UNBUILT,
+  agentCard,
+  agentDetails,
+  agentsRun,
+  createOwnAgent,
+  everyAgent,
+  openAgents,
+  openOwnAgent,
+  tableIn,
+  agentPages,
+} from './agents.mjs';
 import { free, held, signIn } from './desk.mjs';
 import { api, fromUnits, toUnits } from './stack.mjs';
 import { installTestWallet, testWalletKey } from './test-wallet.mjs';
@@ -443,11 +454,13 @@ test(`${J} #5 opens the Launch, Risk and Compliance, and Growth agent pages: run
     // history or drafts; Risk and compliance is staff only, its card says so.
     for (const name of ['Launch check', 'Growth drafts']) {
       await openAgents(page, agents);
+      await everyAgent(page);
       await agentCard(page, name).getByRole('button', { name: 'Details' }).click();
       await expect(main(page).getByRole('table', { name: 'Run history' })).toHaveCount(0);
       await expect(main(page).getByRole('table', { name: 'Drafts' })).toHaveCount(0);
     }
     await openAgents(page, agents);
+    await everyAgent(page);
     await expect(agentCard(page, 'Risk and compliance')).toContainText('Staff only');
   });
 });

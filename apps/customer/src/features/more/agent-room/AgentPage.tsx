@@ -36,13 +36,13 @@ import {
   AGENTS_OWN_LIMITS_GET,
   AGENTS_OWN_PAUSE,
   AGENTS_OWN_POLICY_GET,
-  AGENTS_OWN_RESUME,
   AGENTS_OWN_RULES_LIST,
   AGENTS_OWN_RUNS,
   AGENTS_OWN_STATUS,
   AGENTS_OWN_USAGE_LIMITS_GET,
 } from '@intafaced/contracts/agents-own-procedures';
 import { allowancesSchema, ordersSchema, pnlSchema, type AgentPnl } from '@intafaced/contracts/customer-more-agentallowance';
+import { OWN_AGENTS_RESULTS } from '@intafaced/contracts/trade-own-agents-procedures';
 import type { z } from 'zod';
 import { useApi } from '../../session';
 import { navigate } from '../../../app/location';
@@ -99,6 +99,7 @@ export function AgentPage({ id, onPage }: { id: string; onPage: (page: AgentSett
   const path = `${AGENTS}/${encodeURIComponent(id)}`;
   const allowances = useResource((signal) => api.rest(`${path}/allowances`, allowancesSchema, { signal }), `own-allowances:${id}`);
   const orders = useResource((signal) => api.rest(`${path}/orders`, ordersSchema, { signal }), `own-orders:${id}`);
+  const results = useResource((signal) => api.call(OWN_AGENTS_RESULTS, { agentIds: [id] }, { signal }), `own-results:${id}`);
   const pnl = useResource((signal) => api.rest(`${path}/pnl`, pnlSchema, { signal }), `own-pnl:${id}`);
   const [sheet, setSheet] = useState<'stop' | null>(null);
   const [said, setSaid] = useState<string | null>(null);
@@ -115,16 +116,21 @@ export function AgentPage({ id, onPage }: { id: string; onPage: (page: AgentSett
   const ran = (runRows?.length ?? 0) > 0 || (orderRows?.length ?? 0) > 0;
   const today = dayIn(new Date(readAt).toISOString(), timeZone);
   const ordersToday = orderRows?.filter((o) => dayIn(o.placedAt, timeZone) === today) ?? null;
-  const refusedToday =
-    orderRows && runRows
-      ? orderRows.filter((o) => o.state === 'refused' && dayIn(o.placedAt, timeZone) === today).length +
-        runRows.filter((r) => r.status === 'refused' && dayIn(r.occurredAt, timeZone) === today).length
-      : null;
+  const result = results.resource.status === 'ready' ? (results.resource.data.agents.find((row) => row.agentId === id) ?? null) : null;
+  const made: Made | null = result
+    ? {
+        week: result.week.made,
+        today: result.today.made,
+        asset: result.asset,
+        test: results.resource.status === 'ready' && results.resource.data.test,
+      }
+    : null;
+  const refusedToday = result ? result.today.refused : null;
   const desk = deskOf(orderRows);
 
   async function switchTo(next: 'pause' | 'resume', words: string) {
     setBusy(true);
-    const res = await api.call(next === 'pause' ? AGENTS_OWN_PAUSE : AGENTS_OWN_RESUME, { id });
+    const res = await api.call(AGENTS_OWN_PAUSE, { id, paused: next === 'pause' });
     setBusy(false);
     if (res.ok) {
       setSaid(words);
@@ -185,8 +191,8 @@ export function AgentPage({ id, onPage }: { id: string; onPage: (page: AgentSett
                   sub={subLine}
                 />
               </OnlyOn>
-              <Made pnl={pnl.resource.status === 'ready' ? pnl.resource.data : null} ran={ran} hide={hideBalances} t={t} />
-              {ran && pnl.resource.status === 'failed' ? <AppFailure result={pnl.resource.failure} retry={pnl.reload} /> : null}
+              <MadeHero made={made} ran={ran} hide={hideBalances} t={t} />
+              {ran && results.resource.status === 'failed' ? <AppFailure result={results.resource.failure} retry={results.reload} /> : null}
             </div>
             <div className="app-agenthero__figs">
               <Figures
@@ -208,7 +214,10 @@ export function AgentPage({ id, onPage }: { id: string; onPage: (page: AgentSett
                       t('unread')
                     ),
                   },
-                  { label: t('ordersToday'), value: ordersToday ? num.count(ordersToday.length) : t('unread') },
+                  {
+                    label: t('ordersToday'),
+                    value: result ? num.count(result.today.orders) : ordersToday ? num.count(ordersToday.length) : t('unread'),
+                  },
                   { label: t('refusedToday'), value: refusedToday === null ? t('unread') : num.count(refusedToday) },
                   {
                     label: t('costMonth'),
@@ -391,8 +400,12 @@ export function AgentPage({ id, onPage }: { id: string; onPage: (page: AgentSett
   );
 }
 
-function Made({ pnl, ran, hide, t }: { pnl: AgentPnl | null; ran: boolean; hide: boolean; t: T }) {
-  const { t: pt } = agentPageCopy.useCopy();
+type Made = { week: string | null; today: string | null; asset: string | null; test: boolean };
+const toneOf = (amount: string | null) =>
+  amount === null ? undefined : trendOf(amount) === 'loss' ? 'app-down' : trendOf(amount) === 'gain' ? 'app-gain' : undefined;
+const shown = (amount: string | null, hide: boolean, t: T) => (amount === null ? t('unread') : hide ? '••••' : signed(amount));
+
+function MadeHero({ made, ran, hide, t }: { made: Made | null; ran: boolean; hide: boolean; t: T }) {
   if (!ran)
     return (
       <>
@@ -405,32 +418,20 @@ function Made({ pnl, ran, hide, t }: { pnl: AgentPnl | null; ran: boolean; hide:
     <>
       <div className="app-balance__label">
         {t('made')}
-        {pnl?.test ? <Tag test>TEST</Tag> : null}
-        <IconKey
-          icon="eye"
-          label={hide ? pt('show') : pt('hide')}
-          pressed={hide}
-          onPress={() => savePreferences({ hideBalances: !hide })}
-        />
+        {made?.test ? <Tag test>TEST</Tag> : null}
+        <IconKey icon="eye" label={hide ? t('show') : t('hide')} pressed={hide} onPress={() => savePreferences({ hideBalances: !hide })} />
       </div>
       <div className="app-hero">
-        <span
-          className={`app-hero__figure${pnl ? ` app-${trendOf(pnl.week) === 'loss' ? 'down' : trendOf(pnl.week) === 'gain' ? 'gain' : 'flat'}` : ''}`}
-        >
-          {pnl ? (hide ? '••••' : signed(pnl.week)) : t('unread')}
-        </span>
-        {pnl?.asset ? <span className="app-hero__cur">{pnl.asset}</span> : null}
+        <span className={`app-hero__figure ${toneOf(made?.week ?? null) ?? ''}`.trim()}>{shown(made?.week ?? null, hide, t)}</span>
+        {made?.asset ? <span className="app-hero__cur">{made.asset}</span> : null}
       </div>
-      {pnl ? (
+      {made ? (
         <div className="app-balance__change">
-          {pnl.asset === null ? (
+          {made.asset === null ? (
             <span className="app-balance__when">{t('noAsset')}</span>
           ) : (
             <>
-              <span className={trendOf(pnl.today) === 'loss' ? 'app-down' : trendOf(pnl.today) === 'gain' ? 'app-gain' : undefined}>
-                {t('today', { amount: hide ? '••••' : signed(pnl.today) })}
-              </span>
-              <span className="app-balance__when">{t('thirtyDays', { amount: hide ? '••••' : signed(pnl.total) })}</span>
+              <span className={toneOf(made.today)}>{t('today', { amount: shown(made.today, hide, t) })}</span>
             </>
           )}
         </div>
