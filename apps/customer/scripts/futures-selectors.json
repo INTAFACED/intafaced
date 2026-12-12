@@ -1996,6 +1996,7 @@
         "apps/customer/tests/real-app/J-derivatives-01-venue.pw.mjs"
       ]
     },
+    { "kind": "testid", "name": "assets-wallet-card", "from": ["apps/customer/tests/real-app/venue.mjs"] },
     { "kind": "testid", "name": "auto-top-up", "from": ["apps/customer/tests/real-app/J-derivatives-06-venue.pw.mjs"] },
     { "kind": "testid", "name": "auto-top-up-said", "from": ["apps/customer/tests/real-app/J-derivatives-06-venue.pw.mjs"] },
     { "kind": "testid", "name": "auto-top-ups", "from": ["apps/customer/tests/real-app/J-derivatives-06-venue.pw.mjs"] },
