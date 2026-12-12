@@ -484,16 +484,6 @@
         "!$TURBO_ROOT$/**/*.tsbuildinfo"
       ]
     },
-    "@intafaced/quant-honesty#typecheck": {
-      "outputs": [],
-      "dependsOn": ["^build"],
-      "inputs": [
-        "$TURBO_DEFAULT$",
-        "$TURBO_ROOT$/tooling/tracker/features.*",
-        "!$TURBO_ROOT$/**/{node_modules,dist,.next,.turbo,coverage}/**",
-        "!$TURBO_ROOT$/**/*.tsbuildinfo"
-      ]
-    },
     "@intafaced/sdk-ts#typecheck": {
       "outputs": [],
       "dependsOn": [

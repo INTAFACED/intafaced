@@ -10,6 +10,7 @@ import {
   expectVenuePrice,
   continueInWallet,
   hyperliquidForThisFile,
+  openPositionsRoom,
   openVenueDesk,
   recordPerpDesk,
   sameDecimal,
@@ -17,6 +18,7 @@ import {
   startVenueSession,
   testDeposit,
   venueInfo,
+  venueMinutePassed,
   venueRecord,
 } from './venue.mjs';
 import { moreOrderOptions } from './ticket-more.mjs';
@@ -141,6 +143,10 @@ test.beforeAll(async ({ browser }) => {
     // The smallest size on the venue's lot worth at least that value at that price.
     const amount = fromUnits((((value * SCALE) / toUnits(price) + lot - 1n) / lot) * lot);
     const { account } = run.read();
+    const began = Date.now();
+    // Connected first, as desk() is: otherwise the session start asks the wallet to connect too, and the one
+    // "Continue in wallet" startVenueSession answers goes to that, leaving the session's own signature unasked.
+    await connectVenueWallet(account, venue.key);
     await openVenueDesk(page, account, `/trade/spot/${SECOND_ASSET_PAIR}`, venue.key);
     await startVenueSession(page);
     await page.locator('[role=tab]', { hasText: /^Limit$/ }).click();
@@ -167,6 +173,8 @@ test.beforeAll(async ({ browser }) => {
     await expect
       .poll(besides, { timeout: 30_000, message: `the account holds ${spot.baseAsset} besides ${market.quoteAsset}` })
       .toContain(spot.baseAsset);
+    await page.close();
+    await venueMinutePassed(began);
   } finally {
     await page.close();
   }
@@ -437,8 +445,8 @@ test(`${J} #9 opens the positions room: entry, mark, unrealised result, margin, 
     /^As of (\d{1,2} [A-Z][a-z]{2,3} \d{4}, \d{2}:\d{2}:\d{2}|\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?Z)$/,
   );
   await expect(room.getByTestId('venue-test').first()).toHaveText('TEST');
-  // The desk's right column opens on the ticket: the picture is of the positions panel under it.
-  await row(page).scrollIntoViewIfNeeded();
+  // The step's picture is of the positions room, every figure the step names whole in it.
+  await openPositionsRoom(page, row(page), ['size', 'entry', 'mark', 'unrealised', 'margin', 'leverage', 'liquidation']);
   await stepPicture();
 });
 

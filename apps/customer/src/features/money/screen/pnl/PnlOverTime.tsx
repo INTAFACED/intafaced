@@ -3,13 +3,11 @@ import { useHeldBy, useTimeOf } from '../../../../shared/held';
 import { Skel } from '@intafaced/ui/app';
 import { moneyCopy } from '../copy';
 import { fmtUsd, refusalCopy } from '../deps';
-import type { LotBook } from '../pnl-model';
 import { usePnlOverTime } from '../pnl-source';
 import {
   BREAKDOWNS,
   BREAKDOWN_MAX_DAYS,
   breakdownFromQuery,
-  firstActivity,
   marketKey,
   missingOf,
   pnlLinePoints,
@@ -232,18 +230,29 @@ function BreakdownCard({ data, search, hidden, copy }: { data: PnlOverTime; sear
   );
 }
 
-export function PnlOverTimeCards({ book, search, hidden }: { book: LotBook; search: string; hidden: boolean }) {
-  const copy = moneyCopy.useCopy();
-  const { t } = copy;
+export interface PnlTime {
+  readonly ask: ReturnType<typeof rangeFromQuery>;
+  readonly range: ReturnType<typeof resolveRange>;
+  readonly offset: number;
+  readonly result: ReturnType<typeof usePnlOverTime>;
+}
+
+export function usePnlTime(first: string | null, search: string): PnlTime {
   const { timeZone } = usePreferences();
   const offset = useMemo(() => offsetMinutes(timeZone, Date.now()), [timeZone]);
   const parsed = rangeFromQuery(search);
   const askKey = rangeKey(parsed);
   const ask = useHeldBy(parsed, askKey);
-  const first = firstActivity(book);
   const now = useTimeOf(ask, offset);
   const range = useMemo(() => resolveRange(ask, now, offset, first), [ask, now, offset, first]);
   const result = usePnlOverTime(range === null ? null : { ...range, utcOffsetMinutes: offset });
+  return { ask, range, offset, result };
+}
+
+export function PnlTimePart({ time, search, hidden }: { time: PnlTime; search: string; hidden: boolean }) {
+  const copy = moneyCopy.useCopy();
+  const { t } = copy;
+  const { ask, range, result, offset } = time;
 
   let body;
   if (ask.kind === 'invalid') {
@@ -285,17 +294,20 @@ export function PnlOverTimeCards({ book, search, hidden }: { book: LotBook; sear
   }
 
   return (
-    <>
-      <Card label={t('Pnl over time')}>
-        <RangePicker key={search} search={search} offset={offset} copy={copy} />
-        {body}
-        <p data-testid="money-note" className="app-pline">
-          {t('Pnl over time rule')}
-        </p>
-      </Card>
-      {result.status === 'ready' && ask.kind !== 'invalid' && range !== null ? (
-        <BreakdownCard data={result.data} search={search} hidden={hidden} copy={copy} />
-      ) : null}
-    </>
+    <section className="app-pnl-time" aria-label={t('Pnl over time')}>
+      <RangePicker key={search} search={search} offset={offset} copy={copy} />
+      {body}
+      <p data-testid="money-note" className="app-pline">
+        {t('Pnl over time rule')}
+      </p>
+    </section>
   );
+}
+
+export function PnlBreakdownCard({ time, search, hidden }: { time: PnlTime; search: string; hidden: boolean }) {
+  const copy = moneyCopy.useCopy();
+  const { ask, range, result } = time;
+  return result.status === 'ready' && ask.kind !== 'invalid' && range !== null ? (
+    <BreakdownCard data={result.data} search={search} hidden={hidden} copy={copy} />
+  ) : null;
 }

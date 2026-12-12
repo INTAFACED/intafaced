@@ -306,7 +306,8 @@ export async function openVenueDesk(page, who, path, privateKey) {
 export function recordPerpDesk(test, venue, run, path) {
   if (venue.kind !== 'hl-testnet') return;
   test.beforeAll(async ({ browser }) => {
-    test.setTimeout(240_000);
+    test.setTimeout(300_000);
+    const began = Date.now();
     const { account } = run.read();
     const me = await api(account);
     doorOk(await me.get(`/api/v1/venue/account-history?owner=${venue.trader}&range=day`));
@@ -332,7 +333,20 @@ export function recordPerpDesk(test, venue, run, path) {
     } finally {
       await page.close();
     }
+    await venueMinutePassed(began);
   });
+}
+
+/**
+ * Live only: waits until the box's venue weight window (packages/venue-hyperliquid/src/budget.ts, 60 s) no longer holds
+ * the reads made since `sinceMs`. One desk open spends about 600 of the box's 1,050, so a step opening the desk again
+ * within that minute has its reads refused ("the box's venue weight is spent"). Nothing reads the window's state, so this
+ * waits out its length.
+ */
+export async function venueMinutePassed(sinceMs) {
+  await expect
+    .poll(() => Date.now(), { timeout: 75_000, intervals: [1_000], message: "the box's venue weight window has passed" })
+    .toBeGreaterThan(sinceMs + 61_000);
 }
 
 /**
@@ -403,6 +417,30 @@ export async function expectVenuePrice(cell, exact, tick, options = {}) {
   const digits = tickDigits(tick);
   expect(shown, `a price at the ${tick} tick's digits`).toMatch(new RegExp(`^-?\\d+${digits ? `\\.\\d{${digits}}` : ''}$`));
   expect(sameDecimal(shown, onTick(exact, tick)), `${shown} is ${exact} at the market's digits`).toBe(true);
+}
+
+/**
+ * The positions room on the desk (J-derivatives-01 #9): the P&L layout, where Positions spans the desk beside the
+ * ticket. Trade's Positions keeps the redesign's quarter column and scrolls sideways, cutting the step's figures.
+ * Answers once each named cell of `row` lies whole inside the Positions panel, none scrolled out of view.
+ */
+export async function openPositionsRoom(page, row, cells) {
+  const panel = page.getByTestId('perps-blotter');
+  const pnl = page.getByRole('navigation', { name: 'Layouts', exact: true }).getByRole('button', { name: 'P&L', exact: true });
+  await pnl.click();
+  await expect(pnl).toHaveAttribute('aria-current', 'true');
+  await expect(row).toBeVisible({ timeout: 15_000 });
+  await row.scrollIntoViewIfNeeded();
+  const outside = async () => {
+    const box = await panel.boundingBox();
+    const out = [];
+    for (const name of cells) {
+      const cell = await row.locator(`[data-cell="${name}"]`).boundingBox();
+      if (!box || !cell || cell.x < box.x - 0.5 || cell.x + cell.width > box.x + box.width + 0.5) out.push(name);
+    }
+    return out;
+  };
+  await expect.poll(outside, { message: "the step's figures whole inside the positions room" }).toEqual([]);
 }
 
 export function sameDecimal(a, b) {

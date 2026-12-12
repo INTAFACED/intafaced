@@ -149,6 +149,9 @@ export const parts: readonly AppToken[] = [
   ['bar-thin', '4px', "a progress track, a meter, a sheet's grab"],
   ['bar-split', '6px', 'the proportion bar'],
   ['tag-h', '20px', 'a tag'],
+  ['upt-h', '20px', 'a 90-day uptime strip'],
+  ['ident-disc', '48px', "the disc beside one thing's name (an agent, a key)"],
+  ['contents-row', '36px', "a contents rail's link"],
   ['act-h', '84px', "a quick action's cell"],
   ['chart-h', '136px', 'the chart on a phone'],
   ['chart-h-l', '262px', 'the chart on a laptop'],
@@ -199,6 +202,7 @@ export const parts: readonly AppToken[] = [
   ['pnlchart-h-l', '236px', 'the P&L chart on a laptop (parts-money.css .pnlchart)'],
   ['metal-h-wallet', '232px', "the Wallet screen's metal card on a laptop (parts-money.css .walletcard .metal)"],
   ['m-held', '1000ms', "a held price's bar running down (parts-money.css .held .bar i)"],
+  ['dot-unread', '8px', 'an unread notification (parts-account.css .app-unread)'],
   ['m-stagger', '150ms', "the delay between waiting rows' pulses (parts.css .skel)"],
 ];
 

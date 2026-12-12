@@ -15,8 +15,7 @@ import {
 } from './DocsPages';
 import { sectionById, type Audience, type PageSectionId } from './developers-model';
 import { DevelopersHome, isDevelopersPart, type DevelopersPart } from './DevelopersHome';
-import { ChangelogPage } from './ChangelogPages';
-import { StatusPage } from './StatusPage';
+import { ServiceStatusPart } from './ServiceStatusPart';
 import { ErrorsPage } from './errors/TradeErrorsCatalogue';
 import { RateLimitsPage } from './rate-limits/RateLimitsPage';
 import { ExplorerPage } from './explorer/ExplorerPage';
@@ -35,12 +34,11 @@ const blockerKey = (id: string) => `blocker_${key(id)}` as BlockerKey;
 const PAGES: Record<Exclude<PageSectionId, DevelopersPart>, (props: { title: string }) => JSX.Element> = {
   rest: RestPage,
   reference: ReferencePage,
-  changelog: () => <ChangelogPage />,
   'data-terms': DataTermsPage,
   connectivity: ConnectivityPage,
   quickstart: QuickstartPage,
   openapi: OpenApiPage,
-  status: () => <StatusPage />,
+  status: () => <ServiceStatusPart />,
   authentication: AuthenticationPage,
   errors: ErrorsPage,
   'rate-limits': RateLimitsPage,

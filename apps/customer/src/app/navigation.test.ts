@@ -252,7 +252,11 @@ describe('route table', () => {
     expect(opensInPlace('/developers/downloads?kind=trades')).toBe('/developers?kind=trades&at=downloads');
     expect(opensInPlace('/developers/permissions')).toBe('/developers?at=permissions');
     expect(opensInPlace('/developers/idempotency')).toBe('/developers?at=idempotency');
+    expect(opensInPlace('/developers/changelog')).toBe('/developers?at=changelog');
+    expect(opensInPlace('/developers/changelog/upcoming')).toBe('/developers?at=upcoming');
+    expect(opensInPlace('/developers/errors/auth')).toBe('/developers?at=errors-auth');
     expect(opensInPlace('/uc/safe/staff-access')).toBe('/uc/safe?at=staff-access');
+    expect(opensInPlace('/developers/status')).toBe('/status?at=api');
     expect(opensInPlace('/ops')).toBeUndefined();
     expect(opensInPlace('/view')).toBeUndefined();
     for (const room of rooms.filter((candidate) => candidate.inPlace)) expect(room.alias, room.path).toBeDefined();

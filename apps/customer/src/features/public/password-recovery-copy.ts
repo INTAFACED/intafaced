@@ -34,6 +34,19 @@ const messages = {
   backToSignIn: 'Back to sign in',
   help: 'Help centre',
   contactHeading: 'Need a person now?',
+  stepOf: 'Step {number} of 3',
+  stateDone: 'Done',
+  stateNow: 'Now',
+  stateNext: 'Next',
+  otherWaysTitle: 'Other ways back in',
+  cannotSignIn: 'I cannot sign in',
+  resetDoesTitle: 'What a reset does',
+  otherDevices: 'Other devices',
+  otherDevicesValue: 'Signed out',
+  notice: 'A notice',
+  noticeValue: 'Sent by email',
+  apiKeys: 'API keys',
+  apiKeysValue: 'Keep working',
 } as const;
 
 export const recoveryCopy = defineCopy('public-password-recovery', messages, {

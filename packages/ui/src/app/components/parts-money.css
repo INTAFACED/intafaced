@@ -562,9 +562,99 @@
 .app-pnlhero__notes {
   order: 5;
 }
+/* the result's line inside the result hero (pnl.html): its range, the line and its own dates, across the panel */
+.app-pnl-time {
+  grid-column: 1 / -1;
+  order: 3;
+  display: grid;
+  min-inline-size: 0;
+}
+.app-pnl-time > .app-pnl-row:first-child {
+  padding-block-start: var(--app-sp-2);
+}
+/* a position's side beside its market: Long 5×, Short 3× */
+.app-pnl-side {
+  font-size: var(--app-t-label);
+  line-height: var(--app-lh-label);
+  color: var(--app-text-2);
+  font-weight: var(--app-w-body);
+}
+/* a panel head's end: a figure and the desk's door */
+.app-pnl-headend {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--app-sp-3);
+}
+.app-pnl-desk {
+  color: inherit;
+  text-decoration: none;
+}
+.app-pnl-desk:hover {
+  text-decoration: underline;
+  text-decoration-color: var(--app-line-2);
+  text-underline-offset: 3px;
+}
+/* Change in value: the drawing's lines (.app-lines) as a table, its last line the total */
+.app-pnl-lines {
+  inline-size: 100%;
+  border-collapse: collapse;
+  border-block-start: var(--app-hairline) solid var(--app-line);
+}
+.app-pnl-lines th,
+.app-pnl-lines td {
+  block-size: var(--app-row-receipt);
+  padding: 0 var(--app-pad);
+  font-weight: var(--app-w-body);
+}
+.app-pnl-lines th {
+  text-align: start;
+  font-size: var(--app-t-label);
+  color: var(--app-text-2);
+}
+.app-pnl-lines td {
+  text-align: end;
+  font-size: var(--app-t-body);
+  color: var(--app-text-1);
+}
+.app-pnl-lines__tot th,
+.app-pnl-lines__tot td {
+  border-block-start: var(--app-hairline) solid var(--app-line);
+  color: var(--app-text-1);
+}
+/* the new account's dimmed preview: a still line and still rows, no live shimmer */
+.app-pnl-ghost .app-pnlchart {
+  block-size: var(--app-pnlchart-h);
+  margin: 0;
+}
+.app-pnl-ghostrows .app-row__main {
+  gap: var(--app-sp-2);
+}
+.app-pnl-ghostbar {
+  display: block;
+  block-size: var(--app-skel-bar);
+  inline-size: 46%;
+  border-radius: var(--app-r-chip);
+  background: var(--app-e2);
+}
+.app-pnl-ghostbar--short {
+  inline-size: 28%;
+}
+.app-pnl-ghostbar--end {
+  flex: none;
+  inline-size: var(--app-mark);
+}
 @media (max-width: 1023.98px) {
-  .app-pnlhero__notes > .app-pline {
+  .app-pnlhero__notes > .app-pline,
+  .app-pnl-time > .app-pline,
+  .app-pnl-time > .app-pnl-row,
+  .app-pnl-time .app-pnl-plot,
+  .app-pnl-time .app-pnl-points > summary {
     padding-inline: 0;
+  }
+}
+@media (min-width: 1024px) {
+  .app-heropanel.app-pnlhero .app-pnl-time {
+    grid-area: chart;
   }
 }
 
@@ -799,7 +889,9 @@
 .app-actscroll {
   overflow-x: auto;
 }
-.app-actcopied td {
+/* .app-table names the table too: the built app loads parts-shared.css after this file, so a tie with .app-table td
+   (white-space: nowrap) would go to it and run the lead's share past the panel (J-copy-bots-otc-06 #1, #15260) */
+.app-table.app-actcopied td {
   white-space: normal;
   overflow-wrap: anywhere;
 }
