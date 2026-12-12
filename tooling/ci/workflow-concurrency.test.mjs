@@ -1103,6 +1103,8 @@ export function groupWidthProblems(file, text, source = sourceOf) {
   return problems;
 }
 
+// Catches: a workflow whose group can pass GitHub's 400 characters (a free-text input or a long field in it), so a run
+// starts no job and fails silently, as #9283's main bisect did for a wide red; no type, schema or lint reads a group's width.
 test("no workflow's concurrency group can pass GitHub's 400 characters (#9283)", () => {
   const problems = readdirSync(DIR)
     .filter((f) => /\.ya?ml$/.test(f))
@@ -1113,6 +1115,8 @@ test("no workflow's concurrency group can pass GitHub's 400 characters (#9283)",
 const grouped = (group, inputs = {}) =>
   YAML.stringify({ name: 'W', on: { workflow_dispatch: { inputs } }, concurrency: { group }, jobs: {} });
 
+// Catches: groupWidthProblems sizing a free-text or untyped input, an unknown field or a long literal as if it fit, so the
+// rule above would pass a group GitHub refuses; the rule is ours, so only these cases hold its reading.
 test('planted: a free-text input or an unsized field in a group fails; a choice, a boolean or a field read only as a condition passes', () => {
   assert.equal(groupWidthProblems('w.yml', grouped('w-${{ inputs.list }}', { list: { type: 'string' } })).length, 1);
   assert.equal(groupWidthProblems('w.yml', grouped('w-${{ inputs.list }}', { list: {} })).length, 1);
@@ -1123,6 +1127,8 @@ test('planted: a free-text input or an unsized field in a group fails; a choice,
   assert.equal(groupWidthProblems('w.yml', grouped(`w-${'x'.repeat(DISPATCH_GROUP_MAX)}`)).length, 1);
 });
 
+// Catches: BATCHED letting a workflow's free-text inputs pass once the code that splits its runs is gone, as on the tree
+// #9283 was found on, where main-bisect.yml held the whole step list and nothing split it.
 test("planted: #9283's main bisect, its whole step list in its group with no split of its runs, fails; today's split passes it", () => {
   const before = YAML.stringify({
     name: 'Main bisect',
