@@ -587,7 +587,7 @@ export function RoutedReview({
         {chosen ? hold.ticks : null}
         {chosen ? (
           <Button
-            tone="primary"
+            tone={step === 'approval' ? 'secondary' : 'primary'}
             disabled={
               busy ||
               holds.waits ||

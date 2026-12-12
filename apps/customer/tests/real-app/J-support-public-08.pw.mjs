@@ -206,7 +206,7 @@ test(`${J} #6 /announcement shows the published announcements, or "none are publ
     const empty = await visitor(browser);
     await empty.goto('/announcement');
     const main = empty.locator('main');
-    await expect(main.getByRole('heading', { level: 1, name: 'Notices' })).toBeVisible();
+    await expect(main.getByRole('heading', { level: 2, name: 'Notices' })).toBeVisible();
     const none = main.getByRole('status').filter({ has: empty.getByRole('heading', { name: 'No public notices are published' }) });
     await expect(none.getByRole('heading', { name: 'No public notices are published' })).toBeVisible();
     await expect(none).toContainText('None is published right now.');
@@ -224,7 +224,7 @@ test(`${J} #6 /announcement shows the published announcements, or "none are publ
   const page = await visitor(browser);
   await page.goto('/announcement');
   const main = page.locator('main');
-  await expect(main.getByRole('heading', { level: 1, name: 'Notices' })).toBeVisible();
+  await expect(main.getByRole('heading', { level: 2, name: 'Notices' })).toBeVisible();
   await expect(main.getByText(title)).toBeVisible();
   await expect(main.getByText('No public notices are published')).toHaveCount(0);
   await page.context().close();

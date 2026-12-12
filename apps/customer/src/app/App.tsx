@@ -41,6 +41,7 @@ const ProtocolRoutes = lazyRoom(loadProtocol);
 const Web3Shell = lazyRoom(loadWeb3Shell);
 const DevFeatures = lazyRoom(() => import('./DevFeatures').then((m) => ({ default: m.DevFeatures })));
 const VoltKit = lazyRoom(() => import('./kit/VoltKit'));
+const NotFound = lazyRoom(() => import('./NotFound'));
 
 class RoomBoundary extends Component<{ children: ReactNode }, { failed: boolean }> {
   override state = { failed: false };
@@ -260,11 +261,9 @@ export function App() {
     );
   else
     body = (
-      <div className="legacy-room">
-        <Page title={t('Page not found')}>
-          <EmptyState title={t('This address is not available')}>{t('Return to one of the customer tabs.')}</EmptyState>
-        </Page>
-      </div>
+      <Suspense fallback={fallback}>
+        <NotFound path={path} />
+      </Suspense>
     );
   const content = openingHome ? (
     framedFallback

@@ -521,6 +521,13 @@
   flex-direction: column;
   gap: 0.5rem;
 }
+/* The spot desk's market strip (its pair, mode, session and not-offered lines) holds its place under the panel's head
+   while the list below it scrolls (issue 15436). The strip brings 0.25rem of its own. */
+.pd-panel-strip {
+  flex: none;
+  padding-block: 0.25rem;
+  padding-inline: calc(var(--pd-inset) - 0.25rem);
+}
 /* These panels bring the redesign's own insets: 1rem each, which the body brings up to the desk's. */
 [data-type='account'] > .pd-panel-body {
   padding: 0;

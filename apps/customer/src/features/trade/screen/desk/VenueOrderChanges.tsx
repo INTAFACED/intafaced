@@ -392,7 +392,10 @@ export function VenueCancelMany({
     setBusy(true);
     draft.current ??= draftId();
     const sent = chosen.map((o) => ({ symbol: o.symbol, venueClientOrderId: o.venueClientOrderId! }));
-    const answer = await ask({ kind: 'cancel_orders', orders: sent }, { actionKey: keys.cancelBatch(owner, draft.current) });
+    const answer = await ask(
+      { kind: 'cancel_orders', orders: sent },
+      { actionKey: keys.cancelBatch(owner, draft.current), removesStop: true },
+    );
     sending.current = false;
     setBusy(false);
     const bad = notDone(t, answer);

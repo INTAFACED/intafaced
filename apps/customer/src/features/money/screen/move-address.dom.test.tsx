@@ -6,7 +6,7 @@ import { betaHides, betaRoomList } from '../../../app/beta-volt';
 import betaScreens from '../../../app/beta-screens.json';
 import { findRoom, rooms, safeReturnTo } from '../../../app/navigation';
 
-const venue = vi.hoisted(() => ({ on: true }));
+const venue = vi.hoisted(() => ({ on: true, owner: null as string | null, route: null as object | null }));
 vi.mock('../../session/session', async (original) => {
   const real = await original<object>();
   const unanswered = () => new Promise(() => undefined);
@@ -17,8 +17,16 @@ vi.mock('../../session/session', async (original) => {
 vi.mock('../../trade', async (original) => {
   const real = await original<typeof import('../../trade')>();
   const status = { available: true, test: true, chainId: 421614, venue: { id: 'test-venue', displayName: 'TEST venue' } };
-  return { ...real, useVenueMode: () => (venue.on ? { mode: 'on', status, reload: () => undefined } : { mode: 'off' }) };
+  return {
+    ...real,
+    useOwner: () => venue.owner,
+    useVenueMode: () => (venue.on ? { mode: 'on', status, reload: () => undefined } : { mode: 'off' }),
+  };
 });
+vi.mock('../../protocol', async (original) => ({
+  ...(await original<typeof import('../../protocol')>()),
+  useVenueDepositRoute: () => venue.route,
+}));
 
 import MoneyScreen from './index';
 
@@ -48,5 +56,34 @@ it('/money/move opens Money with the Move money sheet, through sign-in and on th
     await act(async () => root!.render(<MoneyScreen path="/money" search="" params={{}} />));
     expect(document.querySelector('.app-sheet')).toBeNull();
     act(() => root!.unmount());
+  }
+});
+
+// Catches: "Another wallet" naming the venue's bridge, which credits the wallet that sends and not this person; both are valid addresses, so no type tells them apart.
+it('a deposit from another wallet names the person’s own wallet, unless the venue says its address credits their account', async () => {
+  const owner = `0x${'1'.repeat(40)}`;
+  const bridge = `0x${'b'.repeat(40)}`;
+  const route = { chainId: 421614, token: `0x${'c'.repeat(40)}`, tokenDecimals: 6, address: bridge, asset: 'USDC' };
+  venue.on = true;
+  venue.owner = owner;
+  const press = async (name: string) => {
+    const key = [...document.querySelectorAll<HTMLElement>('.app-sheet button')].find((b) => b.textContent?.includes(name));
+    await act(async () => key!.click());
+  };
+  for (const [credits, shown] of [
+    ['sender', owner],
+    [undefined, owner],
+    ['account', bridge],
+  ] as const) {
+    venue.route = { ...route, credits };
+    history.replaceState(null, '', '/money/move');
+    root = createRoot(document.body.appendChild(document.createElement('div')));
+    await act(async () => root!.render(<MoneyScreen path="/money/move" search="" params={{}} />));
+    await press('Your wallet');
+    await press('Another wallet');
+    expect(document.querySelector('[data-testid="move-deposit-address"]')?.textContent, `credits: ${credits}`).toBe(shown);
+    expect(document.querySelector('.app-sheet')!.textContent!.includes(bridge)).toBe(shown === bridge);
+    act(() => root!.unmount());
+    document.body.replaceChildren();
   }
 });
