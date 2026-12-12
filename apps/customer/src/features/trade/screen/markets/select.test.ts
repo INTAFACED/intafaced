@@ -10,6 +10,7 @@ import {
   marketTarget,
   spreadRatio,
   spreadText,
+  visibleEntries,
 } from './select';
 
 const market = (base: string, quote = 'USDT', extra: Partial<MarketData> = {}): MarketData => ({
@@ -55,6 +56,18 @@ const tickers = {
   'DOGE-USDT': ticker('DOGE-USDT', '0.12345', '-0.0494', '70000'),
   'BTC-USDC': ticker('BTC-USDC', '67800.00', '0.0270', '1000'),
 };
+
+describe("the favourites Home's watchlist held, on the markets list Home's All markets opens (#12748; project-state decision PR #4818)", () => {
+  it('keeps a favourite perpetual, and only the favourites', () => {
+    const perp = { maxLeverage: '25', funding1h: null, openInterest: null };
+    const entries = [
+      ...entriesFor([market('PURR', 'USDC')], undefined),
+      ...['BTC', 'ETH'].map((base) => ({ market: market(base, 'PERP'), ticker: undefined, perp })),
+    ];
+    const shown = visibleEntries(entries, { tab: 'favorites', chip: 'all', quote: null, query: '', sort: null, favorites: ['ETH-PERP'] });
+    expect(shown.map((entry) => entry.market.symbol)).toEqual(['ETH-PERP']);
+  });
+});
 
 describe('marketTarget', () => {
   const btc = market('BTC');

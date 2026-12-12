@@ -1088,7 +1088,7 @@ select.app-field__in {
     grid-area: chart;
   }
   .app-heropanel .app-chart {
-    margin-inline-end: 92px;
+    margin-inline-end: var(--app-chart-gutter);
   }
   .app-fields--two-l {
     grid-template-columns: 1fr 1fr;

@@ -32,23 +32,11 @@
   margin: 0;
   padding-inline: var(--app-pad);
 }
-.hm-axis {
-  position: absolute;
-  inset-inline-end: var(--app-pad);
-  inset-block: 0 calc(1lh + var(--app-sp-2));
-  display: grid;
-  align-content: space-between;
-  padding-block: var(--app-sp-2);
-  font-size: var(--app-t-label);
-  color: var(--app-text-3);
-  text-align: end;
-  pointer-events: none;
-}
 .hm-times {
   display: flex;
   justify-content: space-between;
   padding-block-start: var(--app-sp-2);
-  padding-inline: var(--app-pad) calc(92px + var(--app-pad)); /* look-drift-allow: the kit chart's own 92px price gutter (parts-shared.css) */
+  padding-inline: var(--app-pad) calc(var(--app-chart-gutter) + var(--app-pad));
   font-size: var(--app-t-label);
   color: var(--app-text-3);
 }
@@ -104,6 +92,9 @@
   }
 }
 @media (min-width: 1024px) {
+  .hm-app .app-heropanel {
+    --app-chart-h-l: 316px; /* look-drift-allow: the drawn Home's chart, level with What's moving beside it */
+  }
   .app-heropanel > .hm-steps {
     grid-column: 1 / -1;
     margin: 0;

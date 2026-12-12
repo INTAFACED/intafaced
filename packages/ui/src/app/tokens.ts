@@ -155,6 +155,7 @@ export const parts: readonly AppToken[] = [
   ['act-h', '84px', "a quick action's cell"],
   ['chart-h', '136px', 'the chart on a phone'],
   ['chart-h-l', '262px', 'the chart on a laptop'],
+  ['chart-gutter', '72px', 'the room beside it for its round values'],
   ['bars-h', '28px', 'P&L bars on a phone'],
   ['bars-h-l', '72px', 'P&L bars on a laptop'],
   ['metal-h', '196px', 'the metal card on a phone'],

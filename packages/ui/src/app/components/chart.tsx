@@ -1,4 +1,4 @@
-import { useId, useState, type PointerEvent } from 'react';
+import { useId, useState, type PointerEvent, type ReactNode } from 'react';
 import { amountText } from '../amount.js';
 import { walk } from '../walk.js';
 
@@ -24,15 +24,26 @@ function plotted(data: ChartData, decimals: number): { points: ChartPoint[]; ys:
   };
 }
 
+function roundValues(lo: number, hi: number): number[] {
+  if (!(hi > lo)) return [];
+  const third = (hi - lo) / 3;
+  const ten = 10 ** Math.floor(Math.log10(third));
+  const step = [1, 2, 2.5, 5, 10].map((k) => k * ten).find((s) => s >= third) ?? 10 * ten;
+  const from = Math.ceil(lo / step);
+  return Array.from({ length: Math.max(0, Math.floor(hi / step) - from + 1) }, (_, i) => (from + i) * step);
+}
+
 export function Chart({
   data,
   decimals = 2,
   label,
+  side,
   onScrub,
 }: {
   data: ChartData;
   decimals?: number;
   label: string;
+  side?: (value: string) => ReactNode;
   onScrub?: (point: ChartPoint | null) => void;
 }) {
   const gid = useId();
@@ -59,6 +70,7 @@ export function Chart({
     setAt(null);
     onScrub?.(null);
   };
+  const marks = side ? roundValues(lo, hi) : [];
   const shown = at === null ? null : points[at];
   const left = at === null ? 0 : (at / (points.length - 1)) * 100;
   const top = at === null ? 0 : y(ys[at] ?? 0);
@@ -80,6 +92,9 @@ export function Chart({
             <stop className="app-chart__fill" offset="1" stopOpacity="0" />
           </linearGradient>
         </defs>
+        {marks.map((v) => (
+          <line key={v} className="app-chart__grid" x1="0" x2={W} y1={y(v)} y2={y(v)} />
+        ))}
         <line className="app-chart__base" x1="0" x2={W} y1={y(first)} y2={y(first)} />
         <path fill={`url(#${CSS.escape(gid)})`} d={`${d} L${W} ${H} L0 ${H}Z`} />
         <path className="app-chart__line" d={d} data-line="" />
@@ -89,6 +104,15 @@ export function Chart({
           <line className="app-chart__x" x1={x(at)} x2={x(at)} y1="0" y2={H} />
         )}
       </svg>
+      {side && (
+        <div className="app-chart__side app-only-l app-num" aria-hidden="true">
+          {marks.map((v) => (
+            <span key={v} style={{ insetBlockStart: `${y(v)}%` }}>
+              {side(v.toFixed(8))}
+            </span>
+          ))}
+        </div>
+      )}
       {shown && (
         <div
           className="app-chart__pill"

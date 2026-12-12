@@ -119,7 +119,7 @@ function preferencesAnswer(url, method, body, store) {
   return null;
 }
 
-export function demoAnswer(href, method, body, { signedIn, now = DEMO_NOW, preferences }) {
+export function demoAnswer(href, method, body, { signedIn, now = DEMO_NOW, preferences, room }) {
   const url = new URL(href, 'http://x');
   if (signedIn && (url.pathname === PREFERENCES_GET || url.pathname === PREFERENCES_SET))
     return preferencesAnswer(url, method, body, preferences);
@@ -127,7 +127,7 @@ export function demoAnswer(href, method, body, { signedIn, now = DEMO_NOW, prefe
   if (options) return options;
   const headlines = headlinesAnswer(url, method, { now });
   if (headlines) return headlines;
-  const home = signedIn ? homeAnswer(url, method) : null;
+  const home = signedIn && room === '/home' ? homeAnswer(url, method) : null;
   if (home) return home;
   if (signedIn && method === 'GET' && Object.hasOwn(SEEDED, url.pathname)) {
     const seeded = SEEDED[url.pathname];

@@ -6,17 +6,10 @@ import { READ_OF, cutRange, useAccountHistoryOf, useVenueApi, type AccountRange 
 import { usePreferences } from '../../../shared/preferences';
 import { commandCopy } from './command-copy';
 import { axisTime, dayTime } from './clock';
-import { dec, num, str } from './deps';
+import { dec, num } from './deps';
 import { Shown } from './app-parts';
 import { useHomeOwner } from './HomeStanding';
 
-function valueMarks(values: readonly string[]): string[] {
-  const read = values.flatMap((value) => dec(value) ?? []);
-  if (read.length === 0) return [];
-  const hi = read.reduce((a, b) => (b > a ? b : a));
-  const lo = read.reduce((a, b) => (b < a ? b : a));
-  return [hi, (hi + lo) / 2n, lo].map((value) => num.money(str(value)));
-}
 const TIMES = 6;
 const spaced = <T,>(points: readonly T[]): T[] =>
   points.length <= TIMES
@@ -122,14 +115,11 @@ export function ValueChart({ range, hidden }: { range: RangeKey; hidden: boolean
   return (
     <div data-testid="home-value-chart" data-of={own ? 'trading-account' : 'total'}>
       {own ? <p className="hm-chartof app-label app-t3">{t('Trading account value')}</p> : null}
-      <Chart data={{ kind: 'series', points: points.map((p) => ({ value: p.value, at: dayTime(p.at, timeZone) ?? '' })) }} label={label} />
-      <div className="hm-axis app-only-l app-num" aria-hidden="true">
-        {valueMarks(points.map((p) => p.value)).map((mark, i) => (
-          <span key={i}>
-            <Shown value={mark} hidden={hidden} />
-          </span>
-        ))}
-      </div>
+      <Chart
+        data={{ kind: 'series', points: points.map((p) => ({ value: p.value, at: dayTime(p.at, timeZone) ?? '' })) }}
+        label={label}
+        side={(value) => <Shown value={num.tickUsd(value)} hidden={hidden} />}
+      />
       <div className="hm-times app-only-l app-num" aria-hidden="true">
         {spaced(points).map((p) => (
           <span key={p.at}>{axisTime(p.at, timeZone, range === '1D')}</span>

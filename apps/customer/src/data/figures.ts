@@ -62,6 +62,8 @@ export const num = {
     read(value, (v) => `${dollars(v, true)}${dec(ratio) === null ? '' : ` (${num.percent(ratio)})`}`),
   price: (value: Maybe) => read(value, (v) => `${sign(v, false)}${priced(v)}`),
   priceUsd: (value: Maybe) => read(value, (v) => `${sign(v, false)}$${priced(v)}`),
+  tickUsd: (value: Maybe) =>
+    read(value, (v) => (v === 0n || abs(v) >= SCALE * 1000n ? `${sign(v, false)}$${digits(abs(v), 0, 0)}` : num.priceUsd(value))),
   priceIn: (value: Maybe, quote: string) =>
     isUsdQuote(quote) || dec(value) === null ? num.priceUsd(value) : `${num.price(value)} ${quote}`,
   priceChange: (value: Maybe, ratio?: Maybe) =>

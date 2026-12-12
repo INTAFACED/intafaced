@@ -147,6 +147,7 @@
   --app-act-h: 84px; /* a quick action's cell */
   --app-chart-h: 136px; /* the chart on a phone */
   --app-chart-h-l: 262px; /* the chart on a laptop */
+  --app-chart-gutter: 72px; /* the room beside it for its round values */
   --app-bars-h: 28px; /* P&L bars on a phone */
   --app-bars-h-l: 72px; /* P&L bars on a laptop */
   --app-metal-h: 196px; /* the metal card on a phone */
