@@ -74,6 +74,8 @@ test('fails on a hand-made logo, a hand-formatted number and a raw market code, 
   );
 });
 
+// Catches: the check refusing the parts themselves (a row keyed by its raw code) or a trading-desk file it does not judge, which
+// would turn every later pull request red; nothing else runs this check on a small tree.
 test('passes the same screen drawn with the parts, and leaves a screen outside the APP system alone', () => {
   const parts = [
     "import { Coin, Row } from '@intafaced/ui/app';",

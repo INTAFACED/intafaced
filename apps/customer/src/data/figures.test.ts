@@ -11,6 +11,8 @@ describe('one number part', () => {
     expect(num.money(null)).toBe('—');
   });
 
+  // Catches: a cheap coin priced in cents, so $0.00001234 reads $0.00 and its price looks like nothing; every result is a string, so
+  // types pass it.
   it('writes a price in cents from 1 up and in four significant digits below', () => {
     expect(['67812.4', '1', '0.99996', '0.5', '0.00001234567', '0'].map((v) => num.priceUsd(v))).toEqual([
       '$67,812.40',
@@ -22,6 +24,7 @@ describe('one number part', () => {
     ]);
   });
 
+  // Catches: a list rounding a balance up past what is held, or an order or receipt cut to six places; both are strings, so types pass it.
   it('cuts a coin amount down at six places in a list, and leaves the exact one alone', () => {
     expect(['0.1234569', '1.500000', '0.0000004', '0', '-2.1234567'].map((v) => num.coin(v))).toEqual([
       '0.123456',
@@ -36,6 +39,7 @@ describe('one number part', () => {
     expect(num.asSent('1100.50')).toBe('1,100.50');
   });
 
+  // Catches: a ratio shown without its times-100, or a small loss shown as 0.00%; both are strings, so types pass it.
   it('writes a percentage with two decimals, signed only when it has a direction', () => {
     expect([num.percent('0.0275'), num.percent('-0.00001'), num.percent('0'), num.share('0.5333')]).toEqual([
       '+2.75%',
@@ -45,6 +49,7 @@ describe('one number part', () => {
     ]);
   });
 
+  // Catches: two venues’ AAPL-PERP rows reading the same with neither saying which venue holds it; both are strings, so types pass it.
   it('names a market, and the venue of each when two read the same', () => {
     expect(['xyz:AAPL-PERP', 'BTC/USDC', 'BTC/USDT:USDT'].map(marketName)).toEqual(['AAPL-PERP', 'BTC/USDC', 'BTC/USDT:USDT']);
     expect(marketCoin('xyz:AAPL-PERP')).toBe('AAPL');
