@@ -116,8 +116,9 @@ export const OWN_AGENT = 'TEST helper';
 export async function createOwnAgent(page, { cap = '1', name = OWN_AGENT } = {}) {
   await page.goto('/agents');
   await clickNewAgent(page);
-  await expect(page.getByRole('main').getByRole('dialog', { name: 'New agent', exact: true })).toBeVisible(UNBUILT);
-  await page.goto('/agents/new');
+  await page.keyboard.press('Escape');
+  await agentSection(page, 'Sessions');
+  await page.getByRole('main').getByRole('link', { name: 'Make a service agent', exact: true }).click(UNBUILT);
   const picker = page.getByRole('main').getByRole('region', { name: 'Templates', exact: true });
   await picker.getByRole('button', { name: 'Use the service starter', exact: true }).click(UNBUILT);
   const builder = page.getByRole('form', { name: 'Agent builder', exact: true });
