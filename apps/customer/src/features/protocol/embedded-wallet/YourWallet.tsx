@@ -1,9 +1,9 @@
 import { useState } from 'react';
-import { Button } from '@intafaced/ui/lit';
+import { Fail, Icon, Key, Lines, Note, Row, Rows, Tag } from '@intafaced/ui/app';
 import type { Refusal } from '@intafaced/ui/lit/templates';
 import { localeDateTime } from '@intafaced/i18n/display';
 import { useConnectWallet } from '../venue-wallet/connect-wallet';
-import { NetworkSwitch } from '../venue-wallet/NetworkSwitch';
+import { networkLabel } from '../blockers';
 import { venueWalletCopy } from '../venue-wallet/venue-wallet-copy';
 import { useWallet } from '../wallet/WalletProvider';
 import { EMBEDDED_WALLET_RDNS } from './embedded-provider';
@@ -12,17 +12,29 @@ import { providerName, useEmbeddedWallet } from './use-embedded-wallet';
 
 function Problem({ refusal }: { refusal: Refusal }) {
   return (
-    <div className="lt-refusal" role="alert">
-      <h3 className="lt-refusal-title">{refusal.title}</h3>
-      <p className="lt-refusal-body">{refusal.body}</p>
-      {refusal.reference ? <small className="lt-ref">{refusal.reference}</small> : null}
+    <div className="app-box">
+      <Fail
+        name={refusal.title}
+        sub={
+          <>
+            <span>{refusal.body}</span>
+            {refusal.reference ? <span> · {refusal.reference}</span> : null}
+          </>
+        }
+      />
     </div>
   );
 }
 
 export type ConnectedWallet = { address: string; made: boolean; expiresAt: string | null };
 
-export function YourWallet({ children }: { children: (connected: ConnectedWallet) => React.ReactNode }) {
+export function YourWallet({
+  children,
+  foot = (key) => key,
+}: {
+  children: (connected: ConnectedWallet) => React.ReactNode;
+  foot?: (key: React.ReactNode) => React.ReactNode;
+}) {
   const { t } = embeddedWalletCopy.useCopy();
   const own = useWallet();
   const venue = venueWalletCopy.useCopy();
@@ -49,81 +61,135 @@ export function YourWallet({ children }: { children: (connected: ConnectedWallet
     else setOwnProblem(result.detail ?? venue.t('rejectedBody'));
   };
 
+  const signsOwn = address !== null && !made.wallet;
+  const wrongNetwork = address !== null && own.guard?.ok === false ? own.guard : null;
+  const reading = made.status.resource.status === 'loading';
+  const problem = ownProblem ?? (choosing || wrongNetwork ? own.problem : null);
   return (
-    <div className="lt-stack" data-panel="your-wallet">
-      <p>{t('cardBody')}</p>
-      <p className="lt-muted">{t('cardNoSeed')}</p>
-      {made.provider ? (
-        <p className="lt-muted" data-embedded-provider>
-          {t('keptBy', { provider: providerName(made.provider, t) })}
-        </p>
-      ) : null}
+    <div className="app-wi__form" data-panel="your-wallet">
+      <p className="app-wi__lede">{t('cardBody')}</p>
       {made.wallet ? (
-        <>
-          <p>
-            <span data-embedded-address>{made.wallet.address}</span>
-            {made.wallet.test ? <span className="lt-test"> TEST</span> : null}
-          </p>
-          <p>{t('cardMade')}</p>
-          <Button tone="primary" size="lg" block disabled={made.busy || !made.client} onClick={() => void made.connect()}>
-            {t('cardSign')}
-          </Button>
-        </>
-      ) : (
-        <Button
-          tone="primary"
-          size="lg"
-          block
-          aria-busy={made.busy || undefined}
-          disabled={made.busy || made.status.resource.status === 'loading'}
-          onClick={() => void made.create()}
-        >
-          {made.busy ? t('creating') : t('create')}
-        </Button>
-      )}
-      {made.refusal ? <Problem refusal={made.refusal} /> : null}
-      {address ? (
-        <>
-          <NetworkSwitch guard={own.guard} problem={own.problem} onSwitch={() => void own.switchNetwork()} t={venue.t} />
-          <Button tone="secondary" block disabled={signing || own.guard?.ok === false} onClick={() => void signOwn()}>
-            {t('cardSign')}
-          </Button>
-        </>
-      ) : choosing ? (
-        others.length > 0 ? (
-          others.map((entry) => (
-            <Button
-              key={entry.info.uuid}
-              tone="secondary"
-              block
-              disabled={own.status === 'connecting'}
-              onClick={() => void own.connect(entry)}
-            >
-              {t('cardOwnNamed', { name: entry.info.name })}
-            </Button>
-          ))
-        ) : (
-          <p className="lt-refusal" role="alert">
-            {t('cardOwnNone')}
-          </p>
-        )
-      ) : (
-        <Button
-          tone="secondary"
-          block
-          onClick={() => {
-            setChoosing(true);
-            if (others.length === 1) void own.connect(others[0]!);
-          }}
-        >
-          {t('cardOwn')}
-        </Button>
-      )}
-      {(ownProblem ?? (choosing ? own.problem : null)) ? (
-        <p className="lt-refusal" role="alert">
-          {ownProblem ?? own.problem}
-        </p>
+        <div className="app-box">
+          <Lines
+            lines={[
+              {
+                label: t('walletTitle'),
+                value: (
+                  <>
+                    <span className="app-mono app-wi__addr" data-embedded-address>
+                      {made.wallet.address}
+                    </span>
+                    {made.wallet.test ? <Tag test>TEST</Tag> : null}
+                  </>
+                ),
+              },
+            ]}
+          />
+          <Note name={t('cardMade')} />
+        </div>
       ) : null}
+      <div className="app-box">
+        <Rows>
+          {signsOwn ? (
+            <li>
+              <Row
+                size="one"
+                lead={<Icon name="key" small />}
+                name={made.busy ? t('creating') : t('create')}
+                chevron
+                onPress={() => !made.busy && !reading && void made.create()}
+              />
+            </li>
+          ) : null}
+          {address ? (
+            signsOwn || wrongNetwork ? null : (
+              <li>
+                <Row
+                  size="one"
+                  lead={<Icon name="plug" small />}
+                  name={t('cardOwnNamed', { name: own.connected?.info.name ?? address })}
+                  chevron
+                  onPress={() => void signOwn()}
+                />
+              </li>
+            )
+          ) : choosing ? (
+            others.map((entry) => (
+              <li key={entry.info.uuid}>
+                <Row
+                  size="one"
+                  lead={<Icon name="plug" small />}
+                  name={t('cardOwnNamed', { name: entry.info.name })}
+                  chevron
+                  onPress={() => own.status !== 'connecting' && void own.connect(entry)}
+                />
+              </li>
+            ))
+          ) : (
+            <li>
+              <Row
+                size="one"
+                lead={<Icon name="plug" small />}
+                name={t('cardOwn')}
+                chevron
+                onPress={() => {
+                  setChoosing(true);
+                  if (others.length === 1) void own.connect(others[0]!);
+                }}
+              />
+            </li>
+          )}
+        </Rows>
+        {!address && choosing && others.length === 0 ? <Fail name={t('cardOwnNone')} /> : null}
+        {wrongNetwork ? (
+          <div data-venue-network="chain_mismatch">
+            <Fail
+              name={venue.t('networkWrong', { name: networkLabel(wrongNetwork.configured).name })}
+              action={
+                <Key variant="grey" onClick={() => void own.switchNetwork()}>
+                  {venue.t('switchNetwork')}
+                </Key>
+              }
+            />
+          </div>
+        ) : null}
+        <Note
+          name={t('cardNoSeed')}
+          sub={made.provider ? <span data-embedded-provider>{t('keptBy', { provider: providerName(made.provider, t) })}</span> : undefined}
+        />
+      </div>
+      {made.refusal ? <Problem refusal={made.refusal} /> : null}
+      {problem ? (
+        <div className="app-box">
+          <Fail name={problem} />
+        </div>
+      ) : null}
+      {foot(
+        signsOwn ? (
+          <Key variant="lime" disabled={wrongNetwork !== null} aria-disabled={signing || undefined} onClick={() => void signOwn()}>
+            {t('cardSign')}
+          </Key>
+        ) : made.wallet ? (
+          <Key
+            variant="lime"
+            disabled={!made.client}
+            aria-disabled={made.busy || undefined}
+            onClick={() => !made.busy && void made.connect()}
+          >
+            {t('cardSign')}
+          </Key>
+        ) : (
+          <Key
+            variant="lime"
+            disabled={reading}
+            aria-disabled={made.busy || undefined}
+            aria-busy={made.busy || undefined}
+            onClick={() => !made.busy && void made.create()}
+          >
+            {made.busy ? t('creating') : t('create')}
+          </Key>
+        ),
+      )}
     </div>
   );
 }
@@ -131,7 +197,7 @@ export function YourWallet({ children }: { children: (connected: ConnectedWallet
 export function ConnectedUntil({ at }: { at: string }) {
   const { t } = embeddedWalletCopy.useCopy();
   return (
-    <p className="lt-muted">
+    <p className="app-wi__lede">
       {t('venueConnected')}{' '}
       <time dateTime={at} data-testid="embedded-venue-expires">
         {localeDateTime(new Date(at))}

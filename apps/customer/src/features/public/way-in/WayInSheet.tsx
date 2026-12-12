@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Key, Lines } from '@intafaced/ui/app';
+import { Key, Lines, Skel } from '@intafaced/ui/app';
 import { accountStatusSchema, type AccountStatus } from '@intafaced/contracts/identity-account-status';
 import { IDENTITY_ACCOUNT_STATUS_MINE } from '@intafaced/contracts/identity-account-status-procedures';
 import { betaRooms } from '../../../app/beta-volt';
@@ -17,14 +17,16 @@ import { publicAuthHref } from '../auth-context';
 import { FrozenByYou } from '../FrozenByYou';
 import { RecoveryCodeUsed } from '../RecoveryCodeUsed';
 import { AboutYou } from './AboutYou';
-import { SignInStep } from './SignInStep';
+import { SignInStep, type SignInCard } from './SignInStep';
 import { wayInCopy } from './way-in-copy';
-import { WayInFoot, WayInFrame } from './WayInFrame';
+import { WayInFoot, WayInFrame, WayInRefusal } from './WayInFrame';
 
-type Step = 'start' | 'code' | 'about' | 'signedIn' | 'wallet' | 'done' | 'checks';
+type Step = SignInCard | 'about' | 'signedIn' | 'wallet' | 'done' | 'checks';
 const TITLES = {
   start: 'startTitle',
   code: 'codeTitle',
+  second: 'secondTitle',
+  device: 'deviceTitle',
   about: 'aboutTitle',
   signedIn: 'startTitle',
   wallet: 'walletTitle',
@@ -52,10 +54,10 @@ export default function WayInSheet({ way }: { way: WayIn }) {
 
   return (
     <WayInFrame title={t(TITLES[step])} closeLabel={t('close')} card={CARD[step]} onClose={() => (userId ? leave() : closeWayIn())}>
-      {step === 'start' || step === 'code' ? (
+      {step === 'start' || step === 'code' || step === 'second' || step === 'device' ? (
         <SignInStep
           email={way.step === 'start' ? way.email : undefined}
-          onCodeStep={(open) => setStep(open ? 'code' : 'start')}
+          onCard={setStep}
           onNew={(next) => {
             setSignUp(next);
             setStep('about');
@@ -111,12 +113,16 @@ function SignedIn({ left, onDone, onSecurity }: { left: number | undefined; onDo
 }
 
 function WalletStep({ onReady, onOpen, invited }: { onReady: () => void; onOpen: (to?: string) => void; invited: boolean }) {
+  const { t } = wayInCopy.useCopy();
   const venue = useVenueMode();
   const chainId = venue.mode === 'on' && venue.status.available && venue.status.chainId ? venue.status.chainId : undefined;
-  if (venue.mode === 'checking') return null;
+  if (venue.mode === 'checking')
+    return venue.retrying ? <WayInRefusal role="status">{t('walletWaiting')}</WayInRefusal> : <Skel rows={2} />;
   return (
     <WalletProvider chainId={chainId} scope="way-in">
-      <YourWallet>{(wallet) => <YouAreIn wallet={wallet} onReady={onReady} onOpen={onOpen} invited={invited} />}</YourWallet>
+      <YourWallet foot={(key) => <WayInFoot label={t('cardOf', { n: 4, of: 4 })}>{key}</WayInFoot>}>
+        {(wallet) => <YouAreIn wallet={wallet} onReady={onReady} onOpen={onOpen} invited={invited} />}
+      </YourWallet>
     </WalletProvider>
   );
 }
@@ -142,9 +148,9 @@ function YouAreIn({
         <Lines
           lines={[
             {
-              label: t('yourWallet'),
+              label: t('walletTitle'),
               value: (
-                <span className="app-mono" data-embedded-address>
+                <span className="app-mono app-wi__addr" data-embedded-address>
                   {wallet.address}
                 </span>
               ),

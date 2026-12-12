@@ -1,9 +1,11 @@
 import { useId, useRef, type ReactNode } from 'react';
-import { Icon, Key, Tag } from '@intafaced/ui/app';
+import { Door, Icon, Key, Tag } from '@intafaced/ui/app';
 import '@intafaced/ui/app/app.css';
 import '@intafaced/ui/app/parts.css';
 import '@intafaced/ui/app/parts-shared.css';
 import '@intafaced/ui/app/parts-wayin.css';
+import type { ApiResult } from '../../../shared/api';
+import { useFailureWords } from '../../../shared/failure-words';
 import { useModalDialog } from '../../../shared/modal-dialog';
 
 const WAY_IN_CARDS = 4;
@@ -76,13 +78,35 @@ export function WayInLede({ children, role }: { children: ReactNode; role?: 'sta
   );
 }
 
-export function WayInRefusal({ id, children }: { id?: string; children: ReactNode }) {
+export function WayInRefusal({
+  id,
+  children,
+  role = 'alert',
+  testId,
+}: {
+  id?: string;
+  children: ReactNode;
+  role?: string;
+  testId?: string;
+}) {
   return (
-    <div id={id} className="app-wi__refusal" role="alert">
+    <div id={id} className="app-wi__refusal" role={role} data-testid={testId}>
       <span className="app-wi__refusal-mark" aria-hidden="true">
         <Icon name="alert" small />
       </span>
       <div className="app-wi__refusal-main">{children}</div>
     </div>
+  );
+}
+
+export function WayInFailure({ result }: { result: Extract<ApiResult<unknown>, { ok: false }> }) {
+  const words = useFailureWords()(result);
+  return (
+    <WayInRefusal role={words.role} testId="failure">
+      <h3 className="app-body">{words.title}</h3>
+      <p lang={words.bodyLang}>{words.body}</p>
+      {words.action ? <Door href={words.action.href}>{words.action.label}</Door> : null}
+      {words.reference ? <small className="app-label">{words.reference}</small> : null}
+    </WayInRefusal>
   );
 }

@@ -1,11 +1,11 @@
 import { useRef, useState, type FormEvent } from 'react';
 import { useInterval } from '../../shared/outside';
 import { useFocusStep } from '../../shared/focus-step';
-import { Button, Field } from '@intafaced/ui/lit';
+import { Door, Key, TextField } from '@intafaced/ui/app';
 import type { ApiResult, DeviceAuthorisation } from '../../shared/api';
-import { FailureNote } from '../../shared/failure-note';
 import { useSession, type Session } from '../session';
 import { validAuthSession } from './public-auth-guards';
+import { WayInFailure, WayInFoot, WayInLede, WayInRefusal } from './way-in/WayInFrame';
 import { deviceApprovalCopy } from './device-approval-copy';
 import { IDENTITY_AUTH_DEVICE_COMPLETE, IDENTITY_AUTH_DEVICE_APPROVE } from '@intafaced/contracts/identity-auth-procedures';
 import { localeTime } from '@intafaced/i18n/display';
@@ -35,10 +35,12 @@ export function DeviceApproval({
   waiting,
   onSignedIn,
   onCancel,
+  titled = false,
 }: {
   waiting: DeviceAuthorisation;
   onSignedIn: (session: Session) => void;
   onCancel: () => void;
+  titled?: boolean;
 }) {
   const { t } = deviceApprovalCopy.useCopy();
   const { api, commit } = useSession();
@@ -47,9 +49,9 @@ export function DeviceApproval({
   const [final, setFinal] = useState(false);
   const inFlight = useRef<Promise<void> | null>(null);
   const done = useRef(false);
-  const heading = useRef<HTMLHeadingElement>(null);
+  const top = useRef<HTMLElement>(null);
 
-  useFocusStep([], () => heading.current);
+  useFocusStep([], () => top.current);
 
   function finish(answer: ApiResult<Session>, quiet: boolean): void {
     if (done.current) return;
@@ -98,6 +100,7 @@ export function DeviceApproval({
 
   function approve(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (busy) return;
     const input = event.currentTarget.elements.namedItem('deviceCode');
     const code = input instanceof HTMLInputElement ? input.value.replace(/\s/g, '') : '';
     if (!code) {
@@ -109,62 +112,66 @@ export function DeviceApproval({
   }
 
   const expires = localeTime(new Date(waiting.expiresAt), { hour: '2-digit', minute: '2-digit' });
-  return (
-    <section className="lt-stack" aria-labelledby="device-approval-title">
-      <h2 id="device-approval-title" ref={heading} tabIndex={-1}>
-        {t('title')}
-      </h2>
-      <p>{t('intro')}</p>
-      <p className="lt-muted" role="status">
-        {waiting.mailed ? t('mailed') : t('unmailed')}
-      </p>
-      {waiting.mailed && !final && (
-        <form method="post" className="lt-stack" onSubmit={approve}>
-          <Field
+  const readNow = () => void call(() => api.call(IDENTITY_AUTH_DEVICE_COMPLETE, { flowId: waiting.flowId, secret: waiting.secret }));
+  const byCode = waiting.mailed && !final;
+  const card = (
+    <section ref={top} tabIndex={-1} aria-label={t('title')}>
+      <form method="post" className="app-wi__form" onSubmit={approve}>
+        {!titled && <h2 className="app-head">{t('title')}</h2>}
+        <WayInLede>{t('intro')}</WayInLede>
+        <WayInLede role="status">{waiting.mailed ? t('mailed') : t('unmailed')}</WayInLede>
+        {byCode && (
+          <TextField
             label={t('code')}
-            name="deviceCode"
+            formName="deviceCode"
             inputMode="numeric"
             autoComplete="one-time-code"
             maxLength={12}
             required
             disabled={busy}
           />
-          <div className="lt-actions">
-            <Button tone="primary" type="submit" disabled={busy}>
+        )}
+        {!final && <WayInLede>{t('fromOther')}</WayInLede>}
+        {refusal &&
+          (refusal.code === 'codeMissing' || worded(refusal.code) ? (
+            <WayInRefusal>
+              <p>{refusal.code === 'codeMissing' ? t('codeMissing') : t(refusal.code as Worded)}</p>
+              {refusal.code !== 'codeMissing' && <RefusalReference code={refusal.code} />}
+            </WayInRefusal>
+          ) : (
+            <WayInFailure result={refusal} />
+          ))}
+        {!final && (
+          <div className="app-wi__doors">
+            {byCode && (
+              <Door disabled={busy} onPress={readNow}>
+                {t('continue')}
+              </Door>
+            )}
+            <Door disabled={busy} onPress={onCancel}>
+              {t('cancel')}
+            </Door>
+          </div>
+        )}
+        <WayInFoot label={final ? undefined : t('expires', { time: expires })}>
+          {byCode ? (
+            <Key variant="lime" type="submit" aria-disabled={busy || undefined}>
               {busy ? t('checking') : t('approve')}
-            </Button>
-          </div>
-        </form>
-      )}
-      {!final && (
-        <>
-          <p className="lt-muted">{t('fromOther')}</p>
-          <div className="lt-actions">
-            <Button
-              tone="secondary"
-              disabled={busy}
-              onClick={() => void call(() => api.call(IDENTITY_AUTH_DEVICE_COMPLETE, { flowId: waiting.flowId, secret: waiting.secret }))}
-            >
-              {t('continue')}
-            </Button>
-          </div>
-          <small className="lt-muted">{t('expires', { time: expires })}</small>
-        </>
-      )}
-      {refusal &&
-        (refusal.code === 'codeMissing' || worded(refusal.code) ? (
-          <div className="lt-refusal" role="alert">
-            <p className="lt-refusal-body">{refusal.code === 'codeMissing' ? t('codeMissing') : t(refusal.code as Worded)}</p>
-            {refusal.code !== 'codeMissing' && <RefusalReference code={refusal.code} />}
-          </div>
-        ) : (
-          <FailureNote result={refusal} />
-        ))}
-      <div className="lt-actions">
-        <Button tone="quiet" disabled={busy} onClick={onCancel}>
-          {t('cancel')}
-        </Button>
-      </div>
+            </Key>
+          ) : (
+            <Key variant="lime" aria-disabled={busy || undefined} onClick={() => !busy && (final ? onCancel() : readNow())}>
+              {t(final ? 'cancel' : 'continue')}
+            </Key>
+          )}
+        </WayInFoot>
+      </form>
     </section>
+  );
+  return titled ? (
+    card
+  ) : (
+    <div data-system="app" className="app-shell app-wi__solo">
+      {card}
+    </div>
   );
 }

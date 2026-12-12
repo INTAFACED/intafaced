@@ -320,6 +320,7 @@ button.app-door:hover {
   background: var(--app-e0);
   box-shadow: var(--app-e-sunk);
   outline: none;
+  font-family: inherit;
   font-size: var(--app-t-body);
   line-height: var(--app-lh-body);
   color: var(--app-text-1);

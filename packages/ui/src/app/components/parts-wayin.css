@@ -578,7 +578,7 @@ dialog.app-sheet.app-wi::backdrop {
   gap: var(--app-sp-1);
   min-inline-size: 0;
 }
-.app-wi__refusal-main p {
+.app-wi__refusal-main :is(h3, p) {
   margin: 0;
 }
 .app-wi__pick {
@@ -589,6 +589,8 @@ dialog.app-sheet.app-wi::backdrop {
   border: 0;
 }
 .app-wi__pick > legend {
+  float: inline-start;
+  inline-size: 100%;
   padding: var(--app-sp-2) 0 0;
   color: var(--app-text-2);
 }
@@ -607,10 +609,27 @@ dialog.app-sheet.app-wi::backdrop {
 @media (max-width: 1023.98px) {
   dialog.app-sheet.app-wi {
     inset-block-start: auto;
+    inline-size: 100%;
     max-block-size: calc(100% - var(--app-sp-6));
   }
 }
-/* a returning account's second step or new device is no sign-up card */
-.app-wi:has([data-off-cards]) .app-wi__cards {
-  display: none;
+.app-wi select.app-field__in {
+  background-image:
+    linear-gradient(45deg, transparent 50%, var(--app-text-2) 50%), linear-gradient(-45deg, transparent 50%, var(--app-text-2) 50%);
+  background-repeat: no-repeat;
+  background-size: var(--app-sp-1) var(--app-sp-1);
+  background-position:
+    calc(100% - var(--app-sp-4)) 50%,
+    calc(100% - var(--app-sp-3)) 50%;
+  padding-inline-end: var(--app-sp-6);
+}
+/* the same card on /login, outside the sheet */
+.app-shell.app-wi__solo {
+  min-block-size: 0;
+  padding: var(--app-pad) var(--app-pad) 0;
+  border-radius: var(--app-r-panel);
+  background: var(--app-e3);
+}
+.app-wi__addr {
+  overflow-wrap: anywhere;
 }

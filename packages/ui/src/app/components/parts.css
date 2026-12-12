@@ -560,6 +560,10 @@
     transform var(--app-m-quick) var(--app-ease),
     color var(--app-m-quick) var(--app-ease);
 }
+.app-door[aria-disabled='true'] {
+  color: var(--app-text-3);
+  cursor: default;
+}
 .app-door:hover .app-ic {
   transform: translateX(var(--app-nudge));
   color: var(--app-text-1);

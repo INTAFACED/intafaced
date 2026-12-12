@@ -1,7 +1,17 @@
 import type { ReactNode } from 'react';
 import { Icon } from './icon.js';
 
-export function Door({ children, href, onPress }: { children: ReactNode; href?: string; onPress?: () => void }) {
+export function Door({
+  children,
+  href,
+  onPress,
+  disabled = false,
+}: {
+  children: ReactNode;
+  href?: string;
+  onPress?: () => void;
+  disabled?: boolean;
+}) {
   const inside = (
     <>
       {children}
@@ -13,7 +23,7 @@ export function Door({ children, href, onPress }: { children: ReactNode; href?: 
       {inside}
     </a>
   ) : (
-    <button type="button" className="app-door" onClick={onPress}>
+    <button type="button" className="app-door" aria-disabled={disabled || undefined} onClick={disabled ? undefined : onPress}>
       {inside}
     </button>
   );

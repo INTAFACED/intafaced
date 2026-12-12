@@ -10,7 +10,6 @@ import {
 } from '@intafaced/contracts/identity-auth-procedures';
 import { callAs, type ApiResult, type DeviceAuthorisation, type SecondStep } from '../../../shared/api';
 import { RefusalReference } from '../../../shared/refusal-reference';
-import { FailureNote } from '../../../shared/failure-note';
 import { useFocusStep } from '../../../shared/focus-step';
 import { useLeave } from '../../../shared/leave';
 import { useMounted, useTimeout } from '../../../shared/outside';
@@ -24,22 +23,23 @@ import { validAuthSession } from '../public-auth-guards';
 import { signInAnswerSchema, type SignInAnswer } from '../RecoveryCodeUsed';
 import { secondsLeft } from '../sign-up';
 import { wayInCopy } from './way-in-copy';
-import { WayInFoot, WayInLede, WayInRefusal } from './WayInFrame';
+import { WayInFailure, WayInFoot, WayInLede, WayInRefusal } from './WayInFrame';
 
 type Refusal = Extract<ApiResult<unknown>, { ok: false }>;
+export type SignInCard = 'start' | 'code' | 'second' | 'device';
 type Way = 'code' | 'passkey' | 'wallet';
 type Sent = { flowId: string; name: string; resendAt: number };
 type Second = { way: Way; code: string; options: SecondStep | undefined };
 
 export function SignInStep({
   email,
-  onCodeStep,
+  onCard,
   onNew,
   onSignedIn,
   onPassword,
 }: {
   email: string | undefined;
-  onCodeStep: (open: boolean) => void;
+  onCard: (card: SignInCard) => void;
   onNew: (signUp: SignUpTicket) => void;
   onSignedIn: (left: number | undefined) => void;
   onPassword: () => void;
@@ -95,10 +95,17 @@ export function SignInStep({
       commit(session);
       return onSignedIn(recoveryCodesLeft);
     }
-    if (answer.code === 'auth.device_authorisation_required' && answer.deviceAuthorisation) return setDevice(answer.deviceAuthorisation);
-    if (answer.code === 'auth.mfa_required') return setSecond({ way, code, options: answer.secondStep });
+    if (answer.code === 'auth.device_authorisation_required' && answer.deviceAuthorisation) {
+      setDevice(answer.deviceAuthorisation);
+      return onCard('device');
+    }
+    if (answer.code === 'auth.mfa_required') {
+      setSecond({ way, code, options: answer.secondStep });
+      return onCard('second');
+    }
     if (answer.code === 'auth.second_step_expired') {
       setSecond(null);
+      onCard(sent ? 'code' : 'start');
       return setNotice(t('expired'));
     }
     refuse(answer);
@@ -115,7 +122,7 @@ export function SignInStep({
       setResent(false);
       setNow(Date.now());
       setSent({ flowId: answer.data.flowId, name, resendAt: Date.now() + answer.data.resendAfterSeconds * 1000 });
-      onCodeStep(true);
+      onCard('code');
     });
   };
 
@@ -212,141 +219,22 @@ export function SignInStep({
 
   if (device)
     return (
-      <div data-off-cards>
-        <DeviceApproval
-          waiting={device}
-          onSignedIn={() => onSignedIn(device.recoveryCodesLeft)}
-          onCancel={() => {
-            setDevice(null);
-            setSecond(null);
-            setSent(null);
-            onCodeStep(false);
-          }}
-        />
-      </div>
+      <DeviceApproval
+        titled
+        waiting={device}
+        onSignedIn={() => onSignedIn(device.recoveryCodesLeft)}
+        onCancel={() => {
+          setDevice(null);
+          setSecond(null);
+          setSent(null);
+          onCard('start');
+        }}
+      />
     );
 
   const held = busy || restoring;
-  return (
+  const said = (
     <>
-      {second ? (
-        <form ref={form} method="post" className="app-wi__form" onSubmit={answerSecond} aria-label={t('secondTitle')} data-off-cards>
-          <WayInLede>{t('secondBody')}</WayInLede>
-          {second.options?.totp !== false && (
-            <TextField label={t('secondCode')} formName="secondCode" autoComplete="one-time-code" maxLength={64} required disabled={busy} />
-          )}
-          {second.options?.passkey && (
-            <div className="app-box">
-              <Rows>
-                <li>
-                  <Row
-                    size="one"
-                    lead={<Icon name="key" small />}
-                    name={t('secondPasskey')}
-                    chevron
-                    onPress={() => {
-                      if (!busy) secondPasskey(second.options!.passkey!);
-                    }}
-                  />
-                </li>
-              </Rows>
-            </div>
-          )}
-          {second.options?.totp !== false && (
-            <WayInFoot>
-              <Key variant="lime" type="submit" aria-disabled={busy || undefined}>
-                {busy ? t('checking') : t('continue')}
-              </Key>
-            </WayInFoot>
-          )}
-        </form>
-      ) : sent ? (
-        <form
-          ref={form}
-          method="post"
-          className="app-wi__form"
-          aria-label={t('codeTitle')}
-          onSubmit={(event) => {
-            event.preventDefault();
-            const typed = read('code');
-            if (typed) void once(() => withCode(typed, ''));
-          }}
-        >
-          <WayInLede role="status">{t('codeSent', { name: sent.name })}</WayInLede>
-          {resent && <p className="app-wi__lede">{codeWords.t('resent')}</p>}
-          <TextField
-            key={sent.flowId}
-            label={t('code')}
-            formName="code"
-            inputMode="numeric"
-            autoComplete="one-time-code"
-            maxLength={12}
-            required
-            disabled={busy}
-            aria-describedby={problem ? problemId : undefined}
-          />
-          <div className="app-wi__doors">
-            {wait > 0 ? (
-              <span className="app-label">{codeWords.t('resendIn', { seconds: wait })}</span>
-            ) : (
-              <Door onPress={() => !busy && resend()}>{codeWords.t('resend')}</Door>
-            )}
-            <Door
-              onPress={() => {
-                if (busy) return;
-                setSent(null);
-                setRefusal(null);
-                onCodeStep(false);
-              }}
-            >
-              {codeWords.t('differentName')}
-            </Door>
-          </div>
-          <WayInFoot label={t('cardOf', { n: 2, of: 4 })}>
-            <Key variant="lime" type="submit" aria-disabled={busy || undefined}>
-              {busy ? t('checking') : t('continue')}
-            </Key>
-          </WayInFoot>
-        </form>
-      ) : (
-        <form ref={form} method="post" className="app-wi__form" onSubmit={sendCode} aria-label={t('startTitle')}>
-          <WayInLede>{t('startBody')}</WayInLede>
-          <TextField
-            label={t('identifier')}
-            formName="identifier"
-            autoComplete="username"
-            maxLength={320}
-            required
-            disabled={busy}
-            defaultValue={email}
-            aria-describedby={problem ? problemId : undefined}
-          />
-          <div className="app-box">
-            <Rows label={t('otherWays')}>
-              <li>
-                <Row size="one" lead={<Icon name="key" small />} name={t('passkey')} chevron onPress={() => !held && passkey()} />
-              </li>
-              <li>
-                <Row
-                  size="one"
-                  lead={<Icon name="plug" small />}
-                  name={t('wallet')}
-                  chevron
-                  onPress={() => !held && void once((signal) => withWallet(signal, ''))}
-                />
-              </li>
-              <li>
-                <Row size="one" lead={<Icon name="lock" small />} name={t('password')} chevron onPress={() => !busy && onPassword()} />
-              </li>
-            </Rows>
-          </div>
-          <WayInFoot label={t('cardOf', { n: 1, of: 4 })}>
-            <Key variant="lime" type="submit" aria-disabled={held || undefined}>
-              {busy ? t('sending') : t('continue')}
-            </Key>
-          </WayInFoot>
-        </form>
-      )}
       {notice && <WayInRefusal>{notice}</WayInRefusal>}
       {problem ? (
         <WayInRefusal id={problemId}>
@@ -357,10 +245,130 @@ export function SignInStep({
       ) : (
         refusal && (
           <div id={problemId}>
-            <FailureNote result={refusal} />
+            <WayInFailure result={refusal} />
           </div>
         )
       )}
     </>
+  );
+  return second ? (
+    <form ref={form} method="post" className="app-wi__form" onSubmit={answerSecond} aria-label={t('secondTitle')}>
+      <WayInLede>{t('secondBody')}</WayInLede>
+      {second.options?.totp !== false && (
+        <TextField label={t('secondCode')} formName="secondCode" autoComplete="one-time-code" maxLength={64} required disabled={busy} />
+      )}
+      {second.options?.passkey && (
+        <div className="app-box">
+          <Rows>
+            <li>
+              <Row
+                size="one"
+                lead={<Icon name="key" small />}
+                name={t('secondPasskey')}
+                chevron
+                onPress={() => {
+                  if (!busy) secondPasskey(second.options!.passkey!);
+                }}
+              />
+            </li>
+          </Rows>
+        </div>
+      )}
+      {said}
+      {second.options?.totp !== false && (
+        <WayInFoot>
+          <Key variant="lime" type="submit" aria-disabled={busy || undefined}>
+            {busy ? t('checking') : t('continue')}
+          </Key>
+        </WayInFoot>
+      )}
+    </form>
+  ) : sent ? (
+    <form
+      ref={form}
+      method="post"
+      className="app-wi__form"
+      aria-label={t('codeTitle')}
+      onSubmit={(event) => {
+        event.preventDefault();
+        const typed = read('code');
+        if (typed) void once(() => withCode(typed, ''));
+      }}
+    >
+      <WayInLede role="status">{t('codeSent', { name: sent.name })}</WayInLede>
+      {resent && <p className="app-wi__lede">{codeWords.t('resent')}</p>}
+      <TextField
+        key={sent.flowId}
+        label={t('code')}
+        formName="code"
+        inputMode="numeric"
+        autoComplete="one-time-code"
+        maxLength={12}
+        required
+        disabled={busy}
+        aria-describedby={problem ? problemId : undefined}
+      />
+      <div className="app-wi__doors">
+        {wait > 0 && <span className="app-label">{codeWords.t('resendIn', { seconds: wait })}</span>}
+        <Door disabled={busy || wait > 0} onPress={resend}>
+          {codeWords.t('resend')}
+        </Door>
+        <Door
+          disabled={busy}
+          onPress={() => {
+            setSent(null);
+            setRefusal(null);
+            onCard('start');
+          }}
+        >
+          {codeWords.t('differentName')}
+        </Door>
+      </div>
+      {said}
+      <WayInFoot label={t('cardOf', { n: 2, of: 4 })}>
+        <Key variant="lime" type="submit" aria-disabled={busy || undefined}>
+          {busy ? t('checking') : t('continue')}
+        </Key>
+      </WayInFoot>
+    </form>
+  ) : (
+    <form ref={form} method="post" className="app-wi__form" onSubmit={sendCode} aria-label={t('startTitle')}>
+      <WayInLede>{t('startBody')}</WayInLede>
+      <TextField
+        label={t('identifier')}
+        formName="identifier"
+        autoComplete="username"
+        maxLength={320}
+        required
+        disabled={busy}
+        defaultValue={email}
+        aria-describedby={problem ? problemId : undefined}
+      />
+      <div className="app-box">
+        <Rows label={t('otherWays')}>
+          <li>
+            <Row size="one" lead={<Icon name="key" small />} name={t('passkey')} chevron onPress={() => !held && passkey()} />
+          </li>
+          <li>
+            <Row
+              size="one"
+              lead={<Icon name="plug" small />}
+              name={t('wallet')}
+              chevron
+              onPress={() => !held && void once((signal) => withWallet(signal, ''))}
+            />
+          </li>
+          <li>
+            <Row size="one" lead={<Icon name="lock" small />} name={t('password')} chevron onPress={() => !busy && onPassword()} />
+          </li>
+        </Rows>
+      </div>
+      {said}
+      <WayInFoot label={t('cardOf', { n: 1, of: 4 })}>
+        <Key variant="lime" type="submit" aria-disabled={held || undefined}>
+          {busy ? t('sending') : t('continue')}
+        </Key>
+      </WayInFoot>
+    </form>
   );
 }

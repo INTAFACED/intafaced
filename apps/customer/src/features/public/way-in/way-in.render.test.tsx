@@ -7,6 +7,7 @@ vi.mock('../../../shared/preferences', async (original) => {
 });
 
 import { SessionProvider } from '../../session';
+import { DeviceApproval } from '../DeviceApproval';
 import WayInSheet from './WayInSheet';
 
 const html = (node: React.ReactNode) => renderToString(<SessionProvider>{node}</SessionProvider>);
@@ -34,5 +35,23 @@ describe('the way in on the app design system (#15110)', () => {
     expect(page.match(/name="usPerson"/g)).toHaveLength(2);
     expect(page.match(/app-key--lime/g)).toHaveLength(1);
     expect(page).not.toContain('lt-button');
+  });
+
+  it('draws the new-device card in the app system: one lime key for the mailed code, and Continue as it when no code was mailed', () => {
+    const card = (mailed: boolean) =>
+      html(
+        <DeviceApproval
+          titled
+          waiting={{ flowId: 'TEST-flow', secret: 'TEST-secret', expiresAt: '2026-12-12T08:00:00Z', mailed }}
+          onSignedIn={() => {}}
+          onCancel={() => {}}
+        />,
+      );
+    expect(card(true)).toMatch(/app-key--lime"[^>]*>Approve this device/);
+    expect(card(false)).toMatch(/app-key--lime"[^>]*>Continue/);
+    for (const page of [card(true), card(false)]) {
+      expect(page.match(/app-key--lime/g)).toHaveLength(1);
+      expect(page).not.toMatch(/lt-button|lit-button/);
+    }
   });
 });

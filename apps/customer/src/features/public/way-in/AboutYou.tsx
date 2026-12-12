@@ -4,7 +4,6 @@ import { IDENTITY_AUTH_SIGN_UP_FINISH, IDENTITY_AUTH_SIGN_UP_PASSWORD_SCREENING 
 import type { ApiResult } from '../../../shared/api';
 import { RefusalReference } from '../../../shared/refusal-reference';
 import type { SignUpTicket } from '../../../app/way-in';
-import { FailureNote } from '../../../shared/failure-note';
 import { useFocusStep } from '../../../shared/focus-step';
 import { useMounted } from '../../../shared/outside';
 import { singleFlight } from '../../../shared/password';
@@ -17,7 +16,7 @@ import { signUpCopy } from '../sign-up-copy';
 import { subdivisionOptions } from '../subdivisions';
 import { homeCountry } from './home-country';
 import { wayInCopy } from './way-in-copy';
-import { WayInFoot, WayInLede, WayInRefusal } from './WayInFrame';
+import { WayInFailure, WayInFoot, WayInLede, WayInRefusal } from './WayInFrame';
 
 type Refusal = Extract<ApiResult<unknown>, { ok: false }>;
 const GENERAL_BLOCK = 'We cannot open accounts for this country right now.';
@@ -186,7 +185,7 @@ export function AboutYou({
               {refusal.code && <RefusalReference code={refusal.code} />}
             </WayInRefusal>
           ) : (
-            <FailureNote result={refusal} />
+            <WayInFailure result={refusal} />
           )}
         </div>
       )}
