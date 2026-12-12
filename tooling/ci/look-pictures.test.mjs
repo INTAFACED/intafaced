@@ -237,6 +237,7 @@ test('the stream input carries the note as text and numbers only the pictures', 
   assert.match(c[8].text, /^Image 4 of 4: /);
 });
 
+// Catches: the review judging a screen without its drawing, or beside the wrong one (the empty Home, the plain room where the beta shows the venue one), as when #15264 merged Home, Money and Account in their old layout. A missing pair is only an empty list, so no type, schema or lint sees it, and no other test reads a drawing.
 test('#15264: a drawn room is shown beside its drawing, on the venue where it has one, and the gaps it names come along', async () => {
   const paint = { computer: [100, 900], phone: [100, 900] };
   const dir = rooms([
