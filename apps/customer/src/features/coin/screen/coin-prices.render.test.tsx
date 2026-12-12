@@ -44,14 +44,10 @@ const row = (symbol: string): TickerRow => ({
 
 describe('the venue prices a listed market reads (#15391)', () => {
   // Catches: the phone saying "No market for BTC" while the venue lists BTC-PERP, because an empty price read was taken
-  // for a market with no price; both are a Loadable the types accept, and no other test hands the page an empty list.
-  it('reads a price list that came back with no prices at all as a failed read, never as a market with no price', () => {
+  // for a market with no price, and the opposite slip of reading every missing price as failed so a market the venue never
+  // prices shows "Try again" forever; both are a Loadable the types accept, and no other test hands the page these lists.
+  it('reads a price list with no prices at all as a failed read, a market missing from a list of others as unpriced, a priced one as ready', () => {
     expect(statusWith({ status: 'empty' })).toBe('error');
-  });
-
-  // Catches: the fix reading every missing price as failed, so a listed market the venue never prices shows "Try again"
-  // forever instead of "No market"; the harness checks it only in a browser this run does not start.
-  it('still reads a market missing from a list that holds others as unpriced, and a priced one as ready', () => {
     expect(statusWith({ status: 'ready', asOf: 0, data: { 'ETH-PERP': row('ETH-PERP') } })).toBe('empty');
     expect(statusWith({ status: 'ready', asOf: 0, data: { 'BTC-PERP': row('BTC-PERP') } })).toBe('ready');
   });
