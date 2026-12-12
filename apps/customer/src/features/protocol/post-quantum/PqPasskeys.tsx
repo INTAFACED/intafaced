@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { Icon, Panel, PLine, Row, Rows } from '@intafaced/ui/app';
+import { Icon, Panel, PLine, Row, Rows, StatusWord } from '@intafaced/ui/app';
 import type { Refusal } from '@intafaced/ui/lit/templates';
 import type { ProtocolPqAccount } from '@intafaced/contracts/protocol-pq-account';
 import { leaveTo, navigate } from '../../../app/location';
@@ -9,7 +9,6 @@ import { signedBack } from './pq-approval';
 import { dropPasskeyTrip, keepPasskeyTrip, passkeyApprovalFrom, passkeyApprovalLink, readPasskeyTrip } from './pq-passkey-approval';
 import { createPostQuantumApi } from './post-quantum-api';
 import { postQuantumCopy } from './post-quantum-copy';
-import { PressKey } from './pq-parts';
 import { POST_QUANTUM_PATH } from './signing-link';
 
 type Failed = Extract<ApiResult<unknown>, { ok: false }>;
@@ -35,6 +34,7 @@ export function PqPasskeys(props: {
     return trip && signed ? { trip, signed } : null;
   });
   const both = account.mainKey !== REMOVED && account.backupKey !== REMOVED;
+  const count = [account.mainKey, account.backupKey].filter((k) => k !== REMOVED).length;
 
   const refused = (failure: Failed) =>
     onRefusal({
@@ -78,17 +78,25 @@ export function PqPasskeys(props: {
           lead={<Icon name="finger" small />}
           name={which === 'main' ? t('main') : t('backup')}
           sub={
-            <span {...(gone ? { 'data-pq-removed': which } : { 'data-pq-approver': key })}>
-              {gone ? t('passkeyRemoved') : t('canApprove')}
-            </span>
+            <>
+              <span {...(gone ? { 'data-pq-removed': which } : { 'data-pq-approver': key })}>
+                {gone ? t('passkeyRemoved') : t('canApprove')}
+              </span>
+              {both ? ' · ' : null}
+              {both ? (
+                <button
+                  type="button"
+                  className="app-link"
+                  aria-disabled={busy !== null || undefined}
+                  aria-busy={busy === which || undefined}
+                  onClick={busy !== null ? undefined : () => void remove(which)}
+                >
+                  {t('removePasskey')}
+                </button>
+              ) : null}
+            </>
           }
-          trailing={
-            both ? (
-              <PressKey off={busy !== null} busy={busy === which} onPress={() => void remove(which)}>
-                {t('removePasskey')}
-              </PressKey>
-            ) : undefined
-          }
+          value={gone ? undefined : <StatusWord tone="done">{t('active')}</StatusWord>}
         />
       </li>
     );
@@ -96,7 +104,10 @@ export function PqPasskeys(props: {
 
   return (
     <div data-pq-passkeys>
-      <Panel title={t('passkeys')}>
+      <Panel
+        title={t('canApproveTitle')}
+        action={<span className="app-label">{count === 1 ? t('passkeyCountOne') : t('passkeyCount', { n: String(count) })}</span>}
+      >
         <Rows>
           {row('main', account.mainKey)}
           {row('backup', account.backupKey)}

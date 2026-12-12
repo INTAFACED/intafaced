@@ -100,7 +100,13 @@ async function openPostQuantum(page) {
   const entry = page.getByRole('region', { name: 'Post-quantum account', exact: true });
   await entry.getByRole('link', { name: 'Post-quantum account', exact: true }).click();
   await expect(page).toHaveURL(/\/uc\/safe\/post-quantum$/);
-  await expect(page.getByRole('heading', { name: 'Post-quantum account', exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1, name: 'Post-quantum account', exact: true })).toBeVisible();
+}
+
+/** A part of the room one tap away (project-state decision PR #4839): the key on the page opens its sheet. */
+async function openSheet(page, key) {
+  await account(page).getByRole('button', { name: key, exact: true }).first().click();
+  await expect(page.getByRole('dialog')).toBeVisible();
 }
 
 test(`${J} #1 opens Security, then Post-quantum account: what it does in plain words, off until they turn it on, and no message ever asks them to move funds`, async ({
@@ -218,16 +224,20 @@ test(`${J} #3 moves TEST 100 USDC into it: the account's balance as the venue re
   await openPostQuantum(page);
   const money = account(page).locator('[data-pq-money]');
   await expect(money.locator('[data-pq-balance]')).toHaveText('TEST 0 USDC', { timeout: 30_000 });
-  await money.getByLabel('Amount to move in (USDC)', { exact: true }).fill('100');
-  await money.getByRole('button', { name: 'Move into it', exact: true }).click();
+  await openSheet(page, 'Move into it');
+  const moveIn = page.getByRole('dialog', { name: 'Move into it' });
+  await moveIn.getByLabel('Amount to move in (USDC)', { exact: true }).fill('100');
+  await moveIn.getByRole('button', { name: 'Move into it', exact: true }).click();
 
-  // What arrived, as the venue records it: TEST 99 USDC, the venue's one-time fee of TEST 1 USDC to open the account named
-  // beside it; the balance shown is the venue's own, and the wallet's venue account gave all 100.
-  const arrival = money.locator('[data-pq-arrival="transfer_in"]');
+  // What arrived, as the venue records it, in the room's Activity: TEST 99 USDC, the venue's one-time fee of TEST 1 USDC to
+  // open the account named on its own line; the balance shown is the venue's own, and the wallet's venue account gave all 100.
+  const activity = account(page).locator('[data-pq-activity]');
+  const arrival = activity.locator('[data-pq-arrival="transfer_in"]');
   await expect(arrival).toHaveCount(1, { timeout: 60_000 });
   await expect(arrival.locator('[data-pq-arrived]')).toHaveText('TEST 99 USDC');
-  await expect(arrival.getByText('The venue’s one-time fee to open the account, taken out of it', { exact: true })).toBeVisible();
-  await expect(arrival.locator('[data-pq-account-fee]')).toHaveText('TEST 1 USDC');
+  const fee = activity.locator('[data-pq-arrival-fee]');
+  await expect(fee.getByText('The venue’s one-time fee to open the account, taken out of it', { exact: true })).toBeVisible();
+  await expect(fee.locator('[data-pq-account-fee]')).toHaveText('TEST 1 USDC');
   await expect(money.locator('[data-pq-balance]')).toHaveText('TEST 99 USDC');
 
   // The venue's own record says the same, read from the TEST venue itself.
@@ -279,6 +289,7 @@ test(`${J} #4 starts trading, approving the trading key with one passkey prompt,
   }
 
   await openPostQuantum(page);
+  await openSheet(page, 'Open trading');
   const startedAt = Date.now();
   const first = await startTrading('Start trading');
   expect(prompts, 'starting trading asked for one passkey prompt').toBe(1);
@@ -374,6 +385,7 @@ test(`${J} #5 adds their second TEST address as a withdrawal address: usable onl
   }
 
   async function add() {
+    await openSheet(page, 'Add an address');
     await addresses.getByLabel('Address to add', { exact: true }).fill(second);
     await addresses.getByRole('button', { name: 'Add with my passkey', exact: true }).click();
     await approveOnSigningPage('Add a withdrawal address', second);
@@ -456,6 +468,7 @@ test(`${J} #6 withdraws TEST 20 USDC to that address after the wait, with one pa
   });
 
   await openPostQuantum(page);
+  await openSheet(page, 'Withdraw');
   const withdraw = account(page).locator('[data-pq-withdraw]');
   await expect(withdraw.locator('[data-pq-day-limit]')).toHaveText('TEST 50 USDC', { timeout: 30_000 });
   await expect(withdraw.locator('[data-pq-left-today]')).toHaveText('TEST 50 USDC');
@@ -548,6 +561,7 @@ test(`${J} #7 tries to withdraw to an address not on the list, then more than th
   expect(before.left).toBe(30n * USDC_WEI);
 
   await openPostQuantum(page);
+  await openSheet(page, 'Withdraw');
   const withdraw = account(page).locator('[data-pq-withdraw]');
   const refusal = page.locator('[data-refusal="refused"]');
   /** The room names why, and nothing left the app: no signing page was opened. */
@@ -674,6 +688,7 @@ test(`${J} #8 signs in on another device with only the backup passkey and withdr
   const leftBefore = BigInt(await read(address, LEFT_TODAY));
 
   // TEST 5 USDC to the waited address, approved by the backup passkey with one prompt.
+  await openSheet(page, 'Withdraw');
   const withdraw = account(page).locator('[data-pq-withdraw]');
   await expect(withdraw.locator('[data-pq-left-today]')).not.toBeEmpty({ timeout: 30_000 });
   await withdraw.getByLabel('Amount to withdraw (USDC)', { exact: true }).fill('5');
@@ -785,6 +800,8 @@ test(`${J} #9 sends TEST USDC from the account to its HyperEVM side, then withdr
     }).observe(document, { subtree: true, childList: true, attributes: true, attributeFilter: ['data-pq-evm-move-state'] });
   });
   await openPostQuantum(page);
+  await openSheet(page, 'Withdraw');
+  await openSheet(page, 'HyperEVM side');
   const evm = account(page).locator('[data-pq-evm]');
   await expect(evm.getByRole('heading', { name: 'HyperEVM side', exact: true })).toBeVisible({ timeout: 30_000 });
   await expect(evm.locator('[data-pq-evm-balance]')).toHaveText('TEST 0 USDC', { timeout: 30_000 });

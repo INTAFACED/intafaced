@@ -10,7 +10,12 @@ const KEY = /^0x[0-9a-f]{64}$/;
 
 export function signingLink(app: string, visit: string): string {
   const url = new URL(app);
-  return `${url.protocol}//${SIGN}${url.host}/#${visit}`;
+  return `${url.protocol}//${signingHost(app)}/#${visit}`;
+}
+
+/** The signing page's host, named on the off page; read as text, so an app served from an IP address still opens. */
+export function signingHost(app: string): string {
+  return `${SIGN}${new URL(app).host}`;
 }
 
 export function visitOf(signing: string): string | null {

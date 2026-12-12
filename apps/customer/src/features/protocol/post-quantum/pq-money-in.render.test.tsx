@@ -37,8 +37,8 @@ vi.mock('../embedded-wallet/provider-client', () => ({ embeddedWalletClient: () 
 vi.mock('./post-quantum-api', async (original) => ({
   ...(await original<typeof import('./post-quantum-api')>()),
   createPqMoneyApi: () => ({
-    balances: async () => ({ ok: true, data: { value: [] } }),
-    arrivals: async () => ({ ok: true, data: { value: [] } }),
+    balances: async () => ({ ok: true, data: { asOf: '2026-12-01T10:00:00.000Z', value: [] } }),
+    arrivals: async () => ({ ok: true, data: { asOf: '2026-12-01T10:00:00.000Z', value: [] } }),
   }),
 }));
 
@@ -70,7 +70,23 @@ function unmount() {
 async function mount() {
   root = createRoot(host);
   const mounted = root;
-  await act(async () => mounted.render(<PqMoneyIn api={{} as ApiClient} userId="u1" account={account} onRefusal={() => {}} />));
+  await act(async () =>
+    mounted.render(
+      <PqMoneyIn
+        api={{} as ApiClient}
+        userId="u1"
+        account={account}
+        limits={null}
+        moving
+        onMoveIn={() => {}}
+        onClose={() => {}}
+        onWithdraw={() => {}}
+        onTrading={() => {}}
+        onMoved={() => {}}
+        onRefusal={() => {}}
+      />,
+    ),
+  );
   await act(async () => {});
 }
 
@@ -81,7 +97,7 @@ async function moveIn(amount: string) {
     Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set?.call(input, amount);
     input.dispatchEvent(new Event('input', { bubbles: true }));
   });
-  const button = host.querySelector('button');
+  const button = [...host.querySelectorAll<HTMLButtonElement>('[role="dialog"] button')].find((b) => b.textContent === 'Move into it');
   if (!button) throw new Error('no move button');
   await act(async () => button.click());
   await act(async () => {});

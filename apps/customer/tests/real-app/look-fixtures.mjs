@@ -192,6 +192,9 @@ export const TRPC = {
   },
   // protocol: the one TEST wallet the account connected; the venue account it owns is its trading account (row d115).
   'protocol:venueWallet.status': () => ({ connections: [venueConnection()] }),
+  // The post-quantum account (/uc/safe/post-quantum) on a network that offers it, for a person who has not turned it on:
+  // the room's empty state, as protocol.pqAccount.status answers it.
+  'protocol:pqAccount.status': () => ({ available: true, account: null }),
   // agents: TEST person with three agents of their own, the product agents the stack stores, and today's log.
   'agents:agent.catalogue': () =>
     ['navigator', 'support', 'scanner', 'merchant', 'copy-intel', 'coach', 'portfolio'].map((agentId) => ({
