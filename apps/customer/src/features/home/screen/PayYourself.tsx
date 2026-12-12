@@ -28,6 +28,7 @@ import {
   onItsWay,
   payRefusal,
   sourceFigure,
+  isSpendable,
   spendableNow,
   venueFigures,
   type PayInCredit,
@@ -112,7 +113,7 @@ export default function PayYourself({
       'wallet',
       !walletRead.data
         ? { state: 'reading' }
-        : walletRead.data.ok
+        : walletRead.data.ok && !walletRead.data.unread.some(isSpendable)
           ? { state: 'read', asOf: walletRead.data.asOf, rows: walletRead.data.rows.map((r) => ({ asset: r.symbol, amount: r.amount })) }
           : { state: 'unread' },
     ),

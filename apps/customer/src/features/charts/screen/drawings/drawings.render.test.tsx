@@ -106,10 +106,10 @@ const baseOptions = (storage: MemoryStorage | null = new MemoryStorage()): Drawi
   })(),
 });
 
-async function mount(chart: ChartHost, options: DrawingsOptions) {
+async function mount(chart: ChartHost, options: DrawingsOptions, data: Candle[] = bars) {
   root = createRoot(host);
   const mounted = root;
-  await act(async () => mounted.render(<Harness chart={chart} options={options} bars={bars} />));
+  await act(async () => mounted.render(<Harness chart={chart} options={options} bars={data} />));
 }
 
 const button = (label: string) =>
@@ -164,5 +164,17 @@ describe('drawings on the workbench chart', () => {
     await clickChart(fake.handlers, 105.5, 495.5, 'touch');
     await clickChart(fake.handlers, 205.5, 455.5, 'touch');
     expect(api?.drawings[1]!.points[0]).toEqual({ time: T0 + 660, price: '149.50' });
+  });
+
+  // Catches: a magnet snap storing the bar's price as the feed writes it ("100.5") instead of at the tick ("100.50"), so the
+  // object tree shows another number than every other point; types see one Decimal string either way.
+  it('stores a magnet-snapped point at the tick, not as the feed writes the bar price (#15442)', async () => {
+    const fake = fakeHost();
+    const feed = bars.map((bar) => ({ ...bar, o: '90', h: '110', l: '80', c: '100.5' }));
+    await mount(fake.host, { ...baseOptions(), snap: { on: true, keep: () => {} } }, feed);
+    await press('Horizontal line');
+    const threePixelsAboveTheClose = 196;
+    await clickChart(fake.handlers, 105, threePixelsAboveTheClose, 'mouse');
+    expect(api?.drawings[0]!.points[0]!.price).toBe('100.50');
   });
 });

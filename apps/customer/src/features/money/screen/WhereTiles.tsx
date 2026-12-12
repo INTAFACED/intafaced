@@ -46,12 +46,14 @@ export function WhereTiles({
   hidden: boolean;
   t: T;
 }) {
+  const walletMissing = wallet.data?.ok ? wallet.data.unread : [];
+  const walletUnknown = wallet.data?.ok && wallet.data.rows.length === 0 && walletMissing.length > 0;
   const tiles = useMemo(() => {
     const prices = new Map<string, string>();
     for (const part of standing.parts) for (const row of part.rows) if (row.priceUsd !== null) prices.set(row.asset, row.priceUsd);
     return tilesOf({
       venue: venue.data?.rows ?? null,
-      wallet: wallet.data?.ok ? wallet.data.rows.map((row) => ({ asset: row.symbol, amount: row.amount })) : null,
+      wallet: wallet.data?.ok && !walletUnknown ? wallet.data.rows.map((row) => ({ asset: row.symbol, amount: row.amount })) : null,
       partner: partner.state === 'none' ? 'none' : partner.state === 'read' ? partner.rows : null,
       moving:
         deposits.status === 'ready'
@@ -59,7 +61,7 @@ export function WhereTiles({
           : null,
       priceOf: (asset) => prices.get(asset) ?? null,
     });
-  }, [standing, venue.data, wallet.data, partner, deposits]);
+  }, [standing, venue.data, wallet.data, walletUnknown, partner, deposits]);
 
   const reading = {
     withdrawable: (!venue.data && !venue.failure) || (!wallet.data && !wallet.failure) || partner.state === 'reading',
@@ -86,6 +88,7 @@ export function WhereTiles({
             : t('Tile missing partner unnamed')
           : t(source === 'wallet' ? 'Tile missing wallet' : 'Tile missing venue'),
       ),
+      ...(walletMissing.length > 0 && !walletUnknown ? [t('Wallet unread', { tokens: walletMissing.join(', ') })] : []),
     ].join(' '),
     locked:
       tiles.lockedParts.length > 0
