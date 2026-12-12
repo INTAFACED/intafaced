@@ -20,7 +20,7 @@ export function DeskChartAlerts(props: Props) {
 
 function SignedIn({ host, market, levels, api, userId }: Props & { api: ApiClient; userId: string }) {
   const { data, reload } = useDeskAlerts(api, userId);
-  const shown = useMemo(() => alertsOnVenueMarket(data?.items ?? [], market.symbol, userId), [data, market.symbol, userId]);
+  const shown = useMemo(() => (data ? alertsOnVenueMarket(data.items, market.symbol, userId) : []), [data, market.symbol, userId]);
   return (
     <AlertLevels
       host={host}
