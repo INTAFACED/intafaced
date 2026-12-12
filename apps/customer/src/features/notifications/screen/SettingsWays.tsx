@@ -4,7 +4,7 @@ import { canToggleMute, channelState, OUT_OF_APP, type OutOfApp } from './prefs'
 import { useCentre, type ChannelView } from './use-centre';
 
 const TITLE = { email: 'channelEmail', push: 'channelPush', sms: 'channelSms' } as const;
-const ICON: Record<OutOfApp, IconName> = { email: 'mail', push: 'phone', sms: 'mobile' };
+const ICON: Record<OutOfApp, IconName> = { email: 'mail', push: 'phone', sms: 'sms' };
 const PREFERENCES = '/notifications?view=settings';
 
 export function SettingsWays({ title }: { title: string }) {

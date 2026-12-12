@@ -67,6 +67,7 @@ export function QuickSizesSheet({ onClose, foot }: { onClose: () => void; foot?:
       </Rows>
       {foot}
       <PLine>{t('lead')}</PLine>
+      <PLine>{t('summaryLocked')}</PLine>
     </Sheet>
   );
 }

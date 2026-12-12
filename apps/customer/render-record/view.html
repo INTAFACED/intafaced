@@ -159,7 +159,6 @@
 <button type="button" aria-pressed="false" disabled="">Light</button>
 <button type="button" aria-pressed="false" disabled="">Match device</button>
 </div>
-<p class="app-label app-t3">The beta is dark only, so Light and Match device are off.</p>
 </div>
 <ul class="app-rows">
 <li>
@@ -319,25 +318,24 @@
 </label>
 </li>
 <li>
-<div class="app-row app-row--plain">
-<span class="app-row__main">
-<span class="app-row__name">Ask me to confirm before sending</span>
-<span class="app-row__sub">Always on: every order shows its summary before it is sent.</span>
-</span>
-<span class="app-fixedon">
-<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-<path d="M6 10.5h12v9.5H6zM8.5 10.5V7.5a3.5 3.5 0 0 1 7 0v3">
-</path>
-</svg>On</span>
-</div>
-</li>
-<li>
 <label class="app-row app-row--plain app-row--one" for="_r_9_">
 <span class="app-row__main">
-<span class="app-row__name" id="_r_9_-name">Ask me to confirm before cancelling</span>
+<span class="app-row__name" id="_r_9_-name">Ask me to confirm before sending</span>
 </span>
 <span class="app-switchbox">
-<input id="_r_9_" class="app-choice__in" aria-labelledby="_r_9_-name" type="checkbox" checked="">
+<input id="_r_9_" class="app-choice__in" aria-labelledby="_r_9_-name" disabled="" type="checkbox" checked="">
+<span class="app-switch" aria-hidden="true">
+</span>
+</span>
+</label>
+</li>
+<li>
+<label class="app-row app-row--plain app-row--one" for="_r_10_">
+<span class="app-row__main">
+<span class="app-row__name" id="_r_10_-name">Ask me to confirm before cancelling</span>
+</span>
+<span class="app-switchbox">
+<input id="_r_10_" class="app-choice__in" aria-labelledby="_r_10_-name" type="checkbox" checked="">
 <span class="app-switch" aria-hidden="true">
 </span>
 </span>
@@ -375,7 +373,7 @@
 </div>
 </li>
 <li>
-<label class="app-row app-row--plain" for="_r_10_">
+<label class="app-row app-row--plain" for="_r_11_">
 <span class="app-row__lead">
 <svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
 <path d="M5.5 5.5h13a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2v-9a2 2 0 0 1 2-2zM4 7l8 6 8-6">
@@ -383,11 +381,11 @@
 </svg>
 </span>
 <span class="app-row__main">
-<span class="app-row__name" id="_r_10_-name">Email</span>
-<span class="app-row__sub" id="_r_10_-sub">test@example.com</span>
+<span class="app-row__name" id="_r_11_-name">Email</span>
+<span class="app-row__sub" id="_r_11_-sub">test@example.com</span>
 </span>
 <span class="app-switchbox">
-<input id="_r_10_" class="app-choice__in" aria-label="Send me updates by Email" aria-describedby="_r_10_-sub" type="checkbox" checked="">
+<input id="_r_11_" class="app-choice__in" aria-label="Send me updates by Email" aria-describedby="_r_11_-sub" type="checkbox" checked="">
 <span class="app-switch" aria-hidden="true">
 </span>
 </span>
@@ -412,7 +410,7 @@
 <div class="app-row app-row--plain">
 <span class="app-row__lead">
 <svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-<path d="M9.2 3h5.6A2.2 2.2 0 0 1 17 5.2v13.6a2.2 2.2 0 0 1-2.2 2.2H9.2A2.2 2.2 0 0 1 7 18.8V5.2A2.2 2.2 0 0 1 9.2 3zM11 18h2">
+<path d="M4 5.5h16v11H9l-4 3.5v-3.5H4zM8 11h.01M12 11h.01M16 11h.01">
 </path>
 </svg>
 </span>

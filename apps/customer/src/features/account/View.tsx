@@ -1,22 +1,6 @@
 import { copy, t as copyText, Text } from './copy';
 import { useMemo, useState } from 'react';
-import {
-  Banner,
-  Col,
-  FixedOn,
-  EndRow,
-  Grid,
-  Icon,
-  Key,
-  OptRow,
-  PageHead,
-  Panel,
-  PickRow,
-  Row,
-  Rows,
-  Seg,
-  SwitchRow,
-} from '@intafaced/ui/app';
+import { Banner, Col, Grid, Icon, Key, OptRow, PageHead, Panel, PickRow, Row, Rows, Seg, SwitchRow } from '@intafaced/ui/app';
 import '@intafaced/ui/app/app.css';
 import '@intafaced/ui/app/parts.css';
 import '@intafaced/ui/app/parts-shared.css';
@@ -190,7 +174,6 @@ export function View() {
                   chosen={scheme}
                   onChoose={() => undefined}
                 />
-                <p className="app-label app-t3">{copyText('view.theme.dark.only')}</p>
               </OptRow>
               <Rows>
                 <PickRow
@@ -291,11 +274,7 @@ export function View() {
                   checked={preferences.showFills}
                   onChange={(showFills) => save({ showFills })}
                 />
-                <EndRow
-                  name={copyText('view.confirm.before.send')}
-                  sub={copyText('view.confirm.send.locked')}
-                  end={<FixedOn words={copyText('view.fixed.on')} />}
-                />
+                <SwitchRow name={copyText('view.confirm.before.send')} checked disabled onChange={() => undefined} />
                 <SwitchRow
                   name={copyText('view.confirm.before.cancel')}
                   checked={preferences.confirmCancel}

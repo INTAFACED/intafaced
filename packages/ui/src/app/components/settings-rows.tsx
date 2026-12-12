@@ -71,6 +71,7 @@ export function SwitchRow({
   sub,
   label,
   checked,
+  disabled = false,
   onChange,
 }: {
   icon?: IconName;
@@ -78,6 +79,7 @@ export function SwitchRow({
   sub?: ReactNode;
   label?: string;
   checked: boolean;
+  disabled?: boolean;
   onChange: (next: boolean) => void;
 }) {
   const id = useId();
@@ -104,6 +106,7 @@ export function SwitchRow({
             aria-labelledby={label === undefined ? `${id}-name` : undefined}
             aria-describedby={sub === undefined ? undefined : `${id}-sub`}
             checked={checked}
+            disabled={disabled}
             onChange={(event) => onChange(event.target.checked)}
           />
           <span className="app-switch" aria-hidden="true" />

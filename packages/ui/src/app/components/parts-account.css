@@ -363,3 +363,7 @@
   color: var(--app-text-3);
   cursor: default;
 }
+.app-switchbox .app-choice__in:disabled {
+  opacity: 0;
+  cursor: default;
+}
