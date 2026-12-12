@@ -357,16 +357,43 @@ export class AgentAccounts {
       fields: { accountId, owner, asset: v.asset, cap: formatAmount(cap), fund: formatAmount(fund) },
       requestId: `venue.agentAccount:${accountId}`,
     });
-    await this.deps.store.insertOnce(record, {
-      userId: principal.userId,
-      accountId,
-      moveId: accountId,
-      direction: 'into_sub_account',
-      amount: fund,
-      state: 'pending',
-      createdAt: record.createdAt,
-    });
+    await this.deps.store.insertOnce(
+      record,
+      {
+        userId: principal.userId,
+        accountId,
+        moveId: accountId,
+        direction: 'into_sub_account',
+        amount: fund,
+        state: 'pending',
+        createdAt: record.createdAt,
+      },
+      await this.emptyLeftover(principal.userId, venue, owner),
+    );
     return this.advance(principal, accountId);
+  }
+
+  /** External: a venue sub-account can't be deleted, and the venue opens it on the first signature. */
+  private async emptyLeftover(
+    userId: string,
+    venue: UserVenue & UserVenueSubAccountReads,
+    owner: string,
+  ): Promise<AgentAccountRecord | null> {
+    const leftovers = (await this.deps.store.list(userId)).filter(
+      (a) => a.status === 'abandoned' && a.subAccount !== null && a.venueId === venue.venue.id && a.owner === owner,
+    );
+    for (const left of leftovers) {
+      const sub = this.subOf(left);
+      const empty = await Promise.all([venue.balances(sub), venue.positions(sub), venue.openOrders(sub)]).then(
+        ([balances, positions, orders]) =>
+          balances.value.every((b) => compare(b.total, ZERO) === 0) &&
+          positions.value.every((p) => compare(p.size, ZERO) === 0) &&
+          orders.value.length === 0,
+        () => false,
+      );
+      if (empty) return left;
+    }
+    return null;
   }
 
   async list(principal: Principal): Promise<readonly AgentAccountView[]> {

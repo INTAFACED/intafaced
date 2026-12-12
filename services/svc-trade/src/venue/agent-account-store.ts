@@ -1,4 +1,5 @@
 import type { Sql, TransactionSql } from 'postgres';
+import { z } from 'zod';
 import { add, formatAmount, parseAmount, ZERO, type Amount } from '@intafaced/ledger-client/money';
 
 export type AgentAccountStatus = 'opening' | 'open' | 'closed' | 'abandoned';
@@ -56,7 +57,7 @@ export type AccountPatch = Partial<Pick<AgentAccountRecord, 'subAccount' | 'stat
 export interface AgentAccountStore {
   find(userId: string, accountId: string): Promise<AgentAccountRecord | null>;
   list(userId: string): Promise<readonly AgentAccountRecord[]>;
-  insertOnce(account: AgentAccountRecord, firstMove: AgentMoveRecord): Promise<AgentAccountRecord>;
+  insertOnce(account: AgentAccountRecord, firstMove: AgentMoveRecord, leftover?: AgentAccountRecord | null): Promise<AgentAccountRecord>;
   update(userId: string, accountId: string, patch: AccountPatch): Promise<AgentAccountRecord>;
   moves(userId: string, accountId: string): Promise<readonly AgentMoveRecord[]>;
   findMove(userId: string, moveId: string): Promise<AgentMoveRecord | null>;
@@ -89,14 +90,24 @@ export class InMemoryAgentAccountStore implements AgentAccountStore {
     return [...this.accounts.values()].filter((a) => a.userId === userId).sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime());
   }
 
-  async insertOnce(account: AgentAccountRecord, firstMove: AgentMoveRecord) {
-    const id = this.id(account.userId, account.accountId);
-    const existing = this.accounts.get(id);
-    if (existing) return existing;
-    if (this.moveRows.has(this.id(firstMove.userId, firstMove.moveId))) throw new Error(`move ${firstMove.moveId} is already stored`);
-    this.accounts.set(id, account);
-    this.moveRows.set(this.id(firstMove.userId, firstMove.moveId), firstMove);
-    return account;
+  insertOnce(account: AgentAccountRecord, firstMove: AgentMoveRecord, leftover: AgentAccountRecord | null = null) {
+    const run = this.lock.then(async () => {
+      const id = this.id(account.userId, account.accountId);
+      const existing = this.accounts.get(id);
+      if (existing) return existing;
+      if (this.moveRows.has(this.id(firstMove.userId, firstMove.moveId))) throw new Error(`move ${firstMove.moveId} is already stored`);
+      let stored = account;
+      const left = leftover ? this.accounts.get(this.id(leftover.userId, leftover.accountId)) : undefined;
+      if (left && left.status === 'abandoned' && left.subAccount !== null && left.subAccount === leftover?.subAccount) {
+        this.accounts.set(this.id(left.userId, left.accountId), { ...left, subAccount: null });
+        stored = { ...account, subAccount: left.subAccount, name: left.name };
+      }
+      this.accounts.set(id, stored);
+      this.moveRows.set(this.id(firstMove.userId, firstMove.moveId), firstMove);
+      return stored;
+    });
+    this.lock = run.catch(() => undefined);
+    return run;
   }
 
   async update(userId: string, accountId: string, patch: AccountPatch) {
@@ -220,6 +231,8 @@ const ACCOUNT_COLUMNS =
   'user_id, account_id, venue_id, owner, sub_account, name, asset, cap, max_order_notional, max_leverage, max_daily_loss, agent_address, fund_amount, status, created_at, opened_at, closed_at';
 const MOVE_COLUMNS = 'user_id, account_id, move_id, direction, amount, state, created_at';
 
+const TakenRow = z.object({ sub_account: z.string(), name: z.string() });
+
 export class SqlAgentAccountStore implements AgentAccountStore {
   constructor(private readonly sql: Sql) {}
 
@@ -237,22 +250,50 @@ export class SqlAgentAccountStore implements AgentAccountStore {
     return rows.map(accountOf);
   }
 
-  async insertOnce(a: AgentAccountRecord, m: AgentMoveRecord) {
-    await this.sql.begin(async (tx) => {
-      const inserted = await tx<{ account_id: string }[]>`
+  async insertOnce(account: AgentAccountRecord, m: AgentMoveRecord, leftover: AgentAccountRecord | null = null) {
+    const beaten = new Error('the account was stored by another call first');
+    await this.sql
+      .begin(async (tx) => {
+        let a = account;
+        let took = false;
+        const already = await tx`
+        SELECT 1 FROM trade.user_venue_agent_accounts WHERE user_id = ${a.userId} AND account_id = ${a.accountId}`;
+        if (leftover && leftover.subAccount !== null && already.length === 0) {
+          const taken = TakenRow.array().parse(
+            await tx`
+          WITH old AS (
+            SELECT sub_account, name FROM trade.user_venue_agent_accounts
+            WHERE user_id = ${leftover.userId} AND account_id = ${leftover.accountId}
+              AND status = 'abandoned' AND sub_account = ${leftover.subAccount}
+            FOR UPDATE
+          )
+          UPDATE trade.user_venue_agent_accounts t SET sub_account = NULL FROM old
+          WHERE t.user_id = ${leftover.userId} AND t.account_id = ${leftover.accountId}
+          RETURNING old.sub_account, old.name`,
+          );
+          if (taken[0]) {
+            a = { ...a, subAccount: taken[0].sub_account, name: taken[0].name };
+            took = true;
+          }
+        }
+        const inserted = await tx<{ account_id: string }[]>`
         INSERT INTO trade.user_venue_agent_accounts
           (user_id, account_id, venue_id, owner, sub_account, name, asset, cap, agent_address, fund_amount, status, created_at)
         VALUES (${a.userId}, ${a.accountId}, ${a.venueId}, ${a.owner}, ${a.subAccount}, ${a.name}, ${a.asset},
           ${formatAmount(a.cap)}, ${a.agentAddress}, ${formatAmount(a.fundAmount)}, ${a.status}, ${a.createdAt})
         ON CONFLICT DO NOTHING
         RETURNING account_id`;
-      if (inserted.length === 0) return;
-      await tx`
+        if (inserted.length === 0 && took) throw beaten;
+        if (inserted.length === 0) return;
+        await tx`
         INSERT INTO trade.user_venue_agent_moves (user_id, account_id, move_id, direction, amount, state, created_at)
         VALUES (${m.userId}, ${m.accountId}, ${m.moveId}, ${m.direction}, ${formatAmount(m.amount)}, ${m.state}, ${m.createdAt})`;
-    });
-    const stored = await this.find(a.userId, a.accountId);
-    if (!stored) throw new Error(`the agent account ${a.accountId} was not stored`);
+      })
+      .catch((error: unknown) => {
+        if (error !== beaten) throw error;
+      });
+    const stored = await this.find(account.userId, account.accountId);
+    if (!stored) throw new Error(`the agent account ${account.accountId} was not stored`);
     return stored;
   }
 
