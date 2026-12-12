@@ -636,7 +636,13 @@ function Done({
               });
     line = <p data-testid="staking-result-line">{text}</p>;
   }
-  const atLimit = !accepted && outcome !== null && action === 'to_spot' && terms.maxPendingWithdrawals !== null;
+  const atLimit =
+    !accepted &&
+    outcome !== null &&
+    action === 'to_spot' &&
+    before !== null &&
+    terms.maxPendingWithdrawals !== null &&
+    before.account.pending.length >= terms.maxPendingWithdrawals;
   return (
     <div
       role="status"
