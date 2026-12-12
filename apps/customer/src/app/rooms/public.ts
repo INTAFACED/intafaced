@@ -323,6 +323,8 @@ export const publicRooms = areaRooms('public', publicCopy, [
     title: 'Appeal a freeze',
     description: 'Ask staff to look again at a freeze',
     area: 'public',
+    alias: '/findPwd?at=appeal',
+    inPlace: true,
     hidden: true,
     publicFrame: true,
   },

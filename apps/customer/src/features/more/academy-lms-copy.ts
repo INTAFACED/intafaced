@@ -1,4 +1,4 @@
-import { defineCopy } from '../../shared/i18n';
+import { defineCopy, type CopyMessage } from '../../shared/i18n';
 
 const en = {
   pathFoundations: 'Foundations',
@@ -9,7 +9,7 @@ const en = {
   catalogueIntro: 'Pick a path to see its lessons in order. Each bar counts the lessons Academy has recorded as completed on your account.',
   trackingSource: 'Progress is read from the lesson completions Academy records on your account.',
   completedOfTotal: '{recorded} of {total} lessons completed',
-  lessonCount: '{count} lessons',
+  lessonCount: { one: '{count} lesson', other: '{count} lessons' },
   playbookCount: '{count} playbooks',
   workbookCount: '{count} workbooks',
   minutes: '{minutes} min',
@@ -174,7 +174,10 @@ const en = {
   sheetPanel: 'Certificate',
   sheetLabel: 'Certificate: {title}',
   sheetIssuer: 'INTAFACED Academy',
-  sheetBody: 'Issued to this account after all {count} required lessons were recorded.',
+  sheetBody: {
+    one: 'Issued to this account after the {count} required lesson was recorded.',
+    other: 'Issued to this account after all {count} required lessons were recorded.',
+  },
   sheetIssued: 'Issued {date}',
   sheetReference: 'Grant reference',
   sheetPrivate: 'Private record',
@@ -205,7 +208,10 @@ const en = {
   programmeCertTitle: 'Programme certificate',
   programmeCertEarned: 'Programme certificate earned on {date}.',
   programmeCertRevoked: 'Academy revoked this programme certificate.',
-  programmeCertPending: 'Finish all {count} courses to earn the programme certificate.',
+  programmeCertPending: {
+    one: 'Finish the {count} course to earn the programme certificate.',
+    other: 'Finish all {count} courses to earn the programme certificate.',
+  },
   programmeCertLink: 'See the programme certificate',
   programmeCertCheck: 'Check this certificate',
   programmesStartedNone:
@@ -292,7 +298,7 @@ const en = {
   hubNews: 'News',
   hubNewsAction: 'The Academy news block',
   publicCourses: 'Courses',
-  courseItems: '{count} items · {minutes} min',
+  courseItems: { one: '{count} item · {minutes} min', other: '{count} items · {minutes} min' },
   courseSummary: 'About this course',
   courseNoSummary: 'No summary is written for this course.',
   courseOutcomes: 'What you will learn',
@@ -502,7 +508,7 @@ const en = {
   outlineEmpty: 'The outline is empty.',
   linkedOpenPublic: 'Open the course page to enrol',
   publicAuthoredCourses: 'Courses from the Academy team',
-  authoredItems: '{count} items',
+  authoredItems: { one: '{count} item', other: '{count} items' },
   closedPaymentsOff: 'Course payments are switched off, so this paid track is closed for enrolment.',
   enrolTracks: 'Track',
   trackAudit: 'Free track',
@@ -682,7 +688,7 @@ const en = {
   kindLesson: 'Lesson',
 } as const;
 
-const es: Record<keyof typeof en, string> = {
+const es = {
   pathFoundations: 'Fundamentos',
   pathMarkets: 'Mercados',
   pathBuilder: 'Creación',
@@ -692,7 +698,7 @@ const es: Record<keyof typeof en, string> = {
     'Elige una ruta para ver sus lecciones en orden. Cada barra cuenta las lecciones que Academy ha registrado como completadas en tu cuenta.',
   trackingSource: 'El progreso se lee de las finalizaciones de lecciones que Academy registra en tu cuenta.',
   completedOfTotal: '{recorded} de {total} lecciones completadas',
-  lessonCount: '{count} lecciones',
+  lessonCount: { one: '{count} lección', other: '{count} lecciones' },
   playbookCount: '{count} guías',
   workbookCount: '{count} cuadernos',
   minutes: '{minutes} min',
@@ -858,7 +864,10 @@ const es: Record<keyof typeof en, string> = {
   sheetPanel: 'Certificado',
   sheetLabel: 'Certificado: {title}',
   sheetIssuer: 'INTAFACED Academy',
-  sheetBody: 'Emitido a esta cuenta tras registrar las {count} lecciones obligatorias.',
+  sheetBody: {
+    one: 'Emitido a esta cuenta tras registrar la {count} lección obligatoria.',
+    other: 'Emitido a esta cuenta tras registrar las {count} lecciones obligatorias.',
+  },
   sheetIssued: 'Emitido el {date}',
   sheetReference: 'Referencia de concesión',
   sheetPrivate: 'Registro privado',
@@ -890,7 +899,10 @@ const es: Record<keyof typeof en, string> = {
   programmeCertTitle: 'Certificado del programa',
   programmeCertEarned: 'Certificado del programa obtenido el {date}.',
   programmeCertRevoked: 'Academy revocó este certificado de programa.',
-  programmeCertPending: 'Termina los {count} cursos para obtener el certificado del programa.',
+  programmeCertPending: {
+    one: 'Termina el {count} curso para obtener el certificado del programa.',
+    other: 'Termina los {count} cursos para obtener el certificado del programa.',
+  },
   programmeCertLink: 'Ver el certificado del programa',
   programmeCertCheck: 'Comprobar este certificado',
   programmesStartedNone:
@@ -983,7 +995,7 @@ const es: Record<keyof typeof en, string> = {
   hubNews: 'Noticias',
   hubNewsAction: 'El bloque de noticias de la Academia',
   publicCourses: 'Cursos',
-  courseItems: '{count} elementos · {minutes} min',
+  courseItems: { one: '{count} elemento · {minutes} min', other: '{count} elementos · {minutes} min' },
   courseSummary: 'Sobre este curso',
   courseNoSummary: 'No hay un resumen escrito para este curso.',
   courseOutcomes: 'Lo que aprenderás',
@@ -1195,7 +1207,7 @@ const es: Record<keyof typeof en, string> = {
   outlineEmpty: 'El temario está vacío.',
   linkedOpenPublic: 'Abre la página del curso para inscribirte',
   publicAuthoredCourses: 'Cursos del equipo de la Academia',
-  authoredItems: '{count} elementos',
+  authoredItems: { one: '{count} elemento', other: '{count} elementos' },
   closedPaymentsOff: 'Los pagos de cursos están desactivados, así que esta modalidad de pago está cerrada a la inscripción.',
   enrolTracks: 'Modalidad',
   trackAudit: 'Modalidad gratuita',
@@ -1377,9 +1389,9 @@ const es: Record<keyof typeof en, string> = {
   kindPlaybook: 'Guía',
   kindWorkbook: 'Cuaderno',
   kindLesson: 'Lección',
-};
+} satisfies Record<keyof typeof en, CopyMessage>;
 
-const fr: Record<keyof typeof en, string> = {
+const fr = {
   pathFoundations: 'Fondamentaux',
   pathMarkets: 'Marchés',
   pathBuilder: 'Création',
@@ -1389,7 +1401,7 @@ const fr: Record<keyof typeof en, string> = {
     'Choisissez un parcours pour voir ses leçons dans l’ordre. Chaque barre compte les leçons qu’Academy a enregistrées comme terminées sur votre compte.',
   trackingSource: 'La progression est lue à partir des leçons terminées qu’Academy enregistre sur votre compte.',
   completedOfTotal: '{recorded} leçons terminées sur {total}',
-  lessonCount: '{count} leçons',
+  lessonCount: { one: '{count} leçon', other: '{count} leçons' },
   playbookCount: '{count} guides',
   workbookCount: '{count} cahiers',
   minutes: '{minutes} min',
@@ -1555,7 +1567,10 @@ const fr: Record<keyof typeof en, string> = {
   sheetPanel: 'Certificat',
   sheetLabel: 'Certificat : {title}',
   sheetIssuer: 'INTAFACED Academy',
-  sheetBody: 'Délivré à ce compte après l’enregistrement des {count} leçons obligatoires.',
+  sheetBody: {
+    one: 'Délivré à ce compte après l’enregistrement de la {count} leçon obligatoire.',
+    other: 'Délivré à ce compte après l’enregistrement des {count} leçons obligatoires.',
+  },
   sheetIssued: 'Délivré le {date}',
   sheetReference: 'Référence d’attribution',
   sheetPrivate: 'Enregistrement privé',
@@ -1587,7 +1602,10 @@ const fr: Record<keyof typeof en, string> = {
   programmeCertTitle: 'Certificat du programme',
   programmeCertEarned: 'Certificat du programme obtenu le {date}.',
   programmeCertRevoked: 'Academy a révoqué ce certificat de programme.',
-  programmeCertPending: 'Terminez les {count} cours pour obtenir le certificat du programme.',
+  programmeCertPending: {
+    one: 'Terminez le {count} cours pour obtenir le certificat du programme.',
+    other: 'Terminez les {count} cours pour obtenir le certificat du programme.',
+  },
   programmeCertLink: 'Voir le certificat du programme',
   programmeCertCheck: 'Vérifier ce certificat',
   programmesStartedNone:
@@ -1678,7 +1696,7 @@ const fr: Record<keyof typeof en, string> = {
   hubNews: 'Actualités',
   hubNewsAction: 'Le bloc d’actualités de l’Académie',
   publicCourses: 'Cours',
-  courseItems: '{count} éléments · {minutes} min',
+  courseItems: { one: '{count} élément · {minutes} min', other: '{count} éléments · {minutes} min' },
   courseSummary: 'À propos de ce cours',
   courseNoSummary: 'Aucun résumé n’est rédigé pour ce cours.',
   courseOutcomes: 'Ce que vous apprendrez',
@@ -1891,7 +1909,7 @@ const fr: Record<keyof typeof en, string> = {
   outlineEmpty: 'Le programme est vide.',
   linkedOpenPublic: 'Ouvrez la page du cours pour vous inscrire',
   publicAuthoredCourses: 'Cours de l’équipe de l’Académie',
-  authoredItems: '{count} éléments',
+  authoredItems: { one: '{count} élément', other: '{count} éléments' },
   closedPaymentsOff: 'Les paiements de cours sont désactivés, ce parcours payant est donc fermé aux inscriptions.',
   enrolTracks: 'Formule',
   trackAudit: 'Formule gratuite',
@@ -2078,6 +2096,6 @@ const fr: Record<keyof typeof en, string> = {
   kindPlaybook: 'Guide',
   kindWorkbook: 'Cahier',
   kindLesson: 'Leçon',
-};
+} satisfies Record<keyof typeof en, CopyMessage>;
 
 export const academyLmsCopy = defineCopy('more.academyLms', en, { es, fr });

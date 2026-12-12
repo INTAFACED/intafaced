@@ -79,13 +79,6 @@ type Track = {
 type RouteOutcome = { routes: ProtocolRouteOptions | null; problem: string | null; quote: Quote | null };
 type PathOutcome = { problem: string | null; pathQuote: { path: ProtocolPathOutput; readAt: number } | null };
 const NOTHING_TO_READ = { ok: true, data: null } as const;
-interface Receipt {
-  status?: string;
-  blockNumber?: string;
-  gasUsed?: string;
-  effectiveGasPrice?: string;
-  logs?: Array<{ address: string; topics: string[]; data: string }>;
-}
 
 export function SwapForm() {
   const { language } = usePreferences();
@@ -785,11 +778,10 @@ export function SwapForm() {
       void (async () => {
         const current = trackRef.current;
         if (stopped() || !current?.hash) return;
-        const receipt = (await wallet.read('eth_getTransactionReceipt', [current.hash])) as Receipt | null;
-        if (stopped() || !receipt?.blockNumber) return;
-        const feeWei =
-          receipt.gasUsed && receipt.effectiveGasPrice ? BigInt(receipt.gasUsed) * BigInt(receipt.effectiveGasPrice) : undefined;
-        if (receipt.status === '0x0') {
+        const receipt = await wallet.receipt(current.hash);
+        if (stopped() || !receipt || receipt.blockNumber === null) return;
+        const feeWei = receipt.fee ?? undefined;
+        if (receipt.status === 'reverted') {
           const reason = current.v2
             ? await whyFailedV2(current.v2)
             : await whyFailed(current.pool, current.tokenIn.address, current.amountIn, current.minOut);
@@ -799,13 +791,13 @@ export function SwapForm() {
           return;
         }
         const head = (await wallet.read('eth_blockNumber', [])) as string | null;
-        const deep = head ? BigInt(head) - BigInt(receipt.blockNumber) >= BigInt(confirmations) : false;
+        const deep = head ? BigInt(head) - receipt.blockNumber >= BigInt(confirmations) : false;
         if (stopped()) return;
-        const charged = current.feeIn ? chargedIn(receipt.logs ?? [], current.feeIn.relay, owner) : null;
+        const charged = current.feeIn ? chargedIn(receipt.logs, current.feeIn.relay, owner) : null;
         setTrack({
           ...current,
           state: deep ? 'filled' : 'confirming',
-          received: receivedIn(receipt.logs ?? [], current.tokenOut.address, owner),
+          received: receivedIn(receipt.logs, current.tokenOut.address, owner),
           feeWei,
           ...(current.feeIn && charged !== null ? { feeIn: { ...current.feeIn, charged } } : {}),
         });

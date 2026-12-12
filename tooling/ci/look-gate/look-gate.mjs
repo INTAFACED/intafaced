@@ -465,7 +465,7 @@ export function drawnBelow() {
   return false;
 }
 
-export const GENERATED_ID = String.raw`[:«»]|^(?:base-ui|radix)-|^_r_\w*_$`;
+export const GENERATED_ID = policy.GENERATED_ID;
 
 export function focusState(generatedId) {
   const el = document.activeElement;

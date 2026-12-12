@@ -1,4 +1,4 @@
-import { defineCopy } from '../../shared/i18n';
+import { defineCopy, type CopyMessage } from '../../shared/i18n';
 
 const en = {
   title: 'Money into this space',
@@ -44,7 +44,10 @@ const en = {
   format: 'Format',
   download: 'Download space statement',
   preparing: 'Preparing the statement…',
-  done: '{name} downloaded: {count} lines. Fingerprint {fingerprint}; support can check it.',
+  done: {
+    one: '{name} downloaded: {count} line. Fingerprint {fingerprint}; support can check it.',
+    other: '{name} downloaded: {count} lines. Fingerprint {fingerprint}; support can check it.',
+  },
   monthNeeded: 'Pick a month.',
   monthAhead: 'Pick this month or an earlier one.',
   tooLarge: 'That month has too many lines for one statement.',
@@ -96,13 +99,16 @@ const es = {
   format: 'Formato',
   download: 'Descargar extracto del espacio',
   preparing: 'Preparando el extracto…',
-  done: '{name} descargado: {count} movimientos. Huella {fingerprint}; el soporte puede comprobarla.',
+  done: {
+    one: '{name} descargado: {count} movimiento. Huella {fingerprint}; el soporte puede comprobarla.',
+    other: '{name} descargado: {count} movimientos. Huella {fingerprint}; el soporte puede comprobarla.',
+  },
   monthNeeded: 'Elige un mes.',
   monthAhead: 'Elige este mes o uno anterior.',
   tooLarge: 'Ese mes tiene demasiados movimientos para un solo extracto.',
   unavailable: 'Los extractos están desactivados, así que no se generó nada.',
   unreadable: 'El extracto llegó dañado. No se guardó nada. Inténtalo de nuevo.',
-} satisfies Record<keyof typeof en, string>;
+} satisfies Record<keyof typeof en, CopyMessage>;
 
 const fr = {
   title: 'Argent vers cet espace',
@@ -148,12 +154,15 @@ const fr = {
   format: 'Format',
   download: 'Télécharger le relevé de l’espace',
   preparing: 'Préparation du relevé…',
-  done: '{name} téléchargé : {count} lignes. Empreinte {fingerprint} ; le support peut la vérifier.',
+  done: {
+    one: '{name} téléchargé : {count} ligne. Empreinte {fingerprint} ; le support peut la vérifier.',
+    other: '{name} téléchargé : {count} lignes. Empreinte {fingerprint} ; le support peut la vérifier.',
+  },
   monthNeeded: 'Choisis un mois.',
   monthAhead: 'Choisis ce mois-ci ou un mois antérieur.',
   tooLarge: 'Ce mois a trop de lignes pour un seul relevé.',
   unavailable: 'Les relevés sont désactivés, donc rien n’a été créé.',
   unreadable: 'Le relevé est arrivé endommagé. Rien n’a été enregistré. Réessaie.',
-} satisfies Record<keyof typeof en, string>;
+} satisfies Record<keyof typeof en, CopyMessage>;
 
 export const spaceInflowCopy = defineCopy('customer.money.spaceInflow', en, { es, fr });

@@ -105,7 +105,9 @@ function KeysView({
               return (
                 <>
                   <p className="lt-hint" role="status">
-                    {mine.length >= 200 ? t('newestKeys', { n: rows.length }) : t('keysCount', { shown: rows.length, total: mine.length })}
+                    {mine.length >= 200
+                      ? t(rows.length === 1 ? 'newestKeysOne' : 'newestKeys', { count: rows.length })
+                      : t('keysCount', { shown: rows.length, total: mine.length })}
                   </p>
                   {rows.length === 0 ? (
                     <Empty

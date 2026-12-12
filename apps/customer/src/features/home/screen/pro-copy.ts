@@ -7,7 +7,7 @@ const messages = {
 
   'Home summary': 'Summary',
   'Open orders': 'Open orders',
-  'Open orders count': '{count} open orders',
+  'Open orders count': { one: '{count} open order', other: '{count} open orders' },
   'Quick actions': 'Quick actions',
 
   'Your assets': 'Your assets',

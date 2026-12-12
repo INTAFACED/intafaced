@@ -5,7 +5,6 @@ import { Page, EmptyState } from '../../shared/ui';
 import { AuthForm } from './AuthForm';
 import { ConfirmEmail } from './ConfirmEmail';
 import { FreezeConfirm } from './FreezeConfirm';
-import { AppealSignedOut } from './AppealSignedOut';
 import { Invitation } from './Invitation';
 import { DevelopersRoutes } from '../developers';
 import { PublicHelp as Help } from './PublicHelp';
@@ -112,8 +111,6 @@ export function PublicRoutes({
           <ConfirmEmail />
         ) : path === '/freeze/confirm' ? (
           <FreezeConfirm />
-        ) : path === '/appeal' ? (
-          <AppealSignedOut />
         ) : auth ? (
           <AuthForm register={false} />
         ) : path === '/invite' ? (

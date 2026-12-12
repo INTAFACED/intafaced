@@ -152,6 +152,17 @@ test('a finding keeps its identity when its value moves, so only a kind a route 
   ]);
 });
 
+// Catches: the look gate blocking a PR on an old axe finding whose node only got a new React id (#15309); the key
+// is a string and only this case feeds newFindings a selector with a generated id.
+test('an axe finding keeps its identity when only the generated id of its node changes (#15309)', () => {
+  const row = (axe) => [{ target: '/money', viewport: 'phone', customer: true, findings: { axe } }];
+  assert.deepEqual(newFindings(row(['target-size ×1: #base-ui-_r_8a_']), row(['target-size ×1: #base-ui-_r_7p_'])), []);
+  assert.deepEqual(newFindings(row(['target-size ×1: #\\:r1\\: > span']), row(['target-size ×1: #\\:rq\\: > span'])), []);
+  assert.deepEqual(newFindings(row(['target-size ×1: #pay']), row(['target-size ×1: #send'])), [
+    { target: '/money', viewport: 'phone', kind: 'axe', items: ['target-size ×1: #send'] },
+  ]);
+});
+
 test('the report names every Customer page still off the kit', () => {
   const rows = [
     { target: '/money', viewport: 'phone', customer: true, findings: { 'kit-wrapper': ['x'] } },
