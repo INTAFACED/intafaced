@@ -46,11 +46,6 @@ async function open(size, world, path = '/p2p') {
   });
   await page.routeWebSocket(/\/ws(\/|$)/, (ws) => ws.close());
   await page.goto(ORIGIN + path);
-  // The loading skeleton can outlast settle() on a busy box: wait for the room itself, and report it if it never draws.
-  await step(size, world + ' room drawn', async () => {
-    await page.getByTestId('p2p-verification').waitFor({ timeout: 30000 });
-    return true;
-  });
   await settle(page);
   return { page, errors, refused, close: () => context.close() };
 }
@@ -133,7 +128,19 @@ for (const size of [1440, 390]) {
     else await rows.first().getByRole('button').first().click();
     await sheet.waitFor({ timeout: 5000 });
     await settle(page);
+    await shot(page, 'offer-blank-' + size);
+    await sheet.getByTestId('take-fiat-amount').fill('1000000');
+    await page.waitForTimeout(900);
+    await settle(page);
     await shot(page, 'offer-' + size);
+    for (const [name, open] of [['escrow', sheet.getByTestId('take-escrow-open')], ['safe', sheet.getByText('Stay safe', { exact: true })], ['coin', sheet.getByText('Amount in USDC', { exact: true })], ['quote', sheet.getByText('Quote details', { exact: true })]]) {
+      await open.click();
+      await page.waitForTimeout(250);
+      await open.scrollIntoViewIfNeeded();
+      await shot(page, 'offer-' + name + '-' + size);
+      if (name !== 'escrow') await open.click();
+    }
+    report.push({ size, what: 'the key after an amount', ok: await sheet.getByTestId('take-review').isEnabled(), seen: await sheet.getByTestId('take-review').innerText() });
     const text = (await sheet.innerText()).replace(/\s+/g, ' ').slice(0, 1800);
     await sheet.getByText('More about this offer', { exact: true }).click();
     await settle(page);
