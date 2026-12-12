@@ -146,6 +146,10 @@ describe('the key list on the app system (#15109)', () => {
       'Limits',
       'API version',
     ]);
+    expect(scope.querySelector('[data-testid="api-keys__limits"]')?.textContent, 'no tier set: no figure').toContain(
+      'No limits are set yet',
+    );
+    expect(scope.querySelector('[data-testid="api-keys__limits"] .app-row__value')).toBeNull();
     const table = scope.querySelector('table[data-testid="api-keys__table"]')!;
     expect(table.classList.contains('app-table')).toBe(true);
     expect([...table.querySelectorAll('thead th')].map((th) => th.textContent)).toEqual([
@@ -188,25 +192,9 @@ describe('the key list on the app system (#15109)', () => {
     expect(dialog.textContent).not.toContain('TEST');
   });
 
-  // Catches: the empty list losing "You have no API keys." or its one Create a key (J-developer-03 #1, J-identity-06-apps read both), or a second Create a key link the journey's click by name would then find twice.
-  it('with no keys: the one empty line and the one lime Create a key', async () => {
-    world.queries['developerKeys.list'] = [list([])];
-    await render(<ApiKeys />);
-    await settleUntil(shows('You have no API keys.'));
-    expect(host.querySelector('[data-system="app"]'), 'the page is drawn in the app scope').not.toBeNull();
-    const scope = host.querySelector('[data-system="app"]')!;
-    expect(scope.querySelector('[data-testid="api-keys__table"]')).toBeNull();
-    expect(scope.textContent).toContain('0 of 3 keys in use.');
-    const create = [...scope.querySelectorAll('a[href="/uc/safe/api-keys/new"]')];
-    expect(create.map((a) => [a.textContent, a.className])).toEqual([['Create a key', 'app-key app-key--lime']]);
-  });
-});
-
-describe('the drawn API keys screen (#15489)', () => {
-  // Catches: the Limits panel missing or showing a figure the server did not send, Connected apps drawn on the page when
-  // there is none (the drawing draws it only with an app), the sandbox rows drifting from the drawing, or the title not
-  // reaching the phone bar (which then has no Back and no title).
-  it('shows the owner-set calls a minute in Limits, the sandbox rows, and Connected apps one tap away', async () => {
+  // Catches: the empty list losing "You have no API keys." or its one Create a key (J-developer-03 #1, J-identity-06-apps read both), or a second Create a key link the journey's click by name would then find twice;
+  // and the drawn screen's Limits showing a figure the server did not send, Connected apps drawn on the page when there is none, or the sandbox rows drifting from the drawing.
+  it('with no keys: the one empty line, the one lime Create a key, Limits, the sandbox rows and Connected apps one tap away', async () => {
     world.queries['developerKeys.list'] = [list([])];
     world.queries.apiRateTiers = [
       {
@@ -225,8 +213,13 @@ describe('the drawn API keys screen (#15489)', () => {
       { ok: true, data: { sandboxes: [], cap: { limit: 3, held: 0 }, baseUrl: 'https://sandbox.example.test/v1' } },
     ];
     await render(<ApiKeys />);
-    await settleUntil(shows('Calls a minute'));
+    await settleUntil(shows('You have no API keys.'));
+    expect(host.querySelector('[data-system="app"]'), 'the page is drawn in the app scope').not.toBeNull();
     const scope = host.querySelector('[data-system="app"]')!;
+    expect(scope.querySelector('[data-testid="api-keys__table"]')).toBeNull();
+    expect(scope.textContent).toContain('0 of 3 keys in use.');
+    const create = [...scope.querySelectorAll('a[href="/uc/safe/api-keys/new"]')];
+    expect(create.map((a) => [a.textContent, a.className])).toEqual([['Create a key', 'app-key app-key--lime']]);
     const heads = [...scope.querySelectorAll('section.app-panel h2')].map((h) => h.textContent);
     expect(heads).toEqual([
       'Keys on this account',
@@ -250,14 +243,6 @@ describe('the drawn API keys screen (#15489)', () => {
     const dialog = scope.querySelector('[role="dialog"]')!;
     expect(dialog.querySelector('h2')?.textContent).toBe('Connected apps');
     expect(dialog.textContent).toContain('No connected apps.');
-  });
-
-  it('says no limit is set when the owner has set no tier, and never shows a figure', async () => {
-    world.queries['developerKeys.list'] = [list([live])];
-    await render(<ApiKeys />);
-    await settleUntil(shows('No limits are set yet'));
-    const limits = host.querySelector('[data-testid="api-keys__limits"]')!;
-    expect(limits.querySelector('.app-row__value')).toBeNull();
   });
 });
 
