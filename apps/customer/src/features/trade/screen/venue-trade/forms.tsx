@@ -40,11 +40,13 @@ function useEntry({ trade, label, unit, note, t }: { trade: Trade; label: string
     const next = typedDecimal(raw, trade.places);
     if (next !== null) trade.type(next);
   };
-  const warn = trade.short
-    ? t('Not enough', { asset: trade.from, value: shownAmount(trade.free, trade.from) })
-    : trade.tooSmall
-      ? t('Too small', { min: inUnit(trade.min ?? '0', trade.pair?.quote ?? PAY) })
-      : null;
+  const nothing = trade.empty && !trade.partner;
+  const warn =
+    trade.short || nothing
+      ? t('Not enough', { asset: trade.from, value: shownAmount(trade.free, trade.from) })
+      : trade.tooSmall
+        ? t('Too small', { min: inUnit(trade.min ?? '0', trade.pair?.quote ?? PAY) })
+        : null;
   return {
     type,
     field: (
@@ -58,9 +60,9 @@ function useEntry({ trade, label, unit, note, t }: { trade: Trade; label: string
           onBlur={() => {
             if (trade.amount.endsWith('.')) trade.type(trade.amount.slice(0, -1));
           }}
-          invalid={warn !== null}
-          hint={warn ? <span data-testid={trade.short ? 'cvt-short' : 'cvt-too-small'}>{warn}</span> : undefined}
-          hintRole={warn ? 'alert' : undefined}
+          invalid={trade.short || trade.tooSmall}
+          hint={warn ? <span data-testid={trade.short || nothing ? 'cvt-short' : 'cvt-too-small'}>{warn}</span> : undefined}
+          hintRole={trade.short || trade.tooSmall ? 'alert' : undefined}
           note={warn ? undefined : note}
         />
       </div>
@@ -408,7 +410,7 @@ export function useConvertForm(trade: Trade, open: OpenStep, onDeposit: () => vo
               sub={t('From')}
               name={<CoinWords asset={from} />}
               end={
-                <span data-testid="cvt-available">
+                <span className="app-row__end" data-testid="cvt-available">
                   <span className="app-row__value app-num">{shownAmount(trade.free, from)}</span>{' '}
                   <span className="app-row__note app-t2">{partner ? t('In your bank account') : t('Available')}</span>
                 </span>

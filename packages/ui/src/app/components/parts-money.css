@@ -1065,6 +1065,13 @@ dialog.app-sheet:not([open]) {
 .app-tradesheet--dialog .app-door {
   justify-self: center;
 }
+/* the title takes focus when a step opens, so a reader hears it; nothing is pressed there, so no ring */
+.app-tradesheet--dialog .app-sheet__head > .app-head:focus-visible {
+  outline: none;
+}
+.app-tradesheet--dialog .app-panel__tools {
+  padding-inline: var(--app-pad);
+}
 .app-tradesheet--dialog .app-only-l:has(> .app-door) {
   text-align: center;
 }
@@ -1136,6 +1143,12 @@ dialog.app-sheet::backdrop {
 .app-tradeentry .app-field__in:focus-visible {
   outline: none;
   caret-color: var(--app-text-1);
+}
+.app-tradesheet--dialog .app-tradeentry .app-field__in {
+  block-size: var(--app-lh-entry);
+}
+.app-tradesheet--dialog .app-tradeentry .app-field__in::placeholder {
+  color: var(--app-text-1);
 }
 
 /* a list inside a row (Pay with): the system's choice field at the row's height */
@@ -1275,6 +1288,11 @@ dialog.app-sheet::backdrop {
 .app-sheet__head > .app-key--quiet:hover,
 .app-swapkey > .app-key:hover {
   background: var(--app-e2);
+  color: var(--app-text-1);
+}
+.app-swapkey > .app-key {
+  background: var(--app-e2);
+  box-shadow: var(--app-e2-depth);
   color: var(--app-text-1);
 }
 

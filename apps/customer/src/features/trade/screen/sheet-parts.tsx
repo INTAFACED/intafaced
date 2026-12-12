@@ -293,7 +293,7 @@ export function AmountEntry({
   pad?: boolean;
 }) {
   const hintId = useId();
-  const size = value.length > 10 ? 'title' : value.length > 6 ? 'hero' : undefined;
+  const size = value.length > 11 ? 'title' : value.length > 8 ? 'hero' : undefined;
   return (
     <div className="app-entry app-tradeentry">
       <div className="app-entry__amount app-num">
