@@ -15,7 +15,7 @@ const SETTLE_MS = 30000;
 const STILL_EVERY_MS = 300;
 const STILL_CHECKS = 3;
 const STILL_WITHIN_MS = 20000;
-const AFTER_STILL_MS = 10000;
+const OPEN_MS = 10000;
 const IDLE_MS = 10000;
 const STEP_MS = 500;
 const IDLE_COMMITS_MAX = 14;
@@ -51,11 +51,10 @@ for (const [path, shows] of Object.entries(ROOMS)) {
     page.on('request', (r) => asking.add(r));
     page.on('requestfinished', (r) => asking.delete(r));
     page.on('requestfailed', (r) => asking.delete(r));
-    const unanswered = new Set();
     await page.clock.install({ time: DEMO_NOW });
     await page.clock.pauseAt(DEMO_NOW + 1000);
     await page.setViewportSize({ width: 1440, height: 900 });
-    await prepareDemoPage(page, { signedIn: true, node: node.url, refusal: REFUSAL, onUnanswered: (call) => unanswered.add(call) });
+    await prepareDemoPage(page, { signedIn: true, node: node.url, refusal: REFUSAL });
     await page.goto(path);
     const ticks = () => page.evaluate(() => performance.now());
     const commits = () => page.evaluate(() => window.__idleCommits);
@@ -80,7 +79,7 @@ for (const [path, shows] of Object.entries(ROOMS)) {
         )
         .toBeGreaterThanOrEqual(STILL_CHECKS);
     };
-    await run(AFTER_STILL_MS);
+    await run(OPEN_MS);
     await still();
     await connectDemoWallet(page, { signedIn: true });
     await run(SETTLE_MS);
