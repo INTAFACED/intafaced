@@ -254,6 +254,7 @@ describe('route table', () => {
     expect(opensInPlace('/developers/idempotency')).toBe('/developers?at=idempotency');
     expect(opensInPlace('/developers/changelog')).toBe('/developers?at=changelog');
     expect(opensInPlace('/developers/changelog/upcoming')).toBe('/developers?at=upcoming');
+    expect(opensInPlace('/developers/errors/auth')).toBe('/developers?at=errors-auth');
     expect(opensInPlace('/uc/safe/staff-access')).toBe('/uc/safe?at=staff-access');
     expect(opensInPlace('/ops')).toBeUndefined();
     expect(opensInPlace('/view')).toBeUndefined();
