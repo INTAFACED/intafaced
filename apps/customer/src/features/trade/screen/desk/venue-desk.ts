@@ -285,9 +285,9 @@ export function depositTransfer(route: DepositRoute, amount: string, places: num
   return { to: route.token, data: transferCalldata(route.address, units), units };
 }
 
-export type WithdrawStep = { step: 'refuse'; why: 'amount' } | { step: 'step_up' } | { step: 'sign'; stepUpApprovalId: string | null };
+export type WithdrawStep = { step: 'refuse'; why: 'amount' } | { step: 'step_up' } | { step: 'sign'; stepUpApprovalId: string };
 
-export function withdrawStep(amount: string, approval: { id: string | null } | null, places: number): WithdrawStep {
+export function withdrawStep(amount: string, approval: { id: string } | null, places: number): WithdrawStep {
   if (toTokenUnits(amount, places) === null) return { step: 'refuse', why: 'amount' };
   if (approval === null) return { step: 'step_up' };
   return { step: 'sign', stepUpApprovalId: approval.id };
