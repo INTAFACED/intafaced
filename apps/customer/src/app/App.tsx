@@ -106,7 +106,7 @@ function NotOfferedNote({ path }: { path: string }) {
   );
 }
 
-const isAcademyPath = (path: string) => path === '/academy' || path.startsWith('/academy/') || path === '/learn';
+const isAcademyPath = (path: string) => path === '/academy' || path.startsWith('/academy/');
 const isQuantPreviewPath = (path: string) => path === '/quant/editor' || path === '/quant/tester' || path === '/quant/optimise';
 const isLaunchCataloguePath = (path: string) => {
   if (path === '/launch') return true;

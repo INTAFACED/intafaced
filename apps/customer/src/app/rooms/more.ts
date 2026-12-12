@@ -476,7 +476,15 @@ export const moreRooms = areaRooms('more', moreCopy, [
     hidden: true,
   },
   { path: '/academy', title: 'Academy', description: 'Rooms, learning and certifications', door: 'More', area: 'more', kit: true },
-  { path: '/learn', title: 'Learn', description: 'Courses and lessons from the Academy', door: 'More', area: 'more', kit: true },
+  {
+    path: '/learn',
+    title: 'Learn',
+    description: 'Courses and lessons from the Academy',
+    door: 'More',
+    area: 'more',
+    alias: '/help?at=learn',
+    inPlace: true,
+  },
   ...(
     [
       ['agents', 'Agents', 'Your agent fleet'],

@@ -10,81 +10,6 @@
     color: var(--lit-text-1);
   }
 
-  /* ---- the hero: its strip, its heading and line, over rays drawn from the kit's line colour ---- */
-  .learn-hero {
-    position: relative;
-    overflow: hidden;
-    display: flex;
-    flex-direction: column;
-    min-block-size: 46.875rem;
-    background: var(--lit-page);
-    border-radius: var(--lit-radius-panel);
-    isolation: isolate;
-  }
-  .learn-hero::before {
-    content: '';
-    position: absolute;
-    inset: 0;
-    z-index: -1;
-    background: repeating-conic-gradient(from -90deg at 50% 112%, var(--lit-line-strong) 0deg 0.3deg, transparent 0.3deg 5.5deg);
-    mask-image: repeating-radial-gradient(circle at 50% 112%, black 0 9rem, transparent 9rem 10.5rem);
-  }
-  .learn-hero-strip {
-    display: flex;
-    align-items: center;
-    block-size: 4rem;
-    margin: 0;
-    padding-inline: 1.5rem;
-    border-block-end: 1px solid var(--lit-line-strong);
-    font-size: var(--lit-type-pane-size);
-    line-height: var(--lit-type-pane-line);
-    letter-spacing: var(--lit-type-pane-tracking);
-    font-weight: 400;
-  }
-  .learn-hero-body {
-    position: relative;
-    flex: 1;
-    display: flex;
-    flex-direction: column;
-    justify-content: center;
-    box-sizing: border-box;
-    inline-size: 100%;
-    max-inline-size: 80rem;
-    margin-inline: auto;
-    margin-block-start: 3.125rem;
-    padding-inline: 1.5rem;
-  }
-  /* The redesign blurs the rays behind its words, fading out from their middle. */
-  .learn-hero-body::before {
-    content: '';
-    position: absolute;
-    inset-block-start: 50%;
-    inset-inline-start: 0;
-    z-index: -1;
-    inline-size: min(100%, 39rem);
-    block-size: 160%;
-    transform: translateY(-50%);
-    backdrop-filter: blur(3.75rem);
-    mask-image: radial-gradient(ellipse at center, black 30%, transparent 75%);
-  }
-  .learn-hero-title {
-    max-inline-size: 24.375rem;
-    margin: 0;
-    font-size: var(--lit-type-hero-size);
-    line-height: var(--lit-type-hero-line);
-    letter-spacing: var(--lit-type-hero-tracking);
-    font-weight: 500;
-  }
-  .learn-hero-lead {
-    max-inline-size: 24.375rem;
-    margin: 0;
-    margin-block-start: 1.5rem;
-    font-size: var(--lit-type-pane-size);
-    line-height: var(--lit-type-pane-line);
-    letter-spacing: var(--lit-type-pane-tracking);
-    font-weight: 500;
-  }
-
   /* ---- a section: its centred heading, three cards, the "more to learn" list and its link ---- */
   .learn-section {
     box-sizing: border-box;
@@ -272,34 +197,9 @@
     outline-offset: 2px;
   }
 
-  @media (min-width: 26.625rem) {
-    .learn-hero {
-      min-block-size: 35.9375rem;
-    }
-  }
   @media (min-width: 48rem) {
-    .learn-hero {
-      min-block-size: 39.0625rem;
-    }
-    .learn-hero-strip,
-    .learn-hero-body,
     .learn-section {
       padding-inline: 2rem;
-    }
-    .learn-hero-strip {
-      font-size: var(--lit-type-hero-size);
-      line-height: var(--lit-type-hero-line);
-      letter-spacing: var(--lit-type-hero-tracking);
-    }
-    .learn-hero-title {
-      font-size: var(--lit-type-hero-size);
-      line-height: var(--lit-type-hero-line);
-      letter-spacing: var(--lit-type-hero-tracking);
-    }
-    .learn-hero-lead {
-      font-size: var(--lit-type-pane-size);
-      line-height: var(--lit-type-pane-line);
-      letter-spacing: var(--lit-type-pane-tracking);
     }
     .learn-head {
       margin-block: 7rem 4rem;
@@ -328,20 +228,11 @@
     }
   }
   @media (min-width: 64rem) {
-    .learn-hero {
-      min-block-size: 43.75rem;
-    }
-    .learn-hero-strip,
-    .learn-hero-body,
     .learn-section {
       padding-inline: 2.25rem;
     }
   }
   @media (min-width: 80rem) {
-    .learn-hero {
-      min-block-size: 34.375rem;
-    }
-    .learn-hero-body,
     .learn-section {
       padding-inline: 2.3125rem;
     }
