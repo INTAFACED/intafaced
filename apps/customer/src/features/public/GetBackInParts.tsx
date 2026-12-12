@@ -11,11 +11,11 @@ import { RefusalReference } from '../../shared/refusal-reference';
 
 type Refusal = Extract<ApiResult<unknown>, { ok: false }>;
 
-export type GetBackInPart = 'locked-out' | 'recovery-link';
+export type GetBackInPart = 'locked-out' | 'recovery-link' | 'appeal';
 
 export function getBackInPart(search: string): GetBackInPart | undefined {
   const at = new URLSearchParams(search).get('at');
-  return at === 'locked-out' || at === 'recovery-link' ? at : undefined;
+  return at === 'locked-out' || at === 'recovery-link' || at === 'appeal' ? at : undefined;
 }
 
 export function LockedOutCard({ headingRef }: { headingRef?: Ref<HTMLHeadingElement> }) {
