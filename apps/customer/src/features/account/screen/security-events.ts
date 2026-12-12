@@ -79,4 +79,4 @@ function limitLines(agents: readonly FleetAgent[], t: T): LogLine[] {
 }
 
 export const logLines = (events: readonly SecurityLogEvent[], agents: readonly FleetAgent[], t: T): LogLine[] =>
-  [...events.map((event) => lineOf(event, t)), ...limitLines(agents, t)].sort((a, b) => Date.parse(b.at) - Date.parse(a.at));
+  [...events.map((event) => lineOf(event, t)), ...limitLines(agents, t)].sort((a, b) => Date.parse(b.at) - Date.parse(a.at) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
