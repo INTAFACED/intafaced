@@ -1,4 +1,4 @@
-import { useId, useState } from 'react';
+import { useId, useState, type ReactNode } from 'react';
 import { Icon, Key, Sheet } from '@intafaced/ui/app';
 import { useCoinTicker } from './coin-prices';
 import { aboutFor } from './about';
@@ -83,12 +83,14 @@ export function CoinDetails({
   name,
   symbol,
   portfolio,
+  quotePicker = null,
   onClose,
 }: {
   asset: string;
   name: string;
   symbol: string | null;
   portfolio: Loadable<PortfolioSummary>;
+  quotePicker?: ReactNode;
   onClose: () => void;
 }) {
   const { t } = coinCopy.useCopy();
@@ -98,6 +100,7 @@ export function CoinDetails({
   return (
     <Sheet title={t('{name} details', { name })} onClose={onClose} test={false}>
       <div className="coin-details" data-testid="coin-details">
+        {quotePicker}
         {about && about.length > 1 ? (
           <div className="coin-words coin-words--sheet">
             {about.slice(1).map((text) => (

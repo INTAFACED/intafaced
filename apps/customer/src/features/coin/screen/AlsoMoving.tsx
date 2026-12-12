@@ -1,7 +1,44 @@
-import { useMemo } from 'react';
-import { Coin, Note, Row, Rows } from '@intafaced/ui/app';
-import { coinCopy } from './copy';
-import { computeMovers, dec, marketName, num, type Loadable, type MarketRow, type TickerRow } from './deps';
+import { createContext, useContext, useMemo, type ReactNode } from 'react';
+import { Coin, Note, Row, Rows, Sparkline, type Trend } from '@intafaced/ui/app';
+import { coinCopy, coinName } from './copy';
+import {
+  ChartSourceContext,
+  computeMovers,
+  dec,
+  marketName,
+  num,
+  useChartCandles,
+  useVenueChartMarkets,
+  type Loadable,
+  type MarketRow,
+  type TickerRow,
+} from './deps';
+
+const SparksOn = createContext(false);
+
+function VenueSparks({ children }: { children: ReactNode }) {
+  const read = useVenueChartMarkets();
+  if (read.status !== 'ready') return <>{children}</>;
+  return (
+    <ChartSourceContext.Provider value={read.data}>
+      <SparksOn.Provider value>{children}</SparksOn.Provider>
+    </ChartSourceContext.Provider>
+  );
+}
+
+function SparkScope({ venue, children }: { venue: boolean; children: ReactNode }) {
+  return venue ? <VenueSparks>{children}</VenueSparks> : <SparksOn.Provider value>{children}</SparksOn.Provider>;
+}
+
+function DayLine({ symbol, trend }: { symbol: string; trend: Trend }) {
+  const candles = useChartCandles(symbol, '1h', 24);
+  if (candles.status !== 'ready' || candles.data.length < 2) return null;
+  return <Sparkline points={candles.data.map((candle) => candle.c)} trend={trend} />;
+}
+
+function MoverLine({ symbol, trend }: { symbol: string; trend: Trend }) {
+  return useContext(SparksOn) ? <DayLine symbol={symbol} trend={trend} /> : null;
+}
 
 const SHOWN = 3;
 
@@ -10,13 +47,16 @@ export function AlsoMoving({
   markets,
   perpetuals,
   tickers,
+  venue,
 }: {
   asset: string;
   markets: readonly MarketRow[];
   perpetuals: ReadonlySet<string>;
   tickers: Loadable<Readonly<Record<string, TickerRow>>>;
+  venue: boolean;
 }) {
-  const { t } = coinCopy.useCopy();
+  const copy = coinCopy.useCopy();
+  const { t } = copy;
   const rows = useMemo(() => {
     if (tickers.status !== 'ready') return [];
     const others = markets.filter((m) => m.orderable && m.base !== asset);
@@ -41,26 +81,31 @@ export function AlsoMoving({
       {rows.length === 0 ? (
         <Note name={t(tickers.status === 'loading' ? 'Reading the markets' : 'Nothing else moved')} />
       ) : (
-        <Rows label={t('Also moving')}>
-          {rows.map((row) => {
-            const market = kinds.get(row.symbol);
-            const base = market?.base ?? row.symbol;
-            const pct = dec(row.changePct24h);
-            return (
-              <li key={row.symbol} data-row="mover">
-                <Row
-                  href={`/coin/${encodeURIComponent(base)}`}
-                  lead={<Coin asset={base} />}
-                  name={marketName(row.symbol)}
-                  sub={t(perpetuals.has(row.symbol) ? 'Perpetual' : 'Spot')}
-                  value={num.price(row.last)}
-                  note={num.percent(row.changePct24h)}
-                  noteTrend={pct === null || pct === 0n ? 'flat' : pct > 0n ? 'gain' : 'loss'}
-                />
-              </li>
-            );
-          })}
-        </Rows>
+        <SparkScope venue={venue}>
+          <Rows label={t('Also moving')}>
+            {rows.map((row) => {
+              const market = kinds.get(row.symbol);
+              const base = market?.base ?? row.symbol;
+              const pct = dec(row.changePct24h);
+              const trend: Trend = pct === null || pct === 0n ? 'flat' : pct > 0n ? 'gain' : 'loss';
+              const named = coinName(base, copy) ?? base;
+              return (
+                <li key={row.symbol} data-row="mover">
+                  <Row
+                    href={`/coin/${encodeURIComponent(base)}`}
+                    lead={<Coin asset={base} />}
+                    name={marketName(row.symbol)}
+                    sub={perpetuals.has(row.symbol) ? named : t('{name}, spot', { name: named })}
+                    trailing={<MoverLine symbol={row.symbol} trend={trend} />}
+                    value={num.price(row.last)}
+                    note={num.percent(row.changePct24h)}
+                    noteTrend={trend}
+                  />
+                </li>
+              );
+            })}
+          </Rows>
+        </SparkScope>
       )}
     </section>
   );

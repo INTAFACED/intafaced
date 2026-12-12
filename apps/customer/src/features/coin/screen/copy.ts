@@ -3,6 +3,8 @@ import { defineCopy } from '../../../shared/i18n';
 const messages = {
   '{name} price': '{name} price',
   'Last trade price': 'Last trade price',
+  'Mark price': 'Mark price',
+  'Closing price': 'Closing price',
   'Price in {quote}': 'Price in {quote}',
   'Chart range': 'Chart range',
   'Since {time}': 'Since {time}',
@@ -50,8 +52,6 @@ const messages = {
   'All markets': 'All markets',
   'Reading the markets': 'Reading the markets…',
   'Nothing else moved': 'No other coin moved in the past 24 hours.',
-  Spot: 'Spot',
-  Perpetual: 'Perpetual',
   'Your balance': 'Your balance',
   'Your balance rule': 'What you hold now, with its value at the last price.',
   'Market cap': 'Market cap',
@@ -84,9 +84,31 @@ const messages = {
   Ethereum: 'Ethereum',
   Tether: 'Tether',
   'USD Coin': 'USD Coin',
+  Solana: 'Solana',
+  XRP: 'XRP',
+  Dogecoin: 'Dogecoin',
+  Hyperliquid: 'Hyperliquid',
+  Avalanche: 'Avalanche',
+  Chainlink: 'Chainlink',
+  Sui: 'Sui',
+  Arbitrum: 'Arbitrum',
+  Purr: 'Purr',
+  '{name}, spot': '{name}, spot',
 } as const;
 
 const es = {
+  Solana: 'Solana',
+  XRP: 'XRP',
+  Dogecoin: 'Dogecoin',
+  Hyperliquid: 'Hyperliquid',
+  Avalanche: 'Avalanche',
+  Chainlink: 'Chainlink',
+  Sui: 'Sui',
+  Arbitrum: 'Arbitrum',
+  Purr: 'Purr',
+  '{name}, spot': '{name}, al contado',
+  'Mark price': 'Precio de marca',
+  'Closing price': 'Precio de cierre',
   'The past 24 hours': 'Las últimas 24 horas',
   'past 24 h': 'últimas 24 h',
   'past week': 'última semana',
@@ -116,8 +138,6 @@ const es = {
   'All markets': 'Todos los mercados',
   'Reading the markets': 'Leyendo los mercados…',
   'Nothing else moved': 'Ninguna otra moneda se movió en las últimas 24 horas.',
-  Spot: 'Al contado',
-  Perpetual: 'Perpetuo',
   'No description of {name}': 'INTAFACED no publica ninguna descripción de {name}.',
   'Loading the chart': 'Cargando el gráfico…',
   'No market title': 'No hay mercado de {asset} en este exchange',
@@ -128,6 +148,18 @@ const es = {
   'Couldn’t load your trades': 'No se pudieron cargar tus operaciones.',
 } as const;
 const fr = {
+  Solana: 'Solana',
+  XRP: 'XRP',
+  Dogecoin: 'Dogecoin',
+  Hyperliquid: 'Hyperliquid',
+  Avalanche: 'Avalanche',
+  Chainlink: 'Chainlink',
+  Sui: 'Sui',
+  Arbitrum: 'Arbitrum',
+  Purr: 'Purr',
+  '{name}, spot': '{name}, au comptant',
+  'Mark price': 'Prix de marque',
+  'Closing price': 'Prix de clôture',
   'The past 24 hours': 'Les dernières 24 heures',
   'past 24 h': 'dernières 24 h',
   'past week': 'semaine passée',
@@ -157,8 +189,6 @@ const fr = {
   'All markets': 'Tous les marchés',
   'Reading the markets': 'Lecture des marchés…',
   'Nothing else moved': 'Aucune autre crypto n’a bougé ces dernières 24 heures.',
-  Spot: 'Au comptant',
-  Perpetual: 'Perpétuel',
   'No description of {name}': 'INTAFACED ne publie aucune description de {name}.',
   'Loading the chart': 'Chargement du graphique…',
   'No market title': 'Pas de marché pour {asset} sur cet exchange',
@@ -171,10 +201,21 @@ const fr = {
 
 export const coinCopy: ReturnType<typeof defineCopy<typeof messages>> = defineCopy('customer.coin', messages, { es, fr });
 
-const nameKey = { BTC: 'Bitcoin', ETH: 'Ethereum', USDT: 'Tether', USDC: 'USD Coin' } as const satisfies Record<
-  string,
-  keyof typeof messages
->;
+const nameKey = {
+  BTC: 'Bitcoin',
+  ETH: 'Ethereum',
+  USDT: 'Tether',
+  USDC: 'USD Coin',
+  SOL: 'Solana',
+  XRP: 'XRP',
+  DOGE: 'Dogecoin',
+  HYPE: 'Hyperliquid',
+  AVAX: 'Avalanche',
+  LINK: 'Chainlink',
+  SUI: 'Sui',
+  ARB: 'Arbitrum',
+  PURR: 'Purr',
+} as const satisfies Record<string, keyof typeof messages>;
 
 export function coinName(asset: string, copy: Pick<ReturnType<typeof coinCopy.useCopy>, 't'>): string | null {
   return asset in nameKey ? copy.t(nameKey[asset as keyof typeof nameKey]) : null;

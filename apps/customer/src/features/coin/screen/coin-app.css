@@ -212,3 +212,26 @@
 .coin-words--sheet p {
   padding-inline: 0;
 }
+
+/* About's heading is the way to the coin's details: it reads as the drawn heading, and a press opens the sheet */
+.coin-about .app-head .app-key {
+  display: inline;
+  block-size: auto;
+  min-block-size: 0;
+  padding: 0;
+  font: inherit;
+  color: inherit;
+  text-align: start;
+  background: transparent;
+}
+.coin-about .app-head .app-key:hover {
+  background: transparent;
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+
+/* your position's figures: a long result wraps under itself instead of running into the next column */
+.coin-yours .app-figs dd {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}

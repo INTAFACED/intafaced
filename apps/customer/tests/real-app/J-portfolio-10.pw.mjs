@@ -80,11 +80,14 @@ test(`${J} #1 opens /coin/BTC: price chart, range pills, stats, holding, about a
   expect(drawn.length, 'the stack has 5-minute BTC candles to draw').toBeGreaterThanOrEqual(2);
   await expect(page.getByTestId('coin-chart')).toBeVisible();
   await expect(page.getByTestId('chart-empty')).toHaveCount(0);
-  await expect(page.getByTestId('pair')).toHaveText('BTC/USDT, spot');
+  await expect(page.getByTestId('coin-bar__ticker')).toHaveText('BTC');
+  await expect(page.getByTestId('pair')).toHaveText('BTC/USDT');
   // The live price, as its picture names it (the digits roll, so the text holds every reel).
   await expect
     .poll(() => page.getByTestId('price').evaluate((node) => node.querySelector('[role="img"]')?.getAttribute('aria-label') ?? null))
-    .toMatch(/^[\d,]+\.\d{2} USDT$/);
+    .toMatch(/^\$[\d,]+\.\d{2}$/);
+  // The big number says which price it is: the last trade, not a buy or sell quote.
+  await expect(page.getByTestId('price-label')).toHaveText('Last trade price');
   await expect(page.getByTestId('chart-area').getByTestId('coin-chart')).toBeVisible();
   // The range pills: all six, in order, the default 1D the one pressed.
   const pills = page.getByTestId('coin-ranges').locator('button');

@@ -2,7 +2,6 @@ import { useMemo, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { ChipGroup, Coin, Figures, Skel } from '@intafaced/ui/app';
 import { useCoinTicker } from './coin-prices';
 import { CoinChart } from './CoinChart';
-import { QuotePicker } from './QuotePicker';
 import { coinCopy } from './copy';
 import { dayHighLow, fallbackSince, moveSince, startsLate, tickerMove, type Move } from './coin-math';
 import { dec, num, partialWindowStart, splitNumber, stepOf, str, usePreferences, type Candle, type Loadable, type TickerRow } from './deps';
@@ -101,6 +100,11 @@ export function CoinHead({ asset, name, market }: { asset: string; name: string 
       <Coin asset={asset} />
       <div className="coin-head__words">
         <h1 className="coin-said">{t('{name} price', { name: name ?? asset })}</h1>
+        {name ? (
+          <span className="coin-said" data-testid="coin-bar__ticker">
+            {asset}
+          </span>
+        ) : null}
         <span className="coin-head__name" data-testid="coin-name" aria-hidden="true">
           {name ?? asset}
         </span>
@@ -115,18 +119,16 @@ export function PriceCard({
   name,
   market,
   symbol,
-  quotes,
   quote,
-  onQuote,
+  perpetual,
   keys,
 }: {
   asset: string;
   name: string | null;
   market: ReactNode;
   symbol: string;
-  quotes: readonly string[];
   quote: string;
-  onQuote: (quote: string) => void;
+  perpetual: boolean;
   keys: ReactNode;
 }) {
   const { t } = coinCopy.useCopy();
@@ -180,6 +182,9 @@ export function PriceCard({
           <Skel rows={1} label={t('Last trade price')} />
         ) : ticker.status === 'ready' ? (
           <>
+            <span className="coin-said" data-testid="price-label">
+              {scrub ? t('Closing price') : perpetual ? t('Mark price') : t('Last trade price')}
+            </span>
             {scrub ? <Price value={scrub.c} unit={quote} testId="scrub-price" /> : <Price value={live} unit={quote} />}
             <Change move={move} suffix={suffix} />
           </>
@@ -197,12 +202,7 @@ export function PriceCard({
         />
       </div>
 
-      {keys || quotes.length > 1 ? (
-        <div className="coin-keys">
-          {keys}
-          <QuotePicker quotes={quotes} quote={quote} onQuote={onQuote} />
-        </div>
-      ) : null}
+      {keys ? <div className="coin-keys">{keys}</div> : null}
 
       <DayFigures ticker={tickerRow} day={day} quote={quote} />
 

@@ -193,9 +193,8 @@ function CoinPage({
               name={name}
               market={marketWords}
               symbol={market.symbol}
-              quotes={perpetual ? [] : priced}
               quote={perpetual ? market.quote : (quote ?? market.quote)}
-              onQuote={setChosen}
+              perpetual={perpetual}
               keys={keys}
             />
           </ChartScope>
@@ -220,7 +219,7 @@ function CoinPage({
       <div className="app-c4 app-stack app-stack--col coin-side">
         {account ? <YourPosition asset={asset} account={account} holding={holds} /> : null}
         <AboutSection asset={asset} name={name ?? asset} onDetails={() => setDetails(true)} />
-        <AlsoMoving asset={asset} markets={allMarkets} perpetuals={perpSet} tickers={catalogue.tickers} />
+        <AlsoMoving asset={asset} markets={allMarkets} perpetuals={perpSet} tickers={catalogue.tickers} venue={venue} />
       </div>
       {account ? (
         <div className="app-c8 coin-activity">
@@ -233,6 +232,7 @@ function CoinPage({
           name={name ?? asset}
           symbol={market?.symbol ?? null}
           portfolio={portfolio}
+          quotePicker={!perpetual && priced.length > 1 && quote ? <QuotePicker quotes={priced} quote={quote} onQuote={setChosen} /> : null}
           onClose={() => setDetails(false)}
         />
       ) : null}
