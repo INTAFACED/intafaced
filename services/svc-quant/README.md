@@ -26,6 +26,7 @@ Blank means refuse; none has a default: `QUANT_PAPER_FEE_BPS`, `QUANT_RELEASE_NO
 
 - A share token is hashed at rest and returned only on insert; revoked and unknown both answer `quant.share_not_found`. A lost token is replaced by revoking, then creating with the next `seq`; a key repeat returns the link without the token.
 - Live approval with `required: true` binds a sha256 of the version's rules and risk settings; a change voids it. Live control for a teammate stops the owner's paper runs only.
+- An open backtest or sandbox run is held by a session lock of the process executing it (`src/runs/holds.ts`); one nobody holds is ended as `interrupted`, which frees its idempotency key. A paper run stays open until stopped.
 - A protected library listing's `source` is null to anyone but its owner.
 
 ## Kill-switch

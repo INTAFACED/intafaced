@@ -40,6 +40,8 @@ export interface ClaimInput {
 export interface RunRepository {
   replay(userId: string | null, idempotencyKey: string): Promise<StoredRun | null>;
   begin(input: BeginRun): Promise<StoredRun>;
+  letGo(id: string): Promise<void>;
+  endLost(): Promise<number>;
   finish(input: FinishRun): Promise<StoredRun>;
   get(input: { readonly userId: string; readonly id: string }): Promise<StoredRun | null>;
   list(input: {
