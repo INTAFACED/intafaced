@@ -109,7 +109,7 @@ const failedAnswers = () => {
     procedure === 'kbPopular' ? { ok: false, reason: 'unreachable', message: 'TEST unreachable' } : answers(module, procedure, input);
 };
 
-// Catches: "Loading" beside a failed read, and no word of loading while the read waits (#13277).
+// Catches: "Loading" beside a failed read, and no word of loading while the read waits.
 // The drawn screen has no status line (`project-state decision PR #4839`: an old-screen test may change to the drawn screen
 // when what it protected is carried over). Both cases still hold here, as strong: the panel of answers says it is loading,
 // and the count the line gave is the head's "Published answers".
