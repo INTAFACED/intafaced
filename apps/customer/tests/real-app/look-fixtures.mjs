@@ -300,6 +300,19 @@ export const REST = {
   }),
 };
 
+/** TEST: the edge's plain reads, by their path after /api/edge/. */
+export const EDGE = {
+  'rate-limits/usage': () => ({
+    state: 'counted',
+    asOf: new Date(Date.now()).toISOString(),
+    since: new Date(Date.now() - 30 * 60_000).toISOString(),
+    used: 38,
+    remaining: 1146,
+    burst: 1200,
+    refillPerMinute: 1200,
+  }),
+};
+
 /**
  * The REST reads the TEST account's deployment refuses, each with its typed answer: the venue door is off here, so the
  * venue's market states refuse as off and the Markets list and /status read their own markets (J-cex-spot-14 #1 #2).
