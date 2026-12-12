@@ -4,6 +4,7 @@ import {
   BRIDGE_AMOUNT_INVALID,
   BRIDGE_BURN_MISMATCH,
   BRIDGE_KEY_CONFLICT,
+  BRIDGE_NOT_LEAVABLE,
   BRIDGE_PROVIDER_UNSET,
   BRIDGE_ROUTE_UNKNOWN,
   BRIDGE_ROUTES_UNSET,
@@ -13,6 +14,7 @@ import {
 import {
   PROTOCOL_BRIDGE_ROUTES_LIST,
   PROTOCOL_BRIDGE_TRANSFERS_BURN_SUBMITTED,
+  PROTOCOL_BRIDGE_TRANSFERS_LEAVE,
   PROTOCOL_BRIDGE_TRANSFERS_LIST,
   PROTOCOL_BRIDGE_TRANSFERS_START,
 } from '@intafaced/contracts/protocol-chain-procedures';
@@ -21,6 +23,7 @@ import { BridgeRoutesError, listBridgeRoutes } from './routes.js';
 import {
   BridgeTransferError,
   burnSubmitted,
+  leaveTransfer,
   listTransfers,
   startTransfer,
   type BridgeProvider,
@@ -37,6 +40,7 @@ const STATUS: Record<string, TRPCError['code']> = {
   [BRIDGE_TRANSFER_NOT_FOUND]: 'NOT_FOUND',
   [BRIDGE_KEY_CONFLICT]: 'CONFLICT',
   [BRIDGE_TOO_MANY_WAITING]: 'CONFLICT',
+  [BRIDGE_NOT_LEAVABLE]: 'CONFLICT',
 };
 
 function bridgeTrpcError(err: unknown): unknown {
@@ -90,6 +94,7 @@ export function createBridgeRouter(
         ({ input }) => answering(() => burnSubmitted(transfers, input)),
         protocolRefusal,
       ),
+      leave: mountRecord(PROTOCOL_BRIDGE_TRANSFERS_LEAVE, ({ input }) => answering(() => leaveTransfer(transfers, input)), protocolRefusal),
       list: mountRecord(PROTOCOL_BRIDGE_TRANSFERS_LIST, ({ input }) => answering(() => listTransfers(transfers, input)), protocolRefusal),
     }),
   });

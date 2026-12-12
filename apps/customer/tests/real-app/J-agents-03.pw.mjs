@@ -641,7 +641,8 @@ test(`${J} #8 shares the agent with a co-owner and deletes a spare draft: a grou
   expect(unconfirmed.status).toBe(400);
   expect(unconfirmed.body.error.message).toBe('agents.own.delete_unconfirmed');
   expect((await ownAgents()).map((row) => row.id)).toContain(spareId);
-  await openAgents(page, agents);
+  // The drawn home lists the agents; deleting a draft is in Sessions, under "Agents you made".
+  await openAgents(page, agents, 'Sessions');
   const spare = main(page).getByRole('row').filter({ hasText: SPARE });
   await spare.getByRole('button', { name: 'Delete draft' }).click();
   const confirm = page.getByRole('alertdialog', { name: 'Delete this draft?' });
