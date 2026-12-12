@@ -80,6 +80,7 @@
     { "path": "embeddedWallet.backedUp", "type": "mutation", "caller": "scope" },
     { "path": "embeddedWallet.create", "type": "mutation", "caller": "scope" },
     { "path": "embeddedWallet.outcome", "type": "mutation", "caller": "service" },
+    { "path": "embeddedWallet.read", "type": "query", "caller": "scope" },
     { "path": "embeddedWallet.spend", "type": "mutation", "caller": "service" },
     { "path": "embeddedWallet.status", "type": "query", "caller": "scope" },
     { "path": "escrow.build", "type": "query", "caller": "jurisdiction" },

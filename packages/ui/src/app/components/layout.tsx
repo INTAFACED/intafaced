@@ -3,6 +3,16 @@ import { createContext, useContext, useLayoutEffect, type ReactNode } from 'reac
 type Back = { href: string; label: string };
 export type PhoneBar = { title: ReactNode; back?: Back };
 export const PhoneTitle = createContext<((bar: PhoneBar | undefined) => void) | null>(null);
+export const PhoneBack = createContext<((on: boolean) => void) | null>(null);
+
+export function BackBesideSearch() {
+  const toBar = useContext(PhoneBack);
+  useLayoutEffect(() => {
+    toBar?.(true);
+    return () => toBar?.(false);
+  }, [toBar]);
+  return null;
+}
 
 export type Span = 3 | 4 | 5 | 6 | 7 | 8 | 12;
 const only = (on: 'phone' | 'laptop' | undefined) => (on === 'phone' ? ' app-only-p' : on === 'laptop' ? ' app-only-l' : '');

@@ -1,7 +1,7 @@
 import type { ChartInterval } from './deps';
 
 export interface RangeSpec {
-  id: '1D' | '1W' | '1M' | '6M' | '1Y' | 'All';
+  id: '1D' | '1W' | '1M' | '3M' | '1Y';
   interval: ChartInterval;
   limit: number;
 }
@@ -10,9 +10,8 @@ export const RANGES: readonly RangeSpec[] = [
   { id: '1D', interval: '5m', limit: 288 },
   { id: '1W', interval: '1h', limit: 168 },
   { id: '1M', interval: '4h', limit: 180 },
-  { id: '6M', interval: '1d', limit: 180 },
+  { id: '3M', interval: '1d', limit: 90 },
   { id: '1Y', interval: '1d', limit: 365 },
-  { id: 'All', interval: '1w', limit: 260 },
 ];
 
 export const DEFAULT_RANGE: RangeSpec['id'] = '1D';

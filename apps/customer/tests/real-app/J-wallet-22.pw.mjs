@@ -969,7 +969,8 @@ test(`${J} #8 starts a trading session and places two orders: one approval after
     expect(afterSignOut.body.intafacedCode).toBe('trade.venue_session_signed_out');
     const fifth = await startSession(b);
     expect(bPrompts).toHaveLength(4);
-    expect(await sessionAgents(address)).toEqual(sorted(second, fourth, fifth));
+    // The new session took the signed-out key's place: the venue no longer lists it, and the first device's key stays.
+    expect(await sessionAgents(address)).toEqual(sorted(second, fifth));
     const used = [first, second, third, fourth, fifth];
     expect(new Set(used).size).toBe(5);
 
@@ -979,7 +980,7 @@ test(`${J} #8 starts a trading session and places two orders: one approval after
       expect(again.status, JSON.stringify(again.body)).toBe(409);
       expect(again.body.intafacedCode).toBe('trade.venue_session_key_reused');
     }
-    expect(await sessionAgents(address)).toEqual(sorted(second, fourth, fifth));
+    expect(await sessionAgents(address)).toEqual(sorted(second, fifth));
     await sessionPanel(b).getByRole('button', { name: 'End trading session' }).click();
     await expect(
       sessionPanel(b).getByText('You ended your trading session. Its key is revoked on the venue and is never approved again.'),
