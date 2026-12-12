@@ -47,16 +47,18 @@ function BasisForm({
   const [message, setMessage] = useState<string | null>(null);
   const priceOk = PRICE.test(price.trim()) && /[1-9]/.test(price);
 
-  async function save() {
+  async function save(form: HTMLElement) {
     if (busy) return;
     if (!priceOk) return setMessage(t('Price invalid'));
     if (note.trim() === '') return setMessage(t('Note needed'));
     if (!/^\d{4}-\d{2}-\d{2}$/.test(day) || day > dayIn(new Date().toISOString(), timeZone)) return setMessage(t('Day needed'));
     setBusy(true);
     setMessage(null);
+    const sheet = form.closest<HTMLElement>('.app-pnl-pane');
     const result = await onSave({ pricePerUnit: price.trim(), date: `${day}T00:00:00.000Z`, sourceNote: note.trim() });
     setBusy(false);
-    if (!result.ok) setMessage(basisRefusalWords(result, copy));
+    if (result.ok) sheet?.focus();
+    else setMessage(basisRefusalWords(result, copy));
   }
 
   return (
@@ -65,7 +67,7 @@ function BasisForm({
       aria-label={t('Enter a cost for this lot')}
       onSubmit={(event) => {
         event.preventDefault();
-        void save();
+        void save(event.currentTarget);
       }}
     >
       <p className="app-pline">{t('Basis our record')}</p>
@@ -78,6 +80,7 @@ function BasisForm({
             label={t('Price per coin', { asset: lot.assetId })}
             bad={price !== '' && !priceOk}
             inputMode="decimal"
+            autoFocus
             autoComplete="off"
             value={price}
             aria-invalid={price !== '' && !priceOk ? true : undefined}

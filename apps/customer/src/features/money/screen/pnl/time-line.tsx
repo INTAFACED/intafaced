@@ -3,7 +3,7 @@ import { Key } from '@intafaced/ui/app';
 import { TextField } from '@intafaced/ui/app';
 import { moneyCopy } from '../copy';
 import { navigate, num } from '../deps';
-import { PNL_RANGES, dayOf, lineChart, rangeFromQuery, rangeSearch, type LinePoint, type PnlRange } from '../pnl-time-model';
+import { PNL_RANGES, dayOf, lineChart, rangeFromQuery, rangeKey, rangeSearch, type LinePoint, type PnlRange } from '../pnl-time-model';
 import { stamp } from '../../../../shared/time';
 import { usePreferences } from '../../../../shared/preferences';
 import { Amount, Pressed } from './parts';
@@ -40,8 +40,10 @@ export function RangePicker({ search, offset, copy }: { search: string; offset: 
   const { t } = copy;
   const ask = rangeFromQuery(search);
   const today = dayOf(Date.now(), offset);
-  const [fromDay, setFromDay] = useState(ask.kind === 'custom' ? ask.fromDay : '');
-  const [toDay, setToDay] = useState(ask.kind === 'custom' ? ask.toDay : today);
+  const key = rangeKey(ask);
+  const [daysTyped, setDaysTyped] = useState<{ key: string; fromDay: string; toDay: string } | null>(null);
+  const days = daysTyped?.key === key ? daysTyped : ask.kind === 'custom' ? { key, ...ask } : { key, fromDay: '', toDay: today };
+  const { fromDay, toDay } = days;
   const ready = fromDay !== '' && toDay !== '' && fromDay <= toDay;
   return (
     <>
@@ -62,8 +64,20 @@ export function RangePicker({ search, offset, copy }: { search: string; offset: 
           if (ready) go(rangeSearch(search, { fromDay, toDay }));
         }}
       >
-        <TextField label={t('Range from')} type="date" value={fromDay} max={today} onChange={(event) => setFromDay(event.target.value)} />
-        <TextField label={t('Range to')} type="date" value={toDay} max={today} onChange={(event) => setToDay(event.target.value)} />
+        <TextField
+          label={t('Range from')}
+          type="date"
+          value={fromDay}
+          max={today}
+          onChange={(event) => setDaysTyped({ key, fromDay: event.target.value, toDay })}
+        />
+        <TextField
+          label={t('Range to')}
+          type="date"
+          value={toDay}
+          max={today}
+          onChange={(event) => setDaysTyped({ key, fromDay, toDay: event.target.value })}
+        />
         <Key variant="line" type="submit" disabled={!ready}>
           {t('Show range')}
         </Key>

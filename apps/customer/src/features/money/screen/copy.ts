@@ -243,9 +243,9 @@ const messages = {
   'View last': 'Last trade',
   'View day': '24 hours',
   'View all rule':
-    'All time is realised plus unrealised: what your sales locked in and what what is still open would make if sold now, at the best bid.',
+    'All time is realised plus unrealised: what your sales locked in and what is still open would make if sold now, at the best bid.',
   'View realised rule': 'What your sales locked in: what each sale received less the cost of the lots it used.',
-  'View unrealised rule': 'What what is still open would make if sold now, at the best bid, less what it cost.',
+  'View unrealised rule': 'What is still open would make if sold now, at the best bid, less what it cost.',
   'View last rule': 'How your newest trade did: a sale’s result, or what a buy still open would make if sold now, at the best bid.',
   'View day rule':
     'How what is open now moved in the last 24 hours. A coin bought inside the 24 hours counts from what it cost, not from the price a day ago.',
@@ -257,12 +257,12 @@ const messages = {
   'Last buy line': 'Buy of {asset} on {time}, still open',
   'Sale fees in result': 'Fees on your sales, already taken out of this result:',
   'Sale fees unknown': 'A fee on one of your sales is not known.',
-  'Trading fees': 'Trading fees you paid:',
+  'Trading fees': 'Trading fees you paid on coins:',
   'Trading fees rule': 'Already inside the results: a buy’s fee is part of its cost, and a sale’s fee comes off what it received.',
   'Trading fees unknown': 'Not known for every trade',
   'Pnl over time': 'Profit and loss over time',
   'Pnl over time rule':
-    'Each point is what this indicator said at that moment: the result of the sales made by then, plus what the coins you held then were worth at the last closed price, less their cost. Worked out under your saved choices.',
+    'Each point is what this indicator said at that moment: the result of the sales made by then, plus what the coins you held then were worth at the last closed price, less their cost. Worked out under your saved choices. It covers your coins; perps count in your result on the page, not in this line.',
   'Pnl over time unreadable': 'Couldn’t load your profit and loss over time',
   'Pnl range': 'Range',
   'Pnl custom range': 'Pick your own dates',
@@ -317,7 +317,7 @@ const messages = {
   'Breakdown days too many': 'Days are listed for ranges of up to {max} days. Pick a shorter range to see them.',
   'Breakdown empty': 'Nothing changed in this range.',
   'Breakdown rule':
-    'The rows add up to the change over this range: the sales made in it, plus the change in what the coins held were worth less their cost. The change is not known when any coin’s part is not.',
+    'The rows add up to the change over this range: the sales made in it, plus the change in what the coins held were worth less their cost. The change is not known when any coin’s part is not. It covers your coins; perps count in your result on the page, not here.',
   'Pnl days in zone': 'Days start at midnight in your time zone ({zone}).',
   'Value over time': 'What your money was worth',
   'Value over time rule':
@@ -432,9 +432,9 @@ const messages = {
   Next: 'Next',
   'Next count': '2 steps',
   'Next deposit': 'Add USDC to trade',
-  'Next deposit sub': 'Move USDC from your wallet to your trading account.',
+  'Next deposit sub': 'From your wallet to your trading account.',
   'Next trade': 'Your first trade',
-  'Next trade sub': 'Buy or sell on the desk, in a small amount first.',
+  'Next trade sub': 'Try it with a small amount.',
   'Open the desk': 'Open the desk',
   'Open ghost': 'Each coin you hold shows what it cost and what it made.',
   'Closed ghost': 'What you sold or closed, and what it made, after fees.',
@@ -502,6 +502,8 @@ const messages = {
   'Your trades': 'Your trades',
   'Trades and prices': 'Your trades and prices',
   'Other money': 'Other money in and out',
+  'Other money in': 'Other money in',
+  'Other money out': 'Other money out',
   'Deposits less withdrawals': 'Deposits less withdrawals',
   'Trading account bridge rule':
     'Your trading account on the venue: what it was worth then, the money moved, your trades, and what it is worth now.',

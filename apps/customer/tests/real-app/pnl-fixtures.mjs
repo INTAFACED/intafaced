@@ -9,7 +9,8 @@ const ago = (days) => iso(Date.now() - days * DAY);
 
 /** A still, uneven line from `start` to `end`, the same every run. */
 function walk(points, start, end, wobble) {
-  const bump = (i) => Math.sin(i * 0.31) * 0.5 + Math.sin(i * 0.11 + 1) * 0.8 + Math.sin(i * 0.053 + 2) * 0.9;
+  const bump = (i) =>
+    Math.sin(i * 0.9) * 0.15 + Math.sin(i * 0.43 + 2) * 0.35 + Math.sin(i * 0.19 + 1) * 0.6 + Math.sin(i * 0.053 + 2) * 0.9;
   return Array.from({ length: points }, (_, i) => {
     const share = i / (points - 1);
     return (start + (end - start) * share + (bump(i) - bump(0)) * wobble * Math.sin(Math.PI * share)).toFixed(2);
@@ -89,8 +90,8 @@ export const PNL_REST = {
     return read({
       range: 'month',
       asset: 'USDC-PERP',
-      accountValue: { known: true, value: spread(walk(61, 4210.4, 7536.55, 160), from, to) },
-      pnl: { known: true, value: spread(walk(61, 0, 1076.15, 90), from, to) },
+      accountValue: { known: true, value: spread(walk(121, 4210.4, 7536.55, 160), from, to) },
+      pnl: { known: true, value: spread(walk(121, 0, 1076.15, 170), from, to) },
     });
   },
   'venue/deposits': () =>
@@ -157,25 +158,47 @@ const sale = (txId, assetId, days, qty, proceedsUsd, costUsd, realizedUsd, metho
   matches: [],
 });
 
+/** The look gate's and the render record's frozen clock. The demo world runs at its recording's time and connects a wallet itself. */
+const GATE_CLOCK = Date.parse('2026-10-21T12:00:00Z');
+
+/** The wallet the person made: its address owns the trading account whose positions, fills and history are above. */
+const MADE_WALLET = () => ({
+  provider: { id: 'test', displayName: 'TEST wallet provider', test: true, capabilities: { export: true, recovery: false } },
+  wallet: {
+    address: '0x00000000000000000000000000000000000000a1',
+    providerWalletId: 'test-wallet-1',
+    provider: 'test',
+    idempotencyKey: 'wallet:embedded:test',
+    createdAt: ago(40),
+    test: true,
+    holdsKey: false,
+  },
+  gasSponsor: { set: false, code: 'wallet.gas_sponsor_unset' },
+});
+
 export const PNL_TRPC = {
+  'protocol:embeddedWallet.status': () => {
+    if (Date.now() !== GATE_CLOCK) throw new Error('TEST: the demo world connects its own wallet');
+    return MADE_WALLET();
+  },
   'tax:lotBook': ({ method } = {}) => ({
     method: method ?? 'FIFO',
     preview: method !== undefined,
     choices: { status: 'saved', accountMethod: null, assetMethods: [], days: [], picks: [], includeTransfers: null },
     indicator: 'indicator_not_tax_advice',
     assets: [
-      { assetId: 'BTC', openQty: '0.010645', openCostUsd: '715', held: '0.010645', uncountedQty: '0' },
-      { assetId: 'ETH', openQty: '0.689', openCostUsd: '2210', held: '0.689', uncountedQty: '0' },
-      { assetId: 'DOGE', openQty: '500', openCostUsd: null, held: '500', uncountedQty: '0' },
+      { assetId: 'BTC', openQty: '0.010645', openCostUsd: '722.36', held: '0.010645', uncountedQty: '0' },
+      { assetId: 'ETH', openQty: '0.5', openCostUsd: '1601.14', held: '0.5', uncountedQty: '0' },
+      { assetId: 'DOGE', openQty: '5', openCostUsd: null, held: '5', uncountedQty: '0' },
     ],
     sales: [
       sale('test-sale-1', 'PURR', 10, '1200', '5440.8', '5318.16', '122.64', method ?? 'FIFO'),
       sale('test-sale-2', 'SOL', 2, '12', '1178.4', '1092', '86.4', method ?? 'FIFO'),
     ],
     lots: [
-      lot('test-lot-1', 'BTC', 20, '0.010645', '715'),
-      lot('test-lot-2', 'ETH', 18, '0.689', '2210'),
-      lot('test-lot-3', 'DOGE', 7, '500', null, 'deposit'),
+      lot('test-lot-1', 'BTC', 20, '0.010645', '722.36'),
+      lot('test-lot-2', 'ETH', 18, '0.5', '1601.14'),
+      lot('test-lot-3', 'DOGE', 7, '5', null, 'deposit'),
     ],
     realizedUsd: '209.04',
     includeTransfers: true,
@@ -189,7 +212,7 @@ export const PNL_TRPC = {
         lotId: 'test-lot-3',
         assetId: 'DOGE',
         kind: 'open',
-        qty: '500',
+        qty: '5',
         code: 'tax.cost_basis_unavailable',
         effect: 'unknown share',
         saleTxId: null,

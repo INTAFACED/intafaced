@@ -243,7 +243,8 @@
   padding: var(--app-sp-2) var(--app-pad) var(--app-sp-3);
 }
 .app-methods .app-chip {
-  flex: 1 0 auto;
+  flex: 1 0 0;
+  min-inline-size: max-content;
 }
 .app-panel > .app-label--pad {
   display: block;
@@ -501,7 +502,7 @@
   padding-inline-start: var(--app-pad);
   border-block-start: var(--app-hairline) solid var(--app-line);
 }
-.app-pnl-scroll .app-table .app-t2 {
+.app-pnl-scroll .app-table:not(.app-pnl-open) .app-t2 {
   font-size: var(--app-t-label);
 }
 .app-pnl-scroll .app-field__in {
@@ -512,6 +513,20 @@
   padding: 0 var(--app-pad) var(--app-sp-3);
   font-size: var(--app-t-label);
   color: var(--app-text-2);
+}
+.app-pnl-points .app-pnl-scroll .app-table :is(th, td) {
+  padding-inline: var(--app-sp-1);
+  font-size: var(--app-t-label);
+}
+.app-pnl-points .app-pnl-scroll .app-table th[scope='row'] {
+  font-size: var(--app-t-label);
+  white-space: normal;
+}
+.app-pnl-points .app-pnl-scroll .app-table :is(th, td):first-child {
+  padding-inline-start: var(--app-pad);
+}
+.app-pnl-points .app-pnl-scroll .app-table :is(th, td):last-child {
+  padding-inline-end: var(--app-pad);
 }
 /* the result: its figure under its label; a press on a label, a range or a total opens the rest in a sheet */
 .app-pnlhero .app-balance .app-hero,
@@ -557,8 +572,65 @@
 .app-pnl-sheet > * {
   min-inline-size: 0;
 }
+.app-pnl-pane:focus-visible {
+  outline: none;
+}
+.app-pnl-sheet .app-pnl-row > .app-chips {
+  flex-wrap: wrap;
+}
+.app-pnl-sheet .app-pnl-row > .app-chips .app-chip {
+  flex: none;
+  white-space: nowrap;
+}
+.app-pnl-sheet .app-pnl-row > .app-label {
+  flex-basis: 100%;
+}
+.app-pnl-sheet .app-panel__head {
+  row-gap: 0;
+  padding-block: var(--app-sp-2);
+}
+.app-pnl-sheet .app-panel__head .app-head {
+  flex: 1 0 auto;
+}
+/* a wide table in a sheet reads as one block a row, each figure beside its name, so nothing lies off its edge */
+.app-pnl-stack,
+.app-pnl-stack > tbody {
+  display: block;
+}
+.app-pnl-stack > thead {
+  position: absolute;
+  inline-size: var(--app-hairline);
+  block-size: var(--app-hairline);
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+.app-pnl-stack > tbody > tr {
+  display: block;
+  padding-block: var(--app-sp-2);
+  border-block-start: var(--app-hairline) solid var(--app-line);
+}
+.app-pnl-stack > tbody > tr:hover {
+  background: none;
+}
+.app-pnl-scroll .app-table.app-pnl-stack > tbody > tr > :is(th, td) {
+  display: flow-root;
+  block-size: auto;
+  padding: var(--app-sp-1) var(--app-pad);
+  border: 0;
+  white-space: normal;
+}
+.app-pnl-stack .app-field {
+  text-align: start;
+}
+.app-pnl-stack > tbody > tr > td::before {
+  content: attr(data-label);
+  float: inline-start;
+  margin-inline-end: var(--app-sp-3);
+  font-size: var(--app-t-label);
+  color: var(--app-text-2);
+}
 .app-pnl-kind {
-  font-weight: var(--app-w-label);
+  font-weight: var(--app-w-strong);
 }
 .app-pnl-scroll .app-pnl-open tbody .app-label {
   font-size: var(--app-t-label);
@@ -591,6 +663,14 @@
   line-height: var(--app-lh-label);
   color: var(--app-text-3);
 }
+/* the two ends on one line, the low and high under them */
+.app-pnl-plot figcaption > :nth-child(2) {
+  order: 3;
+  flex-basis: 100%;
+}
+.app-pnl-plot .app-pnlchart--flat .app-pnlchart__line {
+  stroke: var(--app-text-2);
+}
 .app-pnl-plot > .app-pline {
   padding: var(--app-sp-3) 0;
 }
@@ -601,35 +681,53 @@
 .app-pnl-side {
   font-size: var(--app-t-label);
   line-height: var(--app-lh-label);
-  color: var(--app-text-2);
-  font-weight: var(--app-w-body);
+  font-weight: var(--app-w-strong);
 }
 /* a panel head's end: a figure and the desk's door */
 .app-pnl-headend {
   display: inline-flex;
   align-items: center;
-  gap: var(--app-sp-3);
+  gap: var(--app-sp-2);
 }
 .app-pnl-desk {
   color: inherit;
   text-decoration: none;
+}
+.app-pnl-desk.app-t2 {
+  color: var(--app-text-2);
 }
 .app-pnl-desk:hover {
   text-decoration: underline;
   text-decoration-color: var(--app-line-2);
   text-underline-offset: 3px;
 }
+/* the whole of an open row opens what its name opens */
+.app-pnl-scroll .app-pnl-open tbody tr {
+  position: relative;
+  cursor: pointer;
+}
+.app-pnl-open th .app-pnl-desk::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+}
+.app-pnl-open td .app-pnl-desk {
+  position: relative;
+  z-index: 1;
+}
 /* Change in value: the drawing's lines (.app-lines) as a table, its last line the total */
 .app-pnl-lines {
   inline-size: 100%;
-  border-collapse: collapse;
+  border-collapse: separate;
+  border-spacing: 0;
+  padding-block: var(--app-sp-1);
   border-block-start: var(--app-hairline) solid var(--app-line);
 }
 .app-pnl-lines th,
 .app-pnl-lines td {
   block-size: var(--app-row-receipt);
   padding: 0 var(--app-pad);
-  font-weight: var(--app-w-body);
+  font-weight: var(--app-w-label);
 }
 .app-pnl-lines th {
   text-align: start;
@@ -646,16 +744,47 @@
   border-block-start: var(--app-hairline) solid var(--app-line);
   color: var(--app-text-1);
 }
+/* Profit and loss is drawn with its panels' names at the body size, and its result starts under the phone's bar */
+.app-pnl-page .app-panel__head .app-head {
+  font-size: var(--app-t-body);
+}
+/* a name too long for its third of the strip takes two lines and the figures stay level */
+.app-pnlhero .app-figs dt {
+  white-space: normal;
+}
+.app-pnlhero .app-figs > div {
+  align-content: end;
+}
+/* a row whose words take two lines grows with them */
+.app-pnl-page .app-row {
+  padding-block: var(--app-sp-2);
+}
+.app-pnl-part {
+  display: inline-block;
+}
+@media (max-width: 1023.98px) {
+  .app-pnl-page {
+    margin-block-start: calc(var(--app-sp-4) * -1);
+  }
+}
 /* the new account's dimmed preview: its zero and still bars */
 .app-pnl-ghost {
   display: grid;
   gap: var(--app-sp-3);
-  padding: 0 var(--app-pad) var(--app-sp-3);
+  padding: var(--app-sp-3) var(--app-pad);
+}
+.app-pnl-ghost > .app-hero {
+  display: block;
 }
 .app-pnl-ghostbars {
-  block-size: var(--app-pnlchart-h);
+  block-size: var(--app-bars-h);
   inline-size: 100%;
   fill: var(--app-text-3);
+}
+@media (min-width: 1024px) {
+  .app-pnl-ghostbars {
+    block-size: var(--app-bars-h-l);
+  }
 }
 
 /* Wallet */

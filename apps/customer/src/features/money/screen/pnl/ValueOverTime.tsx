@@ -180,7 +180,7 @@ export function ValueOverTimeCard({ value, search, hidden }: { value: ValueTime;
   if (read.status === 'verify') return null;
   return (
     <Card label={t('Value over time')}>
-      <RangePicker key={search} search={search} offset={offset} copy={copy} />
+      <RangePicker search={search} offset={offset} copy={copy} />
       {read.status === 'ready' ? (
         <>
           <TimeLine
@@ -268,6 +268,8 @@ export function ChangeInValueCard({
     const shown = signedLine(usd, sign);
     return shown === null ? null : num.moneyChange(shown);
   };
+  const otherWords = (usd: string | null) =>
+    t(usd === null || isZero(usd) ? 'Other money' : usd.startsWith('-') ? 'Other money out' : 'Other money in');
   const plain = (usd: string | null) => (usd === null ? null : num.money(usd));
   const bridge = read.status === 'ready' ? read.data.bridge : null;
   const bankEmpty = bridge !== null && BRIDGE_LEGS.every(({ leg }) => isZero(bridgeValue(bridge, leg)));
@@ -280,7 +282,7 @@ export function ChangeInValueCard({
         ? [
             { leg: 'deposits', label: t('Bridge deposits'), usd: deposits, text: signed(deposits, 1) },
             { leg: 'withdrawals', label: t('Bridge withdrawals'), usd: withdrawals, text: signed(withdrawals, -1) },
-            ...(isZero(other) ? [] : [{ leg: 'otherFlows', label: t('Other money'), usd: other, text: signed(other, 1) }]),
+            ...(isZero(other) ? [] : [{ leg: 'otherFlows', label: otherWords(other), usd: other, text: signed(other, 1) }]),
           ]
         : [{ leg: 'otherFlows', label: t('Deposits less withdrawals'), usd: other, text: signed(other, 1) }]),
       { leg: 'trades', label: t('Your trades'), usd: trades, text: signed(trades, 1) },
@@ -292,7 +294,7 @@ export function ChangeInValueCard({
       opening: t('Worth on', { day: dayText(read.data.from, timeZone) }),
       deposits: t('Bridge deposits'),
       withdrawals: t('Bridge withdrawals'),
-      otherFlows: t('Other money'),
+      otherFlows: otherWords(other),
       marketMove: t('Trades and prices'),
       closing: t('Worth now'),
     };

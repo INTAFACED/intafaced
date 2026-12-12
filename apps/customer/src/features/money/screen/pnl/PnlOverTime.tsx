@@ -300,7 +300,7 @@ export function PnlTimePart({ time, search, hidden }: { time: PnlTime; search: s
 
   return (
     <Card label={t('Pnl over time')}>
-      <RangePicker key={search} search={search} offset={offset} copy={copy} />
+      <RangePicker search={search} offset={offset} copy={copy} />
       {body}
       <p data-testid="money-note" className="app-pline">
         {t('Pnl over time rule')}

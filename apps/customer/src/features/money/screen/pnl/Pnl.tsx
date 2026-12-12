@@ -1,6 +1,7 @@
-import { useMemo, useState, type ReactNode } from 'react';
+import { useMemo, useRef, useState, type ReactNode } from 'react';
 import { ChooseField, Col, Grid, Key, Opens, PageHead, Sheet, Skel, Switch, TextField } from '@intafaced/ui/app';
 import { AppScope } from '../../../../shared/app-system';
+import { useFocusTrap } from '../../../../shared/focus-trap';
 import { moneyCopy } from '../copy';
 import { dec, decOrNull, navigate, refusalCopy, useTickers, num } from '../deps';
 import { MissingCost, basisRefusalWords } from './MissingCost';
@@ -182,7 +183,7 @@ function SaleRows({
         </p>
       ) : (
         <TableBox>
-          <table data-testid="money-table" className="app-table">
+          <table data-testid="money-table" className="app-table app-pnl-stack">
             <thead>
               <tr>
                 <th scope="col">{t('Sold')}</th>
@@ -553,7 +554,7 @@ function LotRows({
         </p>
       ) : null}
       <TableBox>
-        <table data-testid="money-table" className="app-table">
+        <table data-testid="money-table" className="app-table app-pnl-stack">
           <thead>
             <tr>
               <th scope="col">{t('Acquired')}</th>
@@ -695,6 +696,18 @@ function CustomerEntered({ lotId, copy, onRemove }: { lotId: string; copy: Copy;
       </Key>
       <span role="status">{message ?? ''}</span>
     </span>
+  );
+}
+
+function SheetPane({ onClose, children }: { onClose: () => void; children: ReactNode }) {
+  const pane = useRef<HTMLDivElement | null>(null);
+  const latest = useRef(onClose);
+  latest.current = onClose;
+  useFocusTrap(pane, true, () => latest.current(), '[role="dialog"] button');
+  return (
+    <div ref={pane} tabIndex={-1} className="app-pnl-pane">
+      {children}
+    </div>
   );
 }
 
@@ -867,7 +880,7 @@ export default function Pnl({ search = '' }: { search?: string }) {
   const close = () => navigate(withParams(search, { sheet: null, asset: null, account: null, view: null, by: null }), true);
   const frame = (inside: ReactNode, sheet: ReactNode = null) => (
     <AppScope label={t('Profit and loss')}>
-      <div data-testid="if-money">
+      <div data-testid="if-money" className="app-pnl-page">
         <Grid>
           <PageHead
             title={t('Profit and loss')}
@@ -907,9 +920,11 @@ export default function Pnl({ search = '' }: { search?: string }) {
   const save = canChoose ? saver.save : null;
   const sheetName = sheetOf(search);
   const sheetFrame = (title: string, inside: ReactNode) => (
-    <Sheet title={title} onClose={close} test={isTest}>
-      <div className="app-pnl-sheet">{inside}</div>
-    </Sheet>
+    <SheetPane onClose={close}>
+      <Sheet title={title} onClose={close} test={isTest}>
+        <div className="app-pnl-sheet">{inside}</div>
+      </Sheet>
+    </SheetPane>
   );
   const methodSheet = () =>
     sheetFrame(

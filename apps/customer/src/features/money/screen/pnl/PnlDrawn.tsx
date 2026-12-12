@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import { Fragment, type ReactNode } from 'react';
 import { Coin, Opens, Door, EmptyPreview, Icon, Key, Lines, OnlyOn, Row, Rows, TableMark, Col } from '@intafaced/ui/app';
 import { dec, decOrNull, ratio } from '../../../../data/decimal';
 import { splitNumber } from '../../../../data/figures';
@@ -24,6 +24,14 @@ const priceOf = (a: AssetPnl) => {
   const qty = dec(a.knownQty);
   return value === null || qty === null || qty === 0n ? null : decOrNull(ratio(value, qty));
 };
+
+const parts = (words: string): ReactNode =>
+  words.split(/(?<=[·,]) /).map((part, i) => (
+    <Fragment key={i}>
+      {i > 0 ? ' ' : null}
+      <span className="app-pnl-part">{part}</span>
+    </Fragment>
+  ));
 
 interface OpenRow {
   key: string;
@@ -119,11 +127,11 @@ export function OpenCard({
         }
         action={
           <span className="app-pnl-headend">
-            {unrealised !== null ? (
+            {rows.length > 0 ? (
               <span className="app-label app-t2 app-only-l">
                 {t('Unrealised')}{' '}
                 <span className={`app-num${trendOf(unrealised)}`}>
-                  <Amount value={num.moneyChange(unrealised)} hidden={hidden} />
+                  {unrealised === null ? t('Unknown') : <Amount value={num.moneyChange(unrealised)} hidden={hidden} />}
                 </span>
               </span>
             ) : null}
@@ -150,21 +158,23 @@ export function OpenCard({
                           </>
                         )
                       }
-                      sub={`${r.note}${mask(
-                        r.average === null || r.cost === null
-                          ? t(r.counted ? 'Coin row sub unknown' : 'Coin row sub not counted', { qty: r.qty })
-                          : t('Coin row sub', { qty: r.qty, avg: num.price(r.average), cost: num.cents(r.cost) }),
-                      )}`}
+                      sub={parts(
+                        `${r.note}${mask(
+                          r.average === null || r.cost === null
+                            ? t(r.counted ? 'Coin row sub unknown' : 'Coin row sub not counted', { qty: r.qty })
+                            : t('Coin row sub', { qty: r.qty, avg: num.price(r.average), cost: num.cents(r.cost) }),
+                        )}`,
+                      )}
                       value={r.result === null ? <span className="app-t2">{r.why ?? t('Unknown')}</span> : mask(num.moneyChange(r.result))}
                       trend={trendWord(r.result)}
                       note={
-                        r.result === null
-                          ? r.canEnterCost
-                            ? t('Enter cost')
-                            : undefined
-                          : r.share === null
-                            ? undefined
-                            : mask(changeWord(r.share))
+                        r.result === null ? (
+                          r.canEnterCost ? (
+                            <span className="app-t2">{t('Enter cost')}</span>
+                          ) : undefined
+                        ) : r.share === null ? undefined : (
+                          mask(changeWord(r.share))
+                        )
                       }
                       noteTrend={trendWord(r.result)}
                     />
@@ -218,7 +228,7 @@ export function OpenCard({
                           {r.cost !== null ? (
                             <Amount value={num.cents(r.cost)} hidden={hidden} />
                           ) : r.canEnterCost ? (
-                            <a className="app-pnl-desk app-label" href={r.href}>
+                            <a className="app-pnl-desk app-label app-t2" href={r.href}>
                               {t('Enter cost')}
                             </a>
                           ) : (
@@ -307,7 +317,7 @@ export function ClosedRows({
             href={r.href}
             lead={<Icon name={r.icon} small />}
             name={r.name}
-            sub={r.sub}
+            sub={parts(r.sub)}
             value={r.result === null ? <span className="app-t2">{t('Unknown')}</span> : mask(num.moneyChange(r.result))}
             trend={trendWord(r.result)}
             note={<span className="app-t2">{t('Realised')}</span>}
@@ -360,8 +370,9 @@ export function ClosedCard({
 }
 
 const GHOST_COINS = ['BTC', 'ETH', 'SOL'] as const;
+const GHOST_ZERO = 62;
 const GHOST_BARS = [
-  34, 42, 38, 51, 47, 58, 49, 63, 55, 60, 71, 64, 58, 69, 77, 70, 62, 74, 81, 73, 66, 78, 85, 79, 72, 84, 90, 82, 88, 94,
+  2, 27, 22, 57, 24, 62, -25, 38, 50, 7, 51, 46, -37, -9, 56, -7, -33, 15, 58, -16, -27, -21, 20, -20, 26, -24, 36, 57, 46, 23,
 ] as const;
 const GHOST_CLOSED = [
   { symbol: 'BTC-PERP', side: 'Perp closed long' },
@@ -377,7 +388,7 @@ export function EmptyPage({ copy }: { copy: Copy }) {
       <Row
         size="card"
         href={href}
-        lead={<Icon name={icon} />}
+        lead={<Icon name={icon} small />}
         name={name}
         sub={sub}
         trailing={
@@ -403,7 +414,7 @@ export function EmptyPage({ copy }: { copy: Copy }) {
                   </span>
                   <svg className="app-pnl-ghostbars" viewBox="0 0 300 100" preserveAspectRatio="none">
                     {GHOST_BARS.map((bar, i) => (
-                      <rect key={i} x={i * 10 + 1} y={100 - bar} width="8" height={bar} />
+                      <rect key={i} x={i * 10 + 1} y={GHOST_ZERO - Math.max(bar, 0)} width="9" height={Math.abs(bar)} />
                     ))}
                   </svg>
                 </div>

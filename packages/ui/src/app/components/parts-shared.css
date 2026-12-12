@@ -136,6 +136,9 @@ button.app-link {
   cursor: pointer;
   font-family: inherit;
 }
+.app-panel__head button.app-link {
+  margin-inline-end: calc(var(--app-sp-2) * -1);
+}
 button.app-door {
   padding: 0;
 }

@@ -622,6 +622,7 @@
   z-index: 1;
   font-size: var(--app-t-label);
   font-weight: var(--app-w-body);
+  text-align: center;
   color: var(--app-text-2);
   transition: color var(--app-m-tab) var(--app-ease);
 }
