@@ -58,8 +58,6 @@ export function verdict({ failing, changed, today, importsLit = () => false }) {
   return { mode: 'block', blocking, rows };
 }
 
-// An id React or a component library generates (`_r_8a_`, `base-ui-_r_7p_`, `:r1:`, `«r2»`) is drawn afresh each
-// build; axe names a node by it, so the finding keeps its identity only with that id set aside.
 export const GENERATED_ID = String.raw`[:«»]|^(?:base-ui|radix)-|^_r_\w*_$`;
 const generated = new RegExp(GENERATED_ID, 'i');
 const withoutGeneratedIds = (s) =>
