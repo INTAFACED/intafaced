@@ -133,7 +133,8 @@ describe('the key list on the app system (#15109)', () => {
   it('draws its panels in the app scope, keeps every column, and opens the revoke sheet inside the scope', async () => {
     world.queries['developerKeys.list'] = [list([live])];
     await render(<ApiKeys />);
-    await settleUntil(() => host.querySelector('[data-testid="api-keys__table"]') !== null);
+    await settleUntil(shows('reader-1'));
+    expect(host.querySelector('[data-system="app"]'), 'the page is drawn in the app scope').not.toBeNull();
     const scope = host.querySelector('[data-system="app"]')!;
     expect(scope.querySelector('h1')?.textContent).toBe('API keys');
     expect([...scope.querySelectorAll('section.app-panel h2')].map((h) => h.textContent)).toEqual([
@@ -173,6 +174,7 @@ describe('the key list on the app system (#15109)', () => {
     world.queries['developerKeys.list'] = [list([])];
     await render(<ApiKeys />);
     await settleUntil(shows('You have no API keys.'));
+    expect(host.querySelector('[data-system="app"]'), 'the page is drawn in the app scope').not.toBeNull();
     const scope = host.querySelector('[data-system="app"]')!;
     expect(scope.querySelector('[data-testid="api-keys__table"]')).toBeNull();
     expect(scope.textContent).toContain('0 of 3 keys in use.');
