@@ -5,7 +5,7 @@ import { z } from 'zod';
 import { AuthError } from './auth-service.js';
 import { checkMailSourceCap, lockMailSource, mailSourceHash, publishedSourceRateMax, recordMailSourceAttempt } from './mail-source-cap.js';
 import { maskEmail } from '../ops/account-directory.js';
-import { queuePasswordChangedNotice } from './password-changed-notice.js';
+import { recordPasswordChange } from './password-changed-notice.js';
 import { assertNotSecurityLocked } from './security-lock.js';
 import {
   assertPasswordNotBreached,
@@ -484,13 +484,7 @@ export async function completePasswordReset(
         UPDATE auth_flows SET status = 'consumed', consumed_at = ${deps.now()}
         WHERE user_id = ${user.id} AND kind = 'password_reset' AND consumed_at IS NULL
       `;
-      const revoked = await tx<Array<{ id: string }>>`
-        UPDATE sessions SET revoked = true
-        WHERE user_id = ${user.id} AND revoked = false
-        RETURNING id
-      `;
-      const noticed = await queuePasswordChangedNotice(tx, { userId: user.id, now: deps.now() });
-      return { revokedIds: revoked.map((row) => row.id), noticed };
+      return recordPasswordChange(tx, { userId: user.id, signIns: { endAllBut: null }, now: deps.now() });
     },
     { isolation: 'read committed' },
   );
