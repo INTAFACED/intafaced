@@ -346,6 +346,8 @@ test('strandedWhy: a deferred run past the release window is let go when main is
   assert.equal(await strandedWhy({ id: 2 }, async () => null, now), null);
 });
 
+// Catches: a journeys pick that GitHub's spent budget refused running as the CANARY because main-first asked the budget
+// again after a reset (run 49027793416); only a run that meets the refusal shows it, which types and lint can't.
 test("#15528: a pick GitHub's budget refused is deferred, even when a reset lets main-first's own read through (run 49027793416)", async () => {
   const { execFileSync } = await import('node:child_process');
   const { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } = await import('node:fs');
