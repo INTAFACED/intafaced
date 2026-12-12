@@ -28,7 +28,6 @@ import { supportKbParagraphs } from '@intafaced/contracts/support-kb-library';
 import { FailureNote, LearnPart, Waiting } from '../more';
 import { MulePolicyPart } from './help/MulePolicyRoom';
 import { OfficialChannelsPart } from './help/OfficialChannelsRoom';
-import { GetAppPart } from './help/GetAppPart';
 import type { HelpPart } from './help/help-part';
 
 type Actor = { client: ApiClient; owner: string | null; token: string | null };
@@ -474,8 +473,6 @@ export function PublicHelp({ at }: { at?: HelpPart } = {}) {
             <MulePolicyPart headingRef={part} />
           ) : at === 'learn' ? (
             <LearnPart headingRef={part} />
-          ) : at === 'get-app' ? (
-            <GetAppPart headingRef={part} />
           ) : (
             <OfficialChannelsPart headingRef={part} />
           )}
@@ -513,16 +510,6 @@ export function PublicHelp({ at }: { at?: HelpPart } = {}) {
             <p className="app-label app-t2">{t('learnBody')}</p>
             <a href="/learn" className="app-link">
               {t('learnOpen')}
-            </a>
-          </div>
-        </Panel>
-      )}
-      {at !== 'get-app' && (
-        <Panel title={t('appTitle')}>
-          <div className="app-panel__body" data-testid="help-app">
-            <p className="app-label app-t2">{t('appBody')}</p>
-            <a href="/app" className="app-link">
-              {t('appOpen')}
             </a>
           </div>
         </Panel>

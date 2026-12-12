@@ -21,6 +21,7 @@ import { AboutPage } from './AboutPage';
 import { PartnerPage } from './PartnerPage';
 import { LabPage } from './LabPage';
 import { helpPart } from './help/help-part';
+import { GetAppArticle } from './help/GetAppArticle';
 import { FeesPage, feesPart } from './FeesPage';
 import { RulebookRoom } from './rulebook/RulebookRoom';
 import { SecurityRoom } from './security/SecurityRoom';
@@ -149,6 +150,8 @@ export function PublicRoutes({
           <RulebookRoom />
         ) : path === '/security' ? (
           <SecurityRoom />
+        ) : path === '/app' ? (
+          <GetAppArticle />
         ) : path === '/lab' ? (
           <LabPage />
         ) : path.startsWith('/lab/detail/') ? (

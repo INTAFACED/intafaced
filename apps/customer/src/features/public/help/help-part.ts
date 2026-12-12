@@ -1,7 +1,6 @@
-const PARTS = ['mule-policy', 'official-channels', 'learn', 'get-app'] as const;
-export type HelpPart = (typeof PARTS)[number];
+export type HelpPart = 'mule-policy' | 'official-channels' | 'learn';
 
 export function helpPart(search: string): HelpPart | undefined {
   const at = new URLSearchParams(search).get('at');
-  return PARTS.find((part) => part === at);
+  return at === 'mule-policy' || at === 'official-channels' || at === 'learn' ? at : undefined;
 }
