@@ -390,11 +390,11 @@ test(`${J} #7 with a loan over the owner's margin warning level, the list shows 
       expect(listed.status, JSON.stringify(listed.body).slice(0, 300)).toBe(200);
       const health = await client.get('/api/bank/trpc/loans.health');
       expect(health.status, JSON.stringify(health.body).slice(0, 300)).toBe(200);
-      const ltvBps = health.body.result.data.loans.find((row) => row.loanId === loan.id).ltvBps;
+      const ltvBps = health.body.result.data.loans.find((row) => row.loanId === loan.loanId).ltvBps;
       expect(ltvBps).toBeGreaterThan(level);
       expect(listed.body.result.data.items.filter((item) => item.kind === 'margin_health')).toEqual([
         {
-          id: `margin_health:${loan.id}`,
+          id: `margin_health:${loan.loanId}`,
           kind: 'margin_health',
           source: 'bank',
           severity: 'warning',
@@ -411,7 +411,7 @@ test(`${J} #7 with a loan over the owner's margin warning level, the list shows 
       await expect(row).toContainText('Your loan is nearing its margin call');
       await expect(row).toContainText(`Loan-to-value ${bpsPercent(ltvBps)}`);
       const again = await client.get('/api/bank/trpc/loans.health');
-      expect(again.body.result.data.loans.find((r) => r.loanId === loan.id).ltvBps).toBe(ltvBps);
+      expect(again.body.result.data.loans.find((r) => r.loanId === loan.loanId).ltvBps).toBe(ltvBps);
     }).toPass({ timeout: 60_000 });
     await stepPicture(page);
     await context.close();
