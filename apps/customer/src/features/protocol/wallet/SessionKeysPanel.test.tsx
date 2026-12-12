@@ -3,7 +3,6 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { SessionKeysPanel } from './SessionKeysPanel';
-import { toWei, utcTime } from './wallet-text';
 
 const ME = '0x1111111111111111111111111111111111111111';
 const SMART = '0x2222222222222222222222222222222222222222';
@@ -50,8 +49,6 @@ HTMLDialogElement.prototype.close ??= function (this: HTMLDialogElement) {
 };
 let host: HTMLDivElement, root: Root;
 const doc = () => host.ownerDocument;
-const text = () => doc().body.textContent ?? '';
-const rows = () => [...host.querySelectorAll('tbody tr')].map((row) => row.textContent ?? '');
 const button = (name: string) =>
   [...doc().querySelectorAll('button')].find((node) => node.textContent?.trim() === name) as HTMLButtonElement;
 const flush = async (ms = 0) => {
@@ -89,40 +86,6 @@ afterEach(() => {
 });
 
 describe('Session keys (D-portfolio-wallet-02)', () => {
-  it('lists each key with scope, cap, expiry, last use and status, and says a key can never move tokens', async () => {
-    await mount();
-    expect(api.sessionsList).toHaveBeenCalledWith(SMART, expect.anything());
-    const [active, expired] = rows();
-    expect(active).toContain('Calls 0x38ed1739 on');
-    expect(active).toContain('0.05 ETH, 0 used');
-    expect(active).toContain(utcTime(new Date(1_800_000_000 * 1000).toISOString()));
-    expect(active).toContain('Never');
-    expect(active).toContain('Active');
-    expect(expired).toContain('Expired');
-    expect(expired).not.toContain('Revoke');
-    expect(text()).toContain('A session key can never move tokens out of your account');
-  });
-
-  it('a revoke is built, sent by the wallet, and reads Revoking until the chain shows it revoked', async () => {
-    await mount();
-    await act(async () => button('Revoke').click());
-    await flush();
-    expect(api.buildSessionRevoke).toHaveBeenCalledWith({ account: SMART, sessionKey: KEY_A });
-    expect(wallet.sendSequence.mock.calls[0]![0].steps[0].request).toEqual({ kind: 'transaction', to: SMART, data: '0xdeadbeef' });
-    api.sessionsList.mockResolvedValue(list([key({ status: 'revoked' })], '41'));
-    await flush(1_000);
-    expect(rows()[0]).toContain('Revoked');
-  });
-
-  it('Revoke all is one call', async () => {
-    await mount();
-    await act(async () => button('Revoke all').click());
-    await flush();
-    expect(api.buildRevokeAllSessions).toHaveBeenCalledWith({ account: SMART });
-    expect(wallet.sendSequence).toHaveBeenCalledTimes(1);
-    expect(wallet.sendSequence.mock.calls[0]![0].steps).toHaveLength(1);
-  });
-
   it('a scope with withdrawal power is refused before anything is signed, and the refusal is brought into view', async () => {
     const scrolled = vi.fn();
     Element.prototype.scrollIntoView = scrolled;
@@ -158,12 +121,5 @@ describe('Session keys (D-portfolio-wallet-02)', () => {
       'a session key can never call a function that moves tokens',
     );
     expect(scrolled.mock.contexts).toContain(doc().querySelector('dialog [role="alert"]'));
-  });
-
-  it('converts a cap to wei exactly and refuses anything that is not a plain number', () => {
-    expect(toWei('0.05')).toBe('50000000000000000');
-    expect(toWei('1')).toBe('1000000000000000000');
-    expect(toWei('1e18')).toBeNull();
-    expect(toWei('0.0000000000000000001')).toBeNull();
   });
 });

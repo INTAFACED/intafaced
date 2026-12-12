@@ -33,7 +33,7 @@ export function assertPricingHistoryLimit(limit: number | undefined): number {
   return Math.min(200, n);
 }
 
-export const FORBIDDEN_THIRD_PARTY_MONEY_LIBS = [
+const FORBIDDEN_THIRD_PARTY_MONEY_LIBS = [
   'hyperswitch',
   '@juspay/hyperswitch',
   'juspay',

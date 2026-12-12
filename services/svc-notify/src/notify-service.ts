@@ -56,7 +56,7 @@ export interface NotifyServiceOptions {
   readonly targetRateLimiter?: TargetRateLimiterPort;
 }
 
-export const NOTIFY_VERIFY_TTL_UNSET = 'notify.verify_ttl_unset' as const;
+const NOTIFY_VERIFY_TTL_UNSET = 'notify.verify_ttl_unset' as const;
 
 const NOTIFY_ANNOUNCEMENT_UNSET = 'notify.announcement_unset' as const;
 
@@ -125,7 +125,7 @@ export class NotifyVerifyTtlUnsetError extends Error {
   }
 }
 
-export function publishedVerifyTtlMinutes(minutes: number | null | undefined): number {
+function publishedVerifyTtlMinutes(minutes: number | null | undefined): number {
   if (minutes == null || !Number.isInteger(minutes) || minutes < 1 || minutes > 120) {
     throw new NotifyVerifyTtlUnsetError();
   }

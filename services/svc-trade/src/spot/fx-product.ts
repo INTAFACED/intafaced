@@ -6,7 +6,7 @@ import { TradeError, type Market } from './types.js';
 const FX_PRODUCT = 'fx' as const;
 
 const FX_NOT_SPOT_CODE = 'trade.fx_not_spot' as const;
-export const FX_HOLIDAY_CALENDAR_UNPUBLISHED_CODE = 'trade.fx_holiday_calendar_unpublished' as const;
+const FX_HOLIDAY_CALENDAR_UNPUBLISHED_CODE = 'trade.fx_holiday_calendar_unpublished' as const;
 const FX_HOLIDAY_CODE = 'trade.fx_holiday' as const;
 
 export function isFxProduct(market: Pick<Market, 'assetClass'>): boolean {

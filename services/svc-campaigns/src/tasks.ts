@@ -186,7 +186,7 @@ function doneInWindow(at: Date | undefined, window: WelcomeWindow): Date | null 
   return at >= window.opensAt && at < window.closesAt ? at : null;
 }
 
-export function stepMatches(step: CampaignTasks['steps'][number], fill: Pick<FillEvent, 'side'> & { symbol: string | null }): boolean {
+function stepMatches(step: CampaignTasks['steps'][number], fill: Pick<FillEvent, 'side'> & { symbol: string | null }): boolean {
   if (step.event !== 'trade.fill') return false;
   if (step.market && step.market !== fill.symbol) return false;
   if (step.side && step.side !== fill.side) return false;
@@ -242,7 +242,7 @@ function lockTermsOf(tasks: CampaignTasks): LockTerms {
   return { form: 'bonus', seconds: lock.expirySeconds };
 }
 
-export function meetsGate(gate: KycGate, tier: CampaignParticipant['kycTier']): boolean {
+function meetsGate(gate: KycGate, tier: CampaignParticipant['kycTier']): boolean {
   return TIER_RANK[tier] >= GATE_RANK[gate];
 }
 
