@@ -805,7 +805,7 @@
 :root .app-topbar-p .tb-search kbd {
   display: none;
 }
-:root .app-topbar-p .app-title ~ .tb-search:not(:focus-within) input {
+:root .app-topbar-p:is(:has(.app-title), :has(.app-topbar__link)) .tb-search:not(:focus-within) input {
   position: absolute;
   inset: 0;
   opacity: 0;
