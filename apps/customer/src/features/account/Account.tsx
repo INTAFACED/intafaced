@@ -1,4 +1,4 @@
-import { useRef, useState, type FormEvent, type ReactNode } from 'react';
+import { useCallback, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import {
   Col,
   Fail,
@@ -20,6 +20,7 @@ import {
 } from '@intafaced/ui/app';
 import { AppScope } from '../../shared/app-system';
 import { useFailureWords } from '../../shared/failure-words';
+import { holdInView } from '../../shared/hold-in-view';
 import { useFocusTrap } from '../../shared/focus-trap';
 import { useSession } from '../session';
 import { ShortReference } from '../../shared/ShortReference';
@@ -50,7 +51,21 @@ import { VerifyEmail } from './VerifyEmail';
 import { AccountStatus } from './AccountStatus';
 import { EligibilityStatement } from '../money';
 import { accountScreenCopy } from './screen/copy';
-import { AppPanel, HelpPanel, ProfilePanel, SecurityPanel, SettingsPanel, SignOut, ToolsPanel, useVerificationLevel } from './screen/hub';
+import {
+  AppPanel,
+  HelpPanel,
+  LevelPanel,
+  LinkRows,
+  LogPanel,
+  ProfilePanel,
+  SecurityPanel,
+  SettingsPanel,
+  SignedInPanel,
+  SignOut,
+  ToolsPanel,
+  useHub,
+} from './screen/hub';
+import { useReturnLocation } from '../../app/location';
 import { useIdentity } from '../pay';
 import { featureById } from '../../app/feature-registry';
 import { stamp } from '../../shared/time';
@@ -145,12 +160,71 @@ function CopyButton({ value, label }: { value: string; label?: string }) {
   );
 }
 
+const DETAIL_PARTS = new Set(['account-id', 'account-status', 'rank-perks', 'membership', 'subaccounts', 'subaccount-list-heading']);
+
 export function Account() {
+  const location = useReturnLocation();
+  const [address = '', hash = ''] = location.split('#');
+  const at = new URLSearchParams(address.split('?')[1] ?? '').get('at');
+  return at === 'details' || DETAIL_PARTS.has(hash) ? <AccountDetails part={hash} /> : <AccountHub />;
+}
+
+function AccountHub() {
+  const hub = useHub();
+  const { t, languageFor } = accountScreenCopy.useCopy();
+  return (
+    <div lang={languageFor('Account')}>
+      <AppScope>
+        <Grid>
+          <PageHead title={t('Account')} words={t('Account words')} />
+          <Col span={4} stack="col">
+            <ProfilePanel hub={hub} />
+            <OnlyOn on="laptop">
+              <LevelPanel hub={hub} />
+            </OnlyOn>
+            <OnlyOn on="laptop">
+              <SettingsPanel />
+            </OnlyOn>
+            <OnlyOn on="laptop">
+              <HelpPanel hub={hub} />
+            </OnlyOn>
+          </Col>
+          <Col span={4} stack="col">
+            <SecurityPanel hub={hub} />
+            <OnlyOn on="laptop">
+              <LogPanel hub={hub} />
+            </OnlyOn>
+          </Col>
+          <Col span={4} stack="col">
+            <ToolsPanel hub={hub} />
+            <OnlyOn on="laptop">
+              <SignedInPanel hub={hub} />
+            </OnlyOn>
+          </Col>
+          <Col span={12} on="phone">
+            <AppPanel hub={hub} />
+          </Col>
+          <Col span={12} on="phone">
+            <SignOut />
+          </Col>
+        </Grid>
+      </AppScope>
+    </div>
+  );
+}
+
+function AccountDetails({ part }: { part: string }) {
   const { api, userId } = useSession();
   const { t, Copy, languageFor, requestedLocale } = copy.useCopy();
   const identity = useIdentity(api, userId);
   const { t: ts } = accountScreenCopy.useCopy();
-  const level = useVerificationLevel();
+  const showPart = useCallback(
+    (details: HTMLElement | null) => {
+      const shown = part ? details?.querySelector(`#${CSS.escape(part)}`) : null;
+      return shown ? holdInView(shown, { behavior: 'instant' }) : undefined;
+    },
+    [part],
+  );
   const { timeZone } = usePreferences();
   const showSubaccounts = featureById('strategy-subaccounts')?.status !== 'hidden';
   const [limit, setLimit] = useState(50),
@@ -391,36 +465,37 @@ export function Account() {
     </>
   );
   return (
-    <div lang={languageFor('title')}>
+    <div ref={showPart} lang={languageFor('title')}>
       <AppScope>
-        <VerifyEmail />
         <Grid>
-          <PageHead title={t('title')} words={ts('Account words')} />
-          <Col span={4} stack="col">
-            <ProfilePanel handle={identity.status === 'handles' ? identity.handle : null} level={level.resource} retry={level.reload}>
-              {refs}
-            </ProfilePanel>
-            <OnlyOn on="laptop">
-              <SettingsPanel />
-            </OnlyOn>
-            <OnlyOn on="laptop">
-              <HelpPanel />
-            </OnlyOn>
-          </Col>
-          <Col span={4} stack="col">
-            <SecurityPanel />
-          </Col>
-          <Col span={4} stack="col">
-            <ToolsPanel />
-          </Col>
+          <PageHead title={ts('Account details')} words={ts('Details words')} aside={<a href="/uc/account">{ts('Back to Account')}</a>} />
           <Col span={12} on="phone">
-            <AppPanel />
+            <a className="app-door" href="/uc/account">
+              {ts('Back to Account')}
+            </a>
           </Col>
           <Col span={showSubaccounts ? 8 : 12} stack="col">
-            <AccountStatus />
-            <RankPerks />
-            <Membership />
-            <EligibilityStatement />
+            <Panel label={ts('Your profile')}>
+              <div className="app-older">
+                <VerifyEmail />
+              </div>
+              {refs}
+            </Panel>
+            <Panel title={ts('More settings')} label={ts('More settings')}>
+              <nav data-testid="acct-nav" aria-label={ts('More settings')}>
+                <LinkRows
+                  links={[
+                    { href: '/verification', icon: 'check', name: ts('Verification') },
+                    { href: '/uc/trading-permissions', icon: 'trade', name: ts('Trading permissions') },
+                  ]}
+                />
+              </nav>
+            </Panel>
+            {[AccountStatus, RankPerks, Membership, EligibilityStatement].map((Part, i) => (
+              <section key={i} className="app-panel app-older">
+                <Part />
+              </section>
+            ))}
           </Col>
           {showSubaccounts && (
             <Col span={4} stack="col">
@@ -517,27 +592,29 @@ export function Account() {
                 <Panel label={t('createTitle')} title={<span id="subaccount-create-heading">{t('createTitle')}</span>}>
                   <PLine>{t('createBody')}</PLine>
                   <form ref={form} onSubmit={reviewCreate}>
-                    <Fields>
-                      <TextField
-                        label={t('label')}
-                        name={t('label')}
-                        required
-                        maxLength={64}
-                        value={privateVisible ? label : ''}
-                        lang="und"
-                        autoComplete="off"
-                        onChange={(event) => setLabel(event.target.value)}
-                      />
-                      <TextField
-                        label={t('purpose')}
-                        name={t('purpose')}
-                        maxLength={200}
-                        value={privateVisible ? purpose : ''}
-                        lang="und"
-                        autoComplete="off"
-                        onChange={(event) => setPurpose(event.target.value)}
-                      />
-                    </Fields>
+                    <div className="app-older">
+                      <Fields>
+                        <TextField
+                          label={t('label')}
+                          name={t('label')}
+                          required
+                          maxLength={64}
+                          value={privateVisible ? label : ''}
+                          lang="und"
+                          autoComplete="off"
+                          onChange={(event) => setLabel(event.target.value)}
+                        />
+                        <TextField
+                          label={t('purpose')}
+                          name={t('purpose')}
+                          maxLength={200}
+                          value={privateVisible ? purpose : ''}
+                          lang="und"
+                          autoComplete="off"
+                          onChange={(event) => setPurpose(event.target.value)}
+                        />
+                      </Fields>
+                    </div>
                     <PFoot col>
                       <Key variant="grey" type="submit" disabled={blocked('create')}>
                         {t('reviewCreate')}
@@ -715,9 +792,6 @@ export function Account() {
               )}
             </Col>
           )}
-          <Col span={12} on="phone">
-            <SignOut />
-          </Col>
         </Grid>
       </AppScope>
     </div>

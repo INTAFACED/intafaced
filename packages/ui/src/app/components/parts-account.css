@@ -432,3 +432,117 @@
   white-space: normal;
   overflow-wrap: anywhere;
 }
+
+/* ── Account: who you are, the figures under it, and the parts inside Trading tools ── */
+.app-who {
+  display: flex;
+  align-items: center;
+  gap: var(--app-sp-4);
+  padding: var(--app-pad);
+}
+.app-who__main {
+  min-inline-size: 0;
+}
+.app-who__name {
+  display: block;
+  color: var(--app-text-1);
+  overflow-wrap: anywhere;
+}
+.app-who__sub {
+  overflow-wrap: anywhere;
+}
+.app-who .app-tags {
+  gap: var(--app-sp-2);
+  margin-block-start: var(--app-sp-2);
+}
+.app-who + .app-figs {
+  border-block-start: var(--app-hairline) solid var(--app-line);
+}
+.app-who + .app-figs :is(dt, dd) {
+  white-space: normal;
+}
+@media (max-width: 1023.98px) {
+  .app-who + .app-figs {
+    grid-template-columns: minmax(min-content, 1fr) auto auto;
+  }
+}
+.app-avatar--l {
+  inline-size: var(--app-avatar-l);
+  block-size: var(--app-avatar-l);
+  font-size: var(--app-t-title);
+  font-weight: var(--app-w-label);
+}
+.app-panelpart {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--app-sp-2);
+  padding: var(--app-sp-3) var(--app-pad) var(--app-sp-1);
+  border-block-start: var(--app-hairline) solid var(--app-line);
+}
+.app-panelpart h3 {
+  margin: 0;
+}
+.app-panelpart + .app-figs {
+  --app-n: 2;
+}
+.app-meter {
+  display: block;
+  block-size: var(--app-bar-thin);
+  max-inline-size: calc(var(--app-avatar-l) * 3);
+  margin-block-start: var(--app-sp-1);
+  background: var(--app-line);
+  border-radius: var(--app-r-round);
+  overflow: hidden;
+}
+.app-meter > span {
+  display: block;
+  block-size: 100%;
+  background: var(--app-text-2);
+  border-radius: inherit;
+}
+.app-signout {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--app-sp-2);
+  padding: var(--app-sp-2) 0;
+}
+.app-signout .app-key {
+  padding: 0 var(--app-sp-6);
+}
+
+/* ── Account details: rooms older than the kit, read in its type, inside its panels ── */
+.app-older {
+  padding: var(--app-pad);
+  font-size: var(--app-t-body);
+  line-height: var(--app-lh-body);
+}
+.app-older :where(h2) {
+  margin: 0 0 var(--app-sp-2);
+  font-size: var(--app-t-head);
+  line-height: var(--app-lh-head);
+  font-weight: var(--app-w-strong);
+}
+.app-older :where(h3) {
+  margin: var(--app-sp-3) 0 var(--app-sp-1);
+  font-size: var(--app-t-label);
+  line-height: var(--app-lh-label);
+  font-weight: var(--app-w-label);
+  color: var(--app-text-2);
+}
+.app-older > :where(:first-child, section:first-child > :first-child) {
+  margin-block-start: 0;
+}
+.app-older :where(p, ul, dl, dd) {
+  margin: 0 0 var(--app-sp-2);
+}
+.app-older :where(ul) {
+  padding: 0;
+  list-style: none;
+}
+.app-older :where(small, .lt-hint, .lt-ref, dt) {
+  font-size: var(--app-t-label);
+  line-height: var(--app-lh-label);
+  color: var(--app-text-2);
+}

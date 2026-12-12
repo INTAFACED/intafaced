@@ -21,6 +21,7 @@ export const allowanceSchema = z.object({
   agentAddress: z.string(),
   permissionOnVenue: z.boolean(),
   agentKeyHeld: z.boolean(),
+  activeAt: iso.nullable().optional(),
   next: nextSchema.nullable(),
   test: z.boolean(),
 });

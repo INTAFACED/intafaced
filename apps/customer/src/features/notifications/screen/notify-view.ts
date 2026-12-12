@@ -111,14 +111,14 @@ const KIND_LINK: Readonly<Record<string, string>> = {
   'trade.fill': '/money/activity?tab=trades',
   'trade.order.terminal': '/money/activity?tab=orders',
   'identity.kyc.approved': '/verification',
-  'identity.rank.updated': '/uc/account',
+  'identity.rank.updated': '/uc/account#rank-perks',
 };
 
 const ID = '(?!\\.\\.?$)([^/?#\\\\]+)';
 const STORED_LINK: readonly (readonly [RegExp, (id: string, markets?: ReadonlyMap<string, NotifyMarket>) => string])[] = [
   [new RegExp(`^/p2p/trades/${ID}$`), (id) => `/p2p/orders/${encodeURIComponent(decoded(id))}`],
   [/^\/settings\/verification$/, () => '/verification'],
-  [/^\/profile\/rank$/, () => '/uc/account'],
+  [/^\/profile\/rank$/, () => '/uc/account#rank-perks'],
   [new RegExp(`^/token/stakes/${ID}$`), () => '/token'],
   [new RegExp(`^/trade/futures/positions/${ID}$`), () => '/trade/futures'],
   [new RegExp(`^/bank/loans/(?!detail$)${ID}$`), (id) => `/bank/loans/detail?loan=${encodeURIComponent(decoded(id))}`],
@@ -143,7 +143,10 @@ function storedLink(href: string | null | undefined, markets?: ReadonlyMap<strin
   if (!href || DOT_SEGMENT.test(href.split(/[?#]/)[0] ?? href)) return undefined;
   for (const [pattern, to] of STORED_LINK) {
     const match = pattern.exec(href);
-    if (match) return inboxRoomHref(to(match[1] ?? '', markets));
+    if (!match) continue;
+    const target = to(match[1] ?? '', markets);
+    const room = inboxRoomHref(target);
+    return room && `${room}${target.match(/#.*$/)?.[0] ?? ''}`;
   }
   return inboxRoomHref(href);
 }

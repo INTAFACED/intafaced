@@ -16,6 +16,8 @@ export {
 } from './support-desk';
 export { preservePaperHref } from './trade-context';
 export { EmptyNote, FailureNote, KitRead, ScrollTable, Section, Waiting } from './volt-parts';
+export { pauseAgents, readFleet, stateOf as agentState, type Fleet, type FleetAgent } from './agents-room/fleet';
+export { useAgentNames } from './agents-room/agent-words';
 export { LearnPart } from './learn/LearnRoom';
 export {
   abandonAgentAccount,

@@ -67,49 +67,69 @@
 </div>
 <div class="app-c4 app-stack app-stack--col">
 <section class="app-panel" aria-label="Your profile">
-<div class="app-row app-row--card app-row--plain">
-<span class="app-row__lead">
-<span class="app-avatar" aria-hidden="true">TE</span>
-</span>
-<span class="app-row__main">
-<span class="app-row__name">
-<span lang="und">@test_friend</span>
-</span>
-<span class="app-row__sub">
+<div class="app-who">
+<a class="app-avatar app-avatar--l" href="/uc/account?at=details" aria-label="Account details">T4</a>
+<div class="app-who__main">
+<a class="app-title app-who__name" href="/uc/account?at=details">
+<span lang="und">Tester 4821</span>
+</a>
+<div class="app-label app-t2 app-who__sub">
+<span lang="und">tester4821@example.com</span>
+</div>
 <div class="app-tags">
 <span class="app-tag">Verified, basic level</span>
 </div>
-</span>
-</span>
 </div>
-<section aria-label="Handle">
-<div class="app-row app-row--plain">
+</div>
+<dl class="app-figs" aria-label="Your figures" data-count="3">
+<div>
+<dt>Fee tier</dt>
+<dd class="app-num">Tier 0</dd>
+</div>
+<div>
+<dt>30-day volume</dt>
+<dd class="app-num">
+<span class="app-t3">—</span>
+</dd>
+</div>
+<div>
+<dt>Member since</dt>
+<dd class="app-num">29 Aug</dd>
+</div>
+</dl>
+</section>
+<div class="app-only-l">
+<section class="app-panel" aria-label="Your level">
+<div class="app-panel__head">
+<h2 class="app-head">Your level<span class="app-panel__count">Basic</span>
+</h2>
+<a class="app-link" href="/verification">Raise it</a>
+</div>
+<ul class="app-rows" aria-label="Your level">
+<li>
+<div class="app-row app-row--one app-row--plain">
 <span class="app-row__main">
-<span class="app-row__name">Handle</span>
-<span class="app-row__sub">
-<span data-testid="subaccounts__ref" class="app-mono" lang="zxx">@test_friend</span>
+<span class="app-row__name">Withdraw per day</span>
 </span>
+<span class="app-row__end">
+<span class="app-row__value app-num">10,000 <span class="app-label app-t3">USDC</span>
 </span>
-<button aria-label="Copy handle" type="button" class="app-key app-key--line">Copy</button>
-<span class="lt-sr" role="status">
 </span>
 </div>
-</section>
-<section id="account-id" aria-label="Account ID">
-<div class="app-row app-row--plain">
+</li>
+<li>
+<div class="app-row app-row--one app-row--plain">
 <span class="app-row__main">
-<span class="app-row__name">Account ID</span>
-<span class="app-row__sub">
-<span data-testid="subaccounts__ref" class="app-mono" lang="zxx">00000000-0000-4000-8000-000000000001</span>
+<span class="app-row__name">Leverage</span>
 </span>
-</span>
-<button aria-label="Copy account ID" type="button" class="app-key app-key--line">Copy</button>
-<span class="lt-sr" role="status">
+<span class="app-row__end">
+<span class="app-row__value app-num">—</span>
 </span>
 </div>
+</li>
+</ul>
 </section>
-<p class="app-pline app-pline--ruled app-ruled">Your account ID and handle are how support and other people find this account. Your perks come with your rank. A strategy subaccount belongs to your personal account and is separate from a business account.</p>
-</section>
+</div>
 <div class="app-only-l">
 <section class="app-panel" aria-label="Settings">
 <div class="app-panel__head">
@@ -176,6 +196,7 @@
 <span class="app-row__main">
 <span class="app-row__name">Help and requests</span>
 </span>
+<span class="app-row__end app-label app-t2">1 open request</span>
 <span class="app-row__chev">
 <svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
 <path d="m9.5 6 6 6-6 6">
@@ -194,6 +215,11 @@
 </span>
 <span class="app-row__main">
 <span class="app-row__name">Status</span>
+</span>
+<span class="app-row__end app-label app-t2">
+<span class="app-state app-state--done">
+<span class="app-state__dot" aria-hidden="true">
+</span>All working</span>
 </span>
 <span class="app-row__chev">
 <svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
@@ -231,6 +257,7 @@
 <section class="app-panel" aria-label="Security">
 <div class="app-panel__head">
 <h2 class="app-head">Security</h2>
+<span class="app-label app-t2">3 of 3 on</span>
 </div>
 <ul class="app-rows" aria-label="Security">
 <li>
@@ -268,6 +295,11 @@
 <span class="app-row__main">
 <span class="app-row__name">Two-factor</span>
 </span>
+<span class="app-row__end app-label app-t2">
+<span class="app-state app-state--done">
+<span class="app-state__dot" aria-hidden="true">
+</span>Authenticator app</span>
+</span>
 <span class="app-row__chev">
 <svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
 <path d="m9.5 6 6 6-6 6">
@@ -297,16 +329,17 @@
 </a>
 </li>
 <li>
-<a class="app-row app-row--one" href="/verification">
+<a class="app-row app-row--one" href="/wallet/embedded">
 <span class="app-row__lead">
 <svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-<path d="m5.5 12.5 4 4 9-9">
+<path d="M3 5.5h18v14H3zM3 9.5h18M15.5 14.5h2">
 </path>
 </svg>
 </span>
 <span class="app-row__main">
-<span class="app-row__name">Verification</span>
+<span class="app-row__name">Wallet backup</span>
 </span>
+<span class="app-row__end app-label app-t2">No wallet yet</span>
 <span class="app-row__chev">
 <svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
 <path d="m9.5 6 6 6-6 6">
@@ -325,6 +358,11 @@
 </span>
 <span class="app-row__main">
 <span class="app-row__name">Post-quantum account</span>
+</span>
+<span class="app-row__end app-label app-t2">
+<span class="app-state app-state--done">
+<span class="app-state__dot" aria-hidden="true">
+</span>On</span>
 </span>
 <span class="app-row__chev">
 <svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
@@ -356,14 +394,104 @@
 </li>
 </ul>
 </section>
+<div class="app-only-l">
+<section class="app-panel" aria-label="Security log">
+<div class="app-panel__head">
+<h2 class="app-head">Security log</h2>
+<button type="button" class="app-link">All events</button>
+</div>
+<ul class="app-rows" aria-label="Security log">
+<li>
+<div class="app-row app-row--plain">
+<span class="app-row__lead">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M6 5h12a1.5 1.5 0 0 1 1.5 1.5v7A1.5 1.5 0 0 1 18 15H6a1.5 1.5 0 0 1-1.5-1.5v-7A1.5 1.5 0 0 1 6 5zM2.5 19h19">
+</path>
+</svg>
+</span>
+<span class="app-row__main">
+<span class="app-row__name">
+<span lang="und">Signed in with passkey</span>
+</span>
+<span class="app-row__sub">Laptop, today 11:00</span>
+</span>
+</div>
+</li>
+<li>
+<div class="app-row app-row--plain">
+<span class="app-row__lead">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M7 3h10v18H7zM11 18h2">
+</path>
+</svg>
+</span>
+<span class="app-row__main">
+<span class="app-row__name">
+<span lang="und">Signed in with passkey</span>
+</span>
+<span class="app-row__sub">Phone, today 08:55</span>
+</span>
+</div>
+</li>
+<li>
+<div class="app-row app-row--plain">
+<span class="app-row__lead">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M8 11.5a4 4 0 1 1 0 8 4 4 0 0 1 0-8zM11 12.5 19.5 4M16 7l2.5 2.5M13.5 9.5l2 2">
+</path>
+</svg>
+</span>
+<span class="app-row__main">
+<span class="app-row__name">
+<span lang="und">API key created, Tax export</span>
+</span>
+<span class="app-row__sub">17 Oct 12:00</span>
+</span>
+</div>
+</li>
+<li>
+<div class="app-row app-row--plain">
+<span class="app-row__lead">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M7.5 8h9a3 3 0 0 1 3 3v5.5a3 3 0 0 1-3 3h-9a3 3 0 0 1-3-3V11a3 3 0 0 1 3-3zM12 4.5V8M9.5 13.5v1M14.5 13.5v1">
+</path>
+</svg>
+</span>
+<span class="app-row__main">
+<span class="app-row__name">
+<span lang="und">Agent limit set, TEST BTC helper</span>
+</span>
+<span class="app-row__sub">16 Oct 12:00, limit 20 USDC</span>
+</span>
+</div>
+</li>
+<li>
+<div class="app-row app-row--plain">
+<span class="app-row__lead">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M7.5 8h9a3 3 0 0 1 3 3v5.5a3 3 0 0 1-3 3h-9a3 3 0 0 1-3-3V11a3 3 0 0 1 3-3zM12 4.5V8M9.5 13.5v1M14.5 13.5v1">
+</path>
+</svg>
+</span>
+<span class="app-row__main">
+<span class="app-row__name">
+<span lang="und">Agent limit set, TEST ETH helper</span>
+</span>
+<span class="app-row__sub">16 Oct 12:00, limit 10 USDC</span>
+</span>
+</div>
+</li>
+</ul>
+</section>
+</div>
 </div>
 <div class="app-c4 app-stack app-stack--col">
-<nav data-testid="acct-nav" aria-label="Trading tools">
 <section class="app-panel" aria-label="Trading tools">
 <div class="app-panel__head">
 <h2 class="app-head">Trading tools</h2>
 </div>
-<ul class="app-rows">
+<div class="app-only-p">
+<ul class="app-rows" aria-label="Trading tools">
 <li>
 <a class="app-row app-row--one" href="/uc/safe/api-keys">
 <span class="app-row__lead">
@@ -375,7 +503,7 @@
 <span class="app-row__main">
 <span class="app-row__name">API keys</span>
 </span>
-<span class="app-row__end app-label app-t2">1 key</span>
+<span class="app-row__end app-label app-t2">2 keys</span>
 <span class="app-row__chev">
 <svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
 <path d="m9.5 6 6 6-6 6">
@@ -394,6 +522,11 @@
 </span>
 <span class="app-row__main">
 <span class="app-row__name">Agents</span>
+</span>
+<span class="app-row__end app-label app-t2">
+<span class="app-state app-state--live">
+<span class="app-state__dot" aria-hidden="true">
+</span>2 running</span>
 </span>
 <span class="app-row__chev">
 <svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
@@ -414,7 +547,7 @@
 <span class="app-row__main">
 <span class="app-row__name">Fees</span>
 </span>
-<span class="app-row__end app-label app-t2">Fee table</span>
+<span class="app-row__end app-label app-t2">0.035% / 0.01%</span>
 <span class="app-row__chev">
 <svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
 <path d="m9.5 6 6 6-6 6">
@@ -423,16 +556,159 @@
 </span>
 </a>
 </li>
+</ul>
+</div>
+<div class="app-only-l">
+<div class="app-panelpart">
+<h3 class="app-label app-t2">API keys</h3>
+<a class="app-link" href="/uc/safe/api-keys/new">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M12 5v14M5 12h14">
+</path>
+</svg>Create a key</a>
+</div>
+<ul class="app-rows" aria-label="API keys">
 <li>
-<a class="app-row app-row--one" href="/uc/trading-permissions">
+<a class="app-row" href="/uc/safe/api-keys/7a1d2c3b-4e5f-4a6b-8c7d-9e0f1a2b3c4d">
 <span class="app-row__lead">
 <svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-<path d="M7 3.5v17M17 3.5v17M5 7.5h4v8H5zM15 6h4v6.5h-4z">
+<path d="M8 11.5a4 4 0 1 1 0 8 4 4 0 0 1 0-8zM11 12.5 19.5 4M16 7l2.5 2.5M13.5 9.5l2 2">
 </path>
 </svg>
 </span>
 <span class="app-row__main">
-<span class="app-row__name">Trading permissions</span>
+<span class="app-row__name">
+<span lang="und">Grid bot</span>
+</span>
+<span class="app-row__sub">Read and trade, created 6 Oct</span>
+</span>
+<span class="app-row__end app-label app-t2">
+<span>Used 2 h ago</span>
+<span class="app-mono app-t3" lang="zxx">ifc_7Q…f3</span>
+</span>
+</a>
+</li>
+<li>
+<a class="app-row" href="/uc/safe/api-keys/2b3c4d5e-6f7a-4b8c-9d0e-1f2a3b4c5d6e">
+<span class="app-row__lead">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M8 11.5a4 4 0 1 1 0 8 4 4 0 0 1 0-8zM11 12.5 19.5 4M16 7l2.5 2.5M13.5 9.5l2 2">
+</path>
+</svg>
+</span>
+<span class="app-row__main">
+<span class="app-row__name">
+<span lang="und">Tax export</span>
+</span>
+<span class="app-row__sub">Read only, created 9 Oct</span>
+</span>
+<span class="app-row__end app-label app-t2">
+<span>Used 20 Oct</span>
+<span class="app-mono app-t3" lang="zxx">ifc_2M…9b</span>
+</span>
+</a>
+</li>
+</ul>
+<div class="app-panelpart">
+<h3 class="app-label app-t2">Agents</h3>
+<a class="app-link" href="/agents/new">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M12 5v14M5 12h14">
+</path>
+</svg>New agent</a>
+</div>
+<ul class="app-rows" aria-label="Agents">
+<li>
+<a class="app-row" href="/agents/11111111-1111-4111-8111-111111111111">
+<span class="app-row__lead">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M7.5 8h9a3 3 0 0 1 3 3v5.5a3 3 0 0 1-3 3h-9a3 3 0 0 1-3-3V11a3 3 0 0 1 3-3zM12 4.5V8M9.5 13.5v1M14.5 13.5v1">
+</path>
+</svg>
+</span>
+<span class="app-row__main">
+<span class="app-row__name">
+<span lang="und">TEST BTC helper</span>
+</span>
+<span class="app-row__sub">14 orders today, limit 20 USDC<span class="app-meter" role="meter" aria-label="Limit used by TEST BTC helper" aria-valuemin="0" aria-valuemax="100" aria-valuenow="38">
+<span style="inline-size: 38%;">
+</span>
+</span>
+</span>
+</span>
+<span class="app-row__end app-label app-t2">
+<span>
+<span class="app-state app-state--live">
+<span class="app-state__dot" aria-hidden="true">
+</span>Running</span>
+</span>
+<span class="app-num">7.6 / 20</span>
+</span>
+</a>
+</li>
+<li>
+<a class="app-row" href="/agents/22222222-2222-4222-8222-222222222222">
+<span class="app-row__lead">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M7.5 8h9a3 3 0 0 1 3 3v5.5a3 3 0 0 1-3 3h-9a3 3 0 0 1-3-3V11a3 3 0 0 1 3-3zM12 4.5V8M9.5 13.5v1M14.5 13.5v1">
+</path>
+</svg>
+</span>
+<span class="app-row__main">
+<span class="app-row__name">
+<span lang="und">TEST ETH helper</span>
+</span>
+<span class="app-row__sub">14 orders today, limit 10 USDC<span class="app-meter" role="meter" aria-label="Limit used by TEST ETH helper" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+<span style="inline-size: 0%;">
+</span>
+</span>
+</span>
+</span>
+<span class="app-row__end app-label app-t2">
+<span>
+<span class="app-state app-state--plain">
+<span class="app-state__dot" aria-hidden="true">
+</span>Paused</span>
+</span>
+<span class="app-num">0 / 10</span>
+</span>
+</a>
+</li>
+<li>
+<a class="app-row" href="/agents/33333333-3333-4333-8333-333333333333">
+<span class="app-row__lead">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M7.5 8h9a3 3 0 0 1 3 3v5.5a3 3 0 0 1-3 3h-9a3 3 0 0 1-3-3V11a3 3 0 0 1 3-3zM12 4.5V8M9.5 13.5v1M14.5 13.5v1">
+</path>
+</svg>
+</span>
+<span class="app-row__main">
+<span class="app-row__name">
+<span lang="und">TEST price reader</span>
+</span>
+<span class="app-row__sub">No trading limit set</span>
+</span>
+<span class="app-row__end app-label app-t2">
+<span>
+<span class="app-state app-state--live">
+<span class="app-state__dot" aria-hidden="true">
+</span>Running</span>
+</span>
+</span>
+</a>
+</li>
+</ul>
+<ul class="app-rows">
+<li>
+<a class="app-row app-row--one" href="/agents">
+<span class="app-row__lead">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="m12 4 8.5 4.5L12 13 3.5 8.5zM3.5 12.5 12 17l8.5-4.5M3.5 16.5 12 21l8.5-4.5">
+</path>
+</svg>
+</span>
+<span class="app-row__main">
+<span class="app-row__name">All 4 agents</span>
 </span>
 <span class="app-row__chev">
 <svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
@@ -443,8 +719,67 @@
 </a>
 </li>
 </ul>
+<div class="app-panelpart">
+<h3 class="app-label app-t2">Fees</h3>
+<a class="app-link" href="/fees">Fee table</a>
+</div>
+<dl class="app-figs" aria-label="Fees" data-count="2">
+<div>
+<dt>Taker</dt>
+<dd class="app-num">0.035%</dd>
+</div>
+<div>
+<dt>Maker</dt>
+<dd class="app-num">0.01%</dd>
+</div>
+</dl>
+</div>
 </section>
-</nav>
+<div class="app-only-l">
+<section class="app-panel" aria-label="Signed in">
+<div class="app-panel__head">
+<h2 class="app-head">Signed in<span class="app-panel__count">2 devices</span>
+</h2>
+<button type="button" class="app-link">Sign out others</button>
+</div>
+<ul class="app-rows" aria-label="Signed in">
+<li>
+<div class="app-row app-row--plain">
+<span class="app-row__lead">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M6 5h12a1.5 1.5 0 0 1 1.5 1.5v7A1.5 1.5 0 0 1 18 15H6a1.5 1.5 0 0 1-1.5-1.5v-7A1.5 1.5 0 0 1 6 5zM2.5 19h19">
+</path>
+</svg>
+</span>
+<span class="app-row__main">
+<span class="app-row__name">Chrome on Windows</span>
+<span class="app-row__sub">This device, now</span>
+</span>
+<span class="app-row__end app-label app-t2">
+<span class="app-state app-state--done">
+<span class="app-state__dot" aria-hidden="true">
+</span>Active</span>
+</span>
+</div>
+</li>
+<li>
+<div class="app-row app-row--plain">
+<span class="app-row__lead">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M7 3h10v18H7zM11 18h2">
+</path>
+</svg>
+</span>
+<span class="app-row__main">
+<span class="app-row__name">Safari on iOS</span>
+<span class="app-row__sub">2 h ago</span>
+</span>
+<button type="button" class="app-link" aria-label="Sign out Safari on iOS">Sign out</button>
+</div>
+</li>
+</ul>
+</section>
+</div>
 </div>
 <div class="app-c12 app-only-p">
 <section class="app-panel" aria-label="App">
@@ -483,6 +818,7 @@
 <span class="app-row__main">
 <span class="app-row__name">Help</span>
 </span>
+<span class="app-row__end app-label app-t2">1 open request</span>
 <span class="app-row__chev">
 <svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
 <path d="m9.5 6 6 6-6 6">
@@ -501,6 +837,11 @@
 </span>
 <span class="app-row__main">
 <span class="app-row__name">Status</span>
+</span>
+<span class="app-row__end app-label app-t2">
+<span class="app-state app-state--done">
+<span class="app-state__dot" aria-hidden="true">
+</span>All working</span>
 </span>
 <span class="app-row__chev">
 <svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
@@ -532,173 +873,14 @@
 </ul>
 </section>
 </div>
-<div class="app-c8 app-stack app-stack--col">
-<section id="account-status" aria-labelledby="account-status-title" data-testid="account-status">
-<h2 id="account-status-title">
-<span lang="en" dir="ltr" data-i18n="account.status.title">Account status</span>
-</h2>
-<h3>
-<span lang="en" dir="ltr" data-i18n="account.status.failedTitle">Account status could not be read</span>
-</h3>
-<div data-testid="failure" class="lt-refusal" role="status">
-<h3 class="lt-refusal-title">
-<span lang="en" dir="ltr" data-i18n="shared.ui.unreachable">Can’t connect right now</span>
-</h3>
-<p class="lt-refusal-body">No services run in the look gate.</p>
-<button type="button" class="lit-button" data-slot="button" data-variant="secondary" data-tone="secondary" data-size="md">
-<span lang="en" dir="ltr" data-i18n="shared.ui.retry">Try again</span>
-</button>
-</div>
-</section>
-<section id="rank-perks" data-testid="rank-perks" aria-label="Rank and perks">
-<section data-testid="rank-perks__rank" aria-labelledby="_r_2_-rank">
-<header class="lt-title-row">
-<h2 id="_r_2_-rank">
-<span lang="en" dir="ltr" data-i18n="account.rankPerks.rank">Current rank</span>
-</h2>
-<button type="button" class="lit-button" data-slot="button" data-variant="secondary" data-tone="secondary" data-size="md">
-<span lang="en" dir="ltr" data-i18n="account.rankPerks.refreshRank">Refresh rank</span>
-</button>
-</header>
-<p data-testid="rank-perks__number">
-<span lang="en" dir="ltr" data-i18n="account.rankPerks.rankValue">Rank 2</span>
-</p>
-<dl>
-<div>
-<dt>
-<span lang="en" dir="ltr" data-i18n="account.rankPerks.xp">Lifetime XP</span>
-</dt>
-<dd lang="en">2,500</dd>
-</div>
-<div>
-<dt>
-<span lang="en" dir="ltr" data-i18n="account.rankPerks.season">Season XP</span>
-</dt>
-<dd lang="en">400</dd>
-</div>
-<div>
-<dt>
-<span lang="en" dir="ltr" data-i18n="account.rankPerks.remaining">XP to next rank</span>
-</dt>
-<dd lang="en">1,500</dd>
-</div>
-</dl>
-<p class="lt-hint">
-<span lang="en" dir="ltr" data-i18n="account.rankPerks.updated">Rank updated</span> <time datetime="2026-10-10T08:00:00.000Z" lang="en">10 Oct, 08:00</time>
-</p>
-</section>
-<section data-testid="rank-perks__perks" aria-labelledby="_r_2_-perks">
-<header class="lt-title-row">
-<h2 id="_r_2_-perks">
-<span lang="en" dir="ltr" data-i18n="account.rankPerks.perks">Current perks</span>
-</h2>
-<button type="button" class="lit-button" data-slot="button" data-variant="secondary" data-tone="secondary" data-size="md">
-<span lang="en" dir="ltr" data-i18n="account.rankPerks.refreshPerks">Refresh perks</span>
-</button>
-</header>
-<p class="lt-hint">
-<span lang="en" dir="ltr" data-i18n="account.rankPerks.separate">Rank and perks load separately and may update at different times.</span>
-</p>
-<dl data-testid="rank-perks__rows">
-<div>
-<dt>
-<span lang="en" dir="ltr" data-i18n="account.rankPerks.fee">Trading fee discount</span>
-</dt>
-<dd>
-<span lang="en" dir="ltr" data-i18n="account.rankPerks.bps">0.5%</span>
-</dd>
-</div>
-</dl>
-<p class="lt-hint">
-<span lang="en" dir="ltr" data-i18n="account.rankPerks.boundary">Each feature still checks your eligibility when you use it.</span>
-</p>
-</section>
-</section>
-<section aria-labelledby="_r_3_" id="membership">
-<h3 id="_r_3_">Membership</h3>
-<p class="lt-hint">The membership tiers this platform publishes, and yours.</p>
-<div data-testid="failure" class="lt-refusal" role="status">
-<h3 class="lt-refusal-title">
-<span lang="en" dir="ltr" data-i18n="shared.ui.unreachable">Can’t connect right now</span>
-</h3>
-<p class="lt-refusal-body">No services run in the look gate.</p>
-<button type="button" class="lit-button" data-slot="button" data-variant="secondary" data-tone="secondary" data-size="md">
-<span lang="en" dir="ltr" data-i18n="shared.ui.retry">Try again</span>
-</button>
-</div>
-</section>
-<section aria-labelledby="_r_4_">
-<h3 id="_r_4_">Who can open an account</h3>
-<p class="lt-hint">The countries, account types and product limits the bank has published.</p>
-<div class="lt-refusal" data-testid="failure" data-refusal="refused" role="status">
-<h3 class="lt-refusal-title">Can’t connect right now</h3>
-<p class="lt-refusal-body">No services run in the look gate.</p>
-<button type="button" class="lit-button" data-slot="button" data-variant="secondary" data-tone="secondary" data-size="md">Try again</button>
-</div>
-<form novalidate="">
-<div class="lit-field-control">
-<label for="_r_5_">Check a country</label>
-<input maxlength="2" autocomplete="off" autocapitalize="characters" spellcheck="false" id="_r_5_" aria-describedby="_r_5_-hint" data-slot="input" value="">
-<span id="_r_5_-hint" data-part="hint">Two letters, such as DE.</span>
-</div>
-<button disabled="" type="submit" class="lit-button" data-slot="button" data-variant="secondary" data-tone="secondary" data-size="md">Check</button>
-</form>
-</section>
-</div>
-<div class="app-c4 app-stack app-stack--col">
-<div id="subaccounts" data-testid="subaccounts__list">
-<section class="app-panel" aria-label="Strategy subaccounts">
-<div class="app-panel__head">
-<h2 class="app-head">
-<span id="subaccount-list-heading">Strategy subaccounts</span>
-</h2>
-<button type="button" class="app-key app-key--quiet">New subaccount</button>
-<button type="button" class="app-key app-key--quiet">Refresh subaccounts</button>
-</div>
-<p class="app-pline">
-<span lang="en" dir="ltr" data-i18n="account.subaccounts.boundary">A strategy subaccount belongs to your personal account. It is separate from a business account.</span> <span lang="en" dir="ltr" data-i18n="account.subaccounts.window">Up to 50 recent subaccounts are shown, including revoked ones. Older entries may be outside this window.</span>
-</p>
-<div class="app-note app-note--center app-note--tight">
-<span class="app-head">No strategy subaccounts yet</span>
-<p>Create a labelled subaccount for a strategy.</p>
-</div>
-</section>
-</div>
-<div data-testid="subaccounts__create">
-<section class="app-panel" aria-label="Create a strategy subaccount">
-<div class="app-panel__head">
-<h2 class="app-head">
-<span id="subaccount-create-heading">Create a strategy subaccount</span>
-</h2>
-</div>
-<p class="app-pline">Create a labelled subaccount for a strategy. This does not move funds.</p>
-<form>
-<div class="app-fields">
-<div class="app-field">
-<label class="app-field__k" for="_r_6_">Label</label>
-<input required="" maxlength="64" lang="und" autocomplete="off" id="_r_6_" class="app-field__in" aria-label="Label" value="">
-</div>
-<div class="app-field">
-<label class="app-field__k" for="_r_7_">Purpose (optional)</label>
-<input maxlength="200" lang="und" autocomplete="off" id="_r_7_" class="app-field__in" aria-label="Purpose (optional)" value="">
-</div>
-</div>
-<div class="app-pfoot app-pfoot--col">
-<button type="submit" class="app-key app-key--grey">Review subaccount</button>
-<span class="app-label app-t2">Review the label and purpose before creating this subaccount.</span>
-</div>
-</form>
-</section>
-</div>
-<p data-testid="subaccounts__announcement" class="app-label app-t2" role="status" aria-live="polite" aria-atomic="true">
-</p>
-</div>
 <div class="app-c12 app-only-p">
+<div class="app-signout">
 <button type="button" class="app-key app-key--line">
 <svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
 <path d="M14.5 4.5h4v15h-4M10 8l-4 4 4 4M6 12h10.5">
 </path>
 </svg>Sign out</button>
+</div>
 </div>
 </div>
 </div>

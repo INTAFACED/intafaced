@@ -591,6 +591,7 @@ export const venueAccountHistorySchema = z.object({
   asset: z.string(),
   accountValue: maybeKnown(z.array(venueHistoryPointSchema)),
   pnl: maybeKnown(z.array(venueHistoryPointSchema)),
+  volume: decimalSchema.optional(),
 });
 export type VenueAccountHistory = z.infer<typeof venueAccountHistorySchema>;
 

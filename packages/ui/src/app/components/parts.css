@@ -433,6 +433,7 @@
   box-shadow: var(--app-hair-inset-rim);
 }
 .app-row__chev {
+  display: inline-flex;
   color: var(--app-text-3);
   transition:
     transform var(--app-m-quick) var(--app-ease),

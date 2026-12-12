@@ -11,7 +11,9 @@ import type { EmbeddedWalletRow } from './embedded.js';
 
 const URL = process.env.TEST_DATABASE_URL ?? 'postgres://intafaced:intafaced@127.0.0.1:5432/intafaced_test';
 const here = dirname(fileURLToPath(import.meta.url));
-const migration = join(here, '..', '..', 'drizzle', '20261109084145_protocol_embedded_wallets.sql');
+const migrations = ['20261109084145_protocol_embedded_wallets.sql', '20261213031000_protocol_embedded_wallet_backed_up.sql'].map((name) =>
+  join(here, '..', '..', 'drizzle', name),
+);
 if (!(await postgresAvailable(URL))) throw new Error('postgres unavailable');
 const db = createDb({ url: URL, schema: 'protocol', max: 8 }, {});
 const sql: Sql = db.sql;
@@ -28,6 +30,7 @@ const row = (userId: string, walletId: string, address: string): EmbeddedWalletR
   address: getAddress(address),
   test: true,
   createdAt: T0,
+  backedUpAt: null,
 });
 
 describe('embedded wallet store (Postgres)', () => {
@@ -36,7 +39,7 @@ describe('embedded wallet store (Postgres)', () => {
   beforeAll(async () => {
     await assertTestDatabase(sql, 'svc-protocol embedded.pg.test');
     await sql`CREATE SCHEMA IF NOT EXISTS protocol`;
-    await sql.unsafe(readFileSync(migration, 'utf8'));
+    for (const migration of migrations) await sql.unsafe(readFileSync(migration, 'utf8'));
     await cleanup();
   });
   afterAll(async () => {
@@ -57,5 +60,14 @@ describe('embedded wallet store (Postgres)', () => {
       const [count] = await sql<Array<{ n: number }>>`SELECT count(*)::int AS n FROM protocol.embedded_wallets WHERE user_id = ${person}`;
       expect(count?.n).toBe(1);
     }
+  });
+
+  it('marks the wallet backed up once, keeps the first time, and marks nothing for a person without one (#15392)', async () => {
+    const store = new PostgresEmbeddedWalletStore(sql);
+    await store.insert(row(PERSON, 'testw_backup', '0x00000000000000000000000000000000000000a1'));
+    const first = new Date('2026-12-13T01:00:00.000Z');
+    expect(await store.markBackedUp(PERSON, first)).toEqual(first);
+    expect(await store.markBackedUp(PERSON, new Date('2026-12-14T01:00:00.000Z'))).toEqual(first);
+    expect(await store.markBackedUp(OTHER, first)).toBeNull();
   });
 });

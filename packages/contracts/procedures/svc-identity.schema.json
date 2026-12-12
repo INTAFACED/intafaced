@@ -32540,6 +32540,9 @@
           },
           "emailVerified": {
             "type": "boolean"
+          },
+          "createdAt": {
+            "type": "string"
           }
         },
         "required": ["userId", "handle"],
@@ -43578,6 +43581,112 @@
         {
           "verdict": "accept",
           "input": {}
+        },
+        {
+          "verdict": "refuse",
+          "input": 42
+        }
+      ]
+    },
+    "identity.securityLog": {
+      "service": "svc-identity",
+      "module": "identity",
+      "transport": "trpc",
+      "kind": "query",
+      "path": "securityLog",
+      "access": {
+        "caller": "scope",
+        "scope": "identity:read"
+      },
+      "refusals": {},
+      "input": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 200
+          }
+        },
+        "required": ["limit"],
+        "additionalProperties": false
+      },
+      "output": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "events": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "kind": {
+                  "type": "string",
+                  "enum": [
+                    "signed_in",
+                    "totp_added",
+                    "totp_removed",
+                    "totp_replaced",
+                    "passkey_added",
+                    "passkey_removed",
+                    "password_changed",
+                    "new_device",
+                    "api_key_created",
+                    "api_key_revoked",
+                    "agent_key_created",
+                    "agent_key_revoked",
+                    "account_frozen",
+                    "account_unfrozen"
+                  ]
+                },
+                "at": {
+                  "type": "string"
+                },
+                "method": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "enum": ["password", "email_code", "passkey", "linked", "new_device", "sign_up"]
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "subject": {
+                  "type": ["string", "null"]
+                },
+                "userAgent": {
+                  "type": ["string", "null"]
+                }
+              },
+              "required": ["id", "kind", "at", "method", "subject", "userAgent"],
+              "additionalProperties": false
+            }
+          },
+          "more": {
+            "type": "boolean"
+          }
+        },
+        "required": ["events", "more"],
+        "additionalProperties": false
+      },
+      "samples": [
+        {
+          "verdict": "accept",
+          "input": {
+            "limit": 5
+          }
+        },
+        {
+          "verdict": "refuse",
+          "input": {
+            "limit": 0
+          }
         },
         {
           "verdict": "refuse",

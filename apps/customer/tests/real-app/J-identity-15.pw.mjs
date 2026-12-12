@@ -2,6 +2,7 @@
 import { randomBytes } from 'node:crypto';
 import { test, expect } from './journey.mjs';
 import { api, signUpInBrowser } from './stack.mjs';
+import { openAccountDetails } from './account-details.mjs';
 
 // J-identity-15, in the running app (docs/roadmap/journeys.json): I run sub-accounts from my main account. Tests titled
 // "J-identity-15 #<n>" prove a whole step; the others prove part of one and say which.
@@ -25,7 +26,7 @@ test(`${J}, part of #1: create a sub-account; at the account's limit the refusal
   test.setTimeout(120_000);
   const who = person('sa');
   await signUpInBrowser(page, who);
-  await page.goto('/uc/account');
+  await openAccountDetails(page);
   await createInPage(page, 'Grid one');
   await expect(page.getByTestId('subaccounts__request').last()).toContainText('The service created the original strategy subaccount.');
 

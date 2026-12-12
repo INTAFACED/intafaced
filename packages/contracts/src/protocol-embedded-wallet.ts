@@ -51,6 +51,7 @@ export const protocolEmbeddedWalletRecordSchema = z.object({
   createdAt: z.string(),
   test: z.boolean(),
   holdsKey: z.literal(false),
+  backedUpAt: z.string().nullable().optional(),
 });
 export type ProtocolEmbeddedWalletRecord = z.infer<typeof protocolEmbeddedWalletRecordSchema>;
 
@@ -68,6 +69,8 @@ export const protocolEmbeddedWalletCreateOutputSchema = z.object({
   wallet: protocolEmbeddedWalletRecordSchema,
   created: z.boolean(),
 });
+
+export const protocolEmbeddedWalletBackedUpOutputSchema = z.object({ backedUpAt: z.string().nullable() });
 
 export const embeddedWalletKey = (personId: string) => `wallet:embedded:${personId}`;
 

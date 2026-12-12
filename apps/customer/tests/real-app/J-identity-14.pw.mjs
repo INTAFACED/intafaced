@@ -5,6 +5,7 @@ import { test, expect } from './journey.mjs';
 import { ADMIN, founderSignIn } from './admin.mjs';
 import { fundedTrader, openDesk, openOrders, reviewLimit, signIn } from './desk.mjs';
 import { api, mailedLines, signOutBrowser, signUpInBrowser, tool } from './stack.mjs';
+import { openAccountDetails } from './account-details.mjs';
 
 // J-identity-14, in the running app (docs/roadmap/journeys.json): my account is restricted and I appeal.
 // Starts signed in, with staff having restricted the account with a reason. Ends with the appeal decided by someone other
@@ -65,7 +66,7 @@ async function readBack(client) {
 
 /** File an appeal from the account status page, and see it listed as waiting. */
 async function fileAppeal(page, text) {
-  await page.goto('/uc/account');
+  await openAccountDetails(page);
   const panel = page.getByTestId('account-appeals');
   await expect(panel.getByText(`You can appeal within ${WINDOW_DAYS} days of the restriction starting.`)).toBeVisible();
   const submitted = page.waitForResponse((r) => new URL(r.url()).pathname.endsWith('/accountAppeal.submit'));
@@ -173,7 +174,7 @@ test(`${J} #1 signs in to a restricted account: the status page shows the state,
   lifts.add(who.handle);
   await signOutBrowser(page.context());
   await signIn(page, who);
-  await page.goto('/uc/account');
+  await openAccountDetails(page);
   const status = page.getByTestId('account-status');
   // The state.
   await expect(status.getByTestId('account-status__state')).toHaveAttribute('data-state', 'restricted');
@@ -221,7 +222,7 @@ test(`${J} #1 signs in to a restricted account: the status page shows the state,
   expect((await answer.json()).intafacedCode).toBe('trade.account_restricted');
   expect(await openOrders(closing)).toEqual([]);
   // The status page, signed in after the close: the date, the close's reason in plain words, and what is still open.
-  await page.goto('/uc/account');
+  await openAccountDetails(page);
   const closingStatus = page.getByTestId('account-status');
   await expect(closingStatus.getByTestId('account-status__state')).toHaveAttribute('data-state', 'closed');
   await expect(closingStatus.getByTestId('account-status__state')).toHaveAttribute('data-grace-until', graceUntil);
@@ -254,7 +255,7 @@ test(`${J} #2 opens a refusal on any screen: the same reason wording everywhere`
 
   // The status page: the wording every refusal screen must match.
   await signIn(page, who);
-  await page.goto('/uc/account');
+  await openAccountDetails(page);
   const row = page.getByTestId('account-status__restrictions').locator('li[data-kind="trading_restricted"]');
   await expect(row).toContainText(TRADING_REASON.text);
   await expect(row).toContainText(`Next: ${TRADING_REASON.guidance}`);
@@ -427,7 +428,7 @@ test(`${J} #4 gets a decision, upheld: the restriction stays with a reason and a
   });
   expect(upheld.status.state).toBe('restricted');
   expect(upheld.status.restrictions.filter((r) => r.kind === 'trading_restricted').map((r) => r.owner)).toEqual([TRADING_REASON]);
-  await page.goto('/uc/account');
+  await openAccountDetails(page);
   const keptPanel = page.getByTestId('account-appeals');
   const keptRow = keptPanel.getByTestId('account-appeals__appeal');
   await expect(keptRow).toHaveAttribute('data-status', 'upheld');
@@ -458,7 +459,7 @@ test(`${J} #4 gets a decision, lifted: the restriction is released through four 
   expect(lifted.mine.appeals[0]).toMatchObject({ status: 'lifted', decision: { outcome: 'lifted', reason: LIFT_REASON } });
   expect(lifted.status.state).toBe('active');
   expect(lifted.status.restrictions.filter((r) => r.kind === 'trading_restricted')).toEqual([]);
-  await page.goto('/uc/account');
+  await openAccountDetails(page);
   await expect(page.getByTestId('account-status__state')).toHaveAttribute('data-state', 'active');
   const freedRow = page.getByTestId('account-appeals').getByTestId('account-appeals__appeal');
   await expect(freedRow).toHaveAttribute('data-status', 'lifted');

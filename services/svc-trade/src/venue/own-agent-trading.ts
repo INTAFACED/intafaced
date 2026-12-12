@@ -110,6 +110,7 @@ export interface AllowanceView {
   readonly agentAddress: string;
   readonly permissionOnVenue: boolean;
   readonly agentKeyHeld: boolean;
+  readonly activeAt: Date | null;
   readonly revokedAt: Date | null;
   readonly next: AllowanceNext | null;
   readonly refusal: VenueRefusal | null;
@@ -371,6 +372,7 @@ export class OwnAgentTrading {
       agentAddress: a.agentAddress,
       permissionOnVenue: onVenue,
       agentKeyHeld: this.signers.has(a.agentAddress),
+      activeAt: a.activeAt,
       revokedAt: a.revokedAt,
       next,
       refusal,

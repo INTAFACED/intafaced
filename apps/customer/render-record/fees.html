@@ -71,6 +71,21 @@
 <h1 class="app-title">Fees</h1>
 <span class="app-label app-t2">What you pay to trade, your tier, and how to pay less.</span>
 <span class="app-label app-t3">Venue schedule read 12:00</span>
+<<<<<<< HEAD
+=======
+</div>
+<div class="app-notice" role="alert">
+<span class="app-notice__lead">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M19.5 12a7.5 7.5 0 1 1-2.2-5.3M19.5 4.5v4h-4">
+</path>
+</svg>
+</span>
+<div class="app-notice__main">
+<div class="app-notice__name">The fee schedule did not load.</div>
+</div>
+<button type="button" class="app-key app-key--grey">Try again</button>
+>>>>>>> 27c9262663 (wip 15392)
 </div>
 <section class="app-panel app-moneyhero app-feehero" aria-labelledby="fees-tier" data-tier-page="venue">
 <div>
@@ -136,6 +151,7 @@
 <span class="app-only-l">Each fee named</span>
 </span>
 </h2>
+<<<<<<< HEAD
 <div class="app-chips" role="group" aria-label="Product">
 <button type="button" class="app-chip" aria-pressed="true">Perps</button>
 <button type="button" class="app-chip" aria-pressed="false">Spot</button>
@@ -198,6 +214,10 @@
 </div>
 </div>
 <p class="app-example">A 1,000 USDC market order on BTC-PERP costs <strong class="app-t1">0.50 USDC</strong>: the venue’s 0.45 and our 0.05. The ticket shows it before you send.</p>
+=======
+</div>
+<p class="app-pline">No market is listed, so there is no fee to show.</p>
+>>>>>>> 27c9262663 (wip 15392)
 </section>
 <section class="app-panel" aria-labelledby="fees-schedule">
 <div class="app-panel__head">
@@ -205,11 +225,19 @@
 <span class="app-only-l">The venue’s tiers</span>
 </span>
 </h2>
+<<<<<<< HEAD
 <button type="button" class="app-link">Learn more<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
 <path d="m9.5 6 6 6-6 6">
 </path>
 </svg>
 </button>
+=======
+<a class="app-link" href="#fees-markets">Learn more<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="m9.5 6 6 6-6 6">
+</path>
+</svg>
+</a>
+>>>>>>> 27c9262663 (wip 15392)
 </div>
 <div class="app-only-p">
 <ul class="app-rows" aria-label="Fee schedule">
@@ -217,11 +245,19 @@
 <div class="app-row app-row--plain">
 <span class="app-row__main">
 <span class="app-row__name">Tier 0</span>
+<<<<<<< HEAD
 <span class="app-row__sub">Under 5,000,000 in 14 days</span>
 </span>
 <span class="app-row__end">
 <span class="app-row__value app-num">
 <span data-rate="fee">0.015%</span> · <span data-rate="fee">0.045%</span>
+=======
+<span class="app-row__sub">Under 100,000 in 30 days</span>
+</span>
+<span class="app-row__end">
+<span class="app-row__value app-num">
+<span data-rate="fee">0.010%</span> · <span data-rate="fee">0.035%</span>
+>>>>>>> 27c9262663 (wip 15392)
 </span>
 <span class="app-row__note app-num">
 <span class="app-t2">maker · taker</span>
@@ -233,6 +269,7 @@
 <div class="app-row app-row--plain">
 <span class="app-row__main">
 <span class="app-row__name">Tier 1</span>
+<<<<<<< HEAD
 <span class="app-row__sub">From 5,000,000 in 14 days</span>
 </span>
 <span class="app-row__end">
@@ -270,6 +307,13 @@
 <span class="app-row__end">
 <span class="app-row__value app-num">
 <span data-rate="fee">0.004%</span> · <span data-rate="fee">0.030%</span>
+=======
+<span class="app-row__sub">From 100,000 in 30 days</span>
+</span>
+<span class="app-row__end">
+<span class="app-row__value app-num">
+<span data-rate="fee">0.008%</span> · <span data-rate="fee">0.030%</span>
+>>>>>>> 27c9262663 (wip 15392)
 </span>
 <span class="app-row__note app-num">
 <span class="app-t2">maker · taker</span>
@@ -285,7 +329,11 @@
 <thead>
 <tr>
 <th scope="col">Tier</th>
+<<<<<<< HEAD
 <th scope="col">14-day volume, USDC</th>
+=======
+<th scope="col">30-day volume, USDC</th>
+>>>>>>> 27c9262663 (wip 15392)
 <th scope="col">Maker</th>
 <th scope="col">Taker</th>
 </tr>
@@ -293,6 +341,7 @@
 <tbody>
 <tr data-tier="Tier 0">
 <th scope="row">Tier 0</th>
+<<<<<<< HEAD
 <td data-cell="from" data-value="0">Under 5,000,000</td>
 <td data-cell="maker">
 <span data-rate="fee">0.015%</span>
@@ -316,16 +365,29 @@
 <td data-cell="from" data-value="25000000">25,000,000</td>
 <td data-cell="maker">
 <span data-rate="fee">0.008%</span>
+=======
+<td data-cell="from" data-value="0">Under 100,000</td>
+<td data-cell="maker">
+<span data-rate="fee">0.010%</span>
+>>>>>>> 27c9262663 (wip 15392)
 </td>
 <td data-cell="taker">
 <span data-rate="fee">0.035%</span>
 </td>
 </tr>
+<<<<<<< HEAD
 <tr data-tier="Tier 3">
 <th scope="row">Tier 3</th>
 <td data-cell="from" data-value="100000000">100,000,000</td>
 <td data-cell="maker">
 <span data-rate="fee">0.004%</span>
+=======
+<tr data-tier="Tier 1">
+<th scope="row">Tier 1</th>
+<td data-cell="from" data-value="100000">100,000</td>
+<td data-cell="maker">
+<span data-rate="fee">0.008%</span>
+>>>>>>> 27c9262663 (wip 15392)
 </td>
 <td data-cell="taker">
 <span data-rate="fee">0.030%</span>
@@ -447,6 +509,56 @@
 </section>
 </div>
 </div>
+<<<<<<< HEAD
+=======
+<div class="app-tools__col" data-span="12">
+<section class="app-panel" id="fees-markets" aria-labelledby="fees-markets-title">
+<div class="app-panel__head">
+<h2 class="app-head" id="fees-markets-title">Each market<span class="app-panel__count">The venue’s fee and ours</span>
+</h2>
+</div>
+<p class="app-pline">The venue charges its own maker or taker fee on each fill, and our builder fee is added on top, as its own line. A maker order rests on the book and waits; a taker order trades with one already there. The venue sets its rate by your tier, not by market.</p>
+<div class="app-only-p">
+<ul class="app-rows" aria-label="Each market">
+</ul>
+</div>
+<div class="app-only-l">
+<div class="app-feetable">
+<table class="app-table" data-fees="venue-markets" aria-labelledby="fees-markets-title">
+<thead>
+<tr>
+<th scope="col">Market</th>
+<th scope="col">Venue maker fee</th>
+<th scope="col">Venue taker fee</th>
+<th scope="col">Our builder fee</th>
+<th scope="col">Venue’s cap on a builder fee</th>
+</tr>
+</thead>
+<tbody>
+</tbody>
+</table>
+</div>
+</div>
+</section>
+<section class="app-panel">
+<div class="app-panel__head">
+<h2 class="app-head">My fee tier</h2>
+</div>
+<div class="app-fail" role="alert">
+<span class="app-fail__lead" aria-hidden="true">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M19.5 12a7.5 7.5 0 1 1-2.2-5.3M19.5 4.5v4h-4">
+</path>
+</svg>
+</span>
+<span class="app-fail__main">
+<span class="app-fail__name">Your fee tier did not load.</span>
+</span>
+<button type="button" class="app-key app-key--grey">Try again</button>
+</div>
+</section>
+</div>
+>>>>>>> 27c9262663 (wip 15392)
 </div>
 </div>
 </div>

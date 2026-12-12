@@ -630,6 +630,7 @@ export interface UserVenueAccountHistory {
   readonly asset: string;
   readonly accountValue: MaybeKnown<readonly UserVenueHistoryPoint[]>;
   readonly pnl: MaybeKnown<readonly UserVenueHistoryPoint[]>;
+  readonly volume?: Amount;
 }
 
 export interface UserVenueAccountSummary {

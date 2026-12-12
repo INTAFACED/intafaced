@@ -92,15 +92,23 @@
 <div class="lt-body">
 <div class="lt-grid lt-grid-settings">
 <section class="lt-region" data-region="sections" aria-label="Settings">
-<div data-testid="failure" class="lt-refusal" role="status">
-<h3 class="lt-refusal-title">
-<span lang="en" dir="ltr" data-i18n="shared.ui.unreachable">Can’t connect right now</span>
-</h3>
-<p class="lt-refusal-body">No services run in the look gate.</p>
-<button type="button" class="lit-button" data-slot="button" data-variant="secondary" data-tone="secondary" data-size="md">
-<span lang="en" dir="ltr" data-i18n="shared.ui.retry">Try again</span>
-</button>
-</div>
+<section aria-label="Email address">
+<p role="status">Your email address is verified.</p>
+</section>
+<section data-testid="security__checklist" aria-label="Security checklist" lang="en">
+<h2>Security checklist</h2>
+<p>Each sign-in method, whether it is on, and why the ones still open matter. Several methods can be on at once.</p>
+<p lang="en">
+<a class="lt-link" href="/help/official-channels">Official channels and scam guides</a>
+</p>
+<ul class="lt-rows" data-testid="security__rows">
+</ul>
+<h3>Needs a second step once you have one</h3>
+<p class="lt-hint">Until a passkey or an authenticator app is on, your password alone can change how you sign in, and money cannot move out.</p>
+<ul class="lt-rows" data-testid="security__rows">
+</ul>
+<p class="lt-hint">The owner has not set further actions that need a second step, so these two are the whole list.</p>
+</section>
 <section data-testid="security__card" aria-label="Second step reset waiting" lang="en">
 <h2>Second step reset waiting</h2>
 <div data-testid="failure" class="lt-refusal" role="status">
@@ -164,8 +172,19 @@
 <h2>Your devices</h2>
 <p>Each row is a device you are signed in on. Signing a device out ends its sign-in; it has to sign in again.</p>
 <ul data-testid="security__rows">
+<li data-testid="security__row">
+<div>
+<strong>Chrome on Windows</strong> <span data-testid="security__ref" class="lt-ref">This device</span>
+<span class="lt-hint"> · Last active 21 Oct, 12:00 · Signed in 21 Oct, 11:00</span>
+</div>
+</li>
+<li data-testid="security__row">
+<div>
+<strong>Safari on iOS</strong> <span class="lt-hint"> · Last active 21 Oct, 09:55 · Signed in 21 Oct, 08:55</span>
+</div>
+<button aria-label="Sign out Safari on iOS" type="button" class="lit-button" data-slot="button" data-variant="secondary" data-tone="secondary" data-size="md">Sign out</button>
+</li>
 </ul>
-<button aria-expanded="false" type="button" class="lit-button" data-slot="button" data-variant="ghost" data-tone="quiet" data-size="md" data-flush="true">Show more (2 idle for over a day)</button>
 <div class="lt-actions">
 <button type="button" class="lit-button" data-slot="button" data-variant="secondary" data-tone="secondary" data-size="md">Sign out all other devices</button>
 <button type="button" class="lit-button" data-slot="button" data-variant="ghost" data-tone="quiet" data-size="md">Refresh</button>
@@ -213,15 +232,52 @@
 <span lang="en" dir="ltr" data-i18n="shared.ui.retry">Try again</span>
 </button>
 </div>
-<div data-testid="failure" class="lt-refusal" role="status">
-<h3 class="lt-refusal-title">
-<span lang="en" dir="ltr" data-i18n="shared.ui.unreachable">Can’t connect right now</span>
-</h3>
-<p class="lt-refusal-body">No services run in the look gate.</p>
-<button type="button" class="lit-button" data-slot="button" data-variant="secondary" data-tone="secondary" data-size="md">
-<span lang="en" dir="ltr" data-i18n="shared.ui.retry">Try again</span>
-</button>
+<section data-testid="security__signin-methods" aria-label="Ways to sign in" lang="en">
+<h2>Ways to sign in</h2>
+<p>Keep at least one. Adding or removing one asks you to confirm it is you.</p>
+<ul data-testid="security__rows">
+<li data-testid="security__row" aria-label="Password">
+<div>
+<strong>Password</strong> <span class="lt-hint">On: you can sign in with your password.</span>
 </div>
+<button type="button" class="lit-button" data-slot="button" data-variant="secondary" data-tone="secondary" data-size="md">Stop using a password</button>
+</li>
+<li data-testid="security__row" aria-label="Code by email">
+<div>
+<strong>Code by email</strong> <span class="lt-hint">On: we can mail a sign-in code to tester4821@example.com.</span>
+</div>
+<button type="button" class="lit-button" data-slot="button" data-variant="secondary" data-tone="secondary" data-size="md">Turn off</button>
+</li>
+<li data-testid="security__row" aria-label="Passkeys">
+<div>
+<strong>Passkeys</strong> <span class="lt-hint">1 on this account. Add or remove them under Passkeys.</span>
+</div>
+</li>
+<li data-testid="security__row" aria-label="Wallets">
+<div>
+<strong>Wallets</strong>
+<span class="lt-hint"> No wallet linked.</span>
+</div>
+<button type="button" class="lit-button" data-slot="button" data-variant="secondary" data-tone="secondary" data-size="md">Link a wallet</button>
+</li>
+<li data-testid="security__row" aria-label="Phone number">
+<div>
+<strong>Phone number</strong> <span class="lt-hint">No phone number linked.</span>
+</div>
+<button type="button" class="lit-button" data-slot="button" data-variant="secondary" data-tone="secondary" data-size="md">Link a phone number</button>
+</li>
+<li data-testid="security__row" aria-label="Social account">
+<div>
+<strong>Social account</strong>
+<span class="lt-hint"> No social account linked.</span>
+</div>
+<button type="button" class="lit-button" data-slot="button" data-variant="secondary" data-tone="secondary" data-size="md">Link a social account</button>
+</li>
+</ul>
+<div class="lt-actions">
+<button type="button" class="lit-button" data-slot="button" data-variant="secondary" data-tone="secondary" data-size="md">Refresh</button>
+</div>
+</section>
 <section data-testid="security__anti-phishing" aria-label="Anti-phishing code" lang="en">
 <h2>Anti-phishing code</h2>
 <p>Pick a word that only you and we know, so you can tell a real security message from us from a fake one.</p>
@@ -350,10 +406,23 @@
 <span lang="en" dir="ltr" data-i18n="account.sessions.scope">Each row is a place you’re signed in, with the time it was last active. Signing one out may sign out this browser too.</span>
 </p>
 <ul aria-label="Places you’re signed in">
-</ul>
-<button aria-expanded="false" type="button" class="lit-button" data-slot="button" data-variant="ghost" data-tone="quiet" data-size="md">
-<span lang="en" dir="ltr" data-i18n="account.sessions.showOlder">Show 2 more</span>
+<li data-session-id="11111111-1111-4111-8111-111111111111">
+<div>
+<time datetime="2026-10-21T12:00:00.000Z" lang="en">Last active 21 Oct, 12:00</time>
+</div>
+<button aria-label="Sign out the session last active 21 Oct, 12:00" type="button" class="lit-button" data-slot="button" data-variant="secondary" data-tone="secondary" data-size="md">
+<span lang="en" dir="ltr" data-i18n="account.sessions.reviewAction">Sign out</span>
 </button>
+</li>
+<li data-session-id="22222222-2222-4222-8222-222222222222">
+<div>
+<time datetime="2026-10-21T09:55:00.000Z" lang="en">Last active 21 Oct, 09:55</time>
+</div>
+<button aria-label="Sign out the session last active 21 Oct, 09:55" type="button" class="lit-button" data-slot="button" data-variant="secondary" data-tone="secondary" data-size="md">
+<span lang="en" dir="ltr" data-i18n="account.sessions.reviewAction">Sign out</span>
+</button>
+</li>
+</ul>
 <p class="lt-hint">
 <span lang="en" dir="ltr" data-i18n="account.sessions.window">Showing up to 50 sessions.</span>
 </p>

@@ -173,7 +173,7 @@ if (!available) {
     it('mails one hashed single-use token and identity.me reports emailVerified', async () => {
       const user = await register();
       const api = await asUser(user.accessToken);
-      expect(await api.me()).toEqual({ userId: user.userId, handle: user.handle, emailVerified: false });
+      expect(await api.me()).toEqual({ userId: user.userId, handle: user.handle, emailVerified: false, createdAt: expect.any(String) });
 
       const accepted = await api.auth.requestEmailConfirmation();
       expect(accepted).toEqual({ accepted: true });

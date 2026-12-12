@@ -14,7 +14,9 @@ export const handleNamed = (reply: object): boolean => !('handle' in reply) || r
 const HANDLE_PATTERN = /^[a-zA-Z0-9_]{3,32}$/;
 
 export type MeOutcome =
-  { kind: 'ok'; userId: string; handle: string; emailVerified?: boolean } | { kind: 'unavailable' } | { kind: 'failed' };
+  | { kind: 'ok'; userId: string; handle: string; emailVerified?: boolean; createdAt?: string }
+  | { kind: 'unavailable' }
+  | { kind: 'failed' };
 
 export type ResolveOutcome =
   | { kind: 'found'; userId: string; handle: string; self: boolean }
@@ -40,6 +42,7 @@ export async function fetchMe(api: ApiClient, signal?: AbortSignal): Promise<MeO
       userId: result.data.userId,
       handle: result.data.handle,
       ...(result.data.emailVerified === undefined ? {} : { emailVerified: result.data.emailVerified }),
+      ...(result.data.createdAt === undefined ? {} : { createdAt: result.data.createdAt }),
     };
   }
   return procedureMissing(result) ? { kind: 'unavailable' } : { kind: 'failed' };

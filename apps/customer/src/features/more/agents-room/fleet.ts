@@ -16,6 +16,7 @@ export type FleetAgent = OwnAgent & {
   pausedAt: string | null;
   allowance: Allowance | 'none' | 'unread';
   result: OwnAgentResult | 'none' | 'unread';
+  allowances: readonly Allowance[];
 };
 export type Fleet = { agents: FleetAgent[]; refusedCalls: number | null; test: boolean; readAt: string };
 export type AgentState = 'running' | 'paused' | 'ready' | 'stopped' | 'disabled' | 'unread';
@@ -48,6 +49,7 @@ export async function readFleet(api: ApiClient, signal: AbortSignal): Promise<Ap
         allowance: allowances.ok
           ? (allowances.data.allowances.find((row) => row.status === 'active') ?? ('none' as const))
           : ('unread' as const),
+        allowances: allowances.ok ? allowances.data.allowances : [],
       };
     }),
   ]);

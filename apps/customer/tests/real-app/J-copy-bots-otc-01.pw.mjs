@@ -23,6 +23,7 @@ import {
   venueInfo,
   venueRecord,
 } from './venue.mjs';
+import { openAccountDetails } from './account-details.mjs';
 
 // J-copy-bots-otc-01, in the running app (docs/roadmap/journeys.json): follow a lead trader with a fixed amount and see
 // the first copied trade. One test per step this build serves, titled "J-copy-bots-otc-01 #<n>", run in order. The
@@ -506,7 +507,7 @@ test(`${J} #5 presses Start copying: below the copy verification level, under a 
   // A sub-account is refused: the verified follower creates one of their own sub-accounts in the account room and uses
   // it in this tab, and the same press of Start copying is refused by name, as that sub-account, and writes nothing.
   await signIn(page, follower);
-  await page.goto('/uc/account');
+  await openAccountDetails(page);
   const subLabel = `Copy ${state('tag')}`;
   const create = page.getByTestId('subaccounts__create');
   await create.getByLabel('Label', { exact: true }).fill(subLabel);

@@ -47,7 +47,9 @@ const users = new Map([
 function setup(limiter?: HandleLookupLimiter) {
   const findActiveByHandle = vi.fn(async (handle: string) => users.get(handle.toLowerCase()) ?? null);
   const handleOf = vi.fn(async (userId: string) => (userId === ME ? 'Me_Self' : null));
-  const selfView = vi.fn(async (userId: string) => (userId === ME ? { handle: 'Me_Self', emailVerified: false } : null));
+  const selfView = vi.fn(async (userId: string) =>
+    userId === ME ? { handle: 'Me_Self', emailVerified: false, createdAt: new Date('2026-10-21T00:00:00Z') } : null,
+  );
   const auth = { findActiveByHandle, handleOf, selfView } as unknown as AuthService;
   const router = createIdentityRouter(auth, {} as RankService, {
     registrationOpen: true,
@@ -186,7 +188,7 @@ describe('identity.me', () => {
   it('returns exactly the caller userId and handle', async () => {
     const { router } = setup();
     const me = await router.createCaller(await ctx()).me();
-    expect(me).toEqual({ userId: ME, handle: 'Me_Self', emailVerified: false });
+    expect(me).toEqual({ userId: ME, handle: 'Me_Self', emailVerified: false, createdAt: '2026-10-21T00:00:00.000Z' });
   });
 });
 

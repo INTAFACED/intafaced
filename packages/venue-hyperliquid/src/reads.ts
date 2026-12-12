@@ -128,6 +128,8 @@ const PORTFOLIO_RANGE: Record<UserVenueHistoryRange, string> = {
   all: 'perpAllTime',
 };
 
+const VOLUME_RANGE: Record<UserVenueHistoryRange, string> = { day: 'day', week: 'week', month: 'month', all: 'allTime' };
+
 const ABSTRACTION_MODE: Readonly<Record<string, VenueAccountMode>> = {
   default: 'standard',
   disabled: 'standard',
@@ -751,9 +753,14 @@ export abstract class HyperliquidReads extends HyperliquidCore {
     const answer = arr(await this.info({ type: 'portfolio', user: this.user(account) }), 'portfolio');
     const key = PORTFOLIO_RANGE[range];
     let found: { [key: string]: Json } | null = null;
+    let traded: Amount | undefined;
     for (const row of answer) {
       const pair = arr(row, 'portfolio row');
       if (pair[0] === key) found = obj(pair[1], `portfolio ${key}`);
+      if (pair[0] === VOLUME_RANGE[range]) {
+        const whole = obj(pair[1], `portfolio ${VOLUME_RANGE[range]}`);
+        if (whole.vlm !== undefined) traded = amt(whole.vlm, `portfolio ${VOLUME_RANGE[range]} vlm`);
+      }
     }
     const series = (field: string): MaybeKnown<readonly UserVenueHistoryPoint[]> => {
       const raw = found?.[field];
@@ -764,7 +771,13 @@ export abstract class HyperliquidReads extends HyperliquidCore {
       });
       return { known: true, value: points.sort((a, b) => a.at.getTime() - b.at.getTime()) };
     };
-    return this.asOf({ range, asset: PERP_COLLATERAL_ASSET, accountValue: series('accountValueHistory'), pnl: series('pnlHistory') });
+    return this.asOf({
+      range,
+      asset: PERP_COLLATERAL_ASSET,
+      accountValue: series('accountValueHistory'),
+      pnl: series('pnlHistory'),
+      ...(traded === undefined ? {} : { volume: traded }),
+    });
   }
 
   private async toOrder(
@@ -1277,8 +1290,9 @@ export abstract class HyperliquidReads extends HyperliquidCore {
    * External: `UserVenue.feeStatus` from `userFees` (J-cex-spot-10 #2 #6): the published tiers are `feeSchedule`'s base rates (from
    * zero) and its `tiers.vip` rows by `ntlCutoff`, named by their place ("Tier 0" the base), as the venue names none; the
    * account's volume is the sum of its `dailyUserVlm` days (`userCross` + `userAdd`) and its rates are `user*Rate`.
-   * Hyperliquid reports no tier name and no time it last placed the account, so both are not known (`null`). With no
-   * account, the schedule is read for the zero address, which every account shares.
+   * The account's tier is the published one whose perpetual rates it is charged; rates no tier publishes (a discount) give
+   * `null`. Hyperliquid reports no time it last placed the account (`null`). With no account, the schedule is read for the
+   * zero address, which every account shares.
    */
   async feeStatus(account: UserVenueAccount | null): Promise<AsOf<VenueFeeStatus>> {
     const user = account ? this.user(account) : NO_ACCOUNT;
@@ -1310,6 +1324,9 @@ export abstract class HyperliquidReads extends HyperliquidCore {
       }
       volume = { known: true, value: total };
     }
+    const charged = { taker: rate(fees, 'userCrossRate'), maker: rate(fees, 'userAddRate') };
+    const same = (a: MaybeKnown<Amount>, b: MaybeKnown<Amount>) => a.known && b.known && compare(a.value, b.value) === 0;
+    const tierCharged = tiers?.find((t) => same(t.perpetual.takerFeeBps, charged.taker) && same(t.perpetual.makerFeeBps, charged.maker));
     const own = (taker: string, maker: string) => ({ makerFeeBps: rate(fees, maker), takerFeeBps: rate(fees, taker) });
     return this.asOf({
       // External: Hyperliquid charges by the account's tier on every market; `markets()` with no account carries no rate.
@@ -1317,7 +1334,7 @@ export abstract class HyperliquidReads extends HyperliquidCore {
       schedule: { tiers, volumeAsset: PERP_QUOTE, volumeDays: 14 },
       account: account
         ? {
-            tierName: null,
+            tierName: tierCharged?.name ?? null,
             volume,
             spot: own('userSpotCrossRate', 'userSpotAddRate'),
             perpetual: own('userCrossRate', 'userAddRate'),

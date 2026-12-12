@@ -158,7 +158,7 @@ const FIXED: Readonly<Partial<Record<RefusalKind, Words>>> = {
   tradingOnHold: {
     title: 'Trading is on hold on your account',
     body: "New orders can't be placed, and this one wasn't. You can still cancel orders and move money. Contact support to find out why.",
-    action: { label: 'See your account status', href: '/uc/account' },
+    action: { label: 'See your account status', href: '/uc/account#account-status' },
   },
   frozenByYou: {
     title: 'You froze this account',

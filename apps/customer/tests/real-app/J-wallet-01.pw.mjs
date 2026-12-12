@@ -18,6 +18,7 @@ import {
   venueForThisFile,
   venueRecord,
 } from './venue.mjs';
+import { openAccountDetails } from './account-details.mjs';
 
 // J-wallet-01, in the running app (docs/roadmap/journeys.json): I see what I hold and what I can actually withdraw.
 // One test per step, titled "J-wallet-01 #<n>", run in order by one verified TEST person with one TEST browser wallet.
@@ -742,7 +743,7 @@ test(`${J} #6 opens membership tier on Account: with config blank, a refused sta
   const tiers = page.locator('#membership [data-tier]');
   // Config blank (the stack's default, as production is until the owner publishes tiers): a refused state, with no
   // tier, price or join control in its place.
-  await page.goto('/uc/account');
+  await openAccountDetails(page);
   await expect(panel).toHaveAttribute('data-state', 'not-offered');
   await expect(panel).toContainText('Membership is not offered');
   await expect(panel).toContainText('No membership tier is published, so there is nothing to join and nothing is charged.');
@@ -756,7 +757,7 @@ test(`${J} #6 opens membership tier on Account: with config blank, a refused sta
   try {
     // Identity may still be coming back up: open the page again until it has asked identity and shows the answer.
     await expect(async () => {
-      await page.goto('/uc/account');
+      await openAccountDetails(page);
       await expect(panel).toHaveAttribute('data-state', 'offered', { timeout: 5_000 });
     }).toPass({ timeout: 60_000 });
     await expect(tiers).toHaveCount(TEST_MEMBERSHIP_TIERS.length);
@@ -774,7 +775,7 @@ test(`${J} #6 opens membership tier on Account: with config blank, a refused sta
   }
   // Back to blank: the refused state again, so no later journey sees the TEST tier.
   await expect(async () => {
-    await page.goto('/uc/account');
+    await openAccountDetails(page);
     await expect(panel).toHaveAttribute('data-state', 'not-offered', { timeout: 5_000 });
   }).toPass({ timeout: 60_000 });
   await expect(tiers).toHaveCount(0);

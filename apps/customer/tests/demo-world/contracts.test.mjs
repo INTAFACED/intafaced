@@ -31,6 +31,7 @@ const REST = {
   'ticker/*': tickerSchema,
   time: serverTimeSchema,
   tickers: z.record(z.string(), tickerSchema),
+  'venue/account-history': asOf(door.venueAccountHistorySchema),
   'venue/account-mode': asOf(door.venueAccountModeSchema),
   'venue/account-summary': asOf(door.venueAccountSummarySchema),
   'venue/agent-accounts': agentAccountsSchema,

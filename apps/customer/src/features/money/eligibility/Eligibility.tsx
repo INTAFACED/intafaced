@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { BANK_ELIGIBILITY_GET } from '@intafaced/contracts/bank-eligibility-procedures';
 import { Button, Field } from '@intafaced/ui/lit';
+import { refusalCopy } from '../../../data';
 import type { Resource } from '../../../shared/resource';
 import { useBankRecord } from '../components';
 import type { Eligibility } from '../contracts';
@@ -49,6 +50,12 @@ function EligibilityView({ data }: { data: Eligibility }) {
 
 function EligibilityBody({ resource, reload }: { resource: Resource<Eligibility>; reload: () => void }) {
   if (resource.status === 'loading') return <Loading />;
+  if (resource.status === 'failed' && resource.failure.code === 'bank.eligibility_unset')
+    return (
+      <p role="status" data-testid="eligibility-unset" data-code={resource.failure.code}>
+        {refusalCopy(resource.failure.code).body}
+      </p>
+    );
   if (resource.status === 'failed') return <Failure result={resource.failure} retry={reload} />;
   return <EligibilityView data={resource.data} />;
 }

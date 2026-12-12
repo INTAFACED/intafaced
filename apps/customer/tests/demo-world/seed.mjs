@@ -213,6 +213,14 @@ export function seededAccount(calls, { now, venueId }) {
       const held = positions.find((p) => p.symbol === symbol);
       return asOf(symbol ? { symbol, leverageBps: held?.leverageBps ?? 100_000, marginMode: 'cross' } : null);
     },
+    '/api/v1/venue/account-history': (u) =>
+      asOf({
+        range: u.searchParams.get('range') ?? 'month',
+        asset: 'USDC',
+        accountValue: { known: false },
+        pnl: { known: false },
+        volume: '6420310.5',
+      }),
     '/api/v1/venue/account-mode': asOf({ mode: 'standard', spot: null, perps: null, actions: null }),
     '/api/v1/venue/builder-fee-approval': asOf('0.01'),
     ...accountOnSecondTier(calls['GET /api/v1/venue/fee-tier']),

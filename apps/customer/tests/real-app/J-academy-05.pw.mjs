@@ -358,7 +358,7 @@ test(`${J} #5 after the certificate my rank shows the XP the owner published for
     `This certificate is worth ${policy.xpDelta} XP on your rank. Perks come with your rank, not with the certificate.`,
   );
   await xp.getByRole('link', { name: 'See your rank', exact: true }).click();
-  await expect(page).toHaveURL(/\/uc\/account$/);
+  await expect(page).toHaveURL(/\/uc\/account#rank-perks$/);
   // The rank page shows the rank and lifetime XP the ladder holds now, and the fee perk the identity service reads for it.
   const panel = page.getByTestId('rank-perks');
   const lifetime = panel.locator('dt', { hasText: 'Lifetime XP' }).locator('xpath=following-sibling::dd[1]');

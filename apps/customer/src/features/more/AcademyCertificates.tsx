@@ -341,7 +341,7 @@ function CertificateXp({ certId }: { certId: string }) {
       <span data-testid="certificate-xp-text">
         {xp.kind === 'none' ? t('certXpNone') : t(xp.kind === 'worth' ? 'certXpWorth' : 'certXpOff', { xp: xp.xp })}
       </span>{' '}
-      <a className="lt-link lt-link-alone" href="/uc/account">
+      <a className="lt-link lt-link-alone" href="/uc/account#rank-perks">
         {t('seeRank')}
       </a>
     </p>

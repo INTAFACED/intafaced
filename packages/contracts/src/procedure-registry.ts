@@ -1430,6 +1430,8 @@ import {
   IDENTITY_SECURITY_LOCK_REQUEST_UNLOCK,
 } from './identity-security-lock-procedures.js';
 
+import { IDENTITY_SECURITY_LOG } from './identity-security-log-procedures.js';
+
 import { IDENTITY_SELF_FREEZE_MANAGE_LIFT } from './identity-self-freeze-manage-procedures.js';
 
 import { IDENTITY_SERVER_TIME } from './identity-server-time-procedures.js';
@@ -2397,6 +2399,7 @@ import {
   PROTOCOL_EMBEDDED_WALLET_STATUS,
   PROTOCOL_EMBEDDED_WALLET_READ,
   PROTOCOL_EMBEDDED_WALLET_CREATE,
+  PROTOCOL_EMBEDDED_WALLET_BACKED_UP,
   PROTOCOL_EMBEDDED_WALLET_OUTCOME,
   PROTOCOL_EMBEDDED_WALLET_SPEND,
 } from './protocol-wallet-procedures.js';
@@ -4424,6 +4427,8 @@ const part_identity_security_lock_procedures: readonly ProcedureRecord[] = [
   IDENTITY_SECURITY_LOCK_REQUEST_UNLOCK,
 ];
 
+const part_identity_security_log_procedures: readonly ProcedureRecord[] = [IDENTITY_SECURITY_LOG];
+
 const part_identity_self_freeze_manage_procedures: readonly ProcedureRecord[] = [IDENTITY_SELF_FREEZE_MANAGE_LIFT];
 
 const part_identity_server_time_procedures: readonly ProcedureRecord[] = [IDENTITY_SERVER_TIME];
@@ -5426,6 +5431,7 @@ const part_protocol_wallet_procedures: readonly ProcedureRecord[] = [
   PROTOCOL_EMBEDDED_WALLET_STATUS,
   PROTOCOL_EMBEDDED_WALLET_READ,
   PROTOCOL_EMBEDDED_WALLET_CREATE,
+  PROTOCOL_EMBEDDED_WALLET_BACKED_UP,
   PROTOCOL_EMBEDDED_WALLET_OUTCOME,
   PROTOCOL_EMBEDDED_WALLET_SPEND,
 ];
@@ -6195,6 +6201,7 @@ export const CONTRACT_PROCEDURES: readonly ProcedureRecord[] = [
   ...part_identity_revoke_session_procedures,
   ...part_identity_rotate_signing_secret_procedures,
   ...part_identity_security_lock_procedures,
+  ...part_identity_security_log_procedures,
   ...part_identity_self_freeze_manage_procedures,
   ...part_identity_server_time_procedures,
   ...part_identity_session_settings_procedures,

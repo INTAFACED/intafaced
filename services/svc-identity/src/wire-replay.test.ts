@@ -43,6 +43,7 @@ import { createGrantsRouter } from './grants-router.js';
 import { createSessionRevokeAllRouter } from './session-revoke-all-router.js';
 import { createSessionRevokeRouter } from './session-revoke-router.js';
 import { createListSessionsRouter } from './list-sessions-router.js';
+import { createSecurityLogRouter } from './security-log-router.js';
 import { createPanicRevokeRouter } from './panic-revoke-router.js';
 import { createApiKeyProductRouter } from './api-key-product-router.js';
 import { createApiKeyAttributionRouter } from './api-key-attribution-router.js';
@@ -316,6 +317,7 @@ export function createReplayIdentityRouter() {
       refreshTtlSeconds: env.JWT_REFRESH_TTL_SECONDS,
     }),
     createListSessionsRouter(sql),
+    createSecurityLogRouter(sql),
     createPanicRevokeRouter(sql),
     createApiKeyProductRouter(sql, auth, auth),
     createApiKeyAttributionRouter(auth),

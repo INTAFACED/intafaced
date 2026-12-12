@@ -6,6 +6,7 @@ import { localTestDeviceState } from '../../../../tooling/scripts/local-test-dev
 import { ADMIN, founderSignIn } from './admin.mjs';
 import { confirm, deskPath, free, fundedTrader, held, openDesk, openOrders, reviewLimit, signIn } from './desk.mjs';
 import { ORIGIN, api, signUpUnchecked, tool } from './stack.mjs';
+import { openAccountDetails } from './account-details.mjs';
 
 // J-identity-08, in the running app (docs/roadmap/journeys.json): I get verified and see what each level unlocks.
 // Starts signed in at level none on /verification. Tests titled "J-identity-08 #<n>" prove a whole step; the others
@@ -955,7 +956,7 @@ test(`${J} #7: a trading restriction refuses a new order on the desk by name, ke
     // Lifted, again with two people: the same order goes through and rests.
     expect(tool('local-test-gates.mjs', 'trading-restrict', who.handle, 'restore')).toMatch(/OK .* trading restore: changed/);
     lifted = true;
-    await page.goto('/uc/account');
+    await openAccountDetails(page);
     await expect(status.getByTestId('account-status__state')).toHaveAttribute('data-state', 'active');
     await page.goto(deskPath());
     const accepted = sends();
@@ -1140,7 +1141,7 @@ test(`${J} #7: a platform posting freeze never reads as "your account is restric
     expect(closed.body.filter((o) => o.clientOrderId === clientOrderId)).toEqual([]);
 
     // The account status, read while the freeze is on: the account is active and nothing on it is restricted.
-    await page.goto('/uc/account');
+    await openAccountDetails(page);
     const status = page.getByTestId('account-status');
     await expect(status.getByTestId('account-status__state')).toHaveAttribute('data-state', 'active');
     await expect(status).toContainText('Your account is active. Nothing is restricted.');

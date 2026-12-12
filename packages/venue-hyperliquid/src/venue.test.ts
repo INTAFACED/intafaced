@@ -1630,7 +1630,7 @@ describe('reads: the venue record, decimal strings to scaled bigints', () => {
     const recorded = JSON.parse(readFileSync(new URL('./fixtures/portfolio-account.json', import.meta.url), 'utf8')) as {
       calls: {
         request: { type: string };
-        answer: [string, { accountValueHistory: [number, string][]; pnlHistory: [number, string][] }][];
+        answer: [string, { accountValueHistory: [number, string][]; pnlHistory: [number, string][]; vlm: string }][];
       }[];
     };
     const answer = recorded.calls[0]!.answer;
@@ -1662,6 +1662,7 @@ describe('reads: the venue record, decimal strings to scaled bigints', () => {
       expect(h.accountValue).toMatchObject({ known: true, value: expect.any(Array) });
       expect(h.accountValue.known && h.accountValue.value.length).toBe(raw.accountValueHistory.length);
       expect(h.pnl.known && h.pnl.value.length).toBe(raw.pnlHistory.length);
+      expect(h.volume).toEqual(a(answer.find(([k]) => k === range)![1].vlm));
     }
     fake.info.portfolio = () => answer.filter(([k]) => k !== 'perpDay');
     expect((await venueWith(fake).accountHistory(account, 'day')).value).toMatchObject({
@@ -2834,7 +2835,7 @@ describe('feeStatus reads userFees and sends nothing (J-cex-spot-10 #2 #6)', () 
       },
     ]);
     expect(s.account).toEqual({
-      tierName: null,
+      tierName: 'Tier 0',
       volume: bps('1250.5'),
       spot: { makerFeeBps: bps('-0.1'), takerFeeBps: bps('7') },
       perpetual: { makerFeeBps: bps('1.5'), takerFeeBps: bps('4.5') },

@@ -15,7 +15,7 @@ export const IDENTITY_ME = defineProcedure({
   access: { caller: 'signedIn' },
   refusals: {},
   input: NO_INPUT,
-  output: z.object({ userId: z.string().guid(), handle: z.string(), emailVerified: z.boolean().optional() }),
+  output: z.object({ userId: z.string().guid(), handle: z.string(), emailVerified: z.boolean().optional(), createdAt: z.string().optional() }),
   samples: [{ verdict: 'accept' }],
 });
 

@@ -19,6 +19,7 @@ import {
   venueRecord,
 } from './venue.mjs';
 import { moreOrderOptions } from './ticket-more.mjs';
+import { openAccountDetails } from './account-details.mjs';
 
 // J-derivatives-30, "I see the builder-fee approval I gave INTAFACED, revoke it, and know why an approval can fail", in
 // the running app against the stack's two TEST venue simulators (LOCAL_STACK_USER_VENUE=two). One test per step, titled
@@ -137,7 +138,7 @@ test(`${J} #1 opens Settings, Trading permissions: each venue where they approve
   const { chainId } = await venueInfo();
   const wallet = await installTestWallet(page, { chainId, privateKey: s.walletKey });
   await signIn(page, person);
-  await page.goto('/uc/account');
+  await openAccountDetails(page);
   await page.getByTestId('acct-nav').getByRole('link', { name: 'Trading permissions', exact: true }).click();
   await expect(page).toHaveURL(new RegExp(`${SETTINGS}$`));
   const address = page.getByTestId('venue-wallet-address');

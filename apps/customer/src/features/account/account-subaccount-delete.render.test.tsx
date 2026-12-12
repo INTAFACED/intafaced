@@ -70,6 +70,7 @@ async function flush() {
 }
 
 beforeEach(() => {
+  window.history.replaceState(null, '', '/uc/account?at=details');
   host = document.createElement('div');
   document.body.append(host);
   world.calls = [];

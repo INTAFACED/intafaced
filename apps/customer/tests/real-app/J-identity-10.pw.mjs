@@ -2,6 +2,7 @@
 import { randomBytes } from 'node:crypto';
 import { test, expect } from './journey.mjs';
 import { api, signUpInBrowser } from './stack.mjs';
+import { openAccountDetails } from './account-details.mjs';
 
 // J-identity-10, in the running app (docs/roadmap/journeys.json): I set my language, display and notification choices.
 // Starts signed in on device A, and signed in again on device B later. Ends with the same language, display currency and
@@ -29,7 +30,7 @@ test(`${J} #1 opens Account and copies my UID: the UID in mono type with a Copy 
   await signUpInBrowser(page, who);
   const { userId } = await api(who);
   await context.grantPermissions(['clipboard-read', 'clipboard-write']);
-  await page.goto('/uc/account');
+  await openAccountDetails(page);
 
   // The UID is the account's own id, shown whole, in a monospace face.
   const section = page.locator('section[aria-label="Account ID"]');
@@ -67,7 +68,7 @@ test(`${J} #4 sees my rank and perks on Account: rank, XP and the perks the rank
   expect(perksRes.status, JSON.stringify(perksRes.body).slice(0, 300)).toBe(200);
   const perks = perksRes.body.result.data;
 
-  await page.goto('/uc/account');
+  await openAccountDetails(page);
   const card = page.getByTestId('rank-perks');
   await expect(card).toBeVisible();
   // Rank and XP, as identity holds them.

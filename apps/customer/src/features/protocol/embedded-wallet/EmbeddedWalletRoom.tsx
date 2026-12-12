@@ -3,6 +3,7 @@ import { Button } from '@intafaced/ui/lit';
 import { Tag } from '@intafaced/ui/lit';
 import { FlowTemplate } from '@intafaced/ui/lit/templates';
 import type { RoomState } from '@intafaced/ui/lit/templates';
+import { createEmbeddedWalletApi } from './embedded-wallet-api';
 import { embeddedWalletCopy } from './embedded-wallet-copy';
 import { clientRefusal, codeOf, embeddedRefusal, providerName, useEmbeddedWallet } from './use-embedded-wallet';
 import { VenueDeposit } from './VenueDeposit';
@@ -42,6 +43,7 @@ export function EmbeddedWalletRoom() {
         return setRefusal(clientRefusal(result.failure, provider, t, result.nothingSent));
       }
       setExported(result.data.privateKey);
+      void createEmbeddedWalletApi(api).backedUp();
     });
 
   const addRecovery = () =>
@@ -49,6 +51,7 @@ export function EmbeddedWalletRoom() {
       if (!wallet || !client) return;
       const result = await client.addRecoveryPasskey(wallet.providerWalletId);
       if (!result.ok) return setRefusal(clientRefusal(result.failure, provider, t, result.nothingSent));
+      void createEmbeddedWalletApi(api).backedUp();
       setNotice(t('recoveryAdded', { provider: name, count: String(result.data.passkeys) }));
     });
 

@@ -162,6 +162,7 @@ test('J-p2p-01 #1 the P2P hub opens from More, lists every requirement, and a ta
   // The fix link leads to the confirmation; once confirmed the check is met.
   await check(page, 'contact').getByRole('link', { name: 'Confirm your email' }).click();
   await expect(page).toHaveURL(/\/uc\/account$/);
+  await page.getByRole('link', { name: 'Verify your email', exact: true }).click();
   await expect(page.getByRole('region', { name: 'Verify your email address' })).toBeVisible();
   await confirmEmail(await api(buyer), buyer);
   await page.goto('/p2p');

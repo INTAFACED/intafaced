@@ -148,7 +148,7 @@ describe('linkFor', () => {
   it('opens a live room for a stored old-style link', () => {
     expect(linkFor({ kind: 'p2p.escrow.locked', href: '/p2p/trades/t1' })).toBe('/p2p/orders/t1');
     expect(linkFor({ kind: 'x', href: '/settings/verification' })).toBe('/verification');
-    expect(linkFor({ kind: 'x', href: '/profile/rank' })).toBe('/uc/account');
+    expect(linkFor({ kind: 'x', href: '/profile/rank' })).toBe('/uc/account#rank-perks');
     expect(linkFor({ kind: 'x', href: '/token/stakes/s1' })).toBe('/token');
     expect(linkFor({ kind: 'x', href: '/p2p/trades/a%20b' })).toBe('/p2p/orders/a%20b');
     expect(linkFor({ kind: 'x', href: '/trade/futures/positions/p1' })).toBe('/trade/futures');

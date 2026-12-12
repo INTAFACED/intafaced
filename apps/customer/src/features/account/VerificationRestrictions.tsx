@@ -56,7 +56,7 @@ export function VerificationRestrictions({ recordsKey }: { recordsKey: string })
       </h2>
       {body()}
       <p>
-        <a href="/uc/account">
+        <a href="/uc/account#account-status">
           <Copy k="seeStatus" />
         </a>
       </p>

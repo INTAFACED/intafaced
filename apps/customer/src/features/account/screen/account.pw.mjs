@@ -16,6 +16,7 @@ import {
   recentSessions,
   trpc,
 } from './account.fixtures.mjs';
+import { TRPC } from '../../../../tests/real-app/look-fixtures.mjs';
 
 const shots = process.env.ACCOUNT_SHOTS ?? join(tmpdir(), 'intafaced-account-shots');
 mkdirSync(shots, { recursive: true });
@@ -36,7 +37,10 @@ const defaults = {
   'rank.get': () => rank(),
   'rank.perks': () => perks(),
   'subAccounts.list': () => [],
-  me: () => ({ userId: '00000000-0000-4000-8000-000000000001', handle: 'test_friend' }),
+  me: TRPC['identity:me'],
+  'profile.get': TRPC['identity:profile.get'],
+  securityLog: TRPC['identity:securityLog'],
+  'developerKeys.list': TRPC['identity:developerKeys.list'],
   'webauthn.list': () => passkeys(),
   listSessions: () => recentSessions(),
   'kyc.status': () => kyc('basic', [kycRecord()]),
@@ -74,6 +78,10 @@ async function mock(page, overrides = {}) {
 const open = async (page, path) => {
   await page.goto(path);
   await page.getByTestId('acct').waitFor();
+};
+const openDetails = async (page) => {
+  await open(page, '/uc/account');
+  await page.getByRole('link', { name: 'Account details', exact: true }).click();
 };
 const snap = async (page, name) => {
   await page.mouse.move(0, 0);
@@ -143,7 +151,8 @@ test('layout c on the settings pages: docked panel with header bar, 13.75rem rai
   expect(await noOverflow(page)).toBe(true);
   await open(page, '/uc/safe');
   await links.nth(0).click();
-  await expect(page.getByRole('heading', { level: 1, name: 'Account' })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1, name: 'Account', exact: true })).toBeVisible();
+  await page.getByRole('link', { name: 'Account details', exact: true }).click();
   await expect(page.getByTestId('acct-nav').getByRole('link', { name: 'Trading permissions', exact: true })).toHaveAttribute(
     'href',
     '/uc/trading-permissions',
@@ -179,7 +188,7 @@ test('account: ID in mono with Copy, rank card, the blocked subaccount cards sho
   const errors = watch(page);
   await context.grantPermissions(['clipboard-read', 'clipboard-write']);
   await mock(page);
-  await open(page, '/uc/account');
+  await openDetails(page);
   const handle = page.locator('section[aria-label="Handle"]');
   await expect(handle).toContainText('@test_friend');
   const id = page.locator('section[aria-label="Account ID"]');
@@ -195,7 +204,7 @@ test('account: ID in mono with Copy, rank card, the blocked subaccount cards sho
   await expect(page.getByTestId('rank-perks')).not.toContainText(/Card level|Copy follower cap|Lobby host|OTC access|Launchpad|P2P limit/);
   await expect(page.getByTestId('subaccounts__list')).toContainText('No strategy subaccounts yet');
   await expect(page.getByTestId('subaccounts__create')).toBeVisible();
-  for (const href of ['/uc/safe/api-keys', '/uc/trading-permissions', '/verification', '/uc/safe/post-quantum'])
+  for (const href of ['/uc/trading-permissions', '/verification'])
     await expect(page.getByTestId('acct').locator(`a[href="${href}"]`)).toHaveCount(1);
   expect(await pageWords(page)).not.toMatch(forbidden);
   await shootBoth(page, 'account-loaded');
@@ -205,7 +214,7 @@ test('account: ID in mono with Copy, rank card, the blocked subaccount cards sho
 test('account: loading, error and empty states sit inside their cards', async ({ page }) => {
   const errors = watch(page);
   const api = await mock(page, { 'rank.get': null });
-  await open(page, '/uc/account');
+  await openDetails(page);
   await expect(page.getByTestId('rank-perks')).toContainText('Loading your rank');
   await shootBoth(page, 'account-loading');
   await api.release();
@@ -214,8 +223,7 @@ test('account: loading, error and empty states sit inside their cards', async ({
   await shootBoth(page, 'account-empty');
   const failed = await page.context().newPage();
   await mock(failed, { 'rank.get': 'refuse' });
-  await failed.goto('/uc/account');
-  await failed.getByTestId('acct').waitFor();
+  await openDetails(failed);
   await expect(failed.getByTestId('rank-perks')).toContainText('Couldn’t read your rank');
   await expect(failed.locator('section[aria-label="Account ID"]')).toContainText('Account ID');
   await shootBoth(failed, 'account-error');
@@ -249,7 +257,17 @@ test('account hub (#15061): the app system draws the room, its doors are one-lin
     await expect(security.getByRole('link', { name: /^Passkey/ })).toHaveAttribute('href', '/uc/safe#security-passkeys');
     await expect(security.getByRole('link', { name: /^Passkey/ })).toContainText('On');
     await expect(security.getByRole('link', { name: /^Devices/ })).toContainText('signed in');
-    await expect(hub.getByTestId('acct-nav').getByRole('link', { name: /^API keys/ })).toHaveAttribute('href', '/uc/safe/api-keys');
+    for (const id of ['account-status', 'rank-perks', 'membership', 'subaccounts__list', 'subaccounts__create'])
+      await expect(hub.getByTestId(id), `${id} is not drawn: it is one tap away in Account details (#15392)`).toHaveCount(0);
+    const who = hub.getByRole('region', { name: 'Your profile', exact: true });
+    await expect(who).toContainText('Tester 4821');
+    await expect(who).toContainText('test@example.com');
+    await expect(who).toContainText('Fee tier');
+    await expect(who).toContainText('30-day volume');
+    await expect(who).toContainText('Member since');
+    const log = hub.getByRole('region', { name: 'Security log', exact: true });
+    await expect(log).toBeVisible({ visible: size.width >= 1024 });
+    if (size.width >= 1024) await expect(log.getByRole('listitem').first()).toContainText('Signed in with passkey');
     const one = await appRow(page);
     expect(one).toBeGreaterThanOrEqual(52);
     const heights = await security
@@ -262,7 +280,7 @@ test('account hub (#15061): the app system draws the room, its doors are one-lin
     const phone = size.width < 1024;
     await expect(hub.getByRole('region', { name: 'App', exact: true })).toBeVisible({ visible: phone });
     await expect(hub.getByRole('button', { name: 'Sign out', exact: true })).toBeVisible({ visible: phone });
-    await expect(hub.getByRole('heading', { level: 1, name: 'Account' })).toBeVisible({ visible: !phone });
+    await expect(hub.getByRole('heading', { level: 1, name: 'Account', exact: true })).toBeVisible({ visible: !phone });
     expect(await noOverflow(page)).toBe(true);
     await snap(page, `account-hub-${size.width}`);
   }
@@ -271,7 +289,7 @@ test('account hub (#15061): the app system draws the room, its doors are one-lin
 });
 
 test('account hub: a failed security read shows one designed refusal in its panel, never text over text', async ({ page }) => {
-  await mock(page, { 'webauthn.list': 'refuse', listSessions: 'refuse' });
+  await mock(page, { factorStatus: 'refuse', listSessions: 'refuse' });
   await open(page, '/uc/account');
   const security = page.getByTestId('acct').getByRole('region', { name: 'Security', exact: true });
   await expect(security.getByRole('alert')).toHaveCount(1);

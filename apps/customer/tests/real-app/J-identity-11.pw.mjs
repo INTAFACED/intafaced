@@ -24,6 +24,7 @@ import {
 } from './venue.mjs';
 import { privateKeyToAccount } from 'viem/accounts';
 import { addAuthenticator, nextCode } from './identity-factors.mjs';
+import { openAccountDetails } from './account-details.mjs';
 
 // J-identity-11, in the running app (docs/roadmap/journeys.json): I freeze my own account and later reactivate it.
 // One test per step this build serves, titled "J-identity-11 #<n>". Every person here is a TEST person on the local
@@ -162,7 +163,7 @@ test(`${J} #1 Account status lists what I can still do and what I cannot; an act
   // The person's own venue account: the desk shows what the TEST venue records for it.
   const venueAcct = await ownVenueAccount();
   expect(sameDecimal((await deskAgreesWithVenue(browser, who, venueAcct)).total, HELD)).toBe(true);
-  await page.goto('/uc/account');
+  await openAccountDetails(page);
   const status = page.getByTestId('account-status');
   await expect(status.getByRole('heading', { name: 'Account status' })).toBeVisible();
   await expect(status.getByTestId('account-status__state')).toHaveAttribute('data-state', 'active');
@@ -176,7 +177,7 @@ test(`${J} #1 Account status lists what I can still do and what I cannot; an act
   await page.getByRole('button', { name: 'Turn on the lock' }).click();
   await page.getByRole('button', { name: 'Turn it on now' }).click();
   await expect(page.getByText('The lock is on.').first()).toBeVisible();
-  await page.goto('/uc/account');
+  await openAccountDetails(page);
   await expect(status.getByTestId('account-status__state')).toHaveAttribute('data-state', 'restricted');
   const lock = status.getByTestId('account-status__restrictions').locator('li[data-kind="security_lock"]');
   await expect(lock).toContainText('Security lock');
@@ -549,7 +550,7 @@ test(`${J} #4 Asking to reactivate before the wait is over is refused with the s
 
   // They sign in again and Account status names their own freeze.
   await signInFrozen(page, who);
-  await page.goto('/uc/account');
+  await openAccountDetails(page);
   const status = page.getByTestId('account-status');
   await expect(status.getByTestId('account-status__state')).toHaveAttribute('data-state', 'frozen_self');
   await expect(status.getByTestId('account-status__restrictions').locator('li[data-kind="self_freeze"]')).toHaveCount(1);
@@ -587,7 +588,7 @@ test(`${J} #4 Asking to reactivate before the wait is over is refused with the s
   await stepPicture(page);
 
   // Account status agrees: nothing is restricted any more.
-  await page.goto('/uc/account');
+  await openAccountDetails(page);
   await expect(status.getByTestId('account-status__state')).toHaveAttribute('data-state', 'active');
   await expect(status.getByTestId('account-status__restrictions')).toHaveCount(0);
   // Through the freeze and the lift the venue account was never touched, and the desk shows the venue's own figure again.

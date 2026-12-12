@@ -108,6 +108,55 @@ export function LevelHead({ title, mark, children }: { title: ReactNode; mark?: 
   );
 }
 
+export function ProfileHead({
+  mark,
+  name,
+  sub,
+  tags,
+  href,
+  label,
+}: {
+  mark: ReactNode;
+  name: ReactNode;
+  sub?: ReactNode;
+  tags?: ReactNode;
+  href: string;
+  label: string;
+}) {
+  return (
+    <div className="app-who">
+      <a className="app-avatar app-avatar--l" href={href} aria-label={label}>
+        {mark}
+      </a>
+      <div className="app-who__main">
+        <a className="app-title app-who__name" href={href}>
+          {name}
+        </a>
+        {sub !== undefined && <div className="app-label app-t2 app-who__sub">{sub}</div>}
+        {tags}
+      </div>
+    </div>
+  );
+}
+
+export function PanelPart({ title, action }: { title: ReactNode; action?: ReactNode }) {
+  return (
+    <div className="app-panelpart">
+      <h3 className="app-label app-t2">{title}</h3>
+      {action}
+    </div>
+  );
+}
+
+export function Meter({ share, label }: { share: number; label: string }) {
+  const pct = Math.round(Math.min(1, Math.max(0, share)) * 1000) / 10;
+  return (
+    <span className="app-meter" role="meter" aria-label={label} aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct}>
+      <span style={{ inlineSize: `${pct}%` }} />
+    </span>
+  );
+}
+
 export function KeyRow({ children }: { children: ReactNode }) {
   return <div className="app-keyrow">{children}</div>;
 }

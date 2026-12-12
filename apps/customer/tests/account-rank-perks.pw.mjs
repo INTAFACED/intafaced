@@ -5,7 +5,7 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 const owner = '11111111-1111-4111-8111-111111111111',
   other = '22222222-2222-4222-8222-222222222222';
 const stamp = '2026-10-10T08:00:00.000Z',
-  original = '/uc/account?read=rank#original';
+  original = '/uc/account?at=details&read=rank#original';
 const evidence = process.env.RANK_PERKS_EVIDENCE;
 mkdirSync(evidence, { recursive: true });
 const summaries = [],
@@ -273,7 +273,7 @@ test('observed full-URL A→B→A departure cancels held old answer and current 
   await expect(rankHalf(page)).toContainText('Loading your rank');
   await page.evaluate(() => {
     const original = location.href;
-    history.replaceState(null, '', '/uc/account?read=other#departed');
+    history.replaceState(null, '', '/uc/account?at=details&read=other#departed');
     dispatchEvent(new PopStateEvent('popstate'));
     history.replaceState(null, '', original);
     dispatchEvent(new HashChangeEvent('hashchange'));
@@ -325,7 +325,7 @@ test('current retry followed by query/hash departure cannot publish its held ans
   await page.getByRole('button', { name: 'Retry rank', exact: true }).click();
   await expect(rankHalf(page)).toContainText('Loading your rank');
   await page.evaluate(() => {
-    history.replaceState(null, '', '/uc/account?read=current#new');
+    history.replaceState(null, '', '/uc/account?at=details&read=current#new');
     dispatchEvent(new PopStateEvent('popstate'));
   });
   await expect(rankHalf(page)).toContainText('Rank 4');

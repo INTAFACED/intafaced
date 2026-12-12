@@ -8,6 +8,7 @@ import {
 } from '@intafaced/contracts/protocol-embedded-wallet';
 import { gasSponsorFromSetting, type GasSponsorSetting } from './gas-sponsor.js';
 import {
+  PROTOCOL_EMBEDDED_WALLET_BACKED_UP,
   PROTOCOL_EMBEDDED_WALLET_CREATE,
   PROTOCOL_EMBEDDED_WALLET_OUTCOME,
   PROTOCOL_EMBEDDED_WALLET_READ,
@@ -87,6 +88,7 @@ const embeddedWalletOut = (row: EmbeddedWalletRow) => ({
   createdAt: row.createdAt.toISOString(),
   test: row.test,
   holdsKey: false as const,
+  backedUpAt: row.backedUpAt?.toISOString() ?? null,
 });
 
 export function createEmbeddedWalletRouter(deps: EmbeddedWalletRouterDeps) {
@@ -126,6 +128,9 @@ export function createEmbeddedWalletRouter(deps: EmbeddedWalletRouterDeps) {
         return { wallet: embeddedWalletOut(row), created };
       }),
     ),
+    backedUp: mountProtocolRecord(PROTOCOL_EMBEDDED_WALLET_BACKED_UP, ({ ctx }) =>
+      guarded(async () => ({ backedUpAt: (await deps.store.markBackedUp(ctx.principal.userId, now()))?.toISOString() ?? null })),
+    ),
     spend: mountProtocolRecord(PROTOCOL_EMBEDDED_WALLET_SPEND, ({ input }) =>
       guarded(() => spendPaidSignature(paid, { userId: input.userId, address: input.address, key: input.actionKey, now: now() })),
     ),
@@ -140,4 +145,5 @@ export const unwiredEmbeddedWalletStore: EmbeddedWalletStore = {
   insert: async () => {
     throw new Error('embedded wallet store is not wired');
   },
+  markBackedUp: async () => null,
 };

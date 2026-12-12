@@ -81,7 +81,7 @@ async function network(context, options = {}) {
   });
   return state;
 }
-async function login(page, path = '/uc/account') {
+async function login(page, path = '/uc/account?at=details') {
   await page.goto('/login?redirect=' + encodeURIComponent(path));
   await page.locator('input[name="identifier"]').fill('isolated-owner');
   await page.locator('input[autocomplete="current-password"]').fill('isolated-password');

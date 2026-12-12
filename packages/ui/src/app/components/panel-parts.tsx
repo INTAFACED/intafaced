@@ -31,12 +31,16 @@ export function PanelLink({
   onPress,
   icon,
   plain = false,
+  label,
+  disabled,
 }: {
   children: ReactNode;
   href?: string;
   onPress?: () => void;
   icon?: IconName;
   plain?: boolean;
+  label?: string;
+  disabled?: boolean;
 }) {
   const inside = (
     <>
@@ -46,11 +50,11 @@ export function PanelLink({
     </>
   );
   return href ? (
-    <a className="app-link" href={href}>
+    <a className="app-link" href={href} aria-label={label}>
       {inside}
     </a>
   ) : (
-    <button type="button" className="app-link" onClick={onPress}>
+    <button type="button" className="app-link" onClick={onPress} aria-label={label} disabled={disabled}>
       {inside}
     </button>
   );

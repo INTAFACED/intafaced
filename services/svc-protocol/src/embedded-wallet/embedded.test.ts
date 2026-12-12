@@ -490,6 +490,7 @@ describe('embeddedWallet.* mounted', () => {
         createdAt: expect.any(String),
         test: true,
         holdsKey: false,
+        backedUpAt: null,
       },
     });
     expect((await alice.embeddedWallet.status()).wallet).toEqual(made.wallet);

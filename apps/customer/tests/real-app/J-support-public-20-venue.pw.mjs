@@ -34,6 +34,7 @@ import {
   visitor,
 } from './support-request.mjs';
 import { api, toUnits } from './stack.mjs';
+import { openAccountDetails } from './account-details.mjs';
 
 // J-support-public-20 on the venue model (docs/roadmap/journeys.json): a support agent handles a customer's "my deposit
 // or withdrawal is missing" request without moving money, lifting a restriction or reading what they are not entitled
@@ -440,7 +441,7 @@ test(`${J} #7 an account freeze asked from the request is recorded by the identi
   expect(await ownFunds()).toEqual(before.own);
 
   // What the customer sees: their account status names the trading restriction and that they cannot trade.
-  await page.goto('/uc/account');
+  await openAccountDetails(page);
   const shown = page.getByTestId('account-status');
   await expect(shown.getByTestId('account-status__state')).toHaveAttribute('data-state', 'restricted');
   await expect(shown.getByTestId('account-status__restrictions').locator('li[data-kind="trading_restricted"]')).toBeVisible();

@@ -1243,7 +1243,7 @@ export function createIdentityRouter(
         const userId = signedInUser(ctx);
         const view = await auth.selfView(userId);
         if (view === null) throw new TRPCError({ code: 'UNAUTHORIZED', message: 'Authentication required' });
-        return { userId, handle: view.handle, emailVerified: view.emailVerified };
+        return { userId, handle: view.handle, emailVerified: view.emailVerified, createdAt: view.createdAt.toISOString() };
       },
       codedRefusal,
     ),

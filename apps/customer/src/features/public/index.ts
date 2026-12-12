@@ -13,3 +13,4 @@ export {
 export { type ShareSurface } from '../../shared/share-visit';
 export { countryOptions } from './sign-up';
 export { VenueTierView } from './VenueFees';
+export { placeIn, venueRates } from './fees-math';
