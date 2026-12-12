@@ -1,0 +1,546 @@
+{
+ "full-390": {
+  "wide": false,
+  "route": "made",
+  "notes": [
+   "UNANSWERED GET /api/identity/trpc/auth.selfFreezeStatus",
+   "UNANSWERED GET /api/protocol/trpc/chainStatus",
+   "UNANSWERED GET /api/protocol/trpc/amm.pairs",
+   "UNANSWERED GET /api/v1/venue/vault-holdings",
+   "UNANSWERED GET /api/v1/venue/staking-account"
+  ],
+  "text": "Your wallet Passkey\n0x31ab…e157\n4,210.00USDC\nETH 0.42\nTEST network\nBackup not done\nIn your wallet\nRead from the chain, 12:35\nDeposit\nWithdraw\nSend\nPay yourself\nUSDC\nFor trading and paying\n4,210.00\nUSDC\nETH\nPays the network fee when you send\n0.42\nETH\nReceive\nTEST network\nYour address\n0x31ab745d6806e512dfff8b1c30b5ec53eabbe157\nCopy\n\nSend only USDC or ETH on the TEST network, Arbitrum Sepolia test network. Other networks can’t reach this address.\n\nProtection\nSecurity\nBack up your wallet\nNot done\nPost-quantum protection\nOff\nPasskey\nKept by TEST passkey provider\nFreeze everything\nEnds every session and agent at once\nSpending account\nTEST partner\n$750.00\nCard ending 4821\nPay yourself\nFrom your profit\nCard ending 4821\nFreeze or set a limit\nAdd money through the partner\nCard or bank\nConnected\nConnect the one I use\nTrading account\nTEST venue (testnet) · signed by this wallet\nConnected\nUntil 1 Dec\nThe desk places your orders\nTrades on the venue, never withdraws\nAllowed\nUntil 26 Nov, 08:35\nBrowser wallet\n0x41d0…7e2c\nConnected\nUntil 26 Nov\nRecent\nUSDC\nAll activity\nTo your trading account\nToday, 09:35\n−1,000\nCompleted\nFrom your trading account\n24 Nov, 10:35\n+250\nCompleted\nTo your trading account\n21 Nov, 12:35\n−2,500\nCompleted",
+  "keys": [
+   "B | Your wallet, 4,210.00 USDC",
+   "B | Deposit",
+   "B | Withdraw",
+   "B | Send from this wallet",
+   "B | Pay yourself",
+   "A /coin/USDC | USDCFor trading and paying4,210.00USDC",
+   "A /coin/ETH | ETHPays the network fee when you send0.42ETH",
+   "B | Copy address",
+   "A /uc/safe | Security",
+   "B | Back up your walletNot done",
+   "A /uc/safe/post-quantum | Post-quantum protectionOff",
+   "A /wallet/embedded | PasskeyKept by TEST passkey provider",
+   "B | Freeze everythingEnds every session and agent at once",
+   "A /money | Spending accountTEST partner",
+   "B | Pay yourselfFrom your profit",
+   "A /bank/cards | Card ending 4821Freeze or set a limit",
+   "A /bank/ramps/new | Add money through the partnerCard or bank",
+   "B | Connect the one I use",
+   "A /wallet/venue | Trading accountTEST venue (testnet) · signed by this walletConnectedUntil 1 Dec",
+   "A /wallet/embedded | The desk places your ordersTrades on the venue, never withdrawsAllowedUntil 26 Nov, 08:35",
+   "B | Browser wallet0x41d0…7e2cConnectedUntil 26 Nov",
+   "A /money/activity | All activity",
+   "A /money/activity | To your trading accountToday, 09:35−1,000Completed",
+   "A /money/activity | From your trading account24 Nov, 10:35+250Completed",
+   "A /money/activity | To your trading account21 Nov, 12:35−2,500Completed"
+  ]
+ },
+ "arriving-390": {
+  "wide": false,
+  "route": "made",
+  "notes": [
+   "UNANSWERED GET /api/identity/trpc/auth.selfFreezeStatus",
+   "UNANSWERED GET /api/protocol/trpc/chainStatus",
+   "UNANSWERED GET /api/protocol/trpc/amm.pairs",
+   "UNANSWERED GET /api/v1/venue/vault-holdings",
+   "UNANSWERED GET /api/v1/venue/staking-account"
+  ],
+  "text": "Your wallet Passkey\n0x31ab…e157\n4,210.00USDC\nETH 0.42\nTEST network\nBackup not done\nOn its way\nSending 1,000 USDC-PERP to your trading account\nSigned by your wallet. 7 of 12 confirmations.\nSigned\nOn the network\nArrived\nIn your wallet\nRead from the chain, 12:35\nDeposit\nWithdraw\nSend\nPay yourself\nUSDC\nFor trading and paying\n4,210.00\nUSDC\nETH\nPays the network fee when you send\n0.42\nETH\nReceive\nTEST network\nYour address\n0x31ab745d6806e512dfff8b1c30b5ec53eabbe157\nCopy\n\nSend only USDC or ETH on the TEST network, Arbitrum Sepolia test network. Other networks can’t reach this address.\n\nProtection\nSecurity\nBack up your wallet\nNot done\nPost-quantum protection\nOff\nPasskey\nKept by TEST passkey provider\nFreeze everything\nEnds every session and agent at once\nSpending account\nTEST partner\n$750.00\nCard ending 4821\nPay yourself\nFrom your profit\nCard ending 4821\nFreeze or set a limit\nAdd money through the partner\nCard or bank\nConnected\nConnect the one I use\nTrading account\nTEST venue (testnet) · signed by this wallet\nConnected\nUntil 1 Dec\nThe desk places your orders\nTrades on the venue, never withdraws\nAllowed\nUntil 26 Nov, 08:35\nBrowser wallet\n0x41d0…7e2c\nConnected\nUntil 26 Nov\nRecent\nUSDC\nAll activity\nTo your trading account\nToday, 12:34\n−1,000\nOn its way\nFrom your trading account\n24 Nov, 10:35\n+250\nCompleted\nTo your trading account\n21 Nov, 12:35\n−2,500\nCompleted",
+  "keys": [
+   "B | Your wallet, 4,210.00 USDC",
+   "B | Deposit",
+   "B | Withdraw",
+   "B | Send from this wallet",
+   "B | Pay yourself",
+   "A /coin/USDC | USDCFor trading and paying4,210.00USDC",
+   "A /coin/ETH | ETHPays the network fee when you send0.42ETH",
+   "B | Copy address",
+   "A /uc/safe | Security",
+   "B | Back up your walletNot done",
+   "A /uc/safe/post-quantum | Post-quantum protectionOff",
+   "A /wallet/embedded | PasskeyKept by TEST passkey provider",
+   "B | Freeze everythingEnds every session and agent at once",
+   "A /money | Spending accountTEST partner",
+   "B | Pay yourselfFrom your profit",
+   "A /bank/cards | Card ending 4821Freeze or set a limit",
+   "A /bank/ramps/new | Add money through the partnerCard or bank",
+   "B | Connect the one I use",
+   "A /wallet/venue | Trading accountTEST venue (testnet) · signed by this walletConnectedUntil 1 Dec",
+   "A /wallet/embedded | The desk places your ordersTrades on the venue, never withdrawsAllowedUntil 26 Nov, 08:35",
+   "B | Browser wallet0x41d0…7e2cConnectedUntil 26 Nov",
+   "A /money/activity | All activity",
+   "A /money/activity | To your trading accountToday, 12:34−1,000On its way",
+   "A /money/activity | From your trading account24 Nov, 10:35+250Completed",
+   "A /money/activity | To your trading account21 Nov, 12:35−2,500Completed"
+  ]
+ },
+ "new-390": {
+  "wide": false,
+  "route": "made",
+  "notes": [
+   "UNANSWERED GET /api/identity/trpc/auth.selfFreezeStatus",
+   "UNANSWERED GET /api/protocol/trpc/chainStatus",
+   "UNANSWERED GET /api/protocol/trpc/amm.pairs",
+   "UNANSWERED GET /api/v1/venue/vault-holdings",
+   "UNANSWERED GET /api/v1/venue/staking-account"
+  ],
+  "text": "Your wallet Passkey\n0x31ab…e157\n0.00USDC\nETH 0\nTEST network\nReady\nIn your wallet\nRead from the chain, 12:35\nDeposit\nUSDC\nFor trading and paying\n0.00\nUSDC\nETH\nPays the network fee when you send\n0\nETH\nReceive\nTEST network\nYour address\n0x31ab745d6806e512dfff8b1c30b5ec53eabbe157\nCopy\n\nSend only USDC or ETH on the TEST network, Arbitrum Sepolia test network. Other networks can’t reach this address.\n\nProtection\nSecurity\nPost-quantum protection\nOff\nPasskey\nKept by TEST passkey provider\nFreeze everything\nEnds every session and agent at once\nSpending account\n\nPay with a card and add money from a bank, through the partner.\n\nVerify your identity\nTo open it\nAdd money through the partner\nCard or bank\nConnected\nConnect the one I use\nTrading account\nTEST venue (testnet) · signed by this wallet\nConnected\nUntil 1 Dec\nThe desk places your orders\nTrades on the venue, never withdraws\nAllowed\nUntil 26 Nov, 08:35\nBrowser wallet\n0x41d0…7e2c\nConnected\nUntil 26 Nov",
+  "keys": [
+   "B | Your wallet, 0.00 USDC",
+   "B | Deposit",
+   "A /coin/USDC | USDCFor trading and paying0.00USDC",
+   "A /coin/ETH | ETHPays the network fee when you send0ETH",
+   "B | Copy address",
+   "A /uc/safe | Security",
+   "A /uc/safe/post-quantum | Post-quantum protectionOff",
+   "A /wallet/embedded | PasskeyKept by TEST passkey provider",
+   "B | Freeze everythingEnds every session and agent at once",
+   "A /money | Spending account",
+   "A /verification | Verify your identityTo open it",
+   "A /bank/ramps/new | Add money through the partnerCard or bank",
+   "B | Connect the one I use",
+   "A /wallet/venue | Trading accountTEST venue (testnet) · signed by this walletConnectedUntil 1 Dec",
+   "A /wallet/embedded | The desk places your ordersTrades on the venue, never withdrawsAllowedUntil 26 Nov, 08:35",
+   "B | Browser wallet0x41d0…7e2cConnectedUntil 26 Nov"
+  ]
+ },
+ "empty-390": {
+  "wide": false,
+  "route": "none",
+  "notes": [
+   "UNANSWERED GET /api/identity/trpc/auth.selfFreezeStatus",
+   "UNANSWERED GET /api/protocol/trpc/chainStatus"
+  ],
+  "text": "Your wallet\n\nYour money stays in a wallet only you control. We never hold it.\n\nNo seed phrase to lose\nKept by TEST passkey provider\nCreate with a passkey\nConnect the one I use\nIn your wallet\nUSDC\nFor trading and paying\n0.00\nETH\nPays the network fee when you send\n0\n\nYour balances show here, read from the chain, once your wallet is made.\n\nHow it is kept\nPasskey\nThis phone or computer signs; we never can.\nFreeze everything\nEnds every session and agent at once.\nBackup\nAsked for after your first trade.",
+  "keys": [
+   "B | Create with a passkey",
+   "B | Connect the one I use"
+  ]
+ },
+ "out-390": {
+  "wide": false,
+  "route": "none",
+  "notes": [
+   "UNANSWERED GET /api/protocol/trpc/chainStatus"
+  ],
+  "text": "Your wallet\n\nYour money stays in a wallet only you control. We never hold it.\n\nNo seed phrase to lose\nCreate with a passkey\nConnect the one I use\nIn your wallet\nUSDC\nFor trading and paying\n0.00\nETH\nPays the network fee when you send\n0\n\nYour balances show here, read from the chain, once your wallet is made.\n\nHow it is kept\nPasskey\nThis phone or computer signs; we never can.\nFreeze everything\nEnds every session and agent at once.\nBackup\nAsked for after your first trade.",
+  "keys": [
+   "A /login?redirect=%2Fwallet | Create with a passkey",
+   "B | Connect the one I use"
+  ]
+ },
+ "press-card-390": {
+  "failed": null,
+  "path": "/wallet",
+  "dialog": "Your wallet\nTEST\nActivity\nSend\nReceive\nScan\nClaim links\nAddress book\nApprovals\nSession keys\nAccounts\nSafety\nTrack an address\nVenue account\nMy wallet\n\nHoldings, profit and positions on Base Sepolia test network.\n\nPortfolio\nThe portfolio could not be read.\nnone\nTry again\n\nWhat this wallet holds on this network, priced from the pools at the latest block. Read from the chain; we hold none of it.",
+  "notes": [
+   "UNANSWERED GET /api/identity/trpc/auth.selfFreezeStatus",
+   "UNANSWERED GET /api/protocol/trpc/chainStatus",
+   "UNANSWERED GET /api/protocol/trpc/amm.pairs",
+   "UNANSWERED GET /api/v1/venue/vault-holdings",
+   "UNANSWERED GET /api/v1/venue/staking-account",
+   "UNANSWERED GET /api/protocol/trpc/portfolio.read"
+  ]
+ },
+ "press-connect-390": {
+  "failed": null,
+  "path": "/wallet",
+  "dialog": "Connect the one I use\nTEST\nWallet\nTEST Wallet\nConnected address\n0x31ab745d6806e512dfff8b1c30b5ec53eabbe157\nNetwork\nArbitrum Sepolia test network. Testnet only.\nDisconnect\nIdle minutes\nMinutes without activity before this page forgets the wallet. Leave blank for never. A convenience, not a security control.\nConnect INTAFACED wallet (TEST)",
+  "notes": [
+   "UNANSWERED GET /api/identity/trpc/auth.selfFreezeStatus",
+   "UNANSWERED GET /api/protocol/trpc/chainStatus",
+   "UNANSWERED GET /api/protocol/trpc/amm.pairs",
+   "UNANSWERED GET /api/v1/venue/vault-holdings",
+   "UNANSWERED GET /api/v1/venue/staking-account"
+  ]
+ },
+ "press-backup-390": {
+  "failed": null,
+  "path": "/wallet",
+  "dialog": "Back up your wallet\nTEST\n\nOne copy keeps it yours. The provider’s own screen opens; we never see your key.\n\nAdd a recovery method\nA second passkey\nExport your key\nShown once, after your passkey",
+  "notes": [
+   "UNANSWERED GET /api/identity/trpc/auth.selfFreezeStatus",
+   "UNANSWERED GET /api/protocol/trpc/chainStatus",
+   "UNANSWERED GET /api/protocol/trpc/amm.pairs",
+   "UNANSWERED GET /api/v1/venue/vault-holdings",
+   "UNANSWERED GET /api/v1/venue/staking-account"
+  ]
+ },
+ "press-freeze-390": {
+  "failed": null,
+  "path": "/wallet",
+  "dialog": "Freeze everything\nTEST\nFreeze everything now?\n\nEvery session ends and every agent permission stops at once. Your money stays in your wallet and trading account.\n\nSessions ended\n2\nAgent permissions stopped\n1\nYour money\nStays where it is\nUse my password instead\nUnfreeze later\nAfter a wait, with your passkey\nFreeze",
+  "notes": [
+   "UNANSWERED GET /api/identity/trpc/auth.selfFreezeStatus",
+   "UNANSWERED GET /api/protocol/trpc/chainStatus",
+   "UNANSWERED GET /api/protocol/trpc/amm.pairs",
+   "UNANSWERED GET /api/v1/venue/vault-holdings",
+   "UNANSWERED GET /api/v1/venue/staking-account",
+   "UNANSWERED GET /api/identity/trpc/selfFreezeManage.wait"
+  ]
+ },
+ "press-deposit-390": {
+  "failed": null,
+  "path": "/wallet",
+  "dialog": "Move money\nTEST\nDeposit\nWithdraw\nSend\nPay yourself\n0\nUSDC-PERP\n4,210.00 USDC-PERP available\n100\n250\nHalf\nMax\nYour wallet\nFrom\n4,210.00 USDC-PERP\navailable\nTrading account\nTo\nTEST venue (testnet), as the venue reports it\nNetwork\nArbitrum Sepolia test network\nMinimum\n5 USDC-PERP\nFee\nINTAFACED charges no deposit fee; the venue’s is not published. Your wallet pays Arbitrum Sepolia test network’s network fee, in ETH.\nArrives\nAfter 12 confirmations on Arbitrum Sepolia\n1\n2\n3\n4\n5\n6\n7\n8\n9\n.\n0\n⌫",
+  "notes": [
+   "UNANSWERED GET /api/identity/trpc/auth.selfFreezeStatus",
+   "UNANSWERED GET /api/protocol/trpc/chainStatus",
+   "UNANSWERED GET /api/protocol/trpc/amm.pairs",
+   "UNANSWERED GET /api/v1/venue/vault-holdings",
+   "UNANSWERED GET /api/v1/venue/staking-account",
+   "UNANSWERED GET /api/bank/trpc/payYourself.summary",
+   "UNANSWERED GET /api/v1/venue/withdrawal-terms"
+  ]
+ },
+ "press-withdraw-390": {
+  "failed": null,
+  "path": "/wallet",
+  "dialog": "Move money\nTEST\nDeposit\nWithdraw\nSend\nPay yourself\n0\nUSDC-PERP\n22,976.90 USDC-PERP available\n100\n250\nHalf\nMax\nTrading account\nFrom\n22,976.90 USDC-PERP\navailable\nYour wallet\nTo\n0x31ab…e157\nVenue fee\nNot known\nNetwork fee\nNot known\nArrives\nNot known\n1\n2\n3\n4\n5\n6\n7\n8\n9\n.\n0\n⌫",
+  "notes": [
+   "UNANSWERED GET /api/identity/trpc/auth.selfFreezeStatus",
+   "UNANSWERED GET /api/protocol/trpc/chainStatus",
+   "UNANSWERED GET /api/protocol/trpc/amm.pairs",
+   "UNANSWERED GET /api/v1/venue/vault-holdings",
+   "UNANSWERED GET /api/v1/venue/staking-account",
+   "UNANSWERED GET /api/bank/trpc/payYourself.summary",
+   "UNANSWERED GET /api/v1/venue/withdrawal-terms"
+  ]
+ },
+ "press-send-390": {
+  "failed": null,
+  "path": "/wallet",
+  "dialog": "Move money\nTEST\nDeposit\nWithdraw\nSend\nPay yourself\nYour wallet\nFrom\n0x31ab…e157\nAnother wallet\nTo\nPaste its address\nTheir wallet address\nYou check the last four characters before anything is sent.\n\nThe send is checked and signed on your wallet’s Send page.",
+  "notes": [
+   "UNANSWERED GET /api/identity/trpc/auth.selfFreezeStatus",
+   "UNANSWERED GET /api/protocol/trpc/chainStatus",
+   "UNANSWERED GET /api/protocol/trpc/amm.pairs",
+   "UNANSWERED GET /api/v1/venue/vault-holdings",
+   "UNANSWERED GET /api/v1/venue/staking-account",
+   "UNANSWERED GET /api/bank/trpc/payYourself.summary",
+   "UNANSWERED GET /api/v1/venue/withdrawal-terms"
+  ]
+ },
+ "press-pay-390": {
+  "failed": null,
+  "path": "/wallet",
+  "dialog": "Move money\nTEST\nDeposit\nWithdraw\nSend\nPay yourself\nYour spending account couldn’t be read.\n\nReference · look_gate.no_services",
+  "notes": [
+   "UNANSWERED GET /api/identity/trpc/auth.selfFreezeStatus",
+   "UNANSWERED GET /api/protocol/trpc/chainStatus",
+   "UNANSWERED GET /api/protocol/trpc/amm.pairs",
+   "UNANSWERED GET /api/v1/venue/vault-holdings",
+   "UNANSWERED GET /api/v1/venue/staking-account",
+   "UNANSWERED GET /api/bank/trpc/payYourself.summary",
+   "UNANSWERED GET /api/v1/venue/withdrawal-terms"
+  ]
+ },
+ "press-copy-390": {
+  "failed": null,
+  "path": "/wallet",
+  "dialog": null,
+  "notes": [
+   "UNANSWERED GET /api/identity/trpc/auth.selfFreezeStatus",
+   "UNANSWERED GET /api/protocol/trpc/chainStatus",
+   "UNANSWERED GET /api/protocol/trpc/amm.pairs",
+   "UNANSWERED GET /api/v1/venue/vault-holdings",
+   "UNANSWERED GET /api/v1/venue/staking-account"
+  ]
+ },
+ "full-1440": {
+  "wide": false,
+  "route": "made",
+  "notes": [
+   "UNANSWERED GET /api/identity/trpc/auth.selfFreezeStatus",
+   "UNANSWERED GET /api/protocol/trpc/chainStatus",
+   "UNANSWERED GET /api/protocol/trpc/amm.pairs",
+   "UNANSWERED GET /api/v1/venue/vault-holdings",
+   "UNANSWERED GET /api/v1/venue/staking-account"
+  ],
+  "text": "Your wallet\nOnly you can sign with it. We never hold it.\nRead from the chain · 12:35\nYour wallet Passkey\n0x31ab…e157\n4,210.00USDC\nETH 0.42\nTEST network\nBackup not done\nIn your wallet\nRead from the chain, 12:35\nDeposit\nWithdraw\nSend\nPay yourself\nUSDC\nFor trading and paying\n4,210.00\nUSDC\nETH\nPays the network fee when you send\n0.42\nETH\nReceive\nTEST network\nYour address\n0x31ab745d6806e512dfff8b1c30b5ec53eabbe157\nCopy\n\nSend only USDC or ETH on the TEST network, Arbitrum Sepolia test network. Other networks can’t reach this address.\n\nProtection\nSecurity\nBack up your wallet\nNot done\nPost-quantum protection\nOff\nPasskey\nKept by TEST passkey provider\nFreeze everything\nEnds every session and agent at once\nSpending account\nTEST partner\n$750.00\nCard ending 4821\nPay yourself\nFrom your profit\nCard ending 4821\nFreeze or set a limit\nAdd money through the partner\nCard or bank\nConnected\nConnect the one I use\nTrading account\nTEST venue (testnet) · signed by this wallet\nConnected\nUntil 1 Dec\nThe desk places your orders\nTrades on the venue, never withdraws\nAllowed\nUntil 26 Nov, 08:35\nBrowser wallet\n0x41d0…7e2c\nConnected\nUntil 26 Nov\nRecent\nUSDC\nAll activity\nTo your trading account\nToday, 09:35\n−1,000\nCompleted\nFrom your trading account\n24 Nov, 10:35\n+250\nCompleted\nTo your trading account\n21 Nov, 12:35\n−2,500\nCompleted",
+  "keys": [
+   "B | Your wallet, 4,210.00 USDC",
+   "B | Deposit",
+   "B | Withdraw",
+   "B | Send from this wallet",
+   "B | Pay yourself",
+   "A /coin/USDC | USDCFor trading and paying4,210.00USDC",
+   "A /coin/ETH | ETHPays the network fee when you send0.42ETH",
+   "B | Copy address",
+   "A /uc/safe | Security",
+   "B | Back up your walletNot done",
+   "A /uc/safe/post-quantum | Post-quantum protectionOff",
+   "A /wallet/embedded | PasskeyKept by TEST passkey provider",
+   "B | Freeze everythingEnds every session and agent at once",
+   "A /money | Spending accountTEST partner",
+   "B | Pay yourselfFrom your profit",
+   "A /bank/cards | Card ending 4821Freeze or set a limit",
+   "A /bank/ramps/new | Add money through the partnerCard or bank",
+   "B | Connect the one I use",
+   "A /wallet/venue | Trading accountTEST venue (testnet) · signed by this walletConnectedUntil 1 Dec",
+   "A /wallet/embedded | The desk places your ordersTrades on the venue, never withdrawsAllowedUntil 26 Nov, 08:35",
+   "B | Browser wallet0x41d0…7e2cConnectedUntil 26 Nov",
+   "A /money/activity | All activity",
+   "A /money/activity | To your trading accountToday, 09:35−1,000Completed",
+   "A /money/activity | From your trading account24 Nov, 10:35+250Completed",
+   "A /money/activity | To your trading account21 Nov, 12:35−2,500Completed"
+  ]
+ },
+ "arriving-1440": {
+  "wide": false,
+  "route": "made",
+  "notes": [
+   "UNANSWERED GET /api/identity/trpc/auth.selfFreezeStatus",
+   "UNANSWERED GET /api/protocol/trpc/chainStatus",
+   "UNANSWERED GET /api/protocol/trpc/amm.pairs",
+   "UNANSWERED GET /api/v1/venue/vault-holdings",
+   "UNANSWERED GET /api/v1/venue/staking-account"
+  ],
+  "text": "Your wallet\nOnly you can sign with it. We never hold it.\nRead from the chain · 12:35\nYour wallet Passkey\n0x31ab…e157\n4,210.00USDC\nETH 0.42\nTEST network\nBackup not done\nOn its way\nSending 1,000 USDC-PERP to your trading account\nSigned by your wallet. 7 of 12 confirmations.\nSigned\nOn the network\nArrived\nIn your wallet\nRead from the chain, 12:35\nDeposit\nWithdraw\nSend\nPay yourself\nUSDC\nFor trading and paying\n4,210.00\nUSDC\nETH\nPays the network fee when you send\n0.42\nETH\nReceive\nTEST network\nYour address\n0x31ab745d6806e512dfff8b1c30b5ec53eabbe157\nCopy\n\nSend only USDC or ETH on the TEST network, Arbitrum Sepolia test network. Other networks can’t reach this address.\n\nProtection\nSecurity\nBack up your wallet\nNot done\nPost-quantum protection\nOff\nPasskey\nKept by TEST passkey provider\nFreeze everything\nEnds every session and agent at once\nSpending account\nTEST partner\n$750.00\nCard ending 4821\nPay yourself\nFrom your profit\nCard ending 4821\nFreeze or set a limit\nAdd money through the partner\nCard or bank\nConnected\nConnect the one I use\nTrading account\nTEST venue (testnet) · signed by this wallet\nConnected\nUntil 1 Dec\nThe desk places your orders\nTrades on the venue, never withdraws\nAllowed\nUntil 26 Nov, 08:35\nBrowser wallet\n0x41d0…7e2c\nConnected\nUntil 26 Nov\nRecent\nUSDC\nAll activity\nTo your trading account\nToday, 12:34\n−1,000\nOn its way\nFrom your trading account\n24 Nov, 10:35\n+250\nCompleted\nTo your trading account\n21 Nov, 12:35\n−2,500\nCompleted",
+  "keys": [
+   "B | Your wallet, 4,210.00 USDC",
+   "B | Deposit",
+   "B | Withdraw",
+   "B | Send from this wallet",
+   "B | Pay yourself",
+   "A /coin/USDC | USDCFor trading and paying4,210.00USDC",
+   "A /coin/ETH | ETHPays the network fee when you send0.42ETH",
+   "B | Copy address",
+   "A /uc/safe | Security",
+   "B | Back up your walletNot done",
+   "A /uc/safe/post-quantum | Post-quantum protectionOff",
+   "A /wallet/embedded | PasskeyKept by TEST passkey provider",
+   "B | Freeze everythingEnds every session and agent at once",
+   "A /money | Spending accountTEST partner",
+   "B | Pay yourselfFrom your profit",
+   "A /bank/cards | Card ending 4821Freeze or set a limit",
+   "A /bank/ramps/new | Add money through the partnerCard or bank",
+   "B | Connect the one I use",
+   "A /wallet/venue | Trading accountTEST venue (testnet) · signed by this walletConnectedUntil 1 Dec",
+   "A /wallet/embedded | The desk places your ordersTrades on the venue, never withdrawsAllowedUntil 26 Nov, 08:35",
+   "B | Browser wallet0x41d0…7e2cConnectedUntil 26 Nov",
+   "A /money/activity | All activity",
+   "A /money/activity | To your trading accountToday, 12:34−1,000On its way",
+   "A /money/activity | From your trading account24 Nov, 10:35+250Completed",
+   "A /money/activity | To your trading account21 Nov, 12:35−2,500Completed"
+  ]
+ },
+ "new-1440": {
+  "wide": false,
+  "route": "made",
+  "notes": [
+   "UNANSWERED GET /api/identity/trpc/auth.selfFreezeStatus",
+   "UNANSWERED GET /api/protocol/trpc/chainStatus",
+   "UNANSWERED GET /api/protocol/trpc/amm.pairs",
+   "UNANSWERED GET /api/v1/venue/vault-holdings",
+   "UNANSWERED GET /api/v1/venue/staking-account"
+  ],
+  "text": "Your wallet\nOnly you can sign with it. We never hold it.\nRead from the chain · 12:35\nYour wallet Passkey\n0x31ab…e157\n0.00USDC\nETH 0\nTEST network\nReady\nIn your wallet\nRead from the chain, 12:35\nDeposit\nUSDC\nFor trading and paying\n0.00\nUSDC\nETH\nPays the network fee when you send\n0\nETH\nReceive\nTEST network\nYour address\n0x31ab745d6806e512dfff8b1c30b5ec53eabbe157\nCopy\n\nSend only USDC or ETH on the TEST network, Arbitrum Sepolia test network. Other networks can’t reach this address.\n\nProtection\nSecurity\nPost-quantum protection\nOff\nPasskey\nKept by TEST passkey provider\nFreeze everything\nEnds every session and agent at once\nSpending account\n\nPay with a card and add money from a bank, through the partner.\n\nVerify your identity\nTo open it\nAdd money through the partner\nCard or bank\nConnected\nConnect the one I use\nTrading account\nTEST venue (testnet) · signed by this wallet\nConnected\nUntil 1 Dec\nThe desk places your orders\nTrades on the venue, never withdraws\nAllowed\nUntil 26 Nov, 08:35\nBrowser wallet\n0x41d0…7e2c\nConnected\nUntil 26 Nov",
+  "keys": [
+   "B | Your wallet, 0.00 USDC",
+   "B | Deposit",
+   "A /coin/USDC | USDCFor trading and paying0.00USDC",
+   "A /coin/ETH | ETHPays the network fee when you send0ETH",
+   "B | Copy address",
+   "A /uc/safe | Security",
+   "A /uc/safe/post-quantum | Post-quantum protectionOff",
+   "A /wallet/embedded | PasskeyKept by TEST passkey provider",
+   "B | Freeze everythingEnds every session and agent at once",
+   "A /money | Spending account",
+   "A /verification | Verify your identityTo open it",
+   "A /bank/ramps/new | Add money through the partnerCard or bank",
+   "B | Connect the one I use",
+   "A /wallet/venue | Trading accountTEST venue (testnet) · signed by this walletConnectedUntil 1 Dec",
+   "A /wallet/embedded | The desk places your ordersTrades on the venue, never withdrawsAllowedUntil 26 Nov, 08:35",
+   "B | Browser wallet0x41d0…7e2cConnectedUntil 26 Nov"
+  ]
+ },
+ "empty-1440": {
+  "wide": false,
+  "route": "none",
+  "notes": [
+   "UNANSWERED GET /api/identity/trpc/auth.selfFreezeStatus",
+   "UNANSWERED GET /api/protocol/trpc/chainStatus"
+  ],
+  "text": "Your wallet\nOnly you can sign with it. We never hold it.\nYour wallet\n\nYour money stays in a wallet only you control. We never hold it.\n\nNo seed phrase to lose\nKept by TEST passkey provider\nCreate with a passkey\nConnect the one I use\nIn your wallet\nUSDC\nFor trading and paying\n0.00\nETH\nPays the network fee when you send\n0\n\nYour balances show here, read from the chain, once your wallet is made.\n\nHow it is kept\nPasskey\nThis phone or computer signs; we never can.\nFreeze everything\nEnds every session and agent at once.\nBackup\nAsked for after your first trade.",
+  "keys": [
+   "B | Create with a passkey",
+   "B | Connect the one I use"
+  ]
+ },
+ "out-1440": {
+  "wide": false,
+  "route": "none",
+  "notes": [
+   "UNANSWERED GET /api/protocol/trpc/chainStatus"
+  ],
+  "text": "Your wallet\nOnly you can sign with it. We never hold it.\nYour wallet\n\nYour money stays in a wallet only you control. We never hold it.\n\nNo seed phrase to lose\nCreate with a passkey\nConnect the one I use\nIn your wallet\nUSDC\nFor trading and paying\n0.00\nETH\nPays the network fee when you send\n0\n\nYour balances show here, read from the chain, once your wallet is made.\n\nHow it is kept\nPasskey\nThis phone or computer signs; we never can.\nFreeze everything\nEnds every session and agent at once.\nBackup\nAsked for after your first trade.",
+  "keys": [
+   "A /login?redirect=%2Fwallet | Create with a passkey",
+   "B | Connect the one I use"
+  ]
+ },
+ "press-card-1440": {
+  "failed": null,
+  "path": "/wallet",
+  "dialog": "Your wallet\nTEST\nActivity\nSend\nReceive\nScan\nClaim links\nAddress book\nApprovals\nSession keys\nAccounts\nSafety\nTrack an address\nVenue account\nMy wallet\n\nHoldings, profit and positions on Base Sepolia test network.\n\nPortfolio\nThe portfolio could not be read.\nnone\nTry again\n\nWhat this wallet holds on this network, priced from the pools at the latest block. Read from the chain; we hold none of it.",
+  "notes": [
+   "UNANSWERED GET /api/identity/trpc/auth.selfFreezeStatus",
+   "UNANSWERED GET /api/protocol/trpc/chainStatus",
+   "UNANSWERED GET /api/protocol/trpc/amm.pairs",
+   "UNANSWERED GET /api/v1/venue/vault-holdings",
+   "UNANSWERED GET /api/v1/venue/staking-account",
+   "UNANSWERED GET /api/protocol/trpc/portfolio.read"
+  ]
+ },
+ "press-connect-1440": {
+  "failed": null,
+  "path": "/wallet",
+  "dialog": "Connect the one I use\nTEST\nWallet\nTEST Wallet\nConnected address\n0x31ab745d6806e512dfff8b1c30b5ec53eabbe157\nNetwork\nArbitrum Sepolia test network. Testnet only.\nDisconnect\nIdle minutes\nMinutes without activity before this page forgets the wallet. Leave blank for never. A convenience, not a security control.\nConnect INTAFACED wallet (TEST)",
+  "notes": [
+   "UNANSWERED GET /api/identity/trpc/auth.selfFreezeStatus",
+   "UNANSWERED GET /api/protocol/trpc/chainStatus",
+   "UNANSWERED GET /api/protocol/trpc/amm.pairs",
+   "UNANSWERED GET /api/v1/venue/vault-holdings",
+   "UNANSWERED GET /api/v1/venue/staking-account"
+  ]
+ },
+ "press-backup-1440": {
+  "failed": null,
+  "path": "/wallet",
+  "dialog": "Back up your wallet\nTEST\n\nOne copy keeps it yours. The provider’s own screen opens; we never see your key.\n\nAdd a recovery method\nA second passkey\nExport your key\nShown once, after your passkey",
+  "notes": [
+   "UNANSWERED GET /api/identity/trpc/auth.selfFreezeStatus",
+   "UNANSWERED GET /api/protocol/trpc/chainStatus",
+   "UNANSWERED GET /api/protocol/trpc/amm.pairs",
+   "UNANSWERED GET /api/v1/venue/vault-holdings",
+   "UNANSWERED GET /api/v1/venue/staking-account"
+  ]
+ },
+ "press-freeze-1440": {
+  "failed": null,
+  "path": "/wallet",
+  "dialog": "Freeze everything\nTEST\nFreeze everything now?\n\nEvery session ends and every agent permission stops at once. Your money stays in your wallet and trading account.\n\nSessions ended\n2\nAgent permissions stopped\n1\nYour money\nStays where it is\nUse my password instead\nUnfreeze later\nAfter a wait, with your passkey\nFreeze",
+  "notes": [
+   "UNANSWERED GET /api/identity/trpc/auth.selfFreezeStatus",
+   "UNANSWERED GET /api/protocol/trpc/chainStatus",
+   "UNANSWERED GET /api/protocol/trpc/amm.pairs",
+   "UNANSWERED GET /api/v1/venue/vault-holdings",
+   "UNANSWERED GET /api/v1/venue/staking-account",
+   "UNANSWERED GET /api/identity/trpc/selfFreezeManage.wait"
+  ]
+ },
+ "press-deposit-1440": {
+  "failed": null,
+  "path": "/wallet",
+  "dialog": "Move money\nTEST\nDeposit\nWithdraw\nSend\nPay yourself\n0\nUSDC-PERP\n4,210.00 USDC-PERP available\n100\n250\nHalf\nMax\nYour wallet\nFrom\n4,210.00 USDC-PERP\navailable\nTrading account\nTo\nTEST venue (testnet), as the venue reports it\nNetwork\nArbitrum Sepolia test network\nMinimum\n5 USDC-PERP\nFee\nINTAFACED charges no deposit fee; the venue’s is not published. Your wallet pays Arbitrum Sepolia test network’s network fee, in ETH.\nArrives\nAfter 12 confirmations on Arbitrum Sepolia",
+  "notes": [
+   "UNANSWERED GET /api/identity/trpc/auth.selfFreezeStatus",
+   "UNANSWERED GET /api/protocol/trpc/chainStatus",
+   "UNANSWERED GET /api/protocol/trpc/amm.pairs",
+   "UNANSWERED GET /api/v1/venue/vault-holdings",
+   "UNANSWERED GET /api/v1/venue/staking-account",
+   "UNANSWERED GET /api/bank/trpc/payYourself.summary",
+   "UNANSWERED GET /api/v1/venue/withdrawal-terms"
+  ]
+ },
+ "press-withdraw-1440": {
+  "failed": null,
+  "path": "/wallet",
+  "dialog": "Move money\nTEST\nDeposit\nWithdraw\nSend\nPay yourself\n0\nUSDC-PERP\n22,976.90 USDC-PERP available\n100\n250\nHalf\nMax\nTrading account\nFrom\n22,976.90 USDC-PERP\navailable\nYour wallet\nTo\n0x31ab…e157\nVenue fee\nNot known\nNetwork fee\nNot known\nArrives\nNot known",
+  "notes": [
+   "UNANSWERED GET /api/identity/trpc/auth.selfFreezeStatus",
+   "UNANSWERED GET /api/protocol/trpc/chainStatus",
+   "UNANSWERED GET /api/protocol/trpc/amm.pairs",
+   "UNANSWERED GET /api/v1/venue/vault-holdings",
+   "UNANSWERED GET /api/v1/venue/staking-account",
+   "UNANSWERED GET /api/bank/trpc/payYourself.summary",
+   "UNANSWERED GET /api/v1/venue/withdrawal-terms"
+  ]
+ },
+ "press-send-1440": {
+  "failed": null,
+  "path": "/wallet",
+  "dialog": "Move money\nTEST\nDeposit\nWithdraw\nSend\nPay yourself\nYour wallet\nFrom\n0x31ab…e157\nAnother wallet\nTo\nPaste its address\nTheir wallet address\nYou check the last four characters before anything is sent.\n\nThe send is checked and signed on your wallet’s Send page.",
+  "notes": [
+   "UNANSWERED GET /api/identity/trpc/auth.selfFreezeStatus",
+   "UNANSWERED GET /api/protocol/trpc/chainStatus",
+   "UNANSWERED GET /api/protocol/trpc/amm.pairs",
+   "UNANSWERED GET /api/v1/venue/vault-holdings",
+   "UNANSWERED GET /api/v1/venue/staking-account",
+   "UNANSWERED GET /api/bank/trpc/payYourself.summary",
+   "UNANSWERED GET /api/v1/venue/withdrawal-terms"
+  ]
+ },
+ "press-pay-1440": {
+  "failed": null,
+  "path": "/wallet",
+  "dialog": "Move money\nTEST\nDeposit\nWithdraw\nSend\nPay yourself\nYour spending account couldn’t be read.\n\nReference · look_gate.no_services",
+  "notes": [
+   "UNANSWERED GET /api/identity/trpc/auth.selfFreezeStatus",
+   "UNANSWERED GET /api/protocol/trpc/chainStatus",
+   "UNANSWERED GET /api/protocol/trpc/amm.pairs",
+   "UNANSWERED GET /api/v1/venue/vault-holdings",
+   "UNANSWERED GET /api/v1/venue/staking-account",
+   "UNANSWERED GET /api/bank/trpc/payYourself.summary",
+   "UNANSWERED GET /api/v1/venue/withdrawal-terms"
+  ]
+ },
+ "press-copy-1440": {
+  "failed": null,
+  "path": "/wallet",
+  "dialog": null,
+  "notes": [
+   "UNANSWERED GET /api/identity/trpc/auth.selfFreezeStatus",
+   "UNANSWERED GET /api/protocol/trpc/chainStatus",
+   "UNANSWERED GET /api/protocol/trpc/amm.pairs",
+   "UNANSWERED GET /api/v1/venue/vault-holdings",
+   "UNANSWERED GET /api/v1/venue/staking-account"
+  ]
+ },
+ "links": {
+  "/coin/USDC": {
+   "path": "/coin/USDC",
+   "h1": "USD Coin price"
+  },
+  "/coin/ETH": {
+   "path": "/coin/ETH",
+   "h1": "Ethereum price"
+  },
+  "/uc/safe": {
+   "path": "/uc/safe",
+   "h1": "Security"
+  },
+  "/uc/safe/post-quantum": {
+   "path": "/uc/safe/post-quantum",
+   "h1": "Post-quantum account"
+  },
+  "/wallet/embedded": {
+   "path": "/wallet/embedded",
+   "h1": "My wallet"
+  },
+  "/money": {
+   "path": "/money",
+   "h1": "Money"
+  },
+  "/bank/cards": {
+   "path": "/bank/cards",
+   "h1": "Cards"
+  },
+  "/bank/ramps/new": {
+   "path": "/bank/ramps/new",
+   "h1": "Add money"
+  },
+  "/wallet/venue": {
+   "path": "/wallet/venue",
+   "h1": "Venue account"
+  },
+  "/money/activity": {
+   "path": "/money/activity",
+   "h1": "Activity"
+  }
+ }
+}
