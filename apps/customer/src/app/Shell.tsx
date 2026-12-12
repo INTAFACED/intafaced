@@ -12,7 +12,7 @@ import type { Door } from './navigation';
 import { safeReturnTo } from './navigation';
 import { shellCopy } from './shell-copy';
 import { AccountButton, TopBar } from './TopBar';
-import { TopSearch } from './TopSearch';
+import { TopSearch, useHeldSearch } from './TopSearch';
 import { isMerchantArea } from '../features/pay/portal/chrome/model';
 import { SessionNotice } from './SessionNotice';
 import { Button } from '../shared/ui';
@@ -50,6 +50,7 @@ export function Shell({ door, path, children }: { door?: Door; path: string; chi
   const { logoutNote, signOut, retrySignOut } = useSignOut();
   const slots = useBarSlots();
   const wide = useMediaQuery('(min-width: 1024px)');
+  const held = useHeldSearch();
   useBannerOffset();
   const merchant = isMerchantArea(path);
   const tab = appTab(door, path);
@@ -104,8 +105,8 @@ export function Shell({ door, path, children }: { door?: Door; path: string; chi
                 bare={Boolean(slots)}
                 host
                 testBar={false}
-                search={wide ? <TopSearch words={t('Search markets and screens')} /> : null}
-                phoneSearch={wide ? null : <TopSearch words={t('Search')} />}
+                search={wide ? <TopSearch held={held} words={t('Search markets and screens')} /> : null}
+                phoneSearch={wide ? null : <TopSearch held={held} words={t('Search')} />}
                 bell={session && wide ? <BellPopover path={path} /> : null}
                 phoneBell={session && !wide ? <BellPopover path={path} /> : null}
                 account={session && wide ? <AccountButton avatar onSignOut={signOut} /> : null}

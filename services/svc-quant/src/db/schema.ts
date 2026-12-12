@@ -1,4 +1,5 @@
-import { boolean, integer, jsonb, pgSchema, primaryKey, text, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
+import { sql } from 'drizzle-orm';
+import { boolean, index, integer, jsonb, pgSchema, primaryKey, text, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
 import { tstz } from '@intafaced/db/columns';
 
 export const quant = pgSchema('quant');
@@ -79,7 +80,14 @@ export const runs = quant.table(
     outcomeCode: text('outcome_code'),
     result: jsonb('result'),
   },
-  (t) => [uniqueIndex('runs_scope_key_idx').on(t.scopeKey, t.idempotencyKey)],
+  (t) => [
+    uniqueIndex('runs_scope_key_idx')
+      .on(t.scopeKey, t.idempotencyKey)
+      .where(sql`${t.outcomeCode} IS DISTINCT FROM 'interrupted'`),
+    index('runs_open_idx')
+      .on(t.userId)
+      .where(sql`${t.finishedAt} IS NULL`),
+  ],
 );
 
 export const claims = quant.table(

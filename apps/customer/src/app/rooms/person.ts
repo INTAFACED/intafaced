@@ -150,6 +150,8 @@ export const personRooms = areaRooms('person', personCopy, [
     area: 'person',
     hidden: true,
     screen: 'account',
+    alias: '/uc/safe?at=compromised',
+    inPlace: true,
   },
   {
     path: '/uc/safe/post-quantum',

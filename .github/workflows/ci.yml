@@ -1436,6 +1436,71 @@ jobs:
           [ -f "$GITHUB_WORKSPACE/$guard" ] || { echo "main has no $guard yet: nothing to judge by"; exit 0; }
           node "$GITHUB_WORKSPACE/$guard" "$RUNNER_TEMP/customer" "$GITHUB_WORKSPACE/tooling/ci/ceilings.json"
 
+  # The change beside main as it is now (tooling/ci/merged-tests.mjs; project-state#4687). Two changes that each pass alone
+  # can fail together, and that is how main's CI broke about 30 times in the 30 days to 12 Dec 2026. The run's first
+  # attempt does nothing: the merge seal re-runs this one job, last, when main has changed the customer app or a package
+  # since (ci-jobs-seal.mjs mergedVerdict). It then merges the head onto main afresh and runs only what both sides reach.
+  # Main may move on for 30 minutes after it, so this is never a queue.
+  merged:
+    name: Merged with main
+    if: github.event_name == 'pull_request' && !startsWith(github.base_ref, 'volt/')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40 # healthy run: seconds when nothing meets, else 4 to 15 min
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: github.run_attempt != '1'
+        with:
+          fetch-depth: 0
+          filter: blob:none
+          persist-credentials: false
+      - name: The head merged onto main as it is now
+        if: github.run_attempt != '1'
+        run: |
+          echo "TESTED_ON=$(git rev-parse HEAD^1)" >> "$GITHUB_ENV"
+          head=$(git rev-parse --verify HEAD^2)
+          git fetch --no-tags --quiet origin +refs/heads/main:refs/remotes/origin/main
+          git worktree add --quiet --detach "$RUNNER_TEMP/rules" refs/remotes/origin/main
+          echo "PICKS=$RUNNER_TEMP/rules/tooling/ci/merged-tests.mjs" >> "$GITHUB_ENV"
+          if [ ! -f "$RUNNER_TEMP/rules/tooling/ci/merged-tests.mjs" ]; then echo PICKS=tooling/ci/merged-tests.mjs >> "$GITHUB_ENV"; fi
+          git checkout --quiet --detach refs/remotes/origin/main
+          if ! git -c user.name=ci -c user.email=ci@invalid merge --quiet --no-ff --no-edit "$head"; then
+            echo "::error title=Merged with main::$head no longer merges with main: merge origin/main and push"
+            exit 1
+          fi
+      - name: What the change and newer main both reach
+        id: pick
+        if: github.run_attempt != '1'
+        run: node "$PICKS" pick "$TESTED_ON"
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        if: steps.pick.outputs.any == 'true'
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        if: steps.pick.outputs.any == 'true'
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+        if: steps.pick.outputs.any == 'true'
+      - name: Restore main's turbo cache
+        if: steps.pick.outputs.any == 'true'
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .turbo/cache
+          key: turbo-main-${{ runner.os }}-${{ github.sha }}
+          restore-keys: turbo-main-${{ runner.os }}-
+      - name: Build what the customer app's tests load, the services they read included
+        if: steps.pick.outputs.any == 'true'
+        run: |
+          bash tooling/ci/test-env.sh >> "$GITHUB_ENV"
+          while IFS= read -r line; do export "$line"; done < <(bash tooling/ci/test-env.sh)
+          pnpm exec turbo run build '--filter=!./apps/*' --output-logs=errors-only
+      - name: Install the browser
+        if: steps.pick.outputs.browser == 'true'
+        timeout-minutes: 15
+        uses: ./.github/actions/browser
+      - name: The change and newer main together
+        if: steps.pick.outputs.any == 'true'
+        run: node "$PICKS" run "$TESTED_ON"
+
   look:
     name: Look
     needs: [changes]
@@ -1528,7 +1593,7 @@ jobs:
   seal-start:
     name: Start the seal
     # prettier-ignore
-    needs: [changes, gates, rules, build, wire, test-full, rust-parts, rust, rust-p99, phone-cold, ci-time, f2-survivors, look, bug-test, merge-seal]
+    needs: [changes, gates, rules, build, wire, test-full, rust-parts, rust, rust-p99, phone-cold, ci-time, f2-survivors, look, bug-test, merged, merge-seal]
     if: ${{ !cancelled() && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && !startsWith(github.base_ref, 'volt/') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 70 # healthy run: seconds; up to 4 minutes for a seal already running, up to 61 for a spent API budget's reset

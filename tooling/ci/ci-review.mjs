@@ -1519,8 +1519,14 @@ async function cmdDiff(dir) {
         maxBytes: MAX_IMAGES_TOTAL_BYTES,
       });
       console.log(`look pictures: ${got2.why}`);
-      const drawn = await drawnImages(dir2, { head: pull.head, read: readDrawing, notes: pull.body });
-      console.log(`drawings: ${drawn.filter((i) => i.data).length / 2} view(s) beside the real room`);
+      const used = got2.images.reduce((n, i) => n + (i.data?.length ?? 0), 0);
+      const drawn = await drawnImages(dir2, {
+        head: pull.head,
+        read: readDrawing,
+        notes: pull.body,
+        maxBytes: MAX_IMAGES_TOTAL_BYTES - used,
+      });
+      console.log(`drawings: ${drawn.filter((i) => i.data).length} picture(s) of drawings and their real rooms`);
       images = [...got2.images, ...drawn];
     } else console.log(`look pictures: none (${look.why})`);
   }

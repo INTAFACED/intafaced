@@ -309,7 +309,7 @@ test(`${J} #3 "my account is compromised" ends every session and key, freezes th
   await page.getByRole('link', { name: 'My account is compromised' }).click();
   await expect(page).toHaveURL(/\/uc\/safe\/compromised$/);
   const room = page.getByTestId('compromised');
-  await expect(room.getByRole('heading', { level: 1 })).toHaveText('My account is compromised');
+  await expect(room.getByRole('heading', { level: 2 })).toHaveText('My account is compromised');
   await expect(room.getByTestId('compromised__what')).toContainText('Every sign-in and every API key ends, this one too.');
   await expect(room.getByTestId('compromised__what')).toContainText('Your account is frozen, so no money can leave it.');
   await expect(room).not.toContainText(/recover your funds|get your money back/i);

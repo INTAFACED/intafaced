@@ -143,6 +143,8 @@ export function App() {
     const email = new URLSearchParams(query).get('email')?.slice(0, 320);
     openWayIn({ step: 'start', email, invite, returnTo: hasReturn ? destination : undefined });
   });
+  const openingHome = path === '/' && Boolean(session);
+  const frameKey = web3Frame ? 'web3' : path === '/' ? '/home' : path;
   const notOffered = room?.alias || (arrival && !restoring) ? undefined : betaAddressRedirect(path);
   const redirectTo = room?.alias ? resolveAlias(room, path, search) : arrival && !restoring ? (session ? '/home' : DESK_PATH) : notOffered;
   useCustomerRoomArrival(path, devFeatures || !room || !['public', 'team', 'web3'].includes(room.area), Boolean(redirectTo));
@@ -264,7 +266,9 @@ export function App() {
         </Page>
       </div>
     );
-  const content = redirectTo ? null : restoring ? (
+  const content = openingHome ? (
+    framedFallback
+  ) : redirectTo ? null : restoring ? (
     framedFallback
   ) : room?.area === 'public' && !room.publicFrame && !guestRequest ? (
     <Shell door={undefined} path={path}>
@@ -311,7 +315,7 @@ export function App() {
       <div onClick={followLink} aria-hidden={coveredByModal}>
         <ApplyView />
         <AccountViewSync />
-        <RoomBoundary key={`${web3Frame ? 'web3' : path}:${visits}`}>{content}</RoomBoundary>
+        <RoomBoundary key={`${frameKey}:${visits}`}>{content}</RoomBoundary>
       </div>
       {wayIn ? (
         <div onClick={followLink}>
