@@ -27,6 +27,7 @@ export { Pick, Filters, RemoveChip, DayLabel, ErrLine, Held, QrBox, Coin, PnlCha
 export { Table, TableMark, type TableColumn, type TableRow } from './components/table.js';
 export { DeadEnd } from './components/wayin.js';
 export { Split, type SplitPart } from './components/split.js';
+export { OptRow, Secret, Matrix, Unread, Origin, LevelHead, KeyRow, type MatrixCell } from './components/account.js';
 export {
   ToolsPage,
   Column,
