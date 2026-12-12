@@ -42,7 +42,8 @@ import { OTC_DESK_ID, OtcConvert } from './OtcConvert';
 import { RecentConversions } from './RecentConversions';
 import { RouteCard } from './RouteCard';
 import { useConvertPairs } from './use-pairs';
-import { VenueTradeChecking, VenueTradeRoom } from '../venue-trade/VenueTrade';
+import { VenueTradeChecking } from '../venue-trade/VenueTrade';
+import { VenueConvertRoom } from './VenueConvert';
 
 const ACTIVITY_HREF = '/money/activity?tab=all';
 
@@ -109,9 +110,7 @@ export default function TradeConvertScreen({ search }: ScreenProps) {
   if (venue.mode !== 'off')
     return (
       <div data-testid="if-convert">
-        <AppScope>
-          {venue.mode === 'on' ? <VenueTradeRoom mode={venue} tab="convert" asked={asked} /> : <VenueTradeChecking mode={venue} />}
-        </AppScope>
+        <AppScope>{venue.mode === 'on' ? <VenueConvertRoom mode={venue} asked={asked} /> : <VenueTradeChecking mode={venue} />}</AppScope>
       </div>
     );
 

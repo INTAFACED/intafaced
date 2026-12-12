@@ -17,12 +17,17 @@ const session = vi.hoisted(() => ({
 }));
 vi.mock('../../../session/session', () => ({ useSession: () => session }));
 
-const { default: ConvertScreen } = await import('./index');
+const { useVenueMode } = await import('../../use-venue-mode');
+const { VenueConvertRoom } = await import('./VenueConvert');
 
 const DOWN: VenueStatus = { enabled: true, available: false, refusal: { code: 'venue_down', detail: 'TEST venue is down' } };
 const failing: ApiResult<VenueStatus> = authoredRefusal('unreachable', { key: 'gatewayUnreachable' }, 503);
 
-const Room = () => <ConvertScreen path="/trade/convert" search="" params={{}} />;
+function Room() {
+  const mode = useVenueMode();
+  if (mode.mode !== 'on') return <p data-testid="probe-mode">{mode.mode}</p>;
+  return <VenueConvertRoom mode={mode} asked={{ from: null, to: null }} />;
+}
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 let host: HTMLDivElement;
@@ -74,6 +79,7 @@ describe('Convert room, Retry while the venue status read keeps failing', () => 
       expect(host.querySelector('[data-testid="cvt-card"]')?.textContent).toContain(UNAVAILABLE);
       expect(reconnecting()?.textContent).toBe(WORDS);
     }
+    expect(host.querySelector('[data-testid="probe-mode"]')).toBeNull();
   });
 
   it('drops the reconnecting words when a retry answers', async () => {
