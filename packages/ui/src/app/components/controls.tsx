@@ -43,6 +43,41 @@ export function TickRow({ checked, onChange, children }: { checked: boolean; onC
     </button>
   );
 }
+export function Choice({
+  type = 'checkbox',
+  checked,
+  onChange,
+  name,
+  value,
+  disabled = false,
+  children,
+}: {
+  type?: 'checkbox' | 'radio';
+  checked: boolean;
+  onChange: (next: boolean) => void;
+  name?: string;
+  value?: string;
+  disabled?: boolean;
+  children: ReactNode;
+}) {
+  return (
+    <label className="app-tickrow app-choice">
+      <input
+        type={type}
+        className="app-choice__in"
+        name={name}
+        value={value}
+        checked={checked}
+        disabled={disabled}
+        onChange={(event) => onChange(event.target.checked)}
+      />
+      <span className={type === 'radio' ? 'app-tick app-tick--round' : 'app-tick'} aria-hidden="true">
+        <Icon name="check" small />
+      </span>
+      <span>{children}</span>
+    </label>
+  );
+}
 
 export function Mark({ done = false, n }: { done?: boolean; n?: number }) {
   const cls = `app-mark${done ? ' app-mark--done' : ''}${n !== undefined ? ' app-mark--n' : ''}`;
