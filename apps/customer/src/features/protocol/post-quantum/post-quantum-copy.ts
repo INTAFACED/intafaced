@@ -239,7 +239,7 @@ export const postQuantumCopy = defineCopy('post-quantum', {
   doneWord: 'Done',
   asReported: 'As the venue reports it, {when}',
   canApproveTitle: 'Can approve',
-  passkeyCount: '{n} passkeys',
+  passkeyCountTwo: '2 passkeys',
   passkeyCountOne: '1 passkey',
   active: 'Active',
   addAnAddress: 'Add an address',

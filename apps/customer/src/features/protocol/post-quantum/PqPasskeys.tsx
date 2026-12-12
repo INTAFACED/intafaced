@@ -100,7 +100,7 @@ export function PqPasskeys(props: {
     <div data-pq-passkeys>
       <Panel
         title={t('canApproveTitle')}
-        action={<span className="app-label">{count === 1 ? t('passkeyCountOne') : t('passkeyCount', { n: String(count) })}</span>}
+        action={<span className="app-label">{count === 1 ? t('passkeyCountOne') : t('passkeyCountTwo')}</span>}
       >
         <Rows>
           {row('main', account.mainKey)}
