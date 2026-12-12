@@ -11,6 +11,7 @@ import { DeskSessionProvider } from '../../venue/VenueSession';
 import { venueCopy } from '../../venue/venue-copy';
 import { deskCopy } from './copy';
 import { venueMarketNamed } from './market';
+import { previewMayAnswerLater, previewRetryDelayMs } from './preview-retry';
 import { KYC_REQUIRED } from './venue-access';
 import { VenueSpotDesk } from './VenueSpotDesk';
 import { VenueVerifyDesk } from './VenueVerifyDesk';
@@ -82,7 +83,11 @@ export function VenueSpotGate({
   const v = venueCopy.useCopy().t;
   const d = deskCopy.useCopy().t;
   const venue = useVenueApi();
-  const markets = useResource((signal) => venue.markets(signal), 'venue-markets');
+  const markets = useResource(
+    (signal) => venue.markets(signal),
+    'venue-markets',
+    (failure, attempt) => (previewMayAnswerLater(failure) ? previewRetryDelayMs(failure, attempt) : null),
+  );
   const symbol = venueSymbolOf(pair);
   const [fromMenu] = useState(() => consumeMenuSpotNavigation() || bare);
   const r = markets.resource;
