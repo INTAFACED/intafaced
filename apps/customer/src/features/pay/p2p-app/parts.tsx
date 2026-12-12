@@ -3,7 +3,6 @@ import { Fail, Figures, Key, Note, Skel } from '@intafaced/ui/app';
 import { numberFormatter } from '@intafaced/i18n/display';
 import { uiCopy, uiMessage } from '../../../shared/ui-copy';
 import { isVerifyFirst, type ApiResult } from '../../../shared/api';
-import { VerifyFirstNote } from '../../../shared/verify-first';
 import type { Resource } from '../../../shared/resource';
 import { displayAmount } from '../../../shared/money';
 import { payCopy, payAuthoredMessage } from '../copy';
@@ -19,7 +18,23 @@ export function AppFailure({ result, retry }: { result: Failed; retry?: () => vo
   const { t, languageFor, requestedLocale: uiLocale } = uiCopy.useCopy();
   const authored = payAuthoredMessage(result);
   const shown = authored === undefined ? result : { ...result, message: authored };
-  if (isVerifyFirst(result)) return <VerifyFirstNote code={result.code} />;
+  if (isVerifyFirst(result))
+    return (
+      <div data-testid="failure" data-refusal="verify" data-code={result.code} role="status">
+        <Note
+          center
+          tight
+          disc="lock"
+          name={t('verifyFirstTitle')}
+          sub={t('verifyFirst')}
+          keys={
+            <Key variant="line" href="/verification">
+              {t('verifyNow')}
+            </Key>
+          }
+        />
+      </div>
+    );
   return (
     <div lang={authored === undefined ? 'und' : requestedLocale} data-refusal={shown.reason === 'uncertain' ? 'unreachable' : 'refused'}>
       <Fail

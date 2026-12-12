@@ -140,6 +140,7 @@
     "src/features/trade/positions/margin-asset.render.test.tsx",
     "src/features/trade/price-alerts.render.test.tsx",
     "src/features/trade/risk/risk.render.test.tsx",
+    "src/features/trade/screen/buy/venue-buy.render.test.tsx",
     "src/features/trade/screen/convert/OtcConvert.render.test.tsx",
     "src/features/trade/screen/convert/VenueConvert.fund.render.test.tsx",
     "src/features/trade/screen/convert/VenueConvert.layout.render.test.tsx",

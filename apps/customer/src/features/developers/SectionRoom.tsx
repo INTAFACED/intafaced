@@ -15,7 +15,7 @@ import {
 } from './DocsPages';
 import { sectionById, type Audience, type PageSectionId } from './developers-model';
 import { DevelopersHome, isDevelopersPart, type DevelopersPart } from './DevelopersHome';
-import { StatusPage } from './StatusPage';
+import { ServiceStatusPart } from './ServiceStatusPart';
 import { ErrorsPage } from './errors/TradeErrorsCatalogue';
 import { RateLimitsPage } from './rate-limits/RateLimitsPage';
 import { ExplorerPage } from './explorer/ExplorerPage';
@@ -38,7 +38,7 @@ const PAGES: Record<Exclude<PageSectionId, DevelopersPart>, (props: { title: str
   connectivity: ConnectivityPage,
   quickstart: QuickstartPage,
   openapi: OpenApiPage,
-  status: () => <StatusPage />,
+  status: () => <ServiceStatusPart />,
   authentication: AuthenticationPage,
   errors: ErrorsPage,
   'rate-limits': RateLimitsPage,
