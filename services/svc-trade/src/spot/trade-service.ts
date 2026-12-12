@@ -366,6 +366,7 @@ export type TradeServiceInternal = { [K in keyof TradeService]: TradeService[K] 
   installAlgoPlaceGrant: TradeService['installAlgoPlaceGrant'];
   requireMarket: TradeService['requireMarket'];
   assertOwnerOrderLimit: TradeService['assertOwnerOrderLimit'];
+  openOrdersCapFor: TradeService['openOrdersCapFor'];
   assertOpenOrdersCap: TradeService['assertOpenOrdersCap'];
   isPendingBracketExit: TradeService['isPendingBracketExit'];
   slippageCap: TradeService['slippageCap'];
@@ -1434,17 +1435,24 @@ export class TradeService {
     return held(checkMaxOrder({ limits, quoteAsset: market.quoteAsset, price: reference, qty }));
   }
 
-  private async assertOpenOrdersCap(userId: string, clientOrderId: string): Promise<void> {
+  private async openOrdersCapFor(userId: string, clientOrderId: string): Promise<number | null> {
     const resolved = resolveOpenOrdersCap();
     if ('refusal' in resolved) throw new TradeError(resolved.refusal.message, resolved.refusal.code);
-    if (resolved.cap == null) return;
-    if (await this.isPendingBracketExit(userId, clientOrderId)) return;
-    const [row] = await this.sql<{ n: number }[]>`
+    if (resolved.cap == null || (await this.isPendingBracketExit(userId, clientOrderId))) return null;
+    return resolved.cap;
+  }
+
+  private async assertOpenOrdersCap(
+    db: Queryable,
+    { cap, userId, exceptOrderId }: { cap: number; userId: string; exceptOrderId?: string },
+  ): Promise<void> {
+    const [row] = await db<{ n: number }[]>`
       SELECT count(*)::int AS n FROM trade.orders o
         JOIN trade.markets m ON m.id = o.market_id
        WHERE o.user_id = ${userId} AND NOT m.paper AND o.status IN ('pending', 'open', 'recovery_required', 'hold_unknown')
+         AND o.id IS DISTINCT FROM ${exceptOrderId ?? null}::uuid
     `;
-    const refusal = checkMaxOpenOrders({ cap: resolved.cap, openCount: row?.n ?? 0 });
+    const refusal = checkMaxOpenOrders({ cap, openCount: row?.n ?? 0 });
     if (refusal) throw new TradeError(refusal.message, refusal.code as TradeErrorCode);
   }
 

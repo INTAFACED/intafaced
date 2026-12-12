@@ -141,7 +141,7 @@ export function checkMaxOpenOrders(input: { readonly cap: number; readonly openC
   if (input.openCount < input.cap) return null;
   return {
     code: LIMIT_MAX_OPEN_ORDERS,
-    message: `${input.openCount} open orders already rest, the max-open-orders limit is ${input.cap} (TRADE_MAX_OPEN_ORDERS) — cancel an order or wait for one to fill before placing another`,
+    message: `${input.openCount} open spot orders already rest, the max-open-orders limit is ${input.cap} and counts spot orders only (TRADE_MAX_OPEN_ORDERS) — cancel a spot order or wait for one to fill before placing another`,
   };
 }
 
