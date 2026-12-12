@@ -27,6 +27,7 @@ const migrations = readdirSync(drizzleDir)
 
 if (!(await postgresAvailable(URL))) {
   describe.skip('new device by emailed code on a keyed account (Postgres unavailable)', () => {
+    // Catches: this file reporting green on a box with no test database while none of its cases ran; the skip says so by name.
     it('skipped', () => undefined);
   });
 } else {
@@ -99,6 +100,7 @@ if (!(await postgresAvailable(URL))) {
   }
 
   describe('a new device approved by emailed code (#13274)', () => {
+    // Catches: the keyed-device gate over-reaching and locking every account out of emailed codes; a type cannot see which accounts the SQL counts.
     it('an account with no keyed device approves by emailed code alone, as before', async () => {
       const { userId } = await account({ keyed: false });
       const { flow, code } = await newDevice(userId, false);
@@ -107,6 +109,7 @@ if (!(await postgresAvailable(URL))) {
       await expect(completeAuthorisation(deps, flow)).resolves.toMatchObject({ userId });
     });
 
+    // Catches: an emailed code alone approving a new device past a keyed one; only a real database shows the join that finds the key.
     it('an account with a live keyed device mails no code and refuses an emailed code alone', async () => {
       const { userId } = await account({ keyed: true });
       const { flow, code } = await newDevice(userId, false);
@@ -118,6 +121,7 @@ if (!(await postgresAvailable(URL))) {
       await expect(completeAuthorisation(deps, flow)).rejects.toMatchObject({ code: 'auth.device_authorisation_pending' });
     });
 
+    // Catches: the gate checked only when the code is mailed, so a key added in the meantime is bypassed by the code already in the inbox.
     it('a key added after the code was mailed still stops the emailed code', async () => {
       const { userId, deviceId } = await account({ keyed: false });
       const { flow, code } = await newDevice(userId, false);
@@ -131,6 +135,7 @@ if (!(await postgresAvailable(URL))) {
       await expect(completeAuthorisation(deps, flow)).rejects.toMatchObject({ code: 'auth.device_authorisation_pending' });
     });
 
+    // Catches: a person who lost the keyed device locked out for good, the recovery-code flag not reaching the stored request.
     it('a person who lost the keyed device gets back in: a sign-in that spent a recovery code, then the emailed code', async () => {
       const { userId } = await account({ keyed: true });
       const { flow, code } = await newDevice(userId, true);
@@ -139,6 +144,7 @@ if (!(await postgresAvailable(URL))) {
       await expect(completeAuthorisation(deps, flow)).resolves.toMatchObject({ userId });
     });
 
+    // Catches: a removed device's key still counting, locking the account out of emailed codes after the person removed a lost device.
     it('a removed keyed device no longer stops the emailed code', async () => {
       const { userId, deviceId } = await account({ keyed: true });
       await db.sql`UPDATE trusted_devices SET removed_at = now() WHERE id = ${deviceId}`;
