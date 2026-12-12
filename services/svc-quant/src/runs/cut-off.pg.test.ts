@@ -46,7 +46,8 @@ describe('a run cut off by a stopped process', () => {
       expect(await next.get({ userId: USER, id: cutOff.id })).toMatchObject({ finished: null, outcome: null });
 
       await stopped.close();
-      await vi.waitFor(() => expect(next.begin(run('next'))).resolves.toMatchObject({ finished: null }), { timeout: 5_000 });
+      const admitted: unknown = await vi.waitFor(() => next.begin(run('next')), { timeout: 5_000 }).catch((refused: unknown) => refused);
+      expect(admitted).toMatchObject({ finished: null });
       const started = await next.begin(run('next'));
       expect(await next.get({ userId: USER, id: cutOff.id })).toMatchObject({ finished: expect.any(String), outcome: 'interrupted' });
 
