@@ -488,7 +488,7 @@ export function ProtectionPanel({
             size="one"
             lead={lead('key')}
             name={t('passkeyTitle')}
-            trailing={side(view.source === 'made' && provider ? t('passkeyKept', { provider }) : t('passkeyNone'))}
+            trailing={side(view.source === 'made' && provider ? provider : t('passkeyNone'))}
             href={WALLET_SECTIONS.embedded}
             chevron
           />

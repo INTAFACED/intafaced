@@ -383,9 +383,11 @@
 .app-walletchoice .app-note__keys {
   flex-direction: column;
   align-items: center;
+  margin-block-start: 0;
 }
 .app-walletchoice .app-tags {
   justify-content: center;
+  margin-block-end: var(--app-sp-2);
 }
 
 /* ── the Wallet screen: its card carries the page's one hero figure; its rows keep to one line each ── */
@@ -399,6 +401,7 @@
   line-height: var(--app-lh-hero);
   font-weight: var(--app-w-hero);
   letter-spacing: var(--app-track-hero);
+  font-variant-numeric: proportional-nums;
 }
 .app-walletcard .app-metal__cur {
   font-size: var(--app-t-head);
@@ -410,13 +413,7 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.app-wallet > .app-grid .app-row--one .app-row__main {
-  flex: 1 0 auto;
-}
-.app-wallet > .app-grid .app-row > .app-label {
-  min-inline-size: 0;
-}
-.app-wallet > .app-grid .app-row__end {
+.app-wallet > .app-grid :is(.app-row__end, .app-row > .app-label) {
   flex: none;
 }
 .app-wallet > .app-grid .app-row__note {
@@ -428,6 +425,9 @@
 }
 .app-wallet a.app-panel__head .app-head {
   font-size: var(--app-t-body);
+}
+.app-wallet .app-moneyacct {
+  padding-block-end: 0;
 }
 .app-wallet .app-moneyacct__sub {
   padding-block: 2px var(--app-sp-1);
