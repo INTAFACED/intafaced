@@ -54,6 +54,10 @@ describe('Settings (/view)', () => {
       ['Light', true],
       ['Match device', true],
     ]);
+    // Catches: "Ask me to confirm before sending" greyed with no reason: it is always on, says so, and is no dead switch.
+    const send = [...(scope?.querySelectorAll('li') ?? [])].find((li) => li.textContent?.startsWith('Ask me to confirm before sending'));
+    expect(send?.textContent).toContain('Always on. Every order shows its summary first.');
+    expect(send?.querySelector('input:disabled')).toBeNull();
     expect(host.querySelector('[role="dialog"]')).toBeNull();
     const quickRow = scope?.querySelector<HTMLButtonElement>('[data-testid="view-quick-sizes-row"]');
     expect(quickRow).toBeTruthy();

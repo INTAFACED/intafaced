@@ -22,6 +22,7 @@ export const centreCopy = defineCopy('notifications-centre', {
   stateOn: 'On. Updates are sent here.',
   stateMuted: 'Paused by you. Nothing is sent here except urgent alerts.',
   statePlatformOff: 'Not switched on for this platform, so nothing can be sent here.',
+  waysPlatformOff: 'Not switched on for this platform.',
   stateNoTarget: 'No address saved yet.',
   stateUnverified: 'Saved, but not confirmed yet. We only send to confirmed addresses.',
   stateNoDevice: 'No phone is registered.',

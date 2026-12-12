@@ -187,6 +187,8 @@ const messages = {
   'view.show.old.fills': 'Show old fills',
   'view.trading.preferences': 'Trading preferences',
   'view.confirm.before.send': 'Ask me to confirm before sending',
+  'view.confirm.before.send.always': 'Always on. Every order shows its summary first.',
+  'view.fixed.on': 'On',
   'view.confirm.before.cancel': 'Ask me to confirm before cancelling',
   'view.an.authoritative.price.fee.and.funds.review':
     'Before you send, you see the price and an estimated fee. The final amount can differ.',

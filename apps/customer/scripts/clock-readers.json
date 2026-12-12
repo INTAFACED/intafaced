@@ -24,6 +24,7 @@
     "src/features/account/security-add-passkey.render.test.tsx",
     "src/features/account/security-logout-unknown.render.test.tsx",
     "src/features/account/trusted-devices.render.test.tsx",
+    "src/features/account/view.render.test.tsx",
     "src/features/charts/screen/ChartGrid.groups.render.test.tsx",
     "src/features/charts/screen/charts.render.test.tsx",
     "src/features/charts/screen/compare-scale.render.test.tsx",

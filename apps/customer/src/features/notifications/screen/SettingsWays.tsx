@@ -43,7 +43,7 @@ function Way({ channel, view, onMute }: { channel: OutOfApp; view: ChannelView; 
         : (view.address ?? '')
       : copy.t(
           state === 'platformOff'
-            ? 'statePlatformOff'
+            ? 'waysPlatformOff'
             : state === 'unverified'
               ? 'stateUnverified'
               : channel === 'push'
