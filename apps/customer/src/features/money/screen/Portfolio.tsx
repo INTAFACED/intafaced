@@ -435,16 +435,7 @@ function HoldingsCard({
             </>
           }
         >
-          <CoinTable
-            rows={folded}
-            hidden={hidden}
-            markets={markets}
-            copy={copy}
-            head={false}
-
-            helds={helds}
-            label={t('Small balances')}
-          />
+          <CoinTable rows={folded} hidden={hidden} markets={markets} copy={copy} head={false} helds={helds} label={t('Small balances')} />
         </Fold>
       ) : null}
       {note ? (
@@ -633,7 +624,6 @@ export default function Portfolio() {
             hidden={hideBalances}
             markets={markets}
             copy={copy}
-
             helds={helds}
             note={noteFirst === 'cash' ? note : null}
           />
@@ -648,7 +638,6 @@ export default function Portfolio() {
             markets={markets}
             copy={copy}
             collapseSmall
-
             helds={helds}
             note={noteFirst === 'crypto' ? note : null}
           />

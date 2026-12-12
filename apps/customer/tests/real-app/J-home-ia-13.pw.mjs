@@ -120,7 +120,7 @@ test(`${J} #1 the dropdowns are complete: /bank is its own Overview, not Money; 
   }
   // Money holds the holdings and the bank's rooms alike, the portfolio first.
   expect(everyRow[0].href).toBe('/money');
-  expect(hrefs('Money')).toEqual(
+  expect(everyRow.map((row) => row.href)).toEqual(
     expect.arrayContaining(['/uc/recharge', '/uc/withdraw', '/bank/spaces', '/bank/earn', '/bank/loans', '/bank/cards']),
   );
 
