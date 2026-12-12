@@ -302,8 +302,11 @@ test(`${J} #4 typing "chain", a room the hosted beta does not show, finds no res
   await expect(searchGroup(panel, 'Pages')).toHaveCount(0);
   await stepPicture();
 
-  // Whatever the search does offer (markets, Help) opens a room the beta shows: each result, pressed in turn.
-  const count = await panel.getByRole('option').count();
+  // Whatever the search does offer (markets, Help) opens a room the beta shows: each result, pressed in turn. The results
+  // are counted on the search settled again, not on the panel above: a count read once, with no wait, from a panel that had
+  // closed after it settled read 0 options (issue 15387, run 48983594048), though Help is always offered.
+  const offered = await settledSearch(page, 'chain');
+  const count = await offered.getByRole('option').count();
   expect(count, 'the search offers at least Help').toBeGreaterThan(0);
   for (let i = 0; i < count; i++) {
     await page.goto('/home');
