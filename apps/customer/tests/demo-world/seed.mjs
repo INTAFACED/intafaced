@@ -158,6 +158,29 @@ export function seededAccount(calls, { now, venueId }) {
     ),
     placedAt: f.filledAt,
   }));
+  const conversion = (id, side, paid, received, minsAgo) => {
+    const [from, to] = side === 'buy' ? ['USDC', 'PURR'] : ['PURR', 'USDC'];
+    return {
+      actionKey: `convert:test:${id}`,
+      kind: 'instant',
+      quoteId: `test-${id}`,
+      market: 'PURR-USDC',
+      side,
+      from,
+      to,
+      venueClientOrderId: `0x${String(id).padStart(32, '0')}`,
+      limitPrice: side === 'buy' ? '4.6' : '4.5',
+      state: 'filled',
+      paid: { asset: from, amount: paid },
+      received: { asset: to, amount: received },
+      venueFee: { asset: to, amount: side === 'buy' ? '0.14' : '0.1904' },
+      builderFee: side === 'buy' ? null : { asset: to, amount: '0.0136' },
+      fills: 1,
+      filledAt: at(minsAgo * 60_000),
+      acceptedAt: at(minsAgo * 60_000),
+    };
+  };
+  const conversions = [conversion(930002, 'buy', '915.9', '199.86', 60 * 22), conversion(930001, 'sell', '60', '271.848', 60 * 24 * 6)];
   return {
     '/api/v1/venue/balances': asOf([
       { asset: 'USDC', free: '8250.5', locked: '0', total: '8250.5' },
@@ -195,7 +218,15 @@ export function seededAccount(calls, { now, venueId }) {
     ...accountOnSecondTier(calls['GET /api/v1/venue/fee-tier']),
     ...ownBookOff(calls['GET /api/v1/fees/published']),
     '/api/v1/account/fee-tier': { status: 200, json: PROGRAMME_BLANK },
-    '/api/v1/venue/convert/history': { status: 200, json: { conversions: [], asOf: at(0) } },
+    '/api/v1/venue/best-prices': (u) => {
+      const recorded = calls[`GET /api/v1/venue/best-prices?symbol=${u.searchParams.get('symbol')}`];
+      return recorded?.json ? { ...recorded, json: { ...recorded.json, slippageCapBps: { known: true, value: '50' } } } : recorded;
+    },
+    '/api/v1/venue/status': {
+      ...calls['GET /api/v1/venue/status'],
+      json: { ...calls['GET /api/v1/venue/status']?.json, cancelsPerAction: 20 },
+    },
+    '/api/v1/venue/convert/history': { status: 200, json: { conversions, asOf: at(0) } },
     '/api/v1/venue/session': (u) => ({
       status: 200,
       json: { venueId, owner: (u.searchParams.get('owner') ?? '').toLowerCase(), current: null, asOf: at(0) },

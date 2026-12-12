@@ -82,8 +82,12 @@ describe('the demo world', () => {
     expect(ask({ asset: '' })).toBeNull();
   });
 
-  it('answers the Convert room with no conversions yet, never a failed read', () => {
-    expect(venueConvertHistorySchema.parse(read('/api/v1/venue/convert/history?owner=0xabc').json).conversions).toEqual([]);
+  it('answers the Convert room with its TEST conversions, never a failed read', () => {
+    const { conversions } = venueConvertHistorySchema.parse(read('/api/v1/venue/convert/history?owner=0xabc').json);
+    expect(conversions.map((c) => [c.side, c.paid.asset, c.received.asset, c.state])).toEqual([
+      ['buy', 'USDC', 'PURR', 'filled'],
+      ['sell', 'PURR', 'USDC', 'filled'],
+    ]);
   });
 });
 

@@ -29,6 +29,7 @@ export const loginCodeAccepted = z.object({
   accepted: z.literal(true),
   flowId: z.string().guid(),
   resendAfterSeconds: z.number().int().positive(),
+  expiresAt: z.string().datetime({ offset: true }),
 });
 
 export const ACCOUNT_TYPES = ['individual', 'business'] as const;
