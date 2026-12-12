@@ -1,5 +1,5 @@
 import { Award, Bell, CircleCheck, CircleX, ShieldCheck, type LucideIcon } from 'lucide-react';
-import { Fail, Key, Note } from '@intafaced/ui/app';
+import { Fail, Key, Note, Row } from '@intafaced/ui/app';
 import { usePreferences } from '../../../shared/preferences';
 import { isTestBuild } from '../../../shared/test-build';
 import { notifyCopy } from './copy';
@@ -28,41 +28,27 @@ export function InboxRow({
   const href = linkFor(item, markets);
   const unread = !item.readAt;
   const label = whenLabel(item.createdAt, now, timeZone, copy);
-  const inner = (
-    <>
-      <span className="app-row__lead" aria-hidden="true">
-        <Icon size={16} strokeWidth={2} />
-      </span>
-      <span className="app-row__main">
-        <span className="app-row__name" data-testid="nf-title">
-          {title}
+  return (
+    <Row
+      testId="nf-row"
+      unread={unread}
+      href={href ?? undefined}
+      onPress={() => {
+        if (unread) onOpen(item);
+      }}
+      lead={<Icon size={16} strokeWidth={2} aria-hidden="true" />}
+      name={<span data-testid="nf-title">{title}</span>}
+      sub={body ? <span data-testid="nf-body">{body}</span> : undefined}
+      trailing={
+        <span className="app-row__end">
+          <TestFigureTag item={item} />
+          <time className="app-row__note" dateTime={item.createdAt} title={fullTime(item.createdAt, timeZone, now)}>
+            {label}
+          </time>
+          {unread ? <span data-testid="nf-dot" className="app-unread" role="img" aria-label={copy.t('Unread')} /> : null}
         </span>
-        {body ? (
-          <span className="app-row__sub" data-testid="nf-body">
-            {body}
-          </span>
-        ) : null}
-      </span>
-      <span className="app-row__end">
-        <TestFigureTag item={item} />
-        <time className="app-row__note" dateTime={item.createdAt} title={fullTime(item.createdAt, timeZone, now)}>
-          {label}
-        </time>
-        {unread ? <span data-testid="nf-dot" className="app-unread" role="img" aria-label={copy.t('Unread')} /> : null}
-      </span>
-    </>
-  );
-  const handle = () => {
-    if (unread) onOpen(item);
-  };
-  return href ? (
-    <a data-testid="nf-row" className="app-row" data-unread={unread || undefined} href={href} onClick={handle}>
-      {inner}
-    </a>
-  ) : (
-    <button type="button" data-testid="nf-row" className="app-row" data-unread={unread || undefined} onClick={handle}>
-      {inner}
-    </button>
+      }
+    />
   );
 }
 
