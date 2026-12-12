@@ -46,24 +46,21 @@ import { MoveMoneySheet } from './MoveMoneySheet';
 const sheet = () => renderToString(<MoveMoneySheet start="deposit" onClose={() => {}} />).replace(/<!-- -->/g, '');
 
 describe('Deposit with an empty wallet (#15447)', () => {
-  // Catches: a newcomer with nothing in the wallet meeting 0.00 with no key and no reason.
-  it('says the money already in the trading account is ready to trade, with the way to the desk', () => {
+  // Catches: a newcomer with nothing in the wallet meeting 0.00 with no key and no reason, or the note drawn over a
+  // wallet that holds money or could not be read; no type or existing test reads the sheet with an empty wallet.
+  it('says where the money is and what to do next, only while the wallet is known to be empty', () => {
     Object.assign(state, { wallet: '0', free: '25' });
     const page = sheet();
     expect(page).toContain('Your wallet has no USDC to deposit');
     expect(page).toContain('>25 USDC is already in your trading account, ready to trade.');
     expect(page).toMatch(/href="\/trade\/futures"[^>]*>(?:<[^>]*>)*Open the desk/);
-  });
 
-  it('says how to get money into the wallet when the trading account is empty too', () => {
     Object.assign(state, { wallet: '0', free: '0' });
-    const page = sheet();
-    expect(page).toContain('Send USDC on Arbitrum Sepolia test network to your wallet first, then deposit it here.');
-    expect(page).toContain(OWNER);
-    expect(page).toContain('Copy address');
-  });
+    const unfunded = sheet();
+    expect(unfunded).toContain('Send USDC on Arbitrum Sepolia test network to your wallet first, then deposit it here.');
+    expect(unfunded).toContain(OWNER);
+    expect(unfunded).toContain('Copy address');
 
-  it('says nothing of the kind when the wallet holds money or could not be read', () => {
     for (const wallet of ['10', null]) {
       Object.assign(state, { wallet, free: '25' });
       expect(sheet()).not.toContain('move-wallet-empty');
