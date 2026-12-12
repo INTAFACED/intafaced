@@ -2,7 +2,7 @@ import type { KeyRateLimit } from '@intafaced/contracts/api-rate-limits';
 import type { ApiVersion } from '@intafaced/contracts/api-versions';
 import { ApiVersionDefaults } from '../api-version-default.js';
 import { createHash, randomUUID } from 'node:crypto';
-import type { Sql } from 'postgres';
+import type { Sql, TransactionSql } from 'postgres';
 import {
   type DeviceApprovalBinding,
   deviceApprovalMessage,
@@ -661,7 +661,7 @@ export type PayStepUpGrant = {
 };
 
 export type ApiKeyActionScope = {
-  readonly tx: Queryable;
+  readonly tx: TransactionSql;
   createApiKey: (input: Parameters<AuthService['createApiKey']>[0]) => ReturnType<AuthService['createApiKey']>;
   revokeApiKey: (userId: string, keyId: string, cause?: ApiKeyRevokedBy) => Promise<boolean>;
 };
