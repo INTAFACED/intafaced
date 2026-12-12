@@ -48,29 +48,6 @@ export function heroPrice(price: Decimal | null, tickSize: Decimal | null): { va
   return { value: toFixedString(roundScaled(parsed, decimals), decimals), decimals };
 }
 
-export interface Extreme {
-  index: number;
-  price: Decimal;
-}
-
-export function highLow(candles: readonly Candle[]): { high: Extreme; low: Extreme } | null {
-  let high: { index: number; value: bigint } | null = null;
-  let low: { index: number; value: bigint } | null = null;
-  candles.forEach((candle, index) => {
-    const value = dec(candle.c);
-    if (value === null) return;
-    if (!high || value > high.value) high = { index, value };
-    if (!low || value < low.value) low = { index, value };
-  });
-  const top = high as { index: number; value: bigint } | null;
-  const bottom = low as { index: number; value: bigint } | null;
-  if (!top || !bottom || top.value === bottom.value) return null;
-  return {
-    high: { index: top.index, price: candles[top.index]!.c },
-    low: { index: bottom.index, price: candles[bottom.index]!.c },
-  };
-}
-
 export function startsLate(candles: readonly Candle[], stepMs: number, spanMs: number, nowMs: number): boolean {
   const first = candles[0];
   if (!first) return false;

@@ -118,9 +118,7 @@ test(`${J} #1 opens the overdraft, personal loan and business term loan pages: s
   const last = view.overdraft.monthlyCost.at(-1);
   await choose(page, 'Overdraft limit', view.overdraft.limits.indexOf(last.limit));
   await expect(od).toContainText(`${last.cost} EUR TEST`);
-  await expect(od).toContainText(
-    `${view.overdraft.repaymentWindowMonths} ${view.overdraft.repaymentWindowMonths === 1 ? 'month' : 'months'} TEST`,
-  );
+  await expect(od).toContainText(`${view.overdraft.repaymentWindowMonths} months TEST`);
   await expect(page.getByRole('region', { name: 'Credit bureau reporting', exact: true })).toContainText('TEST');
   await everyFigureTest(page);
 
@@ -130,7 +128,7 @@ test(`${J} #1 opens the overdraft, personal loan and business term loan pages: s
   await expect(calc).toContainText(`${view.personalLoan.amount} EUR TEST`);
   await expect(calc).toContainText(`${view.personalLoan.rate}% TEST`);
   for (const [i, t] of view.personalLoan.terms.entries()) {
-    await choose(page, 'Term', i, `${t.termMonths} ${t.termMonths === 1 ? 'month' : 'months'}`);
+    await choose(page, 'Term', i, `${t.termMonths} months`);
     await expect(calc).toContainText(`${t.monthly} EUR TEST`);
     await expect(calc).toContainText(`${t.totalInterest} EUR TEST`);
   }

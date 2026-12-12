@@ -148,6 +148,12 @@ jobs:
           PERPS_FIT_SHARD: ${{ matrix.shard }}/2
         run: pnpm exec playwright test --config apps/customer/src/features/trade/screen/perps/perps-fit.playwright.config.mjs
 
+      # Idle rooms stay still: with nothing changing on the demo world, the desk, positions, a spot market, the scanner, Home
+      # and Money commit no more than their polls do in 10 seconds. In one desk part, which has the time the rooms' job lacks.
+      - name: Idle rooms stay still
+        if: ${{ !cancelled() && matrix.shard == 1 }}
+        run: pnpm exec playwright test --config apps/customer/src/app/idle-rooms.playwright.config.mjs
+
   # The one verdict of the run: green only when the rooms and every desk part passed. The merge seal (ci-jobs-seal.mjs
   # MONEY_JOB) and the held pass (journeys-revive.mjs HELD_CHECKS) read this job by its name.
   money:

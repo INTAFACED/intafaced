@@ -1,4 +1,4 @@
-import { defineCopy, type CopyMessage } from '../../shared/i18n';
+import { defineCopy } from '../../shared/i18n';
 
 const en = {
   sectionsLabel: 'On this page',
@@ -38,7 +38,7 @@ const en = {
   rate: 'Recorded rate',
   quality: 'Rate quality',
   rateTime: 'Rate time',
-  count: { one: '{count} decision shown · up to {limit}', other: '{count} decisions shown · up to {limit}' },
+  count: '{count} decisions shown · up to {limit}',
   window: 'This is a recent window of your history, not all of it.',
   noReceipt: 'Authorization decisions are not capture or purchase receipts.',
   more: 'Load up to {limit}',
@@ -100,7 +100,7 @@ const es = {
   rate: 'Tipo de cambio registrado',
   quality: 'Calidad del tipo de cambio',
   rateTime: 'Hora del tipo de cambio',
-  count: { one: '{count} decisión mostrada · hasta {limit}', other: '{count} decisiones mostradas · hasta {limit}' },
+  count: '{count} decisiones mostradas · hasta {limit}',
   window: 'Esta es una ventana reciente de tu historial, no todo.',
   noReceipt: 'Las decisiones de autorización no son recibos de cobro ni de compra.',
   more: 'Cargar hasta {limit}',
@@ -124,7 +124,7 @@ const es = {
   simUnfreeze: 'Esto desbloquea solo el registro de simulación. No interviene ninguna tarjeta real ni dinero.',
   simClose:
     'Esto cierra el registro de simulación de forma definitiva y no se puede reabrir. No interviene ninguna tarjeta real ni dinero.',
-} satisfies Record<keyof typeof en, CopyMessage>;
+} satisfies Record<keyof typeof en, string>;
 const fr = {
   sectionsLabel: 'Sur cette page',
   explain:
@@ -163,7 +163,7 @@ const fr = {
   rate: 'Taux enregistré',
   quality: 'Qualité du taux',
   rateTime: 'Heure du taux',
-  count: { one: '{count} décision affichée · jusqu’à {limit}', other: '{count} décisions affichées · jusqu’à {limit}' },
+  count: '{count} décisions affichées · jusqu’à {limit}',
   window: 'C’est une fenêtre récente de ton historique, pas tout.',
   noReceipt: 'Les décisions d’autorisation ne sont pas des reçus de débit ni d’achat.',
   more: 'Charger jusqu’à {limit}',
@@ -189,6 +189,6 @@ const fr = {
   simUnfreeze: 'Cela débloque uniquement l’enregistrement de simulation. Aucune carte réelle ni aucun argent n’est concerné.',
   simClose:
     'Cela clôt définitivement l’enregistrement de simulation, qui ne peut pas être rouvert. Aucune carte réelle ni aucun argent n’est concerné.',
-} satisfies Record<keyof typeof en, CopyMessage>;
+} satisfies Record<keyof typeof en, string>;
 
 export const cardCopy = defineCopy('customer.money.cards', en, { es, fr });

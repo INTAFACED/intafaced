@@ -11,7 +11,7 @@ export { ChipGroup } from './components/chip-group.js';
 export { QuickActions, type QuickAction } from './components/quick-actions.js';
 export { Figures } from './components/figures.js';
 export { Amount } from './components/figure.js';
-export { BalanceHero } from './components/balance-hero.js';
+export { BalanceHero, IconKey } from './components/balance-hero.js';
 export { Chart, type ChartData, type ChartPoint } from './components/chart.js';
 export { Sheet, MoveMoney, Receipt, RouteBox, Lines, type Place, type Line, type MoveKind } from './components/sheet.js';
 export { ArrivalCard, type ArrivalStage } from './components/arrival-card.js';
@@ -26,6 +26,7 @@ export { Switch, Tick, TickRow, Choice, Mark, Seg } from './components/controls.
 export { Pick, Filters, RemoveChip, DayLabel, ErrLine, Held, QrBox, Coin, PnlChart, type PnlPoint } from './components/money-parts.js';
 export { Table, TableMark, type TableColumn, type TableRow } from './components/table.js';
 export { DeadEnd } from './components/wayin.js';
+export { Split, type SplitPart } from './components/split.js';
 export { OptRow, Secret, Matrix, Unread, Origin, LevelHead, KeyRow, type MatrixCell } from './components/account.js';
 export {
   ToolsPage,

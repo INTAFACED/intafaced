@@ -15,7 +15,7 @@ const messages = {
   removeLabel: 'Remove {device}',
   removeTitle: 'Remove this device',
   removeBody: 'It stops being trusted and every sign-in on it ends. Its next sign-in has to be approved again.',
-  removed: { one: 'Device removed. {count} sign-in on it ended.', other: 'Device removed. {count} sign-ins on it ended.' },
+  removed: 'Device removed. {count} sign-ins on it ended.',
   newSignIn: 'New sign-in. If this wasn’t you, remove it, then sign out everywhere and contact Support.',
   confirm: 'This was me',
   confirmLabel: 'This was me: {device}',

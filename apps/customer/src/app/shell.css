@@ -911,4 +911,24 @@
 /* A room's own shell stands inside the app's, which fills the screen already. */
 :root .app-main--host .app-shell {
   min-block-size: 0;
+  background: none;
+}
+/* It stands on the page's edges, too: the app's main keeps the gutter, the width and the foot's room once. */
+:root .app-main--host .app-shell.app-scope,
+:root .app-main--host .app-shell .app-cols {
+  max-inline-size: none;
+  padding: 0;
+}
+@media (max-width: 1023.98px) {
+  :root .app-main--host .app-shell.app-scope,
+  :root .app-main--host .app-shell .app-cols {
+    padding-block-start: var(--app-sp-4);
+  }
+  :root .if-app:has(.app-main--host) {
+    padding-block-end: 0;
+  }
+}
+/* The app's bars scroll away with the page, so what a room keeps in view stays under the TEST banner alone. */
+:root .app-main--host {
+  --lit-topbar-h: var(--if-banner-offset, 0rem);
 }

@@ -19,10 +19,7 @@ const messages = {
   notMinutes: 'Enter a whole number of minutes.',
   outOfRange: 'That is outside what you may choose: from {min} to {max} minutes. Nothing was changed.',
   devicesTitle: 'Signed-in devices',
-  maxDevices: {
-    one: 'You can be signed in on up to {count} device. Signing in on one more signs out the device you signed in on longest ago.',
-    other: 'You can be signed in on up to {count} devices. Signing in on one more signs out the device you signed in on longest ago.',
-  },
+  maxDevices: 'You can be signed in on up to {count} devices. Signing in on one more signs out the device you signed in on longest ago.',
   maxDevicesUnset: 'No limit on signed-in devices is set.',
   days: '{count} days',
   day: '1 day',

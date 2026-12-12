@@ -25,7 +25,7 @@ import { kbArticleText } from './kb-text';
 import { MONEY_ARTICLE_ID, MoneyTerms } from './help/MoneyTerms';
 import { canonicalUiLocale, uiLocaleDescriptor } from '../../shared/locale';
 import { supportKbParagraphs } from '@intafaced/contracts/support-kb-library';
-import { FailureNote, Waiting } from '../more';
+import { FailureNote, LearnPart, Waiting } from '../more';
 import { MulePolicyPart } from './help/MulePolicyRoom';
 import { OfficialChannelsPart } from './help/OfficialChannelsRoom';
 import type { HelpPart } from './help/help-part';
@@ -469,7 +469,13 @@ export function PublicHelp({ at }: { at?: HelpPart } = {}) {
     <>
       <Panel>
         <div className="app-panel__body">
-          {at === 'mule-policy' ? <MulePolicyPart headingRef={part} /> : <OfficialChannelsPart headingRef={part} />}
+          {at === 'mule-policy' ? (
+            <MulePolicyPart headingRef={part} />
+          ) : at === 'learn' ? (
+            <LearnPart headingRef={part} />
+          ) : (
+            <OfficialChannelsPart headingRef={part} />
+          )}
         </div>
       </Panel>
       {room}
@@ -498,6 +504,16 @@ export function PublicHelp({ at }: { at?: HelpPart } = {}) {
           </div>
         </div>
       </Panel>
+      {at !== 'learn' && (
+        <Panel title={t('learnTitle')}>
+          <div className="app-panel__body" data-testid="help-learn">
+            <p className="app-label app-t2">{t('learnBody')}</p>
+            <a href="/learn" className="app-link">
+              {t('learnOpen')}
+            </a>
+          </div>
+        </Panel>
+      )}
       {support()}
     </>
   ) : article ? (

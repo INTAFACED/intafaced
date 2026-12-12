@@ -11,7 +11,7 @@ const messages = {
   added: 'Added {time}',
   lastUsed: 'Last used {time}',
   neverUsed: 'Never used',
-  limit: { one: 'Up to {count} passkey on this account.', other: 'Up to {count} passkeys on this account.' },
+  limit: 'Up to {count} passkeys on this account.',
   noLimit: 'No passkey limit is set.',
   empty: 'No passkeys yet',
   rename: 'Rename',

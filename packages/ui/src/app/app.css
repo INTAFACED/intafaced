@@ -164,7 +164,7 @@
   --app-hair-inset-2: inset 0 0 0 var(--app-hairline) var(--app-line-2); /* a tag's or quiet key's drawn edge */
   --app-hair-inset-rim: inset 0 0 0 var(--app-hairline) var(--app-rim-hi); /* an avatar's or coin mark's edge */
   --app-hair-inset-control: inset 0 0 0 var(--app-hairline) var(--app-control-rim); /* a line key, hovered */
-  --app-hair-inset-warn: inset 0 0 0 var(--app-hairline) color-mix(in srgb, var(--app-warn) 45%, transparent); /* the TEST tag's edge */
+  --app-hair-ring-warn: 0 0 0 var(--app-hairline) color-mix(in srgb, var(--app-warn) 45%, transparent); /* the TEST tag's edge, outside its box */
   --app-chosen-rim: inset 0 0 0 var(--app-hairline) color-mix(in srgb, var(--app-key) 28%, transparent); /* the chosen chip's pill edge */
   --app-screen: 100vh; /* the shell fills the screen */
   --app-sheet-gap: 96px; /* the room a laptop sheet leaves above and below */

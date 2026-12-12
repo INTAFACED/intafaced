@@ -26,9 +26,13 @@ export function useKeepKeyboardFocusVisible() {
       const nav = document.querySelector<HTMLElement>('.app-tabbar, .mobile-doors')?.getBoundingClientRect();
       if (nav && nav.height > 0 && nav.top < bottom && nav.bottom > top) bottom = Math.max(top, nav.top);
       if (rect.top >= top && rect.bottom <= bottom) return;
+      const ceiling = Math.max(
+        top,
+        ...Array.from(document.querySelectorAll('[data-obscures="top"]'), (bar) => bar.getBoundingClientRect().bottom),
+      );
 
       const horizontal = target.scrollLeft;
-      target.scrollIntoView({ behavior: 'instant', block: 'center', inline: 'nearest' });
+      target.scrollIntoView({ behavior: 'instant', block: rect.height > bottom - ceiling ? 'start' : 'center', inline: 'nearest' });
       target.scrollLeft = horizontal;
     }
     function schedule() {

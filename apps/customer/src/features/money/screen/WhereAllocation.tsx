@@ -1,6 +1,5 @@
 import { useMemo, useState } from 'react';
-import { Segmented } from '@intafaced/ui/lit';
-import { Shares } from '@intafaced/ui/lit/templates';
+import { ChipGroup, Split } from '@intafaced/ui/app';
 import { useSupportedAssets } from '../supported-assets-reads';
 import { moneyCopy } from './copy';
 import { dec, fmtPct, toFixedString } from './deps';
@@ -117,39 +116,39 @@ export function WhereAllocation({ standing, venueRows }: { standing: Standing; v
         : t('Share of your total by place');
 
   const control = (
-    <Segmented
+    <ChipGroup
       label={t('Group by')}
-      value={grouping}
-      onChange={setGrouping}
+      chosen={grouping}
+      onChoose={setGrouping}
       options={GROUPINGS.map((option) => ({
-        value: option,
+        id: option,
         label: option === 'coin' ? t('Coin') : option === 'class' ? t('Kind') : t('Place'),
       }))}
     />
   );
 
   return (
-    <section
-      data-testid="money-alloc"
-      data-total-usd={alloc.totalValueUsd}
-      className="money-where__alloc"
-      aria-label={t('Where your money is')}
-    >
+    <section data-testid="money-alloc" data-total-usd={alloc.totalValueUsd} aria-label={t('Where your money is')}>
       {note !== null ? (
-        <p className="lt-hint money-where__alloc-note" role="status">
+        <p className="app-pline" role="status">
           {note}
         </p>
       ) : (
         <>
-          <div data-testid="money-alloc__legend" className="money-where__alloc-legend" aria-hidden="true">
-            <Shares
+          <div data-testid="money-alloc__legend" aria-hidden="true">
+            <Split
               label={caption}
-              shares={shown.map((slice) => ({ key: slice.key, label: slice.label, share: slice.share, text: pctText(slice.share) }))}
+              parts={shown.map((slice) => ({
+                id: slice.key,
+                name: slice.label,
+                share: Number(slice.share),
+                shareText: pctText(slice.share),
+              }))}
             />
           </div>
-          <div className="lt-sr">
+          <div className="app-sr">
             <table>
-              <caption className="lt-sr">{caption}</caption>
+              <caption className="app-sr">{caption}</caption>
               <thead>
                 <tr>
                   <th scope="col">{t('Group')}</th>
@@ -170,14 +169,14 @@ export function WhereAllocation({ standing, venueRows }: { standing: Standing; v
           </div>
         </>
       )}
-      <div className="money-where__alloc-end">
+      <div>
         {unclassified.length > 0 ? (
-          <p className="lt-hint">
+          <p className="app-pline">
             {t(unclassified.length === 1 ? 'Unclassified note' : 'Unclassified note many', { assets: unclassified.join(', ') })}
           </p>
         ) : null}
         {note === null && alloc.unpriced.length > 0 ? (
-          <p className="lt-hint">
+          <p className="app-pline">
             {alloc.unpriced.length === 1 ? t('Asset not counted') : t('Assets not counted', { count: alloc.unpriced.length })}
           </p>
         ) : null}

@@ -8,7 +8,7 @@ const messages = {
   allClear: 'Nothing is open. You can ask to close your account.',
   stillOpen: 'These need to be cleared first:',
   balancesTitle: 'Balances you still hold',
-  blockBalance: { one: 'Balances still held in {count} place', other: 'Balances still held in {count} places' },
+  blockBalance: 'Balances still held in {count} places',
   blockLoan: 'Open loans: {count}',
   blockEarn: 'Earn positions: {count}',
   blockCard: 'Cards still active or frozen: {count}',

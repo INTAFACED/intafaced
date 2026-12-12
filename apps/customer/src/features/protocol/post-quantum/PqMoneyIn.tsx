@@ -1,5 +1,5 @@
-import { useMemo, useState } from 'react';
-import { Button, Field } from '@intafaced/ui/lit';
+import { useMemo, useState, type ReactNode } from 'react';
+import { Lines, Panel, PLine, Skel, TextField } from '@intafaced/ui/app';
 import type { Refusal } from '@intafaced/ui/lit/templates';
 import type { ProtocolPqAccount } from '@intafaced/contracts/protocol-pq-account';
 import type { VenueArrivals } from '@intafaced/contracts/protocol-venue-account';
@@ -15,6 +15,7 @@ import { canonicalAmount, outcomeUnknown, plainDecimal } from '../venue-wallet/v
 import { createPqMoneyApi } from './post-quantum-api';
 import { forgetPqSendKey, holdPqSendKey } from './pq-send-key';
 import { postQuantumCopy } from './post-quantum-copy';
+import { Addr, PressKey, Unread, UsdcFigure } from './pq-parts';
 
 type T = ReturnType<typeof postQuantumCopy.useCopy>['t'];
 type Failed = Extract<ApiResult<unknown>, { ok: false }>;
@@ -27,9 +28,10 @@ export function PqMoneyIn(props: {
   userId: string;
   account: ProtocolPqAccount;
   moved?: number;
+  word?: ReactNode;
   onRefusal: (r: Refusal | null) => void;
 }) {
-  const { api, userId, account, moved = 0, onRefusal } = props;
+  const { api, userId, account, moved = 0, word, onRefusal } = props;
   const { t } = postQuantumCopy.useCopy();
   const walletCopy = embeddedWalletCopy.useCopy();
   const money = useMemo(() => createPqMoneyApi(api), [api]);
@@ -119,51 +121,93 @@ export function PqMoneyIn(props: {
   const usdc = held?.value.find((b) => b.asset === ASSET || b.asset === `${ASSET}-PERP`) ?? null;
   const credits = arrivals.resource.status === 'ready' ? (arrivals.resource.data?.value ?? []) : [];
   return (
-    <section data-pq-money aria-label={t('moneyTitle')}>
-      <h2>{t('moneyTitle')}</h2>
-      {ready ? (
-        <>
-          <dl className="lt-kv">
-            <div>
-              <dt>{t('balance')}</dt>
-              <dd data-pq-balance>{balance.resource.status === 'failed' ? t('balanceUnread') : held ? mark(usdc?.total ?? '0') : '…'}</dd>
+    <div data-pq-money>
+      <Panel title={t('accountTitle')} action={word}>
+        {ready ? (
+          balance.resource.status === 'failed' ? (
+            <div data-pq-balance>
+              <Unread name={t('balanceUnread')} onRetry={balance.reload} />
             </div>
-          </dl>
-          {credits.length > 0 ? <Arrivals credits={credits} mark={mark} t={t} /> : null}
-          <Field label={t('amount')} inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} />
-          <Button tone="primary" aria-busy={busy || undefined} disabled={busy} onClick={() => void once()}>
-            {busy ? t('moving') : t('moveIn')}
-          </Button>
-        </>
-      ) : (
-        <p data-pq-door="off">{door.resource.status === 'loading' ? '…' : t('doorOff')}</p>
-      )}
-    </section>
+          ) : held ? (
+            <>
+              <UsdcFigure figure={plainDecimal(usdc?.total ?? '0')} test={ready.test} marks={{ 'data-pq-balance': true }} />
+              <PLine>{t('balance')}</PLine>
+            </>
+          ) : (
+            <Skel rows={1} label={t('reading')} />
+          )
+        ) : door.resource.status === 'loading' ? (
+          <Skel rows={1} label={t('reading')} />
+        ) : door.resource.status === 'failed' ? (
+          <Unread name={t('doorUnread')} onRetry={door.reload} />
+        ) : (
+          <p className="app-pline" data-pq-door="off">
+            {t('doorOff')}
+          </p>
+        )}
+        <p className="app-pline">
+          {t('address')}: <Addr marks={{ 'data-pq-address': true }}>{account.address}</Addr>
+        </p>
+        <PLine>{t('test')}</PLine>
+        {ready ? (
+          <div className="app-optrow">
+            <TextField
+              label={t('amount')}
+              inputMode="decimal"
+              autoComplete="off"
+              value={amount}
+              onChange={(e) => setAmount(e.target.value)}
+            />
+            <div>
+              <PressKey lime off={busy} busy={busy} onPress={() => void once()}>
+                {busy ? t('moving') : t('moveIn')}
+              </PressKey>
+            </div>
+          </div>
+        ) : null}
+        {arrivals.resource.status === 'failed' && arrivals.resource.failure.code !== 'trade.venue.not_offered' ? (
+          <Unread name={t('arrivalsUnread')} onRetry={arrivals.reload} />
+        ) : null}
+        {credits.length > 0 ? <Arrivals credits={credits} mark={mark} t={t} /> : null}
+      </Panel>
+    </div>
   );
 }
 
 function Arrivals({ credits, mark, t }: { credits: readonly Arrival[]; mark: (figure: string) => string; t: T }) {
   return (
-    <>
-      <h3>{t('arrivalsTitle')}</h3>
-      <ul data-pq-arrivals>
+    <div className="app-optrow">
+      <h3 className="app-label app-t2">{t('arrivalsTitle')}</h3>
+      <ul className="app-rows app-box" data-pq-arrivals>
         {[...credits].reverse().map((credit) => (
           <li key={credit.arrivalId} data-pq-arrival={credit.kind}>
-            <dl className="lt-kv">
-              <div>
-                <dt>{t('arrived')}</dt>
-                <dd data-pq-arrived>{mark(credit.amount)}</dd>
-              </div>
-              {credit.accountFee ? (
-                <div>
-                  <dt>{t('accountFee')}</dt>
-                  <dd data-pq-account-fee>{mark(credit.accountFee)}</dd>
-                </div>
-              ) : null}
-            </dl>
+            <Lines
+              lines={[
+                {
+                  label: t('arrived'),
+                  value: (
+                    <span className="app-amt" data-pq-arrived>
+                      {mark(credit.amount)}
+                    </span>
+                  ),
+                },
+                ...(credit.accountFee
+                  ? [
+                      {
+                        label: t('accountFee'),
+                        value: (
+                          <span className="app-amt" data-pq-account-fee>
+                            {mark(credit.accountFee)}
+                          </span>
+                        ),
+                      },
+                    ]
+                  : []),
+              ]}
+            />
           </li>
         ))}
       </ul>
-    </>
+    </div>
   );
 }

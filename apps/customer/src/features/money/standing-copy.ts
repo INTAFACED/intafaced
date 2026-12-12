@@ -1,4 +1,4 @@
-import { defineCopy, type CopyMessage } from '../../shared/i18n';
+import { defineCopy } from '../../shared/i18n';
 
 const en = {
   outcomes: 'Execution outcomes',
@@ -35,7 +35,7 @@ const en = {
   emptyReference: 'No reference recorded',
   empty: 'No runs yet',
   emptyNote: 'No runs are recorded for this instruction yet. That doesn’t confirm what happened to any transfer.',
-  count: { one: '{count} run shown · up to {limit}', other: '{count} runs shown · up to {limit}' },
+  count: '{count} runs shown · up to {limit}',
   window: 'This is part of the history, not all of it.',
   more: 'Load up to {limit}',
   cap: 'History beyond the first 200 occurrences is unavailable here.',
@@ -78,14 +78,14 @@ const es = {
   emptyReference: 'Sin referencia registrada',
   empty: 'Aún no hay ejecuciones',
   emptyNote: 'Aún no hay ejecuciones registradas para esta instrucción. Eso no confirma qué pasó con ninguna transferencia.',
-  count: { one: '{count} ejecución mostrada · hasta {limit}', other: '{count} ejecuciones mostradas · hasta {limit}' },
+  count: '{count} ejecuciones mostradas · hasta {limit}',
   window: 'Esta es una parte del historial, no todo.',
   more: 'Cargar hasta {limit}',
   cap: 'El historial posterior a las primeras 200 ejecuciones no está disponible aquí.',
   listWindow: 'Que falte una referencia en esta lista no confirma que se haya eliminado ni que el importe sea cero.',
   noOther: 'No hay otras instrucciones',
   noInstructions: 'Aún no hay instrucciones periódicas',
-} satisfies Record<keyof typeof en, CopyMessage>;
+} satisfies Record<keyof typeof en, string>;
 const fr = {
   outcomes: 'Résultats d’exécution',
   instruction: 'Instruction périodique',
@@ -122,13 +122,13 @@ const fr = {
   emptyReference: 'Aucune référence enregistrée',
   empty: 'Aucune exécution pour l’instant',
   emptyNote: 'Aucune exécution n’est encore enregistrée pour cette instruction. Cela ne confirme pas ce qu’il est advenu d’un virement.',
-  count: { one: '{count} exécution affichée · jusqu’à {limit}', other: '{count} exécutions affichées · jusqu’à {limit}' },
+  count: '{count} exécutions affichées · jusqu’à {limit}',
   window: 'C’est une partie de l’historique, pas tout.',
   more: 'Charger jusqu’à {limit}',
   cap: 'L’historique au-delà des 200 premières exécutions est indisponible ici.',
   listWindow: 'Une référence absente de cette liste ne confirme ni sa suppression ni un montant nul.',
   noOther: 'Aucune autre instruction',
   noInstructions: 'Aucune instruction permanente pour l’instant',
-} satisfies Record<keyof typeof en, CopyMessage>;
+} satisfies Record<keyof typeof en, string>;
 
 export const standingCopy = defineCopy('customer.money.standing', en, { es, fr });

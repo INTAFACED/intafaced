@@ -5,24 +5,29 @@ const TOLERANCE = 4;
 const USER = '11111111-1111-4111-8111-111111111111';
 
 const BLOCKS = [
-  ['top bar', '.bf-top', 'header.tb'],
-  ['hero', '.hm-hero', '.hm-hero'],
-  ['label', '.bf-label', '[data-testid="home-label"]'],
-  ['figure', '.bf-total > *', '[data-testid="home-total"] > *'],
-  ['figure bar', '.bf-total .lt-ghost-item', '[data-testid="home-total"] .lt-ghost-item'],
-  ['change', '.bf-change > *', '[data-testid="home-change"] > *'],
-  ['ranges', '.bf-ranges', '.hm-hero .lit-segmented'],
-  ['chart', '.hm-chart', '.hm-chart'],
-  ['keys tray', '.bf-keys', '[data-testid="home-actions"]'],
-  ['key', '.bf-keys .lt-ghost-item', '[data-testid="home-actions"] .lt-ghost-item', true],
-  ['markets view', '.bf-markets-view', '.hm-markets > .lt-panel-head .lit-segmented'],
-  ['centre section', '.bf-centre > .hm-rail-sec', '[data-testid="home-centre"] > .hm-rail-sec', true],
-  ['centre bar', '.bf-centre .lt-ghost-item', '[data-testid="home-centre"] .lt-ghost-item', true],
-  ['side section', '.bf-side > .hm-rail-sec', '[data-testid="home-side"] > .hm-rail-sec', true],
-  ['side head', '.bf-side .bf-side-head', '[data-testid="home-side"] > .hm-rail-sec h2:not([data-sr-only])', true],
-  ['centre head', '.bf-centre .bf-side-head', '[data-testid="home-centre"] > .hm-rail-sec h2:not([data-sr-only])', true],
-  ['markets', '.hm-markets', '.hm-markets'],
-  ['side bar', '.bf-side .lt-ghost-item', '[data-testid="home-side"] .lt-ghost-item', true],
+  ['top bar', '.bf-top', 'header:is(.app-topbar-l, .app-topbar-p)', true],
+  ['tabs', '.bf-doors', '.app-tabbar', true],
+  ['hero', '.app-heropanel', '[data-testid="home-hero"]'],
+  ['label', '.app-balance__label', '[data-testid="home-label"]'],
+  ['figure', '.app-balance > .app-hero', '[data-testid="home-total"]'],
+  ['ranges', '.app-heropanel > .app-chips', '[data-testid="home-hero"] > .app-chips'],
+  ['range', '.app-heropanel > .app-chips > *', '[data-testid="home-hero"] > .app-chips > *', true],
+  ['chart', '.app-heropanel .app-chart', '[data-testid="home-hero"] .app-chart'],
+  ['keys tray', '.app-actions', '[data-testid="home-actions"] > .app-actions'],
+  ['key', '.app-actions > .app-act', '[data-testid="home-actions"] .app-act', true],
+  ['next step', '.bf-next', '[data-testid="home-next"]'],
+  ['next step head', '.bf-next .hm-started-head', '[data-testid="home-next"] .hm-started-head'],
+  ['next step bar', '.bf-next .lt-ghost-item', '[data-testid="home-work__rows"] .lt-ghost-item', true],
+  ['markets', '.bf-markets', '[data-testid="hp-markets"]'],
+  ['markets head', '.bf-markets > .app-panel__head', '[data-testid="hp-markets"] > .app-panel__head'],
+  ['markets view', '.bf-markets .app-chips', '[data-testid="hp-markets"] .app-chips'],
+  ['markets row', '.bf-markets .app-skel > li', '[data-testid="hp-markets"] .app-skel > li', true],
+  ['positions', '.bf-open', '[data-testid="home-open"]'],
+  ['positions head', '.bf-open > .app-panel__head', '[data-testid="home-open"] > .app-panel__head'],
+  ['positions row', '.bf-open .app-skel > li', '[data-testid="home-open"] .app-skel > li', true],
+  ['activity', '.bf-activity', 'section[aria-labelledby="home-activity-title"]'],
+  ['activity head', '.bf-activity > .app-panel__head', 'section[aria-labelledby="home-activity-title"] > .app-panel__head'],
+  ['activity row', '.bf-activity .app-skel > li', '[data-testid="home-activity"] .app-skel > li', true],
 ];
 
 async function boxes(browser, { width, height, frame }) {
@@ -44,10 +49,14 @@ async function boxes(browser, { width, height, frame }) {
     await page.goto('/home', { waitUntil: 'commit' });
     await expect(page.locator('#boot-frame')).toBeVisible();
     await page.waitForFunction(() => getComputedStyle(document.documentElement).getPropertyValue('--if-space-4').trim() !== '');
+    await page.waitForFunction(
+      () => getComputedStyle(document.querySelector('#boot-frame [data-system]')).getPropertyValue('--app-pad').trim() !== '',
+    );
   } else {
     await page.goto('/home');
     await expect(page.getByTestId('home-total')).toBeVisible();
     await expect(page.getByTestId('home-work__rows')).toBeVisible();
+    await expect(page.getByTestId('home-value-loading')).toBeVisible();
     await page.evaluate(() => document.fonts.load('400 1rem Inter'));
   }
   const found = await page.evaluate(

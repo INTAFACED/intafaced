@@ -1,5 +1,4 @@
-export { Amount, ChangeText, HeroFigure, Money } from '../../home';
-export { KitState, LinkButton } from '../../trade';
+export { Amount, Money } from '../../home';
 
 export {
   classifyRefusal,
@@ -15,7 +14,7 @@ export {
   usePortfolio,
 } from '../../../data';
 export type { Candle, Decimal, Holding, Loadable, MarketRow, PortfolioSummary, TickerRow } from '../../../data';
-export { dec, decOrNull, fractionDigits, ratio, roundScaled, sub, times, toFixedString } from '../../../data/decimal';
+export { dec, decOrNull, fractionDigits, ratio, roundScaled, str, sub, times, toFixedString } from '../../../data/decimal';
 export { PAR_ASSETS } from '../../../data/derive';
 
 export { tickerSource } from '../../../data/queries';
@@ -32,7 +31,7 @@ export { ChartSourceContext } from '../../trade';
 export { useVenueChartMarkets } from '../../charts';
 export { useDeskMarkets, useFills } from '../../trade';
 export { FILLS_PAGE } from '../../money';
-export { byNewest, DeskFillsTable as FillsTable, LoadState, precisionOf } from '../../trade';
+export { byNewest, DeskFillsTable as FillsTable, precisionOf } from '../../trade';
 export { stepOf } from '../../trade';
 export { partialWindowStart, sinceLabel } from '../../trade';
 export { zoneName } from '../../trade';

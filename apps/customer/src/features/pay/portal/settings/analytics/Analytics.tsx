@@ -191,9 +191,9 @@ function Bars({ points, asset }: { points: readonly Point[]; asset: string }) {
   return (
     <div className="lt-stack">
       <KitBars
-        label={t(rows.length === 1 ? 'chartAltOne' : 'chartAlt', {
+        label={t('chartAlt', {
           asset,
-          count: rows.length,
+          n: rows.length,
           from: first ? dayText(first.period) : '',
           to: last ? dayText(last.period) : '',
         })}

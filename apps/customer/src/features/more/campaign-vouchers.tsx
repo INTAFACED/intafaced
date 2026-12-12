@@ -196,9 +196,9 @@ const percentOfFee = (bps: number): string => String(bps / 100);
 type Copy = ReturnType<typeof campaignVouchersCopy.useCopy>['t'];
 function delayText(t: Copy, seconds: number): string {
   if (seconds === 0) return t('delayNone');
-  if (seconds % 3600 === 0) return t('delayHours', { count: seconds / 3600 });
-  if (seconds % 60 === 0) return t('delayMinutes', { count: seconds / 60 });
-  return t('delaySeconds', { count: seconds });
+  if (seconds % 3600 === 0) return t('delayHours', { n: seconds / 3600 });
+  if (seconds % 60 === 0) return t('delayMinutes', { n: seconds / 60 });
+  return t('delaySeconds', { n: seconds });
 }
 
 function VoucherRow({

@@ -1,0 +1,161 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { followDeposit, followWithdrawal, retryAsk, sendVenueWithdrawal, withdrawKey, type WithdrawAsk } from './move-flow';
+
+const OWNER = '0xAbCdEf0000000000000000000000000000000001';
+const ASK: WithdrawAsk = { owner: OWNER, asset: 'USDC', amount: '25', destination: OWNER, key: withdrawKey(OWNER, 1762678800000) };
+const PREPARED = {
+  ok: true as const,
+  data: {
+    actionKey: 'action:1',
+    prepared: {
+      nonce: '1762678800001',
+      digest: '0xdigest',
+      typedData: { domain: { name: 'TEST' }, types: {}, primaryType: 'Withdraw', message: {} },
+    },
+  },
+};
+const refusal = (reason: string, message = 'no') => ({ ok: false as const, reason, message, code: 'trade.test' });
+const outcome = (o: unknown) => ({ ok: true as const, data: { outcome: o } });
+
+function venue(prepare: unknown, submit?: unknown) {
+  return {
+    prepareWithdrawal: vi.fn(async () => prepare),
+    submit: vi.fn(async () => submit),
+  } as never as Parameters<typeof sendVenueWithdrawal>[0] & {
+    prepareWithdrawal: ReturnType<typeof vi.fn>;
+    submit: ReturnType<typeof vi.fn>;
+  };
+}
+const signed = vi.fn(async () => ({ status: 'signed' as const, signature: '0xsig' }));
+
+describe('sendVenueWithdrawal', () => {
+  // Catches: a withdrawal failure branch read as the wrong outcome (a lost submit shown as refused, a rejected signature submitted, a definite refusal offered again), which strands or doubles a payout; types allow every outcome and no other test drives these branches.
+  it('reads every failure branch of prepare, sign and submit as its own outcome', async () => {
+    {
+      const lost = await sendVenueWithdrawal(venue(refusal('unreachable')), signed, ASK, null);
+      expect(lost).toMatchObject({ kind: 'refused', at: 'prepare', again: true });
+      const plain = await sendVenueWithdrawal(venue(refusal('error')), signed, ASK, null);
+      expect(plain).toMatchObject({ kind: 'refused', at: 'prepare', again: false });
+    }
+    {
+      const account = venue(PREPARED, outcome({ definite: true, accepted: true }));
+      await sendVenueWithdrawal(account, signed, ASK, 'stepup:1');
+      expect(account.prepareWithdrawal).toHaveBeenCalledWith(
+        expect.objectContaining({ withdrawalKey: ASK.key, stepUpApprovalId: 'stepup:1' }),
+      );
+    }
+    {
+      const account = venue(PREPARED);
+      const rejected = await sendVenueWithdrawal(account, async () => ({ status: 'rejected' as const }), ASK, null);
+      expect(rejected).toEqual({ kind: 'wallet', status: 'rejected', detail: '' });
+      const failed = await sendVenueWithdrawal(
+        account,
+        async () => ({ status: 'failed' as const, reason: 'timeout' as const, message: 'slow' }),
+        ASK,
+        null,
+      );
+      expect(failed).toEqual({ kind: 'wallet', status: 'failed', detail: 'slow' });
+      expect(account.submit).not.toHaveBeenCalled();
+    }
+    {
+      for (const reason of ['unreachable', 'uncertain', 'aborted', 'invalid_response']) {
+        const sent = await sendVenueWithdrawal(venue(PREPARED, refusal(reason)), signed, ASK, null);
+        expect(sent).toMatchObject({ kind: 'unknown', nonce: '1762678800001' });
+      }
+    }
+    {
+      const sent = await sendVenueWithdrawal(venue(PREPARED, refusal('forbidden')), signed, ASK, null);
+      expect(sent).toMatchObject({ kind: 'refused', at: 'submit', again: false });
+    }
+    {
+      const refused = await sendVenueWithdrawal(
+        venue(PREPARED, outcome({ definite: true, accepted: false, refusal: { code: 'insufficient', detail: 'too much' } })),
+        signed,
+        ASK,
+        null,
+      );
+      expect(refused).toEqual({ kind: 'refused', at: 'venue', detail: 'too much', code: 'trade.venue.insufficient', again: false });
+      const unknown = await sendVenueWithdrawal(venue(PREPARED, outcome({ definite: false, reason: 'timed out' })), signed, ASK, null);
+      expect(unknown).toEqual({ kind: 'unknown', nonce: '1762678800001', detail: 'timed out' });
+      const sent = await sendVenueWithdrawal(venue(PREPARED, outcome({ definite: true, accepted: true })), signed, ASK, null);
+      expect(sent).toEqual({ kind: 'sent', nonce: '1762678800001' });
+    }
+  });
+});
+
+describe('invariant: a retry never builds a new withdrawal key', () => {
+  // Catches: a Try again that mints a new business key, so the venue takes the same payout twice; the key is a plain string to the type checker and no other test compares keys across a retry.
+  it('every answer either offers the very same ask again or offers nothing, under the venue room key', async () => {
+    {
+      const answers = [
+        venue(refusal('unreachable')),
+        venue(refusal('error')),
+        venue(PREPARED, refusal('uncertain')),
+        venue(PREPARED, refusal('forbidden')),
+        venue(PREPARED, outcome({ definite: false, reason: 'x' })),
+        venue(PREPARED, outcome({ definite: true, accepted: false, refusal: { code: 'c', detail: 'd' } })),
+        venue(PREPARED, outcome({ definite: true, accepted: true })),
+      ];
+      for (const account of answers) {
+        const sent = await sendVenueWithdrawal(account, signed, ASK, null);
+        const again = retryAsk(sent, ASK);
+        if (again !== null) expect(again.key).toBe(ASK.key);
+        if (sent.kind === 'unknown' || sent.kind === 'sent') expect(again).toBeNull();
+      }
+      expect(retryAsk({ kind: 'wallet', status: 'rejected', detail: '' }, ASK)).toBe(ASK);
+    }
+    {
+      expect(withdrawKey(OWNER, 1762678800000)).toBe('venue-withdraw:0xabcdef0000000000000000000000000000000001:1762678800000');
+    }
+  });
+});
+
+describe('following', () => {
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(1762678800000);
+  });
+  afterEach(() => vi.useRealTimers());
+  const opts = (onRecord = vi.fn()) => ({ pause: async () => {}, every: 1, until: Number.MAX_SAFE_INTEGER, alive: () => true, onRecord });
+
+  // Catches: a follow loop that stops early, runs past the sheet closing or its deadline, or misses a deposit whose hash differs in case, so the receipt shows a wrong or no record; timing and case are invisible to types and untested elsewhere.
+  it('follows a withdrawal and a deposit to their records, stopping on settle, close or deadline', async () => {
+    {
+      const reads = [Promise.reject(new Error('down')), null, { status: 'pending' }, { status: 'completed' }, { status: 'never' }];
+      const read = vi.fn(async () => reads.shift() as never);
+      const onRecord = vi.fn();
+      const last = await followWithdrawal(read, 'n1', opts(onRecord));
+      expect(last).toEqual({ status: 'completed' });
+      expect(read).toHaveBeenCalledTimes(4);
+      expect(onRecord).toHaveBeenCalledTimes(2);
+    }
+    {
+      let open = true;
+      const read = vi.fn(async () => {
+        open = false;
+        return { status: 'pending' } as never;
+      });
+      const last = await followWithdrawal(read, 'n1', { ...opts(), alive: () => open });
+      expect(last).toBeNull();
+      expect(read).toHaveBeenCalledTimes(1);
+    }
+    {
+      const last = await followWithdrawal(async () => ({ status: 'pending' }) as never, 'n1', { ...opts(), until: 0 });
+      expect(last).toBeNull();
+    }
+    {
+      const lists = [
+        null,
+        [{ txHash: '0xOTHER', status: 'credited' }],
+        [{ txHash: '0xABC', status: 'confirming' }],
+        [{ txHash: '0xabc', status: 'credited' }],
+      ];
+      const read = vi.fn(async () => lists.shift() as never);
+      const onRecord = vi.fn();
+      const last = await followDeposit(read, '0xAbC', opts(onRecord));
+      expect(last).toMatchObject({ status: 'credited' });
+      expect(read).toHaveBeenCalledTimes(4);
+      expect(onRecord).toHaveBeenCalledTimes(2);
+    }
+  });
+});

@@ -50,7 +50,7 @@ export function PasswordRecovery({ linkCode, at }: { linkCode?: string; at?: Get
     `password-reset-limits:${keyOf(api)}`,
   ).resource;
   const limits: ResetLimits = useKept(limitsRead.status === 'ready' ? limitsRead.data : null);
-  const limitLine = limits ? copy.t('limitLine', { count: limits.requestMax, window: windowWords(limits.windowSeconds) }) : null;
+  const limitLine = limits ? copy.t('limitLine', { n: limits.requestMax, window: windowWords(limits.windowSeconds) }) : null;
   const flight = useRef(singleFlight()).current;
   const form = useRef<HTMLFormElement | null>(null);
   const mounted = useMounted();
@@ -128,7 +128,7 @@ export function PasswordRecovery({ linkCode, at }: { linkCode?: string; at?: Get
       ? copy.t(problem)
       : problem === 'resetLimit'
         ? limits
-          ? copy.t('resetLimit', { count: limits.requestMax, window: windowWords(limits.windowSeconds) })
+          ? copy.t('resetLimit', { n: limits.requestMax, window: windowWords(limits.windowSeconds) })
           : copy.t('resetLimitUnnamed')
         : pw(problem)
     : null;

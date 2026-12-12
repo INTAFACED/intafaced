@@ -532,7 +532,7 @@ test(`${J} #3 money flows into the space on its own: a standing order and a card
     expect(header.split(',')[4]).toBe('Amount');
     const cells = lines.map((line) => line.split(','));
     expect(cells.every((row) => row[6] === name)).toBe(true);
-    await expect(statement.getByRole('status')).toContainText(`${lines.length} ${lines.length === 1 ? 'line' : 'lines'}`);
+    await expect(statement.getByRole('status')).toContainText(`${lines.length} lines`);
     return cells;
   };
   const potLines = await statementOf(pot, POT);

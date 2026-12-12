@@ -82,11 +82,12 @@ export function Unread() {
   return <span className="app-unread" role="img" aria-label="Unread" />;
 }
 
-export function Origin({ host }: { host: string }) {
+export function Origin({ host, words }: { host: string; words?: ReactNode }) {
   return (
     <div className="app-origin">
       <Icon name="lock" small />
       <code>{host}</code>
+      {words !== undefined && <span>{words}</span>}
     </div>
   );
 }

@@ -620,7 +620,7 @@ test(`${J} #5 approves a 3D Secure challenge: the authorisation completes once; 
   for (const left of [2, 1]) {
     await lockedItem.getByLabel('Code from the card partner').fill(notCode(code));
     await lockedItem.getByRole('button', { name: 'Confirm this purchase' }).click();
-    await expect(lockedItem).toContainText(`Wrong code. ${left} ${left === 1 ? 'try' : 'tries'} left before this check locks.`);
+    await expect(lockedItem).toContainText(`Wrong code. ${left} tries left before this check locks.`);
   }
   await lockedItem.getByLabel('Code from the card partner').fill(notCode(code));
   await lockedItem.getByRole('button', { name: 'Confirm this purchase' }).click();

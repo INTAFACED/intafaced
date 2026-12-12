@@ -283,7 +283,7 @@ function requirementsSummary(t: PostT, input: PostOfferInput): string | null {
   if (!req) return null;
   return [
     ...(req.minKycTier ? [t('summaryReqLevel', { level: t(REQ_LEVEL_LABEL[req.minKycTier]) })] : []),
-    ...(req.minCompletedOrders ? [t('summaryReqOrders', { count: req.minCompletedOrders })] : []),
+    ...(req.minCompletedOrders ? [t('summaryReqOrders', { n: req.minCompletedOrders })] : []),
     ...(req.minCompletionRatePct ? [t('summaryReqRate', { rate: req.minCompletionRatePct })] : []),
   ].join('; ');
 }

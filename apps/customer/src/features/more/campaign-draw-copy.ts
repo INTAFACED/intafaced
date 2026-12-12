@@ -10,11 +10,7 @@ const en = {
   entrants: 'Entrants',
   totalChances: 'Chances held by everyone',
   earnTitle: 'How chances are earned',
-  earn: {
-    one: 'Each fill the venue reports of an order you place through INTAFACED after joining earns {count} chance, counted once per fill. A fill with no INTAFACED fee earns none.',
-    other:
-      'Each fill the venue reports of an order you place through INTAFACED after joining earns {count} chances, counted once per fill. A fill with no INTAFACED fee earns none.',
-  },
+  earn: 'Each fill the venue reports of an order you place through INTAFACED after joining earns {n} chances, counted once per fill. A fill with no INTAFACED fee earns none.',
   capsLabel: 'Most chances for each user type',
   colUserType: 'User type',
   colCap: 'Most chances',

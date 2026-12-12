@@ -249,6 +249,7 @@ describe('route table', () => {
     expect(opensInPlace('/status/unsubscribe?token=abc')).toBe('/status?token=abc&at=unsubscribe');
     expect(opensInPlace('/help/mule-policy')).toBe('/help?at=mule-policy');
     expect(opensInPlace('/help/official-channels')).toBe('/help?at=official-channels');
+    expect(opensInPlace('/learn')).toBe('/help?at=learn');
     expect(opensInPlace('/developers/hosts')).toBe('/developers?at=hosts');
     expect(opensInPlace('/developers/downloads?kind=trades')).toBe('/developers?kind=trades&at=downloads');
     expect(opensInPlace('/developers/permissions')).toBe('/developers?at=permissions');

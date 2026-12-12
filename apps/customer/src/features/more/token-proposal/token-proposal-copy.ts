@@ -1,4 +1,4 @@
-import { defineCopy, type CopyMessage } from '../../../shared/i18n';
+import { defineCopy } from '../../../shared/i18n';
 
 const en = {
   notFoundTitle: 'No proposal has this id',
@@ -18,15 +18,12 @@ const en = {
   cancelReason: 'Reason given',
   choices: 'Choice tally',
   rank: 'Rank {rank}',
-  rounds: {
-    one: 'The ranking was counted over {count} round; the weights shown are the first round.',
-    other: 'The ranking was counted over {count} rounds; the weights shown are the first round.',
-  },
+  rounds: 'The ranking was counted over {count} rounds; the weights shown are the first round.',
   vote: 'To vote, open this proposal in Token governance.',
   openGovernance: 'Open Token governance',
 } as const;
 
-const es = {
+const es: Record<keyof typeof en, string> = {
   notFoundTitle: 'Ninguna propuesta tiene este id',
   notFoundBody: 'El servicio del token no tiene ninguna propuesta de gobernanza con este id.',
   details: 'Detalles',
@@ -44,15 +41,12 @@ const es = {
   cancelReason: 'Motivo indicado',
   choices: 'Recuento por opción',
   rank: 'Puesto {rank}',
-  rounds: {
-    one: 'La clasificación se contó en {count} ronda; los pesos mostrados son los de la primera ronda.',
-    other: 'La clasificación se contó en {count} rondas; los pesos mostrados son los de la primera ronda.',
-  },
+  rounds: 'La clasificación se contó en {count} rondas; los pesos mostrados son los de la primera ronda.',
   vote: 'Para votar, abre esta propuesta en la gobernanza del token.',
   openGovernance: 'Abrir la gobernanza del token',
-} satisfies Record<keyof typeof en, CopyMessage>;
+};
 
-const fr = {
+const fr: Record<keyof typeof en, string> = {
   notFoundTitle: 'Aucune proposition n’a cet identifiant',
   notFoundBody: 'Le service du jeton n’a aucune proposition de gouvernance sous cet identifiant.',
   details: 'Détails',
@@ -70,12 +64,9 @@ const fr = {
   cancelReason: 'Motif indiqué',
   choices: 'Décompte par choix',
   rank: 'Rang {rank}',
-  rounds: {
-    one: 'Le classement a été compté en {count} tour ; les poids affichés sont ceux du premier tour.',
-    other: 'Le classement a été compté en {count} tours ; les poids affichés sont ceux du premier tour.',
-  },
+  rounds: 'Le classement a été compté en {count} tours ; les poids affichés sont ceux du premier tour.',
   vote: 'Pour voter, ouvrez cette proposition dans la gouvernance du jeton.',
   openGovernance: 'Ouvrir la gouvernance du jeton',
-} satisfies Record<keyof typeof en, CopyMessage>;
+};
 
 export const tokenProposalCopy = defineCopy('token-proposal', en, { es, fr });

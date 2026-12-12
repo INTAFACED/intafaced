@@ -13,6 +13,55 @@
 .app-optrow:first-child {
   border-block-start: 0;
 }
+.app-rows > li > .app-optrow {
+  border-block-start: var(--app-hairline) solid var(--app-line);
+}
+
+/* a key whose words are longer than a phone takes two lines, never pushes the page wide */
+.app-optrow .app-key {
+  max-inline-size: 100%;
+  block-size: auto;
+  min-block-size: var(--app-key-h);
+  white-space: normal;
+}
+/* an amount beside a long label stays on one line */
+.app-amt {
+  white-space: nowrap;
+}
+
+/* an address or a transaction, whole, in mono: it breaks anywhere, never pushes its row wide */
+.app-addr {
+  font-family: var(--app-font-mono);
+  font-size: var(--app-t-label);
+  line-height: var(--app-lh-label);
+  letter-spacing: 0;
+  overflow-wrap: anywhere;
+}
+
+/* why a move was refused, its reason code small and grey (Post-quantum and its signing page) */
+.app-refusal {
+  display: grid;
+  gap: var(--app-sp-1);
+  padding: var(--app-pad);
+}
+* + .app-refusal {
+  border-block-start: var(--app-hairline) solid var(--app-line);
+}
+.app-refusal .app-head {
+  margin: 0;
+  font-size: var(--app-t-body);
+}
+.app-refusal p {
+  margin: 0;
+  font-size: var(--app-t-label);
+  line-height: var(--app-lh-label);
+  color: var(--app-text-2);
+}
+.app-refusal code {
+  font-family: var(--app-font-mono);
+  font-size: var(--app-t-label);
+  color: var(--app-text-3);
+}
 .app-optrow__lab {
   display: flex;
   align-items: baseline;
@@ -134,6 +183,30 @@
   font-family: var(--app-font-mono);
   font-size: var(--app-t-label);
   color: var(--app-text-1);
+}
+
+/* the signing page: no app shell, one column */
+.app-sign {
+  display: grid;
+  gap: var(--app-sp-3);
+  inline-size: 100%;
+  max-inline-size: var(--app-sheet-w);
+  margin-inline: auto;
+  padding-block: var(--app-sp-5);
+}
+.app-signhead {
+  display: grid;
+  justify-items: center;
+  gap: var(--app-sp-2);
+  padding-block: var(--app-sp-2) var(--app-sp-3);
+  text-align: center;
+}
+.app-signhead p {
+  margin: 0;
+  max-inline-size: 44ch;
+  font-size: var(--app-t-label);
+  line-height: var(--app-lh-label);
+  color: var(--app-text-2);
 }
 
 /* the level you hold, as a word at the title size (Verification); a hero inside a panel (Post-quantum) */

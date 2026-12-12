@@ -53,7 +53,6 @@ export type { LiveBook } from './live-book';
 export type { FavoriteControl } from './screen/markets/MarketRow';
 export type { MarketData } from './screen/markets/deps';
 export { BuyCard } from './screen/buy/BuyCard';
-export { KitState, LinkButton } from './screen/kit-parts';
 export { MarketsTable } from './screen/markets/MarketsTable';
 export { NewsWidget } from './news/NewsWidget';
 export { REFUSED_NAME_KEY, TYPE_TAB_KEY } from './screen/desk/tif';

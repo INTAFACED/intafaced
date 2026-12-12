@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { betaHides, betaRoomList, betaShownHref, setBetaAccess, type BetaAccess, type BetaRooms } from './beta-volt';
 import { APP_LINKS, appMenuLinks } from './app-links';
 import { leaveTo, navigate } from './location';
-import { findRoom, rooms } from './navigation';
+import { findRoom, opensInPlace, rooms } from './navigation';
 import betaScreens from './beta-screens.json';
 import { visibleSections, type Tile } from '../features/more/screen/tiles';
 import { moreCopy } from '../features/more/screen/copy';
@@ -121,14 +121,14 @@ describe('the wallet section tabs, which move in code', () => {
   });
 });
 
-describe("More on the beta: the redesign's Learn and account pages (#14543, #14542)", () => {
-  it('offers Learn and the account overview as the first tiles a person looking for them meets, and opens both', () => {
+describe("More on the beta: the redesign's account page (#14542); Learn is a part of Help (issue 15059)", () => {
+  it('offers the account overview as the first tile a person looking for it meets, and opens it and the Learn address', () => {
     vi.stubGlobal('__BETA_VOLT_ROOMS__', list);
     setBetaAccess({});
     const tiles = visibleSections().flatMap((group) => group.tiles);
     const named = (tile: Tile) => `${moreCopy.t(tile.title)} ${tile.line ? moreCopy.t(tile.line) : ''}`;
     const first = (words: RegExp) => tiles.find((tile) => words.test(named(tile)))?.href;
-    expect(first(/Learn|Academy/)).toBe('/learn');
+    expect(opensInPlace('/learn')).toBe('/help?at=learn');
     expect(first(/^Account$|Your account|Investing/)).toBe('/account/investing');
     for (const href of ['/learn', '/academy/some-lesson', '/account/investing']) expect(betaAddressRedirect(href), href).toBeUndefined();
   });

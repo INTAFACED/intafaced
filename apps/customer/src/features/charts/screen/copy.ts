@@ -98,10 +98,7 @@ const messages = {
   'Layout two down': 'Two charts, one above the other',
   'Layout grid': 'Four charts (2 × 2)',
   'Layout limit unset': 'More than one chart needs the owner’s chart limit, which is not set. The workbench stays on one chart.',
-  'Layout over limit': {
-    one: 'This layout has {count} chart; the limit is {limit}.',
-    other: 'This layout has {count} charts; the limit is {limit}.',
-  },
+  'Layout over limit': 'This layout has {count} charts; the limit is {limit}.',
   'Layout limit unavailable': 'The chart limit couldn’t be read, so the workbench stays on one chart. Try again in a moment.',
   'Layout limit loading': 'Reading the chart limit. Until it is read, the workbench shows one chart.',
   'Sync in a group': 'Charts in the same colour group follow each other’s',
