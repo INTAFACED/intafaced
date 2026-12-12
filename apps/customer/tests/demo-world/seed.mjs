@@ -200,7 +200,6 @@ export function seededAccount(calls, { now, venueId }) {
       status: 200,
       json: { venueId, owner: (u.searchParams.get('owner') ?? '').toLowerCase(), current: null, asOf: at(0) },
     }),
-    ...moneySeeds({ at, venueId }),
     '/api/v1/venue/account-summary': asOf({
       asset: 'USDC-PERP',
       equity: dec(equity, 2),
@@ -214,7 +213,6 @@ export function seededAccount(calls, { now, venueId }) {
 }
 
 const DAY = 86_400_000;
-const hash = (n) => `0x${n.toString(16).padStart(64, '0')}`;
 const trpcOk = (data) => ({ status: 200, json: { result: { data } } });
 
 function moneyParts(at) {
@@ -268,65 +266,6 @@ function moneyParts(at) {
     matches: [],
   });
   return { pnlOverTime, sale };
-}
-
-function moneySeeds({ at, venueId }) {
-  return {
-    '/api/v1/venue/deposits': {
-      status: 200,
-      json: {
-        venueId,
-        asOf: at(0),
-        value: [
-          {
-            depositRef: 'test-dep-2',
-            txHash: hash(0xd2),
-            asset: 'USDC',
-            amount: '2000',
-            status: 'credited',
-            confirmations: 12,
-            required: 12,
-            reason: null,
-            seenAt: at(2 * 3_600_000),
-            explorerUrl: null,
-          },
-          {
-            depositRef: 'test-dep-1',
-            txHash: hash(0xd1),
-            asset: 'USDC',
-            amount: '25000',
-            status: 'credited',
-            confirmations: 12,
-            required: 12,
-            reason: null,
-            seenAt: at(9 * DAY),
-            explorerUrl: null,
-          },
-        ],
-      },
-    },
-    '/api/v1/venue/withdrawals': {
-      status: 200,
-      json: {
-        venueId,
-        asOf: at(0),
-        value: [
-          {
-            nonce: '7',
-            asset: 'USDC',
-            amount: '250',
-            destination: '0x41d0aa00000000000000000000000000000c7e2c',
-            status: 'done',
-            fee: { known: true, value: '1' },
-            networkFee: { known: false },
-            txHash: hash(0xe7),
-            requestedAt: at(4 * DAY),
-            askedAt: at(4 * DAY),
-          },
-        ],
-      },
-    },
-  };
 }
 
 export function seededTrpc({ now }) {

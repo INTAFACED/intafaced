@@ -79,9 +79,9 @@ const STATUS = {
   venue: { id: 'test-venue', displayName: 'TEST venue (testnet)' },
 } as never;
 
-function renderVenue(rows: VenueRead['rows']) {
+function renderVenue(rows: VenueRead['rows'], url = 'https://example.test/money?where=all') {
   state.rows = rows;
-  const win = new Window({ url: 'https://example.test/money?where=all' });
+  const win = new Window({ url });
   const prevLocation = globalThis.location;
   Object.defineProperty(globalThis, 'location', { value: win.location, configurable: true });
   try {
@@ -110,6 +110,7 @@ describe('Venue locked cell on a phone (#12569)', () => {
       },
     ]);
     if (!td) throw new Error('expected locked cell');
+    expect(renderVenue(state.rows, 'https://example.test/money'), 'the venue table sits one tap from the drawn page').toBeNull();
 
     expect(td.querySelector(':scope > ul')).toBeNull();
     expect(td.childNodes).toHaveLength(1);
