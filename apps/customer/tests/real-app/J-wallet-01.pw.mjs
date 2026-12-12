@@ -581,6 +581,10 @@ test(`${J} #5 opens the asset and network list: the same asset rows and precisio
   const withdrawable = await read('ramps.destinations.networks');
   const deposits = await read('deposits.assets');
   const row = (id) => listed.find((asset) => asset.assetId === id);
+  const door = (await customer.get('/api/v1/venue/status')).body;
+  const venueRoute = door?.enabled && door.available ? (door.deposit ?? null) : null;
+  // The coin the venue takes moves on the venue's one network: its row names the network the deposit block above names.
+  const venueCoin = venueRoute ? venueRoute.asset.toUpperCase().replace(/^(USDC|USDT|USD)-PERP$/, '$1') : null;
 
   // Withdraw's address book offers exactly the listed rows that are active and allow withdrawals, at the same precision,
   // with the same networks (each by its id and label: the list also names a network's contract and links where known,
@@ -621,11 +625,17 @@ test(`${J} #5 opens the asset and network list: the same asset rows and precisio
   await expect(page.getByRole('heading', { name: 'Supported assets and networks', level: 1 })).toBeVisible();
   const table = page.getByTestId('supported-assets');
   await expect(table.locator('tbody tr')).toHaveCount(listed.length);
+  const venueNetwork = page
+    .getByTestId('deposit-terms')
+    .locator('div', { has: page.locator('dt', { hasText: /^Network$/ }) })
+    .locator('dd');
   for (const asset of listed) {
     const tr = table.locator(`tr[data-asset="${asset.assetId}"]`);
     await expect(tr.locator('[data-col="precision"]')).toHaveText(String(asset.precision));
     await expect(tr.locator('[data-col="networks"] li')).toHaveText(
-      asset.networks.map((n) => (n.networkId === asset.defaultNetworkId ? `${n.label} (default)` : n.label)),
+      asset.assetId.toUpperCase() === venueCoin
+        ? [`${await venueNetwork.textContent()} (default)`]
+        : asset.networks.map((n) => (n.networkId === asset.defaultNetworkId ? `${n.label} (default)` : n.label)),
     );
     await expect(tr).toHaveAttribute('data-state', asset.state);
   }

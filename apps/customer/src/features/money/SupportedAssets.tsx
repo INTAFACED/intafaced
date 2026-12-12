@@ -4,8 +4,9 @@ import { RecordListTemplate } from '@intafaced/ui/lit/templates';
 import type { Resource } from '../../shared/resource';
 import { balanceEntriesHref } from './screen/balance-entries-model';
 import { FailureBox, LoadingLine } from '../../shared/record/record-parts';
+import { useMarketCatalogue } from '../../data/market-catalogue';
 import { useVenueMode } from '../trade';
-import { VenueDepositPanel } from '../protocol';
+import { depositCoin, depositNetworkName, useVenueDepositRoute, VenueDepositPanel, type VenueDepositRoute } from '../protocol';
 import { supportedAssetsCopy } from './supported-assets-copy';
 import {
   useSupportedAssets,
@@ -29,14 +30,40 @@ const STATE_KEY = { active: 'stateActive', halted: 'stateHalted', retired: 'stat
 export function SupportedAssets() {
   const { resource, reload } = useSupportedAssets();
   const venue = useVenueMode();
-  const sourceRecords = venue.mode === 'checking' ? 'checking' : venue.mode === 'on' && venue.status.available;
+  const venueOn = venue.mode === 'on' && venue.status.available;
+  const route = useVenueDepositRoute();
+  const catalogue = useMarketCatalogue();
+  const sourceRecords = venue.mode === 'checking' || (venueOn && route === 'checking') ? 'checking' : venueOn;
+  const venueRoute = venueOn && route !== 'checking' ? route : null;
   return (
     <SupportedAssetsView
       resource={resource}
       reload={reload}
       sourceRecords={sourceRecords}
-      venueDeposits={venue.mode === 'on' && venue.status.available ? <VenueDepositPanel /> : null}
+      venueDeposits={venueRoute ? <VenueDepositPanel route={venueRoute} /> : null}
+      venueRoute={venueRoute}
+      tradedCoins={venueOn && catalogue.source === 'venue' ? tradedCoinsOf(catalogue) : []}
     />
+  );
+}
+
+function tradedCoinsOf(catalogue: ReturnType<typeof useMarketCatalogue>): string[] {
+  const rows = [catalogue.markets, catalogue.perpetuals].flatMap((list) => (list.status === 'ready' ? list.data : []));
+  return [...new Set(rows.map((row) => row.base.toUpperCase()))].sort();
+}
+
+function withVenueRoute(assets: readonly SupportedAsset[], route: VenueDepositRoute | null): readonly SupportedAsset[] {
+  if (!route) return assets;
+  const coin = depositCoin(route);
+  const networkId = `venue:${route.chainId}`;
+  return assets.map((asset) =>
+    asset.assetId.toUpperCase() === coin.toUpperCase()
+      ? {
+          ...asset,
+          networks: [{ networkId, label: depositNetworkName(route), contract: route.token, links: [] }],
+          defaultNetworkId: networkId,
+        }
+      : asset,
   );
 }
 
@@ -45,11 +72,15 @@ export function SupportedAssetsView({
   reload,
   sourceRecords = false,
   venueDeposits = null,
+  venueRoute = null,
+  tradedCoins = [],
 }: {
   resource: Resource<SupportedAssetsData>;
   reload: () => void;
   sourceRecords?: boolean | 'checking';
   venueDeposits?: ReactNode;
+  venueRoute?: VenueDepositRoute | null;
+  tradedCoins?: readonly string[];
 }) {
   const { t } = supportedAssetsCopy.useCopy();
   const heading = useId();
@@ -80,12 +111,36 @@ export function SupportedAssetsView({
             ) : resource.data.assets.length === 0 ? (
               <EmptyState title={t('emptyTitle')} body={t('emptyBody')} />
             ) : (
-              <AssetTable assets={resource.data.assets} sourceRecords={sourceRecords} />
+              <>
+                <AssetTable assets={withVenueRoute(resource.data.assets, venueRoute)} sourceRecords={sourceRecords} />
+                <TradedOnly assets={resource.data.assets} tradedCoins={tradedCoins} route={venueRoute} />
+              </>
             )}
           </section>
         </>
       }
     />
+  );
+}
+
+function TradedOnly({
+  assets,
+  tradedCoins,
+  route,
+}: {
+  assets: readonly SupportedAsset[];
+  tradedCoins: readonly string[];
+  route: VenueDepositRoute | null;
+}) {
+  const { t } = supportedAssetsCopy.useCopy();
+  const listed = new Set(assets.map((asset) => asset.assetId.toUpperCase()));
+  const coin = route ? depositCoin(route) : null;
+  const unlisted = tradedCoins.filter((c) => !listed.has(c) && c !== coin);
+  if (unlisted.length === 0) return null;
+  return (
+    <p className="lt-hint" data-testid="supported-assets-traded-only">
+      {coin ? t('tradedOnly', { coins: unlisted.join(', '), coin }) : t('tradedOnlyNoRoute', { coins: unlisted.join(', ') })}
+    </p>
   );
 }
 
