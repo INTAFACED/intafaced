@@ -1,7 +1,9 @@
 export {
-  fmtAmount,
-  fmtPct,
-  fmtPrice,
+  num,
+  marketCoin,
+  marketName,
+  sharedNames,
+  venueNote,
   fmtUsd,
   classifyRefusal,
   refusalCopy,
@@ -16,7 +18,7 @@ export { DerivedTotalTag } from '../../money';
 export { groupActivity } from '../../money';
 export { detailHref } from '../../money';
 export type { HomeHolding, HomePortfolio } from '../../money';
-export { dec, decOrNull, ratio, roundScaled, str, toFixedString } from '../../../data/decimal';
+export { dec, decOrNull, ratio, str } from '../../../data/decimal';
 
 export { isHiddenPath } from '../../../app/feature-registry';
 export { coinHref } from '../../../app/navigation';

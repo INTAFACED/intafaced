@@ -1,14 +1,24 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
+const ART_ID = '__art';
+
 type Manifest = { assets: Record<string, { file: string | null }> };
 
 export function withoutFullClip(svg: string, file: string): string {
   const m = svg.match(
-    /^(<svg [^>]*viewBox="0 0 24 24"[^>]*>)\s*<g clip-path="url\(#([^)"']+)\)">([\s\S]*)<\/g>\s*<defs>\s*<clipPath id="\2">\s*<rect width="24" height="24" fill="white"\/>\s*<\/clipPath>\s*<\/defs>\s*<\/svg>$/,
+    /^(<svg [^>]*viewBox="0 0 24 24"[^>]*>)\s*<g clip-path="url\(#([^)"']+)\)">([\s\S]*)<\/g>\s*<defs>([\s\S]*?)<clipPath id="\2">\s*<rect width="24" height="24" fill="white"\/>\s*<\/clipPath>\s*<\/defs>\s*<\/svg>$/,
   );
-  const out = m ? `${m[1]}\n${m[3]!.trim()}\n</svg>` : svg;
-  if (/\sid\s*=|url\(|href\s*=/i.test(out)) throw new Error(`${file}: art may hold no id, url() or href once inline`);
+  const [, open = '', , body = '', rest = ''] = m ?? [];
+  const defs = rest.trim();
+  const unclipped = m ? `${open}\n${body.trim()}\n${defs ? `<defs>\n${defs}\n</defs>\n` : ''}</svg>` : svg;
+  const gradients = [...unclipped.matchAll(/<(?:linear|radial)Gradient id="([\w-]+)"/g)].flatMap((g) => g[1] ?? []);
+  const out = gradients.reduce(
+    (text, id, n) => text.replaceAll(`id="${id}"`, `id="${ART_ID}${n}"`).replaceAll(`url(#${id})`, `url(#${ART_ID}${n})`),
+    unclipped,
+  );
+  const foreign = out.replace(new RegExp(`\\sid="${ART_ID}\\d+"|url\\(#${ART_ID}\\d+\\)`, 'g'), '');
+  if (/\sid\s*=|url\(|href\s*=/i.test(foreign)) throw new Error(`${file}: art may hold no id but a gradient's, no url() and no href`);
   return out;
 }
 

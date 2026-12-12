@@ -2,17 +2,31 @@ import { useState } from 'react';
 import { ChipGroup, Coin, Note, Row, Rows, Skel, Sparkline } from '@intafaced/ui/app';
 import { assetName, homeCopy } from './copy';
 import { commandCopy } from './command-copy';
-import { priceText, type Tickers } from './MarketsSection';
-import { coinHref, dec, isHiddenPath, str, useSparklines, useVenueSparklines } from './deps';
+import {
+  coinHref,
+  dec,
+  isHiddenPath,
+  marketName,
+  num,
+  sharedNames,
+  str,
+  useSparklines,
+  useVenueSparklines,
+  venueNote,
+  type Loadable,
+  type TickerRow,
+} from './deps';
+import { useLaunchVenue } from './HomeStanding';
 import type { Listing, Moving } from './select';
 import { AppState, HomePanel, moveText, trendOf } from './app-parts';
 
+type Tickers = Loadable<Record<string, TickerRow>>;
 type View = keyof Moving;
 const ROWS = 5;
 const MARKETS = '/trade';
 const NONE: readonly string[] = [];
 
-const symbolText = (item: Listing) => (item.perp ? item.symbol : item.symbol.replace('-', '/'));
+const symbolText = (item: Listing) => marketName(item.perp ? item.symbol : item.symbol.replace('-', '/'));
 
 export function HomeMarkets({
   source,
@@ -36,6 +50,8 @@ export function HomeMarkets({
   const [chosen, setChosen] = useState<View | null>(null);
   const view: View = chosen ?? (moving.gainers.length > 0 ? 'gainers' : 'volume');
   const rows = moving[view].slice(0, tall ? ROWS + 3 : ROWS);
+  const main = useLaunchVenue()?.venue.displayName ?? '';
+  const shared = sharedNames(rows.map((item) => item.symbol));
   const symbols = rows.map((item) => item.symbol);
   const own = useSparklines(source === 'own' ? symbols : NONE);
   const venue = useVenueSparklines(source === 'venue' ? symbols : NONE);
@@ -84,17 +100,17 @@ export function HomeMarkets({
               <li key={item.symbol} className={index < ROWS ? undefined : 'app-only-l'} data-market={item.symbol}>
                 <Row
                   href={item.perp ? `/trade/futures/${encodeURIComponent(item.symbol)}` : coinHref(item.base)}
-                  lead={<Coin>{item.base.slice(0, 1)}</Coin>}
+                  lead={<Coin asset={item.base} />}
                   name={symbolText(item)}
-                  sub={assetName(item.base, home) ?? (item.perp ? t('Perpetual') : t('Spot'))}
+                  sub={`${venueNote(item.symbol, shared, main)}${assetName(marketName(item.base), home) ?? (item.perp ? t('Perpetual') : t('Spot'))}`}
                   trailing={
                     line && line.length > 1 ? (
-                      <span role="img" aria-label={t('{asset}, last day', { asset: item.base })}>
+                      <span role="img" aria-label={t('{asset}, last day', { asset: marketName(item.base) })}>
                         <Sparkline points={line} trend={trend === 'flat' ? went : trend} />
                       </span>
                     ) : undefined
                   }
-                  value={<span data-testid="home-market-price">{ticker ? priceText(item, ticker).replace(/^\$/, '') : '—'}</span>}
+                  value={<span data-testid="home-market-price">{num.price(ticker?.last)}</span>}
                   note={moveText(ticker?.changePct24h) ?? '—'}
                   noteTrend={trend}
                 />

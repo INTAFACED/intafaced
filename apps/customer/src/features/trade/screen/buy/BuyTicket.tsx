@@ -1,6 +1,6 @@
-import { ChooseField, Door, Icon, Key, SheetFootEnd, StatusWord, What } from '@intafaced/ui/app';
+import { ChooseField, Coin, Door, Icon, Key, SheetFootEnd, StatusWord, What } from '@intafaced/ui/app';
 import { HIDDEN_MASK } from '@intafaced/ui/lit';
-import { classifyRefusal, fmtAmount, fmtPct, fmtPrice, fmtUsd, type MarketRow } from '../../../../data';
+import { classifyRefusal, num, type MarketRow } from '../../../../data';
 import { isHiddenPath } from '../../../../app/feature-registry';
 import { normalizePair } from '../../../../app/navigation';
 import { TradingHoldReason } from '../../../account';
@@ -8,7 +8,6 @@ import { typedDecimal, type KitStateProps } from '../kit-parts';
 import {
   AmountEntry,
   AmountPad,
-  CoinMark,
   PickRow,
   QuickKeys,
   SheetBody,
@@ -26,11 +25,9 @@ import { AssetPicker } from './AssetPicker';
 import { ACTIVITY_HREF, useBuyForm, type BuyFormProps } from './BuyCard';
 import type { ReviewState } from './BuyReview';
 import { buyCopy } from './copy';
-import { costRows, spreadOf } from './cost';
-import { formatGet } from './cost-format';
+import { costRows, spreadOf, type CostRows } from './cost';
 import type { CoinOption } from './order-plan';
 import type { Receipt } from './receipt';
-import { fractionDigits } from './trade-math';
 
 export function SheetStateFrame({ head, ...state }: KitStateProps & { head: string }) {
   return (
@@ -41,6 +38,16 @@ export function SheetStateFrame({ head, ...state }: KitStateProps & { head: stri
       </SheetBody>
     </>
   );
+}
+
+type Translate = ReturnType<typeof buyCopy.useCopy>['t'];
+
+function getText(get: CostRows['get'], market: MarketRow, show: (amount: string) => string, t: Translate): string | null {
+  if (get === null) return null;
+  if (get.kind === 'money') return `${show(get.amount)} ${market.quote}`;
+  return get.afterFee
+    ? t('{amount} {coin} after the fee', { amount: show(get.amount), coin: market.base })
+    : `${show(get.amount)} ${market.base}`;
 }
 
 const FRESH_TONE = { live: 'live', stale: 'waiting', refused: 'plain', unknown: 'plain' } as const;
@@ -60,7 +67,7 @@ export function BuyTicket(props: BuyFormProps) {
         preview: estimate.state === 'ready' ? estimate.preview : null,
       })
     : null;
-  const getValue = rows ? formatGet(rows.get, market.base, m.lotPlaces, t) : null;
+  const getValue = rows ? getText(rows.get, market, num.coin, t) : null;
   const typed = (raw: string) => {
     const next = typedDecimal(raw, m.precision);
     if (next === null || next === m.amount) return;
@@ -70,7 +77,7 @@ export function BuyTicket(props: BuyFormProps) {
   const availableText =
     m.available.state === 'ready'
       ? t('Available {value}', {
-          value: m.hideBalances ? HIDDEN_MASK : `${fmtAmount(m.available.value, { places: 8, round: 'down' })} ${m.spendAsset}`,
+          value: m.hideBalances ? HIDDEN_MASK : `${num.coin(m.available.value)} ${m.spendAsset}`,
         })
       : t('Available loading');
   const name = `${m.coinLabel ? `${m.coinLabel} · ` : ''}${m.coin.base}`;
@@ -85,14 +92,14 @@ export function BuyTicket(props: BuyFormProps) {
             ? t('Review buy')
             : t('Review sell');
   const what = buying
-    ? { label: t('All-in cost'), value: rows?.estimated == null ? '—' : fmtUsd(rows.estimated) }
+    ? { label: t('All-in cost'), value: rows?.estimated == null ? '—' : `${num.coin(rows.estimated)} ${market.quote}` }
     : { label: t('You get about'), value: getValue ?? '—' };
 
   const costLines: Line[] = rows
     ? [
         {
           label: buying ? t('Estimated cost') : t('Estimated value'),
-          value: rows.estimated === null ? t('Not known') : t('About {value}', { value: fmtUsd(rows.estimated) }),
+          value: rows.estimated === null ? t('Not known') : t('About {value}', { value: `${num.coin(rows.estimated)} ${market.quote}` }),
         },
         {
           label: t('Fee'),
@@ -100,14 +107,17 @@ export function BuyTicket(props: BuyFormProps) {
             rows.fee === null
               ? t('Not known')
               : [
-                  `${fmtAmount(rows.fee.amount, { places: 8 })} ${rows.fee.asset ?? ''}`.trim(),
-                  rows.fee.usd === null ? null : t('Fee in dollars', { value: fmtUsd(rows.fee.usd) }),
+                  `${num.coin(rows.fee.amount)} ${rows.fee.asset ?? ''}`.trim(),
+                  rows.fee.usd === null ? null : t('Fee in dollars', { value: num.money(rows.fee.usd) }),
                 ]
                   .filter(Boolean)
                   .join(' '),
         },
         { label: t('You get about'), value: getValue ?? t('Not known') },
-        { label: buying ? t('Most you can pay') : t('Least you get'), value: rows.limit === null ? t('Not known') : fmtUsd(rows.limit) },
+        {
+          label: buying ? t('Most you can pay') : t('Least you get'),
+          value: rows.limit === null ? t('Not known') : `${num.exact(rows.limit)} ${market.quote}`,
+        },
       ]
     : [];
 
@@ -162,7 +172,7 @@ export function BuyTicket(props: BuyFormProps) {
               <PickRow
                 testId="buy-row"
                 nameTestId="coin-row"
-                lead={<CoinMark asset={m.coin.base} />}
+                lead={<Coin asset={m.coin.base} />}
                 sub={buying ? t('Coin row buy') : t('Coin row sell')}
                 name={m.lockAsset ? m.coin.base : name}
                 label={m.lockAsset ? undefined : t('Change coin')}
@@ -348,7 +358,6 @@ function BuyReviewSheet({
 }) {
   const { t } = buyCopy.useCopy();
   const buying = review.draft.side !== 'sell';
-  const places = fractionDigits(market.lotSize) ?? 8;
   const protection = review.preview.protectionPrice ?? null;
   const price = review.price ?? null;
   const rows = costRows({
@@ -359,11 +368,11 @@ function BuyReviewSheet({
     quoteAsset: market.quote,
     preview: review.preview,
   });
-  const getValue = formatGet(rows.get, market.base, places, t) ?? '—';
-  const payValue = rows.estimated == null ? '—' : fmtUsd(rows.estimated);
-  const limitValue = rows.limit == null ? '—' : fmtUsd(rows.limit);
+  const getValue = getText(rows.get, market, num.exact, t) ?? '—';
+  const payValue = rows.estimated == null ? '—' : `${num.exact(rows.estimated)} ${market.quote}`;
+  const limitValue = rows.limit == null ? '—' : `${num.exact(rows.limit)} ${market.quote}`;
   const spread = spreadOf(review.bid, review.ask);
-  const tick = (value: string | null) => (value === null ? '—' : `$${fmtPrice(value, market.tickSize)}`);
+  const tick = (value: string | null) => (value === null ? '—' : `$${num.exactPrice(value)}`);
   const cancel = () => {
     if (!busy) onCancel();
   };
@@ -385,11 +394,11 @@ function BuyReviewSheet({
           lines={[
             buying
               ? { label: t('You pay about'), value: payValue, testId: 'review-pay' }
-              : { label: t('You sell'), value: `${fmtAmount(review.draft.amount, { places })} ${market.base}`, testId: 'review-pay' },
+              : { label: t('You sell'), value: `${num.exact(review.draft.amount)} ${market.base}`, testId: 'review-pay' },
             { label: t('You get about'), value: getValue, testId: 'review-get', total: true },
             {
               label: t('Price'),
-              value: price === null ? '—' : t('Price per coin', { price: `$${fmtPrice(price, market.tickSize)}`, coin: market.base }),
+              value: price === null ? '—' : t('Price per coin', { price: `$${num.exactPrice(price)}`, coin: market.base }),
             },
             { label: t('Best bid'), value: tick(review.bid), testId: 'review-bid' },
             { label: t('Best ask'), value: tick(review.ask), testId: 'review-ask' },
@@ -399,8 +408,8 @@ function BuyReviewSheet({
                 spread === null
                   ? '—'
                   : t('Spread value', {
-                      width: `$${fmtPrice(spread.width, market.tickSize)}`,
-                      share: fmtPct(spread.ratio, { places: 3, signed: false }),
+                      width: `$${num.exactPrice(spread.width)}`,
+                      share: num.share(spread.ratio),
                     }),
               testId: 'review-spread',
             },
@@ -411,10 +420,10 @@ function BuyReviewSheet({
                   <span data-testid="review-fee">
                     {review.preview.estimatedFee === null
                       ? '—'
-                      : `${fmtAmount(review.preview.estimatedFee, { places: 8 })} ${review.preview.feeAsset ?? ''}`.trim()}
+                      : `${num.exact(review.preview.estimatedFee)} ${review.preview.feeAsset ?? ''}`.trim()}
                   </span>
                   {rows.fee?.usd != null ? (
-                    <span data-testid="review-fee-usd"> {t('Fee in dollars', { value: fmtUsd(rows.fee.usd) })}</span>
+                    <span data-testid="review-fee-usd"> {t('Fee in dollars', { value: num.money(rows.fee.usd) })}</span>
                   ) : null}
                 </>
               ),
@@ -424,8 +433,8 @@ function BuyReviewSheet({
               ? {
                   label: t('Price protection'),
                   value: buying
-                    ? t('Protection buy', { price: `$${fmtPrice(protection, market.tickSize)}` })
-                    : t('Protection sell', { price: `$${fmtPrice(protection, market.tickSize)}` }),
+                    ? t('Protection buy', { price: `$${num.exactPrice(protection)}` })
+                    : t('Protection sell', { price: `$${num.exactPrice(protection)}` }),
                   testId: 'review-protection',
                 }
               : null,
@@ -445,8 +454,8 @@ function BuyReviewSheet({
 export function BuyReceiptSheet({ receipt, coin, onDone }: { receipt: Receipt; coin: CoinOption; onDone: () => void }) {
   const { t } = buyCopy.useCopy();
   const selling = receipt.side === 'sell';
-  const paid = receipt.cost === null ? '—' : fmtUsd(receipt.cost);
-  const filled = fmtAmount(receipt.filled, { places: 8 });
+  const paid = receipt.cost === null ? '—' : `${num.exact(receipt.cost)} ${receipt.quote}`;
+  const filled = num.exact(receipt.filled);
   const partial = receipt.status === 'partial';
   const none = receipt.status === 'none';
   const open = receipt.status === 'open';
@@ -470,9 +479,7 @@ export function BuyReceiptSheet({ receipt, coin, onDone }: { receipt: Receipt; c
           {none ? <p className="app-label app-t2">{t('Not filled body')}</p> : null}
           {open ? <p className="app-label app-t2">{t('Still working body')}</p> : null}
           {partial ? (
-            <p className="app-label app-t2">
-              {t('Partly filled', { done: filled, total: fmtAmount(receipt.amount, { places: 8 }), coin: coin.base })}
-            </p>
+            <p className="app-label app-t2">{t('Partly filled', { done: filled, total: num.exact(receipt.amount), coin: coin.base })}</p>
           ) : null}
         </div>
         {none || open ? null : (
@@ -480,13 +487,13 @@ export function BuyReceiptSheet({ receipt, coin, onDone }: { receipt: Receipt; c
             <SheetLines
               lines={[
                 { label: selling ? t('Received') : t('Paid'), value: paid, testId: 'receipt-cost' },
-                receipt.average !== null ? { label: t('Average price'), value: `$${fmtPrice(receipt.average, null)}` } : null,
+                receipt.average !== null ? { label: t('Average price'), value: num.priceUsd(receipt.average) } : null,
                 receipt.fee
                   ? {
                       label: t('Fee'),
                       testId: 'receipt-fee',
-                      value: `${fmtAmount(receipt.fee.cost, { places: 8 })} ${receipt.fee.currency}${
-                        receipt.fee.usd !== null ? ` ${t('Fee in dollars', { value: fmtUsd(receipt.fee.usd) })}` : ''
+                      value: `${num.exact(receipt.fee.cost)} ${receipt.fee.currency}${
+                        receipt.fee.usd !== null ? ` ${t('Fee in dollars', { value: num.money(receipt.fee.usd) })}` : ''
                       }`,
                     }
                   : null,
@@ -531,7 +538,7 @@ export function VenueSpotSheet({ markets }: { markets: MarketRow[] }) {
                   ) : (
                     <a className="app-row app-row--one" href={desk}>
                       <span className="app-row__lead">
-                        <CoinMark asset={market.base} />
+                        <Coin asset={market.base} />
                       </span>
                       <span className="app-row__main">
                         <span className="app-row__name">{words}</span>

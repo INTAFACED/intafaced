@@ -4,7 +4,7 @@ import { useValueOverTime } from '../../money';
 import { usePreferences } from '../../../shared/preferences';
 import { commandCopy } from './command-copy';
 import { axisTime, dayTime } from './clock';
-import { dec, fmtAmount, str } from './deps';
+import { dec, num, str } from './deps';
 import { Shown } from './app-parts';
 
 function valueMarks(values: readonly string[]): string[] {
@@ -12,8 +12,7 @@ function valueMarks(values: readonly string[]): string[] {
   if (read.length === 0) return [];
   const hi = read.reduce((a, b) => (b > a ? b : a));
   const lo = read.reduce((a, b) => (b < a ? b : a));
-  const places = hi - lo < 10n * 10n ** 18n ? 2 : 0;
-  return [hi, (hi + lo) / 2n, lo].map((value) => fmtAmount(str(value), { places, fixed: true }));
+  return [hi, (hi + lo) / 2n, lo].map((value) => num.money(str(value)));
 }
 const TIMES = 6;
 const spaced = <T,>(points: readonly T[]): T[] =>

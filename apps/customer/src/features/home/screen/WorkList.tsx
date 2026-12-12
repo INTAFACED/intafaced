@@ -4,7 +4,7 @@ import { WORK_LIST_CAP_UNSET, type WorkItem, type WorkItemKind, type WorkItemSou
 import { dayTime } from './clock';
 import { homeCopy } from './copy';
 import { Button } from '@intafaced/ui/lit';
-import { fmtAmount } from './deps';
+import { num } from './deps';
 import { Amount, Ghost, StateBlock, StatusTag } from './volt-parts';
 import { HOME_CONFIG_UNWIRED, needsYouShown, ratioPercent, rowsShown, type NeedsYouShown, type WorkList as List } from './work-list';
 import type { useWorkList } from './work-list-data';
@@ -156,7 +156,7 @@ export function WorkDetail({ item, hidden }: { item: WorkItem; hidden: boolean }
           <Copy k="Work ratio" params={{ ratio: ratioPercent(item.ratio) }} />
         </span>
       ) : null}
-      {item.amount ? <Amount value={`${fmtAmount(item.amount.value, { places: 18 })} ${item.amount.asset}`} hidden={hidden} /> : null}
+      {item.amount ? <Amount value={`${num.exact(item.amount.value)} ${item.amount.asset}`} hidden={hidden} /> : null}
       {item.reasonCode ? <RefusalReference code={item.reasonCode} /> : null}
     </>
   );

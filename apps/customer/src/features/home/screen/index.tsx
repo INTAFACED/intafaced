@@ -15,13 +15,12 @@ import { homeCopy } from './copy';
 import {
   dec,
   isHiddenPath,
+  num,
   useActivity,
   useMarketCatalogue,
   moneyUnitOf,
   useHomePortfolio,
   DerivedTotalTag,
-  roundScaled,
-  toFixedString,
   type Loadable,
   type HomePortfolio,
   type TickerRow,
@@ -44,7 +43,8 @@ import { useBackupReminder } from './BackupReminder';
 import { useHomeLayout } from './tiles-data';
 import { isHidden, orderedPanels, type HomePanelId, type HomeTileId } from './tiles';
 import { savePreferences, usePreferences } from '../../../shared/preferences';
-import { AppHeroFigure, AppState, Shown, moveText, plainUsd, trendOf } from './app-parts';
+import { HeroNumber } from '../../../shared/hero-number';
+import { AppState, Shown, moveText, trendOf } from './app-parts';
 import { Arrival, useArriving } from './Arrival';
 
 type ActionId = 'deposit' | 'withdraw' | 'pay' | 'trade';
@@ -110,11 +110,6 @@ function StandingChange({ hidden }: { hidden: boolean }) {
   return <ChangeLine testId="home-change" usd={valuation.change24hUsd} pct={valuation.change24hPct} when={t('today')} hidden={hidden} />;
 }
 
-function rounded(value: string | null, places: number): string | null {
-  const parsed = dec(value);
-  return parsed === null ? null : toFixedString(roundScaled(parsed, places), places);
-}
-
 function Balance({ portfolio, hidden, drawn }: { portfolio: Loadable<HomePortfolio>; hidden: boolean; drawn: DrawnFace }) {
   const { t } = homeCopy.useCopy();
   const command = commandCopy.useCopy();
@@ -136,7 +131,7 @@ function Balance({ portfolio, hidden, drawn }: { portfolio: Loadable<HomePortfol
   if (portfolio.status === 'loading')
     return face(
       <div aria-busy="true" aria-label={t('Est. total value')}>
-        {total(<AppHeroFigure value={null} decimals={2} prefix="$" hidden={false} />)}
+        {total(<HeroNumber value={null} unit="usd" hidden={false} />)}
       </div>,
     );
 
@@ -151,7 +146,7 @@ function Balance({ portfolio, hidden, drawn }: { portfolio: Loadable<HomePortfol
   const empty = portfolio.status === 'empty' || portfolio.data.holdings.length === 0;
   if (empty)
     return face(
-      total(drawn.figure({ value: '0.00', unit: 'USD' })),
+      total(drawn.figure({ value: '0', unit: 'usd' })),
       <p data-testid="home-note" className="app-balance__change">
         <span className="app-balance__when">{command.t('Nothing here yet')}</span>
       </p>,
@@ -163,15 +158,9 @@ function Balance({ portfolio, hidden, drawn }: { portfolio: Loadable<HomePortfol
   const unpriced = data.unpriced.length;
   const hasCrypto = (dec(data.cryptoUsd) ?? 0n) > 0n;
   const inBtc = displayCurrency === 'BTC' && data.btc != null && data.btc.total !== null;
-  const value = inBtc ? rounded(data.btc!.total, 8) : rounded(data.totalUsd, 2);
+  const value = inBtc ? data.btc!.total : data.totalUsd;
   return face(
-    total(
-      value === null ? (
-        <AppHeroFigure value={null} decimals={2} prefix="$" hidden={hidden} />
-      ) : (
-        drawn.figure({ value, unit: inBtc ? 'BTC' : 'USD' })
-      ),
-    ),
+    total(value === null ? <HeroNumber value={null} unit="usd" hidden={hidden} /> : drawn.figure({ value, unit: inBtc ? 'btc' : 'usd' })),
     <>
       {data.change24hUsd !== null && hasCrypto ? (
         <ChangeLine
@@ -220,7 +209,7 @@ function StandingStrip({ hidden, onSpendable }: { hidden: boolean; onSpendable: 
       {
         label: id === 'wallet' ? t('Your wallet') : t('Trading account'),
         ...(id === 'venue' ? { phoneLabel: t('Trading') } : {}),
-        value: word ? <span className="app-t2">{word}</span> : <Shown value={plainUsd(part.valueUsd ?? '0')} hidden={hidden} />,
+        value: word ? <span className="app-t2">{word}</span> : <Shown value={num.money(part.valueUsd ?? '0')} hidden={hidden} />,
       },
     ];
   });
@@ -230,7 +219,7 @@ function StandingStrip({ hidden, onSpendable }: { hidden: boolean; onSpendable: 
       spendable.total === null ? (
         <span className="app-t2">{reading ? t('Reading') : t('Not read')}</span>
       ) : (
-        <Shown value={plainUsd(spendable.total)} hidden={hidden} />
+        <Shown value={num.money(spendable.total)} hidden={hidden} />
       );
     items.push({
       label: t('Spendable now'),
@@ -336,15 +325,7 @@ export default function Home() {
         )}
       </div>
     ),
-    figure: ({ value, unit }) => (
-      <AppHeroFigure
-        value={value}
-        decimals={unit === 'BTC' ? 8 : 2}
-        prefix={unit === 'BTC' ? '₿' : '$'}
-        unit={unit}
-        hidden={hideBalances}
-      />
-    ),
+    figure: ({ value, unit }) => <HeroNumber value={value} unit={unit} hidden={hideBalances} />,
     sheet: (lines) => (
       <Sheet open={where} title={command.t('Where you stand')} testId="home-where" onClose={() => setWhere(false)}>
         <div className="lt-stack">

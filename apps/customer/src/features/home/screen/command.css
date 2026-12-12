@@ -540,7 +540,7 @@
   display: flex;
   justify-content: space-between;
   padding-block-start: var(--app-sp-2);
-  padding-inline: var(--app-pad) calc(72px + var(--app-pad)); /* look-drift-allow: the kit chart's own 72px price gutter (parts-shared.css) */
+  padding-inline: var(--app-pad) calc(92px + var(--app-pad)); /* look-drift-allow: the kit chart's own 92px price gutter (parts-shared.css) */
   font-size: var(--app-t-label);
   color: var(--app-text-3);
 }

@@ -38,8 +38,8 @@
 
   --app-glow: color-mix(in srgb, var(--app-key) 12%, var(--app-page)); /* the page's one light from above */
   --app-glow-reach: 280px; /* how far down the glow fades */
-  --app-t-hero: 40px; /* the one hero figure */
-  --app-lh-hero: 44px; /*  */
+  --app-t-hero: 32px; /* the one hero figure, cents included */
+  --app-lh-hero: 36px; /*  */
   --app-w-hero: 400; /*  */
   --app-t-title: 24px; /* a screen title */
   --app-lh-title: 30px; /*  */
@@ -57,7 +57,7 @@
   --app-lh-entry: 60px; /*  */
   --app-w-figure: 400; /* figures are regular */
   --app-w-strong: 600; /* the heaviest weight */
-  --app-cents: var(--app-t-title); /* cents a step down, no sixth size */
+  --app-cents: var(--app-t-hero); /* cents, the figure's own size in grey */
   --app-track-hero: -0.01em; /* the hero figure's tracking */
   --app-numerals: tabular-nums; /* figures are tabular */
   --app-sp-1: 4px; /* 4-point grid */

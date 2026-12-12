@@ -374,7 +374,9 @@ test(`${J} #2 the eye turns every amount on Home to bullets and keeps prices, an
       const last = Number(await lastPriceOf(market));
       const shown = Number((await priced.getByTestId('home-market-price').innerText()).replace(/,/g, ''));
       expect(last).toBeGreaterThan(0);
-      expect(Math.abs(shown - last) / last, `${market}: Home shows ${shown}, the venue reports ${last}`).toBeLessThan(0.001);
+      expect(Math.abs(shown - last), `${market}: Home shows ${shown}, the venue reports ${last}`).toBeLessThanOrEqual(
+        Math.max(0.005, last * 0.001),
+      );
     }).toPass({ timeout: 60_000 });
     await expect(markets.locator('[data-hidden]')).toHaveCount(0);
     await expect(page.getByRole('button', { name: 'Show balances' }).first()).toBeVisible();

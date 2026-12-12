@@ -1,8 +1,7 @@
 import type { ReactNode } from 'react';
-import { Fail, Key, Note, grouped, type Trend } from '@intafaced/ui/app';
-import { numberFormatter } from '@intafaced/i18n/display';
+import { Fail, Key, Note, type Trend } from '@intafaced/ui/app';
 import { DIRECTION_GLYPH, direction, type Decimal } from '../../../data';
-import { dec, fmtAmount, fmtPct, str } from './deps';
+import { dec, num, str } from './deps';
 
 const UNKNOWN = '—';
 const HIDDEN_MASK = '••••';
@@ -68,48 +67,6 @@ export function AppState(props: AppStateProps) {
   );
 }
 
-function spoken(value: string, decimals: number, prefix: string): string {
-  const format = numberFormatter({ minimumFractionDigits: decimals, maximumFractionDigits: decimals }, 'en-US');
-  return `${prefix}${format.format(value as Intl.StringNumericLiteral)}`;
-}
-
-export function AppHeroFigure({
-  value,
-  decimals,
-  prefix,
-  unit,
-  hidden,
-}: {
-  value: string | null;
-  decimals: number;
-  prefix: string;
-  unit?: string;
-  hidden: boolean;
-}) {
-  const parts = value === null ? null : grouped(value, decimals);
-  return (
-    <span data-slot="hero-number" data-hidden={hidden || undefined} className="app-hero__figure" dir="ltr" data-ltr="">
-      {hidden ? (
-        <span aria-label={HIDDEN_NAME}>
-          {unit ? null : prefix}
-          {HIDDEN_MASK}
-        </span>
-      ) : value === null || parts === null ? (
-        <span>{UNKNOWN}</span>
-      ) : (
-        <span role="img" aria-label={spoken(value, decimals, prefix)}>
-          <span aria-hidden="true">
-            {unit ? null : prefix}
-            {parts.whole}
-            {parts.cents ? <span className="app-hero__cents">{parts.cents}</span> : null}
-          </span>
-        </span>
-      )}
-      {unit ? <span className="app-hero__cur"> {unit}</span> : null}
-    </span>
-  );
-}
-
 export function HomePanel({
   id,
   title,
@@ -166,18 +123,11 @@ export function Shown({
 
 const unsigned = (value: Decimal) => value.trim().replace(/^-/, '');
 
-export function plainUsd(value: Decimal | null | undefined, signed = false): string | null {
-  if (value == null || dec(value) === null) return null;
-  const sign = direction(value);
-  const text = fmtAmount(unsigned(value), { places: 2, fixed: true });
-  return `${sign === 'down' ? '−' : signed && sign === 'up' ? '+' : ''}${text}`;
-}
-
 export function moveText(pct: Decimal | null | undefined, usd?: Decimal | null): string | null {
   const way = direction(usd ?? pct);
   if (way === null) return null;
-  const share = pct != null && dec(pct) !== null ? fmtPct(unsigned(pct), { signed: false }) : null;
-  const amount = usd != null ? plainUsd(unsigned(usd)) : null;
+  const share = pct != null && dec(pct) !== null ? num.share(unsigned(pct)) : null;
+  const amount = usd != null ? num.money(unsigned(usd)) : null;
   const figures = amount === null ? share : share === null ? amount : `${amount} (${share})`;
   return `${DIRECTION_GLYPH[way]} ${figures}`.trim();
 }
