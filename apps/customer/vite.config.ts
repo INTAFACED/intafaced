@@ -171,6 +171,7 @@ export async function betaVoltDefine(env: Record<string, string | undefined> = p
 }
 
 export const FEATURE_ENTRY = /\/src\/features\/[^/]+\/index\.ts$/;
+const APP_KIT = /\/packages\/ui\/dist\/app\/.+\.js$/;
 
 export default defineConfig(({ mode }) => {
   const env = { ...loadEnv(mode, process.cwd(), ['VITE_', 'INTAFACED_']), ...process.env };
@@ -199,7 +200,9 @@ export default defineConfig(({ mode }) => {
       target: 'es2022',
       sourcemap: process.env.INTAFACED_SOURCEMAP === 'hidden' ? 'hidden' : false,
       assetsInlineLimit,
-      rolldownOptions: { treeshake: { moduleSideEffects: (id: string) => (FEATURE_ENTRY.test(id) ? false : undefined) } },
+      rolldownOptions: {
+        treeshake: { moduleSideEffects: (id: string) => (FEATURE_ENTRY.test(id) || APP_KIT.test(id) ? false : undefined) },
+      },
     },
     test: {
       ...TEST_BUDGET,
