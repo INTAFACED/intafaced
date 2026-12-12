@@ -22,8 +22,9 @@ import { drawnImages, lookImages, waitForLook } from './look-pictures.mjs';
 import { reachesLook } from './ci-affected.mjs';
 import { AUTO_REVERT_AUTHOR, AUTO_REVERT_BRANCH } from './journey-seal.mjs';
 import { exactReverse, revertTreeMatches } from './exact-revert.mjs';
-import { isBudgetResponse, budgetLine, titleFor, afterReset } from './api-budget.mjs';
-import { countCall, fetchFailure } from './api-count.mjs';
+import { isBudgetResponse, budgetLine, titleFor } from './api-budget.mjs';
+import { fetchFailure } from './api-count.mjs';
+import { githubFetch } from './github-fetch.mjs';
 
 export const MAX_DIFF_BYTES = 400_000;
 export const MAX_PARTS = 10;
@@ -1026,17 +1027,10 @@ export function eventPull(payload, repo) {
 }
 
 async function getText(path, accept, token = process.env.GH_TOKEN) {
-  const ask = async () => {
-    const r = await fetch(`https://api.github.com${path}`, {
-      headers: { authorization: `Bearer ${token}`, accept, 'x-github-api-version': '2022-11-28' },
-      signal: AbortSignal.timeout(60_000),
-    }).catch((e) => {
-      throw new Error(fetchFailure(path, e));
-    });
-    countCall(r);
-    return r;
-  };
-  const res = await afterReset(await ask(), ask);
+  const headers = { authorization: `Bearer ${token}`, accept, 'x-github-api-version': '2022-11-28' };
+  const res = await githubFetch(path, { headers }, { timeoutMs: 60_000 }).catch((e) => {
+    throw new Error(fetchFailure(path, e));
+  });
   const text = await res.text();
   if (res.status === 403 || res.status === 429)
     throw new Error(
@@ -1046,12 +1040,8 @@ async function getText(path, accept, token = process.env.GH_TOKEN) {
 }
 
 async function postGraphql(query, variables, token) {
-  const res = await fetch('https://api.github.com/graphql', {
-    method: 'POST',
-    headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
-    body: JSON.stringify({ query, variables }),
-    signal: AbortSignal.timeout(60_000),
-  });
+  const headers = { authorization: `Bearer ${token}`, 'content-type': 'application/json' };
+  const res = await githubFetch('/graphql', { method: 'POST', headers, body: JSON.stringify({ query, variables }) }, { timeoutMs: 60_000 });
   const text = await res.text();
   if (res.status === 403 || res.status === 429) throw new Error(`GitHub ${res.status} on GraphQL: stopping, not retrying`);
   return { status: res.status, text };
@@ -1492,9 +1482,8 @@ async function cmdDiff(dir) {
     return t;
   };
   const readDrawing = async (path, optional = false) => {
-    const url = `https://api.github.com/repos/INTAFACED/project-state/contents/${path}`;
     const headers = { accept: 'application/vnd.github.raw+json', authorization: `Bearer ${psToken("the owner's drawings")}` };
-    const res = await fetch(url, { headers, signal: AbortSignal.timeout(60_000) });
+    const res = await githubFetch(`/repos/INTAFACED/project-state/contents/${path}`, { headers }, { timeoutMs: 60_000 });
     if (optional && res.status === 404) return null;
     if (!res.ok) throw new Error(`could not read the drawing ${path}: HTTP ${res.status}`);
     return Buffer.from(await res.arrayBuffer());

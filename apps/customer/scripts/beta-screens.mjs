@@ -29,7 +29,7 @@ export const LAUNCH_NAMED = [
 
 const SHOWN_WITHOUT_STEP = {
   '/account/investing':
-    'the account overview: its issue asks for it on the beta with real values (issue 14390); no journey step shows it yet',
+    'the account overview’s address, which opens Money at the trading account (issues 14390, 15059); no journey step shows it yet',
   '/academy/:slug':
     'the lesson a Learn card opens (issue 14391): Learn is on the beta, so its cards open here; no journey step shows it yet',
   '/learn':

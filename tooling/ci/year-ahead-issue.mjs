@@ -3,6 +3,7 @@ import { execFileSync } from 'node:child_process';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { githubFetch } from './github-fetch.mjs';
 
 export const ISSUE_TITLE = 'Tests a year ahead are red on main';
 const ROOT = fileURLToPath(new URL('../..', import.meta.url));
@@ -139,9 +140,9 @@ export function readFailures(dir) {
   return out.join('\n');
 }
 
-export function makeApi({ token, repo, fetchImpl = fetch }) {
+export function makeApi({ token, repo, fetchImpl = githubFetch }) {
   return async (method, path, body) => {
-    const res = await fetchImpl(`https://api.github.com/repos/${repo}${path}`, {
+    const res = await fetchImpl(`/repos/${repo}${path}`, {
       method,
       headers: { authorization: `Bearer ${token}`, accept: 'application/vnd.github+json', 'x-github-api-version': '2022-11-28' },
       ...(body ? { body: JSON.stringify(body) } : {}),
