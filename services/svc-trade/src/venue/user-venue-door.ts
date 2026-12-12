@@ -375,6 +375,14 @@ export interface PrepareOptions extends DoorCaller {
   readonly replacesClose?: string;
 }
 
+class RiskAdmitted {
+  protected readonly admitted = true;
+  constructor(readonly warnings: readonly (DailyLossWarning | CoolDownWarning | TradeLimitWarning)[]) {}
+}
+type DoorActionStore = Omit<PreparedActionStore, 'signOnce'> & {
+  signOnce(...signing: [...Parameters<PreparedActionStore['signOnce']>, RiskAdmitted]): Promise<StoredVenueAction>;
+};
+
 export class UserVenueDoorError extends Error {
   constructor(
     message: string,
@@ -530,7 +538,7 @@ export interface UserVenueDoorDeps {
   readonly appEnv: string | undefined;
   readonly betaPosture?: string;
   readonly agentKeySeed?: string;
-  readonly store: PreparedActionStore;
+  readonly store: DoorActionStore;
   readonly stepUp: StepUpCheck;
   readonly builder: BuilderFeeValue | null;
   readonly builderAddress?: string | null;
@@ -895,7 +903,7 @@ export class UserVenueDoor {
 
   constructor(private readonly deps: UserVenueDoorDeps) {}
 
-  get sessionDeps(): { readonly store: PreparedActionStore; readonly now: () => Date } {
+  get sessionDeps(): { readonly store: Omit<PreparedActionStore, 'signOnce'>; readonly now: () => Date } {
     return { store: this.deps.store, now: this.deps.now };
   }
 
@@ -2315,7 +2323,7 @@ export class UserVenueDoor {
       finalIntent = await this.storedFees(principal, existing, finalIntent);
       const again = this.reuse(existing, account, signer, finalIntent);
       if (existing.signature !== null) return again;
-      const warned = await this.dailyLossAdmits({ principal, venue, account, intent: finalIntent, caller: opts });
+      const { warnings: warned } = await this.dailyLossAdmits({ principal, venue, account, intent: finalIntent, caller: opts });
       return warned.length > 0 ? { ...again, warnings: warned } : again;
     }
     if (finalIntent.kind === 'sub_account_transfer' && (key.startsWith(OWN_MOVE_PREFIX) || key.startsWith(LIVE_FUND_KEY_PREFIX))) {
@@ -2329,7 +2337,7 @@ export class UserVenueDoor {
     });
     const identityGates = await this.assertIdentityAdmits(principal.userId, finalIntent);
     finalIntent = await eachOrder(finalIntent, (order) => this.admitPlace(venue.venue.id, order));
-    const warnings = await this.dailyLossAdmits({ principal, venue, account, intent: finalIntent, caller: opts });
+    const { warnings } = await this.dailyLossAdmits({ principal, venue, account, intent: finalIntent, caller: opts });
 
     if (!opts.ownWorstPrice)
       finalIntent = await eachOrder(finalIntent, (order) => this.assertMarketProtection(venue, order, req.slippageBps));
@@ -2398,14 +2406,14 @@ export class UserVenueDoor {
     readonly account: UserVenueAccount;
     readonly intent: VenueIntent;
     readonly caller: DoorCaller | undefined;
-  }): Promise<readonly (DailyLossWarning | CoolDownWarning | TradeLimitWarning)[]> {
+  }): Promise<RiskAdmitted> {
     const { principal, venue, account, intent, caller } = check;
-    if (caller?.agentAccount) return [];
+    if (caller?.agentAccount) return new RiskAdmitted([]);
     const ask = { principal, venue, account, intent, kindOf: (symbol: string) => this.marketKind(venue, symbol) };
     const daily = this.deps.dailyLoss ? await this.deps.dailyLoss.admit(ask) : [];
     const cooling = this.deps.coolDown ? await this.deps.coolDown.admit(ask) : [];
     const trades = this.deps.tradeLimit ? await this.deps.tradeLimit.admit(ask) : [];
-    return [...daily, ...cooling, ...trades];
+    return new RiskAdmitted([...daily, ...cooling, ...trades]);
   }
 
   private async storedFees(principal: Principal, row: StoredVenueAction, intent: VenueIntent): Promise<VenueIntent> {
@@ -2671,10 +2679,16 @@ export class UserVenueDoor {
         await this.assertIdentityAdmits(principal.userId, row.prepared.intent);
         await eachOrder(row.prepared.intent, (order) => this.admitPlace(row.prepared.venueId, order));
         const venue = await this.venue();
-        await this.dailyLossAdmits({ principal, venue, account: row.prepared.account, intent: row.prepared.intent, caller });
+        const admitted = await this.dailyLossAdmits({
+          principal,
+          venue,
+          account: row.prepared.account,
+          intent: row.prepared.intent,
+          caller,
+        });
         assertSignatureMatches(row.prepared, signature);
         await assertSignatureRecovers(row.prepared, signature, this.deps.recoverSigner ?? recoverInThread);
-        signed = await this.deps.store.signOnce(principal.userId, key, signature, this.deps.now());
+        signed = await this.deps.store.signOnce(principal.userId, key, signature, this.deps.now(), admitted);
       } catch (error) {
         throw markedBeforeSending(error);
       }

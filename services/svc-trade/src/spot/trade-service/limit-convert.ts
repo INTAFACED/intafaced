@@ -12,6 +12,7 @@ import {
 } from '@intafaced/ledger-client';
 import { postRecipeRequest, type PostRecipeCall } from '@intafaced/ledger-client/post-recipe';
 import { TradingControlError } from '../../controls/trading-controls.js';
+import { riskPass } from '../../futures/overload.js';
 import { checkMaxOrderNotional, resolveAdmissionLimits } from '../../futures/pretrade-limits.js';
 import { TradeError, type TradeErrorCode } from '../types.js';
 import type { TradeServiceInternal } from '../trade-service.js';
@@ -172,7 +173,7 @@ export async function placeLimitConvert(
   if (refusal) throw new TradeError(refusal.message, refusal.code as TradeErrorCode);
 
   const id = limitConvertIdFor(userId, input.clientLimitId);
-  await svc.admitAccountOperation(principal, 'strategy.start', businessIdOf(id), {
+  await svc.admitAccountOperation(principal, riskPass('strategy.start', 'not_an_order_on_our_book'), businessIdOf(id), {
     kind: 'convert.limit',
     symbol: probe.symbol,
     side: input.side,
@@ -361,5 +362,8 @@ async function admitChild(svc: TradeServiceInternal, row: Row, businessId: strin
   const parent = await svc.accountAdmission.original(row.user_id, parentBusinessId);
   if (!parent?.admission || !parent.grantId) throw new TradingControlError('auth.credential_denied');
   const owner = { userId: row.user_id, sub: row.user_id, scopes: [] } as unknown as Principal;
-  return svc.accountAdmission.admit(owner, 'algo.child', businessId, payload, { parentBusinessId, parentGrantId: parent.grantId });
+  return svc.accountAdmission.admit(owner, riskPass('algo.child', 'not_an_order_on_our_book'), businessId, payload, {
+    parentBusinessId,
+    parentGrantId: parent.grantId,
+  });
 }

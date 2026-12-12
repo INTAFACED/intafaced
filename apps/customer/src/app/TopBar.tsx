@@ -1,13 +1,12 @@
 import { Suspense, useId, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { ChevronDown } from 'lucide-react';
-import { BrandBar, BrandMark, Button, Segmented, Tooltip, TooltipContent, TooltipTrigger } from '@intafaced/ui/lit';
+import { BrandBar, BrandMark, Button } from '@intafaced/ui/lit';
 import { useSession } from '../features/session/session';
-import { usePreferences, savePreferences } from '../shared/preferences';
+import { usePreferences } from '../shared/preferences';
 import { useBarSlots } from '../shared/bar-slots';
 import { useEventListener, useTimeout } from '../shared/outside';
 import { useBannerOffset } from '../shared/banner-offset';
-import { proCopy } from '../features/home/screen/pro-copy';
 import { BellPopover } from '../features/notifications/screen/BellPopover';
 import { currentReturnLocation } from './location';
 import { defaultDeskPair, doorLabel, markMenuSpotNavigation, safeReturnTo, type Door } from './navigation';
@@ -65,9 +64,8 @@ function MenuRow({ item, close, language }: { item: MenuItem; close: () => void;
 
 function NavTab({ tab, current, language }: { tab: TabSpec; current: Door | undefined; language: Parameters<typeof doorLabel>[1] }) {
   const { t } = shellCopy.useCopy();
-  const { layoutMode } = usePreferences();
-  const mainItems = tab.items.filter((item) => layoutMode === 'pro' || !item.group);
-  const advancedItems = layoutMode === 'pro' ? [] : tab.items.filter((item) => item.group === 'Advanced');
+  const mainItems = tab.items.filter((item) => !item.group);
+  const advancedItems = tab.items.filter((item) => item.group === 'Advanced');
   const [open, setOpen] = useState(false);
   const wrapper = useRef<HTMLLIElement>(null);
   const link = useRef<HTMLAnchorElement>(null);
@@ -265,42 +263,10 @@ function AppLinks({
               ))}
             </ul>
           </nav>
-          <ModeControl />
           <ShellSwitch current="exchange" here={here} />
         </div>
       ) : null}
     </div>
-  );
-}
-
-function ModeControl() {
-  const { t } = shellCopy.useCopy();
-  const { t: tp } = proCopy.useCopy();
-  const { layoutMode } = usePreferences();
-  return (
-    <Segmented
-      label={tp('Switch name')}
-      value={layoutMode}
-      onChange={(value) => savePreferences({ layoutMode: value })}
-      options={[
-        { value: 'simple', label: t('Simple') },
-        { value: 'pro', label: t('Pro') },
-      ]}
-    />
-  );
-}
-
-function ModeSwitch() {
-  const { t: tp } = proCopy.useCopy();
-  return (
-    <Tooltip>
-      <TooltipTrigger render={<span className="tb-mode max-[1000px]:hidden" />}>
-        <ModeControl />
-      </TooltipTrigger>
-      <TooltipContent side="bottom" align="end">
-        {tp('Switch tip')}
-      </TooltipContent>
-    </Tooltip>
   );
 }
 
@@ -316,11 +282,11 @@ export function TopBar({
   children?: ReactNode;
 }) {
   const { t } = shellCopy.useCopy();
-  const { language, layoutMode } = usePreferences();
+  const { language } = usePreferences();
   const { session, restoring } = useSession();
   useBannerOffset();
   const slots = useBarSlots();
-  const tabs = tabSpecs(layoutMode, Boolean(session));
+  const tabs = tabSpecs('simple', Boolean(session));
   const here = typeof location === 'undefined' ? path : path + location.search;
   const signIn = `/login?redirect=${encodeURIComponent(safeReturnTo(currentReturnLocation()))}`;
   if (isMerchantArea(path))
@@ -369,7 +335,6 @@ export function TopBar({
           <TopSearch />
           {session ? (
             <>
-              <ModeSwitch />
               <BellPopover path={path} />
               <ProfileChip />
               <AccountButton onSignOut={onSignOut} />
@@ -398,9 +363,8 @@ export function TopBar({
 
 export function MobileTabs({ door, language }: { door: Door | undefined; language: Parameters<typeof doorLabel>[1] }) {
   const { t } = shellCopy.useCopy();
-  const { layoutMode } = usePreferences();
   const { session } = useSession();
-  const tabs = tabSpecs(layoutMode, Boolean(session));
+  const tabs = tabSpecs('simple', Boolean(session));
   return (
     <nav className="mobile-doors" data-obscures="bottom" aria-label={t('Customer doors on phone')}>
       {MOBILE_DOOR_ORDER.map((name) => tabs.find((tab) => tab.door === name)).flatMap((tab) =>

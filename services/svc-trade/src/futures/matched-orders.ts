@@ -20,7 +20,16 @@ import { checkCloseQuantity } from './desk-quantity.js';
 import { checkLeverage, LEVERAGE_STEP } from './initial-margin.js';
 import { checkCollateralClassForMargin, checkMarginModeForFuturesOpen, UNSUPPORTED_COLLATERAL_CLASS } from './margin-mode.js';
 import { HAIRCUT_CREDIT_SHORT, HAIRCUT_UNSET } from './haircut-credit.js';
-import { checkOpenAdmission, LIMIT_MAX_ORDER, limitAmount, PRETRADE_LIMIT_HTTP_STATUS, resolveAdmissionLimits } from './pretrade-limits.js';
+import { openOrderDoor, riskPass } from './overload.js';
+import {
+  checkOpenAdmission,
+  LIMIT_MAX_ORDER,
+  limitAmount,
+  PRETRADE_LIMIT_HTTP_STATUS,
+  resolveAdmissionLimits,
+  withinLimits,
+  type PreTradeRefusal,
+} from './pretrade-limits.js';
 import { assertDatedFuturesTradable, DATED_FUTURES_EXPIRED } from './dated-futures.js';
 import type { DatedSettlementRestingOrderFailure, DatedSettlementRestingOrdersCancelResult } from './dated-futures-settlement.js';
 import { callKey, futuresLossCall, futuresReleaseCall } from './close-calls.js';
@@ -536,6 +545,8 @@ function presentOrder(row: OrderRow): MatchedOrderView {
   };
 }
 
+const limitRefused = (refusal: PreTradeRefusal, status: number) => new MatchedOrderError(refusal.message, refusal.code, status);
+
 function refuse(code: string, message: string, status = 400): never {
   throw new MatchedOrderError(message, code, status);
 }
@@ -787,9 +798,7 @@ export class MatchedFuturesOrders {
         positionMode: undefined,
         markFor: async (marketId, symbol) => this.deps.markFor(marketId, symbol, this.deps.now(), null),
       });
-      if (pretrade) {
-        throw new MatchedOrderError(pretrade.message, pretrade.code, pretrade.code.endsWith('_unset') ? 400 : PRETRADE_LIMIT_HTTP_STATUS);
-      }
+      withinLimits(pretrade, limitRefused);
       await this.refuseUnconfirmedTier(input, market, total, mark);
       await this.refuseOverOpenInterest(input.userId, market, total);
       const { bandAt, limit } = await this.openingLimit(input, market.id, mark, inForce);
@@ -873,6 +882,7 @@ export class MatchedFuturesOrders {
       return this.resume(existing, input.confirmTier);
     }
 
+    const door = openOrderDoor(input, MatchedOrderError);
     if (input.reduceOnly !== true) {
       await assertEmailProved(this.deps.emailProof, input.userId);
       if (this.deps.assertOpeningAllowed) await this.deps.assertOpeningAllowed(input.userId);
@@ -889,7 +899,7 @@ export class MatchedFuturesOrders {
     const inForce = await this.bandInForce(market.id, band);
     if (input.reduceOnly === true) {
       return this.placeReduceOnly(
-        (admission, businessId, payload) => admission.admit(principal, 'order.place', businessId, payload),
+        (admission, businessId, payload) => admission.admit(principal, riskPass('order.place', 'reduces'), businessId, payload),
         input,
         clientOrderId,
         market,
@@ -950,9 +960,7 @@ export class MatchedFuturesOrders {
       positionMode: undefined,
       markFor: async (marketId, symbol) => this.deps.markFor(marketId, symbol, at, null),
     });
-    if (pretrade) {
-      throw new MatchedOrderError(pretrade.message, pretrade.code, pretrade.code.endsWith('_unset') ? 400 : PRETRADE_LIMIT_HTTP_STATUS);
-    }
+    const limits = withinLimits(pretrade, limitRefused);
     const rated = await this.refuseUnconfirmedTier(input, market, input.qty, mark);
     await this.refuseOverOpenInterest(input.userId, market, input.qty);
 
@@ -960,7 +968,7 @@ export class MatchedFuturesOrders {
     const proof = await this.deps.lifecycleProof(market.id);
 
     if (!this.deps.admission) refuse('authority.unavailable', 'trading admission is not configured', 503);
-    await this.deps.admission.admit(principal, 'order.place', `futures.order:${orderId}`, {
+    await this.deps.admission.admit(principal, riskPass('order.place', { door, limits }), `futures.order:${orderId}`, {
       orderId,
       userId: input.userId,
       marketId: market.id,
@@ -1150,7 +1158,8 @@ export class MatchedFuturesOrders {
     }
     const inForce = await this.bandInForce(market.id, band);
     return this.placeReduceOnly(
-      (admission, businessId, payload) => admission.admitStanding(input.userId, instructionId, businessId, payload, 'svc-trade'),
+      (admission, businessId, payload) =>
+        admission.admitStanding(input.userId, instructionId, riskPass('order.place', 'reduces'), businessId, payload, 'svc-trade'),
       input,
       clientOrderId,
       market,

@@ -1,7 +1,7 @@
 // World: book
 import { test, expect } from './journey.mjs';
 import { api, bestPrices, fromUnits, fund, journeyState, toUnits } from './stack.mjs';
-import { awayBid, chosePro, confirm, deskPath, fundedTrader, held, openOrders, reviewLimit, signIn } from './desk.mjs';
+import { awayBid, confirm, deskPath, fundedTrader, held, openOrders, reviewLimit, signIn } from './desk.mjs';
 
 // J-portfolio-01's custodial branch (Later: the custodial layer, kept and switched off at launch:
 // docs/adr/2026-11-10-launch-money-model.md), in the running app. Every step of J-portfolio-01 (#1 to #8) is proven on
@@ -94,19 +94,8 @@ async function matchesBank(page, who, path, read, expected) {
 const money = (page) => page.getByTestId('if-money').first();
 const coinRow = (page, asset) => money(page).locator(`tr[data-testid="money-row"][data-asset="${asset}"]`).first();
 
-async function proLayout(page) {
-  await page.goto('/money');
-  await page
-    .getByRole('radiogroup', { name: 'Simple or Pro layout' })
-    .or(page.getByRole('group', { name: 'Simple or Pro layout' }))
-    .first()
-    .getByText('Pro')
-    .click();
-  await expect(page.locator('[data-testid="if-money"][data-density="pro"]')).toBeVisible();
-}
-
-/** The Pro columns of one coin's row, as the page shows them. */
-async function proCells(page, asset) {
+/** The set-aside columns of one coin's row, as the page shows them. */
+async function rowCells(page, asset) {
   const row = coinRow(page, asset);
   await expect(row.locator('[data-col="available"]')).not.toHaveText('—');
   const cell = async (col) => (await row.locator(`[data-col="${col}"]`).innerText()).trim();
@@ -257,8 +246,9 @@ test(`${J}, with the user-venue door off, on our own ledger (the custodial branc
   expect(toUnits(after.total)).toBe(toUnits(before.total));
   run.write({ orderId: order.id, hold: fromUnits(hold) });
 
-  await proLayout(page);
-  const cells = await proCells(page, 'USDT');
+  await page.goto('/money');
+  await expect(money(page)).toBeVisible();
+  const cells = await rowCells(page, 'USDT');
   expect(cells).toEqual({ available: amountText(after.free), inOrders: amountText(after.used), locked: '0', inSpaces: '0' });
   // The parts add to the ledger total, and the row's own amount is that total.
   expect(toUnits(after.free) + toUnits(after.used)).toBe(toUnits(after.total));
@@ -315,8 +305,6 @@ test(`${J}, with the user-venue door off, on our own ledger (the custodial branc
   test.setTimeout(150_000);
   const who = account();
   const { hold } = run.read();
-  // The step reads the Pro columns, so this browser has chosen Pro (the app opens in Simple).
-  await chosePro(page);
   await signIn(page, who);
   await openFuturesAccess(page);
   const ticket = page.getByRole('region', { name: 'Order ticket' });
@@ -347,8 +335,8 @@ test(`${J}, with the user-venue door off, on our own ledger (the custodial branc
     // The ledger's "used" is every lock: the order's hold plus the position's collateral.
     expect(toUnits(now.used)).toBe(toUnits(hold) + collateral);
     await page.goto('/money');
-    await expect(page.locator('[data-testid="if-money"][data-density="pro"]')).toBeVisible();
-    const cells = await proCells(page, 'USDT');
+    await expect(money(page)).toBeVisible();
+    const cells = await rowCells(page, 'USDT');
     expect(cells).toEqual({
       available: amountText(now.free),
       inOrders: amountText(hold),
@@ -377,8 +365,6 @@ test(`${J}, with the user-venue door off, on our own ledger (the custodial branc
 }) => {
   const who = account();
   const { orderId } = run.read();
-  // The step reads the Pro columns, so this browser has chosen Pro (the app opens in Simple).
-  await chosePro(page);
   await signIn(page, who);
   await page.goto(deskPath('BTC/USDT'));
   await page.locator('[role=tab]', { hasText: 'Open orders' }).click();
@@ -397,8 +383,8 @@ test(`${J}, with the user-venue door off, on our own ledger (the custodial branc
   expect(toUnits(now.used)).toBe(0n);
   expect(toUnits(now.free)).toBe(toUnits(now.total));
   await page.goto('/money');
-  await expect(page.locator('[data-testid="if-money"][data-density="pro"]')).toBeVisible();
-  expect(await proCells(page, 'USDT')).toEqual({ available: amountText(now.free), inOrders: '0', locked: '0', inSpaces: '0' });
+  await expect(money(page)).toBeVisible();
+  expect(await rowCells(page, 'USDT')).toEqual({ available: amountText(now.free), inOrders: '0', locked: '0', inSpaces: '0' });
   await page.goto('/money/balance/USDT');
   await expect(page.getByText('Nothing of your USDT is set aside right now.')).toBeVisible();
 });

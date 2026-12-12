@@ -50,7 +50,7 @@ import { VerifyFirstNote } from '../../../shared/verify-first';
 import { WhereAllocation } from './WhereAllocation';
 import { WhereHoldingsChange } from './WhereHoldingsChange';
 import { isHiddenPath, navigate, refusalCopy } from './deps';
-import { buyHref } from './links';
+import { buyHref, deskHref } from './links';
 import { balanceEntriesHref } from './balance-entries-model';
 import { SourceActivity } from './SourceActivity';
 import { NO_FILTERS } from './activity-filter';
@@ -63,22 +63,26 @@ const RECENT_LINES = 5;
 
 type T = ReturnType<typeof whereCopy.useCopy>['t'];
 
-export function WhereItSits({ status }: { status: VenueUp }) {
+export function WhereItSits({ status, onLeaveMove }: { status: VenueUp; onLeaveMove?: () => void }) {
   const chainId = status.chainId ?? APP_CHAIN_ID;
   return (
     <WalletProvider chainId={chainId} scope="assets">
       <AppFrame>
-        <Sources status={status} chainId={chainId} />
+        <Sources status={status} chainId={chainId} onLeaveMove={onLeaveMove} />
       </AppFrame>
     </WalletProvider>
   );
 }
 
-function Sources({ status, chainId }: { status: VenueUp; chainId: number }) {
+function Sources({ status, chainId, onLeaveMove }: { status: VenueUp; chainId: number; onLeaveMove?: () => void }) {
   const { t } = whereCopy.useCopy();
   const owner = useTradingAddress();
   const [withdrawOpen, setWithdrawOpen] = useState(() => new URLSearchParams(location.search).get('withdraw') === 'partner');
-  const [moving, setMoving] = useState<MoveStart | null>(null);
+  const [moving, setMoving] = useState<MoveStart | null>(onLeaveMove ? 'deposit' : null);
+  const closeMove = () => {
+    setMoving(null);
+    onLeaveMove?.();
+  };
   const openWithdraw = () => {
     setWithdrawOpen(true);
     navigate('/money?withdraw=partner');
@@ -104,7 +108,7 @@ function Sources({ status, chainId }: { status: VenueUp; chainId: number }) {
         <PartnerHolds />
         <PartnerSend />
       </Sheet>
-      {moving ? <MoveMoneySheet start={moving} onClose={() => setMoving(null)} /> : null}
+      {moving ? <MoveMoneySheet start={moving} onClose={closeMove} /> : null}
     </div>
   );
 }
@@ -464,7 +468,7 @@ function TradingCard({
   const data = venue.data;
   const totals = data ? venueTotals(data) : null;
   const free = data ? (data.rows.find((r) => r.asset === totals?.asset) ?? data.rows.find((r) => /USDC/.test(r.asset))) : undefined;
-  const desk = buyHref(null, null, false, 'pro');
+  const desk = deskHref(null, false);
   return (
     <Panel
       title={t('Place trading')}

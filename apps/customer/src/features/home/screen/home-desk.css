@@ -1,5 +1,5 @@
 /*
- * Simple Home's one layout, "Desk": the trading desk's grammar. Each part is
+ * Home's one layout, "Desk": the trading desk's grammar. Each part is
  * a flat panel with a hairline edge, tight padding and tight gaps; the total is a compact account panel with its four
  * keys in an even 2×2 grid. On a computer three docked columns: the account panel at the start, the centre (the
  * markets, then the open positions and orders and the recent activity) in the middle, the rail's panels at the end, so

@@ -15,7 +15,6 @@ export const DEDICATED_DEMO_SURFACES = new Set(['apps/customer/src/app/kit/VoltK
  * @type {Record<string, string[]>}
  */
 export const EMPTY_STATE_ZEROS = {
-  'apps/customer/src/features/home/screen/HomePro.tsx': ['value="0.00"'],
   'apps/customer/src/features/home/screen/index.tsx': ['value="0.00"'],
 };
 

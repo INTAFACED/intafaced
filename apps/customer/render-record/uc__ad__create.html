@@ -62,13 +62,7 @@
 <input role="combobox" aria-expanded="false" aria-autocomplete="list" aria-label="Search markets" autocomplete="off" spellcheck="false" placeholder="Search markets" data-slot="input" type="text" value="" name="global-search">
 <kbd aria-hidden="true">Ctrl K</kbd>
 </div>
-<span class="tb-mode max-[1000px]:hidden" id="base-ui-_r_1_" data-base-ui-tooltip-trigger="" data-slot="tooltip-trigger">
-<div class="lit-segmented" role="group" aria-label="Simple or Pro layout">
-<button type="button" aria-pressed="true">Simple</button>
-<button type="button" aria-pressed="false">Pro</button>
-</div>
-</span>
-<button type="button" tabindex="0" data-base-ui-click-trigger="" id="base-ui-_r_2_" aria-haspopup="dialog" aria-expanded="false" data-slot="popover-trigger" data-testid="tb-bell" aria-label="Notifications" class="tb-icon-button tb-bell">
+<button type="button" tabindex="0" data-base-ui-click-trigger="" id="base-ui-_r_1_" aria-haspopup="dialog" aria-expanded="false" data-slot="popover-trigger" data-testid="tb-bell" aria-label="Notifications" class="tb-icon-button tb-bell">
 <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-bell" aria-hidden="true">
 <path d="M10.268 21a2 2 0 0 0 3.464 0">
 </path>
@@ -136,12 +130,12 @@
 </div>
 <div class="lt-field-row">
 <div class="lit-field-control">
-<label for="_r_3_">Asset</label>
-<input autocomplete="off" maxlength="16" aria-invalid="false" id="_r_3_" data-slot="input" value="">
+<label for="_r_2_">Asset</label>
+<input autocomplete="off" maxlength="16" aria-invalid="false" id="_r_2_" data-slot="input" value="">
 </div>
 <div class="lit-field-control">
-<label for="_r_4_">Fiat currency</label>
-<input maxlength="3" autocomplete="off" aria-invalid="false" id="_r_4_" data-slot="input" value="">
+<label for="_r_3_">Fiat currency</label>
+<input maxlength="3" autocomplete="off" aria-invalid="false" id="_r_3_" data-slot="input" value="">
 </div>
 </div>
 <div class="lt-stack" data-testid="posting-checklist">
@@ -161,22 +155,22 @@
 </div>
 </div>
 <div class="lit-field-control">
-<label for="_r_5_">Price per unit</label>
-<input inputmode="decimal" autocomplete="off" maxlength="40" aria-invalid="false" id="_r_5_" data-slot="input" value="">
+<label for="_r_4_">Price per unit</label>
+<input inputmode="decimal" autocomplete="off" maxlength="40" aria-invalid="false" id="_r_4_" data-slot="input" value="">
 </div>
 <div class="lt-field-row">
 <div class="lit-field-control">
-<label for="_r_6_">Minimum per order</label>
+<label for="_r_5_">Minimum per order</label>
+<input inputmode="decimal" autocomplete="off" maxlength="40" aria-invalid="false" id="_r_5_" data-slot="input" value="">
+</div>
+<div class="lit-field-control">
+<label for="_r_6_">Maximum per order</label>
 <input inputmode="decimal" autocomplete="off" maxlength="40" aria-invalid="false" id="_r_6_" data-slot="input" value="">
 </div>
+</div>
 <div class="lit-field-control">
-<label for="_r_7_">Maximum per order</label>
+<label for="_r_7_">Total quantity (optional)</label>
 <input inputmode="decimal" autocomplete="off" maxlength="40" aria-invalid="false" id="_r_7_" data-slot="input" value="">
-</div>
-</div>
-<div class="lit-field-control">
-<label for="_r_8_">Total quantity (optional)</label>
-<input inputmode="decimal" autocomplete="off" maxlength="40" aria-invalid="false" id="_r_8_" data-slot="input" value="">
 </div>
 <div class="lt-stack" data-testid="offer-level-limits">
 <p class="lt-muted">The limits for your level could not be read just now. <button type="button" class="lit-button" data-slot="button" data-variant="ghost" data-tone="quiet" data-size="md">Try again</button>
@@ -201,16 +195,16 @@
 </label>
 <label class="lt-field">
 <span>Auto-reply (optional)</span>
-<textarea maxlength="600" aria-invalid="false" aria-describedby="_r_9_-hint">
+<textarea maxlength="600" aria-invalid="false" aria-describedby="_r_8_-hint">
 </textarea>
-<small id="_r_9_-hint">Sent to the person who takes your ad. The same content rules as your terms apply.</small>
+<small id="_r_8_-hint">Sent to the person who takes your ad. The same content rules as your terms apply.</small>
 </label>
 <fieldset class="lt-stack-tight" data-testid="offer-requirements">
 <legend class="lt-label">Counterparty requirements (optional)</legend>
 <small class="lt-muted">A taker below any of these is refused and told what they would need.</small>
 <label class="lt-field">
-<span id="_r_10_-label">Lowest verification level</span>
-<select aria-labelledby="_r_10_-label">
+<span id="_r_9_-label">Lowest verification level</span>
+<select aria-labelledby="_r_9_-label">
 <option value="">Any level</option>
 <option value="basic">Basic</option>
 <option value="full">Full</option>
@@ -219,12 +213,12 @@
 </label>
 <div class="lt-field-row">
 <div class="lit-field-control">
-<label for="_r_11_">Fewest finished orders</label>
-<input inputmode="numeric" autocomplete="off" maxlength="9" aria-invalid="false" id="_r_11_" data-slot="input" value="">
+<label for="_r_10_">Fewest finished orders</label>
+<input inputmode="numeric" autocomplete="off" maxlength="9" aria-invalid="false" id="_r_10_" data-slot="input" value="">
 </div>
 <div class="lit-field-control">
-<label for="_r_12_">Lowest completion rate (%)</label>
-<input inputmode="decimal" autocomplete="off" maxlength="6" aria-invalid="false" id="_r_12_" data-slot="input" value="">
+<label for="_r_11_">Lowest completion rate (%)</label>
+<input inputmode="decimal" autocomplete="off" maxlength="6" aria-invalid="false" id="_r_11_" data-slot="input" value="">
 </div>
 </div>
 </fieldset>
