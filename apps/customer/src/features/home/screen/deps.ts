@@ -5,7 +5,6 @@ export {
   sharedNames,
   venueNote,
   fmtAmount,
-  fmtChangeLine,
   fmtPct,
   fmtUsd,
   classifyRefusal,
