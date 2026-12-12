@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { stripVTControlCharacters } from 'node:util';
-import { BUDGET_TITLE, ghResetWait, waitLine } from './api-budget.mjs';
+import { budgetRetry, ghResetWait, pause } from './api-budget.mjs';
 import { countCall } from './api-count.mjs';
 import { BETA_SCREENS } from '../scripts/journey-screens.mjs';
 
@@ -766,17 +766,6 @@ const ghApi = (path) =>
       execFileSync('gh', ['api', '-H', 'Accept: application/vnd.github+json', path], { encoding: 'utf8', maxBuffer: 64 * 2 ** 20 }),
     );
   });
-export function budgetRetry(call, { wait = pause, waitFor = ghResetWait, log = console.log } = {}) {
-  try {
-    return call();
-  } catch (e) {
-    const w = waitFor(`${e?.stderr ?? ''}\n${e?.message ?? ''}`);
-    if (!w) throw e;
-    log(`::notice title=${BUDGET_TITLE}::${waitLine(w.ms, w.reset)}`);
-    wait(w.ms);
-    return call();
-  }
-}
 /**
  * External: Every item of a GitHub list, pages of 100. `most`: the most items GitHub serves for this list. Once that many are read,
  * the next page is empty by GitHub's own rule, so it is not asked for (intafaced#13394).
@@ -813,7 +802,6 @@ export function lastLine(stderr) {
       .pop() ?? ''
   );
 }
-const pause = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
 export function ghDownload(args, { run = execFileSync, wait = pause, tries = 3, pauses = [5_000, 15_000], waitFor = ghResetWait } = {}) {
   for (let attempt = 1; ; attempt++) {
     try {
