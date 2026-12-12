@@ -7,7 +7,7 @@ import Activity from './Activity';
 import ActivityDetail from './ActivityDetail';
 import Pnl from './pnl/Pnl';
 import { MoneyRoom } from './MoneyRoom';
-import { moneyPart } from './money-part';
+import { moneyPart, movePart } from './money-part';
 import { SourceEntries, asksForSourceRecords } from './SourceEntries';
 import { useVenueMode } from '../../trade';
 
@@ -17,7 +17,8 @@ export default function MoneyScreen({ path, search, params }: ScreenProps) {
   if (path === '/money/pnl') return <Pnl search={search} />;
   if (path === '/money/activity') return <Activity search={search} />;
   if (path.startsWith('/money/activity/')) return <ActivityDetail rawId={params.id ?? path.slice('/money/activity/'.length)} />;
-  return <MoneyRoom move={path === '/money/move'} at={path === '/money' ? moneyPart(search) : undefined} />;
+  const move = path === '/money/move';
+  return <MoneyRoom move={move} moveAt={move ? movePart(search) : undefined} at={path === '/money' ? moneyPart(search) : undefined} />;
 }
 
 function Entries({ rawAsset, search }: { rawAsset: string; search: string }) {

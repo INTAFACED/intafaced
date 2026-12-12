@@ -619,16 +619,18 @@ test(`${J} #5 opens the asset and network list: the same asset rows and precisio
   expect(deposits.assets.map((asset) => asset.assetId)).not.toContain(RETIRED);
   expect(row(RETIRED)).toMatchObject({ state: 'retired', allowedActions: [] });
 
-  // The page: from Assets, every listed row with its precision and networks, the retired one marked and linked to its history.
+  // The list: from Assets, Move money opens at Supported assets and networks, in place at /uc/assets (beta blueprint fold,
+  // issue 15059), with every listed row's precision and networks, the retired one marked and linked to its history.
   await signIn(page, who);
   await page.goto('/money');
   await page.mouse.move(0, 600);
   await page.getByRole('link', { name: 'Supported assets and networks', exact: true }).click();
   await expect(page).toHaveURL(/\/uc\/assets$/);
-  await expect(page.getByRole('heading', { name: 'Supported assets and networks', level: 1 })).toBeVisible();
-  const table = page.getByTestId('supported-assets');
+  const part = page.getByRole('dialog', { name: 'Supported assets and networks', exact: true });
+  await expect(part).toBeVisible();
+  const table = part.getByTestId('supported-assets');
   await expect(table.locator('tbody tr')).toHaveCount(listed.length);
-  const venueNetwork = page
+  const venueNetwork = part
     .getByTestId('deposit-terms')
     .locator('div', { has: page.locator('dt', { hasText: /^Network$/ }) })
     .locator('dd');

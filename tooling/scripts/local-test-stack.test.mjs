@@ -2664,7 +2664,6 @@ console.log('local-test-stack: customer folder override checks passed');
     if (routePath === '/wallet/embedded') return at('features/protocol/embedded-wallet/EmbeddedWalletRoom.tsx');
     if (routePath === '/wallet/send') return at('features/protocol/wallet/SendRoom.tsx');
     if (routePath === '/wallet/venue') return at('features/protocol/venue-wallet/VenueWalletRoom.tsx');
-    if (routePath === '/uc/assets') return at('features/money/SupportedAssets.tsx');
     if (routePath === '/bank/spaces') return at('features/money/spaces/SpacesRoom.tsx');
     if (routePath === '/bank/cards') return at('features/money/cards-room/CardsRoom.tsx');
     if (routePath === '/bank/ramps/new') return at('features/money/add-money/AddMoneyRoom.tsx');

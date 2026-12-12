@@ -920,7 +920,9 @@ export const moneyRooms = areaRooms('money', moneyCopy, [
     description: 'What you can deposit and withdraw',
     door: 'Money',
     area: 'money',
-    kit: true,
+    screen: 'money',
+    alias: '/money/move?at=assets',
+    inPlace: true,
   },
   {
     path: '/approveAddress',
