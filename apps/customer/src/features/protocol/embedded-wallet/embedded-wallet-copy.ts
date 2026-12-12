@@ -19,7 +19,7 @@ const en = {
   cardOneSignature: 'One signature, after your passkey',
   cardNotConnected: 'To do',
   cardRecovery: 'Add a recovery passkey from your wallet page.',
-  cardKeptAt: 'Kept at',
+  cardKeptAt: 'Key kept at',
   cardWhoSigns: 'Who can sign',
   cardOnlyYou: 'Only you, after your passkey',
   cardNetwork: 'Network',
