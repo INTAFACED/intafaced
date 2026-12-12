@@ -73,6 +73,35 @@ pub fn margin_item(row: &MarginRow) -> Result<Json, Refusal> {
     ]))
 }
 
+/// A loan whose server loan-to-value is over the owner's margin warning level and has no open call yet (J-home-ia-01 #7).
+pub fn margin_warning_item(loan_id: &str, ltv_bps: i64) -> Result<Json, Refusal> {
+    Ok(Json::obj([
+        ("id", Json::str(format!("margin_health:{loan_id}"))),
+        ("kind", Json::str("margin_health")),
+        ("source", Json::str("bank")),
+        ("severity", Json::str("warning")),
+        ("titleKey", Json::str("bank.margin.warning")),
+        ("link", Json::str("/bank/loans")),
+        ("ratio", Json::str(bps_ratio(ltv_bps)?)),
+    ]))
+}
+
+/// The person's loans over the margin warning level, each with its server loan-to-value: none while the owner's level
+/// is blank (it can be set only with the custodial layer on, env.rs); a mark that cannot be read refuses, never "none".
+pub fn over_warning(d: &Deps<'_>, user_id: &str) -> Result<Vec<(String, i64)>, Refusal> {
+    d.door.loans_deps(d.now, |l| {
+        let Some(level) = l.settings.margin_warning_ltv_bps else {
+            return Ok(Vec::new());
+        };
+        Ok(crate::loans::sweep::mark_user(l, user_id)?
+            .loans
+            .into_iter()
+            .filter(|m| m.ltv_bps > level)
+            .map(|m| (m.loan_id, m.ltv_bps))
+            .collect())
+    })
+}
+
 pub fn frozen_card_item(row: &FrozenCardRow) -> Json {
     let by = row.frozen_by.as_deref();
     let by_bank = by == Some("operator");
@@ -106,7 +135,11 @@ pub fn frozen_card_item(row: &FrozenCardRow) -> Json {
     Json::Object(fields)
 }
 
-pub fn list(c: &mut impl GenericClient, user_id: &str) -> Result<Json, Refusal> {
+pub fn list(
+    c: &mut impl GenericClient,
+    user_id: &str,
+    warnings: &[(String, i64)],
+) -> Result<Json, Refusal> {
     let margins = c
         .query(
             "SELECT DISTINCT ON (l.id) \
@@ -145,15 +178,24 @@ pub fn list(c: &mut impl GenericClient, user_id: &str) -> Result<Json, Refusal> 
             })
         })
         .collect::<Result<Vec<FrozenCardRow>, Refusal>>()?;
-    items(margins, &cards)
+    items(margins, warnings, &cards)
 }
 
-pub fn items(mut margins: Vec<MarginRow>, cards: &[FrozenCardRow]) -> Result<Json, Refusal> {
+pub fn items(
+    mut margins: Vec<MarginRow>,
+    warnings: &[(String, i64)],
+    cards: &[FrozenCardRow],
+) -> Result<Json, Refusal> {
     margins.sort_by_key(|m| m.grace_expires_at.0);
     let mut out = margins
         .iter()
         .map(margin_item)
         .collect::<Result<Vec<Json>, Refusal>>()?;
+    for (loan_id, ltv_bps) in warnings {
+        if !margins.iter().any(|m| &m.loan_id == loan_id) {
+            out.push(margin_warning_item(loan_id, *ltv_bps)?);
+        }
+    }
     out.extend(cards.iter().map(frozen_card_item));
     out.truncate(MAX_ITEMS);
     Ok(Json::obj([("items", Json::Array(out))]))
@@ -171,7 +213,9 @@ pub fn answer(d: &Deps<'_>, ctx: &Ctx<'_>) -> Option<Result<Json, TrpcError>> {
             "Sign in on this device to see what needs you [bank.work_items_delegated]",
         )));
     }
-    Some(with(d.store(), |c| list(c, &p.user_id)).map_err(|r| {
+    let listed = over_warning(d, &p.user_id)
+        .and_then(|warnings| with(d.store(), |c| list(c, &p.user_id, &warnings)));
+    Some(listed.map_err(|r| {
         to_trpc(r, || {
             service_kit::approvals::random_uuid().unwrap_or_default()
         })
@@ -193,5 +237,38 @@ mod tests {
             ["0", "0.0001", "0.75", "0.7812", "1", "1.2345"]
         );
         assert!(bps_ratio(-1).is_err());
+    }
+
+    #[test]
+    fn a_loan_over_the_warning_level_is_a_warning_with_its_ratio_unless_its_call_is_already_listed()
+    {
+        let call = MarginRow {
+            loan_id: "in-call".to_owned(),
+            status: "margin_call".to_owned(),
+            collateral_asset_id: "BTC".to_owned(),
+            ltv_bps: 8100,
+            cure_collateral_amount: "0.01".to_owned(),
+            grace_expires_at: Instant(0),
+        };
+        let warnings = [("in-call".to_owned(), 8100), ("near".to_owned(), 7812)];
+        let listed = items(vec![call], &warnings, &[]).unwrap();
+        let Some(Json::Array(list)) = listed.get("items") else {
+            panic!("{}", listed.compact())
+        };
+        let titles: Vec<String> = list
+            .iter()
+            .map(|i| i.get("titleKey").unwrap().compact())
+            .collect();
+        assert_eq!(
+            titles,
+            ["\"bank.margin.call_open\"", "\"bank.margin.warning\""]
+        );
+        let near = &list[1];
+        assert_eq!(near.get("severity").unwrap().compact(), "\"warning\"");
+        assert_eq!(
+            near.get("titleKey").unwrap().compact(),
+            "\"bank.margin.warning\""
+        );
+        assert_eq!(near.get("ratio").unwrap().compact(), "\"0.7812\"");
     }
 }
