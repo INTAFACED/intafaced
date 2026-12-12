@@ -100,6 +100,22 @@ describe('step picture from the top', { timeout: BROWSER_TEST_TIMEOUT }, () => {
     await close();
   });
 
+  // Catches: a step picture that resizes the page under an open panel, so the next press finds it gone; only a real
+  // Chromium passes the page through a 1 pixel window, so no type, lint or other test sees it.
+  it('taking the picture never changes the width the page sees while a panel is open, so a panel shown on wide screens only stays', async (t) => {
+    if (!browser) return t.skip(`no Chromium to drive: ${why}`);
+    const { page, close } = await pageOf('<div role="dialog" id="panel" style="position:fixed;top:40px;right:0">Notifications</div>');
+    // The app's shell draws its bell, and the bell's open panel, for one side of a width only.
+    await page.evaluate(() => {
+      matchMedia('(min-width: 300px)').addEventListener('change', () => document.getElementById('panel')?.remove());
+    });
+    const png = await takePicture(page);
+    await page.evaluate(() => new Promise((frame) => requestAnimationFrame(() => requestAnimationFrame(frame))));
+    expect(await page.locator('#panel').count()).toBe(1);
+    expect([png.readUInt32BE(16), png.readUInt32BE(20)]).toEqual([400, 600]);
+    await close();
+  });
+
   it('an open dialog that is not modal keeps the page as the step left it', async (t) => {
     if (!browser) return t.skip(`no Chromium to drive: ${why}`);
     const { page, close } = await pageOf('<div role="dialog" style="position:absolute;top:1520px">Note</div>');
