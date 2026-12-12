@@ -40,6 +40,8 @@ import {
   transferCalldata,
   useVenueDepositRoute,
   useWallet,
+  WITHDRAWAL_FOLLOW_EVERY_MS,
+  WITHDRAWAL_FOLLOW_MS,
   type VenueDepositRoute,
 } from '../../protocol';
 import { useOwner, useVenueApi, useVenueMode } from '../../trade';
@@ -343,7 +345,12 @@ function Move({ start, onClose }: { start: MoveTab; onClose: () => void }) {
       if (!mounted.current) return;
       saved = recorded.ok ? true : recorded.message;
     }
-    setStep({ kind: 'following', reference: sent.nonce });
+    const receipt = (record: VenueWithdrawal | null): Step => ({
+      kind: 'receipt',
+      done: { tab: kind, nonce: sent.nonce, asked: ask.amount, asset: ask.asset, destination: ask.destination, record, saved },
+    });
+    const accepted = sent.kind === 'sent';
+    setStep(accepted ? receipt(null) : { kind: 'following', reference: sent.nonce });
     const last = await followWithdrawal(
       async (nonce) => {
         const read = await account.withdrawal(ask.owner, nonce);
@@ -352,18 +359,14 @@ function Move({ start, onClose }: { start: MoveTab; onClose: () => void }) {
       sent.nonce,
       {
         pause: sleep,
-        every: FOLLOW_EVERY_MS,
-        until: Date.now() + FOLLOW_MS,
+        every: WITHDRAWAL_FOLLOW_EVERY_MS,
+        until: Date.now() + WITHDRAWAL_FOLLOW_MS,
         alive: () => mounted.current,
-        onRecord: (record) =>
-          setStep({
-            kind: 'receipt',
-            done: { tab: kind, nonce: sent.nonce, asked: ask.amount, asset: ask.asset, destination: ask.destination, record, saved },
-          }),
+        onRecord: (record) => setStep(receipt(record)),
       },
     );
     if (!mounted.current) return;
-    if (!last) setStep({ kind: 'unknown', reference: sent.nonce });
+    if (!last && !accepted) setStep({ kind: 'unknown', reference: sent.nonce });
     setRevision((n) => n + 1);
   }
 

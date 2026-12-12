@@ -117,6 +117,10 @@ export function toTokenUnits(amount: string, decimals: number): bigint | null {
   return units > 0n ? units : null;
 }
 
+// External: Hyperliquid lists a withdrawal only once its bridge has paid, four to five minutes after the wallet signed; a read costs 20 of the 1,200 request weight an IP may spend a minute.
+export const WITHDRAWAL_FOLLOW_MS = 600_000;
+export const WITHDRAWAL_FOLLOW_EVERY_MS = 5_000;
+
 export function venueWithdrawalKey(owner: string, askedAt: number): string {
   return `venue-withdraw:${owner.toLowerCase()}:${askedAt}`;
 }

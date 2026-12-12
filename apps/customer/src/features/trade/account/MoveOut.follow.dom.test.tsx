@@ -15,8 +15,8 @@ import { parseReceipt } from '../../protocol';
 
 const OWNER = '0x1111111111111111111111111111111111111111';
 const ACCOUNT: UserVenueAccount = { venueId: 'hyperliquid-testnet', owner: OWNER, subAccount: null };
-const NONCE = '1796338800000';
-const NONCE_2 = '1796338860000';
+const NONCE = '1797096006070';
+const NONCE_2 = '1797096066070';
 const TOKEN = '0x3333333333333333333333333333333333333333';
 const PAY_IN = '0x2222222222222222222222222222222222222222';
 const SENT = `0x${'fe'.repeat(32)}`;
@@ -66,6 +66,7 @@ let intents: VenueIntent[] = [];
 let stepUpFields: Record<string, unknown>[] = [];
 let withdrawal: VenueWithdrawal | null = null;
 let paidLater: VenueWithdrawal | null = null;
+let listedAt = 0;
 let credited = true;
 let withdrawals: Record<string, VenueWithdrawal | null> = {};
 let nonces: string[] = [];
@@ -135,7 +136,7 @@ vi.mock('../../protocol', async (original) => {
         ok: true,
         data: {
           asOf: '2026-12-04T00:00:00.000Z',
-          value: nonce in withdrawals ? withdrawals[nonce] : sends.length && paidLater ? paidLater : withdrawal,
+          value: now < listedAt ? null : nonce in withdrawals ? withdrawals[nonce] : sends.length && paidLater ? paidLater : withdrawal,
         },
       }),
     }),
@@ -166,6 +167,7 @@ beforeEach(() => {
   stepUpFields = [];
   withdrawal = null;
   paidLater = null;
+  listedAt = 0;
   credited = true;
   withdrawals = {};
   nonces = [];
@@ -204,7 +206,7 @@ const payout = (units: bigint, to = OWNER, token = TOKEN) => ({
     { address: token, topics: [TRANSFER, word('0x4444444444444444444444444444444444444444'), word(to)], data: word(units.toString(16)) },
   ],
 });
-const PAID_TX = `0x${'ab'.repeat(32)}`;
+const PAID_TX = '0x29a9eed173c58e2e8121416ebe96de9ea1c205165d3d4b1e36723f022559af59';
 const PAID_TX_2 = `0x${'ac'.repeat(32)}`;
 
 const settle = () => vi.waitFor(() => expect(host.querySelector('[role="status"]:not([data-testid])')).toBeNull(), { timeout: 5_000 });
@@ -214,49 +216,48 @@ describe("J-derivatives-25 #10 #11: the move out read from Hyperliquid's recorde
     const summary = await recordedSummary();
     expect(summary.asset).toBe('USDC-PERP');
     render(summary);
-    await moveOut('12.5');
+    await moveOut('10');
     expect(intents).toHaveLength(1);
-    expect(intents[0]).toMatchObject({ kind: 'withdraw', asset: summary.asset, amount: '12.5', destination: OWNER });
-    expect(stepUpFields[0]).toMatchObject({ asset: summary.asset, amount: '12.5', destination: OWNER });
+    expect(intents[0]).toMatchObject({ kind: 'withdraw', asset: summary.asset, amount: '10', destination: OWNER });
+    expect(stepUpFields[0]).toMatchObject({ asset: summary.asset, amount: '10', destination: OWNER });
     expect(host.querySelector('[data-testid="move-out-refusal"]')).toBeNull();
   });
 
   it('sends nothing on for money reaching the wallet that is not the venue’s payout, then sends the payout the venue names, once (#13280)', async () => {
     const recorded = (await recordedWithdrawal())!;
-    expect(recorded).toMatchObject({ nonce: NONCE, amount: '12.5', status: 'pending', networkFee: { known: false } });
-    expect(recorded.txHash).toBeUndefined();
-    withdrawals = { [NONCE]: recorded };
+    expect(recorded).toMatchObject({ nonce: NONCE, amount: '9', status: 'done', txHash: PAID_TX, networkFee: { known: false } });
+    withdrawals = { [NONCE]: null };
     balances = [3_000_000n, 8_000_000n];
     receipts = { [`0x${'99'.repeat(32)}`]: payout(5_000_000n) };
     const summary = await recordedSummary();
     render(summary);
-    await moveOut('12.5');
+    await moveOut('10');
     await vi.waitFor(() => expect(host.querySelector('[data-testid="move-out-on-its-way"]')).not.toBeNull(), { timeout: 5_000 });
     expect(sends).toEqual([]);
     expect(host.querySelector('[data-testid="move-out-done"]')).toBeNull();
 
-    withdrawals = { [NONCE]: { ...recorded, txHash: PAID_TX } };
-    receipts = { ...receipts, [PAID_TX]: payout(11_500_000n) };
+    withdrawals = { [NONCE]: recorded };
+    receipts = { ...receipts, [PAID_TX]: payout(9_000_000n) };
     const kept = host.querySelector('[data-testid="move-out-on-its-way"]')!;
     await act(async () => [...kept.querySelectorAll('button')].find((b) => b.textContent === 'Check again')!.click());
     await vi.waitFor(() => expect(host.querySelector('[data-testid="move-out-done"]')).not.toBeNull(), { timeout: 5_000 });
     expect(sends).toEqual([
-      { to: TOKEN, data: `0xa9059cbb${PAY_IN.slice(2).padStart(64, '0')}${(11_500_000).toString(16).padStart(64, '0')}` },
+      { to: TOKEN, data: `0xa9059cbb${PAY_IN.slice(2).padStart(64, '0')}${(9_000_000).toString(16).padStart(64, '0')}` },
     ]);
-    expect(host.querySelector('[data-leg="send"]')!.textContent).toContain('Your wallet sends 11.50 ');
+    expect(host.querySelector('[data-leg="send"]')!.textContent).toContain('Your wallet sends 9.00 ');
     expect(intents).toHaveLength(1);
     await settle();
   });
 
   it('waits on a payout the venue names until its receipt pays the wallet the pay-in token, and counts nothing else in it', async () => {
     const recorded = (await recordedWithdrawal())!;
-    withdrawals = { [NONCE]: { ...recorded, txHash: PAID_TX } };
+    withdrawals = { [NONCE]: recorded };
     const other = '0x5555555555555555555555555555555555555555';
     render(await recordedSummary());
-    await moveOut('12.5');
+    await moveOut('10');
     await vi.waitFor(() => expect(host.querySelector('[data-testid="move-out-on-its-way"]')).not.toBeNull(), { timeout: 5_000 });
     expect(sends).toEqual([]);
-    const mined = payout(11_500_000n);
+    const mined = payout(9_000_000n);
     receipts = {
       [PAID_TX]: { ...mined, logs: [...payout(7_000_000n, OWNER, other).logs, ...payout(2_000_000n, other).logs, ...mined.logs] },
     };
@@ -264,28 +265,40 @@ describe("J-derivatives-25 #10 #11: the move out read from Hyperliquid's recorde
     await act(async () => [...kept.querySelectorAll('button')].find((b) => b.textContent === 'Check again')!.click());
     await vi.waitFor(() => expect(host.querySelector('[data-testid="move-out-done"]')).not.toBeNull(), { timeout: 5_000 });
     expect(sends).toHaveLength(1);
-    expect(sends[0]!.data.endsWith((11_500_000).toString(16).padStart(64, '0'))).toBe(true);
+    expect(sends[0]!.data.endsWith((9_000_000).toString(16).padStart(64, '0'))).toBe(true);
     await settle();
   });
 
   it('shows the withdrawal as the venue reports it last: paid with its transaction, when that lands after the wallet saw the money', async () => {
-    withdrawal = { ...(await recordedWithdrawal())!, txHash: PAID_TX };
-    paidLater = { ...withdrawal, status: 'done' };
-    receipts = { [PAID_TX]: payout(11_500_000n) };
+    paidLater = (await recordedWithdrawal())!;
+    withdrawal = { ...paidLater, status: 'pending' };
+    receipts = { [PAID_TX]: payout(9_000_000n) };
     render(await recordedSummary());
-    await moveOut('12.5');
+    await moveOut('10');
     await vi.waitFor(() => expect(host.querySelector('[data-testid="move-out-done"]')).not.toBeNull(), { timeout: 5_000 });
     expect(sends).toHaveLength(1);
     expect(host.querySelector('[data-leg="withdrawal"] [data-tx]')!.getAttribute('data-tx')).toBe(PAID_TX);
   });
 
+  // Catches: a room that stops following before the venue lists the payout and leaves a paid withdrawal unfinished; the wait is the venue's own, which no type or existing test carries.
+  it('goes on by itself when the venue lists the withdrawal only once paid, 263 seconds after it was signed', async () => {
+    withdrawal = await recordedWithdrawal();
+    listedAt = 263_000;
+    receipts = { [PAID_TX]: payout(9_000_000n) };
+    render(await recordedSummary());
+    await moveOut('10');
+    await vi.waitFor(() => expect(host.querySelector('[data-testid="move-out-done"]')).not.toBeNull(), { timeout: 5_000 });
+    expect(sends).toHaveLength(1);
+    await settle();
+  });
+
   it('follows a send the partner has not yet credited by that send after a reload, never sending again', async () => {
-    withdrawal = { ...(await recordedWithdrawal())!, txHash: PAID_TX };
+    withdrawal = await recordedWithdrawal();
     credited = false;
-    receipts = { [PAID_TX]: payout(11_500_000n) };
+    receipts = { [PAID_TX]: payout(9_000_000n) };
     const summary = await recordedSummary();
     render(summary);
-    await moveOut('12.5');
+    await moveOut('10');
     await vi.waitFor(() => expect(host.querySelector('[data-testid="move-out-unconfirmed"]')).not.toBeNull(), { timeout: 5_000 });
     expect(sends).toHaveLength(1);
     act(() => root.unmount());
@@ -302,10 +315,9 @@ describe("J-derivatives-25 #10 #11: the move out read from Hyperliquid's recorde
   });
 
   it("keeps a withdrawal on its way when nothing arrives in the room's wait, across a reload, and sends nothing", async () => {
-    withdrawal = await recordedWithdrawal();
     const summary = await recordedSummary();
     render(summary);
-    await moveOut('12.5');
+    await moveOut('10');
     await vi.waitFor(() => expect(host.querySelector('[data-testid="move-out-on-its-way"]')).not.toBeNull(), { timeout: 5_000 });
     expect(host.querySelector('[data-testid="move-out-on-its-way"]')!.getAttribute('data-nonce')).toBe(NONCE);
     act(() => root.unmount());
@@ -313,20 +325,20 @@ describe("J-derivatives-25 #10 #11: the move out read from Hyperliquid's recorde
     render(summary);
     const kept = host.querySelector('[data-testid="move-out-on-its-way"]');
     expect(kept?.getAttribute('data-nonce')).toBe(NONCE);
-    withdrawal = { ...withdrawal!, txHash: PAID_TX };
-    receipts = { [PAID_TX]: payout(12_500_000n) };
+    withdrawal = await recordedWithdrawal();
+    receipts = { [PAID_TX]: payout(9_000_000n) };
     await act(async () => [...kept!.querySelectorAll('button')].find((b) => b.textContent === 'Check again')!.click());
     await vi.waitFor(() => expect(host.querySelector('[data-testid="move-out-done"]')).not.toBeNull(), { timeout: 5_000 });
     expect(intents).toHaveLength(1);
     expect(sends).toHaveLength(1);
-    expect(sends[0]!.data.endsWith((12_500_000).toString(16).padStart(64, '0'))).toBe(true);
+    expect(sends[0]!.data.endsWith((9_000_000).toString(16).padStart(64, '0'))).toBe(true);
     await settle();
   });
 
   it('keeps a second move out beside one still on its way, and follows each to its own send, once (#13279)', async () => {
     const recorded = (await recordedWithdrawal())!;
     nonces = [NONCE, NONCE_2];
-    withdrawals = { [NONCE]: recorded, [NONCE_2]: { ...recorded, nonce: NONCE_2, amount: '10' } };
+    withdrawals = { [NONCE]: null, [NONCE_2]: null };
     const units = (n: number) => (n * 1_000_000).toString(16).padStart(64, '0');
     const onItsWay = () => [...host.querySelectorAll('[data-testid="move-out-on-its-way"]')].map((e) => e.getAttribute('data-nonce'));
     const checkAgain = (nonce: string) =>
@@ -337,30 +349,30 @@ describe("J-derivatives-25 #10 #11: the move out read from Hyperliquid's recorde
       );
     render(await recordedSummary());
 
-    await moveOut('12.5');
+    await moveOut('10');
     await vi.waitFor(() => expect(onItsWay()).toEqual([NONCE]), { timeout: 5_000 });
 
-    withdrawals = { ...withdrawals, [NONCE]: { ...recorded, txHash: PAID_TX } };
-    receipts = { [PAID_TX]: payout(11_500_000n) };
-    await moveOut('10');
+    withdrawals = { ...withdrawals, [NONCE]: recorded };
+    receipts = { [PAID_TX]: payout(9_000_000n) };
+    await moveOut('5');
     await vi.waitFor(() => expect(onItsWay()).toEqual([NONCE, NONCE_2]), { timeout: 5_000 });
     expect(intents).toMatchObject([
-      { kind: 'withdraw', amount: '12.5' },
       { kind: 'withdraw', amount: '10' },
+      { kind: 'withdraw', amount: '5' },
     ]);
     expect(sends).toEqual([]);
 
     await checkAgain(NONCE);
     await vi.waitFor(() => expect(host.querySelector('[data-testid="move-out-done"]')).not.toBeNull(), { timeout: 5_000 });
-    expect(sends).toEqual([{ to: TOKEN, data: `0xa9059cbb${PAY_IN.slice(2).padStart(64, '0')}${units(11.5)}` }]);
+    expect(sends).toEqual([{ to: TOKEN, data: `0xa9059cbb${PAY_IN.slice(2).padStart(64, '0')}${units(9)}` }]);
     expect(onItsWay()).toEqual([NONCE_2]);
 
-    withdrawals = { ...withdrawals, [NONCE_2]: { ...withdrawals[NONCE_2]!, txHash: PAID_TX_2 } };
-    receipts = { ...receipts, [PAID_TX_2]: payout(9_000_000n) };
+    withdrawals = { ...withdrawals, [NONCE_2]: { ...recorded, nonce: NONCE_2, amount: '4', txHash: PAID_TX_2 } };
+    receipts = { ...receipts, [PAID_TX_2]: payout(4_000_000n) };
     await checkAgain(NONCE_2);
     await vi.waitFor(() => expect(sends).toHaveLength(2), { timeout: 5_000 });
     await vi.waitFor(() => expect(host.querySelector('[data-testid="move-out-done"]')).not.toBeNull(), { timeout: 5_000 });
-    expect(sends[1]).toEqual({ to: TOKEN, data: `0xa9059cbb${PAY_IN.slice(2).padStart(64, '0')}${units(9)}` });
+    expect(sends[1]).toEqual({ to: TOKEN, data: `0xa9059cbb${PAY_IN.slice(2).padStart(64, '0')}${units(4)}` });
     expect(onItsWay()).toEqual([]);
     expect(intents).toHaveLength(2);
     expect(localStorage.getItem(`intafaced:trading-move-out:w:${OWNER}`)).toBeNull();
