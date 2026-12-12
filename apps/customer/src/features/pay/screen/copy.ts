@@ -126,10 +126,7 @@ const messages = {
   'Handle changed': 'Your handle is now @{handle}',
   'Changes left one': 'You can change your handle 1 more time.',
   'Changes left {n}': 'You can change your handle {n} more times.',
-  'Changes used up {n}': {
-    one: 'You have changed your handle {count} time, the most allowed.',
-    other: 'You have changed your handle {count} times, the most allowed.',
-  },
+  'Changes used up {n}': 'You have changed your handle {n} times, the most allowed.',
   'Changes not open': 'Your handle can’t be changed: the number of changes allowed hasn’t been set.',
   'Handle rule characters': 'A handle uses only letters, digits and underscore.',
   'Handle rule length': 'A handle has 3 to 32 characters.',
@@ -177,10 +174,7 @@ const messages = {
   'Stranger rule hint': 'Someone not in your contacts is anyone you haven’t paid before. Choose what happens when they pay you.',
   'Pay them into my balance': 'Pay them into my balance',
   'Hold for me to accept': 'Hold for me to accept',
-  'Stranger hold days {n}': {
-    one: 'A held payment waits {count} day for you to accept or deny it. If you don’t, it goes back to the sender.',
-    other: 'A held payment waits {count} days for you to accept or deny it. If you don’t, it goes back to the sender.',
-  },
+  'Stranger hold days {n}': 'A held payment waits {n} days for you to accept or deny it. If you don’t, it goes back to the sender.',
   'Stranger hold unset': 'Holding payments is off: how long a held payment waits isn’t set. Payments go into your balance.',
   'Stranger rule failed': 'We couldn’t change that. Nothing changed. Try again.',
   'Stranger rule load failed': 'We couldn’t load this setting.',

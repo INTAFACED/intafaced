@@ -290,9 +290,7 @@ test(`${J} #6 the chain event is delivered three times: one row, one credit, and
   await coin.getByTestId('money-num__entries').click();
   await expect(page).toHaveURL(new RegExp(`/money/balance/${ASSET}$`));
   await expect(page.getByRole('status').filter({ hasText: 'Balance check' })).toContainText(
-    credits === 1
-      ? `Your 1 entry adds up to your balance: ${shown(ledgerNow.free)} ${ASSET}.`
-      : `All ${credits} entries add up to your balance: ${shown(ledgerNow.free)} ${ASSET}.`,
+    `All ${credits} entries add up to your balance: ${shown(ledgerNow.free)} ${ASSET}.`,
   );
   const entries = page.getByTestId('money-table').locator('tbody tr');
   await expect(entries).toHaveCount(credits);

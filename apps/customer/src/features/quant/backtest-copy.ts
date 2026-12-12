@@ -114,10 +114,7 @@ const en = {
   chartLabel: 'Equity of the run by bar, with a marker on each fill',
   chartCaption:
     'Equity by bar. A triangle pointing up marks a buy, one pointing down a sell. Simulated. Orders and trades lists the same fills.',
-  chartUnmatched: {
-    one: '{count} fill has no equity point to sit on; Orders and trades lists it.',
-    other: '{count} fills have no equity point to sit on; Orders and trades lists them.',
-  },
+  chartUnmatched: '{count} fills have no equity point to sit on; Orders and trades lists them.',
   chartTooFew: 'A curve needs at least two equity points; this run has fewer.',
   markerTitle: '{side} at {time} UTC',
   resultTabs: 'Result views',

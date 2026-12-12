@@ -83,10 +83,7 @@ export const securityCopy = defineCopy(
     registered: 'The service registered the original browser credential.',
     removed: 'The service removed the reviewed credential.',
     notRemoved: 'No credential was removed. It may be absent or outside this account. This does not recover an earlier unknown request.',
-    signedOut: {
-      one: 'The service ended {count} live session for the original account.',
-      other: 'The service ended {count} live sessions for the original account.',
-    },
+    signedOut: 'The service ended {count} live sessions for the original account.',
     changed: 'The account, session or original review changed. No further security action was sent.',
     keyChanged: 'The passkey changed or is no longer in the list. Nothing was removed. Refresh and review again.',
     setupChanged: 'Another setup replaced this original setup. Its old key is hidden. Review a new setup to continue.',
@@ -190,10 +187,7 @@ export const securityCopy = defineCopy(
       removed: 'El servicio eliminó la credencial revisada.',
       notRemoved:
         'No se eliminó ninguna credencial. Puede no existir o estar fuera de esta cuenta. Esto no recupera una solicitud anterior desconocida.',
-      signedOut: {
-        one: 'El servicio cerró {count} sesión activa de la cuenta original.',
-        other: 'El servicio cerró {count} sesiones activas de la cuenta original.',
-      },
+      signedOut: 'El servicio cerró {count} sesiones activas de la cuenta original.',
       changed: 'La cuenta, sesión o revisión original cambió. No se envió ninguna otra acción de seguridad.',
       keyChanged: 'La clave de acceso cambió o ya no está en la lista. No se eliminó nada. Actualiza y revisa de nuevo.',
       setupChanged:
@@ -299,10 +293,7 @@ export const securityCopy = defineCopy(
       removed: 'Le service a supprimé l’identifiant examiné.',
       notRemoved:
         'Aucun identifiant n’a été supprimé. Il peut être absent ou hors de ce compte. Cela ne résout pas une demande précédente au résultat inconnu.',
-      signedOut: {
-        one: 'Le service a fermé {count} session active du compte initial.',
-        other: 'Le service a fermé {count} sessions actives du compte initial.',
-      },
+      signedOut: 'Le service a fermé {count} sessions actives du compte initial.',
       changed: 'Le compte, la session ou l’examen initial a changé. Aucune autre action de sécurité n’a été envoyée.',
       keyChanged: 'La clé d’accès a changé ou n’est plus dans la liste. Rien n’a été supprimé. Actualisez puis examinez de nouveau.',
       setupChanged:
