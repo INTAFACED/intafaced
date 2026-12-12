@@ -2,6 +2,9 @@ import { Window } from 'happy-dom';
 import { renderToString } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
 import { NO_FILTERS } from './activity-filter';
+import { venueActivityRead } from './activity-sources';
+
+const ok = <T,>(data: T) => ({ ok: true as const, data });
 
 const state = vi.hoisted(() => ({ venue: null as unknown }));
 
@@ -164,6 +167,25 @@ describe('Activity: venue withdrawals (#13167)', () => {
     expect(note?.getAttribute('data-state')).toBe('read');
     expect(note?.textContent).toContain('TEST venue publishes no list of deposits, so none are listed here.');
     expect(note?.textContent).toContain('Your withdrawals couldn’t be read from TEST venue right now, so none are listed.');
+
+    const down = { ok: false as const, reason: 'error' as const, message: 'Service unavailable', code: 'venue.unavailable' };
+    const fill = { fillId: 'f1', filledAt: '2026-12-12T09:05:00.000Z' };
+    const kept = venueActivityRead(
+      ok({ value: [fill], asOf: '2026-12-12T10:00:00.000Z' }),
+      down,
+      ok({ value: [] }),
+      ok({ value: [] }),
+      down,
+      ok([]),
+    );
+    expect(kept.ok && kept.data.fills).toEqual([fill]);
+    expect(venueActivityRead(down, ok({ value: [] }), ok({ value: [] }), ok({ value: [] }), ok({ conversions: [] }), ok([])).ok).toBe(
+      false,
+    );
+    const gaps = render(read({ depositsUnread: true, conversionsUnread: true }));
+    const said = gaps.querySelector('[data-testid="money-source-note"][data-source="venue"]')?.textContent;
+    expect(said).toContain('Your deposits couldn’t be read from TEST venue right now, so none are listed.');
+    expect(said).toContain('Your conversions couldn’t be read from TEST venue right now, so none are listed.');
   });
 
   it('J-portfolio-03 #1: the note says when the venue reported, once, never "at As of" (#13877)', () => {
