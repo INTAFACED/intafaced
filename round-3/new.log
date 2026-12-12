@@ -1,0 +1,45 @@
+FIT new 390 01-buy-first {"page":0,"sheet":0,"cut":[]}
+FIT new 390 02-buy {"page":0,"sheet":0,"cut":[]}
+FIT new 390 03-page {"page":0,"sheet":0,"cut":[]}
+FIT new 390 04-coin {"page":0,"sheet":0,"cut":[]}
+FIT new 390 05-coin-search {"page":0,"sheet":0,"cut":[]}
+FIT new 390 06-pay {"page":0,"sheet":0,"cut":[]}
+FIT new 390 07-wallet {"page":0,"sheet":0,"cut":[]}
+FIT new 390 08-buy-500 {"page":0,"sheet":0,"cut":[]}
+FIT new 390 15-sell {"page":0,"sheet":0,"cut":[]}
+FIT new 390 18-convert {"page":0,"sheet":0,"cut":[]}
+FIT new 390 19-convert-500 {"page":0,"sheet":0,"cut":[]}
+RELOAD 390 http://127.0.0.1:5398/trade/buy dropped 11 
+RELOAD 390 http://127.0.0.1:5398/trade/buy dropped 126 
+FIT new 390 33-foot {"page":0,"sheet":0,"cut":[]}
+FIT new 390 35-after-deposit {"page":0,"sheet":0,"cut":[]}
+FIT new 390 36-convert-direct {"page":0,"sheet":0,"cut":[]}
+FIT new 1440 01-buy-first {"page":0,"sheet":0,"cut":[]}
+RELOAD 1440 http://127.0.0.1:5398/trade/buy dropped 132 
+FIT new 1440 02-buy {"page":0,"sheet":0,"cut":[]}
+FIT new 1440 03-page {"page":0,"sheet":0,"cut":[]}
+FIT new 1440 04-coin {"page":0,"sheet":0,"cut":[]}
+FIT new 1440 05-coin-search {"page":0,"sheet":0,"cut":[]}
+FIT new 1440 06-pay {"page":0,"sheet":0,"cut":[]}
+FIT new 1440 07-wallet {"page":0,"sheet":0,"cut":[]}
+FIT new 1440 08-buy-500 {"page":0,"sheet":0,"cut":[]}
+FIT new 1440 15-sell {"page":0,"sheet":0,"cut":[]}
+FIT new 1440 18-convert {"page":0,"sheet":0,"cut":[]}
+FIT new 1440 19-convert-500 {"page":0,"sheet":0,"cut":[]}
+RELOAD 1440 http://127.0.0.1:5398/trade/buy dropped 17 
+RELOAD 1440 http://127.0.0.1:5398/trade/buy dropped 147 
+FIT new 1440 33-foot {"page":0,"sheet":0,"cut":[]}
+FIT new 1440 35-after-deposit {"page":0,"sheet":0,"cut":[]}
+RELOAD 1440 http://127.0.0.1:5398/trade/convert dropped 44 
+FIT new 1440 36-convert-direct {"page":0,"sheet":0,"cut":[]}
+{
+ "misses": [
+  "GET /api/protocol/trpc/embeddedWallet.status",
+  "GET /api/bank/trpc/payYourself.summary",
+  "GET /api/v1/venue/withdrawal-terms"
+ ],
+ "errs": [
+  "Failed to load resource: the server responded with a status of 503 (Service Unavailable)",
+  "Failed to load resource: net::ERR_NETWORK_CHANGED"
+ ]
+}

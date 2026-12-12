@@ -23,6 +23,10 @@ for (const size of [{w:390,h:844},{w:1440,h:900}]) {
   const page=await ctx.newPage();
   page.on('pageerror',e=>errs.add(String(e).slice(0,400))); page.on('console',m=>{ if(m.type()==='error') errs.add(m.text().slice(0,300)); });
   await prepareDemoPage(page,{signedIn:true,node:node.url,refusal:{code:'look_gate.no_services',message:'x'},onUnanswered:(x)=>misses.add(x)});
+  // The box's own network changes (other work's containers) abort page loads in Chromium: load again when one did.
+  let dropped=0; page.on('requestfailed',q=>{ if(/ERR_NETWORK_CHANGED/.test(q.failure()?.errorText??'')) dropped++; });
+  const goto=page.goto.bind(page);
+  page.goto=async(url,o)=>{ for(let i=1;;i++){ dropped=0; let r,err; try { r=await goto(url,o); await page.waitForLoadState('networkidle',{timeout:10000}).catch(()=>{}); } catch(e){ err=e; } if(!dropped&&!err) return r; if(i===8){ if(err) throw err; return r; } console.log('RELOAD',size.w,url,'dropped',dropped,err?String(err).slice(0,120):''); await new Promise(f=>setTimeout(f,2000)); } };
   const R=async(p,f)=>page.route(u=>u.pathname==='/api/v1/venue/'+p,f);
   await R('convert/pairs',r=>json(r,{venueId:'hyperliquid-testnet',test:true,paused:false,assets:['BTC','ETH','PURR','SOL','USDC'],restricted:[],cash:[],cashReason:null,pairs:Object.keys(PX).map(s=>({symbol:s,base:s.split('-')[0],quote:'USDC',maxPerConvert:s==='PURR-USDC'?null:{asset:'USDC',amount:'25000'},minOrderNotional:'10',lotSize:lot[s],tickSize:'0.01'}))}));
   await R('best-prices',r=>{const s=new URL(r.request().url()).searchParams.get('symbol');const [bid,ask]=PX[s]??['1','1'];return json(r,{...asOf({symbol:s,bid,ask}),slippageCapBps:{known:true,value:'50'},spreadLimitBps:{known:false}})});
