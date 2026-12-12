@@ -179,8 +179,8 @@ describe('a refusal for want of verification (#14346)', () => {
 });
 
 describe('a trade entry shows money as the rest of the desk does (#15227)', () => {
+  // Catches: a journal figure printed as the wire's raw decimal ("9.2 USDC", "46853"); every string type-checks, and only a render shows the text.
   it('grouped prices and two places for USDC, never the raw strings', async () => {
-    // Catches: a journal figure printed as the wire's raw decimal ("9.2 USDC", "46853"); every string type-checks, and only a render shows the text.
     const base = trade('seen', { funding: '0', fundingPayments: 0 });
     const seen = {
       ...base,
