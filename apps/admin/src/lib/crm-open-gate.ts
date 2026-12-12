@@ -52,15 +52,6 @@ export function draftOf(detail: DraftSource, toLocalDate: (iso: string) => strin
 export type ActionValue = { description: string; due: string };
 export type ActionFields = { editDescription: string; editDue: string; actionDescription: string; actionDue: string };
 
-export function rebaseActionFields(current: ActionFields, loaded: ActionValue, next: ActionValue): ActionFields {
-  return {
-    editDescription: followRecord(current.editDescription, loaded.description, next.description),
-    editDue: followRecord(current.editDue, loaded.due, next.due),
-    actionDescription: followRecord(current.actionDescription, loaded.description, next.description),
-    actionDue: followRecord(current.actionDue, loaded.due, next.due),
-  };
-}
-
 export function followRecord(current: string, loaded: string, next: string): string {
   return current === loaded ? next : current;
 }
