@@ -1,6 +1,6 @@
 import type { Sql } from 'postgres';
 import type { StoredPasskey } from './enroll-passkey.js';
-import { queueFactorChangedNotice } from './factor-changed-notice.js';
+import { recordFactorChange } from './factor-changed-notice.js';
 import { redeemRecoveryCode, type RecoveryRedeemCode } from './recovery-redeem.js';
 
 class RedeemRecoveryEnrollError extends Error {
@@ -32,7 +32,12 @@ export async function enrollPasskeyAfterRecoveryCode(
     if (!rows[0]) throw make('User not found', 'auth.not_found');
     const creds = Array.isArray(rows[0].webauthn_creds) ? (rows[0].webauthn_creds as StoredPasskey[]) : [];
     await tx`UPDATE users SET webauthn_creds = ${tx.json([...creds, input.cred] as never)}, updated_at = now() WHERE id = ${input.userId}`;
-    await queueFactorChangedNotice(tx, { userId: input.userId, change: 'passkey_added', now: new Date() });
+    await recordFactorChange(tx, {
+      userId: input.userId,
+      change: 'passkey_added',
+      signIns: { endNone: 'owner_proved_the_factor' },
+      now: new Date(),
+    });
     return { credentialId: input.cred.credentialId };
   });
 }

@@ -1359,6 +1359,8 @@ import { IDENTITY_LIST_PASSKEYS } from './identity-list-passkeys-procedures.js';
 
 import { IDENTITY_LIST_SESSIONS } from './identity-list-sessions-procedures.js';
 
+import { IDENTITY_LIVE_SIGN_INS } from './identity-live-sign-ins-procedures.js';
+
 import { IDENTITY_MEMBERSHIP_OFFER } from './identity-membership-procedures.js';
 
 import {
@@ -4345,6 +4347,8 @@ const part_identity_list_passkeys_procedures: readonly ProcedureRecord[] = [IDEN
 
 const part_identity_list_sessions_procedures: readonly ProcedureRecord[] = [IDENTITY_LIST_SESSIONS];
 
+const part_identity_live_sign_ins_procedures: readonly ProcedureRecord[] = [IDENTITY_LIVE_SIGN_INS];
+
 const part_identity_membership_procedures: readonly ProcedureRecord[] = [IDENTITY_MEMBERSHIP_OFFER];
 
 const part_identity_mfa_reset_procedures: readonly ProcedureRecord[] = [
@@ -6164,6 +6168,7 @@ export const CONTRACT_PROCEDURES: readonly ProcedureRecord[] = [
   ...part_identity_list_orgs_procedures,
   ...part_identity_list_passkeys_procedures,
   ...part_identity_list_sessions_procedures,
+  ...part_identity_live_sign_ins_procedures,
   ...part_identity_membership_procedures,
   ...part_identity_mfa_reset_procedures,
   ...part_identity_oauth_procedures,
