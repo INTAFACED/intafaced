@@ -109,7 +109,7 @@ export function Shell({ door, path, children }: { door?: Door; path: string; chi
               </a>
               <AppShell
                 tab={slots ? 'trade' : tab}
-                fallbackTitle={slots ? undefined : phoneTitle}
+                fallbackTitle={slots || guest ? undefined : phoneTitle}
                 back={back}
                 brand={
                   <a className="tb-brand" href={guest ? guest.desk : APP_LINKS.home} aria-label={guest ? 'INTAFACED' : t('Go to Home')}>
