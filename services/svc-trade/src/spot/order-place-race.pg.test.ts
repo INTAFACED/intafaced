@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -5,7 +6,7 @@ import { testPostgres } from '@intafaced/db/test-postgres';
 import { createTestDatabase, type TestDatabase } from '@intafaced/db';
 import { MemoryEventBus } from '@intafaced/events';
 import { MemoryLedger, parseAmount as amt, recipes } from '@intafaced/ledger-client';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { TradeService } from '../controls/test-admission.js';
 import { PUBLISHED_TEST_FEE_SCHEDULE, READY_MARKET_LIFECYCLE, StubMatching, StubPerks, principalFor } from './testing.js';
 import type { Market } from './types.js';
@@ -19,6 +20,7 @@ const migrations = readdirSync(drizzle)
   .map((f) => readFileSync(join(drizzle, f), 'utf8'));
 
 const ALICE = '11111111-1111-4111-8111-111111111111';
+const BOB = '22222222-2222-4222-8222-222222222222';
 
 async function openAdmin(): Promise<{ url: string; stop: () => Promise<void> }> {
   const envUrl = process.env.TEST_DATABASE_URL?.trim();
@@ -102,4 +104,42 @@ describe('order place race (PG-hard)', () => {
       }
     }, 120_000);
   }
+
+  // Catches: two orders at once both taking the last place under an open-order limit; a race across two
+  // database connections, which no type, schema or single-order test reaches.
+  it('two orders at once, one below the limit: one rests, the other is refused and holds nothing', async () => {
+    const place = async (limit: 'person' | 'market') => {
+      const { trade, ledger, market } = await setup(false);
+      const second = await trade.listMarket({ ...market, symbol: 'ETH/USDT', baseAsset: 'ETH' });
+      if (limit === 'person') vi.stubEnv('TRADE_MAX_OPEN_ORDERS', '2');
+      else
+        await db.sql`INSERT INTO trade.operator_risk_limits (id, market_id, version, throttle, operator_id, approver_id, reason, approval_id)
+          VALUES (${randomUUID()}, ${market.id}, 1, '2', ${ALICE}, ${BOB}, 'open-order cap under test', ${randomUUID()})`;
+      const order = (clientOrderId: string, marketId = market.id) =>
+        trade.placeOrder(alice, { marketId, side: 'buy', type: 'limit', qty: amt('1'), price: amt('50'), clientOrderId });
+      const code = limit === 'person' ? 'trade.limit_max_open_orders' : 'trade.operator_throttle';
+      for (let round = 0; round < 25; round += 1) {
+        const first = await order(`${limit}-${round}-first`);
+        const settled = await Promise.allSettled([
+          order(`${limit}-${round}-a`),
+          order(`${limit}-${round}-b`, limit === 'person' ? second.id : market.id),
+        ]);
+        const placed = settled.flatMap((s) => (s.status === 'fulfilled' ? [s.value] : []));
+        const refused = settled.flatMap((s) => (s.status === 'rejected' ? [s.reason as { code?: string }] : []));
+        expect(placed, `${limit} round ${round}`).toHaveLength(1);
+        expect(refused[0]?.code).toBe(code);
+        const rows = await db.sql<Array<{ id: string }>>`SELECT id FROM trade.orders WHERE user_id = ${ALICE} AND status = 'open'`;
+        expect(rows.map((r) => r.id).sort()).toEqual([first.id, placed[0]!.id].sort());
+        expect(ledger.journal().filter((tx) => tx.idempotencyKey.startsWith('order.hold:'))).toHaveLength(2 * (round + 1));
+        for (const { id } of [first, placed[0]!]) await trade.cancelOrder(alice, id);
+      }
+    };
+    try {
+      await place('person');
+      vi.unstubAllEnvs();
+      await place('market');
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  }, 120_000);
 });
