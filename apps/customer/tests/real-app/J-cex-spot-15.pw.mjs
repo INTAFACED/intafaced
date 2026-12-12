@@ -19,8 +19,16 @@ test(`${J} #1 opens /developers: each listed surface links to a real route, and 
   await page.goto('/developers');
   await expect(page.getByRole('heading', { name: 'Developers', level: 1 })).toBeVisible();
   const main = page.getByRole('main');
-  // Every link the portal home lists, read from the page itself, so a surface added later is covered too.
-  const hrefs = [...new Set(await main.getByRole('link').evaluateAll((links) => links.map((link) => link.getAttribute('href') ?? '')))];
+  // Every link the portal home lists, read from the page itself, so a surface added later is covered too. The public
+  // pages' own footer stands inside the app's main below the home, and its links are not surfaces the portal lists.
+  const hrefs = [
+    ...new Set(
+      await page
+        .getByTestId('developers-home')
+        .getByRole('link')
+        .evaluateAll((links) => links.map((link) => link.getAttribute('href') ?? '')),
+    ),
+  ];
   expect(hrefs.length, 'the home lists its surfaces').toBeGreaterThan(20);
   for (const href of hrefs) {
     // Each entry is an address inside the app: no empty link, no "#", no off-site address.
