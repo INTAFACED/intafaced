@@ -1,0 +1,3030 @@
+diff --git a/apps/customer/render-record/coin__BTC.html b/apps/customer/render-record/coin__BTC.html
+index 1834d095..a3ec29fc 100644
+--- a/apps/customer/render-record/coin__BTC.html
++++ b/apps/customer/render-record/coin__BTC.html
+@@ -453,15 +453,15 @@
+ </div>
+ <div>
+ <dt>Average price</dt>
+-<dd class="app-num" data-figure="average-price">$67,167.68</dd>
++<dd class="app-num" data-figure="average-price">$67,859.09</dd>
+ </div>
+ <div>
+ <dt>Cost basis</dt>
+-<dd class="app-num" data-figure="cost-basis">$715.00</dd>
++<dd class="app-num" data-figure="cost-basis">$722.36</dd>
+ </div>
+ <div>
+ <dt>Result</dt>
+-<dd class="app-num app-gain" data-figure="result">+$6.86</dd>
++<dd class="app-num app-down" data-figure="result">−$0.50</dd>
+ </div>
+ </dl>
+ <p class="app-pline">From your lot book, with your saved cost-basis method, at the live price. An indicator only, not tax advice.</p>
+diff --git a/apps/customer/render-record/home.html b/apps/customer/render-record/home.html
+index 80e6af65..6f37ee11 100644
+--- a/apps/customer/render-record/home.html
++++ b/apps/customer/render-record/home.html
+@@ -111,9 +111,9 @@
+ </defs>
+ <line class="app-chart__base" x1="0" x2="1000" y1="92" y2="92">
+ </line>
+-<path fill="url(#_r_2_)" d="M0.0 92.0 L8.3 91.3 L16.7 90.5 L25.0 89.7 L33.3 89.0 L41.7 88.2 L50.0 87.5 L58.3 86.8 L66.7 86.2 L75.0 85.7 L83.3 85.3 L91.7 85.0 L100.0 84.7 L108.3 84.4 L116.7 84.2 L125.0 83.9 L133.3 83.6 L141.7 83.2 L150.0 82.7 L158.3 82.2 L166.7 81.6 L175.0 81.0 L183.3 80.4 L191.7 79.9 L200.0 79.5 L208.3 79.2 L216.7 79.0 L225.0 79.0 L233.3 79.1 L241.7 79.3 L250.0 79.6 L258.3 79.9 L266.7 80.2 L275.0 80.4 L283.3 80.4 L291.7 80.3 L300.0 79.9 L308.3 79.3 L316.7 78.4 L325.0 77.4 L333.3 76.1 L341.7 74.8 L350.0 73.5 L358.3 72.2 L366.7 70.9 L375.0 69.8 L383.3 68.9 L391.7 68.1 L400.0 67.5 L408.3 67.1 L416.7 66.7 L425.0 66.4 L433.3 66.1 L441.7 65.7 L450.0 65.1 L458.3 64.4 L466.7 63.5 L475.0 62.3 L483.3 60.9 L491.7 59.4 L500.0 57.8 L508.3 56.2 L516.7 54.6 L525.0 53.2 L533.3 51.9 L541.7 50.8 L550.0 50.0 L558.3 49.5 L566.7 49.1 L575.0 49.0 L583.3 49.0 L591.7 49.1 L600.0 49.2 L608.3 49.2 L616.7 49.1 L625.0 48.8 L633.3 48.2 L641.7 47.5 L650.0 46.6 L658.3 45.5 L666.7 44.2 L675.0 42.9 L683.3 41.6 L691.7 40.3 L700.0 39.1 L708.3 38.0 L716.7 37.1 L725.0 36.4 L733.3 35.7 L741.7 35.2 L750.0 34.7 L758.3 34.2 L766.7 33.7 L775.0 33.1 L783.3 32.3 L791.7 31.5 L800.0 30.5 L808.3 29.3 L816.7 28.0 L825.0 26.7 L833.3 25.2 L841.7 23.8 L850.0 22.4 L858.3 21.1 L866.7 19.9 L875.0 18.8 L883.3 17.9 L891.7 17.0 L900.0 16.3 L908.3 15.6 L916.7 15.0 L925.0 14.3 L933.3 13.7 L941.7 13.1 L950.0 12.4 L958.3 11.7 L966.7 11.0 L975.0 10.2 L983.3 9.5 L991.7 8.7 L1000.0 8.0 L1000 100 L0 100Z">
++<path fill="url(#_r_2_)" d="M0.0 92.0 L8.3 91.3 L16.7 90.6 L25.0 90.0 L33.3 89.5 L41.7 89.0 L50.0 88.5 L58.3 87.9 L66.7 87.2 L75.0 86.6 L83.3 86.1 L91.7 85.7 L100.0 85.3 L108.3 84.8 L116.7 84.3 L125.0 83.9 L133.3 83.8 L141.7 83.9 L150.0 84.2 L158.3 84.4 L166.7 84.2 L175.0 83.6 L183.3 82.8 L191.7 82.0 L200.0 81.3 L208.3 80.7 L216.7 79.8 L225.0 78.7 L233.3 77.4 L241.7 76.3 L250.0 75.7 L258.3 75.7 L266.7 75.9 L275.0 76.0 L283.3 75.7 L291.7 75.0 L300.0 74.1 L308.3 73.4 L316.7 73.0 L325.0 72.7 L333.3 72.2 L341.7 71.3 L350.0 70.4 L358.3 69.8 L366.7 69.9 L375.0 70.7 L383.3 71.8 L391.7 72.8 L400.0 73.1 L408.3 72.8 L416.7 72.2 L425.0 71.6 L433.3 71.2 L441.7 70.5 L450.0 69.4 L458.3 67.7 L466.7 65.6 L475.0 63.7 L483.3 62.4 L491.7 61.9 L500.0 61.8 L508.3 61.4 L516.7 60.5 L525.0 59.2 L533.3 57.7 L541.7 56.4 L550.0 55.4 L558.3 54.4 L566.7 53.0 L575.0 51.0 L583.3 49.0 L591.7 47.2 L600.0 46.3 L608.3 46.3 L616.7 46.7 L625.0 47.0 L633.3 46.9 L641.7 46.4 L650.0 45.9 L658.3 45.6 L666.7 45.4 L675.0 44.9 L683.3 44.0 L691.7 42.4 L700.0 40.5 L708.3 38.7 L716.7 37.5 L725.0 36.7 L733.3 36.2 L741.7 35.6 L750.0 34.7 L758.3 33.4 L766.7 32.2 L775.0 31.2 L783.3 30.3 L791.7 29.3 L800.0 28.0 L808.3 26.3 L816.7 24.5 L825.0 22.9 L833.3 21.8 L841.7 21.0 L850.0 20.6 L858.3 20.1 L866.7 19.6 L875.0 18.9 L883.3 18.4 L891.7 17.9 L900.0 17.6 L908.3 17.1 L916.7 16.4 L925.0 15.5 L933.3 14.5 L941.7 13.6 L950.0 12.8 L958.3 12.0 L966.7 11.3 L975.0 10.5 L983.3 9.7 L991.7 8.9 L1000.0 8.0 L1000 100 L0 100Z">
+ </path>
+-<path class="app-chart__line" d="M0.0 92.0 L8.3 91.3 L16.7 90.5 L25.0 89.7 L33.3 89.0 L41.7 88.2 L50.0 87.5 L58.3 86.8 L66.7 86.2 L75.0 85.7 L83.3 85.3 L91.7 85.0 L100.0 84.7 L108.3 84.4 L116.7 84.2 L125.0 83.9 L133.3 83.6 L141.7 83.2 L150.0 82.7 L158.3 82.2 L166.7 81.6 L175.0 81.0 L183.3 80.4 L191.7 79.9 L200.0 79.5 L208.3 79.2 L216.7 79.0 L225.0 79.0 L233.3 79.1 L241.7 79.3 L250.0 79.6 L258.3 79.9 L266.7 80.2 L275.0 80.4 L283.3 80.4 L291.7 80.3 L300.0 79.9 L308.3 79.3 L316.7 78.4 L325.0 77.4 L333.3 76.1 L341.7 74.8 L350.0 73.5 L358.3 72.2 L366.7 70.9 L375.0 69.8 L383.3 68.9 L391.7 68.1 L400.0 67.5 L408.3 67.1 L416.7 66.7 L425.0 66.4 L433.3 66.1 L441.7 65.7 L450.0 65.1 L458.3 64.4 L466.7 63.5 L475.0 62.3 L483.3 60.9 L491.7 59.4 L500.0 57.8 L508.3 56.2 L516.7 54.6 L525.0 53.2 L533.3 51.9 L541.7 50.8 L550.0 50.0 L558.3 49.5 L566.7 49.1 L575.0 49.0 L583.3 49.0 L591.7 49.1 L600.0 49.2 L608.3 49.2 L616.7 49.1 L625.0 48.8 L633.3 48.2 L641.7 47.5 L650.0 46.6 L658.3 45.5 L666.7 44.2 L675.0 42.9 L683.3 41.6 L691.7 40.3 L700.0 39.1 L708.3 38.0 L716.7 37.1 L725.0 36.4 L733.3 35.7 L741.7 35.2 L750.0 34.7 L758.3 34.2 L766.7 33.7 L775.0 33.1 L783.3 32.3 L791.7 31.5 L800.0 30.5 L808.3 29.3 L816.7 28.0 L825.0 26.7 L833.3 25.2 L841.7 23.8 L850.0 22.4 L858.3 21.1 L866.7 19.9 L875.0 18.8 L883.3 17.9 L891.7 17.0 L900.0 16.3 L908.3 15.6 L916.7 15.0 L925.0 14.3 L933.3 13.7 L941.7 13.1 L950.0 12.4 L958.3 11.7 L966.7 11.0 L975.0 10.2 L983.3 9.5 L991.7 8.7 L1000.0 8.0" data-line="">
++<path class="app-chart__line" d="M0.0 92.0 L8.3 91.3 L16.7 90.6 L25.0 90.0 L33.3 89.5 L41.7 89.0 L50.0 88.5 L58.3 87.9 L66.7 87.2 L75.0 86.6 L83.3 86.1 L91.7 85.7 L100.0 85.3 L108.3 84.8 L116.7 84.3 L125.0 83.9 L133.3 83.8 L141.7 83.9 L150.0 84.2 L158.3 84.4 L166.7 84.2 L175.0 83.6 L183.3 82.8 L191.7 82.0 L200.0 81.3 L208.3 80.7 L216.7 79.8 L225.0 78.7 L233.3 77.4 L241.7 76.3 L250.0 75.7 L258.3 75.7 L266.7 75.9 L275.0 76.0 L283.3 75.7 L291.7 75.0 L300.0 74.1 L308.3 73.4 L316.7 73.0 L325.0 72.7 L333.3 72.2 L341.7 71.3 L350.0 70.4 L358.3 69.8 L366.7 69.9 L375.0 70.7 L383.3 71.8 L391.7 72.8 L400.0 73.1 L408.3 72.8 L416.7 72.2 L425.0 71.6 L433.3 71.2 L441.7 70.5 L450.0 69.4 L458.3 67.7 L466.7 65.6 L475.0 63.7 L483.3 62.4 L491.7 61.9 L500.0 61.8 L508.3 61.4 L516.7 60.5 L525.0 59.2 L533.3 57.7 L541.7 56.4 L550.0 55.4 L558.3 54.4 L566.7 53.0 L575.0 51.0 L583.3 49.0 L591.7 47.2 L600.0 46.3 L608.3 46.3 L616.7 46.7 L625.0 47.0 L633.3 46.9 L641.7 46.4 L650.0 45.9 L658.3 45.6 L666.7 45.4 L675.0 44.9 L683.3 44.0 L691.7 42.4 L700.0 40.5 L708.3 38.7 L716.7 37.5 L725.0 36.7 L733.3 36.2 L741.7 35.6 L750.0 34.7 L758.3 33.4 L766.7 32.2 L775.0 31.2 L783.3 30.3 L791.7 29.3 L800.0 28.0 L808.3 26.3 L816.7 24.5 L825.0 22.9 L833.3 21.8 L841.7 21.0 L850.0 20.6 L858.3 20.1 L866.7 19.6 L875.0 18.9 L883.3 18.4 L891.7 17.9 L900.0 17.6 L908.3 17.1 L916.7 16.4 L925.0 15.5 L933.3 14.5 L941.7 13.6 L950.0 12.8 L958.3 12.0 L966.7 11.3 L975.0 10.5 L983.3 9.7 L991.7 8.9 L1000.0 8.0" data-line="">
+ </path>
+ </svg>
+ </div>
+@@ -154,6 +154,22 @@
+ </span>Trade</button>
+ </div>
+ </div>
++<section data-testid="home-backup" class="app-panel" aria-labelledby="home-backup-title">
++<div class="app-row app-row--card app-row--plain">
++<span class="app-row__lead">
++<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
++<path d="M6 10.5h12v9.5H6zM8.5 10.5V7.5a3.5 3.5 0 0 1 7 0v3">
++</path>
++</svg>
++</span>
++<span class="app-row__main">
++<span class="app-row__name" role="heading" aria-level="2" id="home-backup-title">Back up your wallet</span>
++<span class="app-row__sub">Add a second way into your wallet, so a lost device never locks you out of your money.</span>
++</span>
++<a class="app-key app-key--grey" href="/wallet/embedded">Back up</a>
++<button type="button" class="app-key app-key--quiet">Later</button>
++</div>
++</section>
+ <section class="app-panel" data-testid="home-next" aria-label="Your next step">
+ <div class="hm-started" data-testid="home-next-head">
+ <div class="hm-started-head">
+diff --git a/apps/customer/render-record/index.html b/apps/customer/render-record/index.html
+index 80e6af65..6f37ee11 100644
+--- a/apps/customer/render-record/index.html
++++ b/apps/customer/render-record/index.html
+@@ -111,9 +111,9 @@
+ </defs>
+ <line class="app-chart__base" x1="0" x2="1000" y1="92" y2="92">
+ </line>
+-<path fill="url(#_r_2_)" d="M0.0 92.0 L8.3 91.3 L16.7 90.5 L25.0 89.7 L33.3 89.0 L41.7 88.2 L50.0 87.5 L58.3 86.8 L66.7 86.2 L75.0 85.7 L83.3 85.3 L91.7 85.0 L100.0 84.7 L108.3 84.4 L116.7 84.2 L125.0 83.9 L133.3 83.6 L141.7 83.2 L150.0 82.7 L158.3 82.2 L166.7 81.6 L175.0 81.0 L183.3 80.4 L191.7 79.9 L200.0 79.5 L208.3 79.2 L216.7 79.0 L225.0 79.0 L233.3 79.1 L241.7 79.3 L250.0 79.6 L258.3 79.9 L266.7 80.2 L275.0 80.4 L283.3 80.4 L291.7 80.3 L300.0 79.9 L308.3 79.3 L316.7 78.4 L325.0 77.4 L333.3 76.1 L341.7 74.8 L350.0 73.5 L358.3 72.2 L366.7 70.9 L375.0 69.8 L383.3 68.9 L391.7 68.1 L400.0 67.5 L408.3 67.1 L416.7 66.7 L425.0 66.4 L433.3 66.1 L441.7 65.7 L450.0 65.1 L458.3 64.4 L466.7 63.5 L475.0 62.3 L483.3 60.9 L491.7 59.4 L500.0 57.8 L508.3 56.2 L516.7 54.6 L525.0 53.2 L533.3 51.9 L541.7 50.8 L550.0 50.0 L558.3 49.5 L566.7 49.1 L575.0 49.0 L583.3 49.0 L591.7 49.1 L600.0 49.2 L608.3 49.2 L616.7 49.1 L625.0 48.8 L633.3 48.2 L641.7 47.5 L650.0 46.6 L658.3 45.5 L666.7 44.2 L675.0 42.9 L683.3 41.6 L691.7 40.3 L700.0 39.1 L708.3 38.0 L716.7 37.1 L725.0 36.4 L733.3 35.7 L741.7 35.2 L750.0 34.7 L758.3 34.2 L766.7 33.7 L775.0 33.1 L783.3 32.3 L791.7 31.5 L800.0 30.5 L808.3 29.3 L816.7 28.0 L825.0 26.7 L833.3 25.2 L841.7 23.8 L850.0 22.4 L858.3 21.1 L866.7 19.9 L875.0 18.8 L883.3 17.9 L891.7 17.0 L900.0 16.3 L908.3 15.6 L916.7 15.0 L925.0 14.3 L933.3 13.7 L941.7 13.1 L950.0 12.4 L958.3 11.7 L966.7 11.0 L975.0 10.2 L983.3 9.5 L991.7 8.7 L1000.0 8.0 L1000 100 L0 100Z">
++<path fill="url(#_r_2_)" d="M0.0 92.0 L8.3 91.3 L16.7 90.6 L25.0 90.0 L33.3 89.5 L41.7 89.0 L50.0 88.5 L58.3 87.9 L66.7 87.2 L75.0 86.6 L83.3 86.1 L91.7 85.7 L100.0 85.3 L108.3 84.8 L116.7 84.3 L125.0 83.9 L133.3 83.8 L141.7 83.9 L150.0 84.2 L158.3 84.4 L166.7 84.2 L175.0 83.6 L183.3 82.8 L191.7 82.0 L200.0 81.3 L208.3 80.7 L216.7 79.8 L225.0 78.7 L233.3 77.4 L241.7 76.3 L250.0 75.7 L258.3 75.7 L266.7 75.9 L275.0 76.0 L283.3 75.7 L291.7 75.0 L300.0 74.1 L308.3 73.4 L316.7 73.0 L325.0 72.7 L333.3 72.2 L341.7 71.3 L350.0 70.4 L358.3 69.8 L366.7 69.9 L375.0 70.7 L383.3 71.8 L391.7 72.8 L400.0 73.1 L408.3 72.8 L416.7 72.2 L425.0 71.6 L433.3 71.2 L441.7 70.5 L450.0 69.4 L458.3 67.7 L466.7 65.6 L475.0 63.7 L483.3 62.4 L491.7 61.9 L500.0 61.8 L508.3 61.4 L516.7 60.5 L525.0 59.2 L533.3 57.7 L541.7 56.4 L550.0 55.4 L558.3 54.4 L566.7 53.0 L575.0 51.0 L583.3 49.0 L591.7 47.2 L600.0 46.3 L608.3 46.3 L616.7 46.7 L625.0 47.0 L633.3 46.9 L641.7 46.4 L650.0 45.9 L658.3 45.6 L666.7 45.4 L675.0 44.9 L683.3 44.0 L691.7 42.4 L700.0 40.5 L708.3 38.7 L716.7 37.5 L725.0 36.7 L733.3 36.2 L741.7 35.6 L750.0 34.7 L758.3 33.4 L766.7 32.2 L775.0 31.2 L783.3 30.3 L791.7 29.3 L800.0 28.0 L808.3 26.3 L816.7 24.5 L825.0 22.9 L833.3 21.8 L841.7 21.0 L850.0 20.6 L858.3 20.1 L866.7 19.6 L875.0 18.9 L883.3 18.4 L891.7 17.9 L900.0 17.6 L908.3 17.1 L916.7 16.4 L925.0 15.5 L933.3 14.5 L941.7 13.6 L950.0 12.8 L958.3 12.0 L966.7 11.3 L975.0 10.5 L983.3 9.7 L991.7 8.9 L1000.0 8.0 L1000 100 L0 100Z">
+ </path>
+-<path class="app-chart__line" d="M0.0 92.0 L8.3 91.3 L16.7 90.5 L25.0 89.7 L33.3 89.0 L41.7 88.2 L50.0 87.5 L58.3 86.8 L66.7 86.2 L75.0 85.7 L83.3 85.3 L91.7 85.0 L100.0 84.7 L108.3 84.4 L116.7 84.2 L125.0 83.9 L133.3 83.6 L141.7 83.2 L150.0 82.7 L158.3 82.2 L166.7 81.6 L175.0 81.0 L183.3 80.4 L191.7 79.9 L200.0 79.5 L208.3 79.2 L216.7 79.0 L225.0 79.0 L233.3 79.1 L241.7 79.3 L250.0 79.6 L258.3 79.9 L266.7 80.2 L275.0 80.4 L283.3 80.4 L291.7 80.3 L300.0 79.9 L308.3 79.3 L316.7 78.4 L325.0 77.4 L333.3 76.1 L341.7 74.8 L350.0 73.5 L358.3 72.2 L366.7 70.9 L375.0 69.8 L383.3 68.9 L391.7 68.1 L400.0 67.5 L408.3 67.1 L416.7 66.7 L425.0 66.4 L433.3 66.1 L441.7 65.7 L450.0 65.1 L458.3 64.4 L466.7 63.5 L475.0 62.3 L483.3 60.9 L491.7 59.4 L500.0 57.8 L508.3 56.2 L516.7 54.6 L525.0 53.2 L533.3 51.9 L541.7 50.8 L550.0 50.0 L558.3 49.5 L566.7 49.1 L575.0 49.0 L583.3 49.0 L591.7 49.1 L600.0 49.2 L608.3 49.2 L616.7 49.1 L625.0 48.8 L633.3 48.2 L641.7 47.5 L650.0 46.6 L658.3 45.5 L666.7 44.2 L675.0 42.9 L683.3 41.6 L691.7 40.3 L700.0 39.1 L708.3 38.0 L716.7 37.1 L725.0 36.4 L733.3 35.7 L741.7 35.2 L750.0 34.7 L758.3 34.2 L766.7 33.7 L775.0 33.1 L783.3 32.3 L791.7 31.5 L800.0 30.5 L808.3 29.3 L816.7 28.0 L825.0 26.7 L833.3 25.2 L841.7 23.8 L850.0 22.4 L858.3 21.1 L866.7 19.9 L875.0 18.8 L883.3 17.9 L891.7 17.0 L900.0 16.3 L908.3 15.6 L916.7 15.0 L925.0 14.3 L933.3 13.7 L941.7 13.1 L950.0 12.4 L958.3 11.7 L966.7 11.0 L975.0 10.2 L983.3 9.5 L991.7 8.7 L1000.0 8.0" data-line="">
++<path class="app-chart__line" d="M0.0 92.0 L8.3 91.3 L16.7 90.6 L25.0 90.0 L33.3 89.5 L41.7 89.0 L50.0 88.5 L58.3 87.9 L66.7 87.2 L75.0 86.6 L83.3 86.1 L91.7 85.7 L100.0 85.3 L108.3 84.8 L116.7 84.3 L125.0 83.9 L133.3 83.8 L141.7 83.9 L150.0 84.2 L158.3 84.4 L166.7 84.2 L175.0 83.6 L183.3 82.8 L191.7 82.0 L200.0 81.3 L208.3 80.7 L216.7 79.8 L225.0 78.7 L233.3 77.4 L241.7 76.3 L250.0 75.7 L258.3 75.7 L266.7 75.9 L275.0 76.0 L283.3 75.7 L291.7 75.0 L300.0 74.1 L308.3 73.4 L316.7 73.0 L325.0 72.7 L333.3 72.2 L341.7 71.3 L350.0 70.4 L358.3 69.8 L366.7 69.9 L375.0 70.7 L383.3 71.8 L391.7 72.8 L400.0 73.1 L408.3 72.8 L416.7 72.2 L425.0 71.6 L433.3 71.2 L441.7 70.5 L450.0 69.4 L458.3 67.7 L466.7 65.6 L475.0 63.7 L483.3 62.4 L491.7 61.9 L500.0 61.8 L508.3 61.4 L516.7 60.5 L525.0 59.2 L533.3 57.7 L541.7 56.4 L550.0 55.4 L558.3 54.4 L566.7 53.0 L575.0 51.0 L583.3 49.0 L591.7 47.2 L600.0 46.3 L608.3 46.3 L616.7 46.7 L625.0 47.0 L633.3 46.9 L641.7 46.4 L650.0 45.9 L658.3 45.6 L666.7 45.4 L675.0 44.9 L683.3 44.0 L691.7 42.4 L700.0 40.5 L708.3 38.7 L716.7 37.5 L725.0 36.7 L733.3 36.2 L741.7 35.6 L750.0 34.7 L758.3 33.4 L766.7 32.2 L775.0 31.2 L783.3 30.3 L791.7 29.3 L800.0 28.0 L808.3 26.3 L816.7 24.5 L825.0 22.9 L833.3 21.8 L841.7 21.0 L850.0 20.6 L858.3 20.1 L866.7 19.6 L875.0 18.9 L883.3 18.4 L891.7 17.9 L900.0 17.6 L908.3 17.1 L916.7 16.4 L925.0 15.5 L933.3 14.5 L941.7 13.6 L950.0 12.8 L958.3 12.0 L966.7 11.3 L975.0 10.5 L983.3 9.7 L991.7 8.9 L1000.0 8.0" data-line="">
+ </path>
+ </svg>
+ </div>
+@@ -154,6 +154,22 @@
+ </span>Trade</button>
+ </div>
+ </div>
++<section data-testid="home-backup" class="app-panel" aria-labelledby="home-backup-title">
++<div class="app-row app-row--card app-row--plain">
++<span class="app-row__lead">
++<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
++<path d="M6 10.5h12v9.5H6zM8.5 10.5V7.5a3.5 3.5 0 0 1 7 0v3">
++</path>
++</svg>
++</span>
++<span class="app-row__main">
++<span class="app-row__name" role="heading" aria-level="2" id="home-backup-title">Back up your wallet</span>
++<span class="app-row__sub">Add a second way into your wallet, so a lost device never locks you out of your money.</span>
++</span>
++<a class="app-key app-key--grey" href="/wallet/embedded">Back up</a>
++<button type="button" class="app-key app-key--quiet">Later</button>
++</div>
++</section>
+ <section class="app-panel" data-testid="home-next" aria-label="Your next step">
+ <div class="hm-started" data-testid="home-next-head">
+ <div class="hm-started-head">
+diff --git a/apps/customer/render-record/money__pnl.html b/apps/customer/render-record/money__pnl.html
+index 93fa6f37..73f9fec7 100644
+--- a/apps/customer/render-record/money__pnl.html
++++ b/apps/customer/render-record/money__pnl.html
+@@ -61,11 +61,12 @@
+ <main id="main" tabindex="-1" class="app-main app-main--host">
+ <div class="app-room">
+ <div data-system="app" class="app-shell app-scope" aria-label="Profit and loss">
+-<div data-testid="if-money">
++<div data-testid="if-money" class="app-pnl-page">
+ <div class="app-grid">
+ <div class="app-c12 app-pagehead app-only-l">
+ <h1 class="app-title">Profit and loss</h1>
+ <span class="app-label app-t2">What your trades made or lost.</span>
++<span class="app-label app-t3">Prices live · 12:00</span>
+ </div>
+ <section data-testid="money-card" class="app-c8 app-panel app-heropanel app-pnlhero" aria-label="Your result">
+ <div class="app-balance">
+@@ -79,12 +80,12 @@
+ </svg>
+ </button>
+ </div>
+-<p data-testid="money-total" class="app-hero app-num" data-figure="result" data-usd="208.45">
+-<bdi dir="ltr">+$208<span class="app-hero__cents">.45</span>
++<p data-testid="money-total" class="app-hero app-num" data-figure="result" data-usd="1284.6">
++<bdi dir="ltr">+$1,284<span class="app-hero__cents">.60</span>
+ </bdi>
+ </p>
+ <p class="app-balance__change">
+-<span class="app-num app-gain" data-figure="result-share">▲ 1.70%</span>
++<span class="app-num app-gain" data-figure="result-share">▲ 6.85%</span>
+ <span class="app-balance__when">on your money, past month</span>
+ </p>
+ </div>
+@@ -97,7 +98,7 @@
+ <div>
+ <dt data-testid="money-label">Realised</dt>
+ <dd data-testid="money-total" class="app-num app-gain" data-figure="realised">
+-<bdi dir="ltr">+$209.04</bdi>
++<bdi dir="ltr">+$1,057.84</bdi>
+ </dd>
+ </div>
+ <div>
+@@ -109,7 +110,7 @@
+ <div>
+ <dt data-testid="money-label">Fees paid, USDC</dt>
+ <dd data-testid="money-total" class="app-num" data-figure="fees-paid">
+-<bdi dir="ltr">−9.18</bdi>
++<bdi dir="ltr">−42.18</bdi>
+ </dd>
+ </div>
+ </dl>
+@@ -121,9 +122,9 @@
+ </line>
+ <line class="app-pnlchart__grid" x1="0" x2="1000" y1="75" y2="75">
+ </line>
+-<line class="app-pnlchart__zero" x1="0" x2="1000" y1="88.09" y2="88.09">
++<line class="app-pnlchart__zero" x1="0" x2="1000" y1="88.96" y2="88.96">
+ </line>
+-<path class="app-pnlchart__line" d="M0 88.09L8 87.33L17 86.48L25 85.58L33 84.66L42 83.8L50 83.04L58 82.45L67 82.06L75 81.88L83 81.91L92 82.12L100 82.46L108 82.87L117 83.28L125 83.63L133 83.86L142 83.92L150 83.82L158 83.56L167 83.19L175 82.78L183 82.41L192 82.18L200 82.18L208 82.47L217 83.12L225 84.13L233 85.48L242 87.1L250 88.91L258 90.77L267 92.54L275 94.07L283 95.23L292 95.9L300 96L308 95.51L317 94.43L325 92.85L333 90.86L342 88.62L350 86.27L358 83.99L367 81.92L375 80.19L383 78.89L392 78.04L400 77.63L408 77.57L417 77.77L425 78.07L433 78.31L442 78.34L450 78.01L458 77.21L467 75.87L475 74.01L483 71.66L492 68.92L500 65.94L508 62.89L517 59.96L525 57.31L533 55.12L542 53.5L550 52.52L558 52.18L567 52.44L575 53.19L583 54.3L592 55.59L600 56.87L608 57.98L617 58.73L625 59.03L633 58.79L642 58L650 56.68L658 54.93L667 52.85L675 50.6L683 48.31L692 46.14L700 44.2L708 42.58L717 41.33L725 40.45L733 39.9L742 39.6L750 39.43L758 39.29L767 39.04L775 38.58L783 37.81L792 36.68L800 35.17L808 33.3L817 31.13L825 28.74L833 26.23L842 23.71L850 21.29L858 19.05L867 17.07L875 15.38L883 14.01L892 12.92L900 12.08L908 11.43L917 10.89L925 10.41L933 9.93L942 9.39L950 8.77L958 8.06L967 7.28L975 6.45L983 5.61L992 4.78L1000 4">
++<path class="app-pnlchart__line" d="M0 88.96L8 88.23L17 87.56L25 87.12L33 86.94L42 86.86L50 86.65L58 86.2L67 85.61L75 85.15L83 85L92 85.12L100 85.23L108 85.13L117 84.91L125 85L133 85.83L142 87.51L150 89.59L158 91.3L167 92L175 91.61L183 90.6L192 89.61L200 88.94L208 88.33L217 87.2L225 85.29L233 82.97L242 81.16L250 80.74L258 81.86L267 83.79L275 85.36L283 85.71L292 84.86L300 83.63L308 82.91L317 83L325 83.41L333 83.27L342 82.24L350 80.86L358 80.38L367 81.84L375 85.31L383 89.73L392 93.52L400 95.61L408 96L417 95.58L425 95.28L433 95.27L442 94.81L450 92.91L458 89.27L467 84.66L475 80.64L483 78.47L492 78.31L500 79.12L508 79.38L517 78.14L525 75.57L533 72.68L542 70.42L550 68.88L558 67.24L567 64.51L575 60.45L583 55.9L592 52.39L600 51.13L608 52.18L617 54.47L625 56.55L633 57.52L642 57.5L650 57.32L658 57.61L667 58.24L675 58.32L683 56.89L692 53.75L700 49.68L708 46L717 43.74L725 42.96L733 42.84L742 42.34L750 40.9L758 38.78L767 36.67L775 35.07L783 33.84L792 32.31L800 29.86L808 26.41L817 22.62L825 19.42L833 17.47L842 16.76L850 16.7L858 16.65L867 16.3L875 15.8L883 15.49L892 15.53L900 15.71L908 15.62L917 14.93L925 13.67L933 12.17L942 10.83L950 9.82L958 9.04L967 8.28L975 7.37L983 6.3L992 5.16L1000 4">
+ </path>
+ <line class="app-pnlchart__end" x1="1000" x2="1000" y1="4" y2="4">
+ </line>
+@@ -175,7 +176,7 @@
+ </td>
+ </tr>
+ <tr data-leg="otherFlows" data-usd="-12.5">
+-<th scope="row">Other money in and out</th>
++<th scope="row">Other money out</th>
+ <td class="app-num">
+ <bdi dir="ltr">−$12.50</bdi>
+ </td>
+@@ -199,10 +200,12 @@
+ <div class="app-c8">
+ <section data-testid="money-card" class="app-panel" aria-label="Open positions">
+ <header data-testid="money-card__head" class="app-panel__head">
+-<h2 class="app-head">Open<span class="app-panel__count">3<span class="app-only-p">, cost in USDC</span>
++<h2 class="app-head">Open<span class="app-panel__count">6<span class="app-only-p">, cost in USDC</span>
+ </span>
+ </h2>
+ <span class="app-pnl-headend">
++<span class="app-label app-t2 app-only-l">Unrealised <span class="app-num">Unknown</span>
++</span>
+ <a class="app-door" href="/trade">Open on the desk<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+ <path d="m9.5 6 6 6-6 6">
+ </path>
+@@ -213,6 +216,123 @@
+ <div class="app-only-p">
+ <ul class="app-rows" aria-label="Open">
+ <li>
++<a class="app-row" href="/trade/perps?symbol=BTC-PERP">
++<span class="app-row__lead">
++<span class="app-coin" aria-hidden="true">
++<span aria-hidden="true">
++<svg width="24" height="24" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
++<path d="M24 0H0V24H24V0Z" fill="#F7931A">
++</path>
++<path d="M18.0114 10.4321C18.2596 8.7478 16.9846 7.84972 15.2284 7.23992L15.7972 4.97038L14.4103 4.62522L13.857 6.83884L12.7501 6.57419L13.3113 4.34467L11.9239 4L11.3546 6.27773L10.4724 6.069V6.06128L8.55582 5.5797L8.18656 7.06348C8.18656 7.06348 9.21334 7.3045 9.19696 7.31222C9.75855 7.45684 9.85497 7.82562 9.83905 8.11437L9.19696 10.7127L9.34158 10.7609L9.18924 10.7286L8.28296 14.3618C8.21885 14.5306 8.04194 14.787 7.64954 14.6824C7.66545 14.7066 6.64686 14.4419 6.64686 14.4419L5.95752 16.022L7.76186 16.4708L8.74816 16.7278L8.17065 19.0296L9.55802 19.3742L10.1196 17.0966L11.2341 17.3853L10.6653 19.6549L12.0522 20L12.6215 17.6982C14.9874 18.147 16.7682 17.9711 17.5143 15.8292C18.1155 14.1054 17.4821 13.1186 16.2388 12.4611C17.1451 12.2606 17.8267 11.6589 18.0032 10.4316L18.0114 10.4321ZM14.8433 14.8753C14.4181 16.5996 11.5151 15.661 10.577 15.4363L11.3387 12.381C12.2768 12.6216 15.2925 13.0786 14.8433 14.867V14.8753ZM15.2684 10.408C14.8833 11.9718 12.4614 11.1778 11.6834 10.9855L12.3727 8.21849C13.159 8.41131 15.6772 8.78009 15.2684 10.408Z" fill="white">
++</path>
++</svg>
++</span>
++</span>
++</span>
++<span class="app-row__main">
++<span class="app-row__name">BTC-PERP <span class="app-pnl-side">Long 5×</span>
++</span>
++<span class="app-row__sub">
++<span class="app-pnl-part">0.15 BTC ·</span> <span class="app-pnl-part">avg 45,210.00 ·</span> <span class="app-pnl-part">cost 6,781.50</span>
++</span>
++</span>
++<span class="app-row__end">
++<span class="app-row__value app-num app-gain">+$256.95</span>
++<span class="app-row__note app-num app-gain">▲ 3.79%</span>
++</span>
++</a>
++</li>
++<li>
++<a class="app-row" href="/trade/perps?symbol=ETH-PERP">
++<span class="app-row__lead">
++<span class="app-coin" aria-hidden="true">
++<span aria-hidden="true">
++<svg width="24" height="24" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
++<path d="M24 0H0V24H24V0Z" fill="black">
++</path>
++<path d="M12.0001 4V9.91175L16.9999 12.1477L12.0001 4Z" fill="#8FFCF3">
++</path>
++<path d="M11.9999 4L7.00012 12.1477L11.9999 9.91175V4Z" fill="#CABCF8">
++</path>
++<path d="M12.0001 15.9795V19.9993L16.9999 13.0796L12.0001 15.9795Z" fill="#CBA7F5">
++</path>
++<path d="M11.9999 19.9993V15.9795L7.00012 13.0796L11.9999 19.9993Z" fill="#74A0F3">
++</path>
++<path d="M12.0001 15.0481L16.9999 12.1483L12.0001 9.91235V15.0481Z" fill="#CBA7F5">
++</path>
++<path d="M7.00012 12.1483L11.9999 15.0481V9.91235L7.00012 12.1483Z" fill="#74A0F3">
++</path>
++<path fill-rule="evenodd" clip-rule="evenodd" d="M11.9999 15.0475L7.00012 12.1477L11.9999 4L16.9998 12.1477L11.9999 15.0475ZM7.33211 11.9117L11.9199 4.43598V9.87175L7.33211 11.9117ZM7.26411 12.1157L11.9199 10.0478V14.8155L7.26411 12.1157ZM12.0799 10.0478V14.8155L16.7317 12.1157L12.0799 10.0478ZM12.0799 9.87175L16.6677 11.9117L12.0799 4.43598V9.87175Z" fill="#202699">
++</path>
++<path fill-rule="evenodd" clip-rule="evenodd" d="M11.9999 15.9162L7.00012 13.0764L11.9999 20L16.9998 13.0764L11.9999 15.9162ZM7.5601 13.5764L11.9199 16.0562V19.6161L7.5601 13.5764ZM12.0799 16.0562V19.6161L16.4398 13.5764L12.0799 16.0562Z" fill="#202699">
++</path>
++</svg>
++</span>
++</span>
++</span>
++<span class="app-row__main">
++<span class="app-row__name">ETH-PERP <span class="app-pnl-side">Short 3×</span>
++</span>
++<span class="app-row__sub">
++<span class="app-pnl-part">2 ETH ·</span> <span class="app-pnl-part">avg 1,482.10 ·</span> <span class="app-pnl-part">cost 2,964.20</span>
++</span>
++</span>
++<span class="app-row__end">
++<span class="app-row__value app-num app-gain">+$64.60</span>
++<span class="app-row__note app-num app-gain">▲ 2.18%</span>
++</span>
++</a>
++</li>
++<li>
++<a class="app-row" href="/trade/perps?symbol=SOL-PERP">
++<span class="app-row__lead">
++<span class="app-coin" aria-hidden="true">
++<span aria-hidden="true">
++<svg width="24" height="24" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
++<path d="M18.4128 7.90222C18.3006 8.00534 18.1544 8.06331 18.002 8.06496H3.57973C3.06788 8.06496 2.80933 7.47961 3.16368 7.13707L5.53262 4.85345C5.64271 4.74715 5.78907 4.68664 5.94209 4.68414H20.4208C20.9379 4.68414 21.1912 5.27474 20.8316 5.61859L18.4128 7.90222Z" fill="url(#art-_r_2_-0)">
++</path>
++<path d="M18.4128 19.1584C18.2999 19.2595 18.1536 19.3156 18.002 19.3159H3.57973C3.06788 19.3159 2.80933 18.7357 3.16368 18.3932L5.53262 16.1031C5.643 15.998 5.78972 15.9396 5.94209 15.9403H20.4208C20.9379 15.9403 21.1912 16.5256 20.8316 16.8682L18.4128 19.1584Z" fill="url(#art-_r_2_-1)">
++</path>
++<path d="M18.4128 10.4727C18.2999 10.3716 18.1536 10.3155 18.002 10.3152H3.57973C3.06788 10.3152 2.80933 10.8954 3.16368 11.2379L5.53262 13.5281C5.64442 13.6308 5.79021 13.6889 5.94209 13.6909H20.4208C20.9379 13.6909 21.1912 13.1055 20.8316 12.763L18.4128 10.4727Z" fill="url(#art-_r_2_-2)">
++</path>
++<defs>
++<linearGradient id="art-_r_2_-0" x1="3.00094" y1="55.0406" x2="21.4588" y2="54.8714" gradientUnits="userSpaceOnUse">
++<stop stop-color="#599DB0">
++</stop>
++<stop offset="1" stop-color="#47F8C3">
++</stop>
++</linearGradient>
++<linearGradient id="art-_r_2_-1" x1="3.00094" y1="9.16751" x2="21.3414" y2="9.02716" gradientUnits="userSpaceOnUse">
++<stop stop-color="#C44FE2">
++</stop>
++<stop offset="1" stop-color="#73B0D0">
++</stop>
++</linearGradient>
++<linearGradient id="art-_r_2_-2" x1="4.03645" y1="12.003" x2="20.3027" y2="12.003" gradientUnits="userSpaceOnUse">
++<stop stop-color="#778CBF">
++</stop>
++<stop offset="1" stop-color="#5DCDC9">
++</stop>
++</linearGradient>
++</defs>
++</svg>
++</span>
++</span>
++</span>
++<span class="app-row__main">
++<span class="app-row__name">SOL-PERP <span class="app-pnl-side">Long 10×</span>
++</span>
++<span class="app-row__sub">
++<span class="app-pnl-part">40 SOL ·</span> <span class="app-pnl-part">avg 98.75 ·</span> <span class="app-pnl-part">cost 3,950.00</span>
++</span>
++</span>
++<span class="app-row__end">
++<span class="app-row__value app-num app-down">−$93.20</span>
++<span class="app-row__note app-num app-down">▼ 2.36%</span>
++</span>
++</a>
++</li>
++<li>
+ <a class="app-row" href="/money/pnl?asset=BTC">
+ <span class="app-row__lead">
+ <span class="app-coin" aria-hidden="true">
+@@ -228,11 +348,13 @@
+ </span>
+ <span class="app-row__main">
+ <span class="app-row__name">BTC</span>
+-<span class="app-row__sub">0.010645 BTC · avg 67,167.68 · cost 715.00</span>
++<span class="app-row__sub">
++<span class="app-pnl-part">0.010645 BTC ·</span> <span class="app-pnl-part">avg 67,859.09 ·</span> <span class="app-pnl-part">cost 722.36</span>
++</span>
+ </span>
+ <span class="app-row__end">
+-<span class="app-row__value app-num app-gain">+$6.86</span>
+-<span class="app-row__note app-num app-gain">▲ 0.96%</span>
++<span class="app-row__value app-num app-down">−$0.50</span>
++<span class="app-row__note app-num app-down">▼ 0.07%</span>
+ </span>
+ </a>
+ </li>
+@@ -266,11 +388,13 @@
+ </span>
+ <span class="app-row__main">
+ <span class="app-row__name">ETH</span>
+-<span class="app-row__sub">0.689 ETH · avg 3,207.55 · cost 2,210.00</span>
++<span class="app-row__sub">
++<span class="app-pnl-part">0.5 ETH ·</span> <span class="app-pnl-part">avg 3,202.28 ·</span> <span class="app-pnl-part">cost 1,601.14</span>
++</span>
+ </span>
+ <span class="app-row__end">
+-<span class="app-row__value app-num app-down">−$609.95</span>
+-<span class="app-row__note app-num app-down">▼ 27.60%</span>
++<span class="app-row__value app-num app-down">−$1.09</span>
++<span class="app-row__note app-num app-down">▼ 0.07%</span>
+ </span>
+ </a>
+ </li>
+@@ -362,13 +486,17 @@
+ </span>
+ <span class="app-row__main">
+ <span class="app-row__name">DOGE</span>
+-<span class="app-row__sub">500 DOGE · cost unknown</span>
++<span class="app-row__sub">
++<span class="app-pnl-part">5 DOGE ·</span> <span class="app-pnl-part">cost unknown</span>
++</span>
+ </span>
+ <span class="app-row__end">
+ <span class="app-row__value app-num">
+ <span class="app-t2">Unknown</span>
+ </span>
+-<span class="app-row__note app-num">Enter cost</span>
++<span class="app-row__note app-num">
++<span class="app-t2">Enter cost</span>
++</span>
+ </span>
+ </a>
+ </li>
+@@ -389,6 +517,147 @@
+ </tr>
+ </thead>
+ <tbody>
++<tr data-perp="BTC-PERP" data-side="long">
++<th scope="row">
++<a class="app-pnl-desk" href="/trade/perps?symbol=BTC-PERP">
++<span class="app-table__mk">
++<span class="app-coin" aria-hidden="true">
++<span aria-hidden="true">
++<svg width="24" height="24" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
++<path d="M24 0H0V24H24V0Z" fill="#F7931A">
++</path>
++<path d="M18.0114 10.4321C18.2596 8.7478 16.9846 7.84972 15.2284 7.23992L15.7972 4.97038L14.4103 4.62522L13.857 6.83884L12.7501 6.57419L13.3113 4.34467L11.9239 4L11.3546 6.27773L10.4724 6.069V6.06128L8.55582 5.5797L8.18656 7.06348C8.18656 7.06348 9.21334 7.3045 9.19696 7.31222C9.75855 7.45684 9.85497 7.82562 9.83905 8.11437L9.19696 10.7127L9.34158 10.7609L9.18924 10.7286L8.28296 14.3618C8.21885 14.5306 8.04194 14.787 7.64954 14.6824C7.66545 14.7066 6.64686 14.4419 6.64686 14.4419L5.95752 16.022L7.76186 16.4708L8.74816 16.7278L8.17065 19.0296L9.55802 19.3742L10.1196 17.0966L11.2341 17.3853L10.6653 19.6549L12.0522 20L12.6215 17.6982C14.9874 18.147 16.7682 17.9711 17.5143 15.8292C18.1155 14.1054 17.4821 13.1186 16.2388 12.4611C17.1451 12.2606 17.8267 11.6589 18.0032 10.4316L18.0114 10.4321ZM14.8433 14.8753C14.4181 16.5996 11.5151 15.661 10.577 15.4363L11.3387 12.381C12.2768 12.6216 15.2925 13.0786 14.8433 14.867V14.8753ZM15.2684 10.408C14.8833 11.9718 12.4614 11.1778 11.6834 10.9855L12.3727 8.21849C13.159 8.41131 15.6772 8.78009 15.2684 10.408Z" fill="white">
++</path>
++</svg>
++</span>
++</span>BTC-PERP</span>
++</a>
++</th>
++<td class="app-table__l" data-col="kind">
++<span class="app-pnl-kind">Long 5×</span>
++</td>
++<td class="app-num" data-col="qty">
++<bdi dir="ltr">0.15 BTC</bdi>
++</td>
++<td class="app-num" data-col="average">
++<bdi dir="ltr">45,210.00</bdi>
++</td>
++<td class="app-num" data-col="cost">
++<bdi dir="ltr">6,781.50</bdi>
++</td>
++<td class="app-num" data-col="price">46,923.00</td>
++<td class="app-num" data-col="unrealised">
++<span class="app-gain">
++<bdi dir="ltr">+$256.95</bdi>
++</span> <span class="app-label app-gain">▲ 3.79%</span>
++</td>
++</tr>
++<tr data-perp="ETH-PERP" data-side="short">
++<th scope="row">
++<a class="app-pnl-desk" href="/trade/perps?symbol=ETH-PERP">
++<span class="app-table__mk">
++<span class="app-coin" aria-hidden="true">
++<span aria-hidden="true">
++<svg width="24" height="24" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
++<path d="M24 0H0V24H24V0Z" fill="black">
++</path>
++<path d="M12.0001 4V9.91175L16.9999 12.1477L12.0001 4Z" fill="#8FFCF3">
++</path>
++<path d="M11.9999 4L7.00012 12.1477L11.9999 9.91175V4Z" fill="#CABCF8">
++</path>
++<path d="M12.0001 15.9795V19.9993L16.9999 13.0796L12.0001 15.9795Z" fill="#CBA7F5">
++</path>
++<path d="M11.9999 19.9993V15.9795L7.00012 13.0796L11.9999 19.9993Z" fill="#74A0F3">
++</path>
++<path d="M12.0001 15.0481L16.9999 12.1483L12.0001 9.91235V15.0481Z" fill="#CBA7F5">
++</path>
++<path d="M7.00012 12.1483L11.9999 15.0481V9.91235L7.00012 12.1483Z" fill="#74A0F3">
++</path>
++<path fill-rule="evenodd" clip-rule="evenodd" d="M11.9999 15.0475L7.00012 12.1477L11.9999 4L16.9998 12.1477L11.9999 15.0475ZM7.33211 11.9117L11.9199 4.43598V9.87175L7.33211 11.9117ZM7.26411 12.1157L11.9199 10.0478V14.8155L7.26411 12.1157ZM12.0799 10.0478V14.8155L16.7317 12.1157L12.0799 10.0478ZM12.0799 9.87175L16.6677 11.9117L12.0799 4.43598V9.87175Z" fill="#202699">
++</path>
++<path fill-rule="evenodd" clip-rule="evenodd" d="M11.9999 15.9162L7.00012 13.0764L11.9999 20L16.9998 13.0764L11.9999 15.9162ZM7.5601 13.5764L11.9199 16.0562V19.6161L7.5601 13.5764ZM12.0799 16.0562V19.6161L16.4398 13.5764L12.0799 16.0562Z" fill="#202699">
++</path>
++</svg>
++</span>
++</span>ETH-PERP</span>
++</a>
++</th>
++<td class="app-table__l" data-col="kind">
++<span class="app-pnl-kind">Short 3×</span>
++</td>
++<td class="app-num" data-col="qty">
++<bdi dir="ltr">2 ETH</bdi>
++</td>
++<td class="app-num" data-col="average">
++<bdi dir="ltr">1,482.10</bdi>
++</td>
++<td class="app-num" data-col="cost">
++<bdi dir="ltr">2,964.20</bdi>
++</td>
++<td class="app-num" data-col="price">1,449.80</td>
++<td class="app-num" data-col="unrealised">
++<span class="app-gain">
++<bdi dir="ltr">+$64.60</bdi>
++</span> <span class="app-label app-gain">▲ 2.18%</span>
++</td>
++</tr>
++<tr data-perp="SOL-PERP" data-side="long">
++<th scope="row">
++<a class="app-pnl-desk" href="/trade/perps?symbol=SOL-PERP">
++<span class="app-table__mk">
++<span class="app-coin" aria-hidden="true">
++<span aria-hidden="true">
++<svg width="24" height="24" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
++<path d="M18.4128 7.90222C18.3006 8.00534 18.1544 8.06331 18.002 8.06496H3.57973C3.06788 8.06496 2.80933 7.47961 3.16368 7.13707L5.53262 4.85345C5.64271 4.74715 5.78907 4.68664 5.94209 4.68414H20.4208C20.9379 4.68414 21.1912 5.27474 20.8316 5.61859L18.4128 7.90222Z" fill="url(#art-_r_3_-0)">
++</path>
++<path d="M18.4128 19.1584C18.2999 19.2595 18.1536 19.3156 18.002 19.3159H3.57973C3.06788 19.3159 2.80933 18.7357 3.16368 18.3932L5.53262 16.1031C5.643 15.998 5.78972 15.9396 5.94209 15.9403H20.4208C20.9379 15.9403 21.1912 16.5256 20.8316 16.8682L18.4128 19.1584Z" fill="url(#art-_r_3_-1)">
++</path>
++<path d="M18.4128 10.4727C18.2999 10.3716 18.1536 10.3155 18.002 10.3152H3.57973C3.06788 10.3152 2.80933 10.8954 3.16368 11.2379L5.53262 13.5281C5.64442 13.6308 5.79021 13.6889 5.94209 13.6909H20.4208C20.9379 13.6909 21.1912 13.1055 20.8316 12.763L18.4128 10.4727Z" fill="url(#art-_r_3_-2)">
++</path>
++<defs>
++<linearGradient id="art-_r_3_-0" x1="3.00094" y1="55.0406" x2="21.4588" y2="54.8714" gradientUnits="userSpaceOnUse">
++<stop stop-color="#599DB0">
++</stop>
++<stop offset="1" stop-color="#47F8C3">
++</stop>
++</linearGradient>
++<linearGradient id="art-_r_3_-1" x1="3.00094" y1="9.16751" x2="21.3414" y2="9.02716" gradientUnits="userSpaceOnUse">
++<stop stop-color="#C44FE2">
++</stop>
++<stop offset="1" stop-color="#73B0D0">
++</stop>
++</linearGradient>
++<linearGradient id="art-_r_3_-2" x1="4.03645" y1="12.003" x2="20.3027" y2="12.003" gradientUnits="userSpaceOnUse">
++<stop stop-color="#778CBF">
++</stop>
++<stop offset="1" stop-color="#5DCDC9">
++</stop>
++</linearGradient>
++</defs>
++</svg>
++</span>
++</span>SOL-PERP</span>
++</a>
++</th>
++<td class="app-table__l" data-col="kind">
++<span class="app-pnl-kind">Long 10×</span>
++</td>
++<td class="app-num" data-col="qty">
++<bdi dir="ltr">40 SOL</bdi>
++</td>
++<td class="app-num" data-col="average">
++<bdi dir="ltr">98.75</bdi>
++</td>
++<td class="app-num" data-col="cost">
++<bdi dir="ltr">3,950.00</bdi>
++</td>
++<td class="app-num" data-col="price">96.42</td>
++<td class="app-num" data-col="unrealised">
++<span class="app-down">
++<bdi dir="ltr">−$93.20</bdi>
++</span> <span class="app-label app-down">▼ 2.36%</span>
++</td>
++</tr>
+ <tr data-asset="BTC">
+ <th scope="row">
+ <a class="app-pnl-desk" href="/money/pnl?asset=BTC">
+@@ -412,16 +681,16 @@
+ <bdi dir="ltr">0.010645 BTC</bdi>
+ </td>
+ <td class="app-num" data-col="average">
+-<bdi dir="ltr">67,167.68</bdi>
++<bdi dir="ltr">67,859.09</bdi>
+ </td>
+ <td class="app-num" data-col="cost">
+-<bdi dir="ltr">715.00</bdi>
++<bdi dir="ltr">722.36</bdi>
+ </td>
+ <td class="app-num" data-col="price">67,812.40</td>
+ <td class="app-num" data-col="unrealised">
+-<span class="app-gain">
+-<bdi dir="ltr">+$6.86</bdi>
+-</span> <span class="app-label app-gain">▲ 0.96%</span>
++<span class="app-down">
++<bdi dir="ltr">−$0.50</bdi>
++</span> <span class="app-label app-down">▼ 0.07%</span>
+ </td>
+ </tr>
+ <tr data-asset="ETH">
+@@ -458,19 +727,19 @@
+ <span class="app-pnl-kind">Coin</span>
+ </td>
+ <td class="app-num" data-col="qty">
+-<bdi dir="ltr">0.689 ETH</bdi>
++<bdi dir="ltr">0.5 ETH</bdi>
+ </td>
+ <td class="app-num" data-col="average">
+-<bdi dir="ltr">3,207.55</bdi>
++<bdi dir="ltr">3,202.28</bdi>
+ </td>
+ <td class="app-num" data-col="cost">
+-<bdi dir="ltr">2,210.00</bdi>
++<bdi dir="ltr">1,601.14</bdi>
+ </td>
+-<td class="app-num" data-col="price">2,322.28</td>
++<td class="app-num" data-col="price">3,200.10</td>
+ <td class="app-num" data-col="unrealised">
+ <span class="app-down">
+-<bdi dir="ltr">−$609.95</bdi>
+-</span> <span class="app-label app-down">▼ 27.60%</span>
++<bdi dir="ltr">−$1.09</bdi>
++</span> <span class="app-label app-down">▼ 0.07%</span>
+ </td>
+ </tr>
+ <tr data-asset="DOGE">
+@@ -565,15 +834,15 @@
+ <span class="app-pnl-kind">Coin</span>
+ </td>
+ <td class="app-num" data-col="qty">
+-<bdi dir="ltr">500 DOGE</bdi>
++<bdi dir="ltr">5 DOGE</bdi>
+ </td>
+ <td class="app-num" data-col="average">
+ <span class="app-t2">Unknown</span>
+ </td>
+ <td class="app-num" data-col="cost">
+-<a class="app-pnl-desk app-label" href="/money/pnl?asset=DOGE">Enter cost</a>
++<a class="app-pnl-desk app-label app-t2" href="/money/pnl?asset=DOGE">Enter cost</a>
+ </td>
+-<td class="app-num" data-col="price">0.001235</td>
++<td class="app-num" data-col="price">0.1235</td>
+ <td class="app-num" data-col="unrealised">
+ <span class="app-t2">Unknown, not zero</span>
+ </td>
+@@ -588,10 +857,10 @@
+ <div class="app-c4">
+ <section data-testid="money-card" class="app-panel" aria-label="Closed">
+ <header data-testid="money-card__head" class="app-panel__head">
+-<h2 class="app-head">Closed<span class="app-panel__count">2, in USDC</span>
++<h2 class="app-head">Closed<span class="app-panel__count">6, in USDC</span>
+ </h2>
+ <button type="button" class="app-opens" aria-haspopup="dialog" data-opens="closed">Realised <span class="app-num app-gain">
+-<bdi dir="ltr">+$209.04</bdi>
++<bdi dir="ltr">+$1,057.84</bdi>
+ </span>
+ </button>
+ </header>
+@@ -606,7 +875,9 @@
+ </span>
+ <span class="app-row__main">
+ <span class="app-row__name">Sold SOL 12</span>
+-<span class="app-row__sub">19 Oct · proceeds 1,178.40, cost 1,092.00</span>
++<span class="app-row__sub">
++<span class="app-pnl-part">19 Oct ·</span> <span class="app-pnl-part">proceeds 1,178.40,</span> <span class="app-pnl-part">cost 1,092.00</span>
++</span>
+ </span>
+ <span class="app-row__end">
+ <span class="app-row__value app-num app-gain">+$86.40</span>
+@@ -617,6 +888,50 @@
+ </a>
+ </li>
+ <li>
++<a class="app-row" href="/trade/perps?symbol=BTC-PERP">
++<span class="app-row__lead">
++<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
++<path d="M7 3.5v17M17 3.5v17M5 7.5h4v8H5zM15 6h4v6.5h-4z">
++</path>
++</svg>
++</span>
++<span class="app-row__main">
++<span class="app-row__name">BTC-PERP long closed</span>
++<span class="app-row__sub">
++<span class="app-pnl-part">15 Oct ·</span> <span class="app-pnl-part">proceeds 7,212.30,</span> <span class="app-pnl-part">cost 6,800.00</span>
++</span>
++</span>
++<span class="app-row__end">
++<span class="app-row__value app-num app-gain">+$412.30</span>
++<span class="app-row__note app-num">
++<span class="app-t2">Realised</span>
++</span>
++</span>
++</a>
++</li>
++<li>
++<a class="app-row" href="/trade/perps?symbol=SOL-PERP">
++<span class="app-row__lead">
++<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
++<path d="M7 3.5v17M17 3.5v17M5 7.5h4v8H5zM15 6h4v6.5h-4z">
++</path>
++</svg>
++</span>
++<span class="app-row__main">
++<span class="app-row__name">SOL-PERP long closed</span>
++<span class="app-row__sub">
++<span class="app-pnl-part">12 Oct ·</span> <span class="app-pnl-part">proceeds 4,268.40,</span> <span class="app-pnl-part">cost 3,950.00</span>
++</span>
++</span>
++<span class="app-row__end">
++<span class="app-row__value app-num app-gain">+$318.40</span>
++<span class="app-row__note app-num">
++<span class="app-t2">Realised</span>
++</span>
++</span>
++</a>
++</li>
++<li>
+ <a class="app-row" href="/money/pnl?asset=PURR">
+ <span class="app-row__lead">
+ <svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+@@ -626,7 +941,9 @@
+ </span>
+ <span class="app-row__main">
+ <span class="app-row__name">Sold PURR 1,200</span>
+-<span class="app-row__sub">11 Oct · proceeds 5,440.80, cost 5,318.16</span>
++<span class="app-row__sub">
++<span class="app-pnl-part">11 Oct ·</span> <span class="app-pnl-part">proceeds 5,440.80,</span> <span class="app-pnl-part">cost 5,318.16</span>
++</span>
+ </span>
+ <span class="app-row__end">
+ <span class="app-row__value app-num app-gain">+$122.64</span>
+@@ -636,6 +953,50 @@
+ </span>
+ </a>
+ </li>
++<li>
++<a class="app-row" href="/trade/perps?symbol=ETH-PERP">
++<span class="app-row__lead">
++<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
++<path d="M7 3.5v17M17 3.5v17M5 7.5h4v8H5zM15 6h4v6.5h-4z">
++</path>
++</svg>
++</span>
++<span class="app-row__main">
++<span class="app-row__name">ETH-PERP short closed</span>
++<span class="app-row__sub">
++<span class="app-pnl-part">8 Oct ·</span> <span class="app-pnl-part">proceeds 2,964.20,</span> <span class="app-pnl-part">cost 3,111.10</span>
++</span>
++</span>
++<span class="app-row__end">
++<span class="app-row__value app-num app-down">−$146.90</span>
++<span class="app-row__note app-num">
++<span class="app-t2">Realised</span>
++</span>
++</span>
++</a>
++</li>
++<li>
++<a class="app-row" href="/trade/perps?symbol=ETH-PERP">
++<span class="app-row__lead">
++<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
++<path d="M7 3.5v17M17 3.5v17M5 7.5h4v8H5zM15 6h4v6.5h-4z">
++</path>
++</svg>
++</span>
++<span class="app-row__main">
++<span class="app-row__name">ETH-PERP long closed</span>
++<span class="app-row__sub">
++<span class="app-pnl-part">1 Oct ·</span> <span class="app-pnl-part">proceeds 3,165.00,</span> <span class="app-pnl-part">cost 2,900.00</span>
++</span>
++</span>
++<span class="app-row__end">
++<span class="app-row__value app-num app-gain">+$265.00</span>
++<span class="app-row__note app-num">
++<span class="app-t2">Realised</span>
++</span>
++</span>
++</a>
++</li>
+ </ul>
+ </section>
+ </div>
+diff --git a/apps/customer/render-record/platform.html b/apps/customer/render-record/platform.html
+index 80e6af65..6f37ee11 100644
+--- a/apps/customer/render-record/platform.html
++++ b/apps/customer/render-record/platform.html
+@@ -111,9 +111,9 @@
+ </defs>
+ <line class="app-chart__base" x1="0" x2="1000" y1="92" y2="92">
+ </line>
+-<path fill="url(#_r_2_)" d="M0.0 92.0 L8.3 91.3 L16.7 90.5 L25.0 89.7 L33.3 89.0 L41.7 88.2 L50.0 87.5 L58.3 86.8 L66.7 86.2 L75.0 85.7 L83.3 85.3 L91.7 85.0 L100.0 84.7 L108.3 84.4 L116.7 84.2 L125.0 83.9 L133.3 83.6 L141.7 83.2 L150.0 82.7 L158.3 82.2 L166.7 81.6 L175.0 81.0 L183.3 80.4 L191.7 79.9 L200.0 79.5 L208.3 79.2 L216.7 79.0 L225.0 79.0 L233.3 79.1 L241.7 79.3 L250.0 79.6 L258.3 79.9 L266.7 80.2 L275.0 80.4 L283.3 80.4 L291.7 80.3 L300.0 79.9 L308.3 79.3 L316.7 78.4 L325.0 77.4 L333.3 76.1 L341.7 74.8 L350.0 73.5 L358.3 72.2 L366.7 70.9 L375.0 69.8 L383.3 68.9 L391.7 68.1 L400.0 67.5 L408.3 67.1 L416.7 66.7 L425.0 66.4 L433.3 66.1 L441.7 65.7 L450.0 65.1 L458.3 64.4 L466.7 63.5 L475.0 62.3 L483.3 60.9 L491.7 59.4 L500.0 57.8 L508.3 56.2 L516.7 54.6 L525.0 53.2 L533.3 51.9 L541.7 50.8 L550.0 50.0 L558.3 49.5 L566.7 49.1 L575.0 49.0 L583.3 49.0 L591.7 49.1 L600.0 49.2 L608.3 49.2 L616.7 49.1 L625.0 48.8 L633.3 48.2 L641.7 47.5 L650.0 46.6 L658.3 45.5 L666.7 44.2 L675.0 42.9 L683.3 41.6 L691.7 40.3 L700.0 39.1 L708.3 38.0 L716.7 37.1 L725.0 36.4 L733.3 35.7 L741.7 35.2 L750.0 34.7 L758.3 34.2 L766.7 33.7 L775.0 33.1 L783.3 32.3 L791.7 31.5 L800.0 30.5 L808.3 29.3 L816.7 28.0 L825.0 26.7 L833.3 25.2 L841.7 23.8 L850.0 22.4 L858.3 21.1 L866.7 19.9 L875.0 18.8 L883.3 17.9 L891.7 17.0 L900.0 16.3 L908.3 15.6 L916.7 15.0 L925.0 14.3 L933.3 13.7 L941.7 13.1 L950.0 12.4 L958.3 11.7 L966.7 11.0 L975.0 10.2 L983.3 9.5 L991.7 8.7 L1000.0 8.0 L1000 100 L0 100Z">
++<path fill="url(#_r_2_)" d="M0.0 92.0 L8.3 91.3 L16.7 90.6 L25.0 90.0 L33.3 89.5 L41.7 89.0 L50.0 88.5 L58.3 87.9 L66.7 87.2 L75.0 86.6 L83.3 86.1 L91.7 85.7 L100.0 85.3 L108.3 84.8 L116.7 84.3 L125.0 83.9 L133.3 83.8 L141.7 83.9 L150.0 84.2 L158.3 84.4 L166.7 84.2 L175.0 83.6 L183.3 82.8 L191.7 82.0 L200.0 81.3 L208.3 80.7 L216.7 79.8 L225.0 78.7 L233.3 77.4 L241.7 76.3 L250.0 75.7 L258.3 75.7 L266.7 75.9 L275.0 76.0 L283.3 75.7 L291.7 75.0 L300.0 74.1 L308.3 73.4 L316.7 73.0 L325.0 72.7 L333.3 72.2 L341.7 71.3 L350.0 70.4 L358.3 69.8 L366.7 69.9 L375.0 70.7 L383.3 71.8 L391.7 72.8 L400.0 73.1 L408.3 72.8 L416.7 72.2 L425.0 71.6 L433.3 71.2 L441.7 70.5 L450.0 69.4 L458.3 67.7 L466.7 65.6 L475.0 63.7 L483.3 62.4 L491.7 61.9 L500.0 61.8 L508.3 61.4 L516.7 60.5 L525.0 59.2 L533.3 57.7 L541.7 56.4 L550.0 55.4 L558.3 54.4 L566.7 53.0 L575.0 51.0 L583.3 49.0 L591.7 47.2 L600.0 46.3 L608.3 46.3 L616.7 46.7 L625.0 47.0 L633.3 46.9 L641.7 46.4 L650.0 45.9 L658.3 45.6 L666.7 45.4 L675.0 44.9 L683.3 44.0 L691.7 42.4 L700.0 40.5 L708.3 38.7 L716.7 37.5 L725.0 36.7 L733.3 36.2 L741.7 35.6 L750.0 34.7 L758.3 33.4 L766.7 32.2 L775.0 31.2 L783.3 30.3 L791.7 29.3 L800.0 28.0 L808.3 26.3 L816.7 24.5 L825.0 22.9 L833.3 21.8 L841.7 21.0 L850.0 20.6 L858.3 20.1 L866.7 19.6 L875.0 18.9 L883.3 18.4 L891.7 17.9 L900.0 17.6 L908.3 17.1 L916.7 16.4 L925.0 15.5 L933.3 14.5 L941.7 13.6 L950.0 12.8 L958.3 12.0 L966.7 11.3 L975.0 10.5 L983.3 9.7 L991.7 8.9 L1000.0 8.0 L1000 100 L0 100Z">
+ </path>
+-<path class="app-chart__line" d="M0.0 92.0 L8.3 91.3 L16.7 90.5 L25.0 89.7 L33.3 89.0 L41.7 88.2 L50.0 87.5 L58.3 86.8 L66.7 86.2 L75.0 85.7 L83.3 85.3 L91.7 85.0 L100.0 84.7 L108.3 84.4 L116.7 84.2 L125.0 83.9 L133.3 83.6 L141.7 83.2 L150.0 82.7 L158.3 82.2 L166.7 81.6 L175.0 81.0 L183.3 80.4 L191.7 79.9 L200.0 79.5 L208.3 79.2 L216.7 79.0 L225.0 79.0 L233.3 79.1 L241.7 79.3 L250.0 79.6 L258.3 79.9 L266.7 80.2 L275.0 80.4 L283.3 80.4 L291.7 80.3 L300.0 79.9 L308.3 79.3 L316.7 78.4 L325.0 77.4 L333.3 76.1 L341.7 74.8 L350.0 73.5 L358.3 72.2 L366.7 70.9 L375.0 69.8 L383.3 68.9 L391.7 68.1 L400.0 67.5 L408.3 67.1 L416.7 66.7 L425.0 66.4 L433.3 66.1 L441.7 65.7 L450.0 65.1 L458.3 64.4 L466.7 63.5 L475.0 62.3 L483.3 60.9 L491.7 59.4 L500.0 57.8 L508.3 56.2 L516.7 54.6 L525.0 53.2 L533.3 51.9 L541.7 50.8 L550.0 50.0 L558.3 49.5 L566.7 49.1 L575.0 49.0 L583.3 49.0 L591.7 49.1 L600.0 49.2 L608.3 49.2 L616.7 49.1 L625.0 48.8 L633.3 48.2 L641.7 47.5 L650.0 46.6 L658.3 45.5 L666.7 44.2 L675.0 42.9 L683.3 41.6 L691.7 40.3 L700.0 39.1 L708.3 38.0 L716.7 37.1 L725.0 36.4 L733.3 35.7 L741.7 35.2 L750.0 34.7 L758.3 34.2 L766.7 33.7 L775.0 33.1 L783.3 32.3 L791.7 31.5 L800.0 30.5 L808.3 29.3 L816.7 28.0 L825.0 26.7 L833.3 25.2 L841.7 23.8 L850.0 22.4 L858.3 21.1 L866.7 19.9 L875.0 18.8 L883.3 17.9 L891.7 17.0 L900.0 16.3 L908.3 15.6 L916.7 15.0 L925.0 14.3 L933.3 13.7 L941.7 13.1 L950.0 12.4 L958.3 11.7 L966.7 11.0 L975.0 10.2 L983.3 9.5 L991.7 8.7 L1000.0 8.0" data-line="">
++<path class="app-chart__line" d="M0.0 92.0 L8.3 91.3 L16.7 90.6 L25.0 90.0 L33.3 89.5 L41.7 89.0 L50.0 88.5 L58.3 87.9 L66.7 87.2 L75.0 86.6 L83.3 86.1 L91.7 85.7 L100.0 85.3 L108.3 84.8 L116.7 84.3 L125.0 83.9 L133.3 83.8 L141.7 83.9 L150.0 84.2 L158.3 84.4 L166.7 84.2 L175.0 83.6 L183.3 82.8 L191.7 82.0 L200.0 81.3 L208.3 80.7 L216.7 79.8 L225.0 78.7 L233.3 77.4 L241.7 76.3 L250.0 75.7 L258.3 75.7 L266.7 75.9 L275.0 76.0 L283.3 75.7 L291.7 75.0 L300.0 74.1 L308.3 73.4 L316.7 73.0 L325.0 72.7 L333.3 72.2 L341.7 71.3 L350.0 70.4 L358.3 69.8 L366.7 69.9 L375.0 70.7 L383.3 71.8 L391.7 72.8 L400.0 73.1 L408.3 72.8 L416.7 72.2 L425.0 71.6 L433.3 71.2 L441.7 70.5 L450.0 69.4 L458.3 67.7 L466.7 65.6 L475.0 63.7 L483.3 62.4 L491.7 61.9 L500.0 61.8 L508.3 61.4 L516.7 60.5 L525.0 59.2 L533.3 57.7 L541.7 56.4 L550.0 55.4 L558.3 54.4 L566.7 53.0 L575.0 51.0 L583.3 49.0 L591.7 47.2 L600.0 46.3 L608.3 46.3 L616.7 46.7 L625.0 47.0 L633.3 46.9 L641.7 46.4 L650.0 45.9 L658.3 45.6 L666.7 45.4 L675.0 44.9 L683.3 44.0 L691.7 42.4 L700.0 40.5 L708.3 38.7 L716.7 37.5 L725.0 36.7 L733.3 36.2 L741.7 35.6 L750.0 34.7 L758.3 33.4 L766.7 32.2 L775.0 31.2 L783.3 30.3 L791.7 29.3 L800.0 28.0 L808.3 26.3 L816.7 24.5 L825.0 22.9 L833.3 21.8 L841.7 21.0 L850.0 20.6 L858.3 20.1 L866.7 19.6 L875.0 18.9 L883.3 18.4 L891.7 17.9 L900.0 17.6 L908.3 17.1 L916.7 16.4 L925.0 15.5 L933.3 14.5 L941.7 13.6 L950.0 12.8 L958.3 12.0 L966.7 11.3 L975.0 10.5 L983.3 9.7 L991.7 8.9 L1000.0 8.0" data-line="">
+ </path>
+ </svg>
+ </div>
+@@ -154,6 +154,22 @@
+ </span>Trade</button>
+ </div>
+ </div>
++<section data-testid="home-backup" class="app-panel" aria-labelledby="home-backup-title">
++<div class="app-row app-row--card app-row--plain">
++<span class="app-row__lead">
++<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
++<path d="M6 10.5h12v9.5H6zM8.5 10.5V7.5a3.5 3.5 0 0 1 7 0v3">
++</path>
++</svg>
++</span>
++<span class="app-row__main">
++<span class="app-row__name" role="heading" aria-level="2" id="home-backup-title">Back up your wallet</span>
++<span class="app-row__sub">Add a second way into your wallet, so a lost device never locks you out of your money.</span>
++</span>
++<a class="app-key app-key--grey" href="/wallet/embedded">Back up</a>
++<button type="button" class="app-key app-key--quiet">Later</button>
++</div>
++</section>
+ <section class="app-panel" data-testid="home-next" aria-label="Your next step">
+ <div class="hm-started" data-testid="home-next-head">
+ <div class="hm-started-head">
+diff --git a/apps/customer/render-record/wallet.html b/apps/customer/render-record/wallet.html
+index 1a521791..f1fca281 100644
+--- a/apps/customer/render-record/wallet.html
++++ b/apps/customer/render-record/wallet.html
+@@ -68,7 +68,7 @@
+ </div>
+ </header>
+ <main id="main" tabindex="-1">
+-<div lang="en" data-route="wallet" data-wallet-source="none">
++<div lang="en" data-route="wallet" data-wallet-source="made">
+ <div data-system="app" class="app-shell app-scope">
+ <div class="app-grid">
+ <div class="app-c12 app-pagehead app-only-l">
+@@ -93,159 +93,1356 @@
+ <button type="button" class="app-chip" aria-pressed="false">My wallet</button>
+ </div>
+ </div>
+-<div class="app-c12">
+-<div class="app-walletchoice">
+-<section class="app-panel" aria-label="Your wallet">
+-<div class="app-note app-note--center">
+-<span class="app-note__disc" aria-hidden="true">
++<div class="app-c4">
++<section class="app-panel">
++<div class="app-panel__head">
++<h2 class="app-head">Your wallet</h2>
++</div>
++<div class="app-note">
++<span class="app-note__name">The balances could not be read from the chain just now.</span>
++</div>
++</section>
++</div>
++<div class="app-c8">
++<section class="app-panel" aria-label="In your wallet">
++<div class="app-panel__head">
++<h2 class="app-head">In your wallet</h2>
++</div>
++<div class="app-actions" role="group" aria-label="In your wallet" data-count="4" style="--app-n: 4;">
++<button type="button" class="app-act app-act--lime">
++<span class="app-act__disc">
++<svg class="app-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
++<path d="M12 4v11M7.5 10.5 12 15l4.5-4.5M5 19.5h14">
++</path>
++</svg>
++</span>Deposit</button>
++<button type="button" class="app-act">
++<span class="app-act__disc">
++<svg class="app-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
++<path d="M12 15.5V4.5M7.5 9 12 4.5 16.5 9M5 19.5h14">
++</path>
++</svg>
++</span>Withdraw</button>
++<button type="button" class="app-act" aria-label="Send from this wallet">
++<span class="app-act__disc">
++<svg class="app-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
++<path d="M6.5 17.5 17.5 6.5M9.5 6.5h8v8">
++</path>
++</svg>
++</span>Send</button>
++<button type="button" class="app-act">
++<span class="app-act__disc">
+ <svg class="app-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+-<path d="M3 5.5h18v14H3zM3 9.5h18M15.5 14.5h2">
++<path d="M3 6h18v12.5H3zM3 10h18M7 15h3">
+ </path>
+ </svg>
+-</span>
+-<span class="app-head">Your wallet</span>
+-<p>Your money stays in a wallet only you control. We never hold it.</p>
+-<div class="app-note__keys">
+-<div class="app-tags">
+-<span class="app-tag">No seed phrase to lose</span>
++</span>Pay yourself</button>
++</div>
++<div class="app-fail" role="alert">
++<span class="app-fail__lead" aria-hidden="true">
++<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
++<path d="M12 3.2a8.8 8.8 0 1 1 0 17.6 8.8 8.8 0 0 1 0-17.6zM12 7.5v5.5M12 16v.5">
++</path>
++</svg>
++</span>
++<span class="app-fail__main">
++<span class="app-fail__name">The balances could not be read from the chain just now.</span>
++</span>
++<button type="button" class="app-key app-key--quiet">Try again</button>
++</div>
++</section>
++</div>
++<div class="app-c4">
++<div id="wallet-receive">
++<section class="app-panel" aria-label="Receive">
++<div class="app-panel__head">
++<h2 class="app-head">Receive</h2>
++<span class="app-tag app-tag--test">Base Sepolia test network</span>
++</div>
++<div class="app-qrbox">
++<div class="app-qr">
++<svg viewBox="0 0 33 33" shape-rendering="crispEdges" role="img" aria-label="Address code" data-value="ethereum:0x00000000000000000000000000000000000000a1@84532">
++<rect x="0" y="0" width="1" height="1">
++</rect>
++<rect x="1" y="0" width="1" height="1">
++</rect>
++<rect x="2" y="0" width="1" height="1">
++</rect>
++<rect x="3" y="0" width="1" height="1">
++</rect>
++<rect x="4" y="0" width="1" height="1">
++</rect>
++<rect x="5" y="0" width="1" height="1">
++</rect>
++<rect x="6" y="0" width="1" height="1">
++</rect>
++<rect x="9" y="0" width="1" height="1">
++</rect>
++<rect x="10" y="0" width="1" height="1">
++</rect>
++<rect x="11" y="0" width="1" height="1">
++</rect>
++<rect x="12" y="0" width="1" height="1">
++</rect>
++<rect x="14" y="0" width="1" height="1">
++</rect>
++<rect x="17" y="0" width="1" height="1">
++</rect>
++<rect x="19" y="0" width="1" height="1">
++</rect>
++<rect x="21" y="0" width="1" height="1">
++</rect>
++<rect x="22" y="0" width="1" height="1">
++</rect>
++<rect x="23" y="0" width="1" height="1">
++</rect>
++<rect x="24" y="0" width="1" height="1">
++</rect>
++<rect x="26" y="0" width="1" height="1">
++</rect>
++<rect x="27" y="0" width="1" height="1">
++</rect>
++<rect x="28" y="0" width="1" height="1">
++</rect>
++<rect x="29" y="0" width="1" height="1">
++</rect>
++<rect x="30" y="0" width="1" height="1">
++</rect>
++<rect x="31" y="0" width="1" height="1">
++</rect>
++<rect x="32" y="0" width="1" height="1">
++</rect>
++<rect x="0" y="1" width="1" height="1">
++</rect>
++<rect x="6" y="1" width="1" height="1">
++</rect>
++<rect x="9" y="1" width="1" height="1">
++</rect>
++<rect x="10" y="1" width="1" height="1">
++</rect>
++<rect x="11" y="1" width="1" height="1">
++</rect>
++<rect x="15" y="1" width="1" height="1">
++</rect>
++<rect x="18" y="1" width="1" height="1">
++</rect>
++<rect x="21" y="1" width="1" height="1">
++</rect>
++<rect x="24" y="1" width="1" height="1">
++</rect>
++<rect x="26" y="1" width="1" height="1">
++</rect>
++<rect x="32" y="1" width="1" height="1">
++</rect>
++<rect x="0" y="2" width="1" height="1">
++</rect>
++<rect x="2" y="2" width="1" height="1">
++</rect>
++<rect x="3" y="2" width="1" height="1">
++</rect>
++<rect x="4" y="2" width="1" height="1">
++</rect>
++<rect x="6" y="2" width="1" height="1">
++</rect>
++<rect x="8" y="2" width="1" height="1">
++</rect>
++<rect x="14" y="2" width="1" height="1">
++</rect>
++<rect x="15" y="2" width="1" height="1">
++</rect>
++<rect x="18" y="2" width="1" height="1">
++</rect>
++<rect x="21" y="2" width="1" height="1">
++</rect>
++<rect x="24" y="2" width="1" height="1">
++</rect>
++<rect x="26" y="2" width="1" height="1">
++</rect>
++<rect x="28" y="2" width="1" height="1">
++</rect>
++<rect x="29" y="2" width="1" height="1">
++</rect>
++<rect x="30" y="2" width="1" height="1">
++</rect>
++<rect x="32" y="2" width="1" height="1">
++</rect>
++<rect x="0" y="3" width="1" height="1">
++</rect>
++<rect x="2" y="3" width="1" height="1">
++</rect>
++<rect x="3" y="3" width="1" height="1">
++</rect>
++<rect x="4" y="3" width="1" height="1">
++</rect>
++<rect x="6" y="3" width="1" height="1">
++</rect>
++<rect x="8" y="3" width="1" height="1">
++</rect>
++<rect x="15" y="3" width="1" height="1">
++</rect>
++<rect x="17" y="3" width="1" height="1">
++</rect>
++<rect x="18" y="3" width="1" height="1">
++</rect>
++<rect x="20" y="3" width="1" height="1">
++</rect>
++<rect x="26" y="3" width="1" height="1">
++</rect>
++<rect x="28" y="3" width="1" height="1">
++</rect>
++<rect x="29" y="3" width="1" height="1">
++</rect>
++<rect x="30" y="3" width="1" height="1">
++</rect>
++<rect x="32" y="3" width="1" height="1">
++</rect>
++<rect x="0" y="4" width="1" height="1">
++</rect>
++<rect x="2" y="4" width="1" height="1">
++</rect>
++<rect x="3" y="4" width="1" height="1">
++</rect>
++<rect x="4" y="4" width="1" height="1">
++</rect>
++<rect x="6" y="4" width="1" height="1">
++</rect>
++<rect x="8" y="4" width="1" height="1">
++</rect>
++<rect x="11" y="4" width="1" height="1">
++</rect>
++<rect x="12" y="4" width="1" height="1">
++</rect>
++<rect x="14" y="4" width="1" height="1">
++</rect>
++<rect x="15" y="4" width="1" height="1">
++</rect>
++<rect x="16" y="4" width="1" height="1">
++</rect>
++<rect x="19" y="4" width="1" height="1">
++</rect>
++<rect x="21" y="4" width="1" height="1">
++</rect>
++<rect x="22" y="4" width="1" height="1">
++</rect>
++<rect x="23" y="4" width="1" height="1">
++</rect>
++<rect x="24" y="4" width="1" height="1">
++</rect>
++<rect x="26" y="4" width="1" height="1">
++</rect>
++<rect x="28" y="4" width="1" height="1">
++</rect>
++<rect x="29" y="4" width="1" height="1">
++</rect>
++<rect x="30" y="4" width="1" height="1">
++</rect>
++<rect x="32" y="4" width="1" height="1">
++</rect>
++<rect x="0" y="5" width="1" height="1">
++</rect>
++<rect x="6" y="5" width="1" height="1">
++</rect>
++<rect x="8" y="5" width="1" height="1">
++</rect>
++<rect x="9" y="5" width="1" height="1">
++</rect>
++<rect x="11" y="5" width="1" height="1">
++</rect>
++<rect x="18" y="5" width="1" height="1">
++</rect>
++<rect x="21" y="5" width="1" height="1">
++</rect>
++<rect x="24" y="5" width="1" height="1">
++</rect>
++<rect x="26" y="5" width="1" height="1">
++</rect>
++<rect x="32" y="5" width="1" height="1">
++</rect>
++<rect x="0" y="6" width="1" height="1">
++</rect>
++<rect x="1" y="6" width="1" height="1">
++</rect>
++<rect x="2" y="6" width="1" height="1">
++</rect>
++<rect x="3" y="6" width="1" height="1">
++</rect>
++<rect x="4" y="6" width="1" height="1">
++</rect>
++<rect x="5" y="6" width="1" height="1">
++</rect>
++<rect x="6" y="6" width="1" height="1">
++</rect>
++<rect x="8" y="6" width="1" height="1">
++</rect>
++<rect x="10" y="6" width="1" height="1">
++</rect>
++<rect x="12" y="6" width="1" height="1">
++</rect>
++<rect x="14" y="6" width="1" height="1">
++</rect>
++<rect x="16" y="6" width="1" height="1">
++</rect>
++<rect x="18" y="6" width="1" height="1">
++</rect>
++<rect x="20" y="6" width="1" height="1">
++</rect>
++<rect x="22" y="6" width="1" height="1">
++</rect>
++<rect x="24" y="6" width="1" height="1">
++</rect>
++<rect x="26" y="6" width="1" height="1">
++</rect>
++<rect x="27" y="6" width="1" height="1">
++</rect>
++<rect x="28" y="6" width="1" height="1">
++</rect>
++<rect x="29" y="6" width="1" height="1">
++</rect>
++<rect x="30" y="6" width="1" height="1">
++</rect>
++<rect x="31" y="6" width="1" height="1">
++</rect>
++<rect x="32" y="6" width="1" height="1">
++</rect>
++<rect x="8" y="7" width="1" height="1">
++</rect>
++<rect x="10" y="7" width="1" height="1">
++</rect>
++<rect x="11" y="7" width="1" height="1">
++</rect>
++<rect x="12" y="7" width="1" height="1">
++</rect>
++<rect x="16" y="7" width="1" height="1">
++</rect>
++<rect x="18" y="7" width="1" height="1">
++</rect>
++<rect x="21" y="7" width="1" height="1">
++</rect>
++<rect x="24" y="7" width="1" height="1">
++</rect>
++<rect x="0" y="8" width="1" height="1">
++</rect>
++<rect x="2" y="8" width="1" height="1">
++</rect>
++<rect x="3" y="8" width="1" height="1">
++</rect>
++<rect x="4" y="8" width="1" height="1">
++</rect>
++<rect x="5" y="8" width="1" height="1">
++</rect>
++<rect x="6" y="8" width="1" height="1">
++</rect>
++<rect x="9" y="8" width="1" height="1">
++</rect>
++<rect x="10" y="8" width="1" height="1">
++</rect>
++<rect x="11" y="8" width="1" height="1">
++</rect>
++<rect x="13" y="8" width="1" height="1">
++</rect>
++<rect x="16" y="8" width="1" height="1">
++</rect>
++<rect x="17" y="8" width="1" height="1">
++</rect>
++<rect x="18" y="8" width="1" height="1">
++</rect>
++<rect x="20" y="8" width="1" height="1">
++</rect>
++<rect x="26" y="8" width="1" height="1">
++</rect>
++<rect x="27" y="8" width="1" height="1">
++</rect>
++<rect x="28" y="8" width="1" height="1">
++</rect>
++<rect x="29" y="8" width="1" height="1">
++</rect>
++<rect x="30" y="8" width="1" height="1">
++</rect>
++<rect x="1" y="9" width="1" height="1">
++</rect>
++<rect x="2" y="9" width="1" height="1">
++</rect>
++<rect x="4" y="9" width="1" height="1">
++</rect>
++<rect x="8" y="9" width="1" height="1">
++</rect>
++<rect x="9" y="9" width="1" height="1">
++</rect>
++<rect x="11" y="9" width="1" height="1">
++</rect>
++<rect x="13" y="9" width="1" height="1">
++</rect>
++<rect x="14" y="9" width="1" height="1">
++</rect>
++<rect x="19" y="9" width="1" height="1">
++</rect>
++<rect x="21" y="9" width="1" height="1">
++</rect>
++<rect x="22" y="9" width="1" height="1">
++</rect>
++<rect x="23" y="9" width="1" height="1">
++</rect>
++<rect x="24" y="9" width="1" height="1">
++</rect>
++<rect x="26" y="9" width="1" height="1">
++</rect>
++<rect x="29" y="9" width="1" height="1">
++</rect>
++<rect x="30" y="9" width="1" height="1">
++</rect>
++<rect x="31" y="9" width="1" height="1">
++</rect>
++<rect x="32" y="9" width="1" height="1">
++</rect>
++<rect x="1" y="10" width="1" height="1">
++</rect>
++<rect x="4" y="10" width="1" height="1">
++</rect>
++<rect x="5" y="10" width="1" height="1">
++</rect>
++<rect x="6" y="10" width="1" height="1">
++</rect>
++<rect x="8" y="10" width="1" height="1">
++</rect>
++<rect x="9" y="10" width="1" height="1">
++</rect>
++<rect x="13" y="10" width="1" height="1">
++</rect>
++<rect x="14" y="10" width="1" height="1">
++</rect>
++<rect x="15" y="10" width="1" height="1">
++</rect>
++<rect x="21" y="10" width="1" height="1">
++</rect>
++<rect x="24" y="10" width="1" height="1">
++</rect>
++<rect x="30" y="10" width="1" height="1">
++</rect>
++<rect x="0" y="11" width="1" height="1">
++</rect>
++<rect x="2" y="11" width="1" height="1">
++</rect>
++<rect x="4" y="11" width="1" height="1">
++</rect>
++<rect x="5" y="11" width="1" height="1">
++</rect>
++<rect x="9" y="11" width="1" height="1">
++</rect>
++<rect x="12" y="11" width="1" height="1">
++</rect>
++<rect x="13" y="11" width="1" height="1">
++</rect>
++<rect x="15" y="11" width="1" height="1">
++</rect>
++<rect x="18" y="11" width="1" height="1">
++</rect>
++<rect x="21" y="11" width="1" height="1">
++</rect>
++<rect x="24" y="11" width="1" height="1">
++</rect>
++<rect x="29" y="11" width="1" height="1">
++</rect>
++<rect x="30" y="11" width="1" height="1">
++</rect>
++<rect x="0" y="12" width="1" height="1">
++</rect>
++<rect x="1" y="12" width="1" height="1">
++</rect>
++<rect x="2" y="12" width="1" height="1">
++</rect>
++<rect x="3" y="12" width="1" height="1">
++</rect>
++<rect x="4" y="12" width="1" height="1">
++</rect>
++<rect x="5" y="12" width="1" height="1">
++</rect>
++<rect x="6" y="12" width="1" height="1">
++</rect>
++<rect x="8" y="12" width="1" height="1">
++</rect>
++<rect x="9" y="12" width="1" height="1">
++</rect>
++<rect x="11" y="12" width="1" height="1">
++</rect>
++<rect x="14" y="12" width="1" height="1">
++</rect>
++<rect x="15" y="12" width="1" height="1">
++</rect>
++<rect x="16" y="12" width="1" height="1">
++</rect>
++<rect x="17" y="12" width="1" height="1">
++</rect>
++<rect x="18" y="12" width="1" height="1">
++</rect>
++<rect x="28" y="12" width="1" height="1">
++</rect>
++<rect x="1" y="13" width="1" height="1">
++</rect>
++<rect x="5" y="13" width="1" height="1">
++</rect>
++<rect x="15" y="13" width="1" height="1">
++</rect>
++<rect x="20" y="13" width="1" height="1">
++</rect>
++<rect x="21" y="13" width="1" height="1">
++</rect>
++<rect x="22" y="13" width="1" height="1">
++</rect>
++<rect x="23" y="13" width="1" height="1">
++</rect>
++<rect x="24" y="13" width="1" height="1">
++</rect>
++<rect x="25" y="13" width="1" height="1">
++</rect>
++<rect x="26" y="13" width="1" height="1">
++</rect>
++<rect x="27" y="13" width="1" height="1">
++</rect>
++<rect x="30" y="13" width="1" height="1">
++</rect>
++<rect x="31" y="13" width="1" height="1">
++</rect>
++<rect x="32" y="13" width="1" height="1">
++</rect>
++<rect x="0" y="14" width="1" height="1">
++</rect>
++<rect x="1" y="14" width="1" height="1">
++</rect>
++<rect x="4" y="14" width="1" height="1">
++</rect>
++<rect x="5" y="14" width="1" height="1">
++</rect>
++<rect x="6" y="14" width="1" height="1">
++</rect>
++<rect x="7" y="14" width="1" height="1">
++</rect>
++<rect x="11" y="14" width="1" height="1">
++</rect>
++<rect x="13" y="14" width="1" height="1">
++</rect>
++<rect x="14" y="14" width="1" height="1">
++</rect>
++<rect x="15" y="14" width="1" height="1">
++</rect>
++<rect x="16" y="14" width="1" height="1">
++</rect>
++<rect x="18" y="14" width="1" height="1">
++</rect>
++<rect x="20" y="14" width="1" height="1">
++</rect>
++<rect x="21" y="14" width="1" height="1">
++</rect>
++<rect x="24" y="14" width="1" height="1">
++</rect>
++<rect x="25" y="14" width="1" height="1">
++</rect>
++<rect x="26" y="14" width="1" height="1">
++</rect>
++<rect x="27" y="14" width="1" height="1">
++</rect>
++<rect x="30" y="14" width="1" height="1">
++</rect>
++<rect x="31" y="14" width="1" height="1">
++</rect>
++<rect x="1" y="15" width="1" height="1">
++</rect>
++<rect x="3" y="15" width="1" height="1">
++</rect>
++<rect x="4" y="15" width="1" height="1">
++</rect>
++<rect x="5" y="15" width="1" height="1">
++</rect>
++<rect x="7" y="15" width="1" height="1">
++</rect>
++<rect x="8" y="15" width="1" height="1">
++</rect>
++<rect x="10" y="15" width="1" height="1">
++</rect>
++<rect x="11" y="15" width="1" height="1">
++</rect>
++<rect x="13" y="15" width="1" height="1">
++</rect>
++<rect x="14" y="15" width="1" height="1">
++</rect>
++<rect x="15" y="15" width="1" height="1">
++</rect>
++<rect x="18" y="15" width="1" height="1">
++</rect>
++<rect x="21" y="15" width="1" height="1">
++</rect>
++<rect x="24" y="15" width="1" height="1">
++</rect>
++<rect x="25" y="15" width="1" height="1">
++</rect>
++<rect x="27" y="15" width="1" height="1">
++</rect>
++<rect x="30" y="15" width="1" height="1">
++</rect>
++<rect x="31" y="15" width="1" height="1">
++</rect>
++<rect x="0" y="16" width="1" height="1">
++</rect>
++<rect x="1" y="16" width="1" height="1">
++</rect>
++<rect x="2" y="16" width="1" height="1">
++</rect>
++<rect x="4" y="16" width="1" height="1">
++</rect>
++<rect x="6" y="16" width="1" height="1">
++</rect>
++<rect x="7" y="16" width="1" height="1">
++</rect>
++<rect x="8" y="16" width="1" height="1">
++</rect>
++<rect x="13" y="16" width="1" height="1">
++</rect>
++<rect x="14" y="16" width="1" height="1">
++</rect>
++<rect x="15" y="16" width="1" height="1">
++</rect>
++<rect x="16" y="16" width="1" height="1">
++</rect>
++<rect x="17" y="16" width="1" height="1">
++</rect>
++<rect x="18" y="16" width="1" height="1">
++</rect>
++<rect x="20" y="16" width="1" height="1">
++</rect>
++<rect x="28" y="16" width="1" height="1">
++</rect>
++<rect x="29" y="16" width="1" height="1">
++</rect>
++<rect x="31" y="16" width="1" height="1">
++</rect>
++<rect x="0" y="17" width="1" height="1">
++</rect>
++<rect x="1" y="17" width="1" height="1">
++</rect>
++<rect x="3" y="17" width="1" height="1">
++</rect>
++<rect x="8" y="17" width="1" height="1">
++</rect>
++<rect x="10" y="17" width="1" height="1">
++</rect>
++<rect x="13" y="17" width="1" height="1">
++</rect>
++<rect x="14" y="17" width="1" height="1">
++</rect>
++<rect x="19" y="17" width="1" height="1">
++</rect>
++<rect x="21" y="17" width="1" height="1">
++</rect>
++<rect x="22" y="17" width="1" height="1">
++</rect>
++<rect x="23" y="17" width="1" height="1">
++</rect>
++<rect x="24" y="17" width="1" height="1">
++</rect>
++<rect x="25" y="17" width="1" height="1">
++</rect>
++<rect x="26" y="17" width="1" height="1">
++</rect>
++<rect x="31" y="17" width="1" height="1">
++</rect>
++<rect x="32" y="17" width="1" height="1">
++</rect>
++<rect x="1" y="18" width="1" height="1">
++</rect>
++<rect x="2" y="18" width="1" height="1">
++</rect>
++<rect x="6" y="18" width="1" height="1">
++</rect>
++<rect x="7" y="18" width="1" height="1">
++</rect>
++<rect x="8" y="18" width="1" height="1">
++</rect>
++<rect x="9" y="18" width="1" height="1">
++</rect>
++<rect x="12" y="18" width="1" height="1">
++</rect>
++<rect x="13" y="18" width="1" height="1">
++</rect>
++<rect x="14" y="18" width="1" height="1">
++</rect>
++<rect x="15" y="18" width="1" height="1">
++</rect>
++<rect x="21" y="18" width="1" height="1">
++</rect>
++<rect x="24" y="18" width="1" height="1">
++</rect>
++<rect x="30" y="18" width="1" height="1">
++</rect>
++<rect x="1" y="19" width="1" height="1">
++</rect>
++<rect x="3" y="19" width="1" height="1">
++</rect>
++<rect x="5" y="19" width="1" height="1">
++</rect>
++<rect x="8" y="19" width="1" height="1">
++</rect>
++<rect x="9" y="19" width="1" height="1">
++</rect>
++<rect x="10" y="19" width="1" height="1">
++</rect>
++<rect x="11" y="19" width="1" height="1">
++</rect>
++<rect x="13" y="19" width="1" height="1">
++</rect>
++<rect x="14" y="19" width="1" height="1">
++</rect>
++<rect x="15" y="19" width="1" height="1">
++</rect>
++<rect x="21" y="19" width="1" height="1">
++</rect>
++<rect x="24" y="19" width="1" height="1">
++</rect>
++<rect x="29" y="19" width="1" height="1">
++</rect>
++<rect x="30" y="19" width="1" height="1">
++</rect>
++<rect x="0" y="20" width="1" height="1">
++</rect>
++<rect x="1" y="20" width="1" height="1">
++</rect>
++<rect x="2" y="20" width="1" height="1">
++</rect>
++<rect x="3" y="20" width="1" height="1">
++</rect>
++<rect x="6" y="20" width="1" height="1">
++</rect>
++<rect x="9" y="20" width="1" height="1">
++</rect>
++<rect x="12" y="20" width="1" height="1">
++</rect>
++<rect x="14" y="20" width="1" height="1">
++</rect>
++<rect x="15" y="20" width="1" height="1">
++</rect>
++<rect x="17" y="20" width="1" height="1">
++</rect>
++<rect x="18" y="20" width="1" height="1">
++</rect>
++<rect x="20" y="20" width="1" height="1">
++</rect>
++<rect x="23" y="20" width="1" height="1">
++</rect>
++<rect x="28" y="20" width="1" height="1">
++</rect>
++<rect x="0" y="21" width="1" height="1">
++</rect>
++<rect x="3" y="21" width="1" height="1">
++</rect>
++<rect x="4" y="21" width="1" height="1">
++</rect>
++<rect x="7" y="21" width="1" height="1">
++</rect>
++<rect x="9" y="21" width="1" height="1">
++</rect>
++<rect x="13" y="21" width="1" height="1">
++</rect>
++<rect x="15" y="21" width="1" height="1">
++</rect>
++<rect x="16" y="21" width="1" height="1">
++</rect>
++<rect x="19" y="21" width="1" height="1">
++</rect>
++<rect x="21" y="21" width="1" height="1">
++</rect>
++<rect x="22" y="21" width="1" height="1">
++</rect>
++<rect x="23" y="21" width="1" height="1">
++</rect>
++<rect x="24" y="21" width="1" height="1">
++</rect>
++<rect x="25" y="21" width="1" height="1">
++</rect>
++<rect x="26" y="21" width="1" height="1">
++</rect>
++<rect x="27" y="21" width="1" height="1">
++</rect>
++<rect x="30" y="21" width="1" height="1">
++</rect>
++<rect x="32" y="21" width="1" height="1">
++</rect>
++<rect x="0" y="22" width="1" height="1">
++</rect>
++<rect x="2" y="22" width="1" height="1">
++</rect>
++<rect x="3" y="22" width="1" height="1">
++</rect>
++<rect x="5" y="22" width="1" height="1">
++</rect>
++<rect x="6" y="22" width="1" height="1">
++</rect>
++<rect x="7" y="22" width="1" height="1">
++</rect>
++<rect x="10" y="22" width="1" height="1">
++</rect>
++<rect x="12" y="22" width="1" height="1">
++</rect>
++<rect x="13" y="22" width="1" height="1">
++</rect>
++<rect x="14" y="22" width="1" height="1">
++</rect>
++<rect x="18" y="22" width="1" height="1">
++</rect>
++<rect x="20" y="22" width="1" height="1">
++</rect>
++<rect x="21" y="22" width="1" height="1">
++</rect>
++<rect x="24" y="22" width="1" height="1">
++</rect>
++<rect x="26" y="22" width="1" height="1">
++</rect>
++<rect x="27" y="22" width="1" height="1">
++</rect>
++<rect x="30" y="22" width="1" height="1">
++</rect>
++<rect x="31" y="22" width="1" height="1">
++</rect>
++<rect x="0" y="23" width="1" height="1">
++</rect>
++<rect x="8" y="23" width="1" height="1">
++</rect>
++<rect x="10" y="23" width="1" height="1">
++</rect>
++<rect x="12" y="23" width="1" height="1">
++</rect>
++<rect x="14" y="23" width="1" height="1">
++</rect>
++<rect x="16" y="23" width="1" height="1">
++</rect>
++<rect x="18" y="23" width="1" height="1">
++</rect>
++<rect x="21" y="23" width="1" height="1">
++</rect>
++<rect x="24" y="23" width="1" height="1">
++</rect>
++<rect x="26" y="23" width="1" height="1">
++</rect>
++<rect x="27" y="23" width="1" height="1">
++</rect>
++<rect x="30" y="23" width="1" height="1">
++</rect>
++<rect x="31" y="23" width="1" height="1">
++</rect>
++<rect x="0" y="24" width="1" height="1">
++</rect>
++<rect x="2" y="24" width="1" height="1">
++</rect>
++<rect x="4" y="24" width="1" height="1">
++</rect>
++<rect x="6" y="24" width="1" height="1">
++</rect>
++<rect x="8" y="24" width="1" height="1">
++</rect>
++<rect x="11" y="24" width="1" height="1">
++</rect>
++<rect x="14" y="24" width="1" height="1">
++</rect>
++<rect x="16" y="24" width="1" height="1">
++</rect>
++<rect x="17" y="24" width="1" height="1">
++</rect>
++<rect x="18" y="24" width="1" height="1">
++</rect>
++<rect x="20" y="24" width="1" height="1">
++</rect>
++<rect x="24" y="24" width="1" height="1">
++</rect>
++<rect x="25" y="24" width="1" height="1">
++</rect>
++<rect x="26" y="24" width="1" height="1">
++</rect>
++<rect x="27" y="24" width="1" height="1">
++</rect>
++<rect x="28" y="24" width="1" height="1">
++</rect>
++<rect x="29" y="24" width="1" height="1">
++</rect>
++<rect x="32" y="24" width="1" height="1">
++</rect>
++<rect x="8" y="25" width="1" height="1">
++</rect>
++<rect x="10" y="25" width="1" height="1">
++</rect>
++<rect x="11" y="25" width="1" height="1">
++</rect>
++<rect x="12" y="25" width="1" height="1">
++</rect>
++<rect x="13" y="25" width="1" height="1">
++</rect>
++<rect x="19" y="25" width="1" height="1">
++</rect>
++<rect x="21" y="25" width="1" height="1">
++</rect>
++<rect x="22" y="25" width="1" height="1">
++</rect>
++<rect x="23" y="25" width="1" height="1">
++</rect>
++<rect x="24" y="25" width="1" height="1">
++</rect>
++<rect x="28" y="25" width="1" height="1">
++</rect>
++<rect x="29" y="25" width="1" height="1">
++</rect>
++<rect x="30" y="25" width="1" height="1">
++</rect>
++<rect x="31" y="25" width="1" height="1">
++</rect>
++<rect x="32" y="25" width="1" height="1">
++</rect>
++<rect x="0" y="26" width="1" height="1">
++</rect>
++<rect x="1" y="26" width="1" height="1">
++</rect>
++<rect x="2" y="26" width="1" height="1">
++</rect>
++<rect x="3" y="26" width="1" height="1">
++</rect>
++<rect x="4" y="26" width="1" height="1">
++</rect>
++<rect x="5" y="26" width="1" height="1">
++</rect>
++<rect x="6" y="26" width="1" height="1">
++</rect>
++<rect x="11" y="26" width="1" height="1">
++</rect>
++<rect x="12" y="26" width="1" height="1">
++</rect>
++<rect x="13" y="26" width="1" height="1">
++</rect>
++<rect x="15" y="26" width="1" height="1">
++</rect>
++<rect x="17" y="26" width="1" height="1">
++</rect>
++<rect x="18" y="26" width="1" height="1">
++</rect>
++<rect x="21" y="26" width="1" height="1">
++</rect>
++<rect x="23" y="26" width="1" height="1">
++</rect>
++<rect x="24" y="26" width="1" height="1">
++</rect>
++<rect x="26" y="26" width="1" height="1">
++</rect>
++<rect x="28" y="26" width="1" height="1">
++</rect>
++<rect x="29" y="26" width="1" height="1">
++</rect>
++<rect x="30" y="26" width="1" height="1">
++</rect>
++<rect x="0" y="27" width="1" height="1">
++</rect>
++<rect x="6" y="27" width="1" height="1">
++</rect>
++<rect x="8" y="27" width="1" height="1">
++</rect>
++<rect x="12" y="27" width="1" height="1">
++</rect>
++<rect x="13" y="27" width="1" height="1">
++</rect>
++<rect x="15" y="27" width="1" height="1">
++</rect>
++<rect x="21" y="27" width="1" height="1">
++</rect>
++<rect x="23" y="27" width="1" height="1">
++</rect>
++<rect x="24" y="27" width="1" height="1">
++</rect>
++<rect x="28" y="27" width="1" height="1">
++</rect>
++<rect x="29" y="27" width="1" height="1">
++</rect>
++<rect x="30" y="27" width="1" height="1">
++</rect>
++<rect x="0" y="28" width="1" height="1">
++</rect>
++<rect x="2" y="28" width="1" height="1">
++</rect>
++<rect x="3" y="28" width="1" height="1">
++</rect>
++<rect x="4" y="28" width="1" height="1">
++</rect>
++<rect x="6" y="28" width="1" height="1">
++</rect>
++<rect x="8" y="28" width="1" height="1">
++</rect>
++<rect x="9" y="28" width="1" height="1">
++</rect>
++<rect x="12" y="28" width="1" height="1">
++</rect>
++<rect x="13" y="28" width="1" height="1">
++</rect>
++<rect x="14" y="28" width="1" height="1">
++</rect>
++<rect x="15" y="28" width="1" height="1">
++</rect>
++<rect x="17" y="28" width="1" height="1">
++</rect>
++<rect x="18" y="28" width="1" height="1">
++</rect>
++<rect x="24" y="28" width="1" height="1">
++</rect>
++<rect x="25" y="28" width="1" height="1">
++</rect>
++<rect x="26" y="28" width="1" height="1">
++</rect>
++<rect x="27" y="28" width="1" height="1">
++</rect>
++<rect x="28" y="28" width="1" height="1">
++</rect>
++<rect x="29" y="28" width="1" height="1">
++</rect>
++<rect x="0" y="29" width="1" height="1">
++</rect>
++<rect x="2" y="29" width="1" height="1">
++</rect>
++<rect x="3" y="29" width="1" height="1">
++</rect>
++<rect x="4" y="29" width="1" height="1">
++</rect>
++<rect x="6" y="29" width="1" height="1">
++</rect>
++<rect x="8" y="29" width="1" height="1">
++</rect>
++<rect x="9" y="29" width="1" height="1">
++</rect>
++<rect x="10" y="29" width="1" height="1">
++</rect>
++<rect x="13" y="29" width="1" height="1">
++</rect>
++<rect x="15" y="29" width="1" height="1">
++</rect>
++<rect x="19" y="29" width="1" height="1">
++</rect>
++<rect x="20" y="29" width="1" height="1">
++</rect>
++<rect x="21" y="29" width="1" height="1">
++</rect>
++<rect x="22" y="29" width="1" height="1">
++</rect>
++<rect x="24" y="29" width="1" height="1">
++</rect>
++<rect x="27" y="29" width="1" height="1">
++</rect>
++<rect x="28" y="29" width="1" height="1">
++</rect>
++<rect x="30" y="29" width="1" height="1">
++</rect>
++<rect x="31" y="29" width="1" height="1">
++</rect>
++<rect x="32" y="29" width="1" height="1">
++</rect>
++<rect x="0" y="30" width="1" height="1">
++</rect>
++<rect x="2" y="30" width="1" height="1">
++</rect>
++<rect x="3" y="30" width="1" height="1">
++</rect>
++<rect x="4" y="30" width="1" height="1">
++</rect>
++<rect x="6" y="30" width="1" height="1">
++</rect>
++<rect x="8" y="30" width="1" height="1">
++</rect>
++<rect x="12" y="30" width="1" height="1">
++</rect>
++<rect x="14" y="30" width="1" height="1">
++</rect>
++<rect x="15" y="30" width="1" height="1">
++</rect>
++<rect x="18" y="30" width="1" height="1">
++</rect>
++<rect x="21" y="30" width="1" height="1">
++</rect>
++<rect x="24" y="30" width="1" height="1">
++</rect>
++<rect x="25" y="30" width="1" height="1">
++</rect>
++<rect x="26" y="30" width="1" height="1">
++</rect>
++<rect x="30" y="30" width="1" height="1">
++</rect>
++<rect x="0" y="31" width="1" height="1">
++</rect>
++<rect x="6" y="31" width="1" height="1">
++</rect>
++<rect x="9" y="31" width="1" height="1">
++</rect>
++<rect x="10" y="31" width="1" height="1">
++</rect>
++<rect x="12" y="31" width="1" height="1">
++</rect>
++<rect x="18" y="31" width="1" height="1">
++</rect>
++<rect x="21" y="31" width="1" height="1">
++</rect>
++<rect x="23" y="31" width="1" height="1">
++</rect>
++<rect x="27" y="31" width="1" height="1">
++</rect>
++<rect x="28" y="31" width="1" height="1">
++</rect>
++<rect x="30" y="31" width="1" height="1">
++</rect>
++<rect x="0" y="32" width="1" height="1">
++</rect>
++<rect x="1" y="32" width="1" height="1">
++</rect>
++<rect x="2" y="32" width="1" height="1">
++</rect>
++<rect x="3" y="32" width="1" height="1">
++</rect>
++<rect x="4" y="32" width="1" height="1">
++</rect>
++<rect x="5" y="32" width="1" height="1">
++</rect>
++<rect x="6" y="32" width="1" height="1">
++</rect>
++<rect x="8" y="32" width="1" height="1">
++</rect>
++<rect x="9" y="32" width="1" height="1">
++</rect>
++<rect x="10" y="32" width="1" height="1">
++</rect>
++<rect x="11" y="32" width="1" height="1">
++</rect>
++<rect x="12" y="32" width="1" height="1">
++</rect>
++<rect x="13" y="32" width="1" height="1">
++</rect>
++<rect x="14" y="32" width="1" height="1">
++</rect>
++<rect x="15" y="32" width="1" height="1">
++</rect>
++<rect x="16" y="32" width="1" height="1">
++</rect>
++<rect x="17" y="32" width="1" height="1">
++</rect>
++<rect x="18" y="32" width="1" height="1">
++</rect>
++<rect x="20" y="32" width="1" height="1">
++</rect>
++<rect x="24" y="32" width="1" height="1">
++</rect>
++<rect x="27" y="32" width="1" height="1">
++</rect>
++<rect x="29" y="32" width="1" height="1">
++</rect>
++<rect x="31" y="32" width="1" height="1">
++</rect>
++</svg>
+ </div>
+-<a class="app-key app-key--lime" href="/wallet/embedded">Create with a passkey</a>
+-<p class="app-pline">No wallet found in this browser. Install or open a wallet that supports browser connections, then reload.</p>
+-<a class="app-door" href="/wallet/embedded">Open My wallet<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+-<path d="m9.5 6 6 6-6 6">
+-</path>
+-</svg>
+-</a>
++<div class="app-qrbox__stack">
++<span class="app-label app-t2">Your address</span>
++<span class="app-qrbox__addr">0x00000000000000000000000000000000000000a1</span>
++<div class="app-qrbox__keys">
++<button type="button" class="app-key app-key--line">Copy address</button>
+ </div>
+ </div>
++</div>
++<p class="app-pline" role="note">Only send on Base Sepolia test network. Tokens sent on another network are lost.</p>
+ </section>
+ </div>
+ </div>
+-<div class="app-c8">
+-<section class="app-panel" aria-label="In your wallet">
++<div class="app-c4">
++<section class="app-panel" aria-label="Protection">
+ <div class="app-panel__head">
+-<h2 class="app-head">In your wallet</h2>
++<h2 class="app-head">Protection</h2>
++<a class="app-link" href="/uc/safe">Security<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
++<path d="m9.5 6 6 6-6 6">
++</path>
++</svg>
++</a>
+ </div>
+-<div class="app-preview">
+-<div class="app-preview__ghost" aria-hidden="true">
+-<ul class="app-rows">
++<ul class="app-rows" aria-label="Protection">
+ <li>
+-<div class="app-row app-row--plain">
++<a class="app-row app-row--one" href="/wallet/embedded">
+ <span class="app-row__lead">
+-<span class="app-coin" aria-hidden="true">
+-<span aria-hidden="true">
+-<svg width="24" height="24" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+-<path d="M24 0H0V24H24V0Z" fill="#0B53BF">
+-</path>
+-<path fill-rule="evenodd" clip-rule="evenodd" d="M11.9999 20C16.4349 20 20 16.4349 20 11.9999C20 7.56498 16.4349 4 11.9999 4C7.56498 4 4 7.56498 4 11.9999C4 16.4349 7.56498 20 11.9999 20ZM14.2002 13.2645C14.2002 12.0996 13.5002 11.6995 12.1002 11.5346C11.1003 11.3996 10.9004 11.1346 10.9004 10.6646C10.9004 10.1996 11.2353 9.89962 11.9003 9.89962C12.5003 9.89962 12.8353 10.0996 13.0003 10.5996C13.0354 10.6996 13.1354 10.7646 13.2354 10.7646H13.7654C13.9003 10.7646 14.0003 10.6646 14.0003 10.5345V10.4995C13.8654 9.76451 13.2653 9.06458 12.5003 8.99957V8.26458C12.5003 8.12958 12.4003 8.02957 12.2354 7.99958H11.7953C11.6603 7.99958 11.5354 8.09957 11.5004 8.26458V8.99957C10.5003 9.13458 9.83532 9.89962 9.83532 10.7346C9.83532 11.8346 10.5003 12.2646 11.9003 12.4346C12.8353 12.5995 13.1354 12.7996 13.1354 13.3345C13.1354 13.8645 12.6653 14.2346 12.0353 14.2346C11.1653 14.2346 10.8654 13.8645 10.7654 13.3646C10.7353 13.2346 10.6353 13.1646 10.5353 13.1646H9.96529C9.83532 13.1646 9.73534 13.2645 9.73534 13.3996V13.4346C9.8653 14.2646 10.4003 14.8346 11.5004 14.9996V15.7396C11.5004 15.8746 11.6004 15.9645 11.7654 15.9995H12.2453C12.3754 15.9995 12.4654 15.9096 12.5003 15.7396V14.9996C13.5002 14.8346 14.2002 14.1646 14.2002 13.2645ZM8.6337 15.7552C9.11714 16.1984 9.68354 16.5414 10.3002 16.7644C10.4003 16.8344 10.5003 16.9645 10.5003 17.0645V17.5344C10.5003 17.5994 10.5003 17.6345 10.4653 17.6645C10.4354 17.7994 10.3002 17.8644 10.1653 17.7994C8.95194 17.4133 7.89287 16.6512 7.14132 15.6234C6.38977 14.5955 5.98469 13.3553 5.98469 12.082C5.98469 10.8086 6.38977 9.56835 7.14132 8.54051C7.89287 7.51267 8.95194 6.75057 10.1653 6.36446C10.2003 6.33446 10.2652 6.33446 10.3002 6.33446C10.4354 6.36446 10.5003 6.46446 10.5003 6.59946V7.06446C10.5003 7.23446 10.4354 7.33446 10.3002 7.39946C8.93529 7.89946 7.83529 8.96446 7.33529 10.3644C7.10666 10.9791 7.00207 11.633 7.02755 12.2883C7.05303 12.9437 7.20809 13.5874 7.48377 14.1824C7.75946 14.7775 8.15029 15.3121 8.6337 15.7552ZM13.5353 6.49946C13.5653 6.36446 13.7002 6.29946 13.8352 6.36446C14.7518 6.66235 15.5838 7.17485 16.2621 7.85931C16.9406 8.54375 17.4456 9.38036 17.7353 10.2994C18.7352 13.4645 17.0002 16.8344 13.8352 17.8344C13.8002 17.8644 13.7353 17.8644 13.7002 17.8644C13.5653 17.8344 13.5002 17.7345 13.5002 17.5994V17.1345C13.5002 16.9645 13.5653 16.8645 13.7002 16.7994C15.0652 16.2994 16.1653 15.2344 16.6653 13.8344C16.8938 13.2198 16.9985 12.5659 16.973 11.9106C16.9475 11.2553 16.7925 10.6115 16.5168 10.0164C16.2411 9.42137 15.8503 8.88682 15.3668 8.44366C14.8834 8.00049 14.317 7.65749 13.7002 7.43446C13.6002 7.36446 13.5002 7.23446 13.5002 7.09946V6.63446C13.5002 6.56446 13.5002 6.53446 13.5353 6.49946Z" fill="white">
++<svg class="app-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
++<path d="M12 3.2 5 6v5.2c0 4.4 3 7.9 7 9.6 4-1.7 7-5.2 7-9.6V6zM9 12l2.2 2.2 4-4.2">
+ </path>
+ </svg>
+ </span>
++<span class="app-row__main">
++<span class="app-row__name">Back up your wallet</span>
++</span>
++<span class="app-label app-t2">With your wallet provider</span>
++<span class="app-row__chev">
++<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
++<path d="m9.5 6 6 6-6 6">
++</path>
++</svg>
+ </span>
++</a>
++</li>
++<li data-pq-entry="true">
++<a class="app-row app-row--one" href="/uc/safe/post-quantum">
++<span class="app-row__lead">
++<svg class="app-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
++<path d="M6 10.5h12v9.5H6zM8.5 10.5V7.5a3.5 3.5 0 0 1 7 0v3">
++</path>
++</svg>
+ </span>
+ <span class="app-row__main">
+-<span class="app-row__name">USDC</span>
+-<span class="app-row__sub">Read from the chain</span>
++<span class="app-row__name">Post-quantum protection</span>
+ </span>
+-<span class="app-row__end">
+-<span class="app-row__value app-num">—</span>
++<span class="app-label app-t2">Not read</span>
++<span class="app-row__chev">
++<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
++<path d="m9.5 6 6 6-6 6">
++</path>
++</svg>
+ </span>
+-</div>
++</a>
+ </li>
+ <li>
+-<div class="app-row app-row--plain">
++<a class="app-row app-row--one" href="/wallet/embedded">
+ <span class="app-row__lead">
+-<span class="app-coin" aria-hidden="true">
+-<span aria-hidden="true">
+-<svg width="24" height="24" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+-<path d="M24 0H0V24H24V0Z" fill="black">
+-</path>
+-<path d="M12.0001 4V9.91175L16.9999 12.1477L12.0001 4Z" fill="#8FFCF3">
+-</path>
+-<path d="M11.9999 4L7.00012 12.1477L11.9999 9.91175V4Z" fill="#CABCF8">
+-</path>
+-<path d="M12.0001 15.9795V19.9993L16.9999 13.0796L12.0001 15.9795Z" fill="#CBA7F5">
+-</path>
+-<path d="M11.9999 19.9993V15.9795L7.00012 13.0796L11.9999 19.9993Z" fill="#74A0F3">
+-</path>
+-<path d="M12.0001 15.0481L16.9999 12.1483L12.0001 9.91235V15.0481Z" fill="#CBA7F5">
+-</path>
+-<path d="M7.00012 12.1483L11.9999 15.0481V9.91235L7.00012 12.1483Z" fill="#74A0F3">
+-</path>
+-<path fill-rule="evenodd" clip-rule="evenodd" d="M11.9999 15.0475L7.00012 12.1477L11.9999 4L16.9998 12.1477L11.9999 15.0475ZM7.33211 11.9117L11.9199 4.43598V9.87175L7.33211 11.9117ZM7.26411 12.1157L11.9199 10.0478V14.8155L7.26411 12.1157ZM12.0799 10.0478V14.8155L16.7317 12.1157L12.0799 10.0478ZM12.0799 9.87175L16.6677 11.9117L12.0799 4.43598V9.87175Z" fill="#202699">
+-</path>
+-<path fill-rule="evenodd" clip-rule="evenodd" d="M11.9999 15.9162L7.00012 13.0764L11.9999 20L16.9998 13.0764L11.9999 15.9162ZM7.5601 13.5764L11.9199 16.0562V19.6161L7.5601 13.5764ZM12.0799 16.0562V19.6161L16.4398 13.5764L12.0799 16.0562Z" fill="#202699">
++<svg class="app-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
++<path d="M8 11.5a4 4 0 1 1 0 8 4 4 0 0 1 0-8zM11 12.5 19.5 4M16 7l2.5 2.5M13.5 9.5l2 2">
+ </path>
+ </svg>
+ </span>
++<span class="app-row__main">
++<span class="app-row__name">Passkey</span>
++</span>
++<span class="app-label app-t2">Kept by TEST wallet provider</span>
++<span class="app-row__chev">
++<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
++<path d="m9.5 6 6 6-6 6">
++</path>
++</svg>
+ </span>
++</a>
++</li>
++<li>
++<a class="app-row" href="/uc/safe">
++<span class="app-row__lead">
++<svg class="app-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
++<path d="M12 3v18M4.2 7.5l15.6 9M4.2 16.5l15.6-9M9.5 4.5 12 7l2.5-2.5M9.5 19.5 12 17l2.5 2.5">
++</path>
++</svg>
+ </span>
+ <span class="app-row__main">
+-<span class="app-row__name">ETH</span>
+-<span class="app-row__sub">Pays the network fee when you send</span>
++<span class="app-row__name">Freeze everything</span>
++<span class="app-row__sub">Ends every session and agent at once</span>
+ </span>
+-<span class="app-row__end">
+-<span class="app-row__value app-num">—</span>
++<span class="app-row__chev">
++<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
++<path d="m9.5 6 6 6-6 6">
++</path>
++</svg>
+ </span>
+-</div>
++</a>
+ </li>
+ </ul>
+-</div>
+-<div class="app-preview__over">
+-<p>Your balances show here, read from the chain, once your wallet is made.</p>
+-</div>
++<div class="app-pfoot app-pfoot--bare">
++<a class="app-door" href="/wallet/embedded">Open My wallet<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
++<path d="m9.5 6 6 6-6 6">
++</path>
++</svg>
++</a>
+ </div>
+ </section>
+ </div>
+ <div class="app-c4">
+-<section class="app-panel" aria-label="How it is kept">
++<section class="app-panel" aria-label="Spending account">
+ <div class="app-panel__head">
+-<h2 class="app-head">How it is kept</h2>
++<h2 class="app-head">Spending account</h2>
++<a class="app-link" href="/money">Spending account<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
++<path d="m9.5 6 6 6-6 6">
++</path>
++</svg>
++</a>
+ </div>
+-<ul class="app-rows" aria-label="How it is kept">
++<p class="app-pline">Pay with a card and add money from a bank, through the partner.</p>
++<ul class="app-rows" aria-label="Spending account">
+ <li>
+-<div class="app-row app-row--plain">
++<a class="app-row app-row--one" href="/money">
+ <span class="app-row__lead">
+ <svg class="app-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+-<path d="M8 11.5a4 4 0 1 1 0 8 4 4 0 0 1 0-8zM11 12.5 19.5 4M16 7l2.5 2.5M13.5 9.5l2 2">
++<path d="M3.5 9.5 12 4.5l8.5 5M5.5 10v7.5M10 10v7.5M14 10v7.5M18.5 10v7.5M3.5 20h17">
+ </path>
+ </svg>
+ </span>
+ <span class="app-row__main">
+-<span class="app-row__name">Passkey</span>
+-<span class="app-row__sub">This phone or computer signs; we never can.</span>
++<span class="app-row__name">Add money through the partner</span>
+ </span>
+-</div>
++<span class="app-label app-t2">Card or bank</span>
++<span class="app-row__chev">
++<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
++<path d="m9.5 6 6 6-6 6">
++</path>
++</svg>
++</span>
++</a>
+ </li>
++</ul>
++</section>
++</div>
++<div class="app-c8">
++<section class="app-panel" aria-label="Connected">
++<div class="app-panel__head">
++<h2 class="app-head">Connected</h2>
++</div>
++<ul class="app-rows" aria-label="Connected">
+ <li>
+ <div class="app-row app-row--plain">
+ <span class="app-row__lead">
+ <svg class="app-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+-<path d="M6 10.5h12v9.5H6zM8.5 10.5V7.5a3.5 3.5 0 0 1 7 0v3">
++<path d="M7 3.5v17M17 3.5v17M5 7.5h4v8H5zM15 6h4v6.5h-4z">
+ </path>
+ </svg>
+ </span>
+ <span class="app-row__main">
+-<span class="app-row__name">Freeze everything</span>
+-<span class="app-row__sub">Ends every session and agent at once.</span>
++<span class="app-row__name">Trading account</span>
++<span class="app-row__sub">The trading venue is not open on this build.</span>
+ </span>
+ </div>
+ </li>
+-<li>
+-<div class="app-row app-row--plain">
+-<span class="app-row__lead">
+-<svg class="app-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+-<path d="M12 3.2 5 6v5.2c0 4.4 3 7.9 7 9.6 4-1.7 7-5.2 7-9.6V6zM9 12l2.2 2.2 4-4.2">
++</ul>
++<div class="app-pfoot app-pfoot--col">
++<span class="app-label app-t2">Connect the one I use</span>
++<p class="app-pline">No wallet found in this browser. Install or open a wallet that supports browser connections, then reload.</p>
++</div>
++</section>
++</div>
++<div class="app-c4">
++<section class="app-panel" aria-label="Recent">
++<div class="app-panel__head">
++<h2 class="app-head">Recent</h2>
++<a class="app-link" href="/wallet/activity">All activity<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
++<path d="m9.5 6 6 6-6 6">
++</path>
++</svg>
++</a>
++</div>
++<div class="app-note">
++<span class="app-note__name">Recent moves could not be read from the chain just now.</span>
++</div>
++</section>
++</div>
++<div class="app-c12">
++<section class="app-panel" aria-label="Portfolio">
++<div class="app-panel__head">
++<h2 class="app-head">Portfolio</h2>
++</div>
++<div class="app-fail" role="alert">
++<span class="app-fail__lead" aria-hidden="true">
++<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
++<path d="M12 3.2a8.8 8.8 0 1 1 0 17.6 8.8 8.8 0 0 1 0-17.6zM12 7.5v5.5M12 16v.5">
+ </path>
+ </svg>
+ </span>
+-<span class="app-row__main">
+-<span class="app-row__name">Backup</span>
+-<span class="app-row__sub">Asked for after your first trade.</span>
++<span class="app-fail__main">
++<span class="app-fail__name">The portfolio could not be read.</span>
++<span class="app-fail__sub">No services run in the look gate.</span>
+ </span>
++<button type="button" class="app-key app-key--quiet">Try again</button>
+ </div>
+-</li>
+-</ul>
++<p class="app-pline app-pline--ruled app-ruled">What this wallet holds on this network, priced from the pools at the latest block. Read from the chain; we hold none of it.</p>
+ </section>
+ </div>
+ </div>
+diff --git a/apps/customer/render-record/wallet__embedded.html b/apps/customer/render-record/wallet__embedded.html
+index a32404ff..b0c16c98 100644
+--- a/apps/customer/render-record/wallet__embedded.html
++++ b/apps/customer/render-record/wallet__embedded.html
+@@ -68,7 +68,7 @@
+ </div>
+ </header>
+ <main id="main" tabindex="-1">
+-<div class="lt-room" data-template="flow" data-state="refused" data-mode="simple">
++<div class="lt-room" data-template="flow" data-state="ready" data-mode="simple">
+ <header class="lt-title-row">
+ <div>
+ <h1 class="lt-title">My wallet</h1>
+@@ -79,22 +79,68 @@
+ </div>
+ </header>
+ <div class="lt-body">
+-<ol class="lt-stepper" aria-label="Step 1 of 3">
+-<li data-step="current" aria-current="step">Create</li>
+-<li data-step="todo">Passkey</li>
+-<li data-step="todo">Ready</li>
++<ol class="lt-stepper" aria-label="Step 3 of 3">
++<li data-step="done">Create</li>
++<li data-step="done">Passkey</li>
++<li data-step="current" aria-current="step">Ready</li>
+ </ol>
+ <div class="lt-grid lt-grid-flow">
+ <div class="lt-col-main">
+-<section class="lt-region" data-region="step" aria-label="This step" data-holds-state="">
+-<div class="lt-refusal" data-refusal="unreachable" role="alert">
+-<p class="lt-refusal-title">Your wallet could not be read</p>
+-<p class="lt-refusal-body">Nothing was changed. Try again in a moment.</p>
+-<a class="lt-button lt-button-secondary" href="/wallet/embedded">Try again</a>
++<section class="lt-region" data-region="step" aria-label="This step">
++<section data-panel="embedded-wallet">
++<p data-embedded-provider="true">Your wallet’s key is kept by TEST wallet provider. Only you can sign with it, after your passkey.</p>
++<p>There is no seed phrase. Your passkey on your device is what lets you sign.</p>
++<h2>Your wallet</h2>
++<dl>
++<div>
++<dt>Address</dt>
++<dd>
++<span data-embedded-address="true">0x00000000000000000000000000000000000000a1</span> <span data-test-label="true" class="lit-tag" data-tone="neutral">TEST</span>
++</dd>
++</div>
++<div>
++<dt>Kept by</dt>
++<dd>TEST wallet provider</dd>
+ </div>
++<div>
++<dt>Wallet id at TEST wallet provider</dt>
++<dd data-embedded-wallet-id="true">test-wallet-1</dd>
++</div>
++</dl>
++<p>A TEST wallet on a test stack. It holds nothing real.</p>
++<p data-embedded-record="true">INTAFACED records this address and TEST wallet provider’s id for the wallet. It holds no key and cannot sign for you.</p>
++<section aria-label="Venue account">
++<h2>Venue account</h2>
++<p>Connected until <time datetime="2026-11-20T12:00:00.000Z" data-testid="embedded-venue-expires">11/20/2026, 12:00:00 PM</time>
++</p>
++<p>Connecting signs a message with your passkey. It moves nothing and gives INTAFACED no key.</p>
++</section>
++<section aria-label="Trading session" data-panel="trading-session" data-session-state="off">
++<h2>Trading session</h2>
++<p>Trading on the venue is not switched on here, so no session can start.</p>
++</section>
++<section aria-label="Export and recovery">
++<h2>Export and recovery</h2>
++<p>These run at TEST wallet provider, after your passkey. INTAFACED never receives your key.</p>
++<p data-export-once="true">TEST wallet provider shows your key once. Keep it somewhere safe when it appears; a second export gives no key.</p>
++<button type="button" class="lit-button" data-slot="button" data-variant="primary" data-tone="primary" data-size="md">Export my key</button> <p>TEST wallet provider offers no recovery method.</p>
++</section>
++</section>
++<section aria-label="Deposit to the venue" data-panel="venue-deposit">
++<h2>Deposit to the venue</h2>
++<p role="status">The venue publishes no deposit address, so nothing can be sent from here.</p>
++</section>
+ </section>
+ </div>
+ <div class="lt-col-side">
++<section class="lt-region" data-region="summary" aria-label="Summary">
++<div>
++<h2>What you get</h2>
++<p>One wallet per person. Pressing Create again gives the same wallet.</p>
++<p>Your key never reaches INTAFACED. Every signature is yours, after your passkey.</p>
++<p>On a new device, the same wallet signs once your passkey or recovery passkey passes.</p>
++</div>
++</section>
+ </div>
+ </div>
+ </div>
+diff --git a/apps/customer/src/features/money/screen/copy.ts b/apps/customer/src/features/money/screen/copy.ts
+index d5a8e0bd..ea504cae 100644
+--- a/apps/customer/src/features/money/screen/copy.ts
++++ b/apps/customer/src/features/money/screen/copy.ts
+@@ -243,7 +243,7 @@ const messages = {
+   'View last': 'Last trade',
+   'View day': '24 hours',
+   'View all rule':
+-    'All time is realised plus unrealised: what your sales locked in and what what is still open would make if sold now, at the best bid.',
++    'All time is realised plus unrealised: what your sales locked in and what is still open would make if sold now, at the best bid.',
+   'View realised rule': 'What your sales locked in: what each sale received less the cost of the lots it used.',
+   'View unrealised rule': 'What what is still open would make if sold now, at the best bid, less what it cost.',
+   'View last rule': 'How your newest trade did: a sale’s result, or what a buy still open would make if sold now, at the best bid.',
+@@ -432,9 +432,9 @@ const messages = {
+   Next: 'Next',
+   'Next count': '2 steps',
+   'Next deposit': 'Add USDC to trade',
+-  'Next deposit sub': 'Move USDC from your wallet to your trading account.',
++  'Next deposit sub': 'From your wallet to your trading account.',
+   'Next trade': 'Your first trade',
+-  'Next trade sub': 'Buy or sell on the desk, in a small amount first.',
++  'Next trade sub': 'Try it with a small amount.',
+   'Open the desk': 'Open the desk',
+   'Open ghost': 'Each coin you hold shows what it cost and what it made.',
+   'Closed ghost': 'What you sold or closed, and what it made, after fees.',
+@@ -502,6 +502,8 @@ const messages = {
+   'Your trades': 'Your trades',
+   'Trades and prices': 'Your trades and prices',
+   'Other money': 'Other money in and out',
++  'Other money in': 'Other money in',
++  'Other money out': 'Other money out',
+   'Deposits less withdrawals': 'Deposits less withdrawals',
+   'Trading account bridge rule':
+     'Your trading account on the venue: what it was worth then, the money moved, your trades, and what it is worth now.',
+diff --git a/apps/customer/src/features/money/screen/pnl/MissingCost.tsx b/apps/customer/src/features/money/screen/pnl/MissingCost.tsx
+index e439ba74..2547257a 100644
+--- a/apps/customer/src/features/money/screen/pnl/MissingCost.tsx
++++ b/apps/customer/src/features/money/screen/pnl/MissingCost.tsx
+@@ -47,16 +47,18 @@ function BasisForm({
+   const [message, setMessage] = useState<string | null>(null);
+   const priceOk = PRICE.test(price.trim()) && /[1-9]/.test(price);
+ 
+-  async function save() {
++  async function save(form: HTMLElement) {
+     if (busy) return;
+     if (!priceOk) return setMessage(t('Price invalid'));
+     if (note.trim() === '') return setMessage(t('Note needed'));
+     if (!/^\d{4}-\d{2}-\d{2}$/.test(day) || day > dayIn(new Date().toISOString(), timeZone)) return setMessage(t('Day needed'));
+     setBusy(true);
+     setMessage(null);
++    const sheet = form.closest<HTMLElement>('.app-pnl-pane');
+     const result = await onSave({ pricePerUnit: price.trim(), date: `${day}T00:00:00.000Z`, sourceNote: note.trim() });
+     setBusy(false);
+-    if (!result.ok) setMessage(basisRefusalWords(result, copy));
++    if (result.ok) sheet?.focus();
++    else setMessage(basisRefusalWords(result, copy));
+   }
+ 
+   return (
+@@ -65,7 +67,7 @@ function BasisForm({
+       aria-label={t('Enter a cost for this lot')}
+       onSubmit={(event) => {
+         event.preventDefault();
+-        void save();
++        void save(event.currentTarget);
+       }}
+     >
+       <p className="app-pline">{t('Basis our record')}</p>
+@@ -78,6 +80,7 @@ function BasisForm({
+             label={t('Price per coin', { asset: lot.assetId })}
+             bad={price !== '' && !priceOk}
+             inputMode="decimal"
++            autoFocus
+             autoComplete="off"
+             value={price}
+             aria-invalid={price !== '' && !priceOk ? true : undefined}
+diff --git a/apps/customer/src/features/money/screen/pnl/Pnl.tsx b/apps/customer/src/features/money/screen/pnl/Pnl.tsx
+index a6ead590..1cb6885b 100644
+--- a/apps/customer/src/features/money/screen/pnl/Pnl.tsx
++++ b/apps/customer/src/features/money/screen/pnl/Pnl.tsx
+@@ -1,6 +1,7 @@
+-import { useMemo, useState, type ReactNode } from 'react';
++import { useMemo, useRef, useState, type ReactNode } from 'react';
+ import { ChooseField, Col, Grid, Key, Opens, PageHead, Sheet, Skel, Switch, TextField } from '@intafaced/ui/app';
+ import { AppScope } from '../../../../shared/app-system';
++import { useFocusTrap } from '../../../../shared/focus-trap';
+ import { moneyCopy } from '../copy';
+ import { dec, decOrNull, navigate, refusalCopy, useTickers, num } from '../deps';
+ import { MissingCost, basisRefusalWords } from './MissingCost';
+@@ -182,7 +183,7 @@ function SaleRows({
+         </p>
+       ) : (
+         <TableBox>
+-          <table data-testid="money-table" className="app-table">
++          <table data-testid="money-table" className="app-table app-pnl-stack">
+             <thead>
+               <tr>
+                 <th scope="col">{t('Sold')}</th>
+@@ -553,7 +554,7 @@ function LotRows({
+         </p>
+       ) : null}
+       <TableBox>
+-        <table data-testid="money-table" className="app-table">
++        <table data-testid="money-table" className="app-table app-pnl-stack">
+           <thead>
+             <tr>
+               <th scope="col">{t('Acquired')}</th>
+@@ -698,6 +699,18 @@ function CustomerEntered({ lotId, copy, onRemove }: { lotId: string; copy: Copy;
+   );
+ }
+ 
++function SheetPane({ onClose, children }: { onClose: () => void; children: ReactNode }) {
++  const pane = useRef<HTMLDivElement | null>(null);
++  const latest = useRef(onClose);
++  latest.current = onClose;
++  useFocusTrap(pane, true, () => latest.current(), '[role="dialog"] button');
++  return (
++    <div ref={pane} tabIndex={-1} className="app-pnl-pane">
++      {children}
++    </div>
++  );
++}
++
+ const SHEETS = ['detail', 'method', 'closed', 'value', 'lots'] as const;
+ type SheetName = (typeof SHEETS)[number];
+ 
+@@ -867,7 +880,7 @@ export default function Pnl({ search = '' }: { search?: string }) {
+   const close = () => navigate(withParams(search, { sheet: null, asset: null, account: null, view: null, by: null }), true);
+   const frame = (inside: ReactNode, sheet: ReactNode = null) => (
+     <AppScope label={t('Profit and loss')}>
+-      <div data-testid="if-money">
++      <div data-testid="if-money" className="app-pnl-page">
+         <Grid>
+           <PageHead
+             title={t('Profit and loss')}
+@@ -907,9 +920,11 @@ export default function Pnl({ search = '' }: { search?: string }) {
+   const save = canChoose ? saver.save : null;
+   const sheetName = sheetOf(search);
+   const sheetFrame = (title: string, inside: ReactNode) => (
+-    <Sheet title={title} onClose={close} test={isTest}>
+-      <div className="app-pnl-sheet">{inside}</div>
+-    </Sheet>
++    <SheetPane onClose={close}>
++      <Sheet title={title} onClose={close} test={isTest}>
++        <div className="app-pnl-sheet">{inside}</div>
++      </Sheet>
++    </SheetPane>
+   );
+   const methodSheet = () =>
+     sheetFrame(
+diff --git a/apps/customer/src/features/money/screen/pnl/PnlDrawn.tsx b/apps/customer/src/features/money/screen/pnl/PnlDrawn.tsx
+index 8b227faa..023c836b 100644
+--- a/apps/customer/src/features/money/screen/pnl/PnlDrawn.tsx
++++ b/apps/customer/src/features/money/screen/pnl/PnlDrawn.tsx
+@@ -1,4 +1,4 @@
+-import type { ReactNode } from 'react';
++import { Fragment, type ReactNode } from 'react';
+ import { Coin, Opens, Door, EmptyPreview, Icon, Key, Lines, OnlyOn, Row, Rows, TableMark, Col } from '@intafaced/ui/app';
+ import { dec, decOrNull, ratio } from '../../../../data/decimal';
+ import { splitNumber } from '../../../../data/figures';
+@@ -25,6 +25,14 @@ const priceOf = (a: AssetPnl) => {
+   return value === null || qty === null || qty === 0n ? null : decOrNull(ratio(value, qty));
+ };
+ 
++const parts = (words: string): ReactNode =>
++  words.split(/(?<=[·,]) /).map((part, i) => (
++    <Fragment key={i}>
++      {i > 0 ? ' ' : null}
++      <span className="app-pnl-part">{part}</span>
++    </Fragment>
++  ));
++
+ interface OpenRow {
+   key: string;
+   marks: Record<string, string | undefined>;
+@@ -119,11 +127,11 @@ export function OpenCard({
+         }
+         action={
+           <span className="app-pnl-headend">
+-            {unrealised !== null ? (
++            {rows.length > 0 ? (
+               <span className="app-label app-t2 app-only-l">
+                 {t('Unrealised')}{' '}
+                 <span className={`app-num${trendOf(unrealised)}`}>
+-                  <Amount value={num.moneyChange(unrealised)} hidden={hidden} />
++                  {unrealised === null ? t('Unknown') : <Amount value={num.moneyChange(unrealised)} hidden={hidden} />}
+                 </span>
+               </span>
+             ) : null}
+@@ -150,21 +158,23 @@ export function OpenCard({
+                           </>
+                         )
+                       }
+-                      sub={`${r.note}${mask(
+-                        r.average === null || r.cost === null
+-                          ? t(r.counted ? 'Coin row sub unknown' : 'Coin row sub not counted', { qty: r.qty })
+-                          : t('Coin row sub', { qty: r.qty, avg: num.price(r.average), cost: num.cents(r.cost) }),
+-                      )}`}
++                      sub={parts(
++                        `${r.note}${mask(
++                          r.average === null || r.cost === null
++                            ? t(r.counted ? 'Coin row sub unknown' : 'Coin row sub not counted', { qty: r.qty })
++                            : t('Coin row sub', { qty: r.qty, avg: num.price(r.average), cost: num.cents(r.cost) }),
++                        )}`,
++                      )}
+                       value={r.result === null ? <span className="app-t2">{r.why ?? t('Unknown')}</span> : mask(num.moneyChange(r.result))}
+                       trend={trendWord(r.result)}
+                       note={
+-                        r.result === null
+-                          ? r.canEnterCost
+-                            ? t('Enter cost')
+-                            : undefined
+-                          : r.share === null
+-                            ? undefined
+-                            : mask(changeWord(r.share))
++                        r.result === null ? (
++                          r.canEnterCost ? (
++                            <span className="app-t2">{t('Enter cost')}</span>
++                          ) : undefined
++                        ) : r.share === null ? undefined : (
++                          mask(changeWord(r.share))
++                        )
+                       }
+                       noteTrend={trendWord(r.result)}
+                     />
+@@ -218,7 +228,7 @@ export function OpenCard({
+                           {r.cost !== null ? (
+                             <Amount value={num.cents(r.cost)} hidden={hidden} />
+                           ) : r.canEnterCost ? (
+-                            <a className="app-pnl-desk app-label" href={r.href}>
++                            <a className="app-pnl-desk app-label app-t2" href={r.href}>
+                               {t('Enter cost')}
+                             </a>
+                           ) : (
+@@ -307,7 +317,7 @@ export function ClosedRows({
+             href={r.href}
+             lead={<Icon name={r.icon} small />}
+             name={r.name}
+-            sub={r.sub}
++            sub={parts(r.sub)}
+             value={r.result === null ? <span className="app-t2">{t('Unknown')}</span> : mask(num.moneyChange(r.result))}
+             trend={trendWord(r.result)}
+             note={<span className="app-t2">{t('Realised')}</span>}
+@@ -360,8 +370,9 @@ export function ClosedCard({
+ }
+ 
+ const GHOST_COINS = ['BTC', 'ETH', 'SOL'] as const;
++const GHOST_ZERO = 62;
+ const GHOST_BARS = [
+-  34, 42, 38, 51, 47, 58, 49, 63, 55, 60, 71, 64, 58, 69, 77, 70, 62, 74, 81, 73, 66, 78, 85, 79, 72, 84, 90, 82, 88, 94,
++  2, 27, 22, 57, 24, 62, -25, 38, 50, 7, 51, 46, -37, -9, 56, -7, -33, 15, 58, -16, -27, -21, 20, -20, 26, -24, 36, 57, 46, 23,
+ ] as const;
+ const GHOST_CLOSED = [
+   { symbol: 'BTC-PERP', side: 'Perp closed long' },
+@@ -377,7 +388,7 @@ export function EmptyPage({ copy }: { copy: Copy }) {
+       <Row
+         size="card"
+         href={href}
+-        lead={<Icon name={icon} />}
++        lead={<Icon name={icon} small />}
+         name={name}
+         sub={sub}
+         trailing={
+@@ -403,7 +414,7 @@ export function EmptyPage({ copy }: { copy: Copy }) {
+                   </span>
+                   <svg className="app-pnl-ghostbars" viewBox="0 0 300 100" preserveAspectRatio="none">
+                     {GHOST_BARS.map((bar, i) => (
+-                      <rect key={i} x={i * 10 + 1} y={100 - bar} width="8" height={bar} />
++                      <rect key={i} x={i * 10 + 1} y={GHOST_ZERO - Math.max(bar, 0)} width="9" height={Math.abs(bar)} />
+                     ))}
+                   </svg>
+                 </div>
+diff --git a/apps/customer/src/features/money/screen/pnl/PnlOverTime.tsx b/apps/customer/src/features/money/screen/pnl/PnlOverTime.tsx
+index 1d6365ab..dafbbf29 100644
+--- a/apps/customer/src/features/money/screen/pnl/PnlOverTime.tsx
++++ b/apps/customer/src/features/money/screen/pnl/PnlOverTime.tsx
+@@ -300,7 +300,7 @@ export function PnlTimePart({ time, search, hidden }: { time: PnlTime; search: s
+ 
+   return (
+     <Card label={t('Pnl over time')}>
+-      <RangePicker key={search} search={search} offset={offset} copy={copy} />
++      <RangePicker search={search} offset={offset} copy={copy} />
+       {body}
+       <p data-testid="money-note" className="app-pline">
+         {t('Pnl over time rule')}
+diff --git a/apps/customer/src/features/money/screen/pnl/ValueOverTime.tsx b/apps/customer/src/features/money/screen/pnl/ValueOverTime.tsx
+index 36a3136d..47a9aa61 100644
+--- a/apps/customer/src/features/money/screen/pnl/ValueOverTime.tsx
++++ b/apps/customer/src/features/money/screen/pnl/ValueOverTime.tsx
+@@ -180,7 +180,7 @@ export function ValueOverTimeCard({ value, search, hidden }: { value: ValueTime;
+   if (read.status === 'verify') return null;
+   return (
+     <Card label={t('Value over time')}>
+-      <RangePicker key={search} search={search} offset={offset} copy={copy} />
++      <RangePicker search={search} offset={offset} copy={copy} />
+       {read.status === 'ready' ? (
+         <>
+           <TimeLine
+@@ -268,6 +268,8 @@ export function ChangeInValueCard({
+     const shown = signedLine(usd, sign);
+     return shown === null ? null : num.moneyChange(shown);
+   };
++  const otherWords = (usd: string | null) =>
++    t(usd === null || isZero(usd) ? 'Other money' : usd.startsWith('-') ? 'Other money out' : 'Other money in');
+   const plain = (usd: string | null) => (usd === null ? null : num.money(usd));
+   const bridge = read.status === 'ready' ? read.data.bridge : null;
+   const bankEmpty = bridge !== null && BRIDGE_LEGS.every(({ leg }) => isZero(bridgeValue(bridge, leg)));
+@@ -280,7 +282,7 @@ export function ChangeInValueCard({
+         ? [
+             { leg: 'deposits', label: t('Bridge deposits'), usd: deposits, text: signed(deposits, 1) },
+             { leg: 'withdrawals', label: t('Bridge withdrawals'), usd: withdrawals, text: signed(withdrawals, -1) },
+-            ...(isZero(other) ? [] : [{ leg: 'otherFlows', label: t('Other money'), usd: other, text: signed(other, 1) }]),
++            ...(isZero(other) ? [] : [{ leg: 'otherFlows', label: otherWords(other), usd: other, text: signed(other, 1) }]),
+           ]
+         : [{ leg: 'otherFlows', label: t('Deposits less withdrawals'), usd: other, text: signed(other, 1) }]),
+       { leg: 'trades', label: t('Your trades'), usd: trades, text: signed(trades, 1) },
+@@ -292,7 +294,7 @@ export function ChangeInValueCard({
+       opening: t('Worth on', { day: dayText(read.data.from, timeZone) }),
+       deposits: t('Bridge deposits'),
+       withdrawals: t('Bridge withdrawals'),
+-      otherFlows: t('Other money'),
++      otherFlows: otherWords(other),
+       marketMove: t('Trades and prices'),
+       closing: t('Worth now'),
+     };
+diff --git a/apps/customer/src/features/money/screen/pnl/time-line.tsx b/apps/customer/src/features/money/screen/pnl/time-line.tsx
+index 2c380cb4..7c995d3b 100644
+--- a/apps/customer/src/features/money/screen/pnl/time-line.tsx
++++ b/apps/customer/src/features/money/screen/pnl/time-line.tsx
+@@ -3,7 +3,7 @@ import { Key } from '@intafaced/ui/app';
+ import { TextField } from '@intafaced/ui/app';
+ import { moneyCopy } from '../copy';
+ import { navigate, num } from '../deps';
+-import { PNL_RANGES, dayOf, lineChart, rangeFromQuery, rangeSearch, type LinePoint, type PnlRange } from '../pnl-time-model';
++import { PNL_RANGES, dayOf, lineChart, rangeFromQuery, rangeKey, rangeSearch, type LinePoint, type PnlRange } from '../pnl-time-model';
+ import { stamp } from '../../../../shared/time';
+ import { usePreferences } from '../../../../shared/preferences';
+ import { Amount, Pressed } from './parts';
+@@ -40,8 +40,10 @@ export function RangePicker({ search, offset, copy }: { search: string; offset:
+   const { t } = copy;
+   const ask = rangeFromQuery(search);
+   const today = dayOf(Date.now(), offset);
+-  const [fromDay, setFromDay] = useState(ask.kind === 'custom' ? ask.fromDay : '');
+-  const [toDay, setToDay] = useState(ask.kind === 'custom' ? ask.toDay : today);
++  const key = rangeKey(ask);
++  const [daysTyped, setDaysTyped] = useState<{ key: string; fromDay: string; toDay: string } | null>(null);
++  const days = daysTyped?.key === key ? daysTyped : ask.kind === 'custom' ? { key, ...ask } : { key, fromDay: '', toDay: today };
++  const { fromDay, toDay } = days;
+   const ready = fromDay !== '' && toDay !== '' && fromDay <= toDay;
+   return (
+     <>
+@@ -62,8 +64,20 @@ export function RangePicker({ search, offset, copy }: { search: string; offset:
+           if (ready) go(rangeSearch(search, { fromDay, toDay }));
+         }}
+       >
+-        <TextField label={t('Range from')} type="date" value={fromDay} max={today} onChange={(event) => setFromDay(event.target.value)} />
+-        <TextField label={t('Range to')} type="date" value={toDay} max={today} onChange={(event) => setToDay(event.target.value)} />
++        <TextField
++          label={t('Range from')}
++          type="date"
++          value={fromDay}
++          max={today}
++          onChange={(event) => setDaysTyped({ key, fromDay: event.target.value, toDay })}
++        />
++        <TextField
++          label={t('Range to')}
++          type="date"
++          value={toDay}
++          max={today}
++          onChange={(event) => setDaysTyped({ key, fromDay, toDay: event.target.value })}
++        />
+         <Key variant="line" type="submit" disabled={!ready}>
+           {t('Show range')}
+         </Key>
+diff --git a/apps/customer/tests/real-app/pnl-fixtures.mjs b/apps/customer/tests/real-app/pnl-fixtures.mjs
+index 58f1fed3..553c98c3 100644
+--- a/apps/customer/tests/real-app/pnl-fixtures.mjs
++++ b/apps/customer/tests/real-app/pnl-fixtures.mjs
+@@ -9,7 +9,8 @@ const ago = (days) => iso(Date.now() - days * DAY);
+ 
+ /** A still, uneven line from `start` to `end`, the same every run. */
+ function walk(points, start, end, wobble) {
+-  const bump = (i) => Math.sin(i * 0.31) * 0.5 + Math.sin(i * 0.11 + 1) * 0.8 + Math.sin(i * 0.053 + 2) * 0.9;
++  const bump = (i) =>
++    Math.sin(i * 0.9) * 0.15 + Math.sin(i * 0.43 + 2) * 0.35 + Math.sin(i * 0.19 + 1) * 0.6 + Math.sin(i * 0.053 + 2) * 0.9;
+   return Array.from({ length: points }, (_, i) => {
+     const share = i / (points - 1);
+     return (start + (end - start) * share + (bump(i) - bump(0)) * wobble * Math.sin(Math.PI * share)).toFixed(2);
+@@ -89,8 +90,8 @@ export const PNL_REST = {
+     return read({
+       range: 'month',
+       asset: 'USDC-PERP',
+-      accountValue: { known: true, value: spread(walk(61, 4210.4, 7536.55, 160), from, to) },
+-      pnl: { known: true, value: spread(walk(61, 0, 1076.15, 90), from, to) },
++      accountValue: { known: true, value: spread(walk(121, 4210.4, 7536.55, 160), from, to) },
++      pnl: { known: true, value: spread(walk(121, 0, 1076.15, 170), from, to) },
+     });
+   },
+   'venue/deposits': () =>
+@@ -157,25 +158,47 @@ const sale = (txId, assetId, days, qty, proceedsUsd, costUsd, realizedUsd, metho
+   matches: [],
+ });
+ 
++/** The look gate's and the render record's frozen clock. The demo world runs at its recording's time and connects a wallet itself. */
++const GATE_CLOCK = Date.parse('2026-10-21T12:00:00Z');
++
++/** The wallet the person made: its address owns the trading account whose positions, fills and history are above. */
++const MADE_WALLET = () => ({
++  provider: { id: 'test', displayName: 'TEST wallet provider', test: true, capabilities: { export: true, recovery: false } },
++  wallet: {
++    address: '0x00000000000000000000000000000000000000a1',
++    providerWalletId: 'test-wallet-1',
++    provider: 'test',
++    idempotencyKey: 'wallet:embedded:test',
++    createdAt: ago(40),
++    test: true,
++    holdsKey: false,
++  },
++  gasSponsor: { set: false, code: 'wallet.gas_sponsor_unset' },
++});
++
+ export const PNL_TRPC = {
++  'protocol:embeddedWallet.status': () => {
++    if (Date.now() !== GATE_CLOCK) throw new Error('TEST: the demo world connects its own wallet');
++    return MADE_WALLET();
++  },
+   'tax:lotBook': ({ method } = {}) => ({
+     method: method ?? 'FIFO',
+     preview: method !== undefined,
+     choices: { status: 'saved', accountMethod: null, assetMethods: [], days: [], picks: [], includeTransfers: null },
+     indicator: 'indicator_not_tax_advice',
+     assets: [
+-      { assetId: 'BTC', openQty: '0.010645', openCostUsd: '715', held: '0.010645', uncountedQty: '0' },
+-      { assetId: 'ETH', openQty: '0.689', openCostUsd: '2210', held: '0.689', uncountedQty: '0' },
+-      { assetId: 'DOGE', openQty: '500', openCostUsd: null, held: '500', uncountedQty: '0' },
++      { assetId: 'BTC', openQty: '0.010645', openCostUsd: '722.36', held: '0.010645', uncountedQty: '0' },
++      { assetId: 'ETH', openQty: '0.5', openCostUsd: '1601.14', held: '0.5', uncountedQty: '0' },
++      { assetId: 'DOGE', openQty: '5', openCostUsd: null, held: '5', uncountedQty: '0' },
+     ],
+     sales: [
+       sale('test-sale-1', 'PURR', 10, '1200', '5440.8', '5318.16', '122.64', method ?? 'FIFO'),
+       sale('test-sale-2', 'SOL', 2, '12', '1178.4', '1092', '86.4', method ?? 'FIFO'),
+     ],
+     lots: [
+-      lot('test-lot-1', 'BTC', 20, '0.010645', '715'),
+-      lot('test-lot-2', 'ETH', 18, '0.689', '2210'),
+-      lot('test-lot-3', 'DOGE', 7, '500', null, 'deposit'),
++      lot('test-lot-1', 'BTC', 20, '0.010645', '722.36'),
++      lot('test-lot-2', 'ETH', 18, '0.5', '1601.14'),
++      lot('test-lot-3', 'DOGE', 7, '5', null, 'deposit'),
+     ],
+     realizedUsd: '209.04',
+     includeTransfers: true,
+@@ -189,7 +212,7 @@ export const PNL_TRPC = {
+         lotId: 'test-lot-3',
+         assetId: 'DOGE',
+         kind: 'open',
+-        qty: '500',
++        qty: '5',
+         code: 'tax.cost_basis_unavailable',
+         effect: 'unknown share',
+         saleTxId: null,
+diff --git a/packages/ui/src/app/components/parts-money.css b/packages/ui/src/app/components/parts-money.css
+index 9365ad22..659726ce 100644
+--- a/packages/ui/src/app/components/parts-money.css
++++ b/packages/ui/src/app/components/parts-money.css
+@@ -243,7 +243,8 @@
+   padding: var(--app-sp-2) var(--app-pad) var(--app-sp-3);
+ }
+ .app-methods .app-chip {
+-  flex: 1 0 auto;
++  flex: 1 0 0;
++  min-inline-size: max-content;
+ }
+ .app-panel > .app-label--pad {
+   display: block;
+@@ -501,7 +502,7 @@
+   padding-inline-start: var(--app-pad);
+   border-block-start: var(--app-hairline) solid var(--app-line);
+ }
+-.app-pnl-scroll .app-table .app-t2 {
++.app-pnl-scroll .app-table:not(.app-pnl-open) .app-t2 {
+   font-size: var(--app-t-label);
+ }
+ .app-pnl-scroll .app-field__in {
+@@ -513,6 +514,20 @@
+   font-size: var(--app-t-label);
+   color: var(--app-text-2);
+ }
++.app-pnl-points .app-pnl-scroll .app-table :is(th, td) {
++  padding-inline: var(--app-sp-1);
++  font-size: var(--app-t-label);
++}
++.app-pnl-points .app-pnl-scroll .app-table th[scope='row'] {
++  font-size: var(--app-t-label);
++  white-space: normal;
++}
++.app-pnl-points .app-pnl-scroll .app-table :is(th, td):first-child {
++  padding-inline-start: var(--app-pad);
++}
++.app-pnl-points .app-pnl-scroll .app-table :is(th, td):last-child {
++  padding-inline-end: var(--app-pad);
++}
+ /* the result: its figure under its label; a press on a label, a range or a total opens the rest in a sheet */
+ .app-pnlhero .app-balance .app-hero,
+ .app-pnlhero .app-balance__change {
+@@ -557,8 +572,65 @@
+ .app-pnl-sheet > * {
+   min-inline-size: 0;
+ }
++.app-pnl-pane:focus-visible {
++  outline: none;
++}
++.app-pnl-sheet .app-pnl-row > .app-chips {
++  flex-wrap: wrap;
++}
++.app-pnl-sheet .app-pnl-row > .app-chips .app-chip {
++  flex: none;
++  white-space: nowrap;
++}
++.app-pnl-sheet .app-pnl-row > .app-label {
++  flex-basis: 100%;
++}
++.app-pnl-sheet .app-panel__head {
++  row-gap: 0;
++  padding-block: var(--app-sp-2);
++}
++.app-pnl-sheet .app-panel__head .app-head {
++  flex: 1 0 auto;
++}
++/* a wide table in a sheet reads as one block a row, each figure beside its name, so nothing lies off its edge */
++.app-pnl-stack,
++.app-pnl-stack > tbody {
++  display: block;
++}
++.app-pnl-stack > thead {
++  position: absolute;
++  inline-size: var(--app-hairline);
++  block-size: var(--app-hairline);
++  overflow: hidden;
++  clip-path: inset(50%);
++}
++.app-pnl-stack > tbody > tr {
++  display: block;
++  padding-block: var(--app-sp-2);
++  border-block-start: var(--app-hairline) solid var(--app-line);
++}
++.app-pnl-stack > tbody > tr:hover {
++  background: none;
++}
++.app-pnl-scroll .app-table.app-pnl-stack > tbody > tr > :is(th, td) {
++  display: flow-root;
++  block-size: auto;
++  padding: var(--app-sp-1) var(--app-pad);
++  border: 0;
++  white-space: normal;
++}
++.app-pnl-stack .app-field {
++  text-align: start;
++}
++.app-pnl-stack > tbody > tr > td::before {
++  content: attr(data-label);
++  float: inline-start;
++  margin-inline-end: var(--app-sp-3);
++  font-size: var(--app-t-label);
++  color: var(--app-text-2);
++}
+ .app-pnl-kind {
+-  font-weight: var(--app-w-label);
++  font-weight: var(--app-w-strong);
+ }
+ .app-pnl-scroll .app-pnl-open tbody .app-label {
+   font-size: var(--app-t-label);
+@@ -591,6 +663,14 @@
+   line-height: var(--app-lh-label);
+   color: var(--app-text-3);
+ }
++/* the two ends on one line, the low and high under them */
++.app-pnl-plot figcaption > :nth-child(2) {
++  order: 3;
++  flex-basis: 100%;
++}
++.app-pnl-plot .app-pnlchart--flat .app-pnlchart__line {
++  stroke: var(--app-text-2);
++}
+ .app-pnl-plot > .app-pline {
+   padding: var(--app-sp-3) 0;
+ }
+@@ -601,35 +681,53 @@
+ .app-pnl-side {
+   font-size: var(--app-t-label);
+   line-height: var(--app-lh-label);
+-  color: var(--app-text-2);
+-  font-weight: var(--app-w-body);
++  font-weight: var(--app-w-strong);
+ }
+ /* a panel head's end: a figure and the desk's door */
+ .app-pnl-headend {
+   display: inline-flex;
+   align-items: center;
+-  gap: var(--app-sp-3);
++  gap: var(--app-sp-2);
+ }
+ .app-pnl-desk {
+   color: inherit;
+   text-decoration: none;
+ }
++.app-pnl-desk.app-t2 {
++  color: var(--app-text-2);
++}
+ .app-pnl-desk:hover {
+   text-decoration: underline;
+   text-decoration-color: var(--app-line-2);
+   text-underline-offset: 3px;
+ }
++/* the whole of an open row opens what its name opens */
++.app-pnl-scroll .app-pnl-open tbody tr {
++  position: relative;
++  cursor: pointer;
++}
++.app-pnl-open th .app-pnl-desk::after {
++  content: '';
++  position: absolute;
++  inset: 0;
++}
++.app-pnl-open td .app-pnl-desk {
++  position: relative;
++  z-index: 1;
++}
+ /* Change in value: the drawing's lines (.app-lines) as a table, its last line the total */
+ .app-pnl-lines {
+   inline-size: 100%;
+-  border-collapse: collapse;
++  border-collapse: separate;
++  border-spacing: 0;
++  padding-block: var(--app-sp-1);
+   border-block-start: var(--app-hairline) solid var(--app-line);
+ }
+ .app-pnl-lines th,
+ .app-pnl-lines td {
+   block-size: var(--app-row-receipt);
+   padding: 0 var(--app-pad);
+-  font-weight: var(--app-w-body);
++  font-weight: var(--app-w-label);
+ }
+ .app-pnl-lines th {
+   text-align: start;
+@@ -646,17 +744,48 @@
+   border-block-start: var(--app-hairline) solid var(--app-line);
+   color: var(--app-text-1);
+ }
++/* Profit and loss is drawn with its panels' names at the body size, and its result starts under the phone's bar */
++.app-pnl-page .app-panel__head .app-head {
++  font-size: var(--app-t-body);
++}
++/* a name too long for its third of the strip takes two lines and the figures stay level */
++.app-pnlhero .app-figs dt {
++  white-space: normal;
++}
++.app-pnlhero .app-figs > div {
++  align-content: end;
++}
++/* a row whose words take two lines grows with them */
++.app-pnl-page .app-row {
++  padding-block: var(--app-sp-2);
++}
++.app-pnl-part {
++  display: inline-block;
++}
++@media (max-width: 1023.98px) {
++  .app-pnl-page {
++    margin-block-start: calc(var(--app-sp-4) * -1);
++  }
++}
+ /* the new account's dimmed preview: its zero and still bars */
+ .app-pnl-ghost {
+   display: grid;
+   gap: var(--app-sp-3);
+-  padding: 0 var(--app-pad) var(--app-sp-3);
++  padding: var(--app-sp-3) var(--app-pad);
++}
++.app-pnl-ghost > .app-hero {
++  display: block;
+ }
+ .app-pnl-ghostbars {
+-  block-size: var(--app-pnlchart-h);
++  block-size: var(--app-bars-h);
+   inline-size: 100%;
+   fill: var(--app-text-3);
+ }
++@media (min-width: 1024px) {
++  .app-pnl-ghostbars {
++    block-size: var(--app-bars-h-l);
++  }
++}
+ 
+ /* Wallet */
+ /* the wallet home's holdings table scrolls sideways inside its panel on a phone, never past it */
+diff --git a/packages/ui/src/app/components/parts-shared.css b/packages/ui/src/app/components/parts-shared.css
+index 5f6b983b..6e5d602b 100644
+--- a/packages/ui/src/app/components/parts-shared.css
++++ b/packages/ui/src/app/components/parts-shared.css
+@@ -136,6 +136,9 @@ button.app-link {
+   cursor: pointer;
+   font-family: inherit;
+ }
++.app-panel__head button.app-link {
++  margin-inline-end: calc(var(--app-sp-2) * -1);
++}
+ button.app-door {
+   padding: 0;
+ }
+diff --git a/packages/ui/src/app/components/parts.css b/packages/ui/src/app/components/parts.css
+index 7c58d051..a7f07f7d 100644
+--- a/packages/ui/src/app/components/parts.css
++++ b/packages/ui/src/app/components/parts.css
+@@ -622,6 +622,7 @@
+   z-index: 1;
+   font-size: var(--app-t-label);
+   font-weight: var(--app-w-body);
++  text-align: center;
+   color: var(--app-text-2);
+   transition: color var(--app-m-tab) var(--app-ease);
+ }
