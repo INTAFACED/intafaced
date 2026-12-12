@@ -46,6 +46,7 @@ const messages = {
   'Fee ours': '{fee} · ours {ours}',
   'Not known': 'Not known',
   'Price protection': 'Price protection',
+  'Protection not set': 'Not set',
   'Protection buy': 'We won’t buy above {price}',
   'Protection sell': 'We won’t sell below {price}',
   'Amount keys': 'Amount keys',

@@ -138,7 +138,7 @@ function feeWords(trade: Trade, t: TradeCopy): string {
 const protectionWords = (trade: Trade, t: TradeCopy): string => {
   const bound = trade.quote?.limitPrice ?? trade.bound;
   return bound === null
-    ? t('No live price')
+    ? t(trade.price === null ? 'No live price' : 'Protection not set')
     : t(trade.side === 'buy' ? 'Protection buy' : 'Protection sell', { price: num.exactPrice(bound) });
 };
 
