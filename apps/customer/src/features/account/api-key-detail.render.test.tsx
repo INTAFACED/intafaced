@@ -161,7 +161,7 @@ describe('the key list on the app system (#15109)', () => {
       'Limits',
       'API version',
     ]);
-    await settleUntil(shows('Used since'));
+    await settleUntil(shows('Counted since'));
     expect(
       [...scope.querySelectorAll('[data-testid="api-keys__usage"] dl div')].map((d) => [
         d.querySelector('dt')?.textContent,
@@ -169,10 +169,11 @@ describe('the key list on the app system (#15109)', () => {
       ]),
       'the account budget the edge counted, never a figure of our own',
     ).toEqual([
-      ['Used since 07:30 UTC', '38'],
+      ['Used', '38'],
       ['Limit a minute', '1,200'],
       ['Left now', '1,146'],
     ]);
+    expect(scope.querySelector('[data-testid="api-keys__usage"]')?.textContent).toContain('Counted since 07:30 UTC. As of 08:00 UTC.');
     expect(scope.querySelector('[data-testid="api-keys__limits"]')?.textContent, 'no tier set: no figure').toContain(
       'No limits are set yet',
     );
