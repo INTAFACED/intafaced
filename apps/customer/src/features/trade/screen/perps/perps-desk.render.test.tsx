@@ -496,7 +496,6 @@ describe('/trade/perps, the ticket’s steppers, bid and ask, estimate block and
     expect(short()?.textContent).toBe('Not enough margin for this order: it needs 60.06 USDC more. Add money');
     expect(short()?.querySelector('a')?.getAttribute('href')).toBe(`${location.pathname}?open=account`);
     expect(review().disabled).toBe(true);
-    // #15533: the reason is the line directly above Review long, and the button names it.
     expect(short()?.nextElementSibling?.contains(review())).toBe(true);
     expect(review().getAttribute('aria-describedby')).toBe(short()?.id);
     act(() => (ticket().querySelector('[role="checkbox"], input[type="checkbox"]') as HTMLElement).click());
