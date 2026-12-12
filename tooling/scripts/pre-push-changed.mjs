@@ -253,12 +253,16 @@ export function databaseSuites(out, readsDatabase) {
   if (!header) return { suites: [], only: false };
   const rest = text.slice(header.index + header[0].length);
   const end = rest.search(/⎯ Failed Tests \d+ ⎯|^\s*Test Files\s/m);
-  const fails = [...(end < 0 ? rest : rest.slice(0, end)).matchAll(/^[ \t]*FAIL[ \t]+(\S+)[ \t]*(.*)$/gm)].map(([, file, after]) => ({
-    file,
-    whole: after.trim().startsWith('['),
-    named: after.trim().startsWith('>'),
+  const block = end < 0 ? rest : rest.slice(0, end);
+  const heads = [...block.matchAll(/^[ \t]*FAIL[ \t]+(\S+)[ \t]*(.*)$/gm)];
+  const fails = heads.map((m, i) => ({
+    file: m[1],
+    whole: m[2].trim().startsWith('['),
+    named: m[2].trim().startsWith('>'),
+    error: block.slice(m.index + m[0].length, heads[i + 1]?.index ?? block.length),
   }));
-  const suites = fails.filter((f) => f.named && readsDatabase(f.file)).map((f) => f.file);
+  const asksForDatabase = (f) => f.named || (f.whole && readsTestDatabase(f.error));
+  const suites = fails.filter((f) => asksForDatabase(f) && readsDatabase(f.file)).map((f) => f.file);
   const only =
     fails.length > 0 && suites.length === fails.length && !/⎯ Failed Tests \d+ ⎯|Unhandled (?:Errors?|Rejection)|Type Errors/.test(text);
   return { suites, only };
