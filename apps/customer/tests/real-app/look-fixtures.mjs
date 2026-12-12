@@ -21,7 +21,18 @@ import {
   summary,
 } from '../../src/features/money/screen/money.fixtures.mjs';
 import { alertList, balances, hourlyCandles, markets, tickers } from '../../src/shared/wire.fixtures.mjs';
-import { apiKeys, kyc, kycRecord, owner, passkeys, perks, rank, sessions } from '../../src/features/account/screen/account.fixtures.mjs';
+import {
+  apiKeys,
+  developerKeyCalls,
+  developerKeys,
+  kyc,
+  kycRecord,
+  owner,
+  passkeys,
+  perks,
+  rank,
+  sessions,
+} from '../../src/features/account/screen/account.fixtures.mjs';
 
 /** Rooms a signed-in person never sees as themselves (they redirect or sign in), so they render signed out. */
 export const SIGNED_OUT = ['/', '/login', '/register', '/reg', '/cannot-sign-in', '/recover-account', '/confirm-email'];
@@ -46,6 +57,10 @@ export const TRPC = {
   'identity:me': () => ({ userId: owner, handle: 'test_friend' }),
   'identity:listSessions': () => sessions(),
   'identity:apiKeys.list': () => apiKeys(),
+  'identity:developerKeys.list': () => developerKeys(),
+  'identity:developerKeys.calls': (input) => developerKeyCalls(input),
+  'identity:listOrgs': () => ({ orgs: [] }),
+  'identity:developer.apiVersion.get': () => ({ version: null, setAt: null }),
   // Home's owner values and every owner's work list: an established account owes nothing.
   'ops:home.config': () => ({
     workListCap: 5,

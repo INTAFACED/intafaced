@@ -51,9 +51,12 @@ function identityKeyCap(on) {
 /** With no room for a key, the list and the form say why and offer no create, before anything is filled in. */
 async function createHeldBack(reason) {
   await page.goto('/uc/safe/api-keys');
-  const create = page.getByRole('button', { name: 'Create a key', exact: true });
-  await expect(create).toBeDisabled();
-  await expect(create).toHaveAccessibleDescription(reason);
+  await expect(
+    page.locator('#api-keys-cap-reason'),
+    'at the cap the list says why it offers no create, project-state decision PR #4818',
+  ).toHaveText(reason);
+  await expect(page.getByRole('link', { name: 'Create a key', exact: true })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Create a key', exact: true })).toHaveCount(0);
   await openForm();
   for (const name of ['Create key', 'Create with a passkey']) {
     const submit = page.getByRole('button', { name, exact: true });

@@ -239,6 +239,7 @@
 }
 .app-keys__table td:last-child {
   white-space: nowrap;
+  padding-inline-end: var(--app-pad);
 }
 .app-keys__table th[scope='row'] {
   text-align: start;
@@ -247,8 +248,43 @@
   color: var(--app-text-1);
   white-space: nowrap;
 }
-[data-room='api-keys'] .app-key--line[disabled] {
+.app-keys__line {
+  display: block;
+}
+.app-keys__table td {
+  vertical-align: middle;
+}
+.app-keys__acts {
   display: inline-flex;
-  color: var(--app-text-3);
-  cursor: not-allowed;
+  align-items: center;
+  gap: var(--app-sp-3);
+}
+.app-keys__more {
+  padding: var(--app-sp-2) var(--app-pad);
+  border-block-start: var(--app-hairline) solid var(--app-line);
+}
+.app-keys__choice > summary {
+  list-style: none;
+}
+.app-keys__choice > summary::-webkit-details-marker {
+  display: none;
+}
+.app-keys__choice[open] > summary .app-row__chev {
+  transform: rotate(90deg);
+}
+.app-keys__more .app-pline,
+.app-keys__more .app-cando li {
+  padding-inline: 0;
+}
+[data-room='api-keys'] .app-rows .app-row {
+  padding-block: var(--app-sp-2);
+}
+.app-keys__acts .app-key {
+  min-inline-size: 0;
+  padding-inline: 0;
+  block-size: auto;
+  min-block-size: var(--app-row-receipt);
+}
+.app-keys__table td.app-keys__wrap [data-cell='can-do'] {
+  white-space: nowrap;
 }
