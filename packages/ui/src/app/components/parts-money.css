@@ -1189,8 +1189,31 @@ dialog.app-sheet::backdrop {
   text-align: center;
 }
 
+/* the amount, its one line and its quick keys, held together as the drawing's entry */
+.app-tradesheet__entry {
+  display: grid;
+  gap: var(--app-sp-2);
+}
+.app-tradesheet__entry .app-chips--quick {
+  flex-wrap: wrap;
+}
+/* the limit's words open the quote desk and the questions: words first, so they keep the line's own look */
+.app-tradesheet__limit {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+.app-tradesheet__limit:hover {
+  color: var(--app-text-1);
+  text-decoration: underline;
+}
+
 /* a picker's search, at the top of its sheet: its name said, not shown */
-.app-tradesheet__search .app-field__k {
+.app-tradesheet__search .app-field__k,
+.app-tradesheet__named .app-field__k {
   position: absolute;
   inline-size: var(--app-hairline);
   block-size: var(--app-hairline);

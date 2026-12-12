@@ -43,7 +43,7 @@ import { OTC_DESK_ID, OtcConvert } from './OtcConvert';
 import { RecentConversions } from './RecentConversions';
 import { RouteCard } from './RouteCard';
 import { useConvertPairs } from './use-pairs';
-import { VenueConvertRoom, type VenueConvertParts } from './VenueConvert';
+import { VenueTradeRoom } from '../venue-trade/VenueTrade';
 
 const ACTIVITY_HREF = '/money/activity?tab=all';
 
@@ -156,7 +156,7 @@ export default function TradeConvertScreen({ search }: ScreenProps) {
 
   const pairText = shown && venue.mode === 'off' ? t('{from} to {to}', { from: shown.from, to: shown.to }) : '';
 
-  const page = ({ form, side }: VenueConvertParts) => (
+  const page = ({ form, side }: { form: React.ReactNode; side: React.ReactNode }) => (
     <div data-testid="if-convert">
       <AppScope>
         <TradePageHead
@@ -201,7 +201,14 @@ export default function TradeConvertScreen({ search }: ScreenProps) {
     </div>
   );
 
-  if (venue.mode === 'on') return <VenueConvertRoom mode={venue} asked={{ from: asked.from, to: asked.to }} layout={page} />;
+  if (venue.mode === 'on')
+    return (
+      <div data-testid="if-convert">
+        <AppScope>
+          <VenueTradeRoom mode={venue} tab="convert" asked={asked} />
+        </AppScope>
+      </div>
+    );
   return page({
     form: card,
     side: signedIn && venue.mode === 'off' ? <RecentConversions /> : null,

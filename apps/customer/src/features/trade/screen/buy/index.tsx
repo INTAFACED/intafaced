@@ -1,7 +1,9 @@
 import { useState } from 'react';
 import { BuyCard, ORDERS_HREF } from './BuyCard';
 import { buyCopy } from './copy';
-import { VenueBuyRoom } from './VenueBuy';
+import { VenueTradeRoom } from '../venue-trade/VenueTrade';
+import { VenueReconnecting } from '../../venue-loading';
+import { SheetState } from '../sheet-parts';
 import { YourOrders } from './YourOrders';
 import { EmailProofNotice } from '../../../account';
 import { AppScope } from '../../../../shared/app-system';
@@ -39,18 +41,16 @@ export default function TradeBuyScreen({ search }: ScreenProps) {
     return (
       <div data-testid="if-buy">
         <AppScope>
-          <VenueBuyRoom
-            mode={venue}
-            asked={asset}
-            side={side}
-            onSide={setSide}
-            head={
-              <>
-                <TradePageHead testId="buy-hero" title={t('Trade')} words={t('Trade page words')} crumbs={crumbs} action={history} />
-                <EmailProofNotice />
-              </>
-            }
-          />
+          <VenueTradeRoom mode={venue} tab={initialSide} asked={{ asset, from: null, to: null }} />
+        </AppScope>
+      </div>
+    );
+  if (venue.mode === 'checking')
+    return (
+      <div data-testid="if-buy">
+        <AppScope>
+          <SheetState kind="loading" rows={4} label={t('Trade')} />
+          <VenueReconnecting mode={venue} />
         </AppScope>
       </div>
     );
