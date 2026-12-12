@@ -375,6 +375,7 @@ function VenueSheet({
         <SheetFootEnd
           what={
             <What
+              words
               label={buying ? t('Add to buy', { asset: PAY }) : t('Nothing to sell', { coin: pair.base })}
               value={buying ? t('From your wallet') : t('Buy {coin} first', { coin: pair.base })}
             />
