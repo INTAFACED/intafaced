@@ -719,8 +719,8 @@ test(`${J} #5 opens My tier: the venue's tier, the volume and the stake it count
   const excluded = details.locator('[data-tier-page="own-book-off"]');
   await expect(excluded.getByRole('heading', { level: 2, name: 'Your tier is the venue’s', exact: true })).toBeVisible();
   await expect(excluded).toContainText('Our own volume tiers count trades on our own order book, which is off, so they count nothing.');
-  await excluded.scrollIntoViewIfNeeded();
-  // The step's picture: the venue's tier, what it counted, and the next threshold.
+  // The step's picture: the venue's tier, what it counted, and the next threshold, back on the page.
+  await closeSheet(page);
   await stepPicture();
 });
 

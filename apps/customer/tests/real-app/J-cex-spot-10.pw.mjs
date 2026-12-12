@@ -78,6 +78,7 @@ test(`${J} #7 opens VIP benefits: each tier's published benefits, the person's o
     const vip = table.locator('tr[data-benefits=test-vip-1]');
     await expect(vip.locator('td')).toHaveText(['Yes', 'No', 'not set', '20', 'up to 250000 USDT']);
     // The step's picture: the benefits listed, before the table is taken away again below.
+    await table.scrollIntoViewIfNeeded();
     await stepPicture();
   } finally {
     await publish(SCHEDULE, 'benefits table off');
@@ -219,6 +220,7 @@ test(`${J} #7 compliance approves with no trial published: the grant is refused 
     await expect(details.locator('[data-tier-page=programme] h2')).toHaveText('Your VIP benefits: Regular');
     await expect(details.locator('[data-tier-page=trial]')).toHaveCount(0);
     // The step's picture: the approval with no trial amount, and no trial on the person's tier.
+    await details.locator('[data-tier-page=programme]').scrollIntoViewIfNeeded();
     await stepPicture();
 
     // Once the owner publishes a trial, the grant goes through with its own approval: the tier is the trial's until it ends.
