@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { roleNames, roleVar, templateSlots, templates, typeRoles, type Role } from './contracts.js';
 import { formattedLitCss } from './format.js';
+import { looks } from '../theme/tokens.js';
 import { flat, flatTypeMap, limeA, lit, litLight, litType, pro } from './tokens.js';
 import { contrastRatio, deltaE2000, hue, toHex } from './colour.js';
 
@@ -83,6 +84,10 @@ describe('lit tokens: lit.ts and lit.css cannot drift', () => {
   it('the flat type roles point at text styles that exist today', () => {
     for (const f of Object.values(flatTypeMap))
       for (const p of ['text', 'leading', 'weight']) expect(themeTokens, `--if-${p}-${f}`).toContain(`--if-${p}-${f}:`);
+  });
+
+  it('lit is not also a theme look (one switch, one generator)', () => {
+    expect(Object.keys(looks)).not.toContain('lit');
   });
 
   it('colour roles hold one value type in every skin (image roles are named in contracts)', () => {
