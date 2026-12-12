@@ -47,7 +47,7 @@ export function usePersonRecord() {
     const orders = depth.t(one ? 'traderOrdersOne' : 'traderOrdersMany', { n: num.count(summary.orders) });
     if (summary.kind === 'unfinished') return depth.t('traderRecordOpen', { orders });
     const rate = num.share(String(summary.completionRate));
-    if (summary.releaseSecs === null) return board.t('recordNoTime', { orders, rate });
+    if (phone || summary.releaseSecs === null) return board.t('recordShort', { orders, rate });
     const { unit, major, minor } = splitDuration(summary.releaseSecs);
     const time =
       unit === 'seconds'
@@ -55,7 +55,7 @@ export function usePersonRecord() {
         : unit === 'minutes'
           ? depth.t('durMinutes', { m: major })
           : depth.t('durHours', { h: major, m: minor ?? 0 });
-    return board.t(phone ? 'recordPhone' : 'record', { orders, rate, time });
+    return board.t('record', { orders, rate, time });
   };
 }
 

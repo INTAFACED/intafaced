@@ -764,16 +764,6 @@
 .app-p2p-open > .app-lines {
   border-block-start: var(--app-hairline) solid var(--app-line);
 }
-/* a person's record stays on one line in a phone row, cut before the price beside it */
-.app-row__main:has(.app-p2p-oneline) {
-  grid-template-columns: minmax(0, 1fr);
-}
-.app-p2p-oneline {
-  display: block;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
 /* the order typed into an offer's sheet: the amount, the offer's lines, what more there is to read, one lime key */
 .app-p2p-take {
   display: grid;

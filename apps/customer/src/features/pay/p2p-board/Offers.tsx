@@ -430,7 +430,7 @@ function OfferRows({
               size="card"
               lead={row.mark}
               name={row.who}
-              sub={<span className="app-p2p-oneline">{row.record}</span>}
+              sub={row.record}
               value={row.price}
               note={
                 <span className="app-t2">
