@@ -36,6 +36,7 @@ const chosen = () => {
 };
 
 describe('the inbox page', () => {
+  // Catches: /notifications falling back to the old kit's record list; the journeys read its words and test ids, which both looks carry, not the app scope.
   it('is drawn in the app system: its page head, the four parts as links with Inbox current, and the inbox as one panel', () => {
     act(() => root.render(<NotificationsScreen path="/notifications" search="" params={{}} />));
     const scope = host.querySelector('[data-system="app"]');
