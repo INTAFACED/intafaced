@@ -41,7 +41,7 @@ import { carriedHeads } from './journey-carry.mjs';
 import { subscribesVia, builtMap, headWanted, loadMap, newerMap, readHead, runsBehind } from './journey-reach-map.mjs';
 import { REVIEW_JOB, VERDICT_STEPS, isJudgeDown, mergedNothingToSeal, requiredChecks, reviewRan } from './review-marker.mjs';
 import { DEFER_MARK, TOUCH_JOB, readMainWaiting, strandedWhy } from './main-first.mjs';
-import { httpMessage, titleFor } from './api-budget.mjs';
+import { httpMessage, runGh, titleFor } from './api-budget.mjs';
 import { redRunOf, spentWhy } from './journeys-revert.mjs';
 
 export const JOURNEYS_WORKFLOW = '.github/workflows/real-app-journeys.yml';
@@ -2502,7 +2502,7 @@ async function beforePushStep() {
   if (!touched.length) return;
   let pull = null;
   try {
-    pull = process.env.CI ? null : JSON.parse(sh('gh', 'pr', 'view', '--json', 'number,title,body,state,url'));
+    pull = process.env.CI ? null : JSON.parse(runGh(['pr', 'view', '--json', 'number,title,body,state,url'], { timeout: 20_000 }));
   } catch {}
   if (pull?.state !== 'OPEN') pull = null;
   const repo = /github\.com\/([^/]+\/[^/]+)\/pull\//.exec(pull?.url ?? '')?.[1];
