@@ -139,8 +139,8 @@ function VipApplyView({ load, send, onClose }: { load: Loadable<VipApplications>
         title={copy.t('vipTitle')}
         onClose={onClose}
         foot={
-          rules && !waiting ? (
-            <Key variant="lime" type="submit" form={FORM_ID} disabled={!file || busy} aria-busy={busy || undefined}>
+          rules && !waiting && file ? (
+            <Key variant="lime" type="submit" form={FORM_ID} aria-disabled={busy || undefined} aria-busy={busy || undefined}>
               {busy ? copy.t('vipSending') : copy.t('vipSend')}
             </Key>
           ) : undefined
