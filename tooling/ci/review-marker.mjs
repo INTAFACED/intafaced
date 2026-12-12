@@ -253,7 +253,7 @@ export function reviewJob(sha, verdict = 'success', { status = 'completed', test
 }
 
 async function api(path, token, { missingOk = false } = {}) {
-  const res = await githubFetch(`https://api.github.com${path}`, {
+  const res = await githubFetch(path, {
     headers: { authorization: `Bearer ${token}`, accept: 'application/vnd.github+json' },
   });
   if (missingOk && res.status === 404) return null;
@@ -269,7 +269,7 @@ async function api(path, token, { missingOk = false } = {}) {
 }
 
 async function graphql(query, variables, token) {
-  const res = await githubFetch('https://api.github.com/graphql', {
+  const res = await githubFetch('/graphql', {
     method: 'POST',
     headers: { authorization: `Bearer ${token}`, accept: 'application/vnd.github+json', 'content-type': 'application/json' },
     body: JSON.stringify({ query, variables }),

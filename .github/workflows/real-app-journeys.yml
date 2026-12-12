@@ -197,6 +197,7 @@ jobs:
       - name: What this run runs
         id: pick
         env:
+          API_BUDGET_WAIT_MIN: '' # Main's journeys first, below, defers the run until the reset
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           EVENT: ${{ github.event_name }}
           PR: ${{ github.event.pull_request.number }}
@@ -337,6 +338,7 @@ jobs:
       - name: One journeys run per head
         id: touch
         env:
+          API_BUDGET_WAIT_MIN: '' # an unreadable list of runs: the pick stands
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           EVENT: ${{ github.event_name }}
           MODE: ${{ steps.pick.outputs.mode }}

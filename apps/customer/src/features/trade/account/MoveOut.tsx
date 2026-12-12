@@ -279,7 +279,6 @@ export function MoveOut({
             <li data-leg="send">{t('legSend', { partner: partnerName, asset: ASSET })}</li>
           </ol>
           <StepUpConfirm
-            needsFactor
             key={stage.withdrawalKey}
             request={() => ({
               scope: 'trade.step_up.venue.withdraw',

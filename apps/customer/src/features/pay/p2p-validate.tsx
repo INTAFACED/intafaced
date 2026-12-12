@@ -26,7 +26,7 @@ export function ValidatePayment({ trade, pay, onChecked }: { trade: Trade; pay: 
   const [checking, setChecking] = useState(false);
   const [pending, setPending] = useState(false);
   const [failure, setFailure] = useState<Extract<ApiResult<unknown>, { ok: false }> | null>(null);
-  const [approval, setApproval] = useState<string | null | undefined>(undefined);
+  const [approval, setApproval] = useState<string | undefined>(undefined);
   const [order, setOrder] = useState({ id: trade.id, status: trade.status });
   if (order.id !== trade.id || order.status !== trade.status) {
     setOrder({ id: trade.id, status: trade.status });
@@ -71,7 +71,6 @@ export function ValidatePayment({ trade, pay, onChecked }: { trade: Trade; pay: 
             codeHint: release('stepUpCodeHint'),
             codeShort: release('stepUpCodeShort'),
             noFactor: release('stepUpNoFactor'),
-            sendWithout: release('stepUpSendWithout'),
           }}
           disabled={checking}
           onApproved={(id) => setApproval(id)}
@@ -88,7 +87,7 @@ export function ValidatePayment({ trade, pay, onChecked }: { trade: Trade; pay: 
           setChecking(true);
           setFailure(null);
           setPending(false);
-          const result = await pay.validatePayment(trade.id, approval ?? undefined);
+          const result = await pay.validatePayment(trade.id, approval);
           setChecking(false);
           setApproval(undefined);
           covered.reload();
