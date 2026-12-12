@@ -1,5 +1,5 @@
 import { parseAmount, formatAmount } from '../../../shared/money';
-import { exactUnits, type VenueWithdrawal } from '../../protocol';
+import { exactUnits, type ChainReceipt, type VenueWithdrawal } from '../../protocol';
 
 export function moveOutRefusal(asked: string | null, withdrawable: string | null): 'amount' | 'unreported' | 'above' | null {
   if (asked === null) return 'amount';
@@ -53,17 +53,14 @@ const TRANSFER_TOPIC = '0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a
 const topicAddress = (topic: unknown) =>
   typeof topic === 'string' && /^0x0{24}[0-9a-fA-F]{40}$/.test(topic) ? `0x${topic.slice(26).toLowerCase()}` : null;
 
-export function paidToWallet(receipt: unknown, token: string, owner: string): bigint | null {
-  if (typeof receipt !== 'object' || receipt === null) return null;
-  const r = receipt as { status?: unknown; logs?: unknown };
-  if (r.status !== '0x1' || !Array.isArray(r.logs)) return null;
+export function paidToWallet(receipt: ChainReceipt | null, token: string, owner: string): bigint | null {
+  if (receipt?.status !== 'success') return null;
   let paid = 0n;
-  for (const log of r.logs as { address?: unknown; topics?: unknown; data?: unknown }[]) {
-    if (typeof log?.address !== 'string' || log.address.toLowerCase() !== token.toLowerCase()) continue;
-    const topics = Array.isArray(log.topics) ? log.topics : [];
-    if (topics.length !== 3 || String(topics[0]).toLowerCase() !== TRANSFER_TOPIC) continue;
-    if (topicAddress(topics[2]) !== owner.toLowerCase()) continue;
-    if (typeof log.data !== 'string' || !/^0x[0-9a-fA-F]{1,64}$/.test(log.data)) continue;
+  for (const log of receipt.logs) {
+    if (log.address.toLowerCase() !== token.toLowerCase()) continue;
+    if (log.topics.length !== 3 || String(log.topics[0]).toLowerCase() !== TRANSFER_TOPIC) continue;
+    if (topicAddress(log.topics[2]) !== owner.toLowerCase()) continue;
+    if (!/^0x[0-9a-fA-F]{1,64}$/.test(log.data)) continue;
     paid += BigInt(log.data);
   }
   return paid > 0n ? paid : null;

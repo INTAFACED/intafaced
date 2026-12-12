@@ -11,6 +11,7 @@ import { venueAccountSummarySchema, type VenueAccountSummary } from '@intafaced/
 import { venueWithdrawalSchema, type VenueWithdrawal } from '@intafaced/contracts/protocol-venue-account';
 import type { VenueIntent } from '../venue-api';
 import type { ActionResult } from '../venue/VenueKit';
+import { parseReceipt } from '../../protocol';
 
 const OWNER = '0x1111111111111111111111111111111111111111';
 const ACCOUNT: UserVenueAccount = { venueId: 'hyperliquid-testnet', owner: OWNER, subAccount: null };
@@ -143,8 +144,7 @@ vi.mock('../../protocol', async (original) => {
         const balance = balances[Math.min(balanceReads++, balances.length - 1)];
         return balance === undefined ? null : `0x${balance.toString(16)}`;
       },
-      read: async (method: string, params: unknown[]) =>
-        method === 'eth_getTransactionReceipt' ? (receipts[String(params[0])] ?? null) : null,
+      receipt: async (hash: string) => parseReceipt(receipts[hash] ?? null),
       sign: async (request: { to: string; data: string }) => {
         sends.push({ to: request.to, data: request.data });
         return { status: 'sent', hash: sentHash(sends.length - 1) };

@@ -3,10 +3,10 @@ import { API_DEPRECATIONS, API_VERSIONS, LATEST_API_VERSION } from '@intafaced/c
 import { IDENTITY_API_VERSION_GET, IDENTITY_API_VERSION_SET } from '@intafaced/contracts/identity-api-version-procedures';
 import type { ApiResult } from '../../shared/api';
 import { useResource } from '../../shared/resource';
-import { Button, Select } from '@intafaced/ui/lit';
+import { ChooseField, Key, Panel, PFoot, PLine, Skel } from '@intafaced/ui/app';
 import { useSession } from '../session';
 import { apiVersionCopy as copy } from './api-version-copy';
-import { Failure, Loading } from './kit-parts';
+import { Failure } from './kit-parts';
 
 type Refused = 'refused.version.unknown' | 'refused.identity.api_version_session_only';
 const NAMED: Readonly<Record<string, Refused>> = {
@@ -30,7 +30,7 @@ export function ApiVersionPanel() {
 
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (sending.current) return;
+    if (sending.current || resource.status !== 'ready') return;
     sending.current = true;
     setBusy(true);
     setOutcome(null);
@@ -49,14 +49,14 @@ export function ApiVersionPanel() {
     }
   }
 
+  const versions = [...API_VERSIONS].reverse();
   return (
-    <section data-testid="api-version" aria-labelledby="api-version-title">
-      <h2 id="api-version-title">{t('title')}</h2>
-      <p className="lt-hint">{t('intro')}</p>
-      {resource.status === 'loading' && <Loading label={t('loading')} />}
+    <Panel title={t('title')} headingId="api-version-title" testId="api-version">
+      <PLine top>{t('intro')}</PLine>
+      {resource.status === 'loading' && <Skel rows={1} label={t('loading')} />}
       {resource.status === 'failed' && <Failure result={resource.failure} retry={reload} />}
       {resource.status === 'ready' && (
-        <p data-testid="api-version__default">
+        <p className="app-pline" data-testid="api-version__default">
           <strong>{t('defaultLabel')}</strong>:{' '}
           {resource.data.version === null ? (
             t('notSet')
@@ -64,55 +64,67 @@ export function ApiVersionPanel() {
             <>
               <code>{resource.data.version}</code>
               {resource.data.setAt ? (
-                <span className="lt-hint"> · {t('setAt', { when: `${resource.data.setAt.slice(0, 16).replace('T', ' ')} UTC` })}</span>
+                <span className="app-t2"> · {t('setAt', { when: `${resource.data.setAt.slice(0, 16).replace('T', ' ')} UTC` })}</span>
               ) : null}
             </>
           )}
         </p>
       )}
-      <h3>{t('versionsTitle')}</h3>
-      <ul data-testid="api-version__versions">
-        {[...API_VERSIONS].reverse().map((version) => (
+      <h3 className="app-subhead app-label app-t2">{t('versionsTitle')}</h3>
+      <ul className="app-cando" data-testid="api-version__versions">
+        {versions.map((version) => (
           <li key={version}>
             <code>{version}</code>
             {version === LATEST_API_VERSION ? ` · ${t('newest')}` : ''}
           </li>
         ))}
       </ul>
-      <form className="lt-toolbar" onSubmit={(event) => void save(event)}>
-        <Select label={t('choose')} value={choice} onChange={setChoice} disabled={busy} options={[...API_VERSIONS].reverse()} />{' '}
-        <Button tone="primary" type="submit" disabled={busy || resource.status !== 'ready'}>
-          {busy ? t('saving') : t('save')}
-        </Button>
+      <form onSubmit={(event) => void save(event)}>
+        <div className="app-optrow">
+          <ChooseField
+            label={t('choose')}
+            value={choice}
+            onChange={setChoice}
+            disabled={busy}
+            options={versions.map((version) => ({ value: version, label: version }))}
+          />
+        </div>
+        <PFoot>
+          <Key variant="grey" type="submit" aria-disabled={busy || resource.status !== 'ready' || undefined}>
+            {busy ? t('saving') : t('save')}
+          </Key>
+        </PFoot>
       </form>
       {outcome?.kind === 'saved' || outcome?.kind === 'unchanged' ? (
-        <p role="status" data-testid="api-version__outcome">
+        <p className="app-pline" role="status" data-testid="api-version__outcome">
           {t(outcome.kind, { version: outcome.version })}
         </p>
       ) : null}
       {outcome?.kind === 'refused' ? (
-        <p role="alert" data-testid="api-version__outcome">
+        <p className="app-pline" role="alert" data-testid="api-version__outcome">
           {t(outcome.key)}
         </p>
       ) : null}
       {outcome?.kind === 'failed' ? <Failure result={outcome.failure} /> : null}
-      <h3>{t('deprecationsTitle')}</h3>
+      <h3 className="app-subhead app-label app-t2">{t('deprecationsTitle')}</h3>
       {API_DEPRECATIONS.length === 0 ? (
-        <p>{t('deprecationsNone')}</p>
+        <PLine>{t('deprecationsNone')}</PLine>
       ) : (
-        <ul data-testid="api-version__deprecations">
+        <ul className="app-cando" data-testid="api-version__deprecations">
           {API_DEPRECATIONS.map((d) => (
             <li key={d.id}>
-              <code>
-                {d.method} {d.path} {d.field}
-              </code>{' '}
-              · {t('colReplacement')}: <code>{d.replacement}</code> · {t('colSince')} {d.deprecatedIn} · {t('colRemoval')}:{' '}
-              {d.sunset ?? t('removalNotSet')}
+              <span>
+                <code>
+                  {d.method} {d.path} {d.field}
+                </code>{' '}
+                · {t('colReplacement')}: <code>{d.replacement}</code> · {t('colSince')} {d.deprecatedIn} · {t('colRemoval')}:{' '}
+                {d.sunset ?? t('removalNotSet')}
+              </span>
             </li>
           ))}
         </ul>
       )}
-      <p className="lt-hint">{t('deprecationsNote')}</p>
-    </section>
+      <PLine ruled>{t('deprecationsNote')}</PLine>
+    </Panel>
   );
 }
