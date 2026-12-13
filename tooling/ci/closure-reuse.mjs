@@ -2,7 +2,7 @@
 import { execFileSync } from 'node:child_process';
 import { appendFileSync, readFileSync, realpathSync } from 'node:fs';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { AHEAD_JOB_FILES, classify, isGateOnlyTooling, isRustFile, narrowed, readEdges } from './ci-affected.mjs';
+import { AHEAD_JOB_FILES, classify, isGateOnlyTooling, isLintAllowlistJson, isRustFile, narrowed, readEdges } from './ci-affected.mjs';
 import { AUTO_REVERT_BRANCH } from './exact-revert.mjs';
 import { githubFetch, githubToken } from './github-fetch.mjs';
 import { mainRuns, pickBase } from './main-base.mjs';
@@ -111,8 +111,14 @@ export function nonVitestToolingSet(files, { edges, readers, tree } = {}) {
   if (gateOnly.length) {
     const gateEdges = edges ?? readEdges([], { tree });
     const allReads = Object.values(gateEdges).flat();
+    const allowlists = gateOnly.filter(isLintAllowlistJson);
+    const allowReaders = allowlists.length ? new Set(Object.values(readers ?? readersOf(allowlists, tree)).flat()) : new Set();
     for (const f of gateOnly) {
-      if (!allReads.some((d) => matchesPrefix(f, d))) out.add(f);
+      if (isLintAllowlistJson(f)) {
+        if (!allowReaders.has(f)) out.add(f);
+      } else if (!allReads.some((d) => matchesPrefix(f, d))) {
+        out.add(f);
+      }
     }
   }
   const narrow = narrowed(list, { tree });

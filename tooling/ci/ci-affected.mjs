@@ -46,7 +46,10 @@ const PRODUCT_DIRS = /^(apps|services|packages)\//;
 
 export const GATE_ONLY_TOOLING = ['tooling/lint/', 'tooling/ci/ceilings.json', 'tooling/ci/proven-steps.json'];
 const BASELINE = /^tooling\/ci\/[^/]*baseline[^/]*\.json$/;
+const LINT_ALLOWLIST = /^tooling\/lint\/oxlint-plugin-garden\/legacy-[^/]+-allowlist\.json$/;
+export const isLintAllowlistJson = (file) => LINT_ALLOWLIST.test(posix(file));
 export const isGateOnlyTooling = (file) => BASELINE.test(posix(file)) || GATE_ONLY_TOOLING.some((d) => matchesPrefix(file, d));
+const matchesGateRead = (file, dir) => (isLintAllowlistJson(file) && posix(dir) === 'tooling/lint/' ? false : matchesPrefix(file, dir));
 function gateOnlyReads(root = fileURLToPath(new URL('../..', import.meta.url))) {
   const baselines = readdirSync(`${root}/tooling/ci`)
     .filter((n) => BASELINE.test(`tooling/ci/${n}`))
@@ -187,7 +190,7 @@ export function classify(files, { forceFull = false, crates = rustCrates(), edge
   for (const file of list) {
     if (isGateOnlyTooling(file)) {
       edges ??= readEdges([], { tree });
-      if (Object.values(edges).some((reads) => reads.some((d) => matchesPrefix(file, d)))) affected = true;
+      if (Object.values(edges).some((reads) => reads.some((d) => matchesGateRead(file, d)))) affected = true;
       continue;
     }
     if (narrow.has(file)) {
@@ -210,7 +213,7 @@ export function affectedFilters(files, edges = readEdges(), base = 'origin/main'
   const list = (files || []).map(posix).filter(Boolean);
   const filters = [`...[${base}]`];
   for (const [reader, reads] of Object.entries(edges)) {
-    if (reads.some((dir) => list.some((f) => matchesPrefix(f, dir)))) filters.push(`./${reader}`);
+    if (reads.some((dir) => list.some((f) => matchesGateRead(f, dir)))) filters.push(`./${reader}`);
   }
   return filters;
 }
