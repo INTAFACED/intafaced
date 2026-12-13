@@ -52,13 +52,19 @@
       "outputs": []
     },
     "@intafaced/admin#test": {
-      "dependsOn": ["^build", "@intafaced/exchange-contract#build", "@intafaced/ledger-client#build", "@intafaced/venue-contracts#build"],
+      "dependsOn": [
+        "^build",
+        "@intafaced/exchange-contract#build",
+        "@intafaced/ledger-client#build",
+        "@intafaced/telemetry#build",
+        "@intafaced/venue-contracts#build"
+      ],
       "outputs": ["coverage/**"],
       "cache": false,
       "env": ["INTAFACED_RUN_ID", "INTAFACED_INFRA_JOURNAL", "REQUIRE_PAY_EVM"]
     },
     "@intafaced/customer#test": {
-      "dependsOn": ["^build", "@intafaced/db#build"],
+      "dependsOn": ["^build", "@intafaced/db#build", "@intafaced/telemetry#build"],
       "outputs": ["coverage/**"],
       "cache": false,
       "env": ["INTAFACED_RUN_ID", "INTAFACED_INFRA_JOURNAL", "REQUIRE_PAY_EVM"],
