@@ -50,4 +50,3 @@ export const linkRowSchema = linkSchema.extend({
 export type LinkRow = z.infer<typeof linkRowSchema>;
 
 export type CheckoutSettings = z.infer<typeof checkoutSettingsSchema>;
-export { invoiceSchema };
