@@ -66,7 +66,7 @@
 }
 .notification-target-ack input {
   flex-shrink: 0;
-  margin-block-start: 0.1875rem;
+  margin-block-start: 0.1640625rem;
 }
 .notification-targets-note {
   padding: var(--if-space-4);

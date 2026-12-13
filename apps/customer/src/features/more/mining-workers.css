@@ -15,7 +15,7 @@
 .mining-mode-choice input[type='radio'] {
   appearance: auto;
   flex: none;
-  width: 0.875rem;
-  height: 0.875rem;
+  width: 0.765625rem;
+  height: 0.765625rem;
   margin: 0;
 }

@@ -48,7 +48,7 @@
   display: flex;
   flex-direction: column;
   gap: var(--if-space-5);
-  min-inline-size: 10rem;
+  min-inline-size: 8.75rem;
   padding: var(--if-space-5);
   background: var(--lit-solid-bg);
   border: 1px solid var(--lit-line-strong);
@@ -80,7 +80,7 @@
   color: var(--lit-text-2);
   max-width: 510px;
   font-size: 18px;
-  line-height: 1.5714rem;
+  line-height: 1.375rem;
   margin-bottom: var(--if-space-8);
 }
 .hero-note {
@@ -204,7 +204,7 @@
 .auth-story > p:last-of-type {
   color: var(--lit-text-2);
   font-size: 18px;
-  line-height: 1.5714rem;
+  line-height: 1.375rem;
 }
 .auth-story-line {
   width: 80px;
@@ -258,7 +258,7 @@
 }
 .public-prose p {
   color: var(--lit-text-2);
-  font-size: 1rem;
+  font-size: 0.875rem;
   line-height: 26px;
 }
 @media (max-width: 800px) {
@@ -269,7 +269,7 @@
   }
   .public-header {
     block-size: auto;
-    min-block-size: 4rem;
+    min-block-size: 3.5rem;
     flex-wrap: wrap;
     row-gap: var(--if-space-2-5);
     padding-block: var(--if-space-2-5);
@@ -284,7 +284,7 @@
     padding: var(--if-space-12) var(--if-space-5) var(--if-space-7);
   }
   .hero-description {
-    font-size: 1rem;
+    font-size: 0.875rem;
     line-height: 26px;
   }
   .hero-doors {

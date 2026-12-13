@@ -28,17 +28,17 @@ test('desk at 390x844 with 200% text: no line of the estimate drawn over another
   page,
 }) => {
   await openDesk(page, 390, 844);
-  expect(await page.evaluate(() => getComputedStyle(document.documentElement).fontSize)).toBe('14px');
+  expect(await page.evaluate(() => getComputedStyle(document.documentElement).fontSize)).toBe('16px');
   await page.getByTestId('perps-chart-long').click();
   const ticket = page.getByTestId('perps-ticket');
   await expect(ticket).toBeInViewport();
   const atNormal = await keyHeights(ticket);
 
-  expect(await setRoot(page, 28)).toBe('28px');
+  expect(await setRoot(page, 32)).toBe('32px');
   const atDouble = await keyHeights(ticket);
   for (const name of Object.keys(atNormal)) {
     expect
-      .soft(atDouble[name], `${name}: ${atDouble[name]}px at 28px root, ${atNormal[name]}px at 14px root`)
+      .soft(atDouble[name], `${name}: ${atDouble[name]}px at 32px root, ${atNormal[name]}px at 16px root`)
       .toBeGreaterThanOrEqual(atNormal[name] * 1.5);
   }
 

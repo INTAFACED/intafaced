@@ -31,7 +31,7 @@
   line-height: 1.25;
 }
 .academy-learning-stack .more-body {
-  font-size: 1rem;
+  font-size: 0.875rem;
   line-height: 26px;
 }
 .academy-learning-stack .more-body p:empty {
@@ -51,7 +51,7 @@
   align-items: center;
 }
 .academy-learning-lessons li[aria-current='step'] {
-  border-inline-start: 0.1429rem solid var(--lit-text-1);
+  border-inline-start: 0.125rem solid var(--lit-text-1);
   padding-left: var(--if-space-3);
 }
 .academy-learning-link {
@@ -60,7 +60,7 @@
   align-items: center;
   padding: var(--if-space-2-5) var(--if-space-3-5);
   border: 1px solid var(--lit-line-strong);
-  border-radius: 0.5714rem;
+  border-radius: 0.5rem;
   font-weight: 600;
   text-decoration: none;
   color: var(--lit-text-1);
@@ -88,7 +88,7 @@
   background: var(--lit-solid-bg-raised);
 }
 .academy-learning-receipt {
-  border-inline-start: 0.1429rem solid var(--lit-text-1);
+  border-inline-start: 0.125rem solid var(--lit-text-1);
 }
 .academy-learning-ref {
   overflow-wrap: anywhere;
@@ -142,8 +142,8 @@
 }
 
 .academy-learning-stack .more-body h3 {
-  font-size: 1.2143rem;
-  line-height: 1.5714rem;
+  font-size: 1.0625rem;
+  line-height: 1.375rem;
 }
 .academy-learning-stack .more-body ol,
 .academy-learning-stack .more-body ul {
@@ -159,8 +159,8 @@
   border-block-start: 1px solid var(--lit-line-strong);
 }
 .academy-learning-lessons strong {
-  font-size: 1rem;
-  line-height: 1.4286rem;
+  font-size: 0.875rem;
+  line-height: 1.25rem;
   font-weight: 400;
 }
 .academy-learning-lessons li[aria-current='step'] strong {
@@ -170,8 +170,8 @@
   display: block;
   margin-top: var(--if-space-2);
   color: var(--lit-text-2);
-  font-size: 0.9286rem;
-  line-height: 1.4286rem;
+  font-size: 0.8125rem;
+  line-height: 1.25rem;
 }
 .academy-learning-lessons small code {
   display: block;

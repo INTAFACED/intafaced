@@ -211,7 +211,7 @@ const litBase: RoleMap = {
   'radius-tile': '18px',
   'radius-key': '18px',
   'radius-control': '14px',
-  'radius-mark': '0.142857143rem',
+  'radius-mark': '0.125rem',
   'radius-chip': '4px',
   ease: 'cubic-bezier(0.2, 0.8, 0.2, 1)',
   'ease-spring': 'cubic-bezier(0.34, 1.4, 0.64, 1)',
@@ -226,7 +226,7 @@ const litBase: RoleMap = {
   'control-h': '48px',
   'legal-band-min-h': '44px',
   'topbar-h': '56px',
-  'dock-h': '5.5rem',
+  'dock-h': '4.8125rem',
 };
 
 const litBaseLight: Partial<RoleMap> = {
@@ -508,11 +508,11 @@ const litBaseType: Record<TypeRole, { size: string; line: string; weight: string
   body: { size: '15px', line: '22px', weight: '400', tracking: '0' },
   label: { size: '13px', line: '18px', weight: '500', tracking: '0' },
   micro: { size: '11px', line: '14px', weight: '500', tracking: '0.08em' },
-  pane: { size: '1.5rem', line: '1.928571429rem', weight: '400', tracking: '-0.007142857rem' },
-  caption: { size: '0.75rem', line: '1rem', weight: '600', tracking: '0.035714286rem' },
-  readout: { size: '0.821428571rem', line: '1.5rem', weight: '400', tracking: '0' },
-  notice: { size: '1.071428571rem', line: '1.428571429rem', weight: '400', tracking: '0' },
-  menu: { size: '1rem', line: '1.428571429rem', weight: '400', tracking: '0' },
+  pane: { size: '1.3125rem', line: '1.6875rem', weight: '400', tracking: '-0.00625rem' },
+  caption: { size: '0.65625rem', line: '0.875rem', weight: '600', tracking: '0.03125rem' },
+  readout: { size: '0.71875rem', line: '1.3125rem', weight: '400', tracking: '0' },
+  notice: { size: '0.9375rem', line: '1.25rem', weight: '400', tracking: '0' },
+  menu: { size: '0.875rem', line: '1.25rem', weight: '400', tracking: '0' },
 };
 
 export const lit: RoleMap = { ...litBase, ...voltDark };

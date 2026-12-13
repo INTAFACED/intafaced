@@ -16,9 +16,9 @@
   --lit-radius-tile: var(--lit-radius-control);
   --lit-gap-item: var(--if-space-2-5);
   --lit-pad-panel: var(--if-space-5);
-  --lit-type-title-size: 1.2143rem;
-  --lit-type-heading-size: 0.9286rem;
-  --lit-type-body-size: 0.8571rem;
+  --lit-type-title-size: 1.0625rem;
+  --lit-type-heading-size: 0.8125rem;
+  --lit-type-body-size: 0.75rem;
   gap: var(--if-space-2);
 }
 .lt-page-grid[data-stage][data-template] .lt-auth-panel,
@@ -35,7 +35,7 @@
 }
 .lt-page-grid[data-stage][data-template] .lt-display {
   font-weight: var(--lit-type-hero-weight);
-  font-size: clamp(1.75rem, 2.2cqi, 2.5rem);
+  font-size: clamp(1.53125rem, 2.2cqi, 2.1875rem);
 }
 .lt-page-grid[data-stage][data-template] .lt-auth-stage .lt-tile-row[data-min] {
   grid-template-columns: minmax(0, 1fr);
@@ -56,16 +56,16 @@
 }
 
 /* On a phone the ways to continue stack, so each keeps its words on one line. */
-@container lt-page (max-width: 40rem) {
+@container lt-page (max-width: 35rem) {
   .lt-page-grid[data-stage][data-template] .lt-auth-panel .lt-tile-row[data-min='narrow'] {
     grid-template-columns: minmax(0, 1fr);
   }
 }
 
 /* ---- the rail ---- */
-@container lt-page (min-width: 64rem) {
+@container lt-page (min-width: 56rem) {
   .lt-page-grid[data-stage][data-template] {
-    grid-template-columns: minmax(20rem, 26rem) minmax(0, 46rem);
+    grid-template-columns: minmax(17.5rem, 22.75rem) minmax(0, 40.25rem);
     justify-content: center;
     align-items: stretch;
   }

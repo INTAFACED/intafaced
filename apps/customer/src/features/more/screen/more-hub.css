@@ -30,8 +30,8 @@
 .lt-region .more-hub section.more-panel {
   break-inside: avoid;
   margin: 0;
-  padding-block: 1.125rem 0.375rem;
-  padding-inline: 1.375rem;
+  padding-block: 0.984375rem 0.328125rem;
+  padding-inline: 1.203125rem;
   /* The desk's tiles have no edge of their own (issue 14306): the fill and the page between them part them. */
   border: 1px solid transparent;
   border-radius: var(--lit-radius-tile);
@@ -41,7 +41,7 @@
   margin-block-end: var(--lit-gap-item);
 }
 .lt-region .more-hub section.more-index {
-  padding-block-end: 1.125rem;
+  padding-block-end: 0.984375rem;
 }
 
 .more-panel-head {
@@ -49,15 +49,15 @@
   flex-wrap: wrap;
   align-items: baseline;
   justify-content: space-between;
-  gap: 0.25rem 1rem;
-  margin-block-end: 0.75rem;
+  gap: 0.21875rem 0.875rem;
+  margin-block-end: 0.65625rem;
 }
 .more-panel-head .more-panel-title {
   margin: 0;
 }
 
 .lt-region .more-hub .more-panel-title {
-  margin-block: 0 0.5rem;
+  margin-block: 0 0.4375rem;
   font-size: var(--lit-type-body-size);
   line-height: var(--lit-type-body-line);
   font-weight: var(--lit-type-heading-weight);
@@ -75,15 +75,15 @@
 .more-tile.lt-row-link {
   display: flex;
   align-items: center;
-  gap: 0.75rem;
+  gap: 0.65625rem;
   inline-size: 100%;
-  min-block-size: 2.875rem;
-  padding-block: 0.5rem;
+  min-block-size: 2.515625rem;
+  padding-block: 0.4375rem;
   color: var(--lit-text-1);
 }
 
 .more-tile .lt-lines {
-  gap: 0.125rem;
+  gap: 0.109375rem;
   font-size: var(--lit-type-label-size);
   line-height: var(--lit-type-label-line);
 }
@@ -104,8 +104,8 @@
   flex: none;
   align-items: center;
   justify-content: center;
-  inline-size: 2rem;
-  block-size: 2rem;
+  inline-size: 1.75rem;
+  block-size: 1.75rem;
   border-radius: var(--lit-radius-control);
   background: var(--lit-solid-bg-raised);
   color: var(--lit-text-2);
@@ -114,20 +114,20 @@
 /* Every page by area: the areas flow in columns as many as the panel holds, each kept whole, a small label over its
    links. */
 .more-index-groups {
-  columns: 11rem;
-  column-gap: 1.5rem;
+  columns: 9.625rem;
+  column-gap: 1.3125rem;
 }
 
 .lt-region .more-hub section.more-index-group {
   break-inside: avoid;
   margin: 0;
-  margin-block-end: 1.25rem;
+  margin-block-end: 1.09375rem;
   padding: 0;
   border: 0;
 }
 
 .more-index-group h3 {
-  margin-block: 0 0.375rem;
+  margin-block: 0 0.328125rem;
   font-size: var(--lit-type-micro-size);
   line-height: var(--lit-type-micro-line);
   font-weight: var(--lit-type-heading-weight);
@@ -145,7 +145,7 @@
 .more-index-links a.lt-link {
   display: inline-flex;
   align-items: center;
-  min-block-size: max(1.5rem, 24px); /* look-drift-allow: WCAG 2.5.8 sets the minimum target in CSS pixels */
+  min-block-size: max(1.3125rem, 24px); /* look-drift-allow: WCAG 2.5.8 sets the minimum target in CSS pixels */
   font-size: var(--lit-type-label-size);
   color: var(--lit-text-1);
   text-decoration: none;
@@ -156,10 +156,10 @@
 
 @media (max-width: 40rem) {
   .lt-region .more-hub section.more-panel {
-    padding-inline: 1rem;
+    padding-inline: 0.875rem;
   }
   .more-index-groups {
     columns: 2;
-    column-gap: 1rem;
+    column-gap: 0.875rem;
   }
 }

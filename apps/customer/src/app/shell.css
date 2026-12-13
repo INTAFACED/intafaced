@@ -298,9 +298,9 @@
   /* The kit's top-bar height, a whole pixel: a fractional bar puts every page below it off the pixel grid, and the
      chart's drawings then land a pixel away from the pointer (J-charts-desk-05 #1). It also holds at 200% text. */
   block-size: var(--lit-topbar-h);
-  gap: 1.7143rem;
+  gap: 1.5rem;
   padding-block: 0;
-  padding-inline: clamp(1rem, 2vw, 2.5rem);
+  padding-inline: clamp(0.875rem, 2vw, 2.1875rem);
   background: var(--lit-page);
   border-block-end: 1px solid transparent;
   box-shadow: none;
@@ -317,14 +317,14 @@
 @media (min-width: 50.0625rem) {
   :root .public-header > nav {
     display: flex;
-    gap: 0.2857rem;
+    gap: 0.25rem;
   }
 }
 @media (max-width: 50rem) {
   /* A phone's public bar wraps when its words grow (public.css); it grows with them, so a wrapped "Open your account"
      never lies over the room's own first link (look gate, /findPwd at 130% copy). Unwrapped it stays the kit's height. */
   :root .public-header {
-    gap: 0.5714rem;
+    gap: 0.5rem;
     block-size: auto;
     min-block-size: var(--lit-topbar-h);
   }
@@ -332,8 +332,8 @@
 :root .public-header > nav a {
   display: inline-flex;
   align-items: center;
-  block-size: 2.5714rem;
-  padding-inline: 0.8571rem;
+  block-size: 2.25rem;
+  padding-inline: 0.75rem;
   border-radius: var(--if-space-2);
   color: var(--lit-text-2);
   font-size: var(--lit-type-body-size);
@@ -346,10 +346,10 @@
 :root .public-signup {
   display: inline-flex;
   align-items: center;
-  gap: 0.4286rem;
-  block-size: 2.2857rem;
+  gap: 0.375rem;
+  block-size: 2rem;
   padding-block: 0;
-  padding-inline: 0.8571rem;
+  padding-inline: 0.75rem;
   border-radius: var(--if-space-2);
   font-size: var(--lit-type-label-size);
   font-weight: 600;
@@ -380,16 +380,16 @@
   }
 }
 :root .tb-nav > ul {
-  gap: 0.2857rem;
+  gap: 0.25rem;
 }
 :root .tb-tab {
   align-self: center;
   /* The desk's layout tab (redesign/shell.css .tab-pill): 32px tall, 8px corners, its words a shade over text 2. */
-  block-size: 2.2857rem;
-  border-radius: 0.5714rem;
-  padding-inline: 0.8571rem;
+  block-size: 2rem;
+  border-radius: 0.5rem;
+  padding-inline: 0.75rem;
   color: color-mix(in srgb, var(--lit-text-1) 12%, var(--lit-text-2));
-  font-size: 0.9286rem;
+  font-size: 0.8125rem;
   font-weight: 400;
   transition:
     background-color var(--lit-t-quick) var(--lit-ease),
@@ -405,22 +405,22 @@
   font-weight: 700;
 }
 :root .tb-right {
-  gap: 1.7143rem;
+  gap: 1.5rem;
   /* In a narrow window the search field gives up its width, so the bell and the account menu stay in view. */
   min-inline-size: 0;
 }
 @media (max-width: 47.9375rem) {
   /* Phone: the brand keeps its name, and the controls close up. */
   :root .tb-right {
-    gap: min(0.7143rem, 2.6vw);
+    gap: min(0.625rem, 2.6vw);
   }
 }
 :root .tb-login,
 :root .tb-signup {
   display: inline-flex;
   align-items: center;
-  block-size: 2.2857rem;
-  padding-inline: min(0.8571rem, 3.1vw);
+  block-size: 2rem;
+  padding-inline: min(0.75rem, 3.1vw);
   border: 0;
   border-radius: var(--if-space-2);
   font-size: var(--lit-type-label-size);
@@ -436,22 +436,22 @@
 }
 /* The Exchange switch: a sunken track with a hairline, the chosen side raised with a lip. */
 :root .tb .web3-switch {
-  block-size: 2.2857rem;
+  block-size: 2rem;
   align-items: stretch;
-  padding: 0.1429rem;
+  padding: 0.125rem;
   border: 0;
   border-radius: var(--if-space-2);
   background: var(--lit-solid-bg-sunken);
   box-shadow: inset 0 0 0 1px var(--lit-line);
-  font-size: 0.9286rem;
+  font-size: 0.8125rem;
   font-weight: 600;
 }
 :root .tb .web3-switch a {
   display: inline-flex;
   align-items: center;
   padding-block: 0;
-  padding-inline: 0.7143rem;
-  border-radius: calc(var(--if-space-2) - 0.1429rem);
+  padding-inline: 0.625rem;
+  border-radius: calc(var(--if-space-2) - 0.125rem);
   color: var(--lit-text-2);
 }
 /* One option on show (the beta hides Web3): a plain raised pill, not a track around a single key. */
@@ -472,17 +472,17 @@
 /* Something unread: the drawing's 7px dot at the bell's shoulder, ringed in the bar's own colour. It carries no figure: the
    count is in the key's name and in the panel it opens. Placed from the key's middle, so it keeps to the bell at any key size. */
 :root :is(.tb, .app-topbar-l, .app-topbar-p) .tb-badge {
-  inset-block-start: calc(50% - 0.7857rem);
-  inset-inline-end: calc(50% - 0.7143rem);
-  inline-size: 0.5rem;
-  block-size: 0.5rem;
-  box-shadow: 0 0 0 0.1429rem var(--lit-page);
+  inset-block-start: calc(50% - 0.6875rem);
+  inset-inline-end: calc(50% - 0.625rem);
+  inline-size: 0.4375rem;
+  block-size: 0.4375rem;
+  box-shadow: 0 0 0 0.125rem var(--lit-page);
 }
 /* The bar's icon keys at the desk's measure and in its icon tone (redesign/shell.css .topbar-icon). */
 :root .tb .tb-icon-button {
-  inline-size: 2.4286rem;
-  block-size: 2.4286rem;
-  border-radius: 0.4286rem;
+  inline-size: 2.125rem;
+  block-size: 2.125rem;
+  border-radius: 0.375rem;
   color: color-mix(in srgb, var(--lit-text-1) 56%, var(--lit-text-2));
 }
 :root .tb .tb-icon-button:hover,
@@ -492,8 +492,8 @@
 }
 /* The account: a plain icon, as the bar's other icons (the merchant portal's bar; the desk draws its own in frame.css). */
 :root .tb-account > .tb-icon-button {
-  inline-size: 2.4286rem;
-  block-size: 2.4286rem;
+  inline-size: 2.125rem;
+  block-size: 2.125rem;
   background: none;
   color: var(--lit-text-1);
 }
@@ -505,8 +505,8 @@
 /* In the app's bar the account is the desk's round key (frame.css .topbar-account): a light disc with the person in
    text 3. Under the pointer and while open it keeps its fill, as the desk's does, and a ring of text 3 marks it. */
 :root .tb .tb-account > .tb-icon-button {
-  inline-size: 2.2857rem;
-  block-size: 2.2857rem;
+  inline-size: 2rem;
+  block-size: 2rem;
   border-radius: 50%;
   background: color-mix(in srgb, var(--lit-text-1) 89%, var(--lit-solid-bg-raised));
   color: var(--lit-text-3);
@@ -514,11 +514,11 @@
 :root .tb .tb-account > .tb-icon-button:hover,
 :root .tb .tb-account > .tb-icon-button[aria-expanded='true'] {
   background: color-mix(in srgb, var(--lit-text-1) 89%, var(--lit-solid-bg-raised));
-  box-shadow: 0 0 0 0.1429rem var(--lit-text-3);
+  box-shadow: 0 0 0 0.125rem var(--lit-text-3);
   color: var(--lit-text-3);
 }
 :root .tb-account-menu {
-  max-block-size: calc(100dvh - var(--lit-topbar-h) - var(--if-banner-offset, 0rem) - 2rem);
+  max-block-size: calc(100dvh - var(--lit-topbar-h) - var(--if-banner-offset, 0rem) - 1.75rem);
 }
 /* The account menu's rows, links and the kit's bare buttons alike: a :where() row, so it wins over the kit's bare reset
    by coming after it, and the desk's own reset (`.rd button`, loaded with the desk) still wins over it there. */
@@ -551,21 +551,21 @@
   /* The page ends clear of the doors however tall they grow (200% text): the doors' measured height
      (--a11y-obscured-bottom, a11y trackObscuringBars), their 0.875rem float, and room for a focused control's outline. */
   :root .if-app {
-    padding-block-end: max(7rem, calc(var(--a11y-obscured-bottom, 0rem) + 2.5rem));
+    padding-block-end: max(6.125rem, calc(var(--a11y-obscured-bottom, 0rem) + 2.1875rem));
   }
   :root .mobile-doors {
-    inset-inline: 0.875rem;
-    inset-block-end: max(0.875rem, env(safe-area-inset-bottom));
+    inset-inline: 0.765625rem;
+    inset-block-end: max(0.765625rem, env(safe-area-inset-bottom));
   }
   :root .tb-account-menu {
     max-block-size: calc(
-      100dvh - var(--lit-topbar-h) - var(--if-banner-offset, 0rem) - max(5.5rem, var(--a11y-obscured-bottom, 0rem)) - 1.5rem
+      100dvh - var(--lit-topbar-h) - var(--if-banner-offset, 0rem) - max(4.8125rem, var(--a11y-obscured-bottom, 0rem)) - 1.3125rem
     );
   }
 }
 :root .mobile-doors {
-  gap: 0.125rem;
-  padding: 0.375rem;
+  gap: 0.109375rem;
+  padding: 0.328125rem;
   border: 1px solid var(--lit-glass-rim-dim);
   border-radius: var(--lit-radius-key);
   background: var(--lit-glass-bg);
@@ -574,11 +574,11 @@
   box-shadow: var(--lit-glass-shadow);
 }
 :root .mobile-doors a {
-  min-block-size: 3.25rem;
+  min-block-size: 2.84375rem;
   border-radius: var(--lit-radius-key);
   color: var(--lit-text-2);
   font-weight: 500;
-  font-size: 0.6875rem;
+  font-size: 0.6015625rem;
   letter-spacing: 0.01em;
   transition:
     background-color var(--lit-t-quick) var(--lit-ease),

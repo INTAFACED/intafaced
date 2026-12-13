@@ -10,10 +10,10 @@
 
 /* The card: one flat panel with a hairline edge and the desk's small corners. */
 [data-testid='buy-card'][data-lit-ticket] {
-  --buy-control-w: 10rem;
-  --buy-radius: 0.2857rem;
-  --buy-size: 0.9286rem;
-  --buy-small: 0.7857rem;
+  --buy-control-w: 8.75rem;
+  --buy-radius: 0.25rem;
+  --buy-size: 0.8125rem;
+  --buy-small: 0.6875rem;
   gap: var(--lit-gap-item);
   padding: var(--lit-pad-panel);
   border: 1px solid var(--lit-line);
@@ -32,7 +32,7 @@
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, var(--buy-control-w));
   align-items: center;
-  gap: 0.25rem 0.75rem;
+  gap: 0.21875rem 0.65625rem;
 }
 [data-testid='buy-card'][data-lit-ticket] .lt-field > label {
   grid-column: 1;
@@ -42,7 +42,7 @@
 [data-testid='buy-card'][data-lit-ticket] .lt-field :is(input:not([type='checkbox'], [type='radio']), select) {
   grid-column: 2;
   min-block-size: var(--lit-control-h);
-  padding-inline: 0.5714rem;
+  padding-inline: 0.5rem;
   border: 1px solid transparent;
   border-radius: var(--buy-radius);
   background-color: var(--lit-solid-bg-raised);
@@ -84,10 +84,10 @@
 /* The coin and pay-with rows: one ticket row each, words at the start, on the raised ground. */
 [data-testid='buy-card'][data-lit-ticket] [data-testid='buy-row'] {
   justify-content: flex-start;
-  gap: 0.5714rem;
+  gap: 0.5rem;
   min-block-size: var(--lit-control-h);
-  padding-block: 0.25rem;
-  padding-inline: 0.5714rem;
+  padding-block: 0.21875rem;
+  padding-inline: 0.5rem;
   border-radius: var(--buy-radius);
   text-align: start;
 }
@@ -103,13 +103,13 @@
 /* The estimate: label and value rows, the figures in mono, set off from the fields by a rule. */
 [data-testid='buy-card'][data-lit-ticket] .lt-kv {
   margin: 0;
-  padding-block-start: 0.5rem;
+  padding-block-start: 0.4375rem;
   border-block-start: 1px solid var(--lit-line);
   font-size: var(--buy-small);
 }
 [data-testid='buy-card'][data-lit-ticket] .lt-kv > div {
-  min-block-size: 1.75rem;
-  padding-block: 0.25rem;
+  min-block-size: 1.53125rem;
+  padding-block: 0.21875rem;
   border-block-end: 0;
 }
 [data-testid='buy-card'][data-lit-ticket] .lt-kv dt {
