@@ -377,7 +377,9 @@ export async function venueMinutePassed(sinceMs) {
 /**
  * The trading session a session-key venue needs before any order, from the desk's own panel, signed once by the wallet;
  * nothing when this tab's session is already live. The line is waited for first, so a session not yet read is never
- * taken for one that needs a start.
+ * taken for one that needs a start. When the account's wallet connection has run out since it was made (the local
+ * stack's is a TEST 60 s, and a live desk can take longer than that to load), the start first asks the wallet to connect
+ * again, then for the session's approval: both sheets are answered, and nothing more.
  */
 export async function startVenueSession(page) {
   const session = page.getByTestId('venue-session');
@@ -386,7 +388,13 @@ export async function startVenueSession(page) {
   if ((await line.getAttribute('data-session')) === 'live') return;
   await session.getByTestId('venue-session-start').click();
   await continueInWallet(page);
-  await session.locator('[data-testid="venue-session-line"][data-session="live"]').waitFor({ timeout: 60_000 });
+  const live = session.locator('[data-testid="venue-session-line"][data-session="live"]');
+  const approval = page.getByRole('dialog', { name: 'Check before you sign' });
+  await expect(live.or(approval).first(), 'the session live, or its approval asked after the wallet connected again').toBeVisible({
+    timeout: 60_000,
+  });
+  if (await approval.isVisible()) await continueInWallet(page);
+  await live.waitFor({ timeout: 60_000 });
 }
 
 /**
