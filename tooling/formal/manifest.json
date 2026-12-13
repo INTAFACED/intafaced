@@ -83,11 +83,11 @@
         "services/svc-ws/src/private/book.ts",
         "services/svc-ws/src/private/gateway.ts"
       ],
-      "invariants": ["NoDuplicateFillEvents", "NoLostFillEvents", "DeliveredOnlyEmitted"],
-      "cleanConstants": { "MaxSeq": 2, "DedupFillId": true },
+      "invariants": ["NoDuplicateFillEvents", "NoLostFillEvents", "DeliveredOnlyEmitted", "NoStaleSeedAfterLive"],
+      "cleanConstants": { "MaxSeq": 2, "DedupFillId": true, "ReleaseNotesLiveDuringSeed": true },
       "brokenVariant": {
         "name": "no-fillid-dedup-on-redelivery",
-        "constants": { "MaxSeq": 2, "DedupFillId": false },
+        "constants": { "MaxSeq": 2, "DedupFillId": false, "ReleaseNotesLiveDuringSeed": true },
         "expectedViolation": "NoDuplicateFillEvents"
       }
     },
