@@ -43,6 +43,10 @@
     font-size: var(--lit-type-label-size);
     font-weight: 600;
   }
+  /* On a narrow foot the favourites star takes 28 wide so it stays clear of the auto-scale lock. */
+  .pdc-main .chart-footer > .interval-favourites > .interval-btn {
+    inline-size: 2rem;
+  }
 }
 
 /* The header: one slim row of 44, and the market is a field in the redesign's symbol, as wide as its name. */
@@ -1103,13 +1107,25 @@
   gap: 0.285714286rem;
   min-inline-size: 0;
 }
-/* On a narrow foot the group gives up its room and the star runs on over the auto-scale lock's empty start: it stands on
-   top and is 28 wide, so each of the two keeps a whole 24px target and neither moves. */
+/* At computer widths, the favourite-intervals star sits beside the interval picker (one group) so S01's eight ranges
+   and the 32px interval keys fit on one line without squeezing any key, while auto-scale stays flush at the foot's end. */
+@container room (min-width: 1024px) {
+  .chart-footer > .interval {
+    margin-inline-end: 0;
+  }
+  .chart-footer > .interval-favourites {
+    margin-inline-start: -0.857142857rem;
+    margin-inline-end: auto;
+  }
+}
+/* On a wide foot the star matches the 32px interval key; narrow feet take 28 above so it stays
+   clear of the auto-scale lock. */
 .chart-footer > .interval-favourites > .interval-btn {
   position: relative;
   z-index: 1;
+  flex: none;
   justify-content: center;
-  inline-size: 2rem;
+  inline-size: 2.285714286rem;
 }
 .pdc-date {
   display: grid;
