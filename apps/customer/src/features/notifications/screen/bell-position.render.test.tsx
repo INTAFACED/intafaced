@@ -60,3 +60,14 @@ it('unread past the cap: the bell draws a dot with no figure, and its name and p
   await act(async () => bell.click());
   expect(document.querySelector('[data-testid="nf-pop__count"]')?.textContent).toBe('99+ new');
 });
+
+// Catches: a press on the bell while its code still loads doing nothing; the placeholder bell hands that press on, so
+// the bell that arrives opens at once.
+it('a bell pressed while it loads opens when it arrives', async () => {
+  const host = document.createElement('div');
+  document.body.append(host);
+  root = createRoot(host);
+  const mounted = root;
+  await act(async () => mounted.render(<BellPopover path="/home" startOpen />));
+  expect(document.querySelector('[data-testid="nf-pop"]'), 'the popover opened').not.toBeNull();
+});

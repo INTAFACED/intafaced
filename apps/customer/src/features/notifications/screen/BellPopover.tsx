@@ -15,11 +15,19 @@ const POPOVER_ITEMS = 8;
 
 let lastPath: string | undefined;
 
-export function BellPopover({ path, icon = <Bell size={18} aria-hidden="true" /> }: { path?: string; icon?: ReactNode }) {
+export function BellPopover({
+  path,
+  icon = <Bell size={18} aria-hidden="true" />,
+  startOpen = false,
+}: {
+  path?: string;
+  icon?: ReactNode;
+  startOpen?: boolean;
+}) {
   const copy = notifyCopy.useCopy();
   const unread = useUnreadCount();
   const policy = useInboxPolicy();
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(startOpen);
   const inner = useRef<HTMLDivElement>(null);
   useWhenSet(path ?? null, (next) => {
     if (lastPath !== undefined && lastPath !== next) announceChange();
