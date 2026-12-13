@@ -148,7 +148,7 @@ test(`${J} #1 opens a position's liquidation panel: the venue's state (none, in 
   // And the fee it charges, in its own words (#3 reads the fee it charged against this rule).
   expect(none.feeRule).toBeTruthy();
   await expect(panel.locator('[data-line="fee-rule"]')).toHaveText(none.feeRule);
-  // The venue's as-of time, written as a stamp to the second (#15688: Today, 14:32:05 or 9 Dec 2025, 08:00:05, then the zone when chosen).
+  // The venue's as-of time, written as a stamp to the second: Today, 14:32:05 or 9 Dec 2025, 08:00:05, then the zone when chosen.
   await expect(panel.getByTestId('venue-as-of')).toHaveText(/^As of .+, \d{2}:\d{2}:\d{2}( UTC(\+8)?)?$/);
 
   // The TEST venue's mark reaches the position's liquidation price: the venue starts liquidating it.
