@@ -953,8 +953,8 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ github.event.repository.default_branch }}
-          fetch-depth: 0
+          ref: ${{ github.sha }}
+          fetch-depth: ${{ startsWith(github.event.pull_request.head.ref, 'revert/auto-') && 0 || 1 }}
           filter: blob:none
           persist-credentials: false
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
@@ -963,21 +963,25 @@ jobs:
           node-version-file: .node-version
           cache: pnpm
       - uses: ./.github/actions/journey-runner
-      - name: Install main's bench and the pull request's stack
+      - name: Install the pull request's stack and take main's bench
         run: |
           set -euo pipefail
-          git fetch --no-tags --quiet origin "$MERGE_SHA" "$PR_HEAD_SHA"
-          git worktree add --detach -q "$RUNNER_TEMP/pr" "$MERGE_SHA"
-          if [ ! -f tooling/ci/phone-cold.mjs ]; then echo "main has no tooling/ci/phone-cold.mjs yet: the pull request's own bench judges"; git checkout -q "$MERGE_SHA"; fi
+          git fetch --no-tags --quiet --depth=1 origin "${{ github.event.repository.default_branch }}"
+          git worktree add --detach -q "$RUNNER_TEMP/main" FETCH_HEAD
+          if [[ "$PR_HEAD_REF" == revert/auto-* ]]; then git fetch --no-tags --quiet origin "$PR_HEAD_SHA"; fi
           pnpm install --frozen-lockfile
-          (cd "$RUNNER_TEMP/pr" && pnpm install --frozen-lockfile --prefer-offline)
+      - name: Restore main's turbo cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .turbo/cache
+          key: turbo-main-${{ runner.os }}-${{ github.sha }}
+          restore-keys: turbo-main-${{ runner.os }}-
       # The Rust services' release binaries, from the cache Real-app journeys keeps (its key and path, so main's entry is
       # found): `start` checks each against the hash of its own inputs kept beside it (stack-bin-inputs.sha256) and builds
       # again any that does not match, so a copy built from other source is never started. Building them all took 219 s
       # of this job's 332 s stack start (run 48826146892), and this job was the longest path of the run (project-state#4696).
       - name: The Rust builds' key
         id: bins-key
-        working-directory: ${{ runner.temp }}/pr
         run: |
           id=$(git ls-files -s -- Cargo.lock Cargo.toml rust-toolchain.toml crates | sha256sum | cut -c1-24)
           { echo "key=stack-bins-$RUNNER_OS-$id"; echo "prefix=stack-bins-$RUNNER_OS-"; } >> "$GITHUB_OUTPUT"
@@ -988,23 +992,22 @@ jobs:
             crates/*/dist
           key: ${{ steps.bins-key.outputs.key }}
           restore-keys: ${{ steps.bins-key.outputs.prefix }}
-      - name: Put them in the pull request's checkout
-        run: |
-          shopt -s nullglob
-          for d in crates/*/dist; do mkdir -p "$RUNNER_TEMP/pr/$d" && cp -a "$d/." "$RUNNER_TEMP/pr/$d/"; done
       - name: Install the browser
         timeout-minutes: 15
         uses: ./.github/actions/browser
       - name: Start the pull request's stack (TEST funds only)
-        working-directory: ${{ runner.temp }}/pr
         run: node tooling/scripts/local-test-stack.mjs start verify launch
       - name: Phone desk cold ceiling (rules from main)
         run: |
           guard=tooling/ci/phone-cold.mjs
-          node "$GITHUB_WORKSPACE/$guard" --app "$RUNNER_TEMP/pr" --ceilings "$GITHUB_WORKSPACE/tooling/ci/ceilings.json"
+          if [ -f "$RUNNER_TEMP/main/$guard" ]; then
+            (cd "$RUNNER_TEMP/main" && node "$RUNNER_TEMP/main/$guard" --app "$GITHUB_WORKSPACE" --ceilings "$RUNNER_TEMP/main/tooling/ci/ceilings.json")
+          else
+            echo "main has no $guard yet: the pull request's own bench judges"
+            node "$GITHUB_WORKSPACE/$guard" --app "$GITHUB_WORKSPACE" --ceilings "$GITHUB_WORKSPACE/tooling/ci/ceilings.json"
+          fi
       - name: Stop the stack
         if: always()
-        working-directory: ${{ runner.temp }}/pr
         run: node tooling/scripts/local-test-stack.mjs stop || true
 
   build:
