@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Col, Fail, Key, Note, Panel, PFoot, PageHead, Seg, Skel } from '@intafaced/ui/app';
 import { tabKeys } from '../../../shared/tab-keys';
 import { notifyCopy } from './copy';
-import { AddressSheet, AllowDevice, CategoryPanel, useAllowDevice, WaysPanel, type AddressChannel } from './DrawnPrefs';
+import { AddressSheet, AllowDevice, CategoryPanel, offersAllow, useAllowDevice, WaysPanel, type AddressChannel } from './DrawnPrefs';
 import { InboxFailure, InboxRow } from './InboxRow';
 import { RecentDelivery } from './RecentDelivery';
 import { useCentre } from './use-centre';
@@ -55,17 +55,19 @@ export default function NotificationsPage() {
       <Col span={8} stack="col" on={pane === 'preferences' ? 'laptop' : undefined}>
         <Panel
           title={copy.t('Inbox')}
-          count={unreadWords}
           action={
-            <Key
-              variant="quiet"
-              aria-disabled={!anyUnread || undefined}
-              onClick={() => {
-                if (anyUnread) void inbox.readAll();
-              }}
-            >
-              {copy.t('Mark all as read')}
-            </Key>
+            <>
+              {unreadWords ? <span className="app-panel__count">{unreadWords}</span> : null}
+              <Key
+                variant="quiet"
+                aria-disabled={!anyUnread || undefined}
+                onClick={() => {
+                  if (anyUnread) void inbox.readAll();
+                }}
+              >
+                {copy.t('Mark all as read')}
+              </Key>
+            </>
           }
           tools={
             <Seg
@@ -89,7 +91,7 @@ export default function NotificationsPage() {
             />
           }
         >
-          {(allow.permission === 'default' || allow.step !== 'idle') && state.status === 'ready' && state.items.length > 0 ? (
+          {offersAllow(allow) && state.status === 'ready' && state.items.length > 0 ? (
             <div className="app-only-p">
               <PFoot bare>
                 <AllowDevice allow={allow} />
@@ -148,7 +150,7 @@ export default function NotificationsPage() {
       </Col>
       <Col span={4} stack="col" on={pane === 'inbox' ? 'laptop' : undefined}>
         <WaysPanel centre={centre} allow={allow} onAddress={(channel, step) => setAddress({ channel, step })} />
-        <CategoryPanel />
+        <CategoryPanel centre={centre} />
       </Col>
       {address ? (
         <AddressSheet first={address.channel} step={address.step} onClose={() => setAddress(null)} onChanged={centre.reload} />

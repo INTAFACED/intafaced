@@ -341,7 +341,7 @@ test('page: All and Unread tabs, rows, Load more by cursor, empty Unread, 1440 a
       : fill(20 + i, 5 + i * 20, i < 2 ? null : new Date().toISOString()),
   );
   many.push(fill(99, 60 * 24 * 3, new Date().toISOString()));
-  const api = await mock(page, { items: many });
+  const api = await mock(page, { items: many, channels: channelsEmail });
   await page.goto('/notifications');
   await expect(title(page)).toHaveText('Notifications');
   await expect(page.locator('[data-room="notifications"][data-system="app"]')).toHaveCount(1);
@@ -402,12 +402,11 @@ test('page: empty inbox, error with Try again, and loading', async ({ page }) =>
   await expect(page.getByText("You're all caught up.")).toBeVisible();
 });
 
-test('settings: All preferences opens every channel with its real state; a switch saves', async ({ page }) => {
+test('settings: the preferences view opens every channel with its real state; a switch saves', async ({ page }) => {
   const api = await mock(page, { channels: channelsEmail });
   await page.goto('/notifications');
-  const link = page.getByRole('link', { name: 'All preferences' });
-  await expect(link).toHaveAttribute('href', '/notifications?view=settings');
-  await link.click();
+  await expect(page.getByRole('link', { name: 'All preferences' })).toHaveCount(0);
+  await page.goto('/notifications?view=settings');
   await expect(title(page)).toHaveText('Notification preferences');
   const card = (channel) => page.locator(`[data-testid="nf-channelcard"][data-channel="${channel}"]`);
   await expect(card('email').getByTestId('nf-title')).toHaveText('Email');

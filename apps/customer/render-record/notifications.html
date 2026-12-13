@@ -16,7 +16,7 @@
 <nav aria-label="Main navigation">
 <a href="/home">Home</a>
 <a href="/money">Money</a>
-<a href="/uc/account" aria-current="page">Account</a>
+<a href="/uc/account">Account</a>
 </nav>
 <span class="app-topbar-l__space">
 </span>
@@ -52,7 +52,7 @@
 </div>
 </header>
 <header class="app-topbar-p" data-obscures="top">
-<a class="app-iconkey" href="/uc/account" aria-label="Back to Account">
+<a class="app-iconkey" href="/home" aria-label="Back to Home">
 <svg class="app-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
 <path d="m14.5 6-6 6 6 6">
 </path>
@@ -78,8 +78,8 @@
 <div class="app-c8 app-stack app-stack--col">
 <section class="app-panel">
 <div class="app-panel__head">
-<h2 class="app-head">Inbox<span class="app-panel__count">3 unread</span>
-</h2>
+<h2 class="app-head">Inbox</h2>
+<span class="app-panel__count">3 unread</span>
 <button type="button" class="app-key app-key--quiet">Mark all as read</button>
 </div>
 <div class="app-panel__tools">
@@ -89,15 +89,24 @@
 </button>
 </div>
 </div>
+<div class="app-only-p">
+<div class="app-pfoot app-pfoot--bare">
+<span class="nf-allow">
+<button type="button" class="app-key app-key--grey">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M6.5 16v-5a5.5 5.5 0 0 1 11 0v5l1.5 2h-14zM10 20.5h4">
+</path>
+</svg>Allow notifications on this device</button>
+</span>
+</div>
+</div>
 <div data-testid="nf-card" role="region" aria-label="Your notifications">
 <ul class="app-rows">
 <li>
 <a data-testid="nf-row" data-unread="true" class="app-row" href="/money/activity?tab=trades&amp;fill=00000000-0000-4000-8000-000000000301">
 <span class="app-row__lead">
-<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-circle-check lucide-check-circle-2" aria-hidden="true">
-<circle cx="12" cy="12" r="10">
-</circle>
-<path d="m16 9-5.5 5.5L8 12">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M7 3.5v17M17 3.5v17M5 7.5h4v8H5zM15 6h4v6.5h-4z">
 </path>
 </svg>
 </span>
@@ -119,12 +128,8 @@
 <li>
 <a data-testid="nf-row" data-unread="true" class="app-row" href="/money/activity?tab=orders">
 <span class="app-row__lead">
-<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-circle-x lucide-x-circle" aria-hidden="true">
-<circle cx="12" cy="12" r="10">
-</circle>
-<path d="m15 9-6 6">
-</path>
-<path d="m9 9 6 6">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M7 3.5v17M17 3.5v17M5 7.5h4v8H5zM15 6h4v6.5h-4z">
 </path>
 </svg>
 </span>
@@ -146,10 +151,8 @@
 <li>
 <a data-testid="nf-row" data-unread="true" class="app-row" href="/money/activity?tab=trades&amp;fill=00000000-0000-4000-8000-000000000302">
 <span class="app-row__lead">
-<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-circle-check lucide-check-circle-2" aria-hidden="true">
-<circle cx="12" cy="12" r="10">
-</circle>
-<path d="m16 9-5.5 5.5L8 12">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M7 3.5v17M17 3.5v17M5 7.5h4v8H5zM15 6h4v6.5h-4z">
 </path>
 </svg>
 </span>
@@ -171,10 +174,8 @@
 <li>
 <a data-testid="nf-row" class="app-row" href="/verification">
 <span class="app-row__lead">
-<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-shield-check" aria-hidden="true">
-<path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z">
-</path>
-<path d="m9 12 2 2 4-4">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M12 3.2 5 6v5.2c0 4.4 3 7.9 7 9.6 4-1.7 7-5.2 7-9.6V6zM9 12l2.2 2.2 4-4.2">
 </path>
 </svg>
 </span>
@@ -194,10 +195,8 @@
 <li>
 <a data-testid="nf-row" class="app-row" href="/money/activity?tab=trades&amp;fill=00000000-0000-4000-8000-000000000310">
 <span class="app-row__lead">
-<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-circle-check lucide-check-circle-2" aria-hidden="true">
-<circle cx="12" cy="12" r="10">
-</circle>
-<path d="m16 9-5.5 5.5L8 12">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M7 3.5v17M17 3.5v17M5 7.5h4v8H5zM15 6h4v6.5h-4z">
 </path>
 </svg>
 </span>
@@ -217,12 +216,8 @@
 <li>
 <a data-testid="nf-row" class="app-row" href="/money/activity?tab=orders">
 <span class="app-row__lead">
-<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-circle-x lucide-x-circle" aria-hidden="true">
-<circle cx="12" cy="12" r="10">
-</circle>
-<path d="m15 9-6 6">
-</path>
-<path d="m9 9 6 6">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M7 3.5v17M17 3.5v17M5 7.5h4v8H5zM15 6h4v6.5h-4z">
 </path>
 </svg>
 </span>
@@ -242,10 +237,8 @@
 <li>
 <a data-testid="nf-row" class="app-row" href="/money/activity?tab=trades&amp;fill=00000000-0000-4000-8000-000000000312">
 <span class="app-row__lead">
-<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-circle-check lucide-check-circle-2" aria-hidden="true">
-<circle cx="12" cy="12" r="10">
-</circle>
-<path d="m16 9-5.5 5.5L8 12">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M7 3.5v17M17 3.5v17M5 7.5h4v8H5zM15 6h4v6.5h-4z">
 </path>
 </svg>
 </span>
@@ -265,12 +258,8 @@
 <li>
 <a data-testid="nf-row" class="app-row" href="/money/activity?tab=orders">
 <span class="app-row__lead">
-<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-circle-x lucide-x-circle" aria-hidden="true">
-<circle cx="12" cy="12" r="10">
-</circle>
-<path d="m15 9-6 6">
-</path>
-<path d="m9 9 6 6">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M7 3.5v17M17 3.5v17M5 7.5h4v8H5zM15 6h4v6.5h-4z">
 </path>
 </svg>
 </span>
@@ -290,10 +279,8 @@
 <li>
 <a data-testid="nf-row" class="app-row" href="/money/activity?tab=trades&amp;fill=00000000-0000-4000-8000-000000000314">
 <span class="app-row__lead">
-<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-circle-check lucide-check-circle-2" aria-hidden="true">
-<circle cx="12" cy="12" r="10">
-</circle>
-<path d="m16 9-5.5 5.5L8 12">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M7 3.5v17M17 3.5v17M5 7.5h4v8H5zM15 6h4v6.5h-4z">
 </path>
 </svg>
 </span>
@@ -313,12 +300,8 @@
 <li>
 <a data-testid="nf-row" class="app-row" href="/money/activity?tab=orders">
 <span class="app-row__lead">
-<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-circle-x lucide-x-circle" aria-hidden="true">
-<circle cx="12" cy="12" r="10">
-</circle>
-<path d="m15 9-6 6">
-</path>
-<path d="m9 9 6 6">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M7 3.5v17M17 3.5v17M5 7.5h4v8H5zM15 6h4v6.5h-4z">
 </path>
 </svg>
 </span>
@@ -338,10 +321,8 @@
 <li>
 <a data-testid="nf-row" class="app-row" href="/money/activity?tab=trades&amp;fill=00000000-0000-4000-8000-000000000316">
 <span class="app-row__lead">
-<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-circle-check lucide-check-circle-2" aria-hidden="true">
-<circle cx="12" cy="12" r="10">
-</circle>
-<path d="m16 9-5.5 5.5L8 12">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M7 3.5v17M17 3.5v17M5 7.5h4v8H5zM15 6h4v6.5h-4z">
 </path>
 </svg>
 </span>
@@ -361,12 +342,8 @@
 <li>
 <a data-testid="nf-row" class="app-row" href="/money/activity?tab=orders">
 <span class="app-row__lead">
-<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-circle-x lucide-x-circle" aria-hidden="true">
-<circle cx="12" cy="12" r="10">
-</circle>
-<path d="m15 9-6 6">
-</path>
-<path d="m9 9 6 6">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M7 3.5v17M17 3.5v17M5 7.5h4v8H5zM15 6h4v6.5h-4z">
 </path>
 </svg>
 </span>
@@ -389,20 +366,13 @@
 <section class="app-panel">
 <div class="app-panel__head">
 <h2 class="app-head">Delivery history</h2>
-<a class="app-link" href="/notifications?view=delivery">See all<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-<path d="m9.5 6 6 6-6 6">
-</path>
-</svg>
-</a>
 </div>
 <ul class="app-rows">
 <li>
 <div class="app-row app-row--plain">
 <span class="app-row__lead">
-<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-circle-check lucide-check-circle-2" aria-hidden="true">
-<circle cx="12" cy="12" r="10">
-</circle>
-<path d="m16 9-5.5 5.5L8 12">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M7 3.5v17M17 3.5v17M5 7.5h4v8H5zM15 6h4v6.5h-4z">
 </path>
 </svg>
 </span>
@@ -418,12 +388,8 @@
 <li>
 <div class="app-row app-row--plain">
 <span class="app-row__lead">
-<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-circle-x lucide-x-circle" aria-hidden="true">
-<circle cx="12" cy="12" r="10">
-</circle>
-<path d="m15 9-6 6">
-</path>
-<path d="m9 9 6 6">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M7 3.5v17M17 3.5v17M5 7.5h4v8H5zM15 6h4v6.5h-4z">
 </path>
 </svg>
 </span>
@@ -443,11 +409,6 @@
 <section class="app-panel">
 <div class="app-panel__head">
 <h2 class="app-head">Ways we reach you</h2>
-<a class="app-link" href="/notifications?view=settings">All preferences<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-<path d="m9.5 6 6 6-6 6">
-</path>
-</svg>
-</a>
 </div>
 <ul class="app-rows">
 <li>
@@ -460,7 +421,7 @@
 </span>
 <span class="app-row__main">
 <span class="app-row__name">Inbox in the app</span>
-<span class="app-row__sub">Always on. Every update lands here.</span>
+<span class="app-row__sub">Always on. Each category you keep on lands here.</span>
 </span>
 </div>
 </li>
@@ -517,6 +478,15 @@
 </div>
 </li>
 </ul>
+<div class="app-pfoot">
+<span class="nf-allow">
+<button type="button" class="app-key app-key--grey">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M6.5 16v-5a5.5 5.5 0 0 1 11 0v5l1.5 2h-14zM10 20.5h4">
+</path>
+</svg>Allow notifications on this device</button>
+</span>
+</div>
 </section>
 <section class="app-panel">
 <div class="app-panel__head">
@@ -551,8 +521,7 @@
 <span class="app-matrix__off" role="img" aria-label="Security, Phone notifications: Not set up on this platform, so nothing can be sent here.">·</span>
 </td>
 <td>
-<button type="button" class="app-switch" role="switch" aria-checked="false" aria-label="Security, Text message">
-</button>
+<span class="app-matrix__off" role="img" aria-label="Security, Text message: Not set up for you, so nothing is sent here. Add it under Ways we reach you.">·</span>
 </td>
 </tr>
 <tr>
@@ -569,8 +538,7 @@
 <span class="app-matrix__off" role="img" aria-label="Orders and trades, Phone notifications: Not set up on this platform, so nothing can be sent here.">·</span>
 </td>
 <td>
-<button type="button" class="app-switch" role="switch" aria-checked="false" aria-label="Orders and trades, Text message">
-</button>
+<span class="app-matrix__off" role="img" aria-label="Orders and trades, Text message: Not set up for you, so nothing is sent here. Add it under Ways we reach you.">·</span>
 </td>
 </tr>
 <tr>
@@ -666,7 +634,7 @@
 <path d="M3 5.5h18v14H3zM3 9.5h18M15.5 14.5h2">
 </path>
 </svg>Money</a>
-<a href="/uc/account" aria-current="page">
+<a href="/uc/account">
 <svg class="app-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
 <path d="M12 4.7a3.8 3.8 0 1 1 0 7.6 3.8 3.8 0 0 1 0-7.6zM4.5 20c1.4-3.6 4.4-5.3 7.5-5.3s6.1 1.7 7.5 5.3">
 </path>
