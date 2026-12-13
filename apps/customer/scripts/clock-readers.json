@@ -10,7 +10,6 @@
     "src/app/emailed-link-panel.render.test.tsx",
     "src/app/home-own-wallet.dom.test.tsx",
     "src/app/kit/volt-kit.render.test.tsx",
-    "src/app/lazy-bell.render.test.tsx",
     "src/app/no-node-builtins.test.ts",
     "src/app/partner-withdraw-sends-out.render.test.tsx",
     "src/app/public-frame.render.test.tsx",
