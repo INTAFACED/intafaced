@@ -134,6 +134,8 @@ export const EVENT_BUS_MATRIX = {
   venueDelistingScheduled: { kind: 'live' },
   venueRiskAlerted: { kind: 'live' },
   venueMarginUseWarned: { kind: 'live' },
+  venueOrderFilled: { kind: 'live' },
+  walletArrivalConfirmed: { kind: 'live' },
   venueProfitLockReady: { kind: 'live' },
   projectionUpdated: { kind: 'socket', socketClass: 'A' },
   supportTicketResolved: { kind: 'live' },
