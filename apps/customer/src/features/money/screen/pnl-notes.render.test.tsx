@@ -22,8 +22,11 @@ vi.mock('./deps', async (original) => ({
   ...(await original<typeof import('./deps')>()),
   useTickers: () => ({ status: 'loading' }),
 }));
-vi.mock('./pnl-history-source', () => ({ useVenueIsTest: () => true, useTradingHistory: () => ({ status: 'none' }) }));
-vi.mock('./pnl-perps-source', () => ({ useVenuePerps: () => ({ status: 'none' }) }));
+vi.mock('./pnl-perps-source', () => ({
+  useVenuePerps: () => ({ status: 'none' }),
+  useVenueIsTest: () => true,
+  useTradingHistory: () => ({ status: 'none' }),
+}));
 
 import Pnl from './pnl/Pnl';
 

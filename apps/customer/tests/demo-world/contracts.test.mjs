@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { z } from 'zod';
 import * as door from '@intafaced/contracts/trade-venue-door';
-import { venueDepositsSchema, venueWithdrawalsSchema } from '@intafaced/contracts/protocol-venue-account';
 import { CONTRACT_PROCEDURES } from '@intafaced/contracts/procedure-registry';
 import { agentAccountsSchema, agentConnectionsSchema, agentTermsSchema } from '@intafaced/contracts/customer-more-agent-connect-api';
 import { chartOwnerValuesSchema } from '@intafaced/contracts/customer-screens-charts-owner-values';

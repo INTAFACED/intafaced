@@ -21,8 +21,11 @@ vi.mock('./pnl-source', async (original) => ({
   usePnlOverTime: () => reads.overTime,
   useValueOverTime: () => reads.value,
 }));
-vi.mock('./pnl-perps-source', () => ({ useVenuePerps: () => reads.perps }));
-vi.mock('./pnl-history-source', () => ({ useVenueIsTest: () => true, useTradingHistory: () => reads.history }));
+vi.mock('./pnl-perps-source', () => ({
+  useVenuePerps: () => reads.perps,
+  useVenueIsTest: () => true,
+  useTradingHistory: () => reads.history,
+}));
 vi.mock('./portfolio-source', async (original) => ({
   ...(await original<typeof import('./portfolio-source')>()),
   useMoneyPortfolio: () => ({ status: 'loading' }),

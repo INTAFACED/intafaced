@@ -53,8 +53,7 @@ import { PnlBreakdownCard, PnlTimePart, rangeRefusal, usePnlTime, type PnlTime }
 import { firstActivity, pnlLinePoints, rangeSearch } from '../pnl-time-model';
 import { ChangeInValueCard, FullBridgeCard, ValueOverTimeCard, useValueTime } from './ValueOverTime';
 import { PERP_WINDOW_DAYS, plusKnown, plusPerps, type PerpBook } from '../pnl-perps';
-import { useVenuePerps } from '../pnl-perps-source';
-import { useTradingHistory, useVenueIsTest } from '../pnl-history-source';
+import { useTradingHistory, useVenueIsTest, useVenuePerps } from '../pnl-perps-source';
 import { resultLine, shareOfMoney, tradingBridge, venueRangeFor } from '../pnl-result';
 import { useMoneyPortfolio } from '../portfolio-source';
 import { clockTime, stamp } from '../../../../shared/time';
