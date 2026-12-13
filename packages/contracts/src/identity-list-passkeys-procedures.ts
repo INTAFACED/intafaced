@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { defineProcedure } from './procedure.js';
 
-const base = { service: 'svc-identity', module: 'identity', transport: 'trpc' } as const;
+const base = { service: 'svc-identity', module: 'identity', transport: 'trpc', refusals: {} } as const;
 
 export const PASSKEY_PURPOSES = ['signin', 'money_out', 'security_change'] as const;
 
@@ -20,7 +20,6 @@ export const IDENTITY_LIST_PASSKEYS = defineProcedure({
   kind: 'query',
   path: 'listPasskeys',
   access: { caller: 'scope', scope: 'identity:read' },
-  refusals: {},
   input: z.object({ limit: z.number().int().min(1).max(200) }).strict(),
   output: z.object({ passkeys: z.array(row), maxPerAccount: z.number().int().nullable(), secondStep: z.boolean() }),
   samples: [

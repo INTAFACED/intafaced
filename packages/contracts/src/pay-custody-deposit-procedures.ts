@@ -5,7 +5,7 @@ import {
   payDepositTravelRuleViewSchema,
 } from './pay-custody-deposit.js';
 
-const base = { service: 'svc-pay', module: 'pay', transport: 'trpc' } as const;
+const base = { service: 'svc-pay', module: 'pay', transport: 'trpc', refusals: {} } as const;
 
 export const PAY_CUSTODY_DEPOSIT_TRAVEL_RULE_GET = defineProcedure({
   ...base,
@@ -13,7 +13,6 @@ export const PAY_CUSTODY_DEPOSIT_TRAVEL_RULE_GET = defineProcedure({
   kind: 'query',
   path: 'custodyDeposit.travelRule.get',
   access: { caller: 'scope', scope: 'trade:read', module: 'ledger' },
-  refusals: {},
   input: payDepositTravelRuleGetInputSchema,
   output: payDepositTravelRuleViewSchema,
   samples: [
@@ -28,7 +27,6 @@ export const PAY_CUSTODY_DEPOSIT_TRAVEL_RULE_DECLARE = defineProcedure({
   kind: 'mutation',
   path: 'custodyDeposit.travelRule.declare',
   access: { caller: 'scope', scope: 'trade:write', module: 'ledger' },
-  refusals: {},
   input: payDepositTravelRuleDeclareInputSchema,
   output: payDepositTravelRuleViewSchema,
   samples: [

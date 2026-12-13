@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { defineProcedure } from './procedure.js';
 import { fraudReviewRowSchema } from './pay-call-schemas.js';
 
-const base = { service: 'svc-pay', module: 'pay', transport: 'trpc' } as const;
+const base = { service: 'svc-pay', module: 'pay', transport: 'trpc', refusals: {} } as const;
 
 export const PAY_FRAUD_LIST_OPEN_REVIEWS = defineProcedure({
   ...base,
@@ -10,7 +10,6 @@ export const PAY_FRAUD_LIST_OPEN_REVIEWS = defineProcedure({
   kind: 'query',
   path: 'fraud.listOpenReviews',
   access: { caller: 'scope', scope: 'admin:treasury', module: 'pay' },
-  refusals: {},
   input: z
     .object({
       merchantId: z.string().min(1).optional(),

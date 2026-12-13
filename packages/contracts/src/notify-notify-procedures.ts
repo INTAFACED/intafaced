@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { defineProcedure, NO_INPUT } from './procedure.js';
+import { defineProcedure } from './procedure.js';
 import { NOTICE_CATEGORY_ID, STATUS_COMPONENTS_MAX } from './status-page.js';
 import { alertMarketSchema } from './notify-room.js';
 import {
@@ -40,7 +40,7 @@ import {
   notificationOutput,
 } from './notify-call-schemas.js';
 
-const base = { service: 'svc-notify', module: 'notify', transport: 'trpc' } as const;
+const base = { service: 'svc-notify', module: 'notify', transport: 'trpc', refusals: {} } as const;
 
 export const NOTIFY_CHANNEL_SETTINGS = defineProcedure({
   ...base,
@@ -48,10 +48,7 @@ export const NOTIFY_CHANNEL_SETTINGS = defineProcedure({
   kind: 'query',
   path: 'notify.channelSettings',
   access: { caller: 'scope', scope: 'admin:read', module: 'notify' },
-  refusals: {},
-  input: NO_INPUT,
   output: z.array(channelSettingOutput),
-  samples: [{ verdict: 'accept' }],
 });
 
 export const NOTIFY_TEMPLATES = defineProcedure({
@@ -60,10 +57,7 @@ export const NOTIFY_TEMPLATES = defineProcedure({
   kind: 'query',
   path: 'notify.templates',
   access: { caller: 'scope', scope: 'admin:read', module: 'notify' },
-  refusals: {},
-  input: NO_INPUT,
   output: z.array(templateOutput),
-  samples: [{ verdict: 'accept' }],
 });
 
 export const NOTIFY_OPERATOR_NOTICES = defineProcedure({
@@ -72,7 +66,6 @@ export const NOTIFY_OPERATOR_NOTICES = defineProcedure({
   kind: 'query',
   path: 'notify.operatorNotices',
   access: { caller: 'scope', scope: 'admin:write', module: 'notify' },
-  refusals: {},
   input: z.object({ kind: z.enum(NOTICE_KINDS).optional(), limit: z.number().int().min(1) }),
   output: z.array(
     noticeWireOutput.extend({
@@ -96,7 +89,6 @@ export const NOTIFY_DRAFT_NOTICE = defineProcedure({
   kind: 'mutation',
   path: 'notify.draftNotice',
   access: { caller: 'scope', scope: 'admin:write', module: 'notify' },
-  refusals: {},
   input: z.object({
     kind: z.enum(NOTICE_KINDS),
     title: z.string().min(1).max(200),
@@ -137,7 +129,6 @@ export const NOTIFY_NOTICE_PROPOSAL = defineProcedure({
   kind: 'query',
   path: 'notify.noticeProposal',
   access: { caller: 'scope', scope: 'admin:write', module: 'notify' },
-  refusals: {},
   input: z.object({ id: z.string().guid() }),
   output: proposalOutput.extend({ actionType: z.literal('notify.notice.publish'), targetService: z.literal('svc-notify') }),
   samples: [
@@ -152,7 +143,6 @@ export const NOTIFY_PUBLISH_NOTICE = defineProcedure({
   kind: 'mutation',
   path: 'notify.publishNotice',
   access: { caller: 'scope', scope: 'admin:write', module: 'notify' },
-  refusals: {},
   input: z.object({
     id: z.string().guid(),
     clientRequestId: z.string().min(1).max(128),
@@ -175,10 +165,7 @@ export const NOTIFY_NOTICE_AUDIENCES = defineProcedure({
   kind: 'query',
   path: 'notify.noticeAudiences',
   access: { caller: 'public' },
-  refusals: {},
-  input: NO_INPUT,
   output: z.array(z.object({ id: z.enum(NOTICE_AUDIENCES), available: z.boolean() })),
-  samples: [{ verdict: 'accept' }],
 });
 
 export const NOTIFY_OPERATOR_RECIPIENTS = defineProcedure({
@@ -187,7 +174,6 @@ export const NOTIFY_OPERATOR_RECIPIENTS = defineProcedure({
   kind: 'query',
   path: 'notify.operatorRecipients',
   access: { caller: 'scope', scope: 'admin:read', module: 'notify' },
-  refusals: {},
   input: z.object({
     state: z.enum(RECIPIENT_STATES as unknown as [string, ...string[]]),
     limit: z.number().int().min(1).max(200).optional(),
@@ -221,7 +207,6 @@ export const NOTIFY_OPERATOR_RELEASE_RECIPIENT = defineProcedure({
   kind: 'mutation',
   path: 'notify.operatorReleaseRecipient',
   access: { caller: 'scope', scope: 'admin:write', module: 'notify' },
-  refusals: {},
   input: z.object({
     userId: z.string().min(1).max(128),
     channel: outOfAppChannelSchema,
@@ -241,7 +226,6 @@ export const NOTIFY_OPERATOR_DELIVERIES = defineProcedure({
   kind: 'query',
   path: 'notify.operatorDeliveries',
   access: { caller: 'scope', scope: 'admin:read', module: 'notify' },
-  refusals: {},
   input: operatorDeliveriesInput,
   output: z.array(operatorDeliveryOutput),
   samples: [
@@ -256,7 +240,6 @@ export const NOTIFY_NOTICES = defineProcedure({
   kind: 'query',
   path: 'notify.notices',
   access: { caller: 'public' },
-  refusals: {},
   input: z.object({
     kind: z.enum(NOTICE_KINDS).optional(),
     limit: z.number().int().min(1),
@@ -275,15 +258,12 @@ export const NOTIFY_MUTE_PREFS = defineProcedure({
   kind: 'query',
   path: 'notify.mutePrefs',
   access: { caller: 'scope', scope: 'notify:read', module: 'notify' },
-  refusals: {},
-  input: NO_INPUT,
   output: z.array(
     z.object({
       channel: z.enum(['email', 'push', 'sms']),
       muted: z.boolean(),
     }),
   ),
-  samples: [{ verdict: 'accept' }],
 });
 
 export const NOTIFY_SET_MUTE = defineProcedure({
@@ -292,7 +272,6 @@ export const NOTIFY_SET_MUTE = defineProcedure({
   kind: 'mutation',
   path: 'notify.setMute',
   access: { caller: 'scope', scope: 'notify:write', module: 'notify' },
-  refusals: {},
   input: z.object({ channel: z.enum(['email', 'push', 'sms']), muted: z.boolean() }),
   output: z.array(
     z.object({
@@ -312,7 +291,6 @@ export const NOTIFY_FUNDING_NOTICES = defineProcedure({
   kind: 'query',
   path: 'notify.fundingNotices',
   access: { caller: 'public' },
-  refusals: {},
   input: z.object({ asset: noticeAsset, network: noticeNetwork }),
   output: z.object({
     asset: z.string(),
@@ -332,7 +310,6 @@ export const NOTIFY_NOTICE = defineProcedure({
   kind: 'query',
   path: 'notify.notice',
   access: { caller: 'public' },
-  refusals: {},
   input: z.object({ id: z.string().guid() }),
   output: noticeWireOutput,
   samples: [
@@ -347,13 +324,10 @@ export const NOTIFY_NOTICE_STATUS = defineProcedure({
   kind: 'query',
   path: 'notify.noticeStatus',
   access: { caller: 'public' },
-  refusals: {},
-  input: NO_INPUT,
   output: z.object({
     incidents: z.array(noticeWireOutput),
     maintenance: z.array(noticeWireOutput),
   }),
-  samples: [{ verdict: 'accept' }],
 });
 
 export const NOTIFY_ALERTS = defineProcedure({
@@ -362,7 +336,6 @@ export const NOTIFY_ALERTS = defineProcedure({
   kind: 'query',
   path: 'notify.alerts',
   access: { caller: 'scope', scope: 'notify:read', module: 'notify' },
-  refusals: {},
   input: z
     .object({
       limit: z.number().int().min(1).max(100).optional(),
@@ -381,7 +354,6 @@ export const NOTIFY_CREATE_ALERT = defineProcedure({
   kind: 'mutation',
   path: 'notify.createAlert',
   access: { caller: 'scope', scope: 'notify:write', module: 'notify' },
-  refusals: {},
   input: z.union([
     z.object({
       kind: z.literal('price').optional(),
@@ -429,7 +401,6 @@ export const NOTIFY_CANCEL_ALERT = defineProcedure({
   kind: 'mutation',
   path: 'notify.cancelAlert',
   access: { caller: 'scope', scope: 'notify:write', module: 'notify' },
-  refusals: {},
   input: z.object({ id: z.string().guid() }),
   output: z.object({ cancelled: z.boolean(), alert: priceAlertOutput.nullable() }),
   samples: [
@@ -444,7 +415,6 @@ export const NOTIFY_EVALUATE_ALERT = defineProcedure({
   kind: 'mutation',
   path: 'notify.evaluateAlert',
   access: { caller: 'scope', scope: 'notify:write', module: 'notify' },
-  refusals: {},
   input: z.union([
     z.object({ id: z.string().guid() }),
     z.object({ kind: z.enum(UNPUBLISHED_ALERT_KINDS) }),
@@ -484,10 +454,7 @@ export const NOTIFY_CATEGORY_PREFS = defineProcedure({
   kind: 'query',
   path: 'notify.categoryPrefs',
   access: { caller: 'scope', scope: 'notify:read', module: 'notify' },
-  refusals: {},
-  input: NO_INPUT,
   output: z.array(categoryPrefRowOutput),
-  samples: [{ verdict: 'accept' }],
 });
 
 export const NOTIFY_SET_CATEGORY_PREF = defineProcedure({
@@ -496,7 +463,6 @@ export const NOTIFY_SET_CATEGORY_PREF = defineProcedure({
   kind: 'mutation',
   path: 'notify.setCategoryPref',
   access: { caller: 'scope', scope: 'notify:write', module: 'notify' },
-  refusals: {},
   input: z.object({
     category: z.string().min(1).max(32),
     channel: z.string().min(1).max(16),
@@ -516,7 +482,6 @@ export const NOTIFY_UPDATE_ALERT = defineProcedure({
   kind: 'mutation',
   path: 'notify.updateAlert',
   access: { caller: 'scope', scope: 'notify:write', module: 'notify' },
-  refusals: {},
   input: z.object({
     id: z.string().guid(),
     targetPrice: z.string().min(1).max(64).optional(),
@@ -541,7 +506,6 @@ export const NOTIFY_SET_ALERT_ACTIVE = defineProcedure({
   kind: 'mutation',
   path: 'notify.setAlertActive',
   access: { caller: 'scope', scope: 'notify:write', module: 'notify' },
-  refusals: {},
   input: z.object({ id: z.string().guid(), active: z.boolean() }),
   output: z.object({ changed: z.boolean(), alert: priceAlertOutput }),
   samples: [
@@ -556,7 +520,6 @@ export const NOTIFY_DELETE_ALERT = defineProcedure({
   kind: 'mutation',
   path: 'notify.deleteAlert',
   access: { caller: 'scope', scope: 'notify:write', module: 'notify' },
-  refusals: {},
   input: z.object({ id: z.string().guid() }),
   output: z.object({ deleted: z.boolean() }),
   samples: [
@@ -571,14 +534,11 @@ export const NOTIFY_ALERT_WEBHOOK_POLICY = defineProcedure({
   kind: 'query',
   path: 'notify.alertWebhookPolicy',
   access: { caller: 'scope', scope: 'notify:read', module: 'notify' },
-  refusals: {},
-  input: NO_INPUT,
   output: z.object({
     ports: z.array(z.number().int()).nullable(),
     retrySeconds: z.array(z.number().int()).nullable(),
     timeoutMs: z.number().int(),
   }),
-  samples: [{ verdict: 'accept' }],
 });
 
 export const NOTIFY_ALERT_TRIGGERS = defineProcedure({
@@ -587,7 +547,6 @@ export const NOTIFY_ALERT_TRIGGERS = defineProcedure({
   kind: 'query',
   path: 'notify.alertTriggers',
   access: { caller: 'scope', scope: 'notify:read', module: 'notify' },
-  refusals: {},
   input: z.object({ alertId: z.string().guid().optional(), limit: z.number().int().min(1).max(200) }),
   output: z.object({
     retentionDays: z.number().int(),
@@ -624,8 +583,6 @@ export const NOTIFY_ALERT_QUOTA = defineProcedure({
   kind: 'query',
   path: 'notify.alertQuota',
   access: { caller: 'scope', scope: 'notify:read', module: 'notify' },
-  refusals: {},
-  input: NO_INPUT,
   output: z.object({
     kind: z.literal('price'),
     used: z.number().int().min(0),
@@ -633,7 +590,6 @@ export const NOTIFY_ALERT_QUOTA = defineProcedure({
     burst: z.object({ windowMinutes: z.number().int().min(1), maxTriggers: z.number().int().min(1) }).nullable(),
     maxConditions: z.number().int().min(1).nullable(),
   }),
-  samples: [{ verdict: 'accept' }],
 });
 
 export const NOTIFY_CREATE_ALERTS = defineProcedure({
@@ -642,7 +598,6 @@ export const NOTIFY_CREATE_ALERTS = defineProcedure({
   kind: 'mutation',
   path: 'notify.createAlerts',
   access: { caller: 'scope', scope: 'notify:write', module: 'notify' },
-  refusals: {},
   input: z.object({
     marketIds: z.array(z.string().min(1).max(64)).min(1).max(100),
     direction: z.enum(['above', 'below']),
@@ -662,10 +617,7 @@ export const NOTIFY_WATCHLIST_ALERTS = defineProcedure({
   kind: 'query',
   path: 'notify.watchlistAlerts',
   access: { caller: 'scope', scope: 'notify:read', module: 'notify' },
-  refusals: {},
-  input: NO_INPUT,
   output: z.object({ items: z.array(watchRuleOutput) }),
-  samples: [{ verdict: 'accept' }],
 });
 
 export const NOTIFY_CREATE_WATCHLIST_ALERT = defineProcedure({
@@ -674,7 +626,6 @@ export const NOTIFY_CREATE_WATCHLIST_ALERT = defineProcedure({
   kind: 'mutation',
   path: 'notify.createWatchlistAlert',
   access: { caller: 'scope', scope: 'notify:write', module: 'notify' },
-  refusals: {},
   input: z.object({
     listId: z.string().min(1).max(40),
     condition: z.enum(ALERT_CONDITIONS),
@@ -693,7 +644,6 @@ export const NOTIFY_STOP_WATCHLIST_ALERT = defineProcedure({
   kind: 'mutation',
   path: 'notify.stopWatchlistAlert',
   access: { caller: 'scope', scope: 'notify:write', module: 'notify' },
-  refusals: {},
   input: z.object({ id: z.string().guid() }),
   output: z.object({ rule: watchRuleOutput.nullable() }),
   samples: [
@@ -708,7 +658,6 @@ export const NOTIFY_STATUS_FEED = defineProcedure({
   kind: 'query',
   path: 'notify.statusFeed',
   access: { caller: 'public' },
-  refusals: {},
   input: z.object({ days: z.number().int().min(1) }),
   output: statusFeedOutput,
   samples: [
@@ -723,7 +672,6 @@ export const NOTIFY_CHANGELOG = defineProcedure({
   kind: 'query',
   path: 'notify.changelog',
   access: { caller: 'public' },
-  refusals: {},
   input: z.object({
     area: changelogArea.optional(),
     breaking: z.boolean().optional(),
@@ -743,7 +691,6 @@ export const NOTIFY_UPCOMING_CHANGES = defineProcedure({
   kind: 'query',
   path: 'notify.upcomingChanges',
   access: { caller: 'public' },
-  refusals: {},
   input: z.object({ language: noticeLanguage.optional() }).optional(),
   output: z.object({
     upcoming: z.array(localizedNoticeOutput),
@@ -761,7 +708,6 @@ export const NOTIFY_LIST = defineProcedure({
   kind: 'query',
   path: 'notify.list',
   access: { caller: 'scope', scope: 'notify:read', module: 'notify' },
-  refusals: {},
   input: z
     .object({
       cursor: z.string().guid().optional(),

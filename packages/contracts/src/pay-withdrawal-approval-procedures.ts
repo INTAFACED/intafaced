@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { defineProcedure } from './procedure.js';
 import { decideInputSchema, getInputSchema, listInputSchema, requestViewSchema } from './pay-call-schemas.js';
 
-const base = { service: 'svc-pay', module: 'pay', transport: 'trpc' } as const;
+const base = { service: 'svc-pay', module: 'pay', transport: 'trpc', refusals: {} } as const;
 
 export const PAY_WITHDRAWAL_APPROVAL_LIST = defineProcedure({
   ...base,
@@ -10,7 +10,6 @@ export const PAY_WITHDRAWAL_APPROVAL_LIST = defineProcedure({
   kind: 'query',
   path: 'withdrawalApproval.list',
   access: { caller: 'scope', scope: 'trade:read', module: 'ledger' },
-  refusals: {},
   input: listInputSchema,
   output: z.array(requestViewSchema),
   samples: [
@@ -25,7 +24,6 @@ export const PAY_WITHDRAWAL_APPROVAL_GET = defineProcedure({
   kind: 'query',
   path: 'withdrawalApproval.get',
   access: { caller: 'scope', scope: 'trade:read', module: 'ledger' },
-  refusals: {},
   input: getInputSchema,
   output: requestViewSchema,
   samples: [
@@ -40,7 +38,6 @@ export const PAY_WITHDRAWAL_APPROVAL_CANCEL = defineProcedure({
   kind: 'mutation',
   path: 'withdrawalApproval.cancel',
   access: { caller: 'scope', scope: 'trade:write', module: 'ledger' },
-  refusals: {},
   input: decideInputSchema,
   output: requestViewSchema,
   samples: [

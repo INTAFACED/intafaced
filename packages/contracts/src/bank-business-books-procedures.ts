@@ -11,7 +11,7 @@ import {
 import { accountId, period } from './bank-call-schemas.js';
 import { stepUpApprovalField } from './bank-cards-procedures.js';
 
-const base = { service: 'svc-bank', module: 'bank', transport: 'trpc' } as const;
+const base = { service: 'svc-bank', module: 'bank', transport: 'trpc', refusals: {} } as const;
 
 export const BANK_BUSINESS_BOOKS_CONNECT_ACCOUNTING = defineProcedure({
   ...base,
@@ -19,7 +19,6 @@ export const BANK_BUSINESS_BOOKS_CONNECT_ACCOUNTING = defineProcedure({
   kind: 'mutation',
   path: 'businessBooks.connectAccounting',
   access: { caller: 'scope', scope: 'bank:write', module: 'bank' },
-  refusals: {},
   input: z.object({ accountId }).strict(),
   output: businessAccountingConnectionSchema,
   samples: [
@@ -34,7 +33,6 @@ export const BANK_BUSINESS_BOOKS_EXPORT_STATEMENT = defineProcedure({
   kind: 'mutation',
   path: 'businessBooks.exportStatement',
   access: { caller: 'scope', scope: 'bank:read', module: 'bank' },
-  refusals: {},
   input: z
     .object({
       accountId,
@@ -66,7 +64,6 @@ export const BANK_BUSINESS_BOOKS_SAVE_RULE = defineProcedure({
   kind: 'mutation',
   path: 'businessBooks.saveRule',
   access: { caller: 'scope', scope: 'bank:write', module: 'bank' },
-  refusals: {},
   input: z
     .object({
       accountId,
@@ -97,7 +94,6 @@ export const BANK_BUSINESS_BOOKS_TEST_RULE = defineProcedure({
   kind: 'query',
   path: 'businessBooks.testRule',
   access: { caller: 'scope', scope: 'bank:read', module: 'bank' },
-  refusals: {},
   input: z.object({ accountId, ...period, payeeContains: z.string().min(1).max(80) }).strict(),
   output: z.object({ matches: z.array(businessBookLineSchema) }),
   samples: [
@@ -120,7 +116,6 @@ export const BANK_BUSINESS_BOOKS_CODE_LINES = defineProcedure({
   kind: 'mutation',
   path: 'businessBooks.codeLines',
   access: { caller: 'scope', scope: 'bank:write', module: 'bank' },
-  refusals: {},
   input: z
     .object({
       accountId,
@@ -151,7 +146,6 @@ export const BANK_BUSINESS_BOOKS_OVERVIEW = defineProcedure({
   kind: 'query',
   path: 'businessBooks.overview',
   access: { caller: 'scope', scope: 'bank:read', module: 'bank' },
-  refusals: {},
   input: z.object({ accountId }).strict(),
   output: businessBooksOverviewSchema,
   samples: [
@@ -166,7 +160,6 @@ export const BANK_BUSINESS_BOOKS_LINES = defineProcedure({
   kind: 'query',
   path: 'businessBooks.lines',
   access: { caller: 'scope', scope: 'bank:read', module: 'bank' },
-  refusals: {},
   input: z.object({ accountId, ...period }).strict(),
   output: z.object({ items: z.array(businessBookLineSchema) }),
   samples: [

@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { defineProcedure, NO_INPUT, type Refusals } from './procedure.js';
+import { defineProcedure, type Refusals } from './procedure.js';
 
 /**
  * External: Our builder address's account mode at each venue (J-ops-console-28), for the founder console. A venue pays builder fees
@@ -72,9 +72,7 @@ export const TRADE_BUILDER_ACCOUNT_MODE = defineProcedure({
     'trade.user_venue_off': 'SERVICE_UNAVAILABLE',
     'trade.builder_address_unset': 'PRECONDITION_FAILED',
   }),
-  input: NO_INPUT,
   output: builderAccountModeSchema,
-  samples: [{ verdict: 'accept' }],
 });
 
 export const BUILDER_RECOVERY_METHOD_MAX = 2000;
@@ -100,9 +98,7 @@ export const TRADE_BUILDER_RECOVERY = defineProcedure({
   path: 'admin.builderFees.recovery',
   access: { caller: 'scope', scope: 'admin:read' },
   refusals: refuse({ 'trade.builder_address_unset': 'PRECONDITION_FAILED' }),
-  input: NO_INPUT,
   output: builderRecoverySchema,
-  samples: [{ verdict: 'accept' }],
 });
 
 const isoTime = z.string().datetime({ offset: true });

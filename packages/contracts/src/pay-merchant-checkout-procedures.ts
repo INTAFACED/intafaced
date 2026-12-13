@@ -6,7 +6,7 @@ import {
   checkoutBrandingSavedSchema,
 } from './merchant-checkout-branding.js';
 
-const base = { service: 'svc-pay', module: 'pay', transport: 'trpc' } as const;
+const base = { service: 'svc-pay', module: 'pay', transport: 'trpc', refusals: {} } as const;
 
 export const PAY_MERCHANT_CHECKOUT_BRANDING_GET = defineProcedure({
   ...base,
@@ -14,7 +14,6 @@ export const PAY_MERCHANT_CHECKOUT_BRANDING_GET = defineProcedure({
   kind: 'query',
   path: 'merchantCheckout.branding.get',
   access: { caller: 'anyScope', scopes: ['pay:onboard', 'pay:read'], module: 'pay' },
-  refusals: {},
   input: checkoutBrandingGetInputSchema,
   output: checkoutBrandingSchema,
   samples: [
@@ -29,7 +28,6 @@ export const PAY_MERCHANT_CHECKOUT_BRANDING_SAVE = defineProcedure({
   kind: 'mutation',
   path: 'merchantCheckout.branding.save',
   access: { caller: 'anyScope', scopes: ['pay:write', 'pay:onboard'], module: 'pay', check: 'teamMember' },
-  refusals: {},
   input: checkoutBrandingSaveInputSchema,
   output: checkoutBrandingSavedSchema,
   samples: [

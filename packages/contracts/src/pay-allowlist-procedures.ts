@@ -59,7 +59,7 @@ const DECIDE = [
   'allowlist.approver_not_eligible',
 ] as const;
 
-const base = { service: 'svc-pay', module: 'pay', transport: 'trpc' } as const;
+const base = { service: 'svc-pay', module: 'pay', transport: 'trpc', refusals: {} } as const;
 const READ = { caller: 'scope', scope: 'trade:read', module: 'ledger' } as const;
 const WRITE = { caller: 'scope', scope: 'trade:write', module: 'ledger' } as const;
 const WITHDRAW = { caller: 'scope', scope: 'trade:withdraw', module: 'ledger' } as const;
@@ -73,7 +73,6 @@ export const PAY_ALLOWLIST_MODE = defineProcedure({
   kind: 'query',
   path: 'allowlist.mode',
   access: READ,
-  refusals: refuse(),
   input: z.object({}).strict(),
   output: payAllowlistModeSchema,
   samples: [
@@ -88,7 +87,6 @@ export const PAY_ALLOWLIST_POLICY = defineProcedure({
   kind: 'query',
   path: 'allowlist.policy',
   access: READ,
-  refusals: refuse(),
   input: z.object({}).strict(),
   output: payAllowlistPolicySchema,
   samples: [

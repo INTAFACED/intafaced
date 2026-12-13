@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { defineProcedure, NO_INPUT } from './procedure.js';
+import { defineProcedure } from './procedure.js';
 import { withdrawTokenApprovalSchema } from './device-signature.js';
 import { signInChallengeSchema, signInChallengeProofSchema } from './identity-signin-challenge.js';
 import { kycTradingChecksRunInputSchema } from './identity-kyc-trading-checks.js';
@@ -21,7 +21,7 @@ import {
 } from './identity-call-schemas.js';
 import { jsonValueSchema } from './procedure-strict-schema.js';
 
-const base = { service: 'svc-identity', module: 'identity', transport: 'trpc' } as const;
+const base = { service: 'svc-identity', module: 'identity', transport: 'trpc', refusals: {} } as const;
 
 export const IDENTITY_AUTH_CHALLENGE = defineProcedure({
   ...base,
@@ -29,10 +29,7 @@ export const IDENTITY_AUTH_CHALLENGE = defineProcedure({
   kind: 'mutation',
   path: 'auth.challenge',
   access: { caller: 'public' },
-  refusals: {},
-  input: NO_INPUT,
   output: signInChallengeSchema,
-  samples: [{ verdict: 'accept' }],
 });
 
 export const IDENTITY_AUTH_DEVICE_APPROVE = defineProcedure({
@@ -41,7 +38,6 @@ export const IDENTITY_AUTH_DEVICE_APPROVE = defineProcedure({
   kind: 'mutation',
   path: 'auth.deviceApprove',
   access: { caller: 'public' },
-  refusals: {},
   input: z
     .object({
       flowId: z.string().guid(),
@@ -63,7 +59,6 @@ export const IDENTITY_AUTH_DEVICE_COMPLETE = defineProcedure({
   kind: 'mutation',
   path: 'auth.deviceComplete',
   access: { caller: 'public' },
-  refusals: {},
   input: z
     .object({ flowId: z.string().guid(), secret: z.string().min(16).max(128), deviceKey: z.string().min(16).max(128).optional() })
     .strict(),
@@ -80,7 +75,6 @@ export const IDENTITY_AUTH_CHANGE_PASSWORD = defineProcedure({
   kind: 'mutation',
   path: 'auth.changePassword',
   access: { caller: 'signedIn' },
-  refusals: {},
   input: z.object({ currentPassword: z.string().min(1).max(200), newPassword: z.string().max(200) }),
   output: z.object({ ok: z.literal(true) }),
   samples: [
@@ -95,10 +89,7 @@ export const IDENTITY_AUTH_SELF_FREEZE_STATUS = defineProcedure({
   kind: 'query',
   path: 'auth.selfFreezeStatus',
   access: { caller: 'signedIn' },
-  refusals: {},
-  input: NO_INPUT,
   output: z.object({ frozen: z.boolean(), reason: z.enum(SELF_FREEZE_REASONS).nullable(), since: z.string().nullable() }),
-  samples: [{ verdict: 'accept' }],
 });
 
 export const IDENTITY_AUTH_SELF_FREEZE = defineProcedure({
@@ -107,7 +98,6 @@ export const IDENTITY_AUTH_SELF_FREEZE = defineProcedure({
   kind: 'mutation',
   path: 'auth.selfFreeze',
   access: { caller: 'signedIn' },
-  refusals: {},
   input: withOwnerProof({ reason: z.enum(SELF_FREEZE_REASONS) }),
   output: z.object({ frozen: z.literal(true), reason: z.enum(SELF_FREEZE_REASONS), since: z.string(), changed: z.boolean() }),
   samples: [
@@ -122,10 +112,7 @@ export const IDENTITY_AUTH_REQUEST_EMAIL_CONFIRMATION = defineProcedure({
   kind: 'mutation',
   path: 'auth.requestEmailConfirmation',
   access: { caller: 'signedIn' },
-  refusals: {},
-  input: NO_INPUT,
   output: z.object({ accepted: z.literal(true) }),
-  samples: [{ verdict: 'accept' }],
 });
 
 export const IDENTITY_AUTH_LOGIN_CODE_REQUEST = defineProcedure({
@@ -134,7 +121,6 @@ export const IDENTITY_AUTH_LOGIN_CODE_REQUEST = defineProcedure({
   kind: 'mutation',
   path: 'auth.loginCodeRequest',
   access: { caller: 'public' },
-  refusals: {},
   input: z.object({ identifier: z.string().trim().min(1).max(320) }),
   output: loginCodeAccepted,
   samples: [
@@ -149,7 +135,6 @@ export const IDENTITY_AUTH_LOGIN_WITH_CODE = defineProcedure({
   kind: 'mutation',
   path: 'auth.loginWithCode',
   access: { caller: 'public' },
-  refusals: {},
   input: z.object({
     flowId: z.string().guid(),
     code: z.string().trim().min(1).max(12),
@@ -169,7 +154,6 @@ export const IDENTITY_AUTH_LOGIN_CODE_RESEND = defineProcedure({
   kind: 'mutation',
   path: 'auth.loginCodeResend',
   access: { caller: 'public' },
-  refusals: {},
   input: z.object({ flowId: z.string().guid() }),
   output: loginCodeAccepted,
   samples: [
@@ -184,7 +168,6 @@ export const IDENTITY_AUTH_CONFIRM_EMAIL = defineProcedure({
   kind: 'mutation',
   path: 'auth.confirmEmail',
   access: { caller: 'public' },
-  refusals: {},
   input: z.object({ token: z.string().trim().min(1).max(500) }),
   output: z.object({ confirmed: z.literal(true) }),
   samples: [
@@ -199,7 +182,6 @@ export const IDENTITY_AUTH_DEAD_LINK = defineProcedure({
   kind: 'mutation',
   path: 'auth.deadLink',
   access: { caller: 'public' },
-  refusals: {},
   input: z.object({ kind: z.enum(['email', 'reset']), token: z.string().trim().max(500) }),
   output: deadLinkSchema,
   samples: [
@@ -214,7 +196,6 @@ export const IDENTITY_AUTH_REQUEST_HANDLE_RECOVERY = defineProcedure({
   kind: 'mutation',
   path: 'auth.requestHandleRecovery',
   access: { caller: 'public' },
-  refusals: {},
   input: z.object({ email: z.string().trim().email().max(320) }),
   output: z.object({ accepted: z.literal(true) }),
   samples: [
@@ -229,10 +210,7 @@ export const IDENTITY_AUTH_PASSWORD_RESET_LIMITS = defineProcedure({
   kind: 'query',
   path: 'auth.passwordResetLimits',
   access: { caller: 'public' },
-  refusals: {},
-  input: NO_INPUT,
   output: limitsSchema,
-  samples: [{ verdict: 'accept' }],
 });
 
 export const IDENTITY_AUTH_REQUEST_PASSWORD_RESET = defineProcedure({
@@ -241,7 +219,6 @@ export const IDENTITY_AUTH_REQUEST_PASSWORD_RESET = defineProcedure({
   kind: 'mutation',
   path: 'auth.requestPasswordReset',
   access: { caller: 'public' },
-  refusals: {},
   input: z.object({ email: z.string().trim().email().max(320) }),
   output: z.object({ accepted: z.literal(true) }),
   samples: [
@@ -256,7 +233,6 @@ export const IDENTITY_AUTH_COMPLETE_PASSWORD_RESET = defineProcedure({
   kind: 'mutation',
   path: 'auth.completePasswordReset',
   access: { caller: 'public' },
-  refusals: {},
   input: z.object({
     email: z.string().trim().email().max(320).optional(),
     code: z.string().trim().min(1).max(200),
@@ -275,10 +251,7 @@ export const IDENTITY_AUTH_SIGN_UP_PASSWORD_SCREENING = defineProcedure({
   kind: 'query',
   path: 'auth.signUpPasswordScreening',
   access: { caller: 'public' },
-  refusals: {},
-  input: NO_INPUT,
   output: z.object({ breachedList: z.enum(['on', 'unset']) }),
-  samples: [{ verdict: 'accept' }],
 });
 
 export const IDENTITY_AUTH_SIGN_UP_FINISH = defineProcedure({
@@ -287,7 +260,6 @@ export const IDENTITY_AUTH_SIGN_UP_FINISH = defineProcedure({
   kind: 'mutation',
   path: 'auth.signUpFinish',
   access: { caller: 'public' },
-  refusals: {},
   input: z.object({
     flowId: z.string().guid(),
     ticket: z.string().min(16).max(128),
@@ -331,7 +303,6 @@ export const IDENTITY_AUTH_OAUTH_START = defineProcedure({
   kind: 'mutation',
   path: 'auth.oauthStart',
   access: { caller: 'public' },
-  refusals: {},
   input: z.object({ provider: socialProviderName }).strict(),
   output: z.object({ provider: z.string(), authorizationUrl: z.string(), expiresAt: z.string() }).strict(),
   samples: [
@@ -346,7 +317,6 @@ export const IDENTITY_AUTH_SUB_ACCOUNT_SESSION = defineProcedure({
   kind: 'mutation',
   path: 'auth.subAccountSession',
   access: { caller: 'signedIn' },
-  refusals: {},
   input: z.object({ subAccountId: z.string().guid() }),
   output: z.object({
     accessToken: z.string(),
@@ -368,10 +338,7 @@ export const IDENTITY_AUTH_OWNER_PROOF_OPTIONS = defineProcedure({
   kind: 'mutation',
   path: 'auth.ownerProofOptions',
   access: { caller: 'person' },
-  refusals: {},
-  input: NO_INPUT,
   output: authenticationOptions,
-  samples: [{ verdict: 'accept' }],
 });
 
 export const IDENTITY_AUTH_STEP_UP_OPTIONS = defineProcedure({
@@ -380,10 +347,7 @@ export const IDENTITY_AUTH_STEP_UP_OPTIONS = defineProcedure({
   kind: 'mutation',
   path: 'auth.stepUpOptions',
   access: { caller: 'signedIn' },
-  refusals: {},
-  input: NO_INPUT,
   output: authenticationOptions,
-  samples: [{ verdict: 'accept' }],
 });
 
 export const IDENTITY_AUTH_LOGOUT_ALL = defineProcedure({
@@ -392,10 +356,7 @@ export const IDENTITY_AUTH_LOGOUT_ALL = defineProcedure({
   kind: 'mutation',
   path: 'auth.logoutAll',
   access: { caller: 'person' },
-  refusals: {},
-  input: NO_INPUT,
   output: loggedOutEverywhereSchema,
-  samples: [{ verdict: 'accept' }],
 });
 
 export const IDENTITY_AUTH_LOGIN = defineProcedure({
@@ -404,7 +365,6 @@ export const IDENTITY_AUTH_LOGIN = defineProcedure({
   kind: 'mutation',
   path: 'auth.login',
   access: { caller: 'public' },
-  refusals: {},
   input: z.object({
     identifier: z.string().min(1),
     password: z.string().min(1),
@@ -425,7 +385,6 @@ export const IDENTITY_AUTH_REGISTER = defineProcedure({
   kind: 'mutation',
   path: 'auth.register',
   access: { caller: 'public' },
-  refusals: {},
   input: z.object({
     handle: z.string().regex(/^[a-zA-Z0-9_]{3,32}$/, 'handle must be 3-32 letters, numbers or underscores'),
     email: z.string().email(),
@@ -447,10 +406,7 @@ export const IDENTITY_AUTH_FOUNDER_ENROLMENT_STATUS = defineProcedure({
   kind: 'query',
   path: 'auth.founderEnrolmentStatus',
   access: { caller: 'public' },
-  refusals: {},
-  input: NO_INPUT,
   output: z.object({ open: z.boolean() }),
-  samples: [{ verdict: 'accept' }],
 });
 
 export const IDENTITY_AUTH_REFRESH = defineProcedure({
@@ -459,7 +415,6 @@ export const IDENTITY_AUTH_REFRESH = defineProcedure({
   kind: 'mutation',
   path: 'auth.refresh',
   access: { caller: 'public' },
-  refusals: {},
   input: z
     .object({
       refreshToken: z.string().min(1).optional(),
@@ -479,7 +434,6 @@ export const IDENTITY_AUTH_LOGOUT = defineProcedure({
   kind: 'mutation',
   path: 'auth.logout',
   access: { caller: 'public' },
-  refusals: {},
   input: z.object({ refreshToken: z.string().min(1).optional() }).optional(),
   output: z.object({ ok: z.literal(true) }),
   samples: [
@@ -494,7 +448,6 @@ export const IDENTITY_AUTH_WALLET_CHALLENGE = defineProcedure({
   kind: 'mutation',
   path: 'auth.walletChallenge',
   access: { caller: 'public' },
-  refusals: {},
   input: walletChallengeInput,
   output: walletChallengeOutput,
   samples: [
@@ -509,7 +462,6 @@ export const IDENTITY_AUTH_WALLET_SIGN_IN = defineProcedure({
   kind: 'mutation',
   path: 'auth.walletSignIn',
   access: { caller: 'public' },
-  refusals: {},
   input: z
     .object({
       ...walletAnswerFields,
@@ -530,7 +482,6 @@ export const IDENTITY_AUTH_CONFIRM_EMAIL_CODE = defineProcedure({
   kind: 'mutation',
   path: 'auth.confirmEmailCode',
   access: { caller: 'signedIn' },
-  refusals: {},
   input: z.object({
     code: z
       .string()
@@ -550,7 +501,6 @@ export const IDENTITY_AUTH_STEP_UP = defineProcedure({
   kind: 'mutation',
   path: 'auth.stepUp',
   access: { caller: 'signedIn' },
-  refusals: {},
   input: z
     .object({
       totpCode: z
@@ -591,7 +541,6 @@ export const IDENTITY_AUTH_LOGIN_SECOND_STEP_PASSKEY = defineProcedure({
   kind: 'mutation',
   path: 'auth.loginSecondStepPasskey',
   access: { caller: 'public' },
-  refusals: {},
   input: z.object({
     credential: z.object({
       id: z.string().min(1),
@@ -630,7 +579,6 @@ export const IDENTITY_AUTH_STEP_UP_PAY = defineProcedure({
   kind: 'mutation',
   path: 'auth.stepUpPay',
   access: { caller: 'signedIn' },
-  refusals: {},
   input: z.object({
     merchantId: z.string().guid(),
     scopes: z

@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { assetIdSchema } from './asset-id.js';
-import { defineProcedure, NO_INPUT, type Refusals, type RefusalStatus } from './procedure.js';
+import { defineProcedure, type Refusals, type RefusalStatus } from './procedure.js';
 
 export const MINING_DIFFICULTY = /^[1-9]\d{0,37}$/;
 export const MINING_WORKER_NAME = /^[A-Za-z0-9_-]{1,64}$/;
@@ -24,7 +24,7 @@ const refuse = (...codes: string[]): Refusals =>
     ),
   );
 
-const base = { service: 'svc-mining-pool', module: 'mining', transport: 'trpc' } as const;
+const base = { service: 'svc-mining-pool', module: 'mining', transport: 'trpc', refusals: {} } as const;
 
 const shareFilter = z.object({
   windowId: z.string().max(200).optional(),
@@ -136,9 +136,7 @@ export const MINING_WORKERS_SOLO_CREDIT = defineProcedure({
   path: 'workers.soloCredit',
   access: CUSTOMER,
   refusals: refuse('mining.emission_unpublished'),
-  input: NO_INPUT,
   output: z.never(),
-  samples: [{ verdict: 'accept' }],
 });
 
 export const MINING_OPS_WORKERS = defineProcedure({
@@ -163,7 +161,6 @@ export const MINING_OPS_SHARES = defineProcedure({
   kind: 'query',
   path: 'ops.shares',
   access: OPERATOR,
-  refusals: refuse(),
   input: shareFilter,
   output: shareReport,
   samples: SHARE_SAMPLES,
@@ -175,8 +172,6 @@ export const MINING_OPS_WINDOWS = defineProcedure({
   kind: 'query',
   path: 'ops.windows',
   access: OPERATOR,
-  refusals: refuse(),
-  input: NO_INPUT,
   output: z.object({
     asOf: z.string(),
     windows: z.array(
@@ -192,7 +187,6 @@ export const MINING_OPS_WINDOWS = defineProcedure({
       }),
     ),
   }),
-  samples: [{ verdict: 'accept' }],
 });
 
 export const MINING_SHARES_MINE = defineProcedure({
@@ -201,7 +195,6 @@ export const MINING_SHARES_MINE = defineProcedure({
   kind: 'query',
   path: 'shares.mine',
   access: CUSTOMER,
-  refusals: refuse(),
   input: shareFilter,
   output: shareReport,
   samples: SHARE_SAMPLES,
@@ -213,8 +206,6 @@ export const MINING_WINDOWS_PENDING = defineProcedure({
   kind: 'query',
   path: 'windows.pending',
   access: CUSTOMER,
-  refusals: refuse(),
-  input: NO_INPUT,
   output: z.object({
     asOf: z.string(),
     windows: z.array(
@@ -229,7 +220,6 @@ export const MINING_WINDOWS_PENDING = defineProcedure({
       }),
     ),
   }),
-  samples: [{ verdict: 'accept' }],
 });
 
 export const MINING_PAYOUTS_MINE = defineProcedure({
@@ -265,15 +255,12 @@ export const MINING_TERMS = defineProcedure({
   kind: 'query',
   path: 'terms',
   access: { caller: 'signedIn' },
-  refusals: refuse(),
-  input: NO_INPUT,
   output: z.object({
     feeBps: z.number().int().min(0).max(9999).nullable(),
     feeReason: z.enum(['fee_unconfigured']).nullable(),
     windowSize: z.number().int().positive().nullable(),
     windowSizeReason: z.enum(['window_size_unconfigured']).nullable(),
   }),
-  samples: [{ verdict: 'accept' }],
 });
 
 export const MINING_OVERVIEW = defineProcedure({
@@ -283,7 +270,6 @@ export const MINING_OVERVIEW = defineProcedure({
   path: 'overview',
   access: SIGNED,
   refusals: refuse('mining.overview_unset'),
-  input: NO_INPUT,
   output: z.object({
     version: z.string().min(1),
     what: z.string().nullable(),
@@ -292,7 +278,6 @@ export const MINING_OVERVIEW = defineProcedure({
     revenueSplit: z.string().nullable(),
     notSupported: z.string().nullable(),
   }),
-  samples: [{ verdict: 'accept' }],
 });
 
 export const MINING_MINER_SECRET_STATUS = defineProcedure({
@@ -302,9 +287,7 @@ export const MINING_MINER_SECRET_STATUS = defineProcedure({
   path: 'minerSecret.status',
   access: CUSTOMER,
   refusals: refuse('mining.pg_unavailable'),
-  input: NO_INPUT,
   output: z.object({ issuedAt: z.string().nullable() }),
-  samples: [{ verdict: 'accept' }],
 });
 
 export const MINING_MINER_SECRET_ISSUE = defineProcedure({
@@ -314,9 +297,7 @@ export const MINING_MINER_SECRET_ISSUE = defineProcedure({
   path: 'minerSecret.issue',
   access: RIG,
   refusals: refuse('mining.pg_unavailable'),
-  input: NO_INPUT,
   output: z.object({ secret: z.string(), issuedAt: z.string() }),
-  samples: [{ verdict: 'accept' }],
 });
 
 export const MINING_CONNECTION = defineProcedure({
@@ -326,7 +307,6 @@ export const MINING_CONNECTION = defineProcedure({
   path: 'connection',
   access: SIGNED,
   refusals: refuse('mining.connection_unset'),
-  input: NO_INPUT,
   output: z.object({
     host: z.string().min(1),
     port: z.string().regex(/^[1-9]\d{0,4}$/),
@@ -334,7 +314,6 @@ export const MINING_CONNECTION = defineProcedure({
     accountId: z.string().min(1),
     workerNamePattern: z.string().nullable(),
   }),
-  samples: [{ verdict: 'accept' }],
 });
 
 export const MINING_POW = defineProcedure({
@@ -344,12 +323,10 @@ export const MINING_POW = defineProcedure({
   path: 'pow',
   access: SIGNED,
   refusals: refuse('audit.external'),
-  input: NO_INPUT,
   output: z.discriminatedUnion('status', [
     z.object({ status: z.literal('published'), dimension: z.number().int(), targetBits: z.number().int(), testnet: z.literal(true) }),
     z.object({ status: z.literal('unset'), code: z.literal('mining.pow_spec_unset') }),
   ]),
-  samples: [{ verdict: 'accept' }],
 });
 
 export const MINING_PROBE = defineProcedure({
@@ -359,13 +336,11 @@ export const MINING_PROBE = defineProcedure({
   path: 'probe',
   access: SIGNED,
   refusals: refuse('mining.probe_limit_unset', 'mining.probe_timeout_unset', 'mining.probe_limit_reached', 'mining.connection_unset'),
-  input: NO_INPUT,
   output: z.object({
     result: z.enum(['reachable', 'refused', 'timed_out']),
     roundTripMs: z.string().regex(/^(0|[1-9]\d*)$/),
     viewpoint: z.literal('pool_network'),
   }),
-  samples: [{ verdict: 'accept' }],
 });
 
 export const MINING_PROCEDURES = [

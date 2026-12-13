@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { defineProcedure } from './procedure.js';
 import { balance, blocker, feature, SUB_ACCOUNT_KINDS } from './identity-call-schemas.js';
 
-const base = { service: 'svc-identity', module: 'identity', transport: 'trpc' } as const;
+const base = { service: 'svc-identity', module: 'identity', transport: 'trpc', refusals: {} } as const;
 
 export const IDENTITY_SUB_ACCOUNTS_CREATE = defineProcedure({
   ...base,
@@ -10,7 +10,6 @@ export const IDENTITY_SUB_ACCOUNTS_CREATE = defineProcedure({
   kind: 'mutation',
   path: 'subAccounts.create',
   access: { caller: 'person', scope: 'identity:write' },
-  refusals: {},
   input: z.object({
     label: z.string().min(1).max(64),
     purpose: z.string().max(200).optional(),
@@ -30,7 +29,6 @@ export const IDENTITY_SUB_ACCOUNTS_DELETE_CHECK = defineProcedure({
   kind: 'query',
   path: 'subAccounts.deleteCheck',
   access: { caller: 'signedIn' },
-  refusals: {},
   input: z.object({ subAccountId: z.string().guid() }).strict(),
   output: z.object({ blockers: z.array(blocker), balances: z.array(balance) }),
   samples: [
@@ -45,7 +43,6 @@ export const IDENTITY_SUB_ACCOUNTS_DELETE = defineProcedure({
   kind: 'mutation',
   path: 'subAccounts.delete',
   access: { caller: 'signedIn' },
-  refusals: {},
   input: z
     .object({ subAccountId: z.string().guid(), stepUpApprovalId: z.string().guid(), clientRequestId: z.string().min(1).max(128) })
     .strict(),
@@ -69,7 +66,6 @@ export const IDENTITY_SUB_ACCOUNTS_GET_FEATURES = defineProcedure({
   kind: 'query',
   path: 'subAccounts.getFeatures',
   access: { caller: 'signedIn' },
-  refusals: {},
   input: z.object({ subAccountId: z.string().guid() }).strict(),
   output: z.object({
     kind: z.enum(SUB_ACCOUNT_KINDS),
@@ -89,7 +85,6 @@ export const IDENTITY_SUB_ACCOUNTS_ASSETS = defineProcedure({
   kind: 'query',
   path: 'subAccounts.assets',
   access: { caller: 'signedIn' },
-  refusals: {},
   input: z.object({ subAccountId: z.string().guid() }).strict(),
   output: z.object({ balances: z.array(balance) }),
   samples: [
@@ -104,7 +99,6 @@ export const IDENTITY_SUB_ACCOUNTS_SET_FEATURES = defineProcedure({
   kind: 'mutation',
   path: 'subAccounts.setFeatures',
   access: { caller: 'signedIn' },
-  refusals: {},
   input: z.object({ subAccountId: z.string().guid(), feature, enabled: z.boolean() }).strict(),
   output: z.object({ feature, enabled: z.boolean(), changed: z.boolean() }),
   samples: [
@@ -119,7 +113,6 @@ export const IDENTITY_SUB_ACCOUNTS_LIST = defineProcedure({
   kind: 'query',
   path: 'subAccounts.list',
   access: { caller: 'scope', scope: 'identity:read' },
-  refusals: {},
   input: z.object({ limit: z.number().int().min(1).max(200) }),
   output: z.array(
     z.object({

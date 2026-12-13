@@ -9,7 +9,7 @@ import {
   payHaltSetResultSchema,
   type PayHaltErrorCode,
 } from './pay-halts.js';
-import { defineProcedure, NO_INPUT, type Refusals, type RefusalStatus } from './procedure.js';
+import { defineProcedure, type Refusals, type RefusalStatus } from './procedure.js';
 
 const STATUS = {
   'pay.halt_store_unavailable': 'SERVICE_UNAVAILABLE',
@@ -28,9 +28,7 @@ export const PAY_HALTS_OPERATOR_STATUS = defineProcedure({
   kind: 'query',
   path: 'payHalts.operatorStatus',
   refusals: refuse('pay.halt_store_unavailable'),
-  input: NO_INPUT,
   output: payHaltOperatorStatusSchema,
-  samples: [{ verdict: 'accept' }],
 });
 
 export const PAY_HALTS_SET = defineProcedure({

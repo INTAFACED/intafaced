@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { defineProcedure } from './procedure.js';
 import { settingsOut } from './identity-call-schemas.js';
 
-const base = { service: 'svc-identity', module: 'identity', transport: 'trpc' } as const;
+const base = { service: 'svc-identity', module: 'identity', transport: 'trpc', refusals: {} } as const;
 
 export const IDENTITY_SET_IDLE_SIGNOUT = defineProcedure({
   ...base,
@@ -10,7 +10,6 @@ export const IDENTITY_SET_IDLE_SIGNOUT = defineProcedure({
   kind: 'mutation',
   path: 'setIdleSignout',
   access: { caller: 'scope', scope: 'identity:write' },
-  refusals: {},
   input: z.object({ seconds: z.number().int().nullable() }).strict(),
   output: settingsOut,
   samples: [

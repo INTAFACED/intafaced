@@ -1,4 +1,4 @@
-import { defineProcedure, NO_INPUT } from './procedure.js';
+import { defineProcedure } from './procedure.js';
 import { preferencesSchema, preferencesSetInputSchema } from './ops-console-preferences.js';
 
 const base = { service: 'svc-ops', module: 'ops', transport: 'trpc' } as const;
@@ -10,7 +10,6 @@ export const OPS_PREFERENCES_GET = defineProcedure({
   path: 'preferences.get',
   access: { caller: 'scope', scope: 'admin:read', module: 'core-ops', plane: 'fiat' },
   refusals: { 'ops.preferences_storage_unconfigured': 'PRECONDITION_FAILED' },
-  input: NO_INPUT,
   output: preferencesSchema,
   outputChecks: {
     time_zone_holds: {
@@ -23,7 +22,6 @@ export const OPS_PREFERENCES_GET = defineProcedure({
       says: 'not a time zone',
     },
   },
-  samples: [{ verdict: 'accept' }],
 });
 
 export const OPS_PREFERENCES_SET = defineProcedure({

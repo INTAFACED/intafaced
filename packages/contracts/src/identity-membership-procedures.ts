@@ -1,8 +1,8 @@
 import { z } from 'zod';
-import { defineProcedure, NO_INPUT } from './procedure.js';
+import { defineProcedure } from './procedure.js';
 import { assetIdSchema } from './asset-id.js';
 
-const base = { service: 'svc-identity', module: 'identity', transport: 'trpc' } as const;
+const base = { service: 'svc-identity', module: 'identity', transport: 'trpc', refusals: {} } as const;
 
 export const MEMBERSHIP_NOT_OFFERED = 'identity.membership_not_offered' as const;
 
@@ -28,8 +28,5 @@ export const IDENTITY_MEMBERSHIP_OFFER = defineProcedure({
   kind: 'query',
   path: 'membership.offer',
   access: { caller: 'scope', scope: 'identity:read' },
-  refusals: {},
-  input: NO_INPUT,
   output: offerOut,
-  samples: [{ verdict: 'accept' }],
 });

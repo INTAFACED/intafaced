@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { defineProcedure, NO_INPUT, type Refusals, type RefusalStatus } from './procedure.js';
+import { defineProcedure, type Refusals, type RefusalStatus } from './procedure.js';
 import {
   escalateTicketInputSchema,
   setKbAudienceInputSchema,
@@ -129,7 +129,7 @@ const TRANSITION = [
   'support.hold_reason_required',
 ] as const;
 
-const base = { service: 'svc-support', module: 'support', transport: 'trpc' } as const;
+const base = { service: 'svc-support', module: 'support', transport: 'trpc', refusals: {} } as const;
 const OPS = { caller: 'scope', scope: 'support:ops' } as const;
 const TICKET = '11111111-1111-4111-8111-111111111111';
 const OTHER = '22222222-2222-4222-8222-222222222222';
@@ -251,10 +251,7 @@ export const SUPPORT_DESK_VIEWS_COUNTS = defineProcedure({
   kind: 'query',
   path: 'viewsCounts',
   access: OPS,
-  refusals: refuse(),
-  input: NO_INPUT,
   output: supportViewCountsSchema,
-  samples: [{ verdict: 'accept' }],
 });
 
 export const SUPPORT_DESK_PROPERTY_CHANGES = defineProcedure({
@@ -423,8 +420,6 @@ export const SUPPORT_DESK_BULK_POLICY = defineProcedure({
   kind: 'query',
   path: 'bulkPolicy',
   access: OPS,
-  refusals: refuse(),
-  input: NO_INPUT,
   output: supportBulkPolicySchema,
   accept: {
     missingOnlyWhileBlank: {
@@ -437,7 +432,6 @@ export const SUPPORT_DESK_BULK_POLICY = defineProcedure({
       },
     },
   },
-  samples: [{ verdict: 'accept' }],
 });
 
 export const SUPPORT_DESK_CLAIM = defineProcedure({
@@ -462,9 +456,7 @@ export const SUPPORT_DESK_CLAIM_NEXT = defineProcedure({
   path: 'claimNext',
   access: OPS,
   refusals: refuse(...CLAIM, 'support.claim.queue_empty'),
-  input: NO_INPUT,
   output: supportTicketSchema,
-  samples: [{ verdict: 'accept' }],
 });
 
 export const SUPPORT_DESK_UNCLAIM = defineProcedure({
@@ -648,10 +640,7 @@ export const SUPPORT_DESK_STAFF_LIST = defineProcedure({
   kind: 'query',
   path: 'staffList',
   access: OPS,
-  refusals: refuse(),
-  input: NO_INPUT,
   output: z.array(supportStaffDirectoryRowSchema),
-  samples: [{ verdict: 'accept' }],
 });
 
 export const SUPPORT_DESK_STAFF_POLICY = defineProcedure({
@@ -660,8 +649,6 @@ export const SUPPORT_DESK_STAFF_POLICY = defineProcedure({
   kind: 'query',
   path: 'staffAvailabilityPolicy',
   access: OPS,
-  refusals: refuse(),
-  input: NO_INPUT,
   output: supportStaffPolicySchema,
   accept: {
     windowOnlyWhenSet: {
@@ -674,7 +661,6 @@ export const SUPPORT_DESK_STAFF_POLICY = defineProcedure({
       },
     },
   },
-  samples: [{ verdict: 'accept' }],
 });
 
 export const SUPPORT_DESK_STAFF_SET_AVAILABILITY = defineProcedure({
@@ -710,10 +696,7 @@ export const SUPPORT_DESK_GROUPS_LIST = defineProcedure({
   kind: 'query',
   path: 'groupsList',
   access: OPS,
-  refusals: refuse(),
-  input: NO_INPUT,
   output: z.array(supportDeskGroupSchema),
-  samples: [{ verdict: 'accept' }],
 });
 
 export const SUPPORT_DESK_SCOPE = defineProcedure({
@@ -722,10 +705,7 @@ export const SUPPORT_DESK_SCOPE = defineProcedure({
   kind: 'query',
   path: 'deskScope',
   access: OPS,
-  refusals: refuse(),
-  input: NO_INPUT,
   output: supportDeskScopeSchema,
-  samples: [{ verdict: 'accept' }],
 });
 
 export const SUPPORT_DESK_GROUPS_SAVE = defineProcedure({
@@ -795,9 +775,7 @@ export const SUPPORT_DESK_ROUTING_OVERVIEW = defineProcedure({
   path: 'routingOverview',
   access: OPS,
   refusals: refuse('support.not_staff'),
-  input: NO_INPUT,
   output: supportRoutingOverviewSchema,
-  samples: [{ verdict: 'accept' }],
 });
 
 export const SUPPORT_DESK_ROUTING_WAITING = defineProcedure({
@@ -807,9 +785,7 @@ export const SUPPORT_DESK_ROUTING_WAITING = defineProcedure({
   path: 'routingWaiting',
   access: OPS,
   refusals: refuse('support.not_staff'),
-  input: NO_INPUT,
   output: supportRoutingWaitingSchema,
-  samples: [{ verdict: 'accept' }],
 });
 
 export const SUPPORT_DESK_TICKET_ROUTING = defineProcedure({
@@ -897,10 +873,7 @@ export const SUPPORT_DESK_MACROS = defineProcedure({
   kind: 'query',
   path: 'macros',
   access: OPS,
-  refusals: refuse(),
-  input: NO_INPUT,
   output: supportMacroListSchema,
-  samples: [{ verdict: 'accept' }],
 });
 
 export const SUPPORT_DESK_MACRO_APPLY = defineProcedure({
@@ -924,10 +897,7 @@ export const SUPPORT_DESK_SIGNATURE = defineProcedure({
   kind: 'query',
   path: 'signature',
   access: OPS,
-  refusals: refuse(),
-  input: NO_INPUT,
   output: supportSignatureSchema,
-  samples: [{ verdict: 'accept' }],
 });
 
 export const SUPPORT_DESK_SIGNATURE_SET = defineProcedure({

@@ -1,4 +1,4 @@
-import { defineProcedure, NO_INPUT } from './procedure.js';
+import { defineProcedure } from './procedure.js';
 import {
   announcementActiveOutputSchema,
   announcementChangeInputSchema,
@@ -16,9 +16,7 @@ export const OPS_ANNOUNCEMENTS_ACTIVE = defineProcedure({
   path: 'announcements.active',
   access: { caller: 'scope', scope: 'admin:read', module: 'core-ops', plane: 'fiat' },
   refusals: { 'ops.announcement_storage_unconfigured': 'PRECONDITION_FAILED' },
-  input: NO_INPUT,
   output: announcementActiveOutputSchema,
-  samples: [{ verdict: 'accept' }],
 });
 
 export const OPS_ANNOUNCEMENTS_LIST = defineProcedure({
@@ -28,9 +26,7 @@ export const OPS_ANNOUNCEMENTS_LIST = defineProcedure({
   path: 'announcements.list',
   access: { caller: 'scope', scope: 'admin:read', module: 'core-ops', plane: 'fiat' },
   refusals: { 'ops.announcement_storage_unconfigured': 'PRECONDITION_FAILED' },
-  input: NO_INPUT,
   output: announcementsListOutputSchema,
-  samples: [{ verdict: 'accept' }],
 });
 
 export const OPS_ANNOUNCEMENTS_CHANGE = defineProcedure({

@@ -1,9 +1,9 @@
 import { z } from 'zod';
-import { defineProcedure, NO_INPUT } from './procedure.js';
+import { defineProcedure } from './procedure.js';
 import { OPS_RESTORE_ARCHIVE_UNCONFIGURED, OPS_RESTORE_ARCHIVE_UNPROBED, OPS_RESTORE_STORAGE_UNCONFIGURED } from './ops-call-schemas.js';
 import { restoreBackupListSchema, restoreRunListSchema, restoreRunDetailSchema } from './ops-restore-watermarks.js';
 
-const base = { service: 'svc-ops', module: 'ops', transport: 'trpc' } as const;
+const base = { service: 'svc-ops', module: 'ops', transport: 'trpc', refusals: {} } as const;
 
 export const OPS_RESTORE_WATERMARKS = defineProcedure({
   ...base,
@@ -11,8 +11,6 @@ export const OPS_RESTORE_WATERMARKS = defineProcedure({
   kind: 'query',
   path: 'restore.watermarks',
   access: { caller: 'scope', scope: 'admin:read', module: 'core-ops', plane: 'fiat' },
-  refusals: {},
-  input: NO_INPUT,
   output: z.object({
     asOf: z.string(),
     archive: z.object({
@@ -38,7 +36,6 @@ export const OPS_RESTORE_WATERMARKS = defineProcedure({
     storage: z.object({ configured: z.boolean(), code: z.literal(OPS_RESTORE_STORAGE_UNCONFIGURED).optional() }),
     restored: z.literal(false),
   }),
-  samples: [{ verdict: 'accept' }],
 });
 
 export const OPS_RESTORE_BACKUPS = defineProcedure({
@@ -47,10 +44,7 @@ export const OPS_RESTORE_BACKUPS = defineProcedure({
   kind: 'query',
   path: 'restore.backups',
   access: { caller: 'scope', scope: 'admin:read', module: 'core-ops', plane: 'fiat' },
-  refusals: {},
-  input: NO_INPUT,
   output: restoreBackupListSchema,
-  samples: [{ verdict: 'accept' }],
 });
 
 export const OPS_RESTORE_RUNS = defineProcedure({
@@ -60,9 +54,7 @@ export const OPS_RESTORE_RUNS = defineProcedure({
   path: 'restore.runs',
   access: { caller: 'scope', scope: 'admin:read', module: 'core-ops', plane: 'fiat' },
   refusals: { 'ops.restore_storage_unconfigured': 'PRECONDITION_FAILED' },
-  input: NO_INPUT,
   output: restoreRunListSchema,
-  samples: [{ verdict: 'accept' }],
 });
 
 export const OPS_RESTORE_RUN = defineProcedure({
@@ -71,7 +63,6 @@ export const OPS_RESTORE_RUN = defineProcedure({
   kind: 'query',
   path: 'restore.run',
   access: { caller: 'scope', scope: 'admin:read', module: 'core-ops', plane: 'fiat' },
-  refusals: {},
   input: z.object({ restoreNo: z.string().min(1).max(128) }),
   output: restoreRunDetailSchema,
   samples: [

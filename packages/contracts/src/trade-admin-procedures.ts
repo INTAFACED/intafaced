@@ -1,9 +1,9 @@
 import { z } from 'zod';
-import { defineProcedure, NO_INPUT } from './procedure.js';
+import { defineProcedure } from './procedure.js';
 import { deskAuditAnswer, deskConnectionAnswer, deskConnectionsAnswer, deskQuarantineAnswer } from './trade-call-schemas.js';
 import { supportTradeOrderSchema } from './support-trade-summary.js';
 
-const base = { service: 'svc-trade', module: 'trade', transport: 'trpc' } as const;
+const base = { service: 'svc-trade', module: 'trade', transport: 'trpc', refusals: {} } as const;
 
 export const TRADE_ADMIN_AGENT_DESK_CONNECTIONS = defineProcedure({
   ...base,
@@ -11,10 +11,7 @@ export const TRADE_ADMIN_AGENT_DESK_CONNECTIONS = defineProcedure({
   kind: 'query',
   path: 'admin.agentDesk.connections',
   access: { caller: 'scope', scope: 'admin:read' },
-  refusals: {},
-  input: NO_INPUT,
   output: deskConnectionsAnswer,
-  samples: [{ verdict: 'accept' }],
 });
 
 export const TRADE_ADMIN_AGENT_DESK_AUDIT = defineProcedure({
@@ -23,10 +20,7 @@ export const TRADE_ADMIN_AGENT_DESK_AUDIT = defineProcedure({
   kind: 'query',
   path: 'admin.agentDesk.audit',
   access: { caller: 'scope', scope: 'admin:read' },
-  refusals: {},
-  input: NO_INPUT,
   output: deskAuditAnswer,
-  samples: [{ verdict: 'accept' }],
 });
 
 export const TRADE_ADMIN_AGENT_DESK_CONNECTION = defineProcedure({
@@ -35,7 +29,6 @@ export const TRADE_ADMIN_AGENT_DESK_CONNECTION = defineProcedure({
   kind: 'query',
   path: 'admin.agentDesk.connection',
   access: { caller: 'scope', scope: 'admin:read' },
-  refusals: {},
   input: z.object({ keyId: z.string().max(64) }).strict(),
   output: deskConnectionAnswer,
   samples: [
@@ -50,7 +43,6 @@ export const TRADE_ADMIN_AGENT_DESK_QUARANTINE = defineProcedure({
   kind: 'mutation',
   path: 'admin.agentDesk.quarantine',
   access: { caller: 'scope', scope: 'admin:write' },
-  refusals: {},
   input: z.object({ keyId: z.string().max(64), reason: z.string().max(600), requestId: z.string().max(256) }).strict(),
   output: deskQuarantineAnswer,
   samples: [
@@ -74,7 +66,6 @@ export const TRADE_ADMIN_VENUE_ACCOUNTS_GET = defineProcedure({
   kind: 'query',
   path: 'admin.venueAccounts.get',
   access: { caller: 'scope', scope: 'admin:read' },
-  refusals: {},
   input: z.object({ userId: z.string().guid() }).strict(),
   output: z.object({
     userId: z.string(),
@@ -118,7 +109,6 @@ export const TRADE_ADMIN_VENUE_ACCOUNTS_ORDERS = defineProcedure({
   kind: 'query',
   path: 'admin.venueAccounts.orders',
   access: { caller: 'scope', scope: 'admin:read' },
-  refusals: {},
   input: z.object({ userId: z.string().guid(), limit: z.number().int().min(1).max(200) }).strict(),
   output: z.object({
     userId: z.string(),
@@ -141,7 +131,6 @@ export const TRADE_ADMIN_CUSTOMER_ORDERS = defineProcedure({
   kind: 'query',
   path: 'admin.customerOrders',
   access: { caller: 'scope', scope: 'admin:read' },
-  refusals: {},
   input: z.object({ userId: z.string().guid(), limit: z.number().int().min(1).max(200) }).strict(),
   output: z.object({ userId: z.string(), readAt: z.string(), orders: z.array(supportTradeOrderSchema), truncated: z.boolean() }).strict(),
   samples: [

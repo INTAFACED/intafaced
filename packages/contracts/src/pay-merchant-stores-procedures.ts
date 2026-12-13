@@ -2,7 +2,7 @@ import { defineProcedure } from './procedure.js';
 import { storeIdInputSchema, storeSchema, storeListInputSchema, storeListSchema, storeCreateInputSchema } from './merchant-stores.js';
 import { z } from 'zod';
 
-const base = { service: 'svc-pay', module: 'pay', transport: 'trpc' } as const;
+const base = { service: 'svc-pay', module: 'pay', transport: 'trpc', refusals: {} } as const;
 
 export const PAY_MERCHANT_STORES_ARCHIVE = defineProcedure({
   ...base,
@@ -10,7 +10,6 @@ export const PAY_MERCHANT_STORES_ARCHIVE = defineProcedure({
   kind: 'mutation',
   path: 'merchantStores.archive',
   access: { caller: 'anyScope', scopes: ['pay:write', 'pay:onboard'], module: 'pay', check: 'teamMember' },
-  refusals: {},
   input: storeIdInputSchema,
   output: storeSchema,
   samples: [
@@ -25,7 +24,6 @@ export const PAY_MERCHANT_STORES_REOPEN = defineProcedure({
   kind: 'mutation',
   path: 'merchantStores.reopen',
   access: { caller: 'anyScope', scopes: ['pay:write', 'pay:onboard'], module: 'pay', check: 'teamMember' },
-  refusals: {},
   input: storeIdInputSchema,
   output: storeSchema,
   samples: [
@@ -40,7 +38,6 @@ export const PAY_MERCHANT_STORES_LIST = defineProcedure({
   kind: 'query',
   path: 'merchantStores.list',
   access: { caller: 'anyScope', scopes: ['pay:onboard', 'pay:read'], module: 'pay' },
-  refusals: {},
   input: storeListInputSchema,
   output: storeListSchema,
   samples: [
@@ -55,7 +52,6 @@ export const PAY_MERCHANT_STORES_CREATE = defineProcedure({
   kind: 'mutation',
   path: 'merchantStores.create',
   access: { caller: 'anyScope', scopes: ['pay:write', 'pay:onboard'], module: 'pay', check: 'teamMember' },
-  refusals: {},
   input: storeCreateInputSchema,
   checks: { store_timezone_holds: { at: 'input.timezone', says: 'an IANA time zone, such as Europe/Berlin' } },
   output: z.object({ store: storeSchema, replayed: z.boolean() }).strict(),

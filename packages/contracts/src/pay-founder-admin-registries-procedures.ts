@@ -3,7 +3,7 @@ import { defineProcedure } from './procedure.js';
 import { NO_SECRET_MESSAGE, noSecret, reasonSchema } from './pay-founder-admin-procedures.js';
 import { payAmountStringSchema, payAssetCodeSchema } from './merchant-control.js';
 
-const base = { service: 'svc-pay', module: 'pay', transport: 'trpc' } as const;
+const base = { service: 'svc-pay', module: 'pay', transport: 'trpc', refusals: {} } as const;
 
 export const venueIdSchema = z
   .string()
@@ -130,7 +130,6 @@ export const PAY_FOUNDER_ADMIN_REGISTRIES_PREVIEW = defineProcedure({
   kind: 'query',
   path: 'founderAdmin.registries.preview',
   access: { caller: 'founder' },
-  refusals: {},
   input: registryPreviewInputSchema,
   checks: {
     display_name_holds: { at: ['input|0.change.displayName', 'input|1.change.displayName'], says: NO_SECRET_MESSAGE },

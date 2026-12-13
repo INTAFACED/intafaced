@@ -4,7 +4,7 @@ import { queueResultSchema } from './support-call-schemas.js';
 import { jsonValueSchema } from './procedure-strict-schema.js';
 import { supportTicketSchema } from './support.js';
 
-const base = { service: 'svc-support', module: 'support', transport: 'trpc' } as const;
+const base = { service: 'svc-support', module: 'support', transport: 'trpc', refusals: {} } as const;
 
 export const SUPPORT_LIST_QUEUE = defineProcedure({
   ...base,
@@ -12,7 +12,6 @@ export const SUPPORT_LIST_QUEUE = defineProcedure({
   kind: 'query',
   path: 'listQueue',
   access: { caller: 'scope', scope: 'support:ops' },
-  refusals: {},
   input: z
     .object({
       limit: z.number().int().positive().max(500).optional(),
@@ -35,7 +34,6 @@ export const SUPPORT_LIST_ALL = defineProcedure({
   kind: 'query',
   path: 'listAll',
   access: { caller: 'scope', scope: 'support:ops' },
-  refusals: {},
   input: z
     .object({
       limit: z.number().int().positive().max(500).optional(),

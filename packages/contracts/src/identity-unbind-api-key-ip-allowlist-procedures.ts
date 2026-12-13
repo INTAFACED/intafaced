@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { defineProcedure } from './procedure.js';
 import { optionalFactorProof } from './identity-call-schemas.js';
 
-const base = { service: 'svc-identity', module: 'identity', transport: 'trpc' } as const;
+const base = { service: 'svc-identity', module: 'identity', transport: 'trpc', refusals: {} } as const;
 
 export const IDENTITY_UNBIND_API_KEY_IP_ALLOWLIST = defineProcedure({
   ...base,
@@ -10,7 +10,6 @@ export const IDENTITY_UNBIND_API_KEY_IP_ALLOWLIST = defineProcedure({
   kind: 'mutation',
   path: 'unbindApiKeyIpAllowlist',
   access: { caller: 'scope', scope: 'identity:write' },
-  refusals: {},
   input: z.object({ keyId: z.string().guid(), ip: z.string(), factorProof: optionalFactorProof }),
   output: z.object({
     id: z.string().guid(),

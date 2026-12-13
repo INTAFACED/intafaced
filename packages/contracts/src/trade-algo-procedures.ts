@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { defineProcedure, NO_INPUT } from './procedure.js';
+import { defineProcedure } from './procedure.js';
 import {
   algoResultOutputSchema,
   algoScheduleHonestySchema,
@@ -13,7 +13,7 @@ import {
   algoListAnswer,
 } from './trade-call-schemas.js';
 
-const base = { service: 'svc-trade', module: 'trade', transport: 'trpc' } as const;
+const base = { service: 'svc-trade', module: 'trade', transport: 'trpc', refusals: {} } as const;
 
 export const TRADE_ALGO_PROGRESS = defineProcedure({
   ...base,
@@ -21,7 +21,6 @@ export const TRADE_ALGO_PROGRESS = defineProcedure({
   kind: 'query',
   path: 'algo.progress',
   access: { caller: 'scope', scope: 'trade:read' },
-  refusals: {},
   input: z.object({ algoId: z.string().min(1) }),
   output: z.object({
     parentId: z.string(),
@@ -69,7 +68,6 @@ export const TRADE_ALGO_RESULT = defineProcedure({
   kind: 'query',
   path: 'algo.result',
   access: { caller: 'scope', scope: 'trade:read' },
-  refusals: {},
   input: z.object({ algoId: z.string().min(1) }),
   output: algoResultOutputSchema,
   samples: [
@@ -84,7 +82,6 @@ export const TRADE_ALGO_GET = defineProcedure({
   kind: 'query',
   path: 'algo.get',
   access: { caller: 'scope', scope: 'trade:read' },
-  refusals: {},
   input: z.object({ algoId: z.string().min(1) }),
   output: algoGetOutputSchema,
   samples: [
@@ -99,7 +96,6 @@ export const TRADE_ALGO_PAUSE = defineProcedure({
   kind: 'mutation',
   path: 'algo.pause',
   access: { caller: 'scope', scope: 'trade:write', module: 'trade' },
-  refusals: {},
   input: z.object({ algoId: z.string().min(1) }),
   output: algoParentOutputSchema,
   samples: [
@@ -129,7 +125,6 @@ export const TRADE_ALGO_CANCEL = defineProcedure({
   kind: 'mutation',
   path: 'algo.cancel',
   access: { caller: 'scope', scope: 'trade:write', module: 'trade' },
-  refusals: {},
   input: z.object({ algoId: z.string().min(1) }),
   output: algoParentOutputSchema,
   samples: [
@@ -144,10 +139,7 @@ export const TRADE_ALGO_POLICY = defineProcedure({
   kind: 'query',
   path: 'algo.policy',
   access: { caller: 'public' },
-  refusals: {},
-  input: NO_INPUT,
   output: algoPolicyAnswer,
-  samples: [{ verdict: 'accept' }],
 });
 
 export const TRADE_ALGO_CREATE_TWAP = defineProcedure({

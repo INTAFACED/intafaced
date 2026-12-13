@@ -1,7 +1,7 @@
 import { defineProcedure } from './procedure.js';
 import { walletChallengeInput, walletChallengeOutput } from './identity-call-schemas.js';
 
-const base = { service: 'svc-identity', module: 'identity', transport: 'trpc' } as const;
+const base = { service: 'svc-identity', module: 'identity', transport: 'trpc', refusals: {} } as const;
 
 export const IDENTITY_WALLET_LINK_CHALLENGE = defineProcedure({
   ...base,
@@ -9,7 +9,6 @@ export const IDENTITY_WALLET_LINK_CHALLENGE = defineProcedure({
   kind: 'mutation',
   path: 'walletLinkChallenge',
   access: { caller: 'scope', scope: 'identity:write' },
-  refusals: {},
   input: walletChallengeInput,
   output: walletChallengeOutput,
   samples: [

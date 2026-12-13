@@ -1,8 +1,8 @@
 import { z } from 'zod';
-import { defineProcedure, NO_INPUT } from './procedure.js';
+import { defineProcedure } from './procedure.js';
 import { lapseOutput, partnerForCustomer, rebindForCustomer, SESSION_KEY_PATTERN, SHARE_SURFACES } from './identity-call-schemas.js';
 
-const base = { service: 'svc-identity', module: 'identity', transport: 'trpc' } as const;
+const base = { service: 'svc-identity', module: 'identity', transport: 'trpc', refusals: {} } as const;
 
 export const IDENTITY_AFFILIATES_MY_PARTNER_APPLICATION = defineProcedure({
   ...base,
@@ -10,10 +10,7 @@ export const IDENTITY_AFFILIATES_MY_PARTNER_APPLICATION = defineProcedure({
   kind: 'query',
   path: 'affiliates.myPartnerApplication',
   access: { caller: 'scope', scope: 'identity:read' },
-  refusals: {},
-  input: NO_INPUT,
   output: partnerForCustomer.nullable(),
-  samples: [{ verdict: 'accept' }],
 });
 
 export const IDENTITY_AFFILIATES_PARTNER_ELIGIBILITY = defineProcedure({
@@ -22,10 +19,7 @@ export const IDENTITY_AFFILIATES_PARTNER_ELIGIBILITY = defineProcedure({
   kind: 'query',
   path: 'affiliates.partnerEligibility',
   access: { caller: 'scope', scope: 'identity:read' },
-  refusals: {},
-  input: NO_INPUT,
   output: z.object({ requiredCount: z.number().int().positive(), qualifiedCount: z.number().int().nonnegative(), eligible: z.boolean() }),
-  samples: [{ verdict: 'accept' }],
 });
 
 export const IDENTITY_AFFILIATES_APPLY_PARTNER = defineProcedure({
@@ -34,7 +28,6 @@ export const IDENTITY_AFFILIATES_APPLY_PARTNER = defineProcedure({
   kind: 'mutation',
   path: 'affiliates.applyPartner',
   access: { caller: 'scope', scope: 'identity:write' },
-  refusals: {},
   input: z.object({}).strict().optional(),
   output: partnerForCustomer,
   samples: [
@@ -49,14 +42,11 @@ export const IDENTITY_AFFILIATES_MY_SUB_TREE = defineProcedure({
   kind: 'query',
   path: 'affiliates.mySubTree',
   access: { caller: 'scope', scope: 'identity:read' },
-  refusals: {},
-  input: NO_INPUT,
   output: z.object({
     depth: z.number().int().positive(),
     members: z.array(z.object({ handle: z.string(), level: z.number().int().positive(), joinedAt: z.string() })),
     beyondDepth: z.number().int().nonnegative(),
   }),
-  samples: [{ verdict: 'accept' }],
 });
 
 export const IDENTITY_AFFILIATES_CREATE_SHARE = defineProcedure({
@@ -65,14 +55,11 @@ export const IDENTITY_AFFILIATES_CREATE_SHARE = defineProcedure({
   kind: 'mutation',
   path: 'affiliates.createShare',
   access: { caller: 'scope', scope: 'identity:write' },
-  refusals: {},
-  input: NO_INPUT,
   output: z.object({
     token: z.string().guid(),
     referrerId: z.string().guid(),
     hits: z.number().int(),
   }),
-  samples: [{ verdict: 'accept' }],
 });
 
 export const IDENTITY_AFFILIATES_REVOKE_SHARE = defineProcedure({
@@ -81,15 +68,12 @@ export const IDENTITY_AFFILIATES_REVOKE_SHARE = defineProcedure({
   kind: 'mutation',
   path: 'affiliates.revokeShare',
   access: { caller: 'scope', scope: 'identity:write' },
-  refusals: {},
-  input: NO_INPUT,
   output: z.object({
     token: z.string().guid(),
     referrerId: z.string().guid(),
     hits: z.number().int(),
     revokedAt: z.string(),
   }),
-  samples: [{ verdict: 'accept' }],
 });
 
 export const IDENTITY_AFFILIATES_MY_CODE = defineProcedure({
@@ -98,10 +82,7 @@ export const IDENTITY_AFFILIATES_MY_CODE = defineProcedure({
   kind: 'query',
   path: 'affiliates.myCode',
   access: { caller: 'scope', scope: 'identity:read' },
-  refusals: {},
-  input: NO_INPUT,
   output: z.object({ code: z.string(), createdAt: z.string() }).nullable(),
-  samples: [{ verdict: 'accept' }],
 });
 
 export const IDENTITY_AFFILIATES_CREATE_CODE = defineProcedure({
@@ -110,10 +91,7 @@ export const IDENTITY_AFFILIATES_CREATE_CODE = defineProcedure({
   kind: 'mutation',
   path: 'affiliates.createCode',
   access: { caller: 'scope', scope: 'identity:write' },
-  refusals: {},
-  input: NO_INPUT,
   output: z.object({ code: z.string(), createdAt: z.string() }),
-  samples: [{ verdict: 'accept' }],
 });
 
 export const IDENTITY_AFFILIATES_MY_REFERRER = defineProcedure({
@@ -122,8 +100,6 @@ export const IDENTITY_AFFILIATES_MY_REFERRER = defineProcedure({
   kind: 'query',
   path: 'affiliates.myReferrer',
   access: { caller: 'scope', scope: 'identity:read' },
-  refusals: {},
-  input: NO_INPUT,
   output: z
     .object({
       userId: z.string().guid(),
@@ -131,7 +107,6 @@ export const IDENTITY_AFFILIATES_MY_REFERRER = defineProcedure({
       attributedAt: z.string(),
     })
     .nullable(),
-  samples: [{ verdict: 'accept' }],
 });
 
 export const IDENTITY_AFFILIATES_MY_LAPSE = defineProcedure({
@@ -140,8 +115,6 @@ export const IDENTITY_AFFILIATES_MY_LAPSE = defineProcedure({
   kind: 'query',
   path: 'affiliates.myLapse',
   access: { caller: 'scope', scope: 'identity:read' },
-  refusals: {},
-  input: NO_INPUT,
   output: z.object({
     state: z.enum(['unset', 'none', 'active']),
     periodSeconds: z.number().int().nullable(),
@@ -149,7 +122,6 @@ export const IDENTITY_AFFILIATES_MY_LAPSE = defineProcedure({
     endsAt: z.string().nullable(),
     ended: lapseOutput.nullable(),
   }),
-  samples: [{ verdict: 'accept' }],
 });
 
 export const IDENTITY_AFFILIATES_MY_ANCESTORS = defineProcedure({
@@ -158,10 +130,7 @@ export const IDENTITY_AFFILIATES_MY_ANCESTORS = defineProcedure({
   kind: 'query',
   path: 'affiliates.myAncestors',
   access: { caller: 'scope', scope: 'identity:read' },
-  refusals: {},
-  input: NO_INPUT,
   output: z.array(z.string().guid()),
-  samples: [{ verdict: 'accept' }],
 });
 
 export const IDENTITY_AFFILIATES_MY_ACCRUALS = defineProcedure({
@@ -170,7 +139,6 @@ export const IDENTITY_AFFILIATES_MY_ACCRUALS = defineProcedure({
   kind: 'query',
   path: 'affiliates.myAccruals',
   access: { caller: 'scope', scope: 'identity:read' },
-  refusals: {},
   input: z.object({ limit: z.number().int().min(1).max(500) }),
   output: z.object({
     rows: z.array(
@@ -200,13 +168,10 @@ export const IDENTITY_AFFILIATES_SHARE_STATS = defineProcedure({
   kind: 'query',
   path: 'affiliates.shareStats',
   access: { caller: 'scope', scope: 'identity:read' },
-  refusals: {},
-  input: NO_INPUT,
   output: z.object({
     token: z.string().guid(),
     surfaces: z.array(z.object({ surface: z.enum(SHARE_SURFACES), visits: z.number().int().nonnegative() })),
   }),
-  samples: [{ verdict: 'accept' }],
 });
 
 export const IDENTITY_AFFILIATES_SHARE_TAG = defineProcedure({
@@ -215,7 +180,6 @@ export const IDENTITY_AFFILIATES_SHARE_TAG = defineProcedure({
   kind: 'mutation',
   path: 'affiliates.shareTag',
   access: { caller: 'scope', scope: 'identity:write' },
-  refusals: {},
   input: z.object({ surface: z.enum(SHARE_SURFACES) }),
   output: z.object({ tag: z.string(), token: z.string().guid(), surface: z.enum(SHARE_SURFACES) }),
   samples: [
@@ -230,8 +194,6 @@ export const IDENTITY_AFFILIATES_ATTACH_WINDOW = defineProcedure({
   kind: 'query',
   path: 'affiliates.attachWindow',
   access: { caller: 'scope', scope: 'identity:read' },
-  refusals: {},
-  input: NO_INPUT,
   output: z.object({
     state: z.enum(['unset', 'open', 'closed']),
     accountCreatedAt: z.string(),
@@ -239,7 +201,6 @@ export const IDENTITY_AFFILIATES_ATTACH_WINDOW = defineProcedure({
     closesAt: z.string().nullable(),
     reopenedAt: z.string().nullable(),
   }),
-  samples: [{ verdict: 'accept' }],
 });
 
 export const IDENTITY_AFFILIATES_MY_REBIND = defineProcedure({
@@ -248,10 +209,7 @@ export const IDENTITY_AFFILIATES_MY_REBIND = defineProcedure({
   kind: 'query',
   path: 'affiliates.myRebind',
   access: { caller: 'scope', scope: 'identity:read' },
-  refusals: {},
-  input: NO_INPUT,
   output: rebindForCustomer.nullable(),
-  samples: [{ verdict: 'accept' }],
 });
 
 export const IDENTITY_AFFILIATES_WITHDRAW_REBIND = defineProcedure({
@@ -260,7 +218,6 @@ export const IDENTITY_AFFILIATES_WITHDRAW_REBIND = defineProcedure({
   kind: 'mutation',
   path: 'affiliates.withdrawRebind',
   access: { caller: 'scope', scope: 'identity:write' },
-  refusals: {},
   input: z.object({ requestId: z.string().uuid() }),
   output: rebindForCustomer,
   samples: [
@@ -275,7 +232,6 @@ export const IDENTITY_AFFILIATES_SHARE_TAG_HIT = defineProcedure({
   kind: 'mutation',
   path: 'affiliates.shareTagHit',
   access: { caller: 'public' },
-  refusals: {},
   input: z.object({ tag: z.string().min(1).max(200), sessionKey: z.string().regex(SESSION_KEY_PATTERN) }),
   output: z.object({
     token: z.string().guid(),
@@ -294,7 +250,6 @@ export const IDENTITY_AFFILIATES_SHARE_HITS = defineProcedure({
   kind: 'mutation',
   path: 'affiliates.shareHits',
   access: { caller: 'public' },
-  refusals: {},
   input: z.object({ token: z.string().guid() }),
   output: z.object({ hits: z.number().int(), attributed: z.boolean() }),
   samples: [
@@ -309,7 +264,6 @@ export const IDENTITY_AFFILIATES_REQUEST_REBIND = defineProcedure({
   kind: 'mutation',
   path: 'affiliates.requestRebind',
   access: { caller: 'scope', scope: 'identity:write' },
-  refusals: {},
   input: z.object({ token: z.string().uuid(), reason: z.string().min(3).max(500) }),
   output: rebindForCustomer,
   samples: [

@@ -7,7 +7,7 @@ export const DEVELOPER_SUPPORT_KEY_NOT_FOUND = 'identity.key_not_found';
 
 export const DEVELOPER_SUPPORT_KEY_LIMIT_MAX = 200;
 
-const base = { service: 'svc-identity', module: 'identity', transport: 'trpc', kind: 'query' } as const;
+const base = { service: 'svc-identity', module: 'identity', transport: 'trpc', kind: 'query', refusals: {} } as const;
 const access = { caller: 'scope', scope: 'support:lookup', module: 'identity' } as const;
 const USER = '00000000-0000-4000-8000-000000000017';
 
@@ -43,7 +43,6 @@ export const IDENTITY_DEVELOPER_SUPPORT_KEYS = defineProcedure({
   name: 'identity.developerSupport.keys',
   path: 'developerSupport.keys',
   access,
-  refusals: {},
   input: developerSupportKeysInputSchema,
   output: developerSupportKeysOutputSchema,
   samples: [

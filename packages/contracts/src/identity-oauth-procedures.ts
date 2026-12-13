@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { defineProcedure, NO_INPUT, type RefusalStatus, type Refusals } from './procedure.js';
+import { defineProcedure, type RefusalStatus, type Refusals } from './procedure.js';
 import {
   OAUTH_APP_STATUSES,
   oauthAppSchema,
@@ -31,7 +31,7 @@ const refusals = (codes: readonly OAuthErrorCode[]): Refusals =>
 const PERSON = ['oauth.operator_denied', 'oauth.key_principal_refused'] as const;
 const REQUEST = ['oauth.app_not_found', 'oauth.redirect_uri_mismatch', 'oauth.app_not_approved', 'oauth.invalid_scope'] as const;
 
-const base = { service: 'svc-identity', module: 'identity', transport: 'trpc' } as const;
+const base = { service: 'svc-identity', module: 'identity', transport: 'trpc', refusals: {} } as const;
 
 const APP_ID = '22222222-2222-4222-8222-222222222222';
 const CHALLENGE = 'E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM';
@@ -201,10 +201,7 @@ export const IDENTITY_OAUTH_LIFETIMES = defineProcedure({
   kind: 'query',
   path: 'oauth.lifetimes',
   access: { caller: 'scope', scope: 'identity:read' },
-  refusals: {},
-  input: NO_INPUT,
   output: oauthLifetimesSchema,
-  samples: [{ verdict: 'accept' }],
 });
 
 export const IDENTITY_OAUTH_TOKEN = defineProcedure({

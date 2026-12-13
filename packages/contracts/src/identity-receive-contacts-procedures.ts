@@ -1,8 +1,8 @@
-import { defineProcedure, NO_INPUT } from './procedure.js';
+import { defineProcedure } from './procedure.js';
 import { listOutput } from './identity-call-schemas.js';
 import { z } from 'zod';
 
-const base = { service: 'svc-identity', module: 'identity', transport: 'trpc' } as const;
+const base = { service: 'svc-identity', module: 'identity', transport: 'trpc', refusals: {} } as const;
 
 export const IDENTITY_RECEIVE_CONTACTS_LIST = defineProcedure({
   ...base,
@@ -10,10 +10,7 @@ export const IDENTITY_RECEIVE_CONTACTS_LIST = defineProcedure({
   kind: 'query',
   path: 'receiveContacts.list',
   access: { caller: 'signedIn' },
-  refusals: {},
-  input: NO_INPUT,
   output: listOutput,
-  samples: [{ verdict: 'accept' }],
 });
 
 export const IDENTITY_RECEIVE_CONTACTS_ADD = defineProcedure({
@@ -22,7 +19,6 @@ export const IDENTITY_RECEIVE_CONTACTS_ADD = defineProcedure({
   kind: 'mutation',
   path: 'receiveContacts.add',
   access: { caller: 'signedIn' },
-  refusals: {},
   input: z.object({ channel: z.enum(['email', 'phone']), target: z.string().max(320) }).strict(),
   output: listOutput,
   samples: [
@@ -37,7 +33,6 @@ export const IDENTITY_RECEIVE_CONTACTS_VERIFY = defineProcedure({
   kind: 'mutation',
   path: 'receiveContacts.verify',
   access: { caller: 'signedIn' },
-  refusals: {},
   input: z.object({ id: z.string().guid(), code: z.string().max(16) }).strict(),
   output: listOutput,
   samples: [
@@ -52,7 +47,6 @@ export const IDENTITY_RECEIVE_CONTACTS_REMOVE = defineProcedure({
   kind: 'mutation',
   path: 'receiveContacts.remove',
   access: { caller: 'signedIn' },
-  refusals: {},
   input: z.object({ id: z.string().guid() }).strict(),
   output: listOutput,
   samples: [

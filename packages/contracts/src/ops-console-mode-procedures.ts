@@ -1,4 +1,4 @@
-import { defineProcedure, NO_INPUT } from './procedure.js';
+import { defineProcedure } from './procedure.js';
 import { consoleModeSchema, consoleModeSetInputSchema, consoleModeSetOutputSchema } from './ops-console-mode.js';
 
 const base = { service: 'svc-ops', module: 'ops', transport: 'trpc' } as const;
@@ -10,9 +10,7 @@ export const OPS_CONSOLE_MODE_GET = defineProcedure({
   path: 'consoleMode.get',
   access: { caller: 'scope', scope: 'admin:read', module: 'core-ops', plane: 'fiat' },
   refusals: { 'ops.console_mode_storage_unconfigured': 'PRECONDITION_FAILED' },
-  input: NO_INPUT,
   output: consoleModeSchema,
-  samples: [{ verdict: 'accept' }],
 });
 
 export const OPS_CONSOLE_MODE_SET = defineProcedure({

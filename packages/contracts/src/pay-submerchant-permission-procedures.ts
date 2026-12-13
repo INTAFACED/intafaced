@@ -1,8 +1,8 @@
 import { z } from 'zod';
-import { defineProcedure, NO_INPUT } from './procedure.js';
+import { defineProcedure } from './procedure.js';
 import { areaSchema, grantView, permissionEventView } from './pay-call-schemas.js';
 
-const base = { service: 'svc-pay', module: 'pay', transport: 'trpc' } as const;
+const base = { service: 'svc-pay', module: 'pay', transport: 'trpc', refusals: {} } as const;
 
 export const PAY_SUBMERCHANT_PERMISSION_AREAS = defineProcedure({
   ...base,
@@ -10,10 +10,7 @@ export const PAY_SUBMERCHANT_PERMISSION_AREAS = defineProcedure({
   kind: 'query',
   path: 'submerchantPermission.areas',
   access: { caller: 'scope', scope: 'pay:read', module: 'pay' },
-  refusals: {},
-  input: NO_INPUT,
   output: z.array(areaSchema),
-  samples: [{ verdict: 'accept' }],
 });
 
 export const PAY_SUBMERCHANT_PERMISSION_LIST = defineProcedure({
@@ -22,7 +19,6 @@ export const PAY_SUBMERCHANT_PERMISSION_LIST = defineProcedure({
   kind: 'query',
   path: 'submerchantPermission.list',
   access: { caller: 'scope', scope: 'pay:read', module: 'pay' },
-  refusals: {},
   input: z.object({
     subjectMerchantId: z.string().guid(),
     limit: z.number().int().min(1).max(200).optional(),
@@ -40,7 +36,6 @@ export const PAY_SUBMERCHANT_PERMISSION_HISTORY = defineProcedure({
   kind: 'query',
   path: 'submerchantPermission.history',
   access: { caller: 'scope', scope: 'pay:read', module: 'pay' },
-  refusals: {},
   input: z.object({
     subjectMerchantId: z.string().guid(),
     limit: z.number().int().min(1).max(200).optional(),
@@ -77,7 +72,6 @@ export const PAY_SUBMERCHANT_PERMISSION_GRANT = defineProcedure({
   kind: 'mutation',
   path: 'submerchantPermission.grant',
   access: { caller: 'scope', scope: 'pay:write', module: 'pay' },
-  refusals: {},
   input: permissionChangeInput,
   output: permissionEventView,
   samples: permissionChangeSamples,
@@ -89,7 +83,6 @@ export const PAY_SUBMERCHANT_PERMISSION_REVOKE = defineProcedure({
   kind: 'mutation',
   path: 'submerchantPermission.revoke',
   access: { caller: 'scope', scope: 'pay:write', module: 'pay' },
-  refusals: {},
   input: permissionChangeInput,
   output: permissionEventView,
   samples: permissionChangeSamples,

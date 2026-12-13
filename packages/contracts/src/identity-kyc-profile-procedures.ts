@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { defineProcedure, NO_INPUT, type ReplyCheck } from './procedure.js';
+import { defineProcedure, type ReplyCheck } from './procedure.js';
 import {
   draftBirthDateReal,
   kycDocumentTypesInputSchema,
@@ -57,10 +57,8 @@ export const IDENTITY_KYC_PROFILE_READ = defineProcedure({
   path: 'kyc.profile.read',
   access: READ,
   refusals: UNCONFIGURED,
-  input: NO_INPUT,
   output: kycProfileSchema,
   accept: { birthDateReal: { says: BIRTH_SAYS, holds: replyHolds(kycProfileSchema, (reply) => draftBirthDateReal(reply.draft)) } },
-  samples: [{ verdict: 'accept' }],
 });
 
 export const IDENTITY_KYC_PROFILE_START = defineProcedure({

@@ -14,7 +14,7 @@ import {
 import { unsignedAmountSchema as decimalSchema } from './wire-amount.js';
 import { jsonValueSchema } from './procedure-strict-schema.js';
 
-const base = { service: 'svc-pay', module: 'pay', transport: 'trpc' } as const;
+const base = { service: 'svc-pay', module: 'pay', transport: 'trpc', refusals: {} } as const;
 
 export const PAY_MERCHANT_OPS_CUSTOMERS_SERIES = defineProcedure({
   ...base,
@@ -22,7 +22,6 @@ export const PAY_MERCHANT_OPS_CUSTOMERS_SERIES = defineProcedure({
   kind: 'query',
   path: 'merchantOps.customers.series',
   access: { caller: 'anyScope', scopes: ['pay:onboard', 'pay:read'], module: 'pay' },
-  refusals: {},
   input: merchantCustomerSeriesInputSchema,
   output: merchantCustomerSeriesSchema,
   samples: [
@@ -37,7 +36,6 @@ export const PAY_MERCHANT_OPS_ACTIVATION_GET = defineProcedure({
   kind: 'query',
   path: 'merchantOps.activation.get',
   access: { caller: 'anyScope', scopes: ['pay:onboard', 'pay:read'], module: 'pay' },
-  refusals: {},
   input: z.object({}).strict(),
   output: merchantActivationSchema,
   samples: [
@@ -205,7 +203,6 @@ export const PAY_MERCHANT_OPS_TEAM_ME = defineProcedure({
   kind: 'query',
   path: 'merchantOps.team.me',
   access: { caller: 'anyScope', scopes: ['pay:onboard', 'pay:read'], module: 'pay' },
-  refusals: {},
   input: z.object({}).strict(),
   output: teamMeSchema,
   samples: [
@@ -220,7 +217,6 @@ export const PAY_MERCHANT_OPS_DISPUTES_GET_EVIDENCE = defineProcedure({
   kind: 'query',
   path: 'merchantOps.disputes.getEvidence',
   access: { caller: 'anyScope', scopes: ['pay:onboard', 'pay:read'], module: 'pay' },
-  refusals: {},
   input: z.object({ evidenceId: id }),
   output: evidenceFileSchema,
   samples: [
@@ -235,7 +231,6 @@ export const PAY_MERCHANT_OPS_CUSTOMERS_SUMMARY = defineProcedure({
   kind: 'query',
   path: 'merchantOps.customers.summary',
   access: { caller: 'anyScope', scopes: ['pay:onboard', 'pay:read'], module: 'pay' },
-  refusals: {},
   input: z.object({ activeSince: iso }),
   output: customerSummarySchema,
   samples: [
@@ -250,7 +245,6 @@ export const PAY_MERCHANT_OPS_KYB_CURRENT = defineProcedure({
   kind: 'query',
   path: 'merchantOps.kyb.current',
   access: { caller: 'anyScope', scopes: ['pay:onboard', 'pay:read'], module: 'pay' },
-  refusals: {},
   input: z.object({}).strict(),
   output: kybCurrentSchema,
   samples: [
@@ -265,7 +259,6 @@ export const PAY_MERCHANT_OPS_TEAM_MY_INVITATIONS = defineProcedure({
   kind: 'query',
   path: 'merchantOps.team.myInvitations',
   access: { caller: 'anyScope', scopes: ['pay:onboard', 'pay:read'], module: 'pay' },
-  refusals: {},
   input: z.object({}).strict(),
   output: invitationSchema,
   samples: [
@@ -280,7 +273,6 @@ export const PAY_MERCHANT_OPS_TEAM_ACCEPT_INVITE = defineProcedure({
   kind: 'mutation',
   path: 'merchantOps.team.acceptInvite',
   access: { caller: 'anyScope', scopes: ['pay:write', 'pay:onboard'], module: 'pay' },
-  refusals: {},
   input: z.object({ memberId: id }),
   output: memberSchema,
   samples: [
@@ -295,7 +287,6 @@ export const PAY_MERCHANT_OPS_NOTIFICATIONS_UNREAD_COUNT = defineProcedure({
   kind: 'query',
   path: 'merchantOps.notifications.unreadCount',
   access: { caller: 'anyScope', scopes: ['pay:onboard', 'pay:read'], module: 'pay' },
-  refusals: {},
   input: z.object({}).strict(),
   output: unreadSchema,
   samples: [
@@ -310,7 +301,6 @@ export const PAY_MERCHANT_OPS_NOTIFICATIONS_PREFERENCES_LIST = defineProcedure({
   kind: 'query',
   path: 'merchantOps.notifications.preferences.list',
   access: { caller: 'anyScope', scopes: ['pay:onboard', 'pay:read'], module: 'pay' },
-  refusals: {},
   input: z.object({}).strict(),
   output: z.array(preferenceSchema),
   samples: [
@@ -325,7 +315,6 @@ export const PAY_MERCHANT_OPS_NOTIFICATIONS_PREFERENCES_SET = defineProcedure({
   kind: 'mutation',
   path: 'merchantOps.notifications.preferences.set',
   access: { caller: 'anyScope', scopes: ['pay:write', 'pay:onboard'], module: 'pay' },
-  refusals: {},
   input: z.object({
     kind: z.enum(NOTIFICATION_KINDS),
     inApp: z.boolean(),
@@ -347,7 +336,6 @@ export const PAY_MERCHANT_OPS_WEBHOOKS_HEALTH = defineProcedure({
   kind: 'query',
   path: 'merchantOps.webhooks.health',
   access: { caller: 'anyScope', scopes: ['pay:onboard', 'pay:read'], module: 'pay' },
-  refusals: {},
   input: z.object({}).strict(),
   output: healthSchema,
   samples: [
@@ -362,7 +350,6 @@ export const PAY_MERCHANT_OPS_WEBHOOKS_DELIVERIES_ATTEMPTS = defineProcedure({
   kind: 'query',
   path: 'merchantOps.webhooks.deliveries.attempts',
   access: { caller: 'anyScope', scopes: ['pay:onboard', 'pay:read'], module: 'pay' },
-  refusals: {},
   input: z.object({ deliveryId: id }),
   output: attemptsSchema,
   samples: [
@@ -377,7 +364,6 @@ export const PAY_MERCHANT_OPS_WEBHOOKS_POLICY = defineProcedure({
   kind: 'query',
   path: 'merchantOps.webhooks.policy',
   access: { caller: 'anyScope', scopes: ['pay:onboard', 'pay:read'], module: 'pay' },
-  refusals: {},
   input: z.object({}).strict(),
   output: policySchema,
   samples: [
@@ -392,7 +378,6 @@ export const PAY_MERCHANT_OPS_WEBHOOKS_GUIDE = defineProcedure({
   kind: 'query',
   path: 'merchantOps.webhooks.guide',
   access: { caller: 'anyScope', scopes: ['pay:onboard', 'pay:read'], module: 'pay' },
-  refusals: {},
   input: z.object({}).strict(),
   output: guideSchema,
   samples: [
@@ -451,7 +436,6 @@ export const PAY_MERCHANT_OPS_ACTIVITY_LIST = defineProcedure({
   kind: 'query',
   path: 'merchantOps.activity.list',
   access: { caller: 'anyScope', scopes: ['pay:onboard', 'pay:read'], module: 'pay' },
-  refusals: {},
   input: z.object({
     limit: limitInput,
     cursor: cursorInput,
@@ -475,7 +459,6 @@ export const PAY_MERCHANT_OPS_TEAM_LIST = defineProcedure({
   kind: 'query',
   path: 'merchantOps.team.list',
   access: { caller: 'anyScope', scopes: ['pay:onboard', 'pay:read'], module: 'pay' },
-  refusals: {},
   input: z.object({
     limit: limitInput,
     cursor: cursorInput,
@@ -496,7 +479,6 @@ export const PAY_MERCHANT_OPS_KYB_HISTORY = defineProcedure({
   kind: 'query',
   path: 'merchantOps.kyb.history',
   access: { caller: 'anyScope', scopes: ['pay:onboard', 'pay:read'], module: 'pay' },
-  refusals: {},
   input: z.object({ limit: limitInput, cursor: cursorInput }),
   output: z.object({ items: z.array(kybEventSchema), nextCursor: z.string().nullable() }),
   samples: [
@@ -511,7 +493,6 @@ export const PAY_MERCHANT_OPS_TEAM_HISTORY = defineProcedure({
   kind: 'query',
   path: 'merchantOps.team.history',
   access: { caller: 'anyScope', scopes: ['pay:onboard', 'pay:read'], module: 'pay' },
-  refusals: {},
   input: z.object({ limit: limitInput, cursor: cursorInput }),
   output: z.object({ items: z.array(teamEventSchema), nextCursor: z.string().nullable() }),
   samples: [
@@ -526,7 +507,6 @@ export const PAY_MERCHANT_OPS_EXPORTS_LIST = defineProcedure({
   kind: 'query',
   path: 'merchantOps.exports.list',
   access: { caller: 'anyScope', scopes: ['pay:onboard', 'pay:read'], module: 'pay' },
-  refusals: {},
   input: z.object({
     limit: limitInput,
     cursor: cursorInput,
@@ -549,7 +529,6 @@ export const PAY_MERCHANT_OPS_EXPORTS_DOWNLOAD = defineProcedure({
   kind: 'query',
   path: 'merchantOps.exports.download',
   access: { caller: 'anyScope', scopes: ['pay:onboard', 'pay:read'], module: 'pay' },
-  refusals: {},
   input: z.object({ jobId: id }),
   output: payExportDownloadSchema,
   samples: [
@@ -564,7 +543,6 @@ export const PAY_MERCHANT_OPS_NOTIFICATIONS_LIST = defineProcedure({
   kind: 'query',
   path: 'merchantOps.notifications.list',
   access: { caller: 'anyScope', scopes: ['pay:onboard', 'pay:read'], module: 'pay' },
-  refusals: {},
   input: z.object({
     limit: limitInput,
     cursor: cursorInput,
@@ -584,7 +562,6 @@ export const PAY_MERCHANT_OPS_NOTIFICATIONS_PREFERENCES_HISTORY = defineProcedur
   kind: 'query',
   path: 'merchantOps.notifications.preferences.history',
   access: { caller: 'anyScope', scopes: ['pay:onboard', 'pay:read'], module: 'pay' },
-  refusals: {},
   input: z.object({ limit: limitInput, cursor: cursorInput }),
   output: z.object({ items: z.array(preferenceChangeSchema), nextCursor: z.string().nullable() }),
   samples: [
@@ -601,7 +578,6 @@ export const PAY_MERCHANT_OPS_EXPORTS_CREATE = defineProcedure({
   kind: 'mutation',
   path: 'merchantOps.exports.create',
   access: { caller: 'anyScope', scopes: ['pay:write', 'pay:onboard'], module: 'pay', check: 'teamMember' },
-  refusals: {},
   input: z.object({
     requestId: id,
     kind: z.enum(PAY_EXPORT_KINDS),
@@ -642,7 +618,6 @@ export const PAY_MERCHANT_OPS_EXPORTS_EXPIRE = defineProcedure({
   kind: 'mutation',
   path: 'merchantOps.exports.expire',
   access: { caller: 'anyScope', scopes: ['pay:write', 'pay:onboard'], module: 'pay', check: 'teamMember' },
-  refusals: {},
   input: z.object({ jobId: id }),
   output: payExportJobSchema,
   samples: [
@@ -657,7 +632,6 @@ export const PAY_MERCHANT_OPS_TEAM_DECLINE_INVITE = defineProcedure({
   kind: 'mutation',
   path: 'merchantOps.team.declineInvite',
   access: { caller: 'signedIn', check: 'membershipExit' },
-  refusals: {},
   input: z.object({ memberId: id }),
   output: z.object({ declined: z.literal(true) }),
   samples: [
@@ -672,7 +646,6 @@ export const PAY_MERCHANT_OPS_PAYOUTS_LIST = defineProcedure({
   kind: 'query',
   path: 'merchantOps.payouts.list',
   access: { caller: 'anyScope', scopes: ['pay:onboard', 'pay:read'], module: 'pay' },
-  refusals: {},
   input: z.object({
     limit: limitInput,
     cursor: cursorInput,
@@ -725,7 +698,6 @@ export const PAY_MERCHANT_OPS_WEBHOOKS_LIST = defineProcedure({
   kind: 'query',
   path: 'merchantOps.webhooks.list',
   access: { caller: 'anyScope', scopes: ['pay:onboard', 'pay:read'], module: 'pay' },
-  refusals: {},
   input: z.object({
     limit: limitInput,
     cursor: cursorInput,
@@ -745,7 +717,6 @@ export const PAY_MERCHANT_OPS_WEBHOOKS_DELIVERIES_LIST = defineProcedure({
   kind: 'query',
   path: 'merchantOps.webhooks.deliveries.list',
   access: { caller: 'anyScope', scopes: ['pay:onboard', 'pay:read'], module: 'pay' },
-  refusals: {},
   input: z.object({
     limit: limitInput,
     cursor: cursorInput,
@@ -775,7 +746,6 @@ export const PAY_MERCHANT_OPS_DISPUTES_UPLOAD_EVIDENCE = defineProcedure({
   kind: 'mutation',
   path: 'merchantOps.disputes.uploadEvidence',
   access: { caller: 'anyScope', scopes: ['pay:write', 'pay:onboard'], module: 'pay', check: 'teamMember' },
-  refusals: {},
   input: z.object({
     disputeId: z.string().trim().min(1).max(200),
     kind: z.enum(EVIDENCE_KINDS),
@@ -801,7 +771,6 @@ export const PAY_MERCHANT_OPS_TEAM_INVITE = defineProcedure({
   kind: 'mutation',
   path: 'merchantOps.team.invite',
   access: { caller: 'anyScope', scopes: ['pay:write', 'pay:onboard'], module: 'pay', check: 'teamMember' },
-  refusals: {},
   input: z.object({
     userId: z.string().trim().min(1).max(128).optional(),
     email: z.string().trim().min(1).max(254).optional(),
@@ -821,7 +790,6 @@ export const PAY_MERCHANT_OPS_TEAM_CHANGE_ROLE = defineProcedure({
   kind: 'mutation',
   path: 'merchantOps.team.changeRole',
   access: { caller: 'anyScope', scopes: ['pay:write', 'pay:onboard'], module: 'pay', check: 'teamMember' },
-  refusals: {},
   input: z.object({ memberId: id, role: z.enum(TEAM_ROLES) }),
   output: memberSchema,
   samples: [
@@ -836,7 +804,6 @@ export const PAY_MERCHANT_OPS_TEAM_REMOVE = defineProcedure({
   kind: 'mutation',
   path: 'merchantOps.team.remove',
   access: { caller: 'anyScope', scopes: ['pay:write', 'pay:onboard'], module: 'pay', check: 'teamMember' },
-  refusals: {},
   input: z.object({ memberId: id }),
   output: memberSchema,
   samples: [
@@ -851,7 +818,6 @@ export const PAY_MERCHANT_OPS_NOTIFICATIONS_MARK_READ = defineProcedure({
   kind: 'mutation',
   path: 'merchantOps.notifications.markRead',
   access: { caller: 'anyScope', scopes: ['pay:write', 'pay:onboard'], module: 'pay', check: 'teamMember' },
-  refusals: {},
   input: z.object({ notificationIds: z.array(id).min(1).max(200) }),
   output: markedSchema,
   samples: [
@@ -866,7 +832,6 @@ export const PAY_MERCHANT_OPS_NOTIFICATIONS_MARK_ALL_READ = defineProcedure({
   kind: 'mutation',
   path: 'merchantOps.notifications.markAllRead',
   access: { caller: 'anyScope', scopes: ['pay:write', 'pay:onboard'], module: 'pay', check: 'teamMember' },
-  refusals: {},
   input: z.object({}).strict(),
   output: markedSchema,
   samples: [
@@ -974,7 +939,6 @@ export const PAY_MERCHANT_OPS_DISPUTES_SUMMARY = defineProcedure({
   kind: 'query',
   path: 'merchantOps.disputes.summary',
   access: { caller: 'anyScope', scopes: ['pay:onboard', 'pay:read'], module: 'pay' },
-  refusals: {},
   input: z.object({}).strict(),
   output: disputeSummarySchema,
   outputChecks: { decimal_holds: { at: 'output.amountAtRisk[].amount', says: 'Expected an unsigned exact decimal string' } },
@@ -990,7 +954,6 @@ export const PAY_MERCHANT_OPS_DISPUTES_GET = defineProcedure({
   kind: 'query',
   path: 'merchantOps.disputes.get',
   access: { caller: 'anyScope', scopes: ['pay:onboard', 'pay:read'], module: 'pay' },
-  refusals: {},
   input: z.object({ disputeId: z.string().trim().min(1).max(200) }),
   output: disputeDetailSchema,
   outputChecks: { decimal_holds: { at: ['output.amount', 'output.payment.amount'], says: 'Expected an unsigned exact decimal string' } },
@@ -1006,7 +969,6 @@ export const PAY_MERCHANT_OPS_DISPUTES_ADD_EVIDENCE = defineProcedure({
   kind: 'mutation',
   path: 'merchantOps.disputes.addEvidence',
   access: { caller: 'anyScope', scopes: ['pay:write', 'pay:onboard'], module: 'pay', check: 'teamMember' },
-  refusals: {},
   input: z.object({
     disputeId: z.string().trim().min(1).max(200),
     kind: z.enum(EVIDENCE_KINDS),
@@ -1039,7 +1001,6 @@ export const PAY_MERCHANT_OPS_DISPUTES_RESPOND = defineProcedure({
   kind: 'mutation',
   path: 'merchantOps.disputes.respond',
   access: { caller: 'anyScope', scopes: ['pay:write', 'pay:onboard'], module: 'pay', check: 'teamMember' },
-  refusals: {},
   input: z.object({
     requestId: id,
     disputeId: z.string().trim().min(1).max(200),
@@ -1060,7 +1021,6 @@ export const PAY_MERCHANT_OPS_CUSTOMERS_LIST = defineProcedure({
   kind: 'query',
   path: 'merchantOps.customers.list',
   access: { caller: 'anyScope', scopes: ['pay:onboard', 'pay:read'], module: 'pay' },
-  refusals: {},
   input: z.object({
     limit: limitInput,
     cursor: cursorInput,
@@ -1087,7 +1047,6 @@ export const PAY_MERCHANT_OPS_CUSTOMERS_GET = defineProcedure({
   kind: 'query',
   path: 'merchantOps.customers.get',
   access: { caller: 'anyScope', scopes: ['pay:onboard', 'pay:read'], module: 'pay' },
-  refusals: {},
   input: z.object({ customerRef: z.string().trim().min(1).max(200), recentPaymentsLimit: limitInput }),
   output: customerDetailSchema,
   outputChecks: {
@@ -1108,7 +1067,6 @@ export const PAY_MERCHANT_OPS_DISPUTES_FUNDS = defineProcedure({
   kind: 'query',
   path: 'merchantOps.disputes.funds',
   access: { caller: 'anyScope', scopes: ['pay:onboard', 'pay:read'], module: 'pay' },
-  refusals: {},
   input: z.object({ disputeId: z.string().trim().min(1).max(200) }),
   output: disputeFundsSchema,
   outputChecks: {
@@ -1217,7 +1175,6 @@ export const PAY_MERCHANT_OPS_INVOICES_LIST = defineProcedure({
   kind: 'query',
   path: 'merchantOps.invoices.list',
   access: { caller: 'anyScope', scopes: ['pay:onboard', 'pay:read'], module: 'pay' },
-  refusals: {},
   input: z.object({
     limit: limitInput,
     cursor: cursorInput,
@@ -1246,7 +1203,6 @@ export const PAY_MERCHANT_OPS_INVOICES_GET = defineProcedure({
   kind: 'query',
   path: 'merchantOps.invoices.get',
   access: { caller: 'anyScope', scopes: ['pay:onboard', 'pay:read'], module: 'pay' },
-  refusals: {},
   input: z.object({ invoiceId: id }),
   output: invoiceSchema,
   outputChecks: {
@@ -1267,7 +1223,6 @@ export const PAY_MERCHANT_OPS_INVOICES_CREATE = defineProcedure({
   kind: 'mutation',
   path: 'merchantOps.invoices.create',
   access: { caller: 'anyScope', scopes: ['pay:write', 'pay:onboard'], module: 'pay', check: 'teamMember' },
-  refusals: {},
   input: z.object({
     requestId: id,
     assetId: assetIdIn,
@@ -1309,7 +1264,6 @@ export const PAY_MERCHANT_OPS_INVOICES_SEND = defineProcedure({
   kind: 'mutation',
   path: 'merchantOps.invoices.send',
   access: { caller: 'anyScope', scopes: ['pay:write', 'pay:onboard'], module: 'pay', check: 'teamMember' },
-  refusals: {},
   input: z.object({ requestId: id, invoiceId: id }),
   output: invoiceSentSchema,
   outputChecks: {
@@ -1330,7 +1284,6 @@ export const PAY_MERCHANT_OPS_INVOICES_REISSUE_LINK = defineProcedure({
   kind: 'mutation',
   path: 'merchantOps.invoices.reissueLink',
   access: { caller: 'anyScope', scopes: ['pay:write', 'pay:onboard'], module: 'pay', check: 'teamMember' },
-  refusals: {},
   input: z.object({ requestId: id, invoiceId: id }),
   output: invoiceSentSchema,
   outputChecks: {
@@ -1351,7 +1304,6 @@ export const PAY_MERCHANT_OPS_INVOICES_VOID = defineProcedure({
   kind: 'mutation',
   path: 'merchantOps.invoices.void',
   access: { caller: 'anyScope', scopes: ['pay:write', 'pay:onboard'], module: 'pay', check: 'teamMember' },
-  refusals: {},
   input: z.object({ requestId: id, invoiceId: id }),
   output: invoiceSchema,
   outputChecks: {
@@ -1372,7 +1324,6 @@ export const PAY_MERCHANT_OPS_INVOICES_MARK_PAID_BY_PAYMENT = defineProcedure({
   kind: 'mutation',
   path: 'merchantOps.invoices.markPaidByPayment',
   access: { caller: 'anyScope', scopes: ['pay:write', 'pay:onboard'], module: 'pay', check: 'teamMember' },
-  refusals: {},
   input: z.object({ requestId: id, invoiceId: id, paymentId: id }),
   output: invoiceSchema,
   outputChecks: {
@@ -1400,7 +1351,6 @@ export const PAY_MERCHANT_OPS_PERMISSIONS_CATALOGUE = defineProcedure({
   kind: 'query',
   path: 'merchantOps.permissions.catalogue',
   access: { caller: 'anyScope', scopes: ['pay:onboard', 'pay:read'], module: 'pay' },
-  refusals: {},
   input: z.object({}).strict(),
   output: permissionCatalogueSchema,
   samples: [
@@ -1415,7 +1365,6 @@ export const PAY_MERCHANT_OPS_WEBHOOKS_CREATE = defineProcedure({
   kind: 'mutation',
   path: 'merchantOps.webhooks.create',
   access: { caller: 'anyScope', scopes: ['pay:write', 'pay:onboard'], module: 'pay', check: 'teamMember' },
-  refusals: {},
   input: z.object({
     url: z.string().trim().min(1).max(2048),
     eventTypes: z
@@ -1436,7 +1385,6 @@ export const PAY_MERCHANT_OPS_WEBHOOKS_UPDATE = defineProcedure({
   kind: 'mutation',
   path: 'merchantOps.webhooks.update',
   access: { caller: 'anyScope', scopes: ['pay:write', 'pay:onboard'], module: 'pay', check: 'teamMember' },
-  refusals: {},
   input: z.object({ endpointId: id, url: z.string().trim().min(1).max(2048) }),
   output: endpointSchema,
   samples: [
@@ -1451,7 +1399,6 @@ export const PAY_MERCHANT_OPS_WEBHOOKS_DISABLE = defineProcedure({
   kind: 'mutation',
   path: 'merchantOps.webhooks.disable',
   access: { caller: 'anyScope', scopes: ['pay:write', 'pay:onboard'], module: 'pay', check: 'teamMember' },
-  refusals: {},
   input: z.object({ endpointId: id }),
   output: endpointSchema,
   samples: [
@@ -1466,7 +1413,6 @@ export const PAY_MERCHANT_OPS_WEBHOOKS_ROTATE_SECRET = defineProcedure({
   kind: 'mutation',
   path: 'merchantOps.webhooks.rotateSecret',
   access: { caller: 'anyScope', scopes: ['pay:write', 'pay:onboard'], module: 'pay', check: 'teamMember' },
-  refusals: {},
   input: z.object({ endpointId: id, requestId: id, overlapSeconds: z.number().int().min(0).max(31_536_000).optional() }),
   output: rotatedEndpointSchema,
   samples: [
@@ -1481,7 +1427,6 @@ export const PAY_MERCHANT_OPS_WEBHOOKS_DELIVERIES_RETRY = defineProcedure({
   kind: 'mutation',
   path: 'merchantOps.webhooks.deliveries.retry',
   access: { caller: 'anyScope', scopes: ['pay:write', 'pay:onboard'], module: 'pay', check: 'teamMember' },
-  refusals: {},
   input: z.object({ requestId: id, deliveryId: id }),
   output: retriedSchema,
   samples: [
@@ -1496,7 +1441,6 @@ export const PAY_MERCHANT_OPS_WEBHOOKS_DELIVERIES_RECOVER = defineProcedure({
   kind: 'mutation',
   path: 'merchantOps.webhooks.deliveries.recover',
   access: { caller: 'anyScope', scopes: ['pay:write', 'pay:onboard'], module: 'pay', check: 'teamMember' },
-  refusals: {},
   input: z.object({ requestId: id, endpointId: id, since: iso }),
   output: recoveredSchema,
   samples: [
@@ -1518,7 +1462,6 @@ export const PAY_MERCHANT_OPS_DISPUTES_LIST = defineProcedure({
   kind: 'query',
   path: 'merchantOps.disputes.list',
   access: { caller: 'anyScope', scopes: ['pay:onboard', 'pay:read'], module: 'pay' },
-  refusals: {},
   input: z.object({
     limit: limitInput,
     cursor: cursorInput,
@@ -1545,7 +1488,6 @@ export const PAY_MERCHANT_OPS_WEBHOOKS_CATALOGUE = defineProcedure({
   kind: 'query',
   path: 'merchantOps.webhooks.catalogue',
   access: { caller: 'anyScope', scopes: ['pay:onboard', 'pay:read'], module: 'pay' },
-  refusals: {},
   input: z.object({}).strict(),
   output: webhookCatalogueSchema,
   samples: [

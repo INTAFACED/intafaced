@@ -1,8 +1,8 @@
 import { z } from 'zod';
-import { defineProcedure, NO_INPUT } from './procedure.js';
+import { defineProcedure } from './procedure.js';
 import { iso } from './identity-call-schemas.js';
 
-const base = { service: 'svc-identity', module: 'identity', transport: 'trpc' } as const;
+const base = { service: 'svc-identity', module: 'identity', transport: 'trpc', refusals: {} } as const;
 
 export const IDENTITY_TRUSTED_DEVICES_LIST = defineProcedure({
   ...base,
@@ -10,8 +10,6 @@ export const IDENTITY_TRUSTED_DEVICES_LIST = defineProcedure({
   kind: 'query',
   path: 'trustedDevices.list',
   access: { caller: 'scope', scope: 'identity:read' },
-  refusals: {},
-  input: NO_INPUT,
   output: z
     .object({
       check: z.enum(['on', 'off']),
@@ -31,7 +29,6 @@ export const IDENTITY_TRUSTED_DEVICES_LIST = defineProcedure({
       waiting: z.array(z.object({ flowId: z.string().guid(), label: z.string(), createdAt: iso, expiresAt: iso }).strict()),
     })
     .strict(),
-  samples: [{ verdict: 'accept' }],
 });
 
 export const IDENTITY_TRUSTED_DEVICES_REMOVE = defineProcedure({
@@ -40,7 +37,6 @@ export const IDENTITY_TRUSTED_DEVICES_REMOVE = defineProcedure({
   kind: 'mutation',
   path: 'trustedDevices.remove',
   access: { caller: 'scope', scope: 'identity:write' },
-  refusals: {},
   input: z
     .object({
       deviceId: z.string().guid(),
@@ -61,7 +57,6 @@ export const IDENTITY_TRUSTED_DEVICES_APPROVE = defineProcedure({
   kind: 'mutation',
   path: 'trustedDevices.approve',
   access: { caller: 'scope', scope: 'identity:write' },
-  refusals: {},
   input: z.object({ flowId: z.string().guid(), stepUpApprovalId: z.string().min(1).max(128).nullish() }).strict(),
   output: z.object({ approved: z.literal(true) }).strict(),
   samples: [
@@ -76,7 +71,6 @@ export const IDENTITY_TRUSTED_DEVICES_CONFIRM_SIGN_IN = defineProcedure({
   kind: 'mutation',
   path: 'trustedDevices.confirmSignIn',
   access: { caller: 'scope', scope: 'identity:write' },
-  refusals: {},
   input: z.object({ deviceId: z.string().guid() }).strict(),
   output: z.object({ confirmed: z.number().int().nonnegative() }).strict(),
   samples: [

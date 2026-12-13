@@ -1,7 +1,7 @@
 import { defineProcedure } from './procedure.js';
 import { notifyReconAlertFeedInputSchema, notifyReconAlertFeedSchema } from './ops-reconciliation-alerts.js';
 
-const base = { service: 'svc-notify', module: 'notify', transport: 'trpc' } as const;
+const base = { service: 'svc-notify', module: 'notify', transport: 'trpc', refusals: {} } as const;
 
 export const NOTIFY_RECONCILIATION_ALERT_FEED_LIST = defineProcedure({
   ...base,
@@ -9,7 +9,6 @@ export const NOTIFY_RECONCILIATION_ALERT_FEED_LIST = defineProcedure({
   kind: 'query',
   path: 'reconciliationAlertFeed.list',
   access: { caller: 'scope', scope: 'admin:read', module: 'notify' },
-  refusals: {},
   input: notifyReconAlertFeedInputSchema,
   output: notifyReconAlertFeedSchema,
   samples: [

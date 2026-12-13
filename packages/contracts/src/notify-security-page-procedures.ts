@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { defineProcedure, NO_INPUT } from './procedure.js';
+import { defineProcedure } from './procedure.js';
 
 const base = { service: 'svc-notify', module: 'notify', transport: 'trpc' } as const;
 
@@ -48,9 +48,7 @@ export const NOTIFY_SECURITY_PAGE_READ = defineProcedure({
   path: 'securityPage.read',
   access: { caller: 'public' },
   refusals: { [SECURITY_PAGE_REFUSALS.off]: 'PRECONDITION_FAILED' },
-  input: NO_INPUT,
   output: securityPageSchema,
-  samples: [{ verdict: 'accept' }],
 });
 
 export const NOTIFY_SECURITY_PAGE_RECORD = defineProcedure({

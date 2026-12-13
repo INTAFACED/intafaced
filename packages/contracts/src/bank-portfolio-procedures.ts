@@ -1,11 +1,11 @@
 import { z } from 'zod';
-import { defineProcedure, NO_INPUT } from './procedure.js';
+import { defineProcedure } from './procedure.js';
 import { bankHoldingsChangeSchema, bankValueOverTimeInputSchema, bankValueOverTimeSchema } from './bank-value-history.js';
 import { allocationOutput, balanceBreakdownOutput, balanceEntriesOutput, portfolioSummaryOutput } from './bank-call-schemas.js';
 import { BALANCE_ENTRIES_DEFAULT_LIMIT, BALANCE_ENTRIES_MAX_LIMIT } from './bank-ops-procedures.js';
 import { assetIdSchema } from './asset-id.js';
 
-const base = { service: 'svc-bank', module: 'bank', transport: 'trpc' } as const;
+const base = { service: 'svc-bank', module: 'bank', transport: 'trpc', refusals: {} } as const;
 
 export const BANK_PORTFOLIO_ALLOCATION = defineProcedure({
   ...base,
@@ -13,10 +13,7 @@ export const BANK_PORTFOLIO_ALLOCATION = defineProcedure({
   kind: 'query',
   path: 'portfolio.allocation',
   access: { caller: 'scope', scope: 'bank:read', module: 'bank' },
-  refusals: {},
-  input: NO_INPUT,
   output: allocationOutput,
-  samples: [{ verdict: 'accept' }],
 });
 
 export const BANK_PORTFOLIO_BALANCE_ENTRIES = defineProcedure({
@@ -25,7 +22,6 @@ export const BANK_PORTFOLIO_BALANCE_ENTRIES = defineProcedure({
   kind: 'query',
   path: 'portfolio.balanceEntries',
   access: { caller: 'scope', scope: 'bank:read', module: 'bank' },
-  refusals: {},
   input: z
     .object({
       assetId: assetIdSchema.min(1).max(16),
@@ -47,7 +43,6 @@ export const BANK_PORTFOLIO_HOLDINGS_CHANGE = defineProcedure({
   kind: 'query',
   path: 'portfolio.holdingsChange',
   access: { caller: 'scope', scope: 'bank:read', module: 'bank' },
-  refusals: {},
   input: bankValueOverTimeInputSchema,
   output: bankHoldingsChangeSchema,
   samples: [
@@ -62,7 +57,6 @@ export const BANK_PORTFOLIO_VALUE_OVER_TIME = defineProcedure({
   kind: 'query',
   path: 'portfolio.valueOverTime',
   access: { caller: 'scope', scope: 'bank:read', module: 'bank' },
-  refusals: {},
   input: bankValueOverTimeInputSchema,
   output: bankValueOverTimeSchema,
   samples: [
@@ -77,7 +71,6 @@ export const BANK_PORTFOLIO_SUMMARY = defineProcedure({
   kind: 'query',
   path: 'portfolio.summary',
   access: { caller: 'scope', scope: 'bank:read', module: 'bank' },
-  refusals: {},
   input: z
     .object({
       assetId: assetIdSchema.min(1).max(16).optional(),
@@ -99,7 +92,6 @@ export const BANK_PORTFOLIO_BALANCE_BREAKDOWN = defineProcedure({
   kind: 'query',
   path: 'portfolio.balanceBreakdown',
   access: { caller: 'scope', scope: 'bank:read', module: 'bank' },
-  refusals: {},
   input: z
     .object({
       scope: z.enum(['all', 'main']).optional(),

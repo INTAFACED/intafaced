@@ -1,4 +1,4 @@
-import { defineProcedure, NO_INPUT, type Refusals } from './procedure.js';
+import { defineProcedure, type Refusals } from './procedure.js';
 import {
   protocolPqAccountOfInputSchema,
   protocolPqAccountOfOutputSchema,
@@ -33,6 +33,7 @@ const base = {
   module: 'protocol',
   transport: 'trpc',
   access: { caller: 'scope', scope: 'protocol:read', module: 'protocol', plane: 'protocol', person: true },
+  refusals: {},
 } as const;
 
 const KEYS_REFUSED = {
@@ -49,10 +50,7 @@ export const PROTOCOL_PQ_ACCOUNT_STATUS = defineProcedure({
   name: 'protocol.pqAccount.status',
   kind: 'query',
   path: 'pqAccount.status',
-  refusals: {},
-  input: NO_INPUT,
   output: protocolPqAccountStatusOutputSchema,
-  samples: [{ verdict: 'accept' }],
 });
 
 export const PROTOCOL_PQ_ACCOUNT_PREPARE = defineProcedure({
@@ -174,9 +172,7 @@ export const PROTOCOL_PQ_WITHDRAWAL_ADDRESSES = defineProcedure({
   kind: 'query',
   path: 'pqAccount.withdrawalAddresses',
   refusals: NO_ACCOUNT_REFUSED,
-  input: NO_INPUT,
   output: protocolPqWithdrawalAddressesSchema,
-  samples: [{ verdict: 'accept' }],
 });
 
 const ADDRESS_REFUSED = {

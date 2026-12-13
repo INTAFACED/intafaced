@@ -3,7 +3,7 @@ import { defineProcedure } from './procedure.js';
 import { supportKbSectionReadInputSchema } from './support-kb-library.js';
 import { supportKbArticleSchema } from './support.js';
 
-const base = { service: 'svc-support', module: 'support', transport: 'trpc' } as const;
+const base = { service: 'svc-support', module: 'support', transport: 'trpc', refusals: {} } as const;
 
 export const SUPPORT_KB_SECTION = defineProcedure({
   ...base,
@@ -11,7 +11,6 @@ export const SUPPORT_KB_SECTION = defineProcedure({
   kind: 'query',
   path: 'kbSection',
   access: { caller: 'public' },
-  refusals: {},
   input: supportKbSectionReadInputSchema,
   output: z.object({
     category: z.object({ id: z.string(), name: z.string() }),

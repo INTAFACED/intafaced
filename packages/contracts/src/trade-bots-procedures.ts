@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { defineProcedure, NO_INPUT } from './procedure.js';
+import { defineProcedure } from './procedure.js';
 import {
   decimalOrBlank,
   gridAnswer,
@@ -11,7 +11,7 @@ import {
   ownGridAnswer,
 } from './trade-call-schemas.js';
 
-const base = { service: 'svc-trade', module: 'trade', transport: 'trpc' } as const;
+const base = { service: 'svc-trade', module: 'trade', transport: 'trpc', refusals: {} } as const;
 
 export const TRADE_BOTS_GRID_SETUP = defineProcedure({
   ...base,
@@ -19,10 +19,7 @@ export const TRADE_BOTS_GRID_SETUP = defineProcedure({
   kind: 'query',
   path: 'bots.grid.setup',
   access: { caller: 'scope', scope: 'trade:read', module: 'trade' },
-  refusals: {},
-  input: NO_INPUT,
   output: gridSetupAnswer,
-  samples: [{ verdict: 'accept' }],
 });
 
 export const TRADE_BOTS_GRID_PRESETS = defineProcedure({
@@ -31,10 +28,7 @@ export const TRADE_BOTS_GRID_PRESETS = defineProcedure({
   kind: 'query',
   path: 'bots.grid.presets',
   access: { caller: 'scope', scope: 'trade:read', module: 'trade' },
-  refusals: {},
-  input: NO_INPUT,
   output: gridPresetsAnswer,
-  samples: [{ verdict: 'accept' }],
 });
 
 export const TRADE_BOTS_GRID_STOP = defineProcedure({
@@ -43,7 +37,6 @@ export const TRADE_BOTS_GRID_STOP = defineProcedure({
   kind: 'mutation',
   path: 'bots.grid.stop',
   access: { caller: 'scope', scope: 'trade:write', module: 'trade' },
-  refusals: {},
   input: z.object({ botId: z.string().min(1).max(64) }),
   output: gridAnswer,
   samples: [
@@ -58,7 +51,6 @@ export const TRADE_BOTS_GRID_TOP_UP_FREE = defineProcedure({
   kind: 'query',
   path: 'bots.grid.topUpFree',
   access: { caller: 'scope', scope: 'trade:read', module: 'trade' },
-  refusals: {},
   input: z.object({ botId: z.string().min(1).max(64) }),
   output: gridTopUpFreeAnswer,
   samples: [
@@ -73,7 +65,6 @@ export const TRADE_BOTS_GRID_TOP_UP = defineProcedure({
   kind: 'mutation',
   path: 'bots.grid.topUp',
   access: { caller: 'scope', scope: 'trade:write', module: 'trade' },
-  refusals: {},
   input: z.object({
     botId: z.string().min(1).max(64),
     requestId: z.string().min(8).max(120),
@@ -93,7 +84,6 @@ export const TRADE_BOTS_GRID_MODIFY = defineProcedure({
   kind: 'mutation',
   path: 'bots.grid.modify',
   access: { caller: 'scope', scope: 'trade:write', module: 'trade' },
-  refusals: {},
   input: z.object({
     botId: z.string().min(1).max(64),
     trailing: z.boolean().optional().nullable(),
@@ -113,7 +103,6 @@ export const TRADE_BOTS_GRID_WITHDRAW_PROFIT = defineProcedure({
   kind: 'mutation',
   path: 'bots.grid.withdrawProfit',
   access: { caller: 'scope', scope: 'trade:write', module: 'trade' },
-  refusals: {},
   input: z.object({
     botId: z.string().min(1).max(64),
     requestId: z.string().min(8).max(120),
@@ -134,7 +123,6 @@ export const TRADE_BOTS_GRID_CREATE = defineProcedure({
   kind: 'mutation',
   path: 'bots.grid.create',
   access: { caller: 'scope', scope: 'trade:write', module: 'trade' },
-  refusals: {},
   input: z.object({
     clientRequestId: z.string().min(8).max(120),
     symbol: z.string().min(3).max(64),
@@ -157,7 +145,6 @@ export const TRADE_BOTS_GRID_GET = defineProcedure({
   kind: 'query',
   path: 'bots.grid.get',
   access: { caller: 'scope', scope: 'trade:read', module: 'trade' },
-  refusals: {},
   input: z.object({ botId: z.string().min(1).max(64), prepare: z.boolean().optional() }),
   output: gridAnswer,
   samples: [
@@ -173,8 +160,5 @@ export const TRADE_BOTS_GRID_LIST = defineProcedure({
   kind: 'query',
   path: 'bots.grid.list',
   access: { caller: 'scope', scope: 'trade:read', module: 'trade' },
-  refusals: {},
-  input: NO_INPUT,
   output: z.array(gridAnswer),
-  samples: [{ verdict: 'accept' }],
 });

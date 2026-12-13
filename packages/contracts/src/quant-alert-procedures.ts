@@ -3,7 +3,7 @@ import { defineProcedure } from './procedure.js';
 import { quantAccountField as accountField } from './quant-wire.js';
 import { quantAlertCreateInputSchema, quantAlertListSchema, quantAlertSchema } from './quant-algo.js';
 
-const base = { service: 'svc-quant', module: 'quant', transport: 'trpc' } as const;
+const base = { service: 'svc-quant', module: 'quant', transport: 'trpc', refusals: {} } as const;
 
 export const QUANT_ALERT_LIST = defineProcedure({
   ...base,
@@ -11,7 +11,6 @@ export const QUANT_ALERT_LIST = defineProcedure({
   kind: 'query',
   path: 'alert.list',
   access: { caller: 'jurisdiction', module: 'quant', plane: 'fiat' },
-  refusals: {},
   input: z.object({ strategyId: z.string().min(1).max(128), ...accountField }),
   output: quantAlertListSchema,
   samples: [
@@ -26,7 +25,6 @@ export const QUANT_ALERT_CREATE = defineProcedure({
   kind: 'mutation',
   path: 'alert.create',
   access: { caller: 'jurisdiction', module: 'quant', plane: 'fiat' },
-  refusals: {},
   input: quantAlertCreateInputSchema.extend(accountField),
   output: quantAlertSchema,
   samples: [

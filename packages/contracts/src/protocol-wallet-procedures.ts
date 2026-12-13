@@ -1,4 +1,4 @@
-import { defineProcedure, NO_INPUT, type RefusalStatus, type Refusals } from './procedure.js';
+import { defineProcedure, type RefusalStatus, type Refusals } from './procedure.js';
 import {
   protocolAddressBookAddContactInputSchema,
   protocolAddressBookCreateGroupInputSchema,
@@ -286,9 +286,7 @@ export const PROTOCOL_COMPLIANCE_REPORTS_LIST = defineProcedure({
   path: 'compliance.reports.list',
   access: OPERATOR_READ,
   refusals: join(),
-  input: NO_INPUT,
   output: protocolComplianceReportsOutputSchema,
-  samples: [{ verdict: 'accept' }],
 });
 
 export const PROTOCOL_COMPLIANCE_LABELS_ASK = defineProcedure({
@@ -329,9 +327,7 @@ export const PROTOCOL_COMPLIANCE_TIERS_LIST = defineProcedure({
   path: 'compliance.tiers.list',
   access: OPERATOR_READ,
   refusals: join(),
-  input: NO_INPUT,
   output: protocolTokenTiersOutputSchema,
-  samples: [{ verdict: 'accept' }],
 });
 
 export const PROTOCOL_COMPLIANCE_TIERS_ASK = defineProcedure({
@@ -387,9 +383,7 @@ export const PROTOCOL_COMPLIANCE_ONBOARDING_LIST = defineProcedure({
   path: 'compliance.onboarding.list',
   access: OPERATOR_READ,
   refusals: join(),
-  input: NO_INPUT,
   output: protocolOnboardingOutputSchema,
-  samples: [{ verdict: 'accept' }],
 });
 
 const BLANK_CHECKLIST = {
@@ -443,9 +437,7 @@ export const PROTOCOL_COMPLIANCE_BLOCKLIST_LIST = defineProcedure({
   path: 'compliance.blocklist.list',
   access: OPERATOR_READ,
   refusals: join(),
-  input: NO_INPUT,
   output: protocolBlocklistOutputSchema,
-  samples: [{ verdict: 'accept' }],
 });
 
 export const PROTOCOL_COMPLIANCE_BLOCKLIST_ADD = defineProcedure({
@@ -470,9 +462,7 @@ export const PROTOCOL_COMPLIANCE_NAME_TAGS_LIST = defineProcedure({
   path: 'compliance.nameTags.list',
   access: OPERATOR_READ,
   refusals: join(),
-  input: NO_INPUT,
   output: protocolNameTagsOutputSchema,
-  samples: [{ verdict: 'accept' }],
 });
 
 export const PROTOCOL_COMPLIANCE_NAME_TAGS_REQUEST = defineProcedure({
@@ -561,9 +551,7 @@ export const PROTOCOL_VENUE_WALLET_STATUS = defineProcedure({
   path: 'venueWallet.status',
   access: PERSON,
   refusals: join(),
-  input: NO_INPUT,
   output: protocolVenueWalletStatusOutputSchema,
-  samples: [{ verdict: 'accept' }],
 });
 
 export const PROTOCOL_VENUE_WALLET_DISCONNECT = defineProcedure({
@@ -634,9 +622,7 @@ export const PROTOCOL_EMBEDDED_WALLET_STATUS = defineProcedure({
   path: 'embeddedWallet.status',
   access: PERSON,
   refusals: join(),
-  input: NO_INPUT,
   output: protocolEmbeddedWalletStatusOutputSchema,
-  samples: [{ verdict: 'accept' }],
 });
 
 export const PROTOCOL_EMBEDDED_WALLET_READ = defineProcedure({
@@ -686,9 +672,7 @@ export const PROTOCOL_EMBEDDED_WALLET_BACKED_UP = defineProcedure({
   path: 'embeddedWallet.backedUp',
   access: PERSON,
   refusals: join(),
-  input: NO_INPUT,
   output: protocolEmbeddedWalletBackedUpOutputSchema,
-  samples: [{ verdict: 'accept' }],
 });
 
 export const PROTOCOL_EMBEDDED_WALLET_OUTCOME = defineProcedure({

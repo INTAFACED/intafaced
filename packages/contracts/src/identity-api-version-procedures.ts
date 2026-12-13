@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { API_VERSION_UNKNOWN } from './api-versions.js';
-import { defineProcedure, NO_INPUT } from './procedure.js';
+import { defineProcedure } from './procedure.js';
 
 export const API_VERSION_SESSION_ONLY = 'identity.api_version_session_only';
 
@@ -19,7 +19,6 @@ export const IDENTITY_API_VERSION_GET = defineProcedure({
   path: 'developer.apiVersion.get',
   access: { caller: 'scope', scope: 'identity:read', module: 'identity' },
   refusals: { [API_VERSION_SESSION_ONLY]: 'FORBIDDEN' },
-  input: NO_INPUT,
   output: apiVersionDefaultSchema,
   samples: [{ verdict: 'accept' }, { verdict: 'refuse', input: { version: '2026-11-20' } }],
 });

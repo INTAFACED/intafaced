@@ -1,7 +1,7 @@
 import { defineProcedure } from './procedure.js';
 import { supportChatPollInputSchema, supportChatPollSchema } from './support-chat.js';
 
-const base = { service: 'svc-support', module: 'support', transport: 'trpc' } as const;
+const base = { service: 'svc-support', module: 'support', transport: 'trpc', refusals: {} } as const;
 
 export const SUPPORT_CHAT_POLL = defineProcedure({
   ...base,
@@ -9,7 +9,6 @@ export const SUPPORT_CHAT_POLL = defineProcedure({
   kind: 'mutation',
   path: 'chatPoll',
   access: { caller: 'public' },
-  refusals: {},
   input: supportChatPollInputSchema,
   output: supportChatPollSchema,
   samples: [

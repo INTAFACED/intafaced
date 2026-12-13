@@ -4,7 +4,7 @@ import { currency, forProfile, profileField } from './bank-call-schemas.js';
 import { assetId } from './bank-currencies-2-procedures.js';
 import { assetIdSchema } from './asset-id.js';
 
-const base = { service: 'svc-bank', module: 'bank', transport: 'trpc' } as const;
+const base = { service: 'svc-bank', module: 'bank', transport: 'trpc', refusals: {} } as const;
 
 export const BANK_CURRENCIES_LIST = defineProcedure({
   ...base,
@@ -12,7 +12,6 @@ export const BANK_CURRENCIES_LIST = defineProcedure({
   kind: 'query',
   path: 'currencies.list',
   access: { caller: 'scope', scope: 'bank:read', module: 'bank' },
-  refusals: {},
   input: forProfile.optional(),
   checks: { profile_field_holds: { at: 'input.profile', says: 'Expected "personal" or "business:<account id>"' } },
   output: z.object({
@@ -33,7 +32,6 @@ export const BANK_CURRENCIES_REMOVE = defineProcedure({
   kind: 'mutation',
   path: 'currencies.remove',
   access: { caller: 'scope', scope: 'bank:write', module: 'bank' },
-  refusals: {},
   input: z.object({ assetId, profile: profileField }).strict(),
   checks: { profile_field_holds: { at: 'input.profile', says: 'Expected "personal" or "business:<account id>"' } },
   output: z.object({ assetId: assetIdSchema, removed: z.literal(true) }),

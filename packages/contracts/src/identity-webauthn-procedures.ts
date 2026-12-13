@@ -3,7 +3,7 @@ import { defineProcedure } from './procedure.js';
 import { approvalId, authenticationOptions, registrationOptions, requestId, sessionOutput } from './identity-call-schemas.js';
 import { jsonValueSchema } from './procedure-strict-schema.js';
 
-const base = { service: 'svc-identity', module: 'identity', transport: 'trpc' } as const;
+const base = { service: 'svc-identity', module: 'identity', transport: 'trpc', refusals: {} } as const;
 
 export const IDENTITY_WEBAUTHN_REMOVE = defineProcedure({
   ...base,
@@ -11,7 +11,6 @@ export const IDENTITY_WEBAUTHN_REMOVE = defineProcedure({
   kind: 'mutation',
   path: 'webauthn.remove',
   access: { caller: 'signedIn' },
-  refusals: {},
   input: z.object({
     credentialId: z.string().min(1),
     clientRequestId: requestId.optional(),
@@ -30,7 +29,6 @@ export const IDENTITY_WEBAUTHN_AUTH_OPTIONS = defineProcedure({
   kind: 'mutation',
   path: 'webauthn.authOptions',
   access: { caller: 'public' },
-  refusals: {},
   input: z.object({ identifier: z.string().min(1) }),
   output: authenticationOptions,
   samples: [
@@ -45,7 +43,6 @@ export const IDENTITY_WEBAUTHN_AUTH_VERIFY = defineProcedure({
   kind: 'mutation',
   path: 'webauthn.authVerify',
   access: { caller: 'public' },
-  refusals: {},
   input: z.object({
     identifier: z.string().min(1),
     credential: z.object({
@@ -86,7 +83,6 @@ export const IDENTITY_WEBAUTHN_REGISTER_OPTIONS = defineProcedure({
   kind: 'mutation',
   path: 'webauthn.registerOptions',
   access: { caller: 'signedIn' },
-  refusals: {},
   input: z
     .object({
       label: z.string().max(256).optional(),
@@ -104,7 +100,6 @@ export const IDENTITY_WEBAUTHN_LIST = defineProcedure({
   kind: 'query',
   path: 'webauthn.list',
   access: { caller: 'signedIn' },
-  refusals: {},
   input: z.object({ limit: z.number().int().min(1).max(200) }),
   output: z.array(
     z.object({
@@ -125,7 +120,6 @@ export const IDENTITY_WEBAUTHN_REGISTER_VERIFY = defineProcedure({
   kind: 'mutation',
   path: 'webauthn.registerVerify',
   access: { caller: 'signedIn' },
-  refusals: {},
   input: z.object({
     id: z.string().min(1),
     rawId: z.string().min(1),

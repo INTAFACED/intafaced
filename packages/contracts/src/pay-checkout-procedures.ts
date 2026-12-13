@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { defineProcedure } from './procedure.js';
 import { amountSchema, assetIdSchema, checkoutSessionView } from './pay-call-schemas.js';
 
-const base = { service: 'svc-pay', module: 'pay', transport: 'trpc' } as const;
+const base = { service: 'svc-pay', module: 'pay', transport: 'trpc', refusals: {} } as const;
 
 export const PAY_CHECKOUT_STATUS = defineProcedure({
   ...base,
@@ -10,7 +10,6 @@ export const PAY_CHECKOUT_STATUS = defineProcedure({
   kind: 'query',
   path: 'checkout.status',
   access: { caller: 'public' },
-  refusals: {},
   input: z.object({ sessionToken: z.string().min(8).max(200) }),
   output: checkoutSessionView,
   samples: [
@@ -25,7 +24,6 @@ export const PAY_CHECKOUT_OPEN = defineProcedure({
   kind: 'mutation',
   path: 'checkout.open',
   access: { caller: 'public' },
-  refusals: {},
   input: z.object({
     token: z.string().min(8).max(200),
     amount: amountSchema.optional(),

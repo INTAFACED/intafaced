@@ -1,8 +1,8 @@
 import { z } from 'zod';
-import { defineProcedure, NO_INPUT } from './procedure.js';
+import { defineProcedure } from './procedure.js';
 import { approvalId, code, requestId, status } from './identity-call-schemas.js';
 
-const base = { service: 'svc-identity', module: 'identity', transport: 'trpc' } as const;
+const base = { service: 'svc-identity', module: 'identity', transport: 'trpc', refusals: {} } as const;
 
 export const IDENTITY_TOTP_MANAGE_STATUS = defineProcedure({
   ...base,
@@ -10,10 +10,7 @@ export const IDENTITY_TOTP_MANAGE_STATUS = defineProcedure({
   kind: 'query',
   path: 'totpManage.status',
   access: { caller: 'scope', scope: 'identity:read' },
-  refusals: {},
-  input: NO_INPUT,
   output: status,
-  samples: [{ verdict: 'accept' }],
 });
 
 export const IDENTITY_TOTP_MANAGE_REPLACE_START = defineProcedure({
@@ -22,7 +19,6 @@ export const IDENTITY_TOTP_MANAGE_REPLACE_START = defineProcedure({
   kind: 'mutation',
   path: 'totpManage.replaceStart',
   access: { caller: 'scope', scope: 'identity:write' },
-  refusals: {},
   input: z.object({ clientRequestId: requestId, stepUpApprovalId: approvalId }).strict().optional(),
   output: z.object({ secret: z.string(), uri: z.string() }),
   samples: [
@@ -37,7 +33,6 @@ export const IDENTITY_TOTP_MANAGE_DISABLE = defineProcedure({
   kind: 'mutation',
   path: 'totpManage.disable',
   access: { caller: 'scope', scope: 'identity:write' },
-  refusals: {},
   input: z.object({ code, clientRequestId: requestId, stepUpApprovalId: approvalId }).strict(),
   output: z.object({ disabled: z.literal(true), recoveryCodeSpent: z.boolean() }),
   samples: [
@@ -52,7 +47,6 @@ export const IDENTITY_TOTP_MANAGE_RENAME = defineProcedure({
   kind: 'mutation',
   path: 'totpManage.rename',
   access: { caller: 'scope', scope: 'identity:write' },
-  refusals: {},
   input: z.object({ label: z.string().max(256) }).strict(),
   output: status,
   samples: [
@@ -67,7 +61,6 @@ export const IDENTITY_TOTP_MANAGE_REPLACE_CONFIRM = defineProcedure({
   kind: 'mutation',
   path: 'totpManage.replaceConfirm',
   access: { caller: 'scope', scope: 'identity:write' },
-  refusals: {},
   input: z
     .object({
       secret: z.string().min(16).max(128),

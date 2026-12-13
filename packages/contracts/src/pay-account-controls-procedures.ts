@@ -8,7 +8,7 @@ import {
   accountControlStateSchema,
 } from './account-controls.js';
 
-const base = { service: 'svc-pay', module: 'pay', transport: 'trpc' } as const;
+const base = { service: 'svc-pay', module: 'pay', transport: 'trpc', refusals: {} } as const;
 
 export const PAY_ACCOUNT_CONTROLS_GET_STATE = defineProcedure({
   ...base,
@@ -16,7 +16,6 @@ export const PAY_ACCOUNT_CONTROLS_GET_STATE = defineProcedure({
   kind: 'query',
   path: 'accountControls.getState',
   access: { caller: 'signedIn' },
-  refusals: {},
   input: accountControlLookupInputSchema,
   output: accountControlStateSchema.nullable(),
   samples: [
@@ -31,7 +30,6 @@ export const PAY_ACCOUNT_CONTROLS_HISTORY = defineProcedure({
   kind: 'query',
   path: 'accountControls.history',
   access: { caller: 'signedIn' },
-  refusals: {},
   input: accountControlHistoryInputSchema,
   output: z.array(accountControlResultSchema),
   outputChecks: {
@@ -52,7 +50,6 @@ export const PAY_ACCOUNT_CONTROLS_CHANGE = defineProcedure({
   kind: 'mutation',
   path: 'accountControls.change',
   access: { caller: 'signedIn' },
-  refusals: {},
   input: accountControlInputSchema,
   output: accountControlResultSchema,
   outputChecks: {

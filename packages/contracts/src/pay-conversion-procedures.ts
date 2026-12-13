@@ -9,7 +9,7 @@ import {
   conversionQuoteSchema,
 } from './conversion.js';
 
-const base = { service: 'svc-pay', module: 'pay', transport: 'trpc' } as const;
+const base = { service: 'svc-pay', module: 'pay', transport: 'trpc', refusals: {} } as const;
 
 export const PAY_CONVERSION_LIST = defineProcedure({
   ...base,
@@ -17,7 +17,6 @@ export const PAY_CONVERSION_LIST = defineProcedure({
   kind: 'query',
   path: 'conversion.list',
   access: { caller: 'anyScope', scopes: ['pay:onboard', 'pay:read'], module: 'pay' },
-  refusals: {},
   input: conversionListInputSchema,
   output: z.array(conversionOrderSchema),
   samples: [
@@ -32,7 +31,6 @@ export const PAY_CONVERSION_GET = defineProcedure({
   kind: 'query',
   path: 'conversion.get',
   access: { caller: 'anyScope', scopes: ['pay:onboard', 'pay:read'], module: 'pay' },
-  refusals: {},
   input: conversionGetInputSchema,
   output: conversionOrderSchema,
   samples: [
@@ -47,7 +45,6 @@ export const PAY_CONVERSION_QUOTE = defineProcedure({
   kind: 'mutation',
   path: 'conversion.quote',
   access: { caller: 'scope', scope: 'pay:write', module: 'pay' },
-  refusals: {},
   input: conversionQuoteInputSchema,
   output: conversionQuoteSchema,
   samples: [
@@ -71,7 +68,6 @@ export const PAY_CONVERSION_EXECUTE = defineProcedure({
   kind: 'mutation',
   path: 'conversion.execute',
   access: { caller: 'scope', scope: 'pay:payout', module: 'pay' },
-  refusals: {},
   input: conversionExecuteInputSchema,
   output: conversionOrderSchema,
   samples: [

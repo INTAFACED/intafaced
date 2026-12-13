@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { defineProcedure, NO_INPUT } from './procedure.js';
+import { defineProcedure } from './procedure.js';
 import {
   quantDisputeOpenInputSchema,
   quantDisputeResolveInputSchema,
@@ -21,7 +21,7 @@ import {
   quantSandboxLimitSetOutputSchema,
 } from './quant-algo.js';
 
-const base = { service: 'svc-quant', module: 'quant', transport: 'trpc' } as const;
+const base = { service: 'svc-quant', module: 'quant', transport: 'trpc', refusals: {} } as const;
 
 export const QUANT_OPS_LIBRARY_QUEUE = defineProcedure({
   ...base,
@@ -29,7 +29,6 @@ export const QUANT_OPS_LIBRARY_QUEUE = defineProcedure({
   kind: 'query',
   path: 'ops.library.queue',
   access: { caller: 'scope', scope: 'admin:read', module: 'quant', plane: 'fiat' },
-  refusals: {},
   input: quantModerationQueueInputSchema,
   output: quantModerationQueueSchema,
   samples: [
@@ -44,7 +43,6 @@ export const QUANT_OPS_LIBRARY_HIDE = defineProcedure({
   kind: 'mutation',
   path: 'ops.library.hide',
   access: { caller: 'scope', scope: 'admin:write', module: 'quant', plane: 'fiat' },
-  refusals: {},
   input: quantModerationInputSchema,
   output: quantModerationEntrySchema,
   samples: [
@@ -59,7 +57,6 @@ export const QUANT_OPS_LIBRARY_UNHIDE = defineProcedure({
   kind: 'mutation',
   path: 'ops.library.unhide',
   access: { caller: 'scope', scope: 'admin:write', module: 'quant', plane: 'fiat' },
-  refusals: {},
   input: quantModerationInputSchema,
   output: quantModerationEntrySchema,
   samples: [
@@ -74,7 +71,6 @@ export const QUANT_OPS_LIBRARY_REMOVE = defineProcedure({
   kind: 'mutation',
   path: 'ops.library.remove',
   access: { caller: 'scope', scope: 'admin:write', module: 'quant', plane: 'fiat' },
-  refusals: {},
   input: quantModerationInputSchema,
   output: quantModerationEntrySchema,
   samples: [
@@ -89,7 +85,6 @@ export const QUANT_OPS_LIBRARY_DISPUTE_OPEN = defineProcedure({
   kind: 'mutation',
   path: 'ops.library.dispute.open',
   access: { caller: 'scope', scope: 'admin:write', module: 'quant', plane: 'fiat' },
-  refusals: {},
   input: quantDisputeOpenInputSchema,
   output: quantModerationEntrySchema,
   samples: [
@@ -104,7 +99,6 @@ export const QUANT_OPS_LIBRARY_DISPUTE_RESOLVE = defineProcedure({
   kind: 'mutation',
   path: 'ops.library.dispute.resolve',
   access: { caller: 'scope', scope: 'admin:write', module: 'quant', plane: 'fiat' },
-  refusals: {},
   input: quantDisputeResolveInputSchema,
   output: quantModerationEntrySchema,
   samples: [
@@ -119,7 +113,6 @@ export const QUANT_OPS_QUOTA_PROFILE = defineProcedure({
   kind: 'query',
   path: 'ops.quota.profile',
   access: { caller: 'scope', scope: 'admin:read', module: 'quant', plane: 'fiat' },
-  refusals: {},
   input: z.object({ profile: z.string().trim().min(1).max(80) }),
   output: quantQuotaProfileSchema,
   samples: [
@@ -134,7 +127,6 @@ export const QUANT_OPS_QUOTA_SET = defineProcedure({
   kind: 'mutation',
   path: 'ops.quota.set',
   access: { caller: 'scope', scope: 'admin:write', module: 'quant', plane: 'fiat' },
-  refusals: {},
   input: quantQuotaSetInputSchema,
   output: quantQuotaSetOutputSchema,
   samples: [
@@ -149,7 +141,6 @@ export const QUANT_OPS_QUOTA_SANDBOX = defineProcedure({
   kind: 'mutation',
   path: 'ops.quota.sandbox',
   access: { caller: 'scope', scope: 'admin:write', module: 'quant', plane: 'fiat' },
-  refusals: {},
   input: quantSandboxLimitSetInputSchema,
   output: quantSandboxLimitSetOutputSchema,
   samples: [
@@ -164,7 +155,6 @@ export const QUANT_OPS_QUOTA_ASSIGN = defineProcedure({
   kind: 'mutation',
   path: 'ops.quota.assign',
   access: { caller: 'scope', scope: 'admin:write', module: 'quant', plane: 'fiat' },
-  refusals: {},
   input: quantQuotaAssignInputSchema,
   output: quantQuotaAssignOutputSchema,
   samples: [
@@ -182,7 +172,6 @@ export const QUANT_OPS_SANDBOX_CORPUS = defineProcedure({
   kind: 'mutation',
   path: 'ops.sandbox.corpus',
   access: { caller: 'scope', scope: 'admin:write', module: 'quant', plane: 'fiat' },
-  refusals: {},
   input: quantEscapeCorpusInputSchema,
   output: quantEscapeCorpusSchema,
   samples: [
@@ -197,8 +186,5 @@ export const QUANT_OPS_LIFECYCLE_AUDIT = defineProcedure({
   kind: 'query',
   path: 'ops.lifecycle.audit',
   access: { caller: 'scope', scope: 'admin:read', module: 'quant', plane: 'fiat' },
-  refusals: {},
-  input: NO_INPUT,
   output: quantPromotionAuditSchema,
-  samples: [{ verdict: 'accept' }],
 });

@@ -1,4 +1,4 @@
-import { defineProcedure, NO_INPUT } from './procedure.js';
+import { defineProcedure } from './procedure.js';
 import {
   protocolOpsMarketsListOutputSchema,
   protocolOpsPoolsListOutputSchema,
@@ -11,7 +11,7 @@ import {
   protocolOpsReasonCodesSetInputSchema,
 } from './protocol-ops.js';
 
-const base = { service: 'svc-ops', module: 'ops', transport: 'trpc' } as const;
+const base = { service: 'svc-ops', module: 'ops', transport: 'trpc', refusals: {} } as const;
 
 export const OPS_PROTOCOL_LISTING_POOLS_LIST = defineProcedure({
   ...base,
@@ -20,9 +20,7 @@ export const OPS_PROTOCOL_LISTING_POOLS_LIST = defineProcedure({
   path: 'protocolListing.pools.list',
   access: { caller: 'scope', scope: 'admin:read', module: 'core-ops', plane: 'fiat' },
   refusals: { 'ops.protocol_listing_storage_unconfigured': 'PRECONDITION_FAILED' },
-  input: NO_INPUT,
   output: protocolOpsPoolsListOutputSchema,
-  samples: [{ verdict: 'accept' }],
 });
 
 export const OPS_PROTOCOL_LISTING_MARKETS_LIST = defineProcedure({
@@ -31,10 +29,7 @@ export const OPS_PROTOCOL_LISTING_MARKETS_LIST = defineProcedure({
   kind: 'query',
   path: 'protocolListing.markets.list',
   access: { caller: 'scope', scope: 'admin:read', module: 'core-ops', plane: 'fiat' },
-  refusals: {},
-  input: NO_INPUT,
   output: protocolOpsMarketsListOutputSchema,
-  samples: [{ verdict: 'accept' }],
 });
 
 export const OPS_PROTOCOL_LISTING_REASON_CODES_LIST = defineProcedure({
@@ -44,9 +39,7 @@ export const OPS_PROTOCOL_LISTING_REASON_CODES_LIST = defineProcedure({
   path: 'protocolListing.reasonCodes.list',
   access: { caller: 'scope', scope: 'admin:read', module: 'core-ops', plane: 'fiat' },
   refusals: { 'ops.protocol_listing_storage_unconfigured': 'PRECONDITION_FAILED' },
-  input: NO_INPUT,
   output: protocolOpsReasonCodesOutputSchema,
-  samples: [{ verdict: 'accept' }],
 });
 
 export const OPS_PROTOCOL_LISTING_POOLS_HIDE = defineProcedure({
@@ -86,7 +79,6 @@ export const OPS_PROTOCOL_LISTING_POOLS_RESTORE = defineProcedure({
   kind: 'mutation',
   path: 'protocolListing.pools.restore',
   access: { caller: 'scope', scope: 'admin:write', module: 'core-ops', plane: 'fiat' },
-  refusals: {},
   input: protocolOpsPoolRestoreInputSchema,
   output: protocolOpsActionResultSchema,
   samples: [
@@ -104,7 +96,6 @@ export const OPS_PROTOCOL_LISTING_MARKETS_DELIST = defineProcedure({
   kind: 'mutation',
   path: 'protocolListing.markets.delist',
   access: { caller: 'scope', scope: 'admin:write', module: 'core-ops', plane: 'fiat' },
-  refusals: {},
   input: protocolOpsMarketDelistInputSchema,
   output: protocolOpsActionResultSchema,
   samples: [
@@ -119,7 +110,6 @@ export const OPS_PROTOCOL_LISTING_MARKETS_RESTORE = defineProcedure({
   kind: 'mutation',
   path: 'protocolListing.markets.restore',
   access: { caller: 'scope', scope: 'admin:write', module: 'core-ops', plane: 'fiat' },
-  refusals: {},
   input: protocolOpsMarketRestoreInputSchema,
   output: protocolOpsActionResultSchema,
   samples: [
@@ -134,7 +124,6 @@ export const OPS_PROTOCOL_LISTING_REASON_CODES_SET = defineProcedure({
   kind: 'mutation',
   path: 'protocolListing.reasonCodes.set',
   access: { caller: 'scope', scope: 'admin:write', module: 'core-ops', plane: 'fiat' },
-  refusals: {},
   input: protocolOpsReasonCodesSetInputSchema,
   checks: { codes_holds: { at: 'input.codes', says: 'reason codes must be unique' } },
   output: protocolOpsReasonCodesOutputSchema,

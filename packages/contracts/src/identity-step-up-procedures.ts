@@ -4,7 +4,7 @@ import { SAME_PERSON_ACTION_TYPES } from './action-approval.js';
 import { jsonValueSchema } from './procedure-strict-schema.js';
 import { deviceApprovalSchema, deviceSigningStateSchema } from './device-signature.js';
 
-const base = { service: 'svc-identity', module: 'identity', transport: 'trpc' } as const;
+const base = { service: 'svc-identity', module: 'identity', transport: 'trpc', refusals: {} } as const;
 
 export const amountField = z.string().regex(/^\d+(\.\d{1,18})?$/);
 
@@ -92,7 +92,6 @@ export const IDENTITY_STEP_UP_BEGIN = defineProcedure({
   kind: 'mutation',
   path: 'stepUp.begin',
   access: { caller: 'signedIn' },
-  refusals: {},
   input: beginInput,
   output: ceremonyOutput,
   samples: [
@@ -107,7 +106,6 @@ export const IDENTITY_STEP_UP_COMPLETE = defineProcedure({
   kind: 'mutation',
   path: 'stepUp.complete',
   access: { caller: 'signedIn' },
-  refusals: {},
   input: completeInput,
   checks: { complete_input_holds: { at: 'input', says: 'Provide exactly one of totpCode, recoveryCode or webauthn' } },
   output: approvalOutput,

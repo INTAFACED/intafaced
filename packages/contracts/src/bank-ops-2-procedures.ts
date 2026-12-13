@@ -1,9 +1,9 @@
 import { z } from 'zod';
-import { defineProcedure, NO_INPUT } from './procedure.js';
+import { defineProcedure } from './procedure.js';
 import { assetIdSchema } from './asset-id.js';
 import { jsonValueSchema } from './procedure-strict-schema.js';
 
-const base = { service: 'svc-bank', module: 'bank', transport: 'trpc' } as const;
+const base = { service: 'svc-bank', module: 'bank', transport: 'trpc', refusals: {} } as const;
 
 export const offerState = z.enum(['offered', 'not_offered', 'not_known']);
 
@@ -42,8 +42,6 @@ export const BANK_OPS_CARD_PROGRAMME_FUNDING = defineProcedure({
   kind: 'query',
   path: 'ops.cardProgrammeFunding',
   access: { caller: 'scope', scope: 'admin:read' },
-  refusals: {},
-  input: NO_INPUT,
   output: z.object({
     test: z.boolean(),
     fundingAssetId: z.string().min(1),
@@ -66,7 +64,6 @@ export const BANK_OPS_CARD_PROGRAMME_FUNDING = defineProcedure({
     ),
     requests: z.array(fundingRequestOutput),
   }),
-  samples: [{ verdict: 'accept' }],
 });
 
 export const BANK_OPS_POOL_TOTALS = defineProcedure({
@@ -75,8 +72,6 @@ export const BANK_OPS_POOL_TOTALS = defineProcedure({
   kind: 'query',
   path: 'ops.poolTotals',
   access: { caller: 'anyScope', scopes: ['admin:read', 'admin:treasury'] },
-  refusals: {},
-  input: NO_INPUT,
   output: z.object({
     asOf: z.string(),
     pools: z.array(
@@ -91,7 +86,6 @@ export const BANK_OPS_POOL_TOTALS = defineProcedure({
       }),
     ),
   }),
-  samples: [{ verdict: 'accept' }],
 });
 
 export const BANK_OPS_CARD_PROGRAMME = defineProcedure({
@@ -100,7 +94,6 @@ export const BANK_OPS_CARD_PROGRAMME = defineProcedure({
   kind: 'query',
   path: 'ops.cardProgramme',
   access: { caller: 'scope', scope: 'admin:read' },
-  refusals: {},
   input: z.object({ from: z.string().optional(), to: z.string().optional() }),
   output: z.object({
     simulated: z.boolean(),
@@ -127,7 +120,6 @@ export const BANK_OPS_BUSINESS_APPROVALS = defineProcedure({
   kind: 'query',
   path: 'ops.businessApprovals',
   access: { caller: 'scope', scope: 'admin:read' },
-  refusals: {},
   input: z.object({
     status: z.enum(['pending', 'approved', 'rejected', 'cancelled']).optional(),
     limit: z.number().int().optional(),
@@ -159,7 +151,6 @@ export const BANK_OPS_FAILED_TRANSFERS = defineProcedure({
   kind: 'query',
   path: 'ops.failedTransfers',
   access: { caller: 'scope', scope: 'admin:compliance' },
-  refusals: {},
   input: z.object({
     windowHours: z.number().int().optional(),
     limit: z.number().optional(),
@@ -194,7 +185,6 @@ export const BANK_OPS_TRANSFER_DETAIL = defineProcedure({
   kind: 'query',
   path: 'ops.transferDetail',
   access: { caller: 'scope', scope: 'admin:compliance' },
-  refusals: {},
   input: z.object({ id: z.string() }),
   output: z.object({
     id: z.string(),
@@ -286,7 +276,6 @@ export const BANK_OPS_CARD_DISPUTE_EVIDENCE = defineProcedure({
   kind: 'mutation',
   path: 'ops.cardDisputeEvidence',
   access: { caller: 'scope', scope: 'support:ops' },
-  refusals: {},
   input: id.extend({ stepKey: z.string(), description: z.string() }).strict(),
   output: disputeCase,
   samples: [
@@ -301,7 +290,6 @@ export const BANK_OPS_CARD_DISPUTE_REPRESENTMENT = defineProcedure({
   kind: 'mutation',
   path: 'ops.cardDisputeRepresentment',
   access: { caller: 'scope', scope: 'support:ops' },
-  refusals: {},
   input: id.extend({ stepKey: z.string(), description: z.string() }).strict(),
   output: disputeCase,
   samples: [
@@ -316,7 +304,6 @@ export const BANK_OPS_CARD_DISPUTE_ARBITRATION = defineProcedure({
   kind: 'mutation',
   path: 'ops.cardDisputeArbitration',
   access: { caller: 'scope', scope: 'support:ops' },
-  refusals: {},
   input: id.extend({ stepKey: z.string() }).strict(),
   output: disputeCase,
   samples: [
@@ -331,7 +318,6 @@ export const BANK_OPS_CARD_DISPUTE_CREDIT = defineProcedure({
   kind: 'mutation',
   path: 'ops.cardDisputeCredit',
   access: { caller: 'scope', scope: 'support:ops' },
-  refusals: {},
   input: id.strict(),
   output: disputeCase,
   samples: [
@@ -346,7 +332,6 @@ export const BANK_OPS_CARD_DISPUTE_DECIDE = defineProcedure({
   kind: 'mutation',
   path: 'ops.cardDisputeDecide',
   access: { caller: 'scope', scope: 'support:ops' },
-  refusals: {},
   input: id.extend({ outcome: z.enum(DISPUTE_OUTCOMES), reason: z.string().optional() }).strict(),
   output: disputeCase,
   samples: [
@@ -435,8 +420,6 @@ export const BANK_OPS_CARD_PROGRAMME_DESK = defineProcedure({
   kind: 'query',
   path: 'ops.cardProgrammeDesk',
   access: { caller: 'scope', scope: 'admin:read' },
-  refusals: {},
-  input: NO_INPUT,
   output: z.object({
     test: z.boolean(),
     programme: z.object({ id: z.string(), displayName: z.string(), simulated: z.boolean() }),
@@ -478,5 +461,4 @@ export const BANK_OPS_CARD_PROGRAMME_DESK = defineProcedure({
     simulator: z.boolean(),
     screeningListSet: z.boolean(),
   }),
-  samples: [{ verdict: 'accept' }],
 });

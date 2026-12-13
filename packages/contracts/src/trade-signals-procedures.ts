@@ -1,8 +1,8 @@
 import { z } from 'zod';
-import { defineProcedure, NO_INPUT } from './procedure.js';
+import { defineProcedure } from './procedure.js';
 import { signalWebhookCreatedAnswer, signalWebhooksAnswer } from './trade-call-schemas.js';
 
-const base = { service: 'svc-trade', module: 'trade', transport: 'trpc' } as const;
+const base = { service: 'svc-trade', module: 'trade', transport: 'trpc', refusals: {} } as const;
 
 export const TRADE_SIGNALS_WEBHOOKS_CREATE = defineProcedure({
   ...base,
@@ -10,7 +10,6 @@ export const TRADE_SIGNALS_WEBHOOKS_CREATE = defineProcedure({
   kind: 'mutation',
   path: 'signals.webhooks.create',
   access: { caller: 'scope', scope: 'trade:write', module: 'trade' },
-  refusals: {},
   input: z
     .object({
       symbol: z.string().min(1).max(32),
@@ -31,8 +30,5 @@ export const TRADE_SIGNALS_WEBHOOKS_LIST = defineProcedure({
   kind: 'query',
   path: 'signals.webhooks.list',
   access: { caller: 'scope', scope: 'trade:read', module: 'trade' },
-  refusals: {},
-  input: NO_INPUT,
   output: signalWebhooksAnswer,
-  samples: [{ verdict: 'accept' }],
 });

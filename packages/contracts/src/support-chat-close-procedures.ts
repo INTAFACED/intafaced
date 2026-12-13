@@ -1,7 +1,7 @@
 import { defineProcedure } from './procedure.js';
 import { supportChatSessionInputSchema, supportChatSessionSchema } from './support-chat.js';
 
-const base = { service: 'svc-support', module: 'support', transport: 'trpc' } as const;
+const base = { service: 'svc-support', module: 'support', transport: 'trpc', refusals: {} } as const;
 
 export const SUPPORT_CHAT_CLOSE = defineProcedure({
   ...base,
@@ -9,7 +9,6 @@ export const SUPPORT_CHAT_CLOSE = defineProcedure({
   kind: 'mutation',
   path: 'chatClose',
   access: { caller: 'public' },
-  refusals: {},
   input: supportChatSessionInputSchema,
   output: supportChatSessionSchema,
   samples: [

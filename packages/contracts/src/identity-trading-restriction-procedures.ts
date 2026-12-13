@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { defineProcedure, NO_INPUT } from './procedure.js';
+import { defineProcedure } from './procedure.js';
 
 export const IDENTITY_TRADING_RESTRICTION = defineProcedure({
   name: 'identity.tradingRestriction',
@@ -15,7 +15,6 @@ export const IDENTITY_TRADING_RESTRICTION = defineProcedure({
     'identity.account_not_found': 'NOT_FOUND',
     'identity.trading_restriction_unavailable': 'SERVICE_UNAVAILABLE',
   },
-  input: NO_INPUT,
   output: z.object({
     userId: z.string().uuid(),
     restricted: z.boolean(),
@@ -23,5 +22,4 @@ export const IDENTITY_TRADING_RESTRICTION = defineProcedure({
     emailProof: z.enum(['accepted', 'missing']),
     rankFeeDiscountBps: z.number().int().min(0).optional(),
   }),
-  samples: [{ verdict: 'accept' }],
 });

@@ -1,7 +1,7 @@
 import { defineProcedure } from './procedure.js';
 import { supportViewSaveInputSchema, supportViewSchema } from './support.js';
 
-const base = { service: 'svc-support', module: 'support', transport: 'trpc' } as const;
+const base = { service: 'svc-support', module: 'support', transport: 'trpc', refusals: {} } as const;
 
 export const SUPPORT_VIEWS_SAVE = defineProcedure({
   ...base,
@@ -9,7 +9,6 @@ export const SUPPORT_VIEWS_SAVE = defineProcedure({
   kind: 'mutation',
   path: 'viewsSave',
   access: { caller: 'scope', scope: 'support:ops' },
-  refusals: {},
   input: supportViewSaveInputSchema,
   output: supportViewSchema,
   samples: [

@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { defineProcedure, NO_INPUT, type InputCheck, type RefusalStatus, type Refusals } from './procedure.js';
+import { defineProcedure, type InputCheck, type RefusalStatus, type Refusals } from './procedure.js';
 import {
   protocolAuditProductsSchema,
   protocolAuditStatusSchema,
@@ -145,9 +145,7 @@ export const PROTOCOL_HEALTH = defineProcedure({
   path: 'health',
   access: PUBLIC,
   refusals: refusals(),
-  input: NO_INPUT,
   output: protocolHealthHonestySchema,
-  samples: [{ verdict: 'accept' }],
 });
 
 export const PROTOCOL_AUDIT_STATUS = defineProcedure({
@@ -157,9 +155,7 @@ export const PROTOCOL_AUDIT_STATUS = defineProcedure({
   path: 'auditStatus',
   access: PUBLIC,
   refusals: refusals(),
-  input: NO_INPUT,
   output: protocolAuditStatusOutputSchema,
-  samples: [{ verdict: 'accept' }],
 });
 
 export const PROTOCOL_AUDIT_PRODUCTS = defineProcedure({
@@ -169,9 +165,7 @@ export const PROTOCOL_AUDIT_PRODUCTS = defineProcedure({
   path: 'auditProducts',
   access: PUBLIC,
   refusals: refusals(),
-  input: NO_INPUT,
   output: protocolAuditProductsSchema,
-  samples: [{ verdict: 'accept' }],
 });
 
 export const PROTOCOL_CHAIN_STATUS = defineProcedure({
@@ -181,9 +175,7 @@ export const PROTOCOL_CHAIN_STATUS = defineProcedure({
   path: 'chainStatus',
   access: JURISDICTION,
   refusals: refusals(),
-  input: NO_INPUT,
   output: protocolChainStatusOutputSchema,
-  samples: [{ verdict: 'accept' }],
 });
 
 export const PROTOCOL_GAS_PRICE = defineProcedure({
@@ -193,9 +185,7 @@ export const PROTOCOL_GAS_PRICE = defineProcedure({
   path: 'gasPrice',
   access: JURISDICTION,
   refusals: refusals(refuse('PRECONDITION_FAILED', GAS_PERCENTILES_UNSET), CHAIN_DOWN),
-  input: NO_INPUT,
   output: protocolGasPriceOutputSchema,
-  samples: [{ verdict: 'accept' }],
 });
 
 export const PROTOCOL_BLOCKERS = defineProcedure({
@@ -222,9 +212,7 @@ export const PROTOCOL_NETWORKS_LIST = defineProcedure({
   path: 'networks.list',
   access: PUBLIC,
   refusals: refusals(refuse('SERVICE_UNAVAILABLE', 'protocol.network_registry_invalid', NETWORK_KIND_FORBIDDEN)),
-  input: NO_INPUT,
   output: protocolNetworksListOutputSchema,
-  samples: [{ verdict: 'accept' }],
 });
 
 export const PROTOCOL_DEPLOYMENTS_LIST = defineProcedure({

@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { defineProcedure } from './procedure.js';
 import { previewActInputSchema } from './quant-call-schemas.js';
 
-const base = { service: 'svc-quant', module: 'quant', transport: 'trpc' } as const;
+const base = { service: 'svc-quant', module: 'quant', transport: 'trpc', refusals: {} } as const;
 
 export const QUANT_PREVIEW_ACT = defineProcedure({
   ...base,
@@ -10,7 +10,6 @@ export const QUANT_PREVIEW_ACT = defineProcedure({
   kind: 'mutation',
   path: 'preview.act',
   access: { caller: 'signedIn' },
-  refusals: {},
   input: previewActInputSchema,
   output: z.never(),
   samples: [

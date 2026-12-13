@@ -13,7 +13,7 @@ import {
   launchId,
 } from './token-call-schemas.js';
 
-const base = { service: 'svc-token', module: 'token', transport: 'trpc' } as const;
+const base = { service: 'svc-token', module: 'token', transport: 'trpc', refusals: {} } as const;
 
 export const TOKEN_LAUNCH_ADMIN_MOVES = defineProcedure({
   ...base,
@@ -21,7 +21,6 @@ export const TOKEN_LAUNCH_ADMIN_MOVES = defineProcedure({
   kind: 'query',
   path: 'launch.admin.moves',
   access: { caller: 'scope', scope: 'admin:read' },
-  refusals: {},
   input: z.object({ kind: z.enum(['issuer', 'event']), ids: z.array(launchId).min(1).max(200) }),
   output: z.record(
     z.string(),
@@ -225,7 +224,6 @@ export const TOKEN_LAUNCH_BASIS = defineProcedure({
   kind: 'query',
   path: 'launch.basis',
   access: { caller: 'scope', scope: 'token:read', module: 'token' },
-  refusals: {},
   input: z.object({ id: launchId }),
   output: z.object({
     eventId: z.string(),

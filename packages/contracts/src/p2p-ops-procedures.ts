@@ -1,7 +1,7 @@
 import { z } from 'zod';
-import { defineProcedure, NO_INPUT } from './procedure.js';
+import { defineProcedure } from './procedure.js';
 
-const base = { service: 'svc-p2p', module: 'p2p', transport: 'trpc' } as const;
+const base = { service: 'svc-p2p', module: 'p2p', transport: 'trpc', refusals: {} } as const;
 
 export const P2P_OPS_OFFERS = defineProcedure({
   ...base,
@@ -9,7 +9,6 @@ export const P2P_OPS_OFFERS = defineProcedure({
   kind: 'query',
   path: 'ops.offers',
   access: { caller: 'scope', scope: 'admin:compliance', module: 'p2p' },
-  refusals: {},
   input: z.object({
     status: z.enum(['active', 'paused', 'closed']),
     limit: z.number().int().min(1).max(200).optional(),
@@ -47,7 +46,6 @@ export const P2P_OPS_TRADES = defineProcedure({
   kind: 'query',
   path: 'ops.trades',
   access: { caller: 'scope', scope: 'admin:compliance', module: 'p2p' },
-  refusals: {},
   input: z.object({
     status: z.enum(['created', 'escrowed', 'fiat_sent', 'released', 'cancelled', 'disputed']),
     limit: z.number().int().min(1).max(200).optional(),
@@ -88,7 +86,6 @@ export const P2P_OPS_LATE_SETTLEMENTS = defineProcedure({
   kind: 'query',
   path: 'ops.lateSettlements',
   access: { caller: 'scope', scope: 'admin:compliance', module: 'p2p' },
-  refusals: {},
   input: z
     .object({
       limit: z.number().int().min(1).max(200).optional(),
@@ -120,8 +117,6 @@ export const P2P_OPS_COUNTS = defineProcedure({
   kind: 'query',
   path: 'ops.counts',
   access: { caller: 'scope', scope: 'admin:compliance', module: 'p2p' },
-  refusals: {},
-  input: NO_INPUT,
   output: z.object({
     offers: z.object({
       active: z.number().int().nonnegative(),
@@ -137,7 +132,6 @@ export const P2P_OPS_COUNTS = defineProcedure({
       disputed: z.number().int().nonnegative(),
     }),
   }),
-  samples: [{ verdict: 'accept' }],
 });
 
 export const P2P_OPS_DISPUTE_RATE24H = defineProcedure({
@@ -146,12 +140,9 @@ export const P2P_OPS_DISPUTE_RATE24H = defineProcedure({
   kind: 'query',
   path: 'ops.disputeRate24h',
   access: { caller: 'scope', scope: 'admin:compliance', module: 'p2p' },
-  refusals: {},
-  input: NO_INPUT,
   output: z.object({
     disputesOpened24h: z.number().int().nonnegative(),
     tradesCreated24h: z.number().int().nonnegative(),
     rate: z.string().nullable(),
   }),
-  samples: [{ verdict: 'accept' }],
 });

@@ -13,7 +13,7 @@ import {
   opsAlertUnsnoozeInputSchema,
 } from './ops-reconciliation-alerts.js';
 
-const base = { service: 'svc-ops', module: 'ops', transport: 'trpc' } as const;
+const base = { service: 'svc-ops', module: 'ops', transport: 'trpc', refusals: {} } as const;
 
 export const OPS_ALERTS_LIST = defineProcedure({
   ...base,
@@ -51,7 +51,6 @@ export const OPS_ALERTS_PLATFORM_INCIDENTS = defineProcedure({
   kind: 'query',
   path: 'alerts.platformIncidents',
   access: { caller: 'scope', scope: 'admin:read', module: 'core-ops', plane: 'fiat' },
-  refusals: {},
   input: opsPlatformIncidentsInputSchema,
   output: opsPlatformIncidentsSchema,
   samples: [
@@ -81,7 +80,6 @@ export const OPS_ALERTS_ACKNOWLEDGE = defineProcedure({
   kind: 'mutation',
   path: 'alerts.acknowledge',
   access: { caller: 'scope', scope: 'admin:write', module: 'core-ops', plane: 'fiat' },
-  refusals: {},
   input: opsAlertAcknowledgeInputSchema,
   output: opsAlertDetailSchema,
   samples: [
@@ -96,7 +94,6 @@ export const OPS_ALERTS_SNOOZE = defineProcedure({
   kind: 'mutation',
   path: 'alerts.snooze',
   access: { caller: 'scope', scope: 'admin:write', module: 'core-ops', plane: 'fiat' },
-  refusals: {},
   input: opsAlertSnoozeInputSchema,
   output: opsAlertDetailSchema,
   samples: [
@@ -114,7 +111,6 @@ export const OPS_ALERTS_UNSNOOZE = defineProcedure({
   kind: 'mutation',
   path: 'alerts.unsnooze',
   access: { caller: 'scope', scope: 'admin:write', module: 'core-ops', plane: 'fiat' },
-  refusals: {},
   input: opsAlertUnsnoozeInputSchema,
   output: opsAlertDetailSchema,
   samples: [

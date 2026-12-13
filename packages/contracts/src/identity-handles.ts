@@ -1,7 +1,7 @@
 import { z } from 'zod';
-import { defineProcedure, NO_INPUT } from './procedure.js';
+import { defineProcedure } from './procedure.js';
 
-const base = { service: 'svc-identity', module: 'identity', transport: 'trpc' } as const;
+const base = { service: 'svc-identity', module: 'identity', transport: 'trpc', refusals: {} } as const;
 const USER = '11111111-1111-4111-8111-111111111111';
 
 export const HANDLE_LOOKUP_RATE_LIMITED = 'identity.handle_lookup_rate_limited';
@@ -13,10 +13,7 @@ export const IDENTITY_ME = defineProcedure({
   kind: 'query',
   path: 'me',
   access: { caller: 'signedIn' },
-  refusals: {},
-  input: NO_INPUT,
   output: z.object({ userId: z.string().guid(), handle: z.string(), emailVerified: z.boolean().optional() }),
-  samples: [{ verdict: 'accept' }],
 });
 
 export const IDENTITY_USERS_RESOLVE_HANDLE = defineProcedure({
@@ -43,7 +40,6 @@ export const IDENTITY_USERS_SEARCH_PAYEES = defineProcedure({
   kind: 'query',
   path: 'users.searchPayees',
   access: { caller: 'scope', scope: 'identity:read' },
-  refusals: {},
   checks: { emailOrPhone: { at: 'input', says: 'exactly one of email and phone is given' } },
   input: z
     .object({
@@ -67,7 +63,6 @@ export const IDENTITY_USERS_PAYEE_CARD = defineProcedure({
   kind: 'query',
   path: 'users.payeeCard',
   access: { caller: 'scope', scope: 'identity:read' },
-  refusals: {},
   input: z.object({ userId: z.string().guid() }),
   output: z.discriminatedUnion('found', [
     z.object({ found: z.literal(false) }),
@@ -99,9 +94,7 @@ export const IDENTITY_QR_MINE = defineProcedure({
     'identity.delegated_refused': PAY_QR_REFUSALS['identity.delegated_refused'],
     'identity.qr_payee_unavailable': PAY_QR_REFUSALS['identity.qr_payee_unavailable'],
   },
-  input: NO_INPUT,
   output: z.object({ payload: z.string() }),
-  samples: [{ verdict: 'accept' }],
 });
 
 export const IDENTITY_QR_RESOLVE = defineProcedure({

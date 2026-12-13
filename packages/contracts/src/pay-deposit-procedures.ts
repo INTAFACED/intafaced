@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { defineProcedure } from './procedure.js';
 import { amountSchema, assetIdSchema, depositView } from './pay-call-schemas.js';
 
-const base = { service: 'svc-pay', module: 'pay', transport: 'trpc' } as const;
+const base = { service: 'svc-pay', module: 'pay', transport: 'trpc', refusals: {} } as const;
 
 export const PAY_DEPOSIT_CREDIT = defineProcedure({
   ...base,
@@ -10,7 +10,6 @@ export const PAY_DEPOSIT_CREDIT = defineProcedure({
   kind: 'mutation',
   path: 'deposit.credit',
   access: { caller: 'scope', scope: 'admin:treasury' },
-  refusals: {},
   input: z.object({
     userId: z.string().guid(),
     assetId: assetIdSchema,

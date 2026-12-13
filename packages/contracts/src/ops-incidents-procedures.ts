@@ -1,4 +1,4 @@
-import { defineProcedure, NO_INPUT } from './procedure.js';
+import { defineProcedure } from './procedure.js';
 import {
   incidentDetailSchema,
   incidentGetInputSchema,
@@ -12,7 +12,7 @@ import {
   incidentResolveInputSchema,
 } from './ops-incidents.js';
 
-const base = { service: 'svc-ops', module: 'ops', transport: 'trpc' } as const;
+const base = { service: 'svc-ops', module: 'ops', transport: 'trpc', refusals: {} } as const;
 
 export const OPS_INCIDENTS_LIST = defineProcedure({
   ...base,
@@ -20,7 +20,6 @@ export const OPS_INCIDENTS_LIST = defineProcedure({
   kind: 'query',
   path: 'incidents.list',
   access: { caller: 'scope', scope: 'admin:read', module: 'core-ops', plane: 'fiat' },
-  refusals: {},
   input: incidentListInputSchema,
   output: incidentListOutputSchema,
   samples: [
@@ -35,10 +34,7 @@ export const OPS_INCIDENTS_METRICS = defineProcedure({
   kind: 'query',
   path: 'incidents.metrics',
   access: { caller: 'scope', scope: 'admin:read', module: 'core-ops', plane: 'fiat' },
-  refusals: {},
-  input: NO_INPUT,
   output: incidentMetricsSchema,
-  samples: [{ verdict: 'accept' }],
 });
 
 export const OPS_INCIDENTS_GET = defineProcedure({
@@ -47,7 +43,6 @@ export const OPS_INCIDENTS_GET = defineProcedure({
   kind: 'query',
   path: 'incidents.get',
   access: { caller: 'scope', scope: 'admin:read', module: 'core-ops', plane: 'fiat' },
-  refusals: {},
   input: incidentGetInputSchema,
   output: incidentDetailSchema,
   samples: [
@@ -62,7 +57,6 @@ export const OPS_INCIDENTS_DECLARE = defineProcedure({
   kind: 'mutation',
   path: 'incidents.declare',
   access: { caller: 'scope', scope: 'admin:write', module: 'core-ops', plane: 'fiat' },
-  refusals: {},
   input: incidentDeclareInputSchema,
   output: incidentDetailSchema,
   samples: [
@@ -77,7 +71,6 @@ export const OPS_INCIDENTS_NOTE = defineProcedure({
   kind: 'mutation',
   path: 'incidents.note',
   access: { caller: 'scope', scope: 'admin:write', module: 'core-ops', plane: 'fiat' },
-  refusals: {},
   input: incidentNoteInputSchema,
   output: incidentDetailSchema,
   samples: [
@@ -92,7 +85,6 @@ export const OPS_INCIDENTS_INVITE = defineProcedure({
   kind: 'mutation',
   path: 'incidents.invite',
   access: { caller: 'scope', scope: 'admin:write', module: 'core-ops', plane: 'fiat' },
-  refusals: {},
   input: incidentInviteInputSchema,
   output: incidentDetailSchema,
   samples: [
@@ -107,7 +99,6 @@ export const OPS_INCIDENTS_TASK = defineProcedure({
   kind: 'mutation',
   path: 'incidents.task',
   access: { caller: 'scope', scope: 'admin:write', module: 'core-ops', plane: 'fiat' },
-  refusals: {},
   input: incidentTaskInputSchema,
   output: incidentDetailSchema,
   samples: [
@@ -125,7 +116,6 @@ export const OPS_INCIDENTS_RESOLVE = defineProcedure({
   kind: 'mutation',
   path: 'incidents.resolve',
   access: { caller: 'scope', scope: 'admin:write', module: 'core-ops', plane: 'fiat' },
-  refusals: {},
   input: incidentResolveInputSchema,
   output: incidentDetailSchema,
   samples: [

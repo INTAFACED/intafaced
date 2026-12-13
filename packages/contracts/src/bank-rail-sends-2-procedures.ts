@@ -3,7 +3,7 @@ import { defineProcedure } from './procedure.js';
 import { rail, saved, typed } from './bank-rail-sends-procedures.js';
 import { assetIdSchema } from './asset-id.js';
 
-const base = { service: 'svc-bank', module: 'bank', transport: 'trpc' } as const;
+const base = { service: 'svc-bank', module: 'bank', transport: 'trpc', refusals: {} } as const;
 
 export const requestId = z.string().guid();
 
@@ -27,7 +27,6 @@ export const BANK_RAIL_SENDS_SEND = defineProcedure({
   kind: 'mutation',
   path: 'railSends.send',
   access: { caller: 'scope', scope: 'trade:withdraw', module: 'bank' },
-  refusals: {},
   input: z.union([z.object({ requestId, ...typed }).strict(), z.object({ requestId, ...saved }).strict()]),
   checks: { at_most_eight_keys: { at: 'input|0.recipient', says: 'at most eight keys' } },
   output: intent,

@@ -1,8 +1,8 @@
 import { z } from 'zod';
-import { defineProcedure, NO_INPUT } from './procedure.js';
+import { defineProcedure } from './procedure.js';
 import { waitlistPlaceOutput, waveOutput } from './identity-call-schemas.js';
 
-const base = { service: 'svc-identity', module: 'identity', transport: 'trpc' } as const;
+const base = { service: 'svc-identity', module: 'identity', transport: 'trpc', refusals: {} } as const;
 
 export const IDENTITY_WAITLIST_WAVES_LIST = defineProcedure({
   ...base,
@@ -10,15 +10,12 @@ export const IDENTITY_WAITLIST_WAVES_LIST = defineProcedure({
   kind: 'query',
   path: 'waitlist.waves.list',
   access: { caller: 'scope', scope: 'admin:read' },
-  refusals: {},
-  input: NO_INPUT,
   output: z.object({
     waveSize: z.number().int().positive().nullable(),
     nextWave: z.number().int().positive(),
     waiting: z.number().int().min(0),
     waves: z.array(waveOutput),
   }),
-  samples: [{ verdict: 'accept' }],
 });
 
 export const IDENTITY_WAITLIST_WAVES_RELEASE = defineProcedure({
@@ -27,7 +24,6 @@ export const IDENTITY_WAITLIST_WAVES_RELEASE = defineProcedure({
   kind: 'mutation',
   path: 'waitlist.waves.release',
   access: { caller: 'scope', scope: 'admin:write' },
-  refusals: {},
   input: z.object({
     waveNumber: z.number().int().positive(),
     approvalId: z.string().max(128).nullish(),
@@ -46,8 +42,5 @@ export const IDENTITY_WAITLIST_MINE = defineProcedure({
   kind: 'query',
   path: 'waitlist.mine',
   access: { caller: 'signedIn' },
-  refusals: {},
-  input: NO_INPUT,
   output: waitlistPlaceOutput.nullable(),
-  samples: [{ verdict: 'accept' }],
 });
