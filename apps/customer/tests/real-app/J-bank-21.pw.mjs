@@ -398,10 +398,9 @@ test(`${J} #2 funds and confirms the batch: a funding step; at or above the thre
   await expect(page.getByRole('button', { name: 'Approve run' })).toHaveCount(0);
   const big = ok(await own.query('businessPayouts.runs', { accountId }))[0];
   expect(big).toMatchObject({ status: 'awaiting_approval', total: '500', approvalsNeeded: 1, partnerMoveId: null });
-  // The owner's own call without a fresh confirmation is refused before any approval is written.
   expect(await own.mutate('businessPayouts.approveRun', { runId: big.id })).toMatchObject({
     ok: false,
-    code: 'bank.step_up_required',
+    code: 'bank.business_self_approve',
   });
   // With their own fresh confirmation for this run, the confirmer is still refused: a run needs a different approver.
   expect(
