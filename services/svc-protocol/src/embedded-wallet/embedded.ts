@@ -44,7 +44,7 @@ export interface EmbeddedWalletRow {
 export interface EmbeddedWalletStore {
   find(userId: string): Promise<EmbeddedWalletRow | null>;
   insert(row: EmbeddedWalletRow): Promise<{ row: EmbeddedWalletRow; created: boolean }>;
-  markBackedUp(userId: string, at: Date): Promise<Date | null>;
+  markBackedUp(userId: string, at: Date): Promise<EmbeddedWalletRow | null>;
 }
 
 export class MemoryEmbeddedWalletStore implements EmbeddedWalletStore {
@@ -59,11 +59,11 @@ export class MemoryEmbeddedWalletStore implements EmbeddedWalletStore {
     return { row, created: true };
   }
   async markBackedUp(userId: string, at: Date) {
-    const row = this.rows.get(embeddedWalletKey(userId));
+    const row = await this.find(userId);
     if (!row) return null;
-    const backedUpAt = row.backedUpAt ?? at;
-    this.rows.set(row.idempotencyKey, { ...row, backedUpAt });
-    return backedUpAt;
+    const marked = { ...row, backedUpAt: row.backedUpAt ?? at };
+    this.rows.set(row.idempotencyKey, marked);
+    return marked;
   }
 }
 

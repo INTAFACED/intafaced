@@ -88,7 +88,6 @@ const embeddedWalletOut = (row: EmbeddedWalletRow) => ({
   createdAt: row.createdAt.toISOString(),
   test: row.test,
   holdsKey: false as const,
-  backedUpAt: row.backedUpAt?.toISOString() ?? null,
 });
 
 export function createEmbeddedWalletRouter(deps: EmbeddedWalletRouterDeps) {
@@ -114,8 +113,14 @@ export function createEmbeddedWalletRouter(deps: EmbeddedWalletRouterDeps) {
           provider,
           wallet: wallet ? embeddedWalletOut(wallet) : null,
           gasSponsor: deps.gasSponsor ?? gasSponsorFromSetting(undefined),
+          ...(wallet?.backedUpAt ? { backedUpAt: wallet.backedUpAt.toISOString() } : {}),
         };
       }),
+    ),
+    backedUp: mountProtocolRecord(PROTOCOL_EMBEDDED_WALLET_BACKED_UP, ({ ctx }) =>
+      guarded(async () => ({
+        backedUpAt: (await deps.store.markBackedUp(ctx.principal.userId, now()))?.backedUpAt?.toISOString() ?? null,
+      })),
     ),
     read: mountProtocolRecord(PROTOCOL_EMBEDDED_WALLET_READ, ({ ctx, input }) => guarded(() => readNode(ctx.principal.userId, input))),
     create: mountProtocolRecord(PROTOCOL_EMBEDDED_WALLET_CREATE, ({ ctx, input }) =>
@@ -127,9 +132,6 @@ export function createEmbeddedWalletRouter(deps: EmbeddedWalletRouterDeps) {
         );
         return { wallet: embeddedWalletOut(row), created };
       }),
-    ),
-    backedUp: mountProtocolRecord(PROTOCOL_EMBEDDED_WALLET_BACKED_UP, ({ ctx }) =>
-      guarded(async () => ({ backedUpAt: (await deps.store.markBackedUp(ctx.principal.userId, now()))?.toISOString() ?? null })),
     ),
     spend: mountProtocolRecord(PROTOCOL_EMBEDDED_WALLET_SPEND, ({ input }) =>
       guarded(() => spendPaidSignature(paid, { userId: input.userId, address: input.address, key: input.actionKey, now: now() })),

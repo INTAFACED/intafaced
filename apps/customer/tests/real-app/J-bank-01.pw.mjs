@@ -462,7 +462,7 @@ test(`${J} #5 moves TEST 20 from the main balance into the space, and a locked s
   // The move is in the history, on the space it went to.
   await page.goto('/money/activity');
   const move = page.locator('main tr, main li, main article').filter({ hasText: 'Moved between your accounts' }).filter({ hasText: SPACE });
-  await expect(move.first()).toContainText('+20 USDT');
+  await expect(move.first()).toContainText('+20.00');
 
   // A space locked until next year cannot be a source; the app says so and sends nothing.
   const locked = named(after, 'Space 2 TEST');

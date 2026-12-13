@@ -10672,9 +10672,6 @@
               "holdsKey": {
                 "type": "boolean",
                 "const": false
-              },
-              "backedUpAt": {
-                "type": ["string", "null"]
               }
             },
             "required": ["address", "providerWalletId", "provider", "idempotencyKey", "createdAt", "test", "holdsKey"],
@@ -11153,9 +11150,6 @@
                   "holdsKey": {
                     "type": "boolean",
                     "const": false
-                  },
-                  "backedUpAt": {
-                    "type": ["string", "null"]
                   }
                 },
                 "required": ["address", "providerWalletId", "provider", "idempotencyKey", "createdAt", "test", "holdsKey"],
@@ -11180,6 +11174,9 @@
             },
             "required": ["set", "code"],
             "additionalProperties": false
+          },
+          "backedUpAt": {
+            "type": "string"
           }
         },
         "required": ["provider", "wallet", "gasSponsor"],

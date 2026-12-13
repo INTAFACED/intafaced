@@ -312,7 +312,7 @@ export function SecurityPanel({ hub }: { hub: Hub }) {
   const parts = {
     passkey: factors ? factors.passkeys.count > 0 : null,
     twoFactor: factors ? factors.authenticator.on : null,
-    backup: made ? Boolean(made.backedUpAt) : null,
+    backup: made ? Boolean(walletRead?.backedUpAt) : null,
     quantum: quantum?.available ? quantum.account !== null : null,
   };
   const known = Object.values(parts).filter((on) => on !== null);
@@ -344,7 +344,7 @@ export function SecurityPanel({ hub }: { hub: Hub }) {
         ? undefined
         : !made
           ? valueOf(t(hub.venue.owner ? 'In your wallet app' : 'No wallet yet'))
-          : made.backedUpAt
+          : walletRead.backedUpAt
             ? stateOf('done', t('Done'))
             : stateOf('waiting', t('notYet')),
     },

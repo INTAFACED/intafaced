@@ -1,5 +1,4 @@
 import type { Sql } from 'postgres';
-import { z } from 'zod';
 import type { EmbeddedWalletProviderId } from '@intafaced/contracts/protocol-embedded-wallet';
 import { getAddress } from 'viem';
 import { EMBEDDED_WALLET_MISMATCH, EmbeddedWalletRefusedError, type EmbeddedWalletRow, type EmbeddedWalletStore } from './embedded.js';
@@ -15,8 +14,6 @@ type Row = {
   backed_up_at: Date | string | null;
 };
 
-const BackedUpRow = z.object({ backed_up_at: z.coerce.date() });
-
 const toRow = (r: Row): EmbeddedWalletRow => ({
   userId: r.user_id,
   idempotencyKey: r.idempotency_key,
@@ -25,7 +22,7 @@ const toRow = (r: Row): EmbeddedWalletRow => ({
   address: getAddress(r.address),
   test: r.test,
   createdAt: new Date(r.created_at),
-  backedUpAt: r.backed_up_at === null ? null : new Date(r.backed_up_at),
+  ...(r.backed_up_at === null ? {} : { backedUpAt: new Date(r.backed_up_at) }),
 });
 
 export class PostgresEmbeddedWalletStore implements EmbeddedWalletStore {
@@ -67,12 +64,10 @@ export class PostgresEmbeddedWalletStore implements EmbeddedWalletStore {
     return { row: existing, created: false };
   }
 
-  async markBackedUp(userId: string, at: Date): Promise<Date | null> {
-    const [row] = BackedUpRow.array().parse(
-      await this.sql`
-      UPDATE protocol.embedded_wallets SET backed_up_at = coalesce(backed_up_at, ${at.toISOString()})
-      WHERE user_id = ${userId} RETURNING backed_up_at`,
-    );
-    return row?.backed_up_at ?? null;
+  async markBackedUp(userId: string, at: Date): Promise<EmbeddedWalletRow | null> {
+    await this.sql`
+      UPDATE protocol.embedded_wallets SET backed_up_at = COALESCE(backed_up_at, ${at.toISOString()})
+      WHERE user_id = ${userId}`;
+    return this.find(userId);
   }
 }

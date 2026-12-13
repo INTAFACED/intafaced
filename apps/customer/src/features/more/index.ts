@@ -25,6 +25,7 @@ export {
   canonical,
   createAgentAccount,
   createStepUp,
+  readAgentConnections,
   readAgentTerms,
   submitAgentAction,
 } from './agent-connect-api';

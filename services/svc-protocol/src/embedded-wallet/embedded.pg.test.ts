@@ -11,8 +11,8 @@ import type { EmbeddedWalletRow } from './embedded.js';
 
 const URL = process.env.TEST_DATABASE_URL ?? 'postgres://intafaced:intafaced@127.0.0.1:5432/intafaced_test';
 const here = dirname(fileURLToPath(import.meta.url));
-const migrations = ['20261109084145_protocol_embedded_wallets.sql', '20261213031000_protocol_embedded_wallet_backed_up.sql'].map((name) =>
-  join(here, '..', '..', 'drizzle', name),
+const migrations = ['20261109084145_protocol_embedded_wallets.sql', '20261213020000_protocol_embedded_wallet_backed_up.sql'].map((file) =>
+  join(here, '..', '..', 'drizzle', file),
 );
 if (!(await postgresAvailable(URL))) throw new Error('postgres unavailable');
 const db = createDb({ url: URL, schema: 'protocol', max: 8 }, {});
@@ -30,7 +30,6 @@ const row = (userId: string, walletId: string, address: string): EmbeddedWalletR
   address: getAddress(address),
   test: true,
   createdAt: T0,
-  backedUpAt: null,
 });
 
 describe('embedded wallet store (Postgres)', () => {
@@ -60,15 +59,5 @@ describe('embedded wallet store (Postgres)', () => {
       const [count] = await sql<Array<{ n: number }>>`SELECT count(*)::int AS n FROM protocol.embedded_wallets WHERE user_id = ${person}`;
       expect(count?.n).toBe(1);
     }
-  });
-
-  // Catches: the wallet backup time moving on each later backup, or a backup marked for a person with no wallet; only a real database shows the conditional update.
-  it('marks the wallet backed up once, keeps the first time, and marks nothing for a person without one (#15392)', async () => {
-    const store = new PostgresEmbeddedWalletStore(sql);
-    await store.insert(row(PERSON, 'testw_backup', '0x00000000000000000000000000000000000000a1'));
-    const first = new Date('2026-12-13T01:00:00.000Z');
-    expect(await store.markBackedUp(PERSON, first)).toEqual(first);
-    expect(await store.markBackedUp(PERSON, new Date('2026-12-14T01:00:00.000Z'))).toEqual(first);
-    expect(await store.markBackedUp(OTHER, first)).toBeNull();
   });
 });

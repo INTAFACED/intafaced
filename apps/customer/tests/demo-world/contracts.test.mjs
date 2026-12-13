@@ -14,7 +14,9 @@ import { ohlcvSchema, tickerSchema, tradeSchema } from '@intafaced/exchange-cont
 import { accountBalancesSchema, orderSchema } from '@intafaced/exchange-contract/customer-reads';
 import { listingSchema } from '../../src/features/trade/trade-api';
 import * as fixtures from '../real-app/look-fixtures.mjs';
+import { venueDepositsSchema, venueWithdrawalsSchema, venueWithdrawalTermsSchema } from '@intafaced/contracts/protocol-venue-account';
 import { DEMO_NOW, RECORDING, SEEDED_READS, demoAnswer } from './index.mjs';
+import { DEMO_WALLET, WALLET_READS, walletAnswer } from './wallet.mjs';
 
 const { asOf } = door;
 const REST = {
@@ -46,6 +48,7 @@ const REST = {
   'venue/chart-candles': door.venueChartCandlesReadSchema,
   'venue/convert/history': door.venueConvertHistorySchema,
   'venue/convert/pairs': door.venueConvertPairsSchema,
+  'venue/deposits': venueDepositsSchema,
   'venue/fee-tier': door.venueFeeTierSchema,
   'venue/fees': door.venuePublicFeesSchema,
   'venue/fills': asOf(z.array(door.venueFillSchema)),
@@ -61,10 +64,14 @@ const REST = {
   'venue/session': tradingSessionStatusSchema,
   'venue/spreads': door.venueSpreadsReadSchema,
   'venue/staking': asOf(door.venueStakingSchema),
+  'venue/staking-account': asOf(door.venueStakingAccountSchema),
   'venue/status': door.venueStatusSchema,
   'venue/tickers': door.venueTickersReadSchema,
   'venue/trades': door.venueTradesReadSchema,
+  'venue/vault-holdings': asOf(door.venueVaultHoldingsSchema),
   'venue/vaults': asOf(z.array(door.venueVaultSchema)),
+  'venue/withdrawal-terms': venueWithdrawalTermsSchema,
+  'venue/withdrawals': venueWithdrawalsSchema,
 };
 
 const restSchema = (path) =>
@@ -148,5 +155,20 @@ describe('the demo world answers what the services answer', () => {
         if (found.length) wrong.push(`${path}: ${found.join('; ')}`);
       }
     expect([...new Set(wrong)]).toEqual([]);
+  });
+
+  // Catches: an answer written only for the Wallet page that its service could not give, which the picture then shows as
+  // a real state of the room.
+  it('each read it answers only on Wallet: the shape its contract declares', () => {
+    const status = ask('/api/v1/venue/status', true);
+    const wrong = [];
+    for (const path of [...WALLET_READS, '/api/v1/venue/status']) {
+      const answer = walletAnswer(`${path}?owner=${DEMO_WALLET}`, 'GET', { now: DEMO_NOW, status });
+      const record = queries.find((query) => pathOf(query) === path);
+      const schema = record?.output ?? restSchema(path.replace('/api/v1/', ''));
+      const found = schema ? faults(schema, record ? answer.json.result.data : answer.json) : ['no schema'];
+      if (found.length) wrong.push(`${path}: ${found.join('; ')}`);
+    }
+    expect(wrong).toEqual([]);
   });
 });

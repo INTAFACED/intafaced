@@ -51,7 +51,6 @@ export const protocolEmbeddedWalletRecordSchema = z.object({
   createdAt: z.string(),
   test: z.boolean(),
   holdsKey: z.literal(false),
-  backedUpAt: z.string().nullable().optional(),
 });
 export type ProtocolEmbeddedWalletRecord = z.infer<typeof protocolEmbeddedWalletRecordSchema>;
 
@@ -61,6 +60,7 @@ export const protocolEmbeddedWalletStatusOutputSchema = z.object({
   provider: protocolEmbeddedWalletProviderSchema.nullable(),
   wallet: protocolEmbeddedWalletRecordSchema.nullable(),
   gasSponsor: z.object({ set: z.literal(false), code: z.literal(GAS_SPONSOR_UNSET) }),
+  backedUpAt: z.string().optional(),
 });
 export type ProtocolEmbeddedWalletStatus = z.infer<typeof protocolEmbeddedWalletStatusOutputSchema>;
 
