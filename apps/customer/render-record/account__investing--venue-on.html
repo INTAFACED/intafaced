@@ -145,7 +145,7 @@
 </svg>Withdraw</button>
 </div>
 <div class="app-only-l">
-<div class="app-panel app-actions" role="group" aria-label="Quick actions" data-count="3" style="--app-n: 3;">
+<div class="app-actions app-actions--bare" role="group" aria-label="Quick actions" data-count="3" style="--app-n: 3;">
 <button type="button" class="app-act app-act--lime">
 <span class="app-act__disc">
 <svg class="app-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
@@ -363,23 +363,33 @@
 </div>
 </section>
 </div>
-<section aria-label="What you can withdraw now, what is locked and what is moving" data-testid="assets-tiles">
-<section class="app-panel">
-<dl class="app-figs app-moneytiles" data-count="3">
-<div data-testid="assets-tile" data-tile="withdrawable" data-value-usd="">
-<dt>Withdrawable now</dt>
-<dd class="app-pline">Not known: none of your accounts answered, so no figure is shown.</dd>
+<section aria-label="What you can withdraw now, what is locked and what is moving" data-testid="assets-tiles" class="app-grid">
+<div class="app-bento app-bento--3" role="group" aria-label="What you can withdraw now, what is locked and what is moving">
+<div class="app-bento__tile" data-testid="assets-tile" data-tile="withdrawable" data-value-usd="">
+<span class="app-bento__top">
+<span class="app-bento__label">Withdrawable now</span>
+</span>
+<span class="app-bento__value app-num">
+<span class="app-label app-t2">Not known: none of your accounts answered, so no figure is shown.</span>
+</span>
 </div>
-<div data-testid="assets-tile" data-tile="locked" data-value-usd="">
-<dt>Locked</dt>
-<dd class="app-pline">Not known: your venue account did not answer, so no figure is shown.</dd>
+<div class="app-bento__tile" data-testid="assets-tile" data-tile="locked" data-value-usd="">
+<span class="app-bento__top">
+<span class="app-bento__label">Locked</span>
+</span>
+<span class="app-bento__value app-num">
+<span class="app-label app-t2">Not known: your venue account did not answer, so no figure is shown.</span>
+</span>
 </div>
-<div data-testid="assets-tile" data-tile="moving" data-value-usd="">
-<dt>Moving</dt>
-<dd class="app-pline">Not known: the venue did not say what is on its way, so no figure is shown.</dd>
+<div class="app-bento__tile" data-testid="assets-tile" data-tile="moving" data-value-usd="">
+<span class="app-bento__top">
+<span class="app-bento__label">Moving</span>
+</span>
+<span class="app-bento__value app-num">
+<span class="app-label app-t2">Not known: the venue did not say what is on its way, so no figure is shown.</span>
+</span>
 </div>
-</dl>
-</section>
+</div>
 </section>
 <section data-testid="source-venue" data-source="venue" aria-label="In your venue account on TEST venue">
 <section class="app-panel">
@@ -505,14 +515,6 @@
 <p class="app-label app-t2" data-testid="assets-no-price-note">No price is published for these assets here, so none is valued and nothing is totalled.</p>
 </div>
 </div>
-<dialog class="lt-sheet" data-testid="partner-withdraw-sheet" aria-label="Withdraw">
-<header class="lt-sheet-head">
-<h2 class="lt-sheet-title">Withdraw</h2>
-<button type="button" class="lt-button lt-button-secondary" aria-label="Close">Close</button>
-</header>
-<div class="lt-sheet-body">
-</div>
-</dialog>
 </div>
 </div>
 </div>

@@ -1,6 +1,5 @@
 import { useMemo, useState, type ReactNode } from 'react';
-import { AreaKey, Col, Figures, Grid, IconKey, QuickActions, Tag, type QuickAction } from '@intafaced/ui/app';
-import { Sheet, Skeleton } from '@intafaced/ui/lit/templates';
+import { AreaKey, Col, Figures, Grid, IconKey, QuickActions, Sheet, Skel, Tag, type QuickAction } from '@intafaced/ui/app';
 import { AppScope } from '../../../shared/app-system';
 import { navigate } from '../../../app/location';
 import { isTestBuild } from '../../../shared/test-build';
@@ -77,7 +76,7 @@ function HomeActions({ mode, onMove }: { mode: ActionMode; onMove: (start: MoveS
   const live = ACTIONS_FOR[mode].filter((id) => id !== 'trade' || !isHiddenPath(DESK)).map((id) => all[id]);
   return (
     <div data-testid="home-actions" data-count={live.length}>
-      <QuickActions actions={live} lime="deposit" />
+      <QuickActions bare actions={live} lime="deposit" />
     </div>
   );
 }
@@ -160,7 +159,7 @@ function Balance({ portfolio, hidden, drawn }: { portfolio: Loadable<HomePortfol
       <p data-testid="home-note" className="app-balance__change">
         <span className="app-balance__when">{command.t('Nothing here yet')}</span>
       </p>,
-      <p className="lt-hint">{t('No crypto yet')}</p>,
+      <p className="app-label app-t2">{t('No crypto yet')}</p>,
     );
 
   const data = portfolio.data;
@@ -185,12 +184,12 @@ function Balance({ portfolio, hidden, drawn }: { portfolio: Loadable<HomePortfol
     </>,
     <>
       {data.source === 'derived' ? (
-        <p className="lt-hint">
+        <p className="app-label app-t2">
           {t('Today change rule')} <DerivedTotalTag source={data.source} className="app-t3" />
         </p>
       ) : null}
       {unpriced > 0 ? (
-        <p data-testid="home-unpriced-note" className="lt-hint">
+        <p data-testid="home-unpriced-note" className="app-label app-t2">
           {unpriced === 1 ? t('Asset not counted') : t('Assets not counted', { count: unpriced })}{' '}
           {t('Not counted list', { assets: data.unpriced.join(', ') })}
         </p>
@@ -392,24 +391,25 @@ function HomeFace({
       </div>
     ),
     figure: ({ value, unit }) => <HeroNumber value={value} unit={unit} hidden={hideBalances} />,
-    sheet: (lines) => (
-      <Sheet open={where} title={command.t('Where you stand')} testId="home-where" onClose={() => setWhere(false)}>
-        <div className="lt-stack">
-          <section className="lt-stack lt-stack-tight" aria-label={command.t('How this is worked out')}>
-            {lines}
-            <p className="lt-hint">{t('Total value rule')}</p>
-            {isHiddenPath('/money') ? null : (
-              <a className="lt-link" href="/money">
-                {t('Assets')}
-              </a>
-            )}
-          </section>
-          {shows('work') ? <WorkListView hidden={hideBalances} onShown={setNeedsYou} read={work} /> : null}
-          {startedOpen ? <GetStarted steps={started.steps} onHide={started.hide} main /> : null}
-          <CustomiseHome home={home} />
-        </div>
-      </Sheet>
-    ),
+    sheet: (lines) =>
+      where ? (
+        <Sheet title={command.t('Where you stand')} testId="home-where" test={false} onClose={() => setWhere(false)}>
+          <div className="app-grid">
+            <section className="app-grid" aria-label={command.t('How this is worked out')}>
+              {lines}
+              <p className="app-label app-t2">{t('Total value rule')}</p>
+              {isHiddenPath('/money') ? null : (
+                <a className="app-link" href="/money">
+                  {t('Assets')}
+                </a>
+              )}
+            </section>
+            {shows('work') ? <WorkListView hidden={hideBalances} onShown={setNeedsYou} read={work} /> : null}
+            {startedOpen ? <GetStarted steps={started.steps} onHide={started.hide} main /> : null}
+            <CustomiseHome home={home} />
+          </div>
+        </Sheet>
+      ) : null,
   };
 
   const panels: Record<HomePanelId, ReactNode> = {
@@ -438,7 +438,7 @@ function HomeFace({
 
   const hero = (
     <section
-      className={`app-panel app-heropanel${hideBalances ? ' app-hidden' : ''}`}
+      className={`app-panel app-heropanel app-heropanel--open${hideBalances ? ' app-hidden' : ''}`}
       data-testid="home-hero"
       aria-label={command.t('Your balance')}
     >
@@ -500,9 +500,9 @@ function HomeFace({
             {third}
           </Col>
         </Grid>
-        {spent ? (
-          <Sheet open={spending} title={command.t('Spendable now')} testId="home-spendable-sheet" onClose={() => setSpending(false)}>
-            <StandingSpendable hidden={hideBalances} waiting={<Skeleton shape="rows" />} />
+        {spent && spending ? (
+          <Sheet title={command.t('Spendable now')} testId="home-spendable-sheet" test={false} onClose={() => setSpending(false)}>
+            <StandingSpendable hidden={hideBalances} waiting={<Skel rows={3} label={command.t('Spendable now')} />} />
           </Sheet>
         ) : null}
         {move ? <MoveMoneySheet start={move} onClose={() => setMove(null)} /> : null}

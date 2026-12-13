@@ -63,7 +63,7 @@
   align-items: baseline;
   column-gap: var(--app-sp-3);
   padding-block: var(--app-sp-2);
-  border-block-start: 1px solid var(--lit-line);
+  border-block-start: var(--app-hairline) solid var(--app-line);
 }
 [data-testid='home-spendable-sheet'] [data-spendable] > :is([data-part-source], [data-part-name] + .lt-hint) {
   grid-column: 1 / -1;
