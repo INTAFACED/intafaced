@@ -1,12 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-
-const auth = vi.hoisted(() => ({ authorize: vi.fn() }));
-vi.mock('@/lib/founder-session', () => ({
-  authorizeAdminRequest: auth.authorize,
-  adminSessionErrorResponse: () => Response.json({ error: 'session' }, { status: 401 }),
-}));
-
 import { POST } from './route';
+import { configureFounderEnv, founderRequest, stubFounderFetch } from '@/testing/founder-request.test-util';
 
 const ME = '00000000-0000-4000-8000-000000000001';
 const OTHER = '00000000-0000-4000-8000-000000000002';
@@ -29,20 +23,23 @@ const approval = (status: string) => ({
 });
 
 beforeEach(() => {
-  auth.authorize.mockResolvedValue({
-    session: { userId: ME, accessToken: 'founder-session-token' },
-    config: { origin: 'https://admin.example', edgeUrl: 'http://isolated-edge:4000' },
-  });
-  vi.stubGlobal('fetch', fetchMock);
+  configureFounderEnv('http://isolated-edge:4000');
+  stubFounderFetch((url, init) => fetchMock(url, init), { userId: ME });
 });
 afterEach(() => {
+  vi.unstubAllEnvs();
   vi.unstubAllGlobals();
   fetchMock.mockReset();
-  auth.authorize.mockReset();
 });
 
 const post = (body: unknown) =>
-  POST(new Request('https://admin.example/api/trade-ops/kill-switch', { method: 'POST', body: JSON.stringify(body) }));
+  POST(
+    founderRequest(
+      '/api/trade-ops/kill-switch',
+      { method: 'POST', body: JSON.stringify(body) },
+      { userId: ME, accessToken: 'founder-session-token' },
+    ),
+  );
 
 describe('trade desk kill switch route', () => {
   it('has no toggle: it answers trade_ops.bad_action and sends nothing to the edge', async () => {

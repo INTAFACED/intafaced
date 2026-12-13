@@ -4,23 +4,10 @@ import { type DeskRequest } from '@/lib/desk/approval-packet';
 import { CONTROL_ID, runView } from '@/lib/ledger/reconciliation-fixtures.test-util';
 import { POST } from './route';
 import { treasuryToken } from '@/testing/recon-alert-fixtures.test-util';
+import { configureFounderEnv, founderRequest, stubFounderFetch, TEST_FOUNDER_USER } from '@/testing/founder-request.test-util';
 
-const gate = vi.hoisted(() => ({ session: vi.fn<() => Promise<unknown>>() }));
-vi.mock('@/lib/admin-bff-gate', () => ({ adminBffGate: vi.fn(async () => null), adminBffSession: gate.session }));
-
-const FOUNDER = '11111111-1111-4111-8111-111111111111';
+const FOUNDER = TEST_FOUNDER_USER;
 const TREASURY = treasuryToken(FOUNDER);
-const founderCtx = {
-  session: {
-    userId: FOUNDER,
-    accessToken: 'founder-access-token',
-    refreshToken: 'r',
-    expiresAt: '2030-01-01T00:00:00.000Z',
-    issuedAt: '2026-01-01T00:00:00.000Z',
-    csrf: 'c'.repeat(43),
-  },
-  config: { origin: 'https://admin.example', edgeUrl: 'http://isolated-edge:4000', key: Buffer.alloc(32, 1) },
-};
 const original = { ...process.env };
 const runNow: DeskRequest = {
   kind: 'ledger.reconciliation_control.run',
@@ -33,7 +20,7 @@ const runNow: DeskRequest = {
 const PHRASE = 'RUN CONTROL 0b4f6c2e';
 const post = (body: unknown) =>
   POST(
-    new Request('http://admin.example/api/ledger-reconciliation/run', {
+    founderRequest('/api/ledger-reconciliation/run', {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify(body),
@@ -51,23 +38,20 @@ const approvalRow = (request: DeskRequest) => ({
 });
 
 beforeEach(() => {
-  process.env.EDGE_URL = 'http://isolated-edge:4000';
+  configureFounderEnv('http://isolated-edge:4000');
   process.env.ADMIN_TREASURY_TOKEN = TREASURY;
-  gate.session.mockResolvedValue(founderCtx);
-  vi.spyOn(console, 'warn').mockImplementation(() => undefined);
 });
 afterEach(() => {
-  vi.restoreAllMocks();
+  vi.unstubAllEnvs();
   vi.unstubAllGlobals();
   process.env = { ...original };
-  gate.session.mockReset();
 });
 
 describe('control run: the two-founder steps', () => {
   it('a founder who does not hold the treasury credential may still ask, but running sends nothing and says whose it is', async () => {
     process.env.ADMIN_TREASURY_TOKEN = treasuryToken('22222222-2222-4222-8222-222222222222');
     const fn = vi.fn(async (_url: string, _init?: RequestInit) => Response.json(runView({ outsideSide: 'unset' })));
-    vi.stubGlobal('fetch', fn);
+    stubFounderFetch(fn);
     const res = await post({ step: 'execute', request: runNow, confirm: PHRASE, approvalId: 'appr_1', operationId: 'op_1' });
     expect(res.status).toBe(403);
     expect(await res.json()).toMatchObject({ ok: false, refusal: { code: 'admin.treasury_holder_mismatch', changed: 'no' } });
@@ -79,7 +63,7 @@ describe('control run: the two-founder steps', () => {
   });
   it('run sends the approved run on the treasury transport and reports the stored run', async () => {
     const fn = vi.fn(async (_url: string, _init?: RequestInit) => Response.json(runView({ outsideSide: 'unset' })));
-    vi.stubGlobal('fetch', fn);
+    stubFounderFetch(fn);
     const res = await post({ step: 'execute', request: runNow, confirm: PHRASE, approvalId: 'appr_1', operationId: 'op_1' });
     expect(res.status).toBe(200);
     expect((await res.json()).detail).toContain('Outside side: unset');
