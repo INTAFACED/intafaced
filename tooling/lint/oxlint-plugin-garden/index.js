@@ -89,11 +89,11 @@ const noDoubleCast = {
   },
 };
 
-const LINT_DIRECTIVE = /^\s*\*?\s*(?:oxlint|eslint)-disable(?:-next-line|-line)?(?![\w-])(.*)$/su;
+const LINT_DIRECTIVE = /^\s*\*?\s*(oxlint|eslint)-disable(?:-next-line|-line)?(?![\w-])(.*)$/su;
 const TS_DIRECTIVE = /^\s*\*?\s*@ts-(?:expect-error|ignore|nocheck)(?![\w-])(.*)$/su;
 const ANY_DIRECTIVE = /^\s*\*?\s*(?:(?:oxlint|eslint)-(?:disable|enable)|@ts-(?:expect-error|ignore|nocheck))/u;
 const requireSuppressionReason = {
-  meta: { type: 'suggestion', docs: { description: 'Require every lint or type suppression to say why.' } },
+  meta: { type: 'suggestion', docs: { description: 'Require one suppression syntax (oxlint) and a reason on every suppression.' } },
   create(context) {
     const sourceCode = context.sourceCode;
     return {
@@ -113,7 +113,14 @@ const requireSuppressionReason = {
         for (const c of comments) {
           const lint = LINT_DIRECTIVE.exec(c.value);
           if (lint) {
-            const rest = lint[1] ?? '';
+            if (lint[1] === 'eslint') {
+              context.report({
+                loc: c.loc,
+                message: `use one suppression syntax: rewrite \`${'eslint'}-disable\` as \`${'oxlint'}-disable[-next-line] <rule> -- why\``,
+              });
+              continue;
+            }
+            const rest = lint[2] ?? '';
             const i = rest.indexOf('--');
             if (i >= 0 && rest.slice(i + 2).trim()) continue;
             if (explainedAbove(c)) continue;

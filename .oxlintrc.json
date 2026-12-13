@@ -3,7 +3,7 @@
   "plugins": ["eslint", "typescript", "unicorn", "oxc", "react"],
   "jsPlugins": ["./tooling/lint/oxlint-plugin-garden/index.js"],
   "categories": {
-    "correctness": "warn"
+    "correctness": "error"
   },
   "ignorePatterns": ["**/vendor/**", "**/dist/**", "**/build/**", "**/.next/**", "**/coverage/**", "**/out/**"],
   "rules": {
