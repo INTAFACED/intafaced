@@ -4,6 +4,7 @@ import {
   type EmbeddedWalletPasskey,
 } from '@intafaced/contracts/protocol-embedded-wallet';
 import {
+  PROTOCOL_EMBEDDED_WALLET_BACKED_UP,
   PROTOCOL_EMBEDDED_WALLET_CREATE,
   PROTOCOL_EMBEDDED_WALLET_READ,
   PROTOCOL_EMBEDDED_WALLET_STATUS,
@@ -24,6 +25,7 @@ export function createEmbeddedWalletApi(api: Pick<ApiClient, 'call'>) {
     read,
     status: (signal?: AbortSignal) => api.call(PROTOCOL_EMBEDDED_WALLET_STATUS, undefined, { keepSessionFor, signal }),
     create: (passkey: EmbeddedWalletPasskey) => api.call(PROTOCOL_EMBEDDED_WALLET_CREATE, { passkey }, { keepSessionFor }),
+    backedUp: () => api.call(PROTOCOL_EMBEDDED_WALLET_BACKED_UP, undefined, { keepSessionFor }),
   };
 }
 export type EmbeddedWalletApi = ReturnType<typeof createEmbeddedWalletApi>;

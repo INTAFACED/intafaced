@@ -1,8 +1,7 @@
 import { createContext, useContext, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
-import { Icon, Key, Note, Seg, Switch, type IconName } from '@intafaced/ui/app';
+import { Icon, Key, Note, type IconName } from '@intafaced/ui/app';
 import { AppScope } from '../../../shared/app-system';
-import { useReveal } from '../../../shared/reveal';
 
 const InApp = createContext(false);
 
@@ -73,34 +72,6 @@ export function StateNote({
   );
 }
 
-export function ChipTabs<Id extends string>({
-  items,
-  value,
-  onChange,
-  label,
-}: {
-  items: readonly { value: Id; label: string }[];
-  value: Id;
-  onChange: (next: Id) => void;
-  label: string;
-}) {
-  const reveal = useReveal<HTMLElement>(value, { onMount: true });
-  return (
-    <div ref={(strip) => reveal(strip?.querySelector<HTMLElement>('[aria-selected="true"]') ?? null)}>
-      <Seg inPage options={items.map((item) => ({ id: item.value, label: item.label }))} chosen={value} onChoose={onChange} label={label} />
-    </div>
-  );
-}
-
-export function RemoveFilter({ children, label, onRemove }: { children: ReactNode; label: string; onRemove: () => void }) {
-  return (
-    <Key variant="quiet" aria-label={label} onClick={onRemove}>
-      {children}
-      <Icon name="close" small />
-    </Key>
-  );
-}
-
 export function AmountText({
   value,
   hidden,
@@ -116,15 +87,6 @@ export function AmountText({
     <span data-slot="amount" data-direction={direction} className={gain ? 'app-num app-mask app-gain' : 'app-num app-mask'}>
       {hidden ? '••••' : value}
     </span>
-  );
-}
-
-export function TickLine({ checked, onChange, children }: { checked: boolean; onChange: (next: boolean) => void; children: string }) {
-  return (
-    <label className="app-tickrow app-acttick">
-      <span>{children}</span>
-      <Switch checked={checked} onChange={onChange} label={children} />
-    </label>
   );
 }
 

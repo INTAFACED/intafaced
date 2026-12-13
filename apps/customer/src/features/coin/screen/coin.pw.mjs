@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { mock } from './coin.mock.mjs';
 import {
+  fills,
   venueChartCandles,
   venueChartMarkets,
   venueBalances,
@@ -11,6 +12,7 @@ import {
   venueMarketStates,
   venuePositions,
   venueTickers,
+  venueWallets,
   wireTicker,
 } from './coin.fixtures.mjs';
 import { refusal } from '../../../shared/trade.mock.mjs';
@@ -229,6 +231,33 @@ test('your activity: none of this coin says so; a failed read says it failed, ne
   await expect(page.getByTestId('recent')).toContainText('Couldn’t load your trades.');
   await expect(page.getByTestId('coin-recent__empty')).toHaveCount(0);
   await expect(page.getByTestId('recent').locator('.app-skel')).toHaveCount(0);
+});
+
+test('your activity with no venue trading wallet: the own desk’s fills of this coin, newest first; a full page of other coins says so, never none (#15529)', async ({
+  page,
+}) => {
+  const noWallet = venueWallets([]);
+  await mock(page, { venueWallets: noWallet });
+  await open(page, '/coin/BTC');
+  const rows = page.getByTestId('recent').locator('[data-row="fill"]');
+  await expect(rows).toHaveCount(5);
+  expect(await rows.evaluateAll((items) => items.map((item) => item.getAttribute('data-fill')))).toEqual(['f1', 'f3', 'f4', 'f5', 'f6']);
+  await expect(rows.first()).toContainText('Bought on BTC/USDT');
+  await expect(rows.first()).toContainText('0.00015 BTC at 67,700.10');
+  await expect(rows.first().locator('.app-row__value')).toHaveText('−<0.000001 BTC');
+  await expect(rows.nth(1)).toContainText('Sold on BTC/USDT');
+  await expect(rows.nth(1).locator('.app-row__value')).toHaveText('−0.01 USDT');
+
+  const eth = fills().find((fill) => fill.symbol === 'ETH/USDT');
+  const page100 = Array.from({ length: 100 }, (_, i) => ({ ...eth, id: `e${i}` }));
+  await mock(page, { venueWallets: noWallet, fills: () => page100 });
+  await open(page, '/coin/BTC');
+  const empty = page.getByTestId('coin-recent__empty');
+  await expect(empty).toContainText('No BTC trades in your latest 100');
+  await expect(empty).toContainText('Older BTC activity may be under All.');
+  await mock(page, { venueWallets: noWallet, fills: () => page100.slice(0, 3) });
+  await open(page, '/coin/BTC');
+  await expect(page.getByTestId('coin-recent__empty')).toContainText('No BTC activity yet');
 });
 
 test('your activity on a 390 px phone: each fill is one row inside the screen, its fee on its own line', async ({ page }) => {

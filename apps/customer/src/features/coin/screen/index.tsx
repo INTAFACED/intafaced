@@ -227,7 +227,7 @@ function CoinPage({
       </div>
       {account ? (
         <div className="app-c8 coin-activity">
-          <CoinActivity asset={asset} name={name ?? asset} account={account} />
+          <CoinActivity asset={asset} name={name ?? asset} account={account} own={!venue} />
         </div>
       ) : null}
       {details ? (
