@@ -187,9 +187,7 @@ test.describe('the desk moves as the redesign does', () => {
       .locator('.pd .lo-switch-row')
       .first()
       .evaluate((el) => el.setAttribute('aria-checked', 'true'));
-    await expect
-      .poll(() => deskKnob.evaluate((el) => el.getBoundingClientRect().x), { timeout: 2000 })
-      .toBeCloseTo(before.x + 1.1429 * ROOT_PX, 0);
+    await expect.poll(() => deskKnob.evaluate((el) => el.getBoundingClientRect().x), { timeout: 2000 }).toBeCloseTo(before.x + 16, 0);
     expect(await deskKnob.evaluate((el) => getComputedStyle(el).insetInlineStart)).toBe(before.inset);
   });
 
