@@ -347,6 +347,7 @@ test('security: empty and error states', async ({ page }) => {
     listPasskeys: () => ({ ...settled.listPasskeys(), passkeys: [] }),
     listSessions: () => noSessions(),
     'apiKeys.list': () => [],
+    securityLog: () => ({ events: [], passwordChangedAt: null, lastMail: null }),
   });
   await open(page, '/uc/safe');
   const methods = panel(page, 'Sign-in methods');
