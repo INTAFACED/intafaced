@@ -1,6 +1,6 @@
 import http from 'node:http';
 import Fastify, { type FastifyInstance } from 'fastify';
-import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, describe, expect, it, beforeEach, vi } from 'vitest';
 import { seedTestVenue, startTestVenueServer, type TestVenueSimulator } from '@intafaced/venue-sim';
 import { HttpUserVenue } from './http-user-venue.js';
 import { listedTestStore } from './venue-listing-store.js';
@@ -13,6 +13,14 @@ import { keccak256, toHex } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
 import { formatAmount, parseAmount } from '@intafaced/ledger-client/money';
 import type { TestVenueTypedData } from '@intafaced/venue-sim';
+const TEST_NOW_MS = Date.parse('2026-12-13T00:00:00.000Z');
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(TEST_NOW_MS);
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
 
 let app: FastifyInstance;
 let server: http.Server;
@@ -65,10 +73,10 @@ async function mount(listed: string[]) {
     slippageCapBps: null,
     closeSlippageBps: 1000,
     spreadLimitBps: 100,
-    now: () => new Date(),
+    now: () => new Date(TEST_NOW_MS),
     listings: new StoreVenueRoutingGate(listedTestStore(listed)),
   });
-  const router = new UserVenueRouter({ doors: [door], store: new InMemoryPreparedActionStore(), now: () => new Date() });
+  const router = new UserVenueRouter({ doors: [door], store: new InMemoryPreparedActionStore(), now: () => new Date(TEST_NOW_MS) });
   attachUserVenueRoutes(app, router, {
     requirePrincipal: (_req, reply) => {
       void reply.code(401).send({ code: 'AuthenticationError', message: 'signed out', intafacedCode: 'auth.required' });

@@ -81,6 +81,9 @@ function stateOf(config: B2bRampConfig) {
   };
 }
 
+const inlineSchema1 = z.object({ merchantId: z.string().guid() });
+const inlineSchema2 = z.object({ creditId: z.string().guid() });
+
 export function createB2bRampRouter(deps: B2bRampRouterDeps) {
   const env = deps.env ?? process.env;
   const port = deps.port ?? (deps.sql ? new BankStatementReconciliation(deps.sql, env) : undefined);
@@ -107,7 +110,7 @@ export function createB2bRampRouter(deps: B2bRampRouterDeps) {
   return router({
     b2bRamp: router({
       status: read
-        .input(z.object({ merchantId: z.string().guid() }))
+        .input(inlineSchema1)
         .output(merchantStatusSchema)
         .query(async ({ ctx, input }) => {
           try {
@@ -138,7 +141,7 @@ export function createB2bRampRouter(deps: B2bRampRouterDeps) {
           }
         }),
       get: read
-        .input(z.object({ creditId: z.string().guid() }))
+        .input(inlineSchema2)
         .output(creditSchema)
         .query(async ({ ctx, input }) => {
           try {

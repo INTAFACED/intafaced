@@ -1,5 +1,5 @@
 import type http from 'node:http';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, afterEach, vi } from 'vitest';
 import { keccak256, toHex } from 'viem';
 import { privateKeyToAccount, type PrivateKeyAccount } from 'viem/accounts';
 import type { Principal } from '@intafaced/auth';
@@ -13,6 +13,14 @@ import { RiskAlertError, VenueRiskAlerts, riskAlertKey, type RiskAlertNotices } 
 import { UserVenueDoor } from './user-venue-door.js';
 import { listedTestStore } from './venue-listing-store.js';
 import { StoreVenueRoutingGate } from './venue-listing.js';
+const TEST_NOW_MS = Date.parse('2026-12-13T00:00:00.000Z');
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(TEST_NOW_MS);
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
 
 const a = parseAmount;
 const ETH = 'ETH-PERP';
@@ -68,11 +76,11 @@ describe('venue risk alerts (J-derivatives-06 #6 #7)', { timeout: 60_000 }, () =
       slippageCapBps: 50,
       closeSlippageBps: 1000,
       ordersPageMax: 100,
-      now: () => new Date(),
+      now: () => new Date(TEST_NOW_MS),
     } as never);
     store = new InMemoryRiskAlertStore();
     notices = new Notices();
-    engine = new VenueRiskAlerts({ door, store, notices, now: () => new Date() });
+    engine = new VenueRiskAlerts({ door, store, notices, now: () => new Date(TEST_NOW_MS) });
     const tag = id('person');
     wallet = privateKeyToAccount(keccak256(toHex(`intafaced TEST wallet svc-trade risk alerts ${tag}`)));
     owner = wallet.address.toLowerCase();
@@ -84,7 +92,7 @@ describe('venue risk alerts (J-derivatives-06 #6 #7)', { timeout: 60_000 }, () =
       scopes: ['trade:read', 'trade:write'],
       tier: 'basic',
       mfa: false,
-      expiresAt: new Date(Date.now() + 600_000),
+      expiresAt: new Date(TEST_NOW_MS + 600_000),
     } as Principal;
   });
 
@@ -202,7 +210,7 @@ describe('venue risk alerts (J-derivatives-06 #6 #7)', { timeout: 60_000 }, () =
     expect(await engine.tick()).toEqual({ raised: 1, published: 0 });
     expect(store.rows).toHaveLength(1);
     notices.down = false;
-    engine = new VenueRiskAlerts({ door, store, notices, now: () => new Date() });
+    engine = new VenueRiskAlerts({ door, store, notices, now: () => new Date(TEST_NOW_MS) });
     expect(await engine.tick()).toEqual({ raised: 0, published: 1 });
     expect(await engine.tick()).toEqual({ raised: 0, published: 0 });
     expect(notices.sent).toHaveLength(1);

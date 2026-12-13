@@ -34,6 +34,8 @@ const registrationResponse = z.object({
   ...stepUpFields,
 });
 
+const inlineSchema1 = z.object({ credentialId: z.string() });
+
 export function createEnrollPasskeyRouter(
   sql: Sql,
   rp: PasskeyRp,
@@ -74,7 +76,7 @@ export function createEnrollPasskeyRouter(
       }),
     enrollPasskey: scopedProcedure('identity:write')
       .input(registrationResponse)
-      .output(z.object({ credentialId: z.string() }))
+      .output(inlineSchema1)
       .mutation(async ({ ctx, input }) => {
         try {
           const actor = await gateAddFactor({

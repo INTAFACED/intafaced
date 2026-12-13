@@ -15,8 +15,11 @@ export interface InstrumentKeyProvider {
 
 export class LocalTestKmsRefusedError extends Error {
   readonly code = 'p2p.local_test_kms_refused' as const;
-  constructor(readonly reasons: string[]) {
-    super(`p2p.local_test_kms_refused: ${reasons.join('; ')}`);
+  constructor(
+    readonly reasons: string[],
+    options?: ErrorOptions,
+  ) {
+    super(`p2p.local_test_kms_refused: ${reasons.join('; ')}`, options);
     this.name = 'LocalTestKmsRefusedError';
   }
 }

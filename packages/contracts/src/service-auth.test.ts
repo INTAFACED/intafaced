@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, afterEach, beforeEach, vi } from 'vitest';
 import {
   SERVICE_BODY_DIGEST_HEADER,
   SERVICE_CALL_MAX_SKEW_SECONDS,
@@ -16,11 +16,19 @@ import {
   verifyServiceHeaders,
   type ServiceRawBody,
 } from './service-auth.js';
+const TEST_NOW_MS = Date.parse('2026-12-13T00:00:00.000Z');
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(TEST_NOW_MS);
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
 
 const SECRET = 'a'.repeat(32);
 const OTHER = 'b'.repeat(32);
 
-const nowSec = () => Math.floor(Date.now() / 1000);
+const nowSec = () => Math.floor(TEST_NOW_MS / 1000);
 
 const BODY = JSON.stringify({
   idempotencyKey: 'k-1',
@@ -345,7 +353,7 @@ describe('service credentials — a body that was announced but never read', () 
 
 describe('service credentials — replay window', () => {
   it('accepts a call inside the skew window', () => {
-    const at = new Date();
+    const at = new Date(TEST_NOW_MS);
     const headers = serviceAuthHeadersForBody('svc-trade', SECRET, BODY, { now: at });
     const later = new Date(at.getTime() + (SERVICE_CALL_MAX_SKEW_SECONDS - 1) * 1000);
 
@@ -353,7 +361,7 @@ describe('service credentials — replay window', () => {
   });
 
   it('refuses a captured header once the window has passed', () => {
-    const at = new Date();
+    const at = new Date(TEST_NOW_MS);
     const headers = serviceAuthHeadersForBody('svc-trade', SECRET, BODY, { now: at });
     const later = new Date(at.getTime() + (SERVICE_CALL_MAX_SKEW_SECONDS + 1) * 1000);
 
@@ -365,7 +373,7 @@ describe('service credentials — replay window', () => {
   });
 
   it('refuses a header from too far in the future, not just the past', () => {
-    const at = new Date();
+    const at = new Date(TEST_NOW_MS);
     const headers = serviceAuthHeadersForBody('svc-trade', SECRET, BODY, {
       now: new Date(at.getTime() + (SERVICE_CALL_MAX_SKEW_SECONDS + 1) * 1000),
     });
@@ -374,7 +382,7 @@ describe('service credentials — replay window', () => {
   });
 
   it('checks freshness before the signature, so a stale call is not a signature oracle', () => {
-    const at = new Date();
+    const at = new Date(TEST_NOW_MS);
     const stale = String(Math.floor(at.getTime() / 1000) - SERVICE_CALL_MAX_SKEW_SECONDS - 1);
 
     expect(verifyServiceCall('svc-trade', stale, 'f'.repeat(64), SECRET, { now: at }).rejected).toBe('stale');

@@ -106,6 +106,8 @@ const SEAT = {
   'academy.invite_required': 'FORBIDDEN',
 } as const;
 
+const inlineSchema1 = z.array(academyRoomSchema);
+
 export const ACADEMY_ROOMS = defineProcedure({
   ...base,
   name: 'academy.rooms',
@@ -118,7 +120,7 @@ export const ACADEMY_ROOMS = defineProcedure({
     stakeIsAmount: {
       says: STAKE_SAYS,
       holds: (rooms) => {
-        const read = z.array(academyRoomSchema).safeParse(rooms);
+        const read = inlineSchema1.safeParse(rooms);
         return read.success && read.data.every(stakeIsAmount);
       },
     },
@@ -252,6 +254,8 @@ const SESSION_IN = [
   { verdict: 'refuse', input: { sessionId: 'not-an-id' } },
 ] as const;
 
+const inlineSchema2 = z.object({ room: academyRoomSchema });
+
 export const ACADEMY_ROOM = defineProcedure({
   ...base,
   name: 'academy.room',
@@ -269,7 +273,7 @@ export const ACADEMY_ROOM = defineProcedure({
     stakeIsAmount: {
       says: STAKE_SAYS,
       holds: (reply) => {
-        const read = z.object({ room: academyRoomSchema }).safeParse(reply);
+        const read = inlineSchema2.safeParse(reply);
         return read.success && stakeIsAmount(read.data.room);
       },
     },

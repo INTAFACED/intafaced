@@ -1411,6 +1411,8 @@ export const P2P_TRADES_REPORT_SENSITIVE_REMARK = defineProcedure({
   ],
 });
 
+const inlineSchema1 = z.object({ mine: remarkCaseIds.nullable(), againstMe: z.object({ caseId: z.string().guid() }).nullable() });
+
 export const P2P_TRADES_REMARK_CASE = defineProcedure({
   ...base,
   name: 'p2p.trades.remarkCase',
@@ -1426,9 +1428,7 @@ export const P2P_TRADES_REMARK_CASE = defineProcedure({
   accept: {
     ids: {
       says: 'the case ids and the order id are UUIDs',
-      holds: (reply) =>
-        z.object({ mine: remarkCaseIds.nullable(), againstMe: z.object({ caseId: z.string().guid() }).nullable() }).safeParse(reply)
-          .success,
+      holds: (reply) => inlineSchema1.safeParse(reply).success,
     },
   },
   samples: TRADE_ID_SAMPLES,
@@ -1495,6 +1495,8 @@ export const P2P_TRADES_REQUEST_CANCEL = defineProcedure({
   samples: TRADE_ID_SAMPLES,
 });
 
+const inlineSchema2 = z.object({ feeBps: z.number().min(0).max(9_999) });
+
 export const P2P_TRADES_GET = defineProcedure({
   ...base,
   name: 'p2p.trades.get',
@@ -1507,7 +1509,7 @@ export const P2P_TRADES_GET = defineProcedure({
   accept: {
     feeRate: {
       says: 'feeBps is a rate from 0 to 9999 basis points',
-      holds: (reply) => z.object({ feeBps: z.number().min(0).max(9_999) }).safeParse(reply).success,
+      holds: (reply) => inlineSchema2.safeParse(reply).success,
     },
   },
   samples: TRADE_ID_SAMPLES,
@@ -1783,10 +1785,12 @@ const offerAccept = {
     holds: (reply: unknown) => offerFigures.safeParse(reply).success,
   },
 };
+const inlineSchema3 = z.array(offerFigures);
+
 const offersAccept = {
   figures: {
     says: 'every ad: the asset is 1 to 16 characters and its figures are unsigned amounts',
-    holds: (reply: unknown) => z.array(offerFigures).safeParse(reply).success,
+    holds: (reply: unknown) => inlineSchema3.safeParse(reply).success,
   },
 };
 
@@ -1950,6 +1954,8 @@ export const P2P_OFFERS_CREATE = defineProcedure({
   ],
 });
 
+const inlineSchema4 = z.object({ available: unsignedAmountSchema });
+
 export const P2P_OFFERS_SELL_BALANCE = defineProcedure({
   ...base,
   name: 'p2p.offers.sellBalance',
@@ -1962,7 +1968,7 @@ export const P2P_OFFERS_SELL_BALANCE = defineProcedure({
   accept: {
     available: {
       says: 'available is an unsigned amount',
-      holds: (reply) => z.object({ available: unsignedAmountSchema }).safeParse(reply).success,
+      holds: (reply) => inlineSchema4.safeParse(reply).success,
     },
   },
   samples: [
@@ -1987,6 +1993,8 @@ export const P2P_OFFERS_LIST = defineProcedure({
   ],
 });
 
+const inlineSchema5 = z.object({ offers: z.array(offerFigures) });
+
 export const P2P_OFFERS_PAGE = defineProcedure({
   ...base,
   name: 'p2p.offers.page',
@@ -1999,7 +2007,7 @@ export const P2P_OFFERS_PAGE = defineProcedure({
   accept: {
     figures: {
       says: 'every ad: the asset is 1 to 16 characters and its figures are unsigned amounts',
-      holds: (reply) => z.object({ offers: z.array(offerFigures) }).safeParse(reply).success,
+      holds: (reply) => inlineSchema5.safeParse(reply).success,
     },
   },
   samples: [
@@ -2143,6 +2151,8 @@ export const P2P_OFFERS_SHARE_LINKS_CREATE = defineProcedure({
   ],
 });
 
+const inlineSchema6 = z.array(shareLinkTimes);
+
 export const P2P_OFFERS_SHARE_LINKS_LIST = defineProcedure({
   ...base,
   name: 'p2p.offers.shareLinks.list',
@@ -2155,7 +2165,7 @@ export const P2P_OFFERS_SHARE_LINKS_LIST = defineProcedure({
   accept: {
     times: {
       says: 'every link: createdAt, expiresAt and revokedAt (when set) are ISO 8601 date-times',
-      holds: (reply) => z.array(shareLinkTimes).safeParse(reply).success,
+      holds: (reply) => inlineSchema6.safeParse(reply).success,
     },
   },
   samples: OFFER_ID_SAMPLES,
@@ -2317,13 +2327,12 @@ export const P2P_METHOD_SCHEMA = z.object({
   noteRules: z.object({ guidance: z.string(), forbidden: z.array(z.string()).readonly() }).nullable(),
   cashRules: z.object({ meetingGuidance: z.string(), proof: z.string(), releaseWindowSeconds: z.number() }).nullable(),
 });
+const inlineSchema7 = z.array(z.object({ cashRules: z.object({ releaseWindowSeconds: z.number().int() }).nullable() }));
+
 const methodSchemaAccept = {
   cashWindow: {
     says: 'a cash release window is a whole number of seconds',
-    holds: (reply: unknown) =>
-      z
-        .array(z.object({ cashRules: z.object({ releaseWindowSeconds: z.number().int() }).nullable() }))
-        .safeParse(Array.isArray(reply) ? reply : [reply]).success,
+    holds: (reply: unknown) => inlineSchema7.safeParse(Array.isArray(reply) ? reply : [reply]).success,
   },
 };
 
@@ -2540,6 +2549,11 @@ export const P2P_INSTRUMENTS_UPDATE = defineProcedure({
   ],
 });
 
+const inlineSchema8 = z.object({
+  instrumentId: z.string().guid(),
+  ads: z.array(z.object({ offerId: z.string().guid(), asset: z.string().min(1).max(16) })),
+});
+
 export const P2P_INSTRUMENTS_REMOVAL_IMPACT = defineProcedure({
   ...base,
   name: 'p2p.instruments.removalImpact',
@@ -2557,13 +2571,7 @@ export const P2P_INSTRUMENTS_REMOVAL_IMPACT = defineProcedure({
   accept: {
     ids: {
       says: 'the instrument id and every ad id are UUIDs, and every coin code is 1 to 16 characters',
-      holds: (reply) =>
-        z
-          .object({
-            instrumentId: z.string().guid(),
-            ads: z.array(z.object({ offerId: z.string().guid(), asset: z.string().min(1).max(16) })),
-          })
-          .safeParse(reply).success,
+      holds: (reply) => inlineSchema8.safeParse(reply).success,
     },
   },
   samples: [

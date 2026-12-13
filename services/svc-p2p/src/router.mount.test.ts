@@ -30,6 +30,14 @@ import type { MerchantStatus } from './merchant-programme.js';
 import { snapshotOf, type ReputationCounters } from './reputation.js';
 import { BlockRfqService } from './block-rfq.js';
 import { MemoryBlockQuoteStore } from './block-rfq-store.js';
+const TEST_NOW_MS = Date.parse('2026-12-13T00:00:00.000Z');
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(TEST_NOW_MS);
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
 
 process.env.INTAFACED_UNSIGNED_SANCTIONS_ROWS = 'off';
 
@@ -106,7 +114,7 @@ function principal(overrides: Partial<Principal> = {}): Principal {
     scopes: ['p2p:read'],
     tier: 'basic',
     mfa: false,
-    expiresAt: new Date(Date.now() + 60_000),
+    expiresAt: new Date(TEST_NOW_MS + 60_000),
     ...overrides,
   } as Principal;
 }
@@ -1466,9 +1474,9 @@ describe('svc-p2p mount — trade/dispute read IDOR', () => {
     resolutionReason: null,
     chatThreadId: null,
     deadlines: {},
-    deadlineAt: new Date(),
-    createdAt: new Date(),
-    escrowedAt: new Date(),
+    deadlineAt: new Date(TEST_NOW_MS),
+    createdAt: new Date(TEST_NOW_MS),
+    escrowedAt: new Date(TEST_NOW_MS),
     fiatSentAt: null,
     resolvedAt: null,
     settledAt: null,
@@ -2082,7 +2090,7 @@ describe('svc-p2p mount — freeze is visible on the reputation door', () => {
 
 describe('svc-p2p mount — block/RFQ doors', () => {
   const TAKER = '22222222-2222-4222-8222-222222222222';
-  const EXPIRY = new Date(Date.now() + 60_000).toISOString();
+  const EXPIRY = new Date(TEST_NOW_MS + 60_000).toISOString();
   const firm = { capacity: 'principal' as const, firmness: 'firm' as const };
 
   it('refuses anonymous quote/accept/expire', async () => {

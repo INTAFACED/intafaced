@@ -82,6 +82,8 @@ const READS_A_REQUEST = [
   'ticketAttachments',
   'attachmentDownload',
   'myTicketProperties',
+  'myLinkedRecords',
+  'requestTeam',
   'grantRead',
   'readAccess',
 ] as const;

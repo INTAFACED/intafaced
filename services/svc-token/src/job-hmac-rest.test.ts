@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi, afterEach, beforeEach } from 'vitest';
 import Fastify, { type FastifyInstance } from 'fastify';
 import { fastifyTRPCPlugin, type FastifyTRPCPluginOptions } from '@trpc/server/adapters/fastify';
 import type { Principal } from '@intafaced/auth';
@@ -10,6 +10,14 @@ import { parseAmount as amt } from '@intafaced/ledger-client';
 import { stubApprovalConsumer } from './action-approval-consume.js';
 import { createTokenRouter, type TokenRouter } from './router.js';
 import type { TokenService } from './token-service.js';
+const TEST_NOW_MS = Date.parse('2026-12-13T00:00:00.000Z');
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(TEST_NOW_MS);
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
 
 const EDGE_SECRET = 'a-token-job-hmac-rest-edge-secret-32';
 const SERVICE_SECRET = 'a'.repeat(32);
@@ -40,7 +48,7 @@ function principal(scopes: string[]): Principal {
     scopes,
     tier: 'full',
     mfa: true,
-    expiresAt: new Date(Date.now() + 60_000),
+    expiresAt: new Date(TEST_NOW_MS + 60_000),
   } as Principal;
 }
 

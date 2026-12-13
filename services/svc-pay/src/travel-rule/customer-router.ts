@@ -7,12 +7,14 @@ import { makeTrpcWrap } from '../namespaces/trpc-domain-error.js';
 
 const wrap = makeTrpcWrap(travelRuleToTrpcError);
 
+const inlineSchema1 = z.object({ withdrawalId: z.string().guid() }).strict();
+
 export function createTravelRuleCustomerRouter(service: TravelRuleService) {
   return router({
     travelRule: router({
       status: router({
         get: scopedProcedure('trade:read', { module: 'ledger' })
-          .input(z.object({ withdrawalId: z.string().guid() }).strict())
+          .input(inlineSchema1)
           .output(customerStatusSchema)
           .query(({ ctx, input }) => wrap(() => service.statusForCustomer(ctx.principal.userId, input.withdrawalId))),
       }),

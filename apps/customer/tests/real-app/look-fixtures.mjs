@@ -47,6 +47,7 @@ import {
   securityRoom,
   settled,
 } from '../../src/features/account/screen/account.fixtures.mjs';
+import { supportCalls } from '../../src/features/more/support.fixtures.mjs';
 
 /** Rooms a signed-in person never sees as themselves (they redirect or sign in), so they render signed out. */
 export const SIGNED_OUT = ['/', '/login', '/register', '/reg', '/cannot-sign-in', '/recover-account', '/confirm-email', '/findPwd'];
@@ -111,6 +112,7 @@ const TEST_OWN_AGENTS = [
 ];
 
 export const TRPC = {
+  ...supportCalls,
   // identity
   'identity:kyc.status': () => kyc('basic', [kycRecord()]),
   'identity:webauthn.list': () => passkeys(),
@@ -151,26 +153,6 @@ export const TRPC = {
     restrictions: [],
     canStill: ['sign_in', 'trade'],
     cannot: [],
-  }),
-  'notify:statusPage.read': () => ({
-    asOf: ago(1),
-    revision: 1,
-    settings: { componentCap: 20, stalenessSeconds: 300, uptimeDays: 30, challengeBits: null, subscribeRatePerHour: null },
-    overall: 'operational',
-    components: [
-      {
-        id: 'trading',
-        name: 'TEST trading',
-        group: null,
-        source: 'TEST',
-        state: 'operational',
-        basis: 'reading',
-        reading: { state: 'operational', observedAt: ago(1), source: 'TEST' },
-        incidentId: null,
-        uptime: [],
-      },
-    ],
-    incidents: [],
   }),
   'support:listMine': () => [
     {
@@ -277,6 +259,21 @@ export const TRPC = {
   }),
   'workItems.list': () => ({ items: [] }),
   'notify:notify.alerts': () => alertList(),
+  // TEST: the status page (/status): what svc-notify answers a visitor, so its picture is judged with data.
+  'notify:statusPage.read': () => testStatusPage(),
+  'notify:statusPage.postmortems.published': () => [],
+  'notify:statusPage.subscriptions.policy': () => ({
+    email: null,
+    sms: 'vendor.sms',
+    push: 'vendor.push',
+    challengeBits: 16,
+    rateLimitSet: true,
+  }),
+  // The full list only (/status, /notice): Home's announcement strip asks by kind and stays as it was.
+  'notify:notify.notices': (input = {}) => {
+    if (input.kind) throw new Error('not answered here');
+    return testNotices();
+  },
   'identity:apiRateTiers': () => ({
     asOf: new Date(Date.now()).toISOString(),
     tiers: [{ id: 'base', burst: 1200, refillPerMinute: 1200 }],
@@ -285,12 +282,10 @@ export const TRPC = {
   'identity:developerSandboxes.list': () => ({ sandboxes: [], cap: { limit: 3, held: 0 }, baseUrl: null }),
   'notify:notify.changelog': () => testChangelog(),
   'notify:notify.upcomingChanges': () => ({ upcoming: testChangelog().slice(1, 2), retired: [] }),
+  // TEST: the status feed: the API's component as Developers reads it, and the maintenance windows /status lists.
   'notify:notify.statusFeed': () => ({
-    asOf: new Date(Date.now()).toISOString(),
+    ...testStatusFeed(),
     components: [{ component: 'api', state: 'unknown', basis: 'no_measurement', since: null }],
-    incidents: [],
-    maintenance: [],
-    history: { basis: 'incident_notices_only', days: [] },
   }),
   // support and the status page: what Help reads
   ...helpCalls(owner),
@@ -540,6 +535,8 @@ export const TRPC = {
 };
 
 export const REST = {
+  // TEST: each market's mode as the desk reads it (/status's Trading modes): every one open, so no other room's list changes.
+  markets: () => markets.map((m) => ({ ...m, lifecycle: { state: 'OPEN', observedAt: ago(1) } })),
   time: () => ({ serverTime: Date.now() }),
   'history/datasets': () => ({
     datasets: [
@@ -551,7 +548,6 @@ export const REST = {
     bookSnapshotsStatus: 'configured',
     bookSnapshotsCode: null,
   }),
-  markets: () => markets,
   tickers: () => tickers(),
   // One market's ticker, as the coin page reads it (/ticker/BTC%2FUSDT): the same TEST prices as the list's.
   ...Object.fromEntries(
@@ -1073,6 +1069,126 @@ function testAgentLog() {
     row(3, 51, 'navigator', 'completion', 'executed', { task: 'navigator.plan', inputTokens: '120', outputTokens: '80', cost: '0.00028' }),
     row(2, 52, 'navigator', 'session_open', 'executed'),
     row(1, 90, TEST_OWN_AGENTS[2].id, 'session_open', 'executed'),
+  ];
+}
+
+const TEST_COMPONENTS = [
+  ['trading-desk', 'Trading desk', [14, 47]],
+  ['order-placement', 'Order placement', [9, 47, 73]],
+  ['market-data', 'Market data', []],
+  ['money-moves', 'Deposits and withdrawals', [22, 61, 75]],
+  ['wallet', 'Wallet and passkeys', [0, 20, 74]],
+  ['api', 'API and streams', [61]],
+  ['spending', 'Spending account', [13, 14, 85]],
+  ['email', 'Email updates', [42, 66]],
+];
+const TEST_INCIDENT = '7e57a11d-0000-4000-8000-000000000001';
+
+/** TEST: eight components, each with 90 days of worst-of-day readings; a few days carry a fault. */
+function testStatusPage() {
+  const now = Date.now();
+  const days = (faults) =>
+    Array.from({ length: 90 }, (_, i) => ({
+      date: utcDay(now - (89 - i) * 86_400_000),
+      state: faults.includes(i) ? (i % 2 ? 'partial_outage' : 'degraded') : 'operational',
+    }));
+  return {
+    asOf: ago(1),
+    revision: 3,
+    settings: { componentCap: 20, stalenessSeconds: 300, uptimeDays: 90, challengeBits: 16, subscribeRatePerHour: 5 },
+    overall: 'operational',
+    components: TEST_COMPONENTS.map(([id, name, faults]) => ({
+      id,
+      name,
+      group: null,
+      source: null,
+      state: 'operational',
+      basis: 'reading',
+      reading: { state: 'operational', observedAt: ago(1), source: 'TEST probe' },
+      incidentId: null,
+      uptime: days(faults),
+    })),
+    incidents: [
+      {
+        id: TEST_INCIDENT,
+        title: 'Slow order updates on ETH-USDT',
+        impact: 'minor',
+        components: ['order-placement'],
+        openedAt: ago(3 * 1440 + 20 * 60),
+        resolvedAt: ago(3 * 1440 + 19 * 60),
+        updates: [
+          {
+            id: 'u1',
+            body: 'Fills reached the desk up to 40 s late. Orders were placed on time.',
+            impact: 'minor',
+            publishedAt: ago(3 * 1440 + 20 * 60),
+            resolves: false,
+          },
+          {
+            id: 'u2',
+            body: 'The venue fixed its stream. We are watching it.',
+            impact: 'minor',
+            publishedAt: ago(3 * 1440 + 19 * 60 + 38),
+            resolves: false,
+          },
+          {
+            id: 'u3',
+            body: 'Order updates are on time again. No order was lost.',
+            impact: 'none',
+            publishedAt: ago(3 * 1440 + 19 * 60),
+            resolves: true,
+          },
+        ],
+      },
+    ],
+  };
+}
+
+/** TEST: one window to come and one done, as the status feed lists them. */
+function testStatusFeed() {
+  const now = Date.now();
+  const at = (minutes) => new Date(now + minutes * 60_000).toISOString();
+  return {
+    asOf: ago(1),
+    components: [],
+    incidents: [],
+    maintenance: [
+      { id: 'test-maint-1', title: 'Venue testnet upgrade', components: ['api'], startsAt: at(2 * 1440 + 840), endsAt: at(2 * 1440 + 870) },
+      {
+        id: 'test-maint-2',
+        title: 'Passkey provider update',
+        components: ['console'],
+        startsAt: at(-4 * 1440),
+        endsAt: at(-4 * 1440 + 20),
+      },
+    ],
+    history: { basis: 'incident_notices_only', days: [] },
+  };
+}
+
+/** TEST: three published notices (an announcement, a breaking change and a market note). */
+function testNotices() {
+  const notice = (n, kind, title, body, minutesAgo, category) => ({
+    id: `7e57a11d-0000-4000-8000-00000000010${n}`,
+    kind,
+    title,
+    body,
+    status: 'published',
+    publishedAt: ago(minutesAgo),
+    startsAt: null,
+    endsAt: null,
+    version: 1,
+    asset: null,
+    network: null,
+    phase: null,
+    changelog: null,
+    category,
+    audience: 'everyone',
+  });
+  return [
+    notice(1, 'announcement', 'TEST: A new fee schedule', 'TEST notice.', 2 * 1440, { id: 'fees', name: 'Fees' }),
+    notice(2, 'announcement', 'TEST: The balances event is renamed', 'TEST notice.', 7 * 1440, { id: 'api', name: 'API' }),
+    notice(3, 'announcement', 'TEST: Tokenised equities keep market hours', 'TEST notice.', 10 * 1440, { id: 'markets', name: 'Markets' }),
   ];
 }
 

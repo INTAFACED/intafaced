@@ -89,8 +89,8 @@ function parseInvoiceAmount(raw: string): bigint {
   let amount: bigint;
   try {
     amount = parseAmount(raw);
-  } catch {
-    throw new MerchantOpsError('pay.invoice_amount_invalid', 'bad_request');
+  } catch (cause) {
+    throw new MerchantOpsError('pay.invoice_amount_invalid', 'bad_request', { cause });
   }
   if (amount <= 0n) throw new MerchantOpsError('pay.invoice_amount_invalid', 'bad_request');
   return amount;

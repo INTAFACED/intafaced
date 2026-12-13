@@ -105,15 +105,15 @@ function planScaleLevels(market: Market, input: ScaleCreateInput): PlannedLevel[
   try {
     if (input.totalQty.trim() === '') throw new Error('blank');
     total = parseAmount(input.totalQty);
-  } catch {
-    throw new DeskError('scale totalQty is unset', TRADE_SCALE_QTY_UNSET);
+  } catch (cause) {
+    throw new DeskError('scale totalQty is unset', TRADE_SCALE_QTY_UNSET, { cause });
   }
   try {
     if (input.priceFrom.trim() === '' || input.priceTo.trim() === '') throw new Error('blank');
     priceFrom = parseAmount(input.priceFrom);
     priceTo = parseAmount(input.priceTo);
-  } catch {
-    throw new DeskError('scale priceFrom or priceTo is unset', TRADE_SCALE_PRICE_UNSET);
+  } catch (cause) {
+    throw new DeskError('scale priceFrom or priceTo is unset', TRADE_SCALE_PRICE_UNSET, { cause });
   }
   if (input.side !== 'buy' && input.side !== 'sell') {
     throw new DeskError('scale side is invalid', TRADE_SCALE_LEVEL_INVALID);
@@ -207,8 +207,8 @@ export async function createScaleGroup(ports: ScaleGroupPorts, principal: Princi
   let available: Amount;
   try {
     available = await ports.available(principal.userId, hold.assetId);
-  } catch {
-    throw new DeskError('scale could not read the available balance', TRADE_SCALE_BALANCE_UNREADABLE);
+  } catch (cause) {
+    throw new DeskError('scale could not read the available balance', TRADE_SCALE_BALANCE_UNREADABLE, { cause });
   }
   if (available < hold.amount) {
     throw new DeskError(
@@ -311,10 +311,11 @@ async function thrownScaleChild(
   let row: OrderRecord | null;
   try {
     row = await ports.findClientOrder(principal, { marketId, clientOrderId: level.clientOrderId });
-  } catch {
+  } catch (cause) {
     throw new DeskError(
       `scale child ${level.index} refused: ${childCode}; rollback incomplete; unconfirmed: ${level.clientOrderId}`,
       TRADE_SCALE_ROLLBACK_INCOMPLETE,
+      { cause },
     );
   }
   if (!row || row.clientOrderId !== level.clientOrderId) return null;

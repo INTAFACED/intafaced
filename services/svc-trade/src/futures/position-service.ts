@@ -435,6 +435,8 @@ export function positionPercentage(unrealized: Amount, initialMarginAmount: Amou
   return div(unrealized * 100n, initialMarginAmount, POSITION_PERCENTAGE_ROUNDING);
 }
 
+const inlineSchema1 = z.object({ post_attempted_at: z.date() }).array();
+
 export class PositionService {
   private readonly bus: EventBus | null;
   private readonly markPolicy: MarkPolicy;
@@ -892,11 +894,8 @@ export class PositionService {
     input: { positionId: string; adjustmentId: string; attemptAt: Date; plannedDelta?: Amount },
   ): Promise<Date> {
     const deltaStr = input.plannedDelta !== undefined ? formatAmount(input.plannedDelta) : null;
-    const rows = z
-      .object({ post_attempted_at: z.date() })
-      .array()
-      .parse(
-        await tx`
+    const rows = inlineSchema1.parse(
+      await tx`
         UPDATE trade.position_margin_adjustments
         SET post_attempted_at = CASE
               WHEN post_attempted_at IS NULL THEN ${input.attemptAt}
@@ -908,7 +907,7 @@ export class PositionService {
           AND status = 'pending'
         RETURNING post_attempted_at
       `,
-      );
+    );
     return rows[0]?.post_attempted_at ?? input.attemptAt;
   }
 
