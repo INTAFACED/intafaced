@@ -476,20 +476,20 @@ test('compositional closure reuse: disjoint PRs reuse, colliding PRs run exact i
   assert.deepEqual(dry(warm.split(' ').slice(3)), [...dry(['--filter=!./apps/*']), '@intafaced/customer'].sort());
   assert.deepEqual(dry(['--filter=!./apps/*', '--filter=@intafaced/customer']), []);
 
-  const changes = parse(readFileSync(join(ROOT, '.github/workflows/ci.yml'), 'utf8')).jobs.changes;
-  const stepOf = (name) => changes.steps.find((s) => s.name === name).run;
+  const ciJobs = parse(readFileSync(join(ROOT, '.github/workflows/ci.yml'), 'utf8')).jobs;
+  const stepOf = (name, job) => ciJobs[job].steps.find((s) => s.name === name).run;
   const realNode = process.execPath;
-  const runStep = (name, env, dir) => {
+  const runStep = (name, env, dir, job = 'changes') => {
     const out = join(dir, `out-${name.length}`);
     writeFileSync(out, '');
     let status = 0;
     let stdout = '';
     try {
-      stdout = execFileSync('bash', ['-e', '-c', stepOf(name)], {
+      stdout = execFileSync('bash', ['-e', '-c', stepOf(name, job)], {
         cwd: ROOT,
         encoding: 'utf8',
         env: { ...process.env, PATH: `${dir}:${process.env.PATH}`, RUNNER_TEMP: dir, GITHUB_OUTPUT: out, REAL_NODE: realNode, ...env },
-        stdio: ['ignore', name === 'Start the closure decision' ? 'ignore' : 'pipe', 'ignore'],
+        stdio: ['ignore', name.startsWith('Start the') ? 'ignore' : 'pipe', 'ignore'],
         timeout: 60_000,
       });
     } catch (e) {
@@ -505,7 +505,7 @@ test('compositional closure reuse: disjoint PRs reuse, colliding PRs run exact i
       [
         '#!/bin/bash',
         'case "$*" in',
-        '  *closure-reuse.mjs*) echo decided; echo tests_mode=targeted >> "$GITHUB_OUTPUT"; exit "${DECIDE:-0}" ;;',
+        '  *closure-reuse.mjs*) echo "decided $*"; echo tests_mode=targeted >> "$GITHUB_OUTPUT"; exit "${DECIDE:-0}" ;;',
         '  *tooling-tests.mjs*) echo "tooling $*"; exit "${TOOLING_EXIT:-0}" ;;',
         '  *run-targeted-tests.mjs*) echo "vitest $REQUIRE_POSTGRES"; exit "${VITEST_EXIT:-0}" ;;',
         '  *) exec "$REAL_NODE" "$@" ;;',
@@ -515,13 +515,18 @@ test('compositional closure reuse: disjoint PRs reuse, colliding PRs run exact i
     chmodSync(join(dir, 'node'), 0o755);
     return dir;
   };
-  for (const decide of ['0', '3']) {
-    const dir = stubDir();
-    runStep('Start the closure decision', { DECIDE: decide }, dir);
-    const waited = runStep('Compositional exact-input closure & base', {}, dir);
-    assert.equal(waited.status, Number(decide), 'the waiting step ends with the decision exit code');
-    assert.match(waited.stdout, /decided/, 'the waiting step prints the decision log');
-    assert.deepEqual(waited.out, ['tests_mode=targeted'], 'the waiting step hands on the decision outputs');
+  for (const [job, start, wait, mode] of [
+    ['changes', 'Start the closure decision', 'Compositional exact-input closure & base', /closure-reuse\.mjs$/m],
+    ['gates', 'Start the gates reuse decision', "A pull request's Doctrine gates passed this exact tree", /closure-reuse\.mjs gates$/m],
+  ]) {
+    for (const decide of ['0', '3']) {
+      const dir = stubDir();
+      runStep(start, { DECIDE: decide }, dir, job);
+      const waited = runStep(wait, {}, dir, job);
+      assert.equal(waited.status, Number(decide), `${job}: the waiting step ends with the decision exit code`);
+      assert.match(waited.stdout, mode, `${job}: the waiting step prints the decision log`);
+      assert.deepEqual(waited.out, ['tests_mode=targeted'], `${job}: the waiting step hands on the decision outputs`);
+    }
   }
   const inline = (env) =>
     runStep('Targeted tests', { TOOLING: 'true', VITEST: 'true', TOOLING_FILES: '["tooling/a.test.mjs"]', ...env }, stubDir());
