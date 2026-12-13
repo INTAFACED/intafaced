@@ -97,9 +97,9 @@
   --app-tabbar-inset: 12px; /* the tab bar's distance from the screen's sides and foot */
   --app-sheet-w: 480px; /* Move money on a laptop */
   --app-sheet-tallest: 960px; /* a sheet with a keypad on a screen taller than a phone */
-  --app-r-panel: 16px; /* a sculpted obsidian panel */
+  --app-r-panel: 12px; /* a crisp obsidian panel */
   --app-r-sheet: 20px; /* a sheet's top corners */
-  --app-r-tile: 10px; /* a tile */
+  --app-r-tile: 8px; /* a tile */
   --app-r-bento: 14px; /* a sculptural bento metric tile */
   --app-r-chip: 6px; /* a chip */
   --app-r-app-key: var(--app-r-action); /* a key */
