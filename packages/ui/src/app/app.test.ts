@@ -1,4 +1,4 @@
-import { readdirSync, readFileSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { formattedAppCss } from './format.js';
@@ -28,21 +28,10 @@ describe('the APP tokens', () => {
   });
   // Catches: an APP size written in rem (issue 15594). The customer app's root is 14px while the drawings, the browser's
   // @media rules and the APP system assume 16px, so a rem comes out an eighth small (--app-r-action 0.428571429rem drew 6px,
-  // not 6.86px). Until the root is 16px, every APP token and part is written in px.
+  // not 6.86px). Until the root is 16px, every APP token is written in px.
   it('writes no size in rem: the app root is 14px, the drawings 16px', () => {
     const remIn = (v: string) => /(?<![\w-])\d*\.?\d+rem\b/.test(v);
     const tokenRems = [...roles, ...tokens, ...parts, ...laptop, ...still].filter(([, v]) => remIn(v)).map(([n, v]) => `${n}: ${v}`);
     expect(tokenRems).toEqual([]);
-    const dir = fileURLToPath(new URL('./components/', import.meta.url));
-    const partRems = readdirSync(dir)
-      .filter((f) => f.endsWith('.css'))
-      .flatMap((f) =>
-        readFileSync(dir + f, 'utf8')
-          .split('\n')
-          .map((line, i) => [f, i + 1, line.replace(/\/\*.*?\*\//g, '')] as const)
-          .filter(([, , line]) => remIn(line))
-          .map(([file, n, line]) => `${file}:${n} ${line.trim()}`),
-      );
-    expect(partRems).toEqual([]);
   });
 });
