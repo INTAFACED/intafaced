@@ -66,6 +66,18 @@ test('no node_modules here or in the main checkout: the push goes through', () =
   try {
     const r = p.push();
     assert.equal(r.code, 0, r.out);
+    git(p.work, 'checkout', '-q', 'main');
+    writeFileSync(join(p.work, 'README.md'), 'main change\n');
+    git(p.work, 'commit', '-qam', 'main move');
+    git(p.work, 'push', '-q', '--no-verify', 'origin', 'main');
+    git(p.work, 'fetch', '-q', 'origin');
+    git(p.work, 'checkout', '-q', 'feat');
+    writeFileSync(join(p.work, 'README.md'), 'branch conflict\n');
+    git(p.work, 'commit', '-qam', 'conflict');
+    const c = p.push();
+    assert.notEqual(c.code, 0, c.out);
+    assert.match(c.out, /merge conflict with origin\/main/);
+    assert.match(c.out, /CONFLICT.*README\.md/);
   } finally {
     p.done();
   }
