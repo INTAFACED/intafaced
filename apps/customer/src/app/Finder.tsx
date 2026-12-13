@@ -6,11 +6,13 @@ import { DateOrInput } from '@intafaced/ui/lit';
 import { ChipGroup, Coin, Door, Icon, IconKey, Key, Lines, PanelLink, Sparkline, type IconName } from '@intafaced/ui/app';
 import {
   everyMarket,
+  marketCoin,
   marketName,
   num,
   useActivity,
   useMarketCatalogue,
   useSparklines,
+  useVenueDays,
   useVenueMarketStates,
   type ActivityItem,
   type Decimal,
@@ -246,7 +248,16 @@ function SearchData({ helpCap, ...props }: Omit<PanelProps, 'help' | 'payment' |
   const { session, mode, profiles } = useSession();
   const payment = usePaymentSearch(props.query, session && mode === 'Business' ? profiles.active : null);
   return session ? (
-    <SignedInData {...props} help={help} payment={payment} source={markets} perps={perps} tickers={catalogue.tickers} facts={facts} />
+    <SignedInData
+      {...props}
+      help={help}
+      payment={payment}
+      source={markets}
+      perps={perps}
+      tickers={catalogue.tickers}
+      facts={facts}
+      fromVenue={catalogue.source === 'venue'}
+    />
   ) : (
     <SearchPanel
       {...props}
@@ -257,6 +268,7 @@ function SearchData({ helpCap, ...props }: Omit<PanelProps, 'help' | 'payment' |
       perps={perps}
       tickers={catalogue.tickers}
       facts={facts}
+      fromVenue={catalogue.source === 'venue'}
     />
   );
 }
@@ -303,8 +315,10 @@ function SearchPanel({
   perps,
   tickers,
   facts,
+  fromVenue,
   counted,
 }: PanelProps & {
+  fromVenue: boolean;
   source: Loadable<MarketRow[]>;
   perps: ReadonlySet<string>;
   tickers: Loadable<Record<string, TickerRow>>;
@@ -323,7 +337,7 @@ function SearchPanel({
   const view = (market: MarketRow): MarketView => {
     const perp = perps.has(market.symbol);
     const ticker = last?.[market.symbol];
-    const coinName = assetName(market.base, names) ?? market.base;
+    const coinName = assetName(marketCoin(market.base), names) ?? marketCoin(market.base);
     return {
       symbol: market.symbol,
       name: marketName(market.symbol),
@@ -564,8 +578,16 @@ function SearchPanel({
   useCommittedRef(keysRef, onKeyDown);
 
   const sparkSymbols = visible.flatMap((row) => (row.market ? [row.market.symbol] : []));
-  const sparks = useSparklines(sparkSymbols);
-  const points = (symbol: string) => (sparks.status === 'ready' ? sparks.data[symbol] : undefined);
+  const sparks = useSparklines(fromVenue ? [] : sparkSymbols);
+  const days = useVenueDays(fromVenue ? sparkSymbols : []);
+  const points = (symbol: string) =>
+    fromVenue
+      ? days.status === 'ready'
+        ? days.data[symbol]?.closes
+        : undefined
+      : sparks.status === 'ready'
+        ? sparks.data[symbol]
+        : undefined;
 
   let index = -1;
   const results = (
@@ -730,7 +752,7 @@ function trendOf(change: Decimal | null): 'gain' | 'loss' | 'flat' {
   const v = dec(change);
   return v === null || v === 0n ? 'flat' : v > 0n ? 'gain' : 'loss';
 }
-const changeText = (change: Decimal | null) => (change === null ? '—' : num.percent(change));
+const changeText = (change: Decimal | null) => (change === null ? '—' : num.move(change));
 
 function MarketLine({ market, points }: { market: MarketView; points: readonly Decimal[] | undefined }) {
   const trend = trendOf(market.change);
@@ -826,7 +848,7 @@ function Preview({ row, points }: { row: Row | undefined; points: readonly Decim
 }
 
 function volumeText(value: Decimal, quote: string): string {
-  return `${num.total(value)} ${quote}`;
+  return num.volume(value, quote);
 }
 const fundingText = (rate: Decimal): string => num.rate(rate);
 

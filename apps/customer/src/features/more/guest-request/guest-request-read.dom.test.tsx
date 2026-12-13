@@ -8,10 +8,6 @@ import { describe, expect, it, vi } from 'vitest';
 let answers: Record<string, unknown>;
 const calls: Record<string, number> = {};
 
-vi.mock('../../../shared/preferences', async (original) => {
-  const real = await original<typeof import('../../../shared/preferences')>();
-  return { ...real, usePreferences: () => real.currentPreferences() };
-});
 vi.mock('../../session/session', () => {
   const answer = async (_service: string, procedure: string) => {
     calls[procedure] = (calls[procedure] ?? 0) + 1;

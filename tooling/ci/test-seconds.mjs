@@ -1,9 +1,8 @@
 #!/usr/bin/env node
-import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { countCall } from './api-count.mjs';
+import { runGh } from './api-budget.mjs';
 import { runJobsSync } from './run-jobs.mjs';
 import { readSeconds, splitOf } from './test-shards.mjs';
 
@@ -101,10 +100,7 @@ export function secondsByDir(jobs) {
   return out;
 }
 
-function gh(args) {
-  countCall();
-  return execFileSync('gh', args, { encoding: 'utf8', maxBuffer: 256 << 20 });
-}
+const gh = (args) => runGh(args);
 
 function packageNames() {
   const names = {};

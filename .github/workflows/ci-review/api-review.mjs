@@ -4,7 +4,11 @@ import { request } from 'node:https';
 import { basename, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
-const PRICE = { 'claude-opus-5-5': { input: 4, write5m: 5, read: 0.2, output: 20 } };
+const PRICE = {
+  'claude-opus-5-5': { input: 4, write5m: 5, read: 0.2, output: 20 },
+  'claude-sonnet-5-5': { input: 2, write5m: 2.5, read: 0.1, output: 10 },
+  'claude-haiku-5-5': { input: 0.1, write5m: 0.125, read: 0.01, output: 0.5 },
+};
 const MAX_LINES = 2000;
 const MAX_LINE = 2000;
 const MAX_OUT = 30000;

@@ -116,11 +116,39 @@ export type ProcedureRecord<I extends z.ZodType = z.ZodType, O extends z.ZodType
 };
 
 export const NO_INPUT = z.undefined();
+const EMPTY_REFUSALS: Refusals = Object.freeze({});
+const NO_INPUT_SAMPLES: readonly ProcedureSample[] = Object.freeze([{ verdict: 'accept' as const }]);
 
 export type ProcedureInput<R extends ProcedureRecord> = z.input<R['input']>;
 export type ProcedureOutput<R extends ProcedureRecord> = z.output<R['output']>;
 
-export function defineProcedure<const R extends ProcedureRecord>(record: R): R {
+type ProcedureSpecBase = (TrpcTransport | HttpTransport) & {
+  readonly name: string;
+  readonly service: ServingServiceName;
+  readonly module?: string;
+  readonly output: z.ZodType;
+  readonly access: Access;
+  readonly refusals?: Refusals;
+  readonly checks?: Readonly<Record<string, InputCheck>>;
+  readonly outputChecks?: Readonly<Record<string, InputCheck>>;
+  readonly accept?: Readonly<Record<string, ReplyCheck>>;
+};
+
+type ProcedureSpec =
+  | (ProcedureSpecBase & { readonly input?: undefined | typeof NO_INPUT; readonly samples?: readonly ProcedureSample[] })
+  | (ProcedureSpecBase & { readonly input: z.ZodType; readonly samples: readonly ProcedureSample[] });
+
+type DefinedProcedure<R extends ProcedureSpec> = Omit<R, 'input' | 'refusals' | 'samples'> & {
+  readonly input: R['input'] extends z.ZodType ? R['input'] : typeof NO_INPUT;
+  readonly refusals: R['refusals'] extends Refusals ? R['refusals'] : Refusals;
+  readonly samples: readonly ProcedureSample[];
+};
+
+export function defineProcedure<const R extends ProcedureSpec>(record: R): DefinedProcedure<R>;
+export function defineProcedure(record: ProcedureSpec): ProcedureRecord {
+  const input = record.input ?? NO_INPUT;
+  const refusals = record.refusals ?? EMPTY_REFUSALS;
+  const samples = record.samples ?? (input === NO_INPUT ? NO_INPUT_SAMPLES : []);
   if (record.transport === 'http') {
     const inTemplate = [...record.path.matchAll(/:(?<name>[A-Za-z]\w*)/g)].map((m) => m.groups?.name ?? '').sort();
     const declared = Object.keys(record.params?.shape ?? {}).sort();
@@ -128,20 +156,20 @@ export function defineProcedure<const R extends ProcedureRecord>(record: R): R {
       throw new Error(`${record.name}: route ${record.path} has parameters [${inTemplate}] but the record declares [${declared}]`);
     }
   }
-  const verdicts = new Set(record.samples.map((s) => s.verdict));
-  if (!verdicts.has('accept') || (record.input !== NO_INPUT && !verdicts.has('refuse'))) {
-    throw new Error(`${record.name}: samples need at least one accepted input${record.input === NO_INPUT ? '' : ' and one refused input'}`);
+  const verdicts = new Set(samples.map((s) => s.verdict));
+  if (!verdicts.has('accept') || (input !== NO_INPUT && !verdicts.has('refuse'))) {
+    throw new Error(`${record.name}: samples need at least one accepted input${input === NO_INPUT ? '' : ' and one refused input'}`);
   }
   for (const name of Object.keys(record.checks ?? {})) {
-    if (!record.samples.some((s) => s.verdict === 'refuse' && s.by === name))
+    if (!samples.some((s) => s.verdict === 'refuse' && s.by === name))
       throw new Error(`${record.name}: no sample is refused by input check ${name}`);
   }
-  for (const s of record.samples) {
+  for (const s of samples) {
     if (s.by !== undefined && (s.verdict !== 'refuse' || record.checks?.[s.by] === undefined)) {
       throw new Error(`${record.name}: a sample names ${s.by}, which is not a refusing input check of this record`);
     }
   }
-  return Object.freeze(record);
+  return Object.freeze({ ...record, input, refusals, samples });
 }
 
 export function routePath(record: HttpTransport, params: Readonly<Record<string, string>>): string {

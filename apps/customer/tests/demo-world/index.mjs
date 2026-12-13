@@ -1,8 +1,10 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { fixtureAnswer } from '../../../../tooling/ci/look-gate/fixture-answer.mjs';
 import { headlinesAnswer } from './headlines.mjs';
+import { homeWorld } from './home.mjs';
 import { optionsAnswer } from './options.mjs';
-import { seededAccount, seededTrpc } from './seed.mjs';
+import { postQuantumAnswer } from './post-quantum.mjs';
+import { DEMO_GAS_ETH, seededAccount, seededTrpc } from './seed.mjs';
 
 function load() {
   const dir = new URL('../../../../tooling/shots/recording/', import.meta.url);
@@ -49,6 +51,17 @@ export function recordedAnswer(href, method, { signedIn }) {
 
 const VENUE_ID = RECORDING.calls.signedIn['GET /api/v1/venue/status']?.json?.venue?.id ?? 'test-venue';
 const SEEDED = seededAccount(RECORDING.calls.signedIn, { now: DEMO_NOW, venueId: VENUE_ID });
+const SIGNED_IN_CALLS = { ...RECORDING.calls.signedOut, ...RECORDING.calls.signedIn };
+const ETH_USD = Number(
+  SIGNED_IN_CALLS['GET /api/v1/venue/candles?interval=1h&limit=240&symbol=ETH-PERP']?.json?.value?.at(-1)?.closePrice ?? '1650',
+);
+const homeAnswer = homeWorld(SIGNED_IN_CALLS, { now: DEMO_NOW, eth: ETH_USD, total: demoTotal() });
+
+function demoTotal() {
+  const held = Object.fromEntries(SEEDED['/api/v1/venue/balances'].json.value.map((row) => [row.asset, Number(row.total)]));
+  const purr = Number(SIGNED_IN_CALLS['GET /api/v1/venue/tickers']?.json?.value?.['PURR-USDC']?.last ?? '0');
+  return held.USDC + held['USDC-PERP'] + held.PURR * purr + DEMO_GAS_ETH * ETH_USD;
+}
 
 export const SEEDED_READS = Object.keys(SEEDED);
 const SEEDED_TRPC = seededTrpc({ now: DEMO_NOW });
@@ -110,7 +123,9 @@ function preferencesAnswer(url, method, body, store) {
   return null;
 }
 
-export function demoAnswer(href, method, body, { signedIn, now = DEMO_NOW, preferences }) {
+const HOME_WORLD_ROOMS = new Set(['/home', '/money']);
+
+export function demoAnswer(href, method, body, { signedIn, now = DEMO_NOW, preferences, room }) {
   const url = new URL(href, 'http://x');
   if (signedIn && (url.pathname === PREFERENCES_GET || url.pathname === PREFERENCES_SET))
     return preferencesAnswer(url, method, body, preferences);
@@ -118,6 +133,10 @@ export function demoAnswer(href, method, body, { signedIn, now = DEMO_NOW, prefe
   if (options) return options;
   const headlines = headlinesAnswer(url, method, { now });
   if (headlines) return headlines;
+  const home = signedIn && HOME_WORLD_ROOMS.has(room) ? homeAnswer(url, method) : null;
+  if (home) return home;
+  const postQuantum = postQuantumAnswer(url, method, { signedIn, now });
+  if (postQuantum) return postQuantum;
   if (signedIn && method === 'GET' && Object.hasOwn(SEEDED, url.pathname)) {
     const seeded = SEEDED[url.pathname];
     return typeof seeded === 'function' ? seeded(url) : seeded;

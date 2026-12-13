@@ -288,6 +288,25 @@ fn serializable<T>(
     }
 }
 
+/// The newest are enough: the list they mark shows the newest lines first.
+const OUTSIDE_NOTES: i64 = 1_000;
+
+pub fn outside_notes(store: &Store, user_id: &str) -> Result<Vec<(String, String)>, FeedError> {
+    Ok(with_client(store.pool()?, |c| {
+        c.query(
+            "SELECT activity_id, text FROM bank.activity_notes \
+              WHERE user_id = $1::text::uuid AND text IS NOT NULL \
+                AND (activity_id LIKE 'wallet:%' OR activity_id LIKE 'venue:%') \
+              ORDER BY updated_at DESC, activity_id ASC LIMIT $2",
+            &[&user_id, &OUTSIDE_NOTES],
+        )?
+        .iter()
+        .map(|r| Ok((r.try_get(0)?, r.try_get(1)?)))
+        .collect::<Result<Vec<_>, postgres::Error>>()
+        .map_err(StoreError::from)
+    })?)
+}
+
 pub fn set_note(
     store: &Store,
     user_id: &str,

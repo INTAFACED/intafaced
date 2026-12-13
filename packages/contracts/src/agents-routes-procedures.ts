@@ -1,10 +1,10 @@
 import { z } from 'zod';
 import { assetIdSchema } from './asset-id.js';
-import { defineProcedure, NO_INPUT } from './procedure.js';
+import { defineProcedure } from './procedure.js';
 import { routeDeskSchema } from './agents-routes.js';
 import { changeSchema } from './agents-call-schemas.js';
 
-const base = { service: 'svc-agents', module: 'agents', transport: 'trpc' } as const;
+const base = { service: 'svc-agents', module: 'agents', transport: 'trpc', refusals: {} } as const;
 
 export const AGENTS_ROUTES_DESK = defineProcedure({
   ...base,
@@ -12,10 +12,7 @@ export const AGENTS_ROUTES_DESK = defineProcedure({
   kind: 'query',
   path: 'routes.desk',
   access: { caller: 'scope', scope: 'admin:read', module: 'agents', person: true, ownSession: 'agents.route_change_person_only' },
-  refusals: {},
-  input: NO_INPUT,
   output: routeDeskSchema,
-  samples: [{ verdict: 'accept' }],
 });
 
 export const AGENTS_ROUTES_PROPOSE = defineProcedure({
@@ -24,7 +21,6 @@ export const AGENTS_ROUTES_PROPOSE = defineProcedure({
   kind: 'mutation',
   path: 'routes.propose',
   access: { caller: 'scope', scope: 'admin:write', module: 'agents', person: true, ownSession: 'agents.route_change_person_only' },
-  refusals: {},
   input: z.object({
     task: z.string().min(1).max(120),
     maxOutputTokens: z.number().int(),
@@ -48,7 +44,6 @@ export const AGENTS_ROUTES_WITHDRAW = defineProcedure({
   kind: 'mutation',
   path: 'routes.withdraw',
   access: { caller: 'scope', scope: 'admin:write', module: 'agents', person: true, ownSession: 'agents.route_change_person_only' },
-  refusals: {},
   input: z.object({ changeId: z.string().uuid() }),
   output: changeSchema,
   samples: [
@@ -63,7 +58,6 @@ export const AGENTS_ROUTES_CONFIRM = defineProcedure({
   kind: 'mutation',
   path: 'routes.confirm',
   access: { caller: 'scope', scope: 'admin:write', module: 'agents', person: true, ownSession: 'agents.route_change_person_only' },
-  refusals: {},
   input: z.object({ changeId: z.string().uuid() }),
   output: changeSchema,
   samples: [
@@ -78,8 +72,6 @@ export const AGENTS_ROUTES_LIST = defineProcedure({
   kind: 'query',
   path: 'routes.list',
   access: { caller: 'scope', scope: 'agents:read', module: 'agents' },
-  refusals: {},
-  input: NO_INPUT,
   output: z.array(
     z.object({
       task: z.string(),
@@ -92,5 +84,4 @@ export const AGENTS_ROUTES_LIST = defineProcedure({
       metered: z.boolean(),
     }),
   ),
-  samples: [{ verdict: 'accept' }],
 });

@@ -1,5 +1,7 @@
 import { useRef, useState, type MouseEvent, type ReactNode, type RefObject } from 'react';
 import { Bell } from 'lucide-react';
+import '@intafaced/ui/app/parts-shared.css';
+import '@intafaced/ui/app/parts-account.css';
 import './notifications.css';
 import { useWhenSet } from '../../../shared/outside';
 import { Fail, Icon, Key, Note, Skel } from '@intafaced/ui/app';
@@ -33,11 +35,7 @@ export function BellPopover({ path, icon = <Bell size={18} aria-hidden="true" />
         aria-label={unread ? copy.t('Notifications, {count} unread', { count: shown ?? 0 }) : copy.t('Notifications')}
       >
         {icon}
-        {unread ? (
-          <span data-testid="tb-badge" className="tb-badge">
-            {shown}
-          </span>
-        ) : null}
+        {unread ? <span data-testid="tb-badge" className="tb-badge" aria-hidden="true" /> : null}
       </PopoverTrigger>
       <PopoverContent
         side="bottom"
@@ -48,17 +46,26 @@ export function BellPopover({ path, icon = <Bell size={18} aria-hidden="true" />
         className="nf-pop w-[400px] max-w-[calc(100vw-16px)] p-0"
         initialFocus={inner}
       >
-        <BellContent unread={unread ?? 0} onClose={() => setOpen(false)} innerRef={inner} />
+        <BellContent unread={unread ?? 0} shown={shown} onClose={() => setOpen(false)} innerRef={inner} />
       </PopoverContent>
     </Popover>
   );
 }
 
-function BellContent({ unread, onClose, innerRef }: { unread: number; onClose: () => void; innerRef: RefObject<HTMLDivElement | null> }) {
+function BellContent({
+  unread,
+  shown,
+  onClose,
+  innerRef,
+}: {
+  unread: number;
+  shown: string | number | null;
+  onClose: () => void;
+  innerRef: RefObject<HTMLDivElement | null>;
+}) {
   const copy = notifyCopy.useCopy();
   const { inbox, state, markets } = useInboxView({ limit: POPOVER_ITEMS, unreadOnly: false });
   const anyUnread = state.status === 'ready' ? state.items.some((item) => !item.readAt) : unread > 0;
-  const fresh = state.status === 'ready' ? state.items.filter((item) => !item.readAt).length : 0;
   const now = Date.now();
   const follow = (event: MouseEvent<HTMLElement>) => {
     const link = (event.target as HTMLElement).closest<HTMLAnchorElement>('a[href]');
@@ -76,7 +83,11 @@ function BellContent({ unread, onClose, innerRef }: { unread: number; onClose: (
           <PopoverTitle data-testid="nf-pop__title" className="app-head">
             {copy.t('Notifications')}
           </PopoverTitle>
-          {fresh ? <span className="app-panel__count">{copy.t('{count} new', { count: fresh })}</span> : null}
+          {unread && shown ? (
+            <span data-testid="nf-pop__count" className="app-panel__count">
+              {copy.t('{count} new', { count: shown })}
+            </span>
+          ) : null}
         </span>
         <Key
           variant="quiet"

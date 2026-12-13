@@ -28,15 +28,15 @@ export function createIdentityKycGatesClient(options: IdentityReadOptions): KycG
         headers: sign('', { method: sent.method, url: new URL(sent.url), contentType: '' }),
         signal: AbortSignal.timeout(timeoutMs),
       });
-    } catch {
-      throw new Error('identity unreachable: KYC gates not read');
+    } catch (cause) {
+      throw new Error('identity unreachable: KYC gates not read', { cause });
     }
     if (!response.ok) throw new Error(`identity refused the KYC gates read (${response.status})`);
     let body: unknown;
     try {
       body = await response.json();
-    } catch {
-      throw new Error('identity answered with a body that is not JSON: KYC gates not read');
+    } catch (cause) {
+      throw new Error('identity answered with a body that is not JSON: KYC gates not read', { cause });
     }
     const parsed = trpcRecordReply(IDENTITY_KYC_GATES_READ, body);
     if (!parsed) throw new Error('identity answered off the published KYC gates contract: KYC gates not read');

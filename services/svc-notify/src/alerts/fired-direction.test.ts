@@ -5,12 +5,13 @@ import { AlertService } from './service.js';
 import { MemoryAlertStore } from './store.js';
 import { TEST_ALERT_LIMITS } from './test-limits.js';
 import type { MarkSource } from './types.js';
+const TEST_NOW_MS = Date.parse('2026-12-13T00:00:00.000Z');
 
 const NOW = new Date('2026-12-04T02:03:45Z');
 
 function rig(start: string) {
   let price = start;
-  const marks: MarkSource = { kind: 'live', quote: async (_m, at) => ({ kind: 'ok', price, at: at ?? new Date() }) };
+  const marks: MarkSource = { kind: 'live', quote: async (_m, at) => ({ kind: 'ok', price, at: at ?? new Date(TEST_NOW_MS) }) };
   const notifyStore = new MemoryNotifyStore();
   const alerts = new AlertService(
     new MemoryAlertStore(),

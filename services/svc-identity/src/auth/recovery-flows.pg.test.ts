@@ -182,7 +182,12 @@ if (!available) {
     });
 
     it('names the request cap and its window for every visitor, and nothing while a number is unset', async () => {
-      await expect(anon().auth.passwordResetLimits()).resolves.toEqual({ requestMax: 2, windowSeconds: 3600 });
+      await expect(anon().auth.passwordResetLimits()).resolves.toEqual({
+        requestMax: 2,
+        windowSeconds: 3600,
+        codeSeconds: expect.any(Number),
+        secondStepWaitSeconds: null,
+      });
       auth.usePasswordResetPolicy({ ...POLICY, requestMax: undefined });
       await expect(anon().auth.passwordResetLimits()).resolves.toBeNull();
       auth.usePasswordResetPolicy(POLICY);
@@ -195,7 +200,10 @@ if (!available) {
       expect((await refusal(anon().auth.completePasswordReset({ code: 'not-a-real-code', newPassword: NEW }))).code).toBe(
         'auth.reset_proof_invalid',
       );
-      await expect(anon().auth.completePasswordReset({ code, newPassword: NEW })).resolves.toEqual({ ok: true });
+      await anon().auth.login({ identifier: user.email, password: OLD });
+      const done = await anon().auth.completePasswordReset({ code, newPassword: NEW });
+      expect(done).toMatchObject({ ok: true, noticeTo: null, changedAt: new Date(nowMs).toISOString() });
+      expect(done.sessionsEnded, 'every sign-in ended, counted').toBeGreaterThanOrEqual(1);
       await expect(anon().auth.login({ identifier: user.email, password: NEW })).resolves.toMatchObject({ userId: user.userId });
       expect((await refusal(anon().auth.login({ identifier: user.email, password: OLD }))).code).toBe('auth.invalid_credentials');
       expect((await refusal(anon().auth.completePasswordReset({ code, newPassword: NEWER }))).code).toBe('auth.reset_proof_invalid');

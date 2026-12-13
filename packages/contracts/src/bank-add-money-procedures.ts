@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { defineProcedure } from './procedure.js';
 import { request, assetId, amount, country, ONRAMP_METHODS, rail, quote } from './bank-call-schemas.js';
 
-const base = { service: 'svc-bank', module: 'bank', transport: 'trpc' } as const;
+const base = { service: 'svc-bank', module: 'bank', transport: 'trpc', refusals: {} } as const;
 
 export const BANK_ADD_MONEY_REQUEST = defineProcedure({
   ...base,
@@ -10,7 +10,6 @@ export const BANK_ADD_MONEY_REQUEST = defineProcedure({
   kind: 'query',
   path: 'addMoney.request',
   access: { caller: 'scope', scope: 'bank:read', module: 'bank' },
-  refusals: {},
   input: z.object({ requestId: z.string().guid() }).strict(),
   output: request,
   samples: [
@@ -25,7 +24,6 @@ export const BANK_ADD_MONEY_REQUESTS = defineProcedure({
   kind: 'query',
   path: 'addMoney.requests',
   access: { caller: 'scope', scope: 'bank:read', module: 'bank' },
-  refusals: {},
   input: z.object({ limit: z.number().int().min(1).max(50) }).strict(),
   output: z.array(request),
   samples: [
@@ -40,7 +38,6 @@ export const BANK_ADD_MONEY_METHODS = defineProcedure({
   kind: 'query',
   path: 'addMoney.methods',
   access: { caller: 'scope', scope: 'bank:read', module: 'bank' },
-  refusals: {},
   input: z.object({ assetId, amount, country }).strict(),
   checks: { amount_holds: { at: 'input.amount', says: 'The amount must be above zero' } },
   output: z.object({

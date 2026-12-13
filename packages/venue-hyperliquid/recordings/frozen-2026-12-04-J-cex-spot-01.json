@@ -106243,22 +106243,6 @@
     {
       "path": "/info",
       "request": {
-        "type": "extraAgents",
-        "user": "<trader>"
-      },
-      "status": 200,
-      "answer": [
-        {
-          "name": "trading-session",
-          "address": "0xa9c5575f4a1cc7ae4d95e8357736cc3e354e19f4",
-          "validUntil": 1796367033260
-        }
-      ],
-      "source": "testnet"
-    },
-    {
-      "path": "/info",
-      "request": {
         "type": "clearinghouseState",
         "user": "<trader>"
       },
@@ -106281,174 +106265,6 @@
         "assetPositions": [],
         "time": 1796338234869
       },
-      "source": "testnet"
-    },
-    {
-      "path": "/info",
-      "request": {
-        "type": "spotClearinghouseState",
-        "user": "<trader>"
-      },
-      "status": 200,
-      "answer": {
-        "balances": [
-          {
-            "coin": "USDC",
-            "token": 0,
-            "total": "50.0",
-            "hold": "0.0",
-            "entryNtl": "0.0"
-          }
-        ]
-      },
-      "source": "testnet"
-    },
-    {
-      "path": "/info",
-      "request": {
-        "type": "frontendOpenOrders",
-        "user": "<trader>"
-      },
-      "status": 200,
-      "answer": [],
-      "source": "testnet"
-    },
-    {
-      "path": "/info",
-      "request": {
-        "type": "frontendOpenOrders",
-        "user": "<trader>",
-        "dex": "xyz"
-      },
-      "status": 200,
-      "answer": [],
-      "source": "testnet"
-    },
-    {
-      "path": "/info",
-      "request": {
-        "type": "userFillsByTime",
-        "user": "<trader>",
-        "startTime": 1795730400000,
-        "aggregateByTime": false
-      },
-      "status": 200,
-      "answer": [
-        {
-          "coin": "ETH",
-          "px": "1654.8",
-          "sz": "0.0073",
-          "side": "B",
-          "time": 1796266904780,
-          "startPosition": "0.0",
-          "dir": "Open Long",
-          "closedPnl": "0.0",
-          "hash": "0x14cb9cf899d797701645042f8d693f010200b4de34dab642b894484b58db715a",
-          "oid": 66379658206,
-          "crossed": true,
-          "fee": "0.00604",
-          "builderFee": "0.000604",
-          "tid": 686629136126620,
-          "cloid": "0x50af128f97e3dbd431baf4d5bb59b954",
-          "feeToken": "USDC",
-          "twapId": null
-        },
-        {
-          "coin": "ETH",
-          "px": "1654.7",
-          "sz": "0.0073",
-          "side": "A",
-          "time": 1796266921682,
-          "startPosition": "0.0073",
-          "dir": "Close Long",
-          "closedPnl": "-0.00073",
-          "hash": "0x80108a8a48588715818a042f8d6a47010200a26fe35ba5e723d935dd075c6100",
-          "oid": 66379670388,
-          "crossed": true,
-          "fee": "0.006038",
-          "builderFee": "0.000603",
-          "tid": 779686250650023,
-          "cloid": "0x26c35d3cbaa8371d28eb4fc7bd86efda",
-          "feeToken": "USDC",
-          "twapId": null
-        },
-        {
-          "coin": "ETH",
-          "px": "1605.2",
-          "sz": "0.0075",
-          "side": "B",
-          "time": 1796319958993,
-          "startPosition": "0.0",
-          "dir": "Open Long",
-          "closedPnl": "0.0",
-          "hash": "0x66ac41743ab7d3536825042f9a2f7f0000e75959d5baf2250a74ecc6f9bbad3e",
-          "oid": 66428156839,
-          "crossed": true,
-          "fee": "0.006018",
-          "builderFee": "0.000601",
-          "tid": 975996294822352,
-          "cloid": "0xf5e88d822bcadd87eb229d0ae20f6d8b",
-          "feeToken": "USDC",
-          "twapId": null
-        },
-        {
-          "coin": "ETH",
-          "px": "1602.8",
-          "sz": "0.0075",
-          "side": "A",
-          "time": 1796319978998,
-          "startPosition": "0.0075",
-          "dir": "Close Long",
-          "closedPnl": "-0.018",
-          "hash": "0x084a4c0a436591f409c4042f9a30ca010c0063efde68b0c6ac12f75d02696bde",
-          "oid": 66428176267,
-          "crossed": true,
-          "fee": "0.00601",
-          "builderFee": "0.000601",
-          "tid": 96834564012310,
-          "cloid": "0x8c363ecfb753ecce1d25c95ee724ae10",
-          "feeToken": "USDC",
-          "twapId": null
-        },
-        {
-          "coin": "ETH",
-          "px": "1616.4",
-          "sz": "0.0075",
-          "side": "B",
-          "time": 1796331168322,
-          "startPosition": "0.0",
-          "dir": "Open Long",
-          "closedPnl": "0.0",
-          "hash": "0xc5211d150f286096c69a042f9cff7701070034faaa2b7f6868e9c867ce2c3a81",
-          "oid": 66438667434,
-          "crossed": true,
-          "fee": "0.006061",
-          "builderFee": "0.000606",
-          "tid": 798841561690967,
-          "cloid": "0xc96c49942ae43463c427b4e1f383d5c4",
-          "feeToken": "USDC",
-          "twapId": null
-        },
-        {
-          "coin": "ETH",
-          "px": "1616.9",
-          "sz": "0.0075",
-          "side": "A",
-          "time": 1796331187667,
-          "startPosition": "0.0075",
-          "dir": "Close Long",
-          "closedPnl": "0.00375",
-          "hash": "0x4cc244f0af0a94ef4e3c042f9d009b0101005cd64a0db3c1f08af0436e0e6ed9",
-          "oid": 66438686336,
-          "crossed": true,
-          "fee": "0.006063",
-          "builderFee": "0.000606",
-          "tid": 925993508385114,
-          "cloid": "0xf2e98667fd4ccdf87adeff6345ce97bc",
-          "feeToken": "USDC",
-          "twapId": null
-        }
-      ],
       "source": "testnet"
     },
     {
@@ -106892,17 +106708,6 @@
     {
       "path": "/info",
       "request": {
-        "type": "frontendOpenOrders",
-        "user": "<trader>",
-        "dex": "xyz"
-      },
-      "status": 200,
-      "answer": [],
-      "source": "testnet"
-    },
-    {
-      "path": "/info",
-      "request": {
         "type": "clearinghouseState",
         "user": "<trader>"
       },
@@ -107042,133 +106847,6 @@
     {
       "path": "/info",
       "request": {
-        "type": "userFillsByTime",
-        "user": "<trader>",
-        "startTime": 1795730400000,
-        "aggregateByTime": false
-      },
-      "status": 200,
-      "answer": [
-        {
-          "coin": "ETH",
-          "px": "1654.8",
-          "sz": "0.0073",
-          "side": "B",
-          "time": 1796266904780,
-          "startPosition": "0.0",
-          "dir": "Open Long",
-          "closedPnl": "0.0",
-          "hash": "0x14cb9cf899d797701645042f8d693f010200b4de34dab642b894484b58db715a",
-          "oid": 66379658206,
-          "crossed": true,
-          "fee": "0.00604",
-          "builderFee": "0.000604",
-          "tid": 686629136126620,
-          "cloid": "0x50af128f97e3dbd431baf4d5bb59b954",
-          "feeToken": "USDC",
-          "twapId": null
-        },
-        {
-          "coin": "ETH",
-          "px": "1654.7",
-          "sz": "0.0073",
-          "side": "A",
-          "time": 1796266921682,
-          "startPosition": "0.0073",
-          "dir": "Close Long",
-          "closedPnl": "-0.00073",
-          "hash": "0x80108a8a48588715818a042f8d6a47010200a26fe35ba5e723d935dd075c6100",
-          "oid": 66379670388,
-          "crossed": true,
-          "fee": "0.006038",
-          "builderFee": "0.000603",
-          "tid": 779686250650023,
-          "cloid": "0x26c35d3cbaa8371d28eb4fc7bd86efda",
-          "feeToken": "USDC",
-          "twapId": null
-        },
-        {
-          "coin": "ETH",
-          "px": "1605.2",
-          "sz": "0.0075",
-          "side": "B",
-          "time": 1796319958993,
-          "startPosition": "0.0",
-          "dir": "Open Long",
-          "closedPnl": "0.0",
-          "hash": "0x66ac41743ab7d3536825042f9a2f7f0000e75959d5baf2250a74ecc6f9bbad3e",
-          "oid": 66428156839,
-          "crossed": true,
-          "fee": "0.006018",
-          "builderFee": "0.000601",
-          "tid": 975996294822352,
-          "cloid": "0xf5e88d822bcadd87eb229d0ae20f6d8b",
-          "feeToken": "USDC",
-          "twapId": null
-        },
-        {
-          "coin": "ETH",
-          "px": "1602.8",
-          "sz": "0.0075",
-          "side": "A",
-          "time": 1796319978998,
-          "startPosition": "0.0075",
-          "dir": "Close Long",
-          "closedPnl": "-0.018",
-          "hash": "0x084a4c0a436591f409c4042f9a30ca010c0063efde68b0c6ac12f75d02696bde",
-          "oid": 66428176267,
-          "crossed": true,
-          "fee": "0.00601",
-          "builderFee": "0.000601",
-          "tid": 96834564012310,
-          "cloid": "0x8c363ecfb753ecce1d25c95ee724ae10",
-          "feeToken": "USDC",
-          "twapId": null
-        },
-        {
-          "coin": "ETH",
-          "px": "1616.4",
-          "sz": "0.0075",
-          "side": "B",
-          "time": 1796331168322,
-          "startPosition": "0.0",
-          "dir": "Open Long",
-          "closedPnl": "0.0",
-          "hash": "0xc5211d150f286096c69a042f9cff7701070034faaa2b7f6868e9c867ce2c3a81",
-          "oid": 66438667434,
-          "crossed": true,
-          "fee": "0.006061",
-          "builderFee": "0.000606",
-          "tid": 798841561690967,
-          "cloid": "0xc96c49942ae43463c427b4e1f383d5c4",
-          "feeToken": "USDC",
-          "twapId": null
-        },
-        {
-          "coin": "ETH",
-          "px": "1616.9",
-          "sz": "0.0075",
-          "side": "A",
-          "time": 1796331187667,
-          "startPosition": "0.0075",
-          "dir": "Close Long",
-          "closedPnl": "0.00375",
-          "hash": "0x4cc244f0af0a94ef4e3c042f9d009b0101005cd64a0db3c1f08af0436e0e6ed9",
-          "oid": 66438686336,
-          "crossed": true,
-          "fee": "0.006063",
-          "builderFee": "0.000606",
-          "tid": 925993508385114,
-          "cloid": "0xf2e98667fd4ccdf87adeff6345ce97bc",
-          "feeToken": "USDC",
-          "twapId": null
-        }
-      ],
-      "source": "testnet"
-    },
-    {
-      "path": "/info",
-      "request": {
         "type": "clearinghouseState",
         "user": "<trader>"
       },
@@ -107191,27 +106869,6 @@
         "assetPositions": [],
         "time": 1796338238450
       },
-      "source": "testnet"
-    },
-    {
-      "path": "/info",
-      "request": {
-        "type": "frontendOpenOrders",
-        "user": "<trader>"
-      },
-      "status": 200,
-      "answer": [],
-      "source": "testnet"
-    },
-    {
-      "path": "/info",
-      "request": {
-        "type": "frontendOpenOrders",
-        "user": "<trader>",
-        "dex": "xyz"
-      },
-      "status": 200,
-      "answer": [],
       "source": "testnet"
     },
     {
@@ -107451,17 +107108,6 @@
           ]
         ]
       },
-      "source": "testnet"
-    },
-    {
-      "path": "/info",
-      "request": {
-        "type": "frontendOpenOrders",
-        "user": "<trader>",
-        "dex": "xyz"
-      },
-      "status": 200,
-      "answer": [],
       "source": "testnet"
     },
     {

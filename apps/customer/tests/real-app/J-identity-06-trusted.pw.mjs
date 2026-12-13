@@ -4,6 +4,7 @@ import path from 'node:path';
 import { test, expect } from './journey.mjs';
 import { ROOT, mailedCodes, nextMailedCode, signUpInBrowser } from './stack.mjs';
 import { addAuthenticator, nextCode } from './identity-factors.mjs';
+import { openSecurity } from './security-room.mjs';
 
 // J-identity-06 #5, in the running app (docs/roadmap/journeys.json): I review my trusted devices and remove one, and
 // the removed device asks for authorisation again at its next sign-in. Tests titled "J-identity-06 #<n>" prove a whole
@@ -49,6 +50,7 @@ test(`${J} #5 reviews trusted devices and removes one: the removed device asks f
     // The first browser confirms who it is with an authenticator, then reviews the list: both browsers, this one marked.
     let { secret, step } = await addAuthenticator(page, totp);
     await page.goto('/uc/safe');
+    await openSecurity(page, 'devices');
     const card = trustedCard(page);
     await expect(card.getByRole('heading', { name: 'Trusted devices' })).toBeVisible();
     const rows = card.getByRole('listitem').filter({ has: page.getByRole('button', { name: /^Remove / }) });
@@ -85,6 +87,7 @@ test(`${J} #5 reviews trusted devices and removes one: the removed device asks f
 
     // This browser stays trusted and signed in.
     await page.reload();
+    await openSecurity(page, 'devices');
     await expect(trustedCard(page).getByRole('heading', { name: 'Trusted devices' })).toBeVisible();
   } finally {
     await freshContext.close();

@@ -9,10 +9,6 @@ import type { OwnAgent } from '@intafaced/contracts/agents-own';
 let answers: Record<string, unknown>;
 const reads: Record<string, number> = {};
 
-vi.mock('../../shared/preferences', async (original) => {
-  const real = await original<typeof import('../../shared/preferences')>();
-  return { ...real, usePreferences: () => real.currentPreferences() };
-});
 vi.mock('../session/session', () => {
   const answer = async (_service: string, procedure: string) => {
     reads[procedure] = (reads[procedure] ?? 0) + 1;

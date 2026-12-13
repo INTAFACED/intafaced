@@ -68,7 +68,11 @@ test("the culprit's parent must pass on this runner before anyone is blamed", ()
 
 test('the inputs: test paths, shas and probed jobs; anything else is refused', () => {
   assert.ok(splitTestPath('services/svc-x/src/a.test.ts').join('|') === 'services/svc-x|src/a.test.ts', 'splits a test path');
-  assert.ok(parseTests('services/svc-x/src/a.test.ts\npackages/y/b.spec.tsx').length === 2, 'parses a list');
+  assert.ok(
+    parseTests('services/svc-x/src/a.test.ts\npackages/y/b.spec.tsx\napps/customer/src/app/render-record/render-1.compare.tsx').length ===
+      3,
+    'parses a list, render-record *.compare.tsx included (project-state#4834)',
+  );
   let threw = false;
   try {
     parseTests('services/svc-x/../../etc/passwd.test.ts');

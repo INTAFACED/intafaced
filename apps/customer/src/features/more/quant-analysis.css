@@ -32,13 +32,13 @@
   margin: 0;
 }
 .quant-history-body h3 {
-  font-size: 1.2143rem;
-  line-height: 1.5714rem;
+  font-size: 1.0625rem;
+  line-height: 1.375rem;
   font-weight: 600;
 }
 .quant-history-body h4 {
-  font-size: 0.9286rem;
-  line-height: 1.4286rem;
+  font-size: 0.8125rem;
+  line-height: 1.25rem;
   font-weight: 400;
   color: var(--lit-text-2);
 }
@@ -51,7 +51,7 @@
 }
 .quant-history-reference {
   font-size: var(--lit-type-label-size);
-  line-height: 1.4286rem;
+  line-height: 1.25rem;
   overflow-wrap: anywhere;
 }
 .quant-history-windows {
@@ -165,7 +165,7 @@
   cursor: pointer;
 }
 .quant-latest-failure {
-  border-inline-start: 0.1429rem solid var(--lit-text-1);
+  border-inline-start: 0.125rem solid var(--lit-text-1);
   padding-left: var(--if-space-3);
   display: flex;
   flex-direction: column;

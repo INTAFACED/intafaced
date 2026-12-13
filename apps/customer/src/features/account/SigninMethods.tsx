@@ -2,10 +2,8 @@ import { useRef, useState, type FormEvent } from 'react';
 import { signWithBrowserWallet, useSession } from '../session';
 import type { ApiResult } from '../../shared/api';
 import { useResource } from '../../shared/resource';
-import { Button, Field } from '@intafaced/ui/lit';
-import { ServiceOffNotice } from '@intafaced/ui/lit/templates';
 import { serviceOffCopy } from '../../shared/service-off';
-import { Failure, Loading } from './kit-parts';
+import { Button, Failure, Field, Loading, ServiceOffNotice } from './security-parts';
 import { stamp } from '../../shared/time';
 import { usePreferences } from '../../shared/preferences';
 import { shortAddress } from '../protocol';
@@ -18,7 +16,7 @@ import { IDENTITY_WALLET_LINK_CHALLENGE } from '@intafaced/contracts/identity-wa
 import { IDENTITY_LINK_PROVIDER_START } from '@intafaced/contracts/identity-link-provider-start-procedures';
 import { IDENTITY_UNLINK_SIGNIN_METHOD } from '@intafaced/contracts/identity-unlink-signin-method-procedures';
 import { leaveTo } from '../../app/location';
-import { useMounted } from '../../shared/outside';
+import { useMounted, useWhenSet } from '../../shared/outside';
 
 type Refusal = Extract<ApiResult<unknown>, { ok: false }>;
 type Change = {
@@ -30,12 +28,18 @@ type Change = {
 };
 type Off = { code: 'vendor.sms' | 'idp.social'; action: string };
 
-export function SigninMethods({ revision = 0, onChanged }: { revision?: number; onChanged?: () => void } = {}) {
+export type MethodStart = 'password' | 'stopPassword' | 'phone' | 'wallet' | 'social';
+
+export function SigninMethods({
+  revision = 0,
+  start = null,
+  onChanged,
+}: { revision?: number; start?: MethodStart | null; onChanged?: () => void } = {}) {
   const { t, languageFor } = copy.useCopy();
   const offWords = serviceOffCopy.useCopy().t;
   const { api, userId } = useSession();
   const { timeZone } = usePreferences();
-  const [editing, setEditing] = useState<'password' | 'phone' | null>(null);
+  const [editing, setEditing] = useState<'password' | 'phone' | null>(start === 'password' || start === 'phone' ? start : null);
   const [texted, setTexted] = useState<string | null>(null);
   const [waiting, setWaiting] = useState<Change | null>(null);
   const [busy, setBusy] = useState(false);
@@ -184,6 +188,12 @@ export function SigninMethods({ revision = 0, onChanged }: { revision?: number; 
     saved,
   });
 
+  useWhenSet(resource.status === 'ready' && resource.data ? start : null, (what) => {
+    if (what === 'wallet') void linkWallet();
+    if (what === 'social') void linkSocial();
+    if (what === 'stopPassword') void attempt(change('unlink', 'password'));
+  });
+
   if (resource.status === 'loading') return <Loading />;
   if (resource.status === 'failed') return <Failure result={resource.failure} retry={reload} />;
   const methods = resource.data;
@@ -197,15 +207,14 @@ export function SigninMethods({ revision = 0, onChanged }: { revision?: number; 
       aria-label={t('title')}
       lang={languageFor('title')}
     >
-      <h2>{t('title')}</h2>
       <p>{t('body')}</p>
       {note && (
-        <p className="lt-hint" role="status">
+        <p className="app-label app-t2" role="status">
           {note}
         </p>
       )}
       {problem && (
-        <p className="lt-hint" role="alert">
+        <p className="app-label app-t2" role="alert">
           {problem}
         </p>
       )}
@@ -239,7 +248,7 @@ export function SigninMethods({ revision = 0, onChanged }: { revision?: number; 
             disabled={busy}
             data-security-sensitive="true"
           />
-          <div className="lt-actions">
+          <div className="app-safe__acts">
             <Button tone="primary" type="submit" disabled={busy}>
               {busy ? t('working') : t('save')}
             </Button>
@@ -255,7 +264,8 @@ export function SigninMethods({ revision = 0, onChanged }: { revision?: number; 
       <ul data-testid="security__rows">
         <li data-testid="security__row" aria-label={t('password')}>
           <div>
-            <strong>{t('password')}</strong> <span className="lt-hint">{methods.password ? t('passwordOn') : t('passwordOff')}</span>
+            <strong>{t('password')}</strong>{' '}
+            <span className="app-label app-t2">{methods.password ? t('passwordOn') : t('passwordOff')}</span>
           </div>
           {methods.password ? (
             <Button tone="secondary" disabled={busy} onClick={() => void attempt(change('unlink', 'password'))}>
@@ -271,7 +281,7 @@ export function SigninMethods({ revision = 0, onChanged }: { revision?: number; 
               }}
             >
               <Field label={t('newPassword')} name="password" type="password" autoComplete="new-password" disabled={busy} />
-              <div className="lt-actions">
+              <div className="app-safe__acts">
                 <Button tone="primary" type="submit" disabled={busy}>
                   {t('setPassword')}
                 </Button>
@@ -289,7 +299,7 @@ export function SigninMethods({ revision = 0, onChanged }: { revision?: number; 
         <li data-testid="security__row" aria-label={t('emailCode')}>
           <div>
             <strong>{t('emailCode')}</strong>{' '}
-            <span className="lt-hint">
+            <span className="app-label app-t2">
               {methods.emailCode.on
                 ? t(methods.emailCode.proved ? 'emailCodeOn' : 'emailCodeOnUnproved', { address: methods.emailCode.address ?? '' })
                 : methods.emailCode.proved
@@ -310,21 +320,23 @@ export function SigninMethods({ revision = 0, onChanged }: { revision?: number; 
         <li data-testid="security__row" aria-label={t('passkeys')}>
           <div>
             <strong>{t('passkeys')}</strong>{' '}
-            <span className="lt-hint">{methods.passkeys > 0 ? t('passkeyCount', { count: methods.passkeys }) : t('noPasskeys')}</span>
+            <span className="app-label app-t2">
+              {methods.passkeys > 0 ? t('passkeyCount', { count: methods.passkeys }) : t('noPasskeys')}
+            </span>
           </div>
         </li>
         <li data-testid="security__row" aria-label={t('wallets')}>
           <div>
             <strong>{t('wallets')}</strong>
-            {methods.wallets.length === 0 && <span className="lt-hint"> {t('noWallets')}</span>}
+            {methods.wallets.length === 0 && <span className="app-label app-t2"> {t('noWallets')}</span>}
             {methods.wallets.length > 0 && (
               <ul>
                 {methods.wallets.map((wallet) => (
                   <li key={wallet.address}>
-                    <span lang="zxx" data-testid="security__ref" className="lt-ref" title={wallet.address}>
+                    <span lang="zxx" data-testid="security__ref" className="app-addr" title={wallet.address}>
                       {shortAddress(wallet.address)}
                     </span>{' '}
-                    <span className="lt-hint">{t('walletLinked', { time: stamp(wallet.linkedAt, timeZone) })}</span>{' '}
+                    <span className="app-label app-t2">{t('walletLinked', { time: stamp(wallet.linkedAt, timeZone) })}</span>{' '}
                     <Button
                       tone="secondary"
                       disabled={busy}
@@ -347,13 +359,13 @@ export function SigninMethods({ revision = 0, onChanged }: { revision?: number; 
             <strong>{t('phone')}</strong>{' '}
             {methods.phone ? (
               <>
-                <span lang="zxx" data-testid="security__ref" className="lt-ref">
+                <span lang="zxx" data-testid="security__ref" className="app-addr">
                   {methods.phone}
                 </span>{' '}
-                <span className="lt-hint">{t('phoneLinked')}</span>
+                <span className="app-label app-t2">{t('phoneLinked')}</span>
               </>
             ) : (
-              <span className="lt-hint">{t('noPhone')}</span>
+              <span className="app-label app-t2">{t('noPhone')}</span>
             )}
           </div>
           {methods.phone ? (
@@ -384,7 +396,7 @@ export function SigninMethods({ revision = 0, onChanged }: { revision?: number; 
                 disabled={busy}
                 data-security-sensitive="true"
               />
-              <div className="lt-actions">
+              <div className="app-safe__acts">
                 <Button tone="primary" type="submit" disabled={busy}>
                   {t('confirmPhone')}
                 </Button>
@@ -407,7 +419,7 @@ export function SigninMethods({ revision = 0, onChanged }: { revision?: number; 
               }}
             >
               <Field label={t('phoneField')} name="phone" type="tel" autoComplete="tel" disabled={busy} />
-              <div className="lt-actions">
+              <div className="app-safe__acts">
                 <Button tone="primary" type="submit" disabled={busy}>
                   {t('sendCode')}
                 </Button>
@@ -425,12 +437,12 @@ export function SigninMethods({ revision = 0, onChanged }: { revision?: number; 
         <li data-testid="security__row" aria-label={t('social')}>
           <div>
             <strong>{t('social')}</strong>
-            {methods.providers.length === 0 && <span className="lt-hint"> {t('noSocial')}</span>}
+            {methods.providers.length === 0 && <span className="app-label app-t2"> {t('noSocial')}</span>}
             {methods.providers.length > 0 && (
               <ul>
                 {methods.providers.map((provider) => (
                   <li key={provider}>
-                    <span lang="zxx" data-testid="security__ref" className="lt-ref">
+                    <span lang="zxx" data-testid="security__ref" className="app-addr">
                       {provider}
                     </span>{' '}
                     <Button
@@ -451,8 +463,8 @@ export function SigninMethods({ revision = 0, onChanged }: { revision?: number; 
           </Button>
         </li>
       </ul>
-      {last && <p className="lt-hint">{t('lastOne')}</p>}
-      <div className="lt-actions">
+      {last && <p className="app-label app-t2">{t('lastOne')}</p>}
+      <div className="app-safe__acts">
         <Button tone="secondary" onClick={reload}>
           {t('refresh')}
         </Button>

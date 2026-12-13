@@ -1556,6 +1556,39 @@ fn a_sub_account_with_no_live_access_is_refused_before_the_rules_and_svc_trade_a
     };
     assert_eq!(text(&data(&ask(USER)), "outcome"), "no_rule");
     assert_eq!(refused(&ask(OTHER)).1, "agents.own.not_found");
+
+    let pause = |who: &str, paused: bool| {
+        mutate(
+            &door,
+            "own.pause",
+            &obj(&[
+                ("id", Json::str(id.clone())),
+                ("paused", Json::Bool(paused)),
+            ]),
+            &person(who),
+        )
+    };
+    assert_eq!(refused(&pause(OTHER, true)).1, "agents.own.not_found");
+    let paused = data(&pause(USER, true));
+    assert_eq!(text(&paused, "status"), "paused");
+    assert_eq!(
+        data(&pause(USER, true)),
+        paused,
+        "the first pause's time stays"
+    );
+    let forbidden = |code: &str| ("FORBIDDEN".to_owned(), code.to_owned());
+    assert_eq!(refused(&ask(USER)), forbidden("agents.agent.paused"));
+    assert_eq!(
+        data(&pause(USER, false)).compact(),
+        r#"{"status":"active"}"#
+    );
+    assert_eq!(text(&data(&ask(USER)), "outcome"), "no_rule");
+    w.db.client()
+        .batch_execute(&format!(
+            "INSERT INTO agents.agent_switches (agent_ref, reason, set_by) VALUES ('own:{id}', 'TEST quarantine', 'founder-a')"
+        ))
+        .unwrap();
+    assert_eq!(refused(&ask(USER)), forbidden("agents.agent.quarantined"));
 }
 
 #[test]

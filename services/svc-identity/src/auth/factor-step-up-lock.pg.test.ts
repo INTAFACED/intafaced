@@ -416,6 +416,29 @@ if (!available) {
     expect(await stateOf(userId)).toEqual({ totp: true, credIds: [firstCredId] });
   });
 
+  // Catches: a new add-factor door that checks only the security lock, letting a factorless self-frozen session enrol a factor and lift its own freeze; the freeze lives in its own table, so no type or other test ties it to these doors.
+  it('refuses adding a passkey or authenticator app on a self-frozen account, even one begun before the freeze (#15476)', async () => {
+    const { userId } = await register();
+    const { id, enroll } = callersFor(await sessionCtx(userId, false));
+    const key = softAuthenticator();
+    const begun = await enroll.beginEnrollPasskey();
+    const webauthnOpts = await auth.startWebauthnRegistration(userId, FIRST_FACTOR);
+    const totpStarted = await id.totp.enrol();
+
+    await db.sql`INSERT INTO account_self_freezes (user_id, reason) VALUES (${userId}, 'compromise')`;
+    const frozenSelf = { code: 'FORBIDDEN', cause: { code: 'identity.account_frozen_self' } };
+
+    await expect(enroll.beginEnrollPasskey()).rejects.toMatchObject(frozenSelf);
+    await expect(enroll.enrollPasskey(key.registrationResponse(begun.challenge))).rejects.toMatchObject(frozenSelf);
+    await expect(id.webauthn.registerOptions()).rejects.toMatchObject(frozenSelf);
+    await expect(id.webauthn.registerVerify(softAuthenticator().registrationResponse(webauthnOpts.challenge))).rejects.toMatchObject(
+      frozenSelf,
+    );
+    await expect(id.totp.enrol()).rejects.toMatchObject(frozenSelf);
+    await expect(id.totp.confirm({ secret: totpStarted.secret, code: totp(totpStarted.secret) })).rejects.toMatchObject(frozenSelf);
+    expect(await stateOf(userId)).toEqual({ totp: false, credIds: [] });
+  });
+
   it('keeps first-factor enrolment allowed without step-up when unlocked, and refuses it while locked', async () => {
     const a = await register();
     const aCallers = callersFor(await sessionCtx(a.userId, false));

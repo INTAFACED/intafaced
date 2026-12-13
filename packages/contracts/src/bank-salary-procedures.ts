@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { defineProcedure } from './procedure.js';
 import { salaryCreditView, profileField, ACCOUNT_DETAIL_REQUEST_STATES, detailSet } from './bank-call-schemas.js';
 
-const base = { service: 'svc-bank', module: 'bank', transport: 'trpc' } as const;
+const base = { service: 'svc-bank', module: 'bank', transport: 'trpc', refusals: {} } as const;
 
 export const BANK_SALARY_CREDITS = defineProcedure({
   ...base,
@@ -10,7 +10,6 @@ export const BANK_SALARY_CREDITS = defineProcedure({
   kind: 'query',
   path: 'salary.credits',
   access: { caller: 'scope', scope: 'bank:read', module: 'bank' },
-  refusals: {},
   input: z.object({ limit: z.number().int().min(1).max(100) }).strict(),
   output: z.array(salaryCreditView),
   samples: [
@@ -25,7 +24,6 @@ export const BANK_SALARY_DETAILS = defineProcedure({
   kind: 'query',
   path: 'salary.details',
   access: { caller: 'scope', scope: 'bank:read', module: 'bank' },
-  refusals: {},
   input: z.object({ profile: profileField }).strict().optional(),
   checks: { profile_field_holds: { at: 'input.profile', says: 'Expected "personal" or "business:<account id>"' } },
   output: z.object({
@@ -54,7 +52,6 @@ export const BANK_SALARY_FORM = defineProcedure({
   kind: 'query',
   path: 'salary.form',
   access: { caller: 'scope', scope: 'bank:read', module: 'bank' },
-  refusals: {},
   input: z.object({ currency: z.string().trim().length(3), profile: profileField }).strict(),
   checks: { profile_field_holds: { at: 'input.profile', says: 'Expected "personal" or "business:<account id>"' } },
   output: z.object({

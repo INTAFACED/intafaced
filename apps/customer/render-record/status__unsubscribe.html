@@ -37,7 +37,8 @@
 <path d="M3.262 15.326A1 1 0 0 0 4 17h16a1 1 0 0 0 .74-1.673C19.41 13.956 18 12.499 18 8A6 6 0 0 0 6 8c0 4.499-1.411 5.956-2.738 7.326">
 </path>
 </svg>
-<span data-testid="tb-badge" class="tb-badge">3</span>
+<span data-testid="tb-badge" class="tb-badge" aria-hidden="true">
+</span>
 </button>
 <a class="app-key app-key--lime" href="/trade/futures">
 <svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
@@ -81,40 +82,60 @@
 </div>
 </div>
 </section>
-<div class="app-notice" role="alert">
-<span class="app-notice__lead">
-<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-<path d="M19.5 12a7.5 7.5 0 1 1-2.2-5.3M19.5 4.5v4h-4">
+<section class="app-balance" aria-label="Platform status" role="status" data-testid="status-overall" data-state="operational">
+<div class="app-bigstate">
+<span class="app-bigstate__ring">
+<svg class="app-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="m5.5 12.5 4 4 9-9">
 </path>
 </svg>
 </span>
-<div class="app-notice__main">
-<div class="app-notice__name">Couldn’t load component status. Nothing here should be read as “all working”.</div>
+<span class="app-title">All components report operational</span>
 </div>
-<button type="button" class="app-key app-key--grey">Try again</button>
+<div class="app-balance__change">
+<span class="app-balance__when">As of 2026-10-21 12:00 UTC</span>
 </div>
+</section>
+<section class="app-panel" aria-label="Status figures">
+<dl class="app-figs" data-count="3">
+<div>
+<dt>Open incidents</dt>
+<dd class="app-num">0</dd>
+</div>
+<div>
+<dt>Components</dt>
+<dd class="app-num">1</dd>
+</div>
+<div>
+<dt>Next maintenance</dt>
+<dd class="app-num">None published</dd>
+</div>
+</dl>
+</section>
 <div class="app-tools__col" data-span="8">
 <section class="app-panel" aria-labelledby="status-components">
 <div class="app-panel__head">
 <h2 class="app-head" id="status-components">Components</h2>
 </div>
 <div data-testid="status-components">
-<ul class="app-rows">
-<li>
-<div class="app-row app-row--plain">
-<span class="app-row__lead">
-<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-<path d="M12 3.2a8.8 8.8 0 1 1 0 17.6 8.8 8.8 0 0 1 0-17.6zM12 7.5v5.5M12 16v.5">
-</path>
-</svg>
-</span>
-<span class="app-row__main">
-<span class="app-row__name">Hidden until it reads again</span>
-<span class="app-row__sub">The notice above says why.</span>
-</span>
+<p class="app-pline" data-testid="status-asof">As of <time datetime="2026-10-21T12:00:00.000Z">2026-10-21 12:00 UTC</time>
+</p>
+<div>
+<ul class="app-rows" aria-label="Components">
+<li class="app-uptrow" data-testid="status-component-app" data-state="operational">
+<div class="app-uptrow__top">
+<strong class="app-uptrow__name">TEST App</strong>
+<span class="app-state app-state--done">
+<span class="app-state__dot" aria-hidden="true">
+</span>Operational</span>
 </div>
+<span class="app-uptrow__sub">Reading from TEST probe at 2026-10-21 11:59 UTC · Outside dependency: TEST probe</span>
 </li>
 </ul>
+</div>
+<div class="app-pfoot">
+<span data-testid="status-uptime-unset">Uptime window is not set, so no history is shown.</span>
+</div>
 </div>
 </section>
 <section class="app-panel" aria-labelledby="status-modes">
@@ -248,10 +269,11 @@
 </section>
 </div>
 <div class="app-tools__col" data-span="4">
-<section class="app-panel" aria-labelledby="status-maintenance">
+<section class="app-panel" id="subscribe" data-testid="status-subscribe" aria-labelledby="status-subscribe">
 <div class="app-panel__head">
-<h2 class="app-head" id="status-maintenance">Scheduled maintenance</h2>
+<h2 class="app-head" id="status-subscribe">Get status updates</h2>
 </div>
+<p class="app-pline">We email you when a published incident or maintenance notice concerns what you chose. You confirm by a link first; nothing else is sent before that.</p>
 <div class="app-fail" role="alert">
 <span class="app-fail__lead" aria-hidden="true">
 <svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
@@ -260,9 +282,17 @@
 </svg>
 </span>
 <span class="app-fail__main">
-<span class="app-fail__name">Couldn’t load the maintenance schedule.</span>
+<span class="app-fail__name">Couldn’t load subscription options.</span>
 </span>
 <button type="button" class="app-key app-key--grey">Try again</button>
+</div>
+</section>
+<section class="app-panel" aria-labelledby="status-maintenance">
+<div class="app-panel__head">
+<h2 class="app-head" id="status-maintenance">Scheduled maintenance</h2>
+</div>
+<div class="app-note">
+<span class="app-note__name">No maintenance window has been published. This lists only what an operator has published.</span>
 </div>
 <div class="app-pfoot">
 <a class="app-link" href="/notice">Open notices<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
@@ -270,6 +300,43 @@
 </path>
 </svg>
 </a>
+</div>
+</section>
+<section class="app-panel" data-testid="status-incidents" aria-labelledby="status-incidents">
+<div class="app-panel__head">
+<h2 class="app-head" id="status-incidents">Incidents</h2>
+</div>
+<div class="app-note">
+<span class="app-note__name">No incident has been published.</span>
+</div>
+</section>
+<section class="app-panel" data-testid="status-share" aria-labelledby="status-share">
+<div class="app-panel__head">
+<h2 class="app-head" id="status-share">Share this status</h2>
+</div>
+<p class="app-pline">Show this status on another page as an image with a link back here. The image is drawn by us, carries no script, and is cached no longer than a reading stays current.</p>
+<div class="app-fields">
+<div class="app-field">
+<label class="app-field__k" for="_r_3_">Show</label>
+<select id="_r_3_" class="app-field__in">
+<option value="">The whole platform</option>
+<option value="app">TEST App</option>
+</select>
+</div>
+<p class="app-pline">
+<img alt="Platform status" data-testid="status-share-image" src="http://localhost:3000/api/notify/status/badge.svg">
+</p>
+<div class="app-field">
+<label class="app-field__k" for="_r_4_">Image link</label>
+<input readonly="" data-testid="status-share-url" id="_r_4_" class="app-field__in" value="http://localhost:3000/api/notify/status/badge.svg">
+</div>
+<div class="app-field">
+<label class="app-field__k" for="_r_5_">HTML to paste</label>
+<textarea readonly="" rows="3" data-testid="status-share-snippet" id="_r_5_" class="app-field__in app-field__in--tall">&lt;a href="http://localhost:3000/status"&gt;&lt;img src="http://localhost:3000/api/notify/status/badge.svg" alt="Platform status"&gt;&lt;/a&gt;</textarea>
+</div>
+</div>
+<div class="app-panelkeys">
+<button type="button" class="app-key app-key--grey">Copy HTML</button>
 </div>
 </section>
 </div>

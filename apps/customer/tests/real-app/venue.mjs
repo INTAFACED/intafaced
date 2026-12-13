@@ -176,8 +176,33 @@ const JOURNEY_CALLER = { 'x-test-venue-caller': 'journey' };
  */
 const JOURNEY_LANE = { 'x-venue-lane': 'person' };
 
+/**
+ * Live only: the box's venue server refuses a read when its minute of Hyperliquid weight is spent (packages/venue-hyperliquid
+ * budget.ts) and says how long until it is not. The journey's own read is not the step under test, so it waits that long, as a
+ * person waits on the desk, and asks once more; at most `WEIGHT_RETRIES` times, never past one weight window each.
+ */
+const WEIGHT_SPENT = /venue weight is spent for (\d+) s more/;
+const WEIGHT_RETRIES = 3;
+function weightWaitMs(status, body) {
+  if (status !== 422 || body?.refusal?.code !== 'venue_down') return null;
+  const m = WEIGHT_SPENT.exec(String(body.refusal.detail ?? ''));
+  return m && Number(m[1]) <= 61 ? (Number(m[1]) + 1) * 1_000 : null;
+}
+
 /** One call to either TEST venue by its base URL. */
 export async function testVenueAt(base, path, body) {
+  for (let tries = 0; ; tries += 1) {
+    const out = await testVenueOnce(base, path, body);
+    const waitMs = weightWaitMs(out.status, out.body);
+    if (waitMs === null || tries >= WEIGHT_RETRIES) return out;
+    const refusedAt = Date.now();
+    await expect
+      .poll(() => Date.now(), { timeout: waitMs + 15_000, intervals: [1_000], message: "the box's venue weight refusal has passed" })
+      .toBeGreaterThan(refusedAt + waitMs);
+  }
+}
+
+async function testVenueOnce(base, path, body) {
   const res = await venueFetch(`${base}${path}`, {
     method: body === undefined ? 'GET' : 'POST',
     headers: {
@@ -261,9 +286,9 @@ export async function otherTraderRun(name, intent) {
 
 /** The plain-words sheet that comes before every wallet prompt, answered: the wallet is then asked. */
 export async function continueInWallet(page) {
-  const sheet = page.getByRole('dialog', { name: 'Check before you sign' });
+  const sheet = page.getByRole('dialog', { name: 'Check before you sign', exact: true });
   await expect(sheet).toBeVisible();
-  await sheet.getByRole('button', { name: 'Continue in wallet' }).click();
+  await sheet.getByRole('button', { name: 'Continue in wallet', exact: true }).click();
   await expect(sheet).toHaveCount(0);
 }
 
@@ -294,7 +319,7 @@ export async function openVenueDesk(page, who, path, privateKey) {
   await signIn(page, who);
   await page.goto(path);
   await expect(page.getByTestId('venue-header')).toBeVisible({ timeout: 30_000 });
-  await page.getByRole('button', { name: 'Connect TEST Wallet' }).click();
+  await page.getByRole('button', { name: 'Connect TEST Wallet', exact: true }).click();
   await expect(page.getByTestId('venue-wallet-address')).toHaveText(wallet.address);
   return wallet;
 }
@@ -353,7 +378,9 @@ export async function venueMinutePassed(sinceMs) {
 /**
  * The trading session a session-key venue needs before any order, from the desk's own panel, signed once by the wallet;
  * nothing when this tab's session is already live. The line is waited for first, so a session not yet read is never
- * taken for one that needs a start.
+ * taken for one that needs a start. When the account's wallet connection has run out since it was made (the local
+ * stack's is a TEST 60 s, and a live desk can take longer than that to load), the start first asks the wallet to connect
+ * again, then for the session's approval: both sheets are answered, and nothing more.
  */
 export async function startVenueSession(page) {
   const session = page.getByTestId('venue-session');
@@ -362,7 +389,13 @@ export async function startVenueSession(page) {
   if ((await line.getAttribute('data-session')) === 'live') return;
   await session.getByTestId('venue-session-start').click();
   await continueInWallet(page);
-  await session.locator('[data-testid="venue-session-line"][data-session="live"]').waitFor({ timeout: 60_000 });
+  const live = session.locator('[data-testid="venue-session-line"][data-session="live"]');
+  const approval = page.getByRole('dialog', { name: 'Check before you sign', exact: true });
+  await expect(live.or(approval).first(), 'the session live, or its approval asked after the wallet connected again').toBeVisible({
+    timeout: 60_000,
+  });
+  if (await approval.isVisible()) await continueInWallet(page);
+  await live.waitFor({ timeout: 60_000 });
 }
 
 /**

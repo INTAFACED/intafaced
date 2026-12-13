@@ -78,8 +78,8 @@ function turnkeyApiKey(settings: TurnkeySettings): { organizationId: string; pub
     ecdh.setPrivateKey(Buffer.from(privateKey, 'hex'));
     uncompressed = ecdh.getPublicKey();
     compressed = ecdh.getPublicKey('hex', 'compressed');
-  } catch {
-    throw new Error('TURNKEY_API_PRIVATE_KEY is not a usable P-256 private key. Refusing to boot.');
+  } catch (cause) {
+    throw new Error('TURNKEY_API_PRIVATE_KEY is not a usable P-256 private key. Refusing to boot.', { cause });
   }
   if (compressed !== publicKey)
     throw new Error('TURNKEY_API_PUBLIC_KEY is not the public half of TURNKEY_API_PRIVATE_KEY. Refusing to boot.');

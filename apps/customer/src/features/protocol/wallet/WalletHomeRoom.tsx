@@ -1,86 +1,253 @@
-import { Col, Grid, PageHead } from '@intafaced/ui/app';
-import { localeDateTime } from '@intafaced/i18n/display';
+import { useMemo, useState, type ReactNode } from 'react';
+import { Col, ErrLine, Grid, PageHead, Panel, Skel } from '@intafaced/ui/app';
 import { AppScope } from '../../../shared/app-system';
+import { useWhenSet } from '../../../shared/outside';
 import { usePreferences } from '../../../shared/preferences';
+import { useResource } from '../../../shared/resource';
+import { clockTime } from '../../../shared/time';
+import { FreezeSheet } from '../../account';
+import { MoveMoneySheet, type MoveStart } from '../../money';
+import { useApi } from '../../session';
+import { useOwnMadeWalletConnectedOnEveryDevice, useVenueMode, type VenueUp } from '../../trade';
+import { createProtocolApi } from '../api';
+import { networkLabel } from '../blockers';
+import { protocolCopy } from '../copy';
+import { EMBEDDED_WALLET_RDNS } from '../embedded-wallet/embedded-provider';
+import { useEmbeddedWallet } from '../embedded-wallet/use-embedded-wallet';
+import { useWalletBackup } from '../embedded-wallet/use-wallet-backup';
+import { isRegionBlocked, RegionContext } from '../region';
+import { WALLET_SECTIONS } from '../routes';
 import { walletCopy } from './copy';
-import { PortfolioPanel, usePortfolio } from './PortfolioPanel';
-import { WalletPositions } from './WalletPositions';
-import { useWalletAddress } from './use-wallet-address';
+import { APP_CHAIN_ID } from './eip1193';
+import type { WalletAddress } from './use-wallet-address';
+import { useSpendingCard, useTraded, useWalletHeld, useWalletMoves } from './wallet-home-data';
 import {
+  BeforeWallet,
   ConnectedPanel,
   HowKept,
   InYourWallet,
+  OnItsWay,
   ProtectionPanel,
   ReceivePanel,
   RecentPanel,
   SpendingPanel,
   WalletCard,
-  WalletChoice,
   WalletPreview,
-  WalletSections,
+  type HomeSheet,
 } from './wallet-home-parts';
-import { useWallet } from './WalletProvider';
+import { BackupSheet, ConnectSheet, WalletSheet } from './wallet-home-sheets';
+import { useWallet, WalletProvider } from './WalletProvider';
+
+const isZero = (amount: string | null) => amount !== null && !/[1-9]/.test(amount);
 
 export function WalletHomeRoom() {
-  const { language } = usePreferences();
-  const { t, renderedLocale } = walletCopy.forLocale(language);
-  const wallet = useWallet();
-  const view = useWalletAddress();
-  const portfolio = usePortfolio();
-  const read = portfolio.data
-    ? t('homeRead', { time: localeDateTime(new Date(portfolio.data.asOf), { timeStyle: 'short' }, renderedLocale) })
-    : undefined;
-  const address = view.address;
+  const venue = useVenueMode();
+  const up = venue.mode === 'on' && venue.status.available ? venue.status : null;
+  const chainId = up?.chainId ?? APP_CHAIN_ID;
   return (
-    <div lang={renderedLocale} data-route="wallet" data-wallet-source={view.source ?? 'none'}>
-      <AppScope>
-        <Grid>
-          <PageHead title={t('homeTitle')} words={t('homeLine')} aside={read} />
-          <Col span={12}>
-            <WalletSections t={t} />
+    <AppScope>
+      <RegionNotice>
+        {venue.mode === 'checking' && !venue.retrying ? (
+          <Waiting />
+        ) : (
+          <WalletProvider key={chainId} chainId={chainId} scope={WALLET_SECTIONS.overview}>
+            <Home venue={up} chainId={chainId} />
+          </WalletProvider>
+        )}
+      </RegionNotice>
+    </AppScope>
+  );
+}
+
+function RegionNotice({ children }: { children: ReactNode }) {
+  const { t } = protocolCopy.useCopy();
+  const transport = useApi();
+  const api = useMemo(() => createProtocolApi(transport), [transport]);
+  const chain = useResource((signal) => api.chainStatus(signal), 'wallet-home:region').resource;
+  const code = chain.status === 'failed' && isRegionBlocked(chain.failure.code) ? chain.failure.code : null;
+  return (
+    <RegionContext.Provider value={code !== null}>
+      {code !== null && (
+        <div data-notice="region" data-code={code}>
+          <ErrLine>{t('regionBlocked')}</ErrLine>
+        </div>
+      )}
+      {children}
+    </RegionContext.Provider>
+  );
+}
+
+function Head({ read }: { read?: string }) {
+  const { t } = walletCopy.useCopy();
+  return <PageHead title={t('homeTitle')} phoneTitle={t('title')} words={t('homeLine')} aside={read} />;
+}
+
+function Waiting() {
+  const { t } = walletCopy.useCopy();
+  return (
+    <div data-route="wallet" data-wallet="restoring">
+      <Grid>
+        <Head />
+        {([4, 8] as const).map((span) => (
+          <Col key={span} span={span}>
+            <Panel label={t('restoring')}>
+              <Skel rows={3} label={t('restoring')} />
+            </Panel>
           </Col>
-          {address ? (
-            <>
-              <Col span={4}>
-                <WalletCard view={view} portfolio={portfolio} t={t} />
-              </Col>
-              <Col span={8}>
-                <InYourWallet address={address} portfolio={portfolio} t={t} locale={renderedLocale} />
-              </Col>
-              <Col span={4}>
-                <ReceivePanel address={address} t={t} />
-              </Col>
-              <Col span={4}>
-                <ProtectionPanel view={view} t={t} />
-              </Col>
-              <Col span={4}>
-                <SpendingPanel t={t} />
-              </Col>
-              <Col span={8}>
-                <ConnectedPanel wallet={wallet} address={address} t={t} locale={renderedLocale} />
-              </Col>
-              <Col span={4}>
-                <RecentPanel address={address} t={t} locale={renderedLocale} />
-              </Col>
-              <Col span={12}>
-                <PortfolioPanel portfolio={portfolio} positions={<WalletPositions />} />
-              </Col>
-            </>
-          ) : (
-            <>
-              <Col span={12}>
-                <WalletChoice wallet={wallet} t={t} />
-              </Col>
-              <Col span={8}>
-                <WalletPreview t={t} />
-              </Col>
-              <Col span={4}>
-                <HowKept t={t} />
-              </Col>
-            </>
-          )}
-        </Grid>
-      </AppScope>
+        ))}
+      </Grid>
     </div>
+  );
+}
+
+function Home({ venue, chainId }: { venue: VenueUp | null; chainId: number }) {
+  const { t } = walletCopy.useCopy();
+  const wallet = useWallet();
+  const own = useEmbeddedWallet();
+  const [sheet, setSheet] = useState<HomeSheet>(null);
+  const [moving, setMoving] = useState<MoveStart | null>(null);
+  useOwnMadeWalletConnectedOnEveryDevice();
+  const connected = wallet.status === 'connected' && wallet.address ? wallet.address : null;
+  useWhenSet(connected, () => setSheet((now) => (now === 'connect' ? null : now)));
+  const made = own.wallet?.address.toLowerCase() ?? null;
+  const isMade = connected !== null && (connected.toLowerCase() === made || wallet.connected?.info.rdns === EMBEDDED_WALLET_RDNS);
+  const view: WalletAddress = connected
+    ? { address: connected, source: isMade ? 'made' : 'browser', readable: wallet.guard?.ok !== false }
+    : made
+      ? { address: made, source: 'made', readable: true }
+      : { address: null, source: null, readable: false };
+  if (wallet.status === 'restoring' || (!view.address && own.status.resource.status === 'loading')) return <Waiting />;
+  const close = () => setSheet(null);
+  const trouble = own.refusal && sheet !== 'backup' ? own.refusal.body : null;
+  const unread = !view.address && own.status.resource.status === 'failed' ? t('madeUnread') : null;
+  return (
+    <div className="app-wallet" data-route="wallet" data-wallet-source={view.source ?? 'none'}>
+      {view.address ? (
+        <WithWallet
+          key={view.address}
+          address={view.address}
+          view={view}
+          own={own}
+          venue={venue}
+          chainId={chainId}
+          sheet={sheet}
+          setSheet={setSheet}
+          onMove={setMoving}
+        />
+      ) : (
+        <Grid>
+          <Head />
+          {(trouble ?? unread) && (
+            <Col span={12}>
+              <Panel label={t('passkeyTitle')}>
+                <ErrLine>{trouble ?? unread}</ErrLine>
+              </Panel>
+            </Col>
+          )}
+          <Col span={12}>
+            <BeforeWallet own={own} onConnect={() => setSheet('connect')} t={t} />
+          </Col>
+          <Col span={8}>
+            <WalletPreview t={t} />
+          </Col>
+          <Col span={4}>
+            <HowKept t={t} />
+          </Col>
+        </Grid>
+      )}
+      {sheet === 'connect' && <ConnectSheet wallet={wallet} chainId={chainId} rooms={!view.address} onClose={close} t={t} />}
+      {sheet === 'wallet' && <WalletSheet chainId={chainId} onClose={close} t={t} />}
+      {sheet === 'freeze' && <FreezeSheet onClose={close} />}
+      {moving && <MoveMoneySheet start={moving} onClose={() => setMoving(null)} />}
+    </div>
+  );
+}
+
+function WithWallet({
+  address,
+  view,
+  own,
+  venue,
+  chainId,
+  sheet,
+  setSheet,
+  onMove,
+}: {
+  address: string;
+  view: WalletAddress;
+  own: ReturnType<typeof useEmbeddedWallet>;
+  venue: VenueUp | null;
+  chainId: number;
+  sheet: HomeSheet;
+  setSheet: (sheet: HomeSheet) => void;
+  onMove: (start: MoveStart) => void;
+}) {
+  const { t } = walletCopy.useCopy();
+  const { timeZone } = usePreferences();
+  const wallet = useWallet();
+  const { held, reload, partner, spendingUsd } = useWalletHeld(address, chainId, venue);
+  const traded = useTraded(address, venue !== null);
+  const moves = useWalletMoves(address, chainId, venue !== null);
+  const card = useSpendingCard(partner.state === 'read');
+  const backing = useWalletBackup(own);
+  const kept = own.status.resource.status === 'ready' && own.status.resource.data.backedUpAt !== undefined;
+  const backup = view.source !== 'made' ? null : backing.backedUp || kept ? 'done' : traded === null ? null : traded ? 'due' : 'later';
+  const fresh = held.state === 'read' && isZero(held.coin.amount) && isZero(held.gas.amount) && traded === false;
+  const coin = held.state === 'read' ? held.coin.symbol : 'USDC';
+  const arriving = moves.state === 'read' && (moves.depositing !== null || moves.withdrawing !== null);
+  const holdings = (
+    <Col span={8}>
+      <InYourWallet
+        wallet={wallet}
+        view={view}
+        held={held}
+        fresh={fresh}
+        venueOn={venue !== null}
+        spending={partner.state === 'read'}
+        onRetry={reload}
+        onMove={onMove}
+        network={networkLabel(chainId).name}
+        t={t}
+      />
+    </Col>
+  );
+  return (
+    <Grid>
+      <Head read={held.state === 'read' ? t('homeRead', { time: clockTime(Date.parse(held.asOf), timeZone) }) : undefined} />
+      <Col span={4}>
+        <WalletCard view={view} held={held} backup={backup} onOpen={() => setSheet('wallet')} t={t} />
+      </Col>
+      {arriving && (
+        <Col span={8}>
+          <OnItsWay moves={moves} t={t} />
+        </Col>
+      )}
+      {holdings}
+      <Col span={4}>
+        <ReceivePanel address={address} chainId={chainId} coin={coin} t={t} />
+      </Col>
+      <Col span={4}>
+        <ProtectionPanel
+          view={view}
+          provider={own.provider?.displayName}
+          backup={backup}
+          onBackup={() => setSheet('backup')}
+          onFreeze={() => setSheet('freeze')}
+          t={t}
+        />
+      </Col>
+      <Col span={4}>
+        <SpendingPanel partner={partner} valueUsd={spendingUsd} card={card} onMove={venue ? onMove : null} t={t} />
+      </Col>
+      <Col span={8}>
+        <ConnectedPanel wallet={wallet} view={view} venue={venue} onConnect={() => setSheet('connect')} t={t} />
+      </Col>
+      {moves.state === 'read' && moves.lines.length === 0 ? null : (
+        <Col span={4}>
+          <RecentPanel moves={moves} t={t} />
+        </Col>
+      )}
+      {sheet === 'backup' && <BackupSheet own={own} backup={backing} onClose={() => setSheet(null)} t={t} />}
+    </Grid>
   );
 }

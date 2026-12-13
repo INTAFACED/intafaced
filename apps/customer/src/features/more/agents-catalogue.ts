@@ -6,14 +6,14 @@ export type CatalogueAgent = { id: string; kind: AgentKind; href?: string; tab?:
 
 export const AGENT_CATALOGUE: readonly CatalogueAgent[] = [
   { id: 'navigator', kind: 'session' },
-  { id: 'support', kind: 'session' },
   { id: 'scanner', kind: 'session' },
-  { id: 'merchant', kind: 'session' },
-  { id: 'copy-intel', kind: 'session' },
+  { id: 'portfolio', kind: 'unwired' },
+  { id: 'support', kind: 'session' },
   { id: 'coach', kind: 'room', tab: 'Coach' },
+  { id: 'copy-intel', kind: 'session' },
+  { id: 'merchant', kind: 'session' },
   { id: 'launch', kind: 'room', href: '/launch' },
   { id: 'growth', kind: 'room', href: '/campaigns' },
-  { id: 'portfolio', kind: 'unwired' },
   { id: 'risk-compliance', kind: 'staff' },
 ];
 export const SESSION_AGENT_IDS = AGENT_CATALOGUE.filter((agent) => agent.kind === 'session').map((agent) => agent.id);

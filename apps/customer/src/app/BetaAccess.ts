@@ -5,7 +5,7 @@ import { venueApi } from '../features/trade/venue-api';
 import { useResource } from '../shared/resource';
 import { betaRooms, setBetaAccess } from './beta-volt';
 
-export function useBetaAccess(): void {
+function useBetaAccess(): void {
   const beta = betaRooms() !== undefined;
   const { api, profiles, userId } = useSession();
   const venue = useVenueMode(!beta);
@@ -26,4 +26,9 @@ export function useBetaAccess(): void {
       staking: offered(staking.resource),
       vaults: offered(vaults.resource),
     });
+}
+
+export function BetaAccessSync() {
+  useBetaAccess();
+  return null;
 }

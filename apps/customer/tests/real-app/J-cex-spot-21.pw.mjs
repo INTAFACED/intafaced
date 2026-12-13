@@ -308,7 +308,10 @@ test(`${J} #4 opens My tier: the venue's staking discount for the staked amount,
   expect(sameDecimal(discount.countedStake, DELEGATE)).toBe(true);
   expect(discount.tierName).not.toBeNull();
   expect(discount.discountBps).toBeGreaterThan(0);
-  const line = page.getByTestId('tier-staking-line');
+  // My tier's staking discount, one tap from Fees: the staking row in Pay less opens it once the venue reports one.
+  await page.locator('[data-fees="less-stake"]').getByRole('button').click({ timeout: 30_000 });
+  const sheet = page.getByRole('dialog', { name: 'Your staking discount on the venue’s fee', exact: true });
+  const line = sheet.getByTestId('tier-staking-line');
   await expect(line).toHaveAttribute('data-tier', discount.tierName, { timeout: 30_000 });
   await expect(line).toHaveAttribute('data-discount', String(discount.discountBps));
   await expect(line).toHaveText(
@@ -318,7 +321,7 @@ test(`${J} #4 opens My tier: the venue's staking discount for the staked amount,
   // Each market: the venue's fee before and after the discount, as the venue reports them; at least one fee is lowered.
   let lowered = 0;
   for (const m of discount.markets) {
-    const row = page.locator(`[data-fees="staking-markets"] tr[data-market="${m.symbol}"]`);
+    const row = sheet.locator(`[data-fees="staking-markets"] tr[data-market="${m.symbol}"]`);
     for (const [cell, rate] of [
       ['maker-before', m.before.makerFeeBps],
       ['maker-after', m.after.makerFeeBps],
@@ -348,7 +351,7 @@ test(`${J} #4 opens My tier: the venue's staking discount for the staked amount,
   expect(lowered).toBeGreaterThan(0);
   const now = await (await door()).get('/api/v1/venue/fees');
   expect(Object.fromEntries(now.body.value.markets.map((m) => [m.symbol, m.builderFeeBps]))).toEqual(builder);
-  await expect(page.getByTestId('tier-staking-builder')).toHaveText(
+  await expect(sheet.getByTestId('tier-staking-builder')).toHaveText(
     'Our builder fee is not the venue’s fee. The staking discount leaves it as it is.',
   );
   expect(await ledgerView(state().who)).toEqual(state().ledger);

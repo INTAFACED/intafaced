@@ -20,6 +20,7 @@ import type { ProcedureOutput } from '@intafaced/contracts/procedure';
 import type { OwnAgentCatalogue } from '@intafaced/contracts/agents-own';
 import { AGENTS_AGENT_GET } from '@intafaced/contracts/agents-agent-procedures';
 import { AGENTS_OWN_CATALOGUE, AGENTS_OWN_CREATE } from '@intafaced/contracts/agents-own-procedures';
+import { openOnBuilder } from '../agent-room/fresh-draft';
 import { AGENTS_ROUTES_LIST } from '@intafaced/contracts/agents-routes-procedures';
 import { useApi } from '../../session';
 import { navigate } from '../../../app/location';
@@ -32,10 +33,15 @@ import { costRange, runCosts, type ActionRow, type CatalogueAgent, type Guardrai
 import { agentsCatalogueCopy } from '../agents-catalogue-copy';
 import { agentsHomeCopy } from './agents-home-copy';
 import { carryAccount, carryWords } from './carried';
+import { TRADING_TEMPLATES } from './fleet';
 import { AgentSheet, AppFailure, AppRead, PressKey, WordTable, type Failed } from './app-parts';
 
 type T = ReturnType<typeof agentsHomeCopy.useCopy>['t'];
+export const isDrawn = ({ id }: Pick<OwnAgentCatalogue['templates'][number], 'id'>) => id === 'blank' || id in TRADING_TEMPLATES;
+
 export function templateRow(t: T, template: OwnAgentCatalogue['templates'][number]) {
+  const trading = TRADING_TEMPLATES[template.id];
+  if (trading) return { lead: <Icon name={trading.icon} small />, name: t(`name_${trading.kind}`), sub: t(`about_${trading.kind}`) };
   return template.id === 'blank'
     ? { size: 'one' as const, lead: <Icon name="plus" small />, name: t('startBlank') }
     : {
@@ -54,7 +60,7 @@ export function NewAgentSheet({ first, onClose }: { first?: string; onClose: () 
   const [refused, setRefused] = useState<Failed | null>(null);
   const [busy, setBusy] = useState(false);
   const [described, setDescribed] = useState('');
-  const templates = read.resource.status === 'ready' ? read.resource.data.templates : [];
+  const templates = read.resource.status === 'ready' ? read.resource.data.templates.filter(isDrawn) : [];
   const chosen = templates.find((template) => template.id === picked) ?? templates[0];
   const code = refused ? refusalCode(refused) : null;
   async function make(template: string) {
@@ -62,8 +68,10 @@ export function NewAgentSheet({ first, onClose }: { first?: string; onClose: () 
     setRefused(null);
     const res = await api.call(AGENTS_OWN_CREATE, { template, createKey: `${visit.current}:${template}` });
     setBusy(false);
-    if (res.ok) navigate(`/agents/${res.data.id}`, true);
-    else setRefused(res);
+    if (res.ok) {
+      openOnBuilder(res.data.id);
+      navigate(`/agents/${res.data.id}`, true);
+    } else setRefused(res);
   }
   return (
     <AgentSheet
@@ -92,12 +100,13 @@ export function NewAgentSheet({ first, onClose }: { first?: string; onClose: () 
         <AppRead resource={read.resource} retry={read.reload}>
           {(data) => (
             <Rows label={t('templates')}>
-              {data.templates.map((template) => (
+              {data.templates.filter(isDrawn).map((template) => (
                 <li key={template.id}>
                   <Row
                     {...templateRow(t, template)}
                     onPress={() => setPicked(template.id)}
                     trailing={template.id === chosen?.id ? <StatusWord tone="live">{t('chosen')}</StatusWord> : undefined}
+                    chevron={template.id === 'blank' && template.id !== chosen?.id}
                   />
                 </li>
               ))}

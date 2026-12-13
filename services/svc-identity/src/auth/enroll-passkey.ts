@@ -7,9 +7,8 @@ import {
 } from '@simplewebauthn/server';
 import { transaction } from '@intafaced/db';
 import type { Sql } from 'postgres';
-import { accountHasSecondFactor, checkMayAddFactor, type FactorActor } from './factor-gate.js';
+import { accountHasSecondFactor, assertFactorAddOpen, checkMayAddFactor, type FactorActor } from './factor-gate.js';
 import { endOtherSignIns, recordFactorChange } from './factor-changed-notice.js';
-import { assertNotSecurityLocked } from './security-lock.js';
 import {
   ES256,
   ML_DSA_65,
@@ -211,6 +210,7 @@ export async function beginEnrollPasskey(
   `;
   const user = rows[0];
   if (!user) throw new EnrollPasskeyError('User not found', 'auth.not_found');
+  await assertFactorAddOpen(sql, userId);
 
   const existing = asCreds(user.webauthn_creds);
   const options = await ceremony.generate({
@@ -267,7 +267,7 @@ export async function enrollPasskey(
       SELECT totp_secret, webauthn_creds FROM users WHERE id = ${userId} FOR UPDATE
     `;
     if (!locked[0]) throw new EnrollPasskeyError('User not found', 'auth.not_found');
-    await assertNotSecurityLocked(tx, userId);
+    await assertFactorAddOpen(tx, userId);
     checkMayAddFactor(locked[0], actor);
     const existing = asCreds(locked[0].webauthn_creds);
     if (existing.some((c) => c.credentialId === stored.credentialId)) {

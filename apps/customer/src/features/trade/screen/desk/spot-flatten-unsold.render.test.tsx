@@ -55,10 +55,6 @@ vi.mock('../../lead-mode', async (original) => ({
   ...(await original<typeof import('../../lead-mode')>()),
   useLeadMode: () => ({ isLead: false, instruments: [], regionBlocked: false, regionReason: null }),
 }));
-vi.mock('../../../../shared/preferences', async (original) => {
-  const real = await original<typeof import('../../../../shared/preferences')>();
-  return { ...real, usePreferences: () => real.currentPreferences() };
-});
 
 const { OrderPanel } = await import('./OrderForm');
 const { BottomTabs } = await import('./BottomTabs');

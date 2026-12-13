@@ -1,5 +1,4 @@
 import { useRef, useState, type FormEvent } from 'react';
-import { Button, Field } from '@intafaced/ui/lit';
 import {
   DEVICE_KEY_STEP_UP_PURPOSE,
   DEVICE_KEY_STEP_UP_SCOPE,
@@ -15,7 +14,7 @@ import { stamp } from '../../shared/time';
 import { usePreferences } from '../../shared/preferences';
 import { makeHybridKey, signHybrid } from '../../shared/hybrid-key';
 import { deviceKeyById, nameDeviceKey, saveDeviceKey } from '../../shared/device-signing-key';
-import { Failure, Loading } from './kit-parts';
+import { Button, Failure, Field, Loading } from './security-parts';
 import { confirmWithStepUp, type StepUpMethod } from './security-step-up';
 import { shortFingerprint } from './recovery-keys';
 import { deviceSigningKeyCopy as copy } from './device-signing-key-copy';
@@ -117,18 +116,18 @@ export function DeviceSigningKey() {
       {note && <p role="status">{note}</p>}
       {failure && (refusal ? <p role="alert">{t(refusal)}</p> : <Failure result={failure} />)}
       {!state.trustedDevice ? (
-        <p className="lt-hint" data-testid="device-key__state">
+        <p className="app-label app-t2" data-testid="device-key__state">
           {t('notTrusted')}
         </p>
       ) : state.key ? (
-        <p className="lt-hint" data-testid="device-key__state">
+        <p className="app-label app-t2" data-testid="device-key__state">
           {state.here
             ? t('held', { time: stamp(state.key.createdAt, timeZone), fingerprint: shortFingerprint(state.key.fingerprint) })
             : t('heldElsewhere', { time: stamp(state.key.createdAt, timeZone) })}
         </p>
       ) : (
         <>
-          <p className="lt-hint" data-testid="device-key__state">
+          <p className="app-label app-t2" data-testid="device-key__state">
             {t('none')}
           </p>
           {!making && (
@@ -160,7 +159,7 @@ export function DeviceSigningKey() {
             data-security-sensitive="true"
           />
           {problem && <p role="alert">{t(problem)}</p>}
-          <div className="lt-actions">
+          <div className="app-safe__acts">
             <Button tone="primary" type="submit" disabled={busy}>
               {busy ? t('working') : t('withCode')}
             </Button>

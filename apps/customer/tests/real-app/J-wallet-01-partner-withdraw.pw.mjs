@@ -157,7 +157,7 @@ async function sendOnce(page, who, { network, networkLabel, amount, before }) {
   await expect(row).toHaveAttribute('data-kind', 'withdrawal');
   await expect(row).toHaveAttribute('data-source', 'partner');
   await expect(row.getByTestId('money-act__status')).toHaveText('Completed');
-  await expect(row.getByTestId('money-act__amount')).toContainText(`${amount} USDT`);
+  await expect(row.getByTestId('money-act__amount')).toContainText(`−${amount.includes('.') ? amount : `${amount}.00`}`);
   await expect(row.getByTestId('money-act__sub')).toContainText(address);
   return { userId, address, moveId };
 }

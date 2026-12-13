@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from 'react';
-import { Fail, Panel, PFoot, PLine, StatusWord } from '@intafaced/ui/app';
+import { Fail, Key, Panel, PFoot, PLine, StatusWord } from '@intafaced/ui/app';
 import { ownAgentDeletedSchema, OWN_AGENT_DELETE_CONFIRMATION, type OwnAgent } from '@intafaced/contracts/agents-own';
 import {
   AGENTS_OWN_DELETE,
@@ -42,7 +42,9 @@ function MadeAgentOpen({ agent, children }: { agent: OwnAgent; children?: ReactN
         <AppRead resource={loaded.resource} retry={loaded.reload} rows={1}>
           {(view) => (
             <StatusWord tone={view.status === 'active' ? 'done' : 'plain'}>
-              <span data-testid="agent-status">{t(view.status === 'active' ? 'status_active' : 'status_disabled')}</span>
+              <span data-testid="agent-status">
+                {t(view.status === 'active' ? 'status_active' : view.status === 'paused' ? 'status_paused' : 'status_disabled')}
+              </span>
             </StatusWord>
           )}
         </AppRead>
@@ -126,6 +128,11 @@ export function MadeAgents() {
           </WordTable>
         )}
       </AppRead>
+      <PFoot bare>
+        <Key variant="grey" href="/agents/new">
+          {t('makeFromStarter')}
+        </Key>
+      </PFoot>
       {deleting ? (
         <div role="alertdialog" aria-label={t('deleteTitle')}>
           <PLine top ruled>

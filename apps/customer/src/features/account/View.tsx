@@ -22,6 +22,7 @@ import { QuickSizesSheet } from './QuickSizesSheet';
 import { tradingSettingsCopy } from './trading-settings-copy';
 import { useAccountViewStatus } from './ViewSync';
 import { dateTimeFormatter } from '@intafaced/i18n/display';
+import { zoneLabel } from './zone-label';
 import { customerCopyCoverage, useCopyRevision } from '../../shared/i18n';
 import { canonicalUiLocale, uiLocales, uiLocaleDescriptor, uiDirection } from '../../shared/locale';
 
@@ -59,7 +60,7 @@ function DeskSettingsLink() {
 
 function deviceZone(): string {
   try {
-    return dateTimeFormatter({}, 'en').resolvedOptions().timeZone;
+    return zoneLabel(dateTimeFormatter({}, 'en').resolvedOptions().timeZone);
   } catch {
     return 'UTC';
   }
@@ -70,6 +71,7 @@ export function View() {
   const accountStatus = useAccountViewStatus();
   const observation = usePreferenceObservation();
   const scheme = useResolvedTheme(preferences.theme);
+  const [sendStaysOn, setSendStaysOn] = useState(false);
   const [quick, setQuick] = useState(() => typeof location !== 'undefined' && location.hash === '#quick');
   const [saved, setSaved] = useState<{
     persistence: PreferencePersistence;
@@ -177,7 +179,7 @@ export function View() {
               </OptRow>
               <Rows>
                 <PickRow
-                  icon="globe"
+                  icon="lang"
                   name={copyText('view.language')}
                   sub={
                     !hasWritten ? (
@@ -206,7 +208,7 @@ export function View() {
             <Panel title={copyText('view.money')}>
               <Rows>
                 <SwitchRow
-                  icon="eye"
+                  icon="eyeoff"
                   name={copyText('view.hide.balance.values')}
                   sub={copyText('view.hide.balance.sub')}
                   checked={preferences.hideBalances}
@@ -228,7 +230,7 @@ export function View() {
             <Panel title={copyText('view.charts.and.trading')} id="view-trading">
               <Rows>
                 <PickRow
-                  icon="pulse"
+                  icon="chart"
                   name={copyText('view.up.and.down.colors')}
                   sub={colours.find((colour) => colour.value === preferences.upColor)?.label}
                   chosen={preferences.upColor}
@@ -274,13 +276,18 @@ export function View() {
                   checked={preferences.showFills}
                   onChange={(showFills) => save({ showFills })}
                 />
-                <SwitchRow name={copyText('view.confirm.before.send')} checked disabled onChange={() => undefined} />
+                <SwitchRow name={copyText('view.confirm.before.send')} checked onChange={() => setSendStaysOn(true)} />
                 <SwitchRow
                   name={copyText('view.confirm.before.cancel')}
                   checked={preferences.confirmCancel}
                   onChange={(confirmCancel) => save({ confirmCancel })}
                 />
               </Rows>
+              {sendStaysOn && (
+                <p role="status" className="app-pline" data-testid="view-confirm-send-stays">
+                  {tradingCopy.t('summaryLocked')}
+                </p>
+              )}
             </Panel>
             <SettingsWays title={copyText('view.notifications')} />
           </Col>

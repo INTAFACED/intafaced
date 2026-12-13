@@ -7,15 +7,16 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 let answers: Record<string, unknown> = {};
 
-vi.mock('../../../shared/preferences', async (original) => {
-  const real = await original<typeof import('../../../shared/preferences')>();
-  return { ...real, usePreferences: () => real.currentPreferences() };
-});
 vi.mock('../../session/session', () => {
-  const answer = async (path: string) => answers[path] ?? { ok: false, reason: 'unreachable', message: 'TEST: not answered here' };
+  const answer = async (path: string, input?: unknown) =>
+    (typeof answers[path] === 'function' ? answers[path](input) : answers[path]) ?? {
+      ok: false,
+      reason: 'unreachable',
+      message: 'TEST: not answered here',
+    };
   const api = {
     canWrite: () => true,
-    call: (record: { path: string }) => answer(record.path),
+    call: (record: { path: string }, input?: unknown) => answer(record.path, input),
     query: (_: string, path: string) => answer(path),
     rest: (path: string) => answer(path),
   };
@@ -75,6 +76,30 @@ describe('#15111: /agents is drawn in the app design system', () => {
     expect(failures).toHaveLength(5);
     for (const failure of failures) expect(failure.querySelector('.app-fail button')?.textContent).toBe('Try again');
     expect(page.querySelector('[aria-busy="true"]')).toBeNull();
+  });
+
+  // Catches: Pause all leaving an agent running, or pausing one twice: each running agent gets one pause, then the key resumes.
+  it('Pause all pauses every running agent once, and then offers to resume them', async () => {
+    const own = (id: string, template: string) => ({ id, template, name: '', state: 'draft', version: 1 });
+    const status = { a: 'active', b: 'paused' } as Record<string, string>;
+    const paused: unknown[] = [];
+    answers = {
+      'own.list': { ok: true, data: [own('a', 'grid-trader'), own('b', 'dca-buyer')] },
+      'own.status': (input: { id: string }) => ({ ok: true, data: { status: status[input.id] } }),
+      'own.pause': (input: { id: string; paused: boolean }) => {
+        paused.push(input);
+        status[input.id] = input.paused ? 'paused' : 'active';
+        return { ok: true, data: { status: status[input.id] } };
+      },
+    };
+    const page = await draw();
+    const press = (words: string) => [...page.querySelectorAll('button')].find((button) => button.textContent === words)!;
+    expect(press('Pause all'), 'a Pause all key').toBeTruthy();
+    await act(async () => press('Pause all').click());
+    for (let i = 0; i < 3; i++) await act(async () => {});
+    expect(paused).toEqual([{ id: 'a', paused: true }]);
+    expect(page.textContent).toContain('Grid trader');
+    expect(press('Resume all')).toBeTruthy();
   });
 
   // Catches: the only ways to /agents/new and /agents/connect being buttons, so no link reaches either room and the count

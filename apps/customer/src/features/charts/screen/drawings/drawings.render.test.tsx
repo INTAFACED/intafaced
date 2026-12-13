@@ -8,11 +8,6 @@ import { DrawingToolbar } from './DrawingToolbar';
 import { ObjectTree } from './ObjectTree';
 import { useDrawings, type DrawingsApi, type DrawingsOptions } from './useDrawings';
 
-vi.mock('../../../../shared/preferences', async (original) => {
-  const real = await original<typeof import('../../../../shared/preferences')>();
-  return { ...real, usePreferences: () => real.currentPreferences() };
-});
-
 const T0 = 1_700_000_000;
 const BAR_COUNT = 100;
 const bars: Candle[] = Array.from({ length: BAR_COUNT }, (_, i) => ({

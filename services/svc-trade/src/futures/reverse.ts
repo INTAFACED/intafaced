@@ -295,8 +295,9 @@ export function createReverseService(deps: ReverseDeps) {
       return reload(row);
     }
     const until = Date.now() + settleWaitMs;
+    const maxPolls = Math.ceil(settleWaitMs / 200) + 2;
     let current = row;
-    for (;;) {
+    for (let poll = 0; poll < maxPolls; poll += 1) {
       const order = await orderByKey(current, closeKey(current.client_request_id));
       if (order) {
         current = await settleClose(current, order);
@@ -304,6 +305,7 @@ export function createReverseService(deps: ReverseDeps) {
       } else if (Date.now() >= until) return reload(current);
       await sleep(200);
     }
+    return reload(current);
   }
 
   async function placeOpen(principal: Principal, row: RequestRow, region: string | null): Promise<RequestRow> {

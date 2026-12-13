@@ -1,32 +1,27 @@
-import { useRef, useState, type FormEvent } from 'react';
-import { Column, Key, Panel, PanelLink, PFoot, PLine, Row, Rows, StatusWord, TextField, ToolsPage } from '@intafaced/ui/app';
-import { betaDropsLink } from '../../app/beta-links';
+import { useRef } from 'react';
+import type { ApiKeyList } from '@intafaced/contracts/api-keys';
+import { LATEST_API_VERSION } from '@intafaced/contracts/api-versions';
+import { Column, Key, Notice, PageHead, Panel, ToolsPage } from '@intafaced/ui/app';
 import { AppScope } from '../../shared/app-system';
 import { useFocusStep } from '../../shared/focus-step';
-import { developersCopy } from './developers-copy';
-import { createDocsSearch } from './developers-search';
-import { AUDIENCES, SECTIONS, type Section } from './developers-model';
-import { HostsPart } from './HostsRoom';
-import { DataDownloadsPart } from './data-downloads/DataDownloadsRoom';
-import { IdempotencyPart } from './idempotency/IdempotencyPart';
-import { PermissionsPart } from './DocsPages';
+import { held } from '../../shared/resource';
+import { readDeveloperKeys } from '../account';
+import { useSession } from '../session';
 import { ChangelogPart, UpcomingPart } from './ChangelogPages';
+import { DevelopersRail } from './DevelopersRail';
+import { PermissionsPart } from './DocsPages';
 import { ErrorsAuthPart } from './ErrorsAuthPart';
+import { KeysPanel, liveKeys, RatePanel, StatusPanel, type KeysRead } from './HomeAccount';
+import { ChangelogPanel, DownloadsPanel, ExchangePanel, HostsPanel, SamplePanel, StartPanel, SupportPanel } from './HomeGuide';
+import { HostsPart } from './HostsRoom';
+import { SectionsPart } from './SectionsPart';
+import { DataDownloadsPart } from './data-downloads/DataDownloadsRoom';
+import { developersCopy } from './developers-copy';
+import { homeCopy } from './developers-home-copy';
+import { IdempotencyPart } from './idempotency/IdempotencyPart';
+import { useRead } from './use-read';
 
-const key = (id: string) => id.replace(/-/g, '_');
-type PortalCopy = ReturnType<typeof developersCopy.useCopy>['t'];
-type SectionKey = Extract<Parameters<PortalCopy>[0], `section_${string}`>;
-type BlockerKey = Extract<Parameters<PortalCopy>[0], `blocker_${string}`>;
-const sectionKey = (id: string) => `section_${key(id)}` as SectionKey;
-const blockerKey = (id: string) => `blocker_${key(id)}` as BlockerKey;
-
-function sectionState(section: Section, t: PortalCopy): string | null {
-  if (section.page) return null;
-  if (section.published) return t(betaDropsLink(section.published.href) ? 'notInBeta' : 'published');
-  return section.waitsFor ? t('waitsFor', { blocker: t(blockerKey(section.id)) }) : t('unpublished');
-}
-
-const PARTS = ['hosts', 'downloads', 'permissions', 'idempotency', 'changelog', 'upcoming', 'errors-auth'] as const;
+const PARTS = ['hosts', 'downloads', 'permissions', 'idempotency', 'changelog', 'upcoming', 'errors-auth', 'sections'] as const;
 export type DevelopersPart = (typeof PARTS)[number];
 
 export const isDevelopersPart = (id: string | null): id is DevelopersPart => (PARTS as readonly (string | null)[]).includes(id);
@@ -38,130 +33,90 @@ export function developersPart(search: string): DevelopersPart | undefined {
 
 export function DevelopersHome({ at }: { at?: DevelopersPart } = {}) {
   const { t } = developersCopy.useCopy();
-  const part = useRef<HTMLHeadingElement | null>(null);
-  useFocusStep([at], () => part.current);
+  const { t: home } = homeCopy.useCopy();
   return (
     <AppScope label={t('title')}>
-      <div data-testid="developers-home">
+      <div data-testid="developers-home" data-room="developers">
         <ToolsPage label={t('title')}>
-          <div className="app-c12 app-pagehead">
-            <h1 className="app-title">{t('title')}</h1>
-            <span className="app-label app-t2">{t('lead')}</span>
-          </div>
-          {at ? (
-            <Column span={12}>
-              <Panel>
-                <div className="app-partbody">
-                  {at === 'hosts' ? <HostsPart headingRef={part} /> : null}
-                  {at === 'downloads' ? <DataDownloadsPart headingRef={part} /> : null}
-                  {at === 'permissions' ? <PermissionsPart headingRef={part} /> : null}
-                  {at === 'idempotency' ? <IdempotencyPart headingRef={part} /> : null}
-                  {at === 'changelog' ? <ChangelogPart headingRef={part} /> : null}
-                  {at === 'upcoming' ? <UpcomingPart headingRef={part} /> : null}
-                  {at === 'errors-auth' ? <ErrorsAuthPart headingRef={part} /> : null}
-                </div>
-              </Panel>
-            </Column>
-          ) : null}
-          <Column span={8}>
-            <DocsSearch />
-            {AUDIENCES.map((audience) => (
-              <Panel key={audience} title={t(`audience_${audience}` as const)} headingId={`dev-${audience}`}>
-                <PLine>{t(`audience_${audience}_note` as const)}</PLine>
-                <p className="app-pline" data-testid="developers-access">
-                  {t(`access_${audience}` as const)}
-                </p>
-                <Rows>
-                  {SECTIONS.filter((section) => section.audience === audience).map((section) => {
-                    const state = sectionState(section, t);
-                    const title = t(sectionKey(section.id));
-                    return (
-                      <li
-                        key={section.id}
-                        data-section-state={section.page ? 'page' : section.published ? 'published' : 'waiting'}
-                        data-waits-for={section.waitsFor}
-                      >
-                        <Row
-                          size="one"
-                          href={`/developers/${section.id}`}
-                          label={title}
-                          name={title}
-                          trailing={state ? <StatusWord tone={section.published ? 'plain' : 'waiting'}>{state}</StatusWord> : undefined}
-                          chevron={!state}
-                        />
-                      </li>
-                    );
-                  })}
-                </Rows>
-              </Panel>
-            ))}
-          </Column>
-          <Column span={4}>
-            <Panel title={t('accessTitle')} headingId="dev-access">
-              <PLine>{t('accessBody')}</PLine>
-            </Panel>
-            {at === 'hosts' ? null : (
-              <Panel title={t('hostsTitle')} headingId="dev-hosts">
-                <PLine>{t('hostsLead')}</PLine>
-                <PFoot>
-                  <PanelLink href="/developers/hosts">{t('hostsOpen')}</PanelLink>
-                </PFoot>
-              </Panel>
-            )}
-            {at === 'downloads' ? null : (
-              <Panel title={t('downloadsTitle')} headingId="dev-downloads">
-                <PLine>{t('downloadsBody')}</PLine>
-                <PFoot>
-                  <PanelLink href="/developers/downloads">{t('downloadsOpen')}</PanelLink>
-                </PFoot>
-              </Panel>
-            )}
-            <Panel title={t('merchantTitle')} headingId="dev-merchant">
-              <PLine>{t('merchantBody')}</PLine>
-              <PFoot>
-                <PanelLink href="/pay/developer">{t('merchantOpen')}</PanelLink>
-              </PFoot>
-            </Panel>
-          </Column>
+          <PageHead title={t('title')} words={home('lead')} aside={home('version', { version: LATEST_API_VERSION })} />
+          {at ? <PartPage at={at} /> : <HomePanels />}
         </ToolsPage>
       </div>
     </AppScope>
   );
 }
 
-function DocsSearch() {
-  const { t } = developersCopy.useCopy();
-  const [draft, setDraft] = useState('');
-  const [query, setQuery] = useState('');
-  const submit = (event: FormEvent) => {
-    event.preventDefault();
-    setQuery(draft.trim());
-  };
-  const results = query ? createDocsSearch((id) => t(sectionKey(id)), t('hostsTitle'))(query) : [];
+function PartPage({ at }: { at: DevelopersPart }) {
+  const part = useRef<HTMLHeadingElement | null>(null);
+  useFocusStep([at], () => part.current);
   return (
-    <Panel title={t('searchTitle')} headingId="dev-search">
-      <form role="search" className="app-searchform" onSubmit={submit}>
-        <TextField type="search" label={t('searchLabel')} value={draft} onChange={(event) => setDraft(event.target.value)} />
-        <Key variant="grey" type="submit">
-          {t('searchButton')}
-        </Key>
-      </form>
-      {query && results.length === 0 ? (
-        <p className="app-pline" role="status">
-          {t('searchEmpty', { query })}
-        </p>
+    <>
+      <Column span={3}>
+        <DevelopersRail at={at} />
+      </Column>
+      <Column span={9}>
+        {at === 'sections' ? (
+          <SectionsPart headingRef={part} />
+        ) : (
+          <Panel>
+            <div className="app-partbody">
+              {at === 'hosts' ? <HostsPart headingRef={part} /> : null}
+              {at === 'downloads' ? <DataDownloadsPart headingRef={part} /> : null}
+              {at === 'permissions' ? <PermissionsPart headingRef={part} /> : null}
+              {at === 'idempotency' ? <IdempotencyPart headingRef={part} /> : null}
+              {at === 'changelog' ? <ChangelogPart headingRef={part} /> : null}
+              {at === 'upcoming' ? <UpcomingPart headingRef={part} /> : null}
+              {at === 'errors-auth' ? <ErrorsAuthPart headingRef={part} /> : null}
+            </div>
+          </Panel>
+        )}
+      </Column>
+    </>
+  );
+}
+
+function useKeys(): { keys: KeysRead; reload: () => void } {
+  const { api, userId, restoring } = useSession();
+  const { read, reload } = useRead((signal) => (userId ? readDeveloperKeys(api, signal) : held<ApiKeyList>()), [api, userId]);
+  if (!userId) return { keys: { kind: restoring ? 'loading' : 'signed-out' }, reload };
+  if (read.status !== 'ready') return { keys: { kind: read.status }, reload };
+  return { keys: { kind: 'ready', live: liveKeys(read.data) }, reload };
+}
+
+function HomePanels() {
+  const { t } = homeCopy.useCopy();
+  const { keys, reload } = useKeys();
+  return (
+    <>
+      {keys.kind === 'failed' ? (
+        <Notice
+          icon="refresh"
+          name={t('keysFailed')}
+          sub={t('keysFailedSub')}
+          action={
+            <Key variant="grey" onPress={reload}>
+              {t('tryAgain')}
+            </Key>
+          }
+        />
       ) : null}
-      {results.length ? (
-        <nav aria-label={t('searchMatches', { query })}>
-          <Rows>
-            {results.map((result) => (
-              <li key={result.href}>
-                <Row size="one" href={result.href} name={result.title} chevron />
-              </li>
-            ))}
-          </Rows>
-        </nav>
-      ) : null}
-    </Panel>
+      <Column span={3}>
+        <DevelopersRail />
+      </Column>
+      <Column span={6}>
+        <StartPanel liveKeys={keys.kind === 'ready' ? keys.live.length : keys.kind === 'signed-out' ? 0 : null} />
+        <SamplePanel />
+        <ExchangePanel />
+        <HostsPanel />
+        <ChangelogPanel />
+      </Column>
+      <Column span={3}>
+        <KeysPanel keys={keys} />
+        <RatePanel keys={keys} />
+        <StatusPanel signedIn={keys.kind !== 'signed-out'} />
+        <DownloadsPanel />
+        <SupportPanel />
+      </Column>
+    </>
   );
 }

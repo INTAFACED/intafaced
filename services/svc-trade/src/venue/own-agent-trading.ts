@@ -31,6 +31,7 @@ import {
   type AllowanceStore,
   type DrawRecord,
 } from './own-agent-allowance-store.js';
+import type { AgentEventStore } from './own-agent-plan-store.js';
 import type { OwnAgentPolicy } from './own-agent-policy-client.js';
 import type { AccountFreezeRead } from '../quant/live-run/ports.js';
 import { assertNotSelfFrozen, freezePrincipal } from './self-freeze.js';
@@ -69,6 +70,7 @@ export interface OwnAgentTradingDeps {
   readonly door: UserVenueDoor;
   readonly store: AllowanceStore;
   readonly policy: OwnAgentPolicy | null;
+  readonly events?: AgentEventStore;
   readonly values: AgentAccountValues;
   readonly freeze: AccountFreezeRead | null;
   readonly now: () => Date;
@@ -145,7 +147,39 @@ export interface OwnAgentOrderView {
   readonly refusal: VenueRefusal | null;
   readonly replayed: boolean;
   readonly test: boolean;
+  readonly placedAt: Date;
 }
+
+export interface OwnAgentPnlDay {
+  readonly day: string;
+  readonly realised: Amount;
+}
+
+export interface OwnAgentPnlFill {
+  readonly symbol: string;
+  readonly side: 'buy' | 'sell';
+  readonly amount: Amount;
+  readonly price: Amount;
+  readonly realised: Amount;
+  readonly filledAt: Date;
+}
+
+export interface OwnAgentPnlView {
+  readonly asset: string | null;
+  readonly days: readonly OwnAgentPnlDay[];
+  readonly today: Amount;
+  readonly week: Amount;
+  readonly total: Amount;
+  readonly fills: number;
+  readonly best: OwnAgentPnlFill | null;
+  readonly worst: OwnAgentPnlFill | null;
+  readonly asOf: Date;
+  readonly test: boolean;
+}
+
+const PNL_DAYS = 30;
+const DAY_MS = 86_400_000;
+const utcDay = (at: Date) => at.toISOString().slice(0, 10);
 
 function fail(code: OwnAgentTradingCode, message: string, status: number, detail: Record<string, unknown> = {}): never {
   throw new OwnAgentTradingError(code, message, status, detail);
@@ -199,15 +233,21 @@ export class OwnAgentTrading {
     return seed;
   }
 
-  private async assertPolicy(userId: string, agentId: string, subAccount: string): Promise<void> {
-    const answer = this.deps.policy ? await this.deps.policy.check(userId, agentId, 'place_order', `sub:${subAccount}`) : null;
+  async assertPolicy(userId: string, agentId: string, subAccount: string | null): Promise<void> {
+    const account = subAccount === null ? 'main' : (`sub:${subAccount}` as const);
+    const answer = this.deps.policy ? await this.deps.policy.check(userId, agentId, 'place_order', account) : null;
     if (answer === null) {
       fail('agents.policy_unavailable', "the agent's rules could not be checked just now; nothing was granted or sent", 503);
     }
     if (!answer.allowed) {
-      throw new OwnAgentTradingError(answer.code, `the agent's rules refuse an order on sub-account ${subAccount}: ${answer.code}`, 403, {
-        account: `sub:${subAccount}`,
-      });
+      throw new OwnAgentTradingError(
+        answer.code,
+        answer.code === 'agents.agent.paused'
+          ? 'this agent is paused, so it sends no order'
+          : `the agent's rules refuse an order on ${subAccount === null ? 'the main account' : `sub-account ${subAccount}`}: ${answer.code}`,
+        403,
+        { account },
+      );
     }
   }
 
@@ -548,9 +588,15 @@ export class OwnAgentTrading {
     venue: UserVenue,
     a: AllowanceRecord,
     order: { readonly side: 'buy' | 'sell'; readonly base: string; readonly size: Amount },
-  ): Promise<{ symbol: string; lotSize: Amount; price: Amount; notional: Amount }> {
+  ): Promise<{ symbol: string; lotSize: Amount; tickSize: Amount; price: Amount; notional: Amount }> {
     const t = await this.terms(venue, a, { side: order.side, base: order.base, size: formatAmount(order.size), type: 'market' });
-    return { symbol: t.market.symbol, lotSize: t.market.lotSize, price: t.price, notional: mul(t.size, t.price, 'ceil') };
+    return {
+      symbol: t.market.symbol,
+      lotSize: t.market.lotSize,
+      tickSize: t.market.tickSize,
+      price: t.price,
+      notional: mul(t.size, t.price, 'ceil'),
+    };
   }
 
   async preview(principal: Principal, agentIdRaw: string, req: Record<string, unknown>): Promise<OwnAgentOrderPreview> {
@@ -627,6 +673,53 @@ export class OwnAgentTrading {
   }
 
   async place(principal: Principal, agentIdRaw: string, req: Record<string, unknown>): Promise<OwnAgentOrderView> {
+    try {
+      return await this.placeOnce(principal, agentIdRaw, req);
+    } catch (error) {
+      await this.noteRefused({ userId: principal.userId, agentId: agentIdRaw }, req, error);
+      throw error;
+    }
+  }
+
+  private async noteRefused(of: { userId: string; agentId: string }, req: Record<string, unknown>, error: unknown): Promise<void> {
+    const events = this.deps.events;
+    const code =
+      error instanceof AgentVenueRefusal
+        ? `trade.venue.${error.refusal.code}`
+        : error instanceof AgentAccountError && error.status !== 400 && error.status !== 404 && error.status < 500
+          ? error.code
+          : null;
+    if (!events || code === null || typeof req.orderId !== 'string') return;
+    const detail: Record<string, string> = { code };
+    for (const field of ['side', 'size'] as const) if (typeof req[field] === 'string') detail[field] = req[field];
+    if (error instanceof AgentAccountError)
+      for (const field of ['asked', 'left'] as const) {
+        const value = error.detail?.[field];
+        if (typeof value === 'string') detail[field] = value;
+      }
+    await events.add({
+      userId: of.userId,
+      agentId: of.agentId.trim().toLowerCase(),
+      key: `refused:${req.orderId}:${code}`,
+      kind: 'refused',
+      detail,
+      at: this.deps.now(),
+    });
+  }
+
+  async release(principal: Principal, agentId: string, orderId: string): Promise<'released' | 'kept'> {
+    const draw = await this.deps.store.findDraw(principal.userId, orderId);
+    if (!draw || draw.state === 'refused') return 'released';
+    if ((await this.deps.door.stored(principal, ownAgentOrderKey(agentId, orderId)))?.signature) return 'kept';
+    await this.deps.store.refuse(principal.userId, orderId);
+    return 'released';
+  }
+
+  async drew(userId: string, orderId: string): Promise<boolean> {
+    return (await this.deps.store.findDraw(userId, orderId)) !== null;
+  }
+
+  private async placeOnce(principal: Principal, agentIdRaw: string, req: Record<string, unknown>): Promise<OwnAgentOrderView> {
     assertPerson(principal);
     const agentId = uuid(agentIdRaw, 'agentId');
     const orderId = uuid(req.orderId, 'orderId');
@@ -674,7 +767,7 @@ export class OwnAgentTrading {
             'agents.allowance_exceeded',
             `this order commits ${formatAmount(draw.amount)} ${a.asset}; the allowance has ${left.left} left; nothing was sent`,
             422,
-            left,
+            { ...left, asked: formatAmount(draw.amount) },
           );
         case 'draw_refused':
           fail('agents.order_refused', `the order ${orderId} was refused and is never sent again; a new order needs a new id`, 409);
@@ -712,6 +805,12 @@ export class OwnAgentTrading {
     if (now.status !== 'active') {
       await this.deps.store.refuse(a.userId, orderId);
       fail('agents.allowance_revoked', 'this agent’s allowance was revoked before the order was signed; nothing was sent', 409);
+    }
+    try {
+      await this.assertPolicy(a.userId, agentId, a.subAccount);
+    } catch (error) {
+      await this.deps.store.refuse(a.userId, orderId);
+      throw error;
     }
     const signer = this.signerFor(now, venue);
     await this.refreshMarks(now, venue, t.market.baseAsset, t.market.symbol);
@@ -790,6 +889,7 @@ export class OwnAgentTrading {
       await this.deps.store.refuse(a.userId, d.orderId);
       throw new AgentVenueRefusal(read.refusal, venue.venue.displayName, key);
     }
+    await this.assertPolicy(principal.userId, a.agentId, a.subAccount);
     return this.send(principal, a, d, key, signature, venue, true);
   }
 
@@ -855,6 +955,81 @@ export class OwnAgentTrading {
       order,
       refusal,
       replayed,
+      test: isTestVenue(venue.venue),
+      placedAt: d.createdAt,
+    };
+  }
+
+  async pnl(principal: Principal, agentIdRaw: string): Promise<OwnAgentPnlView> {
+    assertPerson(principal);
+    const agentId = uuid(agentIdRaw, 'agentId');
+    const venue = await this.venue();
+    const now = this.deps.now();
+    const todayStart = Date.parse(`${utcDay(now)}T00:00:00Z`);
+    const since = new Date(todayStart - (PNL_DAYS - 1) * DAY_MS);
+    const weekFrom = todayStart - 6 * DAY_MS;
+    const allowances = await this.deps.store.listForAgent(principal.userId, agentId);
+    const asset = allowances[0]?.asset ?? null;
+    const ours = new Set<string>();
+    const accounts = new Map<string, AllowanceRecord>();
+    for (const a of allowances) {
+      if (a.asset !== asset) continue;
+      accounts.set(`${a.venueId}|${a.owner}|${a.subAccount}`, a);
+      for (const d of await this.deps.store.draws(a.userId, a.allowanceId)) {
+        const key = ownAgentOrderKey(agentId, d.orderId);
+        const stored = await this.deps.door.stored(principal, key);
+        if (!stored?.signature) continue;
+        const read = await this.deps.door.orderByKey(principal, key);
+        if (read.venueClientOrderId) ours.add(read.venueClientOrderId);
+      }
+    }
+    const byDay = new Map<string, Amount>();
+    for (let i = 0; i < PNL_DAYS; i++) byDay.set(utcDay(new Date(since.getTime() + i * DAY_MS)), ZERO);
+    let today: Amount = ZERO;
+    let week: Amount = ZERO;
+    let total: Amount = ZERO;
+    let fills = 0;
+    let best: OwnAgentPnlFill | null = null;
+    let worst: OwnAgentPnlFill | null = null;
+    let asOf = now;
+    if (ours.size > 0 && asset !== null) {
+      const quoteOf = new Map<string, string>();
+      for (const m of (await venue.markets(null)).value) quoteOf.set(m.symbol, m.quoteAsset);
+      for (const a of accounts.values()) {
+        const read = await venue.fills(this.sub(a), since);
+        if (read.asOf < asOf) asOf = read.asOf;
+        for (const f of read.value) {
+          if (f.realisedPnl === null || f.venueClientOrderId === null || !ours.has(f.venueClientOrderId)) continue;
+          if (f.filledAt < since || f.filledAt > now || quoteOf.get(f.symbol) !== asset) continue;
+          const day = utcDay(f.filledAt);
+          byDay.set(day, add(byDay.get(day) ?? ZERO, f.realisedPnl));
+          total = add(total, f.realisedPnl);
+          if (f.filledAt.getTime() >= weekFrom) week = add(week, f.realisedPnl);
+          if (f.filledAt.getTime() >= todayStart) today = add(today, f.realisedPnl);
+          fills++;
+          const fill: OwnAgentPnlFill = {
+            symbol: f.symbol,
+            side: f.side,
+            amount: f.amount,
+            price: f.price,
+            realised: f.realisedPnl,
+            filledAt: f.filledAt,
+          };
+          if (compare(f.realisedPnl, ZERO) > 0 && (!best || compare(f.realisedPnl, best.realised) > 0)) best = fill;
+          if (compare(f.realisedPnl, ZERO) < 0 && (!worst || compare(f.realisedPnl, worst.realised) < 0)) worst = fill;
+        }
+      }
+    }
+    return {
+      asset,
+      days: [...byDay].map(([day, realised]) => ({ day, realised })),
+      today,
+      week,
+      total,
+      fills,
+      best,
+      worst,
+      asOf,
       test: isTestVenue(venue.venue),
     };
   }

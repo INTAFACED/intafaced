@@ -6,7 +6,6 @@ import { TradingHoldReason } from '../../../account';
 import { useSession } from '../../../session';
 import { createToolApi } from '../../tool-api';
 import { useVenueMode } from '../../use-venue-mode';
-import { venueCopy } from '../../venue/venue-copy';
 import { AppScope } from '../../../../shared/app-system';
 import { shownCode } from '../../../../shared/reference';
 import { useMounted } from '../../../../shared/outside';
@@ -43,7 +42,8 @@ import { OTC_DESK_ID, OtcConvert } from './OtcConvert';
 import { RecentConversions } from './RecentConversions';
 import { RouteCard } from './RouteCard';
 import { useConvertPairs } from './use-pairs';
-import { VenueConvertRoom, type VenueConvertParts } from './VenueConvert';
+import { VenueTradeChecking } from '../venue-trade/VenueTrade';
+import { VenueConvertRoom } from './VenueConvert';
 
 const ACTIVITY_HREF = '/money/activity?tab=all';
 
@@ -94,7 +94,6 @@ function CardState({ testId = 'cvt-card', busy, children }: { testId?: string; b
 export default function TradeConvertScreen({ search }: ScreenProps) {
   const { t } = convertCopy.useCopy();
   const bt = buyCopy.useCopy().t;
-  const vt = venueCopy.useCopy().t;
   const markets = useMarkets();
   const { session: signedIn } = useSession();
   const asked = useMemo(() => readSearch(search), [search]);
@@ -108,20 +107,15 @@ export default function TradeConvertScreen({ search }: ScreenProps) {
   const shown = routeAsked ?? (chosen && edgeFor(all, chosen.from, chosen.to) ? chosen : pair);
   const venue = useVenueMode();
 
-  let card: React.ReactNode;
-  if (venue.mode === 'on') card = null;
-  else if (venue.mode === 'checking')
-    card = (
-      <CardState testId="cvt-card--skeleton" busy>
-        {venue.retrying ? (
-          <SheetLine role="status" marks={{ 'data-venue-reconnecting': '' }}>
-            {vt('Reconnecting')}
-          </SheetLine>
-        ) : null}
-        <SheetState kind="loading" rows={4} label={t('Convert')} />
-      </CardState>
+  if (venue.mode !== 'off')
+    return (
+      <div data-testid="if-convert">
+        <AppScope>{venue.mode === 'on' ? <VenueConvertRoom mode={venue} asked={asked} /> : <VenueTradeChecking mode={venue} />}</AppScope>
+      </div>
     );
-  else if (markets.status === 'loading')
+
+  let card: React.ReactNode;
+  if (markets.status === 'loading')
     card = (
       <CardState testId="cvt-card--skeleton" busy>
         <SheetState kind="loading" rows={4} label={t('Convert')} />
@@ -154,9 +148,9 @@ export default function TradeConvertScreen({ search }: ScreenProps) {
     );
   else card = <ConvertCard key={`${shown.from}>${shown.to}`} all={all} from={shown.from} to={shown.to} onPair={setChosen} />;
 
-  const pairText = shown && venue.mode === 'off' ? t('{from} to {to}', { from: shown.from, to: shown.to }) : '';
+  const pairText = shown ? t('{from} to {to}', { from: shown.from, to: shown.to }) : '';
 
-  const page = ({ form, side }: VenueConvertParts) => (
+  const page = ({ form, side }: { form: React.ReactNode; side: React.ReactNode }) => (
     <div data-testid="if-convert">
       <AppScope>
         <TradePageHead
@@ -201,10 +195,9 @@ export default function TradeConvertScreen({ search }: ScreenProps) {
     </div>
   );
 
-  if (venue.mode === 'on') return <VenueConvertRoom mode={venue} asked={{ from: asked.from, to: asked.to }} layout={page} />;
   return page({
     form: card,
-    side: signedIn && venue.mode === 'off' ? <RecentConversions /> : null,
+    side: signedIn ? <RecentConversions /> : null,
   });
 }
 

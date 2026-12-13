@@ -135,8 +135,10 @@ export async function readMainWaiting(list, jobsOf) {
   );
 }
 
-export async function budgetSpent(ask) {
-  return isBudgetResponse(await ask()) ? "GitHub's hourly API budget is spent, so what this pull request touches couldn't be read" : null;
+export async function budgetSpent(ask, pickMetIt = false) {
+  return pickMetIt || isBudgetResponse(await ask())
+    ? "GitHub's hourly API budget is spent, so what this pull request touches couldn't be read"
+    : null;
 }
 
 async function api(repo, path, token, method = 'GET') {
@@ -194,12 +196,14 @@ async function main() {
       budget:
         process.env.GITHUB_EVENT_NAME === 'pull_request'
           ? () =>
-              budgetSpent(() =>
-                githubFetch(
-                  `/repos/${REPO}`,
-                  { headers: { authorization: `Bearer ${GH_TOKEN}`, accept: 'application/vnd.github+json' } },
-                  { timeoutMs: 30_000 },
-                ),
+              budgetSpent(
+                () =>
+                  githubFetch(
+                    `/repos/${REPO}`,
+                    { headers: { authorization: `Bearer ${GH_TOKEN}`, accept: 'application/vnd.github+json' } },
+                    { timeoutMs: 30_000 },
+                  ),
+                process.env.PICK_BUDGET_SPENT === 'true',
               )
           : null,
       main: () => readMainWaiting((p) => get(REPO, p, GH_TOKEN), jobsOf),

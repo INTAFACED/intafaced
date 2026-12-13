@@ -3452,6 +3452,13 @@
         { "k": "min_length", "n": 1 },
         { "k": "max_length", "n": 64 }
       ]
+    },
+    {
+      "t": "object",
+      "shape": [
+        ["id", 334],
+        ["paused", 448]
+      ]
     }
   ],
   "inputs": {
@@ -3532,6 +3539,7 @@
     "own.memory.clear": 420,
     "own.memory.get": 423,
     "own.memory.setEnabled": 425,
+    "own.pause": 944,
     "own.paymentMethod.get": 333,
     "own.paymentMethod.set": 428,
     "own.policy.add": 432,

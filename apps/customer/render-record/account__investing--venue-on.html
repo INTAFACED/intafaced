@@ -37,7 +37,8 @@
 <path d="M3.262 15.326A1 1 0 0 0 4 17h16a1 1 0 0 0 .74-1.673C19.41 13.956 18 12.499 18 8A6 6 0 0 0 6 8c0 4.499-1.411 5.956-2.738 7.326">
 </path>
 </svg>
-<span data-testid="tb-badge" class="tb-badge">3</span>
+<span data-testid="tb-badge" class="tb-badge" aria-hidden="true">
+</span>
 </button>
 <a class="app-key app-key--lime" href="/trade/futures">
 <svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
@@ -175,17 +176,17 @@
 </path>
 </svg>
 </span>
-<div class="app-metal__top">
+<span class="app-metal__top">
 <span>
 <span class="app-metal__k">Your wallet <span class="app-tag">Passkey</span>
 </span>
 </span>
 <span class="app-mono app-t2">0x0000…00a2</span>
-</div>
-<div class="app-metal__figure app-num app-mask">Not known</div>
-<div class="app-metal__foot">
+</span>
+<span class="app-metal__figure app-num app-mask">Not known</span>
+<span class="app-metal__foot">
 <span>Your wallet’s network did not answer.</span>
-</div>
+</span>
 </section>
 </a>
 </div>
@@ -223,7 +224,9 @@
 <span class="app-row__main">
 <span class="app-row__name">Post-quantum protection</span>
 </span>
-<span class="app-label app-t2">Not known</span>
+<span class="app-state app-state--plain">
+<span class="app-state__dot" aria-hidden="true">
+</span>Off</span>
 <span class="app-row__chev">
 <svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
 <path d="m9.5 6 6 6-6 6">
@@ -399,7 +402,65 @@
 </svg>
 </a>
 </div>
-<p class="app-pline" data-testid="assets-recent-unread" role="status">Some of your activity couldn’t be read right now, so it isn’t listed here. All activity says which.</p>
+<div data-testid="assets-recent-list">
+<div class="app-only-l">
+<table class="app-table app-recent" aria-label="Activity">
+<thead>
+<tr>
+<th scope="col" class="app-table__l">What</th>
+<th scope="col">When</th>
+<th scope="col">Detail</th>
+<th scope="col">Amount</th>
+<th scope="col">Status</th>
+</tr>
+</thead>
+<tbody>
+<tr data-testid="assets-recent-row" data-source="venue" data-ref="test-fill-1" data-state="completed">
+<td class="app-table__l">
+<span class="app-table__mk">
+<span class="app-row__lead" aria-hidden="true">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M7 3.5v17M17 3.5v17M5 7.5h4v8H5zM15 6h4v6.5h-4z">
+</path>
+</svg>
+</span>
+<span>Bought BTC</span>
+</span>
+</td>
+<td>
+<time datetime="2026-10-21T07:00:00.000Z">21 Oct, 07:00</time>
+</td>
+<td class="app-t2">0.15 BTC for 6,781.5 USDC</td>
+<td class="app-num app-mask app-gain">+0.15 BTC</td>
+<td class="app-t2">Completed</td>
+</tr>
+</tbody>
+</table>
+</div>
+<div class="app-only-p">
+<ul class="app-rows" aria-label="Activity">
+<li data-testid="assets-recent-item" data-ref="test-fill-1">
+<div class="app-row app-row--plain">
+<span class="app-row__lead">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M7 3.5v17M17 3.5v17M5 7.5h4v8H5zM15 6h4v6.5h-4z">
+</path>
+</svg>
+</span>
+<span class="app-row__main">
+<span class="app-row__name">Bought BTC</span>
+<span class="app-row__sub">21 Oct, 07:00</span>
+</span>
+<span class="app-row__end">
+<span class="app-row__value app-num app-gain">+0.15 BTC</span>
+<span class="app-row__note app-num">Completed</span>
+</span>
+</div>
+</li>
+</ul>
+</div>
+</div>
+<p class="app-pline" role="status" data-testid="assets-recent-unread">Some of your activity couldn’t be read right now, so it isn’t listed here. All activity says which.</p>
 </section>
 </section>
 <div class="app-only-p">

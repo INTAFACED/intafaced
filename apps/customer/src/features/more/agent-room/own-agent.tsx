@@ -59,6 +59,7 @@ import {
 } from '@intafaced/contracts/agents-own-procedures';
 import { callAs } from '../../../shared/api';
 import { localeDateTime } from '@intafaced/i18n/display';
+import { AgentTrading } from '../agents-room/AgentTrading';
 import { Stamp } from '../../../shared/Stamp';
 
 type ToolEntry = OwnAgentCatalogue['tools'][number];
@@ -113,6 +114,7 @@ const CODE_WORDS = {
   'agents.own.delete_published': 'code_own_delete_published',
   'agents.own.delete_has_sessions': 'code_own_delete_has_sessions',
   'agents.agent.disabled': 'code_agent_disabled',
+  'agents.agent.paused': 'code_agent_paused',
 } as const;
 const wordsKey = (code: string) => (Object.hasOwn(CODE_WORDS, code) ? CODE_WORDS[code as keyof typeof CODE_WORDS] : null);
 
@@ -430,20 +432,20 @@ function fieldsOf(fields: Readonly<Record<string, string>>): string {
     .join('; ');
 }
 
-function ProtectionCheck({ agent }: { agent: OwnAgent }) {
+export function ProtectionCheck({ agent }: { agent: OwnAgent }) {
   const { t } = agentBuilderCopy.useCopy();
   return (
     <Panel title={t('checkTitle')} role="region" aria-label={t('checkTitle')}>
       {agent.findings.length ? (
         <ul>
           {agent.findings.map((finding) => (
-            <li key={finding.code}>
+            <li key={finding.code} data-code={finding.code}>
               {finding.code === 'agents.spend.cap_unset'
                 ? t('finding_cap')
                 : finding.code === 'agents.own.name_unset'
                   ? t('finding_name')
                   : t('code_other')}{' '}
-              · {finding.blocksPublishing ? t('blocksPublishing') : t('advisory')} <code lang="zxx">{finding.code}</code>
+              · {finding.blocksPublishing ? t('blocksPublishing') : t('advisory')}
             </li>
           ))}
         </ul>
@@ -476,10 +478,10 @@ const PAGES = [
 ] as const;
 type Page = (typeof PAGES)[number];
 
-export function OwnAgentPage({ id }: { id: string }) {
+export function OwnAgentPage({ id, initial = 'Build' }: { id: string; initial?: Page }) {
   const api = useApi();
   const { t } = agentBuilderCopy.useCopy();
-  const [page, setPage] = useState<Page>('Build');
+  const [page, setPage] = useState<Page>(initial);
   const [focusRun, setFocusRun] = useState<string | null>(null);
   const session = useState<string | null>(null);
   const [usageRuns, setUsageRuns] = useState(0);
@@ -508,6 +510,7 @@ export function OwnAgentPage({ id }: { id: string }) {
               label={t('pagesLabel')}
             />
             <AgentStatus id={agent.id} />
+            <AgentTrading agent={agent} />
             <p className="lt-muted" data-testid="agent-version">
               {t(agent.state === 'published' ? 'versionPublished' : 'versionDraft', { version: String(agent.version) })}
             </p>
@@ -586,10 +589,11 @@ function AgentStatus({ id }: { id: string }) {
   const { t } = agentBuilderCopy.useCopy();
   const loaded = useResource((signal) => api.call(AGENTS_OWN_STATUS, { id }, { signal }), `own-status:${id}`);
   if (loaded.resource.status !== 'ready') return null;
-  const off = loaded.resource.data.status !== 'active';
+  const status = loaded.resource.data.status;
+  const off = status !== 'active' && status !== 'paused';
   return (
     <section aria-label={t('agentStatusTitle')}>
-      <p data-testid="agent-status">{t(off ? 'status_disabled' : 'status_active')}</p>
+      <p data-testid="agent-status">{t(off ? 'status_disabled' : status === 'paused' ? 'status_paused' : 'status_active')}</p>
       {off ? (
         <>
           <p className="lt-muted">{t('disabledNote')}</p>
@@ -1061,7 +1065,9 @@ function Runs({ agent, version = 0 }: { agent: OwnAgent; version?: number }) {
                             ? t('bg_stopped_quarantined')
                             : run.stopCode === 'agents.agent.disabled_by_kind'
                               ? t('bg_stopped_kind')
-                              : t('bg_stopped_other')}
+                              : run.stopCode === 'agents.agent.paused'
+                                ? t('bg_stopped_paused')
+                                : t('bg_stopped_other')}
                     </td>
                     <td>{run.stopCode ? <code lang="zxx">{run.stopCode}</code> : null}</td>
                     <td data-testid="run-cost">{run.cost}</td>

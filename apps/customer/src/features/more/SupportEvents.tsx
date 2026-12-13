@@ -6,7 +6,6 @@ import { useResource } from '../../shared/resource';
 import { Button } from '@intafaced/ui/lit';
 import { supportEventsCopy } from './support-events-copy';
 import { EmptyNote, FailureNote, Waiting } from './volt-parts';
-import { localeDateTime } from '@intafaced/i18n/display';
 import { Stamp } from '../../shared/Stamp';
 
 export type SupportEvent = SupportTicketEvent;
@@ -30,7 +29,7 @@ function hasSupportEventGap(rows: SupportEvent[]) {
 
 export function SupportEvents({ ticketId, ticketUpdatedAt }: { ticketId: string; ticketUpdatedAt: string }) {
   const { api, userId } = useSession();
-  const { t, Copy, requestedLocale, languageFor } = supportEventsCopy.useCopy();
+  const { t, Copy, languageFor } = supportEventsCopy.useCopy();
   const headingId = useId();
   const [limit, setLimit] = useState(50);
   const { resource, reload } = useResource(async (signal) => {
@@ -83,8 +82,8 @@ export function SupportEvents({ ticketId, ticketUpdatedAt }: { ticketId: string;
                       <p className="lt-hint">
                         <Copy k={event.actorRole === 'operator' ? 'operator' : event.actorId === userId ? 'you' : 'user'} />
                         {' · '}
-                        <time dateTime={event.occurredAt} lang={requestedLocale}>
-                          {localeDateTime(new Date(event.occurredAt), undefined, requestedLocale)}
+                        <time dateTime={event.occurredAt} lang="zxx">
+                          <Stamp at={event.occurredAt} />
                         </time>
                       </p>
                       {event.kind === 'status_changed' && event.fromStatus && event.toStatus && (

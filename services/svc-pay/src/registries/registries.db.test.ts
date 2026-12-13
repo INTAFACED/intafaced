@@ -70,7 +70,7 @@ describe('venue, network and wallet-route registries', () => {
     },
   };
 
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  // oxlint-disable-next-line typescript/no-explicit-any -- test passes untyped payloads to exercise runtime validation
   let api: any;
   const reg = () => api.founderAdmin.registries;
   const approval = { approvalId: 'appr-1', operationId: 'op-1' };

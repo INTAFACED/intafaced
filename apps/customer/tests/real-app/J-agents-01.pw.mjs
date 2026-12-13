@@ -1,6 +1,16 @@
 // World: restart
 import { test, expect } from './journey.mjs';
-import { UNBUILT, agentCard, agentDetails, agentSection, launchAgentsRun, openAgents, openNavigatorSession, tableIn } from './agents.mjs';
+import {
+  UNBUILT,
+  agentCard,
+  agentDetails,
+  agentSection,
+  everyAgent,
+  launchAgentsRun,
+  openAgents,
+  openNavigatorSession,
+  tableIn,
+} from './agents.mjs';
 import { signIn } from './desk.mjs';
 import { randomBytes } from 'node:crypto';
 import { existsSync, rmSync, writeFileSync } from 'node:fs';
@@ -240,6 +250,10 @@ test(`${J} #1 opens Agents: the catalogue from the stored list with filters, sor
     portfolio: 'Portfolio planner',
     'risk-compliance': 'Risk and compliance',
   };
+  await expect(agentCard(page, 'Navigator')).toBeVisible();
+  for (const name of ['Merchant watcher', 'Launch check', 'Growth drafts', 'Risk and compliance'])
+    await expect(agentCard(page, name)).toHaveCount(0);
+  await everyAgent(page);
   const storedNames = storedList.map((row) => LABEL[row.agentId] ?? row.name ?? row.agentId).sort((a, b) => a.localeCompare(b));
   const cardNames = (await main(page).getByRole('article').getByRole('heading', { level: 3 }).allInnerTexts()).sort((a, b) =>
     a.localeCompare(b),
@@ -256,8 +270,6 @@ test(`${J} #1 opens Agents: the catalogue from the stored list with filters, sor
   const shownNames = async () =>
     (await main(page).getByRole('article').getByRole('heading', { level: 3 }).allInnerTexts()).sort((x, y) => x.localeCompare(y));
   // Search narrows the stored cards to the ones whose name matches, and clearing it brings every one back.
-  // The drawn catalogue keeps search and sort behind its search key.
-  await main(page).getByRole('button', { name: 'Search and sort', exact: true }).click(UNBUILT);
   const search = main(page).getByRole('textbox', { name: 'Search agents' });
   await search.fill('nav');
   await expect.poll(shownNames).toEqual(storedNames.filter((name) => /nav/i.test(name)));

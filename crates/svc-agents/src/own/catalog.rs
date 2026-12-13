@@ -339,7 +339,12 @@ pub fn own_tool(name: &str) -> Option<OwnTool> {
     own_tools().into_iter().find(|t| t.name == name)
 }
 
-pub const OWN_TEMPLATES: [(&str, &[&str]); 2] = [
+/// The four that trade hold no tool: svc-trade runs their rules (`own-agent-plans.ts`), no model does.
+pub const OWN_TEMPLATES: [(&str, &[&str]); 6] = [
+    ("grid-trader", &[]),
+    ("dca-buyer", &[]),
+    ("rebalancer", &[]),
+    ("stop-guard", &[]),
     (
         "service-starter",
         &[
@@ -590,7 +595,14 @@ mod tests {
     fn templates_parse_as_the_boot_reads_them() {
         assert_eq!(
             parse_own_templates(None).unwrap(),
-            vec!["service-starter", "blank"]
+            vec![
+                "grid-trader",
+                "dca-buyer",
+                "rebalancer",
+                "stop-guard",
+                "service-starter",
+                "blank"
+            ]
         );
         assert_eq!(parse_own_templates(Some(" blank ")).unwrap(), vec!["blank"]);
         assert_eq!(

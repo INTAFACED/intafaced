@@ -44,6 +44,10 @@ export class SelfFreezeLift {
     this.log = log;
   }
 
+  wait(): number | null {
+    return this.waitSeconds ?? null;
+  }
+
   assertConfigured(): void {
     assertLiftWaitSet(this.waitSeconds);
   }

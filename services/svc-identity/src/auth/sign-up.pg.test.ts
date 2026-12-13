@@ -193,7 +193,7 @@ if (!available) {
     it('a new address: its code makes no account and no session, and the details then make one with the email proved', async () => {
       const email = newEmail();
       const asked = await anon().auth.loginCodeRequest({ identifier: email });
-      expect(asked).toEqual({ accepted: true, flowId: expect.any(String), resendAfterSeconds: 60 });
+      expect(asked).toEqual({ accepted: true, flowId: expect.any(String), resendAfterSeconds: 60, expiresAt: expect.any(String) });
       expect(sent).toEqual([expect.objectContaining({ email, purpose: 'signup-code', code: expect.stringMatching(/^\d{6}$/) })]);
       const code = sent[0]!.code;
       expect(JSON.stringify(await db.sql`SELECT * FROM auth_flows`)).not.toContain(code);
@@ -282,7 +282,8 @@ if (!available) {
         await shut.auth.loginCodeRequest({ identifier: newEmail() }),
         await unset.auth.loginCodeRequest({ identifier: newEmail() }),
       ];
-      for (const answer of answers) expect(answer).toEqual({ accepted: true, flowId: expect.any(String), resendAfterSeconds: 60 });
+      for (const answer of answers)
+        expect(answer).toEqual({ accepted: true, flowId: expect.any(String), resendAfterSeconds: 60, expiresAt: expect.any(String) });
       expect(sent.length).toBe(before);
       nowMs += 61_000;
       await expect(listed.auth.loginCodeResend({ flowId: answers[0]!.flowId })).resolves.toMatchObject({ accepted: true });
@@ -291,6 +292,7 @@ if (!available) {
         accepted: true,
         flowId: expect.any(String),
         resendAfterSeconds: 60,
+        expiresAt: expect.any(String),
       });
       expect(sent.slice(before)).toEqual([expect.objectContaining({ email: invited, purpose: 'signup-code' })]);
     });

@@ -1,9 +1,9 @@
 import { z } from 'zod';
-import { defineProcedure, NO_INPUT } from './procedure.js';
+import { defineProcedure } from './procedure.js';
 import { jobOutput, lineTotalOutput, requestInput, STATEMENT_REPORTS, statementOutput } from './bank-call-schemas.js';
 import { assetIdSchema } from './asset-id.js';
 
-const base = { service: 'svc-bank', module: 'bank', transport: 'trpc' } as const;
+const base = { service: 'svc-bank', module: 'bank', transport: 'trpc', refusals: {} } as const;
 
 export const BANK_STATEMENTS_EXPORT = defineProcedure({
   ...base,
@@ -11,7 +11,6 @@ export const BANK_STATEMENTS_EXPORT = defineProcedure({
   kind: 'query',
   path: 'statements.export',
   access: { caller: 'scope', scope: 'bank:read', module: 'bank' },
-  refusals: {},
   input: z
     .object({
       from: z.string().datetime({ offset: true }),
@@ -35,7 +34,6 @@ export const BANK_STATEMENTS_JOBS_CREATE = defineProcedure({
   kind: 'mutation',
   path: 'statements.jobs.create',
   access: { caller: 'scope', scope: 'bank:read', module: 'bank' },
-  refusals: {},
   input: requestInput,
   output: jobOutput,
   samples: [
@@ -50,10 +48,7 @@ export const BANK_STATEMENTS_JOBS_LIST = defineProcedure({
   kind: 'query',
   path: 'statements.jobs.list',
   access: { caller: 'scope', scope: 'bank:read', module: 'bank' },
-  refusals: {},
-  input: NO_INPUT,
   output: z.object({ enabled: z.boolean(), items: z.array(jobOutput) }),
-  samples: [{ verdict: 'accept' }],
 });
 
 export const BANK_STATEMENTS_JOBS_DOWNLOAD = defineProcedure({
@@ -62,7 +57,6 @@ export const BANK_STATEMENTS_JOBS_DOWNLOAD = defineProcedure({
   kind: 'query',
   path: 'statements.jobs.download',
   access: { caller: 'scope', scope: 'bank:read', module: 'bank' },
-  refusals: {},
   input: z.object({ id: z.string().guid() }).strict(),
   output: statementOutput,
   samples: [
@@ -77,7 +71,6 @@ export const BANK_STATEMENTS_LETTERS_REQUEST = defineProcedure({
   kind: 'mutation',
   path: 'statements.letters.request',
   access: { caller: 'scope', scope: 'bank:write', module: 'bank' },
-  refusals: {},
   input: z.object({ kind: z.enum(['ownership', 'balance']) }).strict(),
   output: z.object({ id: z.string() }),
   samples: [
@@ -92,7 +85,6 @@ export const BANK_STATEMENTS_TAX_LIST = defineProcedure({
   kind: 'query',
   path: 'statements.tax.list',
   access: { caller: 'scope', scope: 'bank:read', module: 'bank' },
-  refusals: {},
   input: z.object({ year: z.number().int().min(1970).max(2200) }).strict(),
   output: z.object({ items: z.array(z.object({ id: z.string() })) }),
   samples: [
@@ -107,7 +99,6 @@ export const BANK_STATEMENTS_TOTALS = defineProcedure({
   kind: 'query',
   path: 'statements.totals',
   access: { caller: 'scope', scope: 'bank:read', module: 'bank' },
-  refusals: {},
   input: z
     .object({
       from: z.string().datetime({ offset: true }),

@@ -3,6 +3,7 @@ import { randomBytes } from 'node:crypto';
 import path from 'node:path';
 import { privateKeyToAccount } from 'viem/accounts';
 import { test, expect } from './journey.mjs';
+import { walletSection } from './wallet-page.mjs';
 import { ROOT, api, fromUnits, journeyState, restartService, tool, toUnits } from './stack.mjs';
 import { reviewSheet, signIn, signUp, verify } from './desk.mjs';
 import { TEST_WALLET, installTestWallet, testWalletKey } from './test-wallet.mjs';
@@ -575,7 +576,7 @@ async function connectToAccount(browser, account, walletKey) {
     await installTestWallet(page, { chainId: CHAIN_ID, privateKey: walletKey });
     await signIn(page, account);
     await page.goto('/wallet');
-    await page.getByRole('button', { name: 'Venue account', exact: true }).click();
+    await walletSection(page, 'Venue account');
     const connected = page.getByRole('heading', { name: 'Connected', exact: true });
     const connect = page.getByRole('button', { name: `Connect ${TEST_WALLET.name}`, exact: true });
     await expect(connected.or(connect).first()).toBeVisible({ timeout: 30_000 });

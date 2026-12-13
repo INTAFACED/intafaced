@@ -20,10 +20,6 @@ const world = vi.hoisted(() => ({
 }));
 const sign = vi.fn();
 
-vi.mock('../../../../shared/preferences', async (original) => {
-  const real = await original<typeof import('../../../../shared/preferences')>();
-  return { ...real, usePreferences: () => real.currentPreferences() };
-});
 vi.mock('../../../../data/hooks', () => ({ useDataEnv: () => ({ poller: { recordExternalRequest: () => undefined } }) }));
 vi.mock('../../../protocol/wallet/WalletProvider', async (original) => ({
   ...(await original<typeof import('../../../protocol')>()),
@@ -143,16 +139,13 @@ function create(input: { clientRequestId?: string }, unapproved: string, view: o
   if (!world.connected) return no(world.refusal);
   return ok({ ruleId: 'r-1', botId: 'b-1', amount: '10', quoteAsset: 'USDC', next: null, ...view });
 }
-vi.mock('../../../session/session', () => ({
-  useSession: () => ({ userId: 'u-12823', session: { accessToken: 't' }, api }),
-  useApi: () => api,
-}));
 
 import { VenueGridFacts, useVenueGrid } from './GridVenue';
 import { RecurringBuyButton, RecurringRoom } from './RecurringBuy';
 import { VenueFollowWizard } from './VenueFollowWizard';
 import type { ApiResult } from '../../../../shared/api';
 import type { GridRequest, RoomApi } from './api';
+import { TestSessionProvider } from '../../../session';
 
 let host: HTMLDivElement;
 let root: Root;
@@ -205,7 +198,19 @@ describe('a grid bot', () => {
     return null;
   }
   const start = async () => {
-    await act(async () => root.render(<Grid />));
+    await act(async () =>
+      root.render(
+        <TestSessionProvider
+          value={{
+            userId: 'u-12823',
+            session: { accessToken: 't' },
+            api,
+          }}
+        >
+          <Grid />
+        </TestSessionProvider>,
+      ),
+    );
     return act(() => grid.create({ clientRequestId: 'grid-1' } as GridRequest));
   };
 
@@ -240,7 +245,19 @@ describe('a grid bot', () => {
 
 describe('a recurring buy', () => {
   const save = async () => {
-    await act(async () => root.render(<RecurringBuyButton asset="BTC" />));
+    await act(async () =>
+      root.render(
+        <TestSessionProvider
+          value={{
+            userId: 'u-12823',
+            session: { accessToken: 't' },
+            api,
+          }}
+        >
+          <RecurringBuyButton asset="BTC" />
+        </TestSessionProvider>,
+      ),
+    );
     await press('Recurring buy');
     await press('Save');
   };
@@ -270,7 +287,19 @@ describe('a weekly recurring buy, managed from the coin page (#15209)', () => {
   it('lists it with its next buy, and its Manage shows the source, the cap and a Pause that becomes Resume', async () => {
     world.connected = true;
     world.rule = { ...RULE, status: 'active', frequency: 'weekly', maxInvestment: '100', nextRunAt: '2026-12-19T00:00:00.000Z' };
-    await act(async () => root.render(<RecurringBuyButton asset="BTC" />));
+    await act(async () =>
+      root.render(
+        <TestSessionProvider
+          value={{
+            userId: 'u-12823',
+            session: { accessToken: 't' },
+            api,
+          }}
+        >
+          <RecurringBuyButton asset="BTC" />
+        </TestSessionProvider>,
+      ),
+    );
     await press('My recurring buys');
     await vi.waitFor(() => expect(document.querySelector('table')?.textContent).toContain('19 Dec'));
     await press('Manage');
@@ -301,7 +330,19 @@ describe('a copy follow', () => {
   async function follow() {
     onFollowed.mockReset();
     const props = { open: true, onOpenChange: () => undefined, api: room as RoomApi, desk: null, initialLeader: 'lead-1', onFollowed };
-    await act(async () => root.render(<VenueFollowWizard {...props} venueName="TEST venue" builder={BUILDER as never} />));
+    await act(async () =>
+      root.render(
+        <TestSessionProvider
+          value={{
+            userId: 'u-12823',
+            session: { accessToken: 't' },
+            api,
+          }}
+        >
+          <VenueFollowWizard {...props} venueName="TEST venue" builder={BUILDER as never} />
+        </TestSessionProvider>,
+      ),
+    );
     await type('Your country', 'ID');
     await press('Next');
     await vi.waitFor(() => expect(document.querySelector('[role="checkbox"], input[type="checkbox"]')).not.toBeNull());
@@ -352,7 +393,19 @@ describe('a bot waiting for its permission, read while the connection had run ou
   it.each(EACH)('a grid bot, %s: signing asks for the connection signature, then the permission', async (refusal) => {
     world.refusal = refusal;
     const onDone = vi.fn();
-    await act(async () => root.render(<VenueGridFacts bot={BOT as never} api={room} onDone={onDone} />));
+    await act(async () =>
+      root.render(
+        <TestSessionProvider
+          value={{
+            userId: 'u-12823',
+            session: { accessToken: 't' },
+            api,
+          }}
+        >
+          <VenueGridFacts bot={BOT as never} api={room} onDone={onDone} />
+        </TestSessionProvider>,
+      ),
+    );
     await press('Sign the agent permission');
     await vi.waitFor(() => expect(onDone).toHaveBeenCalledOnce());
     expect(asked()).toEqual(['message', 'typedData']);
@@ -363,7 +416,19 @@ describe('a bot waiting for its permission, read while the connection had run ou
   it('a running grid bot due for renewal: renewing asks for the connection signature, then the new permission', async () => {
     const onDone = vi.fn();
     const due = { ...BOT, status: 'running', venue: { ...VENUE, needsRenewal: true } };
-    await act(async () => root.render(<VenueGridFacts bot={due as never} api={room} onDone={onDone} />));
+    await act(async () =>
+      root.render(
+        <TestSessionProvider
+          value={{
+            userId: 'u-12823',
+            session: { accessToken: 't' },
+            api,
+          }}
+        >
+          <VenueGridFacts bot={due as never} api={room} onDone={onDone} />
+        </TestSessionProvider>,
+      ),
+    );
     await press('Renew the agent permission');
     await vi.waitFor(() => expect(onDone).toHaveBeenCalledOnce());
     expect(asked()).toEqual(['message', 'typedData']);
@@ -372,7 +437,19 @@ describe('a bot waiting for its permission, read while the connection had run ou
 
   it.each(EACH)('a recurring buy, %s: signing asks for the connection signature, then the permission', async (refusal) => {
     world.refusal = refusal;
-    await act(async () => root.render(<RecurringRoom path="/trade/recurring" />));
+    await act(async () =>
+      root.render(
+        <TestSessionProvider
+          value={{
+            userId: 'u-12823',
+            session: { accessToken: 't' },
+            api,
+          }}
+        >
+          <RecurringRoom path="/trade/recurring" />
+        </TestSessionProvider>,
+      ),
+    );
     await press('Manage');
     await press('Sign the agent permission');
     await vi.waitFor(() => expect(document.querySelector('[role="status"]')?.textContent).toContain('Agent permission updated.'));
@@ -383,7 +460,19 @@ describe('a bot waiting for its permission, read while the connection had run ou
   it('declined: nothing is signed or sent', async () => {
     sign.mockResolvedValue({ status: 'rejected' });
     const onDone = vi.fn();
-    await act(async () => root.render(<VenueGridFacts bot={BOT as never} api={room} onDone={onDone} />));
+    await act(async () =>
+      root.render(
+        <TestSessionProvider
+          value={{
+            userId: 'u-12823',
+            session: { accessToken: 't' },
+            api,
+          }}
+        >
+          <VenueGridFacts bot={BOT as never} api={room} onDone={onDone} />
+        </TestSessionProvider>,
+      ),
+    );
     await press('Sign the agent permission');
     await vi.waitFor(() => expect(document.querySelector('[role="alert"]')?.textContent).toContain('You declined to connect your wallet'));
     expect(asked()).toEqual(['message']);

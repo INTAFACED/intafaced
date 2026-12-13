@@ -51,6 +51,16 @@ export function testedThisTree({ kind, run, jobs, seen, parent, head, sameTree }
       ok: false,
       why: `run ${run.id} tested it on main ${seen.base.slice(0, 10)}, not on this commit's parent ${parent.slice(0, 10)}`,
     };
+  if (kind === 'gates') {
+    const tooling = jobs.filter((j) => /^Tooling tests \(.+\)$/.test(j.name ?? ''));
+    if (tooling.length) {
+      const bad = tooling.find((j) => j.conclusion !== 'success');
+      if (bad) return { ok: false, why: `run ${run.id}'s ${bad.name} was ${bad.conclusion ?? 'missing'}` };
+      for (const sh of ['1/4', '2/4', '3/4', '4/4'])
+        if (!tooling.some((j) => j.name === `Tooling tests (${sh})`))
+          return { ok: false, why: `run ${run.id} is missing Tooling tests (${sh})` };
+    }
+  }
   if (kind === 'tests') {
     const excused = jobs.find(
       (j) => j.name.startsWith('Tests (') && j.steps?.some((s) => s.name === EXCUSE_STEP && s.conclusion !== 'skipped'),

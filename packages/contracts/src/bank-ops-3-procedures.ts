@@ -3,7 +3,7 @@ import { defineProcedure } from './procedure.js';
 import { actionApprovalFields, amountString, signedAmountString } from './bank-call-schemas.js';
 import { assetIdSchema } from './asset-id.js';
 
-const base = { service: 'svc-bank', module: 'bank', transport: 'trpc' } as const;
+const base = { service: 'svc-bank', module: 'bank', transport: 'trpc', refusals: {} } as const;
 
 export const BANK_OPS_ACCRUE_INTEREST = defineProcedure({
   ...base,
@@ -11,7 +11,6 @@ export const BANK_OPS_ACCRUE_INTEREST = defineProcedure({
   kind: 'mutation',
   path: 'ops.accrueInterest',
   access: { caller: 'service', callers: ['svc-bank'], forbidden: 'ops job is callable only as svc-bank' },
-  refusals: {},
   input: z.object({ poolId: z.string().guid().optional(), at: z.string().datetime({ offset: true }).optional() }),
   output: z.object({
     results: z.array(
@@ -43,7 +42,6 @@ export const BANK_OPS_ABANDON_PENDING_LOAN = defineProcedure({
   kind: 'mutation',
   path: 'ops.abandonPendingLoan',
   access: { caller: 'scope', scope: 'admin:treasury' },
-  refusals: {},
   input: z.object({ loanId: z.string().guid(), ...actionApprovalFields }),
   output: z.object({
     released: amountString,
@@ -64,7 +62,6 @@ export const BANK_OPS_RECONCILE_LOAN_RESERVE = defineProcedure({
   kind: 'query',
   path: 'ops.reconcileLoanReserve',
   access: { caller: 'scope', scope: 'admin:treasury' },
-  refusals: {},
   input: z.object({ debtAssetId: z.string().min(1).max(16) }),
   output: z.object({
     reserveBalance: amountString,
@@ -125,7 +122,6 @@ export const BANK_OPS_CUSTOMER_CARDS = defineProcedure({
   kind: 'query',
   path: 'ops.customerCards',
   access: { caller: 'scope', scope: 'admin:read' },
-  refusals: {},
   input: z
     .object({
       userId: z.string().guid(),

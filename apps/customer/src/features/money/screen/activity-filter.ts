@@ -1,11 +1,9 @@
 import type { Preferences } from '../../../shared/preferences';
-import type { ActivityItem } from './deps';
-import type { ActivityGroup } from './activity-view';
 
 type Zone = Preferences['timeZone'];
 
 export type DirectionFilter = 'all' | 'in' | 'out';
-export const LINE_TYPES = ['trade', 'deposit', 'withdrawal', 'convert', 'transfer', 'other'] as const;
+const LINE_TYPES = ['trade', 'deposit', 'withdrawal', 'convert', 'transfer', 'other'] as const;
 export type LineType = (typeof LINE_TYPES)[number];
 export interface ActivityFilters {
   q: string;
@@ -60,8 +58,6 @@ export const askedOfTheBank = (f: ActivityFilters): boolean => {
   return Object.keys(narrowing).length > 0;
 };
 
-const hasWords = (item: ActivityItem): boolean => item.privateNote !== undefined || item.reportDescription !== undefined;
-
 const DAY = 24 * 60 * 60 * 1000;
 const DATE = /^(\d{4})-(\d{2})-(\d{2})$/;
 
@@ -94,21 +90,4 @@ export function inRange(postedAt: string, f: ActivityFilters, zone: Zone): boole
   if (from !== null && at < from) return false;
   if (to !== null && at >= to + DAY) return false;
   return true;
-}
-
-function haystack(item: ActivityItem, title: string): string {
-  return [title, item.kind, item.asset, item.amount, item.counterparty?.handle, item.spaceName, item.txId, item.id, item.orderId]
-    .filter((part): part is string => typeof part === 'string' && part !== '')
-    .join(' ')
-    .toLowerCase();
-}
-
-export function groupMatches(group: ActivityGroup, f: ActivityFilters, zone: Zone, title: string): boolean {
-  if (f.dir !== 'all' && group.main.direction !== f.dir) return false;
-  if (!inRange(group.main.postedAt, f, zone)) return false;
-  if (f.hasNote && !hasWords(group.main) && !group.lines.some(hasWords)) return false;
-  const needle = f.q.trim().replace(/^@/, '').toLowerCase();
-  if (!needle) return true;
-  const text = [haystack(group.main, title), ...group.lines.map((line) => haystack(line, ''))].join(' ');
-  return needle.split(/\s+/).every((word) => text.includes(word));
 }

@@ -287,7 +287,7 @@ export interface DeskProps extends RoomProps {
   arrangement?: { columns: readonly { region: 'pairs' | 'chart' | 'book' | 'tape'; width: string }[] };
 }
 
-const TICKET_TRACK = '18.75rem';
+const TICKET_TRACK = '16.40625rem';
 
 function arrangedStyle(arrangement: NonNullable<DeskProps['arrangement']>): React.CSSProperties {
   const names = [...arrangement.columns.map((c) => c.region), 'ticket'];
