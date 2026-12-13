@@ -184,8 +184,6 @@ export const personRooms = areaRooms('person', personCopy, [
     description: 'A new key with only the permissions it needs',
     area: 'person',
     screen: 'account',
-    alias: '/uc/safe/api-keys?at=create',
-    inPlace: true,
   },
   {
     path: '/uc/safe/api-keys/:keyId',
