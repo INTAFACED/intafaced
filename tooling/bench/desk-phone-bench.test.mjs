@@ -90,8 +90,12 @@ const open = (usableMs, js, miss = null) => {
   assert.deepEqual(d.sizes, ['phone', 'computer']);
   assert.equal(d.path, '/trade/futures');
   assert.equal(d.throttle, true);
+  assert.equal(d.coldOnly, false);
   assert.equal(parseArgs(['--runs', '2', '--sizes', 'phone', '--no-throttle']).runs, 2);
   assert.equal(parseArgs(['--no-throttle']).throttle, false);
+  assert.equal(parseArgs(['--cold-only', '--settle-ms', '0']).coldOnly, true);
+  assert.equal(parseArgs(['--cold-only', '--settle-ms', '0']).settleMs, 0);
+  assert.match(parseArgs(['--settle-ms', '-1']).error, /--settle-ms/);
   assert.match(parseArgs(['--runs', '0']).error, /--runs/);
   assert.match(parseArgs(['--sizes', 'tablet']).error, /--sizes/);
   assert.match(parseArgs(['--path', 'trade']).error, /--path/);

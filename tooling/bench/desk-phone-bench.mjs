@@ -175,22 +175,25 @@ export function parseArgs(argv) {
     settleMs: 10_000,
     pauseMs: 2_000,
     throttle: true,
+    coldOnly: false,
     protocol: 'h2',
   };
   for (let i = 0; i < argv.length; i++) {
     const [flag, value] = [argv[i], argv[i + 1]];
-    const num = () => {
+    const num = (min = 1) => {
       const n = Number(value);
-      if (!Number.isSafeInteger(n) || n < 1) throw new Error(`${flag} takes a whole number above zero, not ${JSON.stringify(value)}`);
+      if (!Number.isSafeInteger(n) || n < min)
+        throw new Error(`${flag} takes a whole number ${min === 0 ? 'zero or above' : 'above zero'}, not ${JSON.stringify(value)}`);
       i++;
       return n;
     };
     try {
       if (flag === '--runs') out.runs = num();
       else if (flag === '--timeout-ms') out.timeoutMs = num();
-      else if (flag === '--settle-ms') out.settleMs = num();
+      else if (flag === '--settle-ms') out.settleMs = num(0);
       else if (flag === '--pause-ms') out.pauseMs = num();
       else if (flag === '--no-throttle') out.throttle = false;
+      else if (flag === '--cold-only') out.coldOnly = true;
       else if (flag === '--protocol') {
         if (value !== 'h1' && value !== 'h2') throw new Error(`--protocol takes h2 or h1, not ${JSON.stringify(value)}`);
         out.protocol = value;
@@ -399,8 +402,7 @@ async function main(opts) {
   const say = (line) => console.error(`desk-phone-bench ${opts.label}: ${line}`);
   const tag = crypto.randomBytes(3).toString('hex');
   const total = opts.runs * opts.sizes.length;
-  const people = [];
-  for (let i = 0; i < total; i++) people.push(await makePerson(t, tag, i));
+  const people = await Promise.all(Array.from({ length: total }, (_, i) => makePerson(t, tag, i)));
   const ctx = await gates.makeContext({ log: () => {}, shareSessions: true });
   const approved = await gates.approvePending(ctx, null, { userIds: people.map((p) => p.userId) });
   const refused = approved.filter((r) => !r.ok);
@@ -441,13 +443,17 @@ async function main(opts) {
           const cold = await openDesk(page, m, opts, app);
           if (size === opts.sizes[0] && run === 0) largest = m.largest();
           opens.cold.push(cold);
-          await page.goto('about:blank');
-          await pause(opts.pauseMs);
-          await seedVenue(t.venue);
-          opens.warm.push(await openDesk(page, m, opts, app));
-          say(
-            `${size} run ${run + 1}: cold usable ${Math.round(cold.usableMs ?? -1)} ms, warm usable ${Math.round(opens.warm.at(-1).usableMs ?? -1)} ms`,
-          );
+          if (opts.coldOnly) {
+            say(`${size} run ${run + 1}: cold usable ${Math.round(cold.usableMs ?? -1)} ms`);
+          } else {
+            await page.goto('about:blank');
+            await pause(opts.pauseMs);
+            await seedVenue(t.venue);
+            opens.warm.push(await openDesk(page, m, opts, app));
+            say(
+              `${size} run ${run + 1}: cold usable ${Math.round(cold.usableMs ?? -1)} ms, warm usable ${Math.round(opens.warm.at(-1).usableMs ?? -1)} ms`,
+            );
+          }
         } finally {
           await context.close();
         }
