@@ -29,6 +29,7 @@ export interface InsertNotificationInput {
   severity?: Severity;
   sourceSubject: string;
   sourceIdempotencyKey: string;
+  inboxHidden?: boolean;
 }
 
 export interface ListQuery {
@@ -63,6 +64,7 @@ function dedupeKey(userId: string, sourceSubject: string, sourceIdempotencyKey: 
 export class MemoryNotifyStore implements NotifyStore {
   private readonly byId = new Map<string, Notification>();
   private readonly byDedupe = new Map<string, string>();
+  private readonly hidden = new Set<string>();
   private readonly systemNotices = new Map<string, Notification>();
   private readonly systemDedupe = new Set<string>();
   private readonly systemReads = new Map<string, Date>();
@@ -90,7 +92,7 @@ export class MemoryNotifyStore implements NotifyStore {
   }
 
   private inboxRows(userId: string): Notification[] {
-    const own = [...this.byId.values()].filter((r) => r.userId === userId);
+    const own = [...this.byId.values()].filter((r) => r.userId === userId && !this.hidden.has(r.id));
     const shared = [...this.systemNotices.values()].map((n) => ({
       ...n,
       userId,
@@ -120,6 +122,7 @@ export class MemoryNotifyStore implements NotifyStore {
     };
     this.byId.set(row.id, row);
     this.byDedupe.set(key, row.id);
+    if (input.inboxHidden) this.hidden.add(row.id);
     return { inserted: true, notification: row };
   }
 
@@ -252,7 +255,7 @@ export class PostgresNotifyStore implements NotifyStore {
     const rows = await this.sql<PgRow[]>`
       INSERT INTO notify.notifications (
         user_id, kind, title_key, body_key, params, href, severity,
-        source_subject, source_idempotency_key
+        source_subject, source_idempotency_key, inbox_hidden
       ) VALUES (
         ${input.userId},
         ${input.kind},
@@ -262,7 +265,8 @@ export class PostgresNotifyStore implements NotifyStore {
         ${href},
         ${severity},
         ${input.sourceSubject},
-        ${input.sourceIdempotencyKey}
+        ${input.sourceIdempotencyKey},
+        ${input.inboxHidden ?? false}
       )
       ON CONFLICT (user_id, source_subject, source_idempotency_key) DO NOTHING
       RETURNING
@@ -287,12 +291,13 @@ export class PostgresNotifyStore implements NotifyStore {
     return rows[0] ? fromPg(rows[0]) : null;
   }
 
-  private inbox(userId: string) {
+  private inbox(userId: string, shownOnly = false) {
+    const shown = shownOnly ? this.sql`AND NOT inbox_hidden` : this.sql``;
     return this.sql`
       SELECT id, user_id, kind, title_key, body_key, params, href, severity,
              read_at, source_subject, source_idempotency_key, created_at
         FROM notify.notifications
-       WHERE user_id = ${userId}
+       WHERE user_id = ${userId} ${shown}
       UNION ALL
       SELECT s.id, ${userId}::text AS user_id, s.kind, s.title_key, s.body_key, s.params, s.href, s.severity,
              r.read_at, s.source_subject, s.source_idempotency_key, s.created_at
@@ -332,7 +337,7 @@ export class PostgresNotifyStore implements NotifyStore {
       ? this.sql`AND (created_at, id) < (SELECT created_at, id FROM inbox WHERE id = ${query.cursor})`
       : this.sql``;
     const rows = await this.sql<PgRow[]>`
-      WITH inbox AS (${this.inbox(query.userId)})
+      WITH inbox AS (${this.inbox(query.userId, true)})
       SELECT id, user_id, kind, title_key, body_key, params, href, severity,
              read_at, source_subject, source_idempotency_key, created_at
         FROM inbox
@@ -348,7 +353,7 @@ export class PostgresNotifyStore implements NotifyStore {
 
   async unreadCount(userId: string): Promise<number> {
     const rows = await this.sql<Array<{ n: string }>>`
-      WITH inbox AS (${this.inbox(userId)})
+      WITH inbox AS (${this.inbox(userId, true)})
       SELECT count(*)::text AS n FROM inbox WHERE read_at IS NULL
     `;
     return Number(rows[0]?.n ?? 0);
