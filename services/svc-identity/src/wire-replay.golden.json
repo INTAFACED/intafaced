@@ -131,6 +131,7 @@
     { "path": "auth.completePasswordReset", "type": "mutation", "caller": "public" },
     { "path": "auth.confirmEmail", "type": "mutation", "caller": "public" },
     { "path": "auth.confirmEmailCode", "type": "mutation" },
+    { "path": "auth.deadLink", "type": "mutation", "caller": "public" },
     { "path": "auth.deviceApprove", "type": "mutation", "caller": "public" },
     { "path": "auth.deviceComplete", "type": "mutation", "caller": "public" },
     { "path": "auth.founderEnrolmentStatus", "type": "query", "caller": "public" },

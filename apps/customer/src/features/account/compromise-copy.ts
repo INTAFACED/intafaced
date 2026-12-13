@@ -4,7 +4,7 @@ const messages = {
   title: 'My account is compromised',
   intro: 'Use this if someone else may have signed in, or you saw money leave that you did not send.',
   whatTitle: 'What happens when you press it',
-  whatSessions: 'Every sign-in and every API key ends, this one too.',
+  whatSessions: 'Every sign-in and every API key ends, this one too. A password reset alone leaves your API keys working.',
   whatFreeze: 'Your account is frozen, so no money can leave it.',
   whatCase: 'One case opens, with a checklist of what to do next.',
   whatAfter:
