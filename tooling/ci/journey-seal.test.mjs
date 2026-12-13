@@ -822,7 +822,7 @@ test('sealPull: shared setup and product code the map cannot narrow need their b
   );
 });
 
-test('sealPull holds a pull request to the browser-kept pick its run was given (#13815): the list from io, none without it', async () => {
+test('sealPull holds a pull request to every reached journey without stripping belowBrowser (project-state#4915)', async () => {
   const shared = ['tooling/scripts/local-stack-services/identity.mjs'];
   const ran = ['J-bank-13.pw.mjs', ...CANARY];
   const io = (belowBrowser, extra = []) => ({
@@ -848,6 +848,33 @@ test('sealPull holds a pull request to the browser-kept pick its run was given (
   assert.match(short.lines.join('\n'), /J-bank-13\.pw\.mjs/);
   assert.doesNotMatch(short.lines.join('\n'), /J-wallet-01\.pw\.mjs/);
   assert.doesNotMatch(short.lines.join('\n'), /J-lend-02\.pw\.mjs/);
+  const desk = 'apps/customer/src/features/charts/Desk.tsx';
+  const journeys = ['J-charts-desk-06.pw.mjs', 'J-wallet-01.pw.mjs', ...CANARY];
+  const map = {
+    v: 1,
+    mode: 'reach',
+    runs: [{ id: 50, created: '2026-12-13T00:00:00Z' }, { id: 49 }, { id: 48 }],
+    journeys,
+    full: {},
+    customer: { [desk]: [0] },
+  };
+  const reachedIo = (ranFiles) => ({
+    pull: async () => ({ state: 'open', head: { sha: HEAD }, title: 'charts: desk fix', body: '' }),
+    runs: async () => [run(1)],
+    mainRuns: async () => [{ ...mainRun(50), created_at: '2026-12-13T00:00:00Z' }],
+    reportOf: reports({ 1: { states: green.states, ran: ranFiles } }),
+    files: async () => [desk],
+    verdictOf: async () => clean,
+    journeyFiles: async () => new Set(journeys),
+    reachMap: async () => map,
+    belowBrowser: new Set(['J-charts-desk-06']),
+  });
+  const missingBelow = await sealPull({ repo: REPO, number: 8, sha: HEAD, io: reachedIo([...CANARY]) });
+  assert.equal(missingBelow.ok, false, 'a reached belowBrowser journey omitted from the run must fail the seal');
+  assert.match(missingBelow.lines.join('\n'), /J-charts-desk-06\.pw\.mjs/);
+  assert.doesNotMatch(missingBelow.lines.join('\n'), /J-wallet-01\.pw\.mjs/);
+  const ranBelow = await sealPull({ repo: REPO, number: 8, sha: HEAD, io: reachedIo(['J-charts-desk-06.pw.mjs', ...CANARY]) });
+  assert.equal(ranBelow.ok, true, ranBelow.lines.join('\n'));
 });
 
 test('the recheck takes a shared-setup pull request whose title names no step', async () => {

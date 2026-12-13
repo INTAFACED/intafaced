@@ -38,9 +38,6 @@ import {
   unnarrowed,
   DISPATCH_GROUP_MAX,
   dispatchGroup,
-  browserKept,
-  readBelowBrowser,
-  belowBrowserAt,
   KEPT_MARK,
   checkoutJourneyFiles,
   rerunPick,
@@ -2296,109 +2293,36 @@ test('#14603: the pick reads the pull request as it is now, never the event coun
   await assert.rejects(pullPaths(fake({ files: many }), 'o/r', 7, sha), /3,000 files/);
 });
 
-const KEPT = JSON.parse(readFileSync(new URL('./fixtures/journey-touch-browser-kept.json', import.meta.url), 'utf8'));
 const idOfFile = (f) => JOURNEY_TEST.exec(`apps/customer/tests/real-app/${f}`)?.[1];
 
-function keptProblems({ before, after, below, keep, reached }) {
-  const a = new Set(after.files ?? []);
-  const b = new Set(before.files ?? []);
-  const out = [];
-  for (const f of a) if (!b.has(f)) out.push(`${f} runs with the rule but not without it`);
-  for (const f of b) {
-    if (a.has(f)) continue;
-    if (!below.has(idOfFile(f))) out.push(`${f}: a browser-kept journey is left out`);
-    else if (keep.has(f)) out.push(`${f}: a journey file it changes or names, or the CANARY, is left out`);
-  }
-  for (const f of reached)
-    if (b.has(f) && !a.has(f) && !below.has(idOfFile(f))) out.push(`${f}: the map records it reaching a changed path, and it is left out`);
-  return out;
-}
-
-async function replayKept() {
-  const { loadMap } = await import('./journey-reach-map.mjs');
-  const { UNTIMED_STEP_MS, planShards, shardTarget, stepCounts, targetedShards } = await import('../scripts/journey-shards.mjs');
-  const dir = join(ROOT, 'apps/customer/tests/real-app');
-  const journeyFiles = new Set(readdirSync(dir).filter((f) => JOURNEY_TEST.test(`apps/customer/tests/real-app/${f}`)));
-  const steps = stepCounts(dir, [...journeyFiles]);
-  const durations = new Map([...journeyFiles].map((f) => [f, Math.max(1, steps.get(f)) * UNTIMED_STEP_MS]));
-  const map = loadMap();
-  const reach = { map, behind: 0, journeyFiles, subscribes: () => false, head: null, mode: 'reach' };
-  const atHead = (p) => !RUN_FILE.test(p) || journeyFiles.has(RUN_FILE.exec(p)[1]);
-  const below = new Set(KEPT.belowBrowser);
-  const shards = (pick) => {
-    const files = (pick.mode === 'files' ? pick.files : []).filter((f) => durations.has(f));
-    if (!files.length) return { shards: 0, minutes: 0 };
-    const n = targetedShards(files, durations, shardTarget(durations), 40 * 60_000, true);
-    planShards(files, durations, n);
-    return { shards: n, minutes: Math.round(files.reduce((t, f) => t + durations.get(f), 0) / 60_000) };
-  };
-  return KEPT.prs.map((pr) => {
-    const named = namedInputs({ ids: namedJourneyIds({ title: pr.title, branch: pr.branch }), journeyFiles });
-    const touch = journeyTouch(pr.paths, atHead, reach, named);
-    const before = pullPick(pr.paths, touch, { atHead, reach, named });
-    const after = pullPick(pr.paths, touch, { atHead, reach, named, below });
-    const keep = new Set([
-      ...pr.paths.filter((p) => RUN_FILE.test(p) && atHead(p)).map((p) => RUN_FILE.exec(p)[1]),
-      ...(named?.files ?? []),
-      ...CANARY,
-    ]);
-    const product = pr.paths.filter((p) => pathKind(p).product);
-    const sel = product.length ? reachSelect({ map, paths: product, behind: 0, atHead: journeyFiles, mode: 'reach' }) : null;
-    const reached = sel?.mode === 'files' ? sel.files : [];
-    return { pr, touch, before, after, keep, reached, below, was: shards(before), now: shards(after) };
-  });
-}
-
-test('replay, the last 20 merged pull requests (#13815): each runs its old pick less the journeys proven below the browser, and keeps every browser-kept one', async () => {
-  const rows = await replayKept();
-  assert.equal(rows.length, 20);
-  const sum = (k, f) => rows.reduce((t, r) => t + r[k][f], 0);
-  let fewer = 0;
-  for (const r of rows) {
-    assert.deepEqual(keptProblems(r), [], `#${r.pr.number}`);
-    if ((r.after.files ?? []).length < (r.before.files ?? []).length) fewer += 1;
-    if ((r.after.files ?? []).length < (r.before.files ?? []).length) assert.match(r.after.belowBrowser, /browser-kept rule, #13815/);
-  }
-  assert.ok(fewer >= 5, `${fewer} of 20 picks leave a below-browser journey out`);
-  assert.ok(sum('now', 'shards') < sum('was', 'shards'), `${sum('was', 'shards')} to ${sum('now', 'shards')} shards`);
-  assert.ok(sum('now', 'minutes') < sum('was', 'minutes'), `${sum('was', 'minutes')} to ${sum('now', 'minutes')} journey minutes`);
-  const r = rows.find((x) => (x.after.files ?? []).some((f) => !x.below.has(idOfFile(f)) && !x.keep.has(f) && idOfFile(f)));
-  assert.ok(r, 'a pick with a browser-kept journey outside its changed, named and CANARY files');
-  const victim = r.after.files.find((f) => !r.below.has(idOfFile(f)) && !r.keep.has(f) && idOfFile(f));
-  const planted = { ...r, after: { ...r.after, files: r.after.files.filter((f) => idOfFile(f) !== idOfFile(victim)) } };
-  assert.match(keptProblems(planted).join('\n'), new RegExp(`${victim.replace(/[.]/g, '\\.')}: a browser-kept journey is left out`));
-});
-
-test('browserKept: a below-browser journey goes with all its files, unless the pull request changes, names or canaries it; no list, no change', () => {
-  const below = new Set(['J-academy-01', 'J-lend-02']);
-  const files = ['J-academy-01.pw.mjs', 'J-academy-01-more.pw.mjs', 'J-lend-02.pw.mjs', 'J-wallet-01.pw.mjs', 'rooms-fit.pw.mjs'];
-  assert.deepEqual(browserKept(files, below), {
-    files: ['J-wallet-01.pw.mjs', 'rooms-fit.pw.mjs'],
-    left: ['J-academy-01.pw.mjs', 'J-academy-01-more.pw.mjs', 'J-lend-02.pw.mjs'],
-  });
-  assert.deepEqual(browserKept(files, below, new Set(['J-academy-01-more.pw.mjs'])).left, ['J-lend-02.pw.mjs']);
-  assert.deepEqual(browserKept(files, null), { files, left: [] });
-  const only = { mode: 'files', full: [], files: ['J-lend-02.pw.mjs'] };
-  assert.equal(pullPick(['services/svc-lend/src/x.ts'], only, { below }).mode, 'none');
-  assert.deepEqual(pullPick(['apps/customer/tests/real-app/J-lend-02.pw.mjs'], only, { below }).files, ['J-lend-02.pw.mjs']);
-  const canary = { mode: 'files', full: [], files: [...CANARY] };
-  assert.deepEqual(pullPick([], canary, { below: new Set(CANARY.map(idOfFile)) }).files, [...CANARY]);
-});
-
-test('readBelowBrowser: a list off its shape is no list, so nothing is left out; the committed list reads', () => {
-  assert.equal(readBelowBrowser('not json'), null);
-  assert.equal(readBelowBrowser(JSON.stringify({ steps: [] })), null);
-  assert.equal(readBelowBrowser(JSON.stringify({ belowBrowser: [] })), null);
-  assert.equal(readBelowBrowser(JSON.stringify({ belowBrowser: ['J-x-01', 'rooms-fit'] })), null);
-  assert.deepEqual([...readBelowBrowser(JSON.stringify({ belowBrowser: ['J-x-01'] }))], ['J-x-01']);
-  const here = belowBrowserAt(ROOT);
-  assert.ok(here && here.size > 0, 'tooling/ci/proven-steps.json holds belowBrowser');
-  assert.equal(belowBrowserAt('/nonexistent'), null);
+test('pullPick keeps reached journeys even when listed in proven-steps.json belowBrowser (project-state#4915: replays #15688, #15546, #15289, #15181, #15018, #14986, #14881)', () => {
+  const below = new Set([
+    'J-charts-desk-06',
+    'J-developer-03',
+    'J-charts-desk-07',
+    'J-copy-bots-otc-06',
+    'J-derivatives-34',
+    'J-agents-06',
+  ]);
+  const files = [
+    'J-charts-desk-06.pw.mjs',
+    'J-developer-03.pw.mjs',
+    'J-charts-desk-07.pw.mjs',
+    'J-copy-bots-otc-06.pw.mjs',
+    'J-derivatives-34.pw.mjs',
+    'J-agents-06.pw.mjs',
+    'J-wallet-01.pw.mjs',
+  ];
+  const touch = { mode: 'files', full: [], files };
+  const pick = pullPick(['apps/customer/src/shared/time.ts'], touch, { below });
+  assert.equal(pick.mode, 'files');
+  assert.deepEqual(pick.files, files);
+  assert.equal(pick.belowBrowser, undefined);
   for (const [f, t] of checkoutJourneyTexts(ROOT) ?? []) {
     const id = idOfFile(f);
     if (!id) continue;
-    const other = [...t.matchAll(/['"`](J-[a-z][a-z0-9]*(?:-[a-z][a-z0-9]*)*-\d+) #\d+/g)].map((m) => m[1]).find((x) => x !== id);
-    assert.equal(other, undefined, `${f} holds a step of ${other}: the browser-kept rule reads a file's journey from its name`);
+    const other = [...t.matchAll(/['"`](J-[a-z][a-z0-9]*(?:-[a-z0-9]+)*-\d+) #\d+/g)].map((m) => m[1]).find((x) => x !== id);
+    assert.equal(other, undefined, `${f} holds a step of ${other}: every journey file holds only its own journey's steps`);
   }
 });
 
@@ -2440,7 +2364,7 @@ test('replay, #14591: a crate integration test, bench or example touches no jour
   assert.ok(isTest('crates/svc-ledger/tests/it.rs') && !isTest('crates/svc-ledger/src/lib.rs'));
 });
 
-test('a full change runs its bounded set less the below-browser journeys, never every browser-kept file (#14700, 8 Dec 2026)', () => {
+test('a full change runs its bounded set, never every browser-kept file (#14700, 8 Dec 2026)', () => {
   const journeyFiles = new Set(['J-a-01.pw.mjs', 'J-b-01.pw.mjs', 'J-c-01.pw.mjs', ...CANARY]);
   const below = new Set(['J-c-01']);
   const paths = ['tooling/ci/main-first.mjs'];
