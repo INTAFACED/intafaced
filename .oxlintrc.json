@@ -49,6 +49,7 @@
     "garden/no-raw-stored-search": "error",
     "garden/no-call-by-name": "error",
     "garden/no-runtime-swap": "error",
+    "garden/hold-release-door": "error",
     "garden/no-raw-ledger-post": "error",
     "garden/no-hand-post-outcome": "error",
     "garden/no-unlocked-read-modify-write": "error",

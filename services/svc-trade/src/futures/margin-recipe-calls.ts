@@ -19,16 +19,6 @@ export function futuresOrderHoldCall(input: { orderId: string; userId: string; a
   return { recipe: 'futuresOrderMarginHold', input: { ...input, amount: formatAmount(input.amount) } };
 }
 
-export function futuresOrderReleaseCall(input: {
-  orderId: string;
-  userId: string;
-  assetId: string;
-  amount: Amount;
-  sequence: number;
-}): PostRecipeCall {
-  return { recipe: 'futuresOrderMarginRelease', input: { ...input, amount: formatAmount(input.amount) } };
-}
-
 export function futuresOrderApplyCall(input: {
   orderId: string;
   userId: string;

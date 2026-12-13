@@ -3,7 +3,7 @@ import { Key } from '@intafaced/ui/app';
 import { networkLabel } from '../../protocol';
 import { APP_CHAIN_ID } from '../../protocol';
 import { WalletProvider } from '../../protocol';
-import { useTradingAddress } from '../../trade';
+import { useOwnMadeWalletConnectedOnEveryDevice, useTradingAddress } from '../../trade';
 import { WalletBar } from '../../trade';
 import type { VenueUp } from '../../trade';
 import { useVenueMode } from '../../trade';
@@ -48,6 +48,7 @@ export function StandingScope({ status, children }: { status: VenueUp | null; ch
 }
 
 function Owner({ status, chainId, children }: { status: VenueUp; chainId: number; children: ReactNode }) {
+  useOwnMadeWalletConnectedOnEveryDevice();
   const owner = useTradingAddress();
   if (!owner) return <NoOwnerRead status={status}>{children}</NoOwnerRead>;
   return (
