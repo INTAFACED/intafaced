@@ -21,6 +21,7 @@ import {
   relevantOwnerDecisions,
   reviewTier,
   eventPull,
+  reviewPull,
   indexHead,
   summarizeGenerated,
   groupedChanges,
@@ -1092,6 +1093,30 @@ test('a fork pull request is no in-repo review', () => {
   assert.equal(eventPull(pr('INTAFACED/intafaced'), 'INTAFACED/intafaced').inRepo, true);
   assert.equal(eventPull(pr('someone/intafaced'), 'INTAFACED/intafaced').inRepo, false);
   assert.equal(eventPull({ pull_request: { head: { sha: 'x' } } }, 'INTAFACED/intafaced'), null);
+});
+
+// Catches: the review diffing against the event's base sha, which GitHub leaves stale after a merge of main (1188 files
+// for a 191-file change), and failing the head as unreviewable; the compare API answers either base without error.
+test("#15497: the review reads its diff against the base branch as it is now, never only the event's possibly stale base sha", async () => {
+  const TIP = 'c'.repeat(40);
+  const event = {
+    pull_request: {
+      number: 7,
+      head: { sha: HEAD, ref: 'b', repo: { full_name: 'INTAFACED/intafaced' } },
+      base: { sha: OLDER, ref: 'main' },
+    },
+  };
+  const asked = [];
+  const get = async (path, accept) => (asked.push([path, accept]), { status: 200, text: `${TIP}\n` });
+  const pull = await reviewPull(event, 'INTAFACED/intafaced', get);
+  assert.equal(pull.base, TIP);
+  assert.equal(pull.head, HEAD);
+  assert.deepEqual(asked, [['/repos/INTAFACED/intafaced/commits/main', 'application/vnd.github.sha']]);
+  await assert.rejects(
+    reviewPull(event, 'INTAFACED/intafaced', async () => ({ status: 404, text: '' })),
+    /main.*HTTP 404/,
+  );
+  assert.equal(await reviewPull({ pull_request: { head: { sha: 'x' } } }, 'INTAFACED/intafaced', get), null);
 });
 
 test('the generated map reaches the reviewer as every entry it adds, removes or changes; everything else stays whole (#7624: 648976 bytes)', () => {

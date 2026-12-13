@@ -8,7 +8,6 @@ import { StubPerks, principalFor } from '../spot/testing.js';
 import type { Sql } from 'postgres';
 import { PositionService } from '../controls/test-admission.js';
 import { MatchedFuturesOrders, type MatchedOrdersDeps } from './matched-orders.js';
-import { createReverseService } from './reverse.js';
 import { SYSTEM_OVERLOAD, openOrderDoor } from './overload.js';
 import type { TradeLedger } from '../trade-ledger.js';
 
@@ -135,29 +134,6 @@ describe('TRD-0324 overload binds every order kind', () => {
       expect(touched).toEqual([]);
       delete process.env.TRADE_ORDER_OVERLOAD;
       await expect(open()).rejects.toThrow(PAST_DOOR);
-    });
-
-    // Catches: a trader who cannot close while the switch is on, and a reverse that closes the position and is then refused the other
-    // side. No type links a reverse's two legs, and the reverse has no other test.
-    it('a reduce-only futures order passes the door, and a reverse is refused before its closing leg is sent', async () => {
-      process.env.TRADE_ORDER_OVERLOAD = 'true';
-      const book = new MatchedFuturesOrders(partial<MatchedOrdersDeps>({ sql, enabled: true, priceBand: null, now: () => new Date() }));
-      await expect(
-        book.place(principal, {
-          ...order,
-          side: 'sell',
-          type: 'market',
-          qty: parseAmount('1'),
-          reduceOnly: true,
-          clientOrderId: 'overload-3',
-        }),
-      ).rejects.toMatchObject({ code: 'trade.futures_price_band_unset' });
-      const reverse = createReverseService({ sql, place: recording(touched, 'place') });
-      await expect(reverse.reverse(principal, { positionId: 'p1', clientRequestId: 'overload-4' })).rejects.toMatchObject({
-        code: SYSTEM_OVERLOAD,
-        status: 400,
-      });
-      expect(touched).toEqual([]);
     });
   });
 

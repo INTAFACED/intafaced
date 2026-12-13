@@ -1,7 +1,7 @@
 import { z } from 'zod';
-import { defineProcedure, NO_INPUT } from './procedure.js';
+import { defineProcedure } from './procedure.js';
 
-const base = { service: 'svc-bank', module: 'bank', transport: 'trpc' } as const;
+const base = { service: 'svc-bank', module: 'bank', transport: 'trpc', refusals: {} } as const;
 
 export const REMINDER_LEAD_HOURS = [24, 48, 72, 168] as const;
 
@@ -24,7 +24,6 @@ export const BANK_RULES_SET_REMINDER = defineProcedure({
   kind: 'mutation',
   path: 'rules.setReminder',
   access: { caller: 'scope', scope: 'bank:write', module: 'bank' },
-  refusals: {},
   input: z
     .object({
       leadHours: leadHours.nullable(),
@@ -45,7 +44,6 @@ export const BANK_RULES_CREATE_MONEY_RULE = defineProcedure({
   kind: 'mutation',
   path: 'rules.createMoneyRule',
   access: { caller: 'scope', scope: 'bank:write', module: 'bank' },
-  refusals: {},
   input: z
     .object({
       name: z.string().trim().min(1).max(60),
@@ -82,12 +80,9 @@ export const BANK_RULES_GET = defineProcedure({
   kind: 'query',
   path: 'rules.get',
   access: { caller: 'scope', scope: 'bank:read', module: 'bank' },
-  refusals: {},
-  input: NO_INPUT,
   output: z.object({
     reminder: reminderView.nullable(),
     leadChoices: z.array(z.number().int()),
     moneyRules: z.object({ state: z.literal('not_set'), code: z.literal(RULE_TERMS_UNSET) }),
   }),
-  samples: [{ verdict: 'accept' }],
 });

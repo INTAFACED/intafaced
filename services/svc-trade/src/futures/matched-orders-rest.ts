@@ -92,7 +92,7 @@ function decimalField(value: unknown): Amount | null | undefined {
   }
 }
 
-export function readPlaceBody(
+function readPlaceBody(
   userId: string,
   raw: unknown,
 ): { ok: true; input: PlaceMatchedOrderInput } | { ok: false; code: string; message: string } {

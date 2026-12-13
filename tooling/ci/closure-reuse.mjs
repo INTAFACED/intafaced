@@ -2,13 +2,14 @@
 import { execFileSync } from 'node:child_process';
 import { appendFileSync, readFileSync, realpathSync } from 'node:fs';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { classify } from './ci-affected.mjs';
+import { AHEAD_JOB_FILES, classify, isGateOnlyTooling, isRustFile, narrowed, readEdges } from './ci-affected.mjs';
 import { AUTO_REVERT_BRANCH } from './exact-revert.mjs';
 import { githubFetch, githubToken } from './github-fetch.mjs';
 import { mainRuns, pickBase } from './main-base.mjs';
 import { EXCUSE_STEP, JOB, mergedPull, testedIn } from './main-reuse.mjs';
 import { refusalDetail } from './refusal.mjs';
 import { runJobs } from './run-jobs.mjs';
+import { readersOf } from './tooling-reach.mjs';
 import {
   affectedPackagesForTask,
   affectedToolingTests,
@@ -56,34 +57,74 @@ export const isMainCiCode = (file) => {
 
 export const isGlobalOrRust = (file) => {
   const f = posixPath(file);
-  return (
-    GLOBAL_TEST_INPUTS.has(f) ||
-    isMainCiCode(f) ||
-    f.endsWith('.rs') ||
-    f === 'Cargo.toml' ||
-    f === 'Cargo.lock' ||
-    f.startsWith('crates/') ||
-    f.startsWith('.cargo/')
-  );
+  return GLOBAL_TEST_INPUTS.has(f) || isMainCiCode(f) || AHEAD_JOB_FILES.includes(f) || isRustFile(f);
 };
 
 export const isMovedGlobalForCommit = (movedFile, commitFiles) => {
   const f = posixPath(movedFile);
-  if (GLOBAL_TEST_INPUTS.has(f) || isMainCiCode(f)) return true;
-  if (f.endsWith('.rs') || f === 'Cargo.toml' || f === 'Cargo.lock' || f.startsWith('crates/') || f.startsWith('.cargo/')) {
-    return commitFiles.some((cf) => {
-      const p = posixPath(cf);
-      return p.endsWith('.rs') || p.startsWith('crates/') || p === 'Cargo.toml' || p === 'Cargo.lock';
-    });
-  }
+  if (GLOBAL_TEST_INPUTS.has(f) || isMainCiCode(f) || AHEAD_JOB_FILES.includes(f)) return true;
+  if (isRustFile(f)) return commitFiles.some((cf) => isRustFile(cf));
   return false;
 };
 
 export const isMetaGateInput = (file) => {
   const f = posixPath(file);
+  if (isGateOnlyTooling(f)) return false;
   const parts = f.split('/');
   return (parts[0] === 'tooling' && parts[1] === 'ci') || f.startsWith('packages/money-math/');
 };
+
+const TOOLING_SCOPE_EXACT = new Set([
+  ...GLOBAL_TEST_INPUTS,
+  '.oxlintrc.json',
+  'AGENTS.md',
+  'CLAUDE.md',
+  'docs/roadmap/journeys.json',
+  'docs/roadmap/slices.json',
+  'docs/runbooks/journey-baseline.json',
+  'docker-compose.yml',
+  'docker-compose.apps.yml',
+  '.env.example',
+]);
+
+export const isToolingScopeFile = (file) => {
+  const f = posixPath(file);
+  return (
+    TOOLING_SCOPE_EXACT.has(f) ||
+    f.startsWith('tooling/') ||
+    f.startsWith('.github/') ||
+    f.startsWith('apps/customer/tests/real-app/') ||
+    f.endsWith('/gates.mjs')
+  );
+};
+
+const matchesPrefix = (file, prefix) => {
+  const f = posixPath(file);
+  const p = posixPath(prefix);
+  return p.endsWith('/') ? f === p.slice(0, -1) || f.startsWith(p) : f === p || f.startsWith(`${p}/`);
+};
+
+export function nonVitestToolingSet(files, { edges, readers, tree } = {}) {
+  const list = [...new Set((files || []).map(posixPath).filter(Boolean))];
+  const out = new Set();
+  const gateOnly = list.filter(isGateOnlyTooling);
+  if (gateOnly.length) {
+    const gateEdges = edges ?? readEdges([], { tree });
+    const allReads = Object.values(gateEdges).flat();
+    for (const f of gateOnly) {
+      if (!allReads.some((d) => matchesPrefix(f, d))) out.add(f);
+    }
+  }
+  const narrow = narrowed(list, { tree });
+  if (narrow.length) {
+    const narrowReaders = readers ?? readersOf(narrow, tree);
+    const allRead = new Set(Object.values(narrowReaders).flat());
+    for (const f of narrow) {
+      if (!allRead.has(f)) out.add(f);
+    }
+  }
+  return out;
+}
 
 const git = (cwd, ...args) =>
   execFileSync('git', ['-C', cwd, ...args], { encoding: 'utf8', maxBuffer: 64 << 20, stdio: ['ignore', 'pipe', 'pipe'] }).trim();
@@ -170,8 +211,9 @@ export function evaluateClosure({
   graph,
   ws,
   crossReads,
+  nonVitestIgnored = null,
   toolingTarget = { mode: 'full', files: [] },
-  maxTargetedTests = 60,
+  maxTargetedTests = 120,
 }) {
   if (!baseSha) {
     return {
@@ -211,15 +253,25 @@ export function evaluateClosure({
     commits[0].prInfo.gatesOk &&
     commits[0].prInfo.gatesBase === commits[0].parent &&
     commits[0].exactGatesTreeMatch;
+  const toolingDiffFiles = diffFromBase.filter(isToolingScopeFile);
+  const toolingCommits = commits.filter((c) => (c.files ?? []).some(isToolingScopeFile));
+  const coveredToolingFiles = new Set(toolingCommits.flatMap((c) => (c.files ?? []).filter(isToolingScopeFile)));
   const prCoversTooling =
-    commits.length === 1 &&
-    commits[0].prInfo?.ok &&
-    commits[0].prInfo.toolingOk &&
-    (gatesExactSingle ||
-      (Array.isArray(commits[0].movedFiles) &&
-        commits[0].movedFiles.every(
-          (f) => !f.startsWith('tooling/') && !f.startsWith('.github/') && !f.startsWith('apps/customer/tests/real-app/'),
-        )));
+    commits.length > 0 &&
+    commits.length <= 15 &&
+    toolingDiffFiles.length > 0 &&
+    toolingDiffFiles.every((f) => coveredToolingFiles.has(f)) &&
+    toolingCommits.every(
+      (c) =>
+        c.prInfo?.ok &&
+        c.prInfo.toolingOk &&
+        c.prBlobsVerified !== false &&
+        ((commits.length === 1 && gatesExactSingle) ||
+          (Array.isArray(c.movedFiles) &&
+            c.movedFiles.every((f) => !isToolingScopeFile(f)) &&
+            (c.toolingMovedFiles === undefined ||
+              (Array.isArray(c.toolingMovedFiles) && c.toolingMovedFiles.every((f) => !isToolingScopeFile(f)))))),
+    );
   const resolvedToolingMode = prCoversTooling ? 'skip' : toolingTarget.mode;
   const resolvedToolingFiles = prCoversTooling ? [] : toolingTarget.files;
 
@@ -255,7 +307,7 @@ export function evaluateClosure({
       why: `zero Vitest/Rust inputs changed since ${baseSha.slice(0, 7)} (${diffFromBase.length} file(s))`,
     };
   }
-  if (cls.full || cls.rust || diffFromBase.some(isGlobalOrRust)) {
+  if (cls.rust || diffFromBase.some(isGlobalOrRust)) {
     return {
       testsMode: 'fallback',
       buildMode: 'fallback',
@@ -266,9 +318,11 @@ export function evaluateClosure({
       targetedTests: [],
       targetedBuildDirs: [],
       toolingFiles: resolvedToolingFiles,
-      why: cls.rust ? 'reaches Rust' : 'full-trigger or global config changed',
+      why: cls.rust ? 'reaches Rust' : 'global config or Rust file changed',
     };
   }
+  const allScopeFiles = [...diffFromBase, ...commits.flatMap((c) => [...(c.files ?? []), ...(c.movedFiles ?? [])])];
+  const ignoreFiles = nonVitestIgnored ?? nonVitestToolingSet(allScopeFiles);
   const allPrsVerified =
     commits.length > 0 &&
     commits.length <= 15 &&
@@ -281,7 +335,7 @@ export function evaluateClosure({
       let fellBack = false;
 
       for (const c of commits) {
-        const rSelf = reachTests(graph, c.files, { crossReads });
+        const rSelf = reachTests(graph, c.files, { crossReads, ignoreFiles });
         if (rSelf.fallback) {
           fellBack = true;
           break;
@@ -289,6 +343,7 @@ export function evaluateClosure({
         const movedNonCfg = [];
         const movedCfgPkgs = new Set();
         for (const mf of c.movedFiles) {
+          if (isRustFile(mf) && !/^(?:apps|services|packages)\//.test(posixPath(mf))) continue;
           if (PACKAGE_CFG_RE.test(mf)) {
             const p = packageDirOf(mf);
             if (p) {
@@ -302,7 +357,7 @@ export function evaluateClosure({
           }
         }
         if (fellBack) break;
-        const rMoved = reachTests(graph, movedNonCfg, { crossReads });
+        const rMoved = reachTests(graph, movedNonCfg, { crossReads, ignoreFiles });
         if (rMoved.fallback) {
           fellBack = true;
           break;
@@ -359,7 +414,9 @@ export function evaluateClosure({
       }
     }
   }
-  const direct = reachTests(graph, diffFromBase, { crossReads });
+  const direct = cls.full
+    ? { fallback: true, reason: 'full-trigger without verified PR closure', tests: [] }
+    : reachTests(graph, diffFromBase, { crossReads, ignoreFiles });
   if (!direct.fallback && direct.tests.length > 0 && direct.tests.length <= maxTargetedTests) {
     const pwOnly = diffFromBase.every((f) => f.endsWith('.pw.mjs') || f.endsWith('.md'));
     return {
@@ -545,7 +602,7 @@ export async function decideClosure({ repo, id, sha, root = ROOT, read = ghGet }
   }
 
   const classification = classify(diffFromBase);
-  if (commitShas.length > 1 && (diffFromBase.some(isGlobalOrRust) || classification.full || classification.rust)) {
+  if (commitShas.length > 1 && (diffFromBase.some(isGlobalOrRust) || classification.rust)) {
     const defaultGatesMode = diffFromBase.some(isMetaGateInput) ? 'full' : 'fast';
     return {
       baseSha,
@@ -559,7 +616,7 @@ export async function decideClosure({ repo, id, sha, root = ROOT, read = ghGet }
       targetedTests: [],
       targetedBuildDirs: [],
       toolingFiles: toolingTarget.files,
-      why: classification.rust ? 'touches Rust' : 'global or full-suite change',
+      why: classification.rust ? 'touches Rust' : 'global config or Rust change',
     };
   }
 
@@ -581,6 +638,7 @@ export async function decideClosure({ repo, id, sha, root = ROOT, read = ghGet }
       const files = blobDiff(root, parent, cSha) ?? [];
       const prInfo = await inspectCommitPr(repo, cSha, read).catch((e) => ({ ok: false, why: e.message.split('\n')[0] }));
       let movedFiles = null;
+      let toolingMovedFiles = null;
       let exactTreeMatch = false;
       let exactGatesTreeMatch = false;
       let prBlobsVerified = false;
@@ -592,6 +650,15 @@ export async function decideClosure({ repo, id, sha, root = ROOT, read = ghGet }
         const afterMoved = blobDiff(root, cSha, sha);
         if (beforeMoved !== null && afterMoved !== null) {
           movedFiles = [...new Set([...beforeMoved, ...afterMoved])];
+        }
+        if (prInfo.gatesBase && prInfo.gatesBase !== prInfo.testsBase) {
+          if (gitOk(root, 'cat-file', '-e', `${prInfo.gatesBase}^{commit}`) === null) {
+            gitOk(root, 'fetch', '--no-tags', '--quiet', '--depth=50', '--filter=blob:none', 'origin', prInfo.gatesBase);
+          }
+          const gBefore = blobDiff(root, prInfo.gatesBase, parent);
+          if (gBefore !== null && afterMoved !== null) toolingMovedFiles = [...new Set([...gBefore, ...afterMoved])];
+        } else {
+          toolingMovedFiles = movedFiles;
         }
         if (prInfo.testsBase === parent && prInfo.testsMerge) {
           if (gitOk(root, 'cat-file', '-e', `${prInfo.testsMerge}^{commit}`) === null) {
@@ -624,7 +691,7 @@ export async function decideClosure({ repo, id, sha, root = ROOT, read = ghGet }
           exactGatesTreeMatch = gitOk(root, 'merge-tree', '--write-tree', prInfo.gatesBase, prInfo.head)?.split('\n')[0] === tree;
         }
       }
-      return { sha: cSha, parent, files, prInfo, movedFiles, exactTreeMatch, exactGatesTreeMatch, prBlobsVerified };
+      return { sha: cSha, parent, files, prInfo, movedFiles, toolingMovedFiles, exactTreeMatch, exactGatesTreeMatch, prBlobsVerified };
     }),
   );
 
@@ -637,8 +704,7 @@ export async function decideClosure({ repo, id, sha, root = ROOT, read = ghGet }
       commits[0].exactTreeMatch
     ) &&
     !diffFromBase.some(isMainCiCode) &&
-    !classification.full &&
-    classification.affected &&
+    (classification.affected || classification.full) &&
     !classification.rust &&
     !diffFromBase.some(isGlobalOrRust);
 

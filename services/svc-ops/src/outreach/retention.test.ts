@@ -8,6 +8,7 @@ import { createOutreachRouter } from './router.js';
 import { OutreachError } from './config.js';
 import type { Context } from '@intafaced/contracts';
 import type { OutreachNotificationPort } from './notification-client.js';
+const TEST_NOW_MS = Date.parse('2026-12-13T00:00:00.000Z');
 
 const founders = [randomUUID(), randomUUID()];
 const configuration = {
@@ -24,7 +25,7 @@ const notify: OutreachNotificationPort = {
   configured: true,
   get: async () => null,
   send: async () => null,
-  eraseSubmission: async (input) => ({ ...input, erasedCount: 1, erasedAt: new Date().toISOString() }),
+  eraseSubmission: async (input) => ({ ...input, erasedCount: 1, erasedAt: new Date(TEST_NOW_MS).toISOString() }),
 };
 
 describe.runIf(Boolean(process.env.TEST_DATABASE_URL))('approved outreach retention on isolated PostgreSQL', () => {
@@ -374,7 +375,7 @@ describe.runIf(Boolean(process.env.TEST_DATABASE_URL))('approved outreach retent
         mfa: true,
         tier: 'full',
         scopes: ['ops:read', 'ops:write'],
-        expiresAt: new Date(Date.now() + 60000),
+        expiresAt: new Date(TEST_NOW_MS + 60000),
       },
       service: null,
       region: 'ID',
