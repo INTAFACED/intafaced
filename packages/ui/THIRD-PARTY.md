@@ -27,29 +27,15 @@ Written by us, not copied (structure only from the library docs):
 
 Not used (COMPONENT-PLAN 3.1 rule 4): anything from `cosscom/ui` (Origin UI, AGPL-3.0), React Bits, any paid "Pro" tier.
 
-## Coin artwork (`src/components/coins/*.svg`)
+## Coin artwork (`assets/coins/*.svg`)
 
-Drawings: **0xa3k5/web3icons**, https://github.com/0xa3k5/web3icons, commit
-`763a55d66a03b21b603eb249f2df7c64a7522089` (main on 2026-10-05), licence **MIT**
-(Copyright (c) 2024 0xa3k5), path `raw-svgs/tokens/background/<TICKER>.svg`, copied 2026-10-13.
-Per-file source, licence and commit are in `src/components/coins/manifest.json`; `coin-art.test.ts` fails if the
-generated `coin-art.generated.ts` drifts from the SVG files.
+Served as same-origin static files at `/coins/<slug>.svg` (`img-src 'self'`, 0 KB inline SVG JS bundle bloat) via `packages/ui/vite-coins.mjs`. Per-file source, licence, and commit SHA are tracked in `src/components/coins/manifest.json`; `coin-art.test.ts` fails if `coin-art.generated.ts` drifts, any file exceeds 65 KB or has unsafe SVG content, or any active mainnet venue market in `venue-markets.json` lacks a logo:
 
-| File       | Asset                                                                               |
-| ---------- | ----------------------------------------------------------------------------------- |
-| `btc.svg`  | BTC                                                                                 |
-| `eth.svg`  | ETH (the upstream "background" variant is a black tile; kept as shipped)            |
-| `usdt.svg` | USDT                                                                                |
-| `usdc.svg` | USDC                                                                                |
-| `sol.svg`  | SOL, from `networks/branded/solana.svg`: the project's own three-bar mark           |
-| `arb.svg`  | ARB, from `networks/branded/arbitrum-one.svg` (upstream `ARB.svg` is another coin)  |
-| `doge.svg` | DOGE, from `tokens/branded/DOGE.svg` (the white tile hides the mark's white D)      |
-| none       | IFC: INTAFACED's own asset has no brand art yet, so it renders as a lettered circle |
+- **0xa3k5/web3icons** (https://github.com/0xa3k5/web3icons, commits `763a55d66a03b21b603eb249f2df7c64a7522089`, `172f57f38fca75007002a4d707e08f33d82ba3a5`, and `4087af940ce828302449f6c560e3704a065d40ef`), licence **MIT**.
+- **spothq/cryptocurrency-icons** (https://github.com/spothq/cryptocurrency-icons, commit `1a63530be6e374711a8554f31b17e4cb92c25fa5`), licence **CC0-1.0**.
+- **INTAFACED-original** bespoke dark-disc vector emblems (`IFC` using INTAFACED's own 8-blade brand mark, commodities, FX, indices, and curated static equity/long-tail emblems pending launch-prep commercial equity feed).
 
-**The drawings are MIT; the marks themselves are trademarks of their projects.** They are shown only to identify
-an asset we actually list, are never altered, and the manifest is the single list of what may be shown.
-COMPONENT-PLAN section 4 item 3: Nitro or counsel to confirm before launch. Fallback if a licence question
-arises: `spothq/cryptocurrency-icons` (CC0), not used so far.
+**The drawings are MIT / CC0-1.0 / INTAFACED-original; the marks themselves are trademarks of their projects.** They are shown only to identify assets we list, never hot-linked from external CDNs.
 
 ## Symbol font subsets (`src/lit/fonts/*.woff2`)
 

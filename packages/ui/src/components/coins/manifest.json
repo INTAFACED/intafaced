@@ -1,85 +1,221 @@
 {
-  "$comment": "One row per listed asset (UI-SPEC 4.1, COMPONENT-PLAN 1 #11). The drawings are MIT; the marks themselves are their projects' trademarks, shown only to identify the asset. Never alter a logo. List only assets we support. Regenerate coin-art.generated.ts with: pnpm exec tsx src/components/coins/generate.ts",
+  "$comment": "Static same-origin /coins/<file> manifest for 100% of active Hyperliquid mainnet perps, active HIP-3 markets, and core spot assets. Regenerate coin-art.generated.ts with: pnpm --filter @intafaced/ui exec tsx src/components/coins/generate.ts",
   "assets": {
-    "BTC": {
-      "file": "btc.svg",
-      "source": "https://github.com/0xa3k5/web3icons",
-      "sourcePath": "raw-svgs/tokens/background/BTC.svg",
-      "commit": "763a55d66a03b21b603eb249f2df7c64a7522089",
-      "licence": "MIT",
-      "copied": "2026-10-13"
+    "0G": {
+      "file": "0g.svg",
+      "source": "INTAFACED original vector emblem",
+      "sourcePath": "packages/ui/assets/coins/0g.svg",
+      "commit": "local",
+      "licence": "INTAFACED-original",
+      "copied": "2026-12-13"
     },
-    "ETH": {
-      "file": "eth.svg",
-      "source": "https://github.com/0xa3k5/web3icons",
-      "sourcePath": "raw-svgs/tokens/background/ETH.svg",
-      "commit": "763a55d66a03b21b603eb249f2df7c64a7522089",
-      "licence": "MIT",
-      "copied": "2026-10-13"
+    "10Y": {
+      "file": "10y.svg",
+      "source": "INTAFACED original vector emblem",
+      "sourcePath": "packages/ui/assets/coins/10y.svg",
+      "commit": "local",
+      "licence": "INTAFACED-original",
+      "copied": "2026-12-13"
     },
-    "USDT": {
-      "file": "usdt.svg",
-      "source": "https://github.com/0xa3k5/web3icons",
-      "sourcePath": "raw-svgs/tokens/background/USDT.svg",
-      "commit": "763a55d66a03b21b603eb249f2df7c64a7522089",
-      "licence": "MIT",
-      "copied": "2026-10-13"
+    "2Y": {
+      "file": "2y.svg",
+      "source": "INTAFACED original vector emblem",
+      "sourcePath": "packages/ui/assets/coins/2y.svg",
+      "commit": "local",
+      "licence": "INTAFACED-original",
+      "copied": "2026-12-13"
     },
-    "USDC": {
-      "file": "usdc.svg",
-      "source": "https://github.com/0xa3k5/web3icons",
-      "sourcePath": "raw-svgs/tokens/background/USDC.svg",
-      "commit": "763a55d66a03b21b603eb249f2df7c64a7522089",
-      "licence": "MIT",
-      "copied": "2026-10-13"
+    "2Z": {
+      "file": "2z.svg",
+      "source": "INTAFACED original vector emblem",
+      "sourcePath": "packages/ui/assets/coins/2z.svg",
+      "commit": "local",
+      "licence": "INTAFACED-original",
+      "copied": "2026-12-13"
     },
-    "XRP": {
-      "file": "xrp.svg",
-      "source": "https://github.com/0xa3k5/web3icons",
-      "sourcePath": "raw-svgs/tokens/background/XRP.svg",
-      "commit": "172f57f38fca75007002a4d707e08f33d82ba3a5",
-      "licence": "MIT",
-      "copied": "2026-11-25"
+    "30Y": {
+      "file": "30y.svg",
+      "source": "INTAFACED original vector emblem",
+      "sourcePath": "packages/ui/assets/coins/30y.svg",
+      "commit": "local",
+      "licence": "INTAFACED-original",
+      "copied": "2026-12-13"
     },
-    "DOGE": {
-      "file": "doge.svg",
-      "source": "https://github.com/0xa3k5/web3icons",
-      "sourcePath": "raw-svgs/tokens/branded/DOGE.svg",
-      "commit": "172f57f38fca75007002a4d707e08f33d82ba3a5",
-      "licence": "MIT",
-      "copied": "2026-12-12"
+    "AAOI": {
+      "file": "aaoi.svg",
+      "source": "INTAFACED original vector emblem",
+      "sourcePath": "packages/ui/assets/coins/aaoi.svg",
+      "commit": "local",
+      "licence": "INTAFACED-original",
+      "copied": "2026-12-13"
     },
-    "HYPE": {
-      "file": "hype.svg",
-      "source": "https://github.com/0xa3k5/web3icons",
-      "sourcePath": "raw-svgs/networks/background/hyper-evm.svg",
-      "commit": "172f57f38fca75007002a4d707e08f33d82ba3a5",
-      "licence": "MIT",
-      "copied": "2026-11-25"
+    "AAPL": {
+      "file": "aapl.svg",
+      "source": "INTAFACED original vector emblem",
+      "sourcePath": "packages/ui/assets/coins/aapl.svg",
+      "commit": "local",
+      "licence": "INTAFACED-original",
+      "copied": "2026-12-13"
     },
-    "AVAX": {
-      "file": "avax.svg",
+    "AAVE": {
+      "file": "aave.svg",
       "source": "https://github.com/0xa3k5/web3icons",
-      "sourcePath": "raw-svgs/tokens/background/AVAX.svg",
-      "commit": "172f57f38fca75007002a4d707e08f33d82ba3a5",
+      "sourcePath": "raw-svgs/tokens/background/AAVE.svg",
+      "commit": "4087af940ce828302449f6c560e3704a065d40ef",
       "licence": "MIT",
-      "copied": "2026-11-25"
+      "copied": "2026-12-13"
     },
-    "LINK": {
-      "file": "link.svg",
-      "source": "https://github.com/0xa3k5/web3icons",
-      "sourcePath": "raw-svgs/tokens/background/LINK.svg",
-      "commit": "172f57f38fca75007002a4d707e08f33d82ba3a5",
-      "licence": "MIT",
-      "copied": "2026-11-25"
+    "ACE": {
+      "file": "ace.svg",
+      "source": "INTAFACED original vector emblem",
+      "sourcePath": "packages/ui/assets/coins/ace.svg",
+      "commit": "local",
+      "licence": "INTAFACED-original",
+      "copied": "2026-12-13"
     },
-    "SUI": {
-      "file": "sui.svg",
+    "ACN": {
+      "file": "acn.svg",
+      "source": "INTAFACED original vector emblem",
+      "sourcePath": "packages/ui/assets/coins/acn.svg",
+      "commit": "local",
+      "licence": "INTAFACED-original",
+      "copied": "2026-12-13"
+    },
+    "ADA": {
+      "file": "ada.svg",
       "source": "https://github.com/0xa3k5/web3icons",
-      "sourcePath": "raw-svgs/tokens/background/SUI.svg",
-      "commit": "172f57f38fca75007002a4d707e08f33d82ba3a5",
+      "sourcePath": "raw-svgs/networks/background/cardano.svg",
+      "commit": "4087af940ce828302449f6c560e3704a065d40ef",
       "licence": "MIT",
-      "copied": "2026-11-25"
+      "copied": "2026-12-13"
+    },
+    "AERO": {
+      "file": "aero.svg",
+      "source": "INTAFACED original vector emblem",
+      "sourcePath": "packages/ui/assets/coins/aero.svg",
+      "commit": "local",
+      "licence": "INTAFACED-original",
+      "copied": "2026-12-13"
+    },
+    "AIXBT": {
+      "file": "aixbt.svg",
+      "source": "INTAFACED original vector emblem",
+      "sourcePath": "packages/ui/assets/coins/aixbt.svg",
+      "commit": "local",
+      "licence": "INTAFACED-original",
+      "copied": "2026-12-13"
+    },
+    "ALGO": {
+      "file": "algo.svg",
+      "source": "https://github.com/0xa3k5/web3icons",
+      "sourcePath": "raw-svgs/networks/background/algorand.svg",
+      "commit": "4087af940ce828302449f6c560e3704a065d40ef",
+      "licence": "MIT",
+      "copied": "2026-12-13"
+    },
+    "ALT": {
+      "file": "alt.svg",
+      "source": "INTAFACED original vector emblem",
+      "sourcePath": "packages/ui/assets/coins/alt.svg",
+      "commit": "local",
+      "licence": "INTAFACED-original",
+      "copied": "2026-12-13"
+    },
+    "AMAT": {
+      "file": "amat.svg",
+      "source": "INTAFACED original vector emblem",
+      "sourcePath": "packages/ui/assets/coins/amat.svg",
+      "commit": "local",
+      "licence": "INTAFACED-original",
+      "copied": "2026-12-13"
+    },
+    "AMD": {
+      "file": "amd.svg",
+      "source": "INTAFACED original vector emblem",
+      "sourcePath": "packages/ui/assets/coins/amd.svg",
+      "commit": "local",
+      "licence": "INTAFACED-original",
+      "copied": "2026-12-13"
+    },
+    "AMZN": {
+      "file": "amzn.svg",
+      "source": "INTAFACED original vector emblem",
+      "sourcePath": "packages/ui/assets/coins/amzn.svg",
+      "commit": "local",
+      "licence": "INTAFACED-original",
+      "copied": "2026-12-13"
+    },
+    "ANIME": {
+      "file": "anime.svg",
+      "source": "INTAFACED original vector emblem",
+      "sourcePath": "packages/ui/assets/coins/anime.svg",
+      "commit": "local",
+      "licence": "INTAFACED-original",
+      "copied": "2026-12-13"
+    },
+    "ANSEM": {
+      "file": "ansem.svg",
+      "source": "INTAFACED original vector emblem",
+      "sourcePath": "packages/ui/assets/coins/ansem.svg",
+      "commit": "local",
+      "licence": "INTAFACED-original",
+      "copied": "2026-12-13"
+    },
+    "ANT": {
+      "file": "ant.svg",
+      "source": "INTAFACED original vector emblem",
+      "sourcePath": "packages/ui/assets/coins/ant.svg",
+      "commit": "local",
+      "licence": "INTAFACED-original",
+      "copied": "2026-12-13"
+    },
+    "ANTH": {
+      "file": "anth.svg",
+      "source": "INTAFACED original vector emblem",
+      "sourcePath": "packages/ui/assets/coins/anth.svg",
+      "commit": "local",
+      "licence": "INTAFACED-original",
+      "copied": "2026-12-13"
+    },
+    "APE": {
+      "file": "ape.svg",
+      "source": "https://github.com/spothq/cryptocurrency-icons",
+      "sourcePath": "svg/color/ape.svg",
+      "commit": "1a63530be6e374711a8554f31b17e4cb92c25fa5",
+      "licence": "CC0-1.0",
+      "copied": "2026-12-13"
+    },
+    "APEX": {
+      "file": "apex.svg",
+      "source": "https://github.com/0xa3k5/web3icons",
+      "sourcePath": "raw-svgs/tokens/background/APEX.svg",
+      "commit": "4087af940ce828302449f6c560e3704a065d40ef",
+      "licence": "MIT",
+      "copied": "2026-12-13"
+    },
+    "APP": {
+      "file": "app.svg",
+      "source": "INTAFACED original vector emblem",
+      "sourcePath": "packages/ui/assets/coins/app.svg",
+      "commit": "local",
+      "licence": "INTAFACED-original",
+      "copied": "2026-12-13"
+    },
+    "APT": {
+      "file": "apt.svg",
+      "source": "https://github.com/0xa3k5/web3icons",
+      "sourcePath": "raw-svgs/networks/background/aptos.svg",
+      "commit": "4087af940ce828302449f6c560e3704a065d40ef",
+      "licence": "MIT",
+      "copied": "2026-12-13"
+    },
+    "AR": {
+      "file": "ar.svg",
+      "source": "https://github.com/0xa3k5/web3icons",
+      "sourcePath": "raw-svgs/tokens/background/AR.svg",
+      "commit": "4087af940ce828302449f6c560e3704a065d40ef",
+      "licence": "MIT",
+      "copied": "2026-12-13"
     },
     "ARB": {
       "file": "arb.svg",
@@ -89,21 +225,3045 @@
       "licence": "MIT",
       "copied": "2026-12-12"
     },
+    "ARI": {
+      "file": "ari.svg",
+      "source": "https://github.com/0xa3k5/web3icons",
+      "sourcePath": "raw-svgs/tokens/background/ARI.svg",
+      "commit": "4087af940ce828302449f6c560e3704a065d40ef",
+      "licence": "MIT",
+      "copied": "2026-12-13"
+    },
+    "ARM": {
+      "file": "arm.svg",
+      "source": "INTAFACED original vector emblem",
+      "sourcePath": "packages/ui/assets/coins/arm.svg",
+      "commit": "local",
+      "licence": "INTAFACED-original",
+      "copied": "2026-12-13"
+    },
+    "ASML": {
+      "file": "asml.svg",
+      "source": "INTAFACED original vector emblem",
+      "sourcePath": "packages/ui/assets/coins/asml.svg",
+      "commit": "local",
+      "licence": "INTAFACED-original",
+      "copied": "2026-12-13"
+    },
+    "ASTER": {
+      "file": "aster.svg",
+      "source": "INTAFACED original vector emblem",
+      "sourcePath": "packages/ui/assets/coins/aster.svg",
+      "commit": "local",
+      "licence": "INTAFACED-original",
+      "copied": "2026-12-13"
+    },
+    "ATOM": {
+      "file": "atom.svg",
+      "source": "https://github.com/0xa3k5/web3icons",
+      "sourcePath": "raw-svgs/networks/background/cosmos-hub.svg",
+      "commit": "4087af940ce828302449f6c560e3704a065d40ef",
+      "licence": "MIT",
+      "copied": "2026-12-13"
+    },
+    "AVAX": {
+      "file": "avax.svg",
+      "source": "https://github.com/0xa3k5/web3icons",
+      "sourcePath": "raw-svgs/tokens/background/AVAX.svg",
+      "commit": "172f57f38fca75007002a4d707e08f33d82ba3a5",
+      "licence": "MIT",
+      "copied": "2026-11-25"
+    },
+    "AVGO": {
+      "file": "avgo.svg",
+      "source": "INTAFACED original vector emblem",
+      "sourcePath": "packages/ui/assets/coins/avgo.svg",
+      "commit": "local",
+      "licence": "INTAFACED-original",
+      "copied": "2026-12-13"
+    },
+    "AVNT": {
+      "file": "avnt.svg",
+      "source": "INTAFACED original vector emblem",
+      "sourcePath": "packages/ui/assets/coins/avnt.svg",
+      "commit": "local",
+      "licence": "INTAFACED-original",
+      "copied": "2026-12-13"
+    },
+    "AXL": {
+      "file": "axl.svg",
+      "source": "https://github.com/0xa3k5/web3icons",
+      "sourcePath": "raw-svgs/tokens/background/AXL.svg",
+      "commit": "4087af940ce828302449f6c560e3704a065d40ef",
+      "licence": "MIT",
+      "copied": "2026-12-13"
+    },
+    "AXS": {
+      "file": "axs.svg",
+      "source": "https://github.com/0xa3k5/web3icons",
+      "sourcePath": "raw-svgs/tokens/background/AXS.svg",
+      "commit": "4087af940ce828302449f6c560e3704a065d40ef",
+      "licence": "MIT",
+      "copied": "2026-12-13"
+    },
+    "AZTEC": {
+      "file": "aztec.svg",
+      "source": "INTAFACED original vector emblem",
+      "sourcePath": "packages/ui/assets/coins/aztec.svg",
+      "commit": "local",
+      "licence": "INTAFACED-original",
+      "copied": "2026-12-13"
+    },
+    "BABA": {
+      "file": "baba.svg",
+      "source": "INTAFACED original vector emblem",
+      "sourcePath": "packages/ui/assets/coins/baba.svg",
+      "commit": "local",
+      "licence": "INTAFACED-original",
+      "copied": "2026-12-13"
+    },
+    "BABY": {
+      "file": "baby.svg",
+      "source": "INTAFACED original vector emblem",
+      "sourcePath": "packages/ui/assets/coins/baby.svg",
+      "commit": "local",
+      "licence": "INTAFACED-original",
+      "copied": "2026-12-13"
+    },
+    "BANANA": {
+      "file": "banana.svg",
+      "source": "INTAFACED original vector emblem",
+      "sourcePath": "packages/ui/assets/coins/banana.svg",
+      "commit": "local",
+      "licence": "INTAFACED-original",
+      "copied": "2026-12-13"
+    },
+    "BB": {
+      "file": "bb.svg",
+      "source": "INTAFACED original vector emblem",
+      "sourcePath": "packages/ui/assets/coins/bb.svg",
+      "commit": "local",
+      "licence": "INTAFACED-original",
+      "copied": "2026-12-13"
+    },
+    "BCH": {
+      "file": "bch.svg",
+      "source": "https://github.com/spothq/cryptocurrency-icons",
+      "sourcePath": "svg/color/bch.svg",
+      "commit": "1a63530be6e374711a8554f31b17e4cb92c25fa5",
+      "licence": "CC0-1.0",
+      "copied": "2026-12-13"
+    },
+    "BE": {
+      "file": "be.svg",
+      "source": "INTAFACED original vector emblem",
+      "sourcePath": "packages/ui/assets/coins/be.svg",
+      "commit": "local",
+      "licence": "INTAFACED-original",
+      "copied": "2026-12-13"
+    },
+    "BERA": {
+      "file": "bera.svg",
+      "source": "https://github.com/0xa3k5/web3icons",
+      "sourcePath": "raw-svgs/networks/background/berachain.svg",
+      "commit": "4087af940ce828302449f6c560e3704a065d40ef",
+      "licence": "MIT",
+      "copied": "2026-12-13"
+    },
+    "BIGTIME": {
+      "file": "bigtime.svg",
+      "source": "INTAFACED original vector emblem",
+      "sourcePath": "packages/ui/assets/coins/bigtime.svg",
+      "commit": "local",
+      "licence": "INTAFACED-original",
+      "copied": "2026-12-13"
+    },
+    "BIO": {
+      "file": "bio.svg",
+      "source": "INTAFACED original vector emblem",
+      "sourcePath": "packages/ui/assets/coins/bio.svg",
+      "commit": "local",
+      "licence": "INTAFACED-original",
+      "copied": "2026-12-13"
+    },
+    "BIRD": {
+      "file": "bird.svg",
+      "source": "INTAFACED original vector emblem",
+      "sourcePath": "packages/ui/assets/coins/bird.svg",
+      "commit": "local",
+      "licence": "INTAFACED-original",
+      "copied": "2026-12-13"
+    },
+    "BLUR": {
+      "file": "blur.svg",
+      "source": "https://github.com/0xa3k5/web3icons",
+      "sourcePath": "raw-svgs/tokens/background/BLUR.svg",
+      "commit": "4087af940ce828302449f6c560e3704a065d40ef",
+      "licence": "MIT",
+      "copied": "2026-12-13"
+    },
+    "BMNR": {
+      "file": "bmnr.svg",
+      "source": "INTAFACED original vector emblem",
+      "sourcePath": "packages/ui/assets/coins/bmnr.svg",
+      "commit": "local",
+      "licence": "INTAFACED-original",
+      "copied": "2026-12-13"
+    },
+    "BNB": {
+      "file": "bnb.svg",
+      "source": "https://github.com/0xa3k5/web3icons",
+      "sourcePath": "raw-svgs/tokens/background/BNB.svg",
+      "commit": "4087af940ce828302449f6c560e3704a065d40ef",
+      "licence": "MIT",
+      "copied": "2026-12-13"
+    },
+    "BOME": {
+      "file": "bome.svg",
+      "source": "INTAFACED original vector emblem",
+      "sourcePath": "packages/ui/assets/coins/bome.svg",
+      "commit": "local",
+      "licence": "INTAFACED-original",
+      "copied": "2026-12-13"
+    },
+    "BONK": {
+      "file": "bonk.svg",
+      "source": "INTAFACED original vector emblem",
+      "sourcePath": "packages/ui/assets/coins/bonk.svg",
+      "commit": "local",
+      "licence": "INTAFACED-original",
+      "copied": "2026-12-13"
+    },
+    "BOT": {
+      "file": "bot.svg",
+      "source": "INTAFACED original vector emblem",
+      "sourcePath": "packages/ui/assets/coins/bot.svg",
+      "commit": "local",
+      "licence": "INTAFACED-original",
+      "copied": "2026-12-13"
+    },
+    "BRENTOIL": {
+      "file": "brentoil.svg",
+      "source": "INTAFACED original vector emblem",
+      "sourcePath": "packages/ui/assets/coins/brentoil.svg",
+      "commit": "local",
+      "licence": "INTAFACED-original",
+      "copied": "2026-12-13"
+    },
+    "BRETT": {
+      "file": "brett.svg",
+      "source": "INTAFACED original vector emblem",
+      "sourcePath": "packages/ui/assets/coins/brett.svg",
+      "commit": "local",
+      "licence": "INTAFACED-original",
+      "copied": "2026-12-13"
+    },
+    "BRIDGE": {
+      "file": "bridge.svg",
+      "source": "https://github.com/0xa3k5/web3icons",
+      "sourcePath": "raw-svgs/tokens/background/BRIDGE.svg",
+      "commit": "4087af940ce828302449f6c560e3704a065d40ef",
+      "licence": "MIT",
+      "copied": "2026-12-13"
+    },
+    "BSV": {
+      "file": "bsv.svg",
+      "source": "https://github.com/0xa3k5/web3icons",
+      "sourcePath": "raw-svgs/tokens/background/BSV.svg",
+      "commit": "4087af940ce828302449f6c560e3704a065d40ef",
+      "licence": "MIT",
+      "copied": "2026-12-13"
+    },
+    "BTC": {
+      "file": "btc.svg",
+      "source": "https://github.com/0xa3k5/web3icons",
+      "sourcePath": "raw-svgs/tokens/background/BTC.svg",
+      "commit": "763a55d66a03b21b603eb249f2df7c64a7522089",
+      "licence": "MIT",
+      "copied": "2026-10-13"
+    },
+    "BTCD": {
+      "file": "btcd.svg",
+      "source": "INTAFACED original vector emblem",
+      "sourcePath": "packages/ui/assets/coins/btcd.svg",
+      "commit": "local",
+      "licence": "INTAFACED-original",
+      "copied": "2026-12-13"
+    },
+    "BUDDY": {
+      "file": "buddy.svg",
+      "source": "INTAFACED original vector emblem",
+      "sourcePath": "packages/ui/assets/coins/buddy.svg",
+      "commit": "local",
+      "licence": "INTAFACED-original",
+      "copied": "2026-12-13"
+    },
+    "BVIV": {
+      "file": "bviv.svg",
+      "source": "INTAFACED original vector emblem",
+      "sourcePath": "packages/ui/assets/coins/bviv.svg",
+      "commit": "local",
+      "licence": "INTAFACED-original",
+      "copied": "2026-12-13"
+    },
+    "BX": {
+      "file": "bx.svg",
+      "source": "INTAFACED original vector emblem",
+      "sourcePath": "packages/ui/assets/coins/bx.svg",
+      "commit": "local",
+      "licence": "INTAFACED-original",
+      "copied": "2026-12-13"
+    },
+    "CAKE": {
+      "file": "cake.svg",
+      "source": "https://github.com/0xa3k5/web3icons",
+      "sourcePath": "raw-svgs/tokens/background/CAKE.svg",
+      "commit": "4087af940ce828302449f6c560e3704a065d40ef",
+      "licence": "MIT",
+      "copied": "2026-12-13"
+    },
+    "CAMBRICON": {
+      "file": "cambricon.svg",
+      "source": "INTAFACED original vector emblem",
+      "sourcePath": "packages/ui/assets/coins/cambricon.svg",
+      "commit": "local",
+      "licence": "INTAFACED-original",
+      "copied": "2026-12-13"
+    },
+    "CASHCAT": {
+      "file": "cashcat.svg",
+      "source": "INTAFACED original vector emblem",
+      "sourcePath": "packages/ui/assets/coins/cashcat.svg",
+      "commit": "local",
+      "licence": "INTAFACED-original",
+      "copied": "2026-12-13"
+    },
+    "CAT": {
+      "file": "cat.svg",
+      "source": "https://github.com/0xa3k5/web3icons",
+      "sourcePath": "raw-svgs/tokens/background/CAT.svg",
+      "commit": "4087af940ce828302449f6c560e3704a065d40ef",
+      "licence": "MIT",
+      "copied": "2026-12-13"
+    },
+    "CATBAL": {
+      "file": "catbal.svg",
+      "source": "INTAFACED original vector emblem",
+      "sourcePath": "packages/ui/assets/coins/catbal.svg",
+      "commit": "local",
+      "licence": "INTAFACED-original",
+      "copied": "2026-12-13"
+    },
+    "CBRS": {
+      "file": "cbrs.svg",
+      "source": "INTAFACED original vector emblem",
+      "sourcePath": "packages/ui/assets/coins/cbrs.svg",
+      "commit": "local",
+      "licence": "INTAFACED-original",
+      "copied": "2026-12-13"
+    },
+    "CC": {
+      "file": "cc.svg",
+      "source": "https://github.com/spothq/cryptocurrency-icons",
+      "sourcePath": "svg/color/cc.svg",
+      "commit": "1a63530be6e374711a8554f31b17e4cb92c25fa5",
+      "licence": "CC0-1.0",
+      "copied": "2026-12-13"
+    },
+    "CELO": {
+      "file": "celo.svg",
+      "source": "https://github.com/0xa3k5/web3icons",
+      "sourcePath": "raw-svgs/tokens/background/CELO.svg",
+      "commit": "4087af940ce828302449f6c560e3704a065d40ef",
+      "licence": "MIT",
+      "copied": "2026-12-13"
+    },
+    "CFX": {
+      "file": "cfx.svg",
+      "source": "https://github.com/0xa3k5/web3icons",
+      "sourcePath": "raw-svgs/tokens/background/CFX.svg",
+      "commit": "4087af940ce828302449f6c560e3704a065d40ef",
+      "licence": "MIT",
+      "copied": "2026-12-13"
+    },
+    "CHF": {
+      "file": "chf.svg",
+      "source": "INTAFACED original vector emblem",
+      "sourcePath": "packages/ui/assets/coins/chf.svg",
+      "commit": "local",
+      "licence": "INTAFACED-original",
+      "copied": "2026-12-13"
+    },
+    "CHIP": {
+      "file": "chip.svg",
+      "source": "INTAFACED original vector emblem",
+      "sourcePath": "packages/ui/assets/coins/chip.svg",
+      "commit": "local",
+      "licence": "INTAFACED-original",
+      "copied": "2026-12-13"
+    },
+    "CIEN": {
+      "file": "cien.svg",
+      "source": "INTAFACED original vector emblem",
+      "sourcePath": "packages/ui/assets/coins/cien.svg",
+      "commit": "local",
+      "licence": "INTAFACED-original",
+      "copied": "2026-12-13"
+    },
+    "CIFR": {
+      "file": "cifr.svg",
+      "source": "INTAFACED original vector emblem",
+      "sourcePath": "packages/ui/assets/coins/cifr.svg",
+      "commit": "local",
+      "licence": "INTAFACED-original",
+      "copied": "2026-12-13"
+    },
+    "CL": {
+      "file": "cl.svg",
+      "source": "INTAFACED original vector emblem",
+      "sourcePath": "packages/ui/assets/coins/cl.svg",
+      "commit": "local",
+      "licence": "INTAFACED-original",
+      "copied": "2026-12-13"
+    },
+    "COHR": {
+      "file": "cohr.svg",
+      "source": "INTAFACED original vector emblem",
+      "sourcePath": "packages/ui/assets/coins/cohr.svg",
+      "commit": "local",
+      "licence": "INTAFACED-original",
+      "copied": "2026-12-13"
+    },
+    "COIN": {
+      "file": "coin.svg",
+      "source": "INTAFACED original vector emblem",
+      "sourcePath": "packages/ui/assets/coins/coin.svg",
+      "commit": "local",
+      "licence": "INTAFACED-original",
+      "copied": "2026-12-13"
+    },
+    "COMP": {
+      "file": "comp.svg",
+      "source": "https://github.com/0xa3k5/web3icons",
+      "sourcePath": "raw-svgs/tokens/background/COMP.svg",
+      "commit": "4087af940ce828302449f6c560e3704a065d40ef",
+      "licence": "MIT",
+      "copied": "2026-12-13"
+    },
+    "COPE": {
+      "file": "cope.svg",
+      "source": "https://github.com/0xa3k5/web3icons",
+      "sourcePath": "raw-svgs/tokens/background/COPE.svg",
+      "commit": "4087af940ce828302449f6c560e3704a065d40ef",
+      "licence": "MIT",
+      "copied": "2026-12-13"
+    },
+    "COPPER": {
+      "file": "copper.svg",
+      "source": "INTAFACED original vector emblem",
+      "sourcePath": "packages/ui/assets/coins/copper.svg",
+      "commit": "local",
+      "licence": "INTAFACED-original",
+      "copied": "2026-12-13"
+    },
+    "COST": {
+      "file": "cost.svg",
+      "source": "INTAFACED original vector emblem",
+      "sourcePath": "packages/ui/assets/coins/cost.svg",
+      "commit": "local",
+      "licence": "INTAFACED-original",
+      "copied": "2026-12-13"
+    },
+    "CRCL": {
+      "file": "crcl.svg",
+      "source": "INTAFACED original vector emblem",
+      "sourcePath": "packages/ui/assets/coins/crcl.svg",
+      "commit": "local",
+      "licence": "INTAFACED-original",
+      "copied": "2026-12-13"
+    },
+    "CRDO": {
+      "file": "crdo.svg",
+      "source": "INTAFACED original vector emblem",
+      "sourcePath": "packages/ui/assets/coins/crdo.svg",
+      "commit": "local",
+      "licence": "INTAFACED-original",
+      "copied": "2026-12-13"
+    },
+    "CREAM": {
+      "file": "cream.svg",
+      "source": "https://github.com/0xa3k5/web3icons",
+      "sourcePath": "raw-svgs/tokens/background/CREAM.svg",
+      "commit": "4087af940ce828302449f6c560e3704a065d40ef",
+      "licence": "MIT",
+      "copied": "2026-12-13"
+    },
+    "CRV": {
+      "file": "crv.svg",
+      "source": "https://github.com/0xa3k5/web3icons",
+      "sourcePath": "raw-svgs/tokens/background/CRV.svg",
+      "commit": "4087af940ce828302449f6c560e3704a065d40ef",
+      "licence": "MIT",
+      "copied": "2026-12-13"
+    },
+    "CRWD": {
+      "file": "crwd.svg",
+      "source": "INTAFACED original vector emblem",
+      "sourcePath": "packages/ui/assets/coins/crwd.svg",
+      "commit": "local",
+      "licence": "INTAFACED-original",
+      "copied": "2026-12-13"
+    },
+    "CRWV": {
+      "file": "crwv.svg",
+      "source": "INTAFACED original vector emblem",
+      "sourcePath": "packages/ui/assets/coins/crwv.svg",
+      "commit": "local",
+      "licence": "INTAFACED-original",
+      "copied": "2026-12-13"
+    },
+    "CVX": {
+      "file": "cvx.svg",
+      "source": "INTAFACED original vector emblem",
+      "sourcePath": "packages/ui/assets/coins/cvx.svg",
+      "commit": "local",
+      "licence": "INTAFACED-original",
+      "copied": "2026-12-13"
+    },
+    "CXMT": {
+      "file": "cxmt.svg",
+      "source": "INTAFACED original vector emblem",
+      "sourcePath": "packages/ui/assets/coins/cxmt.svg",
+      "commit": "local",
+      "licence": "INTAFACED-original",
+      "copied": "2026-12-13"
+    },
+    "DAI": {
+      "file": "dai.svg",
+      "source": "https://github.com/0xa3k5/web3icons",
+      "sourcePath": "raw-svgs/tokens/background/DAI.svg",
+      "commit": "4087af940ce828302449f6c560e3704a065d40ef",
+      "licence": "MIT",
+      "copied": "2026-12-13"
+    },
+    "DASH": {
+      "file": "dash.svg",
+      "source": "https://github.com/0xa3k5/web3icons",
+      "sourcePath": "raw-svgs/tokens/background/DASH.svg",
+      "commit": "4087af940ce828302449f6c560e3704a065d40ef",
+      "licence": "MIT",
+      "copied": "2026-12-13"
+    },
+    "DELL": {
+      "file": "dell.svg",
+      "source": "INTAFACED original vector emblem",
+      "sourcePath": "packages/ui/assets/coins/dell.svg",
+      "commit": "local",
+      "licence": "INTAFACED-original",
+      "copied": "2026-12-13"
+    },
+    "DKNG": {
+      "file": "dkng.svg",
+      "source": "INTAFACED original vector emblem",
+      "sourcePath": "packages/ui/assets/coins/dkng.svg",
+      "commit": "local",
+      "licence": "INTAFACED-original",
+      "copied": "2026-12-13"
+    },
+    "DOGE": {
+      "file": "doge.svg",
+      "source": "https://github.com/0xa3k5/web3icons",
+      "sourcePath": "raw-svgs/tokens/branded/DOGE.svg",
+      "commit": "172f57f38fca75007002a4d707e08f33d82ba3a5",
+      "licence": "MIT",
+      "copied": "2026-12-12"
+    },
+    "DOT": {
+      "file": "dot.svg",
+      "source": "https://github.com/0xa3k5/web3icons",
+      "sourcePath": "raw-svgs/networks/background/polkadot.svg",
+      "commit": "4087af940ce828302449f6c560e3704a065d40ef",
+      "licence": "MIT",
+      "copied": "2026-12-13"
+    },
+    "DRAM": {
+      "file": "dram.svg",
+      "source": "INTAFACED original vector emblem",
+      "sourcePath": "packages/ui/assets/coins/dram.svg",
+      "commit": "local",
+      "licence": "INTAFACED-original",
+      "copied": "2026-12-13"
+    },
+    "DROP": {
+      "file": "drop.svg",
+      "source": "https://github.com/spothq/cryptocurrency-icons",
+      "sourcePath": "svg/color/drop.svg",
+      "commit": "1a63530be6e374711a8554f31b17e4cb92c25fa5",
+      "licence": "CC0-1.0",
+      "copied": "2026-12-13"
+    },
+    "DRV": {
+      "file": "drv.svg",
+      "source": "INTAFACED original vector emblem",
+      "sourcePath": "packages/ui/assets/coins/drv.svg",
+      "commit": "local",
+      "licence": "INTAFACED-original",
+      "copied": "2026-12-13"
+    },
+    "DYDX": {
+      "file": "dydx.svg",
+      "source": "https://github.com/0xa3k5/web3icons",
+      "sourcePath": "raw-svgs/tokens/background/DYDX.svg",
+      "commit": "4087af940ce828302449f6c560e3704a065d40ef",
+      "licence": "MIT",
+      "copied": "2026-12-13"
+    },
+    "DYM": {
+      "file": "dym.svg",
+      "source": "INTAFACED original vector emblem",
+      "sourcePath": "packages/ui/assets/coins/dym.svg",
+      "commit": "local",
+      "licence": "INTAFACED-original",
+      "copied": "2026-12-13"
+    },
+    "EBAY": {
+      "file": "ebay.svg",
+      "source": "INTAFACED original vector emblem",
+      "sourcePath": "packages/ui/assets/coins/ebay.svg",
+      "commit": "local",
+      "licence": "INTAFACED-original",
+      "copied": "2026-12-13"
+    },
+    "EIGEN": {
+      "file": "eigen.svg",
+      "source": "INTAFACED original vector emblem",
+      "sourcePath": "packages/ui/assets/coins/eigen.svg",
+      "commit": "local",
+      "licence": "INTAFACED-original",
+      "copied": "2026-12-13"
+    },
+    "ENA": {
+      "file": "ena.svg",
+      "source": "INTAFACED original vector emblem",
+      "sourcePath": "packages/ui/assets/coins/ena.svg",
+      "commit": "local",
+      "licence": "INTAFACED-original",
+      "copied": "2026-12-13"
+    },
+    "ENS": {
+      "file": "ens.svg",
+      "source": "https://github.com/0xa3k5/web3icons",
+      "sourcePath": "raw-svgs/tokens/background/ENS.svg",
+      "commit": "4087af940ce828302449f6c560e3704a065d40ef",
+      "licence": "MIT",
+      "copied": "2026-12-13"
+    },
+    "ETC": {
+      "file": "etc.svg",
+      "source": "https://github.com/0xa3k5/web3icons",
+      "sourcePath": "raw-svgs/networks/background/ethereum-classic.svg",
+      "commit": "4087af940ce828302449f6c560e3704a065d40ef",
+      "licence": "MIT",
+      "copied": "2026-12-13"
+    },
+    "ETH": {
+      "file": "eth.svg",
+      "source": "https://github.com/0xa3k5/web3icons",
+      "sourcePath": "raw-svgs/tokens/background/ETH.svg",
+      "commit": "763a55d66a03b21b603eb249f2df7c64a7522089",
+      "licence": "MIT",
+      "copied": "2026-10-13"
+    },
+    "ETHFI": {
+      "file": "ethfi.svg",
+      "source": "INTAFACED original vector emblem",
+      "sourcePath": "packages/ui/assets/coins/ethfi.svg",
+      "commit": "local",
+      "licence": "INTAFACED-original",
+      "copied": "2026-12-13"
+    },
+    "EUR": {
+      "file": "eur.svg",
+      "source": "INTAFACED original vector emblem",
+      "sourcePath": "packages/ui/assets/coins/eur.svg",
+      "commit": "local",
+      "licence": "INTAFACED-original",
+      "copied": "2026-12-13"
+    },
+    "EWJ": {
+      "file": "ewj.svg",
+      "source": "INTAFACED original vector emblem",
+      "sourcePath": "packages/ui/assets/coins/ewj.svg",
+      "commit": "local",
+      "licence": "INTAFACED-original",
+      "copied": "2026-12-13"
+    },
+    "EWT": {
+      "file": "ewt.svg",
+      "source": "INTAFACED original vector emblem",
+      "sourcePath": "packages/ui/assets/coins/ewt.svg",
+      "commit": "local",
+      "licence": "INTAFACED-original",
+      "copied": "2026-12-13"
+    },
+    "EWY": {
+      "file": "ewy.svg",
+      "source": "INTAFACED original vector emblem",
+      "sourcePath": "packages/ui/assets/coins/ewy.svg",
+      "commit": "local",
+      "licence": "INTAFACED-original",
+      "copied": "2026-12-13"
+    },
+    "EWZ": {
+      "file": "ewz.svg",
+      "source": "INTAFACED original vector emblem",
+      "sourcePath": "packages/ui/assets/coins/ewz.svg",
+      "commit": "local",
+      "licence": "INTAFACED-original",
+      "copied": "2026-12-13"
+    },
+    "FARM": {
+      "file": "farm.svg",
+      "source": "https://github.com/0xa3k5/web3icons",
+      "sourcePath": "raw-svgs/tokens/background/FARM.svg",
+      "commit": "4087af940ce828302449f6c560e3704a065d40ef",
+      "licence": "MIT",
+      "copied": "2026-12-13"
+    },
+    "FARTCOIN": {
+      "file": "fartcoin.svg",
+      "source": "INTAFACED original vector emblem",
+      "sourcePath": "packages/ui/assets/coins/fartcoin.svg",
+      "commit": "local",
+      "licence": "INTAFACED-original",
+      "copied": "2026-12-13"
+    },
+    "FDUSD": {
+      "file": "fdusd.svg",
+      "source": "https://github.com/0xa3k5/web3icons",
+      "sourcePath": "raw-svgs/tokens/background/FDUSD.svg",
+      "commit": "4087af940ce828302449f6c560e3704a065d40ef",
+      "licence": "MIT",
+      "copied": "2026-12-13"
+    },
+    "FET": {
+      "file": "fet.svg",
+      "source": "INTAFACED original vector emblem",
+      "sourcePath": "packages/ui/assets/coins/fet.svg",
+      "commit": "local",
+      "licence": "INTAFACED-original",
+      "copied": "2026-12-13"
+    },
+    "FIL": {
+      "file": "fil.svg",
+      "source": "https://github.com/0xa3k5/web3icons",
+      "sourcePath": "raw-svgs/networks/background/filecoin.svg",
+      "commit": "4087af940ce828302449f6c560e3704a065d40ef",
+      "licence": "MIT",
+      "copied": "2026-12-13"
+    },
+    "FLOKI": {
+      "file": "floki.svg",
+      "source": "INTAFACED original vector emblem",
+      "sourcePath": "packages/ui/assets/coins/floki.svg",
+      "commit": "local",
+      "licence": "INTAFACED-original",
+      "copied": "2026-12-13"
+    },
+    "FLR": {
+      "file": "flr.svg",
+      "source": "https://github.com/0xa3k5/web3icons",
+      "sourcePath": "raw-svgs/tokens/background/FLR.svg",
+      "commit": "4087af940ce828302449f6c560e3704a065d40ef",
+      "licence": "MIT",
+      "copied": "2026-12-13"
+    },
+    "FOGO": {
+      "file": "fogo.svg",
+      "source": "https://github.com/0xa3k5/web3icons",
+      "sourcePath": "raw-svgs/tokens/background/FOGO.svg",
+      "commit": "4087af940ce828302449f6c560e3704a065d40ef",
+      "licence": "MIT",
+      "copied": "2026-12-13"
+    },
+    "FUN": {
+      "file": "fun.svg",
+      "source": "https://github.com/0xa3k5/web3icons",
+      "sourcePath": "raw-svgs/tokens/background/FUN.svg",
+      "commit": "4087af940ce828302449f6c560e3704a065d40ef",
+      "licence": "MIT",
+      "copied": "2026-12-13"
+    },
+    "FUND": {
+      "file": "fund.svg",
+      "source": "https://github.com/0xa3k5/web3icons",
+      "sourcePath": "raw-svgs/tokens/background/FUND.svg",
+      "commit": "4087af940ce828302449f6c560e3704a065d40ef",
+      "licence": "MIT",
+      "copied": "2026-12-13"
+    },
+    "G": {
+      "file": "g.svg",
+      "source": "https://github.com/0xa3k5/web3icons",
+      "sourcePath": "raw-svgs/tokens/background/G.svg",
+      "commit": "4087af940ce828302449f6c560e3704a065d40ef",
+      "licence": "MIT",
+      "copied": "2026-12-13"
+    },
+    "GALA": {
+      "file": "gala.svg",
+      "source": "https://github.com/0xa3k5/web3icons",
+      "sourcePath": "raw-svgs/tokens/background/GALA.svg",
+      "commit": "4087af940ce828302449f6c560e3704a065d40ef",
+      "licence": "MIT",
+      "copied": "2026-12-13"
+    },
+    "GAS": {
+      "file": "gas.svg",
+      "source": "https://github.com/0xa3k5/web3icons",
+      "sourcePath": "raw-svgs/tokens/background/GAS.svg",
+      "commit": "4087af940ce828302449f6c560e3704a065d40ef",
+      "licence": "MIT",
+      "copied": "2026-12-13"
+    },
+    "GBP": {
+      "file": "gbp.svg",
+      "source": "INTAFACED original vector emblem",
+      "sourcePath": "packages/ui/assets/coins/gbp.svg",
+      "commit": "local",
+      "licence": "INTAFACED-original",
+      "copied": "2026-12-13"
+    },
+    "GDX": {
+      "file": "gdx.svg",
+      "source": "INTAFACED original vector emblem",
+      "sourcePath": "packages/ui/assets/coins/gdx.svg",
+      "commit": "local",
+      "licence": "INTAFACED-original",
+      "copied": "2026-12-13"
+    },
+    "GEV": {
+      "file": "gev.svg",
+      "source": "INTAFACED original vector emblem",
+      "sourcePath": "packages/ui/assets/coins/gev.svg",
+      "commit": "local",
+      "licence": "INTAFACED-original",
+      "copied": "2026-12-13"
+    },
+    "GIGADEV": {
+      "file": "gigadev.svg",
+      "source": "INTAFACED original vector emblem",
+      "sourcePath": "packages/ui/assets/coins/gigadev.svg",
+      "commit": "local",
+      "licence": "INTAFACED-original",
+      "copied": "2026-12-13"
+    },
+    "GLW": {
+      "file": "glw.svg",
+      "source": "INTAFACED original vector emblem",
+      "sourcePath": "packages/ui/assets/coins/glw.svg",
+      "commit": "local",
+      "licence": "INTAFACED-original",
+      "copied": "2026-12-13"
+    },
+    "GME": {
+      "file": "gme.svg",
+      "source": "INTAFACED original vector emblem",
+      "sourcePath": "packages/ui/assets/coins/gme.svg",
+      "commit": "local",
+      "licence": "INTAFACED-original",
+      "copied": "2026-12-13"
+    },
+    "GMEOW": {
+      "file": "gmeow.svg",
+      "source": "INTAFACED original vector emblem",
+      "sourcePath": "packages/ui/assets/coins/gmeow.svg",
+      "commit": "local",
+      "licence": "INTAFACED-original",
+      "copied": "2026-12-13"
+    },
+    "GMT": {
+      "file": "gmt.svg",
+      "source": "https://github.com/spothq/cryptocurrency-icons",
+      "sourcePath": "svg/color/gmt.svg",
+      "commit": "1a63530be6e374711a8554f31b17e4cb92c25fa5",
+      "licence": "CC0-1.0",
+      "copied": "2026-12-13"
+    },
+    "GMX": {
+      "file": "gmx.svg",
+      "source": "https://github.com/0xa3k5/web3icons",
+      "sourcePath": "raw-svgs/tokens/background/GMX.svg",
+      "commit": "4087af940ce828302449f6c560e3704a065d40ef",
+      "licence": "MIT",
+      "copied": "2026-12-13"
+    },
+    "GOAT": {
+      "file": "goat.svg",
+      "source": "INTAFACED original vector emblem",
+      "sourcePath": "packages/ui/assets/coins/goat.svg",
+      "commit": "local",
+      "licence": "INTAFACED-original",
+      "copied": "2026-12-13"
+    },
+    "GOLD": {
+      "file": "gold.svg",
+      "source": "INTAFACED original vector emblem",
+      "sourcePath": "packages/ui/assets/coins/gold.svg",
+      "commit": "local",
+      "licence": "INTAFACED-original",
+      "copied": "2026-12-13"
+    },
+    "GOOGL": {
+      "file": "googl.svg",
+      "source": "INTAFACED original vector emblem",
+      "sourcePath": "packages/ui/assets/coins/googl.svg",
+      "commit": "local",
+      "licence": "INTAFACED-original",
+      "copied": "2026-12-13"
+    },
+    "GPRO": {
+      "file": "gpro.svg",
+      "source": "INTAFACED original vector emblem",
+      "sourcePath": "packages/ui/assets/coins/gpro.svg",
+      "commit": "local",
+      "licence": "INTAFACED-original",
+      "copied": "2026-12-13"
+    },
+    "GRAM": {
+      "file": "gram.svg",
+      "source": "https://github.com/0xa3k5/web3icons",
+      "sourcePath": "raw-svgs/tokens/background/GRAM.svg",
+      "commit": "4087af940ce828302449f6c560e3704a065d40ef",
+      "licence": "MIT",
+      "copied": "2026-12-13"
+    },
+    "GRASS": {
+      "file": "grass.svg",
+      "source": "INTAFACED original vector emblem",
+      "sourcePath": "packages/ui/assets/coins/grass.svg",
+      "commit": "local",
+      "licence": "INTAFACED-original",
+      "copied": "2026-12-13"
+    },
+    "GRIFFAIN": {
+      "file": "griffain.svg",
+      "source": "INTAFACED original vector emblem",
+      "sourcePath": "packages/ui/assets/coins/griffain.svg",
+      "commit": "local",
+      "licence": "INTAFACED-original",
+      "copied": "2026-12-13"
+    },
+    "GUP": {
+      "file": "gup.svg",
+      "source": "https://github.com/spothq/cryptocurrency-icons",
+      "sourcePath": "svg/color/gup.svg",
+      "commit": "1a63530be6e374711a8554f31b17e4cb92c25fa5",
+      "licence": "CC0-1.0",
+      "copied": "2026-12-13"
+    },
+    "HBAR": {
+      "file": "hbar.svg",
+      "source": "https://github.com/0xa3k5/web3icons",
+      "sourcePath": "raw-svgs/networks/background/hedera-hashgraph.svg",
+      "commit": "4087af940ce828302449f6c560e3704a065d40ef",
+      "licence": "MIT",
+      "copied": "2026-12-13"
+    },
+    "HEMI": {
+      "file": "hemi.svg",
+      "source": "https://github.com/0xa3k5/web3icons",
+      "sourcePath": "raw-svgs/networks/background/hemi.svg",
+      "commit": "4087af940ce828302449f6c560e3704a065d40ef",
+      "licence": "MIT",
+      "copied": "2026-12-13"
+    },
+    "HFUN": {
+      "file": "hfun.svg",
+      "source": "INTAFACED original vector emblem",
+      "sourcePath": "packages/ui/assets/coins/hfun.svg",
+      "commit": "local",
+      "licence": "INTAFACED-original",
+      "copied": "2026-12-13"
+    },
+    "HIMS": {
+      "file": "hims.svg",
+      "source": "INTAFACED original vector emblem",
+      "sourcePath": "packages/ui/assets/coins/hims.svg",
+      "commit": "local",
+      "licence": "INTAFACED-original",
+      "copied": "2026-12-13"
+    },
+    "HMSTR": {
+      "file": "hmstr.svg",
+      "source": "INTAFACED original vector emblem",
+      "sourcePath": "packages/ui/assets/coins/hmstr.svg",
+      "commit": "local",
+      "licence": "INTAFACED-original",
+      "copied": "2026-12-13"
+    },
+    "HO": {
+      "file": "ho.svg",
+      "source": "INTAFACED original vector emblem",
+      "sourcePath": "packages/ui/assets/coins/ho.svg",
+      "commit": "local",
+      "licence": "INTAFACED-original",
+      "copied": "2026-12-13"
+    },
+    "HODL": {
+      "file": "hodl.svg",
+      "source": "https://github.com/spothq/cryptocurrency-icons",
+      "sourcePath": "svg/color/hodl.svg",
+      "commit": "1a63530be6e374711a8554f31b17e4cb92c25fa5",
+      "licence": "CC0-1.0",
+      "copied": "2026-12-13"
+    },
+    "HOLD": {
+      "file": "hold.svg",
+      "source": "https://github.com/0xa3k5/web3icons",
+      "sourcePath": "raw-svgs/tokens/background/HOLD.svg",
+      "commit": "4087af940ce828302449f6c560e3704a065d40ef",
+      "licence": "MIT",
+      "copied": "2026-12-13"
+    },
+    "HOOD": {
+      "file": "hood.svg",
+      "source": "INTAFACED original vector emblem",
+      "sourcePath": "packages/ui/assets/coins/hood.svg",
+      "commit": "local",
+      "licence": "INTAFACED-original",
+      "copied": "2026-12-13"
+    },
+    "HOP": {
+      "file": "hop.svg",
+      "source": "https://github.com/0xa3k5/web3icons",
+      "sourcePath": "raw-svgs/tokens/background/HOP.svg",
+      "commit": "4087af940ce828302449f6c560e3704a065d40ef",
+      "licence": "MIT",
+      "copied": "2026-12-13"
+    },
+    "HYPE": {
+      "file": "hype.svg",
+      "source": "https://github.com/0xa3k5/web3icons",
+      "sourcePath": "raw-svgs/networks/background/hyper-evm.svg",
+      "commit": "172f57f38fca75007002a4d707e08f33d82ba3a5",
+      "licence": "MIT",
+      "copied": "2026-11-25"
+    },
+    "HYPE2": {
+      "file": "hype2.svg",
+      "source": "INTAFACED original vector emblem",
+      "sourcePath": "packages/ui/assets/coins/hype2.svg",
+      "commit": "local",
+      "licence": "INTAFACED-original",
+      "copied": "2026-12-13"
+    },
+    "HYPER": {
+      "file": "hyper.svg",
+      "source": "INTAFACED original vector emblem",
+      "sourcePath": "packages/ui/assets/coins/hyper.svg",
+      "commit": "local",
+      "licence": "INTAFACED-original",
+      "copied": "2026-12-13"
+    },
+    "HYUNDAI": {
+      "file": "hyundai.svg",
+      "source": "INTAFACED original vector emblem",
+      "sourcePath": "packages/ui/assets/coins/hyundai.svg",
+      "commit": "local",
+      "licence": "INTAFACED-original",
+      "copied": "2026-12-13"
+    },
+    "IBM": {
+      "file": "ibm.svg",
+      "source": "INTAFACED original vector emblem",
+      "sourcePath": "packages/ui/assets/coins/ibm.svg",
+      "commit": "local",
+      "licence": "INTAFACED-original",
+      "copied": "2026-12-13"
+    },
+    "ICE": {
+      "file": "ice.svg",
+      "source": "INTAFACED original vector emblem",
+      "sourcePath": "packages/ui/assets/coins/ice.svg",
+      "commit": "local",
+      "licence": "INTAFACED-original",
+      "copied": "2026-12-13"
+    },
+    "ICP": {
+      "file": "icp.svg",
+      "source": "https://github.com/spothq/cryptocurrency-icons",
+      "sourcePath": "svg/color/icp.svg",
+      "commit": "1a63530be6e374711a8554f31b17e4cb92c25fa5",
+      "licence": "CC0-1.0",
+      "copied": "2026-12-13"
+    },
+    "IFC": {
+      "file": "ifc.svg",
+      "source": "INTAFACED original vector emblem",
+      "sourcePath": "packages/ui/assets/coins/ifc.svg",
+      "commit": "local",
+      "licence": "INTAFACED-original",
+      "copied": "2026-12-13"
+    },
+    "IGV": {
+      "file": "igv.svg",
+      "source": "INTAFACED original vector emblem",
+      "sourcePath": "packages/ui/assets/coins/igv.svg",
+      "commit": "local",
+      "licence": "INTAFACED-original",
+      "copied": "2026-12-13"
+    },
+    "IMX": {
+      "file": "imx.svg",
+      "source": "https://github.com/0xa3k5/web3icons",
+      "sourcePath": "raw-svgs/tokens/background/IMX.svg",
+      "commit": "4087af940ce828302449f6c560e3704a065d40ef",
+      "licence": "MIT",
+      "copied": "2026-12-13"
+    },
+    "INIT": {
+      "file": "init.svg",
+      "source": "INTAFACED original vector emblem",
+      "sourcePath": "packages/ui/assets/coins/init.svg",
+      "commit": "local",
+      "licence": "INTAFACED-original",
+      "copied": "2026-12-13"
+    },
+    "INJ": {
+      "file": "inj.svg",
+      "source": "https://github.com/0xa3k5/web3icons",
+      "sourcePath": "raw-svgs/networks/background/injective.svg",
+      "commit": "4087af940ce828302449f6c560e3704a065d40ef",
+      "licence": "MIT",
+      "copied": "2026-12-13"
+    },
+    "INTC": {
+      "file": "intc.svg",
+      "source": "INTAFACED original vector emblem",
+      "sourcePath": "packages/ui/assets/coins/intc.svg",
+      "commit": "local",
+      "licence": "INTAFACED-original",
+      "copied": "2026-12-13"
+    },
+    "IO": {
+      "file": "io.svg",
+      "source": "INTAFACED original vector emblem",
+      "sourcePath": "packages/ui/assets/coins/io.svg",
+      "commit": "local",
+      "licence": "INTAFACED-original",
+      "copied": "2026-12-13"
+    },
+    "IONQ": {
+      "file": "ionq.svg",
+      "source": "INTAFACED original vector emblem",
+      "sourcePath": "packages/ui/assets/coins/ionq.svg",
+      "commit": "local",
+      "licence": "INTAFACED-original",
+      "copied": "2026-12-13"
+    },
+    "IOTA": {
+      "file": "iota.svg",
+      "source": "https://github.com/0xa3k5/web3icons",
+      "sourcePath": "raw-svgs/tokens/background/IOTA.svg",
+      "commit": "4087af940ce828302449f6c560e3704a065d40ef",
+      "licence": "MIT",
+      "copied": "2026-12-13"
+    },
+    "IREN": {
+      "file": "iren.svg",
+      "source": "INTAFACED original vector emblem",
+      "sourcePath": "packages/ui/assets/coins/iren.svg",
+      "commit": "local",
+      "licence": "INTAFACED-original",
+      "copied": "2026-12-13"
+    },
+    "JEFF": {
+      "file": "jeff.svg",
+      "source": "INTAFACED original vector emblem",
+      "sourcePath": "packages/ui/assets/coins/jeff.svg",
+      "commit": "local",
+      "licence": "INTAFACED-original",
+      "copied": "2026-12-13"
+    },
+    "JIO": {
+      "file": "jio.svg",
+      "source": "INTAFACED original vector emblem",
+      "sourcePath": "packages/ui/assets/coins/jio.svg",
+      "commit": "local",
+      "licence": "INTAFACED-original",
+      "copied": "2026-12-13"
+    },
+    "JP225": {
+      "file": "jp225.svg",
+      "source": "INTAFACED original vector emblem",
+      "sourcePath": "packages/ui/assets/coins/jp225.svg",
+      "commit": "local",
+      "licence": "INTAFACED-original",
+      "copied": "2026-12-13"
+    },
+    "JPY": {
+      "file": "jpy.svg",
+      "source": "INTAFACED original vector emblem",
+      "sourcePath": "packages/ui/assets/coins/jpy.svg",
+      "commit": "local",
+      "licence": "INTAFACED-original",
+      "copied": "2026-12-13"
+    },
+    "JTO": {
+      "file": "jto.svg",
+      "source": "INTAFACED original vector emblem",
+      "sourcePath": "packages/ui/assets/coins/jto.svg",
+      "commit": "local",
+      "licence": "INTAFACED-original",
+      "copied": "2026-12-13"
+    },
+    "JUP": {
+      "file": "jup.svg",
+      "source": "INTAFACED original vector emblem",
+      "sourcePath": "packages/ui/assets/coins/jup.svg",
+      "commit": "local",
+      "licence": "INTAFACED-original",
+      "copied": "2026-12-13"
+    },
+    "KAITO": {
+      "file": "kaito.svg",
+      "source": "INTAFACED original vector emblem",
+      "sourcePath": "packages/ui/assets/coins/kaito.svg",
+      "commit": "local",
+      "licence": "INTAFACED-original",
+      "copied": "2026-12-13"
+    },
+    "KAS": {
+      "file": "kas.svg",
+      "source": "INTAFACED original vector emblem",
+      "sourcePath": "packages/ui/assets/coins/kas.svg",
+      "commit": "local",
+      "licence": "INTAFACED-original",
+      "copied": "2026-12-13"
+    },
+    "KIOXIA": {
+      "file": "kioxia.svg",
+      "source": "INTAFACED original vector emblem",
+      "sourcePath": "packages/ui/assets/coins/kioxia.svg",
+      "commit": "local",
+      "licence": "INTAFACED-original",
+      "copied": "2026-12-13"
+    },
+    "KITTY": {
+      "file": "kitty.svg",
+      "source": "https://github.com/0xa3k5/web3icons",
+      "sourcePath": "raw-svgs/tokens/background/KITTY.svg",
+      "commit": "4087af940ce828302449f6c560e3704a065d40ef",
+      "licence": "MIT",
+      "copied": "2026-12-13"
+    },
+    "KORU": {
+      "file": "koru.svg",
+      "source": "INTAFACED original vector emblem",
+      "sourcePath": "packages/ui/assets/coins/koru.svg",
+      "commit": "local",
+      "licence": "INTAFACED-original",
+      "copied": "2026-12-13"
+    },
+    "KR200": {
+      "file": "kr200.svg",
+      "source": "INTAFACED original vector emblem",
+      "sourcePath": "packages/ui/assets/coins/kr200.svg",
+      "commit": "local",
+      "licence": "INTAFACED-original",
+      "copied": "2026-12-13"
+    },
+    "KSTR": {
+      "file": "kstr.svg",
+      "source": "INTAFACED original vector emblem",
+      "sourcePath": "packages/ui/assets/coins/kstr.svg",
+      "commit": "local",
+      "licence": "INTAFACED-original",
+      "copied": "2026-12-13"
+    },
+    "LAUNCH": {
+      "file": "launch.svg",
+      "source": "https://github.com/0xa3k5/web3icons",
+      "sourcePath": "raw-svgs/tokens/background/LAUNCH.svg",
+      "commit": "4087af940ce828302449f6c560e3704a065d40ef",
+      "licence": "MIT",
+      "copied": "2026-12-13"
+    },
+    "LAYER": {
+      "file": "layer.svg",
+      "source": "https://github.com/0xa3k5/web3icons",
+      "sourcePath": "raw-svgs/tokens/background/LAYER.svg",
+      "commit": "4087af940ce828302449f6c560e3704a065d40ef",
+      "licence": "MIT",
+      "copied": "2026-12-13"
+    },
+    "LDO": {
+      "file": "ldo.svg",
+      "source": "INTAFACED original vector emblem",
+      "sourcePath": "packages/ui/assets/coins/ldo.svg",
+      "commit": "local",
+      "licence": "INTAFACED-original",
+      "copied": "2026-12-13"
+    },
+    "LICK": {
+      "file": "lick.svg",
+      "source": "INTAFACED original vector emblem",
+      "sourcePath": "packages/ui/assets/coins/lick.svg",
+      "commit": "local",
+      "licence": "INTAFACED-original",
+      "copied": "2026-12-13"
+    },
+    "LINEA": {
+      "file": "linea.svg",
+      "source": "https://github.com/0xa3k5/web3icons",
+      "sourcePath": "raw-svgs/networks/background/linea.svg",
+      "commit": "4087af940ce828302449f6c560e3704a065d40ef",
+      "licence": "MIT",
+      "copied": "2026-12-13"
+    },
+    "LINK": {
+      "file": "link.svg",
+      "source": "https://github.com/0xa3k5/web3icons",
+      "sourcePath": "raw-svgs/tokens/background/LINK.svg",
+      "commit": "172f57f38fca75007002a4d707e08f33d82ba3a5",
+      "licence": "MIT",
+      "copied": "2026-11-25"
+    },
+    "LIT": {
+      "file": "lit.svg",
+      "source": "https://github.com/0xa3k5/web3icons",
+      "sourcePath": "raw-svgs/tokens/background/LIT.svg",
+      "commit": "4087af940ce828302449f6c560e3704a065d40ef",
+      "licence": "MIT",
+      "copied": "2026-12-13"
+    },
+    "LITE": {
+      "file": "lite.svg",
+      "source": "INTAFACED original vector emblem",
+      "sourcePath": "packages/ui/assets/coins/lite.svg",
+      "commit": "local",
+      "licence": "INTAFACED-original",
+      "copied": "2026-12-13"
+    },
+    "LLY": {
+      "file": "lly.svg",
+      "source": "INTAFACED original vector emblem",
+      "sourcePath": "packages/ui/assets/coins/lly.svg",
+      "commit": "local",
+      "licence": "INTAFACED-original",
+      "copied": "2026-12-13"
+    },
+    "LRCX": {
+      "file": "lrcx.svg",
+      "source": "INTAFACED original vector emblem",
+      "sourcePath": "packages/ui/assets/coins/lrcx.svg",
+      "commit": "local",
+      "licence": "INTAFACED-original",
+      "copied": "2026-12-13"
+    },
+    "LSK": {
+      "file": "lsk.svg",
+      "source": "https://github.com/0xa3k5/web3icons",
+      "sourcePath": "raw-svgs/tokens/background/LSK.svg",
+      "commit": "4087af940ce828302449f6c560e3704a065d40ef",
+      "licence": "MIT",
+      "copied": "2026-12-13"
+    },
+    "LTC": {
+      "file": "ltc.svg",
+      "source": "https://github.com/0xa3k5/web3icons",
+      "sourcePath": "raw-svgs/networks/background/litecoin.svg",
+      "commit": "4087af940ce828302449f6c560e3704a065d40ef",
+      "licence": "MIT",
+      "copied": "2026-12-13"
+    },
+    "LUNC": {
+      "file": "lunc.svg",
+      "source": "https://github.com/0xa3k5/web3icons",
+      "sourcePath": "raw-svgs/tokens/background/LUNC.svg",
+      "commit": "4087af940ce828302449f6c560e3704a065d40ef",
+      "licence": "MIT",
+      "copied": "2026-12-13"
+    },
+    "LYTE": {
+      "file": "lyte.svg",
+      "source": "INTAFACED original vector emblem",
+      "sourcePath": "packages/ui/assets/coins/lyte.svg",
+      "commit": "local",
+      "licence": "INTAFACED-original",
+      "copied": "2026-12-13"
+    },
+    "MAGS": {
+      "file": "mags.svg",
+      "source": "INTAFACED original vector emblem",
+      "sourcePath": "packages/ui/assets/coins/mags.svg",
+      "commit": "local",
+      "licence": "INTAFACED-original",
+      "copied": "2026-12-13"
+    },
+    "MANTA": {
+      "file": "manta.svg",
+      "source": "INTAFACED original vector emblem",
+      "sourcePath": "packages/ui/assets/coins/manta.svg",
+      "commit": "local",
+      "licence": "INTAFACED-original",
+      "copied": "2026-12-13"
+    },
+    "MAX": {
+      "file": "max.svg",
+      "source": "https://github.com/0xa3k5/web3icons",
+      "sourcePath": "raw-svgs/tokens/background/MAX.svg",
+      "commit": "4087af940ce828302449f6c560e3704a065d40ef",
+      "licence": "MIT",
+      "copied": "2026-12-13"
+    },
+    "ME": {
+      "file": "me.svg",
+      "source": "INTAFACED original vector emblem",
+      "sourcePath": "packages/ui/assets/coins/me.svg",
+      "commit": "local",
+      "licence": "INTAFACED-original",
+      "copied": "2026-12-13"
+    },
+    "MEGA": {
+      "file": "mega.svg",
+      "source": "INTAFACED original vector emblem",
+      "sourcePath": "packages/ui/assets/coins/mega.svg",
+      "commit": "local",
+      "licence": "INTAFACED-original",
+      "copied": "2026-12-13"
+    },
+    "MELANIA": {
+      "file": "melania.svg",
+      "source": "INTAFACED original vector emblem",
+      "sourcePath": "packages/ui/assets/coins/melania.svg",
+      "commit": "local",
+      "licence": "INTAFACED-original",
+      "copied": "2026-12-13"
+    },
+    "MELI": {
+      "file": "meli.svg",
+      "source": "INTAFACED original vector emblem",
+      "sourcePath": "packages/ui/assets/coins/meli.svg",
+      "commit": "local",
+      "licence": "INTAFACED-original",
+      "copied": "2026-12-13"
+    },
+    "MEME": {
+      "file": "meme.svg",
+      "source": "https://github.com/0xa3k5/web3icons",
+      "sourcePath": "raw-svgs/tokens/background/MEME.svg",
+      "commit": "4087af940ce828302449f6c560e3704a065d40ef",
+      "licence": "MIT",
+      "copied": "2026-12-13"
+    },
+    "MERL": {
+      "file": "merl.svg",
+      "source": "INTAFACED original vector emblem",
+      "sourcePath": "packages/ui/assets/coins/merl.svg",
+      "commit": "local",
+      "licence": "INTAFACED-original",
+      "copied": "2026-12-13"
+    },
+    "MET": {
+      "file": "met.svg",
+      "source": "https://github.com/0xa3k5/web3icons",
+      "sourcePath": "raw-svgs/tokens/background/MET.svg",
+      "commit": "4087af940ce828302449f6c560e3704a065d40ef",
+      "licence": "MIT",
+      "copied": "2026-12-13"
+    },
+    "META": {
+      "file": "meta.svg",
+      "source": "INTAFACED original vector emblem",
+      "sourcePath": "packages/ui/assets/coins/meta.svg",
+      "commit": "local",
+      "licence": "INTAFACED-original",
+      "copied": "2026-12-13"
+    },
+    "MINA": {
+      "file": "mina.svg",
+      "source": "https://github.com/0xa3k5/web3icons",
+      "sourcePath": "raw-svgs/tokens/background/MINA.svg",
+      "commit": "4087af940ce828302449f6c560e3704a065d40ef",
+      "licence": "MIT",
+      "copied": "2026-12-13"
+    },
+    "MINIMAX": {
+      "file": "minimax.svg",
+      "source": "INTAFACED original vector emblem",
+      "sourcePath": "packages/ui/assets/coins/minimax.svg",
+      "commit": "local",
+      "licence": "INTAFACED-original",
+      "copied": "2026-12-13"
+    },
+    "MNT": {
+      "file": "mnt.svg",
+      "source": "https://github.com/0xa3k5/web3icons",
+      "sourcePath": "raw-svgs/networks/background/mantle.svg",
+      "commit": "4087af940ce828302449f6c560e3704a065d40ef",
+      "licence": "MIT",
+      "copied": "2026-12-13"
+    },
+    "MOG": {
+      "file": "mog.svg",
+      "source": "https://github.com/0xa3k5/web3icons",
+      "sourcePath": "raw-svgs/tokens/background/MOG.svg",
+      "commit": "4087af940ce828302449f6c560e3704a065d40ef",
+      "licence": "MIT",
+      "copied": "2026-12-13"
+    },
+    "MON": {
+      "file": "mon.svg",
+      "source": "https://github.com/0xa3k5/web3icons",
+      "sourcePath": "raw-svgs/networks/background/monad.svg",
+      "commit": "4087af940ce828302449f6c560e3704a065d40ef",
+      "licence": "MIT",
+      "copied": "2026-12-13"
+    },
+    "MONAD": {
+      "file": "monad.svg",
+      "source": "https://github.com/0xa3k5/web3icons",
+      "sourcePath": "raw-svgs/networks/background/monad.svg",
+      "commit": "4087af940ce828302449f6c560e3704a065d40ef",
+      "licence": "MIT",
+      "copied": "2026-12-13"
+    },
+    "MOODENG": {
+      "file": "moodeng.svg",
+      "source": "INTAFACED original vector emblem",
+      "sourcePath": "packages/ui/assets/coins/moodeng.svg",
+      "commit": "local",
+      "licence": "INTAFACED-original",
+      "copied": "2026-12-13"
+    },
+    "MORPHO": {
+      "file": "morpho.svg",
+      "source": "INTAFACED original vector emblem",
+      "sourcePath": "packages/ui/assets/coins/morpho.svg",
+      "commit": "local",
+      "licence": "INTAFACED-original",
+      "copied": "2026-12-13"
+    },
+    "MOVE": {
+      "file": "move.svg",
+      "source": "https://github.com/0xa3k5/web3icons",
+      "sourcePath": "raw-svgs/tokens/background/MOVE.svg",
+      "commit": "4087af940ce828302449f6c560e3704a065d40ef",
+      "licence": "MIT",
+      "copied": "2026-12-13"
+    },
+    "MRNA": {
+      "file": "mrna.svg",
+      "source": "INTAFACED original vector emblem",
+      "sourcePath": "packages/ui/assets/coins/mrna.svg",
+      "commit": "local",
+      "licence": "INTAFACED-original",
+      "copied": "2026-12-13"
+    },
+    "MRVL": {
+      "file": "mrvl.svg",
+      "source": "INTAFACED original vector emblem",
+      "sourcePath": "packages/ui/assets/coins/mrvl.svg",
+      "commit": "local",
+      "licence": "INTAFACED-original",
+      "copied": "2026-12-13"
+    },
+    "MSFT": {
+      "file": "msft.svg",
+      "source": "INTAFACED original vector emblem",
+      "sourcePath": "packages/ui/assets/coins/msft.svg",
+      "commit": "local",
+      "licence": "INTAFACED-original",
+      "copied": "2026-12-13"
+    },
+    "MSTR": {
+      "file": "mstr.svg",
+      "source": "INTAFACED original vector emblem",
+      "sourcePath": "packages/ui/assets/coins/mstr.svg",
+      "commit": "local",
+      "licence": "INTAFACED-original",
+      "copied": "2026-12-13"
+    },
+    "MU": {
+      "file": "mu.svg",
+      "source": "INTAFACED original vector emblem",
+      "sourcePath": "packages/ui/assets/coins/mu.svg",
+      "commit": "local",
+      "licence": "INTAFACED-original",
+      "copied": "2026-12-13"
+    },
+    "MUU": {
+      "file": "muu.svg",
+      "source": "INTAFACED original vector emblem",
+      "sourcePath": "packages/ui/assets/coins/muu.svg",
+      "commit": "local",
+      "licence": "INTAFACED-original",
+      "copied": "2026-12-13"
+    },
+    "NATGAS": {
+      "file": "natgas.svg",
+      "source": "INTAFACED original vector emblem",
+      "sourcePath": "packages/ui/assets/coins/natgas.svg",
+      "commit": "local",
+      "licence": "INTAFACED-original",
+      "copied": "2026-12-13"
+    },
+    "NAV": {
+      "file": "nav.svg",
+      "source": "https://github.com/0xa3k5/web3icons",
+      "sourcePath": "raw-svgs/tokens/background/NAV.svg",
+      "commit": "4087af940ce828302449f6c560e3704a065d40ef",
+      "licence": "MIT",
+      "copied": "2026-12-13"
+    },
+    "NBIS": {
+      "file": "nbis.svg",
+      "source": "INTAFACED original vector emblem",
+      "sourcePath": "packages/ui/assets/coins/nbis.svg",
+      "commit": "local",
+      "licence": "INTAFACED-original",
+      "copied": "2026-12-13"
+    },
+    "NBT": {
+      "file": "nbt.svg",
+      "source": "https://github.com/0xa3k5/web3icons",
+      "sourcePath": "raw-svgs/tokens/background/NBT.svg",
+      "commit": "4087af940ce828302449f6c560e3704a065d40ef",
+      "licence": "MIT",
+      "copied": "2026-12-13"
+    },
+    "NCLD": {
+      "file": "ncld.svg",
+      "source": "INTAFACED original vector emblem",
+      "sourcePath": "packages/ui/assets/coins/ncld.svg",
+      "commit": "local",
+      "licence": "INTAFACED-original",
+      "copied": "2026-12-13"
+    },
+    "NEAR": {
+      "file": "near.svg",
+      "source": "https://github.com/0xa3k5/web3icons",
+      "sourcePath": "raw-svgs/networks/background/near-protocol.svg",
+      "commit": "4087af940ce828302449f6c560e3704a065d40ef",
+      "licence": "MIT",
+      "copied": "2026-12-13"
+    },
+    "NEIRO": {
+      "file": "neiro.svg",
+      "source": "INTAFACED original vector emblem",
+      "sourcePath": "packages/ui/assets/coins/neiro.svg",
+      "commit": "local",
+      "licence": "INTAFACED-original",
+      "copied": "2026-12-13"
+    },
+    "NEO": {
+      "file": "neo.svg",
+      "source": "https://github.com/0xa3k5/web3icons",
+      "sourcePath": "raw-svgs/tokens/background/NEO.svg",
+      "commit": "4087af940ce828302449f6c560e3704a065d40ef",
+      "licence": "MIT",
+      "copied": "2026-12-13"
+    },
+    "NET": {
+      "file": "net.svg",
+      "source": "INTAFACED original vector emblem",
+      "sourcePath": "packages/ui/assets/coins/net.svg",
+      "commit": "local",
+      "licence": "INTAFACED-original",
+      "copied": "2026-12-13"
+    },
+    "NFLX": {
+      "file": "nflx.svg",
+      "source": "INTAFACED original vector emblem",
+      "sourcePath": "packages/ui/assets/coins/nflx.svg",
+      "commit": "local",
+      "licence": "INTAFACED-original",
+      "copied": "2026-12-13"
+    },
+    "NIFTY": {
+      "file": "nifty.svg",
+      "source": "INTAFACED original vector emblem",
+      "sourcePath": "packages/ui/assets/coins/nifty.svg",
+      "commit": "local",
+      "licence": "INTAFACED-original",
+      "copied": "2026-12-13"
+    },
+    "NIL": {
+      "file": "nil.svg",
+      "source": "INTAFACED original vector emblem",
+      "sourcePath": "packages/ui/assets/coins/nil.svg",
+      "commit": "local",
+      "licence": "INTAFACED-original",
+      "copied": "2026-12-13"
+    },
+    "NOK": {
+      "file": "nok.svg",
+      "source": "INTAFACED original vector emblem",
+      "sourcePath": "packages/ui/assets/coins/nok.svg",
+      "commit": "local",
+      "licence": "INTAFACED-original",
+      "copied": "2026-12-13"
+    },
+    "NOT": {
+      "file": "not.svg",
+      "source": "INTAFACED original vector emblem",
+      "sourcePath": "packages/ui/assets/coins/not.svg",
+      "commit": "local",
+      "licence": "INTAFACED-original",
+      "copied": "2026-12-13"
+    },
+    "NOW": {
+      "file": "now.svg",
+      "source": "INTAFACED original vector emblem",
+      "sourcePath": "packages/ui/assets/coins/now.svg",
+      "commit": "local",
+      "licence": "INTAFACED-original",
+      "copied": "2026-12-13"
+    },
+    "NVDA": {
+      "file": "nvda.svg",
+      "source": "INTAFACED original vector emblem",
+      "sourcePath": "packages/ui/assets/coins/nvda.svg",
+      "commit": "local",
+      "licence": "INTAFACED-original",
+      "copied": "2026-12-13"
+    },
+    "NVDL": {
+      "file": "nvdl.svg",
+      "source": "INTAFACED original vector emblem",
+      "sourcePath": "packages/ui/assets/coins/nvdl.svg",
+      "commit": "local",
+      "licence": "INTAFACED-original",
+      "copied": "2026-12-13"
+    },
+    "NXPC": {
+      "file": "nxpc.svg",
+      "source": "INTAFACED original vector emblem",
+      "sourcePath": "packages/ui/assets/coins/nxpc.svg",
+      "commit": "local",
+      "licence": "INTAFACED-original",
+      "copied": "2026-12-13"
+    },
+    "OAI": {
+      "file": "oai.svg",
+      "source": "INTAFACED original vector emblem",
+      "sourcePath": "packages/ui/assets/coins/oai.svg",
+      "commit": "local",
+      "licence": "INTAFACED-original",
+      "copied": "2026-12-13"
+    },
+    "ONDO": {
+      "file": "ondo.svg",
+      "source": "INTAFACED original vector emblem",
+      "sourcePath": "packages/ui/assets/coins/ondo.svg",
+      "commit": "local",
+      "licence": "INTAFACED-original",
+      "copied": "2026-12-13"
+    },
+    "ONE": {
+      "file": "one.svg",
+      "source": "https://github.com/0xa3k5/web3icons",
+      "sourcePath": "raw-svgs/tokens/background/ONE.svg",
+      "commit": "4087af940ce828302449f6c560e3704a065d40ef",
+      "licence": "MIT",
+      "copied": "2026-12-13"
+    },
+    "OP": {
+      "file": "op.svg",
+      "source": "https://github.com/0xa3k5/web3icons",
+      "sourcePath": "raw-svgs/networks/background/optimism.svg",
+      "commit": "4087af940ce828302449f6c560e3704a065d40ef",
+      "licence": "MIT",
+      "copied": "2026-12-13"
+    },
+    "ORCL": {
+      "file": "orcl.svg",
+      "source": "INTAFACED original vector emblem",
+      "sourcePath": "packages/ui/assets/coins/orcl.svg",
+      "commit": "local",
+      "licence": "INTAFACED-original",
+      "copied": "2026-12-13"
+    },
+    "ORDI": {
+      "file": "ordi.svg",
+      "source": "https://github.com/0xa3k5/web3icons",
+      "sourcePath": "raw-svgs/tokens/background/ORDI.svg",
+      "commit": "4087af940ce828302449f6c560e3704a065d40ef",
+      "licence": "MIT",
+      "copied": "2026-12-13"
+    },
+    "OTHERS": {
+      "file": "others.svg",
+      "source": "INTAFACED original vector emblem",
+      "sourcePath": "packages/ui/assets/coins/others.svg",
+      "commit": "local",
+      "licence": "INTAFACED-original",
+      "copied": "2026-12-13"
+    },
+    "PALLADIUM": {
+      "file": "palladium.svg",
+      "source": "INTAFACED original vector emblem",
+      "sourcePath": "packages/ui/assets/coins/palladium.svg",
+      "commit": "local",
+      "licence": "INTAFACED-original",
+      "copied": "2026-12-13"
+    },
+    "PANW": {
+      "file": "panw.svg",
+      "source": "INTAFACED original vector emblem",
+      "sourcePath": "packages/ui/assets/coins/panw.svg",
+      "commit": "local",
+      "licence": "INTAFACED-original",
+      "copied": "2026-12-13"
+    },
+    "PAXG": {
+      "file": "paxg.svg",
+      "source": "https://github.com/0xa3k5/web3icons",
+      "sourcePath": "raw-svgs/tokens/background/PAXG.svg",
+      "commit": "4087af940ce828302449f6c560e3704a065d40ef",
+      "licence": "MIT",
+      "copied": "2026-12-13"
+    },
+    "PENDLE": {
+      "file": "pendle.svg",
+      "source": "https://github.com/0xa3k5/web3icons",
+      "sourcePath": "raw-svgs/tokens/background/PENDLE.svg",
+      "commit": "4087af940ce828302449f6c560e3704a065d40ef",
+      "licence": "MIT",
+      "copied": "2026-12-13"
+    },
+    "PENGU": {
+      "file": "pengu.svg",
+      "source": "INTAFACED original vector emblem",
+      "sourcePath": "packages/ui/assets/coins/pengu.svg",
+      "commit": "local",
+      "licence": "INTAFACED-original",
+      "copied": "2026-12-13"
+    },
+    "PEOPLE": {
+      "file": "people.svg",
+      "source": "https://github.com/0xa3k5/web3icons",
+      "sourcePath": "raw-svgs/tokens/background/PEOPLE.svg",
+      "commit": "4087af940ce828302449f6c560e3704a065d40ef",
+      "licence": "MIT",
+      "copied": "2026-12-13"
+    },
+    "PEPE": {
+      "file": "pepe.svg",
+      "source": "https://github.com/0xa3k5/web3icons",
+      "sourcePath": "raw-svgs/tokens/background/PEPE.svg",
+      "commit": "4087af940ce828302449f6c560e3704a065d40ef",
+      "licence": "MIT",
+      "copied": "2026-12-13"
+    },
+    "PERP": {
+      "file": "perp.svg",
+      "source": "https://github.com/0xa3k5/web3icons",
+      "sourcePath": "raw-svgs/tokens/background/PERP.svg",
+      "commit": "4087af940ce828302449f6c560e3704a065d40ef",
+      "licence": "MIT",
+      "copied": "2026-12-13"
+    },
+    "PIP": {
+      "file": "pip.svg",
+      "source": "https://github.com/0xa3k5/web3icons",
+      "sourcePath": "raw-svgs/tokens/background/PIP.svg",
+      "commit": "4087af940ce828302449f6c560e3704a065d40ef",
+      "licence": "MIT",
+      "copied": "2026-12-13"
+    },
+    "PLATINUM": {
+      "file": "platinum.svg",
+      "source": "INTAFACED original vector emblem",
+      "sourcePath": "packages/ui/assets/coins/platinum.svg",
+      "commit": "local",
+      "licence": "INTAFACED-original",
+      "copied": "2026-12-13"
+    },
+    "PLTR": {
+      "file": "pltr.svg",
+      "source": "INTAFACED original vector emblem",
+      "sourcePath": "packages/ui/assets/coins/pltr.svg",
+      "commit": "local",
+      "licence": "INTAFACED-original",
+      "copied": "2026-12-13"
+    },
+    "PNUT": {
+      "file": "pnut.svg",
+      "source": "INTAFACED original vector emblem",
+      "sourcePath": "packages/ui/assets/coins/pnut.svg",
+      "commit": "local",
+      "licence": "INTAFACED-original",
+      "copied": "2026-12-13"
+    },
+    "POINTS": {
+      "file": "points.svg",
+      "source": "INTAFACED original vector emblem",
+      "sourcePath": "packages/ui/assets/coins/points.svg",
+      "commit": "local",
+      "licence": "INTAFACED-original",
+      "copied": "2026-12-13"
+    },
+    "POL": {
+      "file": "pol.svg",
+      "source": "https://github.com/0xa3k5/web3icons",
+      "sourcePath": "raw-svgs/networks/background/polygon.svg",
+      "commit": "4087af940ce828302449f6c560e3704a065d40ef",
+      "licence": "MIT",
+      "copied": "2026-12-13"
+    },
+    "POLYX": {
+      "file": "polyx.svg",
+      "source": "https://github.com/0xa3k5/web3icons",
+      "sourcePath": "raw-svgs/tokens/background/POLYX.svg",
+      "commit": "4087af940ce828302449f6c560e3704a065d40ef",
+      "licence": "MIT",
+      "copied": "2026-12-13"
+    },
+    "PONS": {
+      "file": "pons.svg",
+      "source": "INTAFACED original vector emblem",
+      "sourcePath": "packages/ui/assets/coins/pons.svg",
+      "commit": "local",
+      "licence": "INTAFACED-original",
+      "copied": "2026-12-13"
+    },
+    "POPCAT": {
+      "file": "popcat.svg",
+      "source": "https://github.com/0xa3k5/web3icons",
+      "sourcePath": "raw-svgs/tokens/background/POPCAT.svg",
+      "commit": "4087af940ce828302449f6c560e3704a065d40ef",
+      "licence": "MIT",
+      "copied": "2026-12-13"
+    },
+    "PRL": {
+      "file": "prl.svg",
+      "source": "INTAFACED original vector emblem",
+      "sourcePath": "packages/ui/assets/coins/prl.svg",
+      "commit": "local",
+      "licence": "INTAFACED-original",
+      "copied": "2026-12-13"
+    },
+    "PROVE": {
+      "file": "prove.svg",
+      "source": "INTAFACED original vector emblem",
+      "sourcePath": "packages/ui/assets/coins/prove.svg",
+      "commit": "local",
+      "licence": "INTAFACED-original",
+      "copied": "2026-12-13"
+    },
+    "PUMP": {
+      "file": "pump.svg",
+      "source": "INTAFACED original vector emblem",
+      "sourcePath": "packages/ui/assets/coins/pump.svg",
+      "commit": "local",
+      "licence": "INTAFACED-original",
+      "copied": "2026-12-13"
+    },
+    "PURR": {
+      "file": "purr.svg",
+      "source": "INTAFACED original vector emblem",
+      "sourcePath": "packages/ui/assets/coins/purr.svg",
+      "commit": "local",
+      "licence": "INTAFACED-original",
+      "copied": "2026-12-13"
+    },
+    "PURRDAT": {
+      "file": "purrdat.svg",
+      "source": "INTAFACED original vector emblem",
+      "sourcePath": "packages/ui/assets/coins/purrdat.svg",
+      "commit": "local",
+      "licence": "INTAFACED-original",
+      "copied": "2026-12-13"
+    },
+    "PYTH": {
+      "file": "pyth.svg",
+      "source": "https://github.com/0xa3k5/web3icons",
+      "sourcePath": "raw-svgs/tokens/background/PYTH.svg",
+      "commit": "4087af940ce828302449f6c560e3704a065d40ef",
+      "licence": "MIT",
+      "copied": "2026-12-13"
+    },
+    "PYUSD": {
+      "file": "pyusd.svg",
+      "source": "https://github.com/0xa3k5/web3icons",
+      "sourcePath": "raw-svgs/tokens/background/PYUSD.svg",
+      "commit": "4087af940ce828302449f6c560e3704a065d40ef",
+      "licence": "MIT",
+      "copied": "2026-12-13"
+    },
+    "QCOM": {
+      "file": "qcom.svg",
+      "source": "INTAFACED original vector emblem",
+      "sourcePath": "packages/ui/assets/coins/qcom.svg",
+      "commit": "local",
+      "licence": "INTAFACED-original",
+      "copied": "2026-12-13"
+    },
+    "QNT": {
+      "file": "qnt.svg",
+      "source": "INTAFACED original vector emblem",
+      "sourcePath": "packages/ui/assets/coins/qnt.svg",
+      "commit": "local",
+      "licence": "INTAFACED-original",
+      "copied": "2026-12-13"
+    },
+    "RAGE": {
+      "file": "rage.svg",
+      "source": "INTAFACED original vector emblem",
+      "sourcePath": "packages/ui/assets/coins/rage.svg",
+      "commit": "local",
+      "licence": "INTAFACED-original",
+      "copied": "2026-12-13"
+    },
+    "RAM": {
+      "file": "ram.svg",
+      "source": "https://github.com/0xa3k5/web3icons",
+      "sourcePath": "raw-svgs/tokens/background/RAM.svg",
+      "commit": "4087af940ce828302449f6c560e3704a065d40ef",
+      "licence": "MIT",
+      "copied": "2026-12-13"
+    },
+    "RBLX": {
+      "file": "rblx.svg",
+      "source": "INTAFACED original vector emblem",
+      "sourcePath": "packages/ui/assets/coins/rblx.svg",
+      "commit": "local",
+      "licence": "INTAFACED-original",
+      "copied": "2026-12-13"
+    },
+    "RDDT": {
+      "file": "rddt.svg",
+      "source": "INTAFACED original vector emblem",
+      "sourcePath": "packages/ui/assets/coins/rddt.svg",
+      "commit": "local",
+      "licence": "INTAFACED-original",
+      "copied": "2026-12-13"
+    },
+    "REI": {
+      "file": "rei.svg",
+      "source": "https://github.com/0xa3k5/web3icons",
+      "sourcePath": "raw-svgs/networks/background/rei.svg",
+      "commit": "4087af940ce828302449f6c560e3704a065d40ef",
+      "licence": "MIT",
+      "copied": "2026-12-13"
+    },
+    "RELIANCE": {
+      "file": "reliance.svg",
+      "source": "INTAFACED original vector emblem",
+      "sourcePath": "packages/ui/assets/coins/reliance.svg",
+      "commit": "local",
+      "licence": "INTAFACED-original",
+      "copied": "2026-12-13"
+    },
+    "RENDER": {
+      "file": "render.svg",
+      "source": "https://github.com/0xa3k5/web3icons",
+      "sourcePath": "raw-svgs/tokens/background/RNDR.svg",
+      "commit": "4087af940ce828302449f6c560e3704a065d40ef",
+      "licence": "MIT",
+      "copied": "2026-12-13"
+    },
+    "RESOLV": {
+      "file": "resolv.svg",
+      "source": "INTAFACED original vector emblem",
+      "sourcePath": "packages/ui/assets/coins/resolv.svg",
+      "commit": "local",
+      "licence": "INTAFACED-original",
+      "copied": "2026-12-13"
+    },
+    "REZ": {
+      "file": "rez.svg",
+      "source": "INTAFACED original vector emblem",
+      "sourcePath": "packages/ui/assets/coins/rez.svg",
+      "commit": "local",
+      "licence": "INTAFACED-original",
+      "copied": "2026-12-13"
+    },
+    "RISE": {
+      "file": "rise.svg",
+      "source": "https://github.com/0xa3k5/web3icons",
+      "sourcePath": "raw-svgs/tokens/background/RISE.svg",
+      "commit": "4087af940ce828302449f6c560e3704a065d40ef",
+      "licence": "MIT",
+      "copied": "2026-12-13"
+    },
+    "RIVN": {
+      "file": "rivn.svg",
+      "source": "INTAFACED original vector emblem",
+      "sourcePath": "packages/ui/assets/coins/rivn.svg",
+      "commit": "local",
+      "licence": "INTAFACED-original",
+      "copied": "2026-12-13"
+    },
+    "RKLB": {
+      "file": "rklb.svg",
+      "source": "INTAFACED original vector emblem",
+      "sourcePath": "packages/ui/assets/coins/rklb.svg",
+      "commit": "local",
+      "licence": "INTAFACED-original",
+      "copied": "2026-12-13"
+    },
+    "RSR": {
+      "file": "rsr.svg",
+      "source": "https://github.com/0xa3k5/web3icons",
+      "sourcePath": "raw-svgs/tokens/background/RSR.svg",
+      "commit": "4087af940ce828302449f6c560e3704a065d40ef",
+      "licence": "MIT",
+      "copied": "2026-12-13"
+    },
+    "RUB": {
+      "file": "rub.svg",
+      "source": "https://github.com/spothq/cryptocurrency-icons",
+      "sourcePath": "svg/color/rub.svg",
+      "commit": "1a63530be6e374711a8554f31b17e4cb92c25fa5",
+      "licence": "CC0-1.0",
+      "copied": "2026-12-13"
+    },
+    "RUG": {
+      "file": "rug.svg",
+      "source": "INTAFACED original vector emblem",
+      "sourcePath": "packages/ui/assets/coins/rug.svg",
+      "commit": "local",
+      "licence": "INTAFACED-original",
+      "copied": "2026-12-13"
+    },
+    "RUNE": {
+      "file": "rune.svg",
+      "source": "https://github.com/0xa3k5/web3icons",
+      "sourcePath": "raw-svgs/tokens/background/RUNE.svg",
+      "commit": "4087af940ce828302449f6c560e3704a065d40ef",
+      "licence": "MIT",
+      "copied": "2026-12-13"
+    },
+    "S": {
+      "file": "s.svg",
+      "source": "https://github.com/0xa3k5/web3icons",
+      "sourcePath": "raw-svgs/networks/background/sonic.svg",
+      "commit": "4087af940ce828302449f6c560e3704a065d40ef",
+      "licence": "MIT",
+      "copied": "2026-12-13"
+    },
+    "SAGA": {
+      "file": "saga.svg",
+      "source": "INTAFACED original vector emblem",
+      "sourcePath": "packages/ui/assets/coins/saga.svg",
+      "commit": "local",
+      "licence": "INTAFACED-original",
+      "copied": "2026-12-13"
+    },
+    "SAND": {
+      "file": "sand.svg",
+      "source": "https://github.com/0xa3k5/web3icons",
+      "sourcePath": "raw-svgs/tokens/background/SAND.svg",
+      "commit": "4087af940ce828302449f6c560e3704a065d40ef",
+      "licence": "MIT",
+      "copied": "2026-12-13"
+    },
+    "SCHIZO": {
+      "file": "schizo.svg",
+      "source": "INTAFACED original vector emblem",
+      "sourcePath": "packages/ui/assets/coins/schizo.svg",
+      "commit": "local",
+      "licence": "INTAFACED-original",
+      "copied": "2026-12-13"
+    },
+    "SEI": {
+      "file": "sei.svg",
+      "source": "https://github.com/0xa3k5/web3icons",
+      "sourcePath": "raw-svgs/networks/background/sei-network.svg",
+      "commit": "4087af940ce828302449f6c560e3704a065d40ef",
+      "licence": "MIT",
+      "copied": "2026-12-13"
+    },
+    "SHAZ": {
+      "file": "shaz.svg",
+      "source": "INTAFACED original vector emblem",
+      "sourcePath": "packages/ui/assets/coins/shaz.svg",
+      "commit": "local",
+      "licence": "INTAFACED-original",
+      "copied": "2026-12-13"
+    },
+    "SHEIN": {
+      "file": "shein.svg",
+      "source": "INTAFACED original vector emblem",
+      "sourcePath": "packages/ui/assets/coins/shein.svg",
+      "commit": "local",
+      "licence": "INTAFACED-original",
+      "copied": "2026-12-13"
+    },
+    "SHIB": {
+      "file": "shib.svg",
+      "source": "https://github.com/0xa3k5/web3icons",
+      "sourcePath": "raw-svgs/tokens/background/SHIB.svg",
+      "commit": "4087af940ce828302449f6c560e3704a065d40ef",
+      "licence": "MIT",
+      "copied": "2026-12-13"
+    },
+    "SILVER": {
+      "file": "silver.svg",
+      "source": "INTAFACED original vector emblem",
+      "sourcePath": "packages/ui/assets/coins/silver.svg",
+      "commit": "local",
+      "licence": "INTAFACED-original",
+      "copied": "2026-12-13"
+    },
+    "SIX": {
+      "file": "six.svg",
+      "source": "https://github.com/0xa3k5/web3icons",
+      "sourcePath": "raw-svgs/tokens/background/SIX.svg",
+      "commit": "4087af940ce828302449f6c560e3704a065d40ef",
+      "licence": "MIT",
+      "copied": "2026-12-13"
+    },
+    "SKHX": {
+      "file": "skhx.svg",
+      "source": "INTAFACED original vector emblem",
+      "sourcePath": "packages/ui/assets/coins/skhx.svg",
+      "commit": "local",
+      "licence": "INTAFACED-original",
+      "copied": "2026-12-13"
+    },
+    "SKHY": {
+      "file": "skhy.svg",
+      "source": "INTAFACED original vector emblem",
+      "sourcePath": "packages/ui/assets/coins/skhy.svg",
+      "commit": "local",
+      "licence": "INTAFACED-original",
+      "copied": "2026-12-13"
+    },
+    "SKR": {
+      "file": "skr.svg",
+      "source": "INTAFACED original vector emblem",
+      "sourcePath": "packages/ui/assets/coins/skr.svg",
+      "commit": "local",
+      "licence": "INTAFACED-original",
+      "copied": "2026-12-13"
+    },
+    "SKY": {
+      "file": "sky.svg",
+      "source": "https://github.com/0xa3k5/web3icons",
+      "sourcePath": "raw-svgs/tokens/background/MKR.svg",
+      "commit": "4087af940ce828302449f6c560e3704a065d40ef",
+      "licence": "MIT",
+      "copied": "2026-12-13"
+    },
+    "SMCI": {
+      "file": "smci.svg",
+      "source": "INTAFACED original vector emblem",
+      "sourcePath": "packages/ui/assets/coins/smci.svg",
+      "commit": "local",
+      "licence": "INTAFACED-original",
+      "copied": "2026-12-13"
+    },
+    "SMH": {
+      "file": "smh.svg",
+      "source": "INTAFACED original vector emblem",
+      "sourcePath": "packages/ui/assets/coins/smh.svg",
+      "commit": "local",
+      "licence": "INTAFACED-original",
+      "copied": "2026-12-13"
+    },
+    "SMSN": {
+      "file": "smsn.svg",
+      "source": "INTAFACED original vector emblem",
+      "sourcePath": "packages/ui/assets/coins/smsn.svg",
+      "commit": "local",
+      "licence": "INTAFACED-original",
+      "copied": "2026-12-13"
+    },
+    "SNDK": {
+      "file": "sndk.svg",
+      "source": "INTAFACED original vector emblem",
+      "sourcePath": "packages/ui/assets/coins/sndk.svg",
+      "commit": "local",
+      "licence": "INTAFACED-original",
+      "copied": "2026-12-13"
+    },
+    "SNOW": {
+      "file": "snow.svg",
+      "source": "INTAFACED original vector emblem",
+      "sourcePath": "packages/ui/assets/coins/snow.svg",
+      "commit": "local",
+      "licence": "INTAFACED-original",
+      "copied": "2026-12-13"
+    },
+    "SNX": {
+      "file": "snx.svg",
+      "source": "https://github.com/0xa3k5/web3icons",
+      "sourcePath": "raw-svgs/tokens/background/SNX.svg",
+      "commit": "4087af940ce828302449f6c560e3704a065d40ef",
+      "licence": "MIT",
+      "copied": "2026-12-13"
+    },
+    "SNXX": {
+      "file": "snxx.svg",
+      "source": "INTAFACED original vector emblem",
+      "sourcePath": "packages/ui/assets/coins/snxx.svg",
+      "commit": "local",
+      "licence": "INTAFACED-original",
+      "copied": "2026-12-13"
+    },
+    "SOFI": {
+      "file": "sofi.svg",
+      "source": "INTAFACED original vector emblem",
+      "sourcePath": "packages/ui/assets/coins/sofi.svg",
+      "commit": "local",
+      "licence": "INTAFACED-original",
+      "copied": "2026-12-13"
+    },
+    "SOFTBANK": {
+      "file": "softbank.svg",
+      "source": "INTAFACED original vector emblem",
+      "sourcePath": "packages/ui/assets/coins/softbank.svg",
+      "commit": "local",
+      "licence": "INTAFACED-original",
+      "copied": "2026-12-13"
+    },
     "SOL": {
       "file": "sol.svg",
-      "gradients": true,
       "source": "https://github.com/0xa3k5/web3icons",
       "sourcePath": "raw-svgs/networks/branded/solana.svg",
       "commit": "172f57f38fca75007002a4d707e08f33d82ba3a5",
       "licence": "MIT",
       "copied": "2026-12-12"
     },
-    "IFC": {
-      "file": null,
-      "fallback": "lettered",
-      "source": "none: INTAFACED's own asset, no brand art yet",
-      "licence": "n/a",
+    "SOON": {
+      "file": "soon.svg",
+      "source": "https://github.com/0xa3k5/web3icons",
+      "sourcePath": "raw-svgs/tokens/background/SOON.svg",
+      "commit": "4087af940ce828302449f6c560e3704a065d40ef",
+      "licence": "MIT",
+      "copied": "2026-12-13"
+    },
+    "SOPH": {
+      "file": "soph.svg",
+      "source": "https://github.com/0xa3k5/web3icons",
+      "sourcePath": "raw-svgs/tokens/background/SOPH.svg",
+      "commit": "4087af940ce828302449f6c560e3704a065d40ef",
+      "licence": "MIT",
+      "copied": "2026-12-13"
+    },
+    "SOXL": {
+      "file": "soxl.svg",
+      "source": "INTAFACED original vector emblem",
+      "sourcePath": "packages/ui/assets/coins/soxl.svg",
+      "commit": "local",
+      "licence": "INTAFACED-original",
+      "copied": "2026-12-13"
+    },
+    "SOXS": {
+      "file": "soxs.svg",
+      "source": "INTAFACED original vector emblem",
+      "sourcePath": "packages/ui/assets/coins/soxs.svg",
+      "commit": "local",
+      "licence": "INTAFACED-original",
+      "copied": "2026-12-13"
+    },
+    "SP500": {
+      "file": "sp500.svg",
+      "source": "INTAFACED original vector emblem",
+      "sourcePath": "packages/ui/assets/coins/sp500.svg",
+      "commit": "local",
+      "licence": "INTAFACED-original",
+      "copied": "2026-12-13"
+    },
+    "SPCX": {
+      "file": "spcx.svg",
+      "source": "INTAFACED original vector emblem",
+      "sourcePath": "packages/ui/assets/coins/spcx.svg",
+      "commit": "local",
+      "licence": "INTAFACED-original",
+      "copied": "2026-12-13"
+    },
+    "SPH": {
+      "file": "sph.svg",
+      "source": "https://github.com/0xa3k5/web3icons",
+      "sourcePath": "raw-svgs/tokens/background/SPH.svg",
+      "commit": "4087af940ce828302449f6c560e3704a065d40ef",
+      "licence": "MIT",
+      "copied": "2026-12-13"
+    },
+    "SPX": {
+      "file": "spx.svg",
+      "source": "https://github.com/0xa3k5/web3icons",
+      "sourcePath": "raw-svgs/tokens/background/SPX.svg",
+      "commit": "4087af940ce828302449f6c560e3704a065d40ef",
+      "licence": "MIT",
+      "copied": "2026-12-13"
+    },
+    "STABLE": {
+      "file": "stable.svg",
+      "source": "https://github.com/0xa3k5/web3icons",
+      "sourcePath": "raw-svgs/networks/background/stable.svg",
+      "commit": "4087af940ce828302449f6c560e3704a065d40ef",
+      "licence": "MIT",
+      "copied": "2026-12-13"
+    },
+    "STBL": {
+      "file": "stbl.svg",
+      "source": "INTAFACED original vector emblem",
+      "sourcePath": "packages/ui/assets/coins/stbl.svg",
+      "commit": "local",
+      "licence": "INTAFACED-original",
+      "copied": "2026-12-13"
+    },
+    "STRC": {
+      "file": "strc.svg",
+      "source": "INTAFACED original vector emblem",
+      "sourcePath": "packages/ui/assets/coins/strc.svg",
+      "commit": "local",
+      "licence": "INTAFACED-original",
+      "copied": "2026-12-13"
+    },
+    "STRK": {
+      "file": "strk.svg",
+      "source": "https://github.com/0xa3k5/web3icons",
+      "sourcePath": "raw-svgs/networks/background/starknet.svg",
+      "commit": "4087af940ce828302449f6c560e3704a065d40ef",
+      "licence": "MIT",
+      "copied": "2026-12-13"
+    },
+    "STX": {
+      "file": "stx.svg",
+      "source": "INTAFACED original vector emblem",
+      "sourcePath": "packages/ui/assets/coins/stx.svg",
+      "commit": "local",
+      "licence": "INTAFACED-original",
+      "copied": "2026-12-13"
+    },
+    "SUI": {
+      "file": "sui.svg",
+      "source": "https://github.com/0xa3k5/web3icons",
+      "sourcePath": "raw-svgs/tokens/background/SUI.svg",
+      "commit": "172f57f38fca75007002a4d707e08f33d82ba3a5",
+      "licence": "MIT",
+      "copied": "2026-11-25"
+    },
+    "SUPER": {
+      "file": "super.svg",
+      "source": "INTAFACED original vector emblem",
+      "sourcePath": "packages/ui/assets/coins/super.svg",
+      "commit": "local",
+      "licence": "INTAFACED-original",
+      "copied": "2026-12-13"
+    },
+    "SUSHI": {
+      "file": "sushi.svg",
+      "source": "https://github.com/0xa3k5/web3icons",
+      "sourcePath": "raw-svgs/tokens/background/SUSHI.svg",
+      "commit": "4087af940ce828302449f6c560e3704a065d40ef",
+      "licence": "MIT",
+      "copied": "2026-12-13"
+    },
+    "SWAP": {
+      "file": "swap.svg",
+      "source": "https://github.com/0xa3k5/web3icons",
+      "sourcePath": "raw-svgs/tokens/background/SWAP.svg",
+      "commit": "4087af940ce828302449f6c560e3704a065d40ef",
+      "licence": "MIT",
+      "copied": "2026-12-13"
+    },
+    "SYRUP": {
+      "file": "syrup.svg",
+      "source": "INTAFACED original vector emblem",
+      "sourcePath": "packages/ui/assets/coins/syrup.svg",
+      "commit": "local",
+      "licence": "INTAFACED-original",
+      "copied": "2026-12-13"
+    },
+    "TAO": {
+      "file": "tao.svg",
+      "source": "INTAFACED original vector emblem",
+      "sourcePath": "packages/ui/assets/coins/tao.svg",
+      "commit": "local",
+      "licence": "INTAFACED-original",
+      "copied": "2026-12-13"
+    },
+    "TCNT": {
+      "file": "tcnt.svg",
+      "source": "INTAFACED original vector emblem",
+      "sourcePath": "packages/ui/assets/coins/tcnt.svg",
+      "commit": "local",
+      "licence": "INTAFACED-original",
+      "copied": "2026-12-13"
+    },
+    "TER": {
+      "file": "ter.svg",
+      "source": "INTAFACED original vector emblem",
+      "sourcePath": "packages/ui/assets/coins/ter.svg",
+      "commit": "local",
+      "licence": "INTAFACED-original",
+      "copied": "2026-12-13"
+    },
+    "TIA": {
+      "file": "tia.svg",
+      "source": "INTAFACED original vector emblem",
+      "sourcePath": "packages/ui/assets/coins/tia.svg",
+      "commit": "local",
+      "licence": "INTAFACED-original",
+      "copied": "2026-12-13"
+    },
+    "TIME": {
+      "file": "time.svg",
+      "source": "https://github.com/0xa3k5/web3icons",
+      "sourcePath": "raw-svgs/tokens/background/TIME.svg",
+      "commit": "4087af940ce828302449f6c560e3704a065d40ef",
+      "licence": "MIT",
+      "copied": "2026-12-13"
+    },
+    "TLT": {
+      "file": "tlt.svg",
+      "source": "INTAFACED original vector emblem",
+      "sourcePath": "packages/ui/assets/coins/tlt.svg",
+      "commit": "local",
+      "licence": "INTAFACED-original",
+      "copied": "2026-12-13"
+    },
+    "TNSR": {
+      "file": "tnsr.svg",
+      "source": "INTAFACED original vector emblem",
+      "sourcePath": "packages/ui/assets/coins/tnsr.svg",
+      "commit": "local",
+      "licence": "INTAFACED-original",
+      "copied": "2026-12-13"
+    },
+    "TOTAL2": {
+      "file": "total2.svg",
+      "source": "INTAFACED original vector emblem",
+      "sourcePath": "packages/ui/assets/coins/total2.svg",
+      "commit": "local",
+      "licence": "INTAFACED-original",
+      "copied": "2026-12-13"
+    },
+    "TQQQ": {
+      "file": "tqqq.svg",
+      "source": "INTAFACED original vector emblem",
+      "sourcePath": "packages/ui/assets/coins/tqqq.svg",
+      "commit": "local",
+      "licence": "INTAFACED-original",
+      "copied": "2026-12-13"
+    },
+    "TRADE": {
+      "file": "trade.svg",
+      "source": "https://github.com/0xa3k5/web3icons",
+      "sourcePath": "raw-svgs/tokens/background/TRADE.svg",
+      "commit": "4087af940ce828302449f6c560e3704a065d40ef",
+      "licence": "MIT",
+      "copied": "2026-12-13"
+    },
+    "TRB": {
+      "file": "trb.svg",
+      "source": "https://github.com/0xa3k5/web3icons",
+      "sourcePath": "raw-svgs/tokens/background/TRB.svg",
+      "commit": "4087af940ce828302449f6c560e3704a065d40ef",
+      "licence": "MIT",
+      "copied": "2026-12-13"
+    },
+    "TREAD": {
+      "file": "tread.svg",
+      "source": "INTAFACED original vector emblem",
+      "sourcePath": "packages/ui/assets/coins/tread.svg",
+      "commit": "local",
+      "licence": "INTAFACED-original",
+      "copied": "2026-12-13"
+    },
+    "TRUMP": {
+      "file": "trump.svg",
+      "source": "INTAFACED original vector emblem",
+      "sourcePath": "packages/ui/assets/coins/trump.svg",
+      "commit": "local",
+      "licence": "INTAFACED-original",
+      "copied": "2026-12-13"
+    },
+    "TRX": {
+      "file": "trx.svg",
+      "source": "https://github.com/0xa3k5/web3icons",
+      "sourcePath": "raw-svgs/networks/background/tron.svg",
+      "commit": "4087af940ce828302449f6c560e3704a065d40ef",
+      "licence": "MIT",
+      "copied": "2026-12-13"
+    },
+    "TSLA": {
+      "file": "tsla.svg",
+      "source": "INTAFACED original vector emblem",
+      "sourcePath": "packages/ui/assets/coins/tsla.svg",
+      "commit": "local",
+      "licence": "INTAFACED-original",
+      "copied": "2026-12-13"
+    },
+    "TSM": {
+      "file": "tsm.svg",
+      "source": "INTAFACED original vector emblem",
+      "sourcePath": "packages/ui/assets/coins/tsm.svg",
+      "commit": "local",
+      "licence": "INTAFACED-original",
+      "copied": "2026-12-13"
+    },
+    "TTWO": {
+      "file": "ttwo.svg",
+      "source": "INTAFACED original vector emblem",
+      "sourcePath": "packages/ui/assets/coins/ttwo.svg",
+      "commit": "local",
+      "licence": "INTAFACED-original",
+      "copied": "2026-12-13"
+    },
+    "TURBO": {
+      "file": "turbo.svg",
+      "source": "INTAFACED original vector emblem",
+      "sourcePath": "packages/ui/assets/coins/turbo.svg",
+      "commit": "local",
+      "licence": "INTAFACED-original",
+      "copied": "2026-12-13"
+    },
+    "TUSD": {
+      "file": "tusd.svg",
+      "source": "https://github.com/0xa3k5/web3icons",
+      "sourcePath": "raw-svgs/tokens/background/TUSD.svg",
+      "commit": "4087af940ce828302449f6c560e3704a065d40ef",
+      "licence": "MIT",
+      "copied": "2026-12-13"
+    },
+    "TWST": {
+      "file": "twst.svg",
+      "source": "INTAFACED original vector emblem",
+      "sourcePath": "packages/ui/assets/coins/twst.svg",
+      "commit": "local",
+      "licence": "INTAFACED-original",
+      "copied": "2026-12-13"
+    },
+    "UENA": {
+      "file": "uena.svg",
+      "source": "INTAFACED original vector emblem",
+      "sourcePath": "packages/ui/assets/coins/uena.svg",
+      "commit": "local",
+      "licence": "INTAFACED-original",
+      "copied": "2026-12-13"
+    },
+    "UFART": {
+      "file": "ufart.svg",
+      "source": "INTAFACED original vector emblem",
+      "sourcePath": "packages/ui/assets/coins/ufart.svg",
+      "commit": "local",
+      "licence": "INTAFACED-original",
+      "copied": "2026-12-13"
+    },
+    "UMA": {
+      "file": "uma.svg",
+      "source": "https://github.com/0xa3k5/web3icons",
+      "sourcePath": "raw-svgs/tokens/background/UMA.svg",
+      "commit": "4087af940ce828302449f6c560e3704a065d40ef",
+      "licence": "MIT",
+      "copied": "2026-12-13"
+    },
+    "UMC": {
+      "file": "umc.svg",
+      "source": "INTAFACED original vector emblem",
+      "sourcePath": "packages/ui/assets/coins/umc.svg",
+      "commit": "local",
+      "licence": "INTAFACED-original",
+      "copied": "2026-12-13"
+    },
+    "UNI": {
+      "file": "uni.svg",
+      "source": "https://github.com/spothq/cryptocurrency-icons",
+      "sourcePath": "svg/color/uni.svg",
+      "commit": "1a63530be6e374711a8554f31b17e4cb92c25fa5",
+      "licence": "CC0-1.0",
+      "copied": "2026-12-13"
+    },
+    "UNITREE": {
+      "file": "unitree.svg",
+      "source": "INTAFACED original vector emblem",
+      "sourcePath": "packages/ui/assets/coins/unitree.svg",
+      "commit": "local",
+      "licence": "INTAFACED-original",
+      "copied": "2026-12-13"
+    },
+    "UPUMP": {
+      "file": "upump.svg",
+      "source": "INTAFACED original vector emblem",
+      "sourcePath": "packages/ui/assets/coins/upump.svg",
+      "commit": "local",
+      "licence": "INTAFACED-original",
+      "copied": "2026-12-13"
+    },
+    "URNM": {
+      "file": "urnm.svg",
+      "source": "INTAFACED original vector emblem",
+      "sourcePath": "packages/ui/assets/coins/urnm.svg",
+      "commit": "local",
+      "licence": "INTAFACED-original",
+      "copied": "2026-12-13"
+    },
+    "USAR": {
+      "file": "usar.svg",
+      "source": "INTAFACED original vector emblem",
+      "sourcePath": "packages/ui/assets/coins/usar.svg",
+      "commit": "local",
+      "licence": "INTAFACED-original",
+      "copied": "2026-12-13"
+    },
+    "USD": {
+      "file": "usd.svg",
+      "source": "https://github.com/spothq/cryptocurrency-icons",
+      "sourcePath": "svg/color/usd.svg",
+      "commit": "1a63530be6e374711a8554f31b17e4cb92c25fa5",
+      "licence": "CC0-1.0",
+      "copied": "2026-12-13"
+    },
+    "USDC": {
+      "file": "usdc.svg",
+      "source": "https://github.com/0xa3k5/web3icons",
+      "sourcePath": "raw-svgs/tokens/background/USDC.svg",
+      "commit": "763a55d66a03b21b603eb249f2df7c64a7522089",
+      "licence": "MIT",
       "copied": "2026-10-13"
+    },
+    "USDE": {
+      "file": "usde.svg",
+      "source": "https://github.com/0xa3k5/web3icons",
+      "sourcePath": "raw-svgs/tokens/background/USDE.svg",
+      "commit": "4087af940ce828302449f6c560e3704a065d40ef",
+      "licence": "MIT",
+      "copied": "2026-12-13"
+    },
+    "USDH": {
+      "file": "usdh.svg",
+      "source": "INTAFACED original vector emblem",
+      "sourcePath": "packages/ui/assets/coins/usdh.svg",
+      "commit": "local",
+      "licence": "INTAFACED-original",
+      "copied": "2026-12-13"
+    },
+    "USDT": {
+      "file": "usdt.svg",
+      "source": "https://github.com/0xa3k5/web3icons",
+      "sourcePath": "raw-svgs/tokens/background/USDT.svg",
+      "commit": "763a55d66a03b21b603eb249f2df7c64a7522089",
+      "licence": "MIT",
+      "copied": "2026-10-13"
+    },
+    "USELESS": {
+      "file": "useless.svg",
+      "source": "INTAFACED original vector emblem",
+      "sourcePath": "packages/ui/assets/coins/useless.svg",
+      "commit": "local",
+      "licence": "INTAFACED-original",
+      "copied": "2026-12-13"
+    },
+    "USH": {
+      "file": "ush.svg",
+      "source": "https://github.com/0xa3k5/web3icons",
+      "sourcePath": "raw-svgs/tokens/background/USH.svg",
+      "commit": "4087af940ce828302449f6c560e3704a065d40ef",
+      "licence": "MIT",
+      "copied": "2026-12-13"
+    },
+    "USUAL": {
+      "file": "usual.svg",
+      "source": "INTAFACED original vector emblem",
+      "sourcePath": "packages/ui/assets/coins/usual.svg",
+      "commit": "local",
+      "licence": "INTAFACED-original",
+      "copied": "2026-12-13"
+    },
+    "UXPL": {
+      "file": "uxpl.svg",
+      "source": "INTAFACED original vector emblem",
+      "sourcePath": "packages/ui/assets/coins/uxpl.svg",
+      "commit": "local",
+      "licence": "INTAFACED-original",
+      "copied": "2026-12-13"
+    },
+    "VAPOR": {
+      "file": "vapor.svg",
+      "source": "INTAFACED original vector emblem",
+      "sourcePath": "packages/ui/assets/coins/vapor.svg",
+      "commit": "local",
+      "licence": "INTAFACED-original",
+      "copied": "2026-12-13"
+    },
+    "VAR": {
+      "file": "var.svg",
+      "source": "INTAFACED original vector emblem",
+      "sourcePath": "packages/ui/assets/coins/var.svg",
+      "commit": "local",
+      "licence": "INTAFACED-original",
+      "copied": "2026-12-13"
+    },
+    "VIRTUAL": {
+      "file": "virtual.svg",
+      "source": "INTAFACED original vector emblem",
+      "sourcePath": "packages/ui/assets/coins/virtual.svg",
+      "commit": "local",
+      "licence": "INTAFACED-original",
+      "copied": "2026-12-13"
+    },
+    "VST": {
+      "file": "vst.svg",
+      "source": "INTAFACED original vector emblem",
+      "sourcePath": "packages/ui/assets/coins/vst.svg",
+      "commit": "local",
+      "licence": "INTAFACED-original",
+      "copied": "2026-12-13"
+    },
+    "VVV": {
+      "file": "vvv.svg",
+      "source": "INTAFACED original vector emblem",
+      "sourcePath": "packages/ui/assets/coins/vvv.svg",
+      "commit": "local",
+      "licence": "INTAFACED-original",
+      "copied": "2026-12-13"
+    },
+    "W": {
+      "file": "w.svg",
+      "source": "INTAFACED original vector emblem",
+      "sourcePath": "packages/ui/assets/coins/w.svg",
+      "commit": "local",
+      "licence": "INTAFACED-original",
+      "copied": "2026-12-13"
+    },
+    "WAGMI": {
+      "file": "wagmi.svg",
+      "source": "https://github.com/0xa3k5/web3icons",
+      "sourcePath": "raw-svgs/tokens/background/WAGMI.svg",
+      "commit": "4087af940ce828302449f6c560e3704a065d40ef",
+      "licence": "MIT",
+      "copied": "2026-12-13"
+    },
+    "WBTC": {
+      "file": "wbtc.svg",
+      "source": "https://github.com/0xa3k5/web3icons",
+      "sourcePath": "raw-svgs/tokens/background/WBTC.svg",
+      "commit": "4087af940ce828302449f6c560e3704a065d40ef",
+      "licence": "MIT",
+      "copied": "2026-12-13"
+    },
+    "WCT": {
+      "file": "wct.svg",
+      "source": "INTAFACED original vector emblem",
+      "sourcePath": "packages/ui/assets/coins/wct.svg",
+      "commit": "local",
+      "licence": "INTAFACED-original",
+      "copied": "2026-12-13"
+    },
+    "WDC": {
+      "file": "wdc.svg",
+      "source": "INTAFACED original vector emblem",
+      "sourcePath": "packages/ui/assets/coins/wdc.svg",
+      "commit": "local",
+      "licence": "INTAFACED-original",
+      "copied": "2026-12-13"
+    },
+    "WETH": {
+      "file": "weth.svg",
+      "source": "INTAFACED original vector emblem",
+      "sourcePath": "packages/ui/assets/coins/weth.svg",
+      "commit": "local",
+      "licence": "INTAFACED-original",
+      "copied": "2026-12-13"
+    },
+    "WIF": {
+      "file": "wif.svg",
+      "source": "INTAFACED original vector emblem",
+      "sourcePath": "packages/ui/assets/coins/wif.svg",
+      "commit": "local",
+      "licence": "INTAFACED-original",
+      "copied": "2026-12-13"
+    },
+    "WLD": {
+      "file": "wld.svg",
+      "source": "INTAFACED original vector emblem",
+      "sourcePath": "packages/ui/assets/coins/wld.svg",
+      "commit": "local",
+      "licence": "INTAFACED-original",
+      "copied": "2026-12-13"
+    },
+    "WLFI": {
+      "file": "wlfi.svg",
+      "source": "INTAFACED original vector emblem",
+      "sourcePath": "packages/ui/assets/coins/wlfi.svg",
+      "commit": "local",
+      "licence": "INTAFACED-original",
+      "copied": "2026-12-13"
+    },
+    "WOW": {
+      "file": "wow.svg",
+      "source": "https://github.com/0xa3k5/web3icons",
+      "sourcePath": "raw-svgs/tokens/background/WOW.svg",
+      "commit": "4087af940ce828302449f6c560e3704a065d40ef",
+      "licence": "MIT",
+      "copied": "2026-12-13"
+    },
+    "WULF": {
+      "file": "wulf.svg",
+      "source": "INTAFACED original vector emblem",
+      "sourcePath": "packages/ui/assets/coins/wulf.svg",
+      "commit": "local",
+      "licence": "INTAFACED-original",
+      "copied": "2026-12-13"
+    },
+    "XAI": {
+      "file": "xai.svg",
+      "source": "https://github.com/0xa3k5/web3icons",
+      "sourcePath": "raw-svgs/networks/background/xai.svg",
+      "commit": "4087af940ce828302449f6c560e3704a065d40ef",
+      "licence": "MIT",
+      "copied": "2026-12-13"
+    },
+    "XBI": {
+      "file": "xbi.svg",
+      "source": "INTAFACED original vector emblem",
+      "sourcePath": "packages/ui/assets/coins/xbi.svg",
+      "commit": "local",
+      "licence": "INTAFACED-original",
+      "copied": "2026-12-13"
+    },
+    "XIAOMI": {
+      "file": "xiaomi.svg",
+      "source": "INTAFACED original vector emblem",
+      "sourcePath": "packages/ui/assets/coins/xiaomi.svg",
+      "commit": "local",
+      "licence": "INTAFACED-original",
+      "copied": "2026-12-13"
+    },
+    "XLE": {
+      "file": "xle.svg",
+      "source": "INTAFACED original vector emblem",
+      "sourcePath": "packages/ui/assets/coins/xle.svg",
+      "commit": "local",
+      "licence": "INTAFACED-original",
+      "copied": "2026-12-13"
+    },
+    "XLM": {
+      "file": "xlm.svg",
+      "source": "https://github.com/0xa3k5/web3icons",
+      "sourcePath": "raw-svgs/networks/background/stellar.svg",
+      "commit": "4087af940ce828302449f6c560e3704a065d40ef",
+      "licence": "MIT",
+      "copied": "2026-12-13"
+    },
+    "XMR": {
+      "file": "xmr.svg",
+      "source": "https://github.com/0xa3k5/web3icons",
+      "sourcePath": "raw-svgs/tokens/background/XMR.svg",
+      "commit": "4087af940ce828302449f6c560e3704a065d40ef",
+      "licence": "MIT",
+      "copied": "2026-12-13"
+    },
+    "XPL": {
+      "file": "xpl.svg",
+      "source": "INTAFACED original vector emblem",
+      "sourcePath": "packages/ui/assets/coins/xpl.svg",
+      "commit": "local",
+      "licence": "INTAFACED-original",
+      "copied": "2026-12-13"
+    },
+    "XRP": {
+      "file": "xrp.svg",
+      "source": "https://github.com/0xa3k5/web3icons",
+      "sourcePath": "raw-svgs/tokens/background/XRP.svg",
+      "commit": "172f57f38fca75007002a4d707e08f33d82ba3a5",
+      "licence": "MIT",
+      "copied": "2026-11-25"
+    },
+    "XTEN": {
+      "file": "xten.svg",
+      "source": "INTAFACED original vector emblem",
+      "sourcePath": "packages/ui/assets/coins/xten.svg",
+      "commit": "local",
+      "licence": "INTAFACED-original",
+      "copied": "2026-12-13"
+    },
+    "XYZ100": {
+      "file": "xyz100.svg",
+      "source": "INTAFACED original vector emblem",
+      "sourcePath": "packages/ui/assets/coins/xyz100.svg",
+      "commit": "local",
+      "licence": "INTAFACED-original",
+      "copied": "2026-12-13"
+    },
+    "YEETI": {
+      "file": "yeeti.svg",
+      "source": "INTAFACED original vector emblem",
+      "sourcePath": "packages/ui/assets/coins/yeeti.svg",
+      "commit": "local",
+      "licence": "INTAFACED-original",
+      "copied": "2026-12-13"
+    },
+    "YGG": {
+      "file": "ygg.svg",
+      "source": "https://github.com/0xa3k5/web3icons",
+      "sourcePath": "raw-svgs/tokens/background/YGG.svg",
+      "commit": "4087af940ce828302449f6c560e3704a065d40ef",
+      "licence": "MIT",
+      "copied": "2026-12-13"
+    },
+    "ZEC": {
+      "file": "zec.svg",
+      "source": "https://github.com/0xa3k5/web3icons",
+      "sourcePath": "raw-svgs/tokens/background/ZEC.svg",
+      "commit": "4087af940ce828302449f6c560e3704a065d40ef",
+      "licence": "MIT",
+      "copied": "2026-12-13"
+    },
+    "ZEN": {
+      "file": "zen.svg",
+      "source": "https://github.com/0xa3k5/web3icons",
+      "sourcePath": "raw-svgs/tokens/background/ZEN.svg",
+      "commit": "4087af940ce828302449f6c560e3704a065d40ef",
+      "licence": "MIT",
+      "copied": "2026-12-13"
+    },
+    "ZETA": {
+      "file": "zeta.svg",
+      "source": "INTAFACED original vector emblem",
+      "sourcePath": "packages/ui/assets/coins/zeta.svg",
+      "commit": "local",
+      "licence": "INTAFACED-original",
+      "copied": "2026-12-13"
+    },
+    "ZHIPU": {
+      "file": "zhipu.svg",
+      "source": "INTAFACED original vector emblem",
+      "sourcePath": "packages/ui/assets/coins/zhipu.svg",
+      "commit": "local",
+      "licence": "INTAFACED-original",
+      "copied": "2026-12-13"
+    },
+    "ZK": {
+      "file": "zk.svg",
+      "source": "https://github.com/0xa3k5/web3icons",
+      "sourcePath": "raw-svgs/networks/background/zksync.svg",
+      "commit": "4087af940ce828302449f6c560e3704a065d40ef",
+      "licence": "MIT",
+      "copied": "2026-12-13"
+    },
+    "ZM": {
+      "file": "zm.svg",
+      "source": "INTAFACED original vector emblem",
+      "sourcePath": "packages/ui/assets/coins/zm.svg",
+      "commit": "local",
+      "licence": "INTAFACED-original",
+      "copied": "2026-12-13"
+    },
+    "ZORA": {
+      "file": "zora.svg",
+      "source": "https://github.com/0xa3k5/web3icons",
+      "sourcePath": "raw-svgs/networks/background/zora.svg",
+      "commit": "4087af940ce828302449f6c560e3704a065d40ef",
+      "licence": "MIT",
+      "copied": "2026-12-13"
+    },
+    "ZRO": {
+      "file": "zro.svg",
+      "source": "INTAFACED original vector emblem",
+      "sourcePath": "packages/ui/assets/coins/zro.svg",
+      "commit": "local",
+      "licence": "INTAFACED-original",
+      "copied": "2026-12-13"
     }
   }
 }
