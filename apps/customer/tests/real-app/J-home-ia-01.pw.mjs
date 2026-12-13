@@ -236,6 +236,7 @@ test(`${J} #4 Needs you asks nobody to verify until they ask for the bank accoun
     // Before: nothing asks them to verify, anywhere on Home.
     await page.goto('/home');
     await settled();
+    await expect(work.locator('[data-complete="true"]')).toHaveCount(1, { timeout: 30_000 });
     await expect(rows).toHaveCount(0);
     await expect(page.getByRole('main').getByText(/verify your identity/i)).toHaveCount(0);
 
@@ -261,6 +262,7 @@ test(`${J} #4 Needs you asks nobody to verify until they ask for the bank accoun
     const theirs = needsYou(banking);
     await banking.goto('/home');
     await theirs.settled();
+    await expect(theirs.work.locator('[data-complete="true"]')).toHaveCount(1, { timeout: 30_000 });
     await absentIn(banking.getByRole('main'), theirs.rows);
     // Its panels draw one by one and only the topmost keeps "Verify now": Your spaces, whose link is never hidden.
     await asksToVerify(banking, '/bank', banking.locator('section:has(> header h2:text-is("Your spaces"))'));
