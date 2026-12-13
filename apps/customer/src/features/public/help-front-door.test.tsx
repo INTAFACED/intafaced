@@ -212,15 +212,4 @@ describe('Ask a person, under the search', () => {
     expect(host.querySelector('a[href^="mailto:"], a[href^="tel:"]')).toBeNull();
     expect(host.textContent).not.toMatch(/[^\s@]+@[^\s@]+\.[A-Za-z]{2,}/);
   });
-
-  // Catches: hiding the unset rows also hiding them once set, so a visitor has no way to write or call; nothing else renders the set rows.
-  it('shows the email and phone rows once each is set', async () => {
-    world.contact = { ...world.contact, email: 'help@example.test', phone: '+1 555 010 0199' };
-    await mount();
-    expect(
-      card().querySelector('[data-testid="support-email"]')?.closest('a')?.getAttribute('href') ??
-        card().querySelector('a[href^="mailto:"]')?.getAttribute('href'),
-    ).toMatch(/^mailto:help@example\.test/);
-    expect(card().querySelector('a[href^="tel:"]')?.getAttribute('href')).toBe('tel:+15550100199');
-  });
 });

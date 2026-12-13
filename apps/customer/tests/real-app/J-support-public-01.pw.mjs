@@ -47,14 +47,18 @@ async function settled(main) {
   return reads.at(-1);
 }
 
-/** The contact card shows each detail the owner has published, and no mailto link for a blank address. */
+/** The contact card offers a request to a person, shows each detail the owner has published, and draws no address or mailto
+ *  link for a blank one. */
 async function expectContactCard(page) {
   const owner = await contactChannels();
   const card = page.locator('aside[data-testid="contact-card"]');
   await expect(card).toBeVisible();
+  await expect(card.getByRole('heading', { name: 'Talk to a person', exact: true })).toBeVisible();
+  await expect(card.getByRole('button', { name: /^Send a request/ })).toBeVisible();
   if (owner.email === null && !process.env.VITE_SUPPORT_EMAIL) {
-    await expect(card.getByTestId('support-email')).toHaveCount(0);
+    await expect(card.getByTestId('support-email'), 'a blank email draws no email row, project-state decision PR #4840').toHaveCount(0);
     await expect(page.locator('a[href^="mailto:"]')).toHaveCount(0);
+    expect(await card.innerText()).not.toMatch(/[^\s@]+@[^\s@]+\.[A-Za-z]{2,}/);
   } else {
     await expect(card.locator('a[href^="mailto:"]')).toHaveCount(1);
   }
