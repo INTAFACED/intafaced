@@ -84,6 +84,9 @@
 .app-heropanel .app-figs > div {
   padding-inline: var(--app-margin-phone) var(--app-sp-2);
 }
+.app-heropanel .app-figs dt {
+  white-space: normal;
+}
 .app-chartwrap {
   order: 3;
   position: relative;

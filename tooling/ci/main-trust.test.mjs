@@ -41,14 +41,23 @@ test('the decision table, the probed jobs, the red shas, the failing test paths,
     [true, false, false, false],
     'a green settles only reds at or behind it',
   );
-  const resolve = (rel, pkgs) => (pkgs.includes('svc-protocol') ? 'services/svc-protocol' : 'packages/x');
+  const resolve = (rel, pkgs) =>
+    pkgs.includes('svc-protocol') ? 'services/svc-protocol' : pkgs.includes('customer') ? 'apps/customer' : 'packages/x';
   eq(
     failingTestPaths(
-      ['Run tests', 'Failing: Failed:    svc-protocol#test; FAIL  src/lending/a.onchain.test.ts > S > cascade; FAIL  src/b.test.ts > x;'],
+      [
+        'Run tests',
+        'Failing: Failed:    svc-protocol#test; FAIL  src/lending/a.onchain.test.ts > S > cascade; FAIL  src/b.test.ts > x;',
+        'Failing: Failed: customer#test; FAIL  src/app/render-record/render-1.compare.tsx > /agents;',
+      ],
       resolve,
     ),
-    ['services/svc-protocol/src/b.test.ts', 'services/svc-protocol/src/lending/a.onchain.test.ts'],
-    'parses the Failing step',
+    [
+      'apps/customer/src/app/render-record/render-1.compare.tsx',
+      'services/svc-protocol/src/b.test.ts',
+      'services/svc-protocol/src/lending/a.onchain.test.ts',
+    ],
+    'parses the Failing step, render-record *.compare.tsx included (project-state#4834)',
   );
   eq(failingTestPaths(['Why: AssertionError: x'], resolve), [], 'other steps ignored');
   eq(ownerFor('services/svc-a/x.test.ts', { 'services/svc-a/': 'alice' }, 'bob'), 'alice', 'override wins');

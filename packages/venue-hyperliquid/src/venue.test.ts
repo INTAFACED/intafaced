@@ -2201,15 +2201,15 @@ describe('reads: the venue record, decimal strings to scaled bigints', () => {
     expect((await venue.withdrawal(account, String(NOW + 1))).value).toBeNull();
   });
 
-  it('J-cex-spot-10 #2: withdrawal terms the venue does not publish read not known, never 0; another asset is refused', async () => {
+  it('J-cex-spot-10 #2: withdrawal terms carry the $1 the venue docs say is taken from what arrives and the 5 minutes, the fee on top not known, never 0; another asset is refused', async () => {
     const fake = fakeVenue();
     const venue = venueWith(fake);
     for (const asset of ['USDC', PERP_COLLATERAL_ASSET]) {
       expect((await venue.withdrawalTerms(asset)).value).toEqual({
         asset,
         fee: { known: false },
-        networkFee: { known: false },
-        arrivalSeconds: null,
+        networkFee: { known: true, value: a('1') },
+        arrivalSeconds: 300,
       });
     }
     await expect(venue.withdrawalTerms('BTC')).rejects.toMatchObject({ refusal: { code: 'not_offered' } });
