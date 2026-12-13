@@ -1,20 +1,3 @@
-//! `BusinessBooksService` (`business/business-books.ts`): a business keeps its books in order (J-bank-23 #1 #2 #3;
-//! BK-bexp-03, BK-bexp-04, BK-bexp-05).
-//!
-//! The business's money and every line of it are the partner bank's: a line here is one line of the partner's own
-//! record for the business's account, `business:<account id>`, named by the partner's reference. svc-bank keeps only
-//! the business's bookkeeping about those lines. Nothing here moves money or posts to the ledger.
-//!
-//! - accounting: connecting accounting software needs `vendor.accounting`, switched off in this build; asking keeps the
-//!   connection's record and connects nothing. The bank feed by file (the CSV statement) works instead;
-//! - coding: a rule "payee contains <text> sets <category>" (and a GL code) is tried before it is saved; saved, it codes
-//!   every line not yet coded that matches, on the next read. A person codes one line or many; a rule never overwrites
-//!   a person's code;
-//! - statements: CSV, MT940, CAMT.053 or QIF, each checked against the partner's own statement of the same period
-//!   (line count, and opening plus lines is the closing) or refused `bank.statement_mismatch`. The partner's history
-//!   window bounds the period; a period reaching back past its strong customer authentication age needs a fresh
-//!   confirmation, `confirm`.
-
 use std::collections::{BTreeMap, BTreeSet};
 
 use base64::Engine as _;
@@ -39,20 +22,17 @@ use crate::partner::{
 use crate::spaces::space::{in_tx, pg, with};
 use crate::transfers::Deps;
 
-/// `ACCOUNTING_VENDOR_CODE`.
 pub const ACCOUNTING_VENDOR_CODE: &str = "vendor.accounting";
 const DAY_MS: i64 = 24 * 60 * 60 * 1000;
 const MAX_SPAN_MS: i64 = 366 * DAY_MS;
 const MAX_BULK: usize = 200;
 
-/// A period: `[from, to)`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Range {
     pub from: Instant,
     pub to: Instant,
 }
 
-/// `BookLineView`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct LineView {
     pub line: BookLine,
@@ -62,7 +42,6 @@ pub struct LineView {
 }
 
 impl LineView {
-    /// `lineView`, in `businessBookLineSchema`'s order.
     pub fn json(&self) -> Json {
         let l = &self.line;
         Json::obj([
@@ -79,7 +58,6 @@ impl LineView {
     }
 }
 
-/// `{ items }` or `{ matches }`: a list of lines.
 pub fn lines_json(key: &'static str, lines: &[LineView]) -> Json {
     Json::obj([(key, Json::Array(lines.iter().map(LineView::json).collect()))])
 }
@@ -104,9 +82,6 @@ fn get_t(r: &Row, i: usize) -> Result<Instant, Refusal> {
     Ok(Instant(r.try_get::<_, i64>(i).map_err(|e| pg(&e))?))
 }
 
-// ---------------------------------------------------------------------------------------------------------------
-// Refusals
-
 fn invalid(message: &str) -> Refusal {
     refuse("bank.business_books_field_invalid", message)
 }
@@ -118,7 +93,6 @@ fn no_partner() -> Refusal {
     )
 }
 
-/// `need`: the caller's role holds `permission`, or `bank.business_role_forbidden`.
 fn need(seat: &Seat<'_>, permission: &str) -> Result<(), Refusal> {
     if seat.holds(permission) {
         return Ok(());
@@ -132,16 +106,11 @@ fn need(seat: &Seat<'_>, permission: &str) -> Result<(), Refusal> {
     ))
 }
 
-// ---------------------------------------------------------------------------------------------------------------
-// Text checks
-
-/// `/^[^\p{Cc}]{1,<max>}$/u`: 1 to `max` code points, none a control character.
 fn plain_text(s: &str, max: usize) -> bool {
     let n = s.chars().count();
     (1..=max).contains(&n) && !s.chars().any(char::is_control)
 }
 
-/// `GL_RE`: `/^[A-Za-z0-9][A-Za-z0-9 .\-/]{0,31}$/`.
 fn gl_shape(s: &str) -> bool {
     let b = s.as_bytes();
     let Some((first, rest)) = b.split_first() else {
@@ -154,7 +123,6 @@ fn gl_shape(s: &str) -> bool {
             .all(|c| c.is_ascii_alphanumeric() || b" .-/".contains(c))
 }
 
-/// `coding`: a category, a GL code or both; blank text is none.
 fn coding(
     category: Option<&str>,
     gl_code: Option<&str>,
@@ -172,7 +140,6 @@ fn coding(
     Ok((category.map(str::to_owned), gl_code.map(str::to_owned)))
 }
 
-/// `payeeText`.
 fn payee_text(raw: &str) -> Result<String, Refusal> {
     let text = js_trim(raw);
     if !plain_text(text, 80) {
@@ -181,7 +148,6 @@ fn payee_text(raw: &str) -> Result<String, Refusal> {
     Ok(text.to_owned())
 }
 
-/// `matches`: the payee contains the text, either case.
 fn matches(payee: &str, contains: &str) -> bool {
     payee.to_lowercase().contains(&contains.to_lowercase())
 }
@@ -190,9 +156,6 @@ fn partner_of<'a>(seat: &'a Seat<'_>) -> Result<&'a Held<'a>, Refusal> {
     seat.partner.as_ref().ok_or_else(no_partner)
 }
 
-/// `checkRange`: the period starts before it ends, spans at most 366 days and starts inside the partner's history
-/// window; with `sca`, whether it reaches back past the partner's strong customer authentication age. The TEST
-/// partner, the only one this crate holds, always declares its window.
 fn check_range(range: Range, now: Instant, sca: bool) -> Result<bool, Refusal> {
     let (from, to) = (range.from.0, range.to.0);
     if from >= to {
@@ -220,9 +183,6 @@ fn check_range(range: Range, now: Instant, sca: bool) -> Result<bool, Refusal> {
     Ok(sca && from < now.0 - SCA_AFTER_DAYS * DAY_MS)
 }
 
-// ---------------------------------------------------------------------------------------------------------------
-// Rows
-
 const RULE_COLS: &str = "id::text, account_id::text, payee_contains, category, gl_code, \
      floor(extract(epoch from created_at) * 1000)::int8";
 
@@ -247,7 +207,6 @@ impl RuleRow {
         })
     }
 
-    /// `ruleView`, in `businessCodingRuleSchema`'s order.
     fn json(&self) -> Json {
         Json::obj([
             ("id", Json::str(self.id.clone())),
@@ -280,7 +239,6 @@ fn code_of(r: &Row) -> Result<(String, CodeRow), Refusal> {
     ))
 }
 
-/// `connectionView`, in `businessAccountingConnectionSchema`'s order.
 fn connection_json(r: &Row) -> Result<Json, Refusal> {
     Ok(Json::obj([
         ("status", Json::str(get_s(r, 0)?)),
@@ -314,10 +272,6 @@ fn rules_of(d: &Deps<'_>, account_id: &str) -> Result<Vec<RuleRow>, Refusal> {
     })
 }
 
-// ---------------------------------------------------------------------------------------------------------------
-// The calls
-
-/// `overview`.
 pub fn overview(d: &Deps<'_>, account_id: &str, user_id: &str) -> Result<Json, Refusal> {
     let seat = seat(d, account_id, user_id)?;
     need(&seat, "view")?;
@@ -371,7 +325,6 @@ pub fn overview(d: &Deps<'_>, account_id: &str, user_id: &str) -> Result<Json, R
     ]))
 }
 
-/// `connectAccounting`: switched off in this build, so the record is kept and nothing is connected.
 pub fn connect_accounting(d: &Deps<'_>, account_id: &str, user_id: &str) -> Result<Json, Refusal> {
     let seat = seat(d, account_id, user_id)?;
     need(&seat, "manage_team")?;
@@ -395,8 +348,6 @@ pub fn connect_accounting(d: &Deps<'_>, account_id: &str, user_id: &str) -> Resu
     })
 }
 
-/// `lines`: the partner's lines in `[from, to)`, oldest first, each with its coding; a line no person has coded that a
-/// saved rule matches is coded by that rule now (the oldest rule wins), and stays coded.
 pub fn lines(
     d: &Deps<'_>,
     account_id: &str,
@@ -410,7 +361,6 @@ pub fn lines(
     coded_lines(d, account_id, &seat.account.asset_id, partner, range, true)
 }
 
-/// `testRule`: every line in the range whose payee contains the text. Changes nothing.
 pub fn test_rule(
     d: &Deps<'_>,
     account_id: &str,
@@ -431,7 +381,6 @@ pub fn test_rule(
     )
 }
 
-/// What `saveRule` asks.
 pub struct RuleAsk<'a> {
     pub rule_id: &'a str,
     pub payee_contains: &'a str,
@@ -439,7 +388,6 @@ pub struct RuleAsk<'a> {
     pub gl_code: Option<&'a str>,
 }
 
-/// `saveRule`: the same id on the same terms is the same rule; it codes matching lines on their next read.
 pub fn save_rule(
     d: &Deps<'_>,
     account_id: &str,
@@ -481,7 +429,6 @@ pub fn save_rule(
     Ok(row.json())
 }
 
-/// What `codeLines` asks.
 pub struct CodeAsk<'a> {
     pub range: Range,
     pub line_ids: &'a [String],
@@ -489,8 +436,6 @@ pub struct CodeAsk<'a> {
     pub gl_code: Option<&'a str>,
 }
 
-/// `codeLines`: a person codes one line or many at once; each must be a line of the partner's record for this
-/// business in the range. A person's code replaces any code a rule gave.
 pub fn code_lines(
     d: &Deps<'_>,
     account_id: &str,
@@ -548,8 +493,6 @@ pub fn code_lines(
     )
 }
 
-/// `exportStatement`: one period's statement in one format, checked against the partner's own statement of that
-/// period first. `confirm` runs before any line is read when the period needs a fresh strong customer authentication.
 pub fn export_statement(
     d: &Deps<'_>,
     account_id: &str,
@@ -635,11 +578,6 @@ pub fn export_statement(
     ]))
 }
 
-// ---------------------------------------------------------------------------------------------------------------
-// Internals
-
-/// `codedLines`: the partner's lines for the business's account, oldest first, with their codes; with `apply_rules`,
-/// a line nobody has coded that a rule matches is coded by the oldest such rule now.
 fn coded_lines(
     d: &Deps<'_>,
     account_id: &str,
@@ -721,8 +659,6 @@ fn coded_lines(
     Ok(out)
 }
 
-/// `payeesOf`: who each line was with, from what svc-bank itself sent the partner: a card's merchant, a payout's
-/// payees.
 fn payees_of(d: &Deps<'_>, moves: &[Move]) -> Result<BTreeMap<String, String>, Refusal> {
     let prefix = card_capture_key("");
     let capture_keys: Vec<String> = moves
@@ -827,7 +763,6 @@ mod tests {
         );
     }
 
-    /// Every code the part refuses with is one `errors.ts` declares.
     #[test]
     fn every_code_is_declared() {
         let src = include_str!("service.rs");

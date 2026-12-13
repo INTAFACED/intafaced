@@ -1,26 +1,3 @@
-//! The database's own guards on a real Postgres (`TEST_DATABASE_URL_LEDGER` or `TEST_DATABASE_URL`, an admin database whose
-//! name ends in `_test`), each test in its own throwaway database. Without a URL it skips; with `REQUIRE_POSTGRES=1`
-//! it fails.
-//!
-//! Each guard is made to refuse something with raw SQL, the posting path out of the picture: a database backstop is
-//! worth something only when it holds while the service is not the one writing. Where the TypeScript posted through
-//! `PostgresLedger`, the book here is posted through the Rust engine (`posting::post`).
-//!
-//! Ported case for case from `services/svc-ledger`:
-//!
-//! - `src/db/guards-executed.test.ts`: `guards_*`.
-//! - `src/db/journal-immutable.db.test.ts`: `journal_*`.
-//! - `src/db/idempotency-key-backstop.test.ts`: `idempotency_key_*`.
-//! - `src/db/outbox-amount-string.test.ts`: `outbox_amount_*`.
-//! - `src/ledger/asset-registry.test.ts`: `asset_fk_*` and `asset_0006_*`.
-//! - `src/ledger/owner-identity.test.ts`: `owner_space_*` and `owner_0005_*`.
-//! - `src/ledger/purposed-locks.test.ts`: `lock_purpose_*`.
-//! - `src/ledger/operator-owner-balances.test.ts`, its `operator_access_log (0024)` cases: `access_log_*`. Its
-//!   in-memory cases (the row first, refused when it cannot be written) are `tests/desk_pg.rs`'s.
-//! - `src/ledger/chain-page-entries.test.ts`: `chain_page_*`, counting the statements `reconcile::verify_chain` sends.
-//!
-//! Each TypeScript file's "H8a … not skip-green" source case is `this_suite_never_skips_a_case`: no case here is
-//! ignored, and `support::admin_url` fails the run under `REQUIRE_POSTGRES=1` (CI's Rust job sets it).
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -55,21 +32,16 @@ const CHECK_VIOLATION: &str = "23514";
 const FK_VIOLATION: &str = "23503";
 const UNIQUE_VIOLATION: &str = "23505";
 
-// ── the kit ──────────────────────────────────────────────────────────────────────────────────────────────────────────
-
-/// A database with these migration files applied, as `createTestDb({ migrations })` builds one.
 fn with_files(files: &[(&'static str, &'static str)]) -> Option<TestDb> {
     let db = TestDb::new()?;
     db.migrate(files, false).unwrap();
     Some(db)
 }
 
-/// Every migration: the schema as it runs today.
 fn book() -> Option<TestDb> {
     TestDb::new_migrated()
 }
 
-/// Every migration but the one whose files start with `prefix` (the TypeScript's `PRIOR`).
 fn without(prefix: &str) -> Option<TestDb> {
     let files: Vec<(&'static str, &'static str)> = FILES
         .iter()
@@ -79,7 +51,6 @@ fn without(prefix: &str) -> Option<TestDb> {
     with_files(&files)
 }
 
-/// One migration file's text.
 fn file(name: &str) -> &'static str {
     FILES
         .iter()
@@ -88,7 +59,6 @@ fn file(name: &str) -> &'static str {
         .unwrap_or_else(|| panic!("no migration {name}"))
 }
 
-/// A connection whose unqualified names are the ledger's, as the TypeScript test connection's are.
 fn sql(db: &TestDb) -> Client {
     let mut c = db.client();
     c.batch_execute("SET search_path TO ledger, public")
@@ -96,12 +66,10 @@ fn sql(db: &TestDb) -> Client {
     c
 }
 
-/// A text literal.
 fn lit(s: &str) -> String {
     format!("'{}'", s.replace('\'', "''"))
 }
 
-/// The SQLSTATE and message of a refused statement.
 fn refused<T: std::fmt::Debug>(r: Result<T, postgres::Error>) -> (String, String) {
     let e = r.expect_err("the statement was refused");
     let code = e.code().map(|c| c.code().to_owned()).unwrap_or_default();
@@ -130,7 +98,6 @@ fn disable_balance_trigger(c: &mut Client) {
     .unwrap();
 }
 
-/// A raw transaction row; its id.
 fn insert_tx(c: &mut impl postgres::GenericClient, key: &str) -> String {
     c.query_one(
         &format!(
@@ -144,7 +111,6 @@ fn insert_tx(c: &mut impl postgres::GenericClient, key: &str) -> String {
     .get(0)
 }
 
-/// A raw account for a fresh owner in this asset; its id.
 fn account(c: &mut impl postgres::GenericClient, asset: &str) -> String {
     c.query_one(
         &format!(
@@ -174,7 +140,6 @@ fn entry_sql(
     )
 }
 
-/// The engine the binary runs: custody on, refuse mode, its own bus.
 fn engine() -> Posting {
     Posting::new(
         Arc::new(MemoryBus::default()),
@@ -190,7 +155,6 @@ fn engine() -> Posting {
     )
 }
 
-/// `recipes.deposit({ userId, assetId: 'USDT', amount, rail: 'test', railRef })`, posted through the Rust engine; its id.
 fn deposit(store: &Store, p: &Posting, user: &str, amount: &str, rail_ref: &str) -> String {
     let body = json::parse(&format!(
         r#"{{"idempotencyKey":"deposit:test:{rail_ref}","module":"ledger","reason":"deposit.credited","entries":[{{"account":{{"ownerType":"treasury","ownerId":"rail:test","assetId":"USDT","kind":"available"}},"direction":"credit","amount":"{amount}"}},{{"account":{{"ownerType":"user","ownerId":"{user}","assetId":"USDT","kind":"available"}},"direction":"debit","amount":"{amount}"}}],"meta":{{"rail":"test","railRef":"{rail_ref}"}}}}"#
@@ -223,10 +187,6 @@ fn this_suite_never_skips_a_case() {
     assert!(own.matches("#[test]").count() > 40);
 }
 
-// ── guards-executed.test.ts ──────────────────────────────────────────────────────────────────────────────────────────
-
-/// A real transaction and a real account, so the only thing wrong with an entry is its asset; a fresh owner each time
-/// (`realTxAndAccount`).
 fn real_tx_and_account(c: &mut Client, asset: &str) -> (String, String) {
     disable_balance_trigger(c);
     static PROBE: AtomicUsize = AtomicUsize::new(0);
@@ -353,11 +313,8 @@ fn guards_accept_a_purpose_of_exactly_128() {
         .unwrap();
 }
 
-// ── journal-immutable.db.test.ts ─────────────────────────────────────────────────────────────────────────────────────
-
 const JOURNAL_USER: &str = "9a3b6f0e-1d2c-4e5f-8a7b-0c1d2e3f4a5b";
 
-/// `refusals on a populated book`: one deposit of 100, its transaction id.
 fn populated() -> Option<(TestDb, Store, Posting, String)> {
     let db = book()?;
     let store = db.store();
@@ -432,8 +389,6 @@ fn journal_refuses_delete_of_a_ledger_entries_row() {
     );
 }
 
-/// Every statement of the three refusal cases above and below, as `left the book untouched by all of the above` runs
-/// them first.
 fn every_refused_write(tx: &str) -> Vec<String> {
     let id = lit(tx);
     vec![
@@ -535,7 +490,6 @@ fn journal_break_glass_disabling_the_trigger_by_name_lets_a_change_through_and_e
     );
 }
 
-/// Two fresh accounts, for raw journal inserts.
 fn account_pair(c: &mut Client, a: &str, b: &str) -> (String, String) {
     (account(c, a), account(c, b))
 }
@@ -605,7 +559,6 @@ fn journal_accepts_a_balanced_transaction_entries_inserted_one_at_a_time() {
     let id = insert_tx(&mut t, "bal-one-at-a-time");
     t.batch_execute(&entry_sql(&id, &b, "USDT", "credit", "7", "7"))
         .unwrap();
-    // Unbalanced right now; only the final state at COMMIT is judged.
     t.batch_execute(&entry_sql(&id, &a, "USDT", "debit", "7", "7"))
         .unwrap();
     t.commit().unwrap();
@@ -620,7 +573,6 @@ fn journal_accepts_a_balanced_transaction_entries_inserted_one_at_a_time() {
 
 #[test]
 fn journal_a_transaction_with_no_entries_is_not_judged() {
-    // The documented gap: only entries fire the check.
     let Some(db) = book() else { return };
     let mut c = sql(&db);
     assert!(!insert_tx(&mut c, "no-entries-tx-1").is_empty());
@@ -649,7 +601,6 @@ fn journal_down_restores_the_prior_behaviour_and_up_refuses_again() {
         ),
         0
     );
-    // 0016's narrower guard is untouched by this migration's reversal.
     assert_eq!(
         count(
             &mut c,
@@ -661,7 +612,6 @@ fn journal_down_restores_the_prior_behaviour_and_up_refuses_again() {
     c.batch_execute("UPDATE ledger_entries SET balance_after = balance_after")
         .unwrap();
     let (a, _) = account_pair(&mut c, "USDT", "USDT");
-    // Commits with a one-sided entry: the balance trigger is gone.
     let mut t = c.transaction().unwrap();
     let id = insert_tx(&mut t, "down-unbalanced");
     t.batch_execute(&entry_sql(&id, &a, "USDT", "debit", "1", "1"))
@@ -670,9 +620,7 @@ fn journal_down_restores_the_prior_behaviour_and_up_refuses_again() {
     c.batch_execute("DELETE FROM ledger_entries").unwrap();
     c.batch_execute("TRUNCATE ledger_entries").unwrap();
 
-    // Re-applying UP puts the guards back (DROP IF EXISTS / OR REPLACE).
     c.batch_execute(file("0023_entries_immutable.sql")).unwrap();
-    // The table is empty after the DELETE above, so the row trigger is given a row to refuse.
     deposit(&store, &p, JOURNAL_USER, "3", "down-2");
     refused_with(
         c.batch_execute("UPDATE ledger_entries SET amount = amount"),
@@ -680,8 +628,6 @@ fn journal_down_restores_the_prior_behaviour_and_up_refuses_again() {
     );
     refused_with(c.batch_execute("TRUNCATE ledger_entries"), CHECK_VIOLATION);
 }
-
-// ── idempotency-key-backstop.test.ts ─────────────────────────────────────────────────────────────────────────────────
 
 fn raw_key(c: &mut Client, key: &str) -> Result<(), postgres::Error> {
     c.batch_execute(&format!(
@@ -721,8 +667,6 @@ fn idempotency_key_the_empty_key_cannot_be_squatted() {
         0
     );
 }
-
-// ── outbox-amount-string.test.ts ─────────────────────────────────────────────────────────────────────────────────────
 
 fn outbox(
     c: &mut Client,
@@ -821,8 +765,6 @@ fn outbox_amount_checks_each_direct_entry_without_lax_jsonpath_unwrapping() {
     }
 }
 
-// ── asset-registry.test.ts ───────────────────────────────────────────────────────────────────────────────────────────
-
 const ASSET_USER: &str = "0007e7f3-2e25-4dc9-88b4-146db6d491f0";
 
 fn open_account(asset: &str) -> String {
@@ -906,11 +848,9 @@ fn asset_fk_refuses_deleting_an_asset_that_still_holds_balances() {
 fn asset_0006_refuses_on_a_populated_table_naming_the_asset() {
     let Some(db) = without("0006_") else { return };
     let mut c = sql(&db);
-    // Exactly the state the pre-0006 schema permitted: a phantom book.
     c.batch_execute(&open_account("USTD")).unwrap();
     let (_, m) = refused(c.batch_execute(file("0006_asset_must_exist.sql")));
     assert!(m.contains("USTD"), "{m}");
-    // And it left the row alone: a migration does not move value.
     assert_eq!(
         count(
             &mut c,
@@ -929,17 +869,13 @@ fn asset_0006_applies_cleanly_once_the_phantom_book_is_gone_and_reverses() {
         .unwrap();
     c.batch_execute(file("0006_asset_must_exist.sql")).unwrap();
     refused_with(c.batch_execute(&open_account("USTD")), FK_VIOLATION);
-    // Down restores the old behaviour exactly: the door, re-opened.
     c.batch_execute(file("0006_asset_must_exist.down.sql"))
         .unwrap();
     c.batch_execute(&open_account("USTD")).unwrap();
 }
 
-// ── owner-identity.test.ts ───────────────────────────────────────────────────────────────────────────────────────────
-
 const OWNER_USER: &str = "0007e7f3-2e25-4dc9-88b4-146db6d491f0";
 const OWNER_USER_2: &str = "4286702e-ae18-4d68-8764-62d4b53cc145";
-/// The vendored `Member.id`, a `Long`, once it has crossed a wire as a string.
 const MEMBER_ID: &str = "1042";
 
 fn owner_insert(owner_type: &str, owner_id: &str) -> String {
@@ -978,7 +914,6 @@ fn owner_space_refuses_a_uuid_in_a_platform_account() {
         c.batch_execute(&owner_insert("treasury", OWNER_USER)),
         CHECK_VIOLATION,
     );
-    // A UUID starting with a hex letter satisfies the slug grammar unaided.
     refused_with(
         c.batch_execute(&owner_insert(
             "house",
@@ -1003,7 +938,6 @@ fn owner_space_refuses_an_update_that_moves_an_account_into_the_wrong_space() {
     );
 }
 
-/// The drift guard's cases, each with what `isValidOwnerId` (`@intafaced/ledger-client`) answered for it on 2026-11-21.
 fn owner_cases() -> Vec<(&'static str, String, bool)> {
     let u = OWNER_USER;
     let u2 = OWNER_USER_2;
@@ -1062,7 +996,6 @@ fn owner_space_the_check_agrees_with_the_ledgers_rule_on_every_case_in_both_dire
     assert_eq!(disagreements, Vec::<String>::new());
 }
 
-/// The schema without 0005, filled as the live book looked, plus `seed` (`populated`).
 fn owner_populated(seed: &str) -> Option<(TestDb, Client)> {
     let db = without("0005_")?;
     let mut c = sql(&db);
@@ -1110,7 +1043,6 @@ fn owner_0005_refuses_while_a_wrong_space_account_holds_value_and_names_it() {
     };
     let (_, m) = refused(apply_0005(&mut c));
     assert!(m.contains("1042"), "{m}");
-    // Nothing half-applied: the file runs as one implicit transaction.
     assert_eq!(
         count(
             &mut c,
@@ -1150,7 +1082,6 @@ fn owner_0005_canonicalises_an_uppercase_uuid_and_keeps_its_balance_exactly() {
         .unwrap();
     assert_eq!(rows.len(), 1);
     assert_eq!(rows[0].get::<_, String>(0), OWNER_USER_2);
-    // 18dp preserved through the backfill.
     assert_eq!(rows[0].get::<_, String>(1), "1.234567890123456789");
 }
 
@@ -1182,7 +1113,6 @@ fn owner_0005_reclaims_a_wrong_space_account_that_never_held_anything() {
         ),
         0
     );
-    // The five legitimate rows are untouched.
     assert_eq!(count(&mut c, "SELECT count(*) FROM accounts"), 5);
 }
 
@@ -1217,7 +1147,6 @@ fn owner_0005_is_reversible_and_re_applies() {
     );
     c.batch_execute(file("0005_owner_identifier_space.down.sql"))
         .unwrap();
-    // Reversed means the door is open again.
     c.batch_execute(&owner_insert("user", MEMBER_ID)).unwrap();
     c.batch_execute(&format!(
         "DELETE FROM accounts WHERE owner_id = {}",
@@ -1231,8 +1160,6 @@ fn owner_0005_is_reversible_and_re_applies() {
     );
 }
 
-// ── purposed-locks.test.ts ───────────────────────────────────────────────────────────────────────────────────────────
-
 const LOCK_USER: &str = "0007e7f3-2e25-4dc9-88b4-146db6d491f0";
 
 fn kind_with_purpose(kind: &str, purpose: &str) -> String {
@@ -1244,8 +1171,6 @@ fn kind_with_purpose(kind: &str, purpose: &str) -> String {
     )
 }
 
-/// Every kind the database's `account_kind` enum declares but `available`: driven off the kind list, not a copy of it,
-/// so a new lock kind is covered the moment it joins the enum.
 fn lock_kinds(c: &mut Client) -> Vec<String> {
     c.query(
         "SELECT k::text FROM unnest(enum_range(NULL::ledger.account_kind)) AS k",
@@ -1308,7 +1233,6 @@ fn lock_purpose_allows_purposed_collateral() {
 
 #[test]
 fn lock_purpose_refuses_whitespace_only_and_padded_purposes() {
-    // 0011's btrim belt (whitespace only, a trailing space), 0012's JS-trim belt (tab), a tab-only purpose.
     let Some(db) = book() else { return };
     let mut c = sql(&db);
     for purpose in ["   ", "order:x ", "order:x\t", "\t\t\t"] {
@@ -1349,8 +1273,6 @@ fn lock_purpose_refuses_a_purpose_on_available() {
         CHECK_VIOLATION,
     );
 }
-
-// ── operator-owner-balances.test.ts, operator_access_log (0024) ─────────────────────────────────────────────────────
 
 const OPERATOR: &str = "ffffffff-ffff-4fff-8fff-ffffffffffff";
 const ACCESS_USER: &str = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
@@ -1498,10 +1420,6 @@ fn access_log_refuses_an_empty_actor_and_an_unknown_action() {
     assert_eq!(count(&mut c, "SELECT count(*) FROM operator_access_log"), 0);
 }
 
-// ── chain-page-entries.test.ts ───────────────────────────────────────────────────────────────────────────────────────
-
-/// A connection through a relay that reads the wire and counts the statements sent whose text names `ledger_entries`
-/// (a simple query or a parse), as the TypeScript's `watchEntryReads` proxy counts calls on its `sql`.
 fn watched(db: &TestDb) -> (Client, Arc<AtomicUsize>) {
     let reads = Arc::new(AtomicUsize::new(0));
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
@@ -1525,7 +1443,6 @@ fn watched(db: &TestDb) -> (Client, Arc<AtomicUsize>) {
             let mut buf = vec![0; n];
             from.read_exact(&mut buf).ok().map(|()| buf)
         };
-        // Untyped start-up messages (an SSL or GSS request first, then the start-up packet).
         loop {
             let Some(len) = read_exact(4, &mut client) else {
                 return;
@@ -1582,7 +1499,6 @@ fn chain_page_a_page_of_more_than_one_transaction_is_one_ledger_entries_query() 
 
 #[test]
 fn chain_page_the_relay_counts_every_entries_statement() {
-    // The counter itself, so a count of one above is not a counter that sees nothing.
     let Some(db) = book() else { return };
     let (mut c, entry_reads) = watched(&db);
     c.query("SELECT count(*) FROM ledger.ledger_entries", &[])

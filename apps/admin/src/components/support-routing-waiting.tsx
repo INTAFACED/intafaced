@@ -7,14 +7,6 @@ import { fetchRoutingWaiting } from '@/lib/support/browser';
 import type { SupportRoutingWaitingView } from '@/lib/support/types';
 import { Failed } from './support-action-parts';
 
-/**
- * WAITING FOR AN AGENT — requests in a routed group that svc-support could not give to anyone.
- *
- * Each one carries svc-support's own code, `support.no_agent_available`: nobody in the group was online with a capacity set,
- * room under it and the skill the request needs. The list is exactly svc-support's answer for the signed-in person; a refusal
- * is shown as that part's refusal, never as "none waiting".
- */
-
 interface RoutingWaitingViewProps {
   readonly view: SupportRoutingWaitingView | null;
   readonly loading: boolean;

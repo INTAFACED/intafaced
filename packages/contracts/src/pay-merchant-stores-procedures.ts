@@ -2,9 +2,6 @@ import { defineProcedure } from './procedure.js';
 import { storeIdInputSchema, storeSchema, storeListInputSchema, storeListSchema, storeCreateInputSchema } from './merchant-stores.js';
 import { z } from 'zod';
 
-// Written by tooling/codemod/call-records from the router; edit freely, the codemod only appends.
-/** svc-pay `merchantStores.*`, one record per call: svc-pay mounts each (`mountRecord`) and every app caller calls it by its record. */
-
 const base = { service: 'svc-pay', module: 'pay', transport: 'trpc' } as const;
 
 export const PAY_MERCHANT_STORES_ARCHIVE = defineProcedure({

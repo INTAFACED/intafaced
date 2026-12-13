@@ -1,16 +1,3 @@
-/**
- * One-click trading on the DOM (J-charts-desk-14 #6 and #7, C-trade-dom-02):
- * - Instant placement: off by default. Turning it on shows the settings summary first, and it turns on only once the
- *   person accepts it; the account then holds the agreement and its time (`trade.instant`). Off, every ladder click, chart
- *   Buy or Sell, one-click close and one-click cancel opens its review. On, each sends at once; the order check, the fresh
- *   preview and every refusal still apply. Turning it off is one click.
- * - Size presets: the person's own quick sizes (Account, Trading). A preset fills the click size and sends nothing.
- * - One-click close: a limit sell of all the base asset free on this market at the best bid, reviewed or instant.
- * - A market order (the chart's Market kind) always opens the review, instant placement or not: its price can move
- *   (SP-desk-account-01, "Always on for market orders").
- * - One-click cancel: on a ladder row holding my orders, cancels them, after a review unless instant placement is on.
- *   One cancel request per order per press; a doubtful answer is never retried.
- */
 import { useRef, useState } from 'react';
 import type { Order } from '../../trade-api';
 import type { ActionResult } from '../../venue/VenueKit';
@@ -135,7 +122,6 @@ function InstantSwitch({ instant, zone }: { instant: InstantControl; zone: Zone 
   );
 }
 
-/** The one-click strip above the ladder: instant placement, size presets and one-click close. */
 export function OneClickBar({
   market,
   instant,
@@ -150,13 +136,10 @@ export function OneClickBar({
   market: FlowMarket;
   instant: InstantControl;
   zone: Zone;
-  /** The person's quick sizes, in the base asset. */
   presets: readonly string[];
   clickAmount: string;
   onAmount: (amount: string) => void;
-  /** The base asset free to sell on this market, or null while unknown or signed out. */
   free: string | null;
-  /** The book's best bid: the price one-click close sells at. */
   bestBid: string | null;
   onCloseAll: (amount: string, price: string) => void;
 }) {
@@ -213,16 +196,13 @@ export function OneClickBar({
 }
 
 type CancelState = 'idle' | 'busy' | 'done' | 'uncertain' | 'refused';
-/** What one cancel request came to: done, refused, or an answer we couldn't read (never retried). */
 export type CancelOutcome = 'done' | 'uncertain' | 'refused';
 
-/** What one signed venue cancel came to, as one-click cancel reports it: a doubtful answer is never retried. */
 export function cancelOutcome(answer: ActionResult): CancelOutcome {
   if (answer.kind === 'outcome') return answer.outcome.accepted ? 'done' : 'refused';
   return answer.kind === 'unknown' ? 'uncertain' : 'refused';
 }
 
-/** One of my working orders on a ladder row, as the cancel review names it. */
 export interface CancelRow {
   id: string;
   side: 'buy' | 'sell';
@@ -230,11 +210,6 @@ export interface CancelRow {
   price: string | null;
 }
 
-/**
- * One-click cancel on a ladder row: my orders in that row's bucket. Off: a review naming each order, then one cancel per
- * order. On: the same cancels at once. A press while one is running does nothing. `cancelOne` sends one cancel for one
- * order (today's engine, or the venue's signed cancel) and is never retried here.
- */
 export function RowCancelView<O extends CancelRow>({
   market,
   orders,
@@ -265,11 +240,9 @@ export function RowCancelView<O extends CancelRow>({
     if (busy.current) return;
     busy.current = true;
     setState('busy');
-    // The review closes on confirm: a venue cancel is signed in the wallet, whose own sheet must be the only one showing.
     setAsking(false);
     let outcome: CancelState = 'done';
     for (const order of orders) {
-      // One cancel per order per press. Nothing retries it: on a doubtful answer the person checks Open orders.
       const result = await cancelOne(order);
       if (result !== 'done') outcome = result === 'uncertain' ? 'uncertain' : outcome === 'uncertain' ? outcome : 'refused';
     }
@@ -336,7 +309,6 @@ export function RowCancelView<O extends CancelRow>({
   );
 }
 
-/** One-click cancel on today's desk: one DELETE per order on our engine. */
 export function RowCancel({
   market,
   orders,

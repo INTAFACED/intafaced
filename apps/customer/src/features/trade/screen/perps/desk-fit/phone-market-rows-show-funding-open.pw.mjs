@@ -4,8 +4,6 @@ import { LOADING, prepareDemoPage } from '../../../../../../tests/demo-world/pag
 
 useDemoNode();
 
-// On a 390x844 phone (issue 12596): sorting Markets by Funding reorders the list, and each phone row still draws its
-// Funding and Open interest figures inside the window with their column labels, never hidden behind the phone cutoff.
 test('desk at 390x844: phone market rows show Funding and Open interest figures whole after sorting by Funding', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await prepareDemoPage(page, {
@@ -25,7 +23,6 @@ test('desk at 390x844: phone market rows show Funding and Open interest figures 
   await sorts.getByRole('button', { name: 'Funding', exact: true }).click();
   await expect(sorts.getByRole('button', { name: 'Funding', exact: true })).toHaveAttribute('aria-pressed', 'true');
 
-  // Highest funding first: BTC-PERP (+0.00125%) ahead of ETH-PERP (-0.00125%).
   const symbols = await markets.locator('tbody tr[data-symbol]').evaluateAll((rows) => rows.map((r) => r.getAttribute('data-symbol')));
   expect(symbols.indexOf('BTC-PERP')).toBeGreaterThanOrEqual(0);
   expect(symbols.indexOf('ETH-PERP')).toBeGreaterThan(symbols.indexOf('BTC-PERP'));
@@ -59,7 +56,6 @@ test('desk at 390x844: phone market rows show Funding and Open interest figures 
       expect(seen.clipped, `${symbol} ${label} is not clipped: ${JSON.stringify(seen)}`).toBe(false);
       expect(seen.before, `${symbol} ${label} carries its label`).toBe(`"${label}"`);
     }
-    // Visible cells in the row do not overlap one another.
     const overlaps = await row.evaluate((tr) => {
       const cells = [...tr.querySelectorAll('td')]
         .filter((td) => getComputedStyle(td).display !== 'none')

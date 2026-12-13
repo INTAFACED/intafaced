@@ -8,10 +8,6 @@ const here = dirname(fileURLToPath(import.meta.url));
 const port = Number(process.env.ROOMS_HARNESS_PORT ?? 4351);
 const shots = process.env.ROOMS_SHOTS ?? join(homedir(), '.codex/context/work/design/trade-rooms/TROPT/harness/');
 
-// Runs the Options, Execution and Quote desk rooms in a bare harness page with a mocked API (TEST data only).
-//   pnpm exec playwright test --config src/features/trade/screen/rooms/harness/rooms.playwright.config.mjs
-// Screenshots go to ROOMS_SHOTS (outside the repo; reference images are never committed).
-// Playwright's bundled headless Chromium is used, never the daily browser. Override with ROOMS_CHROMIUM.
 const chromium = process.env.ROOMS_CHROMIUM ?? findChromiumExecutable();
 
 export default defineConfig({

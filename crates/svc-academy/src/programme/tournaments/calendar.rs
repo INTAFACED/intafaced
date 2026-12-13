@@ -1,6 +1,3 @@
-//! The seasonal ladder calendar, without money (`tournaments/season-calendar.ts`): pure window checks for scheduled
-//! and live seasons. A calendar never implies a payout.
-
 use service_kit::json::Json;
 use service_kit::schema::js_trim;
 use service_kit::time::Instant;
@@ -8,7 +5,6 @@ use service_kit::time::Instant;
 use super::ladder::{SeasonRecord, SeasonStatus, TournamentError};
 use super::prize::{PrizeDecision, assert_no_prize_attachment, refuse_fund_prize_pool};
 
-/// `SeasonWindow`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SeasonWindow {
     pub season_id: String,
@@ -16,14 +12,11 @@ pub struct SeasonWindow {
     pub starts_at: i64,
     pub ends_at: Option<i64>,
     pub open_at: i64,
-    /// `open_at` is inside `[starts_at, ends_at)` (no end is open-ended).
     pub in_window: bool,
-    /// Scores write only when live and in the window.
     pub score_window_open: bool,
 }
 
 impl SeasonWindow {
-    /// `seasonCalendarOut`, in its key order.
     pub fn to_json(&self) -> Json {
         Json::obj([
             ("seasonId", Json::str(self.season_id.as_str())),
@@ -41,7 +34,6 @@ impl SeasonWindow {
     }
 }
 
-/// `seasonWindowAt`: a blank id refuses (never invent a season).
 pub fn season_window_at(season: &SeasonRecord, at: i64) -> Result<SeasonWindow, TournamentError> {
     if js_trim(&season.id).is_empty() {
         return Err(TournamentError::new(
@@ -64,7 +56,6 @@ pub fn season_window_at(season: &SeasonRecord, at: i64) -> Result<SeasonWindow, 
     })
 }
 
-/// `listScoreWindowOpenSeasons`.
 pub fn list_score_window_open_seasons(
     seasons: &[SeasonRecord],
     at: i64,
@@ -78,7 +69,6 @@ pub fn list_score_window_open_seasons(
     Ok(out)
 }
 
-/// `listSeasonsInCalendarWindow`.
 pub fn list_seasons_in_calendar_window(
     seasons: &[SeasonRecord],
     at: i64,
@@ -92,7 +82,6 @@ pub fn list_seasons_in_calendar_window(
     Ok(out)
 }
 
-/// `refusePrizeOnSeasonClose`: a calendar end never opens a prize fund.
 pub fn refuse_prize_on_season_close(
     season: &SeasonRecord,
 ) -> Result<PrizeDecision, TournamentError> {
@@ -100,7 +89,6 @@ pub fn refuse_prize_on_season_close(
     Ok(refuse_fund_prize_pool())
 }
 
-/// `scoreWindowOpenCount`.
 pub fn score_window_open_count(
     seasons: &[SeasonRecord],
     at: i64,
@@ -108,12 +96,10 @@ pub fn score_window_open_count(
     Ok(list_score_window_open_seasons(seasons, at)?.len())
 }
 
-/// `isSeasonCalendarEnded`.
 pub fn is_season_calendar_ended(season: &SeasonRecord, at: i64) -> bool {
     season.ends_at.is_some_and(|end| at >= end)
 }
 
-/// `assertScoreWindowOpen`: the write path's gate, live and inside `[starts_at, ends_at)`.
 pub fn assert_score_window_open(season: &SeasonRecord, at: i64) -> Result<(), TournamentError> {
     let w = season_window_at(season, at)?;
     if !w.score_window_open {
@@ -135,9 +121,7 @@ pub fn assert_score_window_open(season: &SeasonRecord, at: i64) -> Result<(), To
 }
 
 #[cfg(test)]
-#[allow(clippy::unwrap_used, clippy::indexing_slicing, reason = "tests")]
 mod tests {
-    //! `tournaments/season-calendar.test.ts` and `tournaments/season-calendar-route.test.ts`.
     use super::super::prize::{PRIZE_REFUSE_CODE, PrizeIntentKind};
     use super::*;
     use service_kit::time::js_date;
@@ -233,7 +217,6 @@ mod tests {
         assert!(e.message.to_lowercase().contains("frozen"));
     }
 
-    /// `season-calendar-route.test.ts`: the router's shape.
     #[test]
     fn route_shape_score_window_open_only_when_live_and_in_window() {
         let mk = |status| SeasonRecord {

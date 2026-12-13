@@ -1,7 +1,5 @@
 import { defineCopy } from '../../../../shared/i18n';
 
-// English source only (UI-SPEC §4.4). Money words: say what is true and name the real reason a control is off.
-// Refusal titles and bodies from the service arrive already worded (futures/refusals.ts); only the ticket's own lines live here.
 export const ticketCopy = defineCopy('trade.futures.ticket', {
   Ticket: 'Order ticket',
   Direction: 'Direction',
@@ -148,7 +146,6 @@ export const ticketCopy = defineCopy('trade.futures.ticket', {
   'Mark source': 'Source: {source}',
   'Reviewed at': 'Reviewed',
 
-  // Cost rows
   'Order value': 'Order value',
   'Initial margin': 'Initial margin',
   'Estimated fee': 'Estimated fee',
@@ -181,7 +178,6 @@ export const ticketCopy = defineCopy('trade.futures.ticket', {
   'Open interest unset hint': 'The open interest limit for this contract is not published, so nothing can be opened on it.',
   'Unknown figure': 'This figure is not available right now.',
 
-  // Open
   'Open long': 'Open long',
   'Open short': 'Open short',
   Cancel: 'Cancel',
@@ -198,7 +194,6 @@ export const ticketCopy = defineCopy('trade.futures.ticket', {
   'Size row': 'Size',
   'Leverage row': 'Leverage',
 
-  // Why Open or Review is off (one line each)
   'Off plane': 'Futures trading is switched off by the platform.',
   'Off signed out': 'Sign in to open a position.',
   'Off locked': 'An earlier request is still unconfirmed on this device. Check its status first.',
@@ -213,7 +208,6 @@ export const ticketCopy = defineCopy('trade.futures.ticket', {
   'Off balance unknown': 'Your free balance is unknown, so the cost cannot be checked.',
   'Off insufficient': 'Your free balance is lower than the margin plus fee.',
 
-  // States
   'Plane off title': 'Futures trading is switched off',
   'Plane off reason':
     'The platform has the futures switch turned off. Open positions stay as they are. Nothing can be opened or changed until it is turned back on.',
@@ -224,7 +218,6 @@ export const ticketCopy = defineCopy('trade.futures.ticket', {
   'Preview error': 'the review',
   'Try again': 'Try again',
 
-  // Outcome
   'Opened title': 'Order filled',
   'Resting title': 'Order resting on the book',
   'Partly title': 'Order partly filled',

@@ -6,12 +6,6 @@ import { founderRecordRead } from '@/lib/desk/founder-call';
 import { parseReasonCodeLines, reasonCodeRefusalWords } from '@/lib/protocol-listing/model';
 import { OPS_PROTOCOL_LISTING_REASON_CODES_SET } from '@intafaced/contracts/ops-protocol-listing-procedures';
 
-/**
- * Replace the list of reasons a hide or delist may name (svc-ops `protocolListing.reasonCodes.set`). One admin acts; svc-ops needs
- * the operator write permission and logs who made the change. A reply that never arrived is reported as unknown, never as failed,
- * and is never sent again on its own.
- */
-
 export const dynamic = 'force-dynamic';
 
 const NO_STORE = { 'cache-control': 'no-store' } as const;

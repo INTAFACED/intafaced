@@ -3,10 +3,6 @@ import { expect, test } from '@playwright/test';
 
 useDemoNode();
 
-// Issue 12921: the chart's order strip as the redesign's workspace picture (S01) measures it. It is drawn over the plot,
-// so the plot starts at the head's rule: Long and Short 66 by 24, 4 apart, 8 under the rule and 9.5 in, 13px bold; the
-// position mark 24 square, 8 after Short; the candle's readout at 13px, 16.5 after the mark; the Volume word and its
-// 24px key under the strip. Only the strip's keys take a press: the plot under its readout still takes the pointer.
 test('desk at 1710x985: the chart order strip is drawn over the plot as the redesign workspace picture measures it', async ({ page }) => {
   await openDesk(page, 1710, 985);
   const chart = page.getByTestId('perps-chart');
@@ -67,18 +63,14 @@ test('desk at 1710x985: the chart order strip is drawn over the plot as the rede
   expect(m.mark.height, at).toBeCloseTo(24, 0);
   expect(Math.abs(m.readout.left - (m.mark.left + m.mark.width) - 16.5), at).toBeLessThanOrEqual(1);
   expect(m.readout.size, at).toBeCloseTo(13, 1);
-  // The plot starts at the head's rule, and the strip lies on it.
   expect(Math.abs(m.plotFromRule), at).toBeLessThanOrEqual(1);
   expect(m.stripOverPlot, at).toBe(true);
   expect(m.readoutLetsPointerThrough, at).toBe(true);
-  // The Volume word and its key stand clear under the strip.
   expect(m.wordUnderStrip, at).toBeGreaterThanOrEqual(8);
   expect(m.fold[0], at).toBeCloseTo(24, 0);
   expect(m.fold[1], at).toBeCloseTo(24, 0);
 });
 
-// A phone: the strip stands in its own rows above the plot, so its wrapped readout covers neither the plot, nor the Volume
-// word and its key, nor the price axis.
 test('desk at 390x844: the chart order strip stands above the plot, its readout clear of the Volume word', async ({ page }) => {
   await openDesk(page, 390, 844);
   const chart = page.getByTestId('perps-chart');

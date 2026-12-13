@@ -5,14 +5,6 @@ import { parseWholeNumberText, reasonReady } from '@/lib/trade-ops/charts-owner-
 import { PLAN_ID, type AlertPlan } from '@/lib/trade-ops/alert-owner-values-model';
 import { readAlertOwnerValues, writeAlertOwnerValue } from '@/lib/trade-ops/alert-owner-values-calls';
 
-/**
- * Alert owner values (J-charts-desk-18 #5 #6), through svc-notify `notify.opsAlertOwnerValues.*`.
- *
- *   POST { action: 'read' }                                              every value, its source, and the history
- *   POST { action: 'set', key, plan, value, expectedVersion, reason }    one value; value '' clears it to not set
- *
- * The bounds are svc-notify's: this route sends the whole number typed and shows the service's refusal.
- */
 export const dynamic = 'force-dynamic';
 
 const VERSION = /^(?:0|[1-9]\d*)$/;

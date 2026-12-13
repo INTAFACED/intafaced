@@ -1,10 +1,6 @@
 import { founderMutationHeaders } from '@/lib/founder-browser';
 import type { Outcome } from './outcome';
 
-/**
- * Browser side: send one desk action to the console's own BFF (/api/trade-ops/<room>) and get the Outcome back.
- * A dropped connection is "unknown", never a success and never an automatic retry.
- */
 export async function tradeOpsAction<T = unknown>(room: string, body: unknown): Promise<Outcome<T>> {
   const asOf = new Date().toISOString();
   try {

@@ -5,7 +5,8 @@ import type { CopyPosition, RoomApi } from './api';
 import { roomCopy } from './copy';
 import type { Follow } from './FollowDetail';
 import { InfoNote, RefusalNote } from './parts';
-import { localeDateTime } from '@intafaced/i18n/display';
+import { stamp } from '../../../../shared/time';
+import { usePreferences } from '../../../../shared/preferences';
 
 type VenueFillRow = NonNullable<CopyPosition['venue']>['fills'][number];
 
@@ -21,7 +22,6 @@ const STATE: Record<string, string> = {
   pending: 'Not sent',
 };
 
-/** The venue's own words for where its record of the copies comes from, with TEST on a test venue. */
 function Source({ rows }: { rows: readonly CopyPosition[] }) {
   const { t } = roomCopy.useCopy();
   const on = rows.find((r) => r.venue)?.venue;
@@ -36,10 +36,6 @@ function Source({ rows }: { rows: readonly CopyPosition[] }) {
   );
 }
 
-/**
- * A venue follow's copies (J-copy-bots-otc-01 #8; svc-trade venue-copy.ts `copiedOrders`): each copy is the person's
- * own venue order on the follow's agent account, placed by its agent permission, read back from the venue.
- */
 export function VenueCopiedOrders({ follow, api }: { follow: Follow; api: RoomApi }) {
   const { t } = roomCopy.useCopy();
   const { resource, reload } = useResource((signal) => api.followPositions(follow.followId, signal), `venue-copies:${follow.followId}`);
@@ -77,8 +73,8 @@ export function VenueCopiedOrders({ follow, api }: { follow: Follow; api: RoomAp
   );
 }
 
-/** The fills of a venue follow's copies, each with the venue's fee and our builder fee as the venue charged them. */
 export function VenueCopiedFills({ follow, api }: { follow: Follow; api: RoomApi }) {
+  const { timeZone } = usePreferences();
   const { t } = roomCopy.useCopy();
   const { resource, reload } = useResource((signal) => api.followPositions(follow.followId, signal), `venue-fills:${follow.followId}`);
   if (resource.status === 'failed') return <RefusalNote failure={resource.failure} retry={reload} />;
@@ -103,7 +99,7 @@ export function VenueCopiedFills({ follow, api }: { follow: Follow; api: RoomApi
       numeric: true,
       cell: (r) => `${displayAmount(r.builderFee)} ${r.feeAsset}`,
     },
-    { id: 'at', header: t('Filled at'), value: (r) => localeDateTime(new Date(r.filledAt)) },
+    { id: 'at', header: t('Filled at'), value: (r) => stamp(r.filledAt, timeZone) },
   ];
   return (
     <>

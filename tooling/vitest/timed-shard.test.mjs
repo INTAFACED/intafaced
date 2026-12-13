@@ -1,5 +1,3 @@
-// timed-shard: the pieces of a package run in parts (`vitest --shard`) are packed by measured file time, together run
-// every file exactly once, and come out the same for the same files.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { pieceOf } from './timed-shard.mjs';
@@ -18,7 +16,6 @@ test('pieceOf: every file in exactly one piece, the same pieces for the same fil
 });
 
 test('pieceOf: balanced by time where a count split is not (the svc-pay shape: the slow files bunched)', () => {
-  // 30 files: the first 10 slow (20 s), the rest fast (1 s). A count split in this order gives 200, 10 and 10 s.
   const keys = Array.from({ length: 30 }, (_, i) => `src/f${String(i).padStart(2, '0')}.test.ts`);
   const weights = Object.fromEntries(keys.map((k, i) => [k, i < 10 ? 20_000 : 1_000]));
   const times = pieces(keys, weights, 3).map((p) => sum(p, weights));

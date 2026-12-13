@@ -1,12 +1,10 @@
 import { defineCopy } from '../../shared/i18n';
 
-// The portal says what is published and what is not; no host, price or access tier is written here. The keys added for
-// the access statements, the docs search and the sections that wait for a slice are also written in Spanish and French.
 export const developersCopy = defineCopy(
   'developers',
   {
     title: 'Developers',
-    lead: 'Connect to Intafaced from your own code. Pick the audience that fits you, then the section you need.',
+    lead: 'Connect to INTAFACED from your own code. Pick the audience that fits you, then the section you need.',
     accessTitle: 'Who gets access',
     accessBody: 'Access follows your account and the permissions on your API key. No separate access tiers are published.',
     hostsTitle: 'Base addresses',
@@ -55,7 +53,6 @@ export const developersCopy = defineCopy(
     back: 'All developer sections',
     sectionFor: 'For',
     sectionOpenPublished: 'Open the published page',
-    hostsBack: 'Developers',
     hostsPageLead: 'Base addresses for each protocol and environment. Any unpublished address appears as host not set.',
     colProtocol: 'Protocol',
     colEnvironment: 'Environment',

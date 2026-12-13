@@ -1,23 +1,3 @@
-//! Part `direct_debits` of slice `bills` against the Rust door on a real Postgres. Ports every check of the TypeScript's
-//! `direct-debits/direct-debits.db.test.ts` (25 tests) and `partner/test-partner-direct-debits.test.ts` (7 tests), each
-//! test named after the TypeScript test's words. A call on `DirectDebitService` is the Rust function it became
-//! (`service::list`, `block`, `unblock`, `request_refund`, `ops_refunds`, `set_up_mandate`, `present`, `run_due`), given
-//! the dependencies the door gives it (`BankDoor::bills_deps`) at the TypeScript's `now`; a door call is a door call. The
-//! TEST partner's own book is driven through its functions (`dd_set_up`, `dd_block`, `dd_mandate`, `dd_refund`,
-//! `move_raw`, `dd_report`) and the desk's view through `desk::view`, as the TypeScript drives `testPartner()` and
-//! `directDebitMandatesView`. `scheme.test.ts` is ported as unit tests in `src/bills/direct_debits/scheme.rs`.
-//!
-//! More than the TypeScript suite, at the end: the invariants (a collection posts at most once per key when the
-//! ledger's answer is lost after booking; with the custodial layer off nothing is posted; a blocked mandate's collection
-//! posts nothing; a failed collection has no ledger tx) and the three job doors (signed, switch, body, work).
-//!
-//! Not ported, and why: none of the TypeScript tests is left. The TypeScript's `MemoryLedger` throws `InvalidEntryError`
-//! from its own entry check; the Rust bank posts through svc-ledger's recipe door, so the stand-in ledger refuses with
-//! svc-ledger's code `ledger.invalid_entry` instead.
-//!
-//! The ledger is a stand-in that books `bankTransfer`, refuses too little money, can refuse every entry as invalid, can
-//! lose its answer after booking, and finds a transaction by key. Without `TEST_DATABASE_URL` each test skips; with
-//! `REQUIRE_POSTGRES=1` it fails.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -75,7 +55,6 @@ fn now_fixed() -> Instant {
     js_date("2026-11-02T09:00:00.000Z").unwrap()
 }
 
-/// `at(days)`.
 fn at(days: i64) -> Instant {
     Instant(now_fixed().0 + days * DAY)
 }
@@ -84,7 +63,6 @@ fn amt(s: &str) -> Amount {
     parse_amount(s).unwrap()
 }
 
-/// `sim(guaranteeDays)`: the TEST stand-in over a typed catalogue.
 fn sim(guarantee_days: Option<i64>) -> Scheme {
     Scheme::sim(Catalogue {
         label: "TEST direct debit stand-in".to_owned(),
@@ -96,18 +74,13 @@ fn sim(guarantee_days: Option<i64>) -> Scheme {
     })
 }
 
-// ---------------------------------------------------------------------------------------------------------------
-// Stand-ins
-
 type Acct = (String, String, String, String);
 
 #[derive(Default)]
 struct BookState {
     balances: BTreeMap<Acct, Amount>,
     journal: Vec<(String, LedgerTx)>,
-    /// Every post refused as an invalid entry.
     invalid: bool,
-    /// The next post is booked, then its answer is lost.
     lose_next: bool,
 }
 
@@ -136,7 +109,6 @@ fn acct_id(a: &Acct) -> String {
 }
 
 impl Book {
-    /// `recipes.deposit` into the person's main USDT.
     fn fund(&self, user: &str, amount: &str) {
         let key = acct(&LedgerAccount::user_available(user, "USDT"));
         *self.0.lock().unwrap().balances.entry(key).or_default() += amt(amount);
@@ -155,11 +127,9 @@ impl Book {
                 .unwrap_or(Amount::ZERO),
         )
     }
-    /// `main()`: the person's main USDT.
     fn main(&self, user: &str) -> String {
         self.held(&LedgerAccount::user_available(user, "USDT"))
     }
-    /// `atRail()`: the stand-in's rail boundary.
     fn at_rail(&self) -> String {
         self.held(&rail_boundary("dd-sim", "USDT"))
     }
@@ -295,8 +265,6 @@ impl Freeze for Open {
     }
 }
 
-/// The ledger's stacks: no partner, the custodial layer on (as `createBankServices` posts in the TypeScript suite). The
-/// partner's stacks (`held()`): the TEST partner on, and the layer off.
 fn partner_wiring(held: bool, layer: &str) -> PartnerWiring {
     PartnerWiring {
         partner: held.then(|| TestPartner::new().unwrap()),
@@ -376,7 +344,6 @@ fn stack() -> Option<Stack> {
     })
 }
 
-/// One door over the stack: the scheme, the run's switch and whose book holds the money.
 struct Bank {
     door: BankDoor,
 }
@@ -405,11 +372,9 @@ impl Stack {
         .with_bills(bills_wiring(scheme, enabled));
         Bank { door }
     }
-    /// `services(scheme)`: the ledger holds the money.
     fn bank(&self, scheme: Scheme) -> Bank {
         self.door(scheme, true, false, "on")
     }
-    /// `held(scheme)`: the TEST partner holds the person's money (`partner.set(USER, { custody: 'off' })`).
     fn held(&self) -> Bank {
         let b = self.door(sim(Some(30)), true, true, "off");
         b.switch(USER, |s| "off".clone_into(&mut s.custody));
@@ -418,7 +383,6 @@ impl Stack {
     fn sql(&self, q: &str) -> Result<u64, postgres::Error> {
         self.db.client().execute(q, &[])
     }
-    /// The status and failure code of one collection, by the scheme's id.
     fn status(&self, collection_id: &str) -> (String, Option<String>) {
         let r = self
             .db
@@ -466,7 +430,6 @@ impl Bank {
             )
             .unwrap();
     }
-    /// `atPartner()`: the person's main balance at the partner.
     fn at_partner(&self) -> String {
         format_amount(
             self.partner()
@@ -475,11 +438,9 @@ impl Bank {
                 .amount(&AccountRef::main(USER, "USDT")),
         )
     }
-    /// `paidOut()`: the partner's outbound-payments account.
     fn paid_out(&self) -> String {
         format_amount(self.partner().lock().book.amount(&payouts_account("USDT")))
     }
-    /// `mandate(bank, id, userId)`.
     fn mandate_for(&self, id: &str, user: &str) -> Result<service::Mandate, Refusal> {
         self.d(now_fixed(), |d| {
             service::set_up_mandate(
@@ -497,7 +458,6 @@ impl Bank {
     fn mandate(&self) -> service::Mandate {
         self.mandate_for("MD-1", USER).unwrap()
     }
-    /// `present({ mandateId: 'MD-1', collectionId, amount, dueAt })`.
     fn present(
         &self,
         collection_id: &str,
@@ -553,9 +513,6 @@ fn refund_json(c: &Json) -> String {
     c.get("refund").unwrap().compact()
 }
 
-// ---------------------------------------------------------------------------------------------------------------
-// no scheme wired
-
 #[test]
 fn lists_nothing_with_rail_bank_and_every_control_and_scheme_door_refuses_rail_bank() {
     let Some(st) = stack() else { return };
@@ -583,9 +540,6 @@ fn lists_nothing_with_rail_bank_and_every_control_and_scheme_door_refuses_rail_b
     );
     assert_eq!(st.ledger.journal(), 0);
 }
-
-// ---------------------------------------------------------------------------------------------------------------
-// setting up a mandate (the scheme speaking)
 
 #[test]
 fn answers_a_replay_with_the_same_mandate_and_refuses_other_terms_an_unknown_creditor_and_a_frozen_account()
@@ -630,9 +584,6 @@ fn answers_a_replay_with_the_same_mandate_and_refuses_other_terms_an_unknown_cre
         "bank.recipient_cannot_receive"
     );
 }
-
-// ---------------------------------------------------------------------------------------------------------------
-// the collection run
 
 #[test]
 fn collects_a_due_debit_once_to_the_scheme_boundary_and_a_replayed_presentment_or_a_second_run_posts_nothing()
@@ -701,7 +652,6 @@ fn fails_a_collection_of_10_against_a_balance_of_4_with_bank_insufficient_funds_
         refund_json(c),
         r#"{"state":"none","endsAt":null,"requestedAt":null}"#
     );
-    // The failure is recorded once: a later run does not retry or record it again.
     assert_eq!(b.run(at(1)).considered, 0);
     assert_eq!(
         code(b.refund(USER, &presented.id, "nothing was taken", now_fixed())),
@@ -716,7 +666,6 @@ fn records_an_entry_that_posted_before_a_crash_instead_of_posting_it_again() {
     st.ledger.fund(USER, "30");
     b.mandate();
     let presented = b.present("C-9", "7", now_fixed()).unwrap();
-    // The run claimed it, posted, and stopped before marking the row.
     st.sql(&format!(
         "UPDATE bank.dd_collections SET status = 'processing' WHERE id = '{}'",
         presented.id
@@ -764,9 +713,6 @@ fn rejects_a_collection_on_a_frozen_account_without_posting() {
     );
 }
 
-// ---------------------------------------------------------------------------------------------------------------
-// the collection run when things go wrong
-
 #[test]
 fn refuses_a_colon_in_a_scheme_id_so_two_collections_never_share_one_ledger_key() {
     let Some(st) = stack() else { return };
@@ -785,7 +731,6 @@ fn refuses_a_colon_in_a_scheme_id_so_two_collections_never_share_one_ledger_key(
     ))
     .unwrap();
     assert!(dd::collection_body(&value(&collection)).is_none());
-    // And the table refuses one too, whoever writes it.
     let b = st.bank(sim(Some(30)));
     assert!(b.mandate_for("X:Y", USER).is_err());
 }
@@ -805,7 +750,6 @@ fn two_overlapping_runs_debit_a_collection_once_and_the_books_agree_with_the_row
         one.join().unwrap();
         two.join().unwrap();
     });
-    // Invariant: what left the person, what reached the scheme's boundary and the collected rows are the same 12.
     assert_eq!(st.ledger.main(USER), "38");
     assert_eq!(st.ledger.at_rail(), "12");
     let total: String = st
@@ -857,7 +801,6 @@ fn a_block_racing_the_run_never_errors_each_collection_ends_collected_or_refused
         st.ledger.main(USER),
         format_amount(amt("100") - amt(&collected.to_string()))
     );
-    // Invariant: a blocked mandate's collection posts nothing: one ledger post per collected row, no more.
     assert_eq!(st.ledger.journal(), collected);
 }
 
@@ -923,9 +866,6 @@ fn an_entry_the_ledger_refuses_as_invalid_fails_by_name_instead_of_staying_proce
     assert_eq!(st.ledger.main(USER), "50");
 }
 
-// ---------------------------------------------------------------------------------------------------------------
-// blocking a mandate
-
 #[test]
 fn rejects_its_upcoming_and_new_collections_with_the_reason_lists_it_blocked_and_unblocking_collects_again()
  {
@@ -943,7 +883,6 @@ fn rejects_its_upcoming_and_new_collections_with_the_reason_lists_it_blocked_and
     );
     assert_eq!(s(&blocked, "rejected"), r#"["C-1"]"#);
     assert_eq!(s(&blocked, "tooLate"), "[]");
-    // Blocking again changes nothing.
     let again = b.block(USER, at(1)).unwrap();
     assert_eq!(
         s(again.get("mandate").unwrap(), "blockedAt"),
@@ -1050,10 +989,6 @@ fn shows_the_next_month_of_upcoming_collections_on_the_mandate_soonest_first() {
     assert_eq!(s(&view, "collections"), "[]");
 }
 
-// ---------------------------------------------------------------------------------------------------------------
-// a refund request
-
-/// `collected(bank)`: a debit of 12 collected now; its row id.
 fn collected(st: &Stack, b: &Bank) -> String {
     st.ledger.fund(USER, "50");
     b.mandate();
@@ -1107,7 +1042,6 @@ fn is_created_once_inside_the_guarantee_period_and_support_sees_it() {
             "TEST Gym".to_owned()
         )
     );
-    // A request moves no money: the credit back is the scheme's answer.
     assert_eq!(st.ledger.main(USER), "38");
     assert_eq!(
         code(b.refund(OTHER, &id, "not mine", at(2))),
@@ -1128,7 +1062,6 @@ fn is_refused_after_the_period_with_its_end_date_keeps_the_window_fixed_when_col
         }
         other => panic!("{other:?}"),
     }
-    // The period changes later (here to 8 days): the window this debit was collected with does not move.
     let shorter = st.bank(sim(Some(8)));
     assert_eq!(
         refund_json(&shorter.collections(USER, at(10))[0]),
@@ -1138,7 +1071,6 @@ fn is_refused_after_the_period_with_its_end_date_keeps_the_window_fixed_when_col
         )
     );
 
-    // Collected while no period was set: no refund window, and a request is refused by name.
     let unset = st.bank(sim(None));
     unset.present("C-U", "1", now_fixed()).unwrap();
     unset.run(now_fixed());
@@ -1156,9 +1088,6 @@ fn is_refused_after_the_period_with_its_end_date_keeps_the_window_fixed_when_col
         "bank.dd_guarantee_unset"
     );
 }
-
-// ---------------------------------------------------------------------------------------------------------------
-// the customer doors
 
 fn person(user: &str) -> Vec<(String, String)> {
     let raw = Json::obj([
@@ -1282,9 +1211,6 @@ fn lists_blocks_and_refuses_a_stranger_and_the_support_queue_over_http_with_no_s
     assert_eq!(s(cause, "code"), "rail.bank");
 }
 
-// ---------------------------------------------------------------------------------------------------------------
-// when the partner bank holds the money (OWNER 226)
-
 #[test]
 fn collects_a_due_debit_as_one_partner_move_under_its_key_posts_nothing_on_the_ledger_and_a_second_run_moves_nothing()
  {
@@ -1319,7 +1245,6 @@ fn collects_a_due_debit_as_one_partner_move_under_its_key_posts_nothing_on_the_l
     assert_eq!(b.run(at(1)).considered, 0);
     assert_eq!(b.at_partner(), "45");
     assert_eq!(st.ledger.journal(), 0);
-    // Inside the guarantee period the collected debit can be asked back.
     let (c, created) = b
         .refund(USER, &s(row, "id"), "TEST cancelled", now_fixed())
         .unwrap();
@@ -1364,7 +1289,6 @@ fn sends_the_block_to_the_partner_first_upcoming_and_new_collections_are_rejecte
     b.mandate();
     b.present("C-1", "10", at(3)).unwrap();
 
-    // The partner is not answering: nothing is blocked there, and so nothing is recorded here.
     b.switch(USER, |s| s.down = true);
     assert_eq!(code(b.block(USER, now_fixed())), "bank.partner_unavailable");
     let view = b.list(USER, now_fixed());
@@ -1407,7 +1331,6 @@ fn sends_the_block_to_the_partner_first_upcoming_and_new_collections_are_rejecte
         ]
     );
 
-    // Unblocked at the partner too: the mandate collects again.
     b.unblock(USER).unwrap();
     let at_partner = b
         .partner()
@@ -1429,7 +1352,6 @@ fn a_collection_the_partner_reports_blocked_at_run_time_is_rejected_with_its_rea
     b.partner_fund("dd-held-late", "50");
     b.mandate();
     b.present("C-1", "10", now_fixed()).unwrap();
-    // Blocked at the partner before the block was recorded here (a crash in between).
     b.partner()
         .lock()
         .dd_block(USER, "MD-1", now_fixed())
@@ -1500,9 +1422,6 @@ fn a_collected_row_names_exactly_one_movement_the_database_refuses_both_a_ledger
         "{one:?}"
     );
 }
-
-// ---------------------------------------------------------------------------------------------------------------
-// the TEST partner's direct debit book (J-bank-28 #4): `test-partner-direct-debits.test.ts`
 
 const ADA: &str = "11111111-1111-4111-8111-111111111111";
 
@@ -1619,7 +1538,6 @@ fn refunds_a_collected_debit_once_the_balance_rises_by_the_collection_exactly_an
     assert_eq!(again, first);
     assert_eq!(ada_held(&p), "20");
     assert_eq!((first.amount, first.asset_id.as_str()), (amt("5"), "USDT"));
-    // The partner's book: one collection out and one refund back, nothing else.
     let keys: Vec<String> = p
         .lock()
         .record(ADA)
@@ -1739,9 +1657,6 @@ fn with_no_partner_the_desk_view_is_no_data() {
     );
 }
 
-// ---------------------------------------------------------------------------------------------------------------
-// the invariants and the job doors (not in the TypeScript suites)
-
 #[test]
 fn a_collection_whose_ledger_answer_is_lost_after_booking_stays_processing_and_the_next_run_records_it_without_posting_again()
  {
@@ -1756,7 +1671,6 @@ fn a_collection_whose_ledger_answer_is_lost_after_booking_stays_processing_and_t
     assert_eq!(st.status("C-LOST"), ("processing".to_owned(), None));
     assert_eq!(st.ledger.journal(), 1);
     assert_eq!(b.run(now_fixed()).collected, 1);
-    // Posted once under its key: one journal entry, 7 out, 7 at the rail.
     assert_eq!(st.ledger.journal(), 1);
     assert_eq!(st.ledger.main(USER), "23");
     assert_eq!(st.ledger.at_rail(), "7");
@@ -1905,7 +1819,6 @@ fn an_upcoming_collection_whose_mandate_was_blocked_under_it_is_rejected_by_the_
     st.ledger.fund(USER, "30");
     b.mandate();
     b.present("C-UNDER", "5", now_fixed()).unwrap();
-    // A block that landed after the presentment and left the row upcoming (a crash between the two writes).
     st.sql("UPDATE bank.dd_mandates SET status = 'blocked', blocked_at = now() WHERE id = 'MD-1'")
         .unwrap();
     assert_eq!(report(&b.run(now_fixed())), (1, 0, 0, 1));

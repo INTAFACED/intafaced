@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { scopedProcedure } from '@intafaced/contracts/trpc';
 import { mountRecord } from '@intafaced/contracts/procedure-mount';
+import { SUPPORT_MY_LINKED_RECORDS } from '@intafaced/contracts/support-customer-procedures';
 import {
   SUPPORT_DESK_TICKET_LINKS,
   SUPPORT_TICKET_LINK_KINDS,
@@ -10,16 +11,14 @@ import type { TicketLinks } from './ticket-links.js';
 import { requireSupportOps } from './support-service.js';
 import { supportRefusal } from './record-refusal.js';
 
-/**
- * Links from a request to the customer's own records (J-support-public-20 #1). The desk's (`support:ops`) only, by
- * ticket: the customer comes off the ticket, and the owning service decides whether the record is theirs.
- */
+const inlineSchema1 = z
+  .object({ ticketId: z.string().guid(), kind: z.enum(SUPPORT_TICKET_LINK_KINDS), recordId: z.string().min(1).max(200) })
+  .strict();
+
 export function ticketLinkProcedures(links: TicketLinks, mapError: (err: unknown) => never) {
   return {
     linkRecord: scopedProcedure('support:ops')
-      .input(
-        z.object({ ticketId: z.string().guid(), kind: z.enum(SUPPORT_TICKET_LINK_KINDS), recordId: z.string().min(1).max(200) }).strict(),
-      )
+      .input(inlineSchema1)
       .output(supportTicketLinkSchema)
       .mutation(async ({ ctx, input }) => {
         try {
@@ -29,6 +28,11 @@ export function ticketLinkProcedures(links: TicketLinks, mapError: (err: unknown
           mapError(err);
         }
       }),
+    myLinkedRecords: mountRecord(
+      SUPPORT_MY_LINKED_RECORDS,
+      ({ ctx, input }) => links.mine(ctx.principal.userId, input.ticketId),
+      supportRefusal,
+    ),
     ticketLinks: mountRecord(
       SUPPORT_DESK_TICKET_LINKS,
       ({ ctx, input }) => {

@@ -18,27 +18,15 @@ import { useContractName } from './options-state';
 import { usePopover } from './popover';
 import { isPrice, midPrice, stepPrice } from './price-step';
 
-/** The contract's price for taking `side`: the ask to buy, the bid to sell. */
 const quotedFor = (side: Side, quote: OptionQuote | undefined) => (side === 'buy' ? quote?.ask : quote?.bid);
 
-/**
- * The entry on the other side, as the chain's Buy/Sell and the ticket's both switch it: a price left blank or at the
- * old side's quote moves to the new side's (the bid to sell, the ask to buy); a price the person typed stays.
- */
 export function switchSide(held: TicketEntry, side: Side, quote: OptionQuote | undefined): TicketEntry {
   const untouched = held.price === '' || compareDecimal(held.price, quotedFor(held.side, quote)) === 0;
   return { ...held, side, price: untouched ? (quotedFor(side, quote) ?? held.price) : held.price };
 }
 
-/** One step of `step` up or down from what is typed; a blank or half-typed field steps up to one step, never below one. */
 const stepFrom = (raw: string, step: string, dir: 1 | -1) => (isPrice(raw) ? stepPrice(raw, step, dir) : dir === 1 ? step : raw);
 
-/**
- * The redesign's option ticket, over the desk: the contract picked in the chain, its order reviewed before it is sent
- * (`useOptionTicket`, the options room's own order). Size and price each step by the contract's own steps, and under
- * the price its quote: the mark (the middle of bid and ask) and the price on the side taken. Its top drags it; Escape or
- * its key closes it, and what was typed stays.
- */
 export function OptionTicket({
   market,
   quote,
@@ -49,14 +37,10 @@ export function OptionTicket({
   ...order
 }: TicketProps & {
   market: ListedMarket;
-  /** Its way out: while it leaves it stays drawn, inert, until its motion has played. */
   leave: Leaving;
-  /** The contract's figures, when the service has any. */
   quote: OptionQuote | undefined;
-  /** The room's root, which the ticket is drawn over. */
   layer: React.RefObject<HTMLDivElement | null>;
   close: () => void;
-  /** What the last order came to. */
   notice: React.ReactNode;
 }) {
   const { t } = deskOptionsCopy.useCopy();
@@ -229,8 +213,6 @@ export function OptionTicket({
             <strong className="lo-est-value lt-num">{premium}</strong>
           </div>
           <div className="lo-option-est-meta">
-            {/* No live venue adapter builds an option order yet (`liveOptionsOrders` is false in the policy's own
-                schema), so every ticket says so, on a live contract too. */}
             <span data-testid="perps-option-paper-only">{t('Paper only')}</span>
             {market.contractSize ? (
               <span>{t('Per contract', { size: ticket.figure(`${fmtAmount(market.contractSize)} ${market.base}`) })}</span>
@@ -276,10 +258,6 @@ export function OptionTicket({
   );
 }
 
-/**
- * When the outside quote under the price was read, beside the price a paper order fills at; a last good read standing
- * in for a failed one says so.
- */
 function QuoteAge({ source }: { source: NonNullable<OptionQuote['quoteSource']> }) {
   const { t } = deskOptionsCopy.useCopy();
   const time = formatAsOf(Date.parse(source.at), { now: Date.now() });
@@ -291,7 +269,6 @@ function QuoteAge({ source }: { source: NonNullable<OptionQuote['quoteSource']> 
   );
 }
 
-/** A field's + and − keys, stacked at its end as the redesign draws them. */
 function Steps({ up, down, step }: { up: string; down: string; step: (dir: 1 | -1) => void }) {
   return (
     <span className="lo-stepper-btns">
@@ -305,7 +282,6 @@ function Steps({ up, down, step }: { up: string; down: string; step: (dir: 1 | -
   );
 }
 
-/** The keyboard goes in as it opens. */
 function focusOnOpen(el: HTMLElement | null) {
   el?.focus({ preventScroll: true });
 }

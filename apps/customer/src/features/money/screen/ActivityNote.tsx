@@ -1,14 +1,12 @@
 import { useRef, useState } from 'react';
 import { useMounted } from '../../../shared/outside';
-import { Button } from '@intafaced/ui/lit';
-import { TextField } from '@intafaced/ui/lit/templates';
+import { Key, TextField } from '@intafaced/ui/app';
 import { refusalCopy, type ActivityItem } from './deps';
 import { moneyCopy } from './copy';
 import { NOTE_MAX, noteProblem, type NoteProblem } from './note-model';
 import { useSession } from '../../session';
 import { BANK_ACTIVITY_NOTE_SET } from '@intafaced/contracts/bank-activity-procedures';
 
-/** The two lines of words a customer can keep on an activity line: a private note, and a description for their reports. */
 const FIELDS = {
   note: {
     wire: 'text',
@@ -37,11 +35,6 @@ const PROBLEM_KEY = {
   unchanged: 'Note unchanged',
 } as const satisfies Record<NoteProblem, string>;
 
-/**
- * One line of the customer's own words on an activity line: private, one line, up to 500 characters. One command id per
- * save attempt, reused when the same text is sent again after a failure, so a retry can never write twice; a changed
- * text starts a new attempt. Each field is saved on its own and leaves the other as it was.
- */
 function WordsField({ item, field, initial }: { item: ActivityItem; field: keyof typeof FIELDS; initial: string | undefined }) {
   const { t } = moneyCopy.useCopy();
   const { api } = useSession();
@@ -55,7 +48,6 @@ function WordsField({ item, field, initial }: { item: ActivityItem; field: keyof
 
   const problem = noteProblem(text, saved);
   const shown = problem && problem !== 'unchanged' && text.length > 0 ? t(PROBLEM_KEY[problem]) : null;
-  const inputId = `${field}-${item.id}`;
 
   async function save() {
     const next = text.trim();
@@ -80,43 +72,43 @@ function WordsField({ item, field, initial }: { item: ActivityItem; field: keyof
     }
   }
 
+  const blocked = busy || problem !== null;
   return (
     <form
       data-testid="money-note-form"
-      className="lt-stack lt-stack-tight"
+      className="app-actnote"
       onSubmit={(event) => {
         event.preventDefault();
         void save();
       }}
     >
-      <div className="lt-row">
+      <div className="app-searchrow app-actnoterow">
         <TextField
-          id={inputId}
           label={t(names.label)}
           hint={t(names.hint)}
+          bad={shown !== null}
           type="text"
           value={text}
           maxLength={NOTE_MAX}
           autoComplete="off"
           aria-invalid={shown ? true : undefined}
           aria-describedby={`${field}-state-${item.id}`}
-          onChange={(next) => {
-            setText(next);
+          onChange={(event) => {
+            setText(event.target.value);
             setMessage(null);
           }}
         />
-        <Button type="submit" tone="secondary" disabled={busy || problem !== null}>
+        <Key variant="grey" type="submit" aria-disabled={blocked || undefined}>
           {saved === undefined ? t(names.add) : t(names.save)}
-        </Button>
+        </Key>
       </div>
-      <p id={`${field}-state-${item.id}`} className="lt-hint" role="status">
+      <p id={`${field}-state-${item.id}`} className="app-pline app-pline--top" role="status">
         {shown ?? message?.words ?? ''}
       </p>
     </form>
   );
 }
 
-/** The private note and the description for reports on one activity line. */
 export function ActivityNote({ item }: { item: ActivityItem }) {
   return (
     <>

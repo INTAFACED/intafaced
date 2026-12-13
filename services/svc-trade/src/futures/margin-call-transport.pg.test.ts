@@ -1,9 +1,3 @@
-/**
- * A margin call raised twice at once on one position (two svc-trade processes ticking futures.liquidation), against
- * the real trade tables. Both writers read the same MAX(sequence), so the loser clashes on
- * position_margin_calls_seq_uidx, a key its ON CONFLICT does not name. It must get the open call that won, delivered,
- * never a 23505. Real Postgres via TEST_DATABASE_URL. Every value below is TEST content.
- */
 import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -42,7 +36,6 @@ describe('a margin call raised twice at once on one position', () => {
     const store = sqlMarginCallStore(db.sql);
     const notifier = durableMarginCallNotifier(store);
 
-    // One round is a narrow window; 40 rounds of 8 at once lost the race on main every run.
     for (let round = 0; round < 40; round += 1) {
       const positionId = positionFor(round);
       const input = (i: number) => ({ positionId, userId: USER, marketId: 'BTC-PERP', healthBps: 9000 + i, at: NOW });
@@ -57,7 +50,6 @@ describe('a margin call raised twice at once on one position', () => {
       const rows = await db.sql`SELECT sequence FROM trade.position_margin_calls WHERE position_id = ${positionId}`;
       expect(rows.map((r) => r.sequence)).toEqual([1]);
 
-      // The notifier is what the tick reads: a raced raise is still delivered, so grace may start.
       const notices = await Promise.all(Array.from({ length: 8 }, (_, i) => notifier.notifyMarginCall(input(i))));
       expect(notices.every((n) => n.delivered)).toBe(true);
     }

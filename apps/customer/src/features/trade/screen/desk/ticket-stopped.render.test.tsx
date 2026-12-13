@@ -1,6 +1,4 @@
 // @vitest-environment happy-dom
-// The spot ticket on a market that takes no new order: whatever is typed, the ticket names the market's state and who set
-// it (J-cex-spot-02 #8), and the Buy key stays off.
 import { act, createRef } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -8,12 +6,13 @@ import { venueStatusSchema, type VenueMarket } from '../../venue-api';
 import type { VenueAccount } from '../../venue/VenueKit';
 import type { TicketHandle } from './VenueSideForm';
 import { recordedVenueAccount, type RecordedVenueAccount } from '../../../../shared/recorded-venue.testkit';
+import { TestSessionProvider } from '../../../session';
+import { TestVenueProvider } from '../../venue/venue.testkit';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 const OWNER = '0x1111111111111111111111111111111111111111';
 const { preview, venue } = vi.hoisted(() => {
-  // TEST: the venue takes every order asked of it; its fees read as not known.
   const preview = vi.fn(async (_owner: string, intent: { symbol: string; amount: string }) => ({
     ok: true,
     data: {
@@ -36,32 +35,10 @@ const { preview, venue } = vi.hoisted(() => {
     }),
   };
 });
-vi.mock('../../venue/VenueKit', async (original) => ({
-  ...(await original<typeof import('../../venue/VenueKit')>()),
-  useOwner: () => OWNER,
-  useVenueApi: () => venue,
-}));
-vi.mock('../../venue/venue-words', async (original) => ({
-  ...(await original<typeof import('../../venue/venue-words')>()),
-  useVenueApi: () => venue,
-}));
-vi.mock('../../../session/session', () => ({ useSession: () => ({ userId: null, api: {} }) }));
-vi.mock('../../venue/shared-read', async (original) => ({
-  ...(await original<typeof import('../../venue/shared-read')>()),
-  useVenueRead: () => ({ data: null, failure: null, reload: () => undefined }),
-}));
-vi.mock('../../../protocol/wallet/WalletProvider', async (original) => ({
-  ...(await original<typeof import('../../../protocol')>()),
-  useWallet: () => ({ status: 'disconnected', address: null, guard: null, wallets: [] }),
-}));
 vi.mock('../../../protocol/venue-wallet/connect-wallet', async (original) => ({
   ...(await original<typeof import('../../../protocol')>()),
   useConnectWallet: () => async () => ({ ok: true }),
 }));
-vi.mock('../../../../shared/preferences', async (original) => {
-  const real = await original<typeof import('../../../../shared/preferences')>();
-  return { ...real, usePreferences: () => real.currentPreferences() };
-});
 vi.mock('../../../../data/hooks', () => ({ useDataEnv: () => ({ poller: { recordExternalRequest: () => undefined } }) }));
 
 const { VenueSideForm } = await import('./VenueSideForm');
@@ -91,7 +68,6 @@ const ACCOUNT: VenueAccount = {
 };
 
 let recorded: RecordedVenueAccount;
-/** The recorded BTC-USDC, as Hyperliquid's test network lists it: a lot of one whole coin. */
 let base: VenueMarket;
 let market: VenueMarket;
 beforeAll(async () => {
@@ -119,28 +95,37 @@ async function ticket(
 ) {
   await act(async () =>
     root.render(
-      <VenueSideForm
-        side={over.side ?? 'buy'}
-        type={over.type ?? 'limit'}
-        tif="GTC"
-        protectionBps="500"
-        market={market}
-        status={status}
+      <TestVenueProvider
         owner={OWNER}
-        access="verified"
-        account={ACCOUNT}
-        worst={over.worst ?? null}
-        bid={over.bid ?? null}
-        ask={over.ask ?? null}
-        sizeUnit={over.sizeUnit ?? 'quote'}
-        capSet
-        run={() => Promise.reject(new Error('TEST: nothing is sent'))}
-        onPlaced={() => undefined}
-        waiting={false}
-        settledKeys={[]}
-        rates={null}
-        handle={handle}
-      />,
+        api={venue}
+        read={() => ({ data: null, failure: null, reload: () => undefined })}
+        wallet={{ status: 'disconnected', address: null, guard: null, wallets: [] }}
+      >
+        <TestSessionProvider value={{ userId: null, api: {} }}>
+          <VenueSideForm
+            side={over.side ?? 'buy'}
+            type={over.type ?? 'limit'}
+            tif="GTC"
+            protectionBps="500"
+            market={market}
+            status={status}
+            owner={OWNER}
+            access="verified"
+            account={ACCOUNT}
+            worst={over.worst ?? null}
+            bid={over.bid ?? null}
+            ask={over.ask ?? null}
+            sizeUnit={over.sizeUnit ?? 'quote'}
+            capSet
+            run={() => Promise.reject(new Error('TEST: nothing is sent'))}
+            onPlaced={() => undefined}
+            waiting={false}
+            settledKeys={[]}
+            rates={null}
+            handle={handle}
+          />
+        </TestSessionProvider>
+      </TestVenueProvider>,
     ),
   );
 }
@@ -197,7 +182,6 @@ describe('J-cex-spot-02 #8', () => {
     );
     try {
       await typedOrder();
-      // The venue's answer, once the ticket asks for its preview.
       await vi.waitFor(() => expect(reason().querySelector('[data-testid="venue-ticket-refused"]')).not.toBeNull());
       expect(go().disabled).toBe(true);
       expect(reason().querySelector('[data-testid="venue-ticket-stopped"]')).toBeNull();

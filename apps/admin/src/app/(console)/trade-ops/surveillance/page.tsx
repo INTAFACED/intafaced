@@ -6,12 +6,6 @@ import { SurveillanceCases } from '@/components/trade-ops/surveillance-cases';
 import { readSurveillanceCases } from '@/lib/trade-ops/matching-edge';
 import { LAW } from '@/lib/trade-ops/surveillance-model';
 
-/**
- * Surveillance room: open cases and the spoofing / layering detector state, read from svc-matching through svc-edge. A detector
- * that is off (today both are, detector_gap) is named above the table, and an empty list then does not read as "no abuse". When the read does not
- * come back (matching unconfigured, upstream error, no answer) the service's own refusal is drawn in place of rows, never
- * an empty table that reads as "no cases". Recording a decision stays refused: svc-edge exposes no adjudicate route.
- */
 export const dynamic = 'force-dynamic';
 
 export default async function SurveillancePage() {

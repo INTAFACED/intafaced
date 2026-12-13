@@ -1,6 +1,3 @@
-// Test harness only. Mounts the real top-bar bell and the Notifications screen with the real theme and providers but without
-// the app shell, signed in as a labelled fake user. Every API call is answered by the Playwright test (no service is contacted).
-// Other routes show a stand-in so a clicked notification visibly lands somewhere.
 import '../../../../shared/styles.css';
 import '../../../../app/public-styles';
 import '../../../../app/redesign.css';
@@ -15,14 +12,12 @@ import { navigate, useLocation } from '../../../../app/location';
 import { BellPopover } from '../BellPopover';
 import Notifications from '../index';
 
-// Fake sign-in for the test only: a made-up user id and token, never a real credential.
 function SignedIn({ children }: { children: ReactNode }) {
   const { session, commit } = useSession();
   useHarnessSignIn(commit);
   return session ? <>{children}</> : null;
 }
 
-/** The app's own link handler (App.tsx followLink), so page links behave as in the real app. */
 function follow(event: MouseEvent<HTMLDivElement>) {
   if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
   const anchor = event.target instanceof Element ? event.target.closest('a') : null;

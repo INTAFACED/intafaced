@@ -1,91 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { parseAmount } from '@intafaced/ledger-client/money';
-import type { UserVenueAccount } from '@intafaced/venue-contracts';
-import { venueBalances, venueLinks, venueWithdrawals, type SupportVenue, type SupportVenueLinkSource } from './venue-reads.js';
-
-/**
- * Support's reads on the launch desk (J-support-public-20 #2): with the custody layer off, the customer's balance
- * is their own venue accounts', read from the venue, and a withdrawal support may link is one their own wallet signed.
- */
+import { partial } from '@intafaced/service-kit/testing';
+import type { PlaceUserOrderIntent, UserVenueAccount, UserVenueOrder } from '@intafaced/venue-contracts';
+import type { StoredVenueAction } from '../venue/prepared-action-store.js';
+import { linkedRecords, venueLinks, type SupportLinkedSource, type SupportVenueLinkSource } from './venue-reads.js';
 
 const USER = '11111111-1111-4111-8111-111111111111';
 const A = '0xaaaa000000000000000000000000000000000001';
 const B = '0xbbbb000000000000000000000000000000000002';
-const bal = (asset: string, free: string, locked: string, total: string) => ({
-  asset,
-  free: parseAmount(free),
-  locked: parseAmount(locked),
-  total: parseAmount(total),
-});
-
-function venueOf(by: Record<string, ReturnType<typeof bal>[]>, down = false): SupportVenue & { asked: UserVenueAccount[] } {
-  const asked: UserVenueAccount[] = [];
-  return {
-    asked,
-    venue: { id: 'test-venue' },
-    async balances(account) {
-      asked.push(account);
-      if (down) throw new Error('venue down');
-      return { value: by[`${account.owner}:${account.subAccount ?? ''}`] ?? [] };
-    },
-  };
-}
-
-describe("the customer's balance across their own venue accounts", () => {
-  it('adds each asset across the accounts their wallet signed for, as the venue reports them; used is the venue’s locked', async () => {
-    const venue = venueOf({
-      [`${A}:`]: [bal('USDC', '40', '10', '50')],
-      [`${B}:sub1`]: [bal('USDC', '5', '0', '5'), bal('BTC', '0.1', '0', '0.1')],
-    });
-    const store = {
-      ownerSignedAccounts: async (userId: string, venueId: string) =>
-        userId === USER && venueId === 'test-venue'
-          ? [
-              { owner: A, subAccount: null },
-              { owner: B, subAccount: 'sub1' },
-            ]
-          : [],
-    };
-    expect(await venueBalances({ venue: async () => venue, store }, USER)).toEqual({
-      BTC: { free: '0.1', used: '0', total: '0.1' },
-      USDC: { free: '45', used: '10', total: '55' },
-    });
-    expect(venue.asked).toEqual([
-      { venueId: 'test-venue', owner: A, subAccount: null },
-      { venueId: 'test-venue', owner: B, subAccount: 'sub1' },
-    ]);
-  });
-
-  it('a person with no account their wallet signed for holds nothing there', async () => {
-    const venue = venueOf({});
-    expect(await venueBalances({ venue: async () => venue, store: { ownerSignedAccounts: async () => [] } }, USER)).toEqual({});
-    expect(venue.asked).toEqual([]);
-  });
-
-  it('a venue that fails, or a figure below zero, is no answer, never an empty or a made-up balance', async () => {
-    const store = { ownerSignedAccounts: async () => [{ owner: A, subAccount: null }] };
-    await expect(venueBalances({ venue: async () => venueOf({}, true), store }, USER)).rejects.toThrow('venue down');
-    await expect(venueBalances({ venue: async () => venueOf({ [`${A}:`]: [bal('USDC', '-1', '0', '-1')] }), store }, USER)).rejects.toThrow(
-      'below zero',
-    );
-  });
-});
-
-describe("the customer's own venue withdrawals, by key", () => {
-  const rows = new Map<string, unknown>([
-    [`${USER}|withdraw:a:1`, { signature: { signature: '0x' }, prepared: { intent: { kind: 'withdraw', destination: A.toUpperCase() } } }],
-    [`${USER}|withdraw:a:unsigned`, { signature: null, prepared: { intent: { kind: 'withdraw', destination: A } } }],
-    [`${USER}|order:a:1`, { signature: { signature: '0x' }, prepared: { intent: { kind: 'place_order' } } }],
-  ]);
-  const store = { find: async (userId: string, key: string) => (rows.get(`${userId}|${key}`) ?? null) as never };
-
-  it('answers only a signed withdrawal of theirs, with the address it goes to; anything else is left out the same way', async () => {
-    expect(
-      await venueWithdrawals(store, USER, ['withdraw:a:1', 'withdraw:a:unsigned', 'order:a:1', 'withdraw:missing', 'withdraw:a:1']),
-    ).toEqual([{ withdrawalId: 'withdraw:a:1', destination: { kind: 'wallet', ref: A } }]);
-    expect(await venueWithdrawals(store, '22222222-2222-4222-8222-222222222222', ['withdraw:a:1'])).toEqual([]);
-  });
-});
 
 describe("the customer's own venue orders and deposits, for a request's link (J-support-public-20 #1)", () => {
   const states: Record<string, 'accepted' | 'unknown' | 'refused' | 'not_sent'> = {
@@ -152,5 +74,54 @@ describe("the customer's own venue orders and deposits, for a request's link (J-
     await expect(venueLinks(source(), { userId: USER, kind: 'deposit', recordIds: ['dep:1'] })).rejects.toThrow(
       'keeps no record of credits',
     );
+  });
+});
+
+describe('what the customer reads of the records the team linked', () => {
+  // Catches: the customer's request showing another account's order or a deposit as theirs; both are plain strings to the types, and no journey links a record that stopped being theirs.
+  it('answers only records of this customer, as their venue account has them now', async () => {
+    const row = partial<StoredVenueAction>({
+      signature: { digest: '0x1', signature: '0xsigned', signedBy: A },
+      createdAt: new Date('2026-12-01T09:31:00.000Z'),
+      lastOutcome: null,
+      prepared: partial<StoredVenueAction['prepared']>({
+        intent: partial<PlaceUserOrderIntent>({ kind: 'place_order', symbol: 'BTC-PERP', side: 'sell', amount: parseAmount('0.05') }),
+      }),
+    });
+    const source: SupportLinkedSource = {
+      venue: async () => ({
+        venue: { id: 'test-venue' },
+        arrivals: async ({ owner }: UserVenueAccount) => ({
+          value: [
+            {
+              arrivalId: owner === A ? 'dep:1' : 'dep:theirs',
+              kind: 'deposit' as const,
+              asset: 'USDC',
+              amount: parseAmount('2000'),
+              arrivedAt: new Date('2026-12-01T09:33:00.000Z'),
+            },
+          ],
+        }),
+        withdrawal: async () => ({ value: null }),
+      }),
+      store: {
+        ownerSignedAccounts: async (userId: string) => (userId === USER ? [{ owner: A, subAccount: null }] : []),
+        find: async (userId: string, key: string) => (userId === USER && key === 'order:a:1' ? row : null),
+      },
+      orderState: async () => ({ state: 'accepted', order: partial<UserVenueOrder>({ status: 'partially_filled' }) }),
+    };
+    const records = [
+      { kind: 'deposit' as const, recordId: 'dep:1' },
+      { kind: 'deposit' as const, recordId: 'dep:theirs' },
+      { kind: 'order' as const, recordId: 'order:a:1' },
+      { kind: 'withdrawal' as const, recordId: 'order:a:1' },
+      { kind: 'order' as const, recordId: 'order:b:1' },
+    ];
+    const read = await linkedRecords(source, { userId: USER, records });
+    expect(read.map(({ recordId, kind, facts }) => [kind, recordId, facts.state, facts.asset, facts.side])).toEqual([
+      ['deposit', 'dep:1', 'done', 'USDC', null],
+      ['order', 'order:a:1', 'part_done', 'BTC-PERP', 'sell'],
+    ]);
+    expect(await linkedRecords(source, { userId: '22222222-2222-4222-8222-222222222222', records })).toEqual([]);
   });
 });

@@ -13,23 +13,8 @@ import { kybDocumentRowSchema, kybUploadRulesSchema } from '@intafaced/contracts
 import { KybError } from './kyb-service.js';
 import type { KybEntityTypeService } from './kyb-entity-types.js';
 
-/**
- * THE DOCUMENT CHECKLIST AND UPLOAD OF A BUSINESS APPLICATION (I-kyc-compliance-22).
- *
- * Which documents a type needs is the owner's published list (`kyb-entity-types.ts`). The size cap and accepted content
- * types are the owner's upload rules (`pay.kyb_upload_rules`); blank rules refuse the upload, this file supplies no
- * number. Bytes are encrypted before they reach the database with a key from the environment (`PAY_KYB_DOC_KEY`,
- * 32 bytes as base64 or 64 hex characters); without it the upload refuses. The checklist shows metadata only; the
- * bytes come back out only to a compliance reviewer (`file`), and each such read is recorded. A reviewer gives each
- * upload one verdict (`review`) while its application is a draft or still under review. An application under review
- * takes a new file only for a document marked Invalid; the rest stays as sent. The automatic document check is an
- * outside service and is shown as not connected.
- * Uploads at or below the application's `documents_after_seq` (set by a restart or a type change) no longer count.
- */
-
 export const KYB_DOC_KEY_ENV = 'PAY_KYB_DOC_KEY';
 
-/** A 32-byte AES key from the environment, or null when blank or malformed. No improvised key. */
 export function parseKybDocKey(raw: string | undefined | null): Buffer | null {
   const trimmed = raw?.trim();
   if (!trimmed) return null;
@@ -37,7 +22,6 @@ export function parseKybDocKey(raw: string | undefined | null): Buffer | null {
   return buf.length === 32 ? buf : null;
 }
 
-/** The ciphertext is bound to its row: swapped between applications, keys or contents it fails to open. */
 function aad(applicationId: string, documentKey: string, sha256: string): Buffer {
   return Buffer.from(`kyb-document:${applicationId}:${documentKey}:${sha256}`);
 }
@@ -57,7 +41,6 @@ export function decrypt(key: Buffer, sealed: Buffer, nonce: Buffer, additional: 
   return Buffer.concat([decipher.update(sealed.subarray(0, sealed.length - 16)), decipher.final()]);
 }
 
-/** An application as an upload or a verdict needs it. `under_review`: sent, and its verification is still pending. */
 interface OpenApplication {
   state: 'draft' | 'submitted';
   entity_type: never;
@@ -66,7 +49,6 @@ interface OpenApplication {
   under_review: boolean;
 }
 
-/** Read with the caller's connection; `lock` takes a share lock on the application and its merchant (a decision waits). */
 async function openApplication(q: Queryable, applicationId: string, lock: boolean): Promise<OpenApplication> {
   const [app] = lock
     ? await q<OpenApplication[]>`
@@ -86,7 +68,7 @@ async function openApplication(q: Queryable, applicationId: string, lock: boolea
   return app;
 }
 
-/** Length as people count it (code points), the way PostgreSQL's `length()` checks the stored reason. */
+/** External: Length as people count it (code points), the way PostgreSQL's `length()` checks the stored reason. */
 const charCount = (text: string): number => [...text].length;
 
 export interface DocumentRow {
@@ -100,10 +82,6 @@ export interface DocumentRow {
   created_at: Date;
 }
 
-/**
- * The current upload of each document key of an application: the latest row per key above the boundary a restart or
- * type change set. Read with the caller's connection, so a transaction sees its own view.
- */
 export async function currentDocuments(q: Queryable, applicationId: string, afterSeq: string | number): Promise<DocumentRow[]> {
   return q<DocumentRow[]>`
     SELECT DISTINCT ON (document_key) id, document_key, content_type, byte_length, sha256, state, rejection_reason, created_at
@@ -137,7 +115,6 @@ export class KybDocumentService {
     private readonly docKey: Buffer | null,
   ) {}
 
-  /** The owner's upload rules, or null while they are unpublished. */
   async uploadRules(): Promise<KybUploadRules | null> {
     const [row] = await this.sql<Array<{ max_bytes: number; content_types: string[] }>>`
       SELECT max_bytes, content_types FROM pay.kyb_upload_rules WHERE singleton
@@ -145,7 +122,6 @@ export class KybDocumentService {
     return row ? kybUploadRulesSchema.parse({ maxBytes: row.max_bytes, contentTypes: row.content_types }) : null;
   }
 
-  /** Every document the type requires, with the latest upload's state. Refuses when the type's requirements are no longer published. */
   async checklist(applicationId: string): Promise<KybDocumentChecklistView> {
     const app = await openApplication(this.sql, applicationId, false);
     const requirements = await this.entityTypes.requirements(app.entity_type, app.country);
@@ -159,15 +135,6 @@ export class KybDocumentService {
     };
   }
 
-  /**
-   * Store one document for a required key of an open draft, or a new file for a document marked Invalid on an
-   * application still under review. Refusals, in order: rules unset, key unset, application submitted (and not a
-   * resend of an Invalid document), key not on the type's list, content type not accepted, bytes over the cap.
-   * Sending the bytes that are already the key's latest returns that row, unless that row was marked Invalid
-   * (`pay.kyb_document_same_file`); any other bytes, including an earlier file sent again, become the new latest. The
-   * application and its merchant are read under a share lock, so a submit or a decision in flight either finishes
-   * first or waits for this upload; a lock per (application, key) serialises uploads of one document.
-   */
   async upload(input: {
     applicationId: string;
     key: string;
@@ -211,7 +178,6 @@ export class KybDocumentService {
       this.sql,
       async (tx) => {
         const open = await openApplication(tx, input.applicationId, true);
-        // A type change or restart that committed after the checks above cleared what this upload was picked for.
         if (
           open.entity_type !== app.entity_type ||
           open.country !== app.country ||
@@ -226,7 +192,6 @@ export class KybDocumentService {
            WHERE application_id = ${input.applicationId} AND document_key = ${input.key} AND seq > ${open.documents_after_seq}
            ORDER BY seq DESC LIMIT 1
         `;
-        // Once sent, only a document marked Invalid takes a new file, and only while the application is under review.
         if (open.state !== 'draft' && !(open.under_review && latest?.state === 'rejected')) {
           throw new KybError('The application is submitted and cannot be changed', 'pay.kyb_application_submitted');
         }
@@ -248,12 +213,7 @@ export class KybDocumentService {
     );
   }
 
-  /**
-   * For compliance: a merchant's current application (its open draft, else the latest sent) and every document its type
-   * asks for, with who gave each verdict and when. A type no longer published still lists the keys that were sent.
-   */
   async reviewView(merchantId: string): Promise<KybDocumentReviewView> {
-    // One snapshot: a verdict landing between the reads cannot show a waiting row with a reviewer.
     return transaction(this.sql, (tx) => this.reviewViewIn(tx, merchantId), { isolation: 'repeatable read', maxAttempts: 3 });
   }
 
@@ -313,12 +273,6 @@ export class KybDocumentService {
     };
   }
 
-  /**
-   * One verdict on the upload `documentId`, by a compliance reviewer. The upload must still be its key's current one
-   * (a newer file or a restart makes it `pay.kyb_document_not_current`), and its application a draft or still under
-   * review (a decided one is `pay.kyb_application_decided`). The same verdict and reason again return the row
-   * unchanged; any other verdict on a reviewed upload is `pay.kyb_document_already_reviewed`.
-   */
   async review(input: {
     applicationId: string;
     documentId: string;
@@ -369,7 +323,6 @@ export class KybDocumentService {
     );
   }
 
-  /** The bytes of one upload for a compliance reviewer, checked against the stored digest. The read is recorded first. */
   async file(input: { applicationId: string; documentId: string; actorId: string }): Promise<KybDocumentFile> {
     if (!this.docKey) throw new KybError('The document encryption key is not set', 'pay.kyb_doc_key_unset');
     const [doc] = await this.sql<Array<{ document_key: string; content_type: string; sha256: string; ciphertext: Buffer; nonce: Buffer }>>`

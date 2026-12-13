@@ -4,8 +4,6 @@ import type { PayCallResult } from '@/lib/merchants/pay-call';
 import { formatUtc } from '@/lib/merchants/time';
 import { FailureState, shortId, StateBlock, StatusChip } from './ui';
 
-/** Shared halt views: used by the merchant's Halts tab and the Treasury and halts page. */
-
 const HALT_SCOPE: Record<string, { label: string; hint: string }> = {
   intake: { label: 'Taking payments', hint: 'Intake: new payments are refused while this is halted.' },
   conversion: { label: 'Converting currency', hint: 'Conversion: no new conversion orders while this is halted.' },
@@ -71,11 +69,6 @@ export function AutoTripCard({ autoTrip }: { autoTrip: PayHaltAutoTrip }) {
   );
 }
 
-/**
- * Clears that one founder proposed and a different founder has not confirmed yet (`payHalts.pendingClears`). Read only
- * here: confirming happens on the Ledger halts desk (/ledger), which repeats the same request as the second founder. Every row's halt is
- * STILL ON until then.
- */
 export function PendingClearsPanel({
   result,
   currentUserId,
@@ -84,7 +77,6 @@ export function PendingClearsPanel({
 }: {
   result: PayCallResult<{ proposals: readonly PayHaltPendingClear[]; nextCursor: string | null }>;
   currentUserId?: string | undefined;
-  /** On a merchant page only the clears that cover that merchant are listed. */
   merchantId?: string | undefined;
   retryHref: string;
 }) {

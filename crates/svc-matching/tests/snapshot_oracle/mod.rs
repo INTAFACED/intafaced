@@ -1,7 +1,3 @@
-//! The snapshot oracle (#11465): a cold start from a durable snapshot must rebuild what a replay of the whole journal
-//! rebuilds. [`holds`] takes an engine a test drove, replays its journal whole, and then starts again from a snapshot
-//! cut after records spread over it, each followed by the records after it; every start must leave the same
-//! [`MatchingEngine::cold_view`], and so must the live engine itself, whose state the service snapshots.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -17,7 +13,6 @@ use svc_matching::journal::io::EngineJournal;
 use svc_matching::journal::record::{JournalCommand, JournalRecord};
 use svc_matching::journal::replay::MemorySnapshotSink;
 
-/// A journal in memory that starts after a snapshot, as the file journal does after a cut.
 struct AfterSnapshot {
     snapshot: Option<Json>,
     base: usize,
@@ -63,8 +58,6 @@ fn started(journal: AfterSnapshot, clock: fn() -> i64) -> MatchingEngine {
     engine
 }
 
-/// Every cut of `live`'s journal starts to the same view as the whole replay, and the whole replay to the live view.
-/// Returns how many records the journal held.
 pub fn holds(live: &MatchingEngine, clock: fn() -> i64) -> usize {
     let records = live.journal().read().unwrap();
     let whole = cuts_hold(&records, clock);
@@ -76,11 +69,8 @@ pub fn holds(live: &MatchingEngine, clock: fn() -> i64) -> usize {
     records.len()
 }
 
-/// At most this many cuts a journal, spread evenly and the last always among them: every cut of the two long workloads
-/// held when this was written, and sixteen keep the suite quick.
 const CUTS: usize = 16;
 
-/// Cuts of `records` start to the same view as their whole replay, which it returns.
 pub fn cuts_hold(records: &[JournalRecord], clock: fn() -> i64) -> Json {
     let whole = started(
         AfterSnapshot {

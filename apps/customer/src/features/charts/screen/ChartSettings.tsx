@@ -1,9 +1,3 @@
-/**
- * Chart settings: one dialog with six sections (Symbol, Status line, Scales, Canvas, Trading, Alerts). The options are
- * saved on this device as they change. Trading and Alerts keep what the chart shows (the order button on the price scale,
- * the alert levels) and link to the controls that place orders and set alerts: the dialog itself places no order and sets
- * no alert.
- */
 import { useState } from 'react';
 import { Button, Checkbox, Dialog } from './deps';
 import { tabKeys } from '../../../shared/tab-keys';
@@ -22,7 +16,6 @@ const SECTION_KEY = {
   alerts: 'Settings tab alerts',
 } as const;
 
-/** Each boolean option: the section it sits in, its key and the copy that names it. */
 const OPTIONS: readonly {
   section: Section;
   key: keyof Settings;

@@ -4,10 +4,6 @@ import { LOADING, prepareDemoPage } from '../../../../../../tests/demo-world/pag
 
 useDemoNode();
 
-// A Positions panel narrower than a position's one line keeps the redesign's one header line and each position's figures
-// on one line, as S02 and S21 draw them (issue 12921): each heading on one line, one cut short ending in "…" with its whole
-// name kept, and each heading over its own figures. Before, the headings wrapped onto as many as four lines (S02's Options
-// layout at 1440) and each position's figures onto two or three. Its keys keep the line under the figures.
 const PRESETS = ['Trade', 'Two charts', 'P&L', 'Options'];
 const WINDOWS = [
   { width: 1710, height: 985 },
@@ -36,7 +32,6 @@ for (const size of WINDOWS) {
       await expect(positions.locator('tbody tr')).toHaveCount(2);
       found[tab] = await positions.evaluate((list) => {
         const panel = list.getBoundingClientRect().width;
-        // The words' line middles drawn in a row: one line when they all lie within 8px of each other.
         const lines = (cells) => {
           const middles = cells.flatMap((cell) => {
             const range = document.createRange();
@@ -45,7 +40,6 @@ for (const size of WINDOWS) {
           });
           return Math.max(...middles) - Math.min(...middles) <= 8;
         };
-        // Each heading stands over its own column's figures: their boxes share the column's span.
         const columns = [...list.querySelectorAll('thead th')]
           .filter((th) => th.getClientRects().length > 0)
           .flatMap((th, i) =>
@@ -58,7 +52,6 @@ for (const size of WINDOWS) {
               .map((td) => `${th.textContent} over ${td.textContent}`),
           );
         const heads = [...list.querySelectorAll('thead th')].filter((th) => th.textContent.trim());
-        // A heading cut short: its button narrower than its name, which then ends in "…" and keeps the name whole.
         const cut = heads
           .map((th) => th.querySelector('.lt-sort'))
           .filter((key) => key && key.scrollWidth > key.clientWidth + 0.5)
@@ -75,7 +68,6 @@ for (const size of WINDOWS) {
         };
       });
     }
-    // Every layout here puts the positions in a panel narrower than their one line (93rem) at both windows.
     const each = { narrow: true, header: true, rows: [true, true], misaligned: [], cutWithoutEllipsis: [] };
     expect(found).toEqual(Object.fromEntries(PRESETS.map((tab) => [tab, each])));
   });

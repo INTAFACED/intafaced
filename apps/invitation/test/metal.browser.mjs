@@ -1,4 +1,3 @@
-// Actual compiled UI/runtime regression. Local strict capture fixture; no live writes or email.
 import { chromium, expect } from '@playwright/test';
 import { outreachCaptureInputSchema, outreachContinuationInputSchema } from '../../../packages/contracts/dist/index.js';
 import { createServer } from 'node:http';
@@ -22,7 +21,7 @@ const server = createServer(async (req, res) => {
     let text = '';
     for await (const part of req) text += part;
     const input = outreachCaptureInputSchema.parse(JSON.parse(text));
-    captures.push(input.requestId); // Never record capability or contact data.
+    captures.push(input.requestId);
     await new Promise((r) => setTimeout(r, 900));
     const capturedAt = new Date().toISOString();
     const submissionId = randomUUID();
@@ -88,7 +87,6 @@ const launchOptions = {
 const persistent = profile ? await chromium.launchPersistentContext(profile, launchOptions) : undefined;
 const browser = persistent?.browser() || (await chromium.launch(launchOptions));
 if (profile) {
-  // Inspect only processes matching this unique private profile; never inspect or kill a Default profile.
   const pids = execFileSync('pgrep', ['-f', profile], { encoding: 'utf8' }).trim().split(/\s+/);
   const owned = pids
     .map((pid) => {
@@ -140,7 +138,6 @@ try {
     await page.getByLabel('Your name', { exact: true }).pressSequentially('Shader regression visitor', { delay: 15 });
     await page.getByLabel('Email', { exact: true }).pressSequentially(`shader-${width}@example.invalid`, { delay: 15 });
     await page.waitForTimeout(1100);
-    // Contact is two screens: the metal Continue only moves on; the save is on the second screen.
     await page.getByRole('button', { name: 'Continue', exact: true }).click();
     await expect(page.getByRole('heading', { name: 'A little more, if you like.' })).toBeFocused();
     const save = page.getByRole('button', { name: 'Save details & continue', exact: true });

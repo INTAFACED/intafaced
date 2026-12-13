@@ -2,26 +2,15 @@ import { type Amount, add, parseAmount, formatAmount, mul, ZERO } from '@intafac
 import type { OrderBook } from '@intafaced/exchange-contract';
 import { isRoutable, type LiquiditySource } from './source.js';
 
-/**
- * CONSOLIDATED ORDER BOOK.
- *
- * One depth view assembled from every routable venue, each level tagged with
- * where it actually lives. The user sees a single book; the router sees the
- * attribution. Both are true at once, which is the whole trick.
- */
-
 export interface ConsolidatedLevel {
   readonly price: Amount;
   readonly amount: Amount;
-  /** Which venues contribute to this price, and how much each. */
   readonly sources: ReadonlyArray<{ venueId: string; amount: Amount }>;
 }
 
 export interface ConsolidatedBook {
   readonly symbol: string;
-  /** Descending by price. */
   readonly bids: readonly ConsolidatedLevel[];
-  /** Ascending by price. */
   readonly asks: readonly ConsolidatedLevel[];
   readonly timestamp: Date;
   readonly venues: readonly string[];
@@ -34,16 +23,12 @@ interface Contribution {
 }
 
 function mergeSide(books: ReadonlyArray<{ venueId: string; book: OrderBook }>, side: 'bids' | 'asks', depth: number): ConsolidatedLevel[] {
-  // Price → contributions. Keyed by the canonical decimal string so that
-  // "100.50" and "100.5" are the same price level, which they are.
   const byPrice = new Map<string, { price: Amount; contributions: Contribution[] }>();
 
   for (const { venueId, book } of books) {
     for (const [priceStr, amountStr] of book[side]) {
       const price = parseAmount(priceStr);
       const amount = parseAmount(amountStr);
-      // amount<=0 was already dropped; price 0/negative sorts first on a buy
-      // and sweepCost would fill at cost 0 — 0 reads as filled-at-zero.
       if (amount <= 0n || price <= 0n) continue;
 
       const key = formatAmount(price);
@@ -64,7 +49,6 @@ function mergeSide(books: ReadonlyArray<{ venueId: string; book: OrderBook }>, s
   return levels.slice(0, depth);
 }
 
-/** Unset / not a positive int — never invent a 50-level product window. */
 export const CONSOLIDATED_BOOK_DEPTH_UNSET = 'venue.consolidated_book.depth_unset' as const;
 
 export class ConsolidatedBookRefusedError extends Error {
@@ -122,7 +106,6 @@ export async function consolidateBook(
   };
 }
 
-/** Best bid / best ask across all venues, with attribution. */
 export function topOfBook(book: ConsolidatedBook): {
   bid: ConsolidatedLevel | null;
   ask: ConsolidatedLevel | null;
@@ -133,30 +116,14 @@ export function topOfBook(book: ConsolidatedBook): {
   return { bid, ask, spread: bid && ask ? ask.price - bid.price : null };
 }
 
-/**
- * A consolidated book can be crossed — venue A's bid above venue B's ask —
- * which is a real arbitrage, not a bug. Surfacing it is the point: it is a
- * signal for the internal market maker (§5.2) and a warning that naive routing
- * would trade against itself.
- */
 export function isCrossed(book: ConsolidatedBook): boolean {
   const { bid, ask } = topOfBook(book);
   return bid !== null && ask !== null && bid.price >= ask.price;
 }
 
-/**
- * Cost of sweeping `amount` from one side of the consolidated book, walking
- * levels until filled. Returns what actually fills — a partial answer beats a
- * confident wrong one.
- */
 export interface SweepCost {
   readonly filled: Amount;
   readonly cost: Amount;
-  /**
-   * Quantity-weighted average. Typed `Amount` so consumers can assign it to
-   * `VenueQuote.price`. Empty fill refuses this field rather than reporting 0
-   * (filled-at-zero) or null (breaks that assignment).
-   */
   readonly averagePrice: Amount;
   readonly levelsConsumed: number;
 }
@@ -170,8 +137,6 @@ export function sweepCost(book: ConsolidatedBook, side: 'buy' | 'sell', amount: 
 
   for (const level of levels) {
     if (remaining <= 0n) break;
-    // Books built outside mergeSide (svc-dex asConsolidatedBook) can still
-    // carry a 0-price level. Walking it would fill at cost 0.
     if (level.price <= 0n || level.amount <= 0n) continue;
     const take = remaining < level.amount ? remaining : level.amount;
     cost = add(cost, mul(level.price, take));

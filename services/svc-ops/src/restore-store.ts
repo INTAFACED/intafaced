@@ -5,21 +5,17 @@ import { OPS_LIST_LIMIT_CAP } from './list-limit.js';
 import type { WatermarkStamp } from './operator-desks.js';
 
 export interface RestoreStampStore {
-  /** The stored stamp for this key. A different fingerprint is a conflict, never a second row. */
   find(key: string, fingerprint: string): Promise<WatermarkStamp | null>;
-  /** Appends the stamp, or returns the row a racing call stored first under the same key. */
   append(key: string, fingerprint: string, stamp: WatermarkStamp): Promise<WatermarkStamp>;
   list(): Promise<readonly WatermarkStamp[]>;
 }
 
-/** Digest of the request body, so a reused key with another body is told apart without storing the body twice. */
 export function stampFingerprint(body: unknown): string {
   return createHash('sha256').update(JSON.stringify(body)).digest('hex');
 }
 
 const conflict = () => new OpsError(OPS_IDEMPOTENCY_CONFLICT, 'This idempotency key was already used for a different request');
 
-/** For tests that need a store without PostgreSQL. A running service uses the durable store. */
 export function createMemoryRestoreStore(): RestoreStampStore {
   const rows = new Map<string, { fingerprint: string; stamp: WatermarkStamp }>();
   return {
@@ -65,7 +61,6 @@ const toStamp = (row: StampRow): WatermarkStamp => ({
   integrity: row.integrity,
 });
 
-/** Stamps live in `ops.restore_stamps`: append-only, one row per idempotency key, in the same schema as the CRM. */
 export function createPgRestoreStore(sql: Sql): RestoreStampStore {
   const byKey = async (key: string, fingerprint: string): Promise<WatermarkStamp | null> => {
     const [row] = await sql<StampRow[]>`SELECT service,kind,watermark,recorded_at,recorded_by,approver_id,integrity,fingerprint

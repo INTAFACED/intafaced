@@ -1,46 +1,20 @@
 import type { RecipeName } from './index.js';
 
-/**
- * D26-P0-09 — Fee + revenue recipe map (DIRECTION §8 item 6).
- *
- * Closed matrix: every fee / revenue path is either a **named recipe already
- * exported from this package**, or a **§13 socket / DIRECTION residual**.
- * Agents must not invent ledger recipes — this inventory only records what
- * tip already has. Adding a path that needs a new recipe is an owner event,
- * not a silent PR.
- *
- * `RECIPES_TOUCHING_HOUSE_FEES` is the machine half: every recipe whose source
- * posts to `houseFees(...)` must appear on at least one matrix row. The test
- * re-derives that set from recipe sources so a new fee-touching recipe that
- * skips the matrix fails CI.
- */
-
 type FeeRevenueRecipeClosure = {
   kind: 'recipe';
   recipe: RecipeName;
-  /** `houseFees(<module>, …)` slug when the path collects or draws a fee pot. */
   feeModule?: string;
   note: string;
 };
 
 type FeeRevenueSocketClosure = {
   kind: 'socket';
-  /**
-   * Tracker id (`socket.*` / product row) or a DIRECTION residual pointer
-   * (`DIRECTION§8.…`). Sockets must exist in `tooling/tracker/features.mjs`
-   * when they use the `socket.` / product-id form.
-   */
   socket: string;
   note: string;
 };
 
 export type FeeRevenueClosure = FeeRevenueRecipeClosure | FeeRevenueSocketClosure;
 
-/**
- * Product fee / revenue paths → named recipe or §13.
- * Keys are stable path ids (not recipe names) so one recipe can close several
- * surfaces (e.g. `feeCharge` for agents metering and bank/card charges).
- */
 export const FEE_REVENUE_PATHS = {
   'trade.spot.fill_fee': {
     kind: 'recipe',
@@ -295,11 +269,6 @@ export const FEE_REVENUE_PATHS = {
   },
 } as const satisfies Record<string, FeeRevenueClosure>;
 
-/**
- * Every recipe whose implementation posts `houseFees(...)`.
- * Keep in lockstep with recipe sources — the inventory test re-derives this
- * from disk and fails on drift (no silent new fee recipe).
- */
 export const RECIPES_TOUCHING_HOUSE_FEES = [
   'tradeFill',
   'tradeFillFeeCorrection',

@@ -2,6 +2,7 @@
 import { randomUUID } from 'node:crypto';
 import path from 'node:path';
 import { test, expect } from './journey.mjs';
+import { walletSection } from './wallet-page.mjs';
 import { keccak256, toHex } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
 import { DEVICE_KEY, EDGE, ORIGIN, ROOT, api, fromUnits, fund, journeyState, json, toUnits } from './stack.mjs';
@@ -296,7 +297,13 @@ test(`${J} #3 orders a physical card with a design and a speed: design choice, d
   await expect(delivery).toContainText('Express');
   await expect(delivery).toContainText('Ordered');
   const estimate = new Date(ordered + 2 * 86_400_000);
-  const expected = new Intl.DateTimeFormat('en', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' }).format(estimate);
+  const parts = Object.fromEntries(
+    new Intl.DateTimeFormat('en', { day: 'numeric', month: 'short', year: 'numeric' })
+      .formatToParts(estimate)
+      .map((p) => [p.type, p.value]),
+  );
+  const expected =
+    parts.year === String(new Date().getFullYear()) ? `${parts.day} ${parts.month}` : `${parts.day} ${parts.month} ${parts.year}`;
   await expect(delivery.getByTestId('card-delivery-estimate')).toContainText(expected);
   // Tracking: the bank itself names what delivery cannot do here (no printer or courier: `hardware`), and the page
   // shows the bank's code, with no tracking number until a carrier gives one.
@@ -774,7 +781,7 @@ test(`${J} #7 sees cashback in USDC on card spend with the rank-linked tier: rec
   await installTestWallet(page, { chainId: CHAIN_ID, privateKey: walletKey });
   await signInPerson(page);
   await page.goto('/wallet');
-  await page.getByRole('button', { name: 'Venue account', exact: true }).click();
+  await walletSection(page, 'Venue account');
   await page.getByRole('button', { name: `Connect ${TEST_WALLET.name}` }).click();
   await page.getByRole('button', { name: 'Connect to my account' }).click();
   await page.locator('[data-sheet="sign"]').getByRole('button', { name: 'Continue in wallet' }).click();

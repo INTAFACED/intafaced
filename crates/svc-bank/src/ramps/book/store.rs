@@ -1,11 +1,3 @@
-//! The withdrawal address store (`withdraw-destination.ts`, `UserWithdrawDestinationStore`): the legacy one-per-kind
-//! slot the off-ramp writes, and the customer's saved address book, with every shape check the TypeScript makes.
-//!
-//! A saved entry starts `pending` until the customer approves it (by an emailed link or from another signed-in device),
-//! then `cooling`: its cooling-off runs from the approval. Entries from before approvals existed, and the legacy slot, are
-//! `active`. The label is unique per customer (case-insensitive), the number of saved entries is the owner's
-//! `BANK_ADDRESS_BOOK_CAP`, and a rename never moves `updated_at` (the cooling clock).
-
 use postgres::{GenericClient, IsolationLevel, Row, Transaction};
 use service_kit::time::Instant;
 use sha3::{Digest, Keccak256};
@@ -16,23 +8,18 @@ use crate::partner::refuse;
 use crate::ramps::refs::{is_bank_destination_ref, is_evm_address_ref, js_trim};
 use crate::spaces::space::{db, pg};
 
-/// `DESTINATION_STATES`.
 pub const STATES: [&str; 5] = ["pending", "cooling", "active", "blocked", "archived"];
 
-/// `WithdrawDestination`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Destination {
     pub destination_id: String,
     pub user_id: String,
-    /// `crypto` or `bank`.
     pub kind: String,
     pub r#ref: String,
     pub label: Option<String>,
-    /// None on the legacy slot, which is not tied to an asset or network.
     pub asset_id: Option<String>,
     pub network: Option<String>,
     pub tag: Option<String>,
-    /// `legacy` (the one-per-kind slot the off-ramp writes) or `customer` (a saved address-book entry).
     pub origin: String,
     pub state: String,
     pub added_at: Instant,
@@ -40,18 +27,15 @@ pub struct Destination {
     pub lookalike_of: Option<String>,
     pub lookalike_confirmed_at: Option<Instant>,
     pub approved_at: Option<Instant>,
-    /// `link` or `device`.
     pub approved_by: Option<String>,
 }
 
-/// `SavedOn`: the sign-in and the trusted device an entry was saved from; none where the token named none.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct SavedOn {
     pub fam: Option<String>,
     pub dev: Option<String>,
 }
 
-/// `SaveDestinationInput`.
 #[derive(Debug, Clone, Default)]
 pub struct SaveInput<'a> {
     pub user_id: &'a str,
@@ -64,7 +48,6 @@ pub struct SaveInput<'a> {
     pub saved_on: SavedOn,
 }
 
-/// `assertBookEntry`'s answer: the entry as the store keeps it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BookEntry {
     pub asset_id: String,
@@ -79,12 +62,10 @@ fn invalid(message: impl Into<String>) -> Refusal {
     refuse("bank.ramp_invalid_destination", message)
 }
 
-/// JavaScript's `.length`: UTF-16 code units.
 pub fn js_len(s: &str) -> usize {
     s.encode_utf16().count()
 }
 
-/// `/[\u0000-\u001f]/`.
 fn has_control(s: &str) -> bool {
     s.chars().any(|c| u32::from(c) <= 0x1f)
 }
@@ -108,17 +89,14 @@ fn hex_groups(s: &str, version: bool) -> bool {
                 && matches!(b.get(19), Some(b'8' | b'9' | b'a' | b'b' | b'A' | b'B'))))
 }
 
-/// `UUID_RE`: a version 1 to 8 uuid with its variant bits, any case.
 pub fn is_uuid(s: &str) -> bool {
     hex_groups(s, true)
 }
 
-/// `GUID_RE` (`z.guid()`): any 8-4-4-4-12 hex id.
 pub fn is_guid(s: &str) -> bool {
     hex_groups(s, false)
 }
 
-/// `/^[1-9][0-9]{0,N}$/` on a trimmed value: the number, or none.
 pub fn positive_digits(raw: Option<&str>, max_digits: usize) -> Option<i64> {
     let t = js_trim(raw.unwrap_or_default());
     let b = t.as_bytes();
@@ -129,7 +107,6 @@ pub fn positive_digits(raw: Option<&str>, max_digits: usize) -> Option<i64> {
     if ok { t.parse().ok() } else { None }
 }
 
-/// `requireAddressBookCap`: unset, blank, zero or not a whole number refuses `bank.address_book_cap_unset`.
 pub fn require_address_book_cap(raw: Option<&str>) -> Result<i64, Refusal> {
     positive_digits(raw, 6).ok_or_else(|| {
         refuse(
@@ -139,7 +116,6 @@ pub fn require_address_book_cap(raw: Option<&str>) -> Result<i64, Refusal> {
     })
 }
 
-/// `assertDestinationLabel`.
 pub fn assert_label(label: &str) -> Result<String, Refusal> {
     if js_trim(label) != label || js_len(label) < 1 || js_len(label) > 64 || has_control(label) {
         return Err(invalid(
@@ -149,7 +125,6 @@ pub fn assert_label(label: &str) -> Result<String, Refusal> {
     Ok(label.to_owned())
 }
 
-/// `assertSavedOn`: each a uuid (lower-cased) or none; anything else is a caller bug, refused.
 pub fn assert_saved_on(input: &SavedOn) -> Result<SavedOn, Refusal> {
     let one = |v: &Option<String>| -> Result<Option<String>, Refusal> {
         match v {
@@ -164,7 +139,6 @@ pub fn assert_saved_on(input: &SavedOn) -> Result<SavedOn, Refusal> {
     })
 }
 
-/// `assertBookEntry`: normalise and check one address-book entry. Crypto only.
 pub fn assert_book_entry(input: &SaveInput<'_>) -> Result<BookEntry, Refusal> {
     let asset_id = js_trim(input.asset_id).to_uppercase();
     let asset_ok = (1..=16).contains(&asset_id.len())
@@ -221,13 +195,10 @@ pub fn assert_book_entry(input: &SaveInput<'_>) -> Result<BookEntry, Refusal> {
     })
 }
 
-/// `keccak_256`.
 pub fn keccak(bytes: &[u8]) -> [u8; 32] {
     Keccak256::digest(bytes).into()
 }
 
-/// `evmChecksumMatches` (EIP-55): all lower or all upper case carries no checksum and passes. Only meaningful on an
-/// `isEvmAddressRef` shape.
 pub fn evm_checksum_matches(r: &str) -> bool {
     let hex = js_trim(r).get(2..).unwrap_or_default();
     if hex == hex.to_lowercase() || hex == hex.to_uppercase() {
@@ -244,8 +215,6 @@ pub fn evm_checksum_matches(r: &str) -> bool {
     })
 }
 
-/// `lookalikeOf`: the first saved entry `r` shows like (`0x` and four characters, then the last four, any case) but is
-/// not; none when `r` is already in the book or not an EVM address.
 pub fn lookalike_of<'a>(r: &str, saved: &'a [Destination]) -> Option<&'a Destination> {
     let address = js_trim(r).to_lowercase();
     if !is_evm_address_ref(&address) {
@@ -270,7 +239,6 @@ pub fn lookalike_of<'a>(r: &str, saved: &'a [Destination]) -> Option<&'a Destina
     })
 }
 
-/// `asKind`.
 pub fn as_kind(kind: &str) -> Result<&'static str, Refusal> {
     match js_trim(kind) {
         "crypto" => Ok("crypto"),
@@ -281,12 +249,10 @@ pub fn as_kind(kind: &str) -> Result<&'static str, Refusal> {
     }
 }
 
-/// `ref.slice(0, n)` in UTF-16 units.
 fn js_slice_to(s: &str, n: usize) -> String {
     String::from_utf16_lossy(&s.encode_utf16().take(n).collect::<Vec<_>>())
 }
 
-/// `assertPersistableWithdrawDestination`: the kind and the address's shape (and an EVM address's checksum).
 pub fn assert_persistable(kind: &str, r: &str) -> Result<(&'static str, String), Refusal> {
     let kind = as_kind(kind)?;
     let r = js_trim(r);
@@ -317,7 +283,6 @@ pub fn assert_persistable(kind: &str, r: &str) -> Result<(&'static str, String),
     Ok((kind, r.to_owned()))
 }
 
-/// `MISSING`.
 pub fn missing(user_id: &str, what: &str) -> Refusal {
     refuse(
         "bank.withdraw_destination_missing",
@@ -347,7 +312,6 @@ fn ms(col: &str) -> String {
     format!("floor(extract(epoch from {col}) * 1000)::int8")
 }
 
-/// The columns every read selects, in [`from_row`]'s order.
 fn cols() -> String {
     format!(
         "destination_id::text, user_id, kind, ref, label, asset_id, network, tag, origin, state, {}, {}, \
@@ -359,7 +323,6 @@ fn cols() -> String {
     )
 }
 
-/// `toDestination`.
 fn from_row(r: &Row) -> Result<Destination, Refusal> {
     let s = |i: usize| r.try_get::<_, String>(i).map_err(|e| pg(&e));
     let o = |i: usize| r.try_get::<_, Option<String>>(i).map_err(|e| pg(&e));
@@ -404,7 +367,6 @@ fn unique_violation(e: &postgres::Error, suffix: &str) -> bool {
     })
 }
 
-/// `@intafaced/db`'s `transaction`: serializable, retried up to five times on a serialization failure or deadlock.
 pub fn serializable<T>(
     store: &Store,
     mut f: impl FnMut(&mut Transaction<'_>) -> Result<T, Refusal>,
@@ -440,9 +402,6 @@ fn book_lock(c: &mut impl GenericClient, user_id: &str) -> Result<(), Refusal> {
     .map_err(|e| pg(&e))
 }
 
-/// `UserWithdrawDestinationStore.persist`: the legacy slot, one address per kind, overwritten by the next. Takes the
-/// customer's address-book lock, the one `save` takes, in its own transaction (a savepoint inside the caller's).
-/// `cap_raw` is not read: the legacy slot is not counted against the book's cap.
 pub fn persist(
     c: &mut impl GenericClient,
     _cap_raw: Option<&str>,
@@ -484,7 +443,6 @@ pub fn persist(
     Ok(row)
 }
 
-/// `UserWithdrawDestinationStore.require`: the legacy slot of this kind only; a saved book entry is never picked.
 pub fn require(
     c: &mut impl GenericClient,
     user_id: &str,
@@ -507,7 +465,6 @@ pub fn require(
     }
 }
 
-/// `UserWithdrawDestinationStore.list`: every entry of the customer's, oldest first.
 pub fn list(c: &mut impl GenericClient, user_id: &str) -> Result<Vec<Destination>, Refusal> {
     c.query(
         &format!(
@@ -523,8 +480,6 @@ pub fn list(c: &mut impl GenericClient, user_id: &str) -> Result<Vec<Destination
     .collect()
 }
 
-/// `UserWithdrawDestinationStore.save`: the same (asset, network, address, tag) again returns the stored entry; a new
-/// one is saved `pending` within the owner's cap and with a label the customer has not used.
 pub fn save(
     store: &Store,
     cap_raw: Option<&str>,
@@ -601,7 +556,6 @@ pub fn save(
     })
 }
 
-/// `UserWithdrawDestinationStore.rename`: changes only the label; `updated_at` (the cooling clock) stays.
 pub fn rename(
     c: &mut impl GenericClient,
     user_id: &str,
@@ -631,8 +585,6 @@ pub fn rename(
     }
 }
 
-/// `UserWithdrawDestinationStore.remove`: `idempotency_key` replays the same removal; another entry under the same key
-/// refuses `bank.ramp_conflict`.
 pub fn remove(
     store: &Store,
     user_id: &str,
@@ -685,8 +637,6 @@ pub fn remove(
     })
 }
 
-/// `UserWithdrawDestinationStore.approve`: a `pending` entry becomes `cooling`, its cooling-off starting now; one
-/// approved already is answered unchanged.
 pub fn approve(
     c: &mut impl GenericClient,
     user_id: &str,
@@ -728,8 +678,6 @@ pub fn approve(
     }
 }
 
-/// `UserWithdrawDestinationStore.savedOn`: the sign-in and device the entry was saved from, or none when the customer
-/// has no such entry.
 pub fn saved_on(
     c: &mut impl GenericClient,
     user_id: &str,

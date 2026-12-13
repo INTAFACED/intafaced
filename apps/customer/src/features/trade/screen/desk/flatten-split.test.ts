@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest';
 import { parseAmount } from '../../../../shared/money';
 import { flattenSplit } from './order-math';
 
-// TEST figures: a lot of 0.001 BTC.
 describe('flattenSplit', () => {
   it('sells every whole lot and leaves the part under one lot; the two add up to the free balance', () => {
     const split = flattenSplit('0.2504', '0.001');

@@ -1,37 +1,4 @@
 #!/usr/bin/env node
-/**
- * LOCAL founder access for the Docker stack (customer :8090, founder console :3100).
- *
- *   INTAFACED_LOCAL_FOUNDER=1 node tooling/scripts/local-founder-seed.mjs init     (pnpm local:founder init)
- *       re-init on a wiped database: init --force --force-new-db (old files are kept as .bak copies)
- *   INTAFACED_LOCAL_FOUNDER=1 node tooling/scripts/local-founder-seed.mjs enrol
- *   INTAFACED_LOCAL_FOUNDER=1 node tooling/scripts/local-founder-seed.mjs code nitro|phantom
- *
- * WHAT IT DOES NOT DO: it never touches SQL. The two founders are created through
- * svc-identity's own public door, `auth.registerFounder`, using single-use invite
- * codes whose sha256 hashes are the only thing the service is configured with, and
- * their second factor is enrolled through the real `totp.enrol` / `totp.confirm`
- * procedures. Every invariant (password policy, invite spend-once under an advisory
- * lock, the factor gate, the founder pair pin) is the service's, not this file's.
- *
- * WHAT IT REFUSES. It exits before reading or writing anything unless ALL hold:
- *   - NODE_ENV is not "production";
- *   - INTAFACED_LOCAL_FOUNDER=1 is set (an explicit, per-invocation LOCAL flag);
- *   - APP_ENV (process env, else ./.env) is exactly "dev" or "test" - "staging",
- *     "prod", blank and missing all refuse;
- *   - for `enrol`, the edge URL is http on a loopback host (localhost, 127.0.0.1, ::1).
- * Nothing here can reach a deployed stack, and the service-side production guards
- * (posture scan, WebAuthn posture, `:?` secrets) are untouched.
- *
- * SECRETS. Generated with node:crypto. They are written only to two git-ignored files
- * in the repo root, mode 0600, and are never printed; stdout carries "written to
- * <path>" lines and non-secret progress only. The one deliberate exception is the
- * `code` command, which prints a single 6-digit one-time code that is valid for
- * under a minute. The files:
- *   .env.founder.local          compose env file (pass with --env-file after .env)
- *   .env.founder-secrets.local  founder invite codes, passwords, TOTP secrets, recovery codes
- * Both match the existing `.env.*.local` ignore rule.
- */
 import { createHash, createHmac, randomBytes } from 'node:crypto';
 import { chmodSync, existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
@@ -44,7 +11,6 @@ export const LOCAL_FLAG = 'INTAFACED_LOCAL_FOUNDER';
 export const ADMIN_ORIGIN = 'http://localhost:3100';
 export const WEBAUTHN_ORIGINS = 'http://localhost:8090,http://localhost:3100';
 export const DEFAULT_EDGE_URL = 'http://localhost:4000';
-/** Matches svc-identity `INVITE_TTL_HOURS`. */
 export const INVITE_TTL_HOURS = 72;
 export const FOUNDERS = [
   { key: 'nitro', handle: 'local_nitro', email: 'local-nitro@local.invalid', idVar: 'IDENTITY_FOUNDER_NITRO_USER_ID' },
@@ -58,9 +24,6 @@ export class GuardError extends Error {
   }
 }
 
-// ── Guards ────────────────────────────────────────────────────────────────────
-
-/** Minimal dotenv reader: KEY=VALUE lines, optional quotes, `#` comment lines ignored. */
 export function parseDotenv(text) {
   const out = {};
   for (const line of String(text).split(/\r?\n/)) {
@@ -84,10 +47,6 @@ export function isLoopbackHttpUrl(raw) {
   return url.protocol === 'http:' && !url.username && !url.password && ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname);
 }
 
-/**
- * Throws GuardError unless this is an explicit local invocation. Pure: callers pass the
- * process env and the text of ./.env (or null). Returns the APP_ENV that was accepted.
- */
 export function assertLocalOnly({ env, dotenvText = null, needEdge = false }) {
   if (env.NODE_ENV === 'production') throw new GuardError('refusing: NODE_ENV is "production". This script is local-only.');
   if (env[LOCAL_FLAG] !== '1') {
@@ -105,8 +64,6 @@ export function assertLocalOnly({ env, dotenvText = null, needEdge = false }) {
   }
   return appEnv;
 }
-
-// ── Secret + invite generation ───────────────────────────────────────────────
 
 const BASE32 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
 
@@ -144,7 +101,6 @@ export function base32Decode(input) {
   return Buffer.from(out);
 }
 
-/** Same canonical form as svc-identity founder-enrolment.ts: upper case, no spaces or dashes. */
 export function canonicalInvite(code) {
   return code.replace(/[\s-]/g, '').toUpperCase();
 }
@@ -155,7 +111,6 @@ function groupInvite(canonical) {
   return canonical.match(/.{1,4}/g).join('-');
 }
 
-/** Two single-use invites: 160 bits each as 32 base32 chars, plus the config values for their hashes. */
 export function generateInvites({ now = new Date(), rand = randomBytes } = {}) {
   const canon = [];
   while (canon.length < 2) {
@@ -173,7 +128,7 @@ export const randomKeyBase64 = (rand = randomBytes) => rand(32).toString('base64
 export const randomKeyBase64url = (rand = randomBytes) => rand(32).toString('base64url');
 export const randomPassword = (rand = randomBytes) => rand(24).toString('base64url');
 
-// ── TOTP (RFC 6238, SHA-1, 6 digits, 30 s - what svc-identity verifies) ───────
+// External: TOTP per RFC 6238 (SHA-1, 6 digits, 30 s).
 
 export function hotp(secret, counter, digits = 6) {
   const buf = Buffer.alloc(8);
@@ -187,9 +142,6 @@ export function totpNow(secretBase32, at = new Date(), digits = 6) {
   return hotp(base32Decode(secretBase32), Math.floor(at.getTime() / 1000 / 30), digits);
 }
 
-// ── Files ─────────────────────────────────────────────────────────────────────
-
-/** Replace `KEY=` lines in place or append them; leaves every other line alone. */
 export function upsertEnv(text, values) {
   const lines = text === '' ? [] : text.replace(/\n$/, '').split('\n');
   const seen = new Set();
@@ -246,9 +198,6 @@ function writePrivate(path, text, { overwrite }) {
   chmodSync(path, 0o600);
 }
 
-// ── tRPC over the edge ───────────────────────────────────────────────────────
-
-/** A tRPC refusal reduced to its codes. Never carries the response body. */
 export class TrpcError extends Error {
   constructor(message, intafacedCode) {
     super(message);
@@ -257,7 +206,6 @@ export class TrpcError extends Error {
   }
 }
 
-/** Unwrap `{result:{data}}` (and `{json}`) exactly as apps/admin does; throw a SHORT error with no body echo. */
 export function unwrapTrpc(status, body) {
   if (status < 200 || status >= 300) {
     const code = body?.error?.data?.code ?? body?.error?.json?.data?.code ?? `HTTP_${status}`;
@@ -281,14 +229,11 @@ async function call(edge, procedure, input, token, fetchImpl = fetch) {
   return unwrapTrpc(res.status, body);
 }
 
-// ── Commands ──────────────────────────────────────────────────────────────────
-
 function paths(root) {
   return { env: join(root, ENV_FILE), secrets: join(root, FOUNDER_VAULT_PATH), dotenv: join(root, '.env') };
 }
 const readDotenv = (p) => (existsSync(p) ? readFileSync(p, 'utf8') : null);
 
-/** `.env.founder.local` -> `.env.founder.bak-<ts>.local`: still matches the `.env.*.local` ignore rule. */
 export function backupName(file, now) {
   const stamp = now.toISOString().replace(/[:.]/g, '-');
   return file.replace(/\.local$/, `.bak-${stamp}.local`);
@@ -304,8 +249,6 @@ export function init({ root, env, now = new Date(), rand = randomBytes, force = 
         `refusing: ${ENV_FILE} or ${FOUNDER_VAULT_PATH} already exists. Overwriting would change IDENTITY_TOTP_SECRET_KEY and lock out any founder already enrolled in the existing database. Re-run with --force only on a fresh database (pnpm platform:reset).`,
       );
     }
-    // The secrets file is the only copy of the founders' passwords and 2FA secrets. If it names a
-    // created founder (or cannot be read), the database may hold them: demand an explicit second flag.
     let created = true;
     try {
       created = existsSync(p.secrets) && JSON.parse(readFileSync(p.secrets, 'utf8')).founders.some((f) => Boolean(f.userId));
@@ -343,12 +286,6 @@ export function init({ root, env, now = new Date(), rand = randomBytes, force = 
   log(`The invites expire at ${invites.expiresAt} (${INVITE_TTL_HOURS} h). Next: start the stack, then run "enrol". See docs/RUNNING.md.`);
 }
 
-/**
- * Register each founder through `auth.registerFounder` and enrol TOTP.
- * Mutates `founders` in place and calls `save` after every secret is learned.
- * Callers pass an edge they have already guarded. This function does not choose
- * a vault path and does not write the Docker env file.
- */
 export async function enrolFounderAccounts({
   edge,
   founders,
@@ -360,7 +297,6 @@ export async function enrolFounderAccounts({
 }) {
   const startEnrolment = async (f, accessToken) => {
     const started = await call(edge, 'totp.enrol', {}, accessToken, fetchImpl);
-    // Persist BEFORE confirming: a crash between the two must not lose the only copy of the secret.
     f.totpSecret = started.secret;
     f.recoveryCodes = started.recoveryCodes;
     f.totpConfirmed = false;
@@ -370,14 +306,9 @@ export async function enrolFounderAccounts({
     call(edge, 'totp.confirm', { secret: f.totpSecret, code: totpNow(f.totpSecret, now()) }, accessToken, fetchImpl);
 
   for (const f of founders) {
-    if (f.userId && f.totpConfirmed === true) continue; // fully enrolled on an earlier run
+    if (f.userId && f.totpConfirmed === true) continue;
     let session;
     if (f.userId) {
-      // Resumed run. A password login WITHOUT a code tells us where the server is:
-      //  - `auth.mfa_required`: TOTP is already enrolled there (the confirm succeeded but its reply was lost).
-      //    Nothing to redo. Deliberately no code is sent, so a code from the step the confirm already
-      //    consumed can never be refused as a replay.
-      //  - a session: TOTP is still pending (or never started), so confirm/enrol below.
       try {
         session = await call(
           edge,
@@ -416,8 +347,6 @@ export async function enrolFounderAccounts({
     try {
       await confirm(f, session.accessToken);
     } catch (err) {
-      // The server forgets a pending secret after 15 minutes (or if it restarted): `auth.mfa_invalid`.
-      // Start a fresh enrolment (the account has no factor yet) and confirm that one.
       if (!(err instanceof TrpcError) || err.intafacedCode !== 'auth.mfa_invalid') throw err;
       await startEnrolment(f, session.accessToken);
       await confirm(f, session.accessToken);

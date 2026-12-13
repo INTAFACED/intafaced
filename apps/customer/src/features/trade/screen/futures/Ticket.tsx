@@ -1,11 +1,3 @@
-/**
- * The Futures ticket (TRFUT-SPEC §2.2). A position opens through an order on the futures book (futures ADR): market
- * (it fills at the best prices up to the price band's edge) or limit (it rests at the trader's price). The form is:
- * direction, order type, size, leverage, Review (the service's own preview at the mark), then Open behind a confirm
- * step that re-checks the numbers.
- * Every control that cannot work says the real reason in one line. Nothing is sent from here except through the
- * shared writer, and one intent keeps one request id until the numbers change.
- */
 import { useRef, useState } from 'react';
 import { Button, Checkbox, Field, Menu, Popover, PopoverContent, PopoverTrigger, Segmented, StateBlock, Switch } from '@intafaced/ui/lit';
 import { DecimalInput, FreshnessChip, KeyValue, Sheet, Skeleton } from '@intafaced/ui/lit/templates';
@@ -48,10 +40,8 @@ export interface TicketProps {
   market: FuturesListing;
   strip: Loadable<TickerStrip>;
   balances: Loadable<Record<string, BalanceEntry>>;
-  /** The futures plane is switched off: the form is replaced by one block naming the switch. */
   planeOff: boolean;
   now: number;
-  /** The order the book took: filled into a position, or resting. */
   onOpened(order: FuturesOrder | null): void;
 }
 
@@ -66,20 +56,16 @@ interface Confirm {
   data: PositionPreview;
   changed: boolean;
   checking: boolean;
-  /** Placed as the children the review named (`split`), not as one order. */
   split: boolean;
-  /** The trader ticked the new margin tier the review named (`riskTier.confirmRequired`). */
   tierAccepted: boolean;
 }
 
-/** The two types the futures book takes; everything else the catalogue lists is shown with its refusal. */
 type BookType = 'market' | 'limit';
 const BOOK_TYPES: readonly BookType[] = ['market', 'limit'];
 const PERCENTS = [25, 50, 75, 100] as const;
 const note = 'lt-note';
 const warn = 'lt-note lt-note-warn';
 
-/** Words for the order type ids the service's catalogue lists; an id without words is shown as sent. */
 const TYPE_NAMES = {
   stop_market: 'Type stop market',
   stop_limit: 'Type stop limit',
@@ -115,7 +101,6 @@ export function Ticket(props: TicketProps) {
   const [takeProfit, setTakeProfit] = useState('');
   const [stopLoss, setStopLoss] = useState('');
   const [label, setLabel] = useState('');
-  // What the last open asked to be protected with, shown once it is placed.
   const [protectedOpen, setProtectedOpen] = useState<{ takeProfit: string | null; stopLoss: string | null } | null>(null);
   const [nonce, setNonce] = useState(newNonce);
   const [review, setReview] = useState<Review>({ status: 'idle' });
@@ -124,7 +109,6 @@ export function Ticket(props: TicketProps) {
   const [cap, setCap] = useState<string | null>(null);
   const [confirm, setConfirm] = useState<Confirm | null>(null);
   const [offSeen, setOffSeen] = useState(false);
-  // Reduce-only: the order can only lower a position on the other side, so it is sent without a cost review.
   const [reduceOnly, setReduceOnly] = useState(false);
   const [reduceConfirm, setReduceConfirm] = useState(false);
 
@@ -156,7 +140,6 @@ export function Ticket(props: TicketProps) {
   formRef.current = form;
   const request = useRef(0);
 
-  /** Any change to the numbers is a new intent: new request id, old review and any open dialog dropped, late answers ignored. */
   const touch = () => {
     request.current++;
     setNonce(newNonce());
@@ -165,7 +148,6 @@ export function Ticket(props: TicketProps) {
     setReduceConfirm(false);
     if (writer.outcome && writer.outcome.kind !== 'uncertain') writer.dismiss();
   };
-  // Only a different contract resets the form, in the render that shows it.
   const [contract, setContract] = useState(market.symbol);
   if (contract !== market.symbol) {
     setContract(market.symbol);
@@ -180,7 +162,7 @@ export function Ticket(props: TicketProps) {
 
   const signedOut = balances.status === 'refused' && balances.code === 'auth.required';
   const planeOff = props.planeOff || offSeen;
-  const free = balances.status === 'ready' ? (balances.data[asset]?.free ?? '0') : null; // a ready balance list without the asset holds none of it
+  const free = balances.status === 'ready' ? (balances.data[asset]?.free ?? '0') : null;
   const markNow = strip.status === 'ready' ? strip.data.markPrice : null;
   const markAsOf = strip.status === 'ready' ? strip.asOf : null;
   const markStale = isStale(markAsOf, now, STALE_AFTER_MS.strip);
@@ -197,25 +179,21 @@ export function Ticket(props: TicketProps) {
       free,
     });
   const typeOff = !offered.includes(orderType) ? 'typeUnavailable' : orderType === 'limit' && limitPrice === null ? 'noLimitPrice' : null;
-  // A take profit or stop loss on the order: checked against the mark here, and again by the service.
   const legProblems = {
     take_profit: entryLegProblem(side, 'take_profit', takeProfit, markNow),
     stop_loss: entryLegProblem(side, 'stop_loss', stopLoss, markNow),
   };
   const protecting = takeProfit.trim() !== '' || stopLoss.trim() !== '';
-  // The service's own rule for a label; checked here so a bad one is named before review, not after a refusal.
   const labelBad = label.trim() !== '' && !ORDER_LABEL.test(label.trim());
   const protectOff = legProblems.take_profit !== null || legProblems.stop_loss !== null ? ('protectionProblem' as const) : null;
   const labelOff = labelBad ? ('labelBad' as const) : null;
   const openOff = gate(shown) ?? typeOff ?? protectOff ?? labelOff;
-  // Above the max-order the review names a split: it may be placed as those children when nothing else refuses.
   const splitShown = splitPreview(shown);
   const splitOff = splitShown ? (gate(splitShown) ?? typeOff ?? (protecting ? ('protectionSplit' as const) : null) ?? labelOff) : null;
   const reviewOff = reduceOnly
     ? ('reduceOnly' as const)
     : (reviewBlock({ planeOff, signedOut, markKnown: markNow !== null, markStale, size, leverage: lev }) ??
       (orderType === 'limit' && limitPrice === null ? 'noLimitPrice' : null));
-  // A reduce-only order needs a size and its type's price; the service checks the position it lowers.
   const reduceOff =
     writer.note.state !== 'none' ? ('locked' as const) : size === null || !isPositive(size) ? ('noSize' as const) : (typeOff ?? labelOff);
 
@@ -244,7 +222,6 @@ export function Ticket(props: TicketProps) {
     const id = ++request.current;
     setReview({ status: 'loading' });
     const result = await api.preview(asked);
-    // A late answer for numbers the trader has since changed must not show or enable anything.
     const current = formRef.current;
     if (id !== request.current || !current || !sameForm(asked, current)) return;
     if (result.ok) {
@@ -259,7 +236,6 @@ export function Ticket(props: TicketProps) {
     const asked = formRef.current;
     if (!confirm || !asked) return;
     if (!confirm.changed) {
-      // The mark moves: re-ask now and compare with what the trader reviewed. A difference is shown, never sent.
       setConfirm({ ...confirm, checking: true });
       const result = await api.preview(asked);
       const current = formRef.current;
@@ -319,14 +295,12 @@ export function Ticket(props: TicketProps) {
         ...(label.trim() !== '' ? { orderLabel: label.trim() } : {}),
       },
     });
-    // A refused reduce is final: the next press is a new request, not a replay of the refused one.
     if (outcome.kind === 'refused') setNonce(newNonce());
     finish(outcome);
   }
 
   function finish(outcome: WriteOutcome) {
     if (outcome.kind === 'done') {
-      // The open is finished: a new request id and a fresh review are needed for another, so a second click cannot re-send this one.
       request.current++;
       setNonce(newNonce());
       setReview({ status: 'idle' });
@@ -367,7 +341,6 @@ export function Ticket(props: TicketProps) {
       ...controlItems(p),
     ];
   };
-  /** The margin tier the order carries this side into, from the service's own ladder at today's depth. */
   const tierItems = (p: PositionPreview): KvItem[] => {
     if (p.riskTier === undefined) return [];
     const tier = p.riskTier;
@@ -380,13 +353,11 @@ export function Ticket(props: TicketProps) {
       },
     ];
   };
-  /** The open interest this account may still add on the contract, and the limit that sets it (D-margin-05). */
   const openInterestItems = (p: PositionPreview): KvItem[] => {
     if (p.openInterest === undefined) return [];
     const oi = p.openInterest;
     const base = market.base;
     if (oi === null) {
-      // Only a blank limit reads "not published"; a room that could not be read is an unknown figure, named on its line.
       const unset = p.refusals.some((r) => r.code === 'trade.oi_limit_unset');
       return [
         unset
@@ -410,7 +381,6 @@ export function Ticket(props: TicketProps) {
       },
     ];
   };
-  /** The band's width and, while the dynamic range has widened it, by how much and why. */
   const bandHint = (band: NonNullable<PositionPreview['band']>): string => {
     const pct = (v: string) => fmtPct(v, { signed: false });
     if (band.source !== 'dynamic' || !band.staticFraction) return t('Band hint', { pct: pct(band.fraction) });
@@ -420,7 +390,6 @@ export function Ticket(props: TicketProps) {
       premium: band.premium == null ? '' : pct(band.premium),
     });
   };
-  /** The band, the price the order is held and sent at, the slippage cap and the max-order: the limits this order meets. */
   const controlItems = (p: PositionPreview): KvItem[] => {
     if (p.band === undefined) return [];
     const items: KvItem[] = [
@@ -472,7 +441,6 @@ export function Ticket(props: TicketProps) {
     balanceUnknown: t('Off balance unknown'),
     insufficient: t('Off insufficient'),
   };
-  // Before a review the most useful reason is what is missing from the form, not "review first".
   const openWhy = openOff === 'notReviewed' && reviewOff ? offWords[reviewOff] : openOff ? offWords[openOff] : null;
   const actionWhy = reduceOnly ? (reduceOff === null ? null : offWords[reduceOff]) : openWhy;
 
@@ -491,7 +459,6 @@ export function Ticket(props: TicketProps) {
           setSide(v);
           touch();
         }}
-        // Reduce-only names what the order does, since a buy lowers a short and a sell lowers a long.
         options={[
           { value: 'long', label: reduceOnly ? t('Reduce direction buy') : t('Long') },
           { value: 'short', label: reduceOnly ? t('Reduce direction sell') : t('Short') },
@@ -505,7 +472,6 @@ export function Ticket(props: TicketProps) {
             label={t('Margin mode')}
             value="isolated"
             onChange={(v) =>
-              // Only isolated is live. Choosing another mode changes nothing and sends nothing: it names the rule.
               setModeAsked(v === 'cross' ? 'trade.cross_margin_unsupported' : v === 'portfolio' ? 'trade.portfolio_margin_unset' : null)
             }
             options={[
@@ -530,7 +496,6 @@ export function Ticket(props: TicketProps) {
 
       <div className="lt-row lt-row-between">
         <span className="lt-quiet">{t('Margin from')}</span>
-        {/* Cash is the margin. Another choice is sent to the review as chosen, so the service names its own refusal. */}
         <Segmented
           label={t('Margin from')}
           value={collateral}
@@ -651,7 +616,6 @@ export function Ticket(props: TicketProps) {
           label={t('Size unit')}
           value={unit}
           onChange={(v: SizeUnit) => {
-            // A converted number would need division and could round; starting empty keeps the size exact.
             setUnit(v);
             setSizeRaw('');
             touch();
@@ -727,7 +691,6 @@ export function Ticket(props: TicketProps) {
             checked={reduceOnly}
             onChange={(on) => {
               setReduceOnly(on);
-              // A take profit or stop loss attaches only to an order that opens or adds.
               if (on) {
                 setTakeProfit('');
                 setStopLoss('');
@@ -763,8 +726,6 @@ export function Ticket(props: TicketProps) {
               unit={asset}
               onValueChange={(v) => {
                 set(v);
-                // Part of the order's request, so a changed one is sent under a new id. The review stays: it does
-                // not price the protection, and a review still loading must land.
                 setNonce(newNonce());
                 if (writer.outcome && writer.outcome.kind !== 'uncertain') writer.dismiss();
               }}
@@ -781,7 +742,6 @@ export function Ticket(props: TicketProps) {
         maxLength={36}
         onChange={(e) => {
           setLabel(e.currentTarget.value);
-          // Part of the order's request, so a changed label is sent under a new id.
           setNonce(newNonce());
           if (writer.outcome && writer.outcome.kind !== 'uncertain') writer.dismiss();
         }}
@@ -904,7 +864,6 @@ export function Ticket(props: TicketProps) {
       ) : null}
 
       {confirm ? (
-        // A long review (the cost rows, a split, a new margin tier) scrolls inside the sheet on a short screen.
         <Sheet
           open
           role="alertdialog"
@@ -980,10 +939,6 @@ export function Ticket(props: TicketProps) {
 
 type RiskTier = NonNullable<PositionPreview['riskTier']>;
 
-/**
- * The confirm step before an order moves the position into a higher margin tier (D-orders-10): the tier, its
- * maintenance rate and the leverage that applies, and a tick the trader must give before the order can be sent.
- */
 function TierConfirm(props: {
   tier: RiskTier;
   leverage: string | null;
@@ -1019,7 +974,6 @@ function TierConfirm(props: {
   );
 }
 
-/** What the last write did, in place. An unconfirmed request keeps the ticket locked until "Check status" gets an answer. */
 function Outcome({ writer, onCheck, onAgain }: { writer: Writer; onCheck(pending: Pending, resend?: boolean): void; onAgain(): void }) {
   const { t } = ticketCopy.useCopy();
   const { outcome, note: held } = writer;
@@ -1052,7 +1006,6 @@ function Outcome({ writer, onCheck, onAgain }: { writer: Writer; onCheck(pending
     const order = outcome.order;
     const status = outcome.position ? stateOf(outcome.position) : 'unknown';
     const word = status === 'unknown' ? t('Status unknown') : status;
-    // What the book did: filled (a position is open), resting (a limit waits on the book), or partly filled.
     const resting = order?.status === 'open';
     const partly = order !== undefined && order.status === 'cancelled' && isPositive(order.filledQty);
     if (outcome.orders && (outcome.orders.length > 1 || outcome.stopped)) {

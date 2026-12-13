@@ -9,33 +9,9 @@ import type { PayoutSaga } from './payouts.js';
 import { drawnOf } from './tasks.js';
 import type { EquitySource } from './venue-equity.js';
 
-/**
- * Reward pools paying daily (CM-airdrop-campaigns-02, J-campaigns-13 #4 #5). A `pool` campaign pays its pool, the
- * campaign's budget (INTAFACED's own money), one day's slice at a time to the accounts that joined it.
- *
- * - A day: day n runs from the campaign's start plus (n - 1) times `daySeconds` for `daySeconds`, the last one cut at
- *   the campaign's end.
- * - Settling a day, once it has ended and `SETTLE_AFTER_MS` more has passed (so a fill the venue reports late counts):
- *   each entrant who joined before the day ended is read from the venue: their activity is the notional, in the pool's
- *   activity asset, of the venue's fills of their orders placed through INTAFACED (our builder fee above zero) during
- *   the day and after they joined; their balance is their venue equity in that asset. An entrant whose balance is below
- *   the minimum earns nothing that day and is left out of the total. While any entrant is unread the day is not settled
- *   and waits (`campaigns.fills_unread`, `campaigns.equity_unread`): an unread entrant is never counted as no activity.
- * - Each share is the day's slice times the entrant's activity over the total, rounded down to the token's smallest
- *   payable unit, up to the per-user cap; what rounding and the cap keep back stays in the pool. The slice is the daily
- *   slice, or what is left of the budget when that is less. Shares plus the remainder equal the slice (checked by the
- *   table).
- * - The day, every entrant's line and every share above zero (a reward intent `pool:<campaign>:<day>:<account>`) are
- *   written in one transaction with the campaign locked. Settling the day again finds it and writes nothing, so each
- *   share is owed once; the reward saga owes it and the reward payer pays it once to the connected wallet, booked with
- *   the chain transaction that paid it.
- */
-
 type Sql = postgres.Sql;
 
-/** How long after a day ends it waits before it is settled, so a fill the venue reports late still counts. */
 export const SETTLE_AFTER_MS = 15_000;
-/** The most days one board lists, newest first. */
 const BOARD_DAYS = 60;
 
 export const poolKeyOf = (campaignId: string, day: number, accountId: string) => `pool:${campaignId}:${day}:${accountId}`;
@@ -82,7 +58,6 @@ export interface PoolServiceOptions {
   fills: CompetitionFillSource | null;
   equity: EquitySource | null;
   payTo?: (accountId: string, forwarded: Record<string, string>) => Promise<boolean>;
-  /** The decimals of the token shares are paid in (the reward payer's); 18 when unset. */
   payDecimals?: number | null;
   now?: () => Date;
   log?: (msg: string, detail: Record<string, unknown>) => void;
@@ -120,7 +95,6 @@ export class PoolService {
     return row;
   }
 
-  /** The terms a live pool must have (the activation gate made sure); a row without them refuses. */
   private terms(row: PoolRow): Terms {
     const p = row.pool;
     if (
@@ -148,7 +122,6 @@ export class PoolService {
     };
   }
 
-  /** Day n's window, or null past the campaign's end. */
   private window(terms: Terms, day: number): { startsAt: Date; endsAt: Date } | null {
     const length = terms.daySeconds * 1000;
     const startsAt = new Date(terms.startsAt.getTime() + (day - 1) * length);
@@ -157,7 +130,6 @@ export class PoolService {
     return { startsAt, endsAt };
   }
 
-  /** The days that have started by `at`, oldest first. */
   private started(terms: Terms, at: Date): number[] {
     const out: number[] = [];
     for (let day = 1; ; day += 1) {
@@ -188,7 +160,6 @@ export class PoolService {
     };
   }
 
-  /** One entrant's activity in the day (from the venue's fills) and venue equity; throws the code when either is unread. */
   private async readEntrant(
     terms: Terms,
     w: { startsAt: Date; endsAt: Date },
@@ -212,11 +183,6 @@ export class PoolService {
     return { activity, balance: parseAmount(eq.equity), balanceAsOf: new Date(eq.asOf) };
   }
 
-  /**
-   * Settles one ended day once. Returns `settled: true` when this call wrote it; settling it again returns the day as it
-   * was settled and writes nothing. Refuses `campaigns.pool_day_open` before the day has ended (and the short wait after),
-   * `campaigns.pool_day_unknown` for a day past the end, and the unread code while an entrant could not be read.
-   */
   async settle(
     campaignId: string,
     day: number,
@@ -300,7 +266,6 @@ export class PoolService {
     return { settled: written !== null, day: this.dayOf((await this.dayRow(row.id, day))!) };
   }
 
-  /** One pass over every live pool: each ended day not settled yet is settled, oldest first; a day that waits stops its pool. */
   async tick(): Promise<void> {
     const now = this.now();
     const rows = await this.sql<{ id: string }[]>`
@@ -326,11 +291,6 @@ export class PoolService {
     }
   }
 
-  /**
-   * The pool as the caller sees it: its terms, each day that has started (newest first) with the caller's share once it is
-   * settled, and the day under way with the caller's venue balance read now. In the caller's own request their connected
-   * wallet is noted on their open shares, which are paid to it.
-   */
   async board(input: { campaignId: string; accountId: string; forwarded?: Record<string, string> }): Promise<PoolBoard> {
     const row = await this.row(input.campaignId);
     const terms = this.terms(row);

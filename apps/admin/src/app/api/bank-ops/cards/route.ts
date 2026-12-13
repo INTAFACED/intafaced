@@ -5,19 +5,11 @@ import { AdminSessionError, adminSessionErrorResponse } from '@/lib/founder-sess
 import { ACTIONS, type ActionName, readAction, refusalCode, refusalWords } from '@/lib/card-programme/model';
 import { moduleDisabledResponse } from '@/lib/modules';
 
-/**
- * Card programme steps as the signed-in founder (svc-bank `ops.cardProgramme*`, J-bank-26): settings, rules, 3DS, staff,
- * cardholders, bulk issue, reassign, the TEST simulator and the signed export. svc-bank decides the permission
- * (`support:ops`, or `admin:read` for the export), the staff role and every field; this route carries the call and says what
- * came back. A reply that never arrived is reported as unknown and is never sent again on its own.
- */
-
 export const dynamic = 'force-dynamic';
 
 const NO_STORE = { 'cache-control': 'no-store' } as const;
 const answer = (payload: Record<string, unknown>, status: number): Response => Response.json(payload, { status, headers: NO_STORE });
 
-/** One step: through its record, which checks the body the console sent before it leaves. */
 async function send(session: FounderCallContext, action: ActionName, body: Record<string, unknown> | undefined) {
   const result = await founderAskedCall(session, ACTIONS[action], body);
   return result.kind === 'ok' ? { ...result, data: { data: result.data as unknown } } : result;

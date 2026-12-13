@@ -1,11 +1,19 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi, beforeEach } from 'vitest';
 import { adminBffGate } from './admin-bff-gate.js';
 import { ADMIN_COOKIE, founderCookie, sealFounderSession, type FounderSession } from './founder-session.js';
+const TEST_NOW_MS = Date.parse('2026-12-13T00:00:00.000Z');
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(TEST_NOW_MS);
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
 
 const ORIGIN = 'https://admin.example';
 const SECRET = Buffer.alloc(32, 6).toString('base64url');
 const USER_ID = '11111111-1111-4111-8111-111111111111';
-const NOW = new Date();
+const NOW = new Date(TEST_NOW_MS);
 
 function setup(status: 'enabled' | 'revoked' | 'not_operator' = 'enabled', statusUserId = USER_ID) {
   vi.stubEnv('ADMIN_ORIGIN', ORIGIN);

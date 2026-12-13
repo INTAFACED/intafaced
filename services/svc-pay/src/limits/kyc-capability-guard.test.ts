@@ -143,6 +143,7 @@ describe('createIdentityKycGatesClient', () => {
   it('reads /trpc/kyc.gates.read and verifies the contract and userId', async () => {
     const asked: string[] = [];
     const client = createIdentityKycGatesClient({
+      s2s: undefined,
       baseUrl: 'http://identity.test/',
       internalSecret: 'a-pay-kyc-gates-test-secret-32chars',
       fetchImpl: (async (url: string | URL | Request) => {
@@ -159,6 +160,7 @@ describe('createIdentityKycGatesClient', () => {
   it('throws on wrong userId, non-2xx, or off-contract reply', async () => {
     const make = (reply: () => Response) =>
       createIdentityKycGatesClient({
+        s2s: undefined,
         baseUrl: 'http://identity.test',
         internalSecret: 'a-pay-kyc-gates-test-secret-32chars',
         fetchImpl: (async () => reply()) as typeof fetch,

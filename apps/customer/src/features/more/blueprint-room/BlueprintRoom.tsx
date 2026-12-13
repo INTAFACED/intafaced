@@ -1,4 +1,3 @@
-// volt-room: /blueprint
 import { useRef, useState } from 'react';
 import { Button, Checkbox, Field, Select, Text as KitText } from '@intafaced/ui/lit';
 import { CatalogueTemplate } from '@intafaced/ui/lit/templates';
@@ -24,11 +23,6 @@ import { copy, t as copyText, Text } from '../copy';
 import { useKitAction } from '../volt-action';
 import { KitRead, Section } from '../volt-parts';
 
-/**
- * /blueprint on the kit: the crew read, the shared-card reader, the person's own Blueprint with its visibility, the share
- * card, the mentor shortlist, the export and the erasure, and the guided session laid out in full and switched off with
- * its reason.
- */
 export function BlueprintRoom({ path }: { path: string }) {
   return (
     <CatalogueTemplate
@@ -40,8 +34,7 @@ export function BlueprintRoom({ path }: { path: string }) {
   );
 }
 
-/** Shared Volt body for `/blueprint` and `/blueprint/crew`. */
-export function BlueprintBody({ path, focusCrew = false }: { path: string; focusCrew?: boolean }) {
+export function BlueprintBody({ path }: { path: string }) {
   const api = useApi(),
     { userId } = useSession(),
     action = useKitAction('blueprint'),
@@ -55,19 +48,10 @@ export function BlueprintBody({ path, focusCrew = false }: { path: string; focus
   const { me, mentors, share, reload } = useBlueprintReads(size);
   const currentMentors = useRef(mentors.resource);
   currentMentors.current = mentors.resource;
-  const scrolledCrew = useRef(false);
   return (
     <>
       <div className="lt-grid lt-grid-main-side">
-        <div
-          className="lt-col-main"
-          ref={(el) => {
-            if (focusCrew && el && !scrolledCrew.current) {
-              scrolledCrew.current = true;
-              el.querySelector('#blueprint-crew')?.scrollIntoView?.({ block: 'start' });
-            }
-          }}
-        >
+        <div className="lt-col-main">
           <BlueprintCrew />
           <BlueprintSharedCard path={path} />
           <Section title={copyText('blueprint.identity.blueprint')}>

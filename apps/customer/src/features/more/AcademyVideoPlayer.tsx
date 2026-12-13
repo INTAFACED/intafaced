@@ -14,10 +14,6 @@ import { ACADEMY_VIDEO_PLAYBACK } from '@intafaced/contracts/academy-video-playb
 import { ACADEMY_VIDEO_PROGRESS_GET, ACADEMY_VIDEO_PROGRESS_SET } from '@intafaced/contracts/academy-video-progress-procedures';
 import { ACADEMY_ITEM_VIDEO } from '@intafaced/contracts/academy-item-video-procedures';
 
-/**
- * One video's reads from Academy: player settings and tracks, a signed link, and the stored position. Each save is named
- * by this viewing and its count (`video:<slug>:<opened>:<n>`), so a save sent again after a lost reply is the same save.
- */
 export function useVideoReads(videoSlug: string) {
   const api = useApi(),
     { userId } = useSession();
@@ -67,7 +63,6 @@ export function useVideoReads(videoSlug: string) {
           academyVideoPositionSavedSchema.refine((p) => p.videoSlug === videoSlug),
         );
       const first = await send();
-      // A reply that never arrived is asked again under the same key: Academy answers with the save it stored.
       const result = !first.ok && first.reason === 'uncertain' ? await send() : first;
       if (!result.ok) return result;
       return {
@@ -81,7 +76,6 @@ export function useVideoReads(videoSlug: string) {
   return { player, playback, position, save };
 }
 
-/** Whether staff attached a video to this lesson item. */
 export function useItemVideo(itemSlug: string) {
   const api = useApi(),
     { userId } = useSession();

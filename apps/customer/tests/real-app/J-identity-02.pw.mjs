@@ -22,6 +22,7 @@ import { PASSKEY_ORIGIN, addAuthenticator, addPasskey, forgetSession, nextCode, 
 import { usePassword } from './way-in.mjs';
 import { answerAfterNavigation } from './navigation.mjs';
 import { userVenue, venueDoor } from './venue-room.mjs';
+import { openSecurity } from './security-room.mjs';
 
 // J-identity-02, in the running app (docs/roadmap/journeys.json): sign in, on a new device too. One test per step this
 // build serves, titled "J-identity-02 #<n>". Every person here is a TEST person on the local stack, signed up through
@@ -92,6 +93,7 @@ test(`${J} #1 signs in with the handle or the email and a password and is return
   const byHandle = await signedInAs(who.handle);
   await expect(page).toHaveURL(/\/uc\/safe$/);
   await expect(page.getByRole('heading', { name: 'Sign in to continue' })).toHaveCount(0);
+  await openSecurity(page, 'devices');
   const devices = page.getByRole('region', { name: 'Your devices' });
   await expect(devices.getByTestId('security__row').filter({ hasText: 'This device' })).toHaveCount(1);
 
@@ -141,6 +143,7 @@ test(`${J} #1 signs in with a phone and a password and is returned to the room t
   let { secret, step } = await addAuthenticator(own, totp);
   let code;
   await own.goto('/uc/safe');
+  await openSecurity(own, 'methods');
   const card = own.getByTestId('security__signin-methods');
   const row = card.getByRole('listitem', { name: 'Phone number', exact: true });
   await row.getByRole('button', { name: 'Link a phone number' }).click();
@@ -203,6 +206,7 @@ test(`${J} #1 signs in with a phone and a password and is returned to the room t
   expect((await res.json()).result.data.userId).toBe((await byEmail.json()).result.data.userId);
   await expect(page).toHaveURL(/\/uc\/safe$/);
   await expect(page.getByRole('heading', { name: 'Sign in to continue' })).toHaveCount(0);
+  await openSecurity(page, 'devices');
   await expect(
     page.getByRole('region', { name: 'Your devices' }).getByTestId('security__row').filter({ hasText: 'This device' }),
   ).toHaveCount(1);
@@ -525,6 +529,7 @@ test(`${J} #5 a new device's sign-in waits until a signed-in session on a truste
 
   // The signed-in session sees the waiting sign-in and approves it, confirmed with its authenticator.
   await trusted.goto('/uc/safe');
+  await openSecurity(trusted, 'devices');
   const card = trusted.locator('section[data-card="trusted-devices"]');
   await expect(card.getByRole('heading', { name: 'Waiting for your approval' })).toBeVisible({ timeout: 15_000 });
   const approve = card.getByRole('button', { name: /^Approve / });
@@ -827,6 +832,7 @@ test.describe('passkeys', () => {
     // Signed in: Security opens with this session in its device list, not a sign-in prompt.
     await page.goto('/uc/safe');
     await expect(page.getByRole('heading', { name: 'Sign in to continue' })).toHaveCount(0);
+    await openSecurity(page, 'devices');
     await expect(
       page.getByRole('region', { name: 'Your devices' }).getByTestId('security__row').filter({ hasText: 'This device' }),
     ).toHaveCount(1);
@@ -877,6 +883,7 @@ test.describe('passkeys', () => {
     await expect(page).not.toHaveURL(/\/login/);
     // Signed in: Security opens with this session in its device list.
     await page.goto('/uc/safe');
+    await openSecurity(page, 'devices');
     await expect(
       page.getByRole('region', { name: 'Your devices', exact: true }).getByTestId('security__row').filter({ hasText: 'This device' }),
     ).toHaveCount(1);

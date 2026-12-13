@@ -1,26 +1,4 @@
 #!/usr/bin/env node
-// The call-records codemod over every service at once, report only: per service and per reason, what it would move and
-// what it would leave, so each kind of gap is fixed once in the script before any service is run for real.
-//
-//   node tooling/codemod/call-records/report.mjs [--deep] [--service svc-a[,svc-b]] [--out report.json]
-//
-// Every finding of `garden/no-call-by-name` is one site the codemod finds, and each site is counted once, under the
-// service its call names: planned (a TypeScript router, or a door the Rust crate serves, its router read from the commit
-// before it was deleted), refused (its port in flight, or its plan failed: the reason and the count), or named by why it
-// has no service run (no service of that name; no service named at all). The totals add up to the rule's count, with
-// `wrapperSenders` for a wrapper whose sender the rule counts once where the codemod finds each caller, and
-// `helperCallers` for the callers of a helper given the call's name that the rule counts inside one site of the codemod's.
-//
-// Without --deep it only plans (index.mjs without --write): `planned` is what the plan rewrites, before the run's own
-// export, samples and type checks, so it is not what a run moves. With --deep each planned service is run for real
-// (run.mjs, the very steps a service's run takes), one at a time: `wouldMove` is what that run moved and `left` names each
-// call it left, with the export's own reason (.refine, transform, regex lookaround, ...); then the apps are typechecked
-// and the secret scan run over what it wrote, and the checkout is put back exactly as it was before the next service. It
-// starts only on a clean tree, as run.mjs does.
-//
-// --service plans (and with --deep runs) only the services it names: each row is the one the full report gives, but there
-// are no totals, which add up to the rule's count only over every service. For work on one service; the count is the
-// full report's.
 import { execFileSync, spawnSync } from 'node:child_process';
 import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -33,7 +11,6 @@ const REPO = resolve(new URL('../../..', import.meta.url).pathname);
 const here = (f) => join(REPO, 'tooling/codemod/call-records', f);
 const git = (...args) => execFileSync('git', args, { cwd: REPO, encoding: 'utf8' });
 
-/** One hand reason, as a kind a single change to the script (or one product decision) can close. */
 export function reasonOf(why) {
   const rules = [
     [/no refusal reader this file can import/, 'service has no exported refusal reader (one file per service)'],
@@ -69,7 +46,6 @@ export function reasonOf(why) {
   return typeof kind === 'function' ? kind(why) : kind;
 }
 
-/** The constructs the export refused, each named once in a fixed order (one script change closes each). */
 const EXPORT_CONSTRUCTS = [
   [/\.refine\/\.superRefine/, '.refine'],
   [/transform \(a value computed/, 'transform'],
@@ -84,12 +60,6 @@ function exportReason(why) {
   return `record can't be exported as written${found.length ? `: ${found.join(' + ')}` : ''}`;
 }
 
-/**
- * The rule's findings at a helper given the call's name (`useBank('x.y', …)`), keyed `file:line` → count in `found`,
- * matched to the sites the codemod finds there: `counted`, the wrapper and tool sites the rule now counts too, and
- * `helperCallers`, the findings that are no site of the codemod's (it sees the helper's one sender, as a template or a
- * caller it does not follow).
- */
 export function helperFindings(sites, found = new Map(), key = (s) => `${s.file}:${s.line}`) {
   const left = new Map(found);
   const counted = new Set();
@@ -103,12 +73,6 @@ export function helperFindings(sites, found = new Map(), key = (s) => `${s.file}
   return { counted, helperCallers: [...left.values()].reduce((a, b) => a + b, 0) };
 }
 
-/**
- * What the rule counts beyond the sites for wrappers that take their call name (wrapper.mjs): the codemod finds one site
- * per caller, while the rule counts the wrapper's sender once, and a caller where it names the call in a property
- * (`procedure: 'x.y'`) or hands the wrapper a string (`counted`, helperFindings). The sum over wrappers of (rule findings
- * - sites), negative when callers the rule does not follow pass plain strings.
- */
 export function wrapperSenders(sites, counted = new Set()) {
   const by = new Map();
   for (const s of sites) {
@@ -120,21 +84,10 @@ export function wrapperSenders(sites, counted = new Set()) {
   return [...by.values()].reduce((a, w) => a + w.findings - w.sites, 0);
 }
 
-/**
- * The sites the rule does not count: a tool's caller that names its call bare (`query('x.y', ...)` taken from the portal's
- * tools, `validatedMutation(pay, 'x.y', ...)`; tool-forms.mjs). The rule counts the tool's own sender, and a caller only
- * where it sees the tool as a helper given the call's name (`counted`, helperFindings).
- */
 const toolCallers = (sites, counted) => [...sites].filter((s) => toolShape(s) && !counted.has(s)).length;
 
-/** The commit that deleted services/<service>: its parent holds the router a door's records are read from. */
 const deletedAt = (service) => git('log', '--diff-filter=D', '-1', '--format=%H', '--', `services/${service}/src/router.ts`).trim();
 
-/**
- * How one service is planned: `{ door, fromRev }` for a service the Rust door serves now (crates/<service>, its
- * TypeScript deleted), `{}` for a TypeScript router, `{ refused }` for one the codemod will not run on, or undefined when
- * no service has that name.
- */
 export function howToPlan(service, root = REPO, deleted = deletedAt) {
   const inFlight = portInFlight(service, root);
   if (inFlight) return { refused: inFlight };
@@ -180,11 +133,6 @@ const putBack = () => {
   git('clean', '-fdq', '--', 'apps', 'services', 'packages/contracts/src', 'packages/contracts/procedures');
 };
 
-/**
- * Each planned service run for real (run.mjs), one at a time, and put back: what it moved, what it left and why, the
- * type errors in the apps after its run (in files it touched, or not), and the credential-shaped literals it wrote.
- * `runOne` and `checkOne` are the run and the checks after it (tests plant them).
- */
 export function deep(rows, runOne = runService, checkOne = checksAfter, restore = putBack) {
   for (const row of rows) {
     if (!row.planned) continue;
@@ -241,7 +189,6 @@ function checksAfter() {
       else untouchedTypeErrors++;
     }
   }
-  // Credential-shaped literals the secret scan finds (stderr: the known-disclosed list on stdout is not the codemod's).
   const scan = spawnSync('node', ['tooling/ci/secret-scan.mjs'], { cwd: REPO, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
   const secretLiterals = (scan.stderr ?? '')
     .split('\n')
@@ -249,7 +196,6 @@ function checksAfter() {
   return { typeErrors, untouchedTypeErrors, secretLiterals };
 }
 
-/** The services a run covers: every one, or those --service names (an error naming the rest when one is no service). */
 export function chosen(all, argv) {
   if (!argv.includes('--service')) return { rows: all };
   const only = (argv[argv.indexOf('--service') + 1] ?? '').split(',').filter(Boolean);
@@ -272,7 +218,6 @@ function main() {
     console.error(pick.error);
     process.exit(1);
   }
-  // Each site the rule counts, once (a call named by a `? :` or a closed set is one finding, and one site per value).
   const nodes = new Map();
   for (const s of findSites(REPO)) if (!nodes.has(s.node)) nodes.set(s.node, s);
   const named = count([...nodes.values()].map((s) => s.module ?? ''));
@@ -280,10 +225,8 @@ function main() {
     const how = howToPlan(service);
     const found = named[service.slice(4)] ?? 0;
     if (how.refused) return { service, sites: found, refused: how.refused };
-    // A door with no caller left by name: nothing to plan (its crate need not be indexed).
     if (how.door && !found) return { service, door: how.door, sites: 0, planned: 0, records: 0, left: {} };
     const s = plan(service, false, how);
-    // No tRPC router to read (svc-edge, svc-ws; svc-matching serves REST): no app calls it by name.
     if (s.error && /no src\/router\.ts|no create\*Router function/.test(s.error)) return { service, sites: found, noTrpcRouter: true };
     if (s.error) return { service, sites: found, error: s.error };
     return {
@@ -302,7 +245,6 @@ function main() {
     console.log(JSON.stringify({ services: rows }, null, 2));
     return;
   }
-  // Sites no service run sees, each kind named: a module no service has, or no module named at all.
   const planned = new Set(rows.map((r) => r.service.slice(4)));
   const noService = {};
   for (const s of nodes.values()) {
@@ -312,7 +254,6 @@ function main() {
       : `names no service: ${s.problem ?? s.shape}`;
     noService[why] = (noService[why] ?? 0) + 1;
   }
-  // A checkout without its install (`pnpm install`) can't load the parser: every plan fails, and the totals would read 0.
   const failed = rows.filter((r) => r.error && !r.noTrpcRouter);
   if (failed.length === rows.length || failed.length > rows.length / 2) {
     console.error(`the codemod could not plan ${failed.length} of ${rows.length} services (run \`pnpm install\` first):`);
@@ -331,7 +272,6 @@ function main() {
     if ('wouldMove' in totals) totals.wouldMove += r.wouldMove ?? 0;
     for (const [k, n] of Object.entries(r.left ?? {})) totals.left[k] = (totals.left[k] ?? 0) + n;
   }
-  // Every finding the rule counts, by the shape it names, so what no service run sees is counted too.
   const ox = spawnSync(
     join(REPO, 'node_modules/.bin/oxlint'),
     ['-c', join(REPO, '.oxlintrc.json'), '--format', 'json', 'apps', 'packages'],
@@ -368,7 +308,6 @@ function main() {
   totals.wrapperSenders = wrapperSenders(sites, counted);
   totals.toolCallers = toolCallers(sites, counted);
   totals.helperCallers = helperCallers;
-  // What the rule counts and no row above names: 0 when every finding is a site the codemod finds.
   totals.unnamed =
     totals.ruleFindings - totals.sites - refusedSites - noServiceSites - totals.wrapperSenders + totals.toolCallers - totals.helperCallers;
   const report = { at: new Date().toISOString(), head: git('rev-parse', 'HEAD').trim(), totals, services: rows };

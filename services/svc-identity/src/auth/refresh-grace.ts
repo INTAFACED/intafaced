@@ -1,11 +1,5 @@
 import { createCipheriv, createDecipheriv, createHash, randomBytes } from 'node:crypto';
 
-/**
- * Sealed successor refresh token, kept only so a second tab inside the grace
- * window can be handed the token the first tab already rotated to.
- * Keyed from the access-token secret this process already holds. A wrong key
- * fails closed (the presenter is treated as reuse).
- */
 const PREFIX = 'enc:v1:';
 const ALGO = 'aes-256-gcm';
 const NONCE_LEN = 12;

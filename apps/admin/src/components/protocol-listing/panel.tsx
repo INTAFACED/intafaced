@@ -14,10 +14,6 @@ import {
 } from '@/lib/protocol-listing/model';
 import '../desk.css';
 
-/**
- * Hide or restore a pool, delist or relist a market. A two-founder request like a freeze: the form makes a packet, a different
- * founder approves it at identity, and svc-ops stores the decision once. A hide is a listing decision, not an on-chain pause.
- */
 export function ProtocolListingPanel({ userId, reasonCodes }: { userId: string; reasonCodes: readonly string[] | null }) {
   const router = useRouter();
   const [move, setMove] = useState<ListingMove>('hide_pool');

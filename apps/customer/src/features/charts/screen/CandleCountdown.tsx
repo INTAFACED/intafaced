@@ -1,9 +1,3 @@
-/**
- * The countdown to the next candle, under the main market's price label on the price scale, or in its place with the label off (the chart look's `countdown`,
- * off by default). It is an element of its own over the chart: its clock redraws it alone, never the chart, and asks for
- * nothing. The chart's own paint places it, so it moves with the label on a pan, a zoom and a new price. A blank label of its own in the library's stack keeps the
- * other prices on the scale clear of it.
- */
 import { useContext, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import type { Candle } from '../../../data/types';
@@ -17,12 +11,12 @@ import type { ChartApi, ChartSeries } from './chart-host';
 import { ChartLookContext, showsCountdown } from './chart-look';
 import { chartsCopy } from './copy';
 import { stackLabels } from './label-stack';
+import { LABEL_PX, latestPlace } from './latest-label';
 import { pricePane, type PricePaneHost } from './trading/ChartTrading';
 import './candle-countdown.css';
 
 type LabelledSeries = Pick<ChartSeries, 'dataByIndex' | 'priceToCoordinate' | 'options' | 'priceLines'>;
 
-/** The parts of the chart's host the countdown reads. */
 export interface CountdownHost {
   element: HTMLElement;
   chart: {
@@ -36,24 +30,31 @@ interface CountdownProps {
   host: CountdownHost | null;
   bars: readonly Candle[];
   interval: ChartInterval;
-  /** The clock the candles are read by, minus this device's, in ms. */
   offsetMs: number;
+  pinned?: boolean;
 }
 
-export function CandleCountdown({ host, bars, interval, offsetMs }: CountdownProps) {
+export function CandleCountdown({ host, bars, interval, offsetMs, pinned = false }: CountdownProps) {
   const look = useContext(ChartLookContext);
   const newest = bars[bars.length - 1];
   return host && newest && showsCountdown(look) ? (
-    <Countdown host={host} openMs={newest.t} stepMs={stepOf(interval)} offsetMs={offsetMs} />
+    <Countdown
+      host={host}
+      openMs={newest.t}
+      stepMs={stepOf(interval)}
+      offsetMs={offsetMs}
+      pin={pinned ? { price: newest.c, labelled: look.mainMarkers && look.mainPriceLabel } : null}
+    />
   ) : null;
 }
 
-/** The library's price label at the chart's 12px type: the type and 2.5px above and below it. */
-const LABEL_PX = 17;
-/** Just under the price label's own place, so the two are stacked one under the other. */
 const UNDER_PX = 0.01;
 
-/** The place of the last bar in view's price, which is the one the library labels; null with none. */
+interface Pin {
+  price: string;
+  labelled: boolean;
+}
+
 function lastPlace(host: CountdownHost, series: LabelledSeries): number | null {
   const range = host.chart.timeScale().getVisibleLogicalRange();
   const bar = range ? (series.dataByIndex(Math.ceil(range.to), -1) as { close?: number; value?: number } | null) : null;
@@ -61,19 +62,25 @@ function lastPlace(host: CountdownHost, series: LabelledSeries): number | null {
   return price === undefined ? null : series.priceToCoordinate(price);
 }
 
+function pricePlace(host: CountdownHost, pin: Pin | null): { y: number; off: boolean } | null {
+  if (pin) return latestPlace(host, pin.price);
+  const y = lastPlace(host, host.main);
+  return y === null ? null : { y, off: y < 0 || y > pricePane(host).height };
+}
+
 const DEFAULT_PRICE_SCALE = 'right';
 
-/** Where the countdown's own label is drawn among the price scale's; null when the chart draws no price label. */
-function labelPlace(host: CountdownHost): { top: number; width: number } | null {
+function labelPlace(host: CountdownHost, pin: Pin | null): { top: number; width: number } | null {
   const width = host.main.priceScale().width();
   const pane = pricePane(host);
-  const price = lastPlace(host, host.main);
-  if (width === 0 || price === null || price < 0 || price > pane.height) return null;
-  const own = { at: price + UNDER_PX, y: 0 };
+  const price = pricePlace(host, pin);
+  if (width === 0 || price === null || (price.off && !pin)) return null;
+  const own = { at: price.y + UNDER_PX, y: 0 };
   const scaleOf = (series: LabelledSeries) => series.options().priceScaleId ?? DEFAULT_PRICE_SCALE;
   const inPane = host.chart.panes().find((one) => one.paneIndex() === pane.index);
   const drawn = inPane?.getSeries().filter((one) => scaleOf(one) === scaleOf(host.main)) ?? [];
   const labels = [own];
+  if (pin?.labelled && (price.off || !host.main.options().lastValueVisible)) labels.push({ at: price.y, y: 0 });
   for (const series of drawn.filter((one) => one.options().visible !== false)) {
     const last = series.options().lastValueVisible ? lastPlace(host, series) : null;
     if (last !== null) labels.push({ at: last, y: 0 });
@@ -88,14 +95,26 @@ function labelPlace(host: CountdownHost): { top: number; width: number } | null 
   return { top: pane.top + own.y - LABEL_PX / 2, width };
 }
 
-function Countdown({ host, openMs, stepMs, offsetMs }: { host: CountdownHost; openMs: number; stepMs: number; offsetMs: number }) {
+function Countdown({
+  host,
+  openMs,
+  stepMs,
+  offsetMs,
+  pin,
+}: {
+  host: CountdownHost;
+  openMs: number;
+  stepMs: number;
+  offsetMs: number;
+  pin: Pin | null;
+}) {
   const { t } = chartsCopy.useCopy();
   const now = useNow(1000);
   const element = useRef<HTMLSpanElement>(null);
   const place = () => {
     const el = element.current;
     if (!el) return;
-    const at = labelPlace(host);
+    const at = labelPlace(host, pin);
     el.hidden = at === null;
     if (!at) return;
     el.style.insetBlockStart = `${at.top}px`;
@@ -103,11 +122,11 @@ function Countdown({ host, openMs, stepMs, offsetMs }: { host: CountdownHost; op
     el.style.blockSize = `${LABEL_PX}px`;
     el.style.lineHeight = `${LABEL_PX}px`;
   };
-  const latest = useRef({ place, host });
-  latest.current = { place, host };
+  const latest = useRef({ place, host, pin });
+  latest.current = { place, host, pin };
   const [primitive] = useState(() => {
     const blank = boxColours(host.element)('--lit-page');
-    const price = () => lastPlace(latest.current.host, latest.current.host.main);
+    const price = () => pricePlace(latest.current.host, latest.current.pin)?.y ?? null;
     const views = [{ zOrder: () => 'top', renderer: () => ({ draw: () => latest.current.place() }) }];
     const slots = [
       {

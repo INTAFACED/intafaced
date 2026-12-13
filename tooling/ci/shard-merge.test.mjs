@@ -1,9 +1,3 @@
-/**
- * The "Merge the shards" step of real-app-journeys.yml's scoreboard job, run as CI runs it (bash -eo pipefail) on the
- * layouts actions/download-artifact leaves in shards/ (#13687): a pattern that matched several artifacts unpacks each into
- * shards/<artifact name>, one that matched a single artifact unpacks it flat into shards/. Every shard's blob must be
- * found and kept under its own name. `pnpm` is a stub that records the merge-reports call.
- */
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -14,7 +8,6 @@ import { test } from 'node:test';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 
-/** The "Merge the shards" step's own script, read from real-app-journeys.yml as CI runs it. */
 function stepScript() {
   const yml = readFileSync(join(ROOT, '.github/workflows/real-app-journeys.yml'), 'utf8').split('\n');
   const at = yml.findIndex((l) => l.trim() === '- name: Merge the shards');
@@ -30,7 +23,6 @@ function stepScript() {
   return lines.join('\n');
 }
 
-/** What upload-artifact keeps of one shard (its paths share only `/`, so each keeps its full path), under `dir`. */
 function shardFiles(dir, shard) {
   const blob = join(dir, 'home/runner/work/_temp/journeys/blob');
   mkdirSync(blob, { recursive: true });
@@ -41,7 +33,6 @@ function shardFiles(dir, shard) {
   writeFileSync(join(pic, 'test-finished-1.png'), 'png');
 }
 
-/** Runs the step in a fresh RUNNER_TEMP that `lay(shardsDir)` filled; returns its output, blobs and merge call. */
 function runStep(shardCount, lay, script = stepScript()) {
   const temp = mkdtempSync(join(tmpdir(), 'shard-merge-'));
   try {

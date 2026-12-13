@@ -4,8 +4,6 @@ import { LOADING, prepareDemoPage } from '../../../../../../tests/demo-world/pag
 
 useDemoNode();
 
-// The desk's main menu says "Search markets, Ctrl K" (intafaced issue 13365). On the desk, Ctrl or ⌘ with K puts focus in
-// the desk's market search, ready to type, as / alone does; eth and Enter then open ETH-PERP on the desk.
 for (const keys of ['Control+k', 'Meta+k']) {
   test(`desk at 1440x900: ${keys} opens the market search, and eth with Enter shows ETH-PERP`, async ({ page }) => {
     await page.setViewportSize({ width: 1440, height: 900 });

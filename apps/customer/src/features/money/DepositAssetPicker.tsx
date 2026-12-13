@@ -3,16 +3,11 @@ import { Select } from '@intafaced/ui/lit';
 import { Field } from '../../shared/ui';
 import { depositCopy } from './deposit-copy';
 
-/** Case-blind match on the asset id, in the order given. An empty query keeps everything. */
 function filterAssets(assets: readonly string[], query: string): string[] {
   const needle = query.trim().toLowerCase();
   return needle ? assets.filter((id) => id.toLowerCase().includes(needle)) : [...assets];
 }
 
-/**
- * The asset chooser: a search box over the list and the list itself. The chosen asset stays in the list while the search narrows it,
- * so the field never shows one coin while the page holds another.
- */
 export function DepositAssetPicker({
   assets,
   asset,

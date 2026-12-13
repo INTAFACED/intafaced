@@ -1,10 +1,3 @@
-//! How svc-matching is started: the fleet's compose file runs this crate's binary in its own image, on the journal
-//! volume, with the owner's blanks left blank. It holds the pins the TypeScript service's tests held on how it was
-//! started: `engine-kill-switch-compose-pin.test.ts`, `journal-path-compose-pin.test.ts`,
-//! `snapshot-every-compose-pin.test.ts`, `hmac-body-bind-require-pin.test.ts`, the compose test of
-//! `operator-desk.router.test.ts`, and the config half of `observability-wiring.test.ts` (its live scrape is
-//! `serve.rs`'s). Their checks on `env.ts` are held here on `src/env.rs`'s source and, for what each field loads as, by
-//! `env_parity.rs` (every recorded environment answered as `env.ts` did).
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -19,7 +12,6 @@ const DOCKERFILE: &str = include_str!("../Dockerfile");
 const ENV_RS: &str = include_str!("../src/env.rs");
 const MAIN_RS: &str = include_str!("../src/main.rs");
 
-/// `composeServiceBlock(compose, name)`: the service's lines, up to the next top-level service.
 fn block(name: &str) -> String {
     let lines: Vec<&str> = COMPOSE.split('\n').collect();
     let header = format!("  {name}:");
@@ -34,12 +26,10 @@ fn block(name: &str) -> String {
     lines[start..end].join("\n")
 }
 
-/// Lines that are exactly `line` (trimmed).
 fn count(haystack: &str, line: &str) -> usize {
     haystack.lines().filter(|l| l.trim() == line).count()
 }
 
-/// Lines that assign `key` (`<indent>KEY:`).
 fn assignments(haystack: &str, key: &str) -> usize {
     let lead = format!("{key}:");
     haystack
@@ -48,7 +38,6 @@ fn assignments(haystack: &str, key: &str) -> usize {
         .count()
 }
 
-/// The source with `//` comments dropped, so a commented-out line proves nothing.
 fn live(src: &str) -> String {
     src.lines()
         .filter(|l| !l.trim_start().starts_with("//"))
@@ -87,13 +76,11 @@ fn compose_runs_the_rust_binary_on_4005_with_the_journal_volume() {
     );
     assert!(b.contains("<<: *needs-bus"));
     assert!(b.contains("svc-ledger:\n        condition: service_healthy"));
-    // The image can write the journal's directory, as the uid that wrote it under the Node image.
     assert!(DOCKERFILE.contains("RUN mkdir -p /data/matching && chown -R 1000:1000 /data"));
     assert!(DOCKERFILE.contains("USER 1000:1000"));
     assert!(DOCKERFILE.contains("cargo build --release --locked -p svc-matching"));
 }
 
-/// `journal-path-compose-pin.test.ts`: the host can pin the journal the engine replays; its default is the volume.
 #[test]
 fn the_journal_path_passes_through_with_the_volume_default() {
     let b = block("svc-matching");
@@ -116,8 +103,6 @@ fn the_journal_path_passes_through_with_the_volume_default() {
     );
 }
 
-/// `engine-kill-switch-compose-pin.test.ts`: the host can halt the engine; compose defaults it off with the custody
-/// switch off, and the engine itself leaves an unset switch to custody (OWNER 288).
 #[test]
 fn the_engine_switch_reaches_the_container_defaulted_off_with_custody_off() {
     let b = block("svc-matching");
@@ -147,8 +132,6 @@ fn the_engine_switch_reaches_the_container_defaulted_off_with_custody_off() {
     );
 }
 
-/// `snapshot-every-compose-pin.test.ts`: the owner's cadence passes through blank, never an invented 500, and a blank
-/// refuses boot.
 #[test]
 fn the_snapshot_cadence_passes_through_blank_and_is_never_invented() {
     let b = block("svc-matching");
@@ -163,12 +146,9 @@ fn the_snapshot_cadence_passes_through_blank_and_is_never_invented() {
         0,
         "the journal is the rulebook's source"
     );
-    // env.rs: a blank cadence reads as `NaN`, which no integer check passes, so it refuses; no default.
     assert!(live(ENV_RS).contains("o.f.blank(\"MATCHING_SNAPSHOT_EVERY\").unwrap_or(\"NaN\")"));
 }
 
-/// The compose test of `operator-desk.router.test.ts`: the founder door verifies the edge principal and holds no JWT
-/// secret.
 #[test]
 fn the_founder_door_takes_the_edge_secret_and_no_jwt_secret() {
     let b = block("svc-matching");
@@ -188,8 +168,6 @@ fn the_doors_require_a_body_bound_signature_whatever_the_fleet_default() {
     assert!(!main.contains("INTERNAL_SERVICE_BODY_BIND"));
 }
 
-/// `observability-wiring.test.ts`: the scrape job reaches the compose service on the port it listens on, at the path
-/// it serves, with no label the exposition already carries.
 #[test]
 fn the_scrape_job_reaches_the_port_and_path_the_service_serves() {
     let lines: Vec<&str> = PROMETHEUS.lines().collect();

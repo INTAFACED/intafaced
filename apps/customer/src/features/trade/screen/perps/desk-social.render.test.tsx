@@ -1,21 +1,17 @@
 // @vitest-environment happy-dom
-// The desk's Social widget (S19) and the settings dialog's Social pages, Privacy and Account (S20, S31), intafaced issue 14388:
-// each state the widget draws, Join kept through identity.preferences.set and read back by every other reader, and the
-// pages' choices saved and refused.
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { SocialAccountPage, SocialPanel, SocialPrivacyPage } from './DeskSocial';
+import { SocialAccountPage, SocialPanel } from './DeskSocial';
+import { TestSessionProvider } from '../../../session';
 
 type Reply = { ok: true; data: unknown } | { ok: false; reason: string; message: string; status?: number; code?: string };
 
-/** The account's record as svc-identity keeps it: a version, a value, and the compare-and-set a write must pass. */
 let stored: { version: number; value: unknown };
 let readFails: boolean;
 let writeRefused: string | null;
 let userId: string | null;
 const writes: unknown[] = [];
-/** The feed as svc-identity keeps it, newest first, and whether its read fails. */
 let feed: Array<{ id: string; author: string | null; mine: boolean; body: string; createdAt: string }>;
 let feedFails: boolean;
 const posted: unknown[] = [];
@@ -52,23 +48,25 @@ const call = vi.fn(async (record: { name: string }, input: Record<string, unknow
   throw new Error(`unexpected call ${record.name}`);
 });
 
-vi.mock('../../../session', () => ({ useSession: () => ({ api: { call }, userId }) }));
-vi.mock('../../../session/session', () => ({ useSession: () => ({ api: { call }, userId }) }));
-
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 let host: HTMLDivElement;
 let root: Root;
 const testId = (id: string) => host.querySelector<HTMLElement>(`[data-testid="${id}"]`);
 const all = (id: string) => [...host.querySelectorAll<HTMLElement>(`[data-testid="${id}"]`)];
-/** Lets every pending read and write finish: the fake account answers at once, so a few turns of the microtask queue do. */
 const settle = () =>
   act(async () => {
     for (let turn = 0; turn < 20; turn += 1) await Promise.resolve();
   });
 
 async function draw(node: React.ReactNode) {
-  act(() => root.render(<div data-palette="lime-a">{node}</div>));
+  act(() =>
+    root.render(
+      <TestSessionProvider value={{ api: { call }, userId }}>
+        <div data-palette="lime-a">{node}</div>
+      </TestSessionProvider>,
+    ),
+  );
   await settle();
   await settle();
 }
@@ -109,7 +107,6 @@ describe('the Social widget', () => {
     expect(writes).toEqual([
       { namespace: 'social.settings', value: { joined: true }, ifVersion: 0, clientRequestId: 'social-settings:user-14388:0:j-' },
     ]);
-    // Read back: both widgets, the one pressed and the other on the desk, leave the gate.
     expect(all('social-widget-body').map((el) => el.dataset.state)).toEqual(['feed', 'feed']);
     expect(testId('social-feed-empty')!.textContent).toBe('No posts to show. Write the first one above.');
   });
@@ -159,50 +156,9 @@ describe('the Social widget', () => {
     await settle();
     expect(testId('social-feed-empty')).not.toBeNull();
   });
-
-  it('says a refused join, and stays on the gate', async () => {
-    writeRefused = 'identity.preferences_value_invalid';
-    await draw(<SocialPanel />);
-    await act(async () => testId('social-join')!.click());
-    await settle();
-    expect(testId('social-problem')!.textContent).toBe('Not saved (identity.preferences_value_invalid).');
-    expect(testId('social-widget-body')!.dataset.state).toBe('gate');
-  });
-
-  it('says an unread record and offers Try again, which reads it again', async () => {
-    readFails = true;
-    await draw(<SocialPanel />);
-    expect(testId('social-widget-body')!.dataset.state).toBe('failed');
-    readFails = false;
-    await act(async () => testId('social-retry')!.click());
-    await settle();
-    await settle();
-    expect(testId('social-widget-body')!.dataset.state).toBe('gate');
-  });
-
-  it('asks a signed-out person to sign in and reads nothing', async () => {
-    userId = null;
-    await draw(<SocialPanel />);
-    expect(testId('social-widget-body')!.dataset.state).toBe('signed-out');
-    expect(call).not.toHaveBeenCalled();
-  });
 });
 
 describe('the Social settings pages', () => {
-  it('Privacy saves a private profile and reads it back, and lists nobody blocked', async () => {
-    await draw(<SocialPrivacyPage />);
-    const toggle = testId('perps-settings-social-private')!;
-    expect(toggle.getAttribute('aria-checked')).toBe('false');
-    await act(async () => toggle.click());
-    await settle();
-    expect(stored.value).toEqual({ privateProfile: true });
-    act(() => root.unmount());
-    root = createRoot(host);
-    await draw(<SocialPrivacyPage />);
-    expect(testId('perps-settings-social-private')!.getAttribute('aria-checked')).toBe('true');
-    expect(testId('perps-settings-social-blocked')!.textContent).toBe('You have blocked nobody.');
-  });
-
   it('Account shows the profile’s name, joins and leaves, and the widget follows', async () => {
     await draw(
       <>

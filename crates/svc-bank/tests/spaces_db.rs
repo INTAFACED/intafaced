@@ -1,15 +1,3 @@
-//! Slice `spaces`'s database checks against the Rust door on a real Postgres. Ports the checks of the TypeScript's
-//! `spaces/own-spaces.db.test.ts`, `space-name-conflict.db.test.ts`, `pot-lock-goal.db.test.ts`, `bills-pot.db.test.ts`
-//! ("choosing the bills pot"), `shared-pots.db.test.ts`, `account-home/account-home.db.test.ts`, `profile.db.test.ts`,
-//! `dormancy/dormancy.db.test.ts`, `plans/plans.test.ts` and `assets/supported-assets.test.ts` that fall on this slice's
-//! own calls, each test named after the TypeScript test's words. Every call enters through the door, as the TypeScript's
-//! enter through the router.
-//!
-//! What the TypeScript does through another slice is done here the nearest way this slice allows: money a transfer would
-//! move into a pot is booked straight into the stand-in ledger, a business is the rows `business.create` writes, and a
-//! card is issued through slice `cards`' own door. Checks that read another slice's work (a debit's lock check, the bills runner)
-//! stay with that slice. Without `TEST_DATABASE_URL` each test skips; with
-//! `REQUIRE_POSTGRES=1` it fails.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -61,11 +49,6 @@ const BOB_CO: &str = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
 const HOUR: i64 = 3_600_000;
 const DAY: i64 = 24 * HOUR;
 
-// ---------------------------------------------------------------------------------------------------------------
-// Stand-ins: svc-ledger's book (`MemoryLedger`), svc-identity's directory (`memoryBusinessDirectory`), the freeze.
-
-/// One ledger book: (owner type, owner id, asset, kind) to amount. The test books money as a recipe would.
-/// One row: owner type, owner id, asset, kind, amount.
 type Line = (String, String, String, String, Amount);
 
 #[derive(Clone, Default)]
@@ -92,16 +75,13 @@ impl Book {
             ));
         }
     }
-    /// `recipes.deposit`: money in to the person's main balance.
     fn fund(&self, user: &str, asset: &str, amount: &str) {
         self.add("user", user, asset, "available", amt(amount));
     }
-    /// `recipes.orderHold`: available money held for an open order.
     fn hold(&self, user: &str, asset: &str, amount: &str) {
         self.add("user", user, asset, "available", -amt(amount));
         self.add("user", user, asset, "held", amt(amount));
     }
-    /// What `transfers.create` books from the person's main balance into one of their pots.
     fn fill_pot(&self, user: &str, pot: &str, asset: &str, amount: &str) {
         self.add("user", user, asset, "available", -amt(amount));
         self.add("subaccount", pot, asset, "available", amt(amount));
@@ -161,7 +141,6 @@ impl Ledger for Book {
     }
 }
 
-/// The people the directory knows: id, handle, email, status.
 struct People(Vec<(&'static str, &'static str, &'static str, &'static str)>);
 
 impl Directory for People {
@@ -213,10 +192,6 @@ fn amt(s: &str) -> Amount {
     parse_amount(s).unwrap()
 }
 
-// ---------------------------------------------------------------------------------------------------------------
-// The door and its calls
-
-/// The owner values one test runs under, as `createBankServices`' options give them.
 #[derive(Default, Clone)]
 struct Owner {
     space_limit: Option<&'static str>,
@@ -323,7 +298,6 @@ fn encode(s: &str) -> String {
         .collect()
 }
 
-/// One answer: the status, and the data or the error.
 #[derive(Debug, Clone)]
 struct Answer(u16, Json);
 
@@ -336,7 +310,6 @@ impl Answer {
             .cloned()
             .unwrap_or(Json::Null)
     }
-    /// The refusal's own code (`cause.code`), or `ok`.
     fn code(&self) -> String {
         let cause = self
             .1
@@ -350,7 +323,6 @@ impl Answer {
             (status, _) => panic!("no refusal code: {status} {}", self.1.compact()),
         }
     }
-    /// tRPC's code (`FORBIDDEN`, `BAD_REQUEST`, ...).
     fn trpc(&self) -> String {
         match self
             .1
@@ -403,12 +375,10 @@ fn send(b: &Bank, path: &str, input: Option<&str>, mut headers: Vec<(String, Str
     Answer(res.status, json::parse(&res.body).unwrap())
 }
 
-/// A call as the person.
 fn call(b: &Bank, user: &str, path: &str, input: &str) -> Answer {
     send(b, path, (!input.is_empty()).then_some(input), person(user))
 }
 
-/// A call as a service, signed with the shared secret.
 fn as_service(b: &Bank, service: Option<&str>, path: &str, input: &str) -> Answer {
     let headers = match service {
         Some(s) => s2s::legacy_headers(s, INTERNAL, input, system_seconds()).unwrap(),
@@ -453,7 +423,6 @@ fn ms(iso: &str) -> i64 {
     service_kit::time::js_date(iso).unwrap().0
 }
 
-/// `spaces.create` as the person.
 fn create(b: &Bank, user: &str, asset: &str, name: &str) -> Answer {
     call(
         b,
@@ -467,7 +436,6 @@ fn created(b: &Bank, user: &str, asset: &str, name: &str) -> String {
     text(&create(b, user, asset, name).ok(), "id")
 }
 
-/// The person's spaces in one asset (`spaces.list`, a page of 50).
 fn list(b: &Bank, user: &str, asset: Option<&str>) -> Vec<Json> {
     let input = match asset {
         Some(a) => format!(r#"{{"assetId":"{a}","limit":50}}"#),
@@ -486,9 +454,6 @@ fn row(b: &Bank, user: &str, id: &str) -> Json {
 fn space_id(sp: &str) -> String {
     format!(r#"{{"spaceId":"{sp}"}}"#)
 }
-
-// ---------------------------------------------------------------------------------------------------------------
-// `own-spaces.db.test.ts`: the list svc-tax asks for
 
 fn limit5() -> Owner {
     Owner {
@@ -566,9 +531,6 @@ fn serves_svc_tax_only_another_service_is_forbidden_and_no_service_is_unauthoriz
     );
 }
 
-// ---------------------------------------------------------------------------------------------------------------
-// `space-name-conflict.db.test.ts`
-
 #[test]
 fn a_second_space_with_the_same_name_in_the_same_asset_refuses_bank_space_name_taken_409_one_row_stored()
  {
@@ -584,7 +546,6 @@ fn a_second_space_with_the_same_name_in_the_same_asset_refuses_bank_space_name_t
         db.count(&format!("SELECT count(*) FROM bank.spaces WHERE user_id = '{ADA}' AND asset_id = 'USDT' AND name = 'Holiday'")),
         1
     );
-    // An archived space still holds its name: the refusal is the same typed conflict.
     let car = created(&b, ADA, "USDT", "Car");
     db.client()
         .execute(
@@ -596,7 +557,6 @@ fn a_second_space_with_the_same_name_in_the_same_asset_refuses_bank_space_name_t
         create(&b, ADA, "USDT", "Car").code(),
         "bank.space_name_taken"
     );
-    // The same name in another asset or for another user is allowed.
     assert_eq!(
         text(&create(&b, ADA, "BTC", "Holiday").ok(), "name"),
         "Holiday"
@@ -606,9 +566,6 @@ fn a_second_space_with_the_same_name_in_the_same_asset_refuses_bank_space_name_t
         "Holiday"
     );
 }
-
-// ---------------------------------------------------------------------------------------------------------------
-// `pot-lock-goal.db.test.ts` (BK-pots-02). A debit's lock check (`resolveForDebit`) is slice `transfers`'s.
 
 fn pot(b: &Bank, locked_until: Option<i64>) -> String {
     let lock = locked_until.map_or(String::new(), |t| format!(r#","lockedUntil":"{}""#, iso(t)));
@@ -866,7 +823,6 @@ fn withdraws_a_waiting_early_unlock_and_a_new_lock_date_replaces_one() {
         "null"
     );
 
-    // Once an early unlock has opened the space, withdrawing it changes nothing and answers the open space.
     let opened = text(
         &call(
             &b,
@@ -935,9 +891,6 @@ fn keeps_the_early_unlock_columns_consistent_in_the_table() {
     }
 }
 
-// ---------------------------------------------------------------------------------------------------------------
-// `bills-pot.db.test.ts`, "choosing the bills pot". The runner that tops a bill up is slice `transfers`'s.
-
 #[test]
 fn takes_one_of_the_persons_own_live_pots_moves_the_role_between_pots_and_archiving_ends_it() {
     let Some(db) = db() else { return };
@@ -995,9 +948,6 @@ fn takes_one_of_the_persons_own_live_pots_moves_the_role_between_pots_and_archiv
     assert_eq!(set(&bills, true).code(), "bank.space_archived");
 }
 
-// ---------------------------------------------------------------------------------------------------------------
-// `account-home.db.test.ts` (BK-acct-01, BK-pots-01)
-
 fn test_terms(monthly_fee: &str, overdraft: &str) -> String {
     format!(
         r#"{{"tier":"TEST base tier","version":"test-1","currency":"USDT","monthlyFee":"{monthly_fee}","minimumBalance":"0","overdraftFee":{overdraft},"included":["TEST spaces","TEST transfers between your spaces"]}}"#
@@ -1050,7 +1000,6 @@ fn accounts_features_returns_the_published_terms_exactly_figures_as_decimal_stri
         &terms[..terms.len() - 1]
     );
     assert_eq!(call(&b, ADA, "accounts.features", "").ok().compact(), want);
-    // No overdraft blocker for a plan with no overdraft (J-bank-02 #8).
     let none = bank(
         &db,
         &ledger,
@@ -1148,7 +1097,6 @@ fn refuses_an_asset_not_on_the_owner_list_and_every_add_while_the_list_is_blank(
         "bank.account_currencies_unset"
     );
     assert!(primaries(&db, ADA).is_empty());
-    // The list still shows what the account holds and says why nothing can be added.
     ledger.fund(ADA, "USDT", "5");
     let listed = currencies(&blank, ADA);
     let row = &arr(listed.get("currencies").unwrap())[0];
@@ -1324,11 +1272,9 @@ fn refuses_for_a_person_the_partner_holds_money_for_while_the_partner_reports_a_
         ),
         "0"
     );
-    // An open order the partner reports in it.
     call(&b, ADA, "testPartner.set", r#"{"openOrder":"USDC"}"#).ok();
     assert_eq!(remove(&b, ADA, "USDC").code(), "bank.currency_in_use");
     call(&b, ADA, "testPartner.set", r#"{"openOrder":"BTC"}"#).ok();
-    // A purchase hold the partner reports, not yet released, with the partner's balance reading 0.
     let partner = b.door.partner().partner.as_ref().unwrap();
     {
         let mut state = partner.lock();
@@ -1351,7 +1297,6 @@ fn refuses_for_a_person_the_partner_holds_money_for_while_the_partner_reports_a_
     }
     assert_eq!(remove(&b, ADA, "USDC").code(), "bank.currency_in_use");
     assert_eq!(primaries(&db, ADA), vec![("USDC".to_owned(), false)]);
-    // Nothing held, no order in it: it comes off.
     partner.lock().purchases = svc_bank::partner::desks::PurchaseDesk::default();
     assert_eq!(
         remove(&b, ADA, "USDC").ok().compact(),
@@ -1393,7 +1338,6 @@ fn refuses_bank_space_limit_unset_while_the_limit_is_blank_and_makes_no_space() 
             "bank.space_limit_unset"
         );
     }
-    // Not even the primary label: a refused create writes no row at all.
     assert_eq!(db.count("SELECT count(*) FROM bank.spaces"), 0);
 }
 
@@ -1428,7 +1372,6 @@ fn refuses_bank_space_limit_reached_at_the_limit_with_the_number_archived_spaces
             .compact(),
         r#"{"archived":false}"#
     );
-    // Another customer's spaces never use up this one's room.
     assert_eq!(text(&create(&b, BOB, "USDT", "A").ok(), "name"), "A");
 }
 
@@ -1461,10 +1404,6 @@ fn makes_one_space_when_two_creates_race_for_the_last_place() {
     );
 }
 
-// ---------------------------------------------------------------------------------------------------------------
-// `profile.db.test.ts` (J-bank-01 #7). `accountDetails.*` is slice `partner-account`'s.
-
-/// What `business.create` writes: the account, owned by its maker, who is its admin.
 fn business(db: &TestDb, id: &str, name: &str, owner: &str) {
     let mut c = db.client();
     c.execute(
@@ -1560,7 +1499,6 @@ fn a_business_the_caller_holds_reads_back_with_its_name_and_their_role_and_has_n
             r#"{{"profile":"{profile}","kind":"business","business":{{"accountId":"{ADA_CO}","name":"Ada TEST Studio","role":"admin"}}}}"#
         )
     );
-    // A member who is not an admin sees their own role.
     db.client()
         .execute("INSERT INTO bank.business_members (account_id, user_id, role) VALUES ($1::text::uuid, $2, 'viewer')", &[&ADA_CO, &BOB])
         .unwrap();
@@ -1584,7 +1522,6 @@ fn a_business_the_caller_holds_reads_back_with_its_name_and_their_role_and_has_n
             "{path}"
         );
     }
-    // Personal money is not moved, labelled or hidden by a business call.
     assert_eq!(footprint(&db), before);
     let listed = arr(currencies(&b, ADA).get("currencies").unwrap());
     assert_eq!(
@@ -1664,15 +1601,10 @@ fn a_profile_that_is_not_in_the_stored_form_is_a_bad_request_never_a_business_lo
             "{profile}"
         );
     }
-    // Case and spaces are the same profile.
     let upper = format!(" BUSINESS:{} ", ADA_CO.to_uppercase());
     let got = call(&b, ADA, "accounts.profile", &with_profile(&upper, "")).ok();
     assert_eq!(text(got.get("business").unwrap(), "accountId"), ADA_CO);
 }
-
-// ---------------------------------------------------------------------------------------------------------------
-// `shared-pots.db.test.ts` (BK-acct-09). Adding to or taking from a pot (`transfers.create`) is slice `transfers`'s,
-// and a card's own doors (`cards.*`) slice `cards`'s.
 
 fn joint(minutes: Option<&'static str>, cap: Option<&'static str>) -> Owner {
     Owner {
@@ -1682,7 +1614,6 @@ fn joint(minutes: Option<&'static str>, cap: Option<&'static str>) -> Owner {
     }
 }
 
-/// The owner's pot holding 10, the partner and the viewer each with 20 in their own account.
 fn shared_pot(b: &Bank, ledger: &Book) -> String {
     ledger.fund(OWNER, "USDT", "10");
     let pot = text(
@@ -1791,7 +1722,6 @@ fn a_contributor_and_a_viewer_join_by_handle_and_email_and_each_sees_the_pot_its
         .compact(),
         joined
     );
-    // Accepting again returns the same membership.
     assert_eq!(
         answer(
             &b,
@@ -1869,7 +1799,6 @@ fn an_invite_past_its_lifetime_refuses_bank_invite_expired_and_nobody_joins() {
         shared_list(&b, VIEWER).get("shared").unwrap().compact(),
         "[]"
     );
-    // An expired invite no longer holds a place, and the owner can ask again.
     let again = invited(&b, &pot, "Vic_Viewer", "viewer");
     assert_eq!(
         text(
@@ -1899,7 +1828,6 @@ fn a_pot_shared_with_the_cap_open_invites_included_refuses_another_invite() {
         "bank.shared_pot_full",
         "CONFLICT",
     );
-    // A member who leaves frees the place.
     call(&b, PARTNER, "sharedPots.leave", &space_id(&pot)).ok();
     invite(&b, &pot, "Tom_Third", "viewer").ok();
 }
@@ -1949,7 +1877,6 @@ fn the_same_invite_id_returns_the_same_invite_a_different_invite_under_it_yourse
             "NOT_FOUND",
         );
     }
-    // Only the owner's own live named pot can be shared.
     let main = primary(&b, OWNER, "USDT");
     refused(
         &ask(OWNER, &main, "Tom_Third", "viewer", &uuid()),
@@ -1961,7 +1888,6 @@ fn the_same_invite_id_returns_the_same_invite_a_different_invite_under_it_yourse
         "bank.space_not_found",
         "NOT_FOUND",
     );
-    // A pot that is not theirs answers the same whether the person exists or not: the directory is never asked.
     refused(
         &ask(PARTNER, &pot, "nobody_here", "viewer", &uuid()),
         "bank.space_not_found",
@@ -2058,7 +1984,6 @@ fn the_log_names_who_invited_joined_declined_left_and_was_removed_newest_first_f
             .collect::<Vec<_>>(),
         ["Vic_Viewer", "Pia_Partner"]
     );
-    // Gone from the pot, gone from its log.
     refused(
         &log(&b, PARTNER, &pot, r#","limit":50"#),
         "bank.space_not_found",
@@ -2110,7 +2035,6 @@ fn the_owner_cancels_an_open_invite_which_frees_its_place_a_used_invite_opens_no
         "bank.shared_pot_full",
         "CONFLICT",
     );
-    // Only the owner cancels; cancelling twice changes nothing; the cancelled invite opens nothing.
     refused(
         &answer(&b, THIRD, "sharedPots.cancelInvite", &wrong),
         "bank.space_not_found",
@@ -2139,14 +2063,12 @@ fn the_owner_cancels_an_open_invite_which_frees_its_place_a_used_invite_opens_no
     );
     invite(&b, &pot, "Vic_Viewer", "viewer").ok();
 
-    // An answered invite cannot be cancelled.
     answer(&b, PARTNER, "sharedPots.accept", &right).ok();
     refused(
         &answer(&b, OWNER, "sharedPots.cancelInvite", &right),
         "bank.shared_pot_invalid",
         "BAD_REQUEST",
     );
-    // Accepting again answers while the membership lasts; after leaving, the used invite opens nothing.
     assert_eq!(
         answer(&b, PARTNER, "sharedPots.accept", &right)
             .ok()
@@ -2187,7 +2109,6 @@ fn the_owner_cancels_an_open_invite_which_frees_its_place_a_used_invite_opens_no
     );
 }
 
-/// What `cards.issue` writes for the TEST card programme.
 fn card(db: &TestDb, user: &str, issuer: &str) -> (String, String) {
     let id = uuid();
     let tail = "4242".to_owned();
@@ -2227,7 +2148,6 @@ fn a_holder_freezes_the_card_linked_to_the_pot_and_the_log_names_them_a_viewer_c
     };
     let freeze = |user: &str| call(&b, user, "sharedPots.freezeCard", &space_id(&pot));
 
-    // No card yet: nothing to freeze. Only the owner links, and only their own card.
     refused(&freeze(PARTNER), "bank.card_not_found", "BAD_REQUEST");
     refused(
         &link(PARTNER, &pot, &theirs),
@@ -2258,10 +2178,8 @@ fn a_holder_freezes_the_card_linked_to_the_pot_and_the_log_names_them_a_viewer_c
         &linked
     );
 
-    // A viewer cannot freeze it; a stranger is told the pot is not found; a contributor freezes it.
     refused(&freeze(VIEWER), "bank.space_forbidden", "FORBIDDEN");
     refused(&freeze(THIRD), "bank.space_not_found", "NOT_FOUND");
-    // Two holders freezing at once freeze it once: one line in the log. The card records a holder froze it, not its owner.
     std::thread::scope(|s| {
         let one = s.spawn(|| freeze(PARTNER));
         let two = s.spawn(|| freeze(PARTNER));
@@ -2284,7 +2202,6 @@ fn a_holder_freezes_the_card_linked_to_the_pot_and_the_log_names_them_a_viewer_c
         )),
         1
     );
-    // A member cannot lift it through the card's own door; the owner can, and the log names them too.
     let lift = |user: &str, status: &str| {
         call(
             &b,
@@ -2295,7 +2212,6 @@ fn a_holder_freezes_the_card_linked_to_the_pot_and_the_log_names_them_a_viewer_c
     };
     assert_eq!(lift(PARTNER, "active").trpc(), "FORBIDDEN");
     lift(OWNER, "active").ok();
-    // Only the owner unlinks it.
     assert_eq!(
         call(&b, PARTNER, "sharedPots.unlinkCard", &space_id(&pot)).code(),
         "bank.space_not_found"
@@ -2313,7 +2229,6 @@ fn a_holder_freezes_the_card_linked_to_the_pot_and_the_log_names_them_a_viewer_c
         r#"{"unlinked":true}"#
     );
     refused(&freeze(PARTNER), "bank.card_not_found", "BAD_REQUEST");
-    // Freezing an unlinked card is not the pot's business.
     lift(OWNER, "frozen").ok();
 
     let entries = arr(&log(&b, VIEWER, &pot, r#","limit":50"#).ok());
@@ -2342,7 +2257,6 @@ fn a_holder_freezes_the_card_linked_to_the_pot_and_the_log_names_them_a_viewer_c
     assert_eq!(entries[4].get("card"), Some(&Json::Null));
 }
 
-/// `cards.issue` through the door, as the TypeScript's `owner.cards.issue({ cardId, assetId: 'USDT', perAuthorizationLimit: '50' })`.
 fn issued(b: &Bank, user: &str) -> (String, String) {
     let id = uuid();
     let made = call(
@@ -2429,9 +2343,6 @@ fn one_card_is_linked_to_one_pot_even_when_asked_twice_at_once_and_a_card_from_a
     );
 }
 
-// ---------------------------------------------------------------------------------------------------------------
-// `dormancy/dormancy.db.test.ts` (RC-bank-01, J-bank-16 #7), through `ops.runDormancy` against the TEST partner.
-
 const RULES: &str =
     r#"[{"assetId":"USDT","fee":"5","inactiveDays":365,"noticeLeadDays":30,"version":"test-1"}]"#;
 
@@ -2483,7 +2394,6 @@ impl Dormant {
             .amount
             .map_or("none".to_owned(), format_amount)
     }
-    /// Money leaves the person now, to another TEST person at the partner.
     fn spend(&self, amount: &str) {
         self.partner()
             .lock()
@@ -2568,7 +2478,6 @@ fn notices_a_quiet_account_once_naming_the_fee_and_the_debit_date() {
         ),
         (1, "noticed".to_owned(), "5".to_owned(), debit_day(at))
     );
-    // Too early for a debit: nothing settles.
     assert_eq!(d.mine(at + DAY).get("settled").unwrap().compact(), "[]");
 }
 
@@ -2635,7 +2544,6 @@ fn takes_no_fee_after_a_full_withdrawal_a_zero_balance_on_the_debit_date_is_skip
 fn cancels_the_notice_on_activity_after_it() {
     let Some(db) = db() else { return };
     let d = dormant(&db);
-    // Noticed an hour ago on a quiet account; the line below is after that notice.
     let at = now() - HOUR;
     d.fund("20");
     d.mine(at);
@@ -2801,9 +2709,6 @@ fn refuses_bank_dormancy_rule_unset_with_no_rule_and_reads_a_rule_not_in_shape_a
     );
 }
 
-// ---------------------------------------------------------------------------------------------------------------
-// `plans/plans.test.ts` and `assets/supported-assets.test.ts`, through the door
-
 const TABLE: &str = r#"{"defaultPlanId":"standard","plans":[{"id":"standard","name":"TEST Standard","tier":"standard","price":"0","assetId":"USDT","period":"month"},{"id":"plus","name":"TEST Plus","tier":"plus","price":"4.990","assetId":"USDT","period":"month"}]}"#;
 
 #[test]
@@ -2913,7 +2818,6 @@ fn hands_on_a_network_contract_and_its_links_as_the_registry_publishes_them() {
     let Some(db) = db() else { return };
     let ledger = Book::default();
     let b = bank(&db, &ledger, &Owner::default());
-    // No registry, or an unreadable one, refuses; never an empty list.
     assert_eq!(
         call(&b, ADA, "assets.list", "").code(),
         "bank.asset_registry_unavailable"
@@ -2926,7 +2830,6 @@ fn hands_on_a_network_contract_and_its_links_as_the_registry_publishes_them() {
     let asset = &arr(call(&b, ADA, "assets.list", "").ok().get("assets").unwrap())[0];
     assert_eq!(
         asset.get("networks").unwrap().compact(),
-        // Not known: null and empty, never guessed.
         r#"[{"networkId":"test-a","label":"TEST A","contract":"0x7e57","links":[{"label":"TEST explorer","url":"https://example.com/a"}]},{"networkId":"test-b","label":"TEST B","contract":null,"links":[]}]"#
     );
 }

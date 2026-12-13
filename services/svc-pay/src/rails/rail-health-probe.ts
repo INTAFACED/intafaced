@@ -1,16 +1,7 @@
 import type { RailProbeResult } from './rail-adapter.js';
 
-/**
- * Bounded liveness loop for rail adapters.
- *
- * `lastUpdate` is the last confirmation the rail answered, not the last
- * payment. Without this loop an idle rail goes unknown after 30s and the
- * console reports it down with no reason. One timer per rail, unref'd, with
- * backoff after a failed probe. It does not scan blocks and it does not send
- * money. A failed probe leaves `lastContact` where it was.
- */
-export const RAIL_PROBE_INTERVAL_MS = 10_000;
-export const RAIL_PROBE_MAX_INTERVAL_MS = 60_000;
+const RAIL_PROBE_INTERVAL_MS = 10_000;
+const RAIL_PROBE_MAX_INTERVAL_MS = 60_000;
 
 export interface ProbeableRail {
   readonly id: string;
@@ -36,7 +27,6 @@ export class RailHealthProbeLoop {
     this.maxMs = options.maxIntervalMs ?? RAIL_PROBE_MAX_INTERVAL_MS;
   }
 
-  /** Probes once immediately, then on a timer. The returned promise is that first pass. */
   start(): Promise<void> {
     this.stop();
     this.stopped = false;

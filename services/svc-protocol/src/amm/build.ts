@@ -2,9 +2,7 @@ import { encodeFunctionData, type Address, type Hex } from 'viem';
 import { poolAbi } from './abi.js';
 import { erc20ApprovalAbi } from '../chain/abi.js';
 import { getAmountOut, priceImpactBps } from './math.js';
-import { pickBestRoute } from '../router/sovereign-quote.js';
 
-/** Unsigned call the user's smart account (or EOA) will submit. Value always 0. */
 export interface UnsignedAmmCall {
   to: Address;
   data: Hex;
@@ -36,21 +34,8 @@ export function quoteExactIn(input: { amountIn: bigint; reserveIn: bigint; reser
   };
 }
 
-/** Pool quote vs optional caller-supplied book out — never invents a book mid (S-A5). */
-export function quoteBestExactIn(input: {
-  amountIn: bigint;
-  reserveIn: bigint;
-  reserveOut: bigint;
-  feeBps: number;
-  bookAmountOut: bigint | null;
-}) {
-  return pickBestRoute(input);
-}
-
-/** 2^256 - 1: the "unlimited" allowance. Only ever built when the caller asks for it by name. */
 export const MAX_UINT256 = (1n << 256n) - 1n;
 
-/** `approve(spender, amount)` on `token`. The owner signs it; this service never does. */
 function buildApprove(token: Address, spender: Address, amount: bigint, unlimited = false): UnsignedAmmCall {
   const value = unlimited ? MAX_UINT256 : amount;
   return {
@@ -63,7 +48,6 @@ function buildApprove(token: Address, spender: Address, amount: bigint, unlimite
   };
 }
 
-/** `approve(spender, 0)`: takes the allowance away. */
 export function buildRevoke(token: Address, spender: Address): UnsignedAmmCall {
   return {
     to: token,
@@ -75,15 +59,10 @@ export function buildRevoke(token: Address, spender: Address): UnsignedAmmCall {
 
 export interface ApprovalPlan {
   needsApproval: boolean;
-  /** The allowance is non-zero and the token refuses a direct change, so it is cleared first. */
   resetFirst: boolean;
   calls: UnsignedAmmCall[];
 }
 
-/**
- * ENGINE PRM-1. No call when the allowance already covers `amount`; one `approve(amount)` otherwise (exact unless
- * `unlimited`); a `[approve(0), approve(amount)]` pair when the token reverts on a direct non-zero to non-zero change.
- */
 export function planApproval(input: {
   token: Address;
   spender: Address;

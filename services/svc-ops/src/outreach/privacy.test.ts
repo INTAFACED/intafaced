@@ -10,6 +10,7 @@ import { createOutreachRouter } from './router.js';
 import { OutreachNotificationWorker } from './notification-worker.js';
 import { OutreachNotificationError, type OutreachNotificationPort } from './notification-client.js';
 import { privacyReadLock, withPrivacySnapshot } from './privacy.js';
+const TEST_NOW_MS = Date.parse('2026-12-13T00:00:00.000Z');
 
 const founders: [string, string] = [randomUUID(), randomUUID()];
 const config = {
@@ -54,7 +55,7 @@ const beginInput = (preview: Awaited<ReturnType<OutreachCrm['privacy']['preview'
 const fixture = () => {
   const receipts = new Map<string, NonNullable<Awaited<ReturnType<OutreachNotificationPort['eraseSubmission']>>>>();
   const eraseSubmission = vi.fn<OutreachNotificationPort['eraseSubmission']>(async (input) => {
-    const receipt = receipts.get(input.requestId) ?? { ...input, erasedCount: 1, erasedAt: new Date().toISOString() };
+    const receipt = receipts.get(input.requestId) ?? { ...input, erasedCount: 1, erasedAt: new Date(TEST_NOW_MS).toISOString() };
     receipts.set(input.requestId, receipt);
     return receipt;
   });
@@ -89,7 +90,6 @@ describe.runIf(Boolean(process.env.TEST_DATABASE_URL))('founder-controlled clust
       code: 'ops.crm.erasure_not_found',
     });
     const preview = await crm.privacy.preview({ canonicalContactId: original.opportunity.contactId }, founders[0]);
-    // The committed start receipt was lost before the founder received its generated intent identifier.
     await crm.privacy.begin(beginInput(preview), founders[0]);
     const reconnected = postgres(db.url, { max: 2 });
     try {
@@ -147,7 +147,7 @@ describe.runIf(Boolean(process.env.TEST_DATABASE_URL))('founder-controlled clust
     notify.eraseSubmission.mockImplementationOnce(async (input) => {
       enter();
       await held;
-      return { ...input, erasedCount: 1, erasedAt: new Date().toISOString() };
+      return { ...input, erasedCount: 1, erasedAt: new Date(TEST_NOW_MS).toISOString() };
     });
     const erasing = crm.privacy.advance(
       { requestId: randomUUID(), intentId: intent.intentId, expectedRevision: intent.revision },
@@ -203,7 +203,6 @@ describe.runIf(Boolean(process.env.TEST_DATABASE_URL))('founder-controlled clust
     const preview = await crm.privacy.preview({ canonicalContactId: String(target.id) }, founders[0]);
     const intent = await crm.privacy.begin(beginInput(preview), founders[0]);
     expect(intent.status).toBe('pending_notify');
-    // The merged-away name must not surface while erasure is pending, by name or by email, and nothing names it.
     for (const query of ['zelda', 'ZELDA@example', 'old']) {
       const during = await crm.listOpportunities({ limit: 10, query });
       expect(during.items.map((o) => o.contactId)).not.toContain(String(target.id));
@@ -312,7 +311,7 @@ describe.runIf(Boolean(process.env.TEST_DATABASE_URL))('founder-controlled clust
     );
     const request = { requestId: randomUUID(), intentId: pending.intentId, expectedRevision: 1 };
     notify.eraseSubmission.mockImplementationOnce(async (input) => {
-      notify.receipts.set(input.requestId, { ...input, erasedCount: 1, erasedAt: new Date().toISOString() });
+      notify.receipts.set(input.requestId, { ...input, erasedCount: 1, erasedAt: new Date(TEST_NOW_MS).toISOString() });
       return null;
     });
     const unknown = await crm.privacy.advance(request, founders[0]);
@@ -356,7 +355,7 @@ describe.runIf(Boolean(process.env.TEST_DATABASE_URL))('founder-controlled clust
       requestId: randomUUID(),
       submissionId: a.receipt.submissionId,
       erasedCount: 1,
-      erasedAt: new Date().toISOString(),
+      erasedAt: new Date(TEST_NOW_MS).toISOString(),
     });
     expect((await crm.privacy.advance(request, founders[0])).code).toBe('ops.crm.notification_erasure_unknown');
     notify.eraseSubmission.mockRejectedValueOnce(new OutreachNotificationError('guest.delivery_in_progress'));
@@ -459,9 +458,6 @@ describe.runIf(Boolean(process.env.TEST_DATABASE_URL))('founder-controlled clust
       expect(outcomes[2]?.status).toBe('rejected');
       await finish(outcomes[0].value);
     } else {
-      // Two legitimate losing orders (independent Opus review, 10-13): the merge commits first, so A is an
-      // alias and the erasure refuses canonical_target_required; or an answer commits first, so the
-      // revision moved and it refuses revision_conflict. Either way no erasure intent may exist.
       expect(['ops.crm.revision_conflict', 'ops.crm.canonical_target_required']).toContain(
         (outcomes[0] as PromiseRejectedResult).reason.code,
       );
@@ -503,8 +499,6 @@ describe.runIf(Boolean(process.env.TEST_DATABASE_URL))('founder-controlled clust
       },
       randomUUID(),
     );
-    // The answer runs several statements before it reaches the row lock, so a busy runner takes a while to get there; once it
-    // does it stays blocked until unlock(). Wait on the lock itself, for as long as the test can afford.
     try {
       await vi.waitFor(
         async () => {
@@ -547,7 +541,7 @@ describe.runIf(Boolean(process.env.TEST_DATABASE_URL))('founder-controlled clust
         scopes: ['ops:read', 'ops:write'],
         tier: 'full',
         mfa: true,
-        expiresAt: new Date(Date.now() + 60000),
+        expiresAt: new Date(TEST_NOW_MS + 60000),
       },
       service: null,
       region: 'ID',

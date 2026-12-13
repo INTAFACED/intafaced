@@ -1,7 +1,3 @@
-/**
- * DIRECTION:33 listing gate — empty fund → no real-money futures list.
- * Does not invent a capitalisation target; any positive balance passes.
- */
 import { describe, expect, it } from 'vitest';
 import { MemoryLedger, insuranceFund, parseAmount as amt, recipes } from '@intafaced/ledger-client';
 import { checkInsuranceFundedForListing, INSURANCE_FUND_EMPTY } from './insurance-listing-gate.js';

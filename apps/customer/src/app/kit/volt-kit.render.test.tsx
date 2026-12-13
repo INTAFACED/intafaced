@@ -3,58 +3,14 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
-// The candle chart's engine reads resolved colours from the page, which happy-dom cannot give (it throws "Failed to parse
-// color" after the test); here the chart is its labelled frame with its candles counted. The drawn chart is in the pictures.
 vi.mock('../../features/trade/screen/chart/PriceChart', () => ({
   PriceChart: ({ candles, labels }: { candles: readonly unknown[]; labels: { chart: string } }) => (
     <div className="pc-root" role="img" aria-label={labels.chart} data-candles={candles.length} />
   ),
 }));
 
-// Signed out, the boot refresh answered: the kit page needs no session, and nothing on it reads.
-vi.mock('../../features/session/session', async (original) => {
-  const real = await original<typeof import('../../features/session/session')>();
-  const api = {
-    query: () => new Promise(() => undefined),
-    mutate: () => new Promise(() => undefined),
-    canWrite: () => false,
-    call(
-      this: { query: (...args: never[]) => unknown; mutate: (...args: never[]) => unknown },
-      record: { kind: string; module: string; path: string; output: unknown },
-      input?: unknown,
-      opts?: unknown,
-    ) {
-      return Reflect.apply(record.kind === 'query' ? this.query : this.mutate, this, [
-        record.module,
-        record.path,
-        input,
-        record.output,
-        opts,
-      ]);
-    },
-  };
-  const value = {
-    session: null,
-    userId: null,
-    api,
-    restoring: false,
-    restoreFailed: false,
-    retryRestore: () => undefined,
-    commit: () => undefined,
-    clear: () => undefined,
-    logout: async () => ({ ok: true, data: { ok: true } }),
-    retryLogout: async () => ({ ok: true, data: { ok: true } }),
-    notice: null,
-    subAccountWaiting: false,
-    mode: 'Personal',
-    profiles: { list: [], business: null, select: () => undefined },
-    enterSubAccount: async () => ({ ok: false }),
-    leaveSubAccount: async () => ({ ok: false }),
-  };
-  return { ...real, useSession: () => value as never, useApi: () => api as never };
-});
-
 import { App } from '../App';
+import { TestSessionProvider } from '../../features/session';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -79,15 +35,31 @@ afterEach(() => {
 
 async function open(path: string) {
   history.replaceState(null, '', path);
-  await act(async () => root.render(<App />));
+  await act(async () =>
+    root.render(
+      <TestSessionProvider
+        value={{
+          api: {
+            query: () => new Promise(() => undefined),
+            mutate: () => new Promise(() => undefined),
+            call: () => new Promise(() => undefined),
+            rest: () => new Promise(() => undefined),
+            canWrite: () => false,
+          },
+        }}
+      >
+        <App />
+      </TestSessionProvider>,
+    ),
+  );
   await act(async () => {
     await vi.waitFor(() =>
-      expect(Boolean(host.querySelector('[data-testid="volt-kit"]')) || Boolean(host.textContent?.includes('Page not found'))).toBe(true),
+      expect(
+        Boolean(host.querySelector('[data-testid="volt-kit"]')) || Boolean(host.textContent?.includes('Nothing lives at this address.')),
+      ).toBe(true),
     );
   });
 }
-
-// The blocks intafaced issue 9302 lists, in its order, with the parts issues 9326 and 9563 add.
 
 describe('the Volt kit page (intafaced issue 9302), with Volt the only look (issue 9315)', () => {
   it('/kit: the arrow keys move focus between the range pills, wrapping, Home and End to the ends, without pressing one', async () => {
@@ -111,7 +83,6 @@ describe('the Volt kit page (intafaced issue 9302), with Volt the only look (iss
     expect(document.activeElement).toBe(pill('1D'));
     expect(pill('1D').getAttribute('aria-pressed'), 'moving focus presses nothing').toBe('true');
     expect(ranges.querySelectorAll('button[aria-pressed="true"]')).toHaveLength(1);
-    // The bar's sections answer the arrows the same way.
     const tabs = [...host.querySelectorAll('[data-testid="kit-room-bar"] [role="group"] button')] as HTMLElement[];
     act(() => tabs[0]!.focus());
     press('ArrowRight');
@@ -144,7 +115,6 @@ describe('the Volt kit page (intafaced issue 9302), with Volt the only look (iss
     await act(async () => chip('Losers').click());
     expect(chips.querySelector('[aria-pressed="true"]'), 'pressing the chip in force again turns the filter off').toBeNull();
 
-    // happy-dom lays nothing out (each measured row is 0 tall), so the drawn window may start anywhere in the list.
     const start = Number(rows()[0]!.dataset.index);
     const first = rows()[0]!.querySelector<HTMLElement>('.lt-row-link')!;
     first.focus();
@@ -155,7 +125,10 @@ describe('the Volt kit page (intafaced issue 9302), with Volt the only look (iss
   it('/kit shows the money parts issue 9563 adds, and the info tip opens on focus, tap and hover and closes on Escape', async () => {
     await open('/kit');
     const block = host.querySelector('[data-testid="volt-kit"] [data-block="money-parts"]')!;
-    expect(block.querySelector('[data-slot="asset-icon"][data-asset="BTC"] svg'), 'a listed asset draws its art').not.toBeNull();
+    expect(
+      block.querySelector('[data-slot="asset-icon"][data-asset="BTC"] img[src="/coins/btc.svg"]'),
+      'a listed asset draws its art',
+    ).not.toBeNull();
     expect(
       block.querySelector('[data-slot="asset-icon"][data-asset="XYZ"]')?.getAttribute('data-fallback'),
       'an unknown asset is lettered',

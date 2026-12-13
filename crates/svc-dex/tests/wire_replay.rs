@@ -1,10 +1,3 @@
-//! The wire replay (`services/svc-dex/src/wire-replay.test.ts`): every call the TypeScript router mounted, each with its
-//! own inputs and six generic ones, five callers and two set-ups (every owner value blank; every owner value set, with
-//! one live fake venue, a read hide list and the internal book on), answered by this door and held byte for byte to the
-//! TypeScript's recording, `services/svc-dex/src/wire-replay.golden/`. The clock and the screening list are the
-//! recording's. Recorded error bodies carry `"stack":"<stack>"`, dropped on reading as the TypeScript test drops it; a
-//! venue's `latencyMs` is the wall-clock time its read took, set to 0 on both sides.
-
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -39,14 +32,13 @@ fn now() -> Instant {
 }
 
 fn golden_dir() -> PathBuf {
-    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../services/svc-dex/src/wire-replay.golden")
+    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/wire-replay.golden")
 }
 
 fn amt(s: &str) -> Amount {
     parse_amount(s).unwrap()
 }
 
-/// One venue with depth on both sides, read at the recording's clock.
 struct ReplayVenue;
 
 impl Venue for ReplayVenue {
@@ -193,8 +185,6 @@ fn signed(typed: Json) -> Json {
     obj(vec![("typedOrder", typed), ("signature", signature())])
 }
 
-/// Each call with its own inputs: the valid one first.
-/// One call: its path, whether it is a query, and its own named inputs.
 type Call = (&'static str, bool, Vec<(&'static str, Option<Json>)>);
 
 fn calls() -> Vec<Call> {
@@ -411,7 +401,6 @@ fn calls() -> Vec<Call> {
     ]
 }
 
-/// Every call also gets: nothing; null; a wrong type; an empty object; its valid input plus a key; every field null.
 fn inputs(own: &[(&'static str, Option<Json>)]) -> Vec<(&'static str, Option<Json>)> {
     let valid = own[0].1.clone();
     let fields = match &valid {
@@ -435,7 +424,6 @@ fn inputs(own: &[(&'static str, Option<Json>)]) -> Vec<(&'static str, Option<Jso
     out
 }
 
-/// Nobody; signed-in in a served region, in an unserved one, in a screened one; a principal with no signature.
 const CALLERS: [(&str, &str, &str); 5] = [
     ("anon", "DE", "none"),
     ("signed", "DE", "signed"),
@@ -475,7 +463,6 @@ fn headers(region: &str, how: &str) -> Vec<(String, String)> {
     h
 }
 
-/// `"latencyMs":<digits>` as `"latencyMs":0`.
 fn zero_latency(body: &str) -> String {
     let key = "\"latencyMs\":";
     let mut out = String::new();

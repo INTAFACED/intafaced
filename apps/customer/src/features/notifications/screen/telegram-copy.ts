@@ -1,6 +1,5 @@
 import { defineCopy } from '../../../shared/i18n';
 
-// English source only. The read-only Telegram desk alerts on the preferences page (J-charts-desk-21).
 export const telegramCopy = defineCopy('notifications-telegram', {
   title: 'Telegram',
   intro: 'Your fills and margin warnings, and /positions and /pnl answers, in a private Telegram chat. You cannot trade from the chat.',

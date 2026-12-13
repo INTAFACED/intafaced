@@ -18,6 +18,7 @@ import {
   venueForThisFile,
   venueRecord,
 } from './venue.mjs';
+import { shownStamp } from './clock.mjs';
 
 // J-wallet-01, in the running app (docs/roadmap/journeys.json): I see what I hold and what I can actually withdraw.
 // One test per step, titled "J-wallet-01 #<n>", run in order by one verified TEST person with one TEST browser wallet.
@@ -39,6 +40,9 @@ import {
 // #12) to it. Today's custodial Deposit and Withdraw pickers are checked in J-wallet-01-custodial.pw.mjs.
 // #6 reads the membership panel with the tiers blank, then with identity restarted with one TEST tier
 // (`LOCAL_STACK_IDENTITY_MEMBERSHIP=test`), then blank again.
+// #7 holds the venue account in unified mode (the TEST venue simulator's `/test/account-mode` control; unified is its
+// default, so nothing else changes) and opens Assets: one USDC row for the venue's one balance, no perp account row; the
+// venue's own account value is that one balance, never spot and perps added together.
 const J = 'J-wallet-01';
 const DESK = '/trade/spot/BTC-USDC';
 const SYMBOL = 'BTC-USDC';
@@ -146,7 +150,7 @@ async function openAssets(page, { via = null, fresh = true } = {}) {
   return { sources, owner };
 }
 
-/** The venue row on Assets for `asset`, once it shows exactly the venue's own free and locked figures. */
+/** The venue row on Assets for `asset`, once it shows exactly the venue's own free, locked and withdrawable figures. */
 async function venueRowAgrees(page, owner, asset) {
   const row = page.getByTestId('source-venue').locator(`tr[data-asset="${asset}"]`);
   let venue;
@@ -154,6 +158,8 @@ async function venueRowAgrees(page, owner, asset) {
     .poll(
       async () => {
         venue = await venueBalance(owner, asset);
+        const summary = (await venueRecord(owner, '/account-summary')).value;
+        const withdrawable = summary.asset === asset && summary.withdrawable !== undefined ? summary.withdrawable : venue.free;
         const cell = async (name) =>
           (
             await row
@@ -167,7 +173,7 @@ async function venueRowAgrees(page, owner, asset) {
           (await cell('free')) === shown(venue.free) &&
           (await cell('locked')) === shown(venue.locked) &&
           (await cell('total')) === shown(venue.total) &&
-          (await cell('withdrawable')) === shown(venue.free)
+          (await cell('withdrawable')) === shown(withdrawable)
         );
       },
       { timeout: 20_000 },
@@ -260,7 +266,7 @@ test(`${J} #1 opens Assets: the wallet's assets read from the chain and the venu
       await expect(page).toHaveURL(/\/money(\?|$)/);
     },
   });
-  await expect(page.getByRole('heading', { name: 'Assets', level: 1 })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Money', level: 1 })).toBeVisible();
 
   // The wallet, read from the chain: the block it was read at, that block's own time, the network, and each asset's
   // amount exactly as the node reports it at that block.
@@ -446,13 +452,10 @@ test(`${J} #3 buys with a card and with a bank pull through the partner, then op
       const shown = shownHolds.nth(i);
       await expect(shown).toHaveAttribute('data-release-at', h.releaseAt);
       await expect(shown).toHaveAttribute('data-amount', h.amount);
-      // The release time as the page writes every time: the day and month of the partner's own release time.
-      const day = await page.evaluate(
-        (at) => new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short' }).format(new Date(at)),
-        h.releaseAt,
-      );
+      // The release time as the page writes every time: the partner's own release time.
+      const released = await shownStamp(page, h.releaseAt);
       await expect(shown).toHaveText(
-        new RegExp(`^${PARTNER_BANK}'s hold: ${h.amount} USDT from a ${label[h.paidBy]} purchase, released ${day}`),
+        new RegExp(`^${PARTNER_BANK}'s hold: ${h.amount} USDT from a ${label[h.paidBy]} purchase, released ${released}`),
       );
     }
     await expect(panel.getByTestId('partner-release')).toHaveCount(0);
@@ -511,7 +514,7 @@ test(`${J} #3 buys with a card and with a bank pull through the partner, then op
     for (const [i, h] of report.holds.entries()) {
       await expect(release.nth(i)).toHaveAttribute('data-amount', h.amount);
       await expect(release.nth(i)).toHaveText(
-        new RegExp(`^Released by ${PARTNER_BANK}: ${h.amount} USDT from a ${label[h.paidBy]} purchase, at \\d`),
+        new RegExp(`^Released by ${PARTNER_BANK}: ${h.amount} USDT from a ${label[h.paidBy]} purchase, at (?:Today|Yesterday|\\d)`),
       );
     }
     await expect(row.locator('[data-cell="withdrawable"]')).toHaveText('80 USDT');
@@ -581,6 +584,10 @@ test(`${J} #5 opens the asset and network list: the same asset rows and precisio
   const withdrawable = await read('ramps.destinations.networks');
   const deposits = await read('deposits.assets');
   const row = (id) => listed.find((asset) => asset.assetId === id);
+  const door = (await customer.get('/api/v1/venue/status')).body;
+  const venueRoute = door?.enabled && door.available ? (door.deposit ?? null) : null;
+  // The coin the venue takes moves on the venue's one network: its row names the network the deposit block above names.
+  const venueCoin = venueRoute ? venueRoute.asset.toUpperCase().replace(/^(USDC|USDT|USD)-PERP$/, '$1') : null;
 
   // Withdraw's address book offers exactly the listed rows that are active and allow withdrawals, at the same precision,
   // with the same networks (each by its id and label: the list also names a network's contract and links where known,
@@ -612,20 +619,28 @@ test(`${J} #5 opens the asset and network list: the same asset rows and precisio
   expect(deposits.assets.map((asset) => asset.assetId)).not.toContain(RETIRED);
   expect(row(RETIRED)).toMatchObject({ state: 'retired', allowedActions: [] });
 
-  // The page: from Assets, every listed row with its precision and networks, the retired one marked and linked to its history.
+  // The list: from Assets, Move money opens at Supported assets and networks, in place at /uc/assets (beta blueprint fold,
+  // issue 15059), with every listed row's precision and networks, the retired one marked and linked to its history.
   await signIn(page, who);
   await page.goto('/money');
   await page.mouse.move(0, 600);
   await page.getByRole('link', { name: 'Supported assets and networks', exact: true }).click();
   await expect(page).toHaveURL(/\/uc\/assets$/);
-  await expect(page.getByRole('heading', { name: 'Supported assets and networks', level: 1 })).toBeVisible();
-  const table = page.getByTestId('supported-assets');
+  const part = page.getByRole('dialog', { name: 'Supported assets and networks', exact: true });
+  await expect(part).toBeVisible();
+  const table = part.getByTestId('supported-assets');
   await expect(table.locator('tbody tr')).toHaveCount(listed.length);
+  const venueNetwork = part
+    .getByTestId('deposit-terms')
+    .locator('div', { has: page.locator('dt', { hasText: /^Network$/ }) })
+    .locator('dd');
   for (const asset of listed) {
     const tr = table.locator(`tr[data-asset="${asset.assetId}"]`);
     await expect(tr.locator('[data-col="precision"]')).toHaveText(String(asset.precision));
     await expect(tr.locator('[data-col="networks"] li')).toHaveText(
-      asset.networks.map((n) => (n.networkId === asset.defaultNetworkId ? `${n.label} (default)` : n.label)),
+      asset.assetId.toUpperCase() === venueCoin
+        ? [`${await venueNetwork.textContent()} (default)`]
+        : asset.networks.map((n) => (n.networkId === asset.defaultNetworkId ? `${n.label} (default)` : n.label)),
     );
     await expect(tr).toHaveAttribute('data-state', asset.state);
   }
@@ -636,6 +651,8 @@ test(`${J} #5 opens the asset and network list: the same asset rows and precisio
   await expect(retired.locator('[data-col="state"]')).toContainText('Retired');
   await expect(retired.locator('[data-col="state"]')).toContainText('What you hold and your history with it stay.');
   await expect(retired.locator('[data-col="actions"]')).toHaveText('Nothing new');
+  // The sheet scrolls inside itself: the picture shows the retired row the step names.
+  await retired.scrollIntoViewIfNeeded();
   await stepPicture();
   // Its history, from the place that holds it (the partner), never our ledger's: the partner's one line for the coin.
   await retired.getByRole('link', { name: `Your ${RETIRED} history`, exact: true }).click();
@@ -761,4 +778,34 @@ test(`${J} #6 opens membership tier on Account: with config blank, a refused sta
     await expect(panel).toHaveAttribute('data-state', 'not-offered', { timeout: 5_000 });
   }).toPass({ timeout: 60_000 });
   await expect(tiers).toHaveCount(0);
+});
+
+test(`${J} #7 opens Assets with the venue account in unified mode: the venue's one USDC balance is counted once, and its spot and perps figures are never added together`, async ({
+  page,
+  stepPicture,
+}) => {
+  const { owner, ledgerStart } = state();
+  // TEST setup, not this step: the TEST venue simulator holds the account in unified mode.
+  const set = await testVenue('/test/account-mode', { account: await venueAccount(owner), mode: 'unified' });
+  expect(set.status, JSON.stringify(set.body).slice(0, 300)).toBe(200);
+  // The venue's own record: unified, so it reports no separate spot and perps figures, and one USDC balance.
+  expect((await venueRecord(owner, '/account-mode')).value).toMatchObject({ mode: 'unified', spot: null, perps: null });
+  const reported = (await venueRecord(owner, '/balances')).value;
+  expect(reported.filter((b) => /^USDC/i.test(b.asset)).map((b) => b.asset)).toEqual(['USDC']);
+
+  await openAssets(page);
+  const venueSection = page.getByTestId('source-venue');
+  // The one USDC row shows the venue's one balance exactly: the TEST 500 the account started with, part of it locked.
+  const { venue } = await venueRowAgrees(page, owner, 'USDC');
+  expect(sameDecimal(venue.total, START_USDC)).toBe(true);
+  // Counted once: one row for the venue's USDC, and no second row for it as a perp account.
+  await expect(venueSection.locator('tr[data-asset^="USDC"]:not([data-vault])')).toHaveCount(1);
+  await expect(venueSection.getByText('Perp account', { exact: true })).toHaveCount(0);
+  // The venue's own account value is that one balance, never spot and perps added together.
+  const held = (await venueRecord(owner, '/vault-holdings')).value;
+  expect(held.accountValue.asset).toBe('USDC');
+  expect(sameDecimal(held.accountValue.amount, venue.total)).toBe(true);
+  // The ledger holds nothing of these funds and posts nothing.
+  expect(await ledger()).toEqual(ledgerStart);
+  await stepPicture();
 });

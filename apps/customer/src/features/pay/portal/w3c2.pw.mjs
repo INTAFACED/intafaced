@@ -67,7 +67,6 @@ async function setup(page) {
   await page.route('**/api/identity/trpc/webauthn.list?*', (route) => reply(route, []));
   const mock = createPortalMock('active');
   await mock.install(page);
-  // The service filters by status, so the stand-in does too.
   await page.route(/\/api\/pay\/trpc\/subscription\.list(?:\?|$)/, (route) => {
     const input = JSON.parse(new URL(route.request().url()).searchParams.get('input') ?? 'null') ?? {};
     return reply(route, { items: input.status && input.status !== subscription.status ? [] : [subscription], nextCursor: null });
@@ -137,7 +136,6 @@ test('invoices: a real list, a create form that reviews the exact amount, and a 
   await signIn(page, '/pay/invoices');
   await expect(page.getByRole('heading', { name: 'Invoices', level: 1 })).toBeVisible();
   await expect(page.getByTestId('pe-table').locator('tbody tr').first()).toBeVisible();
-  // a sent invoice past its due date reads Overdue, and the filter keeps only those
   await expect(page.getByTestId('pe-table').getByText('Overdue', { exact: true }).first()).toBeVisible();
   await page.getByLabel('Status').selectOption('overdue');
   await expect(page.getByTestId('pe-table').locator('tbody tr')).toHaveCount(1);
@@ -149,7 +147,6 @@ test('invoices: a real list, a create form that reviews the exact amount, and a 
   await page.getByLabel('Customer reference').fill('TEST-cust-001');
   await page.getByRole('button', { name: 'Create invoice' }).click();
   await expect(page.getByText('12.345678').first()).toBeVisible();
-  // (a due date, a customer email and exact line items are covered below)
   await page.getByRole('dialog').locator('[data-testid="form-stack"] > button').last().click();
   await expect(page).toHaveURL(/\/pay\/invoices\/[0-9a-f-]{36}$/);
   expect(mock.calls.filter((c) => c.procedure === 'merchantOps.invoices.create')).toHaveLength(1);
@@ -174,7 +171,6 @@ test('invoices: line items add up exactly, a credit comes off the total, and the
   await two.getByLabel('Item').fill('TEST loyalty credit');
   await two.getByLabel('Quantity').fill('1');
   await two.getByLabel('Unit price').fill('49.5');
-  // worked out by exact decimal arithmetic, never a float
   await expect(page.getByTestId('pp-line-total')).toContainText('250.50');
   await page.getByLabel('Customer email').fill('buyer@example.test');
   await page.getByLabel('Due date').fill('2099-01-01');
@@ -253,7 +249,6 @@ test('subscriptions: filters, exact terms, period keys, and creation with existi
   await expect(page.getByRole('heading', { name: 'Subscription detail', level: 1 })).toBeVisible();
   await both(page, 'P18-subscription-detail');
   await go(page, '/pay/subscriptions/new');
-  // the only active mandate already runs a subscription, so it is not offered a second one
   await expect(page.getByText('Every active customer authorization already has a subscription.')).toBeVisible();
   await expect(page.getByLabel('Active customer mandate *')).toHaveCount(0);
   await both(page, 'P19-create-subscription');
@@ -297,7 +292,6 @@ test('keyboard search remains available and stored light preference follows exis
   await expect(page.getByRole('searchbox', { name: 'Search the business pages' })).toBeFocused();
 });
 
-// Isolated component fixtures exercise the reachable controls without granting the real App a company membership.
 async function developerFixture(page, kind, uncertainAction = false) {
   await page.goto('/login');
   await page.evaluate(
@@ -461,7 +455,6 @@ test('subscription component: create reviews the authorized terms and uses the e
   await expect(dialog).toContainText('29.99');
   for (const value of ['TEST-customer', 'Monthly', 'Open ended', 'No limit set', 'USDT', 'Crypto invoice and watch'])
     await expect(dialog).toContainText(value);
-  // the authorization's internal reference is not something a customer-facing review reads
   await expect(dialog).not.toContainText(D);
   await expect(dialog.locator('time')).toHaveAttribute('datetime', at);
   if (shots) await page.screenshot({ path: `${shots}/P19-review-fixes-TEST.png`, fullPage: true });
@@ -479,10 +472,6 @@ test('subscription component: create reviews the authorized terms and uses the e
   await expect(page.getByRole('link', { name: 'Open the new subscription', exact: true })).toBeVisible();
 });
 
-// "Check and finish the original request" on the create page. First it asks whether the mandate already has an open
-// subscription (a create that committed but lost its reply shows up there, and nothing is sent). When it does not, it
-// sends the original request once more, with the same key and the same path, so it can never make a second subscription.
-// The lock stays while the answer is uncertain and clears once the request is answered.
 test('subscription review fixes: an uncertain create is checked, then resent once with the same key, and the lock clears only on success', async ({
   page,
 }) => {
@@ -565,11 +554,9 @@ test('subscription review fixes: an uncertain create is checked, then resent onc
   await page.getByRole('dialog').getByRole('button', { name: 'Create subscription', exact: true }).click();
   await expect.poll(() => page.evaluate(() => window.__fixtureCalls.length)).toBe(1);
   await expect(page.getByText('Outcome not confirmed').first()).toBeVisible();
-  // One notice about the lost reply: the specific outcome, not also the general one.
   await expect(page.getByText(/earlier subscription action has not been confirmed/)).toHaveCount(0);
   const check = page.getByRole('button', { name: 'Check and finish the original request', exact: true });
   await expect(check).toBeVisible();
-  // First check: nothing is open on the mandate, so the original request goes out once more, unchanged.
   await check.click();
   await expect(page.getByText(/original outcome is still unconfirmed/)).toBeVisible();
   const calls = await page.evaluate(() => window.__fixtureCalls);
@@ -579,7 +566,6 @@ test('subscription review fixes: an uncertain create is checked, then resent onc
   expect(calls[1].path).toBe('crypto_invoice');
   expect(await page.evaluate((lock) => window.__fixtureGuard.status(lock), lock)).toBe('uncertain');
   await expect(page.getByRole('link', { name: /Subscription/ }).filter({ hasText: S })).toHaveCount(0);
-  // Second check: the service now answers. Same key, one more request, and the lock clears.
   await page.evaluate(() => {
     window.__fixtureAnswer = 'created';
   });
@@ -591,8 +577,6 @@ test('subscription review fixes: an uncertain create is checked, then resent onc
   expect(await page.evaluate((lock) => window.__fixtureGuard.status(lock), lock)).toBeNull();
   expect(await page.evaluate((lock) => localStorage.getItem(`pay.unresolved:${lock}`), lock)).toBeNull();
 });
-// If the mandate already has an open subscription (the first request had committed), the check finds it in the list and
-// finishes without sending anything.
 test('subscription review fixes: an uncertain create that had committed is found in the subscription list and nothing is resent', async ({
   page,
 }) => {

@@ -13,18 +13,13 @@ import { APP_CHAIN_ID, shortAddress } from './eip1193';
 import { groupActivityRows, type GroupMemberRead } from './group-activity';
 import { usePolled } from './use-polled';
 import { bookMessage, useAddressBook, type BookFailure, type BookOutcome } from './useAddressBook';
-import { localeDateTime } from '@intafaced/i18n/display';
+import { stamp } from '../../../shared/time';
 
 type Read = { kind: 'opening' } | { kind: 'ready'; group: WalletGroup } | { kind: 'closed'; failure: BookFailure | null };
 
-/**
- * One wallet group (D-portfolio-wallet-03): its wallets and their combined activity, read from our indexer for each
- * wallet of the group and merged newest first. A wallet whose activity could not be read is named, never left out
- * silently.
- */
 export function WalletGroupPanel({ groupId }: { groupId: string }) {
-  const { language } = usePreferences();
-  const { t, renderedLocale } = walletCopy.forLocale(language);
+  const { language, timeZone } = usePreferences();
+  const { t } = walletCopy.forLocale(language);
   const { run, address } = useAddressBook();
   const valid = WALLET_GROUP_ID.test(groupId);
   const answer = useResource(
@@ -32,7 +27,6 @@ export function WalletGroupPanel({ groupId }: { groupId: string }) {
       address && valid ? { ok: true, data: await run((api, session) => api.group(session, groupId)) } : held(),
     `wallet:group:${address ?? ''}:${groupId}:${valid}`,
   );
-  // No wallet shows no group: what a disconnected wallet's group held never stays on screen.
   const result = answer.resource.status === 'ready' ? answer.resource.data : null;
   const read: Read = !address
     ? { kind: 'opening' }
@@ -75,7 +69,7 @@ export function WalletGroupPanel({ groupId }: { groupId: string }) {
         rawUnits: (amount) => t('groupActivityRawUnits', { amount }),
       })
     : [];
-  const when = (seconds: number) => localeDateTime(new Date(seconds * 1000), { dateStyle: 'medium', timeStyle: 'medium' }, renderedLocale);
+  const when = (seconds: number) => stamp(seconds * 1000, timeZone);
   return (
     <>
       <Panel title={group ? group.name : t('groupTitle')}>

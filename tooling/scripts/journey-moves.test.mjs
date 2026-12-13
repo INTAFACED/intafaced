@@ -4,11 +4,6 @@ import { EventEmitter } from 'node:events';
 import { BETA_MOVES, makeMoves } from './journey-moves.mjs';
 
 const APP = 'http://127.0.0.1:5173';
-/**
- * A page stand-in: its main frame, its URL, the `framenavigated` and `close` events Playwright sends, Playwright's typed
- * entries (`goto`, `reload`, `goBack`, `goForward`, each navigating while it runs), and `app(url)`, a navigation the app
- * makes on its own (a click on a link or a button).
- */
 function fakePage(url = 'about:blank') {
   const page = new EventEmitter();
   const main = { url: () => url };
@@ -49,18 +44,18 @@ test('known-good: a click from a room the step reached is a move; goto, reload, 
   const moves = makeMoves(customer);
   const page = fakePage();
   moves.watch(page);
-  moves.watch(page); // watched once
+  moves.watch(page);
   const seen = moves.begin();
   await page.goto('/agents/new');
-  page.app('/agents/0f9a7c'); // "Use the service starter"
-  page.app('/agents/0f9a7c?tab=limits#x'); // the same path: no move
-  page.app('/agents/0f9a7c/', { url: () => 'sub' }); // a frame inside the page
+  page.app('/agents/0f9a7c');
+  page.app('/agents/0f9a7c?tab=limits#x');
+  page.app('/agents/0f9a7c/', { url: () => 'sub' });
   await page.reload();
   await page.goBack();
-  await page.goForward(); // back on the address with a query: judged as typed, so the next plain entry restarts it
-  page.app('/agents/'); // no move
+  await page.goForward();
+  page.app('/agents/');
   await page.goto('/agents/0f9a7c');
-  page.app('/agents/'); // a link back to the list, trailing slash dropped
+  page.app('/agents/');
   assert.deepEqual(moves.end(seen), moved(['/agents/0f9a7c', '/agents'], ['/agents/new', '/agents/0f9a7c']));
 });
 
@@ -70,12 +65,12 @@ test('a typed query or fragment set its own state: no move counts until the next
   moves.watch(page);
   const seen = moves.begin();
   await page.goto('/agents?open=0f9a7c');
-  page.app('/agents/0f9a7c'); // the typed state led here: not a menu's way
+  page.app('/agents/0f9a7c');
   page.app('/agents/0f9a7c/usage');
   await page.goto('/agents#mine');
   page.app('/agents/0f9a7c');
   await page.goto('/agents');
-  page.app('/agents?tab=mine'); // a query the app adds as it goes is the app's own
+  page.app('/agents?tab=mine');
   page.app('/agents/0f9a7c');
   assert.deepEqual(moves.end(seen), moved(['/agents', '/agents/0f9a7c']));
 });
@@ -85,17 +80,17 @@ test('leaving the app, a closed page and the time between tests make no move; a 
   const page = fakePage();
   moves.watch(page);
   await page.goto('/home');
-  page.app('/money'); // before any test: not recorded
+  page.app('/money');
   const seen = moves.begin();
-  page.app('http://127.0.0.1:4000/admin'); // another app
-  page.app('/support/tickets/7'); // back into the app: where from is unknown
+  page.app('http://127.0.0.1:4000/admin');
+  page.app('/support/tickets/7');
   const popup = fakePage(`${APP}/pay/links/3`);
-  moves.watch(popup); // a popup is seen first on its own screen
-  popup.app('/pay/links/3/edit'); // and moves from there
+  moves.watch(popup);
+  popup.app('/pay/links/3/edit');
   page.close();
-  page.app('/support'); // after close: no event Playwright sends, and none recorded
+  page.app('/support');
   assert.deepEqual(moves.end(seen), moved(['/pay/links/3', '/pay/links/3/edit']));
-  popup.app('/pay'); // between tests
+  popup.app('/pay');
   assert.equal(moves.end(moves.begin()), null);
 });
 

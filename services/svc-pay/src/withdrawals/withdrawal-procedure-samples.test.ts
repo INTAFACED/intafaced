@@ -17,15 +17,6 @@ import { WithdrawalNetworkRuleError, type WithdrawalNetworkRuleErrorCode } from 
 import { WithdrawalQuoteError, type WithdrawalQuoteErrorCode } from './quotes/errors.js';
 import type { WithdrawalQuoteService } from './quotes/service.js';
 
-/**
- * The mounted side of each `withdrawal.*` record, through svc-pay's whole router. Its path is on the router with the
- * record's own input and output parsers; each sample, sent through the production adapter by a caller the record admits,
- * reaches its verdict (a refused sample is answered 400, an accepted one 200); and every refusal the record lists, thrown
- * as the typed error svc-pay makes it from, leaves with the status it names, under the strict check that fails on a
- * refusal the record does not list. The record's zod schema and its JSON export run the same samples in
- * `@intafaced/contracts` (`procedure-registry.test.ts`).
- */
-
 const SECRET = 'a-pay-withdrawal-samples-edge-secret-long-enough';
 const USER = '11111111-1111-4111-8111-111111111111';
 const ID = '33333333-3333-4333-8333-333333333333';
@@ -80,7 +71,6 @@ const quote = {
   acceptedBy: null,
 };
 
-/** What each service method answers when it answers: what makes a valid reply of its record. */
 const replies: Record<string, unknown> = {
   platformDestination: { kind: 'external' },
   withdraw: row,
@@ -101,7 +91,6 @@ const replies: Record<string, unknown> = {
   quote,
   sql: [{ asset_id: 'USDC', network_id: 'ethereum', minimum: '1', maximum: '1000', step: '0.01', tag: 'none' }],
 };
-/** The service method each record's handler reaches; the refusal planted there is what the handler meets. */
 const METHOD: Record<WithdrawalRecord['path'], string> = {
   'withdrawal.create': 'withdraw',
   'withdrawal.destination': 'platformDestination',
@@ -114,7 +103,6 @@ const METHOD: Record<WithdrawalRecord['path'], string> = {
   'withdrawal.networkRules': 'sql',
 };
 
-/** The typed error svc-pay makes each refusal from, by its code. A guard's kind is what its status says. */
 function typedError(code: string, status: RefusalStatus): Error {
   if (code.startsWith('pay.guard_'))
     return new PayGuardRefusal(code as `pay.guard_${string}`, status === 'FORBIDDEN' ? 'refused' : 'unavailable');
@@ -125,7 +113,6 @@ function typedError(code: string, status: RefusalStatus): Error {
   return new PayError(`refused: ${code}`, code as PayErrorCode);
 }
 
-/** The one refusal the service throws next, by method; none means it answers. */
 const next = new Map<string, Error>();
 const answer = (method: string) => {
   const planted = next.get(method);
@@ -133,7 +120,6 @@ const answer = (method: string) => {
   return replies[method];
 };
 const service = <T>() => new Proxy({}, { get: (_target, method: string) => async () => answer(method) }) as T;
-/** The pay database as the network rules read it: one query, answered or refused like a service method. */
 const sql = Object.assign(async () => answer('sql'), { unsafe: undefined, json: undefined }) as never;
 
 const rails = new RailRegistry([new CardSandboxAdapter({ secret: 'pay-withdrawal-samples-rail-secret-32-chars', toleranceSeconds: 300 })]);
@@ -153,7 +139,6 @@ const payRouter = createPayRouter(
 const app = Fastify();
 
 beforeAll(async () => {
-  // A test stack, as the wire replay runs: the screening gate is not what these samples test.
   vi.stubEnv('APP_ENV', 'test');
   vi.stubEnv('PROCEDURE_REFUSALS_STRICT', '1');
   await app.register(fastifyTRPCPlugin, {

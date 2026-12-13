@@ -1,10 +1,3 @@
-/**
- * Pause one in-flight algo — children take no new.
- *
- * Marks the parent or group so execute refuses a new child.
- * Existing children stay as EMS recorded them. This door never
- * invents a canceled order and does not touch matching.
- */
 import type { EmsOrderEvidence, EmsOrderStore } from './oms-ems-store.js';
 
 export type AlgoPauseKey = { readonly kind: 'parent'; readonly id: string } | { readonly kind: 'group'; readonly id: string };

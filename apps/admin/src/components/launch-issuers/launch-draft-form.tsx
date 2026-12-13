@@ -15,12 +15,6 @@ import {
 } from '@/lib/launch-issuers/model';
 import '@/components/desk.css';
 
-/**
- * A new launch draft (J-more-catalogue-14 #1). The draft is stored by svc-token and is not published: it is listed only in
- * this console until it is announced. Two founders approve exactly the fields typed here. Every figure typed is the founders'
- * own; nothing is filled in for them.
- */
-
 const EMPTY: LaunchDraftForm = {
   id: '',
   issuerId: '',

@@ -1,11 +1,16 @@
 import http from 'node:http';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, afterEach, beforeEach, vi } from 'vitest';
 import { keccak256, toHex } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
 import type { Principal } from '@intafaced/auth';
 import type { StepUpCheck } from '@intafaced/contracts';
 import { add, formatAmount, parseAmount } from '@intafaced/ledger-client/money';
-import { VenueRefusalError, type PlaceUserOrderIntent, type PreparedVenueAction } from '@intafaced/venue-contracts';
+import {
+  subAccountTransferAssetOf,
+  VenueRefusalError,
+  type PlaceUserOrderIntent,
+  type PreparedVenueAction,
+} from '@intafaced/venue-contracts';
 import { startTestVenueServer, type TestVenueSimulator, type TestVenueTypedData } from '@intafaced/venue-sim';
 import { HttpUserVenue } from './http-user-venue.js';
 import { listedTestStore } from './venue-listing-store.js';
@@ -14,9 +19,15 @@ import { InMemoryPreparedActionStore, type PreparedActionStore } from './prepare
 import { UserVenueDoor } from './user-venue-door.js';
 import { readOwnVenueActivity } from './own-activity.js';
 import { ownVenueActivityRouter } from './own-activity-router.js';
+const TEST_NOW_MS = Date.parse('2026-12-13T00:00:00.000Z');
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(TEST_NOW_MS);
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
 
-// J-cex-spot-01 #11: svc-tax reads a person's own venue spot trading through `venue.ownActivity`. Against the TEST
-// simulator over loopback HTTP, through the real door: the person's own wallet signs, and every figure is the venue's.
 const a = parseAmount;
 const USER = '11111111-1111-4111-8111-1111111111c1';
 const OTHER_USER = '11111111-1111-4111-8111-1111111111c2';
@@ -28,13 +39,12 @@ const principal = (userId: string) =>
     scopes: ['trade:read', 'trade:write'],
     tier: 'basic',
     mfa: false,
-    expiresAt: new Date(Date.now() + 600_000),
+    expiresAt: new Date(TEST_NOW_MS + 600_000),
   }) as Principal;
 
 const key = privateKeyToAccount(keccak256(toHex('intafaced TEST wallet svc-trade own activity')));
 const owner = key.address.toLowerCase();
 const signer = { role: 'owner' as const, address: owner };
-/** A wallet the person never signed with: its account is read by address alone. */
 const stranger = privateKeyToAccount(keccak256(toHex('intafaced TEST wallet svc-trade stranger'))).address.toLowerCase();
 
 async function sign(prepared: PreparedVenueAction) {
@@ -64,10 +74,9 @@ describe('venue.ownActivity against the TEST simulator', () => {
       store,
       stepUp: approve,
       builder: { address: '0x00000000000000000000000000000000000000b1', feeBps: a('1') },
-      // Blank: these orders are limits, which the owner's market price protection never bounds.
       slippageCapBps: null,
       closeSlippageBps: 1000,
-      now: () => new Date(),
+      now: () => new Date(TEST_NOW_MS),
       listings: new StoreVenueRoutingGate(listedTestStore(['BTC-USDC', 'BTC-PERP'])),
     });
   });
@@ -127,7 +136,6 @@ describe('venue.ownActivity against the TEST simulator', () => {
     const account = answer.accounts[0]!;
     expect(account).toMatchObject({ venueId: sim.venue.id, owner, subAccount: null });
 
-    // Every figure equals the venue's own, read straight from it.
     const venue = await door.venue();
     const own = { venueId: sim.venue.id, owner, subAccount: null };
     const fills = (await venue.fills(own, new Date(0))).value;
@@ -143,7 +151,6 @@ describe('venue.ownActivity against the TEST simulator', () => {
         side: f.side,
         price: formatAmount(f.price),
         amount: formatAmount(f.amount),
-        // The builder fee on a sale is charged by the venue too: the fee is everything it charged.
         fee: formatAmount(add(f.venueFee, f.builderFee)),
         feeAsset: f.feeAsset,
         filledAt: f.filledAt.toISOString(),
@@ -152,11 +159,9 @@ describe('venue.ownActivity against the TEST simulator', () => {
     expect(account.fills.some((f) => f.side === 'sell' && f.feeAsset === 'USDC')).toBe(true);
     expect(account.fills.some((f) => f.side === 'buy' && f.feeAsset === 'BTC')).toBe(true);
     expect(account.balances).toEqual(balances.map((b) => ({ asset: b.asset, total: formatAmount(b.total) })));
-    // Oldest first.
     const times = account.fills.map((f) => Date.parse(f.filledAt));
     expect([...times].sort((x, y) => x - y)).toEqual(times);
     expect(Number.isNaN(Date.parse(account.asOf))).toBe(false);
-    // J-portfolio-02 #6: the coins credited from outside, as the venue recorded them (here its one TEST deposit).
     const arrivals = (await venue.arrivals!(own)).value;
     expect(arrivals).toHaveLength(1);
     expect(account.arrivals).toEqual([
@@ -188,18 +193,17 @@ describe('venue.ownActivity against the TEST simulator', () => {
       typedData: {},
       digest: '0xabc',
       builderFee: null,
-      preparedAt: new Date(),
+      preparedAt: new Date(TEST_NOW_MS),
       ...over,
     });
-    await memory.insertOnce(USER, 'k:agent', prepared({}), new Date());
-    await memory.signOnce(USER, 'k:agent', { digest: '0xabc', signature: '0x00', signedBy: owner }, new Date());
-    await memory.insertOnce(USER, 'k:unsigned', prepared({ signer: { role: 'owner', address: stranger } }), new Date());
-    // An owner role naming another address than the account's owner is not that owner's signature either.
-    await memory.insertOnce(USER, 'k:mismatch', prepared({ signer: { role: 'owner', address: owner } }), new Date());
-    await memory.signOnce(USER, 'k:mismatch', { digest: '0xabc', signature: '0x00', signedBy: owner }, new Date());
+    await memory.insertOnce(USER, 'k:agent', prepared({}), new Date(TEST_NOW_MS));
+    await memory.signOnce(USER, 'k:agent', { digest: '0xabc', signature: '0x00', signedBy: owner }, new Date(TEST_NOW_MS));
+    await memory.insertOnce(USER, 'k:unsigned', prepared({ signer: { role: 'owner', address: stranger } }), new Date(TEST_NOW_MS));
+    await memory.insertOnce(USER, 'k:mismatch', prepared({ signer: { role: 'owner', address: owner } }), new Date(TEST_NOW_MS));
+    await memory.signOnce(USER, 'k:mismatch', { digest: '0xabc', signature: '0x00', signedBy: owner }, new Date(TEST_NOW_MS));
     expect(await memory.ownerSignedAccounts(USER, sim.venue.id)).toEqual([]);
-    await memory.insertOnce(USER, 'k:owner', prepared({ signer: { role: 'owner', address: stranger } }), new Date());
-    await memory.signOnce(USER, 'k:owner', { digest: '0xabc', signature: '0x00', signedBy: stranger }, new Date());
+    await memory.insertOnce(USER, 'k:owner', prepared({ signer: { role: 'owner', address: stranger } }), new Date(TEST_NOW_MS));
+    await memory.signOnce(USER, 'k:owner', { digest: '0xabc', signature: '0x00', signedBy: stranger }, new Date(TEST_NOW_MS));
     expect(await memory.ownerSignedAccounts(USER, sim.venue.id)).toEqual([{ owner: stranger, subAccount: null }]);
     expect(await memory.ownerSignedAccounts(USER, 'another-venue')).toEqual([]);
     expect(await memory.ownerSignedAccounts(OTHER_USER, sim.venue.id)).toEqual([]);
@@ -250,14 +254,13 @@ describe('venue.ownActivity against the TEST simulator', () => {
           kind: 'sub_account_transfer',
           subAccount: sub,
           direction: 'into_sub_account',
-          asset: 'BTC',
+          asset: subAccountTransferAssetOf({}, 'BTC'),
           amount: a(amount),
           moveKey: `own:move:${owner}:${n}`,
         },
       });
     const signed = await move(1, '0.02');
     await door.submit(principal(USER), signed.actionKey, await sign(signed.prepared));
-    // Prepared and never signed: it moved nothing, so it is not listed.
     await move(2, '0.01');
 
     const answer = await read(USER);

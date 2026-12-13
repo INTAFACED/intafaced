@@ -1,6 +1,5 @@
 import { defineCopy } from '../../../shared/i18n';
 
-// Price alerts in the Notifications centre. Plain words: no service names, no codes. Every switched-off control has its reason beside it.
 const en = {
   deskAlerts: 'Open your alerts on the futures desk',
   deliveryLegend: 'Where this alert reaches you',
@@ -35,7 +34,7 @@ const en = {
   logWebhookDelivered: 'Webhook: delivered.',
   logWebhookPending: 'Webhook: sending again at {when}.',
   logWebhookSending: 'Webhook: sending now.',
-  logWebhookFailed: 'Webhook: not delivered after {count} attempts.',
+  logWebhookFailed: { one: 'Webhook: not delivered after {count} attempt.', other: 'Webhook: not delivered after {count} attempts.' },
   logWebhookAttempt: 'Attempt {n} at {when}: {result}',
   logWebhookStatus: 'HTTP {status}',
   logWebhookNoAnswer: 'no answer',
@@ -102,14 +101,12 @@ const en = {
   title: 'Price alerts',
   intro: 'Get a notification when a market reaches a price you choose. Each alert triggers once. It never places an order.',
   businessNote: 'Price alerts belong to your personal account. Switch to your personal account to use them.',
-  // What the platform can do right now
   evalReady: 'Price checks are connected. An alert triggers once, the first time the price reaches your level.',
   // oxlint-disable-next-line garden/own-gap-wording -- on main before this rule (HM-shell-03); its owner rewords it, and then this line goes
   evalDark:
     'Price checks are not connected on this platform. You can save an alert, but none can trigger while price checks are not connected.',
   evalNoDelivery:
     'Price checks are connected, but alerts cannot be delivered. You can save an alert, but none can trigger while alerts cannot be delivered.',
-  // New alert
   newTitle: 'New alert',
   marketLabel: 'Market',
   marketPlaceholder: 'Choose a market',
@@ -135,7 +132,6 @@ const en = {
   reasonListFailed: 'Switched off: your alerts could not be loaded, so we cannot check for an alert like this one. Try again below.',
   reasonBusy: 'Switched off: another change is being sent. Wait for it to finish.',
   reasonUnsure: 'Switched off: we are not sure whether your last alert was saved. Check the message above first.',
-  // Review step
   reviewTitle: 'Review your alert',
   reviewMarket: 'Market',
   reviewWhen: 'Notify me when the price is',
@@ -146,14 +142,12 @@ const en = {
   back: 'Back',
   save: 'Save alert',
   saving: 'Saving…',
-  // Results
   saved: 'Alert saved. It is active and appears in your list.',
   savedFound: 'Your alert was saved. It appears in your list.',
   cancelDone: 'Alert cancelled. It will not trigger.',
   cancelAlreadyFired: 'This alert had already triggered, so there was nothing to cancel.',
   cancelAlreadyCancelled: 'This alert was already cancelled.',
   cancelNotFound: 'We could not find this alert. It may already be gone. Your list has been refreshed.',
-  // Refusals (nothing was changed)
   refusedSignedOut: 'Your session ended. Sign in again to continue. Nothing was changed.',
   refusedNotAllowed: 'This session is not allowed to change alerts. Nothing was changed.',
   refusedNotOn: 'Price alerts are not switched on for this platform. Nothing was changed.',
@@ -163,7 +157,6 @@ const en = {
   refusedAccountChanged: 'Your account changed while this was waiting, so it was not sent. Nothing was changed.',
   refusedUnpublished: 'This kind of alert is not available. Nothing was changed.',
   refusedOther: 'That did not go through. Nothing was changed. Try again.',
-  // Unknown outcomes
   unsureTitle: 'We could not confirm whether your alert was saved',
   unsureBody: 'The answer did not reach us, so it may have been saved. Do not save it again yet. Your list is being checked.',
   unsureChecking: 'Checking your list…',
@@ -281,12 +274,15 @@ const en = {
   watchLeftOut: 'Favourites that are not markets you can watch are left out ({count}).',
   watchSame: 'The same price is used for every market you choose.',
   watchNeedOne: 'Choose at least one market.',
-  watchTooMany: 'That is {count} alerts, and you have room for {room}. Choose fewer, or cancel or delete some alerts.',
+  watchTooMany: {
+    one: 'That is {count} alert, and you have room for {room}. Cancel or delete some alerts first.',
+    other: 'That is {count} alerts, and you have room for {room}. Choose fewer, or cancel or delete some alerts.',
+  },
   watchReviewTitle: 'Review your list alert',
   watchReviewMarkets: 'Markets',
   watchReviewCount: 'Alerts saved',
   watchOnce: 'Each market gets its own alert. They are saved together, or not at all. Nothing places an order.',
-  watchSave: 'Save {count} alerts',
+  watchSave: { one: 'Save {count} alert', other: 'Save {count} alerts' },
   watchSaved: 'Your list alert was saved. Each market now has its own alert in your list.',
   watchUnsureTitle: 'We could not confirm whether your list alert was saved',
   watchUnsureBody:
@@ -373,7 +369,7 @@ const es = {
   logWebhookDelivered: 'Webhook: entregado.',
   logWebhookPending: 'Webhook: se envía de nuevo a las {when}.',
   logWebhookSending: 'Webhook: enviándose ahora.',
-  logWebhookFailed: 'Webhook: no entregado tras {count} intentos.',
+  logWebhookFailed: { one: 'Webhook: no entregado tras {count} intento.', other: 'Webhook: no entregado tras {count} intentos.' },
   logWebhookAttempt: 'Intento {n} a las {when}: {result}',
   logWebhookStatus: 'HTTP {status}',
   logWebhookNoAnswer: 'sin respuesta',
@@ -617,12 +613,15 @@ const es = {
   watchLeftOut: 'Los favoritos que no son mercados vigilables se dejan fuera ({count}).',
   watchSame: 'Se usa el mismo precio en todos los mercados que elijas.',
   watchNeedOne: 'Elige al menos un mercado.',
-  watchTooMany: 'Son {count} alertas y tienes sitio para {room}. Elige menos, o cancela o elimina algunas alertas.',
+  watchTooMany: {
+    one: 'Es {count} alerta y tienes sitio para {room}. Cancela o elimina antes algunas alertas.',
+    other: 'Son {count} alertas y tienes sitio para {room}. Elige menos, o cancela o elimina algunas alertas.',
+  },
   watchReviewTitle: 'Revisa tu alerta de lista',
   watchReviewMarkets: 'Mercados',
   watchReviewCount: 'Alertas que se guardan',
   watchOnce: 'Cada mercado tiene su propia alerta. Se guardan todas juntas o ninguna. Nada hace una orden.',
-  watchSave: 'Guardar {count} alertas',
+  watchSave: { one: 'Guardar {count} alerta', other: 'Guardar {count} alertas' },
   watchSaved: 'Tu alerta de lista se guardó. Cada mercado tiene ahora su propia alerta en tu lista.',
   watchUnsureTitle: 'No pudimos confirmar si tu alerta de lista se guardó',
   watchUnsureBody:
@@ -664,7 +663,7 @@ const fr = {
   logWebhookDelivered: 'Webhook : livré.',
   logWebhookPending: 'Webhook : renvoi à {when}.',
   logWebhookSending: 'Webhook : envoi en cours.',
-  logWebhookFailed: 'Webhook : non livré après {count} tentatives.',
+  logWebhookFailed: { one: 'Webhook : non livré après {count} tentative.', other: 'Webhook : non livré après {count} tentatives.' },
   logWebhookAttempt: 'Tentative {n} à {when} : {result}',
   logWebhookStatus: 'HTTP {status}',
   logWebhookNoAnswer: 'pas de réponse',
@@ -919,13 +918,15 @@ const fr = {
   watchLeftOut: 'Les favoris qui ne sont pas des marchés surveillables sont laissés de côté ({count}).',
   watchSame: 'Le même prix est utilisé pour chaque marché choisi.',
   watchNeedOne: 'Choisissez au moins un marché.',
-  watchTooMany:
-    'Cela fait {count} alertes, et vous avez de la place pour {room}. Choisissez-en moins, ou annulez ou supprimez des alertes.',
+  watchTooMany: {
+    one: 'Cela fait {count} alerte, et vous avez de la place pour {room}. Annulez ou supprimez d’abord des alertes.',
+    other: 'Cela fait {count} alertes, et vous avez de la place pour {room}. Choisissez-en moins, ou annulez ou supprimez des alertes.',
+  },
   watchReviewTitle: 'Vérifiez votre alerte de liste',
   watchReviewMarkets: 'Marchés',
   watchReviewCount: 'Alertes enregistrées',
   watchOnce: 'Chaque marché a sa propre alerte. Elles sont enregistrées ensemble, ou pas du tout. Rien ne passe d’ordre.',
-  watchSave: 'Enregistrer {count} alertes',
+  watchSave: { one: 'Enregistrer {count} alerte', other: 'Enregistrer {count} alertes' },
   watchSaved: 'Votre alerte de liste est enregistrée. Chaque marché a maintenant sa propre alerte dans votre liste.',
   watchUnsureTitle: 'Nous n’avons pas pu confirmer si votre alerte de liste a été enregistrée',
   watchUnsureBody:

@@ -9,31 +9,10 @@ import {
 } from '@intafaced/contracts';
 import { adminBffGate } from '@/lib/admin-bff-gate';
 
-/**
- * Admin read path for ops.analytics Stage-1 warehouse surface (Class N).
- *
- * Honest empty/lag only — never invents trading volume. Fixture facts may be
- * POSTed for operator dry-runs.
- *
- * Live-cube law (D26-P1-O4 admin door):
- *   · ANALYTICS_REPLICA_*_URL are read and assertAnalyticsReplicaRole runs.
- *   · ANALYTICS_REPLICA_LAG_SECONDS alone is lagSource=configured — never live.
- *   · Optional lag probe (injectable) stamps lagMeasuredAt.
- *   · ANALYTICS_ETL_WATERMARK_AT absent/junk → mayLabelLive false.
- *
- * Law: docs/adr/2026-08-07-ops-analytics-warehouse-read-replica.md
- */
-
 export const dynamic = 'force-dynamic';
 
-/**
- * Optional production probe hook. Default: none (unit tests inject; wiring a
- * real `pg` pool is out of this residual — contracts own the probe interface +
- * ANALYTICS_REPLICA_LAG_SQL).
- */
 let lagProbe: WarehouseLagProbe | null = null;
 
-/** Test / host wiring only — not a public HTTP surface. */
 export function setWarehouseLagProbeForTests(probe: WarehouseLagProbe | null): void {
   lagProbe = probe;
 }
@@ -85,10 +64,6 @@ async function runSurface(facts: readonly CubeFactRow[]): Promise<Response> {
   return surfaceResponse(result);
 }
 
-/**
- * GET — warehouse status with env-configured replica posture and no facts
- * (honest empty / unavailable). Never invents volume series.
- */
 export async function GET(request: Request) {
   const disabled = moduleDisabledResponse('tools');
   if (disabled) return disabled;
@@ -97,10 +72,6 @@ export async function GET(request: Request) {
   return runSurface([]);
 }
 
-/**
- * POST — same surface, optional fixture facts for operator dry-run.
- * Body: `{ "facts": CubeFactRow[] }`. Empty/missing facts → empty, not invent.
- */
 export async function POST(request: Request) {
   const disabled = moduleDisabledResponse('tools');
   if (disabled) return disabled;

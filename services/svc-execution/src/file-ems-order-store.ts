@@ -1,18 +1,11 @@
-/**
- * File-backed EMS order-ack journal — survives process restart (D29).
- *
- * JSONL append-only log. Missing file is an honest empty journal, not invented acks.
- * A blank or whitespace clientOrderId refuses. The ack is not written and not kept.
- */
 import { appendFileSync, existsSync, mkdirSync, readFileSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { formatAmount, parseAmount } from '@intafaced/ledger-client';
 import type { EmsOrderEvidence, EmsOrderStore, EmsListFilter } from './oms-ems-store.js';
 
-const EXECUTION_EMS_CLIENT_ORDER_ID_REQUIRED = 'execution.ems_client_order_id_required' as const;
+export const EXECUTION_EMS_CLIENT_ORDER_ID_REQUIRED = 'execution.ems_client_order_id_required' as const;
 
-/** Blank clientOrderId — the venue ack is not stored, and the caller can see the refusal. */
-class EmsClientOrderIdRequiredError extends Error {
+export class EmsClientOrderIdRequiredError extends Error {
   readonly code = EXECUTION_EMS_CLIENT_ORDER_ID_REQUIRED;
 
   constructor() {

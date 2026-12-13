@@ -13,16 +13,8 @@ import { useAsk } from './VenueOrderChanges';
 type T = ReturnType<typeof spotVenueCopy.useCopy>['t'];
 type Note = { tone: 'good' | 'bad'; text: string } | null;
 
-/** A note's look by its tone. */
 const NOTE_CLASS = { good: 'lt-note lt-note-good', bad: 'lt-note lt-note-bad' } as const;
 
-/**
- * The dead-man switch on the launch model (J-cex-spot-07 #1 to #4): the venue's own scheduled cancel. The person picks one
- * of the owner's published timeouts (or types another, which svc-trade refuses in words before the wallet is asked) and
- * signs it; the venue then cancels every open order of the venue account at the time it records, unless a later
- * signature moves that time on ("Refresh now") or removes it ("Turn off", timeout 0). The time shown is always the
- * venue's own record, read back after every change. A venue with no scheduled cancel says so: not offered.
- */
 export function VenueDeadMan({ status, owner, run }: { status: VenueUp; owner: string | null; run: RunAction }) {
   const { t } = spotVenueCopy.useCopy();
   const { timeZone } = usePreferences();
@@ -42,11 +34,8 @@ export function VenueDeadMan({ status, owner, run }: { status: VenueUp; owner: s
   const [busy, setBusy] = useState(false);
   const sending = useRef(false);
   const [note, setNote] = useState<Note>(null);
-  // A press whose answer was not definite keeps its key: pressed again, it is read back, never signed twice.
   const draft = useRef<string | null>(null);
 
-  // A firing after this page opened is told once in the dialog; the open orders it cancelled leave Open orders on their
-  // own next read (VENUE_POLL_MS).
   const [openedAt] = useState(() => Date.now());
   const fired = record?.lastFired ?? null;
   const firedNote: Note =
@@ -78,7 +67,6 @@ export function VenueDeadMan({ status, owner, run }: { status: VenueUp; owner: s
     if (answer.kind === 'outcome' || answer.kind === 'refused' || answer.kind === 'rejected') draft.current = null;
     let text = problem(t, answer, choices);
     if (text === null) {
-      // The time shown is the venue's own record, read back now.
       const now = await venue.scheduledCancel(owner);
       read.reload();
       const at = now.ok ? now.data.value.cancelsAt : null;
@@ -191,7 +179,6 @@ export function VenueDeadMan({ status, owner, run }: { status: VenueUp; owner: s
   );
 }
 
-/** The words for an answer that changed nothing, or null when the venue took it. */
 function problem(t: T, answer: ActionResult, choices: readonly number[]): string | null {
   switch (answer.kind) {
     case 'outcome':

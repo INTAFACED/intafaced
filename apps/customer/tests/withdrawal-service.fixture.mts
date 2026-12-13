@@ -8,8 +8,6 @@ const serviceRequire = createRequire(new URL('../../../services/svc-pay/package.
 const { fetchRequestHandler } = await import(serviceRequire.resolve('@trpc/server/adapters/fetch'));
 const { issueAccessToken, verifyAccessToken } = await import(serviceRequire.resolve('@intafaced/auth'));
 
-// Isolated transport, actual router, SQL reads, row parser and formatter. No
-// Postgres, provider, account balance or ledger operation is instantiated.
 const owner = '11111111-1111-4111-8111-111111111111';
 const other = '22222222-2222-4222-8222-222222222222';
 const id = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';

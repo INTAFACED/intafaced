@@ -5,11 +5,6 @@ import { SqlActionApprovalStore } from '../auth/action-approval-store.js';
 import { IDENTITY_CLOSE_ACTION_TYPE, IDENTITY_REOPEN_ACTION_TYPE } from '../auth/action-approval-audience.js';
 import { identityClosurePayloadHash } from './founder-controls.js';
 
-/**
- * A stored, approved `identity.account_close` or `identity.account_reopen` row, made through identity's own approval
- * service: `requesterId` proposes over the account, version, reason code and reason, and `approverId` approves the same
- * payload. Returns its id, for a staff closure's `approvalId`.
- */
 export async function approvedClosure(
   sql: Sql,
   input: {

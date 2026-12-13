@@ -1,6 +1,3 @@
-//! Each door's first input check, and each reply a door checks before it answers, against zod's own verdicts:
-//! `fixtures/input-parity.golden.json` holds what the TypeScript schema answered (its output, or its issues) to inputs
-//! `scripts/record-door.mjs` made for each door.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,

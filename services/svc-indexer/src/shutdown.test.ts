@@ -147,7 +147,6 @@ describe('shutdownIndexer', () => {
   });
 
   it('index.ts calls shutdownIndexer and does not add a second timeout', async () => {
-    // The booted service, shut down by its own signal handlers.
     const booted = await bootIndexer();
     const { Indexer: BootedIndexer } = await import('./indexer.js');
     const drain = vi.spyOn(BootedIndexer.prototype, 'stopAndDrain');
@@ -155,12 +154,9 @@ describe('shutdownIndexer', () => {
       expect(booted.signalHandlers.SIGTERM).toHaveLength(1);
       expect(booted.signalHandlers.SIGINT).toHaveLength(1);
       booted.raise('SIGTERM');
-      // SIGINT on top of SIGTERM shares the one drain and close sequence.
       booted.raise('SIGINT');
       await booted.exited();
-      // Let every callback already queued run (no clock): a second drain or close started by SIGINT would land here.
       for (let turn = 0; turn < 20; turn += 1) await new Promise<void>((r) => setImmediate(r));
-      // Drain first with the indexer's own bound (no second timeout passed in), then the app, then the database once.
       expect(drain).toHaveBeenCalledTimes(1);
       expect(drain.mock.calls[0]).toEqual([]);
       expect(booted.record.order).toEqual(['app', 'db', 'exit:0']);
@@ -171,7 +167,6 @@ describe('shutdownIndexer', () => {
       await booted.close();
     }
 
-    // The bound is the indexer's: a pass that never finishes fails the drain after 30 s, with the bound named.
     vi.useFakeTimers({ now: new Date('2026-11-28T00:00:00.000Z') });
     try {
       const hanging = new Proxy(new MemoryChainSource(CHAIN_ID), {
@@ -199,7 +194,6 @@ describe('shutdownIndexer', () => {
       vi.useRealTimers();
     }
 
-    // shutdownIndexer adds no timer of its own.
     const timers = vi.spyOn(globalThis, 'setTimeout');
     try {
       const rec = record();

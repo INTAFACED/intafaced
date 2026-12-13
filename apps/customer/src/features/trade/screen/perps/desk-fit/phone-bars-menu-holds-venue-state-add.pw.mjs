@@ -4,8 +4,6 @@ import { LOADING, prepareDemoPage } from '../../../../../../tests/demo-world/pag
 
 useDemoNode();
 
-// On a 390x844 phone (issue 12724): the top bar's keys (Add panel, alerts, settings, full screen) and the venue's state
-// share one row inside the window with none overlapping another, and Add panel keeps its spoken name.
 test('desk at 390x844: the bar’s menu holds the venue state and Add panel, its keys on one row', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await prepareDemoPage(page, {

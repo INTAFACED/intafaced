@@ -1,13 +1,3 @@
-//! The customer's off-ramp and withdrawal address (`ramp-service.ts`: `offramp`, `setWithdrawDestination`; the router's
-//! `ramps.offramp` and `ramps.setWithdrawDestination`).
-//!
-//! An off-ramp is a withdrawal: `withdrawHold` (available into the hold for this off-ramp id), then `withdrawSettle`
-//! (the hold out to the crypto ledger rail), both through svc-ledger's recipe door under `withdraw.hold:<id>` and
-//! `withdraw.settle:<id>`. Nothing is broadcast to a chain. If the process dies after the hold and before the settle,
-//! the money sits in the person's own hold account for this id and a replay under the same id settles it; with the
-//! custodial layer off each post refuses `bank.no_partner_bank` before svc-ledger is asked, and the claimed row stays
-//! pending, holding nothing.
-
 use postgres::GenericClient;
 use postgres::error::SqlState;
 use service_kit::json::Json;
@@ -27,10 +17,8 @@ use super::book::{fraud, store};
 use super::refs::{address_key, js_trim};
 use super::{Deps, cooling, sanctions};
 
-/// `BANK_CRYPTO_LEDGER_RAIL`: the ledger rail of the crypto half, distinct from svc-pay's `crypto-native`.
 pub const BANK_CRYPTO_LEDGER_RAIL: &str = "bank-crypto-ledger";
 
-/// One off-ramp row (`OfframpRecord`).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Offramp {
     pub id: String,
@@ -51,7 +39,6 @@ pub struct Offramp {
     pub settled_at: Option<Instant>,
 }
 
-/// The columns an `Offramp` is read from.
 pub const COLS: &str = "id::text, user_id, asset_id, amount::text, kind::text, rail, destination_ref, client_ref, \
      simulated, status::text, hold_ledger_tx_id, settle_ledger_tx_id, release_ledger_tx_id, rejection_code, \
      floor(extract(epoch from created_at) * 1000)::int8, floor(extract(epoch from settled_at) * 1000)::int8";
@@ -82,7 +69,6 @@ impl Offramp {
         })
     }
 
-    /// The router's `offrampOutput`.
     pub fn json(&self) -> Json {
         let opt = |v: &Option<String>| v.as_ref().map_or(Json::Null, |s| Json::str(s.clone()));
         Json::obj([
@@ -102,7 +88,6 @@ impl Offramp {
     }
 }
 
-/// `refuseFiatRamp`.
 pub fn refuse_fiat() -> Refusal {
     refuse(
         "bank.fiat_ramp_socket",
@@ -111,7 +96,6 @@ pub fn refuse_fiat() -> Refusal {
     )
 }
 
-/// `assertCryptoRamp`: the ledger rail of the programme `BANK_RAMP_MODE` names; `none` (the default) refuses.
 pub fn assert_crypto_ramp(ramp_mode: Option<&str>) -> Result<&'static str, Refusal> {
     if ramp_mode.map(js_trim) == Some("crypto-ledger") {
         return Ok(BANK_CRYPTO_LEDGER_RAIL);
@@ -122,7 +106,6 @@ pub fn assert_crypto_ramp(ramp_mode: Option<&str>) -> Result<&'static str, Refus
     ))
 }
 
-/// `assertRampAssetId`: a non-empty symbol with no surrounding whitespace.
 pub fn assert_ramp_asset_id(asset_id: &str) -> Result<(), Refusal> {
     let t = js_trim(asset_id);
     if t.is_empty() || t != asset_id {
@@ -138,7 +121,6 @@ fn conflict(message: impl Into<String>) -> Refusal {
     refuse("bank.ramp_conflict", message)
 }
 
-/// `custodyGuardedLedger`: with the custodial layer off no customer balance is posted from here.
 fn custody_guard(d: &Deps<'_>) -> Result<(), Refusal> {
     if d.partner.custody_layer == "on" {
         return Ok(());
@@ -149,7 +131,6 @@ fn custody_guard(d: &Deps<'_>) -> Result<(), Refusal> {
     ))
 }
 
-/// The input of `ramps.offramp` as the router hands it to the service.
 pub struct OfframpInput<'a> {
     pub offramp_id: &'a str,
     pub user_id: &'a str,
@@ -166,7 +147,6 @@ struct Claim<'a> {
     destination_ref: &'a str,
 }
 
-/// `offrampFactsMismatch`: the claimed row must match every term the client sent, both unique keys included.
 fn mismatch(existing: &Offramp, c: &Claim<'_>) -> bool {
     existing.id != c.input.offramp_id
         || existing.user_id != c.input.user_id
@@ -185,7 +165,6 @@ fn select_one(
     rows.first().map(Offramp::from_row).transpose()
 }
 
-/// `claimOfframp`: the row for this id, inserted once; a reused id or client ref with other terms is a conflict.
 fn claim(d: &Deps<'_>, c: &Claim<'_>) -> Result<Offramp, Refusal> {
     let i = c.input;
     in_tx(d.store, |tx| {
@@ -227,7 +206,6 @@ fn claim(d: &Deps<'_>, c: &Claim<'_>) -> Result<Offramp, Refusal> {
                 }
             }
             Err(e) => {
-                // A concurrent insert of the same id: resolved by name, never a raw 23505.
                 if e.code() != Some(&SqlState::UNIQUE_VIOLATION) {
                     return Err(pg(&e));
                 }
@@ -269,7 +247,6 @@ fn claim(d: &Deps<'_>, c: &Claim<'_>) -> Result<Offramp, Refusal> {
     })
 }
 
-/// The address and state this person's off-ramp under this id was claimed with, or none.
 fn claimed(
     d: &Deps<'_>,
     offramp_id: &str,
@@ -303,7 +280,6 @@ fn recipe_input(o: &Offramp) -> Json {
     ])
 }
 
-/// `resolveWithdrawDestination`: a crypto withdrawal always pays the stored address; an offered one is stored first.
 fn resolve_destination(
     d: &Deps<'_>,
     user_id: &str,
@@ -318,7 +294,6 @@ fn resolve_destination(
     })
 }
 
-/// `RampService.offramp`.
 pub fn offramp(d: &Deps<'_>, input: &OfframpInput<'_>) -> Result<Offramp, Refusal> {
     if input.kind == "fiat" {
         return Err(refuse_fiat());
@@ -333,8 +308,6 @@ pub fn offramp(d: &Deps<'_>, input: &OfframpInput<'_>) -> Result<Offramp, Refusa
     let rail = assert_crypto_ramp(d.w.settings.ramp_mode.as_deref())?;
     let offered = input.destination_ref.map(js_trim);
 
-    // While the security lock holds no new send starts; a send already claimed to the same address carries on. The
-    // owner's self-freeze stops everything.
     let hold = d.transfers.lock.read(input.user_id)?;
     if hold.self_frozen {
         assert_holds_open(&hold, "a withdrawal")?;
@@ -356,12 +329,10 @@ pub fn offramp(d: &Deps<'_>, input: &OfframpInput<'_>) -> Result<Offramp, Refusa
     }
     let hours = cooling::require_hours(d.w.settings.offramp_cooling_hours.as_deref())?;
 
-    // A listed address is never stored or sent to; only a send already claimed to that same address carries on.
     let resumes_with = |r: &str| -> Result<bool, Refusal> {
         Ok(claimed(d, input.offramp_id, input.user_id)?
             .is_some_and(|(to, _)| address_key(r) == address_key(&to)))
     };
-    // The sanctions list is stricter: only a finished send to that address answers as before.
     let answers_as_before = |r: &str| -> Result<bool, Refusal> {
         Ok(
             claimed(d, input.offramp_id, input.user_id)?.is_some_and(|(to, status)| {
@@ -414,7 +385,6 @@ pub fn offramp(d: &Deps<'_>, input: &OfframpInput<'_>) -> Result<Offramp, Refusa
             _ => {}
         }
         let posted_input = recipe_input(&claimed);
-        // The resume path: the hold already posted, the settle still owed.
         let hold_tx = match claimed.hold_ledger_tx_id.clone() {
             Some(id) => id,
             None => {
@@ -488,8 +458,6 @@ fn reject(d: &Deps<'_>, id: &str, code: &str) -> Result<(), Refusal> {
     Ok(())
 }
 
-/// `RampService.setWithdrawDestination`: refused while the security lock holds, and for an address on the fraud or
-/// sanctions list on any network.
 pub fn set_withdraw_destination(
     d: &Deps<'_>,
     user_id: &str,
@@ -514,7 +482,6 @@ fn text<'v>(v: &'v Value, key: &str) -> &'v str {
     v.get(key).as_str().unwrap_or_default()
 }
 
-/// The off-ramp's calls; `None` for any other path.
 pub fn answer(d: &Deps<'_>, ctx: &Ctx<'_>) -> Option<Result<Option<Json>, TrpcError>> {
     let path = ctx.call.path;
     if path != "ramps.offramp" && path != "ramps.setWithdrawDestination" {

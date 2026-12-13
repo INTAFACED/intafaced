@@ -10,11 +10,6 @@ import { usePools } from './usePools';
 import type { Pool, PoolCursor, PoolListRow } from './pools-api';
 import type { PoolsTranslate } from './copy';
 
-/**
- * The /dex Pools tab (D-explorer-05): every pool the owner's published factory created, newest first, with its fee and
- * its reserves after the latest Sync the indexer stored. A blank factory, a blank page size or an indexer that does not
- * answer each keep the table and say why it is empty.
- */
 export function PoolsList() {
   const { t, api } = usePools();
   const words = useExplorerWords();

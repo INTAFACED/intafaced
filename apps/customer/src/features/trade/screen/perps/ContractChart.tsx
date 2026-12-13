@@ -1,5 +1,4 @@
 import { useMemo } from 'react';
-import { localeDateTime } from '@intafaced/i18n/display';
 import { Button, StateBlock } from '@intafaced/ui/lit';
 import { Candles, type Candle } from '@intafaced/ui/lit/templates';
 import { useResource } from '../../../../shared/resource';
@@ -14,17 +13,13 @@ import { openTicket, useContractName, type DeskOptions } from './options-state';
 import { deskOptionsCopy } from './options-copy';
 import './options.css';
 import './scanner.css';
+import { stamp } from '../../../../shared/time';
+import { usePreferences } from '../../../../shared/preferences';
 
-/** The contract chart's period: one candle an hour, as many as one read answers. */
 const INTERVAL = '1h';
 
-/**
- * The chart of the contract picked in the options chain (the redesign's contract chart): its own candles, from the
- * trades it has had (svc-trade's candles per market, never a modelled line), its last candle's open, high, low and close,
- * its quote, and Buy to open and Sell to open, which bring the ticket up on that side. With no trades it draws nothing
- * and says why. Its foot's Option ⇕ picker (S02) turns the panel back to the market's own chart.
- */
 export function ContractChart({ options, base }: { options: DeskOptions; base: string }) {
+  const { timeZone } = usePreferences();
   const { t } = deskOptionsCopy.useCopy();
   const { t: o } = optionsCopy.useCopy();
   const figure = useFigure();
@@ -45,11 +40,11 @@ export function ContractChart({ options, base }: { options: DeskOptions; base: s
             high,
             low,
             close,
-            title: t('Candle', { at: localeDateTime(at), open, high, low, close }),
+            title: t('Candle', { at: stamp(at, timeZone), open, high, low, close }),
             marks: { 'data-testid': 'perps-contract-candle' },
           }))
         : [],
-    [resource, t],
+    [resource, t, timeZone],
   );
   if (!market) return null;
   const name = contractName(market);

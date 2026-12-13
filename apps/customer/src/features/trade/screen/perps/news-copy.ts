@@ -1,6 +1,5 @@
 import { defineCopy } from '../../../../shared/i18n';
 
-/** English source only. The perp desk's what's-new list in the top bar: its key, its title and each entry's words. */
 const words = {
   Key: 'What’s new',
   'Key unseen': 'What’s new, unread',
@@ -21,10 +20,8 @@ export const deskNewsCopy = defineCopy('trade.perps.news', words);
 
 type NewsId = keyof typeof words extends infer W ? (W extends `${infer Id} title` ? Id : never) : never;
 
-/** One entry: the day it reached the desk (UTC) and the words it names. */
 export type DeskNewsEntry = { readonly id: NewsId; readonly date: `${number}-${number}-${number}` };
 
-/** The desk's new features, newest first. A new one goes at the top, and its words above. */
 export const DESK_NEWS: readonly DeskNewsEntry[] = [
   { id: 'chart-first', date: '2026-12-04' },
   { id: 'watchlists', date: '2026-12-04' },

@@ -24,6 +24,7 @@ import { FuturesOrderDetail } from './orders/FuturesOrderDetail';
 import { VenueOrdersRefusal } from './orders/VenueOrders';
 import { VENUE_ORDER_ID } from './orders/venue-orders-address';
 import { useVenueMode } from './use-venue-mode';
+import { VenueReconnecting } from './venue-loading';
 import { Switch } from '@intafaced/ui/lit';
 import { Skeleton } from '@intafaced/ui/lit/templates';
 import { FuturesOrdersRoom } from './orders/FuturesOrdersRoom';
@@ -43,12 +44,6 @@ const modeRoutes: Record<string, string> = {
 };
 let catalogueIdentity = 0;
 
-/**
- * The hidden trading modes (Margin, Futures, Options, Copy, Bots, Execution, Quote desk).
- * The spot desk, Markets list, Buy and Convert are the redesigned screens under `features/trade/screen/`;
- * `/exchange` and `/trade` reach them through the room table, never through here.
- */
-/** A path segment as written; one with broken percent-encoding stays raw, so it reads as an order that is not found. */
 function decodedSegment(segment: string): string {
   try {
     return decodeURIComponent(segment);
@@ -85,11 +80,6 @@ export function TradeRoutes({ path }: { path: string }) {
 }
 const PerpsDesk = screens['trade/futures'];
 
-/**
- * The desk, on its Orders place, while venue trading is on for a signed-in person. Signed out with it on, the orders
- * address asks them to sign in, as the venue room did; with it off, `off`, else it says why it holds nothing. A
- * skeleton that takes no order while the door is read.
- */
 function OrdersOnDesk({ path, off }: { path: string; off?: ReactNode }) {
   const venue = useVenueMode();
   const { userId } = useSession();
@@ -99,7 +89,13 @@ function OrdersOnDesk({ path, off }: { path: string; off?: ReactNode }) {
       <Skeleton shape="chart" />
     </div>
   );
-  if (venue.mode === 'checking') return waiting;
+  if (venue.mode === 'checking')
+    return (
+      <>
+        {waiting}
+        <VenueReconnecting mode={venue} />
+      </>
+    );
   if (venue.mode === 'on' && userId)
     return (
       <Suspense fallback={waiting}>
@@ -119,7 +115,6 @@ function TradeModeRoutes({ path }: { path: string }) {
     { userId } = useSession();
   const catalogueKey = useMemo(() => ++catalogueIdentity, [transport]);
   const catalogue = useResource((signal) => api.markets(signal), `trade-catalogue:${catalogueKey}`);
-  // The address says whether the desk shows paper markets; the switch below changes the address, never a copy of it.
   const simulation = route.searchParams.get('simulated') === 'true';
   const activeMode = pathname.startsWith('/trade/convert')
     ? 'Convert'
@@ -134,10 +129,8 @@ function TradeModeRoutes({ path }: { path: string }) {
       market.paper === simulation &&
       (activeMode === 'Futures' ? market.swap || market.future : activeMode === 'Options' ? market.option : market.spot),
   );
-  // A trade address that names no mode is the spot desk, which now lives at /trade/spot/:pair.
   useWhenSet(activeMode === 'Spot' ? activeMode : null, () => navigate('/trade', true));
   if (activeMode === 'Spot') return null;
-  // Copy and Bots are complete rooms of their own (features/trade/screen/copybots); they bring their own mode row.
   if (activeMode === 'Copy') return <CopyRoom path={path} />;
   if (activeMode === 'Bots') return <BotsRoom path={path} />;
   return (
@@ -158,7 +151,6 @@ function TradeModeRoutes({ path }: { path: string }) {
             </a>
           ))}
         </div>
-        {/* Simulated markets are a blocked feature: the switch shows, and the desk says that no paper market is published. A row marked hidden would drop it. */}
         {hiddenFeatureFor(pathname, '?simulated=true') ? null : (
           <label className="trade-simulation">
             <Switch

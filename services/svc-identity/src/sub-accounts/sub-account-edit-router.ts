@@ -1,13 +1,9 @@
-/**
- * `subAccounts.update`: edit the label and purpose of one own sub-account (RC-identity-14). Session only, step-up.
- * The id in the answer is always the id that was edited; it never changes.
- */
 import { z } from 'zod';
 import { scopedProcedure, TRPCError } from '@intafaced/contracts/trpc';
 import { userCopy } from '../user-copy.js';
 import { SubAccountEditError, type SubAccountEditService } from './sub-account-edit.js';
 
-export function subAccountEditToTrpc(err: unknown): never {
+function subAccountEditToTrpc(err: unknown): never {
   if (err instanceof TRPCError) throw err;
   if (err instanceof SubAccountEditError) {
     const code =
@@ -25,22 +21,22 @@ export function subAccountEditToTrpc(err: unknown): never {
 
 type Principal = { userId: string; sid: string; kid?: string | null; sub_account?: string | null };
 
+const inlineSchema1 = z
+  .object({
+    subAccountId: z.string().guid(),
+    label: z.string().max(4096),
+    purpose: z.string().max(4096).nullable(),
+    stepUpApprovalId: z.string().guid(),
+    clientRequestId: z.string().max(4096),
+  })
+  .strict();
+const inlineSchema2 = z.object({ id: z.string().guid(), changed: z.boolean() });
+
 export function createSubAccountEditProcedures(service: SubAccountEditService | undefined) {
   return {
     update: scopedProcedure('identity:write')
-      .input(
-        z
-          .object({
-            subAccountId: z.string().guid(),
-            // Wide wire bounds only; the service checks the real limits and answers identity.sub_account_label_invalid.
-            label: z.string().max(4096),
-            purpose: z.string().max(4096).nullable(),
-            stepUpApprovalId: z.string().guid(),
-            clientRequestId: z.string().max(4096),
-          })
-          .strict(),
-      )
-      .output(z.object({ id: z.string().guid(), changed: z.boolean() }))
+      .input(inlineSchema1)
+      .output(inlineSchema2)
       .mutation(async ({ ctx, input }) => {
         const principal = ctx.principal as Principal;
         try {

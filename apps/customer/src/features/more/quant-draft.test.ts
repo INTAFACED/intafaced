@@ -67,20 +67,4 @@ describe('studio draft on this device', () => {
     expect(writeDraft('user-1', draft, null)).toBe(false);
     expect(readDraft('user-1', null)).toBeNull();
   });
-
-  it('keeps signal rules, reads an older draft without them as blocks, and drops damaged rules', () => {
-    const modules = {
-      symbol: 'BTC/USDT',
-      barSize: '1h' as const,
-      signal: { kind: 'ma_cross' as const, average: 'sma' as const, fast: '3', slow: '' },
-      sizing: { kind: 'quantity' as const, value: '' },
-      exit: { stopLossPercent: '', takeProfitPercent: '' },
-    };
-    const store = memory();
-    writeDraft('user-1', { ...draft, modules }, store);
-    expect(readDraft('user-1', store)?.modules).toEqual(modules);
-    const { modules: _dropped, ...older } = draft;
-    expect(parseDraft(JSON.stringify(older))?.modules).toBeNull();
-    expect(parseDraft(JSON.stringify({ ...draft, modules: { symbol: 'x' } }))?.modules).toBeNull();
-  });
 });

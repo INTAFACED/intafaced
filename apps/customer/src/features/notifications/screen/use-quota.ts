@@ -7,10 +7,6 @@ import { readAlertQuota, type AlertQuota } from './notify-api';
 
 export type QuotaState = { status: 'loading' } | { status: 'failed' } | { status: 'ready'; quota: AlertQuota };
 
-/**
- * The signed-in person's alert quota. A failed read blocks nothing: the service still refuses a create past the cap. Read again
- * (`reload`), it keeps what is on screen while the new answer comes.
- */
 export function useAlertQuota() {
   const { api, userId } = useSession();
   const { resource, reload } = useResource<AlertQuota>(

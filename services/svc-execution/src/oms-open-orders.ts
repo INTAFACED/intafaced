@@ -1,17 +1,3 @@
-/**
- * OMS open-orders door — list acknowledged opens on an injected venue fn.
- *
- * Pending rows are dropped, not rewritten to open. Missing injection or throw
- * is list_failed. Internal venues refused. Optional side forwards buy/sell;
- * omitted still lists both (after dropping pending). Optional type forwards
- * limit/market; omitted still lists both. Optional clientOrderId forwards an
- * exact idempotency key; omitted still lists every acknowledged open.
- * Optional venueOrderId forwards the venue's id; omitted still lists every
- * acknowledged open. Optional feeAsset forwards the fee currency; omitted still
- * lists acknowledged opens with a null feeAsset. Optional status forwards
- * open/partially_filled; omitted still lists every acknowledged open. Pending
- * rows stay dropped — never rewritten to open — before any status match.
- */
 import type { VenueKind } from '@intafaced/venue-adapter';
 import type { VenueOrder, VenueOrderType } from '@intafaced/venue-contracts';
 

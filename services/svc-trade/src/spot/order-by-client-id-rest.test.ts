@@ -1,12 +1,18 @@
 import Fastify from 'fastify';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, afterEach, beforeEach, vi } from 'vitest';
 import type { Principal } from '@intafaced/auth';
 import { encodePrincipal, signPrincipalHeader } from '@intafaced/contracts';
 import { fakeOrder, registerPrivateRest, type PrivateRestDeps } from '../private-rest.js';
 import { fakeMarket } from '../public-rest.js';
 import { orderIdFor } from './ids.js';
-
-/** An API trader keeps its own client ids, not ours: read and cancel an order by the clientOrderId it placed. */
+const TEST_NOW_MS = Date.parse('2026-12-13T00:00:00.000Z');
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(TEST_NOW_MS);
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
 
 const SECRET = 'a-trade-by-client-id-edge-secret-long-enough-x';
 const ALICE = '11111111-1111-4111-8111-111111111111';
@@ -21,7 +27,7 @@ function signed(userId: string, scopes = ['trade:read', 'trade:write']): Record<
     scopes,
     tier: 'basic',
     mfa: false,
-    expiresAt: new Date(Date.now() + 60_000),
+    expiresAt: new Date(TEST_NOW_MS + 60_000),
   } as Principal;
   const raw = encodePrincipal(p);
   return {

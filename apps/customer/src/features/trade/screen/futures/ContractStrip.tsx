@@ -15,7 +15,6 @@ function Cell({ label, children }: { label: string; children: React.ReactNode })
   );
 }
 
-/** `2026-10-17T12:00:00Z` -> "3h 12m"; null when the time is missing or already passed. */
 export function countdown(iso: string | null, now: number): string | null {
   if (iso === null) return null;
   const at = Date.parse(iso);
@@ -34,7 +33,6 @@ interface Props {
   onChoose(symbol: string): void;
 }
 
-/** Contract strip (Binance/Hyperliquid header): contract picker, mark, index, funding with countdown, cap, data-freshness chip. */
 export function ContractStrip({ markets, market, strip, funding, now, onChoose }: Props) {
   const { t } = deskCopy.useCopy();
   const tick = strip.status === 'ready' ? strip.data : null;
@@ -43,7 +41,6 @@ export function ContractStrip({ markets, market, strip, funding, now, onChoose }
   const nextIso = tick?.nextFundingTime ?? (fund?.nextFundingTimestamp ? new Date(fund.nextFundingTimestamp).toISOString() : null);
   const left = countdown(nextIso, now);
   const style = market.future ? t('Dated') : t('Perpetual');
-  // Linear or inverse is the listing's recorded family; a listing that recorded none says so.
   const family = market.inverse ? t('Inverse') : market.linear ? t('Linear') : UNKNOWN;
   const items = markets.map((m) => ({ value: m.symbol, label: m.symbol }));
   return (

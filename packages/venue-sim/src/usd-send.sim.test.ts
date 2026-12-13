@@ -12,12 +12,6 @@ import {
 import { TEST_VENUE_ACCOUNT_FEE, TestVenueSimulator } from './simulator.js';
 import type { TestVenueTypedData } from './signing.js';
 
-/**
- * J-wallet-27 #3 at the venue: the owner's wallet sends USDC from its account to another account on the same venue (the
- * person's post-quantum account). The venue takes a one-time fee to open an account that has never held anything, out of
- * what is sent; an open account pays nothing. Every figure is the simulator's own record (TEST).
- */
-
 const a = parseAmount;
 
 function testWallet(name: string) {
@@ -92,7 +86,6 @@ describe('TEST venue simulator: J-wallet-27 #3 a send to another account', () =>
     expect(credits.map((x) => [x.kind, x.asset, formatAmount(x.amount), x.accountFee && formatAmount(x.accountFee)])).toEqual([
       ['transfer_in', 'USDC', '99', '1'],
     ]);
-    // A second submit of the same signed send moves nothing more.
     await w.sim.submit(prepared, await testWallet('jw27-person').sign(prepared)).catch(() => null);
     expect(await w.usdc(w.from)).toBe('0');
     expect(await w.usdc(w.to)).toBe('99');

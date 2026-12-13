@@ -1,7 +1,3 @@
-/**
- * algo.createTwap refuses, before any parent is stored, a schedule that cannot
- * place its first slice. Balance is a read. Nothing is held.
- */
 import { randomUUID } from 'node:crypto';
 import { readdirSync, readFileSync } from 'node:fs';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
@@ -41,7 +37,6 @@ import { withOcoPlace } from '../spot/oco-place.js';
 import { layered } from '../layered.js';
 import { tradeLedgerOver } from '../trade-ledger.js';
 
-// The layers this file used to get installed on import, applied here in the same order (garden/no-runtime-swap).
 const LayeredTradeService = layered(TradeService, withBracketPlace, withOcoPlace);
 
 const ALICE = 'a1111111-1111-4111-8111-111111111111';
@@ -87,7 +82,6 @@ describe('algo.createTwap creation gate (isolated PostgreSQL)', () => {
       emailProof: new StubEmailProof(),
       accountAdmission: controls,
       marketLifecycle: READY_MARKET_LIFECYCLE,
-      // CB-bots-10: the bot verification gate now fails closed when omitted; this suite tests other gates.
       botVerification: { mode: 'off' },
       feeSchedule: options.feeSchedule === undefined ? PUBLISHED_TEST_FEE_SCHEDULE : options.feeSchedule,
       marketSlippageCapBps: 100,
@@ -110,7 +104,6 @@ describe('algo.createTwap creation gate (isolated PostgreSQL)', () => {
   }, 30_000);
 
   beforeEach(async () => {
-    // order_events refuses TRUNCATE. Same reset as the copy SQL suites.
     await truncateTradeExceptOrderEvents(db.sql);
     ledger = new FlakyLedger();
     matching = new StubMatching();
@@ -252,7 +245,6 @@ describe('algo.createTwap creation gate (isolated PostgreSQL)', () => {
       code: 'trade.algo_insufficient_balance',
       data: { asset: 'BTC', required: '5', available: '1', feeAsset: 'USDT', sliceQty: '5' },
     });
-    // 5 BTC at the 60000 touch, taker 20 bps of the quote, is 600 USDT. Child fill uses the same mulBps.
     const sellFee = formatAmount(mulBps(amt('300000'), 20));
     expect(sellFee).toBe('600');
     await expect(
@@ -302,7 +294,6 @@ describe('algo.createTwap creation gate (isolated PostgreSQL)', () => {
   it('refuses a trigger at the current mark and stores nothing; one above or below fixes its direction', async () => {
     await fund(ALICE, 'USDT', '10000');
     const before = await counts();
-    // The mark is the mid of 59990 and 60000.
     await expect(
       trade.createTwap(principalFor(ALICE), schedule({ limitPrice: null, triggerPrice: amt('59995'), clientAlgoId: 'trigger-at-mid' })),
     ).rejects.toMatchObject({ code: 'trade.algo_invalid_schedule' });
@@ -535,7 +526,6 @@ describe('algo.createTwap creation gate (isolated PostgreSQL)', () => {
     });
 
     it('funds a buy at the furthest price its distance allows, and stores the start price and the distance', async () => {
-      // Best bid 59990, 2%: the child may rest as high as 61189.8, so 0.01 BTC needs 611.898 USDT.
       await fund(ALICE, 'USDT', '611');
       await expect(
         trade.createTwap(principalFor(ALICE), chase({ chaseDistanceBps: 200, clientAlgoId: 'chase-short' })),
@@ -590,10 +580,8 @@ describe('algo.createTwap creation gate (isolated PostgreSQL)', () => {
       expect(state.filledQty).toBe(amt('0.004'));
       expect([...state.openOrderIds]).toEqual([resting]);
       expect([...state.unaccountedOrderIds]).toEqual([]);
-      // Closed on a cancel the engine had no live order for, with 0.004 of 0.01 filled: it may still be settling.
       await db.sql`UPDATE trade.orders SET engine_absent_at_cancel = true WHERE id = ${cancelled}`;
       expect([...(await chaseChildState(db.sql, [resting, cancelled])).unaccountedOrderIds]).toEqual([cancelled]);
-      // An open row is never counted as unaccounted, whatever its flag.
       await db.sql`UPDATE trade.orders SET engine_absent_at_cancel = true WHERE id = ${resting}`;
       expect([...(await chaseChildState(db.sql, [resting, cancelled])).unaccountedOrderIds]).toEqual([cancelled]);
       expect(await chaseChildState(db.sql, [])).toEqual({ filledQty: 0n, openOrderIds: new Set(), unaccountedOrderIds: new Set() });

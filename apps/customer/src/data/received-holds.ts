@@ -1,11 +1,3 @@
-/**
- * Payments from people not in the caller's contacts (PP-money-balance-05, J-pay-03 #5): the caller's rule (pay them in,
- * or hold them to accept), and the payments waiting for an answer. svc-bank `holds.rule`, `holds.setRule`,
- * `holds.waiting`, `holds.accept` and `holds.deny`.
- *
- * A release period the owner has not published is `holdDays: null`, and choosing "hold" then refuses
- * `bank.stranger_hold_period_unset`: the screen names it, never a made-up number of days.
- */
 import { z } from 'zod';
 import type { ApiClient } from '../shared/api';
 import {
@@ -30,7 +22,6 @@ const RECEIVED_HOLD_CODES = [
 ] as const;
 export type ReceivedHoldCode = (typeof RECEIVED_HOLD_CODES)[number];
 
-/** `failed` keeps any other code the bank gave, so a screen can tell a person not yet verified from a read that broke. */
 export type Outcome<T> = { kind: 'ok'; data: T } | { kind: 'refused'; code: ReceivedHoldCode } | { kind: 'failed'; code?: string };
 
 const known = (code: string | undefined): code is ReceivedHoldCode => (RECEIVED_HOLD_CODES as readonly string[]).includes(code ?? '');

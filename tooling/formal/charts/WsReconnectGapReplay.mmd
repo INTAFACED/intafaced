@@ -1,0 +1,8 @@
+stateDiagram-v2
+  [*] --> Live_Synced: Private WS subscribed & hydrated
+  Live_Synced --> Live_Synced: Engine emits fill -> Hub dedups by fillId -> delivers once
+  Live_Synced --> Disconnected: Client socket drops
+  Disconnected --> Disconnected: Engine emits fills while offline (stored in book)
+  Disconnected --> Live_Synced: Reconnect with holdUntilSnapshot + gap replay
+  Live_Synced --> Live_Synced: NATS redelivers fillId -> Hub drops duplicate
+  Live_Synced --> [*]

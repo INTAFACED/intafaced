@@ -1,6 +1,5 @@
 import { defineCopy } from '../../shared/i18n';
 
-// Algo dev home (J-algo-dev-01 #1). Counts enter through parameters; nothing here is a sample number.
 const en = {
   rooms: 'Algo dev rooms',
   home: 'Start',

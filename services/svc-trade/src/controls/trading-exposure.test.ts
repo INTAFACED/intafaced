@@ -24,10 +24,8 @@ import { withNativeQtyUpAmend } from '../spot/qty-up-amend.js';
 import { layered } from '../layered.js';
 import { tradeLedgerOver } from '../trade-ledger.js';
 
-// The layers this file used to get installed on import, applied here in the same order (garden/no-runtime-swap).
 const LayeredTradeService = layered(TradeService, withNativeQtyUpAmend);
 
-// #4494: scopes are explicit now - trade:write no longer implies trade:read.
 const TRADE_READ = ['trade:read'] as const;
 
 const user = 'a1111111-1111-4111-8111-111111111111';
@@ -70,7 +68,6 @@ describe('Real exposure paths use owner admission (isolated PostgreSQL)', () => 
       allowUnpublishedPairRules: true,
       accountAdmission: admission,
       marketLifecycle: READY_MARKET_LIFECYCLE,
-      // CB-bots-10: the bot verification gate now fails closed when omitted; this suite tests other gates.
       botVerification: { mode: 'off' },
       feeSchedule: PUBLISHED_TEST_FEE_SCHEDULE,
       convertEnabled: true,
@@ -280,9 +277,6 @@ describe('Real exposure paths use owner admission (isolated PostgreSQL)', () => 
         marketId: spot.id,
         side: 'buy',
         totalQty: amt('2'),
-        // The restored place grant expires with the schedule (installAlgoPlaceGrant): a 2s schedule let a slow CI
-        // worker reach the tick after it ended, so the tick halted on the expired grant instead of recording the
-        // restriction miss (#8060). Two slices, as before, on a schedule no test run outlives.
         durationMs: 120_000,
         sliceIntervalMs: 60_000,
         limitPrice: amt('100'),

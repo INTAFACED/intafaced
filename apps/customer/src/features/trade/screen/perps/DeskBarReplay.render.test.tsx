@@ -1,7 +1,4 @@
 // @vitest-environment happy-dom
-// The desk chart's bar replay (J-charts-desk-08 #5): it draws the bars it froze up to its cut, never changes the bars
-// held, and ends when the chart moves to another market, interval or price source, so it never runs over a chart it was
-// not started on.
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -62,7 +59,6 @@ describe('useDeskReplay', () => {
     expect(seen.active).toBeNull();
     expect(seen.controls.replay).toBeNull();
     expect(seen.drawn(bars)).toBe(bars);
-    // Back on the first chart, the ended replay does not come back.
     act(() => root.render(<Probe chartKey="BTC-PERP:1h:last" />));
     expect(seen.active).toBeNull();
   });

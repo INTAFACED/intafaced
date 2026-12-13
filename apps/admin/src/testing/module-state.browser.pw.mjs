@@ -383,8 +383,6 @@ test('bounded desktop catalogue contains every canonical module and exposes the 
   const layout = await inspector(page).locator('.mi-layout').boundingBox();
   const discovery = await inspector(page).locator('.mi-discovery').boundingBox();
   const detail = await original(page).boundingBox();
-  // The selected detail/history determines this fixture's row, rather than
-  // the natural height of all 27 catalogue rows burying the existing tools.
   expect(detail.height).toBeGreaterThanOrEqual(discovery.height);
   expect(Math.abs(layout.height - Math.max(discovery.height, detail.height))).toBeLessThanOrEqual(1);
   expect(Math.abs(layout.y - detail.y)).toBeLessThanOrEqual(1);
@@ -470,7 +468,6 @@ test('ordinary banner names missing deployment facts without claiming usable mod
         { exact: true },
       ),
   ).toBeVisible();
-  // The freeze request is disabled until svc-ledger's read returns its version (admin-BACKEND-NEEDS.md #1).
   await expect(page.getByRole('button', { name: /Ask a second founder to approve the freeze/ })).toBeDisabled();
 });
 
@@ -590,6 +587,5 @@ test('expanded registry preserves the ledger inspection link and refuses an oper
   await expect(link).toHaveAttribute('href', '/ledger');
   await link.click();
   await expect(page.getByRole('heading', { name: 'Ledger operations', level: 1, exact: true })).toBeVisible();
-  // The freeze request is disabled until svc-ledger's read returns its version (admin-BACKEND-NEEDS.md #1).
   await expect(page.getByRole('button', { name: /Ask a second founder to approve the freeze/ })).toBeDisabled();
 });

@@ -1,10 +1,5 @@
-// Where a router part the reader meets is defined: a name a re-export passes on (`export { createXRouter } from
-// './router.js'`, `export * from`), and a factory's parameter bound to the argument its call passes
-// (`createAccountRouter(deps, createCompromiseRouter(...))` whose body mounts `compromised`). router.mjs asks it before it
-// names a part unread.
 import { load, resolveRelative } from './ast.mjs';
 
-/** The file and local name that declare what `q` exports as `name`, through re-exports; undefined when none does. */
 export function exportOf(q, name, depth = 0) {
   if (!q || depth > 8) return undefined;
   const stars = [];
@@ -32,7 +27,6 @@ export function exportOf(q, name, depth = 0) {
   return undefined;
 }
 
-/** A function's plain parameters bound to the arguments `call` passes, read in `p` (and `env`, the caller's own). */
 export function boundParams(fn, call, p, env) {
   const bound = new Map();
   fn.params.forEach((param, i) => {

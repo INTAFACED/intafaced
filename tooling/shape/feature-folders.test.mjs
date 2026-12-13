@@ -26,13 +26,11 @@ test('relative paths are read from where a file stood and written from where it 
     rewriteRelative(inMoved, `${S}/screens/money/index.tsx`, moves, known),
     `import { a } from '../../../shared/money';\nimport { b } from './copy';\nimport { c } from '../../../screens/trade/desk/a';\n`,
   );
-  // A file that stays, naming a moved one; a string that names nothing is left alone.
   assert.equal(
     rewriteRelative(`import x from '../../screens/money';`, `${S}/features/pay/index.ts`, moves, known),
     `import x from '../money/screen';`,
   );
   assert.equal(rewriteRelative(`const s = './nothing-here';`, `${S}/features/pay/index.ts`, moves, known), `const s = './nothing-here';`);
-  // A template's folder before its first `${`.
   assert.equal(
     rewriteRelative('read(`../../shared/${name}`);', `${S}/screens/money/index.tsx`, moves, known),
     'read(`../../../shared/${name}`);',

@@ -1,9 +1,5 @@
 import { StateBlock, type StateAction } from '@intafaced/ui/lit';
 
-/**
- * A region's honest empty or refused line, drawn with the kit's StateBlock. A refusal or a switched-off part is a
- * status (read out when it appears), as it always was on this desk; an empty region is not.
- */
 export function RegionNote({
   variant = 'empty',
   title,

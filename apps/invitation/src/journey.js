@@ -32,9 +32,6 @@ function currencyOptions() {
       return a.name.localeCompare(b.name);
     });
 }
-// Display-only headings. The contract's own field labels (outreach-intake QUESTIONS) are never changed: they stay the
-// accessible names of the controls and the keys of what is sent. Every key below exists in QUESTIONS; any other field
-// keeps the contract's label as its heading.
 const FIELD_HEADINGS = {
   participation: 'How would you like to take part?',
   markets: 'Which markets interest you?',
@@ -46,7 +43,6 @@ const FIELD_HEADINGS = {
   operatingCountries: 'Where does your business operate?',
   relationship: 'What kind of relationship do you have in mind?',
   businessName: 'What’s your business called?',
-  // "experience" is a key of two audiences, so those two are listed per audience (see titleFor).
   'trader.experience': 'How much trading experience do you have?',
   role: 'What best describes how you trade?',
   industry: 'What industry is your business in?',
@@ -117,7 +113,6 @@ const presentation = {
     });
     this.persistentAvailable = storage.persistentAvailable;
     this.expiredDraft = storage.expired;
-    // Switch storage before the visitor can submit; restored contact is only displayed on explicit continuation.
     this.controller = this.makeController(storage);
     this.state = this.controller.state;
     let ui = this.state.ui;
@@ -206,7 +201,6 @@ const presentation = {
       if (!step) return 'Your enquiry';
       return this.titleFor(step);
     },
-    // A short line under the heading for what used to sit inside it ("select at least one", "optional").
     stepHelper() {
       let step = this.questionStep;
       if (!step || step.kind !== 'field' || this.interestsOpen || this.interestChangeRequested || this.complete) return '';
@@ -235,7 +229,6 @@ const presentation = {
       );
     },
     reviewRows() {
-      // The rows reuse the step headings, so the review reads like the questions that were asked.
       let rows = this.fields.map((f) => ({
         label: this.titleFor({ kind: 'field', field: f }),
         value: this.reviewValue(f, this.answers[f.key]),
@@ -314,8 +307,6 @@ const presentation = {
       if (this.busy || !this.storageReady) return;
       this.screen = 'contact';
       if (this.state.local && (!this.draft || this.state.local.answer || this.state.local.extension)) {
-        // Unknown writes must be reconciled explicitly before changing the
-        // selected draft. Keep their original request UUID and all local input.
         this.interestChangeRequested = true;
       } else if (this.draft) this.openAddInterests();
       else this.interestsOpen = true;
@@ -334,8 +325,6 @@ const presentation = {
       this.afterRender(() => {
         let heading = this.refs.stepHeading || this.refs.welcomeTitle;
         let active = document.activeElement;
-        // A visitor may begin typing before the scheduled heading focus runs.
-        // Preserve a control they have already focused in the current view.
         if (
           active &&
           (active.closest('form') || (this.complete && active.closest('.outreach-workspace'))) &&
@@ -378,8 +367,6 @@ const presentation = {
         delete values.processingVolume;
       }
       if (this.forms[this.currentAudience]) Object.assign(values, this.forms[this.currentAudience]);
-      // A draft stored with a grouped amount ("150,000") is read back as the plain string; anything that is
-      // not a valid amount stays as typed and is stopped at the amount step.
       if (typeof values.amount === 'string') {
         const parsed = parseAmount(values.amount);
         if (parsed.kind === 'valid') values.amount = parsed.plain;
@@ -400,15 +387,12 @@ const presentation = {
       this.storeUi();
       this.focusHeading();
     },
-    // An amount such as "150.000" could be 150 or 150,000: it is never sent until the visitor has said which.
     amountUnresolved() {
       return this.answers.amountStatus === 'stated' && parseAmount(this.answers.amount || '').kind === 'ambiguous';
     },
     advance() {
       this.error = '';
       this.errorCode = '';
-      // Only the amount step stops for an unresolved amount: from an earlier step the visitor moves on and meets the question
-      // on the amount step itself. saveAnswers() below is the last stop before anything is sent.
       if (this.questionStep && this.questionStep.kind === 'amount' && this.amountUnresolved()) {
         this.error = 'Choose which amount you meant, then continue.';
         return;
@@ -440,8 +424,6 @@ const presentation = {
             this.deleteMap(this.groups, q.audience);
           });
           const uiPersistence = this.controller.saveUi({ forms: this.forms, groups: this.groups, remember: this.remember });
-          // A confirmed completed draft is already authoritative. Local UI cleanup
-          // stays serialized without holding the live receipt or its controls.
           if (this.complete) Promise.resolve(uiPersistence).then(this.notify, this.notify);
           else await uiPersistence;
         }
@@ -545,7 +527,6 @@ const presentation = {
   },
 };
 
-// React owns rendering; this model owns only presentation state and delegates all durable actions.
 export function createJourney(notify) {
   const model = {
     location: { path: window.location.pathname, query: { source: new URLSearchParams(window.location.search).get('source') || undefined } },

@@ -18,7 +18,6 @@ test('referencedDirs finds reads of other packages by literal path, segments and
   eq(t("import x from '../helpers'"), [], 'plain relative import ignored');
 });
 
-// One tree, built up step by step: each planted fault must fail checkTurbo until writeTurbo rewrites turbo.json.
 test('turbo inputs: the known-good tree passes and each planted fault fails', () => {
   const root = mkdtempSync(join(tmpdir(), 'turbo-reads-'));
   const put = (path, body) => {
@@ -55,7 +54,6 @@ test('turbo inputs: the known-good tree passes and each planted fault fails', ()
       'read + its deps, minus own',
     );
     eq(entries['@t/r#typecheck'].dependsOn, ['^build', '@t/dep2#build'], 'generic task copied, and a read package built first');
-    // Planted fault 0: a read package's build dropped from dependsOn.
     const t0 = JSON.parse(readFileSync(join(root, TURBO_FILE), 'utf8'));
     t0.tasks['@t/r#typecheck'].dependsOn = ['^build'];
     writeFileSync(join(root, TURBO_FILE), JSON.stringify(t0));
@@ -67,18 +65,15 @@ test('turbo inputs: the known-good tree passes and each planted fault fails', ()
       ['@t/q#typecheck'],
       'script read covered; excluded tests leave build alone',
     );
-    // Planted fault 1: an input dropped from turbo.json.
     const t = JSON.parse(readFileSync(join(root, TURBO_FILE), 'utf8'));
     t.tasks['@t/r#typecheck'].inputs = t.tasks['@t/r#typecheck'].inputs.filter((i) => !i.includes('services/p'));
     writeFileSync(join(root, TURBO_FILE), JSON.stringify(t));
     eq(checkTurbo(root, { tracked }).problems, ['@t/r#typecheck differs from what its reads need'], 'dropped input fails');
     writeTurbo(root);
-    // Planted fault 2: a new test read that turbo.json does not carry yet.
     put('packages/lib/src/b.test.ts', "readFileSync('services/p/src/x.ts')");
     eq(checkTurbo(root, { tracked }).problems.length, 2, 'new read fails until --write-turbo');
     writeTurbo(root);
     eq(checkTurbo(root, { tracked }).problems, [], 'rewritten tree passes');
-    // Planted fault 4: a test imports a file outside every package, whose types import another (review of 13 Nov 2026).
     put('tooling/s/x.mjs', 'export const x = 1;');
     put('tooling/s/x.d.mts', "export { y as x } from './y.mjs';");
     put('tooling/s/ref.d.ts', '/// <reference path="ref2.d.ts" />');
@@ -100,8 +95,6 @@ test('turbo inputs: the known-good tree passes and each planted fault fails', ()
       'outside import and its type import hashed; a runtime URL is not; excluded tests leave build alone',
     );
     eq(Boolean(checkTurbo(root, { tracked }).entries['@t/q#build']), false, 'build skips tests its tsconfig excludes');
-    // Planted faults 5 to 7 (review round 2): a JSON import, a triple-slash reference, and an outside file that imports
-    // back into a package the reader does not depend on.
     put(
       'services/q/src/d.test.ts',
       '/// <reference path="../../../tooling/s/ref.d.ts" />\nimport data from \'../../../tooling/s/data.json\';',
@@ -121,7 +114,6 @@ test('turbo inputs: the known-good tree passes and each planted fault fails', ()
       ],
       'JSON hashed as itself, reference followed (a bare sibling name too), package imported back covered',
     );
-    // Planted fault 3: a tracked file under an ignored output dir, and a script path nothing hashes.
     eq(checkTurbo(root, { tracked: ['services/p/dist/x.js'] }).problems.length, 1, 'tracked file left out of the hash fails');
     pkg('services/q', '@t/q', {}, { typecheck: 'node ../../tooling/x.mjs && tsc --noEmit' });
     eq(checkTurbo(root, { tracked }).problems.length, 2, 'unhashed script path fails');

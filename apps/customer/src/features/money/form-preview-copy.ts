@@ -1,6 +1,5 @@
 import { defineCopy } from '../../shared/i18n';
 
-// Plain words for the figures shown while filling in an Earn deposit or a loan request.
 const en = {
   available: 'Available to use',
   availableNone: 'No {asset} balance returned',

@@ -1,9 +1,3 @@
-/**
- * Buy and Sell on the chart (J-charts-desk-14 #5, C-trade-dom-02): each button carries the live touch price and the
- * spread between them, from the desk's own book. A press fills the desk's ticket with a draft and opens its review; it
- * never sends by itself. An order type the market does not take (trailing stop, tif.ts) refuses with the desk's own
- * reason (`trade.order_type_unsupported`) and makes no draft.
- */
 import { memo, useId, useState } from 'react';
 import { Button, fmtPrice, refusalCopy } from './deps';
 import { flowCopy } from './order-flow-copy';
@@ -15,10 +9,6 @@ import { TextField } from '@intafaced/ui/lit/templates';
 
 export type ChartOrderType = 'market' | 'limit' | string;
 
-/**
- * An order type the chart lists that this market does not take: its name in the kind list, and the reason (with its code)
- * a press shows instead of making a draft.
- */
 export interface RefusedChartType {
   id: string;
   label: string;
@@ -29,12 +19,10 @@ export interface RefusedChartType {
 export interface ChartPick {
   side: 'buy' | 'sell';
   type: 'market' | 'limit';
-  /** The touch price for a limit; '' for a market order. */
   price: string;
   amount: string;
 }
 
-/** An amount the ticket can take: a positive decimal on the lot size. */
 export function clickAmountOk(amount: string, lotSize: string): boolean {
   const value = scaled(amount.trim());
   const lot = scaled(lotSize);
@@ -47,7 +35,6 @@ interface Props {
   amount: string;
   onAmount: (amount: string) => void;
   onTrade: (pick: ChartPick) => void;
-  /** The types this market refuses; none given, today's desk's (trailing stop, `trade.order_type_unsupported`). */
   refused?: readonly RefusedChartType[];
 }
 

@@ -24,11 +24,6 @@ import {
   ACADEMY_ADMIN_REVOKE_PRIVATE_LINK,
 } from '@intafaced/contracts/academy-admin-records';
 
-/**
- * Preview as new learner and private links as the signed-in founder. The preview is svc-academy's own learner view of
- * the stored course and writes nothing; a link's key is shown once, when it is made. No money moves.
- */
-
 const ACADEMY: PartLabels = {
   service: 'svc-academy',
   forbiddenMessage:

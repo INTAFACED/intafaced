@@ -4,10 +4,11 @@ import { Button, Text } from '@intafaced/ui/lit';
 import { useResource, type Resource } from '../../shared/resource';
 import { displayAmount } from '../../shared/money';
 import { usePreferences } from '../../shared/preferences';
+import { deviceTimeZone, stamp } from '../../shared/time';
 import { useSession } from '../session';
 import { marketPurchasesCopy as copy } from './market-purchases-copy';
 import { EmptyNote, FailureNote, ScrollTable, Waiting } from './volt-parts';
-import { dateTimeFormatter } from '@intafaced/i18n/display';
+import { RefusalReference } from '../../shared/refusal-reference';
 
 type MarketPurchaseRecord = MarketPurchase;
 type Props = {
@@ -15,10 +16,8 @@ type Props = {
   reload: () => void;
   limit: number;
   renderCancel: (row: MarketPurchaseRecord) => ReactNode;
-  /** The listing's title from the catalogue, when it is loaded. */
   titleOf?: (listingId: string) => string | undefined;
   renderRefund?: (row: MarketPurchaseRecord) => ReactNode;
-  /** The named blocker shown with the refund control on a held row (the refund policy is not set). */
   refundNote?: ReactNode;
 };
 type StatusKey =
@@ -37,7 +36,6 @@ const statusKey = (row: MarketPurchaseRecord): StatusKey =>
           : row.status === 'released'
             ? 'statusReleased'
             : 'statusRefunded';
-/** A receipt is offered only for money that reached the seller: never for a pending, held or refunded purchase. */
 const hasReceipt = (row: MarketPurchaseRecord) =>
   (row.status === 'settled' || row.status === 'released') && row.ledgerTxId !== null && row.settledAt !== null;
 type Fact =
@@ -54,7 +52,6 @@ type Fact =
   | 'status'
   | 'rejection';
 
-/** Actor changes discard selection and every private access read. */
 export function MarketPurchaseRecords(props: Props) {
   const { userId } = useSession();
   return userId ? <OwnerRecords key={userId} userId={userId} {...props} /> : null;
@@ -63,7 +60,6 @@ function OwnerRecords({ userId, resource, reload, limit, renderCancel, titleOf, 
   const { Copy, t, languageFor } = copy.useCopy();
   const { hideBalances } = usePreferences();
   const [selected, setSelected] = useState<string | null>(null);
-  // The rows were read through MARKET_MY_PURCHASES; here they must also be this person's, one page, newest first, each once.
   const read = resource.status === 'ready' ? resource.data : null;
   const valid =
     read !== null &&
@@ -131,7 +127,6 @@ function OwnerRecords({ userId, resource, reload, limit, renderCancel, titleOf, 
                                 href={`#market-receipt-${row.id}`}
                                 aria-current={selected === row.id ? 'true' : undefined}
                                 onClick={(event) => {
-                                  // The room keeps its own address: a fragment change would retire the Market action in flight.
                                   event.preventDefault();
                                   setSelected(row.id);
                                 }}
@@ -213,15 +208,8 @@ function Timestamp({ value }: { value: string }) {
   const { timeZone } = usePreferences();
   return (
     <time className="lt-muted" dateTime={value} lang={requestedLocale}>
-      {dateTimeFormatter(
-        {
-          dateStyle: 'medium',
-          timeStyle: 'short',
-          ...(timeZone === 'device' ? {} : { timeZone: timeZone === 'UTC+8' ? 'Asia/Makassar' : 'UTC' }),
-        },
-        requestedLocale,
-      ).format(new Date(value))}{' '}
-      · {timeZone === 'device' ? dateTimeFormatter().resolvedOptions().timeZone : timeZone}
+      {stamp(value, timeZone)}
+      {timeZone === 'device' ? ` · ${deviceTimeZone()}` : null}
     </time>
   );
 }
@@ -299,7 +287,6 @@ function CurrentAccess({ row }: { row: MarketPurchaseRecord }) {
   const { Copy, t } = copy.useCopy();
   const [requested, setRequested] = useState(false);
   const [cycle, setCycle] = useState(0);
-  // Read-only, manual, owned listing check. Its aggregate paid window is not an original-purchase outcome.
   const access = useResource(
     (signal) =>
       requested
@@ -355,7 +342,7 @@ function CurrentAccess({ row }: { row: MarketPurchaseRecord }) {
           )}
           {failure.code && (
             <p>
-              <Copy k="serviceCode" />: <span lang="zxx">{failure.code}</span>
+              <Copy k="serviceCode" />: <RefusalReference code={failure.code} />
             </p>
           )}
         </div>

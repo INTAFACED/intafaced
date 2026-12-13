@@ -8,12 +8,8 @@ import { VenueEditOrder } from '../desk/VenueOrderChanges';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
-// J-derivatives-03 #1: a stop-loss rests on the venue as its trigger order. Open orders shows it armed with its
-// trigger and source, and Edit moves its trigger, keeping it a trigger order: it never sends a plain limit replacement,
-// which on a long's stop below the mark sells the position at once.
 const moves: TriggerMoveRequest[] = [];
 const signed: string[] = [];
-/** The venue moves no trigger in place: a move is the new order placed, then the old one cancelled. */
 let placesAnew = false;
 const sent: VenueIntent[] = [];
 const run: RunAction = (intent) => {
@@ -32,7 +28,6 @@ vi.mock('../../venue/VenueKit', async (original) => {
       moveTrigger: (input: TriggerMoveRequest) => {
         moves.push(input);
         const key = `trigger-move:${input.owner}:${input.venueClientOrderId}:${input.triggerPrice}`;
-        // In place: one move. Placed anew: the new order, then on the next call the old one's cancel.
         const data = !placesAnew
           ? { actionKey: key, does: 'move', next: 'done' }
           : moves.length === 1
@@ -63,8 +58,6 @@ vi.mock('./VenueProtect', async (original) => {
 
 const OWNER = '0x1111111111111111111111111111111111111111';
 const STOP = '0xaaaa0000000000000000000000000001';
-// What the venue reports for a long's stop-loss at 95 on the mark: a reduce-only market sell whose price is its worst
-// fill (85.5), with the trigger beside it.
 const stop = {
   venueOrderId: '1',
   venueClientOrderId: STOP,
@@ -139,7 +132,6 @@ describe('a stop-loss resting on the venue', () => {
     await type('Trigger price', '96');
     await act(async () => void button('Move trigger')?.click());
 
-    // One move of the same order's trigger, signed once; no cancel-and-replace with a plain order.
     expect(moves).toEqual([
       { owner: OWNER, symbol: 'XEXB-PERP', venueClientOrderId: STOP, triggerPrice: '96', signer: { role: 'owner', address: OWNER } },
     ]);

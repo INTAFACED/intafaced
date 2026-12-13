@@ -1,29 +1,20 @@
-/**
- * "Go to date" on the desk's chart (J-charts-desk-01 #5), as the Charts room has it: the person picks a date and time, the
- * chart reads older candles back from the venue until it holds that date, and centres the candle open at that moment,
- * keeping the zoom. A date before the venue's first candle, a date further back than one jump reads, a failed read and a
- * date in the future are each said in words; no candle is invented for a time the venue did not answer.
- */
-import { useMemo, useRef, useState, type FormEvent } from 'react';
+import { useRef, useState, type FormEvent } from 'react';
 import { Button, DateInput } from '@intafaced/ui/lit';
-import { dateTimeFormatter } from '@intafaced/i18n/display';
 import { usePreferences } from '../../../../shared/preferences';
 import { useCentredBar } from '../../../../shared/chart-stage';
 import { barNumber, type ChartHost } from '../../../charts';
 import { locateDate } from '../../../charts';
 import type { Candle } from '../../../../data/types';
-import { zoneName } from '../desk/time';
 import { perpsChartCopy } from './chart-copy';
 import type { Reach } from './older-candles';
 import { RdMark } from './redesign/icons';
+import { stamp } from '../../../../shared/time';
 
-/** The date picked, as epoch ms, or null when the field is blank or not a date. A `datetime-local` value is the person's own clock time. */
 export function pickedDate(raw: FormDataEntryValue | null): number | null {
   const target = typeof raw === 'string' && raw !== '' ? new Date(raw).getTime() : NaN;
   return Number.isFinite(target) ? target : null;
 }
 
-/** The candle a date lands on among `bars` (oldest first): the one open at that moment, or null when the date is before them all. */
 export function candleAt(bars: readonly Candle[], target: number): Candle | null {
   const spot = locateDate(bars, target, Number.NEGATIVE_INFINITY, Number.POSITIVE_INFINITY);
   return spot.kind === 'show' ? (bars[spot.index] ?? null) : null;
@@ -37,12 +28,11 @@ export function DeskGoToDate({
 }: {
   host: ChartHost | null;
   venueName: string;
-  /** Reads older candles back until the date is on the chart (`useOlderCandles`). */
   reach: (target: number) => Promise<Reach>;
   onClose: () => void;
 }) {
   const { t } = perpsChartCopy.useCopy();
-  const { timeZone, language } = usePreferences();
+  const { timeZone } = usePreferences();
   const [note, setNote] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [focus, setFocus] = useState<{ index: number; nonce: number; bar: Candle } | null>(null);
@@ -50,21 +40,7 @@ export function DeskGoToDate({
   chart.current = host?.chart ?? null;
   useCentredBar(chart, focus, (index) => (focus && chart.current ? (barNumber(chart.current, focus.bar) ?? index) : index));
 
-  const day = useMemo(() => {
-    const format = dateTimeFormatter(
-      {
-        day: 'numeric',
-        month: 'short',
-        year: 'numeric',
-        hour: '2-digit',
-        minute: '2-digit',
-        hourCycle: 'h23',
-        ...(zoneName(timeZone) ? { timeZone: zoneName(timeZone) } : {}),
-      },
-      language === 'en' ? 'en-GB' : language,
-    );
-    return (ms: number) => format.format(ms);
-  }, [language, timeZone]);
+  const day = (ms: number) => stamp(ms, timeZone);
 
   const go = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();

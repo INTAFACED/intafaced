@@ -19,15 +19,6 @@ import {
   type OAuthErrorCode,
 } from './oauth.js';
 
-/**
- * svc-identity's OAuth provider (`oauth.*`), one record per call. The service mounts its whole OAuth router from here
- * (`services/svc-identity/src/oauth/oauth-router.ts`). App management and the consent decision take a signed-in person
- * (an API key or sub-account credential is refused `oauth.key_principal_refused`); the review calls take an operator with
- * `admin:compliance`; `token` is the code exchange, public, authenticated by the code, the PKCE verifier and, for a
- * confidential app, the client secret.
- */
-
-/** The status each `oauth.*` refusal leaves with: the router sends two as FORBIDDEN, one as NOT_FOUND, every other one as PRECONDITION_FAILED. */
 export function oauthRefusalStatus(code: OAuthErrorCode): RefusalStatus {
   if (code === 'oauth.operator_denied' || code === 'oauth.key_principal_refused') return 'FORBIDDEN';
   if (code === 'oauth.app_not_found') return 'NOT_FOUND';
@@ -37,9 +28,7 @@ export function oauthRefusalStatus(code: OAuthErrorCode): RefusalStatus {
 const refusals = (codes: readonly OAuthErrorCode[]): Refusals =>
   Object.freeze(Object.fromEntries(codes.map((code) => [code, oauthRefusalStatus(code)])));
 
-/** A signed-in person, not a service, an API key or a sub-account credential. */
 const PERSON = ['oauth.operator_denied', 'oauth.key_principal_refused'] as const;
-/** The checks of one authorise request: the app, its redirect URL, its status and the scopes asked. */
 const REQUEST = ['oauth.app_not_found', 'oauth.redirect_uri_mismatch', 'oauth.app_not_approved', 'oauth.invalid_scope'] as const;
 
 const base = { service: 'svc-identity', module: 'identity', transport: 'trpc' } as const;

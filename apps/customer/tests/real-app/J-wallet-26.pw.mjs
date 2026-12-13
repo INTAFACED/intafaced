@@ -256,11 +256,11 @@ test(`${J} #1 opens Profit lock, sets a weekly target of TEST 200 USDC, a 50 per
   expect((await lockRecord()).setting).toBeNull();
 
   // A mistyped address (one letter's case changed, so its checksum fails) is refused naming why; nothing is saved.
-  const flip = cold.search(/[a-fA-F]/);
-  const mistyped =
-    cold.slice(0, flip) +
-    (cold[flip] === cold[flip].toUpperCase() ? cold[flip].toLowerCase() : cold[flip].toUpperCase()) +
-    cold.slice(flip + 1);
+  const flipAt = (i) =>
+    cold.slice(0, i) + (cold[i] === cold[i].toUpperCase() ? cold[i].toLowerCase() : cold[i].toUpperCase()) + cold.slice(i + 1);
+  const mixedCase = (a) => a.slice(2) !== a.slice(2).toLowerCase() && a.slice(2) !== a.slice(2).toUpperCase();
+  const mistyped = [...cold].flatMap((c, i) => (i >= 2 && /[a-fA-F]/.test(c) ? [flipAt(i)] : [])).find(mixedCase);
+  expect(mistyped, 'one letter of the cold wallet flips case and leaves the address in mixed case').toBeTruthy();
   expect(mistyped.toLowerCase()).toBe(cold.toLowerCase());
   await fill(TARGET, SHARE, mistyped);
   await expect(

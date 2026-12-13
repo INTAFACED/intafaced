@@ -1,19 +1,3 @@
-/**
- * Unit card — production token job mutate mounts hardcode HMAC bodyBind require
- *
- * 1. Promise: live POST /internal/{emissions,buyback,yield}/* 401 unbound v1
- *    HMAC even while fleet compose stays INTERNAL_SERVICE_BODY_BIND:-accept-both.
- * 2. Break: index.ts passed bodyBind: env.INTERNAL_SERVICE_BODY_BIND to the
- *    three mutate registers, so the compose default kept accept-both on mint,
- *    buyback, and yield jobs.
- * 3. Done bar: registerInternalEmissions / Yield / Buyback mounts are
- *    bodyBind: 'require' — not the env. GET /internal/stake/:userId may stay
- *    env. Callers already send serviceAuthHeadersForBody.
- * 4. Class N
- * 5. Paths: services/svc-token/src/index.ts (production mounts only)
- * 6. RED: origin/main passing the shared `bodyBind` env flag into mutate jobs
- * 7. Collision: none — does not touch docker-compose.apps.yml or config pins.
- */
 import { describe, expect, it } from 'vitest';
 import Fastify from 'fastify';
 import { serviceAuthHeaders, serviceAuthHeadersForBody } from '@intafaced/contracts';

@@ -2,35 +2,40 @@ import { useState } from 'react';
 import { Button, Field, Select, Switch } from '@intafaced/ui/lit';
 import { DecimalInput, Dialog } from '@intafaced/ui/lit/templates';
 import { displayAmount } from '../../../../shared/money';
+import type { ApiResult } from '../../../../shared/api';
 import { useWhenSet } from '../../../../shared/outside';
 import { held, useResource } from '../../../../shared/resource';
 import { keyOf } from '../../../../shared/resource-key';
-import type { createRoomApi, GridBot } from './api';
+import type { GridBot, RoomApi } from './api';
 import { roomCopy } from './copy';
-import type { Failure } from './guard';
+import { type Failure, newRequestKey } from './guard';
 import { InfoNote, RefusalNote } from './parts';
 
-// One key per top-up intent: kept while a reply is lost, so a resend is the same top-up; renewed after any answer.
-const newRequestKey = () => `topup-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+function useCall() {
+  const [busy, setBusy] = useState(false);
+  const [failure, setFailure] = useState<Failure | null>(null);
+  async function call<T>(send: () => Promise<ApiResult<T>>): Promise<ApiResult<T> | null> {
+    if (busy) return null;
+    setBusy(true);
+    setFailure(null);
+    const result = await send();
+    setBusy(false);
+    if (!result.ok) setFailure(result);
+    return result;
+  }
+  return { busy, failure, setFailure, call };
+}
 
-/**
- * Top up a running grid's quote (CB-bots-04; J-copy-bots-otc-15 #1). The investment, which is the bot's cap, rises by
- * the amount and the grid re-plans its levels once; the service checks the amount against the person's free balance
- * less every other bot and copy, and refuses a top-up in the base coin. Nothing is moved: the bot only sets more aside.
- */
-export function GridTopUp({ bot, api, onDone }: { bot: GridBot; api: ReturnType<typeof createRoomApi>; onDone: () => void }) {
+export function GridTopUp({ bot, api, onDone }: { bot: GridBot; api: RoomApi; onDone: () => void }) {
   const { t } = roomCopy.useCopy();
   const [open, setOpen] = useState(false);
   const [asset, setAsset] = useState(bot.quoteAsset);
   const [amount, setAmount] = useState('');
-  const [requestId, setRequestId] = useState(newRequestKey);
-  const [busy, setBusy] = useState(false);
-  const [failure, setFailure] = useState<Failure | null>(null);
+  const [requestId, setRequestId] = useState(() => newRequestKey('topup'));
+  const { busy, failure, setFailure, call } = useCall();
   const [done, setDone] = useState<{ amount: string; investment: string } | null>(null);
-  // The free figure a top-up is checked against, read from the service when the sheet opens and after every answer.
   const [free, setFree] = useState<string | null>(null);
   const [freeRead, setFreeRead] = useState(0);
-  // Read while the sheet is open, and again after every answer (freeRead); the figure on screen stays until the next lands.
   const freeAnswer = useResource<string | null>(
     async (signal) => {
       if (!open) return held<string | null>();
@@ -44,27 +49,21 @@ export function GridTopUp({ bot, api, onDone }: { bot: GridBot; api: ReturnType<
   const reset = () => {
     setAsset(bot.quoteAsset);
     setAmount('');
-    setRequestId(newRequestKey());
+    setRequestId(newRequestKey('topup'));
     setFailure(null);
     setDone(null);
     setFree(null);
   };
 
   async function send() {
-    if (busy) return;
-    setBusy(true);
-    setFailure(null);
-    const result = await api.gridTopUp({ botId: bot.botId, requestId, asset, amount });
-    setBusy(false);
+    const result = await call(() => api.gridTopUp({ botId: bot.botId, requestId, asset, amount }));
+    if (!result) return;
     setFreeRead((n) => n + 1);
     if (result.ok) {
       setDone({ amount: result.data.amount, investment: result.data.investmentAfter });
-      setRequestId(newRequestKey());
+      setRequestId(newRequestKey('topup'));
       onDone();
-      return;
-    }
-    setFailure(result);
-    if (result.reason !== 'uncertain') setRequestId(newRequestKey());
+    } else if (result.reason !== 'uncertain') setRequestId(newRequestKey('topup'));
   }
 
   return (
@@ -132,37 +131,20 @@ export function GridTopUp({ bot, api, onDone }: { bot: GridBot; api: ReturnType<
   );
 }
 
-/**
- * A running grid's settings (CB-bots-04; J-copy-bots-otc-15 #2): trailing, its shift limit and the minimum grid count.
- * The service checks each field and names the one that is wrong; trailing itself is not built, so a request that passes
- * every check is refused with that reason and the grid keeps its range.
- */
-export function GridSettings({ bot, api }: { bot: GridBot; api: ReturnType<typeof createRoomApi> }) {
+export function GridSettings({ bot, api }: { bot: GridBot; api: RoomApi }) {
   const { t } = roomCopy.useCopy();
   const [editing, setEditing] = useState(false);
   const [trailing, setTrailing] = useState(false);
   const [shiftLimit, setShiftLimit] = useState('');
   const [minCount, setMinCount] = useState('');
-  const [busy, setBusy] = useState(false);
-  const [failure, setFailure] = useState<Failure | null>(null);
+  const { busy, failure, call } = useCall();
 
   async function save() {
-    if (busy) return;
-    setBusy(true);
-    setFailure(null);
     const min = minCount.trim();
-    const result = await api.gridModify({
-      botId: bot.botId,
-      trailing,
-      shiftLimitPercent: shiftLimit,
-      minGridCount: min === '' ? null : Number(min),
-    });
-    setBusy(false);
-    if (result.ok) {
-      setEditing(false);
-      return;
-    }
-    setFailure(result);
+    const result = await call(() =>
+      api.gridModify({ botId: bot.botId, trailing, shiftLimitPercent: shiftLimit, minGridCount: min === '' ? null : Number(min) }),
+    );
+    if (result?.ok) setEditing(false);
   }
 
   if (!editing) {
@@ -190,33 +172,22 @@ export function GridSettings({ bot, api }: { bot: GridBot; api: ReturnType<typeo
   );
 }
 
-/**
- * A running grid's exits (CB-bots-03; J-copy-bots-otc-15 #3): a price at which it stops, on the way down or up. The bot
- * stops once when the book reaches one, and reads "Price exit". No RSI source is connected, so the RSI exit reads
- * Not set and can't be filled in.
- */
-export function GridExits({ bot, api, onDone }: { bot: GridBot; api: ReturnType<typeof createRoomApi>; onDone: () => void }) {
+export function GridExits({ bot, api, onDone }: { bot: GridBot; api: RoomApi; onDone: () => void }) {
   const { t } = roomCopy.useCopy();
   const [editing, setEditing] = useState(false);
   const [below, setBelow] = useState(bot.exits?.stopBelow ?? '');
   const [above, setAbove] = useState(bot.exits?.stopAbove ?? '');
-  const [busy, setBusy] = useState(false);
-  const [failure, setFailure] = useState<Failure | null>(null);
+  const { busy, failure, call } = useCall();
   const [saved, setSaved] = useState(false);
 
   async function save() {
     if (busy) return;
-    setBusy(true);
-    setFailure(null);
     setSaved(false);
-    const result = await api.gridSetExits({ botId: bot.botId, stopBelow: below, stopAbove: above });
-    setBusy(false);
-    if (result.ok) {
+    const result = await call(() => api.gridSetExits({ botId: bot.botId, stopBelow: below, stopAbove: above }));
+    if (result?.ok) {
       setSaved(true);
       onDone();
-      return;
     }
-    setFailure(result);
   }
 
   if (!editing) {
@@ -260,23 +231,10 @@ export function GridExits({ bot, api, onDone }: { bot: GridBot; api: ReturnType<
   );
 }
 
-/**
- * Earn on a grid's idle funds (CB-bots-06; J-copy-bots-otc-15 #5). It goes only through the bank's earn service; while
- * that isn't connected, turning it on is refused with its reason and the switch stays off. Nothing is moved.
- */
-export function GridIdleYield({ bot, api }: { bot: GridBot; api: ReturnType<typeof createRoomApi> }) {
+export function GridIdleYield({ bot, api }: { bot: GridBot; api: RoomApi }) {
   const { t } = roomCopy.useCopy();
-  const [busy, setBusy] = useState(false);
-  const [failure, setFailure] = useState<Failure | null>(null);
-
-  async function turnOn() {
-    if (busy) return;
-    setBusy(true);
-    setFailure(null);
-    const result = await api.gridSetIdleYield({ botId: bot.botId, on: true });
-    setBusy(false);
-    if (!result.ok) setFailure(result);
-  }
+  const { busy, failure, call } = useCall();
+  const turnOn = () => call(() => api.gridSetIdleYield({ botId: bot.botId, on: true }));
 
   return (
     <section aria-label={t('Idle funds')} className="lt-stack">

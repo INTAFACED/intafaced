@@ -1,22 +1,10 @@
+import { readFileSync, readdirSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import type { Config } from 'drizzle-kit';
+import postgres from 'postgres';
 
-/**
- * Migration tooling.
- *
- * §14 DoD: "All schema migrations reversible and applied in CI."
- *
- * Each service owns `drizzle.config.ts` at its root, built from this factory,
- * so migration output paths and schema isolation are identical everywhere and
- * a service physically cannot generate migrations into another's schema.
- */
-export function drizzleConfig(options: {
-  /** Postgres schema this service owns, e.g. 'ledger'. */
-  schema: string;
-  /** Path to the drizzle table definitions, relative to the service root. */
-  schemaPath?: string;
-  out?: string;
-  url?: string;
-}): Config {
+export function drizzleConfig(options: { schema: string; schemaPath?: string; out?: string; url?: string }): Config {
   const url = options.url ?? process.env.DATABASE_URL ?? `postgres://svc_${options.schema}:svc_${options.schema}@localhost:5432/intafaced`;
 
   return {
@@ -30,13 +18,173 @@ export function drizzleConfig(options: {
   };
 }
 
-/**
- * Every migration ships with its down. drizzle-kit only generates `up` SQL, so
- * the reversal lives beside it as `<name>.down.sql` and CI asserts the pair
- * exists — see tooling/ci/migration-check.mjs.
- */
 export const MIGRATION_CONVENTION = {
   upSuffix: '.sql',
   downSuffix: '.down.sql',
   journal: 'meta/_journal.json',
 } as const;
+
+export interface RunSqlMigrationsOptions {
+  readonly schema: string;
+  readonly scriptUrl: string;
+  readonly defaultUrl?: string;
+  readonly missingUrlMessage?: string;
+  readonly mode?: 'simple' | 'tx' | 'single-tx' | 'claim';
+  readonly txUp?: boolean;
+  readonly downAppliedOnly?: boolean;
+  readonly orderDownDesc?: boolean;
+  readonly ensureSchema?: boolean;
+  readonly advisoryLock?: string;
+  readonly endTimeout?: number;
+}
+
+const SCHEMA_RE = /^[a-z_][a-z0-9_]*$/;
+
+export async function runSqlMigrations(options: RunSqlMigrationsOptions): Promise<void> {
+  const { schema, scriptUrl, mode = 'simple', endTimeout = 5 } = options;
+  if (!SCHEMA_RE.test(schema)) throw new Error(`invalid migration schema name: ${schema}`);
+  const migrationsDir = join(dirname(fileURLToPath(scriptUrl)), '..', 'drizzle');
+  const down = process.argv.includes('--down');
+  const log = (msg: string) => process.stdout.write(`${msg}\n`);
+  const url = options.defaultUrl ? (process.env.DATABASE_URL ?? options.defaultUrl) : process.env.DATABASE_URL?.trim();
+  if (!url) {
+    process.stderr.write(`${options.missingUrlMessage ?? `${schema}.database_url_unset — DATABASE_URL is unset`}\n`);
+    process.exit(1);
+  }
+  const sql = postgres(url, { max: 1, onnotice: () => undefined });
+  const table = `${schema}.__migrations`;
+  const createTableSql = `CREATE TABLE IF NOT EXISTS ${table} (name text PRIMARY KEY, applied_at timestamptz NOT NULL DEFAULT now())`;
+  const listUps = () =>
+    readdirSync(migrationsDir)
+      .filter((f) => f.endsWith('.sql') && !f.endsWith('.down.sql'))
+      .sort();
+
+  const runCore = async (db: postgres.Sql) => {
+    if (options.ensureSchema) {
+      const existing = await db`SELECT 1 FROM pg_namespace WHERE nspname = ${schema}`;
+      if (existing.length === 0) await db.unsafe(`CREATE SCHEMA ${schema}`);
+    }
+    await db.unsafe(createTableSql);
+    const ups = listUps();
+    const appliedSet = async () => new Set((await db.unsafe(`SELECT name FROM ${table}`)).map((r) => String(r.name)));
+
+    if (down) {
+      let targets: string[];
+      if (options.orderDownDesc) {
+        targets = (await db.unsafe(`SELECT name FROM ${table} ORDER BY name DESC`)).map((r) => String(r.name));
+      } else {
+        const applied = options.downAppliedOnly ? await appliedSet() : null;
+        targets = [...ups].reverse().filter((u) => !applied || applied.has(u));
+      }
+      for (const up of targets) {
+        const downFile = up.replace(/\.sql$/, '.down.sql');
+        log(`↓ ${downFile}`);
+        const body = readFileSync(join(migrationsDir, downFile), 'utf8');
+        if (mode === 'tx') {
+          await db.begin(async (tx) => {
+            await tx.unsafe(body);
+            await tx.unsafe(`DELETE FROM ${table} WHERE name = $1`, [up]);
+          });
+        } else {
+          await db.unsafe(body);
+          await db.unsafe(`DELETE FROM ${table} WHERE name = $1`, [up]);
+        }
+      }
+      log('✓ reversed');
+      return;
+    }
+
+    const applied = await appliedSet();
+    for (const file of ups) {
+      if (applied.has(file)) {
+        log(`· ${file} (already applied)`);
+        continue;
+      }
+      log(`↑ ${file}`);
+      const body = readFileSync(join(migrationsDir, file), 'utf8');
+      if (mode === 'tx' && options.txUp) {
+        await db.begin(async (tx) => {
+          await tx.unsafe(body);
+          await tx.unsafe(`INSERT INTO ${table} (name) VALUES ($1)`, [file]);
+        });
+      } else {
+        await db.unsafe(body);
+        await db.unsafe(`INSERT INTO ${table} (name) VALUES ($1)`, [file]);
+      }
+    }
+    log('✓ migrations up to date');
+  };
+
+  try {
+    if (mode === 'single-tx') {
+      await sql.begin(async (tx) => {
+        if (options.advisoryLock) await tx`SELECT pg_advisory_xact_lock(hashtext(${options.advisoryLock}))`;
+        await tx.unsafe(createTableSql);
+        const ups = listUps();
+        const applied = new Set((await tx.unsafe(`SELECT name FROM ${table}`)).map((r) => String(r.name)));
+        if (down) {
+          for (const up of [...ups].reverse()) {
+            if (!applied.has(up)) continue;
+            const downFile = up.replace(/\.sql$/, '.down.sql');
+            log(`↓ ${downFile}`);
+            await tx.unsafe(readFileSync(join(migrationsDir, downFile), 'utf8'));
+            await tx.unsafe(`DELETE FROM ${table} WHERE name = $1`, [up]);
+          }
+          log('✓ reversed');
+          return;
+        }
+        for (const file of ups) {
+          if (applied.has(file)) {
+            log(`· ${file} (already applied)`);
+            continue;
+          }
+          log(`↑ ${file}`);
+          await tx.unsafe(readFileSync(join(migrationsDir, file), 'utf8'));
+          await tx.unsafe(`INSERT INTO ${table} (name) VALUES ($1)`, [file]);
+        }
+        log('✓ migrations up to date');
+      });
+    } else if (mode === 'claim') {
+      const lock = options.advisoryLock;
+      if (lock) {
+        await sql.begin(async (tx) => {
+          await tx`SELECT pg_advisory_xact_lock(hashtext(${lock}))`;
+          await tx.unsafe(createTableSql);
+        });
+      } else {
+        await sql.unsafe(createTableSql);
+      }
+      const ups = listUps();
+      if (down) {
+        for (const up of [...ups].reverse()) {
+          const downFile = up.replace(/\.sql$/, '.down.sql');
+          const body = readFileSync(join(migrationsDir, downFile), 'utf8');
+          const reversed = await sql.begin(async (tx) => {
+            const claimed = await tx.unsafe(`DELETE FROM ${table} WHERE name = $1 RETURNING name`, [up]);
+            if (claimed.length === 0) return false;
+            await tx.unsafe(body);
+            return true;
+          });
+          log(reversed ? `↓ ${downFile}` : `· ${downFile} (already reversed)`);
+        }
+        log('✓ reversed');
+      } else {
+        for (const file of ups) {
+          const body = readFileSync(join(migrationsDir, file), 'utf8');
+          const applied = await sql.begin(async (tx) => {
+            const claimed = await tx.unsafe(`INSERT INTO ${table} (name) VALUES ($1) ON CONFLICT (name) DO NOTHING RETURNING name`, [file]);
+            if (claimed.length === 0) return false;
+            await tx.unsafe(body);
+            return true;
+          });
+          log(applied ? `↑ ${file}` : `· ${file} (already applied)`);
+        }
+        log('✓ migrations up to date');
+      }
+    } else {
+      await runCore(sql);
+    }
+  } finally {
+    await sql.end({ timeout: endTimeout });
+  }
+}

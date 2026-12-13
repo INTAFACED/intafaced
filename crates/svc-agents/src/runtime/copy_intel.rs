@@ -1,17 +1,7 @@
-//! Copy-Intel never builds a returns board (D26-P1-A5; \`copy-intel/returns-board-refuse.ts\`): a free-text request
-//! that asks for leaders ranked, sorted or listed top-first by a performance measure is refused on the Copy-Intel
-//! session's engine call, before any price, hold or engine call, so it charges nothing.
-//!
-//! The TypeScript's patterns carry the \`iu\` flags; the kit's matcher reads none, so the text is lowercased and the
-//! patterns are written in lowercase (they already are). \`\w\` and \`\b\` are ASCII under \`u\` without \`i\`'s Unicode
-//! folding, as here. What may differ: a character whose lowercase is not its case fold (the Kelvin sign); none of the
-//! patterns' letters is one.
-
 use std::sync::OnceLock;
 
 use service_kit::jsregex::Regex;
 
-/// \`COPY_INTEL_SESSION_AGENT_ID\`.
 pub const COPY_INTEL_SESSION_AGENT_ID: &str = "copy-intel";
 
 const LEADERS: &str =
@@ -19,7 +9,6 @@ const LEADERS: &str =
 const LEADERS_PLURAL: &str = r"(?:(?:copy\s+)?(?:leaders|traders|masters)|l[ií]deres)";
 const GAP: &str = r"(?:\s+\w+){0,2}?\s+";
 
-/// \`RANKING\`, as the TypeScript joins it.
 pub fn ranking_source() -> String {
     [
         format!(r"\b(?:rank|sort|order|clasific\w*|orden(?:a|e|ar)|class(?:e|ez|er)|tri(?:e|ez|er))(?:s|ed|ing)?{GAP}{LEADERS}\b"),
@@ -33,7 +22,6 @@ pub fn ranking_source() -> String {
     .join("|")
 }
 
-/// \`PERFORMANCE\`.
 pub const PERFORMANCE_SOURCE: &str = r"\b(?:returns?|pnl|p&l|profits?|profitable|roi|win\s?rates?|performance|performing|gains?|rentabilidad|rendimiento|ganancias|rendement|gains)\b";
 
 fn patterns() -> &'static Option<(Regex, Regex)> {
@@ -45,8 +33,6 @@ fn patterns() -> &'static Option<(Regex, Regex)> {
     })
 }
 
-/// \`asksForReturnsRanking\`: the ranking and the measure in one clause. A pattern the matcher could not read refuses
-/// every request rather than letting one through (the tests hold that both are read).
 pub fn asks_for_returns_ranking(text: &str) -> bool {
     let Some((ranking, performance)) = patterns() else {
         return true;
@@ -66,7 +52,6 @@ mod tests {
         assert!(patterns().is_some());
     }
 
-    /// The TypeScript's own cases (`returns-board-refuse.test.ts`).
     #[test]
     fn a_ranked_board_is_refused_and_a_question_about_one_leader_runs() {
         for asks in [

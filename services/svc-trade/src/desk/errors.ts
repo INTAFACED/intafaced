@@ -1,15 +1,12 @@
 import { TRPCError } from '@intafaced/contracts/trpc';
 
-/**
- * Typed refusal for the desk reads. The code is the contract the room branches on.
- * The message repeats it in brackets so a tRPC client that only reads `message` still sees it.
- */
 export class DeskError extends Error {
   constructor(
     message: string,
     readonly code: string,
+    options?: ErrorOptions,
   ) {
-    super(message);
+    super(message, options);
     this.name = 'DeskError';
   }
 }

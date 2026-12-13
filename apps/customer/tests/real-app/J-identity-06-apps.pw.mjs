@@ -43,8 +43,8 @@ test(`J-identity-06 #6 Connected apps and API access lists both keys with prefix
     expect(keys.map((k) => k.name).sort()).toEqual(['app-one', 'app-two']);
     const table = page.getByTestId('api-keys__table');
     await expect(table.getByRole('row')).toHaveCount(3);
-    await expect(table.getByRole('columnheader').nth(3)).toHaveText('Permissions');
-    await expect(table.getByRole('columnheader').nth(8)).toHaveText('State');
+    await expect(table.getByRole('columnheader').nth(1), 'permissions sit in Can do, project-state decision PR #4818').toHaveText('Can do');
+    await expect(table.getByRole('columnheader').nth(5)).toHaveText('State');
     for (const [name, key] of [
       ['app-one', first],
       ['app-two', second],
@@ -56,12 +56,12 @@ test(`J-identity-06 #6 Connected apps and API access lists both keys with prefix
       await expect(row).toHaveCount(1);
       const cells = row.getByRole('cell');
       expect(record.prefix.length, `${name} shows its prefix`).toBeGreaterThan(0);
-      await expect(cells.nth(0)).toHaveText(record.prefix);
+      await expect(cells.nth(1).locator('code')).toHaveText(record.prefix);
       expect(key.startsWith(record.prefix), `${name}'s prefix is the start of its key`).toBe(true);
       expect(record.prefix.length, `${name} shows only a prefix, not the key`).toBeLessThan(key.length);
-      await expect(cells.nth(1)).toHaveText(record.mode === 'live' ? 'Live' : 'Sandbox');
-      await expect(cells.nth(2)).toHaveText(record.scopes.join(', '));
-      await expect(cells.nth(7)).toHaveText('Active');
+      await expect(cells.nth(1).locator('[data-cell="mode"]')).toHaveText(record.mode === 'live' ? 'Live' : 'Sandbox');
+      await expect(cells.nth(0).locator('[data-cell="scopes"]')).toHaveText(record.scopes.join(', '));
+      await expect(cells.nth(4)).toHaveText('Active');
     }
     // The same preset gives both keys the same permissions.
     expect(keys[0].scopes.slice().sort()).toEqual(keys[1].scopes.slice().sort());
@@ -88,13 +88,13 @@ test(`J-identity-06 #6 Connected apps and API access lists both keys with prefix
       table
         .getByRole('row', { name: /app-two/ })
         .getByRole('cell')
-        .nth(7),
+        .nth(4),
     ).toHaveText(/Revoked by you: TEST: no longer used/);
     await expect(
       table
         .getByRole('row', { name: /app-one/ })
         .getByRole('cell')
-        .nth(7),
+        .nth(4),
     ).toHaveText('Active');
     // identity holds the same: app-two revoked, app-one still live, scopes unchanged.
     const afterRevoke = await stored();
@@ -104,7 +104,7 @@ test(`J-identity-06 #6 Connected apps and API access lists both keys with prefix
       table
         .getByRole('row', { name: /app-two/ })
         .getByRole('cell')
-        .nth(7),
+        .nth(4),
     ).toHaveText(/Revoked by you: TEST: no longer used/);
 
     // Its next call fails as revoked; the other key still works.

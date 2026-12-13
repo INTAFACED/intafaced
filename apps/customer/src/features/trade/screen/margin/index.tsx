@@ -23,7 +23,6 @@ const BAND_TONE: Record<Band, 'accent' | 'warn' | 'error' | 'neutral'> = {
   unknown: 'neutral',
 };
 
-/** The settle asset of a derivative symbol ("BTC/USDT:USDT" -> "USDT"); the quote when the symbol names none. */
 function settleOf(symbol: string): string {
   const after = symbol.split(':')[1];
   return after ?? symbol.split('/')[1] ?? 'USDT';
@@ -146,7 +145,6 @@ export default function MarginScreen(_props: ScreenProps) {
 
   return (
     <div className="flex min-w-0 flex-col [container:room/inline-size]" data-screen="margin">
-      {/* The Trade bar sits in the content column below, under the title, so it lines up with the room. */}
       <div className="mx-auto flex w-full max-w-(--if-container-max) flex-col gap-8 px-(--if-gutter) py-6">
         <header className="lt-stack">
           <h1 className="lt-title">{t('Margin account')}</h1>

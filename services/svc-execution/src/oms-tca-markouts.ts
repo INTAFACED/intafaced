@@ -1,10 +1,3 @@
-/**
- * Record markouts for one parent — retained TCA inputs only.
- *
- * Fill VWAP comes from EMS. Later mids come from post-fill capture
- * books. Missing clock, lake, fills, or a later book is a refuse.
- * Never invent a benchmark from fill VWAP. Does not touch matching.
- */
 import { div, formatAmount, mul, parseAmount, sub, type Amount } from '@intafaced/ledger-client';
 import { midFromCapture, type CaptureLake } from '@intafaced/venue-adapter';
 import type { EmsOrderStore } from './oms-ems-store.js';

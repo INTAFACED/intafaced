@@ -19,12 +19,6 @@ import type { Outcome } from '@/lib/trade-ops/outcome';
 import { ReadProblem } from './blocker-panel';
 import { OutcomeNotice } from './outcome-notice';
 
-/**
- * The copy, bots and OTC room (CB-ops-05, CB-ops-04), read only. Every figure is a row svc-trade holds; a count it
- * could not read says "Could not load", never 0. A lookup is audited by svc-trade; nothing here changes a follow, a bot
- * or a quote. Each part keeps its own state: a refused lookup does not hide the module numbers.
- */
-
 export type CopyBotsOtcTab = 'lookup' | 'quotes';
 
 const ROOM = '/trade-ops/copy-bots-otc';
@@ -49,7 +43,6 @@ function ReadAgain({ href }: { href: string }) {
   );
 }
 
-/** One count's row: its number, or "Could not load" with the code svc-trade gave for that source alone. */
 const count = (label: string, metric: OpsMetric) => ({
   label,
   value: metricText(metric),

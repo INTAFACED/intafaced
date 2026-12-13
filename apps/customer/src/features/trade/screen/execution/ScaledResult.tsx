@@ -1,7 +1,3 @@
-/**
- * What happened to a ladder: the service's answer per order in plain words, the book as read back by id prefix, and a
- * group cancel that is just one cancel per still-open order (the service has no ladder object, SCL-1).
- */
 import { useState } from 'react';
 import type { Order } from '../../trade-api';
 import { Button, Tag } from '@intafaced/ui/lit';
@@ -22,7 +18,6 @@ interface Line {
   price: string | null;
   size: string | null;
   clientOrderId: string;
-  /** `found` / `absent` are an unconfirmed order after a status check: it was on the book, or it was not. */
   placed: 'success' | 'refused' | 'unknown' | 'found' | 'absent' | null;
   detail: string | null;
   code: string | null;

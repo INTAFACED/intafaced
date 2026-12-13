@@ -76,7 +76,6 @@ function setup(restBook: () => Json = () => hlBook(1_762_000_000_000)) {
           if (i >= 0) ticks.splice(i, 1);
         };
       },
-      // Optional on older bases; drives reconnect without wall-clock sleeps.
       ...({
         after: (_ms: number, run: () => void) => {
           timers.push(run);
@@ -119,13 +118,11 @@ describe('Hyperliquid book sequence and push stream (#12365)', () => {
     expect(Number.isSafeInteger(first.value.sequence)).toBe(true);
     expect(first.value.sequence).toBe(1_762_000_001_000);
 
-    // Advance past the shared-read light freshness window (2 s): newer time raises sequence.
     s.tick(3_000);
     bookPayload = hlBook(1_762_000_004_000, '60505.0');
     const second = await s.venue.book('BTC-PERP', 2);
     expect(second.value.sequence).toBeGreaterThan(first.value.sequence!);
 
-    // A regressed time is refused venue_down rather than serving a stale book.
     s.tick(3_000);
     bookPayload = hlBook(1_762_000_002_000, '60400.0');
     await expect(s.venue.book('BTC-PERP', 2)).rejects.toMatchObject({ refusal: { code: 'venue_down' } });
@@ -144,7 +141,6 @@ describe('Hyperliquid book sequence and push stream (#12365)', () => {
     s.socket().onopen?.();
     s.socket().confirmAll();
 
-    // First push and a second change at the exact same millisecond: sequence rises strictly and depth is sliced to 1.
     s.socket().push('l2Book', hlBook(1_762_000_010_000, '60500.0'));
     s.socket().push('l2Book', hlBook(1_762_000_010_000, '60501.0'));
     s.socket().push('l2Book', hlBook(1_762_000_010_500, '60502.0'));
@@ -156,17 +152,14 @@ describe('Hyperliquid book sequence and push stream (#12365)', () => {
     expect(seqs[1]).toBe(1_762_000_010_001);
     expect(seqs[2]).toBe(1_762_000_010_500);
 
-    // Out-of-order regressed time refuses rather than serving a stale book.
     s.socket().push('l2Book', hlBook(1_762_000_010_200, '60100.0'));
     expect(books).toHaveLength(3);
     expect(refusals.at(-1)).toMatchObject({ venueId: HL_TESTNET_VENUE_ID, code: 'venue_down' });
 
-    // Missing integer time refuses rather than serving an unsequenced book.
     s.socket().push('l2Book', hlBook(undefined, '60200.0'));
     expect(books).toHaveLength(3);
     expect(refusals).toHaveLength(2);
 
-    // Dropped socket refuses immediately and reconnects with strictly higher sequence.
     s.socket().onclose?.();
     expect(refusals).toHaveLength(3);
     expect(refusals.at(-1)).toMatchObject({ venueId: HL_TESTNET_VENUE_ID, code: 'venue_down' });
@@ -176,12 +169,10 @@ describe('Hyperliquid book sequence and push stream (#12365)', () => {
     expect(s.sockets).toHaveLength(2);
     s.socket().onopen?.();
     s.socket().confirmAll();
-    // Even if the book time did not move while disconnected, recovery advances the sequence monotonically.
     s.socket().push('l2Book', hlBook(1_762_000_010_500, '60502.0'));
     expect(books).toHaveLength(4);
     expect(books[3]!.value.sequence!).toBeGreaterThan(seqs[2]!);
 
-    // A socket silent past SILENT_MS refuses rather than keeping a stale book.
     s.tick(PING_MS + SILENT_MS);
     s.runTicks();
     expect(refusals).toHaveLength(4);
@@ -198,7 +189,6 @@ describe('Hyperliquid book sequence and push stream (#12365)', () => {
     await new Promise<void>((r) => server.listen(0, '127.0.0.1', r));
     const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
 
-    // Bad params refuse 400.
     expect((await fetch(`${url}/book-stream?depth=5`)).status).toBe(400);
     expect((await fetch(`${url}/book-stream?symbol=BTC-PERP&depth=51`)).status).toBe(400);
 
@@ -245,7 +235,6 @@ describe('Hyperliquid book sequence and push stream (#12365)', () => {
     expect(first.value.sequence).toBe(1_762_000_020_000);
     expect(first.value.bids[0]!.price).toBe('60600');
 
-    // Socket drop sends event: refusal rather than serving a stale book.
     s.socket().onclose?.();
     await waitFor(2);
     expect(events[1]!.event).toBe('refusal');

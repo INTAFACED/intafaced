@@ -110,7 +110,6 @@ COPY services/svc-quant/package.json         services/svc-quant/
 COPY services/svc-ops/package.json           services/svc-ops/
 COPY services/svc-token/package.json         services/svc-token/
 COPY services/svc-trade/package.json         services/svc-trade/
-COPY services/svc-dex/package.json           services/svc-dex/
 COPY services/svc-edge/package.json          services/svc-edge/
 COPY services/svc-execution/package.json     services/svc-execution/
 COPY services/svc-campaigns/package.json     services/svc-campaigns/

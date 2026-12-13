@@ -1,11 +1,8 @@
 import { z } from 'zod';
 import { assetIdSchema } from './asset-id.js';
-import { defineProcedure, NO_INPUT } from './procedure.js';
+import { defineProcedure } from './procedure.js';
 
-// Written by tooling/codemod/call-records from the router; edit freely, the codemod only appends.
-/** svc-identity `accountClosure.*`, one record per call: svc-identity mounts each (`mountRecord`) and every app caller calls it by its record. */
-
-const base = { service: 'svc-identity', module: 'identity', transport: 'trpc' } as const;
+const base = { service: 'svc-identity', module: 'identity', transport: 'trpc', refusals: {} } as const;
 
 export const blocker = z.object({ code: z.string(), count: z.number().int() });
 
@@ -27,10 +24,7 @@ export const IDENTITY_ACCOUNT_CLOSURE_STATUS = defineProcedure({
   kind: 'query',
   path: 'accountClosure.status',
   access: { caller: 'signedIn' },
-  refusals: {},
-  input: NO_INPUT,
   output: z.object({ closure: view.nullable() }),
-  samples: [{ verdict: 'accept' }],
 });
 
 export const IDENTITY_ACCOUNT_CLOSURE_CHECK = defineProcedure({
@@ -39,10 +33,7 @@ export const IDENTITY_ACCOUNT_CLOSURE_CHECK = defineProcedure({
   kind: 'query',
   path: 'accountClosure.check',
   access: { caller: 'signedIn' },
-  refusals: {},
-  input: NO_INPUT,
   output: z.object({ blockers: z.array(blocker), balances: z.array(balance) }),
-  samples: [{ verdict: 'accept' }],
 });
 
 export const IDENTITY_ACCOUNT_CLOSURE_REQUEST = defineProcedure({
@@ -51,7 +42,6 @@ export const IDENTITY_ACCOUNT_CLOSURE_REQUEST = defineProcedure({
   kind: 'mutation',
   path: 'accountClosure.request',
   access: { caller: 'signedIn' },
-  refusals: {},
   input: z.object({ stepUpApprovalId: z.string().guid(), clientRequestId: z.string().guid() }).strict(),
   output: view,
   samples: [
@@ -69,7 +59,6 @@ export const IDENTITY_ACCOUNT_CLOSURE_CANCEL = defineProcedure({
   kind: 'mutation',
   path: 'accountClosure.cancel',
   access: { caller: 'signedIn' },
-  refusals: {},
   input: z.object({ stepUpApprovalId: z.string().guid() }).strict(),
   output: view,
   samples: [

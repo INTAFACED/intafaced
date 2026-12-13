@@ -2,15 +2,6 @@ import type { Sql } from 'postgres';
 import { z } from 'zod';
 import { formatAmount, parseAmount, type Amount } from '@intafaced/ledger-client/money';
 
-/**
- * A TWAP on the person's own venue account, run by our engine (J-cex-spot-15 #6; src/venue/venue-algo.ts), held in
- * `trade.user_venue_algo_orders` (drizzle/20261129080000_user_venue_algo_orders.sql). No balance, no post.
- *
- * States: `active` while it waits for its trigger or its next due slice; `sending` while one worker has claimed the due
- * slice before signing and sending it; `cancelling` when a cancel arrived while a claimed slice was already `sending`. It
- * ends `cancelled`, `completed` (every slice sent) or `failed` (the venue refused a slice, or the person may no longer
- * trade), once. Each slice is immediate-or-cancel, so nothing rests on the venue for a cancel to find.
- */
 export type VenueAlgoStatus = 'active' | 'sending' | 'cancelling' | 'cancelled' | 'completed' | 'failed';
 export const LIVE_VENUE_ALGO_STATUSES: readonly VenueAlgoStatus[] = ['active', 'sending', 'cancelling'];
 
@@ -27,12 +18,10 @@ export interface VenueAlgoOrder {
   readonly durationMs: number;
   readonly sliceIntervalMs: number;
   readonly lotSize: Amount;
-  /** Each slice's planned size; slices before `nextSlice` were sent under their keys. */
   readonly plan: readonly Amount[];
   readonly nextSlice: number;
   readonly limitPrice: Amount | null;
   readonly triggerPrice: Amount | null;
-  /** Whether the trigger sat above the last trade it was judged on: reached when the last trade rises to it. */
   readonly triggerAbove: boolean | null;
   readonly triggeredAt: Date | null;
   readonly agentAddress: string;
@@ -43,7 +32,6 @@ export interface VenueAlgoOrder {
   readonly updatedAt: Date;
 }
 
-/** What one write changes on a live order; the rest stays as it was. */
 export interface VenueAlgoChange {
   readonly status?: VenueAlgoStatus;
   readonly totalQty?: Amount;
@@ -56,18 +44,11 @@ export interface VenueAlgoChange {
 }
 
 export interface VenueAlgoStore {
-  /** Inserts the order, or returns the one already stored under its `(userId, owner, clientKey)`. */
   createOnce(row: VenueAlgoOrder): Promise<VenueAlgoOrder>;
   get(userId: string, id: string): Promise<VenueAlgoOrder | null>;
-  /** The order stored under the person's client algo id on one venue account, whatever its state. */
   byClientKey(userId: string, owner: string, clientKey: string): Promise<VenueAlgoOrder | null>;
   listForUser(userId: string): Promise<readonly VenueAlgoOrder[]>;
-  /** Every order still live, oldest first (the engine's work). */
   live(): Promise<readonly VenueAlgoOrder[]>;
-  /**
-   * Applies `change` while the order is still exactly as `seen` left it (its status and its `updatedAt`), and answers
-   * the order after it; null when it moved on: of two writers on one order, one wins and the other does nothing.
-   */
   update(seen: VenueAlgoOrder, change: VenueAlgoChange, at: Date): Promise<VenueAlgoOrder | null>;
 }
 
@@ -110,7 +91,6 @@ export class InMemoryVenueAlgoStore implements VenueAlgoStore {
   async update(seen: VenueAlgoOrder, change: VenueAlgoChange, at: Date) {
     const r = this.rows.get(seen.id);
     if (!r || r.status !== seen.status || r.updatedAt.getTime() !== seen.updatedAt.getTime()) return null;
-    // A time that does not move would let a second writer on the same `seen` win too.
     const when = at.getTime() > r.updatedAt.getTime() ? at : new Date(r.updatedAt.getTime() + 1);
     const next = applied(r, change, when);
     this.rows.set(r.id, next);
@@ -118,7 +98,6 @@ export class InMemoryVenueAlgoStore implements VenueAlgoStore {
   }
 }
 
-/** One row as Postgres answers it: numerics and bigints as text, the plan as a JSON array of decimal strings. */
 const Row = z.object({
   id: z.string(),
   user_id: z.string(),
@@ -203,7 +182,6 @@ export class SqlVenueAlgoStore implements VenueAlgoStore {
   }
 
   async get(userId: string, id: string) {
-    // An id that is not a uuid names no order here (an order on our own book has another id).
     if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)) return null;
     const rows = rowsOf(await this.sql`SELECT * FROM trade.user_venue_algo_orders WHERE user_id = ${userId} AND id = ${id}`);
     return rows[0] ?? null;

@@ -1,22 +1,14 @@
-/**
- * Caller doors for futures conditional orders and the resting-order refusal.
- *
- * List, get, and cancel read only the signed account. A missing scope is
- * refused before the service is called. Resting futures orders refuse
- * `trade.futures_resting_unsupported` and the service inserts nothing.
- */
 import type { FastifyInstance, FastifyReply } from 'fastify';
 import { AuthError, requireScope, type Principal } from '@intafaced/auth';
 import type { EdgeRequest } from '@intafaced/contracts';
 import { createEdgeContext } from '@intafaced/contracts/edge';
 import { FuturesError } from '../position-service.js';
 import type { ConditionalOrderService } from './service.js';
-import { FUTURES_RESTING_UNSUPPORTED } from './resting.js';
 import type { EdgeTrust } from '../../edge-trust.js';
 import { privateRead, privateWrite } from '../../route-inventory.js';
 
 const CONDITIONAL_ORDERS_PATH = '/api/v1/futures/conditional-orders';
-export const PROTECTION_PATH = '/api/v1/positions/:id/protection';
+const PROTECTION_PATH = '/api/v1/positions/:id/protection';
 const RESTING_ORDERS_PATH = '/api/v1/futures/orders';
 const ENTRY_PROTECTION_PATH = '/api/v1/futures/entry-protection';
 
@@ -28,10 +20,6 @@ export interface ConditionalOrdersRestDeps {
     ConditionalOrderService,
     'create' | 'list' | 'get' | 'cancel' | 'replaceProtection' | 'placeResting' | 'listEntryProtection'
   >;
-  /**
-   * Mount the resting-order refusal at RESTING_ORDERS_PATH. Default true. False while futures orders go through the
-   * matching book, whose own routes then answer that path.
-   */
   readonly restingRefusal?: boolean;
 }
 
@@ -127,7 +115,6 @@ export function registerConditionalOrdersRest(app: FastifyInstance, deps: Condit
     }
   });
 
-  // What each opening order asked to be protected with, and how far its legs have armed.
   app.get(ENTRY_PROTECTION_PATH, privateRead, async (req, reply) => {
     const principal = principalOf(req);
     if (!principal) return sendError(reply, 401, 'trade.unauthenticated', 'signed principal required');
@@ -167,5 +154,3 @@ export function registerConditionalOrdersRest(app: FastifyInstance, deps: Condit
   app.get(RESTING_ORDERS_PATH, privateRead, async (req, reply) => refuseResting(req, reply, false));
   app.delete<{ Params: { id: string } }>(`${RESTING_ORDERS_PATH}/:id`, privateWrite, async (req, reply) => refuseResting(req, reply, true));
 }
-
-export { FUTURES_RESTING_UNSUPPORTED };

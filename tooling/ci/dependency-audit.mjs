@@ -1,79 +1,4 @@
 #!/usr/bin/env node
-/**
- * DEPENDENCY AUDIT — the ratchet.
- *
- * WHY THIS EXISTS
- *
- * Phase B §5 kills "Hot-wallet random npm — custody supply chain". We wrote the
- * ban and then installed nothing that checks it. At the commit that added this
- * file the tree carried 12 distinct advisories, 8 of them high, and nobody knew
- * — because there was no dependabot config, no renovate config, no `pnpm audit`
- * anywhere in CI, and no SBOM. A mutation-tested secret scanner sat beside a
- * dependency tree nothing had ever looked at.
- *
- * WHY A RATCHET AND NOT A BLOCKING SEVERITY GATE
- *
- * `pnpm audit --audit-level=high` on day one exits non-zero, so wiring that as
- * required would red main immediately and the gate would be deleted within the
- * day. That is the same trap `shell-i18n-scan.mjs` (deleted 2026-10-13) documents for its 200+
- * hardcoded strings, and it is why that one is deliberately NOT a gate.
- *
- * So this uses the pattern the repo already trusts — the one behind
- * `i18n-bypass-scan` and `CLASS_B_AWAITING_A_DECISION`:
- *
- *   THE LIST CANNOT GROW.
- *
- *   · A NEW advisory fails the run. That is the property worth having: a
- *     dependency added today cannot bring a known vulnerability with it.
- *   · A KNOWN advisory is printed every run, with its severity and the reason
- *     it is still here. It cannot rot into blanket cover, because you read it
- *     on every push.
- *   · A known advisory that has DISAPPEARED warns, naming the line to delete.
- *     A fix never fails the build (owner decision 2026-10-27). Removing the
- *     line needs no one's go-ahead: a deletion only makes the list stricter
- *     (owner decision 2026-10-25).
- *
- * WHO THE RATCHET HOLDS (owner decision 2026-10-25)
- *
- * The advisory database moves on its own. On 2026-10-23 one new zod advisory
- * turned this required check red on every open PR for over seven hours, and 22
- * of the 24 PRs it held changed no dependency at all. CI installs with
- * `--frozen-lockfile`, so a PR that leaves the files in DEPENDENCY_FILES alone
- * cannot change the tree, and cannot bring an advisory in. So:
- *
- *   · `--base <ref>` (pull requests into main): when the diff from <ref> touches
- *     none of DEPENDENCY_FILES (which include this file, so an edit to KNOWN is
- *     always judged), a new entry is a WARNING and the run passes.
- *     An unreachable registry warns and passes too: nothing this PR did needed
- *     checking. A PR that touches them is held to the full ratchet above.
- *   · No `--base` (pushes to main, `workflow_dispatch`, `pnpm scan:deps`): the
- *     full ratchet. On main a red goes to Main trust, which re-runs it once and
- *     then opens one "Broken on main" issue, so the advisory gets an owner
- *     without holding every journey PR hostage.
- *
- * Comparing advisory ids between base and head was rejected: `pnpm audit
- * --json` lists one path per finding, so a PR adding a new importer on an
- * already-vulnerable version would read as "nothing introduced".
- *
- * The list is meant to shrink to zero. When it does, flip this to a plain
- * `--audit-level=high` and delete the baseline.
- *
- * RUST'S PACKAGES ARE HELD TO THE SAME RATCHET
- *
- * `pnpm audit` reads only the npm tree. The Rust workspace's outside crates are the
- * registry packages in `Cargo.lock` (CI builds with `--locked`, so a crate change
- * without a lock change fails before anything runs). Each is asked of OSV
- * (api.osv.dev, which carries the RustSec database), with no tool to install. An
- * informational RustSec notice (unmaintained, unsound) or a withdrawn advisory is
- * printed and passes, as `cargo audit` treats it; a vulnerability joins the same
- * list as npm's, and a GHSA that only repeats a RustSec id is counted once.
- *
- * Usage:  pnpm scan:deps          (needs network — the advisory DB is remote)
- *         node tooling/ci/dependency-audit.mjs --base HEAD^1   (CI, pull requests)
- *         node tooling/ci/dependency-audit.mjs --self-test
- * Exit 0 = no new advisories (stale entries only warn), or a PR that changes no
- * dependency.
- */
 import { spawnSync } from 'node:child_process';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -81,11 +6,6 @@ import { fileURLToPath } from 'node:url';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 
-/**
- * The files that decide the installed tree (and what `pnpm audit` reads), at the repo root, plus this file, because
- * it holds KNOWN: a PR that edits the frozen list is held to it. A workspace package.json is not here: a dependency
- * change there without a lockfile change fails `--frozen-lockfile` before anything runs.
- */
 export const DEPENDENCY_FILES = [
   'pnpm-lock.yaml',
   'package.json',
@@ -96,34 +16,25 @@ export const DEPENDENCY_FILES = [
   'Cargo.lock',
 ];
 
-/**
- * Advisories in the tree that cannot be updated yet. The thirteen entries frozen when this gate was installed
- * (2026-08-06) have all left the tree and their lines are deleted, as has RUSTSEC-2026-0620 (curve25519-dalek is 5.1.0).
- *
- * `note` is the reason it is still here: a path, and the work it is waiting on.
- */
 const KNOWN = {};
 
-/** The changed files that decide the tree or the frozen list; any of them holds the PR to the full ratchet. */
 export function dependencyChanges(changedFiles) {
   return changedFiles.filter((f) => DEPENDENCY_FILES.includes(f));
 }
 
-/** New and stale ids against the frozen list, and whether they fail this run. */
 export function judge(seenIds, known, strict) {
   const added = seenIds.filter((id) => !(id in known));
   const stale = Object.keys(known).filter((id) => !seenIds.includes(id));
   return { added, stale, fail: strict && added.length > 0 };
 }
 
-/** The files a PR changes against `base` (a rename lists both paths), or null when git cannot say (then the run stays strict). */
 function changedSince(base) {
   const diff = spawnSync('git', ['diff', '--name-only', '--no-renames', base, 'HEAD'], { cwd: ROOT, encoding: 'utf8' });
   if (diff.status !== 0) return null;
   return diff.stdout.split('\n').filter(Boolean);
 }
 
-// `pnpm audit` exits non-zero whenever it finds anything, so the exit code says
+// External: `pnpm audit` exits non-zero whenever it finds anything, so the exit code says
 // nothing useful here. An unreadable body is the real failure — it means the
 // registry was unreachable and this run proved nothing either way. A registry
 // timeout comes back as parseable JSON with only an `error` key, which used to
@@ -142,13 +53,8 @@ function readAudit() {
   }
 }
 
-/** Where third-party crates live with a fix of ours (`crates/vendor/<crate>/VENDORED.md`), named by path, so with no `source`. */
 export const VENDOR_DIR = 'crates/vendor';
 
-/**
- * Each vendored crate's name and version, read from its own `Cargo.toml`. A vendored crate is still that release of that
- * crate and is asked about like a registry one; one whose name or version cannot be read stops the run, never drops out.
- */
 export function vendoredCrates(root = ROOT) {
   const dir = join(root, VENDOR_DIR);
   if (!existsSync(dir)) return [];
@@ -164,10 +70,6 @@ export function vendoredCrates(root = ROOT) {
     });
 }
 
-/**
- * The crates in a `Cargo.lock` that OSV is asked about: every registry crate, and each vendored crate (`vendored`, from
- * `vendoredCrates`), which has no `source`. The workspace's own crates have no `source` either and are not asked about.
- */
 export function cargoPackages(lockText, vendored = []) {
   const out = [];
   for (const block of String(lockText)
@@ -181,11 +83,6 @@ export function cargoPackages(lockText, vendored = []) {
   return out;
 }
 
-/**
- * From OSV's answers, the advisories that count: per crate, `ids` is what the batch query listed and `details` each id's
- * record. A withdrawn record or an informational RustSec notice is set apart; a GHSA that a RustSec id it was listed
- * with names as an alias (or that names it) is the same advisory, counted once under the RustSec id.
- */
 export function rustAdvisories(packages, ids, details) {
   const found = new Map();
   const notices = [];
@@ -209,7 +106,6 @@ export function rustAdvisories(packages, ids, details) {
   return { found, notices };
 }
 
-/** Asks OSV about every registry crate in Cargo.lock; `problem` when OSV could not be read, so nothing was cleared. */
 async function readRustAudit() {
   let lock;
   try {
@@ -245,7 +141,6 @@ async function readRustAudit() {
   }
 }
 
-/** A GitHub annotation on the run, so a passing PR still shows what main has to fix. */
 function warn(message) {
   console.log(process.env.GITHUB_ACTIONS ? `::warning title=Dependency audit::${message}` : `! ${message}`);
 }
@@ -415,6 +310,5 @@ function selfTest() {
   console.log('✓ dependency-audit --self-test OK (18 fixtures)');
 }
 
-// Nothing imports this file, so there is no main-module guard to fail open on an odd checkout path.
 if (process.argv.includes('--self-test')) selfTest();
 else await main();

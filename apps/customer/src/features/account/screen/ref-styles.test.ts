@@ -3,9 +3,6 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 
-// A reference class (`*__ref`) an account sheet styles must be one an account file draws as a
-// class: rows that draw their references with the kit's `lt-ref` or `lt-mono` leave such a rule
-// matching nothing.
 const featureDir = fileURLToPath(new URL('..', import.meta.url));
 
 function filesUnder(dir: string): string[] {

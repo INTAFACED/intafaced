@@ -4,8 +4,6 @@ import { LOADING, prepareDemoPage } from '../../../../../../tests/demo-world/pag
 
 useDemoNode();
 
-// With a position open, what every stop and every target would make or lose, and the key that flattens everything, lie
-// inside the account panel as it opens (J-derivatives-32 #1: "at the top").
 test('desk at 1440x900: the stop and target totals and Flatten show whole in the account panel with nothing scrolled', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await prepareDemoPage(page, {

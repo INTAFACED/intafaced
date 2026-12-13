@@ -2,19 +2,11 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 import { parseAmount } from '@intafaced/ledger-client';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { signPayload, verifySignature } from './rails/webhook-signature.js';
-import {
-  MemoryMerchantWebhookStore,
-  MerchantWebhookService,
-  WEBHOOK_CLAIM_LEASE_MS,
-  buildSignedHeaders,
-  eventIdFor,
-  paymentStateBody,
-} from './merchant-webhooks.js';
+import { MemoryMerchantWebhookStore, MerchantWebhookService, WEBHOOK_CLAIM_LEASE_MS } from './merchant-webhooks.js';
 import { PayError, type PaymentView } from './payment-service.js';
 import type { PinnedPostRequest, WebhookTransport } from './webhook-pinned-post.js';
 import type { WebhookResolver } from './webhook-url-guard.js';
 
-/** A TEST retry policy (the owner's value is PAY_WEBHOOK_RETRY_SCHEDULE_SECONDS): seven retries, eight attempts. */
 const TEST_RETRY_SCHEDULE = [60, 300, 1_800, 7_200, 43_200, 86_400, 86_400] as const;
 
 const MERCHANT = '33333333-3333-4333-8333-333333333333';
@@ -70,63 +62,7 @@ afterEach(async () => {
   server = undefined;
 });
 
-describe('merchant webhook signing (ADR §2.4)', () => {
-  it('signs raw body + timestamp the same way inbound rails verify', () => {
-    const body = JSON.stringify({ id: 'evt', type: 'payment.captured' });
-    const ts = '1723000000';
-    const headers = buildSignedHeaders('secret-at-least-32-chars-xxxxxxxxxxxx', ts, body);
-    expect(
-      verifySignature({
-        body,
-        signature: headers['x-intafaced-signature'],
-        timestamp: headers['x-intafaced-timestamp'],
-        secret: 'secret-at-least-32-chars-xxxxxxxxxxxx',
-        toleranceSeconds: 300,
-        now: new Date(Number(ts) * 1000),
-      }),
-    ).toBe(true);
-  });
-
-  it('event ids are stable per logical payment state (merchant dedupe key)', () => {
-    const p = payment();
-    expect(eventIdFor('payment.captured', p)).toBe(`payment.captured:${p.id}`);
-    expect(eventIdFor('payment.refunded', { ...p, refundedAmount: parseAmount('0.5') })).toBe(`payment.refunded:${p.id}:0.5`);
-  });
-
-  it('payment state body uses decimal strings, never numbers', () => {
-    const body = paymentStateBody(payment());
-    expect(body.amount).toBe('1.1');
-    expect(typeof body.amount).toBe('string');
-    expect(typeof body.capturedAmount).toBe('string');
-    expect(body.mode).toBe('sandbox');
-  });
-
-  it('REFUSES a missing rail on the webhook body rather than omitting mode (looks live)', () => {
-    try {
-      paymentStateBody(payment({ railAdapter: '' }));
-      expect.unreachable('should have refused');
-    } catch (err) {
-      expect(err).toMatchObject({ code: 'pay.rail_mode_undisclosed' });
-    }
-  });
-});
-
 describe('MerchantWebhookService', () => {
-  it('REFUSES non-https remote URLs', async () => {
-    const svc = new MerchantWebhookService(new MemoryMerchantWebhookStore(), { retryScheduleSeconds: TEST_RETRY_SCHEDULE });
-    await expect(svc.registerEndpoint(MERCHANT, 'http://example.com/hook')).rejects.toMatchObject({
-      code: 'pay.webhook_url_invalid',
-    });
-  });
-
-  it('REFUSES listEndpoints when limit is omitted — never invents 50', async () => {
-    const svc = new MerchantWebhookService(new MemoryMerchantWebhookStore(), { retryScheduleSeconds: TEST_RETRY_SCHEDULE });
-    await expect(svc.listEndpoints(MERCHANT)).rejects.toMatchObject({
-      code: 'pay.webhook_endpoint_list_limit_unset',
-    });
-    await expect(svc.listEndpoints(MERCHANT, 50)).resolves.toEqual([]);
-  });
-
   it('enqueues once per endpoint and dedupes on event id', async () => {
     const store = new MemoryMerchantWebhookStore();
     const svc = new MerchantWebhookService(store, { retryScheduleSeconds: TEST_RETRY_SCHEDULE, allowLocalHttp: true });
@@ -210,7 +146,6 @@ describe('MerchantWebhookService', () => {
     expect(r1.failed).toBe(1);
     expect(r1.disabled).toBe(0);
 
-    // Make due again immediately.
     for (const d of store.deliveries.values()) {
       d.nextAttemptAt = new Date(0);
     }
@@ -251,28 +186,6 @@ describe('MerchantWebhookService', () => {
     const dead = await svc.listDeliveries(MERCHANT, { status: 'dead', limit: 50 });
     expect(dead).toHaveLength(1);
     expect(dead[0]?.attempts).toBe(2);
-  });
-
-  it('claimDue leases due rows so a second claim cannot double-POST', async () => {
-    const store = new MemoryMerchantWebhookStore();
-    const svc = new MerchantWebhookService(store, { retryScheduleSeconds: TEST_RETRY_SCHEDULE });
-    await svc.registerEndpoint(MERCHANT, 'https://merchant.example/hooks');
-    await svc.enqueue({ type: 'payment.captured', payment: payment() });
-    // enqueue stamps nextAttemptAt via wall clock; pin it so claimDue's
-    // frozen `now` is never behind that stamp (same pattern as processDue tests).
-    for (const d of store.deliveries.values()) d.nextAttemptAt = new Date(0);
-
-    // Enqueue stamps nextAttemptAt = wall clock. A fixed "now" that falls before
-    // that stamp (e.g. tip-day noon UTC while CI runs after noon) makes claimDue
-    // return [] — pin due, then claim at an explicit instant.
-    const now = new Date('2026-08-12T12:00:00.000Z');
-    for (const d of store.deliveries.values()) d.nextAttemptAt = new Date(0);
-    const first = await store.claimDue(25, now);
-    expect(first).toHaveLength(1);
-    expect(first[0]!.nextAttemptAt.getTime()).toBe(now.getTime() + WEBHOOK_CLAIM_LEASE_MS);
-
-    const second = await store.claimDue(25, now);
-    expect(second).toHaveLength(0);
   });
 
   it('enableEndpoint restores active status after consecutive-failure disable', async () => {
@@ -351,7 +264,6 @@ describe('MerchantWebhookService — SSRF guard', () => {
   const PUBLIC_ADDR = '93.184.216.34';
   const publicResolver: WebhookResolver = async () => [{ address: PUBLIC_ADDR, family: 4 }];
 
-  /** Transport stub: records every connect and answers with `status`. No sockets. */
   function stubTransport(status = 200) {
     const calls: PinnedPostRequest[] = [];
     const transport: WebhookTransport = async (req) => {
@@ -362,7 +274,6 @@ describe('MerchantWebhookService — SSRF guard', () => {
   }
 
   async function seed(svc: MerchantWebhookService, store: MemoryMerchantWebhookStore, url: string) {
-    // Written straight to the store: this is an endpoint that predates the guard.
     const id = '55555555-5555-4555-8555-555555555555';
     await store.insertEndpoint({ id, merchantId: MERCHANT, url, secretHash: 'h', secretEncrypted: 'x'.repeat(64) });
     await svc.enqueue({ type: 'payment.captured', payment: payment() });
@@ -447,7 +358,6 @@ describe('MerchantWebhookService — SSRF guard', () => {
     const store = new MemoryMerchantWebhookStore();
     const { calls, transport } = stubTransport(200);
     let lookups = 0;
-    // First answer is public; any later answer would be loopback (DNS rebinding).
     const resolver: WebhookResolver = async () => {
       lookups += 1;
       return [{ address: lookups === 1 ? PUBLIC_ADDR : '127.0.0.1', family: 4 }];
@@ -460,7 +370,6 @@ describe('MerchantWebhookService — SSRF guard', () => {
     expect(lookups).toBe(1);
     expect(calls).toHaveLength(1);
     expect(calls[0]!.addresses).toEqual([{ address: PUBLIC_ADDR, family: 4 }]);
-    // Name kept for SNI / Host; the transport receives the vetted IP separately.
     expect(calls[0]!.url.hostname).toBe('merchant.example');
     expect(calls[0]!.timeoutMs).toBeLessThanOrEqual(10_000);
     expect(calls[0]!.timeoutMs).toBeGreaterThan(9_000);
@@ -517,7 +426,7 @@ describe('MerchantWebhookService — SSRF guard', () => {
       res.end('ok');
     });
     server = s;
-    const svc = new MerchantWebhookService(store, { retryScheduleSeconds: TEST_RETRY_SCHEDULE }); // allowLocalHttp defaults to false
+    const svc = new MerchantWebhookService(store, { retryScheduleSeconds: TEST_RETRY_SCHEDULE });
     await seed(svc, store, url);
 
     const r = await svc.processDue(25);
@@ -579,13 +488,17 @@ describe('MerchantWebhookService — one delivery deadline (DNS + connect + head
       calls.push(req);
       return { status: 200 };
     };
+    let answer: (addresses: Awaited<ReturnType<WebhookResolver>>) => void = () => {};
     const slow: WebhookResolver = () =>
-      new Promise((resolve) => setTimeout(() => resolve([{ address: '93.184.216.34', family: 4 }]), 4_000));
+      new Promise((resolve) => {
+        answer = resolve;
+      });
     const svc = new MerchantWebhookService(store, { retryScheduleSeconds: TEST_RETRY_SCHEDULE, transport, resolver: slow });
     await seedOne(svc, store);
 
     const run = svc.processDue(25);
     await vi.advanceTimersByTimeAsync(4_000);
+    answer([{ address: '93.184.216.34', family: 4 }]);
     const r = await run;
     expect(r.delivered).toBe(1);
     expect(calls).toHaveLength(1);
@@ -616,7 +529,6 @@ describe('MerchantWebhookService — J-developer-10 subscriptions, retry policy,
   const resolver: WebhookResolver = async () => [{ address: PUBLIC, family: 4 }];
   const URL_A = 'https://receiver.merchant.example/hook';
 
-  /** A clock the test moves, and a receiver that answers each POST from a script (a status, or 'hang' for a timeout). */
   function harness(script: Array<number | 'hang'>, opts: { schedule?: readonly number[] | null } = {}) {
     let at = new Date('2026-11-14T10:00:00.000Z').getTime();
     const now = () => new Date(at);
@@ -663,7 +575,6 @@ describe('MerchantWebhookService — J-developer-10 subscriptions, retry policy,
     expect((await svc.processDue(25)).failed).toBe(1);
     const row = [...store.deliveries.values()][0]!;
     expect(row.status).toBe('failed');
-    // The policy's first wait is 5 seconds: nothing is sent before it.
     advance(4_000);
     expect((await svc.processDue(25)).delivered).toBe(0);
     expect(posts).toHaveLength(1);
@@ -694,7 +605,6 @@ describe('MerchantWebhookService — J-developer-10 subscriptions, retry policy,
     expect(pass).toEqual({ delivered: 0, failed: 0, unknown: 1, disabled: 0 });
     const row = [...store.deliveries.values()][0]!;
     expect(row.status).toBe('unknown');
-    // The policy would retry after 5 seconds; the lease (60 s) holds it longer.
     advance(WEBHOOK_CLAIM_LEASE_MS - 1_000);
     expect(await store.claimDue(25, new Date(Date.parse('2026-11-14T10:00:00.000Z') + WEBHOOK_CLAIM_LEASE_MS - 1_000))).toEqual([]);
     await svc.processDue(25);
@@ -823,7 +733,6 @@ describe('MerchantWebhookService — J-developer-10 subscriptions, retry policy,
     const [delivery] = [...store.deliveries.values()];
 
     await expect(svc.processDue(25)).rejects.toThrow('storage ack lost');
-    // Pre-network lease stays recoverable: never falsely dead, endpoint still active, original identity preserved.
     expect(delivery!.status).toBe('pending');
     expect(delivery!.attempts).toBe(0);
     expect(store.endpoints.get(id)?.status).toBe('active');

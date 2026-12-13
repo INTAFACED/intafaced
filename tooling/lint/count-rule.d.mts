@@ -1,4 +1,3 @@
-/** Types for count-rule.mjs, which TypeScript tests import to run a lint rule over the code they guard. */
 export interface Counted {
   total: number;
   files: Record<string, number>;
@@ -6,11 +5,9 @@ export interface Counted {
 
 export function countOf(diagnostics: unknown[], rule: string): Counted;
 export interface Strict {
-  /** A suppression naming the rule, or naming none, counts as a finding; nested configs are not read. */
   strict?: boolean;
 }
 export interface CountedStrict extends Counted {
-  /** The lintable files the paths hold, each judged. */
   checked: string[];
 }
 

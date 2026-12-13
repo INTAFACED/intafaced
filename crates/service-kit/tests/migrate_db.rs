@@ -1,6 +1,3 @@
-//! The migration runner against a real Postgres (`TEST_DATABASE_URL`; skips without one unless `REQUIRE_POSTGRES=1`):
-//! a pending file is applied once when two runners race, and a file whose record is refused is rolled back with it.
-//! Ported from the TypeScript service's `services/svc-academy/scripts/migrate.test.ts`, which held its runner to both.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -129,9 +126,6 @@ fn a_pending_file_is_applied_once_in_the_transaction_that_records_it() {
         .unwrap();
 }
 
-/// Two `--down` runners started together reverse an applied file once: the first is held at its `↓` line, the second
-/// runs meanwhile, then the first goes on. Without the lock and a second look at the record, both reverse the file
-/// and the first runs its down SQL against a table already dropped (#10066).
 #[test]
 fn concurrent_down_runs_reverse_an_applied_file_once() {
     use std::io::{self, Write};
@@ -214,7 +208,6 @@ fn concurrent_down_runs_reverse_an_applied_file_once() {
             let _ = done_tx.send(());
             result
         });
-        // The second runner either finishes now (no lock held across the reversal) or waits on the first's lock.
         let _ = done_rx.recv_timeout(Duration::from_secs(3));
         resume_tx.send(()).unwrap();
         (first.join().unwrap(), second.join().unwrap())
@@ -230,8 +223,6 @@ fn concurrent_down_runs_reverse_an_applied_file_once() {
     assert_eq!(records, 0);
 }
 
-/// A multi-file `up` run holds its per-run lock across files so a concurrent `--down` waits for the whole run to
-/// finish instead of reversing file 1 before file 2 runs (#4549).
 #[test]
 fn a_multi_file_up_run_holds_its_lock_across_files_against_a_concurrent_down() {
     use std::io::{self, Write};
@@ -323,7 +314,6 @@ fn a_multi_file_up_run_holds_its_lock_across_files_against_a_concurrent_down() {
             let _ = down_done_tx.send(());
             r
         });
-        // If the lock were only per-file, `down` would finish now while `up` is paused before file 2.
         let interleaved = down_done_rx
             .recv_timeout(Duration::from_millis(500))
             .is_ok();

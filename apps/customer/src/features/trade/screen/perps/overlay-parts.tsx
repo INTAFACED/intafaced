@@ -1,7 +1,3 @@
-/**
- * The redesign's menu and dialog parts, its own class names (`overlays.css`) on the kit's controls: its icons, a switch row
- * pressed anywhere along it, a tick box and a radio row, and a choice from a list.
- */
 import { useId, type ReactNode } from 'react';
 import { Button, DateOrInput } from '@intafaced/ui/lit';
 import { ListSelect } from '@intafaced/ui/lit/templates';
@@ -58,7 +54,6 @@ export function CloseKey({ label, onClick }: { label: string; onClick: () => voi
   );
 }
 
-/** A setting that is on or off: the whole row turns it. `why` says on the row what a switch that can't be turned waits for. */
 export function SwitchRow({
   label,
   help,
@@ -74,7 +69,6 @@ export function SwitchRow({
   why?: string;
   checked: boolean;
   disabled?: boolean;
-  /** Its words in the row's regular weight, as a sub-row under a section's title is (the redesign's Price page, S07b). */
   plain?: boolean;
   onChange: (next: boolean) => void;
   testId: string;
@@ -125,14 +119,16 @@ export function CheckRow({
 }) {
   return (
     <label className={standalone ? 'lo-check-row lo-check-row--standalone' : 'lo-check-row'}>
-      <DateOrInput
-        type="checkbox"
-        className="lo-check"
-        checked={checked}
-        disabled={disabled}
-        onChange={(e) => onChange(e.target.checked)}
-        data-testid={testId}
-      />
+      <span className={disabled ? 'lo-check-box is-disabled' : 'lo-check-box'}>
+        <DateOrInput
+          type="checkbox"
+          className="lo-check"
+          checked={checked}
+          disabled={disabled}
+          onChange={(e) => onChange(e.target.checked)}
+          data-testid={testId}
+        />
+      </span>
       <span className="lo-check-label">{children}</span>
     </label>
   );
@@ -169,7 +165,6 @@ export function RadioRow({
   );
 }
 
-/** One choice from a list, named by `label`, which the row beside it shows: the kit's own list, opened and moved with the keyboard. */
 export function OverlaySelect({
   testId,
   ...props
@@ -189,7 +184,6 @@ export function OverlaySelect({
   );
 }
 
-/** The foot of a settings page: its rule and the key that puts the page back. */
 export function ResetKey({ children, onClick, testId }: { children: ReactNode; onClick: () => void; testId: string }) {
   return (
     <div className="lo-reset-block">

@@ -11,7 +11,6 @@ export const NO_DELIVERY_CHOICE: DeliveryChoice = { email: false, push: false, w
 
 type Loaded<T> = { status: 'loading' } | { status: 'failed' } | { status: 'ready'; value: T };
 
-/** A read as the delivery choice draws it; a new session reads again and keeps what is on screen until it lands. */
 function useLoaded<T>(resource: Resource<T>): Loaded<T> {
   const answer = useKept(resource.status === 'loading' ? null : resource);
   return answer === null
@@ -21,7 +20,6 @@ function useLoaded<T>(resource: Resource<T>): Loaded<T> {
       : { status: 'failed' };
 }
 
-/** The channel status and the webhook policy the delivery choice is drawn from, read once with the page. */
 export function useDeliveryFacts() {
   const { api, userId } = useSession();
   const key = keyOf(api, userId);
@@ -30,7 +28,6 @@ export function useDeliveryFacts() {
   return { channels: useLoaded(channels.resource), policy: useLoaded(policy.resource) };
 }
 
-/** Why a chosen channel will not send, from the service's own status: no sender (`channel.not_configured`), or switched off. */
 function channelBlock(rows: Loaded<ChannelRow[]>, channel: AlertChannel): 'off' | 'disabled' | 'unknown' | null {
   if (rows.status !== 'ready') return rows.status === 'failed' ? 'unknown' : null;
   const row = rows.value.find((r) => r.channel === channel) as (ChannelRow & { reason?: string | null }) | undefined;
@@ -40,7 +37,6 @@ function channelBlock(rows: Loaded<ChannelRow[]>, channel: AlertChannel): 'off' 
   return null;
 }
 
-/** A URL the service may accept: it checks the rest (https, the port, a public address). */
 export function webhookProblem(raw: string): 'invalid' | null {
   const text = raw.trim();
   if (text === '') return null;
@@ -52,14 +48,9 @@ export function webhookProblem(raw: string): 'invalid' | null {
   }
 }
 
-/** The resend schedule in the page's words: `5, 5 and 5`. */
 const listWords = (values: readonly number[]) =>
   values.length <= 1 ? values.join('') : `${values.slice(0, -1).join(', ')} and ${values[values.length - 1]}`;
 
-/**
- * Where an alert reaches the person (J-charts-desk-10): the in-app row always, email and push when ticked, and their own webhook.
- * A ticked channel that cannot send says so beside it, in the words the service's status supports; nothing here claims a send.
- */
 export function AlertDelivery({
   value,
   onChange,
@@ -147,7 +138,6 @@ export function AlertDelivery({
   );
 }
 
-/** The choice as the create sends it: only the ticked channels, and the webhook when one was typed. */
 export function deliveryIntent(choice: DeliveryChoice): { channels: AlertChannel[]; webhookUrl?: string } {
   const channels: AlertChannel[] = [...(choice.email ? (['email'] as const) : []), ...(choice.push ? (['push'] as const) : [])];
   const url = choice.webhookUrl.trim();

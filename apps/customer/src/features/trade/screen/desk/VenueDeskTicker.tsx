@@ -4,7 +4,6 @@ import type { Preferences } from '../../../../shared/preferences';
 import { opensLabel } from '../markets/listing-status';
 import { spotVenueCopy } from './venue-copy';
 
-/** Format an upcoming maintenance window for the venue spot desk ticker and ticket (J-cex-spot-14 #5). */
 export function venueMaintenanceLine(
   maintenance: MaintenanceWindowSoon | null,
   t: ReturnType<typeof spotVenueCopy.useCopy>['t'],
@@ -16,7 +15,6 @@ export function venueMaintenanceLine(
   return t('Maintenance in minutes', { n: when.n });
 }
 
-/** Market state strip shown at the top of the venue spot desk (J-cex-spot-14 #3-#7, #9-#11). */
 export function VenueDeskTicker({ market, timeZone }: { market: VenueMarket; timeZone: Preferences['timeZone'] }) {
   const { t } = spotVenueCopy.useCopy();
   const openingWindowEndsMs = market.openingWindowEndsAt ? Date.parse(market.openingWindowEndsAt) : Number.NaN;

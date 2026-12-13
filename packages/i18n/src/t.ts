@@ -1,31 +1,3 @@
-/**
- * The translation function.
- *
- * Two behaviours are load-bearing and both are tested:
- *
- *  1. **Pluralisation is `Intl.PluralRules`.** Not `n === 1 ? a : b`. English
- *     has two plural forms; Russian has three, Arabic has six, Japanese has
- *     one. A ternary is wrong in most of the languages §9 promises, and it is
- *     wrong in a way nobody notices until a native speaker files a bug.
- *
- *  2. **Missing keys behave differently in dev and prod.** In dev a missing key
- *     throws, loudly, at the call site, so it is fixed by the person who caused
- *     it. In prod it falls back to English and reports — because an untranslated
- *     string is a small problem and a blank button is a big one.
- *
- *  3. **A locale with no catalog says so.** Omitting the catalog argument used
- *     to default it to English — which meant `createTranslator('ar')` resolved
- *     every key out of the English catalog as though it were Arabic's own.
- *     `hasOwn()` returned `true`, no `untranslated` report ever fired, and the
- *     coverage number for a language nobody had written a word of came back at
- *     100%. The rendered text was fine; the reporting was a fabrication, and it
- *     was the reporting we were going to make decisions from. Now the catalog
- *     is looked up in the registry, a locale that has none gets an empty one,
- *     and every key travels the fallback path where it is counted.
- *
- * A key that exists in English but not yet in the target language is NOT a
- * missing key. Translations lag; that is expected, reported, and never fatal.
- */
 import {
   en,
   isPluralMessage,
@@ -45,51 +17,23 @@ export type ParamValue = string | number | bigint;
 
 type ParamsObject<P extends string> = { readonly [K in P]: ParamValue };
 
-/**
- * `t()` takes params only when the message has placeholders, and then it takes
- * exactly the ones the message declares. A forgotten `{symbol}` is a build
- * failure, not a rendered `undefined`.
- */
 export type TranslateArgs<K extends MessageKey> = [ParamsFor<K>] extends [never] ? [] : [params: ParamsObject<ParamsFor<K>>];
 
 export type I18nMode = 'dev' | 'prod';
 
-export type MissingKind =
-  /** The key exists nowhere — not in the locale catalog, not in English. A bug. */
-  | 'missing-key'
-  /** The key exists in English but not in this language yet. Expected; reported for the coverage dashboard. */
-  | 'untranslated'
-  /** The message wants a placeholder the caller did not supply. */
-  | 'missing-param'
-  /** The language's catalog has no entry for the plural category `Intl` selected. */
-  | 'missing-plural-form'
-  /**
-   * The locale is declared in `SUPPORTED_LOCALES` but no catalog exists for it,
-   * so every string will come from English. Reported once per translator, at
-   * construction, with `key: ''` — it is a statement about the locale, not
-   * about any particular message.
-   */
-  | 'no-catalog';
+export type MissingKind = 'missing-key' | 'untranslated' | 'missing-param' | 'missing-plural-form' | 'no-catalog';
 
 export interface MissingReport {
   readonly kind: MissingKind;
   readonly key: string;
   readonly locale: string;
-  /** Set for `missing-param`; the placeholder name. */
   readonly param?: string;
-  /** Set for `missing-plural-form`; the CLDR category `Intl.PluralRules` chose. */
   readonly category?: PluralCategory;
 }
 
 export interface TranslatorOptions {
-  /**
-   * `'dev'` throws on a missing key or param; `'prod'` falls back and reports.
-   * Defaults to `NODE_ENV === 'production' ? 'prod' : 'dev'`.
-   */
   readonly mode?: I18nMode;
-  /** The catalog consulted when the locale's catalog has no entry. Defaults to English. */
   readonly fallback?: Catalog;
-  /** Where reports go. Defaults to a deduplicating `console.warn`. */
   readonly onMissing?: (report: MissingReport) => void;
 }
 
@@ -119,33 +63,11 @@ export class MissingParamError extends Error {
 
 export interface Translator {
   readonly locale: string;
-  /** Layout direction for this locale — put it on the document element. */
   readonly dir: Direction;
-  /**
-   * Does this locale have a catalog of its own, or is every string coming from
-   * English? `false` is not an error — it is the state of 27 of the 28 declared
-   * locales — but a surface that shows a language name, or a payload that tells
-   * a downstream renderer which language it is holding, must not claim
-   * otherwise. See `renderedLocale`.
-   */
   readonly hasCatalog: boolean;
-  /**
-   * The locale the strings are actually IN, which is `locale` when a catalog
-   * exists and the default locale when it does not. This is the value to put on
-   * an outbound payload or an `html lang` attribute: labelling English text
-   * `ar` makes a renderer mirror the layout around words that read left to
-   * right.
-   */
   readonly renderedLocale: string;
-  /** Translate. Typed: unknown keys and missing params do not compile. */
   t<K extends MessageKey>(key: K, ...args: TranslateArgs<K>): string;
-  /**
-   * The untyped door, for keys that only exist at runtime (error codes off the
-   * wire, module ids). Same missing-key policy applies — this is an escape from
-   * the type check, not from the discipline.
-   */
   tUnsafe(key: string, params?: Readonly<Record<string, ParamValue>>): string;
-  /** Is this key present in this language's own catalog (not the fallback)? */
   hasOwn(key: MessageKey): boolean;
 }
 
@@ -164,7 +86,6 @@ function defaultOnMissing(report: MissingReport): void {
   console.warn(`[i18n] ${report.kind}: "${report.key}" in "${report.locale}"${detail}`);
 }
 
-/** Test seam — the default reporter dedupes for the life of the process. */
 export function resetMissingReportCache(): void {
   reported.clear();
 }
@@ -182,14 +103,6 @@ function pluralRules(tag: string): Intl.PluralRules {
 
 const PLACEHOLDER_RE = /\{(\w+)\}/g;
 
-/**
- * Create a translator bound to a locale and its catalog.
- *
- * @param localeCode App locale code (`'ru'`, `'pt-BR'`, …).
- * @param catalog    That language's messages. May be partial — English fills the gaps.
- *                   Omit it and the registry in `catalogs.ts` is consulted; a locale
- *                   with no catalog gets an empty one, NOT English-masquerading-as-itself.
- */
 export function createTranslator(
   localeCode: string = DEFAULT_LOCALE,
   catalog?: PartialCatalog,
@@ -200,20 +113,9 @@ export function createTranslator(
   const onMissing = options.onMissing ?? defaultOnMissing;
   const tag = intlTagFor(localeCode);
 
-  // An explicit catalog is the caller's word and is taken as given — that is how
-  // a translation file under review, or a test fixture, gets in. With no
-  // explicit catalog we ask the registry, and if the registry has nothing we use
-  // an EMPTY catalog rather than English. Same words on screen either way; the
-  // difference is that the empty catalog makes every key report `untranslated`,
-  // so coverage is measured instead of assumed.
   const own = catalog ?? catalogOrEmpty(localeCode);
-  // Empty registry rows (generated fallback catalogs) are not "translated".
-  // Treating them as present would flip RTL around English text.
   const catalogExists = catalogHasWords(catalog !== undefined ? catalog : catalogFor(localeCode));
 
-  // Direction follows the language we are actually rendering. An RTL locale with
-  // no catalog is English text, and mirroring the layout around it is a defect a
-  // user sees on the first screen.
   const renderedLocale = catalogExists ? localeCode : DEFAULT_LOCALE;
   const direction = dir(renderedLocale);
 
@@ -221,12 +123,8 @@ export function createTranslator(
     onMissing({ kind, key, locale: localeCode, ...extra });
   }
 
-  // Said once, at construction, so the fact is available even for a locale that
-  // is never asked for a single key. The per-key `untranslated` reports still
-  // fire; this one answers "why are all of them firing".
   if (!catalogExists) report('no-catalog', '');
 
-  /** Resolve a key to a message, applying the fallback and missing-key policy. */
   function resolve(key: string): { message: Message; translated: boolean } | undefined {
     const mine = (own as Readonly<Record<string, Message | undefined>>)[key];
     if (mine !== undefined) return { message: mine, translated: true };
@@ -239,7 +137,6 @@ export function createTranslator(
     return undefined;
   }
 
-  /** Pick the plural form `Intl` says this language uses for this count. */
   function selectPluralForm(key: string, message: PluralMessage, count: ParamValue): string {
     const n = typeof count === 'bigint' ? Number(count) : typeof count === 'string' ? Number.parseInt(count, 10) : count;
     const category = pluralRules(tag).select(Number.isFinite(n) ? n : 0) as PluralCategory;
@@ -247,8 +144,6 @@ export function createTranslator(
     const form = message[category];
     if (form !== undefined) return form;
 
-    // The language uses a category its catalog does not carry yet. Try English's
-    // form for that category, then this language's `other` — never blank.
     report('missing-plural-form', key, { category });
     const baseMessage = (fallback as Readonly<Record<string, Message | undefined>>)[key];
     if (isPluralMessage(baseMessage)) {
@@ -264,11 +159,8 @@ export function createTranslator(
       if (value === undefined) {
         if (mode === 'dev') throw new MissingParamError(key, name);
         report('missing-param', key, { param: name });
-        // Leave the placeholder visible. It is ugly on purpose — an obviously
-        // broken string gets reported; a silent `undefined` gets shipped.
         return match;
       }
-      // Numbers are localised too: "1,234" in en, "1 234" in ru, "١٢٣٤" in ar.
       return typeof value === 'string' ? value : formatNumber(value, localeCode);
     });
   }
@@ -278,7 +170,6 @@ export function createTranslator(
     if (!resolved) {
       if (mode === 'dev') throw new MissingMessageError(key, localeCode);
       report('missing-key', key);
-      // Last resort: the key itself. It is readable, greppable, and it is not blank.
       return key;
     }
 
@@ -313,13 +204,11 @@ export function createTranslator(
   };
 }
 
-/** The plural categories a language actually uses — for translator tooling and catalog linting. */
 export function pluralCategoriesFor(localeCode: string): readonly PluralCategory[] {
   const rules = pluralRules(intlTagFor(localeCode));
   const resolved = rules.resolvedOptions() as { pluralCategories?: string[] };
   if (resolved.pluralCategories) return resolved.pluralCategories as PluralCategory[];
 
-  // Older runtimes do not expose `pluralCategories`; probe instead.
   const found = new Set<PluralCategory>();
   for (const n of [0, 1, 2, 3, 5, 11, 21, 100, 101, 1000000]) {
     found.add(rules.select(n) as PluralCategory);

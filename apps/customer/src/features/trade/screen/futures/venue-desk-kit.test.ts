@@ -1,8 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 
-// The venue perp and futures desks on the desk's kit (issue 14014): what the look gate's kit check found off the kit on
-// `venue /trade/futures`, `venue new-tester /trade/futures` and `venue /trade/perps`.
 const read = (file: string) => readFileSync(new URL(file, import.meta.url), 'utf8');
 const css = (file: string) => read(file).replace(/\/\*[\s\S]*?\*\//g, '');
 const rule = (sheet: string, selector: string) => {

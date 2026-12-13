@@ -1,11 +1,3 @@
-/**
- * The trading restriction read (J-support-public-20 #7) against Postgres, through its signed door.
- *
- * Promise: only svc-trade may read it; it answers restricted exactly when identity's operation decision would refuse
- * `trade.account_restricted` (a support agent's account freeze, the founder controls' restriction, a staff close with a
- * grace date), unrestricted once staff lift it, and an unknown or malformed person is 404, never unrestricted. Its email
- * proof is the one identity's own email-proof read answers.
- */
 import { randomUUID } from 'node:crypto';
 import { readFileSync, readdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -139,7 +131,6 @@ if (!(await postgresAvailable(TEST_URL))) {
         reason: 'temporary',
         password: 'correct horse battery staple',
       });
-      // Active user, no trading_restrictions row: restricted stays false (not a support hold), selfFrozen is true.
       expect(await db.sql`SELECT 1 FROM trading_restrictions WHERE user_id = ${userId}`).toHaveLength(0);
       const frozen = await read(userId);
       expect(frozen.statusCode).toBe(200);
@@ -156,7 +147,6 @@ if (!(await postgresAvailable(TEST_URL))) {
         selfFrozen: true,
         emailProof: 'missing',
       });
-      // Once lifted, reads clear again (both with and without rank).
       await new SelfFreezeLift(db.sql, 0).lift(userId);
       expect((await read(userId)).json()).toEqual({
         userId,

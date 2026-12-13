@@ -34,10 +34,6 @@ type Mode = 'idle' | 'edit' | 'verify' | 'remove';
 type Note = RegisterNote | VerifyNote | 'saveFailed' | 'actionFailed' | 'removed' | 'notRemoved';
 type Problem = AddressProblem | 'invalidCode';
 
-/**
- * One way of reaching the person outside the app: what state it is in and why, the pause switch, and the address steps
- * (add or change, enter the code, remove). Anything the platform cannot do yet is switched off with the reason beside it.
- */
 export function ChannelCard({
   channel,
   view,

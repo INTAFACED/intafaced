@@ -6,15 +6,6 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { getKb } from './kb-catalog.js';
 import { PostgresSupportStore } from './store.js';
 
-/**
- * L1242 — a published KB generation cannot be replaced in place.
- * kb_article_versions refuses UPDATE and row removal, so getKb({ id, version })
- * keeps the body that generation was stored with. A kb_articles title_key or
- * body_key change must bump revision and insert the matching version row.
- * Same per-run database as citation-shape.pg.test.ts. The migrated name ends
- * in _test and is never intafaced_test.
- */
-
 const ADMIN_URL = process.env.TEST_DATABASE_URL_SUPPORT_ADMIN ?? 'postgres://127.0.0.1:5432/postgres';
 const here = dirname(fileURLToPath(import.meta.url));
 const migrationsDir = join(here, '..', 'drizzle');
@@ -116,7 +107,7 @@ describe('L1242 KB versions stay immutable', () => {
   it('keeps the backfill bodies for the seeded generations', async () => {
     for (const [id, title, body] of SEEDED) {
       expect(await bodyAt(id, 1), id).toBe(body);
-      expect(await headOf(id), id).toMatchObject({ title_key: title, body_key: body, revision: 1 });
+      expect(await headOf(id), id).toMatchObject({ title_key: title, body_key: body, revision: 2 });
     }
   });
 

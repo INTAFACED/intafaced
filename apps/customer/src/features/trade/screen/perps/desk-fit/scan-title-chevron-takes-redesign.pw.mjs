@@ -1,7 +1,3 @@
-// The redesign's scanner picture (S03, issue 12921), in a production build on the demo world (perps-fit.playwright.config.mjs):
-// the scan title "Untitled Scan" ends in an up and down pair drawn in the title's own colour, two filled points 7 wide and
-// 4 tall with 4 between them (12 tall in all), 14 after the title's last letter and centred on it. The desk drew two thin
-// 10px chevrons in the muted grey, overlapping, 7 after the title. Checked on the Scanner layout at 1710x985 and 1440x900.
 import { expect, test } from '@playwright/test';
 import { openDesk, useDemoNode } from '../testing/desk-fit.test-util.mjs';
 
@@ -20,7 +16,6 @@ for (const { width, height } of [
       const words = el.querySelector(':scope > span:first-child').getBoundingClientRect();
       const marks = el.querySelector('.scan-sort svg');
       const box = marks.getBoundingClientRect();
-      // The ink: the filled shapes inside the icon's box, as the picture's pixels measure them.
       const shapes = [...marks.querySelectorAll('path')].map((p) => {
         const cs = getComputedStyle(p);
         return { fill: cs.fill, stroke: cs.stroke };
@@ -31,11 +26,8 @@ for (const { width, height } of [
         height: round(box.height),
         filled: shapes.every((s) => s.fill === getComputedStyle(el).color && (s.stroke === 'none' || s.stroke === '')),
         sameColourAsTitle: getComputedStyle(marks).color === getComputedStyle(el).color,
-        // S03 measures 14 from the last letter's ink to the pair; the words' box ends about a pixel after the "n"'s ink.
         afterWords: round(box.left - words.right),
         centred: Math.abs(box.top + box.height / 2 - (words.top + words.height / 2)) <= 1.5,
-        // The pair's two points and the 4 between them, read in the icon's own units (one unit is one CSS pixel here):
-        // ink in each point's body, none in the 4 between them nor beside a point's tip.
         points: (() => {
           const path = marks.querySelector('path');
           const box = path.getBBox();

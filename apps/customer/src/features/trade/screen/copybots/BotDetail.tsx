@@ -9,11 +9,12 @@ import { dec } from '../../../../data/decimal';
 import { displayAmount } from '../../../../shared/money';
 import type { RoomApi } from './api';
 import { roomCopy } from './copy';
-import type { Failure, WriteGuard } from './guard';
+import { failed, type Failure, type WriteGuard } from './guard';
 import { Badge, EmptyState, KeyValue, type BadgeTone } from './kit';
 import { InfoNote, RefusalNote } from './parts';
 import { roomRefusal } from './refusals';
-import { localeDateTime } from '@intafaced/i18n/display';
+import { stamp } from '../../../../shared/time';
+import { usePreferences } from '../../../../shared/preferences';
 
 export type Algo = ProcedureOutput<typeof TRADE_ALGO_GET>;
 export type Progress = z.infer<typeof algoProgressSchema>;
@@ -34,7 +35,6 @@ export const BOT_WORD: Record<string, string> = {
   completed: 'Finished',
 };
 
-/** Percent of the total that has actually filled (from child fills only), with two places; null when unknown. */
 export function percentFilled(filled: string, total: string): string | null {
   const f = dec(filled);
   const t = dec(total);
@@ -47,9 +47,8 @@ export function percentFilled(filled: string, total: string): string | null {
 
 function haltWords(reason: string | null): string | null {
   if (!reason) return null;
-  if (reason.startsWith('trade.')) return roomRefusal({ ok: false, reason: 'error', message: '', code: reason }).title;
-  if (reason === 'cancel_incomplete')
-    return roomRefusal({ ok: false, reason: 'error', message: '', code: 'trade.algo_cancel_incomplete' }).title;
+  if (reason.startsWith('trade.')) return roomRefusal(failed(reason)).title;
+  if (reason === 'cancel_incomplete') return roomRefusal(failed('trade.algo_cancel_incomplete')).title;
   return 'It halted so you can check it';
 }
 
@@ -95,6 +94,7 @@ export function BotDetail({
   guard: WriteGuard;
   onChanged: () => void;
 }) {
+  const { timeZone } = usePreferences();
   const { t } = roomCopy.useCopy();
   const [asking, setAsking] = useState<BotAction | null>(null);
   const send = (action: BotAction) => {
@@ -141,8 +141,8 @@ export function BotDetail({
             { label: t('Slices placed'), value: `${progress?.childrenEmitted ?? algo.childrenEmitted} of ${algo.slicesPlanned}` },
             { label: t('Slices missed'), value: String(progress?.missesRecorded ?? algo.missesRecorded) },
             { label: t('Next slice number'), value: String((progress?.nextSliceIndex ?? algo.nextSliceIndex) + 1) },
-            { label: t('Expected to finish'), value: localeDateTime(new Date(algo.projectedEndsAt)) },
-            { label: t('Started'), value: localeDateTime(new Date(algo.createdAt)) },
+            { label: t('Expected to finish'), value: stamp(algo.projectedEndsAt, timeZone) },
+            { label: t('Started'), value: stamp(algo.createdAt, timeZone) },
           ]}
         />
         <h3 className="cb-h3">{t('Risk limits')}</h3>

@@ -10,22 +10,22 @@
  */
 
 .pd [data-testid='perps-ticket'] {
-  --pdt-control-h: 2.2857rem;
-  --pdt-control-w: 10rem;
-  --pdt-row-gap: 0.8571rem;
-  --pdt-radius: 0.2857rem;
+  --pdt-control-h: 2rem;
+  --pdt-control-w: 8.75rem;
+  --pdt-row-gap: 0.75rem;
+  --pdt-radius: 0.25rem;
 }
 
 /* The floating ticket's card (S13): small corners, a thin inset, and the desk seen through it, blurred. */
 .pd [data-testid='perps-floating-ticket'] {
-  padding: 0.2857rem 1.1429rem 0.5714rem;
-  border-radius: 0.2857rem;
+  padding: 0.25rem 1rem 0.5rem;
+  border-radius: 0.25rem;
   background: var(--lit-glass-bg);
   backdrop-filter: var(--lit-glass-blur);
 }
 /* Its title: the market in bold, its price beside it in the quiet text. */
 .pd [data-testid='perps-floating-ticket'] > .lo-ticket-title {
-  gap: 0.5714rem;
+  gap: 0.5rem;
   font-size: var(--lit-type-heading-size);
 }
 .pd [data-testid='perps-floating-ticket'] > .lo-ticket-title > .lo-ticket-sym {
@@ -46,11 +46,11 @@
 @container room (min-width: 1024px) {
   .pd [data-testid='perps-floating-ticket'] [data-testid='perps-ticket'] [data-testid='venue-ticket'] {
     min-block-size: 0;
-    max-block-size: calc(var(--pdt-room) - 9rem);
+    max-block-size: calc(var(--pdt-room) - 7.875rem);
   }
   .pd [data-testid='perps-floating-ticket'] [data-testid='venue-ticket'] > .pdt-fields {
     flex: 0 1 auto;
-    min-block-size: 12rem;
+    min-block-size: 10.5rem;
   }
 }
 .pd [data-testid='perps-floating-ticket']:not(:has([data-testid='venue-ticket'] ~ *)) > .lo-ticket-more {
@@ -60,7 +60,7 @@
   flex: none;
   justify-content: flex-start;
   inline-size: 100%;
-  padding-block: 0.8571rem 0.2857rem;
+  padding-block: 0.75rem 0.25rem;
   border-block-start: 1px solid var(--lit-line);
   font-size: var(--lit-type-body-size);
   font-weight: 400;
@@ -94,7 +94,7 @@
     flex: none;
   }
   .pd [data-testid='venue-ticket'] > .pdt-fields {
-    flex: 1 0 12rem;
+    flex: 1 0 10.5rem;
     min-block-size: 0;
     max-block-size: max-content;
     overflow-y: auto;
@@ -105,8 +105,8 @@
 /* The panel's head already names it Order: the ticket's own heading stays for screen readers only. */
 .pd [data-testid='venue-ticket'] > .lt-panel-title {
   position: absolute;
-  inline-size: 0.0625rem;
-  block-size: 0.0625rem;
+  inline-size: 0.0546875rem;
+  block-size: 0.0546875rem;
   overflow: hidden;
   clip-path: inset(50%);
   white-space: nowrap;
@@ -118,7 +118,7 @@
   flex-wrap: wrap;
   justify-content: flex-end;
   align-items: center;
-  gap: 0.25rem;
+  gap: 0.21875rem;
 }
 .pd [data-testid='venue-order-types'] > .xd-not-offered {
   flex-basis: 100%;
@@ -165,7 +165,7 @@
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, var(--pdt-control-w));
   align-items: center;
-  column-gap: 0.75rem;
+  column-gap: 0.65625rem;
 }
 .pd [data-testid='perps-ticket'] .lt-field:not(:has(> input:is([type='checkbox'], [type='radio']))) > :is(label, span) {
   grid-column: 1;
@@ -175,7 +175,7 @@
 .pd [data-testid='perps-ticket'] .lt-field :is(input:not([type='checkbox'], [type='radio']), select) {
   grid-column: 2;
   min-block-size: var(--pdt-control-h);
-  padding-inline: 0.5714rem;
+  padding-inline: 0.5rem;
   border: 1px solid transparent;
   border-radius: var(--pdt-radius);
   background: var(--lit-solid-bg-raised);
@@ -187,9 +187,9 @@
   grid-column: 2;
   grid-row: 1;
   justify-self: end;
-  inline-size: 0.5714rem;
-  block-size: 0.3571rem;
-  margin-inline-end: 0.7857rem;
+  inline-size: 0.5rem;
+  block-size: 0.3125rem;
+  margin-inline-end: 0.6875rem;
   background: var(--lit-text-2);
   clip-path: polygon(0 0, 14% 0, 50% 72%, 86% 0, 100% 0, 50% 100%);
   pointer-events: none;
@@ -198,7 +198,7 @@
    padding, and a value longer than the box ends in an ellipsis before the mark. */
 .pd [data-testid='perps-ticket'] .lt-field > select {
   grid-row: 1;
-  padding-inline-end: calc(0.7857rem + 0.5714rem + 0.5714rem);
+  padding-inline-end: calc(0.6875rem + 0.5rem + 0.5rem);
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
@@ -230,7 +230,7 @@
 .pd [data-testid='perps-ticket'] .lt-field:has(> input:is([type='checkbox'], [type='radio'])) {
   flex-direction: row;
   align-items: center;
-  gap: 0.5rem;
+  gap: 0.4375rem;
   color: var(--lit-text-2);
 }
 
@@ -258,9 +258,9 @@
 /* The foot: the estimate set off by a rule, then Clear and Review at the end, under the fields' box. */
 .pd [data-testid='perps-ticket'] .xd-ticket-go {
   display: grid;
-  gap: 0.6rem;
-  margin-block-start: 0.25rem;
-  padding-block: 0.65rem 0.5rem;
+  gap: 0.5234375rem;
+  margin-block-start: 0.21875rem;
+  padding-block: 0.5703125rem 0.4375rem;
   border-block-start: 1px solid var(--lit-line);
   background: var(--lit-solid-bg);
 }
@@ -268,7 +268,7 @@
   font-size: var(--lit-type-caption-size);
 }
 .pd [data-testid='venue-ticket-summary'] .lt-kv > div {
-  min-block-size: 1.75rem;
+  min-block-size: 1.53125rem;
 }
 .pd [data-testid='venue-ticket-summary'] :is(dt, [data-part='label']) {
   color: var(--lit-text-3);
@@ -294,7 +294,7 @@
   grid-column: 2;
   flex-wrap: nowrap;
   align-items: center;
-  gap: 0.25rem;
+  gap: 0.21875rem;
 }
 .pd [data-testid='perps-ticket'] .lt-field > .lt-field-row > :is(input, :has(> input)) {
   flex: 1 1 0;
@@ -313,7 +313,7 @@
   gap: 0;
 }
 .pd [data-testid='perps-ticket'] .lt-field-steps > button {
-  inline-size: 1.7857rem;
+  inline-size: 1.5625rem;
   block-size: auto;
   border-inline-start: 1px solid var(--lit-line);
   border-radius: 0;
@@ -354,7 +354,7 @@
 /* The estimate (S13): the estimated cost on one line, bold, the margin available under it. */
 .pd .pdt-estimate {
   display: grid;
-  gap: 0.2rem;
+  gap: 0.171875rem;
 }
 .pd [data-testid='perps-ticket'] .pdt-estimate {
   font-size: var(--lit-type-body-size);
@@ -374,7 +374,7 @@
 .pd .pdt-keys {
   display: flex;
   justify-content: flex-end;
-  gap: 0.5714rem;
+  gap: 0.5rem;
 }
 
 /* A phone, or a narrow window: the controls take the row's width under their words. */
@@ -387,10 +387,39 @@
 /* Large text on a phone (issue 13367): with the root text grown (at 390px, past about 112%: the room under 25rem), a row's
    words, the box and both stepper keys no longer fit on one line, and the size and price boxes were left 15px wide. Each
    field then stacks: its words on one line, its control the row's whole width under them, the hint under that. */
-@container room (max-width: 25rem) {
+@container room (max-width: 21.875rem) {
   .pd [data-testid='perps-ticket'] .lt-field:not(:has(> input:is([type='checkbox'], [type='radio']))) {
     grid-template-columns: minmax(0, 1fr);
-    row-gap: 0.25rem;
+    row-gap: 0.21875rem;
+  }
+  .pd [data-testid='perps-ticket'] .lt-field:not(:has(> input:is([type='checkbox'], [type='radio']))) > :is(label, span),
+  .pd [data-testid='perps-ticket'] .lt-field:has(> small:not([role='alert'])) > :is(label, span) {
+    grid-column: 1;
+    grid-row: 1;
+    align-self: end;
+  }
+  .pd [data-testid='perps-ticket'] .lt-field :is(input:not([type='checkbox'], [type='radio']), select),
+  .pd [data-testid='perps-ticket'] .lt-field > .lt-field-row,
+  .pd [data-testid='perps-ticket'] .lt-field:has(> select)::after,
+  .pd [data-testid='perps-ticket'] .lt-field:has(> small:not([role='alert'])) > :is(.lt-field-row, input, select),
+  .pd [data-testid='perps-ticket'] .lt-field:has(> small:not([role='alert'])):has(> select)::after {
+    grid-column: 1;
+    grid-row: 2;
+  }
+  .pd [data-testid='perps-ticket'] .lt-field > small,
+  .pd [data-testid='perps-ticket'] .lt-field > small[role='alert'] {
+    grid-column: 1;
+    grid-row: 3;
+  }
+}
+
+/* A narrow docked column (issue 15286): an order panel three desk columns wide (180px at 1440x900) left each field's
+   words a column 0px wide, so "Size in" and "Time in force" drew one letter per line and the price's Bid and Ask ran
+   over its box. Under 16rem of its own width the ticket stacks each field as large text on a phone does above. */
+@container pdt-column (max-width: 14rem) {
+  .pd [data-testid='perps-ticket'] .lt-field:not(:has(> input:is([type='checkbox'], [type='radio']))) {
+    grid-template-columns: minmax(0, 1fr);
+    row-gap: 0.21875rem;
   }
   .pd [data-testid='perps-ticket'] .lt-field:not(:has(> input:is([type='checkbox'], [type='radio']))) > :is(label, span),
   .pd [data-testid='perps-ticket'] .lt-field:has(> small:not([role='alert'])) > :is(label, span) {
@@ -419,11 +448,11 @@
    desk's 14px root: 12px words on 16px lines for the note, 13px words on 22px lines in a key 44px tall. The switch's
    words are the dense ticket's own, in the kit (components.css). */
 .pd [data-testid='perps-ticket'] .pdt-estimate > .lt-note {
-  line-height: 1.1429rem;
+  line-height: 1rem;
 }
 .pd [data-testid='perps-ticket'] .lt-disclosure-head {
   font-size: var(--lit-type-body-size);
-  line-height: 1.5714rem;
+  line-height: 1.375rem;
 }
 .pd [data-testid='perps-ticket'] .lt-disclosure-head > button {
   min-block-size: var(--pd-touch);

@@ -1,10 +1,3 @@
-/**
- * Owner pre-trade limits (#4725) — pure boundary proofs, no database.
- *
- * Every limit is whole quote-asset units compared in scaled bigint. EXACTLY at
- * the limit is allowed; one unit (1e-18) over is refused. The env values used
- * here are test fixtures only, never product law.
- */
 import { parseAmount as amt } from '@intafaced/ledger-client';
 import { describe, expect, it } from 'vitest';
 import { CCXT_ERROR_MAPPING, toCcxtError } from '../ccxt-errors.js';
@@ -25,7 +18,7 @@ import {
 } from './pretrade-limits.js';
 import { loadsRefusing } from './testing/module-fence.js';
 
-const UNIT = 1n; // one scaled unit = 1e-18
+const UNIT = 1n;
 const limits = (over: Partial<AdmissionLimits> = {}): AdmissionLimits => ({
   maxOrder: 1000,
   maxPosition: 5000,
@@ -36,7 +29,6 @@ const limits = (over: Partial<AdmissionLimits> = {}): AdmissionLimits => ({
 describe('TRADE_MAX_ORDER boundary (notional = price x qty, whole quote units)', () => {
   const l = limits();
   it('limit - 1 unit allowed, exactly the limit allowed, limit + 1 unit refused', () => {
-    // price 1000 x qty 1 = 1000 exactly.
     expect(checkMaxOrder({ limits: l, quoteAsset: 'USDT', price: amt('1000'), qty: amt('1') - UNIT })).toBeNull();
     expect(checkMaxOrder({ limits: l, quoteAsset: 'USDT', price: amt('1000'), qty: amt('1') })).toBeNull();
     const over = checkMaxOrder({ limits: l, quoteAsset: 'USDT', price: amt('1000'), qty: amt('1') + UNIT });
@@ -46,11 +38,9 @@ describe('TRADE_MAX_ORDER boundary (notional = price x qty, whole quote units)',
   });
 
   it('a sub-unit overshoot is never rounded away (price x qty is compared exactly)', () => {
-    // 0.000000000000000001 x 1000000000000000001e-18... use a product that is 1000 + 1e-36.
     const price = amt('1000') + UNIT;
-    const qty = amt('1'); // price*qty = 1000 + 1e-18 -> over
+    const qty = amt('1');
     expect(checkMaxOrder({ limits: l, quoteAsset: 'USDT', price, qty })?.code).toBe(LIMIT_MAX_ORDER);
-    // 1e-18 x 1e-18 scale product below one unit but the order is still under the cap.
     expect(checkMaxOrder({ limits: l, quoteAsset: 'USDT', price: amt('999.999999999999999999'), qty: amt('1') })).toBeNull();
   });
 
@@ -83,25 +73,18 @@ describe('TRADE_MAX_POSITION boundary (resulting position, signed)', () => {
   });
 
   it('counts the RESULTING position: existing + new, and long to short crossing', () => {
-    // Already long 4, +1.000...1 more would be 5.000...1 -> refused.
     expect(check(amt('4'), amt('1'))).toBeNull();
     expect(check(amt('4'), amt('1') + UNIT)?.code).toBe(LIMIT_MAX_POSITION);
-    // Long 3, short 8 -> resulting short 5 (the crossing is counted on the net): allowed at exactly 5.
     expect(check(amt('3'), -amt('8'))).toBeNull();
     expect(check(amt('3'), -amt('8') - UNIT)?.code).toBe(LIMIT_MAX_POSITION);
   });
 
   it('a reducing order is never refused, even when the position is already past the limit', () => {
-    // Long 9 (over the 5-unit cap, e.g. the owner lowered it) reduced by 1 -> allowed.
     expect(check(amt('9'), -amt('1'))).toBeNull();
-    // Reducing to flat, and reducing a short, are allowed too.
     expect(check(amt('9'), -amt('9'))).toBeNull();
     expect(check(-amt('9'), amt('2'))).toBeNull();
-    // But growing a position that is already over the cap is refused.
     expect(check(amt('9'), UNIT)?.code).toBe(LIMIT_MAX_POSITION);
-    // Crossing from a huge long to a short that is itself over the cap is NOT reducing |position|... here |after| 6 < |before| 9: allowed.
     expect(check(amt('9'), -amt('15'))).toBeNull();
-    // ...and a crossing that ends larger than it started is growth.
     expect(check(amt('6'), -amt('13'))?.code).toBe(LIMIT_MAX_POSITION);
   });
 
@@ -130,7 +113,6 @@ describe('TRADE_MAX_LOSS boundary (current unrealised loss, whole quote units)',
 describe('resolveAdmissionLimits (fail closed in production posture)', () => {
   it('outside the production posture an unpublished limit is simply not compared', () => {
     const r = resolveAdmissionLimits({ TRADE_MAX_ORDER: '10' } as NodeJS.ProcessEnv);
-    // Another test file in this worker may already have installed the mill; both answers are honest.
     if ('limits' in r) expect(r.limits.maxOrder).toBe(10);
   });
 
@@ -156,8 +138,6 @@ describe('wire mapping and exempt doors', () => {
 });
 
 describe('reducing risk is never blocked: the risk-reducing jobs cannot reach the limits', () => {
-  // A close is never refused and never asks the limits (pretrade-limits-exempt.money.test.ts: the admission check runs
-  // on an open only; a reduce-only or seeded spot order is not sized against TRADE_MAX_ORDER).
   for (const file of [
     'close-planner.ts',
     'liquidation-tick.ts',

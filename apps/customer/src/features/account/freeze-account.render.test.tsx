@@ -3,9 +3,6 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-// TEST data only. The person's own freeze ends this session too: the card says "You froze this account" from the
-// freeze's own answer, and reads nothing more on the session the freeze just ended, since that read is refused and signs
-// the page out before the confirmation is ever painted.
 const USER = '9c0d5f1e-2b3a-4c4d-8e5f-6a7b8c9d0e1f';
 const SINCE = '2026-12-05T08:26:00.000Z';
 const { api, calls, state } = vi.hoisted(() => {
@@ -18,7 +15,6 @@ const { api, calls, state } = vi.hoisted(() => {
       canWrite: () => true,
       call(record: { path: string }) {
         calls.push(record.path);
-        // Once the freeze has ended this session, every read on it is refused as signed out.
         if (state.ended)
           return Promise.resolve({
             ok: false,

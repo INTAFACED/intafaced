@@ -1,7 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { notifyCopy } from './copy';
 import type { Notification } from './notify-api';
-import { carriesFigure, describe as describeNotification, linkFor, whenLabel, type NotifyMarket } from './notify-view';
+import { kindIcon } from './kind-icon';
+import { inboxKey } from './use-notifications';
+import { offersAllow } from './DrawnPrefs';
+import { describe as describeNotification, linkFor, type NotifyMarket } from './notify-view';
 
 const BTC_ID = '0f7bf12e-3e49-4ad6-920f-25dc5c39e860';
 const markets = new Map<string, NotifyMarket>([[BTC_ID, { id: BTC_ID, base: 'BTC', quote: 'USDT' }]]);
@@ -111,12 +114,6 @@ describe('linkFor', () => {
     expect(linkFor({ ...base, kind: 'trade.order.terminal', params: { marketId: BTC_ID } }, markets)).toBe('/money/activity?tab=orders');
     expect(linkFor({ ...base, params: { marketId: 'unknown' } }, markets)).toBe('/money/activity?tab=trades');
   });
-  it('opens verification and rank on live screens', () => {
-    expect(linkFor({ kind: 'identity.kyc.approved', href: '/settings/verification' })).toBe('/verification');
-    expect(linkFor({ kind: 'identity.rank.updated', href: '/profile/rank' })).toBe('/uc/account');
-  });
-  // Every target svc-notify emits today (services/svc-notify/src/events.ts, market-halt-notice.ts, alerts/service.ts,
-  // merchant-email/merchant-email.ts).
   it('opens a live room for every target svc-notify emits', () => {
     const emitted: Array<[string, string]> = [
       ['/trade/orders/o1', '/trade/orders/o1'],
@@ -132,17 +129,13 @@ describe('linkFor', () => {
       ['/uc/recharge?asset=BTC&network=btc', '/uc/recharge?asset=BTC&network=btc'],
       ['/bank/transfers', '/bank/transfers'],
       ['/support', '/support'],
-      // A week's Profit lock offer, in the venue account room (a Web3 room; J-wallet-26 #3).
       ['/wallet/venue', '/wallet/venue'],
-      // A merchant's portal notices (merchant-email.ts portalPath).
       ['/pay/payments/p1', '/pay/payments/p1'],
       ['/pay/payouts/s1', '/pay/payouts/s1'],
       ['/pay/disputes/d1', '/pay/disputes/d1'],
       ['/pay/team', '/pay/team'],
-      // The detail rows IA-SPEC gives other modules: the room's own detail, or its list when it has none.
       ['/bank/loans/l1', '/bank/loans/detail?loan=l1'],
       ['/agents/sessions/s1', '/agents'],
-      // A market by its id: its desk when the market is known, else Markets.
       [`/trade/${BTC_ID}`, '/trade/spot/BTC-USDT'],
       [`/markets/${BTC_ID}`, '/trade/spot/BTC-USDT'],
     ];
@@ -150,19 +143,15 @@ describe('linkFor', () => {
     expect(linkFor({ kind: 'x', href: '/markets/00000000-0000-4000-8000-000000000000' }, markets)).toBe('/trade');
     expect(linkFor({ kind: 'x', href: `/trade/${BTC_ID}` })).toBe('/trade');
     expect(linkFor({ kind: 'x', href: `/markets/${BTC_ID.toUpperCase()}` }, markets)).toBe('/trade/spot/BTC-USDT');
-    // The loan room's own detail address is a room, not a loan named "detail".
     expect(linkFor({ kind: 'x', href: '/bank/loans/detail' })).toBe('/bank/loans/detail');
     expect(linkFor({ kind: 'x', href: '/bank/loans/detail?loan=l1' })).toBe('/bank/loans/detail?loan=l1');
-    // A desk link names its pair the way every other desk link does.
     const lower = new Map([[BTC_ID, { id: BTC_ID, base: 'btc', quote: 'usdt' }]]);
     expect(linkFor({ kind: 'x', href: `/markets/${BTC_ID}` }, lower)).toBe('/trade/spot/BTC-USDT');
   });
-  // Rows stored before svc-notify moved its targets (PR 5435) are never rewritten: each still opens a live room.
   it('opens a live room for a stored old-style link', () => {
     expect(linkFor({ kind: 'p2p.escrow.locked', href: '/p2p/trades/t1' })).toBe('/p2p/orders/t1');
     expect(linkFor({ kind: 'x', href: '/settings/verification' })).toBe('/verification');
     expect(linkFor({ kind: 'x', href: '/profile/rank' })).toBe('/uc/account');
-    // `/token/*` answers any deeper address with "no customer route", so a stake opens Token itself.
     expect(linkFor({ kind: 'x', href: '/token/stakes/s1' })).toBe('/token');
     expect(linkFor({ kind: 'x', href: '/p2p/trades/a%20b' })).toBe('/p2p/orders/a%20b');
     expect(linkFor({ kind: 'x', href: '/trade/futures/positions/p1' })).toBe('/trade/futures');
@@ -172,40 +161,60 @@ describe('linkFor', () => {
     expect(linkFor({ kind: 'x', href: '//evil.example/path' })).toBeNull();
     expect(linkFor({ kind: 'x', href: '/p2p/trades/a\\b' })).toBeNull();
     expect(linkFor({ kind: 'x', href: '/nowhere/at/all' })).toBeNull();
-    // Only a market id is a market: any other one-segment address under Trade or Markets is not rewritten to Markets.
     expect(linkFor({ kind: 'x', href: '/markets/not-a-market' }, markets)).toBeNull();
     expect(linkFor({ kind: 'x', href: '/p2p/trades/..' })).toBeNull();
     expect(linkFor({ kind: 'x', href: '/p2p/orders/%2E%2E' })).toBeNull();
     expect(linkFor({ kind: 'x', href: '/uc/./safe' })).toBeNull();
-    // Only the path is checked for dot segments: a query value may hold one.
     expect(linkFor({ kind: 'x', href: '/money/activity?tab=transfers&q=a/..' })).toBe('/money/activity?tab=transfers&q=a/..');
   });
 });
 
-describe('whenLabel', () => {
-  const now = Date.parse('2026-10-14T12:00:00Z');
-  const at = (minutesAgo: number) => new Date(now - minutesAgo * 60_000).toISOString();
-  it('counts up from "Just now"', () => {
-    expect(whenLabel(at(0), now, 'device', copy)).toBe('Just now');
-    expect(whenLabel(at(5), now, 'device', copy)).toBe('5 min ago');
-    expect(whenLabel(at(125), now, 'device', copy)).toBe('2 h ago');
-    expect(whenLabel(at(60 * 30), now, 'device', copy)).toBe('Yesterday');
+describe('the row mark and the deposit words', () => {
+  // Catches: every inbox row drawn with the bell; the drawing gives each kind its own mark.
+  it('gives each kind its own mark, the bell only for a kind with none', () => {
+    expect(kindIcon('trade.venue.deposit')).toBe('deposit');
+    expect(kindIcon('identity.security.new_device')).toBe('shield');
+    expect(kindIcon('identity.security.password_changed')).toBe('lock');
+    expect(kindIcon('identity.kyc.approved')).toBe('shield');
+    expect(kindIcon('pay.transfer_received')).toBe('receive');
+    expect(kindIcon('wallet.received')).toBe('receive');
+    expect(kindIcon('trade.fill')).toBe('trade');
+    expect(kindIcon('alert.price.crossed')).toBe('pulse');
+    expect(kindIcon('something.new')).toBe('bell');
   });
-  it('then shows the date in the picked zone, and "—" for an unreadable time', () => {
-    expect(whenLabel('2026-10-10T23:30:00Z', now, 'UTC+8', copy)).toBe('11 Oct, 07:30 UTC+8');
-    expect(whenLabel('not a date', now, 'device', copy)).toBe('—');
+
+  // Catches: a deposit row showing the raw decimal or a made-up figure; the server sends the amount as a plain string.
+  it('says a deposit to the trading account with its amount, and nothing made up when the amount is unreadable', () => {
+    const deposit = { ...base, kind: 'trade.venue.deposit', params: { amount: '2000', asset: 'USDC', venueId: 'hyperliquid' } };
+    expect(describeNotification(deposit, markets, copy, 'device')).toMatchObject({
+      title: 'Deposit credited',
+      body: '2,000 USDC to your trading account',
+    });
+    expect(describeNotification({ ...deposit, params: { amount: 'lots', asset: 'USDC' } }, markets, copy, 'device').body).toBe('');
   });
 });
 
-describe('carriesFigure', () => {
-  it('is true for a row that names an amount or a quantity', () => {
-    expect(carriesFigure({ params: { asset: 'USDT', amount: '100' } })).toBe(true);
-    expect(carriesFigure({ params: { qty: '0.5' } })).toBe(true);
+describe('the inbox read', () => {
+  // Catches: the inbox falling back to grey rows each time the sign-in token is renewed: a renewed token makes a new API
+  // client for the same person, and a read keyed by that client starts again from nothing.
+  it('is keyed by the person and the page, never by the API client', () => {
+    const read = { userId: 'person-1', limit: 20, unreadOnly: false, enabled: true, cycle: 0 };
+    expect(inboxKey(read)).toBe(inboxKey({ ...read }));
+    expect(inboxKey(read)).not.toBe(inboxKey({ ...read, userId: 'person-2' }));
+    expect(inboxKey(read)).not.toBe(inboxKey({ ...read, unreadOnly: true }));
+    expect(inboxKey(read)).not.toBe(inboxKey({ ...read, cycle: 1 }));
   });
-  it('is false for a row with no figure, or a figure that is not a decimal', () => {
-    expect(carriesFigure({ params: {} })).toBe(false);
-    expect(carriesFigure({ params: { amount: '' } })).toBe(false);
-    expect(carriesFigure({ params: { amount: 100 } })).toBe(false);
-    expect(carriesFigure({ params: { amount: 'lots' } })).toBe(false);
+});
+
+describe('the device key', () => {
+  // Catches: "Allow notifications on this device" vanishing from Ways we reach you once the browser has said no or has no
+  // push, so the room no longer matches its drawing and the person never learns how to turn it on.
+  it('is offered until this device allows notifications', () => {
+    const press = () => undefined;
+    expect(offersAllow({ permission: 'default', step: 'idle', press })).toBe(true);
+    expect(offersAllow({ permission: 'denied', step: 'idle', press })).toBe(true);
+    expect(offersAllow({ permission: 'unsupported', step: 'idle', press })).toBe(true);
+    expect(offersAllow({ permission: 'granted', step: 'idle', press })).toBe(false);
+    expect(offersAllow({ permission: 'granted', step: 'codeSent', press })).toBe(true);
   });
 });

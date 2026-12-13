@@ -1,9 +1,3 @@
-//! Recovery claims through the Rust door against a real Postgres: the checks of the TypeScript's
-//! `recovery/recovery-claims.db.test.ts`, each test named after its words. The heir lists the accounts identity says
-//! they may claim, opens a claim and executes it; identity's verdict decides. svc-ledger is a memory book that posts a
-//! `bankTransfer` once per business key, as `MemoryLedger` does. The Rust bank has no ledger post door yet, so the
-//! door built from the environment answers a sweep "not ported"; these hand in a ledger that posts. TEST data only.
-//! Without `TEST_DATABASE_URL` each test skips; with `REQUIRE_POSTGRES=1` it fails.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -49,14 +43,10 @@ fn amt(s: &str) -> Amount {
     parse_amount(s).unwrap()
 }
 
-/// What the memory ledger does to the next recovery post.
 #[derive(Default)]
 struct Faults {
-    /// Post, then lose the answer (`ledger.writes_blocked_store_unavailable`), this many times.
     fail_next: usize,
-    /// Refuse every recovery post `ledger.invalid_entry`.
     refuse: bool,
-    /// Move 25 out of this pot to its owner just before the pot's own sweep posts, once.
     drain: Option<(String, String)>,
 }
 
@@ -67,7 +57,6 @@ struct BookState {
     faults: Faults,
 }
 
-/// `MemoryLedger`: balances per account, one transaction per idempotency key.
 #[derive(Clone, Default)]
 struct Book(Arc<Mutex<BookState>>);
 
@@ -113,7 +102,6 @@ impl BookState {
 }
 
 impl Book {
-    /// `recipes.deposit`: the house's side is not an owner's, so only the person's account is kept.
     fn fund(&self, owner: &str, asset: &str, amount: &str) {
         self.0.lock().unwrap().add(&user(owner, asset), amt(amount));
     }
@@ -182,7 +170,6 @@ impl Ledger for Book {
         let tx = format!("tx-{}", s.keys.len() + 1);
         s.keys.insert(key, tx.clone());
         if s.faults.fail_next > 0 {
-            // The ledger committed, then the answer was lost.
             s.faults.fail_next -= 1;
             return Err(PostError::Ledger {
                 code: "ledger.writes_blocked_store_unavailable".into(),
@@ -201,7 +188,6 @@ enum Answer {
     Down,
 }
 
-/// `memoryIdentityRecovery`: the estates per heir, and the verdict a test sets.
 #[derive(Clone)]
 struct Identity {
     estates: BTreeMap<String, Vec<Estate>>,
@@ -295,7 +281,6 @@ struct Mount {
     ledger: Book,
 }
 
-/// `mount()`: the heir may claim the owner's account under the notice.
 fn mount(db: &TestDb, estates: &[(&str, &str)]) -> Mount {
     let identity = Identity::new(estates);
     let ledger = Book::default();
@@ -400,7 +385,6 @@ fn data(answer: (u16, Json)) -> Json {
         .unwrap()
 }
 
-/// `refused(code, trpc)`: the refusal's own code and its tRPC code.
 fn refused(answer: &(u16, Json)) -> (String, String) {
     let d = answer
         .1
@@ -440,7 +424,6 @@ fn list(v: &Json, key: &str) -> Vec<Json> {
     }
 }
 
-/// Each row's fields, as one compact JSON list, for comparing rows by value.
 fn rows(items: &[Json], keys: &[&str]) -> Vec<String> {
     items
         .iter()
@@ -453,7 +436,6 @@ fn sorted(mut v: Vec<String>) -> Vec<String> {
     v
 }
 
-/// `namedPot`: the owner's main USDT space, a named space, and value moved into it from the main account.
 fn named_pot(db: &TestDb, book: &Book, owner: &str, name: &str, amount: &str) -> String {
     let mut c = db.client();
     c.execute(
@@ -740,7 +722,6 @@ fn sweeps_every_free_balance_into_the_heir_once_a_retry_posts_nothing_later_valu
     assert_eq!(m.ledger.bal(&user(OWNER, "USDT")), "0");
     assert_eq!(m.ledger.bal(&pot_account(&pot, "USDT")), "0");
     assert_eq!((total(&m.ledger, &usdt), total(&m.ledger, &btc)), before);
-    // The heir sees the swept value in their own main account.
     assert_eq!(
         count(
             &db,
@@ -801,7 +782,6 @@ fn free_value_moves_while_held_value_stays_and_a_later_round_moves_it_once_relea
     let m = mount(&db, &[(HEIR, NOTICE)]);
     m.ledger.fund(OWNER, "USDT", "100");
     let hold = account("user", OWNER, "USDT", "hold", Some("order:test-order-1"));
-    // `recipes.orderHold`: 10 of the owner's free USDT held for the order.
     m.ledger.shift(&user(OWNER, "USDT"), &hold, "10");
     let claim = text(&data(open_as(&m.door, HEIR, OWNER)), "claimId");
     let listed = estates(&m.door, HEIR);
@@ -826,7 +806,6 @@ fn free_value_moves_while_held_value_stays_and_a_later_round_moves_it_once_relea
         rows(&list(&list(&after, "estates")[0], "held"), &["amount"]),
         [r#"["10"]"#]
     );
-    // The order is cancelled: its hold returns to the owner's free balance, and the next round moves it.
     m.ledger.shift(&hold, &user(OWNER, "USDT"), "10");
     let later = data(execute_as(&m.door, HEIR, &claim));
     assert_eq!(
@@ -867,7 +846,6 @@ fn a_crash_after_the_plan_resumes_the_same_keys_and_never_posts_twice() {
     };
     assert_eq!((status.as_str(), round), ("open", 0));
 
-    // Value arriving before the resume waits for the next round: the resumed round keeps its planned amounts.
     m.ledger.fund(OWNER, "USDT", "1");
     let resumed = data(execute_as(&m.door, HEIR, &claim));
     assert_eq!(field(&resumed, "round"), Json::int(0));
@@ -894,7 +872,6 @@ fn value_gone_between_the_plan_and_the_post_settles_that_row_refused_and_the_nex
     m.ledger.fund(OWNER, "USDT", "100");
     let pot = named_pot(&db, &m.ledger, OWNER, "TEST Pot", "40");
     let claim = text(&data(open_as(&m.door, HEIR, OWNER)), "claimId");
-    // Something moves 25 out of the pot after the plan and before its post: the pot's planned 40 is no longer there.
     m.ledger
         .faults(|f| f.drain = Some((pot.clone(), OWNER.to_owned())));
     let done = data(execute_as(&m.door, HEIR, &claim));
@@ -907,7 +884,6 @@ fn value_gone_between_the_plan_and_the_post_settles_that_row_refused_and_the_nex
     assert_eq!(text(pot_row, "refusalCode"), "ledger.insufficient_funds");
     assert_eq!(text(&field(&done, "claim"), "status"), "executed");
     assert_eq!(field(&field(&done, "claim"), "round"), Json::int(1));
-    // The main account's planned 60 posted; the 25 moved into it and the pot's 15 are swept by the next round.
     let next = data(execute_as(&m.door, HEIR, &claim));
     assert!(
         list(&next, "sweeps")
@@ -926,7 +902,6 @@ fn a_round_another_call_already_posted_is_not_planned_again_new_value_goes_in_th
     m.ledger.fund(OWNER, "USDT", "100");
     let claim = text(&data(open_as(&m.door, HEIR, OWNER)), "claimId");
     data(execute_as(&m.door, HEIR, &claim));
-    // The call that posted round 0 has not moved the claim on yet.
     db.client()
         .execute(
             "UPDATE bank.recovery_claims SET round = 0 WHERE id = $1::text::uuid",
@@ -961,7 +936,6 @@ fn a_ledger_refusal_that_proves_nothing_posted_settles_the_row_and_a_claim_that_
     assert_eq!(text(&c, "status"), "open");
     assert_eq!(field(&c, "round"), Json::int(1));
     assert_eq!(field(&c, "executedAt"), Json::Null);
-    // Nothing is stuck: the next call plans a new round from the ledger.
     let again = data(execute_as(&m.door, HEIR, &claim));
     assert_eq!(field(&again, "round"), Json::int(1));
     assert_eq!(m.ledger.bal(&user(OWNER, "USDT")), "100");

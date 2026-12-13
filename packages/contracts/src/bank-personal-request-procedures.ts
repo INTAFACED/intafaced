@@ -2,17 +2,9 @@ import { z } from 'zod';
 import { assetIdSchema } from './asset-id.js';
 import { defineProcedure, type Refusals, type RefusalStatus } from './procedure.js';
 
-/**
- * svc-bank `personalRequest.*`: ask a person to pay you, one record per call. The signed-in user is the payee;
- * `payerUserId` is who is asked. Making, reminding, declining or reporting a request moves no money: paying is one send
- * under the request's own key (`request:<requestId>`). svc-bank mounts each from here (`personal-request.router.ts`) and
- * the customer app calls each by its record.
- */
-
 const amount = z.string().regex(/^\d+(\.\d{1,18})?$/);
 export const PERSONAL_REQUEST_STATUSES = ['open', 'paid', 'declined', 'cancelled', 'expired'] as const;
 const requestStatus = z.enum(PERSONAL_REQUEST_STATUSES);
-/** What a person asked may report a request as (svc-bank's `REPORT_REASONS`). */
 export const PERSONAL_REQUEST_REPORT_REASONS = ['scam', 'spam', 'harassment', 'other'] as const;
 
 export const personalRequestSchema = z.object({
@@ -32,7 +24,6 @@ export const personalRequestSchema = z.object({
 });
 export type PersonalRequest = z.output<typeof personalRequestSchema>;
 
-/** The asker's reminders in the owner's window and when the next may go (PP-send-request-13). */
 export const personalRequestReminderSchema = z.object({
   sentInWindow: z.number().int().min(0),
   cap: z.number().int().min(1),
@@ -41,7 +32,6 @@ export const personalRequestReminderSchema = z.object({
 });
 export type PersonalRequestReminder = z.output<typeof personalRequestReminderSchema>;
 
-/** The payer's own report on a request and whether they blocked the asker. */
 export const personalRequestSafetySchema = z.object({
   caseId: z.string().guid(),
   reason: z.enum(PERSONAL_REQUEST_REPORT_REASONS),
@@ -51,7 +41,6 @@ export const personalRequestSafetySchema = z.object({
 });
 export type PersonalRequestSafety = z.output<typeof personalRequestSafetySchema>;
 
-/** Each refusal by its code, with the status svc-bank's error table sends it with (`transfers/bank-errors.ts`, `shared-bank-errors.ts`). */
 const STATUS = {
   'bank.personal_request_not_found': 'NOT_FOUND',
   'bank.personal_request_closed': 'CONFLICT',
@@ -75,9 +64,7 @@ const STATUS = {
 type Code = keyof typeof STATUS;
 const refuse = (...codes: Code[]): Refusals => Object.freeze(Object.fromEntries(codes.map((c) => [c, STATUS[c]])));
 
-/** A request read by one of its two parties: anyone else is told it does not exist. */
 const ONE_REQUEST = ['bank.personal_request_not_found'] as const;
-/** Closing an open request: the right party, still open, no payment in flight. */
 const CLOSE = [
   ...ONE_REQUEST,
   'bank.personal_request_closed',
@@ -163,7 +150,6 @@ export const BANK_PERSONAL_REQUEST_LIST = defineProcedure({
   input: z.object({
     direction: z.enum(['incoming', 'outgoing']),
     status: requestStatus.optional(),
-    /** Optional so a missing limit reaches `bank.personal_request_list_limit_unset`, never a default. */
     limit: z.number().int().min(1).max(100).optional(),
   }),
   output: z.array(personalRequestSchema),
@@ -262,7 +248,6 @@ export const BANK_PERSONAL_REQUEST_REPORT = defineProcedure({
   kind: 'mutation',
   path: 'personalRequest.report',
   access: WRITE,
-  // An open request is declined first, so the decline's own refusals can leave too.
   refusals: refuse(...CLOSE, 'bank.personal_request_not_payer', 'bank.personal_request_report_reason'),
   input: z.object({ requestId: z.string().guid(), reason: z.enum(PERSONAL_REQUEST_REPORT_REASONS), block: z.boolean() }),
   output: z.object({ request: personalRequestSchema, safety: personalRequestSafetySchema }),

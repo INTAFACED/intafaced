@@ -2,19 +2,7 @@ import type { EventBus, Subscription } from '@intafaced/events';
 import type { HubLogger } from '../depth/hub.js';
 import type { DropCopyHub } from './hub.js';
 
-/**
- * Bus → drop-copy hub.
- *
- * Own JetStream durable on the same `fillSettled` facts the private fills
- * channel consumes. Failure of the private orders/fills attach must not
- * unsubscribe this consumer.
- */
-export async function subscribeDropCopyFills(input: {
-  bus: EventBus;
-  hub: DropCopyHub;
-  durable: string;
-  log?: HubLogger;
-}): Promise<Subscription> {
+async function subscribeDropCopyFills(input: { bus: EventBus; hub: DropCopyHub; durable: string; log?: HubLogger }): Promise<Subscription> {
   const { bus, hub, durable, log } = input;
 
   return bus

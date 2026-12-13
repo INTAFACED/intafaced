@@ -5,12 +5,6 @@ import { createEdgeContext, encodePrincipal, signPrincipalHeader } from '@intafa
 import { TRPCError } from '@intafaced/contracts/trpc';
 import { createPqAccountRouter, type PqAccountRouterDeps } from './router.js';
 
-/**
- * The relayer pays the gas of every call `pqAccount.turnOn` hands it, so a person, and the platform as a whole,
- * can make it send only as often as the owner's daily cap allows. Past the cap the call refuses
- * `protocol.pq_relay_spent` and the relayer is never asked. The chain is a stand-in that passes every simulation and
- * never reports an account, so each call that reaches the relayer is one more send it pays for.
- */
 const EDGE_SECRET = 'a-protocol-pq-relay-cap-test-edge-secret';
 const edge = createEdgeContext({
   secret: EDGE_SECRET,
@@ -45,7 +39,6 @@ const BACKUP = `0x${'b2'.repeat(32)}`;
 const SIGNATURE = `0x${'11'.repeat(64)}1b`;
 const turnOnInput = (deadline = '1800000000') => ({ mainKey: MAIN, backupKey: BACKUP, deadline, signature: SIGNATURE });
 
-/** A day's sends in memory, keyed like the Postgres store: each key once a day, the cap and one person's share held. */
 class DaySends {
   readonly rows = new Map<string, { userId: string; day: string }>();
   async take(input: { key: string; userId: string; day: string }, cap: number, perPerson: number) {
@@ -58,7 +51,6 @@ class DaySends {
   }
 }
 
-/** The relayer's send, mined in block 1 with no event. */
 const minedReceipt = (hash: string) => ({
   blockHash: `0x${'0b'.repeat(32)}`,
   blockNumber: '0x1',
@@ -76,7 +68,6 @@ const minedReceipt = (hash: string) => ({
   type: '0x2',
 });
 
-/** A chain that passes every simulation and never reports an account: each call the relayer takes stays pending. */
 const unseenChain = createPublicClient({
   pollingInterval: 10,
   transport: custom(
@@ -94,7 +85,6 @@ const unseenChain = createPublicClient({
 
 function setup(cap: number, relayUp: () => boolean = () => true) {
   const posted: unknown[] = [];
-  // The cap's own fields sit outside the typed literal, so this same test also loads on the code before the cap.
   const setting = { factory: FACTORY, relayUrl: 'http://relayer.invalid', relaySendsPerDay: cap };
   const capped = { relaySends: new DaySends() };
   const deps: PqAccountRouterDeps = {
@@ -126,7 +116,6 @@ function setup(cap: number, relayUp: () => boolean = () => true) {
   return { posted, turnOn: (userId: string, input = turnOnInput()) => router.createCaller(signedIn(userId)).turnOn(input) };
 }
 
-/** Each call that reached the relayer was sent and the stand-in chain reports no account yet: `pending`. */
 const SENT = { code: 'CONFLICT', message: expect.stringMatching(/^protocol\.pq_account_pending:/) };
 const SPENT = { code: 'TOO_MANY_REQUESTS', message: expect.stringMatching(/^protocol\.pq_relay_spent:/) };
 

@@ -4,9 +4,6 @@ import { connectDemoWallet, LOADING, prepareDemoPage } from '../../../../../../t
 
 useDemoNode();
 
-// A table the person arranges, kept: in the Markets list at a 1440x900 computer, its settings key hides Funding and moves
-// Volume earlier, a header press sorts by Mark and a Shift press then by 24h %, and a filter keeps the markets marked at
-// 1,000 or more. After a reload the list opens arranged just so: all four kept, in the layout.
 test('desk at 1440x900: the Markets list keeps a hidden column, a moved one, two sort keys and a filter across a reload', async ({
   page,
 }) => {
@@ -29,7 +26,8 @@ test('desk at 1440x900: the Markets list keeps a hidden column, a moved one, two
     table.locator('tbody tr').evaluateAll((rows) => rows.map((r) => r.textContent.match(/(BTC|ETH|X[A-Z]{3})-PERP/)?.[0]).filter(Boolean));
   const head = (key) => table.locator(`thead th[data-col-key="${key}"]`);
 
-  await markets.getByRole('button', { name: 'Customise view' }).click();
+  const watchlist = page.locator('section.pd-panel[data-type="watchlist"]').first();
+  await watchlist.locator(':scope > .pd-panel-head').getByRole('button', { name: 'Customise view' }).click();
   const menu = page.getByRole('dialog', { name: 'Arrange Markets' });
   await menu.getByRole('checkbox', { name: 'Funding' }).click();
   await menu.getByRole('button', { name: 'Move Volume earlier' }).click();

@@ -10,35 +10,7 @@ import { registerAdminRoutes, registerKillSwitchGuard } from './control-plane.js
 import { KillSwitchState } from './kill-switch.js';
 import { describeQuantHonestyDoorStatus } from './quant-honesty-status.js';
 
-// These suites read the live process env for the sanctions-screening posture. An
-// unset APP_ENV is production-like and refuses by design, so they declare the test env.
 vi.stubEnv('APP_ENV', 'test');
-
-/**
- * PULLING THE SWITCH, END TO END (§14.6).
- *
- * The DoD gate lists "kill-switch verified reachable from apps/admin" as a
- * manual sign-off item, and a kill-switch nobody has ever pulled is not a
- * kill-switch. So this file does not assert that an endpoint returns 200. It
- * mints a real operator token, sends a real HTTP request to the real
- * `/admin/kill-switches` route, and then sends real traffic at the modules to
- * prove the BEHAVIOUR changed.
- *
- * ── Why this is end-to-end and not a mock of one ────────────────────────────
- *
- * `registerKillSwitchGuard` and `registerAdminRoutes` are the same two functions
- * `index.ts` calls, in the same order, on the same kind of Fastify instance.
- * Nothing here is a parallel copy of the rule — a switch verified only through a
- * test-only path is not verified. What is stubbed is only what is on the far
- * side of the perimeter: the upstream services, which stand in for svc-trade,
- * svc-protocol and svc-token, and answer 200 so that a refusal can only have
- * come from the switch.
- *
- * The one thing this cannot cover is the proxy handler in `index.ts`, which
- * reads `env` and listens at module scope. It does not need to: the guard is an
- * `onRequest` hook, so it runs strictly before any handler, and a request that
- * the hook refuses never reaches one.
- */
 
 const tokens: TokenConfig = {
   secret: 'test-only-signing-secret-at-least-32-characters-long',
@@ -57,17 +29,13 @@ async function bearer(scopes: string[], mfa = true, userId = OPERATOR): Promise<
   return `Bearer ${token}`;
 }
 
-/** An operator who may halt a module. */
 const asOperator = () => bearer(['admin:write']);
-/** An operator who may halt the money plane. */
 const asTreasury = () => bearer(['admin:treasury']);
-/** An ordinary user session, exactly as svc-identity issues one. */
 const asUser = () => bearer(['identity:read', 'identity:write', 'trade:read', 'trade:write', 'ledger:read'], true, TRADER);
 
 interface Harness {
   app: FastifyInstance;
   state: KillSwitchState;
-  /** Every upstream call the stub services saw. Empty means nothing got through. */
   reached: string[];
 }
 
@@ -78,12 +46,9 @@ async function edge(ledger: LedgerOperatorCall | null = null, statePath?: string
   const state = new KillSwitchState({ statePath });
   const reached: string[] = [];
 
-  // THE SAME TWO CALLS `index.ts` MAKES, in the same order.
   registerKillSwitchGuard(app, state);
   registerAdminRoutes(app, createAdminApi(state, { tokens, ledger, approvals: stubApprovalConsumer(CONFIRM) }));
 
-  // The far side of the perimeter. Answers 200 to everything, so a non-200 can
-  // only have come from the switch — which is the whole point of the assertion.
   app.all('/api/*', async (req) => {
     reached.push(`${req.method} ${req.url}`);
     return { ok: true };
@@ -99,7 +64,6 @@ afterEach(async () => {
   harness = null;
 });
 
-/** Flip a switch the way an operator does: over HTTP, with a token, a reason, and a confirmer. */
 async function flip(
   h: Harness,
   module: string,
@@ -115,10 +79,6 @@ async function flip(
     payload: { module, disabled, reason, confirmOperatorId, approvalId: 'appr-1', operationId: 'op-1' },
   });
 }
-
-// ─────────────────────────────────────────────────────────────────────────────
-// A-P5-OPS — operator status surface (summary without treasury)
-// ─────────────────────────────────────────────────────────────────────────────
 
 describe('/admin/status — control-plane summary', () => {
   it('refuses an ordinary user session', async () => {
@@ -158,12 +118,6 @@ describe('/admin/status — control-plane summary', () => {
     expect(body.lastChange?.module).toBe('trade');
   });
 
-  /**
-   * THE residual that made a green console a lie: `ws` is not behind this edge.
-   * Status must name the gap so an operator never reads "disabledModules"
-   * and invents a halted market-data socket. Multi-replica share must stay
-   * explicitly false — inventing a shared store is fenced (§13).
-   */
   it('names modules outside the door and process-local kill durability', async () => {
     const h = await edge();
     const res = await h.app.inject({
@@ -183,7 +137,6 @@ describe('/admin/status — control-plane summary', () => {
     expect(body.outsideTheDoor.ws).toMatch(/socket\.ws-behind-the-edge|not through this edge/i);
     expect(body.outsideTheDoor.ledger).toMatch(/posting_freeze|admin\/ledger\/freeze/i);
     expect(body.outsideTheDoor.matching).toBeTruthy();
-    // A halted list that contains `ws` would be the old green-while-live failure.
     expect(body.disabledModules).not.toContain('ws');
     expect(body.enforceableModules).toContain('trade');
     expect(body.enforceableModules).not.toContain('ws');
@@ -209,10 +162,6 @@ describe('/admin/status — control-plane summary', () => {
     expect(body.flagEdgeGateway.note).toMatch(/NOT_ENFORCED|does not stop the proxy/i);
   });
 
-  /**
-   * Wave 10 ops residual: #1551 config honesty must reach the door.
-   * unset network ≠ clear; invent freezes refused; analytics never live without lag.
-   */
   it('surfaces network/freeze/compliance/analytics honesty on status', async () => {
     const h = await edge();
     const res = await h.app.inject({
@@ -799,9 +748,6 @@ describe('/admin/status — control-plane summary', () => {
 
   it('refuses partner_cleared on the queue HTTP path without a screening partner', async () => {
     const h = await edge();
-    // Seed via admin API method through status surface — open is not HTTP yet
-    // for thrift; disposition is. Open case via the same process's createAdminApi
-    // is only unit-tested; here we prove HTTP refuse shape when item missing first.
     const missing = await h.app.inject({
       method: 'POST',
       url: '/admin/compliance/queue/disposition',
@@ -812,10 +758,6 @@ describe('/admin/status — control-plane summary', () => {
     expect(missing.json()).toMatchObject({ ok: false, code: 'refuse.unknown_item' });
   });
 });
-
-// ─────────────────────────────────────────────────────────────────────────────
-// trade.spot — §14's own worked example, and the asymmetry that is the point
-// ─────────────────────────────────────────────────────────────────────────────
 
 describe('trade.spot off: new risk refused, and the door out stays open', () => {
   const WHY = 'incident 2026-07-30, book quoting stale prices';
@@ -834,22 +776,13 @@ describe('trade.spot off: new risk refused, and the door out stays open', () => 
     expect(trpc.statusCode).toBe(503);
     expect(trpc.json()).toMatchObject({ code: 'edge.module_killed', module: 'trade' });
 
-    // The path a ccxt client actually uses. This is the one an earlier revision
-    // left un-killable, because `/api/v1` does not spell "trade".
     const rest = await h.app.inject({ method: 'POST', url: '/api/v1/orders' });
     expect(rest.statusCode).toBe(503);
     expect(rest.json()).toMatchObject({ code: 'edge.module_killed', module: 'trade' });
 
-    // Nothing reached svc-trade. A refusal that still forwards is not a halt.
     expect(h.reached).toEqual([]);
   });
 
-  /**
-   * THE HALF THAT MAKES IT A SAFETY CONTROL RATHER THAN A TRAP.
-   *
-   * An operator halting a market is stopping new risk, not confiscating
-   * positions. A user must always be able to get out.
-   */
   it('STILL LETS A USER CANCEL — over tRPC and over the CCXT REST path', async () => {
     const h = await edge();
     await flip(h, 'trade', true, WHY);
@@ -859,8 +792,6 @@ describe('trade.spot off: new risk refused, and the door out stays open', () => 
     expect((await h.app.inject({ method: 'DELETE', url: '/api/v1/orders' })).statusCode).toBe(200);
     expect((await h.app.inject({ method: 'DELETE', url: '/api/v1/orders?symbol=BTC/USDT' })).statusCode).toBe(200);
 
-    // And they genuinely reached the service, rather than being answered by the
-    // edge with a cheerful 200 that cancelled nothing.
     expect(h.reached).toHaveLength(4);
   });
 
@@ -890,10 +821,6 @@ describe('trade.spot off: new risk refused, and the door out stays open', () => 
   });
 });
 
-// ─────────────────────────────────────────────────────────────────────────────
-// The relay, and emissions
-// ─────────────────────────────────────────────────────────────────────────────
-
 describe('the relay switch: the protocol path refuses', () => {
   it('refuses a relayed submission once protocol is halted', async () => {
     const h = await edge();
@@ -904,7 +831,7 @@ describe('the relay switch: the protocol path refuses', () => {
     const res = await h.app.inject({ method: 'POST', url: '/api/protocol/trpc/relay.submit' });
     expect(res.statusCode).toBe(503);
     expect(res.json()).toMatchObject({ code: 'edge.module_killed', module: 'protocol' });
-    expect(h.reached).toHaveLength(1); // only the pre-halt call
+    expect(h.reached).toHaveLength(1);
   });
 
   it('still lets a user read their own protocol state during the halt', async () => {
@@ -915,11 +842,6 @@ describe('the relay switch: the protocol path refuses', () => {
 });
 
 describe('emissions off: the mint fails closed', () => {
-  /**
-   * `svc-token/src/env.ts` states the reason this switch must fail closed
-   * rather than degrade: "inflation cannot be un-minted". A mint that is refused
-   * can be retried; a mint that happened cannot be taken back.
-   */
   it('refuses a mint once token is halted', async () => {
     const h = await edge();
     await flip(h, 'token', true, 'emission curve under review, stop minting');
@@ -936,7 +858,6 @@ describe('emissions off: the mint fails closed', () => {
 
     const res = await h.app.inject({ method: 'POST', url: '/api/token/trpc/emissions.mintEpoch' });
     expect(res.statusCode).toBeGreaterThanOrEqual(500);
-    // The internal mint is not a public door — 404 here, never a 200 that reached token.
     const s2s = await h.app.inject({ method: 'POST', url: '/api/token/internal/emissions/mint-next' });
     expect(s2s.statusCode).toBe(404);
     expect(s2s.json()).toMatchObject({ code: 'edge.s2s_not_proxied' });
@@ -963,24 +884,12 @@ describe('service /internal/ is not a public door', () => {
   });
 });
 
-// ─────────────────────────────────────────────────────────────────────────────
-// Fail closed
-// ─────────────────────────────────────────────────────────────────────────────
-
 describe('an errored switch check behaves as ENGAGED', () => {
-  /**
-   * The one bug that makes a safety control worse than not having it. If the
-   * check throws and the request is let through, the operator believes the
-   * market is halted, the console says it is halted, and orders are being
-   * accepted.
-   */
   it('refuses every write when the switch itself throws', async () => {
     const app = Fastify({ logger: false });
     const reached: string[] = [];
 
     const broken = new KillSwitchState();
-    // Stands in for a durable flag store that has lost its connection — the
-    // realistic way this fails once the §13 socket is filled.
     broken.decide = () => {
       throw new Error('flag store unreachable');
     };
@@ -1005,15 +914,9 @@ describe('an errored switch check behaves as ENGAGED', () => {
 
     const halted = await h.app.inject({ method: 'POST', url: '/api/v1/orders' });
     expect(halted.json().code).toBe('edge.module_killed');
-    // The two call for completely different responses at 3am, so they must never
-    // share a code.
     expect(halted.json().code).not.toBe('edge.kill_switch_undecidable');
   });
 });
-
-// ─────────────────────────────────────────────────────────────────────────────
-// Authorisation — an operator control any authenticated user can reach is not a control
-// ─────────────────────────────────────────────────────────────────────────────
 
 describe('who can actually reach the switch', () => {
   const WHY = 'incident 2026-07-30, book quoting stale prices';
@@ -1029,7 +932,6 @@ describe('who can actually reach the switch', () => {
     expect(h.state.isKilled('trade')).toBe(false);
   });
 
-  /** The property that matters most: a valid user session must not halt the exchange. */
   it('refuses an ordinary user session, however valid', async () => {
     const h = await edge();
     const res = await flip(h, 'trade', true, WHY, await asUser());
@@ -1100,10 +1002,6 @@ describe('who can actually reach the switch', () => {
     expect((await flip(h, 'not-a-module', true, WHY)).statusCode).toBe(400);
   });
 
-  /**
-   * If halting `edge` could take the control plane down with it, the switch that
-   * stopped the platform could not be used to restart it.
-   */
   it('keeps the control plane reachable while modules are killed', async () => {
     const h = await edge();
     await flip(h, 'trade', true, WHY);
@@ -1113,36 +1011,20 @@ describe('who can actually reach the switch', () => {
     expect(read.statusCode).toBe(200);
     expect(read.json().disabledModules).toEqual(['identity', 'trade']);
 
-    // And the halt can still be lifted.
     expect((await flip(h, 'trade', false, 'feed recovered, resuming the market')).statusCode).toBe(200);
   });
 });
 
-// ─────────────────────────────────────────────────────────────────────────────
-// A switch that cannot be enforced must not be armable
-// ─────────────────────────────────────────────────────────────────────────────
-
 describe('the console cannot arm a kill the edge cannot enforce', () => {
   const WHY = 'incident drill, attempting to halt a module outside the edge';
 
-  /**
-   * THE BUG THIS FIXES, IN ONE TEST.
-   *
-   * `toggleSchema` accepted every one of the 23 `MODULE_IDS`, while the edge can
-   * only refuse the 13 with a prefix in the route table. `ws` is the one that
-   * mattered: svc-ws is deployed, publishes 4014, and the browser connects to it
-   * directly. Halting it returned 200, wrote a real audit entry, showed up in
-   * `disabledModules` — and refused nothing.
-   */
   it('refuses to halt `ws`, because svc-ws does not sit behind this edge', async () => {
     const h = await edge();
     const res = await flip(h, 'ws', true, WHY);
 
     expect(res.statusCode).toBe(400);
     expect(res.json().code).toBe('edge.invalid_kill_switch');
-    // The operator is told WHICH control is missing, not merely refused.
     expect(res.json().error).toContain('not through this edge');
-    // And nothing was recorded as halted.
     expect(h.state.isKilled('ws')).toBe(false);
   });
 
@@ -1155,7 +1037,6 @@ describe('the console cannot arm a kill the edge cannot enforce', () => {
     expect(read.json().disabledModules).toEqual([]);
   });
 
-  /** The money plane has a stronger, durable control — this one must not shadow it. */
   it('points the operator at the ledger freeze instead of a module flag', async () => {
     const h = await edge();
     const res = await flip(h, 'ledger', true, WHY);
@@ -1166,25 +1047,19 @@ describe('the console cannot arm a kill the edge cannot enforce', () => {
 
   it('still arms every module the edge CAN enforce', async () => {
     const h = await edge();
-    // One from each shape: tRPC-only, the dual-contract trade module, protocol.
     for (const module of ['identity', 'trade', 'protocol', 'pay', 'academy']) {
       const res = await flip(h, module, true, `drill halt of ${module} during the reachability audit`);
       expect(res.statusCode, module).toBe(200);
     }
   });
 
-  /** The refusal must read as a sentence, not as a nested JSON dump. */
   it('gives a reason an operator can read at 3am', async () => {
     const h = await edge();
     const error = (await flip(h, 'ws', true, WHY)).json().error as string;
-    expect(error).not.toContain('"code"'); // not a serialised zod issue array
+    expect(error).not.toContain('"code"');
     expect(error).toContain('"ws" cannot be halted at this edge');
   });
 });
-
-// ─────────────────────────────────────────────────────────────────────────────
-// The audit trail
-// ─────────────────────────────────────────────────────────────────────────────
 
 describe('the audit trail, read back over HTTP', () => {
   it('names who pulled it, when, what, and what it was before', async () => {
@@ -1196,13 +1071,13 @@ describe('the audit trail, read back over HTTP', () => {
 
     expect(entry).toMatchObject({
       module: 'trade',
-      actor: OPERATOR, // WHO — from the token, never from the request body
-      reason: 'incident 2026-07-30, book quoting stale prices', // WHAT, and why
-      previous: false, // THE PRIOR STATE
+      actor: OPERATOR,
+      reason: 'incident 2026-07-30, book quoting stale prices',
+      previous: false,
       next: true,
       changed: true,
     });
-    expect(Date.parse(entry.at)).not.toBeNaN(); // WHEN
+    expect(Date.parse(entry.at)).not.toBeNaN();
   });
 
   it('records the resume as well as the halt, so an incident has an end', async () => {
@@ -1216,7 +1091,7 @@ describe('the audit trail, read back over HTTP', () => {
 
   it('does not record a halt that never happened', async () => {
     const h = await edge();
-    await flip(h, 'trade', true, 'oops'); // refused: reason too short
+    await flip(h, 'trade', true, 'oops');
 
     const read = await h.app.inject({ method: 'GET', url: '/admin/kill-switches', headers: { authorization: await asOperator() } });
     expect(read.json().audit).toEqual([]);
@@ -1231,14 +1106,9 @@ describe('the audit trail, read back over HTTP', () => {
   });
 });
 
-// ─────────────────────────────────────────────────────────────────────────────
-// The money plane
-// ─────────────────────────────────────────────────────────────────────────────
-
 describe('the ledger freeze — the switch that halts all value movement', () => {
   const WHY = 'reconciliation mismatch on BTC, halting posting';
 
-  /** A stub svc-ledger operator surface, recording what the edge sent it. */
   function stubLedger() {
     const calls: { path: string; bearer: string; body: unknown }[] = [];
     const call: LedgerOperatorCall = async (path, _method, bearerHeader, body) => {
@@ -1275,8 +1145,6 @@ describe('the ledger freeze — the switch that halts all value movement', () =>
     });
     expect(res.statusCode).toBe(200);
 
-    // svc-ledger writes `posting_freeze.actor` from ITS OWN verification of this
-    // token, so the edge cannot cause a freeze attributed to anybody else.
     expect(calls).toEqual([
       {
         path: '/operator/freeze',
@@ -1331,10 +1199,6 @@ describe('the ledger freeze — the switch that halts all value movement', () =>
     expect(calls).toEqual([]);
   });
 
-  /**
-   * An operator told the platform is halted when it is not is worse off than one
-   * told nothing at all.
-   */
   it('never turns an unreachable ledger into a success', async () => {
     const h = await edge(null);
     const res = await h.app.inject({
@@ -1361,21 +1225,11 @@ describe('the ledger freeze — the switch that halts all value movement', () =>
   });
 });
 
-// ─────────────────────────────────────────────────────────────────────────────
-// D26-P2-10 — every money module killable from the SAME surface, proven over HTTP
-// ─────────────────────────────────────────────────────────────────────────────
-
 describe('money modules — same kill surface (D26-P2-10)', () => {
-  /**
-   * Catalogue lives in `@intafaced/config` (`MONEY_PUBLIC_DOORS`). Arming is
-   * always `POST /admin/kill-switches` — the same route trade/token already use.
-   * Do not invent a second operator UX.
-   */
   const MONEY_MODULES = ['trade', 'pay', 'bank', 'p2p', 'token', 'market', 'agents'] as const;
 
   const SAMPLE_DOOR: Record<(typeof MONEY_MODULES)[number], string> = {
     trade: '/api/trade/trpc/convert.execute',
-    // Public REST commit path (not only tRPC) — same /api/pay prefix kill.
     pay: '/api/pay/v1/payments',
     bank: '/api/bank/trpc/loans.open',
     p2p: '/api/p2p/trpc/disputes.open',
@@ -1414,7 +1268,6 @@ describe('money modules — same kill surface (D26-P2-10)', () => {
   });
 });
 
-// Exercise the actual operator route and request guard, not a parallel persistence path.
 it('a failed durable resume returns an error and keeps new commitments halted', async () => {
   const directory = mkdtempSync(join(tmpdir(), 'edge-durable-http-'));
   const statePath = join(directory, 'state.json');

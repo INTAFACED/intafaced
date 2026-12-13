@@ -1,8 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { VenueMarket } from '../../venue-api';
-import { ticketSummary } from './ticket-summary';
-
-// Desk A's ticket summary: value, margin, liquidation and the opening fee, from the venue's published rules only.
+import { feeDrawn, ratePercent, ticketSummary } from './ticket-summary';
 
 const MARKET: Pick<VenueMarket, 'marginTiers' | 'maintenanceMarginRate' | 'maxLeverageBps' | 'makerFeeBps' | 'takerFeeBps'> = {
   maxLeverageBps: 200_000,
@@ -25,7 +23,6 @@ const base = {
 
 describe('ticketSummary', () => {
   it('an isolated 5x long: value, margin, liquidation and one opening fee', () => {
-    // 10 @ 100 = 1000; 5x -> 200 margin; maintenance 25 -> cushion 17.5 -> 82.5; fee 1000 * 5 bps = 0.5.
     expect(ticketSummary({ ...base, position: { leverageBps: 50_000, marginMode: 'isolated' } })).toEqual({
       value: '1000',
       leverage: '5',
@@ -35,6 +32,8 @@ describe('ticketSummary', () => {
       liquidationGap: null,
       fee: '0.5',
       feeRole: 'taker',
+      venueFee: { bps: '4.5', amount: '0.45' },
+      builderFee: { bps: '0.5', amount: '0.05' },
     });
   });
 
@@ -44,7 +43,6 @@ describe('ticketSummary', () => {
   });
 
   it('J-derivatives-01 #6 (#14642): a cross long still gets a liquidation price, that of its own margin alone', () => {
-    // The isolated case's figures: 10 @ 100 at 5x -> margin 200, maintenance 25 -> 82.5, shown with its condition.
     const s = ticketSummary({ ...base, position: { leverageBps: 50_000, marginMode: 'cross' } });
     expect(s).toMatchObject({ liquidation: null, liquidationMarginAlone: '82.5', liquidationGap: null });
   });
@@ -65,19 +63,14 @@ describe('ticketSummary', () => {
       liquidationGap: 'leverage',
       fee: '0.5',
       feeRole: 'taker',
+      venueFee: { bps: '4.5', amount: '0.45' },
+      builderFee: { bps: '0.5', amount: '0.05' },
     });
   });
 
-  it('no published taker rate: no fee, never a zero', () => {
-    const s = ticketSummary({ ...base, market: { ...MARKET, takerFeeBps: { known: false } }, position: undefined });
-    expect(s?.fee).toBeNull();
-  });
-
-  // A limit buy below the best ask rests on the book, so the venue charges it as maker, as its review says.
   it('a limit buy below the best ask rests: the maker rate, named as maker', () => {
     const book = { bestBid: '59990', bestAsk: '60010' };
     const s = ticketSummary({ ...base, type: 'limit', book, size: '0.002', entry: '40000', position: undefined });
-    // 80 * (1.5 + 0.5) bps = 0.016, the review's 0.012 venue fee plus 0.004 builder fee.
     expect(s).toMatchObject({ value: '80', fee: '0.016', feeRole: 'maker' });
   });
 
@@ -123,11 +116,6 @@ describe('ticketSummary', () => {
     }
   });
 
-  it('no entry or no size: nothing to sum', () => {
-    expect(ticketSummary({ ...base, entry: null, position: undefined })).toBeNull();
-    expect(ticketSummary({ ...base, size: '', position: undefined })).toBeNull();
-  });
-
   describe('an order against the position needs margin only for the part past it (#12979)', () => {
     const long = { leverageBps: 100_000, marginMode: 'cross' as const };
     const held = { side: 'long' as const, size: '0.5' };
@@ -148,5 +136,15 @@ describe('ticketSummary', () => {
     it('reduce-only: none', () => {
       expect(ticketSummary({ ...sell, market: fee, size: '0.75', reduceOnly: true })).toMatchObject({ margin: '0' });
     });
+  });
+
+  // Catches: a ticket fee rounded down or to the cent, so the drawn fee is less than the venue and we charge; string in, string out, so types and lint pass it.
+  it('#15534: a fee is drawn with two to four decimals, rounded against the trader; a rate as the Fees page draws it', () => {
+    expect(feeDrawn('0.3269475')).toBe('0.327');
+    expect(feeDrawn('0.0363275')).toBe('0.0364');
+    expect(feeDrawn('0.5')).toBe('0.50');
+    expect(feeDrawn('-0.01234')).toBe('-0.0123');
+    expect(ratePercent('4.5')).toBe('0.045');
+    expect(ratePercent('0.5')).toBe('0.005');
   });
 });

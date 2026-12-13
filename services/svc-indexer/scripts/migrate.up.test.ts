@@ -7,13 +7,6 @@ import postgres from 'postgres';
 import { describe, expect, it, vi } from 'vitest';
 import { runMigrations } from './migrate.js';
 
-/**
- * Up must commit each file and its indexer.__migrations insert together.
- * The scratch database is created from TEST_DATABASE_URL on an owned fixture. It is never the
- * fleet database and never intafaced_test. This file does not call
- * createTestDatabase.
- */
-
 function testDatabaseUrl(): string {
   const url = process.env.TEST_DATABASE_URL?.trim();
   if (!url) throw new Error('Indexer migration tests require an isolated TEST_DATABASE_URL; no Docker or shared default database.');
@@ -147,7 +140,6 @@ async function appliedNames(sql: postgres.Sql): Promise<string[]> {
   return rows.map((row) => row.name);
 }
 
-/** Tracking insert shares the transaction that created the table. */
 async function recordedInSqlTransaction(sql: postgres.Sql, table: string, file: string): Promise<boolean> {
   if (!/^l1224_[a-z_]+$/.test(table)) throw new Error(`refusing marker ${table}`);
   if (!/^l1224[a-c]_\d{2}_[a-z]+\.sql$/.test(file)) throw new Error(`refusing migration name ${file}`);

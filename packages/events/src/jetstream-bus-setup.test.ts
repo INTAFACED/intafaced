@@ -17,13 +17,7 @@ const fakeClock = (): Required<Pick<JetStreamRetryOptions, 'now' | 'pause'>> & {
   };
 };
 
-const emptyMessages = () =>
-  Object.assign(
-    (async function* () {
-      // no messages needed for setup tests
-    })(),
-    { stop: vi.fn() },
-  );
+const emptyMessages = () => Object.assign((async function* () {})(), { stop: vi.fn() });
 
 describe('JetStreamEventBus setup — transient JetStream timeouts during boot and restart (#10801)', () => {
   afterEach(() => {

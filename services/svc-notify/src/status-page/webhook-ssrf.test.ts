@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { privateAddress, webhookTargetProblem } from './webhook.js';
 
-// The status-page guard refuses every block the alerts guard refuses.
 describe('status-page webhook private/reserved address guard', () => {
   it('refuses IPv4-translated IPv6, local-use NAT64, and reserved IPv4 blocks', async () => {
     const passed: string[] = [];

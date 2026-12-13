@@ -20,7 +20,6 @@ import { UserMoneyService } from '../user-money-service.js';
 import { createWithdrawalHistory } from './history.js';
 import { isCancellable, WITHDRAWAL_CANCELED_CODE } from './status.js';
 
-/** Cancelling a withdrawal against a real Postgres and the reference ledger. TEST figures only. */
 const here = dirname(fileURLToPath(import.meta.url));
 const drizzleDir = join(here, '..', '..', 'drizzle');
 const migrations = readdirSync(drizzleDir)
@@ -147,7 +146,6 @@ describe('cancel a withdrawal (real Postgres)', () => {
   it('a crash after the reverse and before the row update never lets a retry send the returned funds', async () => {
     const id = await row('pending', { clientRef: 'w-crash' });
     await holdFor(id);
-    // The ledger commits the reverse, then the caller dies before it hears back.
     const dying = new Proxy(ledger, {
       get(target, prop) {
         if (prop === 'post') {
@@ -169,7 +167,6 @@ describe('cancel a withdrawal (real Postgres)', () => {
     >`SELECT status::text, failure_code FROM pay.withdrawals WHERE id = ${id}`;
     expect(mid).toEqual({ status: 'pending', failure_code: WITHDRAWAL_CANCELED_CODE });
 
-    // The client retries the send with the same reference: refused, nothing leaves, nothing is held again.
     await expect(
       money.withdraw({
         userId: USER,
@@ -187,7 +184,6 @@ describe('cancel a withdrawal (real Postgres)', () => {
     >`SELECT count(*)::text AS n FROM pay.withdrawal_rail_attempts WHERE withdrawal_id = ${id}`;
     expect(attempts!.n).toBe('0');
 
-    // A repeat of the cancel finishes it, with the one reverse.
     const done = await money.cancelWithdrawal({ userId: USER, withdrawalId: id });
     expect(done).toMatchObject({ status: 'failed', failureCode: WITHDRAWAL_CANCELED_CODE });
     expect(await availableOf()).toBe('100');
@@ -195,7 +191,6 @@ describe('cancel a withdrawal (real Postgres)', () => {
   });
 
   it('a cancel while a lost hold post may still land is refused; once the bound has passed the late hold goes back', async () => {
-    // The hold post's reply is lost: the post is still queued at the ledger and has not committed yet.
     let queued: Parameters<MemoryLedger['post']>[0] | null = null;
     const losing = new Proxy(ledger, {
       get(target, prop) {
@@ -226,18 +221,15 @@ describe('cancel a withdrawal (real Postgres)', () => {
     const [made] = await db.sql<Array<{ id: string }>>`SELECT id FROM pay.withdrawals WHERE client_ref = 'w-late'`;
     const id = made!.id;
 
-    // The customer cancels inside the in-flight bound: refused, and the row stays pending with no cancel written.
     await expect(money.cancelWithdrawal({ userId: USER, withdrawalId: id })).rejects.toMatchObject({ code: 'pay.ledger_outcome_unknown' });
     const [mid] = await db.sql<Array<{ status: string; failure_code: string | null }>>`
       SELECT status::text, failure_code FROM pay.withdrawals WHERE id = ${id}`;
     expect(mid).toEqual({ status: 'pending', failure_code: null });
 
-    // The queued hold commits late.
     await ledger.post(queued!);
     expect(await holdOf(id, 0)).toBe('40');
     expect(await availableOf()).toBe('60');
 
-    // Past the bound the cancel decides from the key: it finds the late hold and gives it back, once.
     await db.sql`UPDATE pay.withdrawals SET hold_attempted_at = now() - interval '8 minutes' WHERE id = ${id}`;
     const done = await money.cancelWithdrawal({ userId: USER, withdrawalId: id });
     expect(done).toMatchObject({ status: 'failed', failureCode: WITHDRAWAL_CANCELED_CODE, holdReleased: true });
@@ -366,9 +358,6 @@ describe('cancel a withdrawal (real Postgres)', () => {
     expect((await history.search(USER, { limit: 10, status: 'failed' })).items.map((i) => i.id)).toEqual([failed]);
   });
 
-  // ── W-withdraw-07: a held withdrawal, judged by its dispatch journal ──
-
-  /** A held row as `withdraw` leaves it: marked journalled, its hold booked, and optionally a journal row for its attempt. */
   async function heldRow(journal: 'requested' | 'accepted' | null, o: { clientRef?: string; hold?: boolean } = {}): Promise<string> {
     const id = await row('held', { clientRef: o.clientRef ?? 'w-held' });
     await db.sql`UPDATE pay.withdrawals SET dispatch_journaled = true WHERE id = ${id}`;
@@ -503,12 +492,10 @@ describe('cancel a withdrawal (real Postgres)', () => {
     ]);
     const after = await statusOf(id);
     if (a.status === 'fulfilled') {
-      // The cancel won: the send is refused and the funds are back once.
       expect(b).toMatchObject({ status: 'rejected', reason: { code: 'pay.withdrawal_canceled' } });
       expect(after).toEqual({ status: 'failed', failure_code: WITHDRAWAL_CANCELED_CODE });
       expect(await availableOf()).toBe('100');
     } else {
-      // The send won: it was sent, and the cancel was refused.
       expect(a.reason).toMatchObject({ code: 'pay.withdrawal_not_cancellable' });
       expect(after!.status).toBe('sent');
       expect(await availableOf()).toBe('60');

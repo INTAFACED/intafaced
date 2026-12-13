@@ -40,7 +40,6 @@ afterEach(() => {
 });
 const text = (id: string) => host.querySelector(`[data-testid="${id}"]`)?.textContent;
 
-/** Closing at a price nets this, here before fees (the strip shows what it is given, after fees on the desk). */
 const net = (p: VenuePosition, price: string) => str(times(sub(dec(price)!, dec(p.entryPrice)!), dec(p.size)!));
 
 describe('RiskStrip', () => {
@@ -54,6 +53,22 @@ describe('RiskStrip', () => {
   it("names its open P&L as after fees, apart from the chart's before-fee one (#12978)", () => {
     act(() => root.render(<RiskStrip positions={[position]} orders={[]} quote="USDC" netAt={net} />));
     expect(host.querySelector('[data-testid="venue-risk-open"]')?.previousElementSibling?.textContent).toBe('Open P&L after fees');
+  });
+
+  // Catches: the risk strip going back to a non-rounding formatter, printing -193.04160512 USDC; the other tests use whole-cent values, so they pass either way.
+  it('prints each USDC figure to the cent, never the raw fraction a fee leaves (#14972)', () => {
+    act(() =>
+      root.render(
+        <RiskStrip
+          positions={[position]}
+          orders={[stop]}
+          quote="USDC"
+          netAt={(_p, price) => (price === '95000' ? '-193.04160512' : '19.70984113')}
+        />,
+      ),
+    );
+    expect(text('venue-risk-open')).toBe('+19.71 USDC');
+    expect(text('venue-risk-stops')).toBe('-193.04 USDC');
   });
 
   it('a resting stop is totalled at its trigger: 0.5 long from 96,000 stopped at 95,000 loses 500', () => {

@@ -1,10 +1,3 @@
-/**
- * DMA broker / desk / shift products (PTX-M01-R06/R07, M20).
- *
- * Named products only. Creating one without owner-set hierarchy law refuses.
- * Does not invent a broker tree. Existing org roles stay (admin / trader /
- * auditor / risk-manager). Uses existing organizations — never mints a home org.
- */
 import type { Sql } from 'postgres';
 import { assertOrgActor } from './org-service.js';
 
@@ -13,7 +6,6 @@ export type DmaHierarchyProduct = (typeof DMA_HIERARCHY_PRODUCTS)[number];
 
 export type DmaHierarchyLaw = { readonly published: false } | { readonly published: true };
 
-/** Production default — no invent. */
 export const UNPUBLISHED_DMA_HIERARCHY_LAW: DmaHierarchyLaw = { published: false };
 
 const DMA_HIERARCHY_LAW_RESIDUAL =
@@ -56,15 +48,6 @@ function hasInventedTree(obj: Record<string, unknown>): boolean {
   return keys.some((k) => k in obj);
 }
 
-/**
- * Parse owner-published DMA hierarchy law from env JSON.
- * Empty / whitespace → unpublished. A broker tree in the JSON is refused
- * (this module does not accept an invented tree). Malformed → throw (fail boot).
- *
- * Shape:
- *   { "published": false }
- *   { "published": true }
- */
 export function parseDmaHierarchyLawJson(raw: string | null | undefined): DmaHierarchyLaw {
   const trimmed = (raw ?? '').trim();
   if (!trimmed) return UNPUBLISHED_DMA_HIERARCHY_LAW;
@@ -115,11 +98,6 @@ export type CreateDmaHierarchyProductInput = {
   readonly law: DmaHierarchyLaw;
 };
 
-/**
- * Create a named DMA product on an existing org.
- * Unpublished law → typed refuse. Published law still refuses persist —
- * this service does not mint a broker tree.
- */
 export async function createDmaHierarchyProduct(input: CreateDmaHierarchyProductInput): Promise<never> {
   const kind = requireDmaHierarchyProduct(input.kind);
   await assertOrgActor(input.sql, input.actorUserId, input.orgId);

@@ -1,7 +1,3 @@
-/**
- * A crossing of an owner margin-use level on a linked venue account puts one row in the person's in-app inbox,
- * with nothing turned on, however often svc-trade publishes it, in words naming every figure, and never the venue.
- */
 import { MemoryEventBus } from '@intafaced/events';
 import { describe, expect, it } from 'vitest';
 import { subscribeNotificationEvents } from './events.js';

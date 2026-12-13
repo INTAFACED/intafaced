@@ -1,11 +1,3 @@
-/**
- * Workspace packages publish types from dist/. `tsc --noEmit` cannot see them
- * until those packages have been built. Turbo's typecheck task already builds
- * dependencies first; a direct `pnpm run typecheck` does not. When the
- * declaration files are already on disk, this does nothing.
- *
- * Run with cwd = the service directory (pnpm does that).
- */
 import { spawnSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';

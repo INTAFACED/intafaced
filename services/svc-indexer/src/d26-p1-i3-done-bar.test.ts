@@ -9,15 +9,6 @@ import { MemoryProjectionStore } from './projection/memory-store.js';
 import { createIndexerRouter } from './router.js';
 import { registerIndexerPublicHttp } from './public-http.js';
 
-/**
- * D26-P1-I3 Done bar — Chain→Postgres honest halt/refuse; no fake live books.
- *
- * Break class: helper-only `readinessOf` / `createCaller` asserts that never
- * cross the mounted Fastify door (`GET /ready`, `GET /trpc/...`). A future
- * edit that keeps the helper green but wires `/ready` to 200, or lets `/trpc/book`
- * return the last ladder after a deep reorg, must fail here.
- */
-
 const CHAIN_ID = 31_337;
 const EDGE_SECRET = 'a-indexer-d26-p1-i3-edge-secret-long-enough';
 const edgeContext = createEdgeContext({ secret: EDGE_SECRET, serviceName: 'svc-indexer' });
@@ -61,9 +52,7 @@ async function mountPublicDoor(indexer: Indexer, store: MemoryProjectionStore, c
     appRouter,
     serviceName: 'svc-indexer',
     ingestEnabled: () => true,
-    dbPing: async () => {
-      /* Postgres is up — halt must still 503. */
-    },
+    dbPing: async () => {},
     createContext: ({ req }) => edgeContext(req),
   });
   await app.ready();
@@ -84,7 +73,6 @@ async function haltWithStaleBook() {
   source.reorg(0, [[], [], []]);
   await expect(indexer.sync()).rejects.toThrow(/deeper than retained history/);
   expect(indexer.halted).not.toBeNull();
-  // Trap: the store still holds the dead-branch ladder. HTTP must not serve it.
   expect((await store.book('IFC-USD', 10)).bids).toHaveLength(1);
   return { indexer, store };
 }

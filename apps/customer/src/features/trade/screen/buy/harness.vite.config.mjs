@@ -1,4 +1,3 @@
-// Test harness only: serves ./harness with the real Buy and Convert screens, theme and data layer; the tests mock the API.
 import { defineConfig } from 'vite';
 import { fileURLToPath } from 'node:url';
 import { dirname, join, resolve } from 'node:path';

@@ -1,13 +1,11 @@
 // @vitest-environment happy-dom
-// While ProtectDialog is still finishing a stop move's venue submit, `Arm exit order` and `Move` stay disabled
-// (`aria-busy`) so a rapid follow-up click waits instead of being silently dropped on `busy.current`. Once the move
-// settles, `Arm exit order` re-enables and arms the next exit order.
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ProtectionView, VenueMarket, VenuePosition } from '../../venue-api';
 import type { ActionResult, RunAction } from '../../venue/VenueKit';
 import { ProtectDialog } from './VenueProtect';
+import { TestVenueProvider } from '../../venue/venue.testkit';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -25,14 +23,6 @@ const { createProtection, submit, markets, walletSign, reloadProtections, mockPr
 vi.mock('../../../protocol/venue-wallet/connect-wallet', async (original) => ({
   ...(await original<typeof import('../../../protocol')>()),
   useConnectWallet: () => async () => ({ ok: true }),
-}));
-vi.mock('../../venue/shared-read', async (original) => ({
-  ...(await original<typeof import('../../venue/shared-read')>()),
-  useVenueRead: () => ({
-    data: { protections: mockProtections.list },
-    failure: null,
-    reload: reloadProtections,
-  }),
 }));
 
 vi.mock('../../venue/VenueKit', async (original) => {
@@ -211,15 +201,23 @@ describe('ProtectDialog busy state while moving or arming exit orders', () => {
 
     act(() => {
       root.render(
-        <ProtectDialog
-          market={MARKET}
-          position={POSITION}
-          side="long"
-          owner={OWNER}
-          venueName="TEST Venue"
-          run={run}
-          onClose={() => undefined}
-        />,
+        <TestVenueProvider
+          read={() => ({
+            data: { protections: mockProtections.list },
+            failure: null,
+            reload: reloadProtections,
+          })}
+        >
+          <ProtectDialog
+            market={MARKET}
+            position={POSITION}
+            side="long"
+            owner={OWNER}
+            venueName="TEST Venue"
+            run={run}
+            onClose={() => undefined}
+          />
+        </TestVenueProvider>,
       );
     });
 
@@ -228,7 +226,6 @@ describe('ProtectDialog busy state while moving or arming exit orders', () => {
     expect(armButton.disabled).toBe(false);
     expect(moveButton.disabled).toBe(false);
 
-    // Start moving the armed stop from 2300 to 2400; cancel succeeds, new stop signs, and submit stays in flight.
     act(() => {
       setInput(inputByLabel('New trigger price'), '2400');
     });
@@ -239,14 +236,11 @@ describe('ProtectDialog busy state while moving or arming exit orders', () => {
 
     expect(createProtection).toHaveBeenCalledTimes(1);
     expect(submit).toHaveBeenCalledTimes(1);
-    // While move's venue submit has not answered yet, both action buttons must be disabled so the next click waits
-    // instead of being silently dropped by `busy.current`.
     expect(armButton.disabled).toBe(true);
     expect(armButton.getAttribute('aria-busy')).toBe('true');
     expect(moveButton.disabled).toBe(true);
     expect(moveButton.getAttribute('aria-busy')).toBe('true');
 
-    // Finish the in-flight move submit.
     await act(async () => {
       moveSubmit.resolve(acceptedSubmit());
       await moveSubmit.promise;
@@ -258,7 +252,6 @@ describe('ProtectDialog busy state while moving or arming exit orders', () => {
     expect(moveButton.disabled).toBe(false);
     expect(reloadProtections).toHaveBeenCalledTimes(1);
 
-    // Now arm a take profit at 3000: it must prepare, sign, submit and report armed on the venue.
     act(() => {
       buttonByText('Take profit').click();
       setInput(inputByLabel('Trigger price'), '3000');
@@ -280,15 +273,23 @@ describe('ProtectDialog busy state while moving or arming exit orders', () => {
 
     act(() => {
       root.render(
-        <ProtectDialog
-          market={MARKET}
-          position={POSITION}
-          side="long"
-          owner={OWNER}
-          venueName="TEST Venue"
-          run={vi.fn()}
-          onClose={() => undefined}
-        />,
+        <TestVenueProvider
+          read={() => ({
+            data: { protections: mockProtections.list },
+            failure: null,
+            reload: reloadProtections,
+          })}
+        >
+          <ProtectDialog
+            market={MARKET}
+            position={POSITION}
+            side="long"
+            owner={OWNER}
+            venueName="TEST Venue"
+            run={vi.fn()}
+            onClose={() => undefined}
+          />
+        </TestVenueProvider>,
       );
     });
 
@@ -316,20 +317,27 @@ describe('ProtectDialog busy state while moving or arming exit orders', () => {
   });
 });
 
-// A move to a trigger that can't be armed is refused before the old stop is cancelled, so the position keeps it.
 describe('ProtectDialog moving a stop to the wrong side of the mark', () => {
   function renderDialog(run: RunAction) {
     act(() => {
       root.render(
-        <ProtectDialog
-          market={MARKET}
-          position={POSITION}
-          side="long"
-          owner={OWNER}
-          venueName="TEST Venue"
-          run={run}
-          onClose={() => undefined}
-        />,
+        <TestVenueProvider
+          read={() => ({
+            data: { protections: mockProtections.list },
+            failure: null,
+            reload: reloadProtections,
+          })}
+        >
+          <ProtectDialog
+            market={MARKET}
+            position={POSITION}
+            side="long"
+            owner={OWNER}
+            venueName="TEST Venue"
+            run={run}
+            onClose={() => undefined}
+          />
+        </TestVenueProvider>,
       );
     });
   }
@@ -355,7 +363,6 @@ describe('ProtectDialog moving a stop to the wrong side of the mark', () => {
     );
     expect(refusal).toContain('trade.protection_wrong_side');
     expect(refusal).not.toContain('The old stop was cancelled');
-    // The first stop is still listed as armed, with its Move control.
     expect(host.querySelector('[data-testid="protection-list"]')?.textContent).toContain('2300');
     expect(host.querySelector('[data-testid="protection-move"]')).not.toBeNull();
   });
@@ -445,8 +452,6 @@ describe('ProtectDialog moving a stop to the wrong side of the mark', () => {
   });
 });
 
-// A move places the new stop first and cancels the old one only once the venue took the new one, so a move never
-// leaves the position with less protection than it had.
 describe('ProtectDialog moving a stop places the new one before cancelling the old', () => {
   const acceptedRun = (): ActionResult => ({
     kind: 'outcome',
@@ -459,15 +464,23 @@ describe('ProtectDialog moving a stop places the new one before cancelling the o
   function renderAndMove(run: RunAction, to: string, position: VenuePosition = POSITION) {
     act(() => {
       root.render(
-        <ProtectDialog
-          market={MARKET}
-          position={position}
-          side="long"
-          owner={OWNER}
-          venueName="TEST Venue"
-          run={run}
-          onClose={() => undefined}
-        />,
+        <TestVenueProvider
+          read={() => ({
+            data: { protections: mockProtections.list },
+            failure: null,
+            reload: reloadProtections,
+          })}
+        >
+          <ProtectDialog
+            market={MARKET}
+            position={position}
+            side="long"
+            owner={OWNER}
+            venueName="TEST Venue"
+            run={run}
+            onClose={() => undefined}
+          />
+        </TestVenueProvider>,
       );
     });
     act(() => {
@@ -508,7 +521,6 @@ describe('ProtectDialog moving a stop places the new one before cancelling the o
     const run = vi.fn<RunAction>(async () => acceptedRun());
     createProtection.mockResolvedValueOnce(preparedVenueProtection('protection:stop-2400'));
     submit.mockResolvedValueOnce(acceptedSubmit());
-    // The stop rests for 0.3; part of the position closed since, so it holds 0.12.
     await renderAndMove(run, '2400', { ...POSITION, size: '0.12' });
     await flush();
 
@@ -584,8 +596,6 @@ describe('ProtectDialog moving a stop places the new one before cancelling the o
   });
 });
 
-// A position that had a stop and lost it (cancelled at the venue or by hand while it stayed open) is said in
-// Exit orders; one with a stop armed, or whose fills are not read, says nothing.
 describe('Exit orders on a position that lost its stop', () => {
   const OPENING = [
     {
@@ -606,16 +616,24 @@ describe('Exit orders on a position that lost its stop', () => {
   const render = (fills: typeof OPENING | null) =>
     act(() => {
       root.render(
-        <ProtectDialog
-          market={MARKET}
-          position={POSITION}
-          side="long"
-          owner={OWNER}
-          venueName="TEST Venue"
-          run={vi.fn()}
-          onClose={() => undefined}
-          fills={fills}
-        />,
+        <TestVenueProvider
+          read={() => ({
+            data: { protections: mockProtections.list },
+            failure: null,
+            reload: reloadProtections,
+          })}
+        >
+          <ProtectDialog
+            market={MARKET}
+            position={POSITION}
+            side="long"
+            owner={OWNER}
+            venueName="TEST Venue"
+            run={vi.fn()}
+            onClose={() => undefined}
+            fills={fills}
+          />
+        </TestVenueProvider>,
       );
     });
   const warning = () => host.querySelector('[data-testid="protection-lost-stop"]');
@@ -639,9 +657,6 @@ describe('Exit orders on a position that lost its stop', () => {
   });
 });
 
-// J-derivatives-03 #1 on Hyperliquid's test network (daily run 47598039495): the take profit's submit got no definite
-// answer while the box's venue weight was spent, the venue listed it armed a moment later, and the dialog still said
-// "Not known" beside it. An answer read back from the venue's own list settles it.
 describe('ProtectDialog reading back a trigger order the venue gave no definite answer for', () => {
   const SENT_AS = '0xAB02';
   const takeProfit = (status: ProtectionView['status']): ProtectionView => ({
@@ -656,15 +671,23 @@ describe('ProtectDialog reading back a trigger order the venue gave no definite 
   });
 
   const dialog = () => (
-    <ProtectDialog
-      market={MARKET}
-      position={POSITION}
-      side="long"
-      owner={OWNER}
-      venueName="TEST Venue"
-      run={vi.fn()}
-      onClose={() => undefined}
-    />
+    <TestVenueProvider
+      read={() => ({
+        data: { protections: mockProtections.list },
+        failure: null,
+        reload: reloadProtections,
+      })}
+    >
+      <ProtectDialog
+        market={MARKET}
+        position={POSITION}
+        side="long"
+        owner={OWNER}
+        venueName="TEST Venue"
+        run={vi.fn()}
+        onClose={() => undefined}
+      />
+    </TestVenueProvider>
   );
 
   async function armUnanswered() {
@@ -683,7 +706,6 @@ describe('ProtectDialog reading back a trigger order the venue gave no definite 
   }
   const outcome = () => host.querySelector('[data-testid="protection-outcome"]')?.textContent ?? null;
   const refusal = () => host.querySelector('[data-testid="protection-refusal"]')?.textContent ?? null;
-  /** The dialog's poll of the venue's list answers again, now holding `list`. */
   const venueLists = (list: ProtectionView[]) => {
     mockProtections.list = list;
     act(() => root.render(dialog()));

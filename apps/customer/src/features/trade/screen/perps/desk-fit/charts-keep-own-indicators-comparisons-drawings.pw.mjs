@@ -5,16 +5,8 @@ import { LOADING } from '../../../../../../tests/demo-world/page.mjs';
 useDemoNode();
 test.use({ actionTimeout: 15_000 });
 
-// Issue 12941: each chart on the desk keeps its own indicators, comparisons and drawings, so two charts of one market can
-// differ. In Two charts, with both charts on BTC-PERP, the first gets SMA 20, a comparison with ETH-PERP and a trend line;
-// the second EMA 20 and a comparison with XSTK-PERP. Each keeps its own after a reload and in a second browser signed in as
-// the same person; a chart nobody changed (Trade's) shows what it showed before; and a template saved from the first
-// chart's indicators goes onto the second, leaving the first as it was. The account's records (the desk settings, the
-// layouts and the chart templates) are answered from one store in memory that both browsers share, as the account would.
-
 const SHARED = new Set(['trade.desk.settings', 'trade.desk.layouts', 'charts.templates']);
 
-/** The account's records in one store both browsers read and write. */
 function accountStore() {
   const records = new Map();
   return async (page) => {
@@ -60,7 +52,6 @@ for (const [width, height] of [
     await openDesk(page, width, height, answers(page));
 
     const charts = (p) => ({ first: p.getByTestId('perps-chart'), second: p.getByTestId('perps-chart-2') });
-    /** On a phone the desk shows one part at a time: the charts' part (both charts, one under the other) is shown first. */
     const shown = async (p, which) => {
       if (phone) await showPart(p, 'Chart');
       const chart = charts(p)[which];
@@ -121,7 +112,6 @@ for (const [width, height] of [
       await p.keyboard.press('Escape');
       await shut(chart, 'Drawing tools');
     };
-    /** What a chart holds: its indicators by label, its compared markets and its trend lines. */
     const holds = async (p, which, { studies, comparing, drawn }) => {
       const chart = await shown(p, which);
       for (const [name, count] of Object.entries(studies)) await expect(label(chart, name), `${which}: ${name}`).toHaveCount(count);
@@ -139,7 +129,6 @@ for (const [width, height] of [
       await holds(p, 'second', { studies: { 'SMA 20': 0, 'EMA 20': 1 }, comparing: ['XSTK-PERP'], drawn: 0 });
     };
 
-    // Two charts, the second moved to the first's market.
     await showLayout(page, 'Two charts');
     const second = await shown(page, 'second');
     const field = second.locator('input.chart-symbol');
@@ -152,7 +141,6 @@ for (const [width, height] of [
     await expect(field).toHaveValue('BTC-PERP');
     await expect((await shown(page, 'first')).locator('input.chart-symbol')).toHaveValue('BTC-PERP');
 
-    // The first: SMA 20, ETH-PERP compared, a trend line. The second: EMA 20, XSTK-PERP compared.
     const first = await shown(page, 'first');
     await addStudy(first, 'Simple moving average');
     await compare(first, 'ETH-PERP');
@@ -163,14 +151,12 @@ for (const [width, height] of [
     await differ(page);
     if (process.env.PERPS_FIT_SHOTS) await page.screenshot({ path: `${process.env.PERPS_FIT_SHOTS}/charts-own-${width}.png` });
 
-    // A reload: each chart's own.
     await page.reload();
     await connectDeskWallet(page);
     await page.waitForFunction((loading) => !document.querySelector(loading), LOADING, { timeout: 10_000 }).catch(() => {});
     await expect(page.getByTestId('perps-layouts').locator('[aria-current="true"]')).toHaveText('Two charts');
     await differ(page);
 
-    // A second browser, signed in as the same person: each chart's own.
     const other = await browser.newContext({ timezoneId: 'UTC', locale: 'en-US', colorScheme: 'dark', reducedMotion: 'reduce' });
     const elsewhere = await other.newPage();
     await openDesk(elsewhere, width, height, answers(elsewhere));
@@ -178,12 +164,10 @@ for (const [width, height] of [
     await differ(elsewhere);
     await other.close();
 
-    // A chart nobody changed shows what it showed before: Trade's chart has neither indicator, compares and draws nothing.
     await showLayout(page, 'Trade');
     await holds(page, 'first', { studies: { 'SMA 20': 0, 'EMA 20': 0 }, comparing: [], drawn: 0 });
     await showLayout(page, 'Two charts');
 
-    // A template saved from the first chart's indicators goes onto the second; the first keeps its own.
     const saving = await shown(page, 'first');
     await open(saving, 'Indicators');
     await key(saving, 'Templates, values and panes').click();
@@ -201,8 +185,6 @@ for (const [width, height] of [
     await expect(applying.getByTestId('perps-template')).toContainText('Template “TEST SMA” applied');
     await expect(applying.getByTestId('perps-template')).toContainText('Drawings placed: 1.');
     await shut(applying, 'Indicators');
-    // A template keeps the drawings of the chart it was saved from on that market (ChartTemplate.drawings), so the second
-    // chart, on the same market, takes the first's trend line with its indicators; its comparison stays its own.
     await holds(page, 'second', { studies: { 'SMA 20': 1, 'EMA 20': 0 }, comparing: ['XSTK-PERP'], drawn: 1 });
     await holds(page, 'first', { studies: { 'SMA 20': 1, 'EMA 20': 0 }, comparing: ['ETH-PERP'], drawn: 1 });
   });

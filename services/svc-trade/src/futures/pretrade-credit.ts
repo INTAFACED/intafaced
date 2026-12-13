@@ -1,25 +1,3 @@
-/**
- * Pre-trade credit dimensions (CARD F5 / PTX-M09-R10 / PX-S06).
- *
- * Firm/session credit: max-order, max-position, max-loss. Unset / null / blank /
- * non-integer refuses NEW risk. Published owner integers (including 0) pass
- * through. This mill does not invent those numbers, does not default a
- * dimension to 0, and does not collapse the three dimensions into one cap.
- *
- * Hitch: wrap `TradeService.placeOrder` and `PositionService.open` so the mill
- * runs BEFORE `recipes.orderHold` / `recipes.futuresMarginLock`. Increase of
- * new risk uses the same doors. Cancel/close/reduce stay.
- *
- * Live boot: `src/index.ts` already imports `ledger-client.ts`, which loads
- * this mill and marks the production posture (`markPreTradeCreditInstalled`).
- *
- * This mill only proves the three limits are published (the early refusal).
- * The comparison itself, #4725, lives in `pretrade-limits.ts` and is called
- * from the admission seam of each order door: `TradeService.placeOrderInner`
- * (every placed order, copy mirror and algo child included),
- * `TradeService.convertExecute`, `PositionService.open`, and the native qty-up
- * amend. Closes, liquidation, ADL, reconcile and seeded MM never call it.
- */
 import type { Principal } from '@intafaced/auth';
 import {
   checkPreTradeCreditDimensions,
@@ -54,7 +32,6 @@ export function withPreTradeCreditPlace(Base: typeof TradeService): typeof Trade
   return class PreTradeCreditPlace extends Base {
     override async placeOrder(principal: Principal, input: PlaceOrderInput): ReturnType<TradeService['placeOrder']> {
       const tagged = input as PlaceOrderInput & { reduceOnly?: boolean; closePosition?: boolean };
-      // Reducing a position is never refused only because a cap is unset.
       if (tagged.reduceOnly !== true && tagged.closePosition !== true) {
         const check = checkPreTradeCreditDimensions(readOwnerPreTradeCredit());
         if (!check.ok) refusePlace(check);

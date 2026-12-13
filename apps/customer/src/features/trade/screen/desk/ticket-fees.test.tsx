@@ -3,15 +3,10 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-// The spot ticket states the venue's maker and taker rates before review, with no wallet connected. A venue that charges
-// by tier gives a market no rate of its own; the rate a new account pays there is its public fee page's, and it is the
-// figure the order form states, each rate a percent, never a zero for one not stated.
-
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 const AS_OF = '2026-11-30T10:00:00.000Z';
 const unknown = { known: false } as const;
-// TEST: a tiered venue's first spot tier, as its public fee page lists it for a market with no rate of its own.
 let publishedMaker: { known: true; value: string } | typeof unknown = { known: true, value: '4' };
 let publishedTaker: { known: true; value: string } | typeof unknown = { known: true, value: '7' };
 const refused = () => Promise.resolve({ ok: false, reason: 'refused', code: 'test.not_answered', message: 'TEST: not answered here' });
@@ -38,7 +33,6 @@ const publicFees = () =>
       },
     },
   });
-// Every other venue read is refused: the desk shows what it has, and none of it is under test.
 const venue = new Proxy({} as Record<string, unknown>, {
   get: (_, name) => (name === 'publicFees' ? publicFees : typeof name === 'string' && name !== 'then' ? refused : undefined),
 });
@@ -55,17 +49,13 @@ vi.mock('../../../protocol', async (original) => {
   const real = await original<typeof import('../../../protocol')>();
   return { ...real, useWallet: () => ({ status: 'disconnected', address: null, guard: null }) };
 });
-vi.mock('../../../../shared/preferences', async (original) => {
-  const real = await original<typeof import('../../../../shared/preferences')>();
-  return { ...real, usePreferences: () => real.currentPreferences() };
-});
 vi.mock('../../../../data/hooks', () => ({ useDataEnv: () => ({ poller: { recordExternalRequest: () => undefined } }) }));
-vi.mock('../../../session/session', () => ({ useSession: () => ({ userId: 'u-fees', api: { rest: refused, call: refused } }) }));
 
 import { venueStatusSchema, type VenueMarket, type VenueUp } from '../../venue-api';
 import type { VenueAccount } from '../../venue/VenueKit';
 import { VenueSideForm } from './VenueSideForm';
 import { useTicketRates } from './use-ticket-rates';
+import { TestSessionProvider } from '../../../session';
 
 const MARKET: VenueMarket = {
   symbol: 'PURR-USDC',
@@ -130,7 +120,6 @@ const ACCOUNT: VenueAccount = {
   reload: () => undefined,
 };
 
-// The buy ticket with the rates the desk reads for it, as the spot desk hands them down.
 function BuyTicket({ status }: { status: VenueUp }) {
   const { rates } = useTicketRates(MARKET, status);
   return (
@@ -163,7 +152,13 @@ async function ticket() {
   const status = STATUS;
   root = createRoot(host);
   const mounted = root;
-  await act(async () => mounted.render(<BuyTicket status={status} />));
+  await act(async () =>
+    mounted.render(
+      <TestSessionProvider value={{ userId: 'u-fees', api: { rest: refused, call: refused } }}>
+        <BuyTicket status={status} />
+      </TestSessionProvider>,
+    ),
+  );
   return () => document.querySelector('[data-testid="dk-form"]')?.textContent ?? '';
 }
 

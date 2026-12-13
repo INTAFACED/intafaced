@@ -1,13 +1,3 @@
-/**
- * Incident postmortems (SP-status-02): what happened, written after an incident is resolved and published for the status
- * page to show under it (`statusPage.postmortems.published`). One per incident. Writing on an incident that is still open is refused
- * (`status.postmortem_requires_resolved`): the account is of something that is over.
- *
- * A draft moves by version: an edit names the version it read (`status.postmortem_version_stale` otherwise), and writing
- * the same words at the version they already have is a replay. Publishing works as a notice does: the author asks
- * identity for an approval bound to the exact version and wording (`proposal`), a different founder approves it, and a
- * founder other than the approver publishes, spending it once. A published postmortem is never edited.
- */
 import { createHash } from 'node:crypto';
 import { fourEyesRefused, type NoticeApprovalConsumer } from '../notices/board.js';
 import { POSTMORTEMS_LIST_MAX, POSTMORTEM_BODY_MAX } from '@intafaced/contracts/notify-status-page-procedures';
@@ -53,37 +43,26 @@ export type PostmortemProposal = {
 
 export interface PostmortemStore {
   get(incidentId: string): Promise<Postmortem | null>;
-  /**
-   * Writes version `expectedVersion + 1` when the stored version is `expectedVersion` (0: none yet) and it is a draft.
-   * Answers the stored row, or `stale` / `published` when it cannot.
-   */
   write(
     row: { incidentId: string; body: string; writtenBy: string; at: Date },
     expectedVersion: number,
   ): Promise<Postmortem | 'stale' | 'published'>;
   approvalUse(approvalId: string): Promise<ApprovalUse | null>;
-  /** Records that the approval was spent on a refused publish; nothing is published. */
   recordRefusal(
     approvalId: string,
     incidentId: string,
     publisherId: string,
     outcome: 'refused_same_operator' | 'refused_action',
   ): Promise<void>;
-  /**
-   * Records the approval's use and publishes the draft at `version`, both or neither: `spent` when the approval was already
-   * used, `stale` when the draft is not at that version any more.
-   */
   publishWith(
     incidentId: string,
     version: number,
     patch: { approvalId: string; publishedBy: string; at: Date },
   ): Promise<'published' | 'spent' | 'stale'>;
   published(limit: number): Promise<readonly Postmortem[]>;
-  /** Drafts and published of these incidents: the founders' desk asks for the incidents it shows. */
   forIncidents(incidentIds: readonly string[]): Promise<readonly Postmortem[]>;
 }
 
-/** How an approval was used here: it published a postmortem, or it was refused and spent. */
 export type ApprovalUse = {
   readonly outcome: 'published' | 'refused_same_operator' | 'refused_action';
   readonly incidentId: string;
@@ -92,10 +71,8 @@ export type ApprovalUse = {
 
 export type IncidentState = 'unknown' | 'open' | 'resolved';
 
-/** The status of an incident as the notice board holds it: a published incident's first entry, open or resolved. */
 export type IncidentLookup = (incidentId: string) => Promise<IncidentState>;
 
-/** The identity client's refusal: identity answered with a 4xx. A timeout, a 5xx or an unreadable answer is not one. */
 const identityRefused = (err: unknown) => err instanceof Error && /identity refused consume \(4\d\d\)/.test(err.message);
 
 const postmortemTarget = (incidentId: string) => `postmortem:${incidentId}`;
@@ -125,7 +102,6 @@ export class Postmortems {
       throw new PostmortemError('status.postmortem_invalid');
     await this.requireResolved(input.incidentId);
     const current = await this.store.get(input.incidentId);
-    // The same words at the version they already have: a lost reply sent again.
     if (current && current.body === body && current.version === input.expectedVersion + 1) return current;
     if (current?.status === 'published') throw new PostmortemError('status.postmortem_published');
     const stored = await this.store.write({ incidentId: input.incidentId, body, writtenBy: by, at: this.now() }, input.expectedVersion);
@@ -138,7 +114,6 @@ export class Postmortems {
     return this.store.get(incidentId);
   }
 
-  /** The exact approval a draft's publish spends. */
   async proposal(incidentId: string): Promise<PostmortemProposal> {
     const row = await this.store.get(incidentId);
     if (!row) throw new PostmortemError('status.postmortem_not_found');
@@ -152,12 +127,6 @@ export class Postmortems {
     };
   }
 
-  /**
-   * Spends a second founder's approval once. The approver cannot also publish: that refusal spends the approval too, as a
-   * notice's does. The same approval sent again by the founder it published, for the same incident, answers the published
-   * postmortem. The consume carries a request id made from the approval and the publisher, so a retry after a lost reply
-   * (identity consumed, nothing recorded here) is answered by identity with the same approval instead of a refusal.
-   */
   async publish(publisherId: string, input: { incidentId: string; approvalId: string; operationId: string }): Promise<Postmortem> {
     const row = await this.store.get(input.incidentId);
     if (!row) throw new PostmortemError('status.postmortem_not_found');
@@ -189,8 +158,6 @@ export class Postmortems {
         consumerPrincipalId: publisherId,
       });
     } catch (err) {
-      // Identity answered and refused (spent, another binding, expired): the approval cannot publish this. Anything else
-      // (no answer, a server error, an answer it could not read) leaves the approval as it was.
       throw new PostmortemError(identityRefused(err) ? 'status.postmortem_approval_spent' : 'status.postmortem_approval_unreachable');
     }
     if (approval.actionType !== POSTMORTEM_PUBLISH_ACTION) {
@@ -211,14 +178,12 @@ export class Postmortems {
     return (await this.store.get(input.incidentId))!;
   }
 
-  /** The founders' desk: the postmortems of the incidents it shows, drafts included. */
   async forIncidents(incidentIds: readonly string[]): Promise<readonly Postmortem[]> {
     const ids = [...new Set(incidentIds)];
     if (ids.length > POSTMORTEMS_LIST_MAX) throw new PostmortemError('status.postmortem_invalid');
     return ids.length === 0 ? [] : this.store.forIncidents(ids);
   }
 
-  /** What a visitor reads: published postmortems, newest first. */
   async published(limit: number): Promise<readonly Postmortem[]> {
     return this.store.published(Math.min(Math.max(1, limit), POSTMORTEMS_LIST_MAX));
   }

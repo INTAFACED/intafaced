@@ -9,7 +9,6 @@ import { trackRun } from '../runs/track.js';
 import { withQuantSpan } from '../tracing.js';
 import { quantRefusal, toTrpc, sandboxBody, type QuantCore } from './core.js';
 
-/** `quant.sandbox.*`, mounted from its records (`@intafaced/contracts/quant-sandbox-procedures`). */
 export function sandboxRoutes(core: QuantCore) {
   const { deps, runs, runLimitsFor, runDeps } = core;
   return router({
@@ -29,7 +28,6 @@ export function sandboxRoutes(core: QuantCore) {
       async ({ input, ctx }) =>
         withQuantSpan('quant.sandbox.run', { language: input.language }, async () => {
           try {
-            // The record takes any deployment's longest source; this deployment's own pin refuses before anything is stored.
             const maxSource = sandboxSourceInputMax(deps.limits.maxSource);
             if (input.source.length > maxSource) {
               throw new QuantError(QUANT_SANDBOX_SYNTAX, `source longer than ${maxSource} characters`);

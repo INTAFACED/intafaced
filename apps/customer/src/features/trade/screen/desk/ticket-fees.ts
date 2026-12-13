@@ -1,16 +1,11 @@
 import type { VenueMarket, VenuePublicFees } from '../../venue-api';
 
-/** The maker and taker rates a spot ticket states before review, in bps; `starting`: the rate a new account pays. */
 export interface TicketRates {
   source: 'market' | 'starting';
   makerFeeBps: string;
   takerFeeBps: string;
 }
 
-/**
- * The market's own rates when the venue states them; else, for a venue that charges by tier and so gives a market no
- * rate of its own, the rate a new account pays there, as its public fee page lists it; else none (said in words, never 0).
- */
 export function ticketRates(
   market: Pick<VenueMarket, 'symbol' | 'makerFeeBps' | 'takerFeeBps'>,
   published: VenuePublicFees['value']['markets'] | null,

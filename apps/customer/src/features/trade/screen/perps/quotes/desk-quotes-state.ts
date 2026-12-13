@@ -1,23 +1,15 @@
-/**
- * The quotes panel's state: the contract's REST snapshot, and the market-data frames told since, kept apart and put
- * together during render: whichever is newer wins for each figure. A figure with no source stays null and is drawn as a
- * dash, never as zero.
- */
 import type { MarketDataFrame } from '@intafaced/contracts/desk-api-streams.generated';
 import { dec, ratio, roundScaled, str, sub, times, toFixedString } from '../../../../../data/decimal';
 import type { DeskQuotes } from './desk-quotes-adapter';
 
-/** What the stream has told about one market. */
 interface LiveQuote {
   readonly bid: string | null;
   readonly bidSize: string | null;
   readonly ask: string | null;
   readonly askSize: string | null;
-  /** When the book last moved, epoch ms; null before any book frame. */
   readonly quoteAt: number | null;
   readonly last: string | null;
   readonly lastAt: number | null;
-  /** True while the market's stream is up. */
   readonly live: boolean;
 }
 export type LiveQuotes = Readonly<Record<string, LiveQuote>>;
@@ -53,11 +45,9 @@ export interface QuoteRow {
   readonly ask: string | null;
   readonly askSize: string | null;
   readonly halted: boolean | null;
-  /** True while the market's stream is up and has told this row something. */
   readonly live: boolean;
 }
 
-/** One row per symbol, in order: the snapshot's figures, each replaced by the stream's where the stream's is newer. */
 export function quoteRows(symbols: readonly string[], snapshot: DeskQuotes | null, live: LiveQuotes): QuoteRow[] {
   const bySymbol = new Map((snapshot?.quotes ?? []).map((q) => [q.symbol, q]));
   return symbols.map((symbol) => {
@@ -82,7 +72,6 @@ export function quoteRows(symbols: readonly string[], snapshot: DeskQuotes | nul
 
 const HUNDRED = dec('100');
 
-/** The move since the price 24 hours ago: the signed difference and the signed ratio, exact; null when either side is missing. */
 export function dayMove(row: Pick<QuoteRow, 'last' | 'price24hAgo'>): { readonly change: string; readonly ratio: string } | null {
   const last = dec(row.last);
   const prev = dec(row.price24hAgo);
@@ -93,7 +82,6 @@ export function dayMove(row: Pick<QuoteRow, 'last' | 'price24hAgo'>): { readonly
   return { change: str(change), ratio: str(move) };
 }
 
-/** The move since the price 24 hours ago, as a signed percentage with two places; null when either side is missing. */
 export function changePct(row: QuoteRow): string | null {
   const move = dayMove(row);
   const ratioScaled = dec(move?.ratio);

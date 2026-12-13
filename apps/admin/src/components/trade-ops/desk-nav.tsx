@@ -6,7 +6,6 @@ import { cn } from '@intafaced/ui';
 import { keepCurrentInView } from '@/components/keep-in-view';
 import { DESK_ROOMS } from '@/lib/trade-ops/rooms';
 
-/** Room switcher across the top of every trade-desk page. Current room is marked with aria-current and the lime underline. */
 export function DeskNav() {
   const pathname = usePathname();
   return (

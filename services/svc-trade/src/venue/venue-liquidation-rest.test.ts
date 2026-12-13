@@ -1,6 +1,6 @@
 import http from 'node:http';
 import Fastify, { type FastifyInstance } from 'fastify';
-import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, describe, expect, it, beforeEach, vi } from 'vitest';
 import { keccak256, toHex } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
 import { parseAmount } from '@intafaced/ledger-client/money';
@@ -15,12 +15,14 @@ import { UserVenueDoor } from './user-venue-door.js';
 import { VENUE_ADL_VERSION_STALE, attachUserVenueRoutes } from './user-venue-rest.js';
 import { UserVenueRouter } from './venue-router.js';
 import { memoryVenueAdlAcks, type VenueAdlAcks } from './venue-adl-acks.js';
-
-/**
- * J-derivatives-07 through svc-trade's venue door: a liquidation's state, parts and fee, the venue's insurance fund, its
- * auto-deleveraging rules with the person's acknowledged version, the person's deleveragings, and the public alerts, each
- * the TEST venue's own figure passed through, never computed here. Every figure is TEST.
- */
+const TEST_NOW_MS = Date.parse('2026-12-13T00:00:00.000Z');
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(TEST_NOW_MS);
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
 
 const USER = { userId: '11111111-1111-4111-8111-1111111111d7', sid: 's-7', scopes: ['trade:read', 'trade:write'] } as Principal;
 const key = privateKeyToAccount(keccak256(toHex('intafaced TEST wallet svc-trade venue liquidation rest')));
@@ -53,10 +55,10 @@ async function mount(acks: VenueAdlAcks | null = memoryVenueAdlAcks(), fetchVia?
     slippageCapBps: null,
     closeSlippageBps: 1000,
     spreadLimitBps: 100,
-    now: () => new Date(),
+    now: () => new Date(TEST_NOW_MS),
     listings: new StoreVenueRoutingGate(listedTestStore(['BTC-PERP', 'XLIQ-PERP'])),
   });
-  const router = new UserVenueRouter({ doors: [door], store: new InMemoryPreparedActionStore(), now: () => new Date() });
+  const router = new UserVenueRouter({ doors: [door], store: new InMemoryPreparedActionStore(), now: () => new Date(TEST_NOW_MS) });
   attachUserVenueRoutes(app, router, {
     requirePrincipal: () => USER,
     requireTradeJurisdiction: () => true,
@@ -113,7 +115,6 @@ describe('J-derivatives-07 through the venue door', () => {
     sim.setMark('XLIQ-PERP', parseAmount('92'));
     const live = (await get(`/api/v1/venue/liquidation?owner=${owner}&symbol=XLIQ-PERP`)).json().value;
     expect(live).toMatchObject({ state: 'in_progress' });
-    // A change the venue refuses meanwhile answers its reason, as the venue wrote it.
     const refused = await app.inject({
       method: 'POST',
       url: '/api/v1/venue/prepare',
@@ -130,7 +131,6 @@ describe('J-derivatives-07 through the venue door', () => {
     const list = (await get(`/api/v1/venue/liquidations?owner=${owner}`)).json().value;
     const mine = list.find((l: { liquidationId: string }) => l.liquidationId === live.liquidationId);
     expect(mine).toMatchObject({ symbol: 'XLIQ-PERP', side: 'long', state: 'done' });
-    // Every figure a decimal string, every part the venue's own id.
     expect(mine.parts.map((p: Record<string, string>) => [p.partId, p.size, p.price, p.fee, p.feeAsset])).toEqual([
       [`${live.liquidationId}-1`, '0.5', '92', '0.46', 'USDC'],
       [`${live.liquidationId}-2`, '0.5', '91', '0.455', 'USDC'],
@@ -178,7 +178,6 @@ describe('J-derivatives-07 through the venue door', () => {
     expect(ack.json()).toMatchObject({ acknowledged: true, acknowledgedVersion: 'TEST-adl-1' });
     sim.setAdlRules({ version: 'TEST-adl-2', text: 'TEST rule: new words.' });
     try {
-      // The venue's new version: the stored one no longer satisfies, and acknowledging the old one is refused.
       expect((await get('/api/v1/venue/adl-disclosure')).json()).toMatchObject({
         acknowledged: false,
         acknowledgedVersion: 'TEST-adl-1',

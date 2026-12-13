@@ -8,6 +8,7 @@ import { asDesk, clearOfGuestWindowEdge } from './help-centre.mjs';
 import { keyHolder, makeKey, withKey } from './developer.mjs';
 import { nextCode } from './identity-factors.mjs';
 import { partnerMainBalance } from './partner.mjs';
+import { askAuthenticatorSetup, openSecurity } from './security-room.mjs';
 
 // J-identity-13, in the running app (docs/roadmap/journeys.json): I think my account was compromised. Tests titled
 // "J-identity-13 #<n>" prove a whole step. #3 to #6 follow one TEST person in order (their case, their freeze, their
@@ -78,8 +79,7 @@ async function caseOf(session) {
  */
 async function addAuthenticatorAfterPasskey(page, totp) {
   await page.goto('/uc/safe');
-  await page.getByRole('button', { name: 'Start authenticator setup' }).click();
-  await page.getByRole('button', { name: 'Start authenticator setup' }).last().click();
+  await askAuthenticatorSetup(page);
   const showKey = page.getByRole('button', { name: 'Show setup key' });
   const refusal = page.getByTestId('failure');
   await expect(showKey.or(refusal.getByRole('button', { name: 'Confirm it is you' }))).toBeVisible();
@@ -112,13 +112,13 @@ test(`${J} #1 the official channels page says whether a domain is on the publish
   const [sender] = CHANNELS.senders;
   expect(domain, 'the TEST list names a domain').toBeTruthy();
 
-  // Security links to the page, where a signed-in person starts.
+  // Security opens the same part one tap away, where a signed-in person starts.
   await signUpInBrowser(page, person('jo'));
   await page.goto('/uc/safe');
-  await page.getByTestId('security__checklist').getByRole('link', { name: 'Official channels and scam guides' }).click();
-  await expect(page).toHaveURL(/\/help\/official-channels$/);
+  const opened = await openSecurity(page, 'channels');
+  await expect(opened.getByRole('heading', { level: 2, name: 'Official channels and scam guides', exact: true })).toBeVisible();
   const room = page.getByTestId('official-channels');
-  await expect(room.getByRole('heading', { level: 1 })).toHaveText('Official channels');
+  await expect(room.getByRole('heading', { level: 2, name: 'Official channels', exact: true })).toBeVisible();
   // The list is the owner's (on this stack a TEST list, labelled so).
   await expect(room.getByTestId('official-channels__list')).toContainText(domain);
   await expect(room.getByTestId('official-channels__list')).toContainText(sender);
@@ -187,6 +187,7 @@ test(`${J} #2 a phishing report signed in or out is a ticket in the phishing cat
   const who = person('jp');
   await signUpInBrowser(page, who);
   await page.goto('/uc/safe');
+  await openSecurity(page, 'channels');
   await page.getByRole('link', { name: 'Report a scam message' }).click();
   await expect(page).toHaveURL(/\/support\/new\?topic=phishing$/);
   await expect(page.getByRole('combobox', { name: 'Topic' })).toHaveValue('phishing');
@@ -216,8 +217,14 @@ test(`${J} #2 a phishing report signed in or out is a ticket in the phishing cat
   await field.fill(headers);
   await page.getByRole('button', { name: 'Review request' }).click();
   await page.getByRole('button', { name: 'Send request' }).click();
-  // The new request opens on its own page; the ticket's history starts with it.
-  await expect(page.getByRole('main').getByRole('heading', { name: 'Request opened' })).toBeVisible();
+  // The new request opens on its own page; the ticket's history, one tap away behind its status, starts with it.
+  const main = page.getByRole('main');
+  await expect(page).toHaveURL(/\/support\/tickets\/[0-9a-f-]{36}$/);
+  await expect(main.getByRole('heading', { name: 'TEST a mail asked for my password' })).toBeVisible();
+  await main.getByTestId('support-detail-head').getByRole('button', { name: 'Open', exact: true }).click();
+  await expect(
+    page.getByRole('dialog', { name: 'About this request', exact: true }).getByText('Request opened', { exact: true }),
+  ).toBeVisible();
   const mine = await session.get(query('/api/support/trpc/listMine', { limit: 100 }));
   expect(mine.status).toBe(200);
   const reported = mine.body.result.data.filter((ticket) => ticket.subject === 'TEST a mail asked for my password');
@@ -308,7 +315,7 @@ test(`${J} #3 "my account is compromised" ends every session and key, freezes th
   await page.getByRole('link', { name: 'My account is compromised' }).click();
   await expect(page).toHaveURL(/\/uc\/safe\/compromised$/);
   const room = page.getByTestId('compromised');
-  await expect(room.getByRole('heading', { level: 1 })).toHaveText('My account is compromised');
+  await expect(page.getByRole('heading', { level: 2, name: 'My account is compromised', exact: true })).toBeVisible();
   await expect(room.getByTestId('compromised__what')).toContainText('Every sign-in and every API key ends, this one too.');
   await expect(room.getByTestId('compromised__what')).toContainText('Your account is frozen, so no money can leave it.');
   await expect(room).not.toContainText(/recover your funds|get your money back/i);
@@ -377,6 +384,7 @@ test(`${J} #4 the checklist ticks itself when identity sees a password change an
   const due = Date.parse(opened.openedAt) + 21_000;
   if (Date.now() < due) await page.waitForTimeout(due - Date.now());
   await page.goto('/uc/safe');
+  await openSecurity(page, 'freeze');
   const frozen = page.getByTestId('security__card').filter({ has: page.getByRole('heading', { name: 'You froze this account' }) });
   await frozen.getByRole('button', { name: 'Reactivate my account' }).click();
   const confirm = frozen.getByTestId('step-up-confirm');
@@ -385,6 +393,7 @@ test(`${J} #4 the checklist ticks itself when identity sees a password change an
   await expect(page.getByText('Your account is active again.')).toBeVisible();
 
   // The person changes their password in Security; nothing is ticked by hand.
+  await openSecurity(page, 'password');
   const password = page.getByTestId('security__password');
   const next = `TEST-${randomBytes(9).toString('base64url')}-4c`;
   await password.getByLabel('Current password').fill(who.password);
@@ -457,6 +466,7 @@ test(`${J} #6 the anti-phishing code set afterwards rides on the next security m
   need('who', 'page', 'secret');
   const { page, who } = s;
   await page.goto('/uc/safe');
+  await openSecurity(page, 'phishing');
   const card = page.getByTestId('security__anti-phishing');
   const word = `Kite${randomBytes(3).toString('hex')}`;
   await card.getByRole('button', { name: 'Set a code' }).click();

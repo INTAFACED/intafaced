@@ -1,5 +1,4 @@
 // @vitest-environment happy-dom
-// Spot review: Cancel pressed while Confirm asks the venue again stops the order; nothing is signed or sent. TEST figures.
 import { act, createRef } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -7,12 +6,13 @@ import { venueStatusSchema, type VenueMarket } from '../../venue-api';
 import type { VenueAccount } from '../../venue/VenueKit';
 import type { TicketHandle } from './VenueSideForm';
 import { recordedVenueAccount, type RecordedVenueAccount } from '../../../../shared/recorded-venue.testkit';
+import { TestSessionProvider } from '../../../session';
+import { TestVenueProvider } from '../../venue/venue.testkit';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 const OWNER = '0x1111111111111111111111111111111111111111';
 const { preview, createSpotOrder, cancelSpotOrder, venue } = vi.hoisted(() => {
-  // TEST: the venue takes every order asked of it; its fees read as not known; a buy carries no builder fee.
   const preview = vi.fn(async (_owner: string, intent: { symbol: string; amount: string }) => ({
     ok: true,
     data: {
@@ -41,32 +41,10 @@ const { preview, createSpotOrder, cancelSpotOrder, venue } = vi.hoisted(() => {
     }),
   };
 });
-vi.mock('../../venue/VenueKit', async (original) => ({
-  ...(await original<typeof import('../../venue/VenueKit')>()),
-  useOwner: () => OWNER,
-  useVenueApi: () => venue,
-}));
-vi.mock('../../venue/venue-words', async (original) => ({
-  ...(await original<typeof import('../../venue/venue-words')>()),
-  useVenueApi: () => venue,
-}));
-vi.mock('../../../session/session', () => ({ useSession: () => ({ userId: null, api: {} }) }));
-vi.mock('../../venue/shared-read', async (original) => ({
-  ...(await original<typeof import('../../venue/shared-read')>()),
-  useVenueRead: () => ({ data: null, failure: null, reload: () => undefined }),
-}));
-vi.mock('../../../protocol/wallet/WalletProvider', async (original) => ({
-  ...(await original<typeof import('../../../protocol')>()),
-  useWallet: () => ({ status: 'disconnected', address: null, guard: null, wallets: [] }),
-}));
 vi.mock('../../../protocol/venue-wallet/connect-wallet', async (original) => ({
   ...(await original<typeof import('../../../protocol')>()),
   useConnectWallet: () => async () => ({ ok: true }),
 }));
-vi.mock('../../../../shared/preferences', async (original) => {
-  const real = await original<typeof import('../../../../shared/preferences')>();
-  return { ...real, usePreferences: () => real.currentPreferences() };
-});
 vi.mock('../../../../data/hooks', () => ({ useDataEnv: () => ({ poller: { recordExternalRequest: () => undefined } }) }));
 
 const { VenueSideForm } = await import('./VenueSideForm');
@@ -96,7 +74,6 @@ const ACCOUNT: VenueAccount = {
 };
 
 let recorded: RecordedVenueAccount;
-/** The recorded spot pair, with a step fine enough to show the rounding. */
 let market: VenueMarket;
 beforeAll(async () => {
   recorded = await recordedVenueAccount('J-cex-spot-01-hl-venue');
@@ -132,29 +109,38 @@ async function ticket(
 ) {
   await act(async () =>
     root.render(
-      <VenueSideForm
-        side={over.side ?? 'buy'}
-        type={over.type ?? 'limit'}
-        tif={over.tif ?? 'GTC'}
-        expireAt={over.expireAt ?? null}
-        protectionBps="500"
-        market={market}
-        status={status}
+      <TestVenueProvider
         owner={OWNER}
-        access="verified"
-        account={ACCOUNT}
-        worst={over.worst ?? null}
-        bid={over.bid ?? null}
-        ask={over.ask ?? null}
-        sizeUnit={over.sizeUnit ?? 'base'}
-        capSet
-        run={run}
-        onPlaced={() => undefined}
-        waiting={false}
-        settledKeys={[]}
-        rates={null}
-        handle={handle}
-      />,
+        api={venue}
+        read={() => ({ data: null, failure: null, reload: () => undefined })}
+        wallet={{ status: 'disconnected', address: null, guard: null, wallets: [] }}
+      >
+        <TestSessionProvider value={{ userId: null, api: {} }}>
+          <VenueSideForm
+            side={over.side ?? 'buy'}
+            type={over.type ?? 'limit'}
+            tif={over.tif ?? 'GTC'}
+            expireAt={over.expireAt ?? null}
+            protectionBps="500"
+            market={market}
+            status={status}
+            owner={OWNER}
+            access="verified"
+            account={ACCOUNT}
+            worst={over.worst ?? null}
+            bid={over.bid ?? null}
+            ask={over.ask ?? null}
+            sizeUnit={over.sizeUnit ?? 'base'}
+            capSet
+            run={run}
+            onPlaced={() => undefined}
+            waiting={false}
+            settledKeys={[]}
+            rates={null}
+            handle={handle}
+          />
+        </TestSessionProvider>
+      </TestVenueProvider>,
     ),
   );
 }
@@ -179,7 +165,6 @@ describe('the review is cancelled while Confirm asks the venue again', () => {
     await act(async () => go().click());
     await vi.waitFor(() => expect(button('Confirm buy')).toBeDefined());
 
-    // The venue is slow to answer Confirm's fresh preview.
     const real = preview.getMockImplementation()!;
     let release!: () => void;
     const gate = new Promise<void>((r) => (release = r));
@@ -188,15 +173,12 @@ describe('the review is cancelled while Confirm asks the venue again', () => {
       return real(o, i);
     });
     await act(async () => button('Confirm buy')!.click());
-    // The trader gives up: Cancel closes the review.
     await act(async () => button('Cancel')!.click());
     expect(button('Confirm buy')).toBeUndefined();
-    // The held preview now answers with unchanged numbers.
     await act(async () => {
       release();
       await gate;
     });
-    // Every step Confirm would take after the preview (signing, then the send) runs on promises: let them all settle.
     for (let turn = 0; turn < 10; turn += 1) await act(async () => undefined);
     expect(run).not.toHaveBeenCalled();
   });
@@ -211,7 +193,6 @@ describe('the review is cancelled while Confirm asks the venue again', () => {
     await act(async () => go().click());
     await vi.waitFor(() => expect(button('Confirm buy')).toBeDefined());
 
-    // Our engine is slow to answer: it takes the order only after the trader pressed Cancel.
     let release!: () => void;
     const gate = new Promise<void>((r) => (release = r));
     createSpotOrder.mockImplementationOnce(async () => {

@@ -1,7 +1,3 @@
-// garden/no-read-only-use-owner and garden/no-duplicate-wallet-bar on planted files:
-// read-only views calling `useOwner()` (directly, aliased, or even beside `Math.sign`) fire and name `useTradingAddress()`;
-// second `WalletBar` definitions fire and name the one `WalletBar`; signing/session files, the canonical `VenueKit.tsx`
-// and `WalletBar.tsx`, re-exports, `useTradingAddress()`, `useOwnerRead()`, and test files stay quiet.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';

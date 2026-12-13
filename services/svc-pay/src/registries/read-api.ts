@@ -12,27 +12,11 @@ import {
 } from './policy.js';
 import * as store from './store.js';
 
-/**
- * READ API FOR INTERNAL CONSUMERS (the conversion workstream, W6).
- *
- * Returns ONLY entries that are enabled AND fully configured. A blank limit,
- * confirmation count, fee source or payout cap drops the entry from every answer
- * here, so a consumer cannot route through a half-set row by accident. It is a
- * plain module, not a procedure: it has no wire surface and no founder session.
- *
- * It reads the database on every call and never caches: an unreadable registry
- * throws, which the caller must treat as "refuse", never as "empty, so anything
- * goes". "No entry" is the same answer as "unreadable" for routing purposes.
- */
 export interface RegistryReader {
-  /** Enabled, testnet, fully configured venues, best priority first (lowest number first). */
   listRoutableVenues(): Promise<VenueState[]>;
-  /** Routable venues that list `pair` and accept `amount` (within min and max), in priority order. */
   venuesFor(request: { pair: string; amount: string }): Promise<VenueState[]>;
   listRoutableNetworks(): Promise<NetworkState[]>;
-  /** The routable wallet routes (payout allowed, cap set) whose network is also routable and lists the asset. */
   listRoutableWalletRoutes(): Promise<WalletRouteState[]>;
-  /** May this merchant be paid out `amount` of `assetCode` on `networkId`? Refuses with a typed code, never throws for a "no". */
   evaluatePayout(request: {
     assetCode: string;
     networkId: string;

@@ -1,4 +1,3 @@
-/** Scaled orders: form and cost, the batch answer per order, and recovery by reading the book back by id prefix. */
 import { useCallback, useState } from 'react';
 import type { Order } from '../../trade-api';
 import { WriteNotice } from '../rooms/RoomNotices';
@@ -23,7 +22,6 @@ export function ScaledTab({ markets }: { markets: readonly ExecMarket[] }) {
 
   const freeOf = useCallback((asset: string) => (balances.status === 'ready' ? (balances.data[asset]?.free ?? null) : null), [balances]);
 
-  /** Reads open and closed orders of the market and keeps those whose client id starts with this ladder's prefix. */
   async function read(nonce: string, symbol: string): Promise<boolean> {
     setChecking(true);
     const [open, closed] = await Promise.all([trade.orders('open', symbol, 500), trade.orders('closed', symbol, 500)]);
@@ -39,7 +37,6 @@ export function ScaledTab({ markets }: { markets: readonly ExecMarket[] }) {
     return true;
   }
 
-  /** The note holds `scl-<nonce>` and the market, so a check works even after a reload. A note from another screen is never read or released here. */
   async function checkPending(id: string) {
     if (writer.note.state === 'pending' && !ownsNote('scaled', writer.note.pending)) {
       setNote(t('Check in another room'));

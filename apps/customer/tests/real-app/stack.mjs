@@ -560,7 +560,7 @@ export function fund(email, asset, amount, ref) {
 }
 
 /** Waits `ms` on the real clock: the stack's own pace, which no event or door reports. */
-const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+export const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 /** A response as `{ status, body }`: the parsed JSON, or the raw text when it isn't JSON. */
 export async function json(res) {

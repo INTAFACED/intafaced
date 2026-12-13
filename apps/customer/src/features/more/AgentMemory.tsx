@@ -22,13 +22,7 @@ import {
   AGENTS_OWN_SHARE_CHECK,
   AGENTS_OWN_SHARE_SET,
 } from '@intafaced/contracts/agents-own-procedures';
-import { localeDateTime } from '@intafaced/i18n/display';
-
-/**
- * An own agent's Memory and Privacy pages and the privacy check before sharing it (AG-builder-02, AG-guardrails-04;
- * J-agents-09). Every item, period and decision shown is svc-agents' own; the page never works one out, and a blank
- * retention period reads "not set". Nothing here moves money.
- */
+import { Stamp } from '../../shared/Stamp';
 
 const KNOWN = new Set([
   'agents.retention_unset',
@@ -49,10 +43,8 @@ function Refused({ failed }: { failed: Failed }) {
   );
 }
 
-/** A short, stable name for a run: the start of its id. */
 const shortRun = (id: string) => id.slice(0, 8);
 
-/** The Memory page: memory on or off, and each remembered item with its source run and a Clear control. */
 export function MemoryPage({ agent, onOpenRun }: { agent: OwnAgent; onOpenRun: (runId: string) => void }) {
   const api = useApi();
   const { t } = agentMemoryCopy.useCopy();
@@ -83,7 +75,6 @@ function Memory({ agent, stored, onOpenRun }: { agent: OwnAgent; stored: OwnAgen
     setBusy(true);
     setRefused(null);
     setCleared(false);
-    // The switch follows the press at once; a refusal puts it back as svc-agents has it.
     setMemory({ ...memory, enabled });
     const res = await api.call(AGENTS_OWN_MEMORY_SET_ENABLED, { id: agent.id, enabled });
     setBusy(false);
@@ -100,7 +91,6 @@ function Memory({ agent, stored, onOpenRun }: { agent: OwnAgent; stored: OwnAgen
     setCleared(false);
     const res = await api.call(AGENTS_OWN_MEMORY_CLEAR, { id: agent.id, itemId });
     if (!res.ok) {
-      // Gone already (a lost reply, or another tab): read what is stored rather than act again.
       const again = await api.call(AGENTS_OWN_MEMORY_GET, { id: agent.id, limit: 200 });
       if (again.ok) setMemory(again.data);
       setBusy(false);
@@ -143,7 +133,9 @@ function Memory({ agent, stored, onOpenRun }: { agent: OwnAgent; stored: OwnAgen
                 {t('sourceRun', { run: shortRun(item.sourceRunId) })}
               </a>
             </td>
-            <td>{localeDateTime(new Date(item.createdAt))}</td>
+            <td>
+              <Stamp at={item.createdAt} />
+            </td>
             <td>
               <Button tone="quiet" disabled={busy} onClick={() => void clear(item.id)}>
                 {t('clear')}
@@ -159,7 +151,6 @@ function Memory({ agent, stored, onOpenRun }: { agent: OwnAgent; stored: OwnAgen
   );
 }
 
-/** The Privacy page: what is kept and for how long, each period the owner's or "not set", and the transcript control. */
 export function PrivacyPage({ agent }: { agent: OwnAgent }) {
   const api = useApi();
   const { t } = agentMemoryCopy.useCopy();
@@ -216,10 +207,6 @@ function Privacy({ agent, stored }: { agent: OwnAgent; stored: OwnAgentPrivacy }
   );
 }
 
-/**
- * Sharing the agent with its co-owners, behind the privacy check: the check lists what they would see, and nothing is
- * shared until the person confirms it. Cancel shares nothing.
- */
 export function ShareWithCoOwners({ agent }: { agent: OwnAgent }) {
   const api = useApi();
   const { t } = agentMemoryCopy.useCopy();
@@ -274,7 +261,6 @@ function Share({ agent, stored }: { agent: OwnAgent; stored: OwnAgentShare }) {
       <p>
         <span data-testid="share-state">{t(state)}</span>
       </p>
-      {/* The kit's tick box: the page's reset gives a bare checkbox no size, its lt-field one a person can tick. */}
       <Checkbox checked={transcripts} onCheckedChange={setTranscripts}>
         {t('includeTranscripts')}
       </Checkbox>

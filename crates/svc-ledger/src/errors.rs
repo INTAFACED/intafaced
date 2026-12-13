@@ -1,13 +1,7 @@
-//! The ledger's refusals and how each door answers them: `httpError` in `services/svc-ledger/src/s2s-http.ts` for the
-//! service doors, and the operator doors' own map in `operator-http.ts` (its auth refusals, then `guarded`'s catch).
-//! A refusal carries its code and its own message; the answer is the code's user copy (`userCopy`, the recorded
-//! `errors_table.rs`) where the TypeScript sends that instead.
-
 use service_kit::json::Json;
 
 use crate::errors_table::USER_COPY;
 
-// Codes the doors answer with their own status (`s2s-http.ts` `httpError`).
 pub const UNAUTHENTICATED: &str = "ledger.unauthenticated";
 pub const CALLER_UNBOUND: &str = "ledger.caller_unbound";
 pub const CALLER_FORBIDDEN: &str = "ledger.caller_forbidden";
@@ -24,7 +18,6 @@ pub const RESTORE_ASOF_UNANSWERABLE: &str = "ledger.restore_asof_unanswerable";
 pub const POST_RECIPE_UNKNOWN: &str = "ledger.recipe_unknown";
 pub const POST_RECIPE_INPUT_INVALID: &str = "ledger.recipe_input_invalid";
 
-/// `isWriteBlockCode`: the store cannot take a write right now; nothing was booked.
 pub const WRITE_BLOCKS: [&str; 4] = [
     "ledger.writes_blocked_store_disk_full",
     "ledger.writes_blocked_store_unavailable",
@@ -32,11 +25,8 @@ pub const WRITE_BLOCKS: [&str; 4] = [
     POST_EXPIRED,
 ];
 
-/// A post whose signature is older than `engine::POST_SIGNATURE_MAX_AGE_SECONDS` at its last statement: nothing is
-/// booked, and the caller's wait before it treats the key as dead holds (intafaced#12375).
 pub const POST_EXPIRED: &str = "ledger.writes_blocked_post_expired";
 
-/// The request as asked cannot be answered and the fix is the caller's: 400 with the refusal's own message.
 pub const CALLER_FIXES: [&str; 22] = [
     "ledger.history_range_invalid",
     "ledger.history_range_too_large",
@@ -62,7 +52,6 @@ pub const CALLER_FIXES: [&str; 22] = [
     "ledger.partner_fee_rate_unset",
 ];
 
-/// `REGISTRY_REFUSALS` (`ledger/supported-assets.ts`): the asset registry's refusals of the caller's request.
 pub const REGISTRY_REFUSALS: [&str; 6] = [
     "ledger.asset_not_found",
     "ledger.asset_precision_unset",
@@ -72,7 +61,6 @@ pub const REGISTRY_REFUSALS: [&str; 6] = [
     "ledger.asset_list_filter_invalid",
 ];
 
-/// `userCopy(code)`: the catalogue's English for a code, or the code itself when the catalogue has none.
 pub fn user_copy(code: &str) -> String {
     USER_COPY
         .iter()
@@ -80,21 +68,19 @@ pub fn user_copy(code: &str) -> String {
         .map_or_else(|| code.to_owned(), |(_, copy)| (*copy).to_owned())
 }
 
-/// What a service door's handler throws, as `httpError` tells them apart.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Failure {
-    /// A `LedgerError`: its code and own message.
-    Ledger { code: String, message: String },
-    /// `InsufficientFundsError`: the answer names the account, the asset and both amounts (decimal strings).
+    Ledger {
+        code: String,
+        message: String,
+    },
     InsufficientFunds {
         account_id: String,
         asset_id: String,
         requested: String,
         available: String,
     },
-    /// A `ZodError` from a door's input: its message is `JSON.stringify(issues, null, 2)`.
     Zod(String),
-    /// Anything else: the ledger's own fault.
     Fault,
 }
 
@@ -115,7 +101,6 @@ fn body(message: &str, code: Option<&str>) -> Json {
     Json::Object(o)
 }
 
-/// `httpError(err)`: the status and body a service door answers a failure with.
 pub fn http_error(err: &Failure) -> (u16, Json) {
     match err {
         Failure::InsufficientFunds {
@@ -160,7 +145,6 @@ pub fn http_error(err: &Failure) -> (u16, Json) {
     }
 }
 
-/// An operator door's auth refusal (`AuthError`): 403 for `scope.denied`, else 401 (`statusForAuthError`).
 pub fn auth_error(message: &str, code: &str) -> (u16, Json) {
     (
         if code == "scope.denied" { 403 } else { 401 },
@@ -168,18 +152,14 @@ pub fn auth_error(message: &str, code: &str) -> (u16, Json) {
     )
 }
 
-/// An operator lookup whose input does not parse: 400 with the door's fixed sentence (`LOOKUP_INPUT_INVALID`).
 pub fn lookup_invalid(message: &str) -> (u16, Json) {
     (400, body(message, Some("ledger.lookup_input_invalid")))
 }
 
-/// `guarded`'s catch-all on an operator door: 400, the thrown message, `ledger.operator_request_failed`.
 pub fn operator_failed(message: &str) -> (u16, Json) {
     (400, body(message, Some("ledger.operator_request_failed")))
 }
 
-/// A typed refusal `guarded` answers with its own status, message and code (`DualControlError`,
-/// `ActionApprovalConsumeError`, `ledger.freeze_attributed`).
 pub fn operator_coded(status: u16, message: &str, code: &str) -> (u16, Json) {
     (status, body(message, Some(code)))
 }

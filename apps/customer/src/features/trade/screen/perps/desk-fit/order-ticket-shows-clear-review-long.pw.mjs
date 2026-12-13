@@ -4,8 +4,6 @@ import { LOADING, prepareDemoPage } from '../../../../../../tests/demo-world/pag
 
 useDemoNode();
 
-// The Trade layout at 1710x985 and 1440x900 computers: a limit order filled in, the ticket at its top. Its foot, Clear and
-// Review long, sits inside the panel's visible body with nothing drawn under it, the fields scrolling above (issue 12329).
 for (const [width, height] of [
   [1710, 985],
   [1440, 900],
@@ -32,8 +30,6 @@ for (const [width, height] of [
     const review = ticket.getByRole('button', { name: 'Review long' });
     await expect(clear).toBeAttached();
     await expect(review).toBeAttached();
-    // The ticket at its top: the order panel scrolled to the ticket's first line, its fields unscrolled. A live trading
-    // session puts the ticket first in the column; the demo world's trader has none, so the offer to start one sits above.
     await ticket.evaluate((panel) => {
       const body = panel.querySelector('.pd-panel-body');
       for (const box of panel.querySelectorAll('.pdt-fields')) box.scrollTop = 0;
@@ -52,7 +48,6 @@ for (const [width, height] of [
         window: innerHeight,
         keys: keys.map((key) => {
           const r = key.getBoundingClientRect();
-          // What is drawn at the key's centre is the key itself: no field or note lies under or over it.
           const hit = document.elementFromPoint((r.left + r.right) / 2, (r.top + r.bottom) / 2);
           return { name: key.textContent.trim(), top: r.top, bottom: r.bottom, own: !!hit && key.contains(hit) };
         }),

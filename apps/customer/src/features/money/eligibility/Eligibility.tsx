@@ -7,12 +7,6 @@ import type { Eligibility } from '../contracts';
 import { accountDetailsCopy } from '../account-details-copy';
 import { Failure, Loading, Panel } from '../bank-settings/parts';
 
-/**
- * Who can open an account (BK-acct-03): the countries, account types and product limits the bank has published, exactly as
- * published, and, for a country the customer types, whether the bank is available there. A rule set that has not been published
- * refuses in words and nothing is listed in its place.
- */
-
 function EligibilityView({ data }: { data: Eligibility }) {
   const { t } = accountDetailsCopy.useCopy();
   const { rules, verdict } = data;

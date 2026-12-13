@@ -88,8 +88,6 @@ describe('edge principal — forgery', () => {
     expect(verifyForwardedPrincipal(raw, sig, SECRET).principal).toBeNull();
   });
 
-  // The attack this whole module exists to stop: reach the port, claim to be
-  // someone else with treasury scope and MFA already satisfied.
   it('refuses a self-escalated principal replayed under a captured signature', () => {
     const honest = principal({ scopes: ['trade:read'], mfa: false });
     const { sig } = forward(honest);
@@ -137,8 +135,6 @@ describe('edge principal — forgery', () => {
   });
 
   it('refuses a correctly signed payload that is not a principal', () => {
-    // The edge is trusted to be honest, not to be bug-free. A signed value of
-    // the wrong shape must not reach a scope check half-formed.
     for (const value of ['{}', '[]', 'null', '"admin"', '{"userId":"not-a-uuid","scopes":[]}']) {
       const result = verifyForwardedPrincipal(value, signPrincipalHeader(value, SECRET), SECRET);
       expect(result.principal).toBeNull();
@@ -194,10 +190,6 @@ describe('createEdgeContext', () => {
     expect(() => createEdgeContext({ secret: 'short', serviceName: 'svc-test' })).toThrow(/at least 32/);
   });
 
-  // A present service-to-service secret shorter than 32 characters is the same
-  // offline-guessable HMAC as a short principal secret. Boot must refuse it,
-  // including svc-ledger, so the context never mounts and the short secret is
-  // never handed to verifyServiceHeaders. Omitting the secret stays optional.
   it('refuses a present internal secret shorter than 32 characters and does not mount, including svc-ledger', () => {
     expect(() => createEdgeContext({ secret: SECRET, serviceName: 'svc-ledger', internalSecret: 'short' })).toThrow(EdgeTrustError);
     expect(() => createEdgeContext({ secret: SECRET, serviceName: 'svc-ledger', internalSecret: 'short' })).toThrow(/svc-ledger/);
@@ -236,8 +228,6 @@ describe('createEdgeContext', () => {
 
     const built = ctx({ headers: { [EDGE_PRINCIPAL_HEADER]: raw, [EDGE_SIGNATURE_HEADER]: 'deadbeef' }, id: 1 });
 
-    // Anonymous, so `protectedProcedure` throws UNAUTHORIZED at the procedure
-    // rather than the transport 500-ing and telling an attacker they got close.
     expect(built.principal).toBeNull();
   });
 
@@ -256,9 +246,6 @@ describe('createEdgeContext', () => {
     expect(built.principal).not.toBeNull();
   });
 
-  // S13-6: a service caller and a user principal are independent. Omitting
-  // internalSecret must not invent a service identity from serviceName or
-  // from an unsigned header — otherwise every public request looks like S2S.
   it('omitting internalSecret yields service:null rather than inventing a service identity', () => {
     const ctx = createEdgeContext({ secret: SECRET, serviceName: 'svc-test' });
 
@@ -266,9 +253,6 @@ describe('createEdgeContext', () => {
     expect(ctx({ headers: { 'x-intafaced-service': 'svc-ledger' } }).service).toBeNull();
   });
 
-  // verifyServiceHeaders fails closed on missing credentials (service:null,
-  // rejected:'missing'). Wiring it when the secret IS set must not 500 a
-  // public request and tell an attacker they got close.
   it('with internalSecret set but no S2S headers, service is still null rather than a 500', () => {
     const ctx = createEdgeContext({ secret: SECRET, serviceName: 'svc-test', internalSecret: OTHER_SECRET });
 
@@ -279,7 +263,6 @@ describe('createEdgeContext', () => {
 
 const S2S_BODY = JSON.stringify({ amount: '10.000000000000000001' });
 
-/** Same object `retainRawBody` keys, so `rawBodyOf` inside createEdgeContext sees the bytes. */
 function retainedEdgeRequest(headers: Record<string, string | string[] | undefined>, body: string): EdgeRequest {
   const parsers: RawBodyHost['addContentTypeParser'] extends (
     contentType: string,
@@ -335,10 +318,6 @@ describe('createEdgeContext — S2S body bind (tRPC HMAC)', () => {
     expect(ctx(retainedEdgeRequest(headers, S2S_BODY)).service).toBe('svc-trade');
   });
 
-  // Was: "accept-both (default) still admits v2 when the request was not retained".
-  // That encoded the hole: the tRPC edge context defaulted to accept-both, so an
-  // authentic v2 signature (e.g. the digest of the EMPTY body, replayed) was a
-  // service for any body. The tRPC door now defaults to require.
   it('defaults to require: v2 without retained bytes is refused (body-unavailable)', () => {
     const headers = serviceAuthHeadersForBody('svc-trade', OTHER_SECRET, S2S_BODY);
     const ctx = createEdgeContext({ secret: SECRET, serviceName: 'svc-test', internalSecret: OTHER_SECRET });
@@ -370,9 +349,6 @@ describe('createEdgeContext — S2S body bind (tRPC HMAC)', () => {
     expect(ctx({ headers }).service).toBeNull();
   });
 
-  // Was: "accept-both still admits a legacy v1 caller" under the default. The tRPC
-  // door has no v1 callers (every outbound client signs v2), so the default now
-  // refuses an unbound v1 signature; accept-both is the explicit downgrade.
   it('defaults to require: a legacy v1 caller (unbound signature) is refused', () => {
     const headers = serviceAuthHeaders('svc-trade', OTHER_SECRET);
     const ctx = createEdgeContext({ secret: SECRET, serviceName: 'svc-test', internalSecret: OTHER_SECRET });
@@ -392,9 +368,6 @@ describe('createEdgeContext — S2S body bind (tRPC HMAC)', () => {
     expect(ctx({ headers }).service).toBe('svc-trade');
   });
 
-  // The tRPC Fastify plugin replaces the JSON parser in its scope with
-  // parseAs:'string', so retainRawBody's parser never runs; the onRequest marker
-  // still does. These model that request: marker set, wire text on req.body.
   describe('tRPC adapter request (marker set, body as the wire string)', () => {
     function adapterRequest(headers: Record<string, string>, body: string | undefined): EdgeRequest {
       const hooks: Array<(req: object, reply: unknown, done: () => void) => void> = [];
@@ -449,7 +422,6 @@ describe('createEdgeContext — S2S body bind (tRPC HMAC)', () => {
 
 describe('edge principal — only svc-edge can sign (Ed25519)', () => {
   const edge = generateEdgePrincipalKeyPair();
-  // Test-only values. Production lifetime and skew are required service config with no default.
   const LIMITS = { maxLifetimeSeconds: 120, clockSkewSeconds: 10 };
   const TRUST = { publicKey: edge.publicKey, limits: LIMITS };
   const founder = principal({ scopes: ['admin:write', 'admin:treasury', 'trade:write'], tier: 'institutional', mfa: true });
@@ -481,7 +453,6 @@ describe('edge principal — only svc-edge can sign (Ed25519)', () => {
   });
 
   it('the legacy shared-secret form still verifies for any holder of the secret until services migrate', () => {
-    // Existing behaviour, unchanged by this package; services move to the public key in follow-ups.
     const forged = forward(founder, SECRET, 'DE');
     expect(verifyForwardedPrincipal(forged.raw, forged.sig, SECRET, new Date(), 'DE').principal?.scopes).toContain('admin:treasury');
   });

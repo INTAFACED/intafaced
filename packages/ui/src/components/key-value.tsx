@@ -5,35 +5,25 @@ import { type AsOf, asOfIso, formatAsOf } from './freshness.js';
 import { UNKNOWN } from './numbers.js';
 
 export interface KeyValueItem {
-  /** Stable React key. Defaults to the label. */
   key?: string;
   label: string;
-  /** Pre-formatted text. null = unknown: draws the dash with an sr-only "unknown", never 0. */
   value: string | null;
   hint?: string;
-  /** IDs, addresses and references: uses the mono face. */
   mono?: boolean;
-  /** When this value was read; drawn small under the value as "as of 14:03:07". */
   asOf?: AsOf;
 }
 
 export interface KeyValueProps extends Omit<React.ComponentProps<'dl'>, 'children'> {
   items: KeyValueItem[];
-  /** inline = label left, value right in a fixed lane; stacked = label above value. */
   layout?: 'inline' | 'stacked';
   density?: Density;
-  /** Replaces the English sr-only word read for a dash. */
   unknownLabel?: string;
-  /** Replaces the English "as of". */
   asOfLabel?: string;
-  /** Used to format item asOf times. Undefined = the viewer's zone and locale. */
   timeZone?: string;
   locale?: string;
-  /** Epoch ms; only decides whether an item asOf shows its date as well. */
   now?: number;
 }
 
-/** Label / value rows for detail panes and receipts, as a real description list with hairline separators. */
 export function KeyValue({
   items,
   layout = 'inline',

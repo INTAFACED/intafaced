@@ -150,12 +150,13 @@ test(`${J}, part of #10, checked on our own book: historical tick, book and trad
   }
 
   // ── Customer Data downloads room under Developers shows the published windows, checksums and download links ────────────
-  // Sign in, then open the Developers home and press its Open data downloads link as a trader does rather than deep-linking.
+  // Sign in, then open the Developers home and press its Data downloads link as a trader does rather than deep-linking.
   await signIn(page, s.who);
   await page.goto('/developers');
-  await page.getByRole('main').getByRole('link', { name: 'Open data downloads', exact: true }).click();
+  await page.getByRole('navigation', { name: 'Contents', exact: true }).getByRole('link', { name: 'Data downloads', exact: true }).click();
   await expect(page).toHaveURL(/\/developers\/downloads$/);
-  await expect(page.getByRole('heading', { name: 'Data downloads', level: 1, exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Developers', level: 1, exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Data downloads', level: 2, exact: true })).toBeFocused();
   const table = page.getByTestId('history-datasets-table');
   await expect(table).toBeVisible();
   for (const kind of ['trades', 'candles']) {

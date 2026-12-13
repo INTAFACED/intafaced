@@ -9,9 +9,9 @@ import { tradingAccountCopy } from './trading-account-copy';
 import { useSession } from '../../session';
 import { BANK_OWN_MOVES_LIST } from '@intafaced/contracts/bank-own-moves-procedures';
 import { BANK_PAY_YOURSELF_SUMMARY } from '@intafaced/contracts/bank-pay-yourself-procedures';
-import { localeDateTime } from '@intafaced/i18n/display';
+import { usePreferences } from '../../../shared/preferences';
+import { stamp, utcDay } from '../../../shared/time';
 
-/** One liquidation part as the statement file lists it. */
 type LiquidationRow = {
   id: string;
   ref: string;
@@ -22,11 +22,6 @@ type LiquidationRow = {
   fee: string;
   feeAsset: string;
 };
-/**
- * One line of the statement as the room lists it (J-derivatives-25 #12): a move, fill or fee, from the source that
- * recorded it (the venue, or the partner for its own leg of a move), with that source's reference and, for a leg on
- * chain, its transaction. `fee` is null where the source reports none: shown as "not known", never 0.
- */
 export type StatementEntry = {
   key: string;
   record: string;
@@ -44,19 +39,14 @@ type Made =
   | { at: 'refused'; text: string }
   | { at: 'made'; job: VenueStatementJob; csv: string | null; liquidations: LiquidationRow[]; entries: StatementEntry[] };
 
-/** The file's rows, by column name. The venue's ids, symbols and decimals hold no comma or quote. */
 function fileRows(csv: string): Record<string, string>[] {
   const [head, ...lines] = csv.trimEnd().split('\n');
   const cols = (head ?? '').split(',');
   return lines.map((line) => Object.fromEntries(line.split(',').map((v, i) => [cols[i] ?? '', v])));
 }
 
-/** The most own moves svc-bank lists in one read (`ownMoves.list`'s limit). */
 const MOVES_READ = 100;
 
-const utcToday = (at: Date) => at.toISOString().slice(0, 10);
-
-/** The file's every move, fill and fee, with the venue's reference: orders are not moves, so they stay in the file only. */
 export function venueEntries(rows: readonly Record<string, string>[], venue: string): StatementEntry[] {
   return rows
     .filter((r) => r.record && r.record !== 'order')
@@ -69,7 +59,6 @@ export function venueEntries(rows: readonly Record<string, string>[], venue: str
       fee: r.fee ? `${r.fee} ${r.fee_asset ?? ''}`.trim() : null,
       source: r.source || venue,
       ref: r.source_ref ?? '',
-      // A withdrawal's reference is the chain transaction that paid it, where the venue reports one.
       chainTx: r.record === 'withdrawal' && /^0x[0-9a-f]{64}$/i.test(r.source_ref ?? '') ? (r.source_ref ?? null) : null,
     }));
 }
@@ -77,20 +66,15 @@ export function venueEntries(rows: readonly Record<string, string>[], venue: str
 const inRange = (iso: string | null | undefined, from: string, to: string) =>
   !!iso && Date.parse(iso) >= Date.parse(from) && Date.parse(iso) < Date.parse(to);
 
-/**
- * The trading account's statement (J-derivatives-26 #7): one file of the venue account's orders, trades, liquidations and
- * money movements for the days picked, built by svc-trade from the venue's own records and fingerprinted. Each
- * liquidation part the file lists is shown with the venue's fee and its part and liquidation ids, read from the file only
- * once its fingerprint is checked. Asking again for the same days is the same job and the same file; nothing moves.
- */
 export function TradingStatement({ status, owner }: { status: VenueUp; owner: string }) {
+  const { timeZone } = usePreferences();
   const { t } = tradingAccountCopy.useCopy();
   const venue = useVenueApi();
   const { api } = useSession();
   const name = status.venue.displayName;
   const [asOf, setAsOf] = useState(() => new Date());
-  const [fromDay, setFromDay] = useState(() => utcToday(new Date()));
-  const [toDay, setToDay] = useState(() => utcToday(new Date()));
+  const [fromDay, setFromDay] = useState(() => utcDay(new Date()));
+  const [toDay, setToDay] = useState(() => utcDay(new Date()));
   const [made, setMade] = useState<Made>({ at: 'idle' });
 
   async function make() {
@@ -104,21 +88,15 @@ export function TradingStatement({ status, owner }: { status: VenueUp; owner: st
     if (!job.ok) return setMade({ at: 'refused', text: job.code ? refusalCopy(job.code).title : t('statementRefused') });
     if (job.data.status !== 'finished') return setMade({ at: 'made', job: job.data, csv: null, liquidations: [], entries: [] });
     const file = await venue.statementFile(job.data.id);
-    // Only the file the job fingerprinted is shown or saved.
     if (!file.ok || file.data.sha256 !== job.data.sha256 || (await sha256Hex(file.data.csv)) !== job.data.sha256)
       return setMade({ at: 'refused', text: t('statementMismatch') });
     const rows = fileRows(file.data.csv);
-    // The partner's own legs of the moves in the range, from the partner's records through svc-bank: the move in's
-    // partner send to the wallet, and the move out's pay-in the partner credited. Unread, the statement is refused
-    // rather than shown with a gap.
     const [moves, payIns] = await Promise.all([
       api.call(BANK_OWN_MOVES_LIST, { limit: MOVES_READ }),
       api.call(BANK_PAY_YOURSELF_SUMMARY, undefined),
     ]);
     if (!moves.ok || !payIns.ok) return setMade({ at: 'refused', text: t('statementPartnerUnread') });
     const { from: jobFrom, to: jobTo } = job.data;
-    // The list holds the newest moves only: when it is full and its oldest is inside the range, older moves in the range
-    // may be missing, so the statement is refused rather than shown with a gap.
     const oldest = moves.data.at(-1);
     if (moves.data.length >= MOVES_READ && oldest && Date.parse(oldest.createdAt) > Date.parse(jobFrom))
       return setMade({ at: 'refused', text: t('statementTooManyMoves', { count: MOVES_READ }) });
@@ -170,7 +148,7 @@ export function TradingStatement({ status, owner }: { status: VenueUp; owner: st
     const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
     const link = document.createElement('a');
     link.href = url;
-    link.download = `statement-${job.from.slice(0, 10)}-${utcToday(new Date(Date.parse(job.to) - 1))}.csv`;
+    link.download = `statement-${job.from.slice(0, 10)}-${utcDay(new Date(Date.parse(job.to) - 1))}.csv`;
     link.click();
     URL.revokeObjectURL(url);
   }
@@ -213,13 +191,12 @@ export function TradingStatement({ status, owner }: { status: VenueUp; owner: st
       {made.at === 'made' && made.csv !== null ? (
         <div data-testid="statement-entries">
           <p>{t('statementEntries', { count: made.entries.length })}</p>
-          {/* One entry a row of short lines, so it reads in the trading column; each long id is shortened, whole on hover. */}
           <ul className="lt-stack" aria-label={t('statementEntriesLabel')}>
             {made.entries.map((e) => (
               <li key={e.key} data-record={e.record} data-ref={e.ref}>
                 <p>
                   <strong data-cell="record">{t(recordWord(e.record))}</strong> · <span data-cell="what">{e.what}</span> ·{' '}
-                  <span data-cell="time">{e.time ? localeDateTime(new Date(e.time)) : ''}</span>
+                  <span data-cell="time">{e.time ? stamp(e.time, timeZone) : ''}</span>
                 </p>
                 <dl className="lt-kv">
                   <div>
@@ -297,7 +274,6 @@ export function TradingStatement({ status, owner }: { status: VenueUp; owner: st
   );
 }
 
-/** The partner's name as its own records give it. */
 function partnerOf(moves: readonly { partner: string }[]): string | null {
   return moves.find((m) => m.partner && m.partner !== 'not known')?.partner ?? null;
 }
@@ -325,7 +301,6 @@ function recordWord(record: string): RecordWord {
   }
 }
 
-/** A long id the way a person reads it: its first and last characters, the whole id on hover. */
 function shortId(id: string): string {
   return id.length > 24 ? `${id.slice(0, 12)}…${id.slice(-8)}` : id;
 }

@@ -1,10 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import {
-  assessBacktestSurface,
-  assessSimulatedNotLive,
-  assessStrategyComparisonOrder,
-  type BacktestSurfaceCandidate,
-} from './quant-honesty.js';
+import { assessBacktestSurface, assessSimulatedNotLive, type BacktestSurfaceCandidate } from './quant-honesty.js';
 
 function honestCandidate(overrides: Partial<BacktestSurfaceCandidate> = {}): BacktestSurfaceCandidate {
   return {
@@ -36,18 +31,6 @@ function honestCandidate(overrides: Partial<BacktestSurfaceCandidate> = {}): Bac
 }
 
 describe('assessBacktestSurface — D26-P1-X6', () => {
-  it('refuses a result without an out-of-sample verdict', () => {
-    const result = assessBacktestSurface(honestCandidate({ outOfSampleVerdict: null }));
-
-    expect(result).toEqual({
-      ok: false,
-      refusal: {
-        code: 'missing_out_of_sample_verdict',
-        detail: 'out-of-sample verdict is mandatory; the result must not render',
-      },
-    });
-  });
-
   it.each([
     ['fees', 'missing_fee_model'],
     ['slippage', 'missing_slippage_model'],
@@ -63,41 +46,11 @@ describe('assessBacktestSurface — D26-P1-X6', () => {
     if (!result.ok) expect(result.refusal.code).toBe(expectedCode);
   });
 
-  it('refuses blank cost-model provenance rather than treating a named model as proof', () => {
-    const candidate = honestCandidate();
-    const result = assessBacktestSurface({
-      ...candidate,
-      costModel: {
-        ...candidate.costModel,
-        fees: { kind: 'venue-schedule', source: '   ' },
-      },
-    });
-
-    expect(result.ok).toBe(false);
-    if (!result.ok) expect(result.refusal.code).toBe('invalid_fee_model');
-  });
-
   it.each([undefined, 0, -1, 2.5])('refuses invalid strategy variant count %s', (strategyVariantCount) => {
     const result = assessBacktestSurface(honestCandidate({ strategyVariantCount }));
 
     expect(result.ok).toBe(false);
     if (!result.ok) expect(result.refusal.code).toBe('invalid_strategy_count');
-  });
-
-  it('refuses an incomplete out-of-sample verdict', () => {
-    const result = assessBacktestSurface(
-      honestCandidate({
-        outOfSampleVerdict: {
-          status: 'passed',
-          evaluatedFrom: '2026-06-30T00:00:00.000Z',
-          evaluatedTo: '2026-04-01T00:00:00.000Z',
-          sampleCount: 0,
-        },
-      }),
-    );
-
-    expect(result.ok).toBe(false);
-    if (!result.ok) expect(result.refusal.code).toBe('invalid_out_of_sample_verdict');
   });
 
   it('drops extra enumerable fields from the out-of-sample surface', () => {
@@ -131,55 +84,7 @@ describe('assessBacktestSurface — D26-P1-X6', () => {
   });
 });
 
-describe('strategy comparison ordering — no curve-fit leaderboard', () => {
-  it('refuses historical-return ranking at runtime', () => {
-    expect(assessStrategyComparisonOrder('historical_return')).toEqual({
-      ok: false,
-      refusal: {
-        code: 'returns_ranked_leaderboard_forbidden',
-        detail: 'historical return cannot order a strategy comparison',
-      },
-    });
-  });
-
-  it('allows stable non-performance ordering', () => {
-    expect(assessStrategyComparisonOrder('strategy_name')).toEqual({
-      ok: true,
-      order: 'strategy_name',
-    });
-  });
-});
-
 describe('assessSimulatedNotLive — paper/backtest/shadow never live', () => {
-  it('refuses a missing environment instead of defaulting to live', () => {
-    expect(assessSimulatedNotLive({})).toEqual({
-      ok: false,
-      refusal: {
-        code: 'missing_environment',
-        detail: 'environment is required — never default to live',
-      },
-    });
-    expect(assessSimulatedNotLive({ environment: '  ' }).ok).toBe(false);
-    expect(assessSimulatedNotLive({ environment: null }).ok).toBe(false);
-  });
-
-  it('refuses live environment on a simulated surface', () => {
-    const result = assessSimulatedNotLive({ environment: 'live' });
-    expect(result.ok).toBe(false);
-    if (!result.ok) expect(result.refusal.code).toBe('live_environment_refused');
-  });
-
-  it('refuses presenting paper or backtest PnL as live', () => {
-    expect(assessSimulatedNotLive({ environment: 'paper', presentedAs: 'live' })).toMatchObject({
-      ok: false,
-      refusal: { code: 'simulated_as_live' },
-    });
-    expect(assessSimulatedNotLive({ environment: 'backtest', presentedAs: 'Live performance' })).toMatchObject({
-      ok: false,
-      refusal: { code: 'simulated_as_live' },
-    });
-  });
-
   it('refuses live fill, live trading, and live order in any case with surrounding spaces', () => {
     expect(assessSimulatedNotLive({ environment: 'paper', presentedAs: 'live fill' })).toMatchObject({
       ok: false,

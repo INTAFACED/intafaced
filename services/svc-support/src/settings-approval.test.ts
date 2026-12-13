@@ -33,12 +33,6 @@ import { SupportService } from './support-service.js';
 import { FakeIdentityApprovals, FOUNDER } from './survey-approval.fixture.js';
 import { MemorySurveyBook } from './survey-settings.js';
 
-/**
- * Dual control across every lead-only desk settings procedure:
- * contact channels, attachment settings, help centre + translations, request fields + forms,
- * response targets and shared macros.
- */
-
 const authConfig = {
   secret: 'a-support-settings-approval-test-secret-long-enough',
   issuer: 'intafaced',

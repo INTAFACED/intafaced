@@ -3,12 +3,6 @@ import { CONFLICT_CODE, resendOrder } from '../../src/features/trade/screen/desk
 import { BASE, QUOTE, SYMBOL, balance, draft, orderOf, reviewAndPlace } from './desk';
 import { newCustomer, fund, ledgerAvailable, until, type Customer } from './stack';
 
-/**
- * The pro trader's core spot journey, through the customer app's own client code (createApiClient, createTradeApi,
- * resendOrder) against the real trade, matching and ledger services. No service answer is faked: the only thing this
- * file supplies is the signed-in principal the edge would add. Funds are TEST deposits made through the ledger recipe.
- */
-
 describe('pro trader: place, retry, cancel', () => {
   let buyer: Customer;
   beforeAll(async () => {
@@ -106,7 +100,6 @@ describe('pro trader: place, retry, cancel', () => {
     const closed = await buyer.trade.orders('closed', SYMBOL);
     expect(closed.ok && closed.data.find((o) => o.id === order.id)?.status).toBe('canceled');
 
-    // Every order this customer placed is now cancelled, so nothing is left held.
     await until('hold released', async () => ((await balance(buyer.trade, QUOTE)).used === '0' ? true : undefined));
     expect(await ledgerAvailable(buyer.userId, QUOTE)).toBe('1000');
 
@@ -157,7 +150,6 @@ describe('pro trader: fills', () => {
     const restingAfter = await maker.trade.order(makerOrder);
     expect(restingAfter.ok && restingAfter.data.status).toBe('closed');
 
-    // The customer's view agrees with the ledger's own books, read without going through trade.
     await until('taker base credited', async () => ((await ledgerAvailable(taker.userId, BASE)) === '0.1' ? true : undefined));
     expect(await ledgerAvailable(taker.userId, QUOTE)).toBe('990');
     await until('maker quote credited', async () => ((await ledgerAvailable(maker.userId, QUOTE)) === '10' ? true : undefined));

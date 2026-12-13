@@ -1,7 +1,5 @@
 import { defineCopy } from '../../../../shared/i18n';
 
-// The futures order form before a wallet is connected: the order's figures at the venue's own rates, and the one step
-// that comes first. English source only.
 export const ticketPreviewCopy = defineCopy('trade.futures.venue.preview', {
   'Venue fees': 'Venue fees: taker {taker}%, maker {maker}%',
   'Venue fees by tier': 'Venue fees: by your fee tier on the venue, shown at review once your wallet is connected',

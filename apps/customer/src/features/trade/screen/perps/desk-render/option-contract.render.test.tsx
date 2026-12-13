@@ -41,7 +41,6 @@ describe("/trade/perps, the option contract picked in the Options layout's chain
   it('with no trade it draws nothing and says so, naming the quote when there is one', () => {
     mockState.contractCandles = { [CONTRACT]: [] };
     open(new Map([[CONTRACT, { bid: '1830', ask: '1890', test: true }]]));
-    // No candles drawn: the only marks are icons (the foot picker's ⇕).
     expect(chart()?.querySelector('svg:not(.icon)')).toBeNull();
     expect(chart()?.textContent).toContain('No trade on this contract, so there is no price history to draw.');
     expect(quoteLine()).toBe('Bid 1,830 TEST · Ask 1,890 TEST');
@@ -73,7 +72,6 @@ describe("/trade/perps, the option contract picked in the Options layout's chain
     mockState.options = { markets: testChain, quotes: new Map() };
     render(perps());
     press(host.querySelector('[data-testid="perps-layout-options"] .tab-main'));
-    // No contract picked: the market's chart says Underlying, and Option is refused with why.
     expect(chart()).toBeNull();
     expect(chartOfWord()).toBe('Underlying');
     press(host.querySelector('[data-testid="perps-chart-of-menu"]'));
@@ -82,12 +80,10 @@ describe("/trade/perps, the option contract picked in the Options layout's chain
     expect(document.body.textContent).toContain('Pick a contract in the chain to chart it.');
     press(option);
     expect(chart()).toBeNull();
-    // A contract picked: the panel draws it, and its own foot says Option.
     press(host.querySelector(`[data-symbol="${CONTRACT}"] .chain-strike`));
     press(host.querySelector('[aria-label="Close the option ticket"]'));
     expect(chart()).not.toBeNull();
     expect(chartOfWord()).toBe('Option');
-    // Underlying turns it back to the market's chart, the contract still picked; Option draws the contract again.
     pickChartOf('underlying');
     expect(chart()).toBeNull();
     expect(chartOfWord()).toBe('Underlying');

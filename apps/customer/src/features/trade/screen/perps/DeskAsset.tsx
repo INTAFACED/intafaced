@@ -1,6 +1,6 @@
 import { useMemo, useState, type CSSProperties } from 'react';
 import { useWhenSet } from '../../../../shared/outside';
-import { Button } from '@intafaced/ui/lit';
+import { Button, InfoTip } from '@intafaced/ui/lit';
 import {
   direction,
   fmtAmount,
@@ -36,17 +36,13 @@ import './scanner.css';
 
 const TABS = ['Summary', 'Volatility', 'Fundamentals', 'Contract', 'Whos trading'] as const;
 type Tab = (typeof TABS)[number];
+const SPOT_TABS: readonly Tab[] = TABS.filter((one) => one !== 'Contract');
 
-/**
- * The market the scanner's panels are on (the redesign's asset panel): its price and change, the venue's best bid and ask
- * under them (the same read as the ticket's), keys that bring the order
- * ticket up on a side, its 24-hour and 52-week ranges and its volume; then how much it moves, its contract, and who is
- * trading it (WhosTrading.tsx); its Fundamentals are the coin's market cap, supply and description from a public coin-data
- * source the panel names (svc-trade `facts.coin`). The tab `/trade/analytics/:pair` opens for a perpetual (places.ts).
- */
 export function DeskAsset({ test, market, toTicket }: { test: boolean; market: VenueMarket; toTicket: ChartLayers['toTicket'] }) {
   const { t } = assetCopy.useCopy();
   const names = marketsCopy.useCopy();
+  const spot = market.kind === 'spot';
+  const tabs = spot ? SPOT_TABS : TABS;
   const whos = useDeskPlace() === 'whos-trading';
   const [tab, setTab] = useState<Tab>(whos ? 'Whos trading' : 'Summary');
   useWhenSet<Tab>(whos ? 'Whos trading' : null, setTab);
@@ -95,22 +91,22 @@ export function DeskAsset({ test, market, toTicket }: { test: boolean; market: V
           <Button
             tone="bare"
             className="scan-trade-btn scan-trade-buy"
-            aria-label={t('Ticket long', { symbol })}
+            aria-label={t(spot ? 'Ticket buy' : 'Ticket long', { symbol })}
             onClick={() => toTicket('buy')}
           >
-            {t('Long')}
+            {t(spot ? 'Buy' : 'Long')}
           </Button>
           <Button
             tone="bare"
             className="scan-trade-btn scan-trade-short"
-            aria-label={t('Ticket short', { symbol })}
+            aria-label={t(spot ? 'Ticket sell' : 'Ticket short', { symbol })}
             onClick={() => toTicket('sell')}
           >
-            {t('Short')}
+            {t(spot ? 'Sell' : 'Short')}
           </Button>
         </div>
         <div className="scan-tabs lt-scroll-row" role="group" aria-label={t('Asset detail', { symbol })}>
-          {TABS.map((one) => (
+          {tabs.map((one) => (
             <Button
               key={one}
               tone="bare"
@@ -138,7 +134,9 @@ export function DeskAsset({ test, market, toTicket }: { test: boolean; market: V
                 [t('Volume day'), inBaseAsset(ticker?.baseVolume24h)],
                 [t('Volume month'), inBaseAsset(averageVolume(year, 30))],
                 [t('Volume week'), inBaseAsset(averageVolume(year, 7))],
-                [t('Open interest'), inBaseAsset(market.openInterest?.known ? market.openInterest.value.size : null)],
+                ...(spot
+                  ? []
+                  : [[t('Open interest'), inBaseAsset(market.openInterest?.known ? market.openInterest.value.size : null)] as const]),
                 [t('Options today'), optionsToday === 'none' ? t('Options none') : inBaseAsset(optionsToday)],
               ]}
             />
@@ -190,7 +188,6 @@ export function DeskAsset({ test, market, toTicket }: { test: boolean; market: V
   );
 }
 
-/** A price range as a bar with the price now marked on it, its lowest and highest under it. */
 function Range({
   title,
   range,
@@ -200,7 +197,6 @@ function Range({
 }: {
   title: string;
   range: PriceRange | null;
-  /** Why the range is missing when it is: a read still out or failed is never called a range the venue doesn't publish. */
   missing: Missing;
   price: (value: string) => string;
   year?: boolean;
@@ -234,10 +230,6 @@ function Range({
   );
 }
 
-/**
- * The latest headlines naming the coin, newest first (the redesign's Recent headlines): each its age, its words linking
- * to the article on its own site, and the site. No headline naming it, or no feed read, says so; nothing else fills in.
- */
 function RecentHeadlines({ asset, name }: { asset: string; name: string | null }) {
   const { t } = assetCopy.useCopy();
   const api = useApi();
@@ -248,7 +240,10 @@ function RecentHeadlines({ asset, name }: { asset: string; name: string | null }
   const sites = resource.status === 'ready' ? resource.data.sources.map((s) => s.name).join(', ') : '';
   return (
     <section className="scan-volume scan-news" data-testid="perps-asset-headlines">
-      <h3 className="scan-section-head">{t('Recent headlines')}</h3>
+      <div className="scan-news-head">
+        <h3 className="scan-section-head">{t('Recent headlines')}</h3>
+        <InfoTip text={t('Headlines tip')} label={t('Headlines tip label')} side="end" data-testid="perps-asset-headlines-tip" />
+      </div>
       {resource.status === 'loading' ? (
         <p className="pds-note">{t('Headlines reading')}</p>
       ) : resource.status === 'failed' ? (
@@ -266,7 +261,9 @@ function RecentHeadlines({ asset, name }: { asset: string; name: string | null }
                 <span className="news-title">{headline.title}</span>
                 <span className="news-source">{headline.source}</span>
               </a>
-              <DeskIcon name="external" />
+              <span className="news-arrow">
+                <DeskIcon name="external" size={16} />
+              </span>
             </li>
           ))}
         </ul>
@@ -285,10 +282,6 @@ function RecentHeadlines({ asset, name }: { asset: string; name: string | null }
   );
 }
 
-/**
- * The coin's option contracts traded in the last 24 hours on the outside options market (the redesign's "Options today"),
- * in the coin. `none`: that market lists no options on it; null: not read (yet, or the source refused), shown as unknown.
- */
 function useOptionsToday(asset: string): string | 'none' | null {
   const api = useApi();
   const { resource } = useResource((signal) => api.call(TRADE_OPTIONS_DAY_VOLUME, { asset }, { signal }), `options-volume:${asset}`);
@@ -296,7 +289,6 @@ function useOptionsToday(asset: string): string | 'none' | null {
   return resource.data.status === 'known' ? resource.data.volume : 'none';
 }
 
-/** A headline's age as the redesign's badge shows it: "48m", "3h", "2d". */
 function ageOf(publishedAt: string, now: string): string {
   const minutes = Math.max(0, Math.floor((Date.parse(now) - Date.parse(publishedAt)) / 60_000));
   if (minutes < 60) return `${minutes}m`;
@@ -304,10 +296,6 @@ function ageOf(publishedAt: string, now: string): string {
   return hours < 24 ? `${hours}h` : `${Math.floor(hours / 24)}d`;
 }
 
-/**
- * The coin's market cap, supply and description, as the source publishes them, with the source and when it was read.
- * A coin the source doesn't cover, or a source that can't be read, says so: no figure is filled in.
- */
 function Fundamentals({ asset }: { asset: string }) {
   const { t } = assetCopy.useCopy();
   const api = useApi();

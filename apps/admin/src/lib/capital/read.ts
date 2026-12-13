@@ -11,13 +11,11 @@ const labels = (what: string) => ({
     code !== null && Object.hasOwn(CAPITAL_REFUSAL_WORDS, code) ? CAPITAL_REFUSAL_WORDS[code]! : null,
 });
 
-/** The monitor, evaluated by svc-ops now, as the signed-in founder. A failed read shows no figures. */
 export async function readCapital(ctx: FounderCallContext): Promise<Part<OpsCapitalSnapshot>> {
   const result = await founderRecordCall(ctx, OPS_CAPITAL_SNAPSHOT, undefined);
   return partFrom(result, (d) => d, labels('capital monitor'));
 }
 
-/** One counterparty-default scenario. svc-ops refuses it by name when an input is blank or the ledger cannot be read. */
 export async function readScenario(ctx: FounderCallContext, input: OpsCapitalScenarioInput): Promise<Part<OpsCapitalScenario>> {
   const result = await founderRecordCall(ctx, OPS_CAPITAL_SCENARIO, input);
   return partFrom(result, (d) => d, labels('scenario'));

@@ -1,6 +1,6 @@
 import http from 'node:http';
 import Fastify, { type FastifyInstance } from 'fastify';
-import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, describe, expect, it, beforeEach, vi } from 'vitest';
 import { keccak256, toHex } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
 import { parseAmount } from '@intafaced/ledger-client/money';
@@ -15,12 +15,14 @@ import { attachUserVenueRoutes } from './user-venue-rest.js';
 import { UserVenueRouter } from './venue-router.js';
 import { InMemoryBuilderFeeStore } from '../builder-fee/builder-fee-store.js';
 import { parseVenueEligibilityLevel, type VenueEligibilityLevel } from './venue-eligibility.js';
-
-/**
- * J-derivatives-12 through svc-trade's venue door: the perpetuals an account is eligible for under the owner's level (#5;
- * blank refuses every new position and empties the list with the reason), and the person's own builder fees with the
- * ledger transaction each posted (#4), read by their user id only. Every figure is TEST.
- */
+const TEST_NOW_MS = Date.parse('2026-12-13T00:00:00.000Z');
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(TEST_NOW_MS);
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
 
 const USER = {
   userId: '11111111-1111-4111-8111-1111111111c2',
@@ -56,11 +58,11 @@ async function mount(level: VenueEligibilityLevel | null, fees: InMemoryBuilderF
     slippageCapBps: null,
     closeSlippageBps: 1000,
     spreadLimitBps: 100,
-    now: () => new Date(),
+    now: () => new Date(TEST_NOW_MS),
     listings: new StoreVenueRoutingGate(listedTestStore(['BTC-USDC', SYMBOL])),
     eligibility: { level },
   });
-  const router = new UserVenueRouter({ doors: [door], store: new InMemoryPreparedActionStore(), now: () => new Date() });
+  const router = new UserVenueRouter({ doors: [door], store: new InMemoryPreparedActionStore(), now: () => new Date(TEST_NOW_MS) });
   attachUserVenueRoutes(app, router, {
     requirePrincipal: () => USER,
     requireTradeJurisdiction: () => true,
@@ -88,7 +90,7 @@ const open = (reduceOnly: boolean) =>
         price: '100.1',
         timeInForce: 'IOC',
         reduceOnly,
-        clientOrderKey: `order:jd12-rest:${reduceOnly ? 'close' : 'open'}:${Date.now()}`,
+        clientOrderKey: `order:jd12-rest:${reduceOnly ? 'close' : 'open'}:${TEST_NOW_MS}`,
         builderFee: null,
       },
     },
@@ -126,7 +128,6 @@ describe('/api/v1/venue eligible instruments (J-derivatives-12 #5)', () => {
     const refused = await open(false);
     expect(refused.statusCode).toBe(422);
     expect(refused.json().intafacedCode).toBe('trade.venue_eligibility_level_unset');
-    // A reduce-only order only takes risk off: the level does not stop it (it goes on to the venue's own checks).
     expect((await open(true)).json().intafacedCode).not.toBe('trade.venue_eligibility_level_unset');
   });
 
@@ -148,7 +149,7 @@ describe('/api/v1/venue/builder-fees (J-derivatives-12 #4)', () => {
     const fees = new InMemoryBuilderFeeStore();
     const venueId = sim.venue.id;
     const account = { venueId, owner, subAccount: null };
-    const at = new Date();
+    const at = new Date(TEST_NOW_MS);
     const row = (fillId: string, userId: string, ledgerTxId: string | null) => ({
       venueId,
       fillId,
@@ -177,7 +178,7 @@ describe('/api/v1/venue/builder-fees (J-derivatives-12 #4)', () => {
 
   it('answers 503 by name when the records are not mounted', async () => {
     await mount('basic');
-    const res = await get(`/api/v1/venue/builder-fees?owner=${owner}&since=${new Date().toISOString()}`);
+    const res = await get(`/api/v1/venue/builder-fees?owner=${owner}&since=${new Date(TEST_NOW_MS).toISOString()}`);
     expect(res.statusCode).toBe(503);
     expect(res.json().intafacedCode).toBe('trade.venue_builder_fees_unmounted');
   });

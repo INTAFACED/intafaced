@@ -12,8 +12,6 @@ function upstreamHeaders(lines: string[]) {
   };
 }
 
-// The refresh cookie belongs to svc-identity alone; another upstream serving its own `auth.*` procedures
-// (svc-dex's `auth.challenge`) never receives the caller's Cookie and never sets one.
 describe('refresh cookie proxy only matches /api/identity auth routes', () => {
   it('does not forward Cookie or Set-Cookie on non-identity upstreams', () => {
     expect.soft(isRefreshCookieRoute('/api/dex/trpc/auth.refresh')).toBe(false);

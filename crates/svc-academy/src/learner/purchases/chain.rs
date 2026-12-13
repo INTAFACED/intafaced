@@ -1,11 +1,3 @@
-//! J-academy-07 — what the chain says about one course payment or refund, read over plain JSON-RPC from the owner's
-//! node (`ACADEMY_PAYMENT_RPC_URL`), as `purchases/chain.ts` reads it. Reads only: this module builds the calldata a
-//! wallet signs, but it never signs or sends.
-//!
-//! A payment is one ERC-20 `transfer(receiver, amount)` of the payment token from the buyer's wallet. It counts only
-//! when the chain shows a successful transaction whose token `Transfer` log moves exactly that amount from that wallet
-//! to INTAFACED's receiving address, with the confirmations the owner set. Anything else is not that payment.
-
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 
@@ -16,21 +8,14 @@ use service_kit::money::parse_amount;
 use crate::errors::Refusal;
 use crate::ports::{Chain, TransferFact, TxFact};
 
-/// The ledger's scale: amounts are 18-decimal fixed point (`packages/ledger-client` money).
 const LEDGER_DECIMALS: u32 = 18;
 
-/// keccak256("Transfer(address,address,uint256)").
 pub const TRANSFER_TOPIC: &str =
     "0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef";
-/// `transfer(address,uint256)`.
 pub const TRANSFER_SELECTOR: &str = "0xa9059cbb";
 
-/// The code a [`ChainUnreadError`]-like refusal carries: the node could not be read, so the answer is unknown, never
-/// "no payment". It never leaves the purchase module: the reconciler leaves the row where it is, and Buy refuses
-/// `academy.payments_off` naming it.
 pub const CHAIN_UNREAD: &str = "academy.internal.chain_unread";
 
-/// `new ChainUnreadError(message)`.
 pub fn unread(message: String) -> Refusal {
     Refusal::Internal {
         message,
@@ -38,7 +23,6 @@ pub fn unread(message: String) -> Refusal {
     }
 }
 
-/// Whether a refusal is the node being unreadable.
 pub fn is_unread(r: &Refusal) -> bool {
     matches!(r, Refusal::Internal { code: Some(c), .. } if c == CHAIN_UNREAD)
 }
@@ -49,18 +33,15 @@ fn hex_digits(s: &str, n: usize) -> bool {
             .all(|c| c.is_ascii_digit() || (b'a'..=b'f').contains(&c))
 }
 
-/// `isAddress`: `0x` and 40 hex digits, any case.
 pub fn is_address(value: &str) -> bool {
     let v = value.to_lowercase();
     v.strip_prefix("0x").is_some_and(|h| hex_digits(h, 40))
 }
 
-/// `isTxHash`: `0x` and 64 lower-case hex digits.
 pub fn is_tx_hash(value: &str) -> bool {
     value.strip_prefix("0x").is_some_and(|h| hex_digits(h, 64))
 }
 
-/// `word(hex)`: without its `0x`, left-padded to 64.
 fn word(hex: &str) -> String {
     let h = hex.strip_prefix("0x").unwrap_or(hex);
     format!("{h:0>64}")
@@ -82,7 +63,6 @@ fn address_of_topic(topic: &str) -> String {
     format!("0x{tail}").to_lowercase()
 }
 
-/// `transferCalldata(to, amount)`: what the buyer's wallet is asked to sign, and nothing else.
 pub fn transfer_calldata(to: &str, amount: u128) -> Result<String, String> {
     if !is_address(to) {
         return Err("transfer needs a 0x address".to_owned());
@@ -97,8 +77,6 @@ pub fn transfer_calldata(to: &str, amount: u128) -> Result<String, String> {
     ))
 }
 
-/// `toBaseUnits(amount, decimals)`: a decimal string amount in the token's smallest unit, parsed by the ledger's own
-/// money parser (18 decimals) and scaled down; more decimals than the token has refuse.
 pub fn to_base_units(amount: &str, decimals: i64) -> Result<u128, String> {
     let Some(d) = u32::try_from(decimals)
         .ok()
@@ -119,7 +97,6 @@ pub fn to_base_units(amount: &str, decimals: i64) -> Result<u128, String> {
     Ok(scaled / step)
 }
 
-/// `fromBaseUnits(units, decimals)`: the smallest unit as a decimal string with no trailing zeros.
 pub fn from_base_units(units: u128, decimals: u32) -> String {
     let scale = 10u128.pow(decimals);
     let whole = units / scale;
@@ -136,7 +113,6 @@ pub fn from_base_units(units: u128, decimals: u32) -> String {
     }
 }
 
-/// `BigInt(text)` for a hex or decimal quantity; a value past `u128` saturates (it can equal no price).
 fn big(text: &str) -> Result<u128, Refusal> {
     let bad = || Refusal::Internal {
         message: format!("Cannot convert {text} to a BigInt"),
@@ -176,7 +152,6 @@ fn str_of<'a>(v: &'a Json, key: &str) -> Result<&'a str, Refusal> {
     }
 }
 
-/// `transferOf(log, token)`.
 fn transfer_of(log: &Json, token: &str) -> Result<Option<TransferFact>, Refusal> {
     if str_of(log, "address")?.to_lowercase() != token.to_lowercase() {
         return Ok(None);
@@ -207,7 +182,6 @@ fn transfer_of(log: &Json, token: &str) -> Result<Option<TransferFact>, Refusal>
     }))
 }
 
-/// `rpcPaymentChain(rpcUrl, fetch, timeoutMs)`: the JSON-RPC reader over one node URL.
 pub struct RpcChain {
     pub url: String,
     pub fetch: Arc<dyn Fetch>,
@@ -371,7 +345,6 @@ impl Chain for RpcChain {
 
 #[cfg(test)]
 mod tests {
-    //! `purchases/chain.test.ts`: the payment amounts and calldata the buyer's wallet is asked to sign.
     use super::*;
 
     #[test]

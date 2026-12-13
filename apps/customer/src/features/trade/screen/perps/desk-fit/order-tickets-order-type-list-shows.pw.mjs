@@ -4,9 +4,6 @@ import { LOADING, prepareDemoPage } from '../../../../../../tests/demo-world/pag
 
 useDemoNode();
 
-// The ticket's Order type list at a 1440x900 computer: opened, every option shows whole on one line inside the window,
-// a refused type's words included, none scrolled out of the list (a proof read saw them wrapped one word
-// a line in a strip as narrow as the key).
 test('desk at 1440x900: the order ticket’s Order type list shows every option whole, each on one line', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await prepareDemoPage(page, {

@@ -6,7 +6,6 @@ export { loadConsoleMode, type ConsoleModeRead } from './read';
 
 const WRONG_STATE: ExecuteReply = { ok: false, refusal: explainRefusal('admin.ops_invalid_response', 502, true) };
 
-/** Run an approved maintenance-mode change. Done only when svc-ops returns the mode the approval asked for. */
 export function consoleModeExecute(ctx: FounderCallContext): ExecuteFn {
   return async (request, ids) => {
     if (request.kind !== 'ops.console_mode.on' && request.kind !== 'ops.console_mode.off') {
@@ -20,7 +19,6 @@ export function consoleModeExecute(ctx: FounderCallContext): ExecuteFn {
     });
     if (result.kind !== 'ok') return failureRefusal('svc-ops', 'ops', result);
     const { mode, outcome } = result.data;
-    // A replay answers with the mode in force now, which a later change may have moved on; a change or no-op must match.
     if (outcome !== 'replayed' && mode.readOnly !== (request.kind === 'ops.console_mode.on')) return WRONG_STATE;
     const now = mode.readOnly ? 'on: this console is read-only' : 'off: this console takes writes';
     return {

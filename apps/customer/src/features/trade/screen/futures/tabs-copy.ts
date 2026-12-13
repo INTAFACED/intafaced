@@ -1,8 +1,6 @@
 import { defineCopy } from '../../../../shared/i18n';
 
-// English source only. Curly apostrophes on purpose. Money words: no service names, no internal terms.
 const messages = {
-  // Shared states
   'Try again': 'Try again',
   'Couldn’t load': 'Couldn’t load {thing}.',
   'Sign in title': 'Sign in to see this',
@@ -28,7 +26,6 @@ const messages = {
   Side: 'Side',
   Status: 'Status',
 
-  // Orders
   'Thing orders': 'your futures orders',
   'Orders table': 'Futures orders',
   'Orders scope': 'Which orders',
@@ -71,7 +68,6 @@ const messages = {
   Market: 'Market',
   'Order type': 'Type',
 
-  // History
   'History heading': 'Closed and liquidated positions',
   'History table': 'Position history',
   Size: 'Size',
@@ -87,7 +83,6 @@ const messages = {
   'History export': 'Export what is on screen (CSV)',
   'History export file': 'futures-position-history.csv',
 
-  // Funding
   'Funding heading': 'Funding',
   'Funding rate': 'Current rate',
   'Funding next': 'Next funding',
@@ -109,7 +104,6 @@ const messages = {
   'Funding payments reason': 'Past funding payments per position are not shown here.',
   Notional: 'Notional',
 
-  // ADL
   'ADL notice heading': 'Auto-deleveraging notice',
   'ADL version': 'Version {version}',
   'ADL events heading': 'ADL events',
@@ -128,7 +122,6 @@ const messages = {
   'Liquidations unavailable title': 'No liquidation list or ADL rank',
   'Liquidations unavailable reason': 'A liquidation event list and ADL queue rank are not shown for your account.',
 
-  // Margin calls
   'Calls heading': 'Margin calls',
   'Calls table': 'Delivered margin calls per open position',
   'Calls sequence': 'Call number',

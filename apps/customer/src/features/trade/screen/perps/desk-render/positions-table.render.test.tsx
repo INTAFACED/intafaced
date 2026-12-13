@@ -2,9 +2,7 @@
 import { mockState, render, perps, blotter, rowOrder, ETH_SHORT } from '../testing/desk-render.test-util';
 import { describe, expect, it } from 'vitest';
 
-// The positions tab under the chart, in the redesign's columns (issue 12900).
 describe('/trade/perps, the positions table', () => {
-  // Issue 12900: the redesign's columns, its figures grouped, and the table opening sorted by market with its arrow.
   it('shows each position in the redesign’s columns, its figures grouped, opening sorted by market', () => {
     mockState.positions = [ETH_SHORT, ...mockState.positions];
     render(perps());
@@ -28,9 +26,7 @@ describe('/trade/perps, the positions table', () => {
     expect(market.getAttribute('aria-sort')).toBe('ascending');
     expect(rowOrder(positions)).toEqual(['BTC-PERP', 'ETH-PERP']);
     const cell = (symbol: string, name: string) => positions.querySelector(`tr[data-symbol="${symbol}"] td[data-cell="${name}"]`)!;
-    // 0.5 at 60,000 is 30,000; 500 on a cost of 0.5 at 59,000 is +1.69%.
     expect(cell('BTC-PERP', 'value').textContent).toBe('30,000.00');
-    // Each price at its market's own digits (BTC-PERP's tick is 0.1), the venue's exact figure on hover (J-derivatives-01 #9).
     expect(cell('BTC-PERP', 'entry').textContent).toBe('59,000.0');
     expect(cell('BTC-PERP', 'entry').querySelector('span')?.getAttribute('title')).toBe('59000');
     expect(cell('BTC-PERP', 'mark').textContent).toBe('60,000.0');
@@ -40,13 +36,18 @@ describe('/trade/perps, the positions table', () => {
     expect(cell('BTC-PERP', 'unrealised-pct').getAttribute('data-sign')).toBe('up');
     expect(cell('ETH-PERP', 'unrealised-pct').textContent).toBe('−0.33%');
     expect(cell('ETH-PERP', 'unrealised').getAttribute('data-sign')).toBe('down');
-    // The venue publishes no last print for a perpetual here: a dash, never a guess.
     expect(cell('BTC-PERP', 'last').textContent).toBe('—');
-    // Nothing for today's result: the venue publishes no price at the start of the day.
     expect(heads.join(' ')).not.toMatch(/today|1D/i);
   });
 
-  // Issue 13410: the venue's liquidation price came out as 42428.2818565401 and wrapped over two lines.
+  // Catches: the desk's Margin cell printed ungrouped beside a grouped Mkt val, or rounded or trimmed away from the venue's exact figure that the journeys compare it to; the cell takes any string, so no type or schema holds its format and the other cases never read it.
+  it('#15063 groups the Margin cell like Mkt val and keeps every place the venue sent', () => {
+    mockState.positions = mockState.positions.map((p) => (p.symbol === 'BTC-PERP' ? { ...p, margin: '1738.920' } : p));
+    render(perps());
+    const positions = blotter().querySelector('[data-testid="venue-positions"]')!;
+    expect(positions.querySelector('tr[data-symbol="BTC-PERP"] td[data-cell="margin"]')!.textContent).toBe('1,738.920');
+  });
+
   it('shows each price at its market’s own digits, the venue’s exact figure on hover', () => {
     mockState.positions = mockState.positions.map((p) =>
       p.symbol === 'BTC-PERP'

@@ -5,8 +5,6 @@ import { describe, expect, it } from 'vitest';
 import type { VenueOrder } from '../../../venue-api';
 import { savePreferences } from '../../../../../shared/preferences';
 
-// Place again: a finished plain order of the person's own, back in the ticket with its side, size and limit
-// price; never sent, and never on an order the ticket could not place the same way, nor in History's record.
 describe('Place again in the desk’s Recent orders', () => {
   const recent = () => host.querySelector<HTMLElement>('[data-testid="perps-recent-orders"]');
   const again = (id: string) =>
@@ -30,7 +28,6 @@ describe('Place again in the desk’s Recent orders', () => {
     expect(market()).toBe('BTC-PERP');
     const key = again('0xc0ffee')!;
     expect(key.textContent).toBe('Place again');
-    // Named for its row, so a list of them is told apart by ear.
     expect(key.getAttribute('aria-label')).toBe('Place again: Sell 0.25 ETH-PERP');
     mockState.venueCalls.length = 0;
     await act(async () => key.click());
@@ -38,7 +35,6 @@ describe('Place again in the desk’s Recent orders', () => {
     expect(box('perps-ticket-size').value).toBe('0.25');
     expect(box('perps-ticket-price').value).toBe('3100.5');
     expect(reviewKey()?.textContent).toBe('Review short');
-    // The ticket's own review was asked for, as for any limit order typed in; no order was placed or signed.
     expect(mockState.venueCalls).toEqual(['preview']);
   });
 
@@ -59,7 +55,6 @@ describe('Place again in the desk’s Recent orders', () => {
     await act(async () => again('0xfeed')!.click());
     expect(market()).toBe('BTC-PERP');
     expect(box('perps-ticket-size').value).toBe('0.03');
-    // A market order at the price bound the ticket reads now (none read here): the old slippage bound is never carried over.
     expect(ticket().querySelector('[data-testid="venue-order-types"] [role="combobox"]')?.textContent).toContain('Market');
     expect(box('perps-ticket-price').value).toBe('');
     expect(reviewKey()?.textContent).toBe('Review long');
@@ -83,7 +78,6 @@ describe('Place again in the desk’s Recent orders', () => {
     ];
     render(perps());
     for (const id of ['0x01', '0x02', '0x03', '0x04', '0x05', '0x06', '0x07']) expect(again(id), id).toBeNull();
-    // The one finished plain order of the person's own has it.
     expect(again('0x08')).not.toBeNull();
   });
 

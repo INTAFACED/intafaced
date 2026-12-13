@@ -9,7 +9,6 @@ const labels = {
   refusedMessage: refusalWords,
 } as const;
 
-/** The queue, one state or every case, as svc-bank lists it. */
 export async function readDisputeQueue(
   ctx: FounderCallContext,
   state: DisputeState | null,
@@ -20,7 +19,6 @@ export async function readDisputeQueue(
   return { asOf: new Date().toISOString(), queue: partFrom(result, (d) => d, labels) };
 }
 
-/** One case with its timeline. */
 export async function readDisputeCase(ctx: FounderCallContext, disputeId: string): Promise<{ asOf: string; dispute: Part<DisputeCase> }> {
   const result = await founderRecordRead(ctx, BANK_OPS_CARD_DISPUTE, { disputeId }, parseCase);
   return { asOf: new Date().toISOString(), dispute: partFrom(result, (d) => d, labels) };

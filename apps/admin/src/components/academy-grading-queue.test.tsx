@@ -3,9 +3,6 @@ import { describe, expect, it } from 'vitest';
 import { AcademyGradingQueue } from './academy-grading-queue';
 import type { GradingView } from '@/lib/academy/grading-model';
 
-// intafaced#14085: J-academy-13 #2 pressed Grade on the served queue before React attached; the press did nothing, so no
-// hold was taken (svc-academy never saw admin.openGrading) and the grade form never opened. The served queue keeps every
-// control disabled until React runs it, so a press can only land once it counts.
 const ITEM = '11111111-1111-4111-8111-111111111111';
 const view: GradingView = {
   asOf: '2026-12-06T00:00:00.000Z',

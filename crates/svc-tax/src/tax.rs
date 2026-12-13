@@ -1,11 +1,3 @@
-//! svc-tax's own logic (`tax-service.ts`, `lots.ts`, `jurisdiction-map.ts`): the year export over
-//! the caller's ledger reads, and each call's named refusals.
-//!
-//! What this service holds today: the export (preview and pack) in full. Not yet: the ledger fill reader the lot book
-//! is built from, and the Postgres stores for a customer's basis and cost-basis choices. Without them the TypeScript
-//! service refuses those calls by name (`tax.ledger_unwired`, `tax.basis_store_unwired`), and so does this one; each
-//! moves here with its reader or store.
-
 use std::collections::HashMap;
 use std::sync::Arc;
 
@@ -36,19 +28,15 @@ use crate::venue_book::{BookShared, VenueExtras, venue_arrival_lines, with_venue
 
 pub use service_kit::money::{Amount, format_amount};
 
-/// A named refusal (`TaxError`): sent as PRECONDITION_FAILED, the code leading the message.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TaxError {
     pub code: &'static str,
     pub message: String,
 }
 
-/// What a call can end in besides an answer.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Failure {
-    /// One of the call's named refusals.
     Refused(TaxError),
-    /// Anything else: sent as INTERNAL_SERVER_ERROR with this message.
     Internal(String),
 }
 
@@ -87,7 +75,6 @@ const FILLS_UNWIRED: &str = "the ledger fill reader is not attached — tax does
 const BASIS_UNWIRED: &str = "DATABASE_URL is unset — a customer basis is not stored";
 const CHOICE_UNWIRED: &str = "DATABASE_URL is unset — a cost-basis choice is not stored";
 
-/// `LakeStatus`: an env URL is configuration, never evidence the lake answers.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum LakeStatus {
     DataLakeAbsent,
@@ -97,7 +84,6 @@ pub enum LakeStatus {
 }
 
 impl LakeStatus {
-    /// `lakeStatusFromUrl`.
     pub fn lake(url: Option<&str>) -> LakeStatus {
         if url.is_some_and(|u| !u.trim().is_empty()) {
             LakeStatus::DataLakeConfigured
@@ -106,7 +92,6 @@ impl LakeStatus {
         }
     }
 
-    /// `indexerStatusFromUrl`.
     pub fn indexer(url: Option<&str>) -> LakeStatus {
         if url.is_some_and(|u| !u.trim().is_empty()) {
             LakeStatus::IndexerConfigured
@@ -126,7 +111,6 @@ impl LakeStatus {
     }
 }
 
-/// One of the caller's ledger accounts, as the ledger names it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Account {
     pub owner_type: String,
@@ -144,14 +128,12 @@ pub struct HistoryEntry {
     pub posted_at: Instant,
 }
 
-/// The export's window: the start of the year `historyYears` back, to now.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Range {
     pub from: Instant,
     pub to: Instant,
 }
 
-/// One fill or convert on one sub-account. A missing figure stays missing.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SubAccountLine {
     pub id: String,
@@ -165,7 +147,6 @@ pub struct SubAccountLine {
     pub proceeds: Option<Amount>,
 }
 
-/// `parseJurisdictionMap`: the counsel map, a JSON array or object of ISO alpha-2 codes. Blank, `[]` and `{}` map nothing.
 pub fn parse_map(raw: &str) -> Result<Vec<String>, TaxError> {
     let text = raw.trim();
     if text.is_empty() {
@@ -212,24 +193,17 @@ fn is_alpha2(s: &str) -> bool {
     s.len() == 2 && s.bytes().all(|b| b.is_ascii_uppercase())
 }
 
-/// `DepositBasisPolicy`: the owner's cost for a coin that arrived other than by a trade.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum DepositBasisPolicy {
-    /// Its value when it arrived.
     Market,
-    /// Unknown until the customer enters one.
     Customer,
 }
 
-/// How the service is put together: everything it reads, handed in once (`TaxServiceDeps`). An optional port is `None`
-/// where the TypeScript leaves it absent.
 pub struct TaxDeps {
-    /// `TAX_JURISDICTION_MAP_JSON`.
     pub map_raw: String,
     pub ledger: Arc<dyn Ledger>,
     pub lake: LakeStatus,
     pub indexer: LakeStatus,
-    /// `TAX_HISTORY_YEARS`: the owner's export window, 1 to 100. Unset refuses; never 10 by default.
     pub history_years: Option<i64>,
     pub now: Box<dyn Fn() -> Instant + Send + Sync>,
     pub deposit_basis: Option<DepositBasisPolicy>,
@@ -243,7 +217,6 @@ pub struct TaxDeps {
 }
 
 impl TaxDeps {
-    /// The service with only the ledger attached: every optional port absent.
     pub fn new(
         map_raw: impl Into<String>,
         ledger: Arc<dyn Ledger>,
@@ -286,7 +259,6 @@ pub struct TaxService {
     venue: Option<Arc<dyn VenueActivitySource>>,
 }
 
-/// The export's preview and its file.
 pub struct Export {
     pub preview: Vec<(String, Json)>,
     pub body: String,
@@ -294,12 +266,10 @@ pub struct Export {
 }
 
 impl Export {
-    /// `tax.exportPreview`'s answer.
     pub fn preview(self) -> Json {
         Json::Object(self.preview)
     }
 
-    /// `tax.exportPack`'s answer: the preview, the file's name and type, and the file itself in base64.
     pub fn pack(self) -> Json {
         let mut fields = self.preview;
         fields.push(("filename".to_owned(), Json::str(self.filename)));
@@ -312,7 +282,6 @@ impl Export {
     }
 }
 
-/// Standard base64 with padding, as `Buffer#toString('base64')`.
 pub fn base64(bytes: &[u8]) -> String {
     const ALPHABET: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
     let sym = |n: u32| {
@@ -337,7 +306,6 @@ pub fn base64(bytes: &[u8]) -> String {
     out
 }
 
-/// `requireBookMethod`: the lot book also offers AVERAGE.
 fn require_book_method(raw: &str) -> Result<EngineMethod, Failure> {
     EngineMethod::parse(raw).ok_or_else(|| {
         Failure::Refused(TaxError {
@@ -347,7 +315,6 @@ fn require_book_method(raw: &str) -> Result<EngineMethod, Failure> {
     })
 }
 
-/// `inflowSource`: where a coin that was not bought came from, by the ledger reason that brought it.
 pub fn inflow_source(reason: &str) -> LotSource {
     if reason.starts_with("deposit.") {
         LotSource::Deposit
@@ -365,7 +332,6 @@ pub fn inflow_source(reason: &str) -> LotSource {
     }
 }
 
-/// `pricesOf`: the customer's price per unit for each lot with an override.
 fn prices_of(active: &[ActiveBasis]) -> Result<Option<HashMap<String, Amount>>, Failure> {
     let mut map = HashMap::new();
     for row in active.iter().filter(|r| !r.manual) {
@@ -377,7 +343,6 @@ fn prices_of(active: &[ActiveBasis]) -> Result<Option<HashMap<String, Amount>>, 
     Ok((!map.is_empty()).then_some(map))
 }
 
-/// `manualOf`.
 fn manual_of(active: &[ActiveBasis]) -> Result<Vec<ManualPosition>, Failure> {
     let mut out = Vec::new();
     for row in active.iter().filter(|r| r.manual) {
@@ -411,7 +376,6 @@ fn saved_json() -> Json {
     Json::obj([("saved", Json::Bool(true))])
 }
 
-/// What `ownMoves` hands the book.
 struct OwnMoves {
     spaces: BookSpaces,
     moves: Vec<OwnMove>,
@@ -421,14 +385,12 @@ struct OwnMoves {
     space_held: Option<Vec<SpaceHeld>>,
 }
 
-/// One arrival to value: a line, and the space it reached (`None`: the main account).
 struct Arrival<'a> {
     line: &'a InflowLine,
     space_id: Option<&'a str>,
 }
 
 impl TaxService {
-    /// A map that is not valid refuses here, at start-up, as the TypeScript constructor throws.
     pub fn new(deps: TaxDeps) -> Result<TaxService, TaxError> {
         Ok(TaxService {
             regions: parse_map(&deps.map_raw)?,
@@ -452,13 +414,10 @@ impl TaxService {
         (self.now)()
     }
 
-    /// `tax.lotBook`: the customer's saved choices, else the product default FIFO; with a method, that method previewed for
-    /// every sale. The person's own venue accounts are listed beside it.
     pub fn lot_book(&self, user_id: &str, method: Option<&str>) -> Result<LotBook, Failure> {
         self.book(user_id, method, true)
     }
 
-    /// `tax.missingBasis`.
     pub fn missing_basis(&self, user_id: &str, method: Option<&str>) -> Result<Json, Failure> {
         let book = self.lot_book(user_id, method)?;
         let items = list_missing_basis(&book);
@@ -547,7 +506,6 @@ impl TaxService {
         Ok(book)
     }
 
-    /// `bookChoices`.
     fn book_choices(&self, saved: &CostBasisChoices) -> BookChoices {
         if self.choices.is_none() {
             return BookChoices::Unwired;
@@ -570,7 +528,6 @@ impl TaxService {
         }
     }
 
-    /// `bookWith`: the ledger's own book, and the parsed per-lot cost overrides it loaded.
     fn book_with(
         &self,
         user_id: &str,
@@ -689,7 +646,6 @@ impl TaxService {
         Ok((with_manual(book, &active)?, override_prices))
     }
 
-    /// `ownSpaces`.
     fn own_spaces(&self, user_id: &str) -> BookSpaces {
         match &self.spaces {
             None => BookSpaces::Unwired,
@@ -700,7 +656,6 @@ impl TaxService {
         }
     }
 
-    /// `ownMoves`: the spaces' history, paired into moves between the customer's own accounts.
     fn own_moves(
         &self,
         spaces: BookSpaces,
@@ -770,7 +725,6 @@ impl TaxService {
         }
     }
 
-    /// `valueInflows`: each arrival becomes a lot, valued when it arrived, with the basis the owner's policy gives it.
     fn value_inflows(
         &self,
         lines: &[Arrival<'_>],
@@ -828,7 +782,6 @@ impl TaxService {
         out
     }
 
-    /// `valueWithdrawals`: each withdrawal valued when it left, or unknown when no price was found.
     fn value_withdrawals(
         &self,
         lines: &[AccountLine],
@@ -854,7 +807,6 @@ impl TaxService {
         out
     }
 
-    /// `tax.pnlOverTime`: the range is checked first, then the ledger's own book is read and priced.
     pub fn pnl_over_time(&self, user_id: &str, input: &PnlInput) -> Result<Json, Failure> {
         let now = self.now();
         let asked = input.to.unwrap_or(now);
@@ -922,7 +874,6 @@ impl TaxService {
         }
     }
 
-    /// `tax.basisOverride.set`: a price for a lot with no cost from our own records, or a manual position.
     pub fn basis_override_set(
         &self,
         user_id: &str,
@@ -953,7 +904,6 @@ impl TaxService {
         Ok(result_json(&store.save(&write)?))
     }
 
-    /// `tax.basisOverride.remove`: a tombstone; the unknown it replaced shows again.
     pub fn basis_override_remove(&self, user_id: &str, lot_id: &str) -> Result<Json, Failure> {
         let store = self.basis_store()?;
         let lot_id = crate::basis::js_trim(lot_id);
@@ -963,7 +913,6 @@ impl TaxService {
         Ok(result_json(&store.clear(user_id, lot_id)?))
     }
 
-    /// `tax.setLotMethod`.
     pub fn set_lot_method(&self, user_id: &str, input: &LotMethodInput) -> Result<Json, Failure> {
         let method = input
             .method
@@ -975,7 +924,6 @@ impl TaxService {
         Ok(saved_json())
     }
 
-    /// `tax.setDayMethod`.
     pub fn set_day_method(&self, user_id: &str, input: &DayMethodInput) -> Result<Json, Failure> {
         let method = input
             .method
@@ -991,7 +939,6 @@ impl TaxService {
         Ok(saved_json())
     }
 
-    /// `tax.pickSaleLot`: worked out with the pick in place; a lot the sale could not draw on is refused, not stored.
     pub fn pick_sale_lot(&self, user_id: &str, input: &PickInput) -> Result<Json, Failure> {
         let store = self.choice_store()?;
         if let Some(lot_id) = &input.lot_id {
@@ -1033,7 +980,6 @@ impl TaxService {
         Ok(saved_json())
     }
 
-    /// `tax.setIncludeTransfers`.
     pub fn set_include_transfers(
         &self,
         user_id: &str,
@@ -1044,7 +990,6 @@ impl TaxService {
         Ok(saved_json())
     }
 
-    /// `build`: the year export, refused unless the caller's region is on the counsel map and the window is published.
     pub fn export(
         &self,
         user_id: &str,
@@ -1210,17 +1155,12 @@ impl TaxService {
     }
 }
 
-/// `String#localeCompare` for the ids svc-tax sorts by (printable ASCII), as ICU's root collation orders them: each
-/// character by its primary weight (white space, then punctuation and symbols in ICU's own order, then digits, then
-/// letters without case), and on a tie lower case before upper case.
 pub fn locale_compare(a: &str, b: &str) -> std::cmp::Ordering {
-    // Printable ASCII in root collation order, as `[...].sort((a, b) => a.localeCompare(b))` gives it (Node's ICU).
     const ORDER: &str = " _-,;:!?.'\"()[]{}@*/\\&#%`^+<=>|~$0123456789aAbBcCdDeEfFgGhHiIjJkKlLmMnNoOpPqQrRsStTuUvVwWxXyYzZ";
     fn primary(c: char) -> (usize, char) {
         let folded = c.to_ascii_lowercase();
         match ORDER.find(folded) {
             Some(at) => (at, '\0'),
-            // Outside printable ASCII: after every ASCII character, by code point.
             None => (ORDER.len(), c),
         }
     }
@@ -1265,8 +1205,6 @@ fn overflow() -> Failure {
     Failure::Internal("an amount is beyond 128 bits".to_owned())
 }
 
-/// `subAccountYear`: one sub-account's lines inside the window, oldest first; its realised result only when every line
-/// has a basis, and the basis read from that line alone.
 fn sub_account_year(
     id: String,
     activity: Vec<SubAccountLine>,

@@ -6,17 +6,6 @@ import { approvePublish, publishIncident, requestPublish } from '@/lib/notify/in
 import { AUDIENCES, CATEGORY_ID, checkAnnouncementDraft, parseCategories, type Audience } from '@/lib/notify/notices-model';
 import { draftAnnouncement, loadNoticesDesk, setCategories } from '@/lib/notify/notices-server';
 
-/**
- * The announcement desk.
- *
- *   GET                                                   announcements (drafts too) with their category; the category list; approvals
- *   POST { op: 'draft', basis, title, body, category, audience }   a draft announcement, filed under a category or none, for everyone or P2P merchants
- *   POST { op: 'request' | 'approve' | 'publish', noticeId, ... }   the four-eyes publish, as on the incident desk
- *   POST { op: 'categories', categories, expectedRevision, reason }   the whole category list as "id: Name" lines; blank clears it
- *
- * Founder-only. svc-notify records the founder from their own token. No money moves.
- */
-
 export const dynamic = 'force-dynamic';
 
 const NO_STORE = { 'cache-control': 'no-store' } as const;

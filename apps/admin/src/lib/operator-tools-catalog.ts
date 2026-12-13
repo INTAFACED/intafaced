@@ -32,45 +32,15 @@ import {
   BANK_OPS_RUN_DUE_TRANSFERS,
   BANK_OPS_RESUME_PENDING_LOANS,
 } from '@intafaced/contracts/bank-ops-procedures';
-/**
- * OPERATOR TOOLS ALREADY MOUNTED ON THE EDGE — inventory, not invention.
- *
- * ── Why this file exists
- *
- * `apps/admin` only reached kill-switches and ledger freeze. Roughly twenty
- * genuine operator procedures were already mounted behind `/api/*` with admin
- * scopes (`bank.ops.*`, `identity.kyc.*`, `compliance.freezeIdentity`,
- * `pay.merchantState.*`, `token.mintEpoch`, academy ambassador ops) and had no
- * console surface. An operator had to craft raw tRPC against the edge.
- *
- * This catalog is the list of those procedures the console will proxy. Nothing
- * here invents a backend. If a row is wrong, the edge returns a real error —
- * never a local green success for a money or compliance mutation.
- *
- * ── Authority mapping
- *
- *   · `module`   → `ADMIN_OPERATOR_TOKEN`  (admin:write / admin:read / admin:compliance)
- *   · `treasury` → `ADMIN_TREASURY_TOKEN`  (admin:treasury — money plane)
- *
- * `admin:compliance` is NOT a separate console env var: the JWT on
- * `ADMIN_OPERATOR_TOKEN` must carry `admin:compliance` (+ MFA where the service
- * requires it). A missing scope is a real 403 from the service, not a fake
- * local refuse.
- *
- * Ledger reconciliation is deliberately ABSENT here: it has its own controls on
- * `/ledger` (`components/reconciliation-controls.tsx`).
- */
 
 export type ToolAuthority = 'module' | 'treasury';
 
-/** These legacy forms are replaced by versioned inspection in the account console. */
 export function usesAccountConsole(toolId: string): boolean {
   return ['identity.compliance.freezeIdentity', 'identity.compliance.unfreezeIdentity', 'pay.merchantState.set'].includes(toolId);
 }
 
 type ToolKind = 'query' | 'mutation';
 
-/** Edge module prefix under `/api/<module>/trpc/...`. */
 type EdgeModule = 'identity' | 'bank' | 'pay' | 'token' | 'academy';
 
 export type ToolGroup = 'identity' | 'bank' | 'pay' | 'token' | 'academy';
@@ -80,12 +50,10 @@ type FieldType = 'string' | 'uuid' | 'number' | 'boolean' | 'json' | 'enum';
 interface ToolField {
   readonly name: string;
   readonly type: FieldType;
-  /** Shown next to the control. */
   readonly label: string;
   readonly required?: boolean;
   readonly placeholder?: string;
   readonly enumValues?: readonly string[];
-  /** Help under the field. */
   readonly hint?: string;
 }
 
@@ -93,25 +61,16 @@ export interface OperatorTool {
   readonly id: string;
   readonly group: ToolGroup;
   readonly label: string;
-  /** One plain sentence an operator can act on. */
   readonly summary: string;
   readonly edgeModule: EdgeModule;
-  /** tRPC path as mounted, e.g. `kyc.pending` or `ops.runDueTransfers`. */
   readonly procedure: string;
   readonly kind: ToolKind;
   readonly authority: ToolAuthority;
-  /** Scope the service actually checks (for the badge, not enforcement). */
   readonly scope: string;
-  /**
-   * True when the procedure can move or create value, freeze identity, or
-   * change merchant ability to take money. The UI adds friction and never
-   * pretends local state is success.
-   */
   readonly consequential: boolean;
   readonly fields: readonly ToolField[];
 }
 
-/** A tool's edge module, path and kind, from the call's record in @intafaced/contracts. */
 const toolOf = <R extends { readonly module: EdgeModule; readonly path: string; readonly kind: ToolKind }>(record: R) => ({
   edgeModule: record.module,
   procedure: record.path,

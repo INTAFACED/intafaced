@@ -1,8 +1,3 @@
-/**
- * Lake port for event-level backtest. Missing lake is a named refuse — never
- * invented candles or mids. Injected; svc-quant still has no DATABASE_URL.
- */
-
 export interface LakeFill {
   readonly ts: string;
   readonly symbol: string;

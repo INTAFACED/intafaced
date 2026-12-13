@@ -2,12 +2,8 @@ import { z } from 'zod';
 import { defineProcedure, NO_INPUT } from './procedure.js';
 import { lapseOutput, partnerForCustomer, rebindForCustomer, SESSION_KEY_PATTERN, SHARE_SURFACES } from './identity-call-schemas.js';
 
-// Written by tooling/codemod/call-records from the router; edit freely, the codemod only appends.
-/** svc-identity `affiliates.*`, one record per call: svc-identity mounts each (`mountRecord`) and every app caller calls it by its record. */
-
 const base = { service: 'svc-identity', module: 'identity', transport: 'trpc' } as const;
 
-/** My latest partner application, or null. */
 export const IDENTITY_AFFILIATES_MY_PARTNER_APPLICATION = defineProcedure({
   ...base,
   name: 'identity.affiliates.myPartnerApplication',
@@ -20,10 +16,6 @@ export const IDENTITY_AFFILIATES_MY_PARTNER_APPLICATION = defineProcedure({
   samples: [{ verdict: 'accept' }],
 });
 
-/**
- * Partner eligibility (J-campaigns-07 #1): my qualified invitees against the owner's required count. A blank count
- * refuses with `partner.eligibility_unset`; nothing is recorded by reading it.
- */
 export const IDENTITY_AFFILIATES_PARTNER_ELIGIBILITY = defineProcedure({
   ...base,
   name: 'identity.affiliates.partnerEligibility',
@@ -36,7 +28,6 @@ export const IDENTITY_AFFILIATES_PARTNER_ELIGIBILITY = defineProcedure({
   samples: [{ verdict: 'accept' }],
 });
 
-/** Files my partner application (J-campaigns-07 #2). Pressing twice files one; an open or approved one comes back. */
 export const IDENTITY_AFFILIATES_APPLY_PARTNER = defineProcedure({
   ...base,
   name: 'identity.affiliates.applyPartner',
@@ -52,10 +43,6 @@ export const IDENTITY_AFFILIATES_APPLY_PARTNER = defineProcedure({
   ],
 });
 
-/**
- * My own sub-tree as an approved partner (J-campaigns-07 #4): the people below me, level by level to the programme
- * depth; anyone deeper is counted, never named. Blank depth refuses with `affiliate.programme_depth_unset`.
- */
 export const IDENTITY_AFFILIATES_MY_SUB_TREE = defineProcedure({
   ...base,
   name: 'identity.affiliates.mySubTree',
@@ -72,10 +59,6 @@ export const IDENTITY_AFFILIATES_MY_SUB_TREE = defineProcedure({
   samples: [{ verdict: 'accept' }],
 });
 
-/**
- * One-tap share token mapped to this principal's user id (the referrer).
- * Idempotent while unrevoked. Hits are a counter, not money.
- */
 export const IDENTITY_AFFILIATES_CREATE_SHARE = defineProcedure({
   ...base,
   name: 'identity.affiliates.createShare',
@@ -109,7 +92,6 @@ export const IDENTITY_AFFILIATES_REVOKE_SHARE = defineProcedure({
   samples: [{ verdict: 'accept' }],
 });
 
-/** This person's short referral code, or null before they asked for one (CM-referral-01). */
 export const IDENTITY_AFFILIATES_MY_CODE = defineProcedure({
   ...base,
   name: 'identity.affiliates.myCode',
@@ -122,7 +104,6 @@ export const IDENTITY_AFFILIATES_MY_CODE = defineProcedure({
   samples: [{ verdict: 'accept' }],
 });
 
-/** Makes this person's code on the first call; repeats return the same one. Blank length refuses. */
 export const IDENTITY_AFFILIATES_CREATE_CODE = defineProcedure({
   ...base,
   name: 'identity.affiliates.createCode',
@@ -153,11 +134,6 @@ export const IDENTITY_AFFILIATES_MY_REFERRER = defineProcedure({
   samples: [{ verdict: 'accept' }],
 });
 
-/**
- * Where this person's referral relationship stands against the owner's inactivity period (J-campaigns-05 #7): the
- * date it ends without a fee event, and their latest ended relationship. A blank period reads `unset`; no end date
- * is invented.
- */
 export const IDENTITY_AFFILIATES_MY_LAPSE = defineProcedure({
   ...base,
   name: 'identity.affiliates.myLapse',
@@ -188,13 +164,6 @@ export const IDENTITY_AFFILIATES_MY_ANCESTORS = defineProcedure({
   samples: [{ verdict: 'accept' }],
 });
 
-/**
- * Affiliate self-view of durable commission accruals only.
- * Always scoped to ctx.principal.userId — no beneficiaryId input (foreign refuse by design).
- * Empty list when no rows / rates unpublished (never invents rates or amounts).
- * Limit required — omit never invents 100. Owner/query may pass 100 explicitly.
- * Payout is a separate admin procedure (affiliates.payout) — refuse-closed without owner rates + ledger.
- */
 export const IDENTITY_AFFILIATES_MY_ACCRUALS = defineProcedure({
   ...base,
   name: 'identity.affiliates.myAccruals',
@@ -225,7 +194,6 @@ export const IDENTITY_AFFILIATES_MY_ACCRUALS = defineProcedure({
   ],
 });
 
-/** Visits per surface on the caller's live link, every surface listed (zero when none). No live link: share.not_found. */
 export const IDENTITY_AFFILIATES_SHARE_STATS = defineProcedure({
   ...base,
   name: 'identity.affiliates.shareStats',
@@ -241,11 +209,6 @@ export const IDENTITY_AFFILIATES_SHARE_STATS = defineProcedure({
   samples: [{ verdict: 'accept' }],
 });
 
-/**
- * One-tap share (RC-campaigns-06, J-campaigns-05 #2): a signed tag for the caller's live link on one surface,
- * `<token>.<surface>.<signature>`. It never makes a link (no live link: `share.not_found`). A blank signing key
- * refuses `share.key_unset`; the key is never returned.
- */
 export const IDENTITY_AFFILIATES_SHARE_TAG = defineProcedure({
   ...base,
   name: 'identity.affiliates.shareTag',
@@ -261,10 +224,6 @@ export const IDENTITY_AFFILIATES_SHARE_TAG = defineProcedure({
   ],
 });
 
-/**
- * Whether this person may still attach a referrer through a link, measured on the server from the account's
- * creation (J-campaigns-05 #4 and #5). A blank owner window reads `unset`; nothing is invented.
- */
 export const IDENTITY_AFFILIATES_ATTACH_WINDOW = defineProcedure({
   ...base,
   name: 'identity.affiliates.attachWindow',
@@ -278,13 +237,11 @@ export const IDENTITY_AFFILIATES_ATTACH_WINDOW = defineProcedure({
     accountCreatedAt: z.string(),
     windowSeconds: z.number().int().nullable(),
     closesAt: z.string().nullable(),
-    /** Set when an earlier relationship lapsed: the window runs again from then (RF-4). */
     reopenedAt: z.string().nullable(),
   }),
   samples: [{ verdict: 'accept' }],
 });
 
-/** This person's latest referrer change request and its state, or null. */
 export const IDENTITY_AFFILIATES_MY_REBIND = defineProcedure({
   ...base,
   name: 'identity.affiliates.myRebind',
@@ -297,7 +254,6 @@ export const IDENTITY_AFFILIATES_MY_REBIND = defineProcedure({
   samples: [{ verdict: 'accept' }],
 });
 
-/** The person withdraws their own open request. */
 export const IDENTITY_AFFILIATES_WITHDRAW_REBIND = defineProcedure({
   ...base,
   name: 'identity.affiliates.withdrawRebind',
@@ -313,12 +269,6 @@ export const IDENTITY_AFFILIATES_WITHDRAW_REBIND = defineProcedure({
   ],
 });
 
-/**
- * Public visit of a signed share tag. An edited tag is refused `share.tag_invalid` and counts nothing; a revoked
- * link `share.revoked`; one browser session counts once per surface (`counted: false` after). Returns the link's
- * token for the invitation page, never a count, the referrer's id or an email (counts are the referrer's own read). Limited per IP by the
- * owner's value; a blank one keeps this door shut (`share.rate_unset`). Attribution stays with shareHits.
- */
 export const IDENTITY_AFFILIATES_SHARE_TAG_HIT = defineProcedure({
   ...base,
   name: 'identity.affiliates.shareTagHit',
@@ -338,11 +288,6 @@ export const IDENTITY_AFFILIATES_SHARE_TAG_HIT = defineProcedure({
   ],
 });
 
-/**
- * Public hit. Signed-out: increment only. Signed-in: increment then
- * attribute via the same `affiliates.attribute` path (one tree).
- * Revoked / gone profile: named refuse, no later attribute.
- */
 export const IDENTITY_AFFILIATES_SHARE_HITS = defineProcedure({
   ...base,
   name: 'identity.affiliates.shareHits',
@@ -358,11 +303,6 @@ export const IDENTITY_AFFILIATES_SHARE_HITS = defineProcedure({
   ],
 });
 
-/**
- * Ask for a reviewed change of referrer (J-campaigns-05 #5): the invitation link names the new referrer, the
- * person gives a reason, and a second person decides. Only when a link attach cannot apply (window closed or
- * unset, or a referrer is already set). Asking again for the same link returns the open request.
- */
 export const IDENTITY_AFFILIATES_REQUEST_REBIND = defineProcedure({
   ...base,
   name: 'identity.affiliates.requestRebind',

@@ -5,14 +5,13 @@ import { commandCopy } from './command-copy';
 import { Ghost, StatusTag } from './volt-parts';
 import { progress, type Step, type StepId, type StepStatus } from './started';
 
-const TITLE = {
+export const STEP_TITLE = {
   register: 'Step register',
   secure: 'Step secure',
   deposit: 'Step deposit',
   trade: 'Step trade',
   alert: 'Step alert',
 } as const satisfies Record<StepId, string>;
-/** Each step's short name under its progress segment (the family picture). */
 const LABEL = {
   register: 'Step label register',
   secure: 'Step label secure',
@@ -20,7 +19,7 @@ const LABEL = {
   trade: 'Step label trade',
   alert: 'Step label alert',
 } as const satisfies Record<StepId, string>;
-const HINT = {
+export const STEP_HINT = {
   register: 'Step register hint',
   secure: 'Step secure hint',
   deposit: 'Step deposit hint',
@@ -58,17 +57,15 @@ function Row({ step }: { step: Step }) {
       <Mark status={step.status} />
       <span className="lt-lines">
         <span data-testid="home-started__title" data-done={done}>
-          {t(TITLE[step.id])}
+          {t(STEP_TITLE[step.id])}
         </span>
-        {done ? null : <span className="lt-hint">{t(HINT[step.id])}</span>}
+        {done ? null : <span className="lt-hint">{t(STEP_HINT[step.id])}</span>}
       </span>
       <Trailing step={step} />
     </>
   );
   return (
     <li>
-      {/* One link across the whole row, at the kit's row height: a step whose answer comes back done (no hint line) keeps
-          its row's place. */}
       <a
         data-testid="home-started__row"
         className="lt-row-link"
@@ -83,24 +80,10 @@ function Row({ step }: { step: Step }) {
   );
 }
 
-/**
- * "Get started" (ROADMAP M8, HM-widgets-02): five steps, from creating the account to a first price alert. Each shows done or not from the real answers; a step
- * whose answer has not come, or could not be read, never claims to be done. The person can hide the list.
- */
-export function GetStarted({
-  steps,
-  onHide,
-  main = false,
-}: {
-  steps: Step[];
-  onHide: () => void;
-  /** The step's action is the page's one main action (the family picture's first days): Home's Deposit key steps back. */
-  main?: boolean;
-}) {
+export function GetStarted({ steps, onHide, main = false }: { steps: Step[]; onHide: () => void; main?: boolean }) {
   const { t } = homeCopy.useCopy();
   const command = commandCopy.useCopy();
   const count = progress(steps);
-  // Your next step (Home A): the first one not done, large, with the steps' progress under it, its one action and Later.
   const next = steps.find((step) => step.status === 'todo') ?? steps.find((step) => step.status === 'unknown');
   return (
     <section data-testid="home-started" className="hm-started" aria-labelledby="home-started-title">
@@ -112,8 +95,8 @@ export function GetStarted({
       </div>
       {next ? (
         <>
-          <p className="hm-started-headline">{t(TITLE[next.id])}</p>
-          <p className="hm-started-hint">{t(HINT[next.id])}</p>
+          <p className="hm-started-headline">{t(STEP_TITLE[next.id])}</p>
+          <p className="hm-started-hint">{t(STEP_HINT[next.id])}</p>
         </>
       ) : null}
       <div className="hm-started-progress">
@@ -146,27 +129,5 @@ export function GetStarted({
         </ul>
       </Fold>
     </section>
-  );
-}
-
-/**
- * "Your next step" when Get started has no open step to lead with (every step done, or still being read): the card's
- * heading, and the steps' progress when they are read. What needs the person follows it in the same card.
- */
-export function NextStepHead({ steps }: { steps: Step[] }) {
-  const { t } = homeCopy.useCopy();
-  const command = commandCopy.useCopy();
-  const count = progress(steps);
-  const read = steps.length > 0 && count.settled;
-  return (
-    <div className="hm-started" data-testid="home-next-head">
-      <div className="hm-started-head">
-        <h2>{command.t('Your next step')}</h2>
-        {read ? <span className="lt-hint">{t('Steps done', { done: count.done, total: count.total })}</span> : null}
-      </div>
-      {read ? (
-        <ProgressSegments total={count.total} done={count.done} label={t('Steps done', { done: count.done, total: count.total })} />
-      ) : null}
-    </div>
   );
 }

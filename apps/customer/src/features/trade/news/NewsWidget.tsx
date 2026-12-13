@@ -3,10 +3,6 @@ import { Button } from '@intafaced/ui/lit';
 import { newsCopy } from './news-copy';
 import { NewsNotice } from './NewsNotice';
 
-/**
- * A symbol's news widget on the chart. No vendor feed is connected and the store holds no items, so it shows the same
- * feed.news notice as the News room and an honest empty list for the symbol; it never shows a sample.
- */
 export function NewsWidget({ symbol }: { symbol: string }) {
   const { t } = newsCopy.useCopy();
   const [open, setOpen] = useState(false);

@@ -4,10 +4,6 @@ import { LOADING, prepareDemoPage } from '../../../../../../tests/demo-world/pag
 
 useDemoNode();
 
-// The what's-new list in the top bar (issue 12944). At 1440x900 its key beside the bell carries a dot; the list opens
-// dated and newest first, whole inside the window with no entry's words cut; after a reload the dot has gone. At 390x844
-// the key sits in the bar's menu, so the menu's key carries the dot too; the list opens inside the window, with nothing to
-// scroll sideways in it or on the page.
 for (const [width, height] of [
   [1440, 900],
   [390, 844],
@@ -35,7 +31,6 @@ for (const [width, height] of [
     await expect(news).toBeVisible();
     await expect(news).toHaveClass(/\bhas-dot\b/);
     await expect(news).toHaveAccessibleName('What’s new, unread');
-    // The dot is drawn: the key's ::after is a box of its own, in a colour.
     const dot = await news.evaluate((key) => {
       const after = getComputedStyle(key, '::after');
       return { content: after.content, width: parseFloat(after.width), background: after.backgroundColor };
@@ -49,7 +44,7 @@ for (const [width, height] of [
     const list = page.getByTestId('perps-news');
     await expect(list).toBeVisible();
     await expect(list.getByRole('heading', { name: 'What’s new on the desk' })).toBeVisible();
-    await expect(list.locator('li').first()).toContainText('Dec 4, 2026');
+    await expect(list.locator('li').first()).toContainText(/\b4 Dec( 2026)?/);
     await expect(list.locator('li').first()).toContainText('The desk opens on its chart');
     await expect(news).not.toHaveClass(/\bhas-dot\b/);
     if (phone) await expect(more).not.toHaveClass(/\bhas-dot\b/);

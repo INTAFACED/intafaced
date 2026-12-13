@@ -1,10 +1,5 @@
 import { matchPath } from '../../../../app/path-match';
 
-/**
- * The personal Pay rooms behind Request detail, Scheduled, Contacts, a payment, a claim, cases, limits, fees, preferences,
- * Scan and the rest (PP-order-02). Each has an address and a layout. Where nothing stands behind a room yet it says what is
- * missing; it never shows a made-up figure.
- */
 export type PersonalRoomId =
   | 'request'
   | 'scheduled'
@@ -25,12 +20,10 @@ export type PersonalRoomId =
 export interface PersonalRoomDef {
   id: PersonalRoomId;
   pattern: string;
-  /** The slice that unblocks the room. Kept for the registry and tests; the screen says it in plain words. */
   slice: string;
 }
 
-// Longer addresses first is not needed: no pattern here can match another's path.
-export const personalRooms: readonly PersonalRoomDef[] = [
+const personalRooms: readonly PersonalRoomDef[] = [
   { id: 'request', pattern: '/pay/request/:requestId', slice: 'PP-send-request-12' },
   { id: 'scheduled', pattern: '/pay/scheduled', slice: 'PP-send-request-06' },
   { id: 'contacts', pattern: '/pay/contacts', slice: 'PP-send-request-04' },
@@ -53,7 +46,6 @@ export interface PersonalRoomMatch {
   params: Record<string, string>;
 }
 
-/** The personal room that owns `path` (query string ignored), or undefined when it is not one. */
 export function personalRoomFor(path: string): PersonalRoomMatch | undefined {
   const clean = (path.split('?')[0] ?? '').replace(/\/+$/, '');
   for (const room of personalRooms) {
@@ -63,10 +55,8 @@ export function personalRoomFor(path: string): PersonalRoomMatch | undefined {
   return undefined;
 }
 
-/** `/pay/request/<id>` for a request this device made. */
 export const requestRoomHref = (id: string): string => `/pay/request/${encodeURIComponent(id)}`;
 
-/** An address segment as text, or null when it will not decode. */
 export function decodedSegment(raw: string | undefined): string | null {
   if (!raw) return null;
   try {

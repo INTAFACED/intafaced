@@ -1,26 +1,3 @@
-//! Slice `global`'s international sends against the Rust door on a real Postgres. Ports the global-send tests of the
-//! TypeScript's `personal-pay/personal-pay.db.test.ts` (from "refuses corridors, quotes and sends while those ports are
-//! blank" through the describe "when the payout rail refuses or its answer is lost"), each test named after the
-//! TypeScript test's words. A call through the TypeScript router is a door call here (tRPC path `global.*`); the one
-//! direct call on the module (`reverseFromRail`) is the Rust function it became, given the same dependencies the door
-//! gives it.
-//!
-//! As in the TypeScript, one test's banks share its database (each `mount` is a fresh door, book and set of ports over
-//! the same tables), and the caller takes a rate lock for a send that names none, once per idempotency key, as the Pay
-//! card does (`caller` in the TypeScript).
-//!
-//! The ledger is a stand-in that books `bankTransfer` as svc-ledger does (one credit on the payer, one debit on the
-//! payee, once per key) and refuses too little money as the TypeScript's `MemoryLedger` does. A test may hook each post
-//! before it is booked (a ledger that is away) and after (a lost answer, or something that lands while it posts), as the
-//! TypeScript wraps `ledger.post`. The custodial layer is on (`custody_layer`), so the sends post, as they do on the
-//! TypeScript's memory ledger. Without `TEST_DATABASE_URL` each test skips; with `REQUIRE_POSTGRES=1` it fails.
-//!
-//! Not ported as written:
-//! - `cause.blocker` on a refusal: the Rust door's wire carries only `cause.code` (`service_kit::trpc`), so the blocker
-//!   is checked in the refusal's message (which the TypeScript also checks) and in the code's row
-//!   (`refusals::blocker`).
-//! - `cause.message` on `bank.reference_too_long`: the wire's `error.message` is that sentence, and is checked instead.
-//! - `seededOther()`: a second bank over the same tables is a second door over the same database here.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -86,12 +63,8 @@ fn amt(s: &str) -> Amount {
     parse_amount(s).unwrap()
 }
 
-// ---------------------------------------------------------------------------------------------------------------
-// The ledger stand-in
-
 type Acct = (String, String, String, String);
 
-/// A hook on each post: its number (from 1), its key, and whether it is already booked. An error is the ledger's.
 type Hook = Arc<dyn Fn(u32, &str, bool) -> Result<(), PostFailure> + Send + Sync>;
 
 #[derive(Default)]
@@ -129,7 +102,6 @@ fn acct_of(j: &Json) -> Acct {
 }
 
 impl Book {
-    /// `recipes.deposit` of `amount` USDT to the person.
     fn fund(&self, user: &str, amount: &str) {
         let key = (
             "user".to_owned(),
@@ -139,7 +111,6 @@ impl Book {
         );
         *self.st.lock().unwrap().balances.entry(key).or_default() += amt(amount);
     }
-    /// `ledger.balance(userAvailable(user, 'USDT')).amount`.
     fn available(&self, user: &str) -> String {
         let key = (
             "user".to_owned(),
@@ -157,7 +128,6 @@ impl Book {
                 .unwrap_or(Amount::ZERO),
         )
     }
-    /// `transfers(ledger)`: the rail posts (`reason === 'bank.transfer.manual'` on the memory ledger), by key.
     fn rail(&self) -> Vec<String> {
         self.st
             .lock()
@@ -252,7 +222,6 @@ impl Ledger for Book {
                     other => panic!("amount: {other:?}"),
                 };
                 let held = st.balances.get(&from).copied().unwrap_or(Amount::ZERO);
-                // A boundary account may go negative, as svc-ledger's treasury accounts may; a person's may not.
                 if from.0 == "user" && held < amount {
                     return Err(PostFailure::Coded {
                         code: "ledger.insufficient_funds".to_owned(),
@@ -300,9 +269,6 @@ fn away() -> PostFailure {
     PostFailure::Unknown("ledger away".to_owned())
 }
 
-// ---------------------------------------------------------------------------------------------------------------
-// The ports stand-in (`liveGlobal` and its variants)
-
 #[derive(Clone)]
 enum Reply {
     Answer(PayoutAnswer),
@@ -316,13 +282,10 @@ struct Ports {
     fx_live: bool,
     payout_live: bool,
     travel_rule: bool,
-    /// The provider's rate now; its receive amount is `71.41` at `7.25`, else `89.10`.
     rate: Arc<Mutex<String>>,
     rail: Arc<Mutex<String>>,
-    /// `scriptedPayout`: each payout takes the next answer, and none left is a lost reply. `None`: every payout is `fixed`.
     script: Arc<Mutex<Option<VecDeque<Reply>>>>,
     fixed: PayoutAnswer,
-    /// Every payout asked for, in order.
     seen: Arc<Mutex<Vec<Payout>>>,
     on_submit: Arc<Mutex<Option<SubmitHook>>>,
     lookup: Arc<Mutex<PayoutLookup>>,
@@ -335,7 +298,6 @@ fn accepted(provider_ref: &str, status: &str) -> PayoutAnswer {
     }
 }
 
-/// `liveGlobal()`.
 fn live_global() -> Ports {
     Ports {
         fx_live: true,
@@ -368,7 +330,6 @@ impl Ports {
         *self.lookup.lock().unwrap() = answer;
         self
     }
-    /// `payout: { status: () => 'unset', railId: () => '', submit: async () => ({ ok: false }) }`.
     fn payout_unset(mut self) -> Ports {
         self.payout_live = false;
         self
@@ -395,7 +356,6 @@ impl GlobalPorts for Ports {
         true
     }
     fn corridors(&self) -> Result<Vec<Corridor>, String> {
-        // TEST corridor INR so the purpose rule can be reached for a currency the owner's table names.
         Ok(vec![corridor("EUR"), corridor("INR")])
     }
     fn bic_live(&self) -> Live {
@@ -463,9 +423,6 @@ impl GlobalPorts for Ports {
     }
 }
 
-// ---------------------------------------------------------------------------------------------------------------
-// The other stand-ins the door needs
-
 struct NoPeople;
 
 impl Directory for NoPeople {
@@ -488,11 +445,6 @@ impl Freeze for Open {
     }
 }
 
-// ---------------------------------------------------------------------------------------------------------------
-// `mount`: one bank over the test's tables
-
-/// `mount(options)`: the owner values and ports; payee controls and the exchange allowance default to published and
-/// empty, as the TypeScript's do (`null` there is `None` here).
 struct Mount {
     global: Option<Ports>,
     send_field_rules: Option<String>,
@@ -515,7 +467,6 @@ impl Default for Mount {
     }
 }
 
-/// `{ sendFieldRules: RULES, global }`.
 fn ruled(ports: Ports) -> Mount {
     Mount {
         global: Some(ports),
@@ -528,7 +479,6 @@ struct Bank {
     door: Arc<BankDoor>,
     ledger: Book,
     url: String,
-    /// The caller's rate locks, by idempotency key (`caller`'s `locks`).
     locks: Arc<Mutex<HashMap<String, Option<String>>>>,
 }
 
@@ -614,7 +564,6 @@ impl Bank {
     fn sql(&self) -> Client {
         Client::connect(&self.url, NoTls).unwrap()
     }
-    /// `funded`: 100 USDT deposited, and the person's main space.
     fn funded(&self, user: &str) -> String {
         self.ledger.fund(user, "100");
         space::with(self.door.store(), |c| {
@@ -635,9 +584,6 @@ impl Bank {
             .collect()
     }
 }
-
-// ---------------------------------------------------------------------------------------------------------------
-// Calls through the door
 
 fn person(user: &str, scopes: &[&str]) -> Vec<(String, String)> {
     let raw = Json::obj([
@@ -685,7 +631,6 @@ impl Answer {
             .cloned()
             .unwrap_or(Json::Null)
     }
-    /// The refusal's own code (`cause.code`), `ok`, or `none` for a refusal with no code.
     fn code(&self) -> String {
         let cause = self
             .1
@@ -705,11 +650,9 @@ impl Answer {
             _ => String::new(),
         }
     }
-    /// `rejects.toMatchObject({ cause: { code } })`.
     fn refused(&self, code: &str) {
         assert_eq!(self.code(), code, "{}", self.1.compact());
     }
-    /// `rejects.toBeTruthy()`.
     fn rejected(&self) {
         assert_ne!(self.0, 200, "{}", self.1.compact());
     }
@@ -766,7 +709,6 @@ fn s(v: &Json, key: &str) -> String {
     }
 }
 
-/// `toMatchObject`: every field `expected` names, with the same value (objects recursively, arrays item by item).
 fn subset(actual: &Json, expected: &Json) -> bool {
     match (actual, expected) {
         (Json::Object(_), Json::Object(want)) => want
@@ -787,7 +729,6 @@ fn has(actual: &Json, expected: &str) {
     );
 }
 
-/// `toEqual`: the same fields and values, in any key order.
 fn same(actual: &Json, expected: &str) {
     let e = j(expected);
     assert!(
@@ -797,8 +738,6 @@ fn same(actual: &Json, expected: &str) {
     );
 }
 
-/// `caller(...).global.send`: a send that names no `quoteId` takes one quote for its amount and currency, once per
-/// idempotency key, so a replay carries the same lock; while the rate source refuses, it goes without one.
 fn send(b: &Bank, user: &str, body: &Json) -> Answer {
     if body.get("quoteId").is_some() {
         return call(b, user, WRITE, "global.send", body);
@@ -833,7 +772,6 @@ fn send(b: &Bank, user: &str, body: &Json) -> Answer {
     call(b, user, WRITE, "global.send", &body)
 }
 
-/// `global.recipients.add` as the person.
 fn add(b: &Bank, user: &str, key: &str, name: &str, account: &str) -> Json {
     call(
         b,
@@ -850,7 +788,6 @@ fn add(b: &Bank, user: &str, key: &str, name: &str, account: &str) -> Json {
     .ok()
 }
 
-/// `{ ...sendBody, idempotencyKey, amount, fromSpaceId, recipientId }`.
 fn send_body(key: &str, amount: &str, space: &str, recipient: &str) -> Json {
     Json::obj([
         ("toCurrency", Json::str("EUR")),
@@ -880,9 +817,6 @@ fn with_send(id: &str) -> Json {
     Json::obj([("sendId", Json::str(id))])
 }
 
-// ---------------------------------------------------------------------------------------------------------------
-// Blank ports, the owner's tables, and one send
-
 #[test]
 fn refuses_corridors_quotes_and_sends_while_those_ports_are_blank() {
     let Some(db) = env() else { return };
@@ -900,7 +834,6 @@ fn refuses_corridors_quotes_and_sends_while_those_ports_are_blank() {
         &j(r#"{"asset":"USDT","amount":"10","toCurrency":"EUR"}"#),
     );
     quote.refused("bank.global_fx_unset");
-    // `message: expect.not.stringMatching(/\d+\.\d+/)`: no figure is made up.
     let m = quote.message();
     let b2 = m.as_bytes();
     assert!(
@@ -999,7 +932,6 @@ fn names_the_next_blank_port_then_posts_one_send_with_the_provider_quote_unchang
     let Some(db) = env() else { return };
     let send_with =
         |space: &str, recipient: &str, key: &str| send_body(key, "10", space, recipient);
-    // Corridors live; the rate source, the payout rail and the travel-rule decision blank.
     let mut fx_only = live_global().payout_unset();
     fx_only.fx_live = false;
     fx_only.travel_rule = false;
@@ -1138,7 +1070,6 @@ fn names_the_next_blank_port_then_posts_one_send_with_the_provider_quote_unchang
 fn holds_a_send_to_the_owner_table_for_reference_purpose_and_source_of_funds_and_posts_nothing_when_it_refuses()
  {
     let Some(db) = env() else { return };
-    // The refusal's code and message, or `sent`, and how many rail posts were made.
     let attempt = |rules: Option<&str>,
                    amount: &str,
                    currency: &str,
@@ -1176,7 +1107,6 @@ fn holds_a_send_to_the_owner_table_for_reference_purpose_and_source_of_funds_and
     };
     let code_posted = |r: (String, String, usize)| (r.0, r.2);
 
-    // The table was never published: refused, nothing posted.
     assert_eq!(
         code_posted(attempt(None, "10", "EUR", &[], "fields-01")),
         ("bank.send_field_rules_unset".to_owned(), 0)
@@ -1191,7 +1121,6 @@ fn holds_a_send_to_the_owner_table_for_reference_purpose_and_source_of_funds_and
         )),
         ("bank.send_field_rules_unset".to_owned(), 0)
     );
-    // A reference on a rail the table has no rule for.
     assert_eq!(
         code_posted(attempt(
             Some(
@@ -1204,7 +1133,6 @@ fn holds_a_send_to_the_owner_table_for_reference_purpose_and_source_of_funds_and
         )),
         ("bank.reference_rules_unset".to_owned(), 0)
     );
-    // The country rule wins over the rail rule, and the limit is named.
     let long = "x".repeat(13);
     let (code, message, posted) = attempt(
         Some(RULES),
@@ -1219,12 +1147,10 @@ fn holds_a_send_to_the_owner_table_for_reference_purpose_and_source_of_funds_and
         "{message}"
     );
     assert!(message.contains("12"), "{message}");
-    // Purpose is needed for the owner's currencies, not for others.
     assert_eq!(
         code_posted(attempt(Some(RULES), "10", "INR", &[], "fields-05")),
         ("bank.send_purpose_required".to_owned(), 0)
     );
-    // Source of funds is needed above the threshold, not at it.
     assert_eq!(
         code_posted(attempt(
             Some(RULES),
@@ -1318,7 +1244,6 @@ fn refuses_every_send_while_the_payee_controls_are_unset_and_a_blocked_payee_wit
         r#"{"state":"published","blockedCount":1}"#,
     );
 
-    // A published empty list blocks nothing.
     let open = mount(
         &db,
         Mount {
@@ -1339,10 +1264,6 @@ fn refuses_every_send_while_the_payee_controls_are_unset_and_a_blocked_payee_wit
     );
 }
 
-// ---------------------------------------------------------------------------------------------------------------
-// Holds
-
-/// `seeded`: a send that has been taken in, on its rate lock, but has not left: the only kind a hold can catch.
 struct Seeded {
     b: Bank,
     id: String,
@@ -1465,7 +1386,6 @@ fn holds_a_send_that_has_not_left_shows_the_customer_only_the_request_and_moves_
         !(shown.contains("screening") || shown.contains("heldBy") || shown.contains("reason")),
         "{shown}"
     );
-    // `seededOther()`: another bank over the same tables, as someone else.
     let other = mount(&db, ruled(live_global()));
     call(&other, OTHER, WRITE, "global.hold.get", &with_id(&id)).rejected();
 
@@ -1483,7 +1403,6 @@ fn holds_a_send_that_has_not_left_shows_the_customer_only_the_request_and_moves_
         &upload(&b, &id, "p.pdf", "application/pdf", &file).ok(),
         r#"{"state":"under_review","proofUploaded":true}"#,
     );
-    // The same file again is the same answer; a different one is refused.
     has(
         &upload(&b, &id, "p.pdf", "application/pdf", &file).ok(),
         r#"{"state":"under_review"}"#,
@@ -1601,7 +1520,6 @@ fn links_an_incoming_reference_to_a_held_send_resumes_it_and_logs_the_link_once(
     assert_eq!(rows, vec![("PAY-12345".to_owned(), OP_B.to_owned())]);
     has(&link(&b, OP_B, &id, "PAY-12345").ok(), r#"{"linked":true}"#);
     assert_eq!(b.ledger.rail().len(), 1);
-    // The same reference cannot be tied to a second send, and that send stays held.
     let second = seeded_ruled(&db);
     hold(
         &second.b,
@@ -1711,8 +1629,6 @@ fn a_send_held_and_cancelled_while_its_forward_entry_posts_is_turned_back_once_b
     {
         let (door, url, cancelled) = (b.door.clone(), b.url.clone(), cancelled.clone());
         b.ledger.set_hook(Some(Arc::new(move |n, _, booked| {
-            // Both reversals tried at once (by the cancel's own read, then by the send) fail, as if the ledger were
-            // briefly away.
             if !booked && (n == 2 || n == 3) {
                 return Err(away());
             }
@@ -1751,7 +1667,6 @@ fn a_send_held_and_cancelled_while_its_forward_entry_posts_is_turned_back_once_b
     has(&cancel, r#"{"status":"cancelled","ledgerTxId":null}"#);
     assert_eq!(b.ledger.rail().len(), 1);
     assert_eq!(b.balance(), "90");
-    // The next read finds the forward entry by its key and turns it back; later reads and a replay credit nothing more.
     let id = b.ids()[0].clone();
     has(
         &call(&b, USER, WRITE, "global.get", &with_id(&id)).ok(),
@@ -1815,7 +1730,6 @@ fn a_refund_the_ledger_refuses_stays_returned_and_credits_once_on_retry_one_alre
         )
     };
     let ops_get = |id: &str| call(&b, OP_B, COMPLIANCE, "global.ops.get", &with_id(id)).ok();
-    // `reverseFromRail(ledger, id, userAvailable(USER, 'USDT'), 'test-payout-rail', 10)`.
     let turn_back = |id: &str| {
         let w = GlobalWiring::none();
         let d = GlobalDeps {
@@ -1835,7 +1749,6 @@ fn a_refund_the_ledger_refuses_stays_returned_and_credits_once_on_retry_one_alre
         .unwrap();
     };
 
-    // The ledger is away as the refund posts: the send stays returned and nothing is credited; the retry credits once.
     let first = id_of(&send_one("send-refund-01"));
     record(&first, "TEST-RET-R1");
     let gone = Arc::new(AtomicBool::new(true));
@@ -1861,8 +1774,6 @@ fn a_refund_the_ledger_refuses_stays_returned_and_credits_once_on_retry_one_alre
         vec![forward_key(&first), reverse_key(&first)]
     );
 
-    // Stopped after the refund posted and before it was recorded (the ledger's answer is lost): the retry records it
-    // and credits nothing more.
     let second = id_of(&send_one("send-refund-02"));
     record(&second, "TEST-RET-R2");
     let lose = Arc::new(AtomicBool::new(true));
@@ -1886,7 +1797,6 @@ fn a_refund_the_ledger_refuses_stays_returned_and_credits_once_on_retry_one_alre
     assert_eq!(b.balance(), "100");
     assert_eq!(b.ledger.rail().len(), 4);
 
-    // The send's value was already turned back before the rail returned it: the refund is not posted or recorded.
     let third = id_of(&send_one("send-refund-03"));
     turn_back(&third);
     record(&third, "TEST-RET-R3");
@@ -1895,7 +1805,6 @@ fn a_refund_the_ledger_refuses_stays_returned_and_credits_once_on_retry_one_alre
     assert_eq!(b.balance(), "100");
     assert_eq!(b.ledger.rail().len(), 6);
 
-    // The connected rail is another one now: nothing is taken from a boundary that never received the send.
     let fourth = id_of(&send_one("send-refund-04"));
     record(&fourth, "TEST-RET-R4");
     *ports.rail.lock().unwrap() = "another-test-rail".to_owned();
@@ -1950,20 +1859,16 @@ fn holds_sends_to_an_exchange_to_the_owner_allowance_in_a_rolling_window_and_ref
         &to(&exchange, "send-ex-01", "20").ok(),
         r#"{"status":"sent"}"#,
     );
-    // 20 already sent in the window: 11 more is over 30; nothing is posted for it.
     to(&exchange, "send-ex-02", "11").refused("bank.exchange_allowance_exceeded");
     assert_eq!(b.ledger.rail().len(), 1);
-    // A refused send does not use up the room; exactly the rest fits.
     has(
         &to(&exchange, "send-ex-03", "10").ok(),
         r#"{"status":"sent"}"#,
     );
-    // A recipient that is not an exchange is not counted.
     has(
         &to(&friend, "send-ex-04", "40").ok(),
         r#"{"status":"sent"}"#,
     );
-    // The replay of a refused send is the same refusal.
     to(&exchange, "send-ex-02", "11").refused("bank.exchange_allowance_exceeded");
     assert_eq!(b.ledger.rail().len(), 3);
     same(
@@ -1974,7 +1879,6 @@ fn holds_sends_to_an_exchange_to_the_owner_allowance_in_a_rolling_window_and_ref
         r#"{"state":"published","windowDays":30,"exchangeCount":1}"#,
     );
 
-    // A limit too large for the ledger to read makes the setting unreadable: refused as unset, nothing thrown.
     let huge = mount(
         &db,
         Mount {
@@ -1990,7 +1894,6 @@ fn holds_sends_to_an_exchange_to_the_owner_allowance_in_a_rolling_window_and_ref
     send(&huge, USER, &send_body("send-ex-06", "1", &space_h, &ex_h))
         .refused("bank.exchange_allowance_unset");
 
-    // An exchange with no limit for the asset is refused as unset, never allowed.
     let bare = mount(
         &db,
         Mount {
@@ -2006,16 +1909,11 @@ fn holds_sends_to_an_exchange_to_the_owner_allowance_in_a_rolling_window_and_ref
         .refused("bank.exchange_allowance_unset");
 }
 
-// ---------------------------------------------------------------------------------------------------------------
-// When the payout rail refuses or its answer is lost (global.ts payout step)
-
-/// `ready(payout)`: a bank on the test's tables whose payout is `ports`, a funded space, a recipient and one send body.
 struct Ready {
     b: Bank,
     body: Json,
 }
 
-/// The send's own row: status, failure code, ledger entry and provider reference.
 type SendRowView = (String, Option<String>, Option<String>, Option<String>);
 
 impl Ready {
@@ -2077,14 +1975,12 @@ fn a_refused_send_gives_its_lock_back_for_the_corrected_send_the_same_send_twice
             Json::str(format!("send-{}", uuid())),
         )
     };
-    // Over the TEST source-of-funds threshold with none given: refused, nothing posted, the lock not spent.
     send(&b, USER, &keyed(&base, r#"{"originatorName":"Ada"}"#))
         .refused("bank.source_of_funds_required");
     let corrected = keyed(
         &base,
         r#"{"originatorName":"Ada","sourceOfFunds":"salary"}"#,
     );
-    // The corrected send, sent twice at once (a double press): one send, paid once, at the lock.
     let (a, c) = std::thread::scope(|t| {
         let one = t.spawn(|| send(&b, USER, &corrected));
         let two = t.spawn(|| send(&b, USER, &corrected));
@@ -2096,7 +1992,6 @@ fn a_refused_send_gives_its_lock_back_for_the_corrected_send_the_same_send_twice
         &format!(r#"{{"status":"sent","quoteId":"{lock}","quoteRate":"7.25"}}"#),
     );
     assert_eq!(b.ledger.rail().len(), 1);
-    // Now the lock is spent.
     send(
         &b,
         USER,
@@ -2107,7 +2002,6 @@ fn a_refused_send_gives_its_lock_back_for_the_corrected_send_the_same_send_twice
         ),
     )
     .refused("bank.global_quote_used");
-    // A lock no send used, an hour past its end, is gone at the customer's next quote; a used one stays.
     let unused = s(&quote("5"), "quoteId");
     b.sql()
         .execute(
@@ -2188,7 +2082,6 @@ fn a_refused_payout_returns_the_money_in_the_same_step_once_and_the_send_is_fail
     let r = ready(&db, ports.clone());
     r.send().refused("bank.global_payout_refused");
     let id = r.b.ids()[0].clone();
-    // Out to the rail, and back.
     assert_eq!(r.b.ledger.rail(), vec![forward_key(&id), reverse_key(&id)]);
     assert_eq!(r.b.balance(), "100");
     let (status, failure, tx, _) = r.row();
@@ -2197,7 +2090,6 @@ fn a_refused_payout_returns_the_money_in_the_same_step_once_and_the_send_is_fail
         ("failed", Some("bank.global_payout_refused"), None)
     );
 
-    // The same request again: the rail is not asked again and nothing more is posted.
     r.send().refused("bank.global_payout_refused");
     assert_eq!(ports.calls(), 1);
     assert_eq!(r.b.ledger.rail().len(), 2);
@@ -2214,7 +2106,6 @@ fn a_lost_payout_reply_keeps_the_debit_and_says_the_outcome_is_unknown_the_retry
     ]);
     let r = ready(&db, ports.clone());
     r.send().refused("bank.global_outcome_unknown");
-    // The rail may have paid: the money stays out, the send stays open with its ledger entry, nothing is refunded.
     assert_eq!(r.b.ledger.rail().len(), 1);
     assert_eq!(r.b.balance(), "90");
     let (status, failure, tx, provider) = r.row();
@@ -2258,7 +2149,6 @@ fn a_debited_send_whose_reply_was_lost_is_still_recovered_by_its_key_after_the_r
     )
     .ok();
 
-    // The retry the refusal asks for finds the recorded send and asks the rail, never the address book.
     assert_eq!(s(&r.send().ok(), "status"), "sent");
     assert_eq!(ports.calls(), 2);
     assert_eq!(r.b.ledger.rail().len(), 1);
@@ -2278,7 +2168,6 @@ fn a_refused_payout_whose_return_cannot_be_posted_stays_open_as_unknown_and_the_
     {
         let (book, fail_return) = (r.b.ledger.clone(), fail_return.clone());
         r.b.ledger.set_hook(Some(Arc::new(move |_, key, booked| {
-            // The forward entry is the first rail posting; the return is any rail posting after it.
             if !booked
                 && fail_return.load(Ordering::SeqCst)
                 && key.starts_with("bank.transfer.rail:")
@@ -2325,8 +2214,6 @@ fn an_accepted_payout_with_no_usable_reference_or_status_is_unknown_not_sent_the
     }
 }
 
-/// #10267: a page's cursor holds its last row's time to the millisecond, so an older send in that same millisecond is
-/// the next page's first row, never skipped.
 #[test]
 fn global_cursor_keeps_older_sends_in_the_same_millisecond() {
     let Some(db) = env() else { return };
@@ -2369,7 +2256,6 @@ fn global_cursor_keeps_older_sends_in_the_same_millisecond() {
 #[test]
 fn a_retried_global_send_refused_after_an_earlier_submit_is_unknown_and_never_reversed() {
     let Some(db) = env() else { return };
-    // First submit was accepted by the provider (reply lost); retry is refused as a duplicate key.
     let ports = live_global().scripted(vec![Reply::Lost, Reply::Answer(PayoutAnswer::Refused)]);
     let r = ready(&db, ports.clone());
     r.send().refused("bank.global_outcome_unknown");
@@ -2383,7 +2269,6 @@ fn a_retried_global_send_refused_after_an_earlier_submit_is_unknown_and_never_re
     );
     let tx = tx.expect("forward ledger tx recorded");
 
-    // Retry: rail refuses without confirming nothing was paid -> no reversal, stay submitted, outcome unknown.
     r.send().refused("bank.global_outcome_unknown");
     assert_eq!(r.b.ledger.rail(), vec![forward_key(&id)]);
     assert_eq!(r.b.balance(), "90");
@@ -2519,7 +2404,6 @@ fn submit_attempt_is_recorded_before_first_submit_and_confirmed_unpaid_lookup_al
         seen_attempt.load(Ordering::SeqCst),
         "submit_attempted_at must be recorded before payout_submit runs"
     );
-    // Retry gets Refused, lookup confirms NotPaid -> reverses once and fails.
     r.send().refused("bank.global_payout_refused");
     let id = r.b.ids()[0].clone();
     assert_eq!(r.b.ledger.rail(), vec![forward_key(&id), reverse_key(&id)]);
@@ -2535,8 +2419,6 @@ fn submit_attempt_is_recorded_before_first_submit_and_confirmed_unpaid_lookup_al
 fn pre_upgrade_submitted_global_send_with_ledger_tx_is_marked_attempted_by_migration_and_never_reversed_on_refused()
  {
     let Some(db) = env() else { return };
-    // Create a submitted send with a posted forward entry, then roll back the newest migration to
-    // represent a pre-upgrade row whose reply was lost before this migration ran.
     let ports = live_global().scripted(vec![Reply::Lost, Reply::Answer(PayoutAnswer::Refused)]);
     let r = ready(&db, ports);
     r.send().refused("bank.global_outcome_unknown");
@@ -2552,7 +2434,6 @@ fn pre_upgrade_submitted_global_send_with_ledger_tx_is_marked_attempted_by_migra
         .unwrap();
     drop(c);
 
-    // Re-apply migration: the existing submitted+debited row is backfilled with submit_attempted_at.
     let (code, out) = db.binary(false);
     assert_eq!(code, 0, "{out}");
     let attempted: bool = r
@@ -2566,7 +2447,6 @@ fn pre_upgrade_submitted_global_send_with_ledger_tx_is_marked_attempted_by_migra
         .get(0);
     assert!(attempted, "migration must backfill submit_attempted_at");
 
-    // Driving again when the rail answers Refused without NotPaid confirmation must not reverse.
     r.send().refused("bank.global_outcome_unknown");
     assert_eq!(r.b.ledger.rail(), vec![forward_key(&id)]);
     assert_eq!(r.b.balance(), "90");

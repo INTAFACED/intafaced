@@ -7,12 +7,6 @@ import { readFeeds } from '@/lib/trade-ops/feeds-calls';
 import { readChartFeedControls } from '@/lib/trade-ops/chart-feed-calls';
 import { ChartFeedControls } from '@/components/trade-ops/chart-feed-controls';
 
-/**
- * Market feed desk (C-ops-01 (a), J-charts-desk-18 #1): each spot market's candle stream, its age and last tick, judged
- * against the owner's stale and delayed ages by svc-trade. A market opens its drill-down: candle gaps and the feed event journal.
- * Below the streams, each market's chart feed source and state, changed by two operators (J-charts-desk-19 #2 #3): the
- * control sits beside the stream health it acts on.
- */
 export const dynamic = 'force-dynamic';
 
 export default async function FeedsPage() {

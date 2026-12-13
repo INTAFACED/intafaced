@@ -1,7 +1,3 @@
-//! Cost-basis choices (`choices.ts`): which method a sale uses, most specific first (that coin on
-//! that day, every coin on that day, the coin, the account, the product default), and the lot a sale draws on first.
-//! The in-memory store is the TypeScript's `createMemoryChoiceStore`, for tests and the parity replay.
-
 use std::collections::HashMap;
 use std::sync::Mutex;
 
@@ -9,12 +5,10 @@ use crate::lot_engine::{MethodSource, SaleAt, SaleRule};
 use crate::ports::{ChoiceStore, CostBasisChoices, DayChoice, EngineMethod, LotPick};
 use crate::tax::{Failure, locale_compare};
 
-/// `NO_CHOICES`.
 pub fn no_choices() -> CostBasisChoices {
     CostBasisChoices::default()
 }
 
-/// `saleRules`: the rule for each sale under the customer's choices, or one method for every sale when previewing.
 pub fn sale_rules(
     choices: &CostBasisChoices,
     fallback: EngineMethod,
@@ -72,7 +66,6 @@ pub fn sale_rules(
 
 #[derive(Default)]
 struct Rows {
-    /// `userId|assetId-or-*` → method, in insertion order (a JavaScript `Map`).
     methods: Vec<(String, EngineMethod)>,
     days: Vec<(String, String, DayChoice)>,
     picks: Vec<(String, String, LotPick)>,
@@ -86,7 +79,6 @@ fn upsert<T>(list: &mut Vec<(String, T)>, key: String, value: T) {
     }
 }
 
-/// `createMemoryChoiceStore`.
 #[derive(Default)]
 pub struct MemoryChoiceStore {
     rows: Mutex<Rows>,

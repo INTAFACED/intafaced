@@ -7,7 +7,6 @@ import { CardSandboxAdapter } from '../../rails/card-sandbox.js';
 import { RailRegistry } from '../../rails/registry.js';
 import type { UserMoneyService } from '../../user-money-service.js';
 
-/** J-wallet-05 #1 through the real router: a tag on create is refused by name before any guard or claim, never dropped. */
 const SECRET = 'a-pay-tag-router-test-edge-secret-long-enough';
 const USER = '11111111-1111-4111-8111-111111111111';
 const edgeContext = createEdgeContext({ secret: SECRET, serviceName: 'svc-pay' });

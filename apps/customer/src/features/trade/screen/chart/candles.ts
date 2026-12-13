@@ -1,8 +1,3 @@
-/**
- * Candles for the desk chart: any interval the service offers, one polled call, quiet intervals forward-filled
- * from the previous close (UI-SPEC 4.2) so the line never jumps over a silent hour. Weekly candles are shown as
- * the service sends them: a week's start is not a multiple of the epoch week, so filling would shift them.
- */
 import { useMemo } from 'react';
 import { z } from 'zod';
 import { ohlcvSchema, TIMEFRAME_MS } from '@intafaced/exchange-contract/schemas';

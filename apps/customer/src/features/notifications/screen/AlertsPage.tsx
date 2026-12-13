@@ -123,7 +123,6 @@ const CONDITION_KEY = {
   crossing: 'crossing',
 } as const satisfies Record<AlertCondition, string>;
 const KIND = { funding: 'kindFunding', liquidation_proximity: 'kindLiquidation', whale: 'kindWhale' } as const;
-/** Refusals that mean the typed values need changing, so the person goes back to the form. */
 const BACK_TO_FORM: ReadonlySet<Refusal> = new Set([
   'priceMissing',
   'badRequest',
@@ -136,11 +135,6 @@ const BACK_TO_FORM: ReadonlySet<Refusal> = new Set([
   'webhookRejected',
 ]);
 
-/**
- * Price alerts (`/notifications?view=alerts`): the person's alerts with their status, a form to add one that is reviewed
- * before it is saved, and a confirmed cancel. Neither change takes a request id, so one that is not answered is never shown as
- * failed or done: the list is checked and the person decides.
- */
 export default function AlertsPage() {
   const copy = alertsCopy.useCopy();
   const { api, userId, mode } = useSession();
@@ -156,10 +150,8 @@ export default function AlertsPage() {
   const [expires, setExpires] = useState('');
   const [repeat, setRepeat] = useState(false);
   const [source, setSource] = useState<AlertSource>('mark');
-  // Where the alert reaches the person besides the app: email, push and their own webhook (J-charts-desk-10).
   const [delivery, setDelivery] = useState<DeliveryChoice>(NO_DELIVERY_CHOICE);
   const deliveryFacts = useDeliveryFacts();
-  // What the alert is on. Only a price alert can be saved; an indicator alert is listed and refused until it is built.
   const [alertKind, setAlertKind] = useState<'price' | 'indicator'>('price');
   const [extras, setExtras] = useState<{ condition: AlertExtra['condition']; price: string }[]>([]);
   const [price, setPrice] = useState('');
@@ -175,14 +167,10 @@ export default function AlertsPage() {
   const [view, setView] = useState<AlertView>(DEFAULT_VIEW);
   const triggers = useTriggers();
   const quota = useAlertQuota();
-  // One change at a time, even if a click lands twice before the screen redraws.
   const gate = useRef(createGate());
 
   const list = state.status === 'ready' ? state : null;
-  // The most conditions an alert may hold (the main one included), when the owner has set it: the form stops at it.
   const maxConditions = quota.state.status === 'ready' ? (quota.state.quota.maxConditions ?? null) : null;
-  // Until the cap is read, nothing past the main condition can be added: the form never lets through what it cannot check.
-  // A cap still loading or unreadable says so; a cap the service reports as blank refuses extra conditions up front.
   const conditionCapNote: 'extraCapLoading' | 'extraCapFailed' | 'extraCapUnset' | null =
     quota.state.status === 'loading'
       ? 'extraCapLoading'
@@ -198,7 +186,6 @@ export default function AlertsPage() {
   const selected = tradableList.find((market) => market.id === marketId);
   const problem = touched ? priceProblem(price) : null;
 
-  // A quota that could not be read blocks nothing: the service refuses a create past the cap on its own.
   const quotaState =
     quota.state.status !== 'ready'
       ? 'unknown'
@@ -228,7 +215,6 @@ export default function AlertsPage() {
                     : quotaState === 'full'
                       ? 'reasonQuotaFull'
                       : null;
-  // An indicator alert is refused, so the price rule's own fields lock with it: nothing typed there could be saved.
   const priceFormLocked = blockedReason !== null || alertKind !== 'price';
 
   if (mode !== 'Personal') {
@@ -319,7 +305,6 @@ export default function AlertsPage() {
     } finally {
       gate.current.leave();
       setBusy(null);
-      // Every change can move the count, and a refusal for the cap means the count on screen was old.
       quota.reload();
     }
   }
@@ -339,12 +324,10 @@ export default function AlertsPage() {
     } finally {
       gate.current.leave();
       setBusy(null);
-      // Every change can move the count, and a refusal for the cap means the count on screen was old.
       quota.reload();
     }
   }
 
-  /** Save one alert on each chosen market, all or none. Sent at most once: the service takes no request id. */
   async function saveWatchlist(intent: WatchlistIntent): Promise<'saved' | 'unknown' | 'refused'> {
     if (!userId || busy !== null || unsure) return 'refused';
     if (!gate.current.enter()) return 'refused';
@@ -367,7 +350,6 @@ export default function AlertsPage() {
     }
   }
 
-  /** One change to an existing alert. The list is read again after anything that may have changed it. */
   async function change<T extends { kind: string }>(
     alert: PriceAlert,
     send: () => Promise<T | { kind: 'unknown' } | { kind: 'refused'; refusal: Refusal }>,
@@ -399,7 +381,6 @@ export default function AlertsPage() {
     } finally {
       gate.current.leave();
       setBusy(null);
-      // Every change can move the count, and a refusal for the cap means the count on screen was old.
       quota.reload();
     }
   }
@@ -426,7 +407,6 @@ export default function AlertsPage() {
                 used: String(quota.state.quota.used),
                 max: String(quota.state.quota.max),
               })}
-          {/* The owner's burst rule as it is now, where the limits are named; an alert's row says only that it was stopped. */}
           {quota.state.quota.burst
             ? ` ${copy.t('burstRule', { max: String(quota.state.quota.burst.maxTriggers), minutes: String(quota.state.quota.burst.windowMinutes) })}`
             : null}
@@ -484,7 +464,6 @@ export default function AlertsPage() {
                   <Button
                     tone="primary"
                     onClick={() => {
-                      // The first create may still land after the re-check, so warn again from the latest list.
                       setReview({ intent: unsure.intent, duplicate: list ? findDuplicate(list.items, unsure.intent) !== null : false });
                       setAck(false);
                       setUnsure(null);
@@ -887,7 +866,6 @@ export default function AlertsPage() {
                     <li key={alert.id} data-testid="alert-row" data-status={alert.status}>
                       <div className="lt-lines">
                         <span data-testid="nf-title">{alert.name ? alert.name : kind ? `${name} · ${kind}` : name}</span>
-                        {/* A named alert's title is its name, so its market is shown on its own line. */}
                         {alert.name ? <span data-testid="alert-market">{kind ? `${name} · ${kind}` : name}</span> : null}
                         <span data-testid="nf-body">
                           {copy.t('condition', {
@@ -917,7 +895,6 @@ export default function AlertsPage() {
                         ) : null}
                         <span className="lt-hint" data-testid="alert-dates">
                           {copy.t('created', { when: stamp(alert.createdAt, timeZone) }) +
-                            // An open alert's last change (an edit, a stop or a resume); a finished one's is its end, already named.
                             ((alert.status === 'active' || alert.status === 'stopped') &&
                             alert.updatedAt &&
                             Date.parse(alert.updatedAt) > Date.parse(alert.createdAt)

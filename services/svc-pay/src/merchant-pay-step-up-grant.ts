@@ -1,12 +1,3 @@
-/**
- * S2S read used when svc-identity mints a pay:refund / pay:payout step-up token.
- *
- * The answer is this user's role on the named merchant: owner, or an active
- * team member. `refunds.create` and `payout.send` follow that role. A missing
- * merchant and a seat without the permission both answer false. Only
- * svc-identity may call this.
- */
-
 import type { FastifyInstance } from 'fastify';
 import type { ServiceAuthMode, ServiceVerifier } from '@intafaced/contracts';
 import { retainRawBody } from '@intafaced/contracts/raw-body';
@@ -16,7 +7,6 @@ import { payStepUpPermissions } from './merchant-ops/roles.js';
 
 export interface PayStepUpGrantRouteDeps {
   readonly internalSecret: string;
-  /** Per-service keys (S2S v3). Unset: the shared secret alone, as before. */
   readonly s2s?: { readonly verifier: ServiceVerifier; readonly mode: ServiceAuthMode };
   readonly installRawBody?: boolean;
   readonly findRole: (userId: string, merchantId: string) => Promise<MerchantRole | null>;

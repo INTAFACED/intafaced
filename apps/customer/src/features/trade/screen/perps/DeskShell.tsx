@@ -15,14 +15,6 @@ import './ticket.css';
 import './pnl.css';
 import './touch.css';
 
-/**
- * The new desk's outer shell, one for Futures (/trade/futures, /trade/perps) and Spot (/trade/spot/:pair with the venue
- * on): Lime A's colours, which its root scopes (`data-palette='lime-a'`); the account's desk settings and the chart look
- * they set; the desk's view (privacy mode masks balances; the perpetual order defaults and the
- * desk's sounds reach Futures alone); and the person's layouts for `list`, each desk naming only its own list, so opening Spot never writes Futures'
- * layouts. While `checking` or while the account's layouts are read, a skeleton that takes no order, with `waiting` under it; `off`, when given, is
- * drawn at once in their place; else `children`, given the market the layouts open on.
- */
 export function DeskShell({
   list,
   checking = false,

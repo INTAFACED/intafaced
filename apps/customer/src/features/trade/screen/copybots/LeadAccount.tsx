@@ -6,7 +6,8 @@ import { roomCopy } from './copy';
 import { Badge, EmptyState, KeyValue, PageSection, Table, type TableColumn } from './kit';
 import { useLive } from './live';
 import { RefusalNote } from './parts';
-import { localeDateTime } from '@intafaced/i18n/display';
+import { stamp } from '../../../../shared/time';
+import { usePreferences } from '../../../../shared/preferences';
 
 const MISSION_TITLE = {
   apply: 'Apply to lead',
@@ -14,12 +15,6 @@ const MISSION_TITLE = {
   listed: 'Be approved by two founders',
 } as const;
 
-/**
- * The lead's own account (J-copy-bots-otc-04 #3, #4 and #8; CB-copy-12, CB-copy-15, CB-copy-18): the new-trader missions
- * and their progress, the lead account once approved with its leading instrument list and the way to the lead trading
- * screen, the lead trades with their counts, and each copier's state. Every figure is the service's; nothing is counted
- * here.
- */
 export function LeadAccount({ api }: { api: RoomApi }) {
   const { t } = roomCopy.useCopy();
   const missions = useLive((signal) => api.leadMissions(signal), 'copy-lead-missions', 15_000);
@@ -80,6 +75,7 @@ export function LeadAccount({ api }: { api: RoomApi }) {
 }
 
 function LeadTrades({ api }: { api: RoomApi }) {
+  const { timeZone } = usePreferences();
   const { t } = roomCopy.useCopy();
   const trades = useLive((signal) => api.leadTrades(signal), 'copy-lead-trades', 10_000);
   const copiers = useLive((signal) => api.leadCopiers(signal), 'copy-lead-copiers', 15_000);
@@ -100,12 +96,12 @@ function LeadTrades({ api }: { api: RoomApi }) {
     { id: 'amount', header: t('Amount'), numeric: true, value: (r) => r.amount, cell: (r) => displayAmount(r.amount) },
     { id: 'filled', header: t('Filled'), numeric: true, value: (r) => r.filled, cell: (r) => displayAmount(r.filled) },
     { id: 'status', header: t('Status'), value: (r) => r.status },
-    { id: 'at', header: t('Time'), value: (r) => localeDateTime(new Date(r.at)) },
+    { id: 'at', header: t('Time'), value: (r) => stamp(r.at, timeZone) },
   ];
   const copierColumns: TableColumn<LeadCopier>[] = [
     { id: 'follow', header: t('Copier'), value: (r) => `Copy ${r.followRef}` },
     { id: 'status', header: t('Status'), value: (r) => copierStatus(r.status) },
-    { id: 'since', header: t('Since'), value: (r) => localeDateTime(new Date(r.since)) },
+    { id: 'since', header: t('Since'), value: (r) => stamp(r.since, timeZone) },
   ];
   const copierStatus = (s: LeadCopier['status']) =>
     s === 'Active'
@@ -117,7 +113,6 @@ function LeadTrades({ api }: { api: RoomApi }) {
           : s === 'Close only'
             ? t('Close only')
             : t('Stopped');
-  const status = (s: string) => (s === 'loading' ? 'loading' : s === 'error' ? 'error' : 'ready');
   const counts = trades.data?.counts;
 
   return (
@@ -141,7 +136,7 @@ function LeadTrades({ api }: { api: RoomApi }) {
               columns={columns}
               rows={trades.data?.[which] ?? []}
               getRowId={(r) => r.orderId}
-              status={status(trades.status)}
+              status={trades.status}
               onRetry={trades.reload}
               scroll
               emptyState={
@@ -160,7 +155,7 @@ function LeadTrades({ api }: { api: RoomApi }) {
           columns={copierColumns}
           rows={copiers.data ?? []}
           getRowId={(r) => r.followRef}
-          status={status(copiers.status)}
+          status={copiers.status}
           onRetry={copiers.reload}
           scroll
           emptyState={<EmptyState title={t('No copiers')} reason={t('Someone who copies you shows here.')} />}

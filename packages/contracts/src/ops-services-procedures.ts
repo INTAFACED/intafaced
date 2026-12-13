@@ -1,9 +1,6 @@
 import { defineProcedure } from './procedure.js';
 import { serviceGetInputSchema, serviceGetOutputSchema, serviceSetInputSchema } from './ops-console-services.js';
 
-// Written by tooling/codemod/call-records from the router; edit freely, the codemod only appends.
-/** svc-ops `services.*`, one record per call: svc-ops mounts each (`mountRecord`) and every app caller calls it by its record. */
-
 const base = { service: 'svc-ops', module: 'ops', transport: 'trpc' } as const;
 
 export const OPS_SERVICES_GET = defineProcedure({

@@ -8,11 +8,6 @@ import { futuresRefusal } from './refusals';
 
 const note = 'lt-note';
 
-/**
- * Who may open on this contract (D-ops-01, D-account-07): the account's gated list for the contract and every reason it
- * is blocked. No agreement, quiz or notice is asked for here (owner decision 2026-10-27). The open path runs its own
- * gates; this panel only reads them.
- */
 export function AccessPanel({ symbol }: { symbol: string }) {
   const gated = useGatedList();
   return (

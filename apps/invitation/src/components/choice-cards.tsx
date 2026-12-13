@@ -1,12 +1,5 @@
 'use client';
 
-/**
- * Answer cards. Every single-choice question is a group of these (native radios keep the radiogroup
- * semantics, arrow-key navigation and form behaviour); every tick-box question and checkbox is a `CheckCard`
- * with the same material and a square indicator. The card look lives in outreach.css (`.choice-card`).
- *
- * `variant="compact"` is the short row used for the volume period: three equal 44px cards, no indicator.
- */
 import { useId, type ReactNode } from 'react';
 
 export interface ChoiceCardItem {
@@ -38,7 +31,6 @@ export function ChoiceCards({
   onValueChange: (value: string) => void;
   disabled?: boolean;
   describedBy?: string;
-  /** The id of the heading that already asks this question: the group is then named by it, so it is read once, in the heading's words. */
   labelledBy?: string;
   variant?: 'stack' | 'compact';
 }) {
@@ -77,11 +69,6 @@ export function ChoiceCards({
   );
 }
 
-/**
- * One tick-box answer, as a card. The native checkbox covers the whole card (so the card is the click target and the
- * focus ring is the card's); the name comes from a real label and the optional line is its description, so a screen
- * reader says the name, then the line.
- */
 export function CheckCard({
   label,
   description,

@@ -1,21 +1,12 @@
-/**
- * The saved view of the markets list: which tab, chip, quote, status filter, sort and density the person left it in,
- * kept per signed-in user in device storage (`markets-view:<userId|guest>`). Pure functions over a storage object,
- * so every rule is unit tested (view-state.test.ts). Storage can throw (private mode, quota, blocked), and a saved
- * value can be hand-edited or from an older build: every read and write is guarded and anything unknown falls back
- * to the default instead of breaking the page.
- */
 import type { Chip, Tab } from './select';
 
 type StatusFilter = 'open' | 'all';
 export type Density = 'comfortable' | 'compact';
-/** Same shape as the kit's sort state, so it goes straight to the Table. */
 interface ViewSort {
   columnId: SortColumnId;
   direction: 'asc' | 'desc';
 }
 
-// Pro's bid and ask share one column, as do the 24h high and low, sorted by bid and by high.
 const SORT_COLUMNS = ['name', 'last', 'change', 'bid', 'spread', 'high', 'volume'] as const;
 export type SortColumnId = (typeof SORT_COLUMNS)[number];
 
@@ -30,23 +21,18 @@ const QUOTE = /^[A-Z0-9]{1,12}$/;
 export interface ViewState {
   tab: Tab;
   chip: Chip;
-  /** Quote currency filter ("USDT"), or null for every quote. */
   quote: string | null;
   status: StatusFilter;
   sort: ViewSort | null;
-  /** Null means "the default for the layout mode" (Comfortable in Simple, Compact in Pro). */
   density: Density | null;
 }
 
-// Spot first, not All: J-cex-spot-14 #1 reads every row of the list as it opens as a listed spot market.
 export const DEFAULT_VIEW: ViewState = { tab: 'spot', chip: 'all', quote: null, status: 'open', sort: null, density: null };
 
-/** The part of `Storage` this module uses, so tests can pass a fake that throws. */
 export type ViewStorage = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
 
 export const viewKey = (userId: string | null | undefined) => `markets-view:${userId ?? 'guest'}`;
 
-/** The browser's local storage, or null when even asking for it throws. */
 export function browserStorage(): ViewStorage | null {
   try {
     return typeof window === 'undefined' ? null : window.localStorage;
@@ -66,7 +52,6 @@ function sortOf(value: unknown): ViewSort | null {
   return id && dir ? { columnId: id, direction: dir } : null;
 }
 
-/** Keep each known field that is valid; every other field takes its default. */
 export function parseView(raw: unknown): ViewState {
   if (typeof raw !== 'object' || raw === null) return { ...DEFAULT_VIEW };
   const value = raw as Record<string, unknown>;
@@ -89,7 +74,6 @@ export function readView(storage: ViewStorage | null, key: string): ViewState {
   }
 }
 
-/** True when the view was saved; false when storage refused (the view still works for this visit). */
 export function writeView(storage: ViewStorage | null, key: string, view: ViewState): boolean {
   try {
     if (!storage) return false;
@@ -103,15 +87,9 @@ export function writeView(storage: ViewStorage | null, key: string, view: ViewSt
 export function clearView(storage: ViewStorage | null, key: string): void {
   try {
     storage?.removeItem(key);
-  } catch {
-    // Nothing saved that we could remove; the screen already shows the default.
-  }
+  } catch {}
 }
 
-/**
- * Address parameters win over the saved view: `?tab=favorites`, `?filter=gainers`, `?quote=usdc`. A parameter with an
- * unknown value is ignored, so a mistyped link falls back to what the person saved.
- */
 export function applyAddress(view: ViewState, search: string): ViewState {
   const params = new URLSearchParams(search);
   const tab = oneOf(TABS, params.get('tab'));
@@ -120,5 +98,4 @@ export function applyAddress(view: ViewState, search: string): ViewState {
   return { ...view, tab: tab ?? view.tab, chip: chip ?? view.chip, quote: QUOTE.test(quote) ? quote : view.quote };
 }
 
-/** The search text from `?q=`. It is never saved. */
 export const queryFromAddress = (search: string) => new URLSearchParams(search).get('q') ?? '';

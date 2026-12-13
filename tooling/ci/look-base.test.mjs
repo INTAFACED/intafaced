@@ -3,7 +3,6 @@ import { test } from 'node:test';
 import { pickBase, report } from './look-base.mjs';
 
 const main = (n) => Array.from({ length: n }, (_, i) => `c${i}`);
-/** A main whose newest `broken` commits do not build. */
 const brokenFor = (broken) => (c) => Number(c.slice(1)) >= broken;
 const counting = (build) => {
   const seen = [];

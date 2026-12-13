@@ -7,7 +7,6 @@ test('desk at 1440x900: one turn of the wheel over the last column rests on the 
   page,
 }) => {
   await openDesk(page, 1440, 900);
-  // Options keeps its ticket below the window, in the last column (Trade's is in the window: issue 13097).
   await page.getByTestId('perps-layouts').getByRole('button', { name: 'Options', exact: true }).click();
   const ticket = page.getByTestId('perps-ticket');
   const turn = async (over, by) => {

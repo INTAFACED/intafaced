@@ -1,5 +1,3 @@
-//! The scanner's port double: the real svc-trade tickers port over a fetch serving the case's recorded reply.
-
 use service_kit::json::Json;
 use svc_agents::factories::Factories;
 use svc_agents::factories::scanner::SpotTickersHttp;

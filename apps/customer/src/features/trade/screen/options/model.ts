@@ -1,14 +1,8 @@
-/**
- * The Options room's arithmetic, with no React in it. Every amount is a decimal string combined as a scaled bigint
- * (`data/decimal.ts`), so a payoff, a break-even or a cost is exact and never passes through a float.
- * Unknown or unusable input is `null`, never zero.
- */
 import { add, dec, ratio, str, sub, times, ZERO, type Scaled } from '../../../../data/decimal';
 import { onStep, positive } from '../rooms/math';
 
 export type Side = 'buy' | 'sell';
 export type Right = 'call' | 'put';
-/** What the person typed for the contract; a room that draws its payoff from the same numbers holds it (`entry`). */
 export interface TicketEntry {
   side: Side;
   size: string;
@@ -17,7 +11,6 @@ export interface TicketEntry {
 export const BLANK_ENTRY: TicketEntry = { side: 'buy', size: '', price: '' };
 export const UNLIMITED = 'unlimited' as const;
 
-/** One leg as the person typed it. The price is theirs ("your price"), never a quote. */
 export interface Leg {
   side: Side;
   right: Right;
@@ -31,7 +24,6 @@ export type LegIssues = Partial<Record<LegField, 'missing' | 'invalid'>>;
 
 const blank = (value: string) => value.trim() === '';
 
-/** Strike and quantity must be above zero; a price of zero is allowed (a free leg), a missing one is not. */
 export function legIssues(leg: Leg): LegIssues {
   const issues: LegIssues = {};
   if (blank(leg.strike)) issues.strike = 'missing';
@@ -53,7 +45,6 @@ function legsReady(legs: readonly Leg[]): boolean {
 const sign = (side: Side): bigint => (side === 'buy' ? 1n : -1n);
 const scaled = (value: string): Scaled => dec(value.trim()) ?? ZERO;
 
-/** Profit or loss of one leg at one spot, in the price's currency: the intrinsic value less the price, signed by side. */
 function legPnl(leg: Leg, spot: Scaled, multiplier: Scaled): Scaled {
   const strike = scaled(leg.strike);
   const raw = leg.right === 'call' ? spot - strike : strike - spot;
@@ -66,7 +57,6 @@ function totalPnl(legs: readonly Leg[], spot: Scaled, multiplier: Scaled): Scale
   return legs.reduce((sum, leg) => add(sum, legPnl(leg, spot, multiplier)), ZERO);
 }
 
-/** Profit or loss at expiry for a spot price. Null when a leg or the spot is not usable. */
 export function pnlAt(legs: readonly Leg[], spot: string, multiplier = '1'): string | null {
   const s = dec(spot.trim());
   const m = positive(multiplier);
@@ -86,19 +76,12 @@ interface NetPremium {
 
 export interface Analysis {
   netPremium: NetPremium;
-  /** Best result at expiry, or `unlimited` when a long call has no cap. */
   maxProfit: string | typeof UNLIMITED;
-  /** Worst result at expiry (a negative number), or `unlimited` for a naked short call. */
   maxLoss: string | typeof UNLIMITED;
   breakEvens: string[];
   rows: PayoffRow[];
 }
 
-/**
- * The result at expiry is a straight line between strikes, so the extremes sit at spot 0 or on a strike, and beyond the
- * highest strike the line has one fixed slope (the signed number of calls). That is why max profit, max loss and the
- * break-evens can be exact instead of read off a grid.
- */
 export function analyse(legs: readonly Leg[], multiplier = '1'): Analysis | null {
   const m = positive(multiplier);
   if (m === null || !legsReady(legs)) return null;
@@ -149,10 +132,6 @@ export function analyse(legs: readonly Leg[], multiplier = '1'): Analysis | null
   };
 }
 
-/**
- * The line of the payoff chart in whole-number chart units (an SVG viewBox), made with bigint division so no money value
- * passes through a float. The y axis is flipped (up is profit). `zeroY` is where a result of 0 sits, or null if it is off the chart.
- */
 export function chartGeometry(rows: readonly PayoffRow[], width = 1000, height = 300): { line: string; zeroY: string | null } | null {
   const first = rows[0];
   const last = rows[rows.length - 1];
@@ -184,10 +163,6 @@ export const PRESET_IDS: readonly PresetId[] = [
   'ironCondor',
 ];
 
-/**
- * A preset only fills in the shape (sides, rights, strikes, quantity 1). Prices stay empty: they are the person's own.
- * Null when a strike would fall to zero or below, or the centre or step is not a positive number.
- */
 export function buildPreset(id: PresetId, centre: string, step: string): Leg[] | null {
   const c = positive(centre);
   const s = positive(step);
@@ -240,7 +215,6 @@ export interface TicketInput {
   base: string;
   quote: string;
   settle: string | null;
-  /** The fee the service estimated, only when it is in the premium's asset; otherwise null. */
   fee: string | null;
 }
 
@@ -251,15 +225,12 @@ export interface Amount {
 
 export interface TicketCost {
   premium: Amount;
-  /** You pay a premium to buy and receive it to sell. Under full collateral a sell also holds collateral. */
   direction: 'pay' | 'receive';
-  /** Estimate under full collateral: a sold call holds the underlying, a sold put holds strike x size. */
   collateral: Amount | null;
   fee: string | null;
   total: Amount;
 }
 
-/** premium = price x size x contract size. Total to commit: the premium for a buy; the collateral for a sell (the premium comes in on a fill). */
 export function ticketCost(input: TicketInput): TicketCost | null {
   const price = positive(input.price);
   const size = positive(input.size);
@@ -302,7 +273,6 @@ export interface BlockInput {
   price: string;
 }
 
-/** The first reason the ticket cannot send, in the order the person can act on them. Null means it can. */
 export function ticketBlock(input: BlockInput): TicketBlock | null {
   if (!input.signedIn) return 'signedOut';
   if (input.pending) return 'pending';
@@ -319,7 +289,6 @@ export function ticketBlock(input: BlockInput): TicketBlock | null {
   return null;
 }
 
-/** What the settlement policy still lacks, as keys the screen words in plain English. */
 export function policyGaps(policy: {
   settlementAssetLawStamped: boolean;
   settlementFixingConfigured: boolean;
@@ -340,7 +309,6 @@ export function utcCalendarDaysUntil(day: string, nowMs: number): number | null 
   return Math.round((at - Math.floor(nowMs / DAY) * DAY) / DAY);
 }
 
-/** Time left to an expiry as "3d 4h", "5h 10m", "12m", or null once it has passed or the date is unreadable. Not a money value. */
 export function timeLeft(expiryIso: string | null | undefined, nowMs: number): string | null {
   if (!expiryIso) return null;
   const at = Date.parse(expiryIso);

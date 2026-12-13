@@ -4,8 +4,6 @@ import { LOADING, prepareDemoPage } from '../../../../../../tests/demo-world/pag
 
 useDemoNode();
 
-// Drawing on the perp desk's chart by hand: with Continuous draw on, two trend lines in two drags, the tool picked once.
-// The chart holds still while a line is drawn, and once Escape has put the tool down a finger pans it.
 test('desk at 1440x900: two trend lines are dragged in a row with the tool picked once, and touch pans with no tool on', async ({
   browser,
 }) => {
@@ -33,7 +31,6 @@ test('desk at 1440x900: two trend lines are dragged in a row with the tool picke
 
   const box = await plot.boundingBox();
   const at = (fx, fy) => ({ x: box.x + box.width * fx, y: box.y + box.height * fy });
-  /** Each drawing's first painted line, in the chart's own pixels: where it moves, the chart moved. */
   const lines = () => plot.evaluate((el) => el.readDrawnLines().map((d) => d.lines[0].map(Math.round)));
   const mouseDrag = async (from, to) => {
     await page.mouse.move(from.x, from.y);
@@ -43,14 +40,12 @@ test('desk at 1440x900: two trend lines are dragged in a row with the tool picke
   };
   await mouseDrag(at(0.15, 0.3), at(0.3, 0.45));
   await expect(tools.locator('[data-drawing-id][data-kind="trend"]')).toHaveCount(1);
-  // The list shows a drawing before the chart paints it on its next frame: its lines are read once they are drawn.
   await expect.poll(async () => (await lines()).length).toBe(1);
   const [first] = await lines();
   await mouseDrag(at(0.35, 0.6), at(0.5, 0.4));
   await expect(tools.locator('[data-drawing-id][data-kind="trend"]')).toHaveCount(2);
   await expect(trend).toHaveAttribute('aria-pressed', 'true');
   await expect.poll(async () => (await lines()).length).toBe(2);
-  // Each line runs from the press to the release, to the nearest bar, and the second drag moved nothing.
   const drawn = await lines();
   expect(drawn[0]).toEqual(first);
   const bar = box.width / 20;
@@ -65,7 +60,6 @@ test('desk at 1440x900: two trend lines are dragged in a row with the tool picke
   }
   if (process.env.PERPS_FIT_SHOTS) await page.screenshot({ path: `${process.env.PERPS_FIT_SHOTS}/two-trends-1440.png` });
 
-  // No tool on: a finger drawn across the plot pans it, and draws nothing.
   await page.keyboard.press('Escape');
   await page.keyboard.press('Escape');
   await chart.getByTestId('perps-chart-drawings').click();

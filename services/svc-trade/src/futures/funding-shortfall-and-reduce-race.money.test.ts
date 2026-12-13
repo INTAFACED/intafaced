@@ -1,16 +1,3 @@
-/**
- * Futures funding shortfall and closing reduce-fill serialisation, against real Postgres and MemoryLedger.
- *
- * Covers the three invariants on the real SQL stores and ledger:
- * 1. A funding period where one payer's leg is refused still updates margin_current for every
- *    booked leg (margin_current === collateral pot for every payer), settles the period so replays
- *    do not fail forever, and leaves other payers able to close.
- * 2. A closing reduce fill recorded between the funding list and its posts either settles fully or
- *    waits until funding finishes; neither post is refused.
- * 3. Funding never plans a leg larger than the payer's pot.
- *
- * H8a PG-hard: never skip-green when Postgres is down.
- */
 import { randomUUID } from 'node:crypto';
 import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -274,7 +261,6 @@ describe('futures funding shortfall and closing reduce-fill race (#12405)', () =
   }
 
   it('done bar 1: a refused leg after freeze still updates margin_current for booked legs, settles the period, and lets other payers close', async () => {
-    // Three longs (A: 400 notional → 4 USDT, B: 300 notional → 3 USDT, C: 300 notional → 3 USDT) vs short D (1000 notional).
     const posA = await seedOpenPosition({
       userId: ALICE,
       side: 'long',
@@ -311,7 +297,6 @@ describe('futures funding shortfall and closing reduce-fill race (#12405)', () =
     const periodId = `${MARKET}:2026-12-02T00:00:00.000Z`;
     const basePeriods = sqlFundingPeriodStore(sql);
     let drained = false;
-    // Simulate B's pot being drained (e.g. liquidation rung took 8 USDT, leaving 2 USDT < 3 USDT leg) after membership froze.
     const periods = {
       ...basePeriods,
       async freezeMembership(pid: string, candidates: Parameters<typeof basePeriods.freezeMembership>[1]) {
@@ -358,7 +343,6 @@ describe('futures funding shortfall and closing reduce-fill race (#12405)', () =
     expect(tickErr).toBeUndefined();
     expect(tickResult?.status).toBe('settled');
 
-    // Every payer's margin_current equals its ledger collateral pot — no leg booked without its row update.
     expect(parseAmount((await readPosition(posA)).margin_current)).toBe(await potOf(ALICE, posA));
     expect(await potOf(ALICE, posA)).toBe(A('6'));
     expect(parseAmount((await readPosition(posB)).margin_current)).toBe(await potOf(BOB, posB));
@@ -366,11 +350,9 @@ describe('futures funding shortfall and closing reduce-fill race (#12405)', () =
     expect(parseAmount((await readPosition(posC)).margin_current)).toBe(await potOf(CAROL, posC));
     expect(await potOf(CAROL, posC)).toBe(A('7'));
 
-    // Payee received exactly what posted (4 + 3 = 7 USDT) and its row matches.
     expect((await ledger.balance(userAvailable(DAVE, USDT))).amount - daveAvailBefore).toBe(A('7'));
     expect(parseAmount((await readPosition(posD)).funding_paid)).toBe(-A('7'));
 
-    // Shortfall is durably recorded in trade.funding_shortfalls before settlement.
     const shortfalls = await sql<{ payer_position_id: string; payee_position_id: string; reason: string; shortfall_amount: string }[]>`
       SELECT payer_position_id, payee_position_id, reason, shortfall_amount::text AS shortfall_amount
         FROM trade.funding_shortfalls
@@ -384,7 +366,6 @@ describe('futures funding shortfall and closing reduce-fill race (#12405)', () =
     });
     expect(parseAmount(shortfalls[0]!.shortfall_amount)).toBe(A('3'));
 
-    // Period reached a terminal settled state: replay skips cleanly instead of failing forever.
     expect(await basePeriods.isSettled(periodId)).toBe(true);
     const replay = await runFundingTick(
       {
@@ -400,14 +381,12 @@ describe('futures funding shortfall and closing reduce-fill race (#12405)', () =
     );
     expect(replay).toEqual({ status: 'skipped', reason: 'already_settled', periodId });
 
-    // Long A's later close releases exactly its remaining 6 USDT pot without refusal.
     const closed = await buildPositionService().close(ALICE, posA);
     expect(closed.status).toBe('closed');
     expect(await potOf(ALICE, posA)).toBe(0n);
   });
 
   it('done bar 3: funding never plans a leg larger than a payer pot already drained by earlier periods', async () => {
-    // Long B's pot already holds only 2 USDT against a theoretical 3 USDT funding share.
     const posA = await seedOpenPosition({
       userId: ALICE,
       side: 'long',
@@ -466,7 +445,6 @@ describe('futures funding shortfall and closing reduce-fill race (#12405)', () =
 
     expect(tickErr).toBeUndefined();
     expect(result?.status).toBe('settled');
-    // Zero ledger posts refused — B's planned leg was capped at its 2 USDT pot.
     expect(spy.refused).toHaveLength(0);
 
     expect(await potOf(ALICE, posA)).toBe(A('6'));
@@ -478,7 +456,6 @@ describe('futures funding shortfall and closing reduce-fill race (#12405)', () =
     expect((await ledger.balance(userAvailable(DAVE, USDT))).amount - daveAvailBefore).toBe(A('9'));
     expect(parseAmount((await readPosition(posD)).funding_paid)).toBe(-A('9'));
 
-    // Margin-capped shortfall (1 USDT = 3 owed - 2 capped) is durably recorded before settlement.
     const shortfalls = await sql<{ payer_position_id: string; payee_position_id: string; reason: string; shortfall_amount: string }[]>`
       SELECT payer_position_id, payee_position_id, reason, shortfall_amount::text AS shortfall_amount
         FROM trade.funding_shortfalls
@@ -541,8 +518,6 @@ describe('futures funding shortfall and closing reduce-fill race (#12405)', () =
     const { alicePosId, bobPosId, reduceFill } = await openAliceLongWithClosingReduceOrder();
     const spy = countingLedger();
 
-    // Pause the reduce fill right after TX1 (recordReduceIntent) commits and BEFORE its release post runs,
-    // so the pending fill is live in Postgres while funding freezes and posts.
     let intentCommitted!: () => void;
     const intentReady = new Promise<void>((r) => {
       intentCommitted = r;
@@ -571,7 +546,6 @@ describe('futures funding shortfall and closing reduce-fill race (#12405)', () =
     const racingLoader = {
       async listOpenForMarket(marketId: string) {
         const rows = await baseLoader.listOpenForMarket(marketId);
-        // Right after funding lists open positions (before freezeMembership/postLegs), record the closing reduce fill.
         reducePromise = buildMatched({}, gatedLedger).settleFill(reduceFill);
         await intentReady;
         return rows;
@@ -658,7 +632,6 @@ describe('futures funding shortfall and closing reduce-fill race (#12405)', () =
     expect(fillOutcome).toBe('waiting');
     expect(spy.refused).toHaveLength(0);
 
-    // After funding settles, the waiting reduce fill settles cleanly from the post-funding margin.
     const retried = await matched.retryWaitingFills(10);
     expect(retried).toEqual({ settled: 1, waiting: 0, failed: [] });
     expect(spy.refused).toHaveLength(0);
@@ -668,7 +641,6 @@ describe('futures funding shortfall and closing reduce-fill race (#12405)', () =
   });
 
   it('crash between applyFundingNets and markSettled with a later top-up reconciles the newly-posted leg without double-charging earlier ones', async () => {
-    // One long (Alice, size 2, entry 100, rate 0.01 → 2 USDT total) pays two shorts (Bob size 1 → 1 USDT, Carol size 1 → 1 USDT).
     const posA = await seedOpenPosition({
       userId: ALICE,
       side: 'long',
@@ -704,7 +676,6 @@ describe('futures funding shortfall and closing reduce-fill race (#12405)', () =
         const frozen = await basePeriods.freezeMembership(pid, candidates);
         if (!drained) {
           drained = true;
-          // Drain 8.5 USDT after freeze so pot = 1.5: first 1 USDT leg posts, second 1 USDT leg is refused.
           await ledger.post(
             recipes.futuresRealizeLoss({
               positionId: posA,
@@ -728,7 +699,6 @@ describe('futures funding shortfall and closing reduce-fill race (#12405)', () =
       },
     };
 
-    // Run 1: leg 1 (1 USDT) posts, leg 2 (1 USDT) refused, applyFundingNets writes 1 USDT, then crashes before markSettled.
     await expect(
       runFundingTick(
         {
@@ -747,7 +717,6 @@ describe('futures funding shortfall and closing reduce-fill race (#12405)', () =
     expect(await potOf(ALICE, posA)).toBe(A('0.5'));
     expect(parseAmount((await readPosition(posA)).margin_current)).toBe(A('0.5'));
 
-    // Before Run 2, Alice tops up 5 USDT so leg 2 can now post.
     await ledger.post(
       recipes.futuresMarginAdd({
         positionId: posA,
@@ -773,7 +742,6 @@ describe('futures funding shortfall and closing reduce-fill race (#12405)', () =
     );
     expect(replay.status).toBe('settled');
 
-    // Leg 1 deduped, leg 2 posted (pot: 5.5 - 1 = 4.5), margin_current moved by ONLY the delta (1 USDT → 4.5).
     expect(await potOf(ALICE, posA)).toBe(A('4.5'));
     expect(parseAmount((await readPosition(posA)).margin_current)).toBe(A('4.5'));
     expect(parseAmount((await readPosition(posA)).funding_paid)).toBe(A('2'));
@@ -887,8 +855,6 @@ describe('futures funding shortfall and closing reduce-fill race (#12405)', () =
       releaseHolder = r;
     });
 
-    // Hold FOR UPDATE on Alice's position, wait until freezeMembership is blocked on that lock,
-    // then commit a pending reduce fill inside the holding transaction.
     const holder = sql.begin(async (tx) => {
       await tx`SELECT id FROM trade.positions WHERE id = ${alicePosId} FOR UPDATE`;
       signalLockHeld();
@@ -913,7 +879,6 @@ describe('futures funding shortfall and closing reduce-fill race (#12405)', () =
     const periodId = `${MARKET}:2026-12-04T00:00:00.000Z`;
     const freezePromise = sqlFundingPeriodStore(sql).freezeMembership(periodId, candidates);
 
-    // Wait deterministically until Postgres reports the freeze query waiting on a lock.
     for (let i = 0; i < 200; i += 1) {
       const waiting = await sql<{ n: string }[]>`
         SELECT count(*)::text AS n FROM pg_locks WHERE NOT granted
@@ -933,7 +898,6 @@ describe('futures funding shortfall and closing reduce-fill race (#12405)', () =
     const matched = buildMatched();
     const periodId = `${MARKET}:2026-12-04T08:00:00.000Z`;
 
-    // Run 1 crashes after freezing rate + membership, before ledger posts land.
     const failingLedger = recipePosterOver({
       async post() {
         throw new Error('ledger outage after freeze');
@@ -954,10 +918,8 @@ describe('futures funding shortfall and closing reduce-fill race (#12405)', () =
       ),
     ).rejects.toThrow(/ledger outage after freeze/);
 
-    // While P1 is unsettled, Alice's closing reduce fill waits.
     expect(await matched.settleFillOrWait(reduceFill)).toBe('waiting');
 
-    // Oracle quote has now expired (returns null), yet the next tick recovers and settles P1.
     const recovery = await runFundingTick(
       {
         rates: {
@@ -979,7 +941,6 @@ describe('futures funding shortfall and closing reduce-fill race (#12405)', () =
     expect(parseAmount((await readPosition(alicePosId)).margin_current)).toBe(await potOf(ALICE, alicePosId));
     expect(await potOf(ALICE, alicePosId)).toBe(A('9'));
 
-    // With P1 settled, the waiting closing reduce fill settles cleanly.
     const retried = await matched.retryWaitingFills(10);
     expect(retried).toEqual({ settled: 1, waiting: 0, failed: [] });
     expect((await readPosition(alicePosId)).status).toBe('closed');
@@ -1016,7 +977,6 @@ describe('futures funding shortfall and closing reduce-fill race (#12405)', () =
     const periodId = `${MARKET}:2026-12-04T16:00:00.000Z`;
     const periods = sqlFundingPeriodStore(sql);
 
-    // Run 1 at t0: A's leg posts, B's leg times out (unknown outcome).
     let timedOutOnce = false;
     const timeoutLedger = recipePosterOver({
       async post(req: PostRequest) {
@@ -1042,7 +1002,6 @@ describe('futures funding shortfall and closing reduce-fill race (#12405)', () =
       ),
     ).rejects.toThrow(/socket timeout/);
 
-    // B's pot is now drained to 2 USDT (< 3 USDT leg).
     await ledger.post(
       recipes.futuresRealizeLoss({
         positionId: posB,
@@ -1055,7 +1014,6 @@ describe('futures funding shortfall and closing reduce-fill race (#12405)', () =
     );
     await sql`UPDATE trade.positions SET margin_current = '2' WHERE id = ${posB}`;
 
-    // Run 2 at t0 + 60s (inside POST_IN_FLIGHT_BOUND_SECONDS): must NOT skip B or mark settled yet.
     await expect(
       runFundingTick(
         {
@@ -1072,7 +1030,6 @@ describe('futures funding shortfall and closing reduce-fill race (#12405)', () =
     ).rejects.toThrow(/Insufficient USDT/);
     expect(await periods.isSettled(periodId)).toBe(false);
 
-    // Run 3 past POST_IN_FLIGHT_BOUND_SECONDS: earlier timed-out attempt can no longer land, so B is skipped and period settles.
     const settled = await runFundingTick(
       {
         rates: fixedRate('0.01', periodId),
@@ -1148,7 +1105,6 @@ describe('futures funding shortfall and closing reduce-fill race (#12405)', () =
 
     expect(result.status).toBe('settled');
     expect(addErr).toBeUndefined();
-    // 10 + 5 added - 4 funding = 11 USDT in both pot and margin_current.
     expect(await potOf(ALICE, posA)).toBe(A('11'));
     expect(parseAmount((await readPosition(posA)).margin_current)).toBe(A('11'));
   });
@@ -1195,7 +1151,6 @@ describe('futures funding shortfall and closing reduce-fill race (#12405)', () =
       },
     ]);
     expect(await sqlFundingPeriodStore(sql).isSettled(legacyPeriod)).toBe(true);
-    // Position is no longer held by the legacy unsettled row and closes cleanly.
     const closed = await buildPositionService().close(ALICE, posA);
     expect(closed.status).toBe('closed');
   });
@@ -1213,14 +1168,12 @@ describe('futures funding shortfall and closing reduce-fill race (#12405)', () =
     `;
     await sql`UPDATE trade.futures_orders SET liquidation_rung_id = ${rungId} WHERE id = ${reduceFill.makerOrderId}`;
 
-    // Freeze an unsettled funding period holding Alice's position.
     const periodId = `${MARKET}:2026-12-05T08:00:00.000Z`;
     await sql`
       INSERT INTO trade.funding_period_membership (period_id, market_id, member_position_ids, member_snapshots)
       VALUES (${periodId}, ${MARKET}, ${[alicePosId]}::text[], ${sql.json([])})
     `;
 
-    // Liquidation-rung fill (ownRungId set) settles immediately instead of waiting on funding_in_progress.
     expect(await buildMatched().settleFillOrWait(reduceFill)).toBe('settled');
     expect((await readPosition(alicePosId)).status).toBe('liquidated');
     expect(await potOf(ALICE, alicePosId)).toBe(0n);

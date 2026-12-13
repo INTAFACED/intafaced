@@ -79,3 +79,24 @@ export async function myTier(client) {
   expect(status, JSON.stringify(body).slice(0, 300)).toBe(200);
   return body;
 }
+
+/** The tier's details, one tap from Fees: Apply for VIP opens them below the application. */
+export async function tierDetails(page) {
+  await page.getByRole('button', { name: 'Apply for VIP', exact: true }).click();
+  await expect(page.getByRole('dialog', { name: 'Apply for a VIP tier', exact: true })).toBeVisible();
+  return page.locator('[data-fees="tier-details"]');
+}
+
+/** Each market and our own book's schedule, one tap from Fees: Fee schedule's "Learn more". */
+export async function moreFees(page) {
+  await page.locator('[data-fees="venue"]').getByRole('button', { name: 'Learn more', exact: true }).click();
+  const sheet = page.getByRole('dialog', { name: 'Each market', exact: true });
+  await expect(sheet).toBeVisible();
+  return sheet;
+}
+
+/** Back to Fees from the one sheet open on it. */
+export async function closeSheet(page) {
+  await page.getByRole('dialog').getByRole('button', { name: 'Close', exact: true }).click();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+}

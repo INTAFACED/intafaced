@@ -28,6 +28,8 @@
         "crates/*/scripts/*.mjs",
         // Run by hand: the prune of the kit ceilings, and the beta's rooms from a journeys report.
         "tooling/design/volt-prune.mjs",
+        // Started by path from .github/workflows/dex-shadow.yml: the svc-dex shadow bench (project-state#4572).
+        "tooling/bench/shadow/{dex-requests,floor-server}.mjs",
         // Run by hand: the list of Rust code nothing reaches in crates/ (#12186).
         "tooling/scripts/rust-dead-code.mjs",
         // Started by path: the codemods' oxlint plugins (jsPlugins), the setup script runtime-safety.test.mjs runs, the
@@ -52,7 +54,8 @@
       "project": ["**/*.{ts,tsx,mjs,js,cjs}"],
     },
     "packages/ui": {
-      // Run by hand, named by the files they write (tokens.css, lit.css); the templates gallery's page loads its main.tsx.
+      // Run by hand, named by the files they write (tokens.css, lit.css, app.css); the templates gallery's page and the APP
+      // system's built screens (app-screens/index.html) load their main.tsx.
       "entry": [
         "**/*.{test,spec,node-test}.{ts,tsx,mjs,js,cjs}",
         "**/*.pw.{mjs,ts}",
@@ -60,8 +63,9 @@
         "**/harness/main.tsx",
         "src/{index,main,server,worker}.{ts,tsx}",
         "src/db/schema.ts",
-        "src/{theme,lit}/generate.ts",
+        "src/{theme,lit,app}/generate.ts",
         "src/lit/templates/__gallery__/main.tsx",
+        "app-screens/main.tsx",
       ],
       "project": ["**/*.{ts,tsx,mjs,js,cjs}"],
     },
@@ -101,9 +105,7 @@
         "tests/real-app/fail-fast-once.mjs",
         // pay.browser.pw.mjs starts it in the page by its URL (`/src/features/pay/PayRoutes.tsx`).
         "src/features/pay/PayRoutes.tsx",
-        // Started by path: home-pro.pw.mjs opens pro.html, which loads pro.tsx; the More tests' Playwright config starts
-        // browser-harness.mjs; copy.ts names gen-copy.mjs as the generator it is written by.
-        "src/features/home/screen/harness/pro.tsx",
+        // Started by path: the More tests' Playwright config starts browser-harness.mjs; copy.ts names gen-copy.mjs as the generator it is written by.
         "src/features/more/browser-harness.mjs",
         "src/features/trade/screen/copybots/gen-copy.mjs",
         // Run by hand against a dev server (P2P_COPY_BASE_URL): a money test of the pay checkout and P2P offer pages'

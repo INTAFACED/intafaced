@@ -1,5 +1,3 @@
-// LOCAL TEST DATA for the Playwright harness: made-up users, orders and prices, not from any service. Shapes follow the real
-// svc-notify router (services/svc-notify/src/router.ts). Times are built from "now" so relative labels are stable.
 const USER = '00000000-0000-4000-8000-000000000001';
 export const BTC_MARKET = '0f7bf12e-3e49-4ad6-920f-25dc5c39e860';
 const ETH_MARKET = '5a0c9b1e-7d44-4c0b-9d1f-2f6a3c1b8e77';
@@ -74,7 +72,6 @@ const verified = (minutes, readAt = null) => ({
   createdAt: ago(minutes),
 });
 
-/** 12 notifications, newest first: 3 unread (a fill, a cancelled order, a fill), then read ones. */
 export function inbox() {
   return [
     fill(1, 2),
@@ -94,3 +91,72 @@ export const channelsOff = [
 export const channelsEmail = channelsOff.map((row) =>
   row.channel === 'email' ? { ...row, configured: true, available: true, reason: null } : row,
 );
+
+export const channelsEmailSms = channelsEmail.map((row) =>
+  row.channel === 'sms' ? { ...row, configured: true, available: true, reason: null } : row,
+);
+
+export const inboxPolicy = {
+  pageSize: 20,
+  pageSizeUnsetCode: null,
+  unreadCap: 99,
+  unreadCapUnsetCode: null,
+  retentionDays: null,
+  retention: 'keeps_every_row',
+  inventsLimits: false,
+};
+
+export const mutePrefs = [
+  { channel: 'email', muted: false },
+  { channel: 'push', muted: false },
+  { channel: 'sms', muted: false },
+];
+
+export const targetsEmail = () => [
+  { channel: 'email', address: 'test-friend@local.test', locale: 'en', verifiedAt: new Date(Date.now() - 86_400_000).toISOString() },
+];
+
+const ON = {
+  security: [1, 1, 0, 0],
+  orders: [1, 0, 0, 0],
+  price_alerts: [1, 0, 0, null],
+  promotions: [1, 0, 0, null],
+  news: [1, 1, 0, null],
+  status: [1, 1, 0, null],
+};
+export const categoryPrefsEmail = () =>
+  Object.entries(ON).flatMap(([category, cells]) =>
+    ['in_app', 'email', 'push', 'sms'].flatMap((channel, i) =>
+      cells[i] === null
+        ? []
+        : [
+            {
+              category,
+              channel,
+              enabled: cells[i] === 1,
+              locked: category === 'security' && channel === 'in_app',
+              configured: channel !== 'push',
+              notConnected: null,
+            },
+          ],
+    ),
+  );
+
+export const deliveriesEmail = () => [
+  {
+    channel: 'inapp',
+    status: 'accepted',
+    attempts: 1,
+    attemptedAt: null,
+    acceptedAt: new Date(Date.now() - 120_000).toISOString(),
+    refusalCode: null,
+  },
+  {
+    channel: 'email',
+    status: 'accepted',
+    attempts: 1,
+    attemptedAt: new Date(Date.now() - 119_000).toISOString(),
+    acceptedAt: new Date(Date.now() - 118_000).toISOString(),
+    refusalCode: null,
+  },
+];

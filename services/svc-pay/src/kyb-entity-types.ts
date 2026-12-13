@@ -3,13 +3,6 @@ import type { KybEntityType, KybEntityTypeRequirements, KybRequirementsView } fr
 import { kybEntityTypeRequirementsSchema } from '@intafaced/contracts/kyb-entity-types';
 import { KybError } from './kyb-service.js';
 
-/**
- * WHAT EACH TYPE OF BUSINESS HAS TO PROVIDE TO VERIFY (I-kyc-compliance-20).
- *
- * Reads `pay.kyb_entity_types`, which is owner data: a type with no row is not offered, and nothing here supplies a
- * requirement or a country. A blank table gives an empty list, never a made-up one. This file only reads.
- */
-
 interface EntityTypeRow {
   entity_type: KybEntityType;
   document_keys: string[];
@@ -31,7 +24,6 @@ function toRequirements(row: EntityTypeRow): KybEntityTypeRequirements {
 export class KybEntityTypeService {
   constructor(private readonly sql: Sql) {}
 
-  /** The published types, in a stable order. Empty when the owner has published none. */
   async list(): Promise<KybEntityTypeRequirements[]> {
     const rows = await this.sql<EntityTypeRow[]>`
       SELECT entity_type, document_keys, people_roles, questionnaire_keys, countries
@@ -41,10 +33,6 @@ export class KybEntityTypeService {
     return rows.map(toRequirements);
   }
 
-  /**
-   * One type's requirements for one country. Refuses when the type has no published row
-   * (`pay.kyb_requirements_unset`) or the country is not on its published list (`pay.kyb_country_not_served`).
-   */
   async requirements(entityType: KybEntityType, country: string): Promise<KybRequirementsView> {
     const [row] = await this.sql<EntityTypeRow[]>`
       SELECT entity_type, document_keys, people_roles, questionnaire_keys, countries

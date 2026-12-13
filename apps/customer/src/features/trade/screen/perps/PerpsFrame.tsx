@@ -26,6 +26,7 @@ import { PLACE_PANEL, chartIntervalOf, layoutHref, layoutOf, useDeskPlace } from
 import { useSearchKey, useTradingKeys } from './trading-keys';
 import { useBoundKeys } from './desk-keys';
 import { holdsOrders, leavingOrders, ordersPlaceOf, showingOrders } from './orders-place';
+import { withWhosTradingLayout } from './whos-trading-place';
 import {
   activeLayout,
   addPanel,
@@ -59,25 +60,10 @@ import { WIDE, fitToWindow, noticesBelowHead } from './frame/frame-fit';
 import { layoutKey, panelKey, type Keyed } from './frame/frame-keys';
 import { LayoutPanel } from './frame/LayoutPanel';
 import { LayoutTabs } from './frame/LayoutTabs';
+import { PerpStrip } from './PerpStrip';
 import type { Drag } from './frame/panel-drag';
 import { TopBar } from './frame/TopBar';
 
-/**
- * The perp desk's frame, the redesign's: one slim top bar with the layouts, then the shown layout's panels in docked
- * columns (`layouts.ts`). The presets are Trade (the redesign's S01: the account over the markets, the chart the whole
- * height, the recent orders over the positions, the order ticket below them, opened over the desk), Chart focus, Two charts (a second chart in its own link group), Scanner, P&L and
- * Options (the chain, payoff and ticket, DeskOptions.tsx).
- * Every border between panels is dragged (or moved with the arrow keys) a grid step at a time; a double click puts it back
- * where the layout's preset has it. Add panel opens the gallery; a panel is dragged by its head onto another, or moved and
- * removed from its ⋮ menu. Each change is kept with the account, or on this device signed out (`layouts-book.ts`).
- *
- * On a computer the frame is the whole window: the app's own bar gives way, its links, notifications and account drawn in
- * this one (`bar-slots.ts`), each panel scrolls on its own and the page never does. On a phone the bar is one row: the app's
- * links and the layouts, the rest in its menu. Under it a second bar shows one part of the layout at a time (the chart, the
- * order ticket, the book, the positions and orders, the markets, the options: those the layout has), the chart first, and
- * one Long and Short is always in reach: the chart's own, the ticket's, or a bar at the window's foot.
- */
-/** The chart ids the person's layouts name (each chart panel's `settings.chartId`). */
 function liveChartIds(state: PerpLayouts): ReadonlySet<string> {
   const ids = new Set<string>();
   for (const layout of state.layouts)
@@ -140,6 +126,7 @@ export function PerpsFrame(parts: DeskParts) {
       desk,
       (update) => move(update, 'replace'),
       (held) => {
+        if (parts.kind === 'spot') return wanted === 'asset' ? withWhosTradingLayout(held, t('Whos trading layout'), markets) : held;
         const preset = wanted === 'asset' || wanted === 'scanner' ? 'scanner' : 'pnl';
         const next = createLayout(held, preset, names[preset], markets);
         return typeof next === 'string' ? held : next;
@@ -147,8 +134,6 @@ export function PerpsFrame(parts: DeskParts) {
       deskMarket,
     ),
   );
-  // `?open=chart`: the Chart focus layout on the address's market, the person's own if they have one, else one made from
-  // the preset (where `/charts/:symbol` is to forward, issue 13043). With `&interval=`, its chart shows that interval.
   const chartInterval = chartIntervalOf(path);
   useWhenSet(place === 'chart' ? `chart-focus:${chartInterval ?? ''}` : null, () => {
     if (isChartFocus(desk) && chartInterval === null) return;
@@ -212,8 +197,8 @@ export function PerpsFrame(parts: DeskParts) {
   const wide = useMediaQuery(WIDE);
   const stepFirst = useUnverified() || !parts.owner;
   const tree = treeOf(desk);
+  const phoneStrip = parts.ticker ?? (parts.kind === 'perpetual' ? <PerpStrip market={parts.market} /> : null);
   const tabs = useMemo(() => phoneTabs(desk, stepFirst), [desk, stepFirst]);
-  // The part picked belongs to the layout it was picked in: another layout opens on its own part (issue 14541).
   const [pickedIn, setPickedIn] = useState<PickedPart | null>(null);
   const setPicked = (next: PhoneTab) => setPickedIn({ layout: layout.id, tab: next });
   const tab = shownTab(pickedIn, layout.id, tabs, desk);
@@ -222,7 +207,6 @@ export function PerpsFrame(parts: DeskParts) {
     setPicked(next);
     window.scrollTo({ top: 0 });
   };
-  // Another layout opens on its own first part (the Scanner layout on its scanner), not on the part picked in the last one.
   const [layoutSeen, setLayoutSeen] = useState(layout.id);
   if (layoutSeen !== layout.id) {
     setLayoutSeen(layout.id);
@@ -240,7 +224,6 @@ export function PerpsFrame(parts: DeskParts) {
   const chartPair = !(drawsContract(options) && holdsOptions(desk));
   const ownPair =
     tab === 'order' || (tab === 'chart' && chartPair) || (tab === 'book' && desk.panels.some((panel) => panel.type === 'depth'));
-  // The option ticket keeps its own foot (Review order, Cancel): the perpetual's Long/Short bar is not drawn over it.
   const footPair = !wide && tree !== null && parts.kind === 'perpetual' && !ownPair && !ticket.open && !options.ticket;
   const ticketBox = boxOf('order-entry');
   const fit = useCallback((el: HTMLDivElement | null) => {
@@ -314,7 +297,6 @@ export function PerpsFrame(parts: DeskParts) {
     liveCharts: () => liveChartIds(state),
     onChartHost,
   };
-  // A link group's charts follow each other's crosshair and dates in view, each where its menu switches it on.
   useSyncedCharts(
     desk.panels
       .filter((panel) => panel.type === 'chart')
@@ -445,7 +427,7 @@ export function PerpsFrame(parts: DeskParts) {
               </Button>
             </p>
           ) : null}
-          {tree && !wide && parts.ticker ? <div className="pd-phone-ticker">{parts.ticker}</div> : null}
+          {tree && !wide && phoneStrip ? <div className="pd-phone-ticker">{phoneStrip}</div> : null}
           {tree && !wide ? (
             <div className="pd-frame pd-phone" data-testid="perps-frame" data-tab={tab}>
               {tabs.map((one) => (
@@ -489,10 +471,6 @@ export function PerpsFrame(parts: DeskParts) {
   );
 }
 
-/**
- * Where a dragged panel would land, lit: one box over the desk that glides from place to place as the pointer moves
- * (perps.css, .pd-drop), drawn only while the panel is over a place.
- */
 function DropTarget({ over }: { over: NonNullable<Drag['over']> }) {
   const box = over.box;
   return (
@@ -505,11 +483,6 @@ function DropTarget({ over }: { over: NonNullable<Drag['over']> }) {
   );
 }
 
-/**
- * An address that opens a page of the desk (places.ts) shows a layout holding its panel, as pressing that layout's tab
- * does: the one shown when it holds it, else the first that does, else the preset it lives in, made again. Once for each
- * place the address asks for: the person may then move to any layout.
- */
 function showHolding(
   wanted: PerpPanelType,
   desk: DeskWorkspaceV2,
@@ -524,7 +497,6 @@ function showHolding(
   });
 }
 
-/** The shown layout with its first chart at this interval, over the whole of its history (no range). */
 function atInterval(held: PerpLayouts, interval: ChartInterval): PerpLayouts {
   const { desk } = activeLayout(held);
   const chart = desk.panels.find((panel) => panel.type === 'chart');
@@ -532,10 +504,8 @@ function atInterval(held: PerpLayouts, interval: ChartInterval): PerpLayouts {
   return withDesk(held, withSettings(desk, chart.id, { interval, range: null }));
 }
 
-/** A layout made from the Chart focus preset that still holds a chart. */
 const isChartFocus = (desk: DeskWorkspaceV2) => desk.preset === 'chart-focus' && desk.panels.some((panel) => panel.type === 'chart');
 
-/** Each phone part's name on the bar that switches between them. */
 const TAB_WORDS = {
   chart: 'Part chart',
   order: 'Part order',
@@ -545,12 +515,7 @@ const TAB_WORDS = {
   options: 'Part options',
 } as const satisfies Record<PhoneTab, string>;
 
-/** The panels whose market the trading keys act on while one is in use: the chart, the ladder and the asset panel. */
 const KEY_PANELS: readonly string[] = ['chart', 'depth', 'asset'];
 
-/**
- * The desk with an Account panel, for an address that asks for the trading account (`?open=account`, where `/trade/account`
- * forwards): as it is when it has one, else with one added where Add panel puts it, kept once the person changes the layout.
- */
 const withAccountPanel = (desk: DeskWorkspaceV2, deskMarket: DeskLinkContext): DeskWorkspaceV2 =>
   desk.panels.some((panel) => panel.type === 'account') ? desk : addPanel(desk, 'account', deskMarket);

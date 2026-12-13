@@ -6,12 +6,10 @@ import { Refusal } from '../rooms/RoomNotices';
 import { roomWords } from '../rooms/refusals';
 import { optionsCopy } from './copy';
 
-/** Where a signed-out person is sent to carry on with this room. */
 function loginHref(): string {
   return `/login?redirect=${encodeURIComponent(`${location.pathname}${location.search}`)}`;
 }
 
-/** A refused read: the sign-in prompt when the person is signed out, otherwise the typed refusal in plain words. */
 export function RefusedRegion({ code, onRetry }: { code: string; onRetry?: () => void }): ReactNode {
   const { t } = optionsCopy.useCopy();
   if (code === 'auth.required')
@@ -26,7 +24,6 @@ export function RefusedRegion({ code, onRetry }: { code: string; onRetry?: () =>
   return <Refusal words={roomWords({ code })} onRetry={onRetry} />;
 }
 
-/** A figure as the person reads it: a paper contract's says TEST, an unknown one keeps its dash. */
 export function useFigure(): (text: string, paper: boolean | undefined) => string {
   const { t } = optionsCopy.useCopy();
   return (text, paper) => (paper && text !== UNKNOWN ? t('TEST figure', { value: text }) : text);
@@ -39,12 +36,10 @@ export interface KvItem {
   mono?: boolean;
 }
 
-/** Label and value rows for the kit's `KeyValue`: an unknown value keeps the dash, a hint is the row's note. */
 export function kvRows(rows: readonly KvItem[]): KeyValueRow[] {
   return rows.map((r) => ({ label: r.label, value: r.value ?? UNKNOWN, note: r.hint, ltr: r.mono }));
 }
 
-/** A pick list in a form: its words above it name it, its hint and its problem below it describe it. */
 export function PickField<V extends string>({
   label,
   value,

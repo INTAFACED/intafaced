@@ -1,4 +1,3 @@
-// volt-room: /bank/rules
 import { BANK_RULES_GET } from '@intafaced/contracts/bank-rules-procedures';
 import { BANK_RULES_CREATE_MONEY_RULE } from '@intafaced/contracts/bank-rules-procedures';
 import { BANK_RULES_SET_REMINDER } from '@intafaced/contracts/bank-rules-procedures';
@@ -17,14 +16,6 @@ import { rulesCopy } from '../rules-copy';
 import { RefusalCode } from '../../../shared/RefusalCode';
 import { withCode } from '../../../shared/reference';
 
-/**
- * `/bank/rules` (J-bank-06 #6, BK-acct-10): the person's payment reminder rule (how long before each standing order
- * runs they hear about it, saved under its business key `reminder:<person>`), the failure notices that need no rule, and
- * the account's own notification choices those notices follow, read from the notification service and changed there.
- * Rules that move money by themselves are on the screen in full and refused by the bank until the owner publishes their
- * terms (`bank.rule_terms_unset`).
- */
-
 type Copy = ReturnType<typeof rulesCopy.useCopy>['t'];
 type Lead = (typeof reminderLeadChoices)[number];
 
@@ -33,10 +24,6 @@ const isLead = (value: number): value is Lead => (reminderLeadChoices as readonl
 
 type Said = { kind: 'saved' | 'error'; words: string } | null;
 
-/**
- * The reminder rule. What a save said is held by the page (`said`), not here: a save reloads the rule, and the panel is
- * drawn again from the answer, so its message must outlive this panel.
- */
 function ReminderPanel({
   rule,
   choices,
@@ -117,7 +104,6 @@ function ReminderPanel({
   );
 }
 
-/** The account's `orders` choices, as the notification service holds them: the bank's notices are sent under them. */
 function ChoicesPanel() {
   const { t } = rulesCopy.useCopy();
   const { load, reload } = useCategoryPrefs();
@@ -166,7 +152,6 @@ function ChoicesPanel() {
   );
 }
 
-/** The money rule editor: every field there, and saving is the bank's own refusal while the terms are unpublished. */
 const MONEY_RULE_CADENCES = ['daily', 'weekly', 'monthly'] as const;
 
 function MoneyRulePanel({ code }: { code: string }) {
@@ -180,7 +165,6 @@ function MoneyRulePanel({ code }: { code: string }) {
   const set = (key: keyof typeof form) => (event: { target: { value: string } }) =>
     setForm((now) => ({ ...now, [key]: event.target.value }));
   const decimal = /^\d+(\.\d{1,18})?$/;
-  // The select offers only these; one the bank does not know is never sent.
   const cadence = MONEY_RULE_CADENCES.find((c) => c === form.cadence);
   const complete =
     form.name.trim() !== '' &&
@@ -259,7 +243,6 @@ function MoneyRulePanel({ code }: { code: string }) {
   );
 }
 
-/** The room's sections, each a link to its part of the page. */
 const SECTIONS = [
   ['rules-reminders', 'remindTitle'],
   ['rules-failed', 'failedTitle'],
@@ -267,7 +250,6 @@ const SECTIONS = [
   ['rules-money', 'moneyTitle'],
 ] as const;
 
-/** `/bank/rules`: payment reminders, failure notices, notification choices and money rules, inside Transfers (J-bank-06 #6). */
 export function RulesRoom() {
   const { t } = rulesCopy.useCopy();
   const refusalOf = useRoomRefusal();

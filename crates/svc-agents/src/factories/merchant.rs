@@ -1,14 +1,3 @@
-//! \`merchant.*\` (\`router.ts\` \`merchant\`, \`merchant/\`): the Merchant agent's policy, its approval-rate watch over the
-//! caller's points, and the metered watch run over svc-pay's live samples.
-//!
-//! Nothing here invents an approval rate: a dark pay plane, an unset or silent metrics port, a missing, stale or
-//! low-sample point is a named refusal, never a 0.00 board. An approval rate is a ratio compared as the TypeScript
-//! compares it (a double from its decimal text), never money; the merchant posts nothing and changes no rail.
-//!
-//! The run's points come from svc-pay unchecked by any schema, so the watcher reads each one as JavaScript does: a
-//! field is coerced where the TypeScript coerces it (\`String(asOf)\` for \`Date.parse\`, the rate's text for its pattern,
-//! \`maxAgeMs\` as a number in the comparison), and an alert whose rail or rate is not a string fails the output schema.
-
 use std::sync::Arc;
 
 use service_kit::http::{Fetch, HttpRequest};
@@ -24,12 +13,9 @@ use crate::runtime::RunError;
 use crate::runtime::guardrails::{Guardrail, parse_guardrail};
 use crate::runtime::{ActInput, act};
 
-/// \`MERCHANT_AGENT_ID\`.
 pub const AGENT_ID: &str = "merchant";
-/// \`MERCHANT_METRICS_TOOL\`: the one tool a watch run invokes.
 pub const METRICS_TOOL: &str = "pay.metrics.read";
 
-/// \`MERCHANT_MONEY_WRITE_TOOLS\`: never granted on the merchant.
 pub const MONEY_WRITE_TOOLS: [&str; 8] = [
     "ledger.post",
     "ledger.hold",
@@ -41,15 +27,12 @@ pub const MONEY_WRITE_TOOLS: [&str; 8] = [
     "p2p.release",
 ];
 
-/// \`Object.values(MERCHANT_WATCH_REFUSE)\`, in its key order.
 pub const WATCH_REFUSE: [&str; 3] = ["no_metrics", "stale", "pay_plane_dark"];
 
-/// \`PAY_MERCHANT_WATCH_METRICS_PATH\`.
 pub const METRICS_PATH: &str = "/internal/agents/merchant-watch-metrics";
 
 const UNAVAILABLE: &str = "agents.merchant.unavailable";
 
-/// \`merchantAgentGuardrail()\`.
 pub fn guardrail() -> Result<Guardrail, RunError> {
     let spec = json::parse(
         r#"{"agentId":"merchant","version":1,"capacityMode":"research_only",
@@ -62,7 +45,6 @@ pub fn guardrail() -> Result<Guardrail, RunError> {
     parse_guardrail(&spec).map_err(|e| RunError::Other(e.0))
 }
 
-/// \`isMerchantMoneyWriteTool\`.
 pub fn is_money_write_tool(tool: &str) -> bool {
     MONEY_WRITE_TOOLS.contains(&tool)
 }
@@ -79,7 +61,6 @@ fn count(n: usize) -> Json {
     Json::Number(n as f64)
 }
 
-/// \`describeMerchantPolicy()\` in its output's key order.
 pub fn policy() -> Json {
     let tools = MONEY_WRITE_TOOLS.len();
     let ledger_post = MONEY_WRITE_TOOLS.contains(&"ledger.post");
@@ -123,9 +104,6 @@ pub fn policy() -> Json {
     ])
 }
 
-// ── JavaScript's reading of an unchecked point ─────────────────────────────
-
-/// \`String(v)\`.
 fn js_string(v: &Value) -> String {
     match v {
         Value::Undefined => "undefined".to_owned(),
@@ -146,7 +124,6 @@ fn js_string(v: &Value) -> String {
     }
 }
 
-/// \`Number(v)\`, as a relational comparison reads its operand.
 fn js_to_number(v: &Value) -> f64 {
     match v {
         Value::Undefined | Value::Object(_) | Value::Date(None) => f64::NAN,
@@ -163,7 +140,6 @@ fn js_to_number(v: &Value) -> f64 {
     }
 }
 
-/// \`!!v\`.
 fn truthy(v: &Value) -> bool {
     match v {
         Value::Undefined | Value::Null => false,
@@ -174,7 +150,6 @@ fn truthy(v: &Value) -> bool {
     }
 }
 
-/// \`p[key]\`: a field of anything but \`null\` and \`undefined\`, which throw as JavaScript does.
 fn prop<'v>(p: &'v Value, key: &str) -> Result<&'v Value, RunError> {
     match p {
         Value::Null | Value::Undefined => Err(RunError::Other(format!(
@@ -185,7 +160,6 @@ fn prop<'v>(p: &'v Value, key: &str) -> Result<&'v Value, RunError> {
     }
 }
 
-/// \`/^(0(\.\d+)?|1(\.0+)?)$/\`.
 fn rate_shape(s: &str) -> bool {
     let (whole, frac) = match s.split_once('.') {
         Some((w, f)) => (w, Some(f)),
@@ -199,7 +173,6 @@ fn rate_shape(s: &str) -> bool {
     }
 }
 
-/// \`parseRate(s)\`: the pattern over \`String(s)\`, then \`Number(s)\` in [0, 1].
 fn parse_rate(v: &Value) -> Option<f64> {
     let text = js_string(v);
     if !rate_shape(&text) {
@@ -216,9 +189,6 @@ fn is_integer(v: &Value) -> Option<f64> {
     }
 }
 
-// ── The watcher ────────────────────────────────────────────────────────────
-
-/// \`watchApprovalFixtures\`' options. \`now\` is the clock or the caller's time; none is an invalid date.
 pub struct WatchOptions<'a> {
     pub now: Option<Instant>,
     pub threshold: Option<&'a str>,
@@ -227,7 +197,6 @@ pub struct WatchOptions<'a> {
     pub min_attempts: Option<f64>,
 }
 
-/// \`MerchantAlert\`: the point's own rail and rate, as it held them.
 pub struct Alert {
     pub rail_id: Value,
     pub approval_rate: Value,
@@ -235,7 +204,6 @@ pub struct Alert {
     pub threshold: String,
 }
 
-/// A watch's outcome: \`ok\`'s counts and alerts, or the answer of any other status.
 pub enum Watched {
     Ok {
         watched_at: String,
@@ -266,8 +234,6 @@ fn empty() -> Vec<(String, Json)> {
     ]
 }
 
-/// \`watchApprovalFixtures\`: alerts where a usable point's rate is below the threshold; any scoped point missing its
-/// rate or attempts, or stale, refuses the whole watch, and a board of only low samples refuses too.
 pub fn watch(points: &[Value], o: &WatchOptions<'_>) -> Result<Watched, RunError> {
     if o.pay_plane != Some("live") {
         return Ok(Watched::Other(unavailable("pay_plane_dark")));
@@ -363,7 +329,6 @@ pub fn watch(points: &[Value], o: &WatchOptions<'_>) -> Result<Watched, RunError
         }
         return Ok(Watched::Other(empty()));
     }
-    // `now.toISOString()` of an invalid date throws; no path reaches here without a fresh point, which needs a time.
     let Some(now) = o.now else {
         return Err(RunError::Other("Invalid time value".to_owned()));
     };
@@ -377,8 +342,6 @@ pub fn watch(points: &[Value], o: &WatchOptions<'_>) -> Result<Watched, RunError
     })
 }
 
-/// The \`ok\` answer's fields in the outputs' order, and whether every alert's rail and rate are strings (the output
-/// schema's \`z.string()\`).
 fn ok_fields(
     watched_at: String,
     considered: usize,
@@ -419,7 +382,6 @@ fn ok_fields(
     )
 }
 
-/// tRPC's answer when a handler's value fails its \`.output()\` schema.
 fn output_invalid() -> RunError {
     RunError::Trpc(TrpcError::plain(
         "INTERNAL_SERVER_ERROR",
@@ -427,9 +389,6 @@ fn output_invalid() -> RunError {
     ))
 }
 
-// ── The calls ──────────────────────────────────────────────────────────────
-
-/// \`input.now === undefined ? <the clock> : new Date(input.now)\`; none when the date is invalid.
 fn now_of(cx: &Cx<'_>) -> Option<Instant> {
     match cx.ctx.input.get("now").as_str() {
         Some(s) => js_date(s),
@@ -453,7 +412,6 @@ fn options<'a>(cx: &'a Cx<'a>, plane: Option<&'a str>) -> WatchOptions<'a> {
     }
 }
 
-/// Answers one \`merchant.*\` call.
 pub fn handle(cx: &Cx<'_>, call: &str) -> Result<Json, RunError> {
     match call {
         "policy" => Ok(policy()),
@@ -490,21 +448,15 @@ pub fn handle(cx: &Cx<'_>, call: &str) -> Result<Json, RunError> {
     }
 }
 
-// ── The metered run ────────────────────────────────────────────────────────
-
-/// \`PayMetricsPort\`: svc-pay's grounded live samples, each as svc-pay sent it.
 pub trait PayMetrics: Send + Sync {
-    /// \`sample()\`: the points, or the failure the TypeScript's port would throw.
     fn sample(&self) -> Result<Vec<Json>, String>;
 }
 
-/// \`readLivePayMetrics\`: no port, no points or a failure are all \`no_live_metrics\` (none).
 fn live_metrics(port: Option<&dyn PayMetrics>) -> Option<Vec<Json>> {
     let points = port?.sample().ok()?;
     (!points.is_empty()).then_some(points)
 }
 
-/// The run's refusal fields, before its metering.
 fn run_refusal(reason: &str, by_guardrail: usize) -> Vec<(String, Json)> {
     vec![
         ("status".to_owned(), Json::str("refuse")),
@@ -514,9 +466,6 @@ fn run_refusal(reason: &str, by_guardrail: usize) -> Vec<(String, Json)> {
     ]
 }
 
-/// \`runMerchantWatchSession\`: a dark plane and a silent port refuse before any session; otherwise each live sample
-/// goes through \`act\` as \`pay.metrics.read\`, a guardrail refusal counted, and the accepted samples are watched; the
-/// session is settled and closed on every path. Request-body points are never live truth.
 fn run_session(cx: &Cx<'_>) -> Result<Json, RunError> {
     let input = &cx.ctx.input;
     let asset = cx.fee_asset_id();
@@ -557,7 +506,6 @@ fn run_session(cx: &Cx<'_>) -> Result<Json, RunError> {
         if accepted.is_empty() {
             return Ok(Json::Object(run_refusal("no_live_metrics", by_guardrail)));
         }
-        // A guardrail drop is a hole in the series: watching the accepted subset would invent a complete board.
         if by_guardrail > 0 {
             return Ok(Json::Object(unavailable("no_metrics")));
         }
@@ -586,23 +534,16 @@ fn run_session(cx: &Cx<'_>) -> Result<Json, RunError> {
             Watched::Other(fields) => Json::Object(fields),
         })
     })?;
-    // The output schema judges the answer after the run has settled and closed.
     if !shaped {
         return Err(output_invalid());
     }
     Ok(answer)
 }
 
-/// A sample as the TypeScript holds it after \`response.json()\`: an object's keys in JavaScript's order.
 fn js_shaped(point: &Json) -> Json {
     Value::from_json(point).to_json().unwrap_or(Json::Null)
 }
 
-// ── The live port ──────────────────────────────────────────────────────────
-
-/// \`createHttpPayMetricsPort\`: svc-pay's \`GET /internal/agents/merchant-watch-metrics\`, signed as svc-agents for
-/// svc-pay. A failed signature or request, a status outside 2xx, a body that is not JSON, a refusal body or one
-/// without a list of points is no points, never a failure.
 pub struct PayMetricsHttp {
     pub pay_url: String,
     pub signer: CallSigner,
@@ -619,7 +560,6 @@ impl PayMetricsHttp {
     }
 }
 
-/// \`url.pathname + url.search\` of an absolute URL; none when it has no scheme (\`new URL\` throws).
 fn signed_target(url: &str) -> Option<String> {
     let (_, rest) = url.split_once("://")?;
     let rest = rest.split('#').next().unwrap_or("");
@@ -636,7 +576,6 @@ fn signed_target(url: &str) -> Option<String> {
     })
 }
 
-/// \`parsePoints\`: \`{ ok: true, points: [...] }\`'s points; anything else none.
 fn parse_points(body: &Json) -> Vec<Json> {
     match (body.get("ok"), body.get("points")) {
         (Some(Json::Bool(true)), Some(Json::Array(points))) => points.clone(),

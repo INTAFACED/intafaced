@@ -7,7 +7,6 @@ import { useSession } from '../../../../session';
 import { firstLayouts } from '../layouts';
 import { OPEN_WAIT_MS } from '../layouts-book';
 
-// The harness answers every `useSession` with this one object.
 const session = useSession();
 const on = (symbol: string) => ({ symbol, venue: 'hyperliquid', kind: 'perpetual' as const });
 const NAMES = {

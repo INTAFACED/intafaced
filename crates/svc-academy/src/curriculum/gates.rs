@@ -1,18 +1,3 @@
-//! The reads a curriculum item passes before its body is served, and the hub's featured slot, as the TypeScript runs
-//! them, statement for statement:
-//!
-//! - the release decision (`release/access.ts` `ReleaseAccess.assertMayRead`, `assertMayReadSignedOut` and the
-//!   pure `decideRelease`, `refuseRelease`), with the course start (`curriculum/course-start.ts` `readCourseStart`);
-//! - the learner's access record (`learners/learner-desk.ts` `LearnerDesk.assertAccess`), which writes the expiry of
-//!   every record that has ended, once, in one serializable transaction (`@intafaced/db` `transaction`, five tries on a
-//!   serialization failure);
-//! - the hub's featured item and lesson (`curriculum/featured.ts` `FeaturedSlot.featured`, `learn-hub.ts`
-//!   `publicLesson`, `academy-service.ts` `featuredItem`).
-//!
-//! The tables are the release, learner and authoring slices' to write; these are the reads the curriculum calls make,
-//! and those slices reuse them. Times are read as epoch milliseconds (`floor`, as a JavaScript `Date` keeps them) and
-//! written back from them, so a stored time round-trips as the TypeScript's does.
-
 use postgres::{Client, IsolationLevel, Transaction};
 
 use service_kit::json::Json;
@@ -24,7 +9,6 @@ use super::spine;
 use crate::db::{self, SERIALIZATION_FAILURE};
 use crate::errors::{AcademyError, Refusal};
 
-/// `requireCurriculumSlug`: the trimmed slug of a spine item, or `academy.curriculum_not_found`.
 pub fn require_slug(slug: &str) -> Result<&str, Refusal> {
     let trimmed = js_trim(slug);
     if spine::get(trimmed).is_none() {
@@ -35,7 +19,6 @@ pub fn require_slug(slug: &str) -> Result<&str, Refusal> {
     Ok(trimmed)
 }
 
-/// `ItemWindow`, in epoch milliseconds.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Window {
     pub from: i64,
@@ -43,7 +26,6 @@ pub struct Window {
     pub due: Option<i64>,
 }
 
-/// `ReleaseDecision`: the state, the missing prerequisites (sorted) and the lock.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Decision {
     pub state: &'static str,
@@ -68,7 +50,6 @@ fn outside_window(w: Window, extension_until: Option<i64>, now: i64) -> bool {
     false
 }
 
-/// `decideRelease`.
 pub fn decide(
     completed: bool,
     started: bool,
@@ -108,7 +89,6 @@ pub fn decide(
     }
 }
 
-/// `refuseRelease`: a lock refuses with its reason.
 pub fn refuse(d: &Decision) -> Result<(), Refusal> {
     match d.lock {
         Some("prerequisite") => Err(AcademyError::new(
@@ -125,12 +105,10 @@ pub fn refuse(d: &Decision) -> Result<(), Refusal> {
     }
 }
 
-/// A timestamp column as a JavaScript `Date` holds it: epoch milliseconds.
 fn ms(column: &str) -> String {
     format!("floor(extract(epoch from {column}) * 1000)::int8")
 }
 
-/// A time as a query parameter.
 pub fn iso(at: i64) -> String {
     Instant(at).iso()
 }
@@ -150,7 +128,6 @@ fn cell<'a, T: postgres::types::FromSql<'a>>(
     row.try_get(i).map_err(|e| db::refusal(&e))
 }
 
-/// `readCourseStart(sql, path)` for the item's path (authoring's read).
 fn course_starts_at(c: &mut Client, item_slug: &str) -> Result<Option<i64>, Refusal> {
     let Some(item) = spine::get(item_slug) else {
         return Ok(None);
@@ -180,8 +157,6 @@ fn window_of(c: &mut Client, item_slug: &str) -> Result<Option<Window>, Refusal>
         .transpose()
 }
 
-/// `ReleaseAccess.load`: the learner's decision for one item, from its prerequisites, completions, window, latest
-/// extension and whether it was started.
 fn load(
     c: &mut Client,
     user_id: &str,
@@ -249,8 +224,6 @@ fn load(
     ))
 }
 
-/// `ReleaseAccess.itemRelease({ userId, itemSlug, now, courseStartsAt })`: the learner's decision for one item, its
-/// course's start given by the caller that read it once for every item.
 pub fn item_release(
     pool: &Pool,
     user_id: &str,
@@ -262,8 +235,6 @@ pub fn item_release(
     db::with_client(pool, |c| load(c, user_id, slug, now, course_starts_at))
 }
 
-/// `ReleaseAccess.assertMayRead`, then the learner's access record for the item's course (`useAccessGate`): a lock
-/// refuses before a body is read.
 pub fn assert_may_read(
     pool: &Pool,
     user_id: &str,
@@ -281,8 +252,6 @@ pub fn assert_may_read(
     }
 }
 
-/// `ReleaseAccess.assertMayReadSignedOut`: an item with a prerequisite asks for sign-in; a published window and the
-/// course start apply to everyone.
 pub fn assert_may_read_signed_out(pool: &Pool, item_slug: &str, now: i64) -> Result<(), Refusal> {
     let slug = require_slug(item_slug)?;
     db::with_client(pool, |c| {
@@ -304,7 +273,6 @@ pub fn assert_may_read_signed_out(pool: &Pool, item_slug: &str, now: i64) -> Res
     })
 }
 
-/// `opensSignedOut`: whether a signed-out reader would open the item; a prerequisite or a closed window says no.
 pub fn opens_signed_out(pool: &Pool, item_slug: &str, now: i64) -> Result<bool, Refusal> {
     match assert_may_read_signed_out(pool, item_slug, now) {
         Ok(()) => Ok(true),
@@ -317,8 +285,6 @@ pub fn opens_signed_out(pool: &Pool, item_slug: &str, now: i64) -> Result<bool, 
     }
 }
 
-/// `transaction(sql, fn)`: serializable, tried again (up to five times, with jittered backoff) on a serialization
-/// failure.
 fn serializable<T>(
     pool: &Pool,
     mut f: impl FnMut(&mut Transaction<'_>) -> Result<T, Refusal>,
@@ -341,8 +307,6 @@ fn serializable<T>(
     }
 }
 
-/// `LearnerDesk.assertAccess(userId, path, now)`: no record leaves the free enrolment to decide; a record that has
-/// ended refuses `academy.grant_expired`, and its expiry is written on this read when it is not yet.
 pub fn assert_access(pool: &Pool, user_id: &str, path: &str, now: i64) -> Result<(), Refusal> {
     let row = db::with_client(pool, |c| {
         let rows = q(
@@ -380,7 +344,6 @@ pub fn assert_access(pool: &Pool, user_id: &str, path: &str, now: i64) -> Result
     .into())
 }
 
-/// `settleExpiries`: the expired event, once, for every record of the learner whose end has passed.
 pub fn settle_expiries(pool: &Pool, user_id: &str, now: i64) -> Result<(), Refusal> {
     let at = iso(now);
     serializable(pool, |tx| {
@@ -423,7 +386,6 @@ pub fn settle_expiries(pool: &Pool, user_id: &str, now: i64) -> Result<(), Refus
     })
 }
 
-/// `FeaturedSlot.featured()`: the curriculum item staff chose for the hub, while it is on the spine.
 fn featured_slot(pool: &Pool) -> Result<Option<&'static spine::Item>, Refusal> {
     let rows = db::with_client(pool, |c| {
         q(
@@ -438,7 +400,6 @@ fn featured_slot(pool: &Pool) -> Result<Option<&'static spine::Item>, Refusal> {
     }
 }
 
-/// `featuredItem(now)`: the featured item, only while a signed-out reader would open it.
 pub fn featured_item(pool: &Pool, now: i64) -> Result<Option<&'static spine::Item>, Refusal> {
     match featured_slot(pool)? {
         Some(item) if opens_signed_out(pool, &item.slug, now)? => Ok(Some(item)),
@@ -446,8 +407,6 @@ pub fn featured_item(pool: &Pool, now: i64) -> Result<Option<&'static spine::Ite
     }
 }
 
-/// `LearnHub.publicLesson()`: the featured course lesson as a visitor sees it; its course's slug only while the
-/// course is published.
 pub fn featured_lesson(pool: &Pool) -> Result<Json, Refusal> {
     let rows = db::with_client(pool, |c| {
         q(

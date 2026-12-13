@@ -10,20 +10,12 @@ import { fractionDigits } from './trade-math';
 export interface ReviewState {
   draft: Draft;
   preview: Preview;
-  /** The price the order was sized from, to say what it costs "about". */
   price: string | null;
-  /** The book's best bid and best ask when the review opened: a buy fills near the ask, a sell near the bid. */
   bid: string | null;
   ask: string | null;
-  /** True once the service's numbers moved while the customer was looking: they must confirm the new ones. */
   changed: boolean;
 }
 
-/**
- * The review step (UI-SPEC 5.9 item 4): the SERVICE's numbers (fee, protection price) next to the coin amount that will
- * be sent. A confirmation dialog, drawn while there is a review: focus is trapped, Escape closes it, and nothing is sent
- * until "Confirm".
- */
 export function BuyReview({
   review,
   market,
@@ -44,7 +36,6 @@ export function BuyReview({
   const places = fractionDigits(market.lotSize) ?? 8;
   const protection = review?.preview.protectionPrice ?? null;
   const price = review?.price ?? null;
-  // One call feeds the card and this dialog, so every figure here is the card's figure.
   const rows = review
     ? costRows({
         side: review.draft.side,

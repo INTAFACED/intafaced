@@ -13,14 +13,6 @@ import {
   publishedSweepIntervalSeconds,
 } from './p2p-service.js';
 
-/**
- * Owner payment/release/sweep/dispute SLA clocks are refuse-closed when unset.
- *
- * Compose used to bake `:-900` / `:-1800` / `:-30` / `:-604800` / `:-3600`
- * so env.ts git-defaults looked published on every clean clone. Blank is unset;
- * never invent hours.
- */
-
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '../../..');
 
 function p2pComposeBlock(): string {

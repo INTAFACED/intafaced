@@ -1,10 +1,3 @@
-/**
- * The incident desk (SP-status-02): incidents on svc-notify's notice board as the founders see them (drafts too), the
- * templates they keep, and the identity approvals each publish spends. Pure and browser safe.
- *
- * An incident is its first entry and the updates that name it. Nothing is published by one person: the author asks
- * identity for an approval bound to the exact draft, a different founder approves it, and svc-notify spends it once.
- */
 import type { Part } from '@/lib/part';
 import { isRecord } from '@intafaced/contracts/guards';
 
@@ -38,7 +31,6 @@ export interface IncidentTemplate {
   readonly definedAt: string;
 }
 
-/** The part of an identity approval the desk shows and spends. */
 export interface PublishApproval {
   readonly approvalId: string;
   readonly operationId: string;
@@ -49,7 +41,6 @@ export interface PublishApproval {
   readonly createdAt: string;
 }
 
-/** A postmortem (SP-status-02): one per incident, written once it is resolved, published with a second founder's approval. */
 export interface Postmortem {
   readonly incidentId: string;
   readonly body: string;
@@ -62,7 +53,6 @@ export interface Postmortem {
 
 export const POSTMORTEM_BODY_MAX = 20_000;
 
-/** The identity approval target a postmortem's publish spends; a notice's is the notice id itself. */
 export const postmortemTarget = (incidentId: string) => `postmortem:${incidentId}`;
 
 export interface IncidentDeskView {
@@ -71,7 +61,6 @@ export interface IncidentDeskView {
   readonly templates: Part<readonly IncidentTemplate[]>;
   readonly components: Part<readonly { readonly id: string; readonly name: string }[]>;
   readonly approvals: Part<readonly PublishApproval[]>;
-  /** The signed-in founder, so the desk can say "you asked". */
   readonly me: string;
   readonly asOf: string;
 }
@@ -189,7 +178,6 @@ export function readPostmortems(raw: unknown): Postmortem[] | null {
   return out;
 }
 
-/** Checked before it leaves the browser; svc-notify checks it again. */
 export function checkPostmortem(body: string): { ok: true } | { ok: false; why: string } {
   const trimmed = body.trim();
   return trimmed === '' || trimmed.length > POSTMORTEM_BODY_MAX
@@ -197,7 +185,6 @@ export function checkPostmortem(body: string): { ok: true } | { ok: false; why: 
     : { ok: true };
 }
 
-/** The publish approval part of an identity approval row, or null when it is not one. */
 export function publishApprovalOf(raw: unknown): PublishApproval | null {
   if (!isRecord(raw)) return null;
   const { approvalId, operationId, targetId, status, requesterId, approverId, createdAt } = raw;
@@ -218,12 +205,10 @@ type IncidentState = 'draft' | 'open' | 'resolved';
 
 export interface Incident {
   readonly root: OperatorNotice;
-  /** The first entry, then its updates in the order they were written. */
   readonly entries: readonly OperatorNotice[];
   readonly state: IncidentState;
 }
 
-/** Incidents newest first: a draft first entry is a draft incident; a published resolving update makes it resolved. */
 export function incidentsFrom(notices: readonly OperatorNotice[]): Incident[] {
   const incidents = notices.filter((n) => n.kind === 'incident');
   return incidents
@@ -239,21 +224,15 @@ export function incidentsFrom(notices: readonly OperatorNotice[]): Incident[] {
     });
 }
 
-/**
- * The approval that decides a draft's publish now: the newest approved one (it can be spent), else the newest pending,
- * else the newest of any. An approved one is never hidden behind a newer request.
- */
 export function approvalFor(targetId: string, approvals: readonly PublishApproval[]): PublishApproval | null {
   const mine = approvals.filter((a) => a.targetId === targetId).sort((a, b) => b.createdAt.localeCompare(a.createdAt));
   return mine.find((a) => a.status === 'APPROVED') ?? mine.find((a) => a.status === 'PENDING') ?? mine[0] ?? null;
 }
 
-/** The id of the newest entry written, drafts included, or null on an empty desk. */
 export function newestEntry(notices: readonly OperatorNotice[]): string | null {
   return [...notices].sort((a, b) => b.createdAt.localeCompare(a.createdAt) || a.id.localeCompare(b.id))[0]?.id ?? null;
 }
 
-/** Templates by group for the picker; a template with no group is listed under "No group". */
 export function templateGroups(templates: readonly IncidentTemplate[]): { group: string; templates: IncidentTemplate[] }[] {
   const groups = new Map<string, IncidentTemplate[]>();
   for (const t of templates) {
@@ -264,7 +243,6 @@ export function templateGroups(templates: readonly IncidentTemplate[]): { group:
 }
 
 export interface IncidentDraftInput {
-  /** The newest entry the founder saw when writing it (null on an empty desk); see `draftKey`. */
   readonly basis?: string | null;
   readonly title: string;
   readonly body: string;
@@ -274,7 +252,6 @@ export interface IncidentDraftInput {
   readonly resolves: boolean;
 }
 
-/** Checked before it leaves the browser; svc-notify checks it again. */
 export function checkIncidentDraft(input: IncidentDraftInput): { ok: true } | { ok: false; why: string } {
   if (input.title.trim() === '' || input.title.trim().length > 200) return { ok: false, why: 'The title is 1 to 200 characters.' };
   if (input.body.trim() === '' || input.body.trim().length > 8000) return { ok: false, why: 'The message is 1 to 8000 characters.' };

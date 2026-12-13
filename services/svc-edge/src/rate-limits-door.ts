@@ -3,20 +3,17 @@ import type { EdgeLimit, RouteCost } from '@intafaced/contracts/api-rate-limits'
 import type { FastifyInstance } from 'fastify';
 import type { KeyBuckets } from './rate-bucket.js';
 
-/** The published cost table. Public: it names no key and no account. */
-export const RATE_COSTS_PATH = '/api/edge/rate-limits/costs' as const;
-/** One key's usage, for its owner in a signed-in session. */
-export const KEY_USAGE_PATH = '/api/edge/rate-limits/keys/:keyId/usage' as const;
+const RATE_COSTS_PATH = '/api/edge/rate-limits/costs' as const;
+const KEY_USAGE_PATH = '/api/edge/rate-limits/keys/:keyId/usage' as const;
+const ACCOUNT_USAGE_PATH = '/api/edge/rate-limits/usage' as const;
 
 const KEY_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
 export interface RateLimitsDoorDeps {
   readonly tokens: TokenConfig;
-  /** Refuses a key, a sub-account, or a session identity no longer holds (`token.invalid`). */
   readonly sessionLive: (principal: Principal) => Promise<void>;
   readonly buckets: KeyBuckets;
   readonly costs: readonly RouteCost[];
-  /** The edge's per-address limit as it is in force, or null when the limiter is switched off. */
   readonly edgeLimit: EdgeLimit;
   readonly now?: () => number;
 }
@@ -26,12 +23,6 @@ function bearer(header: string | undefined): string | null {
   return match?.[1] ?? null;
 }
 
-/**
- * The edge's own rate-limit doors (DV-limits-01 and 02, J-developer-06 #1 #3). The cost table is the owner's value as
- * this edge enforces it (an empty list while none is set), with the per-address limit in force beside it
- * (J-derivatives-04 #7). The usage read is the caller's own key on this replica: it
- * is never counted against the key, and a key that is not the caller's reads exactly like a key with no calls yet.
- */
 export function registerRateLimitsDoor(app: FastifyInstance, deps: RateLimitsDoorDeps): void {
   const clock = deps.now ?? Date.now;
 
@@ -42,19 +33,23 @@ export function registerRateLimitsDoor(app: FastifyInstance, deps: RateLimitsDoo
       .send({ asOf: new Date(clock()).toISOString(), costs: deps.costs, edgeLimit: deps.edgeLimit }),
   );
 
-  app.get<{ Params: { keyId: string } }>(KEY_USAGE_PATH, async (req, reply) => {
-    let principal: Principal;
+  async function signedIn(header: string | undefined, words: string): Promise<Principal | { refused: AuthError }> {
     try {
-      const token = bearer(req.headers.authorization);
-      if (!token) throw new AuthError('Sign in to read a key’s usage', 'token.invalid');
-      principal = await verifyAccessToken(token, deps.tokens);
-      // A key or a sub-account never reads usage: only the person, signed in on a device.
+      const token = bearer(header);
+      if (!token) throw new AuthError(words, 'token.invalid');
+      const principal = await verifyAccessToken(token, deps.tokens);
       await deps.sessionLive(principal);
+      return principal;
     } catch (err) {
-      if (err instanceof AuthError) {
-        return reply.code(401).header('cache-control', 'no-store').send({ error: err.message, code: err.code });
-      }
+      if (err instanceof AuthError) return { refused: err };
       throw err;
+    }
+  }
+
+  app.get<{ Params: { keyId: string } }>(KEY_USAGE_PATH, async (req, reply) => {
+    const principal = await signedIn(req.headers.authorization, 'Sign in to read a key’s usage');
+    if ('refused' in principal) {
+      return reply.code(401).header('cache-control', 'no-store').send({ error: principal.refused.message, code: principal.refused.code });
     }
     const keyId = req.params.keyId.toLowerCase();
     if (!KEY_ID.test(keyId)) {
@@ -64,5 +59,13 @@ export function registerRateLimitsDoor(app: FastifyInstance, deps: RateLimitsDoo
       .code(200)
       .header('cache-control', 'no-store')
       .send(deps.buckets.usage(keyId, principal.userId, clock()));
+  });
+
+  app.get(ACCOUNT_USAGE_PATH, async (req, reply) => {
+    const principal = await signedIn(req.headers.authorization, 'Sign in to read your keys’ usage');
+    if ('refused' in principal) {
+      return reply.code(401).header('cache-control', 'no-store').send({ error: principal.refused.message, code: principal.refused.code });
+    }
+    return reply.code(200).header('cache-control', 'no-store').send(deps.buckets.accountUsage(principal.userId, clock()));
   });
 }

@@ -13,10 +13,6 @@ import { tabsCopy } from './tabs-copy';
 import { historyCsv, historyRows, signedAmount } from './tabs-logic';
 import { RegionNote } from './notes';
 
-/**
- * Shared by the five tabs: one place that turns a Loadable into the honest state of a region (loading, refused,
- * signed out, error with retry) so no tab invents its own wording. `ready` hands the data to the caller.
- */
 export function LoadGate<T>({
   load,
   thing,
@@ -26,9 +22,7 @@ export function LoadGate<T>({
 }: {
   load: Loadable<T>;
   thing: string;
-  /** What `empty` means for this region (the read is switched off, e.g. no contract chosen). */
   empty?: ReactNode;
-  /** A region-specific answer for a refusal code; return null to use the general words. */
   refused?: (code: string) => ReactNode | null;
   children: (data: T) => ReactNode;
 }) {
@@ -55,7 +49,6 @@ export function LoadGate<T>({
   return <>{children(load.data)}</>;
 }
 
-/** Title on the left, the data-freshness chip on the right. The chip appears once there is a read to date. */
 export function TabHeader({
   title,
   load,
@@ -82,7 +75,6 @@ export function SideBadge({ side }: { side: 'long' | 'short' }) {
   return <Tag>{side === 'long' ? t('Long') : t('Short')}</Tag>;
 }
 
-/** Hand the text to the browser as a file. Client side only: nothing is sent anywhere. */
 function download(name: string, text: string) {
   const url = URL.createObjectURL(new Blob([text], { type: 'text/csv;charset=utf-8' }));
   const link = document.createElement('a');
@@ -109,7 +101,6 @@ export function HistoryTab({ closed }: { closed: Loadable<Position[]> }) {
       align: 'end',
       cell: (p) => <ChangeText value={p.realizedPnl === null ? null : signedAmount(p.realizedPnl)} />,
     },
-    // What the position's fills paid in trading fees; a dash where the service recorded none.
     { key: 'fees', label: t('Fees'), align: 'end', cell: (p) => <Amount value={fmtAmount(p.fees, { places: 8 })} /> },
     {
       key: 'status',

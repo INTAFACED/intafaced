@@ -1,6 +1,3 @@
-//! The slice's calls (`ops/card-programme.ts` and `ops/card-programme-ops.ts`), every refusal through the router's
-//! guard. The actor of every change is the signed-in operator.
-
 use service_kit::json::Json;
 use service_kit::schema::Value;
 use service_kit::trpc::TrpcError;
@@ -87,7 +84,6 @@ fn call(d: &Deps<'_>, ctx: &Ctx<'_>) -> Option<Result<Json, Refusal>> {
     })
 }
 
-/// The slice's answer at the door; `None` for a path outside it.
 pub fn answer(
     moves: &crate::cards::moves::Moves<'_>,
     w: &super::Wiring,

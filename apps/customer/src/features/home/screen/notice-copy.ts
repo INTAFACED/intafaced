@@ -1,6 +1,5 @@
 import { defineCopy } from '../../../shared/i18n';
 
-/** The announcement strip's own words (HM-widgets-03), apart from Home's copy so the strip's slice edits only its own file. */
 const messages = {
   'Notice strip unset': 'Latest announcements: how many to show is not set.',
 } as const;

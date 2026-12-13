@@ -3,7 +3,6 @@ import { describe, expect, it } from 'vitest';
 import { MODULE_IDS, SHIPPED_BUSINESS_BLOCKS, regionsWithEntries } from '@intafaced/config';
 import { JurisdictionBoard } from './jurisdiction-board';
 
-/** The effective-rules table's cells for one module row, as served: module, planes, custody, default, then each named region. */
 function effectiveRow(html: string, module: string): string[] {
   const table = html.slice(html.indexOf('Effective rules'));
   const row = new RegExp(`<tr><td class="adm-key">${module}</td>(.*?)</tr>`).exec(table);

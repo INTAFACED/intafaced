@@ -1,11 +1,6 @@
-import { defineCopy } from '../../../../../shared/i18n';
+import { defineCopy, type CopyMessage } from '../../../../../shared/i18n';
 import { registerRefusals } from '../../refusal';
 
-/**
- * Words only the developer pages use: API keys, request signing, webhook endpoints and their deliveries, the test-mode
- * overview and the written guide. Plain English: what happened, why, what to do next. "Webhook", "endpoint" and "API"
- * are this page's subject, so they stay.
- */
 const en = {
   keysExplain:
     'A key’s secret is shown only once, when you make it. Revoking a key stops it working straight away, and it cannot be undone.',
@@ -14,7 +9,6 @@ const en = {
   webhooksExplain:
     'Each address gets every event for your account. An endpoint’s signing secret is shown only once, when it is made or replaced.',
   sandboxExplain: 'Everything on this page works with test money. Nothing here moves real money.',
-  // frame
   navLabel: 'Developer pages',
   navKeys: 'API keys',
   navSigning: 'Signing',
@@ -22,7 +16,6 @@ const en = {
   navDeliveries: 'Deliveries',
   navSandbox: 'Test mode',
   navDocs: 'Guide',
-  // page titles
   keysTitle: 'API keys',
   keysPurpose: 'The keys your software uses to talk to INTAFACED. A key is shown once, when you make it.',
   signingTitle: 'Signing and allowed addresses',
@@ -37,7 +30,6 @@ const en = {
   sandboxPurpose: 'Try your integration with test money. Nothing here moves real money.',
   docsTitle: 'Developer guide',
   docsPurpose: 'How to sign requests and check the events we send, with code you can copy.',
-  // shared words
   refresh: 'Refresh',
   search: 'Search',
   searchInList: 'Searches the keys on this page.',
@@ -61,7 +53,6 @@ const en = {
   no: 'no',
   tryAgain: 'Try again',
   readOnlyRole: 'Your role can look at webhooks but not change them. Ask the account owner, an admin or a developer on your team.',
-  // columns
   colName: 'Name',
   colPrefix: 'Starts with',
   colMode: 'Mode',
@@ -90,14 +81,14 @@ const en = {
   colReference: 'Reference',
   colFailuresInRow: 'Failures in a row',
   colWhyOff: 'Why it is off',
-  // keys
   testOnlyTitle: 'Test keys only.',
   testOnlyBody: 'Keys made here work with test money. Live keys open once INTAFACED has approved your business.',
   testOnlyBodyApproved:
     'Keys made here work with test money. Your business is approved; INTAFACED has not opened live keys, and there is nothing for you to do.',
   keysBody: 'Revoking a key stops it working straight away. Open a key to sign its requests or limit where it can be used.',
   keysCount: 'Showing {shown} of {total} keys',
-  newestKeys: '{n} keys shown',
+  newestKeys: '{count} keys shown',
+  newestKeysOne: '1 key shown',
   noKeysTitle: 'No API keys yet',
   noKeysBody: 'Make a test key to start calling the API.',
   noKeysMatch: 'No keys match',
@@ -124,7 +115,6 @@ const en = {
   newKeyWhat: 'API key',
   secretOnce: 'This is shown only once. Copy it now and keep it somewhere safe. We cannot show it again.',
   secretHide: 'Hide it',
-  // signing
   pickKey: 'Key',
   signingNoKeys: 'Make an API key first. Then you can require signed requests for it and limit where it is used.',
   keyFactsBody: 'What this key can do and when it was last used.',
@@ -191,7 +181,6 @@ const en = {
   recipeWindow: 'A signature is accepted for 5 minutes either side of the time you signed, and each nonce works once.',
   testToolTitle: 'Signature check',
   testToolBody: 'There is no way to check a signature without making a real call. Make a test call with a test key to try yours.',
-  // webhooks
   endpointsBody: 'Each address gets every event for your account. Open one to see its deliveries or change it.',
   endpointSearchHint: 'The start of the address, or the full reference.',
   endpointOn: 'On',
@@ -224,7 +213,8 @@ const en = {
   eventTypesLoading: 'Loading the list of events…',
   eventTypesUnavailable: 'The list of events cannot be shown right now, so an endpoint cannot be added yet.',
   capUnset: 'INTAFACED has not set how many endpoints a business may have, so none can be added. Endpoints you already have keep working.',
-  capShown: 'Up to {n} active endpoints per business.',
+  capShown: 'Up to {count} active endpoints per business.',
+  capShownOne: 'Up to 1 active endpoint per business.',
   errUrl_empty: 'Enter an address.',
   errUrl_invalid: 'This is not a web address.',
   errUrl_https: 'Use https:// so events cannot be read in transit.',
@@ -233,7 +223,6 @@ const en = {
   endpointSecretTitle: 'Signing secret for the new endpoint',
   endpointSecretNewTitle: 'New signing secret for this endpoint',
   endpointSecretWhat: 'endpoint signing secret',
-  // endpoint detail
   backToEndpoints: 'Webhook endpoints',
   activeSubtitle: 'We send events to this address.',
   disabledSubtitle: 'Off: we do not send events to this address.',
@@ -256,7 +245,8 @@ const en = {
   overlapHintUnset: 'INTAFACED has not set a longest overlap, so only 0 is allowed: the old secret stops at once.',
   overlapInvalid: 'Enter a whole number of seconds, 0 or more.',
   overlapTooLong: 'That is longer than the {max} seconds allowed.',
-  overlapEffect: 'For {n} seconds both secrets sign each event, so your system keeps working while you switch it over.',
+  overlapEffect: 'For {count} seconds both secrets sign each event, so your system keeps working while you switch it over.',
+  overlapEffectOne: 'For 1 second both secrets sign each event, so your system keeps working while you switch it over.',
   rotateAlreadyDone: 'This was already done. The secret was shown the first time and cannot be shown again.',
   disableAction: 'Turn off endpoint',
   disableReview: 'We stop sending events to it.',
@@ -268,7 +258,6 @@ const en = {
   lastChange: 'Last change',
   endpointDeliveriesBody: 'The newest deliveries to this address.',
   allDeliveriesFor: 'All deliveries to this endpoint',
-  // deliveries
   newestMore: '{n} shown · Load more',
   newestAll: '{n} shown',
   noDeliveriesTitle: 'No deliveries yet',
@@ -315,7 +304,8 @@ const en = {
   policyRetries: 'If your system does not accept an event we try again after {waits} seconds.',
   policyUnset: 'INTAFACED has not set a retry policy, so nothing is sent. Events wait here as Waiting until it is set.',
   policyWindow: 'You can send an event again, or recover missed ones, for {days} days after it happened.',
-  policyWindowSeconds: 'You can send an event again, or recover missed ones, for {n} seconds after it happened.',
+  policyWindowSeconds: 'You can send an event again, or recover missed ones, for {count} seconds after it happened.',
+  policyWindowSecondsOne: 'You can send an event again, or recover missed ones, for 1 second after it happened.',
   policyWindowUnset: 'INTAFACED has not set how far back you may send events again, so events cannot be sent again or recovered.',
   policyUnavailable: 'How we send cannot be shown right now.',
   recoverTitle: 'Recover missed events',
@@ -326,9 +316,11 @@ const en = {
   recoverReview: 'Every event since then that this endpoint did not accept is queued to be sent again.',
   recoverPickEndpoint: 'Choose an endpoint first.',
   recoverPickSince: 'Choose a time first.',
-  recoverDone: '{n} missed events are queued to be sent again.',
+  recoverDone: '{count} missed events are queued to be sent again.',
+  recoverDoneOne: '1 missed event is queued to be sent again.',
   recoverNone: 'Nothing was missed since then: every event was accepted.',
-  recoverAgain: 'This was already done. {n} events were queued the first time.',
+  recoverAgain: 'This was already done. {count} events were queued the first time.',
+  recoverAgainOne: 'This was already done. 1 event was queued the first time.',
   retryAlready: 'This was already done. The event was queued the first time.',
   retryAction: 'Send again',
   retryQueued: 'Queued: “{event}” will be sent to the same address again. Its status updates here once your system answers.',
@@ -356,7 +348,6 @@ const en = {
   toolSettlementBody: 'Gather test payments into a statement.',
   toolPayout: 'Request a test payout',
   toolPayoutBody: 'Send test money to your payout destination.',
-  // guide
   docsStartTitle: 'Start here',
   docsStartBody: 'From nothing to a working test integration.',
   docsStep1: 'Make a test key and keep it safe.',
@@ -387,7 +378,8 @@ const en = {
   guideTimestamp: 'Timestamp',
   guideTimestampBody: 'The {header} header: when we signed it, in seconds since 1970.',
   guideTolerance: 'Tolerance',
-  guideToleranceBody: 'Refuse a delivery whose timestamp is more than {n} seconds from your clock.',
+  guideToleranceBody: 'Refuse a delivery whose timestamp is more than {count} seconds from your clock.',
+  guideToleranceBodyOne: 'Refuse a delivery whose timestamp is more than 1 second from your clock.',
   guideToleranceUnset: 'INTAFACED has not published a tolerance. Refuse deliveries whose timestamp is far from your clock.',
   guideRawBody: 'Raw body',
   guideRawBodyBody: 'Sign the body exactly as it arrived, before any parsing. Parsed and re-written JSON will not match.',
@@ -417,10 +409,8 @@ const en = {
     'Official libraries for TypeScript and Python exist but are not published. Until INTAFACED decides to publish them, call the API directly using the steps above.',
 } as const;
 export const developersCopy = defineCopy('pay.portal.settings.developers', en);
-/** The wording as written, for the copy lint. */
-export const developersMessages: Record<string, string> = en;
+export const developersMessages: Record<string, CopyMessage> = en;
 
-/** Service codes this package knows the plain words for. */
 registerRefusals({
   'pay.webhook_url_invalid': () => 'That address was refused. Use a public https:// address that is not private or internal.',
   'pay.webhook_endpoint_not_found': () => 'That endpoint was not found. It may have been removed.',
@@ -447,6 +437,8 @@ registerRefusals({
   'pay.webhook_resend_already_queued': () => 'This event is already waiting to be sent. Its status updates here once your system answers.',
   'pay.webhook_endpoint_disabled': () => 'That endpoint is off, so nothing can be sent to it. Add the address again as a new endpoint.',
   'pay.webhook_recover_since_invalid': () => 'Choose a time in the past to recover from.',
+  'identity.key_cap_unset': () => 'A key cannot be made yet: INTAFACED has not set how many keys an account may have.',
+  'identity.key_cap_reached': () => 'Your account already has the most API keys allowed. Revoke one to make another.',
   'auth.not_configured': () => 'Signed requests are not switched on for this environment.',
   'auth.signature_not_required': () => 'Turn on signed requests for this key first. Then you can replace its secret.',
   'auth.ip_invalid': () => 'One of the addresses is not a valid IP address.',

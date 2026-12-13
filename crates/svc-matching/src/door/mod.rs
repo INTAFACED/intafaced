@@ -1,19 +1,3 @@
-//! svc-matching's served doors, as `index.ts` mounts them on its Fastify app: `/metrics` (`registerMetrics`),
-//! `/health` (`registerHealth`), `/ready`, and every door of `registerRoutes` (`router.ts`). The door decides, in the
-//! TypeScript's order:
-//!
-//! 1. the route (Fastify's 404 for any other, and its 414 for a path parameter over 100 characters);
-//! 2. the body (`retainRawBody`'s JSON parser, keeping the exact bytes the signature binds);
-//! 3. who is calling: a service's signature (`verifyServiceRequest`: its key, or the shared secret while the mode
-//!    allows it) and the door's caller list (`requireTradingService`, `requireBasketChildService`); or, on the founder
-//!    doors, the edge-signed principal and its scope (`founderPrincipal`);
-//! 4. the door's input checks before it reaches the engine: its body schema (`door-inputs.ts`, `schemas.json`), the
-//!    lifecycle proof's binding to the route and the order, the post-only rule, a list's published window, the
-//!    position read's account, and the founder doors' idempotency key and market.
-//!
-//! Past those the call is its slice's module's (`book`, `liquidity`, `venue`, `spreads`, `rulebook`, `operator`), and
-//! the serve slice's own `/health` and `/ready`. Nothing here reads or moves a book.
-
 pub mod book;
 pub mod liquidity;
 pub mod operator;
@@ -39,7 +23,6 @@ use crate::errors;
 use crate::refines::MatchingRefines;
 use crate::status::{self, OperationLatency};
 
-/// The slices the door's calls are cut into (`README.md`): which module serves a call past the door.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum Slice {
     Book,
@@ -53,7 +36,6 @@ pub enum Slice {
 }
 
 impl Slice {
-    /// The slice's name in `PORT.md`.
     pub fn name(self) -> &'static str {
         match self {
             Slice::Book => "book",
@@ -68,66 +50,43 @@ impl Slice {
     }
 }
 
-/// The book writes svc-trade alone may make (`TRADE_ONLY`).
 pub const TRADE_ONLY: &[&str] = &["svc-trade"];
-/// The writes a basket child may also make (`BASKET_CHILD_CALLERS`).
 pub const BASKET_CHILD_CALLERS: &[&str] = &["svc-trade", "svc-execution"];
-/// The venue mode doors and the surveillance read: svc-trade, and svc-edge's console proxy (`matching-proxy.ts`), which
-/// signs as `svc-edge` (README, "svc-edge's console proxy ... reach them"). Every mode door still spends an approval.
 pub const VENUE_CALLERS: &[&str] = &["svc-trade", "svc-edge"];
 
-/// The scope a founder door needs (`founderPrincipal(req, scope)`); `admin:write` also needs a second factor.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Scope {
     Read,
     Write,
 }
 
-/// Who a door lets in.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Guard {
-    /// No one is checked: the public reads, `/health`, `/ready`, `/metrics`.
     Open,
-    /// A service with a valid signature on this list.
     Service(&'static [&'static str]),
-    /// An edge-signed founder principal with this scope.
     Founder(Scope),
 }
 
-/// The lifecycle proof's binding a door checks after its schema: the route parameter it must name, the action it must
-/// carry, and the words each refusal says.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ProofRule {
-    /// The route parameter the snapshot's market must equal (`marketId`, or `spreadId` on a spread order).
     pub param: &'static str,
-    /// The action it must carry; `None` is the submit's own rule (`PLACE_POST_ONLY` for `tif: PO` or `postOnly`).
     pub action: Option<&'static str>,
-    /// What the action refusal ends with: `for this order`, `for this quote set`, `for a spread order`.
     pub what: &'static str,
 }
 
-/// What a door checks before its slice.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Input {
-    /// Nothing.
     None,
-    /// `schema.safeParse(req.body)`, then the proof's binding when it has one, and the submit's post-only rule.
     Body(&'static str, Option<ProofRule>),
-    /// `schema.safeParse(req.body ?? {})`: the founder doors.
     BodyOrEmpty(&'static str),
-    /// The founder mutations: `founderBody` on `req.body ?? {}`, the idempotency key, and the market when it needs one.
     Founder { needs_market: bool },
-    /// `parsePublicL2QueryLimit(query.limit)`: unpublished answers 400 with this code.
     Limit(&'static str),
-    /// `/markets/:marketId/positions/:accountId`: the account is 1 to 128 characters.
     Account,
 }
 
-/// One served route.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Route {
     pub method: &'static str,
-    /// Fastify's pattern: `:name` is one path segment.
     pub path: &'static str,
     pub guard: Guard,
     pub input: Input,
@@ -184,7 +143,6 @@ const fn proof(param: &'static str, action: &'static str, what: &'static str) ->
 
 use Slice::{Book, Liquidity, Operator, Rulebook, Serve, Spreads, Triggers, Venue};
 
-/// Every route `index.ts` serves, in its order of registration.
 pub const ROUTES: [Route; 46] = [
     open("/metrics", Input::None, Serve),
     open("/health", Input::None, Serve),
@@ -364,61 +322,41 @@ pub const ROUTES: [Route; 46] = [
     ),
 ];
 
-/// The door's answer, or the slice whose module the route table names but which serves no such call: a table and its
-/// module out of step, which the wire replay proves no recorded route reaches.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Outcome {
     Answer(Response),
     Owed(Slice),
 }
 
-/// Per-service keys (S2S v3) and the mode they run in; none leaves every door on the shared secret alone.
 pub struct Keys {
     pub verifier: ServiceVerifier,
     pub mode: Mode,
 }
 
-/// What the door is put together from, once, at start-up.
 pub struct DoorConfig {
-    /// `INTERNAL_SERVICE_SECRET`.
     pub internal_secret: String,
-    /// `index.ts` passes `require` whatever `INTERNAL_SERVICE_BODY_BIND` says: order writes are money instructions.
     pub body_bind: BodyBind,
     pub keys: Option<Keys>,
-    /// `EDGE_PRINCIPAL_SECRET`: the founder doors' shared secret with the edge.
     pub edge_secret: Option<String>,
-    /// `EDGE_PRINCIPAL_PUBLIC_KEY` and its limits.
     pub edge_key: Option<EdgeKey>,
-    /// Milliseconds since the epoch.
     pub clock: fn() -> i64,
-    /// svc-identity's two-person approvals (`IDENTITY_URL`; unwired without it).
     pub approvals: Box<dyn Approvals>,
-    /// `MATCHING_OPERATOR_IDS`: who may ask for and approve a venue action.
     pub operator_ids: Vec<String>,
 }
 
-/// How long `/health` waits for the engine's lock before it answers without the book: well inside svc-edge's 5 s read
-/// of it (`services/svc-edge/src/matching-venue-halt.ts`).
 pub const HEALTH_LOCK_WAIT: std::time::Duration = std::time::Duration::from_secs(1);
 
-/// The door.
 pub struct MatchingDoor {
     cfg: DoorConfig,
     engine: Mutex<MatchingEngine>,
-    /// The engine's venue halt, read without its lock ([`MatchingEngine::venue_halt_flag`]).
     venue_halted: Arc<AtomicBool>,
-    /// `SERVICE_NAME`, as `/health` and the scrape name the process.
     service: String,
-    /// Submit, cancel and depth latency since the door was made (`OperationLatency`), carried on `/health`.
     latency: Mutex<OperationLatency>,
-    /// The scrape (`registerMetrics`): every reply the server sends is observed into it.
     metrics: Metrics,
     ids: RequestIds,
-    /// The founder brakes' idempotency keys (`founderIdem`), for the life of the process.
     founder_keys: operator::FounderKeys,
 }
 
-/// The recorded input schemas and which part each door starts at.
 struct Inputs {
     schema: Schema,
     roots: Vec<(String, usize)>,
@@ -444,7 +382,6 @@ static INPUTS: LazyLock<Result<Inputs, String>> = LazyLock::new(|| {
     Ok(Inputs { schema, roots })
 });
 
-/// The recorded schema of door input `name`, run on `value`: its verdict, or the message of a refine that threw.
 pub fn parse(name: &str, value: Value) -> Result<Parsed, String> {
     let inputs = INPUTS.as_ref().map_err(Clone::clone)?;
     let root = inputs
@@ -459,10 +396,8 @@ pub fn parse(name: &str, value: Value) -> Result<Parsed, String> {
         .map_err(|t| t.0)
 }
 
-/// Fastify's `maxParamLength`.
 const MAX_PARAM_LENGTH: usize = 100;
 
-/// A body as the handler sees it: absent (`undefined`) or the value parsed.
 #[derive(Debug, Clone, PartialEq)]
 enum Body {
     Absent,
@@ -477,7 +412,6 @@ impl Body {
         }
     }
 
-    /// `req.body ?? {}`.
     fn or_empty(&self) -> Value {
         match self {
             Body::Absent | Body::Parsed(Json::Null) => Value::Object(Vec::new()),
@@ -486,7 +420,6 @@ impl Body {
     }
 }
 
-/// Fastify's error body: `{ statusCode, code, error, message }`.
 fn fastify_error(status: u16, code: &str, error: &str, message: &str) -> Response {
     let body = Json::Object(vec![
         ("statusCode".to_owned(), Json::int(i64::from(status))),
@@ -500,7 +433,6 @@ fn fastify_error(status: u16, code: &str, error: &str, message: &str) -> Respons
     }
 }
 
-/// `assertNoPrototypePoison`: an own `__proto__` key anywhere, or a `constructor` object with its own `prototype`.
 fn poisoned(v: &Json) -> bool {
     match v {
         Json::Object(fields) => fields.iter().any(|(k, child)| {
@@ -513,8 +445,6 @@ fn poisoned(v: &Json) -> bool {
     }
 }
 
-/// The parsed body and the bytes the S2S verifier checks: a bodyless request is the empty body (`rawBodyOf`); a JSON
-/// body is its exact bytes; any other is Fastify's refusal.
 fn read_body(req: &Request<'_>) -> Result<(Body, Vec<u8>), Response> {
     let Some(content_type) = service_kit::trpc::header(req, "content-type") else {
         if req.body.is_empty() || req.method == "GET" || req.method == "HEAD" {
@@ -565,15 +495,12 @@ fn read_body(req: &Request<'_>) -> Result<(Body, Vec<u8>), Response> {
     }
 }
 
-/// How many path segments a route names exactly: Fastify prefers a static segment over a parameter.
 fn statics(r: &Route) -> usize {
     r.path.split('/').filter(|p| !p.starts_with(':')).count()
 }
 
-/// A path parameter: its name, as sent, and decoded.
 type Param = (&'static str, String, String);
 
-/// The route a method and path match, with the path's parameters.
 fn find(method: &str, path: &str) -> Option<(&'static Route, Vec<Param>)> {
     let segments: Vec<&str> = path.split('/').collect();
     let mut found: Option<(&'static Route, Vec<Param>)> = None;
@@ -608,7 +535,6 @@ fn find(method: &str, path: &str) -> Option<(&'static Route, Vec<Param>)> {
     found
 }
 
-/// Node's `querystring.parse`: a repeated key is a list.
 fn query(url: &str) -> Vec<(String, Json)> {
     let Some((_, q)) = url.split_once('?') else {
         return Vec::new();
@@ -629,7 +555,6 @@ fn query(url: &str) -> Vec<(String, Json)> {
     out
 }
 
-/// `parsePublicL2QueryLimit`: 1 to 500, digits only after a trim; anything else is unpublished.
 pub fn published_limit(raw: &str) -> Option<u32> {
     let t = service_kit::schema::js_trim(raw);
     if t.is_empty() || !t.bytes().all(|b| b.is_ascii_digit()) {
@@ -647,7 +572,6 @@ pub fn published_limit(raw: &str) -> Option<u32> {
     (1..=500).contains(&n).then_some(n)
 }
 
-/// `idempotencyKeyOrNull`: a string of 8 to 200 characters after a trim.
 fn idempotency_key_ok(v: &Value) -> bool {
     match v {
         Value::String(s) => {
@@ -663,8 +587,6 @@ fn answer(r: Response) -> Outcome {
 }
 
 impl MatchingDoor {
-    /// The door over the one engine every slice reaches the books through; fails when the recorded schemas do not
-    /// read.
     pub fn new(cfg: DoorConfig, engine: MatchingEngine) -> Result<MatchingDoor, String> {
         INPUTS.as_ref().map_err(Clone::clone)?;
         let started = (cfg.clock)();
@@ -680,21 +602,16 @@ impl MatchingDoor {
         })
     }
 
-    /// `env.SERVICE_NAME`, as `/health` and the scrape name the process.
     #[must_use]
     pub fn with_service_name(mut self, service: &str) -> MatchingDoor {
         service.clone_into(&mut self.service);
         self
     }
 
-    /// The scrape's registry.
     pub fn metrics(&self) -> &Metrics {
         &self.metrics
     }
 
-    /// Decides one request, or names the slice that owes its answer. A reply of the three timed operations is observed
-    /// from the request's arrival, the auth checks and input parsing included, as Fastify's `onResponse` hook times it;
-    /// a path no route serves, or one whose parameter is too long, reaches no route and is not timed.
     pub fn decide(&self, req: &Request<'_>) -> Outcome {
         let started = std::time::Instant::now();
         let path = req.url.split_once('?').map_or(req.url, |(p, _)| p);
@@ -727,7 +644,6 @@ impl MatchingDoor {
         outcome
     }
 
-    /// What a request answers once its route is found.
     fn routed(&self, req: &Request<'_>, route: &Route, params: &[Param]) -> Outcome {
         let (body, raw) = match read_body(req) {
             Ok(b) => b,
@@ -787,7 +703,6 @@ impl MatchingDoor {
         }
     }
 
-    /// `/health`, `/ready` and `/metrics`: the process's own doors.
     fn serve(&self, path: &str) -> Response {
         match path {
             "/ready" => status::ready(&self.engine()),
@@ -796,9 +711,6 @@ impl MatchingDoor {
                 body: self.metrics.render(),
             },
             _ => {
-                // Every book write holds the engine's lock through its journal sync and its bus publish. While one is
-                // slow, `/health` answers the venue halt from its own flag rather than wait behind it: svc-edge reads
-                // it before every new trade request, refusing all of them 503 when the read times out (#12973).
                 let Some(engine) = self.engine_within(HEALTH_LOCK_WAIT) else {
                     return Response {
                         status: 200,
@@ -824,12 +736,10 @@ impl MatchingDoor {
         }
     }
 
-    /// The engine, for what runs beside the doors (the cold start, the tests).
     pub fn engine(&self) -> MutexGuard<'_, MatchingEngine> {
         self.engine.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
-    /// The engine if its lock comes free within `wait`, else none.
     fn engine_within(&self, wait: std::time::Duration) -> Option<MutexGuard<'_, MatchingEngine>> {
         let deadline = std::time::Instant::now() + wait;
         loop {
@@ -846,7 +756,6 @@ impl MatchingDoor {
         }
     }
 
-    /// `requireService`: a verified caller on the door's list, else 401 (with why) or 403.
     fn service(&self, req: &Request<'_>, allowed: &[&str], raw: &[u8]) -> Result<(), Response> {
         let incoming = Incoming {
             method: req.method,
@@ -872,7 +781,6 @@ impl MatchingDoor {
         }
     }
 
-    /// `founderPrincipal(req, scope)`: the edge principal, believed, with the door's scope; its user id.
     fn founder(&self, req: &Request<'_>, scope: Scope) -> Result<String, Response> {
         if self.cfg.edge_secret.is_none() && self.cfg.edge_key.is_none() {
             return Err(errors::operator_auth_unconfigured());
@@ -902,7 +810,6 @@ impl MatchingDoor {
     }
 }
 
-/// The door's input checks, after the caller is let in.
 fn input(
     req: &Request<'_>,
     route: &Route,
@@ -934,7 +841,6 @@ fn input(
                 Some(Json::String(raw)) => published_limit(raw)
                     .map(|_| Value::Undefined)
                     .ok_or_else(|| errors::coded(400, code)),
-                // A repeated `limit` is a list, and `raw.trim` is not a function on it.
                 Some(_) => Err(errors::thrown("raw.trim is not a function")),
             }
         }
@@ -971,8 +877,6 @@ fn input(
     }
 }
 
-/// `schema.safeParse(value)`: the parsed value, or 400 `BadRequest` with each issue; a refine that throws escapes the
-/// handler as Fastify's 500.
 fn checked(name: &str, value: Value) -> Result<Value, Response> {
     match parse(name, value) {
         Ok(Parsed::Ok(v)) => Ok(v),
@@ -983,7 +887,6 @@ fn checked(name: &str, value: Value) -> Result<Value, Response> {
     }
 }
 
-/// `postOnlyCannotRest`: a post-only order with an immediate time-in-force.
 fn post_only(parsed: &Value) -> Result<(), Response> {
     let tif = parsed.get("tif").as_str().unwrap_or("");
     if matches!(parsed.get("postOnly"), Value::Bool(true)) && (tif == "IOC" || tif == "FOK") {
@@ -995,7 +898,6 @@ fn post_only(parsed: &Value) -> Result<(), Response> {
     Ok(())
 }
 
-/// The lifecycle proof names the route's market and the action this door needs.
 fn bound(parsed: &Value, rule: ProofRule, route_value: &str) -> Result<(), Response> {
     let proof = parsed.get("lifecycleProof");
     let expected = rule.action.unwrap_or_else(|| {
@@ -1023,7 +925,6 @@ fn bound(parsed: &Value, rule: ProofRule, route_value: &str) -> Result<(), Respo
     }
 }
 
-/// The door as the server serves it: a route its slice's module does not serve answers [`not_ported`].
 impl Door for MatchingDoor {
     fn next_request_id(&self) -> String {
         self.ids.next()
@@ -1036,7 +937,6 @@ impl Door for MatchingDoor {
         }
     }
 
-    /// `/health` and `/ready` are this door's, read from the engine.
     fn status(&self, req: &Request<'_>) -> Option<Response> {
         Some(self.handle_as(req, ""))
     }
@@ -1046,7 +946,6 @@ impl Door for MatchingDoor {
     }
 }
 
-/// What a route its slice's module does not serve answers: 503, and which slice it names.
 pub fn not_ported(slice: Slice) -> Response {
     let body = Json::Object(vec![
         (

@@ -1,8 +1,4 @@
 // @vitest-environment happy-dom
-// An order against the position needs margin only for the part that opens. With a 0.5 long at 10x, a sell of
-// 0.5 at 60,000 that is not reduce-only costs its 3 fee, not the 3,003 of a new 0.5 short; the ticket's estimated cost
-// and the review's initial margin and total to commit say the same. Half of it, and one past it, show their own part.
-// The venue's preview below prices margin for the whole size, as both venues' previews do.
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -10,12 +6,13 @@ import type { VenueBalance, VenueMarket, VenuePosition, VenuePreview, VenueUp } 
 import { recordedVenueAccount } from '../../../../shared/recorded-venue.testkit';
 import { VenueFuturesDesk, type DeskParts } from './VenueFuturesDesk';
 import { DeskViewProvider } from './desk-view';
+import { TestSessionProvider } from '../../../session';
+import { TestVenueProvider } from '../../venue/venue.testkit';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 const { ASOF, preview, bestPrices, held } = vi.hoisted(() => ({
   ASOF: '2026-12-03T00:00:00Z',
-  /** The account as the venue answered it: set in `beforeAll` from a recorded run. */
   held: { balances: [] as VenueBalance[], positions: [] as VenuePosition[] },
   preview: vi.fn(),
   bestPrices: vi.fn(),
@@ -25,34 +22,8 @@ vi.mock('../../../../shared/hold-in-view', () => ({ holdInView: vi.fn(() => () =
 vi.mock('../../risk/daily-loss-source', async (original) => ({
   ...(await original<typeof import('../../risk/daily-loss-source')>()),
   useDailyLoss: () => ({ status: 'empty' }),
-}));
-vi.mock('../../venue/shared-read', async (original) => ({
-  ...(await original<typeof import('../../venue/shared-read')>()),
-  useVenueRead: (_fn: unknown, key: string) => {
-    if (key === 'venue-markets') return { data: { asOf: ASOF, value: [XEXB] }, failure: null, reload: vi.fn() };
-    if (key === 'venue-gated-list') {
-      return {
-        data: { asOf: ASOF, value: [{ symbol: 'XEXB-PERP', open: true, code: null, message: null, blockers: [] }] },
-        failure: null,
-        reload: vi.fn(),
-      };
-    }
-    if (key.startsWith('best:')) {
-      return {
-        data: { asOf: ASOF, value: { symbol: 'XEXB-PERP', bid: '59990', ask: '60010' }, slippageCapBps: { known: true, value: '50' } },
-        failure: null,
-        reload: vi.fn(),
-      };
-    }
-    if (key.startsWith('lev:')) {
-      return {
-        data: { asOf: ASOF, value: { symbol: 'XEXB-PERP', leverageBps: 100_000, marginMode: 'isolated' as const } },
-        failure: null,
-        reload: vi.fn(),
-      };
-    }
-    return { data: null, failure: null, reload: vi.fn() };
-  },
+  useCoolDown: () => ({ status: 'empty' }),
+  useTradeLimit: () => ({ status: 'empty' }),
 }));
 vi.mock('../../venue/VenueKit', async (original) => {
   const real = await original<typeof import('../../venue/VenueKit')>();
@@ -82,7 +53,6 @@ vi.mock('../../account/AccountMode', async (original) => ({
   ...(await original<typeof import('../../account/AccountMode')>()),
   ActionLimitWarning: () => null,
 }));
-vi.mock('../../../session', () => ({ useApi: () => ({}), useSession: () => ({ api: {}, userId: null }) }));
 vi.mock('../../../../shared/resource', () => ({ useResource: () => ({ resource: { status: 'loading' }, reload: vi.fn() }) }));
 vi.mock('./VenueAccount', () => ({ VenueAccount: () => null }));
 vi.mock('./VenueFunding', () => ({ VenueFunding: () => null }));
@@ -128,8 +98,6 @@ let root: Root | null = null;
 let parts: DeskParts | null = null;
 
 beforeAll(async () => {
-  // The venue's own answer: J-derivatives-03's account after its fifth action holds an ETH long. That recorded long,
-  // moved onto this desk's market as a 0.5 long at 10x, is the position the sells below go against.
   const venue = await recordedVenueAccount('J-derivatives-03-hl-venue', { afterWrites: 5 });
   const long = venue.positions.find((p) => p.side === 'long');
   if (!long) throw new Error('the recording holds no long after its fifth action');
@@ -157,7 +125,6 @@ afterEach(() => {
   host.remove();
 });
 
-/** The venue's preview of a sell at 60,000: 10x margin on the whole size, 0.5 bps each fee, and a lock of both. */
 function venuePreview(margin: string, fee: string, lock: string): VenuePreview {
   return {
     symbol: 'XEXB-PERP',
@@ -181,17 +148,50 @@ async function sell(size: string, value: VenuePreview) {
   const mounted = root;
   act(() =>
     mounted.render(
-      // As /trade/perps draws it: its own desk ticket, with the estimated cost.
-      <DeskViewProvider value={{ hideBalances: false, orders: {} }}>
-        <VenueFuturesDesk
-          mode={{ mode: 'on', status: STATUS, reload: vi.fn() }}
-          symbol="XEXB-PERP"
-          frame={(p) => {
-            parts = p;
-            return p.ticket;
-          }}
-        />
-      </DeskViewProvider>,
+      <TestVenueProvider
+        read={(_fn: unknown, key: string) => {
+          if (key === 'venue-markets') return { data: { asOf: ASOF, value: [XEXB] }, failure: null, reload: vi.fn() };
+          if (key === 'venue-gated-list') {
+            return {
+              data: { asOf: ASOF, value: [{ symbol: 'XEXB-PERP', open: true, code: null, message: null, blockers: [] }] },
+              failure: null,
+              reload: vi.fn(),
+            };
+          }
+          if (key.startsWith('best:')) {
+            return {
+              data: {
+                asOf: ASOF,
+                value: { symbol: 'XEXB-PERP', bid: '59990', ask: '60010' },
+                slippageCapBps: { known: true, value: '50' },
+              },
+              failure: null,
+              reload: vi.fn(),
+            };
+          }
+          if (key.startsWith('lev:')) {
+            return {
+              data: { asOf: ASOF, value: { symbol: 'XEXB-PERP', leverageBps: 100_000, marginMode: 'isolated' as const } },
+              failure: null,
+              reload: vi.fn(),
+            };
+          }
+          return { data: null, failure: null, reload: vi.fn() };
+        }}
+      >
+        <TestSessionProvider value={{ api: {}, userId: null }}>
+          <DeskViewProvider value={{ hideBalances: false, orders: {} }}>
+            <VenueFuturesDesk
+              mode={{ mode: 'on', status: STATUS, reload: vi.fn() }}
+              symbol="XEXB-PERP"
+              frame={(p) => {
+                parts = p;
+                return p.ticket;
+              }}
+            />
+          </DeskViewProvider>
+        </TestSessionProvider>
+      </TestVenueProvider>,
     ),
   );
   await act(async () => {

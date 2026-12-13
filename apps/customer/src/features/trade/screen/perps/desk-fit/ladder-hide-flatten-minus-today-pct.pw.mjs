@@ -4,10 +4,6 @@ import { LOADING, prepareDemoPage } from '../../../../../../tests/demo-world/pag
 
 useDemoNode();
 
-// The ladder and the account's Today, as the redesign's pictures (S18, S21) draw them: the ladder's Hide P&L
-// key after its position and order lines masks its figures and shows them again; its minus is off at the smallest size;
-// its Flatten sits whole at the foot beside the zoom keys. The account's Today % needs the venue's account history, which
-// the demo world does not publish: desk-markets.render.test.tsx checks it.
 for (const [width, height] of [
   [1710, 985],
   [1440, 900],
@@ -30,7 +26,6 @@ for (const [width, height] of [
 
     if (process.env.PERPS_FIT_SHOTS) await panel.screenshot({ path: `${process.env.PERPS_FIT_SHOTS}/ladder-hide-flatten-${width}.png` });
 
-    // Hide P&L: a press masks the open and day P&L, a second shows them again.
     const hide = panel.getByTestId('perps-book-hide-pnl');
     await expect(hide).toBeVisible();
     await expect(hide).toHaveAttribute('aria-label', 'Hide P&L');
@@ -39,12 +34,10 @@ for (const [width, height] of [
     await hide.click();
     await expect(hide).toHaveAttribute('aria-pressed', 'true');
     await expect(open).toHaveText(/^•+$/);
-    // The demo world publishes no account history, so the day P&L reads as not read: no figure shows either way.
     await expect(panel.getByTestId('perps-book-day-pnl')).not.toHaveText(/\d/);
     await hide.click();
     await expect(open).toHaveText(before ?? '');
 
-    // The minus is off at one lot, the smallest size the stepper takes, and on above it.
     const size = panel.getByTestId('perps-book-size');
     const less = size.getByRole('button', { name: /^Less / });
     await size.locator('input').fill('0.00002');
@@ -53,7 +46,6 @@ for (const [width, height] of [
     await expect(size.locator('input')).toHaveValue('0.00001');
     await expect(less).toBeDisabled();
 
-    // Flatten: whole inside the panel, at the foot before the zoom keys, covering nothing.
     const flatten = panel.getByTestId('perps-book-flatten');
     await expect(flatten).toBeVisible();
     await expect(flatten).toHaveText('Flatten');
@@ -65,7 +57,6 @@ for (const [width, height] of [
       const panelBox = box(root);
       const fb = box(f);
       const zb = box(zoom);
-      // What a person sees: the key itself at its centre and just inside each corner, so a key clipped by the panel's edge fails.
       const shownAt = (x, y) => {
         const hit = document.elementFromPoint(x, y);
         return hit === f || f.contains(hit);

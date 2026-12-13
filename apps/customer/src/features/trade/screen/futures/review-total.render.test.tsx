@@ -1,12 +1,11 @@
 // @vitest-environment happy-dom
-// Limit review total to commit: when the venue locks more while an order is open than initial margin plus estimated
-// fees (for instance a resting maker limit whose lock holds the taker-fee reserve), Total to commit matches the
-// venue's lock and explains the extra hold; when the lock is no higher, Total to commit is margin plus fees with no note.
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { VenueMarket, VenuePreview, VenueUp } from '../../venue-api';
 import { VenueFuturesDesk, type DeskParts } from './VenueFuturesDesk';
+import { TestSessionProvider } from '../../../session';
+import { TestVenueProvider } from '../../venue/venue.testkit';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -20,34 +19,8 @@ vi.mock('../../../../shared/hold-in-view', () => ({ holdInView: vi.fn(() => () =
 vi.mock('../../risk/daily-loss-source', async (original) => ({
   ...(await original<typeof import('../../risk/daily-loss-source')>()),
   useDailyLoss: () => ({ status: 'empty' }),
-}));
-vi.mock('../../venue/shared-read', async (original) => ({
-  ...(await original<typeof import('../../venue/shared-read')>()),
-  useVenueRead: (_fn: unknown, key: string) => {
-    if (key === 'venue-markets') return { data: { asOf: ASOF, value: [XEXB] }, failure: null, reload: vi.fn() };
-    if (key === 'venue-gated-list') {
-      return {
-        data: { asOf: ASOF, value: [{ symbol: 'XEXB-PERP', open: true, code: null, message: null, blockers: [] }] },
-        failure: null,
-        reload: vi.fn(),
-      };
-    }
-    if (key.startsWith('best:')) {
-      return {
-        data: { asOf: ASOF, value: { symbol: 'XEXB-PERP', bid: '99.9', ask: '100.1' }, slippageCapBps: { known: true, value: '50' } },
-        failure: null,
-        reload: vi.fn(),
-      };
-    }
-    if (key.startsWith('lev:')) {
-      return {
-        data: { asOf: ASOF, value: { symbol: 'XEXB-PERP', leverageBps: 100_000, marginMode: 'isolated' as const } },
-        failure: null,
-        reload: vi.fn(),
-      };
-    }
-    return { data: null, failure: null, reload: vi.fn() };
-  },
+  useCoolDown: () => ({ status: 'empty' }),
+  useTradeLimit: () => ({ status: 'empty' }),
 }));
 vi.mock('../../venue/VenueKit', async (original) => {
   const real = await original<typeof import('../../venue/VenueKit')>();
@@ -77,7 +50,6 @@ vi.mock('../../account/AccountMode', async (original) => ({
   ...(await original<typeof import('../../account/AccountMode')>()),
   ActionLimitWarning: () => null,
 }));
-vi.mock('../../../session', () => ({ useApi: () => ({}), useSession: () => ({ api: {}, userId: null }) }));
 vi.mock('../../../../shared/resource', () => ({ useResource: () => ({ resource: { status: 'loading' }, reload: vi.fn() }) }));
 vi.mock('./VenueAccount', () => ({ VenueAccount: () => null }));
 vi.mock('./VenueFunding', () => ({ VenueFunding: () => null }));
@@ -147,14 +119,44 @@ function render() {
   const mounted = root;
   act(() =>
     mounted.render(
-      <VenueFuturesDesk
-        mode={{ mode: 'on', status: STATUS, reload: vi.fn() }}
-        symbol="XEXB-PERP"
-        frame={(p) => {
-          parts = p;
-          return p.ticket;
+      <TestVenueProvider
+        read={(_fn: unknown, key: string) => {
+          if (key === 'venue-markets') return { data: { asOf: ASOF, value: [XEXB] }, failure: null, reload: vi.fn() };
+          if (key === 'venue-gated-list') {
+            return {
+              data: { asOf: ASOF, value: [{ symbol: 'XEXB-PERP', open: true, code: null, message: null, blockers: [] }] },
+              failure: null,
+              reload: vi.fn(),
+            };
+          }
+          if (key.startsWith('best:')) {
+            return {
+              data: { asOf: ASOF, value: { symbol: 'XEXB-PERP', bid: '99.9', ask: '100.1' }, slippageCapBps: { known: true, value: '50' } },
+              failure: null,
+              reload: vi.fn(),
+            };
+          }
+          if (key.startsWith('lev:')) {
+            return {
+              data: { asOf: ASOF, value: { symbol: 'XEXB-PERP', leverageBps: 100_000, marginMode: 'isolated' as const } },
+              failure: null,
+              reload: vi.fn(),
+            };
+          }
+          return { data: null, failure: null, reload: vi.fn() };
         }}
-      />,
+      >
+        <TestSessionProvider value={{ api: {}, userId: null }}>
+          <VenueFuturesDesk
+            mode={{ mode: 'on', status: STATUS, reload: vi.fn() }}
+            symbol="XEXB-PERP"
+            frame={(p) => {
+              parts = p;
+              return p.ticket;
+            }}
+          />
+        </TestSessionProvider>
+      </TestVenueProvider>,
     ),
   );
 }
@@ -213,8 +215,6 @@ describe('limit review total to commit', () => {
     expect(lineText(sheet, 'total-note')).toBeNull();
   });
 
-  // J-derivatives-01 #6: the sheet scrolls on a desk-sized screen, so every figure that commits money comes straight
-  // after the fees and before the order's own rows; Total to commit was last and fell below the sheet's fold.
   it('leads with the fees, margin, liquidation, leverage and total, before the order rows', async () => {
     const sheet = await openLimitReview({
       symbol: 'XEXB-PERP',

@@ -2,11 +2,8 @@
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-
-// Switch margin mode → Cross on the venue account (J-derivatives-25 #6) while the venue is slow. The precheck reads the
-// venue's markets and the person's leverage on each it offers in cross, all at once under one signal with one deadline:
-// a venue still silent when it passes is refused naming the venue and the deadline, and Cancel stops every open read.
-// Nothing here signs or sends.
+import { venueAccountSummarySchema } from '@intafaced/contracts/trade-venue-door';
+import { TestVenueProvider } from '../venue/venue.testkit';
 
 const OWNER = '0x1111111111111111111111111111111111111111';
 const VENUE = { id: undefined, name: 'TEST venue simulator' };
@@ -14,7 +11,7 @@ const SUMMARY = {
   venueId: 'test-venue',
   asOf: '2026-11-29T00:00:00.000Z',
   value: {
-    asset: 'USDC',
+    asset: venueAccountSummarySchema.shape.asset.parse('USDC'),
     equity: '100',
     free: '100',
     usedMargin: '0',
@@ -28,15 +25,6 @@ const perp = (symbol: string) => ({ symbol, kind: 'perpetual', marginModes: ['is
 const answered = <T,>(value: T) => ({ ok: true, data: { asOf: SUMMARY.asOf, value } });
 
 const api = { markets: vi.fn(), leverage: vi.fn() };
-vi.mock('../venue/VenueKit', async (actual) => ({
-  ...(await actual<typeof import('../venue/VenueKit')>()),
-  useVenueApi: () => api,
-  useVenueActions: () => ({ run: vi.fn() }),
-}));
-vi.mock('../../../shared/preferences', async (original) => {
-  const real = await original<typeof import('../../../shared/preferences')>();
-  return { ...real, usePreferences: () => real.currentPreferences() };
-});
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -44,8 +32,6 @@ const { MarginModePanel } = await import('./MarginMode');
 
 let host: HTMLDivElement;
 let root: Root;
-// Each leverage read the panel opens, with the signal it was given; a read answers only when the test says, or stops
-// with its signal, as the app's REST client does.
 let reads: { symbol: string; signal: AbortSignal | undefined; answer: (value: unknown) => void }[];
 beforeEach(() => {
   host = document.createElement('div');
@@ -75,7 +61,13 @@ const q = (id: string) => host.querySelector<HTMLElement>(`[data-testid="${id}"]
 const press = (id: string) => act(async () => q(id)?.click());
 
 async function pickCross() {
-  await act(async () => root.render(<MarginModePanel owner={OWNER} summary={SUMMARY} venue={VENUE} onChanged={() => {}} />));
+  await act(async () =>
+    root.render(
+      <TestVenueProvider api={api} actions={{ run: vi.fn() }}>
+        <MarginModePanel owner={OWNER} summary={SUMMARY} venue={VENUE} onChanged={() => {}} />
+      </TestVenueProvider>,
+    ),
+  );
   await press('margin-mode-open');
   await press('margin-mode-pick-cross');
   await settle();
@@ -164,7 +156,11 @@ describe("the account's figures in cross (J-derivatives-25 #6)", () => {
 
   it("shows the venue's margin ratio as its exact percent, keeping the venue's fraction on data-value", async () => {
     await act(async () =>
-      root.render(<MarginModePanel owner={OWNER} summary={cross({ known: true, value: '0.012133' })} venue={VENUE} onChanged={() => {}} />),
+      root.render(
+        <TestVenueProvider api={api} actions={{ run: vi.fn() }}>
+          <MarginModePanel owner={OWNER} summary={cross({ known: true, value: '0.012133' })} venue={VENUE} onChanged={() => {}} />
+        </TestVenueProvider>,
+      ),
     );
     expect(ratioLine()?.dataset.value).toBe('0.012133');
     expect(ratioLine()?.querySelector('dd')?.textContent).toBe('1.2133%');
@@ -172,7 +168,11 @@ describe("the account's figures in cross (J-derivatives-25 #6)", () => {
 
   it('says the venue reports no ratio when it reports none, with no percent sign', async () => {
     await act(async () =>
-      root.render(<MarginModePanel owner={OWNER} summary={cross({ known: false })} venue={VENUE} onChanged={() => {}} />),
+      root.render(
+        <TestVenueProvider api={api} actions={{ run: vi.fn() }}>
+          <MarginModePanel owner={OWNER} summary={cross({ known: false })} venue={VENUE} onChanged={() => {}} />
+        </TestVenueProvider>,
+      ),
     );
     expect(ratioLine()?.dataset.value).toBe('');
     expect(ratioLine()?.querySelector('dd')?.textContent).not.toContain('%');

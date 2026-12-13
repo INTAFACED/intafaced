@@ -5,15 +5,7 @@ import { ChannelDeliveryError, type DeliveryReceipt, type NotificationChannel, t
 import { MemoryDeliveryStore, MemoryTargetStore, type NoteReceiptInput, type SettleInput } from './channel-store.js';
 import { NotificationDispatcher } from './dispatch.js';
 import type { Notification } from './store.js';
-
-/**
- * A gateway receipt and the row that records it are different writes.
- *
- * `attempt` claims, asks the adapter to deliver, then settles `accepted`.
- * If the settle throws after the adapter has already returned a receipt, that
- * error is a bookkeeping failure. Recording it as a transport failure releases
- * the claim, and the next pass sends the same message again.
- */
+const TEST_NOW_MS = Date.parse('2026-12-13T00:00:00.000Z');
 
 const USER = 'user-1';
 const RECEIPT = 'gw-receipt-1';
@@ -31,7 +23,6 @@ class EmailChannel implements NotificationChannel {
   }
 }
 
-/** Gateway was down. No receipt. */
 class FlakyEmail implements NotificationChannel {
   readonly channel = 'email' as const;
   readonly unavailableReason = null;
@@ -43,10 +34,6 @@ class FlakyEmail implements NotificationChannel {
   }
 }
 
-/**
- * The first email `noteReceipt` throws before the row changes.
- * A later call persists the handle the gateway already returned.
- */
 class EmailNoteThrowsBeforeWrite extends MemoryDeliveryStore {
   private thrown = false;
 
@@ -60,7 +47,6 @@ class EmailNoteThrowsBeforeWrite extends MemoryDeliveryStore {
   }
 }
 
-/** Every email `noteReceipt` throws before the row changes. */
 class EmailNoteNeverLands extends MemoryDeliveryStore {
   override async noteReceipt(input: NoteReceiptInput): Promise<void> {
     const row = (await this.listRecent(20)).find((r) => r.id === input.id);
@@ -69,10 +55,6 @@ class EmailNoteNeverLands extends MemoryDeliveryStore {
   }
 }
 
-/**
- * Email `noteReceipt` never writes. The first accepted settle for `needle`
- * throws before the row changes. The next one persists.
- */
 class EmailNoteNeverLandsSettleMissesOnce extends EmailNoteNeverLands {
   private thrown = false;
 
@@ -92,7 +74,6 @@ class EmailNoteNeverLandsSettleMissesOnce extends EmailNoteNeverLands {
   }
 }
 
-/** The email receipt is on the row, then the client sees a throw. Later calls persist. */
 class EmailNoteWritesThenThrows extends MemoryDeliveryStore {
   private thrown = false;
 
@@ -106,7 +87,6 @@ class EmailNoteWritesThenThrows extends MemoryDeliveryStore {
   }
 }
 
-/** The first `accepted` settle whose reference matches `needle` throws. Later ones persist. */
 class AcceptedSettleFailsOnce extends MemoryDeliveryStore {
   private thrown = false;
 
@@ -139,7 +119,7 @@ function notification(): Notification {
     readAt: null,
     sourceSubject: 'intafaced.trade.fill.settled',
     sourceIdempotencyKey: 'fill-1',
-    createdAt: new Date(),
+    createdAt: new Date(TEST_NOW_MS),
   } as Notification;
 }
 
@@ -184,7 +164,6 @@ describe('a settle error after a receipt is not a second send', () => {
     expect(afterThrow?.acceptedAt).toBeNull();
     expect(afterThrow?.refusalCode).toBeNull();
 
-    // The lease is dead. A pending row with no receipt would be reclaimed and sent again.
     nowMs += 10_001;
     const second = await dispatcher.dispatch(note);
 
@@ -248,9 +227,9 @@ describe('a settle error after a receipt is not a second send', () => {
       address: 'borrower@example.com',
       locale: 'en',
       verifyTokenHash: 'c'.repeat(64),
-      verifyExpiresAt: new Date(Date.now() + 60_000),
+      verifyExpiresAt: new Date(TEST_NOW_MS + 60_000),
     });
-    await targets.markVerified(USER, 'email', 'c'.repeat(64), new Date());
+    await targets.markVerified(USER, 'email', 'c'.repeat(64), new Date(TEST_NOW_MS));
 
     const email = new FlakyEmail();
     const dispatcher = new NotificationDispatcher(
@@ -430,9 +409,9 @@ describe('a settle error after a receipt is not a second send', () => {
       address: 'borrower@example.com',
       locale: 'en',
       verifyTokenHash: '1'.repeat(64),
-      verifyExpiresAt: new Date(Date.now() + 60_000),
+      verifyExpiresAt: new Date(TEST_NOW_MS + 60_000),
     });
-    await targets.markVerified(USER, 'email', '1'.repeat(64), new Date());
+    await targets.markVerified(USER, 'email', '1'.repeat(64), new Date(TEST_NOW_MS));
 
     const email = new EmailChannel();
     const channels = new ChannelRegistry([
@@ -471,9 +450,9 @@ describe('a settle error after a receipt is not a second send', () => {
       address: 'borrower@example.com',
       locale: 'en',
       verifyTokenHash: '2'.repeat(64),
-      verifyExpiresAt: new Date(Date.now() + 60_000),
+      verifyExpiresAt: new Date(TEST_NOW_MS + 60_000),
     });
-    await targets.markVerified(USER, 'email', '2'.repeat(64), new Date());
+    await targets.markVerified(USER, 'email', '2'.repeat(64), new Date(TEST_NOW_MS));
 
     const email = new EmailChannel(null);
     const dispatcher = new NotificationDispatcher(

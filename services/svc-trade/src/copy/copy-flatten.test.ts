@@ -1,13 +1,8 @@
 import { CopyService } from '../controls/test-admission.js';
-/**
- * PTX-M26-R05 — explicit follower flatten.
- *
- * One door. Pause/stop/detach never call it. Missing follow refuses.
- */
 import type { Principal } from '@intafaced/auth';
 import { createEdgeContext, encodePrincipal, signPrincipalHeader } from '@intafaced/contracts';
 import { parseAmount } from '@intafaced/ledger-client';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, afterEach, beforeEach, vi } from 'vitest';
 import { createTradeRouter } from '../router.js';
 import type { TradeService } from '../spot/trade-service.js';
 import type { PlaceFollowerOrderPort } from './auto-mirror-place.js';
@@ -16,8 +11,15 @@ import { MemoryCopyFollowStore } from './follow-store.js';
 import type { FlattenCopyPositionPort } from './copy-flatten.js';
 import { GateOpenLedger, OPEN_FOLLOW_GATE } from './test/follow-gate.fixture.js';
 import type { StepUpCheck } from '@intafaced/contracts';
+const TEST_NOW_MS = Date.parse('2026-12-13T00:00:00.000Z');
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(TEST_NOW_MS);
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
 
-/** Identity's step-up, approving: these tests are about the close-all itself (the gate's own tests are in copy-flatten-step-up.test.ts). */
 const approveStepUp: StepUpCheck = { require: async () => ({ stepUpEventId: 'appr-test', consumedAt: null, replayed: false }) };
 
 const SECRET = 'copy-flatten-edge-secret-32bytes-xx';
@@ -36,7 +38,7 @@ function principal(userId = FOLLOWER): Principal {
     scopes: ['trade:read', 'trade:write'],
     tier: 'basic',
     mfa: false,
-    expiresAt: new Date(Date.now() + 60_000),
+    expiresAt: new Date(TEST_NOW_MS + 60_000),
   } as Principal;
 }
 
@@ -192,7 +194,6 @@ describe('trade.copy flatten (PTX-M26-R05)', () => {
           return { orderIds: ['ord-flat'] };
         },
       });
-    // Pause, resume, stop, stop close-only and detach each end with no close of the follower's position.
     for (const control of [
       async (copy: CopyService, followId: string) => {
         await copy.pause(principal(), { followId });
@@ -206,7 +207,6 @@ describe('trade.copy flatten (PTX-M26-R05)', () => {
       await control(copy, (await openFollow(copy)).followId);
     }
     expect(flattened).toEqual([]);
-    // Only the flatten door itself closes, once, for the follow it names.
     const copy = fresh();
     const chosen = await openFollow(copy);
     await copy.flatten(principal(), { followId: chosen.followId, requestId: 'flatten-only', stepUpApprovalId: 'appr-test' });

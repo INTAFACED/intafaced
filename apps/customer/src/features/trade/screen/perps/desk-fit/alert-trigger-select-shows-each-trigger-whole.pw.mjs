@@ -3,9 +3,6 @@ import { expect, test } from '@playwright/test';
 
 useDemoNode();
 
-// Issue 14038: a native select never wraps, so each trigger Add price alert offers must fit inside the select's box, clear
-// of its padding and the dropdown indicator kept at its end. Its words are measured as drawn, in the select's own font,
-// not taken from a number written beside the stylesheet ("Crosses down through target price" was 196px in 171px of room).
 for (const [width, height] of [
   [1710, 985],
   [1440, 900],

@@ -1,10 +1,6 @@
 /// <reference lib="webworker" />
 import { signInChallengeMet, signInChallengeText } from '@intafaced/contracts/identity-signin-challenge';
 
-/**
- * Solves one sign-in challenge (I-signin-sessions-30) off the page's thread: finds a nonce whose SHA-256 over the
- * challenge text starts with the asked number of zero bits, posting how many tries it took every so often.
- */
 self.onmessage = async (event: MessageEvent<{ token: string; bits: number }>) => {
   const { token, bits } = event.data;
   const encoder = new TextEncoder();

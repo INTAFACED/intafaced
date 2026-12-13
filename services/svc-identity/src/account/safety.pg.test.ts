@@ -19,9 +19,6 @@ import {
   setLocationConsent,
 } from './safety.js';
 
-// BK-safe-01, J-bank-18 #4: step-up extras with the owner's least number of checks, and the location signal kept only
-// under the person's consent.
-
 function testDatabaseUrl(): string {
   const raw = process.env.TEST_DATABASE_URL?.trim();
   if (!raw) return 'postgres://intafaced_ops:intafaced_ops@localhost:5433/intafaced_test';
@@ -95,7 +92,6 @@ if (!available) {
       await expect(
         setExtraControls(db.sql, { userId: u.userId, minimum: 2, controls: ['trusted_contacts'], allowance }),
       ).rejects.toMatchObject({ code: 'identity.extra_controls_too_few' });
-      // The same check twice is one check.
       await expect(
         setExtraControls(db.sql, { userId: u.userId, minimum: 2, controls: ['secret_qr', 'secret_qr'], allowance }),
       ).rejects.toMatchObject({ code: 'identity.extra_controls_too_few' });
@@ -113,7 +109,6 @@ if (!available) {
         controls: ['secret_qr', 'trusted_contacts'],
         allowance: { amount: '500.5', assetId: 'USDT' },
       });
-      // The same extras again change nothing.
       const again = await setExtraControls(db.sql, {
         userId: u.userId,
         minimum: 2,
@@ -159,13 +154,12 @@ if (!available) {
       await signIn('AA');
       expect((await readSafety(db.sql, u.userId, null)).location).toEqual({ consent: false, changedAt: null, signals: [] });
       expect(await db.sql`SELECT id FROM sign_in_location_signals WHERE user_id = ${u.userId}`).toHaveLength(0);
-      // Refusing a consent never given records nothing.
       expect(await setLocationConsent(db.sql, u.userId, false)).toEqual({ changed: false });
 
       expect(await setLocationConsent(db.sql, u.userId, true)).toEqual({ changed: true });
       expect(await setLocationConsent(db.sql, u.userId, true)).toEqual({ changed: false });
       await signIn('AA');
-      await signIn('XX'); // the edge could not tell: nothing is kept
+      await signIn('XX');
       const on = (await readSafety(db.sql, u.userId, null)).location;
       expect(on.consent).toBe(true);
       expect(on.changedAt).not.toBeNull();
@@ -184,7 +178,6 @@ if (!available) {
     it('a signal that cannot be kept never fails the sign-in', async () => {
       const u = await person();
       const warned: string[] = [];
-      // A database that refuses every query (only its rejection is used).
       const broken = (() => Promise.reject(new Error('down'))) as unknown as typeof db.sql; // oxlint-disable-line garden/no-double-cast -- a stand-in database that only rejects
       expect(await recordSignInSignal(broken, { userId: u.userId, sessionId: u.userId, region: 'AA' }, (_d, msg) => warned.push(msg))).toBe(
         false,

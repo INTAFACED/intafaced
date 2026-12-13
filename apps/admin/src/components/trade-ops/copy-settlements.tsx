@@ -17,13 +17,6 @@ import {
 } from '@/lib/trade-ops/copy-settlements';
 import { OutcomeNotice } from './outcome-notice';
 
-/**
- * Copy settlement oversight (CB-ops-02, J-copy-bots-otc-11 #1 to #4). Each lead fee share with its status: "Settled" when
- * the ledger's posts under its keys and the builder fee the venue reported for the fill agree with it; "Held" with its key
- * and every reason otherwise; "Not owed" when the cap or a zero fee left nothing. Reconcile judges one chosen window again
- * and lists the counts each run gave. Read only.
- */
-
 const TABLE = 'w-full border-collapse text-sm [&_td]:py-1 [&_td]:pe-3 [&_th]:py-1 [&_th]:pe-3 [&_th]:text-start [&_td]:text-start';
 const short = (id: string) => id.slice(0, 8);
 
@@ -110,7 +103,6 @@ function Reconcile() {
           onClick={async () => {
             setLast(null);
             setBusy(true);
-            // A blank window goes to svc-trade as it is: the service refuses it by name, and that refusal is shown.
             const outcome = await tradeOpsAction('copy-settlements', { action: 'reconcile', window: window || null });
             setBusy(false);
             const result = outcome.kind === 'ok' ? parseReconcileResult(outcome.data) : null;

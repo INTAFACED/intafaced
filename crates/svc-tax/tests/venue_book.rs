@@ -1,6 +1,3 @@
-//! `venue-book.test.ts`, case for case (J-cex-spot-01 #11, J-portfolio-04 #2, J-portfolio-02 #6).
-//! Every figure is TEST. The TypeScript's `lotBookSchema.parse(book)` checks have no Rust counterpart: the Rust crate
-//! does not hold the contracts' output schema (named in the port's report).
 #![allow(
     clippy::unwrap_used,
     clippy::indexing_slicing,
@@ -186,7 +183,6 @@ fn usd(price: &str, amount: &str) -> Amount {
     mul_div(u(price), u(amount), ONE, Rounding::Trunc)
 }
 
-/// The FIFO result worked out by hand from the venue's own fills, as the journey test does (realisedFifo).
 fn expected_realised(buys: &[VenueFill], sells: &[VenueFill]) -> String {
     let lots: Vec<(Amount, Amount)> = buys
         .iter()
@@ -256,8 +252,6 @@ fn ledger_fill(tx: &str, at: &str, received: (&str, &str), paid: (&str, &str)) -
     }
 }
 
-// venue fills as lot book fills
-
 #[test]
 fn a_buy_receives_the_coin_less_the_fee_and_pays_price_times_amount() {
     let x = venue_fill_to_fill(&account(), &buy_1()).unwrap();
@@ -316,8 +310,6 @@ fn the_account_key_names_the_venue_the_owner_and_a_sub_account() {
         format!("venue:v:{OWNER}:s1")
     );
 }
-
-// the venue account beside the ledger book (J-cex-spot-01 #11)
 
 #[test]
 fn after_the_buys_the_lots_are_open_at_cost_and_hold_what_the_venue_holds() {
@@ -530,7 +522,6 @@ fn the_venue_not_read_shows_no_venue_figure_and_no_total() {
 fn the_door_off_or_unwired_leaves_the_ledger_book_and_says_which() {
     let with = |venue_json: &str| {
         let mut m = empty_main().json();
-        // `{ ...main, venue }`: replaced where it is, added last where it is not.
         if let Json::Object(fields) = &mut m {
             let venue = svc_tax::json::parse(venue_json).unwrap();
             match fields.iter_mut().find(|(k, _)| k == "venue") {
@@ -560,8 +551,6 @@ fn the_door_off_or_unwired_leaves_the_ledger_book_and_says_which() {
         with(r#"{"status":"read","test":true,"accounts":[]}"#).compact()
     );
 }
-
-// a move into the person's own venue sub-account carries the lots (J-portfolio-04 #2)
 
 const SUB: &str = "0x00000000000000000000000000000000000000c5";
 const MOVED_AT: &str = "2026-11-11T01:00:00.000Z";
@@ -924,7 +913,6 @@ fn interleaved_moves_and_sales_between_main_and_sub_keep_dates_and_cost() {
         ],
         [some("12000"), some("12400"), some("400")]
     );
-    // Main's sale draws the 0.4 of fill_a (acquired at 01:00) carried back at 03:00 before fill_b (acquired at 02:00).
     let main_sale = find(list(&j, "sales"), "venueAccount", &account()).unwrap();
     assert_eq!(
         [
@@ -1059,8 +1047,6 @@ fn lifo_move_back_out_of_a_sub_account_carries_the_newest_lot_first() {
     );
 }
 
-// coins the venue credited from outside (J-portfolio-02 #6)
-
 const ARRIVED: &str = "2026-11-10T01:00:00.000Z";
 
 fn sale_f9() -> VenueFill {
@@ -1087,7 +1073,6 @@ fn credited() -> VenueAccountActivity {
     a
 }
 
-/// As svc-tax values them under a policy that leaves the cost to the customer: no cost, never zero.
 fn inflows_of(a: &VenueAccountActivity) -> HashMap<String, Vec<Inflow>> {
     let lines = venue_arrival_lines(a)
         .unwrap()

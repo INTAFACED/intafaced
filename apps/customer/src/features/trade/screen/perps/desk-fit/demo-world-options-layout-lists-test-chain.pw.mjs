@@ -3,9 +3,6 @@ import { openDesk, showPart, useDemoNode } from '../testing/desk-fit.test-util.m
 
 useDemoNode();
 
-// The demo world answers the desk's Options layout on its own, with no route of the test's: a new Options layout lists the
-// paper TEST contracts with their TEST figures, never "No option contract is listed", so pictures and the desk-parity
-// reading see the chain, its expiry picker and its price keys.
 for (const { width, height } of [
   { width: 1710, height: 985 },
   { width: 390, height: 844 },

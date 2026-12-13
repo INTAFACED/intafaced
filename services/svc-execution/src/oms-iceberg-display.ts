@@ -1,8 +1,3 @@
-/**
- * Live OMS display-qty that is not matching iceberg refuses.
- * Matching `book.ts` already installs iceberg — do not dual-implement.
- * C03: iceberg is not a sold OMS product. Paper iceberg stays paper.
- */
 import { parseAmount } from '@intafaced/ledger-client';
 
 type OmsIcebergDisplayRefuseReason = 'not_matching_iceberg';
@@ -24,10 +19,6 @@ function wantsLiveOmsIceberg(input: {
   return input.displayQty.trim().length > 0;
 }
 
-/**
- * Live OMS iceberg/display-qty is not matching iceberg.
- * Refuse rather than silently full-display the hidden qty.
- */
 export function refuseLiveOmsIcebergDisplay(input: {
   readonly iceberg?: boolean;
   readonly displayQty?: string | null;

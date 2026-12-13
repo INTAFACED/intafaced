@@ -8,7 +8,6 @@ import { buildEscrowCall, EscrowRefusal, escrowStatus, readDeal, type EscrowChai
 export interface EscrowRouterDeps {
   chain: () => EscrowChain;
   setting: () => EscrowSetting;
-  /** Shapes a chain failure the way the rest of the router does (unreachable, absent contract). */
   toTrpcError: (err: unknown) => TRPCError;
 }
 
@@ -19,10 +18,6 @@ const TRPC_CODE: Record<string, TRPCError['code']> = {
   'protocol.escrow_amount_invalid': 'BAD_REQUEST',
 };
 
-/**
- * `protocol.escrow.*` (RC-p2p-01): the sovereign P2P escrow's status, one deal's chain state, and unsigned calls.
- * Permissionless reads and builders like the rest of this plane; nothing here signs, sends or posts.
- */
 export function createEscrowRouter(deps: EscrowRouterDeps) {
   const guard = async <T>(fn: () => T | Promise<T>): Promise<T> => {
     try {

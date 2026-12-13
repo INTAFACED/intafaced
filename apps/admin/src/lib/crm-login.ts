@@ -1,4 +1,3 @@
-/** Sign-in checks that run before anything is sent, so a missing field is explained under that field instead of in a browser bubble. */
 export type LoginFields = { identifier: string; password: string; totpCode: string };
 export type LoginFieldErrors = Partial<Record<keyof LoginFields, string>>;
 
@@ -10,7 +9,6 @@ export function loginFieldErrors({ identifier, password, totpCode }: LoginFields
   return errors;
 }
 
-/** The first field with a problem, in the order the form shows them. */
 export function firstLoginError(errors: LoginFieldErrors): keyof LoginFields | null {
   return (['identifier', 'password', 'totpCode'] as const).find((field) => errors[field]) ?? null;
 }

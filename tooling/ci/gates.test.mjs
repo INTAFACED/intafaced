@@ -1,7 +1,3 @@
-/**
- * gates.mjs --changed: a builder's local run leaves the tooling tests to CI only when nothing they read changed.
- * Run: node --test tooling/ci/gates.test.mjs
- */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { copyFileSync, mkdtempSync, mkdirSync, writeFileSync, rmSync } from 'node:fs';
@@ -60,7 +56,6 @@ test('the diff is read from the merge-base with origin/main: commits, uncommitte
     assert.deepEqual(changedSinceMain(r.dir), ['services/a.ts']);
     assert.deepEqual(ids(gatesToRun(GATES, changedSinceMain(r.dir))), allButTooling);
 
-    // origin/main moving on with a tooling change of its own is not this branch's change.
     r.git('checkout', '-q', 'main');
     writeFileSync(join(r.dir, 'tooling/t.mjs'), 'main moved\n');
     r.git('commit', '-qam', 'main tooling');
@@ -78,7 +73,6 @@ test('the diff is read from the merge-base with origin/main: commits, uncommitte
     assert.deepEqual(ids(gatesToRun(GATES, changedSinceMain(r.dir))), ids(GATES));
     rmSync(join(r.dir, 'tooling/new.test.mjs'));
 
-    // A file moved out of tooling/ counts on both sides.
     r.git('mv', 'tooling/t.mjs', 'services/t.mjs');
     assert.ok(changedSinceMain(r.dir).includes('tooling/t.mjs'));
   } finally {
@@ -103,7 +97,6 @@ test('an unreadable diff (no origin/main, or not a repo) is null, so every gate 
   }
 });
 
-// The real runner on a planted root: every gate a stub, so the manifest check holds and only the planted reds fail.
 function stubRoot(stub) {
   const dir = mkdtempSync(join(tmpdir(), 'gates-stub-'));
   mkdirSync(join(dir, 'tooling', 'ci'), { recursive: true });
@@ -120,8 +113,6 @@ function stubRoot(stub) {
   return { run, onActions, done: () => rmSync(dir, { recursive: true, force: true }) };
 }
 
-// J-cex-spot-10's red Doctrine gates run (17 Nov) carried no annotation of its own, only the exit code and a runner
-// notice, so a reader of annotations could say "a gate" and never which: each red gate now annotates by its id.
 test('on GitHub Actions each red gate is an error annotation titled by its id; a green gate and a laptop run make none', () => {
   const r = stubRoot((id) => (id === 'lint-ratchet' ? "console.error('rose');\nprocess.exitCode = 1;\n" : "console.log('clean');\n"));
   try {
@@ -137,7 +128,6 @@ test('on GitHub Actions each red gate is an error annotation titled by its id; a
   }
 });
 
-/** Gives way to the event loop n times: a stand-in gate's run, with no clock. */
 const turns = async (n) => {
   for (let k = 0; k < n; k += 1) await new Promise((r) => setImmediate(r));
 };
@@ -155,7 +145,6 @@ test('runGates: the tooling tests alone first, the money mutation alone last, th
     return { ok: g.id !== 'brand', output: g.id, ms: 1 };
   };
   const results = await runGates(GATES, run, 4);
-  // Every gate ran once, a red one stopping none, and each result sits at its gate's place in the list.
   assert.deepEqual(
     results.map((r) => r.output),
     ids(GATES),
@@ -163,7 +152,6 @@ test('runGates: the tooling tests alone first, the money mutation alone last, th
   assert.equal(results.find((r) => r.output === 'brand').ok, false);
   assert.equal(most, 4);
   const at = (e) => events.indexOf(e);
-  // By name, not by the sets: emptying either set must turn this red.
   for (const first of ['tooling-tests']) {
     assert.equal(events[0], `start ${first}`);
     assert.equal(events[1], `end ${first}`, `${first} runs with nothing beside it`);
@@ -172,7 +160,6 @@ test('runGates: the tooling tests alone first, the money mutation alone last, th
     assert.equal(at(`start ${last}`), events.length - 2, `${last} starts only after every other gate ended`);
     assert.equal(events.at(-1), `end ${last}`);
   }
-  // The planted cases: both named gates are still in the list, so the rules above bite on the real list.
   for (const id of ['tooling-tests', 'money-property-mutation']) assert.ok(ids(GATES).includes(id), `${id} is a gate`);
 });
 

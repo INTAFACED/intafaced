@@ -4,21 +4,11 @@ import { formatWhen } from '@/lib/as-of';
 import { codeWords } from '@/lib/code-words';
 import { isRecord } from '@intafaced/contracts/guards';
 
-/**
- * Strict reader for one service answer, driven by the read's declared columns, and the pure formatting the desk uses.
- *
- * Strict means: if the answer is not the declared shape (a row that is not an object, a column of the wrong type, a
- * missing key) the WHOLE read is invalid and the desk says the service answered in a shape it does not understand.
- * It never shows a partial table, a "0" for a field it could not read, or a guess.
- */
-
 const isIso = (v: unknown): v is string => typeof v === 'string' && Number.isFinite(Date.parse(v));
 
-/** `a.b.c` into an object. `found` is false when any step is missing, so a missing key is never read as null. */
 function pick(source: Record<string, unknown>, path: string, nullThrough = false): { found: boolean; value: unknown } {
   let current: unknown = source;
   for (const part of path.split('.')) {
-    // A column that says its parent object may be null reads as null there; any other missing step is "not found".
     if (current === null && nullThrough) return { found: true, value: null };
     if (!isRecord(current) || !Object.hasOwn(current, part)) return { found: false, value: undefined };
     current = current[part];
@@ -82,10 +72,6 @@ function cellsOf(columns: readonly Column[], source: unknown): Cell[] | null {
 
 const DAY_MS = 86_400_000;
 
-/**
- * What goes to the service for a read. A read with `windowDays` gets `from` and `to` (ISO instants): the last N whole days up
- * to `now`. Nothing else is added, so a window is always one the founder can read off the read's title.
- */
 export function inputFor(spec: ReadSpec, now: Date): Readonly<Record<string, unknown>> | undefined {
   if (spec.windowDays === undefined) return spec.input ?? (spec.sendEmptyInput === true ? {} : undefined);
   if (spec.windowInUtcDays) {
@@ -117,13 +103,11 @@ export function readData(spec: ReadSpec, raw: unknown): ReadData | null {
       if (!found.found || typeof found.value !== 'string' || found.value === '') return null;
       id = found.value;
     }
-    // Two rows with one id would make one of them unreachable to a per-row action. Refuse the read instead.
     if (seen.has(id)) return null;
     seen.add(id);
     rows.push({ id, cells });
   }
   if (spec.cursorKey !== undefined) {
-    // The service's own page marker: a string when more rows exist, null on the last page. Anything else is an unreadable answer.
     const marker = isRecord(raw) && Object.hasOwn(raw, spec.cursorKey) ? raw[spec.cursorKey] : undefined;
     if (marker !== null && typeof marker !== 'string') return null;
     return { shape: 'list', rows, pageFull: marker !== null, nextCursor: marker };
@@ -131,10 +115,6 @@ export function readData(spec: ReadSpec, raw: unknown): ReadData | null {
   return { shape: 'list', rows, pageFull: spec.page !== undefined && list.length >= spec.page };
 }
 
-/**
- * A whole number of seconds as the two largest units, from integers only: 11520 is "3 h 12 min", 604000 is "6 d 23 h", 45 is "45 s".
- * Display only; the service's number is unchanged in the record.
- */
 export function formatDuration(seconds: number): string {
   const s = Math.max(0, Math.trunc(seconds));
   const d = Math.trunc(s / 86_400);
@@ -146,7 +126,6 @@ export function formatDuration(seconds: number): string {
   return `${s} s`;
 }
 
-/** Whole basis points as a percent with two decimals, using integers only: 1250 is "12.50%". */
 export function formatBps(bps: number): string {
   const sign = bps < 0 ? '-' : '';
   const abs = Math.abs(bps);
@@ -163,7 +142,6 @@ export function formatCell(cell: Cell): string {
   return String(v);
 }
 
-/** What the screen prints for a cell: formatCell, with a time in the shared UTC form and a service code in words. The CSV export keeps formatCell's exact values. */
 export function displayCell(cell: Cell): string {
   if (cell.kind === 'time' && typeof cell.value === 'string') return formatWhen(cell.value);
   if (cell.kind === 'text' && cell.words !== undefined) return cell.words;
@@ -171,11 +149,6 @@ export function displayCell(cell: Cell): string {
   return formatCell(cell);
 }
 
-/**
- * Puts a name in front of each row of a list that only has ids, from the desk's own read that lists the same things by name
- * (`ReadSpec.namesFrom`). The id cell moves to the detail. When the naming read failed, was not read, or does not list a row's id,
- * that row's name cell says why in words. Never invents a name and never drops a row.
- */
 export function withNames(spec: ReadSpec, data: Extract<ReadData, { shape: 'list' }>, source: ReadOutcome | undefined): typeof data {
   const by = spec.namesFrom;
   if (!by) return data;
@@ -210,10 +183,6 @@ export function tableCells(row: Row): readonly Cell[] {
   return row.cells.filter((c) => !c.detail);
 }
 
-/**
- * `5 rows`, with the honest caveat when the page was full (more may exist) and the page size is known. `exact` is for a list whose
- * service gives a page marker: then a full page means more rows DO exist, and exactly 50 rows with no marker means there are no more.
- */
 export function rowCountText(rows: number, pageFull: boolean, page: number | undefined, exact = false): string {
   const noun = rows === 1 ? 'row' : 'rows';
   if (exact) {

@@ -1,4 +1,3 @@
-// Run: node --test tooling/scripts/journey-shard-balance.test.mjs
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { readRun, verdict } from './journey-shard-balance.mjs';
@@ -33,7 +32,6 @@ test('the bar: 20 runs of 5 minutes or more, newest first, a median of 17 or les
   assert.equal(verdict([run(99, 2), ...ok]).counted.length, 20, 'a run under 5 minutes ran no journeys and is not counted');
   assert.equal(verdict(ok.slice(0, 19)).holds, false, 'fewer than 20 runs is no reading');
   assert.equal(verdict(ok.map((r) => ({ ...r, runMinutes: 18 }))).holds, false, 'median over 17');
-  // Run 45138504039, 23 Nov 2026: shard 17 took 21.3 minutes against a median shard of 15.4.
   const past = verdict([run(45138504039, 21.6, 21.3 / 15.4), ...ok.slice(1)]);
   assert.equal(past.holds, false);
   assert.deepEqual(

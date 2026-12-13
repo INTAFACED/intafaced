@@ -2,20 +2,12 @@ import type { Column, ReadSpec } from '@/lib/ops-desk';
 import { readOf } from '@/lib/desk-read';
 import { IDENTITY_ACCOUNT_DIRECTORY_SEARCH } from '@intafaced/contracts/identity-account-directory-procedures';
 
-/**
- * Operator customer search (OPS-rules-monitoring-11, ops-console-rules-monitoring-056), over identity's own
- * `accountDirectory.search`: an exact email or the start of a handle, a page at a time with identity's page marker. Identity
- * audits every search (as a hash of the term) and masks every email; this console keeps nothing.
- */
-
 export type AccountSearchTerm = { readonly kind: 'email'; readonly value: string } | { readonly kind: 'handle'; readonly value: string };
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-/** Identity's own handle shape (`users_handle_check`); a prefix outside it could never match. */
 const HANDLE = /^[A-Za-z0-9_]{3,32}$/;
 const CURSOR = /^[A-Za-z0-9_-]{1,512}$/;
 
-/** What the operator typed, as identity takes it: an address is an exact email, anything else the start of a handle. */
 export function searchTerm(raw: string): AccountSearchTerm | { readonly error: string } {
   const value = raw.trim();
   if (value.includes('@')) {

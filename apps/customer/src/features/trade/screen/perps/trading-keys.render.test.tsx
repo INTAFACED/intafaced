@@ -1,8 +1,4 @@
 // @vitest-environment happy-dom
-// The perp desk's trading keys: B and S at market, Shift+B a limit at the ask, Shift+S a limit at the bid, each
-// only fills the ticket and opens its review: the order call is made only by the review's confirm. Shift+Q puts focus on
-// the size field. F starts the same 0.65 s hold as the Flatten button and letting go ends it. Typed inside a field, or
-// with a dialog open, a key changes nothing.
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -14,6 +10,8 @@ import { DeskViewProvider, type DeskEvents } from '../futures/desk-view';
 import { savePreferences } from '../../../../shared/preferences';
 import { deskSounds } from './desk-sounds';
 import type { DeskKeys as DeskKeyBindings, DeskOrderDefaults } from '@intafaced/contracts/desk-settings-preferences';
+import { TestSessionProvider } from '../../../session';
+import { TestVenueProvider } from '../../venue/venue.testkit';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -21,10 +19,8 @@ const { ASOF, mockState, preview, bestPrices, run, held } = vi.hoisted(() => ({
   ASOF: '2026-11-25T00:00:00Z',
   mockState: { markets: [], best: { bid: '89990', ask: '90000' }, unpolled: [], bookRead: true } as {
     markets: VenueMarket[];
-    /** Whether the book column's read (`venue-book:<symbol>`) has answered. */
     bookRead: boolean;
     best: { bid: string | null; ask: string | null };
-    /** Contracts whose best-price poll has not answered yet: only the fresh read at review knows their price. */
     unpolled: string[];
   },
   preview: vi.fn(),
@@ -33,50 +29,13 @@ const { ASOF, mockState, preview, bestPrices, run, held } = vi.hoisted(() => ({
   held: { positions: [] as unknown[], fills: [] as unknown[] },
 }));
 
-// ETH-PERP's book sits far from BTC-PERP's, so a worst price carried over from the other contract shows.
 const bestOf = (symbol: string) => (symbol === 'ETH-PERP' ? { bid: '2999', ask: '3000' } : mockState.best);
 
-// The daily loss limit's read (J-derivatives-35) needs a session, which this desk has none of: the limit reads as off.
 vi.mock('../../risk/daily-loss-source', async (original) => ({
   ...(await original<typeof import('../../risk/daily-loss-source')>()),
   useDailyLoss: () => ({ status: 'empty' }),
-}));
-vi.mock('../../venue/shared-read', async (original) => ({
-  ...(await original<typeof import('../../venue/shared-read')>()),
-  useVenueRead: (_fn: unknown, key: string) => {
-    if (key === 'venue-markets') return { data: { asOf: ASOF, value: mockState.markets }, failure: null, reload: vi.fn() };
-    // The book column's own read: its best ask and bid are the ticket's best prices, so the book's limit key and Shift+B meet.
-    if (key.startsWith('venue-book:') && mockState.bookRead)
-      return {
-        data: {
-          asOf: ASOF,
-          value: {
-            symbol: key.slice('venue-book:'.length),
-            asks: [{ price: mockState.best.ask!, amount: '1' }],
-            bids: [{ price: mockState.best.bid!, amount: '1' }],
-          },
-        },
-        failure: null,
-        reload: vi.fn(),
-      };
-    if (key === 'venue-gated-list')
-      return {
-        data: { asOf: ASOF, value: [{ symbol: 'BTC-PERP', open: true, code: null, message: null, blockers: [] }] },
-        failure: null,
-        reload: vi.fn(),
-      };
-    if (key.startsWith('best:') && !mockState.unpolled.includes(key.slice('best:'.length)))
-      return {
-        data: {
-          asOf: ASOF,
-          value: { symbol: key.slice('best:'.length), ...bestOf(key.slice('best:'.length)) },
-          slippageCapBps: { known: true, value: '50' },
-        },
-        failure: null,
-        reload: vi.fn(),
-      };
-    return { data: null, failure: null, reload: vi.fn() };
-  },
+  useCoolDown: () => ({ status: 'empty' }),
+  useTradeLimit: () => ({ status: 'empty' }),
 }));
 
 vi.mock('../../venue/VenueKit', async (original) => {
@@ -109,7 +68,6 @@ vi.mock('../../account/AccountMode', async (original) => ({
   ...(await original<typeof import('../../account/AccountMode')>()),
   ActionLimitWarning: () => null,
 }));
-vi.mock('../../../session', () => ({ useApi: () => ({}), useSession: () => ({ api: {}, userId: null }) }));
 vi.mock('../../../../shared/resource', () => ({ useResource: () => ({ resource: { status: 'loading' }, reload: vi.fn() }) }));
 vi.mock('../futures/VenueAccount', () => ({ VenueAccount: () => null }));
 vi.mock('../futures/VenueFunding', () => ({ VenueFunding: () => null }));
@@ -163,7 +121,6 @@ beforeEach(() => {
   held.positions = [];
   preview.mockReset();
   run.mockReset();
-  // The review reads the best price fresh: here it answers as the poll does.
   bestPrices.mockReset();
   bestPrices.mockImplementation(async (symbol: string) => ({
     ok: true,
@@ -201,7 +158,6 @@ afterEach(() => {
   host.remove();
 });
 
-// A TEST position the venue holds, for the flatten hold to have something to hold over.
 const LONG = {
   symbol: 'BTC-PERP',
   side: 'long',
@@ -230,14 +186,50 @@ function Frame({ parts, bound }: { parts: DeskParts; bound?: DeskKeyBindings }) 
 function render(events?: DeskEvents, orders: DeskOrderDefaults = {}, bound?: DeskKeyBindings) {
   root ??= createRoot(host);
   const mounted = root;
-  // The desk's frame as /trade/perps wires it (PerpsFrame): the trading keys on the window, the totals and the ticket.
   const frame = (p: DeskParts) => <Frame parts={p} bound={bound} />;
-  // As /trade/perps draws it (perps/index.tsx): its own desk ticket.
   act(() =>
     mounted.render(
-      <DeskViewProvider value={{ hideBalances: false, orders, events }}>
-        <VenueFuturesDesk mode={{ mode: 'on', status: STATUS, reload: vi.fn() }} symbol="BTC-PERP" frame={frame} />
-      </DeskViewProvider>,
+      <TestVenueProvider
+        read={(_fn: unknown, key: string) => {
+          if (key === 'venue-markets') return { data: { asOf: ASOF, value: mockState.markets }, failure: null, reload: vi.fn() };
+          if (key.startsWith('venue-book:') && mockState.bookRead)
+            return {
+              data: {
+                asOf: ASOF,
+                value: {
+                  symbol: key.slice('venue-book:'.length),
+                  asks: [{ price: mockState.best.ask!, amount: '1' }],
+                  bids: [{ price: mockState.best.bid!, amount: '1' }],
+                },
+              },
+              failure: null,
+              reload: vi.fn(),
+            };
+          if (key === 'venue-gated-list')
+            return {
+              data: { asOf: ASOF, value: [{ symbol: 'BTC-PERP', open: true, code: null, message: null, blockers: [] }] },
+              failure: null,
+              reload: vi.fn(),
+            };
+          if (key.startsWith('best:') && !mockState.unpolled.includes(key.slice('best:'.length)))
+            return {
+              data: {
+                asOf: ASOF,
+                value: { symbol: key.slice('best:'.length), ...bestOf(key.slice('best:'.length)) },
+                slippageCapBps: { known: true, value: '50' },
+              },
+              failure: null,
+              reload: vi.fn(),
+            };
+          return { data: null, failure: null, reload: vi.fn() };
+        }}
+      >
+        <TestSessionProvider value={{ api: {}, userId: null }}>
+          <DeskViewProvider value={{ hideBalances: false, orders, events }}>
+            <VenueFuturesDesk mode={{ mode: 'on', status: STATUS, reload: vi.fn() }} symbol="BTC-PERP" frame={frame} />
+          </DeskViewProvider>
+        </TestSessionProvider>
+      </TestVenueProvider>,
     ),
   );
 }
@@ -320,7 +312,6 @@ describe('the perp desk’s trading keys fill the ticket and open its review, ne
     expect(run).not.toHaveBeenCalled();
   });
 
-  // The book's limit key: what Shift+B starts, from a key in the book's sides row, at the price it shows.
   const limitKey = () => host.querySelector<HTMLButtonElement>('[data-testid="perps-book-long-limit"]')!;
   const bookSize = () => host.querySelector<HTMLInputElement>('[data-testid="perps-book-size"] input')!;
 
@@ -354,7 +345,6 @@ describe('the perp desk’s trading keys fill the ticket and open its review, ne
     expect(run).not.toHaveBeenCalled();
   });
 
-  // The ticket's own time in force wins over the saved default, for the key as for Shift+B.
   it("the book's Long limit key follows the time in force chosen on the ticket: Post only at the bid, Good til cancelled at the ask", async () => {
     mockState.markets = [{ ...BTC, timeInForce: ['GTC', 'IOC', 'ALO'] }];
     render(undefined, { timeInForce: 'GTC' });
@@ -416,8 +406,6 @@ describe('the perp desk’s trading keys fill the ticket and open its review, ne
     expect(run).not.toHaveBeenCalled();
   });
 
-  // A post-only order at the far side would trade at once and the venue refuses it, so under Post only the limit
-  // keys rest at the near side, as the ticket's untouched price does: the bid to buy, the ask to sell.
   it('Post only by default: Shift+B reviews and sends a limit buy at the bid with ALO', async () => {
     mockState.markets = [{ ...BTC, timeInForce: ['GTC', 'IOC', 'ALO'] }];
     render(undefined, { timeInForce: 'ALO' });
@@ -500,7 +488,6 @@ describe('the perp desk’s trading keys fill the ticket and open its review, ne
     expect(run).not.toHaveBeenCalled();
   });
 
-  // intafaced#13361 (WCAG 2.1.4): the person can turn the desk's single keys off; then B, S and F open nothing and send nothing.
   it('with the single keys turned off, B, S, Shift+B, Shift+S and F open no review, start no hold and send nothing', async () => {
     held.positions = [LONG];
     savePreferences({ deskKeys: false });
@@ -521,7 +508,6 @@ describe('the perp desk’s trading keys fill the ticket and open its review, ne
     expect(preview).not.toHaveBeenCalled();
     expect(review()).toBeNull();
     expect(run).not.toHaveBeenCalled();
-    // Turned back on, the same B opens the review again: the switch is the only thing that held it.
     savePreferences({ deskKeys: true });
     await key('KeyB');
     expect(preview).toHaveBeenCalledTimes(1);
@@ -537,7 +523,49 @@ describe('the perp desk’s trading keys fill the ticket and open its review, ne
     }
     root ??= createRoot(host);
     const mounted = root;
-    act(() => mounted.render(<SettingsKey />));
+    act(() =>
+      mounted.render(
+        <TestVenueProvider
+          read={(_fn: unknown, key: string) => {
+            if (key === 'venue-markets') return { data: { asOf: ASOF, value: mockState.markets }, failure: null, reload: vi.fn() };
+            if (key.startsWith('venue-book:') && mockState.bookRead)
+              return {
+                data: {
+                  asOf: ASOF,
+                  value: {
+                    symbol: key.slice('venue-book:'.length),
+                    asks: [{ price: mockState.best.ask!, amount: '1' }],
+                    bids: [{ price: mockState.best.bid!, amount: '1' }],
+                  },
+                },
+                failure: null,
+                reload: vi.fn(),
+              };
+            if (key === 'venue-gated-list')
+              return {
+                data: { asOf: ASOF, value: [{ symbol: 'BTC-PERP', open: true, code: null, message: null, blockers: [] }] },
+                failure: null,
+                reload: vi.fn(),
+              };
+            if (key.startsWith('best:') && !mockState.unpolled.includes(key.slice('best:'.length)))
+              return {
+                data: {
+                  asOf: ASOF,
+                  value: { symbol: key.slice('best:'.length), ...bestOf(key.slice('best:'.length)) },
+                  slippageCapBps: { known: true, value: '50' },
+                },
+                failure: null,
+                reload: vi.fn(),
+              };
+            return { data: null, failure: null, reload: vi.fn() };
+          }}
+        >
+          <TestSessionProvider value={{ api: {}, userId: null }}>
+            <SettingsKey />
+          </TestSessionProvider>
+        </TestVenueProvider>,
+      ),
+    );
     const comma = () =>
       act(
         () => void document.body.dispatchEvent(new KeyboardEvent('keydown', { key: ',', code: 'Comma', bubbles: true, cancelable: true })),
@@ -567,7 +595,6 @@ describe('the perp desk’s trading keys fill the ticket and open its review, ne
     const flattenOn = (code: string) => ({ bound: { flatten: { code, shift: false, alt: false } } });
     vi.useFakeTimers();
     try {
-      // Changed to G: F does nothing, G starts the hold; Shift pressed with it and let go first leaves it held.
       render(undefined, {}, flattenOn('KeyG'));
       await key('KeyF');
       expect(flatten().hasAttribute('data-holding')).toBe(false);
@@ -577,12 +604,10 @@ describe('the perp desk’s trading keys fill the ticket and open its review, ne
       expect(flatten().getAttribute('data-holding')).toBe('true');
       await key('KeyG', { up: true, shift: true });
       expect(flatten().hasAttribute('data-holding')).toBe(false);
-      // Changed to H mid-hold: letting go of G, the key that started it, still ends it.
       await key('KeyG');
       render(undefined, {}, flattenOn('KeyH'));
       await key('KeyG', { up: true });
       expect(flatten().hasAttribute('data-holding')).toBe(false);
-      // Switched off mid-hold: letting go still ends it.
       await key('KeyH');
       expect(flatten().getAttribute('data-holding')).toBe('true');
       savePreferences({ deskKeys: false });
@@ -661,7 +686,6 @@ describe('the perp desk’s trading keys fill the ticket and open its review, ne
     await key('KeyF', { up: true });
     expect(flatten().hasAttribute('data-holding')).toBe(false);
 
-    // Once shown, the same dialog blocks trading keys again.
     hiddenFly.hidden = false;
     await key('KeyQ', { shift: true });
     expect(document.activeElement).not.toBe(size());

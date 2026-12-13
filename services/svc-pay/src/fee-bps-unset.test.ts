@@ -6,13 +6,6 @@ import { parseOwnerIntegerEnv } from './fee-bps-env.js';
 import { payEnv } from './env.testkit.js';
 import { PayError, publishedDefaultFeeBps } from './payment-service.js';
 
-/**
- * Owner house take is refuse-closed when unset.
- *
- * `z.coerce.number()` treated blank `PAY_DEFAULT_FEE_BPS` as 0 bps (Number("") === 0),
- * so settlement ran free. Blank is unset; 0 is only when the owner publishes 0.
- */
-
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '../../..');
 
 describe('PAY_DEFAULT_FEE_BPS unset refuse', () => {

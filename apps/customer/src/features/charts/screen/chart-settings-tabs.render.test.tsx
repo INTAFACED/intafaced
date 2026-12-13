@@ -1,6 +1,4 @@
 // @vitest-environment happy-dom
-// The chart settings' sections are a WAI-ARIA tab list: the arrows, Home and End choose the section they reach and show
-// its panel, and only the chosen section’s tab is in the Tab order.
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -24,7 +22,6 @@ afterEach(() => {
 const tabs = () => [...document.querySelectorAll<HTMLElement>('[role="tablist"] [role="tab"]')];
 const press = (key: string) =>
   act(() => void document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true })));
-/** The focused section, once its tab is the one selected and the only one in the Tab order, and its panel is shown. */
 const chosen = () => {
   const at = tabs().findIndex((tab) => tab === document.activeElement);
   expect(tabs().map((tab) => tab.getAttribute('aria-selected'))).toEqual(tabs().map((_, i) => String(i === at)));

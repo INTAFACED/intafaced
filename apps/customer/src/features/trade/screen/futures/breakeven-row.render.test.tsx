@@ -1,6 +1,4 @@
 // @vitest-environment happy-dom
-// A position row answers its own press of Breakeven: with two positions, the second row's press is answered, refused or
-// accepted, in the second row and nowhere else on the desk. Every figure is TEST.
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -9,6 +7,8 @@ import type { VenueUp } from '../../venue-api';
 import { recordedVenueAccount } from '../../../../shared/recorded-venue.testkit';
 import { VenueFuturesDesk } from './VenueFuturesDesk';
 import { flatFrame } from './flat-frame.test-util';
+import { TestSessionProvider } from '../../../session';
+import { TestVenueProvider } from '../../venue/venue.testkit';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -17,7 +17,6 @@ const { ASOF, mockState, breakeven } = vi.hoisted(() => ({
   mockState: { markets: [], positions: [], live: null } as {
     markets: unknown[];
     positions: unknown[];
-    /** The desk's live trading session key, when the test turns one on. */
     live: HeldKey | null;
   },
   breakeven: vi.fn(),
@@ -30,19 +29,8 @@ vi.mock('../../../protocol/venue-wallet/connect-wallet', async (original) => ({
 vi.mock('../../risk/daily-loss-source', async (original) => ({
   ...(await original<typeof import('../../risk/daily-loss-source')>()),
   useDailyLoss: () => ({ status: 'empty' }),
-}));
-vi.mock('../../venue/shared-read', async (original) => ({
-  ...(await original<typeof import('../../venue/shared-read')>()),
-  useVenueRead: (_fn: unknown, key: string) => {
-    if (key === 'venue-markets') return { data: { asOf: ASOF, value: mockState.markets }, failure: null, reload: vi.fn() };
-    if (key === 'venue-gated-list')
-      return {
-        data: { asOf: ASOF, value: [{ symbol: 'BTC-PERP', open: true, code: null, message: null, blockers: [] }] },
-        failure: null,
-        reload: vi.fn(),
-      };
-    return { data: null, failure: null, reload: vi.fn() };
-  },
+  useCoolDown: () => ({ status: 'empty' }),
+  useTradeLimit: () => ({ status: 'empty' }),
 }));
 vi.mock('../../venue/VenueKit', async (original) => {
   const real = await original<typeof import('../../venue/VenueKit')>();
@@ -63,7 +51,6 @@ vi.mock('../../venue/VenueKit', async (original) => {
     useVenueApi: () => ({ breakeven }),
   };
 });
-// The desk's trading session: the real one, unless the test holds a live session key.
 vi.mock('../../venue/VenueSession', async (original) => {
   const real = await original<typeof import('../../venue/VenueSession')>();
   return {
@@ -75,7 +62,6 @@ vi.mock('../../venue/VenueSession', async (original) => {
     },
   };
 });
-// The blotter's LastPrice reads the venue's tickers through the session's data env, and this test renders no session.
 vi.mock('../../../../data/venue-market-states', async (original) => ({
   ...(await original<typeof import('../../../../data/venue-market-states')>()),
   useVenueTickers: () => ({ status: 'empty' }),
@@ -84,7 +70,6 @@ vi.mock('../../account/AccountMode', async (original) => ({
   ...(await original<typeof import('../../account/AccountMode')>()),
   ActionLimitWarning: () => null,
 }));
-vi.mock('../../../session', () => ({ useApi: () => ({}), useSession: () => ({ api: {}, userId: null }) }));
 vi.mock('../../../../shared/resource', () => ({ useResource: () => ({ resource: { status: 'loading' }, reload: vi.fn() }) }));
 vi.mock('../../../../data/venue-market-states', async (original) => ({
   ...(await original<typeof import('../../../../data/venue-market-states')>()),
@@ -138,7 +123,26 @@ async function pressBreakeven(symbol: string) {
 describe('Breakeven is answered on the row it was pressed on (#13408)', () => {
   it('pressed on the second of two positions, its refusal and then its acceptance show in that row only', async () => {
     root = createRoot(host);
-    act(() => root!.render(<VenueFuturesDesk mode={{ mode: 'on', status: STATUS, reload: vi.fn() }} symbol={first} frame={flatFrame} />));
+    act(() =>
+      root!.render(
+        <TestVenueProvider
+          read={(_fn: unknown, key: string) => {
+            if (key === 'venue-markets') return { data: { asOf: ASOF, value: mockState.markets }, failure: null, reload: vi.fn() };
+            if (key === 'venue-gated-list')
+              return {
+                data: { asOf: ASOF, value: [{ symbol: 'BTC-PERP', open: true, code: null, message: null, blockers: [] }] },
+                failure: null,
+                reload: vi.fn(),
+              };
+            return { data: null, failure: null, reload: vi.fn() };
+          }}
+        >
+          <TestSessionProvider value={{ api: {}, userId: null }}>
+            <VenueFuturesDesk mode={{ mode: 'on', status: STATUS, reload: vi.fn() }} symbol={first} frame={flatFrame} />
+          </TestSessionProvider>
+        </TestVenueProvider>,
+      ),
+    );
     breakeven.mockResolvedValueOnce({ ok: false, code: 'trade.protection_wrong_side', message: 'TEST the mark has not passed it' });
     await pressBreakeven(second);
     expect(breakeven.mock.calls[0]![0]).toMatchObject({ symbol: second });
@@ -164,7 +168,26 @@ describe('Breakeven signs with the trading session when one is on (J-derivatives
     const live = '0x2222222222222222222222222222222222222222';
     mockState.live = { address: live, privateKey: `0x${'3'.repeat(64)}`, nextTicket: 0, pendingOrder: null };
     root = createRoot(host);
-    act(() => root!.render(<VenueFuturesDesk mode={{ mode: 'on', status: STATUS, reload: vi.fn() }} symbol={first} frame={flatFrame} />));
+    act(() =>
+      root!.render(
+        <TestVenueProvider
+          read={(_fn: unknown, key: string) => {
+            if (key === 'venue-markets') return { data: { asOf: ASOF, value: mockState.markets }, failure: null, reload: vi.fn() };
+            if (key === 'venue-gated-list')
+              return {
+                data: { asOf: ASOF, value: [{ symbol: 'BTC-PERP', open: true, code: null, message: null, blockers: [] }] },
+                failure: null,
+                reload: vi.fn(),
+              };
+            return { data: null, failure: null, reload: vi.fn() };
+          }}
+        >
+          <TestSessionProvider value={{ api: {}, userId: null }}>
+            <VenueFuturesDesk mode={{ mode: 'on', status: STATUS, reload: vi.fn() }} symbol={first} frame={flatFrame} />
+          </TestSessionProvider>
+        </TestVenueProvider>,
+      ),
+    );
     breakeven.mockResolvedValueOnce({
       ok: true,
       data: { steps: [], next: 'done', triggerPrice: '3002.1', entryPrice: '3000', closeFeeBps: '3' },

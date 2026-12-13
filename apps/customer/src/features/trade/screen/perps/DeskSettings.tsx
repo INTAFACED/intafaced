@@ -17,30 +17,13 @@ import { MODIFIERS } from './modifier-keys';
 import type { Page } from './DeskSettingsDialog';
 import './desk-settings.css';
 
-/** The settings dialog and the shortcuts sheet load the first time either is opened: the desk opens without them. */
 const SettingsDialog = lazyPart(() => import('./DeskSettingsDialog'));
 const ShortcutsDialog = lazyPart(() => import('./DeskShortcuts').then((m) => ({ default: m.ShortcutsDialog })));
 
-/** Loads both ahead of a press (a test that opens them as a browser does once they arrived). */
 export const preloadSettingsDialogs = () => Promise.all([SettingsDialog.preload(), ShortcutsDialog.preload()]);
 
-/** The settings menu as the redesign draws it: the kit's menu, over 100ms, with the desk's own knob (overlays.css). */
 const SETTINGS_MENU_LOOK = { list: 'lt-menu lo-settings-menu', item: 'lt-menu-item', knob: 'lo-switch-knob' };
 
-/**
- * The top bar's settings key: a small menu (Settings, Connect mobile device, Privacy mode, Keyboard shortcuts, Help), the
- * settings dialog it opens, a list of pages at the start and the chosen page beside it, the phone pairing dialog
- * (features/account ConnectDevice) and the keyboard shortcuts. Display and privacy
- * live in the account's view record (`ui.view`, kept in step by AccountViewSync); the order defaults and the chart's
- * settings in its desk settings (`trade.desk.settings`). The daily loss limit is the venue account's own rule, kept by
- * svc-trade (J-derivatives-35): its page is where `/trade/risk/rules` opens, once the wallet that owns the account is
- * connected, so the desk's own Connect stays in reach until then; closed there, the address becomes the desk's own, so
- * a reload doesn't open it again.
- */
-/**
- * `container`: the desk's own layer, so the menu keeps the desk's palette. `owner`: the connected wallet, or null.
- * `keyMarket`: the market the trading keys act on now, which the shortcuts sheet names.
- */
 export function DeskSettingsKey({
   container,
   owner = null,
@@ -50,10 +33,6 @@ export function DeskSettingsKey({
   container?: React.RefObject<HTMLElement | null>;
   owner?: string | null;
   keyMarket: string;
-  /**
-   * On a phone the key sits in the top bar's folded menu: a choice that opens a window or leaves the desk folds that menu
-   * away (issue 14399, it stayed open over the part tabs once the window closed), and focus goes back to the menu's key.
-   */
   folded?: { close: () => void; key: () => HTMLElement | null };
 }) {
   const record = useDeskSettingsRecord();
@@ -79,10 +58,6 @@ export function DeskSettingsKey({
     fold.current?.close();
     choose();
   };
-  /**
-   * The dialogs are drawn in the desk's layer, not beside the key: on a phone the key sits in the top bar's folded menu,
-   * which is hidden while folded, so the comma and Ctrl or ⌘ with / opened a dialog nobody could see.
-   */
   const inLayer = (dialog: ReactNode) => {
     const held = <Suspense fallback={null}>{dialog}</Suspense>;
     return container?.current ? createPortal(held, container.current) : held;

@@ -1,7 +1,6 @@
 import type { ReactNode } from 'react';
 import type { PerpPanelType } from './layouts';
 
-/** The redesign's small drawing of each panel, its sample figures drawn as bars. A panel with none shows its icon. */
 export const PANEL_THUMBS: Partial<Record<PerpPanelType, ReactNode>> = {
   watchlist: (
     <svg viewBox="0 0 144 78">

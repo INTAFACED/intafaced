@@ -2,7 +2,6 @@
 
 import { SWITCH_EXPLAINERS, TRADE_ALWAYS_ALLOWED, type SwitchExplainer } from '@/lib/trade-ops/kill-switch-model';
 
-/** What each switch does and does not do, so an operator never reaches for the wrong one (TRD-0193). */
 export function KillSwitchExplainer() {
   return (
     <div className="flex flex-col gap-3">

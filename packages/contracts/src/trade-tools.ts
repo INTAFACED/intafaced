@@ -1,7 +1,3 @@
-/**
- * svc-trade's convert, algo, copy, OTC and position-preview answers (and svc-execution's spine) as the customer's
- * trading tools read them. Browser-safe (zod only). Money stays an exact decimal string.
- */
 import { z } from 'zod';
 import { unsignedAmountSchema as decimalSchema } from './wire-amount.js';
 
@@ -75,18 +71,15 @@ export const algoProgressSchema = z.object({
 });
 export const copyFollowSchema = z.object({
   followId: z.string(),
-  // A listed leader is named by its public ref only; the service sends no user id for it.
   leaderId: z.string().nullable(),
   leaderRef: z.string().nullable().optional(),
   permittedMarkets: z.array(z.string()),
   maxNotionalPerOrder: decimalSchema,
   maxAggregateExposure: decimalSchema,
   fixedOrderSize: decimalSchema.nullable().optional(),
-  /** How each copy is sized, and the follower's most per contract and per owner day (null when not set). */
   sizingMode: z.enum(['fixed_amount', 'smart_sync']).optional(),
   maxPerMarket: decimalSchema.nullable().optional(),
   maxPerDay: decimalSchema.nullable().optional(),
-  /** What this follow may use of the spot balance. A limit, not a hold: nothing moved when it was set. */
   reserve: z.object({ asset: z.string(), amount: decimalSchema, released: z.boolean() }).nullable().optional(),
   maxLoss: decimalSchema.nullable(),
   currentExposure: decimalSchema,
@@ -109,7 +102,6 @@ export const copyStatusSchema = z.object({
   autoMirrorPlace: z.object({ published: z.boolean(), residual: z.string().nullable() }).optional(),
 });
 export const otcStatusSchema = z.object({ published: z.boolean(), statusLine: z.string(), residual: z.string().nullable().optional() });
-/** `otc.makers.list` (CB-otc-01): the owner's provider list and pick cap, or the honest empty state. */
 export const otcMakersSchema = z.object({
   published: z.boolean(),
   makers: z.array(z.object({ id: z.string(), name: z.string(), route: z.enum(['platform', 'outside']) })),
@@ -136,7 +128,6 @@ export const otcQuoteSchema = z.object({
   lifecycle: z.string().optional(),
   acceptedAt: z.string().nullable().optional(),
   fillPrice: decimalSchema.nullable().optional(),
-  /** Deferred-settle deadline of an accepted quote; null when the owner window is blank. */
   settleBy: z.string().nullable().optional(),
   settleWindowMs: z.number().int().nullable().optional(),
 });
@@ -166,12 +157,7 @@ export const positionPreviewSchema = z.object({
   initialMargin: decimalSchema.nullable(),
   estimatedFee: decimalSchema.nullable(),
   liquidationPrice: decimalSchema.nullable(),
-  /** The size and price controls the order path applies (D-orders-06). Optional: older answers carry none of them. */
   type: z.enum(['market', 'limit']).optional(),
-  /**
-   * The band in force: the owner's static band, or wider while the operator's dynamic range has widened it
-   * (D-instruments-08). The fields after `high` are optional: older answers carry none of them.
-   */
   band: z
     .object({
       fraction: decimalSchema,
@@ -194,7 +180,6 @@ export const positionPreviewSchema = z.object({
     .object({ parts: z.number().int(), sizes: z.array(decimalSchema) })
     .nullable()
     .optional(),
-  /** The margin tier the order carries its side into (D-orders-10); `confirmRequired` asks for `confirmTier`. */
   riskTier: z
     .object({
       current: z.number().int().nullable(),
@@ -206,7 +191,6 @@ export const positionPreviewSchema = z.object({
     })
     .nullable()
     .optional(),
-  /** The market's open-interest limits and the room this account has left (D-margin-05), in the base asset. */
   openInterest: z
     .object({
       limit: decimalSchema,
@@ -222,15 +206,12 @@ export const positionPreviewSchema = z.object({
   orderable: z.boolean(),
   refusals: z.array(z.object({ code: z.string(), field: z.string(), message: z.string(), venue: z.string().optional() })),
 });
-/** What can be converted now (`convert.pairs`): each coin with its per-conversion limit, null when none is set. */
 export const convertPairsSchema = z.object({
   assets: z.array(z.object({ asset: z.string(), maxPerConvert: z.object({ amount: decimalSchema, asset: z.string() }).nullable() })),
   restricted: z.array(z.string()),
-  /** The operator paused Convert: every quote refuses, so the room says so before asking for one. */
   paused: z.boolean().default(false),
 });
 export type ConvertPairs = z.infer<typeof convertPairsSchema>;
-/** One limit convert as `convert.limits` reads it (J-cex-spot-11 #8). */
 export const limitConvertSchema = z.object({
   id: z.string(),
   symbol: z.string(),
@@ -248,7 +229,6 @@ export const limitConvertSchema = z.object({
 export type LimitConvert = z.infer<typeof limitConvertSchema>;
 export const convertRouteSchema = z.object({ kind: z.literal('direct'), symbol: z.string(), side: z.enum(['buy', 'sell']) });
 
-/** One stored convert quote as `convert.list` reads it. A quote that was never accepted shows as `quoted` or `expired`. */
 export const convertHistoryRowSchema = z.object({
   quoteId: z.string(),
   inAsset: z.string(),
@@ -263,14 +243,11 @@ export const convertHistoryRowSchema = z.object({
 });
 export type ConvertHistoryRow = z.infer<typeof convertHistoryRowSchema>;
 export const convertHistorySchema = z.object({ rows: z.array(convertHistoryRowSchema), nextCursor: z.string().nullable() });
-/** What `copy.pause`, `copy.stop`, `copy.detach` and `copy.resume` answer. */
 export const copyActionSchema = z.object({
   followId: z.string(),
   relationshipState: z.string(),
   newIntentFenced: z.boolean(),
   disposition: z.string(),
 });
-/** `otc.settle`: the fill with its own id and both orders. */
 export const otcSettledSchema = otcFillSchema.extend({ fillId: z.string(), takerOrderId: z.string(), makerOrderId: z.string() });
-/** `/futures/adl-disclosure`: the auto-deleveraging disclosure and whether this person acknowledged its version. */
 export const adlDisclosureSchema = z.object({ version: z.string(), copy: z.string(), acknowledged: z.boolean() });

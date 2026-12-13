@@ -1,6 +1,4 @@
 // @vitest-environment happy-dom
-// J-derivatives S29, issue 14398: the positions table's Last shows the market's last trade when the desk has it. A
-// perpetual's ticker carries no last trade; the desk's tape (what its chart shows) does. Every figure is TEST.
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';

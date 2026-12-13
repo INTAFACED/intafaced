@@ -10,26 +10,8 @@ import type {
   SettlementInstruction,
 } from './rail-adapter.js';
 
-/**
- * `bank-payout` — the bank settlement rail that does not exist yet.
- *
- * SPEC §6 dual settlement names bank OR crypto. Crypto is real when configured.
- * Bank payout needs a sponsor bank / licence (Class X commercial socket) — there
- * is no honest simulation that debits merchant available and invents a bank
- * reference. `card-sandbox` is a card acquirer mock, not a bank payout rail.
- *
- * This adapter is registered with `mode: 'absent'` so:
- *   - Merchants can name `bank-payout` and get `pay.rail_not_live` / absent
- *     BEFORE any ledger hold (assertRailMayMoveValue).
- *   - `/ready` and railHealth list it as absent, not as a working sandbox.
- *   - Boot posture is unaffected: absent is not sandbox, so staging/prod boot.
- *
- * A live bank rail is a DIFFERENT adapter that passes the conformance kit.
- * Flipping a flag on this class is forbidden — there is nothing to flip.
- */
 export class BankPayoutAbsentAdapter implements RailAdapter {
   readonly id = 'bank-payout';
-  /** Payout only — this is a settlement-out rail, not an acquiring rail. */
   readonly capabilities: readonly RailCapability[] = ['payout'];
   readonly mode = 'absent' as const;
 

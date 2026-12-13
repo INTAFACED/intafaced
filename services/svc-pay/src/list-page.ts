@@ -1,15 +1,3 @@
-/**
- * Opaque keyset cursor for merchant lists.
- *
- * Order is `created_at DESC, id DESC` (payment lines use the same pair ascending).
- * The timestamp is the database's microsecond text, not a JavaScript Date, so two
- * rows in the same millisecond stay in a stable order and a page boundary does
- * not skip or repeat a row. The client treats the cursor as opaque.
- *
- * This module does not throw `PayError` — payment-service owns that type, and
- * importing it here would cycle. Callers map `ListQueryError` onto `PayError`.
- */
-
 const CURSOR_TEXT = /^v1\|(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{6}Z)\|([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/;
 
 export class ListQueryError extends Error {

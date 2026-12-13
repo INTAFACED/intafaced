@@ -237,7 +237,6 @@ function RouteTable({ rows }: { rows: WalletRouteView[] }) {
   );
 }
 
-/** Newest first by the service's sequence number; rows with a non-numeric sequence keep their given order. */
 function newestFirst(events: readonly RegistryEventView[]): RegistryEventView[] {
   return [...events].sort((a, b) => {
     if (!/^\d+$/.test(a.seq) || !/^\d+$/.test(b.seq)) return 0;

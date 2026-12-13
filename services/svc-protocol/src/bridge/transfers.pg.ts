@@ -4,12 +4,6 @@ import { bridgeTransferStateSchema, type BridgeTransferState } from '@intafaced/
 import { z } from 'zod';
 import type { BridgeTransferRecord, BridgeTransferStore, NewBridgeTransfer } from './transfers.js';
 
-/**
- * Postgres `BridgeTransferStore` over `protocol.bridge_transfers` (20261121120000). Every statement names the wallet;
- * an insert under a wallet and key already stored answers the stored row, a new one is counted against the wallet's
- * waiting cap under a per-wallet lock, and a row moves on only from the state it
- * was read in, so two reads at once cannot move it twice.
- */
 const hex = (length: number) =>
   z
     .string()
@@ -31,7 +25,6 @@ const Row = z.object({
     .regex(/^0x[0-9a-fA-F]+$/)
     .transform((v): Hex => `0x${v.slice(2)}`)
     .nullable(),
-  // The service's client is shared with drizzle, which reads timestamps back as text.
   created_at: z.union([z.date(), z.string()]),
 });
 type Row = z.infer<typeof Row>;

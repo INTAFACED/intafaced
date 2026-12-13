@@ -1,7 +1,4 @@
 // @vitest-environment happy-dom
-// Privacy mode on the Spot desk: every balance, order and fill a Spot part shows is drawn as the mask while the desk around
-// it has privacy on, and no figure is left in the markup (no data-amount, no screen-reader label); with it off, each part
-// shows the venue's figures as today. The account is the venue's own recorded answer (a PURR buy resting on the venue).
 import { act, type ReactNode } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -9,24 +6,16 @@ import { HIDDEN_MASK } from '@intafaced/ui/lit';
 import type { AsOf, VenueBalance, VenueFill, VenueMarket, VenueOrder, VenueUp } from '../../venue-api';
 import { recordedVenueAccount, type RecordedVenueAccount } from '../../../../shared/recorded-venue.testkit';
 import { DeskViewProvider } from '../futures/desk-view';
+import { TestVenueProvider } from '../../venue/venue.testkit';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 const { reads, priceLines, OWNER } = vi.hoisted(() => ({
-  /** What each shared venue read answers, by its key's start; set per test. */
   reads: new Map<string, unknown>(),
-  /** Every set of lines the chart was asked to draw. */
   priceLines: [] as { title?: string }[][],
   OWNER: '0x1111111111111111111111111111111111111111',
 }));
 
-vi.mock('../../venue/shared-read', async (original) => ({
-  ...(await original<typeof import('../../venue/shared-read')>()),
-  useVenueRead: (_fn: unknown, key: string) => {
-    for (const [start, data] of reads) if (key.startsWith(start)) return { data, failure: null, reload: vi.fn() };
-    return { data: null, failure: null, reload: vi.fn() };
-  },
-}));
 vi.mock('../../venue/VenueKit', async (original) => ({
   ...(await original<typeof import('../../venue/VenueKit')>()),
   useOwner: () => OWNER,
@@ -34,21 +23,11 @@ vi.mock('../../venue/VenueKit', async (original) => ({
   useVenueActions: () => ({ run: vi.fn() }),
 }));
 vi.mock('../../venue/VenueSession', () => ({ DeskSessionLine: () => null }));
-// The public entry's fee page reads the trade entry back: loading it inside VenueKit's stub would hand the desk the
-// real VenueKit. This desk draws no fee tier.
 vi.mock('../../../public/VenueFees', () => ({ VenueTierView: () => null }));
-vi.mock('../../../protocol/wallet/WalletProvider', async (original) => ({
-  ...(await original<typeof import('../../../protocol')>()),
-  useWallet: () => ({ status: 'disconnected', address: null, guard: null, wallets: [] }),
-}));
 vi.mock('../../../protocol/venue-wallet/connect-wallet', async (original) => ({
   ...(await original<typeof import('../../../protocol')>()),
   useConnectWallet: () => async () => ({ ok: true }),
 }));
-vi.mock('../../../../shared/preferences', async (original) => {
-  const real = await original<typeof import('../../../../shared/preferences')>();
-  return { ...real, usePreferences: () => real.currentPreferences() };
-});
 vi.mock('../../../../data/hooks', async (original) => ({
   ...(await original<typeof import('../../../../data/hooks')>()),
   useDataEnv: () => ({ poller: { recordExternalRequest: () => undefined } }),
@@ -83,7 +62,6 @@ const STATUS: VenueUp = {
   test: true,
 };
 
-/** The recorded account with the PURR buy resting: USDC 38.6645 free and 11.3355 locked; the order 5 PURR at 2.2671. */
 let venue: RecordedVenueAccount;
 let market: VenueMarket;
 let order: VenueOrder;
@@ -110,11 +88,22 @@ afterEach(() => {
 });
 
 async function show(hideBalances: boolean, node: ReactNode) {
-  await act(async () => root.render(<DeskViewProvider value={{ hideBalances }}>{node}</DeskViewProvider>));
+  await act(async () =>
+    root.render(
+      <TestVenueProvider
+        read={(_fn: unknown, key: string) => {
+          for (const [start, data] of reads) if (key.startsWith(start)) return { data, failure: null, reload: vi.fn() };
+          return { data: null, failure: null, reload: vi.fn() };
+        }}
+        wallet={{ status: 'disconnected', address: null, guard: null, wallets: [] }}
+      >
+        <DeskViewProvider value={{ hideBalances }}>{node}</DeskViewProvider>
+      </TestVenueProvider>,
+    ),
+  );
 }
 const q = (selector: string) => host.querySelector<HTMLElement>(selector);
 const text = (selector: string) => q(selector)?.textContent ?? '';
-/** Every attribute value in the part: a figure must not hide in a data- or aria- attribute either. */
 const attributes = () => [...host.querySelectorAll('*')].flatMap((el) => [...el.attributes].map((a) => `${a.name}=${a.value}`));
 const noFigure = (...figures: string[]) => {
   for (const figure of figures) {
@@ -153,7 +142,6 @@ describe('the venue tables: balances (with each sub-account’s), open orders an
     expect(text('[data-cell="locked"]')).toBe('11.3355 USDC');
   });
 
-  // The order's first part filled: a fill of the recorded order, at its price.
   const fill = (): VenueFill => ({
     fillId: 'TEST-fill-1',
     venueClientOrderId: order.venueClientOrderId,
@@ -293,7 +281,6 @@ describe('the ticket: a shortfall, what a sent order traded, and the move from p
     expect(text('[data-testid="venue-ticket-outcome"]')).toContain('2 PURR');
   });
 
-  // Spot as recorded holds 38.6645 USDC free; the perps account's USDC-PERP row is its perps balance.
   const offer = () => (
     <SpotShortOffer
       owner={OWNER}
@@ -421,7 +408,6 @@ describe('the chart’s order lines', () => {
 });
 
 describe('my conditional orders', () => {
-  // Our engine's record of a spot stop (svc-trade's, not a venue answer): sell 5 PURR at a 2.1 stop, limit 2.05.
   const stop = {
     id: 'TEST-stop',
     clientOrderId: 'spot-cond-TEST',

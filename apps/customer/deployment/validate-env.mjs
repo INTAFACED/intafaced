@@ -1,6 +1,4 @@
 #!/usr/bin/env node
-// Build-time public configuration only. No customer API origin is injected:
-// the deployed browser always uses the customer site's /api and /ws paths.
 import { moneyMode } from './test-banner.mjs';
 
 let money;

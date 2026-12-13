@@ -30,7 +30,7 @@ export const accountStatusCopy = defineCopy('account.status', {
   switchedOff: 'switched off',
   restrictionsOnAccount: 'Restrictions on your account',
   noRestrictions: 'Nothing is restricted on your account.',
-  capabilitiesAbove: 'A capability compliance switched off is listed under Capabilities above.',
+  capabilitiesAbove: 'A capability compliance switched off is listed under Capabilities.',
   capabilityRefused: 'This level was refused because it grants a capability compliance switched off. The service opened no request.',
   capabilityRefusedList: 'Switched off on your account:',
   delegated: 'Your account status is read from the main account. Sign in to it to see it.',
@@ -42,13 +42,11 @@ export const accountStatusCopy = defineCopy('account.status', {
   contactSupport: 'Contact support',
   manageFreeze: 'Manage the freeze',
   manageLock: 'Manage the lock',
-  // Restriction kinds.
   kind_closed: 'Account closed',
   kind_staff_freeze: 'Frozen by support',
   kind_self_freeze: 'Frozen by you',
   kind_security_lock: 'Security lock',
   kind_trading_restricted: 'Trading restricted',
-  // Reason codes from fixed lists (closure codes, self-freeze reasons, who set a lock).
   reason_fraud: 'suspected fraud',
   reason_negative_balance: 'a negative balance',
   reason_bank_reason: 'a reason from our banking partner',

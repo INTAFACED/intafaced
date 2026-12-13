@@ -1,7 +1,3 @@
-//! The own-builder slice's calls, answered as `own/routes.ts` answers them. The door has already checked the caller,
-//! the scope, the region, the person checks (`assertPersonSetsLimits`) and the input; each handler runs inside the
-//! route's `guard`.
-
 use service_kit::json::Json;
 use service_kit::schema::Value;
 use service_kit::trpc::TrpcError;
@@ -9,6 +5,7 @@ use service_kit::trpc::TrpcError;
 use super::assistant::{assistant_engine, draft_agent};
 use super::catalog::{DraftInput, OWN_TEMPLATES, own_tool, own_tools};
 use super::guards::Payload;
+use super::self_freeze::assert_not_self_frozen;
 use super::tool_try::{Call, TryInput, args_of, tool_try};
 use super::{
     OWN_RUN_TASK, Own, OwnError, OwnRefusal, evals, gates, guard, no_mapping, own_session_agent_id,
@@ -33,16 +30,10 @@ fn strings<'a>(v: &'a Value, key: &str) -> Vec<&'a str> {
         .unwrap_or_default()
 }
 
-/// A whole number the input check already bounded.
-#[allow(
-    clippy::cast_possible_truncation,
-    reason = "the input check bounds it to a small whole number"
-)]
 fn whole(v: &Value, key: &str) -> i64 {
-    v.get(key).as_number().map_or(0, |n| n as i64)
+    v.get(key).as_whole().unwrap_or(0)
 }
 
-/// A string-to-string record, in the order it came.
 fn record(v: &Value, key: &str) -> test_runs::Input {
     match v.get(key) {
         Value::Object(fields) => fields
@@ -53,7 +44,6 @@ fn record(v: &Value, key: &str) -> test_runs::Input {
     }
 }
 
-/// The test runs, over the fee asset every view names.
 fn test_runs<'a>(d: &'a Deps<'_>, pool: &'a Pool) -> test_runs::TestRuns<'a> {
     test_runs::TestRuns {
         pool,
@@ -61,7 +51,6 @@ fn test_runs<'a>(d: &'a Deps<'_>, pool: &'a Pool) -> test_runs::TestRuns<'a> {
     }
 }
 
-/// `ownLiveEngine`: the engine of the route the gateway resolves the run task to, or unknown when none serves it.
 fn own_live_engine(ctx: &Ctx<'_>, d: &Deps<'_>) -> &'static str {
     let table = d.gateway.gateway.routing_table(ctx.now);
     resolve_route(&table, OWN_RUN_TASK).map_or("unknown", |route| {
@@ -73,12 +62,18 @@ fn own_live_engine(ctx: &Ctx<'_>, d: &Deps<'_>) -> &'static str {
     })
 }
 
-/// `reviewerEngine(tooling.reviewerModel)`.
 fn engine(d: &Deps<'_>) -> reviewer::Engine {
     reviewer::reviewer_engine(d.own.reviewer_model.as_deref())
 }
 
-/// What the slice reads besides the call.
+fn status_json(pool: &Pool, user: &str, agent_id: &str) -> Result<Json, OwnError> {
+    let status = Json::str(test_runs::own_agent_switch(pool, agent_id)?);
+    Ok(match store::paused_at(pool, user, agent_id)? {
+        Some(at) => Json::obj([("status", status), ("pausedAt", Json::str(at.iso()))]),
+        None => Json::obj([("status", status)]),
+    })
+}
+
 pub struct Deps<'a> {
     pub store: &'a Store,
     pub gateway: &'a GatewaySlice,
@@ -87,7 +82,6 @@ pub struct Deps<'a> {
     pub own: &'a Own,
 }
 
-/// Answers one call of the slice.
 pub fn handle(ctx: &Ctx<'_>, d: &Deps<'_>) -> Result<Option<Json>, TrpcError> {
     answer(ctx, d).map(Some).map_err(|e| guard(e, no_mapping))
 }
@@ -130,7 +124,6 @@ fn answer(ctx: &Ctx<'_>, d: &Deps<'_>) -> Result<Json, OwnError> {
             ),
         ])),
         "own.create" => {
-            // Only an offered template: one taken off the list is unknown to a create, as it is to the picker.
             let Some(template) = d
                 .own
                 .templates
@@ -233,10 +226,17 @@ fn answer(ctx: &Ctx<'_>, d: &Deps<'_>) -> Result<Json, OwnError> {
         "own.status" => {
             let pool = pool_of(d.store)?;
             let agent = store::get(pool, user, text(input, "id"))?;
-            Ok(Json::obj([(
-                "status",
-                Json::str(test_runs::own_agent_switch(pool, &agent.id)?),
-            )]))
+            status_json(pool, user, &agent.id)
+        }
+        "own.pause" => {
+            let pool = pool_of(d.store)?;
+            let agent = store::get(pool, user, text(input, "id"))?;
+            let paused = matches!(input.get("paused"), Value::Bool(true));
+            if !paused {
+                assert_not_self_frozen(user, d.rt.self_freeze.as_deref())?;
+            }
+            store::set_paused(pool, user, &agent.id, paused)?;
+            status_json(pool, user, &agent.id)
         }
         "own.evals.get" => {
             let pool = pool_of(d.store)?;

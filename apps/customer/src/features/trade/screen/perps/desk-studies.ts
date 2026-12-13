@@ -1,7 +1,3 @@
-/**
- * The desk charts' indicators, kept with the account: a change shows at once, is written on the record as the account
- * holds it then (so two charts on one desk never undo each other), and goes back when the account refuses it.
- */
 import { useCallback, useMemo, useRef, useState } from 'react';
 import type { AccountStudies } from '../../../charts';
 import type { StudyStore } from '../../../charts';
@@ -9,11 +5,6 @@ import { readStudies } from '../../../charts';
 import { studiesOf, withStudies, type ChartOwn } from './desk-chart-record';
 import { useDeskSettingsRecord } from './desk-settings';
 
-/**
- * `deviceKey`: where this device keeps the desk's indicators, carried over until the account keeps some. A desk starts with
- * none: its chart draws the volume itself. `own`: the chart's own place in the record, so its indicators are its own; absent,
- * the desk's shared ones.
- */
 export function useDeskStudies(deviceKey: string, own?: ChartOwn): { account: AccountStudies | undefined; refused: string | null } {
   const { record, change: write } = useDeskSettingsRecord();
   const device = useMemo(() => readStudies(deviceKey), [deviceKey]);

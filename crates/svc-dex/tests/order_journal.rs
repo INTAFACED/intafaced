@@ -1,9 +1,6 @@
-//! The order book's journal (`src/order/book.rs`): a process that stops without folding the journal in loses no
-//! acknowledged order; a line torn by a crash mid-write is dropped; the folded order file is byte for byte what a book
-//! that never stopped writes, which is the TypeScript's format; and the journal is folded in as it grows.
 #![allow(clippy::unwrap_used, clippy::indexing_slicing, reason = "a test")]
 
-use std::io::Write as _;
+use std::os::unix::fs::FileExt as _;
 use std::path::PathBuf;
 
 use svc_dex::order::book::{Book, NewOrder};
@@ -32,7 +29,6 @@ fn order(i: usize) -> NewOrder {
     }
 }
 
-/// The same changes, in order: three orders, a second reader on the first.
 fn changes(book: &mut Book) {
     for i in 0..3 {
         book.insert(order(i)).unwrap();
@@ -44,6 +40,18 @@ fn read(path: PathBuf) -> String {
     std::fs::read_to_string(path).unwrap_or_default()
 }
 
+fn lines(d: &std::path::Path) -> String {
+    let bytes = std::fs::read(d.join("dex.orders.journal")).unwrap_or_default();
+    let end = bytes.iter().position(|&b| b == 0).unwrap_or(bytes.len());
+    String::from_utf8(bytes[..end].to_vec()).unwrap()
+}
+
+fn journal_len(d: &std::path::Path) -> u64 {
+    std::fs::metadata(d.join("dex.orders.journal"))
+        .unwrap()
+        .len()
+}
+
 #[test]
 fn a_stopped_process_loses_no_order_and_the_fold_is_what_a_running_one_writes() {
     let kept = dir("kept");
@@ -51,21 +59,22 @@ fn a_stopped_process_loses_no_order_and_the_fold_is_what_a_running_one_writes() 
     changes(&mut book);
     book.close().unwrap();
     drop(book);
+    assert_eq!(
+        journal_len(&kept),
+        0,
+        "a clean shutdown leaves the journal empty"
+    );
 
     let crashed = dir("crashed");
     let mut book = Book::open(&crashed).unwrap();
     changes(&mut book);
-    drop(book); // no fold: the journal holds every change
-    assert!(!read(crashed.join("dex.orders.journal")).is_empty());
+    drop(book);
+    assert!(!lines(&crashed).is_empty());
 
     let book = Book::open(&crashed).unwrap();
     assert_eq!(book.len(), 3);
     assert!(book.allows(&order(0).order_hash, "user-other"));
-    assert_eq!(
-        read(crashed.join("dex.orders.journal")),
-        "",
-        "opening folds the journal in"
-    );
+    assert_eq!(lines(&crashed), "", "opening folds the journal in");
     assert_eq!(
         read(crashed.join("dex.orders.json")),
         read(kept.join("dex.orders.json"))
@@ -79,14 +88,21 @@ fn a_line_torn_by_a_crash_is_dropped() {
     let mut book = Book::open(&d).unwrap();
     changes(&mut book);
     drop(book);
-    let mut j = std::fs::OpenOptions::new()
-        .append(true)
+    let at = lines(&d).len() as u64;
+    let j = std::fs::OpenOptions::new()
+        .write(true)
         .open(d.join("dex.orders.journal"))
         .unwrap();
-    j.write_all(b"{\"orderHash\":\"0xdead").unwrap();
+    j.write_all_at(b"{\"orderHash\":\"0xdead", at).unwrap();
+    j.write_all_at(b"beef\"}\n{\"orderHash\":\"0xfeed\"}\n", at + 4096)
+        .unwrap();
     drop(j);
-    let book = Book::open(&d).unwrap();
+    let mut book = Book::open(&d).unwrap();
     assert_eq!(book.len(), 3);
+    assert_eq!(lines(&d), "", "the torn pieces went with the fold");
+    book.insert(order(3)).unwrap();
+    drop(book);
+    assert_eq!(Book::open(&d).unwrap().len(), 4);
 }
 
 #[test]
@@ -96,7 +112,7 @@ fn the_journal_is_folded_in_as_it_grows() {
     for i in 0..400 {
         book.insert(order(i)).unwrap();
     }
-    let journal = read(d.join("dex.orders.journal")).len();
+    let journal = lines(&d).len();
     let orders = read(d.join("dex.orders.json")).len();
     assert!(orders > 0, "the order file was written by a fold");
     assert!(

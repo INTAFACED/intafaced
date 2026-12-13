@@ -1,23 +1,3 @@
-/**
- * Approval policy rows two founders set in the console (OPS-change-control-01 CR-1, J-ops-console-09 #1).
- *
- * The deployment's owner setting (`IDENTITY_ACTION_APPROVAL_POLICIES`) stays the first source. A row two founders set in
- * the console stands in for the deployment's row of that one type. Both are read by the same reader
- * (`readApprovalPolicies`), so a console row with a blank or unreadable value is an unset row exactly as a blank owner
- * value is: the type refuses `action_approval.policy_unset` at propose, approve and apply, and nothing of it applies.
- *
- * Writing a row is `identity.approval_policy.set`, a founder-only fixed-rule type: one founder asks, a different founder
- * approves the exact four values, and the approval is spent here once, in the same transaction as the write. A row is
- * bound to the version its founders read, so a row changed since refuses `action_approval.target_mismatch`.
- *
- * Only the privileged staff changes (`CONSOLE_SETTABLE_POLICY_ACTION_TYPES`) can be set here. The ledger correction rows
- * move money and stay the deployment owner's alone: a stored row for any other type is never read.
- *
- * The approval service reads the policy synchronously on every propose, approve and consume, so this keeps the console
- * rows in memory: read at start, after every write here, and every few seconds. A failed read is logged. Once the last
- * good read is older than `staleAfterMs`, every console-settable type reads as unset (`action_approval.policy_unset`)
- * until a read succeeds again: an instance that cannot see a row another instance tightened never keeps the old one.
- */
 import type { Sql } from 'postgres';
 import type { ActionApprovalPolicyEntry, ApprovalPolicySetInput, PolicyGovernedActionType } from '@intafaced/contracts';
 import {
@@ -43,21 +23,18 @@ export class PolicyRowError extends Error {
   }
 }
 
-/** The deployment's setting with each console row standing in for its type. Pure. */
 export function overlayPolicyRows(deployment: string | undefined, rows: ReadonlyMap<string, ConsoleRow>): string | undefined {
   if (rows.size === 0) return deployment;
   let base: Record<string, unknown> = {};
   if (deployment !== undefined && deployment.trim() !== '') {
     try {
       const parsed: unknown = JSON.parse(deployment);
-      // An unreadable deployment value leaves every one of its rows unset; the console rows still stand for their types.
       if (isRecord(parsed)) base = parsed;
     } catch {
       base = {};
     }
   }
   const out: Record<string, unknown> = {};
-  // A deployment key spelled differently from a console type (case, spaces) would make the type ambiguous; drop it.
   for (const [key, value] of Object.entries(base)) {
     if (!rows.has(key.trim().toLowerCase())) out[key] = value;
   }
@@ -65,11 +42,9 @@ export function overlayPolicyRows(deployment: string | undefined, rows: Readonly
   return JSON.stringify(out);
 }
 
-/** Every console-settable type as an unset row: what a stale instance reads. */
 const ALL_UNSET: ReadonlyMap<string, ConsoleRow> = new Map(CONSOLE_SETTABLE_POLICY_ACTION_TYPES.map((t) => [t, { row: {}, version: 0 }]));
 
 export interface ConsolePolicyRowsOptions {
-  /** How old the last good read may be before every console-settable type reads as unset. */
   readonly staleAfterMs?: number;
   readonly clock?: () => number;
   readonly warn?: (obj: Record<string, unknown>, msg: string) => void;
@@ -95,7 +70,6 @@ export class ConsolePolicyRows {
     this.source = approvalPolicySource(() => overlayPolicyRows(this.deployment(), this.current()));
   }
 
-  /** True when the last good read is too old to judge by. */
   stale(): boolean {
     return this.clock() - this.freshAt > this.staleAfterMs;
   }
@@ -136,7 +110,6 @@ export class ConsolePolicyRows {
     if (this.timer) clearInterval(this.timer);
   }
 
-  /** Every governed type, set or unset, with where its row comes from and the console version to bind a change to. */
   entries(): ActionApprovalPolicyEntry[] {
     return approvalPolicyEntries(this.source).map((entry) => {
       const consoleRow = this.current().get(entry.actionType);
@@ -148,10 +121,6 @@ export class ConsolePolicyRows {
     return this.entries().find((e) => e.actionType === actionType)!;
   }
 
-  /**
-   * Write one type's row, spending the second founder's approval once. The approval binds the type and the four values
-   * as typed; `expectedVersion` binds the row the founders read.
-   */
   async set(
     approvals: Pick<ActionApprovalService, 'consume'>,
     actorId: string,
@@ -176,7 +145,6 @@ export class ConsolePolicyRows {
       if ((locked?.version ?? 0) !== current) {
         throw new PolicyRowError('the row changed since it was read; read it again', 'action_approval.target_mismatch');
       }
-      // Spent once, here, after the version check under the lock: a stale or repeated apply never spends it.
       let approved: { requesterId: string; approverId: string };
       try {
         approved = await requirePrivilegedDualControl(approvals, {

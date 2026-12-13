@@ -1,5 +1,5 @@
 import http from 'node:http';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, afterEach, beforeEach, vi } from 'vitest';
 import { keccak256, toHex } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
 import type { Principal } from '@intafaced/auth';
@@ -13,11 +13,15 @@ import { StoreVenueRoutingGate } from './venue-listing.js';
 import { InMemoryPreparedActionStore } from './prepared-action-store.js';
 import { UserVenueDoor, UserVenueDoorError } from './user-venue-door.js';
 import { createPaidSignatureGate, type PaidSignatureGate } from './paid-signatures.js';
+const TEST_NOW_MS = Date.parse('2026-12-13T00:00:00.000Z');
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(TEST_NOW_MS);
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
 
-/**
- * Before the door prepares anything the owner's own wallet signs, it spends one of the month's signatures at
- * the owner's paid wallet provider; a refusal prepares, stores and sends nothing. Against the TEST venue simulator.
- */
 const a = parseAmount;
 const USER = '11111111-1111-4111-8111-111111115670';
 const principalOf = () =>
@@ -28,7 +32,7 @@ const principalOf = () =>
     scopes: ['trade:read', 'trade:write'],
     tier: 'basic',
     mfa: false,
-    expiresAt: new Date(Date.now() + 600_000),
+    expiresAt: new Date(TEST_NOW_MS + 600_000),
   }) as Principal;
 const key = privateKeyToAccount(keccak256(toHex('intafaced TEST wallet svc-trade #11567 paid signatures')));
 const owner = key.address.toLowerCase();
@@ -79,7 +83,7 @@ describe('the door spends a paid signature before each owner-signed prepare', ()
       store,
       stepUp: noStepUp,
       builder: null,
-      now: () => new Date(),
+      now: () => new Date(TEST_NOW_MS),
       listings: new StoreVenueRoutingGate(listedTestStore(['BTC-USDC'])),
       ordersPageMax: 50,
       slippageCapBps: null,
@@ -120,7 +124,7 @@ describe('the gate over svc-protocol', () => {
   it('asks as authenticated svc-trade with userId in the body, and a counted answer lets the prepare go', async () => {
     const { fetcher, calls } = answering(200, { result: { data: { counted: true } } });
     const principal = principalOf();
-    await createPaidSignatureGate('http://127.0.0.1:4019', INTERNAL, { fetcher }).spend(principal, ADDRESS, 'order:1');
+    await createPaidSignatureGate('http://127.0.0.1:4019', INTERNAL, { s2s: undefined, fetcher }).spend(principal, ADDRESS, 'order:1');
     expect(calls).toHaveLength(1);
     expect(calls[0]!.url).toBe('http://127.0.0.1:4019/trpc/embeddedWallet.spend');
     expect(
@@ -142,7 +146,7 @@ describe('the gate over svc-protocol', () => {
     const spent = answering(429, { error: { message: `wallet.paid_signatures_spent: ${words}`, data: { code: 'TOO_MANY_REQUESTS' } } });
     const principal = principalOf();
     await expect(
-      createPaidSignatureGate('http://p', INTERNAL, { fetcher: spent.fetcher }).spend(principal, ADDRESS, 'k'),
+      createPaidSignatureGate('http://p', INTERNAL, { s2s: undefined, fetcher: spent.fetcher }).spend(principal, ADDRESS, 'k'),
     ).rejects.toMatchObject({
       code: 'trade.paid_signatures_spent',
       status: 429,
@@ -150,13 +154,13 @@ describe('the gate over svc-protocol', () => {
     });
     const garbled = answering(200, { result: { data: { counted: 'yes' } } });
     await expect(
-      createPaidSignatureGate('http://p', INTERNAL, { fetcher: garbled.fetcher }).spend(principal, ADDRESS, 'k'),
+      createPaidSignatureGate('http://p', INTERNAL, { s2s: undefined, fetcher: garbled.fetcher }).spend(principal, ADDRESS, 'k'),
     ).rejects.toMatchObject({
       code: 'trade.paid_signatures_unavailable',
     });
     const refused = answering(401, { error: { message: 'Authentication required' } });
     await expect(
-      createPaidSignatureGate('http://p', INTERNAL, { fetcher: refused.fetcher }).spend(principal, ADDRESS, 'k'),
+      createPaidSignatureGate('http://p', INTERNAL, { s2s: undefined, fetcher: refused.fetcher }).spend(principal, ADDRESS, 'k'),
     ).rejects.toMatchObject({
       code: 'trade.paid_signatures_unavailable',
     });

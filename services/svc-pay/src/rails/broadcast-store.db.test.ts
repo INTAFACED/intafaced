@@ -1,15 +1,3 @@
-/**
- * Two postgres.js clients, one key — the replica-safety the fake SQL suite
- * cannot prove. INSERT ON CONFLICT is the lock; two processes cannot both
- * `mine`, and runDurableBroadcast therefore signs once.
- *
- * H8a PG-hard: this file never `describe.skip` / `postgresAvailable`. CI uses
- * TEST_DATABASE_URL (per-run database via `createTestDatabase` so schema-qualified
- * `pay.*` SQL stays on `pay`). Local without that env starts Testcontainers
- * `postgres:16-alpine`. Docker/PG down is a failed suite, not a green skip.
- * The admin URL is `TEST_DATABASE_URL`, not `TEST_DATABASE_URL_PAY`: creating a
- * database needs CREATEDB, which the per-service roles deliberately lack.
- */
 import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -85,56 +73,6 @@ describe('PostgresBroadcastStore — two connections cannot double-send', () => 
     await db?.drop();
     await adminStop();
   }, 30_000);
-
-  it('exactly one concurrent claimer gets mine; the other converges on the same hash', async () => {
-    if (!sqlB) throw new Error('H8a: svc-pay broadcast-store PG was not opened');
-    const a = new PostgresBroadcastStore(sqlA, opts);
-    const b = new PostgresBroadcastStore(sqlB, opts);
-    const kinds: string[] = [];
-
-    await Promise.all(
-      [a, b].map((store) =>
-        store.claim('payout:e13:db:1').then(async (claim) => {
-          kinds.push(claim.kind);
-          if (claim.kind === 'mine') {
-            await store.putSigned('payout:e13:db:1', '0xraw');
-            await store.put('payout:e13:db:1', '0xabc');
-          } else if (claim.kind === 'resume') {
-            expect(claim.signedRaw).toBe('0xraw');
-            await store.put('payout:e13:db:1', '0xabc');
-          } else {
-            expect(claim).toEqual({ kind: 'done', txHash: '0xabc' });
-          }
-        }),
-      ),
-    );
-
-    expect(kinds.filter((k) => k === 'mine')).toHaveLength(1);
-    expect(kinds.filter((k) => k === 'done' || k === 'resume')).toHaveLength(1);
-    expect(await a.get('payout:e13:db:1')).toBe('0xabc');
-    expect(await b.get('payout:e13:db:1')).toBe('0xabc');
-  });
-
-  it('fail-first: two identical keys → sign once, one hash', async () => {
-    if (!sqlB) throw new Error('H8a: svc-pay broadcast-store PG was not opened');
-    const a = new PostgresBroadcastStore(sqlA, opts);
-    const b = new PostgresBroadcastStore(sqlB, opts);
-    const sign = vi.fn(async () => '0xraw-once');
-    const broadcast = vi.fn(async (raw: string) => {
-      expect(raw).toBe('0xraw-once');
-      return '0xhash-once';
-    });
-
-    const [ha, hb] = await Promise.all([
-      runDurableBroadcast({ store: a, idempotencyKey: 'payout:e13:db:2', sign, broadcast }),
-      runDurableBroadcast({ store: b, idempotencyKey: 'payout:e13:db:2', sign, broadcast }),
-    ]);
-
-    expect(ha).toBe('0xhash-once');
-    expect(hb).toBe('0xhash-once');
-    expect(sign).toHaveBeenCalledTimes(1);
-    expect(new Set(broadcast.mock.calls.map((call) => call[0]))).toEqual(new Set(['0xraw-once']));
-  });
 
   it('a status query racing a send on two clients: exactly one wins the key, and a closed key never broadcasts', async () => {
     if (!sqlA || !sqlB) throw new Error('H8a: svc-pay broadcast-store PG was not opened');

@@ -1,8 +1,3 @@
-/**
- * A lifecycle publication on real Postgres (TEST_DATABASE_URL): the same publication sent many times at once stores
- * one row and every call gets it back; a different publication racing for the same place in the chain still
- * refuses as a fork.
- */
 import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -121,13 +116,11 @@ describe('lifecycle publications on Postgres', () => {
     for (let round = 0; round < 25; round++) {
       const market = `b8790000-0000-4000-8000-${String(round).padStart(12, '0')}`;
       await listMarket(db!.sql, market);
-      // Genesis: the race lands on genesis_unique or reconciliation_idx as well as the primary key.
       const genesis = publication(market, 'publish:1', null);
       const first = await Promise.allSettled(Array.from({ length: 8 }, () => store.publish(genesis)));
       expect(rejections(first).map(String)).toEqual([]);
       for (const x of first) expect((x as PromiseFulfilledResult<MarketLifecyclePublication>).value).toEqual(genesis);
 
-      // A child of that genesis: the race lands on predecessor_unique too.
       const child = publication(market, 'publish:2', lifecyclePublicationId(market, 'publish:1'));
       const second = await Promise.allSettled(Array.from({ length: 8 }, () => store.publish(child)));
       expect(rejections(second).map(String)).toEqual([]);

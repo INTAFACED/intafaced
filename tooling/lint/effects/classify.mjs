@@ -1,22 +1,4 @@
 #!/usr/bin/env node
-/**
- * The effects in product code outside the data homes (`garden/no-effect-in-product`), sorted one site at a time by what
- * each does, so every part of the work moves each one the same way (RECIPE.md beside this file):
- *   load     reads from a service or the network (`api.call`, `fetch`, a promise, an AbortController): useResource
- *   sync     keeps something outside React in step (a listener, a timer, a ref's node, focus, the document, storage, a
- *            subscription): a hook in the data homes, an existing one first (src/shared/outside.ts)
- *   reset    sets state back to a constant when an input changes: a `key` on the part that holds the state
- *   derived  sets state from props or other state and does nothing else: a value computed during render
- *   action   runs something because a value changed (a callback, a write, a navigation): into the event handler that
- *            changed the value
- * The sort reads the effect's own text and is a first reading, never a verdict: the part reads each site and may find it
- * another kind. The desk's paths are counted apart (`--desk`).
- *
- * Usage: node tooling/lint/effects/classify.mjs [path…] [--json] [--summary] [--desk]
- *   path       what to lint (default: apps/customer/src apps/admin/src)
- *   --summary  counts by kind and by folder instead of one line per site
- *   --desk     only the desk paths; without it they are left out
- */
 import { spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -28,7 +10,6 @@ const HERE = fileURLToPath(new URL('.', import.meta.url));
 const ROOT = join(HERE, '..', '..', '..');
 const SCOPE = ['apps/customer/src', 'apps/admin/src'];
 
-/** The trading desk (its screens, charts, alerts and watchlists), counted apart so its effects read as their own part. */
 export const DESK = /^apps\/customer\/src\/features\/(?:trade|charts|notifications|watchlists)\//;
 
 export const KINDS = ['load', 'sync', 'reset', 'derived', 'action'];
@@ -46,7 +27,6 @@ const SYNC =
   /\b(?:add|remove)EventListener\b|\bset(?:Timeout|Interval)\b|\brequestAnimationFrame\b|\b\w*Observer\s*\(|\.focus\s*\(|\.scroll\w*\s*\(|\.current\b|\bdocument\.|\bwindow\.|\b(?:local|session)Storage\b|\bsubscribe\w*\s*\(|\bhistory\.|\bnavigator\.|\bmatchMedia\b/;
 const CONSTANT = /^(?:null|undefined|true|false|''|""|``|\[\]|\{\}|-?\d[\d_.]*|[A-Z][A-Z0-9_]*|new\s+(?:Set|Map)\(\)|\w+\(\))$/;
 
-/** The text of the effect's callback (its first argument), or '' when it is not an inline function. */
 export function bodyOf(text, at) {
   const open = text.indexOf('(', at);
   if (open < 0) return '';
@@ -61,11 +41,9 @@ export function bodyOf(text, at) {
   return close < 0 ? '' : rest.slice(1, close - 1).trim();
 }
 
-/** The calls a body makes: each callee's name (`setX`, `onRun`, `api.call`). */
 const callsIn = (body) =>
   [...body.matchAll(/([A-Za-z_$][\w$.]*)\s*\(/g)].map((m) => m[1]).filter((n) => !/^(?:if|for|while|switch|return|catch|typeof)$/.test(n));
 
-/** Every `setX(arg)` with its argument text. */
 function setsIn(body) {
   const out = [];
   for (const m of body.matchAll(/\bset[A-Z]\w*\s*\(/g)) {
@@ -76,7 +54,6 @@ function setsIn(body) {
   return out;
 }
 
-/** The kind of one effect, read from its callback's text. */
 export function kindOf(body) {
   if (!body) return 'action';
   if (LOAD.test(body)) return 'load';
@@ -94,7 +71,6 @@ export function kindOf(body) {
   return 'action';
 }
 
-/** The oxlint findings of the rule, as { file, line, column }. */
 function sites(paths = SCOPE, root = ROOT) {
   const run = spawnSync(join(root, 'node_modules', '.bin', 'oxlint'), ['-c', '.oxlintrc.json', '--format', 'json', ...paths], {
     cwd: root,
@@ -117,7 +93,6 @@ function sites(paths = SCOPE, root = ROOT) {
     .sort((a, b) => a.file.localeCompare(b.file) || a.line - b.line);
 }
 
-/** Each site with its kind and move, read from the file. */
 export function classify(list, read) {
   return list.map((s) => {
     const text = read(s.file) ?? '';

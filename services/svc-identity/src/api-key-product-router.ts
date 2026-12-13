@@ -83,16 +83,50 @@ async function currentList(sql: Queryable, userId: string, keyId: string): Promi
   return rows[0]?.product_scopes ?? [];
 }
 
-/**
- * Top-level bind / unbind / mint / named-product exchange (not nested under
- * apiKeys) so mergeRouters cannot replace apiKeys.exchange. identity:write
- * except the public named-product exchange. Empty list stays unset.
- */
+const inlineSchema1 = z.object({ keyId: z.string().guid(), products: z.array(z.string()), factorProof: optionalFactorProof });
+const inlineSchema2 = z.object({ id: z.string().guid(), productScopes: z.array(z.string()) });
+const inlineSchema3 = z.object({ keyId: z.string().guid(), product: z.string(), factorProof: optionalFactorProof });
+const inlineSchema4 = z.object({ id: z.string().guid(), productScopes: z.array(z.string()) });
+const inlineSchema5 = z.object({
+  name: z.string().min(1).max(64),
+  scopes: z.array(z.string()).min(1),
+  products: z.array(z.string()),
+  factorProof: optionalFactorProof,
+  domainWhitelist: z.array(z.string()).optional(),
+  mode: z.enum(['live', 'sandbox']).optional(),
+});
+const inlineSchema6 = z.object({
+  id: z.string(),
+  key: z.string(),
+  prefix: z.string(),
+  mode: z.enum(['live', 'sandbox']),
+  productScopes: z.array(z.string()),
+});
+const inlineSchema7 = z.object({
+  key: z.string().min(8).max(200),
+  product: z.string().min(1).max(64),
+  request: requestSignWireSchema.optional(),
+});
+const inlineSchema8 = z.object({
+  accessToken: z.string(),
+  expiresAt: z.string(),
+  userId: z.string().guid(),
+  keyId: z.string().guid(),
+  scopes: z.array(z.string()),
+  mode: z.enum(['live', 'sandbox']),
+  product: z.string(),
+  requireSignature: z.boolean().optional(),
+  requireNonEmptyIpAllowlist: z.boolean().optional(),
+  ipAllowlist: z.array(z.string()).optional(),
+  rateLimit: keyRateLimitSchema.nullable().optional(),
+  apiVersionDefault: z.string().nullable().optional(),
+});
+
 export function createApiKeyProductRouter(sql: Sql, minter: ProductExchanger, gate: ApiKeyFactorGate) {
   return router({
     bindApiKeyProductScope: scopedProcedure('identity:write')
-      .input(z.object({ keyId: z.string().guid(), products: z.array(z.string()), factorProof: optionalFactorProof }))
-      .output(z.object({ id: z.string().guid(), productScopes: z.array(z.string()) }))
+      .input(inlineSchema1)
+      .output(inlineSchema2)
       .mutation(async ({ ctx, input }) => {
         try {
           assertDelegateCannotGrant(ctx.principal.kid);
@@ -112,8 +146,8 @@ export function createApiKeyProductRouter(sql: Sql, minter: ProductExchanger, ga
         }
       }),
     unbindApiKeyProductScope: scopedProcedure('identity:write')
-      .input(z.object({ keyId: z.string().guid(), product: z.string(), factorProof: optionalFactorProof }))
-      .output(z.object({ id: z.string().guid(), productScopes: z.array(z.string()) }))
+      .input(inlineSchema3)
+      .output(inlineSchema4)
       .mutation(async ({ ctx, input }) => {
         try {
           assertDelegateCannotGrant(ctx.principal.kid);
@@ -133,25 +167,8 @@ export function createApiKeyProductRouter(sql: Sql, minter: ProductExchanger, ga
         }
       }),
     mintApiKeyWithProductScope: scopedProcedure('identity:write')
-      .input(
-        z.object({
-          name: z.string().min(1).max(64),
-          scopes: z.array(z.string()).min(1),
-          products: z.array(z.string()),
-          factorProof: optionalFactorProof,
-          domainWhitelist: z.array(z.string()).optional(),
-          mode: z.enum(['live', 'sandbox']).optional(),
-        }),
-      )
-      .output(
-        z.object({
-          id: z.string(),
-          key: z.string(),
-          prefix: z.string(),
-          mode: z.enum(['live', 'sandbox']),
-          productScopes: z.array(z.string()),
-        }),
-      )
+      .input(inlineSchema5)
+      .output(inlineSchema6)
       .mutation(async ({ ctx, input }) => {
         try {
           assertDelegateCannotGrant(ctx.principal.kid);
@@ -172,34 +189,9 @@ export function createApiKeyProductRouter(sql: Sql, minter: ProductExchanger, ga
           toProductTrpc(err);
         }
       }),
-    /**
-     * Public: long-lived key + named product → short-lived access JWT.
-     * Bound keys must name a listed product. Empty list stays open.
-     */
     exchangeApiKeyForProduct: publicProcedure
-      .input(
-        z.object({
-          key: z.string().min(8).max(200),
-          product: z.string().min(1).max(64),
-          request: requestSignWireSchema.optional(),
-        }),
-      )
-      .output(
-        z.object({
-          accessToken: z.string(),
-          expiresAt: z.string(),
-          userId: z.string().guid(),
-          keyId: z.string().guid(),
-          scopes: z.array(z.string()),
-          mode: z.enum(['live', 'sandbox']),
-          product: z.string(),
-          requireSignature: z.boolean().optional(),
-          requireNonEmptyIpAllowlist: z.boolean().optional(),
-          ipAllowlist: z.array(z.string()).optional(),
-          rateLimit: keyRateLimitSchema.nullable().optional(),
-          apiVersionDefault: z.string().nullable().optional(),
-        }),
-      )
+      .input(inlineSchema7)
+      .output(inlineSchema8)
       .mutation(async ({ input, ctx }) => {
         try {
           assertEdgeSignedRequest(ctx.service, input.request);

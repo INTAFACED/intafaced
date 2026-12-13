@@ -4,35 +4,10 @@ import type { AbiParameter } from 'viem';
 import { loadArtifact } from './artifacts.js';
 import { accountFactoryAbi, erc20ReadAbi, smartAccountAbi, tokenFactoryAbi } from './abi.js';
 import { factoryAbi, poolAbi } from '../amm/abi.js';
-// A .mjs helper shared with scripts/compile-contracts.mjs; there is no .d.ts and none is wanted.
 import { collectSources, computeSourceHash, SUITES, suiteSourceHash, suiteSources } from '../../scripts/contract-sources.mjs';
-
-/**
- * THE COMMITTED BYTECODE IS THE BYTECODE THIS SOURCE PRODUCES — and the ABI
- * this service reads with is the ABI the contracts actually expose.
- *
- * Two failures this file exists to catch, both of which were structurally
- * possible until the toolchain landed and neither of which anything would have
- * noticed:
- *
- *   1. STALE ARTEFACTS. `contracts/out/` is committed so tests and deploys do
- *      not run a compiler. The cost of that is that somebody can edit a `.sol`,
- *      commit, and leave bytecode behind that no longer corresponds to any
- *      source in the tree — while `deploy-dev.ts` cheerfully deploys it.
- *      `sourceHash` is a sha256 over the exact compilation input; recomputing
- *      it here is what keeps "committed" from meaning "unverified".
- *
- *   2. A HAND-WRITTEN ABI THAT DRIFTED. `abi.ts` was written by hand, by
- *      necessity: there was no Solidity compiler in this toolchain, so nobody
- *      could generate it. Its own header says a reviewer can diff it by eye.
- *      Eyes are not a gate. A wrong output type there does not throw — viem
- *      decodes the same bytes into a different value, and a session's
- *      `validUntil` or `spentWei` comes back wrong with full confidence.
- */
 
 type Suite = { name: string; expect: string; sources: string[] };
 
-/** `tuple` → `(bytes32,uint48,uint128)`, recursively, with array suffixes kept. */
 function canonicalType(param: AbiParameter): string {
   if (!param.type.startsWith('tuple')) return param.type;
   const components = 'components' in param ? (param.components as readonly AbiParameter[]) : [];
@@ -52,8 +27,6 @@ describe('committed artefacts match the Solidity in this tree', () => {
       expect(artefact.contractName).toBe(name);
       expect(artefact.bytecode.length).toBeGreaterThan(2);
       expect(artefact.deployedBytecode.length).toBeGreaterThan(2);
-      // Unlinked library placeholders would deploy bytecode that reverts on the
-      // first library call. There are none, and there must stay none.
       expect(artefact.bytecode).not.toContain('__$');
     }
   });
@@ -70,8 +43,6 @@ describe('committed artefacts match the Solidity in this tree', () => {
   it('pins the compiler and EVM version, because both change the deployed address', () => {
     const artefact = loadArtifact('AccountFactory');
     expect(artefact.solcVersion).toBe('0.8.28');
-    // paris, not shanghai: no PUSH0, so this bytecode deploys on chains that
-    // have not adopted Shanghai. Changing it changes every CREATE2 address.
     expect(artefact.evmVersion).toBe('paris');
     expect(artefact.optimizer).toEqual({ enabled: true, runs: 200 });
   });
@@ -91,14 +62,6 @@ describe('committed launch artefacts match the Solidity in this tree', () => {
     }
   });
 
-  /**
-   * Staleness matters more here than anywhere else in this service.
-   *
-   * A token's CREATE2 init code IS `SovereignToken.json`'s bytecode
-   * (`launch/address.ts`), so an artefact that no longer corresponds to any
-   * source in the tree does not produce a build error — it produces confident,
-   * wrong addresses that a creator publishes.
-   */
   it('records a sourceHash that still matches the .sol files on disk', () => {
     const expected = computeSourceHash(suiteSources(launch, collectSources()));
     for (const name of ['SovereignToken', 'TokenFactory'] as const) {
@@ -108,15 +71,6 @@ describe('committed launch artefacts match the Solidity in this tree', () => {
     }
   });
 
-  /**
-   * THE PRODUCT'S CENTRAL CLAIM, CHECKED AT THE ABI.
-   *
-   * `token-factory-onchain.test.ts` proves it against deployed bytecode, which
-   * is the stronger check and needs a chain. This one needs nothing and fails
-   * the build the moment somebody adds a mint function to the template — which
-   * is the edit most likely to be waved through, because it looks like a
-   * feature.
-   */
   it('exposes no function that could inflate supply or confer control', () => {
     const names = loadArtifact('SovereignToken')
       .abi.filter((entry) => entry.type === 'function')
@@ -125,7 +79,6 @@ describe('committed launch artefacts match the Solidity in this tree', () => {
     for (const forbidden of ['mint', 'burn', 'owner', 'transferOwnership', 'renounceOwnership', 'pause', 'unpause', 'upgradeTo']) {
       expect(names, `SovereignToken must not expose ${forbidden}()`).not.toContain(forbidden);
     }
-    // The control, so this cannot pass by reading an empty list.
     expect(names).toContain('totalSupply');
     expect(names).toContain('transfer');
   });
@@ -143,10 +96,6 @@ describe('the hand-written ABI agrees with the compiled one', () => {
     { contract: 'AccountFactory' as const, handWritten: accountFactoryAbi },
     { contract: 'SmartAccount' as const, handWritten: smartAccountAbi },
     { contract: 'TokenFactory' as const, handWritten: tokenFactoryAbi },
-    // `erc20ReadAbi` is deliberately a SUBSET — reads only. This checks the
-    // entries it does declare, which is the whole job: a wrong output type here
-    // does not throw, it decodes the same bytes into a different value, and a
-    // creator is shown a supply that is not the supply.
     { contract: 'SovereignToken' as const, handWritten: erc20ReadAbi },
   ];
 
@@ -162,15 +111,12 @@ describe('the hand-written ABI agrees with the compiled one', () => {
 
           if (entry.type === 'function') {
             if (!('outputs' in actual)) throw new Error('unreachable');
-            // The one that silently corrupts values rather than throwing.
             expect(signature(actual.outputs), 'output types').toBe(signature(entry.outputs as readonly AbiParameter[]));
             expect(actual.stateMutability, 'stateMutability').toBe(entry.stateMutability);
           }
 
           if (entry.type === 'event') {
             const indexed = (params: readonly AbiParameter[]) => params.map((p) => ('indexed' in p ? Boolean(p.indexed) : false));
-            // Topic layout, not decoration: an `indexed` flag in the wrong place
-            // moves a field between topics and data, and the log stops decoding.
             expect(indexed(actual.inputs), 'indexed flags').toEqual(indexed(entry.inputs as readonly AbiParameter[]));
           }
         });
@@ -638,7 +584,6 @@ describe('committed post-quantum account artefacts match the Solidity in this tr
 });
 
 describe('the committed post-quantum account can approve a trading key, keep waited withdrawal addresses, send to them, move to its HyperEVM side and send from there, and remove a passkey, and only that (J-wallet-27 #4, #5, #6, #8, #9)', () => {
-  // Read from the committed file itself, so the check holds whatever names the artefact list carries.
   const committed = (name: string) =>
     JSON.parse(readFileSync(new URL(`../../contracts/out/${name}.json`, import.meta.url), 'utf8')) as {
       abi: { type: string; name?: string; inputs?: { type: string }[]; stateMutability?: string }[];

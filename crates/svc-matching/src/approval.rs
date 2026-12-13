@@ -1,12 +1,3 @@
-//! The two-person approval a venue or founder door spends (`action-approval-consume.ts`, and `consumeVenueKill` in
-//! `router.ts`). Two names typed in a body are attribution at most: the door names an approval and its operation,
-//! binds them to the action (`matchingActionPayloadHash`) and its target, and svc-identity consumes it once
-//! (`service_kit::approvals`). Both people must be on the venue's operator list (`MATCHING_OPERATOR_IDS`), the
-//! typed operator must be the one identity recorded as asking, a distinct second person must have approved, and every
-//! action but the protective brakes needs identity's attestation that the two are founders.
-//!
-//! The rulebook publish spends one here; the `venue` and `operator` slices' doors spend theirs through the same call.
-
 use std::sync::Arc;
 
 use service_kit::approvals::{
@@ -19,40 +10,26 @@ use service_kit::schema::js_trim;
 
 use crate::book::types::Reject;
 
-/// The consuming service, as identity binds the approval to it.
 pub const TARGET_SERVICE: &str = "svc-matching";
-/// `ACTION_APPROVAL_UNWIRED`.
 pub const UNWIRED: &str = "action_approval.identity_unwired";
-/// `ACTION_APPROVAL_MISSING`.
 pub const MISSING: &str = "action_approval.missing";
-/// `ACTION_APPROVAL_NOT_FOUNDERS`.
 pub const NOT_FOUNDERS: &str = "action_approval.not_founders";
-/// `ACTION_APPROVAL_OPERATOR_MISMATCH`.
 pub const OPERATOR_MISMATCH: &str = "action_approval.operator_not_requester";
-/// `ACTION_APPROVAL_WRONG_ACTION`.
 pub const WRONG_ACTION: &str = "action_approval.wrong_action";
-/// `ACTION_APPROVAL_NOT_OPERATOR`.
 pub const NOT_OPERATOR: &str = "action_approval.not_operator";
-/// `ACTION_APPROVAL_OPERATORS_UNSET`.
 pub const OPERATORS_UNSET: &str = "action_approval.operators_unset";
-/// `MISSING_OPERATOR` (`halt.ts`).
 pub const MISSING_OPERATOR: &str = "missing_operator";
 
-/// Why a consume gave no approval.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Refused {
-    /// `ActionApprovalConsumeError`: its code and message; the door answers 400 with both.
     Coded { code: String, message: String },
-    /// What the client threw (no reply from identity, an input out of bounds): Fastify's 500.
     Thrown(String),
 }
 
-/// `ActionApprovalConsumer`.
 pub trait Approvals: Send + Sync {
     fn consume(&self, input: &ConsumeInput<'_>) -> Result<Consumed, Refused>;
 }
 
-/// `unwiredApprovalConsumer()`: no `IDENTITY_URL`, so nothing is ever approved.
 pub struct Unwired;
 
 impl Approvals for Unwired {
@@ -65,8 +42,6 @@ impl Approvals for Unwired {
     }
 }
 
-/// `createIdentityApprovalClient(IDENTITY_URL, INTERNAL_SERVICE_SECRET, s2sKey)` for svc-matching: signed with
-/// svc-matching's own key when S2S gives it one (`tests/approval_keys.rs`), else with the shared secret.
 pub struct Identity(IdentityClient);
 
 impl Identity {
@@ -93,8 +68,6 @@ impl Approvals for Identity {
     }
 }
 
-/// `stubApprovalConsumer(approverId, requesterId)`: every consume answers this pair, attested founders, for the
-/// action its target names (`halt:BTC-USDT` is `matching.halt`). For tests and the wire replay's `set`.
 pub struct Stub {
     pub approver_id: String,
     pub requester_id: String,
@@ -120,14 +93,12 @@ impl Approvals for Stub {
     }
 }
 
-/// `readOperatorId`: the id trimmed, or `None` when it is absent or blank.
 pub fn read_operator_id(raw: Option<&str>) -> Option<String> {
     raw.map(js_trim)
         .filter(|s| !s.is_empty())
         .map(str::to_owned)
 }
 
-/// `operatorRefuse(null)`.
 pub fn operator_refuse() -> Reject {
     Reject::new(
         MISSING_OPERATOR,
@@ -135,7 +106,6 @@ pub fn operator_refuse() -> Reject {
     )
 }
 
-/// `dualControlRefuse(operatorId, confirmOperatorId)`: two distinct operator identities, or why not.
 pub fn dual_control_refuse(
     operator_id: Option<&str>,
     confirm_operator_id: Option<&str>,
@@ -156,22 +126,18 @@ pub fn dual_control_refuse(
     }
 }
 
-/// `sameUser(a, b)`.
 pub fn same_user(a: &str, b: &str) -> bool {
     js_trim(a).to_lowercase() == js_trim(b).to_lowercase()
 }
 
-/// `approvalEvidenceRef(approvalId)`: the consumed approval, as the evidence an emergency action needs.
 pub fn evidence_ref(approval_id: &str) -> String {
     format!("action-approval:{approval_id}")
 }
 
-/// `matchingActionPayloadHash(actionType, fields)`.
 pub fn action_payload_hash(action_type: &str, fields: &[(&str, &str)]) -> String {
     payload_hash(action_type, fields)
 }
 
-/// The two people a consumed approval names, and its evidence.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Authorized {
     pub operator_id: String,
@@ -179,26 +145,22 @@ pub struct Authorized {
     pub evidence_refs: Vec<String>,
 }
 
-/// Why a door spends no approval, as the door answers it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Denied {
-    /// No operator named: 200, `accepted: false`, with the typed names.
     Refused {
         operator_id: Option<String>,
         confirm_operator_id: Option<String>,
         rejected: Reject,
     },
-    /// `ActionApprovalConsumeError`: 400 with its code and message.
-    Bad { code: String, message: String },
-    /// What the client threw: Fastify's 500.
+    Bad {
+        code: String,
+        message: String,
+    },
     Thrown(String),
 }
 
-/// What a door asks to spend.
 pub struct Spend<'a> {
-    /// The operator acting: the body's `operatorId`, or the founder principal's user id.
     pub operator_id: Option<&'a str>,
-    /// The typed second name, kept only to answer a refusal with.
     pub confirm_typed: Option<&'a str>,
     pub approval_id: Option<&'a str>,
     pub operation_id: Option<&'a str>,
@@ -214,8 +176,6 @@ fn bad(code: &str, message: impl Into<String>) -> Denied {
     }
 }
 
-/// `consumeVenueKill(parsed, actionType, fields, targetId)`: in the TypeScript's order, the operator, the approval's
-/// ids, the operator list, the consume, then what identity answered.
 pub fn spend(
     approvals: &dyn Approvals,
     operator_ids: &[String],

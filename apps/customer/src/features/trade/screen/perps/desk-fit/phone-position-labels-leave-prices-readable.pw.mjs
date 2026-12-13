@@ -6,14 +6,11 @@ useDemoNode();
 
 const answerTo = (url) => demoAnswer(url, 'GET', null, { signedIn: true, now: DEMO_NOW }).json;
 
-// The demo world's BTC-PERP long with a take profit 3% above its entry and a stop loss 3% below, with its
-// liquidation price on the chart and without one, which draws the three prices further apart.
 for (const liquidation of [true, false])
   test(`desk at 390x844, liquidation price ${liquidation ? 'known' : 'unknown'}: no label or key on a position's chart covers another`, async ({
     page,
   }) => {
     await openDesk(page, 390, 844, async () => {
-      // A TEST taker fee, which the recording leaves unpublished: the labels carry their result and R, as wide as live ones.
       await page.route(/\/api\/v1\/venue\/markets(\?|$)/, (route) => {
         const answer = answerTo(route.request().url());
         return route.fulfill({
@@ -66,7 +63,6 @@ for (const liquidation of [true, false])
           }),
         marks,
       );
-    // The marks follow the price scale, which is read once a second: they have settled once two reads further apart agree.
     let last = '';
     await expect
       .poll(

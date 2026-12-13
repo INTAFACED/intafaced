@@ -4,7 +4,6 @@ import { TRADE_HEADLINES, headlinesAnswer } from '@intafaced/contracts/trade-hea
 import { headlinesReader, parseRss, rssHeadlines } from './headlines.js';
 import type { OutsideFetch } from './outside-json.js';
 
-/** The two sites' own feeds, recorded on 6 Dec 2026 and trimmed to each item's headline, link, time and categories. */
 const COINTELEGRAPH = readFileSync(new URL('./fixtures/cointelegraph-rss-2026-12-06.xml', import.meta.url), 'utf8');
 const DECRYPT = readFileSync(new URL('./fixtures/decrypt-rss-2026-12-06.xml', import.meta.url), 'utf8');
 
@@ -56,7 +55,6 @@ describe("The asset panel's Recent headlines: the latest headlines naming the co
       "Ripple CEO Says 2028 'No Longer Soon Enough' for Quantum-Safe XRP",
     ]);
     expect((await reader.headlines({ asset: 'PURR', name: 'Purr' })).headlines).toEqual([]);
-    // Two letters are too short to tell a symbol from a word.
     expect((await reader.headlines({ asset: 'OP' })).headlines).toEqual([]);
   });
 
@@ -95,12 +93,10 @@ describe("The asset panel's Recent headlines: the latest headlines naming the co
   });
 
   it('a feed larger than the cap: reading stops at the cap, that site is unread, and the other still answers (#14025)', async () => {
-    // An endless Decrypt feed of well-formed Bitcoin items: without a cap the reader would hold all of it.
     const item =
       '<item><title>Bitcoin padding</title><link>https://decrypt.co/x</link><pubDate>Sat, 06 Dec 2026 00:00:00 GMT</pubDate></item>';
     const chunk = new TextEncoder().encode(item.repeat(200));
     const limit = 32 * 1024 * 1024;
-    // The issue's bound: a cap of a few hundred kilobytes, so well under a mebibyte is read.
     const mebibyte = 1024 * 1024;
     let pulled = 0;
     const endless = () =>
@@ -126,7 +122,6 @@ describe("The asset panel's Recent headlines: the latest headlines naming the co
       ['Decrypt', true],
     ]);
 
-    // A feed that says up front it is over the cap is not read at all.
     let bodyRead = false;
     const declared = () =>
       new Response(

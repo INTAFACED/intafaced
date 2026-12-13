@@ -1,6 +1,4 @@
 // @vitest-environment happy-dom
-// What the perp desk keeps with the account, set on one device and read back as a second one would: nothing carried over
-// but the account's record, which a stand-in for identity's door keeps as the real one does (its schema, compare-and-set).
 import { deskSettingsValueSchema } from '@intafaced/contracts/desk-settings-preferences';
 import { act, useRef } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
@@ -10,8 +8,8 @@ import type { DeskMarket } from '../desk/market';
 import { DeskChartTools, type DeskChartMenu } from './DeskChartTools';
 import { DeskSettingsKey, preloadSettingsDialogs } from './DeskSettings';
 import { DeskSettingsProvider, keptSettings, useDeskSettings } from './desk-settings';
+import { TestSessionProvider } from '../../../session';
 
-// The settings dialogs load on their first opening; these tests read them opened, as a browser shows them once they arrived.
 await preloadSettingsDialogs();
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -30,8 +28,6 @@ const { session, door } = vi.hoisted(() => {
   };
   return { door, session: { api: { call, rest: () => new Promise(() => undefined) }, userId: 'u-1' as string | null } };
 });
-vi.mock('../../../session/session', () => ({ useSession: () => session }));
-vi.mock('../../../session', () => ({ useSession: () => session, useApi: () => session.api }));
 vi.mock('../../../charts/screen/owner-values', async (original) => ({
   ...(await original<typeof import('../../../charts')>()),
   useChartOwnerCounts: () => ({ status: 'loading' }),
@@ -74,7 +70,6 @@ function Desk({ menu }: { menu: DeskChartMenu }) {
 
 let host: HTMLDivElement;
 let root: Root;
-/** A device opens the desk: what another one kept on itself is not there. `same` is this device after a reload. */
 async function open(menu: DeskChartMenu = 'drawings', same = false) {
   if (root) act(() => root.unmount());
   host?.remove();
@@ -82,7 +77,13 @@ async function open(menu: DeskChartMenu = 'drawings', same = false) {
   host = document.createElement('div');
   document.body.append(host);
   root = createRoot(host);
-  await act(async () => root.render(<Desk menu={menu} />));
+  await act(async () =>
+    root.render(
+      <TestSessionProvider value={session}>
+        <Desk menu={menu} />
+      </TestSessionProvider>,
+    ),
+  );
 }
 const q = <T extends Element = HTMLElement>(css: string) => document.querySelector<T>(css)!;
 const press = (el: Element | null | undefined) => {
@@ -98,7 +99,6 @@ async function ordersPage() {
   await press(q('[data-testid="perps-menu-settings"]'));
   await press(q('[data-testid="perps-settings-tab-orders"]'));
 }
-/** The names of the indicators the menu lists (a row's note on why it draws nothing is not its name). */
 const indicators = () =>
   [...document.querySelectorAll('[data-testid="perps-fly-studies"] .lo-fly-row--plain .lo-fly-label')].map((el) => el.textContent);
 
@@ -115,9 +115,7 @@ afterEach(() => {
   localStorage.clear();
 });
 
-/** An indicator the person added, as the account keeps it. */
 const ADDED = addStudy(EMPTY_STORE, 'rsi');
-/** Takes off the one indicator the desk was opened with. */
 async function removeIndicator() {
   expect(indicators()).toHaveLength(1);
   await press(q('[data-testid="perps-fly-studies"] .lo-fly-row--plain'));
@@ -209,7 +207,6 @@ it('signed out, they stay on this device and reach no account', async () => {
   expect(indicators()).toEqual([]);
 });
 
-/** Adds Volume from the indicators menu, as a person does. */
 async function addVolume() {
   await press(q('[data-action="add-indicator"]'));
   await press(

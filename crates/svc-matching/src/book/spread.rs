@@ -25,17 +25,14 @@ use super::types::{
 
 const SCALE: Amount = Amount::whole(1);
 
-/// Exactly two legs: one anchor and one residual.
 pub const SPREAD_LEG_COUNT: usize = 2;
 
 const MAX_ID: usize = 128;
 
-/// A listing as it arrives: strings or blanks, each part `None` when absent or null.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct SpreadListingInput {
     pub spread_id: Option<String>,
     pub kind: Option<String>,
-    /// `None` when `legs` is not a list.
     pub legs: Option<Vec<SpreadLegInput>>,
     pub tick: Option<String>,
     pub lot: Option<String>,
@@ -60,7 +57,6 @@ fn length(s: &str) -> usize {
     service_kit::s2s::js_length(s)
 }
 
-/// A positive decimal string, or none: blank, zero, negative and malformed are all none, never a default.
 fn read_positive(raw: Option<&String>) -> Option<Amount> {
     let t = trim(raw?);
     if t.is_empty() {
@@ -73,7 +69,6 @@ fn fits(v: Amount) -> Option<Amount> {
     (-MAX_AMOUNT..=MAX_AMOUNT).contains(&v).then_some(v)
 }
 
-/// `a * b / d` when it is exact; none when it is not, or `d` is zero, or it does not fit.
 fn exact(a: Amount, b: Amount, d: Amount) -> Option<Amount> {
     if d == Amount::ZERO {
         return None;
@@ -86,17 +81,14 @@ fn exact(a: Amount, b: Amount, d: Amount) -> Option<Amount> {
     fits(lo)
 }
 
-/// `mulExact`: `a x b` at 18 places, or none when it is not exact or does not fit.
 pub fn mul_exact(a: Amount, b: Amount) -> Option<Amount> {
     exact(a, b, SCALE)
 }
 
-/// `divExact`: `a / b` at 18 places, or none when it is not exact, `b` is zero, or it does not fit.
 pub fn div_exact(a: Amount, b: Amount) -> Option<Amount> {
     exact(a, SCALE, b)
 }
 
-/// A leg's sign, `1` or `-1`: a plain factor, not money.
 fn sign(side: Side) -> i128 {
     match side {
         Side::Buy => 1,
@@ -104,7 +96,6 @@ fn sign(side: Side) -> i128 {
     }
 }
 
-/// `readSpreadListing`: the first missing or invalid field refuses with its own code.
 pub fn read_spread_listing(input: &SpreadListingInput) -> Result<SpreadInstrument, Reject> {
     let spread_id = input.spread_id.as_deref().map(trim).unwrap_or("");
     if spread_id.is_empty() || length(spread_id) > MAX_ID {
@@ -224,12 +215,10 @@ pub fn read_spread_listing(input: &SpreadListingInput) -> Result<SpreadInstrumen
     })
 }
 
-/// `spreadIdentity`: one string per listing; leg order is part of it.
 pub fn spread_identity(instrument: &SpreadInstrument) -> String {
     super::wire::spread_json(instrument).compact()
 }
 
-/// The anchor reference is caller data: missing, not positive, or one that would need rounding refuses.
 pub fn spread_reference_refuse(
     instrument: &SpreadInstrument,
     reference: Option<Amount>,
@@ -258,7 +247,6 @@ fn unfillable(message: impl Into<String>) -> Reject {
     refuse("spread_leg_unfillable", message)
 }
 
-/// `[anchor price, residual price]` for a spread price, or the refusal. Never rounds.
 pub fn spread_leg_prices(
     instrument: &SpreadInstrument,
     reference: Amount,
@@ -301,8 +289,6 @@ pub fn spread_leg_prices(
     Ok([reference, residual_price])
 }
 
-/// Every leg of one spread fill, or the refusal: quantities are `qty x ratio`, prices follow the leg-price rule, and
-/// each leg carries the taker's side on that leg.
 pub fn spread_leg_fills(
     instrument: &SpreadInstrument,
     reference: Amount,

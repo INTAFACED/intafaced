@@ -1,12 +1,15 @@
-// volt-room: /view
 import { copy, t as copyText, Text } from './copy';
 import { useMemo, useState } from 'react';
-import { Button, Checkbox, Segmented, Select } from '@intafaced/ui/lit';
-import { SettingsTemplate } from '@intafaced/ui/lit/templates';
+import { Banner, Col, Grid, Icon, Key, OptRow, PageHead, Panel, PickRow, Row, Rows, Seg, SwitchRow } from '@intafaced/ui/app';
+import '@intafaced/ui/app/app.css';
+import '@intafaced/ui/app/parts.css';
+import '@intafaced/ui/app/parts-shared.css';
+import '@intafaced/ui/app/parts-account.css';
 import { UI_DISPLAY_CURRENCIES, type UiDisplayCurrency } from '@intafaced/contracts/ui-view-preferences';
 import {
   usePreferences,
   savePreferences,
+  useResolvedTheme,
   type Preferences,
   type PreferencePersistence,
   currentPreferences,
@@ -14,27 +17,62 @@ import {
   usePreferenceObservation,
 } from '../../shared/preferences';
 import { useVenueMode } from '../trade';
-import { TradingSettings } from './TradingSettings';
+import { SettingsWays } from '../notifications';
+import { QuickSizesSheet } from './QuickSizesSheet';
 import { tradingSettingsCopy } from './trading-settings-copy';
 import { useAccountViewStatus } from './ViewSync';
+import { deviceTimeZone } from '../../shared/time';
+import { zoneLabel } from './zone-label';
 import { customerCopyCoverage, useCopyRevision } from '../../shared/i18n';
 import { canonicalUiLocale, uiLocales, uiLocaleDescriptor, uiDirection } from '../../shared/locale';
 
-/** The futures desk keeps its own settings (its display, order and chart pages): the way there, where the desk is on. */
+const DEFAULTS: Partial<Preferences> = {
+  theme: 'dark',
+  language: 'en',
+  hideBalances: false,
+  displayCurrency: 'USD',
+  phoneChart: 'top',
+  upColor: 'green',
+  timeZone: 'device',
+  dailyStart: 'nativeUTC',
+  dailyZone: 'America/New_York',
+  showOrders: true,
+  showFills: false,
+  confirmSend: true,
+  confirmCancel: true,
+  resetSizeOnSubmit: true,
+  quickSizes: [],
+  favoritesView: 'list',
+};
+
 function DeskSettingsLink() {
   const { t } = tradingSettingsCopy.useCopy();
   const venue = useVenueMode();
   if (venue.mode !== 'on') return null;
   return (
-    <a className="lt-link" href="/trade/futures?open=settings" data-testid="view-desk-settings">
-      {t('deskSettings')}
-    </a>
+    <div className="app-pfoot" data-testid="view-desk-settings-foot">
+      <a className="app-link" href="/trade/futures?open=settings" data-testid="view-desk-settings">
+        {t('deskSettings')}
+      </a>
+    </div>
   );
 }
+
+function deviceZone(): string {
+  try {
+    return zoneLabel(deviceTimeZone());
+  } catch {
+    return 'UTC';
+  }
+}
+
 export function View() {
   const preferences = usePreferences();
   const accountStatus = useAccountViewStatus();
   const observation = usePreferenceObservation();
+  const scheme = useResolvedTheme(preferences.theme);
+  const [sendStaysOn, setSendStaysOn] = useState(false);
+  const [quick, setQuick] = useState(() => typeof location !== 'undefined' && location.hash === '#quick');
   const [saved, setSaved] = useState<{
     persistence: PreferencePersistence;
     snapshot: Preferences;
@@ -44,7 +82,6 @@ export function View() {
   const currentSave = saved?.snapshot === preferences && saved.observation === observation ? saved : null;
   const current = copy.forLocale(preferences.language);
   const descriptor = uiLocaleDescriptor(preferences.language);
-  // Only languages with written copy are a real choice; the rest would show English under a foreign name.
   const offeredLocales = useMemo(
     () =>
       uiLocales.filter(
@@ -74,179 +111,189 @@ export function View() {
     ) : currentSave?.persistence === 'visit' ? (
       <Text k="view.language.visit.only" />
     ) : null;
+  const langOf = (key: Parameters<typeof current.languageFor>[0]) => current.languageFor(key);
+  const zones = [
+    { value: 'device', label: copyText('view.zone.device'), lang: langOf('view.zone.device') },
+    { value: 'UTC', label: 'UTC' },
+    { value: 'UTC+8', label: 'UTC+8' },
+  ];
+  const colours = [
+    { value: 'green', label: copyText('view.green.up.red.down'), lang: langOf('view.green.up.red.down') },
+    { value: 'red', label: copyText('view.red.up.green.down'), lang: langOf('view.red.up.green.down') },
+  ];
+  const tradingCopy = tradingSettingsCopy.useCopy();
   return (
     <div lang={current.renderedLocale} dir={uiDirection(current.renderedLocale)}>
-      <SettingsTemplate
-        title={copyText('view.view')}
-        description={copyText('view.choose.how.the.product.feels.on.this')}
-        state={{ kind: 'ready' }}
-        explain={
-          <p>
-            <Text k="view.explain" />
-          </p>
-        }
-        sections={
-          <>
-            <section id="view-display">
-              <h2>
-                <Text k="view.display" />
-              </h2>
-              <Select
-                layout="row"
-                label={<Text k="view.language" />}
-                aria-label={copyText('view.language')}
-                value={preferences.language}
-                options={offeredLocales.map((language) => ({
-                  value: language.code,
-                  label: language.nativeName,
-                  lang: language.code,
-                  dir: uiDirection(language.code),
-                }))}
-                onChange={(value) => {
-                  const language = canonicalUiLocale(value);
-                  if (language) save({ language });
-                }}
-                hint={
-                  !hasWritten ? (
-                    <Text k="view.language.fallback" params={{ language: descriptor.englishName }} />
-                  ) : hasFallback ? (
-                    <Text k="view.language.partial" params={{ language: descriptor.englishName }} />
-                  ) : (
-                    <Text k="view.published.translations.are.used.where.available.new" />
-                  )
-                }
+      <div data-room="settings" data-system="app" className="app-shell app-scope">
+        <Grid>
+          <PageHead
+            title={copyText('view.view')}
+            words={copyText('view.choose.how.the.product.feels.on.this')}
+            aside={accountStatus === 'synced' ? copyText('view.saved.to.account') : undefined}
+          />
+          {accountStatus === 'not-saved' && (
+            <div className="app-c12" data-view-sync="not-saved">
+              <Banner
+                icon="refresh"
+                title={copyText('view.account.sync.not.saved')}
+                words={copyText('view.account.sync.not.saved.words')}
               />
+            </div>
+          )}
+          <Col span={6} stack="col">
+            <Panel title={copyText('view.display')} id="view-display">
+              <Rows>
+                <PickRow
+                  icon="money"
+                  name={copyText('view.display.currency')}
+                  sub={copyText('view.display.currency.sub')}
+                  value={preferences.displayCurrency}
+                  chosen={preferences.displayCurrency}
+                  options={UI_DISPLAY_CURRENCIES.map((code) => ({ value: code, label: code }))}
+                  onChoose={(value) => save({ displayCurrency: value as UiDisplayCurrency })}
+                />
+                <PickRow
+                  icon="clock"
+                  name={copyText('view.time.zone')}
+                  sub={preferences.timeZone === 'device' ? deviceZone() : preferences.timeZone}
+                  value={zones.find((zone) => zone.value === preferences.timeZone)?.label}
+                  chosen={preferences.timeZone}
+                  options={zones}
+                  onChoose={(value) => save({ timeZone: value as 'UTC' | 'UTC+8' | 'device' })}
+                />
+              </Rows>
+            </Panel>
+            <Panel title={copyText('view.appearance')}>
+              <OptRow name={copyText('view.theme')}>
+                <Seg
+                  pressed
+                  label={copyText('view.theme')}
+                  options={[
+                    { id: 'dark', label: copyText('view.dark') },
+                    { id: 'light', label: copyText('view.light'), disabled: true },
+                    { id: 'system', label: copyText('view.match.device'), disabled: true },
+                  ]}
+                  chosen={scheme}
+                  onChoose={() => undefined}
+                />
+              </OptRow>
+              <Rows>
+                <PickRow
+                  icon="lang"
+                  name={copyText('view.language')}
+                  sub={
+                    !hasWritten ? (
+                      <Text k="view.language.fallback" params={{ language: descriptor.englishName }} />
+                    ) : hasFallback ? (
+                      <Text k="view.language.partial" params={{ language: descriptor.englishName }} />
+                    ) : (
+                      <Text k="view.published.translations.are.used.where.available.new" />
+                    )
+                  }
+                  value={<span lang={preferences.language}>{descriptor.nativeName}</span>}
+                  chosen={preferences.language}
+                  options={offeredLocales.map((language) => ({ value: language.code, label: language.nativeName, lang: language.code }))}
+                  onChoose={(value) => {
+                    const language = canonicalUiLocale(value);
+                    if (language) save({ language });
+                  }}
+                />
+              </Rows>
               {currentSave?.language && (
-                <p role="status" className="lt-hint">
+                <p role="status" className="app-pline">
                   {acknowledgement}
                 </p>
               )}
-              <Select
-                layout="row"
-                label={<Text k="view.up.and.down.colors" />}
-                aria-label={copyText('view.up.and.down.colors')}
-                value={preferences.upColor}
-                options={[
-                  {
-                    value: 'green',
-                    label: copyText('view.green.up.red.down'),
-                    lang: copy.forLocale(preferences.language).languageFor('view.green.up.red.down'),
-                  },
-                  {
-                    value: 'red',
-                    label: copyText('view.red.up.green.down'),
-                    lang: copy.forLocale(preferences.language).languageFor('view.red.up.green.down'),
-                  },
-                ]}
-                onChange={(value) => {
-                  save({ upColor: value as 'green' | 'red' });
-                }}
-              />
-              <div className="lt-field" data-layout="row">
-                <span>
-                  <Text k="view.default.view" />
-                </span>
-                <Segmented
-                  label={copyText('view.default.view')}
-                  value={preferences.layoutMode}
-                  options={[
-                    { value: 'simple', label: copyText('view.simple') },
-                    { value: 'pro', label: copyText('view.pro') },
-                  ]}
-                  onChange={(value) => {
-                    if (value === 'simple' || value === 'pro') save({ layoutMode: value });
-                  }}
+            </Panel>
+            <Panel title={copyText('view.money')}>
+              <Rows>
+                <SwitchRow
+                  icon="eyeoff"
+                  name={copyText('view.hide.balance.values')}
+                  sub={copyText('view.hide.balance.sub')}
+                  checked={preferences.hideBalances}
+                  onChange={(value) => save({ hideBalances: value })}
                 />
-                <small>
-                  <Text k="view.default.view.hint" />
-                </small>
-              </div>
-              <Toggle
-                label={copyText('view.hide.balance.values')}
-                checked={preferences.hideBalances}
-                onChange={(value) => {
-                  save({ hideBalances: value });
-                }}
-              />
-              <Select
-                layout="row"
-                label={<Text k="view.display.currency" />}
-                aria-label={copyText('view.display.currency')}
-                value={preferences.displayCurrency}
-                options={UI_DISPLAY_CURRENCIES}
-                onChange={(value) => {
-                  save({ displayCurrency: value as UiDisplayCurrency });
-                }}
-                hint={<Text k="view.display.currency.hint" />}
-              />
-              <Select
-                layout="row"
-                label={<Text k="view.time.zone" />}
-                aria-label={copyText('view.time.zone')}
-                value={preferences.timeZone}
-                options={[
-                  'UTC',
-                  'UTC+8',
-                  {
-                    value: 'device',
-                    label: copyText('view.device.time.zone'),
-                    lang: copy.forLocale(preferences.language).languageFor('view.device.time.zone'),
-                  },
-                ]}
-                onChange={(value) => {
-                  save({ timeZone: value as 'UTC' | 'UTC+8' | 'device' });
-                }}
-                hint={<Text k="view.daily.labels.independent" />}
-              />
-            </section>
-            <TradingSettings />
-            <DeskSettingsLink />
-            <div className="lt-actions">
-              <Button
-                tone="secondary"
-                onClick={() => {
-                  save({
-                    theme: 'dark',
-                    layoutMode: 'simple',
-                    language: 'en',
-                    hideBalances: false,
-                    displayCurrency: 'USD',
-                    phoneChart: 'top',
-                    upColor: 'green',
-                    timeZone: 'device',
-                    dailyStart: 'nativeUTC',
-                    dailyZone: 'America/New_York',
-                    showOrders: true,
-                    showFills: false,
-                    confirmSend: true,
-                    confirmCancel: true,
-                    resetSizeOnSubmit: true,
-                    quickSizes: [],
-                    favoritesView: 'list',
-                  });
-                }}
-              >
-                <Text k="view.restore.defaults" />
-              </Button>
-              <p role="status" className="lt-hint">
-                {!currentSave?.language && acknowledgement}
-              </p>
-              {accountStatus === 'not-saved' && (
-                <p role="status" className="lt-hint" data-view-sync="not-saved">
-                  <Text k="view.account.sync.not.saved" />
+              </Rows>
+            </Panel>
+            <div className="app-restore">
+              <Key variant="quiet" onClick={() => save(DEFAULTS)}>
+                <Icon name="refresh" small />
+                {copyText('view.restore.defaults')}
+              </Key>
+            </div>
+            <p role="status" className="app-pline">
+              {!currentSave?.language && acknowledgement}
+            </p>
+          </Col>
+          <Col span={6} stack="col">
+            <Panel title={copyText('view.charts.and.trading')} id="view-trading">
+              <Rows>
+                <PickRow
+                  icon="chart"
+                  name={copyText('view.up.and.down.colors')}
+                  sub={colours.find((colour) => colour.value === preferences.upColor)?.label}
+                  chosen={preferences.upColor}
+                  options={colours}
+                  onChoose={(value) => save({ upColor: value as 'green' | 'red' })}
+                />
+              </Rows>
+              <OptRow name={copyText('view.chart.on.phone')}>
+                <Seg
+                  pressed
+                  label={copyText('view.chart.on.phone')}
+                  options={[
+                    { id: 'top', label: copyText('view.top') },
+                    { id: 'bottom', label: copyText('view.bottom') },
+                    { id: 'hidden', label: copyText('view.hidden') },
+                  ]}
+                  chosen={preferences.phoneChart}
+                  onChoose={(phoneChart) => save({ phoneChart })}
+                />
+              </OptRow>
+              <Rows>
+                <li>
+                  <Row
+                    lead={<Icon name="trade" small />}
+                    name={tradingCopy.t('quickSizes')}
+                    sub={
+                      <span className="app-num">
+                        {preferences.quickSizes.length ? preferences.quickSizes.join(' · ') : copyText('view.quick.sizes.none')}
+                      </span>
+                    }
+                    chevron
+                    onPress={() => setQuick(true)}
+                    testId="view-quick-sizes-row"
+                  />
+                </li>
+                <SwitchRow
+                  name={copyText('view.show.working.orders')}
+                  checked={preferences.showOrders}
+                  onChange={(showOrders) => save({ showOrders })}
+                />
+                <SwitchRow
+                  name={copyText('view.show.old.fills')}
+                  checked={preferences.showFills}
+                  onChange={(showFills) => save({ showFills })}
+                />
+                <SwitchRow name={copyText('view.confirm.before.send')} checked onChange={() => setSendStaysOn(true)} />
+                <SwitchRow
+                  name={copyText('view.confirm.before.cancel')}
+                  checked={preferences.confirmCancel}
+                  onChange={(confirmCancel) => save({ confirmCancel })}
+                />
+              </Rows>
+              {sendStaysOn && (
+                <p role="status" className="app-pline" data-testid="view-confirm-send-stays">
+                  {tradingCopy.t('summaryLocked')}
                 </p>
               )}
-            </div>
-          </>
-        }
-      />
+            </Panel>
+            <SettingsWays title={copyText('view.notifications')} />
+          </Col>
+        </Grid>
+        {quick && <QuickSizesSheet onClose={() => setQuick(false)} foot={<DeskSettingsLink />} />}
+      </div>
     </div>
-  );
-}
-function Toggle({ label, checked, onChange }: { label: string; checked: boolean; onChange: (value: boolean) => void }) {
-  return (
-    <Checkbox layout="row" checked={checked} onCheckedChange={onChange}>
-      {label}
-    </Checkbox>
   );
 }

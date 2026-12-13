@@ -1,8 +1,3 @@
-/**
- * Execution room (/execution): work a large order over time (TWAP / VWAP / POV), show only a part of it (iceberg), spread
- * it over a price range (scaled), read every child order and fill, and see which routing capabilities exist and which are
- * blocked. Everything shown is read from the service; nothing is invented.
- */
 import { useState } from 'react';
 import type { ScreenProps } from '../../../../app/screen-types';
 import { Tag } from '@intafaced/ui/lit';

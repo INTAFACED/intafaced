@@ -1,20 +1,15 @@
 // @vitest-environment happy-dom
-// A control that sends an intent kind the real venue adapter refuses `not_offered` before signing
-// (packages/venue-hyperliquid/src/not-offered.ts) is offered only once the venue answers the read that feature needs.
-// On the beta's venue the read is refused `not_offered`, so the room says the venue doesn't offer it and draws no
-// field or button that would ask the person to sign something the adapter then refuses. On a venue that answers the read
-// (the TEST simulator), the same controls stay.
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import type { VenueMarket } from './venue-api';
+import { venueSubAccountAssetSchema } from '@intafaced/contracts/trade-venue-door';
+import type { VenueMarket, VenueUp } from './venue-api';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 const NOT_OFFERED = { ok: false, code: 'trade.venue.not_offered', message: 'not offered by this venue' } as const;
 const ANSWERED = { asOf: '2026-12-07T10:00:00.000Z', value: [] as never[] };
 
-/** What the venue answers each read keyed by its first segment (`subs`, `mm`): refused, or answered with nothing held. */
 const reads = vi.hoisted(() => ({ answer: 'refused' as 'refused' | 'answered' }));
 const readOf = (key: string, answered: unknown) => {
   const named = /^(subs|mm):/.test(key);
@@ -60,11 +55,18 @@ function draw(node: React.ReactNode): HTMLElement {
   return host;
 }
 
+const STATUS: VenueUp = {
+  enabled: true,
+  available: true,
+  venue: { id: 'hyperliquid-testnet', displayName: 'TEST venue', proofLevel: 'simulator' },
+  test: true,
+  chainId: null,
+  builder: null,
+};
 const run = vi.fn();
 const buttons = (el: Element) => [...el.querySelectorAll('button')].map((b) => b.textContent?.trim());
 const fields = (el: Element) => [...el.querySelectorAll('input')].map((i) => i.getAttribute('aria-label'));
 
-// Only the fields the margin step reads: its symbol and the deployer's margin account.
 const MARKET_FIELDS: Pick<VenueMarket, 'symbol' | 'marginAccount'> = {
   symbol: 'xyz:TEST-PERP',
   marginAccount: { known: true, value: { name: 'TEST deployer margin', collateralAsset: 'USDC', marginMode: 'isolated' } },
@@ -72,7 +74,7 @@ const MARKET_FIELDS: Pick<VenueMarket, 'symbol' | 'marginAccount'> = {
 const MARKET = MARKET_FIELDS as VenueMarket;
 
 it('the venue room offers no sub-account to open where the venue refuses sub-accounts, and says so', () => {
-  const el = draw(<SubAccountsPanel owner="0xowner" balances={null} test run={run} onMoved={() => undefined} />);
+  const el = draw(<SubAccountsPanel owner="0xowner" status={STATUS} balances={null} run={run} onMoved={() => undefined} />);
   expect(el.querySelector('[data-line="not-published"]')?.textContent).toBe('This venue offers no sub-accounts.');
   expect(buttons(el)).not.toContain('Open sub-account');
   expect(fields(el)).not.toContain('Name for a new sub-account');
@@ -80,7 +82,7 @@ it('the venue room offers no sub-account to open where the venue refuses sub-acc
 
 it('the venue room still offers a sub-account to open where the venue answers its sub-accounts', () => {
   reads.answer = 'answered';
-  const el = draw(<SubAccountsPanel owner="0xowner" balances={null} test run={run} onMoved={() => undefined} />);
+  const el = draw(<SubAccountsPanel owner="0xowner" status={STATUS} balances={null} run={run} onMoved={() => undefined} />);
   expect(buttons(el)).toContain('Open sub-account');
   expect(el.querySelector('[data-line="not-published"]')).toBeNull();
 });
@@ -91,7 +93,7 @@ const VENUE = {
   down: null,
   modes: ['one_way'],
   moves: false,
-  marginAsset: 'USDC-PERP',
+  marginAsset: venueSubAccountAssetSchema.parse('USDC-PERP'),
 } as const;
 
 it('the all-venues positions offer no sub-account to open on a venue that refuses sub-accounts, and say so', () => {

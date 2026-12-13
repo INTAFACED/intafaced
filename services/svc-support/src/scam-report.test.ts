@@ -5,12 +5,6 @@ import { createSupportRouter } from './router.js';
 import { MemorySafetyBook, SafetyCases } from './safety-cases.js';
 import { SupportService } from './support-service.js';
 
-/**
- * A scam report through the router (BK-safe-02, J-bank-18 #3): a request in the scam category with a case note naming
- * the amount and the transfer, once per key; a transfer the person did not send refused; a bank that cannot be asked
- * leaves the report untaken; the general form refuses the category.
- */
-
 const authConfig = {
   secret: 'a-support-scam-report-test-secret-long-enough-xxxx',
   issuer: 'intafaced',
@@ -98,12 +92,10 @@ describe('a scam report (J-bank-18 #3)', () => {
     expect(tickets.map((t) => [t.id, t.category, t.subject])).toEqual([[ack.ticketId, 'scam', 'Scam report']]);
     expect(tickets[0]!.body).toContain('Amount: 25.5 USDT');
     expect(tickets[0]!.body).toContain(`Transfer: ${ANNS_TRANSFER}`);
-    // Once: the same key answers with the same acknowledgement, without asking the bank again or making a second request.
     expect(await ann.safety.reportScam(REPORT)).toEqual(ack);
     expect(asked).toHaveLength(1);
     expect(await support.listMyTickets({ userId: ANN, limit: 50 })).toHaveLength(1);
     expect((await ann.safety.mine()).acknowledgements).toEqual([ack]);
-    // One report per transfer (BK-safe-02's key): the same transfer reported again, in other words, answers with the first.
     expect(await ann.safety.reportScam({ ...REPORT, amount: '30', contactedBy: 'email' })).toEqual(ack);
     expect(await support.listMyTickets({ userId: ANN, limit: 50 })).toHaveLength(1);
   });
@@ -132,7 +124,6 @@ describe('a scam report (J-bank-18 #3)', () => {
     expect(asked).toEqual([]);
     expect(await ann.safety.reportScam(before)).toEqual(ack);
     expect((await support.listMyTickets({ userId: ANN, limit: 50 })).map((t) => t.body.includes('Transfer:'))).toEqual([false]);
-    // A transfer only after sending; after sending, always one.
     expect(await codeOf(ann.safety.reportScam({ ...before, transferId: ANNS_TRANSFER }))).toBe('BAD_REQUEST');
     const { transferId: _drop, ...noTransfer } = REPORT;
     expect(await codeOf(ann.safety.reportScam(noTransfer))).toBe('BAD_REQUEST');

@@ -1,6 +1,3 @@
-// garden/no-deep-entry on planted journey files: a `goto` of a detail route, an alias, a business page or a path built
-// from values is refused and names the fix; the front page, Home, a menu row, a listed room, an emailed-link room,
-// another app's address and the crawl itself are quiet. That the list matches the app: tooling/lint/deep-entries.test.mjs.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
@@ -37,18 +34,18 @@ function findings(files) {
 }
 
 const journey = [
-  "await page.goto('/trade/copy/abc');", // 1: a detail route
-  "await page.goto('/exchange');", // 2: an alias
-  'await page.goto(`/trade/spot/${pair}`);', // 3: built from values
-  "await page.goto('/pay/onboarding/business');", // 4: a business page
+  "await page.goto('/trade/copy/abc');",
+  "await page.goto('/exchange');",
+  'await page.goto(`/trade/spot/${pair}`);',
+  "await page.goto('/pay/onboarding/business');",
   "await page.goto('/');",
   "await page.goto('/home');",
-  "await page.goto('/money/activity?tab=orders');", // a menu row, with its query
-  "await page.goto('/trade/journal');", // the Journal menu row
-  "await page.goto('/wallet');", // listed in All services
+  "await page.goto('/money/activity?tab=orders');",
+  "await page.goto('/trade/journal');",
+  "await page.goto('/wallet');",
   "await page.goto('/login');",
-  "await page.goto('/completePasswordReset');", // an emailed link's room
-  'await page.goto(stackUrl("admin"));', // another app
+  "await page.goto('/completePasswordReset');",
+  'await page.goto(stackUrl("admin"));',
   "await page.goto('https://example.test/x');",
 ].join('\n');
 

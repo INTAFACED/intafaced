@@ -1,6 +1,5 @@
 import { defineCopy } from '../../../../shared/i18n';
 
-/** English source only. The perp desk's alerts panel and its alert dialog. */
 export const deskAlertsCopy = defineCopy('trade.perps.alerts', {
   Alerts: 'Alerts',
   'Add new': 'Add new',

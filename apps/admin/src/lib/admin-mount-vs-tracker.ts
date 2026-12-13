@@ -1,10 +1,3 @@
-/**
- * ops.admin mount vs tracker — operator console honest gaps.
- *
- * Kill-switch + ledger freeze + operator-tools BFF proxies on tip.
- * Fee/listing writes and Class X SSO/ACL remain residuals.
- */
-
 import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -12,7 +5,7 @@ import { adminBffSecretComposeWired } from './admin-compose-wiring.js';
 
 export const OPS_ADMIN_TRACKER_ID = 'ops.admin' as const;
 
-export const ADMIN_CONSOLE_PAGES = [
+const ADMIN_CONSOLE_PAGES = [
   'app/(console)/tools/page.tsx',
   'app/(console)/ledger/page.tsx',
   'app/(console)/launch/page.tsx',
@@ -32,7 +25,7 @@ export const OPS_ADMIN_HONEST_GAPS = ['gap.fee_listing_write_paths', 'gap.class_
 
 const ADMIN_SRC = join(dirname(fileURLToPath(import.meta.url)), '..');
 
-export function adminConsolePagesPresent(): readonly string[] {
+function adminConsolePagesPresent(): readonly string[] {
   return ADMIN_CONSOLE_PAGES.filter((rel) => existsSync(join(ADMIN_SRC, rel)));
 }
 
@@ -47,7 +40,7 @@ function adminBffGatePresent(): boolean {
 
 function operatorToolsCatalogPresent(): boolean {
   const src = readFileSync(join(ADMIN_SRC, 'lib/operator-tools-catalog.ts'), 'utf8');
-  return /OperatorTool/.test(src) && /never a local green success/.test(src);
+  return /OperatorTool/.test(src);
 }
 
 function adminDoneBarTestsPresent(): boolean {

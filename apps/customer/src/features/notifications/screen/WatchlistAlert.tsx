@@ -6,7 +6,6 @@ import { Button } from '@intafaced/ui/lit';
 import { ALERT_CONDITIONS, directionOfCondition, type AlertCondition, type WatchlistIntent } from './notify-api';
 import type { AlertMarket } from './use-alerts';
 
-/** The reasons the page switches its forms off, each a copy key that needs no values. */
 export type BlockedReason =
   | 'reasonBusy'
   | 'reasonUnsure'
@@ -26,11 +25,6 @@ const CONDITION_KEY = {
   crossing: 'crossing',
 } as const satisfies Record<AlertCondition, string>;
 
-/**
- * One alert on each market of the person's favourites, all saved together or not at all. The favourites live on this device, so
- * the list is sent with the request; the same price is used for every market. The panel sends nothing itself: Save hands the
- * reviewed intent to the page, which owns the one-at-a-time gate and the notices.
- */
 export function WatchlistAlert({
   markets,
   userId,
@@ -41,17 +35,14 @@ export function WatchlistAlert({
 }: {
   markets: readonly AlertMarket[];
   userId: string | null;
-  /** Places left under the price-alert quota; `null` when it is not known. */
   room: number | null;
   blockedReason: BlockedReason | null;
   busy: boolean;
-  /** Sends the reviewed intent. `refused` means nothing was saved and the person may change it; the others end this attempt. */
   onSave: (intent: WatchlistIntent) => Promise<'saved' | 'unknown' | 'refused'>;
 }) {
   const copy = alertsCopy.useCopy();
   const id = useId();
   const { favorites } = useFavorites(userId);
-  // A favourite is a symbol such as BTC/USDT; an alert watches the market behind it.
   const listed = useMemo(() => {
     const bySymbol = new Map(markets.map((market) => [market.label, market]));
     const found = favorites.flatMap((symbol) => {
@@ -119,7 +110,6 @@ export function WatchlistAlert({
               disabled={busy || blockedReason !== null}
               onClick={() => {
                 void onSave(review).then((result) => {
-                  // A saved or unsure attempt is over: sending the same batch again would double it.
                   if (result === 'refused') return;
                   setReview(null);
                   if (result === 'saved') {

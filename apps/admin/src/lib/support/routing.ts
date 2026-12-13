@@ -6,30 +6,18 @@ import type {
   SUPPORT_DESK_TICKET_SET_SKILL,
 } from '@intafaced/contracts/support-desk-procedures';
 
-/**
- * Who gets which request (SP-routing-01), and the logs the agent directory and the group settings read (SP-agents-01,
- * SP-desk-04), as the console reads and sets them.
- *
- * svc-support routes a request placed in a group whose routing is on: in turn (round robin) or to the least loaded agent,
- * among the people with capacity, the request's skill and an online status. Capacity is blank until a lead sets it, and a
- * blank capacity means the person is never assigned automatically. A request no agent can take waits with
- * `support.no_agent_available`. Everything here is exactly svc-support's answer; a shape that does not read is null.
- */
-
 export const ROUTING_MODES = ['off', 'round_robin', 'load_balanced'] as const;
 export type RoutingMode = (typeof ROUTING_MODES)[number];
 const NO_AGENT_AVAILABLE = 'support.no_agent_available' as const;
 type SupportGroupLog = ProcedureOutput<typeof SUPPORT_DESK_GROUPS_LOG>;
 type SupportRoutingSetModeReply = ProcedureOutput<typeof SUPPORT_DESK_ROUTING_SET_MODE>;
 type SupportRequiredSkillReply = ProcedureOutput<typeof SUPPORT_DESK_TICKET_SET_SKILL>;
-/** The same rule svc-support binds an agent's skills and a request's need with. */
 export const SKILL_PATTERN = /^[a-z0-9][a-z0-9_-]{0,39}$/;
 const SKILLS_MAX = 20;
 const CAPACITY_MAX = 10_000;
 
 const MODE_WORDS: Readonly<Record<RoutingMode, string>> = { off: 'Off', round_robin: 'In turn', load_balanced: 'Least loaded' };
 
-/** A group's routing mode in words. Null means no lead has set one. */
 export function modeWords(mode: RoutingMode | null): string {
   return mode === null ? 'Not set' : MODE_WORDS[mode];
 }
@@ -45,14 +33,12 @@ export interface GroupRoutingRow {
 
 export interface StaffRoutingRow {
   readonly userId: string;
-  /** Null is blank: never assigned automatically. */
   readonly capacity: number | null;
   readonly skills: readonly string[];
 }
 
 export interface RoutingOverview {
   readonly groups: readonly GroupRoutingRow[];
-  /** Only people a lead has set routing for. Someone not listed has a blank capacity and no skills. */
   readonly staff: readonly StaffRoutingRow[];
   readonly sweepSeconds: number | null;
 }
@@ -102,7 +88,6 @@ export interface GroupLogRow {
 const isMode = (v: unknown): v is RoutingMode => typeof v === 'string' && (ROUTING_MODES as readonly string[]).includes(v);
 const isGroupLogAction = (v: string): v is GroupLogAction => (GROUP_LOG_ACTIONS as readonly string[]).includes(v);
 
-/** `groupsLog`, oldest first. An action this console has no words for is not guessed at: the whole log is unread. */
 export function groupLogRows(rows: SupportGroupLog): GroupLogRow[] | null {
   const out: GroupLogRow[] = [];
   for (const row of rows) {
@@ -128,7 +113,6 @@ export interface SetModeResult {
   readonly routed: readonly RouteOutcome[];
 }
 
-/** `routingSetMode`'s answer, as the desk shows it. */
 export function setModeResult(reply: SupportRoutingSetModeReply): SetModeResult {
   const { groupId, mode, cursorUserId } = reply.routing;
   return { routing: { groupId, mode, cursorUserId }, routed: reply.routed };
@@ -139,12 +123,10 @@ export interface RequiredSkillResult {
   readonly outcome: RouteOutcome;
 }
 
-/** `ticketSetRequiredSkill`'s answer, as the desk shows it. */
 export function requiredSkillResult(reply: SupportRequiredSkillReply): RequiredSkillResult {
   return { requiredSkill: reply.routing.requiredSkill, outcome: reply.outcome };
 }
 
-/** What one routing pass did, in a sentence, from svc-support's answer. */
 export function outcomeWords(o: RouteOutcome): string {
   if (o.status === 'assigned') return `it was assigned automatically to ${o.assigneeId}`;
   if (o.status === 'queued') return `no agent is available to take it, so it waits (${o.code})`;
@@ -162,7 +144,6 @@ export type RoutingActionRequest =
 const isCapacityInput = (v: unknown): v is number | null =>
   v === null || (typeof v === 'number' && Number.isInteger(v) && v >= 0 && v <= CAPACITY_MAX);
 
-/** Strict reader for the browser's request. Anything that is not exactly this shape is null and nothing is sent. */
 export function readRoutingActionRequest(raw: Record<string, unknown>): RoutingActionRequest | null {
   if (raw.action === 'routing_mode') {
     if (!isUuid(raw.groupId) || !isMode(raw.mode)) return null;
@@ -183,7 +164,6 @@ export function readRoutingActionRequest(raw: Record<string, unknown>): RoutingA
   return null;
 }
 
-/** A typed capacity: blank is "not set" (null); anything but a whole number from 0 is refused here. */
 export function parseCapacity(text: string): { ok: true; value: number | null } | { ok: false; why: string } {
   const t = text.trim();
   if (t === '') return { ok: true, value: null };
@@ -192,7 +172,6 @@ export function parseCapacity(text: string): { ok: true; value: number | null } 
   return { ok: true, value: Number(t) };
 }
 
-/** Comma-separated skills, lowercased and trimmed, each a short tag. Repeats are kept once. */
 export function parseSkills(text: string): { ok: true; value: string[] } | { ok: false; why: string } {
   const tags = [
     ...new Set(
@@ -259,7 +238,6 @@ export function skillGate(me: StaffMemberView | null, skillText: string, current
   return { ok: true };
 }
 
-/** A request's routing state in words. */
 export function ticketStateWords(r: TicketRoutingView): string {
   if (r.state === 'assigned') return 'Assigned automatically';
   if (r.state === 'no_agent') return 'No agent available';

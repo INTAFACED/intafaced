@@ -9,7 +9,6 @@ const ETH: LinkContext = { symbol: 'ETH/USDT', venue: 'test-venue', kind: 'spot'
 const SOL: LinkContext = { symbol: 'SOL', venue: 'test-venue', kind: 'perpetual' };
 const NOW = new Date('2026-11-27T09:00:00.000Z');
 
-/** markets, chart and book in red on BTC; trades alone in blue on SOL. */
 const grouped = () =>
   joinGroup(
     joinGroup(joinGroup(joinGroup(NO_LINKS, 'markets', 'red', BTC), 'chart', 'red', ETH), 'book', 'red', ETH),

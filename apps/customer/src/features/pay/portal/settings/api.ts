@@ -38,18 +38,13 @@ import {
   PAY_MERCHANT_OPS_PERMISSIONS_CATALOGUE,
 } from '@intafaced/contracts/pay-merchant-ops-procedures';
 
-/** A filter is the page's text, sent as before: the service checks it against its own list and refuses any other. */
 const baseSettingsApi = ({ confirmDestinationStepUp, queryRecord, mutateRecord, listRecord }: PortalTools) => ({
-  /** The names are the merchant's own, stored on the account the service derives from the session (never from this call). */
   createMerchant: (feeBps: number, businessDetails: Record<string, string>, names: { legalName: string; displayName?: string }) =>
     mutateRecord(PAY_MERCHANT_CREATE, { mode: 'gateway', pricing: { feeBps }, settlementPrefs: { businessDetails }, ...names }),
-  /** The business step's draft, kept by svc-pay for the signed-in person before an account exists (J-merchant-02 #1). */
   onboardingDraft: (signal?: AbortSignal) => queryRecord(PAY_MERCHANT_ONBOARDING_DRAFT, undefined, signal),
-  /** `seq` rises with each change, so the service keeps the newest; sent keepalive so a save made while leaving lands. */
   saveOnboardingDraft: (fields: p.OnboardingDraftFields, seq: number) =>
     mutateRecord(PAY_MERCHANT_SAVE_ONBOARDING_DRAFT, { fields, seq }, { keepalive: true }),
   submitKyb: (merchantId: string, kybRef: string) => mutateRecord(PAY_MERCHANT_SUBMIT_KYB, { merchantId, kybRef }),
-  /** Confirms the destination with the owner's code or passkey, then saves it with that single-use approval. */
   setPayoutDestination: async (merchantId: string, railId: string, kind: string, ref: string, proof: DestinationProof) => {
     const approved = await confirmDestinationStepUp({ merchantId, railId, kind, ref }, proof);
     if (!approved.ok) return approved;
@@ -120,7 +115,6 @@ const baseSettingsApi = ({ confirmDestinationStepUp, queryRecord, mutateRecord, 
     mutateRecord(PAY_MERCHANT_OPS_NOTIFICATIONS_PREFERENCES_SET, input),
 });
 
-/** The settings client: the shared calls, then the account pages' own (`account/api.ts`) and the business application's. A method name used twice fails `api-registry.test.ts`. */
 export const settingsApi = (tools: PortalTools) => ({
   ...baseSettingsApi(tools),
   ...accountApi(tools),

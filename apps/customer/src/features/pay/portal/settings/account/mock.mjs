@@ -1,16 +1,13 @@
-// TEST DATA ONLY. Nothing here is a real merchant, person, address, amount or id.
 import { NOT_MINE, DAY, MERCHANT_ID, USER_ID, hex, iso, ok, page, refuse } from '../../mock/shared.mjs';
 
 const CHILD_A = hex('c1', 1);
 const CHILD_B = hex('c2', 2);
 const REQ_PENDING = hex('d1', 1);
 
-/** A profile's own fields, without its id, version and second-approval rule (svc-pay's `ProfileFields`). */
 function fieldsOf({ merchantId: _m, version: _v, secondApprovalEnabled: _s, ...fields }) {
   return fields;
 }
 
-/** The account pages' stand-in: business details, setup progress, activity, team filters and a small platform network. */
 export function createAccountMock(ctx) {
   const { scenario, now, state } = ctx;
   const quiet = scenario === 'quiet';
@@ -37,7 +34,6 @@ export function createAccountMock(ctx) {
     statementDescriptor: null,
     industry: null,
   };
-  // Each change carries every field before and after it, and the version it was made against, as svc-pay answers.
   const live = fieldsOf(state.profile);
   state.profileHistory = [
     {
@@ -145,11 +141,6 @@ export function createAccountMock(ctx) {
       createdAt: iso(now - 10 * DAY),
     },
   ];
-  /**
-   * The account's activity feed, newest first, drawn from the same records the other pages show: payments and disputes
-   * from the world, team and verification changes from the team and compliance pages, exports, payout requests and
-   * webhook deliveries from theirs. Read when asked, so a change made on another page shows up here.
-   */
   const activityRows = () => {
     const w = ctx.world;
     const rows = [];
@@ -164,7 +155,6 @@ export function createAccountMock(ctx) {
         detail,
       });
     for (const p of w.payments.filter((x) => ['captured', 'settled', 'refunded'].includes(x.status)).slice(0, 4))
-      // five minutes after the payment began: the very moment its own history records the money being taken
       add(Date.parse(p.createdAt) + 5 * 60_000, 'system', 'captured', 'payment', p.id, { amount: p.amount, asset: p.assetId });
     for (const r of w.refunds.filter((x) => x.status !== 'reversed'))
       add(r.createdAt, USER_ID, 'refunded', 'payment', r.paymentId, { amount: r.amount, asset: r.assetId });
@@ -182,8 +172,6 @@ export function createAccountMock(ctx) {
       add(e.completedAt ?? e.createdAt, e.requestedBy, `export_${e.status === 'failed' ? 'failed' : 'ready'}`, 'export', e.jobId, {
         status: e.status,
       });
-    // The real feed has one row per approval, from its current status, at the time it was asked for (svc-pay activity.ts):
-    // no row per approve or send, and no destination rows (destinations are not a feed object type). The stand-in keeps to that.
     for (const a of state.approvals ?? [])
       add(a.createdAt, a.makerUserId, `payout_${a.status === 'pending' ? 'pending' : a.status}`, 'approval', a.approvalId, {
         status: a.status,
@@ -203,11 +191,6 @@ export function createAccountMock(ctx) {
       .map((r, i) => ({ ...r, id: `act-${String(i + 1).padStart(3, '0')}` }));
   };
 
-  /**
-   * The child a request names. The Network board opens `/pay/network/TEST-child`, which stands for the first child, so the
-   * page shows a business instead of an error. Any other id is either a business that is not in this network, or, for an
-   * account that is not a platform at all, a read this account has no network for.
-   */
   const childFor = (id) => state.children.find((c) => c.id === (id === 'TEST-child' ? CHILD_A : id));
   const noChild = (route) =>
     ctx.myAccess === 'payfac' ? refuse(route, 403, 'pay.submerchant_out_of_scope') : refuse(route, 403, 'pay.submerchant_not_onboarded');
@@ -223,10 +206,7 @@ export function createAccountMock(ctx) {
             documents: { state: 'pending_vendor' },
             terms: state.terms ?? { state: 'not_configured' },
             destination: {
-              // As svc-pay's onboarding.ts: only a destination verified with a step-up counts (held or active), never an
-              // unverified one (J-merchant-02 #5).
               present: Boolean(state.destination?.verified) || !quiet,
-              // the same destinations the Destinations page lists: one list, one set of ids
               destinations:
                 state.destination || !quiet
                   ? ctx.world.destinations.map((d) => ({ railId: d.railId, kind: d.kind, destinationMasked: d.destinationMasked }))
@@ -240,7 +220,6 @@ export function createAccountMock(ctx) {
             ],
           });
         case 'merchant.terms.accept':
-          // Like the service: nothing to accept until a version is published (a test sets state.terms), and only the version shown.
           if (gone) return refuse(route, 404, 'pay.merchant_not_found');
           if (!state.terms || state.terms.state === 'not_configured') return refuse(route, 412, 'pay.merchant_terms_unset');
           if (input.version !== state.terms.version) return refuse(route, 409, 'pay.merchant_terms_version_stale');

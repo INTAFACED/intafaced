@@ -1,9 +1,3 @@
-/**
- * List live TWAP/VWAP/POV parents with no current execution owner.
- *
- * Desk dashboard door. Originator stays visible; this never invents an
- * owner, never places children, and does not touch matching.
- */
 import type { AlgoKind, ApprovedAlgoParent, ApprovedAlgoParentStore } from './oms-start.js';
 
 type UnattendedLiveParent = {

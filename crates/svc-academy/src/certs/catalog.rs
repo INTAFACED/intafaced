@@ -1,8 +1,3 @@
-//! The certificate catalogue (`certs/catalog.ts`): code-seeded, no database. A requirement is a curriculum slug, or
-//! `assessment:<slug>` for a published assessment's pass. Foundations is the one published certificate; Markets,
-//! Builder and Sovereign have none until the owner writes their definitions here, so their progress, enrolment and
-//! claims refuse `academy.certificate_unpublished`.
-
 use std::sync::OnceLock;
 
 use service_kit::json::Json;
@@ -10,15 +5,11 @@ use service_kit::schema::js_trim;
 
 use crate::curriculum::spine;
 
-/// `CertDefinition`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CertDefinition {
-    /// Stable id, e.g. `foundations-v1`.
     pub id: String,
     pub title: String,
-    /// The programme path it belongs to; a test fixture that is not a path certificate may have none.
     pub path: Option<String>,
-    /// Curriculum slugs, or `assessment:<slug>`.
     pub required_item_slugs: Vec<String>,
 }
 
@@ -32,7 +23,6 @@ impl CertDefinition {
         }
     }
 
-    /// `certDefinitions`' row: `{ id, title, requiredItemSlugs }`.
     pub fn json(&self) -> Json {
         Json::obj([
             ("id", Json::str(self.id.clone())),
@@ -50,10 +40,8 @@ impl CertDefinition {
     }
 }
 
-/// `CERT_PATHS`: the paths a certificate may belong to, in the programmes' order.
 pub const CERT_PATHS: [&str; 4] = ["foundations", "markets", "builder", "sovereign"];
 
-/// `FOUNDATIONS_V1`: every Foundations curriculum item on tip.
 pub fn foundations_v1() -> CertDefinition {
     CertDefinition::new(
         "foundations-v1",
@@ -71,17 +59,13 @@ pub fn foundations_v1() -> CertDefinition {
     )
 }
 
-/// `CERT_CATALOG`: the owner-published certificates.
 pub fn production() -> &'static [CertDefinition] {
     static CATALOG: OnceLock<Vec<CertDefinition>> = OnceLock::new();
     CATALOG.get_or_init(|| vec![foundations_v1()])
 }
 
-/// `CertCatalogError`'s message.
 pub type CatalogError = String;
 
-/// `assertCertCatalog(defs, known)`: every id unique and titled, one certificate per path, every requirement a known
-/// lesson or assessment.
 pub fn assert_catalog(
     defs: &[CertDefinition],
     lesson: &dyn Fn(&str) -> bool,
@@ -129,18 +113,14 @@ pub fn assert_catalog(
     Ok(())
 }
 
-/// The module-load check of `CERT_CATALOG` against the spine and the (empty) published assessment catalogue: the
-/// service does not start on a broken catalogue.
 pub fn check() -> Result<(), CatalogError> {
     assert_catalog(production(), &spine::has, &|_| false)
 }
 
-/// `certById`.
 pub fn by_id<'a>(id: &str, catalog: &'a [CertDefinition]) -> Option<&'a CertDefinition> {
     catalog.iter().find(|c| c.id == id)
 }
 
-/// `certificateForPath`.
 pub fn for_path<'a>(path: &str, catalog: &'a [CertDefinition]) -> Option<&'a CertDefinition> {
     catalog.iter().find(|c| c.path.as_deref() == Some(path))
 }

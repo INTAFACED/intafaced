@@ -20,18 +20,8 @@ import {
   TRUST_CRITERIA_UNSET,
 } from '@intafaced/contracts/protocol-tokens';
 
-/**
- * The token pages, worked out from the pool factory's own pools and their logs (D-portfolio-wallet-06, -07,
- * D-launch-listing-02, -04, D-explorer-05). Every figure is a sum or a ratio of what the chain recorded: reserves from
- * `Sync`, trades from `Swap`, holders from `Transfer`, listing time from `PoolCreated`. Nothing is read from config but
- * the quote token, an owner setting with no default. Amounts stay bigint; a price is a decimal string scaled by 1e18.
- *
- * This reads logs straight from the node, so it is sized for the TEST chain: past `MAX_LOGS` it refuses
- * `protocol.tokens_read_too_large` rather than answer from a part of the history.
- */
 export const MAX_LOGS = 20_000;
 const MAX_HOLDERS = 1_000;
-/** Prices and figures here are on-chain 18-place fixed point; viem owns the unit conversion. */
 const PLACES = 18;
 const SCALE = parseUnits('1', PLACES);
 const ZERO = '0x0000000000000000000000000000000000000000';
@@ -44,9 +34,7 @@ export interface PoolRecord {
   feeBps: number;
   reserve0: bigint;
   reserve1: bigint;
-  /** Unix seconds of the block that created it. */
   createdAt: number;
-  /** The factory's index: the order pools were created in. */
   index: number;
 }
 export interface SyncLog {
@@ -64,7 +52,6 @@ export interface SwapLog {
   logIndex: number;
   block: bigint;
   time: number;
-  /** The account that signed the transaction. */
   wallet: Address;
   amount0In: bigint;
   amount1In: bigint;
@@ -77,12 +64,10 @@ export interface TransferLog {
   value: bigint;
 }
 
-/** Everything the list, the page and the leaderboard need, read at one block. */
 export interface MarketSnapshot {
   blockNumber: bigint;
   asOf: number;
   tokens: TokenBasics[];
-  /** Tokens in the factory's pools left out because they claim more decimals than the wire takes, lowercased. */
   unsupported?: string[];
   pools: PoolRecord[];
   syncs: SyncLog[];
@@ -107,32 +92,22 @@ export class TokensReadError extends Error {
 const lower = (a: string) => a.toLowerCase();
 const same = (a: string, b: string) => lower(a) === lower(b);
 
-/** A 1e18-scaled bigint as a decimal string, trailing zeros trimmed. */
 function formatScaled(value: bigint): string {
   return formatUnits(value, PLACES);
 }
-/** Base units with `decimals` places as a 1e18-scaled bigint (exact up to 18 places; more are cut toward zero). */
-export function toScaled(amount: bigint, decimals: number): bigint {
+function toScaled(amount: bigint, decimals: number): bigint {
   return decimals <= 18 ? amount * 10n ** BigInt(18 - decimals) : amount / 10n ** BigInt(decimals - 18);
 }
-/** Price of `base` in `quote` (1e18-scaled) from two reserves; null when either side is empty. */
-export function reservePrice(baseReserve: bigint, baseDecimals: number, quoteReserve: bigint, quoteDecimals: number): bigint | null {
+function reservePrice(baseReserve: bigint, baseDecimals: number, quoteReserve: bigint, quoteDecimals: number): bigint | null {
   if (baseReserve <= 0n || quoteReserve <= 0n) return null;
   return (quoteReserve * 10n ** BigInt(18 + baseDecimals)) / (baseReserve * 10n ** BigInt(quoteDecimals));
 }
 
-/**
- * Cyrillic and Greek letters drawn like a Latin one, after case folding. Not the full Unicode confusables table: the
- * letters a copied ticker or name is most often made of: Cyrillic а в с ԁ е һ н і ј к ӏ м о р ԛ ѕ т у х, then Greek
- * α β ε η ι κ ν ο ρ τ υ χ ω. A Greek letter is read by its capital, since tickers are written in capitals: Η as H,
- * Ν as N, Υ as Y.
- */
 const LOOKALIKE_LETTERS =
   '\u0430\u0432\u0441\u0501\u0435\u04bb\u043d\u0456\u0458\u043a\u04cf\u043c\u043e\u0440\u051b\u0455\u0442\u0443\u0445\u03b1\u03b2\u03b5\u03b7\u03b9\u03ba\u03bd\u03bf\u03c1\u03c4\u03c5\u03c7\u03c9';
 const AS_LATIN = 'abcdehhijklmopqstyxabehiknoptyxw';
 const CONFUSABLE = new Map([...LOOKALIKE_LETTERS].map((ch, i) => [ch, AS_LATIN[i]!]));
 
-/** Name or symbol as a reader sees it: NFKC, invisible characters and spaces dropped, case folded, lookalike letters read as Latin. */
 function normaliseName(text: string): string {
   return [
     ...text
@@ -175,7 +150,6 @@ class Market {
     return this.byAddress.get(lower(token))?.decimals ?? 18;
   }
 
-  /** The pool's reserves at `time`: the last Sync at or before it, else its first Sync (it was listed later). */
   reservesAt(pool: PoolRecord, time: number | null): [bigint, bigint] {
     if (time === null) return [pool.reserve0, pool.reserve1];
     const syncs = this.syncsOf.get(lower(pool.pool)) ?? [];
@@ -185,7 +159,6 @@ class Market {
     return found ? [found.reserve0, found.reserve1] : [pool.reserve0, pool.reserve1];
   }
 
-  /** `token` priced in `other` through one pool, at `time` (null: now). */
   pairPrice(pool: PoolRecord, token: string, time: number | null): bigint | null {
     const [r0, r1] = this.reservesAt(pool, time);
     const isToken0 = same(pool.token0, token);
@@ -195,17 +168,12 @@ class Market {
       : reservePrice(r1, this.decimals(token), r0, this.decimals(other));
   }
 
-  /** The deepest pool pairing `token` with `other`, by `token`'s reserve now. */
   deepest(token: string, other: string): PoolRecord | null {
     const pools = (this.poolsOf.get(lower(token)) ?? []).filter((p) => same(p.token0, other) || same(p.token1, other));
     const reserve = (p: PoolRecord) => (same(p.token0, token) ? p.reserve0 : p.reserve1);
     return pools.reduce<PoolRecord | null>((best, p) => (best === null || reserve(p) > reserve(best) ? p : best), null);
   }
 
-  /**
-   * `token` in the quote token at `time`: through its deepest pool with the quote token, else through one other token
-   * that has a pool with the quote token. The pools are chosen by today's depth, so a window compares like with like.
-   */
   price(token: string, time: number | null = null): bigint | null {
     if (time !== null) return this.priceAt(token, time);
     if (!this.priceNow.has(lower(token))) this.priceNow.set(lower(token), this.priceAt(token, null));
@@ -238,7 +206,6 @@ class Market {
     return Number(((now - then) * 10_000n) / then);
   }
 
-  /** `amount` base units of `token` in the quote token's base units, at today's price; null with no price. */
   valueInQuote(token: string, amount: bigint): bigint | null {
     const price = this.price(token);
     if (price === null) return null;
@@ -246,7 +213,6 @@ class Market {
     return this.quote.decimals <= 18 ? scaled / 10n ** BigInt(18 - this.quote.decimals) : scaled * 10n ** BigInt(this.quote.decimals - 18);
   }
 
-  /** This token's side of one swap: how much of it moved, and whether the trader bought it (it left the pool). */
   side(swap: SwapLog, token: string): { side: 'buy' | 'sell'; amount: bigint; other: Address; amountOther: bigint } | null {
     const pool = this.poolAt.get(lower(swap.pool));
     if (!pool) return null;
@@ -274,7 +240,6 @@ class Market {
     return Math.min(...(this.poolsOf.get(lower(token)) ?? []).map((p) => p.index));
   }
 
-  /** The earlier-listed token whose name or symbol this one reads the same as, if any. */
   lookalikeOf(token: TokenBasics): { address: string; name: string; symbol: string } | null {
     const name = normaliseName(token.name);
     const symbol = normaliseName(token.symbol);
@@ -313,10 +278,6 @@ export function tokensList(snap: MarketSnapshot, quote: TokenBasics, window: Tok
   return { blockNumber: snap.blockNumber.toString(), asOf: snap.asOf, quote, window, tokens };
 }
 
-/**
- * Every Transfer of the token folded into balances. Mints come from the zero address and debit nobody. `burned` is what
- * the burn addresses hold on the chain at the same block, so holders sum to `totalSupply - burned`.
- */
 export function holdersFrom(transfers: TransferLog[], totalSupply: bigint, burned: bigint): TokenPageData['holders'] {
   const balances = new Map<string, bigint>();
   for (const t of transfers) {
@@ -326,8 +287,6 @@ export function holdersFrom(transfers: TransferLog[], totalSupply: bigint, burne
   const list = [...balances.entries()]
     .filter(([holder, amount]) => amount > 0n && holder !== ZERO && holder !== DEAD)
     .sort((a, b) => (a[1] === b[1] ? 0 : a[1] > b[1] ? -1 : 1));
-  // Anyone can emit a Transfer log, so the fold is shown only when it agrees with the chain's own figures: no holder
-  // below zero, and the holders together hold the supply less what is burned.
   const negative = [...balances.entries()].some(([holder, amount]) => amount < 0n && holder !== ZERO && holder !== DEAD);
   const held = list.reduce((a, [, amount]) => a + amount, 0n);
   if (negative || held !== totalSupply - burned)
@@ -418,8 +377,6 @@ export function tokenPage(snap: MarketSnapshot, quote: TokenBasics, token: Token
     growthBps24h: listed ? market.growthBps(token.address, TOKEN_WINDOW_SECONDS['24h']) : null,
     feesPaid: formatScaled(toScaled(fees, quote.decimals)),
     trust: {
-      // With no trade on record nothing can be judged, so the tier is "unknown". Any other tier needs the owner's
-      // criteria, which are blank: then it refuses by name instead of guessing.
       tier: swaps.length === 0 ? 'unknown' : null,
       tierRefusal: swaps.length === 0 ? null : TRUST_CRITERIA_UNSET,
       organicScore: null,
@@ -433,11 +390,6 @@ export function tokenPage(snap: MarketSnapshot, quote: TokenBasics, token: Token
   };
 }
 
-/**
- * Wallets ranked by realised result in the quote token, over the pools that trade a token against it. A sell realises
- * its proceeds less the average cost of what the wallet bought before it; the part of a sell beyond what it bought here
- * has no cost on record, so it realises nothing rather than a guess. Each row is the sum of its trades' results.
- */
 export function leaderboard(snap: MarketSnapshot, quote: TokenBasics): TokensLeaderboard {
   const market = new Market(snap, quote);
   const ordered = [...snap.swaps].sort((a, b) => (a.block === b.block ? a.logIndex - b.logIndex : a.block < b.block ? -1 : 1));
@@ -490,12 +442,6 @@ export function leaderboard(snap: MarketSnapshot, quote: TokenBasics): TokensLea
 
 const DAY_SECONDS = TOKEN_WINDOW_SECONDS['24h'];
 
-/**
- * The market brief (D-portfolio-wallet-06): what the factory's pools did in the 24 hours to the head block, each line one
- * figure of the 24-hour token list at the same block, so the brief and the list can never disagree. Nothing traded in the
- * window: no brief. A line with nothing to name stays null; a tie is broken by address so the same block reads the same.
- * `day` is the head block's date in UTC, and the screen says so.
- */
 export function marketBrief(snap: MarketSnapshot, quote: TokenBasics): TokensBrief {
   const since = snap.asOf - DAY_SECONDS;
   const head = {
@@ -509,8 +455,6 @@ export function marketBrief(snap: MarketSnapshot, quote: TokenBasics): TokensBri
   if (recent.length === 0) return { ...head, brief: null };
   const rows = tokensList(snap, quote, '24h').tokens;
   const byAddress = (a: TokenListRow, b: TokenListRow) => (lower(a.token.address) < lower(b.token.address) ? -1 : 1);
-  // The quote token is the unit the others are priced in: its price never moves against itself, and its volume is its leg
-  // of every swap in every pool it is in, so it is not ranked against the tokens it prices.
   const ranked = rows.filter((r) => !same(r.token.address, quote.address));
   const growing = ranked.filter((r) => r.growthBps !== null);
   const up = growing.filter((r) => r.growthBps! > 0).sort((a, b) => b.growthBps! - a.growthBps! || byAddress(a, b))[0];

@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs';
+import { partial } from '@intafaced/service-kit/testing';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import Fastify from 'fastify';
@@ -153,7 +154,7 @@ describe('matchBookedCapture', () => {
       return new Response(JSON.stringify(body), { status: 200, headers: { 'content-type': 'application/json' } });
     }) as typeof fetch;
     try {
-      const tx = await createLedgerClient('http://ledger.test', 'test-internal-service-secret-32-chars').getTxByKey(
+      const tx = await createLedgerClient('http://ledger.test', 'test-internal-service-secret-32-chars', undefined).getTxByKey(
         `payment.capture:${payment.id}`,
       );
       expect(tx?.meta).toEqual({});
@@ -376,7 +377,7 @@ describe('matchBookedFeeCapture', () => {
       return new Response(JSON.stringify(body), { status: 200, headers: { 'content-type': 'application/json' } });
     }) as typeof fetch;
     try {
-      const tx = await createLedgerClient('http://ledger.test', 'test-internal-service-secret-32-chars').getTxByKey(key);
+      const tx = await createLedgerClient('http://ledger.test', 'test-internal-service-secret-32-chars', undefined).getTxByKey(key);
       expect(tx?.meta).toEqual({});
       expect(matchBookedFeeCapture(payment, tx!, fee({ houseFeesAccountId: 'fees-http', receivableAccountId: 'recv-http' }))).toEqual({
         ledgerTxId: txId,
@@ -492,7 +493,9 @@ describe('cursor validation', () => {
     await expect(runCaptureReconcile(deps, { limit: 1, cursor: null }, 'required')).rejects.toMatchObject({
       code: 'pay.validation_failed',
     });
-    const numeric = { createdAt: 1_700_000_000_000, id: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa' } as unknown as CaptureReconcileCursor;
+    const numeric: CaptureReconcileCursor = Object.assign(partial<CaptureReconcileCursor>({ id: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa' }), {
+      createdAt: 1_700_000_000_000,
+    });
     await expect(runCaptureReconcile(deps, { limit: 1, cursor: numeric }, 'required')).rejects.toMatchObject({
       code: 'pay.validation_failed',
     });

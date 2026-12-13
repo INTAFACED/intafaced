@@ -1,12 +1,3 @@
-/**
- * Generate the merchant Payments SDKs from the live public REST OpenAPI mount.
- *
- *   pnpm exec tsx tooling/scripts/sdk-from-openapi.ts
- *   pnpm exec tsx tooling/scripts/sdk-from-openapi.ts --check
- *
- * --check fails when the committed spec or generated clients drift. It does not
- * publish. Founder and operator paths are refused.
- */
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -137,7 +128,6 @@ function tsInput(op: SdkOperation): string {
   return `PayCallInput & { readonly params: { ${fields} } }`;
 }
 
-/** GET list that returns `{ items, nextCursor }`. A bare array was the pre-launch shape and is refused. */
 function pageKind(op: SdkOperation): 'payments' | 'links' | null {
   if (op.method !== 'GET') return null;
   if (op.path === '/payments') return 'payments';

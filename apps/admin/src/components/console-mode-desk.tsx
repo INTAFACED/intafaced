@@ -9,14 +9,6 @@ import { consoleModeHeadline } from '@/lib/console-mode/model';
 import type { ConsoleModeRead } from '@/lib/console-mode/server';
 import './desk.css';
 
-/**
- * MAINTENANCE MODE (OPS-admin-access-08).
- *
- * The console's own read-only switch, kept by svc-ops. Turning it on (with a reason) and off each need a second founder:
- * one asks, the other approves the same packet, the first runs it. While it is on, every console write refuses
- * `ops.console_read_only`; reads, the halts and this desk stay open. It never touches the posting freeze or an account.
- */
-
 const ON_NOTE =
   'This console becomes read-only for everyone: every write refuses until the mode is turned off, which also needs two founders. Reads still work, and so do the halts (posting freeze, module kill, payment halts). The posting freeze and every account stay as they are.';
 const OFF_NOTE = 'This console takes writes again. Nothing else changes.';
@@ -33,7 +25,6 @@ export function ConsoleModeDesk({ initial, userId }: { initial: ConsoleModeRead;
     if (mine !== sequence.current) return;
     if (next) setRead(next);
     setLoading(false);
-    // The banner lives in the console layout: re-render it with the mode now in force.
     router.refresh();
   }, [router]);
 
@@ -107,7 +98,6 @@ export function ConsoleModeDesk({ initial, userId }: { initial: ConsoleModeRead;
         {mode && !mode.changedAt && <p className="dk-muted">It has never been turned on.</p>}
       </section>
       <ControlDesk
-        // One desk for both directions, so the run's reply stays on screen after the mode flips.
         key="console-mode"
         endpoint="/api/console-mode"
         userId={userId}

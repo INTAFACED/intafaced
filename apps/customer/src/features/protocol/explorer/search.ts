@@ -1,8 +1,3 @@
-/**
- * What a person typed into the explorer search, by its shape alone. Nothing here looks anything up: an address is a
- * 20-byte hex string, a transaction is a 32-byte hex hash, a block is a height. Anything else is text, which only the
- * token list could answer.
- */
 export type ExplorerQuery =
   | { kind: 'empty' }
   | { kind: 'address'; value: string }
@@ -19,7 +14,6 @@ export function classifyQuery(raw: string): ExplorerQuery {
   return { kind: 'text', value };
 }
 
-/** Where a query of a known shape opens. A transaction hash is searched across networks first, so it has no single page. */
 export function pathFor(query: ExplorerQuery): string | null {
   if (query.kind === 'address') return `/chain/address/${query.value}`;
   if (query.kind === 'block') return `/chain/blocks/${query.value}`;

@@ -1,4 +1,3 @@
-/** Browser hop for the notify health desk (read-only). Same-origin BFF only. */
 import type { NotifyView } from './model';
 import { isRecord } from '@intafaced/contracts/guards';
 

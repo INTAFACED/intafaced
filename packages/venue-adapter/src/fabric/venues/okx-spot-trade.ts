@@ -65,8 +65,6 @@ export function mapOkxSpotOrder(row: Record<string, unknown>, unified: string, n
   const typeRaw = String(row.ordType ?? '');
   const sideRaw = String(row.side ?? '').toLowerCase();
   const quantityUnit = row.tgtCcy ?? '';
-  // accFillSz is always base. Market sz may be quote on either side; do not
-  // derive a base amount/remaining from quote spend or an average execution price.
   if (typeRaw === 'market' && quantityUnit !== 'base_ccy' && !(sideRaw === 'sell' && quantityUnit === '')) {
     throw new VenueUnavailableError(VENUE.id, 'malformed', 'spot market quantity unit must be base_ccy before subtracting accFillSz');
   }
@@ -150,7 +148,6 @@ export interface OkxSpotTradeOptions {
   readonly restBase?: string;
   readonly clock?: () => number;
   readonly governor?: RateLimitGovernor;
-  /** Depth for the payout-grade snapshot. Unset refuses — never invent 100. */
   readonly snapshotLimit?: number;
 }
 
@@ -210,7 +207,6 @@ export class OkxSpotTrade implements TradeAdapter {
       ordType: request.type === 'market' ? 'market' : request.postOnly ? 'post_only' : 'limit',
       sz: formatAmount(request.amount),
     };
-    // Unified amounts are base quantity on both sides; make the market unit explicit.
     if (request.type === 'market') payload.tgtCcy = 'base_ccy';
     if (request.type === 'limit') payload.px = formatAmount(request.price!);
     const ack = await this.#signed('POST', '/api/v5/trade/order', keys, 'placeOrder', payload);

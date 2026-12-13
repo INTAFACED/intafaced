@@ -1,6 +1,5 @@
 import { defineCopy } from '../../shared/i18n';
 
-// English source only. Plain words; no mention of internal services.
 export const contactCopy = defineCopy('public-contact', {
   titleSignedOut: 'Cannot sign in? Write to us',
   titleRecovery: 'Locked out? A person can help',

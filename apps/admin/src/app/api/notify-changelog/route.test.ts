@@ -1,6 +1,14 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi, beforeEach } from 'vitest';
 import { GET, POST } from './route';
 import { founderCookie, sealFounderSession, type FounderSession } from '../../../lib/founder-session';
+const TEST_NOW_MS = Date.parse('2026-12-13T00:00:00.000Z');
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(TEST_NOW_MS);
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
 
 const ORIGINAL_ENV = { ...process.env };
 const ORIGIN = 'https://admin.example';
@@ -8,7 +16,7 @@ const EDGE = 'http://edge:4000';
 const KEY = Buffer.alloc(32, 4);
 const USER_ID = '11111111-1111-4111-8111-111111111111';
 const NOTICE_ID = '33333333-3333-4333-8333-333333333333';
-const NOW = new Date();
+const NOW = new Date(TEST_NOW_MS);
 const URL_ = `${ORIGIN}/api/notify-changelog`;
 
 function configure() {
@@ -123,7 +131,6 @@ describe('developer changelog desk BFF (J-developer-18 #4)', () => {
     expect(body.entries.kind).toBe('ok');
     expect(body.entries.data[0]).toMatchObject({ id: NOTICE_ID, area: 'trading', breaking: true, releaseOn: '2027-01-05' });
     expect(decodeURIComponent(calls(c).find((x) => x.url.includes('notify.operatorNotices'))!.url)).toContain('changelog');
-    // An entry written before entries carried their fields comes with `changelog: null`: it reads, with no area.
     upstream({
       'notify.operatorNotices': () => ok([ENTRY, { ...ENTRY, id: '44444444-4444-4444-8444-444444444444', changelog: null }]),
       'actionApproval.list': () => ok({ approvals: [] }),
@@ -154,7 +161,6 @@ describe('developer changelog desk BFF (J-developer-18 #4)', () => {
     expect(a.changelog.addedOn).toMatch(/^\d{4}-\d{2}-\d{2}$/);
     expect(a.clientRequestId).toMatch(/^changelog-draft:[0-9a-f]{48}$/);
     expect(b.clientRequestId).toBe(a.clientRequestId);
-    // A blank release date is sent as none, never filled in.
     expect(undated.changelog.releaseOn).toBeNull();
     expect(undated.clientRequestId).not.toBe(a.clientRequestId);
   });

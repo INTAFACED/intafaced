@@ -57,10 +57,6 @@ const hiddenOf = (row: ListingRow) =>
     ? { reasonCode: row.reasonCode, reason: row.reason, approvalId: row.approvalId, policyVersion: row.policyVersion, at: row.updatedAt }
     : null;
 
-/**
- * Pool hide and market delist for the Protocol ops desk (D-order-controls-04). This service holds the four-eyes role the
- * Protocol Plane lacks; svc-protocol and svc-dex only read `hidden`.
- */
 export function createProtocolListingRouter(desk: ListingDesk | undefined) {
   return router({
     pools: router({
@@ -140,10 +136,6 @@ export function createProtocolListingRouter(desk: ListingDesk | undefined) {
         opsRefusal,
       ),
     }),
-    /**
-     * The reasons a hide or delist may name. Reading is `admin:read`; replacing the whole list is `admin:write` and is logged with
-     * who made it. The list in force is the newest edit, else the deployment setting, else the built-in default.
-     */
     reasonCodes: router({
       list: mountRecord(
         OPS_PROTOCOL_LISTING_REASON_CODES_LIST,
@@ -170,10 +162,6 @@ export function createProtocolListingRouter(desk: ListingDesk | undefined) {
         opsRefusal,
       ),
     }),
-    /**
-     * The public hide list: ids only, no reason and no signer. Without storage it refuses; a reader must never take an
-     * unreadable list for an empty one.
-     */
     hidden: publicProcedure.output(protocolOpsHiddenOutputSchema).query(async () => {
       try {
         const d = require(desk);

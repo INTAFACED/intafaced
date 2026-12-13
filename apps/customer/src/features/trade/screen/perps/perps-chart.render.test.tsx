@@ -1,7 +1,4 @@
 // @vitest-environment happy-dom
-// The perp desk's chart panel: the head's last price and change, a range asking the venue for exactly that
-// span, the book column that collapses, Long and Short that only set the ticket's side, the P&L head from the venue's
-// own figures (never a zero for one it did not publish), and the book's zoom.
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -14,12 +11,13 @@ import { AccountInfo } from './DeskAccount';
 import { PerpsChart } from './PerpsChart';
 import { DeskSettingsProvider } from './desk-settings';
 import type { VenueMarketsRead } from '../../../charts';
+import { TestSessionProvider } from '../../../session';
+import { TestVenueProvider } from '../../venue/venue.testkit';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 const OWNER = '0x1111111111111111111111111111111111111111';
 const AS_OF = '2026-12-01T08:00:00.000Z';
-/** 00:00 UTC of AS_OF's day: where the account's day P&L starts. */
 const DAY_START = '2026-12-01T00:00:00.000Z';
 const STATUS: VenueUp = {
   enabled: true,
@@ -75,7 +73,6 @@ const candle = (hour: number, open: string, close: string) => ({
   baseVolume: '3',
 });
 
-// The venue's own 24h move, the one the markets list shows: the head shows this, not a move it works out.
 let dayTicker: Record<string, unknown> | undefined;
 vi.mock('../../../../data', async (original) => ({
   ...(await original<typeof import('../../../../data')>()),
@@ -84,24 +81,8 @@ vi.mock('../../../../data', async (original) => ({
 let reads: Record<string, unknown>;
 let asked: string[];
 let failing: Set<string>;
-vi.mock('../../venue/shared-read', async (original) => ({
-  ...(await original<typeof import('../../venue/shared-read')>()),
-  useVenueRead: (_load: unknown, key: string) => {
-    asked.push(key);
-    if (failing.has(key))
-      return {
-        data: null,
-        failure: { ok: false, reason: 'unreachable', code: 'trade.venue.venue_down', message: 'TEST down' },
-        reload: vi.fn(),
-      };
-    const value = Object.entries(reads).find(([prefix]) => key.startsWith(prefix))?.[1];
-    return { data: value === undefined ? null : { asOf: AS_OF, value }, failure: null, reload: vi.fn() };
-  },
-}));
 let chartMarketsRead: VenueMarketsRead;
 let ownerReads: Array<{ symbol: string | null; enabled: boolean }>;
-// The chart workbench's own reads (the venue's chart listing, the owner's chart counts) answer nothing here: the panel's
-// menus mount with them unread, as on a slow network.
 vi.mock('../../../charts/screen/venue-charts', async (original) => ({
   ...(await original<typeof import('../../../charts')>()),
   useVenueChartMarkets: () => chartMarketsRead,
@@ -117,27 +98,12 @@ vi.mock('../../../charts/screen/owner-values', async (original) => ({
     return { status: 'loading' };
   },
 }));
-vi.mock('../../../session/session', () => ({ useSession: () => ({ api: {}, userId: null }) }));
 vi.mock('../../../../shared/resource', () => ({ useResource: () => ({ resource: { status: 'loading' }, reload: vi.fn() }) }));
-// The person's zone is pinned so the change's span reads the same on every machine.
 vi.mock('../../../../shared/preferences', async (original) => {
   const real = await original<typeof import('../../../../shared/preferences')>();
   return { ...real, usePreferences: () => ({ ...real.currentPreferences(), timeZone: 'UTC' }) };
 });
 const sent = vi.fn();
-vi.mock('../../venue/VenueKit', async (original) => ({
-  ...(await original<typeof import('../../venue/VenueKit')>()),
-  // Any call to the venue at all is recorded: the panel's own keys must send nothing.
-  useVenueApi: () =>
-    new Proxy(
-      {},
-      {
-        get:
-          (_, name) =>
-          (...args: unknown[]) => (sent(name, ...args), new Promise(() => undefined)),
-      },
-    ),
-}));
 
 let host: HTMLDivElement;
 let root: Root;
@@ -192,19 +158,45 @@ const layers = (patch: Partial<ChartLayers> = {}): ChartLayers => ({
 const draw = (l: ChartLayers, hideBalances = false, market: VenueMarket = BTC) =>
   act(() =>
     root.render(
-      <div data-palette="lime-a">
-        <DeskSettingsProvider value={{ record: { status: 'signed-out' }, change: vi.fn() }}>
-          <DeskViewProvider value={{ hideBalances }}>
-            <PerpsChart
-              market={market}
-              test
-              venueName="TEST Venue"
-              layers={l}
-              head={{ market, perps: [market], choose: vi.fn(), restore: vi.fn(), layer: { current: null } }}
-            />
-          </DeskViewProvider>
-        </DeskSettingsProvider>
-      </div>,
+      <TestVenueProvider
+        read={(_load: unknown, key: string) => {
+          asked.push(key);
+          if (failing.has(key))
+            return {
+              data: null,
+              failure: { ok: false, reason: 'unreachable', code: 'trade.venue.venue_down', message: 'TEST down' },
+              reload: vi.fn(),
+            };
+          const value = Object.entries(reads).find(([prefix]) => key.startsWith(prefix))?.[1];
+          return { data: value === undefined ? null : { asOf: AS_OF, value }, failure: null, reload: vi.fn() };
+        }}
+        api={
+          new Proxy(
+            {},
+            {
+              get:
+                (_, name) =>
+                (...args: unknown[]) => (sent(name, ...args), new Promise(() => undefined)),
+            },
+          )
+        }
+      >
+        <TestSessionProvider value={{ api: {}, userId: null }}>
+          <div data-palette="lime-a">
+            <DeskSettingsProvider value={{ record: { status: 'signed-out' }, change: vi.fn() }}>
+              <DeskViewProvider value={{ hideBalances }}>
+                <PerpsChart
+                  market={market}
+                  test
+                  venueName="TEST Venue"
+                  layers={l}
+                  head={{ market, perps: [market], choose: vi.fn(), restore: vi.fn(), layer: { current: null } }}
+                />
+              </DeskViewProvider>
+            </DeskSettingsProvider>
+          </div>
+        </TestSessionProvider>
+      </TestVenueProvider>,
     ),
   );
 const byId = (id: string) => host.querySelector<HTMLElement>(`[data-testid="${id}"]`)!;
@@ -234,15 +226,12 @@ describe('the perp chart panel', () => {
   });
 
   it('names each of its account lines at the plot’s edge while it is priced out of view, so a switch that hides a far order changes what is seen (#14551, #14548)', () => {
-    // A limit long far under the candles: Auto-scale fits the candles alone, so its line is drawn off the plot.
     const orderLines = [{ price: '20000', side: 'buy' as const, tone: 'up' as const, title: 'Limit buy 0.001' }];
     draw(layers({ orderLines }));
     const tags = () => [...host.querySelectorAll<HTMLElement>('[data-testid="chart-off-range-line"]')];
     expect(tags().map((tag) => [tag.dataset.price, tag.dataset.tone])).toEqual([['20000', 'up']]);
     expect(tags()[0]!.textContent).toContain('Limit buy 0.001 · 20,000');
-    // Hidden until the chart's paint finds it out of view: a line in view is drawn by the chart itself.
     expect(tags()[0]!.hidden).toBe(true);
-    // "Show open orders" off (or its Limit tick) hands in no order line: nothing is named.
     draw(layers({ orderLines: [] }));
     expect(tags()).toHaveLength(0);
     draw(layers({ orderLines }), true);
@@ -253,7 +242,6 @@ describe('the perp chart panel', () => {
     dayTicker = { symbol: 'BTC-PERP', last: '58847', mark: '58847', change: '-3813', changePct: '-0.0608' };
     draw(layers());
     expect(byId('perps-chart-last').textContent).toBe('60,030');
-    // Not the chart's own first-open-to-last-close move (+2,030 here): one rule for the list and the head.
     expect(byId('perps-chart-change').textContent).toBe('−3,813 (−6.08%) 24h');
     expect(byId('perps-chart-change').dataset.direction).toBe('down');
   });
@@ -280,7 +268,6 @@ describe('the perp chart panel', () => {
     press(byId('perps-chart-interval'));
     press(document.querySelector('[data-testid="perps-chart-interval-1h"]')!);
     expect(byId('perps-chart-interval').textContent).toContain('1h');
-    // The reload: the panel mounts afresh and reads only what this device kept.
     act(() => root.unmount());
     root = createRoot(host);
     asked = [];
@@ -316,7 +303,6 @@ describe('the perp chart panel', () => {
     draw(l);
     press(byId('perps-book-long'));
     press(byId('perps-book-short'));
-    // The ladder's size starts at one lot of the contract (BTC-PERP's 0.01).
     expect(l.toTicket).toHaveBeenNthCalledWith(1, 'buy', { size: '0.01' });
     expect(l.toTicket).toHaveBeenNthCalledWith(2, 'sell', { size: '0.01' });
     expect(sent).not.toHaveBeenCalled();
@@ -368,12 +354,10 @@ describe('the perp chart panel', () => {
     expect(size().value).toBe('0.03');
     press(step('Less BTC'));
     expect(size().value).toBe('0.02');
-    // It sits between the two side keys, as the ladder's order row draws it.
     const row = [...byId('perps-book-sides').children].map((c) => c.getAttribute('data-testid'));
     expect(row).toEqual(['perps-book-long', 'perps-book-size', 'perps-book-short', 'perps-book-long-limit']);
     press(host.querySelector<HTMLElement>('[data-testid="perps-book-price"] button')!);
     expect(l.toTicket).toHaveBeenLastCalledWith('buy', { price: '60035', size: '0.02' });
-    // A half-typed size steps from nothing, to one lot, and never throws.
     act(() => {
       Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(size(), '0.');
       size().dispatchEvent(new Event('input', { bubbles: true }));
@@ -433,22 +417,17 @@ describe('the perp chart panel', () => {
     act(() => key.dispatchEvent(new PointerEvent('pointerup', { bubbles: true })));
     expect(letGo).toHaveBeenCalledTimes(1);
     expect(byId('perps-book-flatten').hasAttribute('data-holding')).toBe(false);
-    // From the keyboard: Space holds, letting go of it lets go.
     act(() => key.dispatchEvent(new KeyboardEvent('keydown', { key: ' ', bubbles: true })));
     expect(hold).toHaveBeenCalledTimes(2);
     act(() => key.dispatchEvent(new KeyboardEvent('keyup', { key: ' ', bubbles: true })));
     expect(letGo).toHaveBeenCalledTimes(2);
-    // No position and no open order on this market: off, and says why.
     draw(layers({ flatten: { hold, letGo }, position: null, openOrders: 0 }));
     expect((byId('perps-book-flatten') as HTMLButtonElement).disabled).toBe(true);
     expect(byId('perps-book-flatten').title).toBe('No position or open order on BTC-PERP to flatten');
-    // An open order alone is something to flatten.
     draw(layers({ flatten: { hold, letGo }, position: null, openOrders: 1 }));
     expect((byId('perps-book-flatten') as HTMLButtonElement).disabled).toBe(false);
-    // The position not read yet: off, never a guess that nothing is held.
     draw(layers({ flatten: { hold, letGo }, position: null, positionUnread: true, openOrders: 0 }));
     expect((byId('perps-book-flatten') as HTMLButtonElement).disabled).toBe(true);
-    // A desk with no flatten (spot) draws no Flatten key.
     draw(layers());
     expect(host.querySelector('[data-testid="perps-book-flatten"]')).toBeNull();
   });
@@ -465,17 +444,13 @@ describe('the perp chart panel', () => {
     expect(hold).toHaveBeenCalledTimes(1);
     act(() => head().dispatchEvent(new PointerEvent('pointerup', { bubbles: true })));
     expect(letGo).toHaveBeenCalledTimes(1);
-    // The foot's Flatten is still drawn beside it.
     expect(byId('perps-book-flatten').textContent).toBe('Flatten');
-    // No position and no open order: off, saying so as the redesign's head key does.
     draw(layers({ flatten: { hold, letGo }, position: null, openOrders: 0 }));
     expect(head().disabled).toBe(true);
     expect(head().getAttribute('aria-label')).toBe("You don't have a position in BTC-PERP or any open orders.");
-    // The position not read yet: off, never a guess that nothing is held.
     draw(layers({ flatten: { hold, letGo }, position: null, positionUnread: true, openOrders: 0 }));
     expect(head().disabled).toBe(true);
     expect(head().getAttribute('aria-label')).toBe('The position on BTC-PERP is not read from the venue, so Flatten sends nothing');
-    // A desk with no flatten (spot) draws no square.
     draw(layers());
     expect(host.querySelector('[data-testid="perps-book-head-flatten"]')).toBeNull();
   });
@@ -483,14 +458,12 @@ describe('the perp chart panel', () => {
   it("the ladder's middle shows the venue's last trade, highlighted, between the best ask and the best bid", () => {
     draw(layers());
     const last = byId('perps-book-last');
-    // The tape's newest print (60030), on the ladder's tick, as the levels around it read.
     expect(last.textContent).toBe('60,030');
     const price = (text: string) =>
       [...host.querySelectorAll<HTMLElement>('[data-testid="perps-book-price"]')].find((p) => p.textContent === text)!;
     const after = (a: Node, b: Node) => Boolean(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
     expect(after(price('60,031'), last)).toBe(true);
     expect(after(last, price('60,029'))).toBe(true);
-    // The spread stays beside it.
     expect(byId('venue-book-tape').querySelector('.lt-book-mid')!.textContent).toContain('Spread');
   });
 
@@ -532,7 +505,37 @@ describe('the perp chart panel', () => {
       act(() => root.render(null));
       draw(layers());
       const column = byId('perps-book-day-pnl').textContent;
-      act(() => root.render(<AccountInfo status={STATUS} owner={OWNER} />));
+      act(() =>
+        root.render(
+          <TestVenueProvider
+            read={(_load: unknown, key: string) => {
+              asked.push(key);
+              if (failing.has(key))
+                return {
+                  data: null,
+                  failure: { ok: false, reason: 'unreachable', code: 'trade.venue.venue_down', message: 'TEST down' },
+                  reload: vi.fn(),
+                };
+              const value = Object.entries(reads).find(([prefix]) => key.startsWith(prefix))?.[1];
+              return { data: value === undefined ? null : { asOf: AS_OF, value }, failure: null, reload: vi.fn() };
+            }}
+            api={
+              new Proxy(
+                {},
+                {
+                  get:
+                    (_, name) =>
+                    (...args: unknown[]) => (sent(name, ...args), new Promise(() => undefined)),
+                },
+              )
+            }
+          >
+            <TestSessionProvider value={{ api: {}, userId: null }}>
+              <AccountInfo status={STATUS} owner={OWNER} />
+            </TestSessionProvider>
+          </TestVenueProvider>,
+        ),
+      );
       return [column, byId('perps-account-today').textContent];
     };
     expect(both('0')).toEqual(['+0.00 USDC', '+0 USDC Today']);
@@ -551,7 +554,37 @@ describe('the perp chart panel', () => {
       act(() => root.render(null));
       draw(layers());
       const column = byId('perps-book-day-pnl').textContent;
-      act(() => root.render(<AccountInfo status={STATUS} owner={OWNER} />));
+      act(() =>
+        root.render(
+          <TestVenueProvider
+            read={(_load: unknown, key: string) => {
+              asked.push(key);
+              if (failing.has(key))
+                return {
+                  data: null,
+                  failure: { ok: false, reason: 'unreachable', code: 'trade.venue.venue_down', message: 'TEST down' },
+                  reload: vi.fn(),
+                };
+              const value = Object.entries(reads).find(([prefix]) => key.startsWith(prefix))?.[1];
+              return { data: value === undefined ? null : { asOf: AS_OF, value }, failure: null, reload: vi.fn() };
+            }}
+            api={
+              new Proxy(
+                {},
+                {
+                  get:
+                    (_, name) =>
+                    (...args: unknown[]) => (sent(name, ...args), new Promise(() => undefined)),
+                },
+              )
+            }
+          >
+            <TestSessionProvider value={{ api: {}, userId: null }}>
+              <AccountInfo status={STATUS} owner={OWNER} />
+            </TestSessionProvider>
+          </TestVenueProvider>,
+        ),
+      );
       return [column, byId('perps-account-today').textContent];
     };
     const yesterday = { at: '2026-11-30T07:00:00.000Z', value: '0' };
@@ -559,7 +592,6 @@ describe('the perp chart panel', () => {
       '+10.00 USDC',
       '+10 USDC Today',
     ]);
-    // No point near 00:00 UTC: the day's start isn't in the series, so no figure, never the whole window's.
     expect(day([yesterday, { at: '2026-12-01T03:00:00.000Z', value: '50' }, { at: AS_OF, value: '60' }])).toEqual([
       'Not published',
       'The venue publishes no change for today.',
@@ -643,18 +675,15 @@ describe('the perp chart panel', () => {
           expect(byId(other).getAttribute('role')).toBeNull();
         }
     }
-    // Each menu holds the workbench's own part, not a copy: its studies bar, its compare tools, its drawing toolbar.
     expect(byId('perps-fly-studies').querySelector('[data-testid="study-legend"]')).not.toBeNull();
     expect(byId('perps-fly-compare').querySelector('[role="group"][aria-label="Compare and share"]')).not.toBeNull();
     expect(byId('perps-fly-drawings').querySelector('[role="toolbar"][aria-label="Drawing tools"]')).not.toBeNull();
-    // The same key again closes its menu; Escape closes an open one.
     press(byId('perps-chart-drawings'));
     expect(byId('perps-fly-drawings').hidden).toBe(true);
     press(byId('perps-chart-compare'));
     act(() => byId('perps-fly-compare').dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })));
     expect(byId('perps-fly-compare').hidden).toBe(true);
     expect(byId('perps-chart-compare').getAttribute('aria-expanded')).toBe('false');
-    // Opening the chart's tools sends nothing to the venue.
     expect(sent).not.toHaveBeenCalled();
   });
 
@@ -675,7 +704,6 @@ describe('the perp chart panel', () => {
       escape(document.activeElement as HTMLElement);
       expect(byId(fly).hidden).toBe(true);
       expect(byId(key).getAttribute('aria-expanded')).toBe('false');
-      // Escape from inside the menu closes it too and leaves focus on its key, not on a hidden part.
       press(byId(key));
       act(() => byId(fly).querySelector<HTMLElement>('button')!.focus());
       escape(document.activeElement as HTMLElement);
@@ -770,12 +798,38 @@ describe('the perp chart panel', () => {
     );
     act(() =>
       root.render(
-        <div data-palette="lime-a">
-          <DeskSettingsProvider value={{ record: { status: 'signed-out' }, change: vi.fn() }}>
-            {panel()}
-            {panel()}
-          </DeskSettingsProvider>
-        </div>,
+        <TestVenueProvider
+          read={(_load: unknown, key: string) => {
+            asked.push(key);
+            if (failing.has(key))
+              return {
+                data: null,
+                failure: { ok: false, reason: 'unreachable', code: 'trade.venue.venue_down', message: 'TEST down' },
+                reload: vi.fn(),
+              };
+            const value = Object.entries(reads).find(([prefix]) => key.startsWith(prefix))?.[1];
+            return { data: value === undefined ? null : { asOf: AS_OF, value }, failure: null, reload: vi.fn() };
+          }}
+          api={
+            new Proxy(
+              {},
+              {
+                get:
+                  (_, name) =>
+                  (...args: unknown[]) => (sent(name, ...args), new Promise(() => undefined)),
+              },
+            )
+          }
+        >
+          <TestSessionProvider value={{ api: {}, userId: null }}>
+            <div data-palette="lime-a">
+              <DeskSettingsProvider value={{ record: { status: 'signed-out' }, change: vi.fn() }}>
+                {panel()}
+                {panel()}
+              </DeskSettingsProvider>
+            </div>
+          </TestSessionProvider>
+        </TestVenueProvider>,
       ),
     );
     const ids = [...host.querySelectorAll('[id]')].map((el) => el.id);
@@ -801,7 +855,6 @@ describe('the perp chart panel', () => {
   });
 
   it('draws the book row the perp desk speed measure waits for and plants in (#12127)', () => {
-    // The measure (tooling/ci/desk-perf/desk-perf.mjs) is ready only once a row it names is in the perp desk.
     draw(layers());
     expect(host.querySelectorAll(`[data-testid="${BOOK_ROW}"]`).length).toBe(10);
   });
@@ -816,18 +869,44 @@ describe('the perp chart panel', () => {
       chartMarketsRead = next;
       act(() =>
         root.render(
-          <div data-palette="lime-a">
-            <DeskSettingsProvider value={{ record: { status: 'signed-out' }, change: vi.fn() }}>
-              <PerpsChart
-                market={XEXB}
-                test
-                venueId="test-venue"
-                venueName="TEST Venue"
-                layers={layers()}
-                head={{ market: XEXB, perps: [XEXB], choose: vi.fn(), restore: vi.fn(), layer: { current: null } }}
-              />
-            </DeskSettingsProvider>
-          </div>,
+          <TestVenueProvider
+            read={(_load: unknown, key: string) => {
+              asked.push(key);
+              if (failing.has(key))
+                return {
+                  data: null,
+                  failure: { ok: false, reason: 'unreachable', code: 'trade.venue.venue_down', message: 'TEST down' },
+                  reload: vi.fn(),
+                };
+              const value = Object.entries(reads).find(([prefix]) => key.startsWith(prefix))?.[1];
+              return { data: value === undefined ? null : { asOf: AS_OF, value }, failure: null, reload: vi.fn() };
+            }}
+            api={
+              new Proxy(
+                {},
+                {
+                  get:
+                    (_, name) =>
+                    (...args: unknown[]) => (sent(name, ...args), new Promise(() => undefined)),
+                },
+              )
+            }
+          >
+            <TestSessionProvider value={{ api: {}, userId: null }}>
+              <div data-palette="lime-a">
+                <DeskSettingsProvider value={{ record: { status: 'signed-out' }, change: vi.fn() }}>
+                  <PerpsChart
+                    market={XEXB}
+                    test
+                    venueId="test-venue"
+                    venueName="TEST Venue"
+                    layers={layers()}
+                    head={{ market: XEXB, perps: [XEXB], choose: vi.fn(), restore: vi.fn(), layer: { current: null } }}
+                  />
+                </DeskSettingsProvider>
+              </div>
+            </TestSessionProvider>
+          </TestVenueProvider>,
         ),
       );
       const enabled = ownerReads.filter((read) => read.enabled);
@@ -842,24 +921,50 @@ describe('the spot desk’s chart (#12919)', () => {
   const drawSpot = (l: ChartLayers) =>
     act(() =>
       root.render(
-        <div data-palette="lime-a">
-          <DeskSettingsProvider value={{ record: { status: 'signed-out' }, change: vi.fn() }}>
-            <DeskViewProvider value={{ hideBalances: false }}>
-              <PerpsChart
-                market={BTC}
-                test
-                venueName="TEST Venue"
-                layers={l}
-                head={{ market: BTC, perps: [BTC], choose: vi.fn(), restore: vi.fn(), layer: { current: null } }}
-                spot={{
-                  tools: <span data-testid="test-spot-tools" />,
-                  below: <span data-testid="test-spot-below" />,
-                  onPickPrice: pickPrice,
-                }}
-              />
-            </DeskViewProvider>
-          </DeskSettingsProvider>
-        </div>,
+        <TestVenueProvider
+          read={(_load: unknown, key: string) => {
+            asked.push(key);
+            if (failing.has(key))
+              return {
+                data: null,
+                failure: { ok: false, reason: 'unreachable', code: 'trade.venue.venue_down', message: 'TEST down' },
+                reload: vi.fn(),
+              };
+            const value = Object.entries(reads).find(([prefix]) => key.startsWith(prefix))?.[1];
+            return { data: value === undefined ? null : { asOf: AS_OF, value }, failure: null, reload: vi.fn() };
+          }}
+          api={
+            new Proxy(
+              {},
+              {
+                get:
+                  (_, name) =>
+                  (...args: unknown[]) => (sent(name, ...args), new Promise(() => undefined)),
+              },
+            )
+          }
+        >
+          <TestSessionProvider value={{ api: {}, userId: null }}>
+            <div data-palette="lime-a">
+              <DeskSettingsProvider value={{ record: { status: 'signed-out' }, change: vi.fn() }}>
+                <DeskViewProvider value={{ hideBalances: false }}>
+                  <PerpsChart
+                    market={BTC}
+                    test
+                    venueName="TEST Venue"
+                    layers={l}
+                    head={{ market: BTC, perps: [BTC], choose: vi.fn(), restore: vi.fn(), layer: { current: null } }}
+                    spot={{
+                      tools: <span data-testid="test-spot-tools" />,
+                      below: <span data-testid="test-spot-below" />,
+                      onPickPrice: pickPrice,
+                    }}
+                  />
+                </DeskViewProvider>
+              </DeskSettingsProvider>
+            </div>
+          </TestSessionProvider>
+        </TestVenueProvider>,
       ),
     );
   const count = (id: string) => host.querySelectorAll(`[data-testid="${id}"]`).length;
@@ -886,7 +991,7 @@ describe('the spot desk’s chart (#12919)', () => {
     expect(byId('venue-last').dataset.tradeId).toBe('t1');
     expect(byId('venue-best-bid').textContent).toBe('60,029');
     expect(byId('venue-best-ask').textContent).toBe('60,031');
-    expect(byId('venue-market-as-of').textContent).toMatch(/^\d{1,2} [A-Z][a-z]{2} \d{4}, \d{2}:\d{2}:\d{2}/);
+    expect(byId('venue-market-as-of').textContent).toMatch(/^(Today|Yesterday|\d{1,2} [A-Z][a-z]{2}( \d{4})?), \d{2}:\d{2}/);
   });
 
   it('marks each book row by its side and each trade row by the venue’s trade id, as the spot journeys read them', () => {
@@ -928,12 +1033,10 @@ describe('the spot desk’s chart (#12919)', () => {
     expect(words).not.toContain('Long');
     expect(words).not.toContain('Short');
     expect(words.filter((w) => /^(Long|Short)\b/.test(w ?? ''))).toEqual([]);
-    // The book's limit key says buy on spot, with the price it fills.
     expect(byId('perps-book-long-limit').textContent).toBe('Buy limit60,031');
     expect(buttonNames()).toContain('set the ticket to a buy limit on btc-perp at 60,031');
     expect(buttonNames().filter((name) => name.includes('buy btc'))).toEqual([]);
     expect(buttonNames()).toContain('set the ticket to buy on btc-perp');
-    // A spot desk holds no position: no position figure, no P&L head.
     expect(count('perps-chart-position')).toBe(0);
     expect(count('perps-book-pnl')).toBe(0);
   });

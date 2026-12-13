@@ -3,8 +3,6 @@ import { expect, test } from '@playwright/test';
 
 useDemoNode();
 
-// Issue 13017: the order ticket over the desk takes the redesign's order-ticket look (S13), and nothing in it is cut at a
-// computer's 1710 and 1440 or on a phone. Sizes are the redesign's, at the desk's 14px root.
 for (const [width, height] of [
   [1710, 985],
   [1440, 900],
@@ -14,9 +12,6 @@ for (const [width, height] of [
     page,
   }) => {
     await openDesk(page, width, height);
-    // Options keeps its docked ticket below the window (Trade's is in the window: issue 13097), so an order opens it over
-    // the desk. A phone shows its Order panel as a part of its own (issue 12942): the ticket opens over the desk there once
-    // the layout has no Order panel.
     if (width >= 1024) await page.getByTestId('perps-layouts').getByRole('button', { name: 'Options', exact: true }).click();
     else {
       await showPart(page, 'Order');
@@ -92,7 +87,6 @@ for (const [width, height] of [
           text1,
           text2,
           focus,
-          // Nothing cut: no part wider than its box, and every part inside the card's width.
           cut: [
             ...el.querySelectorAll('label, button, small, .lt-note, .lo-ticket-title, input, select, [data-testid="perps-ticket-cost"]'),
           ]
@@ -110,7 +104,6 @@ for (const [width, height] of [
     );
 
     expect(look.card).toEqual({ radius: '4px', padding: '4px 16px 8px', blur: expect.stringContaining('blur(') });
-    // The title takes the desk's heading role, 17px (issue 14360: every desk text is a type role; the redesign's code wrote 16.5).
     expect(look.title).toEqual({ size: '17px', gap: '8px', market: '700' });
     expect(look.sides).toEqual({ height: 32, padding: '4px', gap: '0px', chosen: [24, '700'], other: ['400', look.text2] });
     expect(look.fields).toEqual({ gap: width < 1024 ? '0px' : '12px', name: look.text1, control: 32, radius: '4px' });
@@ -126,7 +119,6 @@ for (const [width, height] of [
   });
 }
 
-/** Rem sizes come back as 3.9998px: each length and box size to a tenth of a pixel. */
 function roundPx(value) {
   if (typeof value === 'number') return Math.round(value * 10) / 10;
   if (typeof value === 'string') return value.replace(/-?\d*\.?\d+px/g, (m) => `${Math.round(parseFloat(m) * 10) / 10}px`);

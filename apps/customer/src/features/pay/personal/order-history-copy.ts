@@ -1,6 +1,5 @@
 import { defineCopy } from '../../../shared/i18n';
 
-// The P2P order list with the service's own counts and paging, the order history export, and the order receipt.
 const en = {
   countsNote: 'Counts include all of your orders.',
   shownOfTotal: 'Showing {shown} of {total}',

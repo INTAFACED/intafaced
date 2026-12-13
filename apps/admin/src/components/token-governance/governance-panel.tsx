@@ -17,12 +17,6 @@ import {
 import type { GovernanceRead } from '@/lib/token-governance/server';
 import '@/components/desk.css';
 
-/**
- * Token governance (J-more-catalogue-10). The voting delay and period a proposal takes when it gives no time of its own, and
- * who holds a governance role, as svc-token holds them. Every change needs two founders: one asks, the other approves the
- * same packet on their own console, then the first runs it. Moderators cancel proposals in the customer governance room.
- */
-
 function Failed({ part }: { part: Extract<Part<unknown>, { kind: 'failed' }> }) {
   return (
     <p role="alert" className="dk-muted">
@@ -40,8 +34,6 @@ export function GovernancePanel({ read, userId }: { read: GovernanceRead; userId
   const settings = read.settings.kind === 'ok' ? read.settings.data : null;
   const roles = read.roles.kind === 'ok' ? read.roles.data : [];
 
-  // Settings: hours in the form, milliseconds in the request. Blank is "not set", so the form starts from what is stored:
-  // changing one figure never clears the other.
   const [delay, setDelay] = useState(() => msToHours(settings?.votingDelayMs ?? null));
   const [period, setPeriod] = useState(() => msToHours(settings?.votingPeriodMs ?? null));
   const d = hoursToMs(delay, 'delay');
@@ -60,7 +52,6 @@ export function GovernancePanel({ read, userId }: { read: GovernanceRead; userId
     }),
   };
 
-  // Roles: one account at a time; an account never in the list starts at revision 0.
   const [account, setAccount] = useState('');
   const [role, setRole] = useState('');
   const target = account.trim();

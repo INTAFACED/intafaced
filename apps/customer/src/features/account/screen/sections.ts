@@ -1,6 +1,5 @@
 export type Section = 'account' | 'security' | 'permissions' | 'verification' | 'display';
 
-/** The sub-nav links (UI-SPEC 5.13), each on a live route; Trading permissions is J-derivatives-30 #1. */
 export const sections: ReadonlyArray<{
   id: Section;
   href: string;
@@ -13,7 +12,6 @@ export const sections: ReadonlyArray<{
   { id: 'display', href: '/view', title: 'Display' },
 ];
 
-/** Which section a route belongs to; anything that is not Security, Trading permissions, Verification or Display is Account. */
 export function sectionFor(path: string): Section {
   const clean = path.split('?')[0];
   return clean === '/uc/safe' || clean?.startsWith('/uc/safe/')

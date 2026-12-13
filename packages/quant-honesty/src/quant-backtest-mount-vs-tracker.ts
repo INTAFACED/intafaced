@@ -1,8 +1,3 @@
-/**
- * quant.backtest mount vs tracker — contract/refusal boundary (D-S-18).
- *
- * Event-level engine + walk-forward shipped (backtest.run). Residual: Monte Carlo.
- */
 import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';

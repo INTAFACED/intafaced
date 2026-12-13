@@ -1,7 +1,4 @@
 // @vitest-environment happy-dom
-// Money's own-wallet panel, with the real WalletBar reading the same wallet: a wallet connected on another network than
-// the venue's is never shown as connected there. It shows the one WalletBar, which names both networks and offers Switch
-// network, so the desk later finds the trading wallet on the venue's network.
 import { renderToString } from 'react-dom/server';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -34,7 +31,7 @@ import { whereCopy } from './where-it-sits-copy';
 
 function Side() {
   const { t } = whereCopy.useCopy();
-  return <WhereSide owner={OWNER} deposits={{ status: 'loading' }} t={t} />;
+  return <WhereSide owner={OWNER} deposits={{ status: 'loading' }} withdrawals={{ data: null, failure: null }} t={t} />;
 }
 
 describe('Money shows a wallet on the wrong network as such', () => {

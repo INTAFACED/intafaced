@@ -1,12 +1,11 @@
 // @vitest-environment happy-dom
-// The futures order review never shows the order's own key or the wallet address in it: the key is
-// order:<wallet>:<contract>:<draft>, so a screenshot or a screen share of a review would carry the address. The retry
-// promise reads in plain words, and the order sent is still the one the review holds, under the same key.
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { OrderIntent, VenueMarket, VenuePreview, VenueUp } from '../../venue-api';
 import { VenueFuturesDesk, type DeskParts } from './VenueFuturesDesk';
+import { TestSessionProvider } from '../../../session';
+import { TestVenueProvider } from '../../venue/venue.testkit';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -22,34 +21,8 @@ vi.mock('../../../../shared/hold-in-view', () => ({ holdInView: vi.fn(() => () =
 vi.mock('../../risk/daily-loss-source', async (original) => ({
   ...(await original<typeof import('../../risk/daily-loss-source')>()),
   useDailyLoss: () => ({ status: 'empty' }),
-}));
-vi.mock('../../venue/shared-read', async (original) => ({
-  ...(await original<typeof import('../../venue/shared-read')>()),
-  useVenueRead: (_fn: unknown, key: string) => {
-    if (key === 'venue-markets') return { data: { asOf: ASOF, value: [XEXB] }, failure: null, reload: vi.fn() };
-    if (key === 'venue-gated-list') {
-      return {
-        data: { asOf: ASOF, value: [{ symbol: 'XEXB-PERP', open: true, code: null, message: null, blockers: [] }] },
-        failure: null,
-        reload: vi.fn(),
-      };
-    }
-    if (key.startsWith('best:')) {
-      return {
-        data: { asOf: ASOF, value: { symbol: 'XEXB-PERP', bid: '99.9', ask: '100.1' }, slippageCapBps: { known: true, value: '50' } },
-        failure: null,
-        reload: vi.fn(),
-      };
-    }
-    if (key.startsWith('lev:')) {
-      return {
-        data: { asOf: ASOF, value: { symbol: 'XEXB-PERP', leverageBps: 100_000, marginMode: 'isolated' as const } },
-        failure: null,
-        reload: vi.fn(),
-      };
-    }
-    return { data: null, failure: null, reload: vi.fn() };
-  },
+  useCoolDown: () => ({ status: 'empty' }),
+  useTradeLimit: () => ({ status: 'empty' }),
 }));
 vi.mock('../../venue/VenueKit', async (original) => {
   const real = await original<typeof import('../../venue/VenueKit')>();
@@ -75,7 +48,6 @@ vi.mock('../../account/AccountMode', async (original) => ({
   ...(await original<typeof import('../../account/AccountMode')>()),
   ActionLimitWarning: () => null,
 }));
-vi.mock('../../../session', () => ({ useApi: () => ({}), useSession: () => ({ api: {}, userId: null }) }));
 vi.mock('../../../../shared/resource', () => ({ useResource: () => ({ resource: { status: 'loading' }, reload: vi.fn() }) }));
 vi.mock('./VenueAccount', () => ({ VenueAccount: () => null }));
 vi.mock('./VenueFunding', () => ({ VenueFunding: () => null }));
@@ -146,14 +118,44 @@ function render() {
   const mounted = root;
   act(() =>
     mounted.render(
-      <VenueFuturesDesk
-        mode={{ mode: 'on', status: STATUS, reload: vi.fn() }}
-        symbol="XEXB-PERP"
-        frame={(p) => {
-          parts = p;
-          return p.ticket;
+      <TestVenueProvider
+        read={(_fn: unknown, key: string) => {
+          if (key === 'venue-markets') return { data: { asOf: ASOF, value: [XEXB] }, failure: null, reload: vi.fn() };
+          if (key === 'venue-gated-list') {
+            return {
+              data: { asOf: ASOF, value: [{ symbol: 'XEXB-PERP', open: true, code: null, message: null, blockers: [] }] },
+              failure: null,
+              reload: vi.fn(),
+            };
+          }
+          if (key.startsWith('best:')) {
+            return {
+              data: { asOf: ASOF, value: { symbol: 'XEXB-PERP', bid: '99.9', ask: '100.1' }, slippageCapBps: { known: true, value: '50' } },
+              failure: null,
+              reload: vi.fn(),
+            };
+          }
+          if (key.startsWith('lev:')) {
+            return {
+              data: { asOf: ASOF, value: { symbol: 'XEXB-PERP', leverageBps: 100_000, marginMode: 'isolated' as const } },
+              failure: null,
+              reload: vi.fn(),
+            };
+          }
+          return { data: null, failure: null, reload: vi.fn() };
         }}
-      />,
+      >
+        <TestSessionProvider value={{ api: {}, userId: null }}>
+          <VenueFuturesDesk
+            mode={{ mode: 'on', status: STATUS, reload: vi.fn() }}
+            symbol="XEXB-PERP"
+            frame={(p) => {
+              parts = p;
+              return p.ticket;
+            }}
+          />
+        </TestSessionProvider>
+      </TestVenueProvider>,
     ),
   );
 }
@@ -187,7 +189,6 @@ describe('the futures review keeps the order key off the screen', () => {
     const sheet = await openLimitReview(PREVIEW);
     expect(preview.mock.calls[0]![0]).toBe(OWNER);
     const key = (preview.mock.calls[0]![1] as OrderIntent & { kind: 'place_order' }).clientOrderKey;
-    // The key the review holds is the one with the wallet in it: what must not be drawn.
     expect(key).toContain(OWNER);
     const shown = sheet.textContent ?? '';
     expect(shown).not.toContain(key);
@@ -196,7 +197,6 @@ describe('the futures review keeps the order key off the screen', () => {
     const line = sheet.querySelector<HTMLElement>('[data-line="client-id"]')!;
     expect(line.previousElementSibling?.textContent).toBe('Sent once');
     expect(line.textContent).toBe('A retry can’t place it twice');
-    // Off screen, the line still names the order this review sends.
     expect(line.dataset.orderKey).toBe(key);
   });
 

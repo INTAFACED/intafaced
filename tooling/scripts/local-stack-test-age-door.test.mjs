@@ -1,6 +1,3 @@
-// The TEST age door on the local test stack (packages/service-kit test-age.ts, #8694): every service a journey ages a
-// record through starts with the door open, so a step's ageRecord call reaches it instead of the door's typed refusal,
-// and no service on the stack starts as production. Run: node --test tooling/scripts/local-stack-test-age-door.test.mjs
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
@@ -9,7 +6,6 @@ import { localTestServiceEnvs } from './local-test-stack.mjs';
 
 const JOURNEYS = fileURLToPath(new URL('../../apps/customer/tests/real-app/', import.meta.url));
 
-/** The services the journey tests age records through, read from their `ageRecord` and `agePast` calls. */
 function agedServices() {
   const names = new Set();
   for (const file of readdirSync(JOURNEYS).filter((f) => f.endsWith('.mjs'))) {

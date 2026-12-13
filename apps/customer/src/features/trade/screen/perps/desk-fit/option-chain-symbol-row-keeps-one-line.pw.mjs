@@ -1,8 +1,3 @@
-// The redesign's options picture (S02, issue 12921), in a production build on the demo world (perps-fit.playwright.config.mjs):
-// every chain row is one line. A contract with no strike yet is named by its symbol, and the demo world's
-// TEST-BTC-NOTERMS-C wrapped onto two lines in its 6.4rem strike column, the one row of the chain that did. It now keeps one
-// line, ending in "…" when the column is too narrow, with its whole name in the cell's text and its title.
-// Checked on the Options layout at 1710x985 and 1440x900.
 import { expect, test } from '@playwright/test';
 import { openDesk, useDemoNode } from '../testing/desk-fit.test-util.mjs';
 

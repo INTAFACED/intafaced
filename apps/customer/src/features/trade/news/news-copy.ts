@@ -1,6 +1,5 @@
 import { defineCopy } from '../../../shared/i18n';
 
-// News and economic calendar. No vendor feed is connected, so the rooms say so and show the store as it is: empty.
 const en = {
   eyebrow: 'Trade',
   newsTitle: 'News',

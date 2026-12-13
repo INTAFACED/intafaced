@@ -1,13 +1,3 @@
-/**
- * Older bars for the workbench chart, and "go to date".
- *
- * `/api/v1/ohlcv/:symbol?timeframe&since&limit` returns the NEWEST `limit` buckets at or after `since` (svc-trade
- * spot/candles.ts: `ORDER BY bucket_ms DESC LIMIT`), at most 720 (`OHLC_RECENT_ROW_CAP`; a selection from `since` to now
- * wider than `limit` is refused), and has no end bound. So the deepest history a chart can page to is the last 720
- * buckets of an interval: one read with `since` = 719 buckets before now and limit 720.
- * That depth is stated to the person; going further back needs an end bound on the service (not built), and a date
- * past it is refused in words, never filled with invented bars.
- */
 import { useCallback, useMemo, useRef, useState } from 'react';
 import { z } from 'zod';
 import { ohlcvSchema, TIMEFRAME_MS } from '@intafaced/exchange-contract/schemas';
@@ -18,30 +8,19 @@ import type { Candle } from '../../../data/types';
 import { venueRowsOf, type ChartInterval } from '../../trade';
 import { useChartSource } from '../../trade';
 
-/** The service's published cap on one candle read (svc-trade `OHLC_RECENT_ROW_CAP`). */
 export const HISTORY_DEPTH = 720;
 
 export type HistoryState =
   | { status: 'idle' }
   | { status: 'loading' }
-  /**
-   * `earliest` is the first bar the service holds inside the deepest window (null: none). Buckets without trades are
-   * absent from the read, so nothing here says whether the market traded before the window: only that it did not
-   * between `since` and `earliest`.
-   */
   | { status: 'loaded'; bars: Candle[]; earliest: number | null; since: number }
   | { status: 'error'; code?: string };
 
-/** `since` for the deepest window of an interval: the bucket 719 steps before the current one. */
 export function deepSince(interval: ChartInterval, nowMs: number): number {
   const step = TIMEFRAME_MS[interval];
   return (Math.floor(nowMs / step) - (HISTORY_DEPTH - 1)) * step;
 }
 
-/**
- * Bars older than the loaded window, forward-filled the same way the polled bars are (a quiet bucket repeats the last
- * close, flagged `filled`). Nothing before the first bar the service returned is drawn.
- */
 export function olderBars(rows: readonly OhlcvRow[], interval: ChartInterval, oldestLoadedMs: number): Candle[] {
   const step = TIMEFRAME_MS[interval];
   const before = rows.filter((row) => row[0] < oldestLoadedMs);
@@ -50,7 +29,6 @@ export function olderBars(rows: readonly OhlcvRow[], interval: ChartInterval, ol
   return forwardFill(before, { stepMs: step, nowMs: oldestLoadedMs - step }).filter((c) => c.t < oldestLoadedMs);
 }
 
-/** The loaded bars with the older ones in front, never two bars for one time. */
 export function withHistory(recent: readonly Candle[], older: readonly Candle[]): readonly Candle[] {
   if (older.length === 0 || recent.length === 0) return recent;
   const first = recent[0]!.t;
@@ -60,13 +38,10 @@ export function withHistory(recent: readonly Candle[], older: readonly Candle[])
 
 export type DateTarget =
   | { kind: 'show'; index: number }
-  /** Inside the window but before its first trade: nothing traded between the date and `earliest`. */
   | { kind: 'no-trades-until'; earliest: number }
-  /** Older than the deepest window the service serves for this interval. */
   | { kind: 'beyond-depth'; oldestReachable: number }
   | { kind: 'future' };
 
-/** Where a date lands in the bars on the chart. `bars` are oldest first; `oldestReachable` is the deepest window's start. */
 export function locateDate(bars: readonly Candle[], targetMs: number, oldestReachable: number, nowMs: number): DateTarget {
   if (targetMs > nowMs) return { kind: 'future' };
   if (targetMs < oldestReachable) return { kind: 'beyond-depth', oldestReachable };
@@ -85,14 +60,8 @@ export function locateDate(bars: readonly Candle[], targetMs: number, oldestReac
 
 type DeepRead = { ok: true; data: OhlcvRow[] } | { ok: false; code?: string };
 
-/** The service's refusal of a window wider than the read's limit (svc-trade `TRADE_CANDLES_RANGE_POINT_CAP`). */
 const RANGE_POINT_CAP = 'trade.candles_range_point_cap';
 
-/**
- * The deepest window's read. `since` is picked on this clock and the service counts to its own; when a bucket boundary
- * passes between the two, the window holds 721 buckets and is refused. The read is asked once more from the new
- * bucket, only when the bucket did change: any other refusal, or the same one twice, is the answer.
- */
 export async function readDeepWindow(
   interval: ChartInterval,
   now: () => number,
@@ -108,13 +77,10 @@ export async function readDeepWindow(
 
 const IDLE: HistoryState = { status: 'idle' };
 
-/** One deep read per market and interval, on demand (scrolling to the oldest bar, or a date before it). */
 export function useChartHistory(symbol: string, interval: ChartInterval, oldestLoadedMs: number | null) {
   const env = useDataEnv();
   const source = useChartSource();
   const isVenue = source.kind === 'venue';
-  // The market and interval the reads are for, and how often they changed: a read started for an earlier one is dropped
-  // when it returns, and what it asked and showed is not kept.
   const key = JSON.stringify([symbol, interval, isVenue]);
   const [readsFor, setReadsFor] = useState({ key, generation: 0 });
   const generation = readsFor.key === key ? readsFor.generation : readsFor.generation + 1;
@@ -152,7 +118,6 @@ export function useChartHistory(symbol: string, interval: ChartInterval, oldestL
       .catch((): HistoryState => ({ status: 'error' }))
       .then((next) => {
         if (latest.current !== mine) return next;
-        // A failed read is not kept, so scrolling back (or the next date) asks again.
         if (next.status === 'error') asked.current = null;
         setHeld({ generation: mine, state: next });
         return next;

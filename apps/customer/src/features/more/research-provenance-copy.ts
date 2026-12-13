@@ -1,6 +1,5 @@
 import { defineCopy } from '../../shared/i18n';
 
-/** Words of where a Navigator research answer's facts came from (RC-agents-09, J-agents-10 #4). */
 const en = {
   title: 'Where this came from',
   intro: 'The platform read these sources itself before the agent answered. A claim with no source is marked unsupported.',

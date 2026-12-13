@@ -1,4 +1,3 @@
-// volt-room: /market/mine
 import { useState } from 'react';
 import { Store } from 'lucide-react';
 import {
@@ -19,6 +18,7 @@ import { Button, Field, Select, Text as KitText } from '@intafaced/ui/lit';
 import { RecordListTemplate, Sheet, Tabs, TextAreaField } from '@intafaced/ui/lit/templates';
 import { decimalSchema, displayAmount, parseAmount } from '../../../shared/money';
 import { usePreferences } from '../../../shared/preferences';
+import { stamp } from '../../../shared/time';
 import { useResource } from '../../../shared/resource';
 import { useApi, useSession } from '../../session';
 import { Details, formatBpsPercent, Limit } from '../catalogue-parts';
@@ -36,9 +36,7 @@ import {
   requestMarketRefund,
   REVIEW_COPY,
 } from '../market-room/market-calls';
-import { dateTimeFormatter } from '@intafaced/i18n/display';
 
-/** A price exactly as the service stores it, with its asset; the figure scrolls by keyboard rather than being cut. */
 function MarketPrice({ price, assetId }: { price: string; assetId: string }) {
   return (
     <div className="lt-stack">
@@ -52,11 +50,6 @@ function MarketPrice({ price, assetId }: { price: string; assetId: string }) {
   );
 }
 
-/**
- * `/market/mine` on the record-list template: manage your seller listings, publish a new listing, handle buyer refund
- * requests, inspect your purchases, and review your seller application and listing capacity. Uses the same calls,
- * predicates and words as the seller mode of `../Market.tsx`.
- */
 export function MarketMineRoom() {
   const api = useApi(),
     { userId } = useSession(),
@@ -87,13 +80,12 @@ export function MarketMineRoom() {
     (signal) => api.call(MARKET_MY_PURCHASES, { limit }, { signal, accept: (rows) => rows.every((row) => row.buyerId === userId) }),
     `purchases:${userId}:${limit}`,
   );
-  // The seller's held purchases whose buyer asked for a refund (MC-market-02).
   const refundRequests = useResource(
     (signal) => api.call(MARKET_REFUND_REQUESTS, { limit: 50 }, { signal, accept: (rows) => rows.every((r) => r.vendorUserId === userId) }),
     `refund-requests:${userId}:true:false`,
   );
   const preferences = usePreferences();
-  const when = (at: string) => dateTimeFormatter({ dateStyle: 'medium', timeStyle: 'short' }, preferences.language).format(new Date(at));
+  const when = (at: string) => stamp(at, preferences.timeZone);
   const vendor = useResource(
       (signal) => api.call(MARKET_MINE, undefined, { signal, accept: (row) => !row || row.userId === userId }),
       `vendor:${userId}:true:false`,
@@ -146,7 +138,6 @@ export function MarketMineRoom() {
       done: refundRequests.reload,
     });
   }
-  // Read from the service: null means the owner has not decided it, so the room names that blocker beside the refund controls.
   const policyUnset = programme.resource.status === 'ready' && programme.resource.data.refundPolicy === null;
   const policyNote = (
     <p className="lt-hint" role="note" data-code="owner.decision">
@@ -460,7 +451,6 @@ export function MarketMineRoom() {
               </Button>
             </form>
           </Section>
-          {/* Drawn in a div rather than a nested section so the list region stays the sole section holding the Refund requests heading (J-more-catalogue-02 #6). */}
           <div className="lt-stack">
             <KitText as="h2" variant="heading">
               {copyText('market.refund.requests')}

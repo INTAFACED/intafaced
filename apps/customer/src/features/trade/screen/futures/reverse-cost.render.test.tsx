@@ -1,21 +1,15 @@
 // @vitest-environment happy-dom
-// Reverse shows both orders' worst price and fees, and the new position's margin and liquidation price, before its key
-// can be pressed. The venue previews an order against the position held now, so the open alone needs no margin
-// and leaves no position: the new position's figures are those of the close and the open as one order.
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest';
 import type { OrderIntent, VenueMarket, VenuePosition } from '../../venue-api';
 import { recordedVenueAccount } from '../../../../shared/recorded-venue.testkit';
 import { ReverseDialog } from './VenueProtect';
+import { TestVenueProvider } from '../../venue/venue.testkit';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 const { preview } = vi.hoisted(() => ({ preview: vi.fn() }));
-vi.mock('../../venue/VenueKit', async (original) => ({
-  ...(await original<typeof import('../../venue/VenueKit')>()),
-  useVenueApi: () => ({ preview }),
-}));
 
 const OWNER = '0x1111111111111111111111111111111111111111';
 const ETH: VenueMarket = {
@@ -43,7 +37,6 @@ const ETH: VenueMarket = {
 };
 const usdc = (amount: string) => ({ known: true, value: { asset: 'USDC', amount } });
 
-/** The venue's answer to a sell against a 0.03 ETH long at 10x. */
 function answer(intent: OrderIntent) {
   const both = intent.amount === '0.06';
   return {
@@ -94,17 +87,19 @@ afterEach(() => {
 const open = () =>
   act(async () =>
     root.render(
-      <ReverseDialog
-        snapshot={long}
-        live={long}
-        market={ETH}
-        owner={OWNER}
-        run={run}
-        together={false}
-        worstPrice={() => '2985'}
-        onDone={vi.fn()}
-        onClose={vi.fn()}
-      />,
+      <TestVenueProvider api={{ preview }}>
+        <ReverseDialog
+          snapshot={long}
+          live={long}
+          market={ETH}
+          owner={OWNER}
+          run={run}
+          together={false}
+          worstPrice={() => '2985'}
+          onDone={vi.fn()}
+          onClose={vi.fn()}
+        />
+      </TestVenueProvider>,
     ),
   );
 const key = (name: string) => [...document.querySelectorAll('button')].find((b) => b.textContent?.trim() === name);

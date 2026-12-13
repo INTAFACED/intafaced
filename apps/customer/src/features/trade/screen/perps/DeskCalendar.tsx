@@ -1,7 +1,6 @@
 import { useRef, useState, type ReactNode } from 'react';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { Button } from '@intafaced/ui/lit';
-import { dateTimeFormatter } from '@intafaced/i18n/display';
 import { dec, roundScaled, toFixedString } from '../../../../data/decimal';
 import { useVenueRead } from '../../venue/shared-read';
 import type { VenueUp } from '../../venue-api';
@@ -10,27 +9,19 @@ import { displayAmount } from '../../../../shared/money';
 import { useBalance, useDeskView } from '../futures/desk-view';
 import { dayResults, monthBy, monthStart, utcMonth, weeksOf, type DayResult } from './day-results';
 import { pnlCopy } from './pnl-copy';
+import { dayHeading, monthHeading, weekdayShort } from '../../../../shared/time';
 
-/** The month shown is read again this often; a month that has ended is read once. */
 const MONTH_POLL_MS = 60_000;
 
 const WEEK_FROM_MONDAY = [1, 2, 3, 4, 5, 6, 7].map((n) => `2024-01-0${n}`);
 
 const signOf = (value: string) => (value.startsWith('-') ? 'down' : /[1-9]/.test(value) ? 'up' : 'flat');
 const withSign = (value: string) => (value.startsWith('-') ? value : `+${value}`);
-/** To the cent, where a cell is narrow (its name holds it exact); a result under half a cent stays exact, never zero. */
 function inCell(result: string): string {
   const cents = toFixedString(roundScaled(dec(result) ?? 0n, 2), 2);
   return withSign(displayAmount(/[1-9]/.test(cents) || !/[1-9]/.test(result) ? cents : result));
 }
-const dayText = (day: string, options: Intl.DateTimeFormatOptions) =>
-  dateTimeFormatter({ ...options, timeZone: 'UTC' }).format(new Date(`${day}T00:00:00.000Z`));
 
-/**
- * The P&L panel's calendar: what each UTC day of a month came to, from the account's own fills and fees on the venue
- * (day-results.ts). A day the venue's history can't cover is blank and dashed, never zero; a day with no trades isn't
- * dashed. Privacy mode masks every result and its colour.
- */
 export function DayCalendar({
   status,
   owner,
@@ -39,7 +30,6 @@ export function DayCalendar({
 }: {
   status: VenueUp;
   owner: string;
-  /** The asset the account's results are counted in; null where the venue doesn't settle its perpetuals in one. */
   asset: string | null;
   viewKeys: ReactNode;
 }) {
@@ -72,11 +62,11 @@ export function DayCalendar({
     MONTH_POLL_MS,
   );
   const results = new Map(read.data?.days.map((one) => [one.day, one]));
-  const monthName = dayText(`${month}-01`, { month: 'long', year: 'numeric' });
+  const monthName = monthHeading(month);
   const weeks = weeksOf(month);
   const cell = (day: string) => {
     const one: DayResult = results.get(day) ?? { day, state: 'unknown' };
-    const date = dayText(day, { day: 'numeric', month: 'long' });
+    const date = dayHeading(day);
     const exact = one.state === 'result' ? `${shown(withSign(displayAmount(one.result, 2)))} ${asset}` : null;
     const words = exact ?? (one.state === 'none' ? t('Day none') : one.state === 'unknown' ? t('Day unknown') : t('Day ahead'));
     const name = t('Day name', { date, words });
@@ -124,7 +114,7 @@ export function DayCalendar({
           <tr>
             {WEEK_FROM_MONDAY.map((day) => (
               <th key={day} scope="col">
-                {dayText(day, { weekday: 'short' })}
+                {weekdayShort(day)}
               </th>
             ))}
           </tr>

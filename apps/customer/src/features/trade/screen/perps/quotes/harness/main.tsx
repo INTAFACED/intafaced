@@ -1,6 +1,3 @@
-// Dev harness only (`pnpm --filter @intafaced/customer slice:quotes`): the desk contract's quotes slice on our real
-// back end, with no app shell. svc-trade's public venue reads answer through /api (CUSTOMER_EDGE_URL) and svc-ws's
-// stream through /ws (CUSTOMER_WS_URL), the same proxies `pnpm dev` uses. `?symbols=BTC-PERP,ETH-PERP` picks the rows.
 import '../../../../../../shared/styles.css';
 import '../../../../../../app/redesign.css';
 import '../../../../../../app/lit-look-styles';

@@ -3,10 +3,6 @@ import { expect, test } from '@playwright/test';
 
 useDemoNode();
 
-// Issue 13829: an arranged desk table's column heading is the redesign's drag area. At its 1710x985 each free column's
-// heading is a 40px cell, square-cornered and still, its words 13px bold; under the pointer and while pressed only its fill
-// changes. Dragged along the heading row it moves its column there, and the table keeps the new order; a press that doesn't
-// move still sorts. At phone size the heading row is hidden, so no drag area shows and none can be pressed by mistake.
 const orders = (page) => page.locator('[data-panel="orders"] .lt-table[data-view]').first();
 const heads = (table) => table.locator(':scope > thead > tr > th').evaluateAll((ths) => ths.map((th) => th.dataset.colKey));
 const sortState = (table) => table.locator(':scope > thead > tr > th').evaluateAll((ths) => ths.map((th) => th.getAttribute('aria-sort')));
@@ -25,7 +21,6 @@ test('desk at 1710x985: a column heading is a 40px drag area that moves its colu
   const table = orders(page);
   await expect(table).toBeVisible();
   const drag = (key) => table.locator(`th[data-col-key="${key}"] > .lt-col-drag`);
-  // Every free column has one, the fixed market column none.
   await expect(table.locator('th[data-col-key="market"] > .lt-col-drag')).toHaveCount(0);
   const area = drag('status');
   expect(
@@ -43,10 +38,6 @@ test('desk at 1710x985: a column heading is a 40px drag area that moves its colu
     }),
   ).toEqual({ height: 40, fills: true, font: '13px 700', corners: '0px', motion: 'still' });
 
-  // The table's settings key is in its panel's head, before the ⋮ (issue 12921, held by
-  // orders-positions-sliders-key-in-head.pw.mjs), so it covers no heading here.
-
-  // Under the pointer (on the heading's sort key, its middle) and while pressed, only the area's fill changes.
   await page.mouse.move(1, 1);
   const rest = await look(area);
   await area.hover({ force: true });
@@ -61,7 +52,6 @@ test('desk at 1710x985: a column heading is a 40px drag area that moves its colu
   await page.mouse.move(1, 1);
   await page.mouse.up();
 
-  // Dragging Type onto Status's first half puts Type before Status, and the drag sorts nothing.
   const before = await heads(table);
   expect(before.indexOf('status')).toBeLessThan(before.indexOf('type'));
   const sorts = await sortState(table);
@@ -81,7 +71,6 @@ test('desk at 1710x985: a column heading is a 40px drag area that moves its colu
   expect(sorts).toEqual(await sortState(table));
   const sortedBefore = await table.locator('th[data-col-key="side"]').getAttribute('aria-sort');
 
-  // A press that doesn't move still sorts by that column.
   await table.locator('th[data-col-key="side"] .lt-sort').click();
   await expect(table.locator('th[data-col-key="side"]')).not.toHaveAttribute('aria-sort', sortedBefore ?? 'none');
   expect(await heads(table)).toEqual(after);

@@ -48,13 +48,8 @@
     color: var(--lit-text-1);
     font-weight: 600;
   }
-  .cb-note-body,
-  .cb-note-ref {
+  .cb-note-body {
     margin: var(--if-space-1) 0 0;
-  }
-  .cb-note-ref {
-    font-size: var(--lit-type-micro-size);
-    color: var(--lit-text-3);
   }
   .cb-reasons {
     margin: var(--if-space-1) 0 0;
@@ -109,17 +104,10 @@
     color: var(--lit-text-1);
     font-size: var(--lit-type-body-size);
   }
-  /* The share words keep their lines and wrap inside the sheet, never past its edge. */
-  .cb-share-text {
-    white-space: pre-wrap;
-    overflow-wrap: anywhere;
-    margin: 0;
-  }
   .cb-metric-def {
     color: var(--lit-text-2);
     font-size: var(--lit-type-micro-size);
   }
-  .cb-switch,
   .cb-check {
     display: inline-flex;
     align-items: center;
@@ -132,8 +120,8 @@
   .cb-check input[type='radio'] {
     appearance: auto;
     flex: none;
-    inline-size: 1rem;
-    block-size: 1rem;
+    inline-size: 0.875rem;
+    block-size: 0.875rem;
     margin: 0;
     accent-color: var(--lit-text-1);
   }
@@ -142,36 +130,10 @@
     max-height: calc(100vh - 120px);
     overflow-y: auto;
   }
-  .cb-form {
-    display: flex;
-    flex-direction: column;
-    gap: var(--if-space-4);
-    margin: var(--if-space-4) 0;
-  }
   .cb-fieldset {
     margin: 0;
     padding: 0;
     border: 0;
-  }
-  .cb-choice {
-    display: grid;
-    grid-template-columns: auto 1fr;
-    gap: 0 var(--if-space-2-5);
-    align-items: center;
-    margin-block-end: var(--if-space-2);
-    font-size: var(--lit-type-body-size);
-  }
-  /* The kit's base reset strips native controls (appearance: none), which leaves a radio with no size; the fee choices keep the browser's own. */
-  .cb-choice input[type='radio'] {
-    appearance: auto;
-    inline-size: 1rem;
-    block-size: 1rem;
-    margin: 0;
-  }
-  .cb-choice .cb-hint {
-    grid-column: 2;
-    color: var(--lit-text-2);
-    font-size: var(--lit-type-micro-size);
   }
   .cb-checklist {
     display: grid;
@@ -218,12 +180,6 @@
     border: 1px solid var(--lit-line-strong);
     border-radius: var(--lit-radius-tile);
   }
-  .cb-action-row {
-    display: flex;
-    flex-wrap: wrap;
-    gap: var(--if-space-2);
-    margin-top: var(--if-space-2);
-  }
   .cb-why {
     margin: var(--if-space-2) 0 0;
     padding-left: 18px;
@@ -260,7 +216,7 @@
   }
   .cb-levels {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(7rem, 1fr));
+    grid-template-columns: repeat(auto-fill, minmax(6.125rem, 1fr));
     gap: var(--if-space-1) var(--if-space-3);
     margin: 0;
     padding-inline-start: var(--if-space-5);
@@ -271,7 +227,7 @@
   .cb-types {
     display: grid;
     /* Never wider than the screen, at 200% text too. */
-    grid-template-columns: repeat(auto-fill, minmax(min(16rem, 100%), 1fr));
+    grid-template-columns: repeat(auto-fill, minmax(min(14rem, 100%), 1fr));
     gap: var(--if-space-3);
     margin: 0;
     padding: 0;
@@ -282,7 +238,7 @@
     flex-direction: column;
     gap: var(--if-space-1);
     padding: var(--if-space-3);
-    border: 0.0625rem solid var(--lit-line-strong);
+    border: 0.0546875rem solid var(--lit-line-strong);
     border-radius: var(--lit-radius-tile);
   }
   .cb-types span {
@@ -323,7 +279,7 @@
       flex-wrap: wrap;
     }
     .cb-note > div {
-      flex: 1 1 14rem;
+      flex: 1 1 12.25rem;
     }
   }
 
@@ -355,5 +311,5 @@
 /* A follow's dialog holds its copied orders, positions and skips: wide tables, so it takes the wide dialog. Unlayered, so it
    wins over the kit's dialog width. */
 .lt-dialog:has(> .lt-sheet-body > .cb-follow) {
-  inline-size: min(100vw - 1rem, 80rem);
+  inline-size: min(100vw - 0.875rem, 70rem);
 }

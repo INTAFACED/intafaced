@@ -1,33 +1,17 @@
 import type { Preferences } from '../../../shared/preferences';
-import { dateTimeFormatter } from '@intafaced/i18n/display';
+import { clockTime as shownClock, dayDate, stamp } from '../../../shared/time';
 
 type Zone = Preferences['timeZone'];
 
-/**
- * "19:29" in the viewer's own clock (the browser's zone) unless they picked UTC or UTC+8 in Settings, in which
- * case the zone is named: "11:29 UTC". A bare "11:00" that is really UTC reads as local time (critic H6).
- */
 export function clockTime(at: number, zone: Zone): string {
-  const timeZone = zone === 'UTC' ? 'UTC' : zone === 'UTC+8' ? 'Etc/GMT-8' : undefined;
-  const time = dateTimeFormatter({ hour: '2-digit', minute: '2-digit', hour12: false, timeZone }, 'en-GB').format(at);
-  return zone === 'device' ? time : `${time} ${zone}`;
+  return shownClock(at, zone);
 }
 
-/** "14 Oct, 19:29" for a past event, in the viewer's zone (named when it is not the browser's own). */
+export function axisTime(iso: string, zone: Zone, withinDay: boolean): string {
+  return withinDay ? shownClock(iso, zone, { bare: true }) : dayDate(iso, zone);
+}
+
 export function dayTime(iso: string, zone: Zone): string | null {
-  const at = Date.parse(iso);
-  if (!Number.isFinite(at)) return null;
-  const timeZone = zone === 'UTC' ? 'UTC' : zone === 'UTC+8' ? 'Etc/GMT-8' : undefined;
-  const text = dateTimeFormatter(
-    {
-      day: 'numeric',
-      month: 'short',
-      hour: '2-digit',
-      minute: '2-digit',
-      hour12: false,
-      timeZone,
-    },
-    'en-GB',
-  ).format(at);
-  return zone === 'device' ? text : `${text} ${zone}`;
+  if (!Number.isFinite(Date.parse(iso))) return null;
+  return stamp(iso, zone);
 }

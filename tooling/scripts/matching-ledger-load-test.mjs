@@ -1,17 +1,4 @@
 #!/usr/bin/env node
-/**
- * D26-P3-03 — matching + ledger load-test stub (fail-closed).
- *
- * This is not a soak. It does not POST orders, does not post ledger
- * transactions, and does not add k6/artillery/autocannon to the money path.
- * Default invocation exits 2. LOAD_TEST_ACK=1 only prints the local target
- * plan. LOAD_TEST_SOAK=1 is still refused (no host; traffic is not generated).
- *
- * Runbook: docs/runbooks/D26-P3-03-MATCHING-LEDGER-LOAD-TEST.md
- *
- *   node tooling/scripts/matching-ledger-load-test.mjs
- *   node tooling/scripts/matching-ledger-load-test.mjs --self-test
- */
 const LOOPBACK_HOSTS = new Set(['127.0.0.1', 'localhost', '::1']);
 
 /**

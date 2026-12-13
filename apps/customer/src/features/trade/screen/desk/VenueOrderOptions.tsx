@@ -15,12 +15,6 @@ import {
   type TimeInForceName,
 } from './venue-desk';
 
-// The venue spot desk's order options (J-cex-spot-03): every order type, time in force and self-trade rule the desk
-// names, each the venue offers on the market pickable, the rest listed disabled with "not offered by this venue". A
-// disabled choice signs and sends nothing: it can't be picked. Good till date, which the venue lacks, is run by
-// INTAFACED instead, by the owner's choice, and says so.
-
-/** The order types beside limit and market (plus market itself when limited) that the venue does not offer, disabled. */
 export function NotOfferedTypes({ market, marketDisabledReason = null }: { market: VenueMarket; marketDisabledReason?: string | null }) {
   const { t } = spotVenueCopy.useCopy();
   const missing = OTHER_ORDER_TYPES.filter((x) => !market.orderTypes.includes(x));
@@ -37,10 +31,6 @@ export function NotOfferedTypes({ market, marketDisabledReason = null }: { marke
   );
 }
 
-/**
- * The order types the venue does not offer, on one quiet line for both desks: "Not offered by this venue: Stop · Take
- * profit". Each stays a disabled button whose name says it in full ("Stop: not offered by this venue").
- */
 function NotOfferedChips({ types }: { types: readonly string[] }) {
   const v = venueCopy.useCopy().t;
   if (types.length === 0) return null;
@@ -48,8 +38,6 @@ function NotOfferedChips({ types }: { types: readonly string[] }) {
     <span className="xd-not-offered">
       <span aria-hidden="true">{v('Not offered list')}</span>
       {types.map((x) => (
-        // The full name is the button's label ("Stop: not offered by this venue"); the line's lead says the rest once. A
-        // visually hidden span would join the name with a space before its colon.
         <Button
           key={x}
           tone="quiet"
@@ -60,8 +48,6 @@ function NotOfferedChips({ types }: { types: readonly string[] }) {
           data-not-offered={x}
         >
           {word(v, 'type', x)}
-          {/* The full words stay in the button's text for find-in-page and the tests that read it; aria-label gives the same
-              words as its name, without the space a hidden span's text puts before the colon. */}
           <span data-sr-only>: {v('Not offered')}</span>
         </Button>
       ))}
@@ -69,17 +55,12 @@ function NotOfferedChips({ types }: { types: readonly string[] }) {
   );
 }
 
-/**
- * A label for a time in force: its name; "run by INTAFACED" where our engine runs it in the venue's place; "not offered
- * by this venue" where neither does.
- */
 function tifLabel(v: ReturnType<typeof venueCopy.useCopy>['t'], engine: string, market: VenueMarket, name: TimeInForceName): string {
   const shown = word(v, 'tif', name);
   if (offeredTif(market, name)) return shown;
   return deskTif(market, name) ? `${shown} · ${engine}` : `${shown} · ${v('Not offered')}`;
 }
 
-/** Time in force for a limit order, picked once for both tickets. */
 export function VenueTifSelect({ market, tif, onTif }: { market: VenueMarket; tif: DeskTif; onTif: (next: DeskTif) => void }) {
   const { t } = spotVenueCopy.useCopy();
   const v = venueCopy.useCopy().t;
@@ -107,7 +88,6 @@ export function VenueTifSelect({ market, tif, onTif }: { market: VenueMarket; ti
   );
 }
 
-/** What an order does when it would meet the person's own resting order: the venue's own rule, the others disabled. */
 export function VenueSelfTradeSelect({ market }: { market: VenueMarket }) {
   const { t } = spotVenueCopy.useCopy();
   const v = venueCopy.useCopy().t;
@@ -139,7 +119,6 @@ export function VenueSelfTradeSelect({ market }: { market: VenueMarket }) {
   );
 }
 
-/** Which field the person types the order's size in: the base asset (Amount) or the quote asset (Total or Spend). */
 export function UnitFlag({
   unit,
   base,
@@ -170,7 +149,6 @@ export function UnitFlag({
   );
 }
 
-/** The ticket's side, as the perps ticket's Long and Short: one side's form shown at a time. */
 export function TicketSideSwitch({ side, onSide }: { side: 'buy' | 'sell'; onSide: (side: 'buy' | 'sell') => void }) {
   const { t } = spotVenueCopy.useCopy();
   return (

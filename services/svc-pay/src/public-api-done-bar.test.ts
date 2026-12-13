@@ -1,14 +1,3 @@
-/**
- * D26-P1-P7 Done bar — Surface + webhooks + sandbox.
- *
- * Promise: a merchant can call the REST surface, receive signed webhooks with
- * retry/disable/re-enable, and tell sandbox from live without inventing a
- * second stack or a live PSP.
- * Break: missing mode, undeliverable webhooks with no dashboard path, or
- * sandbox/live rail confusion.
- * Class: M. Leverage: extend svc-pay public-rest + merchant-webhooks +
- * sandbox-key-routing (Phase A S-PAY) — no second book, no SPA rebuild.
- */
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import Fastify, { type FastifyInstance } from 'fastify';
 import type { Principal } from '@intafaced/auth';
@@ -21,7 +10,6 @@ import { registerPublicPayRest } from './public-rest.js';
 import { verifySignature } from './rails/webhook-signature.js';
 import { MemoryRestIdempotencyStore } from './rest-idempotency.js';
 
-/** A TEST retry policy (the owner's value is PAY_WEBHOOK_RETRY_SCHEDULE_SECONDS): seven retries, eight attempts. */
 const TEST_RETRY_SCHEDULE = [60, 300, 1_800, 7_200, 43_200, 86_400, 86_400] as const;
 
 const SECRET = 'a-pay-public-api-done-bar-edge-secret-xx';
@@ -146,7 +134,6 @@ describe('D26-P1-P7 Done bar — surface + webhooks + sandbox', () => {
     });
     await app.ready();
 
-    // Surface + sandbox
     const sandboxCreate = await app.inject({
       method: 'POST',
       url: '/v1/payments',
@@ -186,7 +173,6 @@ describe('D26-P1-P7 Done bar — surface + webhooks + sandbox', () => {
     expect(liveRefuse.statusCode).toBe(503);
     expect(liveRefuse.json().error.code).toBe('pay.sandbox_rail_refused');
 
-    // Webhooks — signed delivery, then disable on failure, then re-enable
     let failNext = false;
     const {
       url,

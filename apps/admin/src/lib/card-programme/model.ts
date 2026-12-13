@@ -1,9 +1,3 @@
-/**
- * Pure model of the card programme desk (J-bank-26). Readers of svc-bank's answers, the words for each typed refusal,
- * and the one list of steps the browser may post. Nothing here sums or fills in a figure: every number is svc-bank's own,
- * and an unknown reads "not known".
- */
-
 export const NOT_KNOWN = 'not known';
 
 import {
@@ -66,13 +60,11 @@ const REFUSAL_WORDS: Readonly<Record<string, string>> = {
 export const refusalWords = (code: string | null): string | null =>
   code !== null && Object.hasOwn(REFUSAL_WORDS, code) ? REFUSAL_WORDS[code]! : null;
 
-/** svc-bank names its code at the end of its message, `(bank.x)`; the typed cause wins when there is one. */
 export function refusalCode(code: string | null, message: string): string | null {
   if (code && code.startsWith('bank.')) return code;
   return /\((bank\.[a-z0-9_]+)\)\s*$/.exec(message)?.[1] ?? code;
 }
 
-/** Every step the desk may post, and the svc-bank record each one calls. */
 export const ACTIONS = {
   configure: BANK_OPS_CARD_PROGRAMME_CONFIGURE,
   clearThreeDs: BANK_OPS_CARD_PROGRAMME_CLEAR_THREE_DS,
@@ -89,7 +81,6 @@ export const ACTIONS = {
 } as const;
 export type ActionName = keyof typeof ACTIONS;
 
-/** The posted step and its body for svc-bank, or null for anything not on the list. svc-bank checks every field. */
 export function readAction(raw: unknown): { action: ActionName; body: Record<string, unknown> | undefined } | null {
   if (!obj(raw) || !str(raw.action) || !Object.hasOwn(ACTIONS, raw.action)) return null;
   const action = raw.action as ActionName;

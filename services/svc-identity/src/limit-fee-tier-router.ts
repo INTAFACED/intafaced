@@ -6,17 +6,28 @@ import type { ActionApprovalService } from './auth/action-approval-service.js';
 import type { RankService } from './rank/rank-service.js';
 import { LimitFeeTierError, RANK_NOT_FOUND, changeFeeTier, changeLimit } from './rank/limit-fee-tier.js';
 
-/**
- * Top-level limit / fee-tier change so mergeRouters cannot nest-replace rank.perks.
- * Dual-control: actor is the signed principal; confirmActorId is a second distinct operator.
- * Does not invent bps — caller must name feeDiscountBps / p2pLimitMultiplier.
- */
+const inlineSchema1 = z.object({
+  rank: z.number().int().min(0),
+  feeDiscountBps: z.number().int().min(0).max(10_000),
+  p2pLimitMultiplier: z.number().min(1),
+});
+const inlineSchema2 = z.object({
+  rank: z.number().int().min(0),
+  feeDiscountBps: z.number().int().min(0).max(10_000),
+  confirmActorId: z.string().guid().optional(),
+  approvalId: z.string().max(128).nullish(),
+  operationId: z.string().max(128).nullish(),
+});
+const inlineSchema3 = z.object({
+  rank: z.number().int().min(0),
+  p2pLimitMultiplier: z.number().min(1),
+  confirmActorId: z.string().guid().optional(),
+  approvalId: z.string().max(128).nullish(),
+  operationId: z.string().max(128).nullish(),
+});
+
 export function createLimitFeeTierRouter(sql: Sql, rank: RankService, approvals: Pick<ActionApprovalService, 'consume'>) {
-  const view = z.object({
-    rank: z.number().int().min(0),
-    feeDiscountBps: z.number().int().min(0).max(10_000),
-    p2pLimitMultiplier: z.number().min(1),
-  });
+  const view = inlineSchema1;
 
   function mapErr(err: unknown): never {
     if (err instanceof LimitFeeTierError) {
@@ -33,15 +44,7 @@ export function createLimitFeeTierRouter(sql: Sql, rank: RankService, approvals:
 
   return router({
     changeFeeTier: scopedProcedure('admin:compliance')
-      .input(
-        z.object({
-          rank: z.number().int().min(0),
-          feeDiscountBps: z.number().int().min(0).max(10_000),
-          confirmActorId: z.string().guid().optional(),
-          approvalId: z.string().max(128).nullish(),
-          operationId: z.string().max(128).nullish(),
-        }),
-      )
+      .input(inlineSchema2)
       .output(view)
       .mutation(async ({ ctx, input }) => {
         try {
@@ -64,15 +67,7 @@ export function createLimitFeeTierRouter(sql: Sql, rank: RankService, approvals:
       }),
 
     changeLimit: scopedProcedure('admin:compliance')
-      .input(
-        z.object({
-          rank: z.number().int().min(0),
-          p2pLimitMultiplier: z.number().min(1),
-          confirmActorId: z.string().guid().optional(),
-          approvalId: z.string().max(128).nullish(),
-          operationId: z.string().max(128).nullish(),
-        }),
-      )
+      .input(inlineSchema3)
       .output(view)
       .mutation(async ({ ctx, input }) => {
         try {

@@ -145,7 +145,6 @@ describe('pay.plugins — TypeScript reference client', () => {
   it('documents header names merchants must verify', () => {
     expect(MERCHANT_WEBHOOK_HEADERS.signature).toBe('x-intafaced-signature');
     expect(MERCHANT_WEBHOOK_HEADERS.timestamp).toBe('x-intafaced-timestamp');
-    // What svc-pay sends on a delivery carries exactly the headers this client documents, and they verify here.
     const v = frozenWebhookVectors()[0]!;
     const sent = buildSignedHeaders(v.secret, v.timestampSeconds, v.rawBody);
     expect(sent[MERCHANT_WEBHOOK_HEADERS.timestamp]).toBe(v.timestampSeconds);

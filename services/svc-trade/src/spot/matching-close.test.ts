@@ -56,7 +56,7 @@ describe('matching close HTTP', () => {
       }),
     );
 
-    const client = createMatchingClient('http://matching:4005', SECRET);
+    const client = createMatchingClient('http://matching:4005', SECRET, undefined);
     const result = await client.closePosition(MARKET, {
       orderId: '55555555-5555-4555-8555-555555555555',
       accountId: 'desk',
@@ -82,7 +82,7 @@ describe('matching close HTTP', () => {
         return new Response(JSON.stringify({ marketId: MARKET, accountId: 'desk', qty: '-1.5' }), { status: 200 });
       }),
     );
-    const net = await createMatchingClient('http://matching:4005', SECRET).netPosition(MARKET, 'desk');
+    const net = await createMatchingClient('http://matching:4005', SECRET, undefined).netPosition(MARKET, 'desk');
     expect(calls[0]?.url).toBe(`http://matching:4005/markets/${MARKET}/positions/desk`);
     expect(calls[0]?.init.method).toBe('GET');
     expect(net).toBe(-1_500_000_000_000_000_000n);
@@ -97,7 +97,7 @@ describe('matching close HTTP', () => {
       'fetch',
       vi.fn(async () => reply()),
     );
-    await expect(createMatchingClient('http://matching:4005', SECRET).netPosition(MARKET, 'desk')).rejects.toBeInstanceOf(
+    await expect(createMatchingClient('http://matching:4005', SECRET, undefined).netPosition(MARKET, 'desk')).rejects.toBeInstanceOf(
       MatchingUnavailableError,
     );
   });

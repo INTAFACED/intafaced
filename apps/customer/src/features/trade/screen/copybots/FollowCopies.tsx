@@ -10,7 +10,8 @@ import { roomCopy } from './copy';
 import type { Follow } from './FollowDetail';
 import type { WriteGuard } from './guard';
 import { InfoNote, RefusalNote } from './parts';
-import { localeDateTime, localeTime } from '@intafaced/i18n/display';
+import { clockTime, stamp } from '../../../../shared/time';
+import { usePreferences } from '../../../../shared/preferences';
 
 const POSITION_STATE: Record<CopiedPosition['status'], string> = {
   buying: 'Buying',
@@ -19,22 +20,19 @@ const POSITION_STATE: Record<CopiedPosition['status'], string> = {
   closed: 'Closed',
 };
 
-/** While a copied buy or a close is still on its way, the list is read again this often, at most this many times. */
 const SETTLING_REREAD_MS = 2_000;
 const SETTLING_REREADS = 30;
 const isZero = (amount: string) => /^0*(\.0*)?$/.test(amount);
 
-/** The follow's copied positions, each with a close of the whole position or of a part (CB-copy-09/10). */
 export function CopiedPositions({ follow, api, guard }: { follow: Follow; api: RoomApi; guard: WriteGuard }) {
+  const { timeZone } = usePreferences();
   const { t } = roomCopy.useCopy();
   const { resource, reload } = useResource((signal) => api.copiedPositions(follow.followId, signal), `copied:${follow.followId}`);
   const [closing, setClosing] = useState<CopiedPosition | null>(null);
   const [part, setPart] = useState<CopiedPosition | null>(null);
   const [amount, setAmount] = useState('');
-  // The part the service refused as more than is open: what was asked, of which position, and what was open then.
   const [tooMuch, setTooMuch] = useState<{ position: CopiedPosition; qty: string } | null>(null);
   const asked = useRef<{ position: CopiedPosition; qty: string } | null>(null);
-  // A re-read keeps the last list on screen instead of blanking it while it loads.
   const last = useRef<CopiedPosition[] | null>(null);
   const lastMarkets = useRef<CopiedMarket[] | null>(null);
   if (resource.status === 'ready') {
@@ -44,7 +42,6 @@ export function CopiedPositions({ follow, api, guard }: { follow: Follow; api: R
   const rows = last.current;
   const marketRows = lastMarkets.current;
   const settling = resource.status === 'ready' && resource.data.positions.some((p) => p.status === 'buying' || p.status === 'closing');
-  // A close whose outcome stays unknown stops the re-reads after a while; its Close sends the same order again.
   const [rereads, setRereads] = useState(0);
   if (!settling && rereads !== 0) setRereads(0);
   useTimeout(
@@ -62,8 +59,6 @@ export function CopiedPositions({ follow, api, guard }: { follow: Follow; api: R
     setTooMuch(null);
     asked.current = qty ? { position, qty } : null;
     setRereads(0);
-    // The service's own check: more than is open is refused by its code and nothing is closed. That refusal is said
-    // here, beside the part asked for, in place of the guard's general one.
     let tooMuchRefused = false;
     void guard
       .run(
@@ -96,7 +91,6 @@ export function CopiedPositions({ follow, api, guard }: { follow: Follow; api: R
       value: () => '',
       cell: (r) => {
         const busy = guard.busy || guard.locked;
-        // A close still settling can be sent again: the service resends that same order, never a second sell.
         const closeOff = busy || (isZero(r.open) && r.status !== 'closing');
         const partOff = busy || isZero(r.open);
         return (
@@ -119,7 +113,6 @@ export function CopiedPositions({ follow, api, guard }: { follow: Follow; api: R
       },
     },
   ];
-  // One market's position by average entry: what all its copied buys' fills paid over what they filled (sells never move it).
   const marketColumns: TableColumn<CopiedMarket>[] = [
     { id: 'market', header: t('Market'), value: (r) => r.market },
     { id: 'fills', header: t('Fills'), numeric: true, value: (r) => (r.fills === null ? t('Not known') : String(r.fills)) },
@@ -158,7 +151,7 @@ export function CopiedPositions({ follow, api, guard }: { follow: Follow; api: R
           <span data-testid="copied-positions-source">
             {t(reportedBy.test ? 'TEST · As {venue} reports them, at {time}.' : 'As {venue} reports them, at {time}.', {
               venue: reportedBy.venue,
-              time: localeTime(new Date(reportedBy.asOf)),
+              time: clockTime(reportedBy.asOf, timeZone, { seconds: true }),
             })}
           </span>
         </InfoNote>
@@ -259,15 +252,14 @@ const SKIP_WORDS: Record<string, string> = {
   not_lead_order: 'The leader marked that order as not a lead trade, so it is not copied',
   refused: 'The copy was refused',
 };
-/** The words for a skip reason id; an id this screen does not know reads as a plain refusal, never as the id. */
 const skipWords = (reason: string) => SKIP_WORDS[reason] ?? 'The copy was refused';
 
-/** Leader trades this follow did not copy, newest first, each with its reason in words (CB-copy-11). */
 export function SkippedCopies({ follow, api }: { follow: Follow; api: RoomApi }) {
+  const { timeZone } = usePreferences();
   const { t } = roomCopy.useCopy();
   const { resource, reload } = useResource((signal) => api.skipLog(follow.followId, signal), `skips:${follow.followId}`);
   const columns: TableColumn<CopySkip>[] = [
-    { id: 'at', header: t('When'), value: (r) => localeDateTime(new Date(r.at)) },
+    { id: 'at', header: t('When'), value: (r) => stamp(r.at, timeZone) },
     { id: 'reason', header: t('Why it was not copied'), value: (r) => t(skipWords(r.reason) as 'Open') },
   ];
   if (resource.status === 'failed') return <RefusalNote failure={resource.failure} retry={reload} />;

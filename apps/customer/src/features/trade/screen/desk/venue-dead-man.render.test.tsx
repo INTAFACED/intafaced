@@ -3,9 +3,6 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-// The dead-man sheet states the venue's daily limit on scheduled cancels where the venue declares one, and nothing where
-// it declares none.
-
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 const OWNER = '0x1111111111111111111111111111111111111111';
@@ -14,21 +11,11 @@ vi.mock('../../venue/VenueKit', async (original) => {
   const real = await original<typeof import('../../venue/VenueKit')>();
   return { ...real, useVenueApi: () => ({ scheduledCancel: vi.fn() }) };
 });
-vi.mock('../../venue/shared-read', () => ({
-  useVenueRead: () => ({
-    data: { venueId: 'test-hl', asOf: '2026-12-04T10:00:00.000Z', value: { cancelsAt: null, lastFired: null } },
-    failure: null,
-    reload: () => undefined,
-  }),
-}));
 vi.mock('./VenueOrderChanges', () => ({ useAsk: () => [vi.fn(), false] }));
-vi.mock('../../../../shared/preferences', async (original) => {
-  const real = await original<typeof import('../../../../shared/preferences')>();
-  return { ...real, usePreferences: () => real.currentPreferences() };
-});
 
 import { venueStatusSchema, type VenueUp } from '../../venue-api';
 import { VenueDeadMan } from './VenueDeadMan';
+import { TestVenueProvider } from '../../venue/venue.testkit';
 
 function status(scheduledCancel: Record<string, unknown>): VenueUp {
   const parsed = venueStatusSchema.parse({
@@ -60,7 +47,19 @@ afterEach(() => {
 
 function openSheet(s: VenueUp) {
   root = createRoot(host);
-  act(() => root!.render(<VenueDeadMan status={s} owner={OWNER} run={vi.fn()} />));
+  act(() =>
+    root!.render(
+      <TestVenueProvider
+        read={() => ({
+          data: { venueId: 'test-hl', asOf: '2026-12-04T10:00:00.000Z', value: { cancelsAt: null, lastFired: null } },
+          failure: null,
+          reload: () => undefined,
+        })}
+      >
+        <VenueDeadMan status={s} owner={OWNER} run={vi.fn()} />
+      </TestVenueProvider>,
+    ),
+  );
   const button = document.querySelector<HTMLButtonElement>('[data-testid="venue-dead-man"]');
   if (!button) throw new Error('no dead-man button');
   act(() => button.click());

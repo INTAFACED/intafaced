@@ -1,16 +1,3 @@
-//! `svc-bank test-seed <op>`: the local test stack's seed (`tooling/scripts/local-test-seed.mjs`) lists and opens its
-//! TEST earn pools and loan products through this crate's own code, as it did through the TypeScript service's
-//! `EarnService` and `LoanService`. One operation a run, its input as JSON on stdin, its answer as JSON on stdout:
-//!
-//! - `list-pools`: the open pools (`earn::service::list_pools`), each `{ id, name, status, assetId }`.
-//! - `create-pool`: `{ poolId, assetId, kind, name, aprBps, termDays, minDeposit }` (`earn::service::create_pool`).
-//! - `list-products`: the products (`loans::model::list_products`), each `{ id, name, status, debtAssetId }`.
-//! - `create-product`: `{ name, debtAssetId, collateralAssetId, quoteAssetId, aprBps, maxLtvBps, minPrincipal,
-//!   policy }` (`loans::model::create_product`).
-//!
-//! A refusal answers `{ "refused": { "code", "message" } }` and the run fails. It runs only on a TEST stack: `APP_ENV`
-//! exactly `dev` or `test` and `NODE_ENV` not `production`, as every TEST door of the service.
-
 use std::collections::BTreeMap;
 
 use service_kit::json::{self, Json};
@@ -26,7 +13,6 @@ use crate::loans::model::{self, NewProduct};
 use crate::loans::risk::LiquidationPolicy;
 use crate::spaces::space::with;
 
-/// Whether this process may seed: a TEST stack only.
 pub fn allowed(env: &BTreeMap<String, String>) -> Result<(), String> {
     let app = env.get("APP_ENV").map(String::as_str);
     let node_prod = env
@@ -49,13 +35,9 @@ fn text(v: &Json, key: &str) -> String {
     }
 }
 
-#[allow(
-    clippy::cast_possible_truncation,
-    reason = "the seed's whole numbers are small; a fraction is refused by the service's own checks"
-)]
 fn int(v: &Json, key: &str) -> Option<i64> {
     match v.get(key) {
-        Some(Json::Number(n)) if n.fract() == 0.0 => Some(*n as i64),
+        Some(Json::Number(n)) => service_kit::json::whole(*n),
         _ => None,
     }
 }
@@ -79,7 +61,6 @@ fn refused(r: Refusal) -> Json {
     )])
 }
 
-/// One operation on `store`, its answer or its refusal.
 pub fn run(
     store: Store,
     env: BTreeMap<String, String>,
@@ -100,7 +81,6 @@ pub fn run(
         risk_wording: None,
         interest_accrual: false,
     };
-    // A door that never serves: only its store and the earn settings are read.
     let door = BankDoor::new(DoorConfig {
         edge_secret: "svc-bank test-seed: this door never serves a request".to_owned(),
         services: ServiceAuth {

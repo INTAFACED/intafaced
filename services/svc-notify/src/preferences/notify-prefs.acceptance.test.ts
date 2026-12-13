@@ -22,12 +22,6 @@ import {
 import { planOutOfApp } from './gate.js';
 import { quietReleaseUtc } from './quiet-hours.js';
 
-/**
- * Seams: notify.topicPrefs / setTopicPref / digestPrefs / setDigest, and the
- * dispatch decision those choices change. Expected instants are civil-time
- * literals checked against the platform zone database, not recomputed here.
- */
-
 const SECRET = 'notify-prefs-acceptance-edge-secret-value';
 const USER = '11111111-1111-4111-8111-111111111111';
 const OTHER = '22222222-2222-4222-8222-222222222222';
@@ -144,7 +138,6 @@ function isMissingModule(err: unknown): boolean {
   return code === 'ERR_MODULE_NOT_FOUND' || /Cannot find module/.test(err.message);
 }
 
-/** Pre-fix `releaseDue` records a summary and does not send. The delivery assertions fail on that path. */
 async function releaseFor(h: ReturnType<typeof harness>, userId: string, now: Date): Promise<DigestSummary | null> {
   let releaseDueHolds: ReleaseFn | undefined;
   try {

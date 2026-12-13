@@ -1,6 +1,4 @@
 // @vitest-environment happy-dom
-// Privacy mode hides the venue balances in Your venue accounts → Account, as it hides every other balance on the
-// perp desk; with it off, the venue's figures show as it reports them.
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -8,28 +6,12 @@ import { HIDDEN_MASK } from '@intafaced/ui/lit';
 import type { VenueUp } from '../../venue-api';
 import { DeskViewProvider } from './desk-view';
 import { VenueAccount } from './VenueAccount';
+import { TestVenueProvider } from '../../venue/venue.testkit';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 let ratioShown: { known: false } | { known: true; value: string } = { known: false };
 
-vi.mock('../../venue/shared-read', async (original) => ({
-  ...(await original<typeof import('../../venue/shared-read')>()),
-  useVenueRead: (_fn: unknown, key: string) => {
-    const read = (value: unknown) => ({ data: { asOf: '2026-12-02T00:00:00Z', value }, failure: null, reload: vi.fn() });
-    if (key.startsWith('acct-bal:')) return read([{ asset: 'USDC', free: '3000', locked: '0', total: '3000' }]);
-    if (key.startsWith('acct-sum:'))
-      return read({
-        asset: 'USDC',
-        equity: '3000',
-        free: '3000',
-        usedMargin: '0',
-        maintenanceMargin: '0',
-        marginRatio: ratioShown,
-      });
-    return { data: null, failure: null, reload: vi.fn() };
-  },
-}));
 vi.mock('../../venue/VenueKit', async (original) => ({
   ...(await original<typeof import('../../venue/VenueKit')>()),
   useVenueApi: () => new Proxy({}, { get: () => async () => ({ ok: false, reason: 'unreachable' }) }),
@@ -62,9 +44,26 @@ afterEach(() => {
 function openAccount(hideBalances: boolean) {
   act(() =>
     root.render(
-      <DeskViewProvider value={{ hideBalances }}>
-        <VenueAccount status={STATUS} owner={OWNER} />
-      </DeskViewProvider>,
+      <TestVenueProvider
+        read={(_fn: unknown, key: string) => {
+          const read = (value: unknown) => ({ data: { asOf: '2026-12-02T00:00:00Z', value }, failure: null, reload: vi.fn() });
+          if (key.startsWith('acct-bal:')) return read([{ asset: 'USDC', free: '3000', locked: '0', total: '3000' }]);
+          if (key.startsWith('acct-sum:'))
+            return read({
+              asset: 'USDC',
+              equity: '3000',
+              free: '3000',
+              usedMargin: '0',
+              maintenanceMargin: '0',
+              marginRatio: ratioShown,
+            });
+          return { data: null, failure: null, reload: vi.fn() };
+        }}
+      >
+        <DeskViewProvider value={{ hideBalances }}>
+          <VenueAccount status={STATUS} owner={OWNER} />
+        </DeskViewProvider>
+      </TestVenueProvider>,
     ),
   );
   const tab = [...host.querySelectorAll<HTMLElement>('button, [role="radio"], [role="tab"]')].find((b) => b.textContent === 'Account');
@@ -80,9 +79,7 @@ describe('Your venue accounts → Account under privacy mode', () => {
     expect(cell('locked')).toBe(HIDDEN_MASK);
     expect(cell('total')).toBe(HIDDEN_MASK);
     expect(host.querySelector('[data-testid="venue-account-summary"] [data-asset="USDC"] th')?.textContent).toBe('USDC');
-    // The account summary was already masked: it stays so.
     expect(host.querySelector('[data-line="equity"]')?.textContent).toBe(HIDDEN_MASK);
-    // No balance figure is left anywhere in the panel's text.
     expect(host.querySelector('[data-testid="venue-account-summary"]')?.textContent).not.toContain('3000');
   });
 

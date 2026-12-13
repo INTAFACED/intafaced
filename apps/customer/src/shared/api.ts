@@ -28,15 +28,10 @@ export type ApiResult<T> =
       code?: string;
       status?: number;
       requestId?: string;
-      /** Whole seconds until a retry can help, as the service sent it (`auth.too_many_attempts`, a busy venue's 503). */
       retryAfterSeconds?: number;
-      /** Only on sign-in's `auth.account_frozen`, sent after the password verified: which state the account is in. */
       accountState?: 'frozen' | 'closed';
-      /** Only on a P2P take limit: when it ends, the published bounds, what is left, and the open orders on the cap. */
       p2pLimit?: P2pLimit;
-      /** Only on sign-in's `auth.device_authorisation_required`: the waiting new-device sign-in this browser holds. */
       deviceAuthorisation?: DeviceAuthorisation;
-      /** Only on sign-in's `auth.mfa_required`, sent after the password verified: which second steps answer it. */
       secondStep?: SecondStep;
     };
 
@@ -45,18 +40,8 @@ export type SecondStep = z.infer<typeof secondStepSchema>;
 export type P2pLimit = z.infer<typeof p2pLimitSchema>;
 export type RequestOptions = {
   signal?: AbortSignal;
-  /**
-   * Send this one call with this bearer token instead of the signed-in session's. The session itself is not touched:
-   * a refusal of this token never ends the session, and nothing else uses it. Used only for the short confirmation
-   * token that lets a refund or a payout through (`features/pay/portal/access/step-up.ts`).
-   */
   bearer?: string;
-  /**
-   * Service codes whose 401 is this call's own answer (a wrong confirmation code), not proof that the session ended.
-   * A 401 with one of these codes does not sign the person out; any other 401 follows the normal path.
-   */
   keepSessionFor?: readonly string[];
-  /** Let this one small write finish after the page is left (a saved draft sent as the person navigates away). */
   keepalive?: boolean;
 };
 export type RestOptions = RequestOptions & {
@@ -66,38 +51,20 @@ export type RestOptions = RequestOptions & {
   idempotencyKey?: string;
 };
 
-/**
- * Only the gateway's "this service is not connected in this environment" answer is permanent. A 502 or 504 is a crash, a
- * restart or a timeout, so the HTTP status alone never means "not connected".
- */
 export const isServiceNotConnected = (code: string | undefined): boolean => code === 'edge.upstream_unwired';
 
-/** The verification gates' own sentence ('Verification tier "full" required for bank in XX'): a tier, a module and a region code no customer reads. */
 const VERIFY_SENTENCE = /^Verification tier "[^"]*" (?:is )?required\b/;
-/**
- * A refusal for want of identity verification: the jurisdiction gate's `denied.kyc_required`, the tier guard's
- * `tier.insufficient`, or either's sentence under another code. Its words are the app's own (`verifyFirst`), never the gate's.
- */
 export function needsVerification(code: string | undefined, message: string | undefined): boolean {
   return code === 'denied.kyc_required' || code === 'tier.insufficient' || VERIFY_SENTENCE.test(message ?? '');
 }
-/** A failure already worded as a refusal for want of verification (`needsVerification`), whichever path made it. */
 export function isVerifyFirst(result: { messageCopy?: UiMessage; code?: string | null }): boolean {
   return result.messageCopy?.key === 'verifyFirst' || needsVerification(result.code ?? undefined, undefined);
 }
 
-/** Keep authored copy separate from opaque service explanations. The descriptor
- * also lets a mounted refusal follow a later device-language change. */
 export function authoredRefusal(reason: RefusalReason, messageCopy: UiMessage, status?: number): Extract<ApiResult<never>, { ok: false }> {
   return { ok: false, reason, message: uiMessage(messageCopy), messageCopy, ...(status === undefined ? {} : { status }) };
 }
 
-/**
- * Early reads: a read a page will make as it opens, sent at once beside the others instead of
- * after the parts it waits behind. The first identical GET (same address, token and cookie mode) within PRIMED_MS takes
- * its answer, once; any later one, and every poll after it, goes to the service as before. A primed read that failed or
- * aged is sent again. Nothing reads a primed answer but that one caller, so what a page shows is what it would have read.
- */
 const PRIMED_MS = 10_000;
 const primed = new Map<string, { at: number; response: Promise<Response | null> }>();
 const primedKey = (url: string, token: string | undefined, credentials: string) => `${credentials} ${token ?? ''} ${url}`;
@@ -107,7 +74,6 @@ function takePrimed(key: string): Promise<Response | null> | undefined {
   primed.delete(key);
   return performance.now() - kept.at < PRIMED_MS ? kept.response : undefined;
 }
-/** The primed answer, or a refusal the moment the caller stops waiting. */
 function untilAborted<T>(answer: Promise<T>, signal: AbortSignal): Promise<T> {
   if (signal.aborted) return Promise.reject(signal.reason);
   return new Promise<T>((resolve, reject) => {
@@ -116,20 +82,16 @@ function untilAborted<T>(answer: Promise<T>, signal: AbortSignal): Promise<T> {
     answer.then(resolve, reject).finally(() => signal.removeEventListener('abort', stop));
   });
 }
-/** A procedure's GET address, as `call` sends a query. */
 const callUrl = (record: AppProcedure, input: unknown) =>
   `/api/${encodeURIComponent(record.module)}/trpc/${encodeURIComponent(record.path)}${input === undefined ? '' : `?input=${encodeURIComponent(JSON.stringify(input))}`}`;
-/** A REST read's address, as `rest` sends it. */
 const restUrl = (path: string, query: RestOptions['query'] = {}) => {
   const params = new URLSearchParams();
   for (const [key, value] of Object.entries(query)) if (value !== undefined) params.set(key, String(value));
   return `/api/v1${path}${params.size ? `?${params}` : ''}`;
 };
 
-/** Picks a bearer for one call by procedure name. Set by the feature that holds such tokens; none by default. */
 export type ScopedBearer = (module: string, procedure: string) => string | undefined;
 let scopedBearer: ScopedBearer | null = null;
-/** Registers (or, with null, removes) the one resolver that supplies a per-call bearer. The token never passes through the session. */
 export function setScopedBearer(resolver: ScopedBearer | null): void {
   scopedBearer = resolver;
 }
@@ -139,12 +101,7 @@ export function createApiClient(
     token?: () => string | undefined;
     canWrite?: () => boolean;
     fetch?: typeof fetch;
-    /**
-     * `same-origin` unless a caller must send or receive the refresh cookie across origins (session restore), or must
-     * send nothing that names the person (`omit`: the address tracker's public reads carry no cookie).
-     */
     credentials?: 'same-origin' | 'include' | 'omit';
-    /** Per-request timeout. Default 15 s; session refresh uses a shorter one (see session-restore.ts). */
     timeoutMs?: number;
     onUnauthorized?: (requestToken: string | undefined) => unknown;
   } = {},
@@ -161,7 +118,6 @@ export function createApiClient(
   ): Promise<ApiResult<T>> {
     if (requestOptions.signal?.aborted) return authoredRefusal('aborted', { key: 'beforeDispatch' });
     if (method !== 'GET' && options.canWrite && !options.canWrite()) return authoredRefusal('aborted', { key: 'accountChanged' });
-    // A JSON content type on a body-less request (DELETE /orders/:id) makes Fastify answer 400 FST_ERR_CTP_EMPTY_JSON_BODY.
     const headers: Record<string, string> = input === undefined ? {} : { 'content-type': 'application/json' };
     const overridden = requestOptions.bearer !== undefined;
     const token = requestOptions.bearer ?? successor ?? options.token?.();
@@ -171,7 +127,6 @@ export function createApiClient(
       const next = await answer;
       return typeof next === 'string' && next !== token ? request(url, method, schema, input, raw, requestOptions, next) : undefined;
     };
-    // A refusal of an override token, or of a call that owns its 401, never counts as the session ending.
     const sessionEnds = (code?: string) => !overridden && !(code !== undefined && requestOptions.keepSessionFor?.includes(code));
     if (token) headers.authorization = `Bearer ${token}`;
     if (requestOptions.idempotencyKey) headers['Idempotency-Key'] = requestOptions.idempotencyKey;
@@ -242,7 +197,6 @@ export function createApiClient(
           data?.name ??
           (typeof data?.error === 'string' ? data.error : undefined);
         const message = error?.message ?? data?.message;
-        // The service's own reference for this request, when it sends one (error body or `x-request-id`). Never made up.
         const requestId = error?.data?.requestId ?? response.headers.get('x-request-id') ?? undefined;
         const retryAfterSeconds = error?.data?.retryAfterSeconds ?? data?.retryAfterSeconds;
         let reason: RefusalReason = 'error';
@@ -309,26 +263,18 @@ export function createApiClient(
     }
   }
   return {
-    /** Client/session identity only; service permissions remain authoritative.
-     * Async review checks use the same immediate guard as HTTP dispatch. */
     canWrite() {
       return options.canWrite?.() ?? true;
     },
-    /**
-     * One call by its written record (`@intafaced/contracts/procedure`): the path, the input type and the reply parser all
-     * come from the record the service mounts, so this caller cannot drift from it.
-     */
     call<R extends AppProcedure>(
       record: R,
       input: ProcedureInput<R>,
       opts: RequestOptions & {
-        /** This caller's own check over the record's answer; an answer it refuses reads as an unverified one. */
         accept?: (data: ProcedureOutput<R>) => boolean;
       } = {},
     ): Promise<ApiResult<ProcedureOutput<R>>> {
       const { accept, ...rest } = opts;
       const output = record.output as ZodType<ProcedureOutput<R>>;
-      // The record's own `accept` checks (every caller's), then this caller's: a reply either refuses reads as unverified.
       const schema = output.refine((data) => replyAccepted(record, data) && (accept === undefined || accept(data)));
       const base = `/api/${encodeURIComponent(record.module)}/trpc/${encodeURIComponent(record.path)}`;
       if (record.kind === 'query') return request(callUrl(record, input), 'GET', schema, undefined, false, rest);
@@ -345,11 +291,6 @@ export function createApiClient(
     rest<T>(path: string, schema: ZodType<T>, opts: RestOptions = {}) {
       return request(restUrl(path, opts.query), opts.method ?? 'GET', schema, opts.body, true, opts);
     },
-    /**
-     * Sends a read the page is about to make (early reads, above) with this client's token: a procedure query
-     * (`{ record, input }`) or a REST read (`{ path, query }`), addressed exactly as `call` and `rest` address it. Resolves
-     * to the raw response (null when it failed), which the primer may read only through `clone()`, before it settles.
-     */
     prime(read: { record: AppProcedure; input?: unknown } | { path: string; query?: RestOptions['query'] }): Promise<Response | null> {
       const url = 'record' in read ? callUrl(read.record, read.input) : restUrl(read.path, read.query);
       const token = options.token?.();
@@ -390,21 +331,12 @@ export function createApiClient(
 }
 
 export type ApiClient = ReturnType<typeof createApiClient>;
-/** A record an app can call: a tRPC procedure the edge routes under a module. */
 export type AppProcedure = ProcedureRecord & TrpcTransport & { readonly module: string };
-/**
- * `api.call`'s `accept` for a caller that reads the record's answer through its own, stricter schema (a field it shows
- * must read as an amount, an id it keys on must not be blank): an answer the schema refuses reads as unverified.
- */
 export const parsesAs =
   (schema: ZodType) =>
   (data: unknown): boolean =>
     schema.safeParse(data).success;
 
-/**
- * One call by its record, read through the caller's own stricter schema (a `.refine()`, or a schema built for this owner):
- * an answer that schema refuses reads as unverified, and the caller gets what the schema parses, as when it called by name.
- */
 export async function callAs<R extends AppProcedure, T>(
   api: Pick<ApiClient, 'call'>,
   record: R,

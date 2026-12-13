@@ -1,19 +1,3 @@
-//! I12, the Postgres half of the ledger's invariants (intafaced#14571), searched on a real database: the engine's tip
-//! lock, `ledger_posted_keys`' replay, the sign rule a balance keeps, `reconcile_balances` and `verify_chain` over the
-//! book the search wrote. `invariants.rs` holds the pure half at a million cases; a case costs about 8 ms here on a CI
-//! runner (10,000 took past 60 s on #14591's first run), so this one draws `LEDGER_PG_INVARIANT_CASES` (default 5,000)
-//! to stay inside the invariant files' 60 s, a failure naming its seed, worker and case index. A million cases on one
-//! book run nightly in `ledger-pg-search.yml`, each night on a new seed (`LEDGER_PG_INVARIANT_SEED`). Its own throwaway
-//! database (`support`): without a URL it skips; with `REQUIRE_POSTGRES=1` (CI) it fails.
-//!
-//! Each worker owns its people and its own-funds wallet, so whatever order the tip lock lets their posts through, each
-//! worker's outcomes are its model's: the shared accounts (a fee pot that only gains, a reserve of either sign) take any
-//! order. Each case is one of: a fresh post of one to three recipe shapes (a deposit, a withdrawal, a transfer, a hold,
-//! its release to the same or another owner, a fee, a reserve funding), booked or refused for funds exactly as the
-//! model's leg-by-leg replay says; a retry of a booked key with its same body, answered with the original; a booked key
-//! with a different body, refused; a malformed post, refused. A refusal leaves no row. After the search: every
-//! account's balance is the model's, no balance breaks its sign rule, `reconcile_balances` finds no drift, the chain
-//! verifies at exactly the booked length, every asset sums to zero, and one key row stands per booked post.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -41,7 +25,6 @@ const WORKERS: u64 = 4;
 const SEED: u64 = 0x1463_0012;
 const ASSETS: [&str; 2] = ["USDC", "BTC"];
 const LOCKS: [&str; 4] = ["hold", "escrow", "stake", "collateral"];
-/// One hundredth of a unit, scaled.
 const CENT: i128 = 10_000_000_000_000_000;
 
 fn cases() -> u64 {
@@ -52,7 +35,6 @@ fn cases() -> u64 {
         .max(5_000)
 }
 
-/// The search's seed: `LEDGER_PG_INVARIANT_SEED` (decimal, or hex after `0x`), else the fixed one CI's short run uses.
 fn seed() -> u64 {
     std::env::var("LEDGER_PG_INVARIANT_SEED").map_or(SEED, |v| {
         let v = v.trim();
@@ -86,7 +68,6 @@ fn leg(account: AccountRef, direction: Direction, scaled: i128) -> Entry {
     }
 }
 
-/// The model's key for an account: the same five parts the book keys on, written out here.
 fn model_key(a: &AccountRef) -> String {
     format!(
         "{}|{}|{}|{}|{}",
@@ -98,8 +79,6 @@ fn model_key(a: &AccountRef) -> String {
     )
 }
 
-/// The sign rule, from the launch money model: an own-funds wallet is held at or below zero, a reserve may take
-/// either sign, every other account stays at or above zero.
 fn ref_allowed(owner_type: &str, owner_id: &str, balance: i128) -> bool {
     if owner_type == "treasury" && owner_id.starts_with("treasury-wallet:") {
         balance <= 0
@@ -108,7 +87,6 @@ fn ref_allowed(owner_type: &str, owner_id: &str, balance: i128) -> bool {
     }
 }
 
-/// One worker: its people, its wallet, its model of every account it moved, and what it booked.
 struct Worker {
     t: u64,
     users: [String; 3],
@@ -132,7 +110,6 @@ impl Worker {
         acct("user", &self.users[u], asset, "available", None)
     }
 
-    /// One recipe shape: `(gains, gives, amount)`, the gaining leg a debit and the giving leg a credit.
     fn shape(&self, rng: &mut Rng, out: &mut Vec<Entry>) {
         let asset = *rng.pick(&ASSETS);
         let x = (rng.below(5_000) as i128 + 1) * CENT;
@@ -165,7 +142,6 @@ impl Worker {
                 self.avail(u, asset),
                 acct("treasury", "reserve:main", asset, "available", None),
             ),
-            // A lock released into another person's available balance: valid, and reversible only by a recipe.
             _ => (self.avail(v, asset), lock),
         };
         out.push(leg(gains, Direction::Debit, x));
@@ -184,8 +160,6 @@ impl Worker {
         }
     }
 
-    /// The model's replay, leg by leg as the engine checks them: the balances after, or none when a leg breaks its
-    /// sign rule.
     fn replay(&self, r: &PostRequest) -> Option<HashMap<String, (AccountRef, i128)>> {
         let mut next = HashMap::new();
         for e in &r.entries {
@@ -207,7 +181,6 @@ impl Worker {
     fn case(&mut self, store: &Store, i: u64, rng: &mut Rng) -> Result<(), String> {
         let post = |r: &PostRequest| post(store, r);
         match rng.below(100) {
-            // A retry of a booked key with its same body: the original, no new row.
             0..15 if !self.booked.is_empty() => {
                 let r = self.booked[rng.below(self.booked.len() as u64) as usize].clone();
                 let before = self.booked.len();
@@ -222,7 +195,6 @@ impl Worker {
                 }
                 Ok(())
             }
-            // A booked key with a different body: refused.
             15..25 if !self.booked.is_empty() => {
                 let mut r = self.booked[rng.below(self.booked.len() as u64) as usize].clone();
                 if rng.chance(50) {
@@ -240,7 +212,6 @@ impl Worker {
                     )),
                 }
             }
-            // A malformed post: unbalanced, a zero leg, or a lock funded by another owner.
             25..35 => {
                 let mut entries = Vec::new();
                 self.shape(rng, &mut entries);
@@ -274,7 +245,6 @@ impl Worker {
                     )),
                 }
             }
-            // A fresh post: booked exactly when the model's replay keeps every sign rule.
             _ => {
                 let mut entries = Vec::new();
                 for _ in 0..=rng.below(3) {
@@ -298,7 +268,6 @@ impl Worker {
     }
 }
 
-/// The engine's answer: the booked key, or the refusal's code (none for a store error).
 fn post(store: &Store, r: &PostRequest) -> Result<String, Option<String>> {
     let options = EngineOptions {
         conflict: Conflict::Refuse,
@@ -323,8 +292,6 @@ fn the_book_a_concurrent_search_writes_reconciles_verifies_and_matches_its_model
     let Some(db) = TestDb::new_migrated() else {
         return;
     };
-    // Waiting on the disk at each commit proves nothing here (no crash is drawn) and would cost most of the budget:
-    // this throwaway database alone commits without it, as CI's server does for every database.
     db.client()
         .batch_execute(
             "DO $$ BEGIN EXECUTE format('ALTER DATABASE %I SET synchronous_commit = off', current_database()); END $$",
@@ -365,7 +332,6 @@ fn the_book_a_concurrent_search_writes_reconciles_verifies_and_matches_its_model
             *model.entry(k.clone()).or_default() += b;
         }
     }
-    // The shared accounts' model is the sum of each worker's moves on them; a fresh worker model starts at zero.
     let mut c = db.client();
     let rows = c
         .query(

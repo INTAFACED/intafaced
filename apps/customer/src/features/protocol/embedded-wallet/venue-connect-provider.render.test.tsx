@@ -11,18 +11,9 @@ import {
 } from '@intafaced/contracts/protocol-wallet-procedures';
 import { createApiClient } from '../../../shared/api';
 
-// Issue 13855 (J-wallet-22 #4): on the beta the setting names the owner's provider, but a person svc-identity routes to
-// the TEST provider gets their wallet made there. The room kept the provider it read before the wallet existed, so
-// "Connect to the venue" asked the owner's provider to sign for a `testw_` wallet it holds no key for, and every press
-// was refused. The room must sign where the wallet it just made is kept.
-
 const api = vi.hoisted(() => ({ client: null as unknown }));
 const signedAt = vi.hoisted(() => ({ providers: [] as string[] }));
 
-vi.mock('../../session', async (original) => ({
-  ...(await original<typeof import('../../session')>()),
-  useSession: () => ({ userId: 'u-13855', api: api.client }),
-}));
 vi.mock('./provider-client', async (original) => {
   const real = await original<typeof import('./provider-client')>();
   return {
@@ -46,6 +37,7 @@ vi.mock('./provider-client', async (original) => {
 });
 
 import { EmbeddedWalletRoom } from './EmbeddedWalletRoom';
+import { TestSessionProvider } from '../../session';
 
 const ADDRESS = '0x00000000000000000000000000000000000000A1';
 const EXPIRES = '2099-01-01T00:00:00.000Z';
@@ -80,7 +72,6 @@ beforeEach(() => {
     fetch: async (input) => {
       const path = new URL(String(input instanceof Request ? input.url : input), 'http://test.local').pathname;
       const is = (record: { path: string }) => path.endsWith(`/trpc/${record.path}`);
-      // As svc-protocol answers: before a wallet the setting's provider, after it the provider keeping the wallet.
       if (is(PROTOCOL_EMBEDDED_WALLET_STATUS))
         return reply(
           made ? { provider: TEST_PROVIDER, wallet: WALLET, gasSponsor: GAS } : { provider: OWNER_PROVIDER, wallet: null, gasSponsor: GAS },
@@ -119,7 +110,13 @@ describe('Connect to the venue signs where the wallet just made is kept (#13855)
   it('a wallet made at the TEST provider while the setting names the owner’s provider signs at the TEST provider', async () => {
     root = createRoot(host);
     const mounted = root;
-    await act(async () => mounted.render(<EmbeddedWalletRoom />));
+    await act(async () =>
+      mounted.render(
+        <TestSessionProvider value={{ userId: 'u-13855', api: api.client }}>
+          <EmbeddedWalletRoom />
+        </TestSessionProvider>,
+      ),
+    );
     await vi.waitFor(() => expect(button('Create with a passkey')).toBeDefined());
     await act(async () => button('Create with a passkey')!.click());
     await vi.waitFor(() => expect(button('Connect to the venue')?.disabled).toBe(false));

@@ -18,14 +18,6 @@ import { historyRows, validateLimit, validateUserId } from '@/lib/trade-ops/rest
 import { exportChartFeedControls } from '@/lib/trade-ops/chart-feed-calls';
 import { CHART_CONTROL_COLUMNS, chartControlRows } from '@/lib/trade-ops/chart-feed-model';
 
-/**
- * Exports BFF. The browser asks for the rows of one readable dataset and writes the file itself.
- *   POST { action: 'prepare', dataset, includeSeeded?, userId?, day? }   -> Outcome<{ dataset, scope, columns, rows, filename, note }>
- *        chart_controls_audit: every applied chart feed change (svc-trade's journal), optionally one UTC day (YYYY-MM-DD);
- *        svc-trade refuses the whole file over the owner's row limit, naming the limit.
- *   POST { action: 'server_export', dataset: 'fills'|'positions'|'order_history', ... } -> BLOCKED (export_missing)
- * Rows are plain text exactly as the services sent them (decimals untouched); csv.ts does the quoting.
- */
 export const dynamic = 'force-dynamic';
 
 const ORDER_CAP = 500;

@@ -3,19 +3,6 @@ import Fastify, { type FastifyInstance } from 'fastify';
 import { afterEach, describe, expect, it } from 'vitest';
 import { assertMatchingVenueNotHaltAll, optionalVenueHalted, registerMatchingVenueHaltGuard } from './matching-venue-halt.js';
 
-/**
- * CROSS-SERVICE CONTRACT: svc-matching `GET /health` <-> svc-edge halt guard.
- *
- * Edge's tests all fed it a hand-written `{ venueHalted: false }`, and matching's
- * tests never looked at edge, so the two halves could (and did) disagree: matching
- * /health never returned the field, and with MATCHING_URL set edge refused every
- * NEW order with 503 `edge.venue_halt_unavailable`. This file points edge's REAL
- * parser and guard at matching's real /health bodies, open and venue-halted: the
- * fixtures `crates/svc-matching/tests/serve.rs`
- * (`health_bodies_edge_reads_are_the_fixtures_it_reads`) holds the Rust door's
- * own answers to, byte for byte.
- */
-
 const apps: FastifyInstance[] = [];
 
 afterEach(async () => {

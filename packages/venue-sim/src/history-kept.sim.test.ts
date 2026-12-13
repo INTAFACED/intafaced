@@ -13,11 +13,6 @@ import { TestVenueSimulator } from './simulator.js';
 import { answerTestVenue, seedTestVenue, TEST_VENUE_MARKETS } from './http-server.js';
 import type { TestVenueTypedData } from './signing.js';
 
-/**
- * J-portfolio-18 at the venue: the TEST perpetual XJRL-PERP whose trades fill a journal, and `/test/history-kept`, the
- * TEST venue keeping a market's fills and candles only from a time on, as a venue keeps a bounded history. Every figure
- * is TEST.
- */
 const a = parseAmount;
 const XJRL = 'XJRL-PERP';
 

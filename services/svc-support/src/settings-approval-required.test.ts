@@ -14,12 +14,6 @@ import { SupportService } from './support-service.js';
 import { MemorySurveyBook } from './survey-settings.js';
 import { FakeIdentityApprovals } from './survey-approval.fixture.js';
 
-/**
- * Every lead-only desk settings procedure in svc-support requires a second-person
- * identity action approval until `support:admin` exists: one staff lead alone is refused
- * with `action_approval.missing` and writes nothing.
- */
-
 const authConfig = {
   secret: 'a-support-settings-approval-required-test-secret',
   issuer: 'intafaced',

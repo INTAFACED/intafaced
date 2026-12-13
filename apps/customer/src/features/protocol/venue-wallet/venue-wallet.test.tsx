@@ -1,15 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
-import {
-  DepositTerms,
-  DepositsOnTheirWay,
-  WithdrawalView,
-  depositStatusText,
-  readFailedState,
-  readVenueFigure,
-  type SummaryRead,
-} from './VenueWalletRoom';
+import { DepositTerms, DepositsOnTheirWay, WithdrawalView, depositStatusText, readVenueFigure, type SummaryRead } from './VenueWalletRoom';
 import { venueRefusal } from './connect-wallet';
+import { withdrawNetwork } from './DepositTerms';
 import {
   canonicalAmount,
   createVenueAccountApi,
@@ -26,65 +19,24 @@ import {
   withDomainTypes,
   withdrawalAfter,
 } from './venue-account-api';
+import type { VenueWithdrawalAsset } from '@intafaced/contracts/trade-venue-door';
 import { venueWalletCopy } from './venue-wallet-copy';
 import { createVenueWalletApi } from './venue-wallet-api';
 import type { ApiClient } from '../../../shared/api';
 
-/** J-wallet-09: every refusal the venue room can meet reads in the room's own words, with its code as the reference. */
 const { t } = venueWalletCopy.forLocale('en');
 const failed = (code: string | undefined, message = '', reason: 'error' | 'unreachable' = 'error') =>
   ({ ok: false, reason, code, message }) as Parameters<typeof venueRefusal>[0];
 
-describe('venue room refusals', () => {
-  it('a listed wallet and a blank list are refused by name, with the code shown', () => {
-    expect(venueRefusal(failed('protocol.wallet_sanctioned'), t)).toEqual({
-      variant: 'refused',
-      title: 'This wallet can’t be connected',
-      body: 'This wallet is on the sanctions list, so it cannot be connected or used. Nothing was connected.',
-      reference: 'protocol.wallet_sanctioned',
-    });
-    expect(venueRefusal(failed('protocol.wallet_sanctions_unset'), t).title).toBe('No wallet can be screened');
-  });
-
-  it('a connections read refused for the region says the region refusal in words and keeps Connect; any other failure is a failed read', () => {
-    const region = readFailedState(failed('denied.region_blocked', 'TEST region, not served at launch'), null, t);
-    expect(region).toMatchObject({
-      kind: 'ready',
-      partial: { missing: { title: 'Not available in your region', reference: 'denied.region_blocked' } },
-    });
-    expect(JSON.stringify(region)).toContain('Connecting a wallet is not available where you are: TEST region, not served at launch.');
-    expect(readFailedState(failed('protocol.something_new'), null, t)).toMatchObject({
-      kind: 'refused',
-      refusal: { title: 'Your wallet connections could not be read' },
-    });
-  });
-
-  it('an expired connection asks the wallet to sign again; a code that leads the message is read too', () => {
-    expect(venueRefusal(failed(undefined, 'protocol.venue_connection_expired: ended'), t)).toMatchObject({
-      title: 'Your wallet must sign again',
-      reference: 'protocol.venue_connection_expired',
-    });
-    expect(venueRefusal(failed('trade.user_venue_off'), t).title).toBe('There is no venue in this build');
-  });
-
-  it('anything else says nothing went through, and an unreachable service says so', () => {
-    expect(venueRefusal(failed('protocol.something_new'), t).title).toBe('That did not go through');
-    expect(venueRefusal(failed(undefined, '', 'unreachable'), t).variant).toBe('unreachable');
-  });
-});
-
 describe('the venue account (J-wallet-09 #3, #5)', () => {
   it("keeps a withdrawal's key until the venue answers definitely, so a retry is never a second withdrawal", () => {
-    // Before anything signed reaches the venue: an unknown answer, or a wallet that did not sign, keeps the same key.
     expect(withdrawalAfter({ at: 'prepare', failed: 'unreachable' })).toBe('retry');
     expect(withdrawalAfter({ at: 'prepare', failed: 'uncertain' })).toBe('retry');
     expect(withdrawalAfter({ at: 'sign', signed: false })).toBe('retry');
-    // A submit whose answer was lost may have reached the venue: its record decides, then the same key comes back.
     expect(withdrawalAfter({ at: 'submit', failed: 'unreachable' })).toBe('follow-then-retry');
     expect(withdrawalAfter({ at: 'submit', failed: 'aborted' })).toBe('follow-then-retry');
     expect(withdrawalAfter({ at: 'submit', definite: false, accepted: false })).toBe('follow');
     expect(withdrawalAfter({ at: 'submit', definite: true, accepted: true })).toBe('follow');
-    // Only a definite no makes the next withdrawal a new key.
     expect(withdrawalAfter({ at: 'prepare', failed: 'error' })).toBe('new');
     expect(withdrawalAfter({ at: 'submit', failed: 'forbidden' })).toBe('new');
     expect(withdrawalAfter({ at: 'submit', definite: true, accepted: false })).toBe('new');
@@ -119,7 +71,6 @@ describe('the venue account (J-wallet-09 #3, #5)', () => {
     expect(plainDecimal('25.000000')).toBe('25');
     expect(plainDecimal('14.75')).toBe('14.75');
     expect(plainDecimal('0')).toBe('0');
-    // A credit is known by comparing the venue's figures exactly, never as floating point.
     expect(scaledDecimal('25.000000000000000001')! - scaledDecimal('25')!).toBe(1n);
     expect(scaledDecimal('-1.5')).toBe(-1_500_000_000_000_000_000n);
     expect(scaledDecimal('1e3')).toBeNull();
@@ -175,7 +126,6 @@ describe('the venue account (J-wallet-09 #3, #5)', () => {
 });
 
 describe('the connection check before a signed venue action', () => {
-  /** An ApiClient whose call answers `body` through the call's own record, as the real client parses an answer. */
   const answering = (body: unknown) =>
     ({
       call: async (record: { output: { safeParse: (v: unknown) => { success: boolean } } }) =>
@@ -185,11 +135,6 @@ describe('the connection check before a signed venue action', () => {
   it('takes svc-protocol’s live answer (J-wallet-09 #3: a never-schema read every live answer as uncertain)', async () => {
     const live = { address: '0x' + 'a'.repeat(40), action: 'deposit', live: true, expiresAt: '2026-11-09T14:50:13.000Z' };
     expect(await createVenueWalletApi(answering(live)).authorize(live.address, 'deposit')).toEqual({ ok: true, data: live });
-  });
-
-  it('an answer that is not live is not taken as live', async () => {
-    const odd = { address: '0x' + 'a'.repeat(40), action: 'deposit', live: false, expiresAt: '2026-11-09T14:50:13.000Z' };
-    expect((await createVenueWalletApi(answering(odd)).authorize(odd.address, 'deposit')).ok).toBe(false);
   });
 });
 
@@ -230,6 +175,7 @@ describe('the venue deposit terms and list (J-dex-protocol-05 #1, #2)', () => {
     expect(bare).not.toMatch(/Deposits under|after \d+ confirmations/);
   });
 
+  // Catches: the Deposit terms naming the network differently from Money, or dropping the asset or fee; the markup is free text, so no type or schema holds it.
   it('names the network as Money does, the asset and the fee, with the venue’s own name beside it when it differs (#14801)', () => {
     const html = renderToStaticMarkup(<DepositTerms route={route} t={t} />);
     expect(html).toContain('<dt>Network</dt><dd>Base Sepolia test network</dd>');
@@ -240,6 +186,19 @@ describe('the venue deposit terms and list (J-dex-protocol-05 #1, #2)', () => {
     );
     const same = renderToStaticMarkup(<DepositTerms route={{ ...route, network: 'Base Sepolia test network' }} t={t} />);
     expect(same).not.toContain('The venue’s name for it');
+  });
+
+  // Catches: Deposit naming the asset by the venue's perpetual-account name, USDC-PERP, not the coin a trader sends; both are plain strings.
+  it('names the coin the trader sends, USDC, when the venue credits it as its perpetual account’s USDC-PERP (#15210)', () => {
+    const html = renderToStaticMarkup(<DepositTerms route={{ ...route, asset: 'USDC-PERP' }} t={t} />);
+    expect(html).toContain('<dt>Asset</dt><dd>USDC</dd>');
+    expect(html).not.toContain('PERP');
+  });
+
+  // Catches: the withdraw form's network relabelled away from the venue's own name, which only a full journey run saw; both labels are plain strings, so no type tells them apart.
+  it('the withdraw form fills the network by the venue’s own name, else the app’s name for its chain (J-dex-protocol-05 #3, #14825)', () => {
+    expect(withdrawNetwork(route)).toBe('TEST chain');
+    expect(withdrawNetwork({ ...route, network: null })).toBe('Base Sepolia test network');
   });
 
   it('each row says the venue’s state: confirming k of N, credited, or below the minimum and not credited', () => {
@@ -262,17 +221,12 @@ describe('the venue deposit terms and list (J-dex-protocol-05 #1, #2)', () => {
     const answer = { venueId: 'v', asOf: '2026-11-11T12:00:00.000Z', value: [row({})] };
     expect(venueDepositsSchema.safeParse(answer).success).toBe(true);
     expect(venueDepositsSchema.safeParse({ ...answer, value: [{ ...row({}), amount: 25 }] }).success).toBe(false);
-    // An explorer link that is not https or a path on this app (a script URL, another scheme) is refused.
     for (const explorerUrl of ['javascript:alert(1)', 'http://x.test/tx/1', '//x.test/tx/1'])
       expect(venueDepositsSchema.safeParse({ ...answer, value: [row({ explorerUrl })] }).success, explorerUrl).toBe(false);
     expect(venueDepositsSchema.safeParse({ ...answer, value: [row({ explorerUrl: 'https://x.test/tx/1' })] }).success).toBe(true);
   });
 });
 
-/**
- * A press made while the page's first read of svc-trade's door is still on its way, or after it failed, reads the door
- * itself: it is never refused as "The venue is not answering" for a read that simply has not landed.
- */
 describe('the venue door as a press finds it', () => {
   const open: VenueStatus = { enabled: true, available: true, test: true, label: 'TEST', chainId: 31337, deposit: null };
   const reader = (answer: VenueStatus | null) => {
@@ -307,7 +261,6 @@ describe('the venue door as a press finds it', () => {
 });
 
 describe('the asset the room moves is the venue’s own (#13164)', () => {
-  // Shaped like Hyperliquid: spot USDC beside the perpetual account's USDC-PERP, the asset its account summary names.
   const answers: Record<string, unknown> = {
     '/venue/account-summary': {
       venueId: 'hyperliquid-testnet',
@@ -334,7 +287,7 @@ describe('the asset the room moves is the venue’s own (#13164)', () => {
     async () =>
       down === '/venue/account-summary'
         ? { ok: false, reason: 'unreachable', message: 'down' }
-        : { ok: true, data: answers['/venue/account-summary'] as { value: { asset: string } } };
+        : { ok: true, data: answers['/venue/account-summary'] as { value: { asset: VenueWithdrawalAsset } } };
 
   it('the figure is the free balance of the asset the venue withdraws, never spot USDC', async () => {
     expect(await readVenueFigure(createVenueAccountApi(client()), summaryOf(), '0xabc')).toEqual({

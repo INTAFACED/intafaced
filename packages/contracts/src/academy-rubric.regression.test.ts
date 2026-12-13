@@ -1,7 +1,6 @@
 import { expect, it } from 'vitest';
 import { academySaveReviewStepsInputSchema } from './academy-courses.js';
 
-// A level that is not a decimal is named as the field it is, never thrown from the ordering check.
 it('reports a non-decimal rubric level as an invalid form field', () => {
   const parse = () =>
     academySaveReviewStepsInputSchema.safeParse({

@@ -1,8 +1,3 @@
-/**
- * Algo orders: create, then watch, pause, resume and cancel. Parameters are never edited (a new schedule is made from the
- * old numbers). Every change goes through the room writer with a confirm; an unknown outcome is settled by reading the
- * original schedule back from the service, never by sending again.
- */
 import { useState } from 'react';
 import { Button, Field } from '@intafaced/ui/lit';
 import type { Loadable } from '../rooms/ui';
@@ -58,7 +53,6 @@ export function AlgoTab({
     }
   }
 
-  /** Read the original back. Any answer from the service proves the state, so the note is dropped; a failed read keeps the lock. */
   async function check(id: string) {
     if (writer.note.state === 'pending' && !ownsNote('algo', writer.note.pending)) {
       setCheckNote(t('Check in another room'));

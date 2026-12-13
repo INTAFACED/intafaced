@@ -3,10 +3,7 @@ import { openDesk, showPart, useDemoNode } from '../testing/desk-fit.test-util.m
 
 useDemoNode();
 
-// The option chain's expiry list while pressed (issue 13829, the desk-parity reading's `Exp Dec # (#D)`): the reference's
-// list is a key, and a key pressed by the pointer draws no focus ring. Chromium rings a native list on a click as if it came
-// from the keyboard, so ours drew its edge, ring and outline while pressed. Pressed by the pointer it now keeps its edge as
-// it was under the pointer; reached from the keyboard, or once a key is pressed in it, it still draws the kit's ring.
+// External: list is a key, and a key pressed by the pointer draws no focus ring. Chromium rings a native list on a click as if it came
 const edge = (el) => {
   const s = getComputedStyle(el);
   return { border: s.borderTopColor, shadow: s.boxShadow, outline: s.outlineStyle };
@@ -35,12 +32,10 @@ for (const { width, height } of [
     await page.mouse.up();
     await page.keyboard.press('Escape');
 
-    // A key pressed in it brings the ring back.
     await page.keyboard.press('Shift');
     expect(await expiry.evaluate((el) => el.matches(':focus-visible'))).toBe(true);
     expect((await expiry.evaluate(edge)).outline).not.toBe('none');
 
-    // Reached from the keyboard alone, by Tab from the key before it: the ring.
     await page.mouse.click(1, 1);
     await expiry.evaluate((el) => {
       const keys = [...el.closest('.lo-chain-controls').querySelectorAll('button,select,input')];

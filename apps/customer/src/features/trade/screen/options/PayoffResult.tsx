@@ -5,7 +5,6 @@ import { UNLIMITED, type Analysis, type PayoffRow } from './model';
 import { PayoffChart } from './PayoffChart';
 import { kvRows, useFigure } from './shared';
 
-/** The result at expiry of analysed legs: its figures, its line and its table. A paper contract's figures say TEST. */
 export function PayoffResult({ analysis, paper = false }: { analysis: Analysis; paper?: boolean }) {
   const { t } = optionsCopy.useCopy();
   const figure = useFigure();

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { equityGeometry, tradesCsv } from './backtest-chart';
+import { tradesCsv } from './backtest-chart';
 
 const at = (minute: number) => new Date(Date.UTC(2026, 9, 20, 0, minute)).toISOString();
 const trade = (minute: number, side: 'buy' | 'sell', price: string) => ({
@@ -11,62 +11,6 @@ const trade = (minute: number, side: 'buy' | 'sell', price: string) => ({
   price,
   fee: '0.1',
   slippage: '0',
-});
-
-describe('backtest equity chart', () => {
-  it('draws the curve from the stored points and puts each fill on its bar', () => {
-    const geometry = equityGeometry(
-      {
-        equity: [
-          { ts: at(0), equity: '1000' },
-          { ts: at(1), equity: '1010' },
-          { ts: at(2), equity: '990' },
-        ],
-        trades: [trade(1, 'buy', '100'), trade(2, 'sell', '99')],
-      },
-      100,
-      20,
-    );
-    expect(geometry?.line).toBe('0,10 50,0 100,20');
-    expect(geometry?.markers).toEqual([
-      { x: '50', y: '0', side: 'buy', ts: at(1) },
-      { x: '100', y: '20', side: 'sell', ts: at(2) },
-    ]);
-    expect(geometry?.unmatched).toBe(0);
-  });
-
-  it('matches a fill to its point by the instant, and counts a fill with no point instead of hiding it', () => {
-    const geometry = equityGeometry(
-      {
-        equity: [
-          { ts: '2026-10-20T00:00:00Z', equity: '1' },
-          { ts: '2026-10-20T00:01:00Z', equity: '2' },
-        ],
-        trades: [trade(1, 'buy', '1'), trade(7, 'sell', '2')],
-      },
-      100,
-      20,
-    );
-    expect(geometry?.markers.map((marker) => marker.x)).toEqual(['100']);
-    expect(geometry?.unmatched).toBe(1);
-  });
-
-  it('has no curve for fewer than two points, and a flat curve sits in the middle', () => {
-    expect(equityGeometry({ equity: [{ ts: at(0), equity: '1' }], trades: [] }, 100, 20)).toBeNull();
-    expect(
-      equityGeometry(
-        {
-          equity: [
-            { ts: at(0), equity: '1' },
-            { ts: at(1), equity: '1' },
-          ],
-          trades: [],
-        },
-        100,
-        20,
-      )?.line,
-    ).toBe('0,10 100,10');
-  });
 });
 
 describe('backtest trades CSV', () => {

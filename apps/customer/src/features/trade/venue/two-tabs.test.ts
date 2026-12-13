@@ -13,14 +13,6 @@ import {
 import { forgetDeviceSessionKeys } from '../../../shared/device-session-key';
 import { startSession, type SessionStartDeps } from './session-signer';
 
-// One tester, two tabs of one browser. The venue keeps one session key per account, so a second tab that made its
-// own key took the first tab's away, and each switch back cost a passkey approval. A tab that sees this sign-in's
-// session live under a key it does not hold asks the browser's other tabs for it (a same-origin channel: the key never
-// leaves the browser), proving it read the same session from svc-trade; the answer is sealed under that session, so
-// only a tab of the same sign-in opens it. Each tab numbers its own orders in its own lane, so two tabs never reuse an
-// order's key.
-
-/** One browser: every tab's channel hears every other tab's messages, never its own (as BroadcastChannel does). */
 function browser() {
   const open: Array<KeyChannel & { onmessage: ((event: { data: unknown }) => void) | null }> = [];
   return () => {
@@ -61,7 +53,6 @@ const liveView = (agentAddress: string): SessionView => ({
 });
 
 const SESSION = 'session-key:user-1:hyperliquid-testnet:fam-a.1';
-/** A tab that started the session and has read it live: its key is bound to the session at svc-trade. */
 async function holdingTab(store: ReturnType<typeof tabStorage>, userId = 'user-1') {
   const made = await freshKey(userId, store);
   const view = { ...liveView(made.address), actionKey: SESSION };
@@ -86,13 +77,10 @@ describe('two tabs of one tester share the one session key', () => {
       session: SESSION,
     });
     expect(heldKey('user-1', tabB)).toEqual(keyB);
-    // Tab A's own key and ticket are untouched.
     expect(heldKey('user-1', tabA)).toEqual(keyA);
-    // The same ticket in each tab is a different order.
     expect(orderKey('user-1', 'fam.1', 1, keyA.lane)).toBe('order:user-1:session:fam.1:1');
     expect(orderKey('user-1', 'fam.1', 1, keyB!.lane)).toBe('order:user-1:session:fam.1:1-1');
 
-    // A third tab gets the next lane from A, and a tab B hands on numbers under B's lane: no two tabs share one.
     const tabC = tabStorage();
     expect((await keyFromOtherTab('user-1', keyA.address, SESSION, { open: channel, store: tabC, waitMs: 50 }))?.lane).toBe('2');
     stop();
@@ -146,11 +134,9 @@ describe('two tabs of one tester share the one session key', () => {
     const heard: unknown[] = [];
     const listener = channel();
     listener.onmessage = ({ data }) => void heard.push(data);
-    // The public address and the person's id are not enough: another sign-in's session (or none) is refused.
     const other = 'session-key:user-1:hyperliquid-testnet:fam-b.1';
     expect(await keyFromOtherTab('user-1', keyA.address, other, { open: channel, store: tabStorage(), waitMs: 50 })).toBeNull();
     expect(heard.filter((m) => (m as { type: string }).type === 'give')).toEqual([]);
-    // The same sign-in's tab gets it; what went over the channel never holds the key in the clear.
     expect(await keyFromOtherTab('user-1', keyA.address, SESSION, { open: channel, store: tabStorage(), waitMs: 50 })).not.toBeNull();
     const said = JSON.stringify(heard);
     expect(said).toContain('"give"');

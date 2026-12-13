@@ -81,7 +81,6 @@ import { planOmsArbAtomicLegs } from './oms-arb-plan-legs.js';
 import { executeOmsArbAtomicLegs } from './oms-arb-execute-legs.js';
 import { describeExecutionSpine } from './oms-spine.js';
 
-/** The spine's handler throws nothing of its own; its guard's refusals pass through unchanged. */
 const noRefusal: RefusalOf = () => undefined;
 import { planOmsExternalMmHedge, quoteOmsExternalMm } from './oms-market-making.js';
 import { planOmsRoute } from './oms-plan.js';
@@ -359,6 +358,255 @@ export type ExecutionLatencyMap = Readonly<Record<string, OmsLatencyFn>>;
 export type ExecutionMarketsMap = Readonly<Record<string, OmsMarketsFn>>;
 export type ExecutionSnapshotMap = Readonly<Record<string, OmsSnapshotFn>>;
 
+const inlineSchema1 = z.object({
+  account: z.string().optional(),
+  session: z.string().optional(),
+  approvalId: z.string(),
+  operationId: z.string(),
+  idempotencyKey: z.string(),
+});
+const inlineSchema2 = z.object({
+  venueId: z.string().min(1).max(128),
+  symbol: z.string().min(1).max(64),
+  clientOrderId: z.string().min(1).max(128),
+  kind: z.enum(['internal', 'external-cex', 'external-dex', 'amm', 'otc']).optional(),
+});
+const inlineSchema3 = z.object({
+  account: z.string().min(1).max(128).optional(),
+  session: z.string().min(1).max(128).optional(),
+});
+const inlineSchema4 = z.object({
+  parentClientOrderId: z.string().min(1).max(128).optional(),
+  executionGroupId: z.string().min(1).max(128).optional(),
+});
+const inlineSchema5 = z.object({
+  parentClientOrderId: z.string().min(1).max(128),
+});
+const inlineSchema6 = z.object({
+  parentClientOrderId: z.string().min(1).max(128),
+});
+const inlineSchema7 = z.object({
+  parentClientOrderId: z.string().min(1).max(200),
+  clientOrderId: z.string().min(1).max(200),
+});
+const inlineSchema8 = z.object({
+  parentClientOrderId: z.string().min(1).max(200),
+  clientOrderId: z.string().min(1).max(200),
+});
+const inlineSchema9 = z.object({ parentClientOrderId: z.string().max(200).optional() });
+const inlineSchema10 = z.object({
+  parentClientOrderId: z.string().min(1).max(128).optional(),
+  executionGroupId: z.string().min(1).max(128).optional(),
+});
+const inlineSchema11 = z.object({
+  parentClientOrderId: z.string().min(1).max(128).optional(),
+  executionGroupId: z.string().min(1).max(128).optional(),
+});
+const inlineSchema12 = z.object({
+  parentClientOrderId: z.string().min(1).max(200),
+  kind: z.enum(['twap', 'vwap', 'pov']).optional(),
+  schedule: z
+    .object({
+      durationMs: z.number().int().positive(),
+      sliceIntervalMs: z.number().int().positive(),
+      slicesPlanned: z.number().int().positive(),
+      participationBps: z.number().int().nullable(),
+    })
+    .optional(),
+});
+const inlineSchema13 = z.object({ parentClientOrderId: z.string().min(1).max(200) });
+const inlineSchema14 = z.object({ parentClientOrderId: z.string().min(1).max(200) });
+const inlineSchema15 = z.object({ parentClientOrderId: z.string().min(1).max(200) });
+const inlineSchema16 = z.object({ parentClientOrderId: z.string().max(200).optional() });
+const inlineSchema17 = z.object({ parentClientOrderId: z.string().min(1).max(200) });
+const inlineSchema18 = z.object({ parentClientOrderId: z.string().min(1).max(200) });
+const inlineSchema19 = z.object({ parentClientOrderId: z.string().min(1).max(200) });
+const inlineSchema20 = z.object({ parentClientOrderId: z.string().min(1).max(200) });
+const inlineSchema21 = z.object({ parentClientOrderId: z.string().min(1).max(200) });
+const inlineSchema22 = z.object({ parentClientOrderId: z.string().max(200).optional() });
+const inlineSchema23 = z.object({ parentClientOrderId: z.string().max(200).optional() });
+const inlineSchema24 = z.object({ parentClientOrderId: z.string().max(200).optional() });
+const inlineSchema25 = z.object({
+  parentClientOrderId: z.string().max(200).optional(),
+  amount: z.string().max(64).optional(),
+  venueId: z.string().max(128).optional(),
+  symbol: z.string().max(64).optional(),
+  side: z.enum(['buy', 'sell']).optional(),
+  limitPrice: z.string().max(64).optional(),
+  parentCap: z.string().max(64).optional(),
+});
+const inlineSchema26 = z.object({
+  parentClientOrderId: z.string().max(200).optional(),
+  amount: z.string().max(64).optional(),
+  venueId: z.string().max(128).optional(),
+  symbol: z.string().max(64).optional(),
+  side: z.enum(['buy', 'sell']).optional(),
+  limitPrice: z.string().max(64).optional(),
+  parentCap: z.string().max(64).optional(),
+  now: z.coerce.date().optional(),
+});
+const inlineSchema27 = z.object({ parentClientOrderId: z.string().max(200).optional() });
+const inlineSchema28 = z.object({
+  limit: z.number().int().min(1).max(200).optional(),
+});
+const inlineSchema29 = z.object({ parentClientOrderId: z.string().max(200).optional() });
+const inlineSchema30 = z.object({
+  parentClientOrderId: z.string().max(200).optional(),
+  paper: z.boolean().optional(),
+  kind: z.string().max(64).optional(),
+  children: z
+    .array(
+      z.object({
+        marketId: z.string().max(128).optional().nullable(),
+        orderId: z.string().max(200).optional().nullable(),
+      }),
+    )
+    .max(32)
+    .optional(),
+});
+const inlineSchema31 = z.object({ parentClientOrderId: z.string().max(200).optional() });
+const inlineSchema32 = z.object({ parentClientOrderId: z.string().max(200).optional() });
+const inlineSchema33 = z.object({
+  parentClientOrderId: z.string().max(200).optional(),
+  targetOperatorId: z.string().max(200).optional(),
+  expireAt: z.string().max(64).optional(),
+});
+const inlineSchema34 = z.object({ parentClientOrderId: z.string().max(200).optional() });
+const inlineSchema35 = z.object({ parentClientOrderId: z.string().max(200).optional() });
+const inlineSchema36 = z.object({
+  parentClientOrderId: z.string().max(200).optional(),
+  now: z.coerce.date().optional(),
+});
+const inlineSchema37 = z.object({
+  parentClientOrderId: z.string().max(200).optional(),
+  incomingOperatorId: z.string().max(200).optional(),
+});
+const inlineSchema38 = z.object({
+  parentClientOrderId: z.string().max(200).optional(),
+  clientOrderId: z.string().max(200).optional(),
+});
+const inlineSchema39 = z.object({ parentClientOrderId: z.string().max(200).optional() });
+const inlineSchema40 = z.object({
+  limit: z.number().int().min(1).max(200).optional(),
+});
+const inlineSchema41 = z.object({
+  parentClientOrderId: z.string().max(200).optional(),
+  clientOrderId: z.string().max(200).optional(),
+  accountTag: z.string().max(200).optional(),
+});
+const inlineSchema42 = z.object({
+  parentClientOrderId: z.string().max(200).optional(),
+  clientOrderId: z.string().max(200).optional(),
+});
+const inlineSchema43 = z.object({
+  parentClientOrderId: z.string().max(200).optional(),
+  clientOrderId: z.string().max(200).optional(),
+  amount: z.string().max(64).optional(),
+  price: z.string().max(64).optional(),
+  side: z.enum(['buy', 'sell']).optional(),
+  parentCap: z.string().max(64).optional(),
+});
+const inlineSchema44 = z.object({
+  parentClientOrderId: z.string().max(200).optional(),
+  clientOrderId: z.string().max(200).optional(),
+  accountTag: z.string().max(200).optional(),
+  amount: z.string().max(64).optional(),
+  price: z.string().max(64).optional(),
+});
+const inlineSchema45 = z.object({
+  venueId: z.string().min(1).max(128),
+  symbol: z.string().min(1).max(64),
+  clientOrderId: z.string().min(1).max(128),
+  kind: z.enum(['internal', 'external-cex', 'external-dex', 'amm', 'otc']).optional(),
+});
+const inlineSchema46 = z.object({
+  venueId: z.string().min(1).max(128),
+  symbol: z.string().min(1).max(64).optional(),
+  side: z.enum(['buy', 'sell']).optional(),
+  type: z.enum(['limit', 'market']).optional(),
+  clientOrderId: z.string().min(1).max(128).optional(),
+  venueOrderId: z.string().min(1).max(128).optional(),
+  feeAsset: z.string().min(1).max(32).optional(),
+  status: z.enum(['open', 'partially_filled']).optional(),
+  kind: z.enum(['internal', 'external-cex', 'external-dex', 'amm', 'otc']).optional(),
+});
+const inlineSchema47 = z.object({
+  venueId: z.string().min(1).max(128),
+  asset: z.string().min(1).max(32).optional(),
+  kind: z.enum(['internal', 'external-cex', 'external-dex', 'amm', 'otc']).optional(),
+});
+const inlineSchema48 = z.object({
+  venueId: z.string().min(1).max(128),
+  symbol: z.string().min(1).max(64).optional(),
+  side: z.enum(['long', 'short']).optional(),
+  kind: z.enum(['internal', 'external-cex', 'external-dex', 'amm', 'otc']).optional(),
+});
+const inlineSchema49 = z.object({
+  venueId: z.string().min(1).max(128),
+  asset: z.string().min(1).max(32),
+  enabled: z.boolean().optional(),
+  network: z.string().min(1).max(32).optional(),
+  toVenueId: z.string().min(1).max(128).optional(),
+  fromVenueId: z.string().min(1).max(128).optional(),
+  kind: z.enum(['internal', 'external-cex', 'external-dex', 'amm', 'otc']).optional(),
+});
+const inlineSchema50 = z.object({
+  venueId: z.string().min(1).max(128),
+  symbol: z.string().min(1).max(64),
+  kind: z.enum(['internal', 'external-cex', 'external-dex', 'amm', 'otc']).optional(),
+});
+const inlineSchema51 = z.object({
+  venueId: z.string().min(1).max(128),
+  asset: z.string().min(1).max(32),
+  kind: z.enum(['internal', 'external-cex', 'external-dex', 'amm', 'otc']).optional(),
+});
+const inlineSchema52 = z.object({
+  venueId: z.string().min(1).max(128),
+  kind: z.enum(['internal', 'external-cex', 'external-dex', 'amm', 'otc']).optional(),
+  now: z.coerce.date().optional(),
+});
+const inlineSchema53 = z.object({
+  venueId: z.string().min(1).max(128),
+  type: z.enum(['spot', 'perpetual', 'future', 'option', 'margin', 'fx', 'cfd']).optional(),
+  quote: z.string().min(1).max(32).optional(),
+  base: z.string().min(1).max(32).optional(),
+  active: z.boolean().optional(),
+  settle: z.string().min(1).max(32).optional(),
+  symbol: z.string().min(1).max(64).optional(),
+  venueSymbol: z.string().min(1).max(64).optional(),
+  expiry: z.coerce.date().optional(),
+  kind: z.enum(['internal', 'external-cex', 'external-dex', 'amm', 'otc']).optional(),
+});
+const inlineSchema54 = z.object({
+  venueId: z.string().min(1).max(128),
+  symbol: z.string().min(1).max(64),
+  limit: z.number().int().positive().max(1000).optional(),
+  kind: z.enum(['internal', 'external-cex', 'external-dex', 'amm', 'otc']).optional(),
+});
+const inlineSchema55 = z.object({ parentClientOrderId: z.string().min(1).max(200) });
+const inlineSchema56 = z.object({ parentClientOrderId: z.string().min(1).max(200) });
+const inlineSchema57 = z.object({
+  venueId: z.string().min(1).max(128).optional(),
+  symbol: z.string().min(1).max(64).optional(),
+  executionGroupId: z.string().min(1).max(200).optional(),
+  parentClientOrderId: z.string().min(1).max(200).optional(),
+  state: z.enum(['ACKNOWLEDGED', 'REJECTED', 'UNWIRED', 'SUBMIT_UNKNOWN', 'OUTCOME_UNKNOWN']).optional(),
+  reconciliationKey: z.string().min(1).max(300).optional(),
+  limit: z.number().int().min(1).max(200).optional(),
+});
+const inlineSchema58 = z
+  .object({
+    clientOrderId: z.string().min(1).max(200).optional(),
+    reconciliationKey: z.string().min(1).max(300).optional(),
+  })
+  .refine((input) => Boolean(input.clientOrderId || input.reconciliationKey), 'clientOrderId or reconciliationKey is required');
+const inlineSchema59 = z
+  .object({
+    symbol: z.string().max(64),
+    amount: z.union([decimalString, z.string().max(64).regex(/^\s*$/)]),
+  })
+  .strict();
+
 export function createExecutionRouter(
   registry: SealedHouseTenantRegistry,
   submitByVenue: ExecutionSubmitMap = {},
@@ -387,7 +635,6 @@ export function createExecutionRouter(
   fetchImpl: typeof fetch | undefined = undefined,
   operatorApprovals?: { consume(input: ActionApprovalConsumeInput): Promise<ActionApproval> },
   matchingS2s?: OmsMatchingS2s,
-  /** CB-execution-06: market inputs for the customer opportunity read. None wired: NotConnected `feed.market`. */
   arbOpportunityFeed?: ArbOpportunityFeed,
 ) {
   const haltIdem = new Map<string, { fingerprint: string; value: unknown }>();
@@ -414,15 +661,7 @@ export function createExecutionRouter(
           return { asOf: new Date().toISOString(), children: inFlightChildren(emsStore.list()) };
         }),
         halt: scopedProcedure('admin:write', { module: 'execution' })
-          .input(
-            z.object({
-              account: z.string().optional(),
-              session: z.string().optional(),
-              approvalId: z.string(),
-              operationId: z.string(),
-              idempotencyKey: z.string(),
-            }),
-          )
+          .input(inlineSchema1)
           .mutation(async ({ ctx, input }) => {
             try {
               requireMfa(ctx.principal);
@@ -546,132 +785,83 @@ export function createExecutionRouter(
           });
         }),
 
-        cancel: omsWriteProcedure
-          .input(
-            z.object({
-              venueId: z.string().min(1).max(128),
-              symbol: z.string().min(1).max(64),
-              clientOrderId: z.string().min(1).max(128),
-              kind: z.enum(['internal', 'external-cex', 'external-dex', 'amm', 'otc']).optional(),
-            }),
-          )
-          .mutation(async ({ input }) => {
-            return withExecutionSpan('execution.oms.cancel', input.venueId, async () => {
-              return cancelOmsOrder({
-                venueId: input.venueId,
-                symbol: input.symbol,
-                clientOrderId: input.clientOrderId,
-                kind: input.kind,
-                cancelByVenue,
-                emsStore,
-              });
+        cancel: omsWriteProcedure.input(inlineSchema2).mutation(async ({ input }) => {
+          return withExecutionSpan('execution.oms.cancel', input.venueId, async () => {
+            return cancelOmsOrder({
+              venueId: input.venueId,
+              symbol: input.symbol,
+              clientOrderId: input.clientOrderId,
+              kind: input.kind,
+              cancelByVenue,
+              emsStore,
             });
-          }),
+          });
+        }),
 
-        kill: omsWriteProcedure
-          .input(
-            z.object({
-              account: z.string().min(1).max(128).optional(),
-              session: z.string().min(1).max(128).optional(),
-            }),
-          )
-          .mutation(async ({ input }) => {
-            return withExecutionSpan('execution.oms.kill', input.account ?? input.session ?? 'none', async () => {
-              return killInFlightExecution({
-                account: input.account,
-                session: input.session,
-                cancelByVenue,
-                emsStore,
-              });
+        kill: omsWriteProcedure.input(inlineSchema3).mutation(async ({ input }) => {
+          return withExecutionSpan('execution.oms.kill', input.account ?? input.session ?? 'none', async () => {
+            return killInFlightExecution({
+              account: input.account,
+              session: input.session,
+              cancelByVenue,
+              emsStore,
             });
-          }),
+          });
+        }),
 
-        drain: omsWriteProcedure
-          .input(
-            z.object({
-              parentClientOrderId: z.string().min(1).max(128).optional(),
-              executionGroupId: z.string().min(1).max(128).optional(),
-            }),
-          )
-          .mutation(async ({ input }) => {
-            return withExecutionSpan('execution.oms.drain', input.parentClientOrderId ?? input.executionGroupId ?? 'none', async () => {
-              return drainInFlightAlgo({
-                parentClientOrderId: input.parentClientOrderId,
-                executionGroupId: input.executionGroupId,
-                cancelByVenue,
-                emsStore,
-              });
+        drain: omsWriteProcedure.input(inlineSchema4).mutation(async ({ input }) => {
+          return withExecutionSpan('execution.oms.drain', input.parentClientOrderId ?? input.executionGroupId ?? 'none', async () => {
+            return drainInFlightAlgo({
+              parentClientOrderId: input.parentClientOrderId,
+              executionGroupId: input.executionGroupId,
+              cancelByVenue,
+              emsStore,
             });
-          }),
+          });
+        }),
 
-        cancelRemaining: omsWriteProcedure
-          .input(
-            z.object({
-              parentClientOrderId: z.string().min(1).max(128),
-            }),
-          )
-          .mutation(async ({ input }) => {
-            return withExecutionSpan('execution.oms.cancelRemaining', input.parentClientOrderId, async () => {
-              return cancelRemainingParentChildren({
-                parentClientOrderId: input.parentClientOrderId,
-                cancelByVenue,
-                emsStore,
-              });
+        cancelRemaining: omsWriteProcedure.input(inlineSchema5).mutation(async ({ input }) => {
+          return withExecutionSpan('execution.oms.cancelRemaining', input.parentClientOrderId, async () => {
+            return cancelRemainingParentChildren({
+              parentClientOrderId: input.parentClientOrderId,
+              cancelByVenue,
+              emsStore,
             });
-          }),
+          });
+        }),
 
-        attribute: omsWriteProcedure
-          .input(
-            z.object({
-              parentClientOrderId: z.string().min(1).max(128),
-            }),
-          )
-          .mutation(async ({ input }) => {
-            return withExecutionSpan('execution.oms.attribute', input.parentClientOrderId, async () => {
-              return attributeChildFillsToParent({
-                parentClientOrderId: input.parentClientOrderId,
-                emsStore,
-              });
+        attribute: omsWriteProcedure.input(inlineSchema6).mutation(async ({ input }) => {
+          return withExecutionSpan('execution.oms.attribute', input.parentClientOrderId, async () => {
+            return attributeChildFillsToParent({
+              parentClientOrderId: input.parentClientOrderId,
+              emsStore,
             });
-          }),
+          });
+        }),
 
-        repairHedge: omsWriteProcedure
-          .input(
-            z.object({
-              parentClientOrderId: z.string().min(1).max(200),
-              clientOrderId: z.string().min(1).max(200),
-            }),
-          )
-          .mutation(async ({ input }) => {
-            return withExecutionSpan('execution.oms.repairHedge', input.clientOrderId, async () => {
-              return repairFailedHedgeChild({
-                parentClientOrderId: input.parentClientOrderId,
-                clientOrderId: input.clientOrderId,
-                emsStore,
-              });
+        repairHedge: omsWriteProcedure.input(inlineSchema7).mutation(async ({ input }) => {
+          return withExecutionSpan('execution.oms.repairHedge', input.clientOrderId, async () => {
+            return repairFailedHedgeChild({
+              parentClientOrderId: input.parentClientOrderId,
+              clientOrderId: input.clientOrderId,
+              emsStore,
             });
-          }),
+          });
+        }),
 
-        retryHedge: omsWriteProcedure
-          .input(
-            z.object({
-              parentClientOrderId: z.string().min(1).max(200),
-              clientOrderId: z.string().min(1).max(200),
-            }),
-          )
-          .mutation(async ({ input }) => {
-            return withExecutionSpan('execution.oms.retryHedge', input.clientOrderId, async () => {
-              return retryFailedHedgeChild({
-                parentClientOrderId: input.parentClientOrderId,
-                clientOrderId: input.clientOrderId,
-                parentStore,
-                emsStore,
-              });
+        retryHedge: omsWriteProcedure.input(inlineSchema8).mutation(async ({ input }) => {
+          return withExecutionSpan('execution.oms.retryHedge', input.clientOrderId, async () => {
+            return retryFailedHedgeChild({
+              parentClientOrderId: input.parentClientOrderId,
+              clientOrderId: input.clientOrderId,
+              parentStore,
+              emsStore,
             });
-          }),
+          });
+        }),
 
         failedHedges: scopedProcedure('admin:read', { module: 'execution' })
-          .input(z.object({ parentClientOrderId: z.string().max(200).optional() }))
+          .input(inlineSchema9)
           .query(async ({ input }) =>
             withExecutionSpan('execution.oms.failedHedges', input.parentClientOrderId ?? 'none', async () =>
               listFailedHedgeChildren({
@@ -682,72 +872,43 @@ export function createExecutionRouter(
             ),
           ),
 
-        pause: omsWriteProcedure
-          .input(
-            z.object({
-              parentClientOrderId: z.string().min(1).max(128).optional(),
-              executionGroupId: z.string().min(1).max(128).optional(),
-            }),
-          )
-          .mutation(async ({ input }) => {
-            return withExecutionSpan('execution.oms.pause', input.parentClientOrderId ?? input.executionGroupId ?? 'none', async () => {
-              return pauseInFlightAlgo({
-                parentClientOrderId: input.parentClientOrderId,
-                executionGroupId: input.executionGroupId,
-                emsStore,
-                pauseStore,
-              });
+        pause: omsWriteProcedure.input(inlineSchema10).mutation(async ({ input }) => {
+          return withExecutionSpan('execution.oms.pause', input.parentClientOrderId ?? input.executionGroupId ?? 'none', async () => {
+            return pauseInFlightAlgo({
+              parentClientOrderId: input.parentClientOrderId,
+              executionGroupId: input.executionGroupId,
+              emsStore,
+              pauseStore,
             });
-          }),
+          });
+        }),
 
-        resume: omsWriteProcedure
-          .input(
-            z.object({
-              parentClientOrderId: z.string().min(1).max(128).optional(),
-              executionGroupId: z.string().min(1).max(128).optional(),
-            }),
-          )
-          .mutation(async ({ input }) => {
-            return withExecutionSpan('execution.oms.resume', input.parentClientOrderId ?? input.executionGroupId ?? 'none', async () => {
-              return resumeInFlightAlgo({
-                parentClientOrderId: input.parentClientOrderId,
-                executionGroupId: input.executionGroupId,
-                emsStore,
-                pauseStore,
-              });
+        resume: omsWriteProcedure.input(inlineSchema11).mutation(async ({ input }) => {
+          return withExecutionSpan('execution.oms.resume', input.parentClientOrderId ?? input.executionGroupId ?? 'none', async () => {
+            return resumeInFlightAlgo({
+              parentClientOrderId: input.parentClientOrderId,
+              executionGroupId: input.executionGroupId,
+              emsStore,
+              pauseStore,
             });
-          }),
+          });
+        }),
 
-        approve: omsWriteProcedure
-          .input(
-            z.object({
-              parentClientOrderId: z.string().min(1).max(200),
-              kind: z.enum(['twap', 'vwap', 'pov']).optional(),
-              schedule: z
-                .object({
-                  durationMs: z.number().int().positive(),
-                  sliceIntervalMs: z.number().int().positive(),
-                  slicesPlanned: z.number().int().positive(),
-                  participationBps: z.number().int().nullable(),
-                })
-                .optional(),
-            }),
-          )
-          .mutation(async ({ ctx, input }) => {
-            return withExecutionSpan('execution.oms.approve', input.parentClientOrderId, async () => {
-              return approveAlgoParent({
-                parentClientOrderId: input.parentClientOrderId,
-                kind: input.kind,
-                schedule: input.schedule,
-                operatorId: ctx.principal?.userId,
-                parentStore,
-                jobs: algoJobs,
-                matchingVenueHalt: await resolveMatchingVenueHalt(matchingVenueHalt),
-              });
+        approve: omsWriteProcedure.input(inlineSchema12).mutation(async ({ ctx, input }) => {
+          return withExecutionSpan('execution.oms.approve', input.parentClientOrderId, async () => {
+            return approveAlgoParent({
+              parentClientOrderId: input.parentClientOrderId,
+              kind: input.kind,
+              schedule: input.schedule,
+              operatorId: ctx.principal?.userId,
+              parentStore,
+              jobs: algoJobs,
+              matchingVenueHalt: await resolveMatchingVenueHalt(matchingVenueHalt),
             });
-          }),
+          });
+        }),
 
-        start: omsWriteProcedure.input(z.object({ parentClientOrderId: z.string().min(1).max(200) })).mutation(async ({ ctx, input }) => {
+        start: omsWriteProcedure.input(inlineSchema13).mutation(async ({ ctx, input }) => {
           return withExecutionSpan('execution.oms.start', input.parentClientOrderId, async () => {
             return startApprovedAlgoParent({
               parentClientOrderId: input.parentClientOrderId,
@@ -781,7 +942,7 @@ export function createExecutionRouter(
           });
         }),
 
-        stop: omsWriteProcedure.input(z.object({ parentClientOrderId: z.string().min(1).max(200) })).mutation(async ({ input }) => {
+        stop: omsWriteProcedure.input(inlineSchema14).mutation(async ({ input }) => {
           return withExecutionSpan('execution.oms.stop', input.parentClientOrderId, async () => {
             return stopRunningAlgoParent({
               parentClientOrderId: input.parentClientOrderId,
@@ -792,7 +953,7 @@ export function createExecutionRouter(
           });
         }),
 
-        undeploy: omsWriteProcedure.input(z.object({ parentClientOrderId: z.string().min(1).max(200) })).mutation(async ({ input }) => {
+        undeploy: omsWriteProcedure.input(inlineSchema15).mutation(async ({ input }) => {
           return withExecutionSpan('execution.oms.undeploy', input.parentClientOrderId, async () => {
             return undeployStoppedAlgoParent({
               parentClientOrderId: input.parentClientOrderId,
@@ -803,7 +964,7 @@ export function createExecutionRouter(
         }),
 
         liveChildren: scopedProcedure('admin:read', { module: 'execution' })
-          .input(z.object({ parentClientOrderId: z.string().max(200).optional() }))
+          .input(inlineSchema16)
           .query(async ({ input }) =>
             withExecutionSpan('execution.oms.liveChildren', input.parentClientOrderId ?? 'none', async () =>
               listLiveEmsChildren({
@@ -814,21 +975,19 @@ export function createExecutionRouter(
             ),
           ),
 
-        undeployDrain: omsWriteProcedure
-          .input(z.object({ parentClientOrderId: z.string().min(1).max(200) }))
-          .mutation(async ({ input }) => {
-            return withExecutionSpan('execution.oms.undeployDrain', input.parentClientOrderId, async () => {
-              return undeployDrainStoppedAlgoParent({
-                parentClientOrderId: input.parentClientOrderId,
-                parentStore,
-                emsStore,
-                cancelByVenue,
-              });
+        undeployDrain: omsWriteProcedure.input(inlineSchema17).mutation(async ({ input }) => {
+          return withExecutionSpan('execution.oms.undeployDrain', input.parentClientOrderId, async () => {
+            return undeployDrainStoppedAlgoParent({
+              parentClientOrderId: input.parentClientOrderId,
+              parentStore,
+              emsStore,
+              cancelByVenue,
             });
-          }),
+          });
+        }),
 
         expire: omsWriteProcedure
-          .input(z.object({ parentClientOrderId: z.string().min(1).max(200) }))
+          .input(inlineSchema18)
           .mutation(async ({ input }) =>
             withExecutionSpan('execution.oms.expire', input.parentClientOrderId, async () =>
               expireAlgoParent({ parentClientOrderId: input.parentClientOrderId, parentStore }),
@@ -836,7 +995,7 @@ export function createExecutionRouter(
           ),
 
         releaseResidual: omsWriteProcedure
-          .input(z.object({ parentClientOrderId: z.string().min(1).max(200) }))
+          .input(inlineSchema19)
           .mutation(async ({ input }) =>
             withExecutionSpan('execution.oms.releaseResidual', input.parentClientOrderId, async () =>
               releaseExpiredParentResidual({ parentClientOrderId: input.parentClientOrderId, parentStore, emsStore }),
@@ -844,7 +1003,7 @@ export function createExecutionRouter(
           ),
 
         paper: omsWriteProcedure
-          .input(z.object({ parentClientOrderId: z.string().min(1).max(200) }))
+          .input(inlineSchema20)
           .mutation(async ({ input }) =>
             withExecutionSpan('execution.oms.paper', input.parentClientOrderId, async () =>
               paperRunAlgoParent({ parentClientOrderId: input.parentClientOrderId, parentStore, paper }),
@@ -852,14 +1011,14 @@ export function createExecutionRouter(
           ),
 
         promote: omsWriteProcedure
-          .input(z.object({ parentClientOrderId: z.string().min(1).max(200) }))
+          .input(inlineSchema21)
           .mutation(async ({ input }) =>
             withExecutionSpan('execution.oms.promote', input.parentClientOrderId, async () =>
               promotePaperParentToLive({ parentClientOrderId: input.parentClientOrderId, parentStore, jobs: algoJobs }),
             ),
           ),
 
-        stage: omsWriteProcedure.input(z.object({ parentClientOrderId: z.string().max(200).optional() })).mutation(async ({ ctx, input }) =>
+        stage: omsWriteProcedure.input(inlineSchema22).mutation(async ({ ctx, input }) =>
           withExecutionSpan('execution.oms.stage', input.parentClientOrderId ?? 'none', async () =>
             stageApprovedParent({
               parentClientOrderId: input.parentClientOrderId,
@@ -869,95 +1028,66 @@ export function createExecutionRouter(
           ),
         ),
 
-        release: omsWriteProcedure
-          .input(z.object({ parentClientOrderId: z.string().max(200).optional() }))
-          .mutation(async ({ ctx, input }) =>
-            withExecutionSpan('execution.oms.release', input.parentClientOrderId ?? 'none', async () =>
-              releaseStagedParentToLive({
-                parentClientOrderId: input.parentClientOrderId,
-                operatorId: ctx.principal?.userId,
-                parentStore,
-                matchingVenueHalt: await resolveMatchingVenueHalt(matchingVenueHalt),
-              }),
-            ),
-          ),
-
-        abandon: omsWriteProcedure
-          .input(z.object({ parentClientOrderId: z.string().max(200).optional() }))
-          .mutation(async ({ ctx, input }) =>
-            withExecutionSpan('execution.oms.abandon', input.parentClientOrderId ?? 'none', async () =>
-              abandonStagedParent({
-                parentClientOrderId: input.parentClientOrderId,
-                operatorId: ctx.principal?.userId,
-                parentStore,
-              }),
-            ),
-          ),
-
-        slice: omsWriteProcedure
-          .input(
-            z.object({
-              parentClientOrderId: z.string().max(200).optional(),
-              amount: z.string().max(64).optional(),
-              venueId: z.string().max(128).optional(),
-              symbol: z.string().max(64).optional(),
-              side: z.enum(['buy', 'sell']).optional(),
-              limitPrice: z.string().max(64).optional(),
-              parentCap: z.string().max(64).optional(),
+        release: omsWriteProcedure.input(inlineSchema23).mutation(async ({ ctx, input }) =>
+          withExecutionSpan('execution.oms.release', input.parentClientOrderId ?? 'none', async () =>
+            releaseStagedParentToLive({
+              parentClientOrderId: input.parentClientOrderId,
+              operatorId: ctx.principal?.userId,
+              parentStore,
+              matchingVenueHalt: await resolveMatchingVenueHalt(matchingVenueHalt),
             }),
-          )
-          .mutation(async ({ input }) =>
-            withExecutionSpan('execution.oms.slice', input.parentClientOrderId ?? 'none', async () =>
-              sliceLiveAlgoParent({
-                parentClientOrderId: input.parentClientOrderId,
-                amount: input.amount,
-                venueId: input.venueId,
-                symbol: input.symbol,
-                side: input.side,
-                limitPrice: input.limitPrice,
-                parentCap: input.parentCap,
-                parentStore,
-                submitByVenue,
-                pauseStore,
-                emsStore,
-              }),
-            ),
           ),
+        ),
 
-        scheduleSlice: omsWriteProcedure
-          .input(
-            z.object({
-              parentClientOrderId: z.string().max(200).optional(),
-              amount: z.string().max(64).optional(),
-              venueId: z.string().max(128).optional(),
-              symbol: z.string().max(64).optional(),
-              side: z.enum(['buy', 'sell']).optional(),
-              limitPrice: z.string().max(64).optional(),
-              parentCap: z.string().max(64).optional(),
-              now: z.coerce.date().optional(),
+        abandon: omsWriteProcedure.input(inlineSchema24).mutation(async ({ ctx, input }) =>
+          withExecutionSpan('execution.oms.abandon', input.parentClientOrderId ?? 'none', async () =>
+            abandonStagedParent({
+              parentClientOrderId: input.parentClientOrderId,
+              operatorId: ctx.principal?.userId,
+              parentStore,
             }),
-          )
-          .mutation(async ({ input }) =>
-            withExecutionSpan('execution.oms.scheduleSlice', input.parentClientOrderId ?? 'none', async () =>
-              scheduleSliceLiveAlgoParent({
-                parentClientOrderId: input.parentClientOrderId,
-                amount: input.amount,
-                venueId: input.venueId,
-                symbol: input.symbol,
-                side: input.side,
-                limitPrice: input.limitPrice,
-                parentCap: input.parentCap,
-                now: input.now,
-                parentStore,
-                submitByVenue,
-                pauseStore,
-                emsStore,
-              }),
-            ),
           ),
+        ),
+
+        slice: omsWriteProcedure.input(inlineSchema25).mutation(async ({ input }) =>
+          withExecutionSpan('execution.oms.slice', input.parentClientOrderId ?? 'none', async () =>
+            sliceLiveAlgoParent({
+              parentClientOrderId: input.parentClientOrderId,
+              amount: input.amount,
+              venueId: input.venueId,
+              symbol: input.symbol,
+              side: input.side,
+              limitPrice: input.limitPrice,
+              parentCap: input.parentCap,
+              parentStore,
+              submitByVenue,
+              pauseStore,
+              emsStore,
+            }),
+          ),
+        ),
+
+        scheduleSlice: omsWriteProcedure.input(inlineSchema26).mutation(async ({ input }) =>
+          withExecutionSpan('execution.oms.scheduleSlice', input.parentClientOrderId ?? 'none', async () =>
+            scheduleSliceLiveAlgoParent({
+              parentClientOrderId: input.parentClientOrderId,
+              amount: input.amount,
+              venueId: input.venueId,
+              symbol: input.symbol,
+              side: input.side,
+              limitPrice: input.limitPrice,
+              parentCap: input.parentCap,
+              now: input.now,
+              parentStore,
+              submitByVenue,
+              pauseStore,
+              emsStore,
+            }),
+          ),
+        ),
 
         ownership: scopedProcedure('admin:read', { module: 'execution' })
-          .input(z.object({ parentClientOrderId: z.string().max(200).optional() }))
+          .input(inlineSchema27)
           .query(async ({ input }) =>
             withExecutionSpan('execution.oms.ownership', input.parentClientOrderId ?? 'none', async () =>
               readLiveAlgoParentOwnership({
@@ -968,16 +1098,7 @@ export function createExecutionRouter(
           ),
 
         unattended: scopedProcedure('admin:read', { module: 'execution' })
-          .input(
-            z.object({
-              /**
-               * Page size. Optional so omit reaches the named refuse
-               * (`execution.unattended_list_limit_unset`) instead of a Zod "Required".
-               * Blank is not 50; pass 50 explicitly when that is the page you want.
-               */
-              limit: z.number().int().min(1).max(200).optional(),
-            }),
-          )
+          .input(inlineSchema28)
           .query(async ({ input }) => {
             let limit: number;
             try {
@@ -999,53 +1120,34 @@ export function createExecutionRouter(
             });
           }),
 
-        killUnattended: omsWriteProcedure
-          .input(z.object({ parentClientOrderId: z.string().max(200).optional() }))
-          .mutation(async ({ ctx, input }) =>
-            withExecutionSpan('execution.oms.killUnattended', input.parentClientOrderId ?? 'none', async () =>
-              killUnattendedLiveParent({
-                parentClientOrderId: input.parentClientOrderId,
-                operatorId: ctx.principal?.userId,
-                parentStore,
-                pauseStore,
-                emsStore,
-                cancelByVenue,
-              }),
-            ),
-          ),
-
-        killParent: omsWriteProcedure
-          .input(
-            z.object({
-              parentClientOrderId: z.string().max(200).optional(),
-              paper: z.boolean().optional(),
-              kind: z.string().max(64).optional(),
-              children: z
-                .array(
-                  z.object({
-                    marketId: z.string().max(128).optional().nullable(),
-                    orderId: z.string().max(200).optional().nullable(),
-                  }),
-                )
-                .max(32)
-                .optional(),
+        killUnattended: omsWriteProcedure.input(inlineSchema29).mutation(async ({ ctx, input }) =>
+          withExecutionSpan('execution.oms.killUnattended', input.parentClientOrderId ?? 'none', async () =>
+            killUnattendedLiveParent({
+              parentClientOrderId: input.parentClientOrderId,
+              operatorId: ctx.principal?.userId,
+              parentStore,
+              pauseStore,
+              emsStore,
+              cancelByVenue,
             }),
-          )
-          .mutation(async ({ ctx, input }) =>
-            withExecutionSpan('execution.oms.killParent', input.parentClientOrderId ?? 'none', async () =>
-              handleKillParentDoor(input, ctx.principal?.userId, {
-                parentStore,
-                pauseStore,
-                emsStore,
-                cancelByVenue,
-                matchingUrl,
-                fetch: fetchImpl,
-                matchingS2s,
-              }),
-            ),
           ),
+        ),
 
-        claim: omsWriteProcedure.input(z.object({ parentClientOrderId: z.string().max(200).optional() })).mutation(async ({ ctx, input }) =>
+        killParent: omsWriteProcedure.input(inlineSchema30).mutation(async ({ ctx, input }) =>
+          withExecutionSpan('execution.oms.killParent', input.parentClientOrderId ?? 'none', async () =>
+            handleKillParentDoor(input, ctx.principal?.userId, {
+              parentStore,
+              pauseStore,
+              emsStore,
+              cancelByVenue,
+              matchingUrl,
+              fetch: fetchImpl,
+              matchingS2s,
+            }),
+          ),
+        ),
+
+        claim: omsWriteProcedure.input(inlineSchema31).mutation(async ({ ctx, input }) =>
           withExecutionSpan('execution.oms.claim', input.parentClientOrderId ?? 'none', async () =>
             claimLiveAlgoParent({
               parentClientOrderId: input.parentClientOrderId,
@@ -1055,110 +1157,77 @@ export function createExecutionRouter(
           ),
         ),
 
-        unclaim: omsWriteProcedure
-          .input(z.object({ parentClientOrderId: z.string().max(200).optional() }))
-          .mutation(async ({ ctx, input }) =>
-            withExecutionSpan('execution.oms.unclaim', input.parentClientOrderId ?? 'none', async () =>
-              unclaimLiveAlgoParent({
-                parentClientOrderId: input.parentClientOrderId,
-                operatorId: ctx.principal?.userId,
-                parentStore,
-              }),
-            ),
-          ),
-
-        pass: omsWriteProcedure
-          .input(
-            z.object({
-              parentClientOrderId: z.string().max(200).optional(),
-              targetOperatorId: z.string().max(200).optional(),
-              expireAt: z.string().max(64).optional(),
+        unclaim: omsWriteProcedure.input(inlineSchema32).mutation(async ({ ctx, input }) =>
+          withExecutionSpan('execution.oms.unclaim', input.parentClientOrderId ?? 'none', async () =>
+            unclaimLiveAlgoParent({
+              parentClientOrderId: input.parentClientOrderId,
+              operatorId: ctx.principal?.userId,
+              parentStore,
             }),
-          )
-          .mutation(async ({ ctx, input }) =>
-            withExecutionSpan('execution.oms.pass', input.parentClientOrderId ?? 'none', async () =>
-              passLiveAlgoParent({
-                parentClientOrderId: input.parentClientOrderId,
-                operatorId: ctx.principal?.userId,
-                targetOperatorId: input.targetOperatorId,
-                expireAt: input.expireAt,
-                parentStore,
-                emsStore,
-                fillConfirmStore,
-              }),
-            ),
           ),
+        ),
 
-        accept: omsWriteProcedure
-          .input(z.object({ parentClientOrderId: z.string().max(200).optional() }))
-          .mutation(async ({ ctx, input }) =>
-            withExecutionSpan('execution.oms.accept', input.parentClientOrderId ?? 'none', async () =>
-              acceptLiveAlgoParentPass({
-                parentClientOrderId: input.parentClientOrderId,
-                operatorId: ctx.principal?.userId,
-                parentStore,
-                emsStore,
-                fillConfirmStore,
-              }),
-            ),
-          ),
-
-        reject: omsWriteProcedure
-          .input(z.object({ parentClientOrderId: z.string().max(200).optional() }))
-          .mutation(async ({ ctx, input }) =>
-            withExecutionSpan('execution.oms.reject', input.parentClientOrderId ?? 'none', async () =>
-              rejectLiveAlgoParentPass({
-                parentClientOrderId: input.parentClientOrderId,
-                operatorId: ctx.principal?.userId,
-                parentStore,
-              }),
-            ),
-          ),
-
-        timeoutPass: omsWriteProcedure
-          .input(
-            z.object({
-              parentClientOrderId: z.string().max(200).optional(),
-              now: z.coerce.date().optional(),
+        pass: omsWriteProcedure.input(inlineSchema33).mutation(async ({ ctx, input }) =>
+          withExecutionSpan('execution.oms.pass', input.parentClientOrderId ?? 'none', async () =>
+            passLiveAlgoParent({
+              parentClientOrderId: input.parentClientOrderId,
+              operatorId: ctx.principal?.userId,
+              targetOperatorId: input.targetOperatorId,
+              expireAt: input.expireAt,
+              parentStore,
+              emsStore,
+              fillConfirmStore,
             }),
-          )
-          .mutation(async ({ input }) =>
-            withExecutionSpan('execution.oms.timeoutPass', input.parentClientOrderId ?? 'none', async () =>
-              timeoutLiveAlgoParentPass({
-                parentClientOrderId: input.parentClientOrderId,
-                parentStore,
-                now: input.now,
-              }),
-            ),
           ),
+        ),
 
-        shift: omsWriteProcedure
-          .input(
-            z.object({
-              parentClientOrderId: z.string().max(200).optional(),
-              incomingOperatorId: z.string().max(200).optional(),
+        accept: omsWriteProcedure.input(inlineSchema34).mutation(async ({ ctx, input }) =>
+          withExecutionSpan('execution.oms.accept', input.parentClientOrderId ?? 'none', async () =>
+            acceptLiveAlgoParentPass({
+              parentClientOrderId: input.parentClientOrderId,
+              operatorId: ctx.principal?.userId,
+              parentStore,
+              emsStore,
+              fillConfirmStore,
             }),
-          )
-          .mutation(async ({ ctx, input }) =>
-            withExecutionSpan('execution.oms.shift', input.parentClientOrderId ?? 'none', async () =>
-              shiftLiveAlgoParent({
-                parentClientOrderId: input.parentClientOrderId,
-                operatorId: ctx.principal?.userId,
-                incomingOperatorId: input.incomingOperatorId,
-                parentStore,
-                emsStore,
-                fillConfirmStore,
-              }),
-            ),
           ),
+        ),
+
+        reject: omsWriteProcedure.input(inlineSchema35).mutation(async ({ ctx, input }) =>
+          withExecutionSpan('execution.oms.reject', input.parentClientOrderId ?? 'none', async () =>
+            rejectLiveAlgoParentPass({
+              parentClientOrderId: input.parentClientOrderId,
+              operatorId: ctx.principal?.userId,
+              parentStore,
+            }),
+          ),
+        ),
+
+        timeoutPass: omsWriteProcedure.input(inlineSchema36).mutation(async ({ input }) =>
+          withExecutionSpan('execution.oms.timeoutPass', input.parentClientOrderId ?? 'none', async () =>
+            timeoutLiveAlgoParentPass({
+              parentClientOrderId: input.parentClientOrderId,
+              parentStore,
+              now: input.now,
+            }),
+          ),
+        ),
+
+        shift: omsWriteProcedure.input(inlineSchema37).mutation(async ({ ctx, input }) =>
+          withExecutionSpan('execution.oms.shift', input.parentClientOrderId ?? 'none', async () =>
+            shiftLiveAlgoParent({
+              parentClientOrderId: input.parentClientOrderId,
+              operatorId: ctx.principal?.userId,
+              incomingOperatorId: input.incomingOperatorId,
+              parentStore,
+              emsStore,
+              fillConfirmStore,
+            }),
+          ),
+        ),
 
         fill: scopedProcedure('admin:read', { module: 'execution' })
-          .input(
-            z.object({
-              parentClientOrderId: z.string().max(200).optional(),
-              clientOrderId: z.string().max(200).optional(),
-            }),
-          )
+          .input(inlineSchema38)
           .query(async ({ input }) =>
             withExecutionSpan('execution.oms.fill', input.clientOrderId ?? input.parentClientOrderId ?? 'none', async () =>
               readChildFillConfirmation({
@@ -1172,7 +1241,7 @@ export function createExecutionRouter(
           ),
 
         unconfirmed: scopedProcedure('admin:read', { module: 'execution' })
-          .input(z.object({ parentClientOrderId: z.string().max(200).optional() }))
+          .input(inlineSchema39)
           .query(async ({ input }) =>
             withExecutionSpan('execution.oms.unconfirmed', input.parentClientOrderId ?? 'none', async () =>
               listUnconfirmedChildFills({
@@ -1185,16 +1254,7 @@ export function createExecutionRouter(
           ),
 
         orphaned: scopedProcedure('admin:read', { module: 'execution' })
-          .input(
-            z.object({
-              /**
-               * Page size. Optional so omit reaches the named refuse
-               * (`execution.orphaned_list_limit_unset`) instead of a Zod "Required".
-               * Blank is not 50; pass 50 explicitly when that is the page you want.
-               */
-              limit: z.number().int().min(1).max(200).optional(),
-            }),
-          )
+          .input(inlineSchema40)
           .query(async ({ input }) => {
             let limit: number;
             try {
@@ -1216,341 +1276,205 @@ export function createExecutionRouter(
             });
           }),
 
-        assignFill: omsWriteProcedure
-          .input(
-            z.object({
-              parentClientOrderId: z.string().max(200).optional(),
-              clientOrderId: z.string().max(200).optional(),
-              accountTag: z.string().max(200).optional(),
-            }),
-          )
-          .mutation(async ({ ctx, input }) =>
-            withExecutionSpan('execution.oms.assignFill', input.clientOrderId ?? input.parentClientOrderId ?? 'none', async () => {
-              const accountTag = input.accountTag?.trim() ?? '';
-              if (accountTag) {
-                return assignChildFill({
-                  parentClientOrderId: input.parentClientOrderId,
-                  clientOrderId: input.clientOrderId,
-                  accountTag,
-                  operatorId: ctx.principal?.userId,
-                  parentStore,
-                  emsStore,
-                  fillAssignStore,
-                });
-              }
-              return assignOrphanedChildFill({
+        assignFill: omsWriteProcedure.input(inlineSchema41).mutation(async ({ ctx, input }) =>
+          withExecutionSpan('execution.oms.assignFill', input.clientOrderId ?? input.parentClientOrderId ?? 'none', async () => {
+            const accountTag = input.accountTag?.trim() ?? '';
+            if (accountTag) {
+              return assignChildFill({
                 parentClientOrderId: input.parentClientOrderId,
                 clientOrderId: input.clientOrderId,
-                operatorId: ctx.principal?.userId,
-                parentStore,
-                emsStore,
-              });
-            }),
-          ),
-
-        confirmFill: omsWriteProcedure
-          .input(
-            z.object({
-              parentClientOrderId: z.string().max(200).optional(),
-              clientOrderId: z.string().max(200).optional(),
-            }),
-          )
-          .mutation(async ({ ctx, input }) =>
-            withExecutionSpan('execution.oms.confirmFill', input.clientOrderId ?? input.parentClientOrderId ?? 'none', async () =>
-              confirmChildFill({
-                parentClientOrderId: input.parentClientOrderId,
-                clientOrderId: input.clientOrderId,
-                confirmerId: ctx.principal?.userId,
-                parentStore,
-                emsStore,
-                fillConfirmStore,
-              }),
-            ),
-          ),
-
-        manualFill: omsWriteProcedure
-          .input(
-            z.object({
-              parentClientOrderId: z.string().max(200).optional(),
-              clientOrderId: z.string().max(200).optional(),
-              amount: z.string().max(64).optional(),
-              price: z.string().max(64).optional(),
-              side: z.enum(['buy', 'sell']).optional(),
-              parentCap: z.string().max(64).optional(),
-            }),
-          )
-          .mutation(async ({ ctx, input }) =>
-            withExecutionSpan('execution.oms.manualFill', input.clientOrderId ?? input.parentClientOrderId ?? 'none', async () =>
-              recordManualChildFill({
-                parentClientOrderId: input.parentClientOrderId,
-                clientOrderId: input.clientOrderId,
-                amount: input.amount,
-                price: input.price,
-                side: input.side,
-                parentCap: input.parentCap,
-                confirmerId: ctx.principal?.userId,
-                parentStore,
-                manualFillStore,
-              }),
-            ),
-          ),
-
-        correctFill: omsWriteProcedure
-          .input(
-            z.object({
-              parentClientOrderId: z.string().max(200).optional(),
-              clientOrderId: z.string().max(200).optional(),
-              accountTag: z.string().max(200).optional(),
-              amount: z.string().max(64).optional(),
-              price: z.string().max(64).optional(),
-            }),
-          )
-          .mutation(async ({ ctx, input }) =>
-            withExecutionSpan('execution.oms.correctFill', input.clientOrderId ?? input.parentClientOrderId ?? 'none', async () =>
-              correctChildFill({
-                parentClientOrderId: input.parentClientOrderId,
-                clientOrderId: input.clientOrderId,
-                accountTag: input.accountTag,
-                amount: input.amount,
-                price: input.price,
+                accountTag,
                 operatorId: ctx.principal?.userId,
                 parentStore,
                 emsStore,
                 fillAssignStore,
-              }),
-            ),
+              });
+            }
+            return assignOrphanedChildFill({
+              parentClientOrderId: input.parentClientOrderId,
+              clientOrderId: input.clientOrderId,
+              operatorId: ctx.principal?.userId,
+              parentStore,
+              emsStore,
+            });
+          }),
+        ),
+
+        confirmFill: omsWriteProcedure.input(inlineSchema42).mutation(async ({ ctx, input }) =>
+          withExecutionSpan('execution.oms.confirmFill', input.clientOrderId ?? input.parentClientOrderId ?? 'none', async () =>
+            confirmChildFill({
+              parentClientOrderId: input.parentClientOrderId,
+              clientOrderId: input.clientOrderId,
+              confirmerId: ctx.principal?.userId,
+              parentStore,
+              emsStore,
+              fillConfirmStore,
+            }),
           ),
+        ),
 
-        fetch: omsWriteProcedure
-          .input(
-            z.object({
-              venueId: z.string().min(1).max(128),
-              symbol: z.string().min(1).max(64),
-              clientOrderId: z.string().min(1).max(128),
-              kind: z.enum(['internal', 'external-cex', 'external-dex', 'amm', 'otc']).optional(),
+        manualFill: omsWriteProcedure.input(inlineSchema43).mutation(async ({ ctx, input }) =>
+          withExecutionSpan('execution.oms.manualFill', input.clientOrderId ?? input.parentClientOrderId ?? 'none', async () =>
+            recordManualChildFill({
+              parentClientOrderId: input.parentClientOrderId,
+              clientOrderId: input.clientOrderId,
+              amount: input.amount,
+              price: input.price,
+              side: input.side,
+              parentCap: input.parentCap,
+              confirmerId: ctx.principal?.userId,
+              parentStore,
+              manualFillStore,
             }),
-          )
-          .query(async ({ input }) => {
-            return withExecutionSpan('execution.oms.fetch', input.venueId, async () => {
-              return fetchOmsOrder({
-                venueId: input.venueId,
-                symbol: input.symbol,
-                clientOrderId: input.clientOrderId,
-                kind: input.kind,
-                fetchByVenue,
-                emsStore,
-              });
-            });
-          }),
+          ),
+        ),
 
-        openOrders: omsWriteProcedure
-          .input(
-            z.object({
-              venueId: z.string().min(1).max(128),
-              symbol: z.string().min(1).max(64).optional(),
-              side: z.enum(['buy', 'sell']).optional(),
-              type: z.enum(['limit', 'market']).optional(),
-              clientOrderId: z.string().min(1).max(128).optional(),
-              venueOrderId: z.string().min(1).max(128).optional(),
-              feeAsset: z.string().min(1).max(32).optional(),
-              status: z.enum(['open', 'partially_filled']).optional(),
-              kind: z.enum(['internal', 'external-cex', 'external-dex', 'amm', 'otc']).optional(),
+        correctFill: omsWriteProcedure.input(inlineSchema44).mutation(async ({ ctx, input }) =>
+          withExecutionSpan('execution.oms.correctFill', input.clientOrderId ?? input.parentClientOrderId ?? 'none', async () =>
+            correctChildFill({
+              parentClientOrderId: input.parentClientOrderId,
+              clientOrderId: input.clientOrderId,
+              accountTag: input.accountTag,
+              amount: input.amount,
+              price: input.price,
+              operatorId: ctx.principal?.userId,
+              parentStore,
+              emsStore,
+              fillAssignStore,
             }),
-          )
-          .query(async ({ input }) => {
-            return withExecutionSpan('execution.oms.openOrders', input.venueId, async () => {
-              return listOmsOpenOrders({
-                venueId: input.venueId,
-                symbol: input.symbol,
-                side: input.side,
-                type: input.type,
-                clientOrderId: input.clientOrderId,
-                venueOrderId: input.venueOrderId,
-                feeAsset: input.feeAsset,
-                status: input.status,
-                kind: input.kind,
-                openOrdersByVenue,
-              });
-            });
-          }),
+          ),
+        ),
 
-        balances: omsWriteProcedure
-          .input(
-            z.object({
-              venueId: z.string().min(1).max(128),
-              asset: z.string().min(1).max(32).optional(),
-              kind: z.enum(['internal', 'external-cex', 'external-dex', 'amm', 'otc']).optional(),
-            }),
-          )
-          .query(async ({ input }) => {
-            return withExecutionSpan('execution.oms.balances', input.venueId, async () => {
-              return observeOmsBalances({
-                venueId: input.venueId,
-                asset: input.asset,
-                kind: input.kind,
-                balancesByVenue,
-              });
+        fetch: omsWriteProcedure.input(inlineSchema45).query(async ({ input }) => {
+          return withExecutionSpan('execution.oms.fetch', input.venueId, async () => {
+            return fetchOmsOrder({
+              venueId: input.venueId,
+              symbol: input.symbol,
+              clientOrderId: input.clientOrderId,
+              kind: input.kind,
+              fetchByVenue,
+              emsStore,
             });
-          }),
+          });
+        }),
 
-        positions: omsWriteProcedure
-          .input(
-            z.object({
-              venueId: z.string().min(1).max(128),
-              symbol: z.string().min(1).max(64).optional(),
-              side: z.enum(['long', 'short']).optional(),
-              kind: z.enum(['internal', 'external-cex', 'external-dex', 'amm', 'otc']).optional(),
-            }),
-          )
-          .query(async ({ input }) => {
-            return withExecutionSpan('execution.oms.positions', input.venueId, async () => {
-              return observeOmsPositions({
-                venueId: input.venueId,
-                symbol: input.symbol,
-                side: input.side,
-                kind: input.kind,
-                positionsByVenue,
-              });
+        openOrders: omsWriteProcedure.input(inlineSchema46).query(async ({ input }) => {
+          return withExecutionSpan('execution.oms.openOrders', input.venueId, async () => {
+            return listOmsOpenOrders({
+              venueId: input.venueId,
+              symbol: input.symbol,
+              side: input.side,
+              type: input.type,
+              clientOrderId: input.clientOrderId,
+              venueOrderId: input.venueOrderId,
+              feeAsset: input.feeAsset,
+              status: input.status,
+              kind: input.kind,
+              openOrdersByVenue,
             });
-          }),
+          });
+        }),
 
-        rails: omsWriteProcedure
-          .input(
-            z.object({
-              venueId: z.string().min(1).max(128),
-              asset: z.string().min(1).max(32),
-              enabled: z.boolean().optional(),
-              network: z.string().min(1).max(32).optional(),
-              toVenueId: z.string().min(1).max(128).optional(),
-              fromVenueId: z.string().min(1).max(128).optional(),
-              kind: z.enum(['internal', 'external-cex', 'external-dex', 'amm', 'otc']).optional(),
-            }),
-          )
-          .query(async ({ input }) => {
-            return withExecutionSpan('execution.oms.rails', input.venueId, async () => {
-              return observeOmsRails({
-                venueId: input.venueId,
-                asset: input.asset,
-                enabled: input.enabled,
-                network: input.network,
-                toVenueId: input.toVenueId,
-                fromVenueId: input.fromVenueId,
-                kind: input.kind,
-                railsByVenue,
-              });
+        balances: omsWriteProcedure.input(inlineSchema47).query(async ({ input }) => {
+          return withExecutionSpan('execution.oms.balances', input.venueId, async () => {
+            return observeOmsBalances({
+              venueId: input.venueId,
+              asset: input.asset,
+              kind: input.kind,
+              balancesByVenue,
             });
-          }),
+          });
+        }),
 
-        funding: omsWriteProcedure
-          .input(
-            z.object({
-              venueId: z.string().min(1).max(128),
-              symbol: z.string().min(1).max(64),
-              kind: z.enum(['internal', 'external-cex', 'external-dex', 'amm', 'otc']).optional(),
-            }),
-          )
-          .query(async ({ input }) => {
-            return withExecutionSpan('execution.oms.funding', input.venueId, async () => {
-              return observeOmsFunding({
-                venueId: input.venueId,
-                symbol: input.symbol,
-                kind: input.kind,
-                fundingByVenue,
-              });
+        positions: omsWriteProcedure.input(inlineSchema48).query(async ({ input }) => {
+          return withExecutionSpan('execution.oms.positions', input.venueId, async () => {
+            return observeOmsPositions({
+              venueId: input.venueId,
+              symbol: input.symbol,
+              side: input.side,
+              kind: input.kind,
+              positionsByVenue,
             });
-          }),
+          });
+        }),
 
-        borrow: omsWriteProcedure
-          .input(
-            z.object({
-              venueId: z.string().min(1).max(128),
-              asset: z.string().min(1).max(32),
-              kind: z.enum(['internal', 'external-cex', 'external-dex', 'amm', 'otc']).optional(),
-            }),
-          )
-          .query(async ({ input }) => {
-            return withExecutionSpan('execution.oms.borrow', input.venueId, async () => {
-              return observeOmsBorrow({
-                venueId: input.venueId,
-                asset: input.asset,
-                kind: input.kind,
-                borrowByVenue,
-              });
+        rails: omsWriteProcedure.input(inlineSchema49).query(async ({ input }) => {
+          return withExecutionSpan('execution.oms.rails', input.venueId, async () => {
+            return observeOmsRails({
+              venueId: input.venueId,
+              asset: input.asset,
+              enabled: input.enabled,
+              network: input.network,
+              toVenueId: input.toVenueId,
+              fromVenueId: input.fromVenueId,
+              kind: input.kind,
+              railsByVenue,
             });
-          }),
+          });
+        }),
 
-        latency: omsWriteProcedure
-          .input(
-            z.object({
-              venueId: z.string().min(1).max(128),
-              kind: z.enum(['internal', 'external-cex', 'external-dex', 'amm', 'otc']).optional(),
-              now: z.coerce.date().optional(),
-            }),
-          )
-          .query(async ({ input }) => {
-            return withExecutionSpan('execution.oms.latency', input.venueId, async () => {
-              return observeOmsLatency({
-                venueId: input.venueId,
-                kind: input.kind,
-                now: input.now,
-                latencyByVenue,
-              });
+        funding: omsWriteProcedure.input(inlineSchema50).query(async ({ input }) => {
+          return withExecutionSpan('execution.oms.funding', input.venueId, async () => {
+            return observeOmsFunding({
+              venueId: input.venueId,
+              symbol: input.symbol,
+              kind: input.kind,
+              fundingByVenue,
             });
-          }),
+          });
+        }),
 
-        markets: omsWriteProcedure
-          .input(
-            z.object({
-              venueId: z.string().min(1).max(128),
-              type: z.enum(['spot', 'perpetual', 'future', 'option', 'margin', 'fx', 'cfd']).optional(),
-              quote: z.string().min(1).max(32).optional(),
-              base: z.string().min(1).max(32).optional(),
-              active: z.boolean().optional(),
-              settle: z.string().min(1).max(32).optional(),
-              symbol: z.string().min(1).max(64).optional(),
-              venueSymbol: z.string().min(1).max(64).optional(),
-              expiry: z.coerce.date().optional(),
-              kind: z.enum(['internal', 'external-cex', 'external-dex', 'amm', 'otc']).optional(),
-            }),
-          )
-          .query(async ({ input }) => {
-            return withExecutionSpan('execution.oms.markets', input.venueId, async () => {
-              return observeOmsMarkets({
-                venueId: input.venueId,
-                type: input.type,
-                quote: input.quote,
-                base: input.base,
-                active: input.active,
-                settle: input.settle,
-                symbol: input.symbol,
-                venueSymbol: input.venueSymbol,
-                expiry: input.expiry,
-                kind: input.kind,
-                marketsByVenue,
-              });
+        borrow: omsWriteProcedure.input(inlineSchema51).query(async ({ input }) => {
+          return withExecutionSpan('execution.oms.borrow', input.venueId, async () => {
+            return observeOmsBorrow({
+              venueId: input.venueId,
+              asset: input.asset,
+              kind: input.kind,
+              borrowByVenue,
             });
-          }),
+          });
+        }),
 
-        snapshot: omsWriteProcedure
-          .input(
-            z.object({
-              venueId: z.string().min(1).max(128),
-              symbol: z.string().min(1).max(64),
-              limit: z.number().int().positive().max(1000).optional(),
-              kind: z.enum(['internal', 'external-cex', 'external-dex', 'amm', 'otc']).optional(),
-            }),
-          )
-          .query(async ({ input }) => {
-            return withExecutionSpan('execution.oms.snapshot', input.venueId, async () => {
-              return observeOmsSnapshot({
-                venueId: input.venueId,
-                symbol: input.symbol,
-                limit: input.limit,
-                kind: input.kind,
-                snapshotByVenue,
-              });
+        latency: omsWriteProcedure.input(inlineSchema52).query(async ({ input }) => {
+          return withExecutionSpan('execution.oms.latency', input.venueId, async () => {
+            return observeOmsLatency({
+              venueId: input.venueId,
+              kind: input.kind,
+              now: input.now,
+              latencyByVenue,
             });
-          }),
+          });
+        }),
+
+        markets: omsWriteProcedure.input(inlineSchema53).query(async ({ input }) => {
+          return withExecutionSpan('execution.oms.markets', input.venueId, async () => {
+            return observeOmsMarkets({
+              venueId: input.venueId,
+              type: input.type,
+              quote: input.quote,
+              base: input.base,
+              active: input.active,
+              settle: input.settle,
+              symbol: input.symbol,
+              venueSymbol: input.venueSymbol,
+              expiry: input.expiry,
+              kind: input.kind,
+              marketsByVenue,
+            });
+          });
+        }),
+
+        snapshot: omsWriteProcedure.input(inlineSchema54).query(async ({ input }) => {
+          return withExecutionSpan('execution.oms.snapshot', input.venueId, async () => {
+            return observeOmsSnapshot({
+              venueId: input.venueId,
+              symbol: input.symbol,
+              limit: input.limit,
+              kind: input.kind,
+              snapshotByVenue,
+            });
+          });
+        }),
 
         tca: router({
           run: scopedProcedure('admin:read', { module: 'execution' })
@@ -1581,7 +1505,7 @@ export function createExecutionRouter(
             }),
 
           parent: scopedProcedure('admin:read', { module: 'execution' })
-            .input(z.object({ parentClientOrderId: z.string().min(1).max(200) }))
+            .input(inlineSchema55)
             .query(async ({ input }) => {
               if (!emsStore) {
                 throw new TRPCError({ code: 'PRECONDITION_FAILED', message: 'EMS store is not wired on this host' });
@@ -1596,7 +1520,7 @@ export function createExecutionRouter(
             }),
 
           markouts: scopedProcedure('admin:read', { module: 'execution' })
-            .input(z.object({ parentClientOrderId: z.string().min(1).max(200) }))
+            .input(inlineSchema56)
             .query(async ({ input }) => {
               if (!emsStore) {
                 throw new TRPCError({ code: 'PRECONDITION_FAILED', message: 'EMS store is not wired on this host' });
@@ -1613,22 +1537,7 @@ export function createExecutionRouter(
 
         ems: router({
           list: scopedProcedure('admin:read', { module: 'execution' })
-            .input(
-              z.object({
-                venueId: z.string().min(1).max(128).optional(),
-                symbol: z.string().min(1).max(64).optional(),
-                executionGroupId: z.string().min(1).max(200).optional(),
-                parentClientOrderId: z.string().min(1).max(200).optional(),
-                state: z.enum(['ACKNOWLEDGED', 'REJECTED', 'UNWIRED', 'SUBMIT_UNKNOWN', 'OUTCOME_UNKNOWN']).optional(),
-                reconciliationKey: z.string().min(1).max(300).optional(),
-                /**
-                 * Page size. Optional so omit reaches the named refuse
-                 * (`execution.ems_list_limit_unset`) instead of a Zod "Required".
-                 * Blank is not 50; pass 50 explicitly when that is the page you want.
-                 */
-                limit: z.number().int().min(1).max(200).optional(),
-              }),
-            )
+            .input(inlineSchema57)
             .query(async ({ input }) => {
               if (!emsStore) {
                 throw new TRPCError({ code: 'PRECONDITION_FAILED', message: 'EMS store is not wired on this host' });
@@ -1661,17 +1570,7 @@ export function createExecutionRouter(
             }),
 
           get: scopedProcedure('admin:read', { module: 'execution' })
-            .input(
-              z
-                .object({
-                  clientOrderId: z.string().min(1).max(200).optional(),
-                  reconciliationKey: z.string().min(1).max(300).optional(),
-                })
-                .refine(
-                  (input) => Boolean(input.clientOrderId || input.reconciliationKey),
-                  'clientOrderId or reconciliationKey is required',
-                ),
-            )
+            .input(inlineSchema58)
             .query(async ({ input }) => {
               if (!emsStore) {
                 throw new TRPCError({ code: 'PRECONDITION_FAILED', message: 'EMS store is not wired on this host' });
@@ -1695,21 +1594,8 @@ export function createExecutionRouter(
       spine: mountRecord(EXECUTION_SPINE, () => describeExecutionSpine(), noRefusal),
 
       arb: router({
-        /**
-         * CB-execution-06: customer read of funding and spread opportunities. Read only: places no order.
-         * No feed attached answers NotConnected `feed.market`. Blank symbol or amount refuse with typed codes, a failed
-         * feed read is retryable `execution.arb.feed_unavailable`, and scanner blanks come back as coded refused rows.
-         */
         opportunities: scopedProcedure('trade:read')
-          // Blank symbol/amount reach the read so they refuse with a typed code, not a schema message.
-          .input(
-            z
-              .object({
-                symbol: z.string().max(64),
-                amount: z.union([decimalString, z.string().max(64).regex(/^\s*$/)]),
-              })
-              .strict(),
-          )
+          .input(inlineSchema59)
           .query(async ({ input }) =>
             withExecutionSpan('execution.arb.opportunities', input.symbol, async () => {
               try {

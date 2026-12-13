@@ -1,6 +1,4 @@
 // @vitest-environment happy-dom
-// A signed-in tester whose venue status read fails for longer than the whole retry schedule never sees the house
-// futures desk; the screen says it is reconnecting, keeps reading, and opens the new desk when the read answers, with no reload.
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -17,8 +15,6 @@ const session = vi.hoisted(() => ({
     },
   },
 }));
-vi.mock('../../../session', () => ({ useSession: () => session }));
-vi.mock('../../../session/session', () => ({ useSession: () => session }));
 vi.mock('../perps', () => ({ default: () => <div data-testid="perp-desk" /> }));
 vi.mock('./data', async (original) => {
   const real = await original<typeof import('./data')>();
@@ -31,6 +27,7 @@ vi.mock('../desk/data', () => ({ useBalances: () => ({ status: 'loading' }) }));
 vi.mock('../desk/hooks', () => ({ useNow: () => 0 }));
 
 import FuturesScreen from './index';
+import { TestSessionProvider } from '../../../session';
 
 const VENUE_UP: VenueStatus = {
   enabled: true,
@@ -66,10 +63,15 @@ describe('/trade/futures while the venue status read keeps failing (#13000)', ()
     const transient: ApiResult<VenueStatus> = authoredRefusal('unreachable', { key: 'gatewayUnreachable' }, 503);
     venueStatus.mockResolvedValue(transient);
 
-    act(() => root.render(<FuturesScreen path="/trade/futures" search="" params={{}} />));
+    act(() =>
+      root.render(
+        <TestSessionProvider value={session}>
+          <FuturesScreen path="/trade/futures" search="" params={{}} />
+        </TestSessionProvider>,
+      ),
+    );
     await flush();
 
-    // The whole schedule (1 + 2 + 4 + 8 + 15 s = 30 s) and two more minutes of failures.
     for (let elapsed = 0; elapsed < 150_000; elapsed += 1_000) {
       await act(async () => void vi.advanceTimersByTime(1_000));
       await flush();

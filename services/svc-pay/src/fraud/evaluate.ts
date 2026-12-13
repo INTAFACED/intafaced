@@ -1,26 +1,3 @@
-/**
- * pay.fraud — risk scoring **mechanism** (SPEC-PAY-VERTICALS §3).
- *
- * Buildable now:
- *   · velocity rules (count + volume windows supplied by caller)
- *   · amount anomaly vs merchant baseline (caller supplies baseline)
- *   · blocklists (caller supplies content — content itself is Class X / counsel)
- *   · per-rule kill-switch
- *   · explainable decisions (every decline/review carries rule ids + detail)
- *
- * Explicitly NOT this module:
- *   · chargeback ledger wire (recipes exist; Nitro Class M/X sign-off — park)
- *   · sanctions screening (separate knobs — never shared with fraud)
- *   · inventing risk scores, approval rates, or protected-characteristic signals
- *   · silent allow when a configured rule is missing its required signal
- *   · silent allow when an enabled scoring rule has an unpublished threshold
- *   · silent auto-decline with no reason
- *
- * Pure function of inputs. No DB, no balances, no ledger post. Money never
- * moves here. Amounts still compare as scaled bigint via
- * `@intafaced/ledger-client` money helpers — never a JS `number`.
- */
-
 import { parseAmount, type Amount } from '@intafaced/ledger-client';
 
 export type FraudRuleId = 'velocity_count' | 'velocity_volume' | 'amount_anomaly' | 'blocklist_ip' | 'blocklist_device';
@@ -34,67 +11,38 @@ export interface FraudReason {
 
 export interface FraudDecision {
   readonly outcome: FraudOutcome;
-  /** Always non-empty when outcome is decline or review. */
   readonly reasons: readonly FraudReason[];
-  /** Rules that were configured but kill-switched off for this evaluation. */
   readonly skippedDisabled: readonly FraudRuleId[];
 }
 
-/** Kill-switch board: disabled rules do not fire (SPEC §3 per-rule kill-switch). */
 export type FraudRuleSwitches = Readonly<Partial<Record<FraudRuleId, boolean>>>;
 
-/**
- * Caller-owned lists. Empty default = no blocklist hits.
- * Filling production lists with real IPs/devices is Class X / ops — not invented here.
- */
 export interface FraudBlocklists {
   readonly ips?: ReadonlySet<string> | readonly string[];
   readonly devices?: ReadonlySet<string> | readonly string[];
 }
 
 export interface FraudThresholds {
-  /** Max payments in the velocity window before review/decline. */
   readonly maxPaymentsInWindow?: number;
-  /** Max gross volume (decimal string) in the velocity window. */
   readonly maxVolumeInWindow?: string;
-  /**
-   * Integer times over baseline that triggers amount_anomaly.
-   * e.g. 5 → amount > 5× baseline. Must be a safe integer > 1 when set.
-   * This is a count, not money — amounts stay bigint.
-   */
   readonly amountAnomalyMultiplier?: number;
-  /** When velocity_count is exceeded: 'review' (default) or 'decline'. */
   readonly velocityCountAction?: 'review' | 'decline';
-  /** When velocity_volume is exceeded. */
   readonly velocityVolumeAction?: 'review' | 'decline';
-  /** When amount anomaly fires. */
   readonly amountAnomalyAction?: 'review' | 'decline';
 }
 
 export interface FraudEvaluationInput {
   readonly merchantId: string;
-  /** Decimal string — money is never a JS number on this path. */
   readonly amount: string;
   readonly assetId: string;
   readonly ip?: string | null;
   readonly deviceId?: string | null;
-  /** Payments already counted in the window (caller-owned meter). */
   readonly recentPaymentCount?: number;
-  /** Gross volume in window as decimal string (caller-owned meter). */
   readonly recentVolume?: string;
-  /** Merchant typical amount as decimal string; absent → amount_anomaly reviews (signal unpublished). */
   readonly baselineAmount?: string | null;
   readonly thresholds?: FraudThresholds;
   readonly blocklists?: FraudBlocklists;
-  /**
-   * Per-rule enable map. Missing key = enabled.
-   * Explicit `false` = kill-switched off.
-   */
   readonly enabled?: FraudRuleSwitches;
-  /**
-   * Named origin of an external score (PSP / adapter). Omitted = rule-only path.
-   * Present-but-blank (null / whitespace) fail-closes — never invent a score.
-   */
   readonly scoreSource?: string | null;
 }
 
@@ -102,7 +50,6 @@ const FRAUD_THRESHOLD_UNPUBLISHED = 'pay.fraud_threshold_unpublished' as const;
 
 export type FraudScoreErrorCode = 'pay.fraud_score_source_blank' | 'pay.fraud_score_invented';
 
-/** Thrown when a score source is blank or an inventable rate/magnitude is supplied. */
 class FraudScoreError extends Error {
   constructor(
     message: string,
@@ -114,10 +61,6 @@ class FraudScoreError extends Error {
   }
 }
 
-/**
- * Inventable score fields — never defaulted, never synthesised.
- * Approval/decline rates and chargeback magnitudes are caller/PSP facts or absent.
- */
 const FORBIDDEN_FRAUD_SCORE_FIELDS = ['approvalRate', 'declineRate', 'chargebackMagnitude', 'chargebackRate'] as const;
 
 function assertNoInventedFraudScores(bag: object): void {
@@ -133,10 +76,6 @@ function scoreSourcePresent(value: string | null | undefined): boolean {
   return typeof value === 'string' && value.trim().length > 0;
 }
 
-/**
- * Fail-closed when a score source key is present but blank.
- * Omitted key = rule-only evaluation (no model invented).
- */
 function assertFraudScoreSourceNotBlank(input: FraudEvaluationInput): void {
   if (!Object.prototype.hasOwnProperty.call(input, 'scoreSource')) return;
   if (scoreSourcePresent(input.scoreSource)) return;
@@ -158,7 +97,6 @@ function toSet(list: ReadonlySet<string> | readonly string[] | undefined): Set<s
   return new Set(list);
 }
 
-/** Parse a non-negative decimal string; null if unusable (refuse invent). */
 function parseMoney(value: string | null | undefined): Amount | null {
   if (value === null || value === undefined) return null;
   const t = value.trim();
@@ -177,10 +115,6 @@ function worse(a: FraudOutcome, b: FraudOutcome): FraudOutcome {
   return OUTCOME_RANK[a] >= OUTCOME_RANK[b] ? a : b;
 }
 
-/**
- * Evaluate fraud rules. Never returns decline/review without reasons.
- * Never invents blocklist content, baselines, or velocity meters.
- */
 export function evaluateFraud(input: FraudEvaluationInput): FraudDecision {
   assertNoInventedFraudScores(input);
   assertFraudScoreSourceNotBlank(input);
@@ -285,7 +219,6 @@ export function evaluateFraud(input: FraudEvaluationInput): FraudDecision {
   });
 
   if (outcome !== 'allow' && reasons.length === 0) {
-    // Invariant: never silent decline/review (SPEC §3 hard rule).
     throw new Error('pay.fraud invariant: non-allow decision without reasons');
   }
 

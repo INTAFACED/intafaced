@@ -23,11 +23,6 @@ function deskError(err: unknown): never {
   throw err;
 }
 
-/**
- * Staff holds on funds (OPS-accounts-desk-01). `staffHolds.list` (`admin:read`) shows one customer's holds with every
- * ledger post made for them. `place`, `release` and `confirm` move value in the ledger, so they need `admin:treasury`
- * (the spec's scope for holds); `release` and `confirm` also spend a second founder's approval.
- */
 export function createStaffHoldsRouter(desk: StaffHoldDesk) {
   return router({
     list: mountRecord(

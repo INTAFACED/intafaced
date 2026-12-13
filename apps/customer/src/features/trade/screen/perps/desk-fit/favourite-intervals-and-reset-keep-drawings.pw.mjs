@@ -5,15 +5,8 @@ import { LOADING } from '../../../../../../tests/demo-world/page.mjs';
 useDemoNode();
 test.use({ actionTimeout: 15_000 });
 
-// Issue 12967: two intervals made favourites from the chart's star key show as keys under the chart, and one of them
-// changes the chart's interval; both are still there after a reload and in a second browser signed in as the same person.
-// Then Reset settings, confirmed, puts the favourites back to none and leaves the trend line drawn on the chart, and a
-// reload finds it so. The account's records (the desk settings, the layouts and the view) are answered from one store in
-// memory that both browsers share, as the account would.
-
 const SHARED = new Set(['trade.desk.settings', 'trade.desk.layouts', 'ui.view']);
 
-/** The account's records in one store both browsers read and write. */
 function accountStore() {
   const records = new Map();
   return async (page) => {
@@ -79,7 +72,6 @@ for (const [width, height] of [
       await p.waitForFunction((loading) => !document.querySelector(loading), LOADING, { timeout: 10_000 }).catch(() => {});
     };
 
-    // None at first: the star key alone.
     let one = await chart(page);
     await expect(one.getByTestId('perps-chart-favourites')).toHaveCount(0);
     await one.getByTestId('perps-chart-favourites-edit').click();
@@ -90,11 +82,9 @@ for (const [width, height] of [
     await expect(edit('4h')).toHaveAttribute('aria-checked', 'true');
     await page.keyboard.press('Escape');
     await expect(favourites(one)).toHaveText([/5m/i, /4h/i]);
-    // A favourite key changes the chart's interval.
     await one.getByTestId('perps-chart-favourite-4h').click();
     await expect(one.getByTestId('perps-chart-favourite-4h')).toHaveAttribute('aria-pressed', 'true');
     await expect(one.getByTestId('perps-chart-interval')).toHaveAccessibleName(/Interval: 4h\./);
-    // The favourites stay inside the chart's footer.
     const foot = await one.getByTestId('perps-chart-foot').boundingBox();
     for (const favourite of await favourites(one).all()) {
       const box = await favourite.boundingBox();
@@ -102,7 +92,6 @@ for (const [width, height] of [
       expect(box.x + box.width).toBeLessThanOrEqual(foot.x + foot.width + 0.5);
     }
 
-    // A trend line on the chart: the person's own work, which Reset keeps.
     await toggleDrawing(one, true);
     const tools = one.getByTestId('perps-drawing-tools');
     await tools.getByRole('button', { name: 'Lines', exact: true }).click();
@@ -118,7 +107,6 @@ for (const [width, height] of [
     await toggleDrawing(one, false);
     if (process.env.PERPS_FIT_SHOTS) await page.screenshot({ path: `${process.env.PERPS_FIT_SHOTS}/favourite-intervals-${width}.png` });
 
-    // After a reload, and in a second browser signed in as the same person: the two favourites, in the order chosen.
     await reload(page);
     one = await chart(page);
     await expect(favourites(one)).toHaveText([/5m/i, /4h/i]);
@@ -128,7 +116,6 @@ for (const [width, height] of [
     await expect(favourites(await chart(elsewhere))).toHaveText([/5m/i, /4h/i]);
     await other.close();
 
-    // Reset settings: the page says what goes back and what is kept; confirmed, no favourites, the trend line still drawn.
     const settingsKey = page.getByTestId('perps-settings-key');
     if (phone && !(await settingsKey.isVisible())) await page.getByTestId('perps-bar-more').click();
     await settingsKey.click();
@@ -143,7 +130,6 @@ for (const [width, height] of [
     await expect(page.getByTestId('perps-settings-reset-problem')).toHaveCount(0);
     await page.keyboard.press('Escape');
     await expect(page.getByTestId('perps-settings')).toHaveCount(0);
-    // A phone's top bar opened its more row to reach the settings key; it is closed again so the parts' tabs are free.
     const more = page.getByTestId('perps-bar-more');
     if (phone && (await more.getAttribute('aria-expanded')) === 'true') await more.click();
     one = await chart(page);

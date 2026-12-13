@@ -7,7 +7,7 @@
 .depth-pill {
   display: inline-flex;
   align-items: center;
-  min-height: 1.71rem;
+  min-height: 1.5rem;
   padding: var(--if-space-0-5) var(--if-space-2-5);
   border: 1px solid var(--lit-line-strong);
   border-radius: var(--lit-radius-key);
@@ -34,7 +34,7 @@
 }
 .depth-step {
   display: grid;
-  grid-template-columns: 2.29rem minmax(0, 1fr);
+  grid-template-columns: 2rem minmax(0, 1fr);
   gap: var(--if-space-4);
   padding: var(--if-space-4) 0;
   border-block-start: 1px solid var(--lit-line-strong);
@@ -42,8 +42,8 @@
 .depth-step-index {
   display: grid;
   place-items: center;
-  width: 2rem;
-  height: 2rem;
+  width: 1.75rem;
+  height: 1.75rem;
   border: 1px solid var(--lit-line-strong);
   border-radius: 50%;
   font-family: var(--lit-font-mono);
@@ -68,7 +68,7 @@
   margin: 0;
 }
 .depth-step h3 {
-  font-size: 1rem;
+  font-size: 0.875rem;
   line-height: var(--lit-type-body-line);
   font-weight: 500;
 }
@@ -88,7 +88,7 @@
 }
 .depth-stats {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(11.43rem, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr));
   gap: var(--if-space-4);
   margin: 0;
 }
@@ -137,12 +137,12 @@
   gap: var(--if-space-3) var(--if-space-4);
 }
 .depth-filters .field {
-  min-width: 11.43rem;
-  flex: 1 1 11.43rem;
+  min-width: 10rem;
+  flex: 1 1 10rem;
 }
 .depth-cards {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(18.57rem, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(16.25rem, 1fr));
   gap: var(--if-space-4);
 }
 .depth-card {
@@ -160,7 +160,7 @@
   overflow-wrap: anywhere;
 }
 .depth-card h3 {
-  font-size: 1rem;
+  font-size: 0.875rem;
   line-height: var(--lit-type-body-line);
   font-weight: 500;
 }

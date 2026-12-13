@@ -7,20 +7,6 @@ import { readMatchingApproval } from '@/lib/trade-ops/matching-edge';
 import { checkRiskSet, ENGINE_CHECKS, type OperatorLimitField } from '@/lib/trade-ops/risk-limits-model';
 import { riskSetPayloadHash } from '@/lib/trade-ops/risk-set-hash';
 
-/**
- * Risk limits room, operator limits of one market, through svc-trade `admin.risk.*`.
- *
- *   POST { action: 'read',    market, band? }                       current limits and every earlier version; with
- *                                                                   `band: true` (a futures market) also the band the
- *                                                                   futures job last worked out, or why it cannot be read
- *   POST { action: 'hash',    market, values, reason }              the hash a second founder will be shown (no call)
- *   POST { action: 'propose', market, values, reason }              file the two-person request for the change
- *   POST { action: 'apply',   market, values, reason, approvalId }  write it, once the request is APPROVED
- *
- * `values` holds the limits as text; a blank one is unset. A missing one of the five is blank; a missing futures-only
- * field is left out, so the service keeps it and a form from before the field existed cannot clear it. A change is
- * checked against the version just read, so a stale form is refused here and again by the service.
- */
 export const dynamic = 'force-dynamic';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -51,7 +37,6 @@ async function handler(ctx: TradeCtx, body: Record<string, unknown>): Promise<Ou
     ]);
     if (current.kind !== 'ok') return current;
     if (history.kind !== 'ok') return history;
-    // The band is shown beside the limits; a band that cannot be read says why and does not hide the limits.
     return ok<RiskRead>(
       {
         current: current.data,
@@ -68,7 +53,6 @@ async function handler(ctx: TradeCtx, body: Record<string, unknown>): Promise<Ou
   const values = valuesOf(body.values);
   if (!values) return refused('risk_limits.bad_value', 'The limits must be text.', 400);
 
-  // Always against the version the service holds now: a form built on an older read is refused, not applied.
   const current = await readRisk(ctx, market);
   if (current.kind !== 'ok') return current;
   const check = checkRiskSet(current.data, values, body.reason);
@@ -85,7 +69,6 @@ async function handler(ctx: TradeCtx, body: Record<string, unknown>): Promise<Ou
   if (typeof body.approvalId !== 'string' || !TOKEN.test(body.approvalId.trim()))
     return refused('trade_ops.approval_id_invalid', 'Enter the id of an APPROVED request.', 400);
   const approvalId = body.approvalId.trim();
-  // The write is bound to the approval's own operation id, which identity minted when the change was proposed.
   const approval = await readMatchingApproval(ctx, approvalId);
   if (approval.kind !== 'ok') return approval;
   if (approval.data.status !== 'APPROVED')

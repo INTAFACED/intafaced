@@ -7,7 +7,6 @@ import { describe, expect, it, vi } from 'vitest';
 import { bindOperations, createPayClient, PayClient, signPayRequest, signaturesEqual, type PayOperations } from './index.js';
 import { retryDelayMs, type PayTransportRequest } from './client.js';
 
-// Pass-through spy on the constant-time compare: sign.ts must reach it for every well-formed comparison.
 vi.mock('node:crypto', async (importOriginal) => {
   const actual = await importOriginal<typeof import('node:crypto')>();
   return { ...actual, timingSafeEqual: vi.fn(actual.timingSafeEqual) };
@@ -82,7 +81,6 @@ describe('request signing helper', () => {
     expect(signaturesEqual('abcd', 'abcd')).toBe(true);
     expect(compare).toHaveBeenCalledTimes(1);
     expect(compare).toHaveBeenLastCalledWith(Buffer.from('abcd', 'hex'), Buffer.from('abcd', 'hex'));
-    // A same-length mismatch is decided by the constant-time compare too, never by an early string equality.
     expect(signaturesEqual('abcd', 'abce')).toBe(false);
     expect(compare).toHaveBeenCalledTimes(2);
     expect(signaturesEqual('abcd', 'ab')).toBe(false);

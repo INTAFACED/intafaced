@@ -1,6 +1,3 @@
-// journey-market-past.mjs decides whether a journeys shard, a full run's or a targeted one's, skips the TEST chart history. It may say `none` only
-// when no named file, and no helper it imports, reads a market's past. (Failure it prevents: a chart journey run by
-// hand on a stack with no history, which would fail on the stack and not on the app.)
 import assert from 'node:assert/strict';
 import { readdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -12,7 +9,6 @@ import { JOURNEY_DIR, MAX_SHARDS, freshFiles, journeyFiles, planShards } from '.
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '../..');
 
-/** A journeys folder in memory: name -> source. */
 function folder(files) {
   const dir = '/j';
   const map = new Map(Object.entries(files).map(([k, v]) => [join(dir, k), v]));
@@ -81,8 +77,6 @@ test('on the real journeys: the chart desks read the past, and some journeys rea
   );
 });
 
-// project-state#3329 (19 Nov 2026): full runs of 90 shards held all 500 of GitHub's hosted runners (run 44514711810: 78
-// shards waiting), and every full-run shard wrote the history, because the market step asked only on a targeted run.
 test("a full run's shard plan: a shard whose files read no past gets no history, any doubt gets it", () => {
   const f = folder({
     'J-bank-01.pw.mjs': "import { fund } from './stack.mjs';\nfund();",

@@ -1,7 +1,3 @@
-/**
- * Reads the identity service's answers with the real contract schemas. Server code only: the contracts root pulls in
- * Node modules, so the browser-facing restrictions.ts keeps to types and this file stays out of client components.
- */
 import {
   accountControlResultSchema,
   accountControlStateSchema,
@@ -9,7 +5,6 @@ import {
   type AccountControlState,
 } from '@intafaced/contracts';
 
-/** Account state, or null when the service has no such trading account. Anything else odd is a parse failure (undefined). */
 export function parseState(raw: unknown): AccountControlState | null | undefined {
   if (raw === null) return null;
   const r = accountControlStateSchema.safeParse(raw);

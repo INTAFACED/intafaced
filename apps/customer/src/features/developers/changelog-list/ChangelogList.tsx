@@ -3,7 +3,6 @@ import { FirstState } from '@intafaced/ui/lit/templates';
 import { BookOpen, CalendarClock } from 'lucide-react';
 import { liveCopy } from '../developers-live-copy';
 
-/** One list of names in an entry (endpoints, scopes, retired), each in code type; nothing when there are none. */
 function Items({ title, items }: { title: string; items: readonly string[] }) {
   if (items.length === 0) return null;
   return (
@@ -19,27 +18,27 @@ function Items({ title, items }: { title: string; items: readonly string[] }) {
   );
 }
 
-/**
- * The entries, each marked with the language its text is in (`lang`). An entry with no text in the reader's language
- * shows its English source and says so, rather than passing it off as a translation. Drawn from the Volt kit, once, for
- * /developers/changelog, /developers/changelog/upcoming and the /notice advance notice.
- */
+type Level = 2 | 3;
+
 export function ChangelogList({
   entries,
   language,
   unfiltered = false,
+  level = 2,
 }: {
   entries: readonly ChangelogEntry[];
   language?: string;
-  /** No filter is set, so an empty list is the changelog's first state, not a filter that matched nothing. */
   unfiltered?: boolean;
+  level?: Level;
 }) {
+  const Heading = `h${level}` as const;
+  const Sub = `h${level + 1}` as 'h3' | 'h4';
   const { t } = liveCopy.useCopy();
   if (entries.length === 0 && unfiltered)
     return (
       <section role="status">
         <FirstState
-          level={2}
+          level={level}
           icon={<BookOpen size={24} />}
           title={t('changelogFirstTitle')}
           body={t('changelogFirstBody')}
@@ -65,7 +64,7 @@ export function ChangelogList({
             data-breaking={log?.breaking ? 'true' : 'false'}
             {...(entry.language ? { lang: entry.language, 'data-language': entry.language } : {})}
           >
-            <h2 className="lt-sheet-title">{entry.title}</h2>
+            <Heading className="lt-sheet-title">{entry.title}</Heading>
             {language && entry.language && entry.language !== language ? (
               <p className="lt-hint" lang={language} data-testid="changelog-not-in-language">
                 {t('notInLanguage')}
@@ -87,9 +86,9 @@ export function ChangelogList({
                 <Items title={t('retiredTitle')} items={log.retired} />
                 {log.before && log.after ? (
                   <div>
-                    <h3>{t('beforeTitle')}</h3>
+                    <Sub>{t('beforeTitle')}</Sub>
                     <pre className="lt-mono">{log.before}</pre>
-                    <h3>{t('afterTitle')}</h3>
+                    <Sub>{t('afterTitle')}</Sub>
                     <pre className="lt-mono">{log.after}</pre>
                   </div>
                 ) : null}
@@ -107,33 +106,28 @@ export function ChangelogList({
   );
 }
 
-/** Breaking changes not yet in effect, and every retired endpoint with the entry that retired it. */
-export function UpcomingView({ data, language, first = false }: { data: UpcomingChanges; language?: string; first?: boolean }) {
+export function UpcomingView({ data, language, level = 2 }: { data: UpcomingChanges; language?: string; level?: Level }) {
   const { t } = liveCopy.useCopy();
+  const Heading = `h${level}` as const;
   return (
     <>
-      {data.upcoming.length === 0 && first ? (
-        // Its own page leads with what it is for; on /notice it stays one line under the notices.
+      {data.upcoming.length === 0 ? (
         <section role="status">
           <FirstState
-            level={2}
+            level={level}
             icon={<CalendarClock size={24} />}
             title={t('upcomingNone')}
             body={t('upcomingFirstBody')}
             action={{ label: t('upcomingFirstAction'), href: '/developers/changelog' }}
           />
         </section>
-      ) : data.upcoming.length === 0 ? (
-        <section className="lt-empty" role="status">
-          <p className="lt-empty-body">{t('upcomingNone')}</p>
-        </section>
       ) : (
-        <ChangelogList entries={data.upcoming} language={language} />
+        <ChangelogList entries={data.upcoming} language={language} level={level} />
       )}
       <section className="lt-region" aria-labelledby="up-retired">
-        <h2 id="up-retired" className="lt-sheet-title">
+        <Heading id="up-retired" className="lt-sheet-title">
           {t('retiredListTitle')}
-        </h2>
+        </Heading>
         {data.retired.length === 0 ? (
           <p>{t('retiredListNone')}</p>
         ) : (

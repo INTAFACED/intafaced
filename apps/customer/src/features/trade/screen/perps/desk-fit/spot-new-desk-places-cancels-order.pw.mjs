@@ -5,12 +5,6 @@ import { DEMO_NOW, demoAnswer } from '../../../../../../tests/demo-world/index.m
 
 useDemoNode();
 
-// Issue 12918: /trade/spot opens the new desk. With the venue on, /trade/spot/PURR-USDC draws the perp desk's frame in
-// the shell Futures shares (its root `data-screen="spot"`), on that market, with its chart, ticket and order panels; from
-// that desk a TEST limit buy is placed and then cancelled, each sent once, signed by the TEST wallet.
-// TEST: the demo world records no preview, prepare, submit or new open order, so the door's answers here are TEST
-// stand-ins in the door's own shapes; what each one carries is what the page sent. The live test network leg of the
-// same place and cancel is J-cex-spot-01-hl-venue #10.
 const SYMBOL = 'PURR-USDC';
 const AT = new Date(DEMO_NOW).toISOString();
 const ask = (url) => demoAnswer(url, 'GET', null, { signedIn: true, now: DEMO_NOW });
@@ -18,14 +12,12 @@ const STATUS = ask('http://demo/api/v1/venue/status').json;
 const VENUE = STATUS.venue.id;
 const CLIENT_ID = `0x${'1'.padStart(32, '0')}`;
 
-/** The wallet's plain-words sheet before it signs, passed. */
 async function continueInWallet(page) {
   const sheet = page.getByRole('dialog', { name: 'Check before you sign' });
   await expect(sheet).toBeVisible();
   await sheet.getByRole('button', { name: 'Continue in wallet' }).click();
 }
 
-/** The door's reads and writes for one TEST order: it rests once submitted and is gone once its cancel is submitted. */
 async function answerDoor(page, sent) {
   const prepared = new Map();
   let resting = null;
@@ -36,7 +28,6 @@ async function answerDoor(page, sent) {
     return route.fulfill({ status: answer.status, json: edit(answer.json) });
   };
   await page.route(/\/api\/v1\/venue\/status(\?|$)/, (route) => fulfilDemo(route, (json) => ({ ...json, tradesSignedBy: 'owner_wallet' })));
-  // TEST: the account's spot balance holds the USDC the order locks.
   await page.route(/\/api\/v1\/venue\/account-mode(\?|$)/, (route) =>
     fulfilDemo(route, (json) => ({
       ...json,
@@ -148,7 +139,6 @@ for (const [width, height] of [
     await connectDeskWallet(page);
     await page.waitForFunction((loading) => !document.querySelector(loading), LOADING, { timeout: 10_000 }).catch(() => {});
 
-    // The new desk: the shell's root names Spot, and the perp desk's frame is drawn once, on this pair.
     const shell = page.locator('[data-screen="spot"][data-palette="lime-a"]');
     await expect(shell).toHaveCount(1);
     await expect(page.locator('[data-screen="perps"]')).toHaveCount(0);
@@ -157,7 +147,6 @@ for (const [width, height] of [
     const phone = width < 600;
     if (phone) await showPart(page, 'Order');
 
-    // Places a TEST limit buy from the desk's own ticket, well under the best bid, reviewed, confirmed and signed once.
     const { bid } = ask(`http://demo/api/v1/venue/best-prices?symbol=${SYMBOL}`).json.value;
     expect(bid).toBe('4.5342');
     await page
@@ -176,7 +165,6 @@ for (const [width, height] of [
     expect(sent.actions[0]).toMatchObject({ kind: 'place_order', symbol: SYMBOL, side: 'buy', type: 'limit', price: '2.5', amount: '6' });
     await page.keyboard.press('Escape');
 
-    // It rests in the desk's Open orders, and is cancelled from there once.
     if (phone) await showPart(page, 'Positions');
     await page.locator('[role=tab]', { hasText: 'Open orders' }).first().click();
     const row = page.getByTestId('venue-open-orders').locator(`tr[data-client-order-id="${CLIENT_ID}"]`);
@@ -185,7 +173,6 @@ for (const [width, height] of [
     await continueInWallet(page);
     await expect.poll(() => sent.actions.length).toBe(2);
     expect(sent.actions[1]).toMatchObject({ kind: 'cancel_order', symbol: SYMBOL });
-    // TEST: the stand-in submit returns no read-back, so the panel tells the venue's acceptance alone.
     await expect(page.getByTestId('venue-bottom').getByTestId('venue-outcome')).toHaveText('The venue accepted it.');
     await expect(row).toHaveCount(0, { timeout: 20_000 });
     expect(sent.actions).toHaveLength(2);

@@ -12,15 +12,15 @@ import { useResource } from '../../../../shared/resource';
 import type { CopyDesk, CopyPosition, RoomApi } from './api';
 import { SizingChoices, sizingWord, type SizingChoice } from './FollowWizard';
 import { roomCopy } from './copy';
-import type { WriteGuard } from './guard';
+import { newRequestKey, type WriteGuard } from './guard';
 import { InfoNote, RefusalNote } from './parts';
-import { localeDateTime } from '@intafaced/i18n/display';
+import { stamp } from '../../../../shared/time';
+import { usePreferences } from '../../../../shared/preferences';
 
 export type Follow = z.infer<typeof copyFollowSchema>;
 export type FollowAction = 'pause' | 'resume' | 'stop' | 'detach' | 'flatten';
 type CopiesTab = 'orders' | 'positions' | 'skipped';
 
-/** The asset the follow's limits are counted in: the shared quote asset of its markets, or '' when they differ. */
 export function quoteAsset(follow: Follow): string {
   const quotes = new Set(follow.permittedMarkets.map((m) => m.split(/[/-]/)[1] ?? ''));
   return quotes.size === 1 ? [...quotes][0]! : '';
@@ -40,7 +40,6 @@ export function stateWord(state: string): string {
     ACTIVE: 'Active',
     PAUSED: 'Paused',
     STOPPING: 'Stopping',
-    // Stopped with close-only: no new trades, the leader's closes still close what was copied (CB-copy-09).
     CLOSE_ONLY: 'Stopping',
     STOPPED: 'Stopped',
     DETACHED: 'Left',
@@ -49,7 +48,6 @@ export function stateWord(state: string): string {
 }
 const isCloseOnly = (follow: Follow) => follow.relationshipState.toUpperCase() === 'CLOSE_ONLY';
 
-/** Which actions the follow's state allows, and the reason for the ones it does not (kept on screen, never hidden). */
 function allowedActions(follow: Follow): Record<FollowAction, string | null> {
   const state = follow.relationshipState.toUpperCase();
   const live = state === 'ACTIVE';
@@ -89,10 +87,6 @@ const ACTION_COPY: Record<FollowAction, { button: string; title: string; effect:
   },
 };
 
-// One key per close-all: the step-up confirms exactly this follow and this key, so each new close-all gets a new one.
-const newFlattenKey = () => `flatten-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
-
-/** `showFailure` is off while Edit limits is open: that form shows the shared guard's refusal itself, once. */
 function FollowActions({
   follow,
   api,
@@ -108,7 +102,6 @@ function FollowActions({
 }) {
   const { t } = roomCopy.useCopy();
   const [asking, setAsking] = useState<FollowAction | null>(null);
-  // A close-all sells at market, so it is confirmed with a passkey or authenticator code first (J-copy-bots-otc-03 #4).
   const [confirmingFlatten, setConfirmingFlatten] = useState<string | null>(null);
   const allowed = allowedActions(follow);
   const order: FollowAction[] = ['pause', 'resume', 'stop', 'detach', 'flatten'];
@@ -116,10 +109,10 @@ function FollowActions({
     void guard.run({ kind: 'copy', id: follow.followId, symbol: follow.permittedMarkets.join(','), operation: action }, call, onDone);
   const send = (action: FollowAction) => {
     setAsking(null);
-    if (action === 'flatten') return setConfirmingFlatten(newFlattenKey());
+    if (action === 'flatten') return setConfirmingFlatten(newRequestKey('flatten'));
     run(action, () => (action === 'stop' ? api.stop(follow.followId) : api.followAction(action, follow.followId)));
   };
-  const flatten = (requestId: string, stepUpApprovalId: string | null) => {
+  const flatten = (requestId: string, stepUpApprovalId: string) => {
     setConfirmingFlatten(null);
     run('flatten', () => api.flatten({ followId: follow.followId, requestId, stepUpApprovalId }));
   };
@@ -181,8 +174,9 @@ function FollowActions({
               code: t('Authenticator code'),
               codeHint: t('The 6-digit code from your authenticator app'),
               codeShort: t('Enter all 6 digits'),
-              noFactor: t('You have no passkey or authenticator app, so closing everything cannot be confirmed.'),
-              sendWithout: t('Send without confirming'),
+              noFactor: t(
+                'Closing everything needs a second factor and you have none. A passkey is your fingerprint, face, screen lock or security key. Add one here and this goes on.',
+              ),
             }}
             disabled={guard.busy}
             onApproved={(id) => flatten(confirmingFlatten, id)}
@@ -193,7 +187,6 @@ function FollowActions({
   );
 }
 
-/** Whether this follow can have automatic copying turned on or off, and the reason when it cannot. */
 function copyingSwitch(follow: Follow): { on: boolean; blocked: string | null } {
   const on = follow.sessionKeyGranted && !follow.sessionKeyRevoked;
   const state = follow.relationshipState.toUpperCase();
@@ -242,6 +235,7 @@ const ORDER_STATE: Record<string, string> = {
 };
 
 function CopiedOrders({ follow, api }: { follow: Follow; api: RoomApi }) {
+  const { timeZone } = usePreferences();
   const { t } = roomCopy.useCopy();
   const { resource, reload } = useResource((signal) => api.followPositions(follow.followId, signal), `positions:${follow.followId}`);
   const columns: TableColumn<CopyPosition>[] = [
@@ -251,7 +245,7 @@ function CopiedOrders({ follow, api }: { follow: Follow; api: RoomApi }) {
     { id: 'filled', header: t('Filled'), value: (r) => r.filledQty, numeric: true, cell: (r) => displayAmount(r.filledQty) },
     { id: 'price', header: t('Price'), value: (r) => r.price, numeric: true, cell: (r) => displayAmount(r.price) },
     { id: 'status', header: t('State'), value: (r) => t((ORDER_STATE[r.status] ?? 'Unknown state') as 'Open') },
-    { id: 'placed', header: t('Placed'), value: (r) => localeDateTime(new Date(r.placedAt)) },
+    { id: 'placed', header: t('Placed'), value: (r) => stamp(r.placedAt, timeZone) },
   ];
   if (resource.status === 'failed') return <RefusalNote failure={resource.failure} retry={reload} />;
   return (
@@ -269,18 +263,8 @@ function CopiedOrders({ follow, api }: { follow: Follow; api: RoomApi }) {
   );
 }
 
-/**
- * Opening Edit limits takes the Edit limits button away while it holds focus. Left alone, focus falls to the page and
- * the dialog pulls it back to itself a frame later, out of any field the person has already reached (issue 8684). So
- * the form takes focus itself, in the same commit that shows it: a keyboard user starts here, and nothing moves later.
- * Stable, so React calls it once, when the form appears.
- */
 const takeFocus = (form: HTMLElement | null) => form?.focus({ preventScroll: true });
 
-/**
- * Edit limits on a follow (J-copy-bots-otc-02). The sizing mode is shown as chosen and stays locked: a change is sent and
- * the service refuses it by name, so the screen never claims a lock it doesn't hold. A cap left blank clears it.
- */
 export function EditLimits({
   follow,
   api,
@@ -360,14 +344,16 @@ export function FollowDetail({
   guard: WriteGuard;
   desk?: CopyDesk | null;
   onChanged: () => void;
-  /** Venue mode: the copies are the person's own venue orders, read from the venue (J-copy-bots-otc-01 #8). */
   venue?: boolean;
 }) {
+  const { timeZone } = usePreferences();
   const { t } = roomCopy.useCopy();
   const [tab, setTab] = useState<CopiesTab>('orders');
   const [editing, setEditing] = useState(false);
   const tabsId = useId();
   if (!follow) return null;
+  const asset = quoteAsset(follow);
+  const amount = (value?: string | null) => (value ? withAsset(value, asset) : t('Not set'));
   return (
     <Dialog
       title={t('Follow of {leader}', { leader: follow.leaderRef ?? follow.leaderId ?? '' })}
@@ -393,20 +379,11 @@ export function FollowDetail({
           items={[
             { label: t('Markets'), value: follow.permittedMarkets.join(', ') },
             { label: t('How each copy is sized'), value: sizingWord(follow.sizingMode ?? 'fixed_amount', t) },
-            {
-              label: t('Most per contract'),
-              value: follow.maxPerMarket ? withAsset(follow.maxPerMarket, quoteAsset(follow)) : t('Not set'),
-            },
-            {
-              label: t('Most per day'),
-              value: follow.maxPerDay ? withAsset(follow.maxPerDay, quoteAsset(follow)) : t('Not set'),
-            },
-            { label: t('Most per order'), value: withAsset(follow.maxNotionalPerOrder, quoteAsset(follow)) },
-            { label: t('Most in total'), value: withAsset(follow.maxAggregateExposure, quoteAsset(follow)) },
-            {
-              label: t('Fixed amount per copied order'),
-              value: follow.fixedOrderSize ? withAsset(follow.fixedOrderSize, quoteAsset(follow)) : t('Not set'),
-            },
+            { label: t('Most per contract'), value: amount(follow.maxPerMarket) },
+            { label: t('Most per day'), value: amount(follow.maxPerDay) },
+            { label: t('Most per order'), value: withAsset(follow.maxNotionalPerOrder, asset) },
+            { label: t('Most in total'), value: withAsset(follow.maxAggregateExposure, asset) },
+            { label: t('Fixed amount per copied order'), value: amount(follow.fixedOrderSize) },
             {
               label: t('Reserved for this copy'),
               value: !follow.reserve
@@ -415,13 +392,10 @@ export function FollowDetail({
                   ? t('Released')
                   : withAsset(follow.reserve.amount, follow.reserve.asset),
             },
-            {
-              label: t('Stop at a loss of'),
-              value: follow.maxLoss === null ? t('Not set') : withAsset(follow.maxLoss, quoteAsset(follow)),
-            },
-            { label: t('Used now'), value: withAsset(follow.currentExposure, quoteAsset(follow)) },
-            { label: t('Left to use'), value: withAsset(follow.remainingExposure, quoteAsset(follow)) },
-            { label: t('Permission ends'), value: localeDateTime(new Date(follow.expiresAt)) },
+            { label: t('Stop at a loss of'), value: follow.maxLoss === null ? t('Not set') : withAsset(follow.maxLoss, asset) },
+            { label: t('Used now'), value: withAsset(follow.currentExposure, asset) },
+            { label: t('Left to use'), value: withAsset(follow.remainingExposure, asset) },
+            { label: t('Permission ends'), value: stamp(follow.expiresAt, timeZone) },
             { label: t('Country'), value: follow.region },
             {
               label: t('Copy permission'),

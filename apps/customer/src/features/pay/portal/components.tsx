@@ -15,7 +15,6 @@ import type { AssetAmount, HaltScope, HaltStatus } from './schemas';
 
 type Failed = Extract<ApiResult<unknown>, { ok: false }>;
 
-/** One page says each refusal once: the first failure to draw a given title and text keeps it, the rest draw nothing. */
 type Once = { claim: (key: string, owner: string) => boolean; release: (key: string, owner: string) => void };
 const RefusalOnce = createContext<Once | null>(null);
 export function RefusalOnceProvider({ children }: { children: ReactNode }) {
@@ -33,10 +32,6 @@ export function RefusalOnceProvider({ children }: { children: ReactNode }) {
   return <RefusalOnce.Provider value={store.current}>{children}</RefusalOnce.Provider>;
 }
 
-/**
- * "Say each refusal once" for one refusal on the page: `claim()` is true when this part is the one that says `key`; the
- * words are given back when it goes. Outside the frame's `RefusalOnceProvider` every part says its own.
- */
 export function useSaidOnce(key: string): () => boolean {
   const once = useContext(RefusalOnce);
   const id = useId();
@@ -44,25 +39,18 @@ export function useSaidOnce(key: string): () => boolean {
   return () => !once || once.claim(key, id);
 }
 
-/** Loading skeleton (B11): the shape of the page that is coming, announced once to assistive tech. */
 export function PortalLoading({ rows = 3, label }: { rows?: number; label?: string }) {
   const { t } = portalCopy.useCopy();
   return <StateBlock kind="loading" rows={rows} label={label ?? t('loading')} />;
 }
 
-/** A feature that is not live yet. One calm card; see NotLiveCard. */
 const NotLive = NotLiveCard;
 
-/**
- * A refusal in plain words. When the service has not switched the feature on, it is a card naming the blocker instead:
- * pass `notLive` to word it for the page, or the code's own reason (or a general one) is used.
- */
 export function PortalFailure({ result, retry, notLive }: { result: Failed; retry?: () => void; notLive?: string }) {
   const { t } = portalCopy.useCopy();
   const { t: u } = uiCopy.useCopy();
   const claim = useSaidOnce(`${refusalTitle(result)}|${refusalText(result)}`);
   if (isNotLive(result)) return <NotLive reason={notLive ?? notLiveReason(result)} />;
-  // The same refusal, twice on one page, is said once.
   if (!claim()) return null;
   return (
     <div data-testid="failure" className="lt-refusal" role={result.reason === 'uncertain' ? 'alert' : 'status'}>
@@ -81,7 +69,6 @@ export function PortalFailure({ result, retry, notLive }: { result: Failed; retr
           {t('signIn')}
         </a>
       ) : (
-        // Asking again never turns a "you may not" into a "yes", so a refusal for permission has no Try again.
         retry &&
         result.reason !== 'uncertain' &&
         result.reason !== 'forbidden' && (
@@ -94,7 +81,6 @@ export function PortalFailure({ result, retry, notLive }: { result: Failed; retr
   );
 }
 
-/** One line per asset. Two assets are never added together; an empty list is "nothing yet", not zero. */
 export function MoneyLines({ items, emptyLabel }: { items: readonly AssetAmount[]; emptyLabel?: string }) {
   const { t } = portalCopy.useCopy();
   if (items.length === 0)
@@ -151,7 +137,6 @@ export function SelectField({
   );
 }
 
-/** A summary line of key facts (B5): label and value pairs, ids copyable by selection. */
 export function Facts({ items }: { items: ReadonlyArray<readonly [string, ReactNode]> }) {
   return (
     <dl data-testid="pp-facts" className="pp-facts">
@@ -165,7 +150,6 @@ export function Facts({ items }: { items: ReadonlyArray<readonly [string, ReactN
   );
 }
 
-/** Loading and refusal for one read that is not a list. */
 export function Gate<T>({
   resource,
   retry,
@@ -182,13 +166,11 @@ export function Gate<T>({
   return <>{children(resource.data)}</>;
 }
 
-/** A figure or setting nobody has configured. It is never a zero and never a default. */
 export function NotConfigured({ children }: { children?: ReactNode }) {
   const { t } = portalCopy.useCopy();
   return <span className="pp-notconf">{children ?? t('notConfigured')}</span>;
 }
 
-/** Operation pauses (B11): which operation is paused and since when. An unreadable pause store counts as paused. */
 export function HaltBanner({
   resource,
   scopes,
@@ -198,7 +180,6 @@ export function HaltBanner({
 }) {
   const { t } = portalCopy.useCopy();
   if (resource.status === 'loading') return null;
-  // A refused or failed read (a team member's read is refused too) is not "nothing is paused": say we could not check.
   if (resource.status === 'failed')
     return (
       <p className="pp-callout pp-callout--warn" role="alert">

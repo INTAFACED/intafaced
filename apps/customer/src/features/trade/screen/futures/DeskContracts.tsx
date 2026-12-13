@@ -55,27 +55,19 @@ import {
 } from './desk-reads';
 import { MarginStep, MarketMarginStep } from './VenueFuturesDesk';
 
-// Parts of panels a first open does not draw before the chart (the account, every venue's positions, the contract's
-// rules): each loads when its panel is drawn, behind the panel's Suspense (LayoutPanel).
 const AllVenuesPositions = lazyPart(() => import('../../positions/AllVenuesPositions').then((m) => ({ default: m.AllVenuesPositions })));
 const VenueAccountPanel = lazyPart(() => import('./VenueAccount').then((m) => ({ default: m.VenueAccount })));
 const ContractStrip = lazyPart(() => import('./VenueContractRules').then((m) => ({ default: m.ContractStrip })));
 const MarketRules = lazyPart(() => import('./VenueContractRules').then((m) => ({ default: m.MarketRules })));
 
-/** Loads every part above, so a test draws the desk as a browser does once they have arrived. */
 export const preloadDeskParts = () =>
   Promise.all([...[AllVenuesPositions, VenueAccountPanel, ContractStrip, MarketRules].map((part) => part.preload()), preloadBlotter()]);
 
-/** Tells the desk what an order came to; any other action's answer is its own panel's alone. */
 function tellAnswer(events: DeskEvents | undefined, intent: VenueIntent, answer: Promise<ActionResult>): Promise<ActionResult> {
   if (events && (intent.kind === 'place_order' || intent.kind === 'place_orders')) void answer.then(events.answered, () => undefined);
   return answer;
 }
 
-/**
- * The perps desk: its market, its signing and its widgets, handed to the frame as parts. A venue that is down is
- * named above; its controls still answer, each with the venue's typed refusal and nothing sent.
- */
 export function Contracts({
   status,
   listing,
@@ -93,7 +85,6 @@ export function Contracts({
   header: React.ReactNode;
   alerts: React.ReactNode;
   frame: DeskFrame;
-  /** The listing is the venue's public one, specs alone (PublicListingDesk): no new order is offered until the full list reads. */
   ordersWait?: boolean;
 }) {
   const { t } = futuresVenueCopy.useCopy();
@@ -136,8 +127,6 @@ export function Contracts({
   const { perps, feeWait } = useOwnRates(listedPerps, owner, status.venue.id);
   const market = perps.find((m) => m.symbol === shownSymbol) ?? perps[0]!;
   const { hideBalances, events, orders: orderDefaults } = useDeskView();
-  // The time in force chosen on the ticket, kept for the market it was chosen on: the ticket (keyed by symbol) starts
-  // again from the saved default on another market, and the book's Long limit key reads the same one.
   const [tifChoice, chooseTifOn] = useState<{ symbol: string; tif: VenueTimeInForce } | null>(null);
   const chosenTif = tifChoice?.symbol === market.symbol ? tifChoice.tif : null;
   const limitTifOn = (shown: VenueMarket) =>
@@ -148,12 +137,10 @@ export function Contracts({
   const entryExits = owner ? <EntryExits owner={owner} /> : null;
   useWhenSet(events ?? null, (desk) => desk.ready());
   const fillSounds = owner && events ? <FillSounds owner={owner} events={events} /> : null;
-  // A venue whose orders a trading session's key signs (status `tradesSignedBy`): the desk signs with this tab's live key.
   const session = useDeskSession(owner, status);
   const actions = useVenueActions(owner, session.signing);
   const run: RunAction = (intent, opts) => tellAnswer(events, intent, actions.run(intent, opts));
   const resend: typeof actions.resend = (intent, opts) => tellAnswer(events, intent, actions.resend(intent, opts));
-  // A venue a session key signs, with no live session in this tab: nothing can be sent until one starts.
   const needsSession = session.on && session.signing.live === null;
   const flattenKeys = useMemo(() => (owner ? heldKeys(owner) : null), [owner]);
   const breakeven = useBreakeven(owner ?? '', reloadAccount, session.signing);
@@ -200,9 +187,6 @@ export function Contracts({
       </div>
     ) : (
       <div className="lt-stack" ref={ticketRef}>
-        {/* No wallet yet: the order form with its one step, connecting it; then the wallet. Connected: the ticket
-          comes first, the wallet and the trading session under it; with none live on a venue a session signs, the
-          first order asks for it (ApproveDeskSheet). */}
         {owner ? null : (
           <TicketPreview key={`p:${market.symbol}`} status={status} market={market} side={side} setSide={setSide} handle={takeTicket} />
         )}
@@ -257,8 +241,6 @@ export function Contracts({
         <section className="lt-panel pd-blotter" aria-label={t('Positions')}>
           <h2 className="lt-panel-title">{t('Positions')}</h2>
           <DeskEmpty kind="positions" text={t('Positions show here')} asset={market.baseAsset} onTrade={toTicketField} />
-          {/* J-derivatives-04 #5: cancel-on-disconnect is on the desk before a wallet is connected too, saying what it needs
-              or that this venue doesn't offer it. */}
           <VenueDeadMan status={status} owner={null} run={run} />
         </section>
       )}
@@ -268,7 +250,6 @@ export function Contracts({
   );
   const specs = (
     <div className="lt-stack">
-      {/* The contract's fixed specs sit under the positions: the top of the desk is for prices and risk. */}
       <ContractStrip market={market} test={status.test} />
       <GatedList status={status} />
       <MarketRules market={market} venueName={status.venue.displayName} test={status.test} />
@@ -320,14 +301,9 @@ export function Contracts({
   );
 }
 
-/** How often the desk reads the account's fee rates: a tier moves with days of volume, not seconds. */
 const FEE_TIER_POLL_MS = 60_000;
 const FEE_TIER_RETRY_MS = 10_000;
 
-/**
- * The listed perpetuals with the person's own fee rates where the listing names none (`own-rates.ts`): read from the
- * venue's `/fee-tier` answer for their address, the same read the account panel's fees tab shares.
- */
 function useOwnRates(perps: VenueMarket[], owner: string | null, venueId: string): { perps: VenueMarket[]; feeWait: FeeWait | null } {
   const venue = useVenueApi();
   const needed = owner !== null && perps.some((m) => !m.makerFeeBps.known || !m.takerFeeBps.known);

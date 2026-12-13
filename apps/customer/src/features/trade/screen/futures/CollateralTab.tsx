@@ -17,11 +17,6 @@ const REFUSED_NAMES = {
   lending_idle: 'Refused lending_idle',
 } as const;
 
-/**
- * What counts as futures margin for this account (D-margin-02): cash in each settle asset with the platform's haircut
- * and the buying power it leaves, then the balances that are never taken as margin with the rule that refuses them.
- * A blank haircut reads "Haircut not set" and buying power says so: nothing is shown as if it were 0.
- */
 export function CollateralTab({ collateral }: { collateral: Loadable<Collateral> }) {
   const { t } = riskCopy.useCopy();
   const money = (value: string, asset: string) => `${fmtAmount(value, { places: 8 })} ${asset}`;

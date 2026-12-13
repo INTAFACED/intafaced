@@ -1,21 +1,13 @@
-/**
- * Pixel geometry for the desk's depth chart (J-charts-desk-14 #2). Like every chart file here, it turns decimal strings
- * into drawing coordinates, and only into coordinates: nothing it returns is a price or an amount anyone acts on. The
- * curve's values themselves come from desk/order-flow.ts, in scaled bigint.
- */
 import { chartValue } from '../../../../shared/chart-value';
 export interface DepthGeometryPoint {
   price: string;
-  /** The cumulative size drawn, in the chosen units. */
   amount: string;
 }
 
 export interface DepthGeometry {
   bidPath: string;
   askPath: string;
-  /** The x of a price, in the view box. */
   xOf: (price: string) => number;
-  /** The point nearest to an x in the view box, or null on an empty curve. */
   nearest: (x: number) => (DepthGeometryPoint & { x: number }) | null;
 }
 

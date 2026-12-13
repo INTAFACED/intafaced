@@ -5,10 +5,6 @@ import { IDENTITY_FACTOR_STATUS } from '@intafaced/contracts/identity-factor-sta
 import { mountRecord } from '@intafaced/contracts/procedure-mount';
 import { codedRefusal } from './record-refusal.js';
 
-/**
- * Top-level `factorStatus` (I-signin-sessions-14): the caller's own sign-in methods and Security checklist. It takes no
- * input, so no one can ask about another account.
- */
 export function createFactorStatusRouter(sql: Sql) {
   return router({
     factorStatus: mountRecord(

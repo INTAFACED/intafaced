@@ -1,8 +1,8 @@
-import { router, TRPCError } from '@intafaced/contracts/trpc';
+import { router } from '@intafaced/contracts/trpc';
 import type { Sql } from 'postgres';
 import { z } from 'zod';
 import type { FounderAuthority } from '../founder-authority.js';
-import { founderProcedure, type FounderContext } from '../namespaces/founder-procedure.js';
+import { founderProcedure } from '../namespaces/founder-procedure.js';
 import { custodyToTrpcError } from './errors.js';
 import {
   accountKeyInputSchema,
@@ -40,51 +40,36 @@ import { CustodyFeesService, type FeeEstimator } from './fees/service.js';
 import { CustodyService } from './service.js';
 import { createCustodyUtxoRouters } from './utxo/router.js';
 import { CustodyUtxoService, type UtxoNode } from './utxo/service.js';
+import { founderActorOf as actorOf, makeTrpcWrap } from '../namespaces/trpc-domain-error.js';
 
-/** What a mount supplies besides the founder authority. */
 export type CustodyMountDeps = Omit<CustodyRouterDeps, 'founderAuthority'>;
 
 export interface CustodyRouterDeps {
   readonly founderAuthority: FounderAuthority;
   readonly sql: Sql;
-  /** The chain fee estimator (W-custody-ops-10). Omitted: `fees.estimate` and `fees.check` refuse. */
   readonly feeEstimator?: FeeEstimator;
-  /** The UTXO node (W-custody-ops-13). Omitted: `utxo.list`, `utxo.due` and `utxo.consolidate` refuse `rail.crypto`. */
   readonly utxoNode?: UtxoNode;
-  /** The sweep broadcaster (W-custody-ops-05). Omitted: `sweeps.execute` refuses `rail.crypto` and the intent row stays. */
   readonly sweepBroadcaster?: SweepBroadcaster;
-  /** Owner-set stale time for a stalled sweep send (PAY_CUSTODY_SWEEP_STALE_SECONDS). null/absent = not set. */
   readonly sweepStaleAfterSeconds?: number | null;
-  /** The chain reader for block height and hash (W-custody-ops-11). Omitted: `tx.get` shows `unwired`. */
   readonly chainReader?: TxChainReader;
-  /** W-custody-ops-12 ports. Omitted: boost/replace/drop refuse `rail.crypto`, and cancel and reverse say they are not connected. */
   readonly txReplacer?: TxReplacer;
   readonly nonceChain?: NonceChain;
   readonly withdrawalCanceller?: WithdrawalCanceller;
   readonly droppedReverser?: DroppedReverser;
-  /** W-custody-ops-06: runs an approved custody transaction (W-custody-ops-09) and applies approved config changes, per scope. Omitted: those tasks are refused at submit. */
   readonly transactionExecutor?: TaskExecutor;
   readonly configAppliers?: ConstructorParameters<typeof CustodyApprovalService>[0]['configAppliers'];
 }
 
-function actorOf(ctx: unknown): string {
-  const id = (ctx as Partial<FounderContext>).founderUserId;
-  if (typeof id !== 'string' || id.trim() === '') throw new TRPCError({ code: 'FORBIDDEN', message: 'operator.denied' });
-  return id;
-}
+const wrap = makeTrpcWrap(custodyToTrpcError);
 
-async function wrap<T>(fn: () => Promise<T>): Promise<T> {
-  try {
-    return await fn();
-  } catch (error) {
-    throw custodyToTrpcError(error);
-  }
-}
+const inlineSchema1 = z.object({}).strict().optional();
+const inlineSchema2 = z.array(walletTypeViewSchema);
+const inlineSchema3 = z.array(entityViewSchema);
+const inlineSchema4 = z.array(accountViewSchema);
+const inlineSchema5 = z.array(vaultViewSchema);
+const inlineSchema6 = z.array(vaultViewSchema);
+const inlineSchema7 = z.array(walletViewSchema);
 
-/**
- * `founderAdmin.custody.*`: the custody account model (W-custody-ops-01). Founder-only: every procedure is built from
- * `founderProcedure`. Mounted INSIDE the founderAdmin router (see namespaces/founder-admin.ts). It holds no balance.
- */
 export function createCustodyRouter(deps: CustodyRouterDeps) {
   const founder = founderProcedure(deps.founderAuthority);
   const policyService = new CustodyPolicyService({ sql: deps.sql });
@@ -121,9 +106,6 @@ export function createCustodyRouter(deps: CustodyRouterDeps) {
       transactionExecutor: deps.transactionExecutor,
       configAppliers: {
         ...deps.configAppliers,
-        // Last, so a mount cannot replace it. A `policy` task with no `payload.kind` is a transaction policy publish
-        // (W-custody-ops-07, payload `{ version, rulesHash }`, checked by its own applier); any named kind routes by
-        // `payload.kind`, and an unknown kind fails the task.
         policy: async (task) => {
           if (task.payload.kind === undefined) return policyService.publishApplier(task);
           return policyScopeApplier({ [SWEEP_POLICY_KIND]: sweepService.policyApplier })(task);
@@ -142,8 +124,8 @@ export function createCustodyRouter(deps: CustodyRouterDeps) {
     ...stuckRouters,
     walletTypes: router({
       list: founder
-        .input(z.object({}).strict().optional())
-        .output(z.array(walletTypeViewSchema))
+        .input(inlineSchema1)
+        .output(inlineSchema2)
         .query(() => wrap(() => service.walletTypes())),
     }),
     entities: router({
@@ -153,13 +135,13 @@ export function createCustodyRouter(deps: CustodyRouterDeps) {
         .mutation(({ ctx, input }) => wrap(() => service.createEntity(actorOf(ctx), input))),
       list: founder
         .input(entityListInputSchema)
-        .output(z.array(entityViewSchema))
+        .output(inlineSchema3)
         .query(({ input }) => wrap(() => service.listEntities(input))),
     }),
     accounts: router({
       list: founder
         .input(entityListInputSchema)
-        .output(z.array(accountViewSchema))
+        .output(inlineSchema4)
         .query(({ input }) => wrap(() => service.listAccounts(input))),
       get: founder
         .input(accountKeyInputSchema)
@@ -181,11 +163,11 @@ export function createCustodyRouter(deps: CustodyRouterDeps) {
         .mutation(({ ctx, input }) => wrap(() => service.setVaultHidden(actorOf(ctx), input.vaultId, input.hidden, input.expectedVersion))),
       list: founder
         .input(vaultListInputSchema)
-        .output(z.array(vaultViewSchema))
+        .output(inlineSchema5)
         .query(({ input }) => wrap(() => service.listVaults(input.entityId, input.visibility, input.limit, input.after))),
       reconciliation: founder
         .input(vaultReconciliationInputSchema)
-        .output(z.array(vaultViewSchema))
+        .output(inlineSchema6)
         .query(({ input }) => wrap(() => service.reconciliationVaults(input.limit, input.after))),
     }),
     wallets: router({
@@ -195,7 +177,7 @@ export function createCustodyRouter(deps: CustodyRouterDeps) {
         .mutation(({ ctx, input }) => wrap(() => service.addWallet(actorOf(ctx), input.vaultId, input.networkId, input.assetCode))),
       list: founder
         .input(walletListInputSchema)
-        .output(z.array(walletViewSchema))
+        .output(inlineSchema7)
         .query(({ input }) => wrap(() => service.listWallets(input.vaultId, input.limit, input.after))),
       get: founder
         .input(walletGetInputSchema)
@@ -208,4 +190,3 @@ export function createCustodyRouter(deps: CustodyRouterDeps) {
     }),
   });
 }
-export type CustodyRouter = ReturnType<typeof createCustodyRouter>;

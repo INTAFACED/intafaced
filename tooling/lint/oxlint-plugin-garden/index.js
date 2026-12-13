@@ -1,9 +1,7 @@
-// oxlint JS plugin: the weeds INTAFACED is known to grow. Plain ESM, no dependencies.
-// Loaded by the root .oxlintrc.json ("jsPlugins"), rules "garden/<name>". tooling/ci/lint-ratchet.mjs fails a change whose
-// touched files gain a finding, in CI and before a push; tooling/lint/ratchet.json names the few rules that only print.
 import { copyRules } from './copy-rules.js';
 import { absentRules } from './absent-rule.js';
 import { boxOwnReadRules } from './box-own-read-rule.js';
+import { oneGhRules } from './one-gh-rule.js';
 import { assetIdRules } from './asset-id-rule.js';
 import { moneyRules } from './money-rules.js';
 import { sharedMarketRules } from './shared-market-rule.js';
@@ -18,6 +16,7 @@ import { signInRetryRules } from './sign-in-retry-rule.js';
 import { signInInStepRules } from './sign-in-in-step-rule.js';
 import { historyCommentRules } from './history-comment-rule.js';
 import { lowValueCommentRules } from './low-value-comment-rule.js';
+import { noCommentRules } from './no-comment-rule.js';
 import { journeyCopyRules } from './journey-copy-rule.js';
 import { repeatRules } from './repeat-rules.js';
 import { staleReadRules } from './stale-read-rule.js';
@@ -28,6 +27,7 @@ import { restartServiceRules } from './restart-service-rule.js';
 import { storedSearchRules } from './stored-search-rule.js';
 import { callByNameRules } from './call-by-name-rule.js';
 import { runtimeSwapRules } from './runtime-swap-rule.js';
+import { holdReleaseDoorRules } from './hold-release-door-rule.js';
 import { rawLedgerPostRules } from './raw-ledger-post-rule.js';
 import { postOutcomeRules } from './post-outcome-rule.js';
 import { unlockedReadRules } from './unlocked-read-rule.js';
@@ -37,6 +37,7 @@ import { crossFeatureImportRules } from './cross-feature-import-rule.js';
 import { sourceTextTestRules } from './source-text-test-rule.js';
 import { composeOnlyRules } from './compose-only-rule.js';
 import { serviceSentenceRules } from './service-sentence-rule.js';
+import { rawCodeRules } from './raw-code-rule.js';
 import { kitLookRules } from './kit-look-rules.js';
 import { testPostgresRules } from './test-postgres-rule.js';
 import { localeFormatRules } from './locale-format-rule.js';
@@ -45,14 +46,17 @@ import { oldKitRules } from './old-kit-rule.js';
 import { ownMarketReadRules } from './own-market-read-rule.js';
 import { tradingWalletRules } from './trading-wallet-rule.js';
 import { handVenueAnswerRules } from './hand-venue-answer-rule.js';
+import { unreadReadRules } from './unread-read-rule.js';
+import { venueNumberRules } from './venue-number-rule.js';
+import { theoTestRules } from './theo-test-rules.js';
+import { theoRuntimeRules } from './theo-runtime-rules.js';
+import { theoUiRules } from './theo-ui-rules.js';
 
 const TEST_FILE = /(\.(test|spec|testkit)\.[cm]?[jt]sx?$)|(\.pw\.[cm]?[jt]s$)|(\/(test|tests|__tests__)\/)/u;
 const isTest = (context) => TEST_FILE.test(context.filename ?? context.getFilename());
 
-// 1. Local copies of helpers that should live in one shared place: garden/use-shared-helper (duplicate-rules.js).
 const isFn = (n) => n && (n.type === 'ArrowFunctionExpression' || n.type === 'FunctionExpression');
 
-// 2. `x as unknown as T`: the double cast that switches the type checker off.
 const noDoubleCast = {
   meta: { type: 'suggestion', docs: { description: 'No `as unknown as T`.' } },
   create(context) {
@@ -88,12 +92,11 @@ const noDoubleCast = {
   },
 };
 
-// 3. Every suppression says why (after `--` for lint directives, after the directive for @ts-*), or a comment above.
-const LINT_DIRECTIVE = /^\s*\*?\s*(?:oxlint|eslint)-disable(?:-next-line|-line)?(?![\w-])(.*)$/su;
+const LINT_DIRECTIVE = /^\s*\*?\s*(oxlint|eslint)-disable(?:-next-line|-line)?(?![\w-])(.*)$/su;
 const TS_DIRECTIVE = /^\s*\*?\s*@ts-(?:expect-error|ignore|nocheck)(?![\w-])(.*)$/su;
 const ANY_DIRECTIVE = /^\s*\*?\s*(?:(?:oxlint|eslint)-(?:disable|enable)|@ts-(?:expect-error|ignore|nocheck))/u;
 const requireSuppressionReason = {
-  meta: { type: 'suggestion', docs: { description: 'Require every lint or type suppression to say why.' } },
+  meta: { type: 'suggestion', docs: { description: 'Require one suppression syntax (oxlint) and a reason on every suppression.' } },
   create(context) {
     const sourceCode = context.sourceCode;
     return {
@@ -113,7 +116,14 @@ const requireSuppressionReason = {
         for (const c of comments) {
           const lint = LINT_DIRECTIVE.exec(c.value);
           if (lint) {
-            const rest = lint[1] ?? '';
+            if (lint[1] === 'eslint') {
+              context.report({
+                loc: c.loc,
+                message: `use one suppression syntax: rewrite \`${'eslint'}-disable\` as \`${'oxlint'}-disable[-next-line] <rule> -- why\``,
+              });
+              continue;
+            }
+            const rest = lint[2] ?? '';
             const i = rest.indexOf('--');
             if (i >= 0 && rest.slice(i + 2).trim()) continue;
             if (explainedAbove(c)) continue;
@@ -132,7 +142,6 @@ const requireSuppressionReason = {
   },
 };
 
-// 4. Real-clock waits in tests: new Promise(r => setTimeout(r, n)), timers/promises setTimeout, await sleep/delay/wait(n).
 const containsSetTimeout = (node) => {
   let found = false;
   const walk = (n) => {
@@ -151,10 +160,6 @@ const containsSetTimeout = (node) => {
   walk(node);
   return found;
 };
-// What a fixed wait in a test becomes. A record's expiry or window passing: age that record with the TEST age door
-// (agePast, the test-age helper in apps/customer/tests/real-app). Something that happens: await its locator, response or event.
-// A unit test's timer: vi.useFakeTimers(). Proving a timer's worker did nothing: run one pass of it through its service's
-// signed job door (jobPass) and check what the pass did. Only a wait no pass replaces is kept, with its reason.
 const waitFix = (rule) =>
   `an expiry or window: age the record with agePast (the test-age helper in apps/customer/tests/real-app; a service with TEST_AGE_DOOR in tooling/scripts/local-stack-services has the door, another mounts packages/service-kit test-age-door.ts first); an outcome: await its locator, response or event; a unit test's timer: vi.useFakeTimers(); proving a timer's worker did nothing: run one pass through its service's signed job door with jobPass (apps/customer/tests/real-app/job-pass.mjs; export the service's pass there, as botPass is) and check what the pass did; a wait no pass replaces: keep it with \`// oxlint-disable-next-line garden/${rule} -- why\``;
 const SLEEP_CALLS = new Set(['sleep', 'delay', 'wait', 'pause', 'waitMs']);
@@ -202,7 +207,6 @@ const noRealClockWaitInTests = {
   },
 };
 
-// 5. Playwright: page.waitForTimeout(n) is a fixed wait; waitFix names what it becomes.
 const noWaitForTimeout = {
   meta: { type: 'problem', docs: { description: 'No fixed waitForTimeout in browser tests.' } },
   create(context) {
@@ -228,6 +232,7 @@ export default {
     ...copyRules,
     ...absentRules,
     ...boxOwnReadRules,
+    ...oneGhRules,
     ...assetIdRules,
     ...moneyRules,
     ...sharedMarketRules,
@@ -241,6 +246,7 @@ export default {
     ...signInInStepRules,
     ...historyCommentRules,
     ...lowValueCommentRules,
+    ...noCommentRules,
     ...journeyCopyRules,
     ...repeatRules,
     ...staleReadRules,
@@ -252,6 +258,7 @@ export default {
     ...storedSearchRules,
     ...callByNameRules,
     ...runtimeSwapRules,
+    ...holdReleaseDoorRules,
     ...rawLedgerPostRules,
     ...postOutcomeRules,
     ...unlockedReadRules,
@@ -261,6 +268,7 @@ export default {
     ...sourceTextTestRules,
     ...composeOnlyRules,
     ...serviceSentenceRules,
+    ...rawCodeRules,
     ...kitLookRules,
     ...localeFormatRules,
     ...rawStreamRules,
@@ -268,5 +276,10 @@ export default {
     ...ownMarketReadRules,
     ...tradingWalletRules,
     ...handVenueAnswerRules,
+    ...unreadReadRules,
+    ...venueNumberRules,
+    ...theoTestRules,
+    ...theoRuntimeRules,
+    ...theoUiRules,
   },
 };

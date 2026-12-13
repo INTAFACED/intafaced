@@ -1,5 +1,4 @@
 #!/usr/bin/env node
-/** Prints one row per declared locale: translated, total, missing, provenance. Needs a build (`pnpm --filter @intafaced/i18n build`). */
 import { localeCoverage, localeProvenance } from '../dist/index.js';
 
 const rows = localeCoverage().map((row) => ({

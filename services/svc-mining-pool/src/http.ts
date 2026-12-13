@@ -14,10 +14,8 @@ export type MiningHttpDeps = {
   readonly health: () => MiningHealthHonesty;
   readonly sql: Sql | null;
   readonly internalSecret: string | undefined;
-  /** Per-service keys (S2S v3) for the share-ingest door. Unset keeps the shared secret alone. */
   readonly s2s?: { readonly verifier: ServiceVerifier; readonly mode: ServiceAuthMode };
   readonly edgeSecret: string | undefined;
-  /** Optional edge public key and limits (`edgeTrustFromProcessEnv`): verify the edge's public-key signature as well. */
   readonly edgeTrust?: Pick<EdgeContextOptions, 'edgePublicKey' | 'principalLimits'>;
   readonly ledger: Pick<LedgerClient, 'getTxByKey'> | null;
   readonly jobSource?: JobSource | null;

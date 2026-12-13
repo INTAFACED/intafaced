@@ -148,6 +148,8 @@ describe('Trade and OTC customer copy (#6177)', () => {
       delayedBy: 'age',
       staleBy: null,
       staleAgeSeconds: 35,
+      feedStoppedAtMs: null,
+      stoppedAgeSeconds: null,
       orderEntry: 'open',
       test: false,
     };

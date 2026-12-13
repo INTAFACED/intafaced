@@ -1,5 +1,3 @@
-// volt-room: /bank/business/payouts
-// volt-room: /bank/business/contractor-join
 import { useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { z, type ZodType } from 'zod';
 import { Button, Checkbox, DateInput } from '@intafaced/ui/lit';
@@ -50,18 +48,9 @@ import {
   BANK_BUSINESS_PAYOUTS_JOIN_AS_CONTRACTOR,
 } from '@intafaced/contracts/bank-business-payouts-procedures';
 import { callAs, type AppProcedure } from '../../../shared/api';
+import { StepUpInline } from '../bank-settings/StepUpInline';
+import type { StepUpBegin } from '../../account';
 
-/**
- * A business pays its team and contractors in bulk (J-bank-21; BK-bpay-01, BK-bpay-02, RC-bank-05), on the flow template.
- *
- * `/bank/business/payouts`: in Business mode, the business picked in the account menu. A bulk payment file is imported
- * with its validation report (nothing is held), funded and confirmed as one instruction to the partner bank; contractors
- * and their invoices are paid as a batch through the partner's payout rail; recurring crypto payroll is signed by the
- * business's own wallet, with payslips. `/bank/business/contractor-join?token=`: a contractor adds themselves.
- *
- * The business's money is the partner bank's, and crypto payroll is the business's own wallet's: INTAFACED holds no vault
- * and posts nothing to its own books. Every check is the bank's; this page shows what it reports and its refusals by name.
- */
 const copy = defineCopy('money.business-payouts', {
   title: 'Bulk payments',
   description: 'Pay your team and contractors in bulk',
@@ -97,6 +86,11 @@ const copy = defineCopy('money.business-payouts', {
   confirm: 'Confirm and send',
   confirmForApproval: 'Confirm and send for approval',
   confirmed: 'Run confirmed.',
+  stepUpWhy: 'Sending the business’s money needs a fresh check that it’s you.',
+  stepUpCode: 'Authenticator code',
+  stepUpHint: 'The six digits your authenticator app shows now.',
+  stepUpShort: 'Enter all six digits.',
+  stepUpNoFactor: 'Add an authenticator app or a passkey under Security first: sending the business’s money needs one.',
   approveRun: 'Approve run',
   runApproved: 'Approval recorded.',
   run_draft: 'Imported: not sent',
@@ -220,7 +214,6 @@ function signedOutState(t: T, path: string): RoomState {
   };
 }
 
-/** One read of the bank; while a reload of the same read is on its way the last answer stays on screen. */
 function useBank<S>(
   procedure: AppProcedure,
   input: unknown,
@@ -245,7 +238,6 @@ function useBank<S>(
   return read;
 }
 
-/** A change through the bank: the refusal it gives is kept to show, and every read reloads after it. */
 function useChange(after: () => void) {
   const { api } = useSession();
   const [busy, setBusy] = useState(false);
@@ -277,7 +269,6 @@ function useChange(after: () => void) {
   return { busy, failed, notice, run };
 }
 
-/** The browser wallet's `personal_sign`, when one is present. */
 async function browserSign(message: string, address: string): Promise<string | null> {
   const eth = (globalThis as { ethereum?: { request: (a: { method: string; params: unknown[] }) => Promise<unknown> } }).ethereum;
   if (!eth) return null;
@@ -287,7 +278,6 @@ async function browserSign(message: string, address: string): Promise<string | n
 
 const ready = <S,>(r: Resource<S>): S | null => (r.status === 'ready' ? r.data : null);
 
-/** `/bank/business/payouts`. */
 export function BusinessPayoutsRoom() {
   const { t } = copy.useCopy();
   const { userId, profiles } = useSession();
@@ -365,8 +355,6 @@ function Parts({
   });
   const runId = useHeldId();
   const [file, setFile] = useState<File | null>(null);
-  // The run this page just imported, from the bank's own answer. Until the list's reload names it, the list still holds
-  // the run before it, whose Confirm would confirm that older run; so the page shows the imported one meanwhile.
   const [imported, setImported] = useState<BusinessBulkRun | null>(null);
   const listed = ready(runs.resource);
   const latest = imported ? (listed?.find((r) => r.id === imported.id) ?? imported) : (listed?.[0] ?? null);
@@ -439,6 +427,33 @@ function Parts({
 
 type Change = ReturnType<typeof useChange>;
 
+function StepUp({
+  request,
+  change,
+  t,
+  onApproved,
+}: {
+  request: () => StepUpBegin;
+  change: Change;
+  t: T;
+  onApproved: (id: string) => void;
+}) {
+  return (
+    <StepUpInline
+      request={request}
+      words={{
+        why: t('stepUpWhy'),
+        code: t('stepUpCode'),
+        codeHint: t('stepUpHint'),
+        codeShort: t('stepUpShort'),
+        noFactor: t('stepUpNoFactor'),
+      }}
+      disabled={change.busy}
+      onApproved={onApproved}
+    />
+  );
+}
+
 function RunView({
   run,
   label,
@@ -455,6 +470,8 @@ function RunView({
   t: T;
 }) {
   const status = run.status === 'sent' ? t('run_sent', { label }) : t(`run_${run.status}`);
+  const [confirming, setConfirming] = useState(false);
+  const [approving, setApproving] = useState(false);
   return (
     <div data-testid="bulk-run" data-id={run.id} data-status={run.status}>
       <p data-testid="bulk-status">{status}</p>
@@ -492,15 +509,27 @@ function RunView({
             {t('runTotal', { amount: run.total, asset: run.assetId })}
           </p>
           <p>{partnerAmount === null ? t('balanceNotKnown', { label }) : `${t('balance', { label })}: ${partnerAmount} ${run.assetId}`}</p>
-          <Button
-            tone="primary"
-            disabled={change.busy}
-            onClick={() =>
-              void change.run(BANK_BUSINESS_PAYOUTS_CONFIRM_RUN, { runId: run.id }, businessBulkRunSchema, () => t('confirmed'))
-            }
-          >
+          <Button tone="primary" disabled={change.busy || confirming} onClick={() => setConfirming(true)}>
             {t('confirm')}
           </Button>
+          {confirming ? (
+            <StepUp
+              request={() => ({
+                scope: 'bank.step_up.businessPayouts.confirmRun',
+                purpose: 'businessPayouts.confirmRun',
+                target: run.id,
+                fields: { runId: run.id },
+              })}
+              change={change}
+              t={t}
+              onApproved={(stepUpApprovalId) => {
+                setConfirming(false);
+                void change.run(BANK_BUSINESS_PAYOUTS_CONFIRM_RUN, { runId: run.id, stepUpApprovalId }, businessBulkRunSchema, () =>
+                  t('confirmed'),
+                );
+              }}
+            />
+          ) : null}
         </div>
       ) : null}
       {run.threshold !== null ? (
@@ -509,15 +538,29 @@ function RunView({
         </p>
       ) : null}
       {run.status === 'awaiting_approval' && run.confirmedBy !== me ? (
-        <Button
-          tone="primary"
-          disabled={change.busy}
-          onClick={() =>
-            void change.run(BANK_BUSINESS_PAYOUTS_APPROVE_RUN, { runId: run.id }, businessBulkRunSchema, () => t('runApproved'))
-          }
-        >
-          {t('approveRun')}
-        </Button>
+        <>
+          <Button tone="primary" disabled={change.busy || approving} onClick={() => setApproving(true)}>
+            {t('approveRun')}
+          </Button>
+          {approving ? (
+            <StepUp
+              request={() => ({
+                scope: 'bank.step_up.businessPayouts.approveRun',
+                purpose: 'businessPayouts.approveRun',
+                target: run.id,
+                fields: { runId: run.id },
+              })}
+              change={change}
+              t={t}
+              onApproved={(stepUpApprovalId) => {
+                setApproving(false);
+                void change.run(BANK_BUSINESS_PAYOUTS_APPROVE_RUN, { runId: run.id, stepUpApprovalId }, businessBulkRunSchema, () =>
+                  t('runApproved'),
+                );
+              }}
+            />
+          ) : null}
+        </>
       ) : null}
       <p>
         {t('runKey')}: <code data-testid="bulk-key">{run.partnerKey}</code>
@@ -547,6 +590,7 @@ function ContractorParts({ accountId, people, change, t }: { accountId: string; 
   const [form, setForm] = useState({ name: '', email: '', iban: '', wallet: '' });
   const [picked, setPicked] = useState<string[]>([]);
   const batchId = useHeldId();
+  const [paying, setPaying] = useState(false);
   const open = people.flatMap((c) => c.invoices.filter((i) => i.status === 'open').map((i) => ({ ...i, who: c.name })));
   return (
     <>
@@ -593,17 +637,7 @@ function ContractorParts({ accountId, people, change, t }: { accountId: string; 
           aria-label={t('payBatch')}
           onSubmit={(e: FormEvent) => {
             e.preventDefault();
-            void change
-              .run(
-                BANK_BUSINESS_PAYOUTS_PAY_BATCH,
-                { accountId, batchId: batchId.id, invoiceIds: picked },
-                businessContractorBatchSchema,
-                () => t('batchMade'),
-                batchId,
-              )
-              .then((b) => {
-                if (b) setPicked([]);
-              });
+            setPaying(true);
           }}
         >
           {open.map((i) => (
@@ -615,10 +649,36 @@ function ContractorParts({ accountId, people, change, t }: { accountId: string; 
               {t('pick', { number: i.number })} · {i.who} · {i.amount} {i.assetId}
             </Checkbox>
           ))}
-          <Button type="submit" tone="primary" disabled={change.busy || picked.length === 0}>
+          <Button type="submit" tone="primary" disabled={change.busy || paying || picked.length === 0}>
             {t('payBatch')}
           </Button>
         </form>
+      ) : null}
+      {paying && picked.length > 0 ? (
+        <StepUp
+          request={() => ({
+            scope: 'bank.step_up.businessPayouts.payBatch',
+            purpose: 'businessPayouts.payBatch',
+            target: batchId.id,
+            fields: { accountId, batchId: batchId.id },
+          })}
+          change={change}
+          t={t}
+          onApproved={(stepUpApprovalId) => {
+            setPaying(false);
+            void change
+              .run(
+                BANK_BUSINESS_PAYOUTS_PAY_BATCH,
+                { accountId, batchId: batchId.id, invoiceIds: picked, stepUpApprovalId },
+                businessContractorBatchSchema,
+                () => t('batchMade'),
+                batchId,
+              )
+              .then((b) => {
+                if (b) setPicked([]);
+              });
+          }}
+        />
       ) : null}
     </>
   );
@@ -948,7 +1008,6 @@ function PayrollRunView({ r, change, t }: { r: BusinessPayrollRun; change: Chang
   );
 }
 
-/** `/bank/business/contractor-join?token=`. */
 export function ContractorJoinRoom({ search }: { search: string }) {
   const { t } = copy.useCopy();
   const { userId } = useSession();
@@ -962,7 +1021,6 @@ export function ContractorJoinRoom({ search }: { search: string }) {
   let state: RoomState = { kind: 'ready' };
   if (!userId) state = signedOutState(t, path);
   else if (!token)
-    // Nothing is wrong here: the page waits for its link, so it is the room's first state, not a refusal.
     state = {
       kind: 'empty',
       title: t('joinNoTokenTitle'),

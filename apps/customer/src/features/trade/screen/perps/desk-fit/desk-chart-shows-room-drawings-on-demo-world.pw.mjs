@@ -6,13 +6,6 @@ import { openDesk, showPart, useDemoNode } from '../testing/desk-fit.test-util.m
 useDemoNode();
 test.use({ actionTimeout: 15_000 });
 
-// Issue 13043 ("every saved chart, drawing … a person has shows up on the desk"; `/charts/:symbol` opens Chart focus "with
-// its saved drawings"): the Charts room keeps a person's drawings on this device, per market, under its own key for its
-// first chart (`charts-drawings:<person>:main:<symbol>`). The desk read only the account's, so they never showed there.
-// Here a TEST trend line and a TEST note are kept the way the room keeps them for BTC-PERP: the desk's chart of BTC-PERP
-// lists and draws both, keeps them through a reload, and keeps them beside a line drawn on the desk. The account's desk
-// settings are answered from a store in memory, as the account would. At a phone and at a laptop.
-
 const HOUR = 3_600;
 const at = Math.floor(DEMO_NOW / 1000 / HOUR) * HOUR;
 const ROOM_DOC = {
@@ -44,7 +37,6 @@ const ROOM_DOC = {
   hiddenAll: false,
 };
 
-/** The account's desk settings in memory, read and written as the account would. */
 async function routeDeskRecord(page) {
   let held = { version: 0, value: null };
   await page.route(/\/api\/identity\/trpc\/preferences\.(get|set)(\?|$)/, (route) => {
@@ -75,7 +67,6 @@ for (const [width, height] of [
     const symbol = await chart.getByRole('button', { name: /^Link group 1, on / }).getAttribute('aria-label');
     const market = /on (\S+)$/.exec(symbol ?? '')?.[1];
     expect(market).toBe('BTC-PERP');
-    // The person signed in, as the desk names them in the keys it keeps on this device.
     const person = await page.evaluate(() =>
       Object.keys(localStorage)
         .map((key) => /^charts-studies:([^:]+):perp-desk$/.exec(key)?.[1])
@@ -107,12 +98,10 @@ for (const [width, height] of [
     await expect(chart.locator('[data-drawing-id="room-note"]')).toHaveAttribute('data-kind', 'text');
     await expect.poll(drawnIds).toEqual(['room-note', 'room-trend']);
 
-    // Kept through a reload, before the account keeps any set for the market.
     await reload();
     await openTools();
     await expect.poll(drawnIds).toEqual(['room-note', 'room-trend']);
 
-    // A line drawn on the desk joins them; after a reload the account's set holds all three.
     const tools = chart.getByTestId('perps-drawing-tools');
     await tools.getByRole('button', { name: 'Lines', exact: true }).click();
     await tools.getByRole('button', { name: 'Trend line', exact: true }).click();

@@ -9,14 +9,6 @@ import { ROUTING_LEAD_ONLY, SKILL_PATTERN, skillGate, ticketStateWords } from '@
 import type { SupportTicketRoutingView } from '@/lib/support/types';
 import { ActionOutcome, ConfirmStep, Failed } from './support-action-parts';
 
-/**
- * ROUTING — the skill a request needs, and whether svc-support gave it to someone automatically.
- *
- * "No agent available" carries svc-support's own code, `support.no_agent_available`. A lead sets or clears the required
- * skill; svc-support then routes the request again and says what happened. Nothing is guessed: a failed read is shown as
- * that part's refusal.
- */
-
 interface TicketRoutingViewProps {
   readonly view: SupportTicketRoutingView | null;
   readonly loading: boolean;
@@ -103,7 +95,6 @@ function TicketRoutingView(p: TicketRoutingViewProps) {
   );
 }
 
-/** Reads again when the ticket changes, and after every skill change. */
 export function TicketRouting({ ticket, onDone }: { ticket: Pick<SupportTicket, 'id' | 'status' | 'updatedAt'>; onDone?: () => void }) {
   const [view, setView] = useState<SupportTicketRoutingView | null>(null);
   const [loading, setLoading] = useState(true);
@@ -113,8 +104,6 @@ export function TicketRouting({ ticket, onDone }: { ticket: Pick<SupportTicket, 
   const [outcome, setOutcome] = useState<ActionReply | null>(null);
   const [tick, setTick] = useState(0);
   const lock = useRef(false);
-  // The stored skill last put in the box: a re-read writes the box only when the stored value changed, so a refresh caused
-  // by another panel never wipes what the lead is typing.
   const stored = useRef<string | null>(null);
 
   useResource(async (signal) => {
@@ -142,7 +131,6 @@ export function TicketRouting({ ticket, onDone }: { ticket: Pick<SupportTicket, 
       const reply = await postSupportAction({ action: 'ticket_skill', ticketId: ticket.id, skill: next === '' ? null : next });
       setOutcome(reply);
       setArmed(false);
-      // Whatever the answer, read again: after "outcome not known" the page must show what is true.
       setTick((n) => n + 1);
       onDone?.();
     } finally {

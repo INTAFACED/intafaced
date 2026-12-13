@@ -5,9 +5,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { PROTOCOL_EMBEDDED_WALLET_STATUS, PROTOCOL_VENUE_WALLET_STATUS } from '@intafaced/contracts/protocol-wallet-procedures';
 import { createApiClient } from '../../shared/api';
 
-// When the wallet read fails, Try again on /wallet/venue and /wallet/embedded reads again on the page the person is on:
-// a link to that same page pushes the same URL and reads nothing. Every read here goes through the real API client and
-// is answered 502, which the client names `unreachable`.
 const reads = vi.hoisted(() => ({ paths: [] as string[] }));
 const api = vi.hoisted(() => ({ client: null as unknown }));
 

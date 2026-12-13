@@ -1,10 +1,3 @@
-//! What svc-academy asks outside itself, one trait each, with the stand-in the TypeScript uses when the owner has not
-//! wired the real one (or in tests). The real clients (svc-token's stake, svc-identity's rank perks, approvals and
-//! linked wallets, svc-trade's paper flag, svc-ledger's recipes, the payment chain's RPC, the refund signer, the video
-//! store, LiveKit and NATS) are a slice's work: each is written against its trait here and wired in `main.rs`.
-//!
-//! A stand-in refuses or reports itself unusable; none admits, invents a figure or pretends to be wired.
-
 use service_kit::json::Json;
 use service_kit::money::Amount;
 use service_kit::time::Instant;
@@ -12,12 +5,10 @@ use service_kit::time::Instant;
 use crate::access::ACTION_APPROVAL_UNWIRED;
 use crate::errors::{AcademyError, Refusal};
 
-/// `StakeSource`: how much IFC a user has staked at svc-token.
 pub trait Stake: Send + Sync {
     fn stake_of(&self, user_id: &str) -> Result<Amount, Refusal>;
 }
 
-/// `FixedStake`: the same stake for everyone (tests and a stack without svc-token).
 pub struct FixedStake(pub Amount);
 
 impl Stake for FixedStake {
@@ -26,15 +17,12 @@ impl Stake for FixedStake {
     }
 }
 
-/// `HostRightsSource`: a user's rank perks at svc-identity (`RankPerks`, as its JSON).
 pub trait HostRights: Send + Sync {
     fn perks_of(&self, user_id: &str) -> Result<Json, Refusal>;
 }
 
-/// `BaseHostRights`: rank 0 for everyone, so nobody hosts.
 pub struct BaseHostRights;
 
-/// `BASE_PERKS` (`packages/contracts/src/identity.ts`).
 pub fn base_perks() -> Json {
     Json::obj([
         ("feeDiscountBps", Json::int(0)),
@@ -53,20 +41,15 @@ impl HostRights for BaseHostRights {
     }
 }
 
-/// `StreamCredential`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct StreamCredential {
     pub url: String,
-    /// Short-lived, per user, per session. Never logged.
     pub token: String,
     pub expires_at: Instant,
 }
 
-/// `StreamProvider`: the live room's SFU.
 pub trait Stream: Send + Sync {
-    /// Named in `/ready` and on spans.
     fn id(&self) -> &str;
-    /// `streamProviderBoardCard`: usable, constructed, probed.
     fn usable(&self) -> bool;
     fn constructed(&self) -> bool;
     fn probed(&self) -> bool;
@@ -81,7 +64,6 @@ pub trait Stream: Send + Sync {
     fn close_room(&self, stream_room: &str) -> Result<(), Refusal>;
 }
 
-/// `NullStreamProvider`: no SFU is configured; opening a room or a credential refuses, closing is a no-op.
 pub struct NullStream;
 
 fn stream_unavailable(message: &str) -> Refusal {
@@ -116,7 +98,6 @@ impl Stream for NullStream {
     }
 }
 
-/// `ActionApprovalConsumeInput`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ApprovalConsume {
     pub approval_id: String,
@@ -127,19 +108,16 @@ pub struct ApprovalConsume {
     pub expected_version: &'static str,
 }
 
-/// The consumed approval: who asked and who approved.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ConsumedApproval {
     pub requester_id: String,
     pub approver_id: Option<String>,
 }
 
-/// `ActionApprovalConsumer`: consumes an identity-issued approval once.
 pub trait Approvals: Send + Sync {
     fn consume(&self, input: &ApprovalConsume) -> Result<ConsumedApproval, Refusal>;
 }
 
-/// `unwiredApprovalConsumer`: `IDENTITY_URL` is unpublished, so nothing is approved.
 pub struct UnwiredApprovals;
 
 impl Approvals for UnwiredApprovals {
@@ -151,7 +129,6 @@ impl Approvals for UnwiredApprovals {
     }
 }
 
-/// `stubApprovalConsumer(approverId)`: tests only; every approval is consumed by `approverId` for `requester`.
 pub struct StubApprovals(pub String);
 
 impl Approvals for StubApprovals {
@@ -163,17 +140,13 @@ impl Approvals for StubApprovals {
     }
 }
 
-/// `LinkedWalletsPort`: the wallets an account linked at svc-identity (as its JSON), or none when identity could not be
-/// asked or read.
 pub trait LinkedWallets: Send + Sync {
     fn read(&self, user_id: &str) -> Option<Json>;
-    /// Whether identity is asked at all: without it nothing is sold (`CoursePurchaseDeps.wallets` null).
     fn wired(&self) -> bool {
         true
     }
 }
 
-/// No identity: no wallet is known, so nothing is sold.
 pub struct NoLinkedWallets;
 
 impl LinkedWallets for NoLinkedWallets {
@@ -185,7 +158,6 @@ impl LinkedWallets for NoLinkedWallets {
     }
 }
 
-/// `ListedPaperFlag`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PaperFlag {
     pub market_id: String,
@@ -193,17 +165,13 @@ pub struct PaperFlag {
     pub paper: bool,
 }
 
-/// `PaperMarketFlagPort`: whether svc-trade lists a market as paper.
 pub trait PaperFlags: Send + Sync {
     fn lookup(&self, market_id: &str, symbol: &str) -> Result<Option<PaperFlag>, Refusal>;
-    /// Whether svc-trade is asked at all (`options.paperMarketFlagPort` set): `index.ts` builds the port only while
-    /// `TRADE_URL` is set, and so does `main.rs`.
     fn wired(&self) -> bool {
         true
     }
 }
 
-/// No svc-trade: the flag cannot be read, so a paper workbook refuses.
 pub struct NoPaperFlags;
 
 impl PaperFlags for NoPaperFlags {
@@ -218,8 +186,6 @@ impl PaperFlags for NoPaperFlags {
     }
 }
 
-/// svc-ledger's `postRecipe`, through `packages/ledger-client`'s recipes only (AGENTS.md floor 1). A slice names the
-/// recipe and its business idempotency key; the client never assembles entries.
 pub trait Ledger: Send + Sync {
     fn post_recipe(
         &self,
@@ -229,7 +195,6 @@ pub trait Ledger: Send + Sync {
     ) -> Result<Json, Refusal>;
 }
 
-/// `TransferFact`: one token transfer the chain logged. Amounts in the token's smallest unit.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TransferFact {
     pub tx_hash: String,
@@ -239,7 +204,6 @@ pub struct TransferFact {
     pub amount: u128,
 }
 
-/// `TxFact`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum TxFact {
     Unseen,
@@ -253,7 +217,6 @@ pub enum TxFact {
     },
 }
 
-/// `PaymentChain`: the course payments' chain node.
 pub trait Chain: Send + Sync {
     fn block_number(&self) -> Result<u64, Refusal>;
     fn transaction(&self, tx_hash: &str, token: &str) -> Result<TxFact, Refusal>;
@@ -266,32 +229,25 @@ pub trait Chain: Send + Sync {
     ) -> Result<Vec<TransferFact>, Refusal>;
 }
 
-/// `RefundSend`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RefundSend {
     pub key: String,
     pub chain_id: u64,
     pub token: String,
     pub to: String,
-    /// In the token's smallest unit.
     pub amount: u128,
 }
 
-/// `RefundSender`: the transaction the signer sent for the key, or none when its answer was lost or unclear.
 pub trait Refunds: Send + Sync {
     fn send(&self, input: &RefundSend) -> Result<Option<String>, Refusal>;
 }
 
-/// The event bus's publish side (`JetStreamEventBus`): the certification XP awards and their reversals.
 pub trait Bus: Send + Sync {
-    /// Reported on `/ready`: `none` means nothing leaves this process.
     fn id(&self) -> &str;
     fn usable(&self) -> bool;
-    /// Publishes one event, deduplicated by `msg_id`; the broker's acknowledgement or why it failed.
     fn publish(&self, subject: &str, msg_id: &str, payload: &Json) -> Result<(), String>;
 }
 
-/// `NullCertXpPublisher`: no bus; every publish is reported undelivered.
 pub struct NoBus;
 
 impl Bus for NoBus {
@@ -306,12 +262,9 @@ impl Bus for NoBus {
     }
 }
 
-/// The bus over NATS JetStream (`JetStreamEventBus`): publishes into the Academy's own stream, each event once per
-/// idempotency key.
 pub struct JetStreamBus(pub service_kit::nats::JetStream);
 
 impl JetStreamBus {
-    /// `JetStreamEventBus.connect({ servers, producer, streamPrefix, ownedStreams: ['academy'] })`.
     pub fn connect(url: &str, producer: &str, prefix: &str) -> Result<JetStreamBus, String> {
         let js =
             service_kit::nats::JetStream::connect(url, producer, std::time::Duration::from_secs(5))
@@ -323,7 +276,6 @@ impl JetStreamBus {
 }
 
 impl Bus for JetStreamBus {
-    /// `BusCertXpPublisher.id`: what `/ready` and `certXpPlane` name.
     fn id(&self) -> &str {
         "bus"
     }
@@ -338,7 +290,6 @@ impl Bus for JetStreamBus {
     }
 }
 
-/// `PaymentSettings`: the owner's course-payment values. All set, or none.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PaymentSettings {
     pub chain_id: i64,
@@ -349,12 +300,10 @@ pub struct PaymentSettings {
     pub confirmations: i64,
 }
 
-/// Everything the service asks outside itself.
 pub struct Ports {
     pub stake: Box<dyn Stake>,
     pub host_rights: Box<dyn HostRights>,
     pub stream: Box<dyn Stream>,
-    /// `ACADEMY_STREAM_PROVIDER` as set, for `/ready`.
     pub stream_configured: Option<String>,
     pub approvals: Box<dyn Approvals>,
     pub wallets: Box<dyn LinkedWallets>,
@@ -363,15 +312,12 @@ pub struct Ports {
     pub ledger: Option<Box<dyn Ledger>>,
     pub chain: Option<Box<dyn Chain>>,
     pub refunds: Option<Box<dyn Refunds>>,
-    /// The bytes of an assignment file sent to and read from a signed store address (`putOverHttp`, `getOverHttp`).
     pub object_bytes: Box<dyn crate::assessment::storage::ObjectBytes>,
     pub bus: Box<dyn Bus>,
-    /// How a service's call to the S2S door (`/internal/curriculum`) is judged: inbound, but an outside caller.
     pub services: crate::curriculum::internal::ServiceAuth,
 }
 
 impl Ports {
-    /// Every stand-in: a stack with nothing wired. Nothing is sold, streamed, approved or published.
     pub fn unwired() -> Ports {
         Ports {
             stake: Box::new(FixedStake(Amount::ZERO)),
@@ -385,15 +331,12 @@ impl Ports {
             ledger: None,
             chain: None,
             refunds: None,
-            // The TypeScript's default is the real wire; it is reached only once the store is configured.
             object_bytes: Box::new(crate::assessment::storage::HttpObjectBytes::default()),
             bus: Box::new(NoBus),
             services: crate::curriculum::internal::ServiceAuth::unwired(),
         }
     }
 
-    /// `GET /ready`'s body (`index.ts`): up, and how far the stream, the XP bus and course payments are wired. No URL
-    /// is echoed: `NATS_URL` may carry credentials.
     pub fn ready(&self) -> Json {
         let mut stream = vec![
             ("id".to_owned(), Json::str(self.stream.id())),
@@ -403,7 +346,6 @@ impl Ports {
                 Json::Bool(self.stream.constructed()),
             ),
         ];
-        // `configured: undefined` is left out by JSON.stringify.
         if let Some(c) = &self.stream_configured {
             stream.push(("configured".to_owned(), Json::str(c.clone())));
         }

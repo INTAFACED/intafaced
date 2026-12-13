@@ -1,15 +1,3 @@
-//! The `balances` slice against a real Postgres (`TEST_DATABASE_URL_LEDGER` or `TEST_DATABASE_URL`, a server whose
-//! admin database name ends in `_test`), each test in its own throwaway database. Without a URL it skips; with
-//! `REQUIRE_POSTGRES=1` it fails.
-//!
-//! Every call goes through the door, signed as a service would sign it, so the answers are the wire's. The cases are
-//! the TypeScript's for these five doors:
-//! - `s2s-http.test.ts`: decimal-string balances, a missing account as typed zero, an infra failure as a 500 and never
-//!   a 0, purpose surfaced so two holds stay apart, and the portfolio's indexer half present or named absent;
-//! - `s2s-tx-by-key.test.ts` and `s2s-tx-by-id.test.ts`: not found, found with exactly the fields each answers, a
-//!   refused input, and the service-credential door;
-//! - `ledger/tx-hash-bind.test.ts`: a transaction whose claim no longer matches it is refused, not answered;
-//! - `ledger/postgres-ledger.ts`: a read never creates an account, and purpose is matched after its trim.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -73,7 +61,6 @@ struct TestDb {
 static COUNTER: AtomicUsize = AtomicUsize::new(0);
 
 impl TestDb {
-    /// A fresh database with every migration applied.
     fn new() -> Option<TestDb> {
         let admin = admin_url()?;
         let mut a = Client::connect(&admin, NoTls).expect("the admin database answers");
@@ -110,7 +97,6 @@ impl TestDb {
         self.client().query_one(sql, &[]).unwrap().get(0)
     }
 
-    /// An account with this balance; its id.
     fn account(
         &self,
         owner_type: &str,
@@ -131,8 +117,6 @@ impl TestDb {
             .get(0)
     }
 
-    /// A booked transaction and its claim, with these entries `(account, asset, direction, amount, balance_after)`;
-    /// its id and `posted_at` as `toISOString` gives it.
     fn tx(
         &self,
         key: &str,
@@ -142,7 +126,6 @@ impl TestDb {
         entries: &[(&str, &str, &str, &str, &str)],
     ) -> (String, String) {
         let mut client = self.client();
-        // One transaction: the book checks at commit that each asset's debits equal its credits.
         let mut c = client.transaction().unwrap();
         let row = c
             .query_one(
@@ -183,7 +166,6 @@ impl Drop for TestDb {
     }
 }
 
-/// A stand-in for the indexer: what it answers, and every request it was sent.
 struct Indexer {
     answer: Result<HttpResponse, FetchError>,
     seen: Mutex<Vec<HttpRequest>>,
@@ -255,7 +237,6 @@ fn door(db: &TestDb) -> LedgerDoor {
     door_with(db.store(), None, Indexer::failing())
 }
 
-/// `POST <path>` signed by `caller` under the shared secret (or unsigned): the status and the parsed body.
 fn call(door: &LedgerDoor, path: &str, body: &str, caller: Option<&str>) -> (u16, Json) {
     let mut headers: Vec<(String, String)> = match caller {
         Some(svc) => legacy_headers(svc, SECRET, body, system_seconds()).unwrap(),
@@ -288,8 +269,6 @@ fn s(v: &Json, k: &str) -> String {
 fn available(asset: &str) -> String {
     format!(r#"{{"ownerType":"user","ownerId":"{USER}","assetId":"{asset}","kind":"available"}}"#)
 }
-
-// ---- balance ----
 
 #[test]
 fn a_balance_is_a_decimal_string_with_its_account_and_an_empty_purpose_for_available() {
@@ -386,8 +365,6 @@ fn an_infra_failure_is_a_500_never_a_zero() {
     }
 }
 
-// ---- balances ----
-
 #[test]
 fn balances_surface_purpose_so_two_holds_do_not_re_commingle_and_come_in_asset_kind_purpose_order()
 {
@@ -396,7 +373,6 @@ fn balances_surface_purpose_so_two_holds_do_not_re_commingle_and_come_in_asset_k
     let avail = db.account("user", USER, "USDT", "available", "", "5");
     let a = db.account("user", USER, "USDT", "hold", "order:order-a", "10");
     let btc = db.account("user", USER, "BTC", "available", "", "0.00000001");
-    // Another owner's account is never listed.
     db.account(
         "user",
         "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
@@ -438,8 +414,6 @@ fn an_owner_with_no_accounts_has_an_empty_list() {
     );
     assert_eq!((status, out.compact()), (200, "[]".to_owned()));
 }
-
-// ---- portfolio ----
 
 #[test]
 fn a_portfolio_without_an_indexer_has_its_holdings_and_a_named_absent_chain_half_never_a_zero() {
@@ -542,7 +516,6 @@ fn the_chain_half_is_named_absent_on_any_failure_or_shape_it_cannot_verify() {
             assert!(indexer.seen().is_empty(), "no account: nothing is asked");
         }
     }
-    // An empty present list is empty, not zero money.
     let d = door_with(
         db.store(),
         Some("http://indexer.test"),
@@ -554,7 +527,6 @@ fn the_chain_half_is_named_absent_on_any_failure_or_shape_it_cannot_verify() {
         out.get("indexer").unwrap().compact(),
         r#"{"status":"present","positions":[]}"#
     );
-    // A URL that is not http(s) is unwired, and nothing is asked.
     let indexer = Indexer::answering(200, "[]");
     let d = door_with(db.store(), Some("ftp://indexer.test"), indexer.clone());
     let (_, out) = bank(&d, "/trpc/portfolio", &body);
@@ -562,9 +534,6 @@ fn the_chain_half_is_named_absent_on_any_failure_or_shape_it_cannot_verify() {
     assert!(indexer.seen().is_empty());
 }
 
-// ---- txByKey and txById ----
-
-/// A deposit booked the way `recipes.deposit` books one: the rail boundary debited, the user's available credited.
 fn deposit(db: &TestDb) -> (String, String, String, String) {
     let rail = db.account("treasury", "rail:test", "USDT", "available", "", "-10");
     let user = db.account("user", USER, "USDT", "available", "", "10");
@@ -659,7 +628,6 @@ fn tx_by_id_answers_the_booked_transaction_with_its_meta_and_entries() {
             hash_of(&db, &id)
         )
     );
-    // An uppercase id is the same uuid.
     let (status, upper) = bank(
         &door(&db),
         "/trpc/txById",
@@ -744,7 +712,6 @@ fn a_transaction_whose_claim_no_longer_matches_is_refused_not_answered() {
     let (status, out) = bank(&d, "/trpc/txById", &format!(r#"{{"txId":"{id}"}}"#));
     assert_eq!((status, out.compact()), (500, refused.to_owned()));
 
-    // A journal row with no claim at all is refused too.
     c.execute(
         "INSERT INTO ledger.ledger_tx (idempotency_key, module, reason, hash) VALUES ('deposit:unclaimed', 'wallet', 'deposit', 'h')",
         &[],
@@ -863,7 +830,6 @@ fn keypair_receipt_doors_authenticate_body_refuse_foreign_callers_and_recover_lo
     let key_body = r#"{"idempotencyKey":"deposit:test:tx-by-id"}"#;
     let id_body = format!(r#"{{"txId":"{id}"}}"#);
 
-    // Tampered body fails body-bound authentication (401) before reading.
     let (status, out) = send(
         &market_signer,
         "/trpc/txByKey",
@@ -873,7 +839,6 @@ fn keypair_receipt_doors_authenticate_body_refuse_foreign_callers_and_recover_lo
     assert_eq!(status, 401);
     assert_eq!(s(&out, "code"), "ledger.unauthenticated");
 
-    // Foreign callers are refused (403) before reading: svc-edge on both doors, svc-ops on txById.
     for (signer, path, body) in [
         (&edge_signer, "/trpc/txByKey", key_body),
         (&edge_signer, "/trpc/txById", id_body.as_str()),
@@ -884,7 +849,6 @@ fn keypair_receipt_doors_authenticate_body_refuse_foreign_callers_and_recover_lo
         assert_eq!(s(&out, "code"), "ledger.caller_forbidden", "{path}");
     }
 
-    // Authorized caller recovers the full booked receipt by key -> id, including verified meta and entries.
     let (status, by_key) = send(&market_signer, "/trpc/txByKey", key_body, key_body);
     assert_eq!(status, 200);
     assert_eq!(s(&by_key, "txId"), id);

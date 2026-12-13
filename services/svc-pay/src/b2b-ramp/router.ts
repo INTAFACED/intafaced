@@ -10,19 +10,6 @@ import { B2B_RAMP_DEFERRED, loadB2bRampConfig, type B2bRampConfig, type B2bRampE
 import { B2bRampBootError, B2bRampError } from './errors.js';
 import { BankStatementReconciliation, type B2bCreditInput, type B2bCreditResult } from './socket.js';
 
-/**
- * `b2bRamp.*` — direct svc-pay procedures for the switched-off ramp.
- *
- * While `pay.b2b_ramp` is off, every procedure refuses, including a caller
- * who reached this process without the edge. Founder status is founder-only.
- * Merchant reads require the caller to own the merchant or be an active
- * team member. A founder who is not on that team learns nothing from the
- * merchant procedures; the founder procedure returns no merchant rows.
- *
- * Credit ignores `clientSettledAmount`. The socket never receives it.
- * Admitting the credit still does not post a ledger entry.
- */
-
 const stateSchema = z.object({
   flag: z.literal('pay.b2b_ramp'),
   enabled: z.literal(true),
@@ -48,7 +35,6 @@ const creditInputSchema = z.object({
   bankLineId: z.string().min(1),
   amount: z.string(),
   asset: z.string(),
-  /** Accepted so a client claim is not a schema error. It is not used. */
   clientSettledAmount: z.string().optional(),
 });
 
@@ -95,6 +81,9 @@ function stateOf(config: B2bRampConfig) {
   };
 }
 
+const inlineSchema1 = z.object({ merchantId: z.string().guid() });
+const inlineSchema2 = z.object({ creditId: z.string().guid() });
+
 export function createB2bRampRouter(deps: B2bRampRouterDeps) {
   const env = deps.env ?? process.env;
   const port = deps.port ?? (deps.sql ? new BankStatementReconciliation(deps.sql, env) : undefined);
@@ -121,7 +110,7 @@ export function createB2bRampRouter(deps: B2bRampRouterDeps) {
   return router({
     b2bRamp: router({
       status: read
-        .input(z.object({ merchantId: z.string().guid() }))
+        .input(inlineSchema1)
         .output(merchantStatusSchema)
         .query(async ({ ctx, input }) => {
           try {
@@ -152,7 +141,7 @@ export function createB2bRampRouter(deps: B2bRampRouterDeps) {
           }
         }),
       get: read
-        .input(z.object({ creditId: z.string().guid() }))
+        .input(inlineSchema2)
         .output(creditSchema)
         .query(async ({ ctx, input }) => {
           try {

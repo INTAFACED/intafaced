@@ -7,8 +7,6 @@ import { collateralOf } from '../day-results';
 import { AccountDailyLoss, AccountInfo } from '../DeskAccount';
 import { DeskMarkets } from '../DeskMarkets';
 import type { DeskOptions } from '../options-state';
-// The panel bodies' styles stay with the desk, in the order their imports put them, so a body that loads later changes
-// nothing else's look: closed trades' chart (DeskPnl), then the asset's, options' and scanner's panels
 import '../../../../../shared/charts.css';
 import '../redesign-panels.css';
 import '../scanner.css';
@@ -19,11 +17,7 @@ import { PanelKeysProvider } from '../panel-keys';
 import { withSettings } from '../layouts';
 import { isRecent } from './panel-names';
 import { lazyPart } from '../../../../../shared/lazy-room';
-import { useMediaQuery } from '../../../../../shared/outside';
-import { WIDE } from './frame-fit';
 
-// The bodies a layout holds only when the person adds their panel load when one is first drawn; until then the panel holds
-// its place (WhenNear.tsx).
 const DeskScanner = lazyPart(() => import('../DeskScanner').then((m) => ({ default: m.DeskScanner })));
 const DeskAsset = lazyPart(() => import('../DeskAsset').then((m) => ({ default: m.DeskAsset })));
 const OptionChain = lazyPart(() => import('../DeskOptions').then((m) => ({ default: m.OptionChain })));
@@ -31,10 +25,8 @@ const OptionPayoff = lazyPart(() => import('../DeskOptions').then((m) => ({ defa
 const AccountPnl = lazyPart(() => import('../DeskPnl').then((m) => ({ default: m.AccountPnl })));
 const ClosedTrades = lazyPart(() => import('../DeskPnl').then((m) => ({ default: m.ClosedTrades })));
 const VenueOrdersPanel = lazyPart(() => import('../../../orders/VenueOrders').then((m) => ({ default: m.VenueOrdersPanel })));
-/** An option contract's chart (the Options layout's chart panel once a contract is picked; LayoutPanel.tsx). */
 export const ContractChart = lazyPart(() => import('../ContractChart').then((m) => ({ default: m.ContractChart })));
 
-/** Loads every body that loads on first draw (a test that draws the desk as a browser does once they arrived). */
 export const preloadPanelBodies = () =>
   Promise.all(
     [DeskScanner, DeskAsset, OptionChain, OptionPayoff, AccountPnl, ClosedTrades, VenueOrdersPanel, ContractChart].map((part) =>
@@ -42,7 +34,6 @@ export const preloadPanelBodies = () =>
     ),
   );
 
-/** What a panel of the layout holds under its head, by the panel's type. */
 export function PanelBody({
   parts,
   options,
@@ -64,7 +55,6 @@ export function PanelBody({
   options: DeskOptions;
   desk: DeskWorkspaceV2;
   panel: DeskPanel;
-  /** The market the panel shows, through its link group. */
   shown: VenueMarket;
   layer: React.RefObject<HTMLDivElement | null>;
   setDesk: (next: DeskWorkspaceV2) => void;
@@ -78,7 +68,6 @@ export function PanelBody({
   orderShown: string | null;
 }) {
   const { t } = perpsCopy.useCopy();
-  const wide = useMediaQuery(WIDE);
   return panel.type === 'watchlist' ? (
     <PortalContainer container={layer}>
       <DeskMarkets
@@ -112,7 +101,6 @@ export function PanelBody({
       {parts.blotter}
       {totalsHere}
       {parts.header}
-      {wide ? parts.ticker : null}
       {parts.specs}
     </PanelKeysProvider>
   ) : panel.type === 'pnl' ? (
@@ -184,6 +172,5 @@ export function PanelBody({
   );
 }
 
-/** The panel that holds the risk totals and the flatten hold: the account's, else the first of these the desk has. */
 export const totalsHost = (desk: DeskWorkspaceV2) =>
   ['account', 'positions', 'order-entry', 'orders'].flatMap((type) => desk.panels.filter((panel) => panel.type === type))[0];

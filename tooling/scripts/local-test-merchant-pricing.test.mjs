@@ -1,5 +1,3 @@
-// Proves, without starting or touching anything: the merchant-pricing script refuses bad arguments and anything outside
-// the local test stack, and its planners only change what differs. Run: node --test tooling/scripts/local-test-merchant-pricing.test.mjs
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
@@ -109,7 +107,6 @@ test('fees: open prices every journey asset on the same TEST terms, priced USDT 
 test('a tier is written when missing or when any term differs, the payout fee included; an equal tier is left alone', () => {
   const tier = journeyTier(MERCHANT, 'priced', false);
   assert.deepEqual(planTierUpsert({ listed: [], tier }), { kind: 'upsert', expectedVersion: '0' });
-  // The founder view prints amounts with trailing zeros and adds payoutFee null for an unpublished one.
   const view = {
     ...tier,
     caps: [
@@ -124,7 +121,6 @@ test('a tier is written when missing or when any term differs, the payout fee in
     version: '3',
   };
   assert.deepEqual(planTierUpsert({ listed: [view], tier }), { kind: 'exists', version: '3' });
-  // A tier written before the stack required merchant controls has no intake caps: it is written again.
   assert.deepEqual(planTierUpsert({ listed: [{ ...view, caps: view.caps.slice(0, 2) }], tier }), {
     kind: 'upsert',
     expectedVersion: '3',
@@ -170,7 +166,6 @@ test("a tier's fee layer is set only when its live rules differ, from the newest
     expectedVersion: '4',
   });
   assert.deepEqual(planPricingLayer({ live: [], wanted: [] }), { kind: 'exists', version: '0' });
-  // A blank tier that holds a fee is a set the command refuses to make (a layer cannot be set to no rules).
   assert.equal(planPricingLayer({ live, wanted: [] }).kind, 'set');
 });
 

@@ -1,4 +1,3 @@
-/** Wall-clock wrapper. Does not invent epochs, rewards, or money. */
 export interface JobHandle {
   name: string;
   stop(): void;

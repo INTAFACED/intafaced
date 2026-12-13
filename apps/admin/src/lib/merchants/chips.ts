@@ -1,9 +1,5 @@
 import type { ChipTone } from '@/components/chip';
 
-/**
- * One status vocabulary per entity. Each entry has a label (the text always
- * says it, never colour alone) and a plain-English tooltip.
- */
 export interface ChipSpec {
   readonly label: string;
   readonly tone: ChipTone;

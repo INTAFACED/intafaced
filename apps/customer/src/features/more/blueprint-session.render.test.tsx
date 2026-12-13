@@ -10,7 +10,6 @@ const { query, mutate } = vi.hoisted(() => ({
     input?: unknown,
     opts?: unknown,
   ) {
-    // tooling/codemod/call-records: a call by its record reaches this double's own query or mutate, as the client sends it.
     return Reflect.apply(record.kind === 'query' ? this.query : this.mutate, this, [
       record.module,
       record.path,
@@ -21,10 +20,6 @@ const { query, mutate } = vi.hoisted(() => ({
   },
 }));
 
-vi.mock('../../shared/preferences', async (original) => {
-  const real = await original<typeof import('../../shared/preferences')>();
-  return { ...real, usePreferences: () => real.currentPreferences() };
-});
 vi.mock('../session', async (original) => {
   const real = await original<typeof import('../session')>();
   const api = {

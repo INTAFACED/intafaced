@@ -1,9 +1,7 @@
 // @vitest-environment happy-dom
-// The perp desk's alerts panel and alert dialog: create, edit and delete go through notify-api.ts to svc-notify's own
-// records, with exactly what the person chose; a refusal is named; a bad price sends nothing; signed out, a sign-in link.
 import { act, useState as useStateHook } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { createApiClient, type ApiClient } from '../../../../shared/api';
 import type { VenueMarket } from '../../venue-api';
 import { savePreferences } from '../../../../shared/preferences';
@@ -11,8 +9,8 @@ import { clockTime } from '../../../../shared/time';
 import type { PriceAlert } from '../../../notifications';
 import { DeskAlerts, preloadAlertsPanel, type AlertDialogState } from './DeskAlerts';
 import { stepPrice } from './price-step';
+import { TestSessionProvider } from '../../../session';
 
-// The dialogs load on their first opening; these tests read them opened, as a browser shows them once they arrived.
 await preloadAlertsPanel();
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -20,7 +18,6 @@ await preloadAlertsPanel();
 const USER = 'user-1';
 const ID = '11111111-1111-4111-8111-111111111111';
 const session: { api: ApiClient | null; userId: string | null } = { api: null, userId: USER };
-vi.mock('../../../session/session', () => ({ useSession: () => session }));
 
 const BTC: VenueMarket = {
   symbol: 'BTC-PERP',
@@ -68,7 +65,6 @@ const row = (patch: Partial<PriceAlert> = {}): PriceAlert => ({
   firedAt: null,
   createdAt: '2026-12-01T08:00:00.000Z',
   condition: 'greater_than',
-  // The rest of what svc-notify sends on every alert (`priceAlertOutput`), at a plain one-shot alert's values.
   name: null,
   message: null,
   expiresAt: null,
@@ -119,7 +115,6 @@ afterEach(() => {
   host.remove();
 });
 
-/** The desk's frame, as far as the alerts need it: the panel open, and the dialog the panel or the chart opens. */
 function Desk({ panel: open = true, start = null }: { panel?: boolean; start?: AlertDialogState | null }) {
   const [dialog, setDialog] = useStateHook<AlertDialogState | null>(start);
   const [panel, setPanel] = useStateHook(open);
@@ -137,7 +132,6 @@ function Desk({ panel: open = true, start = null }: { panel?: boolean; start?: A
   );
 }
 
-/** Lets each answer's promises run: the fake fetch answers at once, so a few turns of the microtask queue settle it. */
 const settle = async () => {
   for (let i = 0; i < 20; i++) await act(async () => await Promise.resolve());
 };
@@ -160,7 +154,6 @@ const choice = (label: string) =>
     (one) => one.previousElementSibling?.textContent === label,
   )!;
 const trigger = () => choice('Trigger');
-/** The alert's market: the key that shows it, and the desk's market search it opens. */
 const marketKey = () => q<HTMLButtonElement>('[data-testid="perps-alert-market"]')!;
 const shownMarket = () => marketKey().textContent;
 const search = () => q('[data-testid="perps-market-search"]');
@@ -173,7 +166,13 @@ const posted = (path: string) => calls.filter((c) => c.path === path).map((c) =>
 
 describe('the perp desk alerts panel', () => {
   it('shows its empty state, and Add alert creates one on the venue market through notify.createAlert', async () => {
-    act(() => root.render(<Desk />));
+    act(() =>
+      root.render(
+        <TestSessionProvider value={session}>
+          <Desk />
+        </TestSessionProvider>,
+      ),
+    );
     await settle();
     expect(q('[data-testid="perps-alerts"]')?.textContent).toContain('Pick a price on any market');
     act(() => byText('Add alert')!.click());
@@ -206,7 +205,13 @@ describe('the perp desk alerts panel', () => {
 
   it('edits an alert through notify.updateAlert, keeping its market', async () => {
     answers['notify.alerts'] = () => trpc({ items: [row()], evaluation: LIVE });
-    act(() => root.render(<Desk />));
+    act(() =>
+      root.render(
+        <TestSessionProvider value={session}>
+          <Desk />
+        </TestSessionProvider>,
+      ),
+    );
     await settle();
     act(() => byLabel('Edit the alert on BTC-PERP at 65000.5')!.click());
     expect(q('[data-testid="perps-alert-dialog"]')!.getAttribute('aria-label')).toBe('Edit price alert');
@@ -225,7 +230,13 @@ describe('the perp desk alerts panel', () => {
 
   it('deletes an alert through notify.deleteAlert and reads the list again', async () => {
     answers['notify.alerts'] = () => trpc({ items: [row()], evaluation: LIVE });
-    act(() => root.render(<Desk />));
+    act(() =>
+      root.render(
+        <TestSessionProvider value={session}>
+          <Desk />
+        </TestSessionProvider>,
+      ),
+    );
     await settle();
     answers['notify.deleteAlert'] = () => trpc({ deleted: true });
     answers['notify.alerts'] = () => trpc({ items: [], evaluation: LIVE });
@@ -237,7 +248,13 @@ describe('the perp desk alerts panel', () => {
   });
 
   it('names a market the venue no longer lists, and sends nothing for a price that is not one', async () => {
-    act(() => root.render(<Desk panel={false} start={{ mode: 'create' }} />));
+    act(() =>
+      root.render(
+        <TestSessionProvider value={session}>
+          <Desk panel={false} start={{ mode: 'create' }} />
+        </TestSessionProvider>,
+      ),
+    );
     await settle();
     type(field('Target price'), '0');
     act(() => byText('Save alert')!.click());
@@ -258,13 +275,18 @@ describe('the perp desk alerts panel', () => {
   });
 
   it('the market is a key that opens the desk’s market search over every market the venue lists, and a press on the mark puts it in the target (#12735, #13289)', async () => {
-    act(() => root.render(<Desk panel={false} start={{ mode: 'create' }} />));
+    act(() =>
+      root.render(
+        <TestSessionProvider value={session}>
+          <Desk panel={false} start={{ mode: 'create' }} />
+        </TestSessionProvider>,
+      ),
+    );
     await settle();
     expect(marketKey().getAttribute('aria-label')).toBe('Market: BTC-PERP. Search markets');
     expect(marketKey().querySelector('svg')).not.toBeNull();
     expect(search()).toBeNull();
     act(() => marketKey().click());
-    // Every market the venue lists, perps and spot pairs, with the search's own filters.
     expect([...search()!.querySelectorAll('li[data-symbol]')].map((li) => li.getAttribute('data-symbol')).sort()).toEqual([
       'BTC-PERP',
       'ETH-PERP',
@@ -275,7 +297,6 @@ describe('the perp desk alerts panel', () => {
       'Perps',
       'Spot',
     ]);
-    // Choosing from it opens nothing: no link to another desk.
     expect(search()!.querySelector('a')).toBeNull();
     act(() => byLabel('Choose ETH-PERP')!.click());
     expect(search()).toBeNull();
@@ -285,13 +306,18 @@ describe('the perp desk alerts panel', () => {
     type(field('Target price'), '3100');
     act(() => byText('Mark: 3000')!.click());
     expect(field('Target price').value).toBe('3000');
-    // The mark is not a target of the person's own: it follows the market they pick next.
     chooseMarket('btc', 'BTC-PERP');
     expect(field('Target price').value).toBe('60000');
   });
 
   it('Escape closes the market search alone, and a press inside it closes neither the dialog nor the panel (#13289)', async () => {
-    act(() => root.render(<Desk />));
+    act(() =>
+      root.render(
+        <TestSessionProvider value={session}>
+          <Desk />
+        </TestSessionProvider>,
+      ),
+    );
     await settle();
     act(() => byText('Add alert')!.click());
     act(() => marketKey().click());
@@ -310,7 +336,13 @@ describe('the perp desk alerts panel', () => {
   });
 
   it('a spot pair typed in the market search is chosen, and the alert is made on that pair; one the venue no longer lists is refused with today’s words (#13289)', async () => {
-    act(() => root.render(<Desk panel={false} start={{ mode: 'create' }} />));
+    act(() =>
+      root.render(
+        <TestSessionProvider value={session}>
+          <Desk panel={false} start={{ mode: 'create' }} />
+        </TestSessionProvider>,
+      ),
+    );
     await settle();
     act(() => marketKey().click());
     type(search()!.querySelector('input')!, 'pur');
@@ -346,7 +378,13 @@ describe('the perp desk alerts panel', () => {
   });
 
   it("opened from a chart on another market, the dialog names that chart's market, its mark and its tick (#12312)", async () => {
-    act(() => root.render(<Desk panel={false} start={{ mode: 'create', symbol: 'ETH-PERP' }} />));
+    act(() =>
+      root.render(
+        <TestSessionProvider value={session}>
+          <Desk panel={false} start={{ mode: 'create', symbol: 'ETH-PERP' }} />
+        </TestSessionProvider>,
+      ),
+    );
     await settle();
     expect(shownMarket()).toBe('ETH-PERP');
     expect(field('Target price').value).toBe('3000');
@@ -356,7 +394,13 @@ describe('the perp desk alerts panel', () => {
   });
 
   it("opened from the bell on the chart's last price, the target is that price, not the mark, and nothing is sent until Save (#12903)", async () => {
-    act(() => root.render(<Desk panel={false} start={{ mode: 'create', symbol: 'ETH-PERP', price: '3012.5' }} />));
+    act(() =>
+      root.render(
+        <TestSessionProvider value={session}>
+          <Desk panel={false} start={{ mode: 'create', symbol: 'ETH-PERP', price: '3012.5' }} />
+        </TestSessionProvider>,
+      ),
+    );
     await settle();
     expect(shownMarket()).toBe('ETH-PERP');
     expect(field('Target price').value).toBe('3012.5');
@@ -365,7 +409,13 @@ describe('the perp desk alerts panel', () => {
   });
 
   it('picking another market shows its mark, puts an untouched target at it, and steps by its tick (#12086)', async () => {
-    act(() => root.render(<Desk panel={false} start={{ mode: 'create' }} />));
+    act(() =>
+      root.render(
+        <TestSessionProvider value={session}>
+          <Desk panel={false} start={{ mode: 'create' }} />
+        </TestSessionProvider>,
+      ),
+    );
     await settle();
     expect(field('Target price').value).toBe('60000');
     chooseMarket('eth', 'ETH-PERP');
@@ -373,14 +423,19 @@ describe('the perp desk alerts panel', () => {
     expect(q('[data-testid="perps-alert-dialog"]')!.textContent).toContain('Mark: 3000');
     act(() => byLabel('Increase target price')!.click());
     expect(field('Target price').value).toBe('3000.01');
-    // A target the person set stays theirs when the market changes back; the mark beside it follows the market.
     chooseMarket('btc', 'BTC-PERP');
     expect(field('Target price').value).toBe('3000.01');
     expect(q('[data-testid="perps-alert-dialog"]')!.textContent).toContain('Mark: 60000');
   });
 
   it('closing the editor with Escape gives the keyboard back to the hub, so the next Escape closes the hub (#12088)', async () => {
-    act(() => root.render(<Desk />));
+    act(() =>
+      root.render(
+        <TestSessionProvider value={session}>
+          <Desk />
+        </TestSessionProvider>,
+      ),
+    );
     await settle();
     const add = byText('Add alert')!;
     act(() => {
@@ -403,7 +458,13 @@ describe('the perp desk alerts panel', () => {
   it('Escape closes the panel after a delete took the focused key away (#12731)', async () => {
     answers['notify.alerts'] = () => trpc({ items: [row()], evaluation: LIVE });
     answers['notify.deleteAlert'] = () => trpc({ deleted: true });
-    act(() => root.render(<Desk />));
+    act(() =>
+      root.render(
+        <TestSessionProvider value={session}>
+          <Desk />
+        </TestSessionProvider>,
+      ),
+    );
     await settle();
     const remove = host.querySelector<HTMLButtonElement>('[data-testid="perps-alert-row"] button[aria-label^="Delete"]')!;
     answers['notify.alerts'] = () => trpc({ items: [], evaluation: LIVE });
@@ -423,13 +484,18 @@ describe('the perp desk alerts panel', () => {
     const open = row({ id: '22222222-2222-4222-8222-222222222222', targetPrice: '70000' });
     const firedRows = () => [...host.querySelectorAll('[data-testid="perps-alert-fired"]')].map((one) => one.textContent);
     answers['notify.alerts'] = () => trpc({ items: [row(), open], evaluation: LIVE });
-    act(() => root.render(<Desk />));
+    act(() =>
+      root.render(
+        <TestSessionProvider value={session}>
+          <Desk />
+        </TestSessionProvider>,
+      ),
+    );
     await settle();
     expect(host.querySelectorAll('[data-testid="perps-alert-row"]')).toHaveLength(2);
     act(() => byText('Activity')!.click());
     expect(q('[data-testid="perps-alerts"]')!.textContent).toContain('None of your alerts has fired.');
 
-    // It fires: the list is the first to say so, before the log is read again.
     answers['notify.alerts'] = () => trpc({ items: [fired, open], evaluation: LIVE });
     answers['notify.deleteAlert'] = () => trpc({ deleted: false });
     act(() => byText('Manage')!.click());
@@ -460,14 +526,19 @@ describe('the perp desk alerts panel', () => {
         ],
       });
     root = createRoot(host);
-    act(() => root.render(<Desk />));
+    act(() =>
+      root.render(
+        <TestSessionProvider value={session}>
+          <Desk />
+        </TestSessionProvider>,
+      ),
+    );
     await settle();
     expect(firedRows()).toEqual([said]);
     expect(q('time')!.getAttribute('datetime')).toBe(firedAt);
   });
 
   it('groups fired alerts under a heading for each day in the person’s zone, newest day first, each row its market, rule, price and time (#13289)', async () => {
-    // This year's days, so each heading names no year whenever the test runs.
     const year = new Date().getUTCFullYear();
     const at = (day: string, time: string) => `${year}-${day}T${time}:00.000Z`;
     const trig = (seq: number, symbol: string, firedAt: string, targetPrice: string) => ({
@@ -485,9 +556,14 @@ describe('the perp desk alerts panel', () => {
     const older = [trig(1, 'ETH-PERP', at('11-30', '08:15'), '3000'), trig(2, 'BTC-PERP', at('11-30', '10:40'), '61000')];
     const newer = [trig(3, 'PURR-USDC', at('12-02', '12:05'), '0.21')];
     answers['notify.alertTriggers'] = () => trpc({ retentionDays: 7, items: [...older, ...newer] });
-    // The person's zone in Settings: UTC, so the days and times are those above, named.
     act(() => void savePreferences({ timeZone: 'UTC', timeZoneChosen: true }));
-    act(() => root.render(<Desk />));
+    act(() =>
+      root.render(
+        <TestSessionProvider value={session}>
+          <Desk />
+        </TestSessionProvider>,
+      ),
+    );
     await settle();
     const days = [...host.querySelectorAll('[data-testid="perps-alert-day"]')];
     expect(days.map((day) => day.querySelector('h3')?.textContent)).toEqual(['2 December', '30 November']);
@@ -500,14 +576,19 @@ describe('the perp desk alerts panel', () => {
 
   it('Right, Left, Home and End move between Activity and Manage, and only the chosen tab is a Tab stop', async () => {
     answers['notify.alerts'] = () => trpc({ items: [row()], evaluation: LIVE });
-    act(() => root.render(<Desk />));
+    act(() =>
+      root.render(
+        <TestSessionProvider value={session}>
+          <Desk />
+        </TestSessionProvider>,
+      ),
+    );
     await settle();
     const tabs = () => [...host.querySelectorAll<HTMLElement>('[role="tablist"] [role="tab"]')];
     const press = (key: string, held: KeyboardEventInit = {}) =>
       act(
         () => void document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true, ...held })),
       );
-    /** The tab that is focused, once it is the one selected and the only one in the Tab order. */
     const chosen = () => {
       const at = tabs().findIndex((tab) => tab === document.activeElement);
       expect(tabs().map((tab) => tab.getAttribute('aria-selected'))).toEqual(tabs().map((_, i) => String(i === at)));
@@ -526,7 +607,6 @@ describe('the perp desk alerts panel', () => {
     expect(chosen()).toBe('Manage');
     press('Home');
     expect(chosen()).toBe('Activity');
-    // With Shift or Alt the arrows are the desk's own keys.
     press('ArrowRight', { shiftKey: true });
     press('ArrowRight', { altKey: true });
     expect(chosen()).toBe('Activity');
@@ -535,7 +615,13 @@ describe('the perp desk alerts panel', () => {
   it('keeps the fired alerts where the platform keeps no log, and names a log that can’t be read', async () => {
     answers['notify.alerts'] = () => trpc({ items: [row({ status: 'fired', firedAt: '2026-12-02T09:30:00.000Z' })], evaluation: LIVE });
     answers['notify.alertTriggers'] = () => refusal(412, 'notify.alert_trigger_log_retention_unset');
-    act(() => root.render(<Desk />));
+    act(() =>
+      root.render(
+        <TestSessionProvider value={session}>
+          <Desk />
+        </TestSessionProvider>,
+      ),
+    );
     await settle();
     expect(host.querySelectorAll('[data-testid="perps-alert-fired"]')).toHaveLength(1);
     expect(q('[data-testid="perps-alerts"] [role="alert"]')).toBeNull();
@@ -543,7 +629,13 @@ describe('the perp desk alerts panel', () => {
     act(() => root.unmount());
     answers['notify.alertTriggers'] = () => refusal(500, 'INTERNAL_SERVER_ERROR');
     root = createRoot(host);
-    act(() => root.render(<Desk />));
+    act(() =>
+      root.render(
+        <TestSessionProvider value={session}>
+          <Desk />
+        </TestSessionProvider>,
+      ),
+    );
     await settle();
     expect(host.querySelectorAll('[data-testid="perps-alert-fired"]')).toHaveLength(1);
     expect(byText('Try again')).toBeDefined();
@@ -552,14 +644,26 @@ describe('the perp desk alerts panel', () => {
   it('says when no alert can fire', async () => {
     answers['notify.alerts'] = () =>
       trpc({ items: [], evaluation: { markSource: 'dark', canFire: false, code: 'alert.price_unavailable' } });
-    act(() => root.render(<Desk />));
+    act(() =>
+      root.render(
+        <TestSessionProvider value={session}>
+          <Desk />
+        </TestSessionProvider>,
+      ),
+    );
     await settle();
     expect(q('[data-testid="perps-alerts-cannot-fire"]')?.textContent).toContain('the venue’s prices can’t be read');
   });
 
   it('signed out, offers sign-in and calls nothing', async () => {
     session.userId = null;
-    act(() => root.render(<Desk />));
+    act(() =>
+      root.render(
+        <TestSessionProvider value={session}>
+          <Desk />
+        </TestSessionProvider>,
+      ),
+    );
     await settle();
     expect(host.textContent).toContain('Sign in to set price alerts');
     expect(host.querySelector('a[href^="/login?redirect="]')).not.toBeNull();

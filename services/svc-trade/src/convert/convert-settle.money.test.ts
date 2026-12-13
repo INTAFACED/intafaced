@@ -27,15 +27,6 @@ import { tradeRouterPaths } from '../__tests__/entry.js';
 import { tradeLedgerOver } from '../trade-ledger.js';
 import { postRecipeRequest, type RecipePoster } from '@intafaced/ledger-client/post-recipe';
 
-/**
- * CARD B7 money proof — convert settle binds quoted in/out.
- *
- * H8a PG-hard: never describe.skip; CI uses TEST_DATABASE_URL; local starts Testcontainers postgres:16-alpine.
- * Fresh acceptance refuses after quote expiry. Already bound immutable effects
- * recover using their original acceptedAt, including legacy persisted bindings.
- * The standalone planner still checks its supplied/default time. No spread invent.
- */
-
 const here = dirname(fileURLToPath(import.meta.url));
 const drizzle = join(here, '..', '..', 'drizzle');
 const migrations = readdirSync(drizzle)
@@ -73,26 +64,22 @@ async function openH8aAdmin(): Promise<{ url: string; stop: () => Promise<void> 
 }
 
 const ALICE = '11111111-1111-4111-8111-111111111111';
-/** Owner-published convert spread fixture — not listing 10, never invented. */
 const OWNER_CONVERT_SPREAD_BPS = 25;
 const SCOPES = ['trade:read', 'trade:write'] as const;
 
 describe('convert settle B7 hitch (source)', () => {
   it('router.ts has no convert/settle recut', () => {
-    // A convert settles only inside convert.accept / convert.execute: no procedure plans or posts a settle on its own.
     const convert = tradeRouterPaths().filter((path) => path.startsWith('convert.'));
     expect(convert).toEqual(expect.arrayContaining(['convert.accept', 'convert.execute', 'convert.quote']));
     expect(tradeRouterPaths().filter((path) => /settle/i.test(path) && /convert/i.test(path))).toEqual([]);
   });
 
   it('never lists/invents 10 as convert spread in convert/', () => {
-    // A spread the owner did not publish refuses by name; a published one is the one used.
     for (const unset of [undefined, null, 1.5, Number.NaN]) {
       expect(() => requireConvertSpreadBps(unset)).toThrow(expect.objectContaining({ code: 'trade.convert_spread_unset' }));
     }
     expect(requireConvertSpreadBps(OWNER_CONVERT_SPREAD_BPS)).toBe(OWNER_CONVERT_SPREAD_BPS);
     expect(requireConvertSpreadBps(0)).toBe(0);
-    // The settle's fill carries the quote's spread only: no maker or taker fee, and no leg to the house fee pots.
     const now = new Date('2026-09-02T10:00:00.000Z');
     const estimate = estimateConvert({
       side: 'buy',
@@ -344,7 +331,6 @@ describe('svc-trade convert-settle (H8a PG-hard)', () => {
       });
       const bound = acceptConvertQuote({ quote, now: new Date(created.getTime() + 1_000) });
       await new SqlConvertQuoteStore(sql).saveBound(quote, bound);
-      // The customer hold is already booked (an earlier attempt got that far), so recovery stands.
       const ids = convertSettleIdsFor(quote.quoteId);
       await ledger.postRecipe(planConvertSettle({ bound, ...ids, now: new Date(bound.acceptedAt) }).hold);
       const usdt = await avail('USDT');
@@ -352,7 +338,6 @@ describe('svc-trade convert-settle (H8a PG-hard)', () => {
 
       const first = await trade.convertExecute(principal, { quoteId: quote.quoteId });
       expect(fillPosts()).toHaveLength(1);
-      // USDT already left available when the hold was booked above; the fill must not hold again.
       expect(amt(await avail('USDT'))).toBe(amt(usdt));
       expect(amt(await avail('BTC'))).toBe(amt(btc) + amt('1'));
       expect((await trade.convertExecute(principal, { quoteId: quote.quoteId })).fillId).toBe(first.fillId);
@@ -427,7 +412,7 @@ describe('svc-trade convert-settle (H8a PG-hard)', () => {
         await new SqlConvertQuoteStore(sql).saveBound(quote, bound);
         const plan = planConvertSettle({ bound, ...convertSettleIdsFor(quote.quoteId), now: new Date(bound.acceptedAt) });
         const before = await houseBtc();
-        await ledger.postRecipe(plan.mmHold); // the old order: house first
+        await ledger.postRecipe(plan.mmHold);
         expect(await houseBtc()).not.toBe(before);
         return { quote, before };
       }
@@ -483,7 +468,6 @@ describe('svc-trade convert-settle (H8a PG-hard)', () => {
         await expect(trade.convertExecute(principal, { quoteId: quoted.quoteId })).rejects.toMatchObject({
           code: 'ledger.insufficient_funds',
         });
-        // A second fresh-looking retry must not strand a second hold either.
         await expect(trade.convertExecute(principal, { quoteId: quoted.quoteId })).rejects.toMatchObject({
           code: 'ledger.insufficient_funds',
         });
@@ -495,8 +479,6 @@ describe('svc-trade convert-settle (H8a PG-hard)', () => {
         expect((await new SqlConvertQuoteStore(sql).load(quoted.quoteId))?.lifecycle).not.toBe('bound');
         expect(ledger.reconcile()).toEqual({ ok: true });
 
-        // Within the TTL (documented): the same quote keeps its recorded price, so a top-up
-        // inside the TTL settles it exactly once. After the TTL it is refused (next test).
         await fundUser('USDT', '1000');
         const settled = await trade.convertExecute(principal, { quoteId: quoted.quoteId });
         expect(settled.outAmount).toBe(quoted.outAmount);
@@ -562,7 +544,6 @@ describe('svc-trade convert-settle (H8a PG-hard)', () => {
         await fundUser('USDT', '1000');
         const quoted = await trade.convertQuote(principal, { symbol: btcusdt.symbol, side: 'buy', qty: amt('1') });
         const postRecipe = ledger.postRecipe.bind(ledger);
-        // The hold's first attempt commits and its reply is lost; the client's retry is refused for funds.
         const spy = vi.spyOn(ledger, 'postRecipe').mockImplementation(async (call) => {
           const done = await postRecipe(call);
           if (call.recipe !== 'orderHold') return done;
@@ -577,7 +558,6 @@ describe('svc-trade convert-settle (H8a PG-hard)', () => {
         expect(reasons('order.hold')).toHaveLength(1);
         expect(reasons('order.hold.released')).toHaveLength(0);
         expect((await new SqlConvertQuoteStore(sql).load(quoted.quoteId))?.lifecycle).toBe('bound');
-        // Recovery finds the hold it booked and settles once.
         const settled = await trade.convertExecute(principal, { quoteId: quoted.quoteId });
         expect(settled.outAmount).toBe(quoted.outAmount);
         expect(reasons('order.hold')).toHaveLength(1);
@@ -595,7 +575,6 @@ describe('svc-trade convert-settle (H8a PG-hard)', () => {
       it('quotes the exact spend for the largest lot count, then execute charges that and never more than typed', async () => {
         const typed = amt('10');
         const quoted = await spend('10');
-        // 100 per BTC + 25 bps spread = 100.25; 0.0997 BTC costs 9.994925 USDT, 0.0998 would cost 10.00495.
         expect(quoted.outAmount).toBe('0.0997');
         expect(quoted.filledQty).toBe('0.0997');
         expect(quoted.requestedQty).toBe('0.0997');
@@ -609,7 +588,6 @@ describe('svc-trade convert-settle (H8a PG-hard)', () => {
         expect(amt(settled.inAmount) <= typed).toBe(true);
         expect(await avail('USDT')).toBe(formatAmount(amt('1000') - amt(quoted.inAmount)));
         expect(await avail('BTC')).toBe('0.0997');
-        // The customer hold is the quoted spend, not the typed amount.
         const hold = reasons('order.hold')[0]!;
         const debited = hold.entries.filter((e) => e.direction === 'credit').reduce((sum, e) => sum + e.amount, 0n);
         expect(debited).toBe(amt(quoted.inAmount));
@@ -645,7 +623,6 @@ describe('svc-trade convert-settle (H8a PG-hard)', () => {
         const quoted = await spend('333.33');
         expect(amt(quoted.inAmount) <= typed).toBe(true);
         expect(amt(quoted.outAmount) > amt('1')).toBe(true);
-        // One more lot would break the cap.
         const next = await trade.convertQuote(principal, {
           symbol: btcusdt.symbol,
           side: 'buy',
@@ -664,9 +641,7 @@ describe('svc-trade convert-settle (H8a PG-hard)', () => {
       });
 
       it('a spend below the market minimum refuses with the existing below-minimum code', async () => {
-        // 0.5 USDT buys 0.0049 BTC = 0.49 USDT of book, under the 1 USDT minNotional.
         await expect(spend('0.5')).rejects.toMatchObject({ code: 'trade.below_min_notional' });
-        // Less than one lot at all.
         await expect(spend('0.001')).rejects.toMatchObject({ code: 'trade.below_min_notional' });
       });
 

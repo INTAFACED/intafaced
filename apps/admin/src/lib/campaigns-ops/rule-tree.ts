@@ -1,19 +1,11 @@
 import type { RuleCondition, RuleGroup, RuleNode } from '@intafaced/contracts/campaigns-catalogue';
 
-/**
- * Editing a campaign rule tree in the builder (CM-eligibility-rules-02, J-campaigns-16 #4). Pure: the tree is replaced,
- * never changed in place, and a place in it is a list of part indexes from the outer group (`[]` is the outer group).
- * The service checks the owner's depth and size limits; the builder only builds.
- */
-
 export type Place = readonly number[];
 
-/** A new condition: the account type, which every account has. The founder changes it before trying the rule. */
 const NEW_CONDITION: RuleCondition = { kind: 'condition', field: 'accountType', is: 'individual' };
 
 export const emptyRule = (): RuleGroup => ({ kind: 'group', op: 'and', parts: [] });
 
-/** The group at a place; the outer group when the place no longer names a group. */
 function groupAt(tree: RuleGroup, place: Place): RuleGroup {
   let node: RuleGroup = tree;
   for (const i of place) {
@@ -24,7 +16,6 @@ function groupAt(tree: RuleGroup, place: Place): RuleGroup {
   return node;
 }
 
-/** The place itself while it names a group in the tree, else the outer group's. */
 function groupPlace(tree: RuleGroup, place: Place): Place {
   let node: RuleGroup = tree;
   for (const i of place) {
@@ -35,10 +26,6 @@ function groupPlace(tree: RuleGroup, place: Place): Place {
   return place;
 }
 
-/**
- * Where new parts go once the part at `removed` is gone: its parent group when the removed part held that place, the
- * same group one index earlier when an earlier sibling on its way was removed, else unchanged.
- */
 export function placeAfterRemove(building: Place, removed: Place): Place {
   if (removed.length === 0 || building.length < removed.length) return building;
   const depth = removed.length - 1;
@@ -62,10 +49,6 @@ function replaceAt(tree: RuleGroup, place: Place, make: (node: RuleNode) => Rule
   return { ...tree, parts };
 }
 
-/**
- * Adds a group (with one condition, so it is never empty) inside the group at `wanted` (the outer group when the place no
- * longer names one); returns the new group's place.
- */
 export function addGroup(tree: RuleGroup, wanted: Place, op: 'and' | 'or'): { tree: RuleGroup; place: Place } {
   const place = groupPlace(tree, wanted);
   const target = groupAt(tree, place);
@@ -77,7 +60,6 @@ export function addGroup(tree: RuleGroup, wanted: Place, op: 'and' | 'or'): { tr
   return { tree: next, place: at };
 }
 
-/** Adds a condition to the group at `place` (the outer group when the place no longer names one). */
 export function addCondition(tree: RuleGroup, place: Place): RuleGroup {
   return replaceAt(tree, groupPlace(tree, place), (node) => ({
     ...(node as RuleGroup),
@@ -85,27 +67,22 @@ export function addCondition(tree: RuleGroup, place: Place): RuleGroup {
   }));
 }
 
-/** Replaces the condition at `place`. */
 export function setCondition(tree: RuleGroup, place: Place, condition: RuleCondition): RuleGroup {
   return replaceAt(tree, place, () => condition);
 }
 
-/** Flips the group at `place` between all (AND) and any (OR). */
 export function setOp(tree: RuleGroup, place: Place, op: 'and' | 'or'): RuleGroup {
   return replaceAt(tree, place, (node) => ({ ...(node as RuleGroup), op }));
 }
 
-/** Removes the part at `place` (never the outer group). */
 export function removeAt(tree: RuleGroup, place: Place): RuleGroup {
   return place.length === 0 ? tree : replaceAt(tree, place, () => null);
 }
 
-/** A place as the service names it in a try's failing list: `2.1` is the first part of the outer group's second part. */
 export const placeName = (place: Place) => place.map((i) => i + 1).join('.');
 
 const TIER: Record<string, string> = { none: 'not verified', basic: 'basic', full: 'full', institutional: 'institutional' };
 
-/** A condition in words. */
 export function conditionText(c: RuleCondition): string {
   switch (c.field) {
     case 'accountType':

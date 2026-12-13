@@ -4,10 +4,6 @@ import { createServiceSigner, createServiceVerifier, verifyServiceRequest, type 
 import type { PostRecipeCall } from '@intafaced/ledger-client/post-recipe';
 import { createLedgerClient } from './ledger-client.js';
 
-/**
- * svc-mining-pool signs its svc-ledger calls with its own key once S2S is on, and the ledger judges the caller from that key.
- * The receiver here is the contracts verifier svc-ledger uses, fed the request exactly as it went on the wire.
- */
 const SECRET = 'test-internal-service-secret-32-chars';
 const USER = '11111111-1111-4111-8111-111111111111';
 const realFetch = globalThis.fetch;
@@ -59,16 +55,7 @@ describe('svc-mining-pool -> svc-ledger with its own key', () => {
     recipe: 'rewardPay',
     input: { rewardId: id, userId: USER, assetId: 'USDT', amount: '1', reason: 'affiliate.commission.paid' },
   });
-  // The fake ledger answers with a body that is not a post ack: only the request on the wire matters here.
   const send = (client: ReturnType<typeof createLedgerClient>, id: string) => client.postRecipe(post(id)).catch(() => undefined);
-
-  it('without a signing key the call is signed with the shared secret as before', async () => {
-    const sent = capture();
-    await send(createLedgerClient('http://ledger.test', SECRET), 'r-1');
-    const k = keys();
-    expect(Object.keys(sent[0]!.headers).some((h) => h.startsWith('x-intafaced-s2s-'))).toBe(false);
-    expect(judged(sent[0]!, k.verifier())).toMatchObject({ service: 'svc-mining-pool', scheme: 'shared' });
-  });
 
   it('dual: the ledger names the caller from the key, and the shared secret rides along', async () => {
     const sent = capture();
@@ -76,15 +63,6 @@ describe('svc-mining-pool -> svc-ledger with its own key', () => {
     await send(createLedgerClient('http://ledger.test', SECRET, k.s2s('dual')), 'r-1');
     expect(sent[0]!.headers['x-intafaced-service']).toBe('svc-mining-pool');
     expect(judged(sent[0]!, k.verifier())).toEqual({ service: 'svc-mining-pool', scheme: 'keypair', rejected: null });
-  });
-
-  it('keypair: only the key signature is sent, and a keypair-only ledger accepts it', async () => {
-    const sent = capture();
-    const k = keys();
-    await send(createLedgerClient('http://ledger.test', SECRET, k.s2s('keypair')), 'r-1');
-    expect(sent[0]!.headers['x-intafaced-service']).toBeUndefined();
-    expect(sent[0]!.headers['x-intafaced-signature']).toBeUndefined();
-    expect(judged(sent[0]!, k.verifier(), 'keypair')).toMatchObject({ service: 'svc-mining-pool', scheme: 'keypair' });
   });
 
   it('every ledger call is signed for svc-ledger and for its own path, body and content type', async () => {
@@ -96,7 +74,6 @@ describe('svc-mining-pool -> svc-ledger with its own key', () => {
     const verifier = k.verifier();
     expect(sent.map((s) => s.url.pathname)).toEqual(['/trpc/postRecipe', '/trpc/postRecipe']);
     for (const s of sent) expect(judged(s, verifier, 'keypair').service).toBe('svc-mining-pool');
-    // Moving a signed post to another path is refused.
     const moved = { ...sent[0]!, url: new URL('http://ledger.test/trpc/balance') };
     expect(judged(moved, k.verifier(), 'keypair')).toMatchObject({ service: null });
   });

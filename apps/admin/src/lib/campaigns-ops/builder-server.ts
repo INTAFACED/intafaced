@@ -45,12 +45,6 @@ import {
   CAMPAIGNS_OPS_RULES_LIBRARY_LIST,
 } from '@intafaced/contracts/campaigns-ops-procedures';
 
-/**
- * The campaigns desk as the signed-in founder. svc-campaigns holds every campaign (`ops.campaigns.*`: `campaigns:ops` and
- * the session's second factor) and records the founder from their own token on every create, edit and move. Nothing
- * here moves money: a budget is a limit the reward saga draws on, never a balance.
- */
-
 const CAMPAIGNS: PartLabels = {
   service: 'svc-campaigns',
   forbiddenMessage:
@@ -72,7 +66,6 @@ export async function loadCampaignsDesk(ctx: FounderCallContext): Promise<Campai
   };
 }
 
-/** One campaign by id (at any age), with the gate's answer for its stored revision and the platform time zone. */
 export async function loadCampaignDetail(ctx: FounderCallContext, id: string): Promise<CampaignDetailView> {
   const [got, gate, platformTimeZone] = await Promise.all([
     founderRecordRead(ctx, CAMPAIGNS_OPS_CAMPAIGNS_GET, { id }, readCampaign),
@@ -89,7 +82,6 @@ export async function loadCampaignDetail(ctx: FounderCallContext, id: string): P
   };
 }
 
-/** A new draft has no campaign yet: only the platform time zone, so the builder can offer it. */
 export async function loadPlatformTimeZone(ctx: FounderCallContext): Promise<string | null> {
   const calendar = await founderRecordCall(ctx, CAMPAIGNS_OPS_CAMPAIGNS_CALENDAR, undefined);
   return calendar.kind === 'ok' ? calendar.data.timeZone : null;
@@ -97,10 +89,6 @@ export async function loadPlatformTimeZone(ctx: FounderCallContext): Promise<str
 
 const CODE_SUFFIX = /\s*\[[a-z][a-z0-9_]*(?:\.[a-z0-9_]+)+\]\s*$/;
 
-/**
- * The service's own sentence leads, with its code: svc-campaigns names every blank and every refusal, and a console
- * paraphrase would lose which one it was.
- */
 function reply(result: FounderCallResult<Campaign | null>, what: string): { status: number; reply: CampaignDeskReply } {
   const refused = (code: string | null, status: number, message: string | null, uncertain = false) => {
     const view = explainRefusal(code, status, uncertain);
@@ -171,7 +159,6 @@ export type RuleReply<T> =
   | { readonly ok: true; readonly data: T }
   | { readonly ok: false; readonly title: string; readonly body: string; readonly next: string; readonly code: string | null };
 
-/** A rule door's answer: the data, or the service's own sentence and code. */
 export function ruleReply<T>(result: FounderCallResult<T>): { status: number; reply: RuleReply<T> } {
   if (result.kind === 'ok') return { status: 200, reply: { ok: true, data: result.data } };
   const code = result.kind === 'refused' || result.kind === 'forbidden' ? (result.refusal.code ?? null) : null;
@@ -216,7 +203,6 @@ export const checkEarningEvaluate = check(
   "Which campaign, which trigger, and the TEST event's amounts as decimal numbers?",
 );
 
-/** Each earning rule's answer to one TEST event; svc-campaigns writes nothing for it. */
 export async function evaluateEarning(ctx: FounderCallContext, input: ProcedureInput<typeof CAMPAIGNS_OPS_CAMPAIGNS_EARNING_EVALUATE>) {
   return ruleReply(await founderRecordCall(ctx, CAMPAIGNS_OPS_CAMPAIGNS_EARNING_EVALUATE, input));
 }

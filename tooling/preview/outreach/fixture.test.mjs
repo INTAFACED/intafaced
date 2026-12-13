@@ -1,8 +1,3 @@
-/**
- * The preview fixture must answer like svc-ops for the founder CRM changes in wave 2:
- * sent message text, the next-action edit, and search through a merged-away contact.
- * Run: node --test tooling/preview/outreach/fixture.test.mjs   (needs packages/contracts built)
- */
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { existsSync } from 'node:fs';
@@ -59,7 +54,6 @@ describe('outreach preview fixture, founder CRM wave 2', { skip: built ? false :
       page.items.map((m) => m.staffText),
       ['Are you free on Friday?'],
     );
-    // Newest first, like svc-ops.
     const second = f['outreach.queueMessage']({
       requestId: randomUUID(),
       opportunityId: opportunity.id,
@@ -73,7 +67,6 @@ describe('outreach preview fixture, founder CRM wave 2', { skip: built ? false :
       ['Second message', 'Are you free on Friday?'],
     );
     assert.equal(second.message.staffText, 'Second message');
-    // No public procedure lists messages, and what the public API returns never carries the text.
     assert.deepEqual(Object.keys(fixture.publicApi).sort(), ['addInterests', 'answer', 'capture', 'resume']);
     const token2 = token();
     const publicReceipt = fixture.publicApi.capture({
@@ -97,7 +90,6 @@ describe('outreach preview fixture, founder CRM wave 2', { skip: built ? false :
     assert.equal(saved.ownerUserId, opportunity.ownerUserId);
     assert.equal(saved.revision, opportunity.revision + 1);
     assert.deepEqual(saved.nextAction, { description: 'Send the deck', dueAt: '2026-10-16T09:00:00.000Z' });
-    // The same request replays; a different body under the same request id conflicts.
     assert.deepEqual(f['outreach.updateNextAction'](body), saved);
     assert.throws(
       () => f['outreach.updateNextAction']({ ...body, description: 'Other' }),
@@ -190,7 +182,6 @@ describe('outreach preview fixture, founder CRM wave 2', { skip: built ? false :
       confirmed: true,
       reason: 'Founder confirmed one person',
     });
-    // Both enquiries now sit under the surviving contact; the old name lives only on the merged-away one.
     const old = list('augusta');
     assert.deepEqual(
       old.items.map((row) => nameOf(old, row)),
@@ -205,7 +196,6 @@ describe('outreach preview fixture, founder CRM wave 2', { skip: built ? false :
     const byEmail = list('AUGUSTA@OLD');
     assert.equal(byEmail.items.length, 2);
     assert.equal(byEmail.aliasMatches.length, 2);
-    // A match on the visible contact is direct: no "also". Unrelated and empty searches carry nothing.
     assert.equal(list('lovelace').items.length, 2);
     assert.equal(list('lovelace').aliasMatches, undefined);
     assert.equal(list('hopper').aliasMatches, undefined);

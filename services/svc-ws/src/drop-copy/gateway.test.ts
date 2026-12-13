@@ -22,7 +22,6 @@ const tokens: TokenConfig = {
 
 const HEARTBEAT_MS = 30_000;
 
-/** Heartbeat only. Leave nextTick and setImmediate real so the socket can open. */
 const FAKE_CLOCK: Parameters<typeof vi.useFakeTimers>[0] = {
   toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'Date'],
 };
@@ -118,7 +117,6 @@ describe('drop-copy WebSocket gateway', () => {
       heartbeatMs?: number;
       maxConnections?: number;
       maxConnectionsPerUser?: number;
-      /** `null` leaves the session replay window unpublished. */
       recentLimit?: number | null;
     } = { tokens },
   ): Promise<void> {

@@ -1,6 +1,3 @@
-//! The outbox against a real Postgres (`TEST_DATABASE_URL`; skips without one unless `REQUIRE_POSTGRES=1`): an event
-//! leaves only with the commit that wrote it, the relay sends it until the bus takes it, a refused one waits its
-//! backoff and keeps its error, `send` sends one now whatever its wait, and two relays at once send a row once.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -26,7 +23,6 @@ fn url() -> Option<String> {
     url
 }
 
-/// A schema of its own holding the kit's table, and a pool on the same database.
 fn outbox() -> Option<(Outbox, Pool, Client)> {
     let url = url()?;
     let mut admin = Client::connect(&url, NoTls).unwrap();
@@ -56,7 +52,6 @@ fn envelope(key: &str) -> Json {
     ])
 }
 
-/// A bus that records each publish, or refuses every one while `down`.
 #[derive(Default)]
 struct FakeBus {
     down: AtomicBool,
@@ -111,7 +106,6 @@ fn an_event_leaves_only_with_the_commit_that_wrote_it_and_once() {
     tx.rollback().unwrap();
     let mut tx = admin.transaction().unwrap();
     assert!(o.write(&mut tx, &envelope(&kept)).unwrap());
-    // The same key again keeps the first row.
     assert!(!o.write(&mut tx, &envelope(&kept)).unwrap());
     tx.commit().unwrap();
 
@@ -127,13 +121,10 @@ fn an_event_leaves_only_with_the_commit_that_wrote_it_and_once() {
     assert_eq!(sent.len(), 1);
     assert_eq!(sent[0].0, "intafaced.test.thing.done");
     assert_eq!(sent[0].1, kept);
-    // Published byte for byte as it was written: the key order is the envelope's own.
     assert_eq!(sent[0].2, envelope(&kept).compact());
     assert_eq!(row(&mut admin, &o, &kept), (1, None, true, false));
-    // `send` of a sent event answers that the bus has it, and sends nothing.
     assert!(o.send(&pool, &bus, &kept).unwrap());
     assert_eq!(bus.sent.lock().unwrap().len(), 1);
-    // A key never written is not sent.
     assert!(!o.send(&pool, &bus, &unique("never")).unwrap());
 }
 
@@ -161,7 +152,6 @@ fn a_refused_event_keeps_its_error_waits_its_backoff_and_send_sends_it_now() {
         (1, Some("TEST bus down".to_owned()), false, true)
     );
     bus.down.store(false, Ordering::SeqCst);
-    // Waiting its backoff, the relay leaves it; `send` does not wait.
     assert_eq!(o.relay(&pool, &bus, 10).unwrap(), Relayed::default());
     assert!(o.send(&pool, &bus, &key).unwrap());
     assert_eq!(row(&mut admin, &o, &key), (2, None, true, true));

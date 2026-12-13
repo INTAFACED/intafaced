@@ -1,6 +1,3 @@
-// Proves, without starting or touching anything: the fee-parts script refuses bad arguments, its TEST rule is a
-// percentage plus a flat amount with no clamp, and a second run with the rule live changes nothing.
-// Run: node --test tooling/scripts/local-test-merchant-fee-parts.test.mjs
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { JOURNEY_FEE_PARTS_RULE, feePartsArgs, feePartsPlan, feePartsRequestId } from './local-test-merchant-fee-parts.mjs';

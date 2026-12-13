@@ -16,9 +16,7 @@ import { percentOf } from './venue-risk-logic';
 type T = ReturnType<typeof venueAccountCopy.useCopy>['t'];
 type Tab = 'fees' | 'vip' | 'account' | 'bills' | 'eligible';
 const TABS: readonly Tab[] = ['fees', 'vip', 'account', 'bills', 'eligible'];
-/** Account reads change only when the person trades or the venue books something: read every 5 s while open. */
 const ACCOUNT_POLL_MS = 5_000;
-/** How far back the bills log reads. */
 const BILLS_WINDOW_MS = 90 * 24 * 60 * 60 * 1000;
 
 interface VenueRef {
@@ -27,7 +25,6 @@ interface VenueRef {
   readonly test: boolean;
 }
 
-/** Every venue the door connects, the primary first; an older door names only the primary. */
 function venuesOf(status: VenueUp): VenueRef[] {
   const listed = (status.venues ?? [])
     .filter((v): v is typeof v & { venueId: string } => v.venueId !== null)
@@ -35,12 +32,6 @@ function venuesOf(status: VenueUp): VenueRef[] {
   return listed.length > 0 ? listed : [{ id: status.venue.id, name: status.venue.displayName, test: status.test }];
 }
 
-/**
- * J-derivatives-12: the trader's "is my account what I think it is" view on the venue futures desk, for each connected
- * venue: our fees beside the venue's, its VIP levels and other fees, the account's balances, summary and configuration, the
- * bills log, and the instruments it may open. Every figure is the venue's own as it reports it, line by line; our builder
- * fee is ours and each fill's carries the ledger entry we booked it under. Nothing is recomputed or filled in.
- */
 export function VenueAccount({ status, owner }: { status: VenueUp; owner: string }) {
   const { t } = venueAccountCopy.useCopy();
   const [tab, setTab] = useState<Tab>('fees');
@@ -86,8 +77,6 @@ function Rate({ bps, t }: { bps: VenueFeeRates['makerFeeBps']; t: T }) {
   if (shown.kind === 'zero') return <>{t('Zero fee')}</>;
   return <>{shown.kind === 'rebate' ? t('Rebate', { pct: shown.value }) : t('Pct', { pct: shown.value })}</>;
 }
-
-// ── #1 My fees ──
 
 function FeesPanel({ venue, owner }: { venue: VenueRef; owner: string }) {
   const { t } = venueAccountCopy.useCopy();
@@ -170,8 +159,6 @@ function FeeRow({ m, t }: { m: VenuePublicFees['value']['markets'][number]; t: T
   );
 }
 
-// ── #2 VIP levels and the venue's other fees ──
-
 function VipPanel({ venue, owner }: { venue: VenueRef; owner: string }) {
   const { t } = venueAccountCopy.useCopy();
   const api = useVenueApi();
@@ -225,8 +212,6 @@ function OtherFeeRow({ f, t }: { f: VenueOtherFee; t: T }) {
     </tr>
   );
 }
-
-// ── #3 Balances, summary and configuration ──
 
 function AccountPanel({ venue, owner }: { venue: VenueRef; owner: string }) {
   const { t } = venueAccountCopy.useCopy();
@@ -329,7 +314,6 @@ function SummaryLine({ name, label, value, balance = true }: { name: string; lab
   );
 }
 
-/** One perpetual's margin mode and leverage as the venue holds them for the account, and the collateral it takes there. */
 function ConfigRow({ market, venue, owner }: { market: VenueMarket; venue: VenueRef; owner: string }) {
   const { t } = venueAccountCopy.useCopy();
   const api = useVenueApi();
@@ -362,8 +346,6 @@ function ConfigRow({ market, venue, owner }: { market: VenueMarket; venue: Venue
   );
 }
 
-// ── #4 Bills ──
-
 function BillsPanel({ venue, owner }: { venue: VenueRef; owner: string }) {
   const { t } = venueAccountCopy.useCopy();
   const api = useVenueApi();
@@ -373,7 +355,6 @@ function BillsPanel({ venue, owner }: { venue: VenueRef; owner: string }) {
   const fills = useVenueRead((signal) => api.fills(owner, since, signal, { venueId: venue.id }), `bills-fills:${key}`, ACCOUNT_POLL_MS);
   const liquidations = useVenueRead((signal) => api.liquidations(owner, signal, venue.id), `bills-liq:${key}`, ACCOUNT_POLL_MS);
   const ours = useVenueRead((signal) => api.builderFees(owner, since, signal, venue.id), `bills-ours:${key}`, ACCOUNT_POLL_MS);
-  // A kind the venue publishes none of adds no line and is named as not published; it never blanks the others.
   const reads = { funding, fills, liquidations, builderFees: ours };
   const unpublished = (Object.keys(reads) as (keyof typeof reads)[]).filter((k) => !reads[k].data && isNotOffered(reads[k].failure));
   const lines = <V,>(r: { data: { value: V[] } | null; failure: { code?: string } | null }): V[] | null =>
@@ -459,8 +440,6 @@ function BillRow({ b, t }: { b: VenueBill; t: T }) {
     </tr>
   );
 }
-
-// ── #5 Eligible instruments and the settle currency ──
 
 function EligiblePanel({ venue }: { venue: VenueRef }) {
   const { t } = venueAccountCopy.useCopy();

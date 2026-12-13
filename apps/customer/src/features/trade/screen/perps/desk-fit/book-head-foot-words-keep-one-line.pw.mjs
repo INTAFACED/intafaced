@@ -1,8 +1,3 @@
-// The redesign's workspace picture (S01, issue 12921), in a production build on the demo world (perps-fit.playwright.config.mjs):
-// a label or a time in a panel's head or foot is one line. In the chart's book column on the Trade layout, the head's
-// "Account day P&L" left "P&L" alone on a second line, and the foot's "As of" time broke over two lines beside Flatten.
-// Each now keeps one line, whole, and every head figure stays inside the column. Checked at 1710x985; at 1440x900 the
-// Trade layout's chart panel is under the 760px from which its book stays open (issue 12877): no book column to check.
 import { expect, test } from '@playwright/test';
 import { openDesk, useDemoNode } from '../testing/desk-fit.test-util.mjs';
 

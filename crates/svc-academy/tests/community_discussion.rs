@@ -1,8 +1,3 @@
-//! `curriculum/discussion.db.test.ts` (AC-rooms-01) against Postgres: topics come pinned first with General; only enrolled
-//! learners read and post; a retry is one post; a non-image or oversized file and a blank owner value refuse by name; the
-//! asker's accepted answer moves; follow and like are set once; an anonymous post hides its author from classmates and
-//! not from staff. Then the moderation outbox at each crash point (publish ok and the `notified_at` write fails; the
-//! publish fails), and the discussion calls through the door.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -34,9 +29,7 @@ const STRANGER: &str = "77777777-7777-4777-8777-777777777777";
 const NOW_ISO: &str = "2026-10-24T19:00:00.000Z";
 const PNG: &str =
     "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=";
-/// `Buffer.from('%PDF-1.4\n').toString('base64')`.
 const PDF: &str = "JVBERi0xLjQK";
-/// `Buffer.from('<svg/>').toString('base64')`.
 const SVG: &str = "PHN2Zy8+";
 const LIMITS: Limits = Limits {
     post_max_chars: Some(100),
@@ -47,7 +40,6 @@ fn now() -> Instant {
     at(NOW_ISO)
 }
 
-/// A published free course, and enrolments for ME and PEER.
 fn course(db: &TestDb) -> String {
     let id = community_support::course(db, "risk-basics", "published", STAFF, NOW_ISO);
     for user in [ME, PEER] {
@@ -60,7 +52,6 @@ fn count(db: &TestDb, table: &str) -> String {
     one(db, &format!("SELECT count(*)::text FROM academy.{table}"))
 }
 
-/// `post(d, over)`: the default post, with what `over` changes.
 struct Post<'a> {
     kind: &'a str,
     title: &'a str,
@@ -217,7 +208,6 @@ fn makes_one_post_of_a_retry_and_refuses_blank_or_exceeded_owner_values_and_a_no
     course(&db);
     let first = post(&store, LIMITS, &Post::default()).unwrap();
     assert_eq!(post(&store, LIMITS, &Post::default()).unwrap(), first);
-    // Two sends of one request at once both answer.
     let both: Vec<_> = std::thread::scope(|sc| {
         let hs: Vec<_> = (0..2)
             .map(|_| {
@@ -275,7 +265,6 @@ fn makes_one_post_of_a_retry_and_refuses_blank_or_exceeded_owner_values_and_a_no
         )),
         "academy.attachment_type_refused"
     );
-    // Declared as an image, but its bytes are not one.
     assert_eq!(
         code(post(
             &store,
@@ -334,7 +323,6 @@ fn makes_one_post_of_a_retry_and_refuses_blank_or_exceeded_owner_values_and_a_no
         discussion::image(&Db(&store), PEER, &s(&first, "id")).unwrap(),
         Json::Null
     );
-    // A request id answers only the same send: an edited draft under it, or a reply under a post's id, is refused.
     assert_eq!(
         code(post(
             &store,
@@ -373,7 +361,6 @@ fn puts_the_accepted_answer_first_moves_it_on_a_second_accept_and_lets_only_the_
         &reply(&store, &q, "TEST A fixed amount.", "r:2", PEER, later).unwrap(),
         "id",
     );
-    // A retried reply is the same reply.
     assert_eq!(
         s(
             &reply(&store, &q, "TEST A fixed amount.", "r:2", PEER, now()).unwrap(),
@@ -490,14 +477,11 @@ fn shows_classmates_no_name_or_account_for_an_anonymous_post_and_staff_the_accou
     assert!(b(p, "anonymous"));
 }
 
-// ── The moderation outbox at each crash point ─────────────────────────────
-
 const STAFF_MOD: Moderator<'static> = Moderator {
     user_id: STAFF,
     may_write: true,
 };
 
-/// Where the outbox tells a failure: each line `<event id>: <why>`.
 fn push(log: &Mutex<Vec<String>>, e: &str, id: &str) {
     log.lock().unwrap().push(format!("{id}: {e}"));
 }
@@ -511,7 +495,6 @@ fn a_publish_whose_notified_at_write_fails_is_sent_again_under_the_same_business
     let Some((db, store)) = setup() else { return };
     course(&db);
     let q = s(&post(&store, LIMITS, &Post::default()).unwrap(), "id");
-    // The crash point: the bus took the notice, then the `notified_at` write fails.
     community_support::exec(
         &db,
         "CREATE FUNCTION academy.refuse_notified() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'TEST notified_at write fails'; END $$;
@@ -540,7 +523,6 @@ fn a_publish_whose_notified_at_write_fails_is_sent_again_under_the_same_business
     assert_eq!(log.lock().unwrap().len(), 1);
     assert!(log.lock().unwrap()[0].starts_with(&event_id));
 
-    // The next drain sends it again under the same key, and the write lands.
     community_support::exec(
         &db,
         "DROP TRIGGER refuse_notified ON academy.moderation_events",
@@ -593,7 +575,6 @@ fn a_failed_publish_leaves_the_notice_waiting_the_delete_stands_and_a_later_drai
         ),
         "true"
     );
-    // A repeat answers with the first event, and still sends nothing while the bus is down.
     let again =
         moderation::delete_post(&Db(&store), &outbox, &q, "TEST spam", STAFF_MOD, now()).unwrap();
     assert_eq!(again, deleted);
@@ -613,8 +594,6 @@ fn a_failed_publish_leaves_the_notice_waiting_the_delete_stands_and_a_later_drai
     assert_eq!(s(payload, "reason"), "TEST spam");
     assert_eq!(waiting(&db), "0");
 }
-
-// ── Through the door ─────────────────────────────────────────────────────
 
 #[test]
 fn the_door_posts_with_the_owner_limits_and_refuses_by_name_while_they_are_blank() {
@@ -658,7 +637,6 @@ fn the_door_posts_with_the_owner_limits_and_refuses_by_name_while_they_are_blank
     ));
     assert_eq!(items(&listed).len(), 1);
     assert_eq!(s(&items(&listed)[0], "id"), s(&made, "id"));
-    // A stranger reads nothing.
     let (_, _, cause) = refused(&query(
         &set,
         STRANGER,
@@ -669,8 +647,6 @@ fn the_door_posts_with_the_owner_limits_and_refuses_by_name_while_they_are_blank
     assert_eq!(cause, "academy.enrolment_required");
 }
 
-/// #10298: a request id already used on one course, sent again on another, refuses `academy.request_reused` and
-/// writes nothing; it never answers with the first course's post.
 #[test]
 fn reusing_a_client_request_id_on_another_course_refuses_request_reused() {
     let Some((db, store)) = setup() else { return };

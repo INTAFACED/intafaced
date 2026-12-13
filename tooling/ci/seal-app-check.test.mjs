@@ -1,6 +1,3 @@
-// seal-app-check.mjs: only the newest seal run on a head writes the App's `CI merge seal`; it opens in progress, is
-// reused within its run, and closes with the seal job's final result (failing closed on anything unknown) as the App's
-// newest check; merge-seal.yml gives the App's key to the steps that need it alone.
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
@@ -12,7 +9,6 @@ const RUN = '123';
 const RUN_URL = 'https://github.com/o/r/actions/runs/123';
 const ctx = { repo: REPO, sha: SHA, runId: RUN, runUrl: RUN_URL };
 
-/** A fake GitHub: the App's calls answer GETs with `listed` and give a new check run id 900; its run list answers `runs`. */
 function fake({ listed = [], runs = [{ id: 123, event: 'pull_request_target' }] } = {}) {
   const calls = [];
   const call = async (method, path, body) => {
@@ -69,8 +65,8 @@ test('a newer pull_request_target seal run on the head is the one that writes', 
 
 test('a re-run of an older run is the newest: newer is the attempt that started later, not the higher id (intafaced #12580)', () => {
   const rerun = [
-    { id: 123, event: 'pull_request_target', run_started_at: '2026-12-02T19:36:21Z' }, // attempt 2
-    { id: 200, event: 'pull_request_target', run_started_at: '2026-12-02T19:34:51Z' }, // attempt 1, its seal skipped
+    { id: 123, event: 'pull_request_target', run_started_at: '2026-12-02T19:36:21Z' },
+    { id: 200, event: 'pull_request_target', run_started_at: '2026-12-02T19:34:51Z' },
   ];
   assert.equal(newerRun(rerun, '123'), null, 'the re-run writes, open and close alike');
   assert.equal(newerRun(rerun, '200').id, 123, 'the higher id, started earlier, defers to the re-run');
@@ -138,7 +134,6 @@ test("--close completes this run's check when it is the newest, else posts the v
     assert.equal(a.calls[1].body.status, 'completed');
     assert.equal(a.calls[1].body.conclusion, conclusion);
 
-    // None open (its open failed), or another check made after it: a new completed one, so the newest is this verdict.
     for (const listed of [[], [check({ id: 42 }), check({ id: 43, external_id: '99' })]]) {
       const b = fake({ listed });
       await close({ ...b, ...ctx, jobStatus });
@@ -195,7 +190,6 @@ test("merge-seal.yml: the App's key reaches only its mint steps, the token only 
   const tokened = steps.filter((s) => s.includes('outputs.token'));
   assert.equal(tokened.length, 4);
   for (const s of tokened) {
-    // The read token goes to --prior alone; the write token to --open and --close.
     assert.match(
       s,
       /APP_TOKEN: \$\{\{ steps\.app-token\.outputs\.token \}\}[^]*--(?:open|close)(?:\n|$)|APP_TOKEN: \$\{\{ steps\.prior-token\.outputs\.token \}\}[^]*--prior(?:\n|$)/,
@@ -241,7 +235,6 @@ test('a run made while an older one writes: the older run sets what it wrote to 
   for (const step of [open, close]) {
     let reads = 0;
     const f = fake({ listed: [check({ id: 42 })] });
-    // The first read (before writing) sees this run as the newest; the read after the write finds run 200.
     const read = async () => ({ workflow_runs: reads++ === 0 ? [{ id: 123, event: 'pull_request_target' }] : NEWER });
     const r = await step({ ...f, read, ...ctx, jobStatus: 'success' });
     assert.match(r.skipped, /run 200 started while this one wrote; check 42 set to cancelled/);
@@ -258,9 +251,6 @@ test("#13213: the App's check spends the App's budget alone, so a spent workflow
   for (const s of steps) assert.doesNotMatch(s, /secrets\.GITHUB_TOKEN/);
 });
 
-// project-state#4332: on a push or an open the seal-now step may wait for a spent budget's reset, but only on a head the
-// App's seal never stood on, read on the App's own budget; a head sealed before (the same commit pushed again) must not
-// keep that verdict standing while the step waits.
 test("#4332 --prior: the App's seal checks on the head, any status; another app's or name's never counts", async () => {
   assert.equal(await prior({ ...ctx, ...fake({ listed: [] }) }), false);
   assert.equal(await prior({ ...ctx, ...fake({ listed: [check({ status: 'completed', conclusion: 'success' })] }) }), true);
@@ -289,7 +279,6 @@ test('#4332 merge-seal.yml: the seal-now step waits for a reset only when --prio
   const read = step("Has the App's seal stood on this head before");
   assert.match(read, /\n {8}id: prior\n {8}continue-on-error: true\n {8}if: steps\.prior-token\.outcome == 'success'\n/);
   assert.match(read, /run: node tooling\/ci\/seal-app-check\.mjs --prior\n?$/);
-  // Unset (the read failed, or not a push or an open) and `true` both give no wait.
   assert.match(
     step('Seal now, or wait for the inputs'),
     /\n {10}API_BUDGET_WAIT_MIN: \$\{\{ steps\.prior\.outputs\.prior == 'false' && '61' \|\| '' \}\}\n/,
@@ -297,9 +286,6 @@ test('#4332 merge-seal.yml: the seal-now step waits for a reset only when --prio
   assert.ok(now.indexOf('--prior') < now.indexOf('--seal-now'));
 });
 
-// intafaced #13884 and #13843 (5 Dec 2026): run 47569949681's re-run gave the verdict, but deferred to run
-// 47570076655, started later and already finished with its seal waiting, so its `publish` job was skipped; nobody wrote
-// the App's seal and both green, armed PRs stayed blocked.
 const WAITED = [
   { id: 47569949681, event: 'pull_request_target', status: 'in_progress', run_started_at: '2026-12-05T21:13:35Z' },
   {
@@ -333,7 +319,6 @@ test('#13884: a newer run that finished without writing its verdict (it only wai
   assert.deepEqual(r, { conclusion: 'success' });
   assert.equal(f.calls.at(-1).body.conclusion, 'success');
   assert.ok(reads.includes('/repos/o/r/actions/runs/47570076655/attempts/1/jobs'), "the newer run's attempt's jobs are read");
-  // open alike: the waiting run never opens a check, so this run does.
   const g = fake();
   assert.ok((await open({ ...g, read: waitedRead('skipped').read, ...ctx, runId: '47569949681' })).id);
 });
@@ -343,9 +328,9 @@ test('#13884: a newer finished run that did write its verdict, or whose jobs are
   for (const read of [
     waitedRead('success').read,
     waitedRead('failure').read,
-    waitedRead(null).read, // a publisher queued: it will write
-    waitedRead('skipped', failedRun).read, // a run cancelled or failed is no wait
-    async (m, path) => (path.includes('/jobs') ? jobsOf('skipped', 'failure') : { workflow_runs: WAITED }), // its now job failed
+    waitedRead(null).read,
+    waitedRead('skipped', failedRun).read,
+    async (m, path) => (path.includes('/jobs') ? jobsOf('skipped', 'failure') : { workflow_runs: WAITED }),
     async (m, path) => {
       if (path.includes('/jobs')) throw new Error('GitHub 502');
       return { workflow_runs: WAITED };
@@ -368,7 +353,6 @@ test('#13884: --close gives a newer run still running a minute to finish, then w
   const r = await close({ ...f, read, wait: async (ms) => waits.push(ms), ...ctx, runId: '47569949681', jobStatus: 'success' });
   assert.deepEqual(r, { conclusion: 'success' });
   assert.ok(waits.length >= 1 && waits.length <= 4);
-  // Still running after a minute: it decides, as before.
   const stuck = [];
   const g = fake({ listed: [check({ id: 42, external_id: '47569949681' })] });
   const r2 = await close({

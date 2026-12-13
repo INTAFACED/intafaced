@@ -1,6 +1,6 @@
 import Fastify from 'fastify';
 import { fastifyTRPCPlugin } from '@trpc/server/adapters/fastify';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, afterEach, vi } from 'vitest';
 import { getAddress } from 'viem';
 import type { Principal } from '@intafaced/auth';
 import { createEdgeContext, encodePrincipal, router, serviceAuthHeadersForBody, signPrincipalHeader } from '@intafaced/contracts';
@@ -8,11 +8,15 @@ import { embeddedWalletKey } from '@intafaced/contracts/protocol-embedded-wallet
 import { MemoryEmbeddedWalletStore, type EmbeddedProviderOutcomeLine } from './embedded.js';
 import { MemoryPaidSignatureStore, monthOf, type PaidSignatureStore } from './paid-signatures.js';
 import { createEmbeddedWalletRouter } from './router.js';
+const TEST_NOW_MS = Date.parse('2026-12-13T00:00:00.000Z');
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(TEST_NOW_MS);
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
 
-/**
- * `embeddedWallet.spend` and `embeddedWallet.outcome` are callable only by the services that prepare
- * signatures (`svc-trade`), never by a signed-in person or an unlisted service.
- */
 const EDGE_SECRET = 'a-protocol-embedded-s2s-test-edge-secret-long';
 const INTERNAL_SECRET = 'a-protocol-embedded-s2s-test-internal-secret!';
 const ALICE = '44444444-4444-4444-8444-444444444444';
@@ -27,7 +31,7 @@ function personHeaders(userId = ALICE): Record<string, string> {
     scopes: ['protocol:read'],
     tier: 'full',
     mfa: true,
-    expiresAt: new Date(Date.now() + 60_000),
+    expiresAt: new Date(TEST_NOW_MS + 60_000),
   } as Principal);
   return {
     'content-type': 'application/json',

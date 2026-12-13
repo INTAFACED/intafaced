@@ -5,29 +5,29 @@
 :root .vk {
   display: flex;
   flex-direction: column;
-  gap: 3.5rem;
-  max-inline-size: 72rem;
+  gap: 3.0625rem;
+  max-inline-size: 63rem;
   margin-inline: auto;
-  padding: 2.5rem 1.25rem 4rem;
+  padding: 2.1875rem 1.09375rem 3.5rem;
   color: var(--lit-text-1);
   font-family: var(--lit-font-ui);
 }
 :root .vk code {
   font-family: var(--lit-font-mono);
-  font-size: 0.8125rem;
+  font-size: 0.7109375rem;
   color: var(--lit-text-2);
 }
 :root .vk-head h1 {
-  margin: 0.5rem 0 0.75rem;
+  margin: 0.4375rem 0 0.65625rem;
   font-family: var(--lit-font-figure);
   font-stretch: 125%;
   font-weight: 600;
-  font-size: clamp(2rem, 7vw, 3.5rem);
+  font-size: clamp(1.75rem, 7vw, 3.0625rem);
   line-height: 1;
   letter-spacing: -0.04em;
 }
 :root .vk-head p {
-  max-inline-size: 40rem;
+  max-inline-size: 35rem;
   margin: 0;
   color: var(--lit-text-2);
 }
@@ -42,14 +42,14 @@
 :root .vk-block {
   display: flex;
   flex-direction: column;
-  gap: 1.25rem;
+  gap: 1.09375rem;
 }
 :root .vk-block__head {
   display: flex;
   flex-wrap: wrap;
   align-items: baseline;
-  gap: 0.25rem 1rem;
-  padding-block-start: 1rem;
+  gap: 0.21875rem 0.875rem;
+  padding-block-start: 0.875rem;
   border-block-start: 1px solid var(--lit-line-strong);
 }
 :root .vk-block__head h2 {
@@ -68,15 +68,15 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 0.75rem;
+  gap: 0.65625rem;
 }
 :root .vk-grid {
   display: flex;
   flex-direction: column;
-  gap: 1rem;
+  gap: 0.875rem;
 }
 :root .vk-panel {
-  padding: 1.25rem;
+  padding: 1.09375rem;
   border-radius: var(--lit-radius-panel);
   background: var(--lit-solid-bg);
   box-shadow: var(--lit-solid-lip), var(--lit-solid-shadow);
@@ -85,15 +85,15 @@
 /* Colour roles */
 /* A palette scope draws on its own page colour, so its swatches are seen where they will sit. */
 :root .vk-palette {
-  padding: 1rem;
+  padding: 0.875rem;
   border-radius: var(--lit-radius-panel);
   background: var(--lit-page);
   color: var(--lit-text-1);
 }
 :root .vk-swatches {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(8.5rem, 1fr));
-  gap: 0.75rem;
+  grid-template-columns: repeat(auto-fill, minmax(7.4375rem, 1fr));
+  gap: 0.65625rem;
   margin: 0;
   padding: 0;
   list-style: none;
@@ -101,13 +101,13 @@
 :root .vk-swatch {
   display: flex;
   flex-direction: column;
-  gap: 0.25rem;
+  gap: 0.21875rem;
   font-size: var(--lit-type-label-size);
 }
 :root .vk-swatch__chip {
   display: block;
-  block-size: 4rem;
-  margin-block-end: 0.375rem;
+  block-size: 3.5rem;
+  margin-block-end: 0.328125rem;
   border-radius: var(--lit-radius-tile);
   box-shadow: inset 0 0 0 1px var(--lit-line-strong);
 }
@@ -116,7 +116,7 @@
 }
 :root .vk-contrast {
   display: grid;
-  gap: 1.5rem;
+  gap: 1.3125rem;
 }
 @media (min-width: 1024px) {
   :root .vk-contrast {
@@ -125,7 +125,7 @@
   }
 }
 :root .vk-caption {
-  padding-block-end: 0.5rem;
+  padding-block-end: 0.4375rem;
   caption-side: top;
   text-align: start;
   font-size: var(--lit-type-label-size);
@@ -137,7 +137,7 @@
   font-size: var(--lit-type-label-size);
 }
 :root .vk-measures :is(th, td) {
-  padding: 0.625rem 0.5rem;
+  padding: 0.546875rem 0.4375rem;
   border-block-end: 1px solid var(--lit-line);
   text-align: start;
   font-weight: 400;
@@ -162,9 +162,9 @@
 :root .vk-sample {
   display: inline-grid;
   place-items: center;
-  min-inline-size: 5.5rem;
-  block-size: 2rem;
-  padding-inline: 0.625rem;
+  min-inline-size: 4.8125rem;
+  block-size: 1.75rem;
+  padding-inline: 0.546875rem;
   border-radius: var(--lit-radius-key);
   background: var(--bg);
   color: var(--fg);
@@ -172,16 +172,16 @@
   box-shadow: inset 0 0 0 1px var(--lit-line);
 }
 :root .vk-sample[data-sample='ring'] {
-  min-inline-size: 3.5rem;
+  min-inline-size: 3.0625rem;
   outline: 2px solid var(--fg);
-  outline-offset: 0.1875rem;
+  outline-offset: 0.1640625rem;
 }
 :root .vk-apart {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 0.5rem;
-  padding: 1.25rem;
+  gap: 0.4375rem;
+  padding: 1.09375rem;
   border-radius: var(--lit-radius-panel);
   background: var(--lit-solid-bg);
   box-shadow: var(--lit-solid-lip);
@@ -189,8 +189,8 @@
 :root .vk-apart__chip {
   display: grid;
   place-items: center;
-  inline-size: 5.5rem;
-  block-size: 5.5rem;
+  inline-size: 4.8125rem;
+  block-size: 4.8125rem;
   border-radius: 50%;
   color: var(--lit-on-accent);
   font-size: var(--lit-type-label-size);
@@ -201,7 +201,7 @@
 }
 :root .vk-apart p {
   flex-basis: 100%;
-  margin: 0.5rem 0 0;
+  margin: 0.4375rem 0 0;
   font-size: var(--lit-type-label-size);
   color: var(--lit-text-2);
 }
@@ -215,16 +215,16 @@
 }
 :root .vk-type__row {
   display: grid;
-  grid-template-columns: 11rem minmax(0, 1fr);
+  grid-template-columns: 9.625rem minmax(0, 1fr);
   align-items: center;
-  gap: 1.5rem;
-  padding-block: 1rem;
+  gap: 1.3125rem;
+  padding-block: 0.875rem;
   border-block-end: 1px solid var(--lit-line);
 }
 :root .vk-type__row dt {
   display: flex;
   flex-direction: column;
-  gap: 0.125rem;
+  gap: 0.109375rem;
   font-size: var(--lit-type-label-size);
 }
 :root .vk-type__row dt small {
@@ -237,7 +237,7 @@
 @media (max-width: 767px) {
   :root .vk-type__row {
     grid-template-columns: minmax(0, 1fr);
-    gap: 0.5rem;
+    gap: 0.4375rem;
   }
 }
 :root .vk-type p {
@@ -247,7 +247,7 @@
   font-family: var(--lit-font-figure);
   font-stretch: 125%;
   font-weight: 600;
-  font-size: clamp(2.75rem, 10vw, 5rem);
+  font-size: clamp(2.40625rem, 10vw, 4.375rem);
   line-height: 1;
   letter-spacing: -0.045em;
 }
@@ -262,7 +262,7 @@
   font-weight: 600;
 }
 :root .vk-type__body {
-  max-inline-size: 36rem;
+  max-inline-size: 31.5rem;
   font-size: var(--lit-type-body-size);
   color: var(--lit-text-2);
 }
@@ -271,14 +271,14 @@
 :root .vk-balance {
   display: flex;
   align-items: center;
-  gap: 0.75rem;
+  gap: 0.65625rem;
   margin: 0;
 }
 
 /* The money object, ready and loading */
 :root .vk-object {
   display: grid;
-  gap: 1.5rem;
+  gap: 1.3125rem;
 }
 @media (min-width: 1024px) {
   :root .vk-object {
@@ -292,7 +292,7 @@
   margin: 0;
 }
 :root .vk-state figcaption {
-  margin-block-end: 0.75rem;
+  margin-block-end: 0.65625rem;
   font-size: var(--lit-type-micro-size);
   letter-spacing: var(--lit-type-micro-tracking);
   text-transform: uppercase;
@@ -311,14 +311,14 @@
 :root .vk-inputs {
   display: flex;
   flex-direction: column;
-  gap: 1.5rem;
-  max-inline-size: 30rem;
-  padding: 1.5rem;
+  gap: 1.3125rem;
+  max-inline-size: 26.25rem;
+  padding: 1.3125rem;
 }
 :root .vk-select {
   display: flex;
   flex-direction: column;
-  gap: 0.5rem;
+  gap: 0.4375rem;
   font-size: var(--lit-type-label-size);
   color: var(--lit-text-2);
 }
@@ -326,18 +326,18 @@
 /* Rows */
 :root .vk-list {
   margin: 0;
-  padding: 0.5rem 1.25rem;
+  padding: 0.4375rem 1.09375rem;
   list-style: none;
   border-radius: var(--lit-radius-panel);
   background: var(--lit-solid-bg);
   box-shadow: var(--lit-solid-lip), var(--lit-solid-shadow);
-  max-inline-size: 36rem;
+  max-inline-size: 31.5rem;
 }
 :root .vk-list__row {
   display: flex;
   align-items: center;
-  gap: 0.875rem;
-  min-block-size: 4.5rem;
+  gap: 0.765625rem;
+  min-block-size: 3.9375rem;
 }
 :root .vk-list__row + .vk-list__row {
   border-block-start: 1px solid var(--lit-line);
@@ -346,7 +346,7 @@
   display: flex;
   flex: 1;
   flex-direction: column;
-  gap: 0.125rem;
+  gap: 0.109375rem;
 }
 :root .vk-list__name small {
   color: var(--lit-text-2);
@@ -356,7 +356,7 @@
   display: flex;
   flex-direction: column;
   align-items: flex-end;
-  gap: 0.125rem;
+  gap: 0.109375rem;
   font-family: var(--lit-font-figure);
   font-weight: 600;
 }
@@ -366,7 +366,7 @@
 }
 :root .vk-table {
   overflow-x: auto;
-  padding: 0.5rem 1rem;
+  padding: 0.4375rem 0.875rem;
   border-radius: var(--lit-radius-panel);
   background: var(--lit-solid-bg);
   box-shadow: var(--lit-solid-lip), var(--lit-solid-shadow);
@@ -384,34 +384,10 @@
   }
 }
 
-/* The tab bar, drawn on its own here: on a phone the live one floats at the foot of the screen */
-:root .vk-tabbar {
-  max-inline-size: 26rem;
-}
-:root .vk-tabbar .mobile-doors {
-  display: flex;
-  position: relative;
-  inset: auto;
-}
-:root .vk-tabbar .mobile-doors a {
-  display: flex;
-  flex: 1;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 0.125rem;
-  text-decoration: none;
-}
-@media (max-width: 767px) {
-  :root .vk-tabbar {
-    display: none;
-  }
-}
-
 /* The chart */
 :root .vk-chart {
-  max-inline-size: 44rem;
-  padding: 1.25rem 1.25rem 1rem;
+  max-inline-size: 38.5rem;
+  padding: 1.09375rem 1.09375rem 0.875rem;
   border-radius: var(--lit-radius-panel);
   background: var(--lit-solid-bg);
   box-shadow: var(--lit-solid-lip), var(--lit-solid-shadow);
@@ -421,21 +397,21 @@
   flex-wrap: wrap;
   align-items: flex-end;
   justify-content: space-between;
-  gap: 1rem;
-  margin-block-end: 1rem;
+  gap: 0.875rem;
+  margin-block-end: 0.875rem;
 }
 :root .vk-chart__figure {
-  margin: 0.375rem 0 0;
+  margin: 0.328125rem 0 0;
   font-family: var(--lit-font-figure);
   font-stretch: 125%;
   font-weight: 600;
-  font-size: 1.75rem;
+  font-size: 1.53125rem;
   letter-spacing: -0.03em;
 }
 :root .vk-chart__axis {
   display: flex;
   justify-content: space-between;
-  margin: 0.5rem 0 0;
+  margin: 0.4375rem 0 0;
   font-size: var(--lit-type-micro-size);
   color: var(--lit-text-3);
 }
@@ -443,7 +419,7 @@
 /* States */
 :root .vk-states {
   display: grid;
-  gap: 1rem;
+  gap: 0.875rem;
 }
 @media (min-width: 1024px) {
   :root .vk-states {
@@ -455,8 +431,8 @@
 :root .vk-kv {
   display: flex;
   flex-direction: column;
-  gap: 0.5rem;
-  margin: 1.25rem 0;
+  gap: 0.4375rem;
+  margin: 1.09375rem 0;
 }
 :root .vk-kv div {
   display: flex;
@@ -473,31 +449,31 @@
 /* The parts added for intafaced issue 9326: layout only; each part draws itself. */
 :root .vk-controls {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr));
-  gap: 1rem;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 15.75rem), 1fr));
+  gap: 0.875rem;
 }
 :root .vk-stack {
   display: flex;
   flex-direction: column;
-  gap: 1rem;
+  gap: 0.875rem;
 }
 :root .vk-inline {
   display: flex;
   align-items: center;
-  gap: 0.75rem;
+  gap: 0.65625rem;
   color: var(--lit-text-1);
 }
 :root .vk-rail {
   display: flex;
-  block-size: 24rem;
+  block-size: 21rem;
   overflow: hidden;
   border: 1px solid var(--lit-line);
   border-radius: var(--lit-radius-tile);
 }
 :root .vk-icons {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(6rem, 1fr));
-  gap: 0.75rem;
+  grid-template-columns: repeat(auto-fill, minmax(5.25rem, 1fr));
+  gap: 0.65625rem;
   margin: 0;
   padding: 0;
   list-style: none;
@@ -506,17 +482,17 @@
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 0.5rem;
-  padding: 0.75rem 0.5rem;
+  gap: 0.4375rem;
+  padding: 0.65625rem 0.4375rem;
   color: var(--lit-text-1);
   border-radius: var(--lit-radius-tile);
   background: var(--lit-solid-bg);
 }
 :root .vk-candles {
-  block-size: 22rem;
+  block-size: 19.25rem;
 }
 :root .vk-book {
   background: var(--lit-solid-bg);
-  max-inline-size: 24rem;
-  block-size: 34rem;
+  max-inline-size: 21rem;
+  block-size: 29.75rem;
 }
