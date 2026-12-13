@@ -24,6 +24,7 @@ export {
   useAsOfText,
   useEventTime,
   useOwner,
+  useOwnMadeWalletConnectedOnEveryDevice,
   useTradingAddress,
   useTradingWallet,
   useVenueApi,

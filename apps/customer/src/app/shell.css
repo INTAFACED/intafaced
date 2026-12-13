@@ -121,18 +121,8 @@
   }
   .tb-badge {
     position: absolute;
-    inset-block-start: calc(var(--if-space-0-5) * -1);
-    inset-inline-end: calc(var(--if-space-1) * -1);
-    min-inline-size: var(--if-space-4);
-    block-size: var(--if-space-4);
-    padding: 0 var(--if-space-1);
     border-radius: var(--lit-radius-key);
     background: var(--lit-text-1);
-    color: var(--lit-page);
-    font-size: var(--lit-type-micro-size);
-    line-height: var(--lit-type-micro-line);
-    font-weight: 600;
-    text-align: center;
   }
   .tb-account {
     position: relative;
@@ -479,28 +469,14 @@
   box-shadow: var(--lit-secondary-shadow);
   color: var(--lit-text-1);
 }
-/* The bell's count: a ring of the bar's own colour cuts it from the bell. At 18px the digit's whole text box (the
-   font's ascent and descent) sits on the pill; at 15px its corners reached the ring and read 1:1, at 17px the pill's
-   anti-aliased edge 4.3:1 (issue 10984). Its centre stays where the 15px pill's was. */
+/* Something unread: the drawing's 7px dot at the bell's shoulder, ringed in the bar's own colour. It carries no figure: the
+   count is in the key's name and in the panel it opens. Placed from the key's middle, so it keeps to the bell at any key size. */
 :root :is(.tb, .app-topbar-l, .app-topbar-p) .tb-badge {
-  inset-block-start: -0.3929rem;
-  inset-inline-end: -0.5357rem;
-  min-inline-size: 1.2857rem;
-  block-size: 1.2857rem;
-  padding-inline: 0.2143rem;
-  font-size: 0.7857rem;
-  line-height: 1.2857rem;
+  inset-block-start: calc(50% - 0.7857rem);
+  inset-inline-end: calc(50% - 0.7143rem);
+  inline-size: 0.5rem;
+  block-size: 0.5rem;
   box-shadow: 0 0 0 0.1429rem var(--lit-page);
-}
-/* In the app system's bars the count sits in the middle of its disc, its line no taller than its figure. */
-:root :is(.app-topbar-l, .app-topbar-p) .tb-badge {
-  display: grid;
-  place-items: center;
-  min-inline-size: 1.4286rem;
-  block-size: 1.4286rem;
-  /* it reaches no further past the bell than the bar's own margin, at any text size */
-  inset-inline-end: -0.2857rem;
-  line-height: 1;
 }
 /* The bar's icon keys at the desk's measure and in its icon tone (redesign/shell.css .topbar-icon). */
 :root .tb .tb-icon-button {
@@ -720,8 +696,7 @@
   padding: 0;
 }
 @media (max-width: 1023.98px) {
-  :root .app-main--host .app-shell.app-scope,
-  :root .app-main--host .app-shell .app-cols {
+  :root .app-main--host .app-shell.app-scope {
     padding-block-start: var(--app-sp-4);
   }
   :root .if-app:has(.app-main--host) {

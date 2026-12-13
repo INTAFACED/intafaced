@@ -658,6 +658,44 @@ fn a_stolen_card_is_closed_and_replaced_and_its_open_partner_hold_released() {
     ledger_untouched(&k);
 }
 
+// Catches: a lost card closed while the partner still held the uncaptured part of a purchase whose release was never sent.
+#[test]
+fn a_lost_card_has_the_partner_give_back_the_rest_of_a_part_capture() {
+    let Some(k) = held() else { return };
+    let c = usdc(&k);
+    let auth = id(&authorize(&k, &c, "jb14-lost-part", "40").ok());
+    k.door
+        .cards_deps(now(), |d| {
+            book(d)
+                .unwrap()
+                .capture(&key("capture", &auth), &key("hold", &auth), "30")
+                .map(drop)
+                .map_err(|_| "the TEST partner refused the capture")
+        })
+        .unwrap();
+    k.db.client()
+        .batch_execute(&format!(
+            "INSERT INTO bank.card_settlements (authorization_id, sequence, kind, amount, money_book, status, partner_ref, settled_at) \
+             VALUES ('{auth}', 0, 'capture', 30, 'partner', 'settled', 'TEST-card-partner:capture', now())"
+        ))
+        .unwrap();
+    assert_eq!(figures_of_user(&k), pair("60", "10"));
+    let r = call(
+        &k,
+        HOLDER,
+        CUSTOMER,
+        "cards.replace",
+        &Json::obj([
+            ("cardId", Json::str(c)),
+            ("replacementId", Json::str(uuid())),
+            ("reason", Json::str("lost")),
+        ]),
+    );
+    assert_eq!(r.0, 200, "{}", r.1.compact());
+    assert_eq!(figures_of_user(&k), pair("70", "0"));
+    ledger_untouched(&k);
+}
+
 fn figures_of_user(k: &Kit) -> (String, String) {
     let f = k
         .door

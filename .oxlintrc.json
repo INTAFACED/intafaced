@@ -49,6 +49,7 @@
     "garden/no-raw-stored-search": "error",
     "garden/no-call-by-name": "error",
     "garden/no-runtime-swap": "error",
+    "garden/hold-release-door": "error",
     "garden/no-raw-ledger-post": "error",
     "garden/no-hand-post-outcome": "error",
     "garden/no-unlocked-read-modify-write": "error",
@@ -63,6 +64,7 @@
     "garden/no-switch-router": "error",
     "garden/no-bank-list": "error",
     "garden/no-box-own-read": "error",
+    "garden/no-plain-gh": "error",
     "garden/no-cross-feature-import": "error",
     "garden/entry-only-reexports": "error",
     "garden/no-source-text-test": "error",
@@ -91,7 +93,6 @@
         "tooling/ci/github-fetch.mjs",
         "tooling/ci/dependency-audit.mjs",
         "tooling/ci/rust-p99.mjs",
-        "tooling/ci/seal-app-check.mjs",
         "tooling/ci/look-gate/admin.mjs"
       ],
       "rules": {

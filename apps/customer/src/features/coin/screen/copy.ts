@@ -80,6 +80,8 @@ const messages = {
   'Couldn’t load your trades': 'Couldn’t load your trades.',
   'No activity yet': 'No {asset} activity yet',
   'No activity body': 'Your {asset} trades will show here.',
+  'No latest activity': 'No {asset} trades in your latest {count}',
+  'No latest activity body': 'Older {asset} activity may be under All.',
   Bitcoin: 'Bitcoin',
   Ethereum: 'Ethereum',
   Tether: 'Tether',
@@ -107,6 +109,8 @@ const es = {
   Arbitrum: 'Arbitrum',
   Purr: 'Purr',
   '{name}, spot': '{name}, al contado',
+  'No latest activity': 'Ninguna operación de {asset} entre tus últimas {count}',
+  'No latest activity body': 'Tu actividad anterior de {asset} puede estar en Todo.',
   'Mark price': 'Precio de marca',
   'Closing price': 'Precio de cierre',
   'The past 24 hours': 'Las últimas 24 horas',
@@ -197,6 +201,8 @@ const fr = {
   'Trade on the desk': 'Trader sur le bureau',
   Value: 'Valeur',
   'Couldn’t load your trades': 'Impossible de charger vos transactions.',
+  'No latest activity': 'Aucune transaction {asset} parmi vos {count} dernières',
+  'No latest activity body': 'Votre activité {asset} plus ancienne peut se trouver sous Tout.',
 } as const;
 
 export const coinCopy: ReturnType<typeof defineCopy<typeof messages>> = defineCopy('customer.coin', messages, { es, fr });
