@@ -58,6 +58,7 @@ export type BoardRead = {
   readonly narrowed: boolean;
   readonly fees?: readonly Entry[];
   readonly connect: boolean;
+  readonly refused?: string | null;
 };
 
 const CHIP_WORD = { all: 'All', trades: 'Trades', orders: 'Orders', deposits: 'Deposits', transfers: 'Transfers', fees: 'Fees' } as const;
@@ -158,7 +159,7 @@ export function ActivityBoard({
   const month = monthOf(new Date(now).toISOString(), timeZone);
   const oldest = feed?.items.at(-1)?.postedAt ?? null;
   const monthOpen = feed !== null && feed.hasMore && (oldest === null || monthOf(oldest, timeZone) >= month);
-  const whole = !read.narrowed && !read.connect && !monthOpen;
+  const whole = !read.narrowed && !read.connect && !read.refused && !monthOpen;
   const monthPages = useRef(0);
   const lookedFor = useRef(0);
   useWhenSet(useRestart([key, rows.length, feed]), (generation) => {
@@ -334,7 +335,7 @@ export function ActivityBoard({
     <div data-testid="money-more" className="app-errline app-errline--center">
       <LinkKey onPress={loadMore}>{t('Load more')}</LinkKey>
     </div>
-  ) : rows.length > 0 && last && !read.connect ? (
+  ) : rows.length > 0 && last && !read.connect && !read.refused ? (
     <div data-testid="money-end" className="app-errline app-errline--center">
       <span className="app-label app-t2">{t('That’s everything', { day: dayOf(last, timeZone, now) })}</span>
     </div>
@@ -372,7 +373,12 @@ export function ActivityBoard({
         </section>
       </Col>
       <Col span={8}>
-        <section className="app-panel" aria-label={t('All activity')} data-testid="money-card">
+        <section
+          className="app-panel"
+          aria-label={t('All activity')}
+          data-testid="money-card"
+          data-read={read.state === 'ready' && !read.part && !read.refused && !read.connect ? 'all' : 'some'}
+        >
           <div className="app-panel__head">
             <h2 className="app-head">
               {t('All activity')}
@@ -411,6 +417,7 @@ export function ActivityBoard({
           <FilterChips narrow={narrow} accounts={accounts} />
           {list}
           {foot}
+          {read.refused && typeof read.state !== 'object' ? <RefusedPart code={read.refused} /> : null}
           {read.connect && read.state === 'ready' ? <ConnectNote /> : null}
         </section>
       </Col>
@@ -470,6 +477,32 @@ export function ActivityBoard({
       ) : null}
       {sheet === 'statement' ? <StatementSheet onClose={() => setSheet(null)} /> : null}
     </>
+  );
+}
+
+function RefusedPart({ code }: { code: string }) {
+  const refusal = refusalCopy(code);
+  return (
+    <div data-testid="money-refused-part">
+      <ErrLine
+        icon="lock"
+        action={
+          refusal.action ? (
+            <Key variant="quiet" href={refusal.action.href}>
+              {refusal.action.label}
+            </Key>
+          ) : undefined
+        }
+      >
+        {refusal.title}
+        {refusal.reference ? (
+          <>
+            {' '}
+            <SupportRef reference={refusal.reference} />
+          </>
+        ) : null}
+      </ErrLine>
+    </div>
   );
 }
 

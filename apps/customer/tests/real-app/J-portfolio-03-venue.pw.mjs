@@ -1298,6 +1298,8 @@ test(`${J} #6 adds a note to an entry on the launch model and presses save twice
   const list = activityList(page);
   await expect(list).toBeVisible({ timeout: 30_000 });
   await connectWhenAsked(page, list.locator('[data-testid="money-act"][data-source="venue"]').first());
+  // Every source read: the wallet, the venue and the partner.
+  await expect(list).toHaveAttribute('data-read', 'all', { timeout: 30_000 });
   const rows = activityRows(page);
   const row = list.locator(`[data-testid="money-act"][data-source="partner"][data-ref="${entry.txId}"]`);
   await expect(row).toHaveCount(1, { timeout: 30_000 });
@@ -1336,6 +1338,7 @@ test(`${J} #6 adds a note to an entry on the launch model and presses save twice
   await page.goto('/money/activity');
   await expect(list).toBeVisible({ timeout: 30_000 });
   await connectWhenAsked(page, list.locator('[data-testid="money-act"][data-source="venue"]').first());
+  await expect(list).toHaveAttribute('data-read', 'all', { timeout: 30_000 });
   await expect.poll(async () => rows.count(), { timeout: 30_000 }).toBeGreaterThan(1);
   const noted = (await openActivityFilters(page)).getByRole('switch', { name: 'Only lines with a note', exact: true });
   await noted.click();
@@ -1459,11 +1462,17 @@ test(`${J} #8 opens activity on the launch model when it is empty, fails or is r
   const session = await api(fresh);
   const asked = await session.get(`/api/bank/trpc/activity.list?input=${encodeURIComponent(JSON.stringify({ limit: 10 }))}`);
   expect(asked.status, 'the bank refuses an unverified person their record').toBe(403);
-  // The screen says what will show here; the spending account's row opens what that account answered.
+  // The Activity screen says so in its list, with the way through and the reference one tap away.
   await page.goto('/money/activity');
-  await expect(page.getByTestId('money-connect')).toBeVisible({ timeout: 30_000 });
-  await expect(page.getByText(/Ref VER-/)).toHaveCount(0);
-  await page.getByRole('link', { name: /^Spending account/ }).click();
+  const said = activityList(page).locator('[data-slot="state-block"][data-kind="refused"]');
+  await expect(said).toContainText('Verify your identity first', { timeout: 30_000 });
+  await expect(said.getByRole('link', { name: 'Verify now', exact: true })).toHaveAttribute('href', '/verification');
+  await said.getByRole('button', { name: 'For support', exact: true }).click();
+  await expect(said).toContainText('Ref VER-1');
+  await expect(activityRows(page)).toHaveCount(0);
+  await expect(activityList(page).getByTestId('money-end')).toHaveCount(0);
+  // One tap inside, the spending account's own answer says the same.
+  await page.goto('/money/activity?view=sources');
   await expect(list).toBeVisible({ timeout: 30_000 });
   await expect(block('refused')).toContainText('Verify your identity first', { timeout: 30_000 });
   await expect(block('refused')).toContainText('Ref VER-1');

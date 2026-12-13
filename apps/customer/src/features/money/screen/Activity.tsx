@@ -99,9 +99,17 @@ function VenueActivity({ search, filters, onFilters, status }: Page & { status: 
     [lines, owner, venueOrders, notes, t, bank],
   );
   const is = (state: string) => asked.some((part) => part.state === state);
+  const refused = asked.flatMap((part) => (part.state === 'refused' ? [part.code] : []))[0] ?? null;
   const board: BoardRead = {
     entries,
-    state: is('reading') ? 'reading' : is('read') || !is('unread') ? 'ready' : 'unread',
+    state: is('reading')
+      ? 'reading'
+      : refused !== null && entries.length === 0
+        ? { refused }
+        : is('read') || !is('unread')
+          ? 'ready'
+          : 'unread',
+    refused,
     part: is('unread') || asked.some((part) => part.state === 'read' && part.missing === true),
     retry: reading.retry,
     feed: reading.bank.status === 'ready' ? reading.bank.data : null,
