@@ -1,5 +1,4 @@
 {
-  "apps/customer/src/features/pay/merchant-refund.test.ts": 4,
   "apps/customer/src/features/session/session-restore.test.ts": 1,
   "packages/db/src/claim.test.ts": 1,
   "packages/db/src/db.test.ts": 2,

@@ -87,7 +87,12 @@ import { listFuturesExecutions } from './futures/futures-executions.js';
 import { listPayoutsForUser } from './futures/futures-payouts.js';
 import { presentAccountFees, presentCcxtBalances, registerPrivateRest } from './private-rest.js';
 import { registerSupportBalanceRead } from './support/balance-read.js';
-import { registerSupportVenueLinks, registerSupportVenueWithdrawals, venueBalances } from './support/venue-reads.js';
+import {
+  registerSupportLinkedRecords,
+  registerSupportVenueLinks,
+  registerSupportVenueWithdrawals,
+  venueBalances,
+} from './support/venue-reads.js';
 import { bindExpireAt, withGtdGttPlace } from './spot/gtd-gtt-place.js';
 import { bindReduceOnly, withReduceOnlyPlace } from './spot/reduce-only-place.js';
 import { attachBoundClosePosition, withClosePosition } from './spot/close-position.js';
@@ -597,17 +602,19 @@ registerSupportBalanceRead(app, {
   s2s: doorS2s,
 });
 registerSupportVenueWithdrawals(app, { store: userVenue ? userVenueStore : null, secret: env.INTERNAL_SERVICE_SECRET, s2s: doorS2s });
-registerSupportVenueLinks(app, {
+const supportLinkDeps = {
   source: userVenue
     ? {
         venue: () => userVenue.venue(),
         store: userVenueStore,
-        orderState: (userId, actionKey) => userVenue.ownOrderState(userId, actionKey),
+        orderState: (userId: string, actionKey: string) => userVenue.ownOrderState(userId, actionKey),
       }
     : null,
   secret: env.INTERNAL_SERVICE_SECRET,
   s2s: doorS2s,
-});
+};
+registerSupportVenueLinks(app, supportLinkDeps);
+registerSupportLinkedRecords(app, supportLinkDeps);
 const {
   agentAccountStore,
   agentAccountValues,

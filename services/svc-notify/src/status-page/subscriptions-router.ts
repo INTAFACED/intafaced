@@ -23,6 +23,9 @@ import { notifyRefusal } from '../record-refusal.js';
 
 const REFUSED = new Set(['status.challenge_failed', 'status.webhook_target_refused', 'status.component_unknown', 'status.import_invalid']);
 
+const inlineSchema1 = z.object({ email: z.string().min(3).max(254) });
+const inlineSchema2 = z.array(delivery);
+
 export function statusSubscriptionsRouter(subscriptions?: StatusSubscriptions, notices?: NoticeBoard | null) {
   async function call<T>(run: (s: StatusSubscriptions) => Promise<T>): Promise<T> {
     if (!subscriptions) throw new TRPCError({ code: 'PRECONDITION_FAILED', message: 'notify.status_subscriptions_unavailable' });
@@ -60,8 +63,8 @@ export function statusSubscriptionsRouter(subscriptions?: StatusSubscriptions, n
       notifyRefusal,
     ),
     find: founder
-      .input(z.object({ email: z.string().min(3).max(254) }))
-      .output(statusSubscriptionSchema.extend({ deliveries: z.array(delivery) }).nullable())
+      .input(inlineSchema1)
+      .output(statusSubscriptionSchema.extend({ deliveries: inlineSchema2 }).nullable())
       .query(({ input }) =>
         call(async (s) => {
           const found = await s.find(input.email);

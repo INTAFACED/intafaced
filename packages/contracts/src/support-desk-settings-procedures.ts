@@ -421,10 +421,10 @@ export const SUPPORT_DESK_SET_CONTACT_CHANNELS = defineProcedure({
   input: supportContactSetInputSchema,
   output: supportContactChannelsSchema,
   checks: {
-    oneChannel: { at: 'input', says: 'at least one of email, phone and chatHours is given' },
+    oneChannel: { at: 'input', says: 'at least one of email, phone, chatHours and replyTime is given' },
     channelReads: {
-      at: ['input.email', 'input.phone', 'input.chatHours'],
-      says: 'a channel given as text is one email address, a phone number of at least five digits, or chat hours a visitor reads',
+      at: ['input.email', 'input.phone', 'input.chatHours', 'input.replyTime'],
+      says: 'a channel given as text is one email address, a phone number of at least five digits, or chat hours or a reply time a visitor reads',
     },
   },
   samples: [
@@ -444,7 +444,18 @@ export const SUPPORT_DESK_SET_CONTACT_CHANNELS = defineProcedure({
     },
     { verdict: 'refuse', input: { chatHours: 'Mon to Fri', expectedRevision: -1, reason: 'Chat opens.' } },
     { verdict: 'refuse', by: 'oneChannel', input: { expectedRevision: 0, reason: 'Nothing changes.' } },
+    {
+      verdict: 'accept',
+      input: {
+        replyTime: 'Replies in about 2 hours',
+        expectedRevision: 3,
+        reason: 'Say how soon a person answers.',
+        approvalId: 'apr-3',
+        operationId: 'op-3',
+      },
+    },
     { verdict: 'refuse', by: 'channelReads', input: { phone: '12', expectedRevision: 0, reason: 'A short number.' } },
+    { verdict: 'refuse', by: 'channelReads', input: { replyTime: '<b>soon</b>', expectedRevision: 0, reason: 'Markup is not words.' } },
   ],
 });
 

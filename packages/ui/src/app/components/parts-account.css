@@ -232,6 +232,10 @@
 .app-keys {
   overflow-x: auto;
 }
+/* the API keys Usage strip: three labels on a phone wrap at large text rather than cut */
+[data-room='api-keys'] .app-figs dt {
+  white-space: normal;
+}
 .app-keys__table td.app-keys__wrap {
   white-space: normal;
   min-inline-size: var(--app-row-2);

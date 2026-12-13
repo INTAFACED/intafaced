@@ -10,9 +10,17 @@ vi.mock('next/navigation', async (original) => ({
   useRouter: () => ({ refresh: vi.fn(), push: vi.fn() }),
 }));
 import FounderOpsPage from '@/app/(console)/[...founderPath]/page';
+const TEST_NOW_MS = Date.parse('2026-12-13T00:00:00.000Z');
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(TEST_NOW_MS);
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
 
 const KEY = Buffer.alloc(32, 9);
-const now = new Date();
+const now = new Date(TEST_NOW_MS);
 const session: FounderSession = {
   userId: '00000000-0000-4000-8000-000000000100',
   accessToken: 'TEST-token',

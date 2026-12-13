@@ -16,6 +16,31 @@ const voteOutput = z.object({
 
 const readerToken = z.string().regex(/^[A-Za-z0-9_-]{16,80}$/);
 
+const inlineSchema1 = z.object({
+  id: z.string().min(1).max(200),
+  helpful: z.boolean(),
+  clientRequestId: z.string().min(1).max(200),
+  readerToken,
+});
+const inlineSchema2 = z.object({ limit: z.number().int().positive().max(500).optional() }).optional();
+const inlineSchema3 = z.array(
+  z.object({
+    articleId: z.string(),
+    version: z.number().int().positive(),
+    helpful: z.number().int().nonnegative(),
+    unhelpful: z.number().int().nonnegative(),
+  }),
+);
+const inlineSchema4 = z.object({ limit: z.number().int().positive().max(500).optional() }).optional();
+const inlineSchema5 = z.array(z.object({ query: z.string(), at: z.string().datetime(), resultCount: z.literal(0) }));
+const inlineSchema6 = z
+  .object({
+    q: z.string().max(SEARCH_QUERY_CONTRACT_MAX).optional(),
+    limit: z.number().int().positive().max(500).optional(),
+  })
+  .optional();
+const inlineSchema7 = z.object({ sources: z.array(supportKbArticleSchema) });
+
 export function kbFeedbackProcedures(
   support: SupportService,
   mapError: (err: unknown) => never,
@@ -23,14 +48,7 @@ export function kbFeedbackProcedures(
 ) {
   return {
     kbFeedbackPublic: publicProcedure
-      .input(
-        z.object({
-          id: z.string().min(1).max(200),
-          helpful: z.boolean(),
-          clientRequestId: z.string().min(1).max(200),
-          readerToken,
-        }),
-      )
+      .input(inlineSchema1)
       .output(voteOutput)
       .mutation(async ({ input }) => {
         await helpCentreOpen(null);
@@ -42,17 +60,8 @@ export function kbFeedbackProcedures(
       }),
 
     kbFeedbackSummary: scopedProcedure('support:ops')
-      .input(z.object({ limit: z.number().int().positive().max(500).optional() }).optional())
-      .output(
-        z.array(
-          z.object({
-            articleId: z.string(),
-            version: z.number().int().positive(),
-            helpful: z.number().int().nonnegative(),
-            unhelpful: z.number().int().nonnegative(),
-          }),
-        ),
-      )
+      .input(inlineSchema2)
+      .output(inlineSchema3)
       .query(async ({ ctx, input }) => {
         try {
           requireSupportOps(ctx.principal!);
@@ -63,8 +72,8 @@ export function kbFeedbackProcedures(
       }),
 
     kbSearchMisses: scopedProcedure('support:ops')
-      .input(z.object({ limit: z.number().int().positive().max(500).optional() }).optional())
-      .output(z.array(z.object({ query: z.string(), at: z.string().datetime(), resultCount: z.literal(0) })))
+      .input(inlineSchema4)
+      .output(inlineSchema5)
       .query(async ({ ctx, input }) => {
         try {
           requireSupportOps(ctx.principal!);
@@ -84,15 +93,8 @@ export function kbFeedbackProcedures(
     ),
 
     kbAnswer: publicProcedure
-      .input(
-        z
-          .object({
-            q: z.string().max(SEARCH_QUERY_CONTRACT_MAX).optional(),
-            limit: z.number().int().positive().max(500).optional(),
-          })
-          .optional(),
-      )
-      .output(z.object({ sources: z.array(supportKbArticleSchema) }))
+      .input(inlineSchema6)
+      .output(inlineSchema7)
       .query(async ({ ctx, input }) => {
         try {
           await helpCentreOpen(ctx.principal);

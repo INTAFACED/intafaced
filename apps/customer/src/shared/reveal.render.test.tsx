@@ -49,4 +49,41 @@ describe('useReveal', () => {
     act(() => root.render(<Line news="failed" />));
     expect(scrolled).toHaveBeenCalledTimes(1);
   });
+
+  // Catches: a strip reveal falling back to scrollIntoView (jumps the page) or only firing at mount, so a chip pushed out by late counts stays off-screen; types and lint cannot see layout.
+  it('along a strip, scrolls only the strip sideways to the chosen item, never the page, and again when the strip widens (#15703)', () => {
+    const box = (left: number, right: number) =>
+      ({ left, right, top: 0, bottom: 28, width: right - left, height: 28, x: left, y: 0 }) as DOMRect;
+    let itemAt = box(300, 360);
+    const by = vi.fn();
+    function Strip({ news }: { news: string }) {
+      const reveal = useReveal<HTMLButtonElement>(news, { onMount: true, along: true });
+      return (
+        <div
+          ref={(strip) => {
+            if (!strip) return;
+            strip.getBoundingClientRect = () => box(16, 374);
+            strip.scrollBy = by as typeof strip.scrollBy;
+          }}
+        >
+          <button
+            type="button"
+            ref={(item) => {
+              if (item) item.getBoundingClientRect = () => itemAt;
+              reveal(item);
+            }}
+          />
+        </div>
+      );
+    }
+    act(() => root.render(<Strip news="fees:0" />));
+    expect(by).not.toHaveBeenCalled();
+    itemAt = box(350, 410);
+    act(() => root.render(<Strip news="fees:10+" />));
+    expect(by).toHaveBeenLastCalledWith({ left: 36 });
+    itemAt = box(0, 50);
+    act(() => root.render(<Strip news="all:10+" />));
+    expect(by).toHaveBeenLastCalledWith({ left: -16 });
+    expect(scrolled).not.toHaveBeenCalled();
+  });
 });

@@ -29,12 +29,14 @@ function payloadHash(actionType: string, fields: Record<string, string>): string
 const optionalField = (value: unknown): string => (value === undefined ? 'unchanged' : stable(value));
 
 export function supportContactSetPayloadHash(
-  input: Pick<SupportContactSetInput, 'email' | 'phone' | 'chatHours' | 'expectedRevision' | 'reason'>,
+  input: Pick<SupportContactSetInput, 'email' | 'phone' | 'chatHours' | 'replyTime' | 'expectedRevision' | 'reason'>,
 ): string {
+  const trimmed = (value: string | null | undefined) => (value === undefined || value === null ? value : value.trim());
   return payloadHash(SUPPORT_CONTACT_SET_ACTION, {
-    email: optionalField(input.email === undefined || input.email === null ? input.email : input.email.trim()),
-    phone: optionalField(input.phone === undefined || input.phone === null ? input.phone : input.phone.trim()),
-    chatHours: optionalField(input.chatHours === undefined || input.chatHours === null ? input.chatHours : input.chatHours.trim()),
+    email: optionalField(trimmed(input.email)),
+    phone: optionalField(trimmed(input.phone)),
+    chatHours: optionalField(trimmed(input.chatHours)),
+    ...(input.replyTime === undefined ? {} : { replyTime: optionalField(trimmed(input.replyTime)) }),
     expectedRevision: String(input.expectedRevision),
     reason: input.reason.trim(),
   });

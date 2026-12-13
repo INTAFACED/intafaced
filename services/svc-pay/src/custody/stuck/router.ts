@@ -25,6 +25,9 @@ import { makeTrpcWrap } from '../../namespaces/trpc-domain-error.js';
 
 const wrap = makeTrpcWrap(custodyStuckToTrpcError);
 
+const inlineSchema1 = z.object({ withdrawalId: z.string().guid(), canceled: z.literal(true) });
+const inlineSchema2 = z.array(actionViewSchema);
+
 export function createCustodyStuckRouters(
   founder: ReturnType<typeof founderProcedure>,
   service: CustodyStuckService,
@@ -46,7 +49,7 @@ export function createCustodyStuckRouters(
         .query(({ input }) => wrap(() => service.diagnose(input.walletId))),
       cancel: founder
         .input(cancelInputSchema)
-        .output(z.object({ withdrawalId: z.string().guid(), canceled: z.literal(true) }))
+        .output(inlineSchema1)
         .mutation(({ ctx, input }) => wrap(() => service.cancel(actorOf(ctx), input.withdrawalId))),
     }),
     stuck: router({
@@ -72,7 +75,7 @@ export function createCustodyStuckRouters(
         .query(({ input }) => wrap(() => service.action(input.actionId))),
       list: founder
         .input(actionListInputSchema)
-        .output(z.array(actionViewSchema))
+        .output(inlineSchema2)
         .query(({ input }) => wrap(() => service.listActions(input.withdrawalId))),
       requestReverse: founder
         .input(reverseRequestInputSchema)

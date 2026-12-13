@@ -43,6 +43,44 @@ function apiKeyError(error: unknown): never {
   throw error;
 }
 
+const inlineSchema1 = z.object({}).strict();
+const inlineSchema2 = z
+  .object({
+    asOf: z.string().datetime({ offset: true }),
+    byStatus: z.object({ active: z.number().int(), frozen: z.number().int(), closed: z.number().int() }).strict(),
+  })
+  .strict();
+const inlineSchema3 = z.object({ userId: z.string().guid() }).strict();
+const inlineSchema4 = z
+  .object({
+    sessions: z.array(
+      z
+        .object({
+          deviceLabel: z.string().nullable(),
+          created: z.string().datetime({ offset: true }),
+          lastSeen: z.string().datetime({ offset: true }),
+          state: z.enum(['live', 'revoked', 'expired']),
+        })
+        .strict(),
+    ),
+  })
+  .strict();
+const inlineSchema5 = z
+  .object({
+    userId: z.string().guid(),
+    approvalId: z.string().min(1).max(128),
+    clientRequestId: z.string().min(1).max(128),
+  })
+  .strict();
+const inlineSchema6 = z
+  .object({
+    userId: z.string().guid(),
+    revokedSessionCount: z.number().int(),
+    approvalId: z.string(),
+    clientRequestId: z.string(),
+  })
+  .strict();
+
 export function createOperatorOpsRouter(sql: Sql) {
   return router({
     accountDirectory: router({
@@ -69,15 +107,8 @@ export function createOperatorOpsRouter(sql: Sql) {
         codedRefusal,
       ),
       counts: scopedProcedure('admin:read')
-        .input(z.object({}).strict())
-        .output(
-          z
-            .object({
-              asOf: z.string().datetime({ offset: true }),
-              byStatus: z.object({ active: z.number().int(), frozen: z.number().int(), closed: z.number().int() }).strict(),
-            })
-            .strict(),
-        )
+        .input(inlineSchema1)
+        .output(inlineSchema2)
         .query(async ({ ctx }) => {
           try {
             return await accountCounts(sql, ctx);
@@ -88,23 +119,8 @@ export function createOperatorOpsRouter(sql: Sql) {
     }),
     sessions: router({
       listForUser: scopedProcedure('admin:compliance')
-        .input(z.object({ userId: z.string().guid() }).strict())
-        .output(
-          z
-            .object({
-              sessions: z.array(
-                z
-                  .object({
-                    deviceLabel: z.string().nullable(),
-                    created: z.string().datetime({ offset: true }),
-                    lastSeen: z.string().datetime({ offset: true }),
-                    state: z.enum(['live', 'revoked', 'expired']),
-                  })
-                  .strict(),
-              ),
-            })
-            .strict(),
-        )
+        .input(inlineSchema3)
+        .output(inlineSchema4)
         .query(async ({ ctx, input }) => {
           try {
             return await listSessionsForUser(sql, ctx, input.userId);
@@ -113,25 +129,8 @@ export function createOperatorOpsRouter(sql: Sql) {
           }
         }),
       revokeForUser: scopedProcedure('admin:write')
-        .input(
-          z
-            .object({
-              userId: z.string().guid(),
-              approvalId: z.string().min(1).max(128),
-              clientRequestId: z.string().min(1).max(128),
-            })
-            .strict(),
-        )
-        .output(
-          z
-            .object({
-              userId: z.string().guid(),
-              revokedSessionCount: z.number().int(),
-              approvalId: z.string(),
-              clientRequestId: z.string(),
-            })
-            .strict(),
-        )
+        .input(inlineSchema5)
+        .output(inlineSchema6)
         .mutation(async ({ ctx, input }) => {
           try {
             return await revokeSessionsForUser(sql, ctx, input);

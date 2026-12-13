@@ -111,21 +111,20 @@ const ReplayRow = z.object({
   stored_at: z.date(),
 });
 
+const inlineSchema1 = z.object({ trade: journalTradeFiguresSchema.pick({ tradeId: true, fillIds: true }) }).array();
+
 export class SqlTradeJournalStore implements TradeJournalStore {
   constructor(private readonly sql: Sql) {}
 
   async keep(book: JournalBook, trades: readonly JournalTradeFigures[], at: Date) {
     const fills = [...new Set(trades.flatMap((t) => t.fillIds))];
     if (fills.length > 0) {
-      const overlapping = z
-        .object({ trade: journalTradeFiguresSchema.pick({ tradeId: true, fillIds: true }) })
-        .array()
-        .parse(
-          await this.sql`
+      const overlapping = inlineSchema1.parse(
+        await this.sql`
           SELECT trade FROM trade.user_venue_journal_trades
           WHERE venue_id = ${book.venueId} AND owner = ${book.owner} AND sub_account = ${book.subAccount ?? ''}
             AND EXISTS (SELECT 1 FROM jsonb_array_elements_text(trade->'fillIds') f WHERE f = ANY(${fills}))`,
-        );
+      );
       const gone = supersededBy(
         trades,
         overlapping.map((r) => r.trade),
