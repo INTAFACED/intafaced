@@ -44,7 +44,7 @@ export function PanelLink({
     <>
       {icon !== undefined && <Icon name={icon} small />}
       {children}
-      {plain ? null : <Icon name="chev" small />}
+      {icon || plain ? null : <Icon name="chev" small />}
     </>
   );
   return href ? (

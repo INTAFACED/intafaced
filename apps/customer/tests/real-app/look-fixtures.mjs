@@ -47,6 +47,7 @@ import {
   securityRoom,
   settled,
 } from '../../src/features/account/screen/account.fixtures.mjs';
+import * as p2p from '../../src/features/pay/p2p-board/p2p.fixtures.mjs';
 import { supportCalls } from '../../src/features/more/support.fixtures.mjs';
 
 /** Rooms a signed-in person never sees as themselves (they redirect or sign in), so they render signed out. */
@@ -510,6 +511,20 @@ export const TRPC = {
   // no-business state with one "Open a business account" menu entry and `/pay/onboarding` opens on the first setup step.
   'pay:merchant.myAccess': () => ({ memberships: [] }),
   'pay:merchant.me': () => null,
+  // p2p: six TEST people selling USDC for IDR, and the TEST account's one open order and three finished ones.
+  'p2p:offers.page': (input) => p2p.offerPage(input),
+  'p2p:offers.get': (input) => p2p.offer(input),
+  'p2p:reputation.get': (input) => p2p.reputation(input),
+  'p2p:instruments.methods.list': () => p2p.methods(),
+  'p2p:trades.contractEscrow': () => p2p.contractEscrow(),
+  'p2p:trades.page': (input) => p2p.orderPage(owner, input),
+  'p2p:access.eligibility': () => p2p.eligibility(),
+  'p2p:fiat.list': () => p2p.fiat(),
+  'p2p:trades.quote': (input) => p2p.quote(input),
+  'p2p:trades.export': () => p2p.exported(owner),
+  'p2p:reputation.myAppeal': () => null,
+  'p2p:merchants.me': () => null,
+  'p2p:merchants.apiAccess': () => p2p.apiAccess(),
 };
 
 export const REST = {

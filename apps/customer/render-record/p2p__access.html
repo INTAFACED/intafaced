@@ -86,38 +86,80 @@
 <h2>Before you trade</h2>
 <p class="lt-hint">What you need before placing a P2P order.</p>
 <div aria-label="Before you trade" role="region" data-testid="p2p-eligibility">
-<div lang="und">
-<div class="lt-refusal" data-refusal="refused" role="status">
-<h3 class="lt-refusal-title">Can’t connect right now</h3>
-<p class="lt-refusal-body">
-<span>No services run in the look gate.</span>
-</p>
-<button type="button" class="lit-button" data-slot="button" data-variant="secondary" data-tone="secondary" data-size="md">Try again</button>
-</div>
-</div>
+<p class="lt-hint" role="status">You meet every requirement to take an ad.</p>
+<ul>
+<li data-check="verification" data-state="met">
+<strong>Identity verification</strong> <span class="lt-chip" data-status="done">
+<span class="lt-chip-mark" aria-hidden="true">
+</span>Met</span>
+<p class="lt-hint">Verified at the basic level.</p>
+</li>
+<li data-check="contact" data-state="met">
+<strong>Confirmed email address</strong> <span class="lt-chip" data-status="done">
+<span class="lt-chip-mark" aria-hidden="true">
+</span>Met</span>
+<p class="lt-hint">Your email address is confirmed.</p>
+</li>
+<li data-check="jurisdiction" data-state="met">
+<strong>Your region</strong> <span class="lt-chip" data-status="done">
+<span class="lt-chip-mark" aria-hidden="true">
+</span>Met</span>
+<p class="lt-hint">P2P is open in your region.</p>
+</li>
+<li data-check="deposit" data-state="met">
+<strong>Security deposit</strong> <span class="lt-chip" data-status="done">
+<span class="lt-chip-mark" aria-hidden="true">
+</span>Met</span>
+<p class="lt-hint">Takers post no deposit. Only a merchant’s ads can need one.</p>
+</li>
+</ul>
 </div>
 </section>
 <section data-testid="pay-section">
 <h2>Your completion rate</h2>
 <section aria-label="Your completion rate" class="lt-stack">
-<div lang="und">
-<div class="lt-refusal" data-refusal="refused" role="status">
-<h3 class="lt-refusal-title">Can’t connect right now</h3>
-<p class="lt-refusal-body">
-<span>No services run in the look gate.</span>
-</p>
-<button type="button" class="lit-button" data-slot="button" data-variant="secondary" data-tone="secondary" data-size="md">Try again</button>
+<section aria-label="Completion rate by period" class="lt-stack" data-testid="completion-rates">
+<h3>Completion rate by period</h3>
+<dl class="lt-kv">
+<div>
+<dt>Last 30 days</dt>
+<dd>
+<strong data-counterparty-metric="completion-30d">100.00%</strong>
+</dd>
 </div>
+<div>
+<dt>All time</dt>
+<dd>
+<strong data-counterparty-metric="completion-total">66.67%</strong>
+</dd>
 </div>
-<div lang="und">
-<div class="lt-refusal" data-refusal="refused" role="status">
-<h3 class="lt-refusal-title">Can’t connect right now</h3>
-<p class="lt-refusal-body">
-<span>No services run in the look gate.</span>
-</p>
-<button type="button" class="lit-button" data-slot="button" data-variant="secondary" data-tone="secondary" data-size="md">Try again</button>
-</div>
-</div>
+</dl>
+<details>
+<summary>How the rate is counted</summary>
+<ul lang="en">
+<li>Completed: TEST: orders completed</li>
+<li>Counted: TEST: orders taken</li>
+<li>Last 30 days: TEST: the last 30 days</li>
+</ul>
+</details>
+</section>
+<form class="lt-stack" aria-labelledby="_r_2_">
+<h3 id="_r_2_">Appeal one order</h3>
+<p class="lt-muted">You can appeal one order, once. Support reviews it, and an accepted appeal takes that order out of your rate.</p>
+<label class="lt-field">
+<span id="_r_3_-label">Order</span>
+<select aria-labelledby="_r_3_-label" required="">
+<option value="">Choose an order</option>
+<option value="1be6f430-ffff-4fff-8fff-000000000004">1BE6F430 · Cancelled · Oct 5, 2026</option>
+</select>
+</label>
+<label class="lt-field">
+<span>Why this order should not count</span>
+<textarea maxlength="2000" required="">
+</textarea>
+</label>
+<button disabled="" type="submit" class="lit-button" data-slot="button" data-variant="primary" data-tone="primary" data-size="md">Send appeal</button>
+</form>
 </section>
 </section>
 <div class="lt-stack">
@@ -134,27 +176,31 @@
 <span lang="en" dir="ltr" data-i18n="pay.surface.refreshStanding">Refresh standing</span>
 </button>
 </div>
-<div lang="und">
-<div class="lt-refusal" data-refusal="refused" role="status">
-<h3 class="lt-refusal-title">Can’t connect right now</h3>
-<p class="lt-refusal-body">
-<span>No services run in the look gate.</span>
+<div class="lt-stack">
+<p class="lt-muted">
+<span lang="en" dir="ltr" data-i18n="pay.surface.noP2pProgrammeApplicationExistsForThis">No P2P programme application exists for this account.</span>
 </p>
-<button type="button" class="lit-button" data-slot="button" data-variant="secondary" data-tone="secondary" data-size="md">Try again</button>
+<div class="lt-actions">
+<button type="button" class="lit-button" data-slot="button" data-variant="secondary" data-tone="secondary" data-size="md">Apply to P2P programme</button>
 </div>
 </div>
 </section>
 <section data-testid="pay-section">
 <h2>P2P API eligibility</h2>
-<div lang="und">
-<div class="lt-refusal" data-refusal="refused" role="status">
-<h3 class="lt-refusal-title">Can’t connect right now</h3>
-<p class="lt-refusal-body">
-<span>No services run in the look gate.</span>
-</p>
-<button type="button" class="lit-button" data-slot="button" data-variant="secondary" data-tone="secondary" data-size="md">Try again</button>
+<dl class="lt-kv" data-testid="pay-details">
+<div>
+<dt>API standing</dt>
+<dd>Not eligible by current programme standing</dd>
 </div>
+<div>
+<dt>Current credential</dt>
+<dd>session</dd>
 </div>
+<div>
+<dt>Dispute decisions</dt>
+<dd>Interactive human only</dd>
+</div>
+</dl>
 </section>
 </div>
 </div>
