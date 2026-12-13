@@ -2189,11 +2189,11 @@ describe('reads: the venue record, decimal strings to scaled bigints', () => {
     expect(w).toEqual({
       nonce: String(NOW),
       asset: PERP_COLLATERAL_ASSET,
-      amount: a('12.5'),
+      amount: a('13.5'),
       destination: null,
       status: 'done',
-      fee: { known: true, value: a('1') },
-      networkFee: { known: false },
+      fee: { known: false },
+      networkFee: { known: true, value: a('1') },
       txHash: payout,
       requestedAt: new Date(NOW),
     });
@@ -2710,7 +2710,7 @@ describe('review fixes: nonces, listing, symbols, paging, marks, destinations', 
     ];
     const w = (await venue.withdrawal(account, prepared.nonce)).value!;
     expect([w.asset, w.destination]).toEqual([PERP_COLLATERAL_ASSET, OWNER]);
-    expect(w.networkFee).toEqual({ known: false });
+    expect([w.amount, w.networkFee]).toEqual([a('13.5'), { known: true, value: a('1') }]);
   });
 });
 
