@@ -360,8 +360,8 @@ const sql = postgres(env.DATABASE_URL, {
   connection: { search_path: 'trade,public', application_name: env.SERVICE_NAME },
   onnotice: () => undefined,
 });
-await sql`SELECT 1 FROM trade.markets LIMIT 1`.catch(() => {
-  throw new Error('trade schema is missing — run migrations before starting svc-trade');
+await sql`SELECT 1 FROM trade.markets LIMIT 1`.catch((cause) => {
+  throw new Error('trade schema is missing — run migrations before starting svc-trade', { cause });
 });
 await assertNoLocalTestLifecycleRows(sql, process.env);
 

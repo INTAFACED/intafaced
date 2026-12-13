@@ -92,8 +92,8 @@ export async function handleSubmitSharePost(input: {
     let parsed: unknown;
     try {
       parsed = JSON.parse(input.rawBody.toString('utf8')) as unknown;
-    } catch {
-      throw new Error('mining.share_malformed');
+    } catch (cause) {
+      throw new Error('mining.share_malformed', { cause });
     }
     const body = await checkedWork(input.sql, objectBody(parsed), input.env ?? process.env);
     if (Array.isArray(body.shares) && body.shares.some((item) => isRecord(item) && Object.prototype.hasOwnProperty.call(item, 'jobId'))) {

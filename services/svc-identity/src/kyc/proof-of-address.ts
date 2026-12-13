@@ -49,8 +49,8 @@ export function parseKycPoaTypes(raw: string | undefined): KycPoaTypeList | null
   let parsed: unknown;
   try {
     parsed = JSON.parse(raw);
-  } catch {
-    throw new Error(`${setting} must be JSON: {"<country>": {"accepted": [...], "rejected": [...]}}`);
+  } catch (cause) {
+    throw new Error(`${setting} must be JSON: {"<country>": {"accepted": [...], "rejected": [...]}}`, { cause });
   }
   if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) throw new Error(`${setting} must be a JSON object`);
   const rows = (country: string, list: unknown, which: string, seen: Set<string>): Listed[] => {

@@ -216,8 +216,8 @@ export function parseTimeZone(raw: string | undefined): string | null {
   if (!value) return null;
   try {
     new Intl.DateTimeFormat('en-GB', { timeZone: value });
-  } catch {
-    throw new Error(`CAMPAIGNS_PLATFORM_TIME_ZONE is not a known time zone: ${value}`);
+  } catch (cause) {
+    throw new Error(`CAMPAIGNS_PLATFORM_TIME_ZONE is not a known time zone: ${value}`, { cause });
   }
   return value;
 }

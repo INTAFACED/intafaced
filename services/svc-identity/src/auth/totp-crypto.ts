@@ -55,8 +55,8 @@ function decryptTotpSecret(key: Buffer, sealed: string): string {
   let packed: Buffer;
   try {
     packed = Buffer.from(b64, 'base64');
-  } catch {
-    throw new Error('TOTP secret ciphertext is not valid base64');
+  } catch (cause) {
+    throw new Error('TOTP secret ciphertext is not valid base64', { cause });
   }
   if (packed.length < NONCE_LEN + 1 + TAG_LEN) {
     throw new Error('TOTP secret ciphertext too short');

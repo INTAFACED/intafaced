@@ -192,8 +192,10 @@ function requireLoopbackUrl(raw: string | undefined): string {
   let url: URL;
   try {
     url = new URL(value);
-  } catch {
-    throw new Error('PROTOCOL_EMBEDDED_WALLET_TEST_URL must be the TEST provider’s URL when the provider is TEST:test. Refusing to boot.');
+  } catch (cause) {
+    throw new Error('PROTOCOL_EMBEDDED_WALLET_TEST_URL must be the TEST provider’s URL when the provider is TEST:test. Refusing to boot.', {
+      cause,
+    });
   }
   if (url.protocol !== 'http:' || !['127.0.0.1', 'localhost', '[::1]'].includes(url.hostname))
     throw new Error(
