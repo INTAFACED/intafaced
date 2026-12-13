@@ -1547,10 +1547,15 @@ export const LEDGER_POST_RECIPE = defineProcedure({
     { verdict: 'accept', input: { recipe: 'marketPurchaseRefund', input: { ...sampleMarket, amount: '25', refundNo: 1 } } },
     { verdict: 'accept', input: { recipe: 'marketPurchaseRelease', input: sampleMarketRelease } },
     { verdict: 'accept', input: { recipe: 'builderFeeEarn', input: sampleBuilderEarn } },
+    {
+      verdict: 'accept',
+      input: { recipe: 'builderFeeEarn', input: { ...sampleBuilderEarn, fillId: '1797158544158:BTC:130201961300938' } },
+    },
     { verdict: 'accept', input: { recipe: 'builderFeeReceive', input: sampleBuilderClaim } },
     { verdict: 'accept', input: { recipe: 'ownFundsMove', input: sampleOwnFundsMove } },
     { verdict: 'accept', input: { recipe: 'feeShareBudgetFund', input: sampleFeeShareFund } },
     { verdict: 'accept', input: { recipe: 'feeShareOwe', input: sampleFeeShareOwe } },
+    { verdict: 'accept', input: { recipe: 'feeShareOwe', input: { ...sampleFeeShareOwe, fillId: '1797158544158:BTC:130201961300938' } } },
     { verdict: 'accept', input: { recipe: 'feeShareOwe', input: { ...sampleFeeShareOwe, rate: { bps: null } } } },
     { verdict: 'refuse', input: { recipe: 'feeShareBudgetFund', input: { ...sampleFeeShareFund, claimId: 'claim:1' } } },
     { verdict: 'refuse', input: { recipe: 'feeShareOwe', input: { ...sampleFeeShareOwe, rate: { bps: 10_001 } } } },
@@ -1633,6 +1638,7 @@ export const LEDGER_POST_RECIPE = defineProcedure({
     { verdict: 'refuse', input: { recipe: 'futuresRealizeProfit', input: { ...sampleFuturesProfit, userId: 'u1' } } },
     { verdict: 'refuse', input: { recipe: 'builderFeeEarn', input: { ...sampleBuilderEarn, fillId: 'fill 1' } } },
     { verdict: 'refuse', input: { recipe: 'builderFeeEarn', input: { ...sampleBuilderEarn, venueId: 'Test-Venue' } } },
+    { verdict: 'refuse', input: { recipe: 'builderFeeEarn', input: { ...sampleBuilderEarn, venueAccount: `0x${'aa'.repeat(20)}:1` } } },
     { verdict: 'refuse', input: { recipe: 'builderFeeReceive', input: { ...sampleBuilderClaim, amount: 0.25 } } },
     { verdict: 'refuse', input: { recipe: 'ownFundsMove', input: { ...sampleOwnFundsMove, reference: 'two words' } } },
     {
