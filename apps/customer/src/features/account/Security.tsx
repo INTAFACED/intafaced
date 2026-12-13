@@ -12,7 +12,7 @@ import { passkeyRegisteredSchema, totpConfirmedSchema } from '@intafaced/contrac
 import { useSession } from '../session';
 import { currentReturnLocation, navigate, useReturnLocation } from '../../app/location';
 import { safeReturnTo } from '../../app/navigation';
-import type { ApiClient, ApiResult } from '../../shared/api';
+import type { ApiResult } from '../../shared/api';
 import { useResource } from '../../shared/resource';
 import { Button, Checkbox, Failure, Field, Loading, Sheet } from './security-parts';
 import { IdentitySessions } from './IdentitySessions';
@@ -77,7 +77,7 @@ import { RefusalReference } from '../../shared/refusal-reference';
 type Problem = 'changed' | 'keyChanged' | 'setupChanged' | 'storage' | 'another' | 'locks' | 'unsupported' | 'cancelled' | 'ceremonyFailed';
 type Original = {
   owner: string;
-  client: ApiClient;
+  actor: string;
   kind: SecurityKind;
   credential?: Passkey;
   limit: number;
@@ -116,7 +116,9 @@ export function securityPart(search: string): SecurityPart | undefined {
 }
 
 export function Security({ at }: { at?: SecurityPart } = {}) {
-  const { api, userId, clear } = useSession();
+  const { api, userId, clear, session, subAccountWaiting } = useSession();
+  const actor = userId ? `${userId}:${session?.subAccountId ?? ''}` : null;
+  const waiting = subAccountWaiting === true;
   const { t, Copy, languageFor, requestedLocale } = copy.useCopy();
   const p = securityPanelsCopy.useCopy().t;
   const { timeZone } = usePreferences();
@@ -165,10 +167,10 @@ export function Security({ at }: { at?: SecurityPart } = {}) {
     moved: boolean;
     readyRequest?: string;
   } | null>(null);
-  const current = useRef({ userId, api });
+  const current = useRef({ userId, actor, api, waiting });
   const clientVersion = useRef({ api, value: 0 });
   if (clientVersion.current.api !== api) clientVersion.current = { api, value: clientVersion.current.value + 1 };
-  current.current = { userId, api };
+  current.current = { userId, actor, api, waiting };
   const listOpen = sheet?.name === 'passkeys';
   const { resource, reload } = useResource(
     (signal) =>
@@ -197,9 +199,9 @@ export function Security({ at }: { at?: SecurityPart } = {}) {
   useEventListener(document, 'pointerdown', () => {
     if (setupFocus.current?.pending) setupFocus.current.moved = true;
   });
-  const [seenActor, setSeenActor] = useState({ api, userId });
-  if (seenActor.api !== api || seenActor.userId !== userId) {
-    setSeenActor({ api, userId });
+  const [seenActor, setSeenActor] = useState({ api, actor, waiting });
+  if (seenActor.actor !== actor || seenActor.waiting !== waiting || (seenActor.api !== api && !api.canWrite())) {
+    setSeenActor({ api, actor, waiting });
     setSetup(null);
     setCode('');
     setShowKey(false);
@@ -210,16 +212,18 @@ export function Security({ at }: { at?: SecurityPart } = {}) {
     original.current = null;
     controller.current?.abort();
     if (userId) setStored({ owner: userId, value: readSecurity(userId) });
+  } else if (seenActor.api !== api) {
+    setSeenActor({ api, actor, waiting });
   }
   const journal = stored.owner === userId ? stored.value : userId ? readSecurity(userId) : emptyJournal;
   const same = (intent: Original) =>
     mounted.current &&
-    current.current.userId === intent.owner &&
-    current.current.api === intent.client &&
-    intent.client.canWrite() &&
+    current.current.actor === intent.actor &&
+    !current.current.waiting &&
+    current.current.api.canWrite() &&
     original.current === intent;
   const sameActor = (intent: Original) =>
-    mounted.current && current.current.userId === intent.owner && current.current.api === intent.client && intent.client.canWrite();
+    mounted.current && current.current.actor === intent.actor && !current.current.waiting && current.current.api.canWrite();
   function sync(owner: string) {
     if (mounted.current && current.current.userId === owner) setStored({ owner, value: readSecurity(owner) });
   }
@@ -237,15 +241,15 @@ export function Security({ at }: { at?: SecurityPart } = {}) {
     if (!waiting.moved && same(visibleSetup.original)) setupHeading.current?.focus();
   });
   const sending = (_intent: Original, signal?: AbortSignal) => (signal ? { signal } : {});
-  const blocked = (kind: SecurityKind) => !userId || busy || actionBlocked(journal, kind);
+  const blocked = (kind: SecurityKind) => !userId || busy || waiting || actionBlocked(journal, kind);
   function open(kind: SecurityKind, credential?: Passkey) {
-    if (!userId || blocked(kind) || running.current || !api.canWrite()) return;
+    if (!actor || !userId || blocked(kind) || running.current) return;
     const latest = readSecurity(userId);
     setStored({ owner: userId, value: latest });
     if (actionBlocked(latest, kind)) return;
     const intent: Original = {
       owner: userId,
-      client: api,
+      actor,
       kind,
       credential: credential ? { ...credential } : undefined,
       limit,
@@ -345,7 +349,7 @@ export function Security({ at }: { at?: SecurityPart } = {}) {
     const preparation = makeRecord(intent, 'options');
     if (!save(intent, preparation)) return;
     const options = await callAs(
-      intent.client,
+      current.current.api,
       IDENTITY_WEBAUTHN_REGISTER_OPTIONS,
       intent.stepUp ? { label: '', ...intent.stepUp } : undefined,
       registrationFor(intent.owner),
@@ -373,7 +377,7 @@ export function Security({ at }: { at?: SecurityPart } = {}) {
     const registration = makeRecord(intent, 'register', payload.rawId);
     if (!save(intent, registration)) return;
     const answer = await callAs(
-      intent.client,
+      current.current.api,
       IDENTITY_WEBAUTHN_REGISTER_VERIFY,
       intent.stepUp ? { ...payload, label: '', ...intent.stepUp } : payload,
       passkeyRegisteredSchema.refine((value) => value.credentialId === payload!.rawId),
@@ -391,7 +395,7 @@ export function Security({ at }: { at?: SecurityPart } = {}) {
     if (!intent.credential) return;
     const abort = new AbortController();
     controller.current = abort;
-    const fresh = await callAs(intent.client, IDENTITY_WEBAUTHN_LIST, { limit: intent.limit }, passkeysIn(intent.limit), {
+    const fresh = await callAs(current.current.api, IDENTITY_WEBAUTHN_LIST, { limit: intent.limit }, passkeysIn(intent.limit), {
       signal: abort.signal,
     });
     if (!same(intent)) {
@@ -409,7 +413,7 @@ export function Security({ at }: { at?: SecurityPart } = {}) {
     }
     const record = makeRecord(intent, 'remove', intent.credential.credentialId);
     if (!save(intent, record)) return;
-    const answer = await intent.client.call(
+    const answer = await current.current.api.call(
       IDENTITY_WEBAUTHN_REMOVE,
       { credentialId: intent.credential.credentialId, ...intent.stepUp },
       sending(intent, abort.signal),
@@ -428,7 +432,7 @@ export function Security({ at }: { at?: SecurityPart } = {}) {
     setSetup(null);
     setCode('');
     setShowKey(false);
-    const answer = await intent.client.call(IDENTITY_TOTP_ENROL, intent.stepUp ?? undefined, sending(intent));
+    const answer = await current.current.api.call(IDENTITY_TOTP_ENROL, intent.stepUp ?? undefined, sending(intent));
     if (!same(intent)) {
       settleOriginalRefusal(record, answer);
       return;
@@ -467,7 +471,7 @@ export function Security({ at }: { at?: SecurityPart } = {}) {
       const record = makeRecord(intent, 'confirm', undefined, prepared.record.requestId);
       if (!save(intent, record)) return;
       const answer = await callAs(
-        intent.client,
+        current.current.api,
         IDENTITY_TOTP_CONFIRM,
         { secret: prepared.data.secret, code: entered, ...intent.stepUp },
         totpConfirmedSchema,
@@ -497,7 +501,7 @@ export function Security({ at }: { at?: SecurityPart } = {}) {
     if (!save(intent, record)) return;
     flushSync(() => setSeatVersion((value) => value + 1));
     if (!same(intent)) return;
-    const answer = await intent.client.call(IDENTITY_AUTH_LOGOUT_ALL, undefined);
+    const answer = await current.current.api.call(IDENTITY_AUTH_LOGOUT_ALL, undefined);
     if (!same(intent)) {
       settleOriginalRefusal(record, answer);
       return;
