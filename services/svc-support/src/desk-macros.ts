@@ -1,7 +1,12 @@
 import { createHash, randomUUID } from 'node:crypto';
 import type { Sql } from 'postgres';
 import type { SupportMacro, SupportMacroApplied, SupportMacroSaveInput, SupportSignature, SupportTicket } from '@intafaced/contracts';
-import { fillSupportMacro, supportMacroUnfilled, supportMacroUnknownPlaceholders } from '@intafaced/contracts/support-macros';
+import {
+  fillSupportMacro,
+  supportMacroUnfilled,
+  supportMacroUnknownPlaceholders,
+  supportRequestTeamSchema,
+} from '@intafaced/contracts/support-macros';
 import type { ConsumedSupportApproval } from './action-approval-consume.js';
 import type { StaffMember } from './desk-staff.js';
 
@@ -41,8 +46,11 @@ export interface MacroBook {
   get(macroId: string): Promise<SupportMacro | null>;
   put(input: MacroWrite): Promise<MacroPut>;
   signature(userId: string): Promise<SupportSignature>;
-  setSignature(input: { userId: string; signature: string; expectedRevision: number; at: string }): Promise<SupportSignature | null>;
+  setSignature(input: SignatureWrite & { at: string }): Promise<SupportSignature | null>;
+  publicNames(userIds: readonly string[]): Promise<{ id: string; name: string }[]>;
 }
+
+type SignatureWrite = { userId: string; signature: string; publicName?: string | null; expectedRevision: number };
 
 function macroFingerprint(input: Pick<MacroWrite, 'actorId' | 'title' | 'shortcode' | 'folder' | 'body' | 'reason'>): string {
   return createHash('sha256')
@@ -93,7 +101,7 @@ function byFolderThenTitle(a: SupportMacro, b: SupportMacro): number {
 export class MemoryMacroBook implements MacroBook {
   private readonly macros = new Map<string, SupportMacro>();
   readonly log = new Map<string, Logged>();
-  private readonly signatures = new Map<string, { signature: string; revision: number }>();
+  private readonly signatures = new Map<string, { signature: string; publicName: string | null; revision: number }>();
 
   async list(): Promise<SupportMacro[]> {
     return [...this.macros.values()].sort(byFolderThenTitle);
@@ -119,24 +127,41 @@ export class MemoryMacroBook implements MacroBook {
 
   async signature(userId: string): Promise<SupportSignature> {
     const row = this.signatures.get(userId);
-    return row ? { signature: row.signature, revision: row.revision } : { signature: null, revision: 0 };
+    return row ? { ...row } : NO_SIGNATURE;
   }
 
-  async setSignature(input: { userId: string; signature: string; expectedRevision: number }): Promise<SupportSignature | null> {
+  async publicNames(userIds: readonly string[]): Promise<{ id: string; name: string }[]> {
+    return userIds.flatMap((id) => {
+      const name = this.signatures.get(id)?.publicName;
+      return name ? [{ id, name }] : [];
+    });
+  }
+
+  async setSignature(input: SignatureWrite): Promise<SupportSignature | null> {
     const now = await this.signature(input.userId);
     const decided = decideSignature(now, input);
     if (decided === 'stale') return null;
     if (decided === 'replay') return now;
-    this.signatures.set(input.userId, { signature: input.signature, revision: now.revision + 1 });
-    return { signature: input.signature, revision: now.revision + 1 };
+    const next = { signature: input.signature, publicName: nameAfter(now, input), revision: now.revision + 1 };
+    this.signatures.set(input.userId, next);
+    return next;
   }
 }
 
-function decideSignature(now: SupportSignature, input: { signature: string; expectedRevision: number }): 'write' | 'replay' | 'stale' {
+const NO_SIGNATURE: SupportSignature = { signature: null, publicName: null, revision: 0 };
+const nameAfter = (now: SupportSignature, input: SignatureWrite): string | null =>
+  input.publicName === undefined ? now.publicName : input.publicName;
+
+function decideSignature(now: SupportSignature, input: SignatureWrite): 'write' | 'replay' | 'stale' {
   if (now.revision === input.expectedRevision) return 'write';
-  if (now.revision === input.expectedRevision + 1 && now.signature === input.signature) return 'replay';
+  if (now.revision === input.expectedRevision + 1 && now.signature === input.signature && now.publicName === nameAfter(now, input))
+    return 'replay';
   return 'stale';
 }
+
+type PgSignature = { signature: string; public_name: string | null; revision: number };
+const signatureFromPg = (row: PgSignature | undefined): SupportSignature =>
+  row ? { signature: row.signature, publicName: row.public_name, revision: row.revision } : NO_SIGNATURE;
 
 type PgMacro = {
   id: string;
@@ -226,36 +251,51 @@ export class SqlMacroBook implements MacroBook {
   }
 
   async signature(userId: string): Promise<SupportSignature> {
-    const rows = await this.sql<{ signature: string; revision: number }[]>`
-      SELECT signature, revision FROM support.staff_signatures WHERE user_id = ${userId}
+    const rows = await this.sql<PgSignature[]>`
+      SELECT signature, public_name, revision FROM support.staff_signatures WHERE user_id = ${userId}
     `;
-    return rows[0] ? { signature: rows[0].signature, revision: rows[0].revision } : { signature: null, revision: 0 };
+    return signatureFromPg(rows[0]);
   }
 
-  async setSignature(input: { userId: string; signature: string; expectedRevision: number; at: string }): Promise<SupportSignature | null> {
+  async publicNames(userIds: readonly string[]): Promise<{ id: string; name: string }[]> {
+    if (userIds.length === 0) return [];
+    return supportRequestTeamSchema.parse(
+      await this.sql`
+        SELECT user_id AS id, public_name AS name FROM support.staff_signatures
+        WHERE user_id IN ${this.sql(userIds)} AND public_name IS NOT NULL
+      `,
+    );
+  }
+
+  async setSignature(input: SignatureWrite & { at: string }): Promise<SupportSignature | null> {
     return this.sql.begin(async (tx) => {
-      const rows = await tx<{ signature: string; revision: number }[]>`
-        SELECT signature, revision FROM support.staff_signatures WHERE user_id = ${input.userId} FOR UPDATE
+      const rows = await tx<PgSignature[]>`
+        SELECT signature, public_name, revision FROM support.staff_signatures WHERE user_id = ${input.userId} FOR UPDATE
       `;
-      const now: SupportSignature = rows[0]
-        ? { signature: rows[0].signature, revision: rows[0].revision }
-        : { signature: null, revision: 0 };
+      const now = signatureFromPg(rows[0]);
       const decided = decideSignature(now, input);
       if (decided === 'stale') return null;
       if (decided === 'replay') return now;
       const revision = now.revision + 1;
+      const publicName = nameAfter(now, input);
       const written = await tx<{ revision: number }[]>`
-        INSERT INTO support.staff_signatures (user_id, signature, revision, updated_at)
-        VALUES (${input.userId}, ${input.signature}, ${revision}, ${input.at})
-        ON CONFLICT (user_id) DO UPDATE SET signature = EXCLUDED.signature, revision = EXCLUDED.revision, updated_at = EXCLUDED.updated_at
+        INSERT INTO support.staff_signatures (user_id, signature, public_name, revision, updated_at)
+        VALUES (${input.userId}, ${input.signature}, ${publicName}, ${revision}, ${input.at})
+        ON CONFLICT (user_id) DO UPDATE SET signature = EXCLUDED.signature, public_name = EXCLUDED.public_name,
+          revision = EXCLUDED.revision, updated_at = EXCLUDED.updated_at
           WHERE support.staff_signatures.revision = ${now.revision}
         RETURNING revision
       `;
-      if (written.length > 0) return { signature: input.signature, revision };
-      const won = await tx<{ signature: string; revision: number }[]>`
-        SELECT signature, revision FROM support.staff_signatures WHERE user_id = ${input.userId}
-      `;
-      return won[0]?.signature === input.signature && won[0].revision === revision ? { signature: won[0].signature, revision } : null;
+      const mine = { signature: input.signature, publicName, revision };
+      if (written.length > 0) return mine;
+      const won = signatureFromPg(
+        (
+          await tx<PgSignature[]>`
+        SELECT signature, public_name, revision FROM support.staff_signatures WHERE user_id = ${input.userId}
+      `
+        )[0],
+      );
+      return won.signature === mine.signature && won.publicName === publicName && won.revision === revision ? won : null;
     }) as Promise<SupportSignature | null>;
   }
 }
@@ -309,7 +349,11 @@ export class DeskMacros {
     return this.book.signature(userId);
   }
 
-  async setSignature(userId: string, input: { signature: string; expectedRevision: number }): Promise<SupportSignature> {
+  async publicNames(userIds: readonly string[]): Promise<{ id: string; name: string }[]> {
+    return this.book.publicNames([...new Set(userIds)]);
+  }
+
+  async setSignature(userId: string, input: Omit<SignatureWrite, 'userId'>): Promise<SupportSignature> {
     if (supportMacroUnfilled(input.signature).length > 0) throw new MacroError(MACRO_PLACEHOLDER_BLANK);
     const saved = await this.book.setSignature({ userId, ...input, at: this.now() });
     if (saved === null) throw new MacroError(MACRO_REVISION_STALE);

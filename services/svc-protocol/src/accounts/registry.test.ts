@@ -1,6 +1,14 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, afterEach, beforeEach, vi } from 'vitest';
 import type { Address, Hex } from 'viem';
 import { AccountRegistry, MemoryAccountStore } from './registry.js';
+const TEST_NOW_MS = Date.parse('2026-12-13T00:00:00.000Z');
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(TEST_NOW_MS);
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
 
 const ADDRESS: Address = '0x1111111111111111111111111111111111111111';
 const OWNER: Address = '0x2222222222222222222222222222222222222222';
@@ -16,7 +24,7 @@ async function seeded(identity?: ConstructorParameters<typeof AccountRegistry>[2
     owner: OWNER,
     userSalt: `0x${'0'.repeat(64)}`,
     deployed: false,
-    verifiedAt: new Date(),
+    verifiedAt: new Date(TEST_NOW_MS),
   });
   return { store, registry: new AccountRegistry(store, { chainId: CHAIN_ID }, identity) };
 }
