@@ -77,7 +77,7 @@ const runnerNoStyles: Plugin = {
   name: 'intafaced-runner-no-styles',
   enforce: 'pre',
   resolveId: (source) => (/\.css(?:\?|$)/u.test(source) ? RUNNER_NO_STYLE : null),
-  load: (id) => (id === RUNNER_NO_STYLE ? 'export {};' : null),
+  load: (id) => (id === RUNNER_NO_STYLE ? 'export default {};' : null),
 };
 
 export function developerDocs(): Plugin {
@@ -178,13 +178,14 @@ const EXCHANGE_CONTRACT = /\/packages\/exchange-contract\/dist\/.+\.js$/;
 export default defineConfig(({ mode }) => {
   const env = { ...loadEnv(mode, process.cwd(), ['VITE_', 'INTAFACED_']), ...process.env };
   assertLocalTestBuildAllowed(mode, env);
+  const isTest = mode === 'test';
   return {
     esbuild: { jsx: 'automatic' },
     plugins: [
       copyLanguages(),
       stripContracts(env),
       noNodeBuiltins(),
-      tailwindcss(),
+      isTest ? runnerNoStyles : tailwindcss(),
       homeBoot(),
       testBanner(env),
       hostDispatchReceipt(),
@@ -224,6 +225,11 @@ export default defineConfig(({ mode }) => {
       ...TEST_BUDGET,
       ...clockTests('app'),
       pool: workerPool(),
+      server: {
+        deps: {
+          external: [/\/packages\/(?!ui\/dist\/lit|contracts\/dist\/sleep)[^/]+\/dist\//, /\/node_modules\//],
+        },
+      },
     },
   };
 });
