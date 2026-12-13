@@ -492,6 +492,8 @@ jobs:
       customer: ${{ steps.cls.outputs.customer }}
       shards: ${{ steps.cls.outputs.shards }}
       bare: ${{ steps.cls.outputs.bare }}
+      evm: ${{ steps.cls.outputs.evm }}
+      java: ${{ steps.cls.outputs.java }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -1305,8 +1307,9 @@ jobs:
           # 48079778796, project-state#4566). A `changed` shard diffs against its merge-base with main: it keeps it all.
           fetch-depth: ${{ matrix.shard == 'changed' && '0' || '2' }}
           filter: ${{ matrix.shard == 'changed' && 'blob:none' || '' }}
-      # The anvil image pulls while pnpm and node set up, not after (tooling/ci/prepull-images.sh).
-      - run: bash tooling/ci/prepull-images.sh
+      # The anvil image pulls while pnpm and node set up, not after (tooling/ci/prepull-images.sh), only on shards that use EVM.
+      - if: ${{ contains(fromJSON(needs.changes.outputs.evm || '["changed"]'), matrix.shard) }}
+        run: bash tooling/ci/prepull-images.sh
       - name: Main's tip
         # svc-identity's closure test diffs against origin/main, which a shallow checkout of a pull request lacks.
         if: matrix.shard != 'changed'
@@ -1320,6 +1323,9 @@ jobs:
 
       - uses: ./.github/actions/test-infra
         if: ${{ !contains(fromJSON(needs.changes.outputs.bare || '[]'), matrix.shard) }}
+        with:
+          evm: ${{ contains(fromJSON(needs.changes.outputs.evm || '["changed"]'), matrix.shard) && 'true' || 'false' }}
+          java: ${{ contains(fromJSON(needs.changes.outputs.java || '["changed"]'), matrix.shard) && 'true' || 'false' }}
       # The same test environment without the services: turbo's hashes match main's cache, and REQUIRE_POSTGRES and
       # REQUIRE_EVM_CHAIN make a test that starts to probe either fail on the missing server instead of skipping.
       - name: Test environment, no services (this shard's tests use none)
@@ -1339,7 +1345,10 @@ jobs:
             node tooling/ci/test-shards.mjs --shard "$SHARD" > "$RUNNER_TEMP/filters.txt"
             node tooling/ci/test-shards.mjs --vitest-shard "$SHARD" > "$RUNNER_TEMP/piece.txt"
             if [ -s "$RUNNER_TEMP/piece.txt" ]; then echo "piece $(cat "$RUNNER_TEMP/piece.txt") of its package's test files"; fi
-            if grep -qx '@intafaced/svc-protocol' "$RUNNER_TEMP/filters.txt"; then echo 'protocol=true' >> "$GITHUB_OUTPUT"; fi
+            if grep -qx '@intafaced/svc-protocol' "$RUNNER_TEMP/filters.txt"; then
+              piece=$(cat "$RUNNER_TEMP/piece.txt")
+              if [ -z "$piece" ] || [[ "$piece" == 1/* ]]; then echo 'protocol=true' >> "$GITHUB_OUTPUT"; fi
+            fi
           fi
           echo "packages for $SHARD:"; cat "$RUNNER_TEMP/filters.txt"
           # An empty list would make the build and `pnpm test` below run unfiltered, i.e. the whole suite again.

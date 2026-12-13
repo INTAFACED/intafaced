@@ -5,7 +5,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { allEdges, pathReadEdges } from './cross-package-reads.mjs';
 import { journeyTouch } from './journey-touch.mjs';
 import { reachesLook } from './look-paths.mjs';
-import { SPLIT, needsServices, shardCount, shardList, testPackages } from './test-shards.mjs';
+import { SPLIT, needsEvm, needsJava, needsServices, shardCount, shardList, testPackages } from './test-shards.mjs';
 import { checkoutTree, covers, reachOf, readersOf } from './tooling-reach.mjs';
 import {
   affectedPackagesForTask,
@@ -341,6 +341,20 @@ export function bareShards(matrix, list = getShardList()) {
   });
 }
 
+export function evmShards(matrix, list = getShardList()) {
+  return matrix.filter((id) => {
+    const m = /^(\d+)\/(\d+)$/.exec(id);
+    return m === null || Number(m[2]) !== list.length || needsEvm(list[Number(m[1]) - 1]);
+  });
+}
+
+export function javaShards(matrix, list = getShardList()) {
+  return matrix.filter((id) => {
+    const m = /^(\d+)\/(\d+)$/.exec(id);
+    return m === null || Number(m[2]) !== list.length || needsJava(list[Number(m[1]) - 1]);
+  });
+}
+
 function gitChangedFiles() {
   const base = baseRef();
   try {
@@ -368,9 +382,13 @@ function githubOutput(flags, tested = []) {
   const matrix = shardMatrix(flags, tested);
   const shards = `shards=${JSON.stringify(matrix)}`;
   const bare = `bare=${JSON.stringify(bareShards(matrix))}`;
-  if (dest) writeFileSync(dest, `${shards}\n${bare}\n`, { flag: 'a' });
+  const evm = `evm=${JSON.stringify(evmShards(matrix))}`;
+  const java = `java=${JSON.stringify(javaShards(matrix))}`;
+  if (dest) writeFileSync(dest, `${shards}\n${bare}\n${evm}\n${java}\n`, { flag: 'a' });
   console.log(shards);
   console.log(bare);
+  console.log(evm);
+  console.log(java);
 }
 
 function runSeal() {
