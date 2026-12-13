@@ -256,19 +256,18 @@ export class PostgresTelegramStore implements TelegramStore {
   }
 }
 
+const inlineSchema1 = z.object({ created_at: z.coerce.date(), expires_at: z.coerce.date() }).array();
+
 export function ageTelegramLinkCode(sql: Sql): (id: string, ms: number) => Promise<Record<string, string | null> | null> {
   return async (id, ms) => {
-    const rows = z
-      .object({ created_at: z.coerce.date(), expires_at: z.coerce.date() })
-      .array()
-      .parse(
-        await sql`
+    const rows = inlineSchema1.parse(
+      await sql`
           UPDATE notify.telegram_link_codes
           SET created_at = created_at - make_interval(secs => ${ms / 1000}),
               expires_at = expires_at - make_interval(secs => ${ms / 1000})
           WHERE user_id = ${id}
           RETURNING created_at, expires_at`,
-      );
+    );
     const row = rows[0];
     return row ? { createdAt: row.created_at.toISOString(), expiresAt: row.expires_at.toISOString() } : null;
   };

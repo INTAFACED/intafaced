@@ -123,6 +123,14 @@ const thresholdJson = (rows: ReadonlyArray<{ assetCode: string; amount: string }
     .map((r) => ({ assetCode: r.assetCode, amount: formatAmount(parseAmount(r.amount)) }))
     .sort((a, b) => a.assetCode.localeCompare(b.assetCode));
 
+const inlineSchema1 = z.object({ kind: z.literal('upsert_tier'), tier: tierDefinitionSchema });
+const inlineSchema2 = z.object({
+  kind: z.literal('set_pricing_layer'),
+  layer: z.enum(['global', 'tier', 'merchant']),
+  scopeId: z.string().nullable(),
+  rules: z.array(pricingRuleBodySchema),
+});
+
 export class ChangeService {
   constructor(
     private readonly sql: Sql,
@@ -680,18 +688,11 @@ export class ChangeService {
   private revive(value: unknown): ChangeTarget {
     const target = value as { scope?: string; merchantId?: string; change?: unknown };
     if (target?.scope === 'tier') {
-      const parsed = z.object({ kind: z.literal('upsert_tier'), tier: tierDefinitionSchema }).parse(target.change);
+      const parsed = inlineSchema1.parse(target.change);
       return { scope: 'tier', change: parsed };
     }
     if (target?.scope === 'pricing') {
-      const parsed = z
-        .object({
-          kind: z.literal('set_pricing_layer'),
-          layer: z.enum(['global', 'tier', 'merchant']),
-          scopeId: z.string().nullable(),
-          rules: z.array(pricingRuleBodySchema),
-        })
-        .parse(target.change);
+      const parsed = inlineSchema2.parse(target.change);
       return { scope: 'pricing', change: parsed };
     }
     return value as ChangeTarget;

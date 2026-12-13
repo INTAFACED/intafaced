@@ -313,14 +313,17 @@ const wrap = makeTrpcWrap(mapPayDomainError(DepositTravelRuleError, KIND));
 
 export type DepositTravelRuleMountDeps = DepositTravelRuleDeps;
 
+const inlineSchema1 = z.object({}).strict();
+const inlineSchema2 = z.array(inboundRuleViewSchema);
+
 export function createDepositTravelRuleRouter(deps: DepositTravelRuleDeps & { founderAuthority: FounderAuthority }) {
   const founder = founderProcedure(deps.founderAuthority);
   const service = new DepositTravelRuleService(deps);
   return router({
     rules: router({
       list: founder
-        .input(z.object({}).strict())
-        .output(z.array(inboundRuleViewSchema))
+        .input(inlineSchema1)
+        .output(inlineSchema2)
         .query(() => wrap(() => service.listRules())),
       set: founder
         .input(inboundRuleSetInputSchema)

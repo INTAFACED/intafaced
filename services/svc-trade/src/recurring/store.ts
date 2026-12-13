@@ -511,17 +511,16 @@ export class SqlRecurringStore implements RecurringStore {
 
 class TopUpRaced extends Error {}
 
+const inlineSchema1 = z.object({ next_run_at: when }).array();
+
 export function ageRecurringBuy(sql: Sql) {
   return async (id: string, ms: number) => {
-    const [row] = z
-      .object({ next_run_at: when })
-      .array()
-      .parse(
-        await sql`
+    const [row] = inlineSchema1.parse(
+      await sql`
           UPDATE trade.recurring_buy_rules SET next_run_at = next_run_at - make_interval(secs => ${ms / 1000})
           WHERE rule_id = ${id} AND next_run_at IS NOT NULL AND status IN ('active', 'suspended_insufficient_funds')
           RETURNING next_run_at`,
-      );
+    );
     return row ? { nextRunAt: row.next_run_at.toISOString() } : null;
   };
 }

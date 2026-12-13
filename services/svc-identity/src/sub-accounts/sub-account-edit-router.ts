@@ -21,21 +21,22 @@ function subAccountEditToTrpc(err: unknown): never {
 
 type Principal = { userId: string; sid: string; kid?: string | null; sub_account?: string | null };
 
+const inlineSchema1 = z
+  .object({
+    subAccountId: z.string().guid(),
+    label: z.string().max(4096),
+    purpose: z.string().max(4096).nullable(),
+    stepUpApprovalId: z.string().guid(),
+    clientRequestId: z.string().max(4096),
+  })
+  .strict();
+const inlineSchema2 = z.object({ id: z.string().guid(), changed: z.boolean() });
+
 export function createSubAccountEditProcedures(service: SubAccountEditService | undefined) {
   return {
     update: scopedProcedure('identity:write')
-      .input(
-        z
-          .object({
-            subAccountId: z.string().guid(),
-            label: z.string().max(4096),
-            purpose: z.string().max(4096).nullable(),
-            stepUpApprovalId: z.string().guid(),
-            clientRequestId: z.string().max(4096),
-          })
-          .strict(),
-      )
-      .output(z.object({ id: z.string().guid(), changed: z.boolean() }))
+      .input(inlineSchema1)
+      .output(inlineSchema2)
       .mutation(async ({ ctx, input }) => {
         const principal = ctx.principal as Principal;
         try {

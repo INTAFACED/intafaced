@@ -62,6 +62,14 @@ export interface CustodyRouterDeps {
 
 const wrap = makeTrpcWrap(custodyToTrpcError);
 
+const inlineSchema1 = z.object({}).strict().optional();
+const inlineSchema2 = z.array(walletTypeViewSchema);
+const inlineSchema3 = z.array(entityViewSchema);
+const inlineSchema4 = z.array(accountViewSchema);
+const inlineSchema5 = z.array(vaultViewSchema);
+const inlineSchema6 = z.array(vaultViewSchema);
+const inlineSchema7 = z.array(walletViewSchema);
+
 export function createCustodyRouter(deps: CustodyRouterDeps) {
   const founder = founderProcedure(deps.founderAuthority);
   const policyService = new CustodyPolicyService({ sql: deps.sql });
@@ -116,8 +124,8 @@ export function createCustodyRouter(deps: CustodyRouterDeps) {
     ...stuckRouters,
     walletTypes: router({
       list: founder
-        .input(z.object({}).strict().optional())
-        .output(z.array(walletTypeViewSchema))
+        .input(inlineSchema1)
+        .output(inlineSchema2)
         .query(() => wrap(() => service.walletTypes())),
     }),
     entities: router({
@@ -127,13 +135,13 @@ export function createCustodyRouter(deps: CustodyRouterDeps) {
         .mutation(({ ctx, input }) => wrap(() => service.createEntity(actorOf(ctx), input))),
       list: founder
         .input(entityListInputSchema)
-        .output(z.array(entityViewSchema))
+        .output(inlineSchema3)
         .query(({ input }) => wrap(() => service.listEntities(input))),
     }),
     accounts: router({
       list: founder
         .input(entityListInputSchema)
-        .output(z.array(accountViewSchema))
+        .output(inlineSchema4)
         .query(({ input }) => wrap(() => service.listAccounts(input))),
       get: founder
         .input(accountKeyInputSchema)
@@ -155,11 +163,11 @@ export function createCustodyRouter(deps: CustodyRouterDeps) {
         .mutation(({ ctx, input }) => wrap(() => service.setVaultHidden(actorOf(ctx), input.vaultId, input.hidden, input.expectedVersion))),
       list: founder
         .input(vaultListInputSchema)
-        .output(z.array(vaultViewSchema))
+        .output(inlineSchema5)
         .query(({ input }) => wrap(() => service.listVaults(input.entityId, input.visibility, input.limit, input.after))),
       reconciliation: founder
         .input(vaultReconciliationInputSchema)
-        .output(z.array(vaultViewSchema))
+        .output(inlineSchema6)
         .query(({ input }) => wrap(() => service.reconciliationVaults(input.limit, input.after))),
     }),
     wallets: router({
@@ -169,7 +177,7 @@ export function createCustodyRouter(deps: CustodyRouterDeps) {
         .mutation(({ ctx, input }) => wrap(() => service.addWallet(actorOf(ctx), input.vaultId, input.networkId, input.assetCode))),
       list: founder
         .input(walletListInputSchema)
-        .output(z.array(walletViewSchema))
+        .output(inlineSchema7)
         .query(({ input }) => wrap(() => service.listWallets(input.vaultId, input.limit, input.after))),
       get: founder
         .input(walletGetInputSchema)
