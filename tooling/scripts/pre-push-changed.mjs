@@ -22,15 +22,38 @@ const CODE = /\.(?:ts|tsx|mts|cts|mjs|cjs|js|jsx)$/;
 const TEST = /\.(?:test|spec|node-test|compare)\.[cm]?[jt]sx?$/;
 const VITEST_FILE = /\.(?:test|spec)\.[cm]?[jt]sx?$/;
 const DATABASE_TEST = /\.(?:pg|db|sql)\.(?:test|spec)\./;
+const GENERIC_STEM = /^(?:index|types|constants|utils|helpers)$/;
+const MAX_RELATED_TESTS = 12;
+const MAX_TOOLING_TESTS = 20;
+const escapeRe = (s) => s.replace(/[.*+?^${}()|[\]\\/#-]/g, '\\$&');
 
-function besideTests(dir, present, siblings) {
+function besideTests(dir, present, siblings, { packageTests = [], readSource = () => '' } = {}) {
   const out = new Set();
+  const stems = [];
   for (const f of present) {
     if (!f.startsWith(`${dir}/`) || !CODE.test(f)) continue;
     if (VITEST_FILE.test(f)) out.add(f);
     else {
-      const prefix = `${basename(f).replace(/\.[^.]+$/, '')}.`;
+      const stem = basename(f).replace(/\.[^.]+$/, '');
+      const prefix = `${stem}.`;
       for (const e of siblings(dirname(f))) if (e.startsWith(prefix) && VITEST_FILE.test(e)) out.add(`${dirname(f)}/${e}`);
+      if (!TEST.test(f)) {
+        const parent = basename(dirname(f));
+        const token = GENERIC_STEM.test(stem) ? `${parent}/${stem}` : stem;
+        stems.push(new RegExp(`(?:from\\s+|import\\s*\\(|vi\\.mock\\s*\\()\\s*['"][^'"\\n]*\\/${escapeRe(token)}(?:\\.[cm]?[jt]sx?)?['"]`));
+      }
+    }
+  }
+  if (stems.length && packageTests.length) {
+    let added = 0;
+    for (const t of packageTests) {
+      if (added >= MAX_RELATED_TESTS) break;
+      if (out.has(t) || DATABASE_TEST.test(t) || /\.compare\.[cm]?[jt]sx?$/.test(t)) continue;
+      const src = readSource(t);
+      if (stems.some((re) => re.test(src))) {
+        out.add(t);
+        added++;
+      }
     }
   }
   return [...out]
@@ -67,6 +90,9 @@ export function plan({
   runsAlone = () => false,
   workspaces = [],
   siblings = () => [],
+  packageTestsOf = () => [],
+  toolingTests = [],
+  readSource = () => '',
   jobs = null,
   changesFuturesList = () => false,
 }) {
@@ -112,7 +138,10 @@ export function plan({
       env: base ? { GUARD_BASE: base } : undefined,
       fix: 'replace each raw colour, pixel size, physical side or old token named above with its role token; check again: node tooling/ci/look-drift.mjs',
     });
-  if (has('tooling/ci/app-values.mjs') && under(present, /^(?:apps\/customer\/src\/|packages\/ui\/src\/app\/)/))
+  if (
+    has('tooling/ci/app-values.mjs') &&
+    under(present, /^(?:apps\/customer\/(?:src\/|index\.html$)|packages\/ui\/(?:src\/|app-screens\/))/)
+  )
     checks.push({
       id: 'app values',
       cmd: ['node', 'tooling/ci/app-values.mjs'],
@@ -132,6 +161,18 @@ export function plan({
       id: 'published routes',
       cmd: ['node', 'tooling/ci/published-routes.mjs'],
       fix: 'node tooling/ci/published-routes.mjs --write, then commit the generated routes file',
+    });
+  if (
+    has('tooling/ci/cross-package-reads.mjs') &&
+    (under(present, VITEST_FILE) ||
+      changed.includes('turbo.json') ||
+      changed.includes('tooling/ci/test-read-edges.json') ||
+      changed.some((f) => /(?:^|\/)package\.json$/.test(f)))
+  )
+    checks.push({
+      id: 'cross-package reads',
+      cmd: ['node', 'tooling/ci/cross-package-reads.mjs'],
+      fix: 'node tooling/ci/cross-package-reads.mjs --write-turbo && pnpm exec prettier --write turbo.json (or update tooling/ci/test-read-edges.json)',
     });
   if (
     has('tooling/verify/generate-feature-map.mjs') &&
@@ -250,7 +291,7 @@ export function plan({
   }
   for (const w of touched) {
     if (!/\bvitest\b|run-all\.mjs/.test(w.json.scripts?.test ?? '') || !has(`${w.dir}/node_modules/.bin/vitest`)) continue;
-    const files = besideTests(w.dir, present, siblings);
+    const files = besideTests(w.dir, present, siblings, { packageTests: packageTestsOf(w.dir), readSource });
     if (tests && files.length)
       checks.push({
         id: `unit tests (${w.json.name})`,
@@ -261,7 +302,7 @@ export function plan({
         fix: `make each failing test named above pass (fix the code it checks, or the test if the test is wrong); check again: pnpm --filter ${w.json.name} exec vitest run ${files.join(' ')}`,
       });
   }
-  const tooling = toolingTestsOf(changed, has, needsBuild).filter((f) => !runsAlone(f));
+  const tooling = toolingTestsOf(changed, has, needsBuild, { toolingTests, readSource }).filter((f) => !runsAlone(f));
   if (tooling.length)
     checks.push({
       id: 'tooling tests',
@@ -271,12 +312,28 @@ export function plan({
   return checks;
 }
 
-export function toolingTestsOf(changed, has, needsBuild = {}) {
+export function toolingTestsOf(changed, has, needsBuild = {}, { toolingTests = [], readSource = () => '' } = {}) {
   const out = new Set();
+  const stems = [];
   for (const f of changed) {
     if (!/^tooling\/.*\.mjs$/.test(f) || /(?:^|\/)(?:node_modules|dist|\.turbo)\//.test(f)) continue;
     const own = f.endsWith('.test.mjs') ? [f] : [f.replace(/\.mjs$/, '.test.mjs'), `${dirname(f)}.test.mjs`];
     for (const t of own) if (has(t) && !(t in needsBuild)) out.add(t);
+    if (!f.endsWith('.test.mjs')) {
+      const name = basename(f);
+      const stem = name.replace(/\.mjs$/, '');
+      const parent = basename(dirname(f));
+      const token = GENERIC_STEM.test(stem) ? `${parent}/${name}` : name;
+      stems.push(new RegExp(`['"][^'"\\n]*\\/${escapeRe(token)}['"]`));
+    }
+  }
+  if (stems.length && toolingTests.length) {
+    for (const t of toolingTests) {
+      if (out.size >= MAX_TOOLING_TESTS) break;
+      if (out.has(t) || !has(t) || t in needsBuild) continue;
+      const src = readSource(t);
+      if (stems.some((re) => re.test(src))) out.add(t);
+    }
   }
   return [...out].sort();
 }
@@ -406,8 +463,6 @@ export function pickRecordings({ recordings, changedPieces, filePieces }, max = 
     .slice(0, max)
     .map(([file]) => file);
 }
-
-const escapeRe = (s) => s.replace(/[.*+?^${}()|[\]\\/#-]/g, '\\$&');
 
 export const renderPattern = (parts) => `part by part (?:${parts.map(escapeRe).join('|')})$|records no part that no longer exists`;
 
@@ -601,6 +656,28 @@ async function bugCheck({ git, has, from, changedStatus, branches }) {
   };
 }
 
+const SKIP_DIRS = new Set(['node_modules', 'dist', '.turbo', '.git', 'real-app', 'e2e']);
+function walkTests(absDir, relPrefix, match) {
+  const out = [];
+  const visit = (abs, rel) => {
+    let ents;
+    try {
+      ents = readdirSync(abs, { withFileTypes: true });
+    } catch {
+      return;
+    }
+    for (const e of ents) {
+      if (SKIP_DIRS.has(e.name)) continue;
+      const nextAbs = join(abs, e.name);
+      const nextRel = `${rel}/${e.name}`;
+      if (e.isDirectory()) visit(nextAbs, nextRel);
+      else if (match(nextRel)) out.push(nextRel);
+    }
+  };
+  visit(absDir, relPrefix);
+  return out.sort();
+}
+
 async function main() {
   const flag = (name) => {
     const at = process.argv.indexOf(name);
@@ -652,6 +729,17 @@ async function main() {
         return readdirSync(join(ROOT, dir));
       } catch {
         return [];
+      }
+    },
+    packageTestsOf: (dir) => walkTests(join(ROOT, dir), dir, (p) => VITEST_FILE.test(p) && !DATABASE_TEST.test(p)),
+    toolingTests: changed.some((f) => /^tooling\/.*\.mjs$/.test(f))
+      ? walkTests(join(ROOT, 'tooling'), 'tooling', (p) => p.endsWith('.test.mjs'))
+      : [],
+    readSource: (f) => {
+      try {
+        return readFileSync(join(ROOT, f), 'utf8');
+      } catch {
+        return '';
       }
     },
     jobs: localJobs(),
