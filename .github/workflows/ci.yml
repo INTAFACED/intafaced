@@ -1091,10 +1091,11 @@ jobs:
               pnpm turbo run build typecheck "${tc_filters[@]}"
             fi
           else echo "docs only: nothing to build or typecheck"; fi
-          # On main, every package the test jobs build ('!./apps/*', as they filter), so main's saved entry holds
-          # them all: each test job restores main's entry and builds only what the pull request changed (#14586).
-          # With main's last entry restored, only what this commit changed is built; the rest is a cache hit.
+          # On main, every package the test jobs build ('!./apps/*', as they filter) plus @intafaced/customer for Look's
+          # base cache, so main's saved entry holds them all: each test job and Look build restores main's entry and builds
+          # only what the pull request changed (#14586, project-state#4859).
           if [ "$EVENT" = push ]; then pnpm turbo run build '--filter=!./apps/*'; fi
+          if [ "$EVENT" = push ]; then pnpm turbo run build --filter=@intafaced/customer; fi
           } 2>&1 | tee "$RUNNER_TEMP/build.log"
       # Keeps only the cache entries this run's tasks named (.turbo/runs: every task's hash, hit or miss), then saves them
       # under this commit. A docs-only run ran no task and saves nothing.
@@ -1118,6 +1119,20 @@ jobs:
         with:
           path: .turbo/cache
           key: turbo-main-${{ runner.os }}-${{ github.sha }}
+      - name: Key for main's Customer app look-dist-before cache
+        id: look-dist-key
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        run: |
+          if [ -f apps/customer/dist/index.html ]; then
+            { echo "ready=true"; echo "key=look-dist-before-$RUNNER_OS-$GITHUB_SHA"; } >> "$GITHUB_OUTPUT"
+          fi
+      - name: Save main's Customer app build for Look
+        if: steps.look-dist-key.outputs.ready == 'true'
+        continue-on-error: true
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: apps/customer/dist
+          key: ${{ steps.look-dist-key.outputs.key }}
       - name: Save this pull request's turbo cache
         if: steps.turbo-prune.outputs.tasks != '0' && github.event_name == 'pull_request'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
