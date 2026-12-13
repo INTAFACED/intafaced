@@ -38,32 +38,42 @@ export const BETA_36_SCREENS = [
   { id: 'developers', blueprintRow: '/developers', sampleUrl: '/developers', area: 'developers-fees-and-support' },
   { id: 'fees', blueprintRow: '/fees', sampleUrl: '/fees', area: 'developers-fees-and-support' },
   { id: 'notifications', blueprintRow: '/notifications', sampleUrl: '/notifications', area: 'home-and-navigation' },
-  { id: 'wayin-email', blueprintRow: '(the way-in sheet) Sign in to trade: email', sampleUrl: '/login', area: 'landing-and-auth' },
+  {
+    id: 'wayin-email',
+    blueprintRow: '(the way-in sheet) Sign in to trade: email',
+    sampleUrl: '/login',
+    area: 'landing-and-auth',
+    signedOut: true,
+  },
   {
     id: 'wayin-code',
     blueprintRow: '(the way-in sheet) Sign in to trade: the mailed code',
     sampleUrl: '/login?step=code',
     area: 'landing-and-auth',
+    signedOut: true,
   },
   {
     id: 'wayin-about',
     blueprintRow: '(the way-in sheet) Sign in to trade: about you',
     sampleUrl: '/login?step=about',
     area: 'landing-and-auth',
+    signedOut: true,
   },
   {
     id: 'wayin-wallet',
     blueprintRow: '(the way-in sheet) Sign in to trade: your wallet',
     sampleUrl: '/login?step=wallet',
     area: 'landing-and-auth',
+    signedOut: true,
   },
   { id: 'wayin-in', blueprintRow: "(the way-in sheet) You're in", sampleUrl: '/', area: 'landing-and-auth' },
-  { id: 'find-pwd', blueprintRow: '/findPwd', sampleUrl: '/findPwd', area: 'landing-and-auth' },
+  { id: 'find-pwd', blueprintRow: '/findPwd', sampleUrl: '/findPwd', area: 'landing-and-auth', signedOut: true },
   {
     id: 'state-bad-link',
     blueprintRow: "(state) This link doesn't work",
     sampleUrl: '/completePasswordReset',
     area: 'landing-and-auth',
+    signedOut: true,
   },
   { id: 'state-updating', blueprintRow: '(state) Updating the beta', sampleUrl: '/notice', area: 'developers-fees-and-support' },
   { id: 'state-not-found', blueprintRow: '(state) Not found', sampleUrl: '/not-found-verify-probe', area: 'home-and-navigation' },
@@ -499,7 +509,7 @@ node tooling/verify/control-intafaced.mjs --checkout cleanup
 ## Gotchas
 
 - Never run connect/launch commands without \`--checkout\` from a git worktree: the CLI refuses to collide with main's CDP port \`9222\`.
-- Always verify side effects via backend APIs or stack state when driving full-stack journeys; static \`--serve\` verifies real rendered UI bundles with honest 503 API refusal states when no backend stack slot is running.
+- Always verify side effects via backend APIs or stack state when driving full-stack journeys; static \`--serve\` answers every /api and /ws call with 503, so \`verify-screens\` refuses it and drives only this checkout's own stack (\`pnpm local:stack\`), signed in as a new funded TEST person.
 - Local verification catches UI regressions in seconds before push; CI's Real-app journeys on the PR head remains the merge proof.
 `;
 }

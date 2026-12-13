@@ -4,8 +4,63 @@ import fs from 'node:fs';
 import { pathToFileURL } from 'node:url';
 import { violationDedupKey } from './desk-invariants.mjs';
 
+export function screenViolations(report) {
+  return (report.screens ?? [])
+    .filter((s) => !s.passed)
+    .map((s) => {
+      const spacelessKind = (v) =>
+        v
+          .split(/[:("]/)[0]
+          .trim()
+          .toLowerCase()
+          .replace(/[^a-z0-9]+/g, '-')
+          .replace(/^-|-$/g, '');
+      const kinds = [...new Set(s.violations.filter((v) => !v.startsWith('...')).map(spacelessKind))].sort();
+      return {
+        source: 'verify-screens',
+        url: s.sampleUrl,
+        viewport: report.viewport,
+        screenId: s.id,
+        signedIn: s.signedIn,
+        landedUrl: s.landedUrl,
+        invariants: s.violations.map((detail) => ({ invariant: 'screenHealth', detail })),
+        dedupKey: `screen:${s.id}:${report.viewport}:${kinds.join('+')}`,
+        screenshot: s.screenshot ? `screens/${report.viewport}/${s.id}.png` : null,
+      };
+    });
+}
+
+export function reportViolations(report) {
+  return report.screens ? screenViolations(report) : (report.uniqueViolations ?? report.violations ?? []);
+}
+
+function screenIssueDraft(v, key, runUrl) {
+  const title = `screens(customer): ${v.screenId} unhealthy on the real stack (${v.viewport})`;
+  const body = [
+    `verify-screens, driving beta screen ${v.screenId} (${v.url}) on the real stack ${v.signedIn ? 'signed in as a verified, funded TEST person' : 'signed out'}, found it unhealthy.`,
+    '',
+    `<!-- fuzz-key: ${key} -->`,
+    `fuzz-key: \`${key}\``,
+    ...(runUrl ? [`Workflow run: ${runUrl}`] : []),
+    '',
+    '## What failed',
+    `Landed on \`${v.landedUrl ?? '?'}\`.`,
+    ...v.invariants.map((inv) => `- ${inv.detail}`),
+    '',
+    '## Reproduce',
+    'Reproduce it on main before fixing, on a checkout that owns a running stack:',
+    '```bash',
+    `node tooling/verify/control-intafaced.mjs --checkout --viewport ${v.viewport} verify-screens --filter ${v.screenId}`,
+    '```',
+    ...(v.screenshot ? [`The screen's picture is ${v.screenshot} in the run's nightly-screens-report artifact.`] : []),
+    '',
+  ].join('\n');
+  return { key, title, body };
+}
+
 export function buildIssueDraft(violation, { runUrl = '' } = {}) {
   const key = violation.dedupKey || violationDedupKey(violation);
+  if (violation.source === 'verify-screens') return screenIssueDraft(violation, key, runUrl);
   let pathname = '/';
   try {
     pathname = new URL(violation.url).pathname;
@@ -48,7 +103,7 @@ export function planFuzzIssues(report, existingIssueBodies = [], { runUrl = '', 
     }
   }
   const unique = new Map();
-  for (const v of report.uniqueViolations ?? report.violations ?? []) {
+  for (const v of reportViolations(report)) {
     const key = v.dedupKey || violationDedupKey(v);
     if (!unique.has(key) && !existingKeys.has(key)) {
       unique.set(key, buildIssueDraft({ ...v, dedupKey: key }, { runUrl }));
@@ -69,20 +124,23 @@ function listOpenBugBodies(repo) {
 
 function main() {
   const argv = process.argv.slice(2);
-  const reportPath = argv.find((a) => !a.startsWith('--'));
-  const dryRun = argv.includes('--dry-run');
   const repoIdx = argv.indexOf('--repo');
+  const reportPaths = argv.filter((a, i) => !a.startsWith('--') && !(repoIdx >= 0 && i === repoIdx + 1));
+  const dryRun = argv.includes('--dry-run');
   const repo = repoIdx >= 0 ? argv[repoIdx + 1] : process.env.GITHUB_REPOSITORY || 'INTAFACED/intafaced';
   const runUrl =
     process.env.GITHUB_SERVER_URL && process.env.GITHUB_REPOSITORY && process.env.GITHUB_RUN_ID
       ? `${process.env.GITHUB_SERVER_URL}/${process.env.GITHUB_REPOSITORY}/actions/runs/${process.env.GITHUB_RUN_ID}`
       : '';
 
-  if (!reportPath || !fs.existsSync(reportPath)) {
-    throw new Error('Usage: node tooling/fuzz/report-fuzz-issues.mjs <fuzz-report.json> [--dry-run] [--repo owner/name]');
+  if (!reportPaths.length || !reportPaths.every((p) => fs.existsSync(p))) {
+    throw new Error(
+      'Usage: node tooling/fuzz/report-fuzz-issues.mjs <fuzz-report.json | screens-report-<WxH>.json>... [--dry-run] [--repo owner/name]',
+    );
   }
-  const report = JSON.parse(fs.readFileSync(reportPath, 'utf8'));
-  if (!report.violationCount) {
+  const violations = reportPaths.flatMap((p) => reportViolations(JSON.parse(fs.readFileSync(p, 'utf8'))));
+  const report = { violations };
+  if (!violations.length) {
     process.stdout.write('report-fuzz-issues: 0 violations; no issues filed.\n');
     return;
   }
