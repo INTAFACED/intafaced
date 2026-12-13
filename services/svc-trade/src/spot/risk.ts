@@ -50,8 +50,6 @@ export function assertTradable(market: Market, options: TradableOptions = {}): v
   }
 }
 
-export { assertKnownAssetClass } from './instrument-enums.js';
-
 export function assertSpotSurface(market: Market, surface: string): void {
   if (market.kind !== 'spot') {
     throw new TradeError(`${market.symbol} is a ${market.kind} market — ${surface} serves spot only`, 'trade.market_kind_unsupported');

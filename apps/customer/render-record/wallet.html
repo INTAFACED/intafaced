@@ -1,7 +1,8 @@
 <div>
-<div class="if-app web3-app" data-shell="web3">
+<div class="if-app">
 <a href="#main" class="skip-link">Skip to content</a>
-<header data-testid="tb" class="tb web3-bar" data-obscures="top">
+<div data-system="app" class="app-shell" tabindex="-1">
+<header class="app-topbar-l" data-obscures="top">
 <a class="tb-brand" href="/home" aria-label="Go to Home">
 <span data-slot="brand-bar" class="brand-bar">
 <svg data-slot="brand-lockup" data-layout="horizontal" viewBox="0 0 6310.5 1000" width="151.45" height="24" fill="currentColor" focusable="false" aria-hidden="true">
@@ -12,41 +13,23 @@
 </svg>
 </span>
 </a>
-<nav class="web3-switch" aria-label="Switch between the Exchange and Web3">
-<a href="/">Exchange</a>
-<a href="/wallet" aria-current="page">Web3</a>
+<nav aria-label="Main navigation">
+<a href="/home">Home</a>
+<a href="/money" aria-current="page">Money</a>
+<a href="/uc/account">Account</a>
 </nav>
-<nav data-testid="tb-nav" class="tb-nav" aria-label="Web3 navigation">
-<ul>
-<li data-testid="tb-item" class="tb-item">
-<a data-testid="tb-tab" class="tb-tab" href="/dex">Swap</a>
-</li>
-<li data-testid="tb-item" class="tb-item">
-<a data-testid="tb-tab" class="tb-tab" href="/dex/pools">Pools</a>
-</li>
-<li data-testid="tb-item" class="tb-item">
-<a data-testid="tb-tab" class="tb-tab" href="/dex/positions">Positions</a>
-</li>
-<li data-testid="tb-item" class="tb-item">
-<a data-testid="tb-tab" class="tb-tab" href="/wallet" aria-current="page">Wallet</a>
-</li>
-<li data-testid="tb-item" class="tb-item">
-<a data-testid="tb-tab" class="tb-tab" href="/chain">Explorer</a>
-</li>
-<li data-testid="tb-item" class="tb-item">
-<a data-testid="tb-tab" class="tb-tab" href="/protocol">Protocol</a>
-</li>
-</ul>
-</nav>
-<nav class="web3-tools" aria-label="Web3 tools">
-<a class="tb-tab" href="/quant/editor">Algo dev</a>
-</nav>
-<div data-testid="tb-right" class="tb-right web3-chips">
-<span class="web3-chip" data-chip="network" role="status" title="Network unreachable · The Protocol service did not answer">Network unreachable · The Protocol service did not answer</span>
-<span class="web3-chip web3-chip--pill" data-chip="label">Not INTACHAIN · not audited</span>
-<span class="web3-chip" data-chip="wallet">No wallet connected</span>
+<span class="app-topbar-l__space">
+</span>
+<div class="tb-search-host">
+<button type="button" class="app-search tb-search" aria-label="Search markets and screens" aria-haspopup="dialog" aria-expanded="false">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M11 4.5a6.5 6.5 0 1 1 0 13 6.5 6.5 0 0 1 0-13zm5 11.5 4 4">
+</path>
+</svg>
+<span class="app-search__words">Search markets and screens</span>
+<kbd aria-hidden="true">Ctrl K</kbd>
+</button>
 </div>
-<div class="tb-right web3-keys">
 <button type="button" tabindex="0" data-base-ui-click-trigger="" id="base-ui-_r_1_" aria-haspopup="dialog" aria-expanded="false" data-slot="popover-trigger" data-testid="tb-bell" aria-label="Notifications, 3 unread" class="tb-icon-button tb-bell">
 <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-bell" aria-hidden="true">
 <path d="M10.268 21a2 2 0 0 0 3.464 0">
@@ -54,1449 +37,225 @@
 <path d="M3.262 15.326A1 1 0 0 0 4 17h16a1 1 0 0 0 .74-1.673C19.41 13.956 18 12.499 18 8A6 6 0 0 0 6 8c0 4.499-1.411 5.956-2.738 7.326">
 </path>
 </svg>
-<span data-testid="tb-badge" class="tb-badge">3</span>
+<span data-testid="tb-badge" class="tb-badge" aria-hidden="true">
+</span>
 </button>
-<div class="tb-account">
-<button aria-label="Account menu" aria-haspopup="true" aria-expanded="false" type="button" class="lit-bare tb-icon-button" data-slot="button" data-variant="bare" data-tone="bare" data-size="md">
-<svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-user" aria-hidden="true" focusable="false">
-<path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2">
+<a class="app-key app-key--lime" href="/trade/futures">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M7 3.5v17M17 3.5v17M5 7.5h4v8H5zM15 6h4v6.5h-4z">
 </path>
-<circle cx="12" cy="7" r="4">
-</circle>
-</svg>
+</svg>Trade</a>
+<div class="tb-account">
+<button aria-label="Account menu" aria-haspopup="true" aria-expanded="false" type="button" class="lit-bare app-avatar" data-slot="button" data-variant="bare" data-tone="bare" data-size="md">
+<span aria-hidden="true">TE</span>
 </button>
-</div>
 </div>
 </header>
-<main id="main" tabindex="-1">
-<div lang="en" data-route="wallet" data-wallet-source="made">
+<header class="app-topbar-p" data-obscures="top">
+<a class="app-iconkey" href="/money" aria-label="Back to Money">
+<svg class="app-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="m14.5 6-6 6 6 6">
+</path>
+</svg>
+</a>
+<h1 class="app-title">Wallet</h1>
+</header>
+<main id="main" tabindex="-1" class="app-main app-main--host">
+<div class="app-room">
 <div data-system="app" class="app-shell app-scope">
+<div class="app-wallet" data-route="wallet" data-wallet-source="none">
 <div class="app-grid">
 <div class="app-c12 app-pagehead app-only-l">
 <h1 class="app-title">Your wallet</h1>
 <span class="app-label app-t2">Only you can sign with it. We never hold it.</span>
 </div>
 <div class="app-c12">
-<div class="app-chips app-chips--scroll" role="group" aria-label="Wallet sections">
-<button type="button" class="app-chip" aria-pressed="true">Overview</button>
-<button type="button" class="app-chip" aria-pressed="false">Activity</button>
-<button type="button" class="app-chip" aria-pressed="false">Send</button>
-<button type="button" class="app-chip" aria-pressed="false">Receive</button>
-<button type="button" class="app-chip" aria-pressed="false">Scan</button>
-<button type="button" class="app-chip" aria-pressed="false">Claim links</button>
-<button type="button" class="app-chip" aria-pressed="false">Address book</button>
-<button type="button" class="app-chip" aria-pressed="false">Approvals</button>
-<button type="button" class="app-chip" aria-pressed="false">Session keys</button>
-<button type="button" class="app-chip" aria-pressed="false">Accounts</button>
-<button type="button" class="app-chip" aria-pressed="false">Safety</button>
-<button type="button" class="app-chip" aria-pressed="false">Track an address</button>
-<button type="button" class="app-chip" aria-pressed="false">Venue account</button>
-<button type="button" class="app-chip" aria-pressed="false">My wallet</button>
+<div class="app-walletchoice">
+<section class="app-panel" aria-label="Your wallet">
+<div class="app-note app-note--center">
+<span class="app-note__disc" aria-hidden="true">
+<svg class="app-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M3 5.5h18v14H3zM3 9.5h18M15.5 14.5h2">
+</path>
+</svg>
+</span>
+<span class="app-head">Your wallet</span>
+<p>Your money stays in a wallet only you control. We never hold it.</p>
+<div class="app-note__keys">
+<div class="app-tags">
+<span class="app-tag">No seed phrase to lose</span>
+<span class="app-tag">Kept by TEST passkey provider</span>
 </div>
+<button type="button" class="app-key app-key--lime">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M8 11.5a4 4 0 1 1 0 8 4 4 0 0 1 0-8zM11 12.5 19.5 4M16 7l2.5 2.5M13.5 9.5l2 2">
+</path>
+</svg>Create with a passkey</button>
+<button type="button" class="app-door">Connect the one I use<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="m9.5 6 6 6-6 6">
+</path>
+</svg>
+</button>
 </div>
-<div class="app-c4">
-<section class="app-panel">
-<div class="app-panel__head">
-<h2 class="app-head">Your wallet</h2>
-</div>
-<div class="app-note">
-<span class="app-note__name">The balances could not be read from the chain just now.</span>
 </div>
 </section>
+</div>
 </div>
 <div class="app-c8">
 <section class="app-panel" aria-label="In your wallet">
 <div class="app-panel__head">
 <h2 class="app-head">In your wallet</h2>
 </div>
-<div class="app-actions" role="group" aria-label="In your wallet" data-count="4" style="--app-n: 4;">
-<button type="button" class="app-act app-act--lime">
-<span class="app-act__disc">
-<svg class="app-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-<path d="M12 4v11M7.5 10.5 12 15l4.5-4.5M5 19.5h14">
+<div class="app-preview">
+<div class="app-preview__ghost" aria-hidden="true">
+<ul class="app-rows">
+<li>
+<div class="app-row app-row--plain">
+<span class="app-row__lead">
+<span class="app-coin" aria-hidden="true">
+<span aria-hidden="true">
+<svg width="24" height="24" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+<path d="M24 0H0V24H24V0Z" fill="#0B53BF">
+</path>
+<path fill-rule="evenodd" clip-rule="evenodd" d="M11.9999 20C16.4349 20 20 16.4349 20 11.9999C20 7.56498 16.4349 4 11.9999 4C7.56498 4 4 7.56498 4 11.9999C4 16.4349 7.56498 20 11.9999 20ZM14.2002 13.2645C14.2002 12.0996 13.5002 11.6995 12.1002 11.5346C11.1003 11.3996 10.9004 11.1346 10.9004 10.6646C10.9004 10.1996 11.2353 9.89962 11.9003 9.89962C12.5003 9.89962 12.8353 10.0996 13.0003 10.5996C13.0354 10.6996 13.1354 10.7646 13.2354 10.7646H13.7654C13.9003 10.7646 14.0003 10.6646 14.0003 10.5345V10.4995C13.8654 9.76451 13.2653 9.06458 12.5003 8.99957V8.26458C12.5003 8.12958 12.4003 8.02957 12.2354 7.99958H11.7953C11.6603 7.99958 11.5354 8.09957 11.5004 8.26458V8.99957C10.5003 9.13458 9.83532 9.89962 9.83532 10.7346C9.83532 11.8346 10.5003 12.2646 11.9003 12.4346C12.8353 12.5995 13.1354 12.7996 13.1354 13.3345C13.1354 13.8645 12.6653 14.2346 12.0353 14.2346C11.1653 14.2346 10.8654 13.8645 10.7654 13.3646C10.7353 13.2346 10.6353 13.1646 10.5353 13.1646H9.96529C9.83532 13.1646 9.73534 13.2645 9.73534 13.3996V13.4346C9.8653 14.2646 10.4003 14.8346 11.5004 14.9996V15.7396C11.5004 15.8746 11.6004 15.9645 11.7654 15.9995H12.2453C12.3754 15.9995 12.4654 15.9096 12.5003 15.7396V14.9996C13.5002 14.8346 14.2002 14.1646 14.2002 13.2645ZM8.6337 15.7552C9.11714 16.1984 9.68354 16.5414 10.3002 16.7644C10.4003 16.8344 10.5003 16.9645 10.5003 17.0645V17.5344C10.5003 17.5994 10.5003 17.6345 10.4653 17.6645C10.4354 17.7994 10.3002 17.8644 10.1653 17.7994C8.95194 17.4133 7.89287 16.6512 7.14132 15.6234C6.38977 14.5955 5.98469 13.3553 5.98469 12.082C5.98469 10.8086 6.38977 9.56835 7.14132 8.54051C7.89287 7.51267 8.95194 6.75057 10.1653 6.36446C10.2003 6.33446 10.2652 6.33446 10.3002 6.33446C10.4354 6.36446 10.5003 6.46446 10.5003 6.59946V7.06446C10.5003 7.23446 10.4354 7.33446 10.3002 7.39946C8.93529 7.89946 7.83529 8.96446 7.33529 10.3644C7.10666 10.9791 7.00207 11.633 7.02755 12.2883C7.05303 12.9437 7.20809 13.5874 7.48377 14.1824C7.75946 14.7775 8.15029 15.3121 8.6337 15.7552ZM13.5353 6.49946C13.5653 6.36446 13.7002 6.29946 13.8352 6.36446C14.7518 6.66235 15.5838 7.17485 16.2621 7.85931C16.9406 8.54375 17.4456 9.38036 17.7353 10.2994C18.7352 13.4645 17.0002 16.8344 13.8352 17.8344C13.8002 17.8644 13.7353 17.8644 13.7002 17.8644C13.5653 17.8344 13.5002 17.7345 13.5002 17.5994V17.1345C13.5002 16.9645 13.5653 16.8645 13.7002 16.7994C15.0652 16.2994 16.1653 15.2344 16.6653 13.8344C16.8938 13.2198 16.9985 12.5659 16.973 11.9106C16.9475 11.2553 16.7925 10.6115 16.5168 10.0164C16.2411 9.42137 15.8503 8.88682 15.3668 8.44366C14.8834 8.00049 14.317 7.65749 13.7002 7.43446C13.6002 7.36446 13.5002 7.23446 13.5002 7.09946V6.63446C13.5002 6.56446 13.5002 6.53446 13.5353 6.49946Z" fill="white">
 </path>
 </svg>
-</span>Deposit</button>
-<button type="button" class="app-act">
-<span class="app-act__disc">
-<svg class="app-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-<path d="M12 15.5V4.5M7.5 9 12 4.5 16.5 9M5 19.5h14">
-</path>
-</svg>
-</span>Withdraw</button>
-<button type="button" class="app-act" aria-label="Send from this wallet">
-<span class="app-act__disc">
-<svg class="app-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-<path d="M6.5 17.5 17.5 6.5M9.5 6.5h8v8">
-</path>
-</svg>
-</span>Send</button>
-<button type="button" class="app-act">
-<span class="app-act__disc">
-<svg class="app-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-<path d="M3 6h18v12.5H3zM3 10h18M7 15h3">
-</path>
-</svg>
-</span>Pay yourself</button>
+</span>
+</span>
+</span>
+<span class="app-row__main">
+<span class="app-row__name">USDC</span>
+<span class="app-row__sub">For trading and paying</span>
+</span>
+<span class="app-row__end">
+<span class="app-row__value app-num">0.00</span>
+</span>
 </div>
-<div class="app-fail" role="alert">
-<span class="app-fail__lead" aria-hidden="true">
-<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-<path d="M12 3.2a8.8 8.8 0 1 1 0 17.6 8.8 8.8 0 0 1 0-17.6zM12 7.5v5.5M12 16v.5">
+</li>
+<li>
+<div class="app-row app-row--plain">
+<span class="app-row__lead">
+<span class="app-coin" aria-hidden="true">
+<span aria-hidden="true">
+<svg width="24" height="24" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+<path d="M24 0H0V24H24V0Z" fill="black">
+</path>
+<path d="M12.0001 4V9.91175L16.9999 12.1477L12.0001 4Z" fill="#8FFCF3">
+</path>
+<path d="M11.9999 4L7.00012 12.1477L11.9999 9.91175V4Z" fill="#CABCF8">
+</path>
+<path d="M12.0001 15.9795V19.9993L16.9999 13.0796L12.0001 15.9795Z" fill="#CBA7F5">
+</path>
+<path d="M11.9999 19.9993V15.9795L7.00012 13.0796L11.9999 19.9993Z" fill="#74A0F3">
+</path>
+<path d="M12.0001 15.0481L16.9999 12.1483L12.0001 9.91235V15.0481Z" fill="#CBA7F5">
+</path>
+<path d="M7.00012 12.1483L11.9999 15.0481V9.91235L7.00012 12.1483Z" fill="#74A0F3">
+</path>
+<path fill-rule="evenodd" clip-rule="evenodd" d="M11.9999 15.0475L7.00012 12.1477L11.9999 4L16.9998 12.1477L11.9999 15.0475ZM7.33211 11.9117L11.9199 4.43598V9.87175L7.33211 11.9117ZM7.26411 12.1157L11.9199 10.0478V14.8155L7.26411 12.1157ZM12.0799 10.0478V14.8155L16.7317 12.1157L12.0799 10.0478ZM12.0799 9.87175L16.6677 11.9117L12.0799 4.43598V9.87175Z" fill="#202699">
+</path>
+<path fill-rule="evenodd" clip-rule="evenodd" d="M11.9999 15.9162L7.00012 13.0764L11.9999 20L16.9998 13.0764L11.9999 15.9162ZM7.5601 13.5764L11.9199 16.0562V19.6161L7.5601 13.5764ZM12.0799 16.0562V19.6161L16.4398 13.5764L12.0799 16.0562Z" fill="#202699">
 </path>
 </svg>
 </span>
-<span class="app-fail__main">
-<span class="app-fail__name">The balances could not be read from the chain just now.</span>
 </span>
-<button type="button" class="app-key app-key--quiet">Try again</button>
+</span>
+<span class="app-row__main">
+<span class="app-row__name">ETH</span>
+<span class="app-row__sub">Pays the network fee when you send</span>
+</span>
+<span class="app-row__end">
+<span class="app-row__value app-num">0</span>
+</span>
+</div>
+</li>
+</ul>
+</div>
+<div class="app-preview__over">
+<p>Your balances show here, read from the chain, once your wallet is made.</p>
+</div>
 </div>
 </section>
 </div>
 <div class="app-c4">
-<div id="wallet-receive">
-<section class="app-panel" aria-label="Receive">
+<section class="app-panel" aria-label="How it is kept">
 <div class="app-panel__head">
-<h2 class="app-head">Receive</h2>
-<span class="app-tag app-tag--test">Base Sepolia test network</span>
+<h2 class="app-head">How it is kept</h2>
 </div>
-<div class="app-qrbox">
-<div class="app-qr">
-<svg viewBox="0 0 33 33" shape-rendering="crispEdges" role="img" aria-label="Address code" data-value="ethereum:0x00000000000000000000000000000000000000a1@84532">
-<rect x="0" y="0" width="1" height="1">
-</rect>
-<rect x="1" y="0" width="1" height="1">
-</rect>
-<rect x="2" y="0" width="1" height="1">
-</rect>
-<rect x="3" y="0" width="1" height="1">
-</rect>
-<rect x="4" y="0" width="1" height="1">
-</rect>
-<rect x="5" y="0" width="1" height="1">
-</rect>
-<rect x="6" y="0" width="1" height="1">
-</rect>
-<rect x="9" y="0" width="1" height="1">
-</rect>
-<rect x="10" y="0" width="1" height="1">
-</rect>
-<rect x="11" y="0" width="1" height="1">
-</rect>
-<rect x="12" y="0" width="1" height="1">
-</rect>
-<rect x="14" y="0" width="1" height="1">
-</rect>
-<rect x="17" y="0" width="1" height="1">
-</rect>
-<rect x="19" y="0" width="1" height="1">
-</rect>
-<rect x="21" y="0" width="1" height="1">
-</rect>
-<rect x="22" y="0" width="1" height="1">
-</rect>
-<rect x="23" y="0" width="1" height="1">
-</rect>
-<rect x="24" y="0" width="1" height="1">
-</rect>
-<rect x="26" y="0" width="1" height="1">
-</rect>
-<rect x="27" y="0" width="1" height="1">
-</rect>
-<rect x="28" y="0" width="1" height="1">
-</rect>
-<rect x="29" y="0" width="1" height="1">
-</rect>
-<rect x="30" y="0" width="1" height="1">
-</rect>
-<rect x="31" y="0" width="1" height="1">
-</rect>
-<rect x="32" y="0" width="1" height="1">
-</rect>
-<rect x="0" y="1" width="1" height="1">
-</rect>
-<rect x="6" y="1" width="1" height="1">
-</rect>
-<rect x="9" y="1" width="1" height="1">
-</rect>
-<rect x="10" y="1" width="1" height="1">
-</rect>
-<rect x="11" y="1" width="1" height="1">
-</rect>
-<rect x="15" y="1" width="1" height="1">
-</rect>
-<rect x="18" y="1" width="1" height="1">
-</rect>
-<rect x="21" y="1" width="1" height="1">
-</rect>
-<rect x="24" y="1" width="1" height="1">
-</rect>
-<rect x="26" y="1" width="1" height="1">
-</rect>
-<rect x="32" y="1" width="1" height="1">
-</rect>
-<rect x="0" y="2" width="1" height="1">
-</rect>
-<rect x="2" y="2" width="1" height="1">
-</rect>
-<rect x="3" y="2" width="1" height="1">
-</rect>
-<rect x="4" y="2" width="1" height="1">
-</rect>
-<rect x="6" y="2" width="1" height="1">
-</rect>
-<rect x="8" y="2" width="1" height="1">
-</rect>
-<rect x="14" y="2" width="1" height="1">
-</rect>
-<rect x="15" y="2" width="1" height="1">
-</rect>
-<rect x="18" y="2" width="1" height="1">
-</rect>
-<rect x="21" y="2" width="1" height="1">
-</rect>
-<rect x="24" y="2" width="1" height="1">
-</rect>
-<rect x="26" y="2" width="1" height="1">
-</rect>
-<rect x="28" y="2" width="1" height="1">
-</rect>
-<rect x="29" y="2" width="1" height="1">
-</rect>
-<rect x="30" y="2" width="1" height="1">
-</rect>
-<rect x="32" y="2" width="1" height="1">
-</rect>
-<rect x="0" y="3" width="1" height="1">
-</rect>
-<rect x="2" y="3" width="1" height="1">
-</rect>
-<rect x="3" y="3" width="1" height="1">
-</rect>
-<rect x="4" y="3" width="1" height="1">
-</rect>
-<rect x="6" y="3" width="1" height="1">
-</rect>
-<rect x="8" y="3" width="1" height="1">
-</rect>
-<rect x="15" y="3" width="1" height="1">
-</rect>
-<rect x="17" y="3" width="1" height="1">
-</rect>
-<rect x="18" y="3" width="1" height="1">
-</rect>
-<rect x="20" y="3" width="1" height="1">
-</rect>
-<rect x="26" y="3" width="1" height="1">
-</rect>
-<rect x="28" y="3" width="1" height="1">
-</rect>
-<rect x="29" y="3" width="1" height="1">
-</rect>
-<rect x="30" y="3" width="1" height="1">
-</rect>
-<rect x="32" y="3" width="1" height="1">
-</rect>
-<rect x="0" y="4" width="1" height="1">
-</rect>
-<rect x="2" y="4" width="1" height="1">
-</rect>
-<rect x="3" y="4" width="1" height="1">
-</rect>
-<rect x="4" y="4" width="1" height="1">
-</rect>
-<rect x="6" y="4" width="1" height="1">
-</rect>
-<rect x="8" y="4" width="1" height="1">
-</rect>
-<rect x="11" y="4" width="1" height="1">
-</rect>
-<rect x="12" y="4" width="1" height="1">
-</rect>
-<rect x="14" y="4" width="1" height="1">
-</rect>
-<rect x="15" y="4" width="1" height="1">
-</rect>
-<rect x="16" y="4" width="1" height="1">
-</rect>
-<rect x="19" y="4" width="1" height="1">
-</rect>
-<rect x="21" y="4" width="1" height="1">
-</rect>
-<rect x="22" y="4" width="1" height="1">
-</rect>
-<rect x="23" y="4" width="1" height="1">
-</rect>
-<rect x="24" y="4" width="1" height="1">
-</rect>
-<rect x="26" y="4" width="1" height="1">
-</rect>
-<rect x="28" y="4" width="1" height="1">
-</rect>
-<rect x="29" y="4" width="1" height="1">
-</rect>
-<rect x="30" y="4" width="1" height="1">
-</rect>
-<rect x="32" y="4" width="1" height="1">
-</rect>
-<rect x="0" y="5" width="1" height="1">
-</rect>
-<rect x="6" y="5" width="1" height="1">
-</rect>
-<rect x="8" y="5" width="1" height="1">
-</rect>
-<rect x="9" y="5" width="1" height="1">
-</rect>
-<rect x="11" y="5" width="1" height="1">
-</rect>
-<rect x="18" y="5" width="1" height="1">
-</rect>
-<rect x="21" y="5" width="1" height="1">
-</rect>
-<rect x="24" y="5" width="1" height="1">
-</rect>
-<rect x="26" y="5" width="1" height="1">
-</rect>
-<rect x="32" y="5" width="1" height="1">
-</rect>
-<rect x="0" y="6" width="1" height="1">
-</rect>
-<rect x="1" y="6" width="1" height="1">
-</rect>
-<rect x="2" y="6" width="1" height="1">
-</rect>
-<rect x="3" y="6" width="1" height="1">
-</rect>
-<rect x="4" y="6" width="1" height="1">
-</rect>
-<rect x="5" y="6" width="1" height="1">
-</rect>
-<rect x="6" y="6" width="1" height="1">
-</rect>
-<rect x="8" y="6" width="1" height="1">
-</rect>
-<rect x="10" y="6" width="1" height="1">
-</rect>
-<rect x="12" y="6" width="1" height="1">
-</rect>
-<rect x="14" y="6" width="1" height="1">
-</rect>
-<rect x="16" y="6" width="1" height="1">
-</rect>
-<rect x="18" y="6" width="1" height="1">
-</rect>
-<rect x="20" y="6" width="1" height="1">
-</rect>
-<rect x="22" y="6" width="1" height="1">
-</rect>
-<rect x="24" y="6" width="1" height="1">
-</rect>
-<rect x="26" y="6" width="1" height="1">
-</rect>
-<rect x="27" y="6" width="1" height="1">
-</rect>
-<rect x="28" y="6" width="1" height="1">
-</rect>
-<rect x="29" y="6" width="1" height="1">
-</rect>
-<rect x="30" y="6" width="1" height="1">
-</rect>
-<rect x="31" y="6" width="1" height="1">
-</rect>
-<rect x="32" y="6" width="1" height="1">
-</rect>
-<rect x="8" y="7" width="1" height="1">
-</rect>
-<rect x="10" y="7" width="1" height="1">
-</rect>
-<rect x="11" y="7" width="1" height="1">
-</rect>
-<rect x="12" y="7" width="1" height="1">
-</rect>
-<rect x="16" y="7" width="1" height="1">
-</rect>
-<rect x="18" y="7" width="1" height="1">
-</rect>
-<rect x="21" y="7" width="1" height="1">
-</rect>
-<rect x="24" y="7" width="1" height="1">
-</rect>
-<rect x="0" y="8" width="1" height="1">
-</rect>
-<rect x="2" y="8" width="1" height="1">
-</rect>
-<rect x="3" y="8" width="1" height="1">
-</rect>
-<rect x="4" y="8" width="1" height="1">
-</rect>
-<rect x="5" y="8" width="1" height="1">
-</rect>
-<rect x="6" y="8" width="1" height="1">
-</rect>
-<rect x="9" y="8" width="1" height="1">
-</rect>
-<rect x="10" y="8" width="1" height="1">
-</rect>
-<rect x="11" y="8" width="1" height="1">
-</rect>
-<rect x="13" y="8" width="1" height="1">
-</rect>
-<rect x="16" y="8" width="1" height="1">
-</rect>
-<rect x="17" y="8" width="1" height="1">
-</rect>
-<rect x="18" y="8" width="1" height="1">
-</rect>
-<rect x="20" y="8" width="1" height="1">
-</rect>
-<rect x="26" y="8" width="1" height="1">
-</rect>
-<rect x="27" y="8" width="1" height="1">
-</rect>
-<rect x="28" y="8" width="1" height="1">
-</rect>
-<rect x="29" y="8" width="1" height="1">
-</rect>
-<rect x="30" y="8" width="1" height="1">
-</rect>
-<rect x="1" y="9" width="1" height="1">
-</rect>
-<rect x="2" y="9" width="1" height="1">
-</rect>
-<rect x="4" y="9" width="1" height="1">
-</rect>
-<rect x="8" y="9" width="1" height="1">
-</rect>
-<rect x="9" y="9" width="1" height="1">
-</rect>
-<rect x="11" y="9" width="1" height="1">
-</rect>
-<rect x="13" y="9" width="1" height="1">
-</rect>
-<rect x="14" y="9" width="1" height="1">
-</rect>
-<rect x="19" y="9" width="1" height="1">
-</rect>
-<rect x="21" y="9" width="1" height="1">
-</rect>
-<rect x="22" y="9" width="1" height="1">
-</rect>
-<rect x="23" y="9" width="1" height="1">
-</rect>
-<rect x="24" y="9" width="1" height="1">
-</rect>
-<rect x="26" y="9" width="1" height="1">
-</rect>
-<rect x="29" y="9" width="1" height="1">
-</rect>
-<rect x="30" y="9" width="1" height="1">
-</rect>
-<rect x="31" y="9" width="1" height="1">
-</rect>
-<rect x="32" y="9" width="1" height="1">
-</rect>
-<rect x="1" y="10" width="1" height="1">
-</rect>
-<rect x="4" y="10" width="1" height="1">
-</rect>
-<rect x="5" y="10" width="1" height="1">
-</rect>
-<rect x="6" y="10" width="1" height="1">
-</rect>
-<rect x="8" y="10" width="1" height="1">
-</rect>
-<rect x="9" y="10" width="1" height="1">
-</rect>
-<rect x="13" y="10" width="1" height="1">
-</rect>
-<rect x="14" y="10" width="1" height="1">
-</rect>
-<rect x="15" y="10" width="1" height="1">
-</rect>
-<rect x="21" y="10" width="1" height="1">
-</rect>
-<rect x="24" y="10" width="1" height="1">
-</rect>
-<rect x="30" y="10" width="1" height="1">
-</rect>
-<rect x="0" y="11" width="1" height="1">
-</rect>
-<rect x="2" y="11" width="1" height="1">
-</rect>
-<rect x="4" y="11" width="1" height="1">
-</rect>
-<rect x="5" y="11" width="1" height="1">
-</rect>
-<rect x="9" y="11" width="1" height="1">
-</rect>
-<rect x="12" y="11" width="1" height="1">
-</rect>
-<rect x="13" y="11" width="1" height="1">
-</rect>
-<rect x="15" y="11" width="1" height="1">
-</rect>
-<rect x="18" y="11" width="1" height="1">
-</rect>
-<rect x="21" y="11" width="1" height="1">
-</rect>
-<rect x="24" y="11" width="1" height="1">
-</rect>
-<rect x="29" y="11" width="1" height="1">
-</rect>
-<rect x="30" y="11" width="1" height="1">
-</rect>
-<rect x="0" y="12" width="1" height="1">
-</rect>
-<rect x="1" y="12" width="1" height="1">
-</rect>
-<rect x="2" y="12" width="1" height="1">
-</rect>
-<rect x="3" y="12" width="1" height="1">
-</rect>
-<rect x="4" y="12" width="1" height="1">
-</rect>
-<rect x="5" y="12" width="1" height="1">
-</rect>
-<rect x="6" y="12" width="1" height="1">
-</rect>
-<rect x="8" y="12" width="1" height="1">
-</rect>
-<rect x="9" y="12" width="1" height="1">
-</rect>
-<rect x="11" y="12" width="1" height="1">
-</rect>
-<rect x="14" y="12" width="1" height="1">
-</rect>
-<rect x="15" y="12" width="1" height="1">
-</rect>
-<rect x="16" y="12" width="1" height="1">
-</rect>
-<rect x="17" y="12" width="1" height="1">
-</rect>
-<rect x="18" y="12" width="1" height="1">
-</rect>
-<rect x="28" y="12" width="1" height="1">
-</rect>
-<rect x="1" y="13" width="1" height="1">
-</rect>
-<rect x="5" y="13" width="1" height="1">
-</rect>
-<rect x="15" y="13" width="1" height="1">
-</rect>
-<rect x="20" y="13" width="1" height="1">
-</rect>
-<rect x="21" y="13" width="1" height="1">
-</rect>
-<rect x="22" y="13" width="1" height="1">
-</rect>
-<rect x="23" y="13" width="1" height="1">
-</rect>
-<rect x="24" y="13" width="1" height="1">
-</rect>
-<rect x="25" y="13" width="1" height="1">
-</rect>
-<rect x="26" y="13" width="1" height="1">
-</rect>
-<rect x="27" y="13" width="1" height="1">
-</rect>
-<rect x="30" y="13" width="1" height="1">
-</rect>
-<rect x="31" y="13" width="1" height="1">
-</rect>
-<rect x="32" y="13" width="1" height="1">
-</rect>
-<rect x="0" y="14" width="1" height="1">
-</rect>
-<rect x="1" y="14" width="1" height="1">
-</rect>
-<rect x="4" y="14" width="1" height="1">
-</rect>
-<rect x="5" y="14" width="1" height="1">
-</rect>
-<rect x="6" y="14" width="1" height="1">
-</rect>
-<rect x="7" y="14" width="1" height="1">
-</rect>
-<rect x="11" y="14" width="1" height="1">
-</rect>
-<rect x="13" y="14" width="1" height="1">
-</rect>
-<rect x="14" y="14" width="1" height="1">
-</rect>
-<rect x="15" y="14" width="1" height="1">
-</rect>
-<rect x="16" y="14" width="1" height="1">
-</rect>
-<rect x="18" y="14" width="1" height="1">
-</rect>
-<rect x="20" y="14" width="1" height="1">
-</rect>
-<rect x="21" y="14" width="1" height="1">
-</rect>
-<rect x="24" y="14" width="1" height="1">
-</rect>
-<rect x="25" y="14" width="1" height="1">
-</rect>
-<rect x="26" y="14" width="1" height="1">
-</rect>
-<rect x="27" y="14" width="1" height="1">
-</rect>
-<rect x="30" y="14" width="1" height="1">
-</rect>
-<rect x="31" y="14" width="1" height="1">
-</rect>
-<rect x="1" y="15" width="1" height="1">
-</rect>
-<rect x="3" y="15" width="1" height="1">
-</rect>
-<rect x="4" y="15" width="1" height="1">
-</rect>
-<rect x="5" y="15" width="1" height="1">
-</rect>
-<rect x="7" y="15" width="1" height="1">
-</rect>
-<rect x="8" y="15" width="1" height="1">
-</rect>
-<rect x="10" y="15" width="1" height="1">
-</rect>
-<rect x="11" y="15" width="1" height="1">
-</rect>
-<rect x="13" y="15" width="1" height="1">
-</rect>
-<rect x="14" y="15" width="1" height="1">
-</rect>
-<rect x="15" y="15" width="1" height="1">
-</rect>
-<rect x="18" y="15" width="1" height="1">
-</rect>
-<rect x="21" y="15" width="1" height="1">
-</rect>
-<rect x="24" y="15" width="1" height="1">
-</rect>
-<rect x="25" y="15" width="1" height="1">
-</rect>
-<rect x="27" y="15" width="1" height="1">
-</rect>
-<rect x="30" y="15" width="1" height="1">
-</rect>
-<rect x="31" y="15" width="1" height="1">
-</rect>
-<rect x="0" y="16" width="1" height="1">
-</rect>
-<rect x="1" y="16" width="1" height="1">
-</rect>
-<rect x="2" y="16" width="1" height="1">
-</rect>
-<rect x="4" y="16" width="1" height="1">
-</rect>
-<rect x="6" y="16" width="1" height="1">
-</rect>
-<rect x="7" y="16" width="1" height="1">
-</rect>
-<rect x="8" y="16" width="1" height="1">
-</rect>
-<rect x="13" y="16" width="1" height="1">
-</rect>
-<rect x="14" y="16" width="1" height="1">
-</rect>
-<rect x="15" y="16" width="1" height="1">
-</rect>
-<rect x="16" y="16" width="1" height="1">
-</rect>
-<rect x="17" y="16" width="1" height="1">
-</rect>
-<rect x="18" y="16" width="1" height="1">
-</rect>
-<rect x="20" y="16" width="1" height="1">
-</rect>
-<rect x="28" y="16" width="1" height="1">
-</rect>
-<rect x="29" y="16" width="1" height="1">
-</rect>
-<rect x="31" y="16" width="1" height="1">
-</rect>
-<rect x="0" y="17" width="1" height="1">
-</rect>
-<rect x="1" y="17" width="1" height="1">
-</rect>
-<rect x="3" y="17" width="1" height="1">
-</rect>
-<rect x="8" y="17" width="1" height="1">
-</rect>
-<rect x="10" y="17" width="1" height="1">
-</rect>
-<rect x="13" y="17" width="1" height="1">
-</rect>
-<rect x="14" y="17" width="1" height="1">
-</rect>
-<rect x="19" y="17" width="1" height="1">
-</rect>
-<rect x="21" y="17" width="1" height="1">
-</rect>
-<rect x="22" y="17" width="1" height="1">
-</rect>
-<rect x="23" y="17" width="1" height="1">
-</rect>
-<rect x="24" y="17" width="1" height="1">
-</rect>
-<rect x="25" y="17" width="1" height="1">
-</rect>
-<rect x="26" y="17" width="1" height="1">
-</rect>
-<rect x="31" y="17" width="1" height="1">
-</rect>
-<rect x="32" y="17" width="1" height="1">
-</rect>
-<rect x="1" y="18" width="1" height="1">
-</rect>
-<rect x="2" y="18" width="1" height="1">
-</rect>
-<rect x="6" y="18" width="1" height="1">
-</rect>
-<rect x="7" y="18" width="1" height="1">
-</rect>
-<rect x="8" y="18" width="1" height="1">
-</rect>
-<rect x="9" y="18" width="1" height="1">
-</rect>
-<rect x="12" y="18" width="1" height="1">
-</rect>
-<rect x="13" y="18" width="1" height="1">
-</rect>
-<rect x="14" y="18" width="1" height="1">
-</rect>
-<rect x="15" y="18" width="1" height="1">
-</rect>
-<rect x="21" y="18" width="1" height="1">
-</rect>
-<rect x="24" y="18" width="1" height="1">
-</rect>
-<rect x="30" y="18" width="1" height="1">
-</rect>
-<rect x="1" y="19" width="1" height="1">
-</rect>
-<rect x="3" y="19" width="1" height="1">
-</rect>
-<rect x="5" y="19" width="1" height="1">
-</rect>
-<rect x="8" y="19" width="1" height="1">
-</rect>
-<rect x="9" y="19" width="1" height="1">
-</rect>
-<rect x="10" y="19" width="1" height="1">
-</rect>
-<rect x="11" y="19" width="1" height="1">
-</rect>
-<rect x="13" y="19" width="1" height="1">
-</rect>
-<rect x="14" y="19" width="1" height="1">
-</rect>
-<rect x="15" y="19" width="1" height="1">
-</rect>
-<rect x="21" y="19" width="1" height="1">
-</rect>
-<rect x="24" y="19" width="1" height="1">
-</rect>
-<rect x="29" y="19" width="1" height="1">
-</rect>
-<rect x="30" y="19" width="1" height="1">
-</rect>
-<rect x="0" y="20" width="1" height="1">
-</rect>
-<rect x="1" y="20" width="1" height="1">
-</rect>
-<rect x="2" y="20" width="1" height="1">
-</rect>
-<rect x="3" y="20" width="1" height="1">
-</rect>
-<rect x="6" y="20" width="1" height="1">
-</rect>
-<rect x="9" y="20" width="1" height="1">
-</rect>
-<rect x="12" y="20" width="1" height="1">
-</rect>
-<rect x="14" y="20" width="1" height="1">
-</rect>
-<rect x="15" y="20" width="1" height="1">
-</rect>
-<rect x="17" y="20" width="1" height="1">
-</rect>
-<rect x="18" y="20" width="1" height="1">
-</rect>
-<rect x="20" y="20" width="1" height="1">
-</rect>
-<rect x="23" y="20" width="1" height="1">
-</rect>
-<rect x="28" y="20" width="1" height="1">
-</rect>
-<rect x="0" y="21" width="1" height="1">
-</rect>
-<rect x="3" y="21" width="1" height="1">
-</rect>
-<rect x="4" y="21" width="1" height="1">
-</rect>
-<rect x="7" y="21" width="1" height="1">
-</rect>
-<rect x="9" y="21" width="1" height="1">
-</rect>
-<rect x="13" y="21" width="1" height="1">
-</rect>
-<rect x="15" y="21" width="1" height="1">
-</rect>
-<rect x="16" y="21" width="1" height="1">
-</rect>
-<rect x="19" y="21" width="1" height="1">
-</rect>
-<rect x="21" y="21" width="1" height="1">
-</rect>
-<rect x="22" y="21" width="1" height="1">
-</rect>
-<rect x="23" y="21" width="1" height="1">
-</rect>
-<rect x="24" y="21" width="1" height="1">
-</rect>
-<rect x="25" y="21" width="1" height="1">
-</rect>
-<rect x="26" y="21" width="1" height="1">
-</rect>
-<rect x="27" y="21" width="1" height="1">
-</rect>
-<rect x="30" y="21" width="1" height="1">
-</rect>
-<rect x="32" y="21" width="1" height="1">
-</rect>
-<rect x="0" y="22" width="1" height="1">
-</rect>
-<rect x="2" y="22" width="1" height="1">
-</rect>
-<rect x="3" y="22" width="1" height="1">
-</rect>
-<rect x="5" y="22" width="1" height="1">
-</rect>
-<rect x="6" y="22" width="1" height="1">
-</rect>
-<rect x="7" y="22" width="1" height="1">
-</rect>
-<rect x="10" y="22" width="1" height="1">
-</rect>
-<rect x="12" y="22" width="1" height="1">
-</rect>
-<rect x="13" y="22" width="1" height="1">
-</rect>
-<rect x="14" y="22" width="1" height="1">
-</rect>
-<rect x="18" y="22" width="1" height="1">
-</rect>
-<rect x="20" y="22" width="1" height="1">
-</rect>
-<rect x="21" y="22" width="1" height="1">
-</rect>
-<rect x="24" y="22" width="1" height="1">
-</rect>
-<rect x="26" y="22" width="1" height="1">
-</rect>
-<rect x="27" y="22" width="1" height="1">
-</rect>
-<rect x="30" y="22" width="1" height="1">
-</rect>
-<rect x="31" y="22" width="1" height="1">
-</rect>
-<rect x="0" y="23" width="1" height="1">
-</rect>
-<rect x="8" y="23" width="1" height="1">
-</rect>
-<rect x="10" y="23" width="1" height="1">
-</rect>
-<rect x="12" y="23" width="1" height="1">
-</rect>
-<rect x="14" y="23" width="1" height="1">
-</rect>
-<rect x="16" y="23" width="1" height="1">
-</rect>
-<rect x="18" y="23" width="1" height="1">
-</rect>
-<rect x="21" y="23" width="1" height="1">
-</rect>
-<rect x="24" y="23" width="1" height="1">
-</rect>
-<rect x="26" y="23" width="1" height="1">
-</rect>
-<rect x="27" y="23" width="1" height="1">
-</rect>
-<rect x="30" y="23" width="1" height="1">
-</rect>
-<rect x="31" y="23" width="1" height="1">
-</rect>
-<rect x="0" y="24" width="1" height="1">
-</rect>
-<rect x="2" y="24" width="1" height="1">
-</rect>
-<rect x="4" y="24" width="1" height="1">
-</rect>
-<rect x="6" y="24" width="1" height="1">
-</rect>
-<rect x="8" y="24" width="1" height="1">
-</rect>
-<rect x="11" y="24" width="1" height="1">
-</rect>
-<rect x="14" y="24" width="1" height="1">
-</rect>
-<rect x="16" y="24" width="1" height="1">
-</rect>
-<rect x="17" y="24" width="1" height="1">
-</rect>
-<rect x="18" y="24" width="1" height="1">
-</rect>
-<rect x="20" y="24" width="1" height="1">
-</rect>
-<rect x="24" y="24" width="1" height="1">
-</rect>
-<rect x="25" y="24" width="1" height="1">
-</rect>
-<rect x="26" y="24" width="1" height="1">
-</rect>
-<rect x="27" y="24" width="1" height="1">
-</rect>
-<rect x="28" y="24" width="1" height="1">
-</rect>
-<rect x="29" y="24" width="1" height="1">
-</rect>
-<rect x="32" y="24" width="1" height="1">
-</rect>
-<rect x="8" y="25" width="1" height="1">
-</rect>
-<rect x="10" y="25" width="1" height="1">
-</rect>
-<rect x="11" y="25" width="1" height="1">
-</rect>
-<rect x="12" y="25" width="1" height="1">
-</rect>
-<rect x="13" y="25" width="1" height="1">
-</rect>
-<rect x="19" y="25" width="1" height="1">
-</rect>
-<rect x="21" y="25" width="1" height="1">
-</rect>
-<rect x="22" y="25" width="1" height="1">
-</rect>
-<rect x="23" y="25" width="1" height="1">
-</rect>
-<rect x="24" y="25" width="1" height="1">
-</rect>
-<rect x="28" y="25" width="1" height="1">
-</rect>
-<rect x="29" y="25" width="1" height="1">
-</rect>
-<rect x="30" y="25" width="1" height="1">
-</rect>
-<rect x="31" y="25" width="1" height="1">
-</rect>
-<rect x="32" y="25" width="1" height="1">
-</rect>
-<rect x="0" y="26" width="1" height="1">
-</rect>
-<rect x="1" y="26" width="1" height="1">
-</rect>
-<rect x="2" y="26" width="1" height="1">
-</rect>
-<rect x="3" y="26" width="1" height="1">
-</rect>
-<rect x="4" y="26" width="1" height="1">
-</rect>
-<rect x="5" y="26" width="1" height="1">
-</rect>
-<rect x="6" y="26" width="1" height="1">
-</rect>
-<rect x="11" y="26" width="1" height="1">
-</rect>
-<rect x="12" y="26" width="1" height="1">
-</rect>
-<rect x="13" y="26" width="1" height="1">
-</rect>
-<rect x="15" y="26" width="1" height="1">
-</rect>
-<rect x="17" y="26" width="1" height="1">
-</rect>
-<rect x="18" y="26" width="1" height="1">
-</rect>
-<rect x="21" y="26" width="1" height="1">
-</rect>
-<rect x="23" y="26" width="1" height="1">
-</rect>
-<rect x="24" y="26" width="1" height="1">
-</rect>
-<rect x="26" y="26" width="1" height="1">
-</rect>
-<rect x="28" y="26" width="1" height="1">
-</rect>
-<rect x="29" y="26" width="1" height="1">
-</rect>
-<rect x="30" y="26" width="1" height="1">
-</rect>
-<rect x="0" y="27" width="1" height="1">
-</rect>
-<rect x="6" y="27" width="1" height="1">
-</rect>
-<rect x="8" y="27" width="1" height="1">
-</rect>
-<rect x="12" y="27" width="1" height="1">
-</rect>
-<rect x="13" y="27" width="1" height="1">
-</rect>
-<rect x="15" y="27" width="1" height="1">
-</rect>
-<rect x="21" y="27" width="1" height="1">
-</rect>
-<rect x="23" y="27" width="1" height="1">
-</rect>
-<rect x="24" y="27" width="1" height="1">
-</rect>
-<rect x="28" y="27" width="1" height="1">
-</rect>
-<rect x="29" y="27" width="1" height="1">
-</rect>
-<rect x="30" y="27" width="1" height="1">
-</rect>
-<rect x="0" y="28" width="1" height="1">
-</rect>
-<rect x="2" y="28" width="1" height="1">
-</rect>
-<rect x="3" y="28" width="1" height="1">
-</rect>
-<rect x="4" y="28" width="1" height="1">
-</rect>
-<rect x="6" y="28" width="1" height="1">
-</rect>
-<rect x="8" y="28" width="1" height="1">
-</rect>
-<rect x="9" y="28" width="1" height="1">
-</rect>
-<rect x="12" y="28" width="1" height="1">
-</rect>
-<rect x="13" y="28" width="1" height="1">
-</rect>
-<rect x="14" y="28" width="1" height="1">
-</rect>
-<rect x="15" y="28" width="1" height="1">
-</rect>
-<rect x="17" y="28" width="1" height="1">
-</rect>
-<rect x="18" y="28" width="1" height="1">
-</rect>
-<rect x="24" y="28" width="1" height="1">
-</rect>
-<rect x="25" y="28" width="1" height="1">
-</rect>
-<rect x="26" y="28" width="1" height="1">
-</rect>
-<rect x="27" y="28" width="1" height="1">
-</rect>
-<rect x="28" y="28" width="1" height="1">
-</rect>
-<rect x="29" y="28" width="1" height="1">
-</rect>
-<rect x="0" y="29" width="1" height="1">
-</rect>
-<rect x="2" y="29" width="1" height="1">
-</rect>
-<rect x="3" y="29" width="1" height="1">
-</rect>
-<rect x="4" y="29" width="1" height="1">
-</rect>
-<rect x="6" y="29" width="1" height="1">
-</rect>
-<rect x="8" y="29" width="1" height="1">
-</rect>
-<rect x="9" y="29" width="1" height="1">
-</rect>
-<rect x="10" y="29" width="1" height="1">
-</rect>
-<rect x="13" y="29" width="1" height="1">
-</rect>
-<rect x="15" y="29" width="1" height="1">
-</rect>
-<rect x="19" y="29" width="1" height="1">
-</rect>
-<rect x="20" y="29" width="1" height="1">
-</rect>
-<rect x="21" y="29" width="1" height="1">
-</rect>
-<rect x="22" y="29" width="1" height="1">
-</rect>
-<rect x="24" y="29" width="1" height="1">
-</rect>
-<rect x="27" y="29" width="1" height="1">
-</rect>
-<rect x="28" y="29" width="1" height="1">
-</rect>
-<rect x="30" y="29" width="1" height="1">
-</rect>
-<rect x="31" y="29" width="1" height="1">
-</rect>
-<rect x="32" y="29" width="1" height="1">
-</rect>
-<rect x="0" y="30" width="1" height="1">
-</rect>
-<rect x="2" y="30" width="1" height="1">
-</rect>
-<rect x="3" y="30" width="1" height="1">
-</rect>
-<rect x="4" y="30" width="1" height="1">
-</rect>
-<rect x="6" y="30" width="1" height="1">
-</rect>
-<rect x="8" y="30" width="1" height="1">
-</rect>
-<rect x="12" y="30" width="1" height="1">
-</rect>
-<rect x="14" y="30" width="1" height="1">
-</rect>
-<rect x="15" y="30" width="1" height="1">
-</rect>
-<rect x="18" y="30" width="1" height="1">
-</rect>
-<rect x="21" y="30" width="1" height="1">
-</rect>
-<rect x="24" y="30" width="1" height="1">
-</rect>
-<rect x="25" y="30" width="1" height="1">
-</rect>
-<rect x="26" y="30" width="1" height="1">
-</rect>
-<rect x="30" y="30" width="1" height="1">
-</rect>
-<rect x="0" y="31" width="1" height="1">
-</rect>
-<rect x="6" y="31" width="1" height="1">
-</rect>
-<rect x="9" y="31" width="1" height="1">
-</rect>
-<rect x="10" y="31" width="1" height="1">
-</rect>
-<rect x="12" y="31" width="1" height="1">
-</rect>
-<rect x="18" y="31" width="1" height="1">
-</rect>
-<rect x="21" y="31" width="1" height="1">
-</rect>
-<rect x="23" y="31" width="1" height="1">
-</rect>
-<rect x="27" y="31" width="1" height="1">
-</rect>
-<rect x="28" y="31" width="1" height="1">
-</rect>
-<rect x="30" y="31" width="1" height="1">
-</rect>
-<rect x="0" y="32" width="1" height="1">
-</rect>
-<rect x="1" y="32" width="1" height="1">
-</rect>
-<rect x="2" y="32" width="1" height="1">
-</rect>
-<rect x="3" y="32" width="1" height="1">
-</rect>
-<rect x="4" y="32" width="1" height="1">
-</rect>
-<rect x="5" y="32" width="1" height="1">
-</rect>
-<rect x="6" y="32" width="1" height="1">
-</rect>
-<rect x="8" y="32" width="1" height="1">
-</rect>
-<rect x="9" y="32" width="1" height="1">
-</rect>
-<rect x="10" y="32" width="1" height="1">
-</rect>
-<rect x="11" y="32" width="1" height="1">
-</rect>
-<rect x="12" y="32" width="1" height="1">
-</rect>
-<rect x="13" y="32" width="1" height="1">
-</rect>
-<rect x="14" y="32" width="1" height="1">
-</rect>
-<rect x="15" y="32" width="1" height="1">
-</rect>
-<rect x="16" y="32" width="1" height="1">
-</rect>
-<rect x="17" y="32" width="1" height="1">
-</rect>
-<rect x="18" y="32" width="1" height="1">
-</rect>
-<rect x="20" y="32" width="1" height="1">
-</rect>
-<rect x="24" y="32" width="1" height="1">
-</rect>
-<rect x="27" y="32" width="1" height="1">
-</rect>
-<rect x="29" y="32" width="1" height="1">
-</rect>
-<rect x="31" y="32" width="1" height="1">
-</rect>
-</svg>
-</div>
-<div class="app-qrbox__stack">
-<span class="app-label app-t2">Your address</span>
-<span class="app-qrbox__addr">0x00000000000000000000000000000000000000a1</span>
-<div class="app-qrbox__keys">
-<button type="button" class="app-key app-key--line">Copy address</button>
-</div>
-</div>
-</div>
-<p class="app-pline" role="note">Only send on Base Sepolia test network. Tokens sent on another network are lost.</p>
-</section>
-</div>
-</div>
-<div class="app-c4">
-<section class="app-panel" aria-label="Protection">
-<div class="app-panel__head">
-<h2 class="app-head">Protection</h2>
-<a class="app-link" href="/uc/safe">Security<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-<path d="m9.5 6 6 6-6 6">
-</path>
-</svg>
-</a>
-</div>
-<ul class="app-rows" aria-label="Protection">
+<ul class="app-rows" aria-label="How it is kept">
 <li>
-<a class="app-row app-row--one" href="/wallet/embedded">
+<div class="app-row app-row--plain">
 <span class="app-row__lead">
-<svg class="app-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-<path d="M12 3.2 5 6v5.2c0 4.4 3 7.9 7 9.6 4-1.7 7-5.2 7-9.6V6zM9 12l2.2 2.2 4-4.2">
-</path>
-</svg>
-</span>
-<span class="app-row__main">
-<span class="app-row__name">Back up your wallet</span>
-</span>
-<span class="app-label app-t2">With your wallet provider</span>
-<span class="app-row__chev">
 <svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-<path d="m9.5 6 6 6-6 6">
-</path>
-</svg>
-</span>
-</a>
-</li>
-<li data-pq-entry="true">
-<a class="app-row app-row--one" href="/uc/safe/post-quantum">
-<span class="app-row__lead">
-<svg class="app-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-<path d="M6 10.5h12v9.5H6zM8.5 10.5V7.5a3.5 3.5 0 0 1 7 0v3">
-</path>
-</svg>
-</span>
-<span class="app-row__main">
-<span class="app-row__name">Post-quantum protection</span>
-</span>
-<span class="app-label app-t2">Not read</span>
-<span class="app-row__chev">
-<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-<path d="m9.5 6 6 6-6 6">
-</path>
-</svg>
-</span>
-</a>
-</li>
-<li>
-<a class="app-row app-row--one" href="/wallet/embedded">
-<span class="app-row__lead">
-<svg class="app-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
 <path d="M8 11.5a4 4 0 1 1 0 8 4 4 0 0 1 0-8zM11 12.5 19.5 4M16 7l2.5 2.5M13.5 9.5l2 2">
 </path>
 </svg>
 </span>
 <span class="app-row__main">
 <span class="app-row__name">Passkey</span>
+<span class="app-row__sub">This phone or computer signs; we never can.</span>
 </span>
-<span class="app-label app-t2">Kept by TEST wallet provider</span>
-<span class="app-row__chev">
-<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-<path d="m9.5 6 6 6-6 6">
-</path>
-</svg>
-</span>
-</a>
+</div>
 </li>
 <li>
-<a class="app-row" href="/uc/safe">
+<div class="app-row app-row--plain">
 <span class="app-row__lead">
-<svg class="app-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-<path d="M12 3v18M4.2 7.5l15.6 9M4.2 16.5l15.6-9M9.5 4.5 12 7l2.5-2.5M9.5 19.5 12 17l2.5 2.5">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M6 10.5h12v9.5H6zM8.5 10.5V7.5a3.5 3.5 0 0 1 7 0v3">
 </path>
 </svg>
 </span>
 <span class="app-row__main">
 <span class="app-row__name">Freeze everything</span>
-<span class="app-row__sub">Ends every session and agent at once</span>
+<span class="app-row__sub">Ends every session and agent at once.</span>
 </span>
-<span class="app-row__chev">
-<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-<path d="m9.5 6 6 6-6 6">
-</path>
-</svg>
-</span>
-</a>
+</div>
 </li>
-</ul>
-<div class="app-pfoot app-pfoot--bare">
-<a class="app-door" href="/wallet/embedded">Open My wallet<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-<path d="m9.5 6 6 6-6 6">
-</path>
-</svg>
-</a>
-</div>
-</section>
-</div>
-<div class="app-c4">
-<section class="app-panel" aria-label="Spending account">
-<div class="app-panel__head">
-<h2 class="app-head">Spending account</h2>
-<a class="app-link" href="/money">Spending account<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-<path d="m9.5 6 6 6-6 6">
-</path>
-</svg>
-</a>
-</div>
-<p class="app-pline">Pay with a card and add money from a bank, through the partner.</p>
-<ul class="app-rows" aria-label="Spending account">
-<li>
-<a class="app-row app-row--one" href="/money">
-<span class="app-row__lead">
-<svg class="app-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-<path d="M3.5 9.5 12 4.5l8.5 5M5.5 10v7.5M10 10v7.5M14 10v7.5M18.5 10v7.5M3.5 20h17">
-</path>
-</svg>
-</span>
-<span class="app-row__main">
-<span class="app-row__name">Add money through the partner</span>
-</span>
-<span class="app-label app-t2">Card or bank</span>
-<span class="app-row__chev">
-<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-<path d="m9.5 6 6 6-6 6">
-</path>
-</svg>
-</span>
-</a>
-</li>
-</ul>
-</section>
-</div>
-<div class="app-c8">
-<section class="app-panel" aria-label="Connected">
-<div class="app-panel__head">
-<h2 class="app-head">Connected</h2>
-</div>
-<ul class="app-rows" aria-label="Connected">
 <li>
 <div class="app-row app-row--plain">
 <span class="app-row__lead">
-<svg class="app-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-<path d="M7 3.5v17M17 3.5v17M5 7.5h4v8H5zM15 6h4v6.5h-4z">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M12 3.2 5 6v5.2c0 4.4 3 7.9 7 9.6 4-1.7 7-5.2 7-9.6V6zM9 12l2.2 2.2 4-4.2">
 </path>
 </svg>
 </span>
 <span class="app-row__main">
-<span class="app-row__name">Trading account</span>
-<span class="app-row__sub">The trading venue is not open on this build.</span>
+<span class="app-row__name">Backup</span>
+<span class="app-row__sub">Asked for after your first trade.</span>
 </span>
 </div>
 </li>
 </ul>
-<div class="app-pfoot app-pfoot--col">
-<span class="app-label app-t2">Connect the one I use</span>
-<p class="app-pline">No wallet found in this browser. Install or open a wallet that supports browser connections, then reload.</p>
-</div>
 </section>
 </div>
-<div class="app-c4">
-<section class="app-panel" aria-label="Recent">
-<div class="app-panel__head">
-<h2 class="app-head">Recent</h2>
-<a class="app-link" href="/wallet/activity">All activity<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-<path d="m9.5 6 6 6-6 6">
-</path>
-</svg>
-</a>
-</div>
-<div class="app-note">
-<span class="app-note__name">Recent moves could not be read from the chain just now.</span>
-</div>
-</section>
-</div>
-<div class="app-c12">
-<section class="app-panel" aria-label="Portfolio">
-<div class="app-panel__head">
-<h2 class="app-head">Portfolio</h2>
-</div>
-<div class="app-fail" role="alert">
-<span class="app-fail__lead" aria-hidden="true">
-<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-<path d="M12 3.2a8.8 8.8 0 1 1 0 17.6 8.8 8.8 0 0 1 0-17.6zM12 7.5v5.5M12 16v.5">
-</path>
-</svg>
-</span>
-<span class="app-fail__main">
-<span class="app-fail__name">The portfolio could not be read.</span>
-<span class="app-fail__sub">No services run in the look gate.</span>
-</span>
-<button type="button" class="app-key app-key--quiet">Try again</button>
-</div>
-<p class="app-pline app-pline--ruled app-ruled">What this wallet holds on this network, priced from the pools at the latest block. Read from the chain; we hold none of it.</p>
-</section>
 </div>
 </div>
 </div>
 </div>
 </main>
-<nav class="mobile-doors web3-doors" data-obscures="bottom" aria-label="Web3 sections on phone">
-<a href="/dex">
-<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-repeat-2" aria-hidden="true" focusable="false">
-<path d="m2 9 3-3 3 3">
+<nav data-system="app" class="app-tabbar" aria-label="Main" data-layer="nav" data-obscures="bottom">
+<a href="/home">
+<svg class="app-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M4 10.5 12 4l8 6.5V20h-5.5v-5.5h-5V20H4z">
 </path>
-<path d="M13 18H7a2 2 0 0 1-2-2V6">
+</svg>Home</a>
+<a href="/trade/futures">
+<svg class="app-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M7 3.5v17M17 3.5v17M5 7.5h4v8H5zM15 6h4v6.5h-4z">
 </path>
-<path d="m22 15-3 3-3-3">
+</svg>Trade</a>
+<a href="/money" aria-current="page">
+<svg class="app-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M3 5.5h18v14H3zM3 9.5h18M15.5 14.5h2">
 </path>
-<path d="M11 6h6a2 2 0 0 1 2 2v10">
+</svg>Money</a>
+<a href="/uc/account">
+<svg class="app-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M12 4.7a3.8 3.8 0 1 1 0 7.6 3.8 3.8 0 0 1 0-7.6zM4.5 20c1.4-3.6 4.4-5.3 7.5-5.3s6.1 1.7 7.5 5.3">
 </path>
-</svg>Swap</a>
-<a href="/dex/pools">
-<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-layers lucide-layers-3" aria-hidden="true" focusable="false">
-<path d="M12.83 2.18a2 2 0 0 0-1.66 0L2.6 6.08a1 1 0 0 0 0 1.83l8.58 3.91a2 2 0 0 0 1.66 0l8.58-3.9a1 1 0 0 0 0-1.83z">
-</path>
-<path d="M2 12a1 1 0 0 0 .58.91l8.6 3.91a2 2 0 0 0 1.65 0l8.58-3.9A1 1 0 0 0 22 12">
-</path>
-<path d="M2 17a1 1 0 0 0 .58.91l8.6 3.91a2 2 0 0 0 1.65 0l8.58-3.9A1 1 0 0 0 22 17">
-</path>
-</svg>Pools</a>
-<a href="/wallet" aria-current="page">
-<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-wallet" aria-hidden="true" focusable="false">
-<path d="M19 7V4a1 1 0 0 0-1-1H5a2 2 0 0 0 0 4h15a1 1 0 0 1 1 1v4h-3a2 2 0 0 0 0 4h3a1 1 0 0 0 1-1v-2a1 1 0 0 0-1-1">
-</path>
-<path d="M3 5v14a2 2 0 0 0 2 2h15a1 1 0 0 0 1-1v-4">
-</path>
-</svg>Wallet</a>
-<a href="/chain">
-<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-search" aria-hidden="true" focusable="false">
-<path d="m21 21-4.34-4.34">
-</path>
-<circle cx="11" cy="11" r="8">
-</circle>
-</svg>Explorer</a>
-<a href="/more">
-<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-layout-grid" aria-hidden="true" focusable="false">
-<rect width="7" height="7" x="3" y="3" rx="1">
-</rect>
-<rect width="7" height="7" x="14" y="3" rx="1">
-</rect>
-<rect width="7" height="7" x="14" y="14" rx="1">
-</rect>
-<rect width="7" height="7" x="3" y="14" rx="1">
-</rect>
-</svg>All</a>
+</svg>Account</a>
 </nav>
+</div>
 </div>
 <div class="lit-toasts" role="status" aria-live="polite" data-slot="toast-region">
 </div>

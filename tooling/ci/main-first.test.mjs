@@ -1,5 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import {
   DEFER_MARK,
   DISPATCH_MARK,
@@ -324,6 +328,27 @@ test("a pull request's run whose pick met a spent API budget is deferred, target
     assert.match(await deferWhy({ attempt, targeted: true, main: async () => null, budget: spent }), /hourly API budget is spent/);
   for (const ok of [answer(200, '900'), answer(403, '900'), answer(502, '')])
     assert.equal(await deferWhy({ targeted: true, main: async () => null, budget: () => budgetSpent(ok) }), null);
+});
+
+// Catches: a pull request whose journeys run could not read its files, ran only the short fallback set because the limit
+// reset a second later, passed, and was then refused by the merge seal, as intafaced pull request 15513 was on 12 Dec 2026.
+test('a pick that met a spent budget defers the run though the limit has since reset (run 49028202578)', async () => {
+  const reset = async () => new Response('{}', { status: 200, headers: { 'x-ratelimit-remaining': '11101' } });
+  const why = await deferWhy({ attempt: '1', targeted: true, main: async () => null, budget: () => budgetSpent(reset, true) });
+  assert.match(why, /hourly API budget is spent/);
+  const yml = readFileSync(new URL('../../.github/workflows/real-app-journeys.yml', import.meta.url), 'utf8');
+  const caught = /\n {12}(! grep .+unread\.txt.+)\n/.exec(yml)[1];
+  const dir = mkdtempSync(join(tmpdir(), 'pick-unread-'));
+  const output = join(dir, 'output');
+  const said = (text) => {
+    writeFileSync(join(dir, 'unread.txt'), text);
+    writeFileSync(output, '');
+    execFileSync('bash', ['-e', '-c', caught], { env: { ...process.env, RUNNER_TEMP: dir, GITHUB_OUTPUT: output } });
+    return readFileSync(output, 'utf8');
+  };
+  assert.equal(said('gh: API rate limit exceeded for installation. (HTTP 403)'), 'budget_spent=true\n');
+  assert.equal(said('gh: Not Found (HTTP 404)'), '');
+  assert.match(yml, /PICK_BUDGET_SPENT: \$\{\{ steps\.pick\.outputs\.budget_spent \}\}/);
 });
 
 test('strandedWhy: a deferred run past the release window is let go when main is not waiting (#13221)', async () => {

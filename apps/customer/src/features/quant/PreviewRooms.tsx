@@ -80,7 +80,7 @@ function EnginePanel({ name, children }: { name: string; children: ReactNode }) 
       data-blurred="true"
       aria-label={t('blurred', { name })}
       className="preview-engine"
-      style={{ filter: 'blur(0.125rem)' }}
+      style={{ filter: 'blur(0.109375rem)' }}
     >
       {children}
     </div>

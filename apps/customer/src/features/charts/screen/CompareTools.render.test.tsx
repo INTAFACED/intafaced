@@ -12,10 +12,6 @@ const world = vi.hoisted(() => ({
   ownerReads: [] as Array<{ symbol: string | null; enabled: boolean }>,
   owner: { status: 'ready', data: { compareCap: 3 }, asOf: 0 } as unknown,
 }));
-vi.mock('../../../shared/preferences', async (original) => {
-  const real = await original<typeof import('../../../shared/preferences')>();
-  return { ...real, usePreferences: () => real.currentPreferences() };
-});
 vi.mock('../../trade/screen/chart/candles', async (original) => ({
   ...(await original<typeof import('../../trade')>()),
   useChartCandles: (symbol: string) => world.candles.get(symbol),

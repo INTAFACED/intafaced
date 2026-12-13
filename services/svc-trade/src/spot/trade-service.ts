@@ -114,6 +114,7 @@ import * as orderPlace from './trade-service/order-place.js';
 import * as orderChange from './trade-service/order-change.js';
 import * as fillFlow from './trade-service/fills.js';
 import * as holds from './trade-service/holds.js';
+import type { CancelEvidence } from './trade-service/hold-release.js';
 import * as fillBooking from './trade-service/fill-booking.js';
 import * as events from './trade-service/events.js';
 import * as reads from './trade-service/reads.js';
@@ -1101,16 +1102,16 @@ export class TradeService {
     orderId: string,
     status: Extract<OrderStatus, 'cancelled' | 'expired'>,
     reason: string | null | undefined,
-    evidence: holds.CancelEvidence,
+    evidence: CancelEvidence,
   ): Promise<void>;
   protected async finalize(
     orderId: string,
     status: Extract<OrderStatus, 'cancelled' | 'filled' | 'expired' | 'rejected'>,
     reason?: string | null,
-    evidence?: holds.CancelEvidence,
+    evidence?: CancelEvidence,
   ): Promise<void> {
     if (status === 'cancelled' || status === 'expired')
-      return holds.finalize(this.internal, orderId, status, reason, evidence as holds.CancelEvidence);
+      return holds.finalize(this.internal, orderId, status, reason, evidence as CancelEvidence);
     return holds.finalize(this.internal, orderId, status, reason);
   }
 
@@ -1205,6 +1206,10 @@ export class TradeService {
     takerAccountId?: string;
   }): Promise<void> {
     return events.settleFillEvent(this.internal, input);
+  }
+
+  async refuseSeedOrder(orderId: string, reason: string): Promise<void> {
+    await this.finalize(orderId, 'rejected', reason);
   }
 
   async releaseOnCancelEvent(orderId: string, remainingQty: string, reason?: string): Promise<void> {

@@ -1,5 +1,5 @@
 import { router, TRPCError } from '@intafaced/contracts/trpc';
-import { mountRecord, type RefusalOf } from '@intafaced/contracts/procedure-mount';
+import { mountRecord } from '@intafaced/contracts/procedure-mount';
 import {
   RECURRING_CREATE,
   RECURRING_GET,
@@ -11,9 +11,18 @@ import {
   RECURRING_UPDATE,
 } from '@intafaced/contracts/trade-recurring-procedures';
 import { TradeError } from '../spot/types.js';
+import { trpcRefusalOf } from '../grid/bot-rest.js';
 import { RecurringError, type RecurringBuys } from './recurring-buys.js';
 
 const VERIFICATION_CODES = new Set(['trade.bots_verification_insufficient', 'trade.bots_verification_level_not_set']);
+const CONFLICT_CODES = new Set([
+  'trade.recurring_request_conflict',
+  'trade.recurring_not_signing',
+  'trade.recurring_ended',
+  'trade.recurring_not_running',
+  'trade.recurring_not_paused',
+  'trade.recurring_buy_running',
+]);
 
 export function recurringTrpcError(error: unknown): unknown {
   if (error instanceof TRPCError) return error;
@@ -21,12 +30,7 @@ export function recurringTrpcError(error: unknown): unknown {
     const code =
       error.code === 'trade.recurring_not_found'
         ? 'NOT_FOUND'
-        : error.code === 'trade.recurring_request_conflict' ||
-            error.code === 'trade.recurring_not_signing' ||
-            error.code === 'trade.recurring_ended' ||
-            error.code === 'trade.recurring_not_running' ||
-            error.code === 'trade.recurring_not_paused' ||
-            error.code === 'trade.recurring_buy_running'
+        : CONFLICT_CODES.has(error.code)
           ? 'CONFLICT'
           : error.code === 'trade.recurring_unavailable'
             ? 'SERVICE_UNAVAILABLE'
@@ -39,13 +43,7 @@ export function recurringTrpcError(error: unknown): unknown {
   return error;
 }
 
-const refusalOf: RefusalOf = (err) => {
-  const wire = recurringTrpcError(err);
-  if (!(wire instanceof TRPCError)) return undefined;
-  const cause: unknown = wire.cause;
-  const code = typeof cause === 'object' && cause !== null && 'code' in cause ? cause.code : undefined;
-  return typeof code === 'string' ? { code, error: wire } : undefined;
-};
+const refusalOf = trpcRefusalOf(recurringTrpcError);
 
 export function recurringRouter(recurring: RecurringBuys | null | undefined) {
   const call = async <T>(fn: (r: RecurringBuys) => Promise<T>): Promise<T> => {

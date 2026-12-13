@@ -3,7 +3,7 @@ import { defineProcedure } from './procedure.js';
 import { amountString } from './bank-ops-2-procedures.js';
 import { assetIdSchema } from './asset-id.js';
 
-const base = { service: 'svc-bank', module: 'bank', transport: 'trpc' } as const;
+const base = { service: 'svc-bank', module: 'bank', transport: 'trpc', refusals: {} } as const;
 
 export const DISPUTE_STATES = ['opened', 'representment', 'arbitration', 'closed'] as const;
 
@@ -90,7 +90,6 @@ export const BANK_CARDS_DISPUTES_LIST = defineProcedure({
   kind: 'query',
   path: 'cards.disputes.list',
   access: { caller: 'scope', scope: 'bank:read', module: 'bank' },
-  refusals: {},
   input: z.object({ cardId: z.string().guid() }).strict(),
   output: z.array(caseOutput.omit({ events: true })),
   samples: [
@@ -105,7 +104,6 @@ export const BANK_CARDS_DISPUTES_FORM = defineProcedure({
   kind: 'query',
   path: 'cards.disputes.form',
   access: { caller: 'scope', scope: 'bank:read', module: 'bank' },
-  refusals: {},
   input: charge.strict(),
   output: formOutput,
   samples: [
@@ -120,7 +118,6 @@ export const BANK_CARDS_DISPUTES_OPEN = defineProcedure({
   kind: 'mutation',
   path: 'cards.disputes.open',
   access: { caller: 'scope', scope: 'bank:write', module: 'bank' },
-  refusals: {},
   input: charge.extend({ amount: z.string(), reason: z.string() }).strict(),
   output: caseOutput,
   samples: [
@@ -138,7 +135,6 @@ export const BANK_CARDS_DISPUTES_GET = defineProcedure({
   kind: 'query',
   path: 'cards.disputes.get',
   access: { caller: 'scope', scope: 'bank:read', module: 'bank' },
-  refusals: {},
   input: one.strict(),
   output: caseOutput,
   samples: [
@@ -153,7 +149,6 @@ export const BANK_CARDS_DISPUTES_EVIDENCE = defineProcedure({
   kind: 'mutation',
   path: 'cards.disputes.evidence',
   access: { caller: 'scope', scope: 'bank:write', module: 'bank' },
-  refusals: {},
   input: one.extend({ description: z.string() }).strict(),
   output: caseOutput,
   samples: [
@@ -168,7 +163,6 @@ export const BANK_CARDS_DISPUTES_WITHDRAW = defineProcedure({
   kind: 'mutation',
   path: 'cards.disputes.withdraw',
   access: { caller: 'scope', scope: 'bank:write', module: 'bank' },
-  refusals: {},
   input: one.extend({ reason: z.string() }).strict(),
   output: caseOutput,
   samples: [

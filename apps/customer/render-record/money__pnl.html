@@ -37,7 +37,8 @@
 <path d="M3.262 15.326A1 1 0 0 0 4 17h16a1 1 0 0 0 .74-1.673C19.41 13.956 18 12.499 18 8A6 6 0 0 0 6 8c0 4.499-1.411 5.956-2.738 7.326">
 </path>
 </svg>
-<span data-testid="tb-badge" class="tb-badge">3</span>
+<span data-testid="tb-badge" class="tb-badge" aria-hidden="true">
+</span>
 </button>
 <a class="app-key app-key--lime" href="/trade/futures">
 <svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
@@ -67,7 +68,6 @@
 <div class="app-c12 app-pagehead app-only-l">
 <h1 class="app-title">Profit and loss</h1>
 <span class="app-label app-t2">What your trades made or lost.</span>
-<span class="app-label app-t3">Prices live · 12:00</span>
 </div>
 <section data-testid="money-card" class="app-c8 app-panel app-heropanel app-pnlhero" aria-label="Your result">
 <div class="app-balance">
@@ -81,12 +81,12 @@
 </svg>
 </button>
 </div>
-<p data-testid="money-total" class="app-hero app-num" data-figure="result" data-usd="1284.6">
-<bdi dir="ltr">+$1,284<span class="app-hero__cents">.60</span>
+<p data-testid="money-total" class="app-hero app-num" data-figure="result" data-usd="208.45">
+<bdi dir="ltr">+$208<span class="app-hero__cents">.45</span>
 </bdi>
 </p>
 <p class="app-balance__change">
-<span class="app-num app-gain" data-figure="result-share">▲ 6.85%</span>
+<span class="app-num app-gain" data-figure="result-share">▲ 1.70%</span>
 <span class="app-balance__when">on your money, past month</span>
 </p>
 </div>
@@ -99,7 +99,7 @@
 <div>
 <dt data-testid="money-label">Realised</dt>
 <dd data-testid="money-total" class="app-num app-gain" data-figure="realised">
-<bdi dir="ltr">+$1,057.84</bdi>
+<bdi dir="ltr">+$209.04</bdi>
 </dd>
 </div>
 <div>
@@ -111,7 +111,7 @@
 <div>
 <dt data-testid="money-label">Fees paid, USDC</dt>
 <dd data-testid="money-total" class="app-num" data-figure="fees-paid">
-<bdi dir="ltr">−42.18</bdi>
+<bdi dir="ltr">−9.18</bdi>
 </dd>
 </div>
 </dl>
@@ -123,9 +123,9 @@
 </line>
 <line class="app-pnlchart__grid" x1="0" x2="1000" y1="75" y2="75">
 </line>
-<line class="app-pnlchart__zero" x1="0" x2="1000" y1="88.96" y2="88.96">
+<line class="app-pnlchart__zero" x1="0" x2="1000" y1="91.97" y2="91.97">
 </line>
-<path class="app-pnlchart__line" d="M0 88.96L8 88.23L17 87.56L25 87.12L33 86.94L42 86.86L50 86.65L58 86.2L67 85.61L75 85.15L83 85L92 85.12L100 85.23L108 85.13L117 84.91L125 85L133 85.83L142 87.51L150 89.59L158 91.3L167 92L175 91.61L183 90.6L192 89.61L200 88.94L208 88.33L217 87.2L225 85.29L233 82.97L242 81.16L250 80.74L258 81.86L267 83.79L275 85.36L283 85.71L292 84.86L300 83.63L308 82.91L317 83L325 83.41L333 83.27L342 82.24L350 80.86L358 80.38L367 81.84L375 85.31L383 89.73L392 93.52L400 95.61L408 96L417 95.58L425 95.28L433 95.27L442 94.81L450 92.91L458 89.27L467 84.66L475 80.64L483 78.47L492 78.31L500 79.12L508 79.38L517 78.14L525 75.57L533 72.68L542 70.42L550 68.88L558 67.24L567 64.51L575 60.45L583 55.9L592 52.39L600 51.13L608 52.18L617 54.47L625 56.55L633 57.52L642 57.5L650 57.32L658 57.61L667 58.24L675 58.32L683 56.89L692 53.75L700 49.68L708 46L717 43.74L725 42.96L733 42.84L742 42.34L750 40.9L758 38.78L767 36.67L775 35.07L783 33.84L792 32.31L800 29.86L808 26.41L817 22.62L825 19.42L833 17.47L842 16.76L850 16.7L858 16.65L867 16.3L875 15.8L883 15.49L892 15.53L900 15.71L908 15.62L917 14.93L925 13.67L933 12.17L942 10.83L950 9.82L958 9.04L967 8.28L975 7.37L983 6.3L992 5.16L1000 4">
+<path class="app-pnlchart__line" d="M0 91.97L8 91.22L17 90.53L25 90.05L33 89.82L42 89.69L50 89.43L58 88.94L67 88.33L75 87.83L83 87.64L92 87.69L100 87.74L108 87.59L117 87.33L125 87.35L133 88.1L142 89.64L150 91.58L158 93.16L167 93.78L175 93.35L183 92.32L192 91.32L200 90.63L208 89.99L217 88.85L225 86.97L233 84.69L242 82.9L250 82.44L258 83.47L267 85.26L275 86.7L283 86.98L292 86.12L300 84.88L308 84.13L317 84.17L325 84.5L333 84.32L342 83.27L350 81.9L358 81.38L367 82.73L375 85.99L383 90.17L392 93.74L400 95.68L408 96L417 95.54L425 95.2L433 95.13L442 94.64L450 92.77L458 89.22L467 84.76L475 80.85L483 78.72L492 78.51L500 79.24L508 79.43L517 78.18L525 75.67L533 72.85L542 70.63L550 69.1L558 67.47L567 64.81L575 60.86L583 56.45L592 53.04L600 51.77L608 52.72L617 54.86L625 56.8L633 57.67L642 57.6L650 57.36L658 57.59L667 58.14L675 58.16L683 56.74L692 53.67L700 49.72L708 46.15L717 43.92L725 43.12L733 42.95L742 42.42L750 40.99L758 38.9L767 36.82L775 35.24L783 34L792 32.49L800 30.08L808 26.73L817 23.04L825 19.93L833 18.01L842 17.26L850 17.15L858 17.05L867 16.66L875 16.13L883 15.77L892 15.75L900 15.88L908 15.73L917 15.02L925 13.75L933 12.27L942 10.92L950 9.9L958 9.11L967 8.32L975 7.39L983 6.31L992 5.16L1000 4">
 </path>
 <line class="app-pnlchart__end" x1="1000" x2="1000" y1="4" y2="4">
 </line>
@@ -158,40 +158,40 @@
 </header>
 <table data-testid="money-table" class="app-pnl-lines" data-bridge="value">
 <tbody>
-<tr data-leg="opening" data-usd="9312.4">
+<tr data-leg="opening" data-usd="12282.91">
 <th scope="row">Worth on 21 Sept</th>
 <td class="app-num">
-<bdi dir="ltr">$9,312.40</bdi>
+<bdi dir="ltr">$12,282.91</bdi>
 </td>
 </tr>
-<tr data-leg="deposits" data-usd="3500">
+<tr data-leg="deposits" data-usd="0">
 <th scope="row">Deposits</th>
 <td class="app-num">
-<bdi dir="ltr">+$3,500.00</bdi>
+<bdi dir="ltr">$0.00</bdi>
 </td>
 </tr>
-<tr data-leg="withdrawals" data-usd="1250">
+<tr data-leg="withdrawals" data-usd="0">
 <th scope="row">Withdrawals</th>
 <td class="app-num">
-<bdi dir="ltr">−$1,250.00</bdi>
+<bdi dir="ltr">$0.00</bdi>
 </td>
 </tr>
-<tr data-leg="otherFlows" data-usd="-12.5">
-<th scope="row">Other money out</th>
+<tr data-leg="otherFlows" data-usd="0">
+<th scope="row">Other money in and out</th>
 <td class="app-num">
-<bdi dir="ltr">−$12.50</bdi>
+<bdi dir="ltr">$0.00</bdi>
 </td>
 </tr>
-<tr data-leg="marketMove" data-usd="930.62">
+<tr data-leg="marketMove" data-usd="199.00">
 <th scope="row">Your trades and prices</th>
 <td class="app-num">
-<bdi dir="ltr">+$930.62</bdi>
+<bdi dir="ltr">+$199.00</bdi>
 </td>
 </tr>
-<tr data-leg="closing" data-usd="12480.52" class="app-pnl-lines__tot">
+<tr data-leg="closing" data-usd="12481.91" class="app-pnl-lines__tot">
 <th scope="row">Worth now</th>
 <td class="app-num">
-<bdi dir="ltr">$12,480.52</bdi>
+<bdi dir="ltr">$12,481.91</bdi>
 </td>
 </tr>
 </tbody>
@@ -201,7 +201,7 @@
 <div class="app-c8">
 <section data-testid="money-card" class="app-panel" aria-label="Open positions">
 <header data-testid="money-card__head" class="app-panel__head">
-<h2 class="app-head">Open<span class="app-panel__count">6<span class="app-only-p">, cost in USDC</span>
+<h2 class="app-head">Open<span class="app-panel__count">3<span class="app-only-p">, cost in USDC</span>
 </span>
 </h2>
 <span class="app-pnl-headend">
@@ -216,123 +216,6 @@
 </header>
 <div class="app-only-p">
 <ul class="app-rows" aria-label="Open">
-<li>
-<a class="app-row" href="/trade/perps?symbol=BTC-PERP">
-<span class="app-row__lead">
-<span class="app-coin" aria-hidden="true">
-<span aria-hidden="true">
-<svg width="24" height="24" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
-<path d="M24 0H0V24H24V0Z" fill="#F7931A">
-</path>
-<path d="M18.0114 10.4321C18.2596 8.7478 16.9846 7.84972 15.2284 7.23992L15.7972 4.97038L14.4103 4.62522L13.857 6.83884L12.7501 6.57419L13.3113 4.34467L11.9239 4L11.3546 6.27773L10.4724 6.069V6.06128L8.55582 5.5797L8.18656 7.06348C8.18656 7.06348 9.21334 7.3045 9.19696 7.31222C9.75855 7.45684 9.85497 7.82562 9.83905 8.11437L9.19696 10.7127L9.34158 10.7609L9.18924 10.7286L8.28296 14.3618C8.21885 14.5306 8.04194 14.787 7.64954 14.6824C7.66545 14.7066 6.64686 14.4419 6.64686 14.4419L5.95752 16.022L7.76186 16.4708L8.74816 16.7278L8.17065 19.0296L9.55802 19.3742L10.1196 17.0966L11.2341 17.3853L10.6653 19.6549L12.0522 20L12.6215 17.6982C14.9874 18.147 16.7682 17.9711 17.5143 15.8292C18.1155 14.1054 17.4821 13.1186 16.2388 12.4611C17.1451 12.2606 17.8267 11.6589 18.0032 10.4316L18.0114 10.4321ZM14.8433 14.8753C14.4181 16.5996 11.5151 15.661 10.577 15.4363L11.3387 12.381C12.2768 12.6216 15.2925 13.0786 14.8433 14.867V14.8753ZM15.2684 10.408C14.8833 11.9718 12.4614 11.1778 11.6834 10.9855L12.3727 8.21849C13.159 8.41131 15.6772 8.78009 15.2684 10.408Z" fill="white">
-</path>
-</svg>
-</span>
-</span>
-</span>
-<span class="app-row__main">
-<span class="app-row__name">BTC-PERP <span class="app-pnl-side">Long 5×</span>
-</span>
-<span class="app-row__sub">
-<span class="app-pnl-part">0.15 BTC ·</span> <span class="app-pnl-part">avg 45,210.00 ·</span> <span class="app-pnl-part">cost 6,781.50</span>
-</span>
-</span>
-<span class="app-row__end">
-<span class="app-row__value app-num app-gain">+$256.95</span>
-<span class="app-row__note app-num app-gain">▲ 3.79%</span>
-</span>
-</a>
-</li>
-<li>
-<a class="app-row" href="/trade/perps?symbol=ETH-PERP">
-<span class="app-row__lead">
-<span class="app-coin" aria-hidden="true">
-<span aria-hidden="true">
-<svg width="24" height="24" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
-<path d="M24 0H0V24H24V0Z" fill="black">
-</path>
-<path d="M12.0001 4V9.91175L16.9999 12.1477L12.0001 4Z" fill="#8FFCF3">
-</path>
-<path d="M11.9999 4L7.00012 12.1477L11.9999 9.91175V4Z" fill="#CABCF8">
-</path>
-<path d="M12.0001 15.9795V19.9993L16.9999 13.0796L12.0001 15.9795Z" fill="#CBA7F5">
-</path>
-<path d="M11.9999 19.9993V15.9795L7.00012 13.0796L11.9999 19.9993Z" fill="#74A0F3">
-</path>
-<path d="M12.0001 15.0481L16.9999 12.1483L12.0001 9.91235V15.0481Z" fill="#CBA7F5">
-</path>
-<path d="M7.00012 12.1483L11.9999 15.0481V9.91235L7.00012 12.1483Z" fill="#74A0F3">
-</path>
-<path fill-rule="evenodd" clip-rule="evenodd" d="M11.9999 15.0475L7.00012 12.1477L11.9999 4L16.9998 12.1477L11.9999 15.0475ZM7.33211 11.9117L11.9199 4.43598V9.87175L7.33211 11.9117ZM7.26411 12.1157L11.9199 10.0478V14.8155L7.26411 12.1157ZM12.0799 10.0478V14.8155L16.7317 12.1157L12.0799 10.0478ZM12.0799 9.87175L16.6677 11.9117L12.0799 4.43598V9.87175Z" fill="#202699">
-</path>
-<path fill-rule="evenodd" clip-rule="evenodd" d="M11.9999 15.9162L7.00012 13.0764L11.9999 20L16.9998 13.0764L11.9999 15.9162ZM7.5601 13.5764L11.9199 16.0562V19.6161L7.5601 13.5764ZM12.0799 16.0562V19.6161L16.4398 13.5764L12.0799 16.0562Z" fill="#202699">
-</path>
-</svg>
-</span>
-</span>
-</span>
-<span class="app-row__main">
-<span class="app-row__name">ETH-PERP <span class="app-pnl-side">Short 3×</span>
-</span>
-<span class="app-row__sub">
-<span class="app-pnl-part">2 ETH ·</span> <span class="app-pnl-part">avg 1,482.10 ·</span> <span class="app-pnl-part">cost 2,964.20</span>
-</span>
-</span>
-<span class="app-row__end">
-<span class="app-row__value app-num app-gain">+$64.60</span>
-<span class="app-row__note app-num app-gain">▲ 2.18%</span>
-</span>
-</a>
-</li>
-<li>
-<a class="app-row" href="/trade/perps?symbol=SOL-PERP">
-<span class="app-row__lead">
-<span class="app-coin" aria-hidden="true">
-<span aria-hidden="true">
-<svg width="24" height="24" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
-<path d="M18.4128 7.90222C18.3006 8.00534 18.1544 8.06331 18.002 8.06496H3.57973C3.06788 8.06496 2.80933 7.47961 3.16368 7.13707L5.53262 4.85345C5.64271 4.74715 5.78907 4.68664 5.94209 4.68414H20.4208C20.9379 4.68414 21.1912 5.27474 20.8316 5.61859L18.4128 7.90222Z" fill="url(#art-_r_2_-0)">
-</path>
-<path d="M18.4128 19.1584C18.2999 19.2595 18.1536 19.3156 18.002 19.3159H3.57973C3.06788 19.3159 2.80933 18.7357 3.16368 18.3932L5.53262 16.1031C5.643 15.998 5.78972 15.9396 5.94209 15.9403H20.4208C20.9379 15.9403 21.1912 16.5256 20.8316 16.8682L18.4128 19.1584Z" fill="url(#art-_r_2_-1)">
-</path>
-<path d="M18.4128 10.4727C18.2999 10.3716 18.1536 10.3155 18.002 10.3152H3.57973C3.06788 10.3152 2.80933 10.8954 3.16368 11.2379L5.53262 13.5281C5.64442 13.6308 5.79021 13.6889 5.94209 13.6909H20.4208C20.9379 13.6909 21.1912 13.1055 20.8316 12.763L18.4128 10.4727Z" fill="url(#art-_r_2_-2)">
-</path>
-<defs>
-<linearGradient id="art-_r_2_-0" x1="3.00094" y1="55.0406" x2="21.4588" y2="54.8714" gradientUnits="userSpaceOnUse">
-<stop stop-color="#599DB0">
-</stop>
-<stop offset="1" stop-color="#47F8C3">
-</stop>
-</linearGradient>
-<linearGradient id="art-_r_2_-1" x1="3.00094" y1="9.16751" x2="21.3414" y2="9.02716" gradientUnits="userSpaceOnUse">
-<stop stop-color="#C44FE2">
-</stop>
-<stop offset="1" stop-color="#73B0D0">
-</stop>
-</linearGradient>
-<linearGradient id="art-_r_2_-2" x1="4.03645" y1="12.003" x2="20.3027" y2="12.003" gradientUnits="userSpaceOnUse">
-<stop stop-color="#778CBF">
-</stop>
-<stop offset="1" stop-color="#5DCDC9">
-</stop>
-</linearGradient>
-</defs>
-</svg>
-</span>
-</span>
-</span>
-<span class="app-row__main">
-<span class="app-row__name">SOL-PERP <span class="app-pnl-side">Long 10×</span>
-</span>
-<span class="app-row__sub">
-<span class="app-pnl-part">40 SOL ·</span> <span class="app-pnl-part">avg 98.75 ·</span> <span class="app-pnl-part">cost 3,950.00</span>
-</span>
-</span>
-<span class="app-row__end">
-<span class="app-row__value app-num app-down">−$93.20</span>
-<span class="app-row__note app-num app-down">▼ 2.36%</span>
-</span>
-</a>
-</li>
 <li>
 <a class="app-row" href="/money/pnl?asset=BTC">
 <span class="app-row__lead">
@@ -518,147 +401,6 @@
 </tr>
 </thead>
 <tbody>
-<tr data-perp="BTC-PERP" data-side="long">
-<th scope="row">
-<a class="app-pnl-desk" href="/trade/perps?symbol=BTC-PERP">
-<span class="app-table__mk">
-<span class="app-coin" aria-hidden="true">
-<span aria-hidden="true">
-<svg width="24" height="24" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
-<path d="M24 0H0V24H24V0Z" fill="#F7931A">
-</path>
-<path d="M18.0114 10.4321C18.2596 8.7478 16.9846 7.84972 15.2284 7.23992L15.7972 4.97038L14.4103 4.62522L13.857 6.83884L12.7501 6.57419L13.3113 4.34467L11.9239 4L11.3546 6.27773L10.4724 6.069V6.06128L8.55582 5.5797L8.18656 7.06348C8.18656 7.06348 9.21334 7.3045 9.19696 7.31222C9.75855 7.45684 9.85497 7.82562 9.83905 8.11437L9.19696 10.7127L9.34158 10.7609L9.18924 10.7286L8.28296 14.3618C8.21885 14.5306 8.04194 14.787 7.64954 14.6824C7.66545 14.7066 6.64686 14.4419 6.64686 14.4419L5.95752 16.022L7.76186 16.4708L8.74816 16.7278L8.17065 19.0296L9.55802 19.3742L10.1196 17.0966L11.2341 17.3853L10.6653 19.6549L12.0522 20L12.6215 17.6982C14.9874 18.147 16.7682 17.9711 17.5143 15.8292C18.1155 14.1054 17.4821 13.1186 16.2388 12.4611C17.1451 12.2606 17.8267 11.6589 18.0032 10.4316L18.0114 10.4321ZM14.8433 14.8753C14.4181 16.5996 11.5151 15.661 10.577 15.4363L11.3387 12.381C12.2768 12.6216 15.2925 13.0786 14.8433 14.867V14.8753ZM15.2684 10.408C14.8833 11.9718 12.4614 11.1778 11.6834 10.9855L12.3727 8.21849C13.159 8.41131 15.6772 8.78009 15.2684 10.408Z" fill="white">
-</path>
-</svg>
-</span>
-</span>BTC-PERP</span>
-</a>
-</th>
-<td class="app-table__l" data-col="kind">
-<span class="app-pnl-kind">Long 5×</span>
-</td>
-<td class="app-num" data-col="qty">
-<bdi dir="ltr">0.15 BTC</bdi>
-</td>
-<td class="app-num" data-col="average">
-<bdi dir="ltr">45,210.00</bdi>
-</td>
-<td class="app-num" data-col="cost">
-<bdi dir="ltr">6,781.50</bdi>
-</td>
-<td class="app-num" data-col="price">46,923.00</td>
-<td class="app-num" data-col="unrealised">
-<span class="app-gain">
-<bdi dir="ltr">+$256.95</bdi>
-</span> <span class="app-label app-gain">▲ 3.79%</span>
-</td>
-</tr>
-<tr data-perp="ETH-PERP" data-side="short">
-<th scope="row">
-<a class="app-pnl-desk" href="/trade/perps?symbol=ETH-PERP">
-<span class="app-table__mk">
-<span class="app-coin" aria-hidden="true">
-<span aria-hidden="true">
-<svg width="24" height="24" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
-<path d="M24 0H0V24H24V0Z" fill="black">
-</path>
-<path d="M12.0001 4V9.91175L16.9999 12.1477L12.0001 4Z" fill="#8FFCF3">
-</path>
-<path d="M11.9999 4L7.00012 12.1477L11.9999 9.91175V4Z" fill="#CABCF8">
-</path>
-<path d="M12.0001 15.9795V19.9993L16.9999 13.0796L12.0001 15.9795Z" fill="#CBA7F5">
-</path>
-<path d="M11.9999 19.9993V15.9795L7.00012 13.0796L11.9999 19.9993Z" fill="#74A0F3">
-</path>
-<path d="M12.0001 15.0481L16.9999 12.1483L12.0001 9.91235V15.0481Z" fill="#CBA7F5">
-</path>
-<path d="M7.00012 12.1483L11.9999 15.0481V9.91235L7.00012 12.1483Z" fill="#74A0F3">
-</path>
-<path fill-rule="evenodd" clip-rule="evenodd" d="M11.9999 15.0475L7.00012 12.1477L11.9999 4L16.9998 12.1477L11.9999 15.0475ZM7.33211 11.9117L11.9199 4.43598V9.87175L7.33211 11.9117ZM7.26411 12.1157L11.9199 10.0478V14.8155L7.26411 12.1157ZM12.0799 10.0478V14.8155L16.7317 12.1157L12.0799 10.0478ZM12.0799 9.87175L16.6677 11.9117L12.0799 4.43598V9.87175Z" fill="#202699">
-</path>
-<path fill-rule="evenodd" clip-rule="evenodd" d="M11.9999 15.9162L7.00012 13.0764L11.9999 20L16.9998 13.0764L11.9999 15.9162ZM7.5601 13.5764L11.9199 16.0562V19.6161L7.5601 13.5764ZM12.0799 16.0562V19.6161L16.4398 13.5764L12.0799 16.0562Z" fill="#202699">
-</path>
-</svg>
-</span>
-</span>ETH-PERP</span>
-</a>
-</th>
-<td class="app-table__l" data-col="kind">
-<span class="app-pnl-kind">Short 3×</span>
-</td>
-<td class="app-num" data-col="qty">
-<bdi dir="ltr">2 ETH</bdi>
-</td>
-<td class="app-num" data-col="average">
-<bdi dir="ltr">1,482.10</bdi>
-</td>
-<td class="app-num" data-col="cost">
-<bdi dir="ltr">2,964.20</bdi>
-</td>
-<td class="app-num" data-col="price">1,449.80</td>
-<td class="app-num" data-col="unrealised">
-<span class="app-gain">
-<bdi dir="ltr">+$64.60</bdi>
-</span> <span class="app-label app-gain">▲ 2.18%</span>
-</td>
-</tr>
-<tr data-perp="SOL-PERP" data-side="long">
-<th scope="row">
-<a class="app-pnl-desk" href="/trade/perps?symbol=SOL-PERP">
-<span class="app-table__mk">
-<span class="app-coin" aria-hidden="true">
-<span aria-hidden="true">
-<svg width="24" height="24" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
-<path d="M18.4128 7.90222C18.3006 8.00534 18.1544 8.06331 18.002 8.06496H3.57973C3.06788 8.06496 2.80933 7.47961 3.16368 7.13707L5.53262 4.85345C5.64271 4.74715 5.78907 4.68664 5.94209 4.68414H20.4208C20.9379 4.68414 21.1912 5.27474 20.8316 5.61859L18.4128 7.90222Z" fill="url(#art-_r_3_-0)">
-</path>
-<path d="M18.4128 19.1584C18.2999 19.2595 18.1536 19.3156 18.002 19.3159H3.57973C3.06788 19.3159 2.80933 18.7357 3.16368 18.3932L5.53262 16.1031C5.643 15.998 5.78972 15.9396 5.94209 15.9403H20.4208C20.9379 15.9403 21.1912 16.5256 20.8316 16.8682L18.4128 19.1584Z" fill="url(#art-_r_3_-1)">
-</path>
-<path d="M18.4128 10.4727C18.2999 10.3716 18.1536 10.3155 18.002 10.3152H3.57973C3.06788 10.3152 2.80933 10.8954 3.16368 11.2379L5.53262 13.5281C5.64442 13.6308 5.79021 13.6889 5.94209 13.6909H20.4208C20.9379 13.6909 21.1912 13.1055 20.8316 12.763L18.4128 10.4727Z" fill="url(#art-_r_3_-2)">
-</path>
-<defs>
-<linearGradient id="art-_r_3_-0" x1="3.00094" y1="55.0406" x2="21.4588" y2="54.8714" gradientUnits="userSpaceOnUse">
-<stop stop-color="#599DB0">
-</stop>
-<stop offset="1" stop-color="#47F8C3">
-</stop>
-</linearGradient>
-<linearGradient id="art-_r_3_-1" x1="3.00094" y1="9.16751" x2="21.3414" y2="9.02716" gradientUnits="userSpaceOnUse">
-<stop stop-color="#C44FE2">
-</stop>
-<stop offset="1" stop-color="#73B0D0">
-</stop>
-</linearGradient>
-<linearGradient id="art-_r_3_-2" x1="4.03645" y1="12.003" x2="20.3027" y2="12.003" gradientUnits="userSpaceOnUse">
-<stop stop-color="#778CBF">
-</stop>
-<stop offset="1" stop-color="#5DCDC9">
-</stop>
-</linearGradient>
-</defs>
-</svg>
-</span>
-</span>SOL-PERP</span>
-</a>
-</th>
-<td class="app-table__l" data-col="kind">
-<span class="app-pnl-kind">Long 10×</span>
-</td>
-<td class="app-num" data-col="qty">
-<bdi dir="ltr">40 SOL</bdi>
-</td>
-<td class="app-num" data-col="average">
-<bdi dir="ltr">98.75</bdi>
-</td>
-<td class="app-num" data-col="cost">
-<bdi dir="ltr">3,950.00</bdi>
-</td>
-<td class="app-num" data-col="price">96.42</td>
-<td class="app-num" data-col="unrealised">
-<span class="app-down">
-<bdi dir="ltr">−$93.20</bdi>
-</span> <span class="app-label app-down">▼ 2.36%</span>
-</td>
-</tr>
 <tr data-asset="BTC">
 <th scope="row">
 <a class="app-pnl-desk" href="/money/pnl?asset=BTC">
@@ -858,10 +600,10 @@
 <div class="app-c4">
 <section data-testid="money-card" class="app-panel" aria-label="Closed">
 <header data-testid="money-card__head" class="app-panel__head">
-<h2 class="app-head">Closed<span class="app-panel__count">6, in USDC</span>
+<h2 class="app-head">Closed<span class="app-panel__count">2, in USDC</span>
 </h2>
 <button type="button" class="app-opens" aria-haspopup="dialog" data-opens="closed">Realised <span class="app-num app-gain">
-<bdi dir="ltr">+$1,057.84</bdi>
+<bdi dir="ltr">+$209.04</bdi>
 </span>
 </button>
 </header>
@@ -889,50 +631,6 @@
 </a>
 </li>
 <li>
-<a class="app-row" href="/trade/perps?symbol=BTC-PERP">
-<span class="app-row__lead">
-<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-<path d="M7 3.5v17M17 3.5v17M5 7.5h4v8H5zM15 6h4v6.5h-4z">
-</path>
-</svg>
-</span>
-<span class="app-row__main">
-<span class="app-row__name">BTC-PERP long closed</span>
-<span class="app-row__sub">
-<span class="app-pnl-part">15 Oct ·</span> <span class="app-pnl-part">proceeds 7,212.30,</span> <span class="app-pnl-part">cost 6,800.00</span>
-</span>
-</span>
-<span class="app-row__end">
-<span class="app-row__value app-num app-gain">+$412.30</span>
-<span class="app-row__note app-num">
-<span class="app-t2">Realised</span>
-</span>
-</span>
-</a>
-</li>
-<li>
-<a class="app-row" href="/trade/perps?symbol=SOL-PERP">
-<span class="app-row__lead">
-<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-<path d="M7 3.5v17M17 3.5v17M5 7.5h4v8H5zM15 6h4v6.5h-4z">
-</path>
-</svg>
-</span>
-<span class="app-row__main">
-<span class="app-row__name">SOL-PERP long closed</span>
-<span class="app-row__sub">
-<span class="app-pnl-part">12 Oct ·</span> <span class="app-pnl-part">proceeds 4,268.40,</span> <span class="app-pnl-part">cost 3,950.00</span>
-</span>
-</span>
-<span class="app-row__end">
-<span class="app-row__value app-num app-gain">+$318.40</span>
-<span class="app-row__note app-num">
-<span class="app-t2">Realised</span>
-</span>
-</span>
-</a>
-</li>
-<li>
 <a class="app-row" href="/money/pnl?asset=PURR">
 <span class="app-row__lead">
 <svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
@@ -948,50 +646,6 @@
 </span>
 <span class="app-row__end">
 <span class="app-row__value app-num app-gain">+$122.64</span>
-<span class="app-row__note app-num">
-<span class="app-t2">Realised</span>
-</span>
-</span>
-</a>
-</li>
-<li>
-<a class="app-row" href="/trade/perps?symbol=ETH-PERP">
-<span class="app-row__lead">
-<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-<path d="M7 3.5v17M17 3.5v17M5 7.5h4v8H5zM15 6h4v6.5h-4z">
-</path>
-</svg>
-</span>
-<span class="app-row__main">
-<span class="app-row__name">ETH-PERP short closed</span>
-<span class="app-row__sub">
-<span class="app-pnl-part">8 Oct ·</span> <span class="app-pnl-part">proceeds 2,964.20,</span> <span class="app-pnl-part">cost 3,111.10</span>
-</span>
-</span>
-<span class="app-row__end">
-<span class="app-row__value app-num app-down">−$146.90</span>
-<span class="app-row__note app-num">
-<span class="app-t2">Realised</span>
-</span>
-</span>
-</a>
-</li>
-<li>
-<a class="app-row" href="/trade/perps?symbol=ETH-PERP">
-<span class="app-row__lead">
-<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-<path d="M7 3.5v17M17 3.5v17M5 7.5h4v8H5zM15 6h4v6.5h-4z">
-</path>
-</svg>
-</span>
-<span class="app-row__main">
-<span class="app-row__name">ETH-PERP long closed</span>
-<span class="app-row__sub">
-<span class="app-pnl-part">1 Oct ·</span> <span class="app-pnl-part">proceeds 3,165.00,</span> <span class="app-pnl-part">cost 2,900.00</span>
-</span>
-</span>
-<span class="app-row__end">
-<span class="app-row__value app-num app-gain">+$265.00</span>
 <span class="app-row__note app-num">
 <span class="app-t2">Realised</span>
 </span>

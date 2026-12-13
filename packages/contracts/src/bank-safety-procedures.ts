@@ -1,7 +1,7 @@
 import { z } from 'zod';
-import { defineProcedure, NO_INPUT } from './procedure.js';
+import { defineProcedure } from './procedure.js';
 
-const base = { service: 'svc-bank', module: 'bank', transport: 'trpc' } as const;
+const base = { service: 'svc-bank', module: 'bank', transport: 'trpc', refusals: {} } as const;
 
 export const BANK_SAFETY_REGION_NOTICE = defineProcedure({
   ...base,
@@ -9,8 +9,6 @@ export const BANK_SAFETY_REGION_NOTICE = defineProcedure({
   kind: 'query',
   path: 'safety.regionNotice',
   access: { caller: 'public' },
-  refusals: {},
-  input: NO_INPUT,
   output: z
     .object({
       region: z.string(),
@@ -21,5 +19,4 @@ export const BANK_SAFETY_REGION_NOTICE = defineProcedure({
       wording: z.string().nullable(),
     })
     .strict(),
-  samples: [{ verdict: 'accept' }],
 });

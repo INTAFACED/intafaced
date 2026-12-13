@@ -1,8 +1,8 @@
 import { z } from 'zod';
-import { defineProcedure, NO_INPUT } from './procedure.js';
+import { defineProcedure } from './procedure.js';
 import { PAPER_OPS_ENV_KEY, PAPER_OPS_FLAG_ID, SIMULATED_VENUE } from './academy-call-schemas.js';
 
-const base = { service: 'svc-academy', module: 'academy', transport: 'trpc' } as const;
+const base = { service: 'svc-academy', module: 'academy', transport: 'trpc', refusals: {} } as const;
 
 export const ACADEMY_PAPER_OPS_STATUS = defineProcedure({
   ...base,
@@ -10,8 +10,6 @@ export const ACADEMY_PAPER_OPS_STATUS = defineProcedure({
   kind: 'query',
   path: 'paperOpsStatus',
   access: { caller: 'scope', scope: 'academy:read', module: 'academy' },
-  refusals: {},
-  input: NO_INPUT,
   output: z.object({
     enabled: z.boolean(),
     flagId: z.literal(PAPER_OPS_FLAG_ID),
@@ -21,5 +19,4 @@ export const ACADEMY_PAPER_OPS_STATUS = defineProcedure({
     venue: z.literal(SIMULATED_VENUE),
     realMoney: z.literal(false),
   }),
-  samples: [{ verdict: 'accept' }],
 });

@@ -14,6 +14,7 @@ import {
   type PreparedVenueAction,
   type UserVenue,
   type UserVenueAccount,
+  type UserVenueFill,
   type VenueIntent,
 } from '@intafaced/venue-contracts';
 import { startTestVenueServer, type TestVenueSimulator, type TestVenueTypedData } from '@intafaced/venue-sim';
@@ -105,6 +106,7 @@ describe("a person's own agent trading their venue sub-account under an allowanc
   let freeze: MemoryFreezeRead;
   let policy: FixedOwnAgentPolicy;
   let submitFault: 'none' | 'lost_after_send' = 'none';
+  let fillsAs: ((fills: readonly UserVenueFill[]) => readonly UserVenueFill[]) | null = null;
   let subA: UserVenueAccount;
   let subB: UserVenueAccount;
 
@@ -130,6 +132,13 @@ describe("a person's own agent trading their venue sub-account under an allowanc
                 if (fault === 'lost_after_send')
                   throw new VenueRefusalError({ venueId: target.venue.id, code: 'venue_down', detail: 'TEST: the answer was lost' });
                 return answer;
+              };
+            }
+            if (prop === 'fills' && fillsAs) {
+              const shape = fillsAs;
+              return async (...args: Parameters<UserVenue['fills']>) => {
+                const read = await target.fills(...args);
+                return { ...read, value: shape(read.value) };
               };
             }
             const v = Reflect.get(target, prop, receiver);
@@ -173,6 +182,7 @@ describe("a person's own agent trading their venue sub-account under an allowanc
     });
     build();
     submitFault = 'none';
+    fillsAs = null;
   });
 
   const grant = (allowanceId: string, amount: string | undefined = '20', period = 'week', subAccount = subA.subAccount) =>
@@ -334,6 +344,26 @@ describe("a person's own agent trading their venue sub-account under an allowanc
         withdrawalKey: 'withdraw:test:agent',
       } as VenueIntent),
     ).rejects.toMatchObject({ refusal: { code: 'agent_not_permitted' } });
+    expect(placed.placedAt).toBeInstanceOf(Date);
+    const [filledAfterDraw] = (await sim.fills(subA, new Date(0))).value;
+    expect(placed.placedAt.getTime()).toBeGreaterThan(0);
+    expect(placed.placedAt.getTime()).toBeLessThanOrEqual(filledAfterDraw!.filledAt.getTime());
+    const [listed] = await trading.orders(person, AGENT);
+    expect(listed!.placedAt.getTime()).toBe(placed.placedAt.getTime());
+    expect((await trading.pnl(person, AGENT)).days).toHaveLength(30);
+    fillsAs = (fills) => [
+      ...fills.map((f) => ({ ...f, realisedPnl: a('1.25') })),
+      { ...fills[0]!, fillId: 'TEST-not-ours', venueClientOrderId: 'TEST-someone-else', realisedPnl: a('-9') },
+      { ...fills[0]!, fillId: 'TEST-no-client-id', venueClientOrderId: null, realisedPnl: a('-9') },
+    ];
+    const read = await trading.pnl(person, AGENT);
+    const mine = (await sim.fills(subA, new Date(0))).value.length;
+    expect(mine).toBeGreaterThan(0);
+    const total = mul(a('1.25'), a(String(mine)), 'floor');
+    expect(read).toMatchObject({ asset: 'USDC', fills: mine, total, week: total, today: total, worst: null });
+    expect(read.best).toMatchObject({ symbol: 'BTC-USDC', side: 'buy', realised: a('1.25') });
+    expect(read.days.at(-1)).toEqual({ day: filledAfterDraw!.filledAt.toISOString().slice(0, 10), realised: total });
+    await expect(trading.pnl(person, uuid('ff'))).resolves.toMatchObject({ asset: null, fills: 0, total: a('0') });
   });
 
   it('#6 money: a draw that was refused is refused again on its order id, never signed or sent outside the allowance', async () => {

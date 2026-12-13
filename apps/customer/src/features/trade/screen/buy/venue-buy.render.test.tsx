@@ -3,11 +3,13 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { VenueUp } from '../../venue-api';
+import { TestSessionProvider } from '../../../session';
 
 const OWNER = '0x1111111111111111111111111111111111111111';
 const world = vi.hoisted(() => ({
   balances: [] as Array<{ asset: string; free: string; locked: string; total: string }>,
   venue: 'on' as 'on' | 'off',
+  move: vi.fn<(action: unknown) => Promise<unknown>>(),
 }));
 const PAIRS = {
   venueId: 'test-hl',
@@ -15,24 +17,31 @@ const PAIRS = {
   cash: [],
   cashReason: null,
   paused: false,
-  assets: ['PURR', 'USDC'],
+  assets: ['BTC', 'PURR', 'USDC'],
   restricted: [],
-  pairs: [
-    { symbol: 'PURR/USDC', base: 'PURR', quote: 'USDC', maxPerConvert: null, minOrderNotional: '10', lotSize: '0.01', tickSize: '0.0001' },
-  ],
+  pairs: ['PURR', 'BTC'].map((base) => ({
+    symbol: `${base}/USDC`,
+    base,
+    quote: 'USDC',
+    maxPerConvert: null,
+    minOrderNotional: '10',
+    lotSize: '0.01',
+    tickSize: '0.0001',
+  })),
 };
 
 vi.mock('../../../protocol/wallet/use-polled', () => ({
   usePolled: (_load: unknown, key: string) => ({
-    data:
-      key === 'buy-venue-pairs'
-        ? PAIRS
-        : key.startsWith('buy-venue-price:')
-          ? { value: { symbol: 'PURR/USDC', bid: '0.999', ask: '1.002' } }
-          : key.startsWith('buy-venue-balances:')
+    data: key.endsWith('venue-pairs')
+      ? PAIRS
+      : key.includes('-price:')
+        ? { value: { symbol: 'BTC/USDC', bid: '0.999', ask: '1.002' }, slippageCapBps: { known: true, value: '100' } }
+        : key.includes('-orders:')
+          ? { orders: [], value: [] }
+          : key.includes('-balances:')
             ? { value: world.balances }
-            : key.startsWith('buy-venue-orders:')
-              ? { value: [] }
+            : key.startsWith('trade-wallet-cash:')
+              ? null
               : { conversions: [] },
     failure: null,
     reload: () => undefined,
@@ -42,11 +51,8 @@ const rest = vi.hoisted(() => {
   const fn: (...args: unknown[]) => Promise<unknown> = async () => undefined;
   return { fn };
 });
-vi.mock('../../../session/session', () => ({
-  useSession: () => ({ userId: 'u-test', session: { userId: 'u-test' }, api: { rest: (...args: unknown[]) => rest.fn(...args) } }),
-}));
 vi.mock('../../../protocol/wallet/WalletProvider', () => ({
-  useWallet: () => ({ status: 'connected', address: OWNER, chainId: null, guard: null, sign: vi.fn() }),
+  useWallet: () => ({ status: 'connected', address: OWNER, chainId: null, guard: null, wallets: [], sign: vi.fn() }),
 }));
 vi.mock('../../use-venue-mode', () => ({
   useVenueMode: () =>
@@ -59,16 +65,31 @@ vi.mock('../../venue/VenueKit', async (original) => {
   return {
     ...real,
     VenueFrame: ({ children }: { children: React.ReactNode }) => <>{children}</>,
-    WalletBar: () => null,
+    WalletBar: () => <p>Your wallet</p>,
     useOwner: () => OWNER,
+    useTradingAddress: () => OWNER,
+    useWhenConnected: () => (send: () => unknown) => send(),
+    useVenueActions: () => ({ run: world.move, resend: world.move }),
     useOwnMadeWalletConnectedOnEveryDevice: () => undefined,
     useDeskSigning: () => null,
     useVenueApi: () => ({}),
-    useVenueAccount: () => ({ balances: { data: { value: world.balances } }, reload: () => undefined }),
+    useVenueAccount: () => ({
+      balances: { data: { value: world.balances }, failure: null, reload: () => undefined },
+      openOrders: { data: { value: [] }, failure: null, reload: () => undefined },
+      reload: () => undefined,
+    }),
   };
 });
+vi.mock('../../account/AccountMode', async (original) => ({
+  ...(await original<typeof import('../../account/AccountMode')>()),
+  useAccountMode: () => ({ state: 'known', read: { mode: 'standard', spot: null, perps: null }, reload: () => undefined }),
+}));
+vi.mock('../../../../data', async (original) => ({
+  ...(await original<typeof import('../../../../data')>()),
+  useVenueTickers: () => ({ status: 'ready', data: { value: { 'BTC/USDC': { last: '1', changePct: '0.02' } } } }),
+}));
 vi.mock('../../venue/VenueSession', () => ({
-  VenueSessionPanel: () => null,
+  VenueSessionPanel: () => <p>Trading session</p>,
   useDeskSession: () => ({ signing: null }),
 }));
 vi.mock('../futures/VenueProtect', () => ({ useExitSigner: () => () => ({ signer: undefined }) }));
@@ -93,7 +114,7 @@ afterEach(() => {
   host.remove();
 });
 
-const sheet = () => host.querySelector('[data-testid="buy-card"]') as HTMLElement;
+const sheet = () => host.querySelector('dialog') as HTMLElement;
 const amountBox = () => sheet().querySelector('input') as HTMLInputElement;
 function type(value: string) {
   const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!;
@@ -101,17 +122,31 @@ function type(value: string) {
   amountBox().dispatchEvent(new Event('input', { bubbles: true }));
 }
 const button = (words: string) => [...document.querySelectorAll('button')].find((b) => b.textContent?.trim() === words) ?? null;
-const render = () => act(async () => root.render(<TradeBuyScreen search="" path="/trade/buy" params={{}} />));
+const render = () =>
+  act(async () =>
+    root.render(
+      <TestSessionProvider
+        value={{
+          userId: 'u-test',
+          session: { userId: 'u-test' },
+          api: { rest: (...args: unknown[]) => rest.fn(...args), call: () => new Promise(() => undefined) },
+        }}
+      >
+        <TradeBuyScreen search="" path="/trade/buy" params={{}} />
+      </TestSessionProvider>,
+    ),
+  );
+const balance = (asset: string, free: string) => ({ asset, free, locked: '0', total: free });
 
 const quote = (quoteKey: string) => ({
   quoteId: quoteKey,
   venueId: 'test-hl',
   test: true,
   owner: OWNER,
-  market: 'PURR/USDC',
+  market: 'BTC/USDC',
   side: 'buy',
   from: 'USDC',
-  to: 'PURR',
+  to: 'BTC',
   spend: '20',
   size: '19.9',
   maxCost: '20',
@@ -119,7 +154,7 @@ const quote = (quoteKey: string) => ({
   limitPrice: '1.012',
   slippageBps: 100,
   builderFee: { kind: 'none', reason: 'buy' },
-  venueFee: { known: true, asset: 'PURR', amount: '0.0199' },
+  venueFee: { known: true, asset: 'BTC', amount: '0.02' },
   fill: { known: true, amount: '19.94', averagePrice: '1.003' },
   held: false,
   freshUntil: new Date(Date.now() + 15_000).toISOString(),
@@ -128,26 +163,37 @@ const quote = (quoteKey: string) => ({
 });
 
 describe('/trade/buy on the venue (the beta)', () => {
-  // Catches: /trade/buy on a venue stack showing links to the spot desk instead of the drawn Trade sheet, or offering a review for more USDC than the trading account holds; the route picks its screen at run time, which no type or schema sees.
-  it('is the Trade sheet over the trading account, and refuses more than the account holds with no Review', async () => {
+  // Catches: the Trade sheet drawn as a page with no close key, opening on PURR while Bitcoin is listed, with the wallet and session blocks on its face; a screen's layout and its first coin are run-time choices no type or schema sees.
+  it('is one sheet with a close key, opens on Bitcoin, and keeps the wallet and session one tap away', async () => {
     await render();
-    expect(host.textContent).not.toContain('Buy on the spot desk');
+    expect(sheet()).not.toBeNull();
+    expect(sheet().querySelector('[aria-label="Close dialog"]')).not.toBeNull();
     const tabs = [...sheet().querySelectorAll('.app-seg button')].map((b) => b.textContent?.trim());
     expect(tabs).toEqual(['Buy', 'Sell', 'Convert']);
-    expect(amountBox().getAttribute('aria-label') ?? sheet().querySelector('label')?.textContent).toContain('Amount in USDC');
-    expect(sheet().querySelector('[data-testid="coin-row"]')?.textContent).toContain('PURR');
-    expect(sheet().textContent).toContain('USDC balance');
-    expect(sheet().querySelector('[data-testid="available"]')?.textContent).toContain('25');
-    expect(button('Enter an amount')).not.toBeNull();
-    expect(host.querySelector('[data-testid="buy-venue-account"]')?.textContent).toContain('Available to trade');
-    await act(async () => type('30'));
-    expect(sheet().textContent).toContain('Not enough USDC. You have 25 available.');
-    expect((button('Review buy') as HTMLButtonElement).disabled).toBe(true);
-    world.balances = [];
+    expect(sheet().querySelector('[data-testid="coin-row"]')?.textContent).toContain('BTC');
+    expect(host.textContent).not.toContain('Your wallet');
+    expect(host.textContent).not.toContain('Trading session');
+    const press = (found: Element | null | undefined) => act(async () => (found as HTMLElement).click());
+    await press(sheet().querySelector('[data-testid="pay-row"] button') ?? sheet().querySelector('button[data-testid="pay-row"]'));
+    await press([...sheet().querySelectorAll('button')].find((b) => b.textContent?.includes('Wallet and trading session')));
+    expect(sheet().textContent).toContain('Trading session');
+  });
+
+  // Catches: the sheet refusing a buy as "not enough" or asking for a deposit while the same account holds the USDC on its futures side, or moving more than the buy needs.
+  it('offers to move the missing USDC from the futures side, and only that much', async () => {
+    world.balances = [balance('USDC', '5'), balance('USDC-PERP', '20')];
+    world.move.mockReset().mockResolvedValue({ kind: 'outcome', outcome: { accepted: true } });
     await render();
-    const foot = sheet().querySelector('.app-sheet__foot .app-what__v') as HTMLElement;
-    expect(foot.textContent).toBe('From your wallet to your trading account');
-    expect(foot.classList.contains('app-num')).toBe(false);
+    await act(async () => type('18'));
+    expect(sheet().textContent).toContain('Not enough USDC. You have 5.00 available.');
+    expect(button('Review buy')).toBeNull();
+    await act(async () => button('Move 13.00 USDC')!.click());
+    expect(world.move.mock.calls.map((call) => call[0])).toMatchObject([
+      { kind: 'spot_perps_transfer', direction: 'perps_to_spot', asset: 'USDC', amount: '13' },
+    ]);
+    world.balances = [balance('USDC', '0')];
+    await render();
+    expect(button('Deposit USDC')).not.toBeNull();
   });
 
   // Catches: a buy the venue refuses at accept still showing a receipt, or accepting a quote other than the one reviewed; the accept's failure branch runs only against a venue answer, which types do not model.
@@ -164,14 +210,14 @@ describe('/trade/buy on the venue (the beta)', () => {
     await act(async () => type('20'));
     await act(async () => button('Review buy')!.click());
     const priced = asked.find((a) => a.path === '/venue/convert/quote')!;
-    expect(priced.body).toMatchObject({ owner: OWNER, from: 'USDC', to: 'PURR', amount: '20' });
-    const review = document.querySelector('[data-testid="cvt-review"]') as HTMLElement;
-    expect(review.textContent).toContain('Review your buy');
-    expect(review.querySelector('[data-testid="review-protection"]')?.textContent).toContain('We won’t buy above 1.012 USDC');
-    expect(review.querySelector('[data-testid="review-get"]')?.textContent).toContain('19.94 PURR');
+    expect(priced.body).toMatchObject({ owner: OWNER, from: 'USDC', to: 'BTC', amount: '20' });
+    expect(sheet().textContent).toContain('Review your buy');
+    const review = () => sheet().querySelector('[data-testid="cvt-review"]') as HTMLElement;
+    expect(review().querySelector('[data-testid="review-protection"]')?.textContent).toContain('We won’t buy above 1.012');
+    expect(review().querySelector('[data-testid="review-get"]')?.textContent).toContain('19.92 BTC');
     await act(async () => button('Confirm buy')!.click());
     expect(asked.filter((a) => a.path === '/venue/convert/accept').map((a) => a.body.quoteId)).toEqual([priced.body.quoteKey]);
-    expect(review.querySelector('[data-testid="dlg-error"]')?.textContent).toContain('TEST venue refused');
-    expect(host.querySelector('[data-testid="receipt"]')).toBeNull();
+    expect(review().querySelector('[data-testid="dlg-error"]')?.textContent).toContain('TEST venue refused');
+    expect(host.querySelector('[data-testid="cvt-receipt"]')).toBeNull();
   });
 });

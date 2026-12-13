@@ -13,8 +13,8 @@ const PLANTED_TOKENS = "[data-system='app'] {\n  --app-key: var(--lit-primary-bg
 const PLANTED_PART = '.app-num {\n  font-size: var(--app-t-body);\n  color: #A6D94E;\n  font-size: 14px;\n}\n';
 const PARTS = 'packages/ui/src/app/components/parts.css';
 
-const check = (cwd) => {
-  const r = spawnSync(process.execPath, [script], { cwd, encoding: 'utf8' });
+const check = (cwd, args = ['--base', 'HEAD']) => {
+  const r = spawnSync(process.execPath, [script, ...args], { cwd, encoding: 'utf8' });
   return { status: r.status, out: `${r.stdout}${r.stderr}` };
 };
 
@@ -26,8 +26,20 @@ function tree(files) {
     writeFileSync(join(dir, p), text);
   }
   execFileSync('git', ['init', '-q'], { cwd: dir });
+  commit(dir);
   return dir;
 }
+
+function commit(dir) {
+  execFileSync('git', ['add', '-A'], { cwd: dir });
+  execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-q', '--allow-empty', '-m', 'main'], { cwd: dir });
+}
+const put = (dir, files) => {
+  for (const [p, text] of Object.entries(files)) {
+    mkdirSync(dirname(join(dir, p)), { recursive: true });
+    writeFileSync(join(dir, p), text);
+  }
+};
 
 const findings = (out) => out.split('\n').filter((l) => l.startsWith('::error'));
 
@@ -88,4 +100,78 @@ test('passes the same screen drawn with the parts, and leaves a screen outside t
     tree({ [SCREEN]: parts, 'apps/customer/src/features/trade/Desk.tsx': 'export const x = fmtUsd(p.value);\n' }),
   );
   assert.equal(status, 0, out);
+});
+
+// Catches: the backlog the audit of 13 Dec counted (project-state#4760, finding 10) growing while every check stays green:
+// spacing, weight and Tailwind sizes inside the APP system, raw values in the files its screens import, files built from
+// both systems, APP parts restyled outside packages/ui, stylesheets nothing imports, CSS written into index.html and reads
+// of the older tokens. Each is planted after main and fails, named; main's own backlog passes.
+const HOME = 'apps/customer/src/features/home/screen/Home.tsx';
+const HOME_APP =
+  "import { Row } from '@intafaced/ui/app';\nimport { Tile } from './Tile';\nimport './home.css';\nexport const Home = () => <Row />;\n";
+const MAIN = {
+  [HOME]: HOME_APP,
+  'apps/customer/src/features/home/screen/Tile.tsx': 'export const Tile = () => <div className="tile" />;\n',
+  'apps/customer/src/features/home/screen/home.css': '.home { color: var(--app-text-1); }\n',
+  'apps/customer/index.html': '<html><head><style>\nbody { margin: 0; }\n</style></head></html>\n',
+};
+const PLANTS = {
+  'spacing, weight and a Tailwind size in an APP part': [
+    {
+      [PARTS]: '.app-num {\n  padding: 12px;\n  font-weight: 600;\n}\n',
+      'packages/ui/src/app/components/num.tsx': 'export const Num = () => <span className="w-[400px]" />;\n',
+    },
+    /raw value in the APP system: 0 on main, 3 here/,
+  ],
+  'a raw colour in a file an APP screen imports': [
+    { 'apps/customer/src/features/home/screen/Tile.tsx': "export const Tile = () => <div style={{ color: '#A6D94E' }} />;\n" },
+    /raw value in the APP system: 0 on main, 1 here: apps\/customer\/src\/features\/home\/screen\/Tile\.tsx/,
+  ],
+  'a file built from both systems': [
+    { [HOME]: HOME_APP + "import { Button } from '@intafaced/ui/lit';\n" },
+    /app and lit parts in one file: 0 on main, 1 here/,
+  ],
+  'an APP part restyled outside packages/ui': [
+    { 'apps/customer/src/features/home/screen/home.css': '.home .app-key { color: var(--app-text-1); }\n' },
+    /\.app-\* part restyled outside packages\/ui: 0 on main, 1 here/,
+  ],
+  'a stylesheet nothing imports': [
+    { 'apps/customer/src/features/home/screen/old.css': '.old { color: var(--app-text-1); }\n' },
+    /stylesheet nothing imports: 1 on main, 2 here: apps\/customer\/src\/features\/home\/screen\/old\.css/,
+  ],
+  'CSS written into index.html': [
+    { 'apps/customer/index.html': '<html><head><style>\nbody { margin: 0; }\nmain { padding: 0; }\n</style></head></html>\n' },
+    /inline CSS in index\.html: 1 on main, 2 here/,
+  ],
+  'a read of an older token': [
+    { 'apps/customer/src/features/home/screen/home.css': '.home { color: var(--if-fg); }\n' },
+    /old token read \(--if-\*, --color-\*\): 0 on main, 1 here/,
+  ],
+};
+for (const [name, [files, said]] of Object.entries(PLANTS))
+  // Catches: one more of a backlog kind landing on main (the audit's case: each grew while every gate stayed green).
+  test(`the backlog only falls: ${name} fails, named`, () => {
+    const dir = tree(MAIN);
+    assert.equal(check(dir).status, 0, check(dir).out);
+    put(dir, files);
+    const { status, out } = check(dir);
+    assert.equal(status, 1, out);
+    assert.match(out, said);
+    assert.match(out, /::error::app-values: the backlog only falls/);
+  });
+
+// Catches: the ratchet refusing a change that removes backlog, or reading no main and passing over nothing (an empty
+// denominator read as clean).
+test('the backlog may fall: one fewer than main passes; with no main to read it refuses', () => {
+  const dir = tree({
+    ...MAIN,
+    'apps/customer/src/features/home/screen/home.css': '.home { color: var(--if-fg); }\n.home .app-key { color: var(--if-fg); }\n',
+  });
+  put(dir, { 'apps/customer/src/features/home/screen/home.css': '.home { color: var(--app-text-1); }\n' });
+  const ok = check(dir);
+  assert.equal(ok.status, 0, ok.out);
+  assert.match(ok.out, /old token read \(--if-\*, --color-\*\): 2 on main, 0 here/);
+  const none = check(dir, []);
+  assert.equal(none.status, 1, none.out);
+  assert.match(none.out, /no main to hold the backlog to/);
 });

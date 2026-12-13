@@ -37,7 +37,8 @@
 <path d="M3.262 15.326A1 1 0 0 0 4 17h16a1 1 0 0 0 .74-1.673C19.41 13.956 18 12.499 18 8A6 6 0 0 0 6 8c0 4.499-1.411 5.956-2.738 7.326">
 </path>
 </svg>
-<span data-testid="tb-badge" class="tb-badge">3</span>
+<span data-testid="tb-badge" class="tb-badge" aria-hidden="true">
+</span>
 </button>
 <a class="app-key app-key--lime" href="/trade/futures">
 <svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
@@ -67,7 +68,7 @@
 <section data-testid="coin-price-card" class="app-panel app-heropanel coin-hero" aria-label="Bitcoin price">
 <div class="app-balance" data-testid="coin-price-card__figure">
 <div class="coin-head" data-testid="coin-head">
-<span class="app-coin" aria-hidden="true">
+<span class="app-coin app-coin--l" aria-hidden="true">
 <span aria-hidden="true">
 <svg width="24" height="24" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
 <path d="M24 0H0V24H24V0Z" fill="#F7931A">
@@ -112,7 +113,7 @@
 <button type="button" class="app-chip" aria-pressed="false">1Y</button>
 </div>
 </div>
-<div class="coin-keys">
+<div class="app-heropanel__keys">
 <a class="app-key app-key--grey" href="/trade/buy?asset=BTC" data-testid="buy-button">
 <svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
 <path d="M7 3.5v17M17 3.5v17M5 7.5h4v8H5zM15 6h4v6.5h-4z">
@@ -146,7 +147,7 @@
 </div>
 </dl>
 </div>
-<div class="app-chartwrap app-bleed" data-testid="chart-area">
+<div class="app-chartwrap app-chartwrap--axis app-bleed" data-testid="chart-area">
 <div class="coin-chart coin-chart--axis" data-testid="coin-chart">
 <div class="coin-chart__host" data-testid="coin-chart__host">
 <div class="app-chart app-chart--gain" role="img" aria-label="Price chart of BTC" data-chart="" data-scrubbing="false">
@@ -164,6 +165,8 @@
 <path fill="url(#_r_2_)" d="M0.0 92.0 L3.5 92.0 L7.0 92.0 L10.5 92.0 L13.9 92.0 L17.4 92.0 L20.9 92.0 L24.4 92.0 L27.9 92.0 L31.4 92.0 L34.8 92.0 L38.3 92.0 L41.8 92.0 L45.3 92.0 L48.8 92.0 L52.3 92.0 L55.7 92.0 L59.2 92.0 L62.7 92.0 L66.2 92.0 L69.7 92.0 L73.2 92.0 L76.7 92.0 L80.1 92.0 L83.6 92.0 L87.1 92.0 L90.6 92.0 L94.1 92.0 L97.6 92.0 L101.0 92.0 L104.5 92.0 L108.0 92.0 L111.5 92.0 L115.0 92.0 L118.5 92.0 L122.0 92.0 L125.4 92.0 L128.9 92.0 L132.4 92.0 L135.9 92.0 L139.4 92.0 L142.9 92.0 L146.3 92.0 L149.8 92.0 L153.3 92.0 L156.8 92.0 L160.3 92.0 L163.8 92.0 L167.2 92.0 L170.7 92.0 L174.2 92.0 L177.7 92.0 L181.2 92.0 L184.7 92.0 L188.2 92.0 L191.6 92.0 L195.1 92.0 L198.6 92.0 L202.1 92.0 L205.6 92.0 L209.1 92.0 L212.5 92.0 L216.0 92.0 L219.5 92.0 L223.0 92.0 L226.5 92.0 L230.0 92.0 L233.4 92.0 L236.9 92.0 L240.4 92.0 L243.9 92.0 L247.4 92.0 L250.9 92.0 L254.4 92.0 L257.8 92.0 L261.3 92.0 L264.8 92.0 L268.3 92.0 L271.8 92.0 L275.3 92.0 L278.7 92.0 L282.2 92.0 L285.7 92.0 L289.2 92.0 L292.7 92.0 L296.2 92.0 L299.7 92.0 L303.1 92.0 L306.6 92.0 L310.1 92.0 L313.6 92.0 L317.1 92.0 L320.6 92.0 L324.0 92.0 L327.5 92.0 L331.0 92.0 L334.5 92.0 L338.0 92.0 L341.5 92.0 L344.9 92.0 L348.4 92.0 L351.9 92.0 L355.4 92.0 L358.9 92.0 L362.4 92.0 L365.9 92.0 L369.3 92.0 L372.8 92.0 L376.3 92.0 L379.8 92.0 L383.3 92.0 L386.8 92.0 L390.2 92.0 L393.7 92.0 L397.2 92.0 L400.7 92.0 L404.2 92.0 L407.7 92.0 L411.1 92.0 L414.6 92.0 L418.1 92.0 L421.6 92.0 L425.1 92.0 L428.6 92.0 L432.1 92.0 L435.5 92.0 L439.0 92.0 L442.5 92.0 L446.0 92.0 L449.5 92.0 L453.0 92.0 L456.4 92.0 L459.9 92.0 L463.4 92.0 L466.9 92.0 L470.4 92.0 L473.9 92.0 L477.4 92.0 L480.8 92.0 L484.3 92.0 L487.8 92.0 L491.3 92.0 L494.8 92.0 L498.3 92.0 L501.7 92.0 L505.2 92.0 L508.7 92.0 L512.2 92.0 L515.7 92.0 L519.2 92.0 L522.6 92.0 L526.1 92.0 L529.6 92.0 L533.1 92.0 L536.6 92.0 L540.1 92.0 L543.6 92.0 L547.0 92.0 L550.5 92.0 L554.0 92.0 L557.5 92.0 L561.0 92.0 L564.5 92.0 L567.9 92.0 L571.4 92.0 L574.9 92.0 L578.4 92.0 L581.9 92.0 L585.4 92.0 L588.9 92.0 L592.3 92.0 L595.8 92.0 L599.3 92.0 L602.8 92.0 L606.3 92.0 L609.8 92.0 L613.2 92.0 L616.7 92.0 L620.2 92.0 L623.7 92.0 L627.2 92.0 L630.7 92.0 L634.1 92.0 L637.6 92.0 L641.1 92.0 L644.6 92.0 L648.1 92.0 L651.6 92.0 L655.1 92.0 L658.5 92.0 L662.0 92.0 L665.5 92.0 L669.0 92.0 L672.5 92.0 L676.0 92.0 L679.4 92.0 L682.9 92.0 L686.4 92.0 L689.9 92.0 L693.4 92.0 L696.9 92.0 L700.3 92.0 L703.8 92.0 L707.3 92.0 L710.8 92.0 L714.3 92.0 L717.8 92.0 L721.3 92.0 L724.7 92.0 L728.2 92.0 L731.7 92.0 L735.2 92.0 L738.7 92.0 L742.2 92.0 L745.6 92.0 L749.1 92.0 L752.6 92.0 L756.1 92.0 L759.6 92.0 L763.1 92.0 L766.6 92.0 L770.0 92.0 L773.5 92.0 L777.0 92.0 L780.5 92.0 L784.0 92.0 L787.5 92.0 L790.9 92.0 L794.4 92.0 L797.9 92.0 L801.4 92.0 L804.9 92.0 L808.4 92.0 L811.8 92.0 L815.3 92.0 L818.8 92.0 L822.3 92.0 L825.8 92.0 L829.3 92.0 L832.8 92.0 L836.2 92.0 L839.7 92.0 L843.2 92.0 L846.7 92.0 L850.2 92.0 L853.7 92.0 L857.1 92.0 L860.6 92.0 L864.1 92.0 L867.6 92.0 L871.1 92.0 L874.6 92.0 L878.0 92.0 L881.5 92.0 L885.0 92.0 L888.5 92.0 L892.0 92.0 L895.5 92.0 L899.0 92.0 L902.4 92.0 L905.9 92.0 L909.4 92.0 L912.9 92.0 L916.4 92.0 L919.9 92.0 L923.3 92.0 L926.8 92.0 L930.3 92.0 L933.8 92.0 L937.3 92.0 L940.8 92.0 L944.3 92.0 L947.7 92.0 L951.2 92.0 L954.7 92.0 L958.2 92.0 L961.7 92.0 L965.2 92.0 L968.6 92.0 L972.1 92.0 L975.6 92.0 L979.1 92.0 L982.6 92.0 L986.1 92.0 L989.5 92.0 L993.0 92.0 L996.5 92.0 L1000.0 8.0 L1000 100 L0 100Z">
 </path>
 <path class="app-chart__line" d="M0.0 92.0 L3.5 92.0 L7.0 92.0 L10.5 92.0 L13.9 92.0 L17.4 92.0 L20.9 92.0 L24.4 92.0 L27.9 92.0 L31.4 92.0 L34.8 92.0 L38.3 92.0 L41.8 92.0 L45.3 92.0 L48.8 92.0 L52.3 92.0 L55.7 92.0 L59.2 92.0 L62.7 92.0 L66.2 92.0 L69.7 92.0 L73.2 92.0 L76.7 92.0 L80.1 92.0 L83.6 92.0 L87.1 92.0 L90.6 92.0 L94.1 92.0 L97.6 92.0 L101.0 92.0 L104.5 92.0 L108.0 92.0 L111.5 92.0 L115.0 92.0 L118.5 92.0 L122.0 92.0 L125.4 92.0 L128.9 92.0 L132.4 92.0 L135.9 92.0 L139.4 92.0 L142.9 92.0 L146.3 92.0 L149.8 92.0 L153.3 92.0 L156.8 92.0 L160.3 92.0 L163.8 92.0 L167.2 92.0 L170.7 92.0 L174.2 92.0 L177.7 92.0 L181.2 92.0 L184.7 92.0 L188.2 92.0 L191.6 92.0 L195.1 92.0 L198.6 92.0 L202.1 92.0 L205.6 92.0 L209.1 92.0 L212.5 92.0 L216.0 92.0 L219.5 92.0 L223.0 92.0 L226.5 92.0 L230.0 92.0 L233.4 92.0 L236.9 92.0 L240.4 92.0 L243.9 92.0 L247.4 92.0 L250.9 92.0 L254.4 92.0 L257.8 92.0 L261.3 92.0 L264.8 92.0 L268.3 92.0 L271.8 92.0 L275.3 92.0 L278.7 92.0 L282.2 92.0 L285.7 92.0 L289.2 92.0 L292.7 92.0 L296.2 92.0 L299.7 92.0 L303.1 92.0 L306.6 92.0 L310.1 92.0 L313.6 92.0 L317.1 92.0 L320.6 92.0 L324.0 92.0 L327.5 92.0 L331.0 92.0 L334.5 92.0 L338.0 92.0 L341.5 92.0 L344.9 92.0 L348.4 92.0 L351.9 92.0 L355.4 92.0 L358.9 92.0 L362.4 92.0 L365.9 92.0 L369.3 92.0 L372.8 92.0 L376.3 92.0 L379.8 92.0 L383.3 92.0 L386.8 92.0 L390.2 92.0 L393.7 92.0 L397.2 92.0 L400.7 92.0 L404.2 92.0 L407.7 92.0 L411.1 92.0 L414.6 92.0 L418.1 92.0 L421.6 92.0 L425.1 92.0 L428.6 92.0 L432.1 92.0 L435.5 92.0 L439.0 92.0 L442.5 92.0 L446.0 92.0 L449.5 92.0 L453.0 92.0 L456.4 92.0 L459.9 92.0 L463.4 92.0 L466.9 92.0 L470.4 92.0 L473.9 92.0 L477.4 92.0 L480.8 92.0 L484.3 92.0 L487.8 92.0 L491.3 92.0 L494.8 92.0 L498.3 92.0 L501.7 92.0 L505.2 92.0 L508.7 92.0 L512.2 92.0 L515.7 92.0 L519.2 92.0 L522.6 92.0 L526.1 92.0 L529.6 92.0 L533.1 92.0 L536.6 92.0 L540.1 92.0 L543.6 92.0 L547.0 92.0 L550.5 92.0 L554.0 92.0 L557.5 92.0 L561.0 92.0 L564.5 92.0 L567.9 92.0 L571.4 92.0 L574.9 92.0 L578.4 92.0 L581.9 92.0 L585.4 92.0 L588.9 92.0 L592.3 92.0 L595.8 92.0 L599.3 92.0 L602.8 92.0 L606.3 92.0 L609.8 92.0 L613.2 92.0 L616.7 92.0 L620.2 92.0 L623.7 92.0 L627.2 92.0 L630.7 92.0 L634.1 92.0 L637.6 92.0 L641.1 92.0 L644.6 92.0 L648.1 92.0 L651.6 92.0 L655.1 92.0 L658.5 92.0 L662.0 92.0 L665.5 92.0 L669.0 92.0 L672.5 92.0 L676.0 92.0 L679.4 92.0 L682.9 92.0 L686.4 92.0 L689.9 92.0 L693.4 92.0 L696.9 92.0 L700.3 92.0 L703.8 92.0 L707.3 92.0 L710.8 92.0 L714.3 92.0 L717.8 92.0 L721.3 92.0 L724.7 92.0 L728.2 92.0 L731.7 92.0 L735.2 92.0 L738.7 92.0 L742.2 92.0 L745.6 92.0 L749.1 92.0 L752.6 92.0 L756.1 92.0 L759.6 92.0 L763.1 92.0 L766.6 92.0 L770.0 92.0 L773.5 92.0 L777.0 92.0 L780.5 92.0 L784.0 92.0 L787.5 92.0 L790.9 92.0 L794.4 92.0 L797.9 92.0 L801.4 92.0 L804.9 92.0 L808.4 92.0 L811.8 92.0 L815.3 92.0 L818.8 92.0 L822.3 92.0 L825.8 92.0 L829.3 92.0 L832.8 92.0 L836.2 92.0 L839.7 92.0 L843.2 92.0 L846.7 92.0 L850.2 92.0 L853.7 92.0 L857.1 92.0 L860.6 92.0 L864.1 92.0 L867.6 92.0 L871.1 92.0 L874.6 92.0 L878.0 92.0 L881.5 92.0 L885.0 92.0 L888.5 92.0 L892.0 92.0 L895.5 92.0 L899.0 92.0 L902.4 92.0 L905.9 92.0 L909.4 92.0 L912.9 92.0 L916.4 92.0 L919.9 92.0 L923.3 92.0 L926.8 92.0 L930.3 92.0 L933.8 92.0 L937.3 92.0 L940.8 92.0 L944.3 92.0 L947.7 92.0 L951.2 92.0 L954.7 92.0 L958.2 92.0 L961.7 92.0 L965.2 92.0 L968.6 92.0 L972.1 92.0 L975.6 92.0 L979.1 92.0 L982.6 92.0 L986.1 92.0 L989.5 92.0 L993.0 92.0 L996.5 92.0 L1000.0 8.0" data-line="">
+</path>
+<path class="app-chart__endpoint" d="M1000 8.0h.01">
 </path>
 </svg>
 </div>
@@ -188,11 +191,11 @@
 <div class="app-c4 app-stack app-stack--col coin-side">
 <section class="app-panel coin-yours" aria-labelledby="coin-yours-title" data-testid="your-coin">
 <div class="app-panel__head">
-<h2 class="app-head" id="coin-yours-title" data-testid="coin-h2">Your position<span class="app-panel__count">Long 5x</span>
+<h2 class="app-head" id="coin-yours-title" data-testid="coin-h2">Your position<span class="app-panel__count">Long 5×</span>
 </h2>
 </div>
 <div data-testid="coin-perp-position">
-<dl class="app-figs" data-count="2">
+<dl class="app-figs app-figs--wrap" data-count="2">
 <div>
 <dt>Unrealised P&amp;L</dt>
 <dd class="app-num">
@@ -225,7 +228,7 @@
 <section id="coin-about" class="app-panel coin-about" aria-labelledby="coin-about-title" data-testid="about">
 <div class="app-panel__head">
 <h2 class="app-head" id="coin-about-title" data-testid="coin-h2">
-<button aria-haspopup="dialog" type="button" class="app-key app-key--quiet" data-testid="coin-details-open">About Bitcoin</button>
+<button aria-haspopup="dialog" type="button" class="app-key app-key--quiet app-key--head" data-testid="coin-details-open">About Bitcoin</button>
 </h2>
 </div>
 <div class="coin-words">
@@ -399,7 +402,7 @@
 </a>
 </div>
 <ul class="app-rows" aria-label="Your Bitcoin activity">
-<li data-row="fill">
+<li data-row="fill" data-fill="test-fill-1">
 <div class="app-row app-row--plain">
 <span class="app-row__lead">
 <svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
@@ -420,7 +423,7 @@
 </span>
 </div>
 </li>
-<li data-row="fill">
+<li data-row="fill" data-fill="test-close-1">
 <div class="app-row app-row--plain">
 <span class="app-row__lead">
 <svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">

@@ -1,6 +1,5 @@
-import { useId, type ReactNode } from 'react';
+import type { ReactNode } from 'react';
 import { EmptyState } from '@intafaced/ui/lit';
-import { RecordListTemplate } from '@intafaced/ui/lit/templates';
 import type { Resource } from '../../shared/resource';
 import { balanceEntriesHref } from './screen/balance-entries-model';
 import { FailureBox, LoadingLine } from '../../shared/record/record-parts';
@@ -83,43 +82,23 @@ export function SupportedAssetsView({
   tradedCoins?: readonly string[];
 }) {
   const { t } = supportedAssetsCopy.useCopy();
-  const heading = useId();
   return (
-    <RecordListTemplate
-      title={t('title')}
-      description={t('lead')}
-      state={{ kind: 'ready' }}
-      roomAction={
-        <div className="lt-actions">
-          <a className="lt-button lt-button-secondary" href="/uc/recharge">
-            {t('toDeposit')}
-          </a>
-          <a className="lt-button lt-button-secondary" href="/uc/withdraw">
-            {t('toWithdraw')}
-          </a>
-        </div>
-      }
-      list={
+    <div data-testid="supported-assets-part">
+      <p className="app-label app-t2">{t('lead')}</p>
+      {venueDeposits}
+      {resource.status === 'failed' ? (
+        <FailureBox result={resource.failure} retry={reload} />
+      ) : resource.status === 'loading' || sourceRecords === 'checking' ? (
+        <LoadingLine />
+      ) : resource.data.assets.length === 0 ? (
+        <EmptyState title={t('emptyTitle')} body={t('emptyBody')} />
+      ) : (
         <>
-          {venueDeposits}
-          <section aria-labelledby={heading}>
-            <h3 id={heading}>{t('title')}</h3>
-            {resource.status === 'failed' ? (
-              <FailureBox result={resource.failure} retry={reload} />
-            ) : resource.status === 'loading' || sourceRecords === 'checking' ? (
-              <LoadingLine />
-            ) : resource.data.assets.length === 0 ? (
-              <EmptyState title={t('emptyTitle')} body={t('emptyBody')} />
-            ) : (
-              <>
-                <AssetTable assets={withVenueRoute(resource.data.assets, venueRoute)} sourceRecords={sourceRecords} />
-                <TradedOnly assets={resource.data.assets} tradedCoins={tradedCoins} route={venueRoute} />
-              </>
-            )}
-          </section>
+          <AssetTable assets={withVenueRoute(resource.data.assets, venueRoute)} sourceRecords={sourceRecords} />
+          <TradedOnly assets={resource.data.assets} tradedCoins={tradedCoins} route={venueRoute} />
         </>
-      }
-    />
+      )}
+    </div>
   );
 }
 
@@ -151,7 +130,7 @@ function AssetTable({ assets, sourceRecords }: { assets: readonly SupportedAsset
       <p className="lt-hint" data-testid="supported-assets-count">
         {t('count', { count: assets.length, retired: assets.filter((a) => a.state === 'retired').length })}
       </p>
-      <table className="lt-table" data-testid="supported-assets">
+      <table className="lt-table" data-stack="always" data-testid="supported-assets">
         <thead>
           <tr>
             <th scope="col">{t('colAsset')}</th>

@@ -33,9 +33,9 @@ async function emptySearch(page) {
   await page.goto('/help');
   const main = page.locator('main');
   await main.getByRole('textbox', { name: 'Search answers' }).fill(WORDS);
-  await main.getByRole('button', { name: 'Search', exact: true }).click();
+  await page.keyboard.press('Enter');
+  await expect(main.getByText('No matches')).toBeVisible();
   const empty = main.getByTestId('help-empty');
-  await expect(empty.getByText('No matches')).toBeVisible();
   return empty;
 }
 

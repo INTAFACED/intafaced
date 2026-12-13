@@ -25,6 +25,7 @@ afterEach(() => {
   act(() => root?.unmount());
   root = undefined;
   document.documentElement.innerHTML = '';
+  vi.unstubAllGlobals();
 });
 
 describe('the TEST banner', () => {
@@ -41,6 +42,16 @@ describe('the TEST banner', () => {
       expect(document.querySelector('[data-testid="tester-build"]')).not.toBeNull();
       act(() => root?.unmount());
     }
+  });
+
+  // Catches: the beta's test-money build (same banner, same stack) showing testers the local stack's founder vault and
+  // terminal commands; isTestBuild alone cannot tell the beta from the stack's own build, and no type or lint sees copy.
+  it('keeps the TEST banner on the beta build but shows no local-stack founder steps there', async () => {
+    vi.stubGlobal('__BETA_VOLT_ROOMS__', []);
+    await load({ VITE_MONEY: 'test' });
+    expect(document.getElementById('local-test-stack-banner')?.textContent).toBe(BANNER_TEXT);
+    expect(document.querySelector('[data-testid="tester-build"]')).toBeNull();
+    for (const text of ['founders.json', 'local:stack', 'local-test-entry']) expect(document.body.textContent).not.toContain(text);
   });
 
   it('is absent in a real-money deployment, and the app shows nothing a test build shows', async () => {

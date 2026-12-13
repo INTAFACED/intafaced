@@ -12,7 +12,7 @@
   display: flex;
   flex: 0 1 auto;
   flex-direction: column;
-  min-block-size: 16rem;
+  min-block-size: 14rem;
 }
 
 /* The head: the list's name with its switcher (S01 draws no tabs under it). It keeps its height; only the list below it
@@ -22,31 +22,31 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 0.25rem;
-  min-block-size: 2.43rem;
+  gap: 0.21875rem;
+  min-block-size: 2.125rem;
 }
 .pdm-row-keys svg,
 .pdm-search svg {
-  inline-size: 1rem;
-  block-size: 1rem;
+  inline-size: 0.875rem;
+  block-size: 0.875rem;
 }
 /* The panel's body already keeps the side gutters; the title switch is 28px high. */
 .pdm .watchlist-title {
-  block-size: 2rem;
+  block-size: 1.75rem;
   margin-inline: 0;
 }
 
 /* The switcher's list, under the head, in place. */
 .pdm-menu {
   position: absolute;
-  inset-block-start: 2.43rem;
+  inset-block-start: 2.125rem;
   inset-inline-start: 0;
   z-index: 20;
   display: flex;
   flex-direction: column;
   align-items: stretch;
-  min-inline-size: 14rem;
-  padding: 0.25rem;
+  min-inline-size: 12.25rem;
+  padding: 0.21875rem;
   border: 1px solid var(--lit-line);
   border-radius: var(--lit-radius-panel);
   background: var(--lit-solid-bg-raised);
@@ -59,8 +59,8 @@
 .pdm-notice,
 .pdm-empty {
   margin: 0;
-  padding-block: 0.4rem;
-  padding-inline: 0.5rem;
+  padding-block: 0.3515625rem;
+  padding-inline: 0.4375rem;
   color: var(--lit-text-2);
   font-size: var(--lit-type-label-size);
 }
@@ -82,7 +82,7 @@
   border-block-end: 0;
 }
 .pdm-table .lt-table tbody tr {
-  block-size: 2.8571rem;
+  block-size: 2.5rem;
   cursor: pointer;
 }
 .pdm-table .lt-table tbody tr[data-selected] {
@@ -110,8 +110,8 @@
   background: var(--lit-solid-bg-raised);
 }
 .pdm-table .lt-market-pick {
-  min-block-size: 1.75rem;
-  min-inline-size: 1.75rem;
+  min-block-size: 1.53125rem;
+  min-inline-size: 1.53125rem;
   align-items: center;
 }
 .pdm-table .lt-market-rank {
@@ -121,11 +121,11 @@
 /* The redesign's watchlist: the market, its day change in money and percent, the mark and the volume lie whole in the
    column with a live venue's figures; the rest scroll in from its end. */
 .pdm-table .lt-table-dense :is(th, td) {
-  padding-inline: 0.25rem;
+  padding-inline: 0.21875rem;
   white-space: nowrap;
 }
 .pdm-table .lt-market-name {
-  gap: 0.5rem;
+  gap: 0.4375rem;
 }
 .pdm-table [data-sign='up'] {
   color: var(--lit-up-text);
@@ -135,20 +135,20 @@
 }
 .pdm-test {
   margin: 0;
-  padding-block: 0.25rem;
+  padding-block: 0.21875rem;
 }
 
 /* At a computer's width, the redesign's list: one line a market, its header line lower, rules from edge to edge, the TEST
    mark beside the list's name. */
 @container room (min-width: 1024px) {
   .pdm-head {
-    min-block-size: 2.1429rem;
+    min-block-size: 1.875rem;
   }
   /* The heads follow the list's name at once, as S01 draws them: 41 from the name's middle to theirs at 1710 (the 40px
      header row alone leaves 38.5). */
   .pdm-table {
     margin-inline: calc(-1 * var(--pd-inset));
-    margin-block-start: 0.1786rem;
+    margin-block-start: 0.15625rem;
   }
   /* S01 draws no rank heading and nothing in its place (the table's settings key is in the panel's head) and starts its
      ranks 16px in: the heading "#" is said, not drawn. */
@@ -179,13 +179,13 @@
     min-inline-size: 16.8cqi;
   }
   .pdm-table .lt-table-dense :is(th, td):nth-child(6) {
-    padding-inline-end: 0.25rem;
+    padding-inline-end: 0.21875rem;
   }
   .pdm-table .lt-table-dense :is(th, td):first-child {
-    padding-inline-start: 1.1429rem;
+    padding-inline-start: 1rem;
   }
   .pdm-table .lt-table-dense :is(th, td):last-child {
-    padding-inline-end: 1rem;
+    padding-inline-end: 0.875rem;
   }
   /* Scrolled to its end, the last column lies whole inside the list's box: a pixel of room past it, so a column edge
      between two pixels is never left just past the box by a scroll that moves in whole pixels. */
@@ -203,14 +203,14 @@
   }
   /* In a narrow column (a 1440 window's quarter) the market keeps the table's smaller words, so Volume still lies whole
      in view with nothing scrolled; wider, the redesign's 13px. */
-  @container markets (max-width: 26rem) {
+  @container markets (max-width: 22.75rem) {
     .pdm-table .lt-market-full {
       font-size: var(--lit-type-label-size);
     }
   }
   .pdm-test {
     position: absolute;
-    inset-block-start: 0.4286rem;
+    inset-block-start: 0.375rem;
     inset-inline-end: 0;
     padding: 0;
   }
@@ -240,7 +240,7 @@
     .pdm-row-keys {
       position: absolute;
       inset-block-start: 50%;
-      inset-inline-end: 0.5rem;
+      inset-inline-end: 0.4375rem;
       transform: translateY(-50%);
     }
   }
@@ -280,13 +280,13 @@
   display: flex;
   align-self: stretch;
   align-items: center;
-  gap: 0.5rem;
-  min-block-size: 2.8571rem;
+  gap: 0.4375rem;
+  min-block-size: 2.5rem;
   border-radius: 0;
 }
 .pdm-foot-add svg {
-  inline-size: 1rem;
-  block-size: 1rem;
+  inline-size: 0.875rem;
+  block-size: 0.875rem;
 }
 .pdm > .pdm-foot-add > span {
   display: flex;
@@ -299,37 +299,37 @@
 .pdm-search {
   display: flex;
   flex-direction: column;
-  inline-size: min(23.1786rem, calc(100vw - 1rem));
+  inline-size: min(20.28125rem, calc(100vw - 0.875rem));
   max-inline-size: none;
-  max-block-size: min(31.4rem, var(--available-height, 70vh));
+  max-block-size: min(27.4765625rem, var(--available-height, 70vh));
   overflow: hidden;
   padding: 0;
 }
 .pdm-search-field {
   display: flex;
   align-items: center;
-  margin: 0.7rem;
+  margin: 0.609375rem;
 }
 .pdm-chips {
-  padding-inline: 0.7rem;
-  padding-block-end: 0.6rem;
+  padding-inline: 0.609375rem;
+  padding-block-end: 0.5234375rem;
   border-block-end: 1px solid var(--lit-line);
 }
 
 .pdm-results {
   flex: 1 1 auto;
-  min-block-size: 4.3rem;
-  max-block-size: 25rem;
+  min-block-size: 3.765625rem;
+  max-block-size: 21.875rem;
   overflow-y: auto;
-  padding: 0.3rem;
+  padding: 0.265625rem;
 }
 .pdm-group {
-  padding-block-start: 0.3rem;
+  padding-block-start: 0.265625rem;
 }
 .pdm-group-title {
   margin: 0;
-  padding-block: 0.4rem 0.15rem;
-  padding-inline: 0.6rem;
+  padding-block: 0.3515625rem 0.1328125rem;
+  padding-inline: 0.5234375rem;
   color: var(--lit-text-1);
   font-size: var(--lit-type-body-size);
   font-weight: 700;
@@ -345,13 +345,13 @@
 .pdm-hit {
   display: flex;
   align-items: center;
-  gap: 0.25rem;
-  min-block-size: 2.29rem;
+  gap: 0.21875rem;
+  min-block-size: 2rem;
 }
 .pdm-hit-open {
   flex: 1;
   justify-content: flex-start;
-  gap: 0.6rem;
+  gap: 0.5234375rem;
   min-inline-size: 0;
 }
 .pdm-hit-symbol {
@@ -370,11 +370,11 @@
 .pdm-name {
   display: flex;
   flex-direction: column;
-  gap: 0.5rem;
-  padding: 0.5rem;
+  gap: 0.4375rem;
+  padding: 0.4375rem;
 }
 .pdm-name-keys {
   display: flex;
   justify-content: flex-end;
-  gap: 0.25rem;
+  gap: 0.21875rem;
 }

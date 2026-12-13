@@ -4,7 +4,7 @@ import { formatAmount, marketMaker, MemoryLedger, parseAmount as amt, recipes } 
 import type { EngineCancelResult, EngineDepth, EngineSubmitRequest, EngineSubmitResult, MatchingClient } from '../spot/matching-client.js';
 import { startMmSeedJobs, type MmSeedJobsDeps } from './seed-jobs.js';
 import { AcceptedMmMid } from './accepted-mid.js';
-import { MM_MATCHING_ACCOUNT_ID, type SeedTradableMarket } from './seed-market.js';
+import { MM_MATCHING_ACCOUNT_ID, type SeedOrders, type SeedTradableMarket } from './seed-market.js';
 import { READY_MARKET_LIFECYCLE, READY_MARKET_NOW, readyMarket } from '../spot/testing.js';
 
 afterEach(() => {
@@ -23,8 +23,11 @@ async function within(done: Promise<void>, ms: number, why: () => string): Promi
 
 const marketForActive = (): SeedTradableMarket => readyMarket('btc-usdt');
 
-const startReadyMmSeedJobs = (deps: Omit<MmSeedJobsDeps, 'marketLifecycle' | 'now'>) =>
-  startMmSeedJobs({ ...deps, marketLifecycle: READY_MARKET_LIFECYCLE, now: READY_MARKET_NOW });
+const nothing = async () => undefined;
+const SEED_ORDERS: SeedOrders = { record: nothing, held: nothing, refused: nothing, cancelled: nothing };
+
+const startReadyMmSeedJobs = (deps: Omit<MmSeedJobsDeps, 'marketLifecycle' | 'now' | 'orders'>) =>
+  startMmSeedJobs({ ...deps, orders: SEED_ORDERS, marketLifecycle: READY_MARKET_LIFECYCLE, now: READY_MARKET_NOW });
 
 class JobStubMatching implements Pick<MatchingClient, 'submit' | 'depth' | 'cancel'> {
   readonly submitted: Array<{ marketId: string; request: EngineSubmitRequest }> = [];

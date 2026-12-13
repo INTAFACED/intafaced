@@ -8,11 +8,11 @@
 .more-density {
   display: contents;
   --lit-radius-panel: var(--lit-radius-tile);
-  --lit-type-heading-size: 1rem;
-  --lit-type-heading-line: 1.4286rem;
+  --lit-type-heading-size: 0.875rem;
+  --lit-type-heading-line: 1.25rem;
   --lit-type-heading-tracking: 0;
-  --lit-type-body-size: 0.9286rem;
-  --lit-type-body-line: 1.4286rem;
+  --lit-type-body-size: 0.8125rem;
+  --lit-type-body-line: 1.25rem;
   --lit-row-h: var(--if-space-12);
   --lit-gap-section: var(--if-space-5);
 }

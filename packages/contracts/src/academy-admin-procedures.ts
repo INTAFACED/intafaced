@@ -78,7 +78,7 @@ import {
   academyStaffEnrolmentsSchema,
   academyStaffEnrolSchema,
 } from './academy-staff-enrolment.js';
-import { defineProcedure, NO_INPUT, type Refusals } from './procedure.js';
+import { defineProcedure, type Refusals } from './procedure.js';
 
 const READ = { caller: 'scope', scope: 'admin:read', module: 'academy' } as const;
 const WRITE = { caller: 'scope', scope: 'admin:write', module: 'academy' } as const;
@@ -140,9 +140,7 @@ export const ACADEMY_ADMIN_TOPICS = defineProcedure({
   path: 'admin.topics',
   access: READ,
   refusals: NONE,
-  input: NO_INPUT,
   output: academyTopicListSchema,
-  samples: [{ verdict: 'accept' }],
 });
 
 export const ACADEMY_ADMIN_SET_COURSE_TOPICS = defineProcedure({
@@ -689,9 +687,7 @@ export const ACADEMY_ADMIN_REPORT_TASKS = defineProcedure({
   path: 'admin.reportTasks',
   access: READ,
   refusals: NONE,
-  input: NO_INPUT,
   output: academyReportTasksSchema,
-  samples: [{ verdict: 'accept' }],
 });
 
 export const ACADEMY_ADMIN_REPORT_FILE = defineProcedure({
@@ -791,9 +787,7 @@ export const ACADEMY_ADMIN_LEARNER_TAGS = defineProcedure({
   path: 'admin.learnerTags',
   access: READ,
   refusals: NONE,
-  input: NO_INPUT,
   output: academyLearnerTagsSchema,
-  samples: [{ verdict: 'accept' }],
 });
 
 export const ACADEMY_ADMIN_TAG_LEARNERS = defineProcedure({
@@ -853,9 +847,7 @@ export const ACADEMY_ADMIN_REPORT_CENTRE_TASKS = defineProcedure({
   path: 'admin.reportCentreTasks',
   access: READ,
   refusals: NONE,
-  input: NO_INPUT,
   output: academyReportCentreTasksSchema,
-  samples: [{ verdict: 'accept' }],
 });
 
 export const ACADEMY_ADMIN_REPORT_CENTRE_FILE = defineProcedure({

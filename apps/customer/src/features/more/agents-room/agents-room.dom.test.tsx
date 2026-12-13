@@ -7,10 +7,6 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 let answers: Record<string, unknown> = {};
 
-vi.mock('../../../shared/preferences', async (original) => {
-  const real = await original<typeof import('../../../shared/preferences')>();
-  return { ...real, usePreferences: () => real.currentPreferences() };
-});
 vi.mock('../../session/session', () => {
   const answer = async (path: string, input?: unknown) =>
     (typeof answers[path] === 'function' ? answers[path](input) : answers[path]) ?? {

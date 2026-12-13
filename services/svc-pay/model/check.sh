@@ -106,6 +106,11 @@ run broken-reverted-not-final FALSE TRUE "$ALL" NeverPaidTwice 's/ELSE IF chain 
 #    left can never be resent or journalled with a hash, and every query answers unknown: the hold is stuck.
 run broken-nosigner-closes-held FALSE TRUE "$ALL" deadlock 's/THEN IF hashed \\\/ signed THEN/THEN IF FALSE THEN/'
 
+if [ -z "${ONLY:-}" ]; then
+  repo_root="$(cd "$here/../../.." && pwd)"
+  node "$repo_root/tooling/formal/run-tlc.mjs" --only withdrawal-approval-step-up || failed=1
+fi
+
 # A broken rule fails (1); a run that could not check, with no rule broken, exits 3: the workflow reads it as judge down.
 if [ "$failed" -eq 0 ] && [ "$couldnt" -eq 1 ]; then exit 3; fi
 exit "$failed"

@@ -5,7 +5,7 @@ import {
   PAY_CUSTODY_DEPOSIT_STATUSES,
   payCustodyDepositRecordSchema,
 } from './pay-custody-deposit.js';
-import { defineProcedure, NO_INPUT, type Refusals, type RefusalStatus } from './procedure.js';
+import { defineProcedure, type Refusals, type RefusalStatus } from './procedure.js';
 
 const amount = z.string().regex(/^\d+(\.\d{1,18})?$/, 'amount must be an unsigned decimal string (max 18dp)');
 const assetIdField = z.string().min(1).max(16);
@@ -115,7 +115,7 @@ const refuse = (...codes: Code[]): Refusals => Object.freeze(Object.fromEntries(
 const CATALOGUE = ['bank.deposit_custody_unset', 'bank.deposit_catalogue_invalid', 'bank.asset_registry_unavailable'] as const;
 const OPEN_PAIR = [...CATALOGUE, 'bank.deposit_network_halted', 'bank.deposit_asset_unpublished'] as const;
 
-const base = { service: 'svc-bank', module: 'bank', transport: 'trpc' } as const;
+const base = { service: 'svc-bank', module: 'bank', transport: 'trpc', refusals: {} } as const;
 const READ = { caller: 'scope', scope: 'bank:read', module: 'bank' } as const;
 const WRITE = { caller: 'scope', scope: 'bank:write', module: 'bank' } as const;
 
@@ -126,9 +126,7 @@ export const BANK_DEPOSITS_ASSETS = defineProcedure({
   path: 'deposits.assets',
   access: READ,
   refusals: refuse(...CATALOGUE),
-  input: NO_INPUT,
   output: bankDepositCatalogueSchema,
-  samples: [{ verdict: 'accept' }],
 });
 
 export const BANK_DEPOSITS_ADDRESS = defineProcedure({
@@ -153,7 +151,6 @@ export const BANK_DEPOSITS_ADDRESSES_LIST = defineProcedure({
   kind: 'query',
   path: 'deposits.addresses.list',
   access: READ,
-  refusals: refuse(),
   input: z.object({ assetId: assetIdField.optional(), networkId: networkIdField.optional() }).strict().default({}),
   output: bankDepositAddressListSchema,
   samples: [
@@ -216,9 +213,7 @@ export const BANK_DEPOSITS_PENDING = defineProcedure({
   path: 'deposits.pending',
   access: READ,
   refusals: refuse('bank.deposit_custody_unset', 'bank.deposit_pending_unbounded', 'bank.deposit_catalogue_invalid'),
-  input: NO_INPUT,
   output: bankDepositPendingSchema,
-  samples: [{ verdict: 'accept' }],
 });
 
 export const BANK_DEPOSITS_LIST = defineProcedure({

@@ -35,7 +35,7 @@ function pressStart(times: number) {
 afterEach(() => vi.restoreAllMocks());
 
 describe("the order column's border", () => {
-  it('at 1440 wide stops where the chart panel keeps 32rem: 8 of the 24 grid columns, never the least 3', () => {
+  it('at 1440 wide stops where the chart panel keeps 448px: 8 of the 24 grid columns, never the least 3', () => {
     frameWide(1440);
     render(perps());
     expect(frame().style.gridTemplateColumns).toMatch(/^18fr .* 6fr$/);
@@ -43,7 +43,7 @@ describe("the order column's border", () => {
     expect(frame().style.gridTemplateColumns).toMatch(/^14fr .* 10fr$/);
   });
 
-  it('at 2560 wide the chart keeps the same 32rem, so the order column widens further', () => {
+  it('at 2560 wide the chart keeps the same 448px, so the order column widens further', () => {
     frameWide(2560);
     render(perps());
     pressStart(24);

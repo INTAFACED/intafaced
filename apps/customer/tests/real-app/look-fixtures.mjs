@@ -20,8 +20,9 @@ import {
   spaces,
   summary,
 } from '../../src/features/money/screen/money.fixtures.mjs';
-import { utcDay } from './clock.mjs';
+import { utcDay, DAY } from './clock.mjs';
 import { PNL_REST, PNL_TRPC } from './pnl-fixtures.mjs';
+import { valueOverTime } from '../demo-world/value-over-time.mjs';
 import { helpCalls } from './help-fixtures.mjs';
 import { helpArticleCalls } from './help-article-fixtures.mjs';
 import {
@@ -44,11 +45,12 @@ import {
   passkeys,
   perks,
   rank,
-  sessions,
+  securityRoom,
+  settled,
 } from '../../src/features/account/screen/account.fixtures.mjs';
 
 /** Rooms a signed-in person never sees as themselves (they redirect or sign in), so they render signed out. */
-export const SIGNED_OUT = ['/', '/login', '/register', '/reg', '/cannot-sign-in', '/recover-account', '/confirm-email'];
+export const SIGNED_OUT = ['/', '/login', '/register', '/reg', '/cannot-sign-in', '/recover-account', '/confirm-email', '/findPwd'];
 
 /** The view a first visit lands on (shared/preferences.ts), stated so a change of default is a visible baseline change. */
 export const VIEW = { theme: 'dark' };
@@ -59,6 +61,41 @@ export const session = (now) => ({
   accessToken: 'look-gate-test-token',
   expiresAt: new Date(now + 30 * 86_400_000).toISOString(),
 });
+
+/** TEST: three positions the venue reports in the connected trading account, the ones the drawn Home shows; the coin page shows the BTC one. */
+const position = (symbol, side, size, leverage, entryPrice, markPrice, unrealisedPnl, margin, liquidationPrice) => ({
+  symbol,
+  side,
+  size,
+  entryPrice,
+  markPrice,
+  unrealisedPnl,
+  marginMode: 'cross',
+  margin,
+  leverageBps: leverage * 10_000,
+  liquidationPrice: liquidationPrice ? { known: true, value: liquidationPrice } : { known: false },
+  maintenanceMargin: { known: false },
+});
+
+/** TEST: how each kind of line counts in the year's tax groups, as svc-bank publishes them on a test stack. */
+const taxEffects = {
+  deposit: 'neutral',
+  welcome_funds: 'income',
+  transfer_in: 'neutral',
+  transfer_out: 'neutral',
+  trade: 'disposal',
+  convert: 'disposal',
+  fee: 'neutral',
+  payment: 'disposal',
+  withdrawal: 'neutral',
+  space_move: 'neutral',
+  order_hold: 'neutral',
+  order_release: 'neutral',
+  earn: 'income',
+  staking: 'neutral',
+  reward: 'income',
+  other: 'neutral',
+};
 
 /** The product agents that open a session, each with the one task it runs. */
 const TEST_AGENT_TASKS = {
@@ -79,16 +116,116 @@ export const TRPC = {
   // identity
   'identity:kyc.status': () => kyc('basic', [kycRecord()]),
   'identity:webauthn.list': () => passkeys(),
+  // TEST: the reset's limits, as the Get back in page reads them signed out, and the drawing's 72-hour wait.
+  'identity:auth.passwordResetLimits': () => ({ requestMax: 10, windowSeconds: 3600, codeSeconds: 600, secondStepWaitSeconds: 259200 }),
+  // TEST: what a link with no token can say, signed out.
+  'identity:auth.deadLink': () => ({ sentAt: null, worksSeconds: 1800, newGoesTo: null, verified: false }),
   'identity:rank.get': () => rank(),
   'identity:rank.perks': () => perks(),
   'identity:subAccounts.list': () => [],
   'identity:me': () => ({ userId: owner, handle: 'test_friend' }),
-  'identity:listSessions': ({ userId = owner } = {}) => ({ ...sessions(), userId }),
+  // Security: the person's own sign-in, devices, recovery and log, and who on the staff looked.
+  ...Object.fromEntries(
+    [
+      'factorStatus',
+      'signinMethods',
+      'listPasskeys',
+      'listSessions',
+      'totpManage.status',
+      'trustedDevices.list',
+      'deviceKey.view',
+      'profile.antiPhishing.get',
+      'recovery.keys.list',
+      'securityLock.read',
+      'sessionSettings',
+      'securityLog',
+      'mfaReset.status',
+      'account.compromised.mine',
+      'auth.selfFreezeStatus',
+    ].map((call) => [`identity:${call}`, securityRoom[call] ?? settled[call]]),
+  ),
+  'trade:staffAccess.mine': () => ({ rows: [] }),
   'identity:apiKeys.list': () => apiKeys(),
   'identity:developerKeys.list': () => developerKeys(),
   'identity:developerKeys.calls': (input) => developerKeyCalls(input),
   'identity:listOrgs': () => ({ orgs: [] }),
   'identity:developer.apiVersion.get': () => ({ version: null, setAt: null }),
+  // /verification: a TEST account at level Basic, approved on 9 Oct, with Full next (drawing: verification.html#approved).
+  'identity:kyc.levels.describe': () => ({
+    held: 'basic',
+    region: 'DE',
+    regionResolved: true,
+    levels: [
+      ['none', { deposit: 'allowed', withdraw: 'allowed', trade: 'allowed', card: 'basic', earn: 'full' }],
+      ['basic', { deposit: 'allowed', withdraw: 'allowed', trade: 'allowed', card: 'allowed', earn: 'full' }],
+      ['full', { deposit: 'allowed', withdraw: 'allowed', trade: 'allowed', card: 'allowed', earn: 'allowed' }],
+      ['institutional', { deposit: 'allowed', withdraw: 'allowed', trade: 'allowed', card: 'allowed', earn: 'allowed' }],
+    ].map(([level, states]) => ({
+      level,
+      current: level === 'basic',
+      features: [
+        ...Object.entries(states).map(([feature, state]) =>
+          state === 'allowed' ? { feature, state, perOffer: false } : { feature, state: 'needs_level', level: state, perOffer: false },
+        ),
+        { feature: 'rewards', state: 'allowed', perOffer: true },
+      ],
+      requirements:
+        level === 'full'
+          ? { published: true, keys: ['proof_of_address', 'source_of_funds'] }
+          : level === 'basic'
+            ? { published: true, keys: ['legal_name', 'date_of_birth', 'id_document', 'face_photo'] }
+            : { published: false },
+      reviewHours: level === 'none' ? null : 24,
+    })),
+  }),
+  'pay:withdrawal.tierLimits': () => ({
+    enforced: true,
+    limits: [
+      { tier: 'basic', assetId: 'USDC', perTx: '2000', rolling24h: '10000' },
+      { tier: 'full', assetId: 'USDC', perTx: '10000', rolling24h: '50000' },
+    ],
+  }),
+  'identity:kyc.capabilities.get': () => ({
+    mapped: true,
+    capabilities: [
+      ['custody_crypto', 'active', 'basic'],
+      ['transfer_crypto', 'active', 'basic'],
+      ['trade_crypto', 'active', 'basic'],
+      ['custody_fiat', 'unrequested', 'full'],
+      ['transfer_fiat', 'unrequested', 'full'],
+    ].map(([capability, state, grantedAt]) => ({
+      capability,
+      state,
+      grantedAt,
+      reasonCode: null,
+      reasonText: null,
+      changedAt: '2026-10-09T12:00:00.000Z',
+    })),
+  }),
+  'identity:kyc.history': () => ({
+    cases: [
+      {
+        id: '44444444-4444-4444-8444-444444444444',
+        recordId: '33333333-3333-4333-8333-333333333333',
+        tier: 'basic',
+        jurisdiction: 'US',
+        state: 'approved',
+        version: 2,
+        followsCaseId: null,
+        submittedAt: '2026-10-08T12:00:00.000Z',
+        decidedAt: '2026-10-09T12:00:00.000Z',
+        expiresAt: null,
+        reason: null,
+        note: null,
+        history: [
+          { version: 1, state: 'submitted', at: '2026-10-08T12:00:00.000Z' },
+          { version: 2, state: 'approved', at: '2026-10-09T12:00:00.000Z' },
+        ],
+      },
+    ],
+  }),
+  'identity:kyc.tradingChecks.read': () => ({ state: 'cleared', country: 'US', listSet: true }),
+  'identity:kyc.profile.read': () => ({ draft: null, unreadableDraft: false, uploadCaps: null, documentCheck: 'connected' }),
   // Home's owner values and every owner's work list: an established account owes nothing.
   'ops:home.config': () => ({
     workListCap: 5,
@@ -151,6 +288,7 @@ export const TRPC = {
       },
     ],
   }),
+  'bank:portfolio.valueOverTime': (input) => valueOverTime(input, { now: Date.now(), end: 12481.91, move: 0.0168 }),
   'bank:spaces.list': () => spaces(),
   'bank:business.list': () => [],
   // The TEST account's money is not held at a partner, so Withdraw shows no partner holds (J-wallet-01 #3).
@@ -163,6 +301,10 @@ export const TRPC = {
     );
     return { ...page, items: input.limit ? items.slice(0, input.limit) : items };
   },
+  // Activity: no notes written yet, nothing on its way, and the TEST groups the server keeps.
+  'bank:activity.notes': () => ({ notes: [] }),
+  'bank:deposits.pending': () => ({ items: [] }),
+  'bank:activity.taxEffects': () => ({ label: 'TEST', effects: taxEffects }),
   // quant: a new developer, as J-algo-dev-01 #1 starts: none of the three quick start steps done, no strategy saved,
   // none shared with them; the sharing ID is the TEST account's own id.
   'quant:quickStart': () => ({ strategy: false, backtest: false, paperRun: false }),
@@ -235,6 +377,12 @@ export const TRPC = {
       source: 'INTAFACED exchange public market data',
     };
   },
+  // protocol: this person has made no wallet yet, so Wallet shows its drawn empty state (demo-world/wallet.mjs has the full one).
+  'protocol:embeddedWallet.status': () => ({
+    provider: { id: 'test', displayName: 'TEST passkey provider', test: true, capabilities: { export: true, recovery: true } },
+    wallet: null,
+    gasSponsor: { set: false, code: 'wallet.gas_sponsor_unset' },
+  }),
   'trade:ownAgents.results': ({ agentIds = [] } = {}) => ({
     asOf: new Date().toISOString(),
     dayStart: `${today()}T00:00:00.000Z`,
@@ -243,6 +391,9 @@ export const TRPC = {
   }),
   // protocol: the one TEST wallet the account connected; the venue account it owns is its trading account (row d115).
   'protocol:venueWallet.status': () => ({ connections: [venueConnection()] }),
+  // The post-quantum account (/uc/safe/post-quantum) on a network that offers it, for a person who has not turned it on:
+  // the room's empty state, as protocol.pqAccount.status answers it.
+  'protocol:pqAccount.status': () => ({ available: true, account: null }),
   // agents: TEST person with three agents of their own, the product agents the stack stores, and today's log.
   'agents:agent.catalogue': () =>
     ['navigator', 'support', 'scanner', 'merchant', 'copy-intel', 'coach', 'portfolio'].map((agentId) => ({
@@ -273,6 +424,48 @@ export const TRPC = {
   'agents:own.sharedWithMe': () => [],
   'agents:own.status': (input = {}) =>
     input.id === TEST_OWN_AGENTS[1].id ? { status: 'paused', pausedAt: ago(2 * 24 * 60) } : { status: 'active' },
+  'agents:own.limits.get': () => ({
+    limits: { perCall: '5', perSession: '25', perPeriod: '400', period: 'month' },
+    agentCap: '500',
+    effectivePerSession: '25',
+    overageGrace: null,
+    assetId: 'USDC',
+  }),
+  'agents:own.usageLimits.get': () => ({
+    alertAt: '300',
+    hardLimit: '400',
+    email: true,
+    month: utcDay(Date.now()).slice(0, 7),
+    spent: '212.4',
+    alertCrossed: false,
+    alert: null,
+    hardLimitReached: false,
+    hardLimitRoom: '187.6',
+    assetId: 'USDC',
+  }),
+  'agents:own.runs': (input = {}) => (input.id === TEST_OWN_AGENTS[2].id ? [] : testOwnRuns()),
+  'agents:own.rules.list': () => [
+    { id: '44444444-4444-4444-8444-444444444441', tool: 'trade.quote', choice: 'act_on_request', updatedAt: ago(3 * 24 * 60) },
+  ],
+  'agents:own.policy.get': () => ({
+    rulesRequired: true,
+    rules: [
+      { id: '44444444-4444-4444-8444-444444444442', effect: 'deny', action: 'amend_order', scope: 'all', createdAt: ago(3 * 24 * 60) },
+      { id: '44444444-4444-4444-8444-444444444443', effect: 'allow', action: 'place_order', scope: 'main', createdAt: ago(3 * 24 * 60) },
+    ],
+    decisions: [],
+  }),
+  'agents:own.identity.get': () => ({
+    token: {
+      agentId: TEST_OWN_AGENTS[0].id,
+      ownerId: owner,
+      scopes: ['trade:read', 'trade:write'],
+      issuedAt: ago(8 * 24 * 60),
+      expiresAt: new Date(Date.now() + 6 * 86_400_000).toISOString(),
+      revokedAt: null,
+      state: 'active',
+    },
+  }),
   'agents:own.catalogue': () => ({
     templates: [
       ...['grid-trader', 'dca-buyer', 'rebalancer', 'stop-guard'].map((id) => ({ id, tools: ['trade.quote'] })),
@@ -322,10 +515,38 @@ export const REST = {
   'orders/open': () => openOrders(),
   'orders/closed': () => closedOrders(),
   'venue/status': () => ({ enabled: false }),
+  'venue/positions': () => ({
+    venueId: 'test-venue',
+    asOf: new Date(Date.now()).toISOString(),
+    value: [
+      position('BTC-PERP', 'long', '0.15', 5, '45210', '46923', '256.95', '1407.69', '37200'),
+      position('ETH-PERP', 'short', '2', 3, '1482.1', '1449.8', '64.6', '988.07'),
+      position('SOL-PERP', 'long', '40', 10, '98.75', '96.42', '-93.2', '395'),
+    ],
+  }),
+  // Fees, read with the venue door off: the TEST venue's published schedule, and our own book off, as at launch.
+  'venue/fees': () => testVenueFees(),
+  'fees/published': () => ({
+    version: 'TEST',
+    groups: [
+      {
+        pairGroup: 'all',
+        isDefault: true,
+        symbols: ['BTC/USDT'],
+        rows: [{ tierId: 'regular', zeroFee: false, makerBps: 8, takerBps: 10, makerRebateBps: null }],
+      },
+    ],
+    tiers: ['regular'],
+    feeToken: null,
+    ownBook: false,
+  }),
   // TEST: two of the person's agents trade a sub-account under an allowance, and their own assistant has one account.
   [`venue/own-agents/${TEST_OWN_AGENTS[0].id}/allowances`]: () => ({ allowances: [testAllowance('a', '12.4', '20')] }),
   [`venue/own-agents/${TEST_OWN_AGENTS[1].id}/allowances`]: () => ({ allowances: [testAllowance('b', '10', '10')] }),
   [`venue/own-agents/${TEST_OWN_AGENTS[2].id}/allowances`]: () => ({ allowances: [] }),
+  [`venue/own-agents/${TEST_OWN_AGENTS[0].id}/orders`]: () => ({ orders: testOwnOrders() }),
+  [`venue/own-agents/${TEST_OWN_AGENTS[0].id}/pnl`]: () => testOwnPnl(),
+  [`venue/own-agents/${TEST_OWN_AGENTS[2].id}/orders`]: () => ({ orders: [] }),
   'venue/agent-accounts': () => ({ accounts: [testAgentAccount()] }),
   [`venue/agent-accounts/connections/${developerKeys().keys.find((one) => one.kind === 'agent').id}/activity`]: () => ({
     keyId: developerKeys().keys.find((one) => one.kind === 'agent').id,
@@ -590,6 +811,94 @@ function testAgentResult(agentId) {
   };
 }
 
+const TEST_ORDERS = [
+  [31, 'buy', '46880', 'filled'],
+  [52, 'sell', '46940', 'filled'],
+  [80, 'buy', '46860', 'filled'],
+  [104, 'sell', '47020', 'open'],
+  [126, 'buy', '46700', 'open'],
+  [143, 'sell', '46990', 'canceled'],
+];
+
+function testOwnOrders() {
+  return TEST_ORDERS.map(([minutes, side, price, status], i) => ({
+    orderId: `55555555-5555-4555-8555-55555555555${i}`,
+    symbol: 'BTC-USDC',
+    side,
+    size: '0.002',
+    price,
+    signedBy: `0x${'a1'.repeat(20)}`,
+    subAccount: `0x${'51ba'.repeat(10)}`,
+    state: 'accepted',
+    order: {
+      venueOrderId: `test-venue-order-${i}`,
+      venueClientOrderId: `test-client-${i}`,
+      symbol: 'BTC-USDC',
+      side,
+      type: 'limit',
+      timeInForce: 'GTC',
+      price,
+      amount: '0.002',
+      filled: status === 'filled' ? '0.002' : '0',
+      remaining: status === 'open' ? '0.002' : '0',
+      averagePrice: status === 'filled' ? price : null,
+      status,
+      locked: '0',
+      lockedAsset: 'USDC',
+      reduceOnly: false,
+    },
+    placedAt: ago(minutes),
+  }));
+}
+
+function testOwnRuns() {
+  const run = (sequence, minutes, status, cost, task) => ({
+    sessionId: '66666666-6666-4666-8666-666666666666',
+    task,
+    refusalCode: status === 'refused' ? 'agents.spend.cap_exceeded' : null,
+    cost,
+    assetId: 'USDC',
+    occurredAt: ago(minutes),
+    messageParams: {},
+    sequence,
+    status,
+    tool: null,
+    requestId: null,
+  });
+  return [
+    run(148, 30, 'executed', '0.06', 'trade.quote'),
+    run(147, 122, 'executed', '0.08', 'trade.quote'),
+    run(146, 154, 'refused', '0', 'trade.quote'),
+    run(145, 14 * 60, 'executed', '0.04', 'trade.quote'),
+    run(144, 18 * 60, 'executed', '0.1', 'trade.quote'),
+  ];
+}
+
+function testOwnPnl() {
+  const shape = [3, -2, 4, 1, 0, -2, 5, 6, 5, -3, -1, 6, 2, 1, 3, 0, -3, -2, -2, 0, 1, 6, -3, 1, 2, -1, 4, -3, 5, 2];
+  const days = shape.map((v, i) => ({
+    day: utcDay(Date.now() - (29 - i) * DAY),
+    realised: (v * 1.3).toFixed(2),
+  }));
+  const sum = (from) =>
+    days
+      .slice(from)
+      .reduce((a, d) => a + Number(d.realised), 0)
+      .toFixed(2);
+  return {
+    asset: 'USDC',
+    days,
+    today: days.at(-1).realised,
+    week: sum(23),
+    total: sum(0),
+    fills: 41,
+    best: { symbol: 'BTC-USDC', side: 'sell', amount: '0.002', price: '47310', realised: '1.24', filledAt: ago(6 * 24 * 60) },
+    worst: { symbol: 'BTC-USDC', side: 'buy', amount: '0.002', price: '47880', realised: '-0.96', filledAt: ago(10 * 24 * 60) },
+    asOf: ago(1),
+    test: true,
+  };
+}
+
 function testAllowance(id, left, amount) {
   return {
     allowanceId: `test-allowance-${id}`,
@@ -686,4 +995,48 @@ function testAgentLog() {
     row(2, 52, 'navigator', 'session_open', 'executed'),
     row(1, 90, TEST_OWN_AGENTS[2].id, 'session_open', 'executed'),
   ];
+}
+
+const bps = (value) => ({ known: true, value });
+const tierRates = (name, fromVolume, [spotMaker, spotTaker, perpMaker, perpTaker]) => ({
+  name,
+  fromVolume,
+  spot: { makerFeeBps: bps(spotMaker), takerFeeBps: bps(spotTaker) },
+  perpetual: { makerFeeBps: bps(perpMaker), takerFeeBps: bps(perpTaker) },
+});
+const testMarket = (symbol, kind, cap) => ({
+  symbol,
+  kind,
+  makerFeeBps: { known: false },
+  takerFeeBps: { known: false },
+  builderFeeCapBps: bps(cap),
+  builderFeeBps: bps('0.5'),
+});
+
+/** The TEST venue's public fee schedule: four tiers and three markets, each rate set by tier as the TEST venue sets it. */
+function testVenueFees() {
+  return {
+    venueId: 'test-venue',
+    value: {
+      venue: { id: 'test-venue', displayName: 'TEST venue' },
+      schedule: {
+        tiers: [
+          tierRates('Tier 0', '0', ['4', '7', '1.5', '4.5']),
+          tierRates('Tier 1', '5000000', ['3', '6', '1.2', '4']),
+          tierRates('Tier 2', '25000000', ['2', '5', '0.8', '3.5']),
+          tierRates('Tier 3', '100000000', ['1', '4', '0.4', '3']),
+        ],
+        volumeAsset: 'USDC',
+        volumeDays: 14,
+      },
+      markets: [
+        testMarket('BTC-PERP', 'perpetual', '10'),
+        testMarket('ETH-PERP', 'perpetual', '10'),
+        testMarket('PURR-USDC', 'spot', '100'),
+      ],
+      test: true,
+      label: 'TEST',
+    },
+    asOf: new Date(Date.now()).toISOString(),
+  };
 }

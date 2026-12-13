@@ -8,8 +8,6 @@ const KB_CATALOG_REFUSE_CODES = [
   'support.kb_version_unknown',
 ] as const satisfies readonly KbCatalogErrorCode[];
 
-export type KbPolicySummary = ReturnType<typeof describeKbPolicy>;
-
 export function describeKbPolicy() {
   const published = listPlatformKb();
   return {

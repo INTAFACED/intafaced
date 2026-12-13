@@ -8,7 +8,7 @@ const ROOMS = {
   '/trade/positions': '[data-metric="equity"]',
   '/trade/spot/PURR-USDC': '[data-testid="perps-ticket"]',
   '/trade/screener': 'tbody tr',
-  '/home': '[data-locked-amount]',
+  '/home': '[data-testid="home-standing"] [data-slot="hero-number"]',
   '/money': '[data-testid="source-venue"]',
 };
 const SETTLE_MS = 30000;

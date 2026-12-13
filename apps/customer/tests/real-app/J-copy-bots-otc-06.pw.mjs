@@ -5,6 +5,7 @@ import { fundedTrader, signIn } from './desk.mjs';
 import { copiedOrders, followOnScreen, listLeader, openFollow, takeBest, userIdOf } from './copy.mjs';
 import { venueForThisFile, venueInfo } from './venue.mjs';
 import { ledgerOwedTo, ledgerTrace, myCopyFees, onVenue, venueCopiedSell } from './copy-venue.mjs';
+import { openAccountLines } from './activity-lines.mjs';
 
 // J-copy-bots-otc-06, in the running app (docs/roadmap/journeys.json): see what copying costs me and what a lead earns.
 // One test per step, titled "J-copy-bots-otc-06 #<n>", run in order. #1 makes the journey's start, twice over:
@@ -130,7 +131,7 @@ test(`${J} #1 as a follower opens activity after a copied fill: one row for the 
 
   // The follower's money activity: one row for that venue fill.
   await signIn(page, follower);
-  await page.goto('/money/activity');
+  await openAccountLines(page, { connect: false });
   const copied = page.getByRole('table', { name: 'Copied trades', exact: true });
   const rows = copied.getByRole('row').filter({ hasText: `Fill ${vSellFill}` });
   await expect(rows).toHaveCount(1);

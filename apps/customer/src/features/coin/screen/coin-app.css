@@ -12,10 +12,6 @@
   align-items: center;
   gap: var(--app-sp-3);
 }
-.coin-head .app-coin {
-  inline-size: var(--app-mark-l);
-  block-size: var(--app-mark-l);
-}
 .coin-head__words {
   display: grid;
   min-inline-size: 0;
@@ -41,35 +37,12 @@
 }
 
 /* ── the hero: the price, then on a phone the day's figures, the chart, the ranges and the keys ── */
-.coin-hero .app-hero__cur {
-  font-size: var(--app-t-head);
-}
 .coin-ranges,
 .coin-day {
   display: contents;
 }
-/* a longer language's label wraps under its figure's column instead of pushing the strip past the screen */
-.coin-day .app-figs dt {
-  white-space: normal;
-}
 .coin-quote {
   min-inline-size: 0;
-}
-.coin-quote .app-field {
-  display: flex;
-  align-items: center;
-  gap: var(--app-sp-2);
-}
-.coin-keys {
-  order: 5;
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--app-sp-2);
-  padding: var(--app-sp-3) 0 var(--app-sp-1);
-}
-.coin-hero .app-balance__change [data-arrow] {
-  margin-inline-end: var(--app-sp-1);
 }
 .coin-wait {
   order: 3;
@@ -82,6 +55,7 @@
 }
 .coin-arrow {
   display: inline-block;
+  margin-inline-end: var(--app-sp-1);
   vertical-align: middle;
   fill: currentColor;
   stroke: none;
@@ -109,20 +83,6 @@
 }
 
 /* ── the details sheet: a term's answer opens under its line ── */
-.coin-details .app-lines > div {
-  flex-wrap: wrap;
-}
-.coin-details .app-lines dt {
-  display: flex;
-  align-items: center;
-  gap: var(--app-sp-1);
-}
-.coin-details dt .app-key {
-  inline-size: var(--app-mark-s);
-  block-size: var(--app-mark-s);
-  padding: 0;
-  color: var(--app-text-2);
-}
 .coin-tip {
   order: 1;
   flex-basis: 100%;
@@ -183,25 +143,12 @@
   .coin-side {
     grid-row: span 2;
   }
-  .coin-hero.app-heropanel {
-    grid-template-areas: 'bal chips' 'keys keys' 'figs figs' 'chart chart';
-  }
-  .coin-hero .coin-keys {
-    grid-area: keys;
-    padding: 0 var(--app-pad) var(--app-sp-3);
-  }
   .coin-hero .coin-wait {
     grid-area: chart;
   }
   .coin-hero > [data-kind],
   .coin-hero > .coin-more {
     grid-column: 1 / -1;
-  }
-  .coin-hero .app-chart {
-    margin-inline-end: 0;
-  }
-  .coin-hero .coin-chart--axis .app-chart {
-    margin-inline-end: calc(var(--app-sp-7) + var(--app-sp-6));
   }
   .coin-wait {
     min-block-size: var(--app-chart-h-l);
@@ -211,27 +158,4 @@
 /* the rest of About's words, in the details sheet: the sheet's own sides */
 .coin-words--sheet p {
   padding-inline: 0;
-}
-
-/* About's heading is the way to the coin's details: it reads as the drawn heading, and a press opens the sheet */
-.coin-about .app-head .app-key {
-  display: inline;
-  block-size: auto;
-  min-block-size: 0;
-  padding: 0;
-  font: inherit;
-  color: inherit;
-  text-align: start;
-  background: transparent;
-}
-.coin-about .app-head .app-key:hover {
-  background: transparent;
-  text-decoration: underline;
-  text-underline-offset: 0.2em;
-}
-
-/* your position's figures: a long result wraps under itself instead of running into the next column */
-.coin-yours .app-figs dd {
-  white-space: normal;
-  overflow-wrap: anywhere;
 }

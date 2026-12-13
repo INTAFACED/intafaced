@@ -91,8 +91,20 @@ function waitForListening(proc: ChildProcess): Promise<void> {
   });
 }
 
-async function boot(routesFile: string, upstreamBase: string) {
-  const port = await freePort();
+const BOOT_ATTEMPTS_WHEN_PORT_TAKEN = 5;
+
+async function boot(routesFile: string, upstreamBase: string, pickPort: () => Promise<number> = freePort) {
+  for (let attempt = 1; ; attempt++) {
+    writeFileSync(routesFile, '');
+    try {
+      return await bootOn(await pickPort(), routesFile, upstreamBase);
+    } catch (error) {
+      if (attempt >= BOOT_ATTEMPTS_WHEN_PORT_TAKEN || !/\bEADDRINUSE\b/.test(String(error))) throw error;
+    }
+  }
+}
+
+async function bootOn(port: number, routesFile: string, upstreamBase: string) {
   const urls = Object.fromEntries(UPSTREAMS.map((u) => [u.envVar, upstreamBase]));
   const child = spawn(process.execPath, ['--import', 'tsx', '--import', ROUTE_TAP, ENTRYPOINT], {
     cwd: join(HERE, '..'),
@@ -340,4 +352,27 @@ describe('the wire replay: svc-edge answers every route and door as recorded', (
       .map(([key, a]) => `${key}: ${a.status} ${a.body.slice(0, 160)} != ${is[key]?.status} ${is[key]?.body.slice(0, 160)}`);
     expect(diffs).toEqual([]);
   }, 300_000);
+});
+
+describe('the wire replay boot', () => {
+  // Catches: the wire replay dying on EADDRINUSE when a parallel test takes freePort()'s port before svc-edge binds it; only a run that loses that race shows it, so the replay alone passes almost always
+  it('starts on another port when its first port is taken before svc-edge binds it', async () => {
+    const taken = createServer();
+    await new Promise<void>((resolve) => taken.listen(0, '127.0.0.1', resolve));
+    const takenPort = (taken.address() as AddressInfo).port;
+    const dir = mkdtempSync(join(tmpdir(), 'edge-wire-boot-'));
+    const routesFile = join(dir, 'routes.jsonl');
+    const picks = [takenPort];
+    const { child, base } = await boot(routesFile, 'http://127.0.0.1:9', async () => picks.shift() ?? freePort());
+    try {
+      expect(base).not.toBe(`http://127.0.0.1:${takenPort}`);
+      const routes = readFileSync(routesFile, 'utf8').split('\n').filter(Boolean);
+      expect(routes.length).toBeGreaterThan(0);
+      expect(new Set(routes).size).toBe(routes.length);
+    } finally {
+      child.kill();
+      await new Promise<void>((resolve) => taken.close(() => resolve()));
+      rmSync(dir, { recursive: true, force: true });
+    }
+  }, 60_000);
 });

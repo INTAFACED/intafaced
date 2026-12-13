@@ -1,8 +1,8 @@
 import { z } from 'zod';
-import { defineProcedure, NO_INPUT } from './procedure.js';
+import { defineProcedure } from './procedure.js';
 import { assetIdSchema } from './asset-id.js';
 
-const base = { service: 'svc-bank', module: 'bank', transport: 'trpc' } as const;
+const base = { service: 'svc-bank', module: 'bank', transport: 'trpc', refusals: {} } as const;
 
 export const BANK_RAILS = ['ach', 'wire', 'instant', 'sepa', 'proxy'] as const;
 
@@ -45,7 +45,6 @@ export const BANK_RAIL_SENDS_READ_PAYEE_WARNING = defineProcedure({
   kind: 'mutation',
   path: 'railSends.readPayeeWarning',
   access: { caller: 'scope', scope: 'bank:write', module: 'bank' },
-  refusals: {},
   input: z.object({ payeeId: z.string().guid() }).strict(),
   output: payee,
   samples: [
@@ -60,15 +59,12 @@ export const BANK_RAIL_SENDS_REQUIREMENTS = defineProcedure({
   kind: 'query',
   path: 'railSends.requirements',
   access: { caller: 'scope', scope: 'bank:read', module: 'bank' },
-  refusals: {},
-  input: NO_INPUT,
   output: z
     .object({
       rails: z.array(z.object({ rail, fields: z.array(field), partner: z.null(), blocker: z.literal('rail.bank') }).strict()),
       countries: z.array(z.object({ country: z.string(), rails: z.array(rail) }).strict()),
     })
     .strict(),
-  samples: [{ verdict: 'accept' }],
 });
 
 export const BANK_RAIL_SENDS_LIST = defineProcedure({
@@ -77,7 +73,6 @@ export const BANK_RAIL_SENDS_LIST = defineProcedure({
   kind: 'query',
   path: 'railSends.list',
   access: { caller: 'scope', scope: 'bank:read', module: 'bank' },
-  refusals: {},
   input: z.object({ limit: z.number().int().min(1).max(50) }).strict(),
   output: z.array(intent),
   samples: [
@@ -92,7 +87,6 @@ export const BANK_RAIL_SENDS_PAYEES = defineProcedure({
   kind: 'query',
   path: 'railSends.payees',
   access: { caller: 'scope', scope: 'bank:read', module: 'bank' },
-  refusals: {},
   input: z.object({ limit: z.number().int().min(1).max(50) }).strict(),
   output: z.array(payee),
   samples: [
@@ -107,7 +101,6 @@ export const BANK_RAIL_SENDS_INVITE_PAYEE = defineProcedure({
   kind: 'mutation',
   path: 'railSends.invitePayee',
   access: { caller: 'scope', scope: 'bank:write', module: 'bank' },
-  refusals: {},
   input: z.object({ email: z.string().max(254) }).strict(),
   output: z.never(),
   samples: [
@@ -122,7 +115,6 @@ export const BANK_RAIL_SENDS_REMOVE_PAYEE = defineProcedure({
   kind: 'mutation',
   path: 'railSends.removePayee',
   access: { caller: 'scope', scope: 'bank:write', module: 'bank' },
-  refusals: {},
   input: z.object({ payeeId: z.string().guid() }).strict(),
   output: z.object({ payeeId: z.string(), removed: z.literal(true) }).strict(),
   samples: [
@@ -155,7 +147,6 @@ export const BANK_RAIL_SENDS_CHECK = defineProcedure({
   kind: 'query',
   path: 'railSends.check',
   access: { caller: 'scope', scope: 'bank:read', module: 'bank' },
-  refusals: {},
   input: ask,
   checks: { at_most_eight_keys: { at: 'input|0.recipient', says: 'at most eight keys' } },
   output: z.object({ assetId: assetIdSchema, amount: z.string(), available: z.string() }).strict(),
@@ -189,7 +180,6 @@ export const BANK_RAIL_SENDS_CHECK_PAYEE = defineProcedure({
   kind: 'query',
   path: 'railSends.checkPayee',
   access: { caller: 'scope', scope: 'bank:read', module: 'bank' },
-  refusals: {},
   input: payeeAsk,
   checks: { at_most_eight_keys: { at: 'input.recipient', says: 'at most eight keys' } },
   output: z.object({ nickname: z.string(), country: z.string(), rail, recipient: z.string() }).strict(),
@@ -223,7 +213,6 @@ export const BANK_RAIL_SENDS_ADD_PAYEE = defineProcedure({
   kind: 'mutation',
   path: 'railSends.addPayee',
   access: { caller: 'scope', scope: 'trade:withdraw', module: 'bank' },
-  refusals: {},
   input: payeeAsk,
   checks: { at_most_eight_keys: { at: 'input.recipient', says: 'at most eight keys' } },
   output: payee,

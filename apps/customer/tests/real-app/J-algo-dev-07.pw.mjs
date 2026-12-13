@@ -5,6 +5,7 @@ import { api, journeyState, signOutBrowser, toUnits } from './stack.mjs';
 import { signIn, signUp, verify } from './desk.mjs';
 import { testWalletKey } from './test-wallet.mjs';
 import { TEST_VENUE, testDeposit, testVenue, venueAccount, venueForThisFile, venueRecord } from './venue.mjs';
+import { openSecurity } from './security-room.mjs';
 
 // J-algo-dev-07, in the running app (docs/roadmap/journeys.json): stop, liquidate or recover a live strategy. One test
 // per step, titled "J-algo-dev-07 #<n>", run in order. A TEST pro-trader's own TEST wallet holds TEST USDC on the stack's
@@ -403,7 +404,8 @@ test(`${J} #5 opens the run when the account freeze is on: the freeze stopped it
   // The person freezes their own account from Security; every session ends.
   await signIn(page, t.who);
   await page.goto('/uc/safe');
-  const card = page.getByTestId('security__card').filter({ has: page.getByRole('heading', { name: 'Freeze your account' }) });
+  await openSecurity(page, 'freeze');
+  const card = page.getByRole('region', { name: 'Freeze your account', exact: true });
   await card.getByLabel('Your password').fill(t.who.password);
   // Taken before the click, so it is never later than the freeze.
   const frozenAt = new Date().toISOString();

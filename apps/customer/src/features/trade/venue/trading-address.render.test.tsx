@@ -3,6 +3,7 @@ import { renderToString } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
 import type { VenueUp } from '../venue-api';
 import type { RunAction } from './VenueKit';
+import { TestSessionProvider } from '../../session';
 
 const MADE = '0x00000000000000000000000000000000000000aa';
 const walletState = vi.hoisted(() => ({
@@ -83,11 +84,6 @@ vi.mock('../use-venue-mode', () => ({
   }),
 }));
 
-vi.mock('../../session/session', () => ({
-  useSession: () => ({ userId: 'u-1', api: { call: () => new Promise(() => undefined) } }),
-  useApi: () => ({ call: () => new Promise(() => undefined) }),
-}));
-
 vi.mock('../../../data/hooks', async (original) => ({
   ...(await original<typeof import('../../../data/hooks')>()),
   useDataEnv: () => ({
@@ -158,7 +154,16 @@ describe('read-only venue rooms: one trading wallet hook (connected, else made I
         { venueId: 'venue-b', displayName: 'TEST venue B', test: true, health },
       ],
     };
-    renderToString(<AllVenuesPositions status={two} run={run} />);
+    renderToString(
+      <TestSessionProvider
+        value={{
+          userId: 'u-1',
+          api: { call: () => new Promise(() => undefined) },
+        }}
+      >
+        <AllVenuesPositions status={two} run={run} />
+      </TestSessionProvider>,
+    );
     const load = walletState.loaders[`positions:${MADE}:venue-a,venue-b`]!;
     const read = (await load(new AbortController().signal)) as {
       data: Array<{ venue: { id: string }; positions: { value: Array<{ symbol: string }> } }>;

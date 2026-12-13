@@ -99,7 +99,7 @@ describe('the owner’s provider setting', () => {
     );
     expect(owner.kind === 'ready' && owner.adapter.info).toEqual({
       id: 'turnkey',
-      displayName: 'your wallet provider',
+      displayName: 'Turnkey',
       test: false,
       capabilities: { export: false, recovery: false },
     });
@@ -313,7 +313,7 @@ describe('the owner’s provider, made through svc-identity', () => {
 
   it('with no signed-in person on the request nothing is asked, and it is down', async () => {
     const { fetcher, sent } = identity(200, {});
-    await expect(make(fetcher, {})).rejects.toMatchObject({ name: 'ProviderUnavailableError', providerName: 'your wallet provider' });
+    await expect(make(fetcher, {})).rejects.toMatchObject({ name: 'ProviderUnavailableError', providerName: 'Turnkey' });
     expect(sent).toHaveLength(0);
   });
 
@@ -493,6 +493,10 @@ describe('embeddedWallet.* mounted', () => {
       },
     });
     expect((await alice.embeddedWallet.status()).wallet).toEqual(made.wallet);
+    expect(await caller(d, signedIn(BOB)).embeddedWallet.backedUp()).toEqual({ backedUpAt: null });
+    expect((await alice.embeddedWallet.status()).backedUpAt).toBeUndefined();
+    const { backedUpAt } = await alice.embeddedWallet.backedUp();
+    expect((await alice.embeddedWallet.status()).backedUpAt).toBe(backedUpAt);
     expect(await alice.embeddedWallet.create({ passkey: PASSKEY })).toEqual({ created: false, wallet: made.wallet });
     expect((await caller(d, signedIn(BOB)).embeddedWallet.status()).wallet).toBeNull();
   });
@@ -514,7 +518,7 @@ describe('embeddedWallet.* mounted', () => {
     expect(alice.wallet).toMatchObject({ provider: 'test', test: true });
     expect((await caller(owner, signedIn(BOB)).embeddedWallet.status()).provider).toEqual({
       id: 'turnkey',
-      displayName: 'your wallet provider',
+      displayName: 'Turnkey',
       test: false,
       capabilities: { export: false, recovery: false },
     });
@@ -533,7 +537,7 @@ describe('embeddedWallet.* mounted', () => {
       (await caller(deps({ kind: 'ready', adapter: fakeProvider().adapter }, store), signedIn(BOB)).embeddedWallet.status()).provider,
     ).toEqual({
       id: 'turnkey',
-      displayName: 'your wallet provider',
+      displayName: 'Turnkey',
       test: false,
       capabilities: { export: false, recovery: false },
     });

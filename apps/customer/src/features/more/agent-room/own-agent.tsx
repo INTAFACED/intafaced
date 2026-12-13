@@ -432,20 +432,20 @@ function fieldsOf(fields: Readonly<Record<string, string>>): string {
     .join('; ');
 }
 
-function ProtectionCheck({ agent }: { agent: OwnAgent }) {
+export function ProtectionCheck({ agent }: { agent: OwnAgent }) {
   const { t } = agentBuilderCopy.useCopy();
   return (
     <Panel title={t('checkTitle')} role="region" aria-label={t('checkTitle')}>
       {agent.findings.length ? (
         <ul>
           {agent.findings.map((finding) => (
-            <li key={finding.code}>
+            <li key={finding.code} data-code={finding.code}>
               {finding.code === 'agents.spend.cap_unset'
                 ? t('finding_cap')
                 : finding.code === 'agents.own.name_unset'
                   ? t('finding_name')
                   : t('code_other')}{' '}
-              · {finding.blocksPublishing ? t('blocksPublishing') : t('advisory')} <code lang="zxx">{finding.code}</code>
+              · {finding.blocksPublishing ? t('blocksPublishing') : t('advisory')}
             </li>
           ))}
         </ul>
@@ -478,10 +478,10 @@ const PAGES = [
 ] as const;
 type Page = (typeof PAGES)[number];
 
-export function OwnAgentPage({ id }: { id: string }) {
+export function OwnAgentPage({ id, initial = 'Build' }: { id: string; initial?: Page }) {
   const api = useApi();
   const { t } = agentBuilderCopy.useCopy();
-  const [page, setPage] = useState<Page>('Build');
+  const [page, setPage] = useState<Page>(initial);
   const [focusRun, setFocusRun] = useState<string | null>(null);
   const session = useState<string | null>(null);
   const [usageRuns, setUsageRuns] = useState(0);

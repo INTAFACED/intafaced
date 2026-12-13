@@ -9,6 +9,7 @@ import { testBanner } from './deployment/test-banner.mjs';
 import { TEST_BUDGET, workerPool } from '../../tooling/vitest/budget.mjs';
 import { clockTests } from './scripts/clock-readers.mjs';
 import { copyLanguages } from './scripts/copy-languages.mjs';
+import { stripContracts } from './scripts/strip-contracts.mjs';
 
 export function assertLocalTestBuildAllowed(mode: string, env: Record<string, string | undefined>): void {
   if (mode !== 'production') return;
@@ -122,7 +123,7 @@ export function signingPage(env: Record<string, string | undefined>): Plugin {
         publicDir: false,
         logLevel: 'error',
         esbuild: { jsx: 'automatic' },
-        plugins: [copyLanguages(), noNodeBuiltins(), tailwindcss(), testBanner(env)],
+        plugins: [copyLanguages(), stripContracts(env), noNodeBuiltins(), tailwindcss(), testBanner(env)],
         build: { target: 'es2022', outDir: dir, emptyOutDir: false, assetsInlineLimit, rolldownOptions: { input: 'sign.html' } },
       });
     },
@@ -171,7 +172,8 @@ export async function betaVoltDefine(env: Record<string, string | undefined> = p
 }
 
 export const FEATURE_ENTRY = /\/src\/features\/[^/]+\/index\.ts$/;
-const APP_KIT = /\/packages\/ui\/dist\/app\/.+\.js$/;
+const UI_DIST = /\/packages\/ui\/dist\/.+\.js$/;
+const EXCHANGE_CONTRACT = /\/packages\/exchange-contract\/dist\/.+\.js$/;
 
 export default defineConfig(({ mode }) => {
   const env = { ...loadEnv(mode, process.cwd(), ['VITE_', 'INTAFACED_']), ...process.env };
@@ -180,6 +182,7 @@ export default defineConfig(({ mode }) => {
     esbuild: { jsx: 'automatic' },
     plugins: [
       copyLanguages(),
+      stripContracts(env),
       noNodeBuiltins(),
       tailwindcss(),
       homeBoot(),
@@ -201,7 +204,20 @@ export default defineConfig(({ mode }) => {
       sourcemap: process.env.INTAFACED_SOURCEMAP === 'hidden' ? 'hidden' : false,
       assetsInlineLimit,
       rolldownOptions: {
-        treeshake: { moduleSideEffects: (id: string) => (FEATURE_ENTRY.test(id) || APP_KIT.test(id) ? false : undefined) },
+        treeshake: {
+          moduleSideEffects: (id: string) => (FEATURE_ENTRY.test(id) || UI_DIST.test(id) || EXCHANGE_CONTRACT.test(id) ? false : undefined),
+        },
+        output: {
+          codeSplitting: {
+            groups: [
+              {
+                name: 'entry-core',
+                tags: ['$initial'],
+                priority: 10,
+              },
+            ],
+          },
+        },
       },
     },
     test: {

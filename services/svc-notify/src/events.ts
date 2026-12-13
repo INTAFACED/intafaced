@@ -27,6 +27,8 @@ import {
   venueDelistingScheduled,
   venueRiskAlerted,
   venueMarginUseWarned,
+  venueOrderFilled,
+  walletArrivalConfirmed,
   venueProfitLockReady,
   orderUpdated,
   p2pEscrowLocked,
@@ -978,6 +980,42 @@ export async function subscribeNotificationEvents(
           sourceSubject: venueMarginUseWarned.subject,
           sourceIdempotencyKey: payload.alertKey,
           outOfApp: true,
+        }),
+      );
+    }),
+  );
+
+  attachments.push(
+    await attach(bus, 'venueOrderFilled', venueOrderFilled.subject, 'notify-venue-order-filled', async (payload) => {
+      nakIfRetryable(
+        await notify.create({
+          userId: payload.userId,
+          kind: 'trade.fill',
+          titleKey: payload.test ? 'notify.trade.venue_fill.title_test' : 'notify.trade.venue_fill.title',
+          bodyKey: 'notify.trade.fill.body',
+          params: { symbol: payload.symbol, marketId: payload.symbol, side: payload.side, price: payload.price, qty: payload.amount },
+          href: payload.market === 'perpetual' ? '/trade/positions' : '/wallet/venue',
+          severity: 'info',
+          sourceSubject: venueOrderFilled.subject,
+          sourceIdempotencyKey: payload.fillKey,
+        }),
+      );
+    }),
+  );
+
+  attachments.push(
+    await attach(bus, 'walletArrivalConfirmed', walletArrivalConfirmed.subject, 'notify-wallet-arrival-confirmed', async (payload) => {
+      nakIfRetryable(
+        await notify.create({
+          userId: payload.userId,
+          kind: 'wallet.received',
+          titleKey: payload.test ? 'notify.wallet.received.title_test' : 'notify.wallet.received.title',
+          bodyKey: 'notify.wallet.received.body',
+          params: { amount: payload.amount, asset: payload.asset, txHash: payload.txHash },
+          href: '/wallet/venue',
+          severity: 'info',
+          sourceSubject: walletArrivalConfirmed.subject,
+          sourceIdempotencyKey: payload.transferKey,
         }),
       );
     }),

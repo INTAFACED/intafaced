@@ -1,5 +1,6 @@
 import { privateKeyToAccount } from 'viem/accounts';
 import { expect } from './journey.mjs';
+import { walletSection } from './wallet-page.mjs';
 import { signIn, signUp, verifyBasic } from './desk.mjs';
 import { CHAIN_ID, fundOnTestChain, testChain } from './dex.mjs';
 import { api } from './stack.mjs';
@@ -131,7 +132,7 @@ export async function connectWallet(page, who, privateKey) {
   await installTestWallet(page, { chainId: CHAIN_ID, privateKey, rpcUrl: testChain().gateUrl });
   await signIn(page, who);
   await page.goto('/wallet');
-  await page.getByRole('button', { name: 'Venue account', exact: true }).click();
+  await walletSection(page, 'Venue account');
   await expect(page).toHaveURL(/\/wallet\/venue$/);
   await page.getByRole('button', { name: `Connect ${TEST_WALLET.name}` }).click();
   await page.getByRole('button', { name: 'Connect to my account' }).click();

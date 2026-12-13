@@ -216,6 +216,11 @@
       "value": "{\"ticker\":{\"entitlement\":\"TEST: any visitor, no account\",\"redistribution\":\"TEST: allowed with attribution\",\"retention\":\"TEST: no limit\",\"privacy\":\"TEST: no personal data\",\"commercial\":\"TEST: free\"},\"depth_l1\":{\"entitlement\":\"TEST: any visitor, no account\",\"redistribution\":\"TEST: allowed with attribution\",\"retention\":\"TEST: no limit\",\"privacy\":\"TEST: no personal data\",\"commercial\":\"TEST: free\"},\"depth_l2\":{\"entitlement\":\"TEST: signed-in account\",\"redistribution\":\"TEST: not allowed\",\"retention\":\"TEST: 24 hours\",\"privacy\":\"TEST: no personal data\",\"commercial\":\"TEST: free\"},\"candles\":{\"entitlement\":\"TEST: any visitor, no account\",\"redistribution\":\"TEST: allowed with attribution\",\"retention\":\"TEST: no limit\",\"privacy\":\"TEST: no personal data\",\"commercial\":\"TEST: free\"},\"trades\":{\"entitlement\":\"TEST: signed-in account\",\"redistribution\":\"TEST: not allowed\",\"retention\":\"TEST: 30 days\",\"privacy\":\"TEST: no personal data\",\"commercial\":\"TEST: free\"}}",
       "note": "LOCAL TEST ONLY, not an owner decision: data terms for five products; index is left out so its row reads not set (J-developer-01 #6)."
     },
+    "TRADE_DEVELOPER_BOT_POLICY": {
+      "service": "trade",
+      "value": "TEST bot policy, not an owner decision: a bot trades only through an API key with the Trade permission and the agent permission its owner's wallet signed, within the published rate limits.",
+      "note": "LOCAL TEST ONLY, not an owner decision: a published bot policy, set only on a start or restart with LOCAL_STACK_TRADE_DEVELOPER_BOT_POLICY=on, so J-cex-spot-15 #3 sees the page before and after a policy is published. Blank by default."
+    },
     "TRADE_USER_VENUE_BUILDER_ADDRESS": {
       "service": "trade",
       "value": "0x116d8f7751e72306d499dd61ae826e46a726c632",

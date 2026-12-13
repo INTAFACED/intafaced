@@ -170,6 +170,8 @@ test(`${J} #2 with the TEST list back, a person whose account was made before th
     // The trading checks: legal name, and the country given at sign-up (Cuba) confirmed.
     await signIn(page, cuban);
     await page.goto('/verification');
+    // The trading checks open from the Trading row in Capabilities, one tap away.
+    await page.getByTestId('verification__trading-row').getByRole('button').click();
     const checks = page.getByRole('form', { name: /trading checks/i });
     await expect(checks).toBeVisible();
     await checks.getByRole('textbox', { name: /legal name/i }).fill(`TEST Trader ${cuban.handle}`);
@@ -190,6 +192,7 @@ test(`${J} #2 with the TEST list back, a person whose account was made before th
     expect(await identityRead(session, 'kyc.tradingChecks.read')).toMatchObject({ state: 'not_run', country: 'CU', listSet: true });
     expect(await identityRead(session, 'kyc.status', { limit: 50 })).toEqual({ tier: 'none', tradingOnly: false, records: [] });
     await page.goto('/verification');
+    await page.getByTestId('verification__trading-row').getByRole('button').click();
     await expect(page.getByRole('form', { name: /trading checks/i })).toBeVisible();
     await expect(page.getByText(/under review/i)).toHaveCount(0);
 

@@ -52,6 +52,7 @@ vi.mock('./standing-data', async (original) => {
         failure: null,
       },
       partner: { state: 'none' },
+      withdrawals: { data: null, failure: null },
       standing: { totalUsd: null, parts: [], prices: null, valuation: null },
       pricesFailed: false,
       prices: null,

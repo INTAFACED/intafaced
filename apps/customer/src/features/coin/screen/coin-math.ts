@@ -1,5 +1,5 @@
-import { classifyRefusal, partialWindowStart, dec, decOrNull, ratio, roundScaled, sub, times, toFixedString } from './deps';
-import type { Candle, Decimal, Loadable, MarketRow, TickerRow } from './deps';
+import { add, classifyRefusal, partialWindowStart, dec, decOrNull, ratio, roundScaled, str, sub, times, toFixedString } from './deps';
+import type { Candle, Decimal, Holding, Loadable, MarketRow, TickerRow } from './deps';
 
 export type Direction = 'up' | 'down' | 'flat';
 
@@ -111,6 +111,33 @@ export function pickMarket(
   if (spot) return { market: spot, priced, quote };
   const perpetual = markets.perpetual && pricedOf(markets.perpetual) ? markets.perpetual : null;
   return { market: perpetual, priced, quote };
+}
+
+export interface VenueHeld {
+  total: Decimal;
+  free: Decimal;
+}
+
+export function heldEverywhere(asset: string, ledger: Holding | null, venue: VenueHeld | null, priceUsd: Decimal | null): Holding | null {
+  const total = dec(venue?.total ?? null);
+  const free = dec(venue?.free ?? null);
+  if (total === null || free === null || total <= 0n) return ledger;
+  const sum = (own: Decimal | undefined, extra: bigint) => str(add(dec(own ?? null) ?? 0n, extra));
+  const price = ledger?.priceUsd ?? priceUsd;
+  const all = add(dec(ledger?.total ?? null) ?? 0n, total);
+  const priced = dec(price ?? null);
+  return {
+    asset,
+    class: 'crypto',
+    total: str(all),
+    available: sum(ledger?.available, free),
+    inOrders: sum(ledger?.inOrders, sub(total, free)),
+    usdValue: priced === null ? null : str(times(all, priced)),
+    usdChange24h: null,
+    share: null,
+    priceSymbol: ledger?.priceSymbol ?? null,
+    priceUsd: price ?? null,
+  };
 }
 
 export interface Position {

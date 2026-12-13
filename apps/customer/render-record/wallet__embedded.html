@@ -54,7 +54,8 @@
 <path d="M3.262 15.326A1 1 0 0 0 4 17h16a1 1 0 0 0 .74-1.673C19.41 13.956 18 12.499 18 8A6 6 0 0 0 6 8c0 4.499-1.411 5.956-2.738 7.326">
 </path>
 </svg>
-<span data-testid="tb-badge" class="tb-badge">3</span>
+<span data-testid="tb-badge" class="tb-badge" aria-hidden="true">
+</span>
 </button>
 <div class="tb-account">
 <button aria-label="Account menu" aria-haspopup="true" aria-expanded="false" type="button" class="lit-bare tb-icon-button" data-slot="button" data-variant="bare" data-tone="bare" data-size="md">
@@ -80,57 +81,21 @@
 </div>
 </header>
 <div class="lt-body">
-<ol class="lt-stepper" aria-label="Step 3 of 3">
-<li data-step="done">Create</li>
-<li data-step="done">Passkey</li>
-<li data-step="current" aria-current="step">Ready</li>
+<ol class="lt-stepper" aria-label="Step 1 of 3">
+<li data-step="current" aria-current="step">Create</li>
+<li data-step="todo">Passkey</li>
+<li data-step="todo">Ready</li>
 </ol>
 <div class="lt-grid lt-grid-flow">
 <div class="lt-col-main">
 <section class="lt-region" data-region="step" aria-label="This step">
 <section data-panel="embedded-wallet">
-<p data-embedded-provider="true">Your wallet’s key is kept by TEST wallet provider. Only you can sign with it, after your passkey.</p>
+<p data-embedded-provider="true">Your wallet’s key is kept by TEST passkey provider. Only you can sign with it, after your passkey.</p>
 <p>There is no seed phrase. Your passkey on your device is what lets you sign.</p>
-<h2>Your wallet</h2>
-<dl>
-<div>
-<dt>Address</dt>
-<dd>
-<span data-embedded-address="true">0x00000000000000000000000000000000000000a1</span> <span data-test-label="true" class="lit-tag" data-tone="neutral">TEST</span>
-</dd>
-</div>
-<div>
-<dt>Kept by</dt>
-<dd>TEST wallet provider</dd>
-</div>
-<div>
-<dt>Wallet id at TEST wallet provider</dt>
-<dd data-embedded-wallet-id="true">test-wallet-1</dd>
-</div>
-</dl>
-<p>A TEST wallet on a test stack. It holds nothing real.</p>
-<p data-embedded-record="true">INTAFACED records this address and TEST wallet provider’s id for the wallet. It holds no key and cannot sign for you.</p>
-<section aria-label="Venue account">
-<h2>Venue account</h2>
-<p>Connected until <time datetime="2026-11-20T12:00:00.000Z" data-testid="embedded-venue-expires">11/20/2026, 12:00:00 PM</time>
-</p>
-<p>Connecting signs a message with your passkey. It moves nothing and gives INTAFACED no key.</p>
-</section>
-<section aria-label="Trading session" data-panel="trading-session" data-session-state="off">
-<h2>Trading session</h2>
-<p>Trading on the venue is not switched on here, so no session can start.</p>
-</section>
-<section aria-label="Export and recovery">
-<h2>Export and recovery</h2>
-<p>These run at TEST wallet provider, after your passkey. INTAFACED never receives your key.</p>
-<p data-export-once="true">TEST wallet provider shows your key once. Keep it somewhere safe when it appears; a second export gives no key.</p>
-<button type="button" class="lit-button" data-slot="button" data-variant="primary" data-tone="primary" data-size="md">Export my key</button> <p>TEST wallet provider offers no recovery method.</p>
 </section>
 </section>
-<section aria-label="Deposit to the venue" data-panel="venue-deposit">
-<h2>Deposit to the venue</h2>
-<p role="status">The venue publishes no deposit address, so nothing can be sent from here.</p>
-</section>
+<section class="lt-region" data-region="actions" aria-label="Actions">
+<button type="button" class="lit-button" data-slot="button" data-variant="primary" data-tone="primary" data-size="md">Create with a passkey</button>
 </section>
 </div>
 <div class="lt-col-side">

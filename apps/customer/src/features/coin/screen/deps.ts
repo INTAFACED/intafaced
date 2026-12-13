@@ -24,7 +24,7 @@ export { isHiddenPath } from '../../../app/feature-registry';
 export { normalizePair } from '../../../app/navigation';
 export { navigate } from '../../../app/location';
 
-export { RecurringBuyButton, venueApi } from '../../trade';
+export { RecurringBuyButton, useFills, venueApi } from '../../trade';
 export { useChartCandles, type ChartInterval } from '../../trade';
 export { ChartSourceContext } from '../../trade';
 export { useVenueChartMarkets } from '../../charts';
@@ -33,5 +33,5 @@ export { partialWindowStart, sinceLabel } from '../../trade';
 export { zoneName } from '../../trade';
 export { usePreferences } from '../../../shared/preferences';
 export { useSession } from '../../session';
-export { useLotBook } from '../../money';
+export { FILLS_PAGE, useLotBook } from '../../money';
 export { useSupportedAssets } from '../../money';

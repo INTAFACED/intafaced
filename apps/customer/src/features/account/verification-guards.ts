@@ -81,9 +81,3 @@ export function verificationRefused(answer: ApiResult<unknown>) {
   if (answer.status === 409 && answer.code === 'kyc.capability_inactive') return true;
   return answer.status === 404 && answer.reason === 'not_mounted' && answer.code === 'auth.not_found' && !answer.messageCopy;
 }
-
-export function bankStepsOpen(pressed: boolean, search: string, profile: { draft: { recordId?: string | null } | null } | null): boolean {
-  if (pressed) return true;
-  if (new URLSearchParams(search).has('handoff')) return true;
-  return Boolean(profile?.draft && !profile.draft.recordId);
-}

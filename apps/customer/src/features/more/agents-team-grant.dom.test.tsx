@@ -35,10 +35,6 @@ const team = (runnerAllow: boolean, runnerVersion: number) => ({
   used: '0',
 });
 
-vi.mock('../../shared/preferences', async (original) => {
-  const real = await original<typeof import('../../shared/preferences')>();
-  return { ...real, usePreferences: () => real.currentPreferences() };
-});
 vi.mock('../session/session', () => {
   const api = {
     call(record: { path: string }, input?: unknown) {

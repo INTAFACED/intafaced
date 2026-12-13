@@ -1,8 +1,10 @@
 import { createHmac } from 'node:crypto';
 import { transaction } from '@intafaced/db';
 import type { Sql } from 'postgres';
+import { z } from 'zod';
 import { AuthError } from './auth-service.js';
 import { checkMailSourceCap, lockMailSource, mailSourceHash, publishedSourceRateMax, recordMailSourceAttempt } from './mail-source-cap.js';
+import { maskEmail } from '../ops/account-directory.js';
 import { recordPasswordChange } from './password-changed-notice.js';
 import { assertNotSecurityLocked } from './security-lock.js';
 import {
@@ -227,12 +229,20 @@ async function openFlow(
 export interface PasswordResetLimits {
   readonly requestMax: number;
   readonly windowSeconds: number;
+  readonly codeSeconds: number;
+}
+
+export interface CompletedReset {
+  readonly userId: string;
+  readonly sessionsRevoked: number;
+  readonly noticeTo: string | null;
+  readonly changedAt: Date;
 }
 
 export function passwordResetLimits(deps: PasswordResetDeps): PasswordResetLimits | null {
   try {
     const budget = requireBudget(deps);
-    return { requestMax: budget.requestMax, windowSeconds: budget.requestWindowSeconds };
+    return { requestMax: budget.requestMax, windowSeconds: budget.requestWindowSeconds, codeSeconds: budget.ttlSeconds };
   } catch {
     return null;
   }
@@ -366,12 +376,25 @@ async function stillOwnAddress(sql: Sql, userId: string, recipient: string): Pro
   return user?.status === 'active' && user.email === recipient && user.email_verified_at !== null;
 }
 
+const SentAtRow = z.object({ created_at: z.coerce.date() });
+
+export async function resetLinkSentAt(sql: Sql, token: string): Promise<Date | null> {
+  const [flow] = SentAtRow.array().parse(
+    await sql`
+      SELECT created_at FROM auth_flows
+      WHERE code_hash = ${hashToken(token)} AND kind = 'password_reset' AND user_id IS NOT NULL
+      LIMIT 1
+    `,
+  );
+  return flow?.created_at ?? null;
+}
+
 type OpenFlow = { id: string; user_id: string | null; code_hash: string; status: string; attempts: number; expires_at: Date };
 
 export async function completePasswordResetByCode(
   deps: PasswordResetDeps,
   input: { code: string; newPassword: string },
-): Promise<{ userId: string; sessionsRevoked: number }> {
+): Promise<CompletedReset> {
   requireBudget(deps);
   const code = input.code.trim();
   if (code.length === 0) return rejectInvalidProof(input.newPassword);
@@ -388,7 +411,7 @@ export async function completePasswordResetByCode(
 export async function completePasswordReset(
   deps: PasswordResetDeps,
   input: { email: string; code: string; newPassword: string },
-): Promise<{ userId: string; sessionsRevoked: number }> {
+): Promise<CompletedReset> {
   const budget = requireBudget(deps);
   const email = normalizeEmail(input.email);
   const code = input.code.trim();
@@ -467,5 +490,5 @@ export async function completePasswordReset(
   );
   if (noticed) await Promise.resolve(deps.afterCommit?.()).catch(() => undefined);
 
-  return { userId: user.id, sessionsRevoked: revokedIds.length };
+  return { userId: user.id, sessionsRevoked: revokedIds.length, noticeTo: noticed ? maskEmail(user.email) : null, changedAt: now };
 }
