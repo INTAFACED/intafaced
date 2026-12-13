@@ -9,9 +9,6 @@ vi.mock('../../session', async (original) => ({
   ...(await original<typeof import('../../session')>()),
   useSession: () => ({ userId: 'u-1', api: {} }),
 }));
-vi.mock('../wallet/WalletProvider', () => ({
-  useWallet: () => ({ status: 'idle', address: null, guard: null, connected: null, wallets: [], problem: null }),
-}));
 vi.mock('./embedded-wallet-api', () => ({
   createEmbeddedWalletApi: () => ({
     status: async () => ({ ok: true, data: { provider: PROVIDER, wallet: null, gasSponsor: { set: false } } }),
@@ -32,6 +29,7 @@ vi.mock('./provider-client', () => ({
 }));
 
 import { YourWallet } from './YourWallet';
+import { TestWalletProvider } from '..';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -47,7 +45,13 @@ it('cancelling the signature after the wallet is made says nothing was signed, a
     });
     await act(async () => button.click());
   };
-  await act(async () => root.render(<YourWallet>{() => 'connected'}</YourWallet>));
+  await act(async () =>
+    root.render(
+      <TestWalletProvider value={{ status: 'idle', address: null, guard: null, connected: null, wallets: [], problem: null }}>
+        <YourWallet>{() => 'connected'}</YourWallet>
+      </TestWalletProvider>,
+    ),
+  );
   await press('Create with a passkey');
   await press('Sign to connect');
   await vi.waitFor(() => expect(host.querySelector('[role=alert]')?.textContent).toContain('Nothing was signed or sent.'));

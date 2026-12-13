@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { VenueMarket, VenueUp } from '../../venue-api';
 import { VenueFuturesDesk } from './VenueFuturesDesk';
 import { flatFrame } from './flat-frame.test-util';
+import { TestVenueProvider } from '../../venue/venue.testkit';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -26,23 +27,6 @@ vi.mock('../../risk/daily-loss-source', async (original) => ({
   useDailyLoss: () => ({ status: 'empty' }),
   useCoolDown: () => ({ status: 'empty' }),
   useTradeLimit: () => ({ status: 'empty' }),
-}));
-vi.mock('../../venue/shared-read', async (original) => ({
-  ...(await original<typeof import('../../venue/shared-read')>()),
-  useVenueRead: (_fn: unknown, key: string) => {
-    if (key === 'venue-markets') return { data: { asOf: '2026-11-27T00:00:00Z', value: world.markets }, failure: null, reload: vi.fn() };
-    if (key.startsWith('best:'))
-      return {
-        data: { asOf: '2026-11-27T00:00:00Z', value: { symbol: 'BTC-PERP', bid: '62600', ask: '62620' }, slippageCapBps: { known: false } },
-        failure: null,
-        reload: vi.fn(),
-      };
-    if (key.startsWith('lev:') && world.leverageSet)
-      return { data: { asOf: '2026-11-27T00:00:00Z', value: world.leverageSet }, failure: null, reload: vi.fn() };
-    if (key.startsWith('levchg:') && world.leverageChange)
-      return { data: { asOf: '2026-11-27T00:00:00Z', value: world.leverageChange }, failure: null, reload: vi.fn() };
-    return { data: null, failure: null, reload: vi.fn() };
-  },
 }));
 
 vi.mock('../../../protocol', async (original) => {
@@ -163,11 +147,33 @@ function render() {
   const mounted = root;
   act(() =>
     mounted.render(
-      <VenueFuturesDesk
-        mode={{ mode: 'on', status: { ...STATUS, builder: world.builder }, reload: vi.fn() }}
-        symbol="BTC-PERP"
-        frame={flatFrame}
-      />,
+      <TestVenueProvider
+        read={(_fn: unknown, key: string) => {
+          if (key === 'venue-markets')
+            return { data: { asOf: '2026-11-27T00:00:00Z', value: world.markets }, failure: null, reload: vi.fn() };
+          if (key.startsWith('best:'))
+            return {
+              data: {
+                asOf: '2026-11-27T00:00:00Z',
+                value: { symbol: 'BTC-PERP', bid: '62600', ask: '62620' },
+                slippageCapBps: { known: false },
+              },
+              failure: null,
+              reload: vi.fn(),
+            };
+          if (key.startsWith('lev:') && world.leverageSet)
+            return { data: { asOf: '2026-11-27T00:00:00Z', value: world.leverageSet }, failure: null, reload: vi.fn() };
+          if (key.startsWith('levchg:') && world.leverageChange)
+            return { data: { asOf: '2026-11-27T00:00:00Z', value: world.leverageChange }, failure: null, reload: vi.fn() };
+          return { data: null, failure: null, reload: vi.fn() };
+        }}
+      >
+        <VenueFuturesDesk
+          mode={{ mode: 'on', status: { ...STATUS, builder: world.builder }, reload: vi.fn() }}
+          symbol="BTC-PERP"
+          frame={flatFrame}
+        />
+      </TestVenueProvider>,
     ),
   );
 }
@@ -187,24 +193,46 @@ function renderFramed() {
   const mounted = root;
   act(() =>
     mounted.render(
-      <VenueFuturesDesk
-        mode={{ mode: 'on', status: STATUS, reload: vi.fn() }}
-        symbol="BTC-PERP"
-        frame={(parts) => (
-          <>
-            {parts.ticket}
-            <button
-              type="button"
-              data-testid="ladder-ask"
-              onClick={() => parts.toTicketOn(parts.market)('buy', { size: '0.006', price: '60010' })}
-            />
-            <button type="button" data-testid="ladder-short" onClick={() => parts.toTicketOn(parts.market)('sell', { size: '0.006' })} />
-            <button type="button" data-testid="key-buy-limit" onClick={() => parts.keys.trade('buy', 'limit')} />
-            <button type="button" data-testid="key-sell-market" onClick={() => parts.keys.trade('sell', 'market')} />
-            <button type="button" data-testid="key-size" onClick={() => parts.keys.focusSize()} />
-          </>
-        )}
-      />,
+      <TestVenueProvider
+        read={(_fn: unknown, key: string) => {
+          if (key === 'venue-markets')
+            return { data: { asOf: '2026-11-27T00:00:00Z', value: world.markets }, failure: null, reload: vi.fn() };
+          if (key.startsWith('best:'))
+            return {
+              data: {
+                asOf: '2026-11-27T00:00:00Z',
+                value: { symbol: 'BTC-PERP', bid: '62600', ask: '62620' },
+                slippageCapBps: { known: false },
+              },
+              failure: null,
+              reload: vi.fn(),
+            };
+          if (key.startsWith('lev:') && world.leverageSet)
+            return { data: { asOf: '2026-11-27T00:00:00Z', value: world.leverageSet }, failure: null, reload: vi.fn() };
+          if (key.startsWith('levchg:') && world.leverageChange)
+            return { data: { asOf: '2026-11-27T00:00:00Z', value: world.leverageChange }, failure: null, reload: vi.fn() };
+          return { data: null, failure: null, reload: vi.fn() };
+        }}
+      >
+        <VenueFuturesDesk
+          mode={{ mode: 'on', status: STATUS, reload: vi.fn() }}
+          symbol="BTC-PERP"
+          frame={(parts) => (
+            <>
+              {parts.ticket}
+              <button
+                type="button"
+                data-testid="ladder-ask"
+                onClick={() => parts.toTicketOn(parts.market)('buy', { size: '0.006', price: '60010' })}
+              />
+              <button type="button" data-testid="ladder-short" onClick={() => parts.toTicketOn(parts.market)('sell', { size: '0.006' })} />
+              <button type="button" data-testid="key-buy-limit" onClick={() => parts.keys.trade('buy', 'limit')} />
+              <button type="button" data-testid="key-sell-market" onClick={() => parts.keys.trade('sell', 'market')} />
+              <button type="button" data-testid="key-size" onClick={() => parts.keys.focusSize()} />
+            </>
+          )}
+        />
+      </TestVenueProvider>,
     ),
   );
 }

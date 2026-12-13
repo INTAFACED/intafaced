@@ -3,6 +3,7 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { VenueUp } from '../../venue-api';
+import { TestWalletProvider } from '../../../protocol';
 
 const OWNER = '0x1111111111111111111111111111111111111111';
 const world = vi.hoisted(() => ({
@@ -56,9 +57,6 @@ vi.mock('../../../session/session', () => ({
     session: { userId: 'u-test' },
     api: { rest: (...args: unknown[]) => rest.fn(...args), call: () => new Promise(() => undefined) },
   }),
-}));
-vi.mock('../../../protocol/wallet/WalletProvider', () => ({
-  useWallet: () => ({ status: 'connected', address: OWNER, chainId: null, guard: null, wallets: [], sign: vi.fn() }),
 }));
 vi.mock('../../use-venue-mode', () => ({
   useVenueMode: () =>
@@ -128,7 +126,14 @@ function type(value: string) {
   amountBox().dispatchEvent(new Event('input', { bubbles: true }));
 }
 const button = (words: string) => [...document.querySelectorAll('button')].find((b) => b.textContent?.trim() === words) ?? null;
-const render = () => act(async () => root.render(<TradeBuyScreen search="" path="/trade/buy" params={{}} />));
+const render = () =>
+  act(async () =>
+    root.render(
+      <TestWalletProvider value={{ status: 'connected', address: OWNER, chainId: null, guard: null, wallets: [], sign: vi.fn() }}>
+        <TradeBuyScreen search="" path="/trade/buy" params={{}} />
+      </TestWalletProvider>,
+    ),
+  );
 const balance = (asset: string, free: string) => ({ asset, free, locked: '0', total: free });
 
 const quote = (quoteKey: string) => ({

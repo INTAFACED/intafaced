@@ -12,6 +12,7 @@ import { venueWithdrawalSchema, type VenueWithdrawal } from '@intafaced/contract
 import type { VenueIntent } from '../venue-api';
 import type { ActionResult } from '../venue/VenueKit';
 import { parseReceipt } from '../../protocol';
+import { TestVenueProvider } from '../venue/venue.testkit';
 
 const OWNER = '0x1111111111111111111111111111111111111111';
 const ACCOUNT: UserVenueAccount = { venueId: 'hyperliquid-testnet', owner: OWNER, subAccount: null };
@@ -109,20 +110,6 @@ vi.mock('../../money', () => ({
     </button>
   ),
 }));
-vi.mock('../venue/VenueKit', () => ({
-  useVenueActions: () => ({
-    run: async (intent: VenueIntent): Promise<ActionResult> => {
-      intents.push(intent);
-      try {
-        await adapter.prepare(ACCOUNT, { role: 'owner', address: OWNER }, decodeVenueWire<AdapterIntent>(intent));
-      } catch (error) {
-        return { kind: 'refused', code: 'not_offered', message: (error as Error).message, beforeWallet: false };
-      }
-      const nonce = nonces[intents.length - 1] ?? NONCE;
-      return { kind: 'outcome', outcome: { definite: true, accepted: true } as never, reused: false, clientOrderId: null, nonce };
-    },
-  }),
-}));
 vi.mock('../../protocol', async (original) => {
   const real = await original<typeof import('../../protocol')>();
   return {
@@ -186,7 +173,26 @@ afterEach(() => {
 });
 
 const render = (summary: VenueAccountSummary) =>
-  act(() => root.render(<MoveOut owner={OWNER} venue={VENUE} summary={summary} partner="TEST partner bank" onMoved={() => undefined} />));
+  act(() =>
+    root.render(
+      <TestVenueProvider
+        actions={{
+          run: async (intent: VenueIntent): Promise<ActionResult> => {
+            intents.push(intent);
+            try {
+              await adapter.prepare(ACCOUNT, { role: 'owner', address: OWNER }, decodeVenueWire<AdapterIntent>(intent));
+            } catch (error) {
+              return { kind: 'refused', code: 'not_offered', message: (error as Error).message, beforeWallet: false };
+            }
+            const nonce = nonces[intents.length - 1] ?? NONCE;
+            return { kind: 'outcome', outcome: { definite: true, accepted: true } as never, reused: false, clientOrderId: null, nonce };
+          },
+        }}
+      >
+        <MoveOut owner={OWNER} venue={VENUE} summary={summary} partner="TEST partner bank" onMoved={() => undefined} />
+      </TestVenueProvider>,
+    ),
+  );
 
 async function moveOut(amount: string) {
   const input = host.querySelector('input[name="move-out-amount"]') as HTMLInputElement;

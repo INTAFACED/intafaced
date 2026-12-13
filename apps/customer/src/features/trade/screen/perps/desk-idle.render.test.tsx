@@ -6,6 +6,7 @@ import type { VenueMarket, VenueOrder, VenuePosition, VenueUp } from '../../venu
 import PerpsScreen from '.';
 import { preloadDeskParts } from '../futures/DeskContracts';
 import { preloadPanelBodies } from './frame/PanelBody';
+import { TestVenueProvider } from '../../venue/venue.testkit';
 
 await Promise.all([preloadDeskParts(), preloadPanelBodies()]);
 
@@ -128,10 +129,6 @@ vi.mock('../../venue/VenueKit', async (original) => {
     useVenueApi: () => venueApi,
   };
 });
-vi.mock('../../venue/venue-words', async (original) => ({
-  ...(await original<typeof import('../../venue/venue-words')>()),
-  useVenueApi: () => venueApi,
-}));
 vi.mock('./PerpsFrame', async (original) => {
   const real = await original<typeof import('./PerpsFrame')>();
   return {
@@ -227,7 +224,13 @@ describe('the perp desk at rest', () => {
   it('draws the desk again for no read that answers the same, and its "as of" lines still move', async () => {
     root = createRoot(host);
     const mounted = root;
-    act(() => mounted.render(<PerpsScreen path="/trade/perps" search="?symbol=BTC-PERP" params={{}} />));
+    act(() =>
+      mounted.render(
+        <TestVenueProvider api={venueApi}>
+          <PerpsScreen path="/trade/perps" search="?symbol=BTC-PERP" params={{}} />
+        </TestVenueProvider>,
+      ),
+    );
     await pass(3_000);
     expect(host.querySelector('[data-testid="venue-ticket"], [data-testid="venue-balances"]')).not.toBeNull();
     const readsBefore = venue.asked.length;
@@ -254,7 +257,13 @@ describe('the perp desk at rest', () => {
     };
     root = createRoot(host);
     const mounted = root;
-    act(() => mounted.render(<PerpsScreen path="/trade/perps" search="?symbol=BTC-PERP" params={{}} />));
+    act(() =>
+      mounted.render(
+        <TestVenueProvider api={venueApi}>
+          <PerpsScreen path="/trade/perps" search="?symbol=BTC-PERP" params={{}} />
+        </TestVenueProvider>,
+      ),
+    );
     await pass(3_000);
     const markBefore = host.querySelector('[data-cell="mark"]')?.textContent;
     const framesBefore = drawn.frame;
@@ -271,7 +280,13 @@ describe('the perp desk at rest', () => {
   it("opening the desk's alerts redraws the frame, not the ticket", async () => {
     root = createRoot(host);
     const mounted = root;
-    act(() => mounted.render(<PerpsScreen path="/trade/perps" search="?symbol=BTC-PERP" params={{}} />));
+    act(() =>
+      mounted.render(
+        <TestVenueProvider api={venueApi}>
+          <PerpsScreen path="/trade/perps" search="?symbol=BTC-PERP" params={{}} />
+        </TestVenueProvider>,
+      ),
+    );
     await pass(3_000);
     const bell = host.querySelector<HTMLButtonElement>('[data-testid="perps-alerts-bell"]');
     expect(bell).not.toBeNull();
@@ -291,7 +306,13 @@ describe('dragging a border', () => {
     const rect = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue(DOMRect.fromRect({ width: 2400, height: 1200 }));
     root = createRoot(host);
     const mounted = root;
-    act(() => mounted.render(<PerpsScreen path="/trade/perps" search="?symbol=BTC-PERP" params={{}} />));
+    act(() =>
+      mounted.render(
+        <TestVenueProvider api={venueApi}>
+          <PerpsScreen path="/trade/perps" search="?symbol=BTC-PERP" params={{}} />
+        </TestVenueProvider>,
+      ),
+    );
     await pass(3_000);
     const frame = () => host.querySelector<HTMLElement>('[data-testid="perps-frame"]')!;
     const border = host.querySelector<HTMLElement>('[aria-label="Resize the order column"]')!;
@@ -318,7 +339,13 @@ describe('dragging a border', () => {
     const rect = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue(DOMRect.fromRect({ width: 2400, height: 1200 }));
     root = createRoot(host);
     const mounted = root;
-    act(() => mounted.render(<PerpsScreen path="/trade/perps" search="?symbol=BTC-PERP" params={{}} />));
+    act(() =>
+      mounted.render(
+        <TestVenueProvider api={venueApi}>
+          <PerpsScreen path="/trade/perps" search="?symbol=BTC-PERP" params={{}} />
+        </TestVenueProvider>,
+      ),
+    );
     await pass(3_000);
     const frame = () => host.querySelector<HTMLElement>('[data-testid="perps-frame"]')!;
     const border = host.querySelector<HTMLElement>('[aria-label="Resize the order column"]')!;
@@ -362,7 +389,13 @@ describe('the desk on a phone', () => {
       vi.stubGlobal('requestIdleCallback', (go: () => void) => idle.push(go));
       root = createRoot(host);
       const mounted = root;
-      act(() => mounted.render(<PerpsScreen path="/trade/perps" search="?symbol=BTC-PERP" params={{}} />));
+      act(() =>
+        mounted.render(
+          <TestVenueProvider api={venueApi}>
+            <PerpsScreen path="/trade/perps" search="?symbol=BTC-PERP" params={{}} />
+          </TestVenueProvider>,
+        ),
+      );
       await pass(3_000);
 
       const panels = host.querySelectorAll('.pd-panel').length;

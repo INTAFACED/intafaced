@@ -7,17 +7,9 @@ import type { ActionResult, RunAction, VenueAccount } from '../../venue/VenueKit
 import type { Checklist } from './pre-trade-checklist';
 import { RoutedReview } from './VenueRoutes';
 import { VenueSplitReview } from './VenueSplitReview';
+import { TestVenueProvider } from '../../venue/venue.testkit';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
-
-vi.mock('../../venue/shared-read', async (original) => ({
-  ...(await original<typeof import('../../venue/shared-read')>()),
-  useVenueRead: () => ({ data: null, failure: null, reload: vi.fn() }),
-}));
-vi.mock('../../venue/VenueKit', async (original) => ({
-  ...(await original<typeof import('../../venue/VenueKit')>()),
-  useVenueApi: () => ({ builderFeeApproval: () => Promise.resolve({ ok: true, data: { asOf: '', value: null } }) }),
-}));
 
 const partial = <T,>(x: Partial<T>): T => x as T;
 
@@ -80,28 +72,33 @@ const press = async (label: string) => {
 function renderSplit(reduceOnly: boolean, onConfirm: () => void) {
   act(() =>
     root.render(
-      <VenueSplitReview
-        data={{
-          actionKey: 'split:k',
-          orders: [order('split:k:1', reduceOnly), order('split:k:2', reduceOnly)],
-          previews: [
-            { venueId: 'v1', asOf: '2026-11-28T00:00:00Z', value: PREVIEW },
-            { venueId: 'v1', asOf: '2026-11-28T00:00:00Z', value: PREVIEW },
-          ],
-          priceCorrected: null,
-          tier: null,
-        }}
-        market={MARKET}
-        status={STATUS}
-        account={account}
-        owner={OWNER}
-        run={vi.fn<RunAction>()}
-        result={null}
-        checklist={CHECKLIST}
-        dailyLoss={null}
-        onConfirm={onConfirm}
-        onClose={vi.fn()}
-      />,
+      <TestVenueProvider
+        read={() => ({ data: null, failure: null, reload: vi.fn() })}
+        api={{ builderFeeApproval: () => Promise.resolve({ ok: true, data: { asOf: '', value: null } }) }}
+      >
+        <VenueSplitReview
+          data={{
+            actionKey: 'split:k',
+            orders: [order('split:k:1', reduceOnly), order('split:k:2', reduceOnly)],
+            previews: [
+              { venueId: 'v1', asOf: '2026-11-28T00:00:00Z', value: PREVIEW },
+              { venueId: 'v1', asOf: '2026-11-28T00:00:00Z', value: PREVIEW },
+            ],
+            priceCorrected: null,
+            tier: null,
+          }}
+          market={MARKET}
+          status={STATUS}
+          account={account}
+          owner={OWNER}
+          run={vi.fn<RunAction>()}
+          result={null}
+          checklist={CHECKLIST}
+          dailyLoss={null}
+          onConfirm={onConfirm}
+          onClose={vi.fn()}
+        />
+      </TestVenueProvider>,
     ),
   );
 }
@@ -136,19 +133,24 @@ function renderRouted(reduceOnly: boolean, run: RunAction) {
   };
   act(() =>
     root.render(
-      <RoutedReview
-        title="Review open long"
-        route={route}
-        intent={order('route:k', reduceOnly)}
-        status={STATUS}
-        owner={OWNER}
-        run={run}
-        resend={vi.fn()}
-        confirmLabel="Open long"
-        checklist={CHECKLIST}
-        onSent={vi.fn()}
-        onClose={vi.fn()}
-      />,
+      <TestVenueProvider
+        read={() => ({ data: null, failure: null, reload: vi.fn() })}
+        api={{ builderFeeApproval: () => Promise.resolve({ ok: true, data: { asOf: '', value: null } }) }}
+      >
+        <RoutedReview
+          title="Review open long"
+          route={route}
+          intent={order('route:k', reduceOnly)}
+          status={STATUS}
+          owner={OWNER}
+          run={run}
+          resend={vi.fn()}
+          confirmLabel="Open long"
+          checklist={CHECKLIST}
+          onSent={vi.fn()}
+          onClose={vi.fn()}
+        />
+      </TestVenueProvider>,
     ),
   );
 }

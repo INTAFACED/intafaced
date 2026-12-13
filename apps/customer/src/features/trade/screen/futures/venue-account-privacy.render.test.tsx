@@ -6,28 +6,12 @@ import { HIDDEN_MASK } from '@intafaced/ui/lit';
 import type { VenueUp } from '../../venue-api';
 import { DeskViewProvider } from './desk-view';
 import { VenueAccount } from './VenueAccount';
+import { TestVenueProvider } from '../../venue/venue.testkit';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 let ratioShown: { known: false } | { known: true; value: string } = { known: false };
 
-vi.mock('../../venue/shared-read', async (original) => ({
-  ...(await original<typeof import('../../venue/shared-read')>()),
-  useVenueRead: (_fn: unknown, key: string) => {
-    const read = (value: unknown) => ({ data: { asOf: '2026-12-02T00:00:00Z', value }, failure: null, reload: vi.fn() });
-    if (key.startsWith('acct-bal:')) return read([{ asset: 'USDC', free: '3000', locked: '0', total: '3000' }]);
-    if (key.startsWith('acct-sum:'))
-      return read({
-        asset: 'USDC',
-        equity: '3000',
-        free: '3000',
-        usedMargin: '0',
-        maintenanceMargin: '0',
-        marginRatio: ratioShown,
-      });
-    return { data: null, failure: null, reload: vi.fn() };
-  },
-}));
 vi.mock('../../venue/VenueKit', async (original) => ({
   ...(await original<typeof import('../../venue/VenueKit')>()),
   useVenueApi: () => new Proxy({}, { get: () => async () => ({ ok: false, reason: 'unreachable' }) }),
@@ -60,9 +44,26 @@ afterEach(() => {
 function openAccount(hideBalances: boolean) {
   act(() =>
     root.render(
-      <DeskViewProvider value={{ hideBalances }}>
-        <VenueAccount status={STATUS} owner={OWNER} />
-      </DeskViewProvider>,
+      <TestVenueProvider
+        read={(_fn: unknown, key: string) => {
+          const read = (value: unknown) => ({ data: { asOf: '2026-12-02T00:00:00Z', value }, failure: null, reload: vi.fn() });
+          if (key.startsWith('acct-bal:')) return read([{ asset: 'USDC', free: '3000', locked: '0', total: '3000' }]);
+          if (key.startsWith('acct-sum:'))
+            return read({
+              asset: 'USDC',
+              equity: '3000',
+              free: '3000',
+              usedMargin: '0',
+              maintenanceMargin: '0',
+              marginRatio: ratioShown,
+            });
+          return { data: null, failure: null, reload: vi.fn() };
+        }}
+      >
+        <DeskViewProvider value={{ hideBalances }}>
+          <VenueAccount status={STATUS} owner={OWNER} />
+        </DeskViewProvider>
+      </TestVenueProvider>,
     ),
   );
   const tab = [...host.querySelectorAll<HTMLElement>('button, [role="radio"], [role="tab"]')].find((b) => b.textContent === 'Account');

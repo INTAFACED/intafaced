@@ -3,6 +3,7 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { venueAccountSummarySchema } from '@intafaced/contracts/trade-venue-door';
+import { TestVenueProvider } from '../venue/venue.testkit';
 
 const OWNER = '0x1111111111111111111111111111111111111111';
 const VENUE = { id: undefined, name: 'TEST venue simulator' };
@@ -24,11 +25,6 @@ const perp = (symbol: string) => ({ symbol, kind: 'perpetual', marginModes: ['is
 const answered = <T,>(value: T) => ({ ok: true, data: { asOf: SUMMARY.asOf, value } });
 
 const api = { markets: vi.fn(), leverage: vi.fn() };
-vi.mock('../venue/VenueKit', async (actual) => ({
-  ...(await actual<typeof import('../venue/VenueKit')>()),
-  useVenueApi: () => api,
-  useVenueActions: () => ({ run: vi.fn() }),
-}));
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -65,7 +61,13 @@ const q = (id: string) => host.querySelector<HTMLElement>(`[data-testid="${id}"]
 const press = (id: string) => act(async () => q(id)?.click());
 
 async function pickCross() {
-  await act(async () => root.render(<MarginModePanel owner={OWNER} summary={SUMMARY} venue={VENUE} onChanged={() => {}} />));
+  await act(async () =>
+    root.render(
+      <TestVenueProvider api={api} actions={{ run: vi.fn() }}>
+        <MarginModePanel owner={OWNER} summary={SUMMARY} venue={VENUE} onChanged={() => {}} />
+      </TestVenueProvider>,
+    ),
+  );
   await press('margin-mode-open');
   await press('margin-mode-pick-cross');
   await settle();
@@ -154,7 +156,11 @@ describe("the account's figures in cross (J-derivatives-25 #6)", () => {
 
   it("shows the venue's margin ratio as its exact percent, keeping the venue's fraction on data-value", async () => {
     await act(async () =>
-      root.render(<MarginModePanel owner={OWNER} summary={cross({ known: true, value: '0.012133' })} venue={VENUE} onChanged={() => {}} />),
+      root.render(
+        <TestVenueProvider api={api} actions={{ run: vi.fn() }}>
+          <MarginModePanel owner={OWNER} summary={cross({ known: true, value: '0.012133' })} venue={VENUE} onChanged={() => {}} />
+        </TestVenueProvider>,
+      ),
     );
     expect(ratioLine()?.dataset.value).toBe('0.012133');
     expect(ratioLine()?.querySelector('dd')?.textContent).toBe('1.2133%');
@@ -162,7 +168,11 @@ describe("the account's figures in cross (J-derivatives-25 #6)", () => {
 
   it('says the venue reports no ratio when it reports none, with no percent sign', async () => {
     await act(async () =>
-      root.render(<MarginModePanel owner={OWNER} summary={cross({ known: false })} venue={VENUE} onChanged={() => {}} />),
+      root.render(
+        <TestVenueProvider api={api} actions={{ run: vi.fn() }}>
+          <MarginModePanel owner={OWNER} summary={cross({ known: false })} venue={VENUE} onChanged={() => {}} />
+        </TestVenueProvider>,
+      ),
     );
     expect(ratioLine()?.dataset.value).toBe('');
     expect(ratioLine()?.querySelector('dd')?.textContent).not.toContain('%');

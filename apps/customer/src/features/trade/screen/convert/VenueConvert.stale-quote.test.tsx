@@ -4,6 +4,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { VenueUp } from '../../venue-api';
 import type { VenueMode } from '../../use-venue-mode';
+import { TestWalletProvider } from '../../../protocol';
 
 const OWNER = '0x1111111111111111111111111111111111111111';
 const world = vi.hoisted(() => ({ balances: [] as Array<{ asset: string; free: string }> }));
@@ -45,9 +46,6 @@ const rest = vi.hoisted(() => {
 });
 vi.mock('../../../session/session', () => ({
   useSession: () => ({ userId: 'u-test', api: { rest: (...args: unknown[]) => rest.fn(...args) } }),
-}));
-vi.mock('../../../protocol/wallet/WalletProvider', () => ({
-  useWallet: () => ({ status: 'connected', address: OWNER, chainId: null, guard: null, wallets: [], sign: vi.fn() }),
 }));
 vi.mock('../../venue/VenueKit', async (original) => {
   const real = await original<typeof import('../../venue/VenueKit')>();
@@ -154,7 +152,13 @@ describe('Convert: the amount is edited while its price is asked', () => {
       }
       return new Promise(() => undefined);
     };
-    await act(async () => root.render(<ConvertScreen path="/trade/convert" search="" params={{}} />));
+    await act(async () =>
+      root.render(
+        <TestWalletProvider value={{ status: 'connected', address: OWNER, chainId: null, guard: null, wallets: [], sign: vi.fn() }}>
+          <ConvertScreen path="/trade/convert" search="" params={{}} />
+        </TestWalletProvider>,
+      ),
+    );
     await act(async () => type('500'));
     expect(amountBox().value).toBe('500');
     await act(async () => button('Preview conversion')!.click());

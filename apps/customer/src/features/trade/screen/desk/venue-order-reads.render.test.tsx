@@ -14,9 +14,8 @@ const orderByClientId = vi.fn(async () => {
   return { ok: true as const, data: { venueId: 'test-hl', asOf: '2026-11-28T00:28:02.600Z', value: order(status) } };
 });
 
-vi.mock('../../venue/VenueKit', () => ({ useVenueApi: () => ({ orderByClientId }) }));
-
 import { useCancelledOrders } from './venue-order-reads';
+import { TestVenueProvider } from '../../venue/venue.testkit';
 
 function order(status: VenueOrder['status']): VenueOrder {
   return {
@@ -75,7 +74,13 @@ describe('an order cancelled from the spot desk', () => {
   it('is read again while the venue still reads it open, and shows Cancelled once the venue does', async () => {
     answers.push('open', 'canceled');
     root = createRoot(host);
-    act(() => root!.render(<Rows />));
+    act(() =>
+      root!.render(
+        <TestVenueProvider api={{ orderByClientId }}>
+          <Rows />
+        </TestVenueProvider>,
+      ),
+    );
     await settle();
     expect(host.textContent).toBe('open');
     await settle(5_000);
@@ -85,7 +90,13 @@ describe('an order cancelled from the spot desk', () => {
   it('is not read again once the venue says it is done', async () => {
     answers.push('canceled');
     root = createRoot(host);
-    act(() => root!.render(<Rows />));
+    act(() =>
+      root!.render(
+        <TestVenueProvider api={{ orderByClientId }}>
+          <Rows />
+        </TestVenueProvider>,
+      ),
+    );
     await settle(10_000);
     expect(host.textContent).toBe('canceled');
     expect(orderByClientId).toHaveBeenCalledTimes(1);

@@ -1,6 +1,6 @@
-import { useCallback, useMemo } from 'react';
+import { createContext, useCallback, useContext, useMemo } from 'react';
 import { usePreferences } from '../../../shared/preferences';
-import { useSession } from '../../session';
+import { useOptionalSession } from '../../session';
 import { venueApi, type LiquidationPrice, type MaybeKnown, type VenueApi } from '../venue-api';
 import { publicVenueApi, useUnverified } from './public-reads';
 import { venueCopy } from './venue-copy';
@@ -10,10 +10,17 @@ import { dateTimeFormatter } from '@intafaced/i18n/display';
 
 type T = ReturnType<typeof venueCopy.useCopy>['t'];
 
+export const VenueApiContext = createContext<VenueApi | null>(null);
+
 export function useVenueApi(): VenueApi {
-  const { api } = useSession();
+  const override = useContext(VenueApiContext);
+  const session = useOptionalSession();
   const unverified = useUnverified();
-  return useMemo(() => (unverified ? publicVenueApi(api) : venueApi(api)), [api, unverified]);
+  return useMemo(() => {
+    if (override) return override;
+    if (!session) throw new Error('SessionProvider is required');
+    return unverified ? publicVenueApi(session.api) : venueApi(session.api);
+  }, [override, session, unverified]);
 }
 
 export function useEventTime(): (iso: string) => string {

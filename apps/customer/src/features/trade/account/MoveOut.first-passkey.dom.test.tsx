@@ -50,9 +50,9 @@ vi.mock('../../protocol', async (original) => ({
   useWallet: () => ({ sign: vi.fn() }),
   usePolled: () => ({ data: PAY_YOURSELF, failure: null, reload: () => undefined }),
 }));
-vi.mock('../venue/VenueKit', async (original) => ({ ...(await original<object>()), useVenueActions: () => ({ run }) }));
 
 import { MoveOut } from './MoveOut';
+import { TestVenueProvider } from '../venue/venue.testkit';
 
 // Catches: the shared confirmation sending a withdrawal on with no approval for a person with no second factor, which the server refuses; the other tests of these rooms replace the confirmation with a stand-in.
 it('a first move out with no second factor adds a passkey there, then goes on with the same amount and key', async () => {
@@ -97,7 +97,11 @@ it('a first move out with no second factor adds a passkey there, then goes on wi
   const summary = { asset: 'USDC', withdrawable: '50' };
   const venue = { id: 'test-venue', name: 'TEST venue', withdrawalChainId: 84532 };
   await act(async () =>
-    root.render(<MoveOut owner={OWNER} venue={venue} summary={summary as never} partner="TEST partner" onMoved={() => undefined} />),
+    root.render(
+      <TestVenueProvider actions={{ run }}>
+        <MoveOut owner={OWNER} venue={venue} summary={summary as never} partner="TEST partner" onMoved={() => undefined} />
+      </TestVenueProvider>,
+    ),
   );
   const input = document.querySelector('input[name="move-out-amount"]') as HTMLInputElement;
   act(() => {

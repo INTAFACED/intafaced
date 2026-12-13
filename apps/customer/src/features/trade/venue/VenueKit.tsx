@@ -102,8 +102,12 @@ export function VenueHeader({ status, title, feeLine }: { status: VenueUp; title
 export { WalletBar } from './WalletBar';
 export { useOwnMadeWalletConnectedOnEveryDevice } from './own-wallet';
 
+export const VenueOwnerContext = createContext<string | null | undefined>(undefined);
+
 export function useOwner(): string | null {
+  const override = useContext(VenueOwnerContext);
   const wallet = useWallet();
+  if (override !== undefined) return override;
   return wallet.status === 'connected' && wallet.address && (!wallet.guard || wallet.guard.ok) ? wallet.address.toLowerCase() : null;
 }
 
@@ -299,7 +303,15 @@ export function useWhenConnected(
   );
 }
 
+export type VenueActionsOverride = {
+  run?: (...args: never[]) => unknown;
+  resend?: (...args: never[]) => unknown;
+  keptSignature?: (key: string) => KeptSignature | undefined;
+};
+export const VenueActionsContext = createContext<VenueActionsOverride | null>(null);
+
 export function useVenueActions(owner: string | null, given?: SessionSigning | null) {
+  const actionsOverride = useContext(VenueActionsContext);
   const venue = useVenueApi();
   const wallet = useWallet();
   const connect = useConnectWallet(wallet.sign);
@@ -444,6 +456,9 @@ export function useVenueActions(owner: string | null, given?: SessionSigning | n
     [owner, venue, connect, run, submitSigned],
   );
   const keptSignature = useCallback((key: string): KeptSignature | undefined => signatures.current.get(key), []);
+  if (actionsOverride) {
+    return Object.assign({ run, resend, keptSignature }, actionsOverride);
+  }
   return { run, resend, keptSignature };
 }
 

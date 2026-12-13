@@ -4,6 +4,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { submitAnswerSchema } from '@intafaced/contracts/trade-venue-door';
 import { createApiClient } from '../../../shared/api';
+import { TestVenueProvider } from './venue.testkit';
 
 const OWNER = '0x1111111111111111111111111111111111111111';
 const typedData = {
@@ -47,7 +48,6 @@ const venue = {
   ),
 };
 const wallet = { sign: vi.fn(async () => ({ status: 'signed', signature: '0xownersig' })) };
-vi.mock('./venue-words', async (actual) => ({ ...(await actual<typeof import('./venue-words')>()), useVenueApi: () => venue }));
 const connect = async () => ({ ok: true });
 vi.mock('../../protocol', async (actual) => ({
   ...(await actual<typeof import('../../protocol')>()),
@@ -74,7 +74,13 @@ beforeEach(async () => {
   venue.prepare.mockClear();
   venue.submit.mockClear();
   wallet.sign.mockClear();
-  await act(async () => root.render(<Probe />));
+  await act(async () =>
+    root.render(
+      <TestVenueProvider api={venue}>
+        <Probe />
+      </TestVenueProvider>,
+    ),
+  );
 });
 afterEach(() => {
   act(() => root.unmount());

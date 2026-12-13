@@ -6,6 +6,7 @@ import { HIDDEN_MASK } from '@intafaced/ui/lit';
 import type { AsOf, VenueBalance, VenueFill, VenueMarket, VenueOrder, VenueUp } from '../../venue-api';
 import { recordedVenueAccount, type RecordedVenueAccount } from '../../../../shared/recorded-venue.testkit';
 import { DeskViewProvider } from '../futures/desk-view';
+import { TestVenueProvider } from '../../venue/venue.testkit';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -15,13 +16,6 @@ const { reads, priceLines, OWNER } = vi.hoisted(() => ({
   OWNER: '0x1111111111111111111111111111111111111111',
 }));
 
-vi.mock('../../venue/shared-read', async (original) => ({
-  ...(await original<typeof import('../../venue/shared-read')>()),
-  useVenueRead: (_fn: unknown, key: string) => {
-    for (const [start, data] of reads) if (key.startsWith(start)) return { data, failure: null, reload: vi.fn() };
-    return { data: null, failure: null, reload: vi.fn() };
-  },
-}));
 vi.mock('../../venue/VenueKit', async (original) => ({
   ...(await original<typeof import('../../venue/VenueKit')>()),
   useOwner: () => OWNER,
@@ -30,10 +24,6 @@ vi.mock('../../venue/VenueKit', async (original) => ({
 }));
 vi.mock('../../venue/VenueSession', () => ({ DeskSessionLine: () => null }));
 vi.mock('../../../public/VenueFees', () => ({ VenueTierView: () => null }));
-vi.mock('../../../protocol/wallet/WalletProvider', async (original) => ({
-  ...(await original<typeof import('../../../protocol')>()),
-  useWallet: () => ({ status: 'disconnected', address: null, guard: null, wallets: [] }),
-}));
 vi.mock('../../../protocol/venue-wallet/connect-wallet', async (original) => ({
   ...(await original<typeof import('../../../protocol')>()),
   useConnectWallet: () => async () => ({ ok: true }),
@@ -98,7 +88,19 @@ afterEach(() => {
 });
 
 async function show(hideBalances: boolean, node: ReactNode) {
-  await act(async () => root.render(<DeskViewProvider value={{ hideBalances }}>{node}</DeskViewProvider>));
+  await act(async () =>
+    root.render(
+      <TestVenueProvider
+        read={(_fn: unknown, key: string) => {
+          for (const [start, data] of reads) if (key.startsWith(start)) return { data, failure: null, reload: vi.fn() };
+          return { data: null, failure: null, reload: vi.fn() };
+        }}
+        wallet={{ status: 'disconnected', address: null, guard: null, wallets: [] }}
+      >
+        <DeskViewProvider value={{ hideBalances }}>{node}</DeskViewProvider>
+      </TestVenueProvider>,
+    ),
+  );
 }
 const q = (selector: string) => host.querySelector<HTMLElement>(selector);
 const text = (selector: string) => q(selector)?.textContent ?? '';

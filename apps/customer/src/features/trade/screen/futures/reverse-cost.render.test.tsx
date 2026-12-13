@@ -5,14 +5,11 @@ import { afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest';
 import type { OrderIntent, VenueMarket, VenuePosition } from '../../venue-api';
 import { recordedVenueAccount } from '../../../../shared/recorded-venue.testkit';
 import { ReverseDialog } from './VenueProtect';
+import { TestVenueProvider } from '../../venue/venue.testkit';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 const { preview } = vi.hoisted(() => ({ preview: vi.fn() }));
-vi.mock('../../venue/VenueKit', async (original) => ({
-  ...(await original<typeof import('../../venue/VenueKit')>()),
-  useVenueApi: () => ({ preview }),
-}));
 
 const OWNER = '0x1111111111111111111111111111111111111111';
 const ETH: VenueMarket = {
@@ -90,17 +87,19 @@ afterEach(() => {
 const open = () =>
   act(async () =>
     root.render(
-      <ReverseDialog
-        snapshot={long}
-        live={long}
-        market={ETH}
-        owner={OWNER}
-        run={run}
-        together={false}
-        worstPrice={() => '2985'}
-        onDone={vi.fn()}
-        onClose={vi.fn()}
-      />,
+      <TestVenueProvider api={{ preview }}>
+        <ReverseDialog
+          snapshot={long}
+          live={long}
+          market={ETH}
+          owner={OWNER}
+          run={run}
+          together={false}
+          worstPrice={() => '2985'}
+          onDone={vi.fn()}
+          onClose={vi.fn()}
+        />
+      </TestVenueProvider>,
     ),
   );
 const key = (name: string) => [...document.querySelectorAll('button')].find((b) => b.textContent?.trim() === name);

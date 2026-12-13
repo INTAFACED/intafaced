@@ -3,6 +3,7 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AccountModeState } from './AccountMode';
+import { TestVenueProvider } from '../venue/venue.testkit';
 
 const OWNER = '0x1111111111111111111111111111111111111111';
 const at = (second: number) => new Date(Date.UTC(2026, 11, 4, 0, 0, second)).toISOString();
@@ -23,11 +24,6 @@ const run = vi.fn(async (intent: { amount: string; moveKey: string }) => {
   return { kind: 'outcome', outcome, reused, clientOrderId: null, nonce: '1' };
 });
 const accountMode = vi.fn();
-vi.mock('../venue/VenueKit', async (actual) => ({
-  ...(await actual<typeof import('../venue/VenueKit')>()),
-  useVenueApi: () => ({ accountMode }),
-  useVenueActions: () => ({ run }),
-}));
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 const { SpotShortOffer } = await import('./AccountMode');
@@ -51,7 +47,13 @@ afterEach(() => {
 
 const polled = (): AccountModeState => ({ state: 'known', asOf: at(venue.second), read: read() });
 const show = (mode: AccountModeState, lock: string | null) =>
-  act(async () => root.render(<SpotShortOffer owner={OWNER} venueName="TEST venue" mode={mode} lock={lock} onLanded={() => {}} />));
+  act(async () =>
+    root.render(
+      <TestVenueProvider api={{ accountMode }} actions={{ run }}>
+        <SpotShortOffer owner={OWNER} venueName="TEST venue" mode={mode} lock={lock} onLanded={() => {}} />
+      </TestVenueProvider>,
+    ),
+  );
 const offer = () => host.querySelector<HTMLElement>('[data-testid="spot-short"]');
 const press = (id: string) => act(async () => host.querySelector<HTMLButtonElement>(`[data-testid="${id}"]`)!.click());
 

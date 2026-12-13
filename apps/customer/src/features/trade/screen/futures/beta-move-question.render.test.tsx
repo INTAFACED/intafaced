@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { VenueMarket, VenueUp } from '../../venue-api';
 import { VenueFuturesDesk } from './VenueFuturesDesk';
 import { flatFrame } from './flat-frame.test-util';
+import { TestVenueProvider } from '../../venue/venue.testkit';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -27,15 +28,6 @@ vi.mock('../../risk/daily-loss-source', async (original) => ({
   useDailyLoss: () => ({ status: 'empty' }),
   useCoolDown: () => ({ status: 'empty' }),
   useTradeLimit: () => ({ status: 'empty' }),
-}));
-vi.mock('../../venue/shared-read', async (original) => ({
-  ...(await original<typeof import('../../venue/shared-read')>()),
-  useVenueRead: (_fn: unknown, key: string) =>
-    key === 'venue-markets'
-      ? { data: { asOf: at, value: [perp('BTC-PERP')] }, failure: null, reload: vi.fn() }
-      : key === 'venue-gated-list'
-        ? { data: { asOf: at, value: [] }, failure: null, reload: vi.fn() }
-        : { data: null, failure: null, reload: vi.fn() },
 }));
 vi.mock('../../venue/VenueKit', async (original) => {
   const real = await original<typeof import('../../venue/VenueKit')>();
@@ -120,7 +112,21 @@ afterEach(() => {
   host.remove();
 });
 const render = () =>
-  act(() => root.render(<VenueFuturesDesk mode={{ mode: 'on', status: STATUS, reload: vi.fn() }} symbol="BTC-PERP" frame={flatFrame} />));
+  act(() =>
+    root.render(
+      <TestVenueProvider
+        read={(_fn: unknown, key: string) =>
+          key === 'venue-markets'
+            ? { data: { asOf: at, value: [perp('BTC-PERP')] }, failure: null, reload: vi.fn() }
+            : key === 'venue-gated-list'
+              ? { data: { asOf: at, value: [] }, failure: null, reload: vi.fn() }
+              : { data: null, failure: null, reload: vi.fn() }
+        }
+      >
+        <VenueFuturesDesk mode={{ mode: 'on', status: STATUS, reload: vi.fn() }} symbol="BTC-PERP" frame={flatFrame} />
+      </TestVenueProvider>,
+    ),
+  );
 const question = () => host.querySelector('[data-testid="beta-move-question"]');
 
 describe('the beta closing question on the futures desk (#12614)', () => {

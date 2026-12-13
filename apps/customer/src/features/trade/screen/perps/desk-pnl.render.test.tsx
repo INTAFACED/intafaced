@@ -6,6 +6,7 @@ import { venueAccountHistorySchema } from '@intafaced/contracts/trade-venue-door
 import type { VenueUp } from '../../venue-api';
 import { DeskViewProvider } from '../futures/desk-view';
 import { AccountPnl, type PnlView } from './DeskPnl';
+import { TestVenueProvider } from '../../venue/venue.testkit';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -25,14 +26,6 @@ const answer = (a: unknown) => (a === undefined || a === 'pending' ? new Promise
 vi.mock('../../../session', () => ({
   useSession: () => ({ userId: state.userId }),
   useApi: () => ({ call: (...args: unknown[]) => (state.calls.push(args), answer(state.journal)) }),
-}));
-vi.mock('../../venue/VenueKit', async (original) => ({
-  ...(await original<typeof import('../../venue/VenueKit')>()),
-  useVenueApi: () => ({
-    accountSummary: () => answer({ ok: true, data: { asOf: AT, value: { asset: 'USDC-PERP', equity: '1769.417' } } }),
-    accountHistory: (_owner: string, range: string) => answer(state.history[range]),
-    fills: (_owner: string, since: string) => (state.fillsSince.push(since), answer(state.fills)),
-  }),
 }));
 
 const STATUS: VenueUp = {
@@ -63,7 +56,19 @@ afterEach(() => {
   host.remove();
 });
 const render = (node: React.ReactElement, hideBalances = false) =>
-  act(async () => root.render(<DeskViewProvider value={{ hideBalances }}>{node}</DeskViewProvider>));
+  act(async () =>
+    root.render(
+      <TestVenueProvider
+        api={{
+          accountSummary: () => answer({ ok: true, data: { asOf: AT, value: { asset: 'USDC-PERP', equity: '1769.417' } } }),
+          accountHistory: (_owner: string, range: string) => answer(state.history[range]),
+          fills: (_owner: string, since: string) => (state.fillsSince.push(since), answer(state.fills)),
+        }}
+      >
+        <DeskViewProvider value={{ hideBalances }}>{node}</DeskViewProvider>
+      </TestVenueProvider>,
+    ),
+  );
 const byId = (id: string) => host.querySelector<HTMLElement>(`[data-testid="${id}"]`);
 const pnl = (owner: string | null = OWNER, view: PnlView = 'lines', showView: (next: PnlView) => void = () => undefined) => (
   <AccountPnl status={STATUS} owner={owner} asset="USDC" view={view} showView={showView} />

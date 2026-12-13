@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { VenueFunds } from './VenueFunds';
 import { protocolCopy } from '../copy';
 import { parseReceipt } from '../wallet/receipt';
+import { TestWalletProvider } from '..';
 
 const ME = '0x1111111111111111111111111111111111111111';
 const VENUE = '0x00000000000000000000000000000000000be4ce';
@@ -12,10 +13,6 @@ const TOKEN = { address: '0x00000000000000000000000000000000000a11ce', symbol: '
 const HASH = `0x${'a'.repeat(64)}`;
 const APPROVAL = `0x${'b'.repeat(64)}`;
 const wallet = { status: 'connected', address: ME, sendSequence: vi.fn(), receipt: vi.fn() };
-vi.mock('../wallet/WalletProvider', async (original) => ({
-  ...(await original<typeof import('../wallet/WalletProvider')>()),
-  useWallet: () => wallet,
-}));
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 const asset = (side: 'base' | 'quote') => ({ side, token: TOKEN, total: '100', reserved: '0', free: '100' });
@@ -56,7 +53,11 @@ const press = (name: string) =>
 
 async function buildDeposit() {
   await act(async () => {
-    root.render(<VenueFunds api={api as never} t={t} />);
+    root.render(
+      <TestWalletProvider value={wallet}>
+        <VenueFunds api={api as never} t={t} />
+      </TestWalletProvider>,
+    );
   });
   const input = host.querySelector('input[inputmode="decimal"]') as HTMLInputElement;
   await act(async () => {
