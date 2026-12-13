@@ -539,6 +539,9 @@
     transform var(--app-m-quick) var(--app-ease),
     color var(--app-m-quick) var(--app-ease);
 }
+.app-key--grey {
+  box-shadow: var(--app-hair-inset-edge);
+}
 .app-key:hover {
   background: var(--app-raised-hover);
 }
@@ -564,7 +567,7 @@
 } /* a move that can't go is not shown greyed */
 .app-sheet .app-key--grey {
   background: var(--app-e1);
-  box-shadow: var(--app-e2-depth);
+  box-shadow: var(--app-hair-inset-edge);
 }
 .app-sheet .app-key--grey:hover {
   background: var(--app-row-hover);
