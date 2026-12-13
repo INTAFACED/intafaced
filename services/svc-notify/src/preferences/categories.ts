@@ -10,6 +10,8 @@ export type SwitchableCategory = Exclude<NotifyCategory, 'security'>;
 const CATEGORY_CHANNELS = ['email', 'push', 'sms', 'in_app'] as const;
 export type CategoryChannel = (typeof CATEGORY_CHANNELS)[number];
 
+export type StoredChannel = MuteableChannel | 'in_app';
+
 export type NotConnectedCode = 'vendor.email' | 'vendor.push' | 'vendor.sms';
 
 const NOT_CONNECTED: Record<MuteableChannel, NotConnectedCode> = {
@@ -75,14 +77,14 @@ export function categoryFromKind(kind: string): NotifyCategory | null {
   }
 }
 
-function categoryCellLocked(category: NotifyCategory, channel: CategoryChannel): boolean {
-  return category === 'security' || channel === 'in_app';
+function categoryCellLocked(category: NotifyCategory): boolean {
+  return category === 'security';
 }
 
 export interface CategoryPrefStore {
-  get(userId: string, category: SwitchableCategory, channel: MuteableChannel): Promise<boolean>;
-  list(userId: string): Promise<ReadonlyArray<{ category: SwitchableCategory; channel: MuteableChannel; enabled: boolean }>>;
-  set(userId: string, category: SwitchableCategory, channel: MuteableChannel, enabled: boolean): Promise<{ changed: boolean }>;
+  get(userId: string, category: SwitchableCategory, channel: StoredChannel): Promise<boolean>;
+  list(userId: string): Promise<ReadonlyArray<{ category: SwitchableCategory; channel: StoredChannel; enabled: boolean }>>;
+  set(userId: string, category: SwitchableCategory, channel: StoredChannel, enabled: boolean): Promise<{ changed: boolean }>;
 }
 
 export class CategoryPrefs {
@@ -98,7 +100,7 @@ export class CategoryPrefs {
     const out: CategoryPrefRow[] = [];
     for (const category of NOTIFY_CATEGORIES) {
       for (const channel of CATEGORY_CHANNELS) {
-        const locked = categoryCellLocked(category, channel);
+        const locked = categoryCellLocked(category);
         const isConfigured = channel === 'in_app' ? true : (configured.get(channel) ?? false);
         const match = locked ? undefined : stored.find((row) => row.category === category && row.channel === channel);
         out.push({
@@ -122,16 +124,16 @@ export class CategoryPrefs {
     if (replay) return replay as CategoryPrefResult;
     if (!isNotifyCategory(input.category)) throw new CategoryPrefError('notify.category_unknown');
     if (!isCategoryChannel(input.channel)) throw new CategoryPrefError('notify.category_channel_unknown');
-    const locked = categoryCellLocked(input.category, input.channel);
+    const locked = categoryCellLocked(input.category);
     if (!locked) {
-      await this.store.set(userId, input.category as SwitchableCategory, input.channel as MuteableChannel, input.enabled);
+      await this.store.set(userId, input.category as SwitchableCategory, input.channel, input.enabled);
     }
     const result: CategoryPrefResult = { rows: await this.rows(userId), locked };
     await this.commands.put(userId, 'setCategoryPref', input.clientRequestId, result);
     return result;
   }
 
-  async allows(userId: string, kind: string, channel: MuteableChannel): Promise<boolean> {
+  async allows(userId: string, kind: string, channel: StoredChannel): Promise<boolean> {
     const category = categoryFromKind(kind);
     if (!category || category === 'security') return true;
     return this.store.get(userId, category, channel);

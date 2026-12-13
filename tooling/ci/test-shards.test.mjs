@@ -7,10 +7,14 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { readFileWeights } from '../vitest/timed-shard.mjs';
 import {
+  EVM_PACKAGES,
+  JAVA_PACKAGES,
   PIECE_SECONDS,
   SPLIT,
   WHOLE_SHARD_SECONDS,
   coverage,
+  needsEvm,
+  needsJava,
   plan,
   readSeconds,
   shardCount,
@@ -95,6 +99,24 @@ test('the real workspace: shards are disjoint and together equal the set `pnpm t
   assert.ok(realShards.length === SHARD_COUNT, 'one shard per matrix entry');
   const problems = coverage(realShards, real);
   assert.ok(problems.length === 0, `the real shards: ${problems.join('; ')}`);
+  for (const name of EVM_PACKAGES)
+    assert.ok(
+      realShards.some((s) => s.names.includes(name) && needsEvm(s)),
+      `${name} gets EVM`,
+    );
+  for (const name of JAVA_PACKAGES)
+    assert.ok(
+      realShards.some((s) => s.names.includes(name) && needsJava(s)),
+      `${name} gets Java`,
+    );
+  assert.ok(
+    realShards.some((s) => !needsEvm(s)),
+    'non-EVM shards skip Anvil',
+  );
+  assert.ok(
+    realShards.some((s) => !needsJava(s)),
+    'non-Java shards skip Maven',
+  );
 });
 
 test('splitOf: a package slower than the limit runs in as many pieces as bring each under it', () => {
@@ -154,6 +176,10 @@ test('the real shards: every whole-package shard is at or under WHOLE_SHARD_SECO
 test('the past mistake: 30 shards on the refreshed seconds leave whole shards far over the limit, which the count refuses', () => {
   const real = testPackages(ROOT);
   const pieces = Object.values(SPLIT).reduce((a, b) => a + b, 0);
+  if (pieces >= 30) {
+    assert.throws(() => shardList(real, 30), /leave none for the packages outside SPLIT/);
+    return;
+  }
   if (30 - pieces >= shardCount(real) - pieces) return;
   const heaviest = Math.max(
     ...shardList(real, 30)

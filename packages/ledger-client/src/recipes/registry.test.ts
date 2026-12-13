@@ -8,6 +8,7 @@ import { parseAmount } from '../money.js';
 import { recipes } from './index.js';
 import { RECIPE_SOCKETS } from './live-path-inventory.js';
 import { recipePosterOver } from '../post-recipe-client.js';
+const TEST_NOW_MS = Date.parse('2026-12-13T00:00:00.000Z');
 
 const CHARGEBACK_OPEN = {
   disputeId: 'dsp-registry',
@@ -44,7 +45,7 @@ async function svcPayChargebackPosts(): Promise<Record<string, PostRequest>> {
         id: `tx-${posted.length}`,
         hash: `h-${posted.length}`,
         previousHash: null,
-        postedAt: new Date(),
+        postedAt: new Date(TEST_NOW_MS),
         idempotencyKey,
         module,
         reason,

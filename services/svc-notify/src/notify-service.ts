@@ -198,7 +198,10 @@ export class NotifyService {
       span.setAttribute('intafaced.notify.fanout_enabled', true);
 
       const { outOfApp = true, askedChannels, onlyAsked, ...rowInput } = input;
-      const result = await this.store.insert(rowInput);
+      const categories = this.deps?.categories;
+      const inboxHidden = categories ? !(await categories.allows(input.userId, input.kind, 'in_app')) : false;
+      span.setAttribute('intafaced.notify.inbox_hidden', inboxHidden);
+      const result = await this.store.insert(inboxHidden ? { ...rowInput, inboxHidden } : rowInput);
       span.setAttribute('intafaced.notify.inserted', result.inserted);
       span.setAttribute('intafaced.notify.out_of_app', outOfApp);
 

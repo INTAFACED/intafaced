@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { execFileSync } from 'node:child_process';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { dirname, join, posix, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -284,9 +285,9 @@ export function buildRepoImportGraph({ files, read }) {
   return { importers, readers, pkgTests };
 }
 
-export function reachTests(graph, changedFiles, { crossReads = [] } = {}) {
+export function reachTests(graph, changedFiles, { crossReads = [], ignoreFiles = null } = {}) {
   const list = (changedFiles || []).map(posixPath).filter(Boolean);
-  const vitestChanged = list.filter((f) => !isNonVitestFile(f));
+  const vitestChanged = list.filter((f) => !isNonVitestFile(f) && !(ignoreFiles && ignoreFiles.has(f)));
   if (!vitestChanged.length) return { fallback: false, tests: [], packages: [] };
 
   const seen = new Set();
@@ -325,4 +326,112 @@ export function reachTests(graph, changedFiles, { crossReads = [] } = {}) {
 
   const tests = [...seen].filter((f) => TEST_FILE.test(f) && !isNonVitestFile(f)).sort();
   return { fallback: false, tests, packages: [...touchedPkgs].sort() };
+}
+
+export function affectedToolingTests(changedFiles, root = ROOT) {
+  const files = (changedFiles || []).map(posixPath).filter(Boolean);
+  if (!files.length) return { mode: 'skip', files: [] };
+  const globalRoot = new Set([
+    'package.json',
+    'pnpm-lock.yaml',
+    'pnpm-workspace.yaml',
+    'turbo.json',
+    'tsconfig.base.json',
+    '.oxlintrc.json',
+    '.node-version',
+  ]);
+  const isGatesEntry = (f) => f.endsWith('/gates.mjs');
+  if (files.some((f) => globalRoot.has(f) || f === 'tooling/scripts/tooling-tests.mjs' || isGatesEntry(f))) {
+    return { mode: 'full', files: [] };
+  }
+
+  const allTests = execFileSync('git', ['ls-files', 'tooling/**/*.test.mjs'], {
+    cwd: root,
+    encoding: 'utf8',
+    maxBuffer: 256 * 1024 * 1024,
+  })
+    .split('\n')
+    .filter(Boolean)
+    .filter(
+      (f) =>
+        f !== 'tooling/scripts/gate-tools.test.mjs' &&
+        f !== 'tooling/preview/outreach/fixture.test.mjs' &&
+        f !== 'tooling/lint/deep-entries.test.mjs',
+    );
+  const toolingChanges = files.filter(
+    (f) =>
+      f.startsWith('tooling/') ||
+      f.startsWith('.github/') ||
+      f === 'AGENTS.md' ||
+      f === 'CLAUDE.md' ||
+      f === 'docs/roadmap/journeys.json' ||
+      f === 'docs/roadmap/slices.json' ||
+      f === 'docs/runbooks/journey-baseline.json' ||
+      f === 'docker-compose.yml' ||
+      f === 'docker-compose.apps.yml' ||
+      f === '.env.example',
+  );
+  const touchesRealApp = files.some((f) => f.startsWith(`${REAL_APP_DIR}/`));
+  if (!toolingChanges.length && !touchesRealApp) {
+    return { mode: 'skip', files: [] };
+  }
+  const selected = new Set();
+  const allToolingCode = execFileSync('git', ['ls-files', 'tooling/**/*.mjs', 'tooling/**/*.js', 'tooling/**/*.cjs'], {
+    cwd: root,
+    encoding: 'utf8',
+    maxBuffer: 256 * 1024 * 1024,
+  })
+    .split('\n')
+    .filter(Boolean);
+  const allToolingSet = new Set(allToolingCode);
+  const allTestsSet = new Set(allTests);
+  const revTooling = new Map();
+  const addEdge = (target, from) => {
+    let s = revTooling.get(target);
+    if (!s) revTooling.set(target, (s = new Set()));
+    s.add(from);
+  };
+  const ES_IMPORT = /(?:\bfrom\s*|\bimport\s*\(\s*|\bimport\s+|\brequire\s*\(\s*)['"`](\.\.?\/[^'"`\n]+)['"`]/g;
+  const ABS_REF = /['"`]((?:tooling|\.github)\/[A-Za-z0-9._/@-]+\.[a-z0-9]+)['"`]/g;
+  for (const f of allToolingCode) {
+    const txt = readFileSync(join(root, f), 'utf8');
+    if (
+      touchesRealApp &&
+      allTestsSet.has(f) &&
+      txt.includes('Before a push: runs from .githooks/pre-push when the push changes a journey file')
+    ) {
+      selected.add(f);
+    }
+    const dir = posix.dirname(f);
+    for (const m of txt.matchAll(ES_IMPORT)) {
+      const target = posix.normalize(posix.join(dir, m[1]));
+      addEdge(target, f);
+      if (!target.endsWith('.mjs') && allToolingSet.has(`${target}.mjs`)) addEdge(`${target}.mjs`, f);
+    }
+    if (allTestsSet.has(f) || !isGatesEntry(f)) {
+      for (const m of txt.matchAll(ABS_REF)) {
+        if (allTestsSet.has(f) || toolingChanges.includes(m[1])) addEdge(m[1], f);
+      }
+    }
+    for (const changed of toolingChanges) {
+      if (isGatesEntry(f)) continue;
+      if (posix.dirname(changed) === dir && txt.includes(posix.basename(changed))) addEdge(changed, f);
+      else if (txt.includes(changed)) addEdge(changed, f);
+    }
+  }
+  const seen = new Set(toolingChanges);
+  const q = [...toolingChanges];
+  while (q.length) {
+    const cur = q.shift();
+    if (allTestsSet.has(cur)) selected.add(cur);
+    for (const next of revTooling.get(cur) ?? []) {
+      if (!seen.has(next)) {
+        seen.add(next);
+        q.push(next);
+      }
+    }
+  }
+  if (selected.size === 0) return { mode: 'skip', files: [] };
+  if (selected.size > 80) return { mode: 'full', files: [] };
+  return { mode: 'targeted', files: [...selected].sort() };
 }

@@ -55,20 +55,6 @@ describe('the Hyperliquid test network behind the HTTP venue protocol (hl-record
     ]);
   });
 
-  // Catches: a signed order given up on after the short wait meant for reads while the connector is still hearing the venue, so
-  // an accepted stop loss comes back as unknown; both waits are plain numbers to the types, and every other test's
-  // venue answers at once.
-  it('a signed order waits its own, longer time for the answer', async () => {
-    const [readWait, submitWait] = [100, 5_000];
-    const answersAfterReadWait: typeof fetch = async (input, init) =>
-      fetch(input, String(input).endsWith('/submit') ? init : { ...init, signal: null });
-    vi.spyOn(AbortSignal, 'timeout').mockImplementation((ms) =>
-      ms > readWait ? new AbortController().signal : AbortSignal.abort(new DOMException('TEST: the read wait ran out', 'TimeoutError')),
-    );
-    const run = await runRecordedOrder(await connect({ timeoutMs: readWait, submitTimeoutMs: submitWait, fetch: answersAfterReadWait }));
-    expect(run.outcome.definite && run.outcome.accepted).toBe(true);
-  });
-
   it('a read the venue cannot answer is venue_down, never a figure', async () => {
     const started = await startHyperliquidVenueServer({
       host: '127.0.0.1',

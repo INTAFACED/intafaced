@@ -1,8 +1,8 @@
 import { z } from 'zod';
-import { defineProcedure, NO_INPUT } from './procedure.js';
+import { defineProcedure } from './procedure.js';
 import { curriculumPath } from './academy-call-schemas.js';
 
-const base = { service: 'svc-academy', module: 'academy', transport: 'trpc' } as const;
+const base = { service: 'svc-academy', module: 'academy', transport: 'trpc', refusals: {} } as const;
 
 export const ACADEMY_CERT_PATHS = defineProcedure({
   ...base,
@@ -10,8 +10,6 @@ export const ACADEMY_CERT_PATHS = defineProcedure({
   kind: 'query',
   path: 'certPaths',
   access: { caller: 'scope', scope: 'academy:read', module: 'academy' },
-  refusals: {},
-  input: NO_INPUT,
   output: z.array(
     z.object({
       path: curriculumPath,
@@ -19,5 +17,4 @@ export const ACADEMY_CERT_PATHS = defineProcedure({
       refusal: z.literal('academy.certificate_unpublished').nullable(),
     }),
   ),
-  samples: [{ verdict: 'accept' }],
 });

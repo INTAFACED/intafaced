@@ -1,9 +1,9 @@
 import { z } from 'zod';
-import { defineProcedure, NO_INPUT } from './procedure.js';
+import { defineProcedure } from './procedure.js';
 import { amountString } from './bank-earn-procedures.js';
 import { assetIdSchema } from './asset-id.js';
 
-const base = { service: 'svc-bank', module: 'bank', transport: 'trpc' } as const;
+const base = { service: 'svc-bank', module: 'bank', transport: 'trpc', refusals: {} } as const;
 
 export const reason = z
   .object({
@@ -19,7 +19,6 @@ export const BANK_LOANS_PRODUCTS = defineProcedure({
   kind: 'query',
   path: 'loans.products',
   access: { caller: 'scope', scope: 'bank:read', module: 'bank' },
-  refusals: {},
   input: z.object({
     assetId: assetIdSchema.min(1).max(16).optional(),
     limit: z.number().int().min(1).max(200).optional(),
@@ -51,7 +50,6 @@ export const BANK_LOANS_ELIGIBILITY = defineProcedure({
   kind: 'query',
   path: 'loans.eligibility',
   access: { caller: 'scope', scope: 'bank:read', module: 'bank' },
-  refusals: {},
   input: z.object({ productId: z.string().guid() }).strict(),
   output: z.object({ productId: z.string(), eligible: z.boolean(), reasons: z.array(reason) }).strict(),
   samples: [
@@ -66,7 +64,6 @@ export const BANK_LOANS_LIST = defineProcedure({
   kind: 'query',
   path: 'loans.list',
   access: { caller: 'scope', scope: 'bank:read', module: 'bank' },
-  refusals: {},
   input: z
     .object({
       limit: z.number().int().min(1).max(200).optional(),
@@ -99,7 +96,6 @@ export const BANK_LOANS_RELEASABLE = defineProcedure({
   kind: 'query',
   path: 'loans.releasable',
   access: { caller: 'scope', scope: 'bank:read', module: 'bank' },
-  refusals: {},
   input: z.object({ loanId: z.string().guid() }),
   output: z.object({
     loanId: z.string(),
@@ -120,8 +116,6 @@ export const BANK_LOANS_HEALTH = defineProcedure({
   kind: 'query',
   path: 'loans.health',
   access: { caller: 'scope', scope: 'bank:read', module: 'bank' },
-  refusals: {},
-  input: NO_INPUT,
   output: z.object({
     debtValue: amountString,
     collateralValue: amountString,
@@ -135,5 +129,4 @@ export const BANK_LOANS_HEALTH = defineProcedure({
       }),
     ),
   }),
-  samples: [{ verdict: 'accept' }],
 });
