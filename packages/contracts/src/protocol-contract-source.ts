@@ -46,9 +46,11 @@ export interface AbiParam {
   components?: AbiParam[] | undefined;
 }
 
+const inlineSchema1 = z.object({ name: z.string(), type: z.string() }).strict();
+
 const abiParamAt = (depth: number): z.ZodType<AbiParam> =>
   (depth === 0
-    ? z.object({ name: z.string(), type: z.string() }).strict()
+    ? inlineSchema1
     : z.object({ name: z.string(), type: z.string(), components: z.array(abiParamAt(depth - 1)).optional() }).strict()
   ).meta({ id: `ProtocolAbiParamDepth${depth}` });
 

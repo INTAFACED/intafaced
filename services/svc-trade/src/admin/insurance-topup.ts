@@ -162,26 +162,24 @@ function fail(error: unknown): never {
   throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: 'Request failed', cause: error });
 }
 
+const inlineSchema1 = z
+  .object({
+    assetId: z.string().trim().min(1).max(32),
+    amount: z.string().trim().min(1).max(64),
+    reason: z.string().trim().min(3).max(500),
+    approvalId: z.string().trim().min(1).max(128),
+    clientRequestId: z.string().trim().min(1).max(128),
+  })
+  .strict();
+
 export function insuranceAdminRouter(admin?: InsuranceTopupAdmin) {
   const operatorWrite = scopedProcedure('admin:write');
   return router({
     insurance: router({
-      topup: operatorWrite
-        .input(
-          z
-            .object({
-              assetId: z.string().trim().min(1).max(32),
-              amount: z.string().trim().min(1).max(64),
-              reason: z.string().trim().min(3).max(500),
-              approvalId: z.string().trim().min(1).max(128),
-              clientRequestId: z.string().trim().min(1).max(128),
-            })
-            .strict(),
-        )
-        .mutation(({ ctx, input }) => {
-          if (!admin) throw new TRPCError({ code: 'SERVICE_UNAVAILABLE', message: 'insurance_topup_unconfigured' });
-          return admin.topup(ctx.principal, input).catch(fail);
-        }),
+      topup: operatorWrite.input(inlineSchema1).mutation(({ ctx, input }) => {
+        if (!admin) throw new TRPCError({ code: 'SERVICE_UNAVAILABLE', message: 'insurance_topup_unconfigured' });
+        return admin.topup(ctx.principal, input).catch(fail);
+      }),
     }),
   });
 }

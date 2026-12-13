@@ -113,7 +113,7 @@ export const helpCalls = (owner) => ({
     revision: 0,
     updatedAt: null,
   }),
-  'support:contactChannels': () => ({ email: null, phone: null, chatHours: null, revision: 0, updatedAt: null }),
+  'support:contactChannels': () => ({ email: null, phone: null, chatHours: null, replyTime: null, revision: 0, updatedAt: null }),
   'support:officialChannels': () => ({ published: true, test: true, domains: ['intafaced.com'], senders: [], channels: [] }),
   'support:listMine': () => [
     request(owner, '7a2c4821', 'Deposit not showing', 'pending', 'awaiting_reply', 25),

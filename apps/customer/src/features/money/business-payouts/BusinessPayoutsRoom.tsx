@@ -471,6 +471,7 @@ function RunView({
 }) {
   const status = run.status === 'sent' ? t('run_sent', { label }) : t(`run_${run.status}`);
   const [confirming, setConfirming] = useState(false);
+  const [approving, setApproving] = useState(false);
   return (
     <div data-testid="bulk-run" data-id={run.id} data-status={run.status}>
       <p data-testid="bulk-status">{status}</p>
@@ -537,15 +538,29 @@ function RunView({
         </p>
       ) : null}
       {run.status === 'awaiting_approval' && run.confirmedBy !== me ? (
-        <Button
-          tone="primary"
-          disabled={change.busy}
-          onClick={() =>
-            void change.run(BANK_BUSINESS_PAYOUTS_APPROVE_RUN, { runId: run.id }, businessBulkRunSchema, () => t('runApproved'))
-          }
-        >
-          {t('approveRun')}
-        </Button>
+        <>
+          <Button tone="primary" disabled={change.busy || approving} onClick={() => setApproving(true)}>
+            {t('approveRun')}
+          </Button>
+          {approving ? (
+            <StepUp
+              request={() => ({
+                scope: 'bank.step_up.businessPayouts.approveRun',
+                purpose: 'businessPayouts.approveRun',
+                target: run.id,
+                fields: { runId: run.id },
+              })}
+              change={change}
+              t={t}
+              onApproved={(stepUpApprovalId) => {
+                setApproving(false);
+                void change.run(BANK_BUSINESS_PAYOUTS_APPROVE_RUN, { runId: run.id, stepUpApprovalId }, businessBulkRunSchema, () =>
+                  t('runApproved'),
+                );
+              }}
+            />
+          ) : null}
+        </>
       ) : null}
       <p>
         {t('runKey')}: <code data-testid="bulk-key">{run.partnerKey}</code>

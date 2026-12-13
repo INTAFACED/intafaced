@@ -179,6 +179,243 @@ function sandboxKeyEnv(principal: { key_env?: string } | null | undefined): { ke
   return principal?.key_env === 'sandbox' ? { keyEnv: 'sandbox' } : {};
 }
 
+const inlineSchema1 = z.object({ ok: z.literal(true), service: z.string(), rails: z.array(z.string()) });
+const inlineSchema2 = z.object({
+  merchantId: z.string().guid(),
+  decision: z.enum(['approved', 'rejected']),
+  confirmOperatorId: z.string().max(128).nullish(),
+  approvalId: z.string().max(128).nullish(),
+  operationId: z.string().max(128).nullish(),
+});
+const inlineSchema3 = z.object({
+  id: z.string().guid(),
+  kybStatus: z.enum(['none', 'pending', 'approved', 'rejected']),
+  kybRef: z.string().nullable(),
+  confirmOperatorId: z.string(),
+});
+const inlineSchema4 = z.object({ merchantId: z.string().guid(), decision: z.enum(['approved', 'rejected']) });
+const inlineSchema5 = z.object({
+  id: z.string().guid(),
+  kybStatus: z.enum(['none', 'pending', 'approved', 'rejected']),
+  kybRef: z.string().nullable(),
+});
+const inlineSchema6 = z.object({
+  merchantId: z.string().guid(),
+  railId: z.string().min(1),
+  kind: z.string().min(1),
+  ref: z.string().min(1),
+  stepUpApprovalId: z.string().max(128).nullish(),
+});
+const inlineSchema7 = z.object({
+  kind: z.string(),
+  ref: z.string(),
+  railId: z.string(),
+  status: z.enum(['held', 'active', 'pending']),
+  activatesAt: z.string().nullable(),
+});
+const inlineSchema8 = z.object({
+  required: z.array(z.enum(['geo', 'method', 'risk'])),
+  geoCountry: z.string().nullable().optional(),
+  method: z.string().nullable().optional(),
+  riskBand: z.string().nullable().optional(),
+});
+const inlineSchema9 = z.object({ ok: z.literal(true) });
+const inlineSchema10 = z.object({
+  geoCountry: z.string().nullable().optional(),
+  method: z.string().nullable().optional(),
+  riskBand: z.string().nullable().optional(),
+  preference: z.array(z.string().min(1)).min(1),
+  policy: z.enum(['live-only', 'allow-sandbox']).default('allow-sandbox'),
+  profiles: z
+    .array(
+      z.object({
+        railId: z.string().min(1),
+        methods: z.array(z.string()).optional(),
+        countries: z.array(z.string()).optional(),
+        riskBands: z.array(z.string()).optional(),
+      }),
+    )
+    .optional(),
+});
+const inlineSchema11 = z.object({
+  chosenRailId: z.string(),
+  inputs: z.object({
+    geoCountry: z.string(),
+    method: z.string(),
+    riskBand: z.string(),
+  }),
+  considered: z.array(
+    z.object({
+      railId: z.string(),
+      outcome: z.enum(['chosen', 'skipped']),
+      reason: z.string().optional(),
+    }),
+  ),
+  decision: z.record(z.string(), z.unknown()),
+});
+const inlineSchema12 = z.object({
+  merchantId: z.string().min(1),
+  amount: amountSchema,
+  assetId: assetIdSchema,
+  ip: z.string().nullable().optional(),
+  deviceId: z.string().nullable().optional(),
+  recentPaymentCount: z.number().int().min(0).optional(),
+  recentVolume: amountSchema.optional(),
+  baselineAmount: amountSchema.nullable().optional(),
+  thresholds: z
+    .object({
+      maxPaymentsInWindow: z.number().int().min(0).optional(),
+      maxVolumeInWindow: amountSchema.optional(),
+      amountAnomalyMultiplier: z.number().int().min(2).optional(),
+      velocityCountAction: z.enum(['review', 'decline']).optional(),
+      velocityVolumeAction: z.enum(['review', 'decline']).optional(),
+      amountAnomalyAction: z.enum(['review', 'decline']).optional(),
+    })
+    .optional(),
+  blocklists: z
+    .object({
+      ips: z.array(z.string()).optional(),
+      devices: z.array(z.string()).optional(),
+    })
+    .optional(),
+  enabled: z
+    .object({
+      velocity_count: z.boolean().optional(),
+      velocity_volume: z.boolean().optional(),
+      amount_anomaly: z.boolean().optional(),
+      blocklist_ip: z.boolean().optional(),
+      blocklist_device: z.boolean().optional(),
+    })
+    .optional(),
+});
+const inlineSchema13 = z.object({
+  outcome: z.enum(['allow', 'review', 'decline']),
+  reasons: z.array(z.object({ ruleId: z.string(), detail: z.string() })),
+  skippedDisabled: z.array(z.string()),
+});
+const inlineSchema14 = z.object({
+  id: z.string().min(1),
+  merchantId: z.string().min(1),
+  amount: amountSchema,
+  assetId: assetIdSchema,
+  paymentId: z.string().guid().nullable().optional(),
+  recentPaymentCount: z.number().int().min(0).optional(),
+  recentVolume: amountSchema.optional(),
+  baselineAmount: amountSchema.nullable().optional(),
+  thresholds: z
+    .object({
+      maxPaymentsInWindow: z.number().int().min(0).optional(),
+      maxVolumeInWindow: amountSchema.optional(),
+      amountAnomalyMultiplier: z.number().int().min(2).optional(),
+      velocityCountAction: z.enum(['review', 'decline']).optional(),
+      velocityVolumeAction: z.enum(['review', 'decline']).optional(),
+      amountAnomalyAction: z.enum(['review', 'decline']).optional(),
+    })
+    .optional(),
+  blocklists: z
+    .object({
+      ips: z.array(z.string()).optional(),
+      devices: z.array(z.string()).optional(),
+    })
+    .optional(),
+  enabled: z
+    .object({
+      velocity_count: z.boolean().optional(),
+      velocity_volume: z.boolean().optional(),
+      amount_anomaly: z.boolean().optional(),
+      blocklist_ip: z.boolean().optional(),
+      blocklist_device: z.boolean().optional(),
+    })
+    .optional(),
+});
+const inlineSchema15 = z.object({ id: z.string().min(1) });
+const inlineSchema16 = z.object({
+  id: z.string().min(1),
+  outcome: z.enum(['allow', 'decline']),
+  note: z.string().max(500).nullable().optional(),
+  confirmOperatorId: z.string().max(128).nullish(),
+  approvalId: z.string().max(128).nullish(),
+  operationId: z.string().max(128).nullish(),
+});
+const inlineSchema17 = z.object({
+  disputeId: z.string().min(1),
+  paymentId: z.string().guid(),
+  merchantId: z.string().guid(),
+  amount: amountSchema,
+  assetId: assetIdSchema,
+  reasonCode: z.string().max(64).nullable().optional(),
+  markPaymentDisputed: z.boolean().optional(),
+  confirmOperatorId: z.string().max(128).nullish(),
+  approvalId: z.string().max(128).nullish(),
+  operationId: z.string().max(128).nullish(),
+});
+const inlineSchema18 = z.object({
+  disputeId: z.string().min(1),
+  confirmOperatorId: z.string().max(128).nullish(),
+  approvalId: z.string().max(128).nullish(),
+  operationId: z.string().max(128).nullish(),
+});
+const inlineSchema19 = z.object({ disputeId: z.string().min(1) });
+const inlineSchema20 = z.object({ base: z.string() });
+const inlineSchema21 = z.object({
+  socket: z.string(),
+  shipped: z.boolean(),
+  shippedFamily: z.literal('woocommerce'),
+  unwiredFamilies: z.array(z.enum(['magento', 'opencart'])),
+  families: z.array(
+    z.union([
+      z.object({
+        family: z.literal('woocommerce'),
+        shipped: z.literal(true),
+        refuse: z.null(),
+      }),
+      z.object({
+        family: z.enum(['magento', 'opencart']),
+        shipped: z.literal(false),
+        refuse: z.object({
+          status: z.literal('refuse'),
+          code: z.literal('pay.plugin_cms_unwired'),
+          socket: z.string(),
+          family: z.enum(['magento', 'opencart']),
+          shipped: z.literal(false),
+          phpTree: z.literal(false),
+          message: z.string(),
+        }),
+      }),
+    ]),
+  ),
+});
+const inlineSchema22 = z
+  .object({
+    limit: z.number().int().min(1).max(200).optional(),
+  })
+  .optional();
+const inlineSchema23 = z.array(withdrawalView);
+const inlineSchema24 = z.object({ assetId: assetIdSchema });
+const inlineSchema25 = z.object({ available: amountSchema });
+const inlineSchema26 = z.object({ withdrawalId: z.string().guid() });
+const inlineSchema27 = z.object({
+  withdrawalId: z.string(),
+  userId: z.string(),
+  label: z.enum(['irreversible', 'unknown']),
+  controls: z.array(z.string()),
+  attempts: z.array(z.object({ outcome: z.string(), railRef: z.string().nullable() })),
+  status: z.string(),
+});
+const inlineSchema28 = z.object({ assetId: assetIdSchema }).strict();
+const inlineSchema29 = z.object({
+  eligible: z.boolean(),
+  checks: z.array(
+    z.object({
+      reason: z.enum(ELIGIBILITY_REASONS),
+      state: z.enum(['clear', 'blocked', 'unwired']),
+      detail: z.string().nullable(),
+    }),
+  ),
+});
+const inlineSchema30 = z.object({ assetId: assetIdSchema, chain: z.string().min(1), address: z.string().min(1) });
+const inlineSchema31 = z.object({ fee: amountSchema, assetId: assetIdSchema, address: z.string(), sent: z.literal(false) });
+
 export function createPayRouter(
   pay: PayService,
   rails: RailRegistry,
@@ -340,9 +577,7 @@ export function createPayRouter(
       : null;
 
   return router({
-    health: publicProcedure
-      .output(z.object({ ok: z.literal(true), service: z.string(), rails: z.array(z.string()) }))
-      .query(() => ({ ok: true as const, service: 'svc-pay', rails: rails.ids() })),
+    health: publicProcedure.output(inlineSchema1).query(() => ({ ok: true as const, service: 'svc-pay', rails: rails.ids() })),
 
     resolveLink: mountRecord(
       PAY_RESOLVE_LINK,
@@ -495,23 +730,8 @@ export function createPayRouter(
       ),
 
       decideKyb: scopedProcedure('admin:compliance', { module: 'pay' })
-        .input(
-          z.object({
-            merchantId: z.string().guid(),
-            decision: z.enum(['approved', 'rejected']),
-            confirmOperatorId: z.string().max(128).nullish(),
-            approvalId: z.string().max(128).nullish(),
-            operationId: z.string().max(128).nullish(),
-          }),
-        )
-        .output(
-          z.object({
-            id: z.string().guid(),
-            kybStatus: z.enum(['none', 'pending', 'approved', 'rejected']),
-            kybRef: z.string().nullable(),
-            confirmOperatorId: z.string(),
-          }),
-        )
+        .input(inlineSchema2)
+        .output(inlineSchema3)
         .mutation(({ ctx, input }) =>
           wrap(async () => {
             requireMfa(ctx.principal);
@@ -545,14 +765,8 @@ export function createPayRouter(
         ),
 
       decideKybStub: scopedProcedure('pay:write', { module: 'pay' })
-        .input(z.object({ merchantId: z.string().guid(), decision: z.enum(['approved', 'rejected']) }))
-        .output(
-          z.object({
-            id: z.string().guid(),
-            kybStatus: z.enum(['none', 'pending', 'approved', 'rejected']),
-            kybRef: z.string().nullable(),
-          }),
-        )
+        .input(inlineSchema4)
+        .output(inlineSchema5)
         .mutation(({ ctx, input }) =>
           wrap(async () => {
             await assertAccess(ctx.principal?.userId, input.merchantId, 'trpc.merchant.decideKybStub');
@@ -665,24 +879,8 @@ export function createPayRouter(
 
       payoutDestinations: router({
         change: scopedProcedure('pay:write', { module: 'pay' })
-          .input(
-            z.object({
-              merchantId: z.string().guid(),
-              railId: z.string().min(1),
-              kind: z.string().min(1),
-              ref: z.string().min(1),
-              stepUpApprovalId: z.string().max(128).nullish(),
-            }),
-          )
-          .output(
-            z.object({
-              kind: z.string(),
-              ref: z.string(),
-              railId: z.string(),
-              status: z.enum(['held', 'active', 'pending']),
-              activatesAt: z.string().nullable(),
-            }),
-          )
+          .input(inlineSchema6)
+          .output(inlineSchema7)
           .mutation(({ ctx, input }) => wrap(async () => setDestination(ctx.principal, input))),
         add: mountRecord(
           PAY_MERCHANT_PAYOUT_DESTINATIONS_ADD,
@@ -1038,15 +1236,8 @@ export function createPayRouter(
       policy: publicProcedure.query(() => describeRoutingPolicy()),
 
       assertInputs: publicProcedure
-        .input(
-          z.object({
-            required: z.array(z.enum(['geo', 'method', 'risk'])),
-            geoCountry: z.string().nullable().optional(),
-            method: z.string().nullable().optional(),
-            riskBand: z.string().nullable().optional(),
-          }),
-        )
-        .output(z.object({ ok: z.literal(true) }))
+        .input(inlineSchema8)
+        .output(inlineSchema9)
         .query(({ input }) => {
           try {
             assertRoutingInputsPresent(
@@ -1071,43 +1262,8 @@ export function createPayRouter(
         }),
 
       select: publicProcedure
-        .input(
-          z.object({
-            geoCountry: z.string().nullable().optional(),
-            method: z.string().nullable().optional(),
-            riskBand: z.string().nullable().optional(),
-            preference: z.array(z.string().min(1)).min(1),
-            policy: z.enum(['live-only', 'allow-sandbox']).default('allow-sandbox'),
-            profiles: z
-              .array(
-                z.object({
-                  railId: z.string().min(1),
-                  methods: z.array(z.string()).optional(),
-                  countries: z.array(z.string()).optional(),
-                  riskBands: z.array(z.string()).optional(),
-                }),
-              )
-              .optional(),
-          }),
-        )
-        .output(
-          z.object({
-            chosenRailId: z.string(),
-            inputs: z.object({
-              geoCountry: z.string(),
-              method: z.string(),
-              riskBand: z.string(),
-            }),
-            considered: z.array(
-              z.object({
-                railId: z.string(),
-                outcome: z.enum(['chosen', 'skipped']),
-                reason: z.string().optional(),
-              }),
-            ),
-            decision: z.record(z.string(), z.unknown()),
-          }),
-        )
+        .input(inlineSchema10)
+        .output(inlineSchema11)
         .query(({ input }) => {
           try {
             const profiles: readonly RailRoutingProfile[] = input.profiles ?? REFERENCE_RAIL_ROUTING_PROFILES;
@@ -1156,50 +1312,8 @@ export function createPayRouter(
       policy: publicProcedure.query(() => describeFraudPolicy()),
 
       evaluate: publicProcedure
-        .input(
-          z.object({
-            merchantId: z.string().min(1),
-            amount: amountSchema,
-            assetId: assetIdSchema,
-            ip: z.string().nullable().optional(),
-            deviceId: z.string().nullable().optional(),
-            recentPaymentCount: z.number().int().min(0).optional(),
-            recentVolume: amountSchema.optional(),
-            baselineAmount: amountSchema.nullable().optional(),
-            thresholds: z
-              .object({
-                maxPaymentsInWindow: z.number().int().min(0).optional(),
-                maxVolumeInWindow: amountSchema.optional(),
-                amountAnomalyMultiplier: z.number().int().min(2).optional(),
-                velocityCountAction: z.enum(['review', 'decline']).optional(),
-                velocityVolumeAction: z.enum(['review', 'decline']).optional(),
-                amountAnomalyAction: z.enum(['review', 'decline']).optional(),
-              })
-              .optional(),
-            blocklists: z
-              .object({
-                ips: z.array(z.string()).optional(),
-                devices: z.array(z.string()).optional(),
-              })
-              .optional(),
-            enabled: z
-              .object({
-                velocity_count: z.boolean().optional(),
-                velocity_volume: z.boolean().optional(),
-                amount_anomaly: z.boolean().optional(),
-                blocklist_ip: z.boolean().optional(),
-                blocklist_device: z.boolean().optional(),
-              })
-              .optional(),
-          }),
-        )
-        .output(
-          z.object({
-            outcome: z.enum(['allow', 'review', 'decline']),
-            reasons: z.array(z.object({ ruleId: z.string(), detail: z.string() })),
-            skippedDisabled: z.array(z.string()),
-          }),
-        )
+        .input(inlineSchema12)
+        .output(inlineSchema13)
         .query(({ input }) => {
           const decision = evaluateFraud({
             merchantId: input.merchantId,
@@ -1227,43 +1341,7 @@ export function createPayRouter(
         }),
 
       enqueueReview: scopedProcedure('pay:write', { module: 'pay' })
-        .input(
-          z.object({
-            id: z.string().min(1),
-            merchantId: z.string().min(1),
-            amount: amountSchema,
-            assetId: assetIdSchema,
-            paymentId: z.string().guid().nullable().optional(),
-            recentPaymentCount: z.number().int().min(0).optional(),
-            recentVolume: amountSchema.optional(),
-            baselineAmount: amountSchema.nullable().optional(),
-            thresholds: z
-              .object({
-                maxPaymentsInWindow: z.number().int().min(0).optional(),
-                maxVolumeInWindow: amountSchema.optional(),
-                amountAnomalyMultiplier: z.number().int().min(2).optional(),
-                velocityCountAction: z.enum(['review', 'decline']).optional(),
-                velocityVolumeAction: z.enum(['review', 'decline']).optional(),
-                amountAnomalyAction: z.enum(['review', 'decline']).optional(),
-              })
-              .optional(),
-            blocklists: z
-              .object({
-                ips: z.array(z.string()).optional(),
-                devices: z.array(z.string()).optional(),
-              })
-              .optional(),
-            enabled: z
-              .object({
-                velocity_count: z.boolean().optional(),
-                velocity_volume: z.boolean().optional(),
-                amount_anomaly: z.boolean().optional(),
-                blocklist_ip: z.boolean().optional(),
-                blocklist_device: z.boolean().optional(),
-              })
-              .optional(),
-          }),
-        )
+        .input(inlineSchema14)
         .mutation(({ ctx, input }) =>
           wrap(async () => {
             await assertAccess(ctx.principal?.userId, input.merchantId, 'trpc.fraud.enqueueReview');
@@ -1360,7 +1438,7 @@ export function createPayRouter(
       ),
 
       claimReview: scopedProcedure('admin:treasury', { module: 'pay' })
-        .input(z.object({ id: z.string().min(1) }))
+        .input(inlineSchema15)
         .mutation(async ({ ctx, input }) => {
           try {
             const c = fraudReviews
@@ -1376,16 +1454,7 @@ export function createPayRouter(
         }),
 
       resolveReview: scopedProcedure('admin:treasury', { module: 'pay' })
-        .input(
-          z.object({
-            id: z.string().min(1),
-            outcome: z.enum(['allow', 'decline']),
-            note: z.string().max(500).nullable().optional(),
-            confirmOperatorId: z.string().max(128).nullish(),
-            approvalId: z.string().max(128).nullish(),
-            operationId: z.string().max(128).nullish(),
-          }),
-        )
+        .input(inlineSchema16)
         .mutation(async ({ ctx, input }) => {
           try {
             const wanted = input.outcome === 'allow' ? 'allowed' : 'declined';
@@ -1440,20 +1509,7 @@ export function createPayRouter(
         }),
 
       openDispute: scopedProcedure('admin:treasury', { module: 'pay' })
-        .input(
-          z.object({
-            disputeId: z.string().min(1),
-            paymentId: z.string().guid(),
-            merchantId: z.string().guid(),
-            amount: amountSchema,
-            assetId: assetIdSchema,
-            reasonCode: z.string().max(64).nullable().optional(),
-            markPaymentDisputed: z.boolean().optional(),
-            confirmOperatorId: z.string().max(128).nullish(),
-            approvalId: z.string().max(128).nullish(),
-            operationId: z.string().max(128).nullish(),
-          }),
-        )
+        .input(inlineSchema17)
         .mutation(async ({ ctx, input }) => {
           try {
             const confirmOperatorId = await consumePayApproval(
@@ -1560,14 +1616,7 @@ export function createPayRouter(
         }),
 
       contestDispute: scopedProcedure('admin:treasury', { module: 'pay' })
-        .input(
-          z.object({
-            disputeId: z.string().min(1),
-            confirmOperatorId: z.string().max(128).nullish(),
-            approvalId: z.string().max(128).nullish(),
-            operationId: z.string().max(128).nullish(),
-          }),
-        )
+        .input(inlineSchema18)
         .mutation(async ({ ctx, input }) => {
           try {
             const confirmOperatorId = await consumePayApproval(
@@ -1598,7 +1647,7 @@ export function createPayRouter(
         }),
 
       getDispute: ownMerchantRead()
-        .input(z.object({ disputeId: z.string().min(1) }))
+        .input(inlineSchema19)
         .query(({ ctx, input }) =>
           wrap(async () => {
             const missing = () => new PayError('Dispute not found', 'pay.dispute_not_found');
@@ -1627,42 +1676,11 @@ export function createPayRouter(
     plugins: router({
       policy: publicProcedure.query(() => describePluginsPolicy()),
 
-      publicBase: publicProcedure.output(z.object({ base: z.string() })).query(() => ({
+      publicBase: publicProcedure.output(inlineSchema20).query(() => ({
         base: PAY_PUBLIC_API_BASE,
       })),
 
-      cmsStatus: publicProcedure
-        .output(
-          z.object({
-            socket: z.string(),
-            shipped: z.boolean(),
-            shippedFamily: z.literal('woocommerce'),
-            unwiredFamilies: z.array(z.enum(['magento', 'opencart'])),
-            families: z.array(
-              z.union([
-                z.object({
-                  family: z.literal('woocommerce'),
-                  shipped: z.literal(true),
-                  refuse: z.null(),
-                }),
-                z.object({
-                  family: z.enum(['magento', 'opencart']),
-                  shipped: z.literal(false),
-                  refuse: z.object({
-                    status: z.literal('refuse'),
-                    code: z.literal('pay.plugin_cms_unwired'),
-                    socket: z.string(),
-                    family: z.enum(['magento', 'opencart']),
-                    shipped: z.literal(false),
-                    phpTree: z.literal(false),
-                    message: z.string(),
-                  }),
-                }),
-              ]),
-            ),
-          }),
-        )
-        .query(() => describeCmsPluginStatus()),
+      cmsStatus: publicProcedure.output(inlineSchema21).query(() => describeCmsPluginStatus()),
     }),
 
     deposit: router({
@@ -1765,37 +1783,22 @@ export function createPayRouter(
       ),
 
       mine: scopedProcedure('trade:read')
-        .input(
-          z
-            .object({
-              limit: z.number().int().min(1).max(200).optional(),
-            })
-            .optional(),
-        )
-        .output(z.array(withdrawalView))
+        .input(inlineSchema22)
+        .output(inlineSchema23)
         .query(({ ctx, input }) =>
           wrap(async () => (await userMoney.listWithdrawals(ctx.principal.userId, input?.limit)).map(toWithdrawalOut)),
         ),
 
       balance: scopedProcedure('ledger:read')
-        .input(z.object({ assetId: assetIdSchema }))
-        .output(z.object({ available: amountSchema }))
+        .input(inlineSchema24)
+        .output(inlineSchema25)
         .query(({ ctx, input }) =>
           wrap(async () => ({ available: formatAmount(await userMoney.availableBalance(ctx.principal.userId, input.assetId)) })),
         ),
 
       supportRead: scopedProcedure('support:read')
-        .input(z.object({ withdrawalId: z.string().guid() }))
-        .output(
-          z.object({
-            withdrawalId: z.string(),
-            userId: z.string(),
-            label: z.enum(['irreversible', 'unknown']),
-            controls: z.array(z.string()),
-            attempts: z.array(z.object({ outcome: z.string(), railRef: z.string().nullable() })),
-            status: z.string(),
-          }),
-        )
+        .input(inlineSchema26)
+        .output(inlineSchema27)
         .query(({ ctx, input }) => wrap(async () => userMoney.supportReadWithdrawal(input.withdrawalId, ctx.principal.userId))),
 
       limits: mountRecord(
@@ -1813,19 +1816,8 @@ export function createPayRouter(
       ),
 
       eligibility: scopedProcedure('trade:read')
-        .input(z.object({ assetId: assetIdSchema }).strict())
-        .output(
-          z.object({
-            eligible: z.boolean(),
-            checks: z.array(
-              z.object({
-                reason: z.enum(ELIGIBILITY_REASONS),
-                state: z.enum(['clear', 'blocked', 'unwired']),
-                detail: z.string().nullable(),
-              }),
-            ),
-          }),
-        )
+        .input(inlineSchema28)
+        .output(inlineSchema29)
         .query(({ ctx, input }) => wrap(async () => userMoney.withdrawalEligibilityFor(ctx.principal.userId, input.assetId))),
 
       quote: mountRecord(
@@ -1850,8 +1842,8 @@ export function createPayRouter(
       ),
 
       estimateFee: scopedProcedure('trade:read')
-        .input(z.object({ assetId: assetIdSchema, chain: z.string().min(1), address: z.string().min(1) }))
-        .output(z.object({ fee: amountSchema, assetId: assetIdSchema, address: z.string(), sent: z.literal(false) }))
+        .input(inlineSchema30)
+        .output(inlineSchema31)
         .query(({ input }) => wrap(async () => userMoney.estimateWithdrawalFee(input))),
     }),
   });

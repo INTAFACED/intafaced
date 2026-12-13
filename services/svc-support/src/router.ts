@@ -158,6 +158,47 @@ function attachmentWire(meta: AttachmentMeta): SupportAttachment {
   return { id, ticketId, ownerId, contentType, byteLength, scanState, uploadedBy, createdAt };
 }
 
+const inlineSchema1 = z
+  .object({
+    limit: z.number().int().positive().max(500).optional(),
+    filter: z.unknown().optional(),
+    sort: z.unknown().nullable().optional(),
+    q: z.string().max(200).optional(),
+  })
+  .optional();
+const inlineSchema2 = z.array(supportTicketSchema);
+const inlineSchema3 = z.object({ ticketId: z.string().guid(), orderId: z.string().guid() }).strict();
+const inlineSchema4 = z.object({
+  firstReplyMinutes: z.number().int().min(1).max(525_600).nullable().optional(),
+  active: z.boolean().optional(),
+  expectedRevision: z.number().int().nonnegative(),
+  reason: z.string().trim().min(1).max(500),
+  approvalId: z.string().max(128).nullish(),
+  operationId: z.string().max(128).nullish(),
+});
+const inlineSchema5 = z.object({
+  act: z.enum(['complete_withdrawal', 'unfreeze_account', 'move_money']),
+  ticketId: z.string().guid().optional(),
+});
+const inlineSchema6 = z.object({
+  asOf: z.string(),
+  total: z.number().int(),
+  open: z.number().int(),
+  pending: z.number().int(),
+  onHold: z.number().int(),
+  resolved: z.number().int(),
+  closed: z.number().int(),
+  unassigned: z.number().int(),
+  claimed: z.number().int(),
+});
+const inlineSchema7 = z.object({
+  userId: z.string().guid(),
+  role: z.enum(['agent', 'lead']),
+  idempotencyKey: z.string().min(8).max(200),
+});
+const inlineSchema8 = z.object({ ticketId: z.string().guid(), groupId: z.string().guid().nullable() });
+const inlineSchema9 = z.object({ ticketId: z.string(), groupId: z.string().nullable() });
+
 export function createSupportRouter(
   support: SupportService,
   loop?: TicketKbLoopObserver,
@@ -292,17 +333,8 @@ export function createSupportRouter(
     ),
 
     listAll: scopedProcedure('support:ops')
-      .input(
-        z
-          .object({
-            limit: z.number().int().positive().max(500).optional(),
-            filter: z.unknown().optional(),
-            sort: z.unknown().nullable().optional(),
-            q: z.string().max(200).optional(),
-          })
-          .optional(),
-      )
-      .output(z.array(supportTicketSchema))
+      .input(inlineSchema1)
+      .output(inlineSchema2)
       .query(async ({ ctx, input }) => {
         try {
           requireSupportOps(ctx.principal!);
@@ -409,7 +441,7 @@ export function createSupportRouter(
     ),
 
     ticketOrder: scopedProcedure('support:ops')
-      .input(z.object({ ticketId: z.string().guid(), orderId: z.string().guid() }).strict())
+      .input(inlineSchema3)
       .output(ticketOrderReadSchema)
       .query(async ({ ctx, input }) => {
         try {
@@ -576,16 +608,7 @@ export function createSupportRouter(
       }),
 
     responseTargetsSave: scopedProcedure('support:ops')
-      .input(
-        z.object({
-          firstReplyMinutes: z.number().int().min(1).max(525_600).nullable().optional(),
-          active: z.boolean().optional(),
-          expectedRevision: z.number().int().nonnegative(),
-          reason: z.string().trim().min(1).max(500),
-          approvalId: z.string().max(128).nullish(),
-          operationId: z.string().max(128).nullish(),
-        }),
-      )
+      .input(inlineSchema4)
       .output(responseTargetPolicySchema)
       .mutation(async ({ ctx, input }) => {
         const principal = principalOf(ctx.principal);
@@ -620,12 +643,7 @@ export function createSupportRouter(
       }),
 
     settle: scopedProcedure('support:ops')
-      .input(
-        z.object({
-          act: z.enum(['complete_withdrawal', 'unfreeze_account', 'move_money']),
-          ticketId: z.string().guid().optional(),
-        }),
-      )
+      .input(inlineSchema5)
       .mutation(async ({ ctx, input }) => {
         try {
           requireSupportOps(ctx.principal!);
@@ -798,19 +816,7 @@ export function createSupportRouter(
     ),
 
     queueMetrics: scopedProcedure('support:ops')
-      .output(
-        z.object({
-          asOf: z.string(),
-          total: z.number().int(),
-          open: z.number().int(),
-          pending: z.number().int(),
-          onHold: z.number().int(),
-          resolved: z.number().int(),
-          closed: z.number().int(),
-          unassigned: z.number().int(),
-          claimed: z.number().int(),
-        }),
-      )
+      .output(inlineSchema6)
       .query(async ({ ctx }) => {
         requireSupportOps(ctx.principal!);
         return support.queueMetrics(ctx.principal!.userId);
@@ -859,13 +865,7 @@ export function createSupportRouter(
     }),
 
     staffAppoint: scopedProcedure('support:ops')
-      .input(
-        z.object({
-          userId: z.string().guid(),
-          role: z.enum(['agent', 'lead']),
-          idempotencyKey: z.string().min(8).max(200),
-        }),
-      )
+      .input(inlineSchema7)
       .mutation(async ({ ctx, input }) => {
         try {
           requireSupportOps(ctx.principal!);
@@ -965,8 +965,8 @@ export function createSupportRouter(
     ),
 
     ticketSetGroup: scopedProcedure('support:ops')
-      .input(z.object({ ticketId: z.string().guid(), groupId: z.string().guid().nullable() }))
-      .output(z.object({ ticketId: z.string(), groupId: z.string().nullable() }))
+      .input(inlineSchema8)
+      .output(inlineSchema9)
       .mutation(async ({ ctx, input }) => {
         try {
           requireSupportOps(ctx.principal!);

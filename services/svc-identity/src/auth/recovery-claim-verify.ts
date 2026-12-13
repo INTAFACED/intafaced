@@ -13,6 +13,8 @@ import { serviceOfRequest, type IdentityS2s } from '../s2s-door.js';
 
 const RECOVERY_CLAIM_VERIFIERS: ReadonlySet<string> = new Set(['svc-bank']);
 
+const inlineSchema1 = z.object({ heirUserId: z.string().guid() }).strict();
+
 export function registerRecoveryClaimVerifyRoute(
   app: FastifyInstance,
   opts: {
@@ -38,7 +40,7 @@ export function registerRecoveryClaimVerifyRoute(
     return opts.verify(parsed.data);
   });
 
-  const estateParams = z.object({ heirUserId: z.string().guid() }).strict();
+  const estateParams = inlineSchema1;
   app.get(RECOVERY_ESTATES_PATH, async (req, reply) => {
     const { service } = serviceOfRequest(req, opts.internalSecret, opts.bodyBind, opts.s2s);
     if (service === null) {

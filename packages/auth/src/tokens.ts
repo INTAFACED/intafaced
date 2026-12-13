@@ -98,6 +98,8 @@ export interface IssueAccessInput {
 
 const SESSION_CLAIM_ID = z.string().guid();
 
+const inlineSchema1 = z.enum(STAFF_ENVS);
+
 export async function issueAccessToken(input: IssueAccessInput, config: TokenConfig): Promise<{ token: string; expiresAt: Date }> {
   for (const [name, value] of [
     ['familyId', input.familyId],
@@ -118,7 +120,7 @@ export async function issueAccessToken(input: IssueAccessInput, config: TokenCon
     if (!staffPermissionsClaimSchema.safeParse(staffPermissions).success) {
       throw new AuthError('staffPermissions must be distinct <area>:<verb> entries', 'token.invalid');
     }
-    if (!z.enum(STAFF_ENVS).safeParse(input.staffEnv).success) {
+    if (!inlineSchema1.safeParse(input.staffEnv).success) {
       throw new AuthError('staffPermissions needs the staffEnv it was resolved for', 'token.invalid');
     }
   }

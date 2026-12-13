@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 import { issueAccessToken, verifyAccessToken } from '@intafaced/auth';
 import type { Context } from '@intafaced/contracts';
@@ -42,7 +43,14 @@ describe('contact channels', () => {
   it('reads every channel as null before the owner sets one, signed out, and invents nothing', async () => {
     const { as } = await desk();
     const visitor = await as(null);
-    expect(await visitor.contactChannels()).toEqual({ email: null, phone: null, chatHours: null, revision: 0, updatedAt: null });
+    expect(await visitor.contactChannels()).toEqual({
+      email: null,
+      phone: null,
+      chatHours: null,
+      replyTime: null,
+      revision: 0,
+      updatedAt: null,
+    });
   });
 
   it('a lead sets a channel and a visitor reads it back', async () => {
@@ -108,7 +116,25 @@ describe('contact channels', () => {
     expect(contact.log[0]!.after.email).toBe('help@example.test');
   });
 
+  // Catches: the reply time dropped on write or read, or markup and an over-long line stored for every visitor to see; the contract checks input shape, not what the store keeps.
+  it('a lead sets the reply time a visitor reads on Help, and markup or a long line is refused', async () => {
+    const { contact, as, lead } = await desk();
+    const after = await lead.setContactChannels({ ...set, expectedRevision: 0, replyTime: ' Replies in about 2 hours ' });
+    expect(after).toMatchObject({ email: null, phone: null, chatHours: null, replyTime: 'Replies in about 2 hours', revision: 1 });
+    expect(await (await as(null)).contactChannels()).toEqual(after);
+    for (const replyTime of ['<b>soon</b>', 'x'.repeat(81), '   '])
+      await expect(lead.setContactChannels({ ...set, expectedRevision: 1, replyTime })).rejects.toMatchObject({ code: 'BAD_REQUEST' });
+    const cleared = await lead.setContactChannels({ ...set, expectedRevision: 1, replyTime: null });
+    expect(cleared).toMatchObject({ replyTime: null, revision: 2 });
+    expect(contact.log.map((row) => row.after.replyTime)).toEqual(['Replies in about 2 hours', null]);
+  });
+
   it('fingerprints the fields and the reason, not the actor or the time', () => {
+    const before = createHash('sha256')
+      .update(JSON.stringify([[['email', 'a@b.test'], null, null], 'r']))
+      .digest('hex');
+    expect(contactFingerprint({ email: 'a@b.test' }, 'r')).toBe(before);
+    expect(contactFingerprint({ replyTime: 'Soon' }, 'r')).not.toBe(contactFingerprint({}, 'r'));
     expect(contactFingerprint({ email: 'a@b.test' }, 'r')).toBe(contactFingerprint({ email: 'a@b.test' }, 'r'));
     expect(contactFingerprint({ email: 'a@b.test' }, 'r')).not.toBe(contactFingerprint({ phone: 'a@b.test' }, 'r'));
     expect(contactFingerprint({ email: null }, 'r')).not.toBe(contactFingerprint({}, 'r'));

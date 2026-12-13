@@ -445,6 +445,76 @@ function toReviewOut(row: ReviewRecord, viewerId?: string): z.infer<typeof P2P_R
   };
 }
 
+const inlineSchema1 = z
+  .object({
+    takerId: z.string().guid(),
+    side: z.enum(['buy', 'sell']),
+    asset: z.string().min(1).max(16),
+    fiatCurrency: z.string().length(3),
+    size: amountString,
+    price: amountString,
+    expiresAt: z.string().min(1),
+    capacity: z.string().optional(),
+    firmness: z.string().optional(),
+    lastLook: z.union([z.boolean(), z.string()]).optional(),
+  })
+  .strict();
+const inlineSchema2 = z.object({ quoteId: z.string().guid(), assertedPrice: amountString.optional() }).strict();
+const inlineSchema3 = z.object({ quoteId: z.string().guid() }).strict();
+const inlineSchema4 = z.object({ quoteId: z.string().guid() }).strict();
+const inlineSchema5 = z
+  .object({
+    quoteId: z.string().guid(),
+    allocations: z.array(z.object({ receivingAccount: z.string().min(1).max(120) }).passthrough()).min(1),
+  })
+  .strict();
+const inlineSchema6 = z
+  .object({
+    quoteId: z.string().guid(),
+    receivingAccount: z.string().min(1).max(120),
+  })
+  .strict();
+const inlineSchema7 = z.object({ limit: z.number().int().min(1).max(200) });
+const inlineSchema8 = z.object({ cases: z.array(P2P_REMARK_CASE) });
+const inlineSchema9 = z.object({
+  tradeId: z.string().guid(),
+  resolution: z.enum(['release', 'refund']),
+  notes: z.string().max(2000).optional(),
+  approvalId: z.string().max(128).optional(),
+  operationId: z.string().max(128).optional(),
+});
+const inlineSchema10 = z
+  .object({
+    status: z.enum(['open', 'resolved']).optional(),
+    limit: z.number().int().min(1).max(200).optional(),
+    cursor: z.string().max(200).nullable().optional(),
+  })
+  .optional();
+const inlineSchema11 = z.object({ disputes: z.array(disputeOutput), nextCursor: z.string().nullable() });
+const inlineSchema12 = z.object({
+  userId: z.string(),
+  at: z.string(),
+  offers: z.array(z.unknown()),
+  trades: z.array(z.unknown()),
+  disputes: z.array(z.unknown()),
+  orderReviews: z.array(z.unknown()),
+  remarkCases: z.array(z.unknown()),
+  offerEdits: z.array(z.unknown()),
+  shareLinks: z.array(z.unknown()),
+  presence: z.unknown().nullable(),
+  bulkRuns: z.array(z.unknown()),
+  reputation: z.unknown().nullable(),
+  instruments: z.array(z.unknown()),
+  riskAcceptances: z.array(z.unknown()),
+  notCovered: z.array(z.string()),
+});
+const inlineSchema13 = z.object({
+  userId: z.string(),
+  at: z.string(),
+  erased: z.array(z.object({ category: z.string(), rows: z.number().int() })),
+  retained: z.array(z.object({ category: z.string(), rows: z.number().int(), reason: z.string() })),
+});
+
 export function createP2pRouter(
   p2p: P2pService,
   instruments: InstrumentService,
@@ -665,22 +735,7 @@ export function createP2pRouter(
   const handWritten = router({
     rfq: router({
       quote: merchantApiProcedure('p2p:write')
-        .input(
-          z
-            .object({
-              takerId: z.string().guid(),
-              side: z.enum(['buy', 'sell']),
-              asset: z.string().min(1).max(16),
-              fiatCurrency: z.string().length(3),
-              size: amountString,
-              price: amountString,
-              expiresAt: z.string().min(1),
-              capacity: z.string().optional(),
-              firmness: z.string().optional(),
-              lastLook: z.union([z.boolean(), z.string()]).optional(),
-            })
-            .strict(),
-        )
+        .input(inlineSchema1)
         .output(blockQuoteOutput)
         .mutation(async ({ ctx, input }) =>
           guard(async () =>
@@ -700,7 +755,7 @@ export function createP2pRouter(
         ),
 
       accept: merchantApiProcedure('p2p:write')
-        .input(z.object({ quoteId: z.string().guid(), assertedPrice: amountString.optional() }).strict())
+        .input(inlineSchema2)
         .output(blockQuoteOutput)
         .mutation(async ({ ctx, input }) =>
           guard(async () =>
@@ -712,24 +767,17 @@ export function createP2pRouter(
         ),
 
       expire: merchantApiProcedure('p2p:write')
-        .input(z.object({ quoteId: z.string().guid() }).strict())
+        .input(inlineSchema3)
         .output(blockQuoteOutput)
         .mutation(async ({ ctx, input }) => guard(async () => requireBlockRfq().expire(ctx.principal, { quoteId: input.quoteId }))),
 
       get: merchantApiProcedure('p2p:read')
-        .input(z.object({ quoteId: z.string().guid() }).strict())
+        .input(inlineSchema4)
         .output(blockQuoteOutput)
         .query(async ({ ctx, input }) => guard(async () => requireBlockRfq().get(ctx.principal, input.quoteId))),
 
       allocate: merchantApiProcedure('p2p:write')
-        .input(
-          z
-            .object({
-              quoteId: z.string().guid(),
-              allocations: z.array(z.object({ receivingAccount: z.string().min(1).max(120) }).passthrough()).min(1),
-            })
-            .strict(),
-        )
+        .input(inlineSchema5)
         .mutation(async ({ ctx, input }) =>
           guard(async () =>
             requireBlockRfq().allocate(ctx.principal, {
@@ -740,14 +788,7 @@ export function createP2pRouter(
         ),
 
       giveUp: merchantApiProcedure('p2p:write')
-        .input(
-          z
-            .object({
-              quoteId: z.string().guid(),
-              receivingAccount: z.string().min(1).max(120),
-            })
-            .strict(),
-        )
+        .input(inlineSchema6)
         .mutation(async ({ ctx, input }) =>
           guard(async () =>
             requireBlockRfq().giveUp(ctx.principal, {
@@ -839,8 +880,8 @@ export function createP2pRouter(
       ),
 
       remarkCases: merchantApiProcedure('p2p:read')
-        .input(z.object({ limit: z.number().int().min(1).max(200) }))
-        .output(z.object({ cases: z.array(P2P_REMARK_CASE) }))
+        .input(inlineSchema7)
+        .output(inlineSchema8)
         .query(async ({ ctx, input }) =>
           guard(async () => {
             assertModerator(ctx.principal, moderatorUserIds);
@@ -874,15 +915,7 @@ export function createP2pRouter(
       ),
 
       resolve: merchantApiProcedure('p2p:read')
-        .input(
-          z.object({
-            tradeId: z.string().guid(),
-            resolution: z.enum(['release', 'refund']),
-            notes: z.string().max(2000).optional(),
-            approvalId: z.string().max(128).optional(),
-            operationId: z.string().max(128).optional(),
-          }),
-        )
+        .input(inlineSchema9)
         .output(P2P_TRADE)
         .mutation(async ({ ctx, input }) =>
           guard(async () => {
@@ -944,16 +977,8 @@ export function createP2pRouter(
         ),
 
       mine: merchantApiProcedure('p2p:read')
-        .input(
-          z
-            .object({
-              status: z.enum(['open', 'resolved']).optional(),
-              limit: z.number().int().min(1).max(200).optional(),
-              cursor: z.string().max(200).nullable().optional(),
-            })
-            .optional(),
-        )
-        .output(z.object({ disputes: z.array(disputeOutput), nextCursor: z.string().nullable() }))
+        .input(inlineSchema10)
+        .output(inlineSchema11)
         .query(async ({ ctx, input }) =>
           guard(async () => {
             const page = await p2p.listMyDisputes({
@@ -1036,25 +1061,7 @@ export function createP2pRouter(
 
     data: router({
       export: merchantApiProcedure('p2p:read')
-        .output(
-          z.object({
-            userId: z.string(),
-            at: z.string(),
-            offers: z.array(z.unknown()),
-            trades: z.array(z.unknown()),
-            disputes: z.array(z.unknown()),
-            orderReviews: z.array(z.unknown()),
-            remarkCases: z.array(z.unknown()),
-            offerEdits: z.array(z.unknown()),
-            shareLinks: z.array(z.unknown()),
-            presence: z.unknown().nullable(),
-            bulkRuns: z.array(z.unknown()),
-            reputation: z.unknown().nullable(),
-            instruments: z.array(z.unknown()),
-            riskAcceptances: z.array(z.unknown()),
-            notCovered: z.array(z.string()),
-          }),
-        )
+        .output(inlineSchema12)
         .query(async ({ ctx }) =>
           guard(async () => {
             const out = await requireErasure(erasure).exportFor(ctx.principal.userId);
@@ -1063,14 +1070,7 @@ export function createP2pRouter(
         ),
 
       erase: merchantApiProcedure('p2p:write')
-        .output(
-          z.object({
-            userId: z.string(),
-            at: z.string(),
-            erased: z.array(z.object({ category: z.string(), rows: z.number().int() })),
-            retained: z.array(z.object({ category: z.string(), rows: z.number().int(), reason: z.string() })),
-          }),
-        )
+        .output(inlineSchema13)
         .mutation(async ({ ctx }) =>
           guard(async () => {
             const report = await requireErasure(erasure).eraseFor(ctx.principal.userId);

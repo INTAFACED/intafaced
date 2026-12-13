@@ -89,6 +89,12 @@ async function ledgerOf(who) {
 
 /** The person's own svc-bank API through Edge, with a session of its own (not the browser's), kept a few minutes so each call spends no new code. */
 const sessions = new Map();
+/** The headers of `who`'s kept API session, for identity calls made beside the bank's. */
+const tokens = new Map();
+async function bankHeaders(who) {
+  await bank(who);
+  return { headers: tokens.get(who.email) };
+}
 async function bank(who) {
   const held = sessions.get(who.email);
   if (held && Date.now() - held.at < 4 * 60_000) return held.client;
@@ -101,6 +107,7 @@ async function bank(who) {
   const token = login?.result?.data?.accessToken;
   if (!token) throw new Error(`sign-in for ${who.email} refused: ${status} ${JSON.stringify(login).slice(0, 300)}`);
   const headers = { origin: ORIGIN, authorization: `Bearer ${token}` };
+  tokens.set(who.email, headers);
   const answer = async (res) => {
     const body = await res.json();
     if (!res.ok)
@@ -125,6 +132,31 @@ async function bank(who) {
   };
   sessions.set(who.email, { at: Date.now(), client });
   return client;
+}
+
+/** `who`'s own fresh step-up for approving `runId`, confirmed by API with their next authenticator code: the single-use approval id. */
+async function approveRunStepUp(who, runId) {
+  const { headers } = await bankHeaders(who);
+  const post = (route, body) =>
+    fetch(`${EDGE}/api/identity/trpc/${route}`, {
+      method: 'POST',
+      headers: { ...headers, 'content-type': 'application/json' },
+      body: JSON.stringify(body),
+    }).then(json);
+  const begun = await post('stepUp.begin', {
+    scope: 'bank.step_up.businessPayouts.approveRun',
+    purpose: 'businessPayouts.approveRun',
+    target: runId,
+    fields: { runId },
+  });
+  const challengeId = begun.body?.result?.data?.challengeId;
+  if (begun.status !== 200 || !challengeId)
+    throw new Error(`step-up begin refused: ${begun.status} ${JSON.stringify(begun.body).slice(0, 300)}`);
+  const done = await post('stepUp.complete', { challengeId, totpCode: await codeFor(who) });
+  const approval = done.body?.result?.data?.stepUpApprovalId;
+  if (done.status !== 200 || !approval)
+    throw new Error(`step-up complete refused: ${done.status} ${JSON.stringify(done.body).slice(0, 300)}`);
+  return approval;
 }
 
 function ok(res) {
@@ -370,6 +402,13 @@ test(`${J} #2 funds and confirms the batch: a funding step; at or above the thre
     ok: false,
     code: 'bank.business_self_approve',
   });
+  // With their own fresh confirmation for this run, the confirmer is still refused: a run needs a different approver.
+  expect(
+    await own.mutate('businessPayouts.approveRun', { runId: big.id, stepUpApprovalId: await approveRunStepUp(w.owner, big.id) }),
+  ).toMatchObject({
+    ok: false,
+    code: 'bank.business_self_approve',
+  });
   expect(await held(own, accountId)).toBe('700');
   // Nothing has reached the partner under the run waiting for approval.
   expect(await partnerSent(accountId, big.partnerKey)).toEqual([]);
@@ -377,6 +416,7 @@ test(`${J} #2 funds and confirms the batch: a funding step; at or above the thre
   await inBusiness(page, w.approver, name);
   await expect(page.getByTestId('bulk-run')).toHaveAttribute('data-id', big.id);
   await page.getByRole('button', { name: 'Approve run' }).click();
+  await stepUp(page, w.approver);
   await expect(page.getByTestId('bulk-run')).toHaveAttribute('data-status', 'sent');
   const sent = ok(await own.query('businessPayouts.run', { runId: big.id }));
   expect(sent.partnerKey).toBe(`bank.business.bulk-pay:${big.id}`);
