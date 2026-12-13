@@ -47,13 +47,6 @@ import { createSubMerchantRouter } from './submerchant-router.js';
 import { createSubscriptionRouter } from './subscription-router.js';
 import { scriptedSql, type SqlCall } from './scripted-sql.testkit.js';
 
-/**
- * List/history page size is refuse-closed when unset (tRPC + REST).
- *
- * Omit used to invent a 50-row (or 100-row) page. Blank must refuse.
- * Owner/client may pass 50 / 100 explicitly.
- */
-
 function refusePay(fn: (n: number | undefined) => number, code: string) {
   expect(() => fn(undefined)).toThrow(PayError);
   expect(() => fn(Number.NaN)).toThrow(PayError);
@@ -273,7 +266,6 @@ describe('svc-pay list/history limit unset refuse', () => {
             ? [subscriptionRow]
             : [],
       );
-    /** The page size the service sent: the value bound right after `LIMIT`. */
     const sentLimit = (calls: readonly SqlCall[]): unknown => {
       for (const call of calls) {
         const at = call.text.split('$?').findIndex((part) => /LIMIT\s*$/.test(part));
@@ -288,7 +280,6 @@ describe('svc-pay list/history limit unset refuse', () => {
     };
     const given = async (run: (sql: Sql) => Promise<unknown>, expected: number) => {
       const { sql, calls } = db();
-      // Only what was asked of the database matters here; a page built from no rows may still refuse after it.
       await run(sql).catch(() => undefined);
       expect(sentLimit(calls)).toBe(expected);
     };
@@ -316,7 +307,6 @@ describe('svc-pay list/history limit unset refuse', () => {
     await omitted((sql) => new MerchantStateService(sql).history(MERCHANT), 'pay.merchant_state_history_limit_unset');
     await given((sql) => new MerchantStateService(sql).history(MERCHANT, 7), 7);
 
-    // The subtree reads refuse a blank page before they look at the tree at all.
     await omitted((sql) => new SubMerchantService(sql).listSubMerchants(MERCHANT, OTHER), 'pay.submerchant_list_limit_unset');
     await omitted((sql) => new SubMerchantService(sql).listPermissions(MERCHANT, OTHER), 'pay.submerchant_permission_list_limit_unset');
     await omitted(
@@ -336,7 +326,6 @@ describe('svc-pay list/history limit unset refuse', () => {
     await omitted((sql) => subs(sql).runDueSubscriptions(), 'pay.due_subscriptions_batch_limit_unset');
     await given((sql) => subs(sql).runDueSubscriptions({ limit: 7 }), 7);
 
-    // The fraud queue and the webhook store page in memory: the omitted page refuses, a given one is what is asked for.
     expect(() => new MemoryFraudReviewQueue().listOpen(MERCHANT)).toThrow(
       expect.objectContaining({ code: 'pay.fraud_review_list_limit_unset' }),
     );
@@ -398,12 +387,10 @@ describe('svc-pay list/history limit unset refuse', () => {
       pricing: { feeBps: 100 },
       settlementPrefs: {},
     };
-    /** The router's refusal carries the service's code, in its cause or its words. */
     const refusedWith = (code: string) => (err: unknown) => {
       const e = err as { message?: string; cause?: { code?: string } };
       return e.cause?.code === code || String(e.message).includes(code);
     };
-    /** A stand-in that keeps what each method was asked, then answers as the real one does on a blank page. */
     function recording<T>(answers: Record<string, (...args: never[]) => unknown>) {
       const calls: Array<{ method: string; args: unknown[] }> = [];
       const service = new Proxy(
@@ -428,7 +415,6 @@ describe('svc-pay list/history limit unset refuse', () => {
       return { service, argsOf };
     }
 
-    // svc-pay's own tRPC router: merchant.listLinks hands the input on without a page of its own.
     const pay = recording<PayService>({
       getMerchant: async () => merchant,
       listPaymentLinks: async (_m: string, query: { limit?: number }) => assertPaymentLinkListLimit(query.limit),
@@ -438,7 +424,6 @@ describe('svc-pay list/history limit unset refuse', () => {
       refusedWith('pay.payment_link_list_limit_unset'),
     );
     expect(pay.argsOf('listPaymentLinks')[1]).not.toHaveProperty('limit');
-    // payment.history, withdrawal.mine and fraud.listOpenReviews hand an omitted page on as omitted too.
     const PAYMENT = '66666666-6666-4666-8666-666666666666';
     const reads = recording<PayService>({
       getMerchant: async () => merchant,
@@ -448,7 +433,6 @@ describe('svc-pay list/history limit unset refuse', () => {
     const money = recording<UserMoneyService>({
       listWithdrawals: async (_u: string, limit?: number) => assertWithdrawalListLimit(limit),
     });
-    // With no database the router reads the in-process review queue.
     const listOpen = vi.spyOn(defaultFraudReviewQueue, 'listOpen');
     const readsRouter = createPayRouter(reads.service, new RailRegistry([]), money.service);
     await expect(readsRouter.createCaller(ctx(['pay:read'])).payment.history({ paymentId: PAYMENT })).rejects.toSatisfy(
@@ -464,13 +448,11 @@ describe('svc-pay list/history limit unset refuse', () => {
     );
     expect(listOpen).toHaveBeenCalledWith(undefined, undefined);
     listOpen.mockRestore();
-    // The records' inputs keep limit optional and undefaulted, so an omitted limit reaches the service's refusal.
     const noLimit = PAY_MERCHANT_LIST_LINKS.input.safeParse({ merchantId: MERCHANT });
     expect(noLimit.success && !('limit' in noLimit.data)).toBe(true);
     const omittedHistory = PAY_PAYMENT_HISTORY.input.safeParse({ paymentId: MERCHANT });
     expect(omittedHistory.success && !('limit' in omittedHistory.data)).toBe(true);
 
-    // KYB and pricing history (operator reads).
     const kyb = recording<KybService>({ history: async (_m: string, limit?: number) => assertKybHistoryLimit(limit) });
     const psp = recording<PspModeService>({ pricingHistory: async (_m: string, limit?: number) => assertPricingHistoryLimit(limit) });
     const kybCaller = createKybPspRouter(kyb.service, psp.service).createCaller(ctx(['admin:read']));
@@ -481,7 +463,6 @@ describe('svc-pay list/history limit unset refuse', () => {
     );
     expect(psp.argsOf('pricingHistory')).toEqual([MERCHANT, undefined]);
 
-    // Merchant state history: the shared input requires a limit and is never defaulted, so an omitted one is refused.
     expect(PAY_ACCOUNT_CONTROLS_HISTORY.input).toBe(accountControlHistoryInputSchema);
     expect(PAY_ACCOUNT_CONTROLS_HISTORY.input.safeParse({ target: { area: 'merchant', merchantId: MERCHANT } }).success).toBe(false);
     const controls = recording<MerchantAccountControls>({});
@@ -490,7 +471,6 @@ describe('svc-pay list/history limit unset refuse', () => {
       code: 'BAD_REQUEST',
     });
 
-    // PayFac subtree reads.
     const tree = recording<SubMerchantService>({
       listSubMerchants: async (_a: string, _m: string, limit?: number) => assertSubMerchantListLimit(limit),
       listPermissions: async (_a: string, _s: string, limit?: number) => assertPermissionListLimit(limit),
@@ -510,7 +490,6 @@ describe('svc-pay list/history limit unset refuse', () => {
     );
     expect(tree.argsOf('permissionHistory')).toEqual([MERCHANT, MERCHANT, undefined]);
 
-    // Subscriptions: the fleet lists and the cycle journal.
     const subs = recording<SubscriptionService>({
       getSubscription: async () => ({ id: SUB, merchantId: MERCHANT }),
       listMandates: async (_m: string, o: { limit?: number }) => assertMandateListLimit(o.limit),

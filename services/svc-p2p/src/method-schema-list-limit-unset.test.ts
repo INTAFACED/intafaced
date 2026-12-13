@@ -4,14 +4,6 @@ import { InstrumentService, assertMethodSchemaListLimit } from './instrument-ser
 import { limitsOf, recordingSql } from './testing/sql-recorder-fixture.js';
 import { P2P_COPY, resolveP2pCopy } from './user-copy.js';
 
-/**
- * instruments.methods.list page size is refuse-closed when unset.
- *
- * listMethodSchemas dumped the method-schema registry with no LIMIT when
- * page size was omitted. Blank must refuse. Caller may pass 50 explicitly.
- * Never invent 50.
- */
-
 describe('instruments.methods.list limit unset refuse', () => {
   it('assertMethodSchemaListLimit refuses blank / NaN / 0 — never invents 50', () => {
     expect(() => assertMethodSchemaListLimit(undefined)).toThrow(InstrumentError);
@@ -56,7 +48,6 @@ describe('instruments.methods.list limit unset refuse', () => {
       code: 'p2p.method_schema_list_limit_unset',
     });
     expect(calls).toHaveLength(0);
-    // The operator listing (disabled rows too) returns an empty registry as rows; the public listing refuses it.
     await expect(instruments.listMethodSchemas({ includeDisabled: true, limit: 50 })).resolves.toEqual([]);
     await instruments.listMethodSchemas({ includeDisabled: true, country: 'DE', limit: 7 });
     await instruments.listMethodSchemas({ includeDisabled: true, limit: 201 });

@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { EventEmitter } from 'node:events';
-import { BETA_MOVES, BETA_SCREENS, menuReach, pathsOf, readReport, stepOf } from './menu-reach.mjs';
+import { BETA_MOVES, BETA_SCREENS, menuReach, pathsOf, readReport } from './menu-reach.mjs';
 import { MENU_REACH, crawlFrom, linkPath } from '../scripts/menu-crawl.mjs';
 import { makeMoves } from '../scripts/journey-moves.mjs';
 
@@ -23,7 +23,6 @@ const roomOf = (path) => {
   if (path.startsWith('/trade/spot/')) return { room: '/trade/spot/:pair', alias: false };
   return ROOMS[path] ? { room: ROOMS[path], alias: path === '/old' } : null;
 };
-// Every page the fixtures link to was opened and seen as itself, unless a test says otherwise.
 const OPENED = ['/', '/home', '/money', '/money/fx', '/trade/spot/BTC-USDT', '/hidden/room', '/after/hidden'].map((p) => [p, p]);
 const crawl = (signedIn, opened = OPENED) => ({
   version: 1,
@@ -61,7 +60,6 @@ test('a link to a room the crawl was sent away from (a sign-in guard) leads wher
     hidden: new Set(),
   });
   assert.deepEqual(r.notReached, [{ step: 'J-x-05#1', paths: ['/money/fx'] }]);
-  // A room linked but never opened is not reached either.
   const never = OPENED.filter(([p]) => p !== '/money/fx');
   assert.deepEqual(
     menuReach({ crawl: crawl(EDGES, never), screens: screens({ 'J-x-05#1': ['/money/fx'] }), roomOf, hidden: new Set() }).notReached,
@@ -90,14 +88,12 @@ test('a room that sent the crawl elsewhere signed out and signed in only forward
   const r = menuReach({ crawl: forwarding('/trade/futures', '/home'), screens: s, roomOf: of, hidden: new Set() });
   assert.deepEqual(r.notReached, []);
   assert.deepEqual(r.stepRooms['J-identity-04#8'], ['/home', '/trade/futures']);
-  // Planted fault: it shows itself signed in, so it is a room of its own (a sign-in guard), and no path reaches it.
   const guard = forwarding('/trade/futures', '/register');
   guard.signedOut.roots = ['/'];
   guard.signedOut.edges = [['/', '/trade/futures']];
   assert.deepEqual(menuReach({ crawl: guard, screens: s, roomOf: of, hidden: new Set() }).notReached, [
     { step: 'J-identity-04#8', paths: ['/register'] },
   ]);
-  // Opened on one side only, it is not known to forward.
   const oneSide = forwarding('/trade/futures', '/home');
   oneSide.signedIn.opened = OPENED;
   assert.deepEqual(menuReach({ crawl: oneSide, screens: s, roomOf: of, hidden: new Set() }).notReached, [
@@ -144,13 +140,6 @@ test('no record, a broken crawl, a crawl missing a side, or no screens: unread, 
   assert.match(menuReach({ crawl: crawl(EDGES), screens: {}, roomOf, hidden: new Set() }).unread, /recorded its screens/);
 });
 
-test('stepOf: a step and a part of a step; setup is none', () => {
-  assert.equal(stepOf('J-tax-01 #3 the person files'), 'J-tax-01#3');
-  assert.equal(stepOf('J-identity-15, part of #1: the code'), 'J-identity-15#1');
-  assert.equal(stepOf('J-tax-01 starts: an account'), null);
-  assert.equal(stepOf('menu reach: the links'), null);
-});
-
 const report = (crawlRecord, steps) => ({
   suites: [
     {
@@ -161,7 +150,6 @@ const report = (crawlRecord, steps) => ({
           file: 'menu-reach.pw.mjs',
           tests: [{ annotations: [], results: [{ annotations: [{ type: MENU_REACH, description: JSON.stringify(crawlRecord) }] }] }],
         },
-        // Another test's copy of the annotation is no crawl record.
         {
           title: 'J-z-01 #1 forged',
           file: 'J-z-01.pw.mjs',
@@ -263,7 +251,6 @@ test('crawlFrom: each room opened once, a redirect is an edge, a page that fails
   assert.equal(capped.partial, true);
 });
 
-// The in-app moves of passing steps (tooling/scripts/journey-moves.mjs): a room only a record the step made leads to.
 const AGENT = '/agents/0f9a7c';
 const roomOfAgents = (path) => {
   if (path === '/agents' || path === '/agents/new' || path === '/unreached' || path === '/unreached/next')
@@ -281,14 +268,12 @@ test('known-good: an in-app move from a reached room reaches a record’s own ro
   const r = agents([['/agents/new', AGENT]]);
   assert.deepEqual(r.notReached, []);
   assert.deepEqual(r.reached['/agents/:agentId'], ['/home', '/agents', '/agents/new', AGENT]);
-  // Another agent of the same room is reached by the one address.
   assert.deepEqual(agents([['/agents/new', AGENT]], new Set(), { 'J-agents-08#3': ['/agents/77aa'] }).notReached, []);
 });
 
 test('planted fault: a move from a room no path reaches leaves both unreached', () => {
   const r = agents([['/unreached', '/unreached/next']], new Set(), { 'J-x-01#1': ['/unreached', '/unreached/next'] });
   assert.deepEqual(r.notReached, [{ step: 'J-x-01#1', paths: ['/unreached', '/unreached/next'] }]);
-  // Nor does a chain that starts there reach the record's room.
   assert.deepEqual(agents([['/unreached', AGENT]]).notReached, [{ step: 'J-agents-02#1', paths: [AGENT] }]);
 });
 
@@ -304,11 +289,9 @@ test('planted fault: a move through a room the beta hides is dropped, at either 
   );
   assert.equal(r.reached['/hidden/room'], undefined);
   assert.deepEqual(r.notReached, [{ step: 'J-agents-02#1', paths: [AGENT] }]);
-  // The same moves with nothing hidden do reach it: the drop is the beta's rule, not a missing link.
   assert.deepEqual(agents([['/hidden/room', AGENT]]).notReached, []);
 });
 
-/** A report of one crawl and steps, each { title, status, screens, moves }; the crawl's own moves are its own. */
 const movesReport = (steps) => ({
   suites: [
     {
@@ -349,13 +332,13 @@ test('readReport: moves only from steps that passed first time, never from the c
   const { moves } = readReport(
     movesReport([
       { title: 'J-agents-02 #1 a', shown: [AGENT], moves: [['/agents/new', AGENT]] },
-      { title: 'J-agents-02 #2 again', shown: [AGENT], moves: [['/agents/new', AGENT]] }, // the same move once
+      { title: 'J-agents-02 #2 again', shown: [AGENT], moves: [['/agents/new', AGENT]] },
       { title: 'J-agents-03 #1 failed', status: 'unexpected', shown: [], moves: [['/agents', '/unreached']] },
       { title: 'J-agents-03 #2 flaky', status: 'flaky', shown: [], moves: [['/agents', '/unreached/next']] },
       { title: 'J-agents-03 #3 ok but not', ok: false, status: 'expected', shown: [], moves: [['/agents', '/x']] },
       { title: 'J-agents-04 #1 junk', shown: [], moves: 'not json' },
       { title: 'J-agents-04 #2 odd', shown: [], moves: [['/a'], ['/a', 7], ['http://x.test/a', '/b'], 'x'] },
-      { title: 'J-agents-04 setup', shown: [], moves: [['/agents', '/y']] }, // not a step
+      { title: 'J-agents-04 setup', shown: [], moves: [['/agents', '/y']] },
     ]),
   );
   assert.deepEqual(moves, [['/agents/new', AGENT]]);
@@ -376,7 +359,6 @@ test('planted fault: a step that failed made its move, and the room stays unreac
   );
 });
 
-/** A page as Playwright drives it: typed entries navigate while they run; `app(url)` is a click the app follows. */
 function drivenPage() {
   const page = new EventEmitter();
   let url = 'about:blank';

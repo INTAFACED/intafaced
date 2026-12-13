@@ -1,0 +1,26 @@
+import { useResource } from '../../../../shared/resource';
+import { useSession } from '../../../session';
+import { verificationStatus } from '../../../account';
+import { tradeAccess } from '../markets/TradeAccess';
+import { callAs } from '../../../../shared/api';
+import { IDENTITY_KYC_STATUS } from '@intafaced/contracts/identity-kyc-procedures';
+
+export const KYC_REQUIRED = 'denied.kyc_required';
+
+export type Access = 'loading' | 'unread' | 'verified' | 'verify' | 'review';
+export function useTradeAccess(): Access {
+  const { api, userId } = useSession();
+  const { resource } = useResource(
+    (signal) =>
+      userId
+        ? callAs(api, IDENTITY_KYC_STATUS, { limit: 1 }, verificationStatus(userId, 1), { signal })
+        : Promise.resolve({ ok: true as const, data: null }),
+    `venue-desk-access:${userId ?? 'guest'}`,
+  );
+  if (resource.status === 'loading') return 'loading';
+  if (resource.status !== 'ready' || resource.data === null) return 'unread';
+  const state = tradeAccess(resource.data);
+  if (state.kind === 'verified') return 'verified';
+  if (state.kind === 'pending') return 'review';
+  return state.kind === 'unread' ? 'unread' : 'verify';
+}

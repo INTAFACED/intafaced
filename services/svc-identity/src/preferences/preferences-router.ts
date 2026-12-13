@@ -29,20 +29,19 @@ function preferenceError(error: unknown): never {
   throw error;
 }
 
+const inlineSchema1 = z
+  .object({
+    locales: z.array(z.string()),
+    displayCurrencies: z.array(z.string()),
+    defaultDisplayCurrency: z.literal('USD'),
+  })
+  .strict();
+
 export function createPreferencesRouter(sql: Sql, settings?: PreferenceSettings) {
   return router({
     preferences: router({
-      /** What the display page may offer: the shipped languages and the currencies the owner lists (empty = unset, USD only). */
       options: scopedProcedure('identity:read')
-        .output(
-          z
-            .object({
-              locales: z.array(z.string()),
-              displayCurrencies: z.array(z.string()),
-              defaultDisplayCurrency: z.literal('USD'),
-            })
-            .strict(),
-        )
+        .output(inlineSchema1)
         .query(() => ({
           locales: SUPPORTED_LOCALES.map((entry) => entry.code as string),
           displayCurrencies: [...(settings?.displayCurrencies ?? [])],
@@ -73,12 +72,6 @@ export function createPreferencesRouter(sql: Sql, settings?: PreferenceSettings)
         },
         codedRefusal,
       ),
-      /**
-       * A person's watchlists for svc-notify's watchlist alerts (J-charts-desk-09 #7): each list's id, name and symbols. Service
-       * only: `serviceProcedureFor` proves the caller is svc-notify before the input is parsed. A read of the view record and
-       * nothing else; a POST only because the caller signs the body. A stored record that is not the shape refuses, so the
-       * caller says it has no answer instead of reading the lists as empty.
-       */
       watchlistsFor: serviceProcedureFor(IDENTITY_WATCHLISTS_CALLERS)
         .input(identityWatchlistsInputSchema)
         .output(identityWatchlistsSchema)
@@ -88,8 +81,8 @@ export function createPreferencesRouter(sql: Sql, settings?: PreferenceSettings)
           `;
           try {
             return watchlistsAnswer(parseStoredWatchlists(row?.value ?? null));
-          } catch {
-            throw new TRPCError({ code: 'PRECONDITION_FAILED', message: 'identity.watchlists_record_invalid' });
+          } catch (cause) {
+            throw new TRPCError({ code: 'PRECONDITION_FAILED', message: 'identity.watchlists_record_invalid', cause });
           }
         }),
     }),

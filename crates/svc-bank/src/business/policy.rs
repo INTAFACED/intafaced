@@ -1,9 +1,5 @@
-//! `business/business-policy.ts`: the roles, the capability table every check asks, the separation of duties and the
-//! public policy board.
-
 use service_kit::json::Json;
 
-/// `BUSINESS_ROLES`, in the table's order.
 pub const ROLES: [&str; 8] = [
     "admin",
     "maker",
@@ -15,7 +11,6 @@ pub const ROLES: [&str; 8] = [
     "non_signing_admin",
 ];
 
-/// `BusinessCapability`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Capability {
     View,
@@ -25,7 +20,6 @@ pub enum Capability {
     ManageTeam,
 }
 
-/// `BUSINESS_ROLE_CAPABILITIES`: what each role may do. A role the table does not know may do nothing.
 pub fn capabilities(role: &str) -> &'static [Capability] {
     use Capability::{Approve, ManageTeam, Propose, Sign, View};
     match role {
@@ -39,12 +33,10 @@ pub fn capabilities(role: &str) -> &'static [Capability] {
     }
 }
 
-/// `roleCan`.
 pub fn role_can(role: &str, capability: Capability) -> bool {
     capabilities(role).contains(&capability)
 }
 
-/// `rolesWith(capability).join('|')`: the roles that hold a capability, in table order, for an error message.
 pub fn roles_with(capability: Capability) -> String {
     ROLES
         .iter()
@@ -54,7 +46,6 @@ pub fn roles_with(capability: Capability) -> String {
         .join("|")
 }
 
-/// `dutyClash`: one person may not hold two duties on one request; an absent (or blank) duty is not compared.
 pub fn duty_clash(
     initiator: Option<&str>,
     approver: Option<&str>,
@@ -76,10 +67,8 @@ pub fn duty_clash(
     None
 }
 
-/// `BUSINESS_PAYROLL_RATE_UNSET`.
 pub const PAYROLL_RATE_UNSET: &str = "bank.business_payroll_rate_unset";
 
-/// `describeBusinessPolicy`: the public board, in its keys' order.
 pub fn describe() -> Json {
     let yes = || Json::Bool(true);
     Json::obj([
@@ -107,8 +96,6 @@ pub fn describe() -> Json {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    // `business-roles.db.test.ts`, "role table" and "separation of duties".
 
     #[test]
     fn has_a_capability_row_for_every_role() {
@@ -176,8 +163,6 @@ mod tests {
         assert_eq!(duty_clash(None, None, None), None);
         assert_eq!(duty_clash(Some(""), Some(""), None), None);
     }
-
-    // `business-policy.test.ts`.
 
     #[test]
     fn states_dual_control_without_inventing_thresholds_or_rates() {

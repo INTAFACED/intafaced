@@ -5,12 +5,12 @@ import { useSession } from '../session';
 import { CopyButton } from '../account';
 import { depositAddressesCopy } from './deposit-addresses-copy';
 import { createDepositReads, type DepositAddressItem, type DepositAddressList, type DepositNetworkView } from './deposit-reads';
-import { dateTimeFormatter } from '@intafaced/i18n/display';
+import { dayDate } from '../../shared/time';
+import { usePreferences } from '../../shared/preferences';
 
 const DAY_MS = 86_400_000;
 const LABEL_MAX = 40;
 
-/** The bank's refusals of a new address, in the person's words. Anything else is the generic failure. */
 const CREATE_REFUSALS: Partial<Record<string, 'capUnset' | 'expiryUnset' | 'labelInvalid' | 'numbersUsed'>> = {
   'bank.deposit_address_cap_unset': 'capUnset',
   'bank.deposit_address_expiry_unset': 'expiryUnset',
@@ -18,17 +18,11 @@ const CREATE_REFUSALS: Partial<Record<string, 'capUnset' | 'expiryUnset' | 'labe
   'bank.deposit_address_numbers_used': 'numbersUsed',
 };
 
-const formatDate = (iso: string) => dateTimeFormatter({ dateStyle: 'medium' }).format(new Date(iso));
-
 type Actions = {
   create: (label: string | null) => Promise<{ ok: true; data: DepositAddressItem } | { ok: false; code?: string }>;
   rename: (addressIndex: number, label: string | null) => Promise<{ ok: true; data: DepositAddressItem } | { ok: false; code?: string }>;
 };
 
-/**
- * The person's addresses for one asset on one network (W-deposit-02): the first and every extra one, each with its name and
- * expiry, and a form to make another. Shown once the first address is on screen.
- */
 export function DepositAddresses({ asset, network }: { asset: string; network: DepositNetworkView }) {
   const { api, userId } = useSession();
   const reads = createDepositReads(api);
@@ -49,7 +43,7 @@ export function DepositAddresses({ asset, network }: { asset: string; network: D
   );
 }
 
-export function DepositAddressesView({
+function DepositAddressesView({
   network,
   list,
   reload,
@@ -146,6 +140,8 @@ function AddressRow({
   onRenamed: () => void;
 }) {
   const { t } = depositAddressesCopy.useCopy();
+  const { timeZone } = usePreferences();
+  const expiryDay = (iso: string) => dayDate(iso, timeZone, now);
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(row.label ?? '');
   const [failed, setFailed] = useState(false);
@@ -155,12 +151,12 @@ function AddressRow({
     row.expiresAt === null
       ? t('neverExpires')
       : row.state === 'expired'
-        ? t('expiredOn', { date: formatDate(row.expiresAt) })
+        ? t('expiredOn', { date: expiryDay(row.expiresAt) })
         : (() => {
             const left = new Date(row.expiresAt).getTime() - now;
             return left < DAY_MS
-              ? t('expiresToday', { date: formatDate(row.expiresAt) })
-              : t('expiresOn', { date: formatDate(row.expiresAt), days: Math.ceil(left / DAY_MS) });
+              ? t('expiresToday', { date: expiryDay(row.expiresAt) })
+              : t('expiresOn', { date: expiryDay(row.expiresAt), days: Math.ceil(left / DAY_MS) });
           })();
 
   async function save() {
@@ -216,7 +212,6 @@ function AddressRow({
         <Button
           variant="ghost"
           onClick={() => {
-            // Each rename starts from the saved name, never from an abandoned draft.
             setDraft(row.label ?? '');
             setFailed(false);
             setEditing(true);

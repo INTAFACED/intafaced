@@ -1,6 +1,3 @@
-//! The desk (`programme-ops.ts`): settings and the checklist, the authorisation rules, staff and the audit log, the
-//! decision log and one authorisation, the report and its signed export, and the desk's first paint.
-
 use postgres::{GenericClient, Row};
 use service_kit::json::Json;
 use service_kit::money::{Amount, format_amount, parse_amount};
@@ -13,21 +10,16 @@ use crate::errors::Refusal;
 use crate::partner::refuse;
 use crate::spaces::space::{in_tx, pg, with};
 
-/// `SETTING_KEYS`.
 pub const SETTING_KEYS: [&str; 5] = ["programme", "product", "bin", "fees", "threeds"];
 
-/// `SHADOW_SAMPLE`: the last 100 authorisations on simulated (TEST) cards, what a shadow rule is run over.
 pub const SHADOW_SAMPLE: i64 = 100;
 
-/// `EXPORT_INFO`.
 const EXPORT_INFO: &str = "svc-bank card programme report v1";
 
-/// The recorded schema of one setting (`SETTING_SCHEMAS[key]`).
 pub fn setting_schema(key: &str) -> String {
     format!("ops.cardProgrammeConfigure#{key}")
 }
 
-/// The recorded rule params schema (`ruleParamsSchema`).
 pub const RULE_PARAMS: &str = "ops.cardProgrammeRuleCreate#params";
 
 fn at(t: i64) -> Json {
@@ -46,7 +38,6 @@ fn num(n: i64) -> Json {
     Json::int(n)
 }
 
-/// `settings`: each key's value as last saved and parsed, or null (a stored value that does not parse is left out).
 pub fn settings(c: &mut impl GenericClient) -> Result<Json, Refusal> {
     let rows = c
         .query(
@@ -85,7 +76,6 @@ fn path_word(p: &Json) -> String {
     }
 }
 
-/// `configure`: the value in shape, then the viewer check, then the row and its audit in one transaction.
 pub fn configure(d: &Deps<'_>, actor: &str, key: &str, value: &Json) -> Result<Json, Refusal> {
     let parsed = match safe_parse(&setting_schema(key), value)? {
         Ok(v) => v,
@@ -144,7 +134,6 @@ pub fn configure(d: &Deps<'_>, actor: &str, key: &str, value: &Json) -> Result<J
     with(d.store(), settings)
 }
 
-/// `clearThreeDs`: online payments are asked no challenge by this app again.
 pub fn clear_three_ds(d: &Deps<'_>, actor: &str) -> Result<Json, Refusal> {
     with(d.store(), |c| assert_may_change(c, actor))?;
     in_tx(d.store(), |tx| {
@@ -170,7 +159,6 @@ pub fn clear_three_ds(d: &Deps<'_>, actor: &str) -> Result<Json, Refusal> {
     with(d.store(), settings)
 }
 
-/// `checklist`: derived from what is stored. There is no "go live" control: a live issuer is not a setting.
 pub fn checklist(d: &Deps<'_>, c: &mut impl GenericClient) -> Result<Json, Refusal> {
     let s = settings(c)?;
     let programme = d.cards.issuer().programme();
@@ -250,7 +238,6 @@ fn rule_cols() -> String {
     )
 }
 
-/// Params the rule schema accepted, as the authorise path reads them (`cards::moves::decide`, slice `card-ops`).
 fn rule_of(params: &Json) -> Result<RuleParams, Refusal> {
     RuleParams::parse(params).ok_or_else(|| {
         Refusal::Other(format!(
@@ -260,7 +247,6 @@ fn rule_of(params: &Json) -> Result<RuleParams, Refusal> {
     })
 }
 
-/// One rule as the desk shows it, or `None` when its stored params do not parse.
 fn rule_json(r: &Row) -> Result<Option<Json>, Refusal> {
     let Ok(params) = safe_parse(RULE_PARAMS, &jsonb(&r.get::<_, String>(4))?)? else {
         return Ok(None);
@@ -289,7 +275,6 @@ fn rule_json(r: &Row) -> Result<Option<Json>, Refusal> {
     ])))
 }
 
-/// `rules`: the newest 50 versions; one whose stored params do not parse is left out.
 pub fn rules(c: &mut impl GenericClient) -> Result<Vec<Json>, Refusal> {
     let rows = c
         .query(
@@ -318,8 +303,6 @@ fn rule_key_ok(key: &str) -> bool {
             .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || *c == b'-')
 }
 
-/// `createRule`: a new rule, or a new version of one, in shadow: it decides nothing, and is run over the last 100 TEST
-/// authorisations.
 pub fn create_rule(
     d: &Deps<'_>,
     actor: &str,
@@ -429,8 +412,6 @@ fn rule_state() -> Refusal {
     )
 }
 
-/// `promoteRule`: the shadow version decides new authorisations from now; the version it replaces retires. Past
-/// decisions stay as they were.
 pub fn promote_rule(d: &Deps<'_>, actor: &str, rule_id: &str) -> Result<Json, Refusal> {
     with(d.store(), |c| assert_may_change(c, actor))?;
     in_tx(d.store(), |tx| {
@@ -480,7 +461,6 @@ pub fn promote_rule(d: &Deps<'_>, actor: &str, rule_id: &str) -> Result<Json, Re
     Ok(Json::Array(with(d.store(), rules)?))
 }
 
-/// `rollbackRule`: the promoted version retires and the version promoted before it decides again, or none does.
 pub fn rollback_rule(d: &Deps<'_>, actor: &str, rule_key: &str) -> Result<Json, Refusal> {
     with(d.store(), |c| assert_may_change(c, actor))?;
     in_tx(d.store(), |tx| {
@@ -539,7 +519,6 @@ pub fn rollback_rule(d: &Deps<'_>, actor: &str, rule_key: &str) -> Result<Json, 
     Ok(Json::Array(with(d.store(), rules)?))
 }
 
-/// `staff`: the newest 50 roles.
 pub fn staff(c: &mut impl GenericClient) -> Result<Json, Refusal> {
     let rows = c
         .query(
@@ -566,7 +545,6 @@ pub fn staff(c: &mut impl GenericClient) -> Result<Json, Refusal> {
     ))
 }
 
-/// `assignStaff`: a role for an active account found by email, never one's own.
 pub fn assign_staff(d: &Deps<'_>, actor: &str, email: &str, role: &str) -> Result<Json, Refusal> {
     with(d.store(), |c| assert_may_change(c, actor))?;
     let Some(user_id) = super::holders::find_account(d, email)? else {
@@ -610,8 +588,6 @@ pub fn assign_staff(d: &Deps<'_>, actor: &str, email: &str, role: &str) -> Resul
     with(d.store(), staff)
 }
 
-/// `auditLog`: the newest 50 staff actions. TEST simulator events are kept in the log but listed in the decision log,
-/// so they never crowd staff actions out.
 pub fn audit_log(c: &mut impl GenericClient) -> Result<Json, Refusal> {
     let rows = c
         .query(
@@ -649,7 +625,6 @@ fn amount_text(s: &str) -> Result<String, Refusal> {
     Ok(format_amount(parse_amount(s).map_err(Refusal::Other)?))
 }
 
-/// `decisionLog`: the newest 50 authorisations, each decided by the card path.
 pub fn decision_log(c: &mut impl GenericClient) -> Result<Json, Refusal> {
     let rows = c
         .query(
@@ -683,7 +658,6 @@ pub fn decision_log(c: &mut impl GenericClient) -> Result<Json, Refusal> {
     Ok(Json::Array(out))
 }
 
-/// One step of a stored trace, in `traceStep`'s key order.
 fn trace_step(s: &Json) -> Json {
     let f = |k: &str| s.get(k).cloned().unwrap_or(Json::Null);
     Json::obj([
@@ -700,8 +674,6 @@ fn authorization_not_found() -> Refusal {
     )
 }
 
-/// `authorization`: one authorisation, its lifecycle, capture variance and the trace of why it was decided. An id that is
-/// no uuid is not asked of the database.
 pub fn authorization(d: &Deps<'_>, id: &str) -> Result<Json, Refusal> {
     if !is_uuid(id) {
         return Err(authorization_not_found());
@@ -846,12 +818,10 @@ fn authorization_of(c: &mut impl GenericClient, id: &str) -> Result<Json, Refusa
     ]))
 }
 
-/// The day's figures (`report`): authorisations decided today (UTC) per asset.
 pub struct Report {
     pub day: String,
     pub as_of: String,
     pub test: bool,
-    /// `(assetId, approved, approvedVolume, declined)`.
     pub assets: Vec<(String, i64, String, i64)>,
 }
 
@@ -892,7 +862,6 @@ impl Report {
     }
 }
 
-/// `report`: authorisations decided today (UTC) per asset: what the screen shows and what the export signs.
 pub fn report(d: &Deps<'_>, c: &mut impl GenericClient) -> Result<Report, Refusal> {
     let now = d.cards.now();
     let as_of = now.iso();
@@ -927,7 +896,6 @@ pub fn report(d: &Deps<'_>, c: &mut impl GenericClient) -> Result<Report, Refusa
     })
 }
 
-/// `exportReport`: the report as a signed file: its text, its freshness time, the SHA-256 of the text and its signature.
 pub fn export_report(d: &Deps<'_>, actor: &str) -> Result<Json, Refusal> {
     let Some(secret) = d.w.export_secret.as_deref().filter(|s| !s.is_empty()) else {
         return Err(refuse(
@@ -988,7 +956,6 @@ pub fn export_report(d: &Deps<'_>, actor: &str) -> Result<Json, Refusal> {
     ]))
 }
 
-/// `exemptionCount`: how many authorisations the SCA low-value exemption let through without a challenge.
 pub fn exemption_count(c: &mut impl GenericClient) -> Result<i64, Refusal> {
     Ok(c
         .query(
@@ -1001,7 +968,6 @@ pub fn exemption_count(c: &mut impl GenericClient) -> Result<i64, Refusal> {
         .map_or(0, |r| r.get(0)))
 }
 
-/// `desk`: everything the card programme desk shows on its first paint.
 pub fn desk(d: &Deps<'_>) -> Result<Json, Refusal> {
     let programme = d.cards.issuer().programme();
     with(d.store(), |c| {

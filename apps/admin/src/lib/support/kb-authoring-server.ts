@@ -21,7 +21,6 @@ function part<T>(result: FounderCallResult<T>): KbPart<T> {
   return { kind: 'failed', why: `${refusal.title}. ${refusal.body}` };
 }
 
-/** The sections, the templates and, for one article, its history and its newest draft, each as svc-support answered. */
 export async function loadKbAuthoring(ctx: FounderCallContext, id: string | null, now: Date = new Date()): Promise<KbAuthoringView> {
   const [library, templates] = await Promise.all([
     founderRecordCall(ctx, SUPPORT_KB_LIBRARY, undefined),

@@ -9,6 +9,7 @@ import {
   parseKeptWithdrawals,
   payoutChainRefusal,
 } from './move-out';
+import { parseReceipt } from '../../protocol';
 
 describe('moveOutRefusal (J-derivatives-25 #10)', () => {
   it('takes exactly the venue’s withdrawable figure and refuses the smallest amount above it', () => {
@@ -66,12 +67,12 @@ describe('paidToWallet: what the venue’s payout transaction paid the wallet (#
       transfer(7_000_000n, OWNER, '0x5555555555555555555555555555555555555555'),
       transfer(2_000_000n, '0x5555555555555555555555555555555555555555'),
     ];
-    expect(paidToWallet({ status: '0x1', logs }, TOKEN.toUpperCase().replace('0X', '0x'), OWNER)).toBe(11_500_000n);
+    expect(paidToWallet(parseReceipt({ status: '0x1', logs }), TOKEN.toUpperCase().replace('0X', '0x'), OWNER)).toBe(11_500_000n);
   });
   it('sees no payout in a receipt not there, reverted, or paying the wallet none of the token', () => {
     expect(paidToWallet(null, TOKEN, OWNER)).toBeNull();
-    expect(paidToWallet({ status: '0x0', logs: [transfer(1n)] }, TOKEN, OWNER)).toBeNull();
-    expect(paidToWallet({ status: '0x1', logs: [] }, TOKEN, OWNER)).toBeNull();
+    expect(paidToWallet(parseReceipt({ status: '0x0', logs: [transfer(1n)] }), TOKEN, OWNER)).toBeNull();
+    expect(paidToWallet(parseReceipt({ status: '0x1', logs: [] }), TOKEN, OWNER)).toBeNull();
   });
 });
 

@@ -6,18 +6,6 @@ import type { PayFail } from './common.js';
 import { stableUuid } from './common.js';
 import { compareLifecycleEvents, derivePayoutLifecycleStatus, type LifecycleKind, type LifecycleStatus } from './lifecycle-status.js';
 
-/**
- * One payout's timeline. Status is `derivePayoutLifecycleStatus` of these
- * events. When the settlement status column is ahead of the recorded
- * timestamps, one synthetic event `{ at: null, timeKnown: false }` is
- * appended so the derived status is not lower than the column. Rows written
- * before migration 0073 have no `settled_at` / `sent_at` / `failed_at`.
- *
- * Screening is `not_recorded`: W9 does not store a destination verdict.
- * Destinations are masked. Rail references and approval free text stay off
- * the wire. A failure is `safeFailure` of a stored code.
- */
-
 export interface LifecycleEvent {
   id: string;
   at: string | null;
@@ -342,7 +330,6 @@ function lifecycleStatus(status: string): LifecycleStatus | null {
   return null;
 }
 
-/** The kind that raises derived status to the column when no timestamp records it. */
 function floorKind(status: LifecycleStatus, failureCode: string | null): LifecycleKind | null {
   if (status === 'posted') return 'settlement.posted';
   if (status === 'paid_out') return 'rail.confirmed';

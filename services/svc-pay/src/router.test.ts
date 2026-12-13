@@ -19,28 +19,10 @@ import { RailRegistry } from './rails/registry.js';
 import { CardSandboxAdapter } from './rails/card-sandbox.js';
 import { PublicCheckoutUnavailable } from './rails/posture.js';
 
-/** A refusal from the ledger on a first, single attempt, stamped as the HTTP client and the memory ledger stamp it. */
 function firstAttempt<E extends Error>(err: E): E {
   stampPostAttempts(err, 1);
   return err;
 }
-
-/**
- * The tRPC boundary.
- *
- * No database and no ledger: the service is a stub, because what this file is
- * about is the CONTRACT, not the payments maths. Three things cross this
- * boundary and every one of them is a way to lose money quietly:
- *
- *   1. Money, which is a decimal string in both directions. A JSON number that
- *      slips through is a float in a payments book.
- *   2. Errors, which a caller has to be able to tell apart — a declined card,
- *      a malformed request and an unavailable rail need three different
- *      responses from a merchant's integration, and collapsing them into
- *      "500" costs somebody a day.
- *   3. Authority. Taking a payment and sending money back out are not the same
- *      permission, and §22 says pay is custodial, so verification applies.
- */
 
 const authConfig = {
   secret: 'a-test-signing-secret-that-is-long-enough',
@@ -56,11 +38,6 @@ const MERCHANT = '55555555-5555-4555-8555-555555555555';
 const PAYMENT = '44444444-4444-4444-8444-444444444444';
 const SETTLEMENT = '33333333-3333-4333-8333-333333333333';
 
-/**
- * `pay` is `OPEN_FULL` in the jurisdiction matrix — custodial Fiat Plane, so
- * `full` verification is the floor. Anything less is refused by the guard, not
- * by this service.
- */
 async function ctx(
   scopes: string[],
   opts: {
@@ -92,8 +69,6 @@ async function ctx(
   return { principal: await verifyAccessToken(token, authConfig), region, requestId: 'req-1' };
 }
 
-// ── The stub ─────────────────────────────────────────────────────────────────
-
 function paymentView(overrides: Partial<PaymentView> = {}): PaymentView {
   return {
     id: PAYMENT,
@@ -121,8 +96,6 @@ function checkoutSession(overrides: Record<string, unknown> = {}) {
     id: SESSION,
     status: 'open' as const,
     label: 'Invoice',
-    // A DECIMAL STRING, because that is what `CheckoutSessionView` carries.
-    // A bigint here would be caught by the output schema, which is the point.
     amount: '19.99',
     currency: 'USDT',
     method: 'crypto',
@@ -152,9 +125,7 @@ function settlementRecord(overrides: Partial<SettlementRecord> = {}): Settlement
 interface Stub {
   service: PayService;
   calls: Array<{ method: string; args: unknown[] }>;
-  /** Make the next service call throw this. */
   fail(err: unknown): void;
-  /** Whose merchant every payment and settlement in this stub belongs to. */
   ownedBy(userId: string): void;
 }
 
@@ -279,8 +250,6 @@ function stubService(): Stub {
   };
 }
 
-// ── The user-money stub ──────────────────────────────────────────────────────
-
 const DEPOSIT = '12121212-1212-4212-8212-121212121212';
 const WITHDRAWAL = '13131313-1313-4313-8313-131313131313';
 
@@ -288,7 +257,6 @@ interface MoneyStub {
   service: UserMoneyService;
   calls: Array<{ method: string; args: unknown[] }>;
   fail(err: unknown): void;
-  /** Whose withdrawal `get` returns. */
   ownedBy(userId: string): void;
 }
 
@@ -341,13 +309,10 @@ function stubUserMoney(): MoneyStub {
   const service = partial<UserMoneyService>({
     credit: record('credit', deposit),
     withdraw: record('withdraw', withdrawal),
-    // Every address here is outside the platform (W-withdraw-14), so `withdrawal.create` keeps the named rail. Not recorded:
-    // the tests count the money calls.
     platformDestination: async () => ({ kind: 'external' }),
     getWithdrawal: record('getWithdrawal', withdrawal),
     listWithdrawals: record('listWithdrawals', () => [withdrawal()]),
     availableBalance: record('availableBalance', () => amt('60.5')),
-    // Mirrors the real read: the owner it is given must match the row's owner.
     supportReadWithdrawal: record('supportReadWithdrawal', (withdrawalId: string, ownerUserId: string) => {
       if (owner !== ownerUserId) throw new PayError('This withdrawal belongs to another account', 'pay.wallet_forbidden');
       return {
@@ -411,8 +376,6 @@ beforeEach(() => {
 
 const caller = async (scopes: string[], opts?: Parameters<typeof ctx>[1]) => router.createCaller(await ctx(scopes, opts));
 
-// ── Money on the wire ────────────────────────────────────────────────────────
-
 describe('money crosses this boundary as a decimal string', () => {
   it('accepts a decimal string and hands the service a scaled bigint', async () => {
     const api = await caller(['pay:write']);
@@ -426,8 +389,6 @@ describe('money crosses this boundary as a decimal string', () => {
 
     const call = stub.calls.find((c) => c.method === 'createPayment')!;
     const input = call.args[0] as { amount: unknown };
-    // Parsed at the boundary, so the service never sees a string it has to
-    // remember to parse — the one place a float could get in.
     expect(typeof input.amount).toBe('bigint');
     expect(input.amount).toBe(amt('100.5'));
   });
@@ -437,7 +398,6 @@ describe('money crosses this boundary as a decimal string', () => {
     await expect(
       api.payment.create({
         merchantId: MERCHANT,
-        // An untyped HTTP caller doing arithmetic in JavaScript sends this.
         amount: 100.5 as never,
         assetId: 'USDT',
         method: 'card',
@@ -453,8 +413,6 @@ describe('money crosses this boundary as a decimal string', () => {
     await expect(
       api.payment.create({
         merchantId: MERCHANT,
-        // 19 decimal places. The ledger reconciles to 18; silently truncating
-        // the last digit is a rounding decision nobody made.
         amount: '1.0000000000000000001',
         assetId: 'USDT',
         method: 'card',
@@ -496,7 +454,6 @@ describe('money crosses this boundary as a decimal string', () => {
     for (const value of [payment.amount, payment.capturedAmount, payment.refundedAmount]) {
       expect(typeof value).toBe('string');
     }
-    // And the whole response survives JSON, which a bigint would not.
     expect(() => JSON.stringify(payment)).not.toThrow();
   });
 
@@ -561,14 +518,10 @@ describe('money crosses this boundary as a decimal string', () => {
     expect((stub.calls.at(-1)!.args[1] as { amount: unknown }).amount).toBe(amt('60'));
 
     await api.payment.capture({ paymentId: PAYMENT });
-    // Not `{ amount: undefined }` — the service branches on the key's presence,
-    // and an explicit undefined would read as "capture zero".
     expect(stub.calls.at(-1)!.args[1]).not.toHaveProperty('amount');
     expect(stub.calls.at(-1)!.args[1]).toMatchObject({ identityAuthority: { kind: 'credential', subject: { userId: USER } } });
   });
 });
-
-// ── Error mapping ────────────────────────────────────────────────────────────
 
 describe('a caller can tell the failures apart', () => {
   const codeOf = async (err: unknown) => (err as { code?: string }).code;
@@ -579,8 +532,6 @@ describe('a caller can tell the failures apart', () => {
 
     const err = await api.payment.authorize({ paymentId: PAYMENT }).catch((e: unknown) => e);
     expect(await codeOf(err)).toBe('BAD_REQUEST');
-    // The code travels in the message so a client branches on it rather than
-    // parsing prose.
     expect((err as Error).message).toContain('pay.rail_declined');
   });
 
@@ -719,16 +670,12 @@ describe('a caller can tell the failures apart', () => {
   });
 
   it('lets a non-PayError through untranslated rather than mislabelling it', async () => {
-    // An InsufficientFundsError from the ledger is not a bad request; dressing
-    // it up as one would tell a merchant to retry something that cannot succeed.
     stub.fail(new Error('ledger.insufficient_funds'));
     const api = await caller(['pay:refund']);
     const err = await api.payment.refund({ paymentId: PAYMENT, amount: '1', refundId: 'r-test-1' }).catch((e: unknown) => e);
     expect((err as Error).message).toContain('ledger.insufficient_funds');
   });
 });
-
-// ── Authority ────────────────────────────────────────────────────────────────
 
 describe('authority', () => {
   it('serves health to anyone, and names the registered rails', async () => {
@@ -744,8 +691,6 @@ describe('authority', () => {
 
   it('TAKING A PAYMENT DOES NOT GRANT REFUNDING IT', async () => {
     const api = await caller(['pay:write']);
-    // `pay:write` implies `pay:read` and nothing else. Money going back out is
-    // its own authority.
     await expect(api.payment.refund({ paymentId: PAYMENT, amount: '1', refundId: 'r-test-1' })).rejects.toThrow(/pay:refund/);
     expect(stub.calls.filter((c) => c.method === 'refund')).toHaveLength(0);
   });
@@ -762,7 +707,6 @@ describe('authority', () => {
   });
 
   it('a pay:payout caller still cannot name a destination', async () => {
-    // D-142. The scope is no longer interactive-only (D-145). Naming a destination stays refused.
     const api = await caller(['pay:payout'], { mfa: false });
     const err = await api.settlement
       .payout({
@@ -795,8 +739,6 @@ describe('authority', () => {
   });
 
   it('REFUSES default SESSION_SCOPES on merchant money procedures', async () => {
-    // pay:* are WITHHELD_FROM_SESSION — a normal login must never capture/refund/payout.
-    // Do not invent a grant path here; only lock the refuse.
     const sessionScopes = [...SESSION_SCOPES];
     expect(sessionScopes).not.toEqual(expect.arrayContaining(['pay:read', 'pay:write', 'pay:refund', 'pay:payout']));
 
@@ -845,8 +787,6 @@ describe('authority', () => {
   });
 
   it('applies the jurisdiction matrix: pay is custodial, so `full` verification is the floor', async () => {
-    // §22 — the sovereignty law follows custody. Settlement lands in a ledger
-    // account we control, so this is the Fiat Plane and tiering applies.
     for (const tier of ['none', 'basic'] as const) {
       const api = await caller(['pay:write'], { tier });
       await expect(
@@ -868,20 +808,7 @@ describe('authority', () => {
   });
 });
 
-// ── Ownership ────────────────────────────────────────────────────────────────
-
-/**
- * A scope answers "may this principal do this KIND of thing". It has never
- * answered "may they do it to THIS row", and `pay:read` is held by every
- * merchant on the platform.
- *
- * Each procedure gets two tests, and the second is the one that catches the
- * worse bug: a check tight enough to lock the owner out of their own payments
- * is a self-inflicted outage, where the IDOR is at least only a breach of one
- * record at a time.
- */
 describe('a merchant reaches their own rows and nobody else’s', () => {
-  /** A second merchant, owned by a different user, with the same MERCHANT id. */
   const ANOTHER_USER = '88888888-8888-4888-8888-888888888888';
 
   const codeOf = (err: unknown) => (err as { code?: string }).code;
@@ -905,9 +832,6 @@ describe('a merchant reaches their own rows and nobody else’s', () => {
 
     const err = await api.payment.history({ paymentId: PAYMENT }).catch((e: unknown) => e);
     expect(codeOf(err)).toBe('NOT_FOUND');
-    // Refused before the read, not after it. `payment_events` carries
-    // instrument metadata and customer references; not returning it is not the
-    // same as not fetching it.
     expect(stub.calls.filter((c) => c.method === 'history')).toHaveLength(0);
   });
 
@@ -992,8 +916,6 @@ describe('a merchant reaches their own rows and nobody else’s', () => {
 
   it('routing.select refuses when operator success-rate is unset — never invents a rail', async () => {
     const api = await caller([]);
-    // Public door schema cannot carry successRate (leave router.ts). REFERENCE
-    // profiles are rate-unset; choose-a-rail with a declared fraction is decide.test.ts.
     const err = await api.routing
       .select({
         preference: ['crypto-native', 'card-sandbox'],
@@ -1040,10 +962,6 @@ describe('a merchant reaches their own rows and nobody else’s', () => {
     stub.ownedBy(ANOTHER_USER);
     const api = await caller(['pay:read']);
 
-    // Stated as its own test because the value here is the CONSISTENCY: a
-    // client that learns to branch on one of these must be able to branch on
-    // all of them. NOT_FOUND, never FORBIDDEN: a distinct refusal for "exists but
-    // not yours" is an existence oracle (see merchant-ownership.ts).
     const codes = await Promise.all(
       [
         api.payment.get({ paymentId: PAYMENT }),
@@ -1087,14 +1005,12 @@ describe('a merchant reaches their own rows and nobody else’s', () => {
       pricing: { feeBps: 250 },
       displayName: '  Acme Shop  ',
       legalName: 'Acme Trading Ltd',
-      // A forged owner in the body is not part of the input contract and is dropped, not honoured.
       ...({ userId: ANOTHER_USER } as object),
     });
     const call = stub.calls.filter((c) => c.method === 'createMerchant').at(-1)!;
     expect(call.args[0]).toMatchObject({ userId: USER, displayName: 'Acme Shop', legalName: 'Acme Trading Ltd' });
   });
 
-  // Bidi marks and overrides, line and paragraph separators, zero-width space, word joiner and BOM. U+200D (ZWJ) is allowed.
   const INVISIBLE_NAME_CHARS = [
     '\u061c',
     '\u200e',
@@ -1191,7 +1107,6 @@ describe('a merchant reaches their own rows and nobody else’s', () => {
     const owner = fenced.createCaller(await ctx(['pay:onboard']));
     expect((await owner.fraud.getDispute({ disputeId: 'dp-onboard' })).merchantId).toBe(MERCHANT);
     await expect(owner.railHealth()).resolves.toBeInstanceOf(Array);
-    // railHealth is platform-wide: an onboarding caller with no business of its own is refused it.
     const noBusiness = createPayRouter(
       partial<PayService>({ ...stub.service, getMerchantByUserId: async () => null }),
       rails,
@@ -1204,7 +1119,6 @@ describe('a merchant reaches their own rows and nobody else’s', () => {
       code: 'FORBIDDEN',
       message: 'pay.merchant_not_found',
     });
-    // An active team member of a business sees it too (J-merchant-01 #4); the lookup is the member's own row only.
     const asked: unknown[][] = [];
     const teamSql = ((_strings: TemplateStringsArray, ...values: unknown[]) => {
       asked.push(values);
@@ -1232,13 +1146,10 @@ describe('a merchant reaches their own rows and nobody else’s', () => {
     const other = fenced.createCaller(await ctx(['pay:onboard'], { userId: stranger }));
     await expect(other.fraud.getDispute({ disputeId: 'dp-onboard' })).rejects.toMatchObject({ code: 'NOT_FOUND' });
 
-    // pay:onboard is a second-factor scope: without one the read refuses as it did before.
     const noMfa = fenced.createCaller(await ctx(['pay:onboard'], { mfa: false }));
     await expect(noMfa.railHealth()).rejects.toMatchObject({ code: 'UNAUTHORIZED' });
-    // A session with neither scope is refused, naming both.
     const plain = fenced.createCaller(await ctx(['identity:read']));
     await expect(plain.railHealth()).rejects.toMatchObject({ code: 'FORBIDDEN', message: 'One of pay:onboard, pay:read is required' });
-    // Refunds stay off pay:onboard.
     await expect(owner.payment.refund({ paymentId: PAYMENT, amount: '1', refundId: 'rf-onboard' })).rejects.toMatchObject({
       code: 'FORBIDDEN',
     });
@@ -1310,7 +1221,6 @@ describe('a merchant reaches their own rows and nobody else’s', () => {
     });
     expect(out).toMatchObject({ id: MERCHANT, kybStatus: 'approved', confirmOperatorId: CONFIRM });
     expect(stub.calls.filter((c) => c.method === 'decideKyb')).toHaveLength(1);
-    // Operator is not fenced as the merchant owner.
     expect(stub.calls.filter((c) => c.method === 'getMerchant')).toHaveLength(0);
   });
 
@@ -1334,12 +1244,6 @@ describe('a merchant reaches their own rows and nobody else’s', () => {
   });
 });
 
-// ── User money in: the operator deposit ──────────────────────────────────────
-
-/**
- * `deposit.credit` credits a user's spendable balance. Every test here asks the
- * same question: could the BENEFICIARY have called this?
- */
 describe('deposit.credit is operator-credentialed, never user-facing', () => {
   const codeOf = (err: unknown) => (err as { code?: string }).code;
   const body = {
@@ -1383,18 +1287,12 @@ describe('deposit.credit is operator-credentialed, never user-facing', () => {
   });
 
   it('REFUSES EVERY SCOPE A USER SESSION ACTUALLY CARRIES', async () => {
-    // Read from SESSION_SCOPES, not copied from it — so a scope added to a
-    // session in a later PR is tested here on the day it is added rather than
-    // whenever someone remembers this list exists. If any of these ever reaches
-    // this procedure, a user can credit their own balance and the platform
-    // mints money on request.
     const sessionScopes = [...SESSION_SCOPES];
 
     for (const scope of sessionScopes) {
       const api = await caller([scope]);
       expect(codeOf(await api.deposit.credit(body).catch((e: unknown) => e))).toBe('FORBIDDEN');
     }
-    // Not even all of them at once.
     const everything = await caller(sessionScopes);
     expect(codeOf(await everything.deposit.credit(body).catch((e: unknown) => e))).toBe('FORBIDDEN');
     expect(money.calls.filter((c) => c.method === 'credit')).toHaveLength(0);
@@ -1422,8 +1320,6 @@ describe('deposit.credit is operator-credentialed, never user-facing', () => {
   });
 
   it('can never be granted to a long-lived API key', async () => {
-    // The other half of the INTERACTIVE_ONLY protection, and the reason this
-    // scope was chosen: a leaked bot key cannot reach this endpoint at all.
     expect(INTERACTIVE_ONLY_SCOPES).toContain('admin:treasury');
     expect(() => assertKeyScopesAllowed(['admin:treasury'])).toThrow(/interactive/i);
   });
@@ -1555,7 +1451,6 @@ describe('leftover treasury mutates consume identity approval', () => {
       code: 'PRECONDITION_FAILED',
       message: expect.stringContaining('pay.chargeback_uncovered'),
     });
-    // Nothing was recorded: the case store keeps its first answer, so a recorded refusal would mask a later retry that posts.
     expect(defaultDisputeCaseStore.get(disputeId)).toBeNull();
 
     service.openChargeback = async () => ({ txId: 'tx-after-topup' });
@@ -1669,8 +1564,6 @@ describe('leftover treasury mutates consume identity approval', () => {
   });
 });
 
-// ── User money out: the withdrawal ───────────────────────────────────────────
-
 describe('withdrawal.create is the interactive, 2FA-backed path off the platform', () => {
   const codeOf = (err: unknown) => (err as { code?: string }).code;
   const body = {
@@ -1687,9 +1580,6 @@ describe('withdrawal.create is the interactive, 2FA-backed path off the platform
   });
 
   it('REQUIRES MFA — the INTERACTIVE_ONLY guarantee, verified on THIS endpoint', async () => {
-    // `trade:withdraw` is in INTERACTIVE_ONLY_SCOPES, so `requireScope` refuses
-    // a session that has not passed 2FA even though the scope is present.
-    // Asserted against the real procedure, not against the guard in isolation.
     const api = await caller(['trade:withdraw'], { tier: 'basic', mfa: false });
     const err = await api.withdrawal.create(body).catch((e: unknown) => e);
 
@@ -1701,14 +1591,10 @@ describe('withdrawal.create is the interactive, 2FA-backed path off the platform
   it('can never be granted to a long-lived API key', async () => {
     expect(INTERACTIVE_ONLY_SCOPES).toContain('trade:withdraw');
     expect(() => assertKeyScopesAllowed(['trade:read', 'trade:withdraw'])).toThrow(/trade:withdraw/);
-    // A bot key with everything else is still refused this one.
     expect(() => assertKeyScopesAllowed(['trade:read', 'trade:write'])).not.toThrow();
   });
 
   it('IS NOT REACHABLE FROM A NORMAL SESSION — trade:write does not imply it', async () => {
-    // `defaultScopes()` withholds `trade:withdraw`; `auth.stepUp` is what adds
-    // it. If `trade:write` ever implied it, an XSS-stolen access token would
-    // drain accounts.
     const api = await caller(['trade:write', 'trade:read', 'ledger:read'], { tier: 'basic' });
     const err = await api.withdrawal.create(body).catch((e: unknown) => e);
 
@@ -1722,9 +1608,6 @@ describe('withdrawal.create is the interactive, 2FA-backed path off the platform
   });
 
   it('applies the LEDGER matrix rule — `basic`, the tier that admitted the value', async () => {
-    // `{ module: 'ledger' }`: the rule that governs moving a custodial balance
-    // out is the rule for the module that holds it. Gating above the tier that
-    // admitted the value would build a one-way door.
     const unverified = await caller(['trade:withdraw'], { tier: 'none' });
     const err = await unverified.withdrawal.create(body).catch((e: unknown) => e);
     expect(codeOf(err)).toBe('FORBIDDEN');
@@ -1752,7 +1635,6 @@ describe('withdrawal.create is the interactive, 2FA-backed path off the platform
 
   it('takes the account from the token — there is no userId to tamper with', async () => {
     const api = await caller(['trade:withdraw'], { tier: 'basic' });
-    // The input is strict: a userId is refused as a bad request, so it can never name another account.
     await expect(api.withdrawal.create({ ...body, userId: '66666666-6666-4666-8666-666666666667' } as never)).rejects.toMatchObject({
       code: 'BAD_REQUEST',
     });
@@ -1853,8 +1735,6 @@ describe('withdrawal.create is the interactive, 2FA-backed path off the platform
   });
 
   it('lets an insufficient-funds error through untranslated', async () => {
-    // Not a BAD_REQUEST dressed up: a client that retries a withdrawal it
-    // cannot afford just fails again.
     money.fail(new Error('ledger.insufficient_funds'));
     const api = await caller(['trade:withdraw'], { tier: 'basic' });
     const err = await api.withdrawal.create(body).catch((e: unknown) => e);
@@ -1866,8 +1746,6 @@ describe('withdrawal reads', () => {
   const codeOf = (err: unknown) => (err as { code?: string }).code;
 
   it('are served to an ordinary session, long after the elevation expires', async () => {
-    // `trade:read`, not `trade:withdraw`. A user checking whether their money
-    // arrived should not have to re-do 2FA five minutes later.
     const api = await caller(['trade:read'], { tier: 'basic' });
     await expect(api.withdrawal.get({ withdrawalId: WITHDRAWAL })).resolves.toMatchObject({ id: WITHDRAWAL });
     await expect(api.withdrawal.mine({ limit: 50 })).resolves.toHaveLength(1);
@@ -1912,7 +1790,6 @@ describe('withdrawal reads', () => {
     const err = await api.withdrawal.supportRead({ withdrawalId: WITHDRAWAL }).catch((e: unknown) => e);
     expect(codeOf(err)).toBe('FORBIDDEN');
 
-    // An extra owner field is ignored, so naming the real owner changes nothing.
     const relabelled = await api.withdrawal
       .supportRead({ withdrawalId: WITHDRAWAL, ownerUserId: '88888888-8888-4888-8888-888888888888' } as never)
       .catch((e: unknown) => e);
@@ -1927,12 +1804,6 @@ describe('withdrawal reads', () => {
   });
 });
 
-// ── The public checkout contract ─────────────────────────────────────────────
-//
-// `checkout.open` is a `publicProcedure` that takes money from somebody who is
-// not logged in. There is no principal, so there is no scope to protect it with
-// — which means the CONTRACT is the protection, and these tests are what say so.
-
 describe('hosted checkout is public, and safe because of its shape', () => {
   const codeOf = (err: unknown) => (err as { code?: string }).code;
 
@@ -1944,12 +1815,6 @@ describe('hosted checkout is public, and safe because of its shape', () => {
     await expect(api.checkout.status({ sessionToken: 'cs_generated_session_token' })).resolves.toMatchObject({ status: 'open' });
   });
 
-  /**
-   * THE INPUT THAT DOES NOT EXIST. There is no `railAdapter` on `checkout.open`
-   * and there will not be one — a hosted checkout that can name a rail is the
-   * route back to the sandbox-withdrawal P0, this time with a stranger's money.
-   * zod strips it, and this test fails the day somebody adds it.
-   */
   it('gives the caller no way to name a rail', async () => {
     const api = await caller([]);
     await api.checkout.open({ token: 'pl_a_link_token_value', railAdapter: 'card-sandbox' } as never);
@@ -1987,7 +1852,6 @@ describe('hosted checkout is public, and safe because of its shape', () => {
     expect(codeOf(err)).toBe('BAD_REQUEST');
   });
 
-  /** Nothing in the response identifies anything but this session. */
   it('returns no merchant, payment, link or rail identifier to an anonymous caller', async () => {
     const api = await caller([]);
     const { session } = await api.checkout.open({ token: 'pl_a_link_token_value' });
@@ -2000,14 +1864,6 @@ describe('hosted checkout is public, and safe because of its shape', () => {
     expect(body).not.toContain('card-sandbox');
   });
 
-  /**
-   * SERVICE_UNAVAILABLE, not BAD_REQUEST and not INTERNAL_SERVER_ERROR.
-   *
-   * The request was well-formed and the platform cannot serve it, because it has
-   * no rail that would actually take the payer's money. BAD_REQUEST sends a
-   * merchant's engineer hunting a bug that is not in their integration; a 500
-   * reads as "retry", which is the one thing that can never fix this.
-   */
   it('maps a posture refusal to SERVICE_UNAVAILABLE', async () => {
     stub.fail(new PublicCheckoutUnavailable(null, 'sandbox'));
     const api = await caller([]);
@@ -2049,11 +1905,6 @@ describe('hosted checkout is public, and safe because of its shape', () => {
 describe('payment links are capability URLs on the wire too', () => {
   const codeOf = (err: unknown) => (err as { code?: string }).code;
 
-  /**
-   * The bug this test exists for: `createLink` used to pass `expiresAt: null`
-   * when the caller omitted one, and the service reads `null` as "never
-   * expires". An omitted expiry has to mean the DEFAULT lifetime, not forever.
-   */
   it('passes an omitted expiry through as undefined, never as null', async () => {
     const api = await caller(['pay:write']);
     await api.merchant.createLink({ merchantId: MERCHANT, label: 'Invoice' });
@@ -2218,7 +2069,6 @@ describe('the sandbox fence (#12767): a sandbox key never reaches a live merchan
       (err: { code?: string; message?: string }) => `${err.code} ${err.message?.split(':')[0]}`,
     );
 
-  /** One HTTP request to the tRPC door, through the context gate svc-pay's `index.ts` uses. */
   const overHttp = async (path: string, input: unknown, keyEnv: 'live' | 'sandbox', method: 'GET' | 'POST' = 'GET') => {
     const keyCtx = await ctx(['pay:read', 'pay:write', 'pay:refund'], { apiKeyId: 'k-fence', keyEnv });
     const url = `http://localhost/trpc/${path}`;
@@ -2245,7 +2095,6 @@ describe('the sandbox fence (#12767): a sandbox key never reaches a live merchan
       deactivateLink: await overHttp('merchant.deactivateLink', { merchantId: MERCHANT, linkId: LINK }, 'sandbox', 'POST'),
       settlementList: await overHttp('settlement.list', { merchantId: MERCHANT, limit: 25 }, 'sandbox'),
       settlementRelease: await overHttp('settlement.release', { settlementId: SETTLEMENT, reason: 'TEST' }, 'sandbox', 'POST'),
-      // A batch that hides one fenced call behind a payment call is refused whole.
       batch: await overHttp(
         'payment.get,merchant.balances',
         { 0: { paymentId: PAYMENT }, 1: { merchantId: MERCHANT, assetId: 'USDT' } },

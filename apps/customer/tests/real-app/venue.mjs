@@ -120,6 +120,13 @@ export async function testVenue(path, body) {
   return testVenueAt(TEST_VENUE, path, body);
 }
 
+/** The deposit route the TEST venue itself publishes: its chain, token, address, asset, minimum and warning. */
+export async function venueDepositRoute() {
+  const res = await testVenue('/venue');
+  if (res.status !== 200 || !res.body?.deposit) throw new Error(`the TEST venue publishes no deposit route (${res.status})`);
+  return res.body.deposit;
+}
+
 /**
  * A read sent again once when the keep-alive socket it went out on had already been closed by the venue
  * (`SocketError: other side closed`, as after a stack restart left the connection idle). Only a GET: it changes
@@ -168,8 +175,33 @@ const JOURNEY_CALLER = { 'x-test-venue-caller': 'journey' };
  */
 const JOURNEY_LANE = { 'x-venue-lane': 'person' };
 
+/**
+ * Live only: the box's venue server refuses a read when its minute of Hyperliquid weight is spent (packages/venue-hyperliquid
+ * budget.ts) and says how long until it is not. The journey's own read is not the step under test, so it waits that long, as a
+ * person waits on the desk, and asks once more; at most `WEIGHT_RETRIES` times, never past one weight window each.
+ */
+const WEIGHT_SPENT = /venue weight is spent for (\d+) s more/;
+const WEIGHT_RETRIES = 3;
+function weightWaitMs(status, body) {
+  if (status !== 422 || body?.refusal?.code !== 'venue_down') return null;
+  const m = WEIGHT_SPENT.exec(String(body.refusal.detail ?? ''));
+  return m && Number(m[1]) <= 61 ? (Number(m[1]) + 1) * 1_000 : null;
+}
+
 /** One call to either TEST venue by its base URL. */
 export async function testVenueAt(base, path, body) {
+  for (let tries = 0; ; tries += 1) {
+    const out = await testVenueOnce(base, path, body);
+    const waitMs = weightWaitMs(out.status, out.body);
+    if (waitMs === null || tries >= WEIGHT_RETRIES) return out;
+    const refusedAt = Date.now();
+    await expect
+      .poll(() => Date.now(), { timeout: waitMs + 15_000, intervals: [1_000], message: "the box's venue weight refusal has passed" })
+      .toBeGreaterThan(refusedAt + waitMs);
+  }
+}
+
+async function testVenueOnce(base, path, body) {
   const res = await venueFetch(`${base}${path}`, {
     method: body === undefined ? 'GET' : 'POST',
     headers: {
@@ -253,9 +285,9 @@ export async function otherTraderRun(name, intent) {
 
 /** The plain-words sheet that comes before every wallet prompt, answered: the wallet is then asked. */
 export async function continueInWallet(page) {
-  const sheet = page.getByRole('dialog', { name: 'Check before you sign' });
+  const sheet = page.getByRole('dialog', { name: 'Check before you sign', exact: true });
   await expect(sheet).toBeVisible();
-  await sheet.getByRole('button', { name: 'Continue in wallet' }).click();
+  await sheet.getByRole('button', { name: 'Continue in wallet', exact: true }).click();
   await expect(sheet).toHaveCount(0);
 }
 
@@ -286,7 +318,7 @@ export async function openVenueDesk(page, who, path, privateKey) {
   await signIn(page, who);
   await page.goto(path);
   await expect(page.getByTestId('venue-header')).toBeVisible({ timeout: 30_000 });
-  await page.getByRole('button', { name: 'Connect TEST Wallet' }).click();
+  await page.getByRole('button', { name: 'Connect TEST Wallet', exact: true }).click();
   await expect(page.getByTestId('venue-wallet-address')).toHaveText(wallet.address);
   return wallet;
 }
@@ -299,7 +331,8 @@ export async function openVenueDesk(page, who, path, privateKey) {
 export function recordPerpDesk(test, venue, run, path) {
   if (venue.kind !== 'hl-testnet') return;
   test.beforeAll(async ({ browser }) => {
-    test.setTimeout(240_000);
+    test.setTimeout(300_000);
+    const began = Date.now();
     const { account } = run.read();
     const me = await api(account);
     doorOk(await me.get(`/api/v1/venue/account-history?owner=${venue.trader}&range=day`));
@@ -325,13 +358,28 @@ export function recordPerpDesk(test, venue, run, path) {
     } finally {
       await page.close();
     }
+    await venueMinutePassed(began);
   });
+}
+
+/**
+ * Live only: waits until the box's venue weight window (packages/venue-hyperliquid/src/budget.ts, 60 s) no longer holds
+ * the reads made since `sinceMs`. One desk open spends about 600 of the box's 1,050, so a step opening the desk again
+ * within that minute has its reads refused ("the box's venue weight is spent"). Nothing reads the window's state, so this
+ * waits out its length.
+ */
+export async function venueMinutePassed(sinceMs) {
+  await expect
+    .poll(() => Date.now(), { timeout: 75_000, intervals: [1_000], message: "the box's venue weight window has passed" })
+    .toBeGreaterThan(sinceMs + 61_000);
 }
 
 /**
  * The trading session a session-key venue needs before any order, from the desk's own panel, signed once by the wallet;
  * nothing when this tab's session is already live. The line is waited for first, so a session not yet read is never
- * taken for one that needs a start.
+ * taken for one that needs a start. When the account's wallet connection has run out since it was made (the local
+ * stack's is a TEST 60 s, and a live desk can take longer than that to load), the start first asks the wallet to connect
+ * again, then for the session's approval: both sheets are answered, and nothing more.
  */
 export async function startVenueSession(page) {
   const session = page.getByTestId('venue-session');
@@ -340,7 +388,13 @@ export async function startVenueSession(page) {
   if ((await line.getAttribute('data-session')) === 'live') return;
   await session.getByTestId('venue-session-start').click();
   await continueInWallet(page);
-  await session.locator('[data-testid="venue-session-line"][data-session="live"]').waitFor({ timeout: 60_000 });
+  const live = session.locator('[data-testid="venue-session-line"][data-session="live"]');
+  const approval = page.getByRole('dialog', { name: 'Check before you sign', exact: true });
+  await expect(live.or(approval).first(), 'the session live, or its approval asked after the wallet connected again').toBeVisible({
+    timeout: 60_000,
+  });
+  if (await approval.isVisible()) await continueInWallet(page);
+  await live.waitFor({ timeout: 60_000 });
 }
 
 /**
@@ -396,6 +450,30 @@ export async function expectVenuePrice(cell, exact, tick, options = {}) {
   const digits = tickDigits(tick);
   expect(shown, `a price at the ${tick} tick's digits`).toMatch(new RegExp(`^-?\\d+${digits ? `\\.\\d{${digits}}` : ''}$`));
   expect(sameDecimal(shown, onTick(exact, tick)), `${shown} is ${exact} at the market's digits`).toBe(true);
+}
+
+/**
+ * The positions room on the desk (J-derivatives-01 #9): the P&L layout, where Positions spans the desk beside the
+ * ticket. Trade's Positions keeps the redesign's quarter column and scrolls sideways, cutting the step's figures.
+ * Answers once each named cell of `row` lies whole inside the Positions panel, none scrolled out of view.
+ */
+export async function openPositionsRoom(page, row, cells) {
+  const panel = page.getByTestId('perps-blotter');
+  const pnl = page.getByRole('navigation', { name: 'Layouts', exact: true }).getByRole('button', { name: 'P&L', exact: true });
+  await pnl.click();
+  await expect(pnl).toHaveAttribute('aria-current', 'true');
+  await expect(row).toBeVisible({ timeout: 15_000 });
+  await row.scrollIntoViewIfNeeded();
+  const outside = async () => {
+    const box = await panel.boundingBox();
+    const out = [];
+    for (const name of cells) {
+      const cell = await row.locator(`[data-cell="${name}"]`).boundingBox();
+      if (!box || !cell || cell.x < box.x - 0.5 || cell.x + cell.width > box.x + box.width + 0.5) out.push(name);
+    }
+    return out;
+  };
+  await expect.poll(outside, { message: "the step's figures whole inside the positions room" }).toEqual([]);
 }
 
 export function sameDecimal(a, b) {
@@ -461,10 +539,17 @@ export async function signPrepared(key, prepared) {
 }
 
 /** One action the person's own wallet signs, through our door: prepared, signed, sent, and accepted by the venue. */
-export async function walletDoorAct(session, key, { subAccount = null, intent, actionKey = null }) {
+export async function walletDoorAct(session, key, { subAccount = null, intent, actionKey = null, removesStop = false }) {
   const owner = key.address.toLowerCase();
   const prepared = doorOk(
-    await session.post('/api/v1/venue/prepare', { owner, subAccount, signer: { role: 'owner', address: owner }, intent, actionKey }),
+    await session.post('/api/v1/venue/prepare', {
+      owner,
+      subAccount,
+      signer: { role: 'owner', address: owner },
+      intent,
+      actionKey,
+      removesStop,
+    }),
   );
   const sent = doorOk(
     await session.post('/api/v1/venue/submit', { actionKey: prepared.actionKey, signature: await signPrepared(key, prepared.prepared) }),

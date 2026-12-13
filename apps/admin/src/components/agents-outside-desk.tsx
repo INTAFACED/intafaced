@@ -3,15 +3,6 @@
 import { useCallback, useRef, useState } from 'react';
 import { useResource } from '@/lib/hooks/use-resource';
 
-/**
- * The outside assistant connections desk (J-agents-21 #15; AG-outside-04, AG-control-02): each person's own assistant,
- * connected through one of their agent API keys to one of their agent accounts, with the person, the account's cap, its
- * balance as the venue reports it, the key's state and its last call. Quarantine takes one founder and a reason: identity
- * revokes the key, so its next call is refused, and svc-trade ends the connection and writes the audit row naming the
- * founder and the reason. Below, that audit log as svc-trade stores it, re-read after every action. A value that could
- * not be read says so, never a guess.
- */
-
 type Known<T> = { readonly known: true; readonly value: T } | { readonly known: false };
 
 interface Quarantine {
@@ -80,7 +71,6 @@ export function AgentsOutsideDesk({ csrf }: { csrf: string }) {
   const [sheet, setSheet] = useState<Row | null>(null);
   const [busy, setBusy] = useState(false);
   const latest = useRef(0);
-  // One request id per opened sheet: a lost answer is asked again with the same id, never a new one.
   const pending = useRef<string | null>(null);
 
   const post = useCallback(

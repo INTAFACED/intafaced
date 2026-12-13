@@ -4,12 +4,6 @@ import { DELIVERIES_PAGE, readDeliveries, readHealth, type NotifyView } from './
 import { NOTIFY_OPERATOR_DELIVERIES } from '@intafaced/contracts/notify-notify-procedures';
 import { NOTIFY_HEALTH } from '@intafaced/contracts/notify-health-procedures';
 
-/**
- * svc-notify's operator read (`notify.operatorDeliveries`, scope `admin:read`) and its public health, read as the
- * signed-in founder. Founder sign-in does not carry `admin:read` today, so the service answers 403 and the desk says
- * so (admin-BACKEND-NEEDS.md). Read-only: this desk can change nothing.
- */
-
 const LABELS: PartLabels = {
   service: 'svc-notify',
   forbiddenMessage:

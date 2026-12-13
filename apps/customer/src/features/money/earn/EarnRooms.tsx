@@ -1,5 +1,3 @@
-// volt-room: /bank/earn
-// volt-room: /bank/earn/pool
 import { Button } from '@intafaced/ui/lit';
 import { CatalogueTemplate } from '@intafaced/ui/lit/templates';
 import { ReadView } from '../../../shared/read-state';
@@ -14,11 +12,6 @@ import { EarnCompare, poolHref } from './EarnCompare';
 import { EarnPool } from './EarnPool';
 import { useEarnRoom } from './EarnPoolActions';
 
-/**
- * `/bank/earn` and `/bank/earn/pool?id=<pool>` on the catalogue template: the pools the bank lists, compared side
- * by side, the person's savings and automatic rules; and one pool's own page in the template's item mode. Every figure is
- * the bank's answer; each deposit, withdrawal and rule opens the money review (`open`), which the Bank's routes draw.
- */
 export function EarnRoom({ open }: { open: (spec: ActionSpec) => void }) {
   const earn = useEarnRoom();
   const { limit, setLimit, pools, positions, automation, validMaturity, maturityAllowsReview } = earn;
@@ -70,7 +63,6 @@ export function EarnRoom({ open }: { open: (spec: ActionSpec) => void }) {
                           <p className="lt-hint">
                             {earnCopy.t('position')} · {position.id}
                           </p>
-                          {/* A staking-style saving waits through unbonding, which its pool's own page shows and starts (BK-earn-04). */}
                           {position.unbondsAt !== null || position.unbondingDays !== null ? (
                             <p className="lt-hint" data-testid="earn-position-staking">
                               {position.unbondsAt !== null && position.staking === 'unbonding'
@@ -188,7 +180,6 @@ export function EarnRoom({ open }: { open: (spec: ActionSpec) => void }) {
     />
   );
 }
-/** `/bank/earn/pool?id=<pool>`: one pool's terms, rate history and the person's savings in it, inside the Earn room (J-bank-08 #1, #2). */
 export function EarnPoolRoom({ search, open }: { search: string; open: (spec: ActionSpec) => void }) {
   const { t } = earnPoolCopy.useCopy();
   const poolId = new URLSearchParams(search).get('id');

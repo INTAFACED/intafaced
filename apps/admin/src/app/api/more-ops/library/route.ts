@@ -5,18 +5,6 @@ import { moduleDisabledResponse } from '@/lib/modules';
 import { isLibraryDeskOp, NOT_LISTED } from '@/lib/quant-library-ops/model';
 import { actOnLibrary, loadLibraryDesk } from '@/lib/quant-library-ops/server';
 
-/**
- * The strategy library desk on the market desk (J-algo-dev-10, AL-library-03).
- *
- *   GET ?cursor=<seq>                                          the review queue, oldest first, a page of the owner's size
- *   POST { op: 'hide' | 'unhide' | 'remove', listingId, reason, seq }
- *   POST { op: 'dispute-open', listingId, reason, ticketRef, seq }
- *   POST { op: 'dispute-resolve', disputeId, reason }
- *
- * The proxy names these five actions one by one (LIBRARY_DESK_OPS); any other `op` is refused here and never reaches
- * svc-quant. svc-quant records the founder from their own token with the reason on every action. No money moves.
- */
-
 export const dynamic = 'force-dynamic';
 
 const NO_STORE = { 'cache-control': 'no-store' } as const;

@@ -12,19 +12,13 @@ import {
   policyVersionViewSchema,
 } from './schemas.js';
 import type { CustodyPolicyService } from './service.js';
+import { makeTrpcWrap } from '../../namespaces/trpc-domain-error.js';
 
-async function wrap<T>(fn: () => Promise<T> | T): Promise<T> {
-  try {
-    return await fn();
-  } catch (error) {
-    throw custodyPolicyToTrpcError(error);
-  }
-}
+const wrap = makeTrpcWrap(custodyPolicyToTrpcError);
 
-/**
- * `founderAdmin.custody.policy.*` (W-custody-ops-07). Founder-only: built from the custody router's founder procedure.
- * Publishing is not here: it is a custody `config` task with scope `policy` (see CustodyPolicyService).
- */
+const inlineSchema1 = z.array(policyVersionViewSchema);
+const inlineSchema2 = z.object({}).strict().optional();
+
 export function createCustodyPolicyRouters(
   founder: ReturnType<typeof founderProcedure>,
   service: CustodyPolicyService,
@@ -34,10 +28,10 @@ export function createCustodyPolicyRouters(
     policy: router({
       list: founder
         .input(policyListInputSchema)
-        .output(z.array(policyVersionViewSchema))
+        .output(inlineSchema1)
         .query(({ input }) => wrap(() => service.list(input.limit))),
       current: founder
-        .input(z.object({}).strict().optional())
+        .input(inlineSchema2)
         .output(policyVersionViewSchema)
         .query(() => wrap(() => service.current())),
       validate: founder

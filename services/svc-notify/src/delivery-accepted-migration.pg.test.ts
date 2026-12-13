@@ -4,17 +4,6 @@ import { fileURLToPath } from 'node:url';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createTestDb, rewriteSchemaSql, type TestDb, resolveTestDatabaseUrl } from '@intafaced/db';
 
-/**
- * 0002 rewrites deliveries that 0001 already stored.
- *
- * An empty table lets the UPDATE succeed while `deliveries_status_ck` still
- * forbids `accepted` and `deliveries_delivered_ck` still demands status
- * `delivered` whenever the timestamp is set. A row that was delivered is the
- * case that fails. After the migration that row is `accepted`, the timestamp
- * is the same instant, and `accepted_at` is set if and only if status is
- * `accepted`.
- */
-
 const here = dirname(fileURLToPath(import.meta.url));
 const drizzleDir = join(here, '..', 'drizzle');
 const read = (name: string) => readFileSync(join(drizzleDir, name), 'utf8');

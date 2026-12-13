@@ -1,8 +1,3 @@
-//! The keeper tick for resting price-trigger orders (`order/trigger-keeper.ts`, D-limit-dca-02, VLT-5). A stale or
-//! disagreeing price does not fill. The intent is on disk before `send`. A row stays executing until `read` applies or
-//! clears it; once uncertain (a stored hash, `unknown`, or `sent` with a blank hash) a throw, rejection or unwired answer
-//! leaves it on the same key, and a repeat `send` only recovers that hash. One tick at a time: the tick holds the book.
-
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::thread;
@@ -27,14 +22,12 @@ const FEED_MARKET: &str = "feed.market";
 const RAIL_CRYPTO: &str = "rail.crypto";
 const ORACLE_MAX_AGE_UNSET: &str = "dex.order.oracle_max_age_unset";
 
-/// `KeeperTickResult`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Tick {
     pub scanned: usize,
     pub started: bool,
 }
 
-/// A blank or whitespace hash was not stored. It is not evidence that send never ran.
 fn stored_hash(tx: Option<&str>) -> Option<String> {
     tx.map(js_trim).filter(|t| !t.is_empty()).map(str::to_owned)
 }
@@ -43,7 +36,6 @@ fn expired(expiry: &str, now: Instant) -> bool {
     time::v8_date_parse(expiry).is_some_and(|ms| ms <= now.0)
 }
 
-/// `runKeeperTick`.
 pub fn run_tick(deps: &Deps, now: impl Fn() -> Instant, tick: &str) -> Result<Tick, Refusal> {
     if js_trim(tick).is_empty() {
         return refuse(
@@ -83,7 +75,6 @@ pub fn run_tick(deps: &Deps, now: impl Fn() -> Instant, tick: &str) -> Result<Ti
     })
 }
 
-/// `prepare`: `true` when a fill intent was written and its send is queued.
 fn prepare(
     book: &mut Book,
     deps: &Deps,
@@ -169,7 +160,6 @@ fn has_tx(book: &Book, hash: &str) -> bool {
         .is_some_and(|e| e.tx_hash.is_some())
 }
 
-/// `abandonUnsent`: nothing was broadcast; clears the intent and starts no other round.
 fn abandon_unsent(
     book: &mut Book,
     hash: &str,
@@ -302,7 +292,6 @@ fn read_stored(
     }
 }
 
-/// `startTriggerKeeper`: a tick every `interval_ms` on its own thread; blank starts none. The returned flag stops it.
 pub fn start(
     deps: Arc<Deps>,
     interval_ms: Option<i64>,

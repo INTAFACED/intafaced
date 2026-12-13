@@ -1,13 +1,5 @@
 import type { Sql } from 'postgres';
 
-/**
- * Record the due date a rail event actually carried.
- *
- * `evidenceDueBy === null` means this event did not include one. The first
- * insert stores that fact. A later event may fill a null. A date already
- * stored is left alone: the opening rail date is not replaced by a guess or
- * by a different later timestamp.
- */
 export async function recordRailDisputeDeadline(
   sql: Sql,
   input: {

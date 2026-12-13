@@ -43,7 +43,6 @@ const settle = <T,>(result: ApiResult<T>): Load<T> =>
 
 type Say = { title: string; body: string; blocker?: string };
 
-/** Refusals that mean the shown lock can no longer pay this send. */
 const QUOTE_REFUSALS = new Set([
   'bank.global_quote_expired',
   'bank.global_quote_required',
@@ -79,10 +78,6 @@ const toBase64 = (file: File): Promise<string> =>
     reader.readAsDataURL(file);
   });
 
-/**
- * The banner on a held send: what the team asked for and, when it asked for a file, the upload. It says nothing about
- * why the send was held, and it offers an upload only inside the limits the service published.
- */
 function HoldPanel({
   sendId,
   global,
@@ -138,7 +133,6 @@ function HoldPanel({
     }
   }
 
-  /** Cancelling moves nothing (nothing was taken while it is on hold), so it needs no confirmation code. */
   async function cancel() {
     setCancelling(true);
     setProblem(null);
@@ -198,7 +192,6 @@ function HoldPanel({
   );
 }
 
-/** Hands the receipt to the browser as a file, named as the service named it. */
 function saveFile(receipt: GlobalReceipt) {
   const url = URL.createObjectURL(new Blob([receipt.text], { type: 'text/plain;charset=utf-8' }));
   const link = document.createElement('a');
@@ -208,7 +201,6 @@ function saveFile(receipt: GlobalReceipt) {
   setTimeout(() => URL.revokeObjectURL(url), 0);
 }
 
-/** The signed receipt of a send that left: downloaded as a file, with its ledger record and hash shown beside it. */
 function ReceiptPanel({ sendId, global }: { sendId: string; global: ReturnType<typeof createGlobalApi> }) {
   const { t: g } = globalCopy.useCopy();
   const [receipt, setReceipt] = useState<Load<GlobalReceipt> | null>(null);
@@ -241,11 +233,9 @@ function ReceiptPanel({ sendId, global }: { sendId: string; global: ReturnType<t
   );
 }
 
-/** The words for who bears a SWIFT send's bank charges, as the partner gave it; none given says so. */
 const swiftWord = (charges: Corridor['swiftCharges']) =>
   charges === 'SHA' ? 'swiftSHA' : charges === 'OUR' ? 'swiftOUR' : charges === 'BEN' ? 'swiftBEN' : 'swiftUnset';
 
-/** The word for each state a send can be in: the compiler checks every state has one. */
 const STATUS_WORD = {
   submitted: 'statusSubmitted',
   held: 'statusHeld',
@@ -258,10 +248,6 @@ const STATUS_WORD = {
   refunded: 'statusRefunded',
 } as const satisfies Record<GlobalSend['status'], string>;
 
-/**
- * Sent to the wrong person or with wrong details: says what can be asked (the receiving bank must agree, it is not
- * guaranteed, and it takes time) and keeps the customer's request on the send. Nothing moves from here.
- */
 function RecallPanel({ send, global, onAsked }: { send: GlobalSend; global: ReturnType<typeof createGlobalApi>; onAsked: () => void }) {
   const { t: g } = globalCopy.useCopy();
   const id = useId();
@@ -320,12 +306,6 @@ function RecallPanel({ send, global, onAsked }: { send: GlobalSend; global: Retu
   );
 }
 
-/**
- * Send globally (/pay/global), on the service's own answers: the destinations it publishes, the recipients you saved, a
- * quote it gives, and a send confirmed with a passkey or an authenticator code that covers exactly that send. Where the
- * payout partner, the corridor list or the rate source is not connected, the service refuses with a typed code and the
- * screen shows its words; it never shows a made-up rate, fee, limit or arrival.
- */
 export function GlobalCard() {
   const { t } = personalCopy.useCopy();
   const { t: g } = globalCopy.useCopy();
@@ -365,13 +345,11 @@ export function GlobalCard() {
     global.recipients().then((result) => {
       setRecipients(settle(result));
     });
-  // A TEST stand-in's label goes beside every number it gives; a failed read shows no label rather than a guess.
   const partner = useResource((signal) => global.partner(signal), `pay:global-partner:${keyOf(global)}`);
   const standIn = useKept(partner.resource.status === 'ready' ? partner.resource.data : null)?.standIn ?? null;
 
   const destinations = useMemo(() => (corridors.state === 'ready' ? destinationsFrom(corridors.data) : []), [corridors]);
   const [destKey, setDestKey] = useState('');
-  // A country typed by hand, checked against the catalogue, so a destination it lacks says so instead of being absent.
   const [typedCountry, setTypedCountry] = useState('');
   const [checked, setChecked] = useState<ReturnType<typeof corridorFor> | null>(null);
   const destination = destinations.find((row) => row.key === destKey) ?? null;
@@ -382,7 +360,6 @@ export function GlobalCard() {
   const [sourceId, setSourceId] = useState('');
   const source = sources.find((row) => row.id === sourceId) ?? sources[0] ?? null;
 
-  // New recipient
   const [name, setName] = useState('');
   const [account, setAccount] = useState('');
   const [bic, setBic] = useState('');
@@ -391,19 +368,15 @@ export function GlobalCard() {
   const [recipientProblem, setRecipientProblem] = useState<Say | null>(null);
   const [recipientBusy, setRecipientBusy] = useState(false);
 
-  // Quote, kept only for the figures it was asked for
   const [quote, setQuote] = useState<{ for: string; data: GlobalQuote; deadline: number } | { for: string; failed: Say } | 'busy' | null>(
     null,
   );
   const quoteKey = `${source?.id ?? ''}|${destination?.currency ?? ''}|${amount}`;
   const liveQuote = quote && quote !== 'busy' && quote.for === quoteKey && 'data' in quote ? quote.data : null;
-  // When the lock ends on this device's clock (`lockDeadline`); NaN reads as run out.
   const deadline = quote && quote !== 'busy' && quote.for === quoteKey && 'data' in quote ? quote.deadline : Number.NaN;
   const quoteFailed = quote && quote !== 'busy' && quote.for === quoteKey && 'failed' in quote ? quote.failed : null;
-  // The lock counts down each second while a quote is shown; once it runs out, only a new quote can be sent on.
   const [, tick] = useReducer((n: number) => n + 1, 0);
   const now = Date.now();
-  // It stops on the tick that reaches the end: nothing re-renders for a lock that has run out.
   useInterval(tick, liveQuote && deadline > now ? 1000 : null);
   const lockText = liveQuote ? lockLeft(deadline, now) : null;
 
@@ -414,7 +387,6 @@ export function GlobalCard() {
   const [busy, setBusy] = useState<'code' | 'passkey' | 'send' | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const [failure, setFailure] = useState<Say | null>(null);
-  // True after an answer we could not read: the same send may have gone through, so only a confirm of it is allowed.
   const [unsettled, setUnsettled] = useState(false);
   const [sent, setSent] = useState<GlobalSend | null>(null);
   const alive = useLifetime();
@@ -505,7 +477,6 @@ export function GlobalCard() {
     setFailure(null);
     setProblem(null);
     setReview({
-      // Made once for this review and kept until it closes, so every confirm inside it is the same send.
       idempotencyKey: `global-send:${crypto.randomUUID()}`,
       fromSpaceId: source.id,
       assetId: source.asset,
@@ -527,7 +498,6 @@ export function GlobalCard() {
       setProblem(null);
       return setFailure({ title: g('quoteExpired'), body: '' });
     }
-    // The fields the service asked for may have been filled in since this review began; the confirmation must cover them.
     const draft: SendDraft = { ...review, compliance: fields };
     setBusy(how);
     setProblem(null);
@@ -563,20 +533,16 @@ export function GlobalCard() {
     }
     const field = askedField(result.code);
     if (field) {
-      // The service asks for one more field. The confirmation was spent, so the person fills it in and confirms again.
       setAsked((now) => (now.includes(field) ? now : [...now, field]));
       setReview(null);
     }
     if (unknown) {
-      // Keep the review and its key: confirming again replays the same send and can never make a second one.
       setProblem(g('uncertain'));
       return;
     }
     const said = sayFor(result.code, result.message);
     setFailure(said);
     if (!field) setReview(null);
-    // A refusal may have kept the send's intent row, failed: the history is read again to show it, and the outside piece
-    // the row names as missing (its blocker) is added to the notice.
     void loadHistory().then((items) => {
       const kept = items?.find(
         (row) =>
@@ -587,7 +553,6 @@ export function GlobalCard() {
       );
       if (kept?.failureBlocker && alive.current) setFailure({ ...said, blocker: kept.failureBlocker });
     });
-    // A lock the service will not pay on (ran out, used, or not for this send) is dropped: only a new quote goes on.
     if (result.code && QUOTE_REFUSALS.has(result.code)) setQuote(null);
   }
 

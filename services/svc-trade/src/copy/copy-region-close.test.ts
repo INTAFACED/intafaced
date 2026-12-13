@@ -1,14 +1,19 @@
 import { CopyService } from '../controls/test-admission.js';
-/**
- * R-copy: follow closed in every closed region; leader money ≠ follower money.
- */
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, afterEach, beforeEach, vi } from 'vitest';
 import { MemoryLedger, parseAmount, recipes, formatAmount, userAvailable } from '@intafaced/ledger-client';
 import { type LookupFollowerFillFeePort, type LookupLeaderFillPort } from './copy-service.js';
 import { MemoryCopyFollowStore } from './follow-store.js';
 import { copyRegionClosed } from './follows.js';
 import { COPY_JURISDICTION_RESIDUAL } from './errors.js';
 import type { CopyFeeShareLaw, CopyJurisdictionLaw } from './fee-share-law.js';
+const TEST_NOW_MS = Date.parse('2026-12-13T00:00:00.000Z');
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(TEST_NOW_MS);
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
 
 const FOLLOWER = '00000000-0000-4000-8000-000000000001';
 const LEADER = '00000000-0000-4000-8000-000000000002';
@@ -33,7 +38,7 @@ function lookupFillFee(feeAmount: string): LookupFollowerFillFeePort {
     userId: FOLLOWER,
     feeAsset: 'USDT',
     feeAmount: parseAmount(feeAmount),
-    createdAt: new Date(Date.now() + 60_000),
+    createdAt: new Date(TEST_NOW_MS + 60_000),
   });
 }
 

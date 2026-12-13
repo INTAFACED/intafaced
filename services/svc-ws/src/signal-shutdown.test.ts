@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { registerSignalShutdown, type SignalShutdownSteps } from './signal-shutdown.js';
 
-/** Catalog key of `WS_COPY.shuttingDown`. Index passes the constant; this is the wire value. */
 const CLOSE_REASON = 'ws.close.shutting_down';
 
 type ShutdownSignal = 'SIGTERM' | 'SIGINT';

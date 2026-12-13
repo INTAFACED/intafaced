@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import { CAMPAIGN_TYPES, CATALOGUE_CAMPAIGN_STATES, type CampaignType, type CampaignView } from '@intafaced/contracts/campaigns-catalogue';
 import { useApi } from '../session';
 import { useResource } from '../../shared/resource';
@@ -9,45 +9,20 @@ import { Gift } from 'lucide-react';
 import { campaignCatalogueCopy } from './campaign-catalogue-copy';
 import { CAMPAIGNS_CATALOGUE_LIST, CAMPAIGNS_CATALOGUE_GET } from '@intafaced/contracts/campaigns-catalogue-procedures';
 import { CAMPAIGNS_PARTICIPATION_MINE } from '@intafaced/contracts/campaigns-participation-procedures';
-import { dateTimeFormatter } from '@intafaced/i18n/display';
+import { usePreferences } from '../../shared/preferences';
+import { stamp, weekdayShort } from '../../shared/time';
 
-/**
- * The campaign rooms read from svc-campaigns (CM-campaign-types-01, J-campaigns-01): the catalogue at /campaigns, one
- * campaign at /campaigns/:campaignId, and the campaigns I joined at /campaigns/mine. Only published campaigns are listed;
- * an empty catalogue says so. Parked types show their blocker. Times show in the reader's own time zone.
- */
-
-/** A time in the reader's own zone, with the zone named. */
 export function useWhen() {
-  const { renderedLocale } = campaignCatalogueCopy.useCopy();
-  return useMemo(() => {
-    const format = dateTimeFormatter(
-      {
-        year: 'numeric',
-        month: 'short',
-        day: 'numeric',
-        hour: '2-digit',
-        minute: '2-digit',
-        timeZoneName: 'short',
-      },
-      renderedLocale,
-    );
-    return (isoTime: string) => format.format(new Date(isoTime));
-  }, [renderedLocale]);
+  const { timeZone } = usePreferences();
+  return useCallback((isoTime: string) => stamp(isoTime, timeZone), [timeZone]);
 }
 
 export function useWeekdays() {
-  const { renderedLocale } = campaignCatalogueCopy.useCopy();
-  return useMemo(() => {
-    const format = dateTimeFormatter({ weekday: 'long', timeZone: 'UTC' }, renderedLocale);
-    // 2026-10-19 is a Monday.
-    return (days: readonly number[]) => days.map((d) => format.format(new Date(Date.UTC(2026, 9, 18 + d)))).join(', ');
-  }, [renderedLocale]);
+  return useCallback((days: readonly number[]) => days.map((d) => weekdayShort(Date.UTC(2026, 9, 18 + d), 'UTC')).join(', '), []);
 }
 
 const campaignHref = (id: string) => `/campaigns/${encodeURIComponent(id)}`;
 
-/** Who can join, from the published rules: every signed-in account, less the excluded kinds and restricted regions. */
 export function useWho() {
   const { t, renderedLocale } = campaignCatalogueCopy.useCopy();
   return useMemo(() => {
@@ -176,7 +151,6 @@ function CampaignTable({ campaigns, when }: { campaigns: readonly CampaignView[]
   );
 }
 
-/** /campaigns/mine: the campaigns I joined, newest first. */
 export function MyCampaigns() {
   const api = useApi();
   const { Copy, t } = campaignCatalogueCopy.useCopy();
@@ -224,7 +198,6 @@ export function MyCampaigns() {
   );
 }
 
-/** One campaign as svc-campaigns publishes it, for its own page (`campaign-detail/CampaignDetailRoom.tsx`). */
 export function useCampaignView(campaignId: string) {
   const api = useApi();
   return useResource((signal) => api.call(CAMPAIGNS_CATALOGUE_GET, { id: campaignId }, { signal }), `campaign-${campaignId}`);

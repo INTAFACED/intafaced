@@ -4,8 +4,6 @@ import { CONTRACT_PROCEDURES } from './procedure-registry.js';
 import { committedProcedureSchemas, sampleDisagreements } from './procedure-sides.js';
 import type { ProcedureRecord } from './procedure.js';
 
-// zod checks a `.trim()`med string after trimming it; the export must say the same, not check the text as sent.
-
 const exported = committedProcedureSchemas(new URL('../procedures/', import.meta.url));
 
 it('exports the same verdict for a payment remark with surrounding spaces', () => {
@@ -37,7 +35,6 @@ it('exports the same verdict for a payment remark with surrounding spaces', () =
   expect(sampleDisagreements([record], exported)).toEqual([]);
 });
 
-/** `value` with every string inside it padded by a space and a line end on each side. */
 function padded(value: unknown): unknown {
   if (typeof value === 'string') return ` \n${value}\t `;
   if (Array.isArray(value)) return value.map(padded);
@@ -53,7 +50,6 @@ it('every accepted sample, padded with whitespace, that the record still accepts
       .filter((s) => record.input.safeParse(s.input).success);
     return samples.length === 0 ? [] : [{ ...record, samples }];
   });
-  // Trimmed strings are everywhere: the sweep must have reached many records for it to hold anything.
   expect(records.length).toBeGreaterThan(50);
   expect(sampleDisagreements(records, exported)).toEqual([]);
 });

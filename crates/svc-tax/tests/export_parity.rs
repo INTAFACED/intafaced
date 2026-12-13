@@ -1,6 +1,3 @@
-//! Export parity: the year export over a ledger that holds something. `crates/svc-tax/tests/fixtures/export-parity.golden.json`
-//! holds the ledger (as data) and the pack the TypeScript service made from it (`export-parity.test.ts`); the Rust
-//! service reads the same ledger and must make the same pack, byte for byte, its file included.
 #![allow(
     clippy::unwrap_used,
     clippy::panic,
@@ -29,7 +26,6 @@ fn s(v: &Json, key: &str) -> String {
     }
 }
 
-/// `parseAmount` for the fixture's decimal strings.
 fn amount(text: &str) -> Amount {
     let (neg, digits) = text.strip_prefix('-').map_or((false, text), |d| (true, d));
     let (whole, frac) = digits.split_once('.').unwrap_or((digits, ""));

@@ -8,11 +8,6 @@ import type { Outcome } from '@/lib/trade-ops/outcome';
 import { validateUserId } from '@/lib/trade-ops/restrictions';
 import { OutcomeNotice } from './outcome-notice';
 
-/**
- * Save what the desk can really read as a CSV. Three steps, so nothing is downloaded blind:
- * pick the data, read it (the console fetches the rows), then check the file name, row count, as-of time and
- * columns before pressing Download. The file is written in this browser from those rows.
- */
 export function ExportsBuilder() {
   const [dataset, setDataset] = useState<ExportDataset>('open_orders');
   const [includeSeeded, setIncludeSeeded] = useState(false);
@@ -46,7 +41,6 @@ export function ExportsBuilder() {
 
   return (
     <div className="flex flex-col gap-4">
-      {/* Four long labels do not fit a phone: the control keeps its full width and scrolls sideways. */}
       <div className="max-w-full overflow-x-auto">
         <SegmentedControl
           aria-label="What to export"

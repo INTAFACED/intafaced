@@ -1,13 +1,3 @@
-//! The desk's per-asset pause of new borrow and new supply (`ops/asset-pause.ts`, BK-loan-07): the read and the
-//! approved change. `loans.open` and `earn.deposit` read the pause before anything else happens (`earn`'s
-//! `assert_supply_open`); repay, top-up, release and withdraw never read it.
-//!
-//! It is svc-bank's own product pause: it sets neither svc-ledger's posting freeze nor svc-identity's account freeze,
-//! and the desk read names all three owners. No row means never paused. A change names the revision it was made against;
-//! its history row carries the business key `ops-pause:<asset>:<revision>`, so a retry of the same change replays and a
-//! different change on the same revision refuses `bank.ops_revision_conflict`. The second person's approval is consumed
-//! after the checks and before the write.
-
 use postgres::{GenericClient, Row};
 use service_kit::json::Json;
 use service_kit::money::js_trim;
@@ -17,13 +7,11 @@ use crate::errors::Refusal;
 use crate::partner::refuse;
 use crate::spaces::space::{in_tx, pg, with};
 
-/// `AssetPauseState`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PauseState {
     pub asset_id: String,
     pub borrow_paused: bool,
     pub supply_paused: bool,
-    /// 0 when the asset has never been paused.
     pub revision: i64,
     pub reason: Option<String>,
     pub approved_by: Option<String>,
@@ -47,12 +35,10 @@ impl PauseState {
         ]
     }
 
-    /// `pauseState`, in its schema's key order.
     pub fn json(&self) -> Json {
         Json::Object(self.fields())
     }
 
-    /// `pauseState.extend({ replayed })`.
     pub fn json_replayed(&self, replayed: bool) -> Json {
         let mut f = self.fields();
         f.push(("replayed".to_owned(), Json::Bool(replayed)));
@@ -60,7 +46,6 @@ impl PauseState {
     }
 }
 
-/// `pauseChangeKey`.
 pub fn change_key(asset_id: &str, revision: i64) -> String {
     format!("ops-pause:{asset_id}:{revision}")
 }
@@ -80,7 +65,6 @@ fn state_of(r: &Row) -> Result<PauseState, Refusal> {
     })
 }
 
-/// `list`: every asset ever paused, by id.
 pub fn list(c: &mut impl GenericClient) -> Result<Vec<PauseState>, Refusal> {
     c.query(
         &format!("SELECT {STATE_COLS} FROM bank.asset_pauses ORDER BY asset_id"),
@@ -113,7 +97,6 @@ fn state(c: &mut impl GenericClient, asset_id: &str) -> Result<PauseState, Refus
     }
 }
 
-/// One history row, newest first in `history_of`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct HistoryRow {
     pub asset_id: String,
@@ -127,7 +110,6 @@ pub struct HistoryRow {
 }
 
 impl HistoryRow {
-    /// `pauseState.omit({ updatedAt }).extend({ changeKey, at })`.
     pub fn json(&self) -> Json {
         Json::Object(vec![
             ("assetId".to_owned(), Json::str(self.asset_id.clone())),
@@ -158,7 +140,6 @@ fn history_of_row(r: &Row) -> Result<HistoryRow, Refusal> {
     })
 }
 
-/// `historyOf`: an asset's changes, newest first.
 pub fn history_of(
     c: &mut impl GenericClient,
     asset_id: &str,
@@ -191,12 +172,10 @@ fn history_at(
     .transpose()
 }
 
-/// `AssetPauseChange` without its consume.
 pub struct Change<'a> {
     pub asset_id: &'a str,
     pub borrow_paused: bool,
     pub supply_paused: bool,
-    /// The revision the operator saw. The change becomes revision + 1.
     pub expected_revision: i64,
     pub reason: &'a str,
 }
@@ -210,7 +189,6 @@ fn conflict(asset_id: &str, expected: i64, actual: i64) -> Refusal {
     )
 }
 
-/// `replay`: the same change again answers the recorded one; any other on that revision conflicts.
 fn replay(prior: &HistoryRow, change: &Change<'_>, reason: &str) -> Result<PauseState, Refusal> {
     if prior.borrow_paused != change.borrow_paused
         || prior.supply_paused != change.supply_paused
@@ -233,8 +211,6 @@ fn replay(prior: &HistoryRow, change: &Change<'_>, reason: &str) -> Result<Pause
     })
 }
 
-/// `set`: the change and whether it replays one already made. `consume` spends the second person's approval and names
-/// the approver; it runs only after the reason, the replay and the revision are checked.
 pub fn set(
     store: &crate::db::Store,
     change: &Change<'_>,
@@ -301,7 +277,6 @@ pub fn set(
             )
             .map_err(|e| pg(&e))?;
         if inserted.is_empty() {
-            // A first-revision race: no row to lock, and the other change won the key.
             if let Some(raced) = history_at(tx, change.asset_id, revision)? {
                 return replay(&raced, change, reason).map(|s| (s, true));
             }
@@ -340,5 +315,4 @@ pub fn set(
     })
 }
 
-/// `Number.MAX_SAFE_INTEGER`: a revision the TypeScript reads as a safe integer.
 const MAX_SAFE: i64 = 9_007_199_254_740_991;

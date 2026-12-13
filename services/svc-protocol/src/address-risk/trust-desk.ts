@@ -16,17 +16,6 @@ import {
   type ProtocolTokenTier,
 } from '@intafaced/contracts/protocol-address-risk';
 
-/**
- * The trust desk's records beside the compliance queue (J-dex-protocol-30 #4 #9).
- *
- * Token tiers (D-launch-listing-02): a human tier is a recorded review. One person asks, a different person approves, and
- * only then is it in force, with its date and reason. Removing it returns the token to the tier it had before (an earlier
- * human tier, or the automated one). Every ask, approval and removal is an audit row.
- *
- * Permissioned pool onboarding (D-liquidity-07): a checklist names the legal entity, the token contract, the allowlist
- * checker, the wrapper and the routing registration. One with any item blank cannot be approved, and its opener cannot
- * approve it. Nothing here holds or moves value.
- */
 export class TrustDeskRefusedError extends Error {
   constructor(
     readonly code: ProtocolTierRefusal | ProtocolOnboardingRefusal | ProtocolNameTagRefusal | ProtocolBlocklistRefusal,
@@ -49,23 +38,16 @@ export type NameTagApproveOutcome =
   { kind: 'approved'; request: ProtocolNameTagRequest } | { kind: 'unknown' } | { kind: 'same_approver' } | { kind: 'no_proof' };
 
 export interface TrustDeskStore {
-  /** Every token with a human tier or a pending change, and the newest audit rows. */
   tiers(chainId: number, auditLimit: number): Promise<{ tiers: ProtocolTokenTier[]; audit: ProtocolTierAudit[] }>;
-  /** A pending request and its audit row, unless one is already pending for the token (the business key). */
   askTier(input: { chainId: number; token: string; tier: HumanTokenTier; reason: string; requesterId: string }): Promise<TierAskOutcome>;
-  /** In one transaction: the request, the tier in force (keeping the one before it) and the audit row. */
   approveTier(input: { chainId: number; requestId: string; approverId: string }): Promise<TierApproveOutcome>;
-  /** In one transaction: back to the prior tier, and the audit row. */
   removeTier(input: { chainId: number; token: string; reason: string; actorId: string }): Promise<TierRemoveOutcome>;
   checklists(chainId: number): Promise<ProtocolOnboardingChecklist[]>;
-  /** A new checklist, unless one with this pool name is open or approved on the chain (the business key). */
   openChecklist(
     input: ProtocolOnboardingOpenInput & { chainId: number; openedBy: string },
   ): Promise<{ kind: 'opened'; checklist: ProtocolOnboardingChecklist } | { kind: 'duplicate' }>;
   approveChecklist(input: { chainId: number; checklistId: string; approverId: string; reason: string }): Promise<OnboardingApproveOutcome>;
-  /** Name tag requests, newest first, each with the newest ownership proof stored for its address. */
   nameTags(chainId: number): Promise<ProtocolNameTagRequest[]>;
-  /** A pending request, unless one is already pending for the address (the business key). */
   requestNameTag(input: {
     chainId: number;
     address: string;
@@ -73,27 +55,19 @@ export interface TrustDeskStore {
     reason: string;
     requesterId: string;
   }): Promise<{ kind: 'requested'; request: ProtocolNameTagRequest } | { kind: 'pending' }>;
-  /**
-   * In one transaction: refuse without a proof on file or from a person who already approved; record the first approval,
-   * or on the second publish the address's `name` label and its history row.
-   */
   approveNameTag(input: { chainId: number; requestId: string; approverId: string }): Promise<NameTagApproveOutcome>;
-  /** The blocked tokens, newest first, and each approved permissioned pool checklist's token contract. */
   blocklist(chainId: number): Promise<{ blocked: ProtocolBlockedToken[]; permissioned: ProtocolPermissionedToken[] }>;
-  /** Adds the token, unless it is already blocked on the chain (the business key). */
   addToBlocklist(input: {
     chainId: number;
     token: string;
     reason: string;
     actorId: string;
   }): Promise<{ kind: 'added'; entry: ProtocolBlockedToken } | { kind: 'already_blocked' }>;
-  /** Which of `tokens` (lower-case) are on the blocklist. */
   blockedAmong(chainId: number, tokens: readonly string[]): Promise<string[]>;
 }
 
-export const AUDIT_LIMIT = 200;
+const AUDIT_LIMIT = 200;
 
-/** The items of a checklist still blank, in checklist order. */
 export function missingItems(c: Pick<ProtocolOnboardingChecklist, OnboardingItem>): OnboardingItem[] {
   return ONBOARDING_ITEMS.filter((item) => c[item] === null || c[item] === '');
 }
@@ -105,7 +79,7 @@ const ITEM_WORDS: Readonly<Record<OnboardingItem, string>> = {
   wrapperAddress: 'wrapper address',
   routingRegistration: 'routing registration',
 };
-export const missingWords = (missing: readonly OnboardingItem[]): string => missing.map((m) => ITEM_WORDS[m]).join(', ');
+const missingWords = (missing: readonly OnboardingItem[]): string => missing.map((m) => ITEM_WORDS[m]).join(', ');
 
 export async function readTiers(store: TrustDeskStore, chainId: number, now: Date) {
   return { asOf: now.toISOString(), chainId, ...(await store.tiers(chainId, AUDIT_LIMIT)) };
@@ -230,7 +204,6 @@ export async function addToBlocklist(store: TrustDeskStore, input: { chainId: nu
   return outcome.entry;
 }
 
-/** A route, path or swap naming a blocked token. */
 export class TokenBlockedError extends Error {
   readonly code = TOKEN_BLOCKED;
   constructor(readonly tokens: readonly string[]) {
@@ -239,7 +212,6 @@ export class TokenBlockedError extends Error {
   }
 }
 
-/** Refuses when any of `tokens` is on the blocklist; a store that cannot answer refuses too, never routes unchecked. */
 export async function requireRoutable(
   store: Pick<TrustDeskStore, 'blockedAmong'>,
   chainId: number,

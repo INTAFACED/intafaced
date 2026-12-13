@@ -1,7 +1,3 @@
-//! The assignment grades of the courses staff made, as the learner's progress page shows them
-//! (`curriculum/grading.ts` `courseGrades`, with `late-policy.ts`'s `lateScore`, which is the assessment slice's
-//! [`gradebook::late_score`]).
-
 use super::sql::Pool;
 use service_kit::json::Json;
 use service_kit::money::parse_amount;
@@ -11,7 +7,6 @@ use super::sql::{self, cell, ms, q};
 use crate::assessment::gradebook;
 use crate::errors::Refusal;
 
-/// `tenths(part, whole)` over whole numbers: a percent to one place, rounded half up.
 pub fn tenths(part: i64, whole: i64) -> String {
     if whole <= 0 {
         return "0.0".to_owned();
@@ -20,13 +15,11 @@ pub fn tenths(part: i64, whole: i64) -> String {
     format!("{}.{}", t.div_euclid(10), t.rem_euclid(10))
 }
 
-/// `tenthsOf(part, whole)` in `grading.ts`, over bigints.
 fn tenths_of(part: i128, whole: i128) -> String {
     let t = (part * 2000 + whole) / (2 * whole);
     format!("{}.{}", t / 10, t % 10)
 }
 
-/// `hundredths(level)`.
 fn hundredths(level: &str) -> Result<i128, Refusal> {
     parse_amount(level)
         .map(|a| a.scaled() / 10i128.pow(16))
@@ -36,7 +29,6 @@ fn hundredths(level: &str) -> Result<i128, Refusal> {
         })
 }
 
-/// `courseGrades(userId)`: per course the learner is enrolled in, each assignment's state and score, and the average.
 pub fn course_grades(pool: &Pool, user_id: &str) -> Result<Json, Refusal> {
     let rows = sql::on_pool(pool, |c| {
         q(
@@ -71,7 +63,6 @@ pub fn course_grades(pool: &Pool, user_id: &str) -> Result<Json, Refusal> {
             &[&user_id],
         )
     })?;
-    /// Course id, slug, title, rows, and each graded row's (score, possible) in hundredths.
     type Course = (String, String, String, Vec<Json>, Vec<(i128, i128)>);
     let mut courses: Vec<Course> = Vec::new();
     for r in &rows {
@@ -100,14 +91,12 @@ pub fn course_grades(pool: &Pool, user_id: &str) -> Result<Json, Refusal> {
                 let submitted: Option<i64> = cell(r, 10)?;
                 let brief_due: Option<i64> = cell(r, 11)?;
                 let extended: Option<i64> = cell(r, 12)?;
-                // `dueFor(briefDue, extended)`.
                 let due = match (brief_due, extended) {
                     (Some(b), Some(e)) => Some(b.max(e)),
                     (b, _) => b,
                 };
                 let grace: Option<String> = cell(r, 13)?;
                 let deduction: Option<String> = cell(r, 14)?;
-                // `policyOf(row)`: both stored values, as `formatAmount(parseAmount(..))`.
                 let policy = gradebook::policy_of(grace.as_deref(), deduction.as_deref());
                 let possible = canonical_price(&graded_points);
                 let (late, _) = gradebook::late_score(
@@ -119,7 +108,6 @@ pub fn course_grades(pool: &Pool, user_id: &str) -> Result<Json, Refusal> {
                 );
                 course.4.push((hundredths(&late)?, hundredths(&possible)?));
                 let [a, b, c] = head;
-                // The output schema's order: `state` first.
                 Json::obj([
                     ("state", Json::str("graded")),
                     a,

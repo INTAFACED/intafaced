@@ -1,7 +1,3 @@
-//! The operator's second person (`action-approval-consume.ts`: `consumeBankOpsApproval`, `consumeBankOpsApprovalPair`):
-//! every `ops.*` call that changes an owner value consumes an identity-issued approval bound to its action and every
-//! field it changes, founder-audience, before it writes. One way for every slice that has such a call.
-
 use service_kit::approvals::{ConsumeError, ConsumeInput, founder_verdict};
 use service_kit::money::js_trim;
 use service_kit::schema::Value;
@@ -11,10 +7,8 @@ use crate::errors::Refusal;
 use crate::transfers::Approvals;
 use crate::transfers::step_up::payload_hash;
 
-/// What identity answers with no `IDENTITY_URL` (`unpublishedActionApprovals`).
 const UNWIRED: &str = "IDENTITY_URL is unpublished; bank ops do not invent a second person";
 
-/// The second person's approval, as `consumeBankOpsApprovalPair` answers it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Approved {
     pub approval_id: String,
@@ -22,7 +16,6 @@ pub struct Approved {
     pub approver_id: String,
 }
 
-/// `ActionApprovalConsumeError`: the guard's 412 with the error's own words, its code as the cause.
 fn approval_refused(message: impl Into<String>, code: &str) -> Refusal {
     Refusal::Trpc(TrpcError::caused(
         "PRECONDITION_FAILED",
@@ -31,9 +24,6 @@ fn approval_refused(message: impl Into<String>, code: &str) -> Refusal {
     ))
 }
 
-/// `consumeBankOpsApprovalPair`: the approval and operation ids are required; identity consumes the approval bound to
-/// the action and its fields; the founder pair is attested; the approver is named. `consumeBankOpsApproval` is this,
-/// read for its `approver_id`.
 pub fn consume(
     approvals: &dyn Approvals,
     input: &Value,

@@ -1,11 +1,7 @@
 import { defineCopy } from '../../../shared/i18n';
 
-// The embedded wallet room (J-wallet-22). English source; other languages fall back to English. The provider is named by
-// its configured display name ({provider}), never a vendor written into the copy. No service sentence is shown, except
-// the region's own reason, which is the owner's words on the per-country switch.
 const en = {
   title: 'My wallet',
-  // The wallet's name where a room offers to connect a browser wallet ("Connect {name}").
   announceName: 'INTAFACED wallet',
   announceNameTest: 'INTAFACED wallet (TEST)',
   description: 'Your own self-custody wallet, made with a passkey. No seed phrase to write down.',
@@ -19,9 +15,18 @@ const en = {
   creating: 'Check your passkey on this device…',
   cardBody: 'Your money stays in a wallet only you control. We never hold it.',
   cardNoSeed: 'No seed phrase to lose',
-  cardMade: 'Your wallet is made. Sign once to connect it to your venue account. It moves nothing.',
+  cardMade: 'Made',
+  cardOneSignature: 'One signature, after your passkey',
+  cardNotConnected: 'To do',
+  cardRecovery: 'Add a recovery passkey from your wallet page.',
+  cardKeptAt: 'Kept at',
+  cardWhoSigns: 'Who can sign',
+  cardOnlyYou: 'Only you, after your passkey',
+  cardNetwork: 'Network',
+  cardUseMade: 'Use the one I made',
   cardSign: 'Sign to connect',
   cardOwn: 'Connect the one I use',
+  cardOwnSub: 'MetaMask, Rabby or another wallet',
   cardOwnNamed: 'Connect {name}',
   cardOwnNone: 'No wallet was found in this browser. Install one, or create one with a passkey.',
   walletTitle: 'Your wallet',
@@ -43,7 +48,11 @@ const en = {
   exportOnce: '{provider} shows your key once. Keep it somewhere safe when it appears; a second export gives no key.',
   recoveryAdd: 'Add a recovery passkey',
   recoveryNone: '{provider} offers no recovery method.',
-  recoveryAdded: 'Recovery passkey added at {provider}. Your wallet now answers to {count} passkeys.',
+  recoveryAdded: {
+    one: 'Recovery passkey added at {provider}. Your wallet now answers to {count} passkey.',
+    other: 'Recovery passkey added at {provider}. Your wallet now answers to {count} passkeys.',
+  },
+  backupUnkept: 'We could not note that this is done, so the wallet page may still ask for a backup.',
   exportTitle: 'Your key, from {provider}',
   exportWarning: 'Anyone with this key can move this wallet’s funds. It is shown only here, and INTAFACED never receives it.',
   exportHide: 'Hide my key',

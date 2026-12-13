@@ -28,7 +28,6 @@ describe('arithmetic', () => {
   });
 
   it('multiplies with explicit rounding', () => {
-    // 3 × 0.333333333333333333 = 0.999999999999999999
     expect(formatAmount(mul(parseAmount('3'), parseAmount('0.333333333333333333')))).toBe('0.999999999999999999');
   });
 
@@ -49,7 +48,6 @@ describe('arithmetic', () => {
 
 describe('fees (bps)', () => {
   it('applies a basis-point rate', () => {
-    // 10 bps of 1000 = 1
     expect(formatAmount(mulBps(parseAmount('1000'), 10))).toBe('1');
   });
 

@@ -1,9 +1,5 @@
 'use client';
 
-/**
- * Downloads a CSV the server already built, exactly as shown (with generated-at and as-of lines). Nothing is fetched.
- * `className` is the button kit of the room it sits in: the merchant rooms' `mp-btn`, or the console kit's `adm-btn`.
- */
 export function CsvButton({
   csv,
   filename,

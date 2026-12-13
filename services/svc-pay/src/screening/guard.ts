@@ -15,7 +15,6 @@ import {
 export type { ScreeningAnswer, ScreeningCaseRecord, ScreeningCaseStore, ScreeningSubjectKind };
 export { screeningSubjectKey };
 
-/** Who is being screened. A supplier is asked about this subject; the answer never leaves a name or address in a case. */
 export interface ScreeningSubject {
   readonly kind: ScreeningSubjectKind;
   readonly partyRef: string;
@@ -28,13 +27,10 @@ export type ScreeningScreener = (subject?: ScreeningSubject) => Promise<Screenin
 export interface ScreeningGuardDeps {
   readonly sql: Sql;
   readonly store?: ScreeningCaseStore;
-  /** Omitted in production: no supplier is connected, so the answer is no result. */
   readonly screener?: ScreeningScreener;
-  /** Omitted in production: read from the sanctions list already configured for this process. */
   readonly listPosture?: 'blank' | 'named';
   readonly env?: Record<string, string | undefined>;
   readonly timeoutMs?: number;
-  /** Which supplier the screener is, for the case record. Omitted: `none`. */
   readonly providerLabel?: string;
 }
 
@@ -79,11 +75,6 @@ export async function answerFrom(
   }
 }
 
-/**
- * Screen one fresh or in-flight custodial send. A replay already left (or is
- * bookkeeping only) and is not refused again. Anything other than clear refuses
- * before the caller posts a ledger payout or hold.
- */
 export function createScreeningGuards(deps: ScreeningGuardDeps): PartialPayGuards {
   const store = deps.store ?? createSqlScreeningCaseStore(deps.sql);
   const screener = deps.screener ?? noSupplier;
@@ -95,17 +86,11 @@ export function createScreeningGuards(deps: ScreeningGuardDeps): PartialPayGuard
     parts: readonly string[],
     replayKind: 'fresh' | 'replay' | 'recovery',
     party: { merchantId: string; amount: Amount; assetId: string },
-    /** The caller's own transaction, when it has one. Only a withdrawal does, and only it can spend a release. */
     tx?: Sql,
   ): Promise<void> {
     if (replayKind === 'replay') return;
     const subjectKey = screeningSubjectKey(kind, parts);
     const context = { partyRef: party.merchantId, amount: formatAmount(party.amount), assetId: party.assetId };
-    // A send may spend a compliance release (a person decided a held send of this party was fine). Never on a blank
-    // list: the list is the thing that cannot be argued with, and a release never touches the case it came from.
-    // A fresh send draws one; a recovery or a retry of a send that already spent one is given the same again, never a
-    // second. The spend is its own record (on the release, inside `tx`), so there is no pool write here that would wait
-    // on a row `tx` holds.
     if (tx && posture === 'named' && store.spendRelease) {
       const from = await store.spendRelease(tx, { ...context, exceptKey: subjectKey, draw: replayKind === 'fresh' });
       if (from !== null) return;

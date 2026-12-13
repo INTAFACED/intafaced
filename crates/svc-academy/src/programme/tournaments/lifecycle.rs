@@ -1,7 +1,3 @@
-//! The season lifecycle, without money (`tournaments/season-lifecycle.ts`): scheduled → live → frozen → ended. Score
-//! writes stay gated to live; a freeze may capture an immutable ranked snapshot for audit, with no money field. A
-//! freeze or end edge refuses a prize attachment; ending never invents a pool.
-
 use std::collections::BTreeSet;
 
 use service_kit::schema::{Value, js_trim};
@@ -13,7 +9,6 @@ use super::ladder::{
 };
 use super::prize::assert_no_prize_attachment;
 
-/// `assertSeasonListPageLimit`.
 pub fn assert_season_list_page_limit(limit: Option<f64>) -> Result<usize, TournamentError> {
     published_limit(limit, || {
         TournamentError::new(
@@ -23,7 +18,6 @@ pub fn assert_season_list_page_limit(limit: Option<f64>) -> Result<usize, Tourna
     })
 }
 
-/// `ALLOWED`: the legal edges. `frozen → live` is closed: no silent re-rank after a freeze without a new season.
 pub fn allowed_next_statuses(status: SeasonStatus) -> &'static [SeasonStatus] {
     match status {
         SeasonStatus::Scheduled => &[SeasonStatus::Live, SeasonStatus::Ended],
@@ -33,7 +27,6 @@ pub fn allowed_next_statuses(status: SeasonStatus) -> &'static [SeasonStatus] {
     }
 }
 
-/// `transitionSeason`: an illegal edge refuses; ending invents no prize.
 pub fn transition_season(
     season: &SeasonRecord,
     next: SeasonStatus,
@@ -55,12 +48,10 @@ pub fn transition_season(
     })
 }
 
-/// `isScoreWritable`.
 pub fn is_score_writable(status: SeasonStatus) -> bool {
     status == SeasonStatus::Live
 }
 
-/// `assertMayFreeze`.
 pub fn assert_may_freeze(status: SeasonStatus) -> Result<(), TournamentError> {
     if status != SeasonStatus::Live {
         return Err(TournamentError::new(
@@ -74,7 +65,6 @@ pub fn assert_may_freeze(status: SeasonStatus) -> Result<(), TournamentError> {
     Ok(())
 }
 
-/// `FreezeStandingsSnapshot`: rank and score only.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct FreezeStandingsSnapshot {
     pub season_id: String,
@@ -83,7 +73,6 @@ pub struct FreezeStandingsSnapshot {
 }
 
 impl FreezeStandingsSnapshot {
-    /// The snapshot as the object the prize gate sees.
     fn to_value(&self) -> Value {
         let rows = self
             .standings
@@ -116,7 +105,6 @@ fn count_f(n: usize) -> f64 {
     n as f64
 }
 
-/// `snapshotStandingsAtFreeze`'s input. `extra` holds any other field a caller put on it (the prize gate reads them).
 #[derive(Debug, Clone, PartialEq)]
 pub struct FreezeInput<'a> {
     pub season_id: &'a str,
@@ -126,7 +114,6 @@ pub struct FreezeInput<'a> {
     pub extra: Vec<(String, Value)>,
 }
 
-/// `snapshotStandingsAtFreeze`: the ranked standings of this season only. An empty board is allowed.
 pub fn snapshot_standings_at_freeze(
     input: &FreezeInput<'_>,
 ) -> Result<FreezeStandingsSnapshot, TournamentError> {
@@ -165,7 +152,6 @@ pub fn snapshot_standings_at_freeze(
     Ok(snapshot)
 }
 
-/// `freezeSeasonWithSnapshot`: live → frozen in one pure step, with the rank table.
 pub fn freeze_season_with_snapshot(
     season: &SeasonRecord,
     rows: &[StandingRecord],
@@ -182,7 +168,6 @@ pub fn freeze_season_with_snapshot(
     Ok((transition_season(season, SeasonStatus::Frozen)?, snapshot))
 }
 
-/// `SeasonStatusHistogram`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SeasonStatusHistogram {
     pub scheduled: usize,
@@ -193,7 +178,6 @@ pub struct SeasonStatusHistogram {
     pub score_writable: usize,
 }
 
-/// `countSeasonsByStatus`.
 pub fn count_seasons_by_status(seasons: &[SeasonRecord]) -> SeasonStatusHistogram {
     let n = |s| filter_seasons_by_status(seasons, s).len();
     let (scheduled, live, frozen, ended) = (
@@ -212,7 +196,6 @@ pub fn count_seasons_by_status(seasons: &[SeasonRecord]) -> SeasonStatusHistogra
     }
 }
 
-/// `listScoreWritableSeasons`.
 pub fn list_score_writable_seasons(seasons: &[SeasonRecord]) -> Vec<SeasonRecord> {
     seasons
         .iter()
@@ -221,7 +204,6 @@ pub fn list_score_writable_seasons(seasons: &[SeasonRecord]) -> Vec<SeasonRecord
         .collect()
 }
 
-/// `filterSeasonsByStatus`.
 pub fn filter_seasons_by_status(
     seasons: &[SeasonRecord],
     status: SeasonStatus,
@@ -233,34 +215,28 @@ pub fn filter_seasons_by_status(
         .collect()
 }
 
-/// `isSeasonTerminal`.
 pub fn is_season_terminal(status: SeasonStatus) -> bool {
     status == SeasonStatus::Ended
 }
 
-/// `listSeasonIds`: sorted as JavaScript sorts strings.
 pub fn list_season_ids(seasons: &[SeasonRecord]) -> Vec<String> {
     let mut ids: Vec<String> = seasons.iter().map(|s| s.id.clone()).collect();
     js_sort(&mut ids);
     ids
 }
 
-/// `listScheduledSeasons`.
 pub fn list_scheduled_seasons(seasons: &[SeasonRecord]) -> Vec<SeasonRecord> {
     filter_seasons_by_status(seasons, SeasonStatus::Scheduled)
 }
 
-/// `listEndedSeasons`.
 pub fn list_ended_seasons(seasons: &[SeasonRecord]) -> Vec<SeasonRecord> {
     filter_seasons_by_status(seasons, SeasonStatus::Ended)
 }
 
-/// `listFrozenSeasons`.
 pub fn list_frozen_seasons(seasons: &[SeasonRecord]) -> Vec<SeasonRecord> {
     filter_seasons_by_status(seasons, SeasonStatus::Frozen)
 }
 
-/// `listLiveSeasons`.
 pub fn list_live_seasons(seasons: &[SeasonRecord]) -> Vec<SeasonRecord> {
     filter_seasons_by_status(seasons, SeasonStatus::Live)
 }
@@ -269,84 +245,67 @@ fn ids_of(seasons: &[SeasonRecord], status: SeasonStatus) -> Vec<String> {
     list_season_ids(&filter_seasons_by_status(seasons, status))
 }
 
-/// `listLiveSeasonIds`.
 pub fn list_live_season_ids(seasons: &[SeasonRecord]) -> Vec<String> {
     ids_of(seasons, SeasonStatus::Live)
 }
 
-/// `listScheduledSeasonIds`.
 pub fn list_scheduled_season_ids(seasons: &[SeasonRecord]) -> Vec<String> {
     ids_of(seasons, SeasonStatus::Scheduled)
 }
 
-/// `listEndedSeasonIds`.
 pub fn list_ended_season_ids(seasons: &[SeasonRecord]) -> Vec<String> {
     ids_of(seasons, SeasonStatus::Ended)
 }
 
-/// `listFrozenSeasonIds`.
 pub fn list_frozen_season_ids(seasons: &[SeasonRecord]) -> Vec<String> {
     ids_of(seasons, SeasonStatus::Frozen)
 }
 
-/// `liveSeasonCount`.
 pub fn live_season_count(seasons: &[SeasonRecord]) -> usize {
     filter_seasons_by_status(seasons, SeasonStatus::Live).len()
 }
 
-/// `frozenSeasonCount`.
 pub fn frozen_season_count(seasons: &[SeasonRecord]) -> usize {
     filter_seasons_by_status(seasons, SeasonStatus::Frozen).len()
 }
 
-/// `endedSeasonCount`.
 pub fn ended_season_count(seasons: &[SeasonRecord]) -> usize {
     filter_seasons_by_status(seasons, SeasonStatus::Ended).len()
 }
 
-/// `scheduledSeasonCount`.
 pub fn scheduled_season_count(seasons: &[SeasonRecord]) -> usize {
     filter_seasons_by_status(seasons, SeasonStatus::Scheduled).len()
 }
 
-/// `hasLiveSeason`.
 pub fn has_live_season(seasons: &[SeasonRecord]) -> bool {
     live_season_count(seasons) > 0
 }
 
-/// `hasFrozenSeason`.
 pub fn has_frozen_season(seasons: &[SeasonRecord]) -> bool {
     frozen_season_count(seasons) > 0
 }
 
-/// `hasEndedSeason`.
 pub fn has_ended_season(seasons: &[SeasonRecord]) -> bool {
     ended_season_count(seasons) > 0
 }
 
-/// `hasScheduledSeason`.
 pub fn has_scheduled_season(seasons: &[SeasonRecord]) -> bool {
     scheduled_season_count(seasons) > 0
 }
 
-/// `totalSeasonCount`.
 pub fn total_season_count(seasons: &[SeasonRecord]) -> usize {
     seasons.len()
 }
 
-/// `hasTerminalSeason`.
 pub fn has_terminal_season(seasons: &[SeasonRecord]) -> bool {
     seasons.iter().any(|s| is_season_terminal(s.status))
 }
 
-/// `scoreWritableSeasonCount`.
 pub fn score_writable_season_count(seasons: &[SeasonRecord]) -> usize {
     list_score_writable_seasons(seasons).len()
 }
 
-/// `Number.prototype.toFixed(digits)` for a finite non-negative number: half up on the number's exact decimal value.
 pub fn to_fixed(x: f64, digits: usize) -> String {
-    // A double's exact decimal expansion has at most 1074 fractional digits.
     let exact = format!("{x:.1100}");
     let Some((whole, frac)) = exact.split_once('.') else {
         return exact;
@@ -392,27 +351,22 @@ fn ratio(part: usize, seasons: &[SeasonRecord]) -> Option<String> {
     Some(to_fixed(r, 4))
 }
 
-/// `liveSeasonRatio`.
 pub fn live_season_ratio(seasons: &[SeasonRecord]) -> Option<String> {
     ratio(live_season_count(seasons), seasons)
 }
 
-/// `isSeasonListEmpty`.
 pub fn is_season_list_empty(seasons: &[SeasonRecord]) -> bool {
     seasons.is_empty()
 }
 
-/// `frozenSeasonRatio`.
 pub fn frozen_season_ratio(seasons: &[SeasonRecord]) -> Option<String> {
     ratio(frozen_season_count(seasons), seasons)
 }
 
-/// `endedSeasonRatio`.
 pub fn ended_season_ratio(seasons: &[SeasonRecord]) -> Option<String> {
     ratio(ended_season_count(seasons), seasons)
 }
 
-/// `scheduledSeasonRatio`.
 pub fn scheduled_season_ratio(seasons: &[SeasonRecord]) -> Option<String> {
     ratio(scheduled_season_count(seasons), seasons)
 }
@@ -421,12 +375,10 @@ fn all_are(seasons: &[SeasonRecord], status: SeasonStatus) -> bool {
     !seasons.is_empty() && seasons.iter().all(|s| s.status == status)
 }
 
-/// `allSeasonsEnded`.
 pub fn all_seasons_ended(seasons: &[SeasonRecord]) -> bool {
     all_are(seasons, SeasonStatus::Ended)
 }
 
-/// `openSeasonCount`.
 pub fn open_season_count(seasons: &[SeasonRecord]) -> usize {
     seasons
         .iter()
@@ -434,37 +386,30 @@ pub fn open_season_count(seasons: &[SeasonRecord]) -> usize {
         .count()
 }
 
-/// `hasScoreWritableSeason`.
 pub fn has_score_writable_season(seasons: &[SeasonRecord]) -> bool {
     score_writable_season_count(seasons) > 0
 }
 
-/// `openSeasonRatio`.
 pub fn open_season_ratio(seasons: &[SeasonRecord]) -> Option<String> {
     ratio(open_season_count(seasons), seasons)
 }
 
-/// `listScoreWritableSeasonIds`.
 pub fn list_score_writable_season_ids(seasons: &[SeasonRecord]) -> Vec<String> {
     list_season_ids(&list_score_writable_seasons(seasons))
 }
 
-/// `allSeasonsLive`.
 pub fn all_seasons_live(seasons: &[SeasonRecord]) -> bool {
     all_are(seasons, SeasonStatus::Live)
 }
 
-/// `allSeasonsScheduled`.
 pub fn all_seasons_scheduled(seasons: &[SeasonRecord]) -> bool {
     all_are(seasons, SeasonStatus::Scheduled)
 }
 
-/// `allSeasonsFrozen`.
 pub fn all_seasons_frozen(seasons: &[SeasonRecord]) -> bool {
     all_are(seasons, SeasonStatus::Frozen)
 }
 
-/// `distinctSeasonStatusCount`.
 pub fn distinct_season_status_count(seasons: &[SeasonRecord]) -> usize {
     seasons
         .iter()
@@ -473,7 +418,6 @@ pub fn distinct_season_status_count(seasons: &[SeasonRecord]) -> usize {
         .len()
 }
 
-/// `hasAtLeastSeasons`.
 pub fn has_at_least_seasons(seasons: &[SeasonRecord], n: f64) -> bool {
     if !n.is_finite() || n < 0.0 {
         return false;
@@ -481,82 +425,66 @@ pub fn has_at_least_seasons(seasons: &[SeasonRecord], n: f64) -> bool {
     count_f(seasons.len()) >= n.floor()
 }
 
-/// `firstSeasonId`.
 pub fn first_season_id(seasons: &[SeasonRecord]) -> Option<String> {
     list_season_ids(seasons).into_iter().next()
 }
 
-/// `lastSeasonId`.
 pub fn last_season_id(seasons: &[SeasonRecord]) -> Option<String> {
     list_season_ids(seasons).pop()
 }
 
-/// `hasMixedSeasonStatuses`.
 pub fn has_mixed_season_statuses(seasons: &[SeasonRecord]) -> bool {
     distinct_season_status_count(seasons) >= 2
 }
 
-/// `seasonCountLabel`.
 pub fn season_count_label(seasons: &[SeasonRecord]) -> String {
     seasons.len().to_string()
 }
 
-/// `liveSeasonCountLabel`.
 pub fn live_season_count_label(seasons: &[SeasonRecord]) -> String {
     live_season_count(seasons).to_string()
 }
 
-/// `seasonIdsJoined`.
 pub fn season_ids_joined(seasons: &[SeasonRecord]) -> String {
     list_season_ids(seasons).join(",")
 }
 
-/// `liveSeasonIdsJoined`.
 pub fn live_season_ids_joined(seasons: &[SeasonRecord]) -> String {
     list_live_season_ids(seasons).join(",")
 }
 
-/// `scheduledSeasonIdsJoined`.
 pub fn scheduled_season_ids_joined(seasons: &[SeasonRecord]) -> String {
     list_scheduled_season_ids(seasons).join(",")
 }
 
-/// `frozenSeasonIdsJoined`.
 pub fn frozen_season_ids_joined(seasons: &[SeasonRecord]) -> String {
     list_frozen_season_ids(seasons).join(",")
 }
 
-/// `endedSeasonIdsJoined`.
 pub fn ended_season_ids_joined(seasons: &[SeasonRecord]) -> String {
     list_ended_season_ids(seasons).join(",")
 }
 
-/// `scoreWritableSeasonIdsJoined`.
 pub fn score_writable_season_ids_joined(seasons: &[SeasonRecord]) -> String {
     list_score_writable_season_ids(seasons).join(",")
 }
 
-/// `liveSeasonRatioLabel`.
 pub fn live_season_ratio_label(seasons: &[SeasonRecord]) -> String {
     live_season_ratio(seasons).unwrap_or_default()
 }
 
-/// `frozenSeasonRatioLabel`.
 pub fn frozen_season_ratio_label(seasons: &[SeasonRecord]) -> String {
     frozen_season_ratio(seasons).unwrap_or_default()
 }
 
-/// `endedSeasonRatioLabel`.
 pub fn ended_season_ratio_label(seasons: &[SeasonRecord]) -> String {
     ended_season_ratio(seasons).unwrap_or_default()
 }
 
-/// `openSeasonRatioLabel`.
 pub fn open_season_ratio_label(seasons: &[SeasonRecord]) -> String {
     open_season_ratio(seasons).unwrap_or_default()
 }
 
-/// `seasonStatusSnapshot`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SeasonStatusSnapshot {
     pub scheduled: usize,
@@ -576,18 +504,15 @@ pub fn season_status_snapshot(seasons: &[SeasonRecord]) -> SeasonStatusSnapshot 
     }
 }
 
-/// `seasonCountsConsistent`.
 pub fn season_counts_consistent(seasons: &[SeasonRecord]) -> bool {
     let s = season_status_snapshot(seasons);
     s.total == s.scheduled + s.live + s.frozen + s.ended
 }
 
-/// `seasonOpenEndedPartition`: (open, ended).
 pub fn season_open_ended_partition(seasons: &[SeasonRecord]) -> (usize, usize) {
     (open_season_count(seasons), ended_season_count(seasons))
 }
 
-/// `seasonWritableSnapshot`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SeasonWritableSnapshot {
     pub writable_count: usize,
@@ -603,7 +528,6 @@ pub fn season_writable_snapshot(seasons: &[SeasonRecord]) -> SeasonWritableSnaps
     }
 }
 
-/// `seasonBoardHeadline`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SeasonBoardHeadline {
     pub total: usize,
@@ -629,7 +553,6 @@ pub fn season_board_headline(seasons: &[SeasonRecord]) -> SeasonBoardHeadline {
     }
 }
 
-/// `seasonCard`: a missing season has no status.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SeasonCard {
     pub id: String,
@@ -659,7 +582,6 @@ pub fn season_card(seasons: &[SeasonRecord], season_id: &str) -> SeasonCard {
     }
 }
 
-/// One of `listSeasonCards`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ListedSeasonCard {
     pub id: String,
@@ -668,7 +590,6 @@ pub struct ListedSeasonCard {
     pub writable: bool,
 }
 
-/// `listSeasonCards`: by sorted id; a repeated id shows its first record each time, as `find` does.
 pub fn list_season_cards(seasons: &[SeasonRecord]) -> Vec<ListedSeasonCard> {
     list_season_ids(seasons)
         .into_iter()
@@ -684,12 +605,10 @@ pub fn list_season_cards(seasons: &[SeasonRecord]) -> Vec<ListedSeasonCard> {
         .collect()
 }
 
-/// `seasonPresent`.
 pub fn season_present(seasons: &[SeasonRecord], season_id: &str) -> bool {
     season_card(seasons, season_id).present
 }
 
-/// `filterSeasonCardsByStatus`.
 pub fn filter_season_cards_by_status(
     seasons: &[SeasonRecord],
     status: SeasonStatus,
@@ -700,7 +619,6 @@ pub fn filter_season_cards_by_status(
         .collect()
 }
 
-/// `searchSeasonIds`.
 pub fn search_season_ids(seasons: &[SeasonRecord], needle: &str) -> Vec<String> {
     let n = js_trim(needle);
     if n.is_empty() {
@@ -712,7 +630,6 @@ pub fn search_season_ids(seasons: &[SeasonRecord], needle: &str) -> Vec<String> 
         .collect()
 }
 
-/// `listWritableSeasonCards`.
 pub fn list_writable_season_cards(seasons: &[SeasonRecord]) -> Vec<ListedSeasonCard> {
     list_season_cards(seasons)
         .into_iter()
@@ -720,7 +637,6 @@ pub fn list_writable_season_cards(seasons: &[SeasonRecord]) -> Vec<ListedSeasonC
         .collect()
 }
 
-/// `listTerminalSeasonCards`.
 pub fn list_terminal_season_cards(seasons: &[SeasonRecord]) -> Vec<ListedSeasonCard> {
     list_season_cards(seasons)
         .into_iter()
@@ -734,7 +650,6 @@ fn page_ids(all: Vec<String>, options: PageOptions) -> Result<Vec<String>, Tourn
     Ok(all.into_iter().skip(o).take(limit).collect())
 }
 
-/// `pageSeasonIds`: the limit must be published.
 pub fn page_season_ids(
     seasons: &[SeasonRecord],
     options: PageOptions,
@@ -742,7 +657,6 @@ pub fn page_season_ids(
     page_ids(list_season_ids(seasons), options)
 }
 
-/// `pageLiveSeasonIds`.
 pub fn page_live_season_ids(
     seasons: &[SeasonRecord],
     options: PageOptions,
@@ -750,19 +664,16 @@ pub fn page_live_season_ids(
     page_ids(list_live_season_ids(seasons), options)
 }
 
-/// `seasonListPageCount`.
 pub fn season_list_page_count(seasons: &[SeasonRecord], page_size: f64) -> usize {
     page_count(total_season_count(seasons), page_size)
 }
 
-/// `reverseSeasonIds`.
 pub fn reverse_season_ids(seasons: &[SeasonRecord]) -> Vec<String> {
     let mut ids = list_season_ids(seasons);
     ids.reverse();
     ids
 }
 
-/// `seasonIdsOnlyLeft`.
 pub fn season_ids_only_left(left: &[SeasonRecord], right: &[SeasonRecord]) -> Vec<String> {
     let r = list_season_ids(right);
     list_season_ids(left)
@@ -771,7 +682,6 @@ pub fn season_ids_only_left(left: &[SeasonRecord], right: &[SeasonRecord]) -> Ve
         .collect()
 }
 
-/// `seasonIdsInBoth`.
 pub fn season_ids_in_both(left: &[SeasonRecord], right: &[SeasonRecord]) -> Vec<String> {
     let r = list_season_ids(right);
     list_season_ids(left)
@@ -780,18 +690,15 @@ pub fn season_ids_in_both(left: &[SeasonRecord], right: &[SeasonRecord]) -> Vec<
         .collect()
 }
 
-/// `liveSeasonCountDelta`.
 pub fn live_season_count_delta(left: &[SeasonRecord], right: &[SeasonRecord]) -> i64 {
     let (l, r) = (live_season_count(left), live_season_count(right));
     i64::try_from(l).unwrap_or(i64::MAX) - i64::try_from(r).unwrap_or(i64::MAX)
 }
 
-/// `seasonsSameSize`.
 pub fn seasons_same_size(left: &[SeasonRecord], right: &[SeasonRecord]) -> bool {
     total_season_count(left) == total_season_count(right)
 }
 
-/// `safePageSeasonIds`.
 pub fn safe_page_season_ids(seasons: &[SeasonRecord], offset: f64, limit: f64) -> Vec<String> {
     let all = list_season_ids(seasons);
     let Some((o, l)) = safe_window(all.len(), offset, limit) else {
@@ -800,12 +707,10 @@ pub fn safe_page_season_ids(seasons: &[SeasonRecord], offset: f64, limit: f64) -
     all.into_iter().skip(o).take(l).collect()
 }
 
-/// `clampSeasonPageIndex`.
 pub fn clamp_season_page_index(seasons: &[SeasonRecord], page_index: f64, page_size: f64) -> usize {
     clamp_page_index(season_list_page_count(seasons, page_size), page_index)
 }
 
-/// `seasonIdsAtPage`.
 pub fn season_ids_at_page(
     seasons: &[SeasonRecord],
     page_index: f64,
@@ -824,12 +729,10 @@ pub fn season_ids_at_page(
     safe_page_season_ids(seasons, offset, size)
 }
 
-/// `isValidSeasonPage`.
 pub fn is_valid_season_page(seasons: &[SeasonRecord], page_index: f64, page_size: f64) -> bool {
     valid_page(season_list_page_count(seasons, page_size), page_index)
 }
 
-/// `seasonsExportLines`: `id,status`.
 pub fn seasons_export_lines(seasons: &[SeasonRecord]) -> Vec<String> {
     list_season_cards(seasons)
         .into_iter()
@@ -837,24 +740,20 @@ pub fn seasons_export_lines(seasons: &[SeasonRecord]) -> Vec<String> {
         .collect()
 }
 
-/// `seasonsExportHeader`.
 pub fn seasons_export_header() -> &'static str {
     "id,status"
 }
 
-/// `seasonsExportText`.
 pub fn seasons_export_text(seasons: &[SeasonRecord]) -> String {
     let mut lines = vec![seasons_export_header().to_owned()];
     lines.extend(seasons_export_lines(seasons));
     lines.join("\n")
 }
 
-/// `seasonsExportLineCount`.
 pub fn seasons_export_line_count(seasons: &[SeasonRecord]) -> usize {
     1 + total_season_count(seasons)
 }
 
-/// `parseSeasonsExportLine`.
 pub fn parse_seasons_export_line(line: &str) -> Option<(String, SeasonStatus)> {
     let t = js_trim(line);
     if t.is_empty() || t == seasons_export_header() {
@@ -871,25 +770,21 @@ pub fn parse_seasons_export_line(line: &str) -> Option<(String, SeasonStatus)> {
     Some((id.to_owned(), SeasonStatus::parse(js_trim(status))?))
 }
 
-/// `countSeasonsExportDataLines`.
 pub fn count_seasons_export_data_lines(text: &str) -> usize {
     text.split('\n')
         .filter(|l| parse_seasons_export_line(l).is_some())
         .count()
 }
 
-/// `seasonsExportHasHeader`.
 pub fn seasons_export_has_header(text: &str) -> bool {
     js_trim(text.split('\n').next().unwrap_or("")) == seasons_export_header()
 }
 
-/// `seasonsExportRoundTripOk`.
 pub fn seasons_export_round_trip_ok(seasons: &[SeasonRecord]) -> bool {
     seasons_export_line_count(seasons)
         == 1 + count_seasons_export_data_lines(&seasons_export_text(seasons))
 }
 
-/// `seasonStatusLine`.
 pub fn season_status_line(seasons: &[SeasonRecord]) -> String {
     let h = season_board_headline(seasons);
     format!(
@@ -898,12 +793,10 @@ pub fn season_status_line(seasons: &[SeasonRecord]) -> String {
     )
 }
 
-/// `seasonStatusLineIsEmpty`.
 pub fn season_status_line_is_empty(seasons: &[SeasonRecord]) -> bool {
     season_status_line(seasons).starts_with("total=0")
 }
 
-/// `seasonStatusLineDetailed`.
 pub fn season_status_line_detailed(seasons: &[SeasonRecord]) -> String {
     let h = season_board_headline(seasons);
     format!(
@@ -917,7 +810,6 @@ pub fn season_status_line_detailed(seasons: &[SeasonRecord]) -> String {
     )
 }
 
-/// `seasonStatusLineTokenCount`.
 pub fn season_status_line_token_count(seasons: &[SeasonRecord]) -> usize {
     token_count(&season_status_line_detailed(seasons))
 }
@@ -929,7 +821,6 @@ fn digits(values: &[&str]) -> Option<Vec<f64>> {
         .collect()
 }
 
-/// `parseSeasonStatusLine`: (total, live, open, ended).
 pub fn parse_season_status_line(line: &str) -> Option<[f64; 4]> {
     let v = match_fields(line, &["total", "live", "open", "ended"])?;
     let n = digits(&v)?;
@@ -939,7 +830,6 @@ pub fn parse_season_status_line(line: &str) -> Option<[f64; 4]> {
     Some([*total, *live, *open, *ended])
 }
 
-/// `seasonStatusLineMatches`.
 pub fn season_status_line_matches(seasons: &[SeasonRecord]) -> bool {
     let Some(p) = parse_season_status_line(&season_status_line(seasons)) else {
         return false;
@@ -953,7 +843,6 @@ pub fn season_status_line_matches(seasons: &[SeasonRecord]) -> bool {
     ]
 }
 
-/// A parsed detailed season line.
 #[derive(Debug, Clone, PartialEq)]
 pub struct SeasonStatusDetail {
     pub total: f64,
@@ -964,7 +853,6 @@ pub struct SeasonStatusDetail {
     pub writable: bool,
 }
 
-/// `parseSeasonStatusLineDetailed`.
 pub fn parse_season_status_line_detailed(line: &str) -> Option<SeasonStatusDetail> {
     let v = match_fields(
         line,
@@ -990,7 +878,6 @@ pub fn parse_season_status_line_detailed(line: &str) -> Option<SeasonStatusDetai
     })
 }
 
-/// `seasonStatusLineDetailedConsistent`.
 pub fn season_status_line_detailed_consistent(line: &str) -> bool {
     let Some(p) = parse_season_status_line_detailed(line) else {
         return false;
@@ -1003,7 +890,6 @@ pub fn season_status_line_detailed_consistent(line: &str) -> bool {
     p.total == sum
 }
 
-/// `seasonCountInRange`.
 pub fn season_count_in_range(seasons: &[SeasonRecord], min: f64, max: f64) -> bool {
     if !min.is_finite() || !max.is_finite() || min > max {
         return false;
@@ -1012,17 +898,14 @@ pub fn season_count_in_range(seasons: &[SeasonRecord], min: f64, max: f64) -> bo
     n >= min && n <= max
 }
 
-/// `liveSeasonCountAtLeast`.
 pub fn live_season_count_at_least(seasons: &[SeasonRecord], n: f64) -> bool {
     n.is_finite() && count_f(live_season_count(seasons)) >= n
 }
 
-/// `clampSeasonPageSize`.
 pub fn clamp_season_page_size(seasons: &[SeasonRecord], page_size: f64) -> usize {
     clamp_page_size(total_season_count(seasons), page_size)
 }
 
-/// `openSeasonRatioAtLeast`.
 pub fn open_season_ratio_at_least(seasons: &[SeasonRecord], threshold: f64) -> bool {
     if !threshold.is_finite() {
         return false;
@@ -1031,10 +914,7 @@ pub fn open_season_ratio_at_least(seasons: &[SeasonRecord], threshold: f64) -> b
 }
 
 #[cfg(test)]
-#[allow(clippy::unwrap_used, clippy::indexing_slicing, reason = "tests")]
 mod tests {
-    //! `tournaments/season-lifecycle.test.ts`, the lifecycle half of `tournaments/wire-lifecycle.test.ts`, and the
-    //! season rows of `list-limit-unset.test.ts`.
     use super::super::prize::tests::s;
     use super::*;
     use service_kit::time::js_date;
@@ -1063,7 +943,6 @@ mod tests {
         }
     }
 
-    /// The waves' `mk(id, status)`.
     fn mk(id: &str, status: SeasonStatus) -> SeasonRecord {
         SeasonRecord {
             id: id.to_owned(),
@@ -1568,7 +1447,6 @@ mod tests {
         assert!(open_season_ratio_at_least(&rows, 0.5));
     }
 
-    /// `list-limit-unset.test.ts`: omit, null, 0, negative and garbage refuse; a published limit slices.
     #[test]
     fn season_page_ids_refuse_unset_limits() {
         let rows = [mk("a", Live), mk("b", Ended), mk("c", Live)];
@@ -1609,7 +1487,6 @@ mod tests {
         );
     }
 
-    /// `list-limit-unset.test.ts`: the source never pages by `all.length` when the limit is omitted.
     #[test]
     fn source_does_not_invent_all_length() {
         for src in [
@@ -1627,7 +1504,6 @@ mod tests {
         assert_eq!(to_fixed(2.0 / 3.0, 4), "0.6667");
         assert_eq!(to_fixed(0.5, 4), "0.5000");
         assert_eq!(to_fixed(1.0, 4), "1.0000");
-        // 1/32 = 0.03125 is an exact tie: JavaScript picks the larger.
         assert_eq!(to_fixed(1.0 / 32.0, 4), "0.0313");
         assert_eq!(to_fixed(0.99996, 4), "1.0000");
     }

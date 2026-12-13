@@ -22,7 +22,6 @@ const cursor = z.string().min(1).max(512);
 const nextAction = z.object({ description: text, dueAt: timestamp }).strict();
 const evidenceRef = z.string().trim().min(1).max(128);
 
-/** Source mapping is campaign evidence, never verified recipient or email ownership. */
 export const crmCampaignSchema = z
   .object({
     id,
@@ -258,7 +257,6 @@ export const crmExportPageSchema = z
         z
           .object({
             submission: crmSubmissionSchema,
-            /** Original capture selection/consent; additions never rewrite this. */
             initialContact: outreachContactCaptureSchema,
             firstCompletedAt: timestamp.nullable(),
             originalContact: crmContactSchema,
@@ -418,7 +416,6 @@ export const crmWorkflowAuditPageSchema = z
   })
   .strict();
 
-/** Prepared provider seam only. Free entitlement never produces fabricated zero analytics. */
 export const crmDocumentProviderStatusSchema = z.discriminatedUnion('status', [
   z
     .object({

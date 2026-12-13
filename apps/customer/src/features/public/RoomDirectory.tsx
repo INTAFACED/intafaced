@@ -1,7 +1,6 @@
 import { doorSummaries } from './public-catalogue';
 import { pagesCopy } from './public-pages-copy';
 
-/** The rooms behind each door, read from the app's room list. Used on the landing page and on About. */
 export function RoomDirectory({ limit = 6 }: { limit?: number }) {
   const copy = pagesCopy.useCopy();
   const summaries = doorSummaries();

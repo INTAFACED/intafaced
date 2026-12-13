@@ -61,18 +61,6 @@ import {
 } from '@intafaced/contracts/bank-ops-2-procedures';
 import { ACADEMY_ADMIN_GRANT_AUDIT, ACADEMY_ADMIN_ENROLMENTS } from '@intafaced/contracts/academy-admin-records';
 
-/**
- * What each module desk reads, and what it admits it cannot read.
- *
- * Every read below is a procedure that exists today in the owning service's router, with the columns copied from its
- * output schema. Nothing is invented: a figure the service does not give (a loan book total, an offers count, a share
- * count) is listed under `unavailable` with the reason and the number of the back-end need that would unblock it
- * (admin-BACKEND-NEEDS.md). The page prints those as "not available", never as zero.
- *
- * All of these run as the signed-in founder through svc-edge (`founderCall`). The services check scopes themselves;
- * a founder session that lacks one gets the service's refusal, shown in words, and the rest of the desk still loads.
- */
-
 const FORBID_BANK = 'svc-bank did not accept your founder session for this read (it needs bank:read).';
 export const FORBID_BANK_OPS = 'svc-bank did not accept your founder session for this read (it needs the operator permission admin:read).';
 
@@ -98,7 +86,6 @@ const bankHealth: ReadSpec = {
   forbiddenText: FORBID_BANK,
 };
 
-/** A card partner's funding offer, in words (J-bank-26 #6). */
 const FUNDING_OFFER_WORDS = { offered: 'offered by the partner', not_offered: 'not offered by the partner', not_known: 'not known' };
 
 const bankSections: readonly DeskSection[] = [
@@ -668,7 +655,6 @@ const FORBID_PAY_READ =
 const FORBID_PAY_COMPLIANCE =
   'svc-bank did not accept your founder session for this read (it needs the operator permission admin:compliance on an interactive sign-in; admin:read alone is refused).';
 
-/** Typed refusals of the three transfer reads, each with the real reason in a sentence. */
 const TRANSFER_REFUSALS: Readonly<Record<string, string>> = {
   'bank.transfer_health_window_unset':
     'svc-bank refused because this console sent no valid window. The window must be a whole number of hours from 1 to 720, and svc-bank has no default.',
@@ -691,10 +677,6 @@ const BILLS_REFUSALS: Readonly<Record<string, string>> = {
   'bank.bills_cursor_invalid': 'svc-bank refused the page marker as one it did not issue.',
 };
 
-/**
- * The rate columns of a transfer-health block. svc-bank gives a ratio as a decimal string or a reduced fraction ("0.25",
- * "1/3"), or null when the window has no rows; it is shown as the service wrote it.
- */
 const RATE_NOTE =
   'The rate is a ratio the service computed (0.25 is one in four; 1/3 is a third). A dash means the window holds no rows, so there is no ratio to give: it is not zero.';
 
@@ -840,10 +822,6 @@ const payFailedStanding: ReadSpec = {
   refusals: TRANSFER_REFUSALS,
 };
 
-/**
- * One transfer's full record. Not part of any section: it is read on request (a row's Open, or the id box), because svc-bank
- * writes a log line with the reader and the id every time it hands one out.
- */
 export const PAY_TRANSFER_DETAIL: ReadSpec = {
   id: 'pay.transfer-detail',
   title: 'Transfer record',
@@ -884,11 +862,6 @@ const CUSTOMER_BALANCE_REFUSALS: Readonly<Record<string, string>> = {
     'This customer’s history for this coin is longer than svc-bank will add up in one read, so it shows no entries rather than a partial list.',
 };
 
-/**
- * One customer's balances for the finance-treasury desk (PF-balances-01), asked for by the customer's account id. Not part of any
- * section: it is read on request, because svc-bank writes a log line with the operator and the customer before it reads any
- * figure. The split is the customer's own: total, available and one column per lock kind, from the ledger.
- */
 export const BANK_CUSTOMER_BALANCES: ReadSpec = {
   id: 'bank.customer-balances',
   title: 'Customer balances',
@@ -913,7 +886,6 @@ export const BANK_CUSTOMER_BALANCES: ReadSpec = {
   refusals: CUSTOMER_BALANCE_REFUSALS,
 };
 
-/** The entries behind one coin's available balance, newest first, a page at a time. Shares one call with the sum check below. */
 export const BANK_CUSTOMER_ENTRIES: ReadSpec = {
   id: 'bank.customer-entries',
   title: 'Entries behind the balance',
@@ -1877,7 +1849,6 @@ const academySections: readonly DeskSection[] = [
   },
 ];
 
-/** The Academy desk's sections, each also on a page of its own (IA-SPEC 2.12: catalogue, certificates, programmes, ambassadors, grants). */
 export const ACADEMY_PAGES: readonly DeskPage[] = [
   { id: 'catalogue', title: 'Catalogue', href: '/academy-ops/catalogue' },
   { id: 'certificates', title: 'Certificates', href: '/academy-ops/certificates' },
@@ -1898,7 +1869,6 @@ const moreSections: readonly DeskSection[] = [
     id: 'agents',
     title: 'Agents',
     intro: 'The AI agent service: which tasks it can run, on which provider and model, and at what price.',
-    // The routing table is its own panel (J-agents-20): its rows carry the two-founder change, which a read cannot.
     reads: [],
     panel: 'agents.routes',
     unavailable: [
@@ -2581,10 +2551,6 @@ export const DESKS: Readonly<Record<OpsDeskId, DeskSpec>> = {
 
 export const DESK_IDS = Object.keys(DESKS) as OpsDeskId[];
 
-/**
- * Mining has its own desk page (`/more-ops/mining`) so it carries the common section set like bank, pay and academy. Its reads
- * stay on the More modules desk and its API: this is that desk's mining section alone, not a second copy of the reads.
- */
 export const MINING_DESK: DeskSpec = {
   ...DESKS.more,
   title: 'Mining operations',
@@ -2594,10 +2560,6 @@ export const MINING_DESK: DeskSpec = {
   commonSet: 'mining',
 };
 
-/**
- * One Academy section on its own page: the overview desk's reads for that section alone, through the same API, with the
- * five section pages in its navigation.
- */
 export function academySectionDesk(sectionId: string): DeskSpec {
   const page = ACADEMY_PAGES.find((p) => p.id === sectionId);
   const section = academySections.find((s) => s.id === sectionId);
@@ -2615,14 +2577,8 @@ export function allReads(desk: DeskSpec): ReadSpec[] {
   return desk.sections.flatMap((s) => [...s.reads]);
 }
 
-/** A course slug or certificate id as the address may name one; anything else narrows nothing. */
 const FILTER_VALUE = /^[A-Za-z0-9:_-]{1,120}$/;
 
-/**
- * The desk narrowed by the page's address (`?course=<slug>`): each read that names `filters` gets the first of them the
- * address holds, in its input, with that filter's empty text. A key the read does not name, or a value of the wrong shape,
- * narrows nothing. With nothing narrowed the desk is returned as it is.
- */
 export function narrowDesk(desk: DeskSpec, params: Readonly<Record<string, string | string[] | undefined>>): DeskSpec {
   const filter: Record<string, string> = {};
   const sections = desk.sections.map((section) => ({

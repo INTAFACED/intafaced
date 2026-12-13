@@ -7,11 +7,6 @@ import './desk.css';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
-/**
- * Open one KYC document from a list row (J-ops-console-02 #5). Identity serves a document's contents only through its
- * two-founder door: you ask, a different founder approves that document on their console, and you run it. The document then
- * shows in the viewer below, on your page only.
- */
 export function KycDocumentOpen({ row, userId, onChanged }: { row: Row; userId: string; onChanged: () => void }) {
   const documentId = rowText(row, 'id');
   if (documentId === null || !UUID.test(documentId))

@@ -1,6 +1,5 @@
 import { defineCopy } from '../../../shared/i18n';
 
-// The screener (C-alerts-scan-07; J-charts-desk-12). English source; other languages fall back to English.
 const en = {
   title: 'Screener',
   description: 'Screen the listed markets by your own rules, save the screen and use it again. A view only: nothing here places an order.',

@@ -1,12 +1,5 @@
 import type { RewardChain } from './reward-payer.js';
 
-/**
- * The LOCAL TEST chain's reward payer (J-campaigns-03): our TEST rewards wallet on the stack's anvil. That wallet has no
- * key; anvil sends for it (`anvil_impersonateAccount`), as the stack's TEST venue pays its withdrawals. So this works on a
- * loopback anvil only, and refuses anything else by name: a real chain needs the owner's own signing key, which nothing
- * here holds (AGENTS.md floor 7). Plain JSON-RPC, read straight from the chain.
- */
-
 const BALANCE_OF = '0x70a08231';
 const TRANSFER = '0xa9059cbb';
 const TRANSFER_TOPIC = '0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef';
@@ -37,7 +30,6 @@ export function testRewardChain(opts: {
     return body.result as T;
   };
   const ready = new Set<string>();
-  /** The node must be the stack's anvil on the stack's chain before our wallet sends there; checked once per wallet. */
   const prepare = async (from: string) => {
     if (ready.has(from)) return;
     const chainId = Number(BigInt(await rpc<string>('eth_chainId', [])));
@@ -45,7 +37,6 @@ export function testRewardChain(opts: {
     const version = await rpc<string>('web3_clientVersion', []);
     if (!/anvil/i.test(version)) throw new Error(`the TEST reward payer pays from an impersonated wallet on anvil only, not ${version}`);
     await rpc('anvil_impersonateAccount', [from]);
-    // Network gas in TEST ETH, which anvil gives the impersonated wallet.
     await rpc('anvil_setBalance', [from, `0x${(10n ** 20n).toString(16)}`]);
     ready.add(from);
   };
@@ -56,7 +47,6 @@ export function testRewardChain(opts: {
       await prepare(from);
       return rpc<string>('eth_sendTransaction', [{ from, to: token, data: `${TRANSFER}${word(to)}${word(units.toString(16))}` }]);
     },
-    /** One transfer with a fixed gas limit (a TEST pay fault's revert, `test-pay-fault.ts`). */
     async sendWithGas(from, to, units, gas) {
       await prepare(from);
       return rpc<string>('eth_sendTransaction', [
@@ -87,7 +77,6 @@ export function testRewardChain(opts: {
   };
 }
 
-/** The ledger's platform posting freeze, read from svc-ledger's public `/health`: null when it could not be read. */
 export function ledgerPostingEnabled(ledgerUrl: string): () => Promise<boolean | null> {
   return async () => {
     try {

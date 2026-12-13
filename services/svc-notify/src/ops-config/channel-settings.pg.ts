@@ -1,5 +1,3 @@
-/** Postgres channel settings: the latest row per channel plus an append-only history, written in one transaction. */
-
 import type { Sql } from 'postgres';
 import { transaction } from '@intafaced/db';
 import { OUT_OF_APP_CHANNELS, type OutOfAppChannel } from '../channels/channel.js';
@@ -51,7 +49,6 @@ export class PostgresChannelSettingsStore implements ChannelSettingsStore {
     now: Date;
   }): Promise<{ status: 'inserted'; row: ChannelSettingRow } | { status: 'exists' }> {
     return transaction(this.sql, async (tx) => {
-      // Serialise writers of one channel so the next version is never handed out twice.
       await tx`SELECT pg_advisory_xact_lock(hashtext(${`notify.channel_settings:${input.channel}`}))`;
       const used = await tx`SELECT 1 FROM notify.channel_settings_history WHERE approval_id = ${input.approvalId}`;
       if (used.length > 0) return { status: 'exists' as const };

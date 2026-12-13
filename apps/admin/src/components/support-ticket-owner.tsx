@@ -10,12 +10,6 @@ import type { StaffMemberView } from '@/lib/support/staff';
 import { lastSequence } from '@/lib/support/trail';
 import { ActionOutcome } from './support-action-parts';
 
-/**
- * WHO HOLDS THIS REQUEST — the holder hands it back to the queue, and a lead gives it to someone on the staff list.
- *
- * svc-support is the judge of both: only the holder may unclaim, and only a lead may give a request to someone else. Its
- * refusal is shown with its code and nothing changes. Each change is written to the request's history by svc-support.
- */
 export function TicketOwner({
   ticket,
   events,
@@ -43,7 +37,6 @@ export function TicketOwner({
 
   const holder = ticket.assigneeId;
   const mine = holder !== null && holder.toLowerCase() === userId.toLowerCase();
-  // The business key of each change is the trail row it was made from; without the trail there is no safe key.
   const seen = events.kind === 'ok' ? lastSequence(events.data) : null;
   const trailWhy = seen === null ? 'The ticket history could not be read. Read the ticket again first.' : null;
   const unclaimWhy =
@@ -57,7 +50,6 @@ export function TicketOwner({
     setOutcome(null);
     try {
       setOutcome(await postSupportAction(request));
-      // Whatever the answer, read the request again: the holder shown must be svc-support's.
       onDone();
     } finally {
       lock.current = false;

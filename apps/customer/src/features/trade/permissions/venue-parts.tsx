@@ -5,12 +5,6 @@ import { outcomeText, useAsOfText, useVenueApi, word, type ActionResult } from '
 import { VENUE_POLL_MS } from '../venue/poll';
 import { venueCopy } from '../venue/venue-copy';
 
-/**
- * The venue parts Trading permissions shows, drawn from the kit: the same words, test ids and roles as their
- * VenueKit namesakes, which the venue desks still use until they move onto the kit.
- */
-
-/** The TEST label every venue figure carries while the venue is a TEST one. */
 export function TestMark({ test }: { test: boolean }) {
   const { t } = venueCopy.useCopy();
   if (!test) return null;
@@ -31,7 +25,6 @@ export function AsOfLine({ asOf }: { asOf: string | null }) {
   );
 }
 
-/** The person's wallet on the network the venue signs on (its status names it; the app's own chain otherwise). */
 export function VenueFrame({ mode, children }: { mode: Extract<VenueMode, { mode: 'on' }>; children: ReactNode }) {
   const status = mode.status;
   const chainId = status.available && status.chainId ? status.chainId : undefined;
@@ -42,7 +35,6 @@ export function VenueFrame({ mode, children }: { mode: Extract<VenueMode, { mode
   );
 }
 
-/** An order the venue has not answered for yet, read back from the venue by its client order id. */
 function ReadBack({ owner, clientOrderId, venueId }: { owner: string; clientOrderId: string; venueId?: string }) {
   const { t } = venueCopy.useCopy();
   const venue = useVenueApi();

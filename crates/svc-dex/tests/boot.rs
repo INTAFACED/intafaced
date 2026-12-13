@@ -1,10 +1,3 @@
-//! How svc-dex is started: the fleet's compose file runs this crate's binary in its own image, with the owner's blanks
-//! left blank, and the binary itself refuses local-test stand-ins outside an explicit dev or test. It holds the pins the
-//! TypeScript service's tests held on how it was started: `quote-depth-compose-pin.test.ts`,
-//! `quote-max-age-compose-pin.test.ts` and `quote/dex-fee-compose-wiring.test.ts` (each owner value passed through once
-//! from the host, no invented default), and `local-test-fixture-boot.e2e.test.ts` (#4611): the real binary, booted,
-//! exits non-zero without ever serving `/health` and prints the stable refusal code on a `ZZ:` screening list or
-//! screening fail-closed switched off, under APP_ENV staging, prod, unset and empty, and starts under dev and test.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -25,7 +18,6 @@ use service_kit::posture::LOCAL_TEST_FIXTURE_REFUSE_CODE;
 
 const COMPOSE: &str = include_str!("../../../docker-compose.apps.yml");
 
-/// `composeServiceBlock(compose, name)`: the service's lines, up to the next top-level service.
 fn block(name: &str) -> String {
     let lines: Vec<&str> = COMPOSE.split('\n').collect();
     let header = format!("  {name}:");
@@ -40,12 +32,10 @@ fn block(name: &str) -> String {
     lines[start..end].join("\n")
 }
 
-/// Lines that are exactly `line` (trimmed).
 fn count(haystack: &str, line: &str) -> usize {
     haystack.lines().filter(|l| l.trim() == line).count()
 }
 
-/// Lines that assign `key` (`<indent>KEY:`).
 fn assignments(haystack: &str, key: &str) -> usize {
     let lead = format!("{key}:");
     haystack
@@ -68,7 +58,6 @@ fn compose_runs_the_rust_binary_on_4010_with_no_database_and_no_internal_secret(
     ] {
         assert_eq!(count(&b, line), 1, "svc-dex's block holds `{line}` once");
     }
-    // The fleet's shared env and the edge secret only: the Protocol Plane holds no balance of ours.
     assert_eq!(count(&b, "<<: [*service-env, *edge-secret]"), 1);
     assert!(!b.contains("internal-secret"), "no internal service secret");
     assert_eq!(assignments(&b, "INTERNAL_SERVICE_SECRET"), 0);
@@ -88,11 +77,8 @@ fn the_dockerfile_builds_this_crate_and_runs_it_as_non_root() {
     assert!(d.contains("COPY --from=build /svc-dex /app/svc-dex"));
     assert!(d.contains("USER nobody"));
     assert!(d.contains("CMD [\"/app/svc-dex\"]"));
-    // curl is what the compose healthcheck runs.
     assert!(d.contains("curl"));
 }
-
-// ── quote-depth-compose-pin.test.ts ─────────────────────────────────────────────────────────────────────────────────
 
 #[test]
 fn the_quote_depth_is_one_empty_pass_through_never_50() {
@@ -103,8 +89,6 @@ fn the_quote_depth_is_one_empty_pass_through_never_50() {
     assert!(!b.contains("DEX_QUOTE_DEPTH:-50"));
 }
 
-// ── quote-max-age-compose-pin.test.ts ───────────────────────────────────────────────────────────────────────────────
-
 #[test]
 fn the_quote_max_age_is_one_empty_pass_through_never_2000() {
     let b = block("svc-dex");
@@ -113,8 +97,6 @@ fn the_quote_max_age_is_one_empty_pass_through_never_2000() {
     assert_eq!(assignments(&b, "QUOTE_MAX_AGE_MS"), 1);
     assert!(!b.contains("QUOTE_MAX_AGE_MS:-2000"));
 }
-
-// ── quote/dex-fee-compose-wiring.test.ts ────────────────────────────────────────────────────────────────────────────
 
 fn env_of(pairs: &[(&str, &str)]) -> BTreeMap<String, String> {
     pairs
@@ -149,7 +131,6 @@ fn the_clob_fee_settlement_cost_and_internal_book_fee_pass_through_empty() {
     )));
     assert!(!b.contains("DEX_CLOB_FEE_BPS:-0") && !b.contains("DEX_CLOB_SETTLEMENT_COST:-0"));
 
-    // The loader invents no fee either: unset is unpublished, and an explicit one is the owner's.
     let base = [
         ("NODE_ENV", "test"),
         ("EDGE_PRINCIPAL_SECRET", "ssssssssssssssssssssssssssssssss"),
@@ -164,15 +145,12 @@ fn the_clob_fee_settlement_cost_and_internal_book_fee_pass_through_empty() {
     );
 }
 
-// ── local-test-fixture-boot.e2e.test.ts (#4611) ─────────────────────────────────────────────────────────────────────
-
 const ZZ_LIST: &str = "ZZ:local-test-stand-in";
 const REAL_LIST: &str = "KP:UN resolution ref,XK:counsel-reviewed ref";
 const REAL_SOURCE: &str = "counsel-reviewed-2026-10";
 
 #[test]
 fn the_rust_refusal_code_is_the_typescript_one() {
-    // `LOCAL_TEST_FIXTURE_REFUSE_CODE` in packages/config/src/local-test-guard.ts.
     let ts = include_str!("../../../packages/config/src/local-test-guard.ts");
     assert!(ts.contains(&format!(
         "export const LOCAL_TEST_FIXTURE_REFUSE_CODE = '{LOCAL_TEST_FIXTURE_REFUSE_CODE}' as const;"
@@ -196,7 +174,6 @@ fn fresh_dir() -> PathBuf {
     dir
 }
 
-/// A plain HTTP/1.1 GET of /health: true on a 200.
 fn health_ok(port: u16) -> bool {
     let Ok(mut s) = TcpStream::connect(("127.0.0.1", port)) else {
         return false;
@@ -217,7 +194,6 @@ struct Outcome {
     output: String,
 }
 
-/// Boots the real binary with the TypeScript test's minimal environment plus `extra` (`None`: left unset).
 fn boot(extra: &[(&str, Option<&str>)]) -> Outcome {
     let port = free_port();
     let dir = fresh_dir();

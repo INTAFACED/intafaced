@@ -6,15 +6,9 @@ import { parseEffectiveFees, type EffectiveFees } from './fees-model';
 import { killStateOutcome } from './kill-switch-model';
 import type { Outcome } from './outcome';
 
-/**
- * The reads every desk room shares, with hand-written parsers: a body that is not the expected shape is refused
- * (trade_ops.unexpected_shape), never half-shown. All money and quantities stay decimal STRINGS.
- */
-
 const rec = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
 const str = (v: unknown): v is string => typeof v === 'string';
 const strOrNull = (v: unknown): v is string | null => v === null || typeof v === 'string';
-/** Decimal string: digits with an optional fraction. Anything else (NaN, 1e9, "") is not a quantity. */
 const dec = (v: unknown): v is string => typeof v === 'string' && /^-?\d+(\.\d+)?$/.test(v);
 
 export type MarketRecordStatus = 'pending' | 'active' | 'halted' | 'delisted';
@@ -25,14 +19,12 @@ export interface MarketRow {
   readonly base: string;
   readonly quote: string;
   readonly kind: 'spot' | 'futures' | 'options';
-  /** The svc-trade market-record status (pending / active / halted / delisted). The richer lifecycle state is read per symbol. */
   readonly status: MarketRecordStatus;
   readonly tickSize: string;
   readonly lotSize: string;
   readonly minQty: string;
   readonly maxQty: string | null;
   readonly minNotional: string;
-  /** Listing metadata. NOT what customers are charged: see readEffectiveFees. */
   readonly makerBps: number;
   readonly takerBps: number;
   readonly listedAt: string | null;
@@ -65,7 +57,6 @@ function parseMarket(v: unknown): MarketRow | null {
   };
 }
 
-/** tRPC markets.list (public query on svc-trade). */
 export function readMarkets(ctx: TradeCtx, limit = 200): Promise<Outcome<readonly MarketRow[]>> {
   return edgeCall(
     ctx,
@@ -77,11 +68,6 @@ export function readMarkets(ctx: TradeCtx, limit = 200): Promise<Outcome<readonl
   );
 }
 
-/**
- * GET /api/v1/admin/fees (scope admin:read): the fee schedule customers are charged, per market, with its source.
- * An unpublished schedule answers 503 trade.fee_schedule_blank, which arrives here as a refusal: never a guessed number.
- * The maker/taker bps on a MarketRow are listing metadata and are not charged.
- */
 export function readEffectiveFees(ctx: TradeCtx): Promise<Outcome<EffectiveFees>> {
   return edgeCall(ctx, { method: 'GET', path: '/api/v1/admin/fees', parse: parseEffectiveFees });
 }
@@ -119,7 +105,6 @@ export interface LifecycleRow {
   readonly transitionId: string;
 }
 
-/** GET /api/v1/market-lifecycle/:symbol (public). 503 trade.lifecycle_authority_unavailable when the authority is not wired. */
 export function readLifecycle(ctx: TradeCtx, symbol: string): Promise<Outcome<LifecycleRow>> {
   return edgeCall(ctx, {
     method: 'GET',
@@ -160,7 +145,6 @@ export interface AdminOrderRow {
   readonly remaining: string;
   readonly cost: string | null;
   readonly status: OrderStatusWord;
-  /** True for recovery_required: funds are held and the outcome is not known. Never shown as plain open. */
   readonly held: boolean;
   readonly recoveryReason: string | null;
   readonly reconciliationKey: string | null;
@@ -198,7 +182,6 @@ function parseOrder(v: unknown): AdminOrderRow | null {
   };
 }
 
-/** GET /api/v1/admin/orders/open?limit= (scope admin:read). The limit is required by the service: never defaulted by it. */
 export function readOpenOrders(ctx: TradeCtx, limit = 200): Promise<Outcome<readonly AdminOrderRow[]>> {
   return edgeCall(ctx, {
     method: 'GET',
@@ -212,11 +195,6 @@ export function readOpenOrders(ctx: TradeCtx, limit = 200): Promise<Outcome<read
   });
 }
 
-/**
- * Which modules are stopped, why, and the audit tail. The edge's /admin/kill-switches takes only the console's server-side
- * operator token (`admin:write` plus MFA); no founder session carries that scope, so this goes through `readKillSwitches()`
- * and never signs with the session.
- */
 export async function readKillSwitchSnapshot(): Promise<Outcome<KillSwitchSnapshot>> {
   return killStateOutcome(await readKillSwitches());
 }

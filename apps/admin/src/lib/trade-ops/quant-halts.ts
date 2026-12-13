@@ -1,9 +1,3 @@
-/**
- * The live strategy desk's data, as svc-trade sends it (`admin.quantLive.*`,
- * services/svc-trade/src/quant/live-run/halts.ts; J-algo-dev-11). Plain data and parsers, safe in server and browser
- * code: a body of any other shape is refused, never guessed at.
- */
-
 export type HaltOp = 'halt_all' | 'restore' | 'restore_all';
 export type RunState = 'signing' | 'running' | 'unknown' | 'stopped' | 'flat' | 'ended' | 'abandoned';
 
@@ -238,7 +232,6 @@ export function parseHaltDesk(raw: unknown): HaltDeskRead | null {
   return { runs, halts, waiting, audit, counts: { runs: c.runs, live: c.live, haltedLive: c.haltedLive } };
 }
 
-/** A reason as svc-trade takes it (3 to 500 characters once trimmed), or null. */
 export function checkReason(raw: unknown): string | null {
   const v = typeof raw === 'string' ? raw.trim() : '';
   return v.length >= 3 && v.length <= 500 ? v : null;

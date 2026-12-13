@@ -14,14 +14,6 @@ import './desk.css';
 import { formatAsOf, formatWhen } from '@/lib/as-of';
 import { actorRef, codeWords } from '@/lib/code-words';
 
-/**
- * LIVE COMPLIANCE STATE — what svc-edge says right now, with an as-of time.
- *
- * Replaces nothing in the compiled policy matrix below; it sits above it. The matrix is what the build says should
- * happen; this is what the running edge reports. An unreadable section says why and shows no placeholder, and an empty
- * queue is only "empty" because the edge said so.
- */
-
 function Failed({ name, section }: { name: string; section: Extract<ComplianceSection<unknown>, { kind: 'failed' }> }) {
   return (
     <div className="adm-callout" data-tone="danger" role="status">

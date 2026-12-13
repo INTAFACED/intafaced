@@ -1,13 +1,3 @@
-//! Direct debit mandates for the finance desk, as the partner reports them (`ops/direct-debit-mandates.ts`, J-bank-28
-//! #4, BK-xfer-11).
-//!
-//! When the partner bank holds people's money it is the bank the scheme collects from, so the desk reads the partner's
-//! own report: each mandate it knows with its state and block, each refund it made, and each collection it refused,
-//! counted by its reason code. svc-bank adds only what the scheme told it of each mandate (whose it is, the creditor, the
-//! reference and the asset); a mandate svc-bank never heard of, or one the partner names for another person, shows those
-//! as null. With no partner answering the answer is `{ partner: null }`. Every read writes one structured log line with
-//! the operator before anything is read, and refuses if it can't.
-
 use std::collections::BTreeMap;
 
 use service_kit::json::Json;
@@ -19,7 +9,6 @@ use crate::errors::Refusal;
 use crate::partner::desks::DebitReport;
 use crate::partner::refuse;
 
-/// `writeMandatesReadAudit`.
 pub fn audit(actor: &str) -> Result<(), Refusal> {
     use std::io::Write;
     let line = Json::obj([
@@ -36,7 +25,6 @@ pub fn audit(actor: &str) -> Result<(), Refusal> {
     })
 }
 
-/// `directDebitMandatesView`: the partner's report with what svc-bank knows of each mandate.
 pub fn view(report: Option<&DebitReport>, details: &BTreeMap<String, Mandate>) -> Json {
     let Some(report) = report else {
         return Json::obj([("partner", Json::Null)]);
@@ -130,7 +118,6 @@ pub fn view(report: Option<&DebitReport>, details: &BTreeMap<String, Mandate>) -
     )])
 }
 
-/// `ops.directDebitMandates`: the audit line first, then the TEST partner's report when it is on, else no data.
 pub fn read(d: &Deps<'_>, actor: &str) -> Result<Json, Refusal> {
     audit(actor)?;
     let Some(partner) = d.t.custody.partner else {

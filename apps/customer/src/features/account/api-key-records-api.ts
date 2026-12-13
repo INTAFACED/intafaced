@@ -7,8 +7,6 @@ import { record } from '@intafaced/contracts/customer-account-api-key-records-ap
 const apiKeyReadWindows = [50, 100, 150, 200] as const;
 export type ApiKeyReadWindow = (typeof apiKeyReadWindows)[number];
 
-// The mounted producer publishes Date.toISOString(); syntax alone cannot prove
-// a finite, renderable date or reject a calendar rollover.
 export type ApiKeyRecord = z.infer<typeof record>;
 
 function apiKeyRecordsFor(limit: number) {
@@ -20,7 +18,5 @@ function apiKeyRecordsFor(limit: number) {
 }
 
 export function readApiKeyRecords(api: ApiClient, limit: ApiKeyReadWindow, signal: AbortSignal) {
-  // Ownership is the service's ctx.principal.userId predicate, never a client
-  // owner/company argument or an authority inferred from returned metadata.
   return callAs(api, IDENTITY_API_KEYS_LIST, { limit }, apiKeyRecordsFor(limit), { signal });
 }

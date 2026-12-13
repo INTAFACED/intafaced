@@ -30,11 +30,6 @@ type Outcome =
   | { kind: 'rejected' }
   | { kind: 'failed'; message: string };
 
-/**
- * "Sign a token allowance": an EIP-2612 permit built from the token's own published domain, shown on the plain-words
- * sheet before the wallet asks. The signature stays on this page: nothing is sent to the platform or to the spender.
- * A rejection keeps every field as it was.
- */
 export function PermitForm() {
   const { language } = usePreferences();
   const { t } = walletCopy.forLocale(language);
@@ -47,7 +42,6 @@ export function PermitForm() {
   const [amount, setAmount] = useState('');
   const [minutes, setMinutes] = useState('');
   const [outcome, setOutcome] = useState<Outcome>({ kind: 'idle' });
-  // A signature belongs to the exact fields it was made from: editing any field clears the result.
   const edit = (set: (value: string) => void) => (event: { target: { value: string } }) => {
     set(event.target.value);
     setOutcome({ kind: 'idle' });
@@ -60,8 +54,6 @@ export function PermitForm() {
     const invalid = checkPermitInput(input);
     if (invalid) return setOutcome({ kind: 'refused', code: invalid });
     setOutcome({ kind: 'reading' });
-    // The first signing action asks for the representation once per version. The gate never fails open: a blocked
-    // region, an unpublished representation or a service that does not answer all stop here, before any read or sheet.
     const representation = await api.representationStatus(wallet.address);
     if (!representation.ok) {
       const code = isRegionBlocked(representation.code)

@@ -1,7 +1,5 @@
 import { defineCopy } from '../../shared/i18n';
 
-// The printable report and the share link of one stored bar backtest (AL-report-03, J-algo-dev-02 #6 and #7), and the
-// page a signed-out reader opens from that link. Figures, times and links enter through parameters.
 const en = {
   tabReport: 'Report',
   tabShare: 'Share',
@@ -40,7 +38,6 @@ const en = {
   embedUnset: 'Embedding is not available: the list of sites that may show a shared result in a frame is not set. The link still opens.',
   shareRateUnset: 'Sharing is not available: the limit on how often a shared result may be read is not set.',
   shareWindowUnset: 'Sharing is not available: the time window for that read limit is not set.',
-  // The signed-out page a share link opens.
   publicTitle: 'Shared backtest result',
   publicLoading: 'Opening the shared result',
   publicNotFound: 'This shared result was not found. The link may have been revoked, or it was copied incompletely.',

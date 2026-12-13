@@ -1,7 +1,3 @@
-//! The port a spawned `svc-matching` binary listens on. Each test starts it with `HTTP_PORT=0`, so the system hands it
-//! a free port at bind and no other test can take that port first; a port picked beforehand and then let go could be
-//! taken in between, and the binary would exit "Address already in use" (intafaced#11329).
-
 #![allow(
     dead_code,
     clippy::unwrap_used,
@@ -17,8 +13,6 @@ use std::time::Duration;
 
 use service_kit::json::{self, Json};
 
-/// Reads the binary's start-up line (`LOG_LEVEL` at `info` or lower, stdout piped) for the port it bound, and drains
-/// the rest of its stdout so it never blocks on a full pipe. Panics with its exit and stderr if it ends before listening.
 pub fn bound_port(child: &mut Child) -> u16 {
     let out = child.stdout.take().expect("the binary's stdout is piped");
     let (tx, rx) = mpsc::channel();

@@ -1,9 +1,6 @@
 import { z } from 'zod';
 import { defineProcedure, NO_INPUT } from './procedure.js';
 
-// Written by tooling/codemod/call-records from the router; edit freely, the codemod only appends.
-/** svc-p2p `ops.*`, one record per call: svc-p2p mounts each (`mountRecord`) and every app caller calls it by its record. */
-
 const base = { service: 'svc-p2p', module: 'p2p', transport: 'trpc' } as const;
 
 export const P2P_OPS_OFFERS = defineProcedure({
@@ -94,12 +91,6 @@ export const P2P_OPS_LATE_SETTLEMENTS = defineProcedure({
   refusals: {},
   input: z
     .object({
-      /**
-       * Page size. Optional here so omit reaches the service named
-       * refuse (`p2p.late_settlements_list_limit_unset`) instead of a
-       * Zod "Required" that looks like a typo. Blank is not 100; pass
-       * 100 explicitly when that is the page you want.
-       */
       limit: z.number().int().min(1).max(200).optional(),
     })
     .optional(),

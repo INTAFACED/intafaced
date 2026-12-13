@@ -38,7 +38,6 @@ async function post(action: ActionName, body?: Record<string, unknown>): Promise
   }
 }
 
-/** One step's runner: busy while it runs, the answer in words after, the desk read again on success. */
 function useStep(section: string) {
   const router = useRouter();
   const [busy, setBusy] = useState(false);
@@ -402,7 +401,6 @@ export function CardholderForm() {
         if (kind === 'individual') body.email = email.trim();
         else body.beneficialOwners = ownerName.trim() === '' ? [] : [{ name: ownerName.trim(), email: ownerEmail.trim() }];
         void step.run('cardholderCreate', body, 'The cardholder passed the gate and screening.').then((a) => {
-          // A stored answer (verified or queued) is final for this key; the next cardholder gets a new one.
           if (a.ok || a.code === 'bank.cardholder_unverified' || a.code === 'bank.cardholder_under_review')
             setRequestKey(`console-cardholder-${crypto.randomUUID()}`);
         });

@@ -3,7 +3,6 @@ import { stack } from './env';
 
 export type PayResult = { status: number; body: string; data?: unknown };
 
-/** A call to the payments core as the edge makes it: a tRPC door with the signed principal of the session that asks. */
 export async function payCall(
   procedure: string,
   input: unknown,
@@ -19,8 +18,6 @@ export async function payCall(
   let data: unknown;
   try {
     data = JSON.parse(body).result?.data;
-  } catch {
-    /* a refusal is not always JSON */
-  }
+  } catch {}
   return { status: response.status, body, data };
 }

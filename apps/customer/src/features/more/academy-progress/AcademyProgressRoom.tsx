@@ -1,4 +1,3 @@
-// volt-room: /academy/progress
 import { ACADEMY_CERT_DEFINITIONS } from '@intafaced/contracts/academy-learner-procedures';
 import { MonitorTemplate } from '@intafaced/ui/lit/templates';
 import { useResource } from '../../../shared/resource';
@@ -12,11 +11,6 @@ import { AcademySections } from '../academy-sections';
 import { AcademyGrantRecords } from '../AcademyGrantRecords';
 import { AcademyCourseProgress, AcademyPlanner } from '../AcademyProgressPage';
 
-/**
- * `/academy/progress` on the monitor template: course progress, grades and the planner (AC-progress-02), then the access
- * records and certificate grant records (AC-order-01), on their own page outside the Academy's five sections. The same
- * reads and words as the old Academy room drew here; a signed-out visitor still gets the public Academy.
- */
 export function AcademyProgressRoom() {
   const api = useApi(),
     { userId } = useSession();
@@ -37,7 +31,6 @@ export function AcademyProgressRoom() {
           <AcademyCourseProgress />
           <AcademyPlanner />
           <AcademyAccessGrants />
-          {/* Without the definitions the records still list, by reference; the failure says why the titles are missing. */}
           {definitions.resource.status === 'failed' && <AcademyRefusal failure={definitions.resource.failure} retry={definitions.reload} />}
           <AcademyGrantRecords
             action={action}

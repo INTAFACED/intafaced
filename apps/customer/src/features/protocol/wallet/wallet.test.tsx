@@ -11,6 +11,7 @@ let host: HTMLDivElement, root: Root, api: WalletApi;
 let chain = '0x14a34';
 const calls: string[] = [];
 let captured: unknown;
+let refuseWith: unknown = null;
 const listeners = new Map<string, (value: unknown) => void>();
 const PERMIT = {
   types: { EIP712Domain: [{ name: 'chainId', type: 'uint256' }], Permit: [{ name: 'spender', type: 'address' }] },
@@ -30,6 +31,7 @@ const wallet = (accounts: string[] = [ADDR]): DiscoveredWallet => ({
         chain = '0x14a34';
         return null;
       }
+      if (refuseWith && method === 'personal_sign') throw refuseWith;
       if (method === 'eth_signTypedData_v4' || method === 'personal_sign') return '0xsigned';
       if (method === 'eth_sendTransaction') return `0x${'a'.repeat(64)}`;
       throw new Error(`unexpected ${method}`);
@@ -61,6 +63,7 @@ beforeEach(() => {
   root = createRoot(host);
   chain = '0x14a34';
   calls.length = 0;
+  refuseWith = null;
   listeners.clear();
   sessionStorage.clear();
 });
@@ -168,6 +171,15 @@ describe('wallet provider', () => {
   };
   const press = (label: string) => Array.from(document.body.querySelectorAll('button')).find((b) => b.textContent === label)!;
 
+  // Catches: a wallet-side 4001 (a passkey that did not pass) shown as the person's own cancel; the provider's rejected result type allows a bare status, so only this reads that the words are carried.
+  it('a no from the wallet after Continue carries the wallet’s own words, so a check that did not pass is not called the person’s cancel (#14801)', async () => {
+    await connected();
+    refuseWith = Object.assign(new Error('The passkey check did not pass. Nothing was signed or sent.'), { code: 4001 });
+    const result = await openSheet();
+    await act(async () => press('Continue in wallet').click());
+    expect(result()).toEqual({ status: 'rejected', detail: 'The passkey check did not pass. Nothing was signed or sent.' });
+  });
+
   it('closes the open sheet as chain_mismatch when the wallet changes chain, and never asks the wallet', async () => {
     await connected();
     const result = await openSheet();
@@ -238,6 +250,62 @@ describe('wallet provider', () => {
     const shown = payload()!;
     await act(async () => press('Continue in wallet').click());
     expect(JSON.parse((captured as string[])[1]!)).toEqual(JSON.parse(shown));
+  });
+
+  // Catches: a withdrawal sheet that lists the amount but not where it goes; the destination sat only in the collapsed exact data.
+  it('a withdrawal or send names where the money goes, read from what is signed, beside the amount and its unit (#15559)', async () => {
+    await connected();
+    const fact = (label: string) =>
+      Array.from(document.body.querySelectorAll('dl.lt-kv > div'))
+        .find((row) => row.querySelector('dt')?.textContent === label)
+        ?.querySelector('dd')?.textContent;
+    const fields = [
+      { name: 'hyperliquidChain', type: 'string' },
+      { name: 'destination', type: 'string' },
+      { name: 'amount', type: 'string' },
+      { name: 'time', type: 'uint64' },
+    ];
+    await openSheet({
+      kind: 'typedData',
+      typedData: {
+        types: { EIP712Domain: [{ name: 'chainId', type: 'uint256' }], 'HyperliquidTransaction:Withdraw': fields },
+        primaryType: 'HyperliquidTransaction:Withdraw',
+        domain: { chainId: 84532 },
+        message: { hyperliquidChain: 'Testnet', destination: ADDR, amount: '12.49', time: 1 },
+      },
+    });
+    expect(fact('To')).toBe(`${ADDR} (Your wallet)`);
+    expect(fact('Amount')).toBe('12.49 USDC');
+    await act(async () => press('Cancel').click());
+    const OTHER = '0x2222222222222222222222222222222222222222';
+    await openSheet({
+      kind: 'typedData',
+      typedData: {
+        types: {
+          EIP712Domain: [{ name: 'chainId', type: 'uint256' }],
+          'HyperliquidTransaction:SpotSend': [...fields.slice(0, 2), { name: 'token', type: 'string' }, ...fields.slice(2)],
+        },
+        primaryType: 'HyperliquidTransaction:SpotSend',
+        domain: { chainId: 84532 },
+        message: { hyperliquidChain: 'Testnet', destination: OTHER, token: 'HYPE:0x' + '7'.repeat(32), amount: '3', time: 1 },
+      },
+    });
+    expect(fact('To')).toBe(OTHER);
+    expect(fact('Amount')).toBe('3 HYPE');
+    await act(async () => press('Cancel').click());
+    const TOKEN = '0x3333333333333333333333333333333333333333';
+    await openSheet({
+      kind: 'transaction',
+      to: TOKEN,
+      data: `0xa9059cbb${ADDR.slice(2).padStart(64, '0')}${(1_500_000).toString(16).padStart(64, '0')}`,
+    });
+    expect(fact('To')).toBe(`${ADDR} (Your wallet)`);
+    expect(fact('Token')).toBe(TOKEN);
+    expect(fact('Amount')).toBe('1500000 base units');
+    await act(async () => press('Cancel').click());
+    await openSheet({ kind: 'transaction', to: OTHER, value: '0x2386f26fc10000' });
+    expect(fact('To')).toBe(OTHER);
+    expect(fact('Value')).toBe('0.01 ETH');
   });
 
   it('refuses a spoofed typed message before showing any sheet', async () => {

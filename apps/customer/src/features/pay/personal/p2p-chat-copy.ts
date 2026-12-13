@@ -1,8 +1,6 @@
 import { defineCopy } from '../../../shared/i18n';
 
-// Order chat, the unread count on the order list, and follow / block. Every sentence states what the service does today.
 const en = {
-  // Order chat
   title: 'Order chat',
   intro: 'Messages between the buyer and the seller of this order. Pay only to the details shown on this order.',
   threadLabel: 'Messages in this order',
@@ -45,7 +43,6 @@ const en = {
   notifiedOff: 'Saved. The other person isn’t alerted outside the app, so they see it when they open this order or their orders list.',
   attachmentsOff: 'Files and images can’t be attached: this chat stores text only.',
   systemOff: 'This chat holds only what the two of you write. Order status changes are shown in “{path}”.',
-  // Refusals, shared by chat, the unread count and follow / block
   failSignIn: 'Sign in again to continue.',
   failNotParty:
     'This isn’t open to your account. Only the buyer and the seller of an order can use its chat, and a moderator while a dispute is open.',
@@ -62,11 +59,9 @@ const en = {
   failNoService: 'We can’t reach the service right now.',
   failViewChanged: 'This page changed before the request was sent. Nothing was sent.',
   failGeneric: 'Something went wrong and the request wasn’t completed. Try again in a moment.',
-  // Unread count on the order list
   unreadBadge: '{count} new',
   unreadLabel: 'Unread messages: {count}',
   unreadOff: 'Unread count unavailable',
-  // Follow and block
   contactsTitle: 'Follow and block',
   followAction: 'Follow',
   unfollowAction: 'Unfollow',

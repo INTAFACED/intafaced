@@ -5,19 +5,6 @@ import { moduleDisabledResponse } from '@/lib/modules';
 import { isLimitsDeskOp, NOT_LISTED } from '@/lib/quant-limits-ops/model';
 import { actOnLimits, loadLimitsDesk } from '@/lib/quant-limits-ops/server';
 
-/**
- * Plan quotas and sandbox limits on the quant desk (J-algo-dev-12, AL-limits-01 and AL-limits-02).
- *
- *   GET ?profile=<name>                                                  one plan's quota and sandbox limits as stored
- *   POST { op: 'set', profile, resource, limit, reason, idempotencyKey }   one quota limit; blank is "not set"
- *   POST { op: 'sandbox', profile, limit, value, reason, idempotencyKey }  one sandbox limit; blank is "not set"
- *   POST { op: 'assign', accountId, profile, reason, idempotencyKey }      puts an account on a plan
- *   POST { op: 'corpus', profile }                                         runs the escape corpus under a plan's limits
- *
- * The proxy names these four actions one by one (LIMITS_DESK_OPS); any other `op` is refused here and never reaches
- * svc-quant. svc-quant records the founder from their own token with the reason on every write. No money moves.
- */
-
 export const dynamic = 'force-dynamic';
 
 const NO_STORE = { 'cache-control': 'no-store' } as const;

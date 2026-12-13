@@ -1,10 +1,3 @@
-/**
- * Resume one paused algo — children may take new again.
- *
- * Lifts the pause mark on one parent or group. Existing children stay
- * as EMS recorded them. This door never invents a canceled order and
- * does not touch matching.
- */
 import type { EmsOrderEvidence, EmsOrderStore } from './oms-ems-store.js';
 import type { AlgoPauseKey, AlgoPauseStore } from './oms-pause.js';
 

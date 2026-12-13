@@ -4,12 +4,6 @@ import { explainDownloadFailure } from '@/lib/support/attachments-refusal';
 import { isFileId } from '@/lib/support/files';
 import { downloadTicketFile } from '@/lib/support/files-server';
 
-/**
- * Download one ticket file (SP-tickets-02). svc-support serves only a clean file on a ticket assigned to this operator, with
- * a fixed content type. The answer here is always a download, never a page: the type is `application/octet-stream`, the
- * disposition is `attachment` and the browser may not guess a type. The audit line names who and which file, never the bytes.
- */
-
 export const dynamic = 'force-dynamic';
 
 const HEADERS = { 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' } as const;

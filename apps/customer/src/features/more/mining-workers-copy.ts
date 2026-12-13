@@ -1,6 +1,4 @@
 import { defineCopy } from '../../shared/i18n';
-// The worker roster's filter and paging, and the account's own minimum difficulty for one of its rigs. Every number shown
-// is the pool's stored value; a default the owner has not published says so.
 const en = {
   filterWorkers: 'Filter workers',
   filterHint: 'Part of a worker name. Letters, digits, dash and underscore.',

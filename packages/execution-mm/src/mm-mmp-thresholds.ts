@@ -1,10 +1,3 @@
-/**
- * execution.market-making MMP thresholds — refuse-closed when unset (PX-S08/PX-S10).
- *
- * Owner publishes filled quantity/delta/vega maxima, max open quotes, and
- * observation window. This module never invents DEFAULT_THRESHOLDS.
- * Unset / incomplete values disable mass quote, freeze, and reset.
- */
 import { type Amount, parseAmount } from '@intafaced/ledger-client';
 
 export const EXECUTION_MM_MMP_THRESHOLDS_ENV = 'EXECUTION_MM_MMP_THRESHOLDS' as const;
@@ -87,7 +80,6 @@ function parseOwnerQuantity(
   }
 }
 
-/** Parse owner MMP thresholds from env. Blank → refuse with mmp_thresholds_unset. */
 export function mmMmpThresholdsGate(env: NodeJS.ProcessEnv = process.env): MmMmpThresholdsGate {
   const raw = env[EXECUTION_MM_MMP_THRESHOLDS_ENV]?.trim() ?? '';
   if (!raw) {
@@ -141,10 +133,6 @@ export function mmMmpThresholdsGate(env: NodeJS.ProcessEnv = process.env): MmMmp
   };
 }
 
-/**
- * Compare a caller-windowed observation to owner maxima.
- * Missing delta/vega refuse rather than assuming zero exposure.
- */
 export function evaluateMmMmpTrigger(
   thresholds: MmMmpThresholds,
   observation: MmMmpObservation,
@@ -202,7 +190,6 @@ export function evaluateMmMmpTrigger(
   return { triggered: true, reasons, detail: details.join('; ') };
 }
 
-/** Mass quote, freeze, and reset all refuse when owner MMP thresholds are unset. */
 export function runMmMmpAction(
   action: MmMmpAction,
   env: NodeJS.ProcessEnv = process.env,

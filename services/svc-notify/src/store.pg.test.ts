@@ -5,41 +5,11 @@ import postgres from 'postgres';
 import { assertTestDatabase, postgresAvailable } from '@intafaced/db';
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 import { PostgresNotifyStore } from './store.js';
-
-/**
- * `PostgresNotifyStore` against a real database.
- *
- * The inbox is the one delivery every user always gets — it needs no
- * credentials and no address, so when every out-of-app channel refuses, it is
- * the whole of what "we told you" means. Until this file existed, nothing
- * executed it: `svc-notify` had no `TEST_DATABASE_URL_*` wiring at all, and
- * after that was added the delivery store and target store got suites while the
- * inbox store did not.
- *
- * Two properties here cannot be tested against the memory pair at all, because
- * the memory pair does not share the mechanism:
- *
- *   · **Dedupe** is a Postgres `ON CONFLICT` on a three-column unique index. The
- *     memory store keys a `Map`. A redelivered bus event hits the real one.
- *
- *   · **Keyset paging** orders on `(created_at, id)` and steps with a tuple
- *     comparison. In memory every insert gets its own `Date`, so ties never
- *     happen; in Postgres `now()` is TRANSACTION time, so a burst of inserts can
- *     share `created_at` exactly — and a pager that cannot break that tie either
- *     repeats a row or drops one. Dropping one means a margin call the user
- *     never sees in their inbox.
- *
- * Skips when Postgres is unreachable; runs in CI.
- */
+import { PostgresCategoryPrefStore } from './preferences/categories.pg.js';
 
 const URL = process.env.TEST_DATABASE_URL_NOTIFY ?? 'postgres://svc_notify:svc_notify@localhost:5433/intafaced_test';
 const here = dirname(fileURLToPath(import.meta.url));
 
-/**
- * Every up migration, in order. The store reads tables from later files too (the inbox joins
- * `system_notices` and `system_notice_reads`, 0016), so a shorter list passes only when an earlier
- * file in the run has already migrated the shared database.
- */
 const MIGRATIONS = readdirSync(join(here, '..', 'drizzle'))
   .filter((f) => f.endsWith('.sql') && !f.endsWith('.down.sql'))
   .sort()
@@ -90,7 +60,6 @@ describe.skipIf(!available)('PostgresNotifyStore — the inbox, executed', () =>
 
       const second = await insert();
       expect(second.inserted).toBe(false);
-      // Nothing to return: the row exists but this call did not create it.
       expect(second.notification).toBeNull();
 
       const [row] = await sql!<{ n: string }[]>`SELECT count(*)::text AS n FROM notify.notifications WHERE user_id = ${ALICE}`;
@@ -98,8 +67,6 @@ describe.skipIf(!available)('PostgresNotifyStore — the inbox, executed', () =>
     });
 
     it('is scoped per user — one event fanned to two people is two rows', async () => {
-      // p2p escrow notifies seller and buyer off one business event, and both
-      // legitimately carry the same source key.
       expect((await insert({ userId: ALICE })).inserted).toBe(true);
       expect((await insert({ userId: BOB })).inserted).toBe(true);
     });
@@ -124,7 +91,6 @@ describe.skipIf(!available)('PostgresNotifyStore — the inbox, executed', () =>
   });
 
   describe('keyset paging — every row exactly once', () => {
-    /** Twelve rows written in ONE statement, so they share `created_at` exactly. */
     async function insertBurst(n: number): Promise<void> {
       await sql!`
         INSERT INTO notify.notifications (user_id, kind, title_key, body_key, severity, source_subject, source_idempotency_key)
@@ -147,10 +113,6 @@ describe.skipIf(!available)('PostgresNotifyStore — the inbox, executed', () =>
     }
 
     it('walks a burst that shares one created_at without repeating or dropping a row', async () => {
-      // THE CASE THE MEMORY STORE CANNOT PRODUCE. `now()` is transaction time,
-      // so all twelve rows carry the same `created_at`; only the `id` half of
-      // the tuple comparison separates them. A pager that ordered on time alone
-      // would loop on the first page or skip the rest.
       await insertBurst(12);
 
       const seen = await pageThrough(5);
@@ -225,10 +187,33 @@ describe.skipIf(!available)('PostgresNotifyStore — the inbox, executed', () =>
     });
   });
 
+  describe('inbox_hidden — a category switched off for the inbox', () => {
+    // Catches: the SQL list or count forgetting inbox_hidden, which only a real Postgres run shows.
+    it('keeps the row for its delivery but out of the list and the unread count', async () => {
+      const shown = await insert({ sourceIdempotencyKey: 'h1' });
+      const hidden = await insert({ sourceIdempotencyKey: 'h2', inboxHidden: true });
+      expect(hidden.inserted).toBe(true);
+      const listed = await store().list({ userId: ALICE, limit: 10, unreadOnly: false });
+      expect(listed.items.map((row) => row.id)).toEqual([shown.notification!.id]);
+      expect(await store().unreadCount(ALICE)).toBe(1);
+      expect((await store().findBySource(ALICE, SUBJECT, 'h2'))?.id).toBe(hidden.notification!.id);
+    });
+  });
+
+  describe('category_prefs — the inbox column is stored', () => {
+    // Catches: the table's channel check refusing 'in_app', which only the migration on a real Postgres shows.
+    it('writes and reads an inbox choice', async () => {
+      await sql!`DELETE FROM notify.category_prefs WHERE user_id = ${ALICE}`;
+      const prefs = new PostgresCategoryPrefStore(sql!);
+      expect(await prefs.set(ALICE, 'orders', 'in_app', false)).toEqual({ changed: true });
+      expect(await prefs.get(ALICE, 'orders', 'in_app')).toBe(false);
+      expect(await prefs.get(ALICE, 'news', 'in_app')).toBe(true);
+    });
+  });
+
   describe('params — stored as a jsonb object, legacy string rows still read', () => {
     const PARAMS = { amount: '1250.00', asset: 'USDT', nested: { ratio: '0.85', flags: ['a', 'b'] }, count: 3 };
 
-    /** Raw insert that bypasses the store, for shapes only an older build (or a hand edit) could write. */
     async function insertRawParams(key: string, fragment: postgres.PendingQuery<postgres.Row[]>): Promise<string> {
       const [row] = await sql!<{ id: string }[]>`
         INSERT INTO notify.notifications (user_id, kind, title_key, body_key, params, severity, source_subject, source_idempotency_key)
@@ -243,8 +228,6 @@ describe.skipIf(!available)('PostgresNotifyStore — the inbox, executed', () =>
       const created = await insert({ params: PARAMS });
       expect(created.notification!.params).toEqual(PARAMS);
 
-      // The bug this pins: a bare `::jsonb` let postgres.js encode the string a second time, so
-      // the column held a jsonb STRING and `params->>'amount'` was NULL.
       const [shape] = await sql!<{ kind: string; amount: string | null }[]>`
         SELECT jsonb_typeof(params) AS kind, params->>'amount' AS amount
           FROM notify.notifications WHERE id = ${created.notification!.id}
@@ -267,7 +250,6 @@ describe.skipIf(!available)('PostgresNotifyStore — the inbox, executed', () =>
     });
 
     it('a legacy double-encoded row (jsonb string holding the object) reads back as the object', async () => {
-      // Exactly what the pre-fix insert wrote: JSON.stringify(params) sent as a bare `::jsonb` parameter.
       const id = await insertRawParams('legacy:double', sql!`${JSON.stringify(PARAMS)}::jsonb`);
       const [shape] = await sql!<{ kind: string }[]>`SELECT jsonb_typeof(params) AS kind FROM notify.notifications WHERE id = ${id}`;
       expect(shape?.kind).toBe('string');
@@ -278,7 +260,6 @@ describe.skipIf(!available)('PostgresNotifyStore — the inbox, executed', () =>
     });
 
     it('malformed legacy strings read as an empty object instead of crashing the inbox', async () => {
-      // jsonb strings whose content is not a JSON object: not JSON at all, an array, null, a number.
       const notJson = await insertRawParams('legacy:not-json', sql!`to_jsonb(${'{not json'}::text)`);
       const array = await insertRawParams('legacy:array', sql!`to_jsonb(${'["a","b"]'}::text)`);
       const nul = await insertRawParams('legacy:null', sql!`to_jsonb(${'null'}::text)`);

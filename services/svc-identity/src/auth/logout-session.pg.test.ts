@@ -1,15 +1,11 @@
-/**
- * `auth.logout` with an access token (no refresh token or cookie) against real Postgres:
- * - A signed-in person calling `auth.logout` with only their access token revokes their session (`sid`)
- *   and its refresh chain, so signed-in doors and refreshes refuse that session while other logins stay live.
- * - An anonymous caller with no principal and no refresh material still gets `{ ok: true }` without revealing anything.
- * - An API-key, sub-account or service-forwarded principal cannot use `auth.logout` to end the owner's session.
- */
 import { randomBytes } from 'node:crypto';
 import { readFileSync, readdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import Fastify from 'fastify';
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
+import { retainRawBody, serviceAuthHeadersForBody } from '@intafaced/contracts';
+import { IDENTITY_LIVE_SIGN_INS } from '@intafaced/contracts/identity-live-sign-ins-procedures';
 import { issueAccessToken, verifyAccessToken } from '@intafaced/auth';
 import { postgresAvailable, rewriteSchemaSql, type TestDb } from '@intafaced/db';
 import { MemoryEventBus } from '@intafaced/events';
@@ -18,6 +14,7 @@ import { createTestDb } from '../fixture-truncate.testkit.js';
 import { RankService } from '../rank/rank-service.js';
 import { createIdentityRouter } from '../router.js';
 import { AuthService } from './auth-service.js';
+import { registerLiveSignInsRoute } from './live-sign-ins-door.js';
 
 function testDatabaseUrl(): string {
   const raw = process.env.TEST_DATABASE_URL ?? 'postgres://intafaced_ops:intafaced_ops@localhost:5433/intafaced_test';
@@ -86,6 +83,33 @@ if (!available) {
       requestId: 'req-logout',
     });
   }
+
+  describe('the live sign-ins svc-trade reads', () => {
+    // Catches: a signed-out sign-in still read as live, or a refreshed one read as ended, so its trading key is kept or taken wrongly.
+    it('names each sign-in by its family until it signs out, through refreshes, to svc-trade alone', async () => {
+      const app = Fastify();
+      retainRawBody(app);
+      const secret = 'a-live-sign-ins-read-internal-secret-32x';
+      registerLiveSignInsRoute(app, { sql: db.sql, internalSecret: secret, bodyBind: 'require' });
+      const read = (userId: string, service = 'svc-trade') =>
+        app.inject({
+          method: 'GET',
+          url: IDENTITY_LIVE_SIGN_INS.path.replace(':userId', userId),
+          headers: serviceAuthHeadersForBody(service, secret, ''),
+        });
+      const family = async (accessToken: string) => (await verifyAccessToken(accessToken, tokenConfig)).fam!;
+      const { handle, session: laptop } = await register();
+      const phone = await auth.login({ identifier: handle, password: PASSWORD });
+      const [laptopSignIn, phoneSignIn] = [await family(laptop.accessToken), await family(phone.accessToken)];
+      await auth.refresh(laptop.refreshToken);
+      expect((await read(laptop.userId)).json()).toEqual({ userId: laptop.userId, signIns: [laptopSignIn, phoneSignIn].sort() });
+      await auth.logout(phone.refreshToken);
+      expect((await read(laptop.userId)).json()).toEqual({ userId: laptop.userId, signIns: [laptopSignIn] });
+      expect((await read(laptop.userId, 'svc-pay')).statusCode).toBe(403);
+      expect((await read('00000000-0000-4000-8000-000000000000')).statusCode).toBe(404);
+      await app.close();
+    });
+  });
 
   describe('auth.logout with access token only', () => {
     it('revokes the signed-in session so a signed-in door and refresh refuse it, while leaving other logins live', async () => {
@@ -200,7 +224,6 @@ if (!available) {
         });
       }
 
-      // Even with an unknown refresh token in the body, a delegated principal never falls back to owner.sid.
       await expect(subCaller.auth.logout({ refreshToken: 'not-a-real-refresh-token' })).resolves.toEqual({ ok: true });
       await expect(keyOwnerSidCaller.auth.logout({ refreshToken: 'not-a-real-refresh-token' })).resolves.toEqual({ ok: true });
 

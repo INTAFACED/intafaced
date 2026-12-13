@@ -23,30 +23,6 @@ import { orderIdFor } from './ids.js';
 import { READY_MARKET_LIFECYCLE, StubMatching, StubPerks, principalFor, PUBLISHED_TEST_FEE_SCHEDULE } from './testing.js';
 import { tradeLedgerOver } from '../trade-ledger.js';
 
-/**
- * CX-9 reconcile — Plan P1-5.
- *
- * Three Spec cases: orphan pending · open+hold no engine · open+engine no hold (fail closed).
- */
-
-/**
- * A PER-RUN DATABASE, created and dropped by this suite.
- *
- * trade's SQL is schema-qualified (`trade.…`) on purpose — §2 keeps a service
- * physically unable to reach outside its own schema. That is exactly why
- * `createTestDb`'s generated schema (`test_trade_4711_1`) cannot host it, and
- * why this suite used to share the one real `trade` schema in `intafaced_test`
- * with every other worktree on the machine — truncating their rows mid-test.
- *
- * `createTestDatabase` moves the isolation boundary from the schema to the
- * DATABASE and creates the schema under its real name inside it. Every
- * statement below, and every migration, is unchanged.
- *
- * The URL is the ADMIN one (`TEST_DATABASE_URL`), not `TEST_DATABASE_URL_TRADE`: creating a
- * database needs CREATEDB, which the per-service roles deliberately lack. It
- * must still name a `*_test` database — `assertTestDatabase` refuses anything
- * else, and asks the server rather than trusting the string.
- */
 const here = dirname(fileURLToPath(import.meta.url));
 const drizzle = join(here, '..', '..', 'drizzle');
 const migrations = readdirSync(drizzle)
@@ -163,13 +139,6 @@ describe('svc-trade order-route-reconcile (H8a PG-hard)', () => {
     });
   });
 
-  /**
-   * 30s, not vitest's default 10s. Dropping a DATABASE is heavier than closing a
-   * pool, and when several suite files tear down at the same moment Postgres
-   * serialises the drops. The work still finishes well inside this; the default
-   * was sized for `sql.end()`, which is all this hook used to do.
-   */
-
   describe('CX-9 reconcile — orphan pending', () => {
     it('deletes a pending row with no hold (never funded)', async () => {
       const orderId = orderIdFor(ALICE, btcusdt.id, 'orphan-pending');
@@ -281,13 +250,10 @@ describe('svc-trade order-route-reconcile (H8a PG-hard)', () => {
       expect(await heldFor(ALICE, 'USDT', order.id)).toBe('200');
 
       matching.scriptCancelMiss(order.id);
-      // The first look at the miss records it and keeps the hold: a full fill may still be settling (#8560).
       const first = await trade.reconcileOrder(order.id, { engineMissFloorSeconds: 60 });
       expect(first.case).toBe('open_hold_no_engine_unknown');
       expect(first.action).toBe('fail_closed');
       expect(await heldFor(ALICE, 'USDT', order.id)).toBe('200');
-      // The owner's floor later, the book still misses it and trade.fills still show no fill.
-      // Time passing moves the order's last change back with it, the sighting still after it (#2658).
       await sql`UPDATE trade.orders SET updated_at = now() - interval '62 seconds' WHERE id = ${order.id}`;
       await sql`UPDATE trade.operator_sweep_sightings SET first_seen_at = now() - interval '61 seconds' WHERE order_id = ${order.id}`;
       const result = await trade.reconcileOrder(order.id, { engineMissFloorSeconds: 60 });
@@ -295,7 +261,6 @@ describe('svc-trade order-route-reconcile (H8a PG-hard)', () => {
       expect(result.case).toBe('open_hold_no_engine');
       expect(result.action).toBe('released');
       expect(result.engineLive).toBe(false);
-      // List miss → cancel must not run (non-destructive probe).
       expect(matching.cancelledOrders).toEqual([]);
       expect(matching.listedMarkets).toContain(btcusdt.id);
       expect(await heldFor(ALICE, 'USDT', order.id)).toBe('0');
@@ -356,7 +321,6 @@ describe('svc-trade order-route-reconcile (H8a PG-hard)', () => {
         price: amt('100'),
         clientOrderId: 'open-hold-engine-live',
       });
-      // placeOrder seeds liveById; list must fire before cancel.
       matching.listedMarkets.length = 0;
       matching.cancelledOrders.length = 0;
 
@@ -384,7 +348,6 @@ describe('svc-trade order-route-reconcile (H8a PG-hard)', () => {
       });
       expect(await heldFor(ALICE, 'USDT', order.id)).toBe('200');
 
-      // Simulate hold drained without a terminal order status (the forbidden dual-state).
       await ledger.post(
         recipes.orderHoldRelease({
           orderId: order.id,
@@ -397,18 +360,15 @@ describe('svc-trade order-route-reconcile (H8a PG-hard)', () => {
       expect(await heldFor(ALICE, 'USDT', order.id)).toBe('0');
       expect((await trade.findOrder(order.id))?.status).toBe('open');
 
-      // Engine still considers the order live (default stub cancel → cancelled true).
       const result = await trade.reconcileOrder(order.id);
 
       expect(result.case).toBe('open_engine_no_hold');
       expect(result.action).toBe('fail_closed');
       expect(result.engineLive).toBe(true);
       expect(result.holdBefore).toBe('0');
-      // No second hold invented — available stays whole after the manual release.
       expect(await avail(ALICE, 'USDT')).toBe('1000');
       expect(await heldFor(ALICE, 'USDT', order.id)).toBe('0');
       expect((await trade.findOrder(order.id))?.status).toBe('cancelled');
-      // Only one order.hold and one order.hold.released for this order.
       expect(ledger.journal().filter((tx) => tx.reason === 'order.hold')).toHaveLength(1);
       expect(ledger.journal().filter((tx) => tx.reason === 'order.hold.released')).toHaveLength(1);
       expect(ledger.reconcile()).toEqual({ ok: true });
@@ -505,8 +465,6 @@ describe('svc-trade order-route-reconcile (H8a PG-hard)', () => {
     });
   });
 
-  // #7025: a cancel that found the engine without the order marks it for reconciliation only when someone cancels
-  // again past the in-flight bound. The scheduled tick marks it by itself, and keeps its hold: the fill may still land.
   describe('scheduled reconcile: an engine miss past the in-flight bound', () => {
     const quiet = {
       listMarkets: async () => ({ markets: [btcusdt.id] }),

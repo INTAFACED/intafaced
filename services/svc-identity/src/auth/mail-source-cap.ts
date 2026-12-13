@@ -2,22 +2,11 @@ import { createHmac } from 'node:crypto';
 import type { Queryable } from '@intafaced/db';
 import { z } from 'zod';
 
-/**
- * Per-source rate cap for identity's mail-sending doors.
- *
- * Each door already caps requests per target (email, handle, or user id). Without a per-source cap,
- * one caller can spray distinct target addresses and trigger mail reputation/cost damage bounded only
- * by the edge's general request throttle. This tracks accepted requests per normalized caller IP
- * (keyed HMAC only, never raw IP) inside each door's own owner-published sliding window, in Postgres,
- * under a transaction-scoped advisory lock acquired before any per-target lock.
- */
-
 type MailSourceDoor = 'email_confirm' | 'login_code' | 'password_reset';
 
 const CountRow = z.object({ n: z.coerce.number().int() });
 const CreatedAtRow = z.object({ created_at: z.union([z.date(), z.string()]) });
 
-/** Technical ceiling for an owner-published per-source budget. Not a default. */
 const MAX_SOURCE_REQUEST_RATE = 10_000;
 
 export function publishedSourceRateMax(value: number | undefined): number | undefined {
@@ -25,33 +14,22 @@ export function publishedSourceRateMax(value: number | undefined): number | unde
   return value;
 }
 
-/**
- * Normalise the caller address the edge forwarded (`x-intafaced-client-ip` / `x-forwarded-for` / `x-real-ip`).
- * Blank or absent maps to `'unknown'`, so a missing header shares one capped bucket rather than bypassing the cap.
- */
 function normalizeSourceAddress(address: string | undefined): string {
   const trimmed = address?.trim().toLowerCase() ?? '';
   if (!trimmed) return 'unknown';
   return trimmed.startsWith('::ffff:') ? trimmed.slice(7) : trimmed;
 }
 
-/** Keyed hash of the caller address. The raw IP is never stored. */
 export function mailSourceHash(subjectKey: string, address: string | undefined): string {
   return createHmac('sha256', subjectKey)
     .update(`mail-source:${normalizeSourceAddress(address)}`)
     .digest('hex');
 }
 
-/** Take the transaction-scoped advisory lock for one door and caller. Always call before any per-target lock. */
 export async function lockMailSource(tx: Queryable, door: MailSourceDoor, sourceHash: string): Promise<void> {
   await tx`SELECT pg_advisory_xact_lock(hashtext(${`mail-source:${door}`}), hashtext(${sourceHash}))`;
 }
 
-/**
- * Count accepted requests from this caller on this door inside the sliding window.
- * Returns `{ allowed: true }` when under `max`, or `{ allowed: false, retryAfterSeconds }` naming when enough
- * earlier requests leave the window for one more to fit (even if the owner lowered `max`).
- */
 export async function checkMailSourceCap(
   tx: Queryable,
   input: {
@@ -85,10 +63,6 @@ export async function checkMailSourceCap(
   };
 }
 
-/**
- * Record one accepted request from this caller on this door, inside the same transaction as the mail/flow write,
- * and prune expired rows for the same `(door, sourceHash)` under the held advisory lock.
- */
 export async function recordMailSourceAttempt(
   tx: Queryable,
   input: {

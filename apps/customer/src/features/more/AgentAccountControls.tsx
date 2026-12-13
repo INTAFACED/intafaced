@@ -22,6 +22,7 @@ import {
   type AgentConnection,
   type AgentNext,
   type AgentRevoke,
+  type RevokeWaiting,
 } from './agent-connect-api';
 import { agentConnectCopy as copy } from './agent-connect-copy';
 import { STEP_KEY, refusalText } from './agent-connect-shared';
@@ -29,10 +30,8 @@ import { downloadCsv, toCsv } from './depth-csv';
 
 type Note = { text: string; failed: boolean };
 type Signed = { ok: true; signature: { digest: string; signature: string; signedBy: string } } | { ok: false; why: string };
-/** A venue action svc-trade prepared for the wallet: an agent account's next step, or the venue's revoke of its agent. */
 type Signable = { prepared: { digest: string; typedData: AgentNext['prepared']['typedData'] } };
 
-/** The person's wallet signs one venue action svc-trade prepared; when it does not, why, and nothing was sent. */
 function useVenueSigner(): (next: Signable, owner: string) => Promise<Signed> {
   const { t } = copy.useCopy();
   const wallet = useWallet();
@@ -58,20 +57,12 @@ function Said({ note }: { note: Note | null }) {
   );
 }
 
-/**
- * One open agent account's own controls (J-agents-21 #4 #5 #13 #14 #16): move more in or move it back (each the
- * person's own wallet-signed venue transfer, under an id made once per ask), change the funding cap, set the three caps
- * on the assistant's orders, and close. svc-trade decides every one: a move in past the cap is refused before anything
- * is prepared for the wallet, a cap above the owner's ceiling is refused and stays, and a close is refused while a
- * position, an order or a balance is still there. INTAFACED holds and moves nothing.
- */
 export function AccountControls({ account, reload }: { account: AgentAccount; reload: () => void }) {
   const { t } = copy.useCopy();
   const { api } = useSession();
   const sign = useVenueSigner();
   const [busy, setBusy] = useState<string | null>(null);
   const [note, setNote] = useState<Note | null>(null);
-  // A move's id is made once per ask and kept while its answer is not definite, so a press again is the same move.
   const [asked, setAsked] = useState<{ direction: 'fund' | 'withdraw'; amount: string; moveId: string } | null>(null);
   const { accountId, asset } = account;
   const titleId = `agent-connect-manage-${accountId}`;
@@ -88,7 +79,6 @@ export function AccountControls({ account, reload }: { account: AgentAccount; re
     }
   }
 
-  /** The wallet signs each venue action waiting on this account, each sent once under its key. */
   async function signWaiting(view: AgentAccount): Promise<Note> {
     for (let i = 0; view.next && i < 3; i += 1) {
       const next = view.next;
@@ -113,7 +103,6 @@ export function AccountControls({ account, reload }: { account: AgentAccount; re
     void run(async () => {
       const prepared = await moveAgentFunds(api, accountId, direction, ask.moveId, amount);
       if (!prepared.ok) {
-        // A definite refusal ends this ask; one whose answer was lost keeps its id, so the retry is the same move.
         if (prepared.reason !== 'uncertain') setAsked(null);
         return { text: refusalText(t, prepared), failed: true };
       }
@@ -225,10 +214,6 @@ export function AccountControls({ account, reload }: { account: AgentAccount; re
 
 const OUTCOME_KEY = { accepted: 'outcome_accepted', refused: 'outcome_refused', failed: 'outcome_failed' } as const;
 
-/**
- * A connection's Activity (J-agents-21 #11): one row per call made with the assistant's key, refused ones included,
- * newest first, as svc-trade answers it from identity's call log. The export is the same rows, as a file.
- */
 function Activity({ keyId, name }: { keyId: string; name: string }) {
   const { t } = copy.useCopy();
   const { api } = useSession();
@@ -318,19 +303,15 @@ function Activity({ keyId, name }: { keyId: string; name: string }) {
   );
 }
 
-/**
- * The person's connected assistants (J-agents-21 #11 #12 #19): each key with the agent account it trades and its end
- * date as identity holds it, its Activity, and Revoke. Revoke is the person's own two calls, then their wallet: identity
- * switches the API key off, svc-trade ends the connection, cancels the assistant's resting orders once and drops our
- * copy of the venue agent key, and the wallet signs the venue's own revoke of that agent. Nothing moves.
- */
 export function Connections({
   connections,
+  waiting,
   keys,
   accounts,
   reload,
 }: {
   connections: AgentConnection[];
+  waiting: RevokeWaiting[];
   keys: ApiKeyList['keys'];
   accounts: AgentAccount[];
   reload: () => void;
@@ -341,27 +322,19 @@ export function Connections({
   const [shown, setShown] = useState<{ keyId: string; name: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState<Note | null>(null);
-  // A revoke the venue still waits on: its key is off already, and the wallet can be asked again while this page is open.
-  const [unsigned, setUnsigned] = useState<{ keyId: string; owner: string; view: AgentRevoke } | null>(null);
 
   const revokedNote = (view: AgentRevoke): Note => ({
     text: t('revoked', { cancelled: String(view.cancels.filter((c) => c.state === 'cancelled').length) }),
     failed: false,
   });
 
-  /** The wallet signs the venue's revoke of the agent behind the key; until it does, the venue still lists it. */
   async function signVenueRevoke(keyId: string, owner: string, view: AgentRevoke): Promise<Note> {
-    if (!view.next) {
-      setUnsigned(null);
-      return revokedNote(view);
-    }
-    setUnsigned({ keyId, owner, view });
+    if (!view.next) return revokedNote(view);
     const signed = await sign(view.next, owner);
     if (!signed.ok) return { text: t('revokedVenueWaits', { why: signed.why }), failed: true };
     const sent = await revokeAssistant(api, keyId, { actionKey: view.next.actionKey, signature: signed.signature });
     if (!sent.ok) return { text: t('revokedVenueWaits', { why: refusalText(t, sent) }), failed: true };
     if (sent.data.next) return { text: t('revokedVenueWaits', { why: t('notFinished') }), failed: true };
-    setUnsigned(null);
     return revokedNote(sent.data);
   }
 
@@ -385,6 +358,14 @@ export function Connections({
       if (!ended.ok) return { text: refusalText(t, ended), failed: true };
       const owner = accounts.find((a) => a.accountId === c.accountId)?.owner ?? '';
       return signVenueRevoke(c.keyId, owner, ended.data);
+    });
+
+  const signWaiting = (w: RevokeWaiting) =>
+    void run(async () => {
+      const view = await revokeAssistant(api, w.keyId);
+      if (!view.ok) return { text: t('revokedVenueWaits', { why: refusalText(t, view) }), failed: true };
+      const owner = accounts.find((a) => a.accountId === w.accountId)?.owner ?? '';
+      return signVenueRevoke(w.keyId, owner, view.data);
     });
 
   return (
@@ -424,13 +405,18 @@ export function Connections({
         </ScrollTable>
       )}
       <Said note={note} />
-      {unsigned && !busy && (
-        <div className="lt-actions">
-          <Button tone="secondary" onClick={() => void run(() => signVenueRevoke(unsigned.keyId, unsigned.owner, unsigned.view))}>
-            {t('signVenueRevoke')}
-          </Button>
-        </div>
-      )}
+      {waiting.map((w) => {
+        const name = keys.find((k) => k.id === w.keyId)?.name ?? w.keyId;
+        const account = accounts.find((a) => a.accountId === w.accountId)?.name ?? w.accountId;
+        return (
+          <div className="lt-actions" key={w.keyId} data-testid="agent-connect__revoke-waiting" data-key={w.keyId}>
+            <p className="lt-muted">{t('revokeWaiting', { name, account })}</p>
+            <Button tone="secondary" disabled={busy} onClick={() => signWaiting(w)}>
+              {t('signVenueRevoke')}
+            </Button>
+          </div>
+        );
+      })}
       {shown && <Activity key={shown.keyId} keyId={shown.keyId} name={shown.name} />}
     </Section>
   );

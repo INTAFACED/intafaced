@@ -12,16 +12,10 @@ import {
   type TierRow,
 } from './quota.js';
 
-/**
- * In-memory quota store for unit tests. Production passes Postgres, where the count and the write share one
- * transaction; the race at the limit is proven there (quota.pg.test.ts), not here.
- */
 export function createMemoryQuota(options: {
   defaultProfile: string | null;
   now?: () => Date;
-  /** What an account holds; tests that read usage pass it. Omitted, every count reads zero. */
   counts?: (accountId: string) => Promise<AccountCounts>;
-  /** Sandbox limits already set on the default profile; tests whose runs must start pass them. */
   sandbox?: Partial<Record<SandboxLimit, bigint>>;
 }): {
   repository: QuotaRepository;

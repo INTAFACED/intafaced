@@ -1,7 +1,5 @@
 import { defineCopy } from '../../../shared/i18n';
 
-// The venue account room (J-wallet-09). English source; other languages fall back to English. No service sentence is
-// shown, except the region's own reason, which is the owner's words on the per-country switch.
 const en = {
   title: 'Venue account',
   description: 'Connect your own wallet to your account, so the venue account it owns can be funded and traded from it.',
@@ -47,6 +45,9 @@ const en = {
   rejectedTitle: 'You cancelled the signature',
   rejectedBody: 'Nothing was connected. Press Connect to try again.',
   walletFailedTitle: 'The wallet could not sign',
+  walletDeclinedTitle: 'Your wallet did not sign',
+  walletDeclinedBody: 'Your wallet said: “{words}” Nothing was connected. Press Connect to try again.',
+  signDeclinedBody: 'Your wallet said: “{words}” Nothing was signed or sent.',
   walletFailedBody: 'Nothing was connected. Check the wallet is on the right network and unlocked, then try again.',
   signatureTitle: 'The signature does not match this wallet',
   signatureBody: 'Nothing was connected. Sign with the wallet whose address is shown.',
@@ -90,8 +91,8 @@ const en = {
   stepUpCode: 'Authenticator code',
   stepUpCodeHint: 'The 6-digit code from your authenticator app.',
   stepUpCodeShort: 'Enter the 6-digit code.',
-  stepUpNoFactor: 'A withdrawal needs an authenticator app or a passkey. Add one in Security first.',
-  stepUpSendWithout: 'Continue without',
+  stepUpNoFactor:
+    'A withdrawal needs a second factor and you have none. A passkey is your fingerprint, face, screen lock or security key. Add one here and this withdrawal goes on.',
   stepUpRefusedTitle: 'Confirm it’s you first',
   stepUpRefusedBody: 'A withdrawal needs a fresh confirmation for exactly this amount and address. Nothing was sent.',
   insufficientTitle: 'Not enough on the venue',
@@ -104,13 +105,23 @@ const en = {
   signFailedBody: 'Nothing was signed or sent. Check the wallet is on the right network and unlocked, then try again.',
   cancelStepUp: 'Cancel',
   termsTitle: 'Deposit terms',
+  venueDepositsTitle: 'Deposits to your venue account',
+  venueDepositsLead: 'Send from your own wallet only on this network, as the venue publishes it. INTAFACED moves nothing.',
+  venueDepositsOpen: 'Deposit',
   termsNetwork: 'Network',
-  networkChain: 'chain {id}',
+  termsVenueName: 'The venue’s name for it',
+  termsAsset: 'Asset',
   termsMinimum: 'Minimum',
+  termsFee: 'Fee',
+  termsFeeValue: 'INTAFACED charges no deposit fee; the venue’s is not published. Your wallet pays {network}’s network fee, in {gas}.',
+  termsFeeValueNoGas: 'INTAFACED charges no deposit fee; the venue’s is not published. Your wallet pays {network}’s network fee.',
   termsMinimumValue: 'Deposits under {amount} TEST USDC are not credited by the venue.',
   termsMinimumNone: 'The venue publishes no minimum.',
   termsArrival: 'Arrival',
-  termsArrivalValue: 'The venue credits a deposit after {n} confirmations on {network}.',
+  termsArrivalValue: {
+    one: 'The venue credits a deposit after {count} confirmation on {network}.',
+    other: 'The venue credits a deposit after {count} confirmations on {network}.',
+  },
   termsArrivalNone: 'The venue publishes no confirmation count.',
   termsSigned: 'Who signs',
   termsSignedValue: 'Your wallet signs each deposit: it is your own transfer to the venue.',

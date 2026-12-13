@@ -1,10 +1,23 @@
 // World: stack
 import { randomBytes, randomUUID } from 'node:crypto';
+import path from 'node:path';
 import { keccak256, toBytes } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
 import { test, expect } from './journey.mjs';
-import { DEVICE_KEY, EDGE, ORIGIN, api as ledgerApi, journeyState, json, signOutBrowser, signUpInBrowser } from './stack.mjs';
-import { signIn, verify } from './desk.mjs';
+import {
+  DEVICE_KEY,
+  EDGE,
+  ORIGIN,
+  ROOT,
+  actedAs,
+  api as ledgerApi,
+  journeyState,
+  json,
+  signOutBrowser,
+  signUpInBrowser,
+} from './stack.mjs';
+import { verify } from './desk.mjs';
+import { addAuthenticator, nextCode } from './identity-factors.mjs';
 import { STACK_PORTS } from '../../../../tooling/scripts/local-test-facts.mjs';
 import { sameDecimal, venueBalance, venueRecord } from './venue.mjs';
 
@@ -14,7 +27,9 @@ import { sameDecimal, venueBalance, venueRecord } from './venue.mjs';
 // Starts: a business admin (the business's owner), signed up as a business and verified, in Business mode on a business
 // bank account whose money is the TEST partner bank's (`custody: 'off'`), with TEST 1000 USDT paid into the business's
 // own partner account (`testPartner.fundBusiness`): the partner's figure and no ledger post. The business's threshold is
-// TEST 500 USDT. An approver (the built-in checker role) is on the team. The business's own wallet is a TEST key made
+// TEST 500 USDT. An approver (the built-in checker role) is on the team. The owner and the approver each set up an
+// authenticator app once a run: confirming a run and paying a batch ask a fresh step-up, and each sign-in
+// after that sends the next unused code. The business's own wallet is a TEST key made
 // for this file (public, holding nothing anywhere), connected by its signature before the steps start.
 //
 // Each step opens a business of its own. A bulk run is one instruction to the partner under
@@ -35,16 +50,64 @@ const CONTRACTOR_WALLET = privateKeyToAccount(keccak256(toBytes(`TEST ${J} contr
 
 test.describe.configure({ mode: 'default' });
 
-/** The person's own svc-bank API through Edge, with a session of its own (not the browser's). */
+const totpLib = () => import(path.join(ROOT, 'services/svc-identity/dist/auth/totp.js'));
+
+/** `who`'s next authenticator code, keeping its step in the run file so no code is used twice; none for someone with no authenticator. */
+async function codeFor(who) {
+  const factor = run.read().factors?.[who.email];
+  if (!factor) return undefined;
+  const { totp } = await totpLib();
+  const next = await nextCode(totp, factor.secret, factor.step);
+  const { factors } = run.read();
+  run.write({ factors: { ...factors, [who.email]: { ...factor, step: next.step } } });
+  return next.code;
+}
+
+/** Confirms the room's step-up with `who`'s next authenticator code. */
+async function stepUp(page, who) {
+  const confirm = page.getByTestId('step-up-confirm');
+  await confirm.getByLabel('Authenticator code', { exact: true }).fill(await codeFor(who));
+  await confirm.getByRole('button', { name: 'Confirm', exact: true }).click();
+}
+
+/** Signs in in the browser with the password and, once they have one, `who`'s next authenticator code. */
+async function signIn(page, who) {
+  actedAs(who);
+  const totpCode = await codeFor(who);
+  await page.goto('/login');
+  if (totpCode) await page.fill('input[name=totp]', totpCode);
+  await page.fill('input[name=identifier]', who.email);
+  await page.fill('input[name=password]', who.password);
+  await page.getByRole('button', { name: /^sign in$/i }).click();
+  await expect(page).not.toHaveURL(/\/login/);
+}
+
+/** The ledger's figures for `who`, signed in with their next code. */
+async function ledgerOf(who) {
+  return (await ledgerApi(who, { totpCode: await codeFor(who) })).balances();
+}
+
+/** The person's own svc-bank API through Edge, with a session of its own (not the browser's), kept a few minutes so each call spends no new code. */
+const sessions = new Map();
+/** The headers of `who`'s kept API session, for identity calls made beside the bank's. */
+const tokens = new Map();
+async function bankHeaders(who) {
+  await bank(who);
+  return { headers: tokens.get(who.email) };
+}
 async function bank(who) {
+  const held = sessions.get(who.email);
+  if (held && Date.now() - held.at < 4 * 60_000) return held.client;
+  const totpCode = await codeFor(who);
   const { status, body: login } = await fetch(`${EDGE}/api/identity/trpc/auth.login`, {
     method: 'POST',
     headers: { origin: ORIGIN, 'content-type': 'application/json' },
-    body: JSON.stringify({ deviceKey: DEVICE_KEY, identifier: who.email, password: who.password }),
+    body: JSON.stringify({ deviceKey: DEVICE_KEY, identifier: who.email, password: who.password, ...(totpCode ? { totpCode } : {}) }),
   }).then(json);
   const token = login?.result?.data?.accessToken;
   if (!token) throw new Error(`sign-in for ${who.email} refused: ${status} ${JSON.stringify(login).slice(0, 300)}`);
   const headers = { origin: ORIGIN, authorization: `Bearer ${token}` };
+  tokens.set(who.email, headers);
   const answer = async (res) => {
     const body = await res.json();
     if (!res.ok)
@@ -56,7 +119,7 @@ async function bank(who) {
       };
     return { ok: true, data: body.result.data };
   };
-  return {
+  const client = {
     userId: login.result.data.userId,
     query: (procedure, input) =>
       fetch(`${EDGE}/api/bank/trpc/${procedure}?input=${encodeURIComponent(JSON.stringify(input))}`, { headers }).then(answer),
@@ -67,6 +130,33 @@ async function bank(who) {
         body: JSON.stringify(input),
       }).then(answer),
   };
+  sessions.set(who.email, { at: Date.now(), client });
+  return client;
+}
+
+/** `who`'s own fresh step-up for approving `runId`, confirmed by API with their next authenticator code: the single-use approval id. */
+async function approveRunStepUp(who, runId) {
+  const { headers } = await bankHeaders(who);
+  const post = (route, body) =>
+    fetch(`${EDGE}/api/identity/trpc/${route}`, {
+      method: 'POST',
+      headers: { ...headers, 'content-type': 'application/json' },
+      body: JSON.stringify(body),
+    }).then(json);
+  const begun = await post('stepUp.begin', {
+    scope: 'bank.step_up.businessPayouts.approveRun',
+    purpose: 'businessPayouts.approveRun',
+    target: runId,
+    fields: { runId },
+  });
+  const challengeId = begun.body?.result?.data?.challengeId;
+  if (begun.status !== 200 || !challengeId)
+    throw new Error(`step-up begin refused: ${begun.status} ${JSON.stringify(begun.body).slice(0, 300)}`);
+  const done = await post('stepUp.complete', { challengeId, totpCode: await codeFor(who) });
+  const approval = done.body?.result?.data?.stepUpApprovalId;
+  if (done.status !== 200 || !approval)
+    throw new Error(`step-up complete refused: ${done.status} ${JSON.stringify(done.body).slice(0, 300)}`);
+  return approval;
 }
 
 function ok(res) {
@@ -86,12 +176,18 @@ async function person(page, prefix, options = {}) {
 async function world(page) {
   const kept = run.read();
   if (kept.owner) return kept;
+  const { totp } = await totpLib();
   const owner = await person(page, 'jb21o', { accountType: 'business' });
+  await signIn(page, owner);
+  const ownerFactor = await addAuthenticator(page, totp);
   const approver = await person(page, 'jb21a');
+  await signIn(page, approver);
+  const approverFactor = await addAuthenticator(page, totp);
   const contractor = await person(page, 'jb21c');
+  run.reset({ factors: { [owner.email]: ownerFactor, [approver.email]: approverFactor } });
   ok(await (await bank(owner)).mutate('testPartner.set', { custody: 'off' }));
-  const ownerLedger = await (await ledgerApi(owner)).balances();
-  return run.reset({ owner, approver, contractor, ownerLedger });
+  const ownerLedger = await ledgerOf(owner);
+  return run.write({ owner, approver, contractor, ownerLedger });
 }
 
 /** A business of the step's own: TEST 1000 USDT at the TEST partner, threshold 500, the approver on its team, its wallet connected. */
@@ -172,7 +268,7 @@ async function inBusiness(page, who, name) {
 }
 
 async function ledgerUnchanged(w) {
-  expect(await (await ledgerApi(w.owner)).balances()).toEqual(w.ownerLedger);
+  expect(await ledgerOf(w.owner)).toEqual(w.ownerLedger);
 }
 
 const csvFile = (rows) => ({
@@ -243,6 +339,7 @@ test(`${J} #2 funds and confirms the batch: a funding step; at or above the thre
   await expect(funding.getByTestId('bulk-total')).toHaveAttribute('data-amount', '300');
   await expect(funding).toContainText(`Balance at ${PARTNER_BANK}: ${FUNDED} USDT`);
   await funding.getByRole('button', { name: 'Confirm and send' }).click();
+  await stepUp(page, w.owner);
   await expect(runView).toHaveAttribute('data-status', 'sent');
   await expect(page.getByTestId('bulk-status')).toHaveText(`Sent once to ${PARTNER_BANK}`);
   const small = ok(await own.query('businessPayouts.runs', { accountId }))[0];
@@ -295,12 +392,20 @@ test(`${J} #2 funds and confirms the batch: a funding step; at or above the thre
   await page.reload();
   runView = await importInApp(page, [`TEST Ana,${IBANS[0]},300,USDT,Dec`, `TEST Ben,${IBANS[1]},200,USDT,Dec`]);
   await page.getByTestId('bulk-funding').getByRole('button', { name: 'Confirm and send' }).click();
+  await stepUp(page, w.owner);
   await expect(runView).toHaveAttribute('data-status', 'awaiting_approval');
   await expect(page.getByTestId('bulk-approval')).toContainText('another approver must approve it');
   await expect(page.getByRole('button', { name: 'Approve run' })).toHaveCount(0);
   const big = ok(await own.query('businessPayouts.runs', { accountId }))[0];
   expect(big).toMatchObject({ status: 'awaiting_approval', total: '500', approvalsNeeded: 1, partnerMoveId: null });
   expect(await own.mutate('businessPayouts.approveRun', { runId: big.id })).toMatchObject({
+    ok: false,
+    code: 'bank.business_self_approve',
+  });
+  // With their own fresh confirmation for this run, the confirmer is still refused: a run needs a different approver.
+  expect(
+    await own.mutate('businessPayouts.approveRun', { runId: big.id, stepUpApprovalId: await approveRunStepUp(w.owner, big.id) }),
+  ).toMatchObject({
     ok: false,
     code: 'bank.business_self_approve',
   });
@@ -311,6 +416,7 @@ test(`${J} #2 funds and confirms the batch: a funding step; at or above the thre
   await inBusiness(page, w.approver, name);
   await expect(page.getByTestId('bulk-run')).toHaveAttribute('data-id', big.id);
   await page.getByRole('button', { name: 'Approve run' }).click();
+  await stepUp(page, w.approver);
   await expect(page.getByTestId('bulk-run')).toHaveAttribute('data-status', 'sent');
   const sent = ok(await own.query('businessPayouts.run', { runId: big.id }));
   expect(sent.partnerKey).toBe(`bank.business.bulk-pay:${big.id}`);
@@ -397,6 +503,7 @@ test(`${J} #4 pays the contractor batch: approval rules apply; the intent row is
   const pay = page.getByRole('form', { name: 'Pay selected invoices' });
   await pay.getByLabel(/Pay invoice TEST-INV-41/).check();
   await pay.getByRole('button', { name: 'Pay selected invoices' }).click();
+  await stepUp(page, w.owner);
   const batchRow = page.getByTestId('batch-row');
   await expect(batchRow).toHaveCount(1);
   // The rule applies: the batch waits for an approver, and nothing has reached the partner.
@@ -440,7 +547,7 @@ test(`${J} #4 pays the contractor batch: approval rules apply; the intent row is
   // With no rail: a business whose money no partner bank holds (the approver's own, its bank money not at the TEST
   // partner) pays a batch. The intent row is kept, refused with the notice naming rail.bank; nothing moves or posts.
   const mine = await bank(w.approver);
-  const approverLedger = await (await ledgerApi(w.approver)).balances();
+  const approverLedger = await ledgerOf(w.approver);
   const noRail = randomUUID();
   const noRailName = `TEST Payroll norail ${RUN}`;
   ok(await mine.mutate('business.create', { accountId: noRail, name: noRailName, assetId: 'USDT', spendThreshold: THRESHOLD }));
@@ -469,6 +576,7 @@ test(`${J} #4 pays the contractor batch: approval rules apply; the intent row is
   const payNoRail = page.getByRole('form', { name: 'Pay selected invoices' });
   await payNoRail.getByLabel(/Pay invoice TEST-INV-42/).check();
   await payNoRail.getByRole('button', { name: 'Pay selected invoices' }).click();
+  await stepUp(page, w.approver);
   const refusedRow = page.getByTestId('batch-row');
   await expect(refusedRow).toHaveAttribute('data-status', 'refused');
   await expect(refusedRow).toHaveAttribute('data-refusal', 'rail.bank');
@@ -480,7 +588,7 @@ test(`${J} #4 pays the contractor batch: approval rules apply; the intent row is
   expect(ok(await mine.query('businessPayouts.contractors', { accountId: noRail }))[0].invoices[0].status).toBe('open');
   // No partner's book lists anything out of that business.
   expect(await partnerSent(noRail)).toEqual([]);
-  expect(await (await ledgerApi(w.approver)).balances()).toEqual(approverLedger);
+  expect(await ledgerOf(w.approver)).toEqual(approverLedger);
 });
 
 test(`${J} #5 sets up recurring crypto payroll with payslips and contractor self-onboarding: each run is signed by the business's own wallet; INTAFACED holds no vault`, async ({

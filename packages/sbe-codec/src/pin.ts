@@ -19,7 +19,6 @@ export type SbePin = {
   readonly never: readonly string[];
 };
 
-/** North-star §0.3 pin: aeron-io/simple-binary-encoding 1.39.0, commit SHA, adapter-only. */
 export const SBE_PIN_PATH = join(dirname(fileURLToPath(import.meta.url)), '..', 'SBE.pin.json');
 
 export function readSbePin(): SbePin {

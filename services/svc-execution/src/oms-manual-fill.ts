@@ -1,15 +1,3 @@
-/**
- * Record one operator-entered child fill on a live TWAP/VWAP/POV parent.
- *
- * One door: the operator who enters the print is the confirmer. Confirm
- * stays the venue-EMS path — this never invents a venue ack. Qty and
- * price are ledger decimal strings; missing qty/price/operator refuses
- * rather than inventing a print from residual or schedule. Parent
- * remaining is a hard cap: missing leftover refuses, oversized qty
- * refuses exceeds_remaining. Caller-supplied parentCap is required —
- * a worse print refuses; this never invents ticks. Append-only trail.
- * Does not post ledger value, does not touch matching.
- */
 import { formatAmount, parseAmount, ZERO, type Amount } from '@intafaced/ledger-client';
 import { capAgainstParentPrice, capAgainstParentRemaining, consumeCappedRemaining, retainedRemaining } from './oms-parent-cap.js';
 import type { AlgoKind, ApprovedAlgoParent, ApprovedAlgoParentStore } from './oms-start.js';
@@ -25,7 +13,6 @@ export type ManualChildFill = {
 
 export interface ManualFillStore {
   get(clientOrderId: string): ManualChildFill | null;
-  /** Append-only. Returns null when that child fill is already recorded. */
   record(row: ManualChildFill): ManualChildFill | null;
 }
 
@@ -106,7 +93,6 @@ function confirmerOf(confirmerId?: string): string {
   return confirmerId?.trim() ?? '';
 }
 
-/** Put the leftover back through the same residual writer consume used. */
 function restoreConsumedRemaining(
   parentStore: ApprovedAlgoParentStore,
   parentClientOrderId: string,

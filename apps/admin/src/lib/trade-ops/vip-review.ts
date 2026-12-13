@@ -1,18 +1,10 @@
-/**
- * VIP applications room (SP-fees-vip-04, J-cex-spot-10 #7): the shapes svc-trade's `admin.vipApplications.*` answers and
- * the checks the room makes before it sends anything. Plain data, safe in server and browser code. The hashes the
- * approvals are bound to live in vip-review-hash.ts (server only).
- */
-
 export type VipStatus = 'pending' | 'approved' | 'approved_no_trial' | 'rejected';
 export type VipDecision = 'approve' | 'reject';
 
 export const VIP_STATUSES: readonly VipStatus[] = ['pending', 'approved', 'approved_no_trial', 'rejected'];
 
-/** How many applications one read of the room asks svc-trade for (newest first). */
 export const VIP_LIST_SHOWN = 200;
 
-/** The trial the owner publishes in the fee schedule (`tierProgram.trial`), or none. */
 export interface VipTrialRules {
   readonly tierId: string;
   readonly days: number;
@@ -132,7 +124,6 @@ export function parseVipProof(raw: unknown): VipProofFile | null {
   return { fileName: raw.fileName, contentType: raw.contentType, sha256: raw.sha256, bytesBase64: raw.bytesBase64 };
 }
 
-/** The reason every decision and proof opening carries into the audit and the approval: 12 to 500 characters. */
 export function checkReason(raw: unknown): { ok: true; reason: string } | { ok: false; message: string } {
   const reason = typeof raw === 'string' ? raw.trim() : '';
   return reason.length >= 12 && reason.length <= 500
@@ -140,7 +131,6 @@ export function checkReason(raw: unknown): { ok: true; reason: string } | { ok: 
     : { ok: false, message: 'Write a reason of 12 to 500 characters: it goes into the audit and the approval.' };
 }
 
-/** What each status means, in words. */
 export const VIP_STATUS_TEXT: Record<VipStatus, string> = {
   pending: 'Waiting for review',
   approved: 'Approved',
@@ -148,7 +138,6 @@ export const VIP_STATUS_TEXT: Record<VipStatus, string> = {
   rejected: 'Not approved',
 };
 
-/** What an approval would grant now, in words: the trial the owner publishes, or why none. */
 export function trialText(rules: VipTrialRules | null): string {
   return rules
     ? `${rules.tierId} for ${rules.days} day${rules.days === 1 ? '' : 's'}`

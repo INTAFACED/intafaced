@@ -16,7 +16,6 @@ import { IDENTITY_PREFERENCES_GET, IDENTITY_PREFERENCES_SET } from '@intafaced/c
 
 const storedSchema = homeTilesPreferenceSchema.extend({ outcome: z.literal('stored') });
 
-/** This device's copy of the account's layout, so the first paint already has it. The account record wins once read. */
 const deviceKey = (userId: string) => `intafaced.customer.home.tiles.v1:${userId}`;
 function readDevice(userId: string | null): HomeTilesValue | null {
   if (!userId) return null;
@@ -31,32 +30,22 @@ function writeDevice(userId: string, value: HomeTilesValue | null): void {
   try {
     if (value) localStorage.setItem(deviceKey(userId), JSON.stringify(value));
     else localStorage.removeItem(deviceKey(userId));
-  } catch {
-    /* a blocked store only costs the first paint */
-  }
+  } catch {}
 }
 
 type Failure = Extract<ApiResult<unknown>, { ok: false }>;
 const isConflict = (result: Failure) =>
   result.status === 409 || result.code === 'CONFLICT' || result.message.includes('preferences.version_conflict');
-/** The account read the layout and refused it (not a lost connection): retrying the same change will not help. */
 const isRefused = (result: Failure) =>
   result.message.includes('preferences_value_invalid') || result.message.includes('preferences_idempotency_conflict');
 
 export type SaveOutcome = 'saved' | 'conflict' | 'refused' | 'not-saved';
 export interface HomeLayout {
-  /** The account's layout, or null while nothing is stored (Home shows its shipped order). */
   layout: HomeTilesValue | null;
-  /** True while the signed-in account's layout has not finished its first read yet. */
   loading: boolean;
-  /**
-   * Store `next` on the account, compare-and-set on the version read. When another device changed the layout first, the
-   * newer one is read and kept, and the answer is `conflict`: this device's change is not written over it.
-   */
   save: (next: HomeTilesValue | null) => Promise<SaveOutcome>;
 }
 
-/** The account's Home layout (`home.tiles` through the identity preferences door). */
 export function useHomeLayout(): HomeLayout {
   const { api, userId } = useSession();
   const [layout, setLayout] = useState<HomeTilesValue | null>(() => readDevice(userId));
@@ -116,7 +105,6 @@ export function useHomeLayout(): HomeLayout {
     async (next: HomeTilesValue | null): Promise<SaveOutcome> => {
       if (!userId) return 'not-saved';
       const before = shown.current;
-      // Show the choice at once; the account's answer then confirms it, replaces it (conflict) or takes it back.
       setLayout(next);
       savingRef.current = true;
       try {
@@ -131,7 +119,6 @@ export function useHomeLayout(): HomeLayout {
           setRead(true);
         }
         const ifVersion = version.current;
-        // Reset stores the empty layout: nothing chosen, so Home shows its shipped order on every device.
         const value = next ?? { order: [], hidden: [] };
         const result = await callAs(
           api,
@@ -145,7 +132,6 @@ export function useHomeLayout(): HomeLayout {
         }
         if (isConflict(result)) {
           if (await reread()) return 'conflict';
-          // The newer layout could not be read either: show what was there, and say nothing was saved.
           setLayout(before);
           return 'not-saved';
         }

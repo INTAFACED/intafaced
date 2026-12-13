@@ -20,6 +20,14 @@ import {
   PAY_SUBMERCHANT_PERMISSION_LIST,
   PAY_SUBMERCHANT_PERMISSION_HISTORY,
 } from '@intafaced/contracts/pay-submerchant-permission-procedures';
+import { Stamp } from '../../shared/Stamp';
+
+const inlineSchema1 = z.object({
+  parentMerchantId: s.id,
+  userId: z.string().min(1).max(128),
+  pricing: z.object({ feeBps: z.number().int().min(0).max(10_000) }),
+  settlingParty: z.literal('self'),
+});
 
 export function MerchantNetwork({ pay }: { pay: BusinessPayApi }) {
   const merchantId = pay.authority!.merchantId;
@@ -159,12 +167,7 @@ export function MerchantNetwork({ pay }: { pay: BusinessPayApi }) {
                   pricing: { feeBps: feeBps === '' ? undefined : Number(feeBps) },
                   settlingParty: 'self',
                 },
-                z.object({
-                  parentMerchantId: s.id,
-                  userId: z.string().min(1).max(128),
-                  pricing: z.object({ feeBps: z.number().int().min(0).max(10_000) }),
-                  settlingParty: z.literal('self'),
-                }),
+                inlineSchema1,
                 'pay:write',
                 'submerchant-create',
               )
@@ -181,6 +184,13 @@ export function MerchantNetwork({ pay }: { pay: BusinessPayApi }) {
     </div>
   );
 }
+const inlineSchema2 = z.object({
+  granteeMerchantId: s.id,
+  subjectMerchantId: s.id,
+  area: areaSchema,
+  reason: z.string().trim().min(3).max(500),
+});
+
 export function MerchantPermissions({ pay }: { pay: BusinessPayApi }) {
   const merchantId = pay.authority!.merchantId;
   const [subjectDraft, setSubjectDraft] = useState(merchantId);
@@ -248,7 +258,9 @@ export function MerchantPermissions({ pay }: { pay: BusinessPayApi }) {
                     <td>{grant.reason}</td>
                     <td>
                       {grant.actorId}
-                      <small className="lt-hint">{grant.grantedAt}</small>
+                      <small className="lt-hint">
+                        <Stamp at={grant.grantedAt} />
+                      </small>
                     </td>
                   </tr>
                 ))}
@@ -304,12 +316,7 @@ export function MerchantPermissions({ pay }: { pay: BusinessPayApi }) {
                     pay,
                     action === 'grant' ? PAY_SUBMERCHANT_PERMISSION_GRANT : PAY_SUBMERCHANT_PERMISSION_REVOKE,
                     input,
-                    z.object({
-                      granteeMerchantId: s.id,
-                      subjectMerchantId: s.id,
-                      area: areaSchema,
-                      reason: z.string().trim().min(3).max(500),
-                    }),
+                    inlineSchema2,
                     'pay:write',
                     `permission:${subject}:${grantee}:${area}`,
                   )
@@ -341,7 +348,9 @@ export function MerchantPermissions({ pay }: { pay: BusinessPayApi }) {
                     <td>{event.reason}</td>
                     <td>
                       {event.actorId}
-                      <small className="lt-hint">{event.createdAt}</small>
+                      <small className="lt-hint">
+                        <Stamp at={event.createdAt} />
+                      </small>
                     </td>
                   </tr>
                 ))}
@@ -454,7 +463,7 @@ function SandboxKeys({ pay, formOnly = false }: { pay: BusinessPayApi; formOnly?
                             <PayCopy k="sandbox2" />
                             <small className="lt-hint">{key.scopes.join(', ')}</small>
                           </td>
-                          <td>{key.lastUsedAt ?? payCopy.t('notUsed')}</td>
+                          <td>{key.lastUsedAt ? <Stamp at={key.lastUsedAt} /> : payCopy.t('notUsed')}</td>
                           <td>{key.revoked ? payCopy.t('revoked') : payCopy.t('active')}</td>
                           <td>
                             {!key.revoked && (
@@ -509,7 +518,9 @@ function MerchantWebhooks({ pay }: { pay: BusinessPayApi }) {
                       <small className="lt-hint">{endpoint.disabledReason ?? ''}</small>
                     </td>
                     <td>{endpoint.consecutiveFailures}</td>
-                    <td>{endpoint.updatedAt}</td>
+                    <td>
+                      <Stamp at={endpoint.updatedAt} />
+                    </td>
                     <td>
                       <WebhookToggle key={endpoint.id} endpoint={endpoint} pay={pay} reload={endpoints.reload} />
                     </td>
@@ -547,7 +558,9 @@ function MerchantWebhooks({ pay }: { pay: BusinessPayApi }) {
                       {delivery.lastStatusCode ?? payCopy.t('noResponse')}
                       <small className="lt-hint">{delivery.lastError ?? ''}</small>
                     </td>
-                    <td>{delivery.nextAttemptAt}</td>
+                    <td>
+                      <Stamp at={delivery.nextAttemptAt} />
+                    </td>
                   </tr>
                 ))}
               </Grid>

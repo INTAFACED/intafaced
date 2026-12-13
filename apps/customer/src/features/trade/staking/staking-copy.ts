@@ -1,7 +1,5 @@
 import { defineCopy } from '../../../shared/i18n';
 
-// Staking on the venue (J-cex-spot-21). English source; curly apostrophes on purpose. The venue is named only as its own
-// status names it. Every figure is the venue's; one it doesn't publish reads "not published", never a zero of ours.
 export const stakingCopy = defineCopy('trade.staking', {
   eyebrow: 'Trade',
   title: 'Staking',

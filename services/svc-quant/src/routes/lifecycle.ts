@@ -7,11 +7,9 @@ import { QUANT_LIFECYCLE_GET, QUANT_LIFECYCLE_PROMOTE } from '@intafaced/contrac
 import { withQuantSpan } from '../tracing.js';
 import { quantRefusal, toTrpc, type QuantCore } from './core.js';
 
-/** `quant.lifecycle.*`, mounted from its records (`@intafaced/contracts/quant-strategy-settings-procedures`). */
 export function lifecycleRoutes(core: QuantCore) {
   const { now, lifecycle, lifecycleOf, accountOf } = core;
   return router({
-    /** One version's stage, its stored stage rows and gate decisions, and every gate check as it reads now. Writes nothing. */
     get: mountRecord(
       QUANT_LIFECYCLE_GET,
       async ({ input, ctx }) => {
@@ -24,12 +22,6 @@ export function lifecycleRoutes(core: QuantCore) {
       quantRefusal,
     ),
 
-    /**
-     * Promote: asks the gate to move one version from `paper` to `candidate` (ENGINE LC-2, LC-3). A blank criterion
-     * refuses `quant.gate_criteria_unset` naming it and writes nothing. Otherwise the decision is one audit row and, when
-     * approved, one stage row, in one transaction under `quant.stage:<id>:v<n>:paper:candidate:<seq>`: the same press
-     * again reads its first answer back, and a version already past `paper` refuses `quant.stage_transition_invalid`.
-     */
     promote: mountRecord(
       QUANT_LIFECYCLE_PROMOTE,
       async ({ input, ctx }) =>

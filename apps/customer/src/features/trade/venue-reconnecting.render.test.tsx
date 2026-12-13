@@ -15,7 +15,6 @@ const session = vi.hoisted(() => ({
       if (path === '/venue/status') return venueStatus(options.signal);
       throw new Error(`unexpected ${path}`);
     },
-    // Convert's markets and balances: never answered here, so only venue mode decides what it shows.
     call: () => new Promise(() => undefined),
   },
 }));
@@ -25,10 +24,10 @@ vi.mock('../session/session', () => ({ useSession: () => session }));
 import { StakingRoom } from './staking/StakingRoom';
 import { VaultsRoom } from './vaults/VaultsRoom';
 import { loadOrdersPanel } from '../money';
-import TradeDeskScreen from '../../screens/trade/desk/index';
-import FuturesScreen from '../../screens/trade/futures/index';
-import PerpsScreen from '../../screens/trade/perps/index';
-import ConvertScreen from '../../screens/trade/convert/index';
+import TradeDeskScreen from './screen/desk/index';
+import FuturesScreen from './screen/futures/index';
+import PerpsScreen from './screen/perps/index';
+import ConvertScreen from './screen/convert/index';
 
 const OrdersPanel = await loadOrdersPanel();
 const WORDS = 'Reconnecting to the trading service. This opens when it answers.';
@@ -53,15 +52,12 @@ afterEach(() => {
 });
 
 const ROOMS: Array<[string, () => ReactElement]> = [
-  // `/trade/account` opens the futures desk with the trading account's sheet asked for (`?open=account`).
   ['/trade/account', () => <FuturesScreen path="/trade/futures" search="?open=account" params={{}} />],
-  // `/trade/positions` is the futures desk, its Positions panel's All venues tab.
   ['/trade/positions', () => <FuturesScreen path="/trade/positions" search="" params={{}} />],
   ['/trade/staking', () => <StakingRoom />],
   ['/trade/vaults', () => <VaultsRoom />],
   ['Activity’s Orders tab', () => <OrdersPanel />],
   ['/trade/spot/:pair', () => <TradeDeskScreen path="/trade/spot/BTC-USDC" search="" params={{ pair: 'BTC-USDC' }} />],
-  // The perp desk reading venue mode itself (no opener handed it a read).
   ['the perp desk', () => <PerpsScreen path="/trade/futures" search="" params={{}} />],
   ['/trade/convert', () => <ConvertScreen path="/trade/convert" search="" params={{}} />],
 ];
@@ -80,7 +76,6 @@ describe('a venue room while the venue status read keeps failing, #13031 #13156'
     venueStatus.mockResolvedValue(authoredRefusal('unreachable', { key: 'gatewayUnreachable' }, 503));
     act(() => root.render(room()));
     await flush();
-    // Twenty seconds of failed reads, every one retried.
     for (let elapsed = 0; elapsed < 20_000; elapsed += 1_000) {
       await act(async () => void vi.advanceTimersByTime(1_000));
       await flush();

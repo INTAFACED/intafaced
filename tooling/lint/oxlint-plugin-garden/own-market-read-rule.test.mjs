@@ -1,7 +1,3 @@
-// garden/no-own-market-read on planted files: own-book hooks (`useMarkets`, `useTickers`), raw `/markets` reads
-// (direct or through a same-file const) and hardcoded default pair links (including lowercase and URI-encoded spellings)
-// fire outside `apps/customer/src/data/market-catalogue.ts` and name the catalogue fix; the catalogue itself, hook
-// definitions, venue reads, dynamic pair links, tests and other apps stay quiet.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
@@ -16,7 +12,6 @@ const OXLINT = join(ROOT, 'node_modules', '.bin', 'oxlint');
 const skip = !existsSync(OXLINT) && 'no node_modules';
 const RULE = 'garden/no-own-market-read';
 
-/** oxlint's JSON diagnostics over planted files, linted with the root config. */
 function lint(files) {
   const config = JSON.parse(readFileSync(join(ROOT, '.oxlintrc.json'), 'utf8'));
   const dir = mkdtempSync(join(tmpdir(), 'garden-own-market-'));
@@ -40,7 +35,7 @@ function lint(files) {
 
 test('planted callers of useMarkets and useTickers (direct, aliased, member, re-export) fire and name the catalogue', skip, () => {
   const diagnostics = lint({
-    'apps/customer/src/screens/trade/new-room/Room.tsx': [
+    'apps/customer/src/features/trade/screen/new-room/Room.tsx': [
       "import { useMarkets, useTickers as readOwnTickers } from '../../../data';",
       'export function Room(data: { useTickers: () => unknown }) {',
       '  const a = useMarkets();',
@@ -50,12 +45,12 @@ test('planted callers of useMarkets and useTickers (direct, aliased, member, re-
       '}',
       '',
     ].join('\n'),
-    'apps/customer/src/screens/trade/new-room/deps.ts': "export { useMarkets, useTickers } from '../../../data';\n",
+    'apps/customer/src/features/trade/screen/new-room/deps.ts': "export { useMarkets, useTickers } from '../../../data';\n",
   });
   const counted = countOf(diagnostics, RULE);
   assert.deepEqual(counted.files, {
-    'apps/customer/src/screens/trade/new-room/Room.tsx': 3,
-    'apps/customer/src/screens/trade/new-room/deps.ts': 2,
+    'apps/customer/src/features/trade/screen/new-room/Room.tsx': 3,
+    'apps/customer/src/features/trade/screen/new-room/deps.ts': 2,
   });
   for (const d of diagnostics.filter((x) => x.code === 'garden(no-own-market-read)'))
     assert.match(d.message, /useMarketCatalogue.*market-catalogue\.ts/u);
@@ -66,7 +61,7 @@ test(
   skip,
   () => {
     const diagnostics = lint({
-      'apps/customer/src/screens/trade/new-room/data.ts': [
+      'apps/customer/src/features/trade/screen/new-room/data.ts': [
         "const MARKETS_PATH = '/markets';",
         "export const a = (api: any, s: any) => api.rest('/markets', s, { query: { limit: 500 } });",
         'export const b = (env: any, s: any, n: number) => env.api.rest(`/markets?limit=${n}`, s);',
@@ -85,7 +80,7 @@ test(
     });
     const counted = countOf(diagnostics, RULE);
     assert.equal(counted.total, 8);
-    assert.deepEqual(counted.files, { 'apps/customer/src/screens/trade/new-room/data.ts': 8 });
+    assert.deepEqual(counted.files, { 'apps/customer/src/features/trade/screen/new-room/data.ts': 8 });
     for (const d of diagnostics.filter((x) => x.code === 'garden(no-own-market-read)')) assert.match(d.message, /market-catalogue\.ts/u);
   },
 );
@@ -95,7 +90,7 @@ test(
   skip,
   () => {
     const diagnostics = lint({
-      'apps/customer/src/screens/trade/new-room/Links.tsx': [
+      'apps/customer/src/features/trade/screen/new-room/Links.tsx': [
         "import { defaultDeskPair } from '../../../app/navigation';",
         'export function Links({ pair }: { pair?: string }) {',
         '  return (',
@@ -118,7 +113,7 @@ test(
     });
     const counted = countOf(diagnostics, RULE);
     assert.equal(counted.total, 10);
-    assert.deepEqual(counted.files, { 'apps/customer/src/screens/trade/new-room/Links.tsx': 10 });
+    assert.deepEqual(counted.files, { 'apps/customer/src/features/trade/screen/new-room/Links.tsx': 10 });
     for (const d of diagnostics.filter((x) => x.code === 'garden(no-own-market-read)'))
       assert.match(d.message, /\/trade.*market-catalogue\.ts/u);
   },

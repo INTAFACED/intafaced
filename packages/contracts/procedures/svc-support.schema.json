@@ -482,6 +482,12 @@
           },
           "bodyBase64": {
             "type": "string"
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200,
+            "pattern": "^[^\\p{C}/\\\\]+$"
           }
         },
         "required": ["ticketId", "clientRequestId", "contentType", "bodyBase64"]
@@ -504,6 +510,19 @@
             "type": "string",
             "format": "uuid",
             "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$"
+          },
+          "name": {
+            "default": null,
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 200
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "contentType": {
             "type": "string",
@@ -537,10 +556,30 @@
             "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
           }
         },
-        "required": ["id", "ticketId", "ownerId", "contentType", "byteLength", "scanState", "uploadedBy", "createdAt"],
+        "required": ["id", "ticketId", "ownerId", "name", "contentType", "byteLength", "scanState", "uploadedBy", "createdAt"],
         "additionalProperties": false
       },
       "samples": [
+        {
+          "verdict": "accept",
+          "input": {
+            "ticketId": "11111111-1111-4111-8111-111111111111",
+            "clientRequestId": "attach:2",
+            "contentType": "image/png",
+            "bodyBase64": "iVBORw0K",
+            "name": "screenshot.png"
+          }
+        },
+        {
+          "verdict": "refuse",
+          "input": {
+            "ticketId": "11111111-1111-4111-8111-111111111111",
+            "clientRequestId": "attach:2",
+            "contentType": "image/png",
+            "bodyBase64": "iVBORw0K",
+            "name": "../etc/passwd"
+          }
+        },
         {
           "verdict": "accept",
           "input": {
@@ -1011,6 +1050,19 @@
             "format": "uuid",
             "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$"
           },
+          "name": {
+            "default": null,
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 200
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "contentType": {
             "type": "string",
             "minLength": 1
@@ -1043,7 +1095,7 @@
             "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
           }
         },
-        "required": ["id", "ticketId", "ownerId", "contentType", "byteLength", "scanState", "uploadedBy", "createdAt"],
+        "required": ["id", "ticketId", "ownerId", "name", "contentType", "byteLength", "scanState", "uploadedBy", "createdAt"],
         "additionalProperties": false
       },
       "samples": [
@@ -2827,6 +2879,17 @@
               }
             ]
           },
+          "replyTime": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "revision": {
             "type": "integer",
             "minimum": 0,
@@ -2845,7 +2908,7 @@
             ]
           }
         },
-        "required": ["email", "phone", "chatHours", "revision", "updatedAt"],
+        "required": ["email", "phone", "chatHours", "replyTime", "revision", "updatedAt"],
         "additionalProperties": false
       },
       "samples": [
@@ -3777,6 +3840,11 @@
                 "type": "string",
                 "minLength": 1,
                 "maxLength": 64
+              },
+              "updatedAt": {
+                "type": "string",
+                "format": "date-time",
+                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
               }
             },
             "required": ["id", "titleKey", "bodyKey"],
@@ -5410,6 +5478,171 @@
         }
       ]
     },
+    "support.kbNeedsSignIn": {
+      "service": "svc-support",
+      "module": "support",
+      "transport": "trpc",
+      "kind": "query",
+      "path": "kbNeedsSignIn",
+      "access": {
+        "caller": "public"
+      },
+      "refusals": {},
+      "input": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          }
+        },
+        "required": ["id"],
+        "additionalProperties": false
+      },
+      "output": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "signIn": {
+            "type": "boolean"
+          }
+        },
+        "required": ["signIn"],
+        "additionalProperties": false
+      },
+      "samples": [
+        {
+          "verdict": "accept",
+          "input": {
+            "id": "kb-deposit-trading"
+          }
+        },
+        {
+          "verdict": "refuse",
+          "input": {
+            "id": ""
+          }
+        }
+      ]
+    },
+    "support.kbPopular": {
+      "service": "svc-support",
+      "module": "support",
+      "transport": "trpc",
+      "kind": "query",
+      "path": "kbPopular",
+      "access": {
+        "caller": "public"
+      },
+      "refusals": {},
+      "input": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "limit": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 500
+          }
+        },
+        "required": ["limit"]
+      },
+      "output": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string",
+              "minLength": 1
+            },
+            "titleKey": {
+              "type": "string",
+              "minLength": 1
+            },
+            "bodyKey": {
+              "type": "string",
+              "minLength": 1
+            },
+            "version": {
+              "type": "integer",
+              "exclusiveMinimum": 0,
+              "maximum": 9007199254740991
+            },
+            "revision": {
+              "type": "integer",
+              "exclusiveMinimum": 0,
+              "maximum": 9007199254740991
+            },
+            "published": {
+              "type": "boolean"
+            },
+            "category": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            },
+            "tags": {
+              "maxItems": 20,
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 200
+              }
+            },
+            "audience": {
+              "type": "string",
+              "enum": ["public", "signed_in", "staff"]
+            },
+            "title": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            },
+            "body": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 20000
+            },
+            "language": {
+              "type": "string",
+              "minLength": 2,
+              "maxLength": 32
+            },
+            "sectionId": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64
+            },
+            "updatedAt": {
+              "type": "string",
+              "format": "date-time",
+              "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+            }
+          },
+          "required": ["id", "titleKey", "bodyKey"],
+          "additionalProperties": false
+        }
+      },
+      "samples": [
+        {
+          "verdict": "accept",
+          "input": {
+            "limit": 6
+          }
+        },
+        {
+          "verdict": "refuse",
+          "input": {
+            "limit": 0
+          }
+        }
+      ]
+    },
     "support.kbPublishDraft": {
       "service": "svc-support",
       "module": "support",
@@ -5514,6 +5747,11 @@
             "type": "string",
             "minLength": 1,
             "maxLength": 64
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
           }
         },
         "required": ["id", "titleKey", "bodyKey"],
@@ -5626,6 +5864,11 @@
               "type": "string",
               "minLength": 1,
               "maxLength": 64
+            },
+            "updatedAt": {
+              "type": "string",
+              "format": "date-time",
+              "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
             }
           },
           "required": ["id", "titleKey", "bodyKey"],
@@ -5914,6 +6157,71 @@
         }
       ]
     },
+    "support.kbSearchClick": {
+      "service": "svc-support",
+      "module": "support",
+      "transport": "trpc",
+      "kind": "mutation",
+      "path": "kbSearchClick",
+      "access": {
+        "caller": "public"
+      },
+      "refusals": {
+        "support.client_request_id_required": "BAD_REQUEST",
+        "support.search_query_too_long": "BAD_REQUEST"
+      },
+      "input": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "articleId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "query": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "clientRequestId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          }
+        },
+        "required": ["articleId", "query", "clientRequestId"]
+      },
+      "output": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "recorded": {
+            "type": "boolean"
+          }
+        },
+        "required": ["recorded"],
+        "additionalProperties": false
+      },
+      "samples": [
+        {
+          "verdict": "accept",
+          "input": {
+            "articleId": "kb-account-access",
+            "query": "password",
+            "clientRequestId": "click:1"
+          }
+        },
+        {
+          "verdict": "refuse",
+          "input": {
+            "articleId": "kb-account-access",
+            "query": "",
+            "clientRequestId": "click:1"
+          }
+        }
+      ]
+    },
     "support.kbSection": {
       "service": "svc-support",
       "module": "support",
@@ -6039,6 +6347,11 @@
                   "type": "string",
                   "minLength": 1,
                   "maxLength": 64
+                },
+                "updatedAt": {
+                  "type": "string",
+                  "format": "date-time",
+                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
                 }
               },
               "required": ["id", "titleKey", "bodyKey"],
@@ -6355,6 +6668,162 @@
       "samples": [
         {
           "verdict": "accept"
+        }
+      ]
+    },
+    "support.kbTopic": {
+      "service": "svc-support",
+      "module": "support",
+      "transport": "trpc",
+      "kind": "query",
+      "path": "kbTopic",
+      "access": {
+        "caller": "public"
+      },
+      "refusals": {},
+      "input": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "limit": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 20
+          }
+        },
+        "required": ["id", "limit"],
+        "additionalProperties": false
+      },
+      "output": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "anyOf": [
+          {
+            "type": "object",
+            "properties": {
+              "topic": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string"
+                  },
+                  "name": {
+                    "type": "string"
+                  }
+                },
+                "required": ["id", "name"],
+                "additionalProperties": false
+              },
+              "count": {
+                "type": "integer",
+                "exclusiveMinimum": 0,
+                "maximum": 9007199254740991
+              },
+              "articles": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "titleKey": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "bodyKey": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "version": {
+                      "type": "integer",
+                      "exclusiveMinimum": 0,
+                      "maximum": 9007199254740991
+                    },
+                    "revision": {
+                      "type": "integer",
+                      "exclusiveMinimum": 0,
+                      "maximum": 9007199254740991
+                    },
+                    "published": {
+                      "type": "boolean"
+                    },
+                    "category": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 200
+                    },
+                    "tags": {
+                      "maxItems": 20,
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 200
+                      }
+                    },
+                    "audience": {
+                      "type": "string",
+                      "enum": ["public", "signed_in", "staff"]
+                    },
+                    "title": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 200
+                    },
+                    "body": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 20000
+                    },
+                    "language": {
+                      "type": "string",
+                      "minLength": 2,
+                      "maxLength": 32
+                    },
+                    "sectionId": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 64
+                    },
+                    "updatedAt": {
+                      "type": "string",
+                      "format": "date-time",
+                      "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                    }
+                  },
+                  "required": ["id", "titleKey", "bodyKey"],
+                  "additionalProperties": false
+                }
+              }
+            },
+            "required": ["topic", "count", "articles"],
+            "additionalProperties": false
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "samples": [
+        {
+          "verdict": "accept",
+          "input": {
+            "id": "kb-deposit-trading",
+            "limit": 4
+          }
+        },
+        {
+          "verdict": "refuse",
+          "input": {
+            "id": "kb-deposit-trading",
+            "limit": 0
+          }
         }
       ]
     },
@@ -6718,6 +7187,11 @@
               "type": "string",
               "minLength": 1,
               "maxLength": 64
+            },
+            "updatedAt": {
+              "type": "string",
+              "format": "date-time",
+              "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
             }
           },
           "required": ["id", "titleKey", "bodyKey"],
@@ -7323,6 +7797,125 @@
             "sourceId": "11111111-1111-4111-8111-111111111111",
             "survivorId": "22222222-2222-4222-8222-222222222222"
           }
+        }
+      ]
+    },
+    "support.myLinkedRecords": {
+      "service": "svc-support",
+      "module": "support",
+      "transport": "trpc",
+      "kind": "query",
+      "path": "myLinkedRecords",
+      "access": {
+        "caller": "scope",
+        "scope": "support:read"
+      },
+      "refusals": {
+        "support.not_found": "NOT_FOUND"
+      },
+      "input": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "ticketId": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$"
+          }
+        },
+        "required": ["ticketId"]
+      },
+      "output": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "enum": ["order", "withdrawal", "deposit"]
+            },
+            "recordId": {
+              "type": "string",
+              "minLength": 3,
+              "maxLength": 200
+            },
+            "linkedAt": {
+              "type": "string",
+              "format": "date-time",
+              "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+            },
+            "facts": {
+              "anyOf": [
+                {
+                  "type": "object",
+                  "properties": {
+                    "at": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "format": "date-time",
+                          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "state": {
+                      "type": "string",
+                      "enum": ["done", "part_done", "open", "stopped", "failed", "unknown"]
+                    },
+                    "asset": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 64
+                    },
+                    "amount": {
+                      "type": "string",
+                      "pattern": "^\\d+(\\.\\d{1,18})?$"
+                    },
+                    "side": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "enum": ["buy", "sell"]
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    }
+                  },
+                  "required": ["at", "state", "asset", "amount", "side"],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "required": ["kind", "recordId", "linkedAt", "facts"],
+          "additionalProperties": false
+        }
+      },
+      "samples": [
+        {
+          "verdict": "accept",
+          "input": {
+            "ticketId": "11111111-1111-4111-8111-111111111111"
+          }
+        },
+        {
+          "verdict": "refuse",
+          "input": {
+            "ticketId": "not-a-ticket"
+          }
+        },
+        {
+          "verdict": "refuse",
+          "input": {}
         }
       ]
     },
@@ -7994,6 +8587,11 @@
             "type": "string",
             "minLength": 1,
             "maxLength": 64
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
           }
         },
         "required": ["id", "titleKey", "bodyKey"],
@@ -9132,6 +9730,71 @@
         }
       ]
     },
+    "support.requestTeam": {
+      "service": "svc-support",
+      "module": "support",
+      "transport": "trpc",
+      "kind": "query",
+      "path": "requestTeam",
+      "access": {
+        "caller": "scope",
+        "scope": "support:read"
+      },
+      "refusals": {
+        "support.not_found": "NOT_FOUND"
+      },
+      "input": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "ticketId": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$"
+          }
+        },
+        "required": ["ticketId"]
+      },
+      "output": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$"
+            },
+            "name": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 40
+            }
+          },
+          "required": ["id", "name"],
+          "additionalProperties": false
+        }
+      },
+      "samples": [
+        {
+          "verdict": "accept",
+          "input": {
+            "ticketId": "11111111-1111-4111-8111-111111111111"
+          }
+        },
+        {
+          "verdict": "refuse",
+          "input": {
+            "ticketId": "not-a-ticket"
+          }
+        },
+        {
+          "verdict": "refuse",
+          "input": {}
+        }
+      ]
+    },
     "support.routingOverview": {
       "service": "svc-support",
       "module": "support",
@@ -10132,6 +10795,11 @@
               "type": "string",
               "minLength": 1,
               "maxLength": 64
+            },
+            "updatedAt": {
+              "type": "string",
+              "format": "date-time",
+              "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
             }
           },
           "required": ["id", "titleKey", "bodyKey"],
@@ -10439,6 +11107,9 @@
           "chatHours": {
             "type": ["string", "null"]
           },
+          "replyTime": {
+            "type": ["string", "null"]
+          },
           "expectedRevision": {
             "type": "integer",
             "minimum": 0,
@@ -10511,6 +11182,17 @@
               }
             ]
           },
+          "replyTime": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "revision": {
             "type": "integer",
             "minimum": 0,
@@ -10529,17 +11211,17 @@
             ]
           }
         },
-        "required": ["email", "phone", "chatHours", "revision", "updatedAt"],
+        "required": ["email", "phone", "chatHours", "replyTime", "revision", "updatedAt"],
         "additionalProperties": false
       },
       "checks": {
         "oneChannel": {
           "at": "input",
-          "says": "at least one of email, phone and chatHours is given"
+          "says": "at least one of email, phone, chatHours and replyTime is given"
         },
         "channelReads": {
-          "at": ["input.email", "input.phone", "input.chatHours"],
-          "says": "a channel given as text is one email address, a phone number of at least five digits, or chat hours a visitor reads"
+          "at": ["input.email", "input.phone", "input.chatHours", "input.replyTime"],
+          "says": "a channel given as text is one email address, a phone number of at least five digits, or chat hours or a reply time a visitor reads"
         }
       },
       "samples": [
@@ -10580,12 +11262,31 @@
           }
         },
         {
+          "verdict": "accept",
+          "input": {
+            "replyTime": "Replies in about 2 hours",
+            "expectedRevision": 3,
+            "reason": "Say how soon a person answers.",
+            "approvalId": "apr-3",
+            "operationId": "op-3"
+          }
+        },
+        {
           "verdict": "refuse",
           "by": "channelReads",
           "input": {
             "phone": "12",
             "expectedRevision": 0,
             "reason": "A short number."
+          }
+        },
+        {
+          "verdict": "refuse",
+          "by": "channelReads",
+          "input": {
+            "replyTime": "<b>soon</b>",
+            "expectedRevision": 0,
+            "reason": "Markup is not words."
           }
         }
       ]
@@ -10692,6 +11393,11 @@
             "type": "string",
             "minLength": 1,
             "maxLength": 64
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
           }
         },
         "required": ["id", "titleKey", "bodyKey"],
@@ -11043,13 +11749,26 @@
               }
             ]
           },
+          "publicName": {
+            "default": null,
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 40
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "revision": {
             "type": "integer",
             "minimum": 0,
             "maximum": 9007199254740991
           }
         },
-        "required": ["signature", "revision"],
+        "required": ["signature", "publicName", "revision"],
         "additionalProperties": false
       },
       "samples": [
@@ -11080,6 +11799,19 @@
             "type": "string",
             "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,498}\\S)\\s*$"
           },
+          "publicName": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 40,
+                "pattern": "^[\\p{L}\\p{N}](?:[\\p{L}\\p{M}\\p{N} .'’-]*[\\p{L}\\p{M}\\p{N}.])?$"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "expectedRevision": {
             "type": "integer",
             "minimum": 0,
@@ -11104,13 +11836,26 @@
               }
             ]
           },
+          "publicName": {
+            "default": null,
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 40
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "revision": {
             "type": "integer",
             "minimum": 0,
             "maximum": 9007199254740991
           }
         },
-        "required": ["signature", "revision"],
+        "required": ["signature", "publicName", "revision"],
         "additionalProperties": false
       },
       "samples": [
@@ -11542,6 +12287,19 @@
               "format": "uuid",
               "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$"
             },
+            "name": {
+              "default": null,
+              "anyOf": [
+                {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 200
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
             "contentType": {
               "type": "string",
               "minLength": 1
@@ -11574,7 +12332,7 @@
               "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
             }
           },
-          "required": ["id", "ticketId", "ownerId", "contentType", "byteLength", "scanState", "uploadedBy", "createdAt"],
+          "required": ["id", "ticketId", "ownerId", "name", "contentType", "byteLength", "scanState", "uploadedBy", "createdAt"],
           "additionalProperties": false
         }
       },
@@ -13101,6 +13859,11 @@
             "type": "string",
             "minLength": 1,
             "maxLength": 64
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
           }
         },
         "required": ["id", "titleKey", "bodyKey"],

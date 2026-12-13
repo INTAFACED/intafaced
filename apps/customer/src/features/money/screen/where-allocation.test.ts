@@ -75,24 +75,20 @@ describe('allocateStanding (J-portfolio-06 #1)', () => {
     ]);
     const alloc = allocateStanding(s, venueRows, kinds);
 
-    // Total priced: 400 USDT + 500 USDC + 100 vault USDC = 1000 USD; BTC is unpriced and excluded.
     expect(alloc.totalValueUsd).toBe('1000');
     expect(alloc.unpriced).toEqual(['BTC']);
     expect(alloc.classesRefused).toBeNull();
 
-    // Every grouping sums to the exact total.
     expect(sumUsd(alloc.coins)).toBe(parseAmount(alloc.totalValueUsd));
     expect(sumUsd(alloc.classes)).toBe(parseAmount(alloc.totalValueUsd));
     expect(sumUsd(alloc.types)).toBe(parseAmount(alloc.totalValueUsd));
     for (const row of alloc.classes) expect(sumUsd(row.assets)).toBe(parseAmount(row.valueUsd));
 
-    // Coins: USDC = 600 (60%), USDT = 400 (40%).
     expect(alloc.coins).toEqual([
       { asset: 'USDC', valueUsd: '600', share: '0.6' },
       { asset: 'USDT', valueUsd: '400', share: '0.4' },
     ]);
 
-    // Classes: stablecoin = 500 USDC + 350 USDT = 850; earn = 100 vault USDC + 50 staked USDT = 150.
     const byClass = Object.fromEntries(alloc.classes.map((c) => [c.class, c]));
     expect(byClass.stablecoin).toEqual({
       class: 'stablecoin',
@@ -113,7 +109,6 @@ describe('allocateStanding (J-portfolio-06 #1)', () => {
       ],
     });
 
-    // Types: available = 350 USDT + 420 USDC = 770; locked = 50 staked USDT + 80 in-orders USDC + 100 vault USDC = 230.
     expect(alloc.types).toEqual([
       { type: 'available', valueUsd: '770', share: '0.77' },
       { type: 'locked', valueUsd: '230', share: '0.23' },

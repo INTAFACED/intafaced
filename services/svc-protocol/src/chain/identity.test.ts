@@ -33,13 +33,11 @@ describe('chain identity', () => {
     expect(one).toEqual({ chainId: 31337, genesisHash: A.toLowerCase() });
     expect(two).toBe(one);
     expect(reads).toBe(1);
-    // The chain was started again: seen once the ttl has passed.
     answer = async () => B;
     now = 9_999;
     expect((await read()).genesisHash).toBe(A.toLowerCase());
     now = 10_000;
     expect((await read()).genesisHash).toBe(B);
-    // An unreachable chain refuses, and the next call asks again.
     now = 20_000;
     answer = async () => {
       throw new Error('protocol.chain_unreachable');

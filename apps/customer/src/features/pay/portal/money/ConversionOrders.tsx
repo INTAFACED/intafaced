@@ -1,7 +1,3 @@
-// volt-room: /pay/conversion
-// volt-room: /pay/conversion/:orderId
-// volt-room: portal:conversion
-// volt-room: portal:conversion-order
 import { useMemo } from 'react';
 import { Button } from '@intafaced/ui/lit';
 import { useResource } from '../../../../shared/resource';
@@ -56,7 +52,6 @@ export function ConversionChip({ status }: { status: string }) {
   );
 }
 const orderHref = (id: string) => `/pay/conversion/${encodeURIComponent(id)}`;
-/** A refusal the page makes itself, before asking the service (an address that is not an order id). */
 const localRefusal = (message: string): Extract<ApiResult<never>, { ok: false }> => ({
   ok: false,
   reason: 'error',
@@ -64,7 +59,6 @@ const localRefusal = (message: string): Extract<ApiResult<never>, { ok: false }>
   message,
 });
 
-/** Conversion is a sandbox. This says so on every conversion page, before anything else. */
 function TestNotice() {
   const { t } = mc.useCopy();
   return (
@@ -83,17 +77,14 @@ function Off() {
   );
 }
 
-/** `/pay/conversion` on the record-list template: your test conversions, for the account the access resolved. */
 export function ConversionRoom({ portal }: { portal: PortalApi }) {
   return <RecordListRoom>{({ merchantId }) => ({ list: <Conversion portal={portal} merchantId={merchantId} /> })}</RecordListRoom>;
 }
 
-/** `/pay/conversion/:orderId` on the record-list template: one order's own page. */
 export function ConversionOrderRoom({ portal, orderId }: { portal: PortalApi; orderId: string }) {
   return <RecordListRoom>{() => ({ detail: <ConversionDetail portal={portal} orderId={orderId} /> })}</RecordListRoom>;
 }
 
-/** `/pay/conversion`: your test conversions from US dollars to USDT. */
 function Conversion({ portal, merchantId }: { portal: PortalApi; merchantId: string }) {
   const { t } = mc.useCopy();
   const locale = uiCopy.useCopy().requestedLocale;
@@ -160,7 +151,6 @@ function Conversion({ portal, merchantId }: { portal: PortalApi; merchantId: str
           ) : r.status === 'failed' ? (
             <Failure result={r.failure} retry={orders.reload} />
           ) : shown.length === 0 && status ? (
-            // Filters are on: an empty result offers to clear them instead of explaining what the list is.
             <Empty
               title={t('mnNoMatchTitle')}
               action={
@@ -201,7 +191,6 @@ function Conversion({ portal, merchantId }: { portal: PortalApi; merchantId: str
   );
 }
 
-/** `/pay/conversion/:id`: one test conversion, from quote to fill. */
 function ConversionDetail({ portal, orderId }: { portal: PortalApi; orderId: string }) {
   const { t } = mc.useCopy();
   const { t: u, requestedLocale: locale } = uiCopy.useCopy();

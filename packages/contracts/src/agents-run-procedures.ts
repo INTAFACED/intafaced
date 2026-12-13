@@ -6,19 +6,14 @@ import { researchProvenanceSchema } from './agents-research.js';
 import { runTraceSchema } from './agents-review.js';
 import { actionOutput, byId } from './agents-call-schemas.js';
 
-// Written by tooling/codemod/call-records from the router; edit freely, the codemod only appends.
-/** svc-agents `run.*`, one record per call, written from its router while its Rust port is in flight: every app caller calls it by its record, and the router keeps its own schemas until the port's switch. */
+const base = { service: 'svc-agents', module: 'agents', transport: 'trpc', refusals: {} } as const;
 
-const base = { service: 'svc-agents', module: 'agents', transport: 'trpc' } as const;
-
-/** One of the caller's runs, with every step it took and the stop's answer. */
 export const AGENTS_RUN_BACKGROUND_GET = defineProcedure({
   ...base,
   name: 'agents.run.background.get',
   kind: 'query',
   path: 'run.background.get',
   access: { caller: 'scope', scope: 'agents:read', module: 'agents' },
-  refusals: {},
   input: byId,
   output: sessionRunSchema,
   samples: [
@@ -33,7 +28,6 @@ export const AGENTS_RUN_BACKGROUND_PAUSE = defineProcedure({
   kind: 'mutation',
   path: 'run.background.pause',
   access: { caller: 'scope', scope: 'agents:execute', module: 'agents', person: true, ownSession: 'agents.execute_person_only' },
-  refusals: {},
   input: byId,
   output: sessionRunSchema,
   samples: [
@@ -48,7 +42,6 @@ export const AGENTS_RUN_BACKGROUND_RESUME = defineProcedure({
   kind: 'mutation',
   path: 'run.background.resume',
   access: { caller: 'scope', scope: 'agents:execute', module: 'agents', person: true, ownSession: 'agents.execute_person_only' },
-  refusals: {},
   input: byId,
   output: sessionRunSchema,
   samples: [
@@ -57,14 +50,12 @@ export const AGENTS_RUN_BACKGROUND_RESUME = defineProcedure({
   ],
 });
 
-/** Stops the run; pressed again, the first stop's answer is returned with `repeated`. */
 export const AGENTS_RUN_BACKGROUND_STOP = defineProcedure({
   ...base,
   name: 'agents.run.background.stop',
   kind: 'mutation',
   path: 'run.background.stop',
   access: { caller: 'scope', scope: 'agents:execute', module: 'agents', person: true, ownSession: 'agents.execute_person_only' },
-  refusals: {},
   input: byId,
   output: sessionRunStopSchema,
   samples: [
@@ -73,14 +64,12 @@ export const AGENTS_RUN_BACKGROUND_STOP = defineProcedure({
   ],
 });
 
-/** One more request to the run; while it is paused, refused `agents.run.paused`. */
 export const AGENTS_RUN_BACKGROUND_ASK_MORE = defineProcedure({
   ...base,
   name: 'agents.run.background.askMore',
   kind: 'mutation',
   path: 'run.background.askMore',
   access: { caller: 'scope', scope: 'agents:execute', module: 'agents', person: true, ownSession: 'agents.execute_person_only' },
-  refusals: {},
   input: z.object({ runId: z.string().guid(), text: z.string().trim().min(1).max(20_000) }).strict(),
   output: sessionRunSchema,
   samples: [
@@ -89,14 +78,12 @@ export const AGENTS_RUN_BACKGROUND_ASK_MORE = defineProcedure({
   ],
 });
 
-/** Starts a run in the background on the caller's open session; the same request id again is that run. */
 export const AGENTS_RUN_BACKGROUND_START = defineProcedure({
   ...base,
   name: 'agents.run.background.start',
   kind: 'mutation',
   path: 'run.background.start',
   access: { caller: 'scope', scope: 'agents:execute', module: 'agents', person: true, ownSession: 'agents.execute_person_only' },
-  refusals: {},
   input: z
     .object({
       sessionId: z.string().guid(),
@@ -124,20 +111,12 @@ export const AGENTS_RUN_BACKGROUND_START = defineProcedure({
   ],
 });
 
-/**
- * One metered engine call, stored as a run.
- *
- * `requestId` is supplied by the CALLER and is the anti-double-bill
- * handle: a client that retries after a timeout reuses it, and the
- * usage is counted once no matter how many times the request arrives.
- */
 export const AGENTS_RUN_COMPLETE = defineProcedure({
   ...base,
   name: 'agents.run.complete',
   kind: 'mutation',
   path: 'run.complete',
   access: { caller: 'scope', scope: 'agents:execute', module: 'agents', person: true, ownSession: 'agents.execute_person_only' },
-  refusals: {},
   input: z.object({
     sessionId: z.string().guid(),
     requestId: z.string().min(8).max(200),
@@ -158,7 +137,6 @@ export const AGENTS_RUN_COMPLETE = defineProcedure({
     assetId: assetIdSchema,
     metered: z.boolean(),
     action: actionOutput,
-    /** A Navigator answer about a market: its sources, observation time, assumptions and uncertainty. */
     provenance: researchProvenanceSchema.nullable(),
   }),
   samples: [
@@ -175,14 +153,12 @@ export const AGENTS_RUN_COMPLETE = defineProcedure({
   ],
 });
 
-/** One run of one of the person's sessions, by its request id, as timed steps and calls. Someone else's: not found. */
 export const AGENTS_RUN_TRACE = defineProcedure({
   ...base,
   name: 'agents.run.trace',
   kind: 'query',
   path: 'run.trace',
   access: { caller: 'scope', scope: 'agents:read', module: 'agents' },
-  refusals: {},
   input: z.object({ sessionId: z.string().guid(), requestId: z.string().min(1).max(200) }).strict(),
   output: runTraceSchema,
   samples: [

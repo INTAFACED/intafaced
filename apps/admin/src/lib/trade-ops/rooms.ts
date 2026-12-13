@@ -1,9 +1,7 @@
-/** The rooms of the trade operator desk, in sub-nav order. One place so the nav, overview and tests agree. */
 export interface DeskRoom {
   readonly id: string;
   readonly href: string;
   readonly label: string;
-  /** What an operator does here, in one line. */
   readonly job: string;
 }
 

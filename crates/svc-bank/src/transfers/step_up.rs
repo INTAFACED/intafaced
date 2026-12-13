@@ -1,7 +1,3 @@
-//! The step-up on money out (`step-up/step-up-gate.ts`, `step-up/step-up-store.ts`, `step-up/money-out-fields.ts`,
-//! `router/context.ts` `requireStepUp`): a send to another person needs a fresh approval of the person's own, consumed
-//! once at svc-identity and bound to the door's fields. `BANK_STEP_UP_MONEY_OUT=off` (the default) makes it a no-op.
-
 use std::collections::BTreeMap;
 use std::sync::Mutex;
 
@@ -19,11 +15,9 @@ use crate::errors::Refusal;
 use crate::partner::refuse;
 use crate::spaces::space::{at, pg, with};
 
-/// `DoorBinding`: what an approval is bound to.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Binding {
     pub action_type: &'static str,
-    /// In the TypeScript object's key order.
     pub fields: Vec<(String, String)>,
     pub operation_key: String,
 }
@@ -35,12 +29,10 @@ fn fields(pairs: &[(&str, Option<&str>)]) -> Vec<(String, String)> {
         .collect()
 }
 
-/// A field the TypeScript spreads in only when it is set and not empty.
 fn some(v: Option<&str>) -> Option<&str> {
     v.filter(|s| !s.is_empty())
 }
 
-/// `toUserBinding`.
 pub struct ToUser<'a> {
     pub actor: &'a str,
     pub transfer_id: &'a str,
@@ -71,7 +63,6 @@ pub fn to_user_binding(i: &ToUser<'_>) -> Binding {
     }
 }
 
-/// `createTransferBinding`.
 pub struct CreateTransfer<'a> {
     pub actor: &'a str,
     pub transfer_id: &'a str,
@@ -100,7 +91,6 @@ pub fn create_transfer_binding(i: &CreateTransfer<'_>) -> Binding {
     }
 }
 
-/// `ScheduleCommon`, with the payee: another person (`toUserId`) or a space (`toSpaceId`).
 pub struct Schedule<'a> {
     pub actor: &'a str,
     pub schedule_id: &'a str,
@@ -126,7 +116,6 @@ fn schedule_fields(i: &Schedule<'_>, payee: (&str, &str)) -> Vec<(String, String
     ])
 }
 
-/// `scheduleToUserBinding`.
 pub fn schedule_to_user_binding(i: &Schedule<'_>, to_user_id: &str) -> Binding {
     Binding {
         action_type: "bank.step_up.transfers.scheduleToUser",
@@ -135,7 +124,6 @@ pub fn schedule_to_user_binding(i: &Schedule<'_>, to_user_id: &str) -> Binding {
     }
 }
 
-/// `scheduleBinding`.
 pub fn schedule_binding(i: &Schedule<'_>, to_space_id: &str) -> Binding {
     Binding {
         action_type: "bank.step_up.transfers.schedule",
@@ -144,7 +132,6 @@ pub fn schedule_binding(i: &Schedule<'_>, to_space_id: &str) -> Binding {
     }
 }
 
-/// `scheduleEditBinding`.
 pub fn schedule_edit_binding(i: &Schedule<'_>, to_space_id: &str, revision: i64) -> Binding {
     Binding {
         operation_key: format!("{}:edit:{revision}", i.schedule_id),
@@ -152,7 +139,6 @@ pub fn schedule_edit_binding(i: &Schedule<'_>, to_space_id: &str, revision: i64)
     }
 }
 
-/// `bankActionPayloadHash`: `sha256:` over `{"actionType", "fields"}`, the fields in sorted key order.
 pub fn payload_hash(action_type: &str, fields: &[(String, String)]) -> String {
     let mut sorted: Vec<&(String, String)> = fields.iter().collect();
     sorted.sort_by(|a, b| a.0.encode_utf16().cmp(b.0.encode_utf16()));
@@ -176,7 +162,6 @@ pub fn payload_hash(action_type: &str, fields: &[(String, String)]) -> String {
     format!("sha256:{hex}")
 }
 
-/// `StepUpUse`: which operation spent an approval.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct StepUpUse {
     pub approval_id: String,
@@ -188,14 +173,11 @@ pub struct StepUpUse {
     pub expires_at: Instant,
 }
 
-/// `StepUpUseStore`.
 pub trait UseStore {
     fn get(&self, approval_id: &str) -> Result<Option<StepUpUse>, Refusal>;
-    /// Records the use, or answers the one already recorded under the approval (the first writer wins).
     fn record(&self, use_: &StepUpUse) -> Result<StepUpUse, Refusal>;
 }
 
-/// `MemoryStepUpUseStore`.
 #[derive(Default)]
 pub struct MemoryUses(Mutex<BTreeMap<String, StepUpUse>>);
 
@@ -213,7 +195,6 @@ impl UseStore for MemoryUses {
     }
 }
 
-/// `SqlStepUpUseStore` on `bank.step_up_uses`.
 pub struct SqlUses<'a>(pub &'a Store);
 
 const USE_COLS: &str = "approval_id, user_id, session_id, action_type, payload_hash, operation_key, \
@@ -277,7 +258,6 @@ impl UseStore for SqlUses<'_> {
     }
 }
 
-/// `StepUpRequest`.
 pub struct Request<'a> {
     pub user_id: &'a str,
     pub session_id: &'a str,
@@ -290,7 +270,6 @@ const FRESH: &str = "A fresh confirmation is required. Confirm again.";
 const USED: &str = "This approval was already used. Confirm again.";
 const MISMATCH: &str = "The approval was for different details. Confirm again.";
 
-/// `IDENTITY_CODE`: the first `[action_approval.<lower and _>]` in identity's refusal.
 fn identity_code(message: &str) -> Option<&str> {
     let mut rest = message;
     while let Some(i) = rest.find("[action_approval.") {
@@ -309,7 +288,6 @@ fn identity_code(message: &str) -> Option<&str> {
     None
 }
 
-/// `refuseFromConsumeFailure`: identity's own code in the refusal, else unavailable.
 fn consume_failure(err: &ConsumeError) -> Refusal {
     if let ConsumeError::Refused(message) = err {
         match identity_code(message) {
@@ -335,9 +313,7 @@ fn consume_failure(err: &ConsumeError) -> Refusal {
     )
 }
 
-/// `createStepUpGate`'s `require`.
 pub struct Gate<'a> {
-    /// The mode is `required`; `off` lets everything through.
     pub required: bool,
     pub approvals: &'a dyn Approvals,
     pub store: &'a dyn UseStore,
@@ -393,7 +369,6 @@ impl Gate<'_> {
             .approvals
             .consume(&input, Some(who))
             .map_err(|e| consume_failure(&e))?;
-        // Identity already enforced this; a second look costs nothing and survives a misconfigured stub.
         if facts.kind.as_deref() != Some("same_person")
             || consumed.requester_id != req.user_id
             || consumed.approver_id.as_deref() != Some(req.user_id)
@@ -421,12 +396,10 @@ impl Gate<'_> {
     }
 }
 
-/// `stepUpEnforced`: the gate's mode is `required`.
 pub fn enforced(d: &Deps<'_>) -> bool {
     d.w.settings.step_up_required
 }
 
-/// `requireStepUp(principal, binding, approvalId, replay = true)`: the money-out gate, its uses on `bank.step_up_uses`.
 pub fn require(
     d: &Deps<'_>,
     principal: &Principal,
@@ -436,7 +409,6 @@ pub fn require(
     require_with(d, principal, binding, approval_id, true)
 }
 
-/// `requireStepUp` with its `replay` argument.
 pub fn require_with(
     d: &Deps<'_>,
     principal: &Principal,
@@ -461,9 +433,6 @@ pub fn require_with(
 
 #[cfg(test)]
 mod tests {
-    //! The gate checks of `step-up/step-up-money-out.test.ts` ("flag required: sends to other users"), driven on the gate
-    //! with a memory store and a faithful stand-in for identity's same-person consume. The door-level halves (the
-    //! service is never reached) are `transfers.toUser`'s, with `personal`.
     #![allow(clippy::unwrap_used, clippy::panic, reason = "a test")]
 
     use service_kit::approvals::{Consumed, Facts};
@@ -489,7 +458,6 @@ mod tests {
         four_eyes: bool,
     }
 
-    /// `FakeIdentity`: CAS once, user + session + hash + expiry.
     #[derive(Default)]
     struct FakeIdentity {
         now: Mutex<i64>,
@@ -709,7 +677,6 @@ mod tests {
 
     #[test]
     fn the_hash_is_the_typescripts_sorted_fields_under_the_action_type() {
-        // JSON.stringify({actionType, fields: sorted}) for these fields, hashed with node:crypto.
         let fields = vec![
             ("transferId".to_owned(), "t-1".to_owned()),
             ("amount".to_owned(), "5".to_owned()),

@@ -17,9 +17,7 @@ function hashSelection(): ModuleId {
 export interface ModuleStateInspectorProps {
   plane: ControlPlaneState;
   onRead: (state: ControlPlaneState) => void;
-  /** Deployment reason module writes are off, or null when the console can send. */
   writesBlocked: string | null;
-  /** The signed-in founder, so the desk can tell the requester from the second founder. */
   userId: string;
 }
 

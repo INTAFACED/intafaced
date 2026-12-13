@@ -31,23 +31,10 @@ import { merchantFeeView, MerchantStoredFeeError, type MerchantStarterFee } from
 import type { StoredPricingSnapshot } from '../control/snapshots.js';
 import { SubscriptionService } from '../subscriptions/subscription-service.js';
 
-/**
- * Founder reads of one merchant, and the founder-wide lists.
- *
- * Query work stays in the merchant services. This file only chooses the merchant,
- * calls the existing method, and drops fields a founder list must not carry
- * (destination refs, webhook secrets, export file bytes, API key material).
- *
- * The caller object below is not an ownership claim. `founderProcedure` has
- * already authorised the session. `owner` is how those services express
- * "may read every row of this merchant", including exports a viewer cannot see.
- * Only read methods are called with it.
- */
 function founderReadCaller(merchantId: string, founderUserId: string): MerchantCaller {
   return { merchantId, userId: founderUserId, role: 'owner', viaApiKey: false, interactive: true };
 }
 
-/** Ratio truncated to the ledger scale. Null when there is nothing to share. Not rounded. */
 export function concentrationShare(part: Amount, total: Amount): string | null {
   if (total <= 0n || part < 0n) return null;
   return formatAmount((part * SCALE) / total);
@@ -98,7 +85,6 @@ export function createFounderMerchantReads(deps: {
   sql: Sql;
   pay?: PayService;
   disputes?: DisputeCaseStore;
-  /** Published local-test starter fee. Omitted or null means it is not set. */
   starterFee?: MerchantStarterFee | null;
 }) {
   const sql = deps.sql;
@@ -253,8 +239,6 @@ export function createFounderMerchantReads(deps: {
         }
         case 'destinations': {
           const page = await pay!.listPayoutDestinations({ merchantId: input.merchantId, limit, cursor });
-          // The founder section's contract (founder-admin.ts) predates the destination state (J-merchant-02 #5); it is
-          // left out here until that contract carries it, rather than changing a second consumer in this slice.
           const items = page.items.map(({ state: _state, activatesAt: _activatesAt, ...item }) => item);
           return { section: 'destinations', items, nextCursor: page.nextCursor };
         }

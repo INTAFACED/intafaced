@@ -1,7 +1,3 @@
-//! The venue set (`quote/venue-set.ts`): built per request from the caller's screened region. The on-chain CLOB only
-//! when both its cost knobs are set; the internal book (custodial, and disclosed as such) only with its fee; then the
-//! operator's external venues. No quote freshness published: no venue.
-
 use std::sync::Arc;
 
 use service_kit::http::Fetch;
@@ -12,7 +8,6 @@ use crate::error::Refusal;
 
 pub const INTERNAL_BOOK_FEE_UNSET: &str = "dex.internal_book_fee_unset";
 
-/// `InternalBookFeeUnconfiguredError`, as the router sends it: the code leads a message that already leads with it.
 fn fee_unset() -> Refusal {
     Refusal::new(
         "SERVICE_UNAVAILABLE",
@@ -21,7 +16,6 @@ fn fee_unset() -> Refusal {
     )
 }
 
-/// `venuesFor(env, region)`. The CLOB costs were checked at boot (`clob_costs`).
 pub fn venues_for(
     env: &DexEnv,
     clob: Option<(i64, service_kit::money::Amount)>,

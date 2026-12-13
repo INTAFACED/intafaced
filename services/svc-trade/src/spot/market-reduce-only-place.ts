@@ -4,12 +4,6 @@ import { TradeService, type PlaceOrderInput } from './trade-service.js';
 import type { EngineSubmitResult } from './matching-client.js';
 import type { Market } from './types.js';
 
-/**
- * Matching operator reduce-only of one market (`market_reduce_only`).
- * Opens and increases refuse. Reduce-only, close, and cancel stay.
- * Trade does not swallow the refuse as a fill.
- */
-
 const MARKET_REDUCE_ONLY = 'market_reduce_only' as const;
 
 const MARKET_REDUCE_ONLY_MESSAGE =

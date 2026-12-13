@@ -8,12 +8,12 @@ import { assertTestDatabase, createDb, postgresAvailable } from '@intafaced/db';
 import { PostgresBridgeTransferStore } from './transfers.pg.js';
 import { bridgeIntentId } from './transfers.js';
 
-/** `protocol.bridge_transfers` (20261121120000) on a real test database. Deletes only this file's wallets' rows. */
 const URL = process.env.TEST_DATABASE_URL;
 const here = dirname(fileURLToPath(import.meta.url));
-const migration = join(here, '..', '..', 'drizzle', '20261121120000_protocol_bridge_transfers.sql');
+const migrations = ['20261121120000_protocol_bridge_transfers.sql', '20261212120000_protocol_bridge_transfers_left.sql'].map((file) =>
+  join(here, '..', '..', 'drizzle', file),
+);
 const available = URL ? await postgresAvailable(URL) : false;
-// The service's own client: drizzle shares it and reads timestamps back as text, which the store must handle.
 const db = URL && available ? createDb({ url: URL, schema: 'protocol', max: 4 }, {}) : null;
 const sql: Sql | null = db?.sql ?? null;
 const A = getAddress('0x00000000000000000000000000000000000b41d1');
@@ -31,7 +31,6 @@ const row = (wallet: typeof A, key: string) => ({
   amountUnits: 1_500_000n,
 });
 
-/** Inserts under a cap no test reaches, and answers the stored row. */
 async function stored(store: PostgresBridgeTransferStore, r: ReturnType<typeof row>) {
   const out = await store.insert(r, 1_000);
   if (out === 'full') throw new Error('unexpected: the wallet is full');
@@ -50,7 +49,7 @@ if (!sql) {
     beforeAll(async () => {
       await assertTestDatabase(sql!, 'svc-protocol transfers.pg.test');
       await sql!`CREATE SCHEMA IF NOT EXISTS protocol`;
-      await sql!.unsafe(readFileSync(migration, 'utf8'));
+      for (const migration of migrations) await sql!.unsafe(readFileSync(migration, 'utf8'));
       await cleanup();
     });
     afterAll(async () => {
@@ -67,7 +66,6 @@ if (!sql) {
       expect(Number.isNaN(first.createdAt.getTime())).toBe(false);
       expect(await store.list(A)).toHaveLength(1);
       expect(await store.countWaiting(A)).toBe(1);
-      // Another wallet's rows are its own.
       expect(await store.get(B, first.id)).toBeNull();
       expect(await store.findByKey(B, 'bridge-pg-0001')).toBeNull();
       expect(await store.get(A, 'not-a-uuid')).toBeNull();
@@ -94,9 +92,20 @@ if (!sql) {
       const raced = await Promise.all([store.insert(row(C, 'bridge-pg-tab-1'), CAP), store.insert(row(C, 'bridge-pg-tab-2'), CAP)]);
       expect(raced.filter((r) => r === 'full')).toHaveLength(1);
       expect(await store.countWaiting(C)).toBe(CAP);
-      // At the cap, a start under a key already stored answers that row; a new key is refused.
       expect(await store.insert(row(C, 'bridge-pg-fill-0'), CAP)).toMatchObject({ key: 'bridge-pg-fill-0' });
       expect(await store.insert(row(C, 'bridge-pg-tab-3'), CAP)).toBe('full');
+    });
+
+    // Catches: the migration's state or burn check refusing a left row, or the SQL waiting count still counting it
+    //; the in-memory store in the unit tests runs neither the table's checks nor the store's SQL.
+    it('frees a place once a transfer waiting for its burn is left, and a left row carries no burn until one arrives (#15346)', async () => {
+      const store = new PostgresBridgeTransferStore(sql!);
+      const [first] = (await store.list(C)).filter((r) => r.state === 'awaiting_burn');
+      expect(await store.advance(first!.id, 'awaiting_burn', { state: 'left', burnTx: null, attestation: null })).toBe(true);
+      expect(await store.countWaiting(C)).toBe(CAP - 1);
+      expect(await store.insert(row(C, 'bridge-pg-after-leave'), CAP)).toMatchObject({ state: 'awaiting_burn' });
+      expect(await store.advance(first!.id, 'left', { state: 'burn_submitted', burnTx: BURN, attestation: null })).toBe(true);
+      await expect(store.advance(first!.id, 'burn_submitted', { state: 'minted', burnTx: null, attestation: null })).rejects.toThrow();
     });
   });
 }

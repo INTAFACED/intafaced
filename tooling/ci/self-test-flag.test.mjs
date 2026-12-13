@@ -1,17 +1,8 @@
-// A tooling script tests itself in a `<script>.test.mjs` file (node:test), never through a `--self-test` flag of its own.
-// The tooling-tests gate (tooling/scripts/tooling-tests.mjs) runs every tooling/**/*.test.mjs on every PR, so a test file
-// is covered the day it lands; a flag runs only where a workflow step remembers to call it, and that step holds up every
-// job that waits on it.
-// Run: node --test tooling/ci/self-test-flag.test.mjs (also by the tooling-tests gate).
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 
-/**
- * The scripts that still read a `--self-test` flag. This list may only shrink: move a script's cases into its
- * `.test.mjs` file, delete the flag and the workflow step that runs it, and delete its line here.
- */
 const FROZEN = new Set([
   'tooling/ci/brand-scan.mjs',
   'tooling/ci/dependency-audit.mjs',
@@ -20,14 +11,12 @@ const FROZEN = new Set([
   'tooling/scripts/matching-ledger-load-test.mjs',
 ]);
 
-/** A `--self-test` string literal: the flag a script reads, not a mention in prose. */
 const FLAG = /['"]--self-test['"]/;
 const SCRIPT = /^tooling\/.+\.mjs$/;
 const WORKFLOW = /^\.github\/workflows\/.+\.ya?ml$/;
 
 const testFileOf = (path) => path.replace(/\.mjs$/, '.test.mjs');
 
-/** Every finding, each naming its fix, for `files`: a Map of repo path to text. */
 function findings(files) {
   const out = [];
   for (const [path, text] of files) {

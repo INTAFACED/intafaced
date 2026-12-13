@@ -1,7 +1,3 @@
-/**
- * Sub-account delete against Postgres: revoke-only, refused while the money services show assets or open orders,
- * refused when they cannot be read, one step-up per delete.
- */
 import { randomBytes, randomUUID } from 'node:crypto';
 import { readFileSync, readdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -161,7 +157,6 @@ if (!available) {
     });
     expect(await revokedOf(id)).toBe(true);
     expect(asked.every((a) => a.scope === 'sub_accounts' && a.subAccountIds.length === 1 && a.subAccountIds[0] === id)).toBe(true);
-    // Again: same answer, nothing new spent.
     expect(await caller.subAccounts.delete({ subAccountId: id, stepUpApprovalId: approval, clientRequestId })).toEqual({
       deleted: true,
       changed: false,
@@ -223,7 +218,6 @@ if (!available) {
     );
     const subPrincipal = await callerOf(user, { sub_account: id });
     expect((await refusal(subPrincipal.subAccounts.deleteCheck({ subAccountId: id }))).code).toBe('identity.sub_account_delete_delegated');
-    // A step-up minted for another sub-account does not open this one.
     const wrong = await refusal(caller.subAccounts.delete({ subAccountId: id, stepUpApprovalId: randomUUID(), clientRequestId: rid }));
     expect(wrong.trpc).toBe('PRECONDITION_FAILED');
     const second = await auth.createSubAccount(user.userId, 'other desk', undefined);
@@ -237,7 +231,6 @@ if (!available) {
   });
 
   it('subAccounts.revoke is removed from the router', () => {
-    // Revocation only goes through subAccounts.delete with session-only check and step-up.
     expect('subAccounts.revoke' in api._def.procedures).toBe(false);
   });
 
@@ -247,7 +240,6 @@ if (!available) {
     const { id: subA } = await ownerCaller.subAccounts.create({ label: 'desk-a' });
     const { id: subB } = await ownerCaller.subAccounts.create({ label: 'desk-b' });
 
-    // Real sub-account session issued by switching into subA carries identity:write, yet cannot create sub-accounts.
     const ownerPrincipal = await verifyAccessToken(user.accessToken, tokenConfig);
     const subToken = await auth.subAccountSession({ userId: user.userId, sessionId: ownerPrincipal.sid, subAccountId: subA });
     const subPrincipal = await verifyAccessToken(subToken.accessToken, tokenConfig);
@@ -258,21 +250,18 @@ if (!available) {
       code: 'auth.person_session_required',
     });
 
-    // Main-account API key with identity:write is also refused FORBIDDEN.
     const keyCaller = await callerOf(user, { kid: 'key-1' });
     expect(await refusal(keyCaller.subAccounts.create({ label: 'from-key' }))).toMatchObject({
       trpc: 'FORBIDDEN',
       code: 'auth.person_session_required',
     });
 
-    // Session missing identity:write is still refused FORBIDDEN.
     const readOnlyCaller = await callerOf(user, { scopes: ['identity:read'] });
     expect(await refusal(readOnlyCaller.subAccounts.create({ label: 'from-ro' }))).toMatchObject({
       trpc: 'FORBIDDEN',
       code: 'scope.denied',
     });
 
-    // Neither delegated attempt inserted a row or revoked subB.
     const rows = await db.sql<Array<{ id: string; revoked: boolean }>>`
       SELECT id, revoked FROM sub_accounts WHERE parent_user_id = ${user.userId}
     `;
@@ -292,7 +281,6 @@ if (!available) {
     expect(await caller.subAccounts.assets({ subAccountId: id })).toEqual({ balances: [{ assetId: 'USDT', amount: '1.50' }] });
     expect(asked.at(-1)).toMatchObject({ scope: 'sub_accounts', subAccountIds: [id] });
 
-    // A revoked sub-account is still read through the bank: funds can land after a revoke.
     await db.sql`UPDATE sub_accounts SET revoked = true WHERE id = ${id}`;
     expect(await caller.subAccounts.assets({ subAccountId: id })).toEqual({ balances: [{ assetId: 'USDT', amount: '1.50' }] });
 

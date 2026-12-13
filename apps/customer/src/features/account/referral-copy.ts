@@ -1,4 +1,4 @@
-import { defineCopy } from '../../shared/i18n';
+import { defineCopy, type CopyMessage } from '../../shared/i18n';
 
 const messages = {
   title: 'Referral records',
@@ -11,7 +11,7 @@ const messages = {
   noReferrerBody: 'No one is recorded as having referred you.',
   attributed: 'Attributed at',
   chain: 'Referral chain',
-  showChain: 'Show referral chain · {count} records',
+  showChain: { one: 'Show referral chain · {count} record', other: 'Show referral chain · {count} records' },
   hideChain: 'Hide referral chain',
   chainMeaning: 'Nearest referrer first, up to the depth we track. This is not a full referral tree.',
   noChain: 'No referrers are recorded above you.',
@@ -63,7 +63,7 @@ const es = {
   noReferrerBody: 'No consta que nadie te haya referido.',
   attributed: 'Atribuido el',
   chain: 'Cadena de referidos',
-  showChain: 'Mostrar cadena de referidos · {count} registros',
+  showChain: { one: 'Mostrar cadena de referidos · {count} registro', other: 'Mostrar cadena de referidos · {count} registros' },
   hideChain: 'Ocultar cadena de referidos',
   chainMeaning: 'Primero el referente más cercano, hasta la profundidad que registramos. No es un árbol completo de referidos.',
   noChain: 'No hay referentes registrados por encima de ti.',
@@ -103,7 +103,7 @@ const es = {
   endedAt: 'Terminó el',
   endedMeaning:
     'Terminó tras {period} sin ninguna comisión tuya. Los registros de comisión anteriores no cambian, y un enlace de invitación puede volver a vincularte.',
-} satisfies Record<keyof typeof messages, string>;
+} satisfies Record<keyof typeof messages, CopyMessage>;
 
 const fr = {
   title: 'Historique de parrainage',
@@ -116,7 +116,10 @@ const fr = {
   noReferrerBody: 'Personne n’est enregistré comme t’ayant parrainé.',
   attributed: 'Attribué le',
   chain: 'Chaîne de parrainage',
-  showChain: 'Afficher la chaîne de parrainage · {count} enregistrements',
+  showChain: {
+    one: 'Afficher la chaîne de parrainage · {count} enregistrement',
+    other: 'Afficher la chaîne de parrainage · {count} enregistrements',
+  },
   hideChain: 'Masquer la chaîne de parrainage',
   chainMeaning: 'Parrain le plus proche d’abord, jusqu’à la profondeur que nous suivons. Ce n’est pas un arbre de parrainage complet.',
   noChain: 'Aucun parrain n’est enregistré au-dessus de vous.',
@@ -156,6 +159,6 @@ const fr = {
   endedAt: 'Terminée le',
   endedMeaning:
     'Elle a pris fin après {period} sans frais de ta part. Les commissions déjà enregistrées restent telles quelles, et un lien d’invitation peut te rattacher de nouveau.',
-} satisfies Record<keyof typeof messages, string>;
+} satisfies Record<keyof typeof messages, CopyMessage>;
 
 export const referralCopy = defineCopy('account.referrals', messages, { es, fr });

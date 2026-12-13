@@ -15,8 +15,6 @@ import {
 import { authoredRefusal, type ApiClient, type ApiResult } from '../../shared/api';
 import { allowlistCopy } from './withdrawal-allowlist-copy';
 
-// svc-pay's `allowlist.*` calls, each by its record (`@intafaced/contracts/pay-allowlist-procedures`). The list says where
-// money MAY go; it is not a balance and moves nothing.
 export type AllowlistEntry = ProcedureOutput<typeof PAY_ALLOWLIST_LIST_ENTRIES>[number];
 export type AllowlistChange = ProcedureOutput<typeof PAY_ALLOWLIST_GET>;
 export type AllowlistMode = ProcedureOutput<typeof PAY_ALLOWLIST_MODE>;
@@ -28,7 +26,6 @@ const id = z.string().guid();
 const changeIdSchema = id.transform((value) => value.toLowerCase());
 const limitSchema = z.number().int().min(1).max(200);
 
-/** `?changeId=` on the room: none means the overview, one valid id means the detail, anything else is invalid. */
 export function requestedChange(search: string): { ok: true; id: string | null } | { ok: false } {
   const values = new URLSearchParams(search).getAll('changeId');
   if (!values.length) return { ok: true, id: null };
@@ -47,7 +44,6 @@ export function createAllowlistReads(api: ApiClient, userId: string | null, curr
     if (!current() || signal?.aborted) return authoredRefusal('aborted', { key: 'accountChanged' });
     return !userId ? { ...refuse('allowlist.session_required', 'signedOut'), reason: 'unauthorized' as const } : null;
   }
-  /** Rows named for anyone else are never shown: the list is the caller's own. */
   const ownRows = <T extends { userId: string }>(rows: T[], limit: number) =>
     rows.every((row) => row.userId === userId) && rows.length <= limit;
   return {
@@ -95,7 +91,6 @@ export function createAllowlistReads(api: ApiClient, userId: string | null, curr
       if (departed) return departed;
       return result.ok && result.data.id.toLowerCase() !== parsed.data ? refuse('allowlist.input_invalid', 'invalidId') : result;
     },
-    /** Cancel the caller's own waiting change (`trade:write`, no step-up). Returns the change as the service now records it. */
     async cancel(changeId: string): Promise<ApiResult<AllowlistChange>> {
       const denied = admission();
       if (denied) return denied;
@@ -103,10 +98,6 @@ export function createAllowlistReads(api: ApiClient, userId: string | null, curr
       if (!parsed.success) return refuse('allowlist.input_invalid', 'invalidId');
       return api.call(PAY_ALLOWLIST_CANCEL, { changeId: parsed.data });
     },
-    // The four calls below need `trade:withdraw`. Each carries the one-use token from `WithdrawStepUp` as its own bearer;
-    // the session is never swapped. `clientRef` is the request's own reference, fixed when the person starts the action
-    // so a retry of the same action is the same request.
-    /** Switch the list on (applies at once) or ask to switch it off (a request for the team). */
     async setMode(enabled: boolean, clientRef: string, token: string): Promise<ApiResult<AllowlistSetModeResult>> {
       const denied = admission();
       if (denied) return denied;

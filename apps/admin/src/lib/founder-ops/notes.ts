@@ -1,7 +1,3 @@
-/**
- * Operator notes: founder-only notes, tags and a flag on a merchant (`founderAdmin.ops.notes.*`). The merchant never reads them.
- * Notes are append-only: retracting records who withdrew one and why, and the text stays in the history.
- */
 export interface OperatorNote {
   readonly noteId: string;
   readonly merchantId: string;
@@ -72,7 +68,6 @@ export function asNotePage(raw: unknown): NotePage | null {
   return { items, nextCursor: r.nextCursor as string | null };
 }
 
-/** Tags typed as "a, b, c": trimmed, de-duplicated, never more than the service takes. Null when one tag is too long. */
 export function parseTags(text: string): string[] | null {
   const tags = [
     ...new Set(

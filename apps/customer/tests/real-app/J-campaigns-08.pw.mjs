@@ -163,20 +163,32 @@ test(`${J} #1 opens /campaigns/mine: my vouchers, an honest empty state when non
   await expect(heldRow.getByTestId('voucher-state')).toHaveText('Claimed');
   // Its expiry is the campaign's use-by, shown as a date and time.
   expect(Date.parse(held.useBy)).toBe(Date.parse(useByAt));
-  // The date on screen is that use-by, as the voucher room writes it in the page's language and the browser's own zone
-  // ("Nov 22, 2026, 02:57 PM UTC").
-  const shownUseBy = await otherPage.evaluate(
-    (at) =>
-      new Intl.DateTimeFormat(document.documentElement.lang || 'en', {
-        year: 'numeric',
-        month: 'short',
-        day: 'numeric',
-        hour: '2-digit',
-        minute: '2-digit',
-        timeZoneName: 'short',
-      }).format(new Date(at)),
-    held.useBy,
-  );
+  // The date on screen is that use-by, as the voucher room writes it in the browser's own zone ("Today, 14:57", "22 Nov, 14:57").
+  const shownUseBy = await otherPage.evaluate((iso) => {
+    const part = (ms) =>
+      Object.fromEntries(
+        new Intl.DateTimeFormat('en', {
+          day: 'numeric',
+          month: 'short',
+          year: 'numeric',
+          hour: '2-digit',
+          minute: '2-digit',
+          hourCycle: 'h23',
+        })
+          .formatToParts(ms)
+          .map((p) => [p.type, p.value]),
+      );
+    const key = (p) => `${p.year} ${p.month} ${p.day}`;
+    const at = part(Date.parse(iso));
+    const now = Date.now();
+    const day =
+      key(at) === key(part(now))
+        ? 'Today'
+        : key(at) === key(part(now - 86_400_000))
+          ? 'Yesterday'
+          : `${at.day} ${at.month}${at.year === part(now).year ? '' : ` ${at.year}`}`;
+    return `${day}, ${at.hour}:${at.minute}`;
+  }, held.useBy);
   await expect(heldRow.getByTestId('voucher-use-by')).toHaveText(`Use by ${shownUseBy}`);
   await otherPage.context().close();
   run.write({ me, walletKey, wallet: ownWallet, campaignId: campaign.id, codes });

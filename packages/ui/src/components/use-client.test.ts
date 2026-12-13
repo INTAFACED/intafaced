@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
 /**
- * A Next.js App Router server component that imports the kit barrel crashes the build if a part that uses
+ * External: A Next.js App Router server component that imports the kit barrel crashes the build if a part that uses
  * hooks, context, refs or event handlers is not marked 'use client'. This scans the kit sources for that.
  */
 const dir = import.meta.dirname;

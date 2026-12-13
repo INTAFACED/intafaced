@@ -10,7 +10,6 @@ import { IDENTITY_KYC_TRADING_CHECKS_READ, IDENTITY_KYC_TRADING_CHECKS_RUN } fro
 
 type Words = 'paused' | 'unconfigured' | 'birthUnknown' | 'unconfirmed' | 'countryInvalid' | 'regionBlocked' | 'nameInvalid' | 'levelHeld';
 
-/** What a refusal from `kyc.tradingChecks.run` says, by its code. A code not listed shows the service's own failure. */
 const REFUSED: Readonly<Record<string, Words>> = {
   'kyc.screening_list_unset': 'paused',
   'kyc.trading_checks_unconfigured': 'unconfigured',
@@ -22,12 +21,6 @@ const REFUSED: Readonly<Record<string, Words>> = {
   'kyc.level_held': 'levelHeld',
 };
 
-/**
- * The trading checks (J-cex-spot-01 #3; OWNER 258 (4): "trading-only users get country and sanctions checks. The full ID
- * vendor comes with the bank."). The person gives their legal name and confirms the country they live in (the one given
- * at sign-up comes pre-filled); identity runs the checks. Cleared reads "Verified for trading"; a hold reads a neutral
- * "under review". No document, photo or outside check is asked for here. `onDone` reads the page again.
- */
 export function VerificationTradingChecks({
   disabled,
   onDone,
@@ -35,11 +28,6 @@ export function VerificationTradingChecks({
 }: {
   disabled: boolean;
   onDone: (state: 'cleared' | 'held') => void;
-  /**
-   * Whether the account already holds a verification level (any level above none), read from `kyc.status`; `null` while
-   * that read is in flight. A held level already covers trading, and identity refuses the checks with `kyc.level_held`,
-   * so the form is never offered to a verified person.
-   */
   levelHeld?: boolean | null;
 }) {
   const { api, userId } = useSession();

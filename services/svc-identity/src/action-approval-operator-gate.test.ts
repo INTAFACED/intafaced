@@ -1,19 +1,3 @@
-/**
- * Unit card — four-eyes over operator action types needs an operator (issue #4724, identity half)
- *
- * 1. Promise: only an operator (founder, or an `admin:*` / `market:ops` / `support:ops` scope, never an
- *    API key) can propose, approve or reject an operator action type such as `matching.halt`; money, venue and
- *    treasury types (`matching.open`, ...) are founder-only (see action-approval-founder.test.ts).
- * 2. Break: the router had no role check, so any two self-registered users with a TOTP could propose and
- *    approve `matching.open` between themselves.
- * 3. Done bar: two ordinary MFA users are refused on propose and on approve (matching.open and one other
- *    type, including an unknown type); two operators still complete four-eyes on an operator type; self types
- *    are unaffected; the registry classifies same-person types as `self`, money/venue/treasury types as
- *    `founder` and everything else as `operator`.
- * 4. Class M
- * 5. Paths: services/svc-identity/src/action-approval-router.ts, auth/action-approval-audience.ts
- * 6. RED before: ordinary users approved each other
- */
 import { describe, expect, it, vi } from 'vitest';
 import { issueAccessToken, verifyAccessToken } from '@intafaced/auth';
 import { type Context } from '@intafaced/contracts';
@@ -84,7 +68,6 @@ describe('operator action types need an operator principal', () => {
     const bound = { approvalId: pending.approvalId, expectedPayloadHash: pending.payloadHash };
     await expect(u2.actionApproval.approve(bound)).rejects.toMatchObject({ code: 'FORBIDDEN' });
     await expect(u2.actionApproval.reject({ approvalId: pending.approvalId })).rejects.toMatchObject({ code: 'FORBIDDEN' });
-    // still pending, then a real second operator completes four-eyes
     const o2 = r.createCaller(await operator(O2));
     await expect(o2.actionApproval.approve(bound)).resolves.toMatchObject({
       status: 'APPROVED',
@@ -135,7 +118,7 @@ describe('operator action types need an operator principal', () => {
     ).resolves.toMatchObject({ kind: 'same_person', status: 'APPROVED' });
     await expect(
       u1.actionApproval.propose({ ...matchingOpen, actionType: 'bank.step_up.transfers.toUser', targetService: 'svc-bank' }),
-    ).rejects.toMatchObject({ code: 'FORBIDDEN' }); // a four-eyes request is judged by type and target, never skipped as "self"
+    ).rejects.toMatchObject({ code: 'FORBIDDEN' });
   });
 
   it('an approve for an unknown approval id is not_found, not a role disclosure', async () => {

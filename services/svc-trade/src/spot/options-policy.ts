@@ -1,22 +1,11 @@
-/**
- * trade.options product policy — settlement law honesty (SOCKET §13).
- *
- * Consolidates refuse codes and public posture from `options-listing.ts`.
- * Does not invent live set, settlement asset, refuse matrix, D7 fixing source, or IV surface.
- */
-
 import { logRefusalSpec } from '../refusal-spec-log.js';
 
-/** Settlement-asset law socket. The spec id stays in the server log. */
 export const OPTIONS_SETTLEMENT_SOCKET = 'socket.options-settlement-asset-law' as const;
 
-/** SOCKET §13 pin — keep this code; do not invent a second refuse. */
 export const OPTIONS_SETTLEMENT_LAW_UNSET = 'trade.options_settlement_law_unset' as const;
 
-/** D7 fixing env blank after P0-05 is stamped. */
 export const OPTIONS_FIXING_UNCONFIGURED = 'trade.options_fixing_unconfigured' as const;
 
-/** Half-listed or invalid contract terms on kind=options. */
 export const OPTIONS_TERMS_INCOMPLETE = 'trade.options_terms_incomplete' as const;
 
 export const OPTIONS_SETTLEMENT_RESIDUAL =
@@ -24,7 +13,6 @@ export const OPTIONS_SETTLEMENT_RESIDUAL =
 
 export type OptionType = 'call' | 'put';
 
-/** v1 title is European only — American is not modelled. */
 export type OptionStyle = 'european';
 
 export type OptionsPolicySummary = {
@@ -54,7 +42,6 @@ export type OptionsPolicySummary = {
   readonly paperEngine: true;
 };
 
-/** Public trade.options policy door — mirrors listing gates only, not trading engine. */
 export function describeOptionsPolicy(input?: {
   readonly settlementAssetLawConfigured?: string;
   readonly settlementFixingConfigured?: string;

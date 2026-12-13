@@ -1,31 +1,11 @@
-/**
- * THE DEMO WORLD: the Customer app as the hosted beta runs it, with the venue on (Hyperliquid's test network, every
- * figure TEST), for dev pictures and `pnpm shots`. Two layers:
- *   1. tooling/shots/recording/: every market read the beta's rooms made, signed out and signed in, recorded from the beta by
- *      tooling/shots/record-demo.mjs (TEST figures from the test network; nothing about the recording's tester kept);
- *   2. the seeded trader (seed.mjs): their venue balances, positions, orders and fills, priced from the recording;
- *   3. the look gate's TEST account (tooling/ci/look-gate's fixture answers): the signed-in person, their balances, bank, identity and
- *      notices, and their venue wallet;
- *   4. last, a module's own read the recording's tester made (verification levels, deposit assets, notices) where the
- *      TEST account has no fixture; never a sign-in, session or key call.
- * Over all four, the options world (options.mjs): paper TEST option contracts after the recorded markets, the options
- * policy and, signed in, the catalogue's TEST figures, so the desk's Options layout draws a chain; and the TEST headlines
- * (headlines.mjs), so the asset panel's Recent headlines lists some.
- * A read the recording has under the same path with another query (a desk polled at another depth) answers from it, so
- * a room asking a little differently still gets the venue's figures. A call neither layer answers is refused, so a room
- * with no data says so honestly. The person's account records (`preferences.get` and `.set`) are the exception: each
- * is answered for the namespace asked alone, from one page's own store (demoPreferences), never from another record.
- */
 import { readdirSync, readFileSync } from 'node:fs';
 import { fixtureAnswer } from '../../../../tooling/ci/look-gate/fixture-answer.mjs';
 import { headlinesAnswer } from './headlines.mjs';
+import { homeWorld } from './home.mjs';
 import { optionsAnswer } from './options.mjs';
-import { seededAccount } from './seed.mjs';
+import { postQuantumAnswer } from './post-quantum.mjs';
+import { DEMO_GAS_ETH, seededAccount } from './seed.mjs';
 
-/**
- * The recording (tooling/shots/recording/, written by record-demo.mjs): the beta's own reads (beta.json), and each market's venue feed
- * (feed-<symbol>.json), which answers signed in or out alike and wins over a read the beta refused.
- */
 function load() {
   const dir = new URL('../../../../tooling/shots/recording/', import.meta.url);
   const beta = JSON.parse(readFileSync(new URL('beta.json', dir), 'utf8'));
@@ -43,26 +23,20 @@ function load() {
 
 export const RECORDING = load();
 
-/** The time every demo picture is drawn at: when the recording was made, so its "as of" lines read as fresh. */
 export const DEMO_NOW = Date.parse(RECORDING.at);
 
-/** A call's key, as record-demo.mjs writes it: the method, the path, and its query in name order. */
-export function callKey(method, href) {
+function callKey(method, href) {
   const u = new URL(href, 'http://x');
   const q = [...u.searchParams.entries()].sort(([a], [b]) => a.localeCompare(b));
   return `${method} ${u.pathname}${q.length ? `?${new URLSearchParams(q)}` : ''}`;
 }
 
-/** The recorded answer for one read, signed in or out: exact, else the same read at another depth or length. */
 export function recordedAnswer(href, method, { signedIn }) {
   if (method !== 'GET') return null;
-  // Signed in, a public read the recording made only signed out (the fee page) answers too.
   const calls = signedIn ? { ...RECORDING.calls.signedOut, ...RECORDING.calls.signedIn } : RECORDING.calls.signedOut;
   const key = callKey(method, href);
   if (Object.hasOwn(calls, key)) return calls[key];
   const u = new URL(href, 'http://x');
-  // The same read asked at another depth or length, or naming the recorded venue: every other part of the query (the
-  // market, the interval) must agree.
   const rest = (x) =>
     [...x.searchParams.entries()]
       .filter(([k, v]) => k !== 'depth' && k !== 'limit' && !(k === 'venueId' && v === VENUE_ID))
@@ -77,22 +51,28 @@ export function recordedAnswer(href, method, { signedIn }) {
 
 const VENUE_ID = RECORDING.calls.signedIn['GET /api/v1/venue/status']?.json?.venue?.id ?? 'test-venue';
 const SEEDED = seededAccount(RECORDING.calls.signedIn, { now: DEMO_NOW, venueId: VENUE_ID });
+const SIGNED_IN_CALLS = { ...RECORDING.calls.signedOut, ...RECORDING.calls.signedIn };
+const ETH_USD = Number(
+  SIGNED_IN_CALLS['GET /api/v1/venue/candles?interval=1h&limit=240&symbol=ETH-PERP']?.json?.value?.at(-1)?.closePrice ?? '1650',
+);
+const homeAnswer = homeWorld(SIGNED_IN_CALLS, { now: DEMO_NOW, eth: ETH_USD, total: demoTotal() });
+
+function demoTotal() {
+  const held = Object.fromEntries(SEEDED['/api/v1/venue/balances'].json.value.map((row) => [row.asset, Number(row.total)]));
+  const purr = Number(SIGNED_IN_CALLS['GET /api/v1/venue/tickers']?.json?.value?.['PURR-USDC']?.last ?? '0');
+  return held.USDC + held['USDC-PERP'] + held.PURR * purr + DEMO_GAS_ETH * ETH_USD;
+}
+
+export const SEEDED_READS = Object.keys(SEEDED);
 
 const PREFERENCES_GET = '/api/identity/trpc/preferences.get';
 const PREFERENCES_SET = '/api/identity/trpc/preferences.set';
 
-/** svc-identity's refusal of a write made against a version the record has moved on from. */
 const VERSION_CONFLICT = {
   status: 409,
   json: { error: { message: 'preferences.version_conflict', code: -32009, data: { code: 'CONFLICT', httpStatus: 409 } } },
 };
 
-/**
- * One page's account records, as svc-identity keeps them: a read answers the namespace asked (what the page stored, else
- * what the recording's tester had stored, else nothing stored at version 0), and a write is a compare-and-set on
- * `ifVersion` that a read then gives back. A request sent again under its `clientRequestId` answers as it did the first
- * time; saving what the record already holds keeps its version. The store lives as long as the page, reloads included.
- */
 export function demoPreferences() {
   const records = new Map();
   const receipts = new Map();
@@ -125,7 +105,6 @@ export function demoPreferences() {
   };
 }
 
-/** A `preferences.get` or `.set` answered from `store`; a malformed call is refused (null). With no store, nothing is written. */
 function preferencesAnswer(url, method, body, store) {
   try {
     if (url.pathname === PREFERENCES_GET && method === 'GET') {
@@ -143,11 +122,9 @@ function preferencesAnswer(url, method, body, store) {
   return null;
 }
 
-/**
- * What the demo world answers for one service call: `{ status, json }`, or null (the caller refuses it). `preferences`
- * is the page's own store of account records (demoPreferences); with none, a record reads as recorded and a write is refused.
- */
-export function demoAnswer(href, method, body, { signedIn, now = DEMO_NOW, preferences }) {
+const HOME_WORLD_ROOMS = new Set(['/home', '/money']);
+
+export function demoAnswer(href, method, body, { signedIn, now = DEMO_NOW, preferences, room }) {
   const url = new URL(href, 'http://x');
   if (signedIn && (url.pathname === PREFERENCES_GET || url.pathname === PREFERENCES_SET))
     return preferencesAnswer(url, method, body, preferences);
@@ -155,17 +132,19 @@ export function demoAnswer(href, method, body, { signedIn, now = DEMO_NOW, prefe
   if (options) return options;
   const headlines = headlinesAnswer(url, method, { now });
   if (headlines) return headlines;
+  const home = signedIn && HOME_WORLD_ROOMS.has(room) ? homeAnswer(url, method) : null;
+  if (home) return home;
+  const postQuantum = postQuantumAnswer(url, method, { signedIn, now });
+  if (postQuantum) return postQuantum;
   if (signedIn && method === 'GET' && Object.hasOwn(SEEDED, url.pathname)) {
     const seeded = SEEDED[url.pathname];
     return typeof seeded === 'function' ? seeded(url) : seeded;
   }
-  // The person's verification is one story, told whole by one layer: the recording holds every `kyc.*` read its
-  // tester made (level, ladder, cases, capabilities, proof of address), so the TEST account's lone `kyc.status` never
-  // mixes a second person's level into it.
   if (signedIn && url.pathname.startsWith('/api/identity/trpc/kyc.')) {
     const told = recordedTrpc(href, method);
     if (told) return told;
   }
+  if (signedIn && method === 'GET' && url.pathname === INBOX) return inboxAnswer(url);
   const chart = chartCandlesAnswer(url, method, { signedIn });
   if (chart) return chart;
   return (
@@ -175,14 +154,18 @@ export function demoAnswer(href, method, body, { signedIn, now = DEMO_NOW, prefe
   );
 }
 
-/** The most candles a chart read may ask for, as svc-trade's door answers it (UserVenueDoor.CHART_CANDLE_DEPTH). */
+const INBOX = '/api/notify/trpc/notify.list';
+
+function inboxAnswer(url) {
+  const { unreadOnly, ...page } = JSON.parse(url.searchParams.get('input') ?? '{}');
+  const told = recordedTrpc(`${INBOX}?${new URLSearchParams({ input: JSON.stringify(page) })}`, 'GET');
+  if (!told || !unreadOnly) return told;
+  const { data } = told.json.result;
+  return { ...told, json: { result: { data: { ...data, items: data.items.filter((item) => item.readAt === null) } } } };
+}
+
 const CHART_CANDLE_DEPTH = 720;
 
-/**
- * `/venue/chart-candles`, the chart's read the recording predates: the venue's candles for that market and interval, as the
- * door serves them (svc-trade's chartCandles is the same market read with its depth), so the asset panel's day and year
- * ranges and the watchlist's day lines draw from the recorded venue. The newest `limit` candles, as the venue answers.
- */
 function chartCandlesAnswer(url, method, { signedIn }) {
   if (method !== 'GET' || url.pathname !== '/api/v1/venue/chart-candles') return null;
   const read = new URL(url);
@@ -194,12 +177,17 @@ function chartCandlesAnswer(url, method, { signedIn }) {
   return { ...recorded, json: { ...recorded.json, value, depth: CHART_CANDLE_DEPTH } };
 }
 
-/** The last layer: a tRPC read the recording's tester made, exact or the same procedure with other input. */
+function withoutLimit(href) {
+  const url = new URL(href, 'http://x');
+  const asked = Object.entries(JSON.parse(url.searchParams.get('input') ?? '{}') ?? {}).filter(([key]) => key !== 'limit');
+  return `${url.pathname} ${JSON.stringify(asked.sort(([a], [b]) => a.localeCompare(b)))}`;
+}
+
 function recordedTrpc(href, method) {
   if (method !== 'GET') return null;
   const key = callKey(method, href);
   if (Object.hasOwn(RECORDING.trpc, key)) return RECORDING.trpc[key];
-  const path = new URL(href, 'http://x').pathname;
-  const near = Object.keys(RECORDING.trpc).find((k) => new URL(k.slice(k.indexOf(' ') + 1), 'http://x').pathname === path);
+  const asked = withoutLimit(href);
+  const near = Object.keys(RECORDING.trpc).find((k) => withoutLimit(k.slice(k.indexOf(' ') + 1)) === asked);
   return near ? RECORDING.trpc[near] : null;
 }

@@ -1,7 +1,3 @@
-//! Slice `credit-previews` through the door, as a person calls it. Ports `services/svc-bank/src/loans/
-//! credit-card-preview.test.ts`, `credit-previews.test.ts` and `src/cards/fraud-preview.test.ts`, each test named after
-//! the TypeScript test's words. The wire replay sends one sample input to each call; these send every value each
-//! input's enum takes, so every engine action's refusal is held, not only the sampled one.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -36,7 +32,6 @@ fn bank() -> BankDoor {
     .unwrap()
 }
 
-/// A fully verified person in DE holding `scopes`, with a second factor.
 fn person(scopes: &[&str]) -> Vec<(String, String)> {
     let raw = Json::obj([
         ("sub", Json::str(USER)),
@@ -63,12 +58,10 @@ const READ: &[&str] = &["bank:read"];
 const WRITE: &[&str] = &["bank:read", "bank:write"];
 const TREASURY: &[&str] = &["admin:treasury"];
 
-/// A query with no input.
 fn query(scopes: &[&str], path: &str) -> (u16, Json) {
     answer(&bank(), "GET", &format!("/trpc/{path}"), "", person(scopes))
 }
 
-/// A mutation with `input` as its JSON body.
 fn mutate(scopes: &[&str], path: &str, input: &str) -> (u16, Json) {
     let mut h = person(scopes);
     h.push(("content-type".to_owned(), "application/json".to_owned()));
@@ -120,7 +113,6 @@ fn int(j: &Json, key: &str) -> i128 {
     }
 }
 
-/// A decimal string in cents.
 fn cents(s: &str) -> i128 {
     s.replace('.', "").parse().unwrap()
 }
@@ -132,7 +124,6 @@ fn every_row_test(rows: &[Json]) {
     }
 }
 
-/// The typed Preview refusal for `engine`'s `action`.
 fn refusal(engine: &str, action: &str) -> Json {
     Json::obj([
         ("kind", Json::str("preview")),
@@ -143,8 +134,6 @@ fn refusal(engine: &str, action: &str) -> Json {
     ])
 }
 
-/// PRECONDITION_FAILED `preview.engine_not_built — <engine>:<action>`, the code as `data.cause` and the refusal as
-/// `data.preview`.
 fn expect_refused((status, body): (u16, Json), engine: &str, action: &str) {
     assert_eq!(status, 412, "{}", body.compact());
     let error = body.get("error").unwrap();
@@ -180,8 +169,6 @@ const RESTRICTIONS: [&str; 5] = [
     "balance_transfer",
     "money_transfer",
 ];
-
-// ---- credit card preview -------------------------------------------------------------------------------------------
 
 #[test]
 fn credit_card_is_labelled_blurred_covers_every_tab_and_serves_test_rows_with_no_invented_number() {
@@ -338,8 +325,6 @@ fn credit_card_refuses_a_caller_without_the_bank_scopes() {
     }
 }
 
-// ---- credit previews -----------------------------------------------------------------------------------------------
-
 #[test]
 fn credit_previews_serve_the_overdraft_personal_loan_business_term_loan_and_bureau_as_labelled_blurred_test_rows()
  {
@@ -371,7 +356,6 @@ fn credit_previews_serve_the_overdraft_personal_loan_business_term_loan_and_bure
 fn credit_previews_work_their_sample_figures_out_from_their_sample_amount_and_rate() {
     let (_, body) = query(READ, "creditPreviews.overview");
     let view = data(&body);
-    // Overdraft: limit × rate ÷ 12 months, half-up to cents (rate in hundredths of a percent).
     let overdraft = view.get("overdraft").unwrap();
     let rate = cents(text(overdraft, "rate"));
     for row in list(overdraft, "monthlyCost") {
@@ -380,7 +364,6 @@ fn credit_previews_work_their_sample_figures_out_from_their_sample_amount_and_ra
             (cents(text(row, "limit")) * rate * 2 + 120_000) / 240_000
         );
     }
-    // Personal loan: the total interest is the payments less the amount.
     let personal = view.get("personalLoan").unwrap();
     for t in list(personal, "terms") {
         assert_eq!(
@@ -388,7 +371,6 @@ fn credit_previews_work_their_sample_figures_out_from_their_sample_amount_and_ra
             cents(text(t, "monthly")) * int(t, "termMonths") - cents(text(personal, "amount"))
         );
     }
-    // Business: weekly × weeks = amount + flat fee.
     let business = view.get("businessTermLoan").unwrap();
     let amount = cents(text(business, "amount"));
     for t in list(business, "terms") {
@@ -502,8 +484,6 @@ fn credit_previews_refuse_an_action_a_product_does_not_offer_and_a_session_witho
         (403, "FORBIDDEN".to_owned())
     );
 }
-
-// ---- fraud preview -------------------------------------------------------------------------------------------------
 
 #[test]
 fn fraud_preview_is_labelled_blurred_and_serves_test_rows_only_with_no_invented_number() {

@@ -11,31 +11,6 @@ import { businessBlockFor, checkAccess, KYC_TIERS, regionsWithEntries, UNSET_SCR
 
 const CHAIN = 31337;
 
-/**
- * §22 AND §16.10, ASSERTED FROM INSIDE THE SERVICE.
- *
- * `custody-scan` checks the custody boundary from outside, over the whole repo.
- * This file checks it from in here, for two reasons: a repo-wide scanner can be
- * loosened in one place and quietly stop covering this service, and a scanner
- * cannot assert what `checkAccess` actually returns for this module.
- *
- * ── One dependency that needs its justification in the open ────────────────
- *
- * This service DOES depend on `@intafaced/ledger-client`, which svc-protocol
- * deliberately does not. It imports exactly one thing from it: the `/money`
- * subpath — `parseAmount`, `formatAmount`, `Amount`. That module is pure
- * arithmetic over scaled bigints with no I/O, no client and no recipe, and it
- * is the canonical answer to non-negotiable #3 ("never store money in a
- * `number`"). `packages/market-data` imports it for the same reason and ships
- * to the browser.
- *
- * The alternative was a second decimal parser living in this service, which is
- * how two implementations of money end up disagreeing in the last decimal
- * place. The tests below draw the line where it belongs: the money subpath is
- * allowed, the root export and the recipes are not, and that is checked here
- * per-file rather than left to the reviewer's memory.
- */
-
 const here = dirname(fileURLToPath(import.meta.url));
 const serviceRoot = join(here, '..');
 
@@ -51,12 +26,10 @@ function sourceFiles(dir: string): string[] {
 }
 
 const files = sourceFiles(join(serviceRoot, 'src')).map((path) => ({ path, body: readFileSync(path, 'utf8') }));
-/** Everything except this file, which necessarily quotes the patterns it bans. */
 const shipped = files.filter((f) => !f.path.endsWith('sovereignty.test.ts'));
 
 describe('svc-indexer · §22 — permissionless by architecture', () => {
   it('returns allowed.permissionless for every served region and every tier', () => {
-    // A whole-region business block (the US, OWNER 237) is not served; it is asserted refused below.
     const regions = [...regionsWithEntries(), 'DE', 'XX', 'JP', 'NG'].filter((r) => businessBlockFor(r) === undefined);
     expect(regions).toEqual(expect.arrayContaining(['GB', 'DE', 'XX', 'JP', 'NG']));
     for (const region of regions) {
@@ -75,8 +48,6 @@ describe('svc-indexer · §22 — permissionless by architecture', () => {
     }
   });
 
-  // OWNER 237 (8 Nov 2026): "US block: the US is blocked at launch as well as sanctioned countries, on the existing
-  // per-country switch." Zero-KYC never makes a blocked region served, and the refusal never asks for KYC.
   it('refuses the US denied.region_blocked at every tier, blocked by the business, never asking for KYC', () => {
     for (const kycTier of KYC_TIERS) {
       const decision = checkAccess({
@@ -116,10 +87,6 @@ describe('svc-indexer · §22 — permissionless by architecture', () => {
     expect(request.screening).toMatchObject({ listConfigured: false, declaration: 'unset', moneyGrade: 'unconfigured' });
   });
 
-  /**
-   * The control. If `checkAccess` were returning `allowed.permissionless` for
-   * everything, the assertions above would pass and mean nothing.
-   */
   it('still gates a custodial module — the assertions above are not vacuous', () => {
     expect(
       checkAccess({ module: 'bank', plane: 'fiat', region: 'DE', kycTier: 'none', regionFailClosed: false, screeningFailClosed: false })
@@ -143,14 +110,6 @@ describe('svc-indexer · §16.10 — the custody boundary, from inside', () => {
     }
   });
 
-  /**
-   * The ledger-client dependency is allowed at exactly one entry point.
-   *
-   * The root export re-exports `recipes`, `LedgerClient` and every account
-   * helper. `/money` re-exports arithmetic. Importing the root would put the
-   * whole write surface one autocomplete away, and `custody-scan` only catches
-   * it once someone has already named a recipe.
-   */
   it('reaches ledger-client only through the money subpath', () => {
     for (const { path, body } of shipped) {
       for (const match of body.matchAll(/from\s+['"](@intafaced\/ledger-client[^'"]*)['"]/g)) {
@@ -160,7 +119,6 @@ describe('svc-indexer · §16.10 — the custody boundary, from inside', () => {
   });
 
   it('declares no ledger URL and no signing key in its environment', async () => {
-    // Every variable the service's env schema declares, read from the schema the boot loads.
     vi.resetModules();
     for (const [key, value] of Object.entries(BOOT_ENV)) vi.stubEnv(key, value);
     try {
@@ -181,11 +139,6 @@ describe('svc-indexer · §16.10 — the custody boundary, from inside', () => {
     }
   });
 
-  /**
-   * PublicClient-only is the production write-surface ban. Live tests may talk
-   * to anvil through script helpers; production `src/` (non-test) must never
-   * name a chain-write verb that would move a user's funds.
-   */
   it('never sends a chain transaction from non-test source', () => {
     const production = shipped.filter((f) => !f.path.endsWith('.test.ts'));
     expect(production.length, 'expected production sources').toBeGreaterThan(5);
@@ -195,7 +148,6 @@ describe('svc-indexer · §16.10 — the custody boundary, from inside', () => {
   });
 
   it('EVM adapter constructs a PublicClient and never a WalletClient', async () => {
-    // Build the adapter against viem as it is, noting each client it asks viem for.
     const made: string[] = [];
     vi.resetModules();
     vi.doMock('viem', async (importOriginal) => {
@@ -235,16 +187,6 @@ describe('svc-indexer · §16.10 — the custody boundary, from inside', () => {
     expect(tsconfig.include).toEqual(['src/**/*']);
   });
 
-  /**
-   * A read model has no business writing anywhere but its own schema (§2).
-   * Every table this service touches is declared in its own migration.
-   *
-   * The Postgres store is driven, every method of it, against a stand-in that
-   * records each statement it is sent. Every INSERT, UPDATE and DELETE must name
-   * one of the service's own tables, unqualified (the connection's search_path is
-   * the service's schema), and nothing may move the search_path itself. A store
-   * method not in the table below fails the test, so a new write is driven too.
-   */
   it('writes to no schema but its own', async () => {
     const own = new Set([
       'blocks',
@@ -270,7 +212,6 @@ describe('svc-indexer · §16.10 — the custody boundary, from inside', () => {
         sent.push(first.join('$?'));
         return Promise.resolve(rows());
       }
-      // sql(rows, ...columns) and other helper forms: an inert fragment.
       return { fragment: true };
     };
     const sql = Object.assign(tag, {
@@ -375,7 +316,6 @@ describe('svc-indexer · §16.10 — the custody boundary, from inside', () => {
       position: () => store.position('TEST-USD', A),
       positionsOf: () => store.positionsOf(A, 2),
       markets: () => store.markets(2),
-      // A private builder of the pool reads' SELECT; called through Reflect because TypeScript hides it.
       poolSelect: async () => Reflect.apply(Reflect.get(store, 'poolSelect'), store, []),
     };
     const methods = Object.getOwnPropertyNames(PostgresProjectionStore.prototype).filter((name) => name !== 'constructor');
@@ -386,7 +326,6 @@ describe('svc-indexer · §16.10 — the custody boundary, from inside', () => {
 
     const WRITES = ['writeExplorerTokenFacts', 'noteExplorerTxPending', 'applyBlock', 'unwindTo', 'prune'];
     for (const name of methods) {
-      // A write must go through; a read over no rows may refuse, and still must write nothing.
       if (WRITES.includes(name)) await calls[name]!();
       else await calls[name]!().catch(() => undefined);
     }
@@ -395,7 +334,7 @@ describe('svc-indexer · §16.10 — the custody boundary, from inside', () => {
     for (const text of sent) {
       expect(text, 'moves the search_path').not.toMatch(/search_path|set_config/i);
       for (const match of text.matchAll(/\b(?:INSERT\s+INTO|DELETE\s+FROM|UPDATE)\s+([a-z_][\w.]*)/gi)) {
-        if (match[1]!.toLowerCase() === 'set') continue; // ON CONFLICT … DO UPDATE SET
+        if (match[1]!.toLowerCase() === 'set') continue;
         written.add(match[1]!.toLowerCase());
       }
     }
@@ -403,7 +342,6 @@ describe('svc-indexer · §16.10 — the custody boundary, from inside', () => {
       [...written].filter((table) => !own.has(table)),
       "a write outside the indexer's own tables",
     ).toEqual([]);
-    // Every own table is written by some path above, so the check is not vacuous.
     expect([...written].sort()).toEqual([...own].sort());
   });
 });

@@ -1,7 +1,3 @@
-//! Course records (`curriculum/courses.ts` `CourseRecords`): a course staff create on the desk, its outline, topics and
-//! history. Create is keyed by the slug; an edit or a move names the revision it was read at, so a repeat after a lost
-//! reply finds its own result one revision on. No money moves: `price` is a catalogue figure, a decimal string.
-
 use postgres::{GenericClient, Transaction};
 
 use crate::db::Store;
@@ -15,10 +11,8 @@ use crate::errors::Refusal;
 
 const EVENTS_SHOWN: i64 = 100;
 
-/// `ACADEMY_COURSE_STATES`.
 pub const STATES: [&str; 5] = ["draft", "published", "concluded", "archived", "deleted"];
 
-/// The columns of a `CourseRow`, from `academy.courses c`, with `items` given.
 fn columns(items: &str) -> String {
     format!(
         "c.id::text AS id, c.slug, c.title, c.summary, c.thumbnail_url, c.pricing, c.price::text AS price, c.price_asset, \
@@ -28,7 +22,6 @@ fn columns(items: &str) -> String {
     )
 }
 
-/// Items a learner can open, counted in the same read.
 const COUNTED: &str = "(SELECT count(*)::int FROM academy.course_items i WHERE i.course_id = c.id AND i.kind <> 'subheader')";
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -69,7 +62,6 @@ impl CourseRow {
         })
     }
 
-    /// `courseOf(row)`, in `academyCourseSchema`'s order.
     pub fn json(&self) -> Json {
         Json::obj([
             ("id", Json::str(&self.id)),
@@ -90,7 +82,6 @@ impl CourseRow {
     }
 }
 
-/// `canonicalPrice`: `25.50`, `25.500000000000000000` and `25.5` are one price.
 pub fn canonical_price(price: Option<&str>) -> Option<String> {
     let p = price?;
     if !p.contains('.') {
@@ -100,7 +91,6 @@ pub fn canonical_price(price: Option<&str>) -> Option<String> {
     Some(t.strip_suffix('.').unwrap_or(t).to_owned())
 }
 
-/// The details an edit sends, as the checked input holds them.
 struct Details<'a> {
     title: &'a str,
     summary: Option<&'a str>,
@@ -132,7 +122,6 @@ impl<'a> Details<'a> {
     }
 }
 
-/// `assertSlugFree`: never a reserved tab, a shipped course (a curriculum path) or a lesson's address.
 pub fn assert_slug_free(slug: &str) -> Result<(), Refusal> {
     spine::assert_slug_not_reserved(slug)?;
     if spine::PATHS.contains(&slug) || spine::get(slug).is_some() {
@@ -144,7 +133,6 @@ pub fn assert_slug_free(slug: &str) -> Result<(), Refusal> {
     Ok(())
 }
 
-/// The owner's outline limits. `None` is not set.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Limits {
     pub max_sections: Option<i64>,
@@ -204,7 +192,6 @@ fn event<C: GenericClient>(
     Ok(())
 }
 
-/// The kind (and target state) of this operator's own event at `revision`, when there is one.
 fn own_event<C: GenericClient>(
     c: &mut C,
     course_id: &str,
@@ -235,7 +222,6 @@ fn stale(row: &CourseRow, revision: i64) -> Result<(), Refusal> {
     Ok(())
 }
 
-/// The course row, locked (`FOR UPDATE OF c`), or `academy.course_not_found`.
 pub fn lock(tx: &mut Transaction<'_>, course_id: &str) -> Result<CourseRow, Refusal> {
     let sql = format!(
         "SELECT {} FROM academy.courses c WHERE c.id = $1::text::uuid FOR UPDATE OF c",
@@ -251,7 +237,6 @@ pub struct CourseRecords {
     pub limits: Limits,
 }
 
-/// One outline item as stored.
 struct OutlineItem {
     id: String,
     section_id: String,
@@ -263,7 +248,6 @@ struct OutlineItem {
     lesson_revision: Option<i64>,
 }
 
-/// One section with its items.
 pub struct OutlineSection {
     id: String,
     title: String,
@@ -297,7 +281,6 @@ impl OutlineSection {
         ])
     }
 
-    /// `[s.title, s.items.map(i => [i.kind, i.title, i.indent, i.url])]`, as the save compares it.
     fn shape(&self) -> Json {
         shape_json(
             &self.title,
@@ -334,7 +317,6 @@ fn shape_json<'a>(
     ])
 }
 
-/// One section of the outline a save sends.
 struct SectionIn<'a> {
     id: Option<&'a str>,
     title: &'a str,
@@ -376,7 +358,6 @@ fn sections_of(input: &Value) -> Vec<SectionIn<'_>> {
 }
 
 impl CourseRecords {
-    /// `create`: `assertSlugFree` before anything is read, then the insert keyed by the slug.
     pub fn create(
         &self,
         pool: &Store,
@@ -442,7 +423,6 @@ impl CourseRecords {
         })
     }
 
-    /// `duplicate`: a new draft at its own address, copied from any course; no learner record is read or written.
     pub fn duplicate(
         &self,
         pool: &Store,
@@ -706,7 +686,6 @@ impl CourseRecords {
         })
     }
 
-    /// `setTopics`: the topics as a whole over the revision read.
     pub fn set_topics(
         &self,
         pool: &Store,
@@ -917,7 +896,6 @@ impl CourseRecords {
         })
     }
 
-    /// `saveOutline`: both limits set and the outline inside them before anything is read.
     pub fn save_outline(
         &self,
         pool: &Store,
@@ -992,7 +970,6 @@ impl CourseRecords {
         })
     }
 
-    /// `get(courseId)` outside a transaction.
     pub fn get(&self, pool: &Store, course_id: &str) -> Result<Json, Refusal> {
         sql::client(pool, |c| Ok(self.get_in(c, course_id)?.json(self.limits)))
     }
@@ -1049,7 +1026,6 @@ impl CourseRecords {
         })
     }
 
-    /// `list({ state, limit })`: a missing page size refuses before anything is read.
     pub fn list(&self, pool: &Store, input: &Value) -> Result<Json, Refusal> {
         let Some(limit) = super::opt_int(input, "limit") else {
             return refuse(
@@ -1094,7 +1070,6 @@ impl CourseRecords {
                     None => counts.push((s, Json::int(n))),
                 }
             }
-            // The output schema keeps the five states, in order, and drops anything else.
             counts.retain(|(k, _)| STATES.contains(&k.as_str()));
             Ok(Json::obj([
                 (
@@ -1110,7 +1085,6 @@ impl CourseRecords {
         })
     }
 
-    /// `assertRoomForOneMore(tx, courseId, kind)`.
     pub fn assert_room_for_one_more(
         &self,
         tx: &mut Transaction<'_>,
@@ -1144,7 +1118,6 @@ fn missing() -> Refusal {
     }
 }
 
-/// `UPDATE academy.courses SET revision = revision + 1 ... RETURNING revision`.
 fn bump(tx: &mut Transaction<'_>, course_id: &str, now: i64) -> Result<i64, Refusal> {
     let r = first(
         tx,
@@ -1164,7 +1137,6 @@ pub fn topic_json(t: &postgres::Row) -> Result<Json, Refusal> {
     ]))
 }
 
-/// `AcademyCourseDetail`.
 pub struct Detail {
     pub course: CourseRow,
     topics: Vec<Json>,
@@ -1240,7 +1212,6 @@ fn outline<C: GenericClient>(c: &mut C, course_id: &str) -> Result<Vec<OutlineSe
     Ok(out)
 }
 
-/// `writeOutline`: stored sections and items keep their ids; positions move out of the way first.
 fn write_outline(
     tx: &mut Transaction<'_>,
     course_id: &str,
@@ -1469,8 +1440,6 @@ fn write_outline(
     Ok(())
 }
 
-/// `assertPeerCountsSet(tx, courseId)` (`curriculum/peer-review.ts`): a course is not published while one of its open
-/// assignments asks for peer reviews without the owner's counts.
 pub fn assert_peer_counts_set(tx: &mut Transaction<'_>, course_id: &str) -> Result<(), Refusal> {
     super::release::assert_peer_counts_set(tx, course_id)
 }

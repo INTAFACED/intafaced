@@ -1,10 +1,5 @@
 import { renderToString } from 'react-dom/server';
-import { describe, expect, it, vi } from 'vitest';
-// Server rendering has no external store snapshot for the language preference; read it directly.
-vi.mock('../../../../shared/preferences', async (original) => {
-  const real = await original<typeof import('../../../../shared/preferences')>();
-  return { ...real, usePreferences: () => real.currentPreferences() };
-});
+import { describe, expect, it } from 'vitest';
 import type { ReactElement } from 'react';
 import type { ApiResult } from '../../../../shared/api';
 import type { Resource } from '../../../../shared/resource';
@@ -34,7 +29,6 @@ const down = failed('', 503, 'unreachable');
 const soon = failed('pay.not_built', 501, 'not_supported');
 const forbidden = failed('pay.merchant_forbidden', 403);
 const noop = () => undefined;
-/** Every page: no service code may reach the reader (B8). */
 const expectPlain = (out: string) => expect(out).not.toMatch(/pay\.[a-z_]+/);
 const fresh = { asOf: '2026-10-15T11:59:56.000Z', lagSeconds: 4 };
 const quietHalts = ready<p.HaltStatus>({ readable: true, states: [] });
@@ -72,19 +66,6 @@ const payment = (patch: Partial<p.Payment> = {}): p.Payment => ({
   capturedAmount: '125.5',
   refundedAmount: '20',
   createdAt: '2026-10-14T09:00:00.000Z',
-  ...patch,
-});
-const settlement = (patch: Partial<p.Settlement> = {}): p.Settlement => ({
-  id: 'bb000001-0000-4000-8000-000000000001',
-  merchantId: '11111111-1111-4111-8111-111111111111',
-  window: 'TEST-2026-W41',
-  assetId: 'USDT',
-  gross: '1000',
-  fees: '15',
-  net: '985',
-  payoutMethod: null,
-  payoutRef: null,
-  status: 'posted',
   ...patch,
 });
 const portal = {} as PortalApi;

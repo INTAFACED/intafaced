@@ -40,7 +40,6 @@
  * it was before, and visibly not yet better.
  */
 
-import wire from '../assets/js/ix-wire.js';
 var authRefusal = require('../assets/js/auth-refusal.js');
 
 /** Every prefix svc-edge's route table actually serves. Longest prefix wins there. */

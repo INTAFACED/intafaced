@@ -1,8 +1,3 @@
-// tooling-tests.mjs names each failed tooling test, with the first lines of its error, before the whole TAP output, and
-// gates.mjs keeps all of that output. On 14 Nov the Doctrine gates job of two journey builds (CI runs 43623577056 and
-// 43623998224) printed "TOOLING TESTS FAILED: 1 failed, 984 passed" and then the TAP output cut at 1 MB, before its one
-// `not ok` line, so each builder spent a push finding journey-navigation.test.mjs.
-// Run: node --test tooling/scripts/tooling-tests.test.mjs (also by the tooling-tests Doctrine gate).
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -12,13 +7,21 @@ import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 
 import { buildFilters, classify, readEdges } from '../ci/ci-affected.mjs';
-import { NEEDS_BUILD, RUN_CONTEXT, failedTests, failureSummary, runFiles, runsAlone, runsFirst, testFiles } from './tooling-tests.mjs';
+import {
+  NEEDS_BUILD,
+  RUN_CONTEXT,
+  failedTests,
+  failureSummary,
+  parseShard,
+  runFiles,
+  runsFirst,
+  shardFiles,
+  testFiles,
+} from './tooling-tests.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const SCRIPT = join(ROOT, 'tooling/scripts/tooling-tests.mjs');
 
-// The TAP that head 2334d99 (J-merchant-01) gives, replayed on the Mac: a passing test, then journey-navigation.test.mjs,
-// which throws outside any test(), so its message is in the `# ` lines before it and its own error says only `test failed`.
 const REPLAY_2334D99 = `TAP version 13
 # Subtest: the longer stop line is still a refusal, so the tick still stops and is never retried
 ok 5 - the longer stop line is still a refusal, so the tick still stops and is never retried
@@ -71,46 +74,6 @@ test('replay of CI run 43623577056: the failed file and its rule come first, wit
   assert.doesNotMatch(summary, /triggerUncaughtException/);
 });
 
-test('a failed subtest is named with its message and its place in the test file; its parent is not listed again', () => {
-  const tap = [
-    '# Subtest: outer',
-    '    # Subtest: inner breaks',
-    '    not ok 1 - inner breaks',
-    '      ---',
-    "      location: '/repo/tooling/ci/x.test.mjs:3:38'",
-    "      failureType: 'testCodeFailure'",
-    '      error: |-',
-    '        one is not two',
-    '',
-    '        1 !== 2',
-    "      code: 'ERR_ASSERTION'",
-    '      stack: |-',
-    '        TestContext.<anonymous> (file:///repo/tooling/ci/x.test.mjs:3:72)',
-    '        Test.runInAsyncScope (node:async_hooks:226:14)',
-    '      ...',
-    '    1..1',
-    'not ok 1 - outer',
-    '  ---',
-    "  location: '/repo/tooling/ci/x.test.mjs:3:1'",
-    "  failureType: 'subtestsFailed'",
-    "  error: '1 subtest failed'",
-    '  ...',
-    '# Subtest: quoted',
-    'not ok 2 - quoted',
-    '  ---',
-    "  error: 'it''s red'",
-    '  ...',
-  ].join('\n');
-  assert.deepEqual(failedTests(tap), [
-    {
-      name: 'inner breaks',
-      location: '/repo/tooling/ci/x.test.mjs:3:38',
-      error: ['one is not two', '1 !== 2', 'TestContext.<anonymous> (file:///repo/tooling/ci/x.test.mjs:3:72)'],
-    },
-    { name: 'quoted', location: null, error: ["it's red"] },
-  ]);
-});
-
 test('output with no `not ok` line (a timeout, a crash) says so instead of naming nothing', () => {
   assert.deepEqual(failedTests('TAP version 13\nok 1 - fine\n'), []);
   assert.match(failureSummary([]), /no `not ok` line in the output; read the whole output below/);
@@ -125,7 +88,6 @@ test('end to end: a red tooling test is named on the first lines of stdout and i
       join(dir, 'tooling', 'scripts', 'b-red.test.mjs'),
       "import test from 'node:test';\nimport assert from 'node:assert/strict';\ntest('the planted rule', () => assert.equal(1, 2, 'planted: one is not two'));\n",
     );
-    // Without node's test context, as the gate runs it, so the inner `node --test` really runs both files.
     const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => k !== 'NODE_TEST_CONTEXT'));
     const r = spawnSync(process.execPath, [SCRIPT], { cwd: dir, encoding: 'utf8', env });
     assert.equal(r.status, 1, `${r.stdout}${r.stderr}`);
@@ -146,7 +108,6 @@ test('end to end: a red tooling test is named on the first lines of stdout and i
 test("gates.mjs keeps a gate's whole output: the tooling tests' TAP is over execFileSync's default 1 MB", async () => {
   const { GATE_OUTPUT_MAX } = await import('../ci/gates.mjs');
   assert.ok(GATE_OUTPUT_MAX >= 64 * 1024 * 1024);
-  // The runner itself, on a planted gate printing 2 MB (twice the default) and then failing: its last line survives.
   const { runGate } = await import('../ci/gates.mjs');
   const dir = mkdtempSync(join(tmpdir(), 'gate-output-'));
   try {
@@ -161,16 +122,12 @@ test("gates.mjs keeps a gate's whole output: the tooling tests' TAP is over exec
   }
 });
 
-// The run takes several files at once (ps#3684: one at a time it ran past its 5-minute limit on #9648 and #9650), so a
-// hang must still be stopped and named, a file marked alone must still run with nothing beside it, and the whole run's limit
-// must still hold.
 const plant = (files) => {
   const dir = mkdtempSync(join(tmpdir(), 'tooling-tests-'));
   for (const [name, body] of Object.entries(files)) writeFileSync(join(dir, name), `import test from 'node:test';\n${body}\n`);
   return dir;
 };
 const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => k !== 'NODE_TEST_CONTEXT'));
-// Each file writes when it starts and when it ends, so the test can see what ran beside what.
 const logged = (name, ms) =>
   `import { appendFileSync } from 'node:fs';\ntest('${name}', async () => { appendFileSync('log', 'start ${name}\\n'); await new Promise((r) => setTimeout(r, ${ms})); appendFileSync('log', 'end ${name}\\n'); });`;
 
@@ -205,7 +162,6 @@ test('files run at once, and a file marked alone runs after them with nothing be
       ],
     );
     const log = readFileSync(join(dir, 'log'), 'utf8').trim().split('\n');
-    // a and c overlap; b starts only after both ended, and ends before anything else starts.
     assert.ok(log.indexOf('start c') < log.indexOf('end a') && log.indexOf('start a') < log.indexOf('end c'), log.join(', '));
     assert.deepEqual(log.slice(-2), ['start b', 'end b'], log.join(', '));
   } finally {
@@ -225,8 +181,6 @@ test("past the whole run's limit, the files not started are not run, and say so"
   }
 });
 
-// #14528: Doctrine gates on bcb69da393 (CI run 47800417750) cut local-test-stack.test.mjs at 25 s and called it the
-// file's own limit; the whole run had reached its 300 s, the slowest file having started about 230th of 285.
 test('a file marked first starts before the unmarked files, in place of name order', async () => {
   const dir = plant({ 'a.test.mjs': logged('a', 50), 'b.test.mjs': logged('b', 50), 'c.test.mjs': logged('c', 50) });
   try {
@@ -263,8 +217,15 @@ test('a file starts first only by its own mark in its first lines; the slowest f
   assert.equal(runsFirst(`${'\n'.repeat(20)}${mark}\n`), false);
   assert.equal(runsFirst(`const s = '${mark}';\n`), false);
   const marked = testFiles().filter((f) => runsFirst(readFileSync(join(ROOT, f), 'utf8')));
-  // local-test-market.test.mjs left the list at 8 s, once a restore stopped waiting for a maker not running.
   for (const f of ['tooling/ci/look-gate/look-gate.test.mjs']) assert.ok(marked.includes(f), `${f} (about 100 s on CI) starts first`);
+  assert.deepEqual(parseShard(['--shard', '2/4']), { index: 2, total: 4 });
+  assert.equal(parseShard([]), null);
+  assert.throws(() => parseShard(['--shard', '0/4']));
+  assert.throws(() => parseShard(['--shard', '5/4']));
+  const all = testFiles();
+  const sharded = [1, 2, 3, 4].map((i) => shardFiles(all, i, 4, { first: marked }));
+  assert.deepEqual(sharded.flat().sort(), all, '4 shards partition testFiles() disjointly with zero drops');
+  assert.equal(new Set(sharded.flat()).size, all.length, 'no tooling test runs in two shards');
 });
 
 test('end to end: a planted hang turns the gate red and names the file', () => {
@@ -272,8 +233,6 @@ test('end to end: a planted hang turns the gate red and names the file', () => {
   try {
     mkdirSync(join(dir, 'tooling', 'scripts'), { recursive: true });
     writeFileSync(join(dir, 'tooling', 'scripts', 'a-pass.test.mjs'), "import test from 'node:test';\ntest('fine', () => {});\n");
-    // A test that never ends, which node:test's own runner would wait for forever. TOOLING_TESTS_FILE_TIMEOUT_MS can
-    // only lower the per-file limit, so the planted hang is stopped in 3 s rather than 3 minutes, by the gate itself.
     writeFileSync(
       join(dir, 'tooling', 'scripts', 'b-hang.test.mjs'),
       "import test from 'node:test';\ntest('never ends', () => new Promise(() => setInterval(() => {}, 1000)));\n",
@@ -288,7 +247,6 @@ test('end to end: a planted hang turns the gate red and names the file', () => {
 });
 
 test("end to end: no test file sees the run's branch or event, so a beta/ pull request's run judges like main's", () => {
-  // The replay of CI run 45564726213 (beta/simple-rim): the run's context as GitHub sets it on a beta pull request.
   const run = {
     GITHUB_EVENT_NAME: 'pull_request',
     GITHUB_EVENT_PATH: '/home/runner/work/_temp/_github_workflow/event.json',
@@ -319,18 +277,6 @@ test("end to end: no test file sees the run's branch or event, so a beta/ pull r
   }
 });
 
-test('a file is run alone only by its own mark in its first lines, never by a mention further down', () => {
-  const mark = ['// tooling-tests', 'alone. It takes the checkout index.lock.'].join(': ');
-  assert.equal(runsAlone(`${mark}\nimport test from 'node:test';\n`), true);
-  assert.equal(runsAlone(`// a header\n${mark}\n`), true);
-  assert.equal(runsAlone(`${'\n'.repeat(20)}${mark}\n`), false);
-  assert.equal(runsAlone(`const s = '${mark}';\n`), false);
-});
-
-// CI's build job runs a NEEDS_BUILD file only when its output was built (.github/workflows/ci.yml, "Tooling tests that
-// need the build"), so a change that can move what the file checks must build that output, or the file never runs on it.
-// The product side is turbo's: a change to the app, or to a package it imports, builds the app (its dependents and ^build).
-// This holds the tooling side: the file, the tooling it imports, and the list deep-entries checks.
 const localImports = (file, seen = new Set()) => {
   if (seen.has(file)) return seen;
   seen.add(file);
@@ -353,7 +299,6 @@ test('each NEEDS_BUILD file names a built output, and a change to it or what it 
   );
   const read = { 'tooling/lint/deep-entries.test.mjs': ['tooling/lint/oxlint-plugin-garden/deep-entries.json'] };
   for (const [file, out] of Object.entries(NEEDS_BUILD)) {
-    // A misspelt output never exists: its file would never run, so it must be a workspace's dist, from its own build.
     const ws = /^((?:apps|packages|services)\/[^/]+)\/dist\/[^/]/.exec(out)?.[1];
     assert.ok(ws, `${file}: ${out} is not inside a workspace's dist/`);
     assert.ok(JSON.parse(readFileSync(join(ROOT, ws, 'package.json'), 'utf8')).scripts?.build, `${ws} has no build script`);

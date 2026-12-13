@@ -1,12 +1,8 @@
 import { defineProcedure } from './procedure.js';
 import { academyPublishedCourseListSchema, academyPublishedCoursesInputSchema } from './academy-courses.js';
 
-// Written by tooling/codemod/call-records from the router; edit freely, the codemod only appends.
-/** svc-academy `publicAuthoredCourses.*`, one record per call: svc-academy mounts each (`mountRecord`) and every app caller calls it by its record. */
-
 const base = { service: 'svc-academy', module: 'academy', transport: 'trpc' } as const;
 
-/** AC-catalogue-03: the published courses staff made, newest first, up to the page asked for. */
 export const ACADEMY_PUBLIC_AUTHORED_COURSES = defineProcedure({
   ...base,
   name: 'academy.publicAuthoredCourses',

@@ -1,53 +1,40 @@
-// volt-room: /coin/:asset
-import { useMemo, useState } from 'react';
-import { useWhenSet } from '../../../shared/outside';
-import { MonitorTemplate, RoomBar, Skeleton } from '@intafaced/ui/lit/templates';
-import type { RoomState } from '@intafaced/ui/lit/templates';
+import { useMemo, useState, type ReactNode } from 'react';
+import { BackBesideSearch, Col, Grid, Icon, Key, Skel } from '@intafaced/ui/app';
+import { AppScope } from '../../../shared/app-system';
+import { useMediaQuery, useWhenSet } from '../../../shared/outside';
 import type { ScreenProps } from '../../../app/screen-types';
 import { AboutSection } from './AboutSection';
-import { aboutFor } from './about';
-import { CoinBar } from './CoinBar';
+import { AlsoMoving } from './AlsoMoving';
+import { CoinActivity } from './CoinActivity';
+import { useCoinAccount } from './coin-account';
+import { CoinDetails, holdingOf } from './CoinDetails';
 import { coinCopy, coinName } from './copy';
 import {
-  BuyCard,
-  coinHref,
+  normalizePair,
   dec,
   everyMarket,
   isHiddenPath,
-  KitState,
-  LinkButton,
+  marketName,
   navigate,
   PAR_ASSETS,
-  refusalCopy,
-  useFavorites,
   useMarketCatalogue,
   usePortfolio,
-  usePreferences,
-  useSession,
   type Loadable,
   type MarketRow,
   type PortfolioSummary,
   type TickerRow,
 } from './deps';
-import { coinMarkets, pickMarket } from './coin-math';
+import { coinMarkets, heldEverywhere, pickMarket } from './coin-math';
 import { CoinPrices, useVenueTickerStates, VenueChartScope } from './coin-prices';
+import { Empty, Problem } from './parts';
 import { QuotePicker } from './QuotePicker';
 import { useTickerStates } from './use-ticker-states';
-import { KeyStats, holdingOf } from './KeyStats';
-import { PriceCard } from './PriceCard';
-import { RecentActivity } from './RecentActivity';
-import { YourCoin } from './YourCoin';
-import { RecurringBuyButton } from '../../../screens/trade/copybots/RecurringBuy';
-import './coin-room.css';
+import { CoinHead, PriceCard } from './PriceCard';
+import { YourPosition } from './YourCoin';
+import './coin-app.css';
 
 const ASSET = /^[A-Z0-9]{2,12}$/;
-const READY: RoomState = { kind: 'ready' };
 
-/**
- * Coin page (UI-SPEC 5.5), `/coin/:asset`, on the kit's monitor template: the coin bar (the room's own bar), price and
- * chart with range pills, the Simple Buy card (Pro: a "Trade" button to the desk), key stats, what you hold, About, and
- * your recent trades in this coin.
- */
 export default function CoinScreen({ params }: ScreenProps) {
   const asset = (params.asset ?? '').trim().toUpperCase();
   const catalogue = useMarketCatalogue();
@@ -57,223 +44,224 @@ export default function CoinScreen({ params }: ScreenProps) {
   const listed = markets.status === 'ready' && markets.data.some((m) => m.base === asset || m.quote === asset);
   const held = portfolio.status === 'ready' && portfolio.data.holdings.some((h) => h.asset === asset);
   const settled = markets.status === 'ready' || markets.status === 'empty';
-  // Unknown asset in the address: back to the markets list (UI-SPEC 5.5). A coin the person holds is known even with no
-  // market, so the portfolio is waited for first.
   const unknown = !ASSET.test(asset) || (settled && !listed && portfolio.status !== 'loading' && !held);
   useWhenSet(unknown ? '/trade' : null, (to) => navigate(to, true));
 
   if (unknown) return null;
   if (markets.status === 'error' || markets.status === 'refused')
     return (
-      <Frame asset={asset}>
-        <section data-testid="coin-problem">
-          <MarketsProblem markets={markets} />
-        </section>
-      </Frame>
+      <Room asset={asset}>
+        <Col span={8}>
+          <section className="app-panel app-heropanel app-heropanel--open coin-hero" data-testid="coin-markets-failed">
+            <div className="app-balance">
+              <HeadOnly asset={asset} />
+            </div>
+            <MarketsProblem markets={markets} />
+          </section>
+        </Col>
+      </Room>
     );
   if (!settled || (markets.status === 'empty' && portfolio.status === 'loading')) return <PageSkeleton asset={asset} />;
   return (
-    <div data-testid="if-coin" className="coin-room" data-lit-empty="inline">
+    <Room asset={asset}>
       <CoinPrices venue={catalogue.source === 'venue' ? catalogue.tickers : null}>
-        <CoinPage
-          key={asset}
-          asset={asset}
-          spot={catalogue.markets.status === 'ready' ? catalogue.markets.data : []}
-          perpetuals={catalogue.perpetuals.status === 'ready' ? catalogue.perpetuals.data : []}
-          venue={catalogue.source === 'venue'}
-          portfolio={portfolio}
-        />
+        <CoinPage key={asset} asset={asset} catalogue={catalogue} portfolio={portfolio} />
       </CoinPrices>
-    </div>
+    </Room>
   );
 }
 
-/** The room with only its title and one part: the markets could not be read. */
-function Frame({ asset, children }: { asset: string; children: React.ReactNode }) {
+function Room({ asset, children }: { asset: string; children: ReactNode }) {
   const copy = coinCopy.useCopy();
   const name = coinName(asset, copy) ?? asset;
   return (
-    <div data-testid="if-coin" className="coin-room" data-lit-empty="inline">
-      <MonitorTemplate title={copy.t('{name} price', { name })} state={READY} figures={[]} chart={children} />
+    <div data-testid="if-coin" className="coin-room">
+      <BackBesideSearch />
+      <AppScope label={copy.t('{name} price', { name })}>
+        <Grid>{children}</Grid>
+      </AppScope>
     </div>
   );
 }
 
-function MarketsProblem({ markets }: { markets: Loadable<MarketRow[]> }) {
-  const { t } = coinCopy.useCopy();
-  if (markets.status === 'error')
-    return <KitState kind="error" title={t('Couldn’t load the price')} onRetry={markets.retry} retryLabel={t('Try again')} />;
-  if (markets.status === 'refused') {
-    const words = refusalCopy(markets.code);
-    return <KitState kind="refused" title={words.title} body={words.body} code={words.reference} action={words.action} />;
-  }
-  return null;
+function HeadOnly({ asset }: { asset: string }) {
+  const copy = coinCopy.useCopy();
+  return <CoinHead asset={asset} name={coinName(asset, copy)} market={null} />;
 }
 
-/** The page's final shape while the markets load: the bar, the title, and the template's own placeholders. */
+function MarketsProblem({ markets }: { markets: Extract<Loadable<MarketRow[]>, { status: 'error' | 'refused' }> }) {
+  const { t } = coinCopy.useCopy();
+  return <Problem load={markets} title={t('Couldn’t load the price')} testId="coin-problem" />;
+}
+
 function PageSkeleton({ asset }: { asset: string }) {
-  const copy = coinCopy.useCopy();
-  const name = coinName(asset, copy) ?? asset;
+  const { t } = coinCopy.useCopy();
   return (
     <div aria-busy="true" data-testid="coin-loading">
-      <div data-testid="if-coin" className="coin-room" data-lit-empty="inline">
-        <MonitorTemplate
-          title={copy.t('{name} price', { name })}
-          bar={
-            <RoomBar marks={{ 'data-testid': 'coin-bar' }}>
-              <Skeleton shape="text" count={1} />
-            </RoomBar>
-          }
-          state={{ kind: 'loading' }}
-          figures={[]}
-          chart={null}
-          panels={null}
-          related={null}
-        />
-      </div>
+      <Room asset={asset}>
+        <Col span={8}>
+          <section className="app-panel app-heropanel app-heropanel--open coin-hero" data-region="chart">
+            <div className="app-balance">
+              <HeadOnly asset={asset} />
+              <Skel rows={1} label={t('Last trade price')} />
+            </div>
+            <div className="coin-wait">
+              <Skel rows={3} label={t('Loading the chart')} />
+            </div>
+          </section>
+        </Col>
+      </Room>
     </div>
   );
 }
 
 function CoinPage({
   asset,
-  spot,
-  perpetuals,
-  venue,
+  catalogue,
   portfolio,
 }: {
   asset: string;
-  spot: MarketRow[];
-  perpetuals: MarketRow[];
-  /** True while the venue door is on here: its prices, its candles, and its desks for a Trade button. */
-  venue: boolean;
+  catalogue: ReturnType<typeof useMarketCatalogue>;
   portfolio: Loadable<PortfolioSummary>;
 }) {
   const copy = coinCopy.useCopy();
   const { t } = copy;
-  const { layoutMode } = usePreferences();
-  const { userId } = useSession();
-  const favorites = useFavorites(userId);
   const name = coinName(asset, copy);
+  const account = useCoinAccount(asset);
+  const [details, setDetails] = useState(() => new URLSearchParams(window.location.search).get('open') === 'repeat-buy');
+  const wide = useMediaQuery('(min-width: 1024px)');
 
-  // The coin's markets: a coin that is a dollar itself (USDT, USDC) has none; other coins price against USDT, then USDC.
+  const spot = useMemo(() => (catalogue.markets.status === 'ready' ? catalogue.markets.data : []), [catalogue.markets]);
+  const perpetuals = useMemo(() => (catalogue.perpetuals.status === 'ready' ? catalogue.perpetuals.data : []), [catalogue.perpetuals]);
+  const venue = catalogue.source === 'venue';
   const stable = PAR_ASSETS.has(asset);
   const coin = useMemo(() => coinMarkets(asset, stable, spot, perpetuals), [asset, stable, spot, perpetuals]);
   const quotes = coin.spot.map((m) => m.quote);
   const [chosen, setChosen] = useState<string | null>(null);
-  // Which of the coin's markets can be priced: a listed market with no open book answers "no market" on its ticker. The
-  // page prices against the first quote that can be; with none, it keeps the "no market" card and still offers the quotes.
   const symbols = [...coin.spot, ...(coin.perpetual ? [coin.perpetual] : [])].map((m) => m.symbol);
   const venueStates = useVenueTickerStates(symbols);
   const ownStates: Readonly<Record<string, Loadable<TickerRow>>> = useTickerStates(venueStates ? [] : symbols);
   const { market, priced, quote } = pickMarket(coin, venueStates ?? ownStates, chosen);
   const perpetual = market !== null && market === coin.perpetual;
-  const pair = market ? (perpetual ? market.symbol : `${market.base}/${market.quote}`) : null;
-  const tradeHref = market
+  const deskHref = market
     ? perpetual
       ? isHiddenPath('/trade/futures')
         ? null
         : `/trade/futures/${encodeURIComponent(market.symbol)}`
-      : coinHref(asset, 'pro', market.symbol)
+      : `/trade/spot/${normalizePair(market.symbol)}`
     : null;
-  const buyCard = market !== null && layoutMode !== 'pro' && !perpetual && !venue;
 
   const holding = holdingOf(portfolio, asset);
-  const holds = holding !== null && holding !== 'unknown' && (dec(holding.total) ?? 0n) > 0n ? holding : null;
-  const hasAbout = aboutFor(asset) !== null;
+  const ledgerHolds = holding !== null && holding !== 'unknown' && (dec(holding.total) ?? 0n) > 0n ? holding : null;
+  const marketState = market ? (venueStates ?? ownStates)[market.symbol] : undefined;
+  const dollarPrice =
+    market && !perpetual && PAR_ASSETS.has(market.quote) && marketState?.status === 'ready' ? (marketState.data.last ?? null) : null;
+  const holds = heldEverywhere(asset, ledgerHolds, account?.status === 'ready' ? account.data.held : null, dollarPrice);
+  const perpSet = useMemo(() => new Set(perpetuals.map((m) => m.symbol)), [perpetuals]);
+  const allMarkets = useMemo(() => [...spot, ...perpetuals], [spot, perpetuals]);
+
+  const keys = market ? (
+    <>
+      {isHiddenPath('/trade/buy') ? null : (
+        <Key variant={wide ? 'grey' : 'lime'} href={`/trade/buy?asset=${encodeURIComponent(asset)}`} data-testid="buy-button">
+          <Icon name="trade" small />
+          {t('Buy or sell')}
+        </Key>
+      )}
+      {deskHref ? (
+        <Key variant="grey" href={deskHref} data-testid="trade-button">
+          <Icon name="desk" small />
+          {t('Trade on the desk')}
+        </Key>
+      ) : null}
+    </>
+  ) : null;
+  const marketWords = market ? (
+    <span data-testid="pair">
+      {t(perpetual ? '{market}, perpetual' : '{market}, spot', {
+        market: marketName(perpetual ? market.symbol : `${market.base}/${market.quote}`),
+      })}
+    </span>
+  ) : null;
 
   return (
-    <MonitorTemplate
-      title={t('{name} price', { name: name ?? asset })}
-      mode={layoutMode === 'pro' ? 'pro' : 'simple'}
-      bar={
-        <CoinBar
-          asset={asset}
-          name={name}
-          hasAbout={hasAbout}
-          star={market ? { on: favorites.isFavorite(market.symbol), toggle: () => favorites.toggle(market.symbol) } : null}
-        />
-      }
-      roomAction={
-        pair ? (
-          <span className="lt-hint" data-testid="pair">
-            {pair}
-          </span>
-        ) : undefined
-      }
-      state={READY}
-      figures={[]}
-      chart={
-        stable ? (
-          <DollarCard asset={asset} />
+    <>
+      <Col span={8}>
+        {stable ? (
+          <DollarCard asset={asset} name={name} />
         ) : market ? (
-          <ChartScope venue={venue}>
+          <ChartScope venue={venue} asset={asset} name={name}>
             <PriceCard
               key={market.symbol}
               asset={asset}
+              name={name}
+              market={marketWords}
               symbol={market.symbol}
-              tickSize={market.tickSize}
-              quotes={perpetual ? [] : priced}
               quote={perpetual ? market.quote : (quote ?? market.quote)}
-              onQuote={setChosen}
               perpetual={perpetual}
+              keys={keys}
             />
           </ChartScope>
         ) : (
-          <section data-testid="coin-nomarket" className="lt-stack">
+          <section data-testid="coin-nomarket" className="app-panel app-heropanel coin-hero">
+            <div className="app-balance">
+              <CoinHead asset={asset} name={name} market={null} />
+            </div>
             {!stable && !priced.length && quotes.length > 1 && quote ? (
-              <QuotePicker quotes={quotes} quote={quote} onQuote={setChosen} />
+              <div className="coin-more">
+                <QuotePicker quotes={quotes} quote={quote} onQuote={setChosen} />
+              </div>
             ) : null}
-            <KitState
-              kind="empty"
-              title={
-                quote && quotes.length > 1 ? t('No pair market title', { pair: `${asset}/${quote}` }) : t('No market title', { asset })
-              }
-              body={t('No market body')}
+            <Empty
+              name={quote && quotes.length > 1 ? t('No pair market title', { pair: `${asset}/${quote}` }) : t('No market title', { asset })}
+              sub={t('No market body')}
               action={{ label: t('Go to Markets'), href: '/trade' }}
             />
           </section>
-        )
-      }
-      panels={
-        <div className="lt-stack">
-          {holds ? <YourCoin asset={asset} holding={holds} /> : null}
-          <AboutSection asset={asset} name={name ?? asset} />
-          <RecentActivity asset={asset} />
+        )}
+      </Col>
+      <div className="app-c4 app-stack app-stack--col coin-side">
+        {account ? <YourPosition asset={asset} account={account} holding={holds} /> : null}
+        <AboutSection asset={asset} name={name ?? asset} onDetails={() => setDetails(true)} />
+        <AlsoMoving asset={asset} markets={allMarkets} perpetuals={perpSet} tickers={catalogue.tickers} venue={venue} />
+      </div>
+      {account ? (
+        <div className="app-c8 coin-activity">
+          <CoinActivity asset={asset} name={name ?? asset} account={account} own={!venue} />
         </div>
-      }
-      related={
-        <div className="lt-stack">
-          {buyCard ? <BuyCard key={asset} initialAsset={asset} compact lockAsset /> : null}
-          {market && !buyCard && tradeHref && pair ? (
-            <LinkButton href={tradeHref} tone="primary" data-testid="trade-button">
-              {t('Trade {pair}', { pair })}
-            </LinkButton>
-          ) : null}
-          {/* A recurring buy of a basket, this coin first, on the person's own venue account (J-copy-bots-otc-16). */}
-          {!stable ? <RecurringBuyButton asset={asset} /> : null}
-          {market || !holds ? (
-            <KeyStats asset={asset} symbol={market?.symbol ?? null} tickSize={market?.tickSize ?? null} portfolio={portfolio} />
-          ) : null}
-        </div>
-      }
-    />
+      ) : null}
+      {details ? (
+        <CoinDetails
+          asset={asset}
+          name={name ?? asset}
+          symbol={market?.symbol ?? null}
+          portfolio={portfolio}
+          quotePicker={!perpetual && priced.length > 1 && quote ? <QuotePicker quotes={priced} quote={quote} onQuote={setChosen} /> : null}
+          onClose={() => setDetails(false)}
+        />
+      ) : null}
+    </>
   );
 }
 
-/** The price card's chart reads the venue's candles while the venue door is on, our own book's otherwise. */
-function ChartScope({ venue, children }: { venue: boolean; children: React.ReactNode }) {
-  return venue ? <VenueChartScope>{children}</VenueChartScope> : <>{children}</>;
+function ChartScope({ venue, asset, name, children }: { venue: boolean; asset: string; name: string | null; children: ReactNode }) {
+  return venue ? (
+    <VenueChartScope head={<CoinHead asset={asset} name={name} market={null} />}>{children}</VenueChartScope>
+  ) : (
+    <>{children}</>
+  );
 }
 
-/** USDT and USDC: counted at one dollar, with no chart, no range pills and no buy card (UI-SPEC 5.5). */
-function DollarCard({ asset }: { asset: string }) {
+function DollarCard({ asset, name }: { asset: string; name: string | null }) {
   const { t } = coinCopy.useCopy();
   return (
-    <section aria-label={t('{name} price', { name: asset })}>
-      <p className="lt-figure" data-testid="dollar-price">
-        <span>{t('Dollar price')}</span> <span className="lt-hint">{t('Counted at 1 USD')}</span>
-      </p>
+    <section className="app-panel app-heropanel coin-hero" aria-label={t('{name} price', { name: name ?? asset })}>
+      <div className="app-balance">
+        <CoinHead asset={asset} name={name} market={null} />
+        <p className="app-hero app-num" data-testid="dollar-price">
+          <span>{t('Dollar price')}</span> <span className="app-label app-t2">{t('Counted at 1 USD')}</span>
+        </p>
+      </div>
     </section>
   );
 }

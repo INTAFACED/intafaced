@@ -5,7 +5,6 @@ import type { StrategyRepository } from '../studio/repository.js';
 import type { NotifyRepository, StoredAlert } from './repository.js';
 import { fillEventId, renderTemplate } from './rules.js';
 
-/** What the sweep publishes for one fill under one alert: `intafaced.quant.order.filled`'s payload. */
 export interface FillAnnouncement {
   readonly eventId: string;
   readonly userId: string;
@@ -23,7 +22,6 @@ export interface FillAnnouncement {
   readonly channels: ('email' | 'sms' | 'push')[];
 }
 
-/** Hands one announcement to the bus under its event id. Resolves null while no bus is connected: nothing is marked. */
 export type FillSink = () => Promise<((fill: FillAnnouncement) => Promise<void>) | null>;
 
 export interface SweepDeps {
@@ -37,17 +35,9 @@ export interface SweepDeps {
   readonly log?: (message: string, err?: unknown) => void;
 }
 
-/** A batch size for reading alerts and runs, not a business limit. */
 const PAGE = 100;
-/** How long after its stop a paper run's last fills are still looked for: a stop between two sweeps loses none. */
 const STOPPED_GRACE_MS = 10 * 60_000;
 
-/**
- * The server-side fill alert sweep (AL-live-06, AL-alerts-01). For each alert, the paper runs of its strategy version are
- * read as the screen reads them, from the venue's own closed candles; each fill made at or after the alert was created
- * and not yet announced is published, then marked. Nothing here needs a browser. A crash between publish and mark
- * publishes the same event id again, and svc-notify writes one notice per id. Returns how many fills were published.
- */
 export async function sweepFillAlerts(deps: SweepDeps): Promise<number> {
   const now = deps.now ?? (() => Date.now());
   const publish = await deps.sink();
@@ -60,7 +50,6 @@ export async function sweepFillAlerts(deps: SweepDeps): Promise<number> {
       try {
         published += await sweepOne(deps, alert, publish, now());
       } catch (err) {
-        // One alert that cannot be read (its run's candles are unreachable) waits for the next sweep; the rest go on.
         deps.log?.(`quant fill alert ${alert.id} not swept`, err);
       }
     }

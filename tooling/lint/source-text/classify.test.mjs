@@ -1,5 +1,3 @@
-// The classifier of tests that read source text: it finds the block a read sits in or feeds, refuses to delete a
-// protected test or one whose guard does not exist, and deletes a guarded site's block, its read and its dead imports.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { applyDeletes, blocks, classify, closeOf, facts, guardError, pruneImports } from './classify.mjs';

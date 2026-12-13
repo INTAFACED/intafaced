@@ -1,15 +1,7 @@
-//! svc-bank's database: the `bank` schema in Postgres, through one bounded pool (`service_kit::pg`) made once in the
-//! binary and passed to every slice (`docs/agents/shape.md` rule 5).
-//!
-//! Every connection is opened as `index.ts` opens its `postgres(...)` pool: `search_path` `bank,public` and the
-//! service's `application_name`, at most `DATABASE_POOL_MAX` connections. [`transaction`] runs a closure in one
-//! transaction at an isolation level; [`with_client`] runs one outside a transaction.
-
 use postgres::{Client, IsolationLevel, Transaction};
 
 use service_kit::pg::{DbError, Pool, db_message};
 
-/// A database failure: the driver's message and, when the server sent one, its SQLSTATE.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct StoreError {
     pub message: String,
@@ -58,16 +50,12 @@ impl From<DbError> for StoreError {
     }
 }
 
-/// Where the bank's tables live.
 pub enum Store {
-    /// The real database.
     Pool(Pool),
-    /// A database that refuses every query with this message (a door built without one, as the replay builds it).
     Down(String),
 }
 
 impl Store {
-    /// The pool, or the refusal a store that cannot serve answers with.
     pub fn pool(&self) -> Result<&Pool, StoreError> {
         match self {
             Store::Pool(p) => Ok(p),
@@ -75,7 +63,6 @@ impl Store {
         }
     }
 
-    /// `sql.end()`.
     pub fn end(&self) {
         if let Store::Pool(p) = self {
             p.end();
@@ -83,20 +70,16 @@ impl Store {
     }
 }
 
-/// `DATABASE_URL` with the session settings `index.ts` gives every request-pool connection: the service's
-/// `application_name` and `search_path` `bank,public`.
 pub fn connection_url(database_url: &str, service_name: &str) -> Result<String, String> {
     with_session(database_url, service_name, Some("bank,public"))
 }
 
-/// `DATABASE_URL` with `application_name` and, when given, a `search_path`.
 fn with_session(
     database_url: &str,
     application_name: &str,
     search_path: Option<&str>,
 ) -> Result<String, String> {
     let mut url = url::Url::parse(database_url).map_err(|e| format!("DATABASE_URL: {e}"))?;
-    // The driver decodes `%XX` but not form encoding's `+`, so each value is percent-encoded in full.
     let enc = |v: &str| {
         url::form_urlencoded::byte_serialize(v.as_bytes())
             .collect::<String>()
@@ -117,12 +100,8 @@ fn with_session(
     Ok(url.into())
 }
 
-/// What a `DATABASE_SSL=true` start refuses with: the kit's pool speaks plain TCP only, and a service that silently
-/// dropped TLS would be worse than one that does not start.
 const NO_TLS: &str = "DATABASE_SSL=true: svc-bank's Rust port has no TLS client yet; it refuses to connect without it";
 
-/// The pool `index.ts` opens: `DATABASE_POOL_MAX` connections at most, each with the bank's session settings.
-/// `DATABASE_SSL=true` (`ssl: 'require'`) is refused ([`NO_TLS`]).
 pub fn open(
     database_url: &str,
     service_name: &str,
@@ -138,8 +117,6 @@ pub fn open(
     )))
 }
 
-/// The recovery jobs' lock connection (`recoveryLock` in `index.ts`): one connection of its own, never a slot of the
-/// request pool, named `<SERVICE_NAME>-recovery` and with no `search_path` of its own, as the TypeScript opens it.
 pub fn open_lock(database_url: &str, service_name: &str, ssl: bool) -> Result<Pool, String> {
     if ssl {
         return Err(NO_TLS.to_owned());
@@ -150,10 +127,8 @@ pub fn open_lock(database_url: &str, service_name: &str, ssl: bool) -> Result<Po
     ))
 }
 
-/// What `index.ts` throws when the schema is not there.
 pub const SCHEMA_MISSING: &str = "bank schema is missing — run migrations before starting svc-bank";
 
-/// `SELECT 1 FROM bank.spaces LIMIT 1`: any failure is the missing schema.
 pub fn check_schema(store: &Store) -> Result<(), String> {
     let pool = store.pool().map_err(|_| SCHEMA_MISSING.to_owned())?;
     with_client(pool, |c| {
@@ -163,7 +138,6 @@ pub fn check_schema(store: &Store) -> Result<(), String> {
     .map_err(|_| SCHEMA_MISSING.to_owned())
 }
 
-/// One transaction at `isolation`: committed when `f` succeeds, rolled back when it fails.
 pub fn transaction<T>(
     pool: &Pool,
     isolation: IsolationLevel,
@@ -180,7 +154,6 @@ pub fn transaction<T>(
     Ok(out)
 }
 
-/// One statement or query outside a transaction.
 pub fn with_client<T>(
     pool: &Pool,
     f: impl FnOnce(&mut Client) -> Result<T, StoreError>,

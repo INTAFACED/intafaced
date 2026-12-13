@@ -79,6 +79,8 @@ test(`${J} #1 opens /uc/safe/api-keys: every column, a revoked key showing its r
   // The key-safety guidance shows even before the person has any key: a new account holds none.
   expect(await storedKeys()).toEqual([]);
   await page.goto('/uc/safe/api-keys');
+  // The list has loaded and is empty before the guidance is checked: the page shows the guidance while it loads too.
+  await expect(page.getByRole('status').filter({ hasText: 'You have no API keys.' })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Keeping a key safe' })).toBeVisible();
   await expect(rows()).toHaveCount(0);
   const secret = await createKey({ name: 'reader-1' });
@@ -86,8 +88,11 @@ test(`${J} #1 opens /uc/safe/api-keys: every column, a revoked key showing its r
   await page.goto('/uc/safe/api-keys');
   await expect(page.getByRole('heading', { name: 'Keeping a key safe' })).toBeVisible();
   const table = page.getByTestId('api-keys__table');
-  const columns = ['Name', 'Prefix', 'Mode', 'Permissions', 'IP addresses', 'Created', 'Ends', 'Last used', 'State', 'Actions'];
-  await expect(table.getByRole('columnheader')).toHaveText(columns);
+  const columns = ['Name', 'Can do', 'Key', 'Last used', 'Ends', 'State', 'Actions'];
+  await expect(
+    table.getByRole('columnheader'),
+    'prefix and mode share Key, permissions and IPs share Can do, project-state decision PR #4818',
+  ).toHaveText(columns);
   const [stored] = await storedKeys();
   expect(secret?.startsWith(stored.prefix)).toBe(true);
   const row = rows().filter({ hasText: 'reader-1' });
@@ -98,12 +103,12 @@ test(`${J} #1 opens /uc/safe/api-keys: every column, a revoked key showing its r
   expect(stored.scopes.length).toBeGreaterThan(0);
   await expect(row.getByRole('rowheader')).toContainText('reader-1');
   const cells = row.getByRole('cell');
-  await expect(cells.nth(0)).toContainText(stored.prefix);
-  await expect(cells.nth(1)).toHaveText('Live');
-  await expect(cells.nth(2)).toHaveText(stored.scopes.join(', '));
-  await expect(cells.nth(3)).toHaveText('Any address');
-  await expect(cells.nth(5)).toHaveText('No end date');
-  await expect(cells.nth(6)).toHaveText('Not used');
+  await expect(cells.nth(1).locator('code')).toHaveText(stored.prefix);
+  await expect(cells.nth(1).locator('[data-cell="mode"]')).toHaveText('Live');
+  await expect(cells.nth(0).locator('[data-cell="scopes"]')).toHaveText(stored.scopes.join(', '));
+  await expect(cells.nth(0).locator('[data-cell="ips"]')).toHaveText('Any address');
+  await expect(cells.nth(3)).toHaveText('No end date');
+  await expect(cells.nth(2)).toHaveText('Not used');
 
   await row.getByRole('button', { name: 'Revoke' }).click();
   const sheet = page.getByRole('dialog', { name: 'Revoke this key' });
@@ -172,7 +177,10 @@ test(`${J} #9 sets an expiry and opens the key detail: expiry, idle expiry and I
 
   // The detail shows the stored end date, the idle expiry (a LOCAL TEST 90 days on this stack) and the IP policy.
   await page.reload();
-  await expect(page.getByTestId('api-keys__expiry')).toContainText(`Works through ${day(20)} (UTC)`);
+  // The screen writes a day the one way every screen does: `2 Jan 2027`, in UTC here.
+  const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  const [y, m, d] = day(20).split('-').map(Number);
+  await expect(page.getByTestId('api-keys__expiry')).toContainText(`Works through ${d} ${MONTHS[m - 1]} ${y} (UTC)`);
   await expect(page.getByTestId('api-keys__idle')).toContainText('90 days');
   await expect(page.getByTestId('api-keys__idle')).toContainText('No job ends idle keys today');
   await expect(detail.getByText('IP policy')).toBeVisible();

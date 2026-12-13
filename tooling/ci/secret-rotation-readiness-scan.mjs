@@ -1,21 +1,4 @@
 #!/usr/bin/env node
-/**
- * SECRET ROTATION READINESS — D26-P3-05
- *
- * The tip runbook must exist, name the rotatable classes, cite
- * OWNER-ACTIONS-WALLET-RPC-SECRETS.md (without that file being edited here),
- * and the secret and parity gates must stay wired.
- *
- * This scan never reads a secret value. It asserts inventory + citations +
- * that the code guards named in the runbook are still present.
- *
- * Empty denominator: missing runbook → refuse. A deleted inventory is not
- * "nothing to rotate".
- *
- * Usage:
- *   node tooling/ci/secret-rotation-readiness-scan.mjs
- *   node tooling/ci/secret-rotation-readiness-scan.mjs --self-test
- */
 import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -28,7 +11,6 @@ export const OWNER_ACTIONS_REL = 'docs/OWNER-ACTIONS-WALLET-RPC-SECRETS.md';
 export const GATES_REL = 'tooling/ci/gates.mjs';
 export const PARITY_REL = 'tooling/ci/compose-secret-parity.mjs';
 
-/** Env names the runbook must mention. Values must never appear in the runbook. */
 export const REQUIRED_ENV_NAMES = [
   'EDGE_PRINCIPAL_SECRET',
   'INTERNAL_SERVICE_SECRET',

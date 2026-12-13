@@ -1,9 +1,3 @@
-// garden/no-low-value-comment: a comment in product code says why. A finding is a comment that only divides sections,
-// repeats the name below it, keeps commented-out code, carries an unlinked TODO, or restates a TypeScript type in JSDoc.
-// Ported from t3code's no-low-value-comments (pingdotgg/t3code@8182e53, MIT), without its four-line cap; consecutive
-// `//` lines at one indent read as one comment. A PR or issue number is garden/no-history-comment's. Tests are not judged.
-// `oxlint --fix` deletes a divider or a repeated name; a TODO needs words.
-
 const PRODUCT = /(?:^|\/)(?:apps|services|packages|sdks|sites|plugins)\//u;
 const VENDORED = /\/(?:vendor|vendored|node_modules)\//u;
 const TEST_FILE = /(?:^|\/)(?:tests?|testing|__tests__|fixtures)\/|\.(?:test|spec|pw|testkit)\.[cm]?[jt]sx?$/u;
@@ -39,7 +33,6 @@ const commentLines = (c) =>
     .map((line) => line.replace(/^\s*\*?\s?/u, '').trim())
     .filter((line) => line !== '');
 
-/** Consecutive `//` comments at one indent, read as one comment. */
 function commentGroups(comments) {
   const groups = [];
   for (const c of comments) {
@@ -63,7 +56,6 @@ const DECORATION = /[-=*#~_/+─━═]{3,}/gu;
 const isDivider = (line) => DIVIDER_LINE.test(line);
 const stripDecoration = (line) => line.replace(DECORATION, ' ').replace(/\s+/gu, ' ').trim();
 
-/** [from, to] that removes the comment span [start, end] with its line when nothing else is on it, and its `{ }` in JSX. */
 function removal(text, start, end) {
   let from = start;
   let to = end;
@@ -79,7 +71,6 @@ function removal(text, start, end) {
   return [from, to];
 }
 
-/** The fix for a group's finding: [from, to, replacement], or null when it needs words, not a script. */
 function fixFor(group, message, text) {
   const { comments } = group;
   const first = comments[0];
@@ -134,7 +125,6 @@ function fixFor(group, message, text) {
   return [first.start + 2, first.end - 2, value];
 }
 
-/** The finding's message for one comment group, or undefined when it is kept. */
 function problem({ comments, lines }, { isTypeScript, nextLine }) {
   const text = comments.map((c) => c.value).join('\n');
   if (lines.length === 0 || comments.some((c) => DIRECTIVE.test(c.value))) return undefined;

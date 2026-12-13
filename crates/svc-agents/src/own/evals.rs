@@ -1,8 +1,3 @@
-//! Evaluations of a person's own agent (`own/evaluations.ts`): the test set, every case run `repeats` times on the test
-//! engine (no model, never billed, no ledger call), each result labelled TEST, and the verdict against the person's
-//! threshold. A blank threshold or repeats count refuses by name and nothing runs or is stored. One run per
-//! `agents:eval:<agent>:<request id>`. Nothing here is a balance and no value moves.
-
 use postgres::{IsolationLevel, Transaction};
 
 use service_kit::json::{self, Json};
@@ -16,13 +11,10 @@ use super::{OwnError, OwnRefusal};
 use crate::db::{self, StoreError};
 use crate::runtime::ms;
 
-/// `OWN_AGENT_EVAL_LIMITS`.
 pub const EVAL_CASES_MAX: usize = 20;
 pub const EVAL_REPEATS_MAX: i64 = 10;
 pub const EVAL_TEXT_MAX: usize = 2000;
 
-/// One transaction at READ COMMITTED (`sql.begin`): a refusal decided inside it is answered after it ends, with nothing
-/// written before it.
 pub fn in_transaction<T>(
     pool: &Pool,
     f: impl FnOnce(&mut Transaction<'_>) -> Result<Result<T, OwnError>, StoreError>,
@@ -30,21 +22,18 @@ pub fn in_transaction<T>(
     db::transaction(pool, IsolationLevel::ReadCommitted, f)?
 }
 
-/// A JSON column read as text.
 pub fn jsonb(r: &postgres::Row, i: usize) -> Result<Option<Json>, OwnError> {
     let text: Option<String> = r.try_get(i)?;
     text.map(|t| json::parse(&t).map_err(|e| OwnError::Thrown(e.message)))
         .transpose()
 }
 
-/// `OwnAgentEvalCase`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct EvalCase {
     pub input: String,
     pub expected: String,
 }
 
-/// `EvalRequest`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct EvalRequest {
     pub cases: Vec<EvalCase>,
@@ -57,7 +46,6 @@ fn digits_only(s: &str) -> bool {
     !s.is_empty() && s.bytes().all(|b| b.is_ascii_digit())
 }
 
-/// `THRESHOLD_RE`: `^([0-9]{1,3})(?:\.([0-9]{1,2}))?$`, as hundredths.
 fn threshold_hundredths(text: &str) -> Option<i64> {
     let (whole, fraction) = match text.split_once('.') {
         Some((w, f)) => (w, Some(f)),
@@ -77,7 +65,6 @@ fn threshold_hundredths(text: &str) -> Option<i64> {
     Some(whole.parse::<i64>().ok()? * 100 + part)
 }
 
-/// `checkEvalRequest`: the first thing it cannot run refuses, with its name.
 pub fn check_eval_request(
     cases: &[Value],
     repeats: &str,
@@ -146,7 +133,6 @@ pub fn check_eval_request(
     })
 }
 
-/// Hundredths of a percent as a decimal string with no trailing zeros: 5000 is "50", 6666 is "66.66".
 pub fn percent(hundredths: i64) -> String {
     let whole = hundredths / 100;
     let part = format!("{:02}", hundredths % 100);
@@ -158,7 +144,6 @@ pub fn percent(hundredths: i64) -> String {
     }
 }
 
-/// `OwnAgentEvalResult`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct EvalResult {
     pub case_index: i64,
@@ -183,7 +168,6 @@ impl EvalResult {
     }
 }
 
-/// `evaluate`'s outcome.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Outcome {
     pub results: Vec<EvalResult>,
@@ -193,7 +177,6 @@ pub struct Outcome {
     pub verdict: &'static str,
 }
 
-/// `evaluate`: every case on every repeat, through the test engine, judged by `replyPasses`.
 pub fn evaluate(request: &EvalRequest) -> Outcome {
     let mut results = Vec::new();
     for (case_index, c) in (0_i64..).zip(&request.cases) {
@@ -239,7 +222,6 @@ fn text_of(j: &Json, key: &str) -> String {
     }
 }
 
-/// A stored case, read back in the schema's order.
 fn stored_case(j: &Json) -> EvalCase {
     EvalCase {
         input: text_of(j, "input"),
@@ -247,7 +229,6 @@ fn stored_case(j: &Json) -> EvalCase {
     }
 }
 
-/// A stored result, in `ownAgentEvalResultSchema`'s order.
 fn stored_result(j: &Json) -> Json {
     let pick = |k: &str| j.get(k).cloned().unwrap_or(Json::Null);
     Json::obj([
@@ -261,7 +242,6 @@ fn stored_result(j: &Json) -> Json {
     ])
 }
 
-/// `RunRow`.
 struct RunRow {
     id: String,
     request_id: String,
@@ -307,7 +287,6 @@ fn run_of(r: &postgres::Row) -> Result<RunRow, OwnError> {
 }
 
 impl RunRow {
-    /// `runView`, in `ownAgentEvalRunSchema`'s order.
     fn view(&self) -> Json {
         Json::obj([
             ("id", Json::str(self.id.clone())),
@@ -331,7 +310,6 @@ impl RunRow {
         ])
     }
 
-    /// `sameRequest`.
     fn same(&self, request: &EvalRequest) -> bool {
         self.repeats == request.repeats
             && self.threshold == request.threshold
@@ -339,7 +317,6 @@ impl RunRow {
     }
 }
 
-/// `replayed`: the stored run is this request's, or the key was reused for another.
 fn replayed(row: &RunRow, request: &EvalRequest) -> Result<Json, OwnError> {
     if row.same(request) {
         Ok(row.view())
@@ -348,7 +325,6 @@ fn replayed(row: &RunRow, request: &EvalRequest) -> Result<Json, OwnError> {
     }
 }
 
-/// `testSet`: the agent's cases in the order the person wrote them.
 pub fn test_set(pool: &Pool, owner_id: &str, agent_id: &str) -> Result<Json, OwnError> {
     let rows = db::with_client(pool, |c| {
         Ok(c.query(
@@ -369,7 +345,6 @@ pub fn test_set(pool: &Pool, owner_id: &str, agent_id: &str) -> Result<Json, Own
         .map(Json::Array)
 }
 
-/// `runs`: newest first, as summaries.
 pub fn runs(pool: &Pool, owner_id: &str, agent_id: &str, limit: i64) -> Result<Json, OwnError> {
     let rows = db::with_client(pool, |c| {
         Ok(c.query(
@@ -410,7 +385,6 @@ pub fn runs(pool: &Pool, owner_id: &str, agent_id: &str, limit: i64) -> Result<J
         .map(Json::Array)
 }
 
-/// `latest`: the newest run in full, or null before the first.
 pub fn latest(pool: &Pool, owner_id: &str, agent_id: &str) -> Result<Json, OwnError> {
     let rows = db::with_client(pool, |c| {
         Ok(c.query(
@@ -443,8 +417,6 @@ fn find(
     rows.first().map(run_of).transpose()
 }
 
-/// `start`: runs and stores one evaluation and saves its cases as the agent's test set, in one transaction. The same
-/// request id again returns the run it made; with another request it refuses `agents.request_id_replay`.
 pub fn start(
     pool: &Pool,
     owner_id: &str,
@@ -469,7 +441,6 @@ pub fn start(
         i32::try_from(outcome.total).unwrap_or(i32::MAX),
     );
     in_transaction(pool, |tx| {
-        // One start of this agent at a time, stamped with the clock after the lock.
         tx.query(
             "SELECT id FROM agents.own_agents WHERE id = $1::text::uuid AND owner_id = $2::text FOR UPDATE",
             &[&agent_id, &owner_id],
@@ -501,7 +472,6 @@ pub fn start(
             ],
         )?;
         let Some(row) = inserted.first() else {
-            // Another start with this key committed first.
             return Ok(match find(tx, owner_id, &key) {
                 Ok(Some(raced)) => replayed(&raced, request),
                 Ok(None) => Err(OwnError::Thrown(

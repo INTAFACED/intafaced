@@ -3,10 +3,7 @@ import { defineProcedure } from './procedure.js';
 import { rail, saved, typed } from './bank-rail-sends-procedures.js';
 import { assetIdSchema } from './asset-id.js';
 
-// Written by tooling/codemod/call-records from the router; edit freely, the codemod only appends.
-/** svc-bank `railSends.*`, one record per call: svc-bank mounts each (`mountRecord`) and every app caller calls it by its record. */
-
-const base = { service: 'svc-bank', module: 'bank', transport: 'trpc' } as const;
+const base = { service: 'svc-bank', module: 'bank', transport: 'trpc', refusals: {} } as const;
 
 export const requestId = z.string().guid();
 
@@ -24,14 +21,12 @@ export const intent = z
   })
   .strict();
 
-/** Ask to send, behind the step-up scope. The request id is the business key of one ask. */
 export const BANK_RAIL_SENDS_SEND = defineProcedure({
   ...base,
   name: 'bank.railSends.send',
   kind: 'mutation',
   path: 'railSends.send',
   access: { caller: 'scope', scope: 'trade:withdraw', module: 'bank' },
-  refusals: {},
   input: z.union([z.object({ requestId, ...typed }).strict(), z.object({ requestId, ...saved }).strict()]),
   checks: { at_most_eight_keys: { at: 'input|0.recipient', says: 'at most eight keys' } },
   output: intent,

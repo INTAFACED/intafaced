@@ -2,9 +2,6 @@ import { z } from 'zod';
 import { defineProcedure } from './procedure.js';
 import { recoveryViewSchema, RECOVERY_KEY_KINDS, RECOVERY_LABEL_MAX, recoveryPublicKeySchema } from './identity-recovery.js';
 
-// Written by tooling/codemod/call-records from the router; edit freely, the codemod only appends.
-/** svc-identity `recovery.*`, one record per call: svc-identity mounts each (`mountRecord`) and every app caller calls it by its record. */
-
 const base = { service: 'svc-identity', module: 'identity', transport: 'trpc' } as const;
 
 export const clientRequestId = z.string().min(1).max(128);
@@ -68,7 +65,7 @@ export const label = z
   .trim()
   .min(1)
   .max(RECOVERY_LABEL_MAX)
-  // eslint-disable-next-line no-control-regex
+  // oxlint-disable-next-line no-control-regex -- rejects ASCII control characters in recovery labels
   .regex(/^[^\u0000-\u001F\u007F]+$/);
 
 export const IDENTITY_RECOVERY_KEYS_ADD = defineProcedure({

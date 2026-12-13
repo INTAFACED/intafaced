@@ -1,19 +1,7 @@
-/**
- * The GPU budget (redesign plan v2, B3): what a page may ask of a phone's graphics chip, read from the rendered page.
- *   blur      backdrop-filter only on the navigation and sheet layers (`data-layer="nav"|"sheet"`, the app's top bar
- *             `header.tb` and phone doors `.mobile-doors`, or a dialog);
- *   blurred   at most MAX_BLURRED blurred surfaces in any one screenful, a fixed or sticky one counted in every screenful;
- *   canvas    at most MAX_CANVASES 3D canvas (inside `[data-fx]`; a chart's 2D canvases are not 3D) in any one screenful,
- *             and any canvas's drawing buffer at most MAX_DPR times its box;
- *   3d        no 3D object (`[data-fx]`, a canvas) on a confirm or review step (`data-state="confirm"`, `data-slot="review"`).
- * Money on an opaque surface is the gate's `money` check. The gate renders at a device pixel ratio of 1, so the canvas
- * rule catches a buffer sized past its cap by hand; the cap itself (1.5 on a 3x phone) is fx/tier.ts's, tested there.
- */
 const MAX_BLURRED = 3;
 const MAX_CANVASES = 1;
 const MAX_DPR = 1.5;
 
-/** Runs in the page (page.evaluate): every blurred surface, canvas and 3D object, with its box in page coordinates. */
 export function measureGpu() {
   const box = (el) => {
     const r = el.getBoundingClientRect();
@@ -29,7 +17,6 @@ export function measureGpu() {
     return r.width > 0 && r.height > 0 && c.visibility !== 'hidden' && c.display !== 'none';
   };
   const layer = '[data-layer="nav"], [data-layer="sheet"], header.tb, .mobile-doors, dialog, [role="dialog"]';
-  // a fixed or sticky surface (or one inside such a bar) is on every screenful, wherever the unrolled page puts it
   const pinned = (el) => {
     for (let n = el; n && n !== document.body; n = n.parentElement) if (/^(fixed|sticky)$/.test(getComputedStyle(n).position)) return true;
     return false;
@@ -58,10 +45,6 @@ export function measureGpu() {
   return { blurred, canvases, onStep };
 }
 
-/**
- * The most boxes that share any one screenful (a window of the viewport's height sliding down the page). A pinned box
- * (fixed or sticky) is in every screenful.
- */
 function mostInOneScreen(boxes, screen) {
   const pinned = boxes.filter((b) => b.pinned).length;
   const flowing = boxes.filter((b) => !b.pinned);
@@ -73,7 +56,6 @@ function mostInOneScreen(boxes, screen) {
   return pinned + most;
 }
 
-/** The findings, as the gate's other checks word them. `screen` is the viewport's height before the page was unrolled. */
 export function judgeGpu(m, screen) {
   const out = [];
   for (const b of m.blurred.filter((x) => !x.layer)) out.push(`blur on ${b.name}, which is not a nav or sheet layer`);

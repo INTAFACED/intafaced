@@ -1,8 +1,6 @@
 import type { FounderControlAuditListInput, founderControlAuditListSchema, founderLimitRequestListSchema } from '@intafaced/contracts';
 import { isUuid, one, PAGE_LIMIT, type Query } from './read-model';
 
-/** Pure rules for the audit filters (F64). Nothing here reads a service. */
-
 export type ControlAuditList = ReturnType<typeof founderControlAuditListSchema.parse>;
 export type LimitRequestList = ReturnType<typeof founderLimitRequestListSchema.parse>;
 
@@ -23,7 +21,6 @@ function validDay(value: string): boolean {
   return Number.isFinite(ms) && new Date(ms).toISOString().slice(0, 10) === value;
 }
 
-/** What the page asked for, as the text the filter form shows back. Values that are not valid stay visible next to their message. */
 export function auditFilterOf(query: Query | undefined): AuditFilter {
   return {
     merchant: one(query, 'merchant')?.trim() ?? '',
@@ -35,7 +32,6 @@ export function auditFilterOf(query: Query | undefined): AuditFilter {
 
 export type AuditInput = { ok: true; input: FounderControlAuditListInput } | { ok: false; errors: string[] };
 
-/** The service request for a query, or plain-English reasons it cannot be sent. A reversed range is refused here, not read as empty. */
 export function auditInput(query: Query | undefined): AuditInput {
   const f = auditFilterOf(query);
   const errors: string[] = [];
@@ -65,7 +61,6 @@ export const hasAuditFilter = (f: AuditFilter): boolean => Boolean(f.merchant ||
 const SENSITIVE_KEY = /destination|iban|account|address|secret|token|password|beneficiary|wallet|^ref$/i;
 const MAX_PREVIEW = 1200;
 
-/** A stored before/after value as readable text. Money stays the strings the service stored; any non-null value under a key that looks like a destination is hidden, objects and arrays included. */
 export function jsonPreview(value: unknown): string {
   if (value === null || value === undefined) return '';
   const text = JSON.stringify(

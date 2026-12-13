@@ -13,19 +13,10 @@ import {
   type SettlementList,
 } from './copy-settlements';
 
-/**
- * The calls behind copy settlement oversight. Server only: each is a real read of svc-trade (`copy.ops.settlements.*`)
- * through svc-edge with the signed-in founder's own token. Read only; nothing is cached or retried.
- */
-
 export function readSettlements(ctx: TradeCtx): Promise<Outcome<SettlementList>> {
   return edgeCall(ctx, trpcSpec('trade', 'copy.ops.settlements.list', 'query', {}, parseSettlementList));
 }
 
-/**
- * A blank window (empty or null) goes to svc-trade, which refuses it by name (`trade.copy_settlement_window_required`);
- * anything that is not a window string refuses here. The service's own code is put on its refusal.
- */
 export async function reconcileSettlements(ctx: TradeCtx, window: unknown): Promise<Outcome<ReconcileResult>> {
   if (window !== null && window !== '' && !isSettlementWindow(window))
     return refused('trade.copy_settlement_window_required', WINDOW_REQUIRED, 400);

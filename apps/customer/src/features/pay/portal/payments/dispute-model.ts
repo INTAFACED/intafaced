@@ -10,7 +10,6 @@ export type Countdown =
   | { kind: 'later'; days: number };
 
 const DAY = 86_400_000;
-/** How long is left to answer. A dispute with no published deadline says so; it is never given a made-up one. */
 export function countdown(dispute: Pick<Dispute, 'status' | 'responseDueAt'>, now: number): Countdown {
   if (dispute.status !== 'open' && dispute.status !== 'contested') return { kind: 'closed' };
   if (!dispute.responseDueAt) return { kind: 'none' };
@@ -22,13 +21,11 @@ export function countdown(dispute: Pick<Dispute, 'status' | 'responseDueAt'>, no
   return days <= 3 ? { kind: 'soon', days } : { kind: 'later', days };
 }
 
-/** Soonest deadline first; disputes with no deadline follow, in the order they came. Sorting is on the rows shown, not the whole account. */
 export function bySoonestDue<T extends Pick<Dispute, 'responseDueAt'>>(rows: readonly T[]): T[] {
   const dated = rows.filter((r) => r.responseDueAt).sort((a, b) => Date.parse(a.responseDueAt!) - Date.parse(b.responseDueAt!));
   return [...dated, ...rows.filter((r) => !r.responseDueAt)];
 }
 
-/** Evidence files the service accepts as bytes, and the ceiling it stores. */
 const EVIDENCE_TYPES = ['application/pdf', 'image/png', 'image/jpeg', 'image/webp', 'text/plain'] as const;
 const EVIDENCE_MAX_BYTES = 1_048_576;
 export type FileProblem = 'type' | 'size' | 'empty';
@@ -59,5 +56,4 @@ const REASONS: Record<string, string> = {
   credit_not_processed: 'Refund not received',
   general: 'General dispute',
 };
-/** A dispute reason said as a person would say it. A code not on the list is turned into words, and a bank's own number is shown as it came. */
 export const disputeReason = (code: string): string => REASONS[code.toLowerCase()] ?? plainCode(code);

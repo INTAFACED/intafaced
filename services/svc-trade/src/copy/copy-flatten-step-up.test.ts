@@ -1,7 +1,3 @@
-/**
- * J-copy-bots-otc-03 #4: a copy close-all sells at market and can realise a loss, so identity's step-up for exactly this
- * follow and request comes before the follow is read. Without it nothing is read, closed or saved.
- */
 import type { Principal } from '@intafaced/auth';
 import {
   StepUpCheckError,
@@ -13,13 +9,21 @@ import {
   type StepUpCheckRequest,
 } from '@intafaced/contracts';
 import { parseAmount } from '@intafaced/ledger-client';
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, vi, afterEach, beforeEach } from 'vitest';
 import { CopyService } from '../controls/test-admission.js';
 import { createTradeRouter } from '../router.js';
 import type { TradeService } from '../spot/trade-service.js';
 import type { FlattenCopyPositionPort } from './copy-flatten.js';
 import { MemoryCopyFollowStore } from './follow-store.js';
 import { GateOpenLedger, OPEN_FOLLOW_GATE } from './test/follow-gate.fixture.js';
+const TEST_NOW_MS = Date.parse('2026-12-13T00:00:00.000Z');
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(TEST_NOW_MS);
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
 
 const SECRET = 'copy-flatten-step-up-secret-32bytes';
 const FOLLOWER = '11111111-1111-4111-8111-111111111111';
@@ -35,7 +39,7 @@ const principal = (): Principal =>
     scopes: ['trade:read', 'trade:write'],
     tier: 'basic',
     mfa: false,
-    expiresAt: new Date(Date.now() + 60_000),
+    expiresAt: new Date(TEST_NOW_MS + 60_000),
   }) as Principal;
 
 function signed() {
@@ -50,7 +54,6 @@ function signed() {
   });
 }
 
-/** A step-up that records what it was asked, and refuses unless an approval id was sent. */
 function recordingStepUp(refuse?: StepUpCheckError) {
   const asked: StepUpCheckRequest[] = [];
   const check: StepUpCheck = {
@@ -131,7 +134,6 @@ describe('copy.flatten asks identity for a step-up first (J-copy-bots-otc-03 #4)
         code: 'identity.step_up_required',
       });
     }
-    // The bare call J-copy-bots-otc-03 #4 sends: the follow and nothing else.
     await expect(copy.flatten(principal(), { followId: follow.followId })).rejects.toMatchObject({ code: 'identity.step_up_required' });
     expect(asked).toEqual([]);
     expect(read).not.toHaveBeenCalled();

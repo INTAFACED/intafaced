@@ -1,8 +1,4 @@
 // @vitest-environment happy-dom
-/**
- * The book ladder's last price, pressed as a person does: with `onPickLast` it is a key named for what it does, handing
- * the price as the wire carries it; without, it is only shown and no key.
- */
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, describe, expect, it, vi } from 'vitest';

@@ -1,7 +1,3 @@
-/**
- * HMAC job door. Finalises closures whose cooling-off has ended.
- * Blank limit refuses. This route does not erase history.
- */
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { serviceOfRequest, type IdentityS2s } from '../s2s-door.js';
 import { AccountClosureService, ClosureError, publishedFinalizeLimit } from './closure-service.js';
@@ -47,11 +43,6 @@ export function registerClosureFinalize(
   });
 }
 
-/**
- * HMAC job door for staff closes with a grace date (J-identity-14 #1): closes each account whose grace date has passed,
- * once its closure checks are clean; one with anything open stays in grace and is listed as held. A missing or out of
- * range limit refuses, as the customer closure job does.
- */
 export function registerGraceClosureFinalize(
   app: FastifyInstance,
   deps: {

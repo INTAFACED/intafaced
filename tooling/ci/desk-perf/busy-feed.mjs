@@ -1,17 +1,5 @@
-/**
- * The busy market the perp desk measure (desk-perf.mjs, #12065) plays: the demo world's recorded answers, changed on
- * every read, so each read the desk makes repaints its book, tape and marks. Read `n` of a market:
- *   - the book: every level's price moves by (n mod 5) - 2 units of its last decimal, every amount by a tenth per step
- *     of (n + level) mod 7;
- *   - the trades: TRADES_PER_READ new prints ahead of the recorded ones, the oldest dropped, so the tape scrolls;
- *   - the best prices and each position's mark: moved as the book's best level.
- * Pure: no clock, no randomness, so base and head get the same feed. Decimal strings in, decimal strings out.
- */
-
-/** New prints each trades read adds. */
 export const TRADES_PER_READ = 5;
 
-/** `value` (a decimal string) moved by `units` of its own last decimal place; never below one unit. */
 export function nudge(value, units) {
   const s = String(value);
   if (!/^\d+(\.\d+)?$/.test(s)) return value;
@@ -22,7 +10,6 @@ export function nudge(value, units) {
   return places ? `${digits.slice(0, -places)}.${digits.slice(-places)}` : digits;
 }
 
-/** `value` scaled by (10 + tenths) / 10, kept at its own decimal places plus one. */
 export function scale(value, tenths) {
   const s = String(value);
   if (!/^\d+(\.\d+)?$/.test(s)) return value;
@@ -37,7 +24,6 @@ const step = (n) => (n % 5) - 2;
 
 const level = (n) => (l, i) => ({ ...l, price: nudge(l.price, step(n)), amount: scale(l.amount, (n + i) % 7) });
 
-/** One read's answer, `{ status, json }` from the demo world, as the busy market's `n`th read of `path`; others unchanged. */
 export function busyAnswer(path, answer, n) {
   const json = answer?.json;
   const value = json?.value;
@@ -68,5 +54,4 @@ export function busyAnswer(path, answer, n) {
   return answer;
 }
 
-/** The reads the busy market changes. */
 export const BUSY_PATHS = ['/api/v1/venue/book', '/api/v1/venue/best-prices', '/api/v1/venue/trades', '/api/v1/venue/positions'];

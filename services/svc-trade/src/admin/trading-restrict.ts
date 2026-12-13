@@ -1,8 +1,3 @@
-/**
- * Trade-side of trading.restrict. Identity owns the approval row (APPROVALBE).
- * This gate runs only when IDENTITY_TRADING_RESTRICT_REQUIRES_APPROVAL is on.
- * Off: the apply path is unchanged and an approval id is not required.
- */
 import type { AccountControlResult, AccountControlState } from '@intafaced/contracts';
 import { accountControlResultSchema } from '@intafaced/contracts/account-controls';
 import { consumeApproval, payloadHash, type ApprovalBook } from './common.js';
@@ -17,7 +12,6 @@ export function currentTradingRestrictApprovals(): ApprovalBook | null {
   return bound;
 }
 
-/** Same allow-list identity uses. Anything else, including unset, stays off. */
 export function tradingRestrictRequiresApproval(): boolean {
   const raw = process.env.IDENTITY_TRADING_RESTRICT_REQUIRES_APPROVAL;
   if (typeof raw !== 'string') return false;

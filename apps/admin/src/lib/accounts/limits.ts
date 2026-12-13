@@ -2,14 +2,6 @@ import type { AccountLimitOverride, AccountLimitPolicy, AccountLimitResult } fro
 import type { WithdrawalAllowance } from '@intafaced/contracts';
 import { compareDecimal } from '@/lib/money';
 
-/**
- * A customer's limit overrides as the console shows them (OPS-accounts-desk-03, J-ops-console-04 #12). Identity keeps the
- * overrides and decides; the base limits stay with the service that enforces them. Pure and browser-safe: the figures'
- * comparison with the owner ceiling (which decides whether the other founder must approve) and the words for identity's
- * answers.
- */
-
-/** Whether either figure goes above the ceiling, so the override needs the other founder's approval. */
 export function aboveCeiling(figures: { perTx: string | null; rolling24h: string | null }, ceiling: string): boolean {
   return [figures.perTx, figures.rolling24h].some((figure) => figure !== null && compareDecimal(figure, ceiling) > 0);
 }
@@ -50,7 +42,6 @@ const REFUSAL_WORDS: Readonly<Record<Extract<AccountLimitResult, { outcome: 'ref
     'That override already ended at its stored time; the base limit applies again (identity.limit_override_expired). Nothing was changed.',
 };
 
-/** What identity answered, in words. Only `changed` changed anything. */
 export function limitsReply(result: AccountLimitResult): { readonly ok: boolean; readonly text: string } {
   switch (result.outcome) {
     case 'changed':
@@ -71,7 +62,6 @@ export function limitsReply(result: AccountLimitResult): { readonly ok: boolean;
   }
 }
 
-/** Why svc-pay could not give a customer's withdrawal allowance, in words, by its own code. Unknown codes are named as they are. */
 const ALLOWANCE_REFUSALS: Readonly<Record<string, string>> = {
   'pay.guard_withdrawal_limit_unset':
     'The owner has not set a withdrawal limit for this customer’s verification level and asset, so svc-pay refuses every withdrawal of it (pay.guard_withdrawal_limit_unset).',
@@ -91,11 +81,9 @@ export function allowanceRefusal(code: string | null): string {
   return `svc-pay did not answer with this customer’s withdrawal allowance${code ? ` (${code})` : ''}.`;
 }
 
-/** One asset's row on the console: what svc-pay applies, or svc-pay's code for why it could not say. */
 export type AllowanceRow =
   { readonly assetId: string; readonly allowance: WithdrawalAllowance } | { readonly assetId: string; readonly refused: string };
 
-/** The assets svc-pay has a base withdrawal limit set for, from `founderAdmin.limits.list`, or null for an answer off that shape. */
 export function allowanceAssets(listed: unknown): string[] | null {
   if (!Array.isArray(listed)) return null;
   const assets = new Set<string>();

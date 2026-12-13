@@ -13,20 +13,12 @@ import {
 } from './desk-schemas.js';
 import type { ScreeningDeskService } from './desk-service.js';
 import { z } from 'zod';
+import { makeTrpcWrap } from '../namespaces/trpc-domain-error.js';
 
-async function wrap<T>(fn: () => Promise<T>): Promise<T> {
-  try {
-    return await fn();
-  } catch (error) {
-    throw screeningDeskToTrpcError(error);
-  }
-}
+const wrap = makeTrpcWrap(screeningDeskToTrpcError);
 
-/**
- * `screening.*`: the compliance desk over screened sends. `admin:compliance` in the pay module, like KYB decide.
- * A decision or rescreen also needs MFA locally (the scope is not interactive-only). The actor is the signed-in
- * operator, never a field in the body.
- */
+const inlineSchema1 = z.object({}).strict().optional();
+
 export function createScreeningRouter(desk: ScreeningDeskService) {
   const compliance = scopedProcedure('admin:compliance', { module: 'pay' });
   return router({
@@ -61,7 +53,7 @@ export function createScreeningRouter(desk: ScreeningDeskService) {
       }),
       sanctions: router({
         status: compliance
-          .input(z.object({}).strict().optional())
+          .input(inlineSchema1)
           .output(listStatusSchema)
           .query(() => desk.listStatus()),
       }),

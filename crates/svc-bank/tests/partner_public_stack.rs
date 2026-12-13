@@ -57,7 +57,6 @@ fn bank(writes: Option<&str>) -> BankDoor {
     })
 }
 
-/// A person's own session, as the edge signs it: `bank:read` and `bank:write`, verified to `full`.
 fn person(user: &str) -> Vec<(String, String)> {
     let raw = Json::obj([
         ("sub", Json::str(user)),
@@ -109,7 +108,6 @@ fn mutate(b: &BankDoor, path: &str, input: &str) -> (u16, Json) {
     send(b, &format!("/trpc/{path}"), input, person(ADA), "127.0.0.1")
 }
 
-/// The refusal's own code (`cause.code`), or `ok`.
 fn code(answer: &(u16, Json)) -> String {
     let cause = answer
         .1
@@ -124,7 +122,6 @@ fn code(answer: &(u16, Json)) -> String {
     }
 }
 
-/// What the TEST partner's own book holds for ADA in `asset`, read on loopback.
 fn held(b: &BankDoor, asset: &str) -> String {
     let account = format!(r#"{{"account":{{"venueId":"test-partner-bank","owner":"{ADA}"}}}}"#);
     let (status, balances) = send(
@@ -144,7 +141,6 @@ fn held(b: &BankDoor, asset: &str) -> String {
         .map_or_else(|| "none".to_owned(), Json::compact)
 }
 
-/// The stack's own tool paying TEST money into ADA's partner balance (`beta-invited`'s grant).
 fn tool_fund(
     b: &BankDoor,
     fund_id: &str,
@@ -184,7 +180,6 @@ fn on_a_public_stack_a_persons_session_cannot_fund_or_switch_their_own_test_part
         )),
         "bank.test_partner_tools_only"
     );
-    // Reading their own switches stays theirs.
     let read = b.handle_from(
         &Request {
             method: "GET",
@@ -205,11 +200,9 @@ fn on_a_public_stack_the_stacks_own_tool_pays_the_grant_once_per_fund_id() {
     assert_eq!(status, 200, "{}", answer.compact());
     assert_eq!(answer.get("balance"), Some(&Json::str("1000")));
     assert_eq!(held(&b, "USDC"), r#""1000""#);
-    // The same grant again is the same grant, not a second one.
     let (again, _) = tool_fund(&b, "beta:grant:v1", "1000", Vec::new(), "127.0.0.1");
     assert_eq!(again, 200);
     assert_eq!(held(&b, "USDC"), r#""1000""#);
-    // The tool's switch: the person's money held at the TEST partner.
     let body = format!(r#"{{"owner":"{ADA}","custody":"off"}}"#);
     let (set, switches) = send(
         &b,

@@ -1,5 +1,3 @@
-// garden/no-made-up-principal on planted files: a principal with its tier written in fires and names the supported way; a
-// principal passed through, one rebuilt from a stored grant, a test, a mock and the identity service do not.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
@@ -13,7 +11,6 @@ const OXLINT = join(ROOT, 'node_modules', '.bin', 'oxlint');
 const skip = !existsSync(OXLINT) && 'no node_modules';
 const RULE = 'garden(no-made-up-principal)';
 
-/** Each planted file's findings of this rule, as unix-format lines. */
 function findings(files) {
   const config = JSON.parse(readFileSync(join(ROOT, '.oxlintrc.json'), 'utf8'));
   const dir = mkdtempSync(join(tmpdir(), 'garden-principal-'));

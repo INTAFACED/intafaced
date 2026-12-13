@@ -35,7 +35,6 @@ describe('the rails a business category allows (RC-merchant-08)', () => {
     expect(code(() => assertCategoryAllows(rule('restricted'), 'crypto-native'))).toBeNull();
     expect(code(() => assertCategoryAllows(rule('restricted'), 'bank-transfer-sandbox'))).toBeNull();
     expect(code(() => assertCategoryAllows(rule('restricted'), 'card-sandbox'))).toBe('pay.category_rail_refused');
-    // A rail nobody named for the class is refused, never let through because it is not called a card.
     expect(code(() => assertCategoryAllows(rule('restricted'), 'some-later-rail'))).toBe('pay.category_rail_refused');
     expect(code(() => assertCategoryAllows(rule('restricted'), null))).toBe('pay.category_rail_refused');
     expect(code(() => assertCategoryAllows(rule('restricted', false), 'bank-transfer-sandbox'))).toBe('pay.reserve_terms_unset');

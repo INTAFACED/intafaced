@@ -2,7 +2,6 @@ import { describe, expect, it, vi } from 'vitest';
 import { BROADCAST_PENDING, MemoryBroadcastStore, PostgresBroadcastStore, type BroadcastSql } from './broadcast-store.js';
 import { BroadcastClosedError, runDurableBroadcast } from './durable-broadcast.js';
 
-/** In-process fake that mimics INSERT ON CONFLICT / SELECT / UPDATE for the journal. */
 function fakePgSql(): BroadcastSql & {
   rows: Map<string, { tx_hash: string; signed_raw: string | null }>;
 } {
@@ -131,7 +130,6 @@ describe('MemoryBroadcastStore — Class M claim/put ordering', () => {
     const store = new MemoryBroadcastStore();
     await store.claim('payout:resume:1');
     await store.putSigned('payout:resume:1', '0xsignedbytes');
-    // Hash never journalled — process died after broadcast RPC.
     const again = await store.claim('payout:resume:1');
     expect(again).toEqual({ kind: 'resume', signedRaw: '0xsignedbytes' });
   });
@@ -196,7 +194,6 @@ describe('PostgresBroadcastStore — Class M claim/put (fake SQL)', () => {
     const a = new PostgresBroadcastStore(sql, { pollMs: 5, maxWaits: 40 });
     await a.claim('payout:w4:1');
     await a.putSigned('payout:w4:1', '0xsigned-resume');
-    // No put — crash window that D26-P1-P9 closes.
     const b = new PostgresBroadcastStore(sql, { pollMs: 5, maxWaits: 40 });
     const again = await b.claim('payout:w4:1');
     expect(again).toEqual({ kind: 'resume', signedRaw: '0xsigned-resume' });
@@ -227,7 +224,6 @@ describe('PostgresBroadcastStore — Class M claim/put (fake SQL)', () => {
   });
 });
 
-// PayoutQuery.tla, NeverPaidTwice: a `not_sent` answer closes the key, so the send it was given for can never leave.
 describe.each([
   ['MemoryBroadcastStore', () => new MemoryBroadcastStore()],
   ['PostgresBroadcastStore', () => new PostgresBroadcastStore(fakePgSql(), { pollMs: 5, maxWaits: 40 })],
@@ -259,8 +255,6 @@ describe.each([
     expect(await store.get('payout:held:1')).toBe('0xhash');
   });
 
-  // A send that claimed its key and died, or whose signer threw, before journalling signed bytes must not strand the
-  // payout's hold: the query takes that claim, and the sender, if it is only slow, fails at putSigned and sends nothing.
   it('closes a claim with no signed bytes, and the sender that held it then signs nothing into the journal', async () => {
     const store = make();
     expect(await store.claim('payout:stranded:1')).toEqual({ kind: 'mine' });

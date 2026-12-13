@@ -4,11 +4,6 @@ import { refused, type Outcome } from '@/lib/trade-ops/outcome';
 import { readSurveillanceCases } from '@/lib/trade-ops/matching-edge';
 import { adjudicationOutcome } from '@/lib/trade-ops/surveillance-model';
 
-/**
- * Surveillance room actions. `list` reads svc-matching's open cases through svc-edge. `adjudicate` first applies the law (no
- * automatic decision, no sanction or fine) and answers with the service's own refusal codes when the request breaks it;
- * a valid decision ends in the typed blocker surveillance_adjudicate_not_exposed, because svc-edge registers no such route.
- */
 export const dynamic = 'force-dynamic';
 
 async function handler(ctx: TradeCtx, body: Record<string, unknown>): Promise<Outcome<unknown>> {

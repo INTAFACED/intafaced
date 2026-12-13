@@ -18,7 +18,6 @@ export type QuantLibPin = {
   readonly never: readonly string[];
 };
 
-/** North-star §0.3 pin: lballabio/QuantLib 1.43, commit SHA, adapter-only. */
 export const QUANTLIB_PIN_PATH = join(dirname(fileURLToPath(import.meta.url)), '..', 'QUANTLIB.pin.json');
 
 export function readQuantLibPin(): QuantLibPin {

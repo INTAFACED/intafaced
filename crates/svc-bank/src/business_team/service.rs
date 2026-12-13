@@ -1,20 +1,3 @@
-//! `BusinessTeamService` (`business/business-team.ts`): a business bank team and its approval rules
-//! (J-bank-19; BK-biz-01 to BK-biz-04).
-//!
-//! The business's money is the partner bank's: it sits in the business's own account at the partner,
-//! `business:<account id>`, and the partner reports its figure. A payment the team proposes is one instruction to the
-//! partner under the business key `bank.business.payment:<payment id>`, stored on the payment's row before it is sent
-//! and sent once; an answer that is not definite is read back by that key, never sent again blind. INTAFACED's ledger
-//! posts nothing for any of it.
-//!
-//! - roles: the business names its own roles; nobody grants a permission they do not hold themselves;
-//! - advisors: read the business and nothing more, once its owner approved them;
-//! - invites: by email or by link, for the owner-set `BANK_BUSINESS_INVITE_MINUTES` (blank refuses every invite);
-//!   only a hash of the link's secret is kept;
-//! - rules: of every rule a payment matches, the one asking the most approvals applies; with none it is sent at once;
-//! - approvals: distinct people holding `approve`, never the maker; the one that completes the count sends;
-//! - team spend: by member, the partner's own lines beside the business's own record.
-
 use std::collections::{BTreeMap, BTreeSet};
 
 use base64::Engine as _;
@@ -22,12 +5,13 @@ use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use postgres::error::SqlState;
 use postgres::{GenericClient, Row};
 use service_kit::json::Json;
-use service_kit::money::{Amount, format_amount, js_trim, parse_amount};
+use service_kit::money::{Amount, format_amount, js_trim};
 use service_kit::time::Instant;
 use sha2::{Digest, Sha256};
 
 use crate::business::policy::{self, Capability};
 use crate::errors::Refusal;
+use crate::global::{Pooled, Sql, amount, get, get_o, get_s, get_t, iso, ms, opt, units as js_len};
 use crate::partner::custody::{Held, assert_posting_enabled};
 use crate::partner::{AccountRef, MoveRequest, MovesQuery, payouts_account, refuse};
 use crate::spaces::ports::{DirError, Lookup};
@@ -35,7 +19,6 @@ use crate::spaces::shared::{email_query, handle_query};
 use crate::spaces::space::{at, in_tx, pg, with};
 use crate::transfers::Deps;
 
-/// `BUSINESS_PERMISSIONS`, in the table's order.
 pub const PERMISSIONS: [&str; 6] = [
     "view",
     "export",
@@ -45,11 +28,9 @@ pub const PERMISSIONS: [&str; 6] = [
     "team_spend",
 ];
 
-/// `MAX_RULE_APPROVALS`: the most approvals a rule may ask for.
 pub const MAX_RULE_APPROVALS: i64 = 5;
 
-/// Partner refusals that say nothing moved: the payment is closed as refused and never sent again.
-const DEFINITE_REFUSALS: [&str; 5] = [
+pub(crate) const DEFINITE_REFUSALS: [&str; 5] = [
     "bank.partner_insufficient_funds",
     "bank.partner_move_conflict",
     "bank.partner_amount_invalid",
@@ -57,12 +38,10 @@ const DEFINITE_REFUSALS: [&str; 5] = [
     "bank.account_restricted",
 ];
 
-/// `businessPaymentKey`: the business key of a payment's one partner instruction.
 pub fn payment_key(payment_id: &str) -> String {
     format!("bank.business.payment:{payment_id}")
 }
 
-/// `businessPartnerAccount`: the business's own account at the partner bank.
 pub fn partner_account(account_id: &str, asset_id: &str) -> AccountRef {
     AccountRef::main(&format!("business:{account_id}"), asset_id)
 }
@@ -77,7 +56,6 @@ fn capability_name(c: Capability) -> &'static str {
     }
 }
 
-/// `builtInPermissions`: administrators hold every team permission; everyone else what their role says.
 pub fn built_in_permissions(role: &str) -> Vec<&'static str> {
     let caps = policy::capabilities(role);
     if caps.contains(&Capability::ManageTeam) {
@@ -90,8 +68,6 @@ pub fn built_in_permissions(role: &str) -> Vec<&'static str> {
         .collect()
 }
 
-/// `fittedRole`: the widest built-in role whose every capability the named role grants (ties go to the first in
-/// the table). `sign` is never in a named role, so a named role never fits `admin`.
 pub fn fitted_role<S: AsRef<str>>(permissions: &[S]) -> &'static str {
     let mut best = "viewer";
     for role in policy::ROLES {
@@ -110,7 +86,6 @@ pub fn fitted_role<S: AsRef<str>>(permissions: &[S]) -> &'static str {
     best
 }
 
-/// `parseInviteMinutes`: a whole number of minutes from 1 to 43200 (30 days), or none while the owner has not set it.
 pub fn parse_invite_minutes(raw: Option<&str>) -> Option<i64> {
     let t = js_trim(raw.unwrap_or(""));
     let b = t.as_bytes();
@@ -121,7 +96,6 @@ pub fn parse_invite_minutes(raw: Option<&str>) -> Option<i64> {
     t.parse::<i64>().ok().filter(|m| *m <= 43_200)
 }
 
-/// `hashToken`: the sha256 of the link's secret, as hex.
 pub fn hash_token(token: &str) -> String {
     Sha256::digest(token.as_bytes())
         .iter()
@@ -129,46 +103,10 @@ pub fn hash_token(token: &str) -> String {
         .collect()
 }
 
-/// `randomBytes(24).toString('base64url')`.
 fn new_token() -> Result<String, Refusal> {
     let mut b = [0u8; 24];
     getrandom::fill(&mut b).map_err(|e| Refusal::Other(e.to_string()))?;
     Ok(URL_SAFE_NO_PAD.encode(b))
-}
-
-/// A string's length as JavaScript counts it.
-fn js_len(s: &str) -> usize {
-    s.encode_utf16().count()
-}
-
-fn ms(col: &str) -> String {
-    format!("floor(extract(epoch from {col}) * 1000)::int8")
-}
-
-fn get_s(r: &Row, i: usize) -> Result<String, Refusal> {
-    r.try_get::<_, String>(i).map_err(|e| pg(&e))
-}
-
-fn get_o(r: &Row, i: usize) -> Result<Option<String>, Refusal> {
-    r.try_get::<_, Option<String>>(i).map_err(|e| pg(&e))
-}
-
-fn get_t(r: &Row, i: usize) -> Result<Option<Instant>, Refusal> {
-    Ok(r.try_get::<_, Option<i64>>(i)
-        .map_err(|e| pg(&e))?
-        .map(Instant))
-}
-
-fn amount(s: &str) -> Result<Amount, Refusal> {
-    parse_amount(s).map_err(Refusal::Other)
-}
-
-fn opt(s: Option<&str>) -> Json {
-    s.map_or(Json::Null, Json::str)
-}
-
-fn iso(t: Option<Instant>) -> Json {
-    t.map_or(Json::Null, |t| Json::str(t.iso()))
 }
 
 fn strings(v: &[&str]) -> Json {
@@ -179,10 +117,7 @@ fn unique_violation(e: &postgres::Error) -> bool {
     e.code() == Some(&SqlState::UNIQUE_VIOLATION)
 }
 
-// ---------------------------------------------------------------------------------------------------------------
-// Refusals
-
-fn forbidden(permission: &str) -> Refusal {
+pub(crate) fn forbidden(permission: &str) -> Refusal {
     refuse(
         "bank.business_role_forbidden",
         format!(
@@ -199,7 +134,7 @@ fn not_member() -> Refusal {
     )
 }
 
-fn conflict(what: &str) -> Refusal {
+pub(crate) fn conflict(what: &str) -> Refusal {
     refuse(
         "bank.business_request_conflict",
         format!("This {what} id is already used on different terms."),
@@ -220,7 +155,6 @@ fn no_partner() -> Refusal {
     )
 }
 
-/// `directoryRefusal`: unset says the directory's own sentence; anything else is unavailable.
 fn directory_refusal(e: DirError) -> Refusal {
     if e.unset() {
         refuse("bank.business_directory_unset", e.sentence())
@@ -238,9 +172,6 @@ fn lifetime_unset() -> Refusal {
         "How long a team invite lasts is not set, so no invite can be sent yet. Nothing was sent.",
     )
 }
-
-// ---------------------------------------------------------------------------------------------------------------
-// Rows
 
 struct AccountRow {
     id: String,
@@ -283,13 +214,12 @@ impl MemberRow {
             role: get_s(r, 1)?,
             custom_role_id: get_o(r, 2)?,
             department_id: get_o(r, 3)?,
-            advisor: r.try_get::<_, bool>(4).map_err(|e| pg(&e))?,
-            permissions: r.try_get::<_, Option<Vec<String>>>(5).map_err(|e| pg(&e))?,
+            advisor: get::<bool>(r, 4)?,
+            permissions: get::<Option<Vec<String>>>(r, 5)?,
             role_name: get_o(r, 6)?,
         })
     }
 
-    /// `permissionsOf`: their named role's permissions, or their built-in role's. An advisor only reads.
     fn permissions(&self) -> Vec<&'static str> {
         if self.advisor {
             return vec!["view"];
@@ -308,7 +238,6 @@ impl MemberRow {
         self.permissions().contains(&permission)
     }
 
-    /// `need`.
     fn need(&self, permission: &'static str) -> Result<(), Refusal> {
         if self.holds(permission) {
             Ok(())
@@ -317,7 +246,6 @@ impl MemberRow {
         }
     }
 
-    /// `toMember`.
     fn json(&self, handles: &BTreeMap<String, String>) -> Json {
         Json::obj([
             ("userId", Json::str(self.user_id.clone())),
@@ -346,16 +274,6 @@ fn custom_role(id: Option<&str>, name: Option<&str>) -> Json {
     })
 }
 
-#[derive(Clone)]
-struct RuleRow {
-    id: String,
-    over_amount: Amount,
-    payee: Option<String>,
-    payment_type: Option<String>,
-    approvals: i64,
-    created_at: Instant,
-}
-
 fn rule_cols() -> String {
     format!(
         "id::text, over_amount::text, payee, payment_type, approvals, {}, account_id::text",
@@ -363,32 +281,6 @@ fn rule_cols() -> String {
     )
 }
 
-impl RuleRow {
-    fn from_row(r: &Row) -> Result<RuleRow, Refusal> {
-        Ok(RuleRow {
-            id: get_s(r, 0)?,
-            over_amount: amount(&get_s(r, 1)?)?,
-            payee: get_o(r, 2)?,
-            payment_type: get_o(r, 3)?,
-            approvals: i64::from(r.try_get::<_, i32>(4).map_err(|e| pg(&e))?),
-            created_at: get_t(r, 5)?.unwrap_or(Instant(0)),
-        })
-    }
-
-    /// `toRule`'s view.
-    fn json(&self) -> Json {
-        Json::obj([
-            ("id", Json::str(self.id.clone())),
-            ("overAmount", Json::str(format_amount(self.over_amount))),
-            ("payee", opt(self.payee.as_deref())),
-            ("paymentType", opt(self.payment_type.as_deref())),
-            ("approvals", Json::int(self.approvals)),
-            ("createdAt", Json::str(self.created_at.iso())),
-        ])
-    }
-}
-
-/// One rule as `pickRule` reads it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Rule {
     pub over_amount: Amount,
@@ -397,8 +289,6 @@ pub struct Rule {
     pub approvals: i64,
 }
 
-/// `pickRule`: of every rule the payment matches, the one asking the most approvals; then the highest amount; then
-/// the oldest. Its index in `rules`.
 pub fn pick_rule(rules: &[Rule], amount: Amount, payee: &str, payment_type: &str) -> Option<usize> {
     let mut best: Option<usize> = None;
     for (i, rule) in rules.iter().enumerate() {
@@ -433,18 +323,12 @@ pub fn pick_rule(rules: &[Rule], amount: Amount, payee: &str, payment_type: &str
     best
 }
 
-// ---------------------------------------------------------------------------------------------------------------
-// What the other business slices ask of the team (`BusinessTeamService.seat`, `approverPool`, `ruleList`)
-
-/// `seat`: the business account and what the caller may do on it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Seat {
     pub account_id: String,
     pub name: String,
     pub asset_id: String,
-    /// `active` or `closed`.
     pub status: String,
-    /// Who opened the business: whose money the partner holds for it (`partnerFor`).
     pub owner_user_id: Option<String>,
     pub permissions: Vec<&'static str>,
 }
@@ -455,7 +339,6 @@ impl Seat {
     }
 }
 
-/// `seat`: the business first (`bank.business_not_found`), then the caller's membership (`bank.business_not_member`).
 pub fn seat<C: GenericClient>(c: &mut C, account_id: &str, user_id: &str) -> Result<Seat, Refusal> {
     let a = account(c, account_id)?;
     let m = member_or_none(c, account_id, user_id)?.ok_or_else(not_member)?;
@@ -469,7 +352,6 @@ pub fn seat<C: GenericClient>(c: &mut C, account_id: &str, user_id: &str) -> Res
     })
 }
 
-/// `approverPool`: the members other than `exclude` who hold `approve`, in the order they joined.
 pub fn approver_pool<C: GenericClient>(
     c: &mut C,
     account_id: &str,
@@ -482,7 +364,6 @@ pub fn approver_pool<C: GenericClient>(
         .collect())
 }
 
-/// One approval rule (`TeamRule`), as `ruleList` hands it out.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TeamRule {
     pub id: String,
@@ -491,7 +372,19 @@ pub struct TeamRule {
 }
 
 impl TeamRule {
-    /// `toRule`'s view: `overAmount` a decimal string, `createdAt` ISO.
+    fn from_row(r: &Row) -> Result<TeamRule, Refusal> {
+        Ok(TeamRule {
+            id: get_s(r, 0)?,
+            rule: Rule {
+                over_amount: amount(&get_s(r, 1)?)?,
+                payee: get_o(r, 2)?,
+                payment_type: get_o(r, 3)?,
+                approvals: i64::from(get::<i32>(r, 4)?),
+            },
+            created_at: get_t(r, 5)?.unwrap_or(Instant(0)),
+        })
+    }
+
     pub fn json(&self) -> Json {
         Json::obj([
             ("id", Json::str(self.id.clone())),
@@ -507,24 +400,6 @@ impl TeamRule {
     }
 }
 
-/// `ruleList`: the business's approval rules, oldest first, as `pickRule` reads them.
-pub fn rule_list<C: GenericClient>(c: &mut C, account_id: &str) -> Result<Vec<TeamRule>, Refusal> {
-    Ok(rule_rows(c, account_id)?
-        .into_iter()
-        .map(|r| TeamRule {
-            id: r.id,
-            rule: Rule {
-                over_amount: r.over_amount,
-                payee: r.payee,
-                payment_type: r.payment_type,
-                approvals: r.approvals,
-            },
-            created_at: r.created_at,
-        })
-        .collect())
-}
-
-/// `partnerFor` on a seat: the guarded partner holding the business owner's money, none when no partner holds it.
 pub fn partner_of<'a>(d: &Deps<'a>, seat: &Seat) -> Option<Held<'a>> {
     seat.owner_user_id
         .as_deref()
@@ -570,7 +445,7 @@ impl PaymentRow {
             asset_id: get_s(r, 5)?,
             amount: amount(&get_s(r, 6)?)?,
             rule_id: get_o(r, 7)?,
-            approvals_needed: i64::from(r.try_get::<_, i32>(8).map_err(|e| pg(&e))?),
+            approvals_needed: i64::from(get::<i32>(r, 8)?),
             status: get_s(r, 9)?,
             partner_key: get_s(r, 10)?,
             partner_move_id: get_o(r, 11)?,
@@ -617,12 +492,11 @@ impl InviteRow {
             status: get_s(r, 7)?,
             accepted_by: get_o(r, 8)?,
             replaced_by: get_o(r, 9)?,
-            expired: r.try_get::<_, bool>(10).map_err(|e| pg(&e))?,
+            expired: get::<bool>(r, 10)?,
         })
     }
 }
 
-/// An invite's view (`TeamInvite`) from `invite_cols("i.")` and the role's name.
 fn invite_json(r: &Row) -> Result<Json, Refusal> {
     let row = InviteRow::from_row(r)?;
     let status = if row.status == "open" && row.expired {
@@ -645,17 +519,12 @@ fn invite_json(r: &Row) -> Result<Json, Refusal> {
     ]))
 }
 
-// ---------------------------------------------------------------------------------------------------------------
-// Reads shared by every call
-
 fn account<C: GenericClient>(c: &mut C, account_id: &str) -> Result<AccountRow, Refusal> {
-    let rows = c
-        .query(
-            "SELECT id::text, name, asset_id, status::text, owner_user_id FROM bank.business_accounts \
+    let rows = c.rows(
+        "SELECT id::text, name, asset_id, status::text, owner_user_id FROM bank.business_accounts \
              WHERE id = $1::text::uuid",
-            &[&account_id],
-        )
-        .map_err(|e| pg(&e))?;
+        &[&account_id],
+    )?;
     let Some(r) = rows.first() else {
         return Err(refuse(
             "bank.business_not_found",
@@ -683,13 +552,12 @@ fn active_account<C: GenericClient>(c: &mut C, account_id: &str) -> Result<Accou
 }
 
 fn member_rows<C: GenericClient>(c: &mut C, account_id: &str) -> Result<Vec<MemberRow>, Refusal> {
-    c.query(
+    c.rows(
         &format!(
             "SELECT {MEMBER_COLS} WHERE m.account_id = $1::text::uuid ORDER BY m.created_at ASC, m.user_id ASC"
         ),
         &[&account_id],
-    )
-    .map_err(|e| pg(&e))?
+    )?
     .iter()
     .map(MemberRow::from_row)
     .collect()
@@ -700,17 +568,15 @@ fn member_or_none<C: GenericClient>(
     account_id: &str,
     user_id: &str,
 ) -> Result<Option<MemberRow>, Refusal> {
-    c.query(
+    c.rows(
         &format!("SELECT {MEMBER_COLS} WHERE m.account_id = $1::text::uuid AND m.user_id = $2"),
         &[&account_id, &user_id],
-    )
-    .map_err(|e| pg(&e))?
+    )?
     .first()
     .map(MemberRow::from_row)
     .transpose()
 }
 
-/// `member`: the business first (`bank.business_not_found`), then the caller's seat on it.
 fn member<C: GenericClient>(
     c: &mut C,
     account_id: &str,
@@ -720,43 +586,36 @@ fn member<C: GenericClient>(
     member_or_none(c, account_id, user_id)?.ok_or_else(not_member)
 }
 
-/// `roleIn`: a role of this business, its name and permissions.
 fn role_in<C: GenericClient>(
     c: &mut C,
     account_id: &str,
     role_id: &str,
 ) -> Result<(String, Vec<String>), Refusal> {
-    let rows = c
-        .query(
-            "SELECT name, permissions FROM bank.business_custom_roles \
+    let rows = c.rows(
+        "SELECT name, permissions FROM bank.business_custom_roles \
              WHERE id = $1::text::uuid AND account_id = $2::text::uuid",
-            &[&role_id, &account_id],
-        )
-        .map_err(|e| pg(&e))?;
+        &[&role_id, &account_id],
+    )?;
     let Some(r) = rows.first() else {
         return Err(refuse(
             "bank.business_role_not_found",
             "This business has no such role.",
         ));
     };
-    Ok((
-        get_s(r, 0)?,
-        r.try_get::<_, Vec<String>>(1).map_err(|e| pg(&e))?,
-    ))
+    Ok((get_s(r, 0)?, get::<Vec<String>>(r, 1)?))
 }
 
-fn rule_rows<C: GenericClient>(c: &mut C, account_id: &str) -> Result<Vec<RuleRow>, Refusal> {
-    c.query(
+pub fn rule_list<C: GenericClient>(c: &mut C, account_id: &str) -> Result<Vec<TeamRule>, Refusal> {
+    c.rows(
         &format!(
             "SELECT {} FROM bank.business_payment_rules WHERE account_id = $1::text::uuid \
              ORDER BY created_at ASC, id ASC",
             rule_cols()
         ),
         &[&account_id],
-    )
-    .map_err(|e| pg(&e))?
+    )?
     .iter()
-    .map(RuleRow::from_row)
+    .map(TeamRule::from_row)
     .collect()
 }
 
@@ -765,15 +624,14 @@ fn payment_row_or_none<C: GenericClient>(
     payment_id: &str,
     lock: bool,
 ) -> Result<Option<PaymentRow>, Refusal> {
-    c.query(
+    c.rows(
         &format!(
             "SELECT {} FROM bank.business_payments WHERE id = $1::text::uuid{}",
             payment_cols(),
             if lock { " FOR UPDATE" } else { "" }
         ),
         &[&payment_id],
-    )
-    .map_err(|e| pg(&e))?
+    )?
     .first()
     .map(PaymentRow::from_row)
     .transpose()
@@ -797,15 +655,14 @@ fn invite_row<C: GenericClient>(
     invite_id: &str,
     lock: bool,
 ) -> Result<Option<InviteRow>, Refusal> {
-    c.query(
+    c.rows(
         &format!(
             "SELECT {} FROM bank.business_invites WHERE id = $1::text::uuid{}",
             invite_cols(""),
             if lock { " FOR UPDATE" } else { "" }
         ),
         &[&invite_id],
-    )
-    .map_err(|e| pg(&e))?
+    )?
     .first()
     .map(InviteRow::from_row)
     .transpose()
@@ -813,23 +670,21 @@ fn invite_row<C: GenericClient>(
 
 fn invite_view<C: GenericClient>(c: &mut C, invite_id: &str) -> Result<Json, Refusal> {
     let rows = c
-        .query(
+        .rows(
             &format!(
                 "SELECT {}, r.name FROM bank.business_invites i \
                  LEFT JOIN bank.business_custom_roles r ON r.id = i.custom_role_id WHERE i.id = $1::text::uuid",
                 invite_cols("i.")
             ),
             &[&invite_id],
-        )
-        .map_err(|e| pg(&e))?;
+        )?;
     let r = rows
         .first()
         .ok_or_else(|| Refusal::Other(format!("invite {invite_id} vanished")))?;
     invite_json(r)
 }
 
-/// `handles`: public handles from svc-identity. A person with none is refused by name, never shown as someone else.
-fn handles(d: &Deps<'_>, ids: &[String]) -> Result<BTreeMap<String, String>, Refusal> {
+pub fn handles_of(d: &Deps<'_>, ids: &[String]) -> Result<BTreeMap<String, String>, Refusal> {
     let mut unique: Vec<String> = Vec::new();
     for id in ids {
         if !unique.contains(id) {
@@ -855,24 +710,20 @@ fn handles(d: &Deps<'_>, ids: &[String]) -> Result<BTreeMap<String, String>, Ref
     Ok(found)
 }
 
-/// `partnerFor`: the partner bank that holds the business owner's money, or none.
 fn partner_for<'a>(d: &Deps<'a>, a: &AccountRow) -> Option<Held<'a>> {
     a.owner_user_id
         .as_deref()
         .and_then(|o| d.custody.bank_for(o))
 }
 
-/// `moneyMayMove`: refuses `bank.posting_frozen` while posting is frozen, or while the freeze cannot be read.
 fn money_may_move(d: &Deps<'_>) -> Result<(), Refusal> {
     assert_posting_enabled(d.partner.freeze.as_ref(), d.store, "bank_move", true)
 }
 
-/// `inviteMinutes`: the owner's lifetime, or the refusal that no invite can be sent.
 fn invite_minutes(raw: Option<&str>) -> Result<i64, Refusal> {
     parse_invite_minutes(raw).ok_or_else(lifetime_unset)
 }
 
-/// `assertMayGrantBuiltIn`: a built-in role may be granted only by someone who holds all of it, `sign` included.
 fn assert_may_grant_built_in(me: &MemberRow, role: &str) -> Result<(), Refusal> {
     let mine = me.permissions();
     let mut beyond: Vec<&str> = built_in_permissions(role)
@@ -903,7 +754,6 @@ fn assert_may_grant_built_in(me: &MemberRow, role: &str) -> Result<(), Refusal> 
     ))
 }
 
-/// The permissions of a named role the actor does not hold, in the role's order.
 fn beyond_of(me: &MemberRow, granted: &[String]) -> Vec<String> {
     let mine = me.permissions();
     granted
@@ -918,12 +768,11 @@ fn seat_advisor<C: GenericClient>(
     account_id: &str,
     user_id: &str,
 ) -> Result<(), Refusal> {
-    c.execute(
+    c.exec(
         "INSERT INTO bank.business_members (account_id, user_id, role, advisor) \
          VALUES ($1::text::uuid, $2, 'viewer', true) ON CONFLICT (account_id, user_id) DO NOTHING",
         &[&account_id, &user_id],
-    )
-    .map_err(|e| pg(&e))?;
+    )?;
     Ok(())
 }
 
@@ -949,18 +798,6 @@ fn assert_invite_open(row: &InviteRow) -> Result<(), Refusal> {
     }
 }
 
-// ---------------------------------------------------------------------------------------------------------------
-// What the business-spend slice asks of the team besides its seat
-
-/// `handlesOf`: public handles from svc-identity; a person with none is refused by name.
-pub fn handles_of(d: &Deps<'_>, user_ids: &[String]) -> Result<BTreeMap<String, String>, Refusal> {
-    handles(d, user_ids)
-}
-
-// ---------------------------------------------------------------------------------------------------------------
-// Reads
-
-/// `overview`.
 pub fn overview(
     d: &Deps<'_>,
     account_id: &str,
@@ -970,7 +807,7 @@ pub fn overview(
     let (a, me) = with(d.store, |c| {
         Ok((account(c, account_id)?, member(c, account_id, user_id)?))
     })?;
-    let names = handles(d, &[user_id.to_owned()])?;
+    let names = handles_of(d, &[user_id.to_owned()])?;
     let partner = partner_for(d, &a).map(|p| {
         let b = p.balance(&partner_account(&a.id, &a.asset_id), d.now);
         Json::obj([
@@ -997,35 +834,31 @@ pub fn overview(
     ]))
 }
 
-/// `members`.
 pub fn members(d: &Deps<'_>, account_id: &str, user_id: &str) -> Result<Json, Refusal> {
     let rows = with(d.store, |c| {
         member(c, account_id, user_id)?;
         member_rows(c, account_id)
     })?;
     let ids: Vec<String> = rows.iter().map(|r| r.user_id.clone()).collect();
-    let names = handles(d, &ids)?;
+    let names = handles_of(d, &ids)?;
     Ok(Json::Array(rows.iter().map(|r| r.json(&names)).collect()))
 }
 
-/// `roles`.
 pub fn roles(d: &Deps<'_>, account_id: &str, user_id: &str) -> Result<Json, Refusal> {
     with(d.store, |c| {
         member(c, account_id, user_id)?;
-        let rows = c
-            .query(
-                &format!(
-                    "SELECT id::text, name, permissions, {} FROM bank.business_custom_roles \
+        let rows = c.rows(
+            &format!(
+                "SELECT id::text, name, permissions, {} FROM bank.business_custom_roles \
                      WHERE account_id = $1::text::uuid ORDER BY created_at ASC, id ASC",
-                    ms("created_at")
-                ),
-                &[&account_id],
-            )
-            .map_err(|e| pg(&e))?;
+                ms("created_at")
+            ),
+            &[&account_id],
+        )?;
         let out = rows
             .iter()
             .map(|r| {
-                let perms = r.try_get::<_, Vec<String>>(2).map_err(|e| pg(&e))?;
+                let perms = get::<Vec<String>>(r, 2)?;
                 Ok(role_json(
                     &get_s(r, 0)?,
                     &get_s(r, 1)?,
@@ -1066,19 +899,17 @@ fn advisor_json(
     ])
 }
 
-/// `advisors`.
 pub fn advisors(d: &Deps<'_>, account_id: &str, user_id: &str) -> Result<Json, Refusal> {
     let rows = with(d.store, |c| {
         member(c, account_id, user_id)?;
-        c.query(
+        c.rows(
             &format!(
                 "SELECT user_id, added_by, status, {} FROM bank.business_advisors \
                  WHERE account_id = $1::text::uuid ORDER BY created_at ASC",
                 ms("created_at")
             ),
             &[&account_id],
-        )
-        .map_err(|e| pg(&e))?
+        )?
         .iter()
         .map(|r| Ok((get_s(r, 0)?, get_s(r, 1)?, get_s(r, 2)?, get_t(r, 3)?)))
         .collect::<Result<Vec<_>, Refusal>>()
@@ -1087,7 +918,7 @@ pub fn advisors(d: &Deps<'_>, account_id: &str, user_id: &str) -> Result<Json, R
         .iter()
         .flat_map(|r| [r.0.clone(), r.1.clone()])
         .collect();
-    let names = handles(d, &ids)?;
+    let names = handles_of(d, &ids)?;
     let name = |id: &str| names.get(id).cloned().unwrap_or_default();
     Ok(Json::Array(
         rows.iter()
@@ -1096,53 +927,47 @@ pub fn advisors(d: &Deps<'_>, account_id: &str, user_id: &str) -> Result<Json, R
     ))
 }
 
-/// `invites`: the newest 50, for a member who manages the team.
 pub fn invites(d: &Deps<'_>, account_id: &str, user_id: &str) -> Result<Json, Refusal> {
     with(d.store, |c| {
         member(c, account_id, user_id)?.need("manage_team")?;
-        let rows = c
-            .query(
-                &format!(
-                    "SELECT {}, r.name FROM bank.business_invites i \
+        let rows = c.rows(
+            &format!(
+                "SELECT {}, r.name FROM bank.business_invites i \
                      LEFT JOIN bank.business_custom_roles r ON r.id = i.custom_role_id \
                      WHERE i.account_id = $1::text::uuid ORDER BY i.created_at DESC LIMIT 50",
-                    invite_cols("i.")
-                ),
-                &[&account_id],
-            )
-            .map_err(|e| pg(&e))?;
+                invite_cols("i.")
+            ),
+            &[&account_id],
+        )?;
         Ok(Json::Array(
             rows.iter().map(invite_json).collect::<Result<_, _>>()?,
         ))
     })
 }
 
-/// `rules`.
 pub fn rules(d: &Deps<'_>, account_id: &str, user_id: &str) -> Result<Json, Refusal> {
     with(d.store, |c| {
         member(c, account_id, user_id)?;
         Ok(Json::Array(
-            rule_rows(c, account_id)?
+            rule_list(c, account_id)?
                 .iter()
-                .map(RuleRow::json)
+                .map(TeamRule::json)
                 .collect(),
         ))
     })
 }
 
-/// `payments`: the newest 50.
 pub fn payments(d: &Deps<'_>, account_id: &str, user_id: &str) -> Result<Json, Refusal> {
     let rows = with(d.store, |c| {
         member(c, account_id, user_id)?;
-        c.query(
+        c.rows(
             &format!(
                 "SELECT {} FROM bank.business_payments WHERE account_id = $1::text::uuid \
                  ORDER BY created_at DESC, id DESC LIMIT 50",
                 payment_cols()
             ),
             &[&account_id],
-        )
-        .map_err(|e| pg(&e))?
+        )?
         .iter()
         .map(PaymentRow::from_row)
         .collect::<Result<Vec<_>, Refusal>>()
@@ -1150,7 +975,6 @@ pub fn payments(d: &Deps<'_>, account_id: &str, user_id: &str) -> Result<Json, R
     Ok(Json::Array(with_approvals(d, &rows)?))
 }
 
-/// `payment`: one payment, for a member of its business.
 pub fn payment(d: &Deps<'_>, payment_id: &str, user_id: &str) -> Result<Json, Refusal> {
     let row = with(d.store, |c| {
         let row = payment_row(c, payment_id, false)?;
@@ -1163,7 +987,6 @@ pub fn payment(d: &Deps<'_>, payment_id: &str, user_id: &str) -> Result<Json, Re
         .ok_or_else(|| Refusal::Other("a payment with no view".to_owned()))
 }
 
-/// `withApprovals`: each payment with its rule, its approvals and every handle.
 fn with_approvals(d: &Deps<'_>, rows: &[PaymentRow]) -> Result<Vec<Json>, Refusal> {
     if rows.is_empty() {
         return Ok(Vec::new());
@@ -1177,38 +1000,36 @@ fn with_approvals(d: &Deps<'_>, rows: &[PaymentRow]) -> Result<Vec<Json>, Refusa
         .collect();
     let (approvals, rules) = with(d.store, |c| {
         let approvals = c
-            .query(
+            .rows(
                 &format!(
                     "SELECT payment_id::text, approver_user_id, {} FROM bank.business_payment_approvals \
                      WHERE payment_id = ANY($1::text[]::uuid[]) ORDER BY approved_at ASC, approver_user_id ASC",
                     ms("approved_at")
                 ),
                 &[&ids],
-            )
-            .map_err(|e| pg(&e))?
+            )?
             .iter()
             .map(|r| Ok((get_s(r, 0)?, get_s(r, 1)?, get_t(r, 2)?)))
             .collect::<Result<Vec<_>, Refusal>>()?;
         let rules = if rule_ids.is_empty() {
             Vec::new()
         } else {
-            c.query(
+            c.rows(
                 &format!(
                     "SELECT {} FROM bank.business_payment_rules WHERE id = ANY($1::text[]::uuid[])",
                     rule_cols()
                 ),
                 &[&rule_ids],
-            )
-            .map_err(|e| pg(&e))?
+            )?
             .iter()
-            .map(RuleRow::from_row)
+            .map(TeamRule::from_row)
             .collect::<Result<Vec<_>, Refusal>>()?
         };
         Ok((approvals, rules))
     })?;
     let mut people: Vec<String> = rows.iter().map(|r| r.maker_user_id.clone()).collect();
     people.extend(approvals.iter().map(|a| a.1.clone()));
-    let names = handles(d, &people)?;
+    let names = handles_of(d, &people)?;
     let name = |id: &str| Json::str(names.get(id).cloned().unwrap_or_default());
     Ok(rows
         .iter()
@@ -1216,7 +1037,7 @@ fn with_approvals(d: &Deps<'_>, rows: &[PaymentRow]) -> Result<Vec<Json>, Refusa
             let rule = rules
                 .iter()
                 .find(|r| Some(&r.id) == row.rule_id.as_ref())
-                .map_or(Json::Null, RuleRow::json);
+                .map_or(Json::Null, TeamRule::json);
             Json::obj([
                 ("id", Json::str(row.id.clone())),
                 ("accountId", Json::str(row.account_id.clone())),
@@ -1255,10 +1076,6 @@ fn with_approvals(d: &Deps<'_>, rows: &[PaymentRow]) -> Result<Vec<Json>, Refusa
         .collect())
 }
 
-// ---------------------------------------------------------------------------------------------------------------
-// Roles
-
-/// `createRole` (BK-biz-01): a role the business names, granting no permission the creator does not hold.
 pub fn create_role(
     d: &Deps<'_>,
     account_id: &str,
@@ -1317,19 +1134,18 @@ pub fn create_role(
             .map(|p| (*p).to_owned())
             .collect();
         let existing = tx
-            .query(
+            .rows(
                 &format!(
                     "SELECT id::text, account_id::text, name, permissions, {} FROM bank.business_custom_roles \
                      WHERE id = $1::text::uuid",
                     ms("created_at")
                 ),
                 &[&role_id],
-            )
-            .map_err(|e| pg(&e))?;
+            )?;
         if let Some(r) = existing.first() {
             let same = get_s(r, 1)? == account_id
                 && get_s(r, 2)? == name
-                && r.try_get::<_, Vec<String>>(3).map_err(|e| pg(&e))? == ordered;
+                && get::<Vec<String>>(r, 3)? == ordered;
             if !same {
                 return Err(refuse(
                     "bank.business_request_conflict",
@@ -1364,8 +1180,6 @@ pub fn create_role(
     })
 }
 
-/// `assignRole`: gives a member a named role within the actor's own permissions, and seats them on the built-in role it
-/// fits, so every older door holds them to it too. None takes the named role away; the built-in role stays.
 pub fn assign_role(
     d: &Deps<'_>,
     account_id: &str,
@@ -1408,11 +1222,10 @@ pub fn assign_role(
                 && !policy::role_can(fitted, Capability::ManageTeam)
             {
                 let managers = tx
-                    .query(
+                    .rows(
                         "SELECT role::text FROM bank.business_members WHERE account_id = $1::text::uuid FOR UPDATE",
                         &[&account_id],
-                    )
-                    .map_err(|e| pg(&e))?
+                    )?
                     .iter()
                     .map(|r| get_s(r, 0))
                     .collect::<Result<Vec<_>, Refusal>>()?;
@@ -1428,41 +1241,34 @@ pub fn assign_role(
                     ));
                 }
             }
-            tx.execute(
+            tx.exec(
                 "UPDATE bank.business_members SET custom_role_id = $1::text::uuid, role = $2::text::bank.business_member_role \
                  WHERE account_id = $3::text::uuid AND user_id = $4",
                 &[&role_id, &fitted, &account_id, &user_id],
-            )
-            .map_err(|e| pg(&e))?;
+            )?;
         } else {
-            tx.execute(
+            tx.exec(
                 "UPDATE bank.business_members SET custom_role_id = NULL \
                  WHERE account_id = $1::text::uuid AND user_id = $2",
                 &[&account_id, &user_id],
-            )
-            .map_err(|e| pg(&e))?;
+            )?;
         }
         let row = member(tx, account_id, user_id)?;
-        Ok(row.json(&handles(d, &[user_id.to_owned()])?))
+        Ok(row.json(&handles_of(d, &[user_id.to_owned()])?))
     })
 }
-
-// ---------------------------------------------------------------------------------------------------------------
-// Advisors
 
 fn advisor_row<C: GenericClient>(
     c: &mut C,
     sql: &str,
     params: &[&(dyn postgres::types::ToSql + Sync)],
 ) -> Result<Option<(String, String, Option<Instant>)>, Refusal> {
-    c.query(sql, params)
-        .map_err(|e| pg(&e))?
+    c.rows(sql, params)?
         .first()
         .map(|r| Ok((get_s(r, 0)?, get_s(r, 1)?, get_t(r, 2)?)))
         .transpose()
 }
 
-/// `addAdvisor` (BK-biz-01): an advisor by handle. Added by the owner it is approved; by anyone else it waits for the owner.
 pub fn add_advisor(
     d: &Deps<'_>,
     account_id: &str,
@@ -1522,7 +1328,7 @@ pub fn add_advisor(
         if row.0 == "approved" {
             seat_advisor(tx, account_id, &person)?;
         }
-        let names = handles(d, std::slice::from_ref(&row.1))?;
+        let names = handles_of(d, std::slice::from_ref(&row.1))?;
         Ok(advisor_json(
             &person,
             &person_handle,
@@ -1533,7 +1339,6 @@ pub fn add_advisor(
     })
 }
 
-/// `approveAdvisor`: only the business's owner approves an advisor; then the advisor reads the business, and nothing more.
 pub fn approve_advisor(
     d: &Deps<'_>,
     account_id: &str,
@@ -1566,7 +1371,7 @@ pub fn approve_advisor(
             )
         })?;
         seat_advisor(tx, account_id, user_id)?;
-        let names = handles(d, &[user_id.to_owned(), row.1.clone()])?;
+        let names = handles_of(d, &[user_id.to_owned(), row.1.clone()])?;
         let name = |id: &str| names.get(id).cloned().unwrap_or_default();
         Ok(advisor_json(
             user_id,
@@ -1578,10 +1383,6 @@ pub fn approve_advisor(
     })
 }
 
-// ---------------------------------------------------------------------------------------------------------------
-// Invites
-
-/// What an invite asks.
 pub struct InviteAsk<'a> {
     pub account_id: &'a str,
     pub actor: &'a str,
@@ -1598,7 +1399,6 @@ fn made(invite: Json, token: Option<String>) -> Json {
     ])
 }
 
-/// One invite row to write.
 struct NewInvite<'a> {
     id: &'a str,
     account_id: &'a str,
@@ -1626,19 +1426,16 @@ fn insert_invite<C: GenericClient>(
         actor,
     } = n;
     let minutes = i32::try_from(minutes).map_err(|e| Refusal::Other(e.to_string()))?;
-    c.execute(
+    c.exec(
         "INSERT INTO bank.business_invites \
          (id, account_id, kind, email, token_hash, role, custom_role_id, invited_by, expires_at) \
          VALUES ($1::text::uuid, $2::text::uuid, $3, $4, $5, $6::text::bank.business_member_role, $7::text::uuid, $8, \
                  now() + make_interval(mins => $9::int))",
         &[&id, &account_id, &kind, &email, &hash, &role, &role_id, &actor, &minutes],
-    )
-    .map_err(|e| pg(&e))?;
+    )?;
     Ok(())
 }
 
-/// `invite` (BK-biz-02): by email or by link, as a built-in role or a named one. The link's secret is answered once; only
-/// its hash is kept. The same invite id answers the same invite, with no secret.
 pub fn invite(d: &Deps<'_>, ask: &InviteAsk<'_>, minutes: Option<&str>) -> Result<Json, Refusal> {
     let minutes = invite_minutes(minutes)?;
     let email = match ask.email {
@@ -1706,7 +1503,6 @@ pub fn invite(d: &Deps<'_>, ask: &InviteAsk<'_>, minutes: Option<&str>) -> Resul
     })
 }
 
-/// `resendInvite`: an open or expired invite sent again; the old link stops working and the new one lasts the full lifetime.
 pub fn resend_invite(
     d: &Deps<'_>,
     account_id: &str,
@@ -1733,7 +1529,6 @@ pub fn resend_invite(
                 format!("This invite is {} and cannot be sent again.", old.status),
             ));
         }
-        // Sending it again is granting it again: the one who sends must hold the role it carries.
         if let Some(role) = old.role.as_deref() {
             assert_may_grant_built_in(&me, role)?;
         } else if let Some(role_id) = old.custom_role_id.as_deref() {
@@ -1764,17 +1559,15 @@ pub fn resend_invite(
             },
             minutes,
         )?;
-        tx.execute(
+        tx.exec(
             "UPDATE bank.business_invites SET status = 'replaced', replaced_by = $1::text::uuid, decided_at = now() \
              WHERE id = $2::text::uuid",
             &[&new_invite_id, &old.id],
-        )
-        .map_err(|e| pg(&e))?;
+        )?;
         Ok(made(invite_view(tx, new_invite_id)?, Some(token)))
     })
 }
 
-/// `revokeInvite`.
 pub fn revoke_invite(
     d: &Deps<'_>,
     account_id: &str,
@@ -1788,11 +1581,10 @@ pub fn revoke_invite(
             return Err(invite_not_found());
         };
         if old.status == "open" {
-            tx.execute(
+            tx.exec(
                 "UPDATE bank.business_invites SET status = 'revoked', decided_at = now() WHERE id = $1::text::uuid",
                 &[&old.id],
-            )
-            .map_err(|e| pg(&e))?;
+            )?;
         } else if old.status != "revoked" {
             return Err(refuse(
                 "bank.business_invite_inactive",
@@ -1814,30 +1606,28 @@ fn joined(d: &Deps<'_>, a: &AccountRow, m: &MemberRow, user_id: &str) -> Result<
     Ok(Json::obj([
         ("accountId", Json::str(a.id.clone())),
         ("name", Json::str(a.name.clone())),
-        ("member", m.json(&handles(d, &[user_id.to_owned()])?)),
+        ("member", m.json(&handles_of(d, &[user_id.to_owned()])?)),
     ]))
 }
 
-/// `acceptInvite`: the invitee opens the link. An email invite is for the account with that email only.
 pub fn accept_invite(d: &Deps<'_>, token: &str, user_id: &str) -> Result<Json, Refusal> {
     if !token_shape(token) {
         return Err(invite_not_found());
     }
     let hash = hash_token(token);
-    let row = with(d.store, |c| {
-        c.query(
+    let row = d
+        .store
+        .rows(
             &format!(
                 "SELECT {} FROM bank.business_invites WHERE token_hash = $1",
                 invite_cols("")
             ),
             &[&hash],
-        )
-        .map_err(|e| pg(&e))?
+        )?
         .first()
         .map(InviteRow::from_row)
-        .transpose()
-    })?
-    .ok_or_else(invite_not_found)?;
+        .transpose()?
+        .ok_or_else(invite_not_found)?;
     if row.status == "accepted" && row.accepted_by.as_deref() == Some(user_id) {
         let (a, m) = with(d.store, |c| {
             Ok((
@@ -1871,32 +1661,25 @@ pub fn accept_invite(d: &Deps<'_>, token: &str, user_id: &str) -> Result<Json, R
                 "You are already on this business.",
             ));
         }
-        // A named role seats the member on the built-in role it fits, so the older doors hold them to it too.
         let seat = match locked.custom_role_id.as_deref() {
             Some(role_id) => fitted_role(&role_in(tx, &locked.account_id, role_id)?.1).to_owned(),
             None => locked.role.clone().unwrap_or_else(|| "viewer".to_owned()),
         };
-        tx.execute(
+        tx.exec(
             "INSERT INTO bank.business_members (account_id, user_id, role, custom_role_id) \
              VALUES ($1::text::uuid, $2, $3::text::bank.business_member_role, $4::text::uuid)",
             &[&locked.account_id, &user_id, &seat, &locked.custom_role_id],
-        )
-        .map_err(|e| pg(&e))?;
-        tx.execute(
+        )?;
+        tx.exec(
             "UPDATE bank.business_invites SET status = 'accepted', accepted_by = $1, decided_at = now() \
              WHERE id = $2::text::uuid",
             &[&user_id, &locked.id],
-        )
-        .map_err(|e| pg(&e))?;
+        )?;
         let m = member(tx, &locked.account_id, user_id)?;
         joined(d, &a, &m, user_id)
     })
 }
 
-// ---------------------------------------------------------------------------------------------------------------
-// Rules
-
-/// What a rule asks.
 pub struct RuleAsk<'a> {
     pub account_id: &'a str,
     pub actor: &'a str,
@@ -1907,7 +1690,6 @@ pub struct RuleAsk<'a> {
     pub approvals: f64,
 }
 
-/// `addRule` (BK-biz-03): an approval rule by amount, payee and payment type.
 pub fn add_rule(d: &Deps<'_>, ask: &RuleAsk<'_>) -> Result<Json, Refusal> {
     if ask.over_amount < Amount::ZERO {
         return Err(refuse(
@@ -1915,17 +1697,15 @@ pub fn add_rule(d: &Deps<'_>, ask: &RuleAsk<'_>) -> Result<Json, Refusal> {
             "A rule\u{2019}s amount cannot be below zero.",
         ));
     }
-    if ask.approvals.fract() != 0.0 || ask.approvals < 1.0 || ask.approvals > 5.0 {
+    let Some(approvals) = service_kit::json::whole(ask.approvals)
+        .filter(|a| (1..=5).contains(a))
+        .and_then(|a| i32::try_from(a).ok())
+    else {
         return Err(refuse(
             "bank.business_rule_invalid",
             format!("A rule asks for 1 to {MAX_RULE_APPROVALS} approvers."),
         ));
-    }
-    #[allow(
-        clippy::cast_possible_truncation,
-        reason = "a whole number from 1 to 5, checked above"
-    )]
-    let approvals = ask.approvals as i32;
+    };
     let payee = ask.payee.map(js_trim).filter(|p| !p.is_empty());
     if payee.is_some_and(|p| js_len(p) > 128) {
         return Err(refuse(
@@ -1937,58 +1717,51 @@ pub fn add_rule(d: &Deps<'_>, ask: &RuleAsk<'_>) -> Result<Json, Refusal> {
         active_account(tx, ask.account_id)?;
         member(tx, ask.account_id, ask.actor)?.need("manage_team")?;
         let over = format_amount(ask.over_amount);
-        let inserted = tx
-            .query(
-                &format!(
-                    "INSERT INTO bank.business_payment_rules \
+        let inserted = tx.rows(
+            &format!(
+                "INSERT INTO bank.business_payment_rules \
                      (id, account_id, over_amount, payee, payment_type, approvals, created_by) \
                      VALUES ($1::text::uuid, $2::text::uuid, $3::text::numeric, $4, $5, $6, $7) \
                      ON CONFLICT (id) DO NOTHING RETURNING {}",
-                    rule_cols()
-                ),
-                &[
-                    &ask.rule_id,
-                    &ask.account_id,
-                    &over,
-                    &payee,
-                    &ask.payment_type,
-                    &approvals,
-                    &ask.actor,
-                ],
-            )
-            .map_err(|e| pg(&e))?;
+                rule_cols()
+            ),
+            &[
+                &ask.rule_id,
+                &ask.account_id,
+                &over,
+                &payee,
+                &ask.payment_type,
+                &approvals,
+                &ask.actor,
+            ],
+        )?;
         let rows = if inserted.is_empty() {
-            tx.query(
+            tx.rows(
                 &format!(
                     "SELECT {} FROM bank.business_payment_rules WHERE id = $1::text::uuid",
                     rule_cols()
                 ),
                 &[&ask.rule_id],
-            )
-            .map_err(|e| pg(&e))?
+            )?
         } else {
             inserted
         };
         let r = rows
             .first()
             .ok_or_else(|| Refusal::Other("a rule row vanished".to_owned()))?;
-        let rule = RuleRow::from_row(r)?;
+        let t = TeamRule::from_row(r)?;
         let same = get_s(r, 6)? == ask.account_id
-            && rule.over_amount == ask.over_amount
-            && rule.payee.as_deref() == payee
-            && rule.payment_type.as_deref() == ask.payment_type
-            && rule.approvals == i64::from(approvals);
+            && t.rule.over_amount == ask.over_amount
+            && t.rule.payee.as_deref() == payee
+            && t.rule.payment_type.as_deref() == ask.payment_type
+            && t.rule.approvals == i64::from(approvals);
         if !same {
             return Err(conflict("rule"));
         }
-        Ok(rule.json())
+        Ok(t.json())
     })
 }
 
-// ---------------------------------------------------------------------------------------------------------------
-// Payments
-
-/// What a payment asks.
 pub struct ProposeAsk<'a> {
     pub account_id: &'a str,
     pub maker: &'a str,
@@ -1998,8 +1771,6 @@ pub struct ProposeAsk<'a> {
     pub amount: Amount,
 }
 
-/// `propose`: a payment from the business's account at the partner to a payee. The rule it falls under is fixed now; with
-/// no rule it is sent at once.
 pub fn propose(d: &Deps<'_>, ask: &ProposeAsk<'_>) -> Result<Json, Refusal> {
     let payee = js_trim(ask.payee);
     if payee.is_empty() || js_len(payee) > 128 {
@@ -2029,7 +1800,6 @@ pub fn propose(d: &Deps<'_>, ask: &ProposeAsk<'_>) -> Result<Json, Refusal> {
         }
         return payment(d, &prior.id, ask.maker);
     }
-    // A payment no rule holds is sent at once: while posting is frozen nothing is recorded or sent.
     money_may_move(d)?;
     let created = in_tx(d.store, |tx| {
         let a = active_account(tx, ask.account_id)?;
@@ -2037,18 +1807,10 @@ pub fn propose(d: &Deps<'_>, ask: &ProposeAsk<'_>) -> Result<Json, Refusal> {
         if partner_for(d, &a).is_none() {
             return Err(no_partner());
         }
-        let rows = rule_rows(tx, ask.account_id)?;
-        let rules: Vec<Rule> = rows
-            .iter()
-            .map(|r| Rule {
-                over_amount: r.over_amount,
-                payee: r.payee.clone(),
-                payment_type: r.payment_type.clone(),
-                approvals: r.approvals,
-            })
-            .collect();
+        let rows = rule_list(tx, ask.account_id)?;
+        let rules: Vec<Rule> = rows.iter().map(|t| t.rule.clone()).collect();
         let rule = pick_rule(&rules, ask.amount, payee, ask.payment_type).and_then(|i| rows.get(i));
-        let needed = rule.map_or(0, |r| r.approvals);
+        let needed = rule.map_or(0, |t| t.rule.approvals);
         if needed > 0 {
             let pool = member_rows(tx, ask.account_id)?
                 .into_iter()
@@ -2066,9 +1828,7 @@ pub fn propose(d: &Deps<'_>, ask: &ProposeAsk<'_>) -> Result<Json, Refusal> {
         let needed_i32 = i32::try_from(needed).map_err(|e| Refusal::Other(e.to_string()))?;
         let status = if needed == 0 { "sending" } else { "pending" };
         let rule_id = rule.map(|r| r.id.clone());
-        // No conflict target: partner_key is fixed by id (business_payments_key_ck), so a clash on either key is this
-        // same payment, and the call that loses a race reads the winner instead of raising 23505 on partner_key.
-        tx.query(
+        tx.rows(
             &format!(
                 "INSERT INTO bank.business_payments \
                  (id, account_id, maker_user_id, payee, payment_type, asset_id, amount, rule_id, approvals_needed, status, partner_key) \
@@ -2089,8 +1849,7 @@ pub fn propose(d: &Deps<'_>, ask: &ProposeAsk<'_>) -> Result<Json, Refusal> {
                 &status,
                 &payment_key(ask.payment_id),
             ],
-        )
-        .map_err(|e| pg(&e))?
+        )?
         .first()
         .map(PaymentRow::from_row)
         .transpose()
@@ -2104,10 +1863,7 @@ pub fn propose(d: &Deps<'_>, ask: &ProposeAsk<'_>) -> Result<Json, Refusal> {
     payment(d, &created.id, ask.maker)
 }
 
-/// `approve`: one approval by one distinct approver, never the maker. The approval that completes the rule's count sends the
-/// instruction, once; called again while it is being sent, it reads the instruction back by its key.
 pub fn approve(d: &Deps<'_>, payment_id: &str, approver: &str) -> Result<Json, Refusal> {
-    // The approval that completes the count sends: while posting is frozen no approval is recorded.
     money_may_move(d)?;
     let decided = in_tx(d.store, |tx| {
         let row = payment_row(tx, payment_id, true)?;
@@ -2120,12 +1876,11 @@ pub fn approve(d: &Deps<'_>, payment_id: &str, approver: &str) -> Result<Json, R
         }
         me.need("approve")?;
         let already = !tx
-            .query(
+            .rows(
                 "SELECT 1 FROM bank.business_payment_approvals \
                  WHERE payment_id = $1::text::uuid AND approver_user_id = $2",
                 &[&row.id, &approver],
-            )
-            .map_err(|e| pg(&e))?
+            )?
             .is_empty();
         if row.status == "sending" && already {
             return Ok(Some(row));
@@ -2145,32 +1900,28 @@ pub fn approve(d: &Deps<'_>, payment_id: &str, approver: &str) -> Result<Json, R
                 "You have already approved this payment. A different approver must give the next approval.",
             ));
         }
-        tx.execute(
+        tx.exec(
             "INSERT INTO bank.business_payment_approvals (payment_id, approver_user_id) VALUES ($1::text::uuid, $2)",
             &[&row.id, &approver],
-        )
-        .map_err(|e| pg(&e))?;
+        )?;
         let count: i64 = tx
-            .query_one(
+            .one(
                 "SELECT count(*) FROM bank.business_payment_approvals WHERE payment_id = $1::text::uuid",
                 &[&row.id],
-            )
-            .map_err(|e| pg(&e))?
+            )?
             .try_get(0)
             .map_err(|e| pg(&e))?;
         if count < row.approvals_needed {
             return Ok(None);
         }
-        // The key is on the row already; marking it sending before the partner is asked is what makes it sent once.
-        tx.query(
+        tx.rows(
             &format!(
                 "UPDATE bank.business_payments SET status = 'sending' WHERE id = $1::text::uuid AND status = 'pending' \
                  RETURNING {}",
                 payment_cols()
             ),
             &[&row.id],
-        )
-        .map_err(|e| pg(&e))?
+        )?
         .first()
         .map(PaymentRow::from_row)
         .transpose()?
@@ -2183,7 +1934,6 @@ pub fn approve(d: &Deps<'_>, payment_id: &str, approver: &str) -> Result<Json, R
     payment(d, payment_id, approver)
 }
 
-/// `reject`: an approver or the maker declines a waiting payment. Nothing is sent.
 pub fn reject(d: &Deps<'_>, payment_id: &str, user_id: &str) -> Result<Json, Refusal> {
     in_tx(d.store, |tx| {
         let row = payment_row(tx, payment_id, true)?;
@@ -2200,17 +1950,15 @@ pub fn reject(d: &Deps<'_>, payment_id: &str, user_id: &str) -> Result<Json, Ref
                 format!("This payment is {} and cannot be declined.", row.status),
             ));
         }
-        tx.execute(
+        tx.exec(
             "UPDATE bank.business_payments SET status = 'rejected' WHERE id = $1::text::uuid",
             &[&row.id],
-        )
-        .map_err(|e| pg(&e))?;
+        )?;
         Ok(())
     })?;
     payment(d, payment_id, user_id)
 }
 
-/// `resend`: a payment whose answer from the partner was not definite, sent again under the same key: made at most once.
 pub fn resend(d: &Deps<'_>, payment_id: &str, user_id: &str) -> Result<Json, Refusal> {
     money_may_move(d)?;
     let row = with(d.store, |c| {
@@ -2227,8 +1975,6 @@ pub fn resend(d: &Deps<'_>, payment_id: &str, user_id: &str) -> Result<Json, Ref
     payment(d, payment_id, user_id)
 }
 
-/// `send`: the one partner instruction. A retry first asks the partner for the move under the key: an answer that was
-/// lost is never sent again blind. A refusal that says nothing moved closes the payment as refused.
 fn send(d: &Deps<'_>, row: &PaymentRow) -> Result<(), Refusal> {
     let a = with(d.store, |c| account(c, &row.account_id))?;
     let partner = partner_for(d, &a).ok_or_else(no_partner)?;
@@ -2252,34 +1998,25 @@ fn send(d: &Deps<'_>, row: &PaymentRow) -> Result<(), Refusal> {
                 && DEFINITE_REFUSALS.contains(&e.row.code)
             {
                 let code = e.row.code;
-                with(d.store, |c| {
-                    c.execute(
-                        "UPDATE bank.business_payments SET status = 'refused', refusal_code = $1 \
+                d.store.exec(
+                    "UPDATE bank.business_payments SET status = 'refused', refusal_code = $1 \
                          WHERE id = $2::text::uuid AND status = 'sending'",
-                        &[&code, &row.id],
-                    )
-                    .map_err(|e| pg(&e))
-                })?;
+                    &[&code, &row.id],
+                )?;
             }
             return Err(err);
         }
     };
-    with(d.store, |c| {
-        c.execute(
-            &format!(
-                "UPDATE bank.business_payments SET status = 'sent', partner_move_id = $1, sent_at = {} \
+    d.store.exec(
+        &format!(
+            "UPDATE bank.business_payments SET status = 'sent', partner_move_id = $1, sent_at = {} \
                  WHERE id = $3::text::uuid AND status = 'sending'",
-                at("$2")
-            ),
-            &[&m.id, &m.moved_at.0, &row.id],
-        )
-        .map_err(|e| pg(&e))
-    })?;
+            at("$2")
+        ),
+        &[&m.id, &m.moved_at.0, &row.id],
+    )?;
     Ok(())
 }
-
-// ---------------------------------------------------------------------------------------------------------------
-// Team spend and departments
 
 fn department_json(id: &str, name: &str, budget: Option<Amount>) -> Json {
     Json::obj([
@@ -2292,7 +2029,6 @@ fn department_json(id: &str, name: &str, budget: Option<Amount>) -> Json {
     ])
 }
 
-/// `addDepartment`.
 pub fn add_department(
     d: &Deps<'_>,
     account_id: &str,
@@ -2318,21 +2054,16 @@ pub fn add_department(
         active_account(tx, account_id)?;
         member(tx, account_id, actor)?.need("manage_team")?;
         let text = budget.map(format_amount);
-        // No conflict target: a clash on either key (the id, or the name within the business) is absorbed, so a
-        // concurrent retry of this id reads the row that won. No row under this id then means the name is taken.
-        tx.execute(
+        tx.exec(
             "INSERT INTO bank.business_departments (id, account_id, name, budget) \
              VALUES ($1::text::uuid, $2::text::uuid, $3, $4::text::numeric) ON CONFLICT DO NOTHING",
             &[&department_id, &account_id, &name, &text],
-        )
-        .map_err(|e| pg(&e))?;
-        let rows = tx
-            .query(
-                "SELECT id::text, account_id::text, name, budget::text FROM bank.business_departments \
+        )?;
+        let rows = tx.rows(
+            "SELECT id::text, account_id::text, name, budget::text FROM bank.business_departments \
                  WHERE id = $1::text::uuid",
-                &[&department_id],
-            )
-            .map_err(|e| pg(&e))?;
+            &[&department_id],
+        )?;
         let Some(r) = rows.first() else {
             return Err(refuse(
                 "bank.business_role_name_taken",
@@ -2348,7 +2079,6 @@ pub fn add_department(
     })
 }
 
-/// `setDepartment`.
 pub fn set_department(
     d: &Deps<'_>,
     account_id: &str,
@@ -2363,11 +2093,10 @@ pub fn set_department(
         }
         if let Some(dep) = department_id.filter(|d| !d.is_empty()) {
             let found = tx
-                .query(
+                .rows(
                     "SELECT 1 FROM bank.business_departments WHERE id = $1::text::uuid AND account_id = $2::text::uuid",
                     &[&dep, &account_id],
-                )
-                .map_err(|e| pg(&e))?;
+                )?;
             if found.is_empty() {
                 return Err(refuse(
                     "bank.business_department_not_found",
@@ -2375,19 +2104,16 @@ pub fn set_department(
                 ));
             }
         }
-        tx.execute(
+        tx.exec(
             "UPDATE bank.business_members SET department_id = $1::text::uuid \
              WHERE account_id = $2::text::uuid AND user_id = $3",
             &[&department_id, &account_id, &user_id],
-        )
-        .map_err(|e| pg(&e))?;
+        )?;
         let row = member(tx, account_id, user_id)?;
-        Ok(row.json(&handles(d, &[user_id.to_owned()])?))
+        Ok(row.json(&handles_of(d, &[user_id.to_owned()])?))
     })
 }
 
-/// `spend` (BK-biz-04): what each member's payments took out, from the partner's own lines for the business, beside the
-/// business's record. With `team_spend` the whole team and its departments; without it, the caller's own line only.
 pub fn spend(d: &Deps<'_>, account_id: &str, user_id: &str) -> Result<Json, Refusal> {
     let (a, me) = with(d.store, |c| {
         Ok((account(c, account_id)?, member(c, account_id, user_id)?))
@@ -2405,12 +2131,11 @@ pub fn spend(d: &Deps<'_>, account_id: &str, user_id: &str) -> Result<Json, Refu
     );
     let (paid, rows) = with(d.store, |c| {
         let paid = c
-            .query(
+            .rows(
                 "SELECT maker_user_id, amount::text, status, partner_key FROM bank.business_payments \
                  WHERE account_id = $1::text::uuid",
                 &[&account_id],
-            )
-            .map_err(|e| pg(&e))?
+            )?
             .iter()
             .map(|r| Ok((get_s(r, 0)?, amount(&get_s(r, 1)?)?, get_s(r, 2)?, get_s(r, 3)?)))
             .collect::<Result<Vec<_>, Refusal>>()?;
@@ -2422,7 +2147,7 @@ pub fn spend(d: &Deps<'_>, account_id: &str, user_id: &str) -> Result<Json, Refu
         .filter(|r| team || r.user_id == user_id)
         .collect();
     let ids: Vec<String> = shown.iter().map(|r| r.user_id.clone()).collect();
-    let names = handles(d, &ids)?;
+    let names = handles_of(d, &ids)?;
     let mut totals: Vec<(String, Option<String>, Amount)> = Vec::new();
     let members: Vec<Json> = shown
         .iter()
@@ -2462,13 +2187,13 @@ pub fn spend(d: &Deps<'_>, account_id: &str, user_id: &str) -> Result<Json, Refu
         })
         .collect();
     let departments = if team {
-        let deps = with(d.store, |c| {
-            c.query(
+        let deps = d
+            .store
+            .rows(
                 "SELECT id::text, name, budget::text FROM bank.business_departments \
                  WHERE account_id = $1::text::uuid ORDER BY created_at ASC, id ASC",
                 &[&account_id],
-            )
-            .map_err(|e| pg(&e))?
+            )?
             .iter()
             .map(|r| {
                 Ok((
@@ -2477,8 +2202,7 @@ pub fn spend(d: &Deps<'_>, account_id: &str, user_id: &str) -> Result<Json, Refu
                     get_o(r, 2)?.map(|b| amount(&b)).transpose()?,
                 ))
             })
-            .collect::<Result<Vec<_>, Refusal>>()
-        })?;
+            .collect::<Result<Vec<_>, Refusal>>()?;
         deps.iter()
             .map(|(id, name, budget)| {
                 let in_it: Vec<&(String, Option<String>, Amount)> = totals
@@ -2522,7 +2246,7 @@ mod tests {
 
     fn rule(over: &str, payee: Option<&str>, kind: Option<&str>, approvals: i64) -> Rule {
         Rule {
-            over_amount: parse_amount(over).unwrap_or(Amount::ZERO),
+            over_amount: amount(over).unwrap_or(Amount::ZERO),
             payee: payee.map(str::to_owned),
             payment_type: kind.map(str::to_owned),
             approvals,
@@ -2530,10 +2254,9 @@ mod tests {
     }
 
     fn amt(s: &str) -> Amount {
-        parse_amount(s).unwrap_or(Amount::ZERO)
+        amount(s).unwrap_or(Amount::ZERO)
     }
 
-    /// `the rule that applies is the one asking the most approvals, by payee and payment type`.
     #[test]
     fn the_rule_that_applies_asks_the_most_approvals_by_payee_and_type() {
         let rules = [
@@ -2553,7 +2276,6 @@ mod tests {
         );
     }
 
-    /// `the roles a named role fits`.
     #[test]
     fn the_roles_a_named_role_fits() {
         assert_eq!(fitted_role(&["view", "export"]), "viewer");
@@ -2602,7 +2324,6 @@ mod tests {
         assert!(token_shape(&t));
     }
 
-    /// Every code the slice refuses with is one `errors.ts` declares.
     #[test]
     fn every_code_is_declared() {
         let src = include_str!("service.rs");

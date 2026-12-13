@@ -1,31 +1,13 @@
 import { renderToString } from 'react-dom/server';
-import { describe, expect, it, vi } from 'vitest';
-
-vi.mock('../../../../../shared/preferences', async (original) => {
-  const real = await original<typeof import('../../../../../shared/preferences')>();
-  return { ...real, usePreferences: () => real.currentPreferences() };
-});
+import { describe, expect, it } from 'vitest';
 
 import { parsePortalRoute } from '../../routes';
 import { AnalyticsView } from './Analytics';
 import { useAnalyticsState } from './Controls';
 import { DeclinesView } from './Declines';
 import { FeesView } from './Fees';
-import {
-  assetsOf,
-  barsFor,
-  busiest,
-  feeTotals,
-  periodsWithSales,
-  readAll,
-  sumByAsset,
-  totalCount,
-  windowFor,
-  MAX_PAGES,
-  type Point,
-} from './model';
+import { assetsOf, busiest, feeTotals, periodsWithSales, readAll, sumByAsset, totalCount, windowFor, MAX_PAGES, type Point } from './model';
 
-// TEST DATA only.
 const NOW = Date.parse('2026-10-17T04:00:00.000Z');
 const fresh = { asOf: '2026-10-17T03:58:30.000Z', lagSeconds: 90 };
 const points: Point[] = [
@@ -89,12 +71,6 @@ describe('totals', () => {
     const daily: Point[] = points.map((p) => ({ ...p, count: null }));
     expect(totalCount(daily)).toBeNull();
     expect(busiest(daily)).toBeNull();
-  });
-  it('draws bars oldest first, to scale, with a visible bar for any non-zero amount', () => {
-    const bars = barsFor(points, 'USDT', 100);
-    expect(bars.map((b) => b.period)).toEqual(['2026-10-15', '2026-10-16']);
-    expect(bars[1]!.h).toBe(100);
-    expect(bars[0]!.h).toBeGreaterThanOrEqual(1);
   });
 });
 
@@ -178,7 +154,7 @@ describe('fees page', () => {
   it('works out the effective rate per asset as fees divided by gross, from the sums on the page', () => {
     const out = renderToString(<FeesPage resource={{ status: 'ready', data: data() }} />);
     expect(out).toContain('Effective fee rate by asset');
-    expect(out.match(/2\.90%/g)).toHaveLength(2); // 1.45 / 50 (USD) and 11.60 / 400 (USDT), never mixed
+    expect(out.match(/2\.90%/g)).toHaveLength(2);
     expect(out).not.toContain('No rate shown');
   });
   it('names what is missing when the figures are cut short, instead of a partial rate', () => {

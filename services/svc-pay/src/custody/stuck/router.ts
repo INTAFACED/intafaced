@@ -21,19 +21,13 @@ import {
   thresholdViewSchema,
 } from './schemas.js';
 import type { CustodyStuckService } from './service.js';
+import { makeTrpcWrap } from '../../namespaces/trpc-domain-error.js';
 
-async function wrap<T>(fn: () => Promise<T>): Promise<T> {
-  try {
-    return await fn();
-  } catch (error) {
-    throw custodyStuckToTrpcError(error);
-  }
-}
+const wrap = makeTrpcWrap(custodyStuckToTrpcError);
 
-/**
- * `founderAdmin.custody.queue.*` and `.stuck.*` (W-custody-ops-12). Built from the custody router's own founder procedure,
- * so every call is founder-only. With no signer or chain reader connected, the calls that need one answer `rail.crypto`.
- */
+const inlineSchema1 = z.object({ withdrawalId: z.string().guid(), canceled: z.literal(true) });
+const inlineSchema2 = z.array(actionViewSchema);
+
 export function createCustodyStuckRouters(
   founder: ReturnType<typeof founderProcedure>,
   service: CustodyStuckService,
@@ -55,7 +49,7 @@ export function createCustodyStuckRouters(
         .query(({ input }) => wrap(() => service.diagnose(input.walletId))),
       cancel: founder
         .input(cancelInputSchema)
-        .output(z.object({ withdrawalId: z.string().guid(), canceled: z.literal(true) }))
+        .output(inlineSchema1)
         .mutation(({ ctx, input }) => wrap(() => service.cancel(actorOf(ctx), input.withdrawalId))),
     }),
     stuck: router({
@@ -81,7 +75,7 @@ export function createCustodyStuckRouters(
         .query(({ input }) => wrap(() => service.action(input.actionId))),
       list: founder
         .input(actionListInputSchema)
-        .output(z.array(actionViewSchema))
+        .output(inlineSchema2)
         .query(({ input }) => wrap(() => service.listActions(input.withdrawalId))),
       requestReverse: founder
         .input(reverseRequestInputSchema)

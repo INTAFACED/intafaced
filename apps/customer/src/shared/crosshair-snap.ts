@@ -1,11 +1,3 @@
-/**
- * Snaps a Lightweight Charts crosshair to one price of the main series' bar under the pointer: its open, high, low or
- * close, the nearest of the four (`ohlc`), or a line's value. The library's own magnet modes are not used: they snap to
- * any series on the price scale, so to a moving average too. After each pointer move over a bar the crosshair is
- * set on that bar's price, read from the series' own drawn bar, so it is right in percent mode too; over another pane
- * (volume, an indicator) it stays free. Setting the crosshair this way raises no move event of its own. The chart is the
- * library's own object, typed here by the few calls this hook makes, so it knows no screen (garden/no-effect-in-product).
- */
 import { useEffect } from 'react';
 
 interface SnapParam {
@@ -28,7 +20,6 @@ const BAR_PRICES = ['open', 'high', 'low', 'close'] as const;
 type BarPrice = (typeof BAR_PRICES)[number] | 'value';
 export type SnapPrice = BarPrice | 'ohlc';
 
-/** The bar's price drawn nearest the pointer. */
 function nearest(main: SnapHost['main'], bar: Partial<Record<BarPrice, number>>, y: number): number | undefined {
   let best: number | undefined;
   let gap = Infinity;
@@ -42,7 +33,6 @@ function nearest(main: SnapHost['main'], bar: Partial<Record<BarPrice, number>>,
   return best;
 }
 
-/** While `target` is set, the crosshair sits on that price of the bar under the pointer. */
 export function useCrosshairSnap(host: SnapHost | null, target: SnapPrice | null): void {
   useEffect(() => {
     if (!host || !target) return;

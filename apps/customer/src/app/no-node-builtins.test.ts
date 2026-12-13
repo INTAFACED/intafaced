@@ -8,7 +8,6 @@ import { describe, expect, it } from 'vitest';
 
 const CONFIG = fileURLToPath(new URL('../../vite.config.ts', import.meta.url));
 
-// The app's own build config (vite.config.ts): a Node built-in in a package the app bundles fails it; Vite alone only warns, and the app fails at load.
 const PAGE = '<!doctype html><html><head><title>T</title></head><body><script type="module" src="/main.js"></script></body></html>';
 
 function fixture(files: Record<string, string>): string {

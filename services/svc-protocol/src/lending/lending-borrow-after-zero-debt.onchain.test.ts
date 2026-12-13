@@ -1,9 +1,3 @@
-/**
- * Once every borrower has repaid (totalDebtShares back to 0) the borrow index stays where interest left it.
- * A fresh borrow must still mint `debt * WAD / borrowIndex` shares, so the new borrower owes what they took, not
- * borrowIndex/WAD times it. The forge twin is test/forge/LendingBorrowAfterZeroDebt.t.sol.
- * Needs anvil at PROTOCOL_RPC_URL (CI's test infra starts one); without it the suite fails, never skips.
- */
 import { beforeAll, describe, expect, it } from 'vitest';
 import type { Abi, Address } from 'viem';
 import { loadArtifact } from '../chain/artifacts.js';
@@ -119,8 +113,6 @@ describe('IsolatedLendingMarket: a borrow after all debt is repaid (#10332)', ()
     await a.publicClient.request({ method: 'evm_increaseTime' as never, params: [365 * 24 * 3600] as never });
     await a.publicClient.request({ method: 'evm_mine' as never, params: [] as never });
 
-    // Interest runs on the shared chain's clock, which other suites may have moved on: fund the repay from the debt
-    // actually owed (twice it, so the next block's interest is covered), not from a fixed year's figure.
     await send(a, market, marketAbi, 'accrue', []);
     const aliceOwes = await read('debtOf', [alice.deployer]);
     expect(aliceOwes).toBeGreaterThan(PRINCIPAL);
@@ -132,12 +124,10 @@ describe('IsolatedLendingMarket: a borrow after all debt is repaid (#10332)', ()
     const index = await read('borrowIndex');
     expect(index).toBeGreaterThan(WAD);
 
-    // The year's warp left both reports stale; the oracle refuses until they are fresh again.
     await reportOneToOne();
     await borrowWithCollateral(bob);
 
     const owed = await read('debtOf', [bob.deployer]);
-    // Shares are ceiled, so the borrower owes at least the principal and at most one wei of rounding over it.
     expect(owed).toBeGreaterThanOrEqual(PRINCIPAL);
     expect(owed).toBeLessThanOrEqual(PRINCIPAL + 1n);
     expect(await read('debtSharesOf', [bob.deployer])).toBeLessThan(PRINCIPAL);

@@ -13,10 +13,6 @@ const H1 = '0x' + '22'.repeat(32);
 const H2 = '0x' + '33'.repeat(32);
 const OTHER = '0x' + '44'.repeat(32);
 
-/**
- * Height 0 carries the book, the fill, and the position. A later apply of
- * the same hash at head+1 must not move that canonical row.
- */
 function storedAtZero(): ChainBlock {
   return {
     chainId: CHAIN,
@@ -55,8 +51,6 @@ describe('MemoryProjectionStore · a stored block hash stays at its height', () 
       events: [],
     });
 
-    // Same hash, next height, parent = current head. The price is omitted.
-    // A new fill log index would append if the apply were accepted.
     await expect(
       store.applyBlock({
         chainId: CHAIN,
@@ -105,7 +99,6 @@ describe('MemoryProjectionStore · a stored block hash stays at its height', () 
     const fills = await store.recentFills(MARKET, 50);
     expect(fills.map((fill) => [fill.blockHash, fill.blockHeight, fill.logIndex, formatAmount(fill.price)])).toEqual([[H0, 0, 1, '100']]);
 
-    // Same-height replay replaces nothing and does not sum.
     const replay = await store.applyBlock(original);
     expect(replay.duplicate).toBe(true);
     expect(formatAmount((await store.book(MARKET, 10)).bids[0]!.quantity)).toBe('5');
@@ -113,7 +106,6 @@ describe('MemoryProjectionStore · a stored block hash stays at its height', () 
     expect(await store.recentFills(MARKET, 50)).toHaveLength(1);
     expect((await store.blockAt(0))?.parentHash).toBe(GENESIS);
 
-    // A different hash already canonical at that height is still rejected.
     await expect(
       store.applyBlock({
         chainId: CHAIN,
@@ -126,7 +118,6 @@ describe('MemoryProjectionStore · a stored block hash stays at its height', () 
     ).rejects.toThrow(/competing_canonical_block/);
     expect((await store.blockAt(0))?.hash).toBe(H0);
 
-    // The honest next block still extends the chain.
     await store.applyBlock({
       chainId: CHAIN,
       height: 2,

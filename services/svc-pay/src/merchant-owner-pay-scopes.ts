@@ -1,15 +1,3 @@
-/**
- * S2S read used when svc-identity issues a session.
- *
- * The only scopes it can return are the ones `issueMerchantPayScopes`
- * already allowed, plus `pay:onboard` from `issueMerchantOnboardingScope`
- * when the caller sends a user snapshot. A user who does not own a merchant,
- * or whose KYB is not approved, gets no acquiring scopes. Team roles are not
- * looked up: they are not owners.
- *
- * Only svc-identity may call this. Any other signed service is refused.
- */
-
 import type { FastifyInstance } from 'fastify';
 import { issueMerchantOnboardingScope, type OnboardingUser } from '@intafaced/auth';
 import type { ServiceAuthMode, ServiceVerifier } from '@intafaced/contracts';
@@ -19,7 +7,6 @@ import { grantedOwnerPayScopes, type OwnerPayScopeMerchant } from './merchant-pa
 
 export interface OwnerPayScopeRouteDeps {
   readonly internalSecret: string;
-  /** Per-service keys (S2S v3). Unset: the shared secret alone, as before. */
   readonly s2s?: { readonly verifier: ServiceVerifier; readonly mode: ServiceAuthMode };
   readonly installRawBody?: boolean;
   readonly findOwnedMerchant: (userId: string) => Promise<OwnerPayScopeMerchant | null>;

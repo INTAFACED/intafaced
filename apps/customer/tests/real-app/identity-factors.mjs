@@ -3,6 +3,7 @@ import { nextTotpStep } from '../../../../tooling/scripts/local-test-gates.mjs';
 import { signOutBrowser, stackUrl } from './stack.mjs';
 import { traceSession } from './session-trace.mjs';
 import { traceSheet } from './sheet-trace.mjs';
+import { askAddPasskey, askAuthenticatorSetup, openSecurity, setUpAuthenticator } from './security-room.mjs';
 
 // Passkeys belong to the stack's relying party, `localhost` (an IP address cannot be one), so these steps use the
 // customer app at http://localhost:3210 and Chromium's virtual authenticator in place of a device.
@@ -47,9 +48,10 @@ async function confirmSecondFactorStepUp(page, stepUp) {
 /** Adds a passkey from Security, as the signed-in person would. Pass `stepUp` when the account already has a factor. */
 export async function addPasskey(page, stepUp) {
   await page.goto('/uc/safe');
-  await page.getByRole('button', { name: 'Add passkey' }).click();
-  await page.getByRole('dialog').getByRole('button', { name: 'Add passkey' }).click();
+  await askAddPasskey(page);
   if (stepUp) await confirmSecondFactorStepUp(page, stepUp);
+  // The passkey, its names and what it is for are in the Passkeys sheet, which stays open for the caller.
+  await openSecurity(page, 'passkeys');
   await expect(page.getByTestId('security__passkeys')).toContainText('Added');
 }
 
@@ -61,12 +63,8 @@ export async function addAuthenticator(page, totp, stepUp) {
   let sheet;
   try {
     await page.goto('/uc/safe');
-    const start = page.getByRole('button', { name: 'Start authenticator setup' });
-    sheet = await traceSheet(start);
-    await start.click();
-    // The sheet's own button: `.last()` over the page clicked the page's button again when it ran before the sheet opened.
-    // Bounded so the page is still open to describe when it fails; the sheet opens on the press, with no call.
-    await page.getByRole('dialog').getByRole('button', { name: 'Start authenticator setup' }).click({ timeout: 60_000 });
+    sheet = await traceSheet(setUpAuthenticator(page));
+    await askAuthenticatorSetup(page);
   } catch (err) {
     const signedOut = await page
       .getByRole('heading', { name: 'Sign in to continue', exact: true })

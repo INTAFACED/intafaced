@@ -1,6 +1,5 @@
 import { formatAmount, mulBps, parseAmount, type Amount } from '@intafaced/ledger-client';
 
-/** `workerName` labels the rig that sent the share; it never changes who is paid (`minerId`). */
 export type PplnsShare = { shareId: string; minerId: string; weight: bigint; workerName?: string; powNonce?: string; testnet?: boolean };
 export type PplnsInput = { windowId: string; epoch?: number; assetId: string; reward: string; feeBps: number; shares: PplnsShare[] };
 export type Payout = { minerId: string; amount: string };
@@ -10,7 +9,6 @@ function positive(name: string, value: Amount): void {
   if (value <= 0n) throw new Error(`${name}_unconfigured`);
 }
 
-/** Pure PPLNS calculation. Amounts are decimal strings at the boundary and scaled bigint inside. */
 export function planPplns(input: PplnsInput): PplnsPlan {
   if (!input.windowId || !input.assetId) throw new Error('window_unconfigured');
   if (!input.reward.trim()) throw new Error('reward_unconfigured');
@@ -20,7 +18,6 @@ export function planPplns(input: PplnsInput): PplnsPlan {
   const shares = input.shares.filter((s) => s.weight > 0n);
   const totalWeight = shares.reduce((sum, s) => sum + s.weight, 0n);
   if (totalWeight <= 0n) throw new Error('shares_empty');
-  // Floor: the pool never charges a miner a unit more than the published rate. Same result as the old inline math.
   const fee = mulBps(gross, input.feeBps, 'floor');
   const net = gross - fee;
   const byMiner = new Map<string, Amount>();

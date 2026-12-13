@@ -1,4 +1,3 @@
-/** Statuses a screening case is allowed to store. Unknown is not one of them. */
 export const SCREENING_CASE_STATUSES = ['clear', 'review', 'refuse', 'unavailable'] as const;
 export type ScreeningCaseStatus = (typeof SCREENING_CASE_STATUSES)[number];
 
@@ -24,10 +23,6 @@ function factor(code: string): ScreeningFactor {
   return { code };
 }
 
-/**
- * Map one screener answer onto a case. A missing answer, an unknown category,
- * or a category outside the four stored statuses is unavailable, never clear.
- */
 export function screeningCaseFromAnswer(answer: ScreeningAnswer | null | undefined): ScreeningDecision {
   if (answer == null) return { status: 'unavailable', factors: [factor('no_result')] };
   if (!STATUS.has(answer.category)) return { status: 'unavailable', factors: [factor('unknown')] };
@@ -36,10 +31,6 @@ export function screeningCaseFromAnswer(answer: ScreeningAnswer | null | undefin
   return { status, factors: provided.length > 0 ? provided : [factor(`provider_${status}`)] };
 }
 
-/**
- * A blank list is not a supplier. It cannot confirm clear, review, or refuse.
- * The case stays unavailable until a counsel-grade list exists.
- */
 export function applyListPosture(decision: ScreeningDecision, posture: 'blank' | 'named'): ScreeningDecision {
   if (posture === 'named') return decision;
   const factors = decision.factors.filter((item) => item.code !== 'provider_clear').map((item) => factor(item.code));

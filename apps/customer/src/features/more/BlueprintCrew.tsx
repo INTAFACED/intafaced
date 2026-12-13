@@ -1,7 +1,7 @@
 import { useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { useSession } from '../session';
-import { Button } from '@intafaced/ui/lit';
+import { Button, Text } from '@intafaced/ui/lit';
 import type { ApiClient, ApiResult } from '../../shared/api';
 import { currentRoute } from '../../shared/route-watch';
 import { useRouteDeparture } from '../../shared/route-departure';
@@ -10,7 +10,8 @@ import { crewExportOwnedBy, crewProjection, type CrewEnvelope, type CrewRead } f
 import { blueprintCrewCopy } from './blueprint-crew-copy';
 import { BlueprintMentorCardAction } from './BlueprintSharedCard';
 import { Section } from './volt-parts';
-import { dateTimeFormatter } from '@intafaced/i18n/display';
+import { usePreferences } from '../../shared/preferences';
+import { stamp } from '../../shared/time';
 
 type Lease = Readonly<{ api: ApiClient; owner: string | null; session: object | null; route: ReturnType<typeof currentRoute> }>;
 type Request = Readonly<{ lease: Lease; controller: AbortController }>;
@@ -22,7 +23,8 @@ type View =
 
 export function BlueprintCrew() {
   const { api, userId, session } = useSession();
-  const { t, languageFor, requestedLocale } = blueprintCrewCopy.useCopy();
+  const { t, languageFor } = blueprintCrewCopy.useCopy();
+  const { timeZone } = usePreferences();
   const [view, setView] = useState<View>({ status: 'idle' });
   const [, refresh] = useState(0);
   const viewRef = useRef(view),
@@ -32,8 +34,6 @@ export function BlueprintCrew() {
     requestRef.current?.controller.abort();
     requestRef.current = null;
   }
-  // The observer runs at the URL departure, including same-task A→B→A.
-  // Commit private DOM retirement before a retained handler can run.
   const mounted = useRouteDeparture(
     () => {
       discard();
@@ -97,8 +97,7 @@ export function BlueprintCrew() {
       });
   }
   const data = rendered.status === 'ready' ? rendered.data : null;
-  const date = (value: string) =>
-    dateTimeFormatter({ dateStyle: 'medium', timeStyle: 'short', timeZone: 'UTC' }, requestedLocale).format(new Date(value)) + ' UTC';
+  const date = (value: string) => stamp(value, timeZone);
   return (
     <Section id="blueprint-crew" aria-label={t('title')} lang={languageFor('title')} title={t('title')}>
       {rendered.status === 'idle' ? <p className="lt-hint">{t('intro')}</p> : null}
@@ -111,7 +110,9 @@ export function BlueprintCrew() {
       ) : null}
       {data?.status === 'unplaced' ? (
         <div role="status">
-          <h3>{t('unplaced')}</h3>
+          <Text as="h3" variant="label">
+            {t('unplaced')}
+          </Text>
           <p className="lt-hint">{t('unplacedDetail')}</p>
         </div>
       ) : null}
@@ -153,7 +154,9 @@ export function BlueprintCrew() {
             </aside>
           ) : null}
           <div className="lt-stack">
-            <h3>{t('roster')}</h3>
+            <Text as="h3" variant="label">
+              {t('roster')}
+            </Text>
             <ul>
               {data.members.map((member) => (
                 <li key={member.userId}>
@@ -163,7 +166,6 @@ export function BlueprintCrew() {
                   </strong>
                   <span lang="zxx">{member.userId}</span>
                   <span className="lt-hint">{t('joined', { time: date(member.joinedAt) })}</span>
-                  {/* The crewmate is picked here, so nobody has to copy their account code into the card viewer. */}
                   {member.own ? null : <BlueprintMentorCardAction subject={member.userId} available={admits} />}
                 </li>
               ))}

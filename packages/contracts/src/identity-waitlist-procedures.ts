@@ -2,9 +2,6 @@ import { z } from 'zod';
 import { defineProcedure, NO_INPUT } from './procedure.js';
 import { waitlistPlaceOutput, waveOutput } from './identity-call-schemas.js';
 
-// Written by tooling/codemod/call-records from the router; edit freely, the codemod only appends.
-/** svc-identity `waitlist.*`, one record per call: svc-identity mounts each (`mountRecord`) and every app caller calls it by its record. */
-
 const base = { service: 'svc-identity', module: 'identity', transport: 'trpc' } as const;
 
 export const IDENTITY_WAITLIST_WAVES_LIST = defineProcedure({
@@ -43,10 +40,6 @@ export const IDENTITY_WAITLIST_WAVES_RELEASE = defineProcedure({
   ],
 });
 
-/**
- * The signed-in caller's own place (RC-campaigns-05's drop room, J-campaigns-20 #4): the entry whose email is this
- * account's confirmed email, or null when it never joined. An unconfirmed email refuses `waitlist.email_unverified`.
- */
 export const IDENTITY_WAITLIST_MINE = defineProcedure({
   ...base,
   name: 'identity.waitlist.mine',

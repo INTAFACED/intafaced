@@ -1,11 +1,3 @@
-//! The operator's agent action log (`oplog/routes.ts`, AG-audit-01, AG-audit-02): one customer's agent actions as the
-//! service recorded them, read by a signed-in operator for a reason picked from the owner's list. Every read, export
-//! and transcript open writes one `agent_log_reads` row in the same transaction as the read, on its business key, so
-//! there is no read without its audit row and a retried request writes no second one. The list never carries prompt
-//! or answer text; only a transcript open does, while the owner's retention keeps it, with its sha256 computed here.
-//!
-//! [`purge_expired_transcripts`] is the hourly transcript purge.
-
 use postgres::{GenericClient, IsolationLevel};
 use sha2::{Digest, Sha256};
 
@@ -17,18 +9,14 @@ use crate::door::Ctx;
 use crate::ops::{Ops, OpsError, iso, operator, pool};
 use crate::runtime::ms;
 
-/// How long a retried request may reuse its audit row; past it the request id is refused.
 const RETRY_WINDOW_MINUTES: i32 = 5;
-/// Longest tool name the filter lists; most names it lists.
 const TOOL_MAX: i64 = 120;
 const TOOLS_LISTED: i64 = 200;
 
-/// `logReadKey`: one read's business key.
 pub fn log_read_key(kind: &str, operator_id: &str, request_id: &str) -> String {
     format!("agents:logread:{kind}:{operator_id}:{request_id}")
 }
 
-/// `assertReason`: the reason against the owner's list, before anything is read.
 fn assert_reason(ops: &Ops, reason: Option<&str>) -> Result<String, OpsError> {
     let Some(reasons) = &ops.reasons else {
         return Err(OpsError::Refused("agents.log_read_reason_unset"));
@@ -48,7 +36,6 @@ fn assert_limit(ops: &Ops) -> Result<i64, OpsError> {
         .ok_or(OpsError::Refused("agents.ops_actions_limit_unset"))
 }
 
-/// `readTransaction`: read committed, up to five attempts.
 fn read_transaction<T>(
     p: &Pool,
     f: impl FnMut(&mut postgres::Transaction<'_>) -> Result<T, OpsError>,
@@ -56,7 +43,6 @@ fn read_transaction<T>(
     db::transaction_retrying(p, IsolationLevel::ReadCommitted, 5, f)
 }
 
-/// One read to audit.
 struct Read<'a> {
     kind: &'a str,
     operator_id: &'a str,
@@ -68,9 +54,6 @@ struct Read<'a> {
     row_count: i64,
 }
 
-/// `recordRead`: the audit row once per key, then how many rows carry the key and how many reads of this customer's
-/// log there are, this one included. A key already written for another customer, reason, filter or action, or more
-/// than five minutes ago, is refused.
 fn record_read(tx: &mut impl GenericClient, read: &Read<'_>) -> Result<(i64, i64), OpsError> {
     let key = log_read_key(read.kind, read.operator_id, read.request_id);
     let filter = read.filter.compact();
@@ -110,7 +93,6 @@ fn record_read(tx: &mut impl GenericClient, read: &Read<'_>) -> Result<(i64, i64
     Ok((audit_rows, all))
 }
 
-/// One row as the list shows it (`actionView`).
 pub struct ActionView {
     pub id: String,
     pub occurred_at: String,
@@ -136,7 +118,6 @@ impl ActionView {
     }
 }
 
-/// `readActions`: one customer's actions under the filter, newest first, at most `limit`, and whether there are more.
 fn read_actions(
     tx: &mut impl GenericClient,
     user_id: &str,
@@ -173,7 +154,6 @@ fn read_actions(
     Ok((out, more))
 }
 
-/// A cell a spreadsheet would run as a formula is read as text; a cell with a quote, comma or line break is quoted.
 fn csv_cell(raw: &str) -> String {
     let value = if raw.starts_with(['=', '+', '-', '@', '\t', '\r']) {
         format!("'{raw}")
@@ -187,7 +167,6 @@ fn csv_cell(raw: &str) -> String {
     }
 }
 
-/// `actionsCsv`: a header, then one line per row in the order shown; no prompt or answer text.
 pub fn actions_csv(rows: &[ActionView]) -> String {
     let mut lines = vec!["Time,Tool,Outcome,Refusal code,Input digest,Action id".to_owned()];
     for row in rows {
@@ -214,7 +193,6 @@ pub fn actions_csv(rows: &[ActionView]) -> String {
     format!("{}\n", lines.join("\n"))
 }
 
-/// `filterOf`: the outcome and the tool, when given.
 fn filter_of(outcome: Option<&str>, tool: Option<&str>) -> Json {
     let mut fields = Vec::new();
     if let Some(o) = outcome.filter(|o| !o.is_empty()) {
@@ -226,7 +204,6 @@ fn filter_of(outcome: Option<&str>, tool: Option<&str>) -> Json {
     Json::Object(fields)
 }
 
-/// Answers one `opsLog.*` call.
 pub fn handle(call: &str, ctx: &Ctx<'_>, store: &Store, ops: &Ops) -> Result<Json, OpsError> {
     let input = |k: &str| ctx.input.get(k).as_str();
     match call {
@@ -326,7 +303,6 @@ pub fn handle(call: &str, ctx: &Ctx<'_>, store: &Store, ops: &Ops) -> Result<Jso
                 };
                 let (user_id, input_digest): (String, Option<String>) =
                     (action.try_get(0)?, action.try_get(1)?);
-                // Bounded by today's retention too, so a shortened retention hides text kept under a longer one.
                 let Some(kept) = tx
                     .query(
                         &format!(
@@ -381,8 +357,6 @@ pub fn handle(call: &str, ctx: &Ctx<'_>, store: &Store, ops: &Ops) -> Result<Jso
     }
 }
 
-/// `purgeExpiredTranscripts`: every kept transcript past its expiry or older than today's retention; 0 keeps none. A
-/// blank retention is not a value and deletes nothing. Returns how many went.
 pub fn purge_expired_transcripts(p: &Pool, retention_days: Option<i64>) -> Result<u64, StoreError> {
     let Some(days) = retention_days else {
         return Ok(0);
@@ -401,7 +375,6 @@ pub fn purge_expired_transcripts(p: &Pool, retention_days: Option<i64>) -> Resul
 mod tests {
     use super::*;
 
-    /// runtime.test.ts: "writes a cell a spreadsheet would run as a formula as text in the export".
     #[test]
     fn a_cell_a_spreadsheet_would_run_as_a_formula_is_written_as_text() {
         let row = |tool: &str, code: &str| ActionView {

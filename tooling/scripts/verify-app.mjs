@@ -1,33 +1,4 @@
 #!/usr/bin/env node
-/**
- * The helpers of the verify-intafaced skill (.claude/skills/verify-intafaced/SKILL.md): prove a change in the running
- * app with one command per step, on this checkout's own local test stack and the journeys' own harness.
- *
- *   pnpm local:stack verify launch [<J-id> ...] [--only a,b]   start or reuse this checkout's stack, rebuild what changed,
- *                                                  ready it once, and say when it is usable
- *   pnpm local:stack verify doctor                 read-only: is this instance worth driving?
- *   pnpm local:stack verify drive <J-id> [#n ...]  drive those steps of a journey (no #n: every step) to look at them;
- *                                                  evidence kept in .verify/runs/. It records nothing in .jr/run.json:
- *                                                  the run before a first push is `pnpm local:stack journey <J-id>`
- *   pnpm local:stack verify look <path> [--sign-up] [--selector <css>]   one page as a person sees it: screenshot and
- *                                                  ARIA snapshot (and one element's box and text), kept in .verify/runs/
- *   pnpm local:stack verify map [<J-id> ...]       write the feature map from docs/roadmap/journeys.json and the journey
- *                                                  tests' titles; with ids, print where those features' files are
- *   pnpm local:stack verify evidence               the kept runs, newest first
- *   pnpm local:stack verify stop                   stop the stack, only when `verify launch` started it; evidence stays
- *
- * A word of the stack's own start (local-test-stack.mjs `start verify`), as `journey` is, so every check that guards a
- * stack start on the Mac guards these too. Run directly, this file only says so.
- *
- * It wraps what exists and adds no second harness: the start, stop, status and plan of local-test-stack.mjs; the readying
- * of journey-local.mjs (`readyStack`); the journeys' Playwright config, fixtures and helpers. A drive is a run of the
- * journey's own step tests, so a step proves here exactly what it proves in CI. A local pass never counts as proof: the
- * proof is the Real-app journeys run on the pull request's exact head. A stack runs only in a shared slot, to prove a
- * visible change (stack-rule.mjs; owner decision A, 28 Nov 2026, project-state#4160); the self-verify pilot is over.
- *
- * Exit: 0 done (doctor: worth driving; drive and look: passed); 1 not (the line says why and what to run); 2 usage;
- * 3 no local stack (every slot held, or the start refused).
- */
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import net from 'node:net';
@@ -51,11 +22,8 @@ const JOURNEYS_JSON = path.join(CHECKOUT, 'docs', 'roadmap', 'journeys.json');
 const PREFIX = 'verify:';
 const RUN = 'pnpm local:stack verify';
 
-// ── Arguments ───────────────────────────────────────────────────────────────
-
 const USAGE = `usage: ${RUN} launch [<J-id> ...] [--only a,b] | doctor | drive <J-id> [#n ...] | look <path> [--sign-up] [--selector <css>] | map [<J-id> ...] | evidence | stop`;
 
-/** argv -> { cmd, ... } or { error }. */
 export function parseArgs(argv) {
   const [cmd, ...rest] = argv;
   const flag = (name) => {
@@ -101,15 +69,8 @@ export function parseArgs(argv) {
   return { error: USAGE };
 }
 
-// ── The feature map: journeys.json and the journey tests' own titles ────────
-
-/** The title a step's test starts with (tooling/ci/journey-verdict.mjs STEP_TITLE): only such a test proves a step. */
 export const STEP_TITLE = /^(J-[a-z0-9-]+-\d+)\s+#(\d+)\b\s*:?\s*(.*)$/s;
 
-/**
- * Every test a journey source declares: its title (with the file's `const J = '…'` put in) and line. Titles are read
- * from the source, so a drive needs no running stack to plan, and the map needs no Playwright.
- */
 export function testTitles(src) {
   const j = /^const J = (['"`])(J-[a-z0-9-]+-\d+)\1;?$/m.exec(src)?.[2] ?? null;
   const out = [];
@@ -124,7 +85,6 @@ export function testTitles(src) {
   return out;
 }
 
-/** The literal paths a journey source opens (`page.goto('/x')`), in order, once each; a templated part reads `…`. */
 export function pagePaths(src) {
   const seen = [];
   for (const m of withoutComments(src).matchAll(/\.goto\(\s*(`|'|")(\/[^`'"]*)\1/g)) {
@@ -134,10 +94,6 @@ export function pagePaths(src) {
   return seen;
 }
 
-/**
- * The journey test folder read once: per journey id, its files and, per step, the tests whose titles prove it.
- * `read(file)` returns a file's text; `files` names the `*.pw.mjs` files to read.
- */
 export function journeyIndex(files, read) {
   const index = new Map();
   const entry = (id) => {
@@ -151,14 +107,12 @@ export function journeyIndex(files, read) {
     try {
       world = declaredWorld(src);
     } catch {
-      world = 'unread'; // a `// World:` line in words of its own, not the harness's parts
+      world = 'unread';
     }
     const plain = withoutComments(src);
     const facts = {
       serial: /test\.describe\.configure\(\{\s*mode:\s*'serial'/.test(src),
-      // Its tests hand state on (stack.mjs journeyState): a later step acts as the person or account an earlier one made.
       shared: /\bjourneyState\(/.test(plain),
-      // It uses the TEST chain, which the stack runs only when an anvil binary is installed.
       chain: /\btestChain\b|local-test-chain|\binstallTestWallet\b/.test(plain),
       titles,
       world: world instanceof Set ? [...world] : world,
@@ -179,18 +133,12 @@ export function journeyIndex(files, read) {
       if (!e.steps.has(n)) e.steps.set(n, []);
       e.steps.get(n).push({ file, line: t.line, title: t.title, words: m[3].trim() });
     }
-    // Tests in a step file that prove no step (a start, an end, a part of a step): counted for the gotchas.
     for (const [, e] of index)
       for (const [f, info] of e.files) if (f === file) info.others = titles.filter((t) => !STEP_TITLE.test(t.title)).length;
   }
   return index;
 }
 
-/**
- * The UI states a feature can be in (poteto's verification map: default, hover, focus-visible, disabled, loading, empty,
- * error, selected, open), each with how a journey test names it: in a test's title, or by the Playwright call that puts
- * the page in it or checks it. Default is every step's start, so it is not listed.
- */
 const UI_STATES = [
   ['hover', /\bhover/i, /\.hover\(/],
   ['focus', /\bfocus/i, /\.focus\(|toBeFocused\(|keyboard\.press\(\s*['"`](?:Shift\+)?Tab['"`]/],
@@ -202,7 +150,6 @@ const UI_STATES = [
   ['open or expanded', /\bexpand|\b(?:dialog|drawer|menu)\b/i, /aria-expanded|getByRole\(\s*['"`]dialog['"`]/],
 ];
 
-/** Per state, the first line that names it: a test title (`titles`, from testTitles) or a call (`plain`, no comments). */
 function namedStates(plain, titles) {
   const lines = plain.split('\n');
   const out = {};
@@ -215,7 +162,6 @@ function namedStates(plain, titles) {
   return out;
 }
 
-/** Who a journey source acts as, from the helpers it calls. */
 function actorsUsed(plain) {
   return [
     /\btestPerson\(|\bsignUpInBrowser\(/.test(plain) ? 'a TEST person it signs up itself' : null,
@@ -225,10 +171,6 @@ function actorsUsed(plain) {
   ].filter(Boolean);
 }
 
-/**
- * The app's rooms as `rooms/<area>.ts` declares them: each path with the redesigned screen that renders it, or the path
- * an alias sends it to. Read from the source, so the map needs no TypeScript build.
- */
 function roomRows(src) {
   const rows = [];
   for (const m of src.matchAll(/\{\s*path:\s*'([^']+)'([^{}]*)\}/g)) {
@@ -239,7 +181,6 @@ function roomRows(src) {
   return rows;
 }
 
-/** The room a test's path opens (a templated part `…` matches any segment; the query is left out), or null. */
 function roomFor(rooms, testPath) {
   const segs = testPath.split(/[?#]/)[0].replace(/\/$/, '').split('/');
   const fits = (pattern) => {
@@ -253,10 +194,6 @@ function roomFor(rooms, testPath) {
   return room ?? null;
 }
 
-/**
- * The files a source reaches by static relative imports, itself first (a lazy import is another room's code, so it is
- * not followed). `read(file)` returns a file's text or null; files are absolute.
- */
 function importClosure(entry, read) {
   const seen = new Set();
   const todo = [entry];
@@ -277,7 +214,6 @@ function importClosure(entry, read) {
   return [...seen];
 }
 
-/** The keys a source binds by name (`event.key === 'Escape'`), each with its line. */
 function boundKeys(src) {
   const out = [];
   const lines = src.split('\n');
@@ -288,10 +224,6 @@ function boundKeys(src) {
   return out;
 }
 
-/**
- * The TEST stand-ins on the local stack: the "Every Customer door is reachable" table of docs/LOCAL-TEST-STACK.md, each
- * door with its names (lowercased, for a path's first segment) and what is not connected.
- */
 function standIns(doc) {
   const at = doc.indexOf('## Every Customer door is reachable');
   if (at < 0) return [];
@@ -305,7 +237,6 @@ function standIns(doc) {
   return out;
 }
 
-/** A step's marks in journeys.json, as words. */
 function marks(step) {
   return [
     step.parked ? `parked${step.parkedUntil ? ` until ${step.parkedUntil}` : ''}` : null,
@@ -316,14 +247,12 @@ function marks(step) {
 
 const relJourney = (file) => `apps/customer/tests/real-app/${file}`;
 
-/** Keys as words, each once with every place that binds it. */
 function keyList(keys) {
   const by = new Map();
   for (const k of keys) by.set(k.key, [...(by.get(k.key) ?? []), `\`${k.at}\``]);
   return [...by].map(([key, at]) => `${key} (${at.join(', ')})`).join(', ');
 }
 
-/** What the room a path opens binds, in words: its keys, none, or why they were not read. */
 function roomKeys(app, p) {
   const room = roomFor(app.rooms, p);
   if (!room) return 'No room row in `apps/customer/src/app/rooms/` names it by a fixed path (a computed row), so its keys were not read.';
@@ -333,7 +262,6 @@ function roomKeys(app, p) {
   return keys.length ? `Keys its screen binds: ${keyList(keys)}.` : 'Its screen binds no key by name.';
 }
 
-/** A step's own extra preconditions, from the files of the tests that prove it: '' when it has none. */
 function stepNeeds(j, tests, found) {
   const needs = new Set();
   for (const t of tests) {
@@ -346,10 +274,6 @@ function stepNeeds(j, tests, found) {
   return needs.size ? ` It needs ${[...needs].join(', ')}.` : '';
 }
 
-/**
- * One journey's feature file, in the map's four-section shape (features/README.md, "Feature entry contract"). `app`
- * (`appFacts`) adds what the app's own source says: the keys each opened room binds and the TEST stand-ins.
- */
 export function featureMarkdown(j, found, app = null) {
   const files = found ? [...found.files.keys()] : [];
   const infos = found ? [...found.files.values()] : [];
@@ -446,7 +370,6 @@ export function featureMarkdown(j, found, app = null) {
   return `${out.join('\n')}\n`;
 }
 
-/** The map's index: every journey by module, with its feature file and how many steps a drive can prove. */
 export function indexMarkdown(journeys, index) {
   const out = [
     '# Feature index (generated)',
@@ -472,7 +395,6 @@ export function indexMarkdown(journeys, index) {
   return `${out.join('\n')}`;
 }
 
-/** A test's title as a --grep pattern: literal, with any `${…}` the source left in standing for anything. */
 export function titlePattern(title) {
   return title
     .split(/\$\{[^}]*\}/)
@@ -480,11 +402,6 @@ export function titlePattern(title) {
     .join('.*');
 }
 
-/**
- * The files a drive of these steps runs, and the --grep that picks its tests (every step when `steps` is empty). In a
- * file whose tests hand state on (serial, or journeyState) a step acts as the person an earlier test made, so there the
- * drive runs every test of the file up to the last step asked for (`chained`); elsewhere only the step tests.
- */
 export function planDrive(id, steps, found) {
   if (!found || found.steps.size === 0) return { error: `no test is titled ${id} #<n> in apps/customer/tests/real-app` };
   const want = steps.length ? steps : [...found.steps.keys()].sort((a, b) => a - b);
@@ -516,14 +433,10 @@ export function planDrive(id, steps, found) {
   return { files, grep, steps: want, chained, past: files.filter((f) => found.files.get(f)?.past) };
 }
 
-// ── Reading a Playwright JSON report ────────────────────────────────────────
-
 const ESC = new RegExp(`${String.fromCharCode(27)}\\[[0-9;]*m`, 'g');
 
-/** A screenshot's number in Playwright's `test-finished-<n>.png` (or `test-failed-<n>.png`). */
 const shotNumber = (p) => Number(/-(\d+)\.png$/.exec(p)?.[1] ?? 0);
 
-/** Every test the report holds: title, where it is, status, first error line, and the screenshots it attached, by number. */
 export function reportTests(report) {
   const out = [];
   const walk = (suite, file) => {
@@ -564,19 +477,13 @@ export function reportTests(report) {
   return out;
 }
 
-/** How a test's status is printed: the words the skill uses. */
 const WORD = { passed: 'PASS', failed: 'FAIL', skipped: 'SKIP' };
 
-/** One word for a shell, quoted when it holds anything a shell would read (`#`, spaces, brackets, quotes). */
 export function shellWord(w) {
   return /^[A-Za-z0-9_@%+=:,./-]+$/.test(w) ? w : `'${String(w).replace(/'/g, `'\\''`)}'`;
 }
 
-/**
- * The command that runs a drive or look again, for a shell: every path inside the kept run folder `dir` becomes one in a
- * new temporary folder, `$OUT`, since Playwright empties its --output folder before a run and the report would be
- * written over, so a paste never touches the evidence it is read from.
- */
+/** External: Playwright empties its --output folder before a run. */
 export function againCommand(checkout, env, argv, dir) {
   const word = (v) => {
     const rest = String(v).startsWith(dir) ? String(v).slice(dir.length) : null;
@@ -586,7 +493,6 @@ export function againCommand(checkout, env, argv, dir) {
   return `cd ${shellWord(checkout)} && OUT="$(mktemp -d)" && ${[...vars, ...argv.map(word)].join(' ')}`;
 }
 
-/** The run's summary.md: what was driven, how, on what, and what each test showed. */
 export function summaryMarkdown(run) {
   const lines = [
     `# ${run.label}: ${run.verdict}`,
@@ -626,14 +532,6 @@ export function summaryMarkdown(run) {
   return `${lines.join('\n')}\n`;
 }
 
-// ── Doctor ──────────────────────────────────────────────────────────────────
-
-/**
- * The doctor's verdict from what it read: `claim` (this checkout's slot claim and whether it is live), `status` (the
- * stack's own health table and its exit), `plan` (`plan --json`: running processes and what a start would build), and
- * `launch` (.verify/launch.json) and `stack` (this stack's identity, stackId). Each check is { ok, name, detail, fix }; the
- * instance is worth driving when all are ok.
- */
 export function doctorChecks({ claim, status, plan, launch, stack }) {
   const checks = [];
   const add = (ok, name, detail, fix = null) => checks.push({ ok, name, detail, fix });
@@ -644,10 +542,7 @@ export function doctorChecks({ claim, status, plan, launch, stack }) {
   const ports = slotPorts(claim.slot).stack;
   add(true, 'stack', `slot ${claim.slot}, this checkout's, Customer at http://127.0.0.1:${ports.customer}`);
   const rows = parseHealth(status.text);
-  // The stack's own verdict (local-test-stack.mjs): "absent" (left out on purpose) and "off" (a TEST adapter the start
-  // left off, such as a venue LOCAL_STACK_USER_VENUE doesn't ask for) don't fail; a wanted one that is DOWN does.
   const bad = rows.filter((r) => !/^(ok|absent|off)\b/.test(r.health) && r.name !== 'market-maker');
-  // The table's own exit also fails on a stale market maker, which the next check names apart.
   add(
     rows.length > 0 && bad.length === 0,
     'health',
@@ -660,7 +555,6 @@ export function doctorChecks({ claim, status, plan, launch, stack }) {
   );
   const market = rows.find((r) => r.name === 'market-maker');
   if (market) add(!/^(down|stale)\b/i.test(market.health), 'market', `TEST market maker: ${market.health}`, `${RUN} launch`);
-  // Ownership: every service answering on this slot's ports is one this stack started (pid, command line, start time).
   const answering = rows.filter((r) => /^ok\b/.test(r.health) && r.name.startsWith('svc-')).map((r) => r.name.slice(4));
   const notOurs = plan ? answering.filter((n) => plan.services.find((s) => s.name === n)?.running === false) : [];
   add(
@@ -699,7 +593,6 @@ export function doctorChecks({ claim, status, plan, launch, stack }) {
   return checks;
 }
 
-/** The stack's health table -> [{ name, health }]. */
 export function parseHealth(text) {
   const rows = [];
   let inTable = false;
@@ -710,22 +603,14 @@ export function parseHealth(text) {
     }
     if (!inTable) continue;
     const m = /^\s{2}(\S+(?: \(TEST\))?)\s+(\S+)\s+(\S+)\s+(.+)$/.exec(l);
-    if (!m) break; // the table ends at its first line that is not a row
+    if (!m) break;
     rows.push({ name: m[1].replace(/ \(TEST\)$/, ''), pid: /^\d+$/.test(m[3]) ? Number(m[3]) : null, health: m[4].trim() });
   }
   return rows;
 }
 
-// ── The commands ────────────────────────────────────────────────────────────
-
-/** This checkout's slot claim: { slot, claim, live } or null. */
 const ourClaim = () => slotClaims().find((c) => c.claim?.repo === CHECKOUT) ?? null;
 
-/**
- * One running stack's identity: its Postgres's pid and start time (postmaster.pid, lines 1 and 3), or null when it has
- * none. A service restart keeps it; a stop and a new start change it, so a readying is never credited to another stack.
- * (The slot claim's own time is rewritten by every start and restart, so it cannot be the identity.)
- */
 export function stackId(postmaster) {
   const [pid, , started] = String(postmaster ?? '').split('\n');
   return /^\d+$/.test(pid ?? '') && /^\d+$/.test(started ?? '') ? `${pid}@${started}` : null;
@@ -766,7 +651,6 @@ function loadIndex() {
   return journeyIndex(journeyFilesOnDisk(), (f) => fs.readFileSync(path.join(JOURNEY_DIR, f), 'utf8'));
 }
 
-/** A run folder under .verify/runs, named by its UTC start and label. */
 function newRunDir(label) {
   const stamp = new Date()
     .toISOString()
@@ -774,21 +658,13 @@ function newRunDir(label) {
     .replace(/\.\d+Z$/, 'Z');
   const dir = path.join(RUNS_DIR, `${stamp}-${label.replace(/[^A-Za-z0-9._-]+/g, '-').replace(/^-|-$/g, '')}`);
   fs.mkdirSync(dir, { recursive: true });
-  // The process that writes this run, so the prune at `stop` never removes a run still being written.
   fs.writeFileSync(path.join(dir, RUN_PID), `${process.pid}\n`);
   return dir;
 }
 
-/** The file in a run folder naming the process that writes it. */
 const RUN_PID = 'pid';
-/** How long a run folder is kept: CI keeps a journeys run's report as long (real-app-journeys.yml, retention-days). */
 export const KEEP_DAYS = 14;
 
-/**
- * The run folders a prune removes: each `<UTC time>-<label>` folder that started more than `days` ago, was last
- * written more than `days` ago, and names no process still running. Anything else under the runs folder is left.
- * `io`: list(dir) -> names, stat(path) -> { mtimeMs, isDirectory }, pidOf(dir) -> number or null, alive(pid) -> bool.
- */
 function oldRuns(dir, { now, days = KEEP_DAYS, list, stat, pidOf, alive }) {
   const cutoff = now - days * 24 * 3600 * 1000;
   return list(dir).filter((name) => {
@@ -802,7 +678,6 @@ function oldRuns(dir, { now, days = KEEP_DAYS, list, stat, pidOf, alive }) {
   });
 }
 
-/** Removes the run folders `oldRuns` names; returns how many. */
 export function pruneRuns(dir = RUNS_DIR, now = Date.now()) {
   if (!fs.existsSync(dir)) return 0;
   const gone = oldRuns(dir, {
@@ -829,12 +704,6 @@ export function pruneRuns(dir = RUNS_DIR, now = Date.now()) {
   return gone.length;
 }
 
-/**
- * An anvil installed where Foundry puts one but not on PATH: `~/.foundry/bin` (foundryup), then the newest
- * `~/.intafaced/foundry-<version>/`. Null when LOCAL_STACK_ANVIL_BIN is set (the stack uses that) or anvil is on PATH,
- * or when none is installed. The stack's own rule (`anvilBin` in local-test-chain.mjs) stays as it is for CI; launch
- * only names the found one to it.
- */
 export function installedAnvil({ env, home, exists, list }) {
   if (env.LOCAL_STACK_ANVIL_BIN) return null;
   if ((env.PATH ?? '').split(path.delimiter).some((d) => d && exists(path.join(d, 'anvil')))) return null;
@@ -853,16 +722,10 @@ const listDir = (d) => {
   }
 };
 
-/** The TCP ports `lsof -F n` output says are listened on: its `n<host>:<port>` lines. */
 export function lsofPorts(text) {
   return [...new Set([...String(text ?? '').matchAll(/^n.*:(\d+)$/gm)].map((m) => Number(m[1])))];
 }
 
-/**
- * Where this stack listens, read before it stops: the slot's ports, and every port a process its health table names
- * (and finds ok) listens on, so one no slot shifts (the TEST miner door, 3999) is checked too. Rows for pids an earlier
- * stack in the slot left in the record read `absent` or `DOWN` and are left out. Without lsof, the slot's ports alone.
- */
 function stackPorts(slot, statusText) {
   const pids = parseHealth(statusText)
     .filter((r) => r.pid && r.health.startsWith('ok'))
@@ -873,7 +736,6 @@ function stackPorts(slot, statusText) {
   return [...new Set([...Object.values(slotPorts(slot)).flatMap((group) => Object.values(group)), ...held])].sort((a, b) => a - b);
 }
 
-/** Which of `ports` something still answers on, each tried once on 127.0.0.1. */
 async function portsAnswering(ports) {
   const answers = (port) =>
     new Promise((resolve) => {
@@ -906,7 +768,6 @@ async function doctor(io, { quiet = false } = {}) {
   }
   const checks = doctorChecks({ claim, status, plan, launch: readJson(LAUNCH), stack: currentStackId(claim) });
   const ok = checks.every((c) => c.ok);
-  // Not a check: what else runs beside this stack. The TEST miner door (3999) is the one port every slot shares.
   const others = slotClaims()
     .filter((c) => c.live && c.claim?.repo !== CHECKOUT)
     .map((c) => `slot ${c.slot} (${c.claim.repo})`);
@@ -941,7 +802,6 @@ async function launch(opts, io) {
   const anvil = installedAnvil({ env: process.env, home: os.homedir(), exists: fs.existsSync, list: listDir });
   if (anvil) {
     io.say(`${PREFIX} launch: anvil is not on PATH; the TEST chain uses the installed ${anvil}`);
-    // Every start in this launch reads it, the readying's restart of matching included, so none reports the chain missing.
     process.env.LOCAL_STACK_ANVIL_BIN = anvil;
   }
   const start = await io.run(['node', STACK, 'start', ...(opts.only ? ['--only', opts.only] : [])], { capture: true });
@@ -986,8 +846,6 @@ async function launch(opts, io) {
     }
   } else {
     io.say(`${PREFIX} launch: already readied ${record.readiedAt}`);
-    // The beta's stack is readied once and then updated for weeks, so the TEST options it lists are listed again here:
-    // a new contract appears and none expires. A failure is said and leaves the stack up.
     if (!opts.only) {
       const r = await io.run(['node', path.join(HERE, 'local-test-gates.mjs'), 'options'], { capture: false });
       if (r.code !== 0) io.say(`${PREFIX} launch: the TEST paper options were not listed again (exited ${r.code})`);
@@ -1085,7 +943,6 @@ async function look(opts, io) {
   });
 }
 
-/** The harness's own lines in a run's output: what putting the shared world back did (world-restore.mjs). */
 export function harnessNotes(output) {
   return String(output ?? '')
     .split('\n')
@@ -1144,10 +1001,6 @@ function evidence(io) {
   return 0;
 }
 
-/**
- * What `stop` may do: 'none' (no stack runs here), 'stop' (verify launch started this very stack) or 'not-ours' (a stack
- * this checkout had running before launch, or another stack since): only 'stop' stops anything.
- */
 export function stopDecision({ claim, launch, stack }) {
   if (!claim?.live) return 'none';
   return launch?.startedByUs && launch.stack && launch.stack === stack ? 'stop' : 'not-ours';
@@ -1177,15 +1030,10 @@ async function stop(io) {
     return 1;
   }
   const ports = stackPorts(claim.slot, (await io.run(['node', STACK, 'status'], { capture: true, echo: false })).text);
-  // The TEST market maker launch's readying started is no process the stack records: its own stop ends it by its pid file
-  // (and cancels its resting TEST orders) before the stack goes, so it never loops on against a stack that is gone.
   const market = await io.run(['node', path.join(HERE, 'local-test-market.mjs'), 'stop'], { capture: false });
-  // The stack's own stop: only the processes its records name, checked by pid file and command line, then Postgres.
   const r = await io.run(['node', STACK, 'stop'], { capture: false });
   if (market.code !== 0) io.say(`${PREFIX} stop: the TEST market maker's own stop exited ${market.code}; its line above says why`);
   writeJson(LAUNCH, { ...rec, stoppedAt: new Date().toISOString() });
-  // The check an agent would make by hand: nothing answers on any of this slot's ports. A process still closing gets
-  // ten seconds; one that answers after that is named, by port, for `lsof -nP -iTCP:<port>` to name its pid.
   let left = await portsAnswering(ports);
   for (let i = 0; i < 10 && left.length; i++) {
     await new Promise((res) => setTimeout(res, 1000));
@@ -1202,16 +1050,11 @@ async function stop(io) {
 
 const CUSTOMER_SRC = path.join(CHECKOUT, 'apps', 'customer', 'src');
 
-/** A redesigned screen's entry: features/<id>/screen/index.tsx (tooling/shape/feature-folders.mjs), else the desk's screens/<id>/. */
 const screenIndex = (src, id) => {
   const moved = path.join(src, 'features', id, 'screen', 'index.tsx');
   return fs.existsSync(moved) ? moved : path.join(src, 'screens', id, 'index.tsx');
 };
 
-/**
- * What the map reads from the app's own source: its rooms, the keys each redesigned screen's code binds (its static
- * import closure), the keys the shell binds on every page, and the stack's TEST stand-ins.
- */
 export function appFacts(src = CUSTOMER_SRC, doc = path.join(CHECKOUT, 'docs', 'LOCAL-TEST-STACK.md')) {
   const cache = new Map();
   const read = (f) => {
@@ -1231,7 +1074,6 @@ export function appFacts(src = CUSTOMER_SRC, doc = path.join(CHECKOUT, 'docs', '
   return {
     rooms,
     shellKeys,
-    // A screen's keys, less the shell's own (listed once for every page).
     screenKeys: (id) => {
       if (!screens.has(id))
         screens.set(
@@ -1254,7 +1096,6 @@ function map(opts, io) {
     return 2;
   }
   fs.mkdirSync(FEATURES_DIR, { recursive: true });
-  // Generated files only: README.md is the map's own contract and is never written here.
   for (const f of fs.readdirSync(FEATURES_DIR)) if (f !== 'README.md' && f.endsWith('.md')) fs.rmSync(path.join(FEATURES_DIR, f));
   for (const j of journeys) fs.writeFileSync(path.join(FEATURES_DIR, `${j.id}.md`), featureMarkdown(j, index.get(j.id), app));
   fs.writeFileSync(path.join(FEATURES_DIR, 'index.md'), indexMarkdown(journeys, index));
@@ -1263,8 +1104,6 @@ function map(opts, io) {
   for (const id of opts.ids) io.say(`${PREFIX} map: ${rel}/${id}.md`);
   return 0;
 }
-
-// ── The real outside world ──────────────────────────────────────────────────
 
 export async function main(argv) {
   const opts = parseArgs(argv);
@@ -1275,7 +1114,6 @@ export async function main(argv) {
   const base = realIo();
   const io = {
     ...base,
-    // `echo: false` keeps a read-only child's own output (status, plan) out of the doctor's lines.
     run: async (args, o) => {
       if (o.echo !== false) return base.run(args, o);
       const r = spawnSync(args[0], args.slice(1), { cwd: CHECKOUT, encoding: 'utf8', env: { ...process.env, ...o.env } });

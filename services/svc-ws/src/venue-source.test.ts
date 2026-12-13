@@ -8,6 +8,7 @@ import {
   VenueOrEngineDepthSource,
   VenueOrEngineMarketDirectory,
   VenueOrEngineTickerSource,
+  VENUE_TICKERS_KEEP_MS,
 } from './venue-source.js';
 
 const jsonRes = (status: number, body: unknown) =>
@@ -53,7 +54,6 @@ describe('svc-ws venue-source (J-cex-spot-14 #8)', () => {
     await expect(srcOff.snapshot('BTC-USDC', 20)).resolves.toEqual(engineSnap);
     expect(engine.snapshot).toHaveBeenCalledTimes(1);
 
-    // An own-engine market UUID goes straight to our engine without probing the venue with a non-symbol id.
     const uuid = '00000000-0000-4000-8000-000000000001';
     venueFetch.mockClear();
     await expect(srcOn.snapshot(uuid, 20)).resolves.toEqual(engineSnap);
@@ -77,7 +77,6 @@ describe('svc-ws venue-source (J-cex-spot-14 #8)', () => {
     expect(dir.idForSymbol('T14-USDC')).toBe('T14-USDC');
     expect(dir.idForSymbol('T14/USDC')).toBe('T14-USDC');
     expect(dir.symbolFor('T14-USDC')).toBe('T14-USDC');
-    // Own-engine markets stay resolvable while the venue door is on (e.g. BTC/USDT on the spot desk).
     expect(dir.idForSymbol('BTC/USDT')).toBe('eng-1');
     expect(dir.symbolFor('eng-1')).toBe('BTC/USDT');
     expect(engine.refresh).toHaveBeenCalledTimes(1);
@@ -182,5 +181,31 @@ describe('svc-ws venue-source (J-cex-spot-14 #8)', () => {
 
     const csErr = new VenueOrEngineCandleSource(candleEngine, { tradeUrl: 'http://trade', fetch: serverErrorFetch() });
     await expect(csErr.latest('BTC-USDC', '1m', 0, 5)).rejects.toBeInstanceOf(MuxSourceError);
+  });
+
+  // Catches: svc-ws reading the venue's tickers on every 1 s mux poll again, which spends the venue's per-minute request weight (one venue read per listed spot market each time) until a desk's market read is refused HTTP 429; the other tests here read once, and types and lint can't count reads.
+  it('a minute of 1 s ticker polling reads the venue at most once per keep, and never keeps a failure', async () => {
+    let now = 0;
+    const tickers = { 'BTC-USDC': { symbol: 'BTC-USDC', last: '60000', bid: '59990', ask: '60010', spread: '20', volume: '5' } };
+    let failNext = false;
+    const fetchVenue = vi.fn(async () =>
+      failNext ? jsonRes(500, { code: 'Internal', message: 'boom' }) : jsonRes(200, { value: tickers }),
+    );
+    const engine: TickerSource = { fetch: vi.fn(async () => []) };
+    const source = new VenueOrEngineTickerSource(engine, { tradeUrl: 'http://trade', fetch: fetchVenue, now: () => now });
+    for (let second = 0; second < 60; second++) {
+      expect(await source.fetch()).toMatchObject([{ symbol: 'BTC-USDC', last: '60000' }]);
+      now += 1_000;
+    }
+    expect(fetchVenue).toHaveBeenCalledTimes(60_000 / VENUE_TICKERS_KEEP_MS);
+
+    now += VENUE_TICKERS_KEEP_MS;
+    failNext = true;
+    await expect(source.fetch()).rejects.toBeInstanceOf(MuxSourceError);
+    failNext = false;
+    const before = fetchVenue.mock.calls.length;
+    await expect(source.fetch()).resolves.toHaveLength(1);
+    expect(fetchVenue).toHaveBeenCalledTimes(before + 1);
+    expect(engine.fetch).not.toHaveBeenCalled();
   });
 });

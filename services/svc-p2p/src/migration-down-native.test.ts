@@ -28,12 +28,6 @@ const run = promisify(execFile);
 const runner = fileURLToPath(new URL('../scripts/migrate.ts', import.meta.url));
 const compiledRunner = join(dirname(runner), '.migration-down-runner.mjs');
 
-/**
- * Strip the runner once. Three `--import tsx` boots each recompile this CLI
- * (cold `node --import tsx` was 173–234ms before any query, 2026-10-18). The
- * compiled file sits next to `migrate.ts` so `import.meta.url` still resolves
- * `../drizzle`.
- */
 function compileRunner(): void {
   const tsxPackage = createRequire(fileURLToPath(import.meta.url)).resolve('tsx/package.json');
   const { transformSync } = createRequire(tsxPackage)('esbuild') as {
@@ -82,8 +76,6 @@ describe('native transactional P2P counter down', () => {
         () => (claimSettled = true),
       );
       try {
-        // Wait for the condition, not a fixed 1s: under CI load the claim can take longer than that just to reach the
-        // database. A claim that finished without ever blocking is the real failure, so it ends the wait at once.
         let blocked = false;
         for (let i = 0; i < 2000 && !blocked && !claimSettled; i++) {
           const [row] = await db.sql<

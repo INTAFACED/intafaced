@@ -10,11 +10,6 @@ import { SqlHelpCentreBook } from './help-centre.js';
 import { RequestForms, SqlFormsStore } from './request-forms.js';
 import { SqlResponseTargetBook } from './response-targets.js';
 
-/**
- * Migration 20261203033413_settings_approval_audit.sql against Postgres: every desk settings log
- * stores approved_by + approval_id, and Postgres CHECK constraints refuse self-approval or half-null pairs.
- */
-
 const here = dirname(fileURLToPath(import.meta.url));
 const migrations = readdirSync(join(here, '..', 'drizzle'))
   .filter((f) => f.endsWith('.sql') && !f.endsWith('.down.sql'))

@@ -3,6 +3,7 @@
 
 import { createHash } from 'node:crypto';
 import { statusChallengeMet, statusChallengeText } from '@intafaced/contracts/status-subscriptions';
+import { utcDay } from './clock.mjs';
 
 let gates;
 let ctx;
@@ -92,6 +93,14 @@ export async function recordReading({ componentId, state, observedAt, source }) 
     await pair.a.tradeOpsToken(),
   );
   return data(res, 'statusPage.record');
+}
+
+/**
+ * The uptime strip's cell for the UTC day a reading was observed on. svc-notify buckets readings by UTC day
+ * (status-page/page.ts uptimeOf), so a reading taken just before midnight lands on the day before the page's last cell.
+ */
+export function uptimeCell(observedAt) {
+  return `li[title^="${utcDay(observedAt)}:"]`;
 }
 
 /** A founder's view of one status subscriber by address, with its delivery rows, or null when none is stored. */

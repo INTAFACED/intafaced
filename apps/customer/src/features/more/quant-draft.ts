@@ -1,6 +1,3 @@
-/**
- * The Studio draft, kept on this device until it is saved to the account's library (`features/quant/studio-save.ts`).
- */
 import { quantSignalRulesSchema, type QuantSignalRules } from '@intafaced/contracts/quant-algo';
 
 export type DraftBlock = { side: 'buy' | 'sell'; symbol: string; qty: string };
@@ -8,7 +5,6 @@ export type StudioDraft = {
   name: string;
   cash: string;
   blocks: DraftBlock[];
-  /** Signal rules from the no-code builder; null when the strategy trades by order blocks. */
   modules: QuantSignalRules | null;
   drawdown: string;
   notional: string;
@@ -43,7 +39,6 @@ const browserStorage = (): DraftStorage | null => {
 
 const text = (value: unknown): string | null => (typeof value === 'string' && value.length <= MAX_TEXT ? value : null);
 
-/** Anything that is not exactly a draft is ignored, so a damaged or foreign value can never fill the form. */
 export function parseDraft(raw: string | null): StudioDraft | null {
   if (!raw) return null;
   try {
@@ -64,7 +59,6 @@ export function parseDraft(raw: string | null): StudioDraft | null {
       if ((side !== 'buy' && side !== 'sell') || text(symbol) === null || text(qty) === null) return null;
       blocks.push({ side, symbol: symbol as string, qty: qty as string });
     }
-    // A draft kept before the builder existed has no signal rules; damaged rules are dropped, not guessed.
     const parsedModules = row.modules == null ? null : quantSignalRulesSchema.safeParse(row.modules);
     const modules = parsedModules?.success ? parsedModules.data : null;
     return { name, cash, blocks, modules, drawdown, notional, kill };
@@ -81,7 +75,6 @@ export function readDraft(ownerId: string | null, storage: DraftStorage | null =
   }
 }
 
-/** Returns whether the device kept it. A blank form clears the stored draft instead of storing nothing. */
 export function writeDraft(ownerId: string | null, draft: StudioDraft, storage: DraftStorage | null = browserStorage()): boolean {
   try {
     if (!storage) return false;

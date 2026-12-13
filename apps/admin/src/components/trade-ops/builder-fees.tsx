@@ -5,15 +5,8 @@ import type { Outcome } from '@/lib/trade-ops/outcome';
 import { STATE_LABEL, shownTime, shownVersions, type FeeHistory } from '@/lib/trade-ops/fees-versions-model';
 import { builderFeeViews, builderRateText, type BuilderCaps, type BuilderDraftLine } from '@/lib/trade-ops/builder-fees-model';
 
-/**
- * The Fees room's builder fees (J-cex-spot-17 #1 #3): our fee on the customer's own venue account, by venue and market
- * group, version by version, beside the cap the venue itself publishes (read from the venue through svc-trade). Every
- * rate is the stored decimal string; a cap the venue does not publish reads "not published".
- */
-
 const TABLE = 'w-full border-collapse text-sm [&_td]:py-1 [&_td]:pe-3 [&_th]:py-1 [&_th]:pe-3 [&_th]:text-start [&_td]:text-start';
 
-/** The venue's cap per market, as the venue publishes it. */
 function VenueCaps({ caps }: { caps: Outcome<BuilderCaps> | null }) {
   if (caps === null)
     return (
@@ -60,7 +53,6 @@ function VenueCaps({ caps }: { caps: Outcome<BuilderCaps> | null }) {
   );
 }
 
-/** #1 builder-fee versions by venue and market group: every scheduled version, the current one and up to five before. */
 export function BuilderFeeVersions({ history, now, caps }: { history: FeeHistory; now: Date; caps: Outcome<BuilderCaps> | null }) {
   const venues = builderFeeViews(shownVersions(history.history, now));
   return (
@@ -114,7 +106,6 @@ export function BuilderFeeVersions({ history, now, caps }: { history: FeeHistory
   );
 }
 
-/** #3 the proposal's builder fees: one field per (venue, group) the base version sets. */
 export function BuilderFeeInputs({
   lines,
   onChange,

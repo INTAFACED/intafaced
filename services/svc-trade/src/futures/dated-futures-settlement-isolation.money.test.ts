@@ -1,12 +1,3 @@
-/**
- * Dated futures expiry: one position that cannot be paid must not stop the rest.
- *
- * A winner is paid from the clearing pot (`futuresLossSink`, the account losers pay into). When that pot cannot cover one winner,
- * the post throws. Before this suite's fix the throw escaped the position loop, so every
- * later position in the market (and every later market in the scan) stayed unsettled,
- * and nothing in the market was marked closed. Each position settles on its own now;
- * the one that cannot be paid comes back as a typed refusal and stays open for the next run.
- */
 import {
   MemoryLedger,
   formatAmount,
@@ -39,7 +30,6 @@ function position(positionId: string, userId: string, side: 'long' | 'short'): D
   return { positionId, userId, side, size: amt('1'), entryPrice: amt('100'), margin: amt('20'), marginAsset: 'USDT' };
 }
 
-/** Alice (long, wins at 110) is listed first; Carol (short, loses) second. The clearing pot is empty. */
 async function seed(ledger: MemoryLedger) {
   await ledger.post(recipes.deposit({ userId: ALICE, assetId: 'USDT', amount: amt('1000'), rail: 'test', railRef: 'alice' }));
   await ledger.post(recipes.futuresMarginLock({ positionId: POS_WIN, userId: ALICE, assetId: 'USDT', amount: amt('20') }));
@@ -47,10 +37,6 @@ async function seed(ledger: MemoryLedger) {
   await ledger.post(recipes.futuresMarginLock({ positionId: POS_LOSS, userId: CAROL, assetId: 'USDT', amount: amt('20') }));
 }
 
-/**
- * Fund the clearing pot the way it fills in production: a loser's deposit, margin
- * lock and realised loss. `futuresRealizeProfit` pays winners from that pot.
- */
 async function fundClearingPot(
   ledger: Pick<MemoryLedgerBook, 'post'>,
   input: { loserUserId: string; assetId: string; amount: bigint; seedId: string },

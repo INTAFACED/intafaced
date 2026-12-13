@@ -2,7 +2,6 @@ import type { QuantBacktestLogLine, QuantBacktestResult } from '@intafaced/contr
 
 type Stored = Omit<QuantBacktestResult, 'runId' | 'metrics' | 'log' | 'sections' | 'verdict' | 'checks' | 'offsetRun'>;
 
-/** Modelling choices a reader must weigh are warnings; the ones every run makes are information. */
 const WARN_ASSUMPTIONS = new Set([
   'stop_loss_first',
   'take_profit_without_slippage',
@@ -12,11 +11,6 @@ const WARN_ASSUMPTIONS = new Set([
   'loss_beyond_margin',
 ]);
 
-/**
- * The log of a run (AL-backtest-03), derived from what the run stored, in time order: what was read, each fill, each
- * gap and each order that did not fill, then the modelling choices. Deterministic, so the same run always reads the
- * same log, and a run stored before the log existed has one too.
- */
 export function logOf(run: Stored): QuantBacktestLogLine[] {
   const timed: QuantBacktestLogLine[] = [
     ...run.coverage.gaps.map((gap): QuantBacktestLogLine => ({
@@ -25,7 +19,6 @@ export function logOf(run: Stored): QuantBacktestLogLine[] {
       ts: gap.from,
       values: { from: gap.from, to: gap.to },
     })),
-    // Our margin call or the venue's close comes before the fill it caused at the same instant.
     ...run.marginEvents.map((event): QuantBacktestLogLine => ({
       level: 'warn',
       code: 'margin_event',

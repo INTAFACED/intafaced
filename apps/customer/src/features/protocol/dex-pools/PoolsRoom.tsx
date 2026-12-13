@@ -1,4 +1,3 @@
-// volt-room: /dex/pools
 import { RecordListTemplate } from '@intafaced/ui/lit/templates';
 import { PoolsList } from '../pools/PoolsList';
 import { TokensNav } from '../tokens/TokensRoom';
@@ -6,10 +5,6 @@ import { Answer, flag, Rows } from '../volt/answer';
 import { Banner, useProtocolTab } from '../volt/frame';
 import { Panel } from '../volt/parts';
 
-/**
- * /dex/pools on the record-list template: the pools the indexer lists on the configured network, whether the AMM venue is
- * wired, and the create-pool action with the blocker it waits on.
- */
 export function PoolsRoom() {
   const tab = useProtocolTab('dex', 'pools');
   const { t, dex } = tab.room;

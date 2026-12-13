@@ -1,8 +1,3 @@
-/**
- * An account with no password does with its passkey all five things that once asked for a password: reads why it
- * is frozen and appeals signed out, freezes itself, reports a compromise, changes its step-up extras, and resets a lost
- * authenticator.
- */
 import { randomBytes } from 'node:crypto';
 import { readFileSync, readdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -59,7 +54,6 @@ if (!(await postgresAvailable(URL))) {
   auth.useLogger({ warn: () => undefined });
 
   let n = 0;
-  /** A TEST account whose password was removed: only its passkey is left. */
   async function passwordless() {
     const handle = `op${process.pid}x${++n}`;
     const key = softPasskey();
@@ -70,9 +64,7 @@ if (!(await postgresAvailable(URL))) {
       handle,
       userId,
       key,
-      /** The answer to a signed-in change's challenge. */
       signedIn: async () => key.assert((await auth.startOwnerProof(userId)).challenge),
-      /** The answer to the sign-in page's challenge. */
       signedOut: async () => key.assert((await auth.startWebauthnAuthentication(handle)).challenge),
     };
   }
@@ -102,7 +94,6 @@ if (!(await postgresAvailable(URL))) {
         userId: a.userId,
         status,
       });
-      // Another passkey learns nothing about the state.
       const { challenge } = await auth.startWebauthnAuthentication(a.handle);
       await expect(auth.confirmWebauthnAuthentication(a.handle, softPasskey().assert(challenge))).rejects.toMatchObject({
         code: 'auth.invalid_credentials',
@@ -165,7 +156,6 @@ if (!(await postgresAvailable(URL))) {
         code: 'auth.invalid_credentials',
       });
     }
-    // And the answer to a signed-in challenge signs nobody in.
     await expect(auth.confirmWebauthnAuthentication(a.handle, await a.signedIn())).rejects.toMatchObject({
       code: 'auth.invalid_credentials',
     });

@@ -1,14 +1,8 @@
-/**
- * Bundler policy decision (S-A11) — stated choice + failure mode.
- * Live EntryPoint differential remains `socket.userop-differential-test`.
- */
 export type BundlerMode = 'user_submits' | 'public_bundler' | 'self_hosted';
 
 export type BundlerPolicy = {
   mode: BundlerMode;
-  /** Required when mode uses a relay URL. */
   bundlerUrl: string | null;
-  /** When public/self-hosted is down, fall back to user-submitted UserOp. */
   fallbackToUserSubmit: true;
 };
 

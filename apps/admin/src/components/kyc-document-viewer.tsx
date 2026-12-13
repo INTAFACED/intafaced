@@ -4,19 +4,10 @@ import { formatWhen } from '@/lib/as-of';
 import { mediaType, savedName, viewableImage, type OpenedDocument } from '@/lib/kyc-documents/document';
 import './desk.css';
 
-/**
- * THE KYC DOCUMENT VIEWER. One document identity opened for this founder, shown on the page that asked for it.
- *
- * It is the one viewer for identity's documents: the customer record's documents tab uses it, and so will a KYC case's detail
- * (OPS-cases-07). An image is drawn on the page; any other type (a PDF, say) is offered as a file to save, because this
- * console's security policy embeds no frames or plug-ins. The contents live only in this page while the viewer is open:
- * `onClose` drops them from whatever holds the reply, and opening the document again needs a new approval.
- */
 export function KycDocumentViewer({ document, onClose }: { document: OpenedDocument; onClose?: () => void }) {
   const image = viewableImage(document);
 
   function save() {
-    // Saved as plain bytes, never as the stored type, so the browser does not render or run it while saving.
     const bytes = Uint8Array.from(atob(document.bytesBase64), (c) => c.charCodeAt(0));
     const url = URL.createObjectURL(new Blob([bytes], { type: 'application/octet-stream' }));
     const link = window.document.createElement('a');
@@ -26,7 +17,6 @@ export function KycDocumentViewer({ document, onClose }: { document: OpenedDocum
     window.document.body.appendChild(link);
     link.click();
     link.remove();
-    // Some browsers start the download after click() returns, so the URL is released a moment later.
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
 
@@ -48,7 +38,6 @@ export function KycDocumentViewer({ document, onClose }: { document: OpenedDocum
         </div>
       </dl>
       {image ? (
-        // A plain image, not next/image: the bytes are already in the page and must not go to an image optimiser.
         <img
           src={`data:${mediaType(document.contentType)};base64,${document.bytesBase64}`}
           alt={`KYC document ${document.id}`}

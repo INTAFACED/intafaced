@@ -1,34 +1,3 @@
-/**
- * Unit card — the alert sweep is MOUNTED, not merely defined
- * 1. Promise: D-S-13 done bar item 7 — "wired means mounted, not defined". A
- *    watch surface that claims evaluation must have a caller in the entrypoint
- * 2. Break: someone deletes the sweep interval from index.ts, or injects a live
- *    mark source while nothing drives evaluation, and the alert API goes back to
- *    returning `status: 'active'` for watches nothing will ever look at
- * 3. Done bar: the booted entrypoint runs a sweep pass at boot and on an interval
- *    and clears it on shutdown; the router discloses evaluation with the watchlist
- * 4. Class N
- * 5. Paths: svc-notify
- * 6. RED: delete the `alertSweep` interval, or the `evaluation` field on
- *    `notify.alerts`
- * 7. Collision: none
- *
- * HOW THE ENTRYPOINT IS CHECKED. `index.ts` connects to Postgres and NATS at
- * module scope; `testing/boot.ts` boots it in this process with both stood in,
- * so these tests ask the running entrypoint what it drives. The failure this
- * pins is exactly the one D-S-13's second correction records — a subscriber
- * defined in a file nothing imports, green in its own unit test, never run.
- * `svc-notify` has shipped that shape twice: a complete `bankMarginCalled`
- * consumer that parked, and a complete `evaluateMarket` with no caller.
- *
- * What the router, the mark factories and the accepted-mark gate do on their own
- * is proven where they live: `mount.reachable.test.ts` (evaluation with the
- * watchlist and with a new watch, intelligence/portfolio/whale refusals over
- * HTTP), `trade-http-mark.test.ts` and `whale-mark.test.ts` (live only from the
- * factory, the ticker path, the markets limit, aged marks), `accepted-mark.test.ts`
- * (the 300 s window) and `service.test.ts` (evaluatePortfolio refuses).
- */
-
 import { alertEvaluationOutput } from '@intafaced/contracts/notify-call-schemas';
 import { NOTIFY_ALERTS } from '@intafaced/contracts/notify-notify-procedures';
 import { describe, expect, it, vi } from 'vitest';
@@ -46,18 +15,15 @@ async function readyAlerts(booted: BootedNotify): Promise<ReadyAlerts> {
   return (await booted.app.inject({ method: 'GET', url: '/ready' })).json().alerts as ReadyAlerts;
 }
 
-/** The booted service's alert sweep interval: the one whose tick moves the sweep's lastAt. */
 async function sweepInterval(booted: BootedNotify) {
   for (const started of booted.intervals.filter((i) => i.delayMs === ALERT_SWEEP_INTERVAL_MS)) {
     const before = (await readyAlerts(booted)).sweep.lastAt;
-    // The clock moves a minute on, so a pass this tick completes stamps a lastAt the earlier one cannot equal.
     vi.setSystemTime(Date.now() + 60_000);
     try {
       started.tick();
       await vi.waitFor(async () => expect((await readyAlerts(booted)).sweep.lastAt).not.toBe(before), { timeout: 500 });
       return started;
     } catch {
-      // This interval's tick moved no sweep: it drives something else.
     } finally {
       vi.useRealTimers();
     }
@@ -69,7 +35,6 @@ describe('the alert evaluation driver is reachable from the entrypoint', () => {
   it('index.ts drives the mounted sweep driver on an interval', async () => {
     const booted = await bootNotify();
     try {
-      // An interval, not a single pass at boot: a watch created after boot must be evaluated too.
       expect(await sweepInterval(booted)).not.toBeNull();
     } finally {
       await booted.close();
@@ -79,7 +44,6 @@ describe('the alert evaluation driver is reachable from the entrypoint', () => {
   it('index.ts runs a boot sweep pass before waiting on the interval', async () => {
     const booted = await bootNotify();
     try {
-      // No interval has ticked yet (the shortest is a second away): the pass on record is the boot pass.
       expect((await readyAlerts(booted)).sweep.lastAt).not.toBeNull();
     } finally {
       await booted.close();
@@ -97,7 +61,6 @@ describe('the alert evaluation driver is reachable from the entrypoint', () => {
   });
 
   it('the router discloses evaluation status with the watchlist, not behind its own procedure', async () => {
-    // The watchlist's answer carries the evaluation status: its record, which the router mounts.
     expect(NOTIFY_ALERTS.output.shape.evaluation).toBe(alertEvaluationOutput);
     const booted = await bootNotify();
     try {
@@ -120,7 +83,6 @@ describe('the alert evaluation driver is reachable from the entrypoint', () => {
         },
       });
       expect(res.statusCode).toBe(200);
-      // The booted watchlist read carries the evaluation status with it: dark, cannot fire, and why.
       expect(res.json().result.data).toEqual({
         items: [],
         evaluation: { markSource: 'dark', canFire: false, code: 'alert.price_unavailable' },
@@ -139,7 +101,6 @@ describe('the alert evaluation driver is reachable from the entrypoint', () => {
     } finally {
       await dark.close();
     }
-    // With TRADE_URL the mark the alerts read is the trade factory's, asking trade's markets with the owner's limit.
     const seen: string[] = [];
     const live = await bootNotify(
       { TRADE_URL: 'http://trade.test:4004', NOTIFY_MARKETS_LIST_LIMIT: '7' },

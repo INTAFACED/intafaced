@@ -1,8 +1,3 @@
-/**
- * CARD R-promo — create-promo HTTP door.
- *
- * No ledger port. Missing budget/end refuse by name. Never invent rebate bps.
- */
 import type { FastifyInstance, FastifyReply } from 'fastify';
 import { AuthError, requireScope } from '@intafaced/auth';
 import type { EdgeRequest } from '@intafaced/contracts';
@@ -15,7 +10,6 @@ export interface PromoRestDeps {
   edgeSecret: string;
   edgeTrust?: EdgeTrust;
   serviceName: string;
-  /** Owner sockets from boot env. Blank refuses. */
   budget?: string;
   end?: string;
 }
@@ -31,7 +25,6 @@ function sendError(reply: FastifyReply, status: number, code: string, message: s
   });
 }
 
-/** Preview-only create-promo. This route never receives a ledger port. */
 export function registerPromoRest(app: FastifyInstance, deps: PromoRestDeps): void {
   const edgeContext = createEdgeContext({ secret: deps.edgeSecret, ...deps.edgeTrust, serviceName: deps.serviceName });
 

@@ -1,9 +1,3 @@
-//! `SpaceService` (`spaces/space-service.ts`) and `BillsPotService` (`spaces/bills-pot.ts`): a space is a label and a
-//! policy over a ledger account, never a balance. A primary space is the person's `userAvailable` account in its asset,
-//! a named one its `subAccountAvailable` account; when the partner bank holds the person's money (`custody: 'off'`), the
-//! partner's own figure for the same account. Every balance shown is read at request time, from the ledger or the
-//! partner, and nothing here writes one.
-
 use postgres::{GenericClient, IsolationLevel, Row, Transaction};
 use service_kit::money::{Amount, format_amount, parse_amount};
 use service_kit::time::Instant;
@@ -14,35 +8,29 @@ use crate::errors::Refusal;
 use crate::partner::custody::{Custody, Held};
 use crate::partner::{AccountRef, Balance, balance_not_known, refuse};
 
-/// The columns every space read selects, in [`Space::from_row`]'s order.
 pub const COLS: &str = "id::text, user_id, asset_id, kind::text, name, goal_target::text, \
      floor(extract(epoch from locked_until) * 1000)::int8, \
      floor(extract(epoch from unlock_requested_at) * 1000)::int8, \
      floor(extract(epoch from unlocks_at) * 1000)::int8, \
      floor(extract(epoch from archived_at) * 1000)::int8";
 
-/// A time parameter as Postgres reads it: `$n` milliseconds after the epoch.
 pub fn at(param: &str) -> String {
     format!("(timestamptz 'epoch' + {param}::int8 * interval '1 millisecond')")
 }
 
-/// A database failure, as the guard answers any other error: an opaque failure, its words only in the log.
 pub fn db(e: impl Into<StoreError>) -> Refusal {
     Refusal::Other(e.into().to_string())
 }
 
-/// `postgres::Error` into a refusal.
 pub fn pg(e: &postgres::Error) -> Refusal {
     db(StoreError::from(e))
 }
 
-/// One space (`SpaceRecord`).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Space {
     pub id: String,
     pub user_id: String,
     pub asset_id: String,
-    /// `primary` or `named`.
     pub kind: String,
     pub name: String,
     pub goal_target: Option<Amount>,
@@ -53,7 +41,6 @@ pub struct Space {
 }
 
 impl Space {
-    /// A row of [`COLS`].
     pub fn from_row(r: &Row) -> Result<Space, Refusal> {
         let ms = |i: usize| -> Result<Option<Instant>, Refusal> {
             Ok(r.try_get::<_, Option<i64>>(i)
@@ -85,7 +72,6 @@ impl Space {
         self.kind == "primary"
     }
 
-    /// `accountForSpace`: THE MAPPING.
     pub fn ledger_account(&self) -> LedgerAccount {
         if self.primary() {
             LedgerAccount::user_available(&self.user_id, &self.asset_id)
@@ -94,7 +80,6 @@ impl Space {
         }
     }
 
-    /// `partnerAccountFor`: a primary space is the partner's main balance.
     pub fn partner_account(&self) -> AccountRef {
         AccountRef {
             user_id: self.user_id.clone(),
@@ -104,7 +89,6 @@ impl Space {
     }
 }
 
-/// `lockEnd`: when a pot's lock ends, or none when it is not locked at `now`.
 pub fn lock_end(
     locked_until: Option<Instant>,
     unlocks_at: Option<Instant>,
@@ -120,7 +104,6 @@ pub fn lock_end(
     Some(unlocks_at.unwrap_or(until))
 }
 
-/// `requireSpaceLimit`: a whole number 1 to 999999, else `bank.space_limit_unset`.
 pub fn require_space_limit(raw: Option<&str>) -> Result<i64, Refusal> {
     let t = raw.map(service_kit::money::js_trim).unwrap_or_default();
     let ok = !t.is_empty()
@@ -137,7 +120,6 @@ pub fn require_space_limit(raw: Option<&str>) -> Result<i64, Refusal> {
         .map_err(|_| Refusal::Other("space limit".to_owned()))
 }
 
-/// `requireUnlockWaitHours`: a whole number of hours 0 to 8760, else `bank.space_unlock_rule_unset`.
 pub fn require_unlock_wait_hours(raw: Option<&str>) -> Result<i64, Refusal> {
     let t = raw.map(service_kit::money::js_trim).unwrap_or_default();
     let n = (!t.is_empty() && t.len() <= 4 && t.bytes().all(|b| b.is_ascii_digit()))
@@ -152,7 +134,6 @@ pub fn require_unlock_wait_hours(raw: Option<&str>) -> Result<i64, Refusal> {
     })
 }
 
-/// `assertOwnerListLimit`: a page size, or the call's own `*_list_limit_unset` refusal; at most 200.
 pub fn owner_list_limit(limit: Option<f64>, code: &str, name: &str) -> Result<i64, Refusal> {
     let unset = || {
         refuse(
@@ -169,16 +150,13 @@ pub fn owner_list_limit(limit: Option<f64>, code: &str, name: &str) -> Result<i6
     if n < 1.0 {
         return Err(unset());
     }
-    #[allow(clippy::cast_possible_truncation, reason = "at most 200 after the min")]
-    Ok(n.min(200.0) as i64)
+    service_kit::json::whole(n.min(200.0)).ok_or_else(unset)
 }
 
-/// `assertSpacesListLimit`.
 pub fn spaces_list_limit(limit: Option<f64>) -> Result<i64, Refusal> {
     owner_list_limit(limit, "bank.spaces_list_limit_unset", "spaces.list")
 }
 
-/// `assertSharedPotsListLimit`.
 pub fn shared_pots_list_limit(limit: Option<f64>) -> Result<i64, Refusal> {
     owner_list_limit(
         limit,
@@ -208,7 +186,6 @@ fn primary_not_archivable() -> Refusal {
     )
 }
 
-/// One transaction at read committed: committed when `f` succeeds, rolled back with any refusal.
 pub fn in_tx<T>(
     pool: &Store,
     f: impl FnOnce(&mut Transaction<'_>) -> Result<T, Refusal>,
@@ -225,7 +202,6 @@ pub fn in_tx<T>(
     Ok(out)
 }
 
-/// One read or write outside a transaction.
 pub fn with<T>(
     pool: &Store,
     f: impl FnOnce(&mut postgres::Client) -> Result<T, Refusal>,
@@ -235,7 +211,6 @@ pub fn with<T>(
     f(client)
 }
 
-/// `find`: a space by id, or none.
 pub fn find(c: &mut impl GenericClient, space_id: &str) -> Result<Option<Space>, Refusal> {
     let rows = c
         .query(
@@ -246,12 +221,10 @@ pub fn find(c: &mut impl GenericClient, space_id: &str) -> Result<Option<Space>,
     rows.first().map(Space::from_row).transpose()
 }
 
-/// `get`: a space by id, or `bank.space_not_found`.
 pub fn get(c: &mut impl GenericClient, space_id: &str) -> Result<Space, Refusal> {
     find(c, space_id)?.ok_or_else(|| not_found(space_id))
 }
 
-/// `ensurePrimary`: the person's main balance in an asset, given a name; race-safe by `spaces_one_primary_idx`.
 pub fn ensure_primary(
     c: &mut impl GenericClient,
     user_id: &str,
@@ -286,7 +259,6 @@ pub fn ensure_primary(
     }
 }
 
-/// `restoreCurrency`: a removed currency shows on the account again. A label: nothing moves.
 pub fn restore_currency(
     c: &mut impl GenericClient,
     user_id: &str,
@@ -301,7 +273,6 @@ pub fn restore_currency(
     Ok(())
 }
 
-/// `underSpaceLock`: one customer's space labels changed one call at a time, under `bank-spaces:<user>`.
 pub fn under_space_lock<T>(
     pool: &Store,
     user_id: &str,
@@ -334,7 +305,6 @@ fn assert_room(tx: &mut Transaction<'_>, user_id: &str, max: i64) -> Result<(), 
     Ok(())
 }
 
-/// What a new named space is made with.
 pub struct NewSpace<'a> {
     pub user_id: &'a str,
     pub asset_id: &'a str,
@@ -343,16 +313,12 @@ pub struct NewSpace<'a> {
     pub locked_until: Option<Instant>,
 }
 
-/// The owner values slice `spaces` reads, each as `index.ts` hands it in.
 #[derive(Debug, Clone, Default)]
 pub struct Rules {
-    /// `BANK_SPACE_LIMIT`.
     pub space_limit: Option<String>,
-    /// `BANK_SPACE_UNLOCK_WAIT_HOURS`.
     pub unlock_wait_hours: Option<String>,
 }
 
-/// `createWithinLimit`: inside the owner's limit on live named spaces, under the customer's space lock.
 pub fn create_within_limit(
     pool: &Store,
     rules: &Rules,
@@ -399,7 +365,6 @@ pub fn create_within_limit(
     })
 }
 
-/// `unarchiveWithinLimit`: an archived named space comes back inside the same limit; a live one is a no-op.
 pub fn unarchive_within_limit(pool: &Store, rules: &Rules, space_id: &str) -> Result<(), Refusal> {
     let space = with(pool, |c| get(c, space_id))?;
     if !space.primary() && space.archived_at.is_some() {
@@ -416,7 +381,6 @@ pub fn unarchive_within_limit(pool: &Store, rules: &Rules, space_id: &str) -> Re
             Ok(())
         });
     }
-    // `unarchive`.
     let space = with(pool, |c| get(c, space_id))?;
     if space.primary() {
         return Err(primary_not_archivable());
@@ -434,8 +398,6 @@ pub fn unarchive_within_limit(pool: &Store, rules: &Rules, space_id: &str) -> Re
     })
 }
 
-/// `archive`: a labelling decision; the money stays in its ledger account. The bills pot role and a linked card end
-/// with it, under the row lock.
 pub fn archive(pool: &Store, space_id: &str) -> Result<(), Refusal> {
     let space = with(pool, |c| get(c, space_id))?;
     if space.primary() {
@@ -471,7 +433,6 @@ pub fn archive(pool: &Store, space_id: &str) -> Result<(), Refusal> {
     })
 }
 
-/// `ownPotForUpdate`: one named, live pot of this owner under a row lock; another owner's is not found.
 pub fn own_pot_for_update(
     tx: &mut Transaction<'_>,
     space_id: &str,
@@ -512,7 +473,6 @@ fn updated(
         .map_or_else(|| Err(Refusal::Other("no row".to_owned())), Space::from_row)
 }
 
-/// `setGoal`: a target, never a holding; nothing moves.
 pub fn set_goal(
     pool: &Store,
     space_id: &str,
@@ -539,7 +499,6 @@ pub fn set_goal(
     })
 }
 
-/// `setLock`: lock a pot until a later date, never shorter; a new date replaces an early unlock still waiting.
 pub fn set_lock(
     pool: &Store,
     rules: &Rules,
@@ -585,7 +544,6 @@ pub fn set_lock(
     })
 }
 
-/// `requestUnlock`: the pot opens after the owner's wait, or at its own date if sooner; asking again returns the same.
 pub fn request_unlock(
     pool: &Store,
     rules: &Rules,
@@ -623,7 +581,6 @@ pub fn request_unlock(
     })
 }
 
-/// `cancelUnlock`: withdraw an early unlock still waiting; none waiting changes nothing.
 pub fn cancel_unlock(
     pool: &Store,
     space_id: &str,
@@ -648,7 +605,6 @@ pub fn cancel_unlock(
     })
 }
 
-/// One bills pot (`BillsPot`).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BillsPot {
     pub space_id: String,
@@ -656,7 +612,6 @@ pub struct BillsPot {
     pub fallback: bool,
 }
 
-/// `BillsPotService.set`: one of the person's own live pots pays their bills for its asset; another gives the role up.
 pub fn set_bills_pot(
     pool: &Store,
     user_id: &str,
@@ -681,7 +636,6 @@ pub fn set_bills_pot(
     })
 }
 
-/// `BillsPotService.clear`: the pot stops paying bills; its money stays where it is.
 pub fn clear_bills_pot(pool: &Store, user_id: &str, space_id: &str) -> Result<(), Refusal> {
     with(pool, |c| {
         let space = get(c, space_id)?;
@@ -697,7 +651,6 @@ pub fn clear_bills_pot(pool: &Store, user_id: &str, space_id: &str) -> Result<()
     })
 }
 
-/// `BillsPotService.list`: the person's bills pots on live spaces, one per asset at most.
 pub fn bills_pots(pool: &Store, user_id: &str) -> Result<Vec<BillsPot>, Refusal> {
     with(pool, |c| {
         let rows = c
@@ -718,14 +671,12 @@ pub fn bills_pots(pool: &Store, user_id: &str) -> Result<Vec<BillsPot>, Refusal>
     })
 }
 
-/// Where a person's money is read: the ledger, or the partner when it holds it.
 pub struct Money<'a> {
     pub ledger: &'a dyn Ledger,
     pub custody: &'a Custody<'a>,
     pub now: Instant,
 }
 
-/// `reportedAmount`: the partner's figure, or `bank.partner_balance_not_known`; never 0.
 pub fn reported(b: &Balance) -> Result<Amount, Refusal> {
     match (b.amount, b.as_of) {
         (Some(a), Some(_)) => Ok(a),
@@ -733,10 +684,6 @@ pub fn reported(b: &Balance) -> Result<Amount, Refusal> {
     }
 }
 
-/// One space's figure as the partner holding the person's money reports it (`partnerFigure` in `overview`): its label,
-/// the amount, its as-of time and whether it is older than `STALE_AFTER_MS`. The partner's list for the person is read
-/// once by the caller (`reports`); an account it did not list is asked for by itself. A figure the partner has not
-/// reported, or one dated ahead of now by more than the stale window, refuses by name: never shown, never 0.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct HeldFigure {
     pub label: &'static str,
@@ -777,7 +724,6 @@ impl Money<'_> {
         self.custody.bank_for(user_id)
     }
 
-    /// `balanceOf`: one read, the partner's or the ledger's.
     pub fn balance_of(&self, space: &Space) -> Result<Amount, Refusal> {
         if let Some(p) = self.held(&space.user_id) {
             return reported(&p.balance(&space.partner_account(), self.now));
@@ -787,7 +733,6 @@ impl Money<'_> {
             .map_err(Refusal::Other)
     }
 
-    /// `heldMain`: what the person holds in their main balance above zero, optionally in one asset.
     pub fn held_main(
         &self,
         user_id: &str,
@@ -822,8 +767,6 @@ impl Money<'_> {
     }
 }
 
-/// `ensureHeldPrimaries`: every asset the person holds in their main account gets its primary row, and a removed one
-/// comes back. A failed write never fails the read.
 pub fn ensure_held_primaries(pool: &Store, money: &Money<'_>, user_id: &str, asset: Option<&str>) {
     let run = || -> Result<(), Refusal> {
         let held = money.held_main(user_id, asset)?;
@@ -872,7 +815,6 @@ pub fn ensure_held_primaries(pool: &Store, money: &Money<'_>, user_id: &str, ass
     }
 }
 
-/// Same order as the list SQL: asset (when grouped), then primary before named, then name, then id.
 fn order(spaces: &mut [Space], by_asset: bool) {
     spaces.sort_by(|a, b| {
         if by_asset && a.asset_id != b.asset_id {
@@ -889,7 +831,6 @@ fn order(spaces: &mut [Space], by_asset: bool) {
     });
 }
 
-/// JavaScript's string order: UTF-16 code units.
 pub fn utf16_cmp(a: &str, b: &str) -> std::cmp::Ordering {
     a.encode_utf16().cmp(b.encode_utf16())
 }
@@ -906,7 +847,6 @@ fn rows_of(
         .collect()
 }
 
-/// `fundedArchived`: archived named spaces whose balance is still above zero.
 pub fn funded_archived(
     pool: &Store,
     money: &Money<'_>,
@@ -938,7 +878,6 @@ pub fn funded_archived(
     Ok(out)
 }
 
-/// `namedSpaces`: every live space, and archived ones while funded.
 pub fn named_spaces(pool: &Store, money: &Money<'_>, user_id: &str) -> Result<Vec<Space>, Refusal> {
     let mut rows = with(pool, |c| {
         rows_of(
@@ -954,7 +893,6 @@ pub fn named_spaces(pool: &Store, money: &Money<'_>, user_id: &str) -> Result<Ve
     Ok(rows)
 }
 
-/// `allNamedSpaces`: every named space the person ever owned, archived or not.
 pub fn all_named_spaces(pool: &Store, user_id: &str) -> Result<Vec<Space>, Refusal> {
     with(pool, |c| {
         rows_of(
@@ -967,7 +905,6 @@ pub fn all_named_spaces(pool: &Store, user_id: &str) -> Result<Vec<Space>, Refus
     })
 }
 
-/// `list`: one page of live, shown spaces, then the funded archived ones.
 pub fn list(
     pool: &Store,
     money: &Money<'_>,
@@ -998,7 +935,6 @@ pub fn list(
     Ok(rows)
 }
 
-/// `unnamedAssets`: assets held in the main account with no space yet, from the ledger (or the partner).
 pub fn unnamed_assets(
     pool: &Store,
     money: &Money<'_>,

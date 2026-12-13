@@ -1,18 +1,7 @@
 import type { Queryable } from '@intafaced/db';
 import type { Sql } from 'postgres';
 
-/**
- * Pending TOTP enrolment port — put on start, take once on confirm, TTL.
- *
- * Production uses {@link SqlPendingTotpEnrolmentStore} so enrol-on-pod-A /
- * confirm-on-pod-B works. Pure unit tests may inject {@link MemoryPendingTotpEnrolmentStore}.
- *
- * Payload is secret_hash + recovery hashes only — never the base32 secret.
- * Confirm receives the secret from the client and seals it after a valid code.
- */
-
-/** Default 15 minutes — human scans QR; longer than WebAuthn ceremony TTL. */
-export const PENDING_TOTP_DEFAULT_TTL_MS = 15 * 60 * 1000;
+const PENDING_TOTP_DEFAULT_TTL_MS = 15 * 60 * 1000;
 
 export interface PendingTotpEntry {
   recoveryHashes: string[];
@@ -21,20 +10,9 @@ export interface PendingTotpEntry {
 
 export interface PendingTotpEnrolmentStore {
   put(userId: string, secretHash: string, recoveryHashes: string[], ttlMs?: number): Promise<void>;
-  /**
-   * Single-use take only when secret_hash matches and row is unexpired.
-   * Wrong secret leaves the row so a legitimate confirm still works.
-   * Pass `executor` (the caller's open transaction) so the delete commits or
-   * rolls back atomically with the caller and never borrows a second pool slot.
-   */
   takeIfSecretHash(userId: string, secretHash: string, executor?: Queryable): Promise<PendingTotpEntry | null>;
 }
 
-/**
- * In-process pending store (single pod / pure unit tests).
- *
- * Multi-instance deploys must use {@link SqlPendingTotpEnrolmentStore}.
- */
 export class MemoryPendingTotpEnrolmentStore implements PendingTotpEnrolmentStore {
   private readonly entries = new Map<string, { secretHash: string; recoveryHashes: string[]; expiresAt: number }>();
 
@@ -59,7 +37,6 @@ export class MemoryPendingTotpEnrolmentStore implements PendingTotpEnrolmentStor
     return { recoveryHashes: entry.recoveryHashes, expiresAt: entry.expiresAt };
   }
 
-  /** Test helper — current size after prune. */
   get size(): number {
     this.prune();
     return this.entries.size;
@@ -73,12 +50,6 @@ export class MemoryPendingTotpEnrolmentStore implements PendingTotpEnrolmentStor
   }
 }
 
-/**
- * Postgres-backed pending TOTP enrolment — shared across identity pods.
- *
- * Table: identity.totp_pending_enrolments (migration 0012).
- * takeIfSecretHash is single-use (DELETE … WHERE secret_hash match).
- */
 export class SqlPendingTotpEnrolmentStore implements PendingTotpEnrolmentStore {
   constructor(
     private readonly sql: Sql,

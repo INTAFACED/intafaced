@@ -7,12 +7,10 @@ import { useSession } from '../session';
 import { type ShareSurface as Surface } from '../public';
 import { shareSheetCopy as copy } from './share-sheet-copy';
 import { IDENTITY_AFFILIATES_SHARE_STATS, IDENTITY_AFFILIATES_SHARE_TAG } from '@intafaced/contracts/identity-affiliates-procedures';
+import { RefusalReference } from '../../shared/refusal-reference';
 
-// One-tap share (RC-campaigns-06, J-campaigns-05 #2): a signed share tag for the person's live invitation link, one per
-// surface, and the visits each surface counted. The tag never makes a link; the link has its own reviewed request above.
 type Failure = Extract<ApiResult<unknown>, { ok: false }>;
 
-/** The address a tag opens: the invitation page, which counts the visit and then shows the invitation. */
 function shareTagHref(tag: string): string {
   return `${location.origin}/invite?tag=${encodeURIComponent(tag)}`;
 }
@@ -36,7 +34,6 @@ function OwnerShareSheet({ surface }: { surface: Surface }) {
     setBusy(true);
     setRefused(null);
     setDone(null);
-    // Safe to press again: the same link and surface always sign to the same tag.
     const answer = await api.call(IDENTITY_AFFILIATES_SHARE_TAG, { surface });
     setBusy(false);
     if (!answer.ok) {
@@ -51,9 +48,7 @@ function OwnerShareSheet({ surface }: { surface: Surface }) {
         setDone('sharedNative');
         return;
       } catch (err) {
-        // The person closed the menu: nothing was shared, and nothing is copied behind their back. The link stays shown.
         if (err instanceof DOMException && err.name === 'AbortError') return;
-        // Any other failure of the menu falls back to the clipboard below.
       }
     }
     try {
@@ -96,7 +91,7 @@ function OwnerShareSheet({ surface }: { surface: Surface }) {
           </p>
           {refused.code && (
             <p lang="zxx">
-              HTTP {refused.status} · {refused.code}
+              HTTP {refused.status} · <RefusalReference code={refused.code} />
             </p>
           )}
         </div>
@@ -123,7 +118,7 @@ function OwnerShareSheet({ surface }: { surface: Surface }) {
         </p>
       ) : (
         <p role="alert">
-          <Copy k="statsFailed" /> {resource.failure.code && <span lang="zxx">{resource.failure.code}</span>}
+          <Copy k="statsFailed" /> {resource.failure.code && <RefusalReference code={resource.failure.code} />}
         </p>
       )}
       <Button tone="secondary" onClick={reload}>

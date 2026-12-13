@@ -2,11 +2,6 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it, vi } from 'vitest';
 import { assertSeedReceipt } from './seed-receipt.js';
 
-/**
- * viem resolves a reverted receipt. The deploy script must throw on that
- * receipt before it prints that ETH-USD was seeded.
- */
-
 const SEEDED_LINE = 'seeded market     ETH-USD  (one level, one fill, one position)';
 const script = readFileSync(new URL('./deploy-dev-venue.ts', import.meta.url), 'utf8');
 

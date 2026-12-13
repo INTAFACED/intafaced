@@ -3,7 +3,7 @@ import { QUANT_NOTIFY_GET, QUANT_NOTIFY_SET } from '@intafaced/contracts/quant-s
 import { useState } from 'react';
 import type { ApiResult } from '../../shared/api';
 import { useResource } from '../../shared/resource';
-import { channelStatus } from '../../screens/notifications/notify-api';
+import { channelStatus } from '../notifications';
 import { EmptyNote, FailureNote, KitRead, ScrollTable, Waiting } from '../more';
 import { useApi } from '../session';
 import { notifyCopy } from './notify-copy';
@@ -16,12 +16,9 @@ const utcText = (iso: string) => iso.slice(0, 16).replace('T', ' ');
 const CHOICES = ['email', 'sms', 'push', 'webhook', 'chat'] as const;
 type Choice = (typeof CHOICES)[number];
 type Label = 'inapp' | Choice;
-/** `quant.notify_channel_unavailable — webhook — …`: the channel a refusal names. */
 const unavailableOf = (message: string) => /^quant\.notify_channel_unavailable — (\w+) — /.exec(message.trim())?.[1] ?? null;
-/** `alert.template_invalid — template — …`: what is wrong with the message. */
 const invalidOf = (message: string) => /^alert\.template_invalid — template — (.*)$/.exec(message.trim())?.[1] ?? null;
 
-/** TEST values for the live preview: never a real fill. */
 const PREVIEW: Record<(typeof QUANT_ALERT_FIELDS)[number], string> = {
   strategy: 'TEST strategy',
   version: '1',
@@ -32,7 +29,6 @@ const PREVIEW: Record<(typeof QUANT_ALERT_FIELDS)[number], string> = {
   time: '2026-01-01T00:00:00.000Z',
 };
 
-/** A strategy's notification channels (AL-live-06). */
 export function StrategyChannels({ strategy }: { strategy: QuantStrategyDetail }) {
   const api = useApi();
   const { t } = notifyCopy.useCopy();
@@ -129,7 +125,6 @@ export function StrategyChannels({ strategy }: { strategy: QuantStrategyDetail }
   );
 }
 
-/** A strategy's fill alerts (AL-alerts-01). */
 export function StrategyAlerts({ strategy }: { strategy: QuantStrategyDetail }) {
   const api = useApi();
   const { t } = notifyCopy.useCopy();
@@ -209,7 +204,6 @@ function AlertForm(props: {
   const [busy, setBusy] = useState(false);
   const [invalid, setInvalid] = useState<string | null>(null);
   const [failure, setFailure] = useState<Failed | null>(null);
-  // The alert count when this form opened: the create's key, kept until it is confirmed or cancelled.
   const [ordinal] = useState(props.ordinal);
   const preview = template.replace(/\{([^{}]*)\}/g, (whole, name: string) => PREVIEW[name.trim() as keyof typeof PREVIEW] ?? whole);
   async function create() {

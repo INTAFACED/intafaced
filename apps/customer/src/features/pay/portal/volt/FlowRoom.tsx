@@ -8,12 +8,6 @@ import { refusalText, refusalTitle } from '../refusal';
 import type { Account } from './SettingsRoom';
 import { usePortalHeading } from './heading';
 
-/**
- * A merchant portal page on the flow template: a single task, review and receipt. The title row is the frame's heading
- * for this page (its title, purpose and one action), the same way `RecordListRoom` and `SettingsRoom` draw it; the
- * business it reads comes from the resolved access, and until that is known the template draws its own loading, refusal
- * and "no business" states. `children` draws the page's step for the account.
- */
 export function FlowRoom({
   need,
   state,
@@ -23,9 +17,7 @@ export function FlowRoom({
   help,
   children,
 }: {
-  /** What the person's role must allow to see the page (`Requires` in `../access/MerchantAccess`). */
   need?: Need;
-  /** The page's own state once the business is known; ready by default. */
   state?: RoomState;
   steps?: FlowProps['steps'];
   summary?: ReactNode;
@@ -61,7 +53,6 @@ export function FlowRoom({
   else if (need && !can(need))
     roomState = { kind: 'empty', title: t('noRoleTitle'), body: need === 'owner' ? t('ownerOnlyBody') : t('noRoleBody') };
   else {
-    // The owner's record is handed over only when it is the business this access resolved to.
     const record = merchant.status === 'ready' && merchant.data?.id === access.merchantId ? merchant.data : null;
     step = children({ merchantId: access.merchantId, role: access.role, record });
   }
@@ -70,7 +61,6 @@ export function FlowRoom({
       {t('tryAgain')}
     </Button>
   ) : heading.action ? (
-    // The portal's own test id for a page's heading action, which the merchant journeys find it by.
     <div data-testid="plo-heading">{heading.action}</div>
   ) : undefined;
   return (

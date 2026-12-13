@@ -1,5 +1,3 @@
-// volt-room: /pay/activity
-// volt-room: portal:activity
 import { Fragment, type ReactNode } from 'react';
 import { Button, Field } from '@intafaced/ui/lit';
 import { useSession } from '../../../../session';
@@ -19,7 +17,6 @@ import { portalCopy } from '../copy';
 import { approvalStatuses } from '../../schemas';
 import { activityHref, actionWords } from './model';
 
-/** The words the Approvals page uses for an approval's status ("consumed" reads "Used"). */
 function approvalStatusWords(status: string, p: ReturnType<typeof portalCopy.useCopy>['t']): string {
   return (approvalStatuses as readonly string[]).includes(status)
     ? p(`chipApproval_${status}` as 'chipApproval_consumed')
@@ -28,12 +25,10 @@ function approvalStatusWords(status: string, p: ReturnType<typeof portalCopy.use
 
 type Filters = Record<string, string>;
 
-/** `/pay/activity` on the record-list template: the account's activity, once the business is known. */
 export function ActivityRoom({ portal }: { portal: PortalApi }) {
   return <RecordListRoom>{() => ({ list: <Activity portal={portal} /> })}</RecordListRoom>;
 }
 
-/** `/pay/activity`: who changed what on the account, and when. Operator changes read "INTAFACED". */
 function Activity({ portal }: { portal: PortalApi }) {
   const filters = useListFilters();
   const [type, setType] = useUrlParam('type');
@@ -92,7 +87,6 @@ function ActivityView(props: {
       const key = `chipKyb_${to}` as 'chipKyb_none';
       return `${typeLabel('kyb')}: ${['none', 'pending', 'approved', 'rejected'].includes(to) ? p(key) : actionWords('kyb', to)}`;
     }
-    // One row per payout approval, so the row says what was done (asked for); where it stands now goes in the details.
     if (item.objectType === 'approval') return t('payoutRequested');
     return `${typeLabel(item.objectType)}: ${actionWords(item.objectType, item.action)}`;
   };
@@ -108,7 +102,7 @@ function ActivityView(props: {
       );
     if (d.host) parts.push(`${t('detailHost')}: ${d.host}`);
     if (d.eventType) parts.push(`${t('detailEvent')}: ${d.eventType.replace(/[._]+/g, ' ')}`);
-    if (d.attempts) parts.push(t('detailAttempts', { n: d.attempts }));
+    if (d.attempts) parts.push(t(d.attempts === '1' ? 'detailAttemptsOne' : 'detailAttempts', { count: d.attempts }));
     if (d.status && item.objectType === 'approval') parts.push(`${t('detailStatusNow')}: ${approvalStatusWords(d.status, p)}`);
     else if (d.status && item.objectType !== 'kyb') parts.push(actionWords('', d.status));
     return parts.length ? (
@@ -175,7 +169,6 @@ function ActivityView(props: {
   );
 }
 
-/** Search and date, in the address (`FilterRow` in `../../ui/FilterRow`, drawn with the kit): the honest count and a way to clear them. */
 function Filters({ filters, label, shown, hasMore }: { filters: ListFilters; label: string; shown?: number; hasMore: boolean }) {
   const { t } = uiCopy.useCopy();
   const active = Boolean(filters.search || filters.status || filters.date || filters.asset);

@@ -1,7 +1,4 @@
-// Illustrative data for the Coin page test only. NOT real balances or prices: invented but consistent, in the exact
-// WIRE shapes the exchange REST API sends, so the real data layer and clients parse them. Markets, order preview and
-// order placement come from the Buy card's own fixtures (../trade/buy/trade.fixtures.mjs).
-import { markets as buyMarkets, wireTicker as buyTicker } from '../../../screens/trade/buy/trade.fixtures.mjs';
+import { markets as buyMarkets, wireTicker as buyTicker } from '../../../shared/trade.fixtures.mjs';
 const TIMEFRAME_MS = {
   '1m': 60_000,
   '5m': 300_000,
@@ -15,20 +12,17 @@ const TIMEFRAME_MS = {
 const HOUR = 3_600_000;
 export const markets = buyMarkets;
 
-// symbol -> [last, open 24 h ago, high 24 h, low 24 h, base volume 24 h]
 const day = {
-  'BTC/USDT': ['67812.40', '66000.00', '68100.50', '65800.25', '1234.5678'],
+  'BTC/USDT': ['67812.40', '66000.00', '68100.50', '65800.25', '1234.5678', '83712345.6'],
   'BTC/USDC': ['67790.10', '66010.00', '68090.00', '65810.00', '210.5'],
   'ETH/USDT': ['2602.31', '2594.00', '2640.10', '2560.00', '9120.25'],
   'ETH/USDC': ['2601.50', '2593.00', '2639.00', '2561.00', '1500'],
   'IFC/USDT': ['0.4120', '0.4210', '0.4300', '0.4050', '812345.5'],
 };
 
-/** /ticker/<symbol> and one entry of /tickers. `young` makes the window start three hours ago (a market listed today). */
-export const wireTicker = (symbol, { young = false } = {}) => {
-  const [last, open, high, low, volume] = day[symbol] ?? [];
+export const wireTicker = (symbol, { young = false, now = Date.now() } = {}) => {
+  const [last, open, high, low, volume, quoteVolume = null] = day[symbol] ?? [];
   if (!last) return buyTicker(symbol);
-  const now = Date.now();
   return {
     ...buyTicker(symbol),
     last,
@@ -37,7 +31,7 @@ export const wireTicker = (symbol, { young = false } = {}) => {
     high,
     low,
     baseVolume: volume,
-    quoteVolume: null,
+    quoteVolume,
     windowStart: young ? now - 3 * HOUR : now - 25 * HOUR,
   };
 };
@@ -45,14 +39,10 @@ export const tickers = (options) => Object.fromEntries(Object.keys(day).map((sym
 
 const STEP = { '1m': 60_000, '5m': 300_000, '15m': 900_000, '1h': HOUR, '4h': 4 * HOUR, '1d': 24 * HOUR, '1w': 7 * 24 * HOUR };
 
-/**
- * /ohlcv/<symbol>: candles ending now on a gentle wave that finishes at the symbol's last price.
- * `history`: 'long' (as many as asked, weekly capped at 40 weeks), 'young' (three hours of trades), 'none' (never traded).
- */
-export const candles = (symbol, timeframe, limit, history = 'long') => {
+export const candles = (symbol, timeframe, limit, history = 'long', now = Date.now()) => {
   const step = STEP[timeframe] ?? HOUR;
   const [last, open] = day[symbol] ?? ['100', '100'];
-  const end = Math.floor(Date.now() / step) * step;
+  const end = Math.floor(now / step) * step;
   let count = Math.min(limit, 1000);
   if (timeframe === '1w') count = Math.min(count, 40);
   if (history === 'none') return [];
@@ -72,9 +62,7 @@ export const candles = (symbol, timeframe, limit, history = 'long') => {
   });
 };
 
-/** /account/trades: the person's fills, newest last in the list (the screen sorts them). BTC, ETH and a stale one. */
-export const fills = () => {
-  const now = Date.now();
+export const fills = (now = Date.now()) => {
   const make = (id, minutesAgo, symbol, side, price, amount) => {
     const cost = (Number(price) * Number(amount)).toFixed(6);
     const [base, quote] = symbol.split('/');
@@ -120,10 +108,6 @@ const venueMarket = (symbol, kind, baseAsset, tickSize) => ({
   session: { known: false },
   listing: { opensAt: '2026-01-01T00:00:00.000Z', delistsAt: null, routing: 'show', open: true, delisted: false },
 });
-/**
- * The venue door on (intafaced issue 13383): the venue lists Bitcoin and Ether only as perpetuals and PURR as its one spot
- * market, as the beta's venue does. TEST figures.
- */
 const VENUE_MARKETS = [
   venueMarket('PURR-USDC', 'spot', 'PURR', '0.0001'),
   venueMarket('BTC-PERP', 'perpetual', 'BTC', '1'),
@@ -134,25 +118,27 @@ export const venueMarketStates = () => ({
   asOf: AS_OF,
   value: { venue: { id: 'test-venue', displayName: 'TEST venue' }, markets: VENUE_MARKETS, test: true, label: 'TEST' },
 });
-const perpTicker = (symbol, mark, open) => ({
+const perpTicker = (symbol, mark, open, quoteVolume = null) => ({
   symbol,
   last: null,
   high: null,
   low: null,
   baseVolume: null,
-  quoteVolume: null,
+  quoteVolume,
   bid: null,
   ask: null,
   spread: null,
   mark,
   open,
+  change: (Number(mark) - Number(open)).toFixed(2),
+  changePct: ((Number(mark) - Number(open)) / Number(open)).toFixed(6),
 });
 export const venueTickers = () => ({
   venueId: 'test-venue',
   asOf: AS_OF,
   test: true,
   value: {
-    'BTC-PERP': perpTicker('BTC-PERP', '91234', '90000'),
+    'BTC-PERP': perpTicker('BTC-PERP', '91234', '90000', '2840000000'),
     'ETH-PERP': perpTicker('ETH-PERP', '3012.5', '3000'),
   },
 });
@@ -171,7 +157,6 @@ export const venueChartMarkets = () => ({
     lotSize,
   })),
 });
-/** The venue's candles for a perpetual: a rising TEST line up to its mark, one per interval, ending now. */
 export const venueChartCandles = ({ symbol, timeframe, limit }) => {
   const step = TIMEFRAME_MS[timeframe] ?? 3_600_000;
   const end = Math.floor(Date.now() / step) * step;
@@ -191,3 +176,63 @@ export const venueChartCandles = ({ symbol, timeframe, limit }) => {
   });
   return { venueId: 'test-venue', asOf: new Date().toISOString(), test: true, depth: count, value };
 };
+
+const TRADING_OWNER = '0x00000000000000000000000000000000000000a1';
+export const venueWallets = (
+  connections = [
+    { address: TRADING_OWNER, chainId: 84532, connectedAt: AS_OF, expiresAt: '2027-01-04T00:00:00.000Z', status: 'live', holdsKey: false },
+  ],
+) => ({
+  connections,
+});
+export const venuePositions = (
+  positions = [
+    {
+      symbol: 'BTC-PERP',
+      side: 'long',
+      size: '0.15',
+      entryPrice: '90000',
+      markPrice: '91234',
+      unrealisedPnl: '185.1',
+      marginMode: 'cross',
+      margin: '2737.02',
+      leverageBps: 50000,
+      liquidationPrice: { known: true, value: '72500' },
+    },
+  ],
+) => ({ venueId: 'test-venue', asOf: AS_OF, value: positions });
+export const venueBalances = (balances = []) => ({ venueId: 'test-venue', asOf: AS_OF, value: balances });
+export const venueFills = (now = Date.now()) => ({
+  venueId: 'test-venue',
+  asOf: AS_OF,
+  value: [
+    {
+      fillId: 'vf-1',
+      venueClientOrderId: null,
+      symbol: 'BTC-PERP',
+      side: 'buy',
+      price: '90000',
+      amount: '0.15',
+      role: 'taker',
+      venueFee: '6.075',
+      builderFee: '0',
+      feeAsset: 'USDC',
+      realisedPnl: null,
+      filledAt: new Date(now - 3 * 3_600_000).toISOString(),
+    },
+    {
+      fillId: 'vf-2',
+      venueClientOrderId: null,
+      symbol: 'ETH-PERP',
+      side: 'sell',
+      price: '3010',
+      amount: '0.5',
+      role: 'maker',
+      venueFee: '0.3',
+      builderFee: '0',
+      feeAsset: 'USDC',
+      realisedPnl: '4.2',
+      filledAt: new Date(now - 5 * 3_600_000).toISOString(),
+    },
+  ],
+});

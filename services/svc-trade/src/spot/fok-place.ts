@@ -3,20 +3,12 @@ import { TradeError } from './types.js';
 import { TradeService, type PlaceOrderInput } from './trade-service.js';
 import { carriedPlacementBody } from './placement-extras.js';
 
-/**
- * Place an FOK through the matching door that just landed.
- * Fill completely or cancel the whole. No leftover rest. Trade does not invent a fill.
- */
-
 type PlaceWithFok = PlaceOrderInput & { tif?: string };
-
-export const FOK_UNFILLABLE = 'fok_unfillable' as const;
 
 function isFok(tif: unknown): boolean {
   return tif === 'FOK';
 }
 
-/** True when this request's own body asks for it. */
 function stashedFor(body: Readonly<Record<string, unknown>> | null): boolean {
   return body !== null && (isFok(body.timeInForce) || isFok(body.tif));
 }

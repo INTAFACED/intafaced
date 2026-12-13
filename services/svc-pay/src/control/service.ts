@@ -64,7 +64,7 @@ function ruleToContract(rule: PricingRule) {
   };
 }
 
-export function ruleToView(rule: PricingRule, createdAt: Date) {
+function ruleToView(rule: PricingRule, createdAt: Date) {
   return {
     ...ruleToContract(rule),
     minFee: rule.minFee === null ? null : fmt(rule.minFee),
@@ -75,12 +75,10 @@ export function ruleToView(rule: PricingRule, createdAt: Date) {
   };
 }
 
-/** Everything the control room reads or does, behind one object `index.ts` builds once. */
 export class ControlService {
   readonly approvals: ApprovalService;
   readonly changes: ChangeService;
 
-  /** The pay database, for guards that read the caller's team membership (namespaces/merchant-control.ts). */
   get db(): Sql {
     return this.sql;
   }
@@ -98,22 +96,18 @@ export class ControlService {
     return (this.options.now ?? (() => new Date()))();
   }
 
-  /** Founder read of `pay.control_audit` (control changes and `payment.captured_over_cap`). */
   listAudit(input: FounderControlAuditListInput) {
     return listControlAudit(this.sql, input);
   }
 
-  /** Merchant-facing access: another merchant's id and a missing id are the same answer. */
   async assertCanView(principal: Principal, merchantId: string): Promise<void> {
     if (!principal?.userId || !(await this.access.canViewMerchant(principal, merchantId))) throw new ControlError('pay.merchant_not_found');
   }
 
-  /** Owner, else an active team role, else null. Does not grant anything by itself. */
   roleOnMerchant(principal: Principal, merchantId: string): Promise<MerchantRole | null> {
     return lookupRoleOnMerchant(this.sql, principal, merchantId);
   }
 
-  /** The contract profile: tier, effective caps, effective pricing, reserve. Null sections are unconfigured. */
   async profile(merchantId: string): Promise<MerchantControlProfile> {
     const control = await loadMerchantControl(this.sql, merchantId);
     const caps = effectiveCaps(control);
@@ -136,12 +130,10 @@ export class ControlService {
     };
   }
 
-  /** M-money-out-01: reserve rule and recorded (not withheld) amounts. Read only. */
   reserve(merchantId: string): Promise<MerchantReserveView> {
     return readMerchantReserve(this.sql, merchantId, this.now());
   }
 
-  /** One rule per asset: the most specific layer wins. */
   private async effectiveRules(merchantId: string, tierId: string | null): Promise<PricingRule[]> {
     const rows = await this.sql<Array<Parameters<typeof toRule>[0]>>`
       SELECT * FROM pay.control_pricing_rules
@@ -157,7 +149,6 @@ export class ControlService {
     return out;
   }
 
-  /** Same engine as the live path; with no `monthlyVolume` it uses the merchant's real month to date. */
   async previewPricing(input: {
     merchantId: string;
     assetCode: string;
@@ -206,7 +197,6 @@ export class ControlService {
     };
   }
 
-  /** Caps with usage and headroom. A cap nobody configured is simply absent from `rows`. */
   async usage(merchantId: string) {
     const control = await loadMerchantControl(this.sql, merchantId);
     const at = this.now();
@@ -281,7 +271,6 @@ export class ControlService {
     return rows.map((row) => ruleToView(toRule(row), row.created_at));
   }
 
-  /** Names, status and parent from the merchant row. Null when the id does not exist. */
   async merchantRecord(merchantId: string): Promise<{
     displayName: string | null;
     legalName: string | null;
@@ -315,15 +304,6 @@ export class ControlService {
     };
   }
 
-  /**
-   * The tier ladder this merchant may read: their own tier, plus any tier
-   * flagged `merchant_visible`. Another merchant's unpublished tier is not
-   * included. Founder thresholds, approval bars, TTL, the visibility flag and
-   * merchant counts stay on `founderAdmin.control.tiers.list`. No visible tier
-   * and no assignment is `not_configured`. An assigned id with no row is not
-   * reported as current. More than 64 visible tiers refuses rather than
-   * dropping the rest. 64 is a response bound, not a product limit.
-   */
   async merchantTierList(merchantId: string): Promise<MerchantTierList> {
     const control = await loadMerchantControl(this.sql, merchantId);
     const assigned = control.profile?.tierId ?? null;
@@ -336,7 +316,6 @@ export class ControlService {
     if (rows.length === 0) return { status: 'not_configured', ownTierId: null };
     if (rows.length > 64) throw new ControlError('pay.control_invalid', 'tier catalogue exceeds the response bound');
     const archetypes = ['psp', 'broker', 'gaming', 'standard'] as const;
-    // Each tier's own processing fees: the live rules of the tier pricing layer. A tier with none publishes no fee.
     const feeRows = await this.sql<Array<Parameters<typeof toRule>[0]>>`
       SELECT * FROM pay.control_pricing_rules
        WHERE layer = 'tier' AND superseded_at IS NULL AND scope_id = ANY(${this.sql.array(rows.map((row) => row.id))}::text[])
@@ -381,11 +360,6 @@ export class ControlService {
     return { status: 'configured', ownTierId, tiers };
   }
 
-  /**
-   * Pricing rules that apply to this merchant (global, their current tier, their own layer),
-   * including superseded rows. Another merchant's layer is not included. No rows means
-   * `not_configured`, not a made-up schedule.
-   */
   async pricingHistory(merchantId: string, limit: number): Promise<MerchantPricingHistory> {
     const control = await loadMerchantControl(this.sql, merchantId);
     const tierId = control.profile?.tierId ?? '';
@@ -416,7 +390,6 @@ export class ControlService {
     return request ? { status: 'pending', request } : { status: 'none' };
   }
 
-  /** Stores the ask. Does not write caps onto the merchant profile. Refuses a suspended or closed merchant. */
   requestLimitIncrease(
     principal: Principal,
     input: { merchantId: string; requestId: string; caps: PayCap[]; reason: string },
@@ -424,7 +397,6 @@ export class ControlService {
     return requestLimitIncrease(this.sql, principal, input);
   }
 
-  /** The merchant takes the ask back. Does not change caps. */
   withdrawLimitRequest(
     principal: Principal,
     input: { merchantId: string; requestId: string; reason: string },
@@ -432,7 +404,6 @@ export class ControlService {
     return withdrawLimitRequest(this.sql, principal, input);
   }
 
-  /** Founder closes one ask. Does not change caps. */
   closeLimitRequest(founderUserId: string, input: { requestId: string; reason: string }): Promise<FounderLimitRequestCloseResult> {
     return closeLimitRequest(this.sql, founderUserId, input);
   }

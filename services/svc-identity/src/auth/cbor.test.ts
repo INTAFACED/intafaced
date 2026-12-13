@@ -3,7 +3,6 @@ import { decodeCbor, mapGet, type CborValue } from './cbor.js';
 
 const MAX_CBOR_NESTING_DEPTH = 32;
 
-/** RFC 8949 definite-length bytes. Spaces are ignored. */
 function bytes(hex: string): Uint8Array {
   const clean = hex.replace(/\s+/g, '');
   const out = new Uint8Array(clean.length / 2);
@@ -13,25 +12,20 @@ function bytes(hex: string): Uint8Array {
 
 describe('decodeCbor definite-length maps', () => {
   it('throws when a key is repeated', () => {
-    // map(2) { "fmt": "none", "fmt": "packed" }
     const duplicateText = bytes('a2 63 666d74 64 6e6f6e65 63 666d74 66 7061636b6564');
     expect(() => decodeCbor(duplicateText)).toThrow(/duplicate map key/);
 
-    // map(2) { 1: 2, 1: 3 } — same short encoding twice
     const duplicateInt = bytes('a2 01 02 01 03');
     expect(() => decodeCbor(duplicateInt)).toThrow(/duplicate map key/);
   });
 
   it('throws when one integer is a number-sized argument and again a 64-bit argument', () => {
-    // map(2) { 1: 2, uint64(1): 3 }
     const numberThenUint64 = bytes('a2 01 02 1b 0000000000000001 03');
     expect(() => decodeCbor(numberThenUint64)).toThrow(/duplicate map key/);
 
-    // map(2) { uint64(1): 3, 1: 2 } — bigint first, so Map.set would keep both
     const uint64ThenNumber = bytes('a2 1b 0000000000000001 03 01 02');
     expect(() => decodeCbor(uint64ThenNumber)).toThrow(/duplicate map key/);
 
-    // map(2) { -1: 2, int64(-1): 3 } — COSE integer keys take the same split
     const negativePair = bytes('a2 20 02 3b 0000000000000000 03');
     expect(() => decodeCbor(negativePair)).toThrow(/duplicate map key/);
   });
@@ -62,30 +56,23 @@ describe('decodeCbor', () => {
   it('throws when bytes remain after one complete value', () => {
     expect(decodeCbor(bytes('01'))).toBe(1);
 
-    // integer 1, then another integer
     expect(() => decodeCbor(bytes('01 02'))).toThrow(/trailing bytes/);
-    // map(1) { 1: 2 }, then an extra byte
     expect(() => decodeCbor(bytes('a1 01 02 ff'))).toThrow(/trailing bytes/);
   });
 });
 
 describe('decodeCbor text strings', () => {
   it('rejects ill-formed UTF-8 instead of accepting U+FFFD', () => {
-    // text(1) lone continuation 0x80, and text(1) 0xFF
     expect(() => decodeCbor(bytes('61 80'))).toThrow(/ill-formed UTF-8/);
     expect(() => decodeCbor(bytes('61 ff'))).toThrow(/ill-formed UTF-8/);
-    // overlong encoding of U+0000
     expect(() => decodeCbor(bytes('62 c0 80'))).toThrow(/ill-formed UTF-8/);
   });
 
   it('rejects distinct ill-formed text keys before they collapse to one string', () => {
-    // map(2) { text(1) 0x80: 1, text(1) 0xFF: 2 }
-    // Non-fatal decoding turns both keys into U+FFFD.
     expect(() => decodeCbor(bytes('a2 61 80 01 61 ff 02'))).toThrow(/ill-formed UTF-8/);
   });
 });
 
-/** `depth` array(1) headers, then integer 0. The integer has `depth` enclosures. */
 function nestedOneElementArrays(depth: number): Uint8Array {
   const out = new Uint8Array(depth + 1);
   out.fill(0x81);
@@ -93,7 +80,6 @@ function nestedOneElementArrays(depth: number): Uint8Array {
   return out;
 }
 
-/** `depth` map(1) { 0: <next> } layers, then integer 0. */
 function nestedOneEntryMaps(depth: number): Uint8Array {
   const out = new Uint8Array(depth * 2 + 1);
   for (let i = 0; i < depth; i++) {
@@ -140,8 +126,6 @@ describe('decodeCbor nesting depth', () => {
   });
 
   it('rejects a nested one-element array deep enough to overflow the stack', () => {
-    // Without the cap, read() would keep calling itself until the engine
-    // throws RangeError. The cap rejects on the way in.
     let caught: unknown;
     try {
       decodeCbor(nestedOneElementArrays(100_000));
@@ -168,7 +152,6 @@ describe('decodeCbor nesting depth', () => {
 
 describe('decodeCbor byte strings', () => {
   it('returns a copy, so a later write into the caller buffer leaves it unchanged', () => {
-    // bytes(3) placed inside a larger buffer, the way a request buffer is reused.
     const storage = new Uint8Array(6);
     storage.set(bytes('43 010203'), 1);
     const input = storage.subarray(1, 5);
@@ -179,7 +162,6 @@ describe('decodeCbor byte strings', () => {
     storage[4] = 0xfd;
     expect(decoded).toEqual(bytes('010203'));
 
-    // map(1) { "authData": h'010203' } — credential bytes live inside the map.
     const nested = bytes('a1 68 6175746844617461 43 010203');
     const authData = mapGet(decodeCbor(nested), 'authData');
     expect(authData).toEqual(bytes('010203'));

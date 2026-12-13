@@ -1,51 +1,38 @@
-/**
- * MMP: cancel both sides of one two-sided MM quote when MQQ is breached.
- *
- * Owner MQQ is the minimum remaining quote quantity. If remaining on the
- * bid or the ask is below MQQ, cancel BOTH sides of that quote — never a
- * one-sided leftover. Refuse if MQQ is blank. Remaining sizes are caller-
- * supplied ledger amounts; this door never invents size and does not
- * submit to matching or flatten positions.
- */
 import { parseAmount, type Amount } from '@intafaced/ledger-client';
 
-type OmsMmpMqqLiveQuote = Readonly<{
+export type OmsMmpMqqLiveQuote = Readonly<{
   quoteId: string;
   symbol: string;
   bidQuoteId: string;
   askQuoteId: string;
-  /** Remaining bid size as a ledger decimal string. Blank refuses. */
   bidRemaining: string;
-  /** Remaining ask size as a ledger decimal string. Blank refuses. */
   askRemaining: string;
 }>;
 
 export type OmsMmpMqqInput = Readonly<{
-  /** Owner minimum quote quantity as a ledger decimal string. Blank refuses. */
   mqq: string | null | undefined;
   quotes: readonly OmsMmpMqqLiveQuote[];
 }>;
 
-type OmsMmpMqqCancelled = Readonly<{
+export type OmsMmpMqqCancelled = Readonly<{
   quoteId: string;
   symbol: string;
   bidQuoteId: string;
   askQuoteId: string;
-  /** Always both — MMP never leaves a one-sided quote. */
   sides: readonly ['bid', 'ask'];
   bidRemaining: string;
   askRemaining: string;
 }>;
 
-type OmsMmpMqqRefuseReason = 'mqq_blank' | 'mqq_invalid' | 'remaining_blank' | 'remaining_invalid';
+export type OmsMmpMqqRefuseReason = 'mqq_blank' | 'mqq_invalid' | 'remaining_blank' | 'remaining_invalid';
 
-type OmsMmpMqqRefusal = {
+export type OmsMmpMqqRefusal = {
   readonly ok: false;
   readonly reason: OmsMmpMqqRefuseReason;
   readonly detail: string;
 };
 
-type OmsMmpMqqAccepted = {
+export type OmsMmpMqqAccepted = {
   readonly ok: true;
   readonly mqq: string;
   readonly cancelled: readonly OmsMmpMqqCancelled[];
@@ -100,11 +87,6 @@ function parseRemaining(raw: unknown, label: string): { ok: true; value: Amount 
   }
 }
 
-/**
- * Plan cancel of both sides when remaining bid or ask is below owner MQQ.
- * Quotes at or above MQQ on both sides stay in leftStanding.
- * Does not submit to matching and does not flatten.
- */
 export function cancelBothSidesOnMqqBreach(input: OmsMmpMqqInput): OmsMmpMqqResult {
   const mqq = parseOwnerMqq(input.mqq);
   if (!mqq.ok) return mqq;

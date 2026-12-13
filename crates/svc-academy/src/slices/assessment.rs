@@ -1,11 +1,3 @@
-//! The assessment slice: the calls the door table gives `Slice::Assessment`, answered as `router.ts`,
-//! `curriculum/grade-reports-router.ts` and `learners/learner-desk-router.ts` answer them.
-//!
-//! Every call goes into `AcademyService`, so a refusing service refuses first ([`enter`]). The two learner-desk changes
-//! name their actor (`changer(ctx)`: the session holds `admin:write`) before they call the service, so that check comes
-//! first there. Each module takes the store and asks it for the pool only at its first query, so an owner value or an
-//! input check the TypeScript makes before its first query answers the same whatever the database does.
-
 use service_kit::json::Json;
 use service_kit::schema::Value;
 use service_kit::time::js_date;
@@ -22,7 +14,6 @@ use crate::door::Ctx;
 use crate::errors::{AcademyError, Refusal};
 use crate::slices::{Answer, not_ported};
 
-/// A call into `AcademyService`: a service that refuses every method refuses here, before anything else runs.
 fn enter(ctx: &Ctx<'_>) -> Result<(), Refusal> {
     match ctx.store {
         Store::Refuses(r) => Err(r.clone()),
@@ -30,7 +21,6 @@ fn enter(ctx: &Ctx<'_>) -> Result<(), Refusal> {
     }
 }
 
-/// `changer(ctx)`: the actor of a learner-desk change, refused by name when the session may only read.
 fn changer<'a>(ctx: &Ctx<'a>) -> Result<&'a str, Refusal> {
     match ctx.principal {
         Some(p) if p.scopes.iter().any(|s| s == "admin:write") => Ok(p.user_id.as_str()),
@@ -46,12 +36,10 @@ fn text<'a>(input: &'a Value, key: &str) -> &'a str {
     input.get(key).as_str().unwrap_or("")
 }
 
-/// A nullable string field.
 fn opt_text<'a>(input: &'a Value, key: &str) -> Option<&'a str> {
     input.get(key).as_str()
 }
 
-/// An integer field (the schemas hold every one to `.int()`).
 fn int(input: &Value, key: &str) -> i64 {
     #[expect(
         clippy::cast_possible_truncation,
@@ -71,7 +59,6 @@ fn list(input: &Value, key: &str) -> Vec<Json> {
     }
 }
 
-/// `new Date(input.<key>)` of an ISO instant, as epoch milliseconds.
 fn instant(input: &Value, key: &str) -> Option<i64> {
     match input.get(key) {
         Value::Date(at) => *at,
@@ -80,7 +67,6 @@ fn instant(input: &Value, key: &str) -> Option<i64> {
     }
 }
 
-/// An instant the schema already checked, as the `Date` the TypeScript passes on.
 fn required_instant(input: &Value, key: &str) -> Result<i64, Refusal> {
     instant(input, key).ok_or_else(|| Refusal::Internal {
         message: "Invalid time value".to_owned(),
@@ -88,12 +74,10 @@ fn required_instant(input: &Value, key: &str) -> Result<i64, Refusal> {
     })
 }
 
-/// An ISO instant as the text a `$n::text::timestamptz` parameter takes.
 fn instant_text(input: &Value, key: &str) -> Option<String> {
     instant(input, key).map(crate::assessment::iso)
 }
 
-/// The course files: the owner's upload limits, the object store and its byte port.
 fn files<'a>(ctx: &Ctx<'a>) -> Files<'a> {
     let types = match ctx.settings.0.get("ACADEMY_UPLOAD_HANDOUT_TYPES") {
         Some(Json::Array(items)) => Some(
@@ -115,7 +99,6 @@ fn files<'a>(ctx: &Ctx<'a>) -> Files<'a> {
     }
 }
 
-/// `settleCertificatesNeeding(userId, 'assessment:<slug>', now)`: every certificate that needs this assessment's pass.
 fn settle_assessment(ctx: &Ctx<'_>, user_id: &str, slug: &str, now: i64) {
     crate::certs::settle_needing(
         ctx.store,
@@ -136,7 +119,6 @@ pub fn handle(ctx: &Ctx<'_>) -> Answer {
     let item = text(input, "itemId");
     let lease = || setting_int(ctx.settings, "ACADEMY_GRADER_LEASE_SECONDS");
 
-    // The learner desk names its actor before it reaches the service.
     let actor = match ctx.call.path {
         "admin.voidQuizAttempt" | "admin.grantLearnerExtension" => Some(changer(ctx)?),
         _ => None,
@@ -144,7 +126,6 @@ pub fn handle(ctx: &Ctx<'_>) -> Answer {
     enter(ctx)?;
 
     let out = match ctx.call.path {
-        // ── Course quizzes and surveys (`curriculum/course-quizzes.ts`) ──
         "admin.courseQuiz" => quizzes::admin_view(store, item)?,
         "admin.saveCourseQuiz" => {
             quizzes::save(store, &input.to_json().unwrap_or(Json::Null), user, now)?
@@ -194,7 +175,6 @@ pub fn handle(ctx: &Ctx<'_>) -> Answer {
             now,
         )?,
 
-        // ── The score trail and analytics (`course-quiz-trail.ts`, `course-quiz-analytics.ts`) ──
         "admin.courseQuizAttempts" => trail::attempts(store, item)?,
         "admin.fixCourseQuizKey" => {
             trail::fix_key(
@@ -235,7 +215,6 @@ pub fn handle(ctx: &Ctx<'_>) -> Answer {
         "admin.courseQuizAnalytics" => analytics::analytics(store, item)?,
         "admin.courseQuizAnswers" => analytics::answers(store, item)?,
 
-        // ── Assignments, hand-ins, grading and review (`course-assignments.ts`, `assignment-grading.ts`, `peer-reviews.ts`) ──
         "admin.assignment" => assignments::admin_view(store, item)?,
         "admin.saveAssignment" => {
             let due = instant_text(input, "dueAt");
@@ -360,7 +339,6 @@ pub fn handle(ctx: &Ctx<'_>) -> Answer {
             peer::submit(store, item, text(input, "taskId"), &marks, user, now)?
         }
 
-        // ── Due dates (`course-item-rules.ts`, `release/access.ts`, `learners/learner-desk.ts`) ──
         "admin.grantCourseExtension" => extensions::grant_course_extension(
             store,
             text(input, "courseId"),
@@ -420,10 +398,8 @@ pub fn handle(ctx: &Ctx<'_>) -> Answer {
             ])
         }
 
-        // ── The gradebook and its reports (`course-gradebook.ts`, `grade-reports.ts`) ──
         "admin.courseGradebook" => {
             let course = text(input, "courseId");
-            // AC-roles-01: reading progress needs `reports` on this course.
             with_client(store, |c| extensions::require_reports(c, user, course))?;
             gradebook::view(store, course)?
         }
@@ -465,7 +441,6 @@ pub fn handle(ctx: &Ctx<'_>) -> Answer {
         )?,
         "admin.gradeReportFile" => reports::file(store, text(input, "courseId"), int(input, "n"))?,
 
-        // ── The code-catalogue quizzes on curriculum items (`assessment/repository.ts`) ──
         "assessment.get" => legacy::get(store, legacy::CATALOG, text(input, "slug"))?,
         "assessment.start" => {
             legacy::start(store, legacy::CATALOG, user, text(input, "slug"), now)?
@@ -481,7 +456,6 @@ pub fn handle(ctx: &Ctx<'_>) -> Answer {
         )?,
         "assessment.finish" => {
             let attempt = legacy::finish(store, user, text(input, "attemptId"), now)?;
-            // `settleCertificatesNeeding(userId, 'assessment:<attempt.slug>')`, after the attempt is finished.
             if let Some(Json::String(slug)) = attempt.get("slug") {
                 settle_assessment(ctx, user, slug, now);
             }
@@ -510,7 +484,6 @@ pub fn handle(ctx: &Ctx<'_>) -> Answer {
                 text(input, "clientAttemptId"),
                 now,
             )?;
-            // `settleCertificatesNeeding(userId, 'assessment:<input.slug>')`, after the attempt is stored.
             settle_assessment(ctx, user, text(input, "slug"), now);
             row
         }

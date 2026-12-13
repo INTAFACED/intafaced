@@ -1,6 +1,6 @@
 import type { OHLCV } from '@intafaced/exchange-contract/schemas';
 import { parseAmount, formatAmount } from '../../shared/money';
-import { dateTimeFormatter } from '@intafaced/i18n/display';
+import { utcDay, validTimeZone, wallClock } from '../../shared/time';
 
 const QUARTER = 900_000,
   HOUR = 3_600_000,
@@ -41,7 +41,9 @@ function canonicalDailyZone(input: string): string {
   try {
     if (typeof input !== 'string' || input.length > 100 || !/^[A-Za-z][A-Za-z0-9_+-]*(?:\/[A-Za-z0-9_+-]+)*$/.test(input.trim()))
       throw new Error();
-    return dateTimeFormatter({ timeZone: input.trim() }, 'en').resolvedOptions().timeZone;
+    const zone = validTimeZone(input);
+    if (zone === null) throw new Error();
+    return zone;
   } catch {
     throw new ZonedDailyError('invalid_zone');
   }
@@ -50,26 +52,13 @@ function validClock(value: number) {
   if (!Number.isSafeInteger(value) || value < 0 || value > Date.UTC(9999, 0, 1)) throw new ZonedDailyError('invalid_clock_window');
 }
 function calendar(ordinal: number) {
-  return new Date(ordinal * DATE).toISOString().slice(0, 10);
+  return utcDay(ordinal * DATE);
 }
 const issuedPlans = new WeakSet<DailyPlan>();
 
-/** Runtime Intl supplies the calendar rules. Quarter-hour consistency anchors,
- * bounded search and source-grid checks refuse mappings we cannot represent. */
 export function planZonedDaily(input: string, requestedAtMs: number): DailyPlan {
   validClock(requestedAtMs);
   const zone = canonicalDailyZone(input);
-  const formatter = dateTimeFormatter(
-    {
-      timeZone: zone,
-      calendar: 'gregory',
-      numberingSystem: 'latn',
-      year: 'numeric',
-      month: '2-digit',
-      day: '2-digit',
-    },
-    'en-US',
-  );
   const dates = new Map<number, number>(),
     boundaries = new Map<number, number | null>();
   let calls = 0;
@@ -77,11 +66,7 @@ export function planZonedDaily(input: string, requestedAtMs: number): DailyPlan 
     const saved = dates.get(timestamp);
     if (saved !== undefined) return saved;
     if (++calls > 10_000 || !Number.isSafeInteger(timestamp)) throw new ZonedDailyError('unrepresentable_boundary');
-    const parts = formatter.formatToParts(timestamp),
-      part = (kind: string) => Number(parts.find((entry) => entry.type === kind)?.value);
-    const year = part('year'),
-      month = part('month'),
-      day = part('day');
+    const { year, month, day } = wallClock(timestamp, zone);
     if (year < 100 || year > 9999 || !month || !day) throw new ZonedDailyError('unrepresentable_boundary');
     const value = Date.UTC(year, month - 1, day) / DATE;
     dates.set(timestamp, value);
@@ -117,8 +102,6 @@ export function planZonedDaily(input: string, requestedAtMs: number): DailyPlan 
     return value;
   }
   const current = dateAt(requestedAtMs);
-  // Two subsequent valid dates permit an elapsed read to cross midnight while
-  // retaining its original source plan and separately derived next boundary.
   const starts: { ordinal: number; startMs: number }[] = [];
   for (let ordinal = current - 19; ordinal <= current + 3; ordinal++) {
     const startMs = first(ordinal);
@@ -155,8 +138,6 @@ export function planZonedDaily(input: string, requestedAtMs: number): DailyPlan 
   return plan;
 }
 
-/** Every source row is validated before any result is returned. No source bar
- * is split, no gap is filled, and exact chronological open/close are retained. */
 export function deriveZonedDaily(source: readonly OHLCV[], plan: DailyPlan, readAtMs: number): ZonedDailySnapshot {
   validClock(readAtMs);
   if (!issuedPlans.has(plan) || readAtMs < plan.requestedAtMs || readAtMs - plan.requestedAtMs > READ_TIMEOUT)

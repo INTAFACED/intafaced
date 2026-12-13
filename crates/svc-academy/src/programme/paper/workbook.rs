@@ -1,18 +1,9 @@
-//! The workbook drill loop (`paper/workbook-loop.ts`): a pure state machine over a paper market trade flagged. It
-//! never invents fills, prices or balances, a live market refuses the drill, and every projection of a run carries the
-//! fact that it is simulated. Academy holds no run state: a caller replays its steps and fills
-//! ([`replay_paper_drill`]) and gets the same refusals, in the same order, as the step-by-step path.
-//!
-//! The projections below the loop (labels, cards, pages, exports, status lines) are ported with it, number for
-//! number: ratios are `toFixed(4)` of the double, percents `Math.round`.
-
 use service_kit::money::is_js_whitespace;
 use service_kit::schema::{Value, js_trim};
 use service_kit::time::Instant;
 
 use crate::errors::{AcademyError, Refusal};
 
-/// `PaperMarketRef`: trade's flag for a market. `paper` must be true; false refuses the drill.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PaperMarketRef {
     pub market_id: String,
@@ -20,14 +11,12 @@ pub struct PaperMarketRef {
     pub symbol: String,
 }
 
-/// `DrillStep`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct DrillStep {
     pub id: String,
     pub instruction: String,
 }
 
-/// `PaperFillRef`: a fill trade supplied; `side`, `price` and `size` are kept exactly as trade published them.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PaperFillRef {
     pub fill_id: String,
@@ -38,7 +27,6 @@ pub struct PaperFillRef {
     pub size: Option<String>,
 }
 
-/// `DrillRun['status']`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum DrillStatus {
     Active,
@@ -56,7 +44,6 @@ impl DrillStatus {
     }
 }
 
-/// Why a drill refused.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum RefuseReason {
     NotPaper,
@@ -76,7 +63,6 @@ impl RefuseReason {
     }
 }
 
-/// `DrillRun`. `simulated` is always true: [`start_paper_drill`] is its only producer.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct DrillRun {
     pub workbook_slug: String,
@@ -90,14 +76,12 @@ pub struct DrillRun {
     pub simulated: bool,
 }
 
-/// `DrillResult`'s refused branch.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct DrillRefused {
     pub reason: RefuseReason,
     pub message: String,
 }
 
-/// `DrillResult`.
 pub type DrillResult = Result<DrillRun, DrillRefused>;
 
 fn refused(reason: RefuseReason, message: impl Into<String>) -> DrillResult {
@@ -107,7 +91,6 @@ fn refused(reason: RefuseReason, message: impl Into<String>) -> DrillResult {
     })
 }
 
-/// `FOUNDATIONS_PAPER_STEPS`.
 pub fn foundations_paper_steps() -> Vec<DrillStep> {
     [
         (
@@ -131,7 +114,6 @@ pub fn foundations_paper_steps() -> Vec<DrillStep> {
     .collect()
 }
 
-/// `startPaperDrill`: a live or missing market refuses.
 pub fn start_paper_drill(
     workbook_slug: &str,
     market: Option<&PaperMarketRef>,
@@ -172,7 +154,6 @@ fn already_refused(run: &DrillRun) -> DrillResult {
     )
 }
 
-/// `completeDrillStep`: an unknown step refuses; a step done twice counts once.
 pub fn complete_drill_step(run: &DrillRun, step_id: &str) -> DrillResult {
     if run.status == DrillStatus::Refused {
         return already_refused(run);
@@ -193,7 +174,6 @@ pub fn complete_drill_step(run: &DrillRun, step_id: &str) -> DrillResult {
     Ok(next)
 }
 
-/// JavaScript's `typeof`.
 fn js_typeof(v: &Value) -> &'static str {
     match v {
         Value::Undefined => "undefined",
@@ -204,7 +184,6 @@ fn js_typeof(v: &Value) -> &'static str {
     }
 }
 
-/// `publishedDecimal(raw)`: `^\d+(\.\d+)?$` after trim, or why not.
 fn published_decimal(raw: &Value) -> Result<String, String> {
     let Some(text) = raw.as_str() else {
         return Err(format!("must be a decimal string, got {}", js_typeof(raw)));
@@ -226,7 +205,6 @@ fn published_decimal(raw: &Value) -> Result<String, String> {
     Ok(trimmed.to_owned())
 }
 
-/// A fill as a caller hands it in: `side`, `price` and `size` as they arrived (`Undefined` when absent).
 #[derive(Debug, Clone, PartialEq)]
 pub struct FillIn {
     pub fill_id: String,
@@ -238,7 +216,6 @@ pub struct FillIn {
 }
 
 impl FillIn {
-    /// A fill with only its id and market.
     pub fn bare(fill_id: &str, market_id: &str) -> FillIn {
         FillIn {
             fill_id: fill_id.to_owned(),
@@ -255,7 +232,6 @@ fn utf16_len(s: &str) -> usize {
     s.encode_utf16().count()
 }
 
-/// `attachPaperFillRef`: idempotent on fillId; a wrong side, price or size refuses, an absent one does not.
 pub fn attach_paper_fill_ref(run: &DrillRun, input: &FillIn) -> DrillResult {
     if run.status == DrillStatus::Refused {
         return already_refused(run);
@@ -344,8 +320,6 @@ pub fn attach_paper_fill_ref(run: &DrillRun, input: &FillIn) -> DrillResult {
         }
         return Ok(run.clone());
     }
-    // `...(price ? { price } : {})`: an empty string is falsy and left off (never reachable: a published decimal is
-    // never blank).
     let keep = |v: Option<String>| v.filter(|s| !s.is_empty());
     let mut next = run.clone();
     next.fill_refs.push(PaperFillRef {
@@ -359,7 +333,6 @@ pub fn attach_paper_fill_ref(run: &DrillRun, input: &FillIn) -> DrillResult {
     Ok(next)
 }
 
-/// `replayPaperDrill`: the whole drill from the caller's record of it; a refusal anywhere is the replay's result.
 pub fn replay_paper_drill(
     slug: &str,
     kind: Option<&str>,
@@ -378,12 +351,10 @@ pub fn replay_paper_drill(
     Ok(run)
 }
 
-/// `listPaperFillRefs`.
 pub fn list_paper_fill_refs(run: &DrillRun) -> &[PaperFillRef] {
     &run.fill_refs
 }
 
-/// `DrillProgress`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct DrillProgress {
     pub simulated: bool,
@@ -404,8 +375,6 @@ fn as_f64(n: usize) -> f64 {
     n as f64
 }
 
-/// `x.toFixed(digits)` for a finite, non-negative double below 1e21: the exact value rounded half up (ties to the
-/// larger), as ECMAScript's `Number.prototype.toFixed` does.
 pub fn to_fixed(x: f64, digits: usize) -> String {
     let exact = format!("{x:.1100}");
     let (whole, frac) = exact.split_once('.').unwrap_or((exact.as_str(), ""));
@@ -438,7 +407,6 @@ pub fn to_fixed(x: f64, digits: usize) -> String {
     }
 }
 
-/// `Math.round(x)`: to the nearest integer, ties toward +∞.
 #[expect(
     clippy::float_arithmetic,
     reason = "a step-count percent, never money; JavaScript rounds a double"
@@ -448,7 +416,6 @@ pub fn js_round(x: f64) -> f64 {
     if x - floor >= 0.5 { floor + 1.0 } else { floor }
 }
 
-/// `drillProgress`: ratio is `toFixed(4)`; a refused run reports `0.0000`.
 #[expect(
     clippy::float_arithmetic,
     reason = "a step-count ratio, never money; JavaScript divides doubles"
@@ -477,12 +444,10 @@ pub fn drill_progress(run: &DrillRun) -> DrillProgress {
     }
 }
 
-/// `assertWorkbookKind`: only workbook slugs may start a drill.
 pub fn assert_workbook_kind(kind: Option<&str>) -> bool {
     kind == Some("workbook")
 }
 
-/// `startPaperDrillForCatalogItem`.
 pub fn start_paper_drill_for_catalog_item(
     slug: &str,
     kind: Option<&str>,
@@ -498,7 +463,6 @@ pub fn start_paper_drill_for_catalog_item(
     start_paper_drill(slug, market, steps)
 }
 
-/// `remainingStepIds`: a refused run has every step remaining.
 pub fn remaining_step_ids(run: &DrillRun) -> Vec<String> {
     run.steps
         .iter()
@@ -507,12 +471,10 @@ pub fn remaining_step_ids(run: &DrillRun) -> Vec<String> {
         .collect()
 }
 
-/// `isDrillComplete`.
 pub fn is_drill_complete(run: &DrillRun) -> bool {
     run.status == DrillStatus::Complete && remaining_step_ids(run).is_empty()
 }
 
-/// `completedStepCount`: a refused run has done nothing.
 pub fn completed_step_count(run: &DrillRun) -> usize {
     if run.status == DrillStatus::Refused {
         0
@@ -521,119 +483,96 @@ pub fn completed_step_count(run: &DrillRun) -> usize {
     }
 }
 
-/// `fillRefCount`.
 pub fn fill_ref_count(run: &DrillRun) -> usize {
     run.fill_refs.len()
 }
 
-/// `isDrillRefused`.
 pub fn is_drill_refused(run: &DrillRun) -> bool {
     run.status == DrillStatus::Refused
 }
 
-/// `remainingStepCount`.
 pub fn remaining_step_count(run: &DrillRun) -> usize {
     remaining_step_ids(run).len()
 }
 
-/// `totalStepCount`.
 pub fn total_step_count(run: &DrillRun) -> usize {
     run.steps.len()
 }
 
-/// `isDrillInProgress`.
 pub fn is_drill_in_progress(run: &DrillRun) -> bool {
     run.status == DrillStatus::Active && !remaining_step_ids(run).is_empty()
 }
 
-/// `isDrillStatusComplete`.
 pub fn is_drill_status_complete(run: &DrillRun) -> bool {
     run.status == DrillStatus::Complete
 }
 
-/// `isDrillStatusActive`.
 pub fn is_drill_status_active(run: &DrillRun) -> bool {
     run.status == DrillStatus::Active
 }
 
-/// `drillCompletionRatio`.
 pub fn drill_completion_ratio(run: &DrillRun) -> String {
     drill_progress(run).ratio
 }
 
-/// `drillMarketId`.
 pub fn drill_market_id(run: &DrillRun) -> &str {
     &run.market_id
 }
 
-/// `hasNoFillRefs`.
 pub fn has_no_fill_refs(run: &DrillRun) -> bool {
     run.fill_refs.is_empty()
 }
 
-/// `drillSymbol`.
 pub fn drill_symbol(run: &DrillRun) -> &str {
     &run.symbol
 }
 
-/// `drillWorkbookSlug`.
 pub fn drill_workbook_slug(run: &DrillRun) -> &str {
     &run.workbook_slug
 }
 
-/// `hasPartialProgress`.
 pub fn has_partial_progress(run: &DrillRun) -> bool {
     run.status == DrillStatus::Active
         && completed_step_count(run) > 0
         && remaining_step_count(run) > 0
 }
 
-/// `hasFillRefs`.
 pub fn has_fill_refs(run: &DrillRun) -> bool {
     !run.fill_refs.is_empty()
 }
 
-/// `firstRemainingStepId`.
 pub fn first_remaining_step_id(run: &DrillRun) -> Option<String> {
     remaining_step_ids(run).into_iter().next()
 }
 
-/// `lastRemainingStepId`.
 pub fn last_remaining_step_id(run: &DrillRun) -> Option<String> {
     remaining_step_ids(run).pop()
 }
 
-/// `drillCompletionRatioNumber`: `Number(ratio)`.
 pub fn drill_completion_ratio_number(run: &DrillRun) -> f64 {
     drill_progress(run).ratio.parse().unwrap_or(f64::NAN)
 }
 
-/// `firstCompletedStepId`.
 pub fn first_completed_step_id(run: &DrillRun) -> Option<String> {
     run.completed_step_ids.first().cloned()
 }
 
-/// `lastCompletedStepId`.
 pub fn last_completed_step_id(run: &DrillRun) -> Option<String> {
     run.completed_step_ids.last().cloned()
 }
 
-/// `hasNoRemainingSteps`.
 pub fn has_no_remaining_steps(run: &DrillRun) -> bool {
     remaining_step_count(run) == 0
 }
 
-/// `isStepListEmpty`.
 pub fn is_step_list_empty(run: &DrillRun) -> bool {
     run.steps.is_empty()
 }
 
-/// `isDrillUntouched`.
 pub fn is_drill_untouched(run: &DrillRun) -> bool {
     drill_completion_ratio_number(run) == 0.0 && run.status == DrillStatus::Active
 }
 
-/// `isDrillFullyRatioed`.
 #[expect(
     clippy::float_cmp,
     reason = "`=== 1` on a parsed ratio, as the TypeScript compares"
@@ -642,7 +581,6 @@ pub fn is_drill_fully_ratioed(run: &DrillRun) -> bool {
     drill_completion_ratio_number(run) == 1.0
 }
 
-/// `drillCompletionPercent`: `Math.round(ratio * 100)`, UI only.
 #[expect(
     clippy::float_arithmetic,
     reason = "a step-count percent, never money; JavaScript multiplies doubles"
@@ -651,7 +589,6 @@ pub fn drill_completion_percent(run: &DrillRun) -> f64 {
     js_round(drill_completion_ratio_number(run) * 100.0)
 }
 
-/// `remainingStepRatio`.
 #[expect(
     clippy::float_arithmetic,
     reason = "a step-count ratio, never money; JavaScript divides doubles"
@@ -664,72 +601,58 @@ pub fn remaining_step_ratio(run: &DrillRun) -> String {
     to_fixed(as_f64(remaining_step_count(run)) / as_f64(total), 4)
 }
 
-/// `String(n)` for a whole number.
 fn js_int(n: f64) -> String {
     service_kit::json::js_number_string(n)
 }
 
-/// `totalStepCountLabel`.
 pub fn total_step_count_label(run: &DrillRun) -> String {
     total_step_count(run).to_string()
 }
 
-/// `completedStepCountLabel`.
 pub fn completed_step_count_label(run: &DrillRun) -> String {
     completed_step_count(run).to_string()
 }
 
-/// `remainingStepCountLabel`.
 pub fn remaining_step_count_label(run: &DrillRun) -> String {
     remaining_step_count(run).to_string()
 }
 
-/// `fillRefCountLabel`.
 pub fn fill_ref_count_label(run: &DrillRun) -> String {
     fill_ref_count(run).to_string()
 }
 
-/// `remainingStepIdsJoined`.
 pub fn remaining_step_ids_joined(run: &DrillRun) -> String {
     remaining_step_ids(run).join(",")
 }
 
-/// `completedStepIdsJoined`.
 pub fn completed_step_ids_joined(run: &DrillRun) -> String {
     run.completed_step_ids.join(",")
 }
 
-/// `drillStatusLabel`.
 pub fn drill_status_label(run: &DrillRun) -> &'static str {
     run.status.as_str()
 }
 
-/// `drillRatioLabel`.
 pub fn drill_ratio_label(run: &DrillRun) -> String {
     drill_progress(run).ratio
 }
 
-/// `drillMarketIdLabel`.
 pub fn drill_market_id_label(run: &DrillRun) -> String {
     drill_market_id(run).to_owned()
 }
 
-/// `drillSymbolLabel`.
 pub fn drill_symbol_label(run: &DrillRun) -> String {
     drill_symbol(run).to_owned()
 }
 
-/// `drillWorkbookSlugLabel`.
 pub fn drill_workbook_slug_label(run: &DrillRun) -> String {
     drill_workbook_slug(run).to_owned()
 }
 
-/// `drillCompletionPercentLabel`.
 pub fn drill_completion_percent_label(run: &DrillRun) -> String {
     js_int(drill_completion_percent(run))
 }
 
-/// `drillProgressSnapshot`.
 #[derive(Debug, Clone, PartialEq)]
 pub struct DrillProgressSnapshot {
     pub simulated: bool,
@@ -743,7 +666,6 @@ pub struct DrillProgressSnapshot {
     pub fills: usize,
 }
 
-/// `drillProgressSnapshot`.
 pub fn drill_progress_snapshot(run: &DrillRun) -> DrillProgressSnapshot {
     DrillProgressSnapshot {
         simulated: true,
@@ -758,13 +680,11 @@ pub fn drill_progress_snapshot(run: &DrillRun) -> DrillProgressSnapshot {
     }
 }
 
-/// `drillStepCountsConsistent`.
 pub fn drill_step_counts_consistent(run: &DrillRun) -> bool {
     let s = drill_progress_snapshot(run);
     s.total == s.completed + s.remaining || run.status == DrillStatus::Refused
 }
 
-/// `drillIdentitySnapshot`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct DrillIdentitySnapshot {
     pub simulated: bool,
@@ -774,7 +694,6 @@ pub struct DrillIdentitySnapshot {
     pub workbook_slug: String,
 }
 
-/// `drillIdentitySnapshot`.
 pub fn drill_identity_snapshot(run: &DrillRun) -> DrillIdentitySnapshot {
     DrillIdentitySnapshot {
         simulated: true,
@@ -785,12 +704,10 @@ pub fn drill_identity_snapshot(run: &DrillRun) -> DrillIdentitySnapshot {
     }
 }
 
-/// `isFreshActiveDrill`.
 pub fn is_fresh_active_drill(run: &DrillRun) -> bool {
     run.status == DrillStatus::Active && completed_step_count(run) == 0
 }
 
-/// `drillBoardCard`: `simulated` first, `realMoney` false; every other projection is built from it.
 #[derive(Debug, Clone, PartialEq)]
 pub struct DrillBoardCard {
     pub simulated: bool,
@@ -810,7 +727,6 @@ pub struct DrillBoardCard {
     pub refused: bool,
 }
 
-/// `drillBoardCard`.
 pub fn drill_board_card(run: &DrillRun) -> DrillBoardCard {
     let snap = drill_progress_snapshot(run);
     DrillBoardCard {
@@ -832,7 +748,6 @@ pub fn drill_board_card(run: &DrillRun) -> DrillBoardCard {
     }
 }
 
-/// `drillStepBar`.
 #[derive(Debug, Clone, PartialEq)]
 pub struct DrillStepBar {
     pub simulated: bool,
@@ -843,7 +758,6 @@ pub struct DrillStepBar {
     pub percent: f64,
 }
 
-/// `drillStepBar`.
 pub fn drill_step_bar(run: &DrillRun) -> DrillStepBar {
     let c = drill_board_card(run);
     DrillStepBar {
@@ -856,17 +770,14 @@ pub fn drill_step_bar(run: &DrillRun) -> DrillStepBar {
     }
 }
 
-/// `drillCardIsRefused`.
 pub fn drill_card_is_refused(run: &DrillRun) -> bool {
     drill_board_card(run).refused
 }
 
-/// `drillCardIsFresh`.
 pub fn drill_card_is_fresh(run: &DrillRun) -> bool {
     drill_board_card(run).fresh
 }
 
-/// `filterRemainingStepIds`: an empty needle finds nothing.
 pub fn filter_remaining_step_ids(run: &DrillRun, needle: &str) -> Vec<String> {
     let n = js_trim(needle);
     if n.is_empty() {
@@ -878,7 +789,6 @@ pub fn filter_remaining_step_ids(run: &DrillRun, needle: &str) -> Vec<String> {
         .collect()
 }
 
-/// `filterCompletedStepIds`.
 pub fn filter_completed_step_ids(run: &DrillRun, needle: &str) -> Vec<String> {
     let n = js_trim(needle);
     if n.is_empty() {
@@ -891,12 +801,10 @@ pub fn filter_completed_step_ids(run: &DrillRun, needle: &str) -> Vec<String> {
         .collect()
 }
 
-/// `remainingStepsMatch`.
 pub fn remaining_steps_match(run: &DrillRun, needle: &str) -> bool {
     !filter_remaining_step_ids(run, needle).is_empty()
 }
 
-/// `completedStepsMatch`.
 pub fn completed_steps_match(run: &DrillRun, needle: &str) -> bool {
     !filter_completed_step_ids(run, needle).is_empty()
 }
@@ -909,7 +817,6 @@ fn paper_list_limit_unset() -> Refusal {
     .into()
 }
 
-/// `assertPaperListPageLimit(limit)`: an owner-published page size, at most 200; blank, non-finite or below 1 refuses.
 pub fn assert_paper_list_page_limit(limit: &Value) -> Result<usize, Refusal> {
     let Some(n) = limit.as_number().filter(|n| n.is_finite()) else {
         return Err(paper_list_limit_unset());
@@ -921,7 +828,6 @@ pub fn assert_paper_list_page_limit(limit: &Value) -> Result<usize, Refusal> {
     Ok(index_of(n.min(200.0)))
 }
 
-/// A whole, non-negative double as an index (saturating).
 fn index_of(n: f64) -> usize {
     if n.is_nan() || n <= 0.0 {
         0
@@ -938,7 +844,6 @@ fn index_of(n: f64) -> usize {
     }
 }
 
-/// `{ offset?, limit? }`: `limit` as it was passed (it may be anything).
 #[derive(Debug, Clone, PartialEq)]
 pub struct PageOptions {
     pub offset: Option<f64>,
@@ -971,7 +876,6 @@ fn page(all: &[String], options: &PageOptions) -> Result<Vec<String>, Refusal> {
         .map_or_else(Vec::new, <[String]>::to_vec))
 }
 
-/// `pageRemainingStepIds`: the limit must be published.
 pub fn page_remaining_step_ids(
     run: &DrillRun,
     options: &PageOptions,
@@ -979,7 +883,6 @@ pub fn page_remaining_step_ids(
     page(&remaining_step_ids(run), options)
 }
 
-/// `pageCompletedStepIds`.
 pub fn page_completed_step_ids(
     run: &DrillRun,
     options: &PageOptions,
@@ -987,7 +890,6 @@ pub fn page_completed_step_ids(
     page(&run.completed_step_ids, options)
 }
 
-/// `remainingStepsPageCount`.
 #[expect(
     clippy::float_arithmetic,
     reason = "a page count, never money; JavaScript divides doubles"
@@ -1003,14 +905,12 @@ pub fn remaining_steps_page_count(run: &DrillRun, page_size: f64) -> usize {
     index_of((as_f64(n) / page_size.floor()).ceil())
 }
 
-/// `reverseRemainingStepIds`.
 pub fn reverse_remaining_step_ids(run: &DrillRun) -> Vec<String> {
     let mut ids = remaining_step_ids(run);
     ids.reverse();
     ids
 }
 
-/// `remainingStepsOnlyLeft`.
 pub fn remaining_steps_only_left(left: &DrillRun, right: &DrillRun) -> Vec<String> {
     let r = remaining_step_ids(right);
     remaining_step_ids(left)
@@ -1019,7 +919,6 @@ pub fn remaining_steps_only_left(left: &DrillRun, right: &DrillRun) -> Vec<Strin
         .collect()
 }
 
-/// `completedStepsOnlyLeft`.
 pub fn completed_steps_only_left(left: &DrillRun, right: &DrillRun) -> Vec<String> {
     left.completed_step_ids
         .iter()
@@ -1028,7 +927,6 @@ pub fn completed_steps_only_left(left: &DrillRun, right: &DrillRun) -> Vec<Strin
         .collect()
 }
 
-/// `drillPercentDelta`.
 #[expect(
     clippy::float_arithmetic,
     reason = "two step-count percents, never money"
@@ -1037,12 +935,10 @@ pub fn drill_percent_delta(left: &DrillRun, right: &DrillRun) -> f64 {
     drill_completion_percent(left) - drill_completion_percent(right)
 }
 
-/// `drillsSameStatus`.
 pub fn drills_same_status(left: &DrillRun, right: &DrillRun) -> bool {
     left.status == right.status
 }
 
-/// `safePageRemainingStepIds`: bounds clamped.
 #[expect(
     clippy::float_arithmetic,
     reason = "page bounds, never money; JavaScript subtracts doubles"
@@ -1060,7 +956,6 @@ pub fn safe_page_remaining_step_ids(run: &DrillRun, offset: f64, limit: f64) -> 
         .map_or_else(Vec::new, <[String]>::to_vec)
 }
 
-/// `clampRemainingStepsPageIndex`.
 pub fn clamp_remaining_steps_page_index(run: &DrillRun, page_index: f64, page_size: f64) -> usize {
     let pages = remaining_steps_page_count(run, page_size);
     if pages == 0 || !page_index.is_finite() {
@@ -1069,7 +964,6 @@ pub fn clamp_remaining_steps_page_index(run: &DrillRun, page_index: f64, page_si
     index_of(page_index.floor().min(as_f64(pages - 1)).max(0.0))
 }
 
-/// `remainingStepIdsAtPage`.
 #[expect(
     clippy::float_arithmetic,
     reason = "a page offset, never money; JavaScript multiplies doubles"
@@ -1083,7 +977,6 @@ pub fn remaining_step_ids_at_page(run: &DrillRun, page_index: f64, page_size: f6
     safe_page_remaining_step_ids(run, idx * size, size)
 }
 
-/// `isValidRemainingStepsPage`.
 pub fn is_valid_remaining_steps_page(run: &DrillRun, page_index: f64, page_size: f64) -> bool {
     let pages = remaining_steps_page_count(run, page_size);
     if pages == 0 || !page_index.is_finite() {
@@ -1093,7 +986,6 @@ pub fn is_valid_remaining_steps_page(run: &DrillRun, page_index: f64, page_size:
     i >= 0.0 && i < as_f64(pages)
 }
 
-/// `remainingStepsExportLines`.
 pub fn remaining_steps_export_lines(run: &DrillRun) -> Vec<String> {
     remaining_step_ids(run)
         .into_iter()
@@ -1101,7 +993,6 @@ pub fn remaining_steps_export_lines(run: &DrillRun) -> Vec<String> {
         .collect()
 }
 
-/// `completedStepsExportLines`.
 pub fn completed_steps_export_lines(run: &DrillRun) -> Vec<String> {
     run.completed_step_ids
         .iter()
@@ -1109,17 +1000,14 @@ pub fn completed_steps_export_lines(run: &DrillRun) -> Vec<String> {
         .collect()
 }
 
-/// `drillStepsExportHeader`.
 pub fn drill_steps_export_header() -> &'static str {
     "stepId,state"
 }
 
-/// `drillStepsExportLabelLine`: a `#` comment ahead of the header, so an export says it is simulated first.
 pub fn drill_steps_export_label_line() -> &'static str {
     "# simulated=1 venue=paper realMoney=0 — paper trading drill, no value moved"
 }
 
-/// `drillStepsExportText`: label, header, completed then remaining.
 pub fn drill_steps_export_text(run: &DrillRun) -> String {
     let mut lines = vec![
         drill_steps_export_label_line().to_owned(),
@@ -1130,14 +1018,12 @@ pub fn drill_steps_export_text(run: &DrillRun) -> String {
     lines.join("\n")
 }
 
-/// `parseDrillStepsExportLine`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct DrillStepsExportRow {
     pub step_id: String,
     pub state: &'static str,
 }
 
-/// `parseDrillStepsExportLine`: a data row, or `None`.
 pub fn parse_drill_steps_export_line(line: &str) -> Option<DrillStepsExportRow> {
     let t = js_trim(line);
     if t.is_empty() || t.starts_with('#') || t == drill_steps_export_header() {
@@ -1162,14 +1048,12 @@ pub fn parse_drill_steps_export_line(line: &str) -> Option<DrillStepsExportRow> 
     })
 }
 
-/// `countDrillStepsExportDataLines`.
 pub fn count_drill_steps_export_data_lines(text: &str) -> usize {
     text.split('\n')
         .filter(|l| parse_drill_steps_export_line(l).is_some())
         .count()
 }
 
-/// `drillStepsExportHasHeader`: past any leading `#` label.
 pub fn drill_steps_export_has_header(text: &str) -> bool {
     let first = text
         .split('\n')
@@ -1179,18 +1063,15 @@ pub fn drill_steps_export_has_header(text: &str) -> bool {
     first == drill_steps_export_header()
 }
 
-/// `drillStepsExportIsLabelled`.
 pub fn drill_steps_export_is_labelled(text: &str) -> bool {
     text.split('\n').next().map(js_trim) == Some(drill_steps_export_label_line())
 }
 
-/// `drillStepsExportRoundTripOk`.
 pub fn drill_steps_export_round_trip_ok(run: &DrillRun) -> bool {
     let expected = 1 + completed_step_count(run) + remaining_step_count(run);
     expected == 1 + count_drill_steps_export_data_lines(&drill_steps_export_text(run))
 }
 
-/// `drillStatusLine`: leads with `simulated=1 realMoney=0`, so a pasted line stays labelled.
 pub fn drill_status_line(run: &DrillRun) -> String {
     let c = drill_board_card(run);
     format!(
@@ -1202,12 +1083,10 @@ pub fn drill_status_line(run: &DrillRun) -> String {
     )
 }
 
-/// `drillStatusLineIsFresh`.
 pub fn drill_status_line_is_fresh(run: &DrillRun) -> bool {
     drill_status_line(run).contains("percent=0") && run.status == DrillStatus::Active
 }
 
-/// `drillStatusLineDetailed`.
 pub fn drill_status_line_detailed(run: &DrillRun) -> String {
     let c = drill_board_card(run);
     format!(
@@ -1222,7 +1101,6 @@ pub fn drill_status_line_detailed(run: &DrillRun) -> String {
     )
 }
 
-/// `drillStatusLineTokenCount`: `split(/\s+/).filter(Boolean).length`.
 pub fn drill_status_line_token_count(run: &DrillRun) -> usize {
     drill_status_line_detailed(run)
         .split(is_js_whitespace)
@@ -1230,7 +1108,6 @@ pub fn drill_status_line_token_count(run: &DrillRun) -> usize {
         .count()
 }
 
-/// The tokens of a line the status regexes would read: single spaces between, no other whitespace anywhere.
 fn tokens(line: &str) -> Option<Vec<&str>> {
     let t = js_trim(line);
     if t.chars().any(|c| c != ' ' && is_js_whitespace(c)) {
@@ -1259,7 +1136,6 @@ fn done(token: &str) -> Option<(f64, f64)> {
     Some((digits(c)?, digits(t)?))
 }
 
-/// A parsed `drillStatusLine`.
 #[derive(Debug, Clone, PartialEq)]
 pub struct ParsedDrillStatusLine {
     pub simulated: bool,
@@ -1270,7 +1146,6 @@ pub struct ParsedDrillStatusLine {
     pub percent: f64,
 }
 
-/// `parseDrillStatusLine`: `simulated=1` and `realMoney=0` are both required, so a stripped label does not parse.
 pub fn parse_drill_status_line(line: &str) -> Option<ParsedDrillStatusLine> {
     let parts = tokens(line)?;
     let [sim, real, status, done_token, percent] = parts.as_slice() else {
@@ -1290,7 +1165,6 @@ pub fn parse_drill_status_line(line: &str) -> Option<ParsedDrillStatusLine> {
     })
 }
 
-/// `drillStatusLineMatches`.
 #[expect(
     clippy::float_cmp,
     reason = "whole numbers compared as the TypeScript compares them"
@@ -1306,7 +1180,6 @@ pub fn drill_status_line_matches(run: &DrillRun) -> bool {
         && p.percent == c.percent
 }
 
-/// A parsed `drillStatusLineDetailed`.
 #[derive(Debug, Clone, PartialEq)]
 pub struct ParsedDrillStatusLineDetailed {
     pub simulated: bool,
@@ -1320,7 +1193,6 @@ pub struct ParsedDrillStatusLineDetailed {
     pub refused: bool,
 }
 
-/// `parseDrillStatusLineDetailed`.
 pub fn parse_drill_status_line_detailed(line: &str) -> Option<ParsedDrillStatusLineDetailed> {
     let parts = tokens(line)?;
     let [
@@ -1358,13 +1230,11 @@ pub fn parse_drill_status_line_detailed(line: &str) -> Option<ParsedDrillStatusL
     })
 }
 
-/// `drillStatusLineConsistent`.
 pub fn drill_status_line_consistent(line: &str) -> bool {
     parse_drill_status_line(line)
         .is_some_and(|p| p.completed <= p.total && p.percent >= 0.0 && p.percent <= 100.0)
 }
 
-/// `remainingStepCountInRange`.
 pub fn remaining_step_count_in_range(run: &DrillRun, min: f64, max: f64) -> bool {
     if !min.is_finite() || !max.is_finite() || min > max {
         return false;
@@ -1373,12 +1243,10 @@ pub fn remaining_step_count_in_range(run: &DrillRun, min: f64, max: f64) -> bool
     n >= min && n <= max
 }
 
-/// `drillPercentAtLeast`.
 pub fn drill_percent_at_least(run: &DrillRun, percent: f64) -> bool {
     percent.is_finite() && drill_completion_percent(run) >= percent
 }
 
-/// `clampRemainingStepsPageSize`: into `[1, remaining]` (empty → 1).
 pub fn clamp_remaining_steps_page_size(run: &DrillRun, page_size: f64) -> usize {
     if !page_size.is_finite() {
         return 1;
@@ -1387,7 +1255,6 @@ pub fn clamp_remaining_steps_page_size(run: &DrillRun, page_size: f64) -> usize 
     index_of(page_size.floor().min(total).max(1.0))
 }
 
-/// `fillCountAtMost`.
 pub fn fill_count_at_most(run: &DrillRun, n: f64) -> bool {
     n.is_finite() && as_f64(fill_ref_count(run)) <= n
 }

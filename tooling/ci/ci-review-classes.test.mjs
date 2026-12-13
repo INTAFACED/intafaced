@@ -1,6 +1,3 @@
-// The correction a blocking finding names (ci-review.mjs findingClass; project-state #2582): read by code from the
-// finding's words after the verdict, for the garden's census. It never changes what blocks, and the Verdict step prints
-// one annotation with the classes and no finding's text.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
@@ -10,7 +7,6 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { FINDING_CLASSES, CLASSES_TITLE, findingClass } from './ci-review.mjs';
 
-// Real findings from CI review FAILs of 12 to 15 Nov 2026 (shortened), with the class each must read as.
 const REAL = [
   [
     'services/svc-trade/src/quant/live-run/live-runs.ts:1150 (freezeStop): item 4: the bare `catch {}` around `cancelOpen(...)` drops every error',
@@ -46,7 +42,6 @@ const REAL = [
   ],
   ['services/svc-x/src/a.ts:3: item 5: calls a live outside service on a test path', 'other'],
   ['something with no ground at all', 'other'],
-  // Advice or a quoted phrase is not the pattern: the cited item decides (the fresh check's misreads, 15 Nov).
   ['a.ts:1: item 4: the comment swallows a line of the table', 'says-not-does'],
   ["x.ts:2: item 3: the body says the diff can't be reviewed whole, but it can", 'test-weakened'],
   ['x.ts:3: item 1: I could not confirm a non-random idempotency key here', 'money-path'],
@@ -85,7 +80,6 @@ test('judge prints one classes annotation with no finding text on a FAIL, none o
       return { code: e.status, out: String(e.stdout), err: String(e.stderr) };
     }
   };
-  // A finding whose text would read as an outage to the census (403, rate limit) must not reach the annotation.
   const findings = ['s.ts:403: item 4: a rate limit error swallowed', 'x.ts:2: item 3: y', 'note: z'];
   const fail = run({ head: 'a'.repeat(40), verdict: 'FAIL', findings });
   assert.equal(fail.code, 1);
@@ -93,7 +87,6 @@ test('judge prints one classes annotation with no finding text on a FAIL, none o
     fail.err.split('\n').filter((l) => l.startsWith(`::error title=${CLASSES_TITLE}::`)),
     [`::error title=${CLASSES_TITLE}::catch-all test-weakened`],
   );
-  // The summary keeps every finding exactly as the reviewer wrote it.
   for (const f of findings) assert.ok(fail.out.includes(`- ${f}`), f);
   const pass = run({ head: 'a'.repeat(40), verdict: 'PASS', findings: ['note: z'] });
   assert.equal(pass.code, 0);

@@ -1,7 +1,3 @@
-/**
- * The money pages' own parts for a page on its Volt template, drawn only from the kit and the portal's kit parts
- * (`../volt/parts`). Each keeps the words, roles and test ids of the part it stands in for in `./common`.
- */
 import { useMemo, useState, type ReactNode } from 'react';
 import type { ListState } from '../hooks';
 import type { ApiResult } from '../../../../shared/api';
@@ -17,7 +13,6 @@ import { mc } from './copy';
 import { useTestMode } from './test-mode';
 import { isStatementBusy } from './money-words';
 
-/** Practice money: one line at the top of the page, while the business is not yet approved. */
 export function TestBanner() {
   const { t } = mc.useCopy();
   if (!useTestMode()) return null;
@@ -28,7 +23,6 @@ export function TestBanner() {
   );
 }
 
-/** The one card for something that genuinely cannot be done yet, naming what it waits for (`why`, from `../chrome/copy`). */
 export function NamedBlocker({ title, why, needs, children }: { title: string; why: ReasonKey; needs: string; children?: ReactNode }) {
   return (
     <NotLive reason={reason(why)} title={title} needs={needs}>
@@ -37,7 +31,6 @@ export function NamedBlocker({ title, why, needs, children }: { title: string; w
   );
 }
 
-/** Loading, refused, empty and filled, for a list on these pages, with "Load more" under it (`ListBody` in `./common`). */
 export function ListBody<T>({
   state,
   retry,
@@ -53,7 +46,6 @@ export function ListBody<T>({
   retry: () => void;
   onMore: () => void;
   empty: { title: string; body: string; action?: ReactNode };
-  /** Filters are on: an empty result then offers to clear them instead of explaining what the list is. */
   filtered?: { clear: () => void; active: boolean };
   label: string;
   rowKey: (row: T) => string;
@@ -88,7 +80,6 @@ export function ListBody<T>({
   );
 }
 
-/** "Load more" under a list (`LoadMore` in `./common`): only while another page exists. */
 function LoadMore({ state, onMore }: { state: ListState<unknown>; onMore: () => void }) {
   const { t } = mc.useCopy();
   if (state.status !== 'ready' || !state.hasMore) return null;
@@ -105,10 +96,6 @@ function LoadMore({ state, onMore }: { state: ListState<unknown>; onMore: () => 
 
 type ExportKindName = 'settlements' | 'payouts' | 'refunds';
 
-/**
- * Asks the service for a file of exactly what the list shows (its current filters). The file is made in the
- * background and appears under Reports. Where the service cannot, the page offers a labelled copy of this page.
- */
 export function ExportButton({
   portal,
   kind,
@@ -123,7 +110,6 @@ export function ExportButton({
   const { t } = mc.useCopy();
   const { can } = useMerchantAccess();
   const [state, setState] = useState<'idle' | 'busy' | 'started' | { message: string }>('idle');
-  // A different view is a different request; the same view clicked twice replays the first.
   const requestId = useMemo(newRequestId, [kind, JSON.stringify(query)]);
   const allowed = can('exports.create');
   return (
@@ -166,7 +152,6 @@ export function ExportButton({
   );
 }
 
-/** A refusal with its plain words and a retry; a busy statement is a calm wait, not an error (`MoneyFailure` in `./common`). */
 export function MoneyFailure({ result, retry }: { result: Extract<ApiResult<unknown>, { ok: false }>; retry?: () => void }) {
   const { t } = mc.useCopy();
   if (!isStatementBusy(result)) return <Failure result={result} retry={retry} />;

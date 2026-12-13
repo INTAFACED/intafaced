@@ -1,9 +1,3 @@
-/**
- * The desk's Social feed (intafaced issue 14557). A person who joined Social (`social.settings`.joined, kept by the preferences
- * door) reads the newest posts of everyone still joined, and writes their own plain-text posts. A member who keeps a private
- * profile is shown without a name. A post's `client_request_id` is its business key: the same key again answers the post
- * already written, and the same key with other words is refused. Nothing here moves money or is read by an authorisation.
- */
 import type { Sql } from 'postgres';
 import { z } from 'zod';
 import { SOCIAL_FEED_LIMIT, SOCIAL_POST_MAX, type SocialFeed, type SocialPost } from '@intafaced/contracts/identity-social-procedures';
@@ -77,7 +71,6 @@ export class SocialFeedService {
     if (body.length < 1 || [...body].length > SOCIAL_POST_MAX || key.length < 1 || key.length > 200) {
       throw new SocialFeedError('identity.social_post_invalid');
     }
-    // One statement: a retry of the same key, even racing the first, lands on the row the first wrote.
     await this.sql`
       INSERT INTO social_posts (author_id, body, client_request_id)
       VALUES (${userId}, ${body}, ${key})
@@ -97,7 +90,6 @@ export class SocialFeedService {
     return postOf(row, userId);
   }
 
-  /** The caller, if they are a person (no API key, no sub-account) who joined Social. */
   private async joined(principal: SocialPrincipal): Promise<string> {
     if (principal.kid || principal.sub_account) throw new SocialFeedError('identity.social_delegated');
     const userId = principal.userId.toLowerCase();

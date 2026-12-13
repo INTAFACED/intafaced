@@ -16,36 +16,24 @@ import { DateTime } from '../ui/DateTime';
 import { Gate, Section } from '../volt/parts';
 import { lookCopy as c } from './look-copy';
 
-/** A logo as the form holds it: the saved one, a newly picked file, or none. */
 type LogoChoice =
   { kind: 'saved'; src: string } | { kind: 'new'; src: string; contentType: string; dataBase64: string; file: File } | { kind: 'none' };
 
 const COLOR = /^#[0-9a-fA-F]{6}$/;
 const TYPE_NAMES: Record<string, string> = { 'image/png': 'PNG', 'image/jpeg': 'JPEG', 'image/webp': 'WebP' };
-/** The allowed types as people say them: "PNG, JPEG or WebP". */
 const typeNames = (types: readonly string[]) => {
   const names = types.map((t) => TYPE_NAMES[t] ?? t.replace('image/', '').toUpperCase());
   return names.length > 1 ? `${names.slice(0, -1).join(', ')} or ${names[names.length - 1]}` : (names[0] ?? '');
 };
 
-/**
- * Whether this person may change the checkout's settings (its look, its payment methods): the role table says so, and the
- * business is verified (the service's rule too).
- */
 export function useMayChangeLook(): { allowed: boolean; unverified: boolean } {
   const { access, can } = useMerchantAccess();
   const unverified = access.status === 'ready' && access.kybStatus !== 'approved';
   return { allowed: can('profile.manage') && !unverified, unverified: can('profile.manage') && unverified };
 }
 
-/**
- * `/pay/checkout`, first section: the logo and brand colour every payment link's hosted page shows (J-merchant-04 step 1).
- * A business that never saved one sees the default look with Save. A logo is checked against the published size before
- * it is sent, and the service checks its bytes again.
- */
 export function CheckoutLook({ portal, id }: { portal: PortalApi; id?: string }) {
   const { resource, reload } = useResource((s) => portal.checkoutLook(s), 'portal:checkout-look');
-  // Kept here, not in the form: a save reloads the look and draws a fresh form, and its answer must stay on screen.
   const [note, setNote] = useState<Note | null>(null);
   return (
     <Section id={id} title={c.t('title')} description={c.t('purpose')}>
@@ -129,8 +117,6 @@ function LookForm({
           : logo.kind === 'none' && look.status === 'saved' && look.logo
             ? null
             : undefined;
-      // The request id comes from what is saved and the version it is saved over: sending the same save again after a
-      // lost answer is the same request, and the service answers with the look it already saved.
       const requestId = await imageRequestId(
         new Blob([
           JSON.stringify({

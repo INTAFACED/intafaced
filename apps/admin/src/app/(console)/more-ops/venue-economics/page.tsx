@@ -8,11 +8,6 @@ import { currentPeriod, periodFromQuery } from '@/lib/venue-economics/model';
 import { readVenueEconomics } from '@/lib/venue-economics/read';
 import '@/components/desk.css';
 
-/**
- * Venue unit economics for one month: fee revenue from the analytics warehouse beside the seven cost lines operators enter
- * (liquidity, insurance and default capital, custody, data, support, compliance, infrastructure), from svc-ops. A line nobody
- * entered is "Not entered", never zero, and there is no total while any line is missing. `?period=2026-10` picks the month.
- */
 export const dynamic = 'force-dynamic';
 
 export default async function VenueEconomicsPage({

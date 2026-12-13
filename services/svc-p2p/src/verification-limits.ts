@@ -1,17 +1,7 @@
-/**
- * P-disputes-security-15. Verification-level buy caps and the security-change
- * sell lock.
- *
- * Caps are the owner's table, in one fiat currency, as decimal strings. A blank
- * table is not a cap and is not zero. A partial or numeric JSON value is not a
- * table either: there is no FX and no float. The security-change lock has no
- * timestamp on the signed-in principal and no existing identity event, so a
- * published duration cannot be applied and is not invented as 24 hours.
- */
-import { add, compare, formatAmount, mul, parseAmount, sub, ZERO, type Amount } from '@intafaced/ledger-client';
+import { add, compare, mul, parseAmount, sub, ZERO, type Amount } from '@intafaced/ledger-client';
 import { quantiseFiat } from './pricing.js';
 
-export const VERIFICATION_TIERS = ['none', 'basic', 'full', 'institutional'] as const;
+const VERIFICATION_TIERS = ['none', 'basic', 'full', 'institutional'] as const;
 export type VerificationTier = (typeof VERIFICATION_TIERS)[number];
 
 export interface TierCaps {
@@ -42,7 +32,6 @@ function decimalString(value: unknown): string | null {
   return trimmed;
 }
 
-/** Blank or omitted is absent. Anything else that is not a complete table is invalid. */
 export function parseVerificationLimits(raw: unknown): VerificationLimitConfig {
   if (raw == null) return { status: 'absent' };
   if (typeof raw === 'string' && raw.trim() === '') return { status: 'absent' };
@@ -101,11 +90,6 @@ export type LimitRefusal =
   | 'p2p.verification_daily_limit'
   | 'p2p.verification_lifetime_limit';
 
-/**
- * Whether this buy may proceed. `null` means the owner has not published a table,
- * so the existing take is unchanged. A published table never skips a buy in
- * another fiat: that would be an invented conversion.
- */
 export function verificationBuyRefusal(
   config: VerificationLimitConfig,
   input: {
@@ -137,17 +121,6 @@ const AMOUNT_REFUSALS: ReadonlySet<LimitRefusal> = new Set([
   'p2p.verification_lifetime_limit',
 ]);
 
-/**
- * P-ads-merchant-02. Whether a buy ad's per-order range fits its maker's verification level. On a buy ad the maker is
- * the buyer, and every take is capped by the maker's level (the tier stored at create), so an ad whose range reaches
- * past that level promises orders no take could fill. It asks `verificationBuyRefusal` about the smallest and the
- * largest order, priced as a take prices them (`quote`: half-up, then the currency's smallest unit), so the post
- * refuses exactly what every take of that order would.
- *
- * The table, the level and the currency refuse every take alike, so they refuse any buy ad. Only a fixed price has a
- * fiat range to check: a floating ad has none until a take resolves it, and the take checks it then. A sell ad is
- * capped by each taker's own level at take, not by its maker's. `null` when no table is published, as at take.
- */
 export function buyAdRangeRefusal(
   config: VerificationLimitConfig,
   input: { tier: string | undefined; fiatCurrency: string; priceType: 'fixed' | 'float'; price: Amount; minAmt: Amount; maxAmt: Amount },
@@ -169,13 +142,4 @@ export function buyAdRangeRefusal(
 
 export function remaining(cap: Amount, used: Amount): Amount {
   return compare(used, cap) >= 0 ? ZERO : sub(cap, used);
-}
-
-export function formatCaps(caps: TierCaps): { orderMin: string; orderMax: string; dailyMax: string; lifetimeMax: string } {
-  return {
-    orderMin: formatAmount(caps.orderMin),
-    orderMax: formatAmount(caps.orderMax),
-    dailyMax: formatAmount(caps.dailyMax),
-    lifetimeMax: formatAmount(caps.lifetimeMax),
-  };
 }

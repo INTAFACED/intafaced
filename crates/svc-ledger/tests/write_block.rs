@@ -1,6 +1,3 @@
-//! A store that cannot take a write refuses with a typed write-block code the service door answers 503, so a caller
-//! retries with the same key: `services/svc-ledger/src/ledger/write-block.test.ts`, case for case. `toWriteBlockError`'s
-//! pass-through is `posting::tests`'s (it is private).
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -25,8 +22,6 @@ fn pg(code: &str) -> StoreError {
     StoreError::new(format!("pg {code}"), Some(code))
 }
 
-/// The TypeScript driver's socket codes (`ECONNREFUSED`, `CONNECTION_CLOSED`, `CONNECT_TIMEOUT`): no SQLSTATE, the
-/// server never answered.
 fn socket(message: &str) -> StoreError {
     StoreError {
         socket: true,
@@ -51,7 +46,6 @@ fn names_an_unavailable_store() {
 
 #[test]
 fn leaves_everything_else_alone() {
-    // A ledger refusal never reaches the classifier as a store error (`posting::tests` holds that it passes through).
     for code in ["23505", "53200"] {
         assert_eq!(write_block(&pg(code)), None, "{code}");
     }
@@ -75,7 +69,6 @@ fn maps_to_503_on_the_service_door_so_callers_retry_with_the_same_key() {
 
 #[test]
 fn a_post_against_a_store_that_is_down_refuses_with_store_unavailable_not_an_untyped_error() {
-    // Port 1 on loopback: nothing listens, so the connection is refused before anything could be booked.
     let store = db::open(
         "postgres://nobody:nobody@127.0.0.1:1/none_test",
         "svc-ledger",

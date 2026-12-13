@@ -1,0 +1,1589 @@
+/*
+ * The tools and states family's parts (Pure Direction B, project-state decision PR 4911): Agents, Agent detail,
+ * Developers, Fees, Status and the three whole-app states build from these and parts.css. Tokens only, as parts.css.
+ * Load after parts.css.
+ */
+
+/* ── a page's grid inside the shell's frame: twelve columns on a laptop, each column ending at its content ── */
+.app-tools {
+  display: grid;
+  gap: var(--app-gap-panel);
+}
+.app-tools > * {
+  grid-column: 1 / -1;
+  min-inline-size: 0;
+}
+.app-tools__col {
+  display: grid;
+  gap: var(--app-gap-panel);
+  align-content: start;
+}
+/* ── a page's one notice line: what is late or off, said once at the top ── */
+.app-notice {
+  display: flex;
+  align-items: center;
+  gap: var(--app-sp-3);
+  min-block-size: var(--app-row-2);
+  padding: var(--app-sp-2) var(--app-sp-2) var(--app-sp-2) var(--app-pad);
+  background: var(--app-e1);
+  border-radius: var(--app-r-panel);
+  box-shadow: var(--app-e1-depth);
+}
+.app-notice__lead,
+.app-ident__disc,
+.app-bigstate__ring {
+  flex: none;
+  display: grid;
+  place-items: center;
+  border-radius: var(--app-r-round);
+  background: var(--app-e2);
+  color: var(--app-text-1);
+}
+.app-notice__lead {
+  inline-size: var(--app-mark);
+  block-size: var(--app-mark);
+}
+.app-notice__main,
+.app-ident__main {
+  flex: 1;
+  min-inline-size: 0;
+  display: grid;
+  gap: 2px;
+}
+.app-notice__name {
+  font-size: var(--app-t-body);
+  line-height: var(--app-lh-body);
+  font-weight: var(--app-w-body);
+}
+.app-notice__sub,
+.app-ident__sub {
+  font-size: var(--app-t-label);
+  line-height: var(--app-lh-label);
+  color: var(--app-text-2);
+}
+
+/* ── a hero that is a word, not a figure (Status) ── */
+.app-bigstate {
+  display: flex;
+  align-items: center;
+  gap: var(--app-sp-3);
+}
+.app-bigstate__ring {
+  inline-size: var(--app-mark-l);
+  block-size: var(--app-mark-l);
+  box-shadow: var(--app-e2-depth);
+}
+
+/* ── the identity of one thing at the top of a panel: a disc, its name, its words ── */
+.app-ident {
+  display: flex;
+  align-items: center;
+  gap: var(--app-sp-3);
+  padding: var(--app-pad) var(--app-pad) var(--app-sp-3);
+}
+.app-ident__disc {
+  inline-size: var(--app-ident-disc);
+  block-size: var(--app-ident-disc);
+  box-shadow: var(--app-e2-depth);
+}
+.app-ident__name {
+  font-size: var(--app-t-head);
+  line-height: var(--app-lh-head);
+  font-weight: var(--app-w-head);
+  display: flex;
+  align-items: center;
+  gap: var(--app-sp-2);
+  flex-wrap: wrap;
+  margin: 0;
+}
+
+/* ── uptime: one bar a day; a day with an incident stands up white, a day without a reading is hollow ── */
+.app-uptrow {
+  display: grid;
+  gap: var(--app-sp-2);
+  padding: var(--app-sp-3) var(--app-pad);
+  position: relative;
+}
+.app-uptrow + .app-uptrow::before {
+  content: '';
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline: var(--app-pad);
+  block-size: var(--app-hairline);
+  background: var(--app-line);
+}
+.app-uptrow__top {
+  display: flex;
+  align-items: center;
+  gap: var(--app-sp-3);
+}
+.app-uptrow__name {
+  flex: 1;
+  min-inline-size: 0;
+  font-size: var(--app-t-body);
+  line-height: var(--app-lh-body);
+  font-weight: var(--app-w-body);
+}
+.app-uptrow__sub {
+  font-size: var(--app-t-label);
+  line-height: var(--app-lh-label);
+  color: var(--app-text-2);
+}
+.app-uptrow__foot {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--app-sp-2);
+  font-size: var(--app-t-label);
+  line-height: var(--app-lh-label);
+  color: var(--app-text-3);
+}
+.app-upt {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  gap: 1px;
+  block-size: var(--app-upt-h);
+  align-items: end;
+}
+.app-upt > li {
+  block-size: 100%;
+  border-radius: var(--app-r-bar);
+  background: var(--app-line-2);
+}
+.app-upt > li[data-mark='down'] {
+  background: var(--app-text-1);
+}
+.app-upt > li[data-mark='part'] {
+  background: var(--app-text-2);
+  block-size: 70%;
+}
+.app-upt > li[data-mark='none'] {
+  background: transparent;
+  box-shadow: var(--app-hair-inset);
+}
+
+/* ── a timeline: an incident's updates, newest first ── */
+.app-tl {
+  list-style: none;
+  margin: 0;
+  padding: 0 var(--app-pad) var(--app-pad);
+  display: grid;
+}
+.app-tl > li {
+  display: grid;
+  grid-template-columns: 16px 1fr;
+  gap: var(--app-sp-1) var(--app-sp-3);
+  position: relative;
+  padding-block-end: var(--app-sp-3);
+}
+.app-tl > li::before {
+  content: '';
+  grid-row: 1;
+  inline-size: var(--app-sp-2);
+  block-size: var(--app-sp-2);
+  margin-block-start: 6px;
+  margin-inline-start: 4px;
+  border-radius: var(--app-r-round);
+  background: var(--app-text-1);
+}
+.app-tl > li + li::before {
+  background: transparent;
+  box-shadow: var(--app-ring-wait);
+}
+.app-tl > li::after {
+  content: '';
+  position: absolute;
+  inset-inline-start: 7px;
+  inset-block: 18px 2px;
+  inline-size: var(--app-hairline);
+  background: var(--app-line-2);
+}
+.app-tl > li:last-child::after {
+  display: none;
+}
+.app-tl__word {
+  font-size: var(--app-t-body);
+  line-height: var(--app-lh-body);
+  font-weight: var(--app-w-body);
+  display: flex;
+  gap: var(--app-sp-2);
+  align-items: baseline;
+  flex-wrap: wrap;
+}
+.app-tl__when {
+  font-size: var(--app-t-label);
+  font-weight: var(--app-w-label);
+  color: var(--app-text-3);
+}
+.app-tl__body {
+  grid-column: 2;
+  margin: 0;
+  font-size: var(--app-t-label);
+  line-height: var(--app-lh-label);
+  color: var(--app-text-2);
+}
+
+/* ── code: monospace only for code, addresses and keys ── */
+.app-codehead {
+  display: flex;
+  align-items: center;
+  gap: var(--app-sp-2);
+  padding: 0 var(--app-pad) var(--app-sp-2);
+}
+.app-code {
+  margin: 0 var(--app-pad) var(--app-pad);
+  padding: var(--app-sp-3) var(--app-sp-4);
+  border-radius: var(--app-r-tile);
+  background: var(--app-e0);
+  box-shadow: var(--app-e-sunk);
+  overflow: auto;
+  font-family: var(--app-font-mono);
+  font-size: var(--app-t-label);
+  line-height: 20px;
+  color: var(--app-text-2);
+  white-space: pre;
+}
+
+.app-code--short {
+  max-block-size: var(--app-code-h);
+}
+
+/* ── a contents rail: a list on a phone, a sticky rail on a laptop ── */
+.app-contents__group {
+  padding: var(--app-sp-3) var(--app-pad) var(--app-sp-1);
+  font-size: var(--app-t-label);
+  line-height: var(--app-lh-label);
+  color: var(--app-text-3);
+}
+.app-contents ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.app-contents a {
+  display: flex;
+  align-items: center;
+  gap: var(--app-sp-2);
+  min-block-size: var(--app-contents-row);
+  margin: 0 var(--app-sp-2);
+  padding: 0 var(--app-sp-2);
+  border-radius: var(--app-r-tile);
+  font-size: var(--app-t-body);
+  color: var(--app-text-2);
+  transition:
+    background var(--app-m-quick) var(--app-ease),
+    color var(--app-m-quick) var(--app-ease);
+}
+.app-contents a:hover {
+  background: var(--app-row-hover);
+  color: var(--app-text-1);
+}
+.app-contents a[aria-current] {
+  background: var(--app-e2);
+  color: var(--app-text-1);
+}
+.app-contents__note {
+  margin-inline-start: auto;
+  font-size: var(--app-t-label);
+  color: var(--app-text-3);
+}
+
+.app-contents__foot {
+  margin: 0;
+  padding: var(--app-sp-2) var(--app-pad) var(--app-pad);
+  font-size: var(--app-t-label);
+  line-height: var(--app-lh-label);
+}
+.app-contents .app-contents__foot > a {
+  display: inline;
+  margin: 0;
+  padding: 0;
+  font-size: inherit;
+  color: var(--app-text-3);
+}
+.app-contents .app-contents__foot > a:hover {
+  background: none;
+  color: var(--app-text-1);
+}
+
+/* ── progress to the next tier: grey, a tier is not a gain ── */
+.app-progress {
+  display: grid;
+  gap: var(--app-sp-2);
+}
+.app-progress__ends {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--app-sp-2);
+  font-size: var(--app-t-label);
+  line-height: var(--app-lh-label);
+  color: var(--app-text-2);
+}
+.app-progress__track {
+  block-size: var(--app-bar-split);
+  background: var(--app-line);
+  border-radius: var(--app-r-round);
+  overflow: hidden;
+}
+.app-progress__track > span {
+  display: block;
+  block-size: 100%;
+  background: var(--app-text-1);
+  border-radius: inherit;
+}
+
+/* ── what was paid, day by day: grey bars, a fee is a cost, never a gain ── */
+.app-daybars,
+.app-gainbars {
+  display: flex;
+  gap: 3px;
+  margin: 0 var(--app-pad) var(--app-sp-3);
+}
+.app-daybars {
+  align-items: flex-end;
+  block-size: calc(var(--app-bars-h) + var(--app-sp-2));
+  border-block-end: var(--app-hairline) solid var(--app-line);
+}
+.app-daybars > i {
+  flex: 1;
+  min-inline-size: 0;
+  border-radius: var(--app-r-bar);
+  background: var(--app-text-3);
+}
+/* ── profit and loss, day by day: gains rise from the zero line, losses hang below it ── */
+.app-gainbars {
+  position: relative;
+  block-size: var(--app-bars-h);
+}
+.app-gainbars::before {
+  content: '';
+  position: absolute;
+  inset-inline: 0;
+  inset-block-start: var(--app-zero, 50%);
+  block-size: var(--app-hairline);
+  background: var(--app-line);
+}
+.app-gainbars > b {
+  position: relative;
+  flex: 1;
+  min-inline-size: 0;
+}
+.app-gainbars i {
+  position: absolute;
+  inset-inline: 0;
+  border-radius: var(--app-r-bar);
+}
+.app-gainbars__up {
+  inset-block-end: calc(100% - var(--app-zero, 50%));
+  background: var(--app-gain);
+}
+.app-gainbars__down {
+  inset-block-start: var(--app-zero, 50%);
+  background: var(--app-down);
+}
+.app-feepaid__fig {
+  font-size: var(--app-t-head);
+  line-height: var(--app-lh-head);
+}
+.app-feepaid {
+  padding: 0 var(--app-pad) var(--app-sp-1);
+}
+
+/* ── the Fees hero: on a phone on the page, on a laptop in its panel beside its actions ── */
+.app-feehero .app-balance__label {
+  margin-block-end: var(--app-sp-2);
+}
+.app-feehero__where {
+  display: grid;
+  gap: var(--app-sp-3);
+}
+.app-feehero .app-figs dt {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.app-feehero .app-key {
+  white-space: normal;
+}
+.app-feehero .app-moneyhero__keys {
+  flex-wrap: wrap;
+}
+.app-feehero .app-moneyhero__keys > .app-key {
+  flex: 0 1 auto;
+}
+[data-room='fees'] .app-rows .app-row {
+  padding-block: var(--app-sp-2);
+}
+.app-feehero__line {
+  margin: 0;
+  padding: var(--app-sp-2) 0 var(--app-sp-3);
+  color: var(--app-text-1);
+}
+.app-feehero h2 {
+  margin: 0;
+}
+.app-feehero h2:focus-visible {
+  outline: none;
+  box-shadow: none;
+}
+@media (max-width: 1023.98px) {
+  .app-panel.app-feehero {
+    background: transparent;
+    box-shadow: none;
+    border-radius: 0;
+    padding: 0;
+    overflow: visible;
+  }
+}
+
+/* ── the venue's tiers: your own row marked in white ── */
+.app-feetable .app-feeladder__you {
+  background: var(--app-row-hover);
+}
+.app-feeladder .app-feeladder__you > th {
+  position: relative;
+}
+.app-feeladder .app-feeladder__you > th::before {
+  content: '';
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: 0;
+  inline-size: var(--app-r-mark);
+  background: var(--app-text-1);
+}
+.app-feeladder .app-table :is(th, td):nth-child(2) {
+  text-align: start;
+}
+.app-feeladder .app-table td {
+  font-size: var(--app-t-body);
+}
+.app-feeladder .app-table td:nth-child(2) {
+  font-size: var(--app-t-label);
+  color: var(--app-text-2);
+}
+
+/* ── what a thing costs: each fee its own line, the hairlines unbroken across the columns ── */
+.app-cost {
+  display: grid;
+  grid-template-columns: 1fr auto auto;
+  align-items: stretch;
+  margin: 0 var(--app-pad) var(--app-sp-2);
+}
+.app-cost__row {
+  display: contents;
+}
+.app-cost__row > * {
+  min-block-size: var(--app-row-1);
+  display: flex;
+  align-items: center;
+  padding: var(--app-sp-1) 0;
+  border-block-start: var(--app-hairline) solid var(--app-line);
+}
+.app-cost__row > .app-cost__h {
+  min-block-size: var(--app-row-receipt);
+  border-block-start: 0;
+  font-size: var(--app-t-label);
+  color: var(--app-text-2);
+}
+.app-cost__row > .app-cost__r {
+  justify-content: flex-end;
+  padding-inline-start: var(--app-sp-5);
+  font-variant-numeric: tabular-nums;
+}
+.app-cost__row > .app-cost__span {
+  grid-column: span 2;
+}
+.app-cost__name {
+  display: grid;
+  gap: 2px;
+}
+.app-cost__sub {
+  font-size: var(--app-t-label);
+  line-height: var(--app-lh-label);
+  color: var(--app-text-2);
+}
+.app-example {
+  margin: 0 var(--app-pad) var(--app-pad);
+  padding: var(--app-sp-3) var(--app-sp-4);
+  border-radius: var(--app-r-tile);
+  background: var(--app-e0);
+  box-shadow: var(--app-e-sunk);
+  font-size: var(--app-t-label);
+  line-height: var(--app-lh-label);
+  color: var(--app-text-2);
+}
+
+/* ── a whole-app state: one card, one key, a way on ── */
+.app-statecard {
+  display: grid;
+  justify-items: center;
+  gap: var(--app-sp-2);
+  text-align: center;
+  padding: var(--app-sp-6) var(--app-pad) var(--app-sp-5);
+}
+.app-statecard .app-receipt__mark {
+  margin-block-end: var(--app-sp-2);
+}
+.app-statecard .app-title {
+  max-inline-size: 22ch;
+}
+.app-statecard__line {
+  margin: 0;
+  font-size: var(--app-t-body);
+  line-height: var(--app-lh-body);
+  color: var(--app-text-2);
+  max-inline-size: 34ch;
+}
+.app-statecard__keys {
+  display: flex;
+  gap: var(--app-sp-3);
+  align-items: center;
+  margin-block-start: var(--app-sp-3);
+}
+.app-statecard__mono {
+  font-family: var(--app-font-mono);
+  font-size: var(--app-t-label);
+  color: var(--app-text-2);
+  padding: 2px var(--app-sp-2);
+  border-radius: var(--app-r-chip);
+  background: var(--app-e0);
+  box-shadow: var(--app-e-sunk);
+}
+.app-statecard + .app-lines,
+.app-statecard ~ .app-rows {
+  border-block-start: var(--app-hairline) solid var(--app-line);
+}
+
+@media (max-width: 1023.98px) {
+  .app-contents--rail {
+    display: none;
+  }
+  /* a phone shows the last 60 days of the strip */
+  .app-upt > li:nth-last-child(n + 61) {
+    display: none;
+  }
+}
+@media (min-width: 1024px) {
+  .app-tools {
+    grid-template-columns: repeat(12, minmax(0, 1fr));
+    align-items: start;
+  }
+  .app-tools > [data-span='4'] {
+    grid-column: span 4;
+  }
+  .app-tools > [data-span='6'] {
+    grid-column: span 6;
+  }
+  .app-tools > [data-span='8'] {
+    grid-column: span 8;
+  }
+  .app-tools > [data-span='3'] {
+    grid-column: span 3;
+  }
+  .app-tools > [data-span='9'] {
+    grid-column: span 9;
+  }
+  .app-tools > [data-span='centre'] {
+    grid-column: 4 / span 6;
+  }
+  .app-only-phone {
+    display: none;
+  }
+  .app-notice {
+    padding-inline-end: var(--app-pad);
+  }
+  .app-contents--rail {
+    position: sticky;
+    inset-block-start: var(--app-sp-5);
+  }
+  .app-statecard {
+    padding: var(--app-sp-7) var(--app-sp-6) var(--app-sp-6);
+  }
+}
+
+/* ── Fees: a sub-head inside a panel; a table that scrolls sideways on a phone, its rows read by their first cell; a short list of lines ── */
+.app-subhead {
+  margin: 0;
+  padding: var(--app-sp-3) var(--app-pad) var(--app-sp-1);
+  font-size: var(--app-t-body);
+  line-height: var(--app-lh-body);
+  font-weight: var(--app-w-strong);
+  color: var(--app-text-1);
+}
+.app-feetable {
+  overflow-x: auto;
+  padding-block-end: var(--app-sp-2);
+}
+.app-feetable caption {
+  caption-side: top;
+  text-align: start;
+  padding: 0 var(--app-pad) var(--app-sp-2);
+  font-size: var(--app-t-label);
+  line-height: var(--app-lh-label);
+  color: var(--app-text-2);
+}
+.app-feetable .app-table tbody tr {
+  cursor: default;
+}
+.app-feetable .app-table th[scope='row'] {
+  text-align: start;
+  font-size: var(--app-t-body);
+  color: var(--app-text-1);
+  padding-inline-start: var(--app-pad);
+  border-block-start: var(--app-hairline) solid var(--app-line);
+}
+.app-feetable .app-table td {
+  font-variant-numeric: tabular-nums;
+}
+.app-feelist {
+  margin: 0;
+  padding: 0 var(--app-pad) var(--app-sp-3) calc(var(--app-pad) + var(--app-sp-4));
+  font-size: var(--app-t-label);
+  line-height: var(--app-lh-label);
+  color: var(--app-text-2);
+}
+.app-feelist > li + li {
+  margin-block-start: var(--app-sp-1);
+}
+
+/* ── Developers: the hosts table's rows are read, not pressed; the rate limit's bar and line; one-line lines as drawn ── */
+.app-devhosts .app-table tbody tr {
+  cursor: default;
+}
+.app-devhosts .app-table tbody tr:hover {
+  background: none;
+}
+.app-devhosts .app-table td:first-child,
+.app-devhosts .app-table td .app-t3 {
+  font-size: var(--app-t-body);
+  line-height: var(--app-lh-body);
+}
+.app-devhosts .app-table td:last-child {
+  inline-size: var(--app-icon-key);
+  padding-inline: 0 var(--app-sp-2);
+}
+.app-devhosts .app-iconkey {
+  display: inline-grid;
+}
+.app-devrate {
+  display: grid;
+  gap: var(--app-sp-2);
+  padding: var(--app-sp-1) var(--app-pad) var(--app-pad);
+}
+.app-devrate > p {
+  margin: 0;
+}
+@media (max-width: 1023.98px) {
+  /* a wrapped line never touches the hairlines */
+  .app-tools .app-row:has(.app-row__sub) {
+    padding-block: var(--app-sp-2);
+  }
+  /* the bar holds the title, so the first panel starts under it as drawn */
+  [data-room='developers'] .app-tools {
+    margin-block-start: calc(var(--app-sp-4) * -1);
+  }
+}
+@media (min-width: 1024px) {
+  .app-tools > [data-span='3'] .app-row__sub {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+}
+
+/* ── Developers: a search field with its key at its end, on one line ── */
+.app-searchform {
+  display: flex;
+  align-items: flex-end;
+  gap: var(--app-sp-2);
+  margin: 0;
+  padding: 0 var(--app-pad) var(--app-sp-3);
+}
+.app-searchform > .app-field {
+  flex: 1;
+  min-inline-size: 0;
+}
+
+/* ── a part drawn in words and tables inside a panel: inset from the panel's frame, its blocks spaced ── */
+@media (min-width: 1024px) {
+  .app-daybars,
+  .app-gainbars {
+    block-size: var(--app-bars-h-l);
+  }
+  .app-feehero {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr) 400px;
+    column-gap: var(--app-sp-6);
+  }
+  .app-feehero__actions {
+    align-self: stretch;
+    display: grid;
+    align-items: center;
+    margin: calc(var(--app-pad) * -1) calc(var(--app-pad) * -1) calc(var(--app-pad) * -1) 0;
+    border-inline-start: var(--app-hairline) solid var(--app-line);
+  }
+}
+/* a wide table scrolls in its own region, so the panel around it clips nothing */
+.app-panel:has(> .app-partbody) {
+  overflow: visible;
+}
+.app-partbody {
+  padding: var(--app-pad);
+}
+.app-partbody section {
+  display: grid;
+  gap: var(--app-sp-3);
+  margin: 0;
+}
+.app-partbody section > * {
+  margin: 0;
+  min-inline-size: 0;
+}
+.app-partbody section > h2[tabindex='-1']:focus-visible {
+  outline: none;
+}
+
+/* ── Agents: the hero with its figures and keys, the catalogue's rows, the sheets, and a table whose cells are words ── */
+.app-agenthero {
+  display: grid;
+}
+.app-agenthero .app-balance :is(p) {
+  margin: 0;
+}
+.app-agenthero__read {
+  min-inline-size: 0;
+}
+.app-agenthero .app-figs dt,
+.app-agenthero .app-figs dd {
+  white-space: normal;
+}
+.app-agenthero__keys .app-moneyhero__keys {
+  flex-wrap: wrap;
+  align-items: center;
+  padding: var(--app-sp-2) 0;
+}
+.app-agenthero__keys .app-moneyhero__keys > .app-key {
+  flex: 1 1 auto;
+  padding: 0 var(--app-sp-3);
+}
+.app-agenthero__keys .app-moneyhero__keys:has(> .app-door) > .app-key {
+  flex: none;
+}
+.app-agenthero__figs {
+  display: grid;
+  align-content: center;
+  min-inline-size: 0;
+}
+.app-firstcap {
+  display: inline-block;
+}
+.app-firstcap::first-letter {
+  text-transform: uppercase;
+}
+.app-agentback {
+  display: grid;
+  justify-items: start;
+  gap: var(--app-sp-2);
+}
+.app-agentkeys {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--app-sp-2);
+}
+.app-tools:has(.app-agenthero) .app-row:has(.app-row__sub) {
+  padding-block: var(--app-sp-2);
+}
+.app-tools:has(.app-agenthero) .app-figs dt {
+  white-space: normal;
+}
+.app-tools:has(.app-agenthero) .app-figs > div {
+  align-content: end;
+}
+.app-agentrules {
+  display: grid;
+  gap: var(--app-sp-3);
+  padding: var(--app-sp-1) var(--app-pad) var(--app-sp-3);
+}
+.app-agentsort {
+  display: flex;
+  align-items: center;
+  gap: var(--app-sp-2);
+  padding: 0 var(--app-pad) var(--app-sp-2);
+}
+.app-agentsort > .app-chips {
+  flex: 1;
+  min-inline-size: 0;
+}
+.app-agentsort .app-chip {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.app-agentfilters {
+  display: grid;
+  grid-template-columns: 2fr 1fr;
+  gap: var(--app-sp-3);
+  padding: var(--app-sp-1) var(--app-pad) var(--app-sp-3);
+}
+.app-agentrow {
+  display: grid;
+  grid-template-columns: var(--app-tick) auto minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: var(--app-sp-3);
+  min-block-size: var(--app-row-2);
+  margin: 0 var(--app-pad);
+  padding: var(--app-sp-2) 0;
+}
+.app-agentrow + .app-agentrow {
+  border-block-start: var(--app-hairline) solid var(--app-line);
+}
+.app-agentrow__main {
+  display: grid;
+  gap: 2px;
+  min-inline-size: 0;
+}
+.app-agentrow__name {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--app-sp-1) var(--app-sp-2);
+}
+.app-agentrow__end {
+  display: grid;
+  justify-items: end;
+  text-align: end;
+}
+.app-agentrow :is(h3, p) {
+  margin: 0;
+}
+.app-agentrow > .app-key,
+.app-agentcompare > .app-key {
+  position: relative;
+  block-size: var(--app-chip-h);
+  padding: 0 var(--app-sp-3);
+  font-size: var(--app-t-label);
+}
+.app-agentrow > .app-key::after,
+.app-agentcompare > .app-key::after {
+  content: '';
+  position: absolute;
+  inset-inline: 0;
+  inset-block-start: calc(50% - var(--app-hit) / 2);
+  block-size: var(--app-hit);
+}
+.app-agentcompare {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--app-sp-3);
+  min-block-size: var(--app-row-1);
+  padding: var(--app-sp-2) var(--app-pad) var(--app-sp-3);
+}
+.app-agentsheet__group {
+  margin: 0;
+  padding: var(--app-sp-3) var(--app-pad) 0;
+  font-size: var(--app-t-label);
+  line-height: var(--app-lh-label);
+  color: var(--app-text-3);
+}
+.app-agentsheet__ident .app-ident {
+  padding: 0;
+}
+.app-agentsheet .app-row {
+  padding-block: var(--app-sp-2);
+}
+.app-agentsheet .app-lines > div,
+.app-agentsheet .app-cando li {
+  padding-block: var(--app-sp-1);
+}
+.app-agentsheet__sub {
+  margin: 0;
+  font-size: var(--app-t-body);
+  line-height: var(--app-lh-body);
+  font-weight: var(--app-w-strong);
+}
+.app-agentsheet .app-lines dt {
+  flex: none;
+}
+.app-agentsheet .app-cando + .app-agentsheet__group {
+  border-block-start: var(--app-hairline) solid var(--app-line);
+}
+.app-unitfield {
+  box-sizing: border-box;
+}
+.app-sheet .app-unitfield > input:focus-visible {
+  outline: none;
+}
+.app-unitfield > input {
+  flex: 1;
+  inline-size: 0;
+  min-inline-size: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  outline: none;
+}
+.app-wordtable--pair .app-table {
+  margin-block: var(--app-sp-1);
+  table-layout: fixed;
+}
+.app-wordtable--pair .app-table :is(th, td) {
+  block-size: var(--app-row-receipt);
+  padding-block: var(--app-sp-1);
+  border: 0;
+  font-size: var(--app-t-label);
+  line-height: var(--app-lh-label);
+}
+.app-wordtable--pair .app-table thead th {
+  font-size: var(--app-t-body);
+  line-height: var(--app-lh-body);
+  font-weight: var(--app-w-strong);
+  color: var(--app-text-1);
+}
+.app-wordtable--pair .app-table th:first-child {
+  inline-size: 27%;
+}
+.app-wordtable--pair .app-table :is(th, td) {
+  min-inline-size: 0;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.app-wordtable--pair .app-table tbody tr:hover {
+  background: none;
+}
+.app-wordtable--pair .app-table td:first-child {
+  color: var(--app-text-2);
+}
+dialog.app-sheet .app-sheet__body > p {
+  margin: 0;
+}
+.app-wordtable {
+  overflow-x: auto;
+}
+.app-wordtable .app-table :is(th, td) {
+  text-align: start;
+}
+.app-wordtable .app-table td {
+  min-inline-size: 96px;
+  padding-block: var(--app-sp-2);
+  white-space: normal;
+}
+.app-wordtable .app-table tbody tr {
+  cursor: default;
+}
+.app-wordtable td ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.app-wordtable td p {
+  margin: var(--app-sp-1) 0 0;
+}
+.app-wordtable td a:hover {
+  text-decoration: underline;
+}
+
+/* six columns in a sheet: each row folds into two lines of three, under headers folded the same way */
+.app-wordtable--fold .app-table,
+.app-wordtable--fold .app-table :is(thead, tbody) {
+  display: block;
+}
+.app-wordtable--fold .app-table tr {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--app-sp-2) var(--app-sp-3);
+  padding: var(--app-sp-3) var(--app-pad);
+}
+.app-wordtable--fold .app-table tbody tr {
+  border-block-start: var(--app-hairline) solid var(--app-line);
+}
+.app-wordtable--fold .app-table tbody tr:hover {
+  background: none;
+}
+.app-wordtable--fold .app-table :is(th, td):is(th, td, :first-child, :last-child) {
+  block-size: auto;
+  min-inline-size: 0;
+  padding: 0;
+  border: 0;
+  font-size: var(--app-t-label);
+  line-height: var(--app-lh-label);
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 1023.98px) {
+  dialog.app-agentsheet {
+    inline-size: 100%;
+  }
+  .app-agentsheet .app-sheet__foot .app-key {
+    block-size: auto;
+    min-block-size: var(--app-key-h);
+    padding: var(--app-sp-1) var(--app-sp-2);
+    white-space: normal;
+  }
+  .app-tools .app-panel__head:has(> .app-door) .app-panel__count {
+    display: none;
+  }
+  .app-panel.app-agenthero {
+    background: transparent;
+    box-shadow: none;
+    border-radius: 0;
+    overflow: visible;
+  }
+  .app-agenthero .app-figs {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .app-agenthero .app-figs > div:nth-child(odd)::before {
+    display: none;
+  }
+  .app-agenthero .app-figs > div:nth-child(-n + 2) {
+    border-block-end: var(--app-hairline) solid var(--app-line);
+  }
+  .app-agentrow {
+    grid-template-columns: var(--app-tick) auto minmax(0, 1fr) auto;
+  }
+  .app-agentrow__end {
+    display: none;
+  }
+  /* a phone reads each row as a block: its first two cells on one line, the rest below */
+  .app-wordtable--stack thead {
+    display: none;
+  }
+  .app-wordtable--stack .app-table,
+  .app-wordtable--stack .app-table tbody {
+    display: block;
+  }
+  .app-wordtable--stack .app-table tbody tr {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--app-sp-1) var(--app-sp-3);
+    padding: var(--app-sp-3) var(--app-pad);
+    border-block-start: var(--app-hairline) solid var(--app-line);
+  }
+  .app-wordtable--stack .app-table tbody td {
+    block-size: auto;
+    min-inline-size: 0;
+    padding: 0;
+    border: 0;
+  }
+  .app-wordtable--stack .app-table tbody td:last-child {
+    flex-basis: 100%;
+  }
+}
+@media (min-width: 1024px) {
+  .app-agenthero {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr) auto;
+    align-items: center;
+  }
+  .app-agenthero .app-figs[data-count='4'] {
+    --app-n: 4;
+  }
+  .app-agenttable .app-table :is(th, td):not(:first-child) {
+    padding-inline-start: var(--app-sp-2);
+  }
+  .app-agenttable .app-table :is(th, td):not(:last-child) {
+    padding-inline-end: var(--app-sp-2);
+  }
+  .app-agenthero > .app-balance {
+    padding: var(--app-pad);
+  }
+  .app-agenthero__read {
+    grid-column: span 2;
+  }
+  .app-agenthero__figs .app-figs {
+    --app-n: 4;
+  }
+  .app-agenthero--agent .app-agenthero__keys {
+    inline-size: 416px;
+  }
+  .app-agenthero__keys {
+    display: grid;
+    align-items: center;
+    align-self: stretch;
+    inline-size: 416px;
+    border-inline-start: var(--app-hairline) solid var(--app-line);
+  }
+}
+
+/* ── Search: the finder (search.html, intafaced issue 15401). On a phone it is the whole screen; on a laptop it opens
+   over the page from Ctrl K or the bar's field, results by kind on the left, the chosen result's preview on the right ── */
+.app-finder-veil {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+}
+.app-finder {
+  position: fixed;
+  inset-block: var(--app-banner-offset, 0px) 0;
+  inset-inline: 0;
+  display: flex;
+  flex-direction: column;
+  overflow-y: auto;
+  padding-block-end: calc(var(--app-tabbar-h) + var(--app-tabbar-inset) * 2);
+  background: var(--app-page);
+  color: var(--app-text-1);
+}
+.app-shell:has(.app-finder) > .app-tabbar {
+  z-index: 41; /* the phone's tab bar stays over its full-screen search, as drawn */
+}
+@media (max-width: 1023.98px) {
+  .app-shell:has(.app-finder) .app-main {
+    display: none; /* on a phone search is the page: the page under it is not drawn, so nothing shows past its foot */
+  }
+}
+.app-finder__bar {
+  display: flex;
+  align-items: center;
+  gap: var(--app-sp-2);
+  padding: var(--app-sp-2) var(--app-margin-phone);
+}
+.app-finder__q {
+  flex: 1;
+  min-inline-size: 0;
+  block-size: var(--app-field-h);
+  display: flex;
+  align-items: center;
+  gap: var(--app-sp-2);
+  padding: 0 var(--app-sp-3);
+  border-radius: var(--app-r-field);
+  background: var(--app-e1);
+  box-shadow: var(--app-hair-inset-2);
+  color: var(--app-text-2);
+  font-size: var(--app-t-body);
+}
+.app-finder__q input {
+  flex: 1;
+  min-inline-size: 0;
+  padding: 0;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: var(--app-text-1);
+  font: inherit;
+  font-size: var(--app-t-body);
+}
+.app-finder__q input::placeholder {
+  color: var(--app-text-3);
+}
+.app-finder__q input:focus,
+.app-finder__q input:focus-visible {
+  outline: none; /* the field is the finder's one box and always holds the focus; its rim says so */
+  box-shadow: none;
+}
+html:has(.app-finder) {
+  overflow: hidden; /* the page under the finder does not scroll with it */
+}
+.app-finder kbd {
+  font: inherit;
+  font-size: var(--app-t-label);
+  color: var(--app-text-3);
+  padding: 0 var(--app-sp-2);
+  border-radius: var(--app-r-chip);
+  box-shadow: var(--app-hair-inset-2);
+}
+.app-finder__esc {
+  display: none;
+}
+.app-finder__kinds {
+  min-inline-size: 0;
+  padding: var(--app-sp-1) var(--app-margin-phone);
+}
+.app-finder__results {
+  min-inline-size: 0;
+}
+.app-finder__results > ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.app-finder .tb-group-title {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-block-size: var(--app-hit);
+  padding: 0 var(--app-pad);
+  font-size: var(--app-t-label);
+  line-height: var(--app-lh-label);
+  color: var(--app-text-3);
+}
+.app-finder__all {
+  position: relative;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--app-text-2);
+  font: inherit;
+  cursor: pointer;
+}
+.app-finder__all::after {
+  content: '';
+  position: absolute;
+  inset-inline: 0;
+  inset-block-start: 50%;
+  block-size: var(--app-hit);
+  transform: translateY(-50%);
+}
+.app-finder__all:hover {
+  color: var(--app-text-1);
+}
+.app-finder .app-rows > li.app-row--one + li.app-row--one::before {
+  content: '';
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline: var(--app-pad);
+  block-size: var(--app-hairline);
+  background: var(--app-line);
+}
+.app-finder .app-row[aria-selected='true'] {
+  background: var(--app-e2);
+}
+.app-finder .app-row--one:has(.app-finder__sub) {
+  min-block-size: var(--app-row-2);
+  padding-block: var(--app-sp-2);
+}
+.app-finder .app-row--one .app-row__lead {
+  border-radius: var(--app-r-round);
+  background: var(--app-e2);
+}
+.app-finder .app-row__name {
+  color: var(--app-text-1);
+}
+.app-finder__path {
+  display: none;
+  font-size: var(--app-t-label);
+  color: var(--app-text-3);
+  white-space: nowrap;
+}
+.app-finder__end {
+  min-inline-size: 84px;
+}
+.app-finder__note {
+  margin: 0;
+  padding: var(--app-sp-1) var(--app-pad) var(--app-sp-2);
+  font-size: var(--app-t-label);
+  line-height: var(--app-lh-label);
+  color: var(--app-text-2);
+}
+.app-finder__none {
+  display: grid;
+  justify-items: center;
+  gap: var(--app-sp-1);
+  padding: var(--app-sp-5) var(--app-pad);
+  text-align: center;
+}
+.app-finder__none-name {
+  font-size: var(--app-t-head);
+  line-height: var(--app-lh-head);
+  font-weight: var(--app-w-head);
+}
+.app-finder__none-sub {
+  max-inline-size: 30ch;
+  font-size: var(--app-t-label);
+  line-height: var(--app-lh-label);
+  color: var(--app-text-2);
+}
+.app-finder__recent {
+  padding-block-end: var(--app-sp-2);
+}
+.app-finder__chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--app-sp-2);
+  padding: 0 var(--app-pad);
+}
+.app-finder__chips .app-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--app-sp-1);
+  min-block-size: var(--app-hit);
+  background: var(--app-e2);
+  color: var(--app-text-1);
+}
+.app-finder__pane,
+.app-finder__foot {
+  display: none;
+}
+
+@media (min-width: 1024px) {
+  .app-finder-veil {
+    display: grid;
+    place-items: start center;
+    grid-template-rows: minmax(0, 1fr);
+    padding-block: 72px var(--app-sp-7);
+    background: var(--app-veil);
+    animation: app-fade var(--app-m-sheet) var(--app-ease);
+  }
+  .app-finder {
+    position: static;
+    inline-size: 960px;
+    max-block-size: 100%;
+    display: grid;
+    grid-template-columns: 620px minmax(0, 1fr);
+    grid-template-rows: auto auto minmax(0, 1fr) auto;
+    overflow: hidden;
+    padding: 0;
+    background: var(--app-e3);
+    border-radius: var(--app-r-sheet);
+    box-shadow: var(--app-e3-depth);
+  }
+  .app-finder__bar {
+    grid-column: 1 / -1;
+    padding: var(--app-sp-2) var(--app-sp-3) var(--app-sp-2) var(--app-sp-4);
+    border-block-end: var(--app-hairline) solid var(--app-line);
+  }
+  .app-finder__back {
+    display: none;
+  }
+  .app-finder__q {
+    block-size: var(--app-row-head);
+    padding: 0;
+    background: transparent;
+    box-shadow: none;
+    font-size: var(--app-t-head);
+  }
+  .app-finder__q input {
+    font-size: var(--app-t-head);
+  }
+  .app-finder__esc {
+    display: inline;
+  }
+  .app-finder__kinds {
+    grid-column: 1 / -1;
+    padding: var(--app-sp-2) var(--app-pad);
+    border-block-end: var(--app-hairline) solid var(--app-line);
+  }
+  .app-finder__results {
+    overflow-y: auto;
+    padding-block-end: var(--app-sp-2);
+  }
+  .app-finder .tb-group-title {
+    min-block-size: var(--app-contents-row);
+    padding-block-start: var(--app-sp-2);
+  }
+  .app-finder__sub {
+    display: none;
+  }
+  .app-finder .app-row--one:has(.app-finder__sub) {
+    min-block-size: var(--app-row-1);
+    padding-block: 0;
+  }
+  .app-finder .app-row--one .app-row__lead {
+    background: none;
+  }
+  .app-finder__path {
+    display: inline;
+  }
+  .app-finder__pane {
+    display: grid;
+    align-content: start;
+    gap: var(--app-sp-3);
+    padding: var(--app-pad);
+    overflow-y: auto;
+    border-inline-start: var(--app-hairline) solid var(--app-line);
+    background: var(--app-e1);
+  }
+  .app-finder__head {
+    display: flex;
+    align-items: center;
+    gap: var(--app-sp-3);
+  }
+  .app-finder__head .app-row__main {
+    display: grid;
+  }
+  .app-finder__head .app-row__sub {
+    font-size: var(--app-t-label);
+    color: var(--app-text-2);
+  }
+  .app-finder__disc {
+    inline-size: var(--app-mark);
+    block-size: var(--app-mark);
+    display: grid;
+    place-items: center;
+    border-radius: var(--app-r-round);
+    background: var(--app-e2);
+    color: var(--app-text-2);
+  }
+  .app-finder__px {
+    display: grid;
+    gap: var(--app-sp-1);
+    font-size: var(--app-t-label);
+  }
+  .app-finder__fig {
+    font-size: var(--app-t-title);
+    line-height: 1.1;
+  }
+  .app-finder__unit {
+    font-size: var(--app-t-label);
+    color: var(--app-text-2);
+  }
+  .app-finder__spark .app-spark {
+    inline-size: 100%;
+    block-size: var(--app-row-card);
+  }
+  .app-finder__pane .app-lines > div {
+    padding: 0;
+  }
+  .app-finder__keys {
+    display: flex;
+    align-items: center;
+    gap: var(--app-sp-3);
+  }
+  .app-finder__line {
+    margin: 0;
+    font-size: var(--app-t-body);
+    line-height: var(--app-lh-body);
+    color: var(--app-text-2);
+  }
+  .app-finder__quiet {
+    font-size: var(--app-t-label);
+    color: var(--app-text-3);
+  }
+  .app-finder__foot {
+    grid-column: 1 / -1;
+    display: flex;
+    align-items: center;
+    gap: var(--app-sp-4);
+    block-size: var(--app-row-receipt);
+    padding: 0 var(--app-pad);
+    border-block-start: var(--app-hairline) solid var(--app-line);
+    font-size: var(--app-t-label);
+    color: var(--app-text-3);
+  }
+  .app-finder__foot kbd {
+    margin-inline-end: var(--app-sp-1);
+    padding: 0 6px;
+    color: var(--app-text-2);
+  }
+  .app-finder__space {
+    flex: 1;
+  }
+}
+
+/* ── Status: the subscribe form, its other channels one tap away, and each market's trading mode ── */
+.app-panelform {
+  display: grid;
+  gap: var(--app-sp-3);
+  padding: var(--app-sp-1) var(--app-pad) var(--app-pad);
+}
+.app-panelmore {
+  padding: 0 var(--app-pad) var(--app-sp-3);
+}
+.app-panelmore > summary {
+  cursor: pointer;
+  min-block-size: var(--app-row-1);
+  display: flex;
+  align-items: center;
+  font-size: var(--app-t-label);
+  line-height: var(--app-lh-label);
+  color: var(--app-text-2);
+}
+.app-panelmore .app-row {
+  padding-inline: 0;
+}
+.app-uptrow .app-row__press {
+  padding: 0;
+  margin: 0;
+  font: inherit;
+}
+.app-modes__head {
+  display: none;
+  grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr) minmax(0, 2fr);
+  gap: var(--app-sp-3);
+  align-items: center;
+  min-block-size: var(--app-row-receipt);
+  padding: 0 var(--app-pad);
+  font-size: var(--app-t-label);
+  line-height: var(--app-lh-label);
+  color: var(--app-text-2);
+}
+.app-modes__row {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-areas: 'market mode' 'effect mode';
+  column-gap: var(--app-sp-3);
+  align-items: center;
+  min-block-size: var(--app-row-2);
+  padding: var(--app-sp-2) var(--app-pad) var(--app-sp-2) calc(var(--app-pad) + var(--app-mark) + var(--app-sp-3));
+}
+.app-modes__row + .app-modes__row::before {
+  content: '';
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline: var(--app-pad);
+  block-size: var(--app-hairline);
+  background: var(--app-line);
+}
+.app-modes__market {
+  grid-area: market;
+  display: flex;
+  align-items: center;
+  gap: var(--app-sp-3);
+  margin-inline-start: calc((var(--app-mark) + var(--app-sp-3)) * -1);
+  min-inline-size: 0;
+}
+.app-modes__mode {
+  grid-area: mode;
+}
+.app-modes__effect {
+  grid-area: effect;
+  font-size: var(--app-t-label);
+  line-height: var(--app-lh-label);
+  color: var(--app-text-2);
+}
+@media (min-width: 1024px) {
+  .app-modes__head {
+    display: grid;
+  }
+  .app-modes__row {
+    grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr) minmax(0, 2fr);
+    grid-template-areas: 'market mode effect';
+    gap: var(--app-sp-3);
+    min-block-size: var(--app-row-1);
+    padding: 0 var(--app-pad);
+  }
+  .app-modes__row::before,
+  .app-modes__row + .app-modes__row::before {
+    content: '';
+    position: absolute;
+    inset-block-start: 0;
+    inset-inline: 0;
+    block-size: var(--app-hairline);
+    background: var(--app-line);
+  }
+  .app-modes__market {
+    margin-inline-start: 0;
+  }
+  .app-modes__effect {
+    font-size: var(--app-t-body);
+    line-height: var(--app-lh-body);
+  }
+}
+/* the Status hero's four figures: two by two on a phone, one row beside its words on a laptop */
+.app-statushero .app-figs {
+  --app-n: 2;
+}
+.app-statushero .app-figs > div:nth-child(3)::before {
+  content: none;
+}
+.app-statushero .app-figs dd {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+@media (min-width: 1024px) {
+  .app-statushero .app-figs {
+    --app-n: 4;
+  }
+  .app-statushero .app-figs > div:nth-child(3)::before {
+    content: '';
+  }
+}
+@media (max-width: 1023.98px) {
+  [data-room='status'] .app-panel__head:has(> [data-testid='status-modes-asof']) .app-panel__count {
+    display: none;
+  }
+}

@@ -1,10 +1,3 @@
-/**
- * TEST SUPPORT for the SAGATEST money-door replays in `saga.*.money.test.ts`. Production never imports this file.
- *
- * Opens a per-run Postgres database with every pay migration, and builds a `PayService` over an in-memory rail set.
- * The harness decides which ledger the service talks to: `setup` is handed the harness `MemoryLedger`, and `run` swaps
- * `globalThis.fetch` for the harness door and rebuilds the service over the real `createLedgerClient`.
- */
 import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -79,18 +72,12 @@ export const SAGA_MERCHANT_ID = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
 export const SAGA_SETTLEMENT_ID = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
 export const SAGA_WITHDRAWAL_ID = 'dddddddd-dddd-4ddd-8ddd-dddddddddddd';
 
-/**
- * The harness compares ledger keys between fresh runs, so the ids the database mints must repeat. Each scenario makes
- * one merchant, at most one settlement and at most one withdrawal, so a constant column default is enough (the tables are emptied first).
- * This changes the test database only, never a migration.
- */
 export async function pinPayIds(db: TestDatabase): Promise<void> {
   await db.sql.unsafe(`ALTER TABLE pay.merchants ALTER COLUMN id SET DEFAULT '${SAGA_MERCHANT_ID}'::uuid`);
   await db.sql.unsafe(`ALTER TABLE pay.settlements ALTER COLUMN id SET DEFAULT '${SAGA_SETTLEMENT_ID}'::uuid`);
   await db.sql.unsafe(`ALTER TABLE pay.withdrawals ALTER COLUMN id SET DEFAULT '${SAGA_WITHDRAWAL_ID}'::uuid`);
 }
 
-/** Rails that outlive one run, so a crash and a retry see the same chain. */
 export function sagaRails() {
   const chain = new MemoryChain();
   const crypto = new CryptoNativeAdapter({ chain, secret: SAGA_SECRET, minConfirmations: 6, toleranceSeconds: 300 });
@@ -112,7 +99,6 @@ export function payServiceOver(db: TestDatabase, ledger: PayLedger, rails: RailR
   });
 }
 
-/** Runs `body` with every `fetch` going through the harness door. */
 export async function overHarness<T>(fetchImpl: typeof fetch, body: () => Promise<T>): Promise<T> {
   const realFetch = globalThis.fetch;
   globalThis.fetch = fetchImpl;

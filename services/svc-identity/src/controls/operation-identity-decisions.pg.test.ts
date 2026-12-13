@@ -149,7 +149,6 @@ describe.runIf(Boolean(url))('durable identity operation decisions', () => {
     const refused = await decisions.decide(grant(during), 'svc-trade');
     expect(refused).toMatchObject({ status: 'cancelled', code: 'trade.account_restricted', intent: during });
     expect(await decisions.decide(grant(intent('strategy.start')), 'svc-trade')).toMatchObject({ code: 'trade.account_restricted' });
-    // A bot's or a copy's child order is fresh exposure too, even under a parent granted before the restriction.
     const child: IdentityOperationIntent = {
       ...intent(),
       operation: { service: 'svc-trade', kind: 'algo.child', userId },
@@ -157,7 +156,6 @@ describe.runIf(Boolean(url))('durable identity operation decisions', () => {
     };
     expect(await decisions.decide(grant(child), 'svc-trade')).toMatchObject({ status: 'cancelled', code: 'trade.account_restricted' });
     await db.sql`UPDATE trading_restrictions SET restricted = false, version = 2 WHERE user_id = ${userId}`;
-    // The refusal is that intent's tombstone; a new intent is decided afresh.
     expect(await decisions.decide(grant(during), 'svc-trade')).toEqual(refused);
     expect(await decisions.decide(grant(intent()), 'svc-trade')).toMatchObject({ status: 'granted' });
   });
@@ -169,7 +167,6 @@ describe.runIf(Boolean(url))('durable identity operation decisions', () => {
     const bot = await decisions.decide(grant(intent('strategy.start')), 'svc-trade');
     expect(bot).toMatchObject({ status: 'granted' });
     await db.sql`INSERT INTO account_self_freezes (user_id, reason) VALUES (${userId}, 'compromise')`;
-    // An earlier grant stays that intent's answer; everything fresh is refused with the owner's freeze.
     expect(await decisions.decide(grant(before), 'svc-trade')).toEqual(original);
     const during = intent();
     const refused = await decisions.decide(grant(during), 'svc-trade');
@@ -190,7 +187,6 @@ describe.runIf(Boolean(url))('durable identity operation decisions', () => {
       };
       expect(await decisions.decide(grant(standing), 'svc-trade')).toMatchObject({ code: 'identity.account_frozen_self' });
     }
-    // Another person trades on.
     const other = await seed();
     const theirs: IdentityOperationIntent = {
       ...intent(),
@@ -212,7 +208,6 @@ describe.runIf(Boolean(url))('durable identity operation decisions', () => {
     const original = await decisions.decide(grant(before), 'svc-trade');
     expect(original).toMatchObject({ status: 'granted' });
     await db.sql`UPDATE users SET closed_reason = 'other', close_grace_until = now() + interval '14 days' WHERE id = ${userId}`;
-    // The person is still signed in (status active), but nothing new trades; an earlier grant stays.
     expect(await decisions.decide(grant(before), 'svc-trade')).toEqual(original);
     expect(await decisions.decide(grant(intent()), 'svc-trade')).toMatchObject({ status: 'cancelled', code: 'trade.account_restricted' });
     expect(await decisions.decide(grant(intent('strategy.start')), 'svc-trade')).toMatchObject({ code: 'trade.account_restricted' });
@@ -235,7 +230,6 @@ describe.runIf(Boolean(url))('durable identity operation decisions', () => {
       status: 'cancelled',
       code: 'trade.account_restricted',
     });
-    // A freeze still stops the stop as well, as before the restriction existed.
     expect((await change('restrict', '0')).outcome).toBe('changed');
     expect(await decisions.decide(grant(standing('svc-trade')), 'svc-trade')).toMatchObject({
       status: 'cancelled',
@@ -387,12 +381,10 @@ describe.runIf(Boolean(url))('durable identity operation decisions', () => {
       operation: { service: 'svc-trade', kind: 'order.place', userId: target.principal!.userId },
       authority: { kind: 'standing_instruction', instructionId: randomUUID(), ownerService: 'svc-bank' },
     };
-    // The schedule runs with no live session: revoking every session does not stop it.
     await db.sql`UPDATE sessions SET revoked=true WHERE user_id=${target.principal!.userId}`;
     const admitted = await decisions.decide(grant(input), 'svc-trade');
     expect(admitted).toMatchObject({ status: 'granted', intent: input });
     expect(await decisions.decide(cancel(input), 'svc-trade')).toEqual(admitted);
-    // Only the trade owner may ask; a caller authenticated as another service is refused.
     await expect(decisions.decide(grant({ ...input, businessId: randomUUID() }), 'svc-bank')).rejects.toThrow(
       'identity.operation_owner_denied',
     );
@@ -496,7 +488,6 @@ describe.runIf(Boolean(url))('durable identity operation decisions', () => {
       status: 'cancelled',
       code: 'auth.credential_denied',
     });
-    // Previously granted refund decision remains immutable on resolve_or_cancel.
     expect(await decisions.decide(cancel(refundIntent), 'svc-pay')).toEqual(admitted);
   });
 

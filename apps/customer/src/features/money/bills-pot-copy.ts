@@ -1,6 +1,5 @@
 import { defineCopy } from '../../shared/i18n';
 
-/** The bills pot on a space's own page (BK-pots-03, J-bank-07 #4). */
 const en = {
   title: 'Bills pot',
   isBills: 'This pot pays your bills.',

@@ -1,4 +1,3 @@
-/** Public surface of the redesign UI kit. `../index.ts` re-exports this barrel. */
 export { cn } from './cn.js';
 export { Button, buttonVariants, type ButtonProps } from './button.js';
 export { Tabs, TabsList, TabsTab, TabsPanel, TabsTrigger, TabsContent, type TabsListProps } from './tabs.js';
@@ -58,7 +57,6 @@ export {
   type DecimalSeparator,
 } from './amount-input-logic.js';
 
-/* Shared screen kit (feat/ui-kit-core): the parts every customer screen builds from. See docs/ui-kit.md. */
 export { type Density } from './density.js';
 export { Table, type TableProps, type TableColumn, type TableLabels } from './table.js';
 export { sortRows, nextSort, compareDecimal, type SortState, type SortDirection, type SortType } from './table-logic.js';
@@ -86,5 +84,4 @@ export {
 export { HeldMark, type HeldMarkProps } from './held-mark.js';
 export { useFreshnessClock, type UseFreshnessClockOptions } from './use-freshness-clock.js';
 
-/* Pay portal components (feat/pay-portal-nav-options). */
 export { DataTable } from './data-table.js';

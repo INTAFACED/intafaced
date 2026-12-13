@@ -2,12 +2,10 @@ import { describe, expect, it } from 'vitest';
 import { candlePlaces } from '@intafaced/ui/lit/templates';
 import { candleAxis } from './PriceChart';
 
-// The chart's viewBox width (packages/ui b2-charts.tsx W): a candle drawn inside the chart has its body within 0..600.
 const W = 600;
 const HOUR = 3600;
 
 describe('candleAxis', () => {
-  // The indexer's day at 00:10:30 UTC: since is 00:10:30 the day before, and the newest 1-hour candle starts at 00:00.
   const since = Date.UTC(2026, 10, 23, 0, 10, 30) / 1000;
   const newest = Date.UTC(2026, 10, 24, 0, 0, 0) / 1000;
   const oldest = Date.UTC(2026, 10, 23, 0, 0, 0) / 1000;

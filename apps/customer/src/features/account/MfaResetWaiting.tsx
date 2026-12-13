@@ -2,19 +2,14 @@ import { useState } from 'react';
 import { useSession } from '../session';
 import type { ApiResult } from '../../shared/api';
 import { useResource } from '../../shared/resource';
-import { Button } from '@intafaced/ui/lit';
-import { Failure, Loading } from './kit-parts';
+import { Col, Key } from '@intafaced/ui/app';
+import { Failure, PageBanner } from './security-parts';
 import { stamp } from '../../shared/time';
 import { usePreferences } from '../../shared/preferences';
 import { mfaResetWaitingCopy as copy } from './mfa-reset-waiting-copy';
 import { IDENTITY_MFA_RESET_STATUS, IDENTITY_MFA_RESET_CANCEL } from '@intafaced/contracts/identity-mfa-reset-procedures';
 import { useMounted } from '../../shared/outside';
 
-/**
- * A waiting reset of the second step, in Security (I-signin-sessions-12, J-identity-05 #3): when it ends and a way to
- * stop it from this session. Nothing waits: the card is not drawn, since there is nothing to act on; once stopped it
- * says so until the page is left.
- */
 export function MfaResetWaiting() {
   const { t, languageFor } = copy.useCopy();
   const { api, userId } = useSession();
@@ -50,55 +45,44 @@ export function MfaResetWaiting() {
     }
   }
 
-  // While the status reloads after a stop, the card stays with its note; a first load shows the spinner.
-  if (resource.status === 'loading' && !note) return <Loading />;
-  if (resource.status === 'failed') {
-    return (
-      <section
-        data-testid="security__card"
-
-        aria-label={t('title')}
-        lang={languageFor('title')}
-      >
-        <h2>{t('title')}</h2>
-        {note && <p role="status">{t(note)}</p>}
-        <Failure result={resource.failure} retry={reload} />
-      </section>
-    );
-  }
   const waiting = resource.status === 'ready' ? resource.data.waiting : null;
-  if (!waiting && !note) return null;
+  if (resource.status !== 'failed' && !waiting && !note) return null;
   return (
-    <section
-      data-testid="security__card"
-
-      aria-label={t('title')}
-      lang={languageFor('title')}
-    >
-      <h2>{t('title')}</h2>
-      {waiting && (
-        <>
-          <p role="alert">
-            <strong>{t('body', { time: stamp(waiting.completesAt, timeZone) })}</strong>
-          </p>
-          <p className="lt-hint">{t('asked', { time: stamp(waiting.waitingSince, timeZone) })}</p>
-          <p>{t('notYou')}</p>
-        </>
-      )}
-      {note && <p role="status">{t(note)}</p>}
-      {failure && <Failure result={failure} />}
-      {delegated && (
-        <p className="lt-refusal" role="alert" data-testid="mfa-reset-delegated">
-          {t('refusedDelegated')}
-        </p>
-      )}
-      {waiting && (
-        <div className="lt-actions">
-          <Button tone="primary" disabled={busy} onClick={() => void stop()}>
-            {busy ? t('stopping') : t('stop')}
-          </Button>
-        </div>
-      )}
-    </section>
+    <Col span={12}>
+      <PageBanner
+        testId="security__card"
+        label={t('title')}
+        lang={languageFor('title')}
+        icon="clock"
+        title={waiting ? t('waiting') : resource.status === 'failed' ? t('unread') : t('reset')}
+        words={
+          <>
+            {waiting && (
+              <>
+                <p role="alert">{t('body', { time: stamp(waiting.completesAt, timeZone) })}</p>
+                <p>
+                  {t('asked', { time: stamp(waiting.waitingSince, timeZone) })} {t('notYou')}
+                </p>
+              </>
+            )}
+            {note && <p role="status">{t(note)}</p>}
+            {resource.status === 'failed' && <Failure result={resource.failure} retry={reload} />}
+            {failure && <Failure result={failure} />}
+            {delegated && (
+              <p role="alert" data-testid="mfa-reset-delegated">
+                {t('refusedDelegated')}
+              </p>
+            )}
+          </>
+        }
+        actions={
+          waiting ? (
+            <Key variant="grey" disabled={busy} onClick={() => void stop()}>
+              {busy ? t('stopping') : t('stop')}
+            </Key>
+          ) : undefined
+        }
+      />
+    </Col>
   );
 }

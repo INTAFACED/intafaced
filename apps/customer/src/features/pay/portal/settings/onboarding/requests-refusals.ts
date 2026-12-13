@@ -1,7 +1,6 @@
 import { registerRefusals } from '../../refusal';
 import { requestsCopy } from './requests-copy';
 
-/** Plain words for the refusals an information-request answer can meet. The codes never reach the screen. */
 registerRefusals({
   'pay.kyb_answer_file_infected': () => requestsCopy.t('rInfected'),
   'pay.kyb_scan_unconfigured': () => requestsCopy.t('rScanUnset'),

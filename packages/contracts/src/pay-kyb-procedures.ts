@@ -31,12 +31,8 @@ import {
   kybApplicationSaveSectionInputSchema,
 } from './kyb-application.js';
 
-// Written by tooling/codemod/call-records from the router; edit freely, the codemod only appends.
-/** svc-pay `kyb.*`, one record per call: svc-pay mounts each (`mountRecord`) and every app caller calls it by its record. */
-
 const base = { service: 'svc-pay', module: 'pay', transport: 'trpc' } as const;
 
-/** Compliance: the bytes of one upload, so the reviewer can read it. A mutation, because every read is recorded. */
 export const PAY_KYB_DOCUMENTS_FILE = defineProcedure({
   ...base,
   name: 'pay.kyb.documents.file',
@@ -55,7 +51,6 @@ export const PAY_KYB_DOCUMENTS_FILE = defineProcedure({
   ],
 });
 
-/** For compliance: the decrypted bytes of an answer's file. Each read is recorded. */
 export const PAY_KYB_REQUESTS_FILE = defineProcedure({
   ...base,
   name: 'pay.kyb.requests.file',
@@ -71,7 +66,6 @@ export const PAY_KYB_REQUESTS_FILE = defineProcedure({
   ],
 });
 
-/** For compliance: one merchant's requests. */
 export const PAY_KYB_REQUESTS_REVIEW_LIST = defineProcedure({
   ...base,
   name: 'pay.kyb.requests.reviewList',
@@ -87,7 +81,6 @@ export const PAY_KYB_REQUESTS_REVIEW_LIST = defineProcedure({
   ],
 });
 
-/** Compliance: a merchant's current application and each document, with who gave each verdict. Interactive sign-in with a second factor. */
 export const PAY_KYB_DOCUMENTS_REVIEW_VIEW = defineProcedure({
   ...base,
   name: 'pay.kyb.documents.reviewView',
@@ -103,11 +96,6 @@ export const PAY_KYB_DOCUMENTS_REVIEW_VIEW = defineProcedure({
   ],
 });
 
-/**
- * The entity types the owner has published, each with the documents, people roles and questionnaires it
- * requires and the countries it is offered in. Empty when none are published. The door is `pay:onboard`
- * because a business reads this before it has a merchant row; nothing here names a merchant.
- */
 export const PAY_KYB_ENTITY_TYPES_READ = defineProcedure({
   ...base,
   name: 'pay.kyb.entityTypes.read',
@@ -120,7 +108,6 @@ export const PAY_KYB_ENTITY_TYPES_READ = defineProcedure({
   samples: [{ verdict: 'accept' }],
 });
 
-/** The merchant's open draft, or its latest submitted application; null when none was started. */
 export const PAY_KYB_APPLICATION_CURRENT = defineProcedure({
   ...base,
   name: 'pay.kyb.application.current',
@@ -137,7 +124,6 @@ export const PAY_KYB_APPLICATION_CURRENT = defineProcedure({
   ],
 });
 
-/** Clear the draft's sections (needs `confirm: true`). The history of earlier saves is kept. */
 export const PAY_KYB_APPLICATION_RESTART = defineProcedure({
   ...base,
   name: 'pay.kyb.application.restart',
@@ -154,7 +140,6 @@ export const PAY_KYB_APPLICATION_RESTART = defineProcedure({
   ],
 });
 
-/** Submit once every required section is complete (`pay.kyb_incomplete` names the rest). Moves KYB to pending. */
 export const PAY_KYB_APPLICATION_SUBMIT = defineProcedure({
   ...base,
   name: 'pay.kyb.application.submit',
@@ -171,7 +156,6 @@ export const PAY_KYB_APPLICATION_SUBMIT = defineProcedure({
   ],
 });
 
-/** What the application's type requires, each document's state, the owner's upload rules, and the automatic check (`vendor.kyc`, not connected). */
 export const PAY_KYB_DOCUMENTS_CHECKLIST = defineProcedure({
   ...base,
   name: 'pay.kyb.documents.checklist',
@@ -187,7 +171,6 @@ export const PAY_KYB_DOCUMENTS_CHECKLIST = defineProcedure({
   ],
 });
 
-/** Upload one required document to an open draft. Refuses without published upload rules or an encryption key, a wrong type, or an oversize file. */
 export const PAY_KYB_DOCUMENTS_UPLOAD = defineProcedure({
   ...base,
   name: 'pay.kyb.documents.upload',
@@ -206,7 +189,6 @@ export const PAY_KYB_DOCUMENTS_UPLOAD = defineProcedure({
   ],
 });
 
-/** The business's requests, newest first, each with its due date, answer and who closed it. */
 export const PAY_KYB_REQUESTS_LIST = defineProcedure({
   ...base,
   name: 'pay.kyb.requests.list',
@@ -222,10 +204,6 @@ export const PAY_KYB_REQUESTS_LIST = defineProcedure({
   ],
 });
 
-/**
- * Compliance: one verdict on a current upload. Accepted reads Verified to the business; rejected reads Invalid
- * with the reason given here. One reviewer is enough: a verdict unlocks nothing, `kyb.decide` stays two-person.
- */
 export const PAY_KYB_DOCUMENTS_REVIEW = defineProcedure({
   ...base,
   name: 'pay.kyb.documents.review',
@@ -271,7 +249,6 @@ export const PAY_KYB_DOCUMENTS_REVIEW = defineProcedure({
   ],
 });
 
-/** For compliance: ask a merchant for more, with a due date in the future. The request key makes it idempotent. */
 export const PAY_KYB_REQUESTS_CREATE = defineProcedure({
   ...base,
   name: 'pay.kyb.requests.create',
@@ -301,7 +278,6 @@ export const PAY_KYB_REQUESTS_CREATE = defineProcedure({
   ],
 });
 
-/** For compliance: close an open or answered request with a note the business reads. */
 export const PAY_KYB_REQUESTS_CLOSE = defineProcedure({
   ...base,
   name: 'pay.kyb.requests.close',
@@ -319,7 +295,6 @@ export const PAY_KYB_REQUESTS_CLOSE = defineProcedure({
   ],
 });
 
-/** Start the merchant's draft for a published entity type and a country it is offered in. Same type again returns the same draft. */
 export const PAY_KYB_APPLICATION_START = defineProcedure({
   ...base,
   name: 'pay.kyb.application.start',
@@ -336,7 +311,6 @@ export const PAY_KYB_APPLICATION_START = defineProcedure({
   ],
 });
 
-/** Change the draft's entity type or country: the sections clear and what is needed is listed again for the new type. */
 export const PAY_KYB_APPLICATION_CHANGE_TYPE = defineProcedure({
   ...base,
   name: 'pay.kyb.application.changeType',
@@ -353,7 +327,6 @@ export const PAY_KYB_APPLICATION_CHANGE_TYPE = defineProcedure({
   ],
 });
 
-/** The business answers an open request once: a note, a file (scanned before it is kept), or both. */
 export const PAY_KYB_REQUESTS_ANSWER = defineProcedure({
   ...base,
   name: 'pay.kyb.requests.answer',
@@ -379,7 +352,6 @@ export const PAY_KYB_REQUESTS_ANSWER = defineProcedure({
   ],
 });
 
-/** Save one section; names the version it read. A stale version is a conflict. */
 export const PAY_KYB_APPLICATION_SAVE_SECTION = defineProcedure({
   ...base,
   name: 'pay.kyb.application.saveSection',

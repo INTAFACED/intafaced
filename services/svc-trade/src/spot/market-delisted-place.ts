@@ -4,14 +4,6 @@ import { TradeService, type PlaceOrderInput } from './trade-service.js';
 import type { EngineSubmitResult } from './matching-client.js';
 import type { Market } from './types.js';
 
-/**
- * Matching operator delist of one market (`market_delisted`).
- * New submits refuse. Cancels stay. Other markets stay open.
- * Distinct from halt: `resume` does not reopen delist.
- * Distinct from expire: expire refuse code stays `market_expired`.
- * Trade does not swallow the refuse as a fill.
- */
-
 const MARKET_DELISTED = 'market_delisted' as const;
 
 const MARKET_DELISTED_MESSAGE = 'market is delisted — new submits are refused; trade does not swallow this as a fill';

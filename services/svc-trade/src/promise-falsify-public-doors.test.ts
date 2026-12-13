@@ -1,28 +1,5 @@
 import { TradeService, CopyService } from './controls/test-admission.js';
-/**
- * Unit card (D26-P2-01a):
- * Promise: futures + convert + copy + algo refuse invent through mounted
- *   Fastify public doors (edge-signed tRPC + public/private REST) — not
- *   service-unit-only guards behind createCaller alone.
- * Break: funding-rate could invent `"0"` when unpublished; convert.quote could
- *   invent a mid on an empty book; copy.follow / settleFeeShare could invent
- *   §8 jurisdiction / leader_share_bps; algo.createTwap could invent a mark
- *   feed; private POST /orders could invent futures access when the kill-switch
- *   is off.
- * Done bar:
- *   · GET /api/v1/funding-rate/:symbol on futures with null published rate →
- *     NotSupported / trade.funding_rate_unavailable; wire carries no fundingRate.
- *   · convert.quote / convert.execute over /trpc refuse convert_insufficient_depth
- *     and convert_disabled by code (no invented avg).
- *   · copy.follow / copy.settleFeeShare refuse blank §8 (jurisdiction / fee-share)
- *     as PRECONDITION_FAILED; deskStatus exposes unpublished.
- *   · algo.createTwap refuses algo_mark_missing / algo_disabled over the wire.
- *   · POST /api/v1/orders with futures_disabled → NotSupported (keep symbol).
- * Class: N (honesty) / M surface (no invent mids/rates/§8). Leverage:
- *   createTradeRouter + registerPublicRest + registerPrivateRest + CopyService
- *   (Phase A shell doors — wire honesty, do not rebuild trade).
- */
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, vi, afterEach, beforeEach } from 'vitest';
 import Fastify from 'fastify';
 import { fastifyTRPCPlugin, type FastifyTRPCPluginOptions } from '@trpc/server/adapters/fastify';
 import type { Principal } from '@intafaced/auth';
@@ -39,6 +16,14 @@ import { createTwap } from './spot/trade-service/algo.js';
 import { NO_PAUSES } from './copy/platform-pauses.js';
 import type { EngineDepth } from './spot/matching-client.js';
 import { partial } from '@intafaced/service-kit/testing';
+const TEST_NOW_MS = Date.parse('2026-12-13T00:00:00.000Z');
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(TEST_NOW_MS);
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
 
 const EDGE_SECRET = 'trade-promise-falsify-public-doors-edge-secret-32';
 const USER = '11111111-1111-4111-8111-111111111111';
@@ -68,7 +53,7 @@ function principal(overrides: Partial<Principal> = {}): Principal {
     scopes: ['trade:read', 'trade:write'],
     tier: 'basic',
     mfa: false,
-    expiresAt: new Date(Date.now() + 60_000),
+    expiresAt: new Date(TEST_NOW_MS + 60_000),
     ...overrides,
   } as Principal;
 }
@@ -162,7 +147,6 @@ async function postTrpc(
   return { statusCode: res.statusCode, body: res.json() as WireBody };
 }
 
-/** Queries are GET-only on the Fastify tRPC adapter (POST → 405). */
 async function getTrpc(
   app: ReturnType<typeof Fastify>,
   path: string,
@@ -239,14 +223,8 @@ function privateDeps(overrides: Partial<PrivateRestDeps> = {}): PrivateRestDeps 
   };
 }
 
-// ═══════════════════════════════════════════════════════════════════════════════
-// Refuse-closed pins — codes / residuals that invent would erase.
-// ═══════════════════════════════════════════════════════════════════════════════
-
 describe('D26-P2-01a refuse-closed defaults (no invent)', () => {
   it('TWAP create refuses blank two-sided mark rather than inventing a feed', async () => {
-    // The production createTwap over a book with one side, then none: it names the missing mark. The service it runs
-    // on has no store at all, so a schedule saved before the refusal would fail as a TypeError, not this refusal.
     const market = fakeMarket({ paper: true });
     const books: ReadonlyArray<Pick<EngineDepth, 'bids' | 'asks'>> = [
       { bids: [['100', '1']], asks: [] },
@@ -257,7 +235,6 @@ describe('D26-P2-01a refuse-closed defaults (no invent)', () => {
       const svc = partial<Parameters<typeof createTwap>[0]>({
         algoEnabled: true,
         spotEnabled: true,
-        // The missing mark is the refusal under test: the bot verification level is let through.
         botVerification: { mode: 'off' },
         replayStoredAlgo: async () => null,
         requireMarket: async () => market,
@@ -281,10 +258,6 @@ describe('D26-P2-01a refuse-closed defaults (no invent)', () => {
     }
   });
 });
-
-// ═══════════════════════════════════════════════════════════════════════════════
-// Futures — public + private REST doors
-// ═══════════════════════════════════════════════════════════════════════════════
 
 describe('D26-P2-01a public doors — futures refuse invent rates / access', () => {
   it('GET /api/v1/funding-rate refuses spot with typed code — no fabricated rate', async () => {
@@ -334,7 +307,6 @@ describe('D26-P2-01a public doors — futures refuse invent rates / access', () 
       },
     });
 
-    // NotSupported + 403: symbol stays listed; method is refused (keep, don't drop).
     expect(res.statusCode).toBe(403);
     expect(res.json().code).toBe('NotSupported');
     expect(res.json().intafacedCode).toBe('trade.futures_disabled');
@@ -342,10 +314,6 @@ describe('D26-P2-01a public doors — futures refuse invent rates / access', () 
     await app.close();
   });
 });
-
-// ═══════════════════════════════════════════════════════════════════════════════
-// Convert — tRPC doors
-// ═══════════════════════════════════════════════════════════════════════════════
 
 describe('D26-P2-01a public doors — convert refuse invent mids / depth', () => {
   it('convert.quote refuses insufficient depth over the wire (no invent avg)', async () => {
@@ -404,10 +372,6 @@ describe('D26-P2-01a public doors — convert refuse invent mids / depth', () =>
     await app.close();
   });
 });
-
-// ═══════════════════════════════════════════════════════════════════════════════
-// Copy — tRPC doors (real CopyService, blank §8)
-// ═══════════════════════════════════════════════════════════════════════════════
 
 describe('D26-P2-01a public doors — copy refuse invent §8 rates / jurisdiction', () => {
   it('copy.deskStatus is refuse-closed when §8 laws are blank', async () => {
@@ -557,10 +521,6 @@ describe('D30 public doors — copy.placeMirror refuse-closed on mounted tRPC', 
   });
 });
 
-// ═══════════════════════════════════════════════════════════════════════════════
-// Algo — tRPC doors
-// ═══════════════════════════════════════════════════════════════════════════════
-
 describe('D26-P2-01a public doors — algo refuse invent mark feed', () => {
   it('algo.createTwap refuses missing two-sided mark over the wire', async () => {
     const createTwap = vi.fn(async () => {
@@ -607,10 +567,6 @@ describe('D26-P2-01a public doors — algo refuse invent mark feed', () => {
     await app.close();
   });
 });
-
-// ═══════════════════════════════════════════════════════════════════════════════
-// Spine reprove — malformed / unset wire shapes (mounted doors only)
-// ═══════════════════════════════════════════════════════════════════════════════
 
 describe('D26-P2-01a spine reprove — malformed / unset over mounted doors', () => {
   it('convert.quote rejects sub-min symbol at the schema — service never runs', async () => {

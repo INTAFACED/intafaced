@@ -1,17 +1,3 @@
-/**
- * Appeals against a restriction staff set (I-account-lifecycle-12, J-identity-14 #3 and #4).
- *
- * The person files one appeal per restriction at a time, inside the owner's window after the restriction started
- * (`IDENTITY_APPEAL_WINDOW_DAYS`; unset closes appeals). Compliance decides it with a code from the owner's decision
- * reason list (`IDENTITY_APPEAL_DECISION_REASONS`), never as the person who set the restriction. Lifting releases the
- * restriction through the founder control (`accountControls.change`), with a request key derived from the appeal and
- * the restore reason `appeal:<id>`, which the lift's four-eyes approval binds. Upholding changes only the appeal.
- *
- * Crash safety: a lift runs the control first, then moves the appeal by compare-and-set. If it crashes between the two,
- * the same decision again replays the control's stored result (same request key, same fingerprint) and then moves the
- * appeal, so the restriction is never lifted twice and an appeal never reads lifted while the restriction holds.
- * Every decision queues one notice to the account's proved address in the transaction that records it.
- */
 import { createHash } from 'node:crypto';
 import type { Sql, TransactionSql } from 'postgres';
 import type {
@@ -50,7 +36,6 @@ export type AppealErrorCode =
 export class AppealError extends Error {
   constructor(
     readonly code: AppealErrorCode,
-    /** For `identity.appeal_lift_refused`: the founder control's own refusal code. */
     readonly detail: string | null = null,
   ) {
     super(detail ? `${code}: ${detail}` : code);
@@ -80,11 +65,8 @@ export interface AppealControls {
 }
 
 export interface AppealOptions {
-  /** The owner's appeal window in whole days; undefined when unset, and then no appeal can be filed. */
   readonly windowDays: number | undefined;
-  /** The owner's decision reason list; empty when unset, and then no appeal can be decided. */
   readonly decisionReasons: KycRejectReasons;
-  /** The founder control a lift runs through; undefined when the trading restriction is not wired. */
   readonly controls: AppealControls | undefined;
 }
 
@@ -93,25 +75,14 @@ const COLUMNS =
   'id, user_id, restriction, restriction_ref, restricted_by, restriction_approved_by, client_request_id, text, status, decision_reason_code, decided_by, decided_at, version::text, created_at';
 const DAY_MS = 86_400_000;
 
-/**
- * The request id a lift sends the founder control: fixed per appeal and approval, so a retried decision replays the same
- * change, and a lift the control refused (a stale or mismatched approval) never blocks a later one with a fresh approval.
- */
-export function appealLiftRequestId(appealId: string, approvalId: string): string {
+function appealLiftRequestId(appealId: string, approvalId: string): string {
   const h = createHash('sha256').update(`appeal-lift:${appealId.toLowerCase()}:${approvalId}`).digest('hex');
-  // A version-5-shaped UUID from the hash: the control's request id is a UUID.
   return `${h.slice(0, 8)}-${h.slice(8, 12)}-5${h.slice(13, 16)}-${((parseInt(h.slice(16, 18), 16) & 0x3f) | 0x80).toString(16)}${h.slice(18, 20)}-${h.slice(20, 32)}`;
 }
 
-/** The founder control area each appealable restriction lives in, and the prefix of its `restriction_ref`. */
 const AREA: Readonly<Record<AppealRestriction, 'trading' | 'identity'>> = { trading_restricted: 'trading', staff_freeze: 'identity' };
 const REF_PREFIX: Readonly<Record<AppealRestriction, string>> = { trading_restricted: 'trading', staff_freeze: 'staff_freeze' };
 
-/**
- * The restriction as it stands: whether it holds, its version and the database clock. A trading restriction is its own
- * row; a staff freeze is the account's status and control version. `lock` locks the row for an update or shares it (an
- * uphold only reads it); `none` reads a row the transaction already holds.
- */
 async function heldNow(
   tx: Sql | TransactionSql,
   userId: string,
@@ -130,7 +101,6 @@ async function heldNow(
   return row ?? { restricted: false, version: '0', now: new Date() };
 }
 
-/** The restriction's version an appeal names, from its `restriction_ref`. */
 function refVersion(ref: string): string {
   return ref.slice(ref.indexOf(':') + 1);
 }
@@ -172,7 +142,6 @@ export class AccountAppeals {
     };
   }
 
-  /** The owner's window, and every appeal this person filed, newest first. */
   async mine(userId: string): Promise<AppealsMine> {
     const rows = await this.sql<AppealRow[]>`
       SELECT ${this.sql.unsafe(COLUMNS)}
@@ -180,7 +149,6 @@ export class AccountAppeals {
     return { windowDays: this.options.windowDays ?? null, appeals: rows.map((r) => this.present(r)) };
   }
 
-  /** Open appeals, oldest first, for compliance. */
   async queue(limit: number): Promise<AppealForStaff[]> {
     const rows = await this.sql<AppealRow[]>`
       SELECT ${this.sql.unsafe(COLUMNS)}
@@ -188,17 +156,11 @@ export class AccountAppeals {
     return rows.map((r) => this.presentForStaff(r));
   }
 
-  /** A signed-in person's appeal: the trading restriction, from the account status page. */
   async submit(userId: string, input: AppealSubmitInput): Promise<Appeal> {
     if (input.restriction !== 'trading_restricted') throw new AppealError('identity.appeal_no_restriction');
     return this.file(userId, 'trading_restricted', input.text, input.clientRequestId);
   }
 
-  /**
-   * A staff-frozen person's appeal, filed signed out once the sign-in name and password proved the account (the caller's
-   * part, `AuthService.proveAppellant`). It names the staff freeze. An active account signs in and appeals there; a
-   * closed one is refused, because identity keeps no flag that says a closure is final or open to appeal.
-   */
   async submitSignedOut(
     proved: { userId: string; status: 'active' | 'frozen' | 'closed' },
     input: Pick<AppealSubmitInput, 'text' | 'clientRequestId'>,
@@ -208,11 +170,6 @@ export class AccountAppeals {
     return this.file(proved.userId, 'staff_freeze', input.text, input.clientRequestId);
   }
 
-  /**
-   * File an appeal. Order: the owner's window must be set; a repeat of the same request returns the appeal it made; the
-   * restriction must hold, be one a founder control change set (so its setter is known), and have started inside the
-   * window; no other appeal may be open for it.
-   */
   private async file(userId: string, restriction: AppealRestriction, text: string, clientRequestId: string): Promise<Appeal> {
     const windowDays = this.options.windowDays;
     if (windowDays === undefined) throw new AppealError('identity.appeal_window_unset');
@@ -225,15 +182,10 @@ export class AccountAppeals {
         if (again.restriction !== restriction || again.text !== text) throw new AppealError('identity.appeal_request_conflict');
         return this.present(again);
       }
-      // The users row is locked above; a staff freeze is read from it.
       const held = await heldNow(tx, userId, restriction, restriction === 'staff_freeze' ? 'none' : 'update');
       if (!held.restricted) throw new AppealError('identity.appeal_no_restriction');
-      // Appealable only when identity knows who set it: the founder control change that set it at this version. A
-      // restriction with no such record (one set before the audit named it, or a freeze no founder made, such as a
-      // confirmed death notice) is refused here, so no appeal is filed that nobody could decide.
       const setBy = await restrictionSetBy(tx, userId, restriction, held.version);
       if (setBy.actor === null || setBy.at === null) throw new AppealError('identity.appeal_setter_unknown');
-      // The window runs from that change; a later write to the row does not restart it.
       if (held.now.getTime() > setBy.at.getTime() + windowDays * DAY_MS) throw new AppealError('identity.appeal_window_closed');
       const ref = `${REF_PREFIX[restriction]}:${held.version}`;
       const [open] = await tx<Array<{ id: string }>>`
@@ -248,13 +200,6 @@ export class AccountAppeals {
     });
   }
 
-  /**
-   * Decide an open appeal. Order, before anything changes: the reason list is set and holds the code; the appeal is open
-   * at the version read; the decider is neither the account holder nor anyone who set the restriction (who ran it or
-   * approved it). A repeat of a decision already recorded by the same person with the same outcome and code returns it
-   * unchanged. The appeal row stays locked for the whole decision, the lift's control call included, so a lift and an
-   * uphold of one appeal never interleave.
-   */
   async decide(context: Context, input: AppealDecideInput): Promise<AppealForStaff> {
     const deciderId = context.principal!.userId.toLowerCase();
     if (this.options.decisionReasons.size === 0) throw new AppealError('identity.appeal_reasons_unset');
@@ -267,7 +212,6 @@ export class AccountAppeals {
       this.assertDecidable(row, deciderId, input);
       if (input.decision === 'lift') {
         if (input.restrictionVersion !== refVersion(row.restriction_ref)) throw new AppealError('identity.appeal_restriction_changed');
-        // A lift this appeal already ran (the process stopped before the appeal moved) is done: never run it twice.
         if (!(await liftedByAppeal(tx, row))) {
           const controls = this.options.controls;
           if (!controls) throw new AppealError('identity.appeal_lift_unconfigured');
@@ -287,7 +231,6 @@ export class AccountAppeals {
             );
         }
       } else {
-        // An uphold names the restriction it upholds: one lifted or replaced since the appeal was filed is not this one.
         const held = await heldNow(tx, row.user_id, row.restriction, 'share');
         if (!held.restricted || held.version !== refVersion(row.restriction_ref))
           throw new AppealError('identity.appeal_restriction_changed');
@@ -330,17 +273,10 @@ export class AccountAppeals {
       .filter((id): id is string => id !== null)
       .map((id) => id.toLowerCase());
     if (deciderId === row.user_id || setters.includes(deciderId)) throw new AppealError('identity.appeal_decider_restricted');
-    // Fail closed: with no record of who set the restriction, nobody can be shown not to be its setter. Filing refuses
-    // such a restriction; this holds for an appeal filed before it did.
     if (row.restricted_by === null) throw new AppealError('identity.appeal_setter_unknown');
   }
 }
 
-/**
- * Who set the restriction now in force, and when: the founder control change that set it at this version, its
- * actor and its four-eyes approver. Null fields when identity keeps no such row (a restriction set before the audit named
- * it, or a freeze no founder made): such a restriction cannot be appealed (`identity.appeal_setter_unknown`).
- */
 async function restrictionSetBy(
   tx: Sql | TransactionSql,
   userId: string,
@@ -356,7 +292,6 @@ async function restrictionSetBy(
   return { actor: row?.actor_id ?? null, approver: row?.approver ?? null, at: row?.at ?? null };
 }
 
-/** Whether a founder control change already released this appeal's restriction with the appeal as its reason. */
 async function liftedByAppeal(tx: TransactionSql, row: AppealRow): Promise<boolean> {
   const [found] = await tx<Array<{ audit_id: string }>>`
     SELECT audit_id FROM founder_control_audit
@@ -367,10 +302,6 @@ async function liftedByAppeal(tx: TransactionSql, row: AppealRow): Promise<boole
   return found !== undefined;
 }
 
-/**
- * "Your appeal was decided": one notice per decision to the account's proved address, keyed by the appeal (an appeal is
- * decided once). It names the outcome only; the reason's words are on the account status page.
- */
 async function queueAppealDecidedNotice(
   tx: TransactionSql,
   input: { userId: string; appealId: string; outcome: 'lifted' | 'upheld'; now: Date },
@@ -388,7 +319,6 @@ async function queueAppealDecidedNotice(
     ON CONFLICT (dedupe_key) WHERE dedupe_key IS NOT NULL DO NOTHING`;
 }
 
-/** `IDENTITY_APPEAL_WINDOW_DAYS`: blank or unset is undefined (appeals closed); otherwise 1 to 3650 whole days. */
 export function parseAppealWindowDays(raw: string | undefined): number | undefined {
   if (raw === undefined || raw.trim() === '') return undefined;
   if (!/^\d{1,4}$/.test(raw.trim())) throw new Error('IDENTITY_APPEAL_WINDOW_DAYS must be whole days, 1 to 3650');

@@ -1,17 +1,14 @@
 // @vitest-environment happy-dom
-// INTAFACED/intafaced#14521 (J-derivatives-05 #7): a margin move between the main account and a sub-account takes the
-// venue's own margin asset. Hyperliquid keeps perpetual margin (`USDC-PERP`) apart from spot `USDC`, and its adapter moves
-// only the perpetual one, so a room that sent spot `USDC` was refused there. The free margin shown for the main account
-// and for each sub-account is that same balance, never the spot one beside it.
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, expect, it, vi } from 'vitest';
+import { venueSubAccountAssetSchema } from '@intafaced/contracts/trade-venue-door';
+import { TestVenueProvider } from '../venue/venue.testkit';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 const AS_OF = '2026-12-07T10:00:00.000Z';
 const SUB = '0x00000000000000000000000000000000000000a1';
-// A venue that keeps the two apart: spot USDC and the perpetual account's USDC, each with its own free figure (TEST).
 const balance = (asset: string, free: string) => ({ asset, free, locked: '0', total: free });
 const MAIN = [balance('USDC', '900'), balance('USDC-PERP', '250.5')];
 const ON_SUB = [balance('USDC', '40'), balance('USDC-PERP', '12.25')];
@@ -29,10 +26,6 @@ const readOf = (key: string) => {
 vi.mock('../../protocol', async (original) => ({
   ...(await original<object>()),
   usePolled: (_load: unknown, key: string) => readOf(key),
-}));
-vi.mock('../venue/venue-words', async (original) => ({
-  ...(await original<object>()),
-  useVenueApi: () => ({}),
 }));
 
 const { SubAccounts } = await import('./AllVenuesPositions');
@@ -52,7 +45,7 @@ const VENUE = {
   down: null,
   modes: ['one_way'],
   moves: false,
-  marginAsset: 'USDC-PERP',
+  marginAsset: venueSubAccountAssetSchema.parse('USDC-PERP'),
 } as const;
 
 function draw(run: Parameters<typeof SubAccounts>[0]['run']): HTMLElement {
@@ -61,7 +54,9 @@ function draw(run: Parameters<typeof SubAccounts>[0]['run']): HTMLElement {
   root = createRoot(host);
   act(() =>
     root!.render(
-      <SubAccounts owner="0xowner" venue={VENUE} mainRows={[]} marketOf={() => null as never} run={run} onDone={() => undefined} />,
+      <TestVenueProvider api={{}}>
+        <SubAccounts owner="0xowner" venue={VENUE} mainRows={[]} marketOf={() => null as never} run={run} onDone={() => undefined} />
+      </TestVenueProvider>,
     ),
   );
   return host;

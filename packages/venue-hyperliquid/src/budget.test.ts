@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { WeightBudget, type VenueWeightBudget } from './budget.js';
 
-/** The box's one venue weight budget (budget.ts), on a clock the test moves; a wait moves the clock by what it waits. */
 function setup(budget: Partial<VenueWeightBudget> = {}) {
   let nowMs = Date.parse('2026-12-05T00:00:00.000Z');
   const b = new WeightBudget(
@@ -35,7 +34,6 @@ describe('the box venue weight budget', () => {
   it("J-derivatives-03 #1: one person alone on the box spends the persons' whole room, past perAccount (#13849)", async () => {
     const { b } = setup({ waitMs: 0 });
     expect((await b.admit('background', null, 20)).ok).toBe(true);
-    // Background holds its floor, so all 80 left are the persons'; with nobody else reading, this desk's review goes.
     for (let i = 0; i < 4; i += 1) expect((await b.admit('person', '0xa', 20)).ok).toBe(true);
     expect(b.used({ user: '0xa' })).toBe(80);
     expect(b.share('0xa')).toBe(100);
@@ -54,7 +52,6 @@ describe('the box venue weight budget', () => {
     for (let i = 0; i < 3; i += 1) expect((await b.admit('person', '0xa', 20)).ok).toBe(true);
     expect(b.share('0xa')).toBe(80);
     nowMs += 47_000;
-    // 80 spent by 0xa, 20 kept for background's floor: 0xb waits 3 s for 0xa's first read to leave the window.
     const waiting = b.admit('person', '0xb', 20);
     await Promise.resolve();
     expect(sleeping.map((s) => s.ms)).toEqual([3_000]);
@@ -62,7 +59,6 @@ describe('the box venue weight budget', () => {
     nowMs += 3_000;
     sleeping.shift()!.wake();
     expect((await waiting).ok).toBe(true);
-    // 0xb now reads too: 0xa, holding 60 of its last minute, is past its half, so the room 0xa's reads free goes to 0xb.
     expect(b.used({ user: '0xa' })).toBe(60);
     expect(b.share('0xa')).toBe(40);
   });
@@ -73,7 +69,6 @@ describe('the box venue weight budget', () => {
     tick(10_000);
     for (let i = 1; i < 4; i += 1) expect((await b.admit('person', `0x${i}`, 20)).ok).toBe(true);
     tick(47_000);
-    // 80 spent, 20 kept for background's floor: the next person read waits until the first 20 leave the window, 3 s on.
     const read = await b.admit('person', '0x9', 20);
     expect(read.ok).toBe(true);
     expect(b.used()).toBe(80);
@@ -88,11 +83,9 @@ describe('the box venue weight budget', () => {
   it('persons leave background its floor, and background above its floor leaves persons as much spare', async () => {
     const { b } = setup({ waitMs: 0 });
     for (let i = 0; i < 4; i += 1) expect((await b.admit('person', `0x${i}`, 20)).ok).toBe(true);
-    // 80 of 100 spent by persons: the last 20 are background's floor.
     expect((await b.admit('person', '0x9', 20)).ok).toBe(false);
     expect((await b.admit('background', null, 20)).ok).toBe(true);
     const { b: idle } = setup({ waitMs: 0 });
-    // On an idle box background goes to its cap of 60, but no further than the box less the spare kept for persons (80).
     for (let i = 0; i < 3; i += 1) expect((await idle.admit('background', null, 20)).ok).toBe(true);
     expect((await idle.admit('person', '0x1', 20)).ok).toBe(true);
     expect((await idle.admit('background', null, 20)).ok).toBe(false);

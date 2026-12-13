@@ -269,7 +269,12 @@ test(`${J} #2 opens one run's trace: tool calls, timing, cost and the plan as ti
   for (const [index, event] of events.entries()) {
     const step = plan.nth(index);
     await expect(step).toContainText(`Plan ${event.sequence}: ${event.state}`);
-    await expect(step).toContainText(`${event.occurredAt.slice(11, 23)} UTC`);
+    const started = await page.evaluate(
+      (iso) =>
+        new Intl.DateTimeFormat('en', { hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23' }).format(new Date(iso)),
+      event.occurredAt,
+    );
+    await expect(step).toContainText(started);
     const next = events[index + 1];
     await expect(step.getByTestId('trace-took')).toHaveText(
       next ? `${Date.parse(next.occurredAt) - Date.parse(event.occurredAt)} ms` : 'the run ended here',

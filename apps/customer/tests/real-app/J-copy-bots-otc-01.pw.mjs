@@ -4,6 +4,7 @@ import path from 'node:path';
 import { keccak256, toHex } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
 import { test, expect } from './journey.mjs';
+import { shownStamp } from './clock.mjs';
 import { EDGE, ORIGIN, ROOT, api, fromUnits, journeyState, tool, signOutBrowser, toUnits } from './stack.mjs';
 import { fundedTrader, signIn, signUp, verify, verifyBasic } from './desk.mjs';
 import { listLeader, takeBest } from './copy.mjs';
@@ -695,9 +696,8 @@ test(`${J} #7 enters a fixed amount and starts: zero, above the per-order cap an
     // The as-of time is the venue's own read of that balance: the same instant the balance line above names.
     const asOf = (await refusal.innerText()).split(', as of ')[1].trim();
     await expect(wizard.getByText(`As the venue reports it, as of ${asOf}`, { exact: true })).toBeVisible();
-    const when = new Date(asOf);
-    expect(Number.isNaN(when.getTime()), `the as-of time ${asOf} is a time`).toBe(false);
-    expect(Math.abs(Date.now() - when.getTime()), 'read within the last few minutes').toBeLessThan(10 * 60_000);
+    const lastMinutes = await Promise.all(Array.from({ length: 11 }, (_, i) => shownStamp(page, Date.now() - i * 60_000)));
+    expect(lastMinutes, `the as-of time ${asOf} is a time read within the last few minutes`).toContain(asOf);
     // The fixed amount is the follow's cap: no copy may go past 20 USDC, each copy or in total.
     await fillLimits(wizard, { perOrder: '20', total: '20', fixed: '20' });
     await wizard.getByRole('button', { name: 'Next', exact: true }).click();

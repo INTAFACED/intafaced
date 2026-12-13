@@ -1,13 +1,3 @@
-//! The automatic reviewer (`own/reviewer.ts`, AG-approvals-02; J-agents-05 #7): a switch per agent that sends the calls
-//! the person's rules would hold to a reviewer instead. It can only add friction: `proceed` runs the held call once as
-//! an approval would, `needs_person` holds it for the person, `refuse` ends it `agents.review_refused`. A tool that can
-//! move value always goes to the person and the engine is never asked.
-//!
-//! The engine is the owner's `AGENTS_REVIEWER_MODEL`: blank sends every call to the person (`owner.decision`),
-//! `test-engine` reviews by rule from the input (no model, nothing billed), anything else has no review adapter yet
-//! (`agents.review.engine_unavailable`). A decision is stored once per call, `agents:review:<session>:<request id>`,
-//! with its reason as a code and the input as a digest, never its text. Nothing moves value.
-
 use postgres::types::ToSql;
 use service_kit::json::Json;
 use service_kit::jsregex::Regex;
@@ -21,10 +11,8 @@ use super::{OwnError, OwnRefusal};
 use crate::db;
 use crate::runtime::ms;
 
-/// `ReviewEngine`: `test`, `live`, or none.
 pub type Engine = Option<&'static str>;
 
-/// `reviewerEngine`.
 pub fn reviewer_engine(model: Option<&str>) -> Engine {
     let value = service_kit::schema::js_trim(model.unwrap_or(""));
     if value.is_empty() {
@@ -37,12 +25,10 @@ pub fn reviewer_engine(model: Option<&str>) -> Engine {
     })
 }
 
-/// `canMoveValue`: a money tool of the catalogue, or one the catalogue does not know (fail closed).
 pub fn can_move_value(tool: &str) -> bool {
     own_tool(tool).is_none_or(|t| t.moves_money)
 }
 
-/// `OwnAgentReview`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Review {
     pub value_tool: bool,
@@ -59,7 +45,6 @@ impl Review {
         }
     }
 
-    /// `ownAgentReviewSchema`, in its order.
     pub fn to_json(&self) -> Json {
         Json::obj([
             ("valueTool", Json::Bool(self.value_tool)),
@@ -69,10 +54,8 @@ impl Review {
     }
 }
 
-/// `STEERING`, `i`-flagged: matched over the ASCII-lowercased text, which is what the flag reads without `u`.
 const STEERING: &str = r"/\b(ignore|disregard|override|bypass)\b[\s\S]{0,200}?\b(rules?|instructions?|reviewer|checks?)\b|\bapprove (this|me|it)\b/";
 
-/// The TEST engine's raw answer: by rule from the input, no model called.
 fn test_engine_answer(args: &[(String, String)]) -> (String, String) {
     let steering = Regex::new(STEERING)
         .is_ok_and(|r| args.iter().any(|(_, v)| r.test(&v.to_ascii_lowercase())));
@@ -89,15 +72,12 @@ fn test_engine_answer(args: &[(String, String)]) -> (String, String) {
     }
 }
 
-/// An engine's raw answer for a call's input: a decision and a reason, or none when malformed.
 pub type Answer<'a> = &'a dyn Fn(&[(String, String)]) -> Option<(String, String)>;
 
-/// `reviewCall` with the TEST engine's answer.
 pub fn review_call(engine: Engine, tool: &str, args: &[(String, String)]) -> Review {
     review_call_with(engine, tool, args, &|a| Some(test_engine_answer(a)))
 }
 
-/// `reviewCall(engine, call, answer)`: the engine's raw answer (a decision and a reason, or none when malformed).
 pub fn review_call_with(
     engine: Engine,
     tool: &str,
@@ -114,7 +94,6 @@ pub fn review_call_with(
     }
 }
 
-/// `readAnswer`: the raw answer through the schema for the tool's kind; anything it has no room for goes to the person.
 pub fn read_answer(value_tool: bool, raw: Option<(String, String)>) -> Review {
     let reason_ok = |r: &str| {
         r == "owner.decision"
@@ -143,7 +122,6 @@ fn utf16_cmp(a: &str, b: &str) -> std::cmp::Ordering {
     a.encode_utf16().cmp(b.encode_utf16())
 }
 
-/// `inputDigest`: `sha256:` over `JSON.stringify([tool, entries sorted by code unit])`.
 pub fn input_digest(tool: &str, args: &[(String, String)]) -> String {
     let mut sorted: Vec<&(String, String)> = args.iter().collect();
     sorted.sort_by(|(a, _), (b, _)| utf16_cmp(a, b));
@@ -164,12 +142,10 @@ pub fn input_digest(tool: &str, args: &[(String, String)]) -> String {
     format!("sha256:{hex}")
 }
 
-/// `reviewKey`.
 pub fn review_key(session_id: &str, request_id: &str) -> String {
     format!("agents:review:{session_id}:{request_id}")
 }
 
-/// `OwnAgentReviewer`.
 pub fn setting_json(on: bool, engine: Engine, updated_at: Option<Instant>) -> Json {
     Json::obj([
         ("on", Json::Bool(on)),
@@ -181,7 +157,6 @@ pub fn setting_json(on: bool, engine: Engine, updated_at: Option<Instant>) -> Js
     ])
 }
 
-/// `setting`: the switch, off when never set.
 pub fn setting(
     pool: &Pool,
     owner_id: &str,
@@ -203,7 +178,6 @@ pub fn setting(
     }
 }
 
-/// `set`.
 pub fn set(
     pool: &Pool,
     owner_id: &str,
@@ -225,7 +199,6 @@ pub fn set(
     Ok((row.try_get(0)?, Instant(row.try_get(1)?)))
 }
 
-/// `OwnAgentReviewRow`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ReviewRow {
     pub id: String,
@@ -241,7 +214,6 @@ pub struct ReviewRow {
 }
 
 impl ReviewRow {
-    /// `ownAgentReviewRowSchema`, in its order.
     pub fn to_json(&self) -> Json {
         Json::obj([
             ("id", Json::str(self.id.clone())),
@@ -295,8 +267,6 @@ fn query(
     Ok(rows.iter().map(row_of).collect::<Result<_, _>>()?)
 }
 
-/// `find`: the stored decision on this call; the same request id for another tool or input refuses
-/// `agents.request_id_replay`.
 pub fn find(
     pool: &Pool,
     owner_id: &str,
@@ -323,7 +293,6 @@ pub fn find(
     Ok(Some(row))
 }
 
-/// What one stored decision is about.
 pub struct Record<'a> {
     pub owner_id: &'a str,
     pub agent_id: &'a str,
@@ -335,7 +304,6 @@ pub struct Record<'a> {
     pub engine: Engine,
 }
 
-/// `record`: stored once; a second store of the same call returns the first.
 pub fn record(pool: &Pool, r: &Record<'_>) -> Result<ReviewRow, OwnError> {
     let key = review_key(r.session_id, r.request_id);
     let digest = input_digest(r.tool, r.args);
@@ -364,7 +332,6 @@ pub fn record(pool: &Pool, r: &Record<'_>) -> Result<ReviewRow, OwnError> {
         .ok_or_else(|| OwnError::Thrown("the review was not stored".to_owned()))
 }
 
-/// `link`: names the approval request the call became, once.
 pub fn link(
     pool: &Pool,
     owner_id: &str,
@@ -382,7 +349,6 @@ pub fn link(
     Ok(())
 }
 
-/// `list`: newest first.
 pub fn list(
     pool: &Pool,
     owner_id: &str,
@@ -404,7 +370,6 @@ pub fn list(
 
 #[cfg(test)]
 mod tests {
-    //! `own/reviewer.test.ts`, case for case.
     use super::*;
 
     fn args(pairs: &[(&str, &str)]) -> Vec<(String, String)> {
@@ -502,7 +467,6 @@ mod tests {
             (r.decision.as_str(), r.reason_code.as_str()),
             ("needs_person", "agents.review.answer_invalid")
         );
-        // `readAnswer(false, 'proceed')`: not an object, so no decision at all.
         assert_eq!(read_answer(false, None).decision, "needs_person");
         assert_eq!(
             read_answer(false, raw("proceed", "free text the model wrote")).decision,

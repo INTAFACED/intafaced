@@ -1,15 +1,3 @@
-//! The REST doors `index.ts` mounts through an exported register function, each answered as far as its first checks:
-//! Fastify's body parser, the signing service (`verifyServiceRequest`, the body always bound), the one service the
-//! door is for, and the body's own check. Past those a door is owed by its slice, as a tRPC call is.
-//!
-//! - `POST /internal/closure-check` (`closure/closure-check.ts`): svc-identity, `parseClosureCheckBody`.
-//! - `POST /internal/agents/team-membership` (`agents/team-membership.ts`): svc-agents,
-//!   `agentsTeamMembershipRequestSchema`.
-//! - `POST /internal/agents/usage-payment` (`agents/usage-payment.ts`): svc-agents, `agentsUsagePaymentRequestSchema`.
-//!
-//! The two contract schemas are recorded with the tRPC inputs (`schemas.json`, under the door's name) and held by
-//! `tests/input_parity.rs`; the closure check's own parser is written here, held by `tests/closure_body.rs`.
-
 use service_kit::json::{self, Json};
 use service_kit::s2s_verify::BodyBind;
 use service_kit::schema::Value;
@@ -17,30 +5,22 @@ use service_kit::server::{Request, Response};
 
 use super::{BankDoor, Slice, inputs};
 
-/// One REST door.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct RestDoor {
     pub path: &'static str,
-    /// The only service it answers.
     pub caller: &'static str,
-    /// Its refusal of any other signed service.
     pub forbidden: (&'static str, &'static str),
-    /// Its refusal of a body that is not in shape.
     pub invalid: (&'static str, &'static str),
     pub body: BodyCheck,
     pub slice: Slice,
 }
 
-/// How a door reads its body.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum BodyCheck {
-    /// `parseClosureCheckBody`.
     ClosureCheck,
-    /// A recorded zod schema, by the door's name in `schemas.json`.
     Schema,
 }
 
-/// The doors, in the order `index.ts` registers them.
 pub const DOORS: [RestDoor; 3] = [
     RestDoor {
         path: "/internal/closure-check",
@@ -84,7 +64,6 @@ pub const DOORS: [RestDoor; 3] = [
 ];
 
 impl RestDoor {
-    /// The door's name, as the wire replay and `schemas.json` name it.
     pub fn name(&self) -> String {
         format!("POST {}", self.path)
     }
@@ -110,7 +89,6 @@ pub(super) fn fastify_error(status: u16, code: &str, error: &str, message: &str)
     }
 }
 
-/// `assertNoPrototypePoison`: an own `__proto__` key anywhere, or a `constructor` object with its own `prototype`.
 fn poisoned(v: &Json) -> bool {
     match v {
         Json::Object(fields) => fields.iter().any(|(k, child)| {
@@ -124,7 +102,6 @@ fn poisoned(v: &Json) -> bool {
     }
 }
 
-/// Fastify's body parsers: the body as the handler reads it (`undefined` when absent), or Fastify's refusal.
 pub(crate) fn read_body(req: &Request<'_>) -> Result<Value, Response> {
     let unsupported = || {
         fastify_error(
@@ -172,10 +149,6 @@ pub(crate) fn read_body(req: &Request<'_>) -> Result<Value, Response> {
     }
 }
 
-/// What a `/trpc` request is answered before anything else reads it: Fastify's body parsers as the tRPC plugin sets
-/// them (JSON and multipart kept as text, Fastify's own text parser, anything else its 415), then tRPC's
-/// `getRequestInfo`, which serves a call other than a GET only in JSON (multipart, which no call takes, is not
-/// modelled). tRPC answers before it makes the context, so its refusal names no path and no request.
 pub(crate) fn trpc_media(req: &Request<'_>, dev: bool) -> Option<Response> {
     let unsupported = || {
         fastify_error(
@@ -208,7 +181,6 @@ pub(crate) fn trpc_media(req: &Request<'_>, dev: bool) -> Option<Response> {
     }
     let message = content_type.map_or_else(
         || "Missing content-type header".to_owned(),
-        // tRPC's own words, its missing closing quote included.
         |c| format!("Unsupported content-type \"{c}"),
     );
     let mut data = vec![
@@ -235,7 +207,6 @@ pub(crate) fn trpc_media(req: &Request<'_>, dev: bool) -> Option<Response> {
     })
 }
 
-/// `UUID` of `closure-check.ts`: any case, versions 1 to 8, the RFC variant.
 fn is_uuid(s: &str) -> bool {
     let b = s.as_bytes();
     if b.len() != 36 {
@@ -249,10 +220,8 @@ fn is_uuid(s: &str) -> bool {
     })
 }
 
-/// The most sub-accounts one closure check names (`MAX_SUB_ACCOUNTS`).
 const MAX_SUB_ACCOUNTS: usize = 100;
 
-/// `parseClosureCheckBody`: whether the body is a closure check (the parsed check itself is the slice's).
 pub fn closure_body_ok(body: &Value) -> bool {
     if !matches!(body, Value::Object(_)) {
         return false;
@@ -285,7 +254,6 @@ pub fn closure_body_ok(body: &Value) -> bool {
     !(sub_only && lower.iter().all(|id| *id == user))
 }
 
-/// The door's body check: whether the body is in shape.
 fn body_ok(door: &RestDoor, body: &Value) -> Result<bool, String> {
     match door.body {
         BodyCheck::ClosureCheck => Ok(closure_body_ok(body)),
@@ -293,7 +261,6 @@ fn body_ok(door: &RestDoor, body: &Value) -> Result<bool, String> {
     }
 }
 
-/// The REST door a request is for, answered as far as its first checks; `None` when it is for no REST door.
 pub fn answer(door: &BankDoor, req: &Request<'_>) -> Option<Response> {
     if req.method != "POST" {
         return None;

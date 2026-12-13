@@ -3,11 +3,6 @@ import { act, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { describe, expect, it, vi } from 'vitest';
 
-/**
- * `useBankView`'s lease: a handler made in one render keeps acting while the room shows the same person, session and
- * page, and retires once any of them changes: a room that re-renders for something else (a balance update) while a
- * lost-card report is in flight still reloads its list when the report returns, so the closed card reads Closed.
- */
 const session = { api: { canWrite: () => true }, userId: 'user-1' };
 vi.mock('../session', async (original) => ({
   ...(await original<typeof import('../session')>()),

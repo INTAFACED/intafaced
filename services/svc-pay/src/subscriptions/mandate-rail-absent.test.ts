@@ -25,7 +25,6 @@ describe('registered rails have no mandate pull', () => {
 
 describe('the fire path and the mandate product hold no pull helper', () => {
   it('neither the subscription service nor the mandate product offers a pull, approve or charge-against-mandate', async () => {
-    // Every export of both modules, and every method of the subscription service, by name: a pull added later is held.
     const pull = /chargeAgainstMandate|chargeMandate|pullMandate|cryptoPull|onchainPull|^approve$/i;
     const product: object = await import('./mandate-product.js');
     const fire: object = await import('./subscription-service.js');

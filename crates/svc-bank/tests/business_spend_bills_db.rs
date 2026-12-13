@@ -1,14 +1,3 @@
-//! J-bank-20 through the door (BK-bill-01 to BK-bill-03): the checks of `business/business-bills.db.test.ts`, a business
-//! paying its suppliers' bills from its account at the TEST partner bank. A bill uploaded twice is flagged and not paid
-//! until cleared; a pre-approved vendor's bill under its cap goes straight to payment and one over it to approvers;
-//! blank Bill Pay limits refuse; a split must add up and is our record beside the partner's one payment; a scheduled
-//! payment cancelled before send never reaches the partner; a declined payment and a returned one put the bill back in
-//! the inbox with the partner's reason, and a return is credited once. The ledger posts nothing.
-//!
-//! Ported as a unit test in `src/business_spend/bills/service.rs`: "the TEST reader reads only labelled lines, and never
-//! guesses". Where the TypeScript calls `businessBills.runDue` and `.returned` on the service, this drives the signed
-//! job doors `index.ts` mounts for them (`/internal/jobs/bill-pay/{run-due,returned}`). "Today" and "tomorrow" are the
-//! database's `current_date`, the clock the service compares a scheduled day with.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -52,7 +41,6 @@ const OWNER: u32 = 1;
 const BOOK: u32 = 2;
 const A1: u32 = 4;
 
-/// svc-ledger's posting freeze as the test sets it: open or frozen.
 #[derive(Clone)]
 struct Switch(Arc<Mutex<bool>>);
 
@@ -73,7 +61,6 @@ struct Bank {
     freeze: Switch,
 }
 
-/// A door over the stand-ins: the TEST partner on, the bill reader `test-lines`, the ledger counting every post.
 fn door_over(db: &TestDb, ledger: &Book, people: &People, freeze: &Switch) -> BankDoor {
     let env: BTreeMap<String, String> = [("APP_ENV", "test"), ("NODE_ENV", "test")]
         .iter()
@@ -136,8 +123,7 @@ fn door_over(db: &TestDb, ledger: &Book, people: &People, freeze: &Switch) -> Ba
 }
 
 fn bank() -> Option<Bank> {
-    let db = TestDb::new()?;
-    db.migrated();
+    let db = TestDb::new_migrated()?;
     let ledger = Book::default();
     let people = People::default();
     for (n, handle) in [
@@ -161,7 +147,6 @@ fn bank() -> Option<Bank> {
     })
 }
 
-/// A TEST bill: plain text with labelled lines.
 fn file(vendor: &str, reference: &str, amount: &str, due: &str, note: &str) -> String {
     STANDARD.encode(format!(
         "TEST BILL\nVendor: {vendor}\nReference: {reference}\nAmount: {amount}\nDue: {due}\n{note}"
@@ -184,7 +169,6 @@ impl Bank {
         self.call(who, path, input).ok()
     }
 
-    /// A job door, signed as svc-ops.
     fn job(&self, url: &str, body: &str) -> (u16, Json) {
         let mut headers = vec![("content-type".to_owned(), "application/json".to_owned())];
         headers.extend(s2s::legacy_headers("svc-ops", INTERNAL, body, system_seconds()).unwrap());
@@ -197,14 +181,12 @@ impl Bank {
         (res.status, json::parse(&res.body).unwrap_or(Json::Null))
     }
 
-    /// `businessBills.runDue({ limit: 10 })`, through its job door.
     fn run_due(&self) -> Json {
         let (status, body) = self.job("/internal/jobs/bill-pay/run-due", r#"{"limit":10}"#);
         assert_eq!(status, 200, "{}", body.compact());
         body
     }
 
-    /// `businessBills.returned(...)`, through its job door.
     fn returned(&self, payment_id: &str, reason: &str) -> Json {
         let (status, body) = self.job(
             "/internal/jobs/bill-pay/returned",
@@ -218,7 +200,6 @@ impl Bank {
         self.door.partner().partner.as_ref().unwrap()
     }
 
-    /// The partner's moves on the business's own account.
     fn moves(&self, account_id: &str) -> Vec<svc_bank::partner::Move> {
         self.partner().lock().moves(
             &format!("business:{account_id}"),
@@ -233,7 +214,6 @@ impl Bank {
         self.partner().lock().book.by_key(key).cloned()
     }
 
-    /// What the partner holds in the business's own account.
     fn held(&self, account_id: &str) -> String {
         let b = self.partner().lock().report(
             &AccountRef::main(&format!("business:{account_id}"), "USDT"),
@@ -242,7 +222,6 @@ impl Bank {
         format_amount(b.amount.unwrap())
     }
 
-    /// The next answer the partner gives for `user` is lost after the move is made.
     fn lose_next_reply(&self, user: &str) {
         let mut p = self.partner().lock();
         let mut sw = p.board.get(user);
@@ -250,12 +229,10 @@ impl Bank {
         p.board.set(user, sw);
     }
 
-    /// The ledger posted nothing.
     fn ledger_untouched(&self) {
         assert_eq!(self.ledger.calls(), 0, "{:?}", self.ledger.keys());
     }
 
-    /// A day on the database's clock, `offset` days from today.
     fn day(&self, offset: i32) -> String {
         self.db
             .client()
@@ -268,7 +245,6 @@ impl Bank {
         self.db.client().execute(statement, &[&payment_id]).unwrap();
     }
 
-    /// The owner's business with its money at the TEST partner: TEST 10000 USDT in the business's own partner account.
     fn business(&self) -> String {
         self.ok(OWNER, "testPartner.set", r#"{"custody":"off"}"#);
         let account_id = uuid();
@@ -386,7 +362,6 @@ fn n1_a_bill_uploaded_twice_the_second_is_flagged_may_be_a_duplicate_of_the_firs
         &first,
         r#"{"status":"inbox","vendor":"TEST Paper Co","amount":"150","duplicateOf":null,"extracted":{"label":"Preview · sample data"}}"#,
     );
-    // The same upload sent again under its id is the same bill, never a second one.
     assert_eq!(
         s(&b.upload(&acc, &content, &s(&first, "id")), "id"),
         s(&first, "id")
@@ -398,7 +373,6 @@ fn n1_a_bill_uploaded_twice_the_second_is_flagged_may_be_a_duplicate_of_the_firs
     );
     b.on_bill(OWNER, "businessBills.submit", &s(&second, "id"))
         .refused("bank.bill_duplicate_uncleared");
-    // A different file with the same vendor and reference is flagged too.
     let rescan = b.upload(
         &acc,
         &file(
@@ -411,7 +385,6 @@ fn n1_a_bill_uploaded_twice_the_second_is_flagged_may_be_a_duplicate_of_the_firs
         &uuid(),
     );
     assert_eq!(s(rescan.get("duplicateOf").unwrap(), "id"), s(&first, "id"));
-    // Only someone who manages the team clears it.
     b.join(&acc, BOOK, "maker");
     b.on_bill(BOOK, "businessBills.clearDuplicate", &s(&second, "id"))
         .refused("bank.business_role_forbidden");
@@ -446,7 +419,6 @@ fn n2_a_pre_approved_vendor_at_or_under_its_cap_goes_straight_to_payment_over_it
         &b.on_bill(OWNER, "businessBills.submit", &small).ok(),
         r#"{"status":"approved","preapproved":true,"approvalsNeeded":0}"#,
     );
-    // Limits blank: every payment refuses, and nothing reaches the partner.
     assert_eq!(
         b.ok(
             OWNER,
@@ -536,7 +508,6 @@ fn n3_a_split_is_our_record_beside_the_partners_one_payment_and_must_add_up_to_t
     );
     assert_eq!(moves[0].key, bill_pay_key(&bill, 1));
     assert_eq!(format_amount(moves[0].amount), "100");
-    // The same payment id again moves nothing more.
     b.pay(OWNER, &bill, &payment, None, splits).ok();
     assert_eq!(b.moves(&acc).len(), 1);
     b.ledger_untouched();
@@ -606,7 +577,6 @@ fn n4_a_scheduled_payment_cancelled_before_send_never_reaches_the_partner_and_th
     );
     let again = b.on_payment(OWNER, "businessBills.cancel", &payment).ok();
     assert_eq!(items(again.get("payments").unwrap()).len(), 1);
-    // The day comes: nothing is sent for it.
     b.sql(
         "UPDATE bank.business_bill_payments SET scheduled_for = current_date WHERE id = $1::text::uuid",
         &payment,
@@ -614,7 +584,6 @@ fn n4_a_scheduled_payment_cancelled_before_send_never_reaches_the_partner_and_th
     assert_eq!(b.run_due(), j(r#"{"sent":0,"declined":0,"unknown":0}"#));
     assert!(b.move_by_key(&bill_pay_key(&bill, 1)).is_none());
     assert_eq!(b.held(&acc), "10000");
-    // A scheduled one not cancelled is sent once on its day, and then cannot be cancelled.
     let second = uuid();
     b.pay(OWNER, &bill, &second, Some(&tomorrow), "[]").ok();
     b.sql(
@@ -635,7 +604,6 @@ fn n5_a_declined_payment_and_a_returned_one_the_partners_reason_the_bill_back_in
     let Some(b) = bank() else { return };
     let acc = b.business();
     b.ready(&acc);
-    // More than the partner holds: the partner declines, nothing moves.
     let big = s(
         &b.upload(
             &acc,
@@ -655,7 +623,6 @@ fn n5_a_declined_payment_and_a_returned_one_the_partners_reason_the_bill_back_in
     let text = s(declined.get("back").unwrap(), "text");
     assert!(text.contains("The partner reports"), "{text}");
     assert_eq!(b.held(&acc), "10000");
-    // Returned: paid once, then given back once as the partner reports it.
     let bill = s(
         &b.upload(
             &acc,
@@ -683,7 +650,6 @@ fn n5_a_declined_payment_and_a_returned_one_the_partners_reason_the_bill_back_in
             .count(),
         1
     );
-    // Corrected and paid again: a new attempt under a new key.
     b.on_bill(OWNER, "businessBills.submit", &bill).ok();
     let retry = b.pay(OWNER, &bill, &uuid(), None, "[]").ok();
     let attempts: Vec<(String, String, String)> = items(retry.get("payments").unwrap())

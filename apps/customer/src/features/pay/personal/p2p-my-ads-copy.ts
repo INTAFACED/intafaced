@@ -1,7 +1,5 @@
 import { defineCopy } from '../../../shared/i18n';
 
-// P-ads-merchant-06 (J-p2p-05 #1, #2): My Ads beyond the board. Each ad's state with why and since when, the daily edit
-// cap with when it starts again, closed ads with relist, and closing refused while orders are open.
 const en = {
   editSaving: 'Saving…',
   editSaved: 'Saved. Orders already open keep the terms they were taken on.',

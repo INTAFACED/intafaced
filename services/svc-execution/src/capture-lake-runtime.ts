@@ -1,10 +1,3 @@
-/**
- * connect.data-lake runtime capture on OMS snapshot polls (P-08).
- *
- * Records measured books and typed holes into fabric CaptureLake, then drains
- * to TSDB when owner env is complete. No invented retention — blank env stays
- * capture-log-only until shutdown flush attempt.
- */
 import { CaptureLake, drainFabricCaptureLakeToPersistence } from '@intafaced/venue-adapter';
 import { VenueUnavailableError } from '@intafaced/venue-contracts';
 import type { OmsSnapshotFn } from './oms-market-snapshot.js';
@@ -23,7 +16,6 @@ export type CaptureLakeRuntime = {
   readonly stop: () => Promise<void>;
 };
 
-/** Node stores timer delays in a signed 32-bit int and turns anything larger into a 1ms loop. */
 const MAX_DRAIN_INTERVAL_MS = 2_147_483_647;
 
 function drainIntervalMs(raw: string | undefined): number | undefined {
@@ -52,16 +44,12 @@ function wrapOmsSnapshotWithCapture(lake: CaptureLake, venueId: string, snapshot
       throw err;
     }
 
-    // The venue book is already in hand. A failed capture write is a hole beside
-    // that book, not a reason to hide it from the OMS caller.
     try {
       lake.recordBook(snap);
     } catch (err) {
       try {
         lake.recordHole(venueId, symbol, 'capture_failed', captureFailureDetail(err));
-      } catch {
-        // Writing the hole must not replace the fetched book.
-      }
+      } catch {}
     }
     return snap;
   };
@@ -95,7 +83,6 @@ export function createCaptureLakeRuntime(
         let task: Promise<void>;
         task = drainToPersistence(lake, env)
           .then((result) => {
-            // persistence.ok false is a refused drain, same as a rejection: not a successful flush.
             if (!result.persistence.ok) {
               throw result.persistence;
             }

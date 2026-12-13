@@ -1,10 +1,3 @@
-/**
- * The device camera reading a QR code, kept in step with a room so the room writes no effect of its own
- * (garden/no-effect-in-product). While `detector` is set, the camera is opened into the `video` element and read every
- * 300 ms; the first code found goes to `onCode` and reading stops. A camera the browser refuses goes to `onDenied`.
- * Setting `detector` to `null` (or leaving the room) stops reading and releases the camera, even one the browser is still
- * being asked for. The latest callbacks run.
- */
 import { useEffect, useRef, type RefObject } from 'react';
 
 interface CodeDetector {
@@ -29,7 +22,6 @@ export function useQrCamera(
       try {
         const opened = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } });
         stream = opened;
-        // Stopped while the browser was still asking: release the camera it just gave.
         if (stopped || !video.current) return opened.getTracks().forEach((track) => track.stop());
         video.current.srcObject = stream;
         await video.current.play();

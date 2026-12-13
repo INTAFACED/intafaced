@@ -10,21 +10,7 @@ import { registerPublicPayRest } from './public-rest.js';
 import { MemoryRestIdempotencyStore } from './rest-idempotency.js';
 import type { MerchantTeamRead } from './merchant-team-read.js';
 
-/** A TEST retry policy (the owner's value is PAY_WEBHOOK_RETRY_SCHEDULE_SECONDS): seven retries, eight attempts. */
 const TEST_RETRY_SCHEDULE = [60, 300, 1_800, 7_200, 43_200, 86_400, 86_400] as const;
-
-/**
- * THE MERCHANT SURFACE — reads (step 1) and mutations (step 2).
- *
- * Law: docs/adr/2026-08-07-pay-public-api-law.md.
- *
- * Step 1 weighted the one catastrophic read question: can a merchant id in a
- * query string reach somebody else's payments.
- *
- * Step 2 adds the money-path questions: Idempotency-Key required, same-key
- * replay, different-body conflict, ownership before the rail runs, decimal
- * strings on write, and refund needing its own scope.
- */
 
 const SECRET = 'a-pay-public-rest-edge-secret-long-enough-x';
 const OWNER = '11111111-1111-4111-8111-111111111111';
@@ -72,7 +58,6 @@ const paymentRow = {
 
 type Call = { method: string; args: unknown[] };
 
-/** Only the methods this surface touches. Everything else would be unused weight. */
 function stubPay(over: Partial<Record<string, unknown>> = {}): PayService & { calls: Call[] } {
   const calls: Call[] = [];
   const record =
@@ -100,7 +85,6 @@ function stubPay(over: Partial<Record<string, unknown>> = {}): PayService & { ca
       status: 'created' as const,
       capturedAmount: parseAmount('0'),
       railRef: null,
-      // Echo the rail REST resolved — mode honesty is derived from this field.
       railAdapter: input.railAdapter ?? paymentRow.railAdapter,
     })),
     authorize: record('authorize', async () => ({
@@ -336,8 +320,6 @@ describe('the spec is served, and describes what the routes actually do', () => 
       components?: { securitySchemes?: Record<string, unknown> };
     };
 
-    // Paths are relative to servers[url]=/api/pay/v1 (transform strips service BASE).
-    // Full merchant URL = server + path = /api/pay/v1/payments — never /api/pay/v1/v1/….
     expect(Object.keys(spec.paths)).toEqual(
       expect.arrayContaining([
         '/payments/{id}',
@@ -352,36 +334,17 @@ describe('the spec is served, and describes what the routes actually do', () => 
     );
     expect(Object.keys(spec.paths).some((p) => p.startsWith('/v1/'))).toBe(false);
     expect(spec.components?.securitySchemes).toHaveProperty('apiKey');
-    // External path merchants call — edge prefix intact. Service mount is /v1.
     expect(spec.servers?.map((s) => s.url)).toContain('/api/pay/v1');
   });
 
-  /**
-   * THE CONTRACT AND THE ROUTER, COMPARED IN BOTH DIRECTIONS.
-   *
-   * The test above uses `arrayContaining`, which catches a route that vanished
-   * from the spec and nothing else. Two failures pass it:
-   *
-   *   · the spec DESCRIBES a route that is not mounted — a generated client
-   *     compiles and 404s at runtime;
-   *   · the spec OMITS a route that IS mounted — an undocumented public write
-   *     path on a payment API, which is how a surface grows in the dark.
-   *
-   * A machine-readable contract that lies is worse than none, so this compares
-   * the two SETS rather than checking membership one way. Derived from Fastify's
-   * own `onRoute` hook, not from a hand-kept list that would drift with it.
-   */
   it('describes every mounted route and no route that is not mounted', async () => {
     const mounted = new Set<string>();
     const built = Fastify({ logger: false });
     built.addHook('onRoute', (route) => {
-      // HEAD is generated for every GET; the spec does not document it.
+      // External: HEAD is generated for every GET; the spec does not document it.
       const methods = Array.isArray(route.method) ? route.method : [route.method];
       if (methods.every((m) => m === 'HEAD')) return;
-      // `{ hide: true }` is the spec's own opt-out — openapi.json describing
-      // itself is noise, and it is the one route legitimately absent below.
       if ((route.schema as { hide?: boolean } | undefined)?.hide) return;
-      // Service mount (/v1/…) to advertised path (servers[0] = /api/pay/v1).
       const path = route.url.startsWith('/v1') ? route.url.slice('/v1'.length) || '/' : route.url;
       mounted.add(path.replace(/:([A-Za-z0-9_]+)/g, '{$1}'));
     });
@@ -390,29 +353,18 @@ describe('the spec is served, and describes what the routes actually do', () => 
       serviceName: 'svc-pay',
       pay: stubPay(),
       idempotency: new MemoryRestIdempotencyStore(),
-      // Webhook routes are conditional on this dep, so it must be present or the
-      // comparison would quietly be over the smaller surface.
       webhooks: new MerchantWebhookService(new MemoryMerchantWebhookStore(), { retryScheduleSeconds: TEST_RETRY_SCHEDULE }),
     });
     await built.ready();
     const described = new Set(Object.keys((built.swagger() as { paths: Record<string, unknown> }).paths));
     await built.close();
 
-    // Non-vacuity: two empty sets are equal, and would make this test a comment.
-    //
-    // TWELVE PATHS — OpenAPI keys by path; GET+POST share `/payments`,
-    // `/webhook-endpoints`, and `/payment-links`.
-    //   payments: /payments, /payments/{id}, …/authorize, …/capture, …/refund
-    //   payment-links: /payment-links, /payment-links/{id}
-    //   balances: /balances
-    //   webhooks: /webhook-endpoints, /webhook-endpoints/{id},
-    //             /webhook-endpoints/{id}/enable, /webhook-deliveries
     expect(mounted.size).toBe(12);
     expect([...described].sort()).toEqual([...mounted].sort());
   });
 
   /**
-   * The test above is named 'without shipping a static file server' and, until
+   * External: The test above is named 'without shipping a static file server' and, until
    * this one existed, asserted only that the spec returns 200. The absent half
    * of its own title was unchecked — which is how `@fastify/swagger-ui` could be
    * re-added, pull `@fastify/static` back in, and leave every test green.
@@ -429,9 +381,6 @@ describe('the spec is served, and describes what the routes actually do', () => 
   it('mounts no browsable API console — the refusal is asserted, not just commented', async () => {
     app = await build();
 
-    // Every path @fastify/swagger-ui serves by default or by common config.
-    // Include both the service mount (/v1) and the external edge path so a
-    // future mount-prefix mistake cannot reintroduce a console on either.
     const consoleRoutes = [
       '/documentation',
       '/documentation/',
@@ -461,7 +410,6 @@ describe('step 2 — mutating paths + Idempotency-Key (ADR §2.2)', () => {
     railAdapter: 'card-sandbox',
   };
 
-  /** Step-2 fixtures use a sandbox key so createPayment may name card-sandbox. */
   function sandboxSigned(p: Principal = principal({ key_env: 'sandbox', kid: 'key-sandbox' })): Record<string, string> {
     return signed(p);
   }
@@ -498,7 +446,6 @@ describe('step 2 — mutating paths + Idempotency-Key (ADR §2.2)', () => {
     expect(res.json().amount).toBe('1.1');
     expect(pay.calls.some((c) => c.method === 'createPayment')).toBe(true);
     const args = pay.calls.find((c) => c.method === 'createPayment')!.args[0] as { amount: bigint };
-    // parseAmount('1.10') — scaled bigint, never a number on the wire.
     expect(typeof args.amount).toBe('bigint');
   });
 
@@ -571,9 +518,6 @@ describe('step 2 — mutating paths + Idempotency-Key (ADR §2.2)', () => {
     expect(auth.statusCode).toBe(200);
     expect(auth.json().status).toBe('authorized');
 
-    // Wire shape only: REST forwards optional amount. Real PayService refuses
-    // partial capture (`pay.partial_capture_unsupported`) — money suite / service
-    // tests pin that; stub must not be read as product support for partials.
     const capture = await app.inject({
       method: 'POST',
       url: `/v1/payments/${PAYMENT}/capture`,
@@ -633,6 +577,23 @@ describe('step 2 — mutating paths + Idempotency-Key (ADR §2.2)', () => {
       const opts = pay.calls.find((c) => c.method === 'refund')!.args[2] as { refundId?: string };
       expect(opts.refundId).toMatch(new RegExp(`^rest:${PAYMENT}:[0-9a-f]{24}$`));
     }
+  });
+
+  // Catches: restRefundId's paymentId/Idempotency-Key separator changing (NUL to space or none), which gives every in-flight REST refund a new ledger key and lets a retry across a deploy refund twice; the other refund tests only match the key's shape, not its value.
+  it('a REST refund with no body refundId keeps the exact ledger key main computed: NUL-separated digest', async () => {
+    const pay = stubPay();
+    app = await build(pay);
+
+    const res = await app.inject({
+      method: 'POST',
+      url: `/v1/payments/${PAYMENT}/refund`,
+      headers: { ...signed(), 'content-type': 'application/json', 'idempotency-key': 'ref:pin' },
+      payload: { amount: '0.50' },
+    });
+
+    expect(res.statusCode).toBe(200);
+    const opts = pay.calls.find((c) => c.method === 'refund')!.args[2] as { refundId?: string };
+    expect(opts.refundId).toBe(`rest:${PAYMENT}:beacd0fd84e1b4a19859829c`);
   });
 
   it('does not let a writer refund — pay:refund is its own authority', async () => {
@@ -1152,7 +1113,6 @@ describe('payment-links — REST translation of createLink / listLinks / deactiv
 });
 
 describe('the rail reference for a team member (M-adv-payments-core-01)', () => {
-  // One team member per role on MERCHANT: a viewer reads the reference masked, finance (who may unmask) reads it clear.
   const teamOf = (role: 'viewer' | 'developer' | 'finance'): MerchantTeamRead =>
     ({
       allows: async (userId: string | undefined, merchantId: string, permission: string) =>
@@ -1205,7 +1165,6 @@ describe('the sandbox fence (#12767): a sandbox key never reaches a live merchan
   const json = { 'content-type': 'application/json' };
   const ENDPOINT_URL = 'https://merchant.example/hooks/live';
 
-  /** Every merchant route that is not a payment route, as the issue lists them, with a request its schema accepts. */
   const routes = (endpointId: string) =>
     [
       { method: 'GET', url: `/v1/balances?merchantId=${MERCHANT}&assetId=USDT` },
@@ -1246,9 +1205,7 @@ describe('the sandbox fence (#12767): a sandbox key never reaches a live merchan
     for (const [route, answer] of Object.entries(answers)) {
       expect(answer, route).toEqual([403, 'pay.sandbox_key_refused']);
     }
-    // Refused before anything was read: no ownership lookup, no balance, no link.
     expect(pay.calls).toEqual([]);
-    // The merchant's live receiver is still on, and no second endpoint was added.
     const endpoints = await store.listEndpoints(MERCHANT, { limit: 50 });
     expect(endpoints.map((e) => [e.id, e.status])).toEqual([[live.id, 'active']]);
   });

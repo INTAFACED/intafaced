@@ -1,9 +1,7 @@
 import type { ApiResult } from '../../shared/api';
 
-/** Region codes that name no country. The service refuses the same list. */
 const NOT_COUNTRIES = new Set(['EU', 'EZ', 'UN', 'QO', 'XA', 'XB', 'ZZ']);
 
-/** True when `code` is the region's current code, not a retired alias (UK for GB, YU and CS for RS, DD for DE). */
 function isCurrentRegion(code: string): boolean {
   try {
     return Intl.getCanonicalLocales(`und-${code}`)[0] === `und-${code}`;
@@ -12,11 +10,6 @@ function isCurrentRegion(code: string): boolean {
   }
 }
 
-/**
- * Every ISO country the browser can name, once each, sorted by its name in `locale`. A retired code that
- * names the same country as its current one (UK and GB both "United Kingdom") is left out, and no two
- * options ever share a name. The service checks each one again.
- */
 export function countryOptions(locale: string): Array<{ code: string; name: string }> {
   let names: Intl.DisplayNames;
   try {
@@ -39,12 +32,17 @@ export function countryOptions(locale: string): Array<{ code: string; name: stri
   return out.sort((x, y) => x.name.localeCompare(y.name, locale));
 }
 
-/** Today as `YYYY-MM-DD`: the latest date the birth-date field accepts. */
-export function todayIso(now = new Date()): string {
-  return now.toISOString().slice(0, 10);
+export function birthDateIso(typed: string): string | null {
+  const text = typed.trim();
+  const iso = /^(\d{4})[-./ ](\d{1,2})[-./ ](\d{1,2})$/.exec(text);
+  const dayFirst = /^(\d{1,2})[-./ ]+(\d{1,2})[-./ ]+(\d{4})$/.exec(text) ?? /^(\d{2})(\d{2})(\d{4})$/.exec(text);
+  const [year, month, day] = iso ? [iso[1]!, iso[2]!, iso[3]!] : dayFirst ? [dayFirst[3]!, dayFirst[2]!, dayFirst[1]!] : [];
+  if (!year || !month || !day) return null;
+  const at = new Date(Date.UTC(Number(year), Number(month) - 1, Number(day)));
+  if (at.getUTCFullYear() !== Number(year) || at.getUTCMonth() !== Number(month) - 1 || at.getUTCDate() !== Number(day)) return null;
+  return `${year}-${month.padStart(2, '0')}-${day.padStart(2, '0')}`;
 }
 
-/** The refusals "About you" words itself. Anything else falls back to the shared failure card. */
 const SIGN_UP_CODES = [
   'identity.registration_closed',
   'identity.registration_open_unset',
@@ -72,7 +70,6 @@ export function signUpCode(result: Extract<ApiResult<unknown>, { ok: false }>): 
   return (SIGN_UP_CODES as readonly string[]).includes(result.code ?? '') ? (result.code as SignUpCode) : undefined;
 }
 
-/** Whole seconds until `until`, never negative. */
 export function secondsLeft(until: number, now = Date.now()): number {
   return Math.max(0, Math.ceil((until - now) / 1000));
 }

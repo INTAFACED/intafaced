@@ -7,6 +7,7 @@ import { launchDepthCopy } from './launch-depth-copy';
 import { draftIssues, EMPTY_DRAFT, LAUNCH_STEPS, normaliseSymbol, type AssessResult, type LaunchDraft } from './launch-journey';
 import type { ApiResult } from '../../shared/api';
 import { AGENTS_LAUNCH_ASSESS } from '@intafaced/contracts/agents-launch-procedures';
+import { Text } from '@intafaced/ui/lit';
 
 export function LaunchJourney({ onTab }: { onTab: (tab: 'Check') => void }) {
   const { Copy, t } = launchDepthCopy.useCopy();
@@ -136,9 +137,9 @@ export function LaunchCheck() {
       {outcome && !outcome.ok ? <p role="alert">{outcome.message}</p> : null}
       {outcome?.ok && outcome.data.status === 'refuse' ? (
         <div role="status">
-          <h3>
+          <Text as="h3" variant="label">
             <Copy k="resultRefuse" />
-          </h3>
+          </Text>
           <p>
             <Copy k={`refuse_${outcome.data.reason}`} />
           </p>
@@ -146,18 +147,18 @@ export function LaunchCheck() {
       ) : null}
       {outcome?.ok && outcome.data.status === 'annotation' ? (
         <div role="status">
-          <h3>
+          <Text as="h3" variant="label">
             <Copy k="resultAnnotation" />
-          </h3>
+          </Text>
           <StatRow
             items={[
               { label: t('lpLocks'), value: outcome.data.lpLocks },
               { label: t('vestings'), value: outcome.data.vestings },
             ]}
           />
-          <h3>
+          <Text as="h3" variant="label">
             <Copy k="flags" />
-          </h3>
+          </Text>
           {outcome.data.patternFlags.length ? (
             <ul>
               {outcome.data.patternFlags.map((flag) => (

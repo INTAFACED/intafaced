@@ -1,8 +1,3 @@
-/**
- * Durable topic choices, digest windows, command replay, and held summaries.
- * SQL matches drizzle/0010_notify_topic_digest.sql.
- */
-
 import type { Sql } from 'postgres';
 import { isNotifyTopic, topicPrefEnabled, type NotifyTopic } from './combined.js';
 import { assertDigestMode } from './digest.js';

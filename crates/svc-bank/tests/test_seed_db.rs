@@ -1,7 +1,3 @@
-//! `svc-bank test-seed`, the binary itself, on a real Postgres: what the local test stack's seed
-//! (`tooling/scripts/local-test-seed.mjs`) asks it. It opens a TEST earn pool and a TEST loan product through the
-//! crate's own code, lists them, makes the same pool again rather than a second one, keeps a refusal's code, and refuses
-//! to run outside a TEST stack before touching the database.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -16,7 +12,6 @@ use service_kit::json::{self, Json};
 
 use crate::support;
 
-/// One run: exit code and stdout as JSON.
 fn seed(url: &str, app_env: &str, op: &str, input: &str) -> (i32, Json) {
     let mut child = Command::new(env!("CARGO_BIN_EXE_svc-bank"))
         .args(["test-seed", op])
@@ -28,8 +23,6 @@ fn seed(url: &str, app_env: &str, op: &str, input: &str) -> (i32, Json) {
         .stderr(Stdio::piped())
         .spawn()
         .unwrap();
-    // A refusal can come before the binary reads its input, and it may exit before this write lands: a closed pipe
-    // then is that refusal's own outcome, judged by the exit code and the reply below, never a failure of the test.
     match child.stdin.take().unwrap().write_all(input.as_bytes()) {
         Err(e) if e.kind() == std::io::ErrorKind::BrokenPipe => {}
         other => other.unwrap(),
@@ -69,7 +62,6 @@ fn the_seed_opens_lists_and_reopens_its_test_pool_and_product() {
     };
     db.migrated();
 
-    // Nothing open yet: the list refuses by its code, which the seed reads as empty.
     let (code, empty) = seed(&db.url, "test", "list-pools", r#"{"limit":50}"#);
     assert_eq!(code, 1, "{}", empty.compact());
     let refused = empty.get("refused").unwrap();
@@ -80,13 +72,11 @@ fn the_seed_opens_lists_and_reopens_its_test_pool_and_product() {
     assert_eq!(field(&pool, "id"), "6c1d2f4e-0b7a-4c1e-8a2d-3f4b5c6d7e8f");
     assert_eq!(field(&pool, "status"), "open");
     assert_eq!(field(&pool, "assetId"), "USDT");
-    // Its opening rate is recorded with it, as the service's own create does.
     assert_eq!(
         db.count("SELECT count(*) FROM bank.earn_rate_changes WHERE rate_bps = 400"),
         1
     );
 
-    // The same pool again: the same row, not a second one.
     let (code, again) = seed(&db.url, "test", "create-pool", POOL);
     assert_eq!(code, 0, "{}", again.compact());
     assert_eq!(field(&again, "id"), field(&pool, "id"));
@@ -105,7 +95,6 @@ fn the_seed_opens_lists_and_reopens_its_test_pool_and_product() {
     assert_eq!(items(&products).len(), 1);
     assert_eq!(field(&items(&products)[0], "id"), field(&product, "id"));
 
-    // The service's own policy check is the judge: an incoherent policy refuses by its code and writes nothing.
     let bad = PRODUCT
         .replace("TEST · BTC", "TEST · bad BTC")
         .replace("\"targetLtvBps\":6500", "\"targetLtvBps\":9900");
@@ -120,7 +109,6 @@ fn the_seed_opens_lists_and_reopens_its_test_pool_and_product() {
 
 #[test]
 fn outside_a_test_stack_it_refuses_before_reading_the_database() {
-    // No database answers here: a refusal that came after a connection would fail differently.
     for app_env in ["production", "staging", ""] {
         let (code, out) = seed(
             "postgres://nobody:nothing@127.0.0.1:1/none_test",

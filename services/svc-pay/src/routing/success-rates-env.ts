@@ -1,13 +1,6 @@
 import { readOperatorDeclaredSuccessRate } from '../routing-inputs.js';
 import type { RailRoutingProfile } from './decide.js';
 
-/**
- * `PAY_CHECKOUT_SUCCESS_RATES`: the owner's declared success fraction per checkout rail, as
- * `railId:fraction` pairs (`crypto-native:0.97`). Blank declares none, so smart routing refuses every
- * rail with `pay.routing_approval_rate_unset` and the hosted page says the business cannot take
- * payment. A rail with no profile, a repeated rail or a fraction outside (0, 1] fails boot: a typo
- * here must not read as "no rate" and quietly turn checkout off, nor as a rate nobody declared.
- */
 export function parseCheckoutSuccessRates(
   raw: string | undefined,
   profiles: readonly RailRoutingProfile[],
@@ -37,7 +30,6 @@ export function parseCheckoutSuccessRates(
   return rates;
 }
 
-/** The profiles with the declared fractions laid on. A rail the owner did not name keeps no rate. */
 export function withSuccessRates(profiles: readonly RailRoutingProfile[], rates: Readonly<Record<string, string>>): RailRoutingProfile[] {
   return profiles.map((p) => (rates[p.railId] === undefined ? { ...p } : { ...p, successRate: rates[p.railId] }));
 }

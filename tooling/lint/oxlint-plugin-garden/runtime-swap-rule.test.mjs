@@ -1,7 +1,3 @@
-// garden/no-runtime-swap on planted files: replacing a method on an imported class's prototype fires, directly, through a
-// parameter, through an alias of the prototype or of the class, and through Object.assign / Object.defineProperty, and the
-// message names the fix; a flag, a read, a class of the same file, a browser global's polyfill, a plain helper and a test
-// file stay quiet. The count command reads the same findings.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
@@ -16,7 +12,6 @@ const OXLINT = join(ROOT, 'node_modules', '.bin', 'oxlint');
 const skip = !existsSync(OXLINT) && 'no node_modules';
 const RULE = 'garden/no-runtime-swap';
 
-/** oxlint's JSON diagnostics over planted files, linted with the root config. */
 function lint(files) {
   const config = JSON.parse(readFileSync(join(ROOT, '.oxlintrc.json'), 'utf8'));
   const dir = mkdtempSync(join(tmpdir(), 'garden-runtime-swap-'));
@@ -43,7 +38,6 @@ const ALIAS = 'services/svc-matching/src/engine/new-fence.ts';
 
 test('a method swapped on an imported class fires, directly and through aliases, and names the fix', skip, () => {
   const diagnostics = lint({
-    // The past mistake, as services/svc-trade/src/spot/gtd-gtt-place.ts wrote it, plus the direct and `??=` forms.
     [DIRECT]: [
       "import { TradeService } from './trade-service.js';",
       'export function install(ctor: typeof TradeService): void {',

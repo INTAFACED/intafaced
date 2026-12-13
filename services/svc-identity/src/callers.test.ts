@@ -3,22 +3,11 @@ import { SESSION_SCOPES, type Principal } from '@intafaced/auth';
 import { procedureCallers, type CallerRule, type Context } from '@intafaced/contracts';
 import { bootIdentity } from './boot.testkit.js';
 
-/**
- * Who may call each svc-identity procedure, listed from the router the service serves: `appRouter` as `index.ts` builds
- * it at start (boot.testkit.ts), so a router added there is listed here without anyone remembering to.
- */
-
-/** Stands in for the rank service of the one router built by hand below. */
 const stub: unknown = new Proxy(function stub() {}, {
   get: (_t, key) => (key === 'then' ? undefined : key === Symbol.toPrimitive ? () => '' : stub),
   apply: () => stub,
 });
 
-/**
- * Procedures still built on `protectedProcedure`, which checks only that some principal is present and leaves who may
- * call to each handler. This list only shrinks: each moves to `personProcedure`, `operatorProcedure` or
- * `scopedProcedure`, and then `protectedProcedure` stops being exported. Never add to it.
- */
 const NOT_YET_NAMED = [
   'account.compromised.markReviewed',
   'account.compromised.mine',

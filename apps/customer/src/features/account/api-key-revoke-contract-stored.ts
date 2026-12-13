@@ -1,7 +1,3 @@
-/**
- * What `features/account/api-key-revoke-contract.ts` keeps in this browser (never a service's answer), apart from its calls (moved by
- * tooling/codemod/hand-schemas/run.mjs).
- */
 import { z } from 'zod';
 
 export const uuid = z.string().guid();

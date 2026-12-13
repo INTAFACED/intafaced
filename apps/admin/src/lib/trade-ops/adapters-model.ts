@@ -1,9 +1,3 @@
-/**
- * The SBE adapter's own status as the founder console shows it (SP-order-02): svc-ws's SBE tape consumers, read through
- * svc-edge's `/admin/trade-ops/adapters/status`, with its own read state. Plain data, no money: the adapter carries
- * market data only.
- */
-
 interface SbeConsumerRow {
   readonly id: string;
   readonly marketId: string;

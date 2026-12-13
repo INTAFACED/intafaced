@@ -1,6 +1,3 @@
-//! `curriculum/media.db.test.ts` (AC-videos-02) against a real Postgres: a course item's video, captions and handouts,
-//! owner limits, the signed upload, the read-back check of size, leading bytes and SHA-256, and SRT / WebVTT captions
-//! checked line by line.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -54,8 +51,6 @@ fn limits() -> Limits {
     }
 }
 
-/// A store that holds what the test says, and records every read. An object's SHA-256 is the one its key was issued
-/// for (the stored bytes are the declared file) unless the test says otherwise.
 struct Objects {
     objects: Vec<(String, u64, Vec<u8>, Option<String>)>,
     reads: Mutex<Vec<String>>,
@@ -158,7 +153,6 @@ fn lesson_item(st: &Store) -> Item {
     }
 }
 
-/// `declare(itemId, over)` with the fields replaced (`"bytes":1001`).
 fn declare(item: &str, over: &[(&str, Json)]) -> service_kit::schema::Value {
     let mut fields: Vec<(String, Json)> = vec![
         ("itemId".into(), Json::str(item)),
@@ -181,7 +175,6 @@ fn confirm(m: &Media<'_>, id: &str, t: i64) -> Result<Json, Refusal> {
     m.confirm(id, t)
 }
 
-/// `rejects.toMatchObject({ code, message })`.
 fn both(r: Result<Json, Refusal>) -> (String, String) {
     match r {
         Err(Refusal::Academy(e)) => (e.code, e.message),
@@ -271,7 +264,6 @@ fn over_the_size_or_of_a_type_not_accepted_refuses_before_any_row_or_address_a_s
         )),
         "academy.upload_type_refused"
     );
-    // An accepted type whose content svc-academy cannot check is never taken.
     let plain = Limits {
         handout_types: Some(vec!["text/plain".into()]),
         ..limits()
@@ -334,18 +326,15 @@ fn an_intent_issues_a_signed_put_the_same_file_resumes_its_row_confirm_checks_si
     assert_eq!(s(&again, "media.id"), id);
     assert_eq!(s(&again, "media.fileName"), "renamed.webm");
 
-    // Nothing stored yet: the row stays pending.
     assert_eq!(
         code(confirm(&media(&st, &sg, &l, &Objects::empty()), &id, now())),
         "academy.upload_incomplete"
     );
-    // A partial object: still pending.
     let partial = Objects::new(vec![(key.clone(), 400, &WEBM, None)]);
     assert_eq!(
         code(confirm(&media(&st, &sg, &l, &partial), &id, now())),
         "academy.upload_incomplete"
     );
-    // The declared size, but not the declared file: still pending.
     let other = Objects::new(vec![(key.clone(), 800, &WEBM, Some(sha('f')))]);
     assert_eq!(
         both(confirm(&media(&st, &sg, &l, &other), &id, now())),
@@ -359,7 +348,6 @@ fn an_intent_issues_a_signed_put_the_same_file_resumes_its_row_confirm_checks_si
     let ready = confirm(&media(&st, &sg, &l, &whole), &id, now()).unwrap();
     matches(&ready, r#"{"state":"ready","refusal":null}"#);
     assert!(s(&ready, "url").contains(&key));
-    // A confirmed file answers again without a read, and a new intent for it needs no upload.
     matches(
         &confirm(&media(&st, &sg, &l, &whole), &id, now()).unwrap(),
         r#"{"state":"ready"}"#,
@@ -425,7 +413,6 @@ fn a_handout_declared_pdf_whose_bytes_are_png_is_refused_with_its_reason_and_nev
         &format!(r#"{{"id":"{id}","state":"refused","url":null}}"#),
     );
     assert!(s(&read, "media.0.refusal").contains("image/png"));
-    // The same bytes declared as what they are are checked again.
     let redeclared = media(&st, &sg, &l, &none)
         .intent(
             &handout(&[
@@ -536,7 +523,6 @@ fn captions_need_a_ready_video_a_malformed_srt_line_is_returned_and_nothing_stor
     );
     assert_eq!(s(&vtt, "media.videoId"), s(&video, "media.id"));
 
-    // A re-cut video becomes the item's video and starts with none of the old timings.
     let recut = m
         .intent(
             &declare(

@@ -4,7 +4,7 @@ import { ScrollTable, Waiting } from '../../more';
 import { useFocusOn } from '../../../shared/focus-on';
 import { useReveal } from '../../../shared/reveal';
 import { TabList, usePolled } from '../../protocol';
-import { closeWorstPrice } from '../../../screens/trade/futures/close-prices';
+import { closeWorstPrice } from '../screen/futures/close-prices';
 import { compareDecimal } from '../../../data/decimal';
 import {
   canonicalDecimal,
@@ -21,7 +21,7 @@ import {
   type VenuePositionMode,
   type VenueUp,
 } from '../venue-api';
-import { isNotOffered } from '../venue-api';
+import { isNotOffered, type VenueSubAccountAsset } from '../venue-api';
 import { VENUE_POLL_MS } from '../venue/poll';
 import { AsOfLine, Known, OutcomeLine, TestMark } from '../venue/volt/VoltVenue';
 import { keepsDraft, knownText, useTradingAddress, useVenueApi, type ActionResult, type RunAction } from '../venue/VenueKit';
@@ -43,17 +43,6 @@ import { AutoTopUpPanel } from './AutoTopUpPanel';
 import { MarginCalls, RiskAlertsPanel } from './RiskAlertsPanel';
 import { PreLiquidationStopPanel, StopOnRow, usePreLiquidationStops } from './PreLiquidationStop';
 
-/**
- * The desk's Positions panel, its All venues tab (J-derivatives-05; opened by `/trade/positions` and by
- * `/trade/futures?open=positions`): the person's futures positions on every connected venue with product tags and the
- * venue named, totals that are the sum of the rows, each position's details, the venue's position modes and the switch
- * between them where the venue offers one, a leverage change with the venue's margin difference stated before signing,
- * close all from a reviewed list, and the venue sub-accounts with their positions, the margin moved between them, and a
- * position moved where the venue moves positions. Every figure is the venue's own, with its time; the venue holds the
- * margin, INTAFACED holds none of it, and the ledger posts nothing. Its actions are signed through the desk's own `run`
- * (the desk's session and wallet), as every other action on the desk. The address's `?subAccount=` and
- * `?tab=margin-calls` open what they opened on the page.
- */
 export function AllVenuesPositions({ status, run }: { status: VenueUp; run: RunAction }) {
   const { t } = positionsCopy.useCopy();
   return (
@@ -71,22 +60,20 @@ function Owned({ children }: { children: (owner: string) => ReactNode }) {
   return <>{children(owner)}</>;
 }
 
-/** One connected venue, as its status names it. */
 interface Venue {
   readonly id: string;
   readonly name: string;
   readonly down: string | null;
   readonly modes: readonly VenuePositionMode[];
-  /** True where the venue moves an open position between the main account and a sub-account. */
   readonly moves: boolean;
-  /** The asset the venue keeps perpetual margin in (Hyperliquid: `USDC-PERP`, apart from spot `USDC`): what a margin move takes. */
-  readonly marginAsset: string;
+  /** External: Hyperliquid keeps perpetual margin in `USDC-PERP`, apart from spot `USDC`. */
+  readonly marginAsset: VenueSubAccountAsset | null;
 }
 
 function venuesOf(status: VenueUp): Venue[] {
   const listed = status.venues ?? [];
   if (listed.length === 0)
-    return [{ id: status.venue.id, name: status.venue.displayName, down: null, modes: ['one_way'], moves: false, marginAsset: 'USDC' }];
+    return [{ id: status.venue.id, name: status.venue.displayName, down: null, modes: ['one_way'], moves: false, marginAsset: null }];
   return listed
     .filter((v): v is typeof v & { venueId: string } => v.venueId !== null)
     .map((v) => ({
@@ -95,11 +82,10 @@ function venuesOf(status: VenueUp): Venue[] {
       down: v.health.state === 'down' ? String((v.health as { reason?: unknown }).reason ?? '') : null,
       modes: v.positionModes ?? ['one_way'],
       moves: v.positionMoves === true,
-      marginAsset: v.marginAsset ?? 'USDC',
+      marginAsset: v.marginAsset ?? null,
     }));
 }
 
-/** One position row, with the venue it is on. */
 interface Row {
   readonly venue: Venue;
   readonly position: VenuePosition;
@@ -108,11 +94,10 @@ interface Row {
 interface VenueRead {
   readonly venue: Venue;
   readonly positions: AsOf<VenuePosition[]> | null;
-  readonly fills: VenueFill[];
+  readonly fills: VenueFill[] | null;
   readonly failure: string | null;
 }
 
-/** How long back the room reads fills for break-even: the venue keeps them; a week covers any open position here. */
 const FILLS_WINDOW_MS = 7 * 24 * 3_600_000;
 
 function Room({ owner, status, run }: { owner: string; status: VenueUp; run: RunAction }) {
@@ -125,7 +110,7 @@ function Room({ owner, status, run }: { owner: string; status: VenueUp; run: Run
     async (signal) => {
       const data = await Promise.all(
         venues.map(async (v): Promise<VenueRead> => {
-          if (v.down !== null) return { venue: v, positions: null, fills: [], failure: null };
+          if (v.down !== null) return { venue: v, positions: null, fills: null, failure: null };
           const [p, f] = await Promise.all([
             venue.positions(owner, signal, { venueId: v.id }),
             venue.fills(owner, since, signal, { venueId: v.id }),
@@ -133,7 +118,7 @@ function Room({ owner, status, run }: { owner: string; status: VenueUp; run: Run
           return {
             venue: v,
             positions: p.ok ? p.data : null,
-            fills: f.ok ? f.data.value : [],
+            fills: f.ok ? f.data.value : null,
             failure: p.ok ? null : p.message,
           };
         }),
@@ -156,8 +141,6 @@ function Room({ owner, status, run }: { owner: string; status: VenueUp; run: Run
     `positions-markets:${ids}`,
     30_000,
   );
-  // null until the venue's listing is read: the product is then 'reading', never 'not published' (a listing read that
-  // failed is 'unread').
   const marketOf = (venueId: string, symbol: string): Listed => {
     const listing = markets.data?.[venueId];
     if (listing === undefined) return null;
@@ -165,7 +148,14 @@ function Room({ owner, status, run }: { owner: string; status: VenueUp; run: Run
     return listing.find((m) => m.symbol === symbol);
   };
   const rows: Row[] = (reads.data ?? []).flatMap((r) => (r.positions?.value ?? []).map((position) => ({ venue: r.venue, position })));
-  const fillsOf = (venueId: string) => reads.data?.find((r) => r.venue.id === venueId)?.fills ?? [];
+  const fillsOf = (venueId: string) => {
+    const read = reads.data?.find((r) => r.venue.id === venueId);
+    return read ? read.fills : null;
+  };
+  const perpsOf = (venueId: string) => {
+    const listing = markets.data?.[venueId];
+    return listing ? listing.filter((m) => m.kind === 'perpetual').map((m) => m.symbol) : null;
+  };
   const reload = () => reads.reload();
   const asked = new URLSearchParams(typeof location === 'undefined' ? '' : location.search);
   const addressed = asked.get('subAccount');
@@ -202,12 +192,7 @@ function Room({ owner, status, run }: { owner: string; status: VenueUp; run: Run
             desk={{ id: status.venue.id, name: status.venue.displayName }}
           />
           <LiquidationAftermath owner={owner} venues={venues.filter((v) => v.down === null)} />
-          <Modes
-            owner={owner}
-            venues={venues}
-            perpsOf={(venueId) => (markets.data?.[venueId] ?? []).filter((m) => m.kind === 'perpetual').map((m) => m.symbol)}
-            run={run}
-          />
+          <Modes owner={owner} venues={venues} perpsOf={perpsOf} run={run} />
           {addressed ? <AddressedSubAccount owner={owner} id={addressed} venue={venues[0]!} /> : null}
           {venues
             .filter((v) => v.down === null)
@@ -228,10 +213,7 @@ function Room({ owner, status, run }: { owner: string; status: VenueUp; run: Run
   );
 }
 
-/** A market as the room knows it: the venue's listing entry, undefined where the listing has none, `null` while the
- * listing is being read, `'unread'` where reading it failed. */
 type Listed = VenueMarket | undefined | null | 'unread';
-/** The listing entry itself, for the figures that need one. */
 const entryOf = (m: Listed): VenueMarket | undefined => (m && m !== 'unread' ? m : undefined);
 
 function PositionCells({ row, market }: { row: Row; market: Listed }) {
@@ -278,8 +260,6 @@ function PositionCells({ row, market }: { row: Row; market: Listed }) {
 
 function useHeaders(): string[] {
   const { t } = positionsCopy.useCopy();
-  // The market first: a row's name stays in view when the table scrolls sideways in a narrow panel (Trade's last column,
-  // the redesign's S01; issue 13830).
   return [
     t('hMarket'),
     t('hVenue'),
@@ -295,7 +275,6 @@ function useHeaders(): string[] {
   ];
 }
 
-/** The totals row: each money column the sum of the rows above it. */
 function TotalRow({ rows, extra = 0 }: { rows: readonly VenuePosition[]; extra?: number }) {
   const { t } = positionsCopy.useCopy();
   const total = totalsOf(rows);
@@ -337,23 +316,21 @@ function AllPositions({
   reads: VenueRead[] | null;
   rows: Row[];
   marketOf: (venueId: string, symbol: string) => Listed;
-  fillsOf: (venueId: string) => VenueFill[];
+  fillsOf: (venueId: string) => VenueFill[] | null;
   run: RunAction;
   onDone: () => void;
   test: boolean;
   builder: VenueUp['builder'];
-  /** The owner's close tolerance (status `closeSlippageBps`): null is blank, and svc-trade refuses every close. */
   closeSlippageBps: number | null;
-  /** The venue the door sends protections to (a pre-liquidation stop rests there). */
   desk: { id: string; name: string };
 }) {
   const { t } = positionsCopy.useCopy();
   const headers = useHeaders();
   const [open, setOpen] = useState<{ kind: 'detail' | 'leverage' | 'margin' | 'stop'; key: string } | null>(null);
   const stops = usePreLiquidationStops(owner);
-  const stopOf = (row: Row) => (row.venue.id === desk.id ? stops.stops.get(row.position.symbol) : undefined);
+  const stopOf = (row: Row) =>
+    row.venue.id !== desk.id ? undefined : stops.stops === null ? ('unread' as const) : stops.stops.get(row.position.symbol);
   const openRow = open ? (rows.find((r) => rowKey(r) === open.key) ?? null) : null;
-  // The liquidation panel names its venue and market, not a row: it stays open when the venue closes the position.
   const [liquidation, setLiquidation] = useState<{ venue: Venue; symbol: string } | null>(null);
   return (
     <section className="lt-stack" aria-label={t('allTitle')} data-testid="positions-all">
@@ -461,11 +438,9 @@ function AllPositions({
   );
 }
 
-/** One position's details (#2): entry, break-even adjusted by the opening fees, mark, margin ratio and the P&L formula. */
-function Detail({ row, fills, onClose }: { row: Row; fills: VenueFill[]; onClose: () => void }) {
+function Detail({ row, fills, onClose }: { row: Row; fills: VenueFill[] | null; onClose: () => void }) {
   const { t } = positionsCopy.useCopy();
   const p = row.position;
-  const fees = openingFees(p, fills);
   const ratio = marginRatio(p);
   const pnl = pnlFormula(p);
   const bringIntoView = useFocusOn<HTMLHeadingElement>(rowKey(row));
@@ -481,10 +456,16 @@ function Detail({ row, fills, onClose }: { row: Row; fills: VenueFill[]; onClose
         </dd>
         <dt>{t('detailBreakEven')}</dt>
         <dd className="lt-mono" data-line="break-even">
-          <span data-value="break-even">{breakEven(p, fills)}</span>{' '}
-          <span className="lt-hint" data-line="break-even-rule">
-            {t('detailBreakEvenRule', { sign: p.side === 'long' ? '+' : '−', fees, size: p.size })}
-          </span>
+          {fills === null ? (
+            t('detailBreakEvenUnread', { venue: row.venue.name })
+          ) : (
+            <>
+              <span data-value="break-even">{breakEven(p, fills)}</span>{' '}
+              <span className="lt-hint" data-line="break-even-rule">
+                {t('detailBreakEvenRule', { sign: p.side === 'long' ? '+' : '−', fees: openingFees(p, fills), size: p.size })}
+              </span>
+            </>
+          )}
         </dd>
         <dt>{t('detailMark')}</dt>
         <dd className="lt-mono" data-line="mark">
@@ -528,10 +509,6 @@ function Detail({ row, fills, onClose }: { row: Row; fills: VenueFill[]; onClose
   );
 }
 
-/**
- * A leverage change (#4): allowed up to the venue's published cap, shown; the venue's margin difference is read and stated
- * before anything is signed, and nothing changes until the person confirms and signs.
- */
 function Leverage({
   row,
   market,
@@ -644,10 +621,6 @@ function Leverage({
   );
 }
 
-/**
- * Account metrics (J-derivatives-06 #1): each connected venue's own figures for the account, exact as the venue reports
- * them, with their time: equity, free, used margin, maintenance margin and the margin ratio.
- */
 function AccountMetrics({ owner, venues }: { owner: string; venues: readonly Venue[] }) {
   const { t } = positionsCopy.useCopy();
   const venue = useVenueApi();
@@ -713,12 +686,6 @@ function AccountMetrics({ owner, venues }: { owner: string; venues: readonly Ven
   );
 }
 
-/**
- * Margin on one isolated position (J-derivatives-06 #2 #3): the venue's margin now, its own limit for removing it and the
- * free balance, read before anything is signed; an addition or removal is one change the wallet signs, sent once under
- * its draft's key, and the margin and liquidation price after are read back from the venue. A removal past the limit is
- * refused by the venue in its own words, before the wallet is asked.
- */
 function IsolatedMargin({
   row,
   owner,
@@ -860,10 +827,6 @@ function IsolatedMargin({
   );
 }
 
-/**
- * The margin and liquidation price the venue reads back after a margin change, the liquidation price in `Known`'s words:
- * "none at this size" where the account's money covers the position, "not known" where the venue gives none.
- */
 export function MarginAfter({ after, venueName, ref }: { after: VenueIsolatedMargin; venueName: string; ref?: Ref<HTMLParagraphElement> }) {
   const { t } = positionsCopy.useCopy();
   const { t: tv } = venueCopy.useCopy();
@@ -874,12 +837,6 @@ export function MarginAfter({ after, venueName, ref }: { after: VenueIsolatedMar
   );
 }
 
-/**
- * Close all (#5): a reviewed list of every open position on every venue, then each closed once by its own reduce-only
- * order on its own venue. A venue whose account has not yet approved our builder fee is named in the review, and its
- * one-time approval is signed before its closes, as every order review asks for it. The review's close ids are held
- * until each answers definitely, so a second press is the same closes, never a second order.
- */
 function CloseAll({
   rows,
   marketOf,
@@ -1010,10 +967,6 @@ function CloseAll({
   );
 }
 
-/**
- * The position modes (#3): each venue's modes, offered only where the venue offers them, the others with the reason; a
- * venue that offers more than one gets the switch, one perpetual at a time.
- */
 function Modes({
   owner,
   venues,
@@ -1022,10 +975,11 @@ function Modes({
 }: {
   owner: string;
   venues: Venue[];
-  perpsOf: (venueId: string) => string[];
+  perpsOf: (venueId: string) => string[] | null;
   run: RunAction;
 }) {
   const { t } = positionsCopy.useCopy();
+  const symbolsOf = (v: Venue) => perpsOf(v.id) ?? [];
   return (
     <section className="lt-stack" aria-label={t('modesTitle')} data-testid="positions-modes">
       <h2>{t('modesTitle')}</h2>
@@ -1043,8 +997,8 @@ function Modes({
               {v.modes.includes('hedge') ? t('modeOffered', { venue: v.name }) : t('modeHedgeNotOffered', { venue: v.name })}
             </dd>
           </dl>
-          {v.modes.length > 1 && v.down === null && perpsOf(v.id).length > 0 ? (
-            <ModeSwitch owner={owner} venue={v} symbols={perpsOf(v.id)} run={run} />
+          {v.modes.length > 1 && v.down === null && symbolsOf(v).length > 0 ? (
+            <ModeSwitch owner={owner} venue={v} symbols={symbolsOf(v)} run={run} />
           ) : null}
         </div>
       ))}
@@ -1052,10 +1006,6 @@ function Modes({
   );
 }
 
-/**
- * The switch on a venue that offers more than one mode (#3): the mode the venue reports for one perpetual, and one
- * signed change to another it offers. The venue takes it or refuses it; its reason is shown as it gave it.
- */
 function ModeSwitch({ owner, venue: v, symbols, run }: { owner: string; venue: Venue; symbols: string[]; run: RunAction }) {
   const { t } = positionsCopy.useCopy();
   const venue = useVenueApi();
@@ -1115,11 +1065,6 @@ function ModeSwitch({ owner, venue: v, symbols, run }: { owner: string; venue: V
   );
 }
 
-/**
- * One venue's sub-accounts (#6 #7): each with its positions and totals, read as its owner (the main wallet); the margin
- * moved between the main account and a sub-account as one signed venue transfer, shown on both; and a position move:
- * one signed venue action where the venue moves positions, refused in words where it moves none.
- */
 export function SubAccounts({
   owner,
   venue: v,
@@ -1154,9 +1099,7 @@ export function SubAccounts({
   const list = subs.data?.value ?? [];
   const sub = chosen || list[0]?.subAccount || '';
   const words = { venue: v.name };
-  // The venue's own margin asset, not spot USDC: on a venue that keeps the two apart, spot USDC is not margin and won't move.
   const mainMargin = main.data?.value.find((b) => b.asset === v.marginAsset);
-  // The chosen sub-account's positions: what can move out of it.
   const subHeld = usePolled(
     (signal) => venue.positions(owner, signal, { venueId: v.id, ...(sub ? { subAccount: sub } : {}) }),
     `subs-move:${owner}:${v.id}:${sub}`,
@@ -1166,9 +1109,9 @@ export function SubAccounts({
     positionDirection === 'into_sub_account'
       ? mainRows.map((r) => r.position.symbol)
       : sub
-        ? (subHeld.data?.value ?? []).map((p) => p.symbol)
+        ? (subHeld.data?.value.map((p) => p.symbol) ?? null)
         : [];
-  const symbolToMove = movable.includes(moveSymbol) ? moveSymbol : (movable[0] ?? '');
+  const symbolToMove = movable?.includes(moveSymbol) ? moveSymbol : (movable?.[0] ?? '');
 
   async function open() {
     setProblem(null);
@@ -1182,7 +1125,7 @@ export function SubAccounts({
   async function move() {
     setProblem(null);
     setResult(null);
-    if (!sub) return;
+    if (!sub || !v.marginAsset) return;
     let exact: string;
     try {
       exact = canonicalDecimal(amount);
@@ -1203,7 +1146,6 @@ export function SubAccounts({
     onDone();
   }
 
-  /** The whole position and its margin, moved by the venue in one signed action; refused in words where it moves none. */
   async function movePosition() {
     setPositionRefusal(null);
     setPositionResult(null);
@@ -1235,18 +1177,18 @@ export function SubAccounts({
           {t('subsNotOffered', { ...words, detail: subs.failure.message })}
         </p>
       ) : null}
-      <p data-line="main-free">
-        {t('mainFree')}:{' '}
-        <span className="lt-mono" data-value="main-free">
-          {mainMargin ? mainMargin.free : '0'}
-        </span>
-      </p>
+      {v.marginAsset ? (
+        <p data-line="main-free">
+          {t('mainFree')}:{' '}
+          <span className="lt-mono" data-value="main-free">
+            {mainMargin ? mainMargin.free : '0'}
+          </span>
+        </p>
+      ) : null}
       {subs.data && list.length === 0 ? <p className="lt-hint">{t('subsNone', words)}</p> : null}
       {list.map((s) => (
         <SubAccountCard key={s.subAccount} owner={owner} venue={v} id={s.subAccount} name={s.name} marketOf={marketOf} />
       ))}
-      {/* Opening one is offered only once the venue answers its sub-accounts: a venue that publishes none refuses the
-          opening too (packages/venue-hyperliquid/src/not-offered.ts), so nothing here asks a person to sign it. */}
       {subs.data ? (
         <>
           <label className="lt-field">
@@ -1258,7 +1200,7 @@ export function SubAccounts({
           </Button>
         </>
       ) : null}
-      {list.length > 0 ? (
+      {list.length > 0 && v.marginAsset ? (
         <fieldset className="lt-stack" data-testid="positions-move-margin">
           <legend>{t('moveTitle')}</legend>
           <label className="lt-field">
@@ -1298,7 +1240,11 @@ export function SubAccounts({
               { value: 'out_of_sub_account', label: t('outOfSub') },
             ]}
           />
-          {movable.length > 0 ? (
+          {movable === null ? (
+            <p className="lt-hint" role="status" data-line="positions-unread">
+              {subHeld.failure ? t('readFailed', { venue: v.name, detail: subHeld.failure.message }) : t('positionMoveReading')}
+            </p>
+          ) : movable.length > 0 ? (
             <>
               <label className="lt-field">
                 <span>{t('positionMovePick')}</span>
@@ -1337,7 +1283,6 @@ export function SubAccounts({
   );
 }
 
-/** One sub-account's positions and totals, and its free margin (the venue's margin asset), read as its owner. */
 function SubAccountCard({
   owner,
   venue: v,
@@ -1365,12 +1310,14 @@ function SubAccountCard({
   return (
     <article className="lt-stack" data-testid="positions-sub" data-sub-account={id}>
       <h3>{t('subTitle', { name })}</h3>
-      <p data-line="sub-free">
-        {t('subFree')}:{' '}
-        <span className="lt-mono" data-value="sub-free">
-          {margin ? margin.free : '0'}
-        </span>
-      </p>
+      {v.marginAsset ? (
+        <p data-line="sub-free">
+          {t('subFree')}:{' '}
+          <span className="lt-mono" data-value="sub-free">
+            {margin ? margin.free : '0'}
+          </span>
+        </p>
+      ) : null}
       {positions.failure ? (
         <p className="lt-refusal" role="alert" data-refusal={positions.failure.code}>
           {t('addressedRefused', { detail: positions.failure.message })}
@@ -1392,7 +1339,6 @@ function SubAccountCard({
   );
 }
 
-/** A sub-account named in the address (`?subAccount=`): read as this wallet's, or refused when it is not one of its own. */
 function AddressedSubAccount({ owner, id, venue: v }: { owner: string; id: string; venue: Venue }) {
   const { t } = positionsCopy.useCopy();
   const venue = useVenueApi();

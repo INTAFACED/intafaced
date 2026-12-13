@@ -14,12 +14,8 @@ import {
   type PqAccountSetting,
 } from './pq-account.js';
 
-/** The day's cap on relayer sends is its own test (relay-cap.router.test.ts); here every send is allowed. */
 const uncapped = async () => undefined;
 
-// A trading key's approval (J-wallet-27 #4) against the real contracts and the real SLH-DSA verifier: only a post-quantum
-// signature from one of the account's two keys, over this key, its name, this chain, this account, the next nonce and an
-// unexpired deadline, makes the account tell the venue (CoreWriter action 9); a signature is good once.
 const rpcUrl = devRpcUrl();
 const reachable = await devChainReachable(rpcUrl);
 if (!reachable && devChainRequired()) throw new Error(`REQUIRE_EVM_CHAIN=1 but no EVM RPC at ${rpcUrl}`);
@@ -83,7 +79,7 @@ describe.skipIf(!reachable)('PqAccount.approveTradingKey on chain (J-wallet-27 #
     await clients.publicClient.request({ method: 'anvil_setCode', params: [CORE_WRITER, writer.deployedBytecode] } as never);
     const verifier = await deploy('PqSignatureVerifier', []);
     setting = {
-      factory: await deploy('PqAccountFactory', [verifier, 60n, 50n * 10n ** 8n]),
+      factory: await deploy('PqAccountFactory', [verifier, 60n, 50n * 10n ** 8n, await deploy('TestToken', ['TEST USD', 'TESTUSD', 6]), 6]),
       relayUrl: 'http://relayer.invalid',
       relaySendsPerDay: 1000,
     };
@@ -99,7 +95,6 @@ describe.skipIf(!reachable)('PqAccount.approveTradingKey on chain (J-wallet-27 #
   it('approves the key the main passkey signed for: the venue is told (CoreWriter action 9) under the signed name', async () => {
     const key = privateKeyToAccount(generatePrivateKey()).address;
     const signed = await prepare(key);
-    // The digest is what the signing page recomputes before it signs: the account's own, over every field shown.
     expect(signed.digest).toBe(
       keccak256(
         encodeAbiParameters(
@@ -133,7 +128,6 @@ describe.skipIf(!reachable)('PqAccount.approveTradingKey on chain (J-wallet-27 #
     expect(log?.args.data).toBe(
       `0x01000009${encodeAbiParameters([{ type: 'address' }, { type: 'string' }], [key, signed.name]).slice(2)}`.toLowerCase(),
     );
-    // The post-quantum check is about 2M gas: it fits a transaction with room to spare, and a slower HyperEVM block.
     const receipt = await clients.publicClient.getTransactionReceipt({ hash: log!.transactionHash! });
     expect(receipt.gasUsed).toBeLessThan(3_500_000n);
   }, 120_000);
@@ -153,17 +147,13 @@ describe.skipIf(!reachable)('PqAccount.approveTradingKey on chain (J-wallet-27 #
     const count = sent.length;
     await expect(approve({ ...signed, by: 'main', signature: sign(signed.digest, STRANGER) })).rejects.toThrow(/^protocol\.pq_signature:/);
     await expect(approve({ ...signed, by: 'backup', signature: good })).rejects.toThrow(/^protocol\.pq_signature:/);
-    // A longer approval than the one signed: the name carries the expiry, so it is another message.
     const longer = signed.name.replace(/\d+$/, (ms) => String(Number(ms) + 86_400_000));
     await expect(approve({ ...signed, name: longer, by: 'main', signature: good })).rejects.toThrow(/^protocol\.pq_signature:/);
-    // Another key under the same signature.
     const other = privateKeyToAccount(generatePrivateKey()).address;
     await expect(approve({ ...signed, key: other, by: 'main', signature: good })).rejects.toThrow(/^protocol\.pq_signature:/);
     expect(sent).toHaveLength(count);
-    // Used once, then never again: the nonce it named is spent.
     await approve({ ...signed, by: 'main', signature: good });
     await expect(approve({ ...signed, by: 'main', signature: good })).rejects.toThrow(/^protocol\.pq_signature:/);
-    // Past its deadline: refused by the account's own clock.
     const late = await prepare(privateKeyToAccount(generatePrivateKey()).address);
     const lateSignature = sign(late.digest, MAIN);
     await clients.publicClient.request({ method: 'evm_increaseTime', params: [toHex(16 * 60)] } as never);

@@ -1,5 +1,3 @@
-// The effects classifier: it reads an effect's callback past nested brackets and sorts it by what it does, and keeps the
-// desk's paths apart for the redesign.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { DESK, KINDS, MOVES, bodyOf, classify, kindOf } from './classify.mjs';
@@ -37,8 +35,9 @@ test('the callback is read whole past brackets in strings and nested calls', () 
 
 test('every kind has its move, and the desk is kept apart', () => {
   for (const k of KINDS) assert.ok(MOVES[k]);
-  assert.ok(DESK.test('apps/customer/src/screens/trade/Desk.tsx'));
+  assert.ok(DESK.test('apps/customer/src/features/trade/screen/Desk.tsx'));
   assert.ok(DESK.test('apps/customer/src/features/watchlists/x.tsx'));
+  assert.ok(DESK.test('apps/customer/src/features/charts/screen/x.tsx'));
   assert.ok(!DESK.test('apps/customer/src/features/pay/x.tsx'));
   const file = 'apps/customer/src/features/pay/x.tsx';
   const text = 'export function X() {\n  useEffect(() => { setOpen(false); }, [id]);\n}\n';

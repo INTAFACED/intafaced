@@ -1,0 +1,219 @@
+// @vitest-environment happy-dom
+import { act, createRef } from 'react';
+import { createRoot, type Root } from 'react-dom/client';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { venueStatusSchema, type VenueMarket } from '../../venue-api';
+import type { VenueAccount } from '../../venue/VenueKit';
+import type { TicketHandle } from './VenueSideForm';
+import { recordedVenueAccount, type RecordedVenueAccount } from '../../../../shared/recorded-venue.testkit';
+import { TestSessionProvider } from '../../../session';
+import { TestVenueProvider } from '../../venue/venue.testkit';
+
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+const OWNER = '0x1111111111111111111111111111111111111111';
+const { preview, venue } = vi.hoisted(() => {
+  const preview = vi.fn(async (_owner: string, intent: { symbol: string; amount: string }) => ({
+    ok: true,
+    data: {
+      asOf: '2026-12-04T00:00:00.000Z',
+      value: {
+        symbol: intent.symbol,
+        kind: 'spot',
+        lock: { amount: '1', asset: 'USDC' },
+        role: 'taker',
+        venueFee: { known: false },
+        builderFee: { known: false },
+      },
+    },
+  }));
+  const down = async () => ({ ok: false, reason: 'unreachable', code: 'trade.venue.venue_down', message: 'TEST down' });
+  return {
+    preview,
+    venue: new Proxy({} as Record<string, unknown>, {
+      get: (_, name) => (name === 'preview' ? preview : name === 'then' ? undefined : down),
+    }),
+  };
+});
+vi.mock('../../../protocol/venue-wallet/connect-wallet', async (original) => ({
+  ...(await original<typeof import('../../../protocol')>()),
+  useConnectWallet: () => async () => ({ ok: true }),
+}));
+vi.mock('../../../../data/hooks', () => ({ useDataEnv: () => ({ poller: { recordExternalRequest: () => undefined } }) }));
+
+const { VenueSideForm } = await import('./VenueSideForm');
+
+const STATUS = venueStatusSchema.parse({
+  enabled: true,
+  available: true,
+  venue: { id: 'test-hl', displayName: 'TEST venue', proofLevel: 'partner-sandbox' },
+  test: true,
+  chainId: 421614,
+  deposit: null,
+  builder: null,
+  cancelsPerAction: 1,
+  tradesSignedBy: 'owner_wallet',
+});
+if (!STATUS.enabled || !STATUS.available) throw new Error('the TEST status is an enabled venue');
+const status = STATUS;
+
+const polled = { data: null, failure: null, reload: () => undefined } as const;
+const ACCOUNT: VenueAccount = {
+  balances: polled,
+  openOrders: polled,
+  fills: polled,
+  positions: polled,
+  approval: polled,
+  reload: () => undefined,
+};
+
+let recorded: RecordedVenueAccount;
+let market: VenueMarket;
+beforeAll(async () => {
+  recorded = await recordedVenueAccount('J-cex-spot-01-hl-venue');
+  market = { ...recorded.markets.find((m) => m.symbol === 'PURR-USDC')!, lotSize: '0.00001', tickSize: '0.01', minOrderNotional: '10' };
+});
+
+const handle = createRef<TicketHandle>();
+let host: HTMLDivElement;
+let root: Root;
+beforeEach(() => {
+  preview.mockClear();
+  sessionStorage.clear();
+  host = document.createElement('div');
+  document.body.append(host);
+  root = createRoot(host);
+});
+afterEach(() => {
+  act(() => root.unmount());
+  host.remove();
+});
+
+async function ticket(
+  over: { side?: 'buy' | 'sell'; type?: 'limit' | 'market'; worst?: string; bid?: string; ask?: string; sizeUnit?: 'base' | 'quote' } = {},
+) {
+  await act(async () =>
+    root.render(
+      <TestVenueProvider
+        owner={OWNER}
+        api={venue}
+        read={() => ({ data: null, failure: null, reload: () => undefined })}
+        wallet={{ status: 'disconnected', address: null, guard: null, wallets: [] }}
+      >
+        <TestSessionProvider value={{ userId: null, api: {} }}>
+          <VenueSideForm
+            side={over.side ?? 'buy'}
+            type={over.type ?? 'limit'}
+            tif="GTC"
+            protectionBps="500"
+            market={market}
+            status={status}
+            owner={OWNER}
+            access="verified"
+            account={ACCOUNT}
+            worst={over.worst ?? null}
+            bid={over.bid ?? null}
+            ask={over.ask ?? null}
+            sizeUnit={over.sizeUnit ?? 'quote'}
+            capSet
+            run={() => Promise.reject(new Error('TEST: nothing is sent'))}
+            onPlaced={() => undefined}
+            waiting={false}
+            settledKeys={[]}
+            rates={null}
+            handle={handle}
+          />
+        </TestSessionProvider>
+      </TestVenueProvider>,
+    ),
+  );
+}
+const field = (name: string) => host.querySelector<HTMLInputElement>(`input[aria-label="${name}"]`)!;
+async function type(name: string, text: string) {
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(field(name), text);
+    field(name).dispatchEvent(new Event('input', { bubbles: true }));
+  });
+}
+const go = () => host.querySelector<HTMLButtonElement>('button[type="submit"]')!;
+
+describe('the spot ticket sized in dollars', () => {
+  it('choosing USDC puts the cursor in Total, and the field that follows is a figure with no tab stop', async () => {
+    await ticket({ sizeUnit: 'base' });
+    const figure = (name: string) => field(name).closest('[data-figure]') !== null;
+    expect([figure('Amount'), figure('Total')]).toEqual([false, true]);
+    const usdc = [...host.querySelectorAll<HTMLButtonElement>('[data-testid="venue-unit"] button')].find((b) => b.textContent === 'USDC')!;
+    await act(async () => usdc.click());
+    expect(document.activeElement).toBe(field('Total'));
+    expect(field('Total').readOnly).toBe(false);
+    expect([figure('Amount'), figure('Total')]).toEqual([true, false]);
+    expect(field('Amount').tabIndex).toBe(-1);
+  });
+
+  it('says what the order comes to after rounding: 15 at 4.6 in whole coins is 3, which is 13.8', async () => {
+    const fine = market;
+    market = { ...market, lotSize: '1' };
+    try {
+      await ticket();
+      await type('Price', '4.6');
+      await type('Total', '15');
+      expect(field('Amount').value).toBe('3');
+      const line = document.getElementById(field('Total').getAttribute('aria-describedby')!);
+      expect(line?.textContent).toBe('3 PURR comes to 13.8 USDC, rounded down to the market’s step.');
+    } finally {
+      market = fine;
+    }
+  });
+});
+
+describe('a preview the venue was too busy to answer (#13525)', () => {
+  it('fails the first preview, answers the second by itself, and the Buy key comes on with nothing edited', async () => {
+    preview.mockImplementationOnce(
+      async () =>
+        ({
+          ok: false,
+          reason: 'error',
+          status: 503,
+          code: 'trade.venue.venue_down',
+          message: "info userFees not sent: the venue's rate limit holds reads for 8 s more",
+        }) as never,
+    );
+    await ticket({ sizeUnit: 'base' });
+    await type('Price', '4.7');
+    await type('Amount', '3');
+    await vi.waitFor(() => expect(host.textContent).toContain('8 s more'));
+    expect(go().disabled).toBe(true);
+    expect(preview).toHaveBeenCalledTimes(1);
+    await vi.waitFor(() => expect(go().disabled).toBe(false), { timeout: 3_000 });
+    expect(preview).toHaveBeenCalledTimes(2);
+    expect(preview.mock.calls[1]![1]).toEqual(preview.mock.calls[0]![1]);
+    expect(host.textContent).not.toContain('8 s more');
+    expect(field('Amount').value).toBe('3');
+    expect(field('Price').value).toBe('4.7');
+  });
+
+  it('a refusal of the order itself is not asked again', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    try {
+      preview.mockImplementationOnce(
+        async () =>
+          ({
+            ok: false,
+            reason: 'error',
+            status: 422,
+            code: 'trade.venue.insufficient',
+            message: 'TEST not enough free',
+          }) as never,
+      );
+      await ticket({ sizeUnit: 'base' });
+      await type('Price', '4.7');
+      await type('Amount', '3');
+      await act(async () => vi.advanceTimersByTimeAsync(60_000));
+      expect(host.textContent).toContain('TEST not enough free');
+      expect(preview).toHaveBeenCalledTimes(1);
+      expect(go().disabled).toBe(true);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});

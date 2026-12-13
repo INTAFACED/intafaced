@@ -1,6 +1,5 @@
 import { defineCopy } from '../../shared/i18n';
 
-// A strategy's risk screen (AL-risk-01; J-algo-dev-05 #7, #8).
 const en = {
   title: 'Risk caps and trading',
   intro:

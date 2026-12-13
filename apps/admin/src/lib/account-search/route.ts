@@ -6,7 +6,6 @@ import { accountSearchSpec, searchCursor, searchTerm } from './search';
 
 const NO_STORE = { 'cache-control': 'no-store' } as const;
 
-/** GET `?q=<email or handle start>[&cursor=<identity's marker>]`: one page of identity's account search, as the signed-in founder. */
 export async function accountSearchGet(request: Request): Promise<Response> {
   const disabled = moduleDisabledResponse('accounts');
   if (disabled) return disabled;

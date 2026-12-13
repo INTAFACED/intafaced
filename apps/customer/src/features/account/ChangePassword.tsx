@@ -1,5 +1,4 @@
 import { useRef, useReducer, type FormEvent } from 'react';
-import { Button, Field } from '@intafaced/ui/lit';
 import { useSession } from '../session';
 import { MAX_INPUT_LENGTH, singleFlight } from '../../shared/password';
 import { passwordCopy } from '../../shared/password-copy';
@@ -8,11 +7,8 @@ import { changePasswordCopy } from './change-password-copy';
 import { IDENTITY_AUTH_CHANGE_PASSWORD } from '@intafaced/contracts/identity-auth-procedures';
 import { useMounted } from '../../shared/outside';
 import { useLifetime } from '../../shared/lifetime';
+import { Button, Field } from './security-parts';
 
-/**
- * The change-password card in Security. Passwords are read from the form when it is sent and cleared straight
- * after; they are never held in state, storage or logs.
- */
 export function ChangePassword({ onChanged }: { onChanged?: () => void }) {
   const { t, languageFor } = changePasswordCopy.useCopy();
   const { t: pw } = passwordCopy.useCopy();
@@ -59,7 +55,6 @@ export function ChangePassword({ onChanged }: { onChanged?: () => void }) {
         },
       );
     });
-    // Whatever the answer, nothing typed stays in the page: the person retypes after a refusal.
     wipe('current-password', 'new-password', 'confirm-password');
     if (!answered || !mounted.current || owner.current !== startedFor) return;
     dispatch({ type: 'answered', result: answered });
@@ -77,11 +72,10 @@ export function ChangePassword({ onChanged }: { onChanged?: () => void }) {
       aria-label={t('title')}
       lang={languageFor('title')}
     >
-      <h2>{t('title')}</h2>
       <p>{t('body')}</p>
       {state.phase === 'changed' ? (
         <div>
-          <p data-testid="notice" className="lt-hint" role="status">
+          <p data-testid="notice" className="app-label app-t2" role="status">
             {t('changed')}
           </p>
           <Button tone="secondary" onClick={() => dispatch({ type: 'again' })}>
@@ -122,7 +116,7 @@ export function ChangePassword({ onChanged }: { onChanged?: () => void }) {
             data-security-sensitive="true"
           />
           {problemText && (
-            <p className="lt-hint" role="alert">
+            <p className="app-label app-t2" role="alert">
               {problemText}
             </p>
           )}

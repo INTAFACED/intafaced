@@ -1,16 +1,3 @@
-/**
- * EVERY LEDGER POST THE LIQUIDATION TICK MAKES PASSES THE SUB-ACCOUNT LOSS GATE FIRST (TRD-0289), ON EVERY PATH.
- *
- * The tick posts from five places:
- *   1. the claim-based path (no rung store): a fresh decision's recipes;
- *   2. a rung's stored recipes, posted as planned;
- *   3. a margin release amended to what the pot holds (probe L);
- *   4. a closing rung's loss re-split when the pot shrank (probe M);
- *   5. a partial rung's loss re-amended to the pot leg when the fund refuses its insurance leg.
- * Each is reached here the way liquidation-rung-machine.test.ts reaches it. The gate keeps its real code; every call
- * is recorded with the tick line that asked, and the recording ledger checks that the post the door builds is the
- * one the gate passed just before. A gate that refuses at a path's own site posts nothing from that site.
- */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   formatAmount,
@@ -29,9 +16,6 @@ import type { PostRecipeCall } from '@intafaced/ledger-client/post-recipe';
 import { futuresLossCall, futuresReleaseCall } from './close-calls.js';
 import type { MemoryLedgerBook } from '@intafaced/ledger-client';
 
-/** The tick line that called the gate: the frame below `postGuarded`, which is the first liquidation-tick frame. */
-
-/** The ledger's refusal of one first attempt, as the HTTP client stamps it: it proves nothing booked. */
 function firstAttempt<E extends Error>(err: E): E {
   stampPostAttempts(err, 1);
   return err;
@@ -76,10 +60,8 @@ const WIDE_POLICY = {
   targetBps: 15_000,
   maxTrancheBps: 10_000,
 };
-/** A post as text, so the post the door builds can be compared with the one the gate was shown. */
 const body = (req: unknown) => JSON.stringify(req, (_k, v) => (typeof v === 'bigint' ? `${v}n` : v));
 
-/** The rung machine's harness (liquidation-rung-machine.test.ts), with a ledger that checks each post was just gated. */
 function harness(opts: { insurance?: Amount; pot?: Amount; rungStore?: boolean } = {}) {
   const row = {
     positionId: 'pos-1',
@@ -137,7 +119,6 @@ function harness(opts: { insurance?: Amount; pot?: Amount; rungStore?: boolean }
     acceptedMarks: memoryAcceptedMarkStore(),
     ledger: tradeLedgerOver({
       async post(req: PostRequest) {
-        // The recipe handed to the ledger must be the one the gate passed just before, at the same site.
         const last = gate.calls.at(-1);
         const same = last !== undefined && body(last.recipe) === body(req);
         if (!same || !last.ok) ungated.push(req.idempotencyKey);
@@ -231,7 +212,6 @@ const loss = (potLeg: string, insLeg = '0'): PostRecipeCall =>
 const release = (amount: string): PostRecipeCall =>
   futuresReleaseCall({ releaseId: 'rung:r1', positionId: 'pos-1', userId: USER, assetId: 'USDT', amount: amt(amount) });
 
-/** The five posting paths, each set up as liquidation-rung-machine.test.ts sets it up. */
 const PATHS: Array<{ name: string; setUp: () => Promise<Harness> }> = [
   {
     name: 'claim-based close (no rung store)',
@@ -293,14 +273,12 @@ describe('every post the liquidation tick makes passes the sub-account loss gate
       expect(t.items[0]!.outcome, path.name).not.toBe('errored');
       expect(h.posts.length, path.name).toBeGreaterThan(0);
       expect(h.ungated, path.name).toEqual([]);
-      // Every post is gated, and the gate was asked once per post (a refused stored post is retried amended).
       expect(
         h.posts.every((p) => gate.calls.some((c) => body(c.recipe) === body(p.recipe) && c.ok)),
         path.name,
       ).toBe(true);
       sitesByPath.push([...new Set(h.posts.map((p) => p.site))]);
     }
-    // Each path after the first two reaches a posting site the stored-recipe path does not.
     const all = new Set(sitesByPath.flat());
     expect(all.has('ungated')).toBe(false);
     expect(all.size).toBe(5);
@@ -312,7 +290,6 @@ describe('every post the liquidation tick makes passes the sub-account loss gate
   });
 
   it('a gate that refuses at a path’s own posting site lets nothing post from that site', async () => {
-    // Learn each path's own site, then run the path again with the gate refusing there.
     const own: string[] = [];
     for (const path of PATHS) {
       gate.calls = [];

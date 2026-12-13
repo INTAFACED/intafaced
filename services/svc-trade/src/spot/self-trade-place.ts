@@ -4,13 +4,6 @@ import { TradeService, type PlaceOrderInput } from './trade-service.js';
 import type { EngineFill, EngineSubmitResult, EngineTriggerOutcome } from './matching-client.js';
 import type { Market } from './types.js';
 
-/**
- * Matching fillableQty/FOK stops at own rest (`self_trade`). Incoming that
- * would match the same account is refused. Resting stays. Trade does not
- * invent a self-fill or swallow FOK into a fill. Missing or empty accountIds
- * are not a self-trade. No owner STP mode.
- */
-
 const SELF_TRADE = 'self_trade' as const;
 
 const SELF_TRADE_MESSAGE = 'incoming order would match the same account; trade does not invent a self-fill';
@@ -20,7 +13,6 @@ function matchingSelfTradeRefuse(rejected: { readonly code: string; readonly mes
   return new TradeError(SELF_TRADE_MESSAGE, 'trade.self_trade');
 }
 
-/** Same live account on a fill. Empty ids are missing — they still fill. */
 function matchingSelfFillRefuse(
   fills: ReadonlyArray<{ readonly makerAccountId?: string; readonly takerAccountId?: string }> | null | undefined,
 ): TradeError | null {

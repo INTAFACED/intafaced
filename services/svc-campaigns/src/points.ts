@@ -13,14 +13,6 @@ import { formatAmount, parseAmount } from '@intafaced/ledger-client';
 import { CampaignsError } from './codes.js';
 import { evaluateFormula, parseFormula } from './formula.js';
 
-/**
- * The points programme (CM-rewards-hub-04, J-campaigns-15). Whether INTAFACED runs a points programme whose points have
- * value or convert to cash is the owner's question, still open. Until it is answered nothing here stores a point: the
- * programme reads as its full layout with every number blank, and every press that would earn, spend, expire, release,
- * redeem or convert points refuses `owner.decision` naming the question, before anything is read or written.
- */
-
-/** The programme as every customer reads it while the owner question is open: the layout, no number. */
 export function pointsProgramme(): PointsProgramme {
   return {
     blocker: { code: 'owner.decision', question: POINTS_OWNER_QUESTION },
@@ -34,7 +26,6 @@ export function pointsProgramme(): PointsProgramme {
   };
 }
 
-/** Refuses a points action by the owner question. Nothing is read or stored first. */
 export function refusePoints(action: 'convert' | 'redeem'): never {
   throw new CampaignsError(
     'owner.decision',
@@ -44,12 +35,6 @@ export function refusePoints(action: 'convert' | 'redeem'): never {
 
 const DECIMAL = /^(0|[1-9]\d{0,19})(\.\d{1,18})?$/;
 
-/**
- * Each earning rule's answer to one TEST event (CM-rewards-hub-05 preview and test), in the order the rules are checked,
- * writing nothing. An incentive rule says what it would give in the reward asset; a points rule refuses `owner.decision`
- * for itself alone, so the other rules' answers stand. A trigger outside the catalogue refuses
- * `campaigns.trigger_unknown`, a name the trigger does not have `campaigns.formula_invalid`.
- */
 export function evaluateEarning(
   rules: readonly EarningRule[],
   rewardAsset: string | null,

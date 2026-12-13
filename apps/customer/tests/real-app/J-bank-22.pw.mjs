@@ -210,6 +210,7 @@ test(`${J} #1 issues a card to a member with a limit of 100.00: the card is in t
   await expect(paths.filter({ hasText: 'POST /api/bank/trpc/businessCards.issueCard' })).toHaveCount(1);
   await expect(paths.filter({ hasText: 'GET /api/bank/trpc/businessCards.overview' })).toHaveCount(1);
   await page.goto('/developers');
+  await page.getByRole('main').getByRole('link', { name: 'Your own orders need a key', exact: true }).click();
   const listed = page.getByRole('link', { name: 'Business cards API' });
   await expect(listed).toHaveAttribute('href', '/developers/business-cards');
   await listed.click();

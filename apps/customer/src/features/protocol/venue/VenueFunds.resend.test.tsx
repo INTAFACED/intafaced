@@ -4,17 +4,15 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { VenueFunds } from './VenueFunds';
 import { protocolCopy } from '../copy';
+import { parseReceipt } from '../wallet/receipt';
+import { TestWalletProvider } from '..';
 
 const ME = '0x1111111111111111111111111111111111111111';
 const VENUE = '0x00000000000000000000000000000000000be4ce';
 const TOKEN = { address: '0x00000000000000000000000000000000000a11ce', symbol: 'TESTA', decimals: 6, name: 'TEST A' };
 const HASH = `0x${'a'.repeat(64)}`;
 const APPROVAL = `0x${'b'.repeat(64)}`;
-const wallet = { status: 'connected', address: ME, sendSequence: vi.fn(), read: vi.fn() };
-vi.mock('../wallet/WalletProvider', async (original) => ({
-  ...(await original<typeof import('../wallet/WalletProvider')>()),
-  useWallet: () => wallet,
-}));
+const wallet = { status: 'connected', address: ME, sendSequence: vi.fn(), receipt: vi.fn() };
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 const asset = (side: 'base' | 'quote') => ({ side, token: TOKEN, total: '100', reserved: '0', free: '100' });
@@ -55,7 +53,11 @@ const press = (name: string) =>
 
 async function buildDeposit() {
   await act(async () => {
-    root.render(<VenueFunds api={api as never} t={t} />);
+    root.render(
+      <TestWalletProvider value={wallet}>
+        <VenueFunds api={api as never} t={t} />
+      </TestWalletProvider>,
+    );
   });
   const input = host.querySelector('input[inputmode="decimal"]') as HTMLInputElement;
   await act(async () => {
@@ -70,7 +72,7 @@ beforeEach(() => {
   document.body.append(host);
   root = createRoot(host);
   wallet.sendSequence.mockReset().mockResolvedValue({ status: 'sent', hashes: [APPROVAL, HASH], sent: [APPROVAL, HASH] });
-  wallet.read.mockReset().mockResolvedValue({ status: '0x1', blockNumber: '0x11' });
+  wallet.receipt.mockReset().mockResolvedValue(parseReceipt({ status: '0x1', blockNumber: '0x11' }));
 });
 afterEach(() => {
   act(() => root.unmount());

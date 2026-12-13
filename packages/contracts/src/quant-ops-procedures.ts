@@ -21,9 +21,6 @@ import {
   quantSandboxLimitSetOutputSchema,
 } from './quant-algo.js';
 
-// Written by tooling/codemod/call-records from the router; edit freely, the codemod only appends.
-/** svc-quant `ops.*`, one record per call: svc-quant mounts each (`mountRecord`) and every app caller calls it by its record. */
-
 const base = { service: 'svc-quant', module: 'quant', transport: 'trpc' } as const;
 
 export const QUANT_OPS_LIBRARY_QUEUE = defineProcedure({
@@ -116,7 +113,6 @@ export const QUANT_OPS_LIBRARY_DISPUTE_RESOLVE = defineProcedure({
   ],
 });
 
-/** One profile's limits and sandbox limits as stored. */
 export const QUANT_OPS_QUOTA_PROFILE = defineProcedure({
   ...base,
   name: 'quant.ops.quota.profile',
@@ -132,7 +128,6 @@ export const QUANT_OPS_QUOTA_PROFILE = defineProcedure({
   ],
 });
 
-/** Sets one limit of one profile; blank is "not set". A reason is required and kept with the actor. */
 export const QUANT_OPS_QUOTA_SET = defineProcedure({
   ...base,
   name: 'quant.ops.quota.set',
@@ -148,7 +143,6 @@ export const QUANT_OPS_QUOTA_SET = defineProcedure({
   ],
 });
 
-/** Sets one sandbox limit of one profile (J-algo-dev-12); blank is "not set". A reason is required and kept with the actor. */
 export const QUANT_OPS_QUOTA_SANDBOX = defineProcedure({
   ...base,
   name: 'quant.ops.quota.sandbox',
@@ -164,7 +158,6 @@ export const QUANT_OPS_QUOTA_SANDBOX = defineProcedure({
   ],
 });
 
-/** Attaches an account to a profile. A reason is required and kept with the actor. */
 export const QUANT_OPS_QUOTA_ASSIGN = defineProcedure({
   ...base,
   name: 'quant.ops.quota.assign',
@@ -183,11 +176,6 @@ export const QUANT_OPS_QUOTA_ASSIGN = defineProcedure({
   ],
 });
 
-/**
- * Runs the escape corpus against the sandbox under one profile's limits (J-algo-dev-12 #5, ENGINE T-14). Each case
- * goes through the same door as a developer's run; each must end in a typed refusal, and the control run after
- * them must still run. Nothing is stored and no order reaches anything: the paper book of each case is its own.
- */
 export const QUANT_OPS_SANDBOX_CORPUS = defineProcedure({
   ...base,
   name: 'quant.ops.sandbox.corpus',
@@ -203,10 +191,6 @@ export const QUANT_OPS_SANDBOX_CORPUS = defineProcedure({
   ],
 });
 
-/**
- * The promotion audit (AL-lifecycle-01, J-algo-dev-13 #3): every stored gate decision across accounts, newest
- * first, with the one stage row an approval wrote, who pressed and the criteria the gate judged by.
- */
 export const QUANT_OPS_LIFECYCLE_AUDIT = defineProcedure({
   ...base,
   name: 'quant.ops.lifecycle.audit',

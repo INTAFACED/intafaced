@@ -1,6 +1,5 @@
 import { defineCopy } from '../../shared/i18n';
 
-// The title and the unset-wait refusal come from Security's own freeze copy (account.freeze), so both screens say the same.
 const messages = {
   body: 'You are signed in, and your money stays where it is.',
   stops: 'While the freeze holds, you cannot:',

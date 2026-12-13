@@ -132,7 +132,6 @@ describe('registerCurrentAuthorityDoor', () => {
       expect(wsRes.statusCode).toBe(200);
       expect(seen).toHaveLength(2);
 
-      // Cross-secret, internal secret, unsigned, v1 without body digest, and tampered body are all refused 401.
       const refusedCases = [
         { 'content-type': 'application/json' },
         { 'content-type': 'application/json', ...serviceAuthHeadersForBody('svc-edge', INTERNAL_SECRET, payload) },
@@ -151,7 +150,6 @@ describe('registerCurrentAuthorityDoor', () => {
       }
       expect(seen).toHaveLength(2);
 
-      // Invalid input returns 400 BAD_REQUEST before reading authority.
       const badBody = JSON.stringify({ userId: USER, credential: { kind: 'session', sessionId: SESSION }, extra: 1 });
       const badRes = await app.inject({
         method: 'POST',
@@ -198,7 +196,6 @@ describe('registerCurrentAuthorityDoor', () => {
         expect(res.statusCode).toBe(200);
       }
 
-      // A valid keypair for another service is refused 401.
       const tradeRes = await app.inject({
         method: 'POST',
         url: '/trpc/accountControls.currentAuthority',
@@ -216,7 +213,6 @@ describe('registerCurrentAuthorityDoor', () => {
       });
       expect(tradeRes.statusCode).toBe(401);
 
-      // Shared secret is refused in keypair mode.
       const sharedRes = await app.inject({
         method: 'POST',
         url: '/trpc/accountControls.currentAuthority',

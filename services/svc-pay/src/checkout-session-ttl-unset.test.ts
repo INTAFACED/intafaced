@@ -6,14 +6,6 @@ import { PayError, publishedCheckoutSessionTtlSeconds } from './payment-service.
 import { payEnv } from './env.testkit.js';
 import { scriptedCheckout, wroteSession } from './checkout-open.testkit.js';
 
-/**
- * Owner hosted-checkout session lifetime is refuse-closed when unset.
- *
- * `z.coerce.number().default(900)` treated blank TTL env as a published
- * browser handoff. Blank is unset; 900 only when the owner publishes it.
- * Open-path refuse with a real merchant lives in payment-service.test.ts (PG-hard).
- */
-
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '../../..');
 
 describe('PAY_CHECKOUT_SESSION_TTL_SECONDS unset refuse', () => {

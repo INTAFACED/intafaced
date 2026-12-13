@@ -1,8 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { CounterpartyStateUnavailableError, createIdentityCounterpartyState, unconfiguredCounterpartyState } from './counterparty-state.js';
 
-/** #4689: svc-p2p reads the ad maker's account status from identity, and anything but a clear answer is "unknown". */
-
 const USER = '11111111-1111-4111-8111-111111111111';
 const OTHER = '33333333-3333-4333-8333-333333333333';
 const SECRET = 'p2p-counterparty-secret-long-enough-for-tests';

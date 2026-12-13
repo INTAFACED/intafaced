@@ -34,7 +34,6 @@ function build(cmd: ApplyCommand, current: OpsAlertRule | null, next: RuleState)
   };
 }
 
-/** The event a saved version announces. Its key is the rule and the version, so a retry is the same event. */
 function ruleEvent(rule: OpsAlertRule, cmd: ApplyCommand): OutboxEntry {
   return {
     event: 'coreOpsAlertRuleUpdated',
@@ -113,7 +112,6 @@ export function createPgAlertRuleStore(sql: Sql): AlertRuleStore {
         if (cmd.ruleId) {
           const [row] = await tx<RuleRow[]>`SELECT * FROM ops.alert_rules WHERE id=${cmd.ruleId} FOR UPDATE`;
           if (!row) throw notFound();
-          // A same-key call that was in flight while this one waited for the row has committed by now: answer with its stored result.
           const raced = await replay();
           if (raced) return raced;
           current = toRule(row);
@@ -145,8 +143,6 @@ export function createPgAlertRuleStore(sql: Sql): AlertRuleStore {
     } catch (err) {
       const pg = err as PgError;
       if (pg.code === '23505') {
-        // A racing call with the same key committed first: read its row through the same path. The label index can fire before
-        // the key does (the same create sent twice), so a first collision looks up the key again; a real duplicate repeats.
         if (retry && (pg.constraint_name === 'alert_rules_labels_live_idx' || pg.constraint_name === 'alert_rule_versions_idempotency_key'))
           return apply(cmd, false);
         if (pg.constraint_name === 'alert_rules_labels_live_idx') throw duplicate();

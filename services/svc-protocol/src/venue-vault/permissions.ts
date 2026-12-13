@@ -1,28 +1,8 @@
-/**
- * S-L6 / §27 — connect keys must be trade-only.
- *
- * Withdrawal permission is refused at REGISTRATION, not filtered when a caller
- * later asks to trade. A key that can drain a user's external venue never
- * enters the vault.
- */
-
 export type VenueKeyPermissions = {
   readonly scopes: readonly string[];
-  /** Venue-native flags (Binance enableWithdraw, OKX perm.withdraw, …). */
   readonly flags?: Readonly<Record<string, boolean | string | number>>;
 };
 
-/**
- * One rule for scope names and flag names. Case folds, and `_`, `-` and spaces
- * fold away, so `universal_transfer`, `Universal-Transfer` and `internal transfer`
- * each normalise to a single token. A name moves funds when the normalised form
- * contains withdraw, transfer, send or fundout (also covers `funds_out`,
- * `can_transfer`, `AccountTransfer`, `wallet:transactions:send`), or equals
- * `wallet:readwrite` (Deribit's read-write wallet scope, which can send).
- *
- * Mirrors `scopeMovesFunds` in packages/venue-contracts/src/adapter.ts, which
- * svc-protocol does not depend on. Change the two together.
- */
 function normalisedName(name: string): string {
   return name
     .trim()
@@ -51,8 +31,6 @@ export class WithdrawalPermissionRefusedError extends Error {
 }
 
 export function withdrawalPermissionHits(permissions: VenueKeyPermissions): string[] {
-  // A string is iterable. Refuse it before for...of yields characters. An empty
-  // list shows nothing about what the key cannot do, so it is refused too.
   if (
     !permissions ||
     !Array.isArray(permissions.scopes) ||
@@ -81,7 +59,6 @@ export function withdrawalPermissionHits(permissions: VenueKeyPermissions): stri
   return hits;
 }
 
-/** Throw if this material could move funds off the venue. Call BEFORE encrypt. */
 export function assertTradeOnly(permissions: VenueKeyPermissions): void {
   const hits = withdrawalPermissionHits(permissions);
   if (hits.length > 0) throw new WithdrawalPermissionRefusedError(hits.join(','));

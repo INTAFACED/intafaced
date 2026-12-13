@@ -10,11 +10,6 @@ export interface CatalogueEntry {
 
 const SIGNED_IN_AREAS: ReadonlySet<Room['area']> = new Set(['money', 'trade', 'pay', 'more']);
 
-/**
- * The rooms behind one door, read from the app's own room list, so the landing and About pages describe what exists and never
- * a hand-written list that drifts. Aliases, detail pages, business-only rooms, anything outside the four doors and, in the
- * beta's build, rooms the beta hides (beta-volt.ts) are left out, so the list and its count name only rooms that open.
- */
 function roomsForDoor(door: PublicDoor, locale?: UiLocale): CatalogueEntry[] {
   const seen = new Set<string>();
   const entries: CatalogueEntry[] = [];
@@ -28,7 +23,6 @@ function roomsForDoor(door: PublicDoor, locale?: UiLocale): CatalogueEntry[] {
   return entries;
 }
 
-/** The public pages group rooms by the app's own doors, Home aside. */
 export type PublicDoor = Exclude<Door, 'Home'>;
 const DOOR_ORDER = ['Money', 'Trade', 'Pay', 'More'] as const satisfies readonly PublicDoor[];
 

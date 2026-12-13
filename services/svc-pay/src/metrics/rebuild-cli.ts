@@ -1,15 +1,6 @@
 import postgres from 'postgres';
 import { MetricsProjector } from './projector.js';
 
-/**
- * Rebuild the metrics projection from source, then reconcile it.
- *
- *   DATABASE_URL=... pnpm --filter @intafaced/svc-pay exec tsx src/metrics/rebuild-cli.ts [--clear] [--merchant <uuid>] [--check]
- *
- * `--clear` empties the projection first (readers see an empty projection with a
- * lag until it is rebuilt). `--check` skips the rebuild and only reconciles.
- * Exit code 1 if any difference remains: zero tolerance.
- */
 const args = process.argv.slice(2);
 const flag = (name: string) => args.includes(name);
 const merchantId = args.includes('--merchant') ? args[args.indexOf('--merchant') + 1] : undefined;

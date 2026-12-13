@@ -1,7 +1,3 @@
-//! The agents' money-tool deny lists hold the tools that move value: the guard the TypeScript service's honesty
-//! keepers held (`copy-intel/money-deny-honesty.ts`, `merchant/guardrail-honesty.ts`,
-//! `navigator/money-deny-honesty.ts`, `support-agent/money-deny-honesty.ts`, kept by `tooling/ci/dead-code.mjs`'s
-//! KEEPERS). Dropping one of these tools from a list would let that agent be granted it with every other gate green.
 #![allow(clippy::panic, reason = "a test: a failure is the point")]
 
 use svc_agents::factories::{copy_intel, merchant, support};

@@ -1,7 +1,3 @@
-/**
- * Production wiring. Cancel goes through TradeService.cancelOrder as the
- * order's owner so the existing path releases the hold via ledger-client.
- */
 import type { Sql } from 'postgres';
 import type { AccountRef } from '@intafaced/ledger-client';
 import type { Principal } from '@intafaced/auth';
@@ -12,7 +8,6 @@ import type { ApprovalBook } from './common.js';
 import type { ConvertOwnerValues } from './fees-convert-desk.js';
 import { TradeOpsAdmin, type TradeOpsDeps, type VenueMarketsRead } from './service.js';
 
-/** A principal that may only read trading, for the operator's view of what Convert offers a customer. */
 function reader(): Principal {
   return {
     sub: 'svc-trade:operator-read',
@@ -37,17 +32,11 @@ export function wireTradeOpsAdmin(deps: {
   sweepLimit?: number | null;
   sweepMinAgeSeconds?: number | null;
   sweepEnabled?: boolean;
-  /** Convert's owner values; what Convert offers now is read from `trade` as a reader principal. */
   convert?: Omit<ConvertOwnerValues, 'pairs'>;
-  /** The venue markets desk (J-cex-spot-16). */
   venueDesk?: TradeOpsDeps['venueDesk'];
-  /** The user-venue door's venue markets (builder-fee caps); absent or null when the door is off. */
   venueMarkets?: () => Promise<VenueMarketsRead | null>;
-  /** The routing view's read (J-derivatives-28 #6); null when the door is off. */
   venueRouting?: TradeOpsDeps['venueRouting'];
-  /** The support desk's routed-order read (J-cex-spot-18 #1). */
   venueOrders?: TradeOpsDeps['venueOrders'];
-  /** The chart feed control's owner values (J-charts-desk-19). */
   chartFeed?: TradeOpsDeps['chartFeed'];
 }): TradeOpsAdmin {
   return new TradeOpsAdmin({

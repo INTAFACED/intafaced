@@ -1,17 +1,3 @@
-/**
- * Versioned risk agreements and margin terms of use (D-account-07): the data the operator publishes and the
- * compliance view lists.
- *
- *   - the text is the owner's, per jurisdiction. Nothing here carries agreement wording, and a jurisdiction with no
- *     published text is refused (`trade.agreement_region_unavailable`), not shown a default;
- *   - a version is published once and never edited; a change is a new version, and old acceptances stay linked to
- *     the version (and the exact jurisdiction text id) the user saw;
- *   - acceptance is idempotent on (user, kind, version): a repeat keeps the first row and its time.
- *
- * No customer door asks for an acceptance and no futures open waits on one (owner decision 2026-10-27, until launch
- * prep). No money moves here and no ledger recipe is imported.
- */
-
 import type { Sql } from 'postgres';
 
 export const AGREEMENT_KINDS = ['derivatives_risk', 'margin_terms'] as const;
@@ -29,12 +15,10 @@ const AGREEMENT_KIND_UNKNOWN = 'trade.agreement_kind_unknown' as const;
 export type AgreementRefusalCode =
   typeof AGREEMENT_UNPUBLISHED | typeof AGREEMENT_REGION_UNAVAILABLE | typeof AGREEMENT_VERSION_STALE | typeof AGREEMENT_KIND_UNKNOWN;
 
-/** The stable id of one jurisdiction text of one version. Stored on every acceptance. */
 export function agreementTextId(kind: AgreementKind, version: number, region: string): string {
   return `${kind}:v${version}:${region}`;
 }
 
-/** Edge regions are compared upper-case. A blank or missing region matches nothing. */
 function normalizeRegion(region: string | null | undefined): string | null {
   const text = (region ?? '').trim().toUpperCase();
   return text === '' ? null : text;
@@ -65,20 +49,17 @@ export interface AgreementAcceptance {
 }
 
 export interface RiskAgreementStore {
-  /** The highest published version of the kind, with every jurisdiction text. Null: nothing published. */
   current(kind: AgreementKind): Promise<AgreementVersion | null>;
   getAcceptance(userId: string, kind: AgreementKind, version: number): Promise<AgreementAcceptance | null>;
-  /** Insert, or return the row that is already there. `created` is false on a repeat. */
   recordAcceptance(row: AgreementAcceptance): Promise<{ acceptance: AgreementAcceptance; created: boolean }>;
 }
 
-export class AgreementError extends Error {
+class AgreementError extends Error {
   readonly status: number;
 
   constructor(
     readonly code: AgreementRefusalCode,
     message: string,
-    /** Extra wire fields: the document id, the version, the region. Never agreement text. */
     readonly detail: Readonly<Record<string, unknown>> = {},
     status?: number,
   ) {
@@ -88,8 +69,7 @@ export class AgreementError extends Error {
   }
 }
 
-/** The text a region is shown, or the typed refusal that says why there is none. */
-export function resolveAgreementText(
+function resolveAgreementText(
   version: AgreementVersion | null,
   kind: AgreementKind,
   region: string | null,
@@ -117,14 +97,9 @@ export interface AcceptAgreementResult {
   readonly textId: string;
   readonly region: string;
   readonly acceptedAt: string;
-  /** False when this (user, kind, version) was already accepted: the first row stands. */
   readonly created: boolean;
 }
 
-/**
- * Accept the current version. The caller names the version they read: a stale version refuses
- * `trade.agreement_version_stale` instead of recording acceptance of a document the user did not see.
- */
 export async function acceptAgreement(
   store: RiskAgreementStore,
   input: { userId: string; kind: unknown; version: unknown; region: string | null; now: Date },
@@ -178,7 +153,6 @@ function acceptanceOf(row: AcceptanceRow): AgreementAcceptance {
   };
 }
 
-/** Durable store over `trade.risk_agreement_*` (migration 0082). */
 export function sqlRiskAgreementStore(sql: Sql): RiskAgreementStore {
   return {
     async current(kind) {

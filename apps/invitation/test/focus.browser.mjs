@@ -4,7 +4,6 @@ import {
   outreachAddInterestsInputSchema,
   outreachContinuationInputSchema as outreachResumeInputSchema,
 } from '../../../packages/contracts/dist/index.js';
-// Local browser proof. All service replies are fixtures; this never submits a live enquiry.
 import { chromium, expect } from '@playwright/test';
 import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
@@ -166,8 +165,6 @@ try {
     await page.getByRole('radio', { name: 'I make introductions', exact: true }).check();
     await next(page);
     await page.getByRole('radio', { name: 'Later', exact: true }).check();
-    // Simulate a delayed display frame, then begin real keyboard entry immediately.
-    // There is deliberately no wait for heading focus before the first character.
     await page.evaluate(() => {
       const raf = window.requestAnimationFrame.bind(window);
       window.requestAnimationFrame = (callback) => raf((time) => setTimeout(() => callback(time), 200));
@@ -209,9 +206,6 @@ try {
       `focus ${width}px: delayed heading focus preserves immediate sequential typing, review, unsent edit, actual tab reopen and exact wire message`,
     );
   }
-  // N1 race made deterministic: the heading-focus callback runs as a microtask, before React commits the confirmation
-  // view. The header <h1> that was just focused is then unmounted and the heading is rebuilt inside the receipt, so
-  // focus must be carried onto the new node instead of falling to <body>.
   for (const width of [1440, 390]) {
     const context = await browser.newContext({ viewport: { width, height: 850 } });
     await fixtures(context);

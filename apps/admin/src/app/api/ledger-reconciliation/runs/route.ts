@@ -4,14 +4,6 @@ import { parseControlRunList } from '@/lib/ledger/reconciliation';
 import { listRunsAsFounder } from '@/lib/ledger/reconciliation-server';
 import { listReconciliationControlRunsInputSchema } from '@intafaced/contracts/ledger-reconciliation';
 
-/**
- * One reconciliation control's evaluations, newest first (J-ops-console-07 step 6, OPS-reconciliation-02).
- *
- * GET `?controlId=<uuid>[&limit=<1..500>]` reads them as the signed-in founder, through svc-edge, and stamps when it read them.
- * A paused or retired control keeps every evaluation, so this works in every state. svc-ledger's refusals come back with its
- * own code; a 2xx that is not this control's list is not reported as one.
- */
-
 export const dynamic = 'force-dynamic';
 
 const NO_STORE = { 'cache-control': 'no-store' } as const;

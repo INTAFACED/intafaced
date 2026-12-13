@@ -1,4 +1,3 @@
-/** Postgres store for incident templates (SP-status-02), on the table of 0029_notify_incident_templates.sql. */
 import type { Sql } from 'postgres';
 import type { IncidentImpact } from '../notices/board.js';
 import type { IncidentTemplate, TemplateStore } from './templates.js';
@@ -50,7 +49,6 @@ export class SqlTemplateStore implements TemplateStore {
 
   async put(t: IncidentTemplate, max: number): Promise<boolean> {
     return this.sql.begin(async (tx) => {
-      // One writer at a time, so two founders defining at once cannot both pass the cap.
       await tx`SELECT pg_advisory_xact_lock(hashtext('notify.status_incident_templates'))`;
       const [count] = await tx<{ active: number }[]>`
         SELECT count(*)::int AS active FROM notify.status_incident_templates WHERE retired_at IS NULL AND id <> ${t.id}

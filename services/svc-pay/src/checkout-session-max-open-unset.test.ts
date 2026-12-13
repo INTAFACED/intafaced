@@ -6,14 +6,6 @@ import { PayError, publishedMaxOpenSessionsPerLink } from './payment-service.js'
 import { payEnv } from './env.testkit.js';
 import { scriptedCheckout, wrotePayment, wroteSession } from './checkout-open.testkit.js';
 
-/**
- * Owner hosted-checkout open-session cap is refuse-closed when unset.
- *
- * `z.coerce.number().default(25)` treated blank cap env as a published floor.
- * Blank is unset; 25 only when the owner publishes it.
- * Open-path refuse with a real merchant lives in payment-service.test.ts (PG-hard).
- */
-
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '../../..');
 
 describe('PAY_CHECKOUT_MAX_OPEN_SESSIONS unset refuse', () => {

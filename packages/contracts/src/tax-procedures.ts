@@ -17,12 +17,6 @@ import {
   setLotMethodInputSchema,
 } from './tax-lot-book.js';
 
-/**
- * svc-tax's whole call surface, one record per call. The service mounts each from here
- * (`mountRecords`), so its path, guard, input, output and named refusals are this file, not its router.
- */
-
-/** The methods a tax export takes (no AVERAGE: an export names one matching rule per sale). svc-tax's `LOT_METHODS`. */
 export const TAX_EXPORT_LOT_METHODS = ['FIFO', 'LIFO', 'HIFO'] as const;
 const exportLotMethod = z.enum(TAX_EXPORT_LOT_METHODS);
 
@@ -67,7 +61,6 @@ export const taxExportPreviewSchema = z.object({
 
 export const taxExportInputSchema = z.object({
   lotMethod: exportLotMethod,
-  /** Completeness is OWNER map. `true` is named-refused — never invent jurisdictions. */
   complete: z.boolean().optional(),
 });
 
@@ -80,7 +73,6 @@ export const taxExportPackSchema = taxExportPreviewSchema.extend({
 const TAX_READ = { caller: 'scope', scope: 'tax:read', module: 'tax', plane: 'fiat' } as const;
 const TAX_WRITE = { caller: 'scope', scope: 'tax:write', module: 'tax', plane: 'fiat' } as const;
 
-/** Every svc-tax refusal is a `TaxError`, sent as PRECONDITION_FAILED with the code leading the message (`router.ts`). */
 const refuse = (...codes: string[]): Refusals => Object.freeze(Object.fromEntries(codes.map((c) => [c, 'PRECONDITION_FAILED' as const])));
 
 const BOOK_READ = ['tax.lot_method_required', 'tax.ledger_unwired', 'tax.ledger_history_unavailable', 'tax.basis_price_invalid'];
@@ -97,7 +89,6 @@ const base = { service: 'svc-tax', module: 'tax', transport: 'trpc' } as const;
 
 const EXPORT_SAMPLES = [
   { verdict: 'accept', input: { lotMethod: 'HIFO' } },
-  // Accepted on the wire; the export then refuses it by name (`tax.export_incomplete`), never as a malformed input.
   { verdict: 'accept', input: { lotMethod: 'FIFO', complete: true } },
   { verdict: 'refuse', input: { lotMethod: 'AVERAGE' } },
   { verdict: 'refuse', input: {} },
@@ -293,7 +284,6 @@ export const TAX_EXPORT_PREVIEW = defineProcedure({
   samples: EXPORT_SAMPLES,
 });
 
-/** A read, but a mutation on the wire today (its reply is a file): kept as it is, bugs included. */
 export const TAX_EXPORT_PACK = defineProcedure({
   ...base,
   name: 'tax.exportPack',

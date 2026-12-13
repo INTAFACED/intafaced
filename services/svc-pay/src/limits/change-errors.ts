@@ -20,7 +20,6 @@ const KIND: Record<LimitChangeErrorCode, TRPCError['code']> = {
   'limits.amount_invalid': 'BAD_REQUEST',
 };
 
-/** One typed refusal per rule. `code` reaches the client as `error.data.cause.code`. */
 export class LimitChangeError extends Error {
   constructor(
     readonly code: LimitChangeErrorCode,
@@ -39,7 +38,6 @@ export function limitChangeToTrpcError(error: unknown): unknown {
   if (error instanceof DualControlError || error instanceof ActionApprovalConsumeError) {
     return new TRPCError({ code: 'PRECONDITION_FAILED', message: error.message, cause: error });
   }
-  // The customer allowance read refuses with the guard's own codes; the message is the code only, as on the customer door.
   if (error instanceof PayGuardRefusal) return guardRefusalToTrpc(error);
   return error;
 }

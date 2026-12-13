@@ -2,13 +2,6 @@ import 'server-only';
 import { describeUnconfigured, readConsoleStatus } from '@/lib/console-status';
 import { readQueue, readStatus, type ComplianceRead, type ComplianceSection, type Disposition, type EdgeComplianceStatus } from './model';
 
-/**
- * svc-edge `/admin/status` and `/admin/compliance/*`, with the console's module operator credential
- * (`ADMIN_OPERATOR_TOKEN`, `admin:write` + MFA). The token stays on the server. The edge attributes a disposition to
- * the token's user, not to the founder at the keyboard; the console logs the founder (see the route) and the gap is
- * filed in admin-BACKEND-NEEDS.md.
- */
-
 const TIMEOUT_MS = 5_000;
 
 function config(): { edgeUrl: string; token: string } | { reason: string } {
@@ -58,7 +51,6 @@ export async function loadCompliance(now: Date = new Date()): Promise<Compliance
   return { asOf: now.toISOString(), status, queue };
 }
 
-/** svc-edge's compliance status alone (screening and network posture), for the effective settings page. */
 export async function loadComplianceStatus(): Promise<ComplianceSection<EdgeComplianceStatus>> {
   return get('/admin/status', readStatus, 'the compliance status');
 }
@@ -69,7 +61,6 @@ export type DisposeResult =
   | { readonly kind: 'unknown'; readonly detail: string }
   | { readonly kind: 'unconfigured'; readonly detail: string };
 
-/** One disposition. Only a 200 whose body names the same case and status counts as applied. */
 export async function disposeCase(itemId: string, status: Disposition, reason: string): Promise<DisposeResult> {
   const cfg = config();
   if ('reason' in cfg) return { kind: 'unconfigured', detail: cfg.reason };

@@ -1,20 +1,11 @@
-/**
- * The nine matching controls svc-edge routes to operators (`/admin/trade-ops/matching/...`, EDGEOPSBE #4948). Each needs an
- * APPROVED two-person approval filed against svc-matching with the exact action type and target below; svc-edge reads it
- * (never consumes it) and svc-matching consumes it. Pure data and rules: no network, no env, safe in the browser (the payload hash is in matching-hash.ts, server only).
- */
-
 export type MatchingActionName =
   'halt' | 'resume' | 'reduce_only' | 'reduce_only_off' | 'post_only' | 'post_only_off' | 'delist' | 'halt_all' | 'resume_all';
 
 export interface MatchingActionSpec {
   readonly name: MatchingActionName;
   readonly label: string;
-  /** The approval's action type, as svc-matching checks it. */
   readonly actionType: string;
-  /** True for the seven per-market controls; false for venue-wide halt-all and resume-all. */
   readonly perMarket: boolean;
-  /** Path under /admin/trade-ops/matching on svc-edge. */
   readonly edgeSuffix: string;
   readonly targetPrefix: string;
 }
@@ -43,7 +34,6 @@ export const MATCHING_ACTIONS: readonly MatchingActionSpec[] = [
 export const matchingActionSpec = (name: unknown): MatchingActionSpec | null => MATCHING_ACTIONS.find((a) => a.name === name) ?? null;
 
 export const MATCHING_TARGET_SERVICE = 'svc-matching';
-/** svc-matching consumes with expectedVersion '1'; the proposal must carry the same. */
 export const MATCHING_EXPECTED_VERSION = '1';
 export const MATCHING_POLICY_VERSION = 'matching-control-v1';
 
@@ -56,7 +46,6 @@ export function matchingEdgePath(a: MatchingActionSpec, marketId: string | null)
     : `/admin/trade-ops/matching/${a.edgeSuffix}`;
 }
 
-/** Same approval and target always give the same client request id, so a replay returns the first result. */
 export const matchingIdempotencyKey = (a: MatchingActionSpec, marketId: string | null, approvalId: string): string =>
   `desk-${a.name}-${marketId ?? 'venue'}-${approvalId}`.slice(0, 200);
 
@@ -76,10 +65,6 @@ const bad = (code: string, message: string): MatchingCheck => ({ ok: false, code
 const text = (v: unknown): string => (typeof v === 'string' ? v.trim() : '');
 const APPROVAL_ID = /^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$/;
 
-/**
- * What must be true before anything leaves the console. There is no typed second operator: the approval carries both people.
- * `delist` also needs the symbol typed back exactly. `status` and `run` need the approval id; `propose` does not.
- */
 export function checkMatchingRequest(body: Record<string, unknown>): MatchingCheck {
   const action = matchingActionSpec(body.action);
   if (!action) return bad('trade_ops.bad_action', 'Unknown matching control.');

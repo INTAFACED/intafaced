@@ -11,17 +11,6 @@ import type { SupportActionRequest } from '@/lib/support/model';
 import type { SupportStaffView } from '@/lib/support/types';
 import { ActionOutcome, ConfirmStep, Failed } from './support-action-parts';
 
-/**
- * SUPPORT STAFF — who is on the desk and whether they are online, busy or offline.
- *
- * The roster is exactly what svc-support lists. A person sets their own availability; a lead can set anyone's. Automatic
- * offline (moving a quiet person to offline) is an owner value: while it is blank this says so and nobody is moved. A
- * refusal on the roster is shown as that part's refusal, never as "no staff".
- *
- * The roster also shows each person's desk groups (teams), and their routing: capacity (blank means never assigned
- * automatically) and skills, which a lead sets. Under it is svc-support's availability log, oldest first.
- */
-
 export type StaffStep = 'availability' | 'routing';
 
 const CAPACITY_NOT_SET = 'Capacity not set: never assigned automatically';
@@ -29,21 +18,16 @@ const CAPACITY_NOT_SET = 'Capacity not set: never assigned automatically';
 const TONE: Record<Availability, 'live' | 'warn' | 'neutral'> = { online: 'live', busy: 'warn', offline: 'neutral' };
 
 export interface StaffForm {
-  /** The member being changed; empty means the signed-in person. */
   readonly target: string;
   readonly availability: Availability;
   readonly reason: string;
-  /** Whose routing is being set; empty means nobody picked yet. */
   readonly routingTarget: string;
-  /** Typed capacity; blank means not set. */
   readonly capacity: string;
-  /** Comma-separated skills. */
   readonly skills: string;
 }
 
 const emptyStaffForm: StaffForm = { target: '', availability: 'online', reason: '', routingTarget: '', capacity: '', skills: '' };
 
-/** A person's routing as svc-support lists it. Someone it does not list has a blank capacity and no skills. */
 function routingOf(rows: readonly StaffRoutingRow[], userId: string): StaffRoutingRow {
   return rows.find((r) => r.userId === userId) ?? { userId, capacity: null, skills: [] };
 }
@@ -420,7 +404,6 @@ export function StaffPanel({ initial }: { initial: SupportStaffView | null }) {
       const step = armed;
       setArmed(null);
       if (reply.ok && step === 'availability') setForm((f) => ({ ...f, reason: '' }));
-      // Whatever the answer, read again: after "outcome not known" the page must show what is true.
       await load();
     } finally {
       lock.current = false;

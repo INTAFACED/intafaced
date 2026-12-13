@@ -1,9 +1,3 @@
-/**
- * Identity `users.status` on `/private/stream` and `/drop-copy/stream`.
- * Frozen/closed refuse. Active proceeds. Missing status is not live — never invent active.
- * Read from identity account state. No second store.
- */
-
 export type UserStatus = 'active' | 'frozen' | 'closed';
 
 export class UserStatusError extends Error {
@@ -16,7 +10,6 @@ export class UserStatusError extends Error {
   }
 }
 
-/** Identity body only. Never invent `active`. */
 function optionalUserStatus(value: unknown): UserStatus | undefined {
   if (value === null || value === undefined) return undefined;
   if (typeof value !== 'string') return undefined;
@@ -25,7 +18,6 @@ function optionalUserStatus(value: unknown): UserStatus | undefined {
   return undefined;
 }
 
-/** Active stays open. Frozen, closed, missing, and junk refuse. */
 function userIsActive(status: string | null | undefined): boolean {
   return optionalUserStatus(status) === 'active';
 }

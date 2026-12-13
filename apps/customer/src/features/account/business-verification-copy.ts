@@ -1,6 +1,5 @@
 import { defineCopy } from '../../shared/i18n';
 
-// English source only. Business verification already exists in the merchant set-up; this page explains and links, it does not repeat it.
 export const businessCopy = defineCopy('account-business-verification', {
   title: 'Business verification',
   intro:

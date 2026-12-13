@@ -1,6 +1,5 @@
 import { defineCopy } from '../../../../shared/i18n';
 
-/** Words for the "Confirm it's you" step before a refund or a payout. */
 const en = {
   suTitle: "Confirm it's you",
   suWhyRefund: "A refund sends money back to your customer, so we check it's you first.",
@@ -33,5 +32,4 @@ const en = {
   suNoteOne: 'Confirmed for the next minute.',
 } as const;
 export const stepUpCopy = defineCopy('pay.portal.stepup', en);
-/** The wording as written, for the copy lint. */
 export const stepUpMessages: Record<string, string> = en;

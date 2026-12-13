@@ -57,16 +57,12 @@ function parseAccess(raw: unknown): InboxAccess | null {
 export interface CaseRoom {
   readonly asOf: string;
   readonly inboxes: Part<readonly ComplianceInboxEntry[]>;
-  /** Null until an inbox is chosen. */
   readonly list: Part<ComplianceCasesListOutput> | null;
-  /** The case open in the preview pane: picked in the list, typed into the jump box, or the next unassigned one. */
   readonly preview: Part<ComplianceCase> | null;
-  /** The next-unassigned action found nothing. An honest empty, not a failure. */
   readonly nextEmpty: boolean;
   readonly access: Part<InboxAccess> | null;
 }
 
-/** Everything the room shows, each part read on its own so one failure never hides the others. */
 export async function readCaseRoom(ctx: FounderCallContext, q: RoomQuery): Promise<CaseRoom> {
   const inboxes = partFrom(await founderRecordRead(ctx, OPS_COMPLIANCE_INBOXES_LIST, undefined, parseInboxList), (d) => d.inboxes, labels);
   let list: CaseRoom['list'] = null;

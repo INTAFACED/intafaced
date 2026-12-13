@@ -4,14 +4,6 @@ import { explainUploadFailure } from '@/lib/support/attachments-refusal';
 import { UPLOAD_TRANSPORT_BYTES, readUploadParams } from '@/lib/support/files';
 import { uploadTicketFile } from '@/lib/support/files-server';
 
-/**
- * Add a file to a ticket as its assigned operator (SP-tickets-02). The body is the file's own bytes, its media type is the
- * request's content type, and the ticket and the retry key are in the query: a file does not fit the console's small JSON
- * body. The customer sees the file like a comment. svc-support checks the assignment, the owner's limits and the scan, and
- * answers `ok` only for a file it recorded under the operator's name; any other answer is a refusal in words. The audit line
- * names who and which ticket and file, never the bytes.
- */
-
 export const dynamic = 'force-dynamic';
 
 const NO_STORE = { 'cache-control': 'no-store' } as const;

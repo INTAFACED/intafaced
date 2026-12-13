@@ -5,10 +5,6 @@ import { OutreachError } from './outreach/config.js';
 import { OpsService } from './ops-service.js';
 import { createOpsRouter } from './router.js';
 
-/**
- * Who may call each svc-ops procedure, listed from the router itself. svc-ops is the operators' service: apart from
- * the public doors below, an ordinary customer session and an API key are refused by every procedure, before it runs.
- */
 const PUBLIC = [
   'health',
   'home.config',
@@ -33,7 +29,6 @@ const session = {
 } as Principal;
 const key = { ...session, kid: 'key-1' } as Principal;
 
-// The live entitlement reads say what identity says of a customer: not an operator.
 const api = createOpsRouter(new OpsService(), {
   crm: {} as never,
   authority: async () => {

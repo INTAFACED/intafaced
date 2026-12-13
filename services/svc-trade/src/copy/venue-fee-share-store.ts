@@ -1,14 +1,8 @@
 import { formatAmount, parseAmount, type Amount } from '@intafaced/ledger-client';
-import type { Sql } from 'postgres';
+import type { Sql, TransactionSql } from 'postgres';
 import { z } from 'zod';
 import type { FeeShareAttribution } from './fee-share.js';
 import type { FundPlan, NewVenueShare, VenueFeeShareStore, VenueShareRow } from './venue-fee-share.js';
-
-/**
- * Where venue-fee-share.ts keeps its rows: svc-trade's own `copy_settled_fee_shares` (venue columns,
- * drizzle/20261120140000_copy_venue_fee_shares.sql), `copy_period_stats` (the pair's cap, as the TEST-book path counts it)
- * and `copy_fee_share_funds`. Never a balance: the ledger is the record of what is set aside and owed.
- */
 
 const when = z.union([z.date(), z.string()]).transform((v) => (v instanceof Date ? v : new Date(v)));
 const ShareRow = z.object({
@@ -63,7 +57,6 @@ const toPlan = (r: z.infer<typeof FundRow>): FundPlan => ({
 
 const SHARE_COLUMNS = `s.fill_id, s.follow_id, s.leader_id, s.venue_id, s.venue_account, s.venue_fill_id, s.asset_id,
   s.protocol_fee::text AS protocol_fee, s.applied_share_bps, s.capped_leader_share::text AS capped_leader_share, s.filled_at, s.claim_id`;
-const FUND_COLUMNS = `venue_id, claim_id, asset_id, claim_amount::text AS claim_amount, amount::text AS amount, status`;
 
 export class SqlVenueFeeShareStore implements VenueFeeShareStore {
   constructor(private readonly sql: Sql) {}
@@ -110,7 +103,6 @@ export class SqlVenueFeeShareStore implements VenueFeeShareStore {
           RETURNING fill_id`,
       );
       if (inserted.length === 0) return;
-      // Counted against the pair's cap with the row, so two runs can never both pass one reading of it.
       await tx`
         UPDATE trade.copy_period_stats
            SET earnings_paid = earnings_paid + ${formatAmount(a.cappedLeaderShare)}::numeric,
@@ -122,10 +114,11 @@ export class SqlVenueFeeShareStore implements VenueFeeShareStore {
     return outcome;
   }
 
-  async fundPlan(venueId: string, claimId: string): Promise<FundPlan | null> {
+  async fundPlan(venueId: string, claimId: string, sql: Sql | TransactionSql = this.sql): Promise<FundPlan | null> {
     const [row] = FundRow.array().parse(
-      await this
-        .sql`SELECT ${this.sql.unsafe(FUND_COLUMNS)} FROM trade.copy_fee_share_funds WHERE venue_id = ${venueId} AND claim_id = ${claimId}`,
+      await sql`
+        SELECT venue_id, claim_id, asset_id, claim_amount::text AS claim_amount, amount::text AS amount, status
+          FROM trade.copy_fee_share_funds WHERE venue_id = ${venueId} AND claim_id = ${claimId}`,
     );
     return row ? toPlan(row) : null;
   }
@@ -155,10 +148,7 @@ export class SqlVenueFeeShareStore implements VenueFeeShareStore {
             RETURNING claim_id`,
         );
       if (inserted.length === 0) {
-        const [row] = FundRow.array().parse(
-          await tx`SELECT ${tx.unsafe(FUND_COLUMNS)} FROM trade.copy_fee_share_funds WHERE venue_id = ${plan.venueId} AND claim_id = ${plan.claimId}`,
-        );
-        if (row) stored = toPlan(row);
+        stored = (await this.fundPlan(plan.venueId, plan.claimId, tx)) ?? stored;
         return;
       }
       const tagged = TaggedRow.array().parse(
@@ -168,7 +158,6 @@ export class SqlVenueFeeShareStore implements VenueFeeShareStore {
           RETURNING fill_id, capped_leader_share::text AS capped_leader_share`,
       );
       const sum = tagged.reduce((s, r) => s + parseAmount(r.capped_leader_share), 0n);
-      // Another run covered one of these rows first: this plan is not stored, and the next run plans again.
       if (tagged.length !== rowIds.length || sum !== plan.amount) throw new Error('fee-share fund plan raced another run; not stored');
     });
     return stored;

@@ -1,12 +1,10 @@
 // @vitest-environment happy-dom
-/**
- * The kit parts' keyboard and caret behaviour, drawn in a document: what server markup can't show.
- */
 import * as React from 'react';
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, describe, expect, it } from 'vitest';
 import { DecimalInput, Dialog, Sheet, Tabs, isRightToLeft, nextTabIndex, readingArrow } from './b2-basics.js';
+import { InfoTip } from './info-tip.js';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -92,7 +90,6 @@ function Amount({ initial = '12.5', precision = 2, label }: { initial?: string; 
   );
 }
 
-/** Types `text` at the caret as a browser does: the box's text changes, the caret sits after it, an input event fires. */
 async function typeAt(box: HTMLInputElement, at: number, text: string) {
   box.focus();
   const raw = box.value.slice(0, at) + text + box.value.slice(at);
@@ -185,14 +182,10 @@ describe('DecimalInput when it does not take what is typed', () => {
   });
 });
 
-/** Types `text` one key at a time at the end of the box, as a person does. */
 async function typeKeys(box: HTMLInputElement, text: string) {
   for (const key of text) await typeAt(box, box.value.length, key);
 }
 
-// Each row is typed key by key into an empty field: a comma is the decimal point and stays as typed, a comma that could
-// group thousands is refused, a key that adds digits finer than the field's precision is refused, and other text a
-// field can't take stays as typed, refused in words, so the digits after a refused key never join on into a larger order.
 describe('an order ticket field typed key by key is never a different number', () => {
   const rows: { field: string; precision: number; typed: string; box: string; value: string; says?: string }[] = [
     { field: 'ETH-PERP size', precision: 4, typed: '0,02', box: '0,02', value: '0.02' },
@@ -204,12 +197,10 @@ describe('an order ticket field typed key by key is never a different number', (
     { field: 'PURR-USDC sell amount', precision: 0, typed: '2.9979', box: '2', value: '2' },
     { field: 'a size', precision: 4, typed: '-3', box: '-3', value: '', says: 'Numbers only' },
     { field: 'a size', precision: 4, typed: '1e2', box: '1e2', value: '', says: 'Numbers only' },
-    // J-cex-spot-04 #3: finer digits than the tick or lot cannot be typed; the box keeps the figure on the step.
     { field: 'a size', precision: 2, typed: '1.234', box: '1.23', value: '1.23' },
     { field: 'a spot price on a 0.1 tick', precision: 1, typed: '20.15', box: '20.1', value: '20.1' },
     { field: 'a spot price on a 1e-8 tick', precision: 8, typed: '1.111111115', box: '1.11111111', value: '1.11111111' },
     { field: 'a spot price on a 0.1 tick', precision: 1, typed: '20.157', box: '20.1', value: '20.1' },
-    // J-cex-spot-04 #3 on a whole-number lot: a decimal mark is the keystroke finer than the lot, and the digits after it finer still.
     { field: 'a whole-number lot', precision: 0, typed: '1.', box: '1', value: '1' },
     { field: 'a whole-number lot', precision: 0, typed: '1,', box: '1', value: '1' },
     { field: 'a venue size', precision: 18, typed: '1,000', box: '1,000', value: '', says: 'No thousands separators' },
@@ -291,8 +282,6 @@ describe('an order ticket field typed key by key is never a different number', (
   });
 });
 
-// A box can already show more decimals than its precision takes, once a market's tick or lot changes under it.
-// An edit that leaves it no finer than it was is kept and refused in words, never ignored without a word.
 describe('a box finer than a new, smaller precision', () => {
   function Ticket({ initial, from, to }: { initial: string; from: number; to: number }) {
     const [value, setValue] = React.useState(initial);
@@ -352,8 +341,6 @@ describe('a box finer than a new, smaller precision', () => {
 });
 
 describe('Sheet', () => {
-  // Escape asks the caller; a caller that declines (a request in flight) keeps the sheet open, so the retry
-  // the room shows after a lost reply stays on screen (J-developer-07: "After a lost reply the dialog stays open").
   it('stays open on Escape when the caller declines to close', () => {
     let asked = 0;
     const el = draw(
@@ -363,7 +350,6 @@ describe('Sheet', () => {
     );
     const dialog = el.querySelector('dialog')!;
     expect(dialog.open).toBe(true);
-    // The browser's Escape: a cancelable cancel, then a close unless the page prevented it.
     act(() => {
       if (dialog.dispatchEvent(new Event('cancel', { cancelable: true }))) dialog.close();
     });
@@ -406,7 +392,6 @@ describe('Dialog', () => {
       </>
     );
   }
-  // The press moves focus as a person's does: onto the key pressed.
   const press = (el: HTMLElement) =>
     act(() => {
       el.focus();
@@ -427,7 +412,6 @@ describe('Dialog', () => {
 });
 
 describe('Dialog that moves (moveHint)', () => {
-  // Spread, so this file loads on a kit whose Dialog has no moveHint yet and fails there by its own expects.
   const moving = { moveHint: 'Drag the title to move Settings' };
   const drawMoving = () =>
     draw(
@@ -439,7 +423,6 @@ describe('Dialog that moves (moveHint)', () => {
     act(() => {
       for (const key of keys) el.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true }));
     });
-  /** The dialog drawn at `box` in a window `width` by `height`, wherever it has been moved to. */
   const placed = (dialog: HTMLElement, box: { left: number; top: number; right: number; bottom: number }) => {
     const shift = () => {
       const m = /translate\((-?[\d.]+)px, (-?[\d.]+)px\)/.exec(dialog.style.transform);
@@ -461,8 +444,37 @@ describe('Dialog that moves (moveHint)', () => {
     press(handle!, ...Array<string>(5).fill('ArrowDown'), ...Array<string>(5).fill('ArrowLeft'));
     expect(dialog.style.transform).toBe('translate(-10px, 18px)');
     placed(dialog, { left: 5, top: 5, right: 1500, bottom: 300 });
-    // Wider than the window, its start edge 5 past the window's: a step toward the end brings that edge back in, no further.
     press(handle!, 'ArrowRight');
     expect(dialog.style.transform).toBe('translate(-5px, 18px)');
+  });
+});
+
+describe('an InfoTip opened on a 390 px phone', () => {
+  // Catches: a tip bubble running off a phone screen so its words are cut and the whole page scrolls sideways (Money's total
+  // tip ran 67 px past the edge); happy-dom has no layout and the Money browser checks open the tip only at 1440 px.
+  it('opens an end tip that would run off the screen below the (i), nudged back inside the screen', () => {
+    const width = Object.getOwnPropertyDescriptor(document.documentElement, 'clientWidth');
+    const measure = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'getBoundingClientRect');
+    Object.defineProperty(document.documentElement, 'clientWidth', { configurable: true, value: 390 });
+    Object.defineProperty(HTMLElement.prototype, 'getBoundingClientRect', {
+      configurable: true,
+      value(this: HTMLElement) {
+        const start = this.closest('.lit-tip')?.getAttribute('data-side') === 'end' ? 186 : 226;
+        const left = start + Number(/-?\d+/.exec(this.style.getPropertyValue('--tip-nudge'))?.[0] ?? 0);
+        return { left, right: left + 275, top: 0, bottom: 60, width: 275, height: 60 } as DOMRect;
+      },
+    });
+    try {
+      const view = draw(<InfoTip text="USDT and USDC count as 1 USD." label="How the total is worked out" side="end" />);
+      act(() => view.querySelector('button')!.click());
+      const bubble = view.querySelector<HTMLElement>('.lit-tip__bubble')!;
+      expect(view.querySelector('.lit-tip')!.getAttribute('data-side')).toBe('below');
+      expect(bubble.getBoundingClientRect()).toMatchObject({ left: 107, right: 382 });
+    } finally {
+      if (measure) Object.defineProperty(HTMLElement.prototype, 'getBoundingClientRect', measure);
+      else Reflect.deleteProperty(HTMLElement.prototype, 'getBoundingClientRect');
+      if (width) Object.defineProperty(document.documentElement, 'clientWidth', width);
+      else Reflect.deleteProperty(document.documentElement, 'clientWidth');
+    }
   });
 });

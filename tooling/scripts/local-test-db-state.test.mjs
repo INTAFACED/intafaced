@@ -1,4 +1,3 @@
-// The state files that only hold while the stack's database does (#10352); no stack or database started.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -29,7 +28,6 @@ function stateWith() {
 
 test('a database made again after a box restart: the founder vault and its companions move aside, and the stack enrols afresh', () => {
   const dir = stateWith();
-  // The beta at 09:01 UTC on 23 Nov: identity held only the two TEST market accounts, none of the founders or operators.
   const lost = lostAccountFiles(dir, new Set(['99999999-0000-4000-8000-000000000000']));
   assert.deepEqual(
     lost.map((e) => e.file),

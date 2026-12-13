@@ -1,9 +1,3 @@
-/**
- * execution.market-making owner spread/skew bands — refuse-closed when unset (D-S-14).
- *
- * Owner publishes inclusive bps bounds for half-spread and inventory skew magnitudes.
- * This module never invents DEFAULT_THRESHOLDS or default band widths.
- */
 export const EXECUTION_MM_SPREAD_SKEW_BANDS_ENV = 'EXECUTION_MM_SPREAD_SKEW_BANDS' as const;
 
 export type MmSpreadSkewBands = Readonly<{
@@ -32,7 +26,6 @@ function parseBoundedInt(
   return { ok: true, value };
 }
 
-/** Parse owner bands from env. Blank → refuse with bands_unset. */
 export function mmSpreadSkewBandsGate(env: NodeJS.ProcessEnv = process.env): MmSpreadSkewBandsGate {
   const raw = env[EXECUTION_MM_SPREAD_SKEW_BANDS_ENV]?.trim() ?? '';
   if (!raw) {

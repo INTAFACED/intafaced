@@ -1,17 +1,6 @@
 import { createHash, createPrivateKey, createPublicKey, randomBytes, sign, verify, type KeyObject } from 'node:crypto';
 import { serviceBodyDigest, lengthPrefixed, type ServiceRawBody } from './service-auth.js';
 
-/**
- * SERVICE-TO-SERVICE AUTHENTICATION, v3: one Ed25519 key pair per service.
- *
- * Every service signs its own calls and every receiver holds only the public
- * keyring, so a compromised receiver cannot sign as another service. The caller
- * is the owner of the key that verified, never a name a caller claims. This file
- * is the library: keyring, signer, verifier and nonce cache. Mounting it on a
- * server and declaring each route's allowed callers is separate work.
- */
-
-/** Services that sign or receive S2S calls. blueprint, dex and indexer have no S2S role. */
 export const SERVICE_NAMES = [
   'svc-academy',
   'svc-agents',
@@ -38,18 +27,14 @@ export const SERVICE_NAMES = [
 ] as const;
 export type ServiceName = (typeof SERVICE_NAMES)[number];
 
-/** Services that serve calls but sign none and receive no S2S call: the ones `SERVICE_NAMES` leaves out. */
 export const UNSIGNED_SERVICE_NAMES = ['svc-blueprint', 'svc-dex', 'svc-indexer'] as const;
-/** Any service a call recorded with `defineProcedure` may be served by. */
 export type ServingServiceName = ServiceName | (typeof UNSIGNED_SERVICE_NAMES)[number];
 
 export type KeyUse = 's2s' | 'principal';
 export interface KeyringEntry {
-  /** `<service>.<label>`, so a key id always names its owner. */
   readonly kid: string;
   readonly svc: ServiceName;
   readonly use: KeyUse;
-  /** Raw 32-byte Ed25519 public key, canonical base64url. */
   readonly x: string;
 }
 export type Keyring = readonly KeyringEntry[];
@@ -74,7 +59,6 @@ const PRINCIPAL_SIGNATURE_HEADER = 'x-intafaced-principal-sig';
 const REGION_HEADER = 'x-intafaced-region';
 const CONTENT_TYPE_HEADER = 'content-type';
 
-/** A call may be signed up to this long ago, and no further than this far ahead. */
 export const S2S_PAST_SECONDS = 60;
 export const S2S_FUTURE_SECONDS = 5;
 const NONCE_TTL_PAST_SECONDS = S2S_PAST_SECONDS + 1;
@@ -103,14 +87,12 @@ function isServiceName(value: unknown): value is ServiceName {
   return typeof value === 'string' && (SERVICE_NAMES as readonly string[]).includes(value);
 }
 
-/** Canonical base64url of exactly 32 bytes: decodes to 32 bytes and re-encodes to the same text. */
 function isCanonicalKey(x: unknown): x is string {
   if (typeof x !== 'string' || !/^[A-Za-z0-9_-]{43}$/.test(x)) return false;
   const raw = Buffer.from(x, 'base64url');
   return raw.length === 32 && raw.toString('base64url') === x;
 }
 
-/** Parse the public keyring. It never accepts private material. Anything unexpected throws. */
 export function parseKeyring(json: string): Keyring {
   let parsed: unknown;
   try {
@@ -153,7 +135,6 @@ function publicKeyObject(x: string): KeyObject {
   return createPublicKey({ key: Buffer.concat([ED25519_SPKI_PREFIX, Buffer.from(x, 'base64url')]), format: 'der', type: 'spki' });
 }
 
-/** The request headers a v3 signature commits to besides the body: who is acting for whom, where, and how. */
 export interface ServiceSignedContext {
   readonly principal?: string;
   readonly principalSignature?: string;
@@ -204,13 +185,11 @@ export interface ServiceSigner {
 export interface ServiceSignerOptions {
   readonly service: ServiceName;
   readonly kid: string;
-  /** PKCS8 private key, base64url (the format `generateEdgePrincipalKeyPair` produces). */
   readonly privateKey: string;
   readonly keyring: Keyring;
   readonly now?: () => Date;
 }
 
-/** Refuses to build unless the private key is the one the keyring publishes for this service and key id. */
 export function createServiceSigner(options: ServiceSignerOptions): ServiceSigner {
   const entry = options.keyring.find((k) => k.kid === options.kid);
   if (!entry || entry.svc !== options.service || entry.use !== 's2s') {
@@ -262,12 +241,10 @@ export function createServiceSigner(options: ServiceSignerOptions): ServiceSigne
 }
 
 export interface NonceCache {
-  /** Remember `key` until `expiresAtSeconds`. Never evicts a live entry to make room. */
   add(key: string, expiresAtSeconds: number, nowSeconds: number): 'ok' | 'replay' | 'full';
   size(): number;
 }
 
-/** In-memory replay cache. Sound only while one process serves each service (see the S2S plan). */
 export function createNonceCache(options: { maxEntries?: number } = {}): NonceCache {
   const max = options.maxEntries ?? 100_000;
   const entries = new Map<string, number>();
@@ -299,7 +276,6 @@ export type ServiceVerifyResultV3 =
 
 export interface ServiceVerifyRequest {
   readonly method: string;
-  /** The raw request target as received: path and query. */
   readonly url: string;
   readonly headers: Record<string, string | string[] | undefined>;
   readonly rawBody: ServiceRawBody;
@@ -310,7 +286,6 @@ export interface ServiceVerifierOptions {
   readonly keyring: Keyring;
   readonly nonce?: NonceCache;
   readonly now?: () => Date;
-  /** Calls signed before this second are refused, so a restart cannot reopen a cleared replay cache. */
   readonly bootSecond?: number;
 }
 export interface ServiceVerifier {
@@ -323,11 +298,6 @@ function single(headers: ServiceVerifyRequest['headers'], name: string): string 
   return typeof value === 'string' ? value : null;
 }
 
-/**
- * Verify one request against the v3 scheme. It reports `absent` only when the
- * request carries none of the six headers (a user or anonymous request); any
- * partial or invalid set is rejected, never ignored. Fails closed on every step.
- */
 export function createServiceVerifier(options: ServiceVerifierOptions): ServiceVerifier {
   const clock = options.now ?? (() => new Date());
   const nonce = options.nonce ?? createNonceCache();

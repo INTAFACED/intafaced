@@ -1,24 +1,8 @@
-import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { join } from 'node:path';
 import { parseSync } from 'vite';
 
-/**
- * Every customer copy file carries its English and, beside it, each language it is written in (shared/i18n.tsx
- * `defineCopy(namespace, en, { es, fr })`), so every visitor downloaded every language. In a build this takes each
- * language out of the copy files and puts it beside the script file the copy lands in: `index-abc.js` gets
- * `copy-es-<hash>.js` and `copy-fr-<hash>.js`, and a line at its end tells shared/i18n.tsx where they are, so only a
- * person who reads Spanish fetches the Spanish, and only for the parts of the app the page loaded. In each copy file,
- * `defineCopy(namespace, en, { es, fr })` becomes `defineCopy(namespace, en, {}, { es: [...], fr: [...] })`, the last
- * argument naming the keys each language left in English, so the languages on offer and how much of each is written
- * read the same before its file arrives.
- *
- * Only what is plain text moves: a dictionary written inline, or a top-level `const` named nowhere else, holding only
- * strings and objects of strings. Any other copy file keeps its languages where they are. Tests and `vite dev` see the
- * copy files as written.
- */
-
-/** The name shared/i18n.tsx answers to: each script file with copy in it calls it with its language files. */
 const COPY_FILES = 'intafaced.copy-files';
 
 const unwrap = (node) => {
@@ -26,7 +10,6 @@ const unwrap = (node) => {
   return node;
 };
 
-/** The value of a node that is only text: a string, a template with no `${}`, or an object of those. Else undefined. */
 function textOf(node) {
   node = unwrap(node);
   if (!node) return undefined;
@@ -44,7 +27,6 @@ function textOf(node) {
   return out;
 }
 
-/** The keys of an object written out key by key, with no spread or computed key. */
 function keysOf(node) {
   node = unwrap(node);
   if (node?.type !== 'ObjectExpression') return undefined;
@@ -63,11 +45,7 @@ function walk(node, visit) {
   for (const key in node) if (key !== 'parent') walk(node[key], visit);
 }
 
-/**
- * One copy file's languages and the edits that take them out: `{ namespace, languages: { es: {...} }, late, edits }` for
- * each `defineCopy` whose languages can move. Edits are `[start, end, text]` in the source's own offsets.
- */
-export function splitCopy(file, code) {
+function splitCopy(file, code) {
   const { program, errors } = parseSync(file, code);
   if (errors.length) return [];
   const consts = new Map();
@@ -98,7 +76,6 @@ export function splitCopy(file, code) {
       let text = textOf(value);
       if (value.type === 'Identifier') {
         const held = consts.get(value.name);
-        // Named only where it is declared and here (twice here when written `{ es }`): taking it out breaks nothing else.
         if (!held || named.get(value.name) !== (p.shorthand ? 3 : 2)) return;
         text = textOf(held.init);
         edits.push([held.statement.start, held.statement.end, '']);
@@ -116,17 +93,140 @@ export function splitCopy(file, code) {
   return found;
 }
 
-/**
- * The copy file with its movable languages taken out. Each cut keeps its line breaks, so every line after it keeps its
- * number and the build's source maps (the journeys' reach recorder reads them) still point at the right lines.
- */
-export function withoutLanguages(code, splits) {
+function withoutLanguages(code, splits) {
   const edits = splits.flatMap((one) => one.edits).sort((a, b) => b[0] - a[0]);
   for (const [start, end, text] of edits) {
     const breaks = code.slice(start, end).split('\n').length - 1;
     code = code.slice(0, start) + text + '\n'.repeat(breaks) + code.slice(end);
   }
   return code;
+}
+
+function areasOf(program) {
+  const areas = new Map();
+  for (const top of program.body) {
+    const statement = top.type === 'ExportNamedDeclaration' ? top.declaration : top;
+    if (statement?.type !== 'VariableDeclaration' || statement.kind !== 'const' || statement.declarations.length !== 1) continue;
+    const [one] = statement.declarations;
+    let init = unwrap(one.init);
+    if (
+      init?.type === 'CallExpression' &&
+      init.callee.type === 'Identifier' &&
+      init.callee.name === 'areaCopy' &&
+      init.arguments.length === 1
+    )
+      init = unwrap(init.arguments[0]);
+    if (one.id.type !== 'Identifier' || init?.type !== 'ObjectExpression') continue;
+    const parts = {};
+    const cuts = {};
+    let plain = true;
+    for (const p of init.properties) {
+      const text = p.type === 'Property' && !p.computed ? textOf(p.value) : undefined;
+      if (text === undefined || typeof text !== 'object') {
+        plain = false;
+        break;
+      }
+      const language = p.key.type === 'Identifier' ? p.key.name : p.key.value;
+      parts[language] = text;
+      if (language !== 'en') cuts[language] = [p.value.start, p.value.end, '{}'];
+    }
+    if (plain && parts.en) areas.set(one.id.name, { parts, cuts });
+  }
+  return areas;
+}
+
+function resolveFrom(file, from, files) {
+  if (!from.startsWith('.')) return undefined;
+  const base = join(file, '..', from);
+  return [base, `${base}.ts`, `${base}.tsx`, join(base, 'index.ts')].find(
+    (one) => files.has(one) || (existsSync(one) && !statSync(one).isDirectory()),
+  );
+}
+
+function gatheredSplits(files) {
+  const out = new Map();
+  const parsed = new Map();
+  const parse = (file) => {
+    if (!parsed.has(file)) {
+      const code = files.get(file) ?? (existsSync(file) ? readFileSync(file, 'utf8') : undefined);
+      const result = code === undefined ? undefined : parseSync(file, code);
+      parsed.set(file, result && !result.errors.length ? { code, program: result.program, areas: areasOf(result.program) } : undefined);
+    }
+    return parsed.get(file);
+  };
+  for (const [file, code] of files) {
+    if (!code.includes('defineCopy(') || !code.includes('...')) continue;
+    const here = parse(file);
+    if (!here) continue;
+    const imported = new Map();
+    const consts = new Map();
+    for (const top of here.program.body) {
+      if (top.type === 'ImportDeclaration')
+        for (const s of top.specifiers)
+          if (s.type === 'ImportSpecifier')
+            imported.set(s.local.name, { from: top.source.value, name: s.imported.name ?? s.imported.value });
+      const statement = top.type === 'ExportNamedDeclaration' ? top.declaration : top;
+      if (
+        statement?.type === 'VariableDeclaration' &&
+        statement.declarations.length === 1 &&
+        statement.declarations[0].id.type === 'Identifier'
+      )
+        consts.set(statement.declarations[0].id.name, statement.declarations[0].init);
+    }
+    const areaFor = (name) => {
+      if (here.areas.has(name)) return { file, area: here.areas.get(name) };
+      const link = imported.get(name);
+      const there = link && resolveFrom(file, link.from, files);
+      const area = there && parse(there)?.areas.get(link.name);
+      return area ? { file: there, area } : undefined;
+    };
+    const spreads = (node, language) => {
+      node = unwrap(node);
+      if (node?.type !== 'ObjectExpression' || !node.properties.length) return undefined;
+      const found = [];
+      for (const p of node.properties) {
+        const of = p.type === 'SpreadElement' ? unwrap(p.argument) : undefined;
+        if (of?.type !== 'MemberExpression' || of.computed || of.object.type !== 'Identifier' || of.property.name !== language)
+          return undefined;
+        const area = areaFor(of.object.name);
+        if (!area) return undefined;
+        found.push(area);
+      }
+      return found;
+    };
+    walk(here.program, (node) => {
+      if (node.type !== 'CallExpression' || node.callee.type !== 'Identifier' || node.callee.name !== 'defineCopy') return;
+      const [namespace, en, written, ...rest] = node.arguments;
+      if (namespace?.type !== 'Literal' || typeof namespace.value !== 'string' || !written || rest.length) return;
+      const english = spreads(unwrap(en)?.type === 'Identifier' ? consts.get(unwrap(en).name) : en, 'en');
+      const dictionaries = unwrap(written);
+      if (!english || dictionaries?.type !== 'ObjectExpression') return;
+      const keys = english.flatMap(({ area }) => Object.keys(area.parts.en));
+      const languages = {};
+      const used = new Set(english);
+      for (const p of dictionaries.properties) {
+        if (p.type !== 'Property' || p.computed) return;
+        const language = p.key.type === 'Identifier' ? p.key.name : p.key.value;
+        const areas = spreads(p.value, language);
+        if (!areas || areas.some(({ area }) => !area.parts[language])) return;
+        languages[language] = Object.assign({}, ...areas.map(({ area }) => area.parts[language]));
+        for (const one of areas) used.add(one);
+      }
+      if (!Object.keys(languages).length) return;
+      const late = Object.fromEntries(
+        Object.entries(languages).map(([language, text]) => [language, keys.filter((key) => !Object.hasOwn(text, key))]),
+      );
+      const add = (path, split) => out.set(path, [...(out.get(path) ?? []), split]);
+      add(file, { namespace: namespace.value, languages, late, edits: [[written.start, written.end, `{}, ${JSON.stringify(late)}`]] });
+      const cut = new Set();
+      for (const { file: at, area } of used)
+        if (!cut.has(area)) {
+          cut.add(area);
+          add(at, { namespace: null, languages: {}, late: {}, edits: Object.keys(languages).map((language) => area.cuts[language]) });
+        }
+    });
+  }
+  return out;
 }
 
 const COPY_FILE = /\.tsx?$/;
@@ -142,28 +242,28 @@ function copyFiles(dir) {
   return out;
 }
 
-/** Each copy file under `src` whose languages can move, by its path. */
-export function copySplits(src) {
+function copySplits(src) {
   const splits = new Map();
   if (!existsSync(src)) return splits;
+  const files = new Map();
   for (const file of copyFiles(src)) {
     const code = readFileSync(file, 'utf8');
+    files.set(file, code);
     if (!code.includes('defineCopy(')) continue;
     const found = splitCopy(file, code);
     if (found.length) splits.set(file, found);
   }
+  for (const [file, found] of gatheredSplits(files))
+    splits.set(file, [...(splits.get(file) ?? []), ...found.map((one) => ({ ...one, source: files.get(file) }))]);
   return splits;
 }
 
-/**
- * The language files for one script file, from the copy files in it: `{ files: { es: [name, source] }, namespaces }`, or
- * null when it holds no copy that moved. A file's name carries a hash of its text, as the build's own files do.
- */
-export function languageFiles(moduleIds, splits) {
+function languageFiles(moduleIds, splits) {
   const tables = {};
   const namespaces = [];
   for (const id of moduleIds) {
     for (const one of splits.get(id) ?? []) {
+      if (!one.namespace) continue;
       namespaces.push(one.namespace);
       for (const [language, text] of Object.entries(one.languages)) (tables[language] ??= {})[one.namespace] = text;
     }
@@ -177,18 +277,13 @@ export function languageFiles(moduleIds, splits) {
   return { files, namespaces };
 }
 
-/**
- * The line a script file ends with: each language's file, beside it, with a loader that names it in plain text (so no
- * file of the app's own source holds an import of a computed address), and the catalogs it holds.
- */
-export function languageLine({ files, namespaces }) {
+function languageLine({ files, namespaces }) {
   const loaders = Object.entries(files).map(
     ([language, [name]]) => `${JSON.stringify(language)}: [${JSON.stringify(name)}, () => import(${JSON.stringify('./' + name)})]`,
   );
   return `\nglobalThis[Symbol.for(${JSON.stringify(COPY_FILES)})]?.({ ${loaders.join(', ')} }, ${JSON.stringify(namespaces)});\n`;
 }
 
-/** The Vite plugin. Only a build moves anything. */
 export function copyLanguages() {
   let moving = false;
   let src = '';
@@ -207,7 +302,7 @@ export function copyLanguages() {
     },
     transform(code, id) {
       if (!moving || !splits.has(id)) return null;
-      const found = splitCopy(id, code);
+      const found = [...splitCopy(id, code), ...splits.get(id).filter((one) => one.source === code)];
       return found.length ? { code: withoutLanguages(code, found), map: null } : null;
     },
     renderChunk(code, chunk) {

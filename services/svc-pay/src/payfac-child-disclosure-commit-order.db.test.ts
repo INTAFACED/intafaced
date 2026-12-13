@@ -183,7 +183,6 @@ describe('PayFac child disclosure field scope and committed permission ordering 
       const siblingCaller = subMerchantRouter().createCaller(await ctxOf(sibling.userId!));
       const foreignCaller = subMerchantRouter().createCaller(await ctxOf(otherRoot.userId));
 
-      // Root holds every area implicitly: full child profile & KYB visible.
       const rootGet = await rootCaller.submerchant.get({ merchantId: leaf.id });
       expect(subMerchantView.parse(rootGet)).toMatchObject({
         id: leaf.id,
@@ -194,8 +193,6 @@ describe('PayFac child disclosure field scope and committed permission ordering 
         feeBps: 150,
       });
 
-      // Intermediate holds default `merchant.profile` + `submerchant`, NOT `kyb`:
-      // kybStatus must be redacted to null on get, list and summary.
       const midGetDefault = await midCaller.submerchant.get({ merchantId: leaf.id });
       expect(subMerchantView.parse(midGetDefault)).toMatchObject({
         id: leaf.id,
@@ -230,9 +227,6 @@ describe('PayFac child disclosure field scope and committed permission ordering 
         grants: null,
       });
 
-      // Revoke `merchant.profile` from intermediate over leaf:
-      // - get and summary refuse FORBIDDEN (pay.submerchant_permission_denied)
-      // - list still shows the structural child node, with ALL denied profile & kyb fields null.
       await trees.revokePermission({
         actorMerchantId: root.id,
         granteeMerchantId: mid.id,
@@ -266,8 +260,6 @@ describe('PayFac child disclosure field scope and committed permission ordering 
         feeBps: null,
       });
 
-      // Grant `kyb` alone while `merchant.profile` stays revoked:
-      // list discloses kybStatus while keeping profile fields null.
       await trees.grantPermission({
         actorMerchantId: root.id,
         granteeMerchantId: mid.id,
@@ -287,7 +279,6 @@ describe('PayFac child disclosure field scope and committed permission ordering 
         feeBps: null,
       });
 
-      // Foreign tree and sibling requests match nonexistent ghost refusal (no existence oracle).
       const ghost = randomUUID();
       const foreignGet = await expectRefusal(() => foreignCaller.submerchant.get({ merchantId: leaf.id }));
       const ghostGet = await expectRefusal(() => foreignCaller.submerchant.get({ merchantId: ghost }));
@@ -299,7 +290,6 @@ describe('PayFac child disclosure field scope and committed permission ordering 
       expect(siblingList.code).toBe('NOT_FOUND');
       expect(norm(siblingList.message)).toBe(norm(ghostList.message));
 
-      // Smuggled actorMerchantId / parentMerchantId in request body never overrides authenticated principal.
       await expect(
         midCaller.submerchant.get({
           merchantId: leaf.id,
@@ -328,8 +318,6 @@ describe('PayFac child disclosure field scope and committed permission ordering 
         const pidRows = await conn2<Array<{ pid: number }>>`SELECT pg_backend_pid() AS pid`;
         const pid2 = pidRows[0]!.pid;
 
-        // Direction 1: conn1 starts grant, conn2 starts revoke while conn1 is open.
-        // conn2 must block on the subject FOR UPDATE guard and commit with a strictly higher seq.
         await conn1`BEGIN`;
         const [grantRow] = await conn1<Array<{ id: string; seq: string }>>`
           INSERT INTO pay.merchant_permission_events
@@ -357,7 +345,6 @@ describe('PayFac child disclosure field scope and committed permission ordering 
           code: 'pay.submerchant_permission_denied',
         });
 
-        // Direction 2: conn1 starts revoke, conn2 starts re-grant while conn1 is open.
         await conn1`BEGIN`;
         const [revoke2] = await conn1<Array<{ id: string; seq: string }>>`
           INSERT INTO pay.merchant_permission_events
@@ -396,7 +383,6 @@ describe('PayFac child disclosure field scope and committed permission ordering 
       const mid = await seedMerchant({ parentId: root.id });
       const leaf = await seedMerchant({ parentId: mid.id });
 
-      // Uncommitted grant inside the same transaction must never be returned as sequence proof.
       const txConn = postgres(db.url, { max: 1, onnotice: () => undefined });
       const readerConn = postgres(db.url, { max: 1, onnotice: () => undefined });
       try {
@@ -411,7 +397,6 @@ describe('PayFac child disclosure field scope and committed permission ordering 
         });
         await txConn`ROLLBACK`;
 
-        // Commit a real grant first, then verify SHARE cutoff guard blocks a native SQL revoke.
         const committedGrant = await trees.grantPermission({
           actorMerchantId: root.id,
           granteeMerchantId: mid.id,
@@ -540,7 +525,6 @@ describe('PayFac child disclosure field scope and committed permission ordering 
         expect(up.code, up.output).toBe(0);
         expect(commitOrderMigration).toBeDefined();
 
-        // Historical grant row preserved verbatim with original seq.
         const [afterRow] = await upgradeDb.sql<Array<{ id: string; seq: string }>>`
           SELECT id, seq::text AS seq FROM pay.merchant_permission_events WHERE id = ${legacyGrant!.id}
         `;
@@ -549,17 +533,14 @@ describe('PayFac child disclosure field scope and committed permission ordering 
         const upgradedTrees = new SubMerchantService(upgradeDb.sql);
         const guard = createPayfacAuthorityGuard(upgradedTrees);
 
-        // Prepared intent matching original historical grant sequence validates cleanly.
         await expect(guard.validate(upgradeDb.sql, validIntent.authority)).resolves.toBeUndefined();
 
-        // Unknown legacy proof stays preserved unmodified in storage and is still denied by validation.
         const [storedUnknown] = await upgradeDb.sql<Array<{ intent: IdentityOperationIntent }>>`
           SELECT intent FROM pay.payment_admissions WHERE business_id = ${unknownBusinessId}
         `;
         expect(storedUnknown?.intent.authority).toEqual(unknownIntent.authority);
         await expect(guard.validate(upgradeDb.sql, unknownIntent.authority)).rejects.toBeInstanceOf(PayoutAdmissionError);
 
-        // Pending prepared PayFac intents still block revoke when no drain is wired.
         await expect(
           upgradedTrees.revokePermission({
             actorMerchantId: rootId,
@@ -572,7 +553,6 @@ describe('PayFac child disclosure field scope and committed permission ordering 
           }),
         ).rejects.toMatchObject({ code: 'pay.identity_admission_unavailable' });
 
-        // With drain wired, pending intents cancel before revoke commits with seq > historical seq.
         const drainTrees = new SubMerchantService(upgradeDb.sql, (tx, current) =>
           drainPayfacPermissionIntents(tx, current, {
             decide: async ({ intent }) => ({

@@ -1,6 +1,5 @@
 import { defineCopy } from '../../../shared/i18n';
 
-// P-ads-merchant-07 (J-p2p-05 #3): who sees an ad, and sharing it by link or QR.
 const en = {
   visibilityTitle: 'Who sees this ad',
   public: 'Public',

@@ -1,12 +1,6 @@
-/**
- * Colour measures for the look's own checks and for the kit page, which prints them from the values the browser
- * resolved: WCAG 2 contrast and the CIEDE2000 colour difference. Pure; takes `#rrggbb` or `rgb()`/`rgba()` as a browser
- * reports it (an alpha below 1 is laid over `base`, black when none is given).
- */
 type Rgb = readonly [number, number, number];
 const rgbOf = (c: readonly number[]): Rgb => [c[0] ?? 0, c[1] ?? 0, c[2] ?? 0];
 
-/** A plain decimal as a browser prints it in a colour ("12", "0.5", ".5"), read without float parsing of money's kind. */
 const decimal = (text: string): number => {
   const [whole = '', fraction = ''] = text.split('.');
   return (whole ? parseInt(whole, 10) : 0) + (fraction ? parseInt(fraction, 10) / 10 ** fraction.length : 0);
@@ -44,7 +38,6 @@ export function luminance(value: string): number {
   return 0.2126 * r + 0.7152 * g + 0.0722 * b;
 }
 
-/** WCAG 2 contrast ratio, 1 to 21. */
 export function contrastRatio(a: string, b: string): number {
   const x = luminance(a);
   const y = luminance(b);
@@ -60,7 +53,6 @@ function lab(value: string): Rgb {
   return [116 * f(y) - 16, 500 * (f(x) - f(y)), 200 * (f(y) - f(z))];
 }
 
-/** CIEDE2000 difference: about 2 is just noticeable; 20 and more reads as another colour. */
 export function deltaE2000(a: string, b: string): number {
   const [L1, a1, b1] = lab(a);
   const [L2, a2, b2] = lab(b);
@@ -96,7 +88,6 @@ export function deltaE2000(a: string, b: string): number {
   return Math.sqrt((dL / SL) ** 2 + (dC / SC) ** 2 + (dH / SH) ** 2 + RT * (dC / SC) * (dH / SH));
 }
 
-/** HSL hue in degrees (chartreuse sits near 70, lemon near 58, warning amber near 40). */
 export function hue(value: string): number {
   const [r, g, b] = rgbOf(parseColour(value).map((c) => c / 255));
   const max = Math.max(r, g, b);

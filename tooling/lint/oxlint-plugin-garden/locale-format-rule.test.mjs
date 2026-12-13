@@ -1,6 +1,3 @@
-// garden/no-bare-locale-format (#9327): a bare toLocaleString(), toLocaleDateString(), toLocaleTimeString() or a hand-made
-// Intl.NumberFormat / DateTimeFormat / RelativeTimeFormat in the customer app or the UI kit fires and names the fix in
-// packages/i18n; packages/i18n itself, services, tests and the kit's gallery stay quiet. On this checkout none is left.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
@@ -31,5 +28,33 @@ test('a bare locale format in a room or the kit fires, each form once', skip, ()
 
 test('the customer app and the UI kit hold no bare locale format', skip, () => {
   const { total, files } = countRule(RULE, ['apps/customer/src', 'packages/ui/src']);
+  assert.equal(total, 0, JSON.stringify(files, null, 1));
+});
+
+const DATE_RULE = 'garden/no-own-date-form';
+const OWN_DATES = [
+  "import { dateTimeFormatter, localeDate, localeDateTime, localeTime } from '@intafaced/i18n/display';",
+  'export const a = (iso: string) => localeDateTime(new Date(iso));',
+  "export const b = (d: Date) => localeDate(d, { day: 'numeric' });",
+  'export const c = (d: Date) => localeTime(d);',
+  "export const d = (d: Date) => dateTimeFormatter({ dateStyle: 'medium' }).format(d);",
+  "export const e = (iso: string) => `${new Date(iso).toISOString().slice(0, 16).replace('T', ' ')} UTC`;",
+].join('\n');
+
+// Catches: the date ban missing a form (localeDateTime, dateTimeFormatter, a toISOString cut) or firing in shared/time.ts or a test; nothing else runs the rule on a planted file.
+test('a customer screen writing a date its own way fires, each form once (#15595)', skip, () => {
+  const { files } = countPlanted(DATE_RULE, {
+    'apps/customer/src/features/more/SupportRequest.tsx': OWN_DATES,
+    'apps/customer/src/shared/time.ts': OWN_DATES,
+    'apps/customer/src/features/more/support.test.tsx': OWN_DATES,
+  });
+  assert.equal(files['apps/customer/src/features/more/SupportRequest.tsx'], 5, JSON.stringify(files));
+  assert.equal(files['apps/customer/src/shared/time.ts'] ?? 0, 0, JSON.stringify(files));
+  assert.equal(files['apps/customer/src/features/more/support.test.tsx'] ?? 0, 0, JSON.stringify(files));
+});
+
+// Catches: a screen writing a date its own way again in one of seven styles; the ratchet counts only changed files.
+test('the customer app writes every date through shared/time.ts', skip, () => {
+  const { total, files } = countRule(DATE_RULE, ['apps/customer/src']);
   assert.equal(total, 0, JSON.stringify(files, null, 1));
 });

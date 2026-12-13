@@ -1,11 +1,3 @@
-/**
- * `venue.ownActivity` (packages/contracts trade-venue-activity.ts): a person's own venue spot trading, for svc-tax's
- * profit and loss indicator (J-cex-spot-01 #11). Read-only and service-only (svc-tax).
- *
- * Which accounts: those whose owner wallet signed an action this person prepared through the door
- * (`PreparedActionStore.ownerSignedAccounts`). What: each account's balances and every spot fill, as the venue reports
- * them at the moment of the call, with the venue's as-of time. Nothing is stored and the ledger posts nothing.
- */
 import { add, formatAmount, type Amount } from '@intafaced/ledger-client/money';
 import { hasSubAccountReads, isTestVenue, VenueRefusalError, type UserVenue, type UserVenueMarket } from '@intafaced/venue-contracts';
 import type { TradeVenueActivity, TradeVenueOwnMove } from '@intafaced/contracts';
@@ -13,13 +5,11 @@ import type { PreparedActionStore } from './prepared-action-store.js';
 import { OWN_MOVE_PREFIX } from './user-venue-door.js';
 import { moveKey as agentMoveKey } from './agent-account.js';
 
-/** Every fill since the venue's beginning: a lot needs the buy that opened it, however long ago. */
 const BEGINNING = new Date(0);
 
 const later = (a: Date, b: Date) => (a.getTime() >= b.getTime() ? a : b);
 
 export async function readOwnVenueActivity(deps: {
-  /** The connected venue; null when the door is off. Throws `VenueRefusalError` when the venue is down. */
   venue: (() => Promise<UserVenue>) | null;
   store: PreparedActionStore;
   userId: string;
@@ -33,8 +23,6 @@ export async function readOwnVenueActivity(deps: {
   const markets = await venue.markets(null);
   const spot = new Map<string, UserVenueMarket>();
   for (const m of markets.value) if (m.kind === 'spot') spot.set(m.symbol, m);
-  // The moves between each main account and its own sub-accounts (J-portfolio-04 #2): the lots go with the coins. A
-  // sub-account a move reached is the person's too (their wallet signed the move), though nothing was signed on it.
   const moves = await ownMoves(venue, deps.store, deps.userId, [...new Set(owned.map((a) => a.owner))]);
   const listed = [...owned];
   for (const [owner, list] of moves) {
@@ -67,16 +55,12 @@ export async function readOwnVenueActivity(deps: {
     const [balances, fills, arrivals, staking] = await Promise.all([
       venue.balances(account),
       venue.fills(account, BEGINNING),
-      // The coins credited from outside (J-portfolio-02 #6), when the venue's adapter reads them.
       readArrivals(),
-      // Staking rewards credited into the main account (J-portfolio-04 #3), when the venue reports staking.
       readStaking(),
     ]);
     const spotFills = [];
     for (const f of [...fills.value].sort((a, b) => a.filledAt.getTime() - b.filledAt.getTime() || a.fillId.localeCompare(b.fillId))) {
       const market = spot.get(f.symbol);
-      // A perpetual fill holds no coin. A spot fill on a market the venue no longer lists is left out, and that coin then
-      // does not reconcile in the lot book, which names it there.
       if (!market) continue;
       const fee: Amount = add(f.venueFee, f.builderFee);
       spotFills.push({
@@ -129,11 +113,6 @@ export async function readOwnVenueActivity(deps: {
   return { state: 'read', test, accounts };
 }
 
-/**
- * Each owner's moves between the main account and a sub-account: every `sub_account_transfer` this person signed through
- * the door (their own, `own:move:`, and their agent account's, `agent:move:`), as the venue's own record of it by its
- * nonce. A move the venue has no record of moved nothing and is left out. Oldest first.
- */
 async function ownMoves(
   venue: UserVenue,
   store: PreparedActionStore,

@@ -1,6 +1,3 @@
-// garden/no-shared-market-on-book on planted journey files: a step that prices off a quoted shared market fires and names
-// ownSpotMarket; a step on its own market, one that only compares books, one whose words name the market, and other
-// files do not.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
@@ -14,7 +11,6 @@ const OXLINT = join(ROOT, 'node_modules', '.bin', 'oxlint');
 const skip = !existsSync(OXLINT) && 'no node_modules';
 const RULE = 'garden(no-shared-market-on-book)';
 
-/** Each planted file's findings of this rule, as `file:line`. */
 function findings(files) {
   const config = JSON.parse(readFileSync(join(ROOT, '.oxlintrc.json'), 'utf8'));
   const dir = mkdtempSync(join(tmpdir(), 'garden-market-'));
@@ -38,8 +34,6 @@ function findings(files) {
 const J = 'apps/customer/tests/real-app/J-x-01.pw.mjs';
 
 const file = (...lines) => lines.join('\n');
-// J-cex-spot-02 #7 as it was before #8549: a module constant, a helper reading the maker's bids with it as a default, a
-// ticket helper that types a price.
 const BEFORE = file(
   "const SYMBOL = 'BTC-USDC';",
   "const DESK = '/trade/spot/BTC-USDC';",

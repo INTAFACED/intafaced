@@ -110,7 +110,6 @@ function parseControls(raw: unknown): HoldControls | null {
   };
 }
 
-/** The most the service lists in one read; the desk asks for all of it and never sums or pages on its own. */
 const QUEUE_LIMIT = 100;
 
 export interface HoldDesk {
@@ -125,7 +124,6 @@ const labels = {
   refusedMessage: refusalWords,
 } as const;
 
-/** Both parts are read on their own, so a refused queue never hides the controls and the other way round. */
 export async function readHoldDesk(ctx: FounderCallContext): Promise<HoldDesk> {
   const [queue, controls] = await Promise.all([
     founderRecordRead(ctx, BANK_GLOBAL_OPS_HOLDS, { limit: QUEUE_LIMIT }, parseQueue),

@@ -1,7 +1,3 @@
-/**
- * Delete one sub-account. Revoke-only: it moves no money. The assets and open-orders check protects funds,
- * so an unreadable money service refuses and never reads as "nothing open".
- */
 import type { ActionApprovalConsumeInput } from '@intafaced/contracts';
 import { customerStepUpPayloadHash } from '@intafaced/contracts/customer-step-up';
 import type { Sql } from 'postgres';
@@ -9,7 +5,7 @@ import { ActionApprovalError } from '../auth/action-approval-service.js';
 import { userCopy } from '../user-copy.js';
 import type { ClosureBalance, ClosureBlocker, ClosureCheckResult } from '../closure/closure-client.js';
 
-export const SUB_ACCOUNT_DELETE_SCOPE = 'identity.step_up.sub_account_delete';
+const SUB_ACCOUNT_DELETE_SCOPE = 'identity.step_up.sub_account_delete';
 const CLIENT_ID = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/;
 
 export type SubAccountDeleteCode =
@@ -50,7 +46,6 @@ type Actor = { userId: string; sessionId: string; apiKey: boolean; subAccount: b
 export class SubAccountDeleteService {
   constructor(private readonly deps: SubAccountDeleteDeps) {}
 
-  /** What still stands in the way for this one sub-account, read now. Spends no step-up and writes nothing. */
   async check(input: Actor & { subAccountId: string }): Promise<{ blockers: ClosureBlocker[]; balances: ClosureBalance[] }> {
     this.assertSession(input);
     const row = await this.owned(input.userId, input.subAccountId);
@@ -58,13 +53,8 @@ export class SubAccountDeleteService {
     return this.read(input.userId, input.subAccountId);
   }
 
-  /**
-   * What one live sub-account holds, by asset, read from the book through svc-bank. Never valued here: identity has no prices.
-   * An unreadable service refuses; it never reads as "holds nothing".
-   */
   async assets(input: Actor & { subAccountId: string }): Promise<{ balances: ClosureBalance[] }> {
     this.assertSession(input);
-    // A revoked sub-account can still hold funds (they can land after a revoke), so it is read like a live one.
     await this.owned(input.userId, input.subAccountId);
     const bank = await this.deps.bank.check({ userId: input.userId, subAccountIds: [input.subAccountId], scope: 'sub_accounts' });
     if (!bank.ok) throw new SubAccountDeleteError('identity.sub_account_check_unavailable');
@@ -77,7 +67,6 @@ export class SubAccountDeleteService {
     this.assertSession(input);
     if (!CLIENT_ID.test(input.clientRequestId)) throw new SubAccountDeleteError('identity.step_up_target');
     const row = await this.owned(input.userId, input.subAccountId);
-    // Already deleted: the same answer again, with no new step-up spent.
     if (row.revoked) return { deleted: true, changed: false };
     await this.consume(input);
     const found = await this.read(input.userId, input.subAccountId);

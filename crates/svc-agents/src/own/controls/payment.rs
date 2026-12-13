@@ -1,9 +1,3 @@
-//! The payment method a person chooses for their own agent's runs (`own/payment-method.ts`, J-agents-02 #4; OWNER 226:
-//! people pay from their own wallets, and INTAFACED holds no customer money). A method is one wallet the person linked
-//! by their own signature: identity holds the links; this service keeps only the chosen address and asks identity again
-//! when the person chooses and before every run (`crate::runtime::funds::PersonFunds`). Nothing here moves value or
-//! holds a balance.
-
 use service_kit::json::Json;
 use service_kit::pg::Pool;
 use service_kit::time::Instant;
@@ -14,7 +8,6 @@ use crate::db;
 use crate::navigator::onchain::ports::{Linked, LinkedWallets};
 use crate::runtime::ms;
 
-/// `assertOwnAgent`: another person's agent reads as not found.
 fn assert_own_agent(pool: &Pool, owner_id: &str, agent_id: &str) -> Result<(), OwnError> {
     if !is_uuid(agent_id) {
         return Err(OwnRefusal::new("agents.own.not_found").into());
@@ -33,7 +26,6 @@ fn assert_own_agent(pool: &Pool, owner_id: &str, agent_id: &str) -> Result<(), O
     Ok(())
 }
 
-/// `linkedView`: identity's answer, or `unread` when it could not be asked or read.
 fn linked_view(linked: Option<Linked>) -> Json {
     match linked {
         None => Json::obj([("state", Json::str("unread"))]),
@@ -58,7 +50,6 @@ fn linked_view(linked: Option<Linked>) -> Json {
     }
 }
 
-/// `OwnPaymentMethodStore.get`: the chosen wallet, if any, and the person's linked wallets to choose from.
 pub fn get(
     pool: &Pool,
     wallets: Option<&dyn LinkedWallets>,
@@ -91,8 +82,6 @@ pub fn get(
     ]))
 }
 
-/// `OwnPaymentMethodStore.set`: one of the person's linked wallets, checked through identity now, or none to clear the
-/// choice. A refusal stores nothing and leaves the earlier choice as it was.
 pub fn set(
     pool: &Pool,
     wallets: Option<&dyn LinkedWallets>,
@@ -140,7 +129,6 @@ pub fn set(
     get(pool, wallets, owner_id, agent_id)
 }
 
-/// The refusal `own.paymentMethod.set` answers SERVICE_UNAVAILABLE.
 pub fn wallets_unread(code: &str) -> Option<&'static str> {
     (code == "agents.payment_method.wallets_unread").then_some("SERVICE_UNAVAILABLE")
 }

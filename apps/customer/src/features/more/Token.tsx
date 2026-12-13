@@ -50,7 +50,8 @@ import {
   type VoteChoice,
 } from './token-ballot';
 import './token-governance.css';
-/** The stake statuses `listStakes` filters by. */
+import { Text as KitText } from '@intafaced/ui/lit';
+import { Stamp } from '../../shared/Stamp';
 const STAKE_STATUSES = ['all', 'active', 'pending', 'closed'] as const;
 const proposalSchema = tokenProposalViewSchema.extend({ id: proposalIdSchema });
 const tally = tokenTallySchema.extend({
@@ -60,7 +61,6 @@ const tally = tokenTallySchema.extend({
   totalWeight: decimalSchema,
 });
 const governanceProposal = proposalSchema.extend({ opensAt: iso, closesAt: iso, createdAt: iso });
-/** A tier arrives as a short code ("m3"); people read "3 months". An unknown tier is shown as sent. */
 const tierLabel = (tier: string): string => (tier === 'flex' || tier === 'm3' || tier === 'm12' ? copyText(`token.tier.${tier}`) : tier);
 const ballotKey = (actor: string) => `intafaced:token:ballot:${actor}`;
 const selectionKey = (actor: string) => `intafaced:token:proposal:${actor}`;
@@ -97,7 +97,6 @@ export function useSavedBallot(actor: string | null) {
 }
 function saveBallot(ballot: Ballot) {
   localStorage.setItem(ballotKey(ballot.actor), JSON.stringify(ballotSchema.parse(ballot)));
-  // Notify after the shared action has handled its journal, including after a route remount.
   setTimeout(() => window.dispatchEvent(new CustomEvent('intafaced:token:ballot-updated', { detail: ballot.actor })), 0);
 }
 export function useOriginalProposal(actor: string | null) {
@@ -136,7 +135,6 @@ export function titleLanguage(p: z.infer<typeof proposalSchema>) {
 export function activeWindow(p: z.infer<typeof governanceProposal>, now: number) {
   return p.status === 'open' && Date.parse(p.opensAt) <= now && now < Date.parse(p.closesAt);
 }
-// Object-key order is not a proposal term. Opaque scalar values and array order are preserved.
 function proposalTerms(value: unknown): string {
   if (Array.isArray(value)) return '[' + value.map(proposalTerms).join(',') + ']';
   if (value && typeof value === 'object')
@@ -163,7 +161,6 @@ function governanceRefusal(reason: Extract<ApiResult<never>, { ok: false }>['rea
 function proposalDetailSchema(id: string) {
   return governanceProposal.extend({ tally, choiceTally: choiceTallySchema.nullable() }).refine((p) => {
     try {
-      // A multi-choice proposal has no for/against: its weight is in the choice tally.
       if (p.votingType !== 'basic')
         return p.id === id && Date.parse(p.closesAt) > Date.parse(p.opensAt) && p.choices !== null && p.choiceTally !== null;
       return (
@@ -177,15 +174,9 @@ function proposalDetailSchema(id: string) {
     }
   });
 }
-/** This pane's own checks over a proposal and over the power it weighs a vote with. */
 const detailReads = (id: string) => (p: unknown) => proposalDetailSchema(id).safeParse(p).success;
 const powerReads = (p: unknown) => powerSchema.safeParse(p).success;
 export type TokenTab = 'Staking' | 'Governance' | 'Economy' | 'Burn';
-/**
- * The staking view's reads: my token access, my stakes by status within `limit`, and the recorded burned supply. Shared
- * by this room and the /token room on the kit (`token-room/TokenRoom.tsx`).
- */
-/** Shared burned-supply read for `/token/burn`. */
 export function useTokenBurned() {
   const api = useApi(),
     { userId } = useSession();
@@ -212,7 +203,6 @@ export function useTokenReads(status: string, limit: number) {
   return { access, stakes, burned };
 }
 
-/** `tab`: the section an address such as /token/economy or /token/burn opens on. */
 export function Token({ tab: first }: { tab?: TokenTab } = {}) {
   const { hideBalances } = usePreferences();
   const { userId } = useSession(),
@@ -291,7 +281,7 @@ export function Token({ tab: first }: { tab?: TokenTab } = {}) {
                           </td>
                           <td>{copyText(`token.tier.${row.tier}`)}</td>
                           <td>{copyText(`token.status.${row.status}`)}</td>
-                          <td>{row.unlocksAt ?? copyText('token.flexible')}</td>
+                          <td>{row.unlocksAt ? <Stamp at={row.unlocksAt} /> : copyText('token.flexible')}</td>
                           <td>
                             <span className="lt-muted">
                               <Text k="token.unstake.unavailable.asset.identity.missing" />
@@ -420,7 +410,6 @@ function BallotContext({ saved, choose }: { saved: SavedBallot; choose: (id: str
     </div>
   );
 }
-/** Shared proposal detail, voting power, vote staging and closure logic for `/token/governance` and `Token`. */
 export function useProposalPane(id: string, action: Pick<KitAction, 'stage' | 'disabled'>, ballot: SavedBallot) {
   const api = useApi(),
     { userId } = useSession();
@@ -435,7 +424,6 @@ export function useProposalPane(id: string, action: Pick<KitAction, 'stage' | 'd
     (signal) => api.call(TOKEN_GET_PROPOSAL, { proposalId: id }, { signal, accept: detailReads(id) }),
     `proposal:${userId}:${id}`,
   );
-  // Votes weigh the power fixed at creation, never today's stake.
   const power = useResource(
     (signal) => api.call(TOKEN_VOTING_POWER_OF_PROPOSAL, { proposalId: id }, { signal, accept: powerReads }),
     `voting-power:${userId}:${id}`,
@@ -539,7 +527,6 @@ export function useProposalPane(id: string, action: Pick<KitAction, 'stage' | 'd
         if (!activeWindow(fresh.data, Date.now())) return refuseBeforeDispatch(governanceRefusal('error', 'inactive'));
         if (reviewedProposal(fresh.data) !== reviewed) return refuseBeforeDispatch(governanceRefusal('error', 'changed'));
         if (parseAmount(currentPower.data.power) <= 0n) return refuseBeforeDispatch(governanceRefusal('forbidden', 'noWeight'));
-        // Every vote carries a linked wallet's signature over the service's own message for it.
         const signed = await signVote(api, { proposalId: id, choice });
         if (!signed.ok) {
           if ('failure' in signed) return refuseBeforeDispatch(signed.failure);
@@ -547,7 +534,6 @@ export function useProposalPane(id: string, action: Pick<KitAction, 'stage' | 'd
           return refuseBeforeDispatch(governanceRefusal('error', key));
         }
         if (!canDispatch() || !api.canWrite()) return refuseBeforeDispatch(governanceRefusal('aborted', 'changed'));
-        // No await separates the final identity guard and dispatch.
         const result = await api.call(
           TOKEN_CAST_VOTE,
           { proposalId: id, choice, signature: signed.signature },
@@ -557,7 +543,6 @@ export function useProposalPane(id: string, action: Pick<KitAction, 'stage' | 'd
           },
         );
         try {
-          // The receipt kept is the vote as this pane checked it.
           if (result.ok) saveBallot({ ...context, status: 'recorded', receipt: voteSchema.parse(result.data) });
           else if (result.reason !== 'uncertain') saveBallot({ ...context, status: 'refused' });
         } catch {
@@ -649,7 +634,9 @@ function Proposal({ id, action, ballot }: { id: string; action: ReturnType<typeo
               ]}
             />
             <section className="token-proposal-section">
-              <h3>{G.t('body')}</h3>
+              <KitText as="h3" variant="label">
+                {G.t('body')}
+              </KitText>
               <pre className="token-proposal-body" lang="und">
                 {JSON.stringify(p.body, null, 2)}
               </pre>
@@ -659,7 +646,9 @@ function Proposal({ id, action, ballot }: { id: string; action: ReturnType<typeo
               <ChoiceTallyView choices={p.choices} tally={p.choiceTally} closedRanked={p.status === 'closed_ranked'} />
             )}
             <section className="token-proposal-section" hidden={p.votingType !== 'basic'}>
-              <h3>{G.t('tally')}</h3>
+              <KitText as="h3" variant="label">
+                {G.t('tally')}
+              </KitText>
               <dl className="token-tally">
                 {[
                   ['for', p.tally.forWeight],

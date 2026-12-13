@@ -1,5 +1,5 @@
 /**
- * setup-node's pnpm cache only where pnpm installs (#13824, #13603). `actions/setup-node` with `cache: pnpm` saves the
+ * External: setup-node's pnpm cache only where pnpm installs (#13824, #13603). `actions/setup-node` with `cache: pnpm` saves the
  * pnpm store in its post step, and that post step fails the job when the store was never made: "Path Validation Error:
  * Path(s) specified in the action for caching do(es) not exist". A job whose `pnpm install` is skipped on some runs (a
  * Real-app journeys run with nothing to run, a Bug test run that finds no bug) went red on exactly those runs.
@@ -20,9 +20,7 @@ import { loadYaml } from './workflow-writes.mjs';
 const YAML = await loadYaml();
 const WORKFLOWS = join(process.cwd(), '.github', 'workflows');
 
-/** `<file> <job>` -> why its skipped `pnpm install` step is not the only install. */
 const INSTALLS_ELSEWHERE = {
-  // The `before` side installs inside look-base.mjs (buildAt runs `pnpm install --frozen-lockfile`).
   'look-pr.yml build': 'tooling/ci/look-base.mjs',
 };
 
@@ -33,7 +31,6 @@ const bare = (cond) =>
     .replace(/^\$\{\{\s*|\s*\}\}$/g, '')
     .trim();
 
-/** The problems in one workflow's text: one line per setup-node whose cache can be on while no install runs. */
 export function cacheProblems(file, text) {
   const wf = YAML.parse(text);
   const problems = [];

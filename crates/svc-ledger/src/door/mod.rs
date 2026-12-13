@@ -1,24 +1,3 @@
-//! svc-ledger's served doors, as `index.ts` registers them on its Fastify app: the service doors
-//! (`registerS2sHttp`, `s2s-http.ts`), the operator doors (`registerOperatorHttp`, `operator-http.ts`) and the status
-//! doors (`registerLedgerStatusHttp`). The door decides, in the TypeScript's order:
-//!
-//! 1. the route (Fastify's 404 for any other);
-//! 2. the body (`retainRawBody`'s JSON parser, keeping the exact bytes; Fastify's own text parser and its 415);
-//! 3. who is calling: a service's signature (`verifyServiceRequest`: its key, or the shared secret while the mode
-//!    allows it) and the door's caller list for a proven key; an operator's access token and the door's scopes;
-//! 4. the door's first input check, where the handler parses its body, path or query with one schema before it
-//!    reaches the ledger (`schemas.json`).
-//!
-//! Past those the call is its slice's: [`Outcome::Owed`] names which, until the slice is ported. Ported so far:
-//! `/health` and `/ready` (the `store` slice, `crate::status`), the freeze doors (the `freeze` slice, `freeze.rs`), the
-//! asset registry's doors (the `assets` slice, `assets.rs`), the history doors (the `history` slice, `history.rs`),
-//! `/operator/reconcile` (the `reconcile` slice, `reconcile.rs`), the account and transaction reads (the `balances`
-//! slice, `crate::balances`), the five report doors (the `reports` slice, `crate::reports`), the ledger desk's reads
-//! and account metadata writes (the `desk` slice, `desk.rs` over `crate::desk`), svc-ops' five reads (the
-//! `ops-reads` slice, `crate::ops_reads`), `post` (the `posting` slice, `crate::posting`), `postRecipe` (the
-//! `post-recipe` slice, `crate::posting::recipe_door`) and the reconciliation control doors (the `controls` slice,
-//! `controls.rs` over `crate::controls`).
-
 mod assets;
 mod callers;
 mod controls;
@@ -46,7 +25,6 @@ use crate::freeze::Bus;
 use crate::errors::{self, Failure};
 use crate::refines::LedgerRefines;
 
-/// The slices the port is cut into (`README.md`, `## Slices`): which one owes a call past the door.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum Slice {
     Store,
@@ -79,7 +57,6 @@ impl Slice {
         Slice::Desk,
     ];
 
-    /// The slice's name in `README.md`.
     pub fn name(self) -> &'static str {
         match self {
             Slice::Store => "store",
@@ -98,63 +75,41 @@ impl Slice {
     }
 }
 
-/// Who may call an operator door (`registerOperatorHttp`'s `authorize`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Authority {
-    /// `requireScope(principal, 'admin:treasury')`, which needs a second factor.
     Treasury,
-    /// `requireLookupAuthority`: `admin:read` (or a scope implying it), then a second factor.
     Lookup,
-    /// `requireControlList`: `admin:treasury` with a second factor, or `admin:compliance`.
     ControlList,
 }
 
-/// Where a door reads the input its first check parses.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Input {
-    /// Nothing before the slice.
     None,
-    /// A service door: `schema.parse(body)`; a refusal is a `ZodError` through `httpError`.
     Body(&'static str),
-    /// An operator write: `schema.parse(body ?? {})`; a refusal is `guarded`'s 400 with the error's message.
     BodyOrEmpty(&'static str),
-    /// A reconciliation control door: `schema.safeParse(body ?? {})`; a refusal is `invalidControl`'s 400, each issue's
-    /// message joined by `; `.
     ControlBody(&'static str),
-    /// An operator write: `schema.parse(body)`, an absent body included; a refusal as [`Input::BodyOrEmpty`]'s.
     OperatorBody(&'static str),
-    /// An operator lookup: `schema.safeParse(<from the path or query>)`; a refusal is 400 with the door's sentence.
     Lookup(&'static str, LookupFrom, &'static str),
 }
 
-/// What an operator lookup's input is made of.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum LookupFrom {
-    /// `{ <name>: <path parameter> }`.
     Param(&'static str),
-    /// `{ <name>: query.<name> }`.
     QueryOne(&'static str),
-    /// `queryOf(req, keys)`: the named query keys that are set and not blank.
     Query(&'static [&'static str]),
-    /// `{}`.
     Nothing,
 }
 
-/// Who a door lets in.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Guard {
-    /// No one is checked (`/health`, `/ready`).
     Open,
-    /// A service door: its name in `LEDGER_DOOR_CALLERS`.
     Service(&'static str),
     Operator(Authority),
 }
 
-/// One served route.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Route {
     pub method: &'static str,
-    /// Fastify's pattern: `:name` is one path segment.
     pub path: &'static str,
     pub guard: Guard,
     pub input: Input,
@@ -220,7 +175,6 @@ use Slice::{
     Reports, Store,
 };
 
-/// Every route `index.ts` serves but `/metrics`, in its order of registration.
 pub const ROUTES: [Route; 44] = [
     Route {
         method: "GET",
@@ -381,7 +335,6 @@ pub const ROUTES: [Route; 44] = [
         Input::None,
         Assets,
     ),
-    // The control doors (`operator-http.ts`): each parses its body, or `{}` when it is absent.
     op(
         "GET",
         "/operator/reconciliation/controls",
@@ -419,79 +372,51 @@ pub const ROUTES: [Route; 44] = [
     ),
 ];
 
-/// The routes born in Rust, after the TypeScript service was recorded and deleted: the wire recording holds none of
-/// them (`tests/wire_replay.rs` holds [`ROUTES`] to it), so each is proved by its own Postgres suite.
-pub const RUST_ROUTES: [Route; 1] = [
-    // An operator's corrective reversal, built by the ledger from the stored original (`crate::reversal`).
-    s2s(
-        "operatorReverse",
-        "/trpc/operatorReverse",
-        Input::Body("operatorReverse"),
-        Posting,
-    ),
-];
+pub const RUST_ROUTES: [Route; 1] = [s2s(
+    "operatorReverse",
+    "/trpc/operatorReverse",
+    Input::Body("operatorReverse"),
+    Posting,
+)];
 
-/// The door's answer: decided here, or the named slice's to give.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Outcome {
     Answer(Response),
     Owed(Slice),
 }
 
-/// Per-service keys (S2S v3) and the mode they run in; none leaves every door on the shared secret alone.
 pub struct Keys {
     pub verifier: ServiceVerifier,
     pub mode: Mode,
 }
 
-/// What the door is put together from, once, at start-up.
 pub struct DoorConfig {
-    /// `INTERNAL_SERVICE_SECRET`.
     pub internal_secret: String,
-    /// `INTERNAL_SERVICE_BODY_BIND`, as `index.ts` passes it.
     pub body_bind: BodyBind,
     pub keys: Option<Keys>,
-    /// The access tokens' key, issuer and audience (`JWT_*`).
     pub tokens: TokenConfig,
-    /// Seconds since the epoch.
     pub clock: fn() -> i64,
-    /// The book: one pool for every slice.
     pub store: crate::db::Store,
-    /// `SERVICE_NAME`, as `/health` names it and as events name their producer.
     pub service_name: String,
-    /// The event bus the outbox relays publish on.
     pub bus: Arc<dyn Bus>,
-    /// The identity approvals the operator writes spend (`IDENTITY_URL`, or none).
     pub approvals: Box<dyn Approvals>,
-    /// `LEDGER_CLOCK_SKEW_BOUND_MS`: none when the owner has not set it.
     pub clock_skew_bound_ms: Option<i64>,
-    /// The wall clock in milliseconds.
     pub now_ms: fn() -> i64,
-    /// `app.log`.
     pub log: Logger,
-    /// `LEDGER_CUSTODY_LAYER`: the switch posts enforce and reconciliation checks customer balances against.
     pub custody: crate::reconcile::CustodyLayer,
-    /// `LEDGER_RECONCILE_STATEMENT_TIMEOUT_MS`.
     pub reconcile_statement_timeout_ms: i64,
-    /// `process.env.INDEXER_URL`: where `portfolio` reads a 0x account's chain positions.
     pub indexer_url: Option<String>,
-    /// The wire every outgoing call goes through.
     pub fetch: Arc<dyn service_kit::http::Fetch>,
-    /// The `posting` slice: its bus, custody switch and engine settings.
     pub posting: crate::posting::Posting,
-    /// The `controls` slice: the outside side of a control (`reconciliationSourcesFrom` over the rail URLs).
     pub reconciliation_sources: Arc<dyn crate::controls::sources::Sources>,
 }
 
-/// The door.
 pub struct LedgerDoor {
     cfg: DoorConfig,
     ids: RequestIds,
-    /// The process's request metrics, served at `GET /metrics` (`registerMetrics` in `index.ts`).
     metrics: Metrics,
 }
 
-/// The recorded input schemas and which part each door starts at.
 struct Inputs {
     schema: Schema,
     roots: Vec<(String, usize)>,
@@ -517,7 +442,6 @@ static INPUTS: LazyLock<Result<Inputs, String>> = LazyLock::new(|| {
     Ok(Inputs { schema, roots })
 });
 
-/// Fastify's error body: `{ statusCode, code, error, message }`.
 fn fastify_error(status: u16, code: &str, error: &str, message: &str) -> Response {
     let body = Json::Object(vec![
         ("statusCode".to_owned(), Json::int(i64::from(status))),
@@ -538,14 +462,12 @@ fn answer((status, body): (u16, Json)) -> Outcome {
     })
 }
 
-/// A body as the handler sees it: absent (`undefined`) or the value parsed.
 #[derive(Debug, Clone, PartialEq)]
 enum Body {
     Absent,
     Parsed(Json),
 }
 
-/// The body as the handler reads it: `undefined` when absent.
 fn body_value(body: &Body) -> Value {
     match body {
         Body::Absent => Value::Undefined,
@@ -553,7 +475,6 @@ fn body_value(body: &Body) -> Value {
     }
 }
 
-/// `assertNoPrototypePoison`: an own `__proto__` key anywhere, or a `constructor` object with its own `prototype`.
 fn poisoned(v: &Json) -> bool {
     match v {
         Json::Object(fields) => fields.iter().any(|(k, child)| {
@@ -566,8 +487,6 @@ fn poisoned(v: &Json) -> bool {
     }
 }
 
-/// The parsed body and the bytes the S2S verifier may check (only `application/json` bodies are kept), or Fastify's
-/// refusal.
 fn read_body(req: &Request<'_>) -> Result<(Body, Option<Vec<u8>>), Response> {
     if req.method == "GET" || req.method == "HEAD" {
         return Ok((Body::Absent, None));
@@ -620,7 +539,6 @@ fn read_body(req: &Request<'_>) -> Result<(Body, Option<Vec<u8>>), Response> {
     }
 }
 
-/// The route a method and path match, with the path's parameters.
 fn find(method: &str, path: &str) -> Option<(&'static Route, Vec<(&'static str, String)>)> {
     let segments: Vec<&str> = path.split('/').collect();
     ROUTES
@@ -647,7 +565,6 @@ fn find(method: &str, path: &str) -> Option<(&'static Route, Vec<(&'static str, 
         })
 }
 
-/// Node's `querystring.parse`: a repeated key is a list.
 fn query(url: &str) -> Vec<(String, Json)> {
     let Some((_, q)) = url.split_once('?') else {
         return Vec::new();
@@ -676,7 +593,6 @@ fn callers_of(door: &str) -> &'static [&'static str] {
 }
 
 impl LedgerDoor {
-    /// The door; fails when the recorded schemas do not read.
     pub fn new(cfg: DoorConfig) -> Result<LedgerDoor, String> {
         INPUTS.as_ref().map_err(Clone::clone)?;
         Ok(LedgerDoor {
@@ -686,22 +602,18 @@ impl LedgerDoor {
         })
     }
 
-    /// The book every slice reads and writes.
     pub fn store(&self) -> &crate::db::Store {
         &self.cfg.store
     }
 
-    /// The `posting` slice's parts, for the outbox relay the binary drives.
     pub fn posting(&self) -> &crate::posting::Posting {
         &self.cfg.posting
     }
 
-    /// `sql.end()`.
     pub fn end(&self) {
         self.cfg.store.end();
     }
 
-    /// A route the door opens to anyone: the store slice's status doors.
     fn open(&self, route: &Route) -> Outcome {
         match route.path {
             "/health" => Outcome::Answer(crate::status::health(
@@ -713,12 +625,10 @@ impl LedgerDoor {
         }
     }
 
-    /// Decides one request, or names the slice that owes its answer.
     pub fn decide(&self, req: &Request<'_>) -> Outcome {
         self.decide_as(req, &self.ids.next())
     }
 
-    /// [`LedgerDoor::decide`] for the request with this id (Fastify's `req.id`, which an access row names).
     pub fn decide_as(&self, req: &Request<'_>, request_id: &str) -> Outcome {
         let path = req.url.split_once('?').map_or(req.url, |(p, _)| p);
         let Some((route, params)) = find(req.method, path) else {
@@ -748,7 +658,6 @@ impl LedgerDoor {
         }
     }
 
-    /// A service door's call once its input parses: the ported slices answer it, the rest are owed.
     fn past_the_door(&self, route: &Route, door: &str, input: &Value, body: &Body) -> Outcome {
         match route.slice {
             Slice::OpsReads => {
@@ -781,7 +690,6 @@ impl LedgerDoor {
         }
     }
 
-    /// `registerS2sHttp`'s `authenticate`, then the door's input.
     fn service(
         &self,
         req: &Request<'_>,
@@ -814,8 +722,6 @@ impl LedgerDoor {
                 ),
             )));
         };
-        // A key proves the caller; in production posture a name claimed under the shared secret is held to the same
-        // list (`Posting::binding_claimed_names`), so no service calls a door that is not its own.
         let binds = auth.scheme == Some("keypair") || self.cfg.posting.claimed_names_bind;
         if binds && !callers_of(door).contains(&service.as_str()) {
             return answer(errors::http_error(&Failure::ledger(
@@ -826,7 +732,6 @@ impl LedgerDoor {
         if route.slice == Slice::Assets {
             return Outcome::Answer(self.assets_service(door, body_value(body)));
         }
-        // Posting judges the caller the door proved, so both posting doors are answered here rather than past the door.
         let caller = if auth.scheme == Some("keypair") {
             crate::posting::gate::Caller::Bound(service)
         } else {
@@ -857,7 +762,6 @@ impl LedgerDoor {
         let Input::Body(name) = route.input else {
             return self.past_the_door(route, door, &Value::Undefined, body);
         };
-        // `refuseHistoryCursor`: on the raw body, before the schema would strip the field.
         if door == "history"
             && let Body::Parsed(Json::Object(fields)) = body
             && let Some(f) =
@@ -889,12 +793,10 @@ impl LedgerDoor {
             Ok(Parsed::Issues(issues)) => {
                 answer(errors::http_error(&Failure::Zod(schema::message(&issues))))
             }
-            // A refine that throws escapes `parse` as a plain error.
             Err(_) => answer(errors::http_error(&Failure::Fault)),
         }
     }
 
-    /// A report door past its input check: the handler's answer, or `httpError` on what it threw (`crate::reports`).
     fn reports_door(&self, door: &str, input: &Value) -> Outcome {
         let store = &self.cfg.store;
         let read = |owner_type: &str, owner_id: &str| {
@@ -906,7 +808,6 @@ impl LedgerDoor {
         }
     }
 
-    /// `registerOperatorHttp`'s `guarded`: the token, the door's authority, then the door's input.
     fn operator(
         &self,
         req: &Request<'_>,
@@ -935,7 +836,6 @@ impl LedgerDoor {
             Slice::Freeze => {
                 Outcome::Answer(self.freeze_door(route.method, route.path, &principal, &input))
             }
-            // The registry's handlers parse the body themselves, as sent.
             Slice::Assets => {
                 Outcome::Answer(self.assets_operator(route.path, &principal, &body_value(body)))
             }
@@ -1003,7 +903,6 @@ impl LedgerDoor {
     }
 }
 
-/// The recorded schema of door `name`, run on `value`: its verdict, or the message of a refine that threw.
 pub fn parse(name: &str, value: Value) -> Result<Parsed, String> {
     let inputs = INPUTS.as_ref().map_err(Clone::clone)?;
     let root = inputs
@@ -1018,7 +917,6 @@ pub fn parse(name: &str, value: Value) -> Result<Parsed, String> {
         .map_err(|t| t.0)
 }
 
-/// The doors' `authorize`: the refusal's message and code (`AuthError`).
 fn authorize(
     p: &service_kit::edge::Principal,
     authority: Authority,
@@ -1058,7 +956,6 @@ fn authorize(
     }
 }
 
-/// What a call past the door answers until its slice is ported: 503, and which slice owes it.
 pub fn not_ported(slice: Slice) -> Response {
     let body = Json::Object(vec![
         (
@@ -1081,7 +978,6 @@ impl Door for LedgerDoor {
         self.ids.next()
     }
 
-    /// The door's answer; a call its slice has not ported yet is [`not_ported`].
     fn handle_as(&self, req: &Request<'_>, request_id: &str) -> Response {
         match self.decide_as(req, request_id) {
             Outcome::Answer(r) => r,
@@ -1089,7 +985,6 @@ impl Door for LedgerDoor {
         }
     }
 
-    /// `/health` and `/ready` read the freeze from the book, so the door answers them, not the kit's fixed bodies.
     fn status(&self, req: &Request<'_>) -> Option<Response> {
         Some(self.handle_as(req, &self.ids.next()))
     }
@@ -1098,7 +993,6 @@ impl Door for LedgerDoor {
         Some(&self.metrics)
     }
 
-    /// `reconcileGauges(await ledger.lastVerified())`, read from the book on each scrape.
     fn gauges(&self) -> Result<Vec<GaugeSample>, String> {
         crate::metrics::gauges(&self.cfg.store)
     }

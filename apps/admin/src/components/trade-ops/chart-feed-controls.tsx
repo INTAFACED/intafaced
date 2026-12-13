@@ -23,12 +23,6 @@ import type { Outcome } from '@/lib/trade-ops/outcome';
 import { ConfirmAction } from './confirm-action';
 import { OutcomeNotice } from './outcome-notice';
 
-/**
- * Feed source and symbol control (C-ops-03 (b), J-charts-desk-19 #2 #3): each market's chart feed source and state, a
- * change filed for a second operator, applied with the approval id, and the journal of every applied change. svc-trade
- * decides each change; the page shows what it answered and what each state really does.
- */
-
 type Filed = { approval: ActionApproval; prepared: ChartFeedPrepared };
 
 const READ_ONLY = 'Read only: changing a chart feed needs admin:write.';

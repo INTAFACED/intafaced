@@ -1,8 +1,3 @@
-//! Prerequisites between a course's assignments and quizzes, and the learners' moved due dates, as staff see them
-//! (`curriculum/course-item-rules.ts` `CourseItemRules.adminView`, `setPrerequisites`). A set that would make an item
-//! require itself refuses `academy.prerequisite_cycle` naming the path, and nothing is written. The extension grant is
-//! the assessment slice's call; it answers with [`view`].
-
 use postgres::{GenericClient, Transaction};
 
 use crate::db::Store;
@@ -14,7 +9,6 @@ use super::sql::{self, at, first, get, iso_of, ms, opt_iso_of, query};
 use super::{nullable, refuse, text};
 use crate::errors::Refusal;
 
-/// `dueFor(briefDue, extended)`: the learner's own due date when staff moved it later, else the brief's.
 pub fn due_for(brief: Option<i64>, extended: Option<i64>) -> Option<i64> {
     match (brief, extended) {
         (Some(b), Some(e)) if e > b => Some(e),
@@ -35,7 +29,6 @@ fn lock_course(tx: &mut Transaction<'_>, course_id: &str) -> Result<(), Refusal>
     Ok(())
 }
 
-/// `viewIn`.
 pub fn view<C: GenericClient>(c: &mut C, course_id: &str) -> Result<Json, Refusal> {
     if first(
         c,
@@ -126,7 +119,6 @@ fn gated(kind: &str) -> bool {
     kind == "assignment" || kind == "quiz"
 }
 
-/// `setPrerequisites`.
 pub fn set_prerequisites(
     pool: &Store,
     input: &Value,
@@ -209,7 +201,6 @@ pub fn set_prerequisites(
              JOIN academy.course_items i ON i.id = p.item_id WHERE i.course_id = $1::text::uuid",
             &[&course_id],
         )?;
-        // A Map in insertion order: item → its prerequisites.
         let mut edges: Vec<(String, Vec<String>)> = Vec::new();
         for e in &stored {
             let from: String = get(e, "item_id")?;

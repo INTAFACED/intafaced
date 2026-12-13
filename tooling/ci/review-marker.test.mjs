@@ -1,47 +1,44 @@
-// review-marker: which changed files need the CI review (reviewReason), and the merge bar against a fake GitHub.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { JUDGE_CHECK, REVIEW_CHECK, awaitReview, failOnly, requiredChecks, missingWhy, reviewReason } from './review-marker.mjs';
 
-// Gate files and Customer rooms need the review; money and security code alone no longer does
-// (2026-11-06). Every case the old rule had is kept, with its expected result under the new one.
 const reasonCases = [
   [['docs/x.md'], false],
   [['services/svc-support/src/a.ts', 'docs/x.md'], false],
-  [['services/svc-pay/src/a.ts'], false], // money: depends on ledger-client
-  [['apps/admin/src/a.tsx'], false], // money on the head or on the default branch
-  [['services/svc-edge/src/a.ts'], false], // security
+  [['services/svc-pay/src/a.ts'], false],
+  [['apps/admin/src/a.tsx'], false],
+  [['services/svc-edge/src/a.ts'], false],
   [['packages/ledger-client/src/a.ts'], false],
   [['packages/config/src/freeze-authority.ts'], false],
   [['packages/db/src/migrate.ts'], false],
-  [['services/svc-new/src/a.ts'], false], // no package.json: was money by fail-closed, now no money check runs
-  [['services/svc-unread/src/a.ts'], false], // unreadable package.json: likewise
-  [['tooling/scripts/local-test-gates.mjs'], false], // tooling without a package.json: likewise
+  [['services/svc-new/src/a.ts'], false],
+  [['services/svc-unread/src/a.ts'], false],
+  [['tooling/scripts/local-test-gates.mjs'], false],
   [['tooling/pay-sim/src/cli.ts'], false],
   [['tooling/coverage.yaml'], false],
-  [['apps/customer/src/assets/logo.png'], true], // draws a Customer room: its pictures' review (#9910)
+  [['apps/customer/src/assets/logo.png'], true],
   [['apps/customer/src/features/home/screen/index.tsx'], true],
-  [['packages/ui/src/button.tsx'], true], // a kit part
-  [['apps/customer/README.md'], false], // a doc draws nothing
-  [['apps/customer/tests/real-app/J-bank-02.pw.mjs'], false], // a test draws nothing: its own judge reads it
+  [['packages/ui/src/button.tsx'], true],
+  [['apps/customer/README.md'], false],
+  [['apps/customer/tests/real-app/J-bank-02.pw.mjs'], false],
   [['apps/customer/src/app/beta-volt.test.ts'], false],
-  [['.github/CODEOWNERS'], true], // gate files
+  [['.github/CODEOWNERS'], true],
   [['.github/workflows/ci.yml'], true],
   [['tooling/ci/dependency-audit.mjs'], true],
   [['AGENTS.md'], true],
   [['services/svc-support/CLAUDE.md'], true],
-  [['services/svc-pay/src/a.ts', 'services/svc-pay/CLAUDE.md'], true], // money plus a gate file
-  [['pnpm-lock.yaml'], false], // security code in AGENTS.md (owner decision 2026-11-06)
-  [['.npmrc'], false], // the seal's old security list
-  [['apps/customer/Dockerfile'], true], // not as supply chain: the look gate draws the rooms it builds
+  [['services/svc-pay/src/a.ts', 'services/svc-pay/CLAUDE.md'], true],
+  [['pnpm-lock.yaml'], false],
+  [['.npmrc'], false],
+  [['apps/customer/Dockerfile'], true],
   [['docker-compose.apps.yml'], false],
   [['tsconfig.base.json'], false],
-  [['.github/actions/test-infra/action.yml'], false], // .github/ outside GATE_PATHS
+  [['.github/actions/test-infra/action.yml'], false],
   [['pnpm-workspace.yaml'], false],
   [['tooling/infra/migrate-all.mjs'], false],
-  [['services/svc-edge/src/a.ts', 'pnpm-lock.yaml'], false], // security plus the lockfile
-  [['apps/customer/src/features/home/screen/index.tsx'], true], // a Customer room
-  [['packages/ui/src/lit/tokens.ts'], true], // a kit part
+  [['services/svc-edge/src/a.ts', 'pnpm-lock.yaml'], false],
+  [['apps/customer/src/features/home/screen/index.tsx'], true],
+  [['packages/ui/src/lit/tokens.ts'], true],
   [[], true],
 ];
 
@@ -60,9 +57,6 @@ test('a draft missing its review is told to go ready, never to re-run a review t
   assert.doesNotMatch(draft, /re-run/);
 });
 
-// ---- The merge bar: no CI review FAIL holds any change (project-state decision PR #4482) ----------------------------
-
-/** awaitReview with each part's verdicts in turn (`seq[label]`, the last repeating) and no real waiting. */
 async function bar(needs, seq, { polls = 5 } = {}) {
   const seen = new Map();
   let t = 0;
@@ -95,13 +89,10 @@ test('the merge bar: a CI review FAIL holds a product change that needs no PASS;
   const product = requiredChecks(['services/svc-pay/src/a.ts']);
   assert.deepEqual(product, [], 'a product change needs no PASS, as before');
   assert.deepEqual(failOnly(product), [REVIEW_CHECK, JUDGE_CHECK]);
-  // Planted: the review FAILed on this head. Before this change the seal returned at once and the merge opened.
   assert.deepEqual(labels(await bar(product, { 'CI review': [FAIL] })), ['CI review']);
   assert.deepEqual(labels(await bar(product, { 'test judge': [FAIL] })), ['test judge']);
-  // Still running: it waits, and holds if the review has not finished by the deadline; a FAIL at the end still holds.
   assert.deepEqual(labels(await bar(product, { 'CI review': [RUNNING] })), ['CI review']);
   assert.deepEqual(labels(await bar(product, { 'CI review': [RUNNING, RUNNING, FAIL] })), ['CI review']);
-  // No FAIL: a PASS, no review run, or the judge down (OWNER 302: it merges on its tests and journeys) seals it.
   assert.deepEqual(labels(await bar(product, { 'CI review': [PASS], 'test judge': [NONE] })), []);
   assert.deepEqual(labels(await bar(product, {})), []);
   assert.deepEqual(labels(await bar(product, { 'CI review': [DOWN], 'test judge': [DOWN] })), []);
@@ -117,7 +108,6 @@ test('the merge bar keeps every PASS a change needed: gate files and journey tes
   assert.deepEqual(labels(await bar(gate, { 'CI review': [NONE] })), ['CI review'], 'no PASS: held, as before');
   assert.deepEqual(labels(await bar(gate, { 'CI review': [DOWN] })), ['CI review'], 'judge down: held, as before');
   assert.deepEqual(labels(await bar(gate, { 'CI review': [PASS] })), []);
-  // Its Test verdict needs no PASS, but a FAIL there now holds it too.
   assert.deepEqual(labels(await bar(gate, { 'CI review': [PASS], 'test judge': [FAIL] })), ['test judge']);
   const tests = requiredChecks(['apps/customer/tests/real-app/J-bank-13.pw.mjs']);
   assert.ok(
@@ -125,6 +115,5 @@ test('the merge bar keeps every PASS a change needed: gate files and journey tes
     'a journey test needs the test judge PASS, as before',
   );
   assert.ok(labels(await bar(tests, { 'test judge': [NONE] })).includes('test judge'));
-  // A test-only change's review FAIL held nothing before this; now it holds.
   assert.deepEqual(labels(await bar(tests, { 'test judge': [PASS], 'CI review': [FAIL] })), ['CI review']);
 });

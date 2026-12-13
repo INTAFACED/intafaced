@@ -43,7 +43,6 @@ type View = {
 };
 const signature = (pay: BusinessPayApi) => JSON.stringify(pay.authority);
 
-/** Conditional Business-only original recovery. Review amounts never enter storage. */
 export function MerchantRefund({
   pay,
   paymentId,
@@ -186,7 +185,6 @@ export function MerchantRefund({
   useEventListener<StorageEvent>(window, 'storage', changed);
   useEventListener(window, 'focus', returned);
   useEventListener(document, 'visibilitychange', returned);
-  /** A refusal this screen writes itself when the confirmation step cannot be completed. Nothing was sent. */
   const stepFailure = (code: 'pay.refund_step_up_required' | 'pay.refund_step_up_expired'): Failure => ({
     ok: false,
     reason: 'error',
@@ -210,7 +208,6 @@ export function MerchantRefund({
       update({ failure: { ok: false, reason: 'error', code: 'pay.refund_amount_invalid', message: t('invalidAmount') } });
       return;
     }
-    // Money out: confirm it's them first. The review opens once that is done; nothing is reserved or sent before.
     if (!(await payStepUp.ensure('refund'))) {
       if (live() && !payStepUp.canAsk) update({ failure: stepFailure('pay.refund_step_up_required') });
       return;
@@ -261,18 +258,15 @@ export function MerchantRefund({
     update({ busy: true });
     const reviewCurrent = () => live() && admitted.current === review && operation.current === action;
     const originalCurrent = () => live() && operation.current === action;
-    // Nothing has been sent when the confirmation is missing or turned away, so the review closes with the amount kept.
     const stopped = (code: 'pay.refund_step_up_required' | 'pay.refund_step_up_expired') => {
       if (!live() || admitted.current !== review || operation.current !== action) return;
       operation.current = null;
       dismiss(review, true);
       update({ failure: stepFailure(code) });
     };
-    // The confirmation may have run out while the review was open: confirm again, then send.
     if (!(await payStepUp.ensure('refund'))) return stopped('pay.refund_step_up_required');
     let result = await pay.refund.submit(review.input, reviewCurrent, originalCurrent, live);
     if (!result.ok && result.code === 'pay.refund_step_up_expired') {
-      // It ran out between the check and the send. The same review, with the same refund reference, goes out again.
       payStepUp.drop('refund');
       if (!(await payStepUp.ensure('refund', true))) return stopped('pay.refund_step_up_expired');
       result = await pay.refund.submit(review.input, reviewCurrent, originalCurrent, live);
@@ -293,8 +287,6 @@ export function MerchantRefund({
     const result = await pay.refund.checkOriginal(paymentId, () => originalCurrent() && operation.current === action, live);
     if (!live() || operation.current !== action) return;
     const saved = pay.refund.inspect(paymentId, live);
-    // Our exact terminal cleanup may retire the durable original before publication.
-    // A replacement original must never receive this retired read's private result.
     const cleanedOriginal = result.ok && result.data.receipt?.refundId === original.reference && saved.status === 'empty';
     if (!originalCurrent() && !cleanedOriginal) {
       operation.current = null;
@@ -335,7 +327,6 @@ export function MerchantRefund({
       onBack();
     }
   }
-  // The technical references sit behind a disclosure: support asks for them, a merchant seldom does.
   const references = (reference: string | null) => (
     <details className="lt-disclosure">
       <summary>{t('details')}</summary>

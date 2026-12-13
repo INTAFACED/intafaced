@@ -13,15 +13,6 @@ import {
 } from '@/lib/operator-tools-browser';
 import { TOOL_GROUPS, usesAccountConsole } from '@/lib/operator-tools-catalog';
 
-/**
- * Operator tools board — lists mounted procedures and invokes via BFF.
- *
- * Rules:
- * 1. not-wired tools never look live; missing env var is named at the control.
- * 2. A failed invoke never advances local "success" state — only the response.
- * 3. Consequential tools require an explicit acknowledge before POST.
- */
-
 export interface OperatorToolsBoardProps {
   initial: ToolListResponse;
 }
@@ -84,7 +75,6 @@ export function OperatorToolsBoard({ initial }: OperatorToolsBoardProps) {
     void (async () => {
       const res = await invokeOperatorToolBrowser(selected.id, input);
       setResult(res);
-      // Never invent success for a consequential tool that did not deliver.
       if (res.ok && res.delivered) {
         setAcknowledged(false);
         setTypedConfirmation('');

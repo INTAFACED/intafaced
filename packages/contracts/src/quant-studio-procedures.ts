@@ -14,21 +14,11 @@ import {
   quantWriteKeyField,
 } from './quant-wire.js';
 
-/**
- * svc-quant's saved strategies (AL-editor-01), one record per call: the reads (`studio.list`, `get`, `diff`,
- * `listDeleted`), the no-code builder's check (`compile`) and the writes (`save`, `update`, `organise`, `delete`,
- * `restore`). Simulated strategies; none moves value. svc-quant mounts each from here (`routes/studio.ts`); the customer
- * app and svc-trade's live runner call each by its record.
- */
-
-/** Served wherever quant's fiat plane is, with or without a principal; the handler resolves the account itself. */
 const ACCESS = { caller: 'jurisdiction', module: 'quant', plane: 'fiat' } as const;
 const base = { service: 'svc-quant', module: 'quant', transport: 'trpc', access: ACCESS } as const;
 
-/** The largest page `studio.list` reads; a page size is the caller's, never assumed (`quant.studio_list_limit_unset`). */
 export const QUANT_STUDIO_LIST_LIMIT_CAP = 50;
 
-/** No database wired: every read of the strategy store refuses by name (`studio/open.ts`). The status is `toTrpc`'s. */
 const NO_DATABASE = {
   'quant.database_url_unset': 'PRECONDITION_FAILED',
   'quant.database_pool_max_unset': 'PRECONDITION_FAILED',
@@ -36,10 +26,6 @@ const NO_DATABASE = {
 
 const ACCOUNT = '11111111-1111-4111-8111-111111111111';
 
-/**
- * Saved strategies for the caller's account. `limit` is optional so omit reaches `quant.studio_list_limit_unset` instead
- * of a Zod "Required"; blank is not 50. Deleted rows are absent.
- */
 export const QUANT_STUDIO_LIST = defineProcedure({
   ...base,
   name: 'quant.studio.list',
@@ -67,7 +53,6 @@ export const QUANT_STUDIO_LIST = defineProcedure({
   ],
 });
 
-/** One of the account's strategies with every version, and what its live approval policy allows (J-algo-dev-16 #4). */
 export const QUANT_STUDIO_GET = defineProcedure({
   ...base,
   name: 'quant.studio.get',
@@ -84,14 +69,12 @@ export const QUANT_STUDIO_GET = defineProcedure({
   ],
 });
 
-/** What every keyed write of a strategy can refuse before it is stored: its key, and a key already used for another write. */
 const WRITE_KEY = {
   'quant.idempotency_key_unset': 'BAD_REQUEST',
   'quant.idempotency_conflict': 'BAD_REQUEST',
   'quant.params_invalid': 'BAD_REQUEST',
 } as const satisfies Refusals;
 
-/** What a save or revision checks in the strategy itself (`studio/save.ts`, `studio/modules.ts`, the release note). */
 const SAVE_BODY = {
   'quant.cash_unset': 'BAD_REQUEST',
   'quant.studio_risk_block_required': 'BAD_REQUEST',
@@ -107,7 +90,6 @@ const SAVE_BODY = {
 const RISK = { maxDrawdown: '500', maxNotional: '10000', kill: '100' };
 const BLOCK = { side: 'buy', symbol: 'BTC/USDT', qty: '1' };
 
-/** A save's body as sent; the handler checks each field by name. */
 const saveBody = {
   name: z.string().min(1).max(128),
   blocks: z.array(quantStudioBlockSchema),
@@ -118,7 +100,6 @@ const saveBody = {
   ...quantWriteKeyField,
 };
 
-/** A new strategy, version 1, keyed by the caller's `clientStrategyId` and `idempotencyKey`; the same key reads it back. */
 export const QUANT_STUDIO_SAVE = defineProcedure({
   ...base,
   name: 'quant.studio.save',
@@ -153,7 +134,6 @@ export const QUANT_STUDIO_SAVE = defineProcedure({
   ],
 });
 
-/** A new version of one of the caller's strategies; refused while a teammate holds its edit lock. */
 export const QUANT_STUDIO_UPDATE = defineProcedure({
   ...base,
   name: 'quant.studio.update',
@@ -172,10 +152,6 @@ export const QUANT_STUDIO_UPDATE = defineProcedure({
   ],
 });
 
-/**
- * The no-code builder's check: the source the signal rules generate and the inputs they declare. A blank required input
- * refuses by name; nothing runs and nothing is stored.
- */
 export const QUANT_STUDIO_COMPILE = defineProcedure({
   ...base,
   name: 'quant.studio.compile',
@@ -207,7 +183,6 @@ export const QUANT_STUDIO_COMPILE = defineProcedure({
   ],
 });
 
-/** Moves one of the caller's strategies to the recycle bin; the screen keys it `studio.delete:<id>:<restores>`. */
 export const QUANT_STUDIO_DELETE = defineProcedure({
   ...base,
   name: 'quant.studio.delete',
@@ -222,10 +197,6 @@ export const QUANT_STUDIO_DELETE = defineProcedure({
   ],
 });
 
-/**
- * The line difference between two stored versions of one of the caller's strategies: the source, the order blocks and
- * the signal rules. Derived on read. A version the strategy does not have is not found.
- */
 export const QUANT_STUDIO_DIFF = defineProcedure({
   ...base,
   name: 'quant.studio.diff',
@@ -241,13 +212,8 @@ export const QUANT_STUDIO_DIFF = defineProcedure({
   ],
 });
 
-/** Text the handler checks by name (`organisationOf`): a non-text value is refused as `quant.params_invalid`. */
 const organiseField = z.union([z.string(), z.number(), z.boolean(), z.null()]).optional();
 
-/**
- * Rename, move to a folder and describe one of the caller's strategies. The head changes and no version is added. All
- * three are sent each time; the screen keys the write `studio.organise:<id>:<organised>`.
- */
 export const QUANT_STUDIO_ORGANISE = defineProcedure({
   ...base,
   name: 'quant.studio.organise',
@@ -271,7 +237,6 @@ export const QUANT_STUDIO_ORGANISE = defineProcedure({
   ],
 });
 
-/** Brings a deleted strategy back with the versions it had; one not deleted returns its head unchanged. */
 export const QUANT_STUDIO_RESTORE = defineProcedure({
   ...base,
   name: 'quant.studio.restore',
@@ -286,7 +251,6 @@ export const QUANT_STUDIO_RESTORE = defineProcedure({
   ],
 });
 
-/** The recycle bin: the caller's deleted strategies, with the same page limit rule as `studio.list`. */
 export const QUANT_STUDIO_LIST_DELETED = defineProcedure({
   ...base,
   name: 'quant.studio.listDeleted',

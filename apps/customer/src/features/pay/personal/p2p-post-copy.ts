@@ -1,6 +1,5 @@
 import { defineCopy } from '../../../shared/i18n';
 
-// P-ads-merchant-01: posting an ad from the form: what is free to sell, the advertiser terms, the summary and the receipt.
 const en = {
   refusedFloatingCash: 'Cash in person has a locked price, so a floating price cannot list it. Choose a fixed price or another method.',
   refusedNoReference:
@@ -75,7 +74,7 @@ const en = {
   summaryRequirements: 'Counterparty requirements',
   summaryNoRequirements: 'None',
   summaryReqLevel: 'level {level} or higher',
-  summaryReqOrders: 'at least {n} finished orders',
+  summaryReqOrders: { one: 'at least {count} finished order', other: 'at least {count} finished orders' },
   summaryReqRate: 'a completion rate of at least {rate}%',
   fieldRequirements: 'Counterparty requirements (optional)',
   fieldRequirementsHint: 'A taker below any of these is refused and told what they would need.',
@@ -210,7 +209,7 @@ const es = {
   summaryRequirements: 'Requisitos para la contraparte',
   summaryNoRequirements: 'Ninguno',
   summaryReqLevel: 'nivel {level} o superior',
-  summaryReqOrders: 'al menos {n} órdenes terminadas',
+  summaryReqOrders: { one: 'al menos {count} orden terminada', other: 'al menos {count} órdenes terminadas' },
   summaryReqRate: 'una tasa de finalización de al menos {rate} %',
   fieldRequirements: 'Requisitos para la contraparte (opcional)',
   fieldRequirementsHint: 'Quien no cumpla alguno de ellos no podrá tomar el anuncio y verá lo que le falta.',
@@ -350,7 +349,7 @@ const fr = {
   summaryRequirements: 'Exigences envers la contrepartie',
   summaryNoRequirements: 'Aucune',
   summaryReqLevel: 'niveau {level} ou supérieur',
-  summaryReqOrders: 'au moins {n} ordres terminés',
+  summaryReqOrders: { one: 'au moins {count} ordre terminé', other: 'au moins {count} ordres terminés' },
   summaryReqRate: 'un taux de réalisation d’au moins {rate} %',
   fieldRequirements: 'Exigences envers la contrepartie (facultatif)',
   fieldRequirementsHint: 'Une personne qui n’en remplit pas une est refusée et voit ce qui lui manque.',

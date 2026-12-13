@@ -12,11 +12,6 @@ import type { TakerRequirements } from './taker-requirements.js';
 import { parseAdContentRules } from './ad-content-rules.js';
 import { p2pLedgerOver } from './ledger-client.js';
 
-/**
- * J-p2p-03 #5 (P-ads-merchant-04): methods over the owner's cap refuse with the cap and post nothing; a taker below an
- * ad's counterparty requirement is refused with what they would need, before anything is reserved or locked.
- */
-
 const here = dirname(fileURLToPath(import.meta.url));
 const migrations = readdirSync(join(here, '..', 'drizzle'))
   .filter((f) => f.endsWith('.sql') && !f.endsWith('.down.sql'))
@@ -121,7 +116,6 @@ describe('svc-p2p methods cap and counterparty requirements (P-ads-merchant-04, 
     expect(over.code).toBe('p2p.methods_over_cap');
     expect(over.limit).toEqual({ until: null, cap: '2' });
     expect(await offerCount()).toBe(0);
-    // A method named twice counts once.
     await expect(sellAd(p2p, { methods: ['sepa', 'wise', 'sepa'] })).resolves.toMatchObject({ status: 'active' });
     await expect(sellAd(p2p, { methods: ['sepa', 'wise'] })).resolves.toMatchObject({ status: 'active' });
   });
@@ -137,7 +131,6 @@ describe('svc-p2p methods cap and counterparty requirements (P-ads-merchant-04, 
     const p2p = service();
     const ad = await sellAd(p2p, { takerRequirements: { minCompletedOrders: '3' } });
     expect(ad.takerRequirements).toEqual({ minCompletedOrders: '3' });
-    // The review step refuses the same, with the same figures, before a quote is held.
     const quoted = await refusal(
       p2p.quoteTake({ offerId: ad.id, takerId: TAKER, method: 'sepa', tier: 'basic', amount: parseAmount('20') }),
     );
@@ -169,7 +162,6 @@ describe('svc-p2p methods cap and counterparty requirements (P-ads-merchant-04, 
     const requirements = { minKycTier: 'basic', minCompletedOrders: '0', minCompletionRatePct: '0' } as const;
     const ad = await sellAd(p2p, { takerRequirements: requirements });
     await expect(take(p2p, ad.id)).resolves.toMatchObject({ status: 'escrowed' });
-    // An ad that asks nothing stores none.
     expect((await sellAd(p2p)).takerRequirements).toBeNull();
     const closable = await sellAd(p2p, { takerRequirements: { minCompletedOrders: '5' } });
     await p2p.closeOffer(closable.id, MAKER);

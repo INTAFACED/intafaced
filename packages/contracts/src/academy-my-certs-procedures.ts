@@ -2,9 +2,6 @@ import { z } from 'zod';
 import { defineProcedure } from './procedure.js';
 import { academyIssuedCertDesignSchema } from './academy-cert-designs.js';
 
-// Written by tooling/codemod/call-records from the router; edit freely, the codemod only appends.
-/** svc-academy `myCerts.*`, one record per call: svc-academy mounts each (`mountRecord`) and every app caller calls it by its record. */
-
 const base = { service: 'svc-academy', module: 'academy', transport: 'trpc' } as const;
 
 export const certGrantOut = z.object({
@@ -13,9 +10,7 @@ export const certGrantOut = z.object({
   grantedAt: z.iso.datetime({ offset: true }),
   idempotencyKey: z.string(),
   publicId: z.string().regex(/^[0-9a-f]{32}$/),
-  /** `revoked` once staff revoked it (AC-certificates-03); the public check then says revoked too. */
   status: z.enum(['valid', 'revoked']).optional(),
-  /** AC-certificates-03: the design revision this certificate prints, or null when it was issued before any was active. */
   design: academyIssuedCertDesignSchema.nullable().optional(),
 });
 

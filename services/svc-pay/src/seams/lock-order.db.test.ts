@@ -10,12 +10,6 @@ import { FRESH } from './guards.js';
 import { buildPayGuards } from './registry.js';
 import { payLedgerOver } from '../ledger-client.js';
 
-/**
- * LOCK ORDER ACROSS SLOTS. The seams doc fixes it: merchant row, then halts (W5), then the treasury advisory lock
- * (W5), then W9 screening, then the W1 cap counters (row locks). This pins the last two links with BOTH slots live
- * in the real registry: a payout admission takes the per-asset treasury lock BEFORE it touches a W1 counter, and a
- * payout the treasury refuses never reaches the counters at all.
- */
 describe('guard seams: W5 treasury lock comes before W1 counter locks', () => {
   let adminStop: () => Promise<void> = async () => undefined;
   let db!: TestDatabase;
@@ -45,8 +39,6 @@ describe('guard seams: W5 treasury lock comes before W1 counter locks', () => {
     const pay = new PayService(sql, payLedgerOver(ledger), new RailRegistry([]), {});
     ownerUserId = randomUUID();
     merchantId = (await pay.createMerchant({ userId: ownerUserId, pricing: { feeBps: 0 } })).id;
-    // A pending row with no settlement post. A reader reports it absent, so it
-    // does not put the owner's personal withdrawal under the payout cap.
     await sql`INSERT INTO pay.settlements (merchant_id, "window", asset_id, gross, fees, net) VALUES (${merchantId}, 'lock-order', 'USDT', 10, 0, 10)`;
     await applyChange(changes, sql, { scope: 'tier', change: { kind: 'upsert_tier', tier: TEST_TIER } });
     await applyChange(changes, sql, {
@@ -72,7 +64,6 @@ describe('guard seams: W5 treasury lock comes before W1 counter locks', () => {
     await adminStop();
   }, 30_000);
 
-  /** Run one payout admission in a transaction whose every statement is recorded in order. */
   async function admit(amount: string, seen: string[] = []): Promise<string[]> {
     const guards = buildPayGuards({ sql, ledger });
     await sql.begin(async (tx) => {
@@ -115,7 +106,6 @@ describe('guard seams: W5 treasury lock comes before W1 counter locks', () => {
     expect(treasury, `no treasury lock in: ${JSON.stringify(statements)}`).toBeGreaterThanOrEqual(0);
     expect(firstCounter, `W1 took no counter in: ${JSON.stringify(statements)}`).toBeGreaterThanOrEqual(0);
     expect(treasury).toBeLessThan(firstCounter);
-    // Exactly one treasury lock for the one asset, and nothing in W1 takes an advisory lock of its own that could invert the order.
     expect(statements.filter((s) => s.includes('pg_advisory_xact_lock'))).toHaveLength(1);
     expect(Number(await used())).toBe(10);
   });
@@ -158,11 +148,7 @@ describe('guard seams: W5 treasury lock comes before W1 counter locks', () => {
     const results = await Promise.allSettled(jobs);
     expect(results.filter((r) => r.status === 'rejected').map((r) => (r as PromiseRejectedResult).reason)).toEqual([]);
     expect(Number(await used())).toBe(50);
-    // Same budget as beforeEach: creating the second merchant and admitting both
-    // sides holds treasury locks until the test returns. A 5s abort leaves those
-    // transactions running and the next test deadlocks with them.
   }, 30_000);
-  /** One user-money withdrawal admission by the merchant's owner, every statement recorded in order. */
   async function withdraw(amount: string, seen: string[] = []): Promise<string[]> {
     const guards = buildPayGuards({ sql, ledger });
     await sql.begin(async (tx) => {
@@ -228,10 +214,8 @@ describe('guard seams: W5 treasury lock comes before W1 counter locks', () => {
     const jobs = Array.from({ length: 10 }, (_, i) => (i % 2 === 0 ? payout(i) : withdraw('10').then(() => undefined)));
     const results = await Promise.allSettled(jobs);
     const rejected = results.filter((r): r is PromiseRejectedResult => r.status === 'rejected');
-    // The five withdrawals have no screening result, so they refuse. The five payout admissions still finish.
     expect(rejected).toHaveLength(5);
     for (const result of rejected) expect(result.reason).toMatchObject({ code: 'pay.guard_screening_unavailable' });
-    // Five payout admissions of 10. The interleaved withdrawals are personal and do not count.
     expect(Number(await used())).toBe(50);
   });
   it('a capture takes its counters last, after a bounded lock timeout is set, and no advisory lock; daily intake before monthly', async () => {

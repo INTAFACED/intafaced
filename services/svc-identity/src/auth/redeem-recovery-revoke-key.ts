@@ -1,11 +1,3 @@
-/**
- * Revoke an API key only from the recovered session after a recovery redeem.
- * Refuse if the code is spent or missing. The session must be live and owned by `userId`.
- * Not a redo of revoke-all-keys or recovery-rotate.
- * Spends the code through `redeemRecoveryCode` (recovery-redeem.ts): the `mfa` attempt is
- * reserved first, the code is claimed under `SELECT ... FOR UPDATE`, so it can never be
- * used twice, and a success clears the counter.
- */
 import type { Sql } from 'postgres';
 import type { ApiKeyMinter } from './mint-api-key-ip.js';
 import {
@@ -16,7 +8,7 @@ import {
   type RecoveryRedeemCode,
 } from './recovery-redeem.js';
 
-export class RedeemRecoveryRevokeKeyError extends Error {
+class RedeemRecoveryRevokeKeyError extends Error {
   constructor(
     message: string,
     readonly code: RecoveryRedeemCode,
@@ -28,7 +20,7 @@ export class RedeemRecoveryRevokeKeyError extends Error {
 
 const make = (message: string, code: RecoveryRedeemCode) => new RedeemRecoveryRevokeKeyError(message, code);
 
-export function recoveryCodeRevokesApiKey(code: unknown): void {
+function recoveryCodeRevokesApiKey(code: unknown): void {
   const trimmed = typeof code === 'string' ? code.trim() : '';
   if (!trimmed) {
     throw make('Recovery code missing', 'auth.recovery_missing');

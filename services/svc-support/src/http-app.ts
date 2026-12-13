@@ -15,18 +15,16 @@ export type SupportHttpAppDeps = {
   identitySecret: string | undefined;
   loop: { snapshot(): TicketKbLoopSnapshot };
   logLevel?: string;
-  /** The TEST age door (packages/service-kit test-age.ts), always mounted: closed unless `open`, refused by name. */
   testAge?: Omit<TestAgeDoorDeps, 'installRawBody'>;
 };
 
-/**
- * The Fastify/tRPC mount `index.ts` listens on. Tests inject this same app
- * so a store-only suite cannot green a procedure nothing registered.
- */
+const BODY_LIMIT_BYTES = 14 * 1024 * 1024;
+
 export async function createSupportHttpApp(deps: SupportHttpAppDeps): Promise<FastifyInstance> {
   const app = Fastify({
     logger: deps.logLevel ? { level: deps.logLevel } : false,
     maxParamLength: 5_000,
+    bodyLimit: BODY_LIMIT_BYTES,
   });
 
   app.get('/health', async () => supportHealthHonesty({ serviceName: deps.serviceName, identitySecret: deps.identitySecret }));
@@ -52,8 +50,6 @@ export async function createSupportHttpApp(deps: SupportHttpAppDeps): Promise<Fa
       identitySecretSet: health.identitySecretSet,
       identityGroundingRefuse: health.identityGroundingRefuse,
       identity: health.identity,
-      // Live compose observation is Class X. This process reports its own
-      // last successful ticket+KB timestamps (zeros until first success).
       ticketKbLoopObservedInLiveCompose: ticketKbLoopObservedInLiveCompose(),
       lastTicketCreateAtMs: loop.lastTicketCreateAtMs,
       lastKbSearchAtMs: loop.lastKbSearchAtMs,

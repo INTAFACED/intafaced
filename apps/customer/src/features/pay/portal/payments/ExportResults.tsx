@@ -6,10 +6,6 @@ import { useRequestId } from './invoice-model';
 import { paymentsCopy } from './copy';
 import { Facts } from '../components';
 
-/**
- * "Export these results": asks for a file with the filters now on the page. The file is built in the background and
- * lands in Exports. Search text is not part of an export, so the review says when it is being left out.
- */
 export function ExportResults({
   portal,
   kind,

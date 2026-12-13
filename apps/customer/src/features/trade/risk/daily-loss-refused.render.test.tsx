@@ -19,7 +19,6 @@ afterEach(() => {
   document.body.replaceChildren();
 });
 
-// TEST figures: a blocking limit of 100 TEST and today's loss as the desk read it.
 const view = (loss: string | null): CountedDailyLoss =>
   ({
     venue: { id: 'test', name: 'TEST venue', test: true },

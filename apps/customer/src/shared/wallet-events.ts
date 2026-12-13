@@ -1,8 +1,3 @@
-/**
- * A connected wallet's own events (EIP-1193 `accountsChanged`, `chainChanged`), kept in step with a room so the room writes
- * no effect of its own (garden/no-effect-in-product). Listens on `provider` while it is set and has `on`; the latest
- * handlers run, so a room passes fresh closures every render and nothing is subscribed again for it.
- */
 import { useEffect, useRef } from 'react';
 import type { Eip1193Provider } from './eip1193';
 

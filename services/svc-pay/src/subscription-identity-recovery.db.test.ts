@@ -1,14 +1,3 @@
-/**
- * Subscription creation & execution original identity binding.
- *
- * Proves against real Postgres:
- * - Populated upgrade preserves legacy NULL idempotency_key and NULL last_attempt_at without fabrication.
- * - Unsupported reuse/retry of legacy NULL-proof rows is refused by service and DB triggers.
- * - New executions bind original durable business keys and real attempt times (attempted_at = last_attempt_at = now).
- * - Concurrent creation converges cleanly; replay with changed parties or amounts refuses pay.idempotency_conflict.
- * - Interrupted execution (`status = 'pending'`) reconciles an already-opened invoice without double-invoicing
- *   and never exceeds MAX_ATTEMPTS_PER_CYCLE.
- */
 import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -111,7 +100,6 @@ describe('populated subscription upgrade preserves legacy NULL proof without fab
     });
     const sub = await subs.createSubscription({ mandateId: mandate.id });
 
-    // Pre-upgrade legacy execution row with NULL idempotency_key and NULL last_attempt_at.
     const [legacyRejected] = await sql<Array<{ id: string }>>`
       INSERT INTO pay.subscription_executions (
         subscription_id, occurrence, amount, status, idempotency_key, attempt_count, last_attempt_at
@@ -121,17 +109,14 @@ describe('populated subscription upgrade preserves legacy NULL proof without fab
       RETURNING id
     `;
 
-    // Apply forward migration through the actual migration runner.
     const up = await runMigrate(db!.url);
     expect(up.code, up.output).toBe(0);
 
-    // Legacy NULL proof must remain NULL — never fabricated!
     const [afterUpgrade] = await sql<Array<{ idempotency_key: string | null; last_attempt_at: Date | null }>>`
       SELECT idempotency_key, last_attempt_at FROM pay.subscription_executions WHERE id = ${legacyRejected!.id}
     `;
     expect(afterUpgrade).toEqual({ idempotency_key: null, last_attempt_at: null });
 
-    // Attempting to retry/reuse the legacy NULL row refuses with typed error and leaves NULLs untouched.
     await expect(
       subs.attemptCycle({
         sub,
@@ -155,7 +140,6 @@ describe('populated subscription upgrade preserves legacy NULL proof without fab
     `;
     expect(afterRefusedRetry).toEqual({ idempotency_key: null, last_attempt_at: null, attempt_count: 1 });
 
-    // Direct SQL attempts to fabricate key or timestamp on the legacy row are blocked by DB trigger.
     const fabricatedKey = chargeIdempotencyKey({ subscriptionId: sub.id, occurrence: 0 });
     await expect(
       sql`UPDATE pay.subscription_executions SET idempotency_key = ${fabricatedKey} WHERE id = ${legacyRejected!.id}`,
@@ -164,7 +148,6 @@ describe('populated subscription upgrade preserves legacy NULL proof without fab
       sql`UPDATE pay.subscription_executions SET last_attempt_at = ${STARTS} WHERE id = ${legacyRejected!.id}`,
     ).rejects.toMatchObject({ code: '23514' });
 
-    // New inserts missing original business key or real attempt time are blocked by DB trigger.
     await expect(
       sql`
         INSERT INTO pay.subscription_executions (subscription_id, occurrence, amount, status, idempotency_key, last_attempt_at)
@@ -266,30 +249,25 @@ describe('subscription creation binding, real attempt times, and interrupted exe
       startsAt: STARTS,
     });
 
-    // Concurrent creation with the same key converges on one subscription.
     const [r1, r2] = await Promise.all([
       subs.createSubscription({ mandateId: mandateA.id, idempotencyKey: 'create-key-1' }),
       subs.createSubscription({ mandateId: mandateA.id, idempotencyKey: 'create-key-1' }),
     ]);
     expect(r1.id).toBe(r2.id);
 
-    // Replay with changed party (different customer) refuses conflict.
     await expect(subs.createSubscription({ mandateId: mandateDifferentCustomer.id, idempotencyKey: 'create-key-1' })).rejects.toMatchObject(
       { code: 'pay.idempotency_conflict' },
     );
 
-    // Replay with changed amount refuses conflict.
     await expect(subs.createSubscription({ mandateId: mandateDifferentAmount.id, idempotencyKey: 'create-key-1' })).rejects.toMatchObject({
       code: 'pay.idempotency_conflict',
     });
 
-    // Even if the mandate row's amount is altered directly in DB, replay with original key refuses conflict.
     await sql`UPDATE pay.subscription_mandates SET amount = 35::numeric WHERE id = ${mandateA.id}`;
     await expect(subs.createSubscription({ mandateId: mandateA.id, idempotencyKey: 'create-key-1' })).rejects.toMatchObject({
       code: 'pay.idempotency_conflict',
     });
 
-    // Bound creation key cannot be deleted or pointed to another subscription.
     await expect(sql`DELETE FROM pay.subscription_create_idempotency WHERE idempotency_key = 'create-key-1'`).rejects.toMatchObject({
       code: '23514',
     });
@@ -318,7 +296,6 @@ describe('subscription creation binding, real attempt times, and interrupted exe
     const t0 = new Date('2026-01-01T00:00:00.000Z');
     const key0 = chargeIdempotencyKey({ subscriptionId: sub.id, occurrence: 0 });
 
-    // Simulate an execution that claimed occurrence 0, opened its invoice, and crashed while still `pending`.
     await sql`
       INSERT INTO pay.subscription_executions (
         subscription_id, occurrence, amount, status, idempotency_key,
@@ -342,7 +319,6 @@ describe('subscription creation binding, real attempt times, and interrupted exe
       },
     });
 
-    // Recovery must link the already-opened invoice directly without calling opener again or burning attempt_count.
     const tResume = new Date('2026-01-02T00:00:00.000Z');
     const resumed = await subs.attemptCycle({ sub, mandate, frame, occurrence: 0, isRetry: true, now: tResume });
     expect(resumed).toMatchObject({ outcome: 'invoiced', idempotencyKey: key0 });
@@ -371,7 +347,6 @@ describe('subscription creation binding, real attempt times, and interrupted exe
     expect(row0!.attempted_at.toISOString()).toBe(t0.toISOString());
     expect(row0!.last_attempt_at!.toISOString()).toBe(t0.toISOString());
 
-    // A fresh occurrence binds attempted_at AND last_attempt_at to the real passed attempt time `t1`.
     const t1 = new Date('2026-02-01T12:34:56.000Z');
     const res1 = await subs.attemptCycle({ sub, mandate, frame, occurrence: 1, isRetry: false, now: t1 });
     expect(res1.outcome).toBe('invoiced');
@@ -384,7 +359,6 @@ describe('subscription creation binding, real attempt times, and interrupted exe
     expect(row1!.last_attempt_at!.toISOString()).toBe(t1.toISOString());
     expect(row1!.idempotency_key).toBe(chargeIdempotencyKey({ subscriptionId: sub.id, occurrence: 1 }));
 
-    // An interrupted pending row already at MAX_ATTEMPTS_PER_CYCLE must never exceed MAX_ATTEMPTS_PER_CYCLE.
     const key2 = chargeIdempotencyKey({ subscriptionId: sub.id, occurrence: 2 });
     const t2 = new Date('2026-03-01T00:00:00.000Z');
     await sql`

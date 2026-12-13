@@ -2,10 +2,6 @@ import type { Sql } from 'postgres';
 import { z } from 'zod';
 import { formatAmount, parseAmount, type Amount } from '@intafaced/ledger-client/money';
 
-/**
- * A protection our engine runs on the venue's prices (J-derivatives-03 #5 #6): the kinds the venue does not take, held in
- * `trade.user_venue_engine_protections` (drizzle/20261112090000_user_venue_engine_protections.sql). No balance, no post.
- */
 export type EngineProtectionStatus = 'armed' | 'firing' | 'fired' | 'failed' | 'cancelled';
 
 export interface EngineProtection {
@@ -23,7 +19,6 @@ export interface EngineProtection {
   readonly trailingDistance: Amount | null;
   readonly bestPrice: Amount | null;
   readonly agentAddress: string;
-  /** The region of the request that armed it, checked again with the person's live level before each order is sent. */
   readonly region: string;
   readonly status: EngineProtectionStatus;
   readonly failure: string | null;
@@ -33,21 +28,13 @@ export interface EngineProtection {
 }
 
 export interface EngineProtectionStore {
-  /** Inserts the protection, or returns the one already stored under its `(userId, clientKey)`. */
   createOnce(p: EngineProtection): Promise<EngineProtection>;
   get(userId: string, id: string): Promise<EngineProtection | null>;
   listForOwner(userId: string, owner: string): Promise<readonly EngineProtection[]>;
   listForUser(userId: string): Promise<readonly EngineProtection[]>;
-  /** Every protection still armed or firing, oldest first (the engine's work). */
   live(): Promise<readonly EngineProtection[]>;
-  /** A trailing stop's new best price, while it is armed. */
   setBest(id: string, best: Amount, at: Date): Promise<void>;
-  /** What a claimed (`firing`) stop says while its close has no answer or could not be sent; null clears it. */
   note(id: string, failure: string | null, at: Date): Promise<void>;
-  /**
-   * Moves the protection from `from` to `to` and answers true, or answers false when it is no longer in `from`: of two
-   * workers that both see a crossed trigger, one claims it (`armed` → `firing`) and the other does nothing.
-   */
   move(
     id: string,
     from: EngineProtectionStatus,

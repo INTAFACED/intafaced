@@ -10,14 +10,6 @@ import {
 import { isModuleId, type ModuleId } from '@intafaced/config';
 import { OpsError } from '../codes.js';
 
-/**
- * Staff incidents in Postgres (OPS-oncall-02). Every read and change is as one viewer: a private incident exists only for its
- * participants, so anyone else gets `ops.incident_not_found` and never sees it listed or counted.
- *
- * Every change is keyed by the console's request key. The same key with the same body is the same request: its reply is read
- * back and nothing is applied again. The same key with another body refuses `ops.incident_request_key_reused`.
- */
-
 export interface DeclareValues {
   readonly requestKey: string;
   readonly title: string;
@@ -35,7 +27,6 @@ export type IncidentChange =
 export interface IncidentStore {
   declare(values: DeclareValues, actorId: string, at: string): Promise<IncidentDetail>;
   list(viewerId: string, filter: { status?: Incident['status']; module?: ModuleId; limit: number }): Promise<Incident[]>;
-  /** Null when there is no such incident or the viewer may not see it. */
   get(viewerId: string, incidentId: string, at: string): Promise<IncidentDetail | null>;
   change(viewerId: string, incidentId: string, requestKey: string, change: IncidentChange, at: string): Promise<IncidentDetail>;
   metrics(viewerId: string, at: string): Promise<IncidentMetrics>;
@@ -75,7 +66,6 @@ const notFound = (incidentId: string) => new OpsError(INCIDENT_NOT_FOUND, `no in
 
 const COLUMNS = 'id, number, title, module, severity, status, private, declared_by, started_at, ended_at';
 
-/** Rows the viewer may see: every incident that is not private, and private ones they take part in. */
 const VISIBLE = `(NOT i.private OR EXISTS (SELECT 1 FROM ops.incident_participants p WHERE p.incident_id = i.id AND p.user_id = $1))`;
 
 export class SqlIncidentStore implements IncidentStore {
@@ -220,7 +210,6 @@ export class SqlIncidentStore implements IncidentStore {
         `SELECT i.severity, count(*) AS count FROM ops.incidents i WHERE ${VISIBLE} GROUP BY i.severity ORDER BY i.severity`,
         [viewerId],
       ),
-      // Whole seconds between the two stored times; never a clock read.
       this.sql.unsafe<{ count: string; mean: string | null }[]>(
         `SELECT count(*) AS count, floor(avg(extract(epoch FROM (i.ended_at - i.started_at))))::bigint AS mean
          FROM ops.incidents i WHERE i.status = 'resolved' AND ${VISIBLE}`,

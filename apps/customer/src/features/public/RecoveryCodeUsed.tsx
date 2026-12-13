@@ -3,18 +3,9 @@ import { Button } from '@intafaced/ui/lit';
 import { sessionSchema } from '../session';
 import { recoveryCodeCopy } from './recovery-code-copy';
 
-/**
- * A sign-in answer (I-signin-sessions-12): the session, plus `recoveryCodesLeft` only when the second step spent a
- * recovery code. The count is the account's own, read under the same lock that spent the code.
- */
 export const signInAnswerSchema = sessionSchema.extend({ recoveryCodesLeft: z.number().int().min(0).optional() });
 export type SignInAnswer = z.infer<typeof signInAnswerSchema>;
 
-/**
- * After a sign-in that spent a recovery code (J-identity-05 #1): the person is told the code is gone and how many are
- * left, and chooses where to go next. With none left, Security is where the authenticator app is replaced. It is the
- * page's heading while it shows, since the person is signed in by then.
- */
 export function RecoveryCodeUsed({
   left,
   onContinue,
@@ -24,7 +15,6 @@ export function RecoveryCodeUsed({
   left: number;
   onContinue: () => void;
   onSecurity: () => void;
-  /** `h2` where the page keeps its own heading (sign-in by a mailed code, inside the sign-in page); `none` when the room frame draws the `h1`. */
   heading?: 'h1' | 'h2' | 'none';
 }) {
   const { t, languageFor } = recoveryCodeCopy.useCopy();

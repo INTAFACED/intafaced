@@ -27,12 +27,6 @@ type Refusal = Extract<ApiResult<unknown>, { ok: false }>;
 type Pending = { flowId: string; name: string; resendAt: number };
 type SecondStepAsked = { totp: boolean; passkey: SecondStep['passkey'] };
 
-/**
- * Sign-in by a mailed code on /login (I-signin-sessions-19, -20). Step 1 sends the email or handle; the service answers
- * the same for every name and mails a code only to an account that exists. Step 2 takes the code, then the second step
- * the account asks for: its authenticator code, or its passkey (I-signin-sessions-10). The codes are read from the
- * form when it is sent and never kept in state, storage or logs.
- */
 export function CodeSignIn({ onLostAuthenticator }: { onLostAuthenticator: (name: string) => void }) {
   const { t } = codeSignInCopy.useCopy();
   const reset = mfaResetCopy.useCopy();
@@ -44,7 +38,6 @@ export function CodeSignIn({ onLostAuthenticator }: { onLostAuthenticator: (name
   const [passkeyStopped, setPasskeyStopped] = useState(false);
   const [resent, setResent] = useState(false);
   const [waitingDevice, setWaitingDevice] = useState<DeviceAuthorisation | null>(null);
-  // After a sign-in whose second step spent a recovery code: how many are left (I-signin-sessions-12).
   const [codesLeft, setCodesLeft] = useState<number | null>(null);
   const [now, setNow] = useState(() => Date.now());
   const flight = useRef(singleFlight()).current;
@@ -96,12 +89,10 @@ export function CodeSignIn({ onLostAuthenticator }: { onLostAuthenticator: (name
       if (!mounted.current) return;
       setBusy(false);
       if (!answer.ok) {
-        // The mailed code stays in the field while only the second step is missing; anything else clears both.
         if (answer.code === 'auth.mfa_required') {
           setStep({ totp: answer.secondStep?.totp ?? true, passkey: answer.secondStep?.passkey ?? null });
           setPasskeyStopped(false);
         } else form.querySelectorAll('input').forEach((input) => (input.value = ''));
-        // Every factor passed on a browser this account has not trusted yet: the approval step takes over.
         if (answer.code === 'auth.device_authorisation_required' && answer.deviceAuthorisation) {
           setWaitingDevice(answer.deviceAuthorisation);
           return;
@@ -109,7 +100,6 @@ export function CodeSignIn({ onLostAuthenticator }: { onLostAuthenticator: (name
         setRefusal(answer);
         return;
       }
-      // A new address has no account yet: its details are taken on the way-in sheet.
       if ('next' in answer.data) {
         const { destination, invite } = publicAuthContext(location.pathname, location.search);
         const { flowId, ticket } = answer.data;
@@ -162,7 +152,6 @@ export function CodeSignIn({ onLostAuthenticator }: { onLostAuthenticator: (name
     });
   }
 
-  /** Signing in from an invitation goes back to it, as the password form does. */
   function afterSignIn() {
     const context = publicAuthContext(location.pathname, location.search);
     navigate(context.invite ? `/invite?token=${encodeURIComponent(context.invite)}` : context.destination, true);

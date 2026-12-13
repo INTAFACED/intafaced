@@ -1,11 +1,3 @@
-//! LOAN-05 (`loans/loan-adjustments.ts`): interest corrections, the loan's interest rows, and the per-loan check
-//! against the ledger.
-//!
-//! A correction is a new row in `bank.loan_adjustments`, never an edit of a past day; it moves no value and
-//! `outstanding` adds it to the interest leg. Taking off more interest than is owed now is refused. The ledger check
-//! rebuilds each settled draw, repayment and collateral movement's legs as its recipe books them and compares them with
-//! the transaction the ledger booked under that row's id. It reads; it never repairs.
-
 use std::collections::HashMap;
 
 use postgres::{GenericClient, IsolationLevel};
@@ -25,19 +17,16 @@ use crate::spaces::space::{in_tx, pg, with};
 
 pub const ADJUST_LOAN_INTEREST_ACTION: &str = "bank.adjust_loan_interest";
 
-/// The most accrual days the interest rows list, newest first. Older days are counted, never cut silently.
 pub const INTEREST_ROWS_LISTED: i64 = 366;
 
 fn amount_text(s: &str) -> Result<Amount, Refusal> {
     parse_amount(s).map_err(Refusal::Other)
 }
 
-/// What the founders proposed.
 #[derive(Debug, Clone)]
 pub struct Terms {
     pub adjustment_id: String,
     pub loan_id: String,
-    /// Signed decimal string, exactly as proposed: part of the approval's hash.
     pub amount: String,
     pub reason: String,
 }
@@ -46,7 +35,6 @@ fn invalid(message: &str) -> Refusal {
     refuse("bank.correction_invalid", message)
 }
 
-/// `signedAmountString`: `^-?\d+(\.\d{1,18})?$`.
 pub fn signed_amount_shaped(s: &str) -> bool {
     let body = s.strip_prefix('-').unwrap_or(s);
     let (whole, frac) = body.split_once('.').unwrap_or((body, ""));
@@ -54,7 +42,6 @@ pub fn signed_amount_shaped(s: &str) -> bool {
     digits(whole) && (!body.contains('.') || (digits(frac) && frac.len() <= 18))
 }
 
-/// `parseCorrection`: a signed, non-zero amount and a reason of 3 to 500 characters with no outer spaces.
 pub fn parse_correction(t: &Terms) -> Result<(Amount, String), Refusal> {
     if !signed_amount_shaped(&t.amount) {
         return Err(invalid(
@@ -66,7 +53,6 @@ pub fn parse_correction(t: &Terms) -> Result<(Amount, String), Refusal> {
         return Err(invalid("An interest correction of zero changes nothing"));
     }
     let reason = service_kit::money::js_trim(&t.reason).to_owned();
-    // Counted in characters, as the database CHECK counts them.
     let length = reason.chars().count();
     if !(3..=500).contains(&length) {
         return Err(invalid(
@@ -81,7 +67,6 @@ pub fn parse_correction(t: &Terms) -> Result<(Amount, String), Refusal> {
     Ok((amount, reason))
 }
 
-/// A correction row.
 #[derive(Debug, Clone)]
 pub struct Adjustment {
     pub id: String,
@@ -113,7 +98,6 @@ fn adjustment_of(r: &postgres::Row) -> Result<Adjustment, Refusal> {
     })
 }
 
-/// `adjustmentById`.
 pub fn by_id(c: &mut impl GenericClient, id: &str) -> Result<Option<Adjustment>, Refusal> {
     c.query(
         &format!(
@@ -128,7 +112,6 @@ pub fn by_id(c: &mut impl GenericClient, id: &str) -> Result<Option<Adjustment>,
     .transpose()
 }
 
-/// `assertSameCorrection`.
 pub fn assert_same(prior: &Adjustment, t: &Terms) -> Result<(), Refusal> {
     let (amount, reason) = parse_correction(t)?;
     if prior.loan_id != t.loan_id || prior.amount != amount || prior.reason != reason {
@@ -140,7 +123,6 @@ pub fn assert_same(prior: &Adjustment, t: &Terms) -> Result<(), Refusal> {
     Ok(())
 }
 
-/// `assertCorrectable`: every refusal a correction can meet, read on `c`.
 fn assert_correctable(
     c: &mut impl GenericClient,
     loan_id: &str,
@@ -177,7 +159,6 @@ fn assert_correctable(
         }
         _ => {}
     }
-    // A repayment or sale whose outcome is unknown split its money against the interest owed before this correction.
     let r = c
         .query_one(
             "SELECT (SELECT COUNT(*) FROM bank.loan_repayments WHERE loan_id = $1::text::uuid AND status = 'pending')::int8,
@@ -216,21 +197,17 @@ fn assert_correctable(
     Ok(())
 }
 
-/// `checkCorrection`: the non-locking pre-check, run before the approval is spent.
 pub fn check(d: &Deps<'_>, t: &Terms) -> Result<(), Refusal> {
     let (amount, _) = parse_correction(t)?;
     with(d.store, |c| assert_correctable(c, &t.loan_id, amount))
 }
 
-/// Who proposed and approved a correction.
 pub struct People<'a> {
     pub proposed_by: &'a str,
     pub approved_by: &'a str,
     pub approval_id: &'a str,
 }
 
-/// `writeCorrection`: one approved correction under the loan row lock, which repay's claim also takes. The same id
-/// with the same terms answers the first row and writes nothing.
 pub fn write(
     d: &Deps<'_>,
     t: &Terms,
@@ -282,7 +259,6 @@ pub fn write(
         if let Some(r) = rows.first() {
             return Ok((adjustment_of(r)?, false));
         }
-        // The same id written for another loan: the first row stands.
         let Some(other) = by_id(tx, &t.adjustment_id)? else {
             return Err(refuse(
                 "bank.correction_conflict",
@@ -294,7 +270,6 @@ pub fn write(
     })
 }
 
-/// `readInterestRows`: accrual days newest first, corrections, and the totals they add up to, in one snapshot.
 pub fn interest_rows(d: &Deps<'_>, l: &Loan) -> Result<Json, Refusal> {
     with(d.store, |c| {
         let mut tx = c
@@ -402,9 +377,6 @@ pub fn interest_rows(d: &Deps<'_>, l: &Loan) -> Result<Json, Refusal> {
     })
 }
 
-// ── The ledger check ─────────────────────────────────────────────────────────────────────────────────────────────────
-
-/// A recipe's expected legs: account, side and amount, as `packages/ledger-client`'s loan recipes book them.
 type Legs = Vec<(LedgerAccount, &'static str, Amount)>;
 
 fn collateral_legs(l: &Loan, amount: Amount, release: bool) -> Legs {
@@ -465,9 +437,6 @@ fn mismatch(kind: &str, reference: &str, problem: &str, expected: &str, found: &
     ])
 }
 
-/// `checkLoanLedger`: each settled row against the transaction booked under its id, leg by leg (a sale and its bad
-/// debt by key only), and the collateral pot against the settled locks, releases and sales. While any move is pending,
-/// or the pot moved while the check read it, the pot is not compared and the answer is `pending`.
 #[allow(
     clippy::too_many_lines,
     reason = "one check, read in the TypeScript's order"
@@ -585,7 +554,6 @@ pub fn ledger_check(d: &Deps<'_>, l: &Loan, now: Instant) -> Result<Json, Refusa
         tx.commit().map_err(|e| pg(&e))?;
         Ok((locked, released, sold, pending))
     })?;
-    // Read again: a move that settled between the first read and the snapshot is in flight, never a difference.
     let moved = d.ledger.balance(&pot).map_err(Refusal::Other)? != held;
     let mut ids: HashMap<String, String> = HashMap::new();
     let mut mismatches = Vec::new();

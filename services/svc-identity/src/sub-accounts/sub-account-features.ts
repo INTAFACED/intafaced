@@ -1,8 +1,3 @@
-/**
- * Trading features of one sub-account (W-security-accounts-06): which of the products that exist today a main account has
- * turned on for it. Which features each kind may have is an owner setting; blank refuses. This records the choice and
- * moves no money. Money services that gate on it read it through a contract of their own, not through this service.
- */
 import type { Sql } from 'postgres';
 import { SUB_ACCOUNT_KINDS, type SubAccountKind } from '../auth/auth-service.js';
 import { userCopy } from '../user-copy.js';
@@ -12,10 +7,6 @@ export type SubAccountFeature = (typeof SUB_ACCOUNT_FEATURES)[number];
 
 export type FeatureEligibility = ReadonlyMap<SubAccountKind, ReadonlySet<SubAccountFeature>>;
 
-/**
- * `standard:spot+convert,spot:spot`: kind, a colon, features joined by plus; kinds separated by commas. Blank, or any part
- * that names an unknown kind or feature, is "not published": a half-read owner setting must not offer anything.
- */
 export function parseFeatureEligibility(raw: string | undefined): FeatureEligibility | undefined {
   if (raw === undefined || raw.trim() === '') return undefined;
   const out = new Map<SubAccountKind, Set<SubAccountFeature>>();
@@ -87,7 +78,6 @@ export class SubAccountFeatureService {
     if (row.frozen) throw new SubAccountFeatureError('identity.sub_account_frozen');
     if (input.enabled) {
       if (!this.deps.eligibility) throw new SubAccountFeatureError('identity.sub_account_features_unset');
-      // Derivatives eligibility of the main account cannot be read yet, so futures is refused like the derivatives kind.
       if (input.feature === 'futures') throw new SubAccountFeatureError('identity.sub_account_feature_unavailable');
       if (!this.offered(row.kind, input.feature)) throw new SubAccountFeatureError('identity.sub_account_feature_not_offered');
       const result = await this.deps.sql`
@@ -96,7 +86,6 @@ export class SubAccountFeatureService {
       `;
       return { feature: input.feature, enabled: true, changed: result.count > 0 };
     }
-    // Turning a feature off is allowed even when the owner no longer offers it (a frozen sub-account was refused above).
     const result = await this.deps.sql`
       DELETE FROM sub_account_features WHERE sub_account_id = ${input.subAccountId} AND feature = ${input.feature}
     `;

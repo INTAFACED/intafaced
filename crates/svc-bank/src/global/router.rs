@@ -1,5 +1,3 @@
-//! The slice's calls (`createGlobalRouter` in `personal-pay/router.ts`), each answered through its `guard`.
-
 use service_kit::json::Json;
 use service_kit::money::js_trim;
 use service_kit::schema::Value;
@@ -24,14 +22,12 @@ fn no_such_space() -> Refusal {
     ))
 }
 
-/// The router's `ownedSpace`: the person's space, or `bank.bills_space_not_found`.
 fn owned_space(store: &Store, user_id: &str, space_id: &str) -> Result<space::Space, Refusal> {
     with(store, |c| space::find(c, space_id))?
         .filter(|s| s.user_id == user_id)
         .ok_or_else(no_such_space)
 }
 
-/// The answer of one of the slice's calls, by its path; `None` for a path outside it.
 pub fn answer(
     w: &Wiring,
     transfers: &crate::transfers::Wiring,
@@ -136,7 +132,6 @@ pub fn answer(
     Some(out.map(Some).map_err(guard))
 }
 
-/// `global.send`: the person's space, the step-up bound to exactly what is sent, then the send.
 fn global_send(
     d: &Deps<'_>,
     transfers: &crate::transfers::Wiring,

@@ -1,24 +1,3 @@
-/**
- * A FUNDING PERIOD MOVES A POSITION'S MARGIN EXACTLY ONCE.
- *
- * `runFundingTick` posts to the ledger, applies the margin nets, and only then
- * marks the period settled. The settle marker is written LAST, so a restart in
- * that gap leaves the period unsettled and the next tick re-runs everything
- * above it. The ledger dedupes on its own key and moves no money twice.
- * `margin_current` had no such key, and a bare decrement replayed is a trader's
- * margin charged twice for one funding period — liquidating early, releasing
- * short, and clamped at zero by GREATEST so nothing raised.
- *
- * This suite replays the applier against a real database and asserts the second
- * pass is a no-op. Against a mock it would only assert that statements were
- * issued, which is what the existing tick-stores suite does and why this needed
- * its own file.
- *
- * H8a PG-hard: this file never `describe.skip` / `postgresAvailable`. CI uses
- * TEST_DATABASE_URL (per-run `createTestDatabase`, not shared table mutations).
- * Local without that env starts Testcontainers `postgres:16-alpine`. Docker/PG
- * down is a failed suite, not a green skip.
- */
 import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -72,13 +51,6 @@ function money(value: string): string {
 }
 
 describe('funding margin idempotency (Postgres)', () => {
-  /**
-   * `service: 'trade'` — the schema must be named `trade`, because every
-   * statement in this service is schema-qualified (`trade.positions`) by §2
-   * design. Isolation is at the DATABASE level: `createTestDatabase` mints a
-   * uniquely named database per run and creates the schema under its real name
-   * inside it, so two suites both asking for `trade` never meet.
-   */
   let adminStop: () => Promise<void> = async () => undefined;
   let db: TestDatabase | undefined;
   let sql!: TestDatabase['sql'];
@@ -97,13 +69,6 @@ describe('funding margin idempotency (Postgres)', () => {
     await adminStop();
   }, 30_000);
 
-  /**
-   * One open position with 100 margin, and nothing else.
-   *
-   * `side` is a parameter because `positions_open_unique_idx` allows a user only
-   * one open position per (market, side, margin_mode) — which is also the real
-   * shape of a funding period: a long pays and a short receives.
-   */
   async function openPosition(side: 'long' | 'short' = 'long'): Promise<string> {
     const [row] = await sql<{ id: string }[]>`
       INSERT INTO trade.positions (
@@ -145,7 +110,6 @@ describe('funding margin idempotency (Postgres)', () => {
       await applier.applyFundingNets([{ positionId: id, paid: amt('5') }], PERIOD);
       expect(money((await readPosition(id)).margin_current)).toBe('95');
 
-      // The restart. Period was never marked settled, so the tick runs again.
       await applier.applyFundingNets([{ positionId: id, paid: amt('5') }], PERIOD);
 
       const after = await readPosition(id);
@@ -185,7 +149,6 @@ describe('funding margin idempotency (Postgres)', () => {
       await applier.applyFundingNets([{ positionId: id, paid: -amt('5') }], PERIOD);
 
       const after = await readPosition(id);
-      // Receipts go to available, not back into margin — margin is untouched.
       expect(money(after.margin_current)).toBe('100');
       expect(money(after.funding_paid)).toBe('-5');
     });
@@ -235,7 +198,6 @@ describe('funding margin idempotency (Postgres)', () => {
       expect(await periods.freezeRate(PERIOD, '0.0001')).toBe('0.0001');
       expect(await periods.peekRate(PERIOD)).toBe('0.0001');
       expect(await periods.freezeRate(PERIOD, '0.0003')).toBe('0.0001');
-      // Concurrent first writers converge on one stored rate.
       const racing = 'BTC/USDT-PERP:2026-08-08T08:00:00.000Z';
       const got = await Promise.all(['0.0002', '0.0004', '0.0006'].map((r) => periods.freezeRate(racing, r)));
       expect(new Set(got).size).toBe(1);

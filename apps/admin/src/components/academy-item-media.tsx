@@ -7,15 +7,6 @@ import { fetchItemMedia, postMediaChange, uploadCourseFile } from '@/lib/academy
 import { checkBeforeUpload, type AcademyItemMedia, type MediaDeskReply, type MediaView } from '@/lib/academy/media-model';
 import { Failed } from '@/components/academy-courses-desk';
 
-/**
- * COURSE FILES (AC-videos-02).
- *
- * An item's video, caption files and handouts. A file is checked here against the owner's limits before a byte is
- * sent (blank limits, too large, a type not accepted); svc-academy checks the declaration again, the bytes go to our
- * own object store, and svc-academy reads the stored file back: a file whose content is not its declared type is
- * refused and never shown to learners. A caption file's first malformed line is named and nothing is stored.
- */
-
 const STATE_TONE = { ready: 'live', pending: 'warn', refused: 'danger' } as const;
 const STATE_WORDS = { ready: 'Checked', pending: 'Not checked yet', refused: 'Refused' } as const;
 
@@ -65,7 +56,6 @@ function UploadRow({
   busy: boolean;
   onFile: (kind: 'video' | 'handout', file: File) => void;
 }) {
-  // Read from the input when pressed, so a file chosen before the page was interactive still counts.
   const input = useRef<HTMLInputElement>(null);
   const word = kind === 'video' ? 'Video' : 'Handout';
   return (

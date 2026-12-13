@@ -40,7 +40,6 @@ use svc_ledger::assets::{
 use svc_ledger::db::Store;
 use svc_ledger::door::{DoorConfig, LedgerDoor};
 use svc_ledger::freeze::MemoryBus;
-use svc_ledger::migrate::FILES;
 
 const REQUESTER: &str = "founder-a";
 const APPROVER: &str = "founder-b";
@@ -49,10 +48,8 @@ const TOKEN_SECRET: &str = "placeholder-ledger-assets-test-token-secret";
 const SHARED: &str = "placeholder-assets-test-internal-secret";
 const CONSUME_FAILED: &str = "action_approval.consume_failed";
 
-/// A migrated database, every row unpublished and no edit applied (the TypeScript suite's `beforeEach`).
 fn migrated() -> Option<TestDb> {
-    let db = TestDb::new()?;
-    db.migrate(&FILES, false).unwrap();
+    let db = TestDb::new_migrated()?;
     db.client()
         .batch_execute(
             "UPDATE ledger.assets SET precision = NULL, networks = '[]', default_network_id = NULL, allowed_actions = '{}', revision = 0",
@@ -71,16 +68,12 @@ struct Proposed {
     consumed_by: Option<String>,
 }
 
-/// Identity, as far as the ledger sees it: an approval binds action, target, version and payload hash, is consumed
-/// once, and a retry under the same request id returns the consumed row without the founder attestation (as identity
-/// does today), which the ledger then refuses.
 #[derive(Default)]
 struct Identity {
     rows: Mutex<BTreeMap<String, Proposed>>,
     calls: Mutex<Vec<Asked>>,
 }
 
-/// What one consume asked: approval, target service, target, payload hash, version, replay key.
 type Asked = (String, String, String, String, String, Option<String>);
 
 fn refused(message: &str) -> Refused {
@@ -185,7 +178,6 @@ fn usdt() -> Json {
     .unwrap()
 }
 
-/// `usdt({ ...over })`.
 fn usdt_with(over: &[(&str, Json)]) -> Json {
     let Json::Object(mut fields) = usdt() else {
         unreachable!()
@@ -253,8 +245,6 @@ fn edits(db: &TestDb) -> i64 {
     db.count("SELECT count(*) FROM ledger.asset_edits")
 }
 
-// ── supported-assets.pg.test.ts ─────────────────────────────────────────────────────────────────────────────────────
-
 #[test]
 fn publishes_nothing_the_owner_has_not_set_and_lists_every_row_for_operators() {
     let Some(db) = migrated() else { return };
@@ -278,7 +268,6 @@ fn applies_an_approved_edit_once_and_records_who_decided_it() {
     let (store, identity) = (db.store(), Identity::default());
     identity.approve("ap-1", &usdt(), 0);
     let asset = apply_with(&store, &identity, "ap-1", "asset-edit:USDT:1", &usdt()).unwrap();
-    // The row in the wire's shape and order, its `updatedAt` the edit's own clock in milliseconds.
     let at: String = db
         .client()
         .query_one(
@@ -307,7 +296,6 @@ fn applies_an_approved_edit_once_and_records_who_decided_it() {
     assert_eq!(ids(&list(&store, "{}")), ["USDT"]);
     assert_eq!(ids(&list(&store, r#"{"action":"withdraw"}"#)), ["USDT"]);
     assert!(list(&store, r#"{"state":"halted"}"#).is_empty());
-    // The read answers the same row the write did.
     assert_eq!(get(&store, "USDT").unwrap(), asset);
     let row = db
         .client()
@@ -369,8 +357,6 @@ fn applies_two_concurrent_requests_for_the_same_operation_once() {
                 .collect();
             runs.into_iter().map(|h| h.join().unwrap()).collect()
         });
-        // Whichever lands second either finds the applied row (a retry) or reaches identity after the consume and is
-        // refused unattested. Never a second apply, never stale.
         let values: Vec<&Json> = both.iter().filter_map(|r| r.as_ref().ok()).collect();
         assert!(!values.is_empty(), "{both:?}");
         for r in &both {
@@ -390,7 +376,6 @@ fn applies_two_concurrent_requests_for_the_same_operation_once() {
     store.end();
 }
 
-/// Applies the same operation in full the first time it is asked to consume, then answers as identity does.
 struct LandsFirst<'a> {
     identity: &'a Identity,
     store: &'a Store,
@@ -416,9 +401,6 @@ impl Approvals for LandsFirst<'_> {
 
 #[test]
 fn asks_identity_for_the_revision_it_read_before_the_same_operation_landed() {
-    // The interleaving that made the TypeScript's concurrent test flaky (#5978), forced: request B has read the row and
-    // found no record of its operation, then request A applies the same operation in full, then B goes on. B asks
-    // identity for revision 0, as approved, never A's revision 1, and is refused unattested like any retry.
     let Some(db) = migrated() else { return };
     let (store, identity) = (db.store(), Identity::default());
     identity.approve("ap-1", &usdt(), 0);
@@ -476,7 +458,6 @@ fn fails_closed_after_a_lost_reply_and_the_approval_must_be_given_again() {
     let Some(db) = migrated() else { return };
     let (store, identity) = (db.store(), Identity::default());
     identity.approve("ap-1", &usdt(), 0);
-    // Identity consumed for this request, then the ledger crashed before its transaction.
     let hash = edit_hash(&usdt());
     identity
         .consume(&ConsumeInput {
@@ -553,7 +534,6 @@ fn refuses_an_edit_approved_against_an_older_revision_once_another_has_landed() 
     identity.approve("ap-1", &usdt(), 0);
     identity.approve("ap-2", &eight, 0);
     apply_with(&store, &identity, "ap-1", "asset-edit:USDT:1", &usdt()).unwrap();
-    // ap-2 was approved at revision 0; the row is now at 1, so identity's version binding refuses it.
     let r = apply_with(&store, &identity, "ap-2", "asset-edit:USDT:2", &eight);
     assert_eq!(code(&r), CONSUME_FAILED);
     let halted = usdt_with(&[("precision", Json::int(8)), ("state", Json::str("halted"))]);
@@ -571,7 +551,6 @@ fn refuses_an_edit_approved_against_an_older_revision_once_another_has_landed() 
     store.end();
 }
 
-/// Consumes as identity does, then moves the row before the write.
 struct MovesTheRow<'a> {
     identity: &'a Identity,
     db: &'a TestDb,
@@ -689,8 +668,6 @@ fn keeps_the_record_of_edits_append_only() {
     store.end();
 }
 
-// ── asset-registry-doors.test.ts ────────────────────────────────────────────────────────────────────────────────────
-
 struct Shared(Arc<Identity>);
 
 impl Approvals for Shared {
@@ -735,7 +712,6 @@ fn bearer(scopes: &[&str], mfa: bool) -> String {
     format!("Bearer {header}.{claims}.{sig}")
 }
 
-/// One request to the door: its status and parsed body.
 fn call(
     door: &LedgerDoor,
     method: &str,
@@ -763,7 +739,6 @@ fn call(
     (res.status, json::parse(&res.body).unwrap())
 }
 
-/// A service door, called with the shared secret as `service`.
 fn s2s_call(door: &LedgerDoor, service: &str, path: &str, body: &Json) -> (u16, Json) {
     let text = body.compact();
     let mut headers = s2s::legacy_headers(service, SHARED, &text, system_seconds()).unwrap();
@@ -916,11 +891,9 @@ fn the_operator_doors_list_every_row_apply_as_the_signed_in_operator_and_answer_
         .get(0);
     assert_eq!(operator, OPERATOR);
 
-    // Reused: the same operation id for another edit.
     let eight = usdt_with(&[("precision", Json::int(8))]);
     let (status, body) = send("ap-1", "op-1", &eight);
     assert_eq!((status, code_of(&body)), (409, OPERATION_CONFLICT));
-    // Stale: approved at revision 1, and the row moved before the write.
     identity.approve("ap-2", &eight, 1);
     let racing = LedgerDoor::new(DoorConfig {
         approvals: Box::new(MovesTheRowOwned {
@@ -943,7 +916,6 @@ fn the_operator_doors_list_every_row_apply_as_the_signed_in_operator_and_answer_
         Some(&body),
     );
     assert_eq!((status, code_of(&body)), (409, EDIT_STALE));
-    // A refused approval answers 400 with identity's code; an input that is not an edit, the edit's own code.
     let (status, body) = send("ap-9", "op-9", &eight);
     assert_eq!((status, code_of(&body)), (400, CONSUME_FAILED));
     let (status, body) = send("ap-9", "op-9", &without(&eight, "precision"));
@@ -982,7 +954,6 @@ fn door_parts(db: &TestDb) -> DoorConfig {
     }
 }
 
-/// [`MovesTheRow`], owning what it holds, for a door.
 struct MovesTheRowOwned {
     identity: Arc<Identity>,
     url: String,

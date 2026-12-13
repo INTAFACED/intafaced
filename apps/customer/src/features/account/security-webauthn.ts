@@ -45,7 +45,6 @@ export function nativeRegistration(options: z.infer<ReturnType<typeof registrati
     },
   };
 }
-/** Browser attestation remains in memory; only canonical public references enter the journal. */
 export function registrationPayload(credential: Credential | null) {
   if (!(credential instanceof PublicKeyCredential) || !(credential.response instanceof AuthenticatorAttestationResponse)) return null;
   const rawId = credentialReference(credential.rawId);

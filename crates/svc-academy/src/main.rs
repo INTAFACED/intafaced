@@ -1,9 +1,3 @@
-//! The svc-academy process: `svc-academy` serves; `svc-academy migrate [--down]` applies (or reverses) the academy
-//! schema's migrations.
-//!
-//! Compose runs it from its own image (`crates/svc-academy/Dockerfile`), `svc-academy-migrate` first; the local test
-//! stack builds it and starts it the same way. It replaced the TypeScript service (`services/svc-academy`).
-
 use std::collections::BTreeMap;
 use std::process::ExitCode;
 use std::sync::Arc;
@@ -61,7 +55,6 @@ fn main() -> ExitCode {
     }
 }
 
-/// The owner's course-payment values (`index.ts`): every one set, or none. The token and receiver are lowercased.
 fn payment_settings(env: &AcademyEnv) -> Option<PaymentSettings> {
     let set = |k: &str| env.str(k).filter(|v| !v.is_empty());
     set("ACADEMY_PAYMENT_RPC_URL")?;
@@ -75,7 +68,6 @@ fn payment_settings(env: &AcademyEnv) -> Option<PaymentSettings> {
     })
 }
 
-/// The door, built once from the environment, with every outside port `index.ts` wires.
 fn door(
     env: &AcademyEnv,
     bus: Option<JetStreamBus>,
@@ -85,7 +77,6 @@ fn door(
     let pool_max = usize::try_from(env.int("DATABASE_POOL_MAX").unwrap_or(1)).unwrap_or(1);
     let mut ports = Ports::unwired();
     ports.stream_configured = env.str("ACADEMY_STREAM_PROVIDER").map(str::to_owned);
-    // The lobbies' outside reads and the stream (`index.ts`): signed with svc-academy's own key when S2S is on.
     let s2s = s2s_from_env(
         env.str("S2S_AUTH_MODE").unwrap_or("off"),
         env.str("S2S_KEYRING"),
@@ -117,8 +108,6 @@ fn door(
         env.int("LIVEKIT_TOKEN_TTL_SECONDS"),
         fetch.clone(),
     );
-    // Course purchases (`index.ts`): the chain reader while payments are set up, the ledger client while `LEDGER_URL`
-    // is set, the refund signer while its URL is set, and svc-identity's linked wallets always.
     ports.payment_settings = payment_settings(env);
     if ports.payment_settings.is_some() {
         ports.chain = Some(Box::new(RpcChain::new(
@@ -155,7 +144,6 @@ fn door(
         env.str("S2S_SIGNING_KID"),
         env.str("S2S_SIGNING_KEY"),
     )?;
-    // As `index.ts`: identity consumes operator approvals whenever IDENTITY_URL is set (it has a default).
     if let Some(identity) = env.str("IDENTITY_URL") {
         ports.approvals = Box::new(IdentityApprovals::new(
             identity,
@@ -164,7 +152,6 @@ fn door(
             service_kit::s2s::system_seconds,
         ));
     }
-    // svc-trade's public paper flags, only when TRADE_URL is set; unset, a drill claiming paper refuses unverified.
     if let Some(trade) = env.str("TRADE_URL") {
         ports.paper_flags = Box::new(TradePaperFlags::new(
             trade,
@@ -173,7 +160,6 @@ fn door(
         ));
     }
     let settings = Settings(env.json.clone());
-    // As `index.ts`, which parses both ambassador pay laws at load: a malformed one stops the boot.
     check_laws(&settings).map_err(|r| format!("{} [{}]", r.message, r.code))?;
     let door = AcademyDoor::new(DoorConfig {
         edge_secret: str_of("EDGE_PRINCIPAL_SECRET"),
@@ -194,7 +180,6 @@ fn door(
     })
 }
 
-/// `SELECT 1 FROM academy.rooms LIMIT 1` at boot: a database without the academy schema stops the start.
 fn schema_present(store: &Store) -> Result<(), String> {
     const MISSING: &str = "academy schema is missing — run migrations before starting svc-academy";
     let pool = store.pool().map_err(|_| MISSING.to_owned())?;
@@ -206,8 +191,6 @@ fn schema_present(store: &Store) -> Result<(), String> {
     .map_err(|_| MISSING.to_owned())
 }
 
-/// AC-analytics-02: the report sweep runs requested reports, one sweep at a time, every `ACADEMY_REPORT_SWEEP_SECONDS`
-/// (the first after one interval, as `setInterval`), on its own connection. A blank interval runs none.
 fn report_sweep(
     door: &AcademyDoor,
     log: &Logger,
@@ -241,9 +224,7 @@ fn report_sweep(
 
 fn run() -> Result<(), String> {
     let env = env::load(&process_env()).map_err(|e| e.message)?;
-    // The embedded spine loads, or the service does not start (the TypeScript catalog throws at module load).
     spine::check()?;
-    // `assertCertCatalog(CERT_CATALOG)` at module load: a broken certificate catalogue does not start.
     svc_academy::certs::catalog::check()?;
     let str_of = |k: &str| env.str(k).unwrap_or_default().to_owned();
     let log = Logger::stdout(&str_of("LOG_LEVEL"));
@@ -256,7 +237,6 @@ fn run() -> Result<(), String> {
         fetch.clone(),
         log.clone(),
     );
-    // As the TypeScript: a bus that cannot be reached is reported on /ready, not fatal.
     let bus = match JetStreamBus::connect(
         &str_of("NATS_URL"),
         &str_of("SERVICE_NAME"),
@@ -278,12 +258,10 @@ fn run() -> Result<(), String> {
             return Err(e);
         }
     };
-    // As `index.ts`: the schema answers before anything is served, or the service does not start.
     if let Err(e) = schema_present(door.store()) {
         telemetry.shutdown();
         return Err(e);
     }
-    // AC-rooms-02: author notices a down bus left waiting go now. A failure leaves them waiting; the boot goes on.
     let outbox = moderation::Outbox {
         bus: door.ports().bus.as_ref(),
         producer: slices::community::producer(door.settings()),
@@ -325,8 +303,6 @@ fn run() -> Result<(), String> {
             let (wire, stop, log) = (&app.wire, &stop, &log);
             scope.spawn(move || reconcile_purchases(wire, seconds, stop, log));
         }
-        // AC-certificates-02: the issue sweep issues delayed certificates once due, one sweep at a time; blank interval, no
-        // sweep (and a delayed rule refuses `academy.cert_sweep_unset`). It finishes its sweep before the process stops.
         if let Some(seconds) = env
             .int("ACADEMY_CERT_ISSUE_SWEEP_SECONDS")
             .and_then(|s| u64::try_from(s).ok())
@@ -347,8 +323,6 @@ fn run() -> Result<(), String> {
     Ok(())
 }
 
-/// J-academy-07: the purchase reconciler, every `ACADEMY_PURCHASE_RECONCILE_SECONDS`, one pass at a time (a pass that
-/// runs past the next tick is not overlapped). A blank interval starts no sweep: only a read of a purchase reconciles it.
 fn reconcile_purchases(door: &AcademyDoor, seconds: i64, stop: &AtomicBool, log: &Logger) {
     let tick = std::time::Duration::from_secs(u64::try_from(seconds).unwrap_or(1));
     let step = std::time::Duration::from_millis(200);
@@ -378,8 +352,6 @@ fn reconcile_purchases(door: &AcademyDoor, seconds: i64, stop: &AtomicBool, log:
     }
 }
 
-/// `setInterval(() => academy.issueDueCertificates(), seconds * 1000)`, never stacked: each sweep runs to its end, then
-/// the next waits its interval. A failed sweep is logged and the next one retries.
 fn cert_sweep(app: &App<AcademyDoor>, log: &Logger, stop: &AtomicBool, every: std::time::Duration) {
     let tick = std::time::Duration::from_millis(200);
     loop {

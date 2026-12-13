@@ -1,29 +1,25 @@
 import { renderToString } from 'react-dom/server';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-// Server rendering has no browser store to subscribe to, so the preferences hook answers with the stored defaults.
-vi.mock('../../shared/preferences', async (original) => {
-  const real = await original<typeof import('../../shared/preferences')>();
-  return { ...real, usePreferences: () => real.currentPreferences() };
-});
 vi.stubGlobal('location', new URL('https://app.example.com/launch'));
 vi.stubGlobal('history', { state: null, replaceState: () => undefined, pushState: () => undefined });
 
-// The sign-in link reads the address through a browser store; on the server it is the stubbed /launch.
 vi.mock('../../app/location', async (original) => {
   const real = await original<typeof import('../../app/location')>();
   return { ...real, useReturnLocation: () => '/launch', currentReturnLocation: () => '/launch' };
 });
 
 const state = { userId: null as string | null, restoreFailed: false };
-vi.mock('../session/session', () => ({
-  useSession: () => ({ ...state, retryRestore: () => undefined, api: {} }),
-  useApi: () => ({}),
-}));
 
 import { Launch, type LaunchTab } from './LaunchAvailability';
+import { TestSessionProvider } from '../session';
 
-const page = (tab: LaunchTab) => renderToString(<Launch tab={tab} />);
+const page = (tab: LaunchTab) =>
+  renderToString(
+    <TestSessionProvider value={{ ...state, retryRestore: () => undefined, api: {} }}>
+      <Launch tab={tab} />
+    </TestSessionProvider>,
+  );
 const PRIVATE: [LaunchTab, string][] = [
   ['Journey', '/launch/new'],
   ['Check', '/launch/check'],
@@ -52,7 +48,6 @@ describe('signed-out /launch (J-more-catalogue-01 #6, J-more-catalogue-11)', () 
     expect(page('Requirements')).not.toContain('Sign in to continue');
   });
 
-  // Before the boot refresh answers no room renders at all (App, #8658; src/app/session-gate.render.test.tsx).
   it('never says "signed out" when the boot refresh could not answer', () => {
     state.restoreFailed = true;
     for (const [tab] of PRIVATE) {

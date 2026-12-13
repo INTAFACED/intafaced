@@ -8,7 +8,6 @@ import { QuantError } from '../errors.js';
 import type { QuotaGate } from '../quota/quota.js';
 import { createPostgresTeamRepository } from './postgres-repository.js';
 
-// AL-team-01 (J-algo-dev-08): collaborators, the edit lock, support grants and support reads on Postgres.
 const HERE = dirname(fileURLToPath(import.meta.url));
 const SERVICE = join(HERE, '../..');
 const SCHEMA = `qteam_${process.pid}_${Date.now().toString(36)}`;
@@ -18,7 +17,6 @@ const OTHER = 'dddddddd-dddd-4ddd-8ddd-dddddddddddd';
 const databaseUrl = process.env.TEST_DATABASE_URL_QUANT?.trim() || process.env.TEST_DATABASE_URL?.trim();
 const ready = await postgresAvailable(databaseUrl);
 
-/** A gate that allows one collaborator per strategy and records what each check counted. */
 function oneCollaborator(seen: bigint[]): QuotaGate {
   return {
     async lock() {},
@@ -42,7 +40,6 @@ describe.skipIf(!ready)('strategy team store on Postgres (AL-team-01)', () => {
     try {
       await sql.unsafe(`DROP SCHEMA IF EXISTS "${SCHEMA}" CASCADE`);
       await sql.unsafe(`CREATE SCHEMA "${SCHEMA}"`);
-      // The strategies table as 0000_quant_strategies.sql makes it, so the team tables' references hold.
       await sql.unsafe(
         `CREATE TABLE "${SCHEMA}"."strategies" (id text PRIMARY KEY, account_id uuid NOT NULL, client_strategy_id text NOT NULL, deleted_at timestamptz, created_at timestamptz NOT NULL)`,
       );
@@ -74,7 +71,6 @@ describe.skipIf(!ready)('strategy team store on Postgres (AL-team-01)', () => {
     expect((await repo.collaborators('s1')).map((row) => row.memberId)).toEqual([MATE]);
     expect((await repo.sharedWith(MATE)).map((row) => row.strategyId)).toEqual(['s1']);
     expect(await repo.mostCollaborators(OWNER)).toBe(1n);
-    // Not the owner's strategy: not found, nothing stored.
     await expect(repo.upsert({ strategyId: 's1', ownerId: OTHER, memberId: MATE, role: 'view', liveControl: false, at })).rejects.toThrow(
       /^quant\.studio_not_found/,
     );

@@ -3,7 +3,7 @@
  * it is a check on the drawing and never on the app's props (intafaced#13831). The page's copy of the vendored Lightweight
  * Charts (`features/trade/vendor`) puts itself on `window.LightweightCharts`; `spyOnCharts` wraps that global before the
  * app reads it, so every chart the app makes is kept with the element it draws in. Nothing the app draws is changed.
- * The demo world's desk-fit tests read the same way, with the crosshair too (screens/trade/perps/testing/
+ * The demo world's desk-fit tests read the same way, with the crosshair too (features/trade/screen/perps/testing/
  * chart-drawn.test-util.mjs).
  */
 

@@ -1,11 +1,3 @@
-/**
- * Live HTTP doors hitch UNIT_ONLY care-desk mill helpers (claim / assign / pass /
- * shift / fill-confirm / fill-assign / manual-fill / abandon).
- * Unset discretion cap refuses. Manual fill is HMAC as svc-execution and
- * uses mill ledger qty/price strings — never a sidecar. Mill files are not recut.
- * router.ts is not recut. Never submit to matching. Never withdrawHold.
- * Do not invent stores, operators, or ledger posts.
- */
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { refuseUnsetDiscretionCap, type OmsDiscretionRefusal } from './oms-discretion-refuse.js';
 import { claimLiveAlgoParent, type OmsClaimResult } from './oms-claim.js';
@@ -18,7 +10,7 @@ import { recordManualChildFill, type OmsManualFillResult } from './oms-manual-fi
 import { abandonStagedParent, type OmsAbandonResult } from './oms-abandon.js';
 import { authorizeOmsWriteRequest, type OmsWriteS2s } from './oms-write-hmac.js';
 
-type OmsCareDoorBody = {
+export type OmsCareDoorBody = {
   readonly discretionCap?: string | null;
   readonly action?: string;
   readonly parentClientOrderId?: string;
@@ -35,13 +27,13 @@ type OmsCareDoorBody = {
   readonly parentCap?: string;
 };
 
-type OmsCareActionRefusal = {
+export type OmsCareActionRefusal = {
   readonly ok: false;
   readonly reason: 'action_required';
   readonly detail: string;
 };
 
-type OmsCareDoorResult =
+export type OmsCareDoorResult =
   | OmsDiscretionRefusal
   | OmsCareActionRefusal
   | OmsClaimResult
@@ -73,13 +65,7 @@ function millManualFill(body: OmsCareDoorBody): OmsManualFillResult {
   });
 }
 
-/** Pure door — dedicated discretion check. Never invents a desk limit. */
-export function handleOmsCareDiscretionDoor(body: OmsCareDoorBody) {
-  return refuseUnsetDiscretionCap(body.discretionCap);
-}
-
-/** Pure door — tests call this. Discretion refuse first, then mill hitch. A missing or unknown action refuses. Stores stay unwired. */
-function handleOmsCareDoor(body: OmsCareDoorBody): OmsCareDoorResult {
+export function handleOmsCareDoor(body: OmsCareDoorBody): OmsCareDoorResult {
   const cap = refuseUnsetDiscretionCap(body.discretionCap);
   if (!cap.ok) return cap;
   const action = body.action?.trim().toLowerCase() ?? '';

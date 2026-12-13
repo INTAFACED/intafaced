@@ -1,4 +1,3 @@
-// volt-room: /academy/rooms/messages/:conversationId
 import { useId, useRef, useState } from 'react';
 import {
   ACADEMY_COURSE_MESSAGES_LIST_MAX,
@@ -24,12 +23,6 @@ import { AcademySections } from './academy-sections';
 import { t as copyText } from './copy';
 import { Section, Waiting } from './volt-parts';
 
-/**
- * Message the course team (AC-rooms-04). A course page carries the contact form; the Rooms tab links to the reader's
- * conversations, each with its unread marker; opening one marks it read. Every message is stored by Academy; this build
- * has no email provider, so the email copy is named as switched off with `vendor.email`, and the message is sent anyway.
- */
-
 const INBOX_PAGE = 50;
 
 type Failure = Extract<ApiResult<never>, { ok: false }>;
@@ -48,7 +41,6 @@ function Refused({ failure, testId }: { failure: Failure; testId: string }) {
   );
 }
 
-/** Send one message to a course team; the same text sent again keeps its request id, so it is stored once. */
 function useSend(courseSlug: string) {
   const api = useApi();
   const [sending, setSending] = useState(false);
@@ -82,7 +74,6 @@ function useSend(courseSlug: string) {
   return { sending, outcome, send, edited };
 }
 
-/** The contact form on a course page. */
 export function CourseTeamContact({ courseSlug }: { courseSlug: string }) {
   const { t } = copy.useCopy();
   const id = useId();
@@ -140,7 +131,6 @@ export function CourseTeamContact({ courseSlug }: { courseSlug: string }) {
   );
 }
 
-/** The Rooms tab's way into the reader's conversations. */
 export function AcademyCourseMessagesLink() {
   const { t } = copy.useCopy();
   return (
@@ -155,20 +145,12 @@ export function AcademyCourseMessagesLink() {
   );
 }
 
-/**
- * `/academy/rooms/messages`: the reader's conversations, newest first, each with its unread marker. The room that draws
- * them is academy-inbox/AcademyInboxRoom.tsx.
- */
 export function useCourseInbox() {
   const api = useApi();
   const { userId } = useSession();
   return useResource((signal) => api.call(ACADEMY_COURSE_CONVERSATIONS, { limit: INBOX_PAGE }, { signal }), `course-inbox:${userId}`);
 }
 
-/**
- * `/academy/rooms/messages/:conversationId` on the reading template, signed in: one conversation with a course team and
- * the reply form under it. The Academy's sections are links above it.
- */
 export function AcademyCourseConversationRoom({ conversationId }: { conversationId: string }) {
   return (
     <div data-room="academy-course-conversation">
@@ -183,13 +165,11 @@ export function AcademyCourseConversationRoom({ conversationId }: { conversation
   );
 }
 
-/** `/academy/rooms/messages/:conversationId`: one conversation, oldest first. Opening it marks it read. */
 export function AcademyCourseConversation({ conversationId }: { conversationId: string }) {
   const api = useApi();
   const { t } = copy.useCopy();
   const { language } = usePreferences();
   const { userId } = useSession();
-  // Opening is a write (it marks the conversation read), so it is a mutation, run once per open or re-read.
   const opened = useOpenWrite(
     () => api.call(ACADEMY_OPEN_COURSE_CONVERSATION, { conversationId, limit: ACADEMY_COURSE_MESSAGES_LIST_MAX }),
     `academy-course-conversation:${userId}:${conversationId}`,

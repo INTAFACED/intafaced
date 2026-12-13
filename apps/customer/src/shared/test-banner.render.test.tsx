@@ -2,12 +2,8 @@
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { BANNER_TEXT, testBanner } from '../../deployment/test-banner.mjs';
+import { BANNER_TEXT, BANNER_WORDS, testBanner } from '../../deployment/test-banner.mjs';
 import INDEX from '../../index.html?raw';
-
-// The TEST banner is the build's own: the page a build makes from index.html carries it unless the build is
-// for real money, wherever that page is served. Each case runs the build's own page step over the real index.html,
-// loads the page it makes, and draws the app part that reads it.
 
 function built(env: Record<string, string | undefined>): string {
   return testBanner(env).transformIndexHtml(INDEX);
@@ -16,7 +12,7 @@ function built(env: Record<string, string | undefined>): string {
 let root: Root | undefined;
 
 async function load(env: Record<string, string | undefined>) {
-  vi.resetModules(); // the app reads the served page once
+  vi.resetModules();
   document.documentElement.innerHTML = new DOMParser().parseFromString(built(env), 'text/html').documentElement.innerHTML;
   const { TesterBuild } = await import('../features/public/TesterBuild');
   const host = document.createElement('div');
@@ -29,6 +25,7 @@ afterEach(() => {
   act(() => root?.unmount());
   root = undefined;
   document.documentElement.innerHTML = '';
+  vi.unstubAllGlobals();
 });
 
 describe('the TEST banner', () => {
@@ -37,7 +34,6 @@ describe('the TEST banner', () => {
       await load(env);
       const banner = document.getElementById('local-test-stack-banner')!;
       expect(banner.parentElement).toBe(document.body);
-      // before the boot frame and the app's root, so it is drawn from the page's first paint
       expect(banner.compareDocumentPosition(document.getElementById('root')!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
       expect(banner.compareDocumentPosition(document.getElementById('boot-frame')!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
       expect(banner.getAttribute('role')).toBe('status');
@@ -48,10 +44,20 @@ describe('the TEST banner', () => {
     }
   });
 
+  // Catches: the beta's test-money build (same banner, same stack) showing testers the local stack's founder vault and
+  // terminal commands; isTestBuild alone cannot tell the beta from the stack's own build, and no type or lint sees copy.
+  it('keeps the TEST banner on the beta build but shows no local-stack founder steps there', async () => {
+    vi.stubGlobal('__BETA_VOLT_ROOMS__', []);
+    await load({ VITE_MONEY: 'test' });
+    expect(document.getElementById('local-test-stack-banner')?.textContent).toBe(BANNER_TEXT);
+    expect(document.querySelector('[data-testid="tester-build"]')).toBeNull();
+    for (const text of ['founders.json', 'local:stack', 'local-test-entry']) expect(document.body.textContent).not.toContain(text);
+  });
+
   it('is absent in a real-money deployment, and the app shows nothing a test build shows', async () => {
     await load({ VITE_MONEY: 'real' });
     expect(document.getElementById('local-test-stack-banner')).toBeNull();
-    expect(document.body.textContent).not.toContain('TEST FUNDS');
+    expect(document.body.textContent).not.toContain(BANNER_WORDS);
     expect(document.querySelector('[data-testid="tester-build"]')).toBeNull();
   });
 

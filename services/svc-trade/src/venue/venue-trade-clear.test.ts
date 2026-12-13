@@ -1,14 +1,17 @@
-/**
- * A tester cleared by the trading checks alone (`trd`, no approved level) places an order through the venue's REST door,
- * and the desk's Open orders lists it from the venue with the person's own labels (`trade.venueOrderLabels.list`). These
- * records admit whom the REST door admits, and no one more.
- */
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, afterEach, beforeEach, vi } from 'vitest';
 import type { Principal } from '@intafaced/auth';
 import { createEdgeContext, encodePrincipal, signPrincipalHeader } from '@intafaced/contracts';
 import { venueOrderLabelsRouter } from './order-labels-router.js';
 import { entryExitsRouter } from './entry-exits-router.js';
 import { tradeJournalRouter } from './trade-journal-router.js';
+const TEST_NOW_MS = Date.parse('2026-12-13T00:00:00.000Z');
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(TEST_NOW_MS);
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
 
 const SECRET = 'a-venue-trade-clear-test-edge-secret';
 const USER = '11111111-1111-4111-8111-111111111111';
@@ -23,7 +26,7 @@ function as(p: Partial<Principal>, region = 'SG') {
     scopes: ['trade:read'],
     tier: 'none',
     mfa: false,
-    expiresAt: new Date(Date.now() + 60_000),
+    expiresAt: new Date(TEST_NOW_MS + 60_000),
     ...p,
   } as Principal;
   const raw = encodePrincipal(principal);
@@ -44,7 +47,6 @@ const exits = { list: async () => ({ exits: [] }) };
 describe('the venue records admit the trading checks’ clear, as the REST door does', () => {
   it('lists the labels and exits of a person cleared for trading alone', async () => {
     const cleared = as({ tier: 'none', trd: true });
-    // Each answer or refusal is read as a value, so a refusal fails the expect below, naming what it said.
     const outcome = (call: Promise<unknown>) =>
       call.then(
         (answer) => ({ answer }),
@@ -97,11 +99,6 @@ describe('the venue records admit the trading checks’ clear, as the REST door 
   });
 });
 
-/**
- * The journal, and the desk's Closed trades panel that reads it, read the person's own venue account as the
- * labels do. With no journal wired the handler answers `trade.journal_unavailable`, so reaching it means the gate let
- * the person through; the gate's refusal is `denied.kyc_required`.
- */
 describe('the trade journal admits the trading checks’ clear, as the REST door does', () => {
   const since = '2026-11-01T00:00:00.000Z';
   const reached = { code: 'SERVICE_UNAVAILABLE', cause: { code: 'trade.journal_unavailable' } };

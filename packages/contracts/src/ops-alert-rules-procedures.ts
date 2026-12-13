@@ -3,12 +3,8 @@ import { defineProcedure } from './procedure.js';
 import { OPS_ALERT_HEALTH, OPS_ALERT_STATES } from './ops-alert-rules.js';
 import { cursorSchema, rule, stateSchema } from './ops-call-schemas.js';
 
-// Written by tooling/codemod/call-records from the router; edit freely, the codemod only appends.
-/** svc-ops `alertRules.*`, one record per call: svc-ops mounts each (`mountRecord`) and every app caller calls it by its record. */
-
 const base = { service: 'svc-ops', module: 'ops', transport: 'trpc' } as const;
 
-/** Rules with their stored state and health. A rule that has not been evaluated yet says so; no state is invented. */
 export const OPS_ALERT_RULES_STATES = defineProcedure({
   ...base,
   name: 'ops.alertRules.states',

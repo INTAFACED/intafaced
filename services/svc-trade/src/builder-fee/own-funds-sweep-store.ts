@@ -2,11 +2,9 @@ import type { Sql } from 'postgres';
 import { decodeVenueWire, encodeVenueWire, type PreparedVenueAction, type VenueSignature } from '@intafaced/venue-contracts';
 import type { OwnFundsSweepRow, OwnFundsSweepStore } from './own-funds-sweep.js';
 
-/** The sweep's number from its key (`own-funds-sweep:<venueId>:<n>`). */
 const seqOf = (key: string) => Number(key.slice(key.lastIndexOf(':') + 1));
 const OPEN = new Set(['sent', 'held']);
 
-/** `trade.own_funds_sweeps` (drizzle/20261114140000_own_funds_sweeps.sql). */
 export class SqlOwnFundsSweepStore implements OwnFundsSweepStore {
   constructor(private readonly sql: Sql) {}
 
@@ -40,7 +38,6 @@ export class SqlOwnFundsSweepStore implements OwnFundsSweepStore {
   }
 }
 
-/** The same rules in memory, for the money tests. */
 export class MemoryOwnFundsSweepStore implements OwnFundsSweepStore {
   private readonly rows = new Map<string, OwnFundsSweepRow>();
 

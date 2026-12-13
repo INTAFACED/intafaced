@@ -1,5 +1,3 @@
-// volt-room: /pay/developer/deliveries
-// volt-room: portal:developer-deliveries
 import { useState } from 'react';
 import { Button, Field } from '@intafaced/ui/lit';
 import { DateTime } from '../../ui/DateTime';
@@ -30,7 +28,6 @@ const tone: Record<Delivery['status'], StatusTone> = {
   unknown: 'action',
 };
 
-/** A `datetime-local` value read in the browser's time zone, as an ISO instant; null when it is not a time. */
 function localInstant(local: string): string | null {
   if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(local)) return null;
   const at = new Date(local);
@@ -42,7 +39,6 @@ function DeliveryChip({ status }: { status: Delivery['status'] }) {
   return <ToneChip tone={tone[status]} label={t(`delivery_${status}`)} tip={t(`deliveryTip_${status}`)} />;
 }
 
-/** `/pay/developer/deliveries` on the record-list template: the developer pages' row, then every endpoint's deliveries. */
 export function DeliveriesRoom() {
   return (
     <RecordListRoom>
@@ -62,7 +58,6 @@ function LiveDeliveries({ canManage }: { canManage: boolean }) {
   return <DeliveryList api={useSettingsBApi()} canManage={canManage} />;
 }
 
-/** Deliveries for every endpoint, or for one (`endpointId`). Filters are the service's own and live in the address. */
 export function DeliveryList({
   api,
   canManage,
@@ -81,7 +76,6 @@ export function DeliveryList({
   const [to, setTo] = useUrlParam('to');
   const [endpointParam, setEndpoint] = useUrlParam('endpoint');
   const [open, setOpen] = useUrlParam('delivery');
-  // What the last "Send again" did, said in words, because the row it was pressed on may change or leave the list.
   const [queued, setQueued] = useState<string | null>(null);
   const endpoint = endpointId ?? endpointParam;
   const range = dateRange(date as DatePreset, now, { from, to });
@@ -260,7 +254,6 @@ export function DeliveryList({
   );
 }
 
-/** The owner's retry policy and resend window, in words; a blank one says what that means. */
 function PolicyNotice({ resource }: { resource: Resource<Policy> }) {
   const { t } = c.useCopy();
   if (resource.status === 'loading') return null;
@@ -289,14 +282,13 @@ function PolicyNotice({ resource }: { resource: Resource<Policy> }) {
         ) : window % 86_400 === 0 ? (
           <p>{t('policyWindow', { days: window / 86_400 })}</p>
         ) : (
-          <p>{t('policyWindowSeconds', { n: window })}</p>
+          <p>{t(window === 1 ? 'policyWindowSecondsOne' : 'policyWindowSeconds', { count: window })}</p>
         )}
       </div>
     </Section>
   );
 }
 
-/** Every event since a time that one endpoint did not accept, queued again: one new attempt each, idempotent per review. */
 function RecoverMissed({
   api,
   canManage,
@@ -346,10 +338,10 @@ function RecoverMissed({
             setRequestId(newRequestId());
             onDone(
               !result.recovered
-                ? t('recoverAgain', { n: result.queued })
+                ? t(result.queued === 1 ? 'recoverAgainOne' : 'recoverAgain', { count: result.queued })
                 : result.queued === 0
                   ? t('recoverNone')
-                  : t('recoverDone', { n: result.queued }),
+                  : t(result.queued === 1 ? 'recoverDoneOne' : 'recoverDone', { count: result.queued }),
             );
           }}
         />
@@ -358,7 +350,7 @@ function RecoverMissed({
   );
 }
 
-export function DeliveryDetail({ delivery, api }: { delivery: Delivery; api?: Pick<SettingsBApi, 'deliveryAttempts'> }) {
+function DeliveryDetail({ delivery, api }: { delivery: Delivery; api?: Pick<SettingsBApi, 'deliveryAttempts'> }) {
   const { t } = c.useCopy();
   return (
     <>
@@ -386,10 +378,8 @@ export function DeliveryDetail({ delivery, api }: { delivery: Delivery; api?: Pi
   );
 }
 
-/** Each attempt at one delivery, oldest first: its result, the response it got, how long it took, and who asked for it. */
 function AttemptList({ api, delivery }: { api: Pick<SettingsBApi, 'deliveryAttempts'>; delivery: Delivery }) {
   const { t } = c.useCopy();
-  // Keyed on what changes with each attempt, so a new one shows once the list reloads.
   const attempts = useResource(
     (signal) => api.deliveryAttempts(delivery.id, signal),
     `dev:attempts:${delivery.id}:${delivery.attempts}:${delivery.status}`,
@@ -447,11 +437,9 @@ function RetryButton({
   api: Pick<SettingsBApi, 'deliveryRetry'>;
   delivery: Delivery;
   canManage: boolean;
-  /** `again`: the service had already taken this request id; nothing more was queued. */
   onDone: (again: boolean) => void;
 }) {
   const { t } = c.useCopy();
-  // One request id per review: sending it twice (a double click, a lost reply) cannot send the event twice.
   const [requestId, setRequestId] = useState(newRequestId);
   if (!canRetry(delivery)) return null;
   return (

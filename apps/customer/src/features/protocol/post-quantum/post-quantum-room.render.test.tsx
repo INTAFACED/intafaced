@@ -1,0 +1,158 @@
+// @vitest-environment happy-dom
+import { act } from 'react';
+import { createRoot, type Root } from 'react-dom/client';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+const hex = (c: string, n: number) => `0x${c.repeat(n)}`;
+const ACCOUNT = { address: hex('b', 40), mainKey: hex('1', 64), backupKey: hex('2', 64), chainId: 998 };
+const WAITED = hex('c', 40);
+const WAITING = hex('d', 40);
+const state = vi.hoisted(() => ({ read: 'off' as 'off' | 'on' | 'failed', limit: 'ok' as 'ok' | 'failed' }));
+const failed = { ok: false, reason: 'error', code: 'TEST.down' };
+
+vi.mock('../../trade', () => ({
+  venueApi: () => ({
+    agents: async () => ({ ok: true, data: { value: [] } }),
+    departures: async () => ({
+      ok: true,
+      data: { value: [{ departureId: 'd1', destination: WAITED, amount: '20', accountFee: '1', leftAt: '2026-12-01T10:00:00.000Z' }] },
+    }),
+  }),
+}));
+vi.mock('../embedded-wallet/trading-session', () => ({
+  createTradingSessionApi: () => ({
+    door: async () => ({ ok: true, data: { enabled: true, available: true, test: true, venue: { id: 'TEST-venue' } } }),
+  }),
+}));
+vi.mock('./post-quantum-api', () => ({
+  createPostQuantumApi: () => ({
+    status: async () =>
+      state.read === 'failed' ? failed : { ok: true, data: { available: true, account: state.read === 'on' ? ACCOUNT : null } },
+    withdrawalAddresses: async () =>
+      state.limit === 'failed'
+        ? failed
+        : {
+            ok: true,
+            data: {
+              delaySeconds: '60',
+              dayLimit: '50',
+              leftToday: '30',
+              evmBalance: '0',
+              addresses: [
+                { address: WAITED, usableAt: '1000' },
+                { address: WAITING, usableAt: '99999999999' },
+              ],
+            },
+          },
+  }),
+  createPqMoneyApi: () => ({
+    balances: async () => ({ ok: true, data: { asOf: '2026-12-01T10:00:00.000Z', value: [{ asset: 'USDC', total: '78' }] } }),
+    arrivals: async () => ({
+      ok: true,
+      data: { value: [{ arrivalId: 'a1', kind: 'transfer_in', amount: '99', accountFee: '1', arrivedAt: '2026-11-30T10:00:00.000Z' }] },
+    }),
+  }),
+}));
+
+import { PostQuantumRoom } from './PostQuantumRoom';
+import { TestSessionProvider } from '../../session';
+
+const browser = (): { setURL: (url: string) => void } => Reflect.get(window, 'happyDOM');
+
+let host: HTMLDivElement;
+let root: Root;
+beforeEach(() => {
+  host = document.createElement('div');
+  document.body.append(host);
+  root = createRoot(host);
+});
+afterEach(() => {
+  act(() => root.unmount());
+  host.remove();
+});
+
+async function open(read: typeof state.read, limit: typeof state.limit = 'ok') {
+  Object.assign(state, { read, limit });
+  act(() => root.unmount());
+  root = createRoot(host);
+  await act(async () =>
+    root.render(
+      <TestSessionProvider value={{ userId: 'u-15109', api: { rest: async () => ({ ok: true, data: { value: [] } }) } }}>
+        <PostQuantumRoom />
+      </TestSessionProvider>,
+    ),
+  );
+  await vi.waitFor(async () => {
+    await act(async () => {});
+    expect(host.querySelector('[aria-busy="true"]')).toBeNull();
+  });
+  const scope = host.querySelector('[data-system="app"]');
+  return { scope, panels: [...(scope?.querySelectorAll('section.app-panel h2') ?? [])].map((h) => h.textContent) };
+}
+const words = (selector: string) => host.querySelector(selector)?.textContent;
+
+describe('Post-quantum account (/uc/safe/post-quantum)', () => {
+  // Catches: the room falling back to the old kit's flow template, or a read that failed leaving a blank or endless panel.
+  it('is drawn in the app system off, on and unread, its journey words whole and every failed read named with Try again', async () => {
+    const off = await open('off');
+    expect(off.scope?.querySelector('h1')?.textContent).toBe('Post-quantum account');
+    expect(off.panels).toEqual(['Post-quantum account', 'What it protects, and what it does not', 'Your passkeys', 'How it works']);
+    expect(words('[data-pq-status="off"]')).toBe('Status: Off');
+    expect(host.querySelectorAll('[data-pq-about] li')).toHaveLength(4);
+    expect(words('button')).toBe('Turn it on with my passkey');
+
+    const on = await open('on');
+    expect(on.panels).toEqual(['Post-quantum account', 'Activity', 'Can approve', 'Withdrawal addresses', 'Rules on money out']);
+    expect(words('[data-pq-balance]')).toBe('TEST 78 USDC');
+    expect(host.querySelector('[data-pq-address]')?.getAttribute('data-pq-address')).toBe(ACCOUNT.address);
+    expect(words('[data-pq-address]')).toBe(`${ACCOUNT.address.slice(0, 6)}…${ACCOUNT.address.slice(-4)}`);
+    expect(words('[data-pq-out-today]')).toMatch(/^20\.00 of 50$/);
+    expect(words('[data-pq-arrival="transfer_in"] [data-pq-arrived]')).toBe('TEST 99 USDC');
+    expect(words('[data-pq-account-fee]')).toBe('TEST 1 USDC');
+    expect(words(`[data-pq-departure="${WAITED}"] [data-pq-sent]`)).toBe('TEST 20 USDC');
+    expect(words(`[data-pq-departure="${WAITED}"] [data-pq-send-fee]`)).toBe('TEST 1 USDC');
+    expect(words('[data-pq-rule-left]')).toBe('30.00 left');
+    expect(host.querySelector('[data-pq-money] .app-figs')?.textContent).toContain('No trading key yet');
+    expect(words(`[data-pq-withdrawal-address="${WAITING}"] button`)).toBe('Cancel');
+    expect(host.querySelector('[role="dialog"]')).toBeNull();
+
+    await press('Withdraw');
+    expect(words(`[data-pq-withdraw-to="${WAITED}"] button`)).toBe('Withdraw to this address');
+    expect(host.querySelector(`[data-pq-withdraw-to="${WAITING}"]`)).toBeNull();
+    await press('HyperEVM side');
+    expect(host.querySelector('[data-pq-evm] [role="dialog"] h2')?.textContent).toBe('HyperEVM side');
+    expect(host.querySelector('[data-pq-withdraw]')).toBeNull();
+
+    await open('on', 'failed');
+    expect(words('[data-pq-rules] .app-fail button')).toBe('Try again');
+    expect(words('[data-pq-addresses] .app-fail button')).toBe('Try again');
+    await press('Withdraw');
+    expect(words('[data-pq-withdraw] .app-fail button')).toBe('Try again');
+    await press('HyperEVM side');
+    expect(words('[data-pq-evm] .app-fail button')).toBe('Try again');
+
+    const served = window.location.href;
+    browser().setURL('http://127.0.0.1:47300/uc/safe/post-quantum');
+    const fromIp = await open('off').catch(() => null);
+    browser().setURL(served);
+    expect(fromIp?.panels[0], 'the off page opens on an app served from an IP address').toBe('Post-quantum account');
+    expect(host.textContent).toContain('Opens our signing page, sign.127.0.0.1:47300');
+
+    const unread = await open('failed');
+    expect(words('[data-refusal="unreachable"] h3')).toBe('Your post-quantum account could not be read');
+    expect(unread.panels).toEqual([]);
+  });
+});
+
+async function press(name: string) {
+  const button = [...host.querySelectorAll<HTMLButtonElement>('button')].find((b) => b.textContent === name);
+  if (!button) throw new Error(`no ${name} button`);
+  await act(async () => button.click());
+  await vi.waitFor(async () => {
+    await act(async () => {});
+    expect(host.querySelector('[role="dialog"] [aria-busy="true"], [role="dialog"] .app-skel')).toBeNull();
+    expect(host.querySelector('[role="dialog"]')).not.toBeNull();
+  });
+}

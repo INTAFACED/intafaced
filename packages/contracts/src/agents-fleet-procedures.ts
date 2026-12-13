@@ -1,20 +1,15 @@
 import { z } from 'zod';
-import { defineProcedure, NO_INPUT } from './procedure.js';
+import { defineProcedure } from './procedure.js';
 import { filterInput, FLEET_ACTIONS, FLEET_KINDS, fleetRowSchema, ref, requestId } from './agents-call-schemas.js';
 
-// Written by tooling/codemod/call-records from the router; edit freely, the codemod only appends.
-/** svc-agents `fleet.*`, one record per call, written from its router while its Rust port is in flight: every app caller calls it by its record, and the router keeps its own schemas until the port's switch. */
+const base = { service: 'svc-agents', module: 'agents', transport: 'trpc', refusals: {} } as const;
 
-const base = { service: 'svc-agents', module: 'agents', transport: 'trpc' } as const;
-
-/** One page of the registry under a filter, with the counts over the whole fleet and how many rows the filter matches. */
 export const AGENTS_FLEET_REGISTRY = defineProcedure({
   ...base,
   name: 'agents.fleet.registry',
   kind: 'query',
   path: 'fleet.registry',
   access: { caller: 'scope', scope: 'admin:read', module: 'agents', person: true, ownSession: 'agents.fleet_person_only' },
-  refusals: {},
   input: z.object(filterInput).optional(),
   output: z.object({
     counts: z.object({
@@ -35,15 +30,12 @@ export const AGENTS_FLEET_REGISTRY = defineProcedure({
   ],
 });
 
-/** The newest rows of the fleet's audit log (one read shows AGENTS_REGISTRY_LIST_LIMIT rows), newest first. */
 export const AGENTS_FLEET_AUDIT = defineProcedure({
   ...base,
   name: 'agents.fleet.audit',
   kind: 'query',
   path: 'fleet.audit',
   access: { caller: 'scope', scope: 'admin:read', module: 'agents', person: true, ownSession: 'agents.fleet_person_only' },
-  refusals: {},
-  input: NO_INPUT,
   output: z.object({
     rows: z.array(
       z.object({
@@ -61,17 +53,14 @@ export const AGENTS_FLEET_AUDIT = defineProcedure({
     ),
     limit: z.number().int(),
   }),
-  samples: [{ verdict: 'accept' }],
 });
 
-/** The filtered registry as CSV over the full range, never the loaded page, with one audit row per request id. */
 export const AGENTS_FLEET_EXPORT = defineProcedure({
   ...base,
   name: 'agents.fleet.export',
   kind: 'mutation',
   path: 'fleet.export',
   access: { caller: 'scope', scope: 'admin:read', module: 'agents', person: true, ownSession: 'agents.fleet_person_only' },
-  refusals: {},
   input: z.object({ ...filterInput, requestId }),
   output: z.object({ csv: z.string(), rows: z.number().int(), auditRows: z.number().int() }),
   samples: [
@@ -86,7 +75,6 @@ export const AGENTS_FLEET_QUARANTINE = defineProcedure({
   kind: 'mutation',
   path: 'fleet.quarantine',
   access: { caller: 'scope', scope: 'admin:write', module: 'agents', person: true, ownSession: 'agents.fleet_person_only' },
-  refusals: {},
   input: z.object({ ref, reason: z.string().max(500).optional(), requestId }),
   output: z.object({ ok: z.literal(true) }),
   samples: [
@@ -101,7 +89,6 @@ export const AGENTS_FLEET_RESTORE = defineProcedure({
   kind: 'mutation',
   path: 'fleet.restore',
   access: { caller: 'scope', scope: 'admin:write', module: 'agents', person: true, ownSession: 'agents.fleet_person_only' },
-  refusals: {},
   input: z.object({ ref, requestId }),
   output: z.object({ outcome: z.enum(['waiting_second_founder', 'restored']) }),
   samples: [
@@ -116,7 +103,6 @@ export const AGENTS_FLEET_KILL_KIND = defineProcedure({
   kind: 'mutation',
   path: 'fleet.killKind',
   access: { caller: 'scope', scope: 'admin:write', module: 'agents', person: true, ownSession: 'agents.fleet_person_only' },
-  refusals: {},
   input: z.object({ kind: z.enum(FLEET_KINDS), reason: z.string().max(500).optional(), requestId }),
   output: z.object({ agents: z.number().int() }),
   samples: [
@@ -131,7 +117,6 @@ export const AGENTS_FLEET_RESTORE_KIND = defineProcedure({
   kind: 'mutation',
   path: 'fleet.restoreKind',
   access: { caller: 'scope', scope: 'admin:write', module: 'agents', person: true, ownSession: 'agents.fleet_person_only' },
-  refusals: {},
   input: z.object({ kind: z.enum(FLEET_KINDS), requestId }),
   output: z.object({ outcome: z.enum(['waiting_second_founder', 'restored']) }),
   samples: [
@@ -146,7 +131,6 @@ export const AGENTS_FLEET_REASSIGN = defineProcedure({
   kind: 'mutation',
   path: 'fleet.reassign',
   access: { caller: 'scope', scope: 'admin:write', module: 'agents', person: true, ownSession: 'agents.fleet_person_only' },
-  refusals: {},
   input: z.object({ ref, ownerId: z.string().uuid(), requestId }),
   output: z.object({ ok: z.literal(true) }),
   samples: [

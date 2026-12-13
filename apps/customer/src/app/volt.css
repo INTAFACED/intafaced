@@ -6,17 +6,17 @@
 
 /* A heading no sheet sizes takes the look's titles, never the browser's own. */
 @layer base {
-  :where(.if-app, .public-shell) :where(h1) {
+  :where(.if-app, .public-shell) :where(h1):not([class*='app-']) {
     font-size: var(--lit-type-title-size);
     line-height: var(--lit-type-title-line);
     font-weight: var(--lit-type-title-weight);
   }
-  :where(.if-app, .public-shell) :where(h2, h3) {
+  :where(.if-app, .public-shell) :where(h2, h3):not([class*='app-']) {
     font-size: var(--lit-type-heading-size);
     line-height: var(--lit-type-heading-line);
     font-weight: var(--lit-type-heading-weight);
   }
-  :where(.if-app, .public-shell) :where(h4) {
+  :where(.if-app, .public-shell) :where(h4):not([class*='app-']) {
     font-size: var(--lit-type-body-size);
     line-height: var(--lit-type-body-line);
     font-weight: 600;
@@ -41,13 +41,23 @@
   max-inline-size: var(--if-container-max);
   margin-inline: auto;
   padding-inline: var(--if-gutter);
-  padding-block-start: 1.5rem;
+  padding-block-start: 1.3125rem;
 }
 /* A reading or form page (the kit's reading and flow templates) takes PageGrid's width and gutter, as the desk's
    pages do, so its panels fill the page instead of its first half. */
 :root :is(.if-app, .public-shell) > main .lt-room:is([data-template='reading'], [data-template='flow']):not(.lt-room .lt-room, :has(.lt-page)) {
   max-inline-size: var(--lt-page-max);
   padding-inline: var(--lt-page-gutter);
+}
+/* A room the shell draws as a board of the desk's tiles (Home, Activity, Notifications, More: `data-panels="tiles"` on
+   main, drawsDeskTiles in Shell.tsx; issue 14306) keeps the desk's frame: the page's whole width and the tile board's
+   edge, as the desk and the markets board have, not a reading page's column centred in the screen. */
+:root .if-app > main[data-panels='tiles'] .lt-room:not(.lt-room .lt-room, :has(.lt-page)) {
+  max-inline-size: var(--lt-page-max);
+  padding-inline: var(--lt-tiles-gutter);
+}
+:root .if-app > main[data-panels='tiles'] .lt-page {
+  padding-inline: var(--lt-tiles-gutter);
 }
 
 /* The one primary action of a view is where the spark lands (the kit keeps one primary per view). A room whose spark is
@@ -56,7 +66,7 @@
   background: var(--lit-primary-bg);
   color: var(--lit-primary-fg);
   box-shadow: var(--lit-primary-shadow);
-  border-radius: 0.2857rem;
+  border-radius: 0.25rem;
   font-weight: 600;
 }
 
@@ -87,7 +97,7 @@
   background: var(--lit-sheen), var(--lt-ground);
   box-shadow:
     var(--lit-solid-lip),
-    0 1.875rem 5rem -1.25rem var(--lit-scrim);
+    0 1.640625rem 4.375rem -1.09375rem var(--lit-scrim);
   color: var(--lit-text-1);
 }
 @media (max-width: 47.9375rem) {
@@ -97,7 +107,7 @@
     inline-size: 100%;
     max-inline-size: none;
     translate: none;
-    padding-block-end: max(1.5rem, env(safe-area-inset-bottom));
+    padding-block-end: max(1.3125rem, env(safe-area-inset-bottom));
     border-end-start-radius: 0;
     border-end-end-radius: 0;
   }
@@ -123,12 +133,12 @@
 /* A room on its way (RoomLoading): the page's shape in still blocks under the bar. */
 :root .room-loading {
   display: grid;
-  gap: 1rem;
+  gap: 0.875rem;
 }
 :root .room-loading__panels {
   display: grid;
   grid-template-columns: minmax(0, 8fr) minmax(0, 4fr);
-  gap: 1rem;
+  gap: 0.875rem;
 }
 @media (max-width: 64rem) {
   :root .room-loading__panels {
@@ -137,13 +147,13 @@
 }
 :root .room-loading__panel {
   display: grid;
-  gap: 1rem;
+  gap: 0.875rem;
   align-content: start;
 }
 :root .room-loading__words {
   position: absolute;
-  inline-size: 0.0625rem;
-  block-size: 0.0625rem;
+  inline-size: 0.0546875rem;
+  block-size: 0.0546875rem;
   overflow: hidden;
   clip-path: inset(50%);
   white-space: nowrap;

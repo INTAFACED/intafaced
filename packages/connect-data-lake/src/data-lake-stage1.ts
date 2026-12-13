@@ -1,7 +1,3 @@
-/**
- * connect.data-lake Stage-1 operator board — capture + batch + retention honesty.
- */
-
 import { describeCapturePolicy } from './capture-policy.js';
 import { describeIngestCaptureLakeBatch } from './ingest-capture-lake-batch.js';
 import { describeDataLakeRetention } from './retention-policy.js';
@@ -14,7 +10,6 @@ export type DataLakeStage1Summary = {
   readonly quantSurface: ReturnType<typeof describeQuantSurfaceRefuse>;
 };
 
-/** Single honesty board for connect.data-lake Stage-1 capture + persistence gate. */
 export function describeDataLakeStage1(env: NodeJS.ProcessEnv = process.env): DataLakeStage1Summary {
   return {
     capture: describeCapturePolicy(),
