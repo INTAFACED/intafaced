@@ -15,16 +15,9 @@ const POPOVER_ITEMS = 8;
 
 let lastPath: string | undefined;
 
-export function BellPopover({
-  path,
-  icon = <Bell size={18} aria-hidden="true" />,
-  openAtStart = false,
-}: {
-  path?: string;
-  icon?: ReactNode;
-  /** Opened as it first draws: the bell was pressed while this popover was still loading (LazyBell). */
-  openAtStart?: boolean;
-}) {
+export type BellProps = { path?: string; icon?: ReactNode; openAtStart?: boolean };
+
+export function BellPopover({ path, icon = <Bell size={18} aria-hidden="true" />, openAtStart = false }: BellProps) {
   const copy = notifyCopy.useCopy();
   const unread = useUnreadCount();
   const policy = useInboxPolicy();
