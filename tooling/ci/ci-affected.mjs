@@ -7,6 +7,7 @@ import { journeyTouch } from './journey-touch.mjs';
 import { reachesLook } from './look-paths.mjs';
 import { SPLIT, needsServices, shardCount, shardList, testPackages } from './test-shards.mjs';
 import { checkoutTree, covers, reachOf, readersOf } from './tooling-reach.mjs';
+import { affectedPackagesForTask, exactCrossReadEdgesForFiles, loadWorkspace, scanFileExactCrossReads } from './workspace-graph.mjs';
 
 export const FULL_TRIGGERS = [
   'tooling/',
@@ -153,9 +154,13 @@ export const isGateFile = (file) => GATE_FILES.some((g) => matchesPrefix(file, g
 
 const isDoc = (file) => file.startsWith('docs/') || file.endsWith('.md');
 
-export function readEdges(files = [], { tree } = {}) {
+function toolingReadEdges(files = [], { tree } = {}) {
   const own = narrowed(files, { tree });
-  return mergeEdges(mergeEdges(allEdges(), pathReadEdges(gateOnlyReads())), own.length ? readersOf(own, tree ?? rootTree()) : {});
+  return mergeEdges(pathReadEdges(gateOnlyReads()), own.length ? readersOf(own, tree ?? rootTree()) : {});
+}
+
+export function readEdges(files = [], { tree } = {}) {
+  return mergeEdges(allEdges(), toolingReadEdges(files, { tree }));
 }
 
 export function mergeEdges(a, b) {
@@ -216,19 +221,29 @@ export function runsEverything(env) {
   return env.GITHUB_REF === 'refs/heads/main' && env.GITHUB_EVENT_NAME === 'push' && !env.MAIN_BASE;
 }
 
-const TEST_PACKAGES = testPackages(fileURLToPath(new URL('../..', import.meta.url)));
-export const SHARD_COUNT = shardCount(TEST_PACKAGES);
-const SHARD_LIST = shardList(TEST_PACKAGES, SHARD_COUNT);
+let _shardList;
+function getShardList() {
+  if (!_shardList) {
+    const pkgs = testPackages(fileURLToPath(new URL('../..', import.meta.url)));
+    _shardList = shardList(pkgs, shardCount(pkgs));
+  }
+  return _shardList;
+}
+export const SHARD_COUNT = (() => {
+  try {
+    return shardCount(testPackages(fileURLToPath(new URL('../..', import.meta.url))));
+  } catch {
+    return 0;
+  }
+})();
 
-const PROTOCOL = '@intafaced/svc-protocol';
-
-export function shardMatrix(flags, tested = [], list = SHARD_LIST) {
+export function shardMatrix(flags, tested = [], list = getShardList()) {
   const all = list.map((_, i) => `${i + 1}/${list.length}`);
   if (flags.full) return all;
   if (!flags.affected) return ['changed'];
   if (tested !== null && !tested.some((name) => SPLIT[name])) return ['changed'];
   if (tested === null || tested.some((name) => !list.some((s) => s.names.includes(name)))) return all;
-  const wanted = new Set([...tested, PROTOCOL]);
+  const wanted = new Set(tested);
   return all.filter((_, i) => list[i].names.some((name) => wanted.has(name)));
 }
 
@@ -307,7 +322,7 @@ export function baseRef(env = process.env) {
   return env.GITHUB_BASE_REF ? `origin/${env.GITHUB_BASE_REF}` : 'origin/main';
 }
 
-export function bareShards(matrix, list = SHARD_LIST) {
+export function bareShards(matrix, list = getShardList()) {
   return matrix.filter((id) => {
     const m = /^(\d+)\/(\d+)$/.exec(id);
     return m !== null && Number(m[2]) === list.length && !needsServices(list[Number(m[1]) - 1]);
@@ -396,12 +411,14 @@ if (process.argv[1] && import.meta.url === pathToFileURL(realpathSync(process.ar
   let forceFull = runsEverything(process.env);
   if (filesIdx >= 0) files = args.slice(filesIdx + 1);
   else files = gitChangedFiles();
-  if (args.includes('--filters')) {
-    for (const f of affectedFilters(files, readEdges(files), diffBase())) console.log(f);
-    process.exit(0);
-  }
-  if (args.includes('--build-filters')) {
-    for (const f of buildFilters(files, readEdges(files), diffBase())) console.log(f);
+  if (args.includes('--filters') || args.includes('--build-filters')) {
+    const ws = loadWorkspace();
+    const crossReads = scanFileExactCrossReads(undefined, ws);
+    const exactEdges = mergeEdges(exactCrossReadEdgesForFiles(files, crossReads), toolingReadEdges(files));
+    const list = args.includes('--build-filters')
+      ? buildFilters(files, exactEdges, diffBase())
+      : affectedFilters(files, exactEdges, diffBase());
+    for (const f of list) console.log(f);
     process.exit(0);
   }
   const flags = classify(files, { forceFull });
@@ -410,11 +427,18 @@ if (process.argv[1] && import.meta.url === pathToFileURL(realpathSync(process.ar
     writeFileSync(process.env.GITHUB_OUTPUT, `${rustCratesLine}\n`, { flag: 'a' });
   flags.look = process.env.GITHUB_EVENT_NAME === 'pull_request' && reachesLook(files);
   if (args.includes('--github-output')) {
-    const edges = readEdges(files);
-    const base = diffBase();
-    const built = flags.affected && !flags.full ? builtPackages(buildFilters(files, edges, base)) : [];
+    const ws = loadWorkspace();
+    const crossReads = scanFileExactCrossReads(undefined, ws);
+    const tEdges = toolingReadEdges(files);
+    const extraDirs = Object.entries(tEdges)
+      .filter(([, reads]) => reads.some((dir) => files.some((f) => matchesPrefix(f, dir))))
+      .map(([reader]) => reader);
+    const built =
+      flags.affected && !flags.full ? affectedPackagesForTask(files, { ws, task: 'build', crossReads, extraDirs }).packages : [];
+    const tested =
+      flags.affected && !flags.full ? affectedPackagesForTask(files, { ws, task: 'test', crossReads, extraDirs }).packages : [];
     flags.customer = buildsCustomer(flags, built);
-    githubOutput(flags, flags.affected && !flags.full ? testedPackages(affectedFilters(files, edges, base)) : []);
+    githubOutput(flags, tested);
     console.log(rustCratesLine);
   } else console.log(JSON.stringify({ files, flags, rust_crates: rustCratesLine.slice('rust_crates='.length) }, null, 2));
 }

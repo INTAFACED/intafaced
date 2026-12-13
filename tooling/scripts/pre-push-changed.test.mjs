@@ -919,3 +919,32 @@ test('a push changing algo-result.ts with no test database goes on; one with a p
     planted.done();
   }
 });
+
+// Catches: route/journey changes or TLA+-covered state-machine edits skipping local Feature Map and formal manifest sync checks before push.
+test('plan schedules feature map and formal manifest sync checks when covered files change', () => {
+  const has = (p) => p === 'tooling/verify/generate-feature-map.mjs' || p === 'tooling/formal/run-tlc.mjs';
+  const mapChecks = plan({
+    changed: ['apps/customer/src/app/rooms/money.ts'],
+    present: ['apps/customer/src/app/rooms/money.ts'],
+    formatExts: [],
+    registries: [],
+    has,
+    base: 'origin/main',
+  });
+  assert.ok(
+    mapChecks.some((c) => c.id === 'feature map'),
+    'expected feature map check on room edit',
+  );
+  const formalChecks = plan({
+    changed: ['services/svc-ws/src/private/hub.ts'],
+    present: ['services/svc-ws/src/private/hub.ts'],
+    formatExts: [],
+    registries: [],
+    has,
+    base: 'origin/main',
+  });
+  assert.ok(
+    formalChecks.some((c) => c.id === 'formal manifest sync'),
+    'expected formal manifest sync check on TLA+-covered edit',
+  );
+});
