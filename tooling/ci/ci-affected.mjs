@@ -289,12 +289,15 @@ export function sealNeeded(flags, results) {
   const always = ['changes', 'gates', 'build'];
   for (const name of always) {
     const r = results[name];
-    if (name === 'build' && flags.reused && r === 'skipped') continue;
+    if (name === 'build' && (flags.reused || flags.buildSkipped) && r === 'skipped') continue;
     if (r !== 'success') problems.push(`${name} was ${r || 'missing'} (required)`);
   }
   const testsNeeded = flags.full || flags.affected;
-  if (testsNeeded && results['tests-full'] !== 'success') {
+  if (testsNeeded && !flags.targetedTests && results['tests-full'] !== 'success') {
     problems.push(`tests-full was ${results['tests-full'] || 'missing'} (${flags.full ? 'full run' : 'affected run'} required)`);
+  }
+  if (flags.targetedTests && results['tests-targeted'] !== 'success') {
+    problems.push(`tests-targeted was ${results['tests-targeted'] || 'missing'} (targeted interaction/affected run required)`);
   }
   if (flags.rust && results.rust !== 'success') problems.push(`rust was ${results.rust || 'missing'} (the change reaches Rust)`);
   if (flags.look && results.look !== 'success') problems.push(`look was ${results.look || 'missing'} (the change draws a Customer room)`);
@@ -306,7 +309,8 @@ export function sealNeeded(flags, results) {
     );
   const ranRed = (r) => r !== undefined && r !== 'success' && r !== 'skipped';
   for (const [name, needed] of [
-    ['tests-full', testsNeeded],
+    ['tests-full', testsNeeded && !flags.targetedTests],
+    ['tests-targeted', Boolean(flags.targetedTests)],
     ['rust', flags.rust],
     ['look', flags.look],
     ['rules', flags.rules],
@@ -377,6 +381,8 @@ function runSeal() {
     look: process.env.LOOK === 'true',
     rules: process.env.RULES === 'true',
     toolingTests: Boolean(process.env.TOOLING_TESTS),
+    targetedTests: process.env.TESTS_MODE === 'targeted',
+    buildSkipped: process.env.BUILD_MODE === 'reuse' || process.env.BUILD_MODE === 'none' || process.env.BUILD_MODE === 'targeted',
     reused: Boolean(process.env.REUSED),
     gatesReused: Boolean(process.env.GATES_REUSED),
   };
@@ -387,6 +393,7 @@ function runSeal() {
     rules: process.env.RULES_RESULT,
     build: process.env.BUILD,
     'tests-full': process.env.T_FULL,
+    'tests-targeted': process.env.T_TARGETED,
     rust: process.env.RUST_RESULT,
     look: process.env.LOOK_RESULT,
   };
