@@ -8,10 +8,6 @@ const { query, mutate, call, draft } = vi.hoisted(() => ({
   draft: { current: null as null | { name: string; cash: string; blocks: unknown[]; drawdown: string; notional: string; kill: string } },
 }));
 
-vi.mock('../../shared/preferences', async (original) => {
-  const real = await original<typeof import('../../shared/preferences')>();
-  return { ...real, usePreferences: () => real.currentPreferences() };
-});
 vi.mock('../session', async (original) => {
   const real = await original<typeof import('../session')>();
   const api = { query, mutate, call, canWrite: () => true };

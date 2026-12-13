@@ -1,11 +1,6 @@
 import { renderToString } from 'react-dom/server';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-vi.mock('../../../shared/preferences', async (original) => {
-  const real = await original<typeof import('../../../shared/preferences')>();
-  return { ...real, usePreferences: () => real.currentPreferences() };
-});
-
 const reads = vi.hoisted(() => ({ alerts: { status: 'loading' } as unknown, triggers: { status: 'loading' } as unknown }));
 vi.mock('./use-alerts', () => ({
   useAlerts: () => ({ state: reads.alerts, reload: () => undefined }),
