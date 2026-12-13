@@ -26,7 +26,6 @@ import {
   DISPATCH_GROUP_MAX,
   RUN_FILE,
   SHARD_JOB,
-  belowBrowserAt,
   dispatchCommands,
   journeyTouch,
   mayBeQuiet,
@@ -827,7 +826,6 @@ export function makeIo(repo, token) {
       if (!res.ok) throw new Error(`GET ${url}: HTTP ${res.status}`);
       return res.text();
     },
-    belowBrowser: belowBrowserAt(BASE_ROOT),
     journeyTexts: async (ref) => {
       if (!SHA40.test(String(ref))) throw new Error('journeyTexts: a head sha is needed');
       const list = await api(`/repos/${repo}/contents/apps/customer/tests/real-app?ref=${ref}`, token);
@@ -1553,7 +1551,6 @@ export async function sealPull({ repo, number, sha, io: given, requireOpen = tru
           atHead: touchAt,
           reach: inputs,
           named,
-          below: io.belowBrowser ?? null,
         });
   const narrowed = new Set(reach.stack ?? []);
   const shared = reverting ? [] : paths.filter((p) => isSharedSetup(p) && !narrowed.has(p));
