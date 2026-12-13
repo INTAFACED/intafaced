@@ -1,13 +1,3 @@
-// garden/no-stale-read: a journey reads the page only once it has settled, in one supported way each.
-// Two shapes kept costing journey runs a flaky failure on a step nobody changed:
-//   - an answer read across a `reload` or `goto`: a `waitForResponse` set up before the navigation takes the old page's
-//     answer, whose body the navigation then drops, or which is the old page's data (J-charts-desk-09 #1, #7919;
-//     J-home-ia-06 #1, #7452; J-wallet-04 #4, #7457), and a hand-made `framenavigated` match still takes a read the old
-//     page started before the navigation (J-wallet-04 #4, #8061). The one way is `answerAfterNavigation` /
-//     `answersAfterNavigation` in apps/customer/tests/real-app/navigation.mjs, the only file that may hold these shapes.
-//   - a one-shot read of the screen inside an assertion, `expect(await note.innerText())`, which reads what the page showed
-//     before an action's answer replaced it (J-cex-spot-07 #4, #8680 and #8722). The one way is a retrying assertion.
-// Judged by the lint ratchet: a new copy fails, the copies on main are the baseline (tooling/ci/lint-ratchet.mjs).
 const REAL_APP = /(?:^|\/)apps\/customer\/tests\/real-app\/.+\.mjs$/u;
 const HELPER_FILE = /(?:^|\/)apps\/customer\/tests\/real-app\/navigation\.mjs$/u;
 const HELPER =
@@ -23,7 +13,6 @@ const isNavigation = (n) => NAVIGATIONS.has(method(n));
 const isResponseWait = (n) => method(n) === 'waitForResponse' || (method(n) === 'waitForEvent' && firstString(n) === 'response');
 const isFrameWatch = (n) => ['on', 'once', 'addListener', 'waitForEvent'].includes(method(n)) && firstString(n) === 'framenavigated';
 
-/** Whether `pred` holds for `node` or any node inside it; `intoFunctions: false` stops at a nested function. */
 function has(node, pred, intoFunctions = true) {
   if (!node || typeof node.type !== 'string') return false;
   if (pred(node)) return true;
@@ -37,7 +26,6 @@ function has(node, pred, intoFunctions = true) {
   return false;
 }
 
-/** The wait itself or a chain on it (`.then(...)`, `.catch(...)`), up to the expression that holds the promise. */
 function promiseOf(node) {
   let n = node;
   for (;;) {
@@ -48,7 +36,6 @@ function promiseOf(node) {
   }
 }
 
-/** The name a kept promise is bound to (`const x = page.waitForResponse(…)` or `x = …`), or null. */
 function boundName(expr) {
   const p = expr.parent;
   if (p?.type === 'VariableDeclarator' && p.init === expr && p.id?.type === 'Identifier') return p.id.name;
@@ -56,7 +43,6 @@ function boundName(expr) {
   return null;
 }
 
-/** The statement holding `node` that sits directly in a block's list, with that list. */
 function statementIn(node) {
   let n = node;
   while (n?.parent) {
@@ -73,7 +59,6 @@ function statementIn(node) {
   return null;
 }
 
-/** An array the wait sits in (as in `Promise.all([wait, page.reload()])`), within its own statement. */
 function arrayAround(node) {
   let n = node;
   while (n.parent && !FUNCTIONS.has(n.parent.type) && !/Statement|Declaration$/.test(n.parent.type)) {
@@ -83,7 +68,6 @@ function arrayAround(node) {
   return null;
 }
 
-/** Whether a kept wait meets a navigation before, or in the same statement as, its first use. */
 function keptAcrossNavigation(expr, name) {
   const at = statementIn(expr);
   if (!at) return false;
@@ -106,7 +90,6 @@ const screenMessage = (read) =>
   'replaced it (J-cex-spot-07 #4): assert with a retrying form, `await expect(locator).toHaveText(…)` (toHaveValue, ' +
   'toHaveAttribute), or `await expect.poll(() => locator.innerText()).toBe(…)`';
 
-/** `expect(…)` or `expect.soft(…)`, never `expect.poll(…)`, which retries. */
 const isExpect = (n) =>
   n.callee?.type === 'Identifier'
     ? n.callee.name === 'expect'

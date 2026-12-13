@@ -302,6 +302,9 @@ jobs:
           sparse-checkout: |
             tooling/ci/seal-app-check.mjs
             tooling/ci/run-jobs.mjs
+            tooling/ci/github-fetch.mjs
+            tooling/ci/api-budget.mjs
+            tooling/ci/api-count.mjs
           sparse-checkout-cone-mode: false
       - name: Mint the seal App's token
         id: app-token

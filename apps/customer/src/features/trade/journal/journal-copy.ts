@@ -1,13 +1,12 @@
 import { defineCopy } from '../../../shared/i18n';
 
-// The trade journal (J-portfolio-19: what I made beside keeping my rules). English source; curly apostrophes on purpose.
-// No venue brand is written here: a venue's name is the one its own status names. Every figure is the venue's own.
 export const journalCopy = defineCopy('trade.journal', {
   explain:
     'Each trade runs from flat to flat on one market. The rules line changes only a trade that broke a rule you set before it: it never guesses a better entry or exit, and never credits a widened stop that happened to win.',
   tabsLabel: 'Journal views',
   tabTrades: 'Trades',
   tabEquity: 'Equity',
+  tabCoach: 'Coach',
   loading: 'Reading your closed trades from the venue…',
   refused: 'The journal couldn’t be read: {detail}',
   none: 'No closed futures trades on this account in the last 90 days.',
@@ -39,6 +38,7 @@ export const journalCopy = defineCopy('trade.journal', {
   v_capped: 'Capped at your first stop',
   v_stopped: 'Stopped at your first stop',
   v_left_out: 'Left out: opened past your daily loss limit',
+  v_cooled_down: 'Left out: opened inside your cool-down',
   v_incomplete: 'Not worked out',
   why_kept: 'The same result on both lines, {net}: it kept its stop and your daily loss limit.',
   why_no_stop: 'The same result on both lines, {net}: it opened with no stop, so there was no first stop to keep.',
@@ -50,6 +50,8 @@ export const journalCopy = defineCopy('trade.journal', {
     'On the rules line it counts as minus 1R less its fees: −{oneR} − {fees} = {rules}, not its profit of {net}. Its price crossed the first stop of {stop} after the stop was moved to {widened}.',
   why_left_out:
     'It counts 0 on the rules line, not its {net}. When you placed it, your daily loss limit set to warn stood reached: {loss} lost today against your limit of {limit} (warned {warned}).',
+  why_cooled_down:
+    'It counts 0 on the rules line, not its {net}. When you placed it, your {minutes}-minute cool-down after a loss was running: a trade closed at a loss at {lossAt} (warned {cooledWarned}).',
   why_incomplete:
     'Not on either line: the venue reported no realised result for it, or its stop was moved and the venue’s candles that would show whether the first stop of {stop} was reached are missing.',
   equityLeft: {
@@ -67,8 +69,10 @@ export const journalCopy = defineCopy('trade.journal', {
   fRules: 'On the rules line',
   fLimit: 'Daily loss limit',
   fLoss: 'Lost that day when placed',
+  fCoolDown: 'Cool-down after a loss',
+  fCoolDownMinutes: '{minutes} min',
+  fLossAt: 'Losing close',
   none_: '—',
-  // J-charts-desk-20: replaying a closed trade.
   replayThis: 'Replay this trade',
   replayLoading: 'Reading the trade and its bars…',
   replayRefused: 'The replay couldn’t be read: {detail}',

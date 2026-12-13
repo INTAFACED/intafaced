@@ -21,11 +21,4 @@
     background: var(--lit-solid-bg-raised);
     color: var(--lit-text-1);
   }
-  /* Signed out below 1280 px there is no account menu, so the switch sits in a row of its own under the bar. */
-  .tb-switch-row {
-    display: flex;
-    padding: var(--if-space-2) var(--if-space-4);
-    background: var(--lit-page);
-    border-block-end: 1px solid var(--lit-line-strong);
-  }
 }

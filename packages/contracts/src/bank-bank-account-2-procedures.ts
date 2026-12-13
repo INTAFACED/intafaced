@@ -3,10 +3,7 @@ import { defineProcedure } from './procedure.js';
 import { forProfile, iso, unset } from './bank-bank-account-procedures.js';
 import { assetIdSchema } from './asset-id.js';
 
-// Written by tooling/codemod/call-records from the router; edit freely, the codemod only appends.
-/** svc-bank `bankAccount.*`, one record per call: svc-bank mounts each (`mountRecord`) and every app caller calls it by its record. */
-
-const base = { service: 'svc-bank', module: 'bank', transport: 'trpc' } as const;
+const base = { service: 'svc-bank', module: 'bank', transport: 'trpc', refusals: {} } as const;
 
 export const closureOut = z
   .object({
@@ -23,14 +20,12 @@ export const closureOut = z
   })
   .strict();
 
-/** Whether the account is open, closing (restricted) or closed, every closure newest first, and the reopen window (#5, #6). */
 export const BANK_BANK_ACCOUNT_CLOSURE = defineProcedure({
   ...base,
   name: 'bank.bankAccount.closure',
   kind: 'query',
   path: 'bankAccount.closure',
   access: { caller: 'scope', scope: 'bank:read', module: 'bank' },
-  refusals: {},
   input: forProfile,
   checks: { profile_field_holds: { at: 'input.profile', says: 'Expected "personal" or "business:<account id>"' } },
   output: z

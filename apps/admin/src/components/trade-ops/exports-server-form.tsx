@@ -12,10 +12,6 @@ const KINDS = [
   { value: 'order_history', label: 'Order history' },
 ];
 
-/**
- * The full request form for a server-side export of fills, positions or order history over a date range.
- * The back end has no such export (blocker export_missing), so sending this returns the named refusal, never a file.
- */
 export function ExportsServerForm() {
   const [dataset, setDataset] = useState('fills');
   const [userId, setUserId] = useState('');

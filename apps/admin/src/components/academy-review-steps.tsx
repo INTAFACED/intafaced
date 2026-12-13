@@ -3,21 +3,11 @@
 import { useState } from 'react';
 import type { AcademyAdminAssignment } from '@/lib/academy/assignments-model';
 
-/**
- * REVIEW STEPS (AC-assignments-03).
- *
- * Peer review (how many classmates' work each learner reviews), a self review, and the rubric both are scored against:
- * criteria with their levels, typed as "0, 1, 2". Saved over the revision read; other criteria are a new rubric, so a
- * review already sent keeps the criteria it was scored against. svc-academy refuses a peer step with no count on a
- * published course, and a step with no rubric, by name. The waiting list shows who is short of reviews.
- */
-
 type Row = { name: string; levels: string };
 
 const rowsOf = (assignment: AcademyAdminAssignment): Row[] =>
   assignment.review?.rubric?.criteria.map((c) => ({ name: c.name, levels: c.levels.join(', ') })) ?? [{ name: '', levels: '' }];
 
-/** "0, 1, 2" as levels; blanks dropped. svc-academy checks they rise and are decimals. */
 const levelsOf = (typed: string): string[] =>
   typed
     .split(',')

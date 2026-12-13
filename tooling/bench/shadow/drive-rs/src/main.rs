@@ -31,7 +31,6 @@ impl Conn {
         Ok(Conn { r: BufReader::with_capacity(1 << 16, s.try_clone()?), w: s })
     }
 
-    /// Sends one request and reads its whole answer: (status, body).
     fn send(&mut self, raw: &[u8]) -> std::io::Result<(u16, Vec<u8>)> {
         self.w.write_all(raw)?;
         let mut line = String::new();
@@ -114,7 +113,6 @@ fn quantile(v: &mut [u64], q: f64) -> u64 {
     v[i]
 }
 
-/// Keys whose values are random or read from the clock by design; both services' answers carry them, never equal.
 const VOLATILE: [&str; 13] = [
     "challenge",
     "nonce",
@@ -147,7 +145,6 @@ fn settle(v: &mut serde_json::Value) {
     }
 }
 
-/// The body as compared: JSON with its volatile fields set aside (key order kept: `preserve_order`), else the bytes.
 fn comparable(body: &[u8]) -> Vec<u8> {
     match serde_json::from_slice::<serde_json::Value>(body) {
         Ok(mut v) => {
@@ -158,7 +155,6 @@ fn comparable(body: &[u8]) -> Vec<u8> {
     }
 }
 
-/// svc-matching's depth and svc-ops's hide list at fixed answers, read by both services alike (part of the floor).
 fn upstream_body(path: &str) -> Option<&'static [u8]> {
     if path.starts_with("/trpc/protocolListing.hidden") {
         Some(br#"{"result":{"data":{"asOf":"2026-12-08T00:00:00.000Z","pools":[],"markets":[{"symbol":"HIDDEN-USD"}]}}}"#)
@@ -169,7 +165,6 @@ fn upstream_body(path: &str) -> Option<&'static [u8]> {
     }
 }
 
-/// The native loopback floor: a one-thread HTTP/1.1 server answering every request with a fixed JSON body.
 fn serve_floor(port: &str) {
     serve(port, |_| Some(br#"{"result":{"data":{"ok":true,"service":"floor"}}}"#));
 }
@@ -222,7 +217,6 @@ fn serve(port: &str, answer: fn(&str) -> Option<&'static [u8]>) {
     }
 }
 
-/// The disk floor: write a small file, fsync it and rename it over another, as the order store does per order.
 fn fsync_floor(dir: &str, n: usize, size: usize) {
     let body = vec![b'x'; size];
     let mut v = Vec::with_capacity(n);
@@ -240,8 +234,6 @@ fn fsync_floor(dir: &str, n: usize, size: usize) {
     println!("fsync-floor {size}B        n={n:>6} p50={:>6}us p99={:>6}us max={:>6}us", p50 / 1000, p99 / 1000, max / 1000);
 }
 
-/// The order journal's floor: a line written in place over zeros synced ahead of it, then `fdatasync`, as svc-dex's
-/// book does per order (crates/svc-dex/src/order/book.rs).
 fn journal_floor(dir: &str, n: usize, size: usize) {
     use std::os::unix::fs::FileExt as _;
     let path = format!("{dir}/journal-floor");
@@ -297,7 +289,6 @@ fn main() {
             c.send(&reqs[i].raw).expect("warm-up send");
         }
     }
-    // per target: kind -> latencies (ns); statuses per kind
     let mut lat: Vec<BTreeMap<String, Vec<u64>>> = vec![BTreeMap::new(); conns.len()];
     let mut statuses: BTreeMap<String, BTreeMap<u16, usize>> = BTreeMap::new();
     let mut diffs = 0usize;
@@ -306,7 +297,7 @@ fn main() {
         let n = conns.len();
         let mut answers: Vec<(u16, Vec<u8>)> = vec![(0, Vec::new()); n];
         for k in 0..n {
-            let t = (k + i) % n; // alternate who goes first
+            let t = (k + i) % n;
             let t0 = Instant::now();
             let a = conns[t].send(&r.raw).unwrap_or_else(|e| panic!("send to {}: {e}", targets[t]));
             let ns = t0.elapsed().as_nanos() as u64;

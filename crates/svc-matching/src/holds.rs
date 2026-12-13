@@ -1,12 +1,3 @@
-//! The replay hold check (`replay-hold.ts`), its ledger reads (`replay-ledger-client.ts`) and the boot that runs it
-//! (`open-after-replay.ts`).
-//!
-//! After the journal is in the book and before any new order can match, every resting order is read against its ledger
-//! hold: the purposed `order:<id>` balance, or for a futures order its margin pot `futures-order:<id>`, confirmed by
-//! being positive. svc-matching has no database and does not post. A missing, short or unreadable hold is pulled
-//! through the normal cancel (`hold_unconfirmed`) so svc-trade can release what remains. If that cancel cannot land, the
-//! market stays halted. If the ledger cannot be asked at all, the book does not open.
-
 use std::collections::HashMap;
 use std::sync::Arc;
 
@@ -19,7 +10,6 @@ use crate::book::types::{CancelReason, Side};
 use crate::engine::admission::RestingHoldSubject;
 use crate::engine::{EngineError, MatchingEngine, Recovered};
 
-/// `HoldVerdict`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum HoldVerdict {
     Missing,
@@ -37,33 +27,25 @@ impl HoldVerdict {
     }
 }
 
-/// `matching.hold_check_unreachable`: the ledger did not answer.
 pub const HOLD_CHECK_UNREACHABLE: &str = "matching.hold_check_unreachable";
-/// `matching.hold_check_unwired`: there is no `LEDGER_URL` to ask.
 pub const HOLD_CHECK_UNWIRED: &str = "matching.hold_check_unwired";
 
-/// What one hold read found: the order's `order:<id>` hold, a futures order's margin, or no hold balance.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Hold {
     Order(String),
     FuturesMargin(String),
 }
 
-/// Why a read gave no hold.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum HoldReadError {
-    /// `HoldCheckUnreachable`: the hold service itself could not be asked. Admission closes.
     Unreachable { code: &'static str, message: String },
-    /// This one order's hold could not be read: it is unconfirmed.
     Order(String),
 }
 
-/// `ReplayHoldLookup`. Read-only.
 pub trait ReplayHoldLookup {
     fn read(&mut self, order: &RestingHoldSubject) -> Result<Option<Hold>, HoldReadError>;
 }
 
-/// `PulledRestingOrder`: its reason is always `hold_unconfirmed`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Pulled {
     pub order_id: String,
@@ -71,7 +53,6 @@ pub struct Pulled {
     pub verdict: HoldVerdict,
 }
 
-/// `HaltedRestingMarket`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Halted {
     pub market_id: String,
@@ -80,7 +61,6 @@ pub struct Halted {
     pub reason: String,
 }
 
-/// `ReplayHoldGate`: `reason` is set when the book stayed closed.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct HoldGate {
     pub open: bool,
@@ -91,7 +71,6 @@ pub struct HoldGate {
 }
 
 impl HoldGate {
-    /// As the boot log writes it.
     pub fn to_json(&self) -> Json {
         let mut fields = vec![("open".to_owned(), Json::Bool(self.open))];
         if let Some(r) = self.reason {
@@ -137,8 +116,6 @@ impl HoldGate {
     }
 }
 
-/// `requiredHoldAmount`: quote for a buy (`ceil(price × remaining)`, as svc-trade's `holdFor`), base quantity for a
-/// sell. None when a buy has no limit to size the hold against: that order is not confirmed.
 pub fn required_hold_amount(order: &RestingHoldSubject) -> Option<Amount> {
     match order.side {
         Side::Sell => Some(order.remaining),
@@ -148,8 +125,6 @@ pub fn required_hold_amount(order: &RestingHoldSubject) -> Option<Amount> {
     }
 }
 
-/// `classifyHold`: none is missing; text that does not read is unreadable; zero or less is missing; under `required` is
-/// short.
 fn classify(hold: Option<&str>, required: Amount) -> Option<HoldVerdict> {
     let Some(text) = hold else {
         return Some(HoldVerdict::Missing);
@@ -166,8 +141,6 @@ fn classify(hold: Option<&str>, required: Amount) -> Option<HoldVerdict> {
     }
 }
 
-/// `enforceReplayHolds`: confirm every resting order, then pull or halt. Matches nothing. An unreachable ledger fails
-/// closed: nothing already known bad is undone, and admission closes so a still-resting order cannot be matched.
 pub fn enforce_replay_holds(
     engine: &mut MatchingEngine,
     lookup: &mut dyn ReplayHoldLookup,
@@ -182,7 +155,6 @@ pub fn enforce_replay_holds(
     };
     for order in &subjects {
         let verdict = match lookup.read(order) {
-            // Margin needs no amount to compare with: any positive balance confirms it.
             Ok(Some(Hold::FuturesMargin(m))) => classify(Some(&m), Amount::ZERO),
             Ok(hold) => {
                 let text = match &hold {
@@ -233,8 +205,6 @@ pub fn enforce_replay_holds(
     Ok(gate)
 }
 
-/// `unwiredReplayHoldLookup`: with no `LEDGER_URL` every read is unreachable, so a book that replayed resting orders
-/// does not open.
 pub struct UnwiredHolds;
 
 impl ReplayHoldLookup for UnwiredHolds {
@@ -246,21 +216,17 @@ impl ReplayHoldLookup for UnwiredHolds {
     }
 }
 
-/// One balance row as the ledger's `balances` answers it (`balancesWire`).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BalanceRow {
     pub kind: String,
-    /// `accountPurpose`: trimmed, blank when none.
     pub purpose: String,
     pub amount: Amount,
 }
 
-/// `ReplayHoldLedger`: the one read the check makes.
 pub trait ReplayHoldLedger {
     fn balances(&self, owner_type: &str, owner_id: &str) -> Result<Vec<BalanceRow>, String>;
 }
 
-/// `holdOwner`: the house market maker, or a user whose id is a lowercase canonical UUID.
 pub fn hold_owner(account_id: &str) -> Option<(&'static str, String)> {
     if account_id == "house:market-maker" {
         return Some(("house", "market-maker".to_owned()));
@@ -268,7 +234,6 @@ pub fn hold_owner(account_id: &str) -> Option<(&'static str, String)> {
     is_uuid(account_id).then(|| ("user", account_id.to_owned()))
 }
 
-/// `UUID_OWNER_ID_PATTERN`.
 fn is_uuid(s: &str) -> bool {
     let b = s.as_bytes();
     b.len() == 36
@@ -278,8 +243,6 @@ fn is_uuid(s: &str) -> bool {
         })
 }
 
-/// `createReplayHoldLookup`: each owner's balances read once per boot through the ledger; a failed read is the hold
-/// service not answering, never one bad order, so it never cancels the book.
 pub struct LedgerHolds<L: ReplayHoldLedger> {
     ledger: L,
     seen: HashMap<(String, String), Vec<BalanceRow>>,
@@ -334,8 +297,6 @@ impl<L: ReplayHoldLedger> ReplayHoldLookup for LedgerHolds<L> {
     }
 }
 
-/// `createReplayLedgerClient`'s `balances`: `POST /trpc/balances`, signed as svc-matching for svc-ledger, 4 s an
-/// attempt, one retry after 200 ms on a network failure or a 502, 503 or 504.
 pub struct LedgerHttp {
     pub base_url: String,
     pub signer: CallSigner,
@@ -394,7 +355,6 @@ impl ReplayHoldLedger for LedgerHttp {
     }
 }
 
-/// `balancesWire.parse`: an array of `{ accountId, assetId, kind, purpose?, amount }`.
 pub fn balance_rows(body: &str) -> Result<Vec<BalanceRow>, String> {
     let parsed = json::parse(body).map_err(|e| format!("svc-ledger balances: {}", e.message))?;
     let Json::Array(rows) = parsed else {
@@ -422,7 +382,6 @@ pub fn balance_rows(body: &str) -> Result<Vec<BalanceRow>, String> {
         .collect()
 }
 
-/// `OpenAfterReplayResult`: a startup publish that kept timing out exits 1 without listening.
 #[derive(Debug)]
 pub enum Boot {
     Open {
@@ -434,8 +393,6 @@ pub enum Boot {
     },
 }
 
-/// `openAfterReplay`: replay, confirm holds, end the startup announce, then listen. Only a startup publish that kept
-/// timing out stops it before `listen`; any other failure is returned as it is.
 pub fn open_after_replay(
     engine: &mut MatchingEngine,
     holds: &mut dyn ReplayHoldLookup,

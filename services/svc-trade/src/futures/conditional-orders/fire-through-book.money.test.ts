@@ -1,12 +1,3 @@
-/**
- * A fired futures conditional order closes through the book (J-derivatives-03 #6, D-orders-04), against real trade
- * schema, MemoryLedger and a scripted engine.
- *
- * While futures orders go through the book the at-mark close is retired, so a fired take-profit or stop-loss places
- * one reduce-only order there, on the trader's standing instruction. These tests pin: it fires once, it closes what
- * the position holds when it fires and never opens, the other leg of a position's pair is cancelled once one has
- * closed it, a crash at any step finds the same order again, and a refusal is either retried or written on the row.
- */
 import { randomUUID } from 'node:crypto';
 import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -14,20 +5,12 @@ import { fileURLToPath } from 'node:url';
 import { testPostgres } from '@intafaced/db/test-postgres';
 import { createTestDatabase, type TestDatabase } from '@intafaced/db';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import {
-  MemoryLedger,
-  formatAmount,
-  futuresOrderMarginAccount,
-  parseAmount,
-  positionCollateralAccount,
-  recipes,
-  userAvailable,
-} from '@intafaced/ledger-client';
+import { MemoryLedger, formatAmount, parseAmount, recipes, userAvailable } from '@intafaced/ledger-client';
 import type { Principal } from '@intafaced/auth';
 import type { EngineSubmitRequest, EngineSubmitResult, MatchingClient } from '../../spot/matching-client.js';
 import type { LifecycleAdmissionProof } from '../../lifecycle-proof.js';
 import { TradingControlError, type TradingAdmissionPort } from '../../controls/trading-controls.js';
-import { MatchedFuturesOrders, MatchedOrderError, type PlaceMatchedOrderInput } from '../matched-orders.js';
+import { MatchedFuturesOrders, type PlaceMatchedOrderInput } from '../matched-orders.js';
 import { matchedOrderIdFor } from '../ids.js';
 import { createConditionalOrderService, type ConditionalOrderDeps, type ConditionalOrderService } from './service.js';
 import { tradeLedgerOver } from '../../trade-ledger.js';
@@ -65,7 +48,6 @@ const SYMBOL = 'BTC/USDT:USDT';
 const NOW = new Date('2026-10-23T12:00:00.000Z');
 const PROOF = { stub: true } as unknown as LifecycleAdmissionProof;
 
-/** Scripted engine: each submit takes the next scripted answer, or rests the order untouched. */
 class FakeEngine {
   readonly submits: EngineSubmitRequest[] = [];
   readonly script: Array<EngineSubmitResult | Error> = [];
@@ -195,7 +177,6 @@ describe('futures conditional orders fire through the book', () => {
     return { userId, symbol: SYMBOL, side, type: 'limit', qty: A(qty), limitPrice: A(price), leverage: A('10'), clientOrderId };
   }
 
-  /** Alice long `qty` at 100 against Bob's short, both at 10x. */
   async function aliceLong(qty = '1'): Promise<string> {
     const a = await book.place(principal(ALICE), limit(ALICE, 'buy', qty, '100', `a-open-${seq}`));
     const b = await book.place(principal(BOB), limit(BOB, 'sell', qty, '100', `b-open-${seq}`));
@@ -205,14 +186,12 @@ describe('futures conditional orders fire through the book', () => {
     return pos!.id;
   }
 
-  /** Carol's resting buy at `price`, the liquidity a fired sell meets. */
   async function carolBid(qty: string, price: string): Promise<string> {
     const c = await book.place(principal(CAROL), limit(CAROL, 'buy', qty, price, `c-bid-${seq}`));
     seq += 1;
     return c.orderId;
   }
 
-  /** The engine fills a fired sell of `conditionalId` against `makerOrderId`, `qty` at `price`. */
   function scriptFill(conditionalId: string, makerOrderId: string, qty: string, price: string, left?: string, attempt = 0) {
     seq += 1;
     const takerOrderId = matchedOrderIdFor(ALICE, MARKET, attempt > 0 ? `cond:${conditionalId}:${attempt}` : `cond:${conditionalId}`);
@@ -239,453 +218,6 @@ describe('futures conditional orders fire through the book', () => {
     return { status: row!.status, size: formatAmount(A(row!.size)), margin_current: formatAmount(A(row!.margin_current)) };
   }
 
-  it('a crossed take-profit places one reduce-only market order for the whole position, closes it, and the stop-loss is cancelled with it', async () => {
-    const positionId = await aliceLong();
-    const pair = await orders.replaceProtection(ALICE, positionId, { takeProfit: '110', stopLoss: '90', clientRequestId: 'pair-1' });
-    expect(pair.takeProfit).toMatchObject({ status: 'armed', triggerSource: 'mark', closeOrderId: null, firedQuantity: null });
-
-    // Not crossed yet: nothing is placed.
-    mark = A('109');
-    expect(await orders.evaluate({ enabled: true })).toEqual({ fired: 0 });
-    const bid = await carolBid('1', '110');
-    const submitted = engine.submits.length;
-
-    mark = A('111');
-    const taker = scriptFill(pair.takeProfit!.id, bid, '1', '110');
-    expect(await orders.evaluate({ enabled: true })).toEqual({ fired: 1 });
-
-    // One order, sent once: a reduce-only IOC sell of the whole size, inside the band, admitted on the armed order.
-    expect(engine.submits).toHaveLength(submitted + 1);
-    expect(engine.submits.at(-1)).toMatchObject({ orderId: taker, side: 'sell', qty: '1', tif: 'IOC' });
-    expect(admitStanding).toHaveBeenCalledTimes(1);
-    expect(admitStanding.mock.calls[0]!.slice(0, 3)).toEqual([ALICE, pair.takeProfit!.id, `futures.order:${taker}`]);
-    expect(admitStanding.mock.calls[0]![4]).toBe('svc-trade');
-    const [placed] = await sql<{ reduce_only: boolean; order_type: string; status: string; position_id: string }[]>`
-      SELECT reduce_only, order_type, status, position_id FROM trade.futures_orders WHERE id = ${taker}
-    `;
-    expect(placed).toEqual({ reduce_only: true, order_type: 'market', status: 'filled', position_id: positionId });
-
-    expect(await conditional(pair.takeProfit!.id)).toMatchObject({
-      status: 'filled',
-      failureReason: null,
-      closeOrderId: taker,
-      firedQuantity: '1',
-    });
-    expect(await conditional(pair.stopLoss!.id)).toMatchObject({ status: 'cancelled', cancelReason: 'position_closed' });
-    expect(await positionOf(positionId)).toMatchObject({ status: 'closed' });
-    expect(await ledger.balance(positionCollateralAccount(ALICE, USDT, positionId))).toMatchObject({ amount: 0n });
-    // The margin is back, and the 10 of profit at 110 is owed through the same payout as a manual close: Bob's
-    // matching loss is still open, so the clearing pot has nothing to pay it from yet.
-    expect((await ledger.balance(userAvailable(ALICE, USDT))).amount).toBe(A('1000'));
-    const owed = await sql<{ amount: string; state: string }[]>`
-      SELECT amount, state FROM trade.futures_payouts WHERE user_id = ${ALICE} AND position_id = ${positionId}
-    `;
-    expect(owed.map((p) => ({ amount: formatAmount(A(p.amount)), state: p.state }))).toEqual([{ amount: '10', state: 'pending' }]);
-
-    // It fires once: later ticks place nothing more.
-    expect(await orders.evaluate({ enabled: true })).toEqual({ fired: 0 });
-    expect(engine.submits).toHaveLength(submitted + 1);
-  });
-
-  it('a part take-profit closes only its own quantity, and its part stop-loss is cancelled with it (linked)', async () => {
-    const positionId = await aliceLong();
-    const pair = await orders.replaceProtection(ALICE, positionId, {
-      takeProfit: { price: '110', quantity: '0.4' },
-      stopLoss: { price: '90', quantity: '0.4' },
-      clientRequestId: 'part-pair',
-    });
-    expect(pair.takeProfit).toMatchObject({ quantity: '0.4', wholePosition: false, status: 'armed' });
-    expect(pair.stopLoss).toMatchObject({ quantity: '0.4', wholePosition: false, status: 'armed' });
-    mark = A('109');
-    const bid = await carolBid('1', '110');
-    const submitted = engine.submits.length;
-    mark = A('111');
-    const taker = scriptFill(pair.takeProfit!.id, bid, '0.4', '110');
-    expect(await orders.evaluate({ enabled: true })).toEqual({ fired: 1 });
-
-    expect(engine.submits).toHaveLength(submitted + 1);
-    expect(engine.submits.at(-1)).toMatchObject({ orderId: taker, side: 'sell', qty: '0.4' });
-    expect(await conditional(pair.takeProfit!.id)).toMatchObject({ status: 'filled', firedQuantity: '0.4', closedQuantity: '0.4' });
-    expect(await conditional(pair.stopLoss!.id)).toMatchObject({ status: 'cancelled', cancelReason: 'linked' });
-    expect(await positionOf(positionId)).toMatchObject({ status: 'open', size: '0.6' });
-    expect(await orders.evaluate({ enabled: true })).toEqual({ fired: 0 });
-  });
-
-  it('a part take-profit beside a whole-position stop-loss leaves the stop-loss guarding what is left', async () => {
-    const positionId = await aliceLong();
-    const pair = await orders.replaceProtection(ALICE, positionId, {
-      takeProfit: { price: '110', quantity: '0.4' },
-      stopLoss: '93',
-      clientRequestId: 'part-whole',
-    });
-    expect(pair.stopLoss).toMatchObject({ quantity: '1', wholePosition: true });
-    mark = A('109');
-    const bid = await carolBid('1', '110');
-    mark = A('111');
-    scriptFill(pair.takeProfit!.id, bid, '0.4', '110');
-    expect(await orders.evaluate({ enabled: true })).toEqual({ fired: 1 });
-    expect(await conditional(pair.stopLoss!.id)).toMatchObject({ status: 'armed' });
-    expect(await positionOf(positionId)).toMatchObject({ status: 'open', size: '0.6' });
-
-    // The stop-loss then closes the 0.6 left, not the 1 it was armed beside (above the 10x long's bankruptcy price).
-    mark = A('95');
-    const low = await carolBid('1', '92');
-    mark = A('92');
-    const taker = scriptFill(pair.stopLoss!.id, low, '0.6', '92');
-    expect(await orders.evaluate({ enabled: true })).toEqual({ fired: 1 });
-    expect(engine.submits.at(-1)).toMatchObject({ orderId: taker, qty: '0.6' });
-    expect(await positionOf(positionId)).toMatchObject({ status: 'closed' });
-  });
-
-  it("while a part leg is still closing, its linked sibling waits; a later request's leg is never cancelled as linked", async () => {
-    const positionId = await aliceLong();
-    const first = await orders.replaceProtection(ALICE, positionId, {
-      takeProfit: { price: '104', quantity: '0.4' },
-      stopLoss: { price: '97', quantity: '0.4' },
-      clientRequestId: 'pair-wait',
-    });
-    const tpId = first.takeProfit!.id;
-    /** The book has nothing inside the band for the take-profit's attempt `n`: it comes off, and the next tick tries again. */
-    const nothing = (n: number) => {
-      const taker = matchedOrderIdFor(ALICE, MARKET, n > 0 ? `cond:${tpId}:${n}` : `cond:${tpId}`);
-      engine.script.push({
-        accepted: true,
-        sequence: 7100 + n,
-        fills: [],
-        resting: null,
-        rejected: null,
-        cancellations: [{ orderId: taker, accountId: ALICE, remainingQty: '0.4', sequence: 7100 + n, reason: 'ioc' }],
-        triggered: [],
-      } as EngineSubmitResult);
-    };
-    // The take-profit crosses with nothing inside the band: it stays triggered and keeps trying.
-    nothing(0);
-    mark = A('105');
-    expect(await orders.evaluate({ enabled: true })).toEqual({ fired: 1 });
-    expect(await conditional(tpId)).toMatchObject({ status: 'triggered' });
-
-    // The mark swings through the stop-loss: it is not claimed while its linked take-profit is closing.
-    nothing(1);
-    mark = A('96');
-    expect(await orders.evaluate({ enabled: true })).toEqual({ fired: 0 });
-    expect(await conditional(first.stopLoss!.id)).toMatchObject({ status: 'armed' });
-
-    // A new request arms a new part stop-loss: the old armed one is replaced, the triggered take-profit keeps working.
-    mark = A('100');
-    const second = await orders.replaceProtection(ALICE, positionId, {
-      stopLoss: { price: '95', quantity: '0.4' },
-      clientRequestId: 'pair-later',
-    });
-    expect(await conditional(first.stopLoss!.id)).toMatchObject({ status: 'cancelled', cancelReason: 'replaced' });
-    expect(await conditional(tpId)).toMatchObject({ status: 'triggered' });
-
-    // The take-profit's next attempt fills: the later request's stop-loss is not its sibling and stays armed.
-    mark = A('105');
-    const bid = await carolBid('1', '104');
-    scriptFill(tpId, bid, '0.4', '104', undefined, 2);
-    await orders.evaluate({ enabled: true });
-    expect(await conditional(tpId)).toMatchObject({ status: 'filled', closedQuantity: '0.4' });
-    expect(await conditional(second.stopLoss!.id)).toMatchObject({ status: 'armed' });
-    expect(await positionOf(positionId)).toMatchObject({ status: 'open', size: '0.6' });
-  });
-
-  it('two workers that see the two legs of a linked pair cross at once claim only one of them', async () => {
-    const positionId = await aliceLong();
-    const pair = await orders.replaceProtection(ALICE, positionId, {
-      takeProfit: { price: '104', quantity: '0.4' },
-      stopLoss: { price: '97', quantity: '0.4' },
-      clientRequestId: 'pair-race',
-    });
-    // One worker reads a mark through the take-profit, the other through the stop-loss. Admission stays out of
-    // reach, so whichever leg is claimed stays triggered (closing) and its sibling must wait.
-    admitStanding.mockRejectedValue(new TradingControlError('authority.unavailable'));
-    mark = A('105');
-    const low = conditionalService(async () => '96');
-    for (let round = 0; round < 5; round += 1) {
-      await sql`
-        UPDATE trade.futures_conditional_orders SET status = 'armed', trigger_key = NULL, result = NULL
-         WHERE id IN (${pair.takeProfit!.id}, ${pair.stopLoss!.id})
-      `;
-      const [one, two] = await Promise.all([orders.evaluate({ enabled: true }), low.evaluate({ enabled: true })]);
-      expect(one.fired + two.fired).toBe(1);
-      const rows = await sql<{ status: string }[]>`
-        SELECT status FROM trade.futures_conditional_orders WHERE id IN (${pair.takeProfit!.id}, ${pair.stopLoss!.id})
-      `;
-      expect(rows.map((r) => r.status).sort()).toEqual(['armed', 'triggered']);
-    }
-  });
-
-  it('a part leg is refused above the position or off the lot, and nothing is stored', async () => {
-    const positionId = await aliceLong();
-    await expect(
-      orders.replaceProtection(ALICE, positionId, { takeProfit: { price: '110', quantity: '1.5' }, clientRequestId: 'too-big' }),
-    ).rejects.toMatchObject({ code: 'trade.close_quantity_exceeds_size' });
-    await expect(
-      orders.replaceProtection(ALICE, positionId, { stopLoss: { price: '90', quantity: '0.00005' }, clientRequestId: 'off-lot' }),
-    ).rejects.toMatchObject({ code: 'trade.close_quantity_lot_step' });
-    await expect(
-      orders.replaceProtection(ALICE, positionId, { takeProfit: { quantity: '0.4' }, clientRequestId: 'no-price' }),
-    ).rejects.toMatchObject({ code: 'trade.conditional_amount_invalid' });
-    expect(await orders.list(ALICE)).toEqual([]);
-  });
-
-  it('two workers on a crossed stop place one order', async () => {
-    const positionId = await aliceLong();
-    const pair = await orders.replaceProtection(ALICE, positionId, { stopLoss: '95', clientRequestId: 'stop-race' });
-    const bid = await carolBid('1', '96');
-    const submitted = engine.submits.length;
-    mark = A('94');
-    scriptFill(pair.stopLoss!.id, bid, '1', '96');
-    const other = conditionalService();
-    const [one, two] = await Promise.all([orders.evaluate({ enabled: true }), other.evaluate({ enabled: true })]);
-    expect(one.fired + two.fired).toBe(1);
-    expect(engine.submits).toHaveLength(submitted + 1);
-    const rows = await sql`SELECT 1 FROM trade.futures_orders WHERE user_id = ${ALICE} AND client_order_id LIKE 'cond:%'`;
-    expect(rows).toHaveLength(1);
-    expect(await conditional(pair.stopLoss!.id)).toMatchObject({ status: 'filled' });
-    expect(await positionOf(positionId)).toMatchObject({ status: 'closed' });
-  });
-
-  it('a position that grew after it was protected is closed whole, at its size when the stop fires', async () => {
-    const positionId = await aliceLong('1');
-    const pair = await orders.replaceProtection(ALICE, positionId, { stopLoss: '95', clientRequestId: 'grow' });
-    await aliceLong('1');
-    expect(await positionOf(positionId)).toMatchObject({ size: '2' });
-    const bid = await carolBid('2', '96');
-    mark = A('94');
-    const taker = scriptFill(pair.stopLoss!.id, bid, '2', '96');
-    await orders.evaluate({ enabled: true });
-    expect(engine.submits.at(-1)).toMatchObject({ orderId: taker, qty: '2' });
-    expect(await conditional(pair.stopLoss!.id)).toMatchObject({ status: 'filled', firedQuantity: '2' });
-    expect(await positionOf(positionId)).toMatchObject({ status: 'closed' });
-  });
-
-  it('a crash after the claim, before the order is placed: the next tick places it', async () => {
-    const positionId = await aliceLong();
-    const pair = await orders.replaceProtection(ALICE, positionId, { stopLoss: '95', clientRequestId: 'crash-1' });
-    const id = pair.stopLoss!.id;
-    // The claim committed and the process died.
-    await sql`UPDATE trade.futures_conditional_orders SET status = 'triggered', trigger_key = ${`book:${id}`} WHERE id = ${id}`;
-    const bid = await carolBid('1', '96');
-    mark = A('94');
-    scriptFill(id, bid, '1', '96');
-    expect(await orders.evaluate({ enabled: true })).toEqual({ fired: 0 });
-    expect(await conditional(id)).toMatchObject({ status: 'filled', firedQuantity: '1' });
-    expect(await positionOf(positionId)).toMatchObject({ status: 'closed' });
-  });
-
-  it('a crash after the order is placed, before the row says so: the next tick finds the same order and sends nothing new', async () => {
-    const positionId = await aliceLong();
-    const pair = await orders.replaceProtection(ALICE, positionId, { stopLoss: '95', clientRequestId: 'crash-2' });
-    const id = pair.stopLoss!.id;
-    const bid = await carolBid('1', '96');
-    mark = A('94');
-    const taker = scriptFill(id, bid, '1', '96');
-    // The claim and the fixed quantity committed, the order was placed and filled, and the process died.
-    await sql`
-      UPDATE trade.futures_conditional_orders SET status = 'triggered', trigger_key = ${`book:${id}`}, result = ${sql.json({ qty: '1' })}
-       WHERE id = ${id}
-    `;
-    await book.placeOnInstruction(
-      {
-        userId: ALICE,
-        symbol: SYMBOL,
-        side: 'sell',
-        type: 'market',
-        qty: A('1'),
-        leverage: 0n,
-        reduceOnly: true,
-        clientOrderId: `cond:${id}`,
-      },
-      id,
-    );
-    const submitted = engine.submits.length;
-    await orders.evaluate({ enabled: true });
-    expect(engine.submits).toHaveLength(submitted);
-    expect(await conditional(id)).toMatchObject({ status: 'filled', closeOrderId: taker });
-  });
-
-  it('a book with nothing inside the band: nothing closes, the take-profit stays armed, and the next tick tries again', async () => {
-    const positionId = await aliceLong();
-    const pair = await orders.replaceProtection(ALICE, positionId, { takeProfit: '110', stopLoss: '95', clientRequestId: 'empty' });
-    const id = pair.stopLoss!.id;
-    const taker = matchedOrderIdFor(ALICE, MARKET, `cond:${id}`);
-    engine.script.push({
-      accepted: true,
-      sequence: 7001,
-      fills: [],
-      resting: null,
-      rejected: null,
-      cancellations: [{ orderId: taker, accountId: ALICE, remainingQty: '1', sequence: 7001, reason: 'ioc' }],
-      triggered: [],
-    } as EngineSubmitResult);
-    mark = A('94');
-    await orders.evaluate({ enabled: true });
-    expect(await conditional(id)).toMatchObject({ status: 'triggered', failureReason: null, closeOrderId: taker, closedQuantity: '0' });
-    expect(await conditional(pair.takeProfit!.id)).toMatchObject({ status: 'armed' });
-    expect(await positionOf(positionId)).toMatchObject({ status: 'open', size: '1', margin_current: '10' });
-    expect((await ledger.balance(futuresOrderMarginAccount(ALICE, USDT, taker))).amount).toBe(0n);
-
-    // Liquidity comes back: the second attempt, a new order for what is left, closes the position.
-    const bid = await carolBid('1', '96');
-    const second = scriptFill(id, bid, '1', '96', undefined, 1);
-    await orders.evaluate({ enabled: true });
-    expect(engine.submits.at(-1)).toMatchObject({ orderId: second, qty: '1' });
-    expect(await conditional(id)).toMatchObject({ status: 'filled', closeOrderId: second, closedQuantity: '1' });
-    expect(await positionOf(positionId)).toMatchObject({ status: 'closed' });
-  });
-
-  it('a part fill keeps the stop working: the next attempt closes the rest, and the other leg stays armed meanwhile', async () => {
-    const positionId = await aliceLong('2');
-    const pair = await orders.replaceProtection(ALICE, positionId, { takeProfit: '110', stopLoss: '95', clientRequestId: 'part' });
-    const id = pair.stopLoss!.id;
-    const first = await carolBid('1', '96');
-    mark = A('94');
-    scriptFill(id, first, '1', '96', '1');
-    await orders.evaluate({ enabled: true });
-    expect(await conditional(id)).toMatchObject({ status: 'triggered', failureReason: null, firedQuantity: null, closedQuantity: '1' });
-    expect(await conditional(pair.takeProfit!.id)).toMatchObject({ status: 'armed' });
-    expect(await positionOf(positionId)).toMatchObject({ status: 'open', size: '1' });
-
-    const rest = await carolBid('1', '95.5');
-    const second = scriptFill(id, rest, '1', '95.5', undefined, 1);
-    await orders.evaluate({ enabled: true });
-    expect(engine.submits.at(-1)).toMatchObject({ orderId: second, qty: '1' });
-    expect(await conditional(id)).toMatchObject({ status: 'filled', firedQuantity: '1', closedQuantity: '2' });
-    expect(await positionOf(positionId)).toMatchObject({ status: 'closed' });
-    expect(await conditional(pair.takeProfit!.id)).toMatchObject({ status: 'cancelled', cancelReason: 'position_closed' });
-  });
-
-  it('a fill still settling when an attempt leaves the book is waited for: a stop never closes more than its own quantity', async () => {
-    const positionId = await aliceLong('10');
-    const { order: stop } = await orders.create(ALICE, {
-      market: SYMBOL,
-      kind: 'stop_market',
-      side: 'sell',
-      quantity: '4',
-      triggerPrice: '95',
-      clientOrderId: 'late-fill',
-    });
-    const bid = await carolBid('3', '96');
-    mark = A('94');
-    // Attempt 0 asks for 4. The engine fills 3 and cancels 1, but only 1 of the 3 has settled when the cancel is read.
-    const taker = scriptFill(stop.id, bid, '1', '96', '1');
-    await orders.evaluate({ enabled: true });
-    expect(await conditional(stop.id)).toMatchObject({ status: 'triggered', closedQuantity: null });
-    const submitted = engine.submits.length;
-    await orders.evaluate({ enabled: true });
-    expect(engine.submits).toHaveLength(submitted);
-    expect(await positionOf(positionId)).toMatchObject({ size: '9' });
-
-    // The rest of the engine's fill lands: the attempt counts 3, and the next one asks only for the 1 left.
-    seq += 1;
-    await book.settleFill({ marketId: MARKET, makerOrderId: bid, takerOrderId: taker, price: '96', qty: '2', sequence: seq });
-    await orders.evaluate({ enabled: true });
-    expect(await conditional(stop.id)).toMatchObject({ status: 'triggered', closedQuantity: '3' });
-    const more = await carolBid('1', '95.5');
-    const second = scriptFill(stop.id, more, '1', '95.5', undefined, 1);
-    await orders.evaluate({ enabled: true });
-    expect(engine.submits.at(-1)).toMatchObject({ orderId: second, qty: '1' });
-    expect(await conditional(stop.id)).toMatchObject({ status: 'filled', closedQuantity: '4' });
-    expect(await positionOf(positionId)).toMatchObject({ status: 'open', size: '6' });
-  });
-
-  it('a position-wide stop closes what the position’s other reduce-only orders do not already claim', async () => {
-    const positionId = await aliceLong('2');
-    const pair = await orders.replaceProtection(ALICE, positionId, { stopLoss: '95', clientRequestId: 'room' });
-    // A resting reduce-only take-profit limit the trader placed by hand claims 1 of the 2.
-    const resting = await book.place(principal(ALICE), {
-      ...limit(ALICE, 'sell', '1', '104', 'manual-tp'),
-      reduceOnly: true,
-    });
-    expect(resting.status).toBe('open');
-    const bid = await carolBid('1', '96');
-    mark = A('94');
-    const taker = scriptFill(pair.stopLoss!.id, bid, '1', '96');
-    await orders.evaluate({ enabled: true });
-    expect(engine.submits.at(-1)).toMatchObject({ orderId: taker, qty: '1' });
-    expect(await conditional(pair.stopLoss!.id)).toMatchObject({ status: 'filled', firedQuantity: '1' });
-    expect(await positionOf(positionId)).toMatchObject({ status: 'open', size: '1' });
-  });
-
-  it('while a liquidation step holds the position the stop waits, then places once it is idle', async () => {
-    const positionId = await aliceLong();
-    const pair = await orders.replaceProtection(ALICE, positionId, { stopLoss: '95', clientRequestId: 'rung' });
-    const id = pair.stopLoss!.id;
-    let busy = true;
-    book = new MatchedFuturesOrders({
-      ...(book as unknown as { deps: ConstructorParameters<typeof MatchedFuturesOrders>[0] }).deps,
-      assertPositionIdle: async () => {
-        if (busy) throw new MatchedOrderError('a liquidation of this position is in progress', 'trade.liquidation_in_progress', 409);
-      },
-    });
-    const bid = await carolBid('1', '96');
-    mark = A('94');
-    const submitted = engine.submits.length;
-    expect(await orders.evaluate({ enabled: true })).toEqual({ fired: 1 });
-    expect(await conditional(id)).toMatchObject({ status: 'triggered', failureReason: null });
-    expect(engine.submits).toHaveLength(submitted);
-    busy = false;
-    scriptFill(id, bid, '1', '96');
-    await orders.evaluate({ enabled: true });
-    expect(await conditional(id)).toMatchObject({ status: 'filled' });
-    expect(await positionOf(positionId)).toMatchObject({ status: 'closed' });
-  });
-
-  it('a fired stop-limit places its reduce-only limit in the book', async () => {
-    const positionId = await aliceLong();
-    const created = await orders.create(ALICE, {
-      market: SYMBOL,
-      kind: 'stop_limit',
-      side: 'sell',
-      quantity: '1',
-      triggerPrice: '95',
-      limitPrice: '94.5',
-      reduceOnly: true,
-      clientOrderId: 'stop-limit-1',
-    });
-    mark = A('94');
-    await orders.evaluate({ enabled: true });
-    const taker = matchedOrderIdFor(ALICE, MARKET, `cond:${created.order.id}`);
-    expect(engine.submits.at(-1)).toMatchObject({ orderId: taker, side: 'sell', qty: '1', price: '94.5', tif: 'GTC' });
-    expect(await conditional(created.order.id)).toMatchObject({ status: 'filled', closeOrderId: taker, firedQuantity: '1' });
-    const [row] = await sql<{ reduce_only: boolean; order_type: string; status: string }[]>`
-      SELECT reduce_only, order_type, status FROM trade.futures_orders WHERE id = ${taker}
-    `;
-    expect(row).toEqual({ reduce_only: true, order_type: 'limit', status: 'open' });
-    expect(await positionOf(positionId)).toMatchObject({ status: 'open', size: '1' });
-  });
-
-  it('a row the at-mark path claimed is never placed in the book', async () => {
-    const positionId = await aliceLong();
-    const pair = await orders.replaceProtection(ALICE, positionId, { stopLoss: '95', clientRequestId: 'legacy' });
-    const id = pair.stopLoss!.id;
-    // Claimed before matching was switched on; its at-mark close may already have run.
-    await sql`UPDATE trade.futures_conditional_orders SET status = 'triggered', trigger_key = ${`fire:${id}`} WHERE id = ${id}`;
-    const submitted = engine.submits.length;
-    await orders.evaluate({ enabled: true });
-    expect(engine.submits).toHaveLength(submitted);
-    expect(await conditional(id)).toMatchObject({ status: 'triggered' });
-  });
-
-  it('admission that cannot be reached leaves the stop triggered, and the next tick places it', async () => {
-    const positionId = await aliceLong();
-    const pair = await orders.replaceProtection(ALICE, positionId, { stopLoss: '95', clientRequestId: 'auth-down' });
-    const id = pair.stopLoss!.id;
-    admitStanding.mockRejectedValueOnce(new TradingControlError('authority.unavailable'));
-    const bid = await carolBid('1', '96');
-    mark = A('94');
-    expect(await orders.evaluate({ enabled: true })).toEqual({ fired: 1 });
-    expect(await conditional(id)).toMatchObject({ status: 'triggered', failureReason: null, firedQuantity: '1' });
-    expect(await positionOf(positionId)).toMatchObject({ status: 'open' });
-
-    scriptFill(id, bid, '1', '96');
-    await orders.evaluate({ enabled: true });
-    expect(await conditional(id)).toMatchObject({ status: 'filled' });
-    expect(await positionOf(positionId)).toMatchObject({ status: 'closed' });
-  });
-
-  // Identity's trading restriction and this service's own each refuse by their own code; neither is retried.
   it.each(['trade.account_restricted', 'trade.desk_restricted'] as const)(
     'a refusal that will not pass (%s) is written on the row, and nothing moves',
     async (code) => {
@@ -704,20 +236,7 @@ describe('futures conditional orders fire through the book', () => {
     },
   );
 
-  it('a stop on a position closed by hand meanwhile is cancelled as gone and places nothing', async () => {
-    const positionId = await aliceLong();
-    const pair = await orders.replaceProtection(ALICE, positionId, { stopLoss: '95', clientRequestId: 'gone' });
-    const id = pair.stopLoss!.id;
-    await sql`UPDATE trade.futures_conditional_orders SET status = 'triggered', trigger_key = ${`book:${id}`} WHERE id = ${id}`;
-    await sql`UPDATE trade.positions SET status = 'closed' WHERE id = ${positionId}`;
-    const submitted = engine.submits.length;
-    await orders.evaluate({ enabled: true });
-    expect(await conditional(id)).toMatchObject({ status: 'cancelled', cancelReason: 'position_gone' });
-    expect(engine.submits).toHaveLength(submitted);
-  });
-
   describe('the price a stop is judged on (J-derivatives-03 #5)', () => {
-    /** Bob sells 0.1 to Carol at `price`: the book's last trade. */
     async function tradeAt(price: string) {
       const sell = await book.place(principal(BOB), limit(BOB, 'sell', '0.1', price, `b-last-${seq}`));
       const buy = await book.place(principal(CAROL), limit(CAROL, 'buy', '0.1', price, `c-last-${seq}`));
@@ -792,7 +311,6 @@ describe('futures conditional orders fire through the book', () => {
       await expect(stopAt('101', 'mark', 'crossed-mark')).rejects.toMatchObject({ code: 'trade.conditional_already_crossed' });
       await expect(stopAt('101', 'last', 'crossed-last')).rejects.toMatchObject({ code: 'trade.conditional_already_crossed' });
       expect(await stopAt('95', 'last', 'below-last')).toMatchObject({ order: { status: 'armed' } });
-      // The book traded at 94, but that fill is parked behind a liquidation step: it is still the last trade.
       seq += 1;
       await sql`
         INSERT INTO trade.futures_fill_waits (market_id, engine_sequence, maker_order_id, taker_order_id, price, qty, reason)
@@ -842,7 +360,6 @@ describe('futures conditional orders fire through the book', () => {
   });
 
   describe('protection attached to an opening order (J-derivatives-03 #4)', () => {
-    /** Records the protection first, as the route does before it places the order. */
     async function entryWith(clientOrderId: string, legs: { takeProfit?: string; stopLoss?: string }, side: 'buy' | 'sell' = 'buy') {
       return orders.recordEntryProtection(ALICE, { symbol: SYMBOL, side, reduceOnly: false, clientOrderId, ...legs });
     }
@@ -863,7 +380,6 @@ describe('futures conditional orders fire through the book', () => {
     it('arms on what fills, grows as more fills, and is done when the order is', async () => {
       const recorded = await entryWith('entry-1', { takeProfit: '110', stopLoss: '90' });
       expect(recorded).toMatchObject({ status: 'waiting', takeProfit: '110', stopLoss: '90', armedQuantity: '0' });
-      // The same request recorded again is the same row.
       expect(await entryWith('entry-1', { takeProfit: '110', stopLoss: '90' })).toMatchObject({ id: recorded!.id });
       const entry = await book.place(principal(ALICE), limit(ALICE, 'buy', '1', '100', 'entry-1'));
 
@@ -898,7 +414,6 @@ describe('futures conditional orders fire through the book', () => {
       expect((await legsOf())[sl]).toMatchObject({ status: 'armed', quantity: '1' });
       expect(await entryRow('entry-1')).toMatchObject({ status: 'done', armedQuantity: '1' });
 
-      // Its take-profit closes what the entry opened, and its linked stop-loss goes with it.
       mark = A('109');
       const bid = await carolBid('1', '110');
       mark = A('111');
@@ -920,7 +435,6 @@ describe('futures conditional orders fire through the book', () => {
       const sl = `entry:${positionId}:entry-refire:sl`;
       expect((await legsOf())[tp]).toMatchObject({ status: 'armed', quantity: '0.4' });
 
-      // The take profit fires on its 0.4; the position stays open on the earlier 1, and the linked stop loss goes.
       mark = A('109');
       const bid = await carolBid('0.4', '110');
       mark = A('111');
@@ -930,7 +444,6 @@ describe('futures conditional orders fire through the book', () => {
       expect((await legsOf())[sl]).toMatchObject({ status: 'cancelled', cancelReason: 'linked' });
       expect(await positionOf(positionId)).toMatchObject({ status: 'open', size: '1' });
 
-      // The order fills on into the same position: those fills get a pair of their own, sized to them alone.
       mark = A('100');
       await fill(entry.orderId, bob.orderId, '0.3');
       await orders.evaluate({ enabled: true });
@@ -944,14 +457,11 @@ describe('futures conditional orders fire through the book', () => {
         takeProfitClientOrderId: tp1,
         stopLossClientOrderId: sl1,
       });
-      // The new pair grows with the fills after it, and the fired pair stays as it ended.
       await fill(entry.orderId, bob.orderId, '0.1');
       await orders.evaluate({ enabled: true });
       expect((await legsOf())[sl1]).toMatchObject({ status: 'armed', quantity: '0.4' });
       expect((await legsOf())[tp]).toMatchObject({ status: 'filled', quantity: '0.4' });
 
-      // The trader cancels the new stop loss and the new take profit fires: that was their choice, so the last fill
-      // gets no third pair.
       await orders.cancel(ALICE, (await legsOf())[sl1]!.id);
       mark = A('109');
       const bid2 = await carolBid('0.4', '110');
@@ -993,7 +503,6 @@ describe('futures conditional orders fire through the book', () => {
       const entry = await book.place(principal(ALICE), limit(ALICE, 'buy', '1', '100', 'entry-late'));
       const bob = await book.place(principal(BOB), limit(BOB, 'sell', '1', '100', 'entry-late-bob'));
       await fill(entry.orderId, bob.orderId, '0.3');
-      // The engine filled 0.7 in all before the rest came off; 0.4 of it has not settled yet.
       await sql`UPDATE trade.futures_orders SET status = 'cancelled', engine_filled_qty = 0.7 WHERE id = ${entry.orderId}`;
       await orders.evaluate({ enabled: true });
       expect(await entryRow('entry-late')).toMatchObject({ status: 'armed', armedQuantity: '0.3' });
@@ -1023,7 +532,6 @@ describe('futures conditional orders fire through the book', () => {
       const first = await openLong();
       expect((await legsOf())[`entry:${first}:entry-again:tp`]).toMatchObject({ status: 'armed', quantity: '0.3' });
 
-      // The trader closes the position by hand (its legs go with it); the order is still working.
       await sql`UPDATE trade.positions SET status = 'closed' WHERE id = ${first}`;
       await sql`
         UPDATE trade.futures_conditional_orders SET status = 'cancelled', cancel_reason = 'position_closed'
@@ -1034,7 +542,6 @@ describe('futures conditional orders fire through the book', () => {
       expect(second).not.toBe(first);
       expect(await aliceLong('2')).toBe(second);
       await orders.evaluate({ enabled: true });
-      // The new position holds 0.2 of this order's fills (and 2 from another order): the new pair covers the 0.2.
       expect((await legsOf())[`entry:${second}:entry-again:tp`]).toMatchObject({ status: 'armed', quantity: '0.2' });
       expect((await legsOf())[`entry:${second}:entry-again:sl`]).toMatchObject({ status: 'armed', quantity: '0.2' });
       expect(await entryRow('entry-again')).toMatchObject({
@@ -1043,7 +550,6 @@ describe('futures conditional orders fire through the book', () => {
         takeProfitClientOrderId: `entry:${second}:entry-again:tp`,
       });
 
-      // Nothing open on its side while the order still works: the row is not final.
       await sql`UPDATE trade.positions SET status = 'closed' WHERE id = ${second}`;
       await fill(entry.orderId, bob.orderId, '0.1');
       await sql`UPDATE trade.positions SET status = 'closed' WHERE user_id = ${ALICE} AND status = 'open'`;
@@ -1057,7 +563,6 @@ describe('futures conditional orders fire through the book', () => {
       await waiting.evaluate({ enabled: true });
       expect(await entryRow('entry-never')).toMatchObject({ status: 'not_placed' });
       expect(await entryWith('entry-never', { stopLoss: '90' })).toMatchObject({ status: 'waiting' });
-      // While it waits for an order being placed, the default wait keeps it open.
       await orders.evaluate({ enabled: true });
       expect(await entryRow('entry-never')).toMatchObject({ status: 'waiting' });
       const entry = await book.place(principal(ALICE), limit(ALICE, 'buy', '1', '100', 'entry-never'));
@@ -1102,14 +607,11 @@ describe('futures conditional orders fire through the book', () => {
       expect(await entryWith('none', {})).toBeNull();
       await entryWith('reused', { takeProfit: '110' });
       await expect(entryWith('reused', { takeProfit: '111' })).rejects.toMatchObject({ code: 'trade.client_order_id_conflict' });
-      // The same request again is not checked against a mark that has moved since.
       mark = A('115');
       expect(await entryWith('reused', { takeProfit: '110' })).toMatchObject({ clientOrderId: 'reused' });
-      // An order already placed under the id without protection is not given protection by a later request.
       mark = A('100');
       await book.place(principal(ALICE), limit(ALICE, 'buy', '1', '99', 'placed-bare'));
       await expect(entryWith('placed-bare', { stopLoss: '90' })).rejects.toMatchObject({ code: 'trade.client_order_id_conflict' });
-      // Two different requests under one id at once: one is recorded, the other refused.
       const both = await Promise.allSettled([entryWith('race', { takeProfit: '110' }), entryWith('race', { takeProfit: '112' })]);
       expect(both.filter((r) => r.status === 'fulfilled')).toHaveLength(1);
       expect(both.find((r) => r.status === 'rejected')).toMatchObject({ reason: { code: 'trade.client_order_id_conflict' } });

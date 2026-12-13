@@ -1,12 +1,3 @@
-/**
- * Module-level helpers of `PayService` that the class file and its area files share: the payment and
- * settlement row readers and writers, the state machine, list limits and the `PayError` type.
- *
- * Moved out of `payment-service.ts` as they were (owner decision 2026-10-23). Only `payment-service.ts` and
- * the files in this folder import this module; `payment-service.ts` re-exports the names it exported before.
- * It imports no value from `payment-service.ts`, so loading any area file first cannot hit a half-loaded class file.
- */
-
 import type { Queryable } from '@intafaced/db';
 import { MerchantStoredFeeError, normalizeStoredFeeBps } from '../starter-fee.js';
 import { randomUUID } from 'node:crypto';
@@ -44,7 +35,6 @@ export class PayError extends Error {
   }
 }
 
-/** Stale, probe-failed, or marked-down. Throws before a hold or a rail send. Absent rails are not this case. */
 export function refuseUnusableRail(adapter: RailAdapter, now: Date): void {
   const reason = railBlockingReason(adapter, now);
   if (!reason) return;
@@ -53,7 +43,6 @@ export function refuseUnusableRail(adapter: RailAdapter, now: Date): void {
   });
 }
 
-/** Owner house take unpublished. Blank PAY_DEFAULT_FEE_BPS is not 0. */
 export function publishedDefaultFeeBps(feeBps: number | null | undefined): number {
   if (feeBps == null) {
     throw new PayError('PAY_DEFAULT_FEE_BPS is unset — refusing rather than settling at 0 bps', 'pay.fee_bps_unset');
@@ -64,10 +53,6 @@ export function publishedDefaultFeeBps(feeBps: number | null | undefined): numbe
   return feeBps;
 }
 
-/**
- * Our fee rate with the partner that takes a payment (`PAY_PARTNER_FEE_BPS`): unset refuses `pay.partner_fee_rate_unset`,
- * never the business's price and never 0. Read before the payer is shown where to pay, and again at capture.
- */
 export function partnerFeeBpsOf(rates: Readonly<Record<string, number>>, partnerId: string): number {
   const bps = Object.hasOwn(rates, partnerId) ? rates[partnerId] : undefined;
   if (bps === undefined) {
@@ -78,19 +63,10 @@ export function partnerFeeBpsOf(rates: Readonly<Record<string, number>>, partner
   return bps;
 }
 
-/**
- * The fee on one business's payments: its own pricing, or the published default (as settlement reads it). Blank refuses
- * `pay.fee_bps_unset`, never 0. The launch model reads it before a payer is shown where to pay, and again at capture.
- */
 export function paymentFeeBpsOf(merchant: Pick<MerchantRecord, 'pricing'>, defaultFeeBps: number | null | undefined): number {
   return merchant.pricing.feeBps !== undefined ? merchant.pricing.feeBps : publishedDefaultFeeBps(defaultFeeBps);
 }
 
-/**
- * Who holds a new payment's money under the launch money model. With `custodyLayer` on, every payment is ours
- * (`platform`). With it off, a rail that receives straight to the business's own wallet (`usesMerchantReceivingWallet`)
- * gets `merchant_wallet`, and every other rail gets `partner`. Keyed on the rail, never the caller's `method` string.
- */
 export function paymentCustodyFor(custodyLayer: 'on' | 'off', adapter: Pick<RailAdapter, 'usesMerchantReceivingWallet'>): PaymentCustody {
   if (custodyLayer === 'on') return 'platform';
   return adapter.usesMerchantReceivingWallet ? 'merchant_wallet' : 'partner';
@@ -107,7 +83,6 @@ export function assertOwnerPageLimit(limit: number | undefined, code: PayErrorCo
   return Math.min(cap, n);
 }
 
-/** payment.list page size unpublished. Blank / non-finite / <1 refuses. Never invent 50. */
 export function assertPaymentListLimit(limit: number | undefined): number {
   return assertOwnerPageLimit(
     limit,
@@ -117,7 +92,6 @@ export function assertPaymentListLimit(limit: number | undefined): number {
   );
 }
 
-/** payment.history page size unpublished. Blank / non-finite / <1 refuses. Never invent 50. */
 export function assertPaymentHistoryLimit(limit: number | undefined): number {
   return assertOwnerPageLimit(
     limit,
@@ -127,7 +101,6 @@ export function assertPaymentHistoryLimit(limit: number | undefined): number {
   );
 }
 
-/** settlement.list page size unpublished. Blank / non-finite / <1 refuses. Never invent 50. */
 export function assertSettlementListLimit(limit: number | undefined): number {
   return assertOwnerPageLimit(
     limit,
@@ -146,19 +119,16 @@ export function listFilters(input: { search?: string; assetId?: string; from?: s
   }
 }
 
-/** Which statuses may legally follow which. Anything else is a bug, not an edge case. */
-export const TRANSITIONS: Readonly<Record<PaymentStatus, readonly PaymentStatus[]>> = {
+const TRANSITIONS: Readonly<Record<PaymentStatus, readonly PaymentStatus[]>> = {
   created: ['authorized', 'failed'],
   authorized: ['captured', 'failed'],
   captured: ['settled', 'refunded', 'disputed'],
   settled: ['refunded', 'disputed'],
   refunded: [],
-  // A won dispute returns the money, so the payment goes back to where it came from (see restoreAfterWonDispute).
   disputed: ['captured', 'settled'],
   failed: [],
 };
 
-/** Hold keys for one payout attempt. The legacy key is a pre-cutover user hold. */
 export function payoutHoldKeys(settlementId: string, attempt: number): { legacy: string; proceeds: string } {
   const withdrawalId = `${settlementId}:${attempt}`;
   return {
@@ -167,11 +137,6 @@ export function payoutHoldKeys(settlementId: string, attempt: number): { legacy:
   };
 }
 
-/**
- * A hold booked before proceeds existed debited `userAvailable` into a user
- * withdrawal hold. Finishing it uses that trio. A new attempt uses proceeds.
- * Posting the proceeds trio on top of the legacy hold would pay twice.
- */
 export function legacyUserPayoutPlan(
   userId: string,
   assetId: string,
@@ -192,15 +157,6 @@ export function legacyUserPayoutPlan(
   };
 }
 
-/**
- * Write a payment row and its `created` event.
- *
- * Extracted so `createPayment` (a merchant integration naming its own rail) and
- * `openCheckoutSession` (an anonymous payer on a rail the server chose) produce
- * BYTE-IDENTICAL rows and event payloads. Two code paths writing a payments row
- * two slightly different ways is how one of them ends up missing a field the
- * settlement sweep or a dispute later depends on.
- */
 export function paymentCreationPayload(input: Parameters<PayService['createPayment']>[0], paymentId: string): Record<string, unknown> {
   return {
     paymentId,
@@ -230,9 +186,7 @@ export async function insertPayment(
     instrument?: PaymentIntent['instrument'];
     customerRef?: string;
     metadata?: Record<string, string>;
-    /** Immutable. Written only when the creating key was sandbox. */
     sandbox?: boolean;
-    /** Who holds the payment's money (launch money model). Absent: `platform`, the custodial layer. */
     custody?: PaymentCustody;
   },
 ): Promise<PaymentRow> {
@@ -252,10 +206,6 @@ export async function insertPayment(
     method: input.method,
     railAdapter: input.railAdapter,
     customerRef: input.customerRef ?? null,
-    // The instrument lives on the `created` event rather than in a column
-    // because it is a rail's business, not ours, and because a tokenised
-    // instrument is the sort of thing that must never end up in a WHERE clause
-    // by accident.
     instrument: input.instrument ?? null,
     metadata: input.metadata ?? {},
     ...(input.sandbox ? { sandbox: true } : {}),
@@ -264,34 +214,6 @@ export async function insertPayment(
   return row;
 }
 
-/**
- * Mark a hosted-checkout session paid, and count the use against its link.
- *
- * Runs inside the capture transaction. Two properties are load-bearing:
- *
- *   IT IS IDEMPOTENT — the UPDATE only matches a session that is not already
- *   `completed` — so a redelivered webhook that re-runs capture does not count a
- *   second use against the link.
- *
- *   IT PROMOTES AN `expired` SESSION TO `completed`. A payer whose tab timed out
- *   and who then sent the funds anyway HAS PAID, and the session is the record of
- *   that payer's attempt. Leaving it `expired` next to a captured payment would
- *   be the books and the checkout disagreeing about the same money.
- *
- *   IT NEVER REFUSES. The link's `uses` is incremented UNCONDITIONALLY, even
- *   past `max_uses`. That is not sloppiness about the bound, it is the same rule
- *   that governs a deposit: money that has ALREADY ARRIVED must always be
- *   bookable. The bound is a gate on opening a checkout, where nothing has
- *   moved; enforcing it here would mean refusing to record value sitting at an
- *   address we control, and stranding it is a far worse outcome than a merchant
- *   taking one payment past their own ceiling.
- *
- * Opening a checkout on a capped link refuses while earlier sessions' payments
- * can still be paid (`openCheckoutSession`), so a second payment past the cap
- * comes only from a payment opened before the link was switched off or its
- * invoice paid or voided. It is booked, and never silently kept: `countLinkUse`
- * records it in `pay.link_overpayments` for review and raises the alert.
- */
 export async function completeCheckoutSession(tx: Queryable, payment: { id: string; amount: Amount; currency: string }): Promise<void> {
   const closed = await tx<Array<{ link_id: string }>>`
     UPDATE pay.checkout_sessions
@@ -333,11 +255,6 @@ export function assertTransition(row: PaymentRow, next: PaymentStatus): void {
   }
 }
 
-/**
- * The one way a payment's status is written once the payment is locked: the move must be in TRANSITIONS, and the
- * `UPDATE` only lands on the status the caller read under that lock. Zero rows means someone moved it anyway: a bug,
- * refused with the same typed error, never a silent overwrite.
- */
 export async function movePayment(tx: Queryable, row: PaymentRow, next: PaymentStatus): Promise<PaymentRow> {
   assertTransition(row, next);
   const moved = await tx`
@@ -352,13 +269,6 @@ export async function movePayment(tx: Queryable, row: PaymentRow, next: PaymentS
   return { ...row, status: next };
 }
 
-/**
- * Captured and refunded totals, summed from the append-only log.
- *
- * Deliberately not columns. A running total on the payment row would be a
- * second source of truth for money, and the day it disagrees with the event log
- * is the day nobody can say which one was right.
- */
 export function readIncludedAmount(raw: string | null): { amount: Amount | null; includedAmountKnown: boolean } {
   if (raw == null || raw.trim() === '') return { amount: null, includedAmountKnown: false };
   try {
@@ -368,7 +278,6 @@ export function readIncludedAmount(raw: string | null): { amount: Amount | null;
   }
 }
 
-/** Captured and refunded sums, and the customer reference the `created` event stored (null when none was given). */
 export async function totalsFor(
   sql: Queryable,
   paymentId: string,
@@ -406,10 +315,6 @@ export function openingTxIdFromDetail(detail: Record<string, unknown> | undefine
   return typeof id === 'string' && id.trim().length > 0 ? id : null;
 }
 
-/**
- * The dispute's live opening plan: the latest `chargeback.opening_planned` that no later `chargeback.opening_plan_voided`
- * retired. A void applies to the plans before it; a plan made after a void is live.
- */
 export async function readLivePlan(sql: Queryable, paymentId: string, disputeId: string): Promise<ChargebackPlan | null> {
   const rows = await sql<Array<{ seq: string; event: string; payload: Omit<ChargebackPlan, 'seq'> }>>`
     SELECT seq, event, payload FROM pay.payment_events
@@ -432,7 +337,6 @@ export async function appendEvent(sql: Queryable, paymentId: string, event: stri
   `;
 }
 
-/** The instrument the payment was created with, read back off the `created` event. */
 export async function instrumentFor(sql: Queryable, paymentId: string): Promise<PaymentIntent['instrument']> {
   const rows = await sql<Array<{ payload: Record<string, unknown> }>>`
     SELECT payload FROM pay.payment_events WHERE payment_id = ${paymentId} AND event = 'created' LIMIT 1
@@ -448,11 +352,6 @@ export async function instrumentFor(sql: Queryable, paymentId: string): Promise<
   };
 }
 
-/**
- * How deep a pending crypto result's furthest-behind transfer is and how deep it must be (J-merchant-05 #4), from a rail
- * result's `raw` or a stored `rail.pending` payload (same keys). Null unless both are whole numbers and the count is
- * still short of the depth it must reach.
- */
 export function confirmationDepth(source: Record<string, unknown> | null | undefined): { seen: number; required: number } | null {
   const seen = source?.confirmations;
   const required = source?.required;
@@ -484,14 +383,11 @@ export function railPayload(result: RailResult): Record<string, unknown> {
     ok: result.ok,
     status: result.status,
     railRef: result.railRef,
-    // Decimal string. A bigint does not survive JSON and a number does not
-    // survive 18 decimal places.
     amount: formatAmount(result.amount),
     assetId: result.assetId,
     at: result.at.toISOString(),
     failureCode: result.failureCode ?? null,
     failureReason: result.failureReason ?? null,
-    // A payment paid in parts: what has arrived, what is still missing and what is on its way, as the rail counted it.
     ...(typeof result.raw?.received === 'string' && typeof result.raw?.missing === 'string'
       ? {
           received: result.raw.received,
@@ -499,13 +395,11 @@ export function railPayload(result: RailResult): Record<string, unknown> {
           ...(typeof result.raw.confirming === 'string' ? { confirming: result.raw.confirming } : {}),
         }
       : {}),
-    // Waiting for confirmations (J-merchant-05 #4), kept only on a pending result: the count the merchant reads while it waits.
     ...(result.status === 'pending' ? waitingDepth(result.raw) : {}),
     ...(txHashes ? { txHashes } : {}),
   };
 }
 
-/** One `merchant_kyb_events` row, written inside the transaction that moved `kyb_status`. */
 export async function recordKybEvent(
   tx: Queryable,
   e: {
@@ -585,13 +479,6 @@ export function assertFeeBps(feeBps: number): void {
   }
 }
 
-/**
- * `'2026-07-27'` → that UTC day, half-open, ending 24 hours later.
- * A year 0000–0099 label is that written year. Both explicit bounds win.
- * Exactly one bound refuses. A label that matches YYYY-MM-DD but is not a
- * real UTC calendar day (2026-02-31) refuses — it is not rolled through Date
- * and not frozen under the original window key.
- */
 export function windowBounds(window: string, from?: Date, to?: Date): { from: Date; to: Date } {
   if (from && to) return { from, to };
   if (from || to) {
@@ -607,14 +494,7 @@ export function windowBounds(window: string, from?: Date, to?: Date): { from: Da
   return { from: day, to: new Date(day.getTime() + 24 * 60 * 60 * 1000) };
 }
 
-/**
- * UTC midnight of a real calendar day, or null.
- * Impossible dates are rejected from the year/month/day fields. The instant is
- * then `YYYY-MM-DDT00:00:00.000Z`, which keeps years 0000–0099. Date.UTC maps
- * years 0–99 onto 1900–1999, so it is the wrong construction here. The result
- * is checked so a rollover cannot be returned.
- */
-export function utcCalendarDay(window: string): Date | null {
+function utcCalendarDay(window: string): Date | null {
   const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(window);
   if (!match) return null;
   const year = Number(match[1]);
@@ -627,12 +507,12 @@ export function utcCalendarDay(window: string): Date | null {
   return start;
 }
 
-export function daysInUtcMonth(year: number, month: number): number {
+function daysInUtcMonth(year: number, month: number): number {
   if (month === 2) return isUtcLeapYear(year) ? 29 : 28;
   if (month === 4 || month === 6 || month === 9 || month === 11) return 30;
   return 31;
 }
 
-export function isUtcLeapYear(year: number): boolean {
+function isUtcLeapYear(year: number): boolean {
   return (year % 4 === 0 && year % 100 !== 0) || year % 400 === 0;
 }

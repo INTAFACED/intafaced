@@ -15,16 +15,8 @@ import './bank-depth.css';
 import { BANK_CARDS_CATALOGUE, BANK_CARDS_ACCEPT_TERMS, BANK_CARDS_ORDER } from '@intafaced/contracts/bank-cards-procedures';
 import { dateTimeFormatter } from '@intafaced/i18n/display';
 
-/**
- * `/bank/cards/new` (J-bank-13 #1 to #3; BK-cissue-01 to -03): which cards the bank offers where the person lives and why
- * not, how many they may hold, the cardholder terms to accept, then a virtual card (optionally single-use) or a physical
- * card with a design, a delivery speed and an address. Every value is the bank's (`cards.catalogue`); the order is
- * checked again there (`cards.order`), so nothing on this page is a promise.
- */
-
 type Failed = Extract<ApiResult<unknown>, { ok: false }>;
 const DECIMAL = /^\d+(\.\d{1,18})?$/;
-/** Each part of the room reads and refuses in its own panel, so the template itself is always ready. */
 const READY: RoomState = { kind: 'ready' };
 
 export function CardOrderRoom() {
@@ -34,11 +26,9 @@ export function CardOrderRoom() {
   const nameOf = (code: string) => countries.find((c) => c.code === code)?.name ?? code;
   const [country, setCountry] = useState('DE');
   const catalogue = useBankRecord(BANK_CARDS_CATALOGUE, { country });
-  // The balances the person holds: a card draws on one of them, and earns cashback in the asset it draws on.
   const held = useHoldings();
   const assets = held.resource.status === 'ready' ? held.resource.data.assets.map((a) => a.assetId) : [];
   const [chosenAsset, setAsset] = useState<string | null>(null);
-  // No default until the balances are read, so the limit is never typed against an asset that then changes under it.
   const asset = chosenAsset ?? (held.resource.status === 'ready' ? (assets.includes('USDT') ? 'USDT' : (assets[0] ?? '')) : '');
   const [checked, setChecked] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -49,12 +39,9 @@ export function CardOrderRoom() {
   const [design, setDesign] = useState<string | null>(null);
   const [speed, setSpeed] = useState<string | null>(null);
   const [address, setAddress] = useState({ name: '', line1: '', line2: '', city: '', postalCode: '', country: '' });
-  // One id per order the person is making: a retry after a lost answer is the same card, never a second one. A new id
-  // is taken only once the bank has answered with the card.
   const [requestId, setRequestId] = useState(() => crypto.randomUUID());
   const [result, setResult] = useState<{ id: string; text: string; simulated: boolean } | null>(null);
 
-  // The room sits on the kit's flow template, which draws its title, the page's margins and its place under the app's bar.
   const room = (step: ReactNode, state: RoomState = READY, summary?: ReactNode) => (
     <FlowTemplate
       title={t('title')}
@@ -127,7 +114,6 @@ export function CardOrderRoom() {
       cardType,
       ...(physical
         ? {
-            // The bank takes no null here: an unset design or speed is left out, never sent as null.
             ...(chosenDesign !== null ? { designId: chosenDesign } : {}),
             ...(offeredSpeed ? { deliverySpeed: offeredSpeed } : {}),
             shippingAddress: {

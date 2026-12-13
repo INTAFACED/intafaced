@@ -3,9 +3,6 @@ import { connectDeskWallet, openDesk, publishLiveFigures, showPart, useDemoNode 
 
 useDemoNode();
 
-// Issue 13043: the screener is the desk's Scanner layout now. A screen the person saved on the Scanner is kept with their
-// account; the old address, /trade/screener, forwards to the desk on the Scanner layout, where that saved screen is
-// listed and opens with its filters, at a computer's size and on a phone.
 for (const [width, height] of [
   [1440, 900],
   [390, 844],
@@ -17,7 +14,6 @@ for (const [width, height] of [
     const scan = page.getByTestId('perps-scanner').getByTestId('perps-scan');
     await scan.scrollIntoViewIfNeeded();
 
-    // A spot screen over USDC markets, saved to the account by name.
     await scan.getByRole('button', { name: 'Add filter', exact: true }).click();
     const form = page.getByRole('form', { name: 'Screen filters' });
     await form.getByRole('combobox', { name: 'Market kind' }).selectOption({ label: 'Spot' });
@@ -29,7 +25,6 @@ for (const [width, height] of [
     await expect(page.getByRole('status').filter({ hasText: 'Saved USDC spot' })).toBeVisible();
     await page.keyboard.press('Escape');
 
-    // Another layout, then the old address: the desk on the Scanner layout, its address naming it.
     const tabs = page.getByTestId('perps-layouts');
     const scannerTab = tabs.locator('.tab-main', { hasText: 'Scanner' });
     await tabs.locator('.tab-main', { hasText: 'Trade' }).first().click();
@@ -44,7 +39,6 @@ for (const [width, height] of [
     await opened.scrollIntoViewIfNeeded();
     await expect(opened).toBeVisible();
 
-    // The saved screen is listed there and opens with its filters.
     await opened.getByTestId('perps-scan-saved').click();
     const saved = page.getByRole('combobox', { name: 'Saved screens' });
     await expect(saved.locator('option', { hasText: 'USDC spot' })).toHaveCount(1);

@@ -10,7 +10,6 @@ import type { futuresVenueCopy } from './venue-copy';
 import { basisIn } from './desk-reads';
 import type { AccountNow, ChartLayers, DeskKeys, DeskParts } from './desk-parts';
 
-/** What the chart layers are drawn with: the desk's wallet, markets and venue, its breakeven key and chart look. */
 interface LayersDesk {
   owner: string | null;
   perps: readonly VenueMarket[];
@@ -21,13 +20,10 @@ interface LayersDesk {
   t: ReturnType<typeof futuresVenueCopy.useCopy>['t'];
   toTicketOn: DeskParts['toTicketOn'];
   keys: DeskKeys;
-  /** The side the ticket is on now. */
   side: 'buy' | 'sell';
-  /** The time in force a limit on a market starts on (ChartLayers.limitTif). */
   limitTifOn: (shown: VenueMarket) => VenueTimeInForce;
 }
 
-/** The layers a chart on `shown` draws (ChartLayers), from the account's record as it is `now`. */
 export function chartLayersOf(
   shown: VenueMarket,
   { positions: positionsNow, positionsAnswered, orders: ordersNow, fills: fillsNow }: AccountNow,
@@ -53,7 +49,6 @@ export function chartLayersOf(
         )
       : undefined,
     lines: positionLines(position, ordersNow)
-      // With a wallet, the stop and target are the draggable lines the venue holds (ExitLines), drawn once.
       .filter((line) => !owner || (line.kind !== 'stop' && line.kind !== 'target'))
       .filter((line) => (line.order ? drawsOrderKind(look, orderKindOf(line.order)) : look.openPositions))
       .map((line) => chartLineOf(line, t, position, look.pnlUnit))

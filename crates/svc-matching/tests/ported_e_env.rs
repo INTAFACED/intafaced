@@ -1,16 +1,3 @@
-//! Ported from the TypeScript service's `env-engine-enabled-kill-switch.test.ts`, `env-operator-ids-refuse-boot.test.ts`
-//! and `env-snapshot-every-refuse-closed.test.ts`: the production loader (`svc_matching::env::load`, which the binary
-//! calls at boot) refuses or parses each environment as those files assert. Each test is named after the `it` it ports,
-//! prefixed with its file's topic (`kill`, `operators`, `snapshot`).
-//!
-//! Not ported, and why:
-//! - `kill`, "boolean false disables and boolean true enables": the TypeScript hands `loadEnv` a JavaScript boolean.
-//!   An environment here is text (`BTreeMap<String, String>`), so a boolean cannot reach the loader; the text
-//!   tokens it stands for are proven below, and its custody-unset refusal is `kill_refuses_boot_...`.
-//! - `snapshot`, "env.ts keeps the refuse-closed shape production loadEnv parses": a regular expression over
-//!   `env.ts`'s source text. What it guarded (no invented `.default(500)`, blank is not 0) is held by behaviour:
-//!   `snapshot_unset_...`, `snapshot_blank_...` and `snapshot_whitespace_...` below refuse, and
-//!   `snapshot_explicit_0_...` parses 0.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -29,7 +16,6 @@ const OPERATORS_FATAL: &str =
     "FATAL: MATCHING_OPERATOR_IDS must list at least two distinct operator user ids";
 const ON_WITH_CUSTODY_OFF: &str = "MATCHING_ENGINE_ENABLED is on but LEDGER_CUSTODY_LAYER is off";
 
-/// The minimum boot environment, then each override (`None` unsets the variable, as `vi.stubEnv(key, undefined)`).
 fn source(base: &[(&str, &str)], overrides: &[(&str, Option<&str>)]) -> BTreeMap<String, String> {
     let mut vars: BTreeMap<String, String> = BTreeMap::new();
     vars.insert("NODE_ENV".to_owned(), "test".to_owned());
@@ -64,9 +50,6 @@ fn enabled(e: &MatchingEnv) -> bool {
     }
 }
 
-// ═══ env-engine-enabled-kill-switch.test.ts ═════════════════════════════
-
-/// The kill switch cards' `BASE_ENV`: custody on, so they test the parser and nothing else.
 const KILL_BASE: &[(&str, &str)] = &[
     ("LEDGER_CUSTODY_LAYER", "on"),
     ("MATCHING_SNAPSHOT_EVERY", "500"),
@@ -129,7 +112,6 @@ fn kill_refuses_boot_when_the_engine_is_set_on_with_custody_off_and_lets_the_kil
         );
         assert!(message.contains(ON_WITH_CUSTODY_OFF), "{token}: {message}");
     }
-    // Custody unset is off too (the TypeScript's boolean `true` with custody undefined).
     let unset = refused(
         KILL_BASE,
         &[
@@ -154,8 +136,6 @@ fn kill_refuses_boot_on_a_custody_value_that_is_neither_on_nor_off() {
         "{message}"
     );
 }
-
-// ═══ env-operator-ids-refuse-boot.test.ts ═══════════════════════════════
 
 const OPERATORS_BASE: &[(&str, &str)] = &[("MATCHING_SNAPSHOT_EVERY", "500")];
 
@@ -199,7 +179,6 @@ fn operators_two_distinct_ids_boot_whitespace_trimmed() {
             .unwrap()
             .contains("bbbbbbbb")
     );
-    // What the binary hands the door (`DoorConfig::operator_ids`), as `parseOperatorIds` reads it.
     assert_eq!(
         env.operator_ids(),
         vec![
@@ -208,8 +187,6 @@ fn operators_two_distinct_ids_boot_whitespace_trimmed() {
         ]
     );
 }
-
-// ═══ env-snapshot-every-refuse-closed.test.ts ═══════════════════════════
 
 const SNAPSHOT_BASE: &[(&str, &str)] = &[("MATCHING_OPERATOR_IDS", "op-a,op-b")];
 

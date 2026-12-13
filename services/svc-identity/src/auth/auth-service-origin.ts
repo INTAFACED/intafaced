@@ -1,8 +1,3 @@
-/**
- * Bind / refuse an API key origin allowlist without rewriting auth-service.ts.
- * Exchange already gates Origin via apiKeyOriginAllowed. Empty list stays unset
- * (not localhost). Invalid / blank origins refuse before write.
- */
 import type { Queryable } from '@intafaced/db';
 import { normalizeOriginHost } from './api-key-origin.js';
 

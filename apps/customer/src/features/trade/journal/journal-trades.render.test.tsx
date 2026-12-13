@@ -1,15 +1,13 @@
 // @vitest-environment happy-dom
-// The journal's Trades tab when the venue offers no funding history: the trade is still listed with what the
-// venue did report, and its funding and net result say they are not known, never 0.
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { tradeJournalSchema, type JournalTrade, type TradeJournal } from '@intafaced/contracts/trade-journal-procedures';
 import { JournalView } from './Journal';
 import { JournalTrades } from './JournalTrades';
+import { TestSessionProvider } from '../../session';
 
 const call = vi.hoisted(() => vi.fn());
-vi.mock('../../session', async (original) => ({ ...(await original<object>()), useApi: () => ({ call }) }));
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -80,7 +78,6 @@ function journalOf(trades: JournalTrade[]): TradeJournal {
       rulesNetPnl: '46',
     },
   });
-  // The fields the journal's record refuses fail the test's own check, never pass it.
   expect(parsed.error?.issues.map((issue) => issue.path.join('.')) ?? []).toEqual([]);
   if (!parsed.success) throw parsed.error;
   return parsed.data;
@@ -104,16 +101,28 @@ const part = (name: string) => host.querySelector(`[data-testid="journal-result"
 describe('closed trades whose funding the venue does not report (#12905)', () => {
   it('lists the trade with its realised result; its funding and net say not known, while a known one shows its figure', async () => {
     const journal = journalOf([trade('unknown', null), trade('known', { funding: '-0.5', fundingPayments: 2 })]);
-    await act(async () => root.render(<JournalTrades journal={journal} picked="unknown" />));
-    expect(cell('unknown', 'realised')).toBe('50 USDC');
+    await act(async () =>
+      root.render(
+        <TestSessionProvider value={{ api: { call } }}>
+          <JournalTrades journal={journal} picked="unknown" />
+        </TestSessionProvider>,
+      ),
+    );
+    expect(cell('unknown', 'realised')).toBe('50.00 USDC');
     expect(cell('unknown', 'funding')).toBe('Not known: the venue offers no funding history');
     expect(cell('unknown', 'net')).toBe('Not reported by the venue');
-    expect(cell('known', 'funding')).toBe('-0.5 USDC');
+    expect(cell('known', 'funding')).toBe('-0.50 USDC');
     expect(part('funding')).toBe('FundingNot known: the venue offers no funding history');
     expect(part('net')).toBe('Net resultNot reported by the venue');
 
-    await act(async () => root.render(<JournalTrades journal={journal} picked="known" />));
-    expect(part('funding')).toBe('Funding (2 payments)-0.5 USDC');
+    await act(async () =>
+      root.render(
+        <TestSessionProvider value={{ api: { call } }}>
+          <JournalTrades journal={journal} picked="known" />
+        </TestSessionProvider>,
+      ),
+    );
+    expect(part('funding')).toBe('Funding (2 payments)-0.50 USDC');
   });
 });
 
@@ -121,7 +130,11 @@ describe('the Equity chart names its two lines (#13557)', () => {
   it('each name sits beside a piece of its own line, and the lines differ by more than colour', async () => {
     call.mockResolvedValue({ ok: true, data: journalOf([trade('a', { funding: '0', fundingPayments: 0 })]) });
     await act(async () =>
-      root.render(<JournalView owner="0x1111111111111111111111111111111111111111" path="/trade/journal?view=equity" />),
+      root.render(
+        <TestSessionProvider value={{ api: { call } }}>
+          <JournalView owner="0x1111111111111111111111111111111111111111" path="/trade/journal?view=equity" />
+        </TestSessionProvider>,
+      ),
     );
     const drawn = (inside: string) => {
       const stroke = host.querySelector(`${inside} .lt-chart-line`);
@@ -150,7 +163,13 @@ describe('a refusal for want of verification (#14346)', () => {
 
   it('the journal says verification is needed and links to it, never "The journal couldn’t be read"', async () => {
     call.mockResolvedValue(refusal);
-    await act(async () => root.render(<JournalView owner="0x1111111111111111111111111111111111111111" path="/trade/journal" />));
+    await act(async () =>
+      root.render(
+        <TestSessionProvider value={{ api: { call } }}>
+          <JournalView owner="0x1111111111111111111111111111111111111111" path="/trade/journal" />
+        </TestSessionProvider>,
+      ),
+    );
     const note = host.querySelector('[data-refusal="verify"]');
     expect(note?.getAttribute('data-code')).toBe('denied.kyc_required');
     expect(note?.querySelector('a')?.getAttribute('href')).toBe('/verification');
@@ -160,7 +179,13 @@ describe('a refusal for want of verification (#14346)', () => {
 
   it('a trade’s replay does the same, and keeps its way back to the journal', async () => {
     call.mockResolvedValue(refusal);
-    await act(async () => root.render(<JournalView owner="0x1111111111111111111111111111111111111111" path="/trade/journal?replay=t1" />));
+    await act(async () =>
+      root.render(
+        <TestSessionProvider value={{ api: { call } }}>
+          <JournalView owner="0x1111111111111111111111111111111111111111" path="/trade/journal?replay=t1" />
+        </TestSessionProvider>,
+      ),
+    );
     const note = host.querySelector('[data-refusal="verify"]');
     expect(note?.querySelector('a')?.getAttribute('href')).toBe('/verification');
     expect(host.querySelector('[data-testid="replay-refused"]')).toBeNull();
@@ -175,8 +200,55 @@ describe('a refusal for want of verification (#14346)', () => {
       code: 'trade.journal_unavailable',
       message: 'No venue is connected',
     });
-    await act(async () => root.render(<JournalView owner="0x1111111111111111111111111111111111111111" path="/trade/journal" />));
+    await act(async () =>
+      root.render(
+        <TestSessionProvider value={{ api: { call } }}>
+          <JournalView owner="0x1111111111111111111111111111111111111111" path="/trade/journal" />
+        </TestSessionProvider>,
+      ),
+    );
     expect(host.querySelector('[data-testid="journal-refused"]')?.textContent).toBe('The journal couldn’t be read: No venue is connected');
     expect(host.querySelector('[data-refusal="verify"]')).toBeNull();
+  });
+});
+
+describe('a trade entry shows money as the rest of the desk does (#15227)', () => {
+  // Catches: a journal figure printed as the wire's raw decimal ("9.2 USDC", "46853"); every string type-checks, and only a render shows the text.
+  it('grouped prices and two places for USDC, never the raw strings', async () => {
+    const base = trade('seen', { funding: '0', fundingPayments: 0 });
+    const seen = {
+      ...base,
+      entryPrice: '46853',
+      exitPrice: '46929',
+      fills: base.fills.map((f) => ({ ...f, price: f.opening ? '46853' : '46929', venueFee: '1.5' })),
+      realisedPnl: '178.31424',
+      netPnl: '9.2',
+      excursion: {
+        interval: '1m',
+        complete: true,
+        mae: { price: '46790', perUnit: '63', usd: '19.91808', pct: '0.13' },
+        mfe: { price: '46930', perUnit: '77', usd: '24.34432', pct: '0.16' },
+      },
+    } as JournalTrade;
+    await act(async () =>
+      root.render(
+        <TestSessionProvider value={{ api: { call } }}>
+          <JournalTrades journal={journalOf([seen])} picked="seen" />
+        </TestSessionProvider>,
+      ),
+    );
+    const prices = (name: string) => host.querySelector(`[data-testid="journal-prices"] [data-part="${name}"] dd`)?.textContent;
+    const line = (name: string) => host.querySelector(`[data-testid="journal-excursion"] [data-part="${name}"] dd`)?.textContent;
+    expect(part('net')).toBe('Net result9.20 USDC');
+    expect(cell('seen', 'net')).toBe('9.20 USDC');
+    expect(part('venue-fee')).toContain('2.00 USDC');
+    expect(prices('entry')).toBe('46,853');
+    expect(prices('exit')).toBe('46,929');
+    expect(cell('seen', 'entry')).toBe('46,853');
+    expect(host.querySelector('[data-testid="journal-fill"] [data-cell="price"]')?.textContent).toBe('46,853');
+    expect(host.querySelector('[data-testid="journal-fill"] [data-cell="venue-fee"]')?.textContent).toBe('1.50 USDC');
+    expect(line('mae')).toBe('at 46,790: 63 a unit, 19.91808 USDC, 0.13%');
+    expect(line('mfe')).toBe('at 46,930: 77 a unit, 24.34432 USDC, 0.16%');
+    expect(host.querySelector('[data-testid="journal-summary"]')?.textContent).toContain('net 46.00 USDC');
   });
 });

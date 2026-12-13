@@ -24,10 +24,6 @@ type OwnSpace = { id: string; name: string; assetId: string; balance: string };
 
 type BusinessCopy = ReturnType<typeof businessCopy.forLocale>;
 
-/**
- * The review for a payroll: the source account, every person with their exact amount, the total and the limit it is
- * under. Amounts are always exact figures, even when balances are hidden elsewhere on the screen.
- */
 export function payrollSpec(
   copy: BusinessCopy,
   account: Business,
@@ -48,7 +44,6 @@ export function payrollSpec(
     ],
     notes: [t('payrollNote'), t('payrollOnce'), t('needsSecondStep')],
     submit: t('payrollSubmit'),
-    // The request id is the payroll id: sending this same payroll again is recognised by the bank and paid once.
     input: (_values, requestId) => buildPayrollInput(requestId, account.id, source.id, sent),
     verifyOutcome: payrollMatches,
     describeOutcome: (data) => {
@@ -66,13 +61,6 @@ export function payrollSpec(
   };
 }
 
-/**
- * Run payroll: pay several people from one account in a single step.
- *
- * The bank lets administrators and makers do this, with no second approver, so the total has to stay below the
- * approval limit. Every person and exact amount is listed and totalled here, and again in the review that comes before
- * anything is sent. The request carries the payroll's own reference, so sending the same payroll twice pays once.
- */
 export function PayrollRun({
   account,
   own,
@@ -91,7 +79,6 @@ export function PayrollRun({
   const [person, setPerson] = useState<FoundPerson | null>(null);
   const [amount, setAmount] = useState('');
   const [issue, setIssue] = useState<string | null>(null);
-  // A payroll is always read back in exact figures, even when the customer has chosen to hide balances elsewhere.
   const exact = (value: string | null) => exactAmount(value, account.assetId);
   const source = own.find((space) => space.id === sourceId) ?? own[0];
   const known = roleOf(role);

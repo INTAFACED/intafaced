@@ -1,10 +1,5 @@
 import { MATCHING_FETCH_MS, MatchingUnavailableError } from './matching-client.js';
 
-/**
- * svc-matching's published trading rulebook (RC-cex-spot-08), read from its public doors: `GET /rulebook` (the version in
- * force with its sections) and `GET /rulebook/versions` (the history). Public reads, so nothing is signed. A refusal or a
- * timeout throws, and the caller answers a typed 503; svc-trade never holds or invents rulebook text.
- */
 export function createMatchingRulebookReader(
   baseUrl: string,
   options: { timeoutMs?: number; fetchFn?: typeof fetch } = {},

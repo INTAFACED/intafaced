@@ -52,7 +52,6 @@ test('checkSource and checkMigration: the boundary and money rules', () => {
 });
 
 test('evasions: generic SQL tags, balance columns, keys, pushed entries and ledger clients', () => {
-  // Evasion forms fed to the first version of this gate.
   eq(t('await sql<{ a: string }[]>`SELECT * FROM trade.orders`'), ['B-sql'], 'evasion 1: generic sql tag');
   eq(t('await tx`SELECT * FROM trade.orders`'), ['B-sql'], 'evasion 1: tx tag');
   eq(t('await tx<Row[]>`SELECT * FROM "trade"."orders"`'), ['B-sql'], 'evasion 1: tx generic quoted');
@@ -157,8 +156,6 @@ test('checkSource and checkMigration: INSERT, TRUNCATE, entries with a variable 
 });
 
 test('keyExpression: an unterminated key reads at most its cap', () => {
-  // An unterminated key, bare or inside an unclosed string, reads at most its cap, never the rest of the file: the slice
-  // is everything it read after the `:`. Checked by length, not by the clock.
   for (const [open, name] of [
     ['', 'bare'],
     ["'", 'single-quoted'],

@@ -15,15 +15,8 @@ import { deskOptionsCopy } from './options-copy';
 import './options.css';
 import './scanner.css';
 
-/** The contract chart's period: one candle an hour, as many as one read answers. */
 const INTERVAL = '1h';
 
-/**
- * The chart of the contract picked in the options chain (the redesign's contract chart): its own candles, from the
- * trades it has had (svc-trade's candles per market, never a modelled line), its last candle's open, high, low and close,
- * its quote, and Buy to open and Sell to open, which bring the ticket up on that side. With no trades it draws nothing
- * and says why. Its foot's Option ⇕ picker (S02) turns the panel back to the market's own chart.
- */
 export function ContractChart({ options, base }: { options: DeskOptions; base: string }) {
   const { t } = deskOptionsCopy.useCopy();
   const { t: o } = optionsCopy.useCopy();

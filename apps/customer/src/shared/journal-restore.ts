@@ -1,9 +1,3 @@
-/**
- * A device's recovery journal brought up to date when a room arrives (garden/no-effect-in-product): `journal.restore(key)`
- * runs once for each new journal and key (a null journal restores nothing), and the room draws again when it has
- * finished, to read what the journal holds now. A restore that ends after the room has gone or moved to another key
- * draws nothing. Reading a journal migrates an old one in place; nothing is sent anywhere. Knows no screen.
- */
 import { useEffect, useReducer } from 'react';
 
 export function useJournalRestore(journal: { restore: (key: string) => Promise<unknown> } | null, key: string): void {

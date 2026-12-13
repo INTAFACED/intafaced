@@ -1,12 +1,6 @@
-/**
- * The strategy API's endpoints as the reference publishes them (J-algo-dev-14). The quant rows mirror svc-quant's
- * `QUANT_KEY_API` (services/svc-quant/src/key-api/key-api.ts; both sides assert the same table); the live rows are
- * svc-trade's live-run routes (services/svc-trade/src/quant/live-run/rest.ts), under the key plane's trade scopes.
- */
 export type QuantApiEndpoint = {
   method: 'GET' | 'POST';
   path: string;
-  /** The svc-quant procedure, for a quant row. */
   procedure?: string;
   scope: 'quant:read' | 'quant:run' | 'trade:read' | 'trade:write';
   what: 'epList' | 'epGet' | 'epHistory' | 'epResult' | 'epReport' | 'epStart' | 'epLiveRuns' | 'epStop' | 'epLiquidate';

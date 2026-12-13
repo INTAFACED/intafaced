@@ -3,16 +3,12 @@ import { openDesk, useDemoNode } from '../testing/desk-fit.test-util.mjs';
 
 useDemoNode();
 
-/** A control's fill, its layer and its words' colour. */
 const look = (control) =>
   control.evaluate((el) => {
     const s = getComputedStyle(el);
     return { fill: s.backgroundColor, layer: s.backgroundImage, text: s.color };
   });
 
-/** The kit's hover layer as the page resolves it: the desk's `--pd-over` (redesign/shell.css), text 1 at 10%, the kit's
- * overlay hover (packages/ui/src/lit/tokens.ts), laid over the control's own rest fill. Read from a probe drawn beside the
- * control, so the test names the layer, never a value. */
 const kitLayer = (control) =>
   control.evaluate((el) => {
     const probe = document.createElement('i');
@@ -23,7 +19,6 @@ const kitLayer = (control) =>
     return value;
   });
 
-/** Under the pointer the control takes the kit's hover layer over its rest fill; its fill and words stay as at rest. */
 async function takesKitHover(page, control) {
   await page.addStyleTag({ content: '*,*::before,*::after{transition:none!important;animation:none!important}' });
   await expect(control).toBeVisible();
@@ -41,10 +36,6 @@ async function takesKitHover(page, control) {
 
 const shown = (page, selector) => page.locator(selector).locator('visible=true').first();
 
-// Issue 14437: seven desk controls the redesign gives a hover reaction (its hover-fill attribute; the tint was never
-// recorded) take the kit's hover state on their rest fill, Lime A, dark. Words and behaviour stay.
-// The watchlist title reacts as the redesign's own stylesheets draw it: its words dim under the
-// pointer, no layer.
 test('desk at 1710x985: the watchlist title dims its words under the pointer, with no layer', async ({ page }) => {
   await openDesk(page, 1710, 985);
   const title = shown(page, '.watchlist-title');

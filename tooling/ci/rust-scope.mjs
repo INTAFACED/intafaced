@@ -1,23 +1,4 @@
 #!/usr/bin/env node
-/**
- * The cargo arguments that pick the crates the Rust jobs build and test (#12185). Given `rust_crates` from
- * tooling/ci/ci-affected.mjs (rustScope: `workspace`, or the crate folders a change touched), it prints `--workspace`,
- * or one `-p <crate>` for each touched crate and every workspace crate that depends on one of them, directly or
- * through another, by any kind of dependency (a dev-dependency's tests run against it too). The graph is read from
- * `cargo metadata`, never kept by hand. A folder no crate in the graph names, or a choice of every crate, prints
- * `--workspace`: never a silent skip.
- *
- *
- * The Rust jobs test those crates in PARTS, one job each, side by side, each on its own runner with its own Postgres, so
- * no suite shares a database with another: each crate in SPLIT alone, and every other crate in `rest`. `--part` prints
- * the `-p` arguments for one part's crates within the scope, or nothing when the scope holds none of them. (On main run
- * 46812608625 the database suites, one after another, took about 15 of the Rust job's 20 minutes: svc-bank 368 s,
- * svc-ledger 231 s, svc-agents 183 s, the rest together about 160 s.)
- *
- *   node tooling/ci/rust-scope.mjs crates/svc-bank           # -p svc-bank -p svc-ledger
- *   node tooling/ci/rust-scope.mjs workspace                 # --workspace
- *   node tooling/ci/rust-scope.mjs --part rest workspace     # -p service-kit -p svc-academy …: every crate not in SPLIT
- */
 import { execFileSync } from 'node:child_process';
 import { realpathSync } from 'node:fs';
 import { dirname, relative } from 'node:path';
@@ -26,7 +7,6 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 const ROOT = fileURLToPath(new URL('../..', import.meta.url));
 const posix = (p) => p.replace(/\\/g, '/');
 
-/** Each workspace crate: its name, its folder, and the folders of the path crates it depends on, all relative to `root`. */
 export function crateGraph(metadata, root = metadata.workspace_root) {
   const members = new Set(metadata.workspace_members);
   const rel = (p) => posix(relative(root, p));
@@ -39,7 +19,6 @@ export function crateGraph(metadata, root = metadata.workspace_root) {
     }));
 }
 
-/** The cargo arguments for the touched folders `dirs` (or the word `workspace`) on `graph` (crateGraph's shape). */
 export function scopeArgs(scope, graph) {
   const dirs = String(scope ?? '')
     .trim()
@@ -65,11 +44,9 @@ export function scopeArgs(scope, graph) {
   return names.flatMap((n) => ['-p', n]);
 }
 
-/** The crates whose tests each run in a job of their own; every other crate is in `rest`. ci.yml's matrices list PARTS. */
 export const SPLIT = ['svc-bank', 'svc-ledger', 'svc-agents'];
 export const PARTS = [...SPLIT, 'rest'];
 
-/** The `-p` arguments for `part`'s crates within `args` (scopeArgs' result) on `graph`: [] when the scope holds none. */
 export function partArgs(part, args, graph) {
   if (!PARTS.includes(part)) throw new Error(`rust-scope: no part ${part}; the parts are ${PARTS.join(', ')}`);
   const all = graph.map((c) => c.name);

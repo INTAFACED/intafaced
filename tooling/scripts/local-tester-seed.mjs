@@ -1,34 +1,13 @@
 #!/usr/bin/env node
-/**
- * The tester profile's seed service (HM-desks-03): runs the founder seed and the TEST content seed, in the order it is
- * given, once, and ends with what the TEST content seed reports it made.
- *
- *   APP_ENV=dev node tooling/scripts/local-tester-seed.mjs [step ...] [--state <dir>] [--notice-minutes <n>]
- *
- * A step is one of STEPS below, written as the compose file writes it ('local-tester-founders.mjs enrol'). With no step it
- * runs DEFAULT_STEPS. The compose `seed` service (docker-compose.apps.yml, profile `tester`) names its steps itself.
- * --notice-minutes goes to the `home` step alone (the TEST content seed checks the value); the compose service passes
- * none, so the tester's notice stays open for its default 30 days. A journey passes a short one.
- *
- * WHAT IT REFUSES. Before it runs anything, it exits 2 unless APP_ENV is exactly "dev" or "test" and NODE_ENV is not
- * "production": the same image started as staging or production seeds nothing. Each step then keeps its own guards
- * (the founder step's compose marker and its stack id, the TEST content seed's LOCAL_TEST flag and stack marker); this file sets those flags only after its own check passed, and never loosens them. A step that fails stops
- * the run with that step's exit code, so nothing after it runs.
- */
 import { spawnSync } from 'node:child_process';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const SCRIPTS = path.dirname(fileURLToPath(import.meta.url));
 
-/** Each step the seed service may run: its script, its arguments, and the flag that script asks for. */
 export const STEPS = Object.freeze({
   'local-tester-founders.mjs enrol': { script: 'local-tester-founders.mjs', args: ['enrol'], flag: 'LOCAL_TEST', state: true },
-  // The founders' own `full` verification requests, approved by the two TEST operators, as `pnpm local:stack`'s gates do:
-  // Home's bank needs it. The gates steps read their state folder from LOCAL_STACK_STATE, not --state.
   'local-test-gates.mjs verify': { script: 'local-test-gates.mjs', args: ['verify'], flag: 'LOCAL_TEST', stateEnv: true },
-  // The TEST personal transfer limits and fee, published with two-person approval, as the stack's gates do: Home's
-  // payment from founder b to founder a needs them.
   'local-test-gates.mjs terms': { script: 'local-test-gates.mjs', args: ['terms'], flag: 'LOCAL_TEST', stateEnv: true },
   'local-test-seed.mjs apply': { script: 'local-test-seed.mjs', args: ['apply'], flag: 'LOCAL_TEST', state: true },
   'local-test-seed.mjs home': { script: 'local-test-seed.mjs', args: ['home'], flag: 'LOCAL_TEST', state: true, notice: true },
@@ -43,7 +22,6 @@ export class GuardError extends Error {
   }
 }
 
-/** Throws unless this is a dev or test build. Reads nothing but the two variables. */
 export function assertTesterBuild(env) {
   if (env.NODE_ENV === 'production')
     throw new GuardError('refusing: NODE_ENV is "production". The tester seed runs on dev or test builds only.');
@@ -55,7 +33,6 @@ export function assertTesterBuild(env) {
   }
 }
 
-/** Takes `flag <value>` out of `args`; null when absent. A missing value refuses. */
 function takeOption(args, flag, what) {
   const at = args.indexOf(flag);
   if (at === -1) return null;
@@ -65,7 +42,6 @@ function takeOption(args, flag, what) {
   return value;
 }
 
-/** The steps to run, the state folder and the notice window, from the command line; an unknown step or argument refuses. */
 export function parseArgs(argv) {
   const args = [...argv];
   const state = takeOption(args, '--state', 'a directory');
@@ -77,7 +53,6 @@ export function parseArgs(argv) {
   return { steps, state, noticeMinutes };
 }
 
-/** Runs the steps in order; returns the exit code (0 when every step passed). `spawn` is how tests watch the calls. */
 export function main(argv, env = process.env, { spawn = spawnSync, log = (line) => process.stderr.write(`${line}\n`) } = {}) {
   let plan;
   try {

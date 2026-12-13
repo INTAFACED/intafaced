@@ -1,12 +1,8 @@
 import { defineProcedure, NO_INPUT } from './procedure.js';
 import { approvalPolicyRowsReadSchema, approvalPolicySetInputSchema, approvalPolicySetResultSchema } from './action-approval-policy.js';
 
-// Written by tooling/codemod/call-records from the router; edit freely, the codemod only appends.
-/** svc-identity `approvalPolicy.*`, one record per call: svc-identity mounts each (`mountRecord`) and every app caller calls it by its record. */
-
 const base = { service: 'svc-identity', module: 'identity', transport: 'trpc' } as const;
 
-/** Every governed type's row as identity reads it now, with its source and the version to bind a change to. */
 export const IDENTITY_APPROVAL_POLICY_ROWS = defineProcedure({
   ...base,
   name: 'identity.approvalPolicy.rows',

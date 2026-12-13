@@ -1,7 +1,3 @@
-//! `export-blank-map.public.test.ts`, case for case, through the door. A blank tax map is not
-//! an export: the slot stays empty, no figure, no balance on this service. The TypeScript counts posts on a memory
-//! ledger; the Rust ledger port has no write at all, so the service cannot post, and the fake counts reads instead.
-//! The screening refusal's `decision` detail is in-process only (tRPC sends `cause.code`), so the wire's code is checked.
 #![allow(
     clippy::unwrap_used,
     clippy::indexing_slicing,
@@ -19,13 +15,10 @@ use svc_tax::tax::{Account, Failure, HistoryEntry, Range, TAX_JURISDICTION_UNMAP
 use svc_tax::wire::Response;
 
 const USER: &str = "11111111-1111-4111-8111-111111111111";
-/// A ledger quantity the export must not reprint as a tax figure.
 const LEDGER_QTY: &str = "4.25";
 const BLANK_MAPS: [&str; 4] = ["", "   ", "{}", "[]"];
-/// This file proves the blank-list refusal: the owner's unsigned rows stay out (OWNER 258 (1)).
 const NO_UNSIGNED: (&str, &str) = ("INTAFACED_UNSIGNED_SANCTIONS_ROWS", "off");
 
-/// Holds the user's deposit of 4.25 BTC; counts every read.
 #[derive(Default)]
 struct Trap {
     reads: Mutex<usize>,
@@ -136,7 +129,6 @@ fn keeps_no_balance_of_its_own() {
         assert_eq!(code, "PRECONDITION_FAILED");
         assert!(message.contains(TAX_JURISDICTION_UNMAPPED));
     }
-    // The user's ledger still holds the deposit, and neither svc-tax nor a house account holds anything.
     let held = ledger.balances("user", USER).unwrap();
     assert_eq!(
         held.iter().map(|b| b.amount).collect::<Vec<_>>(),

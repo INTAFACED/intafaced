@@ -6,11 +6,9 @@ import { metricsCopy } from './metrics-copy';
 
 type T = ReturnType<typeof metricsCopy.useCopy>['t'];
 
-/** The input names a blank figure waits for, as the service names them (`missing_input`). */
 const KNOWN_INPUTS = ['available', 'usedMargin', 'maintenanceMargin', 'initialMargin', 'collateral', 'unrealizedPnl'] as const;
 type KnownInput = (typeof KNOWN_INPUTS)[number];
 
-/** Why figures are blank, as the service says it: one reason per kind, inputs in the order named, unknown inputs once. */
 function blankReasons(summary: MarginSummary): { mixed: boolean; equityNotPositive: boolean; inputs: (KnownInput | 'other')[] } {
   const codes = new Set(summary.missing.map((m) => m.code));
   const inputs = [
@@ -23,7 +21,6 @@ function blankReasons(summary: MarginSummary): { mixed: boolean; equityNotPositi
   return { mixed: codes.has('margin_assets_mixed'), equityNotPositive: codes.has('equity_not_positive'), inputs };
 }
 
-/** Why a figure is blank, in words. The haircut belongs to buying power, which this panel doesn't show. */
 function waitingFor(summary: MarginSummary, t: T): string | null {
   const reasons = blankReasons(summary);
   if (reasons.mixed) return t('Metrics mixed');
@@ -41,10 +38,6 @@ function waitingFor(summary: MarginSummary, t: T): string | null {
   return notes.length ? notes.join(' ') : null;
 }
 
-/**
- * Account metrics (D-margin-04): equity, available, used margin, maintenance margin and margin ratio, each read from the
- * service's margin summary and shown to its last digit. Nothing here is summed in the browser.
- */
 export function AccountMetrics({ asset }: { asset: string }) {
   const { t } = metricsCopy.useCopy();
   const summary = useMarginSummary(asset);
@@ -53,7 +46,6 @@ export function AccountMetrics({ asset }: { asset: string }) {
       <h2 className="lt-panel-title">{t('Metrics heading')}</h2>
       <LoadGate load={summary} thing={t('Metrics thing')}>
         {(s) => {
-          // A figure is drawn only in the asset the service named; with no asset named there is nothing to draw it in.
           const money = (v: string | null) =>
             v === null || s.asset === null ? fmtAmount(null) : `${fmtAmount(v, { places: 18 })} ${s.asset}`;
           const flat = s.positions === 0;

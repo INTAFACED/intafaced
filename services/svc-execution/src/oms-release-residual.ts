@@ -1,10 +1,3 @@
-/**
- * Release leftover residual already on an expired parent.
- *
- * Hands the retained leftover through ledger-client. This door never
- * invents an amount from duration, slices, or the clock, never invents
- * a fill or cancel, and does not touch matching.
- */
 import { formatAmount, parseAmount } from '@intafaced/ledger-client';
 import type { EmsOrderStore } from './oms-ems-store.js';
 import type { AlgoKind, ApprovedAlgoParent, ApprovedAlgoParentStore } from './oms-start.js';

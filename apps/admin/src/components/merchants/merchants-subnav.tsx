@@ -27,7 +27,6 @@ const MERCHANT_SECTIONS = [
   { href: '/merchants/treasury', label: 'Treasury and halts', match: (p: string) => p.startsWith('/merchants/treasury') },
 ] as const;
 
-/** Second-level navigation for the Merchants module. Links only; the pages and BFF enforce access. */
 export function MerchantsSubnav() {
   const pathname = usePathname() ?? '';
   return (

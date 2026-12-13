@@ -1,9 +1,5 @@
 import { defineCopy } from '../shared/i18n';
 
-/**
- * What a blocked room waits for, in a customer's words. A feature row's `waitsFor` is one of these keys,
- * so the type refuses a reason with no entry here, and each language below must write every one.
- */
 const messages = {
   'custody withdrawals to be connected': 'custody withdrawals to be connected',
   'published settlement rules for live option orders': 'published settlement rules for live option orders',

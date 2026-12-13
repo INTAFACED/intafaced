@@ -8,7 +8,6 @@ import { useFreshnessClock } from './use-freshness-clock.js';
 
 type ChipShape = 'dot' | 'ring' | 'dashed' | 'slashed';
 
-// Each kind has a colour, a shape and a word, so colour is never the only cue.
 const look: Record<Freshness, { tone: string; shape: ChipShape; label: string }> = {
   live: { tone: 'text-accent-text', shape: 'dot', label: 'Live' },
   stale: { tone: 'text-warn', shape: 'ring', label: 'Stale' },
@@ -59,27 +58,20 @@ function Shape({ shape }: { shape: ChipShape }) {
 }
 
 export interface StatusChipProps extends Omit<React.ComponentProps<'span'>, 'children'> {
-  /** Fixed kind. If omitted it is derived from asOf / now / staleAfterMs / refused with freshnessOf. */
   kind?: Freshness;
   asOf?: AsOf;
-  /** Epoch ms. Leave it out and the chip keeps its own clock and turns Stale by itself; pass it only for stable tests and screenshots, or if your screen re-renders on its own clock. */
   now?: number;
   staleAfterMs?: number | null;
   refused?: boolean;
-  /** Replaces the default English words. */
   labels?: Partial<Record<Freshness, string>>;
-  /** Draw "<Word> · as of 14:03:07" (needs a usable asOf). */
   showAsOf?: boolean;
-  /** Replaces the English "as of" in the line above. */
   asOfLabel?: string;
   timeZone?: string;
   locale?: string;
-  /** Why it is unknown or refused. Shown in the title and in an sr-only span (a title alone is not read reliably). */
   reason?: string;
   density?: Density;
 }
 
-/** Data-freshness chip: a shape plus a word (Live, Stale, Unknown, Refused). Announced politely as a status. */
 export function StatusChip({
   kind,
   asOf,

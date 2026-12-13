@@ -1,7 +1,3 @@
-/**
- * Whether an out-of-app gateway is configured. A set URL is not a liveness
- * probe, and `accepted` is not an end-device delivered fact.
- */
 export interface GatewayHealth<C extends 'email' | 'push'> {
   readonly channel: C;
   readonly configured: boolean;

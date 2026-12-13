@@ -7,12 +7,6 @@ import type { Outcome } from '@/lib/trade-ops/outcome';
 import { checkLookup, marginRatioText, positionStatusWord, type PositionRow, type PositionsAnswer } from '@/lib/trade-ops/positions-model';
 import { OutcomeNotice } from './outcome-notice';
 
-/**
- * Positions room: lookup form (user id, position id), the table and the detail pane. A search is a real request to
- * svc-trade's operator read. Mark price, liquidation price, margin ratio and PnL are not served yet, so they draw a
- * dash (not read, never zero). A refusal is shown in words with the service's own code.
- */
-
 const columns: TableColumn<PositionRow>[] = [
   { id: 'market', header: 'Market', value: (p) => p.market, sortable: true },
   { id: 'side', header: 'Side', value: (p) => (p.side === 'long' ? '▲ Long' : '▼ Short'), width: 80 },

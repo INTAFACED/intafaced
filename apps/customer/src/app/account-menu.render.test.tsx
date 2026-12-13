@@ -3,22 +3,11 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-// TEST data only. Each test chooses who is signed in, what the three identity reads answer and which profiles exist.
 const USER = '12345678-1234-4234-8234-123456789abc';
 const world = vi.hoisted(() => ({
   reads: {} as Record<string, () => Promise<unknown>>,
   profiles: {} as unknown,
   navigated: [] as string[],
-}));
-vi.mock('../features/session/session', () => ({
-  useSession: () => ({
-    userId: USER,
-    profiles: world.profiles,
-    api: {
-      query: (_module: string, procedure: string) => world.reads[procedure]!(),
-      call: (record: { path: string }) => world.reads[record.path]!(),
-    },
-  }),
 }));
 vi.mock('./location', async (original) => {
   const real = await original<typeof import('./location')>();
@@ -27,6 +16,7 @@ vi.mock('./location', async (original) => {
 
 import { AccountMenuBody } from './AccountMenu';
 import { savePreferences } from '../shared/preferences';
+import { TestSessionProvider } from '../features/session';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 let host: HTMLDivElement;
@@ -43,11 +33,26 @@ const profiles = (over: Record<string, unknown> = {}) => ({
   reload: vi.fn(),
   ...over,
 });
-const tick = () => act(async () => void (await new Promise((resolve) => setTimeout(resolve, 0))));
+const tick = () => act(async () => void (await new Promise<void>((resolve) => setImmediate(resolve))));
 async function open() {
   root = createRoot(host);
   const mounted = root;
-  await act(async () => mounted.render(<AccountMenuBody close={() => closed++} onSignOut={() => signedOut++} />));
+  await act(async () =>
+    mounted.render(
+      <TestSessionProvider
+        value={{
+          userId: USER,
+          profiles: world.profiles,
+          api: {
+            query: (_module: string, procedure: string) => world.reads[procedure]!(),
+            call: (record: { path: string }) => world.reads[record.path]!(),
+          },
+        }}
+      >
+        <AccountMenuBody close={() => closed++} onSignOut={() => signedOut++} />
+      </TestSessionProvider>,
+    ),
+  );
   await tick();
 }
 

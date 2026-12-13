@@ -16,20 +16,20 @@ describe('a comment holding a secret (J-support-public-20 #5)', () => {
       'my card is 4111 1111 1111 1111',
       '5555-5555-5555-4444',
       'amex 378282246310005',
-      'card 4111 1111 1111 1111 123 exp 12 28', // with its code and expiry after it
-      '2 cards: 4111111111111111', // a count before it
+      'card 4111 1111 1111 1111 123 exp 12 28',
+      '2 cards: 4111111111111111',
     ])
       expect(findCommentSecret(text), text).toBe('card_number');
   });
 
   it('leaves alone digits that are not a card number', () => {
     for (const text of [
-      'order 4111111111111112 failed', // fails Luhn
-      'reference 1234567890123452', // starts with 1
-      'amount 0.00041111 BTC at 1698765432', // too short a run
-      'tx 0x4111111111111111abc', // inside a hex string
+      'order 4111111111111112 failed',
+      'reference 1234567890123452',
+      'amount 0.00041111 BTC at 1698765432',
+      'tx 0x4111111111111111abc',
       'call +44 20 7946 0958',
-      'withdrawal 2026-10-30 of 1250 to 0412 3456 7890', // a date, an amount and a phone number in one run
+      'withdrawal 2026-10-30 of 1250 to 0412 3456 7890',
     ])
       expect(findCommentSecret(text), text).toBeNull();
   });

@@ -11,14 +11,6 @@ import type { LinksDeskReply, LinksView, PreviewView } from '@/lib/academy/links
 import type { AcademyLearnerItemLock } from '@intafaced/contracts/academy-courses';
 import { AcademyNav, Failed, Outcome } from '@/components/academy-courses-desk';
 
-/**
- * PREVIEW AS NEW LEARNER AND PRIVATE LINKS (AC-catalogue-03).
- *
- * The preview is svc-academy's learner view of the stored course: the real syllabus with each item's lock, as a reader
- * who has not enrolled sees it. Opening it writes nothing. A private link opens the course's unlisted page on the
- * customer app before the course is listed; its key is shown once, when it is made, and a revoked link opens nothing.
- */
-
 const LOCK: Record<AcademyLearnerItemLock, string> = {
   enrol: 'Locked until you enrol',
   enrolment_closed: 'Locked: enrolment is closed while the course is not published',
@@ -100,7 +92,6 @@ export function AcademyCoursePreview({ courseId, initial }: { courseId: string; 
   );
 }
 
-/** The course's private links: make one with a reason (its address is shown once), and revoke one with a reason. */
 export function CoursePrivateLinks({ courseId }: { courseId: string }) {
   const [view, setView] = useState<LinksView | null>(null);
   const [read, setRead] = useState(false);

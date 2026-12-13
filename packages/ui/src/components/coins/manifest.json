@@ -44,10 +44,10 @@
     "DOGE": {
       "file": "doge.svg",
       "source": "https://github.com/0xa3k5/web3icons",
-      "sourcePath": "raw-svgs/tokens/background/DOGE.svg",
+      "sourcePath": "raw-svgs/tokens/branded/DOGE.svg",
       "commit": "172f57f38fca75007002a4d707e08f33d82ba3a5",
       "licence": "MIT",
-      "copied": "2026-11-25"
+      "copied": "2026-12-12"
     },
     "HYPE": {
       "file": "hype.svg",
@@ -84,10 +84,19 @@
     "ARB": {
       "file": "arb.svg",
       "source": "https://github.com/0xa3k5/web3icons",
-      "sourcePath": "raw-svgs/tokens/background/ARB.svg",
+      "sourcePath": "raw-svgs/networks/branded/arbitrum-one.svg",
       "commit": "172f57f38fca75007002a4d707e08f33d82ba3a5",
       "licence": "MIT",
-      "copied": "2026-11-25"
+      "copied": "2026-12-12"
+    },
+    "SOL": {
+      "file": "sol.svg",
+      "gradients": true,
+      "source": "https://github.com/0xa3k5/web3icons",
+      "sourcePath": "raw-svgs/networks/branded/solana.svg",
+      "commit": "172f57f38fca75007002a4d707e08f33d82ba3a5",
+      "licence": "MIT",
+      "copied": "2026-12-12"
     },
     "IFC": {
       "file": null,

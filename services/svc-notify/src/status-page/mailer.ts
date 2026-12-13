@@ -1,13 +1,3 @@
-/**
- * How a status subscription email leaves (SP-status-04). Two transports, and none is assumed:
- *
- * - `gateway`: the email channel the owner configured (NOTIFY_EMAIL_GATEWAY_URL and _TOKEN), with NOTIFY_PUBLIC_ORIGIN so
- *   the links in the message open the site. Either missing means no sender.
- * - `local-outbox`: a LOCAL-TEST line per message in a file on this machine, for the local stack and test rigs. Selecting
- *   it outside APP_ENV exactly `dev` or `test` refuses at boot, as svc-identity's local outbox does.
- *
- * With no sender a message is not attempted: the delivery row records `vendor.email` and the page says so.
- */
 import { appendFile, mkdir } from 'node:fs/promises';
 import path from 'node:path';
 import { ChannelDeliveryError, ChannelRefusal, type NotificationChannel } from '../channels/channel.js';
@@ -18,9 +8,7 @@ export type StatusMail = {
   readonly to: string;
   readonly subject: string;
   readonly text: string;
-  /** Business key: `<event>:<subscriber>:r<revision>:email`. A transport that honours it sends once. */
   readonly key: string;
-  /** What the mail is for, as the LOCAL TEST outbox labels it. Status mail when absent; `guest-verify` for the guest door. */
   readonly purpose?: 'status' | 'guest-verify';
 };
 
@@ -28,11 +16,8 @@ export type MailOutcome =
   { readonly status: 'accepted' } | { readonly status: 'refused'; readonly code: string } | { readonly status: 'failed' };
 
 export interface StatusMailer {
-  /** Which transport sends: the owner's gateway, the LOCAL TEST outbox, or none. */
   readonly kind: 'gateway' | 'local-outbox' | null;
-  /** `vendor.email` when nothing can send; null when a message would be attempted. */
   readonly notConnected: 'vendor.email' | null;
-  /** Prepended to the paths in a message. Empty for the local outbox, whose reader knows the site. */
   readonly origin: string;
   send(mail: StatusMail): Promise<MailOutcome>;
 }
@@ -99,7 +84,6 @@ class GatewayMailer implements StatusMailer {
   }
 }
 
-/** Picks the transport at boot. Throws for a local outbox outside dev or test, or with no absolute path. */
 export function openStatusMailer(input: {
   appEnv: string | undefined;
   transport: string | undefined;

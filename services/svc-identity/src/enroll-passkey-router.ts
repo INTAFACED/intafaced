@@ -34,10 +34,6 @@ const registrationResponse = z.object({
   ...stepUpFields,
 });
 
-/**
- * Top-level enroll (not nested under webauthn) so mergeRouters cannot replace
- * webauthn.registerVerify. identity:write. RP id/origin required. No invented secret.
- */
 export function createEnrollPasskeyRouter(
   sql: Sql,
   rp: PasskeyRp,

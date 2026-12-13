@@ -1,22 +1,10 @@
-// garden/no-made-up-principal: product code that writes a person's authority by hand.
-// A principal is what svc-identity verified about a caller: whose it is, what it may do (`scopes`) and the person's level
-// (`tier`). An object that spells all three with the tier written in, `{ userId, scopes: ['trade:write'], tier: 'basic' }`,
-// claims a level nobody checked, and every door that asks `requireTradeTier(principal, 'basic')` then passes whatever the
-// person's real level is. The CI review found it twice in four days, each a security FAIL: the live-run supervisor placing
-// strategy orders as a made-up `tier: 'basic'` (J-algo-dev-07, 12 Nov) and the protection engine's `engineActor`
-// (J-derivatives-03, 12 Nov). The copy they had to follow is on main: svc-trade's operator cancel and reader
-// (src/admin/wire.ts). The fix acts with the principal the request carried, or rebuilds a stored one through the one
-// supported way (svc-trade src/algo/durable-principal.ts, which never writes a tier in). Judged by the lint ratchet:
-// a new copy fails, the copies on main are the baseline (tooling/ci/lint-ratchet.mjs).
 const TEST_FILE =
   /(\.(test|spec|testkit)\.[cm]?[jt]sx?$)|(\.pw\.[cm]?[jt]s$)|(\/(test|tests|__tests__|testing)\/)|(test-harness|testkit|\/testing\.|\.mock\.)/u;
 const PRODUCT = /(?:^|\/)(?:services|packages|apps)\/[^/]+\/src\//u;
-// Where a principal is made from a verified credential: the token code and the identity service that issues it.
 const ISSUERS = /(?:^|\/)(?:packages\/auth|services\/svc-identity)\/src\//u;
 
 const keyOf = (p) => (p.type === 'Property' && !p.computed ? (p.key?.name ?? (p.key?.type === 'Literal' ? p.key.value : null)) : null);
 
-// The tier as written, through `as const`, `satisfies` and `!`; a template with no `${}` is a string too.
 const tierText = (value) => {
   let v = value;
   while (v && (v.type === 'TSAsExpression' || v.type === 'TSSatisfiesExpression' || v.type === 'TSNonNullExpression')) v = v.expression;

@@ -1,12 +1,10 @@
 import { defineCopy } from '../../shared/i18n';
 
-// English source only (the other languages fall back to it and say so). Plain words, one idea per sentence.
 export const deskCopy = defineCopy('support-desk', {
   tabsLabel: 'Support sections',
   tabHelp: 'Help articles',
   tabRequests: 'Your requests',
   tabNew: 'New request',
-  // Help articles
   helpIntro: 'Search the answers we have published. Most questions about signing in, orders and security are covered here.',
   searchHelp: 'Search help',
   search: 'Search',
@@ -27,7 +25,6 @@ export const deskCopy = defineCopy('support-desk', {
   readArticle: 'Open the full article',
   articleVersion: 'Version {version}',
   startRequestFromHelp: 'Did not find it? Start a request',
-  // Requests list
   requestsIntro: 'Everything you have asked us, newest activity first.',
   filterLabel: 'Show requests',
   filterAll: 'All',
@@ -69,7 +66,6 @@ export const deskCopy = defineCopy('support-desk', {
   started: 'Started',
   lastActivity: 'Last activity',
   topic: 'Topic',
-  // Request detail
   back: 'Back to your requests',
   yourMessage: 'Your message',
   conversation: 'Conversation',
@@ -157,7 +153,10 @@ export const deskCopy = defineCopy('support-desk', {
   attachTitle: 'Attach this file?',
   attachConfirm: 'Attach file',
   attachDone: 'File attached',
-  attachLimitsLine: 'Up to {count} files per request, each up to {size}. Accepted types: {types}.',
+  attachLimitsLine: {
+    one: 'Up to {count} file per request, up to {size}. Accepted types: {types}.',
+    other: 'Up to {count} files per request, each up to {size}. Accepted types: {types}.',
+  },
   attachLimitsOff: 'Attaching files is switched off. Describe what you see in your message instead.',
   attachLimitsUnread: 'We could not read the file limits just now. You can still try: our service checks every file.',
   attachFilesHeading: 'Files on this request',
@@ -174,7 +173,6 @@ export const deskCopy = defineCopy('support-desk', {
   attachNoFile: 'Pick a file first.',
   attachEmpty: 'That file is empty. Pick another one.',
   attachUnreadable: 'Your browser could not read that file. Pick it again.',
-  // Plain answers to the support service's refusals
   refuseForbidden: 'Your account is not allowed to do this. Nothing was changed.',
   refuseSignedOut: 'You are signed out. Sign in again, then repeat this. Nothing was changed.',
   refuseNotFound: 'We could not find that request on your account. Nothing was changed.',
@@ -211,7 +209,6 @@ export const deskCopy = defineCopy('support-desk', {
   refuseFeedbackOff: 'Rating answers is switched off in this build, so this vote was not kept.',
   refuseFeedbackRequest: 'A support request from an answer needs a "No" vote and a few words about what was missing.',
   refuseFeedbackLong: 'That comment is longer than 2,000 characters, so nothing was sent. Shorten it and send again.',
-  // Help article feedback and related articles
   feedbackQuestion: 'Did this answer help?',
   feedbackYes: 'Yes, it helped',
   feedbackNo: 'No, it did not',
@@ -225,7 +222,6 @@ export const deskCopy = defineCopy('support-desk', {
   relatedHeading: 'Related articles',
   relatedNone: 'No related articles.',
   relatedLoading: 'Looking for related articles…',
-  // New request
   newIntro: 'Tell us what happened and what you expected. The more exact you are, the faster we can help.',
   newWarning: 'Never include your password, recovery codes or one-time codes. Our team will never ask for them.',
   topicField: 'Topic',
@@ -246,6 +242,11 @@ export const deskCopy = defineCopy('support-desk', {
   priorityRow: 'Priority',
   typeRow: 'Type',
   propertyNone: 'None set',
+  detailsHeading: 'Details',
+  statusRow: 'Status',
+  readWaiting: 'Reading this request',
+  readFailed: 'We could not read this just now.',
+  readRetry: 'Try again',
   priority_low: 'Low',
   priority_normal: 'Normal',
   priority_high: 'High',

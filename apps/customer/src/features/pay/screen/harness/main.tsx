@@ -1,6 +1,3 @@
-// Test harness only. Mounts the Pay screen (by path) with the real theme and providers but without the app shell, signed
-// in as a labelled fake user (add ?signedout=1 to stay signed out). Every API call is answered by the Playwright test:
-// no service is contacted.
 import '../../../../shared/styles.css';
 import '../../../../app/public-styles';
 import '../../../../app/redesign.css';

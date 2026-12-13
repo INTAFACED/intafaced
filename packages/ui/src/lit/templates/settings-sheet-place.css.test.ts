@@ -4,9 +4,6 @@ import { describe, expect, it } from 'vitest';
 
 const css = readFileSync(fileURLToPath(new URL('./templates.css', import.meta.url)), 'utf8');
 
-// A modal dialog is centred by the browser's own `margin: auto`. The settings room zeroes the margins of the cards in its
-// sections slot; a sheet opened from that slot (Security's "Add passkey") took the zero too and opened in the
-// screen's top corner. Every rule there that sets a margin on the slot's children leaves a dialog out.
 describe("the settings room's sections slot", () => {
   it('never sets the margin of a dialog it holds', () => {
     const rules = [...css.matchAll(/([^{}]+)\{([^}]*)\}/g)]

@@ -16,17 +16,6 @@ import { treasuryHolder, treasuryReadTransport, treasuryWriteTransport } from '@
 import type { PlaceForm } from './holds';
 import { OPS_STAFF_HOLDS_LIST } from '@intafaced/contracts/ops-staff-holds-procedures';
 
-/**
- * The console's hops to svc-ops' staff holds (OPS-accounts-desk-01, J-ops-console-04 #2-#5).
- *
- * The list goes as the signed-in founder (`admin:read`). Place, release and confirm move value, so svc-ops asks for
- * `admin:treasury`, which a founder session never carries: they go on the treasury transport (`ADMIN_TREASURY_TOKEN`), as the
- * posting freeze and the reconciliation run do. svc-ops records the credential's holder as the one who asked, and spends a
- * release or confirm approval only for the founder who proposed it, so this console sends a hold action only while the
- * signed-in founder is that holder, and otherwise says so and sends nothing.
- */
-
-/** Why this founder cannot act on holds from this console, or null when they can. */
 export function holdWritesParked(ctx: FounderCallContext): RefusalView | null {
   const transport = treasuryReadTransport();
   if ('reason' in transport) return { ...explainRefusal('admin.ledger_unconfigured', 503, false), body: transport.reason };
@@ -65,7 +54,6 @@ export async function readHolds(ctx: FounderCallContext, userId: string): Promis
   return founderRecordCall(ctx, OPS_STAFF_HOLDS_LIST, { userId });
 }
 
-/** What a hold action's answer proves, in words. `settling` is never a success: the ledger has not answered yet. */
 function holdReply(result: StaffHoldResult, holdNo: string | null, verb: string): ExecuteReply {
   if (holdNo !== null && result.hold.holdNo !== holdNo)
     return { ok: false, refusal: explainRefusal('admin.ops_invalid_response', 502, true) };
@@ -96,7 +84,6 @@ export async function placeHold(ctx: FounderCallContext, form: PlaceForm): Promi
   return holdReply(result.data, null, 'hold');
 }
 
-/** Run an approved release or confirm on the treasury transport; svc-ops spends the approval once. */
 export function holdExecute(ctx: FounderCallContext): ExecuteFn {
   return async (request, ids) => {
     if (request.kind !== 'ops.hold.release' && request.kind !== 'ops.hold.confirm')

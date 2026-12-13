@@ -1,7 +1,3 @@
-//! `url_field` is `z.string().url()`: zod 4.6.7 trims the value, checks it, and hands on the trimmed value with its tabs
-//! and newlines stripped (`zod/v4/core/schemas.js`, `$ZodURL`). A padded `OTEL_EXPORTER_OTLP_ENDPOINT` that passed the
-//! check but kept its padding broke every export once `/v1/traces` was appended (#10068).
-
 use std::collections::BTreeMap;
 
 use service_kit::env::{Fields, otel, url_field};

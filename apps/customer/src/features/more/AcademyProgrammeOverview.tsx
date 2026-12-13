@@ -39,7 +39,6 @@ import { ACADEMY_AMBASSADOR_BADGE } from '@intafaced/contracts/academy-ambassado
 import { ACADEMY_LEAVE_CERT_PATH } from '@intafaced/contracts/academy-leave-cert-path-procedures';
 import { badge } from '@intafaced/contracts/customer-more-academyprogrammeoverview';
 
-/** Programme depth from real answers, drawn with the kit: path enrolment, prerequisites, grants, ambassador status and residency pay state. */
 export function AcademyProgrammeOverview({ action }: { action: ProgrammeAction }) {
   const overview = useAcademyTracking();
   return (
@@ -57,7 +56,6 @@ export function AcademyProgrammeOverview({ action }: { action: ProgrammeAction }
   );
 }
 
-/** What an enrolment card may do, and why not. The reason is the one the person can act on first. */
 function programmeGuards(input: {
   signedIn: boolean;
   enrolments: 'loading' | 'failed' | 'ready';
@@ -78,9 +76,7 @@ function programmeGuards(input: {
     leave: common ?? (input.enrolled ? busy : 'refEnrollmentNotFound'),
   };
 }
-/** Why the shared Academy action is not free: this page's own request is in flight, or an earlier one was never confirmed. */
 export type ProgrammeBusy = 'inflight' | 'unconfirmed' | null;
-/** The shared Academy action, with the two facts that tell its busy states apart when the hook offers them. */
 export type ProgrammeAction = ActionControls & { busy?: boolean; snapshot?: { status: string; known?: unknown } };
 function busyOf(action: ProgrammeAction): ProgrammeBusy {
   if (action.busy) return 'inflight';
@@ -108,7 +104,6 @@ const changed = () => ({
   code: 'academy.original_changed',
   message: 'The original Academy request remains unresolved.',
 });
-/** Typed Academy refusals reach the shared action panel in plain words, in the language the person reads. */
 function worded<T extends Extract<ApiResult<unknown>, { ok: false }>>(result: T): T {
   const key = academyRefusalKey(result);
   if (!key) return result;
@@ -153,7 +148,6 @@ function PathProgrammes({ lessons, action }: { lessons: readonly LessonSummary[]
       done: reloadEnrolments,
     });
   const leaveStage = (path: AcademyPath) => {
-    // One reference for this decision: the service answers a repeat of it with the first leave, so a resend cannot leave twice.
     const clientRequestId = newLeaveId();
     action.stage({
       title: () => copy.t('leaveTitle'),
@@ -193,7 +187,6 @@ function PathProgrammes({ lessons, action }: { lessons: readonly LessonSummary[]
   );
 }
 
-/** Enrolments read back from Academy, then one card per programme whose buttons state why they are off. Pure: state arrives as props. */
 function PathProgrammesView({
   enrolments,
   reload,
@@ -314,7 +307,6 @@ function PathProgrammesView({
   );
 }
 
-/** A grant's name: its certificate's title, or for a programme certificate (AC-programmes-01) that word and its address. */
 function grantTitle(t: (typeof copy)['t'], tracking: Tracking, certId: string): string {
   const programme = /^programme:(.+)$/.exec(certId)?.[1];
   if (programme) return `${t('programmeCertTitle')} · ${programme}`;

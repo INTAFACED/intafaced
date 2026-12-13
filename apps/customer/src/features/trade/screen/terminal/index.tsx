@@ -1,9 +1,3 @@
-/**
- * Terminal (/trade/terminal, J-copy-bots-otc-30, CB-order-controls-05): one MetaTrader-style view of the person's own
- * open orders, ended orders and fills, copied positions with their close, and algo orders with their child orders, plus a
- * DOM tab that is a labelled preview (the engine it needs is not connected). Every row is read from the service; each
- * part is the room that already owns it (the Execution blotter and algo list, the Copy room's copied positions).
- */
 import { useId, useMemo, useState } from 'react';
 import type { ScreenProps } from '../../../../app/screen-types';
 import { useSession } from '../rooms/ui';
@@ -34,7 +28,6 @@ import { CandlestickChart } from 'lucide-react';
 type TabId = 'orders' | 'history' | 'positions' | 'algo' | 'dom';
 const TABS: readonly TabId[] = ['orders', 'history', 'positions', 'algo', 'dom'];
 
-/** Each panel fits between the fixed bars (`terminal.css`, `.terminal-panel`). */
 const PANEL = 'lt-stack terminal-panel';
 
 function OrdersTab({ parents }: { parents: readonly ParentRead[] }) {
@@ -59,7 +52,6 @@ function OrdersTab({ parents }: { parents: readonly ParentRead[] }) {
         )}
       </Gate>
       {open.status === 'ready' && rows.length === 0 ? (
-        // Nothing open yet: what the terminal gathers and the one place to start.
         <FirstState
           icon={<CandlestickChart size={24} />}
           title={t('First title')}
@@ -80,7 +72,6 @@ function HistoryTab({ parents }: { parents: readonly ParentRead[] }) {
   const fills = useFills(true);
   const childOf = useMemo(() => childParents(parents.flatMap((p) => (p.ok ? [{ id: p.id, children: p.parent.children }] : []))), [parents]);
   const orders = useMemo(() => buildBlotter([], closed.status === 'ready' ? closed.data : [], [], [], childOf), [closed, childOf]);
-  // Fills are linked to their orders by the order id each fill names; the orders lists are passed so each fill keeps its source.
   const fillRows = useMemo(
     () =>
       buildBlotter([], closed.status === 'ready' ? closed.data : [], fills.status === 'ready' ? fills.data : [], [], childOf).filter(
@@ -224,7 +215,6 @@ function AlgoTab({
   );
 }
 
-/** Sample levels for the DOM preview. Labelled as sample and TEST everywhere they show; never a price from any book. */
 const SAMPLE_LEVELS: ReadonlyArray<{ id: string; side: 'ask' | 'bid'; price: string; size: string }> = [
   { id: 'a3', side: 'ask', price: '100.30', size: '1.5' },
   { id: 'a2', side: 'ask', price: '100.20', size: '0.8' },

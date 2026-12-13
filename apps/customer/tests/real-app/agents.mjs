@@ -69,9 +69,18 @@ export async function openAgents(page, agents, section) {
   if (section) await agentSection(page, section);
 }
 
-/** Opens one section of the Agents room by its button in "Agent sections". */
+/**
+ * Opens one section of the Agents room. The drawn home (`project-state decision PR #4818`: an old-screen test may change to
+ * the approved design) has no section bar: its "All activity" opens the sections, each still one button in "Agent
+ * sections", so every section a step opened is opened here by its name as before.
+ */
 export async function agentSection(page, name) {
-  await page.getByRole('group', { name: 'Agent sections' }).getByRole('button', { name, exact: true }).click(UNBUILT);
+  const main = page.getByRole('main');
+  const sections = main.getByRole('group', { name: 'Agent sections' });
+  const all = main.getByRole('button', { name: 'All activity', exact: true });
+  await expect(sections.or(all).first()).toBeVisible(UNBUILT);
+  if (!(await sections.isVisible())) await all.click(UNBUILT);
+  await sections.getByRole('button', { name, exact: true }).click(UNBUILT);
 }
 
 /** A catalogue card by the agent's name. */
@@ -81,6 +90,19 @@ export const agentCard = (page, name) =>
     .getByRole('article')
     .filter({ has: page.getByRole('heading', { name, exact: true }) });
 
+export async function everyAgent(page) {
+  const find = page.getByRole('main').getByRole('button', { name: 'Search and sort', exact: true });
+  if ((await find.getAttribute('aria-pressed')) !== 'true') await find.click(UNBUILT);
+}
+
+/** Opens an agent's Details from its catalogue row; returns the sheet, which holds the key that opens a session. */
+export async function agentDetails(page, name) {
+  await agentCard(page, name).getByRole('button', { name: 'Details', exact: true }).click(UNBUILT);
+  const sheet = page.getByRole('main').getByRole('dialog', { name, exact: true });
+  await expect(sheet).toBeVisible(UNBUILT);
+  return sheet;
+}
+
 /** A table drawn by the app's DataTable: the region named `name`, holding the table. */
 export const tableIn = (scope, name) => scope.getByRole('region', { name, exact: true }).getByRole('table');
 
@@ -88,13 +110,16 @@ export const tableIn = (scope, name) => scope.getByRole('region', { name, exact:
 export const OWN_AGENT = 'TEST helper';
 
 /**
- * Creates the person's own agent from the template picker on /agents/new (the builder, J-agents-03) with a per-session
+ * Creates the person's own agent from the builder's service starter (/agents/new, J-agents-03) with a per-session
  * cap, so a journey that starts from "an agent of the person's own" has one. Fails at the builder while it is unbuilt.
  */
 export async function createOwnAgent(page, { cap = '1', name = OWN_AGENT } = {}) {
   await page.goto('/agents');
   await clickNewAgent(page);
-  const picker = page.getByRole('region', { name: 'Templates', exact: true });
+  await page.keyboard.press('Escape');
+  await agentSection(page, 'Sessions');
+  await page.getByRole('main').getByRole('link', { name: 'Make a service agent', exact: true }).click(UNBUILT);
+  const picker = page.getByRole('main').getByRole('region', { name: 'Templates', exact: true });
   await picker.getByRole('button', { name: 'Use the service starter', exact: true }).click(UNBUILT);
   const builder = page.getByRole('form', { name: 'Agent builder', exact: true });
   await builder.getByRole('textbox', { name: /^Name/ }).fill(name);
@@ -112,17 +137,17 @@ const SIGN_IN_RECOVERY = { timeout: 60_000 };
 
 /**
  * Clicks "New agent" on /agents once the app has checked the sign-in. A page load whose sign-in check gets no answer
- * shows "We could not check your sign-in" and asks again by itself after 5 s, so the link can come only after the 5 s
+ * shows "We could not check your sign-in" and asks again by itself after 5 s, so the key can come only after the 5 s
  * an unbuilt part is given (UNBUILT); that wait is the app's own recovery, not an unbuilt room. As J-agents-11's start
- * met it on main in run 47204360915. The link itself still has only UNBUILT once the room is drawn.
+ * met it on main in run 47204360915. The key itself still has only UNBUILT once the room is drawn.
  */
 export async function clickNewAgent(page) {
   const main = page.getByRole('main');
-  const link = main.getByRole('link', { name: 'New agent', exact: true });
+  const key = main.getByRole('link', { name: 'New agent', exact: true });
   const unchecked = main.getByRole('heading', { name: SIGN_IN_UNCHECKED, exact: true });
-  await expect(link.or(unchecked).first()).toBeVisible();
+  await expect(key.or(unchecked).first()).toBeVisible();
   if (await unchecked.isVisible()) await expect(unchecked).toBeHidden(SIGN_IN_RECOVERY);
-  await link.click(UNBUILT);
+  await key.click(UNBUILT);
 }
 
 /** Saves the builder's draft and waits for its "Draft saved." answer, whatever other status the form shows meanwhile. */
@@ -131,19 +156,29 @@ export async function saveDraft(builder) {
   await expect(draftSaved(builder)).toHaveCount(1);
 }
 
-/** Opens one page of the person's own agent (Limits, Rules, Test, Memory, ...) from My agents. Its pages are the app's
- * Tabs, a group of buttons named "Agent pages", as the room's own sections are. */
+/** The agent's sections (Build, Limits, Rules, Test, Memory, ...), a group of buttons named "Agent pages". The agent's
+ * page is the drawn screen; its sections are one tap away, behind the Limits panel's Change. */
+export async function agentPages(page) {
+  const group = page.getByRole('group', { name: 'Agent pages' });
+  const change = page.getByRole('main').getByRole('button', { name: 'Change', exact: true });
+  await expect(group.or(change).first()).toBeVisible(UNBUILT);
+  if (!(await group.isVisible())) await change.click();
+  await expect(group).toBeVisible();
+  return group;
+}
+
+/** Opens one page of the person's own agent (Limits, Rules, Test, Memory, ...) from My agents. */
 export async function openOwnAgent(page, agents, tab) {
   await openAgents(page, agents);
   await page.getByRole('main').getByRole('link', { name: OWN_AGENT, exact: true }).click(UNBUILT);
   await expect(page.getByRole('main').getByRole('heading', { name: OWN_AGENT, level: 1 })).toBeVisible();
-  if (tab) await page.getByRole('group', { name: 'Agent pages' }).getByRole('button', { name: tab, exact: true }).click(UNBUILT);
+  if (tab) await (await agentPages(page)).getByRole('button', { name: tab, exact: true }).click(UNBUILT);
 }
 
 /** Opens a Navigator session from the catalogue through its review sheet; returns the session id the workspace shows. */
 export async function openNavigatorSession(page, agents) {
   await openAgents(page, agents);
-  await agentCard(page, 'Navigator').getByRole('button', { name: 'Open a session' }).click();
+  await (await agentDetails(page, 'Navigator')).getByRole('button', { name: 'Open a session' }).click();
   await page.getByRole('main').getByRole('button', { name: 'Review session' }).click();
   await page.getByRole('dialog', { name: 'Review agent session' }).getByRole('button', { name: 'Open agent session' }).click();
   await expect(page.getByText('Agent session opened')).toBeVisible(UNBUILT);

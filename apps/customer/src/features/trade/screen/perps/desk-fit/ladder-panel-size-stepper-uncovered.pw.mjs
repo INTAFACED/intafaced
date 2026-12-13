@@ -4,8 +4,6 @@ import { LOADING, prepareDemoPage } from '../../../../../../tests/demo-world/pag
 
 useDemoNode();
 
-// Issue 13869: in a ladder panel added from the gallery, Long, the size and Short share three equal columns; the size's
-// −, value and + stay inside the size's own column, none under Short, and + takes a click.
 for (const [width, height] of [
   [1440, 900],
   [1710, 985],
@@ -32,11 +30,9 @@ for (const [width, height] of [
       const [less, more] = size.querySelectorAll('button');
       const input = size.querySelector('input');
       const box = (el) => el.getBoundingClientRect();
-      // Whole: inside the size's own box. Uncovered: the topmost element at each corner and the middle is the part itself.
       const part = (el) => {
         const b = box(el);
         const inside = b.left >= box(size).left - 0.5 && b.right <= box(size).right + 0.5 && b.right <= box(short).left + 0.5;
-        // Probed 4px in from each corner, past the keys' 3px rounding, where a point falls through to the track itself.
         const points = [
           [b.left + 4, b.top + 4],
           [b.right - 4, b.top + 4],

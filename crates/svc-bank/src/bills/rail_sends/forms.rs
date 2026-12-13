@@ -1,10 +1,3 @@
-//! Each bank rail's recipient form and its checks (`rail-sends.ts`: `BANK_RAILS`, `RAIL_FORMS`, `isAbaRouting`,
-//! `checkRecipient`, `maskRecipient`; `withdraw-destination.ts`: `isIbanRef`). A form that passes proves nothing about
-//! the account: these are format checks only.
-//!
-//! The strings are read as JavaScript reads them: `trim` and `\s` are ECMAScript's whitespace, `\p{Cc}` is U+0000 to
-//! U+001F and U+007F to U+009F, a length in a `u`-flag pattern counts code points, and `slice` counts UTF-16 units.
-
 use service_kit::json::Json;
 use service_kit::money::js_trim;
 use service_kit::schema::Value;
@@ -12,14 +5,11 @@ use service_kit::schema::Value;
 use crate::errors::Refusal;
 use crate::partner::refuse;
 
-/// `BANK_RAILS`, in their order.
 pub const BANK_RAILS: [&str; 5] = ["ach", "wire", "instant", "sepa", "proxy"];
 
-/// One field of a rail's form (`RailField`).
 pub struct RailField {
     pub name: &'static str,
     pub required: bool,
-    /// The values a choice field takes; none for a typed field.
     pub choices: Option<&'static [&'static str]>,
 }
 
@@ -68,7 +58,6 @@ const SEPA: [RailField; 4] = [
 ];
 const PROXY: [RailField; 2] = [choice("aliasType", &["phone", "email"]), text("alias")];
 
-/// `RAIL_FORMS[rail]`: the rail's form in the order it is filled; none for a name that is no rail.
 pub fn form(rail: &str) -> Option<&'static [RailField]> {
     Some(match rail {
         "ach" => &ACH,
@@ -80,7 +69,6 @@ pub fn form(rail: &str) -> Option<&'static [RailField]> {
     })
 }
 
-/// `RailSendService.requirements`: each rail's form and who carries it (no one in this build).
 pub fn requirements() -> Json {
     Json::Array(
         BANK_RAILS
@@ -109,10 +97,8 @@ pub fn requirements() -> Json {
     )
 }
 
-/// A recipient as its rail's form keeps it: field name and value, in the form's order.
 pub type Recipient = Vec<(String, String)>;
 
-/// The value of `name` in a recipient, as `recipient[name]` reads it.
 pub fn field<'r>(r: &'r [(String, String)], name: &str) -> Option<&'r str> {
     r.iter()
         .rev()
@@ -132,23 +118,19 @@ pub fn invalid(message: impl Into<String>) -> Refusal {
     refuse("bank.rail_send_invalid", message)
 }
 
-/// JavaScript's `\s`.
 pub fn js_space(c: char) -> bool {
     u16::try_from(u32::from(c)).is_ok_and(service_kit::jsregex::is_js_space)
 }
 
-/// `\p{Cc}`.
 pub fn control(c: char) -> bool {
     c <= '\u{1f}' || ('\u{7f}'..='\u{9f}').contains(&c)
 }
 
-/// `/^[^\p{Cc}]{1,max}$/u`.
 pub fn plain_text(s: &str, max: usize) -> bool {
     let n = s.chars().count();
     (1..=max).contains(&n) && !s.chars().any(control)
 }
 
-/// `EMAIL_RE`: `/^[^\s@\p{Cc}]{1,64}@[^\s@\p{Cc}]{1,190}\.[^\s@\p{Cc}]{2,63}$/u`.
 pub fn is_email(s: &str) -> bool {
     let ok = |c: &char| !js_space(*c) && *c != '@' && !control(*c);
     let Some((local, domain)) = s.split_once('@') else {
@@ -159,7 +141,6 @@ pub fn is_email(s: &str) -> bool {
     if !(1..=64).contains(&local.len()) || !local.iter().all(ok) || !domain.iter().all(ok) {
         return false;
     }
-    // Some dot splits the domain into 1 to 190 characters before it and 2 to 63 after it.
     domain.iter().enumerate().any(|(i, c)| {
         *c == '.' && (1..=190).contains(&i) && (2..=63).contains(&(domain.len() - i - 1))
     })
@@ -169,8 +150,6 @@ fn digits(s: &str) -> bool {
     s.bytes().all(|b| b.is_ascii_digit())
 }
 
-/// `isAbaRouting`: nine digits, a Federal Reserve prefix (01-12, 21-32, 61-72, 80; 00 is the US government's), and a
-/// weighted sum (3, 7, 1 repeating) that is a multiple of ten.
 pub fn is_aba_routing(value: &str) -> bool {
     if value.len() != 9 || !digits(value) || value.bytes().all(|b| b == b'0') {
         return false;
@@ -186,7 +165,6 @@ pub fn is_aba_routing(value: &str) -> bool {
     sum % 10 == 0
 }
 
-/// `isIbanRef`, the ramps slice's own.
 pub use crate::ramps::refs::is_iban_ref;
 
 fn is_bic(s: &str) -> bool {
@@ -209,7 +187,6 @@ fn strip(s: &str, gone: impl Fn(char) -> bool) -> String {
     s.chars().filter(|c| !gone(*c)).collect()
 }
 
-/// `Object.keys(given)`: integer-like keys first, ascending, then the rest in the order first given.
 fn js_keys(given: &[(String, Value)]) -> Vec<&str> {
     let mut keys: Vec<&str> = Vec::new();
     for (k, _) in given {
@@ -231,8 +208,6 @@ fn js_keys(given: &[(String, Value)]) -> Vec<&str> {
     out
 }
 
-/// `checkRecipient`: the recipient as the rail's form takes it, normalised, or a refusal naming the first field it
-/// refuses. `given` is the asked object (field name and value).
 pub fn check_recipient(rail: &str, given: &[(String, Value)]) -> Result<Recipient, Refusal> {
     let Some(form) = form(rail) else {
         return Err(Refusal::Other(format!("no rail {rail}")));
@@ -330,14 +305,12 @@ pub fn check_recipient(rail: &str, given: &[(String, Value)]) -> Result<Recipien
     Ok(out)
 }
 
-/// A kept recipient (strings only) as `checkRecipient` takes it again.
 pub fn as_given(r: &[(String, String)]) -> Vec<(String, Value)> {
     r.iter()
         .map(|(k, v)| (k.clone(), Value::String(v.clone())))
         .collect()
 }
 
-/// `String.prototype.slice` on UTF-16 units, from `start` (negative counts from the end) to the end.
 fn js_slice(s: &str, start: i64, end: Option<i64>) -> String {
     let units: Vec<u16> = s.encode_utf16().collect();
     let len = i64::try_from(units.len()).unwrap_or(i64::MAX);
@@ -349,13 +322,11 @@ fn js_slice(s: &str, start: i64, end: Option<i64>) -> String {
     String::from_utf16_lossy(units.get(from..to.max(from)).unwrap_or_default())
 }
 
-/// `maskRecipient`: the recipient as a list row shows it, never the full account.
 pub fn mask_recipient(rail: &str, r: &[(String, String)]) -> String {
     if rail == "proxy" {
         let alias = field(r, "alias").unwrap_or_default();
         let alias_type = field(r, "aliasType");
         let shown = if alias_type == Some("email") {
-            // `alias.indexOf('@')` in UTF-16 units; -1 when absent, as `slice(-1)` then reads.
             let at = alias.find('@').map_or(-1, |byte| {
                 i64::try_from(alias.get(..byte).unwrap_or_default().encode_utf16().count())
                     .unwrap_or(0)
@@ -380,15 +351,12 @@ pub fn mask_recipient(rail: &str, r: &[(String, String)]) -> String {
     )
 }
 
-/// `canonical`: key order does not change a recipient.
 pub fn canonical(r: &[(String, String)]) -> Vec<(String, String)> {
     let mut v = r.to_vec();
-    // JavaScript's sort compares UTF-16 units; the form's field names are ASCII, where that is byte order.
     v.sort_by(|a, b| a.0.encode_utf16().cmp(b.0.encode_utf16()));
     v
 }
 
-/// A recipient as the jsonb column takes it.
 pub fn to_json(r: &[(String, String)]) -> Json {
     Json::Object(
         r.iter()
@@ -397,7 +365,6 @@ pub fn to_json(r: &[(String, String)]) -> Json {
     )
 }
 
-/// A recipient read back from its jsonb column.
 pub fn from_json_text(text: &str) -> Result<Recipient, Refusal> {
     match service_kit::json::parse(text) {
         Ok(Json::Object(o)) => Ok(o
@@ -416,8 +383,6 @@ pub fn from_json_text(text: &str) -> Result<Recipient, Refusal> {
     }
 }
 
-/// `destinationKey`: who the money reaches, the account (or alias) without the name, so a new holder name is the same
-/// destination. ACH, a wire and a real-time payment reach the same US account: one destination, one window.
 pub fn destination_key(rail: &str, r: &[(String, String)]) -> String {
     let f = |k: &str| field(r, k).unwrap_or("undefined");
     match rail {

@@ -12,7 +12,7 @@ import { bpsToRate } from '../public-rest.js';
 import { calculate, MARGIN_FORMULAS, riskTiers, type DepthBySide } from './risk-calculator.js';
 import { privateWrite, publicRead } from '../route-inventory.js';
 
-export const LADDER_UNSET = 'trade.ladder_unset';
+const LADDER_UNSET = 'trade.ladder_unset';
 
 export interface RiskCalculatorRefusal {
   code: string;
@@ -25,12 +25,9 @@ export interface RiskCalculatorRestDeps {
   edgeTrust?: EdgeTrust;
   serviceName: string;
   marketBySymbol(symbol: string): Promise<Market | null>;
-  /** The liquidation tick's own ladder. Undefined is unset: the tier read refuses and the calculator names it. */
   publishedLadder(): FuturesLadderPolicy | undefined;
-  /** The tick's own depth read: quote depth on the side a position closes into. Null or a throw is unreadable. */
   depthNotional(input: { marketId: string; side: 'long' | 'short'; symbol: string }): Promise<Amount | null>;
   leverageCap: Amount | null;
-  /** The account's perpetual taker rate, the same one the preview and the order read; a FeeScheduleError is unpublished. */
   takerFeeBps: ((userId: string) => Promise<number>) | null;
 }
 
@@ -73,20 +70,14 @@ async function futuresMarket(deps: RiskCalculatorRestDeps, reply: FastifyReply, 
   return market;
 }
 
-/**
- * The tier table (`GET /api/v1/futures/tiers`) and the margin and P&L calculator (`POST /api/v1/futures/calculator`).
- * Read-only: neither route receives a ledger port, and neither stores a row.
- */
 export function registerRiskCalculatorRest(app: FastifyInstance, deps: RiskCalculatorRestDeps): void {
   const edgeContext = createEdgeContext({ secret: deps.edgeSecret, ...deps.edgeTrust, serviceName: deps.serviceName });
 
-  // Public, like the ticker: the table is the owner's published policy and today's depth.
   app.get<{ Querystring: { symbol?: string } }>('/api/v1/futures/tiers', publicRead, async (req, reply) => {
     const market = await futuresMarket(deps, reply, req.query.symbol);
     if (!market) return reply;
     const policy = deps.publishedLadder();
     if (!policy) {
-      // A 4xx, not a 5xx: this is the owner's answer (no tiers yet), not a service that failed to give one.
       return sendError(
         reply,
         409,
@@ -106,7 +97,6 @@ export function registerRiskCalculatorRest(app: FastifyInstance, deps: RiskCalcu
         notionalUpto: { long: fmt(t.notionalUpto.long), short: fmt(t.notionalUpto.short) },
       })),
       depth: { long: fmt(depth.long), short: fmt(depth.short) },
-      // The ladder publishes no leverage of its own, so every tier answers to the listing cap; blank is never unlimited.
       maxLeverage: fmt(deps.leverageCap),
       leverageBasis: deps.leverageCap === null ? LEVERAGE_CAP_UNSET : 'listing_cap',
       formula: MARGIN_FORMULAS.tier,
@@ -160,7 +150,6 @@ export function registerRiskCalculatorRest(app: FastifyInstance, deps: RiskCalcu
 
     const refusals: RiskCalculatorRefusal[] = [];
     if (leverage % LEVERAGE_STEP !== 0n) {
-      // The order path refuses this leverage, so the figures for it would be for a trade that cannot be placed.
       refusals.push({ code: 'trade.leverage_invalid', field: 'leverage', message: 'leverage has at most two decimal places' });
     } else if (deps.leverageCap === null) {
       refusals.push({ code: LEVERAGE_CAP_UNSET, field: 'leverage', message: 'the listing leverage cap is unset' });
@@ -185,8 +174,6 @@ export function registerRiskCalculatorRest(app: FastifyInstance, deps: RiskCalcu
       refusals.push({ code: 'trade.position_preview_fee_unavailable', field: 'fee', message: feeMessage });
     }
 
-    // Inputs are positive past the parse, so margin cannot round to zero (it rounds up): anything thrown below is the
-    // service's fault and answers 500, never "check your numbers".
     const policy = deps.publishedLadder() ?? null;
     const depthNotional = policy ? await readDepth(deps, market, side) : null;
     const result = calculate({ side, size, entryPrice, leverage, exitPrice, takerBps, policy, depthNotional });
@@ -230,7 +217,6 @@ export function registerRiskCalculatorRest(app: FastifyInstance, deps: RiskCalcu
       entryFee: fmt(result.entryFee),
       exitFee: fmt(result.exitFee),
       netPnl: fmt(result.netPnl),
-      // The price basis of each figure: what was typed, and the ladder at today's depth.
       basis: { prices: 'typed', maintenance: 'ladder_at_current_depth' },
       formulas: MARGIN_FORMULAS,
       refusals,

@@ -8,7 +8,6 @@ import { deribitDayVolume, deribitInstrument, deribitQuotes, optionQuoteSource, 
 import { optionsVolumeAnswer } from '@intafaced/contracts/trade-options-volume-procedures';
 import type { OutsideFetch } from '../market-facts/outside-json.js';
 
-/** Deribit's own ticker answers, recorded on 6 Dec 2026 and trimmed to the fields read. */
 const tickers = Object.fromEntries(
   ['BTC-29JAN27-55000-C', 'BTC-29JAN27-65000-P', 'ETH-26MAR27-2000-P', 'missing'].map((name) => [
     name,
@@ -45,7 +44,6 @@ describe("The options chain's quotes from Deribit's public market data (#13946)"
     expect(read).toEqual({
       kind: 'quoted',
       quote: {
-        // 0.0365 BTC and 0.0375 BTC at the snapshot's underlying, 43,067.19.
         bid: '1571.95',
         ask: '1615.02',
         iv: '0.7573',
@@ -111,7 +109,6 @@ describe("The options chain's quotes from Deribit's public market data (#13946)"
     expect(first.kind).toBe('quoted');
     down = true;
     now += 60_000;
-    // The last good quote stands in, marked stale, so the chain and the ticket say its time beside it.
     const standIn = await source.quote(terms);
     expect(standIn.kind === 'quoted' && standIn.quote).toEqual(
       first.kind === 'quoted' && { ...first.quote, source: { ...first.quote.source, stale: true } },
@@ -129,7 +126,6 @@ describe("The options chain's quotes from Deribit's public market data (#13946)"
       asked.add(new URL(url).searchParams.get('instrument_name') ?? '');
       inFlight += 1;
       most = Math.max(most, inFlight);
-      // The market answers a few turns later, so reads started together overlap.
       for (let turn = 0; turn < 3; turn += 1) await Promise.resolve();
       inFlight -= 1;
       return new Response(tickers['BTC-29JAN27-55000-C']);
@@ -140,7 +136,6 @@ describe("The options chain's quotes from Deribit's public market data (#13946)"
       (_, i) => ({ underlying: 'BTC', expiry: JAN, strike: String(10_000 + i * 100), type: 'call' }) as const,
     );
     const reads = await Promise.all(page.map((terms) => source.quote(terms)));
-    // A fixed eight at once, however long the page.
     expect(most).toBe(8);
     expect(asked.size).toBe(500);
     expect(reads.every((read) => read.kind === 'quoted')).toBe(true);
@@ -164,7 +159,6 @@ describe("The catalogue shows the outside market's quote in place of a TEST figu
     paper: true,
   });
   const ROWS = [row('TESTBTC55000C/USDC', '55000', 'call', JAN), row('TESTBTC55001C/USDC', '55001', 'call', JAN)];
-  // A stand-in for the database that answers the two listed rows to the one select the catalogue makes.
   const sql: Sql = (() => Promise.resolve(ROWS)) as never;
   const reader: Principal = {
     sub: 'u',

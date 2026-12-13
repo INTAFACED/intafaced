@@ -1,14 +1,8 @@
-// The redesign's account, watchlist and recent orders picture (S21), in a production build on the demo world (perps-fit.playwright.config.mjs) at 1710x985: a recent order's
-// status is an outlined pill 26px tall with corners of 4 and 13px words 6px in from its outline, with no fill; the
-// watchlist's market is 13px bold; the account's change line is 13px on a 24px line straight under the value. At a
-// 1440 window's narrow column the pill keeps its shape and the market its 12px, with the table's smaller words, and
-// no status is cut.
 import { expect, test } from '@playwright/test';
 import { openDesk, routeDayTicker, useDemoNode } from '../testing/desk-fit.test-util.mjs';
 
 useDemoNode();
 
-/** The first recent order's status pill: its box and how it is drawn. */
 async function statusPill(page) {
   const pill = page.getByTestId('perps-recent-orders').locator("td[data-cell='status'] > bdi").first();
   await expect(pill).toBeVisible();
@@ -64,7 +58,6 @@ test("desk at 1710x985: the watchlist's market is 13px bold, the account's chang
   });
   expect(line.fontSize, JSON.stringify(line)).toBeCloseTo(13, 0);
   expect(line.lineHeight, JSON.stringify(line)).toBeCloseTo(24, 0);
-  // S01 sets the change 9 under the value's 24px line (account-equity-change-take-s01-spacing), not flush against it.
   expect(Math.abs(line.gap - 9), JSON.stringify(line)).toBeLessThanOrEqual(0.5);
 });
 

@@ -4,8 +4,6 @@ import { hitAtMiddle, openOptionChain } from '../testing/options-world.test-util
 
 useDemoNode();
 
-// J-derivatives-10: on the desk the option order's confirmation takes the press. Place order in it is what the
-// pointer lands on, and pressing it sends the reviewed paper order.
 test('desk at 1440x900: Place order in the paper option confirmation sends the reviewed order (#14650)', async ({ page }) => {
   const chain = await openOptionChain(page, 1440, 900);
   const sent = [];

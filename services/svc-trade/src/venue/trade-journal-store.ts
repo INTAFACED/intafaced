@@ -9,15 +9,6 @@ import {
   type ReplayStop,
 } from '@intafaced/contracts/trade-journal-procedures';
 
-/**
- * The journal's own record of the person's closed perp trades (trade-journal.ts, J-portfolio-18 #7), held in
- * `trade.user_venue_journal_trades` (drizzle/20261128110000_user_venue_journal_trades.sql). A copy of what the venue
- * reported, so a trade stays whole after the venue stops returning its fills and candles: no balance, no post, nothing
- * sent to the venue. Beside each trade, what its replay needs (J-charts-desk-20 #3), in
- * `trade.user_venue_journal_replays` (drizzle/20261128120000_user_venue_journal_replays.sql): its market's 1-minute bars
- * from 10 before the entry bar to the close, and where its stop stood, so a trade the venue no longer returns still replays.
- */
-
 export interface JournalBook {
   readonly venueId: string;
   readonly owner: string;
@@ -29,15 +20,11 @@ export interface StoredJournalTrade {
   readonly storedAt: Date;
 }
 
-/** What the journal keeps to replay one trade: its market's bars around it and where its stop stood. */
 export interface KeptReplay {
   readonly tradeId: string;
-  /** False when the trade was worked with its candles missing; such a row is replaced once by a complete one. */
   readonly complete: boolean;
   readonly interval: string;
-  /** Oldest first. */
   readonly bars: readonly ReplayBar[];
-  /** The stop it opened with, then each later one, oldest first. */
   readonly stops: readonly ReplayStop[];
 }
 
@@ -45,40 +32,19 @@ export interface StoredReplay extends KeptReplay {
   readonly storedAt: Date;
 }
 
-/**
- * Whether a trade is kept for good: worked with its candles and with its funding known. A trade kept with either missing
- * (a venue that answered no funding history) is incomplete, and replaced once a later read has both.
- */
 export function journalTradeComplete(trade: JournalTradeFigures): boolean {
   return trade.excursion.complete && trade.funding !== null;
 }
 
 export interface TradeJournalStore {
-  /**
-   * Keep each trade once, keyed by its first fill. A trade kept with its candles or its funding missing is replaced when
-   * `trades` holds it complete (`journalTradeComplete`); a complete one is never changed while its fills stay the same.
-   * A kept trade that one of `trades` starts at its first fill but differs from fill for fill, or whose every fill is in
-   * `trades` with none of them it fill for fill, was paired wrongly when it was kept: it is replaced by the one in `trades`
-   * (same first fill) or dropped, with its replay. Any other kept trade with a fill `trades` do not hold is left alone
-   * (`supersededBy`).
-   */
   keep(book: JournalBook, trades: readonly JournalTradeFigures[], at: Date): Promise<void>;
-  /** The kept trades closed at or after `since`, newest closed first, at most `limit`. */
   list(book: JournalBook, since: Date, limit: number): Promise<StoredJournalTrade[]>;
-  /** Keep each trade's replay once, as `keep` keeps the trade: an incomplete one is replaced when a complete one comes. */
   keepReplays(book: JournalBook, replays: readonly KeptReplay[], at: Date): Promise<void>;
-  /** The kept replay of one trade, or null when none was kept. */
   replayOf(book: JournalBook, tradeId: string): Promise<StoredReplay | null>;
 }
 
 export const sameFills = (a: readonly string[], b: readonly string[]) => a.length === b.length && a.every((id, i) => id === b[i]);
 
-/**
- * The kept trades `trades` show were paired wrongly: one of `trades` starts at its first fill but differs fill for fill,
- * or every fill of it is in `trades`, yet no one of `trades` is it fill for fill. Any other kept trade with a fill
- * `trades` do not hold is left alone: a flipping fill is named in both trades it
- * splits between, so the trade it closed, opened before this read, shares only that fill with the one it opened.
- */
 function supersededBy(
   trades: readonly Pick<JournalTradeFigures, 'tradeId' | 'fillIds'>[],
   kept: readonly Pick<JournalTradeFigures, 'tradeId' | 'fillIds'>[],

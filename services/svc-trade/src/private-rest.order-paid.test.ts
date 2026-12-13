@@ -1,9 +1,3 @@
-/**
- * #4677: an order's `cost`, `average` and `fee` on the CCXT wire are what its fills paid, not the reserved ceiling.
- * A market buy reserved at its protection price showed cost = protection × filled (9.800889 against fills of
- * 9.752127); a market sell showed cost null; `average` and `fee` were always null. Every order read and POST /orders
- * now reads the order's fills once (`ordersFills`) and lays the paid sums over the estimate.
- */
 import { describe, expect, it } from 'vitest';
 import Fastify from 'fastify';
 import type { Principal } from '@intafaced/auth';
@@ -39,7 +33,6 @@ function signedHeaders(): Record<string, string> {
 
 const market = fakeMarket({ symbol: 'BTC/USDT' });
 
-// The issue's live case: a $10 market buy reserved at its protection price, filled for 9.752127 in two fills.
 const marketBuy = fakeOrder({
   id: BUY,
   marketId: market.id,
@@ -145,7 +138,7 @@ describe('order cost, average and fee are what the fills paid (#4677)', () => {
     const wire = res.json();
     expect(reads).toEqual([[BUY]]);
     expect(wire.cost).toBe('9.752127');
-    expect(wire.cost).not.toBe('9.800889'); // the reserved ceiling the issue saw
+    expect(wire.cost).not.toBe('9.800889');
     expect(wire.average).toBe('97.52127');
     expect(wire.fee).toEqual({ cost: '0.0001', currency: 'BTC' });
     expect(wire.fees).toEqual([{ cost: '0.0001', currency: 'BTC' }]);

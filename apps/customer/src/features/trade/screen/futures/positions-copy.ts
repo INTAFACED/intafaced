@@ -1,8 +1,6 @@
 import { defineCopy } from '../../../../shared/i18n';
 
-// English source only. Customer words: what is true and why a control is off. Curly apostrophes on purpose.
 const messages = {
-  // Table
   'Positions table label': 'Open futures positions',
   'Positions refresh': 'Refresh',
   'Positions close all': 'Close all',
@@ -56,7 +54,6 @@ const messages = {
   'Unknown why pnl': 'Profit and loss is not available for this position, so it and the margin ratio are not shown.',
   'Unknown why equity': 'The ratio cannot be worked out from the published figures.',
 
-  // Actions
   Manage: 'Manage',
   'Manage label': 'Manage {contract}',
   'Action add': 'Add margin',
@@ -76,7 +73,6 @@ const messages = {
   'Reason liquidating': 'A liquidation step is live on this position.',
   'Reason stale': 'The mark price is old. Wait for the next update.',
 
-  // Shared dialog parts
   Cancel: 'Cancel',
   'Dialog close': 'Close dialog',
   'Done close': 'Done',
@@ -96,7 +92,6 @@ const messages = {
   'Blocked noLocks': 'This browser can’t guard against double sends, so nothing was sent.',
   'Refusal code': 'Code: {code}',
 
-  // Margin
   'Margin add title': 'Add margin',
   'Margin reduce title': 'Remove margin',
   'Margin position line': '{contract}, {side}. Margin held now: {margin} {asset}.',
@@ -112,7 +107,6 @@ const messages = {
   'Problem overFree': 'That is more than your free balance.',
   'Problem overCap': 'That is above the highest leverage offered.',
 
-  // Leverage
   'Leverage title': 'Change leverage',
   'Leverage position line': '{contract}, {side}. Leverage now: {leverage}x.',
   'Leverage field': 'New leverage (x)',
@@ -123,7 +117,6 @@ const messages = {
   'Leverage preset': 'Set leverage to {value}x',
   'Leverage button': 'Change leverage',
 
-  // Close
   'Close title': 'Close position',
   'Retry close title': 'Retry close',
   'Close summary': '{contract}, {side}. Size {size}. Mark {mark}.',
@@ -143,7 +136,6 @@ const messages = {
   'Close button': 'Close position',
   'Retry close button': 'Retry close',
 
-  // Close all
   'Close all title': 'Close all positions',
   'Close all count': {
     one: '{count} position will be closed by a reduce-only market order on the book.',
@@ -166,7 +158,6 @@ const messages = {
   'Result blocked': 'Not sent',
   'Result skipped': 'Not sent',
 
-  // Detail
   'Detail title': 'Position {contract}',
   'Detail description': 'All available figures for this position.',
   'Detail position': 'Position',
@@ -201,7 +192,6 @@ const messages = {
   'KV updated': 'Opened',
   'Mode isolated': 'Isolated',
   'Mode cross': 'Cross',
-  // Take profit and stop loss (J-derivatives-03)
   'Reverse title': 'Reverse position',
   'Reverse summary':
     'Closes your {from} {size} on {contract} at market, then opens a {to} {size} at market at {leverage}x. One request: if the {to} is refused, the close stands and you are told why.',
@@ -299,7 +289,6 @@ const messages = {
   'Protect none': 'None set',
   'Protect leg': '{leg}: {status}',
 
-  // Pre-liquidation stop (D-margin-04)
   'Risk stop title': 'Pre-liquidation stop',
   'Risk stop description':
     'Close {contract} {side} before it is liquidated: when its margin ratio (maintenance margin over equity) reaches the level you set, the platform places a market order that closes the whole position. The liquidation itself still applies.',

@@ -1,5 +1,3 @@
-// volt-room: /pay/conversion/new
-// volt-room: portal:conversion-new
 import { useState } from 'react';
 import { Button, Field } from '@intafaced/ui/lit';
 import { useResource } from '../../../../shared/resource';
@@ -24,15 +22,11 @@ import { settlementName } from './Settlements';
 import { isConversionOff } from './refusals';
 import { leaveTo } from '../../../../app/location';
 
-// The list and each order's own page are on the record-list template (`./ConversionOrders`); this file keeps the
-// quote-and-convert flow, which is on its own template.
 export { ConversionChip } from './ConversionOrders';
 
-/** The tab-kept request id is named by the settlement alone: no amount, address or quote in the key. */
 export const conversionRequestScope = (settlementId: string | null) => `conversion:${settlementId ?? 'none'}`;
 const orderHref = (id: string) => `/pay/conversion/${encodeURIComponent(id)}`;
 
-/** Conversion is a sandbox. This says so on every conversion page, before anything else. */
 function TestNotice() {
   const { t } = mc.useCopy();
   return (
@@ -51,12 +45,10 @@ function Off() {
   );
 }
 
-/** `/pay/conversion/new` on the flow template: requires `payout.approve`. */
 export function ConversionNewRoom({ portal }: { portal: PortalApi }) {
   return <FlowRoom need="payout.approve">{({ merchantId }) => <ConversionNew portal={portal} merchantId={merchantId} />}</FlowRoom>;
 }
 
-/** `/pay/conversion/new`: pick a settlement and an amount, read the quote, then convert. A quote is good for a short time. */
 function ConversionNew({ portal, merchantId }: { portal: PortalApi; merchantId: string }) {
   const { t } = mc.useCopy();
   const locale = uiCopy.useCopy().requestedLocale;
@@ -76,15 +68,12 @@ function ConversionNew({ portal, merchantId }: { portal: PortalApi; merchantId: 
   const usd: Settlement[] =
     settlements.resource.status === 'ready' ? settlements.resource.data.items.filter((s) => s.assetId === 'USD') : [];
   const settlement = usd.find((s) => s.id === picked) ?? null;
-  // The id of the conversion being sent, kept in this tab for the settlement (no amount or address in its key). If the
-  // answer is lost and the page reloads, the next press sends the same id and the service replays the first outcome.
   const request = useRequestId(conversionRequestScope(settlement?.id ?? null));
   const valid = /^\d+(\.\d{1,18})?$/.test(amount.trim()) && /[1-9]/.test(amount);
   const over = settlement && valid ? parseAmount(amount.trim()) > parseAmount(settlement.net) : false;
   const problem = !settlement ? t('cvPickSettlement') : !valid ? t('cvAmountInvalid') : over ? t('cvAmountOver') : null;
   const expired = quote ? Date.parse(quote.q.expiresAt) <= now : false;
   const may = can('payout.approve');
-  // Getting a quote is an ordinary write; converting moves money and carries the payout scope.
   const stepReason = useMoneyReason('payout', 'convert');
   return (
     <div className="lt-stack">
@@ -196,7 +185,6 @@ function ConversionNew({ portal, merchantId }: { portal: PortalApi; merchantId: 
                 }
                 perform={async () => {
                   const sent = await portal.conversionExecute({ requestId: request.id, quoteId: quote.q.quoteId });
-                  // A confirmed order or a plain refusal ends this request; a lost or unreadable answer keeps the id.
                   if (sent.ok || sent.reason === 'error' || sent.reason === 'forbidden') request.renew();
                   return sent;
                 }}

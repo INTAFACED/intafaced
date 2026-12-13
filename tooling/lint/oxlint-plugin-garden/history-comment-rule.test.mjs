@@ -1,5 +1,3 @@
-// garden/no-history-comment on planted files: each kind fires in product code and names its fix, the fix drops a listed
-// citation and nothing else, and constraint comments, outside links, test markers and tooling stay quiet.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
@@ -14,7 +12,6 @@ const OXLINT = join(ROOT, 'node_modules', '.bin', 'oxlint');
 const skip = !existsSync(OXLINT) && 'no node_modules';
 const RULE = 'garden(no-history-comment)';
 
-/** Lints planted files with the root config; with fix, returns the files' text after `oxlint --fix`. */
 function run(files, { fix = false } = {}) {
   const config = JSON.parse(readFileSync(join(ROOT, '.oxlintrc.json'), 'utf8'));
   const dir = mkdtempSync(join(tmpdir(), 'garden-history-'));

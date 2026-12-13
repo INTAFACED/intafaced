@@ -6,13 +6,6 @@ import { loadP2pEnv } from './testing/env-load-fixture.js';
 import { parseOwnerIntegerEnv } from './fee-bps-env.js';
 import { P2pError, publishedFeeBps } from './p2p-service.js';
 
-/**
- * Owner house take is refuse-closed when unset.
- *
- * Compose used to omit P2P_FEE_BPS so env.ts default(30) invented 30 bps on
- * every clean clone. Blank is unset; 0 is only when the owner publishes 0.
- */
-
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '../../..');
 
 describe('P2P_FEE_BPS unset refuse', () => {

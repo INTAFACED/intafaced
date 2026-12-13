@@ -188,10 +188,6 @@ const JOINED = `
   v.environment, v.kind, v.claim_label, v.live, v.simulated, v.release_note, v.created_at AS version_created_at
 `;
 
-/**
- * Postgres adapter. Schema defaults to quant. Tests pass a private schema name.
- * Version rows are insert-only; the table trigger rejects UPDATE and DELETE.
- */
 export function createPostgresStrategyRepository(sql: Sql, schema = 'quant', quota?: QuotaGate): StrategyRepository {
   const strategies = relation(schema, 'strategies');
   const versions = relation(schema, 'strategy_versions');
@@ -278,7 +274,6 @@ export function createPostgresStrategyRepository(sql: Sql, schema = 'quant', quo
     );
   }
 
-  /** One page of the caller's heads: live ones for the list, deleted ones for the recycle bin. */
   async function page(input: { accountId: string; limit: number; cursor?: string | null }, deleted: 'IS NULL' | 'IS NOT NULL') {
     const cursor = input.cursor ? decodeListCursor(input.cursor) : null;
     const rows = await query<Joined>(
@@ -404,7 +399,6 @@ export function createPostgresStrategyRepository(sql: Sql, schema = 'quant', quo
         );
         const next = (maxRows[0]?.version ?? 0) + 1;
         await insertVersion(tx, input.id, next, input.draft, new Date().toISOString());
-        // A saved version names the strategy again; the head follows it until the next rename.
         await query(tx, `UPDATE ${strategies} SET name = NULL WHERE id = $1 AND account_id = $2`, [input.id, input.accountId]);
         const detail = requireDetail(await load(tx, input.accountId, input.id));
         const stored = await writeReceipt(tx, input.accountId, input.idempotencyKey, 'revise', detail);
@@ -437,7 +431,6 @@ export function createPostgresStrategyRepository(sql: Sql, schema = 'quant', quo
           if (existing.operation !== 'organise') idempotencyConflict(existing.operation);
           return existing.response;
         }
-        // Lock the row, then read the receipt again: a racing call with the same key waits here and replays.
         const locked = await query<{ id: string }>(tx, `SELECT id FROM ${strategies} WHERE id = $1 AND account_id = $2 FOR UPDATE`, [
           input.id,
           input.accountId,
@@ -478,7 +471,6 @@ export function createPostgresStrategyRepository(sql: Sql, schema = 'quant', quo
           if (raced.operation !== 'restore') idempotencyConflict(raced.operation);
           return raced.response;
         }
-        // Back from the recycle bin is one more saved strategy; one that is not deleted adds nothing.
         const binned = await query<{ id: string }>(tx, `SELECT id FROM ${strategies} WHERE id = $1 AND deleted_at IS NOT NULL`, [input.id]);
         if (quota && binned[0]) {
           await quota.lock(tx, input.accountId, ['strategies']);

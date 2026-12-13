@@ -14,28 +14,6 @@ import {
   PAY_FOUNDER_ADMIN_CONTROL_APPROVALS_DECIDE,
 } from '@intafaced/contracts/pay-founder-admin-procedures';
 
-/**
- * Merchants panel BFF: merchant control changes (two founders) and payout approvals (two founders).
- *
- * Founder-only (`authorizeAdminRequest`: sealed cookie, exact origin, CSRF nonce, live founder entitlement),
- * `no-store` on every answer. Every call to svc-pay carries the signed-in founder's own Bearer token; the
- * browser never sees a token and never names an actor. The service decides who the actor is and refuses the
- * same founder confirming their own change.
- *
- *   POST { action: 'submit',  requestId, merchantId, change, reason, expectedVersion }   founder 1 records the change as pending
- *   POST { action: 'confirm', requestId, merchantId, expectedVersion, change, reason }     founder 2 applies it
- *   POST { action: 'decline', requestId, merchantId, expectedVersion, change, reason }     founder 2 refuses it
- *   POST { action: 'tiers' }                                                                  a read of the tier definitions (no change)
- *   POST { action: 'decide',  approvalId, decision, expectedPayloadHash, reason }          a founder signs a payout approval
- *
- * Every input is checked against the contract schema before anything is forwarded, so a malformed body is a
- * 400 here and never reaches the service.
- *
- * A confirm or decline names the change the second founder was SHOWN (the pasted request). This route hashes it
- * with the same canonical function svc-pay used when the first founder submitted, and sends the hash as
- * `expectedChangeHash`: the service refuses (`pay.change_hash_mismatch`) unless the change on file is exactly that one.
- */
-
 export const dynamic = 'force-dynamic';
 
 const SHA = /^sha256:[a-f0-9]{64}$/;
@@ -79,7 +57,6 @@ export async function POST(request: Request) {
     }
 
     if (action === 'confirm' || action === 'decline') {
-      // The change the second founder read, validated as strictly as a submit, then hashed exactly as svc-pay hashed it.
       const shown = founderChangeSubmitInputSchema.safeParse({
         requestId: body.requestId,
         merchantId: lower(body.merchantId),
@@ -104,7 +81,6 @@ export async function POST(request: Request) {
     }
 
     if (action === 'tiers') {
-      // A read, here so the confirm panel can ask "did a tier change since this page loaded?" before it calls a mismatch an incident.
       const tiers = await payRecordRead(ctx, PAY_FOUNDER_ADMIN_CONTROL_TIERS_LIST, {}, (raw) => asList(raw, asTier));
       if (tiers.kind !== 'ok') return fromFailure(tiers);
       return json({ ok: true, tiers: tiers.data });
@@ -138,7 +114,6 @@ export async function POST(request: Request) {
   }
 }
 
-/** `pay.reserve_ledger_unwired` reaches us as a not-implemented answer; it is the one control change with this honest reason. */
 const RESERVE_NOT_BUILT = {
   title: 'This change is not switched on',
   body: 'The service behind it is not switched on for this deployment. For a reserve, the ledger side of withholding money is not connected.',

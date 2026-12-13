@@ -2,15 +2,8 @@
 
 import type { PublishApproval } from '@/lib/notify/incidents-model';
 
-/**
- * The four-eyes publish controls the notify desks share: ask identity for the approval a publish spends, approve another
- * founder's request, and publish as the founder who asked. svc-notify refuses the approver publishing, so the approver
- * is offered no Publish button.
- */
-
 export type Submit = (body: Record<string, unknown>) => void;
 
-/** What one publish spends an approval on: a notice draft or a postmortem, with the ops and ids the desk posts for it. */
 export type PublishTarget = {
   readonly ops: { readonly request: string; readonly approve: string; readonly publish: string };
   readonly ids: Readonly<Record<string, string>>;

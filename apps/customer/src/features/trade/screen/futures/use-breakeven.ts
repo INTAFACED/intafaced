@@ -11,20 +11,12 @@ export type BreakevenNote = { tone: 'good' | 'bad'; text: string; code: string |
 
 export type BreakevenPlace = 'row' | 'chart';
 
-/** At most this many calls per press: the cancels of the stops resting, then the new stop (svc-trade `breakeven`). */
 const MOST_CALLS = 3;
 
-/**
- * One press of Breakeven (J-derivatives-32 #5 #6), from the position row or the chart's entry line: our door works out
- * the fee-adjusted breakeven from the venue's figures and answers the actions that leave exactly one reduce-only stop
- * there; the person signs each in order and it is sent. A breakeven the mark has not passed is refused in the door's
- * words, naming both prices, and nothing is sent. One press keeps one client order id for its new stop on every call.
- */
 export function useBreakeven(owner: string, onChanged: () => void, signing?: SessionSigning | null) {
   const { t } = exitLinesCopy.useCopy();
   const v = venueCopy.useCopy().t;
   const venue = useVenueApi();
-  // The desk's session, passed in: this hook runs in the desk itself, above the context it provides.
   const sign = useSignPrepared(owner, signing);
   const connected = useWhenConnected(owner);
   const exitSigner = useExitSigner(owner, signing);
@@ -64,10 +56,8 @@ export function useBreakeven(owner: string, onChanged: () => void, signing?: Ses
             });
           }
         }
-        // Every call answered `call_again`: say so, never end silent.
         setNote({ tone: 'bad', text: t('Breakeven not finished', { count: String(MOST_CALLS) }), code: null });
       } catch {
-        // A call that failed outright (no answer at all) still ends in words.
         setNote({ tone: 'bad', text: t('No answer'), code: null });
       } finally {
         working.current = false;

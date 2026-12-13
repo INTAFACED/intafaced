@@ -12,28 +12,15 @@ import {
 export type KycVaultBoot = {
   kycDocs: KycDocumentVault;
   bindKycProviderRef: (input: BindProviderRefInput) => Promise<BindProviderRefResult>;
-  /** The KYC record each listed document is attached to, read from identity's own records. */
   kycDocumentReviews: (userId: string, documentIds: readonly string[]) => Promise<Map<string, DocumentReview>>;
 };
 
-/** Residual id when IDENTITY_KYC_DOC_KEY is unset — procedures refuse closed, never invent a store. */
 export const KYC_VAULT_UNWIRED = 'kyc_doc.unwired';
 
 function keyMaterialPresent(keyMaterial: string | undefined): boolean {
   return Boolean(keyMaterial?.trim());
 }
 
-/**
- * Wire the §10 vault for createIdentityRouter when IDENTITY_KYC_DOC_KEY is set.
- *
- * - unset / blank → null (router named-refuses `[kyc_doc.unwired]`; never invent a key)
- * - set but not 32-byte base64/hex → named `kyc_doc.key_missing` (not a silent missing store)
- * - valid 32-byte key → vault + bind + the review each document is attached to
- *
- * Production index.ts:
- *   const vault = bootKycVault(sql, env.IDENTITY_KYC_DOC_KEY);
- *   createIdentityRouter(auth, rank, { …, ...(vault ?? {}) })
- */
 export function bootKycVault(sql: Sql, keyMaterial: string | undefined): KycVaultBoot | null {
   const parsed = parseKycDocKey(keyMaterial);
   if (keyMaterialPresent(keyMaterial) && !parsed) {

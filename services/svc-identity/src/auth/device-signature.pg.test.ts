@@ -1,9 +1,3 @@
-/**
- * Hybrid device signatures against Postgres. A trusted device adds an ML-DSA-65 + P-256 signing key; from then
- * on each of the four sensitive actions (a withdrawal or payout address, a new agent key, a new device's sign-in, account
- * recovery) is approved only when its step-up carries that device's signature and both halves verify. A missing or
- * tampered half refuses; a device with no key confirms as it did before.
- */
 import { createPrivateKey, generateKeyPairSync, randomBytes, sign as nodeSign, type KeyObject } from 'node:crypto';
 import { readFileSync, readdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -54,7 +48,6 @@ const webauthnConfig = { rpID: 'localhost', rpName: 'INTAFACED', origin: 'http:/
 
 const b64 = (bytes: Uint8Array | Buffer) => Buffer.from(bytes).toString('base64url');
 
-/** A hybrid pair made the way a browser makes one, with its signer. */
 function hybridPair() {
   const seed = randomBytes(32);
   const mldsa = ml_dsa65.keygen(new Uint8Array(seed));
@@ -76,14 +69,12 @@ function hybridPair() {
   return { publicKey, sign };
 }
 
-/** The same signature with one half's first byte flipped. */
 function flip(signature: HybridSignature, half: 'mldsa' | 'p256'): HybridSignature {
   const bytes = Buffer.from(signature[half], 'base64url');
   bytes[0] = bytes[0]! ^ 0x01;
   return { ...signature, [half]: b64(bytes) };
 }
 
-/** Valid step-up fields for each scope a device signs. */
 const FIELDS: Record<keyof typeof DEVICE_SIGNED_ACTIONS, Record<string, string>> = {
   'bank.step_up.ramps.setWithdrawDestination': { kind: 'crypto', ref: '0x1111111111111111111111111111111111111111' },
   'pay.step_up.payoutDestination.set': {
@@ -150,7 +141,6 @@ describe('the hybrid verifier', () => {
     expect(verifyHybrid(pair.publicKey, 'hello', { ...good, alg: 'p256.v1' })).toBe(false);
     expect(verifyHybrid({ ...pair.publicKey, alg: 'mldsa44+p256.v1' }, 'hello', good)).toBe(false);
     expect(verifyHybrid(hybridPair().publicKey, 'hello', good)).toBe(false);
-    // Each half alone, re-labelled, is not a hybrid signature of another key that shares the other half.
     const other = hybridPair();
     expect(verifyHybrid({ ...other.publicKey, p256: pair.publicKey.p256 }, 'hello', good)).toBe(false);
     expect(verifyHybrid({ ...pair.publicKey, p256: other.publicKey.p256 }, 'hello', good)).toBe(false);
@@ -211,11 +201,6 @@ if (!(await postgresAvailable(URL))) {
 
   let n = 0;
   const unique = () => `dsg${process.pid}${++n}`;
-  /**
-   * A code for each completion that spends one. Enrolment spends the step before now, so the current step and the next (both inside the
-   * one-step window) are left for adding a key and then one signed step-up. A refusal for the device signature is decided before the
-   * factor is checked, so it spends no code.
-   */
   const steps = new Map<string, number>();
   const code = (secret: string) => {
     const at = steps.get(secret) ?? Math.floor(Date.now() / 30_000);
@@ -265,7 +250,6 @@ if (!(await postgresAvailable(URL))) {
     };
   }
 
-  /** Add a key to the user's device through the real step-up; answers the pair and its id. */
   async function addKey(user: User) {
     const pair = hybridPair();
     const fingerprint = await hybridKeyFingerprint(pair.publicKey);
@@ -308,7 +292,6 @@ if (!(await postgresAvailable(URL))) {
           },
         );
       }
-      // A good proof without a step-up asks for one; nothing is stored until it is spent.
       await expect(deviceKeys.add(user.principal, { publicKey: pair.publicKey, proof, clientRequestId: 'r' })).rejects.toMatchObject({
         code: 'identity.step_up_required',
       });
@@ -386,7 +369,6 @@ if (!(await postgresAvailable(URL))) {
       ]) {
         await expect(complete({ keyId: key.keyId, signature: bad })).rejects.toMatchObject({ code: 'step_up.device_signature_invalid' });
       }
-      // Another key's signature, or this key's over another step-up, is not this step-up's.
       await expect(complete({ keyId: key.keyId, signature: hybridPair().sign(message) })).rejects.toMatchObject({
         code: 'step_up.device_signature_invalid',
       });
@@ -402,7 +384,6 @@ if (!(await postgresAvailable(URL))) {
       await expect(complete({ keyId: crypto.randomUUID(), signature: good })).rejects.toMatchObject({
         code: 'step_up.device_signature_invalid',
       });
-      // Nothing was minted by any refusal.
       const [pending] = await db.sql<
         Array<{ status: string }>
       >`SELECT status FROM customer_step_ups WHERE challenge_id = ${begun.challengeId}`;
@@ -446,8 +427,6 @@ if (!(await postgresAvailable(URL))) {
     await expect(stepUp({ ...rest, signature: good })).rejects.toMatchObject({ code: 'auth.device_signature_invalid' });
   });
 
-  // A key id is a uuid, and both paths judge it through one helper, so an upper-case spelling approves on each.
-  // Each outcome is read as a value, what was approved or the refusal's code, so a refusal fails the test's own expect.
   it('the withdrawal token takes an upper-case spelling of the key id', async () => {
     const user = await newUser();
     const key = await addKey(user);
@@ -506,24 +485,20 @@ if (!(await postgresAvailable(URL))) {
       const { keyId, challengeId } = challenge;
       return { keyId, challengeId, signature: key.sign(deviceApprovalMessage({ keyId, challengeId, ...binding })) };
     };
-    // A device refusal is decided before the factor, so the refused calls carry a code that is never checked.
     const UNSPENT = '000000';
     const approved = async () => db.sql`SELECT 1 FROM action_approvals WHERE action_type = ${actionType} AND payload_hash = ${payloadHash}`;
 
-    // Unsigned on a keyed device: refused before the code is spent, nothing approved.
     await expect(actionApproval.createSamePerson({ actionType, payloadHash, totpCode: UNSPENT })).rejects.toMatchObject({
       code: 'FORBIDDEN',
     });
     expect(await approved()).toHaveLength(0);
 
-    // Signed for another payload, or for the withdrawal token: refused.
     for (const binding of [{ scope: actionType, payloadHash: `sha256:${'b'.repeat(64)}` }, WITHDRAW_TOKEN_APPROVAL]) {
       const deviceApproval = await signed(binding);
       await expect(actionApproval.createSamePerson({ actionType, payloadHash, totpCode: UNSPENT, deviceApproval })).rejects.toMatchObject({
         code: 'FORBIDDEN',
       });
     }
-    // Either half spoiled: refused.
     for (const half of ['mldsa', 'p256'] as const) {
       const { signature, ...rest } = await signed({ scope: actionType, payloadHash });
       await expect(
@@ -537,12 +512,10 @@ if (!(await postgresAvailable(URL))) {
     }
     expect(await approved()).toHaveLength(0);
 
-    // Both halves over this action and payload: approved, once.
     const deviceApproval = await signed({ scope: actionType, payloadHash });
     const approval = await actionApproval.createSamePerson({ actionType, payloadHash, totpCode: code(user.secret), deviceApproval });
     expect(approval).toMatchObject({ actionType, payloadHash, status: 'APPROVED' });
     expect(await approved()).toHaveLength(1);
-    // The same challenge never approves twice.
     await expect(actionApproval.createSamePerson({ actionType, payloadHash, totpCode: UNSPENT, deviceApproval })).rejects.toMatchObject({
       code: 'FORBIDDEN',
     });

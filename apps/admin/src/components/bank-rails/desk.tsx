@@ -2,11 +2,6 @@ import type { SalaryRails } from '@/lib/bank-rails/model';
 import type { RailsDesk } from '@/lib/bank-rails/read';
 import { PartFailed } from '../part-failed';
 
-/**
- * The founders' bank rails desk (J-bank-30 #8): for each currency salary is paid in, the payroll network's own credits
- * minus reversals against what the app showed, reading "matches" or naming the difference. With no network wired it says
- * "no data", never zero; a part that failed says why and shows nothing.
- */
 const when = (at: string) => new Date(at).toISOString().replace('T', ' ').slice(0, 19) + ' UTC';
 const net = (f: { credits: string; reversals: string }) => `${f.credits} credited, ${f.reversals} reversed`;
 

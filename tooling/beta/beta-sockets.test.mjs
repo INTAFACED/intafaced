@@ -1,13 +1,3 @@
-/**
- * The beta's stream limits fit a room of testers (#12400): the socket limits svc-ws runs with on the beta, read from the
- * beta's own start (beta-host.mjs stackEnv into local-stack-services/ws.mjs), hold 50 testers on one network with
- * several tabs each, and a reconnect wave (every tab opening again before its old sockets are closed) is admitted whole,
- * with no refusal and no ban, by svc-ws's own guard (services/svc-ws/src/per-ip.ts).
- *
- * The room, measured on 2 Dec on the beta: an open futures desk tab opens no socket (the venue's desk reads its book and
- * candles over HTTP), and the most sockets any tab can open is 2 (a chart on one of our own markets: its trades stream,
- * apps/customer/src/features/trade/Chart.tsx, and its candle stream, apps/customer/src/features/charts/screen/live-candles.ts).
- */
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { tsImport } from 'tsx/esm/api';
@@ -20,10 +10,8 @@ const TESTERS = 50;
 const TABS_EACH = 4;
 const MOST_SOCKETS_A_TAB_OPENS = 2;
 const ROOM = TESTERS * TABS_EACH * MOST_SOCKETS_A_TAB_OPENS;
-/** In a reconnect wave each tab's new sockets open before svc-ws has closed its old ones (its heartbeat ends them). */
 const WAVE = 2 * ROOM;
 
-/** The WS_* values svc-ws starts with on the beta: the beta's stack environment, through the stack's own ws wiring. */
 function betaWsEnv() {
   const before = { ...process.env };
   try {
@@ -56,7 +44,6 @@ test('the beta lets a room of 50 testers on one network open every socket their 
     },
     () => now,
   );
-  // The storm ban stays on for the beta: the room fits under the cap, so it never fires.
   assert.equal(guard.banEnabled, true, 'the beta keeps the storm ban on');
   const room = '203.0.113.7';
   const open = [];
@@ -65,7 +52,6 @@ test('the beta lets a room of 50 testers on one network open every socket their 
     assert.equal(a.ok, true, `socket ${i + 1} of the room's ${ROOM} was refused ${a.code}`);
     open.push(a);
   }
-  // The beta moves, or the network drops: every tab opens its sockets again while the old ones are still counted.
   now += 1_000;
   const again = [];
   for (let i = 0; i < ROOM; i += 1) {
@@ -74,7 +60,6 @@ test('the beta lets a room of 50 testers on one network open every socket their 
     again.push(a);
   }
   for (const a of open) a.release();
-  // A second wave right after (a tab that reconnects twice) is admitted too: nothing was banned.
   now += 1_000;
   for (let i = 0; i < ROOM; i += 1) {
     const a = guard.admit(room);

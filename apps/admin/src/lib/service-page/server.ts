@@ -24,17 +24,12 @@ async function loadServiceRecord(ctx: FounderCallContext, module: ModuleId) {
   return opsReadOf(result, SERVICE_STORAGE_UNCONFIGURED, 'service records');
 }
 
-/** svc-ops' alert rules labelled with this module, with their stored state. */
 async function loadModuleAlerts(ctx: FounderCallContext, module: ModuleId) {
   const input = { label: { key: MODULE_ALERT_LABEL, value: module }, limit: MODULE_ALERTS_PAGE };
   const result = await founderRecordRead(ctx, OPS_ALERT_RULES_STATES, input, readModuleAlerts);
   return opsReadOf(result, 'ops.alert_storage_unconfigured', 'alert rules');
 }
 
-/**
- * One module's service page, read as the signed-in founder when the page opens. The record, the module's state and its
- * alerts are read side by side; each one that fails refuses only its own panel. Nothing is cached.
- */
 export async function loadServicePage(ctx: FounderCallContext, module: ModuleId, startedAt: Date): Promise<ServicePageView> {
   const spec = HEALTH_ROWS.find((r) => r.module === module);
   if (!spec) throw new Error(`service page: the health board has no row for ${module}`);
@@ -62,7 +57,6 @@ export async function saveServiceRecord(
   const result = await founderRecordRead(ctx, OPS_SERVICES_SET, input, parseRecord);
   if (result.kind === 'ok') return { status: 200, reply: { ok: true, record: result.data.record } };
   const out = writeRefusalOf(result);
-  // svc-ops names the fields it refused ("… takes: ownerTeam, runbook"); say which, in the form's words.
   if (result.kind === 'refused' && result.refusal.code === SERVICE_RECORD_INVALID) {
     const named = /takes: ([a-zA-Z, ]+)$/.exec(result.refusal.message)?.[1]?.split(', ') ?? [];
     const fields = named.map((f) => FIELD_LABEL[f]).filter((f): f is string => f !== undefined);

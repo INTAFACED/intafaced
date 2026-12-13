@@ -4,14 +4,8 @@ import { FirstState } from '@intafaced/ui/lit/templates';
 import { Store } from 'lucide-react';
 import { chromeCopy } from '../chrome/copy';
 
-/** Where a person with no business account goes to make one. */
 const ONBOARDING_HREF = '/pay/onboarding';
 
-/**
- * What every business page shows to a signed-in person who has no business account: one calm state and one way
- * forward. It replaces the page, so there is no refusal sentence and nothing to press that cannot work. `children`
- * is for the rare thing a person without a business can still do there (answer an invitation).
- */
 export function NoBusiness({ children }: { children?: ReactNode }) {
   const { t } = chromeCopy.useCopy();
   return (
@@ -32,10 +26,6 @@ export function NoBusiness({ children }: { children?: ReactNode }) {
   );
 }
 
-/**
- * The page's header action, switched off with its reason beside it (no business by default, or the `reason` given). Every header action is a create or manage
- * button, and none of them can work without a business. The label is kept so the person sees what they will get.
- */
 export function DisabledAction({ action, reason }: { action: ReactNode; reason?: string }) {
   const { t } = chromeCopy.useCopy();
   const reasonId = useId();

@@ -13,6 +13,7 @@ import {
 import { expectServiceOff } from './service-off.mjs';
 import { api, ORIGIN, restartWith, tool } from './stack.mjs';
 import { answerAfterNavigation, answersAfterNavigation } from './navigation.mjs';
+import { openSecurity } from './security-room.mjs';
 
 // J-home-ia-06, in the running app (docs/roadmap/journeys.json): I see announcements and maintenance on Home. Tests titled
 // "J-home-ia-06 #<n>" prove a whole step. The stack's two TEST founders draft and publish through the notice board's own
@@ -295,6 +296,7 @@ test(`${J} #5 an action the shell cannot run because an outside service is off s
   // Security: linking a social account is a live button; pressing it reaches identity, which answers that the outside
   // sign-in provider is off, and the card says the same sentence with that code.
   await person.goto('/uc/safe');
+  await openSecurity(person, 'methods');
   const signin = person.getByTestId('security__signin-methods');
   const social = signin
     .getByRole('listitem', { name: 'Social account', exact: true })
@@ -338,7 +340,7 @@ test(`${J} #5 an action the shell cannot run because an outside service is off s
   await person.goto('/home');
   await person.getByTestId('tb-bell').click();
   const pop = person.locator('.nf-pop__inner');
-  const empty = pop.locator('[data-slot="state-block"][data-kind="empty"]', { hasText: "You're all caught up." });
+  const empty = pop.getByText("You're all caught up.", { exact: true });
   const rows = pop.getByTestId('nf-row');
   await expect(empty.or(rows.first())).toBeVisible();
   const inbox = async () =>

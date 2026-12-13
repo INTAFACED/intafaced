@@ -1,7 +1,3 @@
-//! `curriculum/course-learners.db.test.ts` (AC-catalogue-03, AC-enrolment-01): a published course staff made in the
-//! public catalogue, its page, and enrolling, against a real Postgres (`TEST_DATABASE_URL`; skips without one unless
-//! `REQUIRE_POSTGRES=1`). Course payments are not set up here, as the TypeScript test builds `CourseLearners` without
-//! purchases.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -125,7 +121,6 @@ fn enrols_on_the_free_track_once_opens_what_is_released_to_that_learner_and_leav
             r#"{{"track":"audit","enrolledAt":"{NOW_ISO}"}}"#
         )))
     );
-    // A repeat answers with the same enrolment.
     assert_eq!(
         learners.enrol(L, "risk-basics", "audit", LATER).unwrap(),
         first
@@ -145,7 +140,6 @@ fn enrols_on_the_free_track_once_opens_what_is_released_to_that_learner_and_leav
 
     let left = learners.leave(L, "risk-basics", NOW_ISO, LATER).unwrap();
     assert_eq!(left.get("enrolment"), Some(&Json::Null));
-    // Enrolled again, a late repeat of the first leave does not end the new enrolment.
     let again = learners.enrol(L, "risk-basics", "audit", LATER).unwrap();
     assert_eq!(
         learners.leave(L, "risk-basics", NOW_ISO, LATER).unwrap(),

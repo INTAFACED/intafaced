@@ -34,7 +34,6 @@ function sorted(markets: DeskMarket[], tickers: Record<string, TickerRow> | null
   const sign = sort.dir === 'desc' ? -1 : 1;
   return [...markets].sort((a, b) => {
     const order = compareDecimal(value(a), value(b));
-    // Unknown values go last whichever way it is sorted.
     if (order === null) return value(a) === null ? (value(b) === null ? 0 : 1) : -1;
     return order * sign;
   });
@@ -42,20 +41,16 @@ function sorted(markets: DeskMarket[], tickers: Record<string, TickerRow> | null
 
 interface Props {
   selected: string;
-  /** Where a row sends the person. Defaults to the desk route; a link inside the app is followed without a reload. */
   hrefFor?: (market: DeskMarket) => string;
   onChoose?: () => void;
-  /** Inside a popover the list has its own height. */
   compact?: boolean;
 }
 
-/** Left column (UI-SPEC 5.7): search, Favorites / All / USDT / USDC chips and one 60 px row per open market. */
 export const MarketsPanel = memo(function MarketsPanel({ selected, hrefFor, onChoose, compact = false }: Props) {
   const { t } = deskCopy.useCopy();
   const { userId } = useSession();
   const { isFavorite, toggle, favorites } = useFavorites(userId);
   const markets = useDeskMarkets();
-  // The list is hidden below 1180 px; a hidden list refreshes once a minute instead of every 10 seconds.
   const visible = useMinWidth(1180);
   const tickers: Loadable<Record<string, TickerRow>> = useTickers({ intervalMs: compact || visible ? 10_000 : 60_000 });
   const [query, setQuery] = useState('');

@@ -1,8 +1,6 @@
 import type { ErrorCategory, ErrorSeverity } from '@intafaced/contracts/trade-errors';
 import { defineCopy } from '../../../shared/i18n';
 
-// The names of an error's severity and category, the same in every catalogue (J-cex-spot-15 #2). The values come from
-// `@intafaced/contracts/trade-errors` (ERROR_SEVERITIES, ERROR_CATEGORIES); each catalogue entry names one of each.
 export const errorClassCopy = defineCopy(
   'developers-error-class',
   {

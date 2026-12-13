@@ -2,7 +2,6 @@ import { describe, expect, it, vi } from 'vitest';
 import { PlaceDoor } from './place-door.js';
 import { unenrollPasskeyAndRevokeKeys } from './unenroll-passkey-keys.js';
 
-// The two steps it is made of, watched: each still runs for real.
 vi.mock('./unenroll-passkey-sessions.js', async (importOriginal) => {
   const real = await importOriginal<typeof import('./unenroll-passkey-sessions.js')>();
   return { ...real, unenrollPasskeyAndRevokeSessions: vi.fn(real.unenrollPasskeyAndRevokeSessions) };
@@ -12,7 +11,6 @@ vi.mock('./revoke-all-api-keys.js', async (importOriginal) => {
   return { ...real, revokeAllApiKeys: vi.fn(real.revokeAllApiKeys) };
 });
 
-/** The factor-changed outbox rows each removal queued. */
 const factorNotices: unknown[][] = [];
 
 type StoredCred = { credentialId?: unknown };
@@ -28,7 +26,6 @@ function combinedStore(users: UserRow[], sessions: SessionRow[], keys: KeyRow[])
   const fn = async (strings: TemplateStringsArray, ...values: unknown[]) => {
     const text = strings.join('?').toLowerCase();
     statements.push(text.replace(/\s+/g, ' ').trim());
-    // The last-way-in check (I-account-lifecycle-07) reads the account's methods: these accounts also hold a password.
     if (text.includes('password_set')) {
       const userId = values[0];
       return users
@@ -100,7 +97,6 @@ function combinedStore(users: UserRow[], sessions: SessionRow[], keys: KeyRow[])
       }
       return out;
     }
-    // The factor-changed notice (I-signin-sessions-08): the account's address, the change count, and its two outbox rows.
     if (text.includes('email_verified_at') && text.includes('from users')) return [];
     if (text.includes('from security_factor_events')) return [{ n: 0 }];
     if (text.includes('into security_factor_events') || text.includes('into mail_outbox')) {
@@ -158,7 +154,6 @@ describe('unenrollPasskeyAndRevokeKeys', () => {
     const before = factorNotices.length;
     const out = await unenrollPasskeyAndRevokeKeys(sql, A, 'cred-1');
     expect(out).toEqual({ credentialId: 'cred-1', remaining: 1, sessionsRevoked: 2, keysRevoked: 2 });
-    // The removal queued its factor-changed notice (I-signin-sessions-08).
     expect(factorNotices.slice(before).some((values) => values.includes('passkey_removed'))).toBe(true);
     expect(sql.keys.map((k) => k.revoked)).toEqual([true, true, true]);
 

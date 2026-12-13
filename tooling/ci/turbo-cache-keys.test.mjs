@@ -1,19 +1,13 @@
-// The test jobs reuse main's turbo cache (#14586). actions/cache finds a branch's own entries before its base's, so a
-// pull request that saved under the prefix its test jobs restore got back its own last run's few packages, never
-// main's whole set: on run 48061385781 every Tests job built 0 of its packages from cache. main and pull requests
-// save under prefixes of their own; the test jobs restore main's alone, and main builds every package they build.
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 
 const read = (path) => readFileSync(new URL(`../../${path}`, import.meta.url), 'utf8');
 const CI = read('.github/workflows/ci.yml');
-// The bug-test judges and the year-ahead tests restore only, like CI's own test jobs.
 const JUDGES = read('.github/workflows/bug-test-merged.yml');
 const AHEAD = read('.github/workflows/year-ahead.yml');
 const MERGED = `${JUDGES}\n${AHEAD}`;
 
-/** Every actions/cache step on .turbo/cache: { kind: 'restore' | 'save', key, restoreKeys, job }. */
 export function turboCacheSteps(text) {
   const out = [];
   let job = '';
@@ -37,7 +31,6 @@ export function turboCacheSteps(text) {
   return out;
 }
 
-/** The fault the cache steps hold, or '' when they reuse main's entry as they must. */
 export function cacheFault(ci, merged) {
   const steps = turboCacheSteps(ci);
   const saves = steps.filter((s) => s.kind === 'save');
@@ -64,7 +57,6 @@ test("the test jobs restore main's entry, which holds every package they build",
 
 test('fails (planted): one shared prefix, a test job on its own branch, main building only what changed', () => {
   const planted = [
-    // #14629's shape: one prefix for main and pull requests alike.
     CI.replace(/(actions\/cache\/save@[^\n]*\n\s+with:\n\s+path: \.turbo\/cache\n\s+key: )turbo-pr-/, '$1turbo-main-'),
     CI.replace("outputs.tasks != '0' && github.event_name != 'pull_request'", "outputs.tasks != '0'"),
     CI.replace(/(Restore main's turbo cache\n[\s\S]*?restore-keys: )turbo-main-/g, (m, a) => `${a}turbo-pr-`),
@@ -79,7 +71,6 @@ test('fails (planted): one shared prefix, a test job on its own branch, main bui
     assert.notEqual(cacheFault(text, MERGED), '');
   }
   assert.notEqual(cacheFault(CI, MERGED.replaceAll('turbo-main-', 'turbo-pr-')), '');
-  // The year-ahead tests on the prefix #14629 left them.
   const oldAhead = AHEAD.replaceAll('turbo-main-', 'turbo-build-');
   assert.notEqual(oldAhead, AHEAD);
   assert.notEqual(cacheFault(CI, `${JUDGES}\n${oldAhead}`), '');

@@ -1,7 +1,5 @@
 import { defineCopy } from '../../../shared/i18n';
 
-// The move out of the trading account to spending (J-derivatives-25 #10 #11). English source; curly apostrophes on
-// purpose. No venue or partner brand is written here: each name is the one its own source gives.
 export const moveOutCopy = defineCopy('trade.account.moveOut', {
   title: 'Move to your spending account',
   lead: 'Your venue account withdraws the amount to your own wallet, then your wallet sends it to your partner account. Each step is sent once, and each is signed in your wallet.',
@@ -29,8 +27,8 @@ export const moveOutCopy = defineCopy('trade.account.moveOut', {
   stepUpCode: 'Authenticator code',
   stepUpCodeHint: 'The 6-digit code from your authenticator app.',
   stepUpCodeShort: 'Enter the 6-digit code.',
-  stepUpNoFactor: 'A move out needs an authenticator app or a passkey. Add one in Security first.',
-  stepUpSendWithout: 'Continue without',
+  stepUpNoFactor:
+    'A move out needs a second factor and you have none. A passkey is your fingerprint, face, screen lock or security key. Add one here and this move out goes on.',
   signing: 'Confirm the withdrawal in your wallet.',
   paying: 'Waiting for {venue} to pay it to your wallet…',
   forwarding: 'Confirm the send to {partner} in your wallet.',

@@ -1,7 +1,3 @@
-/**
- * The Options room's reads. Policy and the market list are public; orders are private and come from the desk's
- * shared reads, cut down to option markets here. Nothing is guessed: a read that fails stays failed.
- */
 import { useMemo } from 'react';
 import type { Order } from '../../trade-api';
 import type { OptionQuote, OptionsPolicy, ListedMarket } from '../rooms/api';
@@ -14,7 +10,6 @@ export function useOptionsPolicy(): Loadable<OptionsPolicy> {
   return usePublicRead('options-policy', (signal) => api.optionsPolicy(signal), ROOM_INTERVALS.policy);
 }
 
-/** Only the markets the service marks as options. Spot and futures rows are dropped before anything renders. `enabled` false reads nothing. */
 export function useOptionMarkets(enabled = true): Loadable<ListedMarket[]> {
   const api = useRoomApi();
   return usePublicRead(
@@ -28,7 +23,6 @@ export function useOptionMarkets(enabled = true): Loadable<ListedMarket[]> {
   );
 }
 
-/** One asset's option figures by contract. None while the read is loading, refused or failed: the chain keeps its dashes. */
 export function useOptionQuotes(underlying: string): ReadonlyMap<string, OptionQuote> {
   const api = useRoomApi();
   const read = usePrivateRead(
@@ -43,7 +37,6 @@ function onlyOptions(load: Loadable<Order[]>, symbols: ReadonlySet<string>): Loa
   return load.status === 'ready' ? { ...load, data: load.data.filter((order) => symbols.has(order.symbol)) } : load;
 }
 
-/** Open and closed orders in option markets. History is only fetched while its tab shows. */
 export function useOptionOrders(
   symbols: ReadonlySet<string>,
   historyShown: boolean,

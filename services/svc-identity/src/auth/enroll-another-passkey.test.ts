@@ -2,7 +2,6 @@ import { describe, expect, it, vi } from 'vitest';
 import { beginEnrollAnotherPasskey, enrollAnotherPasskey } from './enroll-another-passkey.js';
 import { beginEnrollPasskey, toRegistrationResponseJSON, type PasskeyCeremony } from './enroll-passkey.js';
 
-// The WebAuthn library, watched: enrolling another passkey runs the ceremony it is given, never a copy of its own.
 vi.mock('@simplewebauthn/server', async (importOriginal) => {
   const real = await importOriginal<typeof import('@simplewebauthn/server')>();
   return {
@@ -23,6 +22,7 @@ function persistSql(initialCreds: unknown[]) {
   const written: unknown[] = [];
   const fn = async (strings: TemplateStringsArray, ...values: unknown[]) => {
     const text = strings.join('?');
+    if (text.includes('account_self_freezes')) return [];
     if (text.includes('SELECT')) return [{ email: 'a@b.c', handle: 'h', webauthn_creds: creds }];
     written.push(values);
     const payload = values.find((v) => Array.isArray(v));

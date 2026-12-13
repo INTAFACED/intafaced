@@ -3,11 +3,11 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, expect, it, vi } from 'vitest';
 
-// The bell's reads, answered here: three unread, no owner cap, an empty inbox. No service is contacted.
+const unread = vi.hoisted(() => ({ count: 3 }));
 vi.mock('./use-notifications', async (original) => ({
   ...(await original<typeof import('./use-notifications')>()),
-  useUnreadCount: () => 3,
-  useInboxPolicy: () => ({ status: 'loading' }),
+  useUnreadCount: () => unread.count,
+  useInboxPolicy: () => ({ status: 'ready', data: { pageSize: 20, unreadCap: 99 } }),
   useInboxView: () => ({
     inbox: {
       state: { status: 'ready', items: [], nextCursor: null },
@@ -30,10 +30,6 @@ afterEach(() => {
   document.body.innerHTML = '';
 });
 
-// The bell sits in the sticky top bar. Placed in the page (absolute), its popover moves with the page for a frame on
-// every scroll, so a press can begin on one row and end off it, and the click opens nothing. Placed against the window
-// (fixed), it stays under the bell. The scroll itself is shown in a real browser by the harness test
-// "bell: a page scroll under the open popover leaves every row where it was" (notifications.pw.mjs).
 it('the open bell popover is placed against the window, so a page scroll never moves it under a press', async () => {
   const host = document.createElement('div');
   document.body.append(host);
@@ -46,4 +42,21 @@ it('the open bell popover is placed against the window, so a page scroll never m
   const popup = document.querySelector('[data-testid="nf-pop"]');
   expect(popup, 'the popover opened').not.toBeNull();
   expect((popup!.parentElement as HTMLElement).style.position).toBe('fixed');
+});
+
+// Catches: a figure drawn on the bell again, or the capped count gone from its name or panel; nothing else reads the
+// bell's drawn text outside a browser, and a figure there breaks the five text sizes on every screen at once.
+it('unread past the cap: the bell draws a dot with no figure, and its name and panel say the capped count (#15472)', async () => {
+  unread.count = 250;
+  const host = document.createElement('div');
+  document.body.append(host);
+  root = createRoot(host);
+  const mounted = root;
+  await act(async () => mounted.render(<BellPopover path="/home" />));
+  const bell = document.querySelector<HTMLButtonElement>('[data-testid="tb-bell"]')!;
+  expect(bell.getAttribute('aria-label')).toBe('Notifications, 99+ unread');
+  expect(bell.querySelector('[data-testid="tb-badge"]')).not.toBeNull();
+  expect(bell.textContent).toBe('');
+  await act(async () => bell.click());
+  expect(document.querySelector('[data-testid="nf-pop__count"]')?.textContent).toBe('99+ new');
 });

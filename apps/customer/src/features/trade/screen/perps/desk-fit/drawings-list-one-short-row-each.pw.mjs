@@ -4,8 +4,6 @@ import { connectDemoWallet, LOADING, prepareDemoPage } from '../../../../../../t
 
 useDemoNode();
 
-// The drawing menu lists each drawing as one short row, its whole name beside its hide, lock and delete keys; the selected
-// one alone opens its details, its times in the zone the chart's own axis reads.
 test('desk at 1440x900: each drawing is one short row with its keys, and its time is the chart’s', async ({ browser }) => {
   const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, timezoneId: 'Asia/Makassar' });
   const page = await context.newPage();
@@ -48,10 +46,8 @@ test('desk at 1440x900: each drawing is one short row with its keys, and its tim
   ]);
   await place('Lines', 'Horizontal line', [[0.25, 0.5]]);
 
-  // The menu widened over the chart: the panel after it is covered no further than before.
   expect(await menuEnd()).toBe(end);
 
-  // The last one placed is selected: its time is in the browser's own zone, as the chart's axis is.
   await expect(rows.first().getByTestId('drawing-points')).toBeVisible();
   await expect(rows.first().getByTestId('drawing-points')).toHaveText(/^\d{4}-\d{2}-\d{2} \d{2}:\d{2} GMT\+8 · /);
   await rows.first().scrollIntoViewIfNeeded();
@@ -70,7 +66,6 @@ test('desk at 1440x900: each drawing is one short row with its keys, and its tim
         height: row.getBoundingClientRect().height,
         cut: name.scrollWidth - name.clientWidth,
         parts: parts.length,
-        // Left to right, each part starts where the one before it has ended.
         overlaps: parts.filter((r, i) => i > 0 && r.left < parts[i - 1].right - 0.5).length,
       };
     }),

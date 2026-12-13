@@ -6,14 +6,6 @@ import type { EngineComboLeg, EngineSubmitResult } from './matching-client.js';
 import type { Market } from './types.js';
 import { carriedPlacementBody } from './placement-extras.js';
 
-/**
- * Combo take/fill as one instrument (mega H4 trade half).
- * Matching already matches/unwinds combo as one rest (#3796). Trade posts one
- * `orderHold` / `tradeFill` pair via ledger-client — never per-leg invented money.
- * Decimal strings on the matching wire. If legs would each take a hold: refuse.
- * Do not recut matching combo rest.
- */
-
 export type ComboLegInput = {
   readonly name?: string | null;
   readonly ratio?: Amount | null;
@@ -118,7 +110,6 @@ function moneyPresent(value: unknown): boolean {
   return true;
 }
 
-/** Caller legs. Missing is not a combo. */
 function readLegs(order: { readonly legs?: readonly ComboLegInput[] | null }): readonly ComboLegInput[] | null {
   if (order.legs === undefined) return null;
   if (order.legs === null) return [];
@@ -235,7 +226,6 @@ function wireLegs(legs: readonly ComboLegInput[]): EngineComboLeg[] {
   }));
 }
 
-/** What this request's own body asks for; null when it asks for nothing. */
 function stashedFor(
   body: Readonly<Record<string, unknown>> | null,
 ): { combo: boolean | null; legs: readonly Record<string, unknown>[] | null } | null {
@@ -295,7 +285,6 @@ export function withComboPlace(Base: typeof TradeService): typeof TradeService {
       const req = super.toEngineRequest(...(args as Parameters<TradeService['toEngineRequest']>));
       const input = args[2] as PlaceWithCombo | undefined;
       if (!input || !wantsCombo(input)) return req;
-      // An explicit combo:false is the caller's no; legs alone must not turn it into a combo order.
       if (input.combo === false) return req;
       const legs = readLegs(input);
       return {

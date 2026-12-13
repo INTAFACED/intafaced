@@ -17,6 +17,7 @@ import {
   toUnits,
 } from './stack.mjs';
 import { signIn, signUp, verify } from './desk.mjs';
+import { pageRow, search } from './header-search.mjs';
 import { addAuthenticator, nextCode } from './identity-factors.mjs';
 import { fundAtPartner, holdAtPartner, partnerBookAccounts, partnerBookMoves, partnerMainBalance, withPartner } from './partner.mjs';
 
@@ -258,6 +259,7 @@ async function onSend(page) {
   await expect(page.getByRole('textbox', { name: 'Handle', exact: true })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Page not found' })).toHaveCount(0);
   await expect(page.getByText(/page not found/i)).toHaveCount(0);
+  await expect(page.getByText('Nothing lives at this address.', { exact: true })).toHaveCount(0);
 }
 
 /** The personal rooms the Pay card offers as its own tabs, beside Send. */
@@ -322,10 +324,10 @@ test(`${J} #1 opens Pay from the navigation or a deep link and lands on Send, wi
   expect(run.read().before).toEqual({ sender: await book(sender), recipient: await book(recipient) });
   expect({ sender: await ledgerUsdt(sender), recipient: await ledgerUsdt(recipient) }).toEqual({ sender: '0', recipient: '0' });
 
-  // From the navigation.
+  // From the navigation: Pay has no door in the bar, so it is found by its name in the bar's search.
   await signIn(page, sender);
   await page.goto('/');
-  await page.getByRole('link', { name: 'Pay', exact: true }).first().click();
+  await pageRow(await search(page, 'Pay'), { title: 'Pay', door: 'Pay' }).click();
   await onSend(page);
   // The other personal rooms are listed in the room itself: the card's tabs, then a list of links to the rest.
   for (const name of TABS) await expect(page.getByRole('tab', { name, exact: true })).toBeVisible();
@@ -863,14 +865,17 @@ test(`${J} #7 the recipient opens Pay: the payment, note and sender in activity,
   await expect(page.getByText('Money received').first()).toBeVisible();
   await expect(page.getByText(received, { exact: true })).toHaveCount(1);
 
-  // The class payment notices belong to is mandatory in the app: its in-app switch is on and locked, and says why.
+  // The class payment notices belong to is on in the app and the person may switch it off; only Security stays locked on, and says why.
   await page.goto('/notifications?view=settings');
   const toggle = page.getByRole('switch', { name: 'Orders and trades, Inbox in the app', exact: true });
   await expect(toggle).toBeChecked();
-  await expect(toggle).toBeDisabled();
+  await expect(toggle).toBeEnabled();
   const orders = page.getByRole('row').filter({ hasText: 'Fills, ended orders, escrow and payment updates' });
   await expect(orders).toHaveCount(1);
-  await expect(orders.getByRole('cell').first()).toContainText('Always on. We keep this one on for your protection.');
+  const security = page.getByRole('switch', { name: 'Security, Inbox in the app', exact: true });
+  await expect(security).toBeChecked();
+  await expect(security).toBeDisabled();
+  await expect(page.getByText('Always on. We keep this one on for your protection.', { exact: true }).first()).toBeVisible();
 });
 
 test(`${J} #8 either person opens the balance page: the partner's balance with its as-of time, equal to the partner's own book, and the payment's row shows its state, date and fees`, async ({
@@ -918,11 +923,35 @@ test(`${J} #8 either person opens the balance page: the partner's balance with i
     await expect(row).toHaveAttribute('data-kind', side.direction === 'out' ? 'transfer_out' : 'transfer_in');
     await expect(row.getByTestId('money-act__status')).toHaveText('Completed');
     await expect(row.getByTestId('money-act__time').locator('time')).toHaveAttribute('datetime', /^\d{4}-\d{2}-\d{2}T/);
-    await expect(row).toContainText(`${side.direction === 'out' ? '−' : '+'}${AMOUNT} USDT`);
+    await expect(row.getByTestId('money-act__amount')).toContainText(
+      `${side.direction === 'out' ? '−' : '+'}${AMOUNT.includes('.') ? AMOUNT : `${AMOUNT}.00`}`,
+    );
     // Its fees, as the bank recorded them with the payment: our published fee and the network fee the partner stated,
     // the same figures the sender's quote gives for this send. The partner records a fee it takes as its own line, and
     // there is none in this account; the ledger posted no fee of ours either, so the person's ledger holds nothing.
-    await expect(row.getByTestId('money-act__fees')).toHaveText(fees);
+    await row.getByTestId('money-act__title').click();
+    // The opened entry is this row's, and its fee lines are exactly the bank's: no other line, no other figure.
+    const entry = page.getByTestId('money-entry').and(page.locator(`[data-entry="${await row.getAttribute('data-entry')}"]`));
+    await expect(entry).toHaveCount(1);
+    const feeLines = fees.split(' · ').map((part) => {
+      const amount = part.match(/^(Fee|Network fee) ([\d.,]+) USDT$/);
+      if (!amount)
+        return {
+          'No fee': ['Fee', 'None'],
+          'No network fee': ['Network fee', 'None'],
+          'Network fee not known': ['Network fee', 'Not reported'],
+        }[part];
+      const cents = amount[2].includes('.') ? amount[2].padEnd(amount[2].indexOf('.') + 3, '0') : `${amount[2]}.00`;
+      return [amount[1], `${cents} USDT`];
+    });
+    const feeLinesShown = async () => {
+      const [terms, values] = await Promise.all([
+        entry.getByRole('term').allTextContents(),
+        entry.getByRole('definition').allTextContents(),
+      ]);
+      return terms.map((term, i) => [term, values[i]]).filter(([term]) => term === 'Fee' || term === 'Network fee');
+    };
+    await expect.poll(feeLinesShown).toEqual(feeLines);
     await expect(list.locator('[data-testid="money-act"][data-kind="fee"]')).toHaveCount(0);
     expect(await ledgerUsdt(side.who)).toBe('0');
     await signOutBrowser(page.context());

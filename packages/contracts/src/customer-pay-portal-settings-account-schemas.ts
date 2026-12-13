@@ -1,7 +1,3 @@
-/**
- * What the customer app's `features/pay/portal/settings/account/schemas.ts` reads from the services, held once here so the app parses each
- * answer with contracts' schema (moved by tooling/codemod/hand-schemas/run.mjs). Browser-safe: zod and contracts only.
- */
 import { z } from 'zod';
 import { assetIdSchema } from './asset-id.js';
 
@@ -30,7 +26,6 @@ export const profileSchema = z.object({
   merchantId: z.string(),
   version: z.string(),
   ...profileFields,
-  /** Whether a legal-detail change also needs a second teammate. Optional so an older service still parses. */
   secondApprovalEnabled: z.boolean().optional(),
 });
 export const profileChangeSchema = z.object({
@@ -53,7 +48,6 @@ export const progressSchema = z.object({
   merchantId: z.string(),
   business: z.object({ done: z.boolean(), missing: z.array(z.string()) }),
   documents: z.object({ state: z.string() }),
-  /** `merchant.terms.accept` takes the version shown here. Nothing to accept while the owner has published none. */
   terms: z.discriminatedUnion('state', [
     z.object({ state: z.literal('not_configured') }),
     z.object({ state: z.literal('not_accepted'), version: z.string(), url: z.string().url() }),

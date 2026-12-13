@@ -1,6 +1,5 @@
 import { defineCopy } from '../../../shared/i18n';
 
-// Payment requests kept by the bank (PP-send-request-12, -13): ask a person, pay or decline, remind, report and block.
 const en = {
   askTitle: 'Ask a person',
   askIntro: 'They get a notice and can pay or decline. No money moves until they pay.',

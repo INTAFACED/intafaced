@@ -1,24 +1,12 @@
-// TEST DATA ONLY. Nothing here is a real merchant, customer, amount or id.
-//
-// The writes a page can make that no other part answers, plus the reads that arrived with them: refund a payment,
-// make and switch off a payment link, set up and run a subscription, and the signed-in person's own sessions. Each one
-// changes the one fixture world (mock/world.mjs), so the change shows up on every other page straight away.
-// `mock-contract.test.ts` fails when a page calls a procedure that no part of the stand-in answers.
 import { DAY, MERCHANT_ID, NOT_MINE, USER_ID, hex, iso, ok, refuse } from './shared.mjs';
 import { fromU, toU } from './world.mjs';
 
 const uuid = (prefix, n) => hex(prefix, n);
-/** A TEST logo rule (100 KB), as the local stack publishes it; not an owner value. */
-/**
- * The stand-in's TEST receiving wallet: the account key of a public TEST seed ('intafaced TEST portal stand-in wallet',
- * keccak256, m/44'/60'/0') and its first address. It holds nothing anywhere. A key starting xprv is refused, as svc-pay does.
- */
 const TEST_WALLET = {
   xpub: 'xpub6DQtdq8yBjiNZxNyghkDYJLTtV4zCreP6KWyugmbRwxQ5444xkbsMmrkgj5UoR1x7T7VWcsdnF3wgiGUJ2XWQ8VDcpVZJp52RZsrMRNVACi',
   firstAddress: '0xdA3b4a16a5CE0B576AC54e0Aa1D503df857Dc82a',
 };
 const TEST_LOGO_RULES = { logoMaxBytes: 100_000, logoTypes: ['image/png', 'image/jpeg', 'image/webp'] };
-/** The stand-in platform takes crypto and TEST bank transfers, as the local stack does; the rest name what they need. */
 const TEST_METHOD_CONNECTION = {
   crypto: { state: 'connected' },
   card: { state: 'not_connected', notice: 'rail.card' },
@@ -65,7 +53,6 @@ const OWNER_ONLY = new Set([
 
 const escapeHtml = (value) => String(value).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 
-/** An https address with a host, as svc-pay's parseLinkConfirmation takes it. */
 function httpsPage(value) {
   try {
     const parsed = new URL(value);
@@ -78,8 +65,6 @@ function httpsPage(value) {
 export function createWritesMock(ctx) {
   const { now, state, scenario, world } = ctx;
   const replays = new Map();
-  // The real list carries only an id and when each sign-in began, so that is all this one carries: no device name, address,
-  // last-seen time or "this one" flag, which the service does not return.
   const sessions = (state.sessions ??= [
     { id: uuid('51', 1), createdAt: iso(now - 2 * 3600_000), revoked: false },
     { id: uuid('51', 2), createdAt: iso(now - 6 * DAY), revoked: false },
@@ -87,7 +72,6 @@ export function createWritesMock(ctx) {
   const paymentView = ({ n: _n, linkId: _l, fee: _f, settlementId: _s, disputeId: _d, refundId: _r, ...row }) => row;
 
   return {
-    /** Returns NOT_MINE for a procedure this part does not own. */
     async handle(procedure, input, route) {
       if (OWNER_ONLY.has(procedure) && ctx.role !== 'owner') return refuse(route, 403, 'pay.merchant_forbidden');
       switch (procedure) {
@@ -102,14 +86,10 @@ export function createWritesMock(ctx) {
             return refuse(route, 400, 'pay.refund_amount_invalid');
           const refundedAmount = fromU(toU(p.refundedAmount) + toU(input.amount));
           const createdAt = Date.now();
-          // Money comes out of the pot it is in: still being settled until the payment is in a settlement, then the merchant's
-          // settled money. The refund form and the ledger both say the same, because both read this.
           const fromSettled = p.settlementId !== null;
           p.refundedAmount = refundedAmount;
           if (toU(refundedAmount) === toU(p.capturedAmount)) p.status = 'refunded';
           p.refundId = input.refundId;
-          // The network confirms a refund as it is posted, so the payment already says refunded (or part refunded). Every refund,
-          // a part refund too, is one row here; the payment history reads these rows (payments/mock.mjs).
           world.refunds.unshift({
             id: uuid('c3', world.refunds.length + 1),
             refundId: input.refundId,
@@ -136,7 +116,6 @@ export function createWritesMock(ctx) {
         }
         case 'merchant.createLink': {
           if (input.amount && !input.currency) return refuse(route, 400, 'pay.payment_link_currency_required');
-          // As the service: a blank message and a page that is not https are refused before anything is made.
           const after = input.confirmation;
           const afterUrl = typeof after?.url === 'string' ? after.url.trim() : '';
           const afterMessage = typeof after?.message === 'string' ? after.message.trim() : '';
@@ -144,12 +123,10 @@ export function createWritesMock(ctx) {
           if (after?.kind === 'redirect' && !httpsPage(afterUrl)) return refuse(route, 400, 'pay.link_redirect_not_https');
           if (after?.kind === 'message' && (!afterMessage || afterMessage.length > 500))
             return refuse(route, 400, 'pay.link_confirmation_unset');
-          // The same request sent twice (a lost reply, then "check and finish") makes one link, and answers the same way.
           const seenLink = input.idempotencyKey ? replays.get(`link:${input.idempotencyKey}`) : undefined;
           if (seenLink) return ok(route, seenLink);
           const n = world.links.length + 1;
           const prefix = `TESTl${n}`;
-          // 30 days from the moment the link is made, not from when the stand-in started.
           const expiresAt = input.expiresAt ?? iso(Date.now() + 30 * DAY);
           const link = {
             id: uuid('1c', n),
@@ -168,7 +145,6 @@ export function createWritesMock(ctx) {
             inactiveMessage: null,
             confirmationMessage: after?.kind === 'message' ? afterMessage : null,
             confirmationUrl: after?.kind === 'redirect' ? afterUrl : null,
-            // As the service's paymentLinkEmbedSnippet: the label as the button's text, attributes and text escaped.
             embedSnippet: input.amount
               ? `<a href="/pay/checkout?token=TEST-token-${prefix}" data-amount="${escapeHtml(input.amount)}" data-asset="${escapeHtml(input.currency)}">${escapeHtml(input.label)}</a>`
               : null,
@@ -181,7 +157,6 @@ export function createWritesMock(ctx) {
             label: link.label,
             expiresAt,
             maxUses: link.maxUses,
-            // the address a payer opens, built by the service, so a page never has to build one from its own address
             checkoutUrl: link.checkoutUrl,
           };
           if (input.idempotencyKey) replays.set(`link:${input.idempotencyKey}`, made);
@@ -190,7 +165,6 @@ export function createWritesMock(ctx) {
         case 'merchant.deactivateLink': {
           const link = world.links.find((l) => l.id === input.linkId);
           if (!link) return refuse(route, 404, 'pay.payment_link_not_found');
-          // Turning a link off is one-way, and its message is the one sent with the first deactivate.
           if (!link.active) return ok(route, { deactivated: false });
           link.active = false;
           link.inactiveMessage = input.message?.trim() || null;
@@ -286,7 +260,6 @@ export function createWritesMock(ctx) {
               set: true,
               family: 'evm',
               extendedPublicKey: key,
-              // The stand-in derives nothing: its one TEST key's first address, or none for any other key.
               firstAddress: key === TEST_WALLET.xpub ? TEST_WALLET.firstAddress : null,
               savedAt: iso(now),
               version: version + 1,
@@ -306,7 +279,6 @@ export function createWritesMock(ctx) {
           return ok(route, { wallet: state.receivingWallet, cancelled: true });
         }
         case 'merchantReceivingWallet.outsideFunds':
-          // The stand-in's business has been paid nothing outside the book.
           return ok(route, { rows: [] });
         case 'merchantCheckoutMethods.get':
           return ok(route, testCheckoutMethods(state));
@@ -318,7 +290,6 @@ export function createWritesMock(ctx) {
           return ok(route, { methods: testCheckoutMethods(state), replayed: false });
         }
         case 'merchantCheckoutMethods.preview': {
-          // The stand-in has the crypto rail only, everywhere, as the local stack does.
           const fiat = !/^(USDT|USDC|BTC|ETH|SOL)$/.test(String(input.currency).toUpperCase());
           const offered = [];
           const leftOut = [];
@@ -330,7 +301,6 @@ export function createWritesMock(ctx) {
           return ok(route, { offered, leftOut });
         }
         case 'merchant.profile': {
-          // Saves the checkout domains (a new checkout profile). The read above keeps answering from its fixed record.
           if (!Array.isArray(input.domains) || input.domains.length === 0) return refuse(route, 400, 'pay.invalid_input');
           return ok(route, { id: uuid('ab', 10), merchantId: MERCHANT_ID });
         }

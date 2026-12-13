@@ -5,13 +5,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
-/** The service's answers by procedure path. */
 let answers: Record<string, unknown> = {};
 
-vi.mock('../../shared/preferences', async (original) => {
-  const real = await original<typeof import('../../shared/preferences')>();
-  return { ...real, usePreferences: () => real.currentPreferences() };
-});
 vi.mock('../session/session', () => {
   const answer = async (_service: string, procedure: string) =>
     answers[procedure] ?? { ok: false, reason: 'unreachable', message: 'TEST: not answered here' };

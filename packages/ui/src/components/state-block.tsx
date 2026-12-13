@@ -8,45 +8,36 @@ import { cn } from './cn.js';
 export interface StateAction {
   label: string;
   onClick?: () => void;
-  /** Renders a link instead of a button. */
   href?: string;
 }
 
 export type StateBlockProps = {
   className?: string;
-  /** A test hook for the room that places this block (data-testid). */
   testId?: string;
 } & (
   | {
-      /** Skeleton rows of the exact final size; no layout shift when data arrives. */
       kind: 'loading';
       rows?: number;
       rowHeight?: number;
-      /** Hide the screen-reader announcement when a parent already announces. */
       label?: string;
     }
   | {
-      /** One line and at most one button, inside the panel. */
       kind: 'empty';
       title: React.ReactNode;
       body?: React.ReactNode;
       action?: StateAction;
     }
   | {
-      /** Network, 5xx or 502: inside the failing panel only. */
       kind: 'error';
-      /** "Couldn't load {thing}." unless `title` is given. */
       thing?: string;
       title?: string;
       onRetry: () => void;
       retryLabel?: string;
     }
   | {
-      /** Typed 4xx refusal; copy comes from the app's refusalCopy(code). */
       kind: 'refused';
       title: string;
       body: React.ReactNode;
-      /** Shown in `text-2xs fg-3` so support can ask for it. */
       code?: string;
       action?: StateAction;
     }
@@ -67,7 +58,6 @@ function ActionButton({ action, variant }: { action: StateAction; variant: 'prim
   );
 }
 
-/** The four standard states of UI-SPEC 4.3. Copy always arrives as props. */
 export function StateBlock(props: StateBlockProps) {
   if (props.kind === 'loading') {
     const rows = props.rows ?? 3;

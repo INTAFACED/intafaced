@@ -14,15 +14,6 @@ import { totp } from './totp.js';
 import { RankService } from '../rank/rank-service.js';
 import { createIdentityRouter } from '../router.js';
 
-/**
- * Founder enrolment (`auth.registerFounder`, `auth.founderEnrolmentStatus`)
- * against real Postgres, through the real router.
- *
- * Every invite here is generated fresh inside the test and is never configured
- * anywhere else. Skips cleanly when Postgres is unreachable (same as
- * identity.test.ts).
- */
-
 const URL = process.env.TEST_DATABASE_URL ?? 'postgres://intafaced_ops:intafaced_ops@localhost:5433/intafaced_test';
 const here = dirname(fileURLToPath(import.meta.url));
 const drizzleDir = join(here, '..', '..', 'drizzle');
@@ -65,7 +56,6 @@ if (!available) {
   let counter = 0;
   const unique = () => `f${process.pid}x${++counter}`;
 
-  /** A router wired like index.ts, for the current `config` and `clock`. REGISTRATION_OPEN is unset unless asked. */
   const api = (opts: { registrationOpen?: boolean; invites?: FounderEnrolmentConfig | undefined } = {}) =>
     createIdentityRouter(auth, rank, {
       ...(opts.registrationOpen === undefined ? {} : { registrationOpen: opts.registrationOpen }),
@@ -125,7 +115,6 @@ if (!available) {
       }
       expect(await db.sql`SELECT count(*)::int AS n FROM users`).toEqual([{ n: 0 }]);
       expect(await db.sql`SELECT count(*)::int AS n FROM founder_invites_used`).toEqual([{ n: 0 }]);
-      // The invite is still good for a valid password.
       await expect(enrol(invites.codes[0]!)).resolves.toMatchObject({ userId: expect.any(String) });
     });
 
@@ -179,7 +168,6 @@ if (!available) {
       await expect(enrol(invites.codes[1]!)).rejects.toMatchObject({ code: 'FORBIDDEN', cause: { code: 'auth.invite_expired' } });
       clock = new Date('2030-01-01T00:00:00Z');
       await expect(enrol(invites.codes[1]!)).rejects.toMatchObject({ cause: { code: 'auth.invite_expired' } });
-      // A wrong code on an expired door is still just "invalid": expiry reveals nothing about guesses.
       await expect(enrol(generateFounderInvites().codes[0]!)).rejects.toMatchObject({ cause: { code: 'auth.invite_invalid' } });
     });
 
@@ -199,13 +187,11 @@ if (!available) {
 
     it('auth.founder_enrolment_closed: refuses forever once the founder pair is pinned', async () => {
       await pinFounders();
-      // Even a fresh, valid, unspent, unexpired invite is refused.
       const fresh = generateFounderInvites(clock);
       const freshConfig = founderEnrolmentConfig(fresh.hashes.join(','), fresh.expiresAt);
       await expect(enrol(fresh.codes[0]!, {}, api({ invites: freshConfig }))).rejects.toMatchObject({
         cause: { code: 'auth.founder_enrolment_closed' },
       });
-      // A spent invite reads as closed too, not as "used": closed is checked first.
       await expect(enrol(invites.codes[0]!)).rejects.toMatchObject({ cause: { code: 'auth.founder_enrolment_closed' } });
       clock = new Date('2031-01-01T00:00:00Z');
       await expect(enrol(fresh.codes[1]!, {}, api({ invites: freshConfig }))).rejects.toMatchObject({
@@ -292,7 +278,6 @@ if (!available) {
         region: 'DE',
         requestId: 'req-totp',
       };
-      // privilegedUserIds is empty: the pair is not pinned, so factor-gate lets a password session enrol.
       const authed = createIdentityRouter(auth, rank, { founderEnrolment: { invites: config, now: () => clock } }).createCaller(ctx);
       const started = await authed.totp.enrol();
       expect(started.secret.length).toBeGreaterThanOrEqual(16);
@@ -302,7 +287,6 @@ if (!available) {
         Array<{ enrolled: boolean }>
       >`SELECT totp_enrolled_at IS NOT NULL AS enrolled FROM users WHERE id = ${session.userId}`;
       expect(row?.enrolled).toBe(true);
-      // Password alone no longer signs in: the code is required, and a recovery code works.
       await expect(auth.login({ identifier: 'first_totp', password: PASSWORD })).rejects.toMatchObject({ code: 'auth.mfa_required' });
       const recovery = await auth.login({ identifier: 'first_totp', password: PASSWORD, totpCode: started.recoveryCodes[0]! });
       expect((await verifyAccessToken(recovery.accessToken, tokenConfig)).mfa).toBe(true);

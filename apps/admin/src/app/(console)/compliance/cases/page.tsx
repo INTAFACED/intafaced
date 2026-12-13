@@ -6,10 +6,6 @@ import { parseRoomQuery } from '@/lib/compliance-cases/model';
 import { readCaseRoom } from '@/lib/compliance-cases/read';
 import '@/components/desk.css';
 
-/**
- * Compliance case inboxes: the inboxes you belong to, filters, a list counted by svc-ops, a preview, jump to a case by id and the
- * next unassigned case. Every part is read on its own and fails on its own.
- */
 export const dynamic = 'force-dynamic';
 
 export default async function ComplianceCasesPage({

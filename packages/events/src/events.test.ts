@@ -15,6 +15,7 @@ import {
 } from './bus.js';
 import { createEnvelope, decodeEnvelope, encodeEnvelope, type Envelope } from './envelope.js';
 import type { EventName, PayloadOf } from './catalog.js';
+const TEST_NOW_MS = Date.parse('2026-12-13T00:00:00.000Z');
 
 describe('§10 subject law: intafaced.<service>.<entity>.<verb>', () => {
   it('rejects an unregistered service', () => {
@@ -73,7 +74,7 @@ describe('event catalog', () => {
           { accountId: crypto.randomUUID(), assetId: 'USDT', direction: 'debit', amount: 10.5 },
           { accountId: crypto.randomUUID(), assetId: 'USDT', direction: 'credit', amount: '10.5' },
         ],
-        postedAt: new Date().toISOString(),
+        postedAt: new Date(TEST_NOW_MS).toISOString(),
       }),
     ).toThrow(EventValidationError);
   });
@@ -86,13 +87,11 @@ describe('event catalog', () => {
       ltvBps: 8_200,
       cureCollateralAmount: '0.041500000000000000',
       collateralAssetId: 'BTC',
-      calledAt: new Date().toISOString(),
-      graceExpiresAt: new Date(Date.now() + 3_600_000).toISOString(),
+      calledAt: new Date(TEST_NOW_MS).toISOString(),
+      graceExpiresAt: new Date(TEST_NOW_MS + 3_600_000).toISOString(),
     });
-    // The cure amount is a decimal string end to end — never a number.
     expect(payload.cureCollateralAmount).toBe('0.041500000000000000');
     expect(EVENT_CATALOG.bankMarginCalled.subject).toBe('intafaced.bank.margin_call.created');
-    // Nothing on this payload asserts delivery. Delivery is svc-notify's record.
     expect(Object.keys(payload)).not.toContain('notifiedAt');
   });
 
@@ -104,11 +103,10 @@ describe('event catalog', () => {
       ltvBps: 8_200,
       cureCollateralAmount: '0.0415',
       collateralAssetId: 'BTC',
-      calledAt: new Date().toISOString(),
-      graceExpiresAt: new Date().toISOString(),
+      calledAt: new Date(TEST_NOW_MS).toISOString(),
+      graceExpiresAt: new Date(TEST_NOW_MS).toISOString(),
     };
     expect(() => validatePayload('bankMarginCalled', { ...base, cureCollateralAmount: 0.0415 })).toThrow(EventValidationError);
-    // Sequence starts at 1: a call numbered 0 would collide with "no call yet".
     expect(() => validatePayload('bankMarginCalled', { ...base, sequence: 0 })).toThrow(EventValidationError);
   });
 
@@ -118,7 +116,7 @@ describe('event catalog', () => {
         frozen: true,
         reason: null,
         actor: 'reconciliation',
-        changedAt: new Date().toISOString(),
+        changedAt: new Date(TEST_NOW_MS).toISOString(),
       }),
     ).toThrow(EventValidationError);
   });
@@ -129,7 +127,7 @@ describe('event catalog', () => {
         frozen: false,
         reason: null,
         actor: 'reconciliation',
-        changedAt: new Date().toISOString(),
+        changedAt: new Date(TEST_NOW_MS).toISOString(),
       }),
     ).not.toThrow();
   });
@@ -140,7 +138,7 @@ describe('event catalog', () => {
       userId: crypto.randomUUID(),
       amount: '1234.123456789012345678',
       tier: 'm12',
-      unlocksAt: new Date().toISOString(),
+      unlocksAt: new Date(TEST_NOW_MS).toISOString(),
     });
     expect(payload.amount).toBe('1234.123456789012345678');
   });
@@ -164,7 +162,7 @@ describe('event catalog', () => {
       liquidationPrice: '52000',
       marginMode: 'cross',
       fundingPaid: '-0.004000000000000000',
-      ts: new Date().toISOString(),
+      ts: new Date(TEST_NOW_MS).toISOString(),
     });
     expect(EVENT_CATALOG.positionUpdated.subject).toBe('intafaced.trade.position.updated');
     expect(payload.contracts).toBe('1.250000000000000000');
@@ -178,7 +176,7 @@ describe('event catalog', () => {
 
   it('refuses a leading minus on unsigned money and keeps it on drift and pnl', () => {
     const uid = () => crypto.randomUUID();
-    const ts = new Date().toISOString();
+    const ts = new Date(TEST_NOW_MS).toISOString();
     const filled = {
       marketId: 'btc-usdt',
       makerOrderId: uid(),
@@ -285,7 +283,6 @@ describe('event catalog', () => {
       }),
     ).not.toThrow();
 
-    // A treasury account may sit below zero, so its drift page carries negative balances.
     expect(() =>
       validatePayload('ledgerReconciliationFailed', {
         accountId: uid(),
@@ -369,7 +366,7 @@ describe('schema drift: the bus refuses rather than strips', () => {
     price: '64000.5',
     qty: '0.25',
     sequence: 41,
-    ts: new Date().toISOString(),
+    ts: new Date(TEST_NOW_MS).toISOString(),
     ...extra,
   });
 
@@ -382,17 +379,12 @@ describe('schema drift: the bus refuses rather than strips', () => {
     } catch (err) {
       const drift = err as EventSchemaDriftError;
       expect(drift.dropped).toEqual(['settlementAccountId']);
-      // An error that says "somebody is stale" is a search. This one is a fix.
       expect(drift.message).toContain('svc-matching');
       expect(drift.message).toContain('settlementAccountId');
       expect(drift.message).toContain('intafaced.matching.order.filled');
     }
   });
 
-  /**
-   * The expensive shape. `entries[].accountId` is a double-entry line naming
-   * whose money moved; a top-level-only check would call this payload clean.
-   */
   it('catches a money-adjacent id dropped from INSIDE an array', () => {
     const entry = { accountId: crypto.randomUUID(), assetId: 'USDT', direction: 'debit' as const, amount: '10.00' };
     const posted = {
@@ -402,7 +394,7 @@ describe('schema drift: the bus refuses rather than strips', () => {
       hash: 'h1',
       previousHash: null,
       entries: [entry, { ...entry, direction: 'credit' as const, subAccountId: 'sub-7' }],
-      postedAt: new Date().toISOString(),
+      postedAt: new Date(TEST_NOW_MS).toISOString(),
     };
 
     try {
@@ -419,19 +411,12 @@ describe('schema drift: the bus refuses rather than strips', () => {
     expect(droppedPaths({ a: 1, b: 2 }, {})).toEqual(['a', 'b']);
   });
 
-  // The other half of not crying wolf. Every one of these is a payload that
-  // must keep working, and a drift check that fired on any of them would be
-  // switched off within a day.
   it('does not fire on anything legitimate', () => {
-    // Optional fields present.
     expect(() =>
       validatePayload('orderFilled', fill({ makerAccountId: 'house:market-maker', takerAccountId: crypto.randomUUID() })),
     ).not.toThrow();
-    // Optional fields absent.
     expect(() => validatePayload('orderFilled', fill())).not.toThrow();
-    // An explicit `undefined` is not a field the wire ever carried.
     expect(() => validatePayload('orderFilled', fill({ makerAccountId: undefined }))).not.toThrow();
-    // A nullable field that is null.
     expect(() =>
       validatePayload('orderUpdated', {
         orderId: crypto.randomUUID(),
@@ -444,10 +429,9 @@ describe('schema drift: the bus refuses rather than strips', () => {
         filledQty: '0',
         price: null,
         clientOrderId: null,
-        ts: new Date().toISOString(),
+        ts: new Date(TEST_NOW_MS).toISOString(),
       }),
     ).not.toThrow();
-    // `z.record(z.string(), z.unknown())` is a declared open bag — its keys are not drift.
     expect(() =>
       validatePayload('xpEarned', {
         userId: crypto.randomUUID(),
@@ -465,21 +449,9 @@ describe('schema drift: the bus refuses rather than strips', () => {
     await bus.subscribe('orderFilled', handler, { durable: 'drift-test' });
 
     await expect(bus.publish('orderFilled', fill({ settlementAccountId: 'acct-1' }) as never)).rejects.toThrow(EventSchemaDriftError);
-    // Refused at the producer, so nothing was delivered half-formed either.
     expect(handler).not.toHaveBeenCalled();
   });
 
-  /**
-   * VERSION IS NOT THE ANSWER TO THIS, and the test says so out loud.
-   *
-   * The envelope has carried a `version` all along and the consume path never
-   * looked at it. It does now — but `makerAccountId` was added as `.optional()`
-   * at version 1, correctly, because the change was additive. So a version
-   * comparison would have found the two sides in perfect agreement while one of
-   * them was deleting a field the other sent. Version catches a DECLARED break;
-   * drift catches an UNDECLARED one, and the undeclared one is the bug that cost
-   * a day.
-   */
   it('detects a version mismatch — which would NOT have caught the orderFilled bug', () => {
     const ahead = createEnvelope({
       subject: EVENT_CATALOG.orderFilled.subject,
@@ -491,8 +463,6 @@ describe('schema drift: the bus refuses rather than strips', () => {
 
     expect(() => acceptEnvelope('orderFilled', ahead)).toThrow(EventVersionMismatchError);
 
-    // Same fields, same version, one key this build does not know: version says
-    // nothing, drift is the only thing that speaks.
     const same = createEnvelope({
       subject: EVENT_CATALOG.orderFilled.subject,
       version: EVENT_CATALOG.orderFilled.version,
@@ -505,13 +475,6 @@ describe('schema drift: the bus refuses rather than strips', () => {
     expect(() => acceptEnvelope('orderFilled', same)).toThrow(EventSchemaDriftError);
   });
 
-  /**
-   * Subject is identity. A payload that validates under the *subscription's*
-   * schema while the envelope names a different subject used to pass — the
-   * gate checked version and drift, never the name on the wire. Same-shape
-   * events (several carry only uuids + decimals) would then be accepted under
-   * the wrong catalog entry.
-   */
   it('refuses an envelope whose subject is not the one the subscription asked for', () => {
     const env = createEnvelope({
       subject: EVENT_CATALOG.orderCancelled.subject,
@@ -549,18 +512,6 @@ describe('§10 consumer idempotency', () => {
     expect(handler).toHaveBeenCalledTimes(2);
   });
 
-  /**
-   * A failure is not a completion. The success mark is written only after the
-   * handler returns, so a redelivery runs it again. Before this, `checkAndSet`
-   * marked on arrival, a thrown handler was already recorded as processed, and
-   * the redelivery was swallowed and acked: at-most-once, silently.
-   *
-   * That mattered most where a throw is the design. `svc-identity/src/events.ts`
-   * documents an XP award for an unknown user as an FK violation "which throws,
-   * which NAKs, which parks the message after `max_deliver`" — the alternative
-   * being that "XP silently vanishes, which is precisely the failure this wiring
-   * exists to end". Nothing could park while the first retry was eaten here.
-   */
   it('re-runs a redelivered envelope whose handler threw — a failure is not a completion', async () => {
     const store = new MemorySeenStore();
     let attempts = 0;
@@ -576,14 +527,11 @@ describe('§10 consumer idempotency', () => {
     const payload = { userId: crypto.randomUUID(), sourceModule: 'academy', action: 'cert.earned', xpDelta: 500 };
     const envelope = { subject: 'xpEarned', idempotencyKey: 'cert-retry-1' } as never;
 
-    // First delivery throws, and the throw must reach the bus so it can NAK.
     await expect(wrapped(payload as never, envelope)).rejects.toThrow('transient');
 
-    // Redelivery actually runs the handler again.
     await wrapped(payload as never, envelope);
     expect(attempts).toBe(2);
 
-    // ...and now that it succeeded, a further redelivery is deduped as before.
     await wrapped(payload as never, envelope);
     expect(attempts).toBe(2);
   });
@@ -592,7 +540,6 @@ describe('§10 consumer idempotency', () => {
     const store = new MemorySeenStore();
     const scope = 'fill-settle';
     const envelope = { subject: 'xpEarned', idempotencyKey: 'fill-crash-1' } as never;
-    // Crash after checkAndSet: the seen-key is marked and the handler never succeeded.
     await store.checkAndSet(`${scope}:xpEarned:fill-crash-1`);
 
     let runs = 0;
@@ -609,10 +556,8 @@ describe('§10 consumer idempotency', () => {
       () => 'threw' as const,
     );
 
-    // A normal return is an ack. That is only legal when this delivery ran the handler, or when it throws so the pump naks.
     expect(outcome === 'threw' || runs === 1).toBe(true);
 
-    // An ack-wait redelivery must not return while the first attempt can still throw.
     let open!: () => void;
     const opened = new Promise<void>((resolve) => {
       open = resolve;
@@ -654,7 +599,6 @@ describe('§10 consumer idempotency', () => {
       await expect(wrapped({} as never, envelope)).rejects.toThrow('permanent');
     }
 
-    // Every delivery reached the handler; none was silently acked on its behalf.
     expect(attempts).toBe(5);
   });
 
@@ -806,17 +750,9 @@ describe('§10 consumer idempotency', () => {
   });
 });
 
-/**
- * CATALOG GROWTH — every event must accept a legal fixture and refuse a number
- * where money is a decimal string.
- *
- * Before this block, ~23 of 32 catalog entries had no `validatePayload` call
- * anywhere in this package's suite. A schema edit on an untested event could
- * ship green. The fixtures are the minimum legal shape, not product examples.
- */
 function catalogFixtures(): { [K in EventName]: PayloadOf<K> } {
   const uid = () => crypto.randomUUID();
-  const ts = () => new Date().toISOString();
+  const ts = () => new Date(TEST_NOW_MS).toISOString();
   const addr = '0x' + 'a'.repeat(40);
   const bytes32 = '0x' + 'b'.repeat(64);
   const entry = (direction: 'debit' | 'credit') => ({
@@ -1445,6 +1381,31 @@ function catalogFixtures(): { [K in EventName]: PayloadOf<K> } {
       asset: 'USDC',
       test: true,
       raisedAt: ts(),
+    },
+    venueOrderFilled: {
+      fillKey: 'venue-fill:test-venue-sim:0x1111111111111111111111111111111111111111:-:f-1',
+      userId: uid(),
+      venueId: 'test-venue-sim',
+      owner: '0x1111111111111111111111111111111111111111',
+      subAccount: null,
+      symbol: 'BTC-PERP',
+      market: 'perpetual',
+      side: 'buy',
+      price: '64000',
+      amount: '0.01',
+      test: true,
+      filledAt: ts(),
+    },
+    walletArrivalConfirmed: {
+      transferKey: 'wallet-in:421614:0x' + 'ab'.repeat(32) + ':3',
+      userId: uid(),
+      chainId: 421614,
+      wallet: '0x1111111111111111111111111111111111111111',
+      asset: 'USDC',
+      amount: '25',
+      txHash: '0x' + 'ab'.repeat(32),
+      test: true,
+      receivedAt: ts(),
     },
     venueProfitLockReady: {
       offerKey: `profit-lock:u:test-venue-sim:0x1111111111111111111111111111111111111111:2026-11-23T00:00:00.000Z`,

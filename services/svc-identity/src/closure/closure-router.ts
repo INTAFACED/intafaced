@@ -1,7 +1,3 @@
-/**
- * `accountClosure.request`, `.cancel`, `.check`, `.status`. Own account, session only.
- * No operator cancel lives here.
- */
 import { router, TRPCError } from '@intafaced/contracts/trpc';
 import { userCopy } from '../user-copy.js';
 import { AccountClosureService, ClosureError, type ClosureView } from './closure-service.js';

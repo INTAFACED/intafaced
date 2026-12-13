@@ -6,8 +6,9 @@ import { installTestWallet, testWalletKey } from './test-wallet.mjs';
 import { venueDepositRoute, venueForThisFile } from './venue.mjs';
 
 // intafaced#14801, from the beta walk of 8 Dec 2026, with the venue door on as the beta runs it: Money's Deposit opens
-// the venue account in the Exchange frame, with Money in the main menu bar, and before the account is connected it names
-// the network, the asset, the venue's minimum (or "not published") and the fee. The network has one name on Money, on
+// Move money at Deposit (intafaced#15061, the app system's Money and Move money), with Money in the main menu bar, and
+// before anything is connected or signed its "Another wallet" source names the network, the asset, the venue's minimum
+// (or "not published") and the fee. The network has one name on Money, on
 // Deposit and on Supported assets and networks. The TEST venue publishes its deposit route on the stack's TEST chain
 // (tooling/scripts/local-test-venue.mjs); the expected terms are read from the TEST venue itself.
 
@@ -32,13 +33,18 @@ const fact = (terms, term) =>
     })
     .getByRole('definition');
 
-/** Money's Deposit, pressed as a trader does, and the terms it shows before the account is connected. */
+/** Money's Deposit, pressed as a trader does, and the terms Move money shows for a deposit from another wallet, before anything is signed. */
 async function openDeposit(page) {
   await page.goto('/money');
   await connectWhenAsked(page, page.getByTestId('source-wallet'));
-  await page.getByTestId('assets-actions').getByRole('link', { name: 'Deposit', exact: true }).click();
-  await expect(page).toHaveURL(/\/wallet\/venue$/);
-  await expect(page.getByRole('button', { name: 'Connect to my account', exact: true })).toBeVisible({ timeout: 30_000 });
+  await page.getByTestId('assets-actions').getByRole('button', { name: 'Deposit', exact: true }).click();
+  const sheet = page.getByRole('dialog', { name: 'Move money', exact: true });
+  await expect(sheet.getByRole('tab', { name: 'Deposit', exact: true })).toHaveAttribute('aria-selected', 'true');
+  await sheet.getByRole('button', { name: /^Your wallet/ }).click({ timeout: 30_000 });
+  await page
+    .getByRole('dialog', { name: 'From', exact: true })
+    .getByRole('button', { name: /^Another wallet/ })
+    .click();
   const terms = page.getByTestId('deposit-terms');
   await expect(terms).toBeVisible({ timeout: 30_000 });
   return terms;

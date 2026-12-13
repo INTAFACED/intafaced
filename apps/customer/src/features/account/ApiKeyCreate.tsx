@@ -1,4 +1,3 @@
-// volt-room: /uc/safe/api-keys/new
 import { useMemo, useState, type FormEvent } from 'react';
 import type { ApiKeyCreateOutput, ApiKeyList, ApiKeyScopeEntry } from '@intafaced/contracts/api-keys';
 import type { ApiResult } from '../../shared/api';
@@ -45,7 +44,6 @@ const PRESET_SUMMARY: Record<Preset, ApiKeysPlainKey> = {
   custom: 'presetSummaryCustom',
 };
 
-/** `subaccounts` null: they could not be read, so the form makes a key for this account only and says so. */
 type Ready = {
   keys: ApiKeyList['keys'];
   cap: ApiKeyList['cap'];
@@ -63,7 +61,6 @@ async function readForm(api: ReturnType<typeof useSession>['api'], signal: Abort
   ]);
   if (!keys.ok) return keys;
   if (!scopes.ok) return scopes;
-  // Choosing a sub-account is optional: a failed read leaves the form open for a key of this account.
   return {
     ok: true,
     data: {
@@ -77,7 +74,6 @@ async function readForm(api: ReturnType<typeof useSession>['api'], signal: Abort
 
 const plainText = (text: string) => new Blob([text], { type: 'text/plain' });
 
-/** The key, once: copy, download as an environment file, and a box to tick before the panel can close. */
 export function ShownOnce({ made, onDone }: { made: ApiKeyCreateOutput & { key: string }; onDone: () => void }) {
   const { t } = copy.useCopy();
   const [stored, setStored] = useState(false);
@@ -139,12 +135,6 @@ export function ShownOnce({ made, onDone }: { made: ApiKeyCreateOutput & { key: 
   );
 }
 
-/**
- * Create a personal API key (`/uc/safe/api-keys/new`, DV-keys-01 and DV-keys-02, J-developer-03 #2 to #6 and #8):
- * name, a preset or chosen permissions from those this sign-in may delegate, literal IP addresses, an optional end date,
- * and a fresh second factor. Every refusal is the service's own, named here; nothing is checked only in the browser.
- * The key is held in memory for the shown-once panel and dropped when it closes or the page is left.
- */
 export function ApiKeyCreate() {
   const { t, languageFor } = copy.useCopy();
   const { api, userId } = useSession();
@@ -208,8 +198,6 @@ export function ApiKeyCreate() {
   const { keys, cap, scopes, subaccounts, passkey } = resource.data;
   const capped = capRefusal(cap);
   const cappedBy = capped ? 'api-key-capped' : undefined;
-  // A key for an organisation (DV-console-01): opened from that organisation's area on the key page. The form says so,
-  // and it must name the sub-account the key reaches.
   const orgId = new URLSearchParams(window.location.search).get('org') ?? '';
   const offered = scopes.filter((entry) => entry.onKey);
   const blocked = scopes.filter((entry) => !entry.onKey);

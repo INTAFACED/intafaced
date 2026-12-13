@@ -1,20 +1,14 @@
-//! The price-trigger book's owner values (`order/trigger-settings.ts`, `order-signature.ts`'s `parseOrderDomain`). Blank
-//! stays blank: each one refuses by name where it is used. A malformed one refuses to boot, with its own message.
-
 use service_kit::json::{self, Json};
 use service_kit::money::{js_trim, parse_amount};
 
-/// `OrderDomain`: the EIP-712 domain an order is signed for.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Domain {
     pub name: String,
     pub version: String,
     pub chain_id: i64,
-    /// Lowercase, 20 bytes.
     pub verifying_contract: String,
 }
 
-/// `TriggerSettings`.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct Settings {
     pub min_size: Option<i128>,
@@ -27,7 +21,6 @@ pub struct Settings {
 
 const TIMER_MAX: i64 = 2_147_483_647;
 
-/// `parseMinSizeEnv`.
 pub fn min_size(raw: &str) -> Result<i128, String> {
     let parsed = parse_amount(js_trim(raw)).map_err(|_| {
         "DEX_ORDER_MIN_SIZE must be a decimal string with at most 18 decimal places".to_owned()
@@ -38,7 +31,6 @@ pub fn min_size(raw: &str) -> Result<i128, String> {
     Ok(parsed.scaled())
 }
 
-/// `parseAddressListEnv`: a JSON array of 20-byte addresses, lowercased, each once.
 pub fn address_list(raw: &str, name: &str) -> Result<Vec<String>, String> {
     let not_list = || format!("{name} is not a JSON array of addresses");
     let parsed = json::parse(raw).map_err(|_| not_list())?;
@@ -64,7 +56,6 @@ fn digits(s: &str) -> bool {
     !s.is_empty() && s.bytes().all(|b| b.is_ascii_digit())
 }
 
-/// `parseBpsEnv`.
 pub fn bps(raw: &str, name: &str) -> Result<i64, String> {
     let t = js_trim(raw);
     let bad = || format!("{name} must be an integer from 0 to 10000");
@@ -78,7 +69,6 @@ pub fn bps(raw: &str, name: &str) -> Result<i64, String> {
     Ok(n)
 }
 
-/// `parsePositiveIntEnv`.
 pub fn positive_int(raw: &str, name: &str) -> Result<i64, String> {
     let t = js_trim(raw);
     if !digits(t) {
@@ -94,7 +84,6 @@ pub fn positive_int(raw: &str, name: &str) -> Result<i64, String> {
     }
 }
 
-/// `parseOrderDomain`.
 pub fn domain(raw: &str) -> Result<Domain, String> {
     let parsed = json::parse(raw).map_err(|_| "DEX_ORDER_DOMAIN is not JSON".to_owned())?;
     let Json::Object(_) = parsed else {

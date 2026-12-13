@@ -4,8 +4,6 @@ import { connectDemoWallet, LOADING, prepareDemoPage } from '../../../../../../t
 
 useDemoNode();
 
-// The chart's market search with a real mouse and keyboard: a press selects the name, so what is typed replaces it,
-// also after Escape; Enter opens the first result; a press on the chart puts the open market's name back.
 test('desk at 1440x900: the chart search takes typing on every press and Enter opens its first result', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await prepareDemoPage(page, {

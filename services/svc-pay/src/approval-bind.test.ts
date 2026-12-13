@@ -19,11 +19,6 @@ import { createPayRouter } from './router.js';
 import type { RailRegistry } from './rails/registry.js';
 import type { UserMoneyService } from './user-money-service.js';
 
-/**
- * An approved payload is consumed only when execute sends the same bound fields.
- * The consumer stands in for identity: a different hash is `action_approval.payload_mismatch`.
- */
-
 const authConfig = {
   secret: 'a-test-signing-secret-that-is-long-enough',
   issuer: 'intafaced',

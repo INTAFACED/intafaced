@@ -3,7 +3,6 @@ import { createHash } from 'node:crypto';
 import type { Principal } from '@intafaced/auth';
 import type { IdentityOperationIntent } from '@intafaced/contracts';
 import type { Sql } from 'postgres';
-/** Owner-only seam: resolve immutable provenance and recheck it under the merchant guard. */
 export interface OwnerIdentityAuthorityPort {
   resolve(
     tx: Queryable,
@@ -12,7 +11,6 @@ export interface OwnerIdentityAuthorityPort {
   ): Promise<IdentityOperationIntent['authority']>;
   validate(tx: Sql, authority: IdentityOperationIntent['authority']): Promise<void>;
 }
-/** Server-derived from the authenticated principal; never read from an operation body. */
 export function credentialAuthority(principal: Principal): IdentityOperationIntent['authority'] {
   return {
     kind: 'credential',
@@ -23,7 +21,6 @@ export function credentialAuthority(principal: Principal): IdentityOperationInte
     },
   };
 }
-/** Existing opaque REST idempotency keys identify one original creation, including crash recovery. Live and sandbox stay distinct. */
 export function restPaymentCreationId(userId: string, key: string, keyEnv: 'live' | 'sandbox' = 'live'): string {
   const parts =
     keyEnv === 'sandbox'

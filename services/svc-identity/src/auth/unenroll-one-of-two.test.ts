@@ -7,7 +7,6 @@ import { unenrollOneOfTwo } from './unenroll-one-of-two.js';
 import { beginVerifyPasskey, type VerifyPasskeyCeremony } from './verify-passkey.js';
 import type { ChallengeStorePort } from './webauthn.js';
 
-// The steps it is made of, and the WebAuthn library, watched: each still runs for real.
 vi.mock('./unenroll-passkey.js', async (importOriginal) => {
   const real = await importOriginal<typeof import('./unenroll-passkey.js')>();
   return { ...real, unenrollPasskey: vi.fn(real.unenrollPasskey) };
@@ -29,7 +28,6 @@ vi.mock('@simplewebauthn/server', async (importOriginal) => {
   return { ...real, generateAuthenticationOptions: vi.fn(real.generateAuthenticationOptions) };
 });
 
-/** The factor-changed outbox rows each removal queued. */
 const factorNotices: unknown[][] = [];
 
 type StoredCred = { credentialId?: unknown; lastVerifiedAt?: unknown };
@@ -45,7 +43,6 @@ function combinedStore(users: UserRow[], sessions: SessionRow[], keys: KeyRow[])
   const fn = async (strings: TemplateStringsArray, ...values: unknown[]) => {
     const text = strings.join('?').toLowerCase();
     statements.push(text.replace(/\s+/g, ' ').trim());
-    // The last-way-in check (I-account-lifecycle-07) reads the account's methods: these accounts also hold a password.
     if (text.includes('password_set')) {
       const userId = values[0];
       return users
@@ -148,14 +145,12 @@ function combinedStore(users: UserRow[], sessions: SessionRow[], keys: KeyRow[])
           product_scopes: [],
         }));
     }
-    // The factor-changed notice (I-signin-sessions-08): the account's address, the change count, and its two outbox rows.
     if (text.includes('email_verified_at') && text.includes('from users')) return [];
     if (text.includes('from security_factor_events')) return [{ n: 0 }];
     if (text.includes('into security_factor_events') || text.includes('into mail_outbox')) {
       factorNotices.push(values);
       return [];
     }
-    // A rotation carries the old key's sandbox link to the new key; these keys are live, so they have none to copy.
     if (text.includes('into developer_sandbox_keys') && text.includes('from developer_sandbox_keys')) return [];
     if (text.includes('from account_security_locks')) return [];
     throw new Error(`unexpected sql: ${text}`);
@@ -247,7 +242,6 @@ describe('unenrollOneOfTwo', () => {
     const before = factorNotices.length;
     const out = await unenrollOneOfTwo(sql, A, 'cred-1');
     expect(out).toEqual({ credentialId: 'cred-1', remaining: 1, sessionsRevoked: 0, keysRevoked: 0 });
-    // The removal queued its factor-changed notice (I-signin-sessions-08).
     expect(factorNotices.slice(before).some((values) => values.includes('passkey_removed'))).toBe(true);
     expect(sql.users[0]?.webauthn_creds.map((c) => c.credentialId)).toEqual(['cred-2']);
     expect(sql.sessionWrites).toBe(0);

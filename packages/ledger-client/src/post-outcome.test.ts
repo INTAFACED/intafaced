@@ -51,7 +51,6 @@ describe('classifyPostOutcome', () => {
   });
 
   it('a retrying client only reports its last attempt, so a connect failure is never proof there', () => {
-    // Attempt 0 may have committed before the ledger restarted; attempts 1 and 2 then failed to connect.
     for (const code of ['ECONNREFUSED', 'ENOTFOUND', 'EAI_AGAIN']) {
       expect(classifyPostOutcome(withCause(code))).toBe('unknown');
       const retried = withCause(code);
@@ -97,7 +96,6 @@ describe('classifyPostOutcome', () => {
     const connect = withCause('ECONNREFUSED');
     stampPostAttempts(connect, 3);
     expect(provesPostNotCommitted(connect)).toBe(false);
-    // An error with no count is treated as possibly retried.
     expect(provesPostNotCommitted(new LedgerError('x', 'ledger.frozen'))).toBe(false);
   });
 });

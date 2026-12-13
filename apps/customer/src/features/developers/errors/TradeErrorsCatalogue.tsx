@@ -3,10 +3,6 @@ import { categoryKey, errorClassCopy, severityKey } from './error-class-copy';
 import { TRADE_ERROR_CATALOGUE } from '@intafaced/contracts/trade-errors';
 import { tradeErrorsCopy, causeKey, fixKey } from './trade-errors-copy';
 
-/**
- * The order error catalogue (DV-errors-01, DV-errors-02): one row per code, drawn from the contracts list that
- * svc-trade's tests hold to what it sends. Each row has its entry's anchor, which is where a refusal's `docs` link points.
- */
 function TradeErrorsCatalogue() {
   const { t } = tradeErrorsCopy.useCopy();
   const cls = errorClassCopy.useCopy();
@@ -59,7 +55,6 @@ function TradeErrorsCatalogue() {
   );
 }
 
-/** /developers/errors: the order error catalogue, as one of the portal's written pages. */
 export function ErrorsPage({ title }: { title: string }) {
   const { t } = tradeErrorsCopy.useCopy();
   return (

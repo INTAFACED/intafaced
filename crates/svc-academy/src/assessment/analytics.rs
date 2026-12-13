@@ -1,6 +1,3 @@
-//! Quiz analytics from real graded attempts as their score trail leaves them (`curriculum/course-quiz-analytics.ts`).
-//! Writes nothing.
-
 use std::collections::{BTreeMap, BTreeSet};
 
 use crate::db::Store;
@@ -12,7 +9,6 @@ use super::trail::{TRAIL_COLUMNS, finished_points, newest_events, read_trail};
 use super::{cell, first, int, json_cell, num, query, refuse, with_client};
 use crate::errors::Refusal;
 
-/// `shareText(part, whole)`: a percentage with one place, rounded half up; null when `whole` is 0.
 pub fn share_text(part: i64, whole: i64) -> Option<String> {
     if whole == 0 {
         return None;
@@ -25,7 +21,6 @@ pub fn share_text(part: i64, whole: i64) -> Option<String> {
     ))
 }
 
-/// `meanText(sum, n)`: two places, rounded half up; null when `n` is 0.
 pub fn mean_text(sum: i64, n: i64) -> Option<String> {
     if n == 0 {
         return None;
@@ -42,7 +37,6 @@ fn text(s: Option<String>) -> Json {
     s.map_or(Json::Null, Json::String)
 }
 
-/// `analytics(itemId)`.
 pub fn analytics(pool: &Store, item_id: &str) -> Result<Json, Refusal> {
     with_client(pool, |c| {
         let quiz = first(
@@ -180,7 +174,6 @@ pub fn analytics(pool: &Store, item_id: &str) -> Result<Json, Refusal> {
     })
 }
 
-/// `answers(input)`: answer-level data needs the data researcher role, which has no store, so every caller is refused.
 pub fn answers(pool: &Store, item_id: &str) -> Result<Json, Refusal> {
     with_client(pool, |c| {
         let quiz = first(

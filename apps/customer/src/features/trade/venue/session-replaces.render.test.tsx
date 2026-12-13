@@ -4,11 +4,6 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { stamp } from '../../../shared/time';
 
-// A phone and a laptop each run their own trading session, so a start on one ends nothing on the other. Only
-// when the person's venue account holds every session it allows does a start end another one, and the desk says which
-// before anything is signed: the line sits beside Start, from svc-trade's own session record, before any press. The
-// panel, its session read and its words are the real ones; only the app's REST client answers, as svc-trade would.
-
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 const USER = 'u-13371';
@@ -48,10 +43,9 @@ function rest(path: string): Promise<unknown> {
   }
   return Promise.resolve(refused);
 }
-vi.mock('../../session/session', () => ({ useSession: () => ({ userId: USER, api: { rest, call: () => Promise.resolve(refused) } }) }));
-
 import { forgetDeviceSessionKeys } from '../../../shared/device-session-key';
 import { DeskSessionLine, DeskSessionProvider } from './VenueSession';
+import { TestSessionProvider } from '../../session';
 
 const STATUS = {
   enabled: true,
@@ -86,9 +80,11 @@ async function show() {
   const mounted = root;
   await act(async () =>
     mounted.render(
-      <DeskSessionProvider owner={OWNER} status={STATUS as never}>
-        <DeskSessionLine />
-      </DeskSessionProvider>,
+      <TestSessionProvider value={{ userId: USER, api: { rest, call: () => Promise.resolve(refused) } }}>
+        <DeskSessionProvider owner={OWNER} status={STATUS as never}>
+          <DeskSessionLine />
+        </DeskSessionProvider>
+      </TestSessionProvider>,
     ),
   );
   await vi.waitFor(() => expect(host.querySelector('[data-testid="venue-session-start"]')).not.toBeNull());

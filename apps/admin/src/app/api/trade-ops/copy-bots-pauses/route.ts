@@ -15,15 +15,6 @@ import type { TradeCtx } from '@/lib/trade-ops/edge';
 import { readMatchingApproval } from '@/lib/trade-ops/matching-edge';
 import { ok, refused, type Outcome } from '@/lib/trade-ops/outcome';
 
-/**
- * The kill switch's Copy and bots tab (CB-ops-03, J-copy-bots-otc-12), through svc-trade `copy.ops.pauses.*` and
- * identity's two-person approvals. Every pause and every resume needs two founders.
- *
- *   POST { action: 'read' }                              the scopes paused now and the requests waiting
- *   POST { action: 'ask', op, scope: { kind, value } }    founder A: file the approval and record the request
- *   POST { action: 'now', op, scope }                    one founder alone: refused, nothing changes
- *   POST { action: 'confirm', requestId }                founder B: approve it in identity, then apply it
- */
 export const dynamic = 'force-dynamic';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -38,17 +29,14 @@ async function handler(ctx: TradeCtx, body: Record<string, unknown>): Promise<Ou
     const scope = body.scope && typeof body.scope === 'object' ? (body.scope as Record<string, unknown>) : {};
     const checked = checkScope(scope.kind, scope.value);
     if (!checked.ok) return refused('trade_ops.copy_bots_scope_invalid', checked.message, 400);
-    // There is no one-founder change: svc-trade applies a pause or a resume only when a second founder confirms it.
     if (action === 'now') {
       return refused('trade_ops.copy_bots_second_founder_required', 'A second founder must confirm this. Nothing was changed.', 409);
     }
-    // Refused here before anything is filed when the scope is already in the state asked for (svc-trade refuses it too).
     const desk = await readPauseDesk(ctx);
     if (desk.kind !== 'ok') return desk;
     const active = desk.data.paused.some((p) => p.scope.kind === checked.scope.kind && p.scope.value === checked.scope.value);
     if (op === 'pause' && active) return refused('trade_ops.copy_bots_scope_already_paused', 'This scope is already paused.', 409);
     if (op === 'resume' && !active) return refused('trade_ops.copy_bots_scope_not_paused', 'This scope is not paused.', 409);
-    // A retried ask answers the request this founder already filed for this change, so no second approval is filed.
     const mine = desk.data.waiting.find(
       (w) =>
         w.op === op &&

@@ -97,6 +97,11 @@ run broken-sweep-skips-held-closes '"user"' HeldCloseFinished 's/^SwClose == \/\
 #    the second release takes hold the book still needs.
 run broken-amend-retry-reposts '"user"' HoldCoversBook 's/ELSE IF aPosted > 0 THEN/ELSE IF FALSE THEN/; s/aPosted. = amt\["A"\] \/\\ Go/aPosted\x27 = aPosted + amt["A"] \/\\ Go/' 1
 
+if [ -z "${ONLY:-}" ]; then
+  repo_root="$(cd "$here/../../.." && pwd)"
+  node "$repo_root/tooling/formal/run-tlc.mjs" --only order-hold-lifecycle || failed=1
+fi
+
 # A broken rule fails (1); a run that could not check, with no rule broken, exits 3: the workflow reads it as judge down.
 if [ "$failed" -eq 0 ] && [ "$couldnt" -eq 1 ]; then exit 3; fi
 exit "$failed"

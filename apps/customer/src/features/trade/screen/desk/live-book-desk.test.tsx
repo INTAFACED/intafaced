@@ -1,7 +1,4 @@
 // @vitest-environment happy-dom
-/**
- * Both desks read their order book from svc-ws's live book stream (`useLiveSocket`), never a REST poll.
- */
 import { act, createElement, useEffect } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -110,7 +107,6 @@ describe('both desks stream their order book from svc-ws, never polling REST (#1
       expect(state.current.data).toMatchObject({ symbol: 'BTC/USDT', bids: [['64999.9', '1']], asks: [['65000.1', '2']], nonce: 10 });
     }
 
-    // Sequenced delta updates the book immediately with no REST call.
     await act(async () => {
       ws.emit({
         ch: 'book',
@@ -129,7 +125,6 @@ describe('both desks stream their order book from svc-ws, never polling REST (#1
       });
     }
 
-    // Sequence gap refuses stale state and asks svc-ws to resync.
     await act(async () => {
       ws.emit({
         ch: 'book',
@@ -144,7 +139,6 @@ describe('both desks stream their order book from svc-ws, never polling REST (#1
       channels: [{ ch: 'book', market: 'm-btc' }],
     });
 
-    // Zero REST calls to /orderbook or /venue/public-book, even across timer ticks.
     await act(async () => vi.advanceTimersByTime(10_000));
     expect(restCalls).toEqual([]);
   });

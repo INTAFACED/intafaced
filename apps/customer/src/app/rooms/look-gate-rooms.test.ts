@@ -2,7 +2,6 @@ import { execFileSync } from 'node:child_process';
 import { describe, expect, it } from 'vitest';
 import { rooms } from '../navigation';
 
-// The look gate's own list, read in Node as the gate reads it.
 const sweepRoutes = (): string[] =>
   JSON.parse(
     execFileSync(

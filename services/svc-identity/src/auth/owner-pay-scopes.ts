@@ -1,11 +1,3 @@
-/**
- * Ask svc-pay which owner pay scopes this user may hold.
- *
- * The pay service runs `issueMerchantPayScopes`. This client does not decide
- * the law. A transport failure throws so the session issuer can omit pay
- * scopes and still sign the ordinary session.
- */
-
 import type { ServiceAuthMode, ServiceSigner } from '@intafaced/contracts';
 import { serviceCallSigner } from '@intafaced/contracts/service-auth-http';
 
@@ -22,7 +14,7 @@ export async function fetchOwnerPayScopes(input: {
   user?: OwnerPayScopeUserSnapshot | null;
   fetchImpl?: typeof fetch;
   timeoutMs?: number;
-  s2s?: { signer: ServiceSigner; mode: ServiceAuthMode };
+  s2s: { signer: ServiceSigner; mode: ServiceAuthMode } | undefined;
 }): Promise<readonly string[]> {
   const body = JSON.stringify({
     userId: input.userId,

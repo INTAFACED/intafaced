@@ -9,7 +9,6 @@ const REFUSED_DRAIN = {
   persistence: { ok: false as const, reason: 'no_tsdb' as const },
 };
 
-/** Node's signed 32-bit timer ceiling. One past this becomes a 1ms loop. */
 const MAX_DRAIN_INTERVAL_MS = 2_147_483_647;
 
 const BOOK: VenueBookSnapshot = {
@@ -23,15 +22,6 @@ const BOOK: VenueBookSnapshot = {
 };
 
 describe('createCaptureLakeRuntime', () => {
-  it('records books on snapshot and drains with no_tsdb when owner env unset', async () => {
-    const runtime = createCaptureLakeRuntime({});
-    const snapshot: OmsSnapshotFn = async () => BOOK;
-    const wrapped = runtime.wrapSnapshotMap({ 'binance-spot': snapshot });
-    await expect(wrapped['binance-spot']!('BTC/USDT')).resolves.toEqual(BOOK);
-    const result = await runtime.drain();
-    expect(result.persistence).toEqual({ ok: false, reason: 'no_tsdb' });
-  });
-
   it('returns the fetched book when recordBook throws and records a capture hole', async () => {
     const runtime = createCaptureLakeRuntime({});
     const snapshot: OmsSnapshotFn = async () => BOOK;

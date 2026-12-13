@@ -1,4 +1,3 @@
-// Two money mistakes the CI review kept finding after a push, held at the moment of writing instead.
 const TEST_FILE = /(\.(test|spec|testkit)\.[cm]?[jt]sx?$)|(\.pw\.[cm]?[jt]s$)|(\/(test|tests|__tests__)\/)/u;
 const isTest = (context) =>
   TEST_FILE.test(
@@ -7,7 +6,6 @@ const isTest = (context) =>
       .join('/'),
   );
 
-/** Walk an expression tree (no parent links), calling visit on each node; visit returns true to stop. */
 function some(node, visit) {
   if (!node || typeof node !== 'object') return false;
   if (typeof node.type === 'string' && visit(node)) return true;
@@ -21,8 +19,6 @@ function some(node, visit) {
   return false;
 }
 
-// ---------------------------------------------------------------------------------------------------------------------
-// garden/no-number-money: `typeof x.amount === 'number'` whose number branch converts the value instead of refusing it.
 const MONEY = /(?:^|[a-z])(?:amount|balance|fee|price|notional|total|minor|cents|units)s?$/iu;
 const propName = (m) =>
   m?.type === 'MemberExpression'
@@ -33,7 +29,6 @@ const propName = (m) =>
       : m.property?.name
     : null;
 
-/** For `typeof <x>.<money> ===/!== 'number'`, the member's name and whether the check is negated; else null. */
 function moneyNumberCheck(n) {
   if (n?.type !== 'BinaryExpression' || !['===', '==', '!==', '!='].includes(n.operator)) return null;
   const [t, lit] = n.left?.type === 'UnaryExpression' ? [n.left, n.right] : [n.right, n.left];
@@ -45,7 +40,6 @@ function moneyNumberCheck(n) {
   if (!name || !MONEY.test(name)) return null;
   return { name, negated: n.operator.startsWith('!') };
 }
-/** The money checks in a condition joined by && / ||, with their sense. */
 function checksIn(test) {
   if (test?.type === 'LogicalExpression') return [...checksIn(test.left), ...checksIn(test.right)];
   const c = moneyNumberCheck(test);
@@ -53,7 +47,6 @@ function checksIn(test) {
 }
 const CONVERTERS = new Set(['String', 'Number', 'BigInt', 'Decimal', 'Big', 'BigNumber', 'parseFloat', 'parseInt']);
 const CONVERT_METHODS = new Set(['toString', 'toFixed', 'toPrecision', 'toLocaleString']);
-/** Does this branch turn a number into money (String(n), n.toFixed(), `${n}`, new Decimal(n)) rather than refuse it? */
 const converts = (branch) =>
   some(branch, (n) => {
     if (n.type === 'ThrowStatement') return false;
@@ -75,7 +68,6 @@ const noNumberMoney = {
     },
   },
   create(context) {
-    // A test-like file in a money folder is judged as the old scanners judged it: only *.test.* files were left out.
     if (isTest(context)) return /\.test\.[cm]?[jt]sx?$/u.test(String(context.filename)) ? {} : customerFloats(context, true);
     const check = (node) => {
       for (const c of checksIn(node.test)) {
@@ -90,18 +82,9 @@ const noNumberMoney = {
   },
 };
 
-// The customer app never turns a money value into a float. Everywhere in it: Number(), parseFloat() or unary + of a value
-// whose name says money. In the folders whose old scanner tests this replaced (data/ but its chart and sparkline files, the
-// desk, the Options room): every Number(), parseFloat(), .toFixed() and unary +. A value drawn on a chart takes the one
-// exit, chartValue() in shared/chart-value.ts, whose result never becomes text, a body or money again.
-// The UI kit (packages/ui/src) judges the same way in every file but its drawing code (charts, sparklines, lit/fx/), its
-// design values (theme/) and its gallery; the i18n formatter (packages/i18n/src/format.ts) has no Number(), parseFloat()
-// or parseInt() at all, whatever the value is called.
 const SOURCE = /\.tsx?$/u;
 const FOLDER_KINDS = new Set(['Number()', 'parseFloat()', 'new Number()', '.toFixed()', 'unary +']);
 const UI_LEFT_OUT = /sparkline|chart|__gallery__|\.test\.|(^|\/)theme\/|(^|\/)lit\/fx\//iu;
-/** Where the float check runs: the path under its root, whether money names are judged in every file, and, per file, the
- * conversions judged whatever the value is called (null: none). */
 const SCOPES = [
   {
     at: /\/apps\/customer\/src\/(.+)$/u,
@@ -128,16 +111,12 @@ const MONEY_WORDS = new Set(
 const NOT_MONEY_WORDS = new Set(
   'bps pct percent ratio rate count index ms seconds places digits decimals precision width height page pages contrast seen'.split(' '),
 );
-/** Callback parameters that are the elements of a money-named array (`amounts.reduce((s, x) => s + Number(x))`), with the
- * array's name; set while the call's callback is walked. */
 let heldMoney = new Map();
 const CANDLE_FIELDS = new Set(['o', 'h', 'l', 'c', 'v']);
 const unwrap = (n) =>
   ['ChainExpression', 'TSAsExpression', 'TSNonNullExpression', 'TSSatisfiesExpression', 'ParenthesizedExpression'].includes(n?.type)
     ? unwrap(n.expression)
     : n;
-/** The value's name when it says money: a money word anywhere in it (`priceUsd`, `amount_in`) and no rate word (`feeBps`),
- * or a candle's field (`bar.c`); else null. */
 function moneyName(arg) {
   const n = unwrap(arg);
   if (n?.type === 'Identifier' && heldMoney.get(n.name)?.length) return `${n.name} (an element of ${heldMoney.get(n.name).at(-1)})`;
@@ -162,7 +141,6 @@ const EXIT_FIX =
 const TEXT_CALLS = new Set(['String', 'BigInt', 'Decimal', 'Big', 'BigNumber', 'parseAmount', 'formatAmount', 'displayAmount']);
 const TEXT_METHODS = new Set(['toString', 'toFixed', 'toPrecision', 'toLocaleString', 'format', 'stringify']);
 
-/** The name a value goes by: `amount`, `order.price`, `amount.trim()`, `formatAmount(x)`; null for arithmetic. */
 function nameOf(n) {
   switch (n?.type) {
     case 'Identifier':
@@ -186,7 +164,6 @@ function nameOf(n) {
       return null;
   }
 }
-/** `Number(x)`, `globalThis.Number(x)`, `new Number(x)`, `parseFloat(x)`, `Number.parseFloat(x)`: the call's kind, else null. */
 function floatCall(n) {
   const c = n.callee;
   const name = c?.type === 'Identifier' ? c.name : c?.type === 'MemberExpression' && !c.computed ? c.property?.name : null;
@@ -205,11 +182,11 @@ function customerFloats(context, strictOnly = false) {
   const strict = scope.kinds(rel);
   if ((strictOnly || !scope.everyFile) && !strict) return {};
   const exitFile = rel === EXIT_FILE;
-  const exitValues = new Set(); // local consts that hold a chartValue() result
-  const exitNames = new Set([EXIT]); // chartValue and the local names it is imported as
+  const exitValues = new Set();
+  const exitNames = new Set([EXIT]);
   heldMoney = new Map();
-  const held = []; // per call: the callback parameters it put in heldMoney
-  const exitSpaces = new Set(); // `import * as ns`: ns.chartValue()
+  const held = [];
+  const exitSpaces = new Set();
   const isExit = (n) =>
     n?.type === 'CallExpression' &&
     ((n.callee?.type === 'Identifier' && exitNames.has(n.callee.name)) ||
@@ -217,8 +194,6 @@ function customerFloats(context, strictOnly = false) {
         !n.callee.computed &&
         exitSpaces.has(n.callee.object?.name) &&
         n.callee.property?.name === EXIT));
-  /** Is this value a chartValue() result: the call, a const holding one, or arithmetic, Math.* or a branch of them?
-   * A value the chart computes from one (a pixel from priceToCoordinate) is not. */
   const holdsExit = (n) => {
     switch (n?.type) {
       case 'CallExpression':
@@ -247,7 +222,7 @@ function customerFloats(context, strictOnly = false) {
         return false;
     }
   };
-  let inExit = 0; // inside chartValue's own body, in its own file
+  let inExit = 0;
   const enterFn = (node) => {
     if (exitFile && functionName(node) === EXIT) inExit += 1;
   };
@@ -280,7 +255,6 @@ function customerFloats(context, strictOnly = false) {
       const fn = node.arguments[0];
       if (array && floatFn(fn)) float(node, `.${method}(${floatFn(fn)})`, c.object);
       if (array && isFunction(fn)) {
-        // The callback's element is the array's: `amounts.map((p) => { return Number(p); })` is judged as `Number(amount)`.
         const params = (method.startsWith('reduce') ? [fn.params[1]] : method === 'sort' ? fn.params.slice(0, 2) : [fn.params[0]])
           .flatMap((x) => (x?.type === 'ArrayPattern' ? x.elements : [x]))
           .filter((x) => x?.type === 'Identifier')
@@ -354,7 +328,6 @@ const ARRAY_METHODS = new Set([
   'reduce',
   'reduceRight',
 ]);
-/** `Number`, `parseFloat`, `parseInt`, `Number.parseFloat` or `Number.parseInt` passed as a callback: its name, else null. */
 const floatFn = (fn) =>
   fn?.type === 'Identifier' && ['Number', 'parseFloat', 'parseInt'].includes(fn.name)
     ? fn.name
@@ -367,8 +340,6 @@ const floatFn = (fn) =>
 const isFunction = (n) => n?.type === 'ArrowFunctionExpression' || n?.type === 'FunctionExpression';
 const functionName = (n) => (n?.type === 'FunctionDeclaration' ? n.id?.name : n?.type === 'VariableDeclarator' ? n.id?.name : null);
 
-// ---------------------------------------------------------------------------------------------------------------------
-// garden/no-random-request-key: an idempotency or request key built from randomUUID(), Date.now() or Math.random().
 const KEY_NAME = /idempotenc|clientRequestId|clientOrderId|requestKey|dedupe/iu;
 const isRandomCall = (n) => {
   if (n.type !== 'CallExpression') return false;
@@ -390,12 +361,6 @@ const RANDOM_KEY_MESSAGE =
   'a request key must be a business key (`deposit:crypto-native:0xabc…`), stable across retries: build it from the ' +
   'business identity of the operation, never randomUUID(), Date.now() or Math.random() (AGENTS.md floor 3)';
 
-/**
- * Is this value a random key? The random call itself, or a value built straight from one: a template or `+` holding it,
- * a method on it (`Date.now().toString(36)`), `String(...)` of it, a ternary branch, or a local const that is one.
- * Not random: a value held for reuse (`useRef(randomUUID())`, `useState(...)`) and a fallback after a held or caller-given
- * key (`held ?? randomUUID()`), since a retry then sends the same key.
- */
 function randomValue(n, randomConsts) {
   if (!n) return false;
   const r = (x) => randomValue(x, randomConsts);
@@ -427,7 +392,6 @@ function randomValue(n, randomConsts) {
       return false;
   }
 }
-/** A key put into React state (`setReview({ idempotencyKey: … })`) is held for reuse like a ref. */
 const intoState = (prop) => {
   const call = prop.parent?.parent;
   return call?.type === 'CallExpression' && call.callee?.type === 'Identifier' && /^set[A-Z]/u.test(call.callee.name);
@@ -441,8 +405,6 @@ const noRandomRequestKey = {
   },
   create(context) {
     if (isTest(context)) return {};
-    // { "anyRandomUUID": true } (an .oxlintrc.json override, for files that must never mint one, the desk's place and
-    // replace): every mention of randomUUID is a finding, whatever it feeds, a callback or a field of any name included.
     if (context.options[0]?.anyRandomUUID) {
       const any = (node) =>
         context.report({ node, message: `randomUUID in a file that must never mint a random key: ${RANDOM_KEY_MESSAGE}` });
@@ -455,8 +417,8 @@ const noRandomRequestKey = {
         },
       };
     }
-    const randomConsts = new Set(); // local consts whose value is a random key
-    const pending = []; // key sites, judged at the end so a const declared further down still counts
+    const randomConsts = new Set();
+    const pending = [];
     const site = (name, value, node) => {
       if (name && KEY_NAME.test(name) && value) pending.push([node, value, name]);
     };

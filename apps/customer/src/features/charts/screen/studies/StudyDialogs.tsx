@@ -1,7 +1,3 @@
-/**
- * The two dialogs of the studies layer: the indicator dialog (search, grouped list, Add) and a study's settings (its
- * inputs, colour and the intervals it shows on). Apply is disabled while an input is blank: nothing is filled in for it.
- */
 import { useMemo, useState } from 'react';
 import { Button, Checkbox, Dialog, Field, SearchField, Select } from '../deps';
 import { ALL_INTERVALS, intervalLabel } from '../workbench';
@@ -36,7 +32,6 @@ const CATEGORY_KEY: Record<Category, StudiesWord> = {
   'on-chain': 'On-chain',
 };
 
-/** The dialog that adds a study: a search box, the studies grouped by category, and Add on each. */
 export function IndicatorDialog({
   open,
   onOpenChange,
@@ -46,11 +41,8 @@ export function IndicatorDialog({
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  /** `toGroup` is true when the study goes to every chart of the sync group (only offered when there is one). */
   onAdd: (kind: StudyKind, toGroup: boolean) => void;
-  /** Charts in this chart's sync group, this one included; the group option shows only above one. */
   groupSize?: number;
-  /** The studies this chart does not offer: left out of the list. */
   leftOut?: readonly StudyKind[];
 }) {
   const { t, word } = useWords();
@@ -63,7 +55,6 @@ export function IndicatorDialog({
   return open ? (
     <Dialog title={t('Add an indicator')} closeLabel={t('Cancel')} onClose={() => onOpenChange(false)}>
       <div className="st-dialog">
-        {/* The kit's search box is a text box; the role keeps it the searchbox the dialog's readers ask for. */}
         <SearchField
           className="st-search"
           role="searchbox"
@@ -112,7 +103,6 @@ export interface StudyChanges {
   hiddenOn: ChartInterval[];
 }
 
-/** The settings of one study. Its fields are drafts until Apply; a blank period or value keeps Apply disabled. */
 export function StudySettings({
   study,
   onApply,

@@ -1,15 +1,10 @@
 import { renderToString } from 'react-dom/server';
-import { describe, it, expect, vi } from 'vitest';
+import { describe, it, expect } from 'vitest';
 import { LayoutDashboardView, RecentPaymentsView } from './DashboardHome';
 import { usagePercent } from './TierUsage';
 import { type Snapshot } from '../schemas';
 import type { DashboardData } from './Dashboard';
 import { withMoneyAccess } from '../access/money-test-kit';
-vi.mock('../../../../shared/preferences', async (original) => {
-  const real = await original<typeof import('../../../../shared/preferences')>();
-  return { ...real, usePreferences: () => real.currentPreferences() };
-});
-// TEST DATA beyond the safe integer range, with 18 decimal places.
 const snapshot: Snapshot = {
   merchantId: 'TEST',
   window: { kind: 'preset', preset: 'rolling_30d' },
@@ -64,7 +59,6 @@ describe('portal overview', () => {
     expect(out).not.toContain('href="/pay/refunds/new"');
     expect(out).toContain('Only the account owner can refund payments.');
     expect(out).toContain('Only the account owner can send payouts.');
-    // Making a link is an ordinary write and stays on.
     expect(out).toContain('href="/pay/links/new"');
   });
   it('names the UTC day beside the Today tiles', () => {

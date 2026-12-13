@@ -1,11 +1,5 @@
 import type { StaffMemberView } from './staff';
 
-/**
- * Desk groups: which tickets a group of staff can see. A lead makes and renames groups and puts staff in them; everyone on
- * the staff list can read them. Once any group exists, an agent sees the tickets of the groups they belong to, and leads see
- * ungrouped ones too. What a person sees is decided by svc-support; this screen only reads and sets the groups.
- */
-
 export interface DeskGroupView {
   readonly id: string;
   readonly name: string;
@@ -31,7 +25,6 @@ export type GroupActionRequest =
   | { readonly action: 'group_save'; readonly groupId?: string; readonly name: string; readonly idempotencyKey: string }
   | { readonly action: 'group_member'; readonly op: 'add' | 'remove'; readonly groupId: string; readonly userId: string };
 
-/** Strict reader for the browser's request; anything else is null and nothing is sent. */
 export function readGroupActionRequest(raw: Record<string, unknown>): GroupActionRequest | null {
   if (raw.action === 'group_save') {
     if (typeof raw.name !== 'string' || raw.name.trim() === '' || raw.name.trim().length > GROUP_NAME_MAX) return null;
@@ -94,7 +87,6 @@ export function memberGate(
   return { ok: true };
 }
 
-/** One plain sentence for the signed-in person's own scope, as svc-support reports it. */
 export function scopeSentence(scope: DeskScopeView): string {
   if (!scope.restricted) return 'Visibility is not restricted: no groups are set up, so the whole desk sees every ticket.';
   if (scope.seesAllGroups) return 'Groups are set up, and your role is set to see every group’s tickets.';

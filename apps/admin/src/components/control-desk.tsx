@@ -8,14 +8,6 @@ import type { StepReply } from '@/lib/approval-types';
 import { requestGate, type Gate } from '@/lib/desk/desk-model';
 import './desk.css';
 
-/**
- * One two-founder control: the request form, then the workbench for the packet it produces.
- *
- * Used by the module kill desk and the ledger freeze desk. The caller supplies the state badge (children), the
- * single action that is sensible right now (kill when running, re-enable when killed; freeze when open, unfreeze
- * when frozen) and any reason the whole control must stay off. Nothing here knows what a module or a ledger is.
- */
-
 export interface ControlAction {
   readonly heading: string;
   readonly submitLabel: string;
@@ -40,7 +32,6 @@ interface RequestFormViewProps {
 
 function RequestFormView(props: RequestFormViewProps) {
   const { action, gate } = props;
-  // A page can hold more than one desk (an account's unfreeze, close and tier desks), so each form's ids are its own.
   const uid = useId();
   return (
     <form
@@ -94,18 +85,11 @@ function RequestFormView(props: RequestFormViewProps) {
 export interface ControlDeskProps {
   readonly endpoint: ApprovalEndpoint;
   readonly userId: string;
-  /** Why the whole control is off, or null. Shown instead of the form; the workbench (reject, withdraw) stays reachable. */
   readonly blockedReason: string | null;
   readonly action: ControlAction | null;
   readonly consequence: string;
-  /** Label for the disabled button shown beside the reason when the control is off. */
   readonly blockedButtonLabel: string;
-  /**
-   * Why the REQUEST FORM cannot send yet (a target still to be typed), or null. Unlike `blockedReason` it leaves the workbench
-   * alone, so the other founder can still approve and run a request made elsewhere.
-   */
   readonly formHold?: string | null;
-  /** Set when running needs the runner's fresh authenticator code (a same-person step-up); says why. */
   readonly stepUpNote?: string | null;
   readonly onChanged: () => void;
   readonly children?: ReactNode;
@@ -159,9 +143,7 @@ export function ControlDesk({
   async function copyPacket() {
     try {
       await navigator.clipboard.writeText(packetText);
-    } catch {
-      // Clipboard can be blocked. The packet is in the box below to select by hand.
-    }
+    } catch {}
   }
 
   return (

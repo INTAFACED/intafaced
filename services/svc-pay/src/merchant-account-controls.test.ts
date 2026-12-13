@@ -388,17 +388,14 @@ describe('merchant founder controls real PostgreSQL', () => {
     expect(restricted.outcome).toBe('changed');
     expect(await controls.history(context(), { target, limit: 50 })).toEqual([restricted, ownRefusal]);
 
-    // Same outsider repeating the same requestId and distinct requestIds adds at most one row for that actor.
     const repeater = context(randomUUID());
     const repeated = command(id);
     for (let i = 0; i < 10; i++) expect((await controls.change(repeater, repeated)).outcome).toBe('refused');
     for (let i = 0; i < 10; i++) expect((await controls.change(repeater, command(id))).outcome).toBe('refused');
 
-    // Many distinct outsider accounts (including concurrent requests) hit the per-merchant cap.
     const burst = await Promise.all(Array.from({ length: 25 }, () => controls.change(context(randomUUID()), command(id))));
     expect(burst.every((row) => row.outcome === 'refused' && row.code === 'operator.denied' && row.current === null)).toBe(true);
 
-    // Unknown merchant IDs still refuse identically without adding audit rows.
     const ghostId = randomUUID();
     expect(await controls.change(context(randomUUID()), command(ghostId))).toMatchObject({
       outcome: 'refused',
@@ -407,7 +404,6 @@ describe('merchant founder controls real PostgreSQL', () => {
     });
     expect(await db.sql`SELECT count(*)::int AS n FROM pay.account_control_audit WHERE merchant_id=${ghostId}`).toEqual([{ n: 0 }]);
 
-    // Total unauthorized rows for the merchant are strictly capped (10 non-owner + 1 owner slot) plus the 1 founder row.
     const ownerId = String((await db.sql`SELECT user_id FROM pay.merchants WHERE id=${id}`)[0]!.user_id);
     const ownerRefusal = await controls.change(context(ownerId), command(id));
     expect(ownerRefusal).toMatchObject({ outcome: 'refused', code: 'operator.denied', current: null });
@@ -417,7 +413,6 @@ describe('merchant founder controls real PostgreSQL', () => {
     const auditRows = await db.sql`SELECT result FROM pay.account_control_audit WHERE merchant_id=${id}`;
     expect(auditRows.length).toBeLessThanOrEqual(12);
 
-    // Non-JSONB-storable reasons (NUL byte or lone surrogate) fail identically before any target lookup.
     for (const badReason of ['abc\u0000def', 'abc\uD800def']) {
       await expect(controls.change(context(randomUUID()), { ...command(id), reason: badReason })).rejects.toMatchObject({
         code: 'invalid.reason',
@@ -427,7 +422,6 @@ describe('merchant founder controls real PostgreSQL', () => {
       });
     }
 
-    // Even with a tight limit (limit: 1 or 5), the founder action is never pushed out by unauthorized refusals.
     const tiny = await controls.history(context(), { target, limit: 1 });
     expect(tiny.map((row) => row.auditId)).toEqual([restricted.auditId]);
     const small = await controls.history(context(), { target, limit: 5 });
@@ -440,7 +434,6 @@ describe('merchant founder controls real PostgreSQL', () => {
     const target = { area: 'merchant' as const, merchantId: id };
     const real = await controls.change(context(), command(id));
     expect(real.outcome).toBe('changed');
-    // Simulate pre-existing flooded unauthorized rows already present in the audit table.
     for (let i = 0; i < 60; i++) {
       const actorId = randomUUID();
       const requestId = randomUUID();

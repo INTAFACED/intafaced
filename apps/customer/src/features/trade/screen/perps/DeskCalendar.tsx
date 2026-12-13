@@ -11,14 +11,12 @@ import { useBalance, useDeskView } from '../futures/desk-view';
 import { dayResults, monthBy, monthStart, utcMonth, weeksOf, type DayResult } from './day-results';
 import { pnlCopy } from './pnl-copy';
 
-/** The month shown is read again this often; a month that has ended is read once. */
 const MONTH_POLL_MS = 60_000;
 
 const WEEK_FROM_MONDAY = [1, 2, 3, 4, 5, 6, 7].map((n) => `2024-01-0${n}`);
 
 const signOf = (value: string) => (value.startsWith('-') ? 'down' : /[1-9]/.test(value) ? 'up' : 'flat');
 const withSign = (value: string) => (value.startsWith('-') ? value : `+${value}`);
-/** To the cent, where a cell is narrow (its name holds it exact); a result under half a cent stays exact, never zero. */
 function inCell(result: string): string {
   const cents = toFixedString(roundScaled(dec(result) ?? 0n, 2), 2);
   return withSign(displayAmount(/[1-9]/.test(cents) || !/[1-9]/.test(result) ? cents : result));
@@ -26,11 +24,6 @@ function inCell(result: string): string {
 const dayText = (day: string, options: Intl.DateTimeFormatOptions) =>
   dateTimeFormatter({ ...options, timeZone: 'UTC' }).format(new Date(`${day}T00:00:00.000Z`));
 
-/**
- * The P&L panel's calendar: what each UTC day of a month came to, from the account's own fills and fees on the venue
- * (day-results.ts). A day the venue's history can't cover is blank and dashed, never zero; a day with no trades isn't
- * dashed. Privacy mode masks every result and its colour.
- */
 export function DayCalendar({
   status,
   owner,
@@ -39,7 +32,6 @@ export function DayCalendar({
 }: {
   status: VenueUp;
   owner: string;
-  /** The asset the account's results are counted in; null where the venue doesn't settle its perpetuals in one. */
   asset: string | null;
   viewKeys: ReactNode;
 }) {

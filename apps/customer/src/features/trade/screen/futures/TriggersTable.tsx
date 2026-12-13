@@ -14,10 +14,6 @@ import { TriggerFacts, triggerKind, triggerLine, triggerStatus } from './Trigger
 import { triggersCopy } from './triggers-copy';
 import { RegionNote } from './notes';
 
-/**
- * Every take profit, stop loss and stop on the account, armed or recent (J-derivatives-03). A fired one stays listed
- * after its position closes, so the trader can see it went from armed to filled and which book order closed it.
- */
 export function TriggersTable({
   triggers,
   entries,
@@ -26,7 +22,6 @@ export function TriggersTable({
 }: {
   triggers: Loadable<ConditionalOrder[]>;
   entries: Loadable<EntryProtection[]>;
-  /** The open positions, so a failed order can say where its position stands now. */
   positions: Loadable<Position[]>;
   onChanged: () => void;
 }) {
@@ -36,7 +31,6 @@ export function TriggersTable({
   const [cancelling, setCancelling] = useState<string | null>(null);
   const open = positions.status === 'ready' ? positions.data : positions.status === 'empty' ? [] : null;
 
-  // Under the same device guard as every other trade write: nothing goes out while an earlier answer is unknown.
   const cancel = async (order: ConditionalOrder) => {
     setCancelling(order.id);
     await writer.run({ op: 'cancel-trigger', input: { symbol: order.market, id: order.id } });
@@ -129,7 +123,6 @@ const ENTRY_TONE: Record<EntryProtection['status'], StatusKind> = {
   not_placed: 'cancelled',
 };
 
-/** What each opening order asked to be protected with, and how far its legs have armed on what it filled. */
 function EntryProtections({ entries }: { entries: Loadable<EntryProtection[]> }) {
   const { t } = triggersCopy.useCopy();
   const { timeZone } = usePreferences();

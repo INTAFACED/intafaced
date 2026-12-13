@@ -10,9 +10,6 @@ import { UserVenueDoorError } from './user-venue-door.js';
 import { InMemoryAgentConnectionStore } from './agent-connection-store.js';
 import { AgentActivity, InMemoryAgentOrderCallStore, activityCsv, outcomeOf } from './agent-order-calls.js';
 
-// The assistant connection's Activity (J-agents-21 #11): identity's call log of the key, every call, joined by request
-// id with what svc-trade answered the assistant's order route; the export holds the same rows.
-
 const USER = '11111111-1111-4111-8111-1111111111d1';
 const OTHER = '11111111-1111-4111-8111-1111111111d2';
 const KEY = '22222222-2222-4222-8222-2222222222d1';

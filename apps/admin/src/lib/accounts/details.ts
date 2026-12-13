@@ -1,11 +1,5 @@
 import { CUSTOMER_PROTECTED_DETAIL_KEYS, type CustomerDetailKey, type CustomerDetailsResult } from '@intafaced/contracts/account-controls';
 
-/**
- * A customer's personal details as the console edits them (OPS-accounts-desk-02, J-ops-console-04 #9). Identity keeps the
- * details and decides: open details apply at once, and name, date of birth and tax number open a compliance review that
- * the other founder passes or rejects. Pure and browser-safe: labels and the words for identity's answers.
- */
-
 export const DETAIL_LABEL: Readonly<Record<CustomerDetailKey, string>> = {
   legalName: 'Legal name',
   dateOfBirth: 'Date of birth',
@@ -48,7 +42,6 @@ const REFUSAL_WORDS: Readonly<Record<Extract<CustomerDetailsResult, { outcome: '
     'You asked for this change, so the other founder decides the review (identity.details_review_self_forbidden). Nothing was changed.',
 };
 
-/** What identity answered, in words. Only `applied` changed the record. */
 export function detailsReply(result: CustomerDetailsResult): { readonly ok: boolean; readonly text: string } {
   const fields = result.fields.map((key) => DETAIL_LABEL[key]).join(', ');
   switch (result.outcome) {
@@ -84,7 +77,6 @@ const OUTCOME_LABEL: Readonly<Record<CustomerDetailsResult['outcome'], string>> 
   conflict: 'version conflict',
 };
 
-/** One history row's outcome, in words. */
 export function historyOutcome(result: CustomerDetailsResult): string {
   return result.outcome === 'refused' ? `refused (${result.code})` : OUTCOME_LABEL[result.outcome];
 }

@@ -20,11 +20,6 @@ function statusLine(state: AccountClosureState): string {
   return state.closedBy === 'customer' ? `Closed by the customer (${why})` : `Closed by staff (${why})`;
 }
 
-/**
- * Staff close and reopen of one identity account (J-ops-console-04 #7). Both are two-founder requests through the desk:
- * you propose, a different founder approves on their own console, and you run it. A reopen is possible only for an
- * account the customer closed; any other closed account shows why it stays closed.
- */
 export function AccountClosure({
   userId,
   founderId,
@@ -35,9 +30,7 @@ export function AccountClosure({
   userId: string;
   founderId: string;
   onChanged: () => void;
-  /** Why nothing here may change (an archived record), or null. */
   readOnly?: string | null;
-  /** The closure state as read, null when identity has no such account, undefined while it could not be read. */
   onState?: (state: AccountClosureState | null | undefined) => void;
 }) {
   const [state, setState] = useState<AccountClosureState | null>(null);

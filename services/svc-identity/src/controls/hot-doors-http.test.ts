@@ -82,7 +82,6 @@ describe('createHotDoorsHttpInterceptor', () => {
     app.post('/trpc/accountControls.currentAuthority', async (req) => ({ fallback: true, query: req.query }));
     const address = await app.listen({ host: '127.0.0.1', port: 0 });
     try {
-      // 1. Trading restriction: svc-trade admitted (shared secret & keypair), svc-pay refused 403, unsigned 401.
       const trUrl = `${address}/internal/trading-restriction/${USER}`;
       const trOk = await fetch(trUrl, { headers: serviceAuthHeadersForBody('svc-trade', INTERNAL, '') });
       expect(trOk.status).toBe(200);
@@ -105,7 +104,6 @@ describe('createHotDoorsHttpInterceptor', () => {
       const trUnauth = await fetch(trUrl);
       expect(trUnauth.status).toBe(401);
 
-      // 2. currentAuthority: svc-edge admitted, wrong secret 401, tampered 401, prototype-poison 400, ?batch=1 falls through.
       const caUrl = `${address}/trpc/accountControls.currentAuthority`;
       const subject: CurrentAuthorityInput = { userId: USER, credential: { kind: 'session', sessionId: SESSION } };
       const body = JSON.stringify(subject);
@@ -142,12 +140,10 @@ describe('createHotDoorsHttpInterceptor', () => {
       expect(caBatch.status).toBe(200);
       expect(await caBatch.json()).toMatchObject({ fallback: true });
 
-      // 3. Unrelated route falls through to Fastify.
       const health = await fetch(`${address}/health`);
       expect(health.status).toBe(200);
       expect(await health.json()).toEqual({ ok: true });
 
-      // Every intercepted call emitted its incoming-request log entry.
       expect(logged.length).toBeGreaterThanOrEqual(7);
     } finally {
       await app.close();

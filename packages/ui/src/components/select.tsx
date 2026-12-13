@@ -3,9 +3,7 @@
 /*
  * Structure adapted from shadcn/ui (Base UI flavour) `select.tsx`.
  * Source: https://github.com/shadcn-ui/ui/blob/30a58d4498f270af1c1e981a7d78a15cf5740841/apps/v4/registry/bases/base/ui/select.tsx
- * Commit: 30a58d4498f270af1c1e981a7d78a15cf5740841 · Licence: MIT · Copied: 2026-10-13
- * Changed: cn-* placeholder classes replaced with INTAFACED token classes (UI-SPEC 2); dark panel list, 32/40 px triggers on `field`
- *   with the redesign's 6 px corner and a `line-stronger` edge while open.
+ * Licence: MIT
  */
 import * as React from 'react';
 import { Select as SelectPrimitive } from '@base-ui/react/select';
@@ -13,10 +11,6 @@ import { Check, ChevronDown, ChevronUp } from 'lucide-react';
 import { cn, controlRadius, focusRing, itemRow, popupMotion, popupSurface } from './cn.js';
 import { usePortalContainer } from './portal-container.js';
 
-/**
- * Pass `items` (value to label) on the Root so the closed trigger shows the label:
- * `<Select items={{ all: 'All assets', BTC: 'BTC' }} value={v} onValueChange={...}>`.
- */
 export const Select = SelectPrimitive.Root;
 
 export function SelectGroup(props: SelectPrimitive.Group.Props) {

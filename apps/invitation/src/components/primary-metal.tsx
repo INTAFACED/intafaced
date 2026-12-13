@@ -2,7 +2,6 @@ import { useEffect, useRef, useState, type ComponentPropsWithoutRef } from 'reac
 import { ArrowRight } from './icons';
 import { MetalButton } from './metal-button';
 
-/** One original Cult/MetalFx treatment; the actual inner button owns all form semantics. */
 export function PrimaryMetal({
   label,
   busyLabel = 'Saving…',

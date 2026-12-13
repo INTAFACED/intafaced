@@ -10,15 +10,6 @@ import { timeLeft } from './time-left';
 import { CAMPAIGNS_REWARDS_MINE } from '@intafaced/contracts/campaigns-rewards-procedures';
 import { dateTimeFormatter } from '@intafaced/i18n/display';
 
-/**
- * My Rewards hub on /uc/promotion (CM-rewards-hub-01, J-campaigns-03): every campaign reward of the signed-in account in
- * plain status words, with the real reason, the time left on a hold and the transaction of a posted one. A reward
- * INTAFACED owes (launch money model) reads as owed by INTAFACED and never as spendable or as part of a wallet: trying to
- * spend or withdraw it explains that and sends nothing. Everything is
- * read from svc-campaigns on each visit; totals come from the rows it returns. A failed read shows the error and no
- * number at all, never an earlier one.
- */
-
 function useFormat() {
   const { renderedLocale } = rewardsHubCopy.useCopy();
   return useMemo(() => {
@@ -175,7 +166,6 @@ function Row({ reward: r }: { reward: MyReward }) {
         {r.payout ? (
           <>
             {' '}
-            {/* The chain's own record of the payment, in the app's explorer: it left our wallet for theirs, never a balance. */}
             <a
               className="lt-link"
               data-testid="reward-chain-tx"
@@ -187,7 +177,6 @@ function Row({ reward: r }: { reward: MyReward }) {
             </a>
           </>
         ) : null}
-        {/* A posted reward's transaction is in the customer's own activity; a paid one's booking is ours, not theirs. */}
         {r.ledgerTxId && r.state !== 'paid' ? (
           <>
             {' '}
@@ -208,7 +197,6 @@ function Row({ reward: r }: { reward: MyReward }) {
 
 type T = ReturnType<typeof rewardsHubCopy.useCopy>['t'];
 
-/** What an owed reward says, or one waiting on the owner's ceiling; null for any other. */
 function owedWhy(r: MyReward, t: T, when: (iso: string) => string, left: (seconds: number) => string): string | null {
   if (r.state === 'owed') {
     const holdLeft = r.holdUntil ? (new Date(r.holdUntil).getTime() - Date.now()) / 1000 : 0;
@@ -224,7 +212,6 @@ function owedWhy(r: MyReward, t: T, when: (iso: string) => string, left: (second
   return null;
 }
 
-/** What a locked reward or bonus says: its condition or expiry, and why it is not in the balance; null for any other. */
 function lockWhy(r: MyReward, t: T, when: (iso: string) => string, left: (seconds: number) => string): string | null {
   const lock = r.lock;
   if (r.form === 'paid' || !lock) return null;

@@ -1,6 +1,5 @@
 import { useEffect } from 'react';
 
-/** Keep native keyboard focus above fixed phone navigation after responsive reflow. */
 export function useKeepKeyboardFocusVisible() {
   useEffect(() => {
     let frame = 0;
@@ -15,7 +14,7 @@ export function useKeepKeyboardFocusVisible() {
         !(target instanceof HTMLElement) ||
         !target.matches(':focus-visible') ||
         target.matches('main#main[tabindex="-1"]') ||
-        target.closest('.mobile-doors, [inert], [hidden], [aria-hidden="true"], dialog, [role="dialog"]') ||
+        target.closest('.app-tabbar, .mobile-doors, [inert], [hidden], [aria-hidden="true"], dialog, [role="dialog"]') ||
         document.querySelector('dialog[open], [aria-modal="true"]')
       )
         return;
@@ -24,13 +23,16 @@ export function useKeepKeyboardFocusVisible() {
       if (!rect.height || !rect.width) return;
       const top = viewport?.offsetTop ?? 0;
       let bottom = top + (viewport?.height ?? window.innerHeight);
-      const nav = document.querySelector<HTMLElement>('.mobile-doors')?.getBoundingClientRect();
+      const nav = document.querySelector<HTMLElement>('.app-tabbar, .mobile-doors')?.getBoundingClientRect();
       if (nav && nav.height > 0 && nav.top < bottom && nav.bottom > top) bottom = Math.max(top, nav.top);
       if (rect.top >= top && rect.bottom <= bottom) return;
+      const ceiling = Math.max(
+        top,
+        ...Array.from(document.querySelectorAll('[data-obscures="top"]'), (bar) => bar.getBoundingClientRect().bottom),
+      );
 
-      // Scrolling leaves the original DOM focus and input selection intact.
       const horizontal = target.scrollLeft;
-      target.scrollIntoView({ behavior: 'instant', block: 'center', inline: 'nearest' });
+      target.scrollIntoView({ behavior: 'instant', block: rect.height > bottom - ceiling ? 'start' : 'center', inline: 'nearest' });
       target.scrollLeft = horizontal;
     }
     function schedule() {

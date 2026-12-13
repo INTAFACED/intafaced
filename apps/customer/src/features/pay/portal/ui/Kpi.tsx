@@ -2,10 +2,6 @@ import type { ReactNode } from 'react';
 
 const KPI_MAX = 8;
 
-/**
- * A tile always names its period and opens the list that holds the same numbers. Both are required props, so a
- * tile without either does not compile. The link carries the exact filter in its address.
- */
 export type KpiTileProps = {
   label: string;
   period: string;
@@ -13,7 +9,6 @@ export type KpiTileProps = {
   value: ReactNode;
   note?: ReactNode;
   tone?: 'attention';
-  /** `text`: the value is a date or a few words, not a figure, so it is set smaller and cannot wrap over three lines. */
   size?: 'text';
 };
 

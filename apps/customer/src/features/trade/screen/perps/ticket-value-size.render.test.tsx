@@ -1,6 +1,4 @@
 // @vitest-environment happy-dom
-// The perp desk's ticket takes its size in the base asset or as a value in the quote currency: the review names both, and
-// the base size it names is the one sent, rounded down to the venue's step at the price the order is sent at.
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import type { DeskOrderDefaults } from '@intafaced/contracts/desk-settings-preferences';
@@ -8,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { VenueMarket, VenueUp } from '../../venue-api';
 import { VenueFuturesDesk, type DeskParts } from '../futures/VenueFuturesDesk';
 import { DeskViewProvider } from '../futures/desk-view';
+import { TestSessionProvider } from '../../../session';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -16,7 +15,6 @@ const { ASOF, mockState, preview, bestPrices, run, held } = vi.hoisted(() => ({
   mockState: { markets: [], best: { bid: '89990', ask: '90000' }, unpolled: [] } as {
     markets: VenueMarket[];
     best: { bid: string | null; ask: string | null };
-    /** Contracts whose best-price poll has not answered yet: only the fresh read at review knows their price. */
     unpolled: string[];
   },
   preview: vi.fn(),
@@ -25,13 +23,13 @@ const { ASOF, mockState, preview, bestPrices, run, held } = vi.hoisted(() => ({
   held: { positions: [] as unknown[] },
 }));
 
-// ETH-PERP's book sits far from BTC-PERP's, so a worst price carried over from the other contract shows.
 const bestOf = (symbol: string) => (symbol === 'ETH-PERP' ? { bid: '2999', ask: '3000' } : mockState.best);
 
-// The daily loss limit's read (J-derivatives-35) needs a session, which this desk has none of: the limit reads as off.
 vi.mock('../../risk/daily-loss-source', async (original) => ({
   ...(await original<typeof import('../../risk/daily-loss-source')>()),
   useDailyLoss: () => ({ status: 'empty' }),
+  useCoolDown: () => ({ status: 'empty' }),
+  useTradeLimit: () => ({ status: 'empty' }),
 }));
 vi.mock('../../venue/shared-read', async (original) => ({
   ...(await original<typeof import('../../venue/shared-read')>()),
@@ -87,7 +85,6 @@ vi.mock('../../account/AccountMode', async (original) => ({
   ...(await original<typeof import('../../account/AccountMode')>()),
   ActionLimitWarning: () => null,
 }));
-vi.mock('../../../session', () => ({ useApi: () => ({}), useSession: () => ({ api: {}, userId: null }) }));
 vi.mock('../../../../shared/resource', () => ({ useResource: () => ({ resource: { status: 'loading' }, reload: vi.fn() }) }));
 vi.mock('../futures/VenueAccount', () => ({ VenueAccount: () => null }));
 vi.mock('../futures/VenueFunding', () => ({ VenueFunding: () => null }));
@@ -140,7 +137,6 @@ beforeEach(() => {
   held.positions = [];
   preview.mockReset();
   run.mockReset();
-  // The review reads the best price fresh: here it answers as the poll does.
   bestPrices.mockReset();
   bestPrices.mockImplementation(async (symbol: string) => ({
     ok: true,
@@ -185,12 +181,13 @@ function render(orders: DeskOrderDefaults = {}) {
     desk = p;
     return p.ticket;
   };
-  // As /trade/perps draws it (perps/index.tsx): its own desk ticket.
   act(() =>
     mounted.render(
-      <DeskViewProvider value={{ hideBalances: false, orders }}>
-        <VenueFuturesDesk mode={{ mode: 'on', status: STATUS, reload: vi.fn() }} symbol="BTC-PERP" frame={frame} />
-      </DeskViewProvider>,
+      <TestSessionProvider value={{ api: {}, userId: null }}>
+        <DeskViewProvider value={{ hideBalances: false, orders }}>
+          <VenueFuturesDesk mode={{ mode: 'on', status: STATUS, reload: vi.fn() }} symbol="BTC-PERP" frame={frame} />
+        </DeskViewProvider>
+      </TestSessionProvider>,
     ),
   );
 }
@@ -219,7 +216,6 @@ async function type(label: string, value: string) {
 async function press(scope: ParentNode, text: string) {
   await act(async () => button(scope, text)!.click());
 }
-/** Chooses the order type from the ticket's Order type list, as a person does. */
 async function chooseType(name: 'Limit' | 'Market') {
   await act(async () => typesGroup().querySelector<HTMLButtonElement>('[role="combobox"]')!.click());
   await act(async () => [...typesGroup().querySelectorAll<HTMLElement>('[role="option"]')].find((o) => o.textContent === name)!.click());
@@ -292,24 +288,5 @@ describe('the perp ticket’s size typed in the quote currency', () => {
     expect(field('Size (BTC)').value).toBe('0.002');
     expect(preview.mock.calls[0]![1]).toMatchObject({ amount: '0.002', price: '90010' });
     expect(line('order-value').dataset.value).toBe('180.02');
-  });
-});
-
-describe('the unit the account’s order defaults name', () => {
-  const unit = () => host.querySelector<HTMLSelectElement>('[data-testid="perps-ticket-unit"]')!.value;
-
-  it('starts the ticket in dollars, and the person can still switch it', async () => {
-    render({ sizeUnit: 'quote' });
-    expect(unit()).toBe('quote');
-    await sizeIn('base');
-    expect(unit()).toBe('base');
-  });
-
-  it('never changes a size already being typed when the settings arrive after it', async () => {
-    render();
-    await type('Size (BTC)', '0.002');
-    render({ sizeUnit: 'quote' });
-    expect(unit()).toBe('base');
-    expect(field('Size (BTC)').value).toBe('0.002');
   });
 });

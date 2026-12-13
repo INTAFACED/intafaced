@@ -1,7 +1,3 @@
-/**
- * Gallery section for Page, PageHeader, Breadcrumbs, PageSection (the titled block, shown here as
- * PageSectionBlock) and EmptyState. Everything on screen is TEST DATA for layout only.
- */
 import * as React from 'react';
 import { Button } from '../../button.js';
 import { EmptyState, type EmptyStateSize, type EmptyStateVariant } from '../../empty-state.js';
@@ -36,7 +32,6 @@ function DemoHeader({ density, loading }: { density?: 'dense' | 'comfortable'; l
   );
 }
 
-/** A page at a fixed 1440 px viewport, scaled to fit a frame, so the three widths can be compared. */
 function ScaledPage({ width }: { width: PageWidth }) {
   const scale = 0.23;
   return (
@@ -44,8 +39,6 @@ function ScaledPage({ width }: { width: PageWidth }) {
       <Caption>
         width="{width}" (1440 px viewport, scaled to {Math.round(scale * 100)}%)
       </Caption>
-      {/* A picture of a page, not a page: inert, so its scaled-down controls can't be focused, and marked so the look gate
-          reads it as a picture (no targets, no cut copy). */}
       <div
         inert
         data-look-gate-picture

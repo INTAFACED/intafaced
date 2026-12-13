@@ -1,10 +1,3 @@
-/**
- * venue.aggregation operator account maps — OMS-style wiring from owner env (D36).
- *
- * Builds balances/positions/transferRails maps from VENUE_AGGREGATION_* credentials.
- * Blank env → venue omitted (refuse-closed). Never invents adapters.
- */
-
 import type { AccountAdapter } from '@intafaced/venue-contracts';
 import type { VenueAccountAdapterOptions } from './factory.js';
 import { buildOperatorVenueAccountAdapters } from './venue-operator-credentials.js';

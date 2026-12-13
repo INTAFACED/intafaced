@@ -8,19 +8,14 @@ import type { VenueFundingPayment, VenueMarket } from '../../venue-api';
 import { TestMark, VENUE_POLL_MS, useVenueApi } from '../../venue/VenueKit';
 import { useBalance, useDeskView } from './desk-view';
 import { countdown } from './ContractStrip';
-import { intervalText } from './venue-funding-logic';
+import { annualisedOf, intervalText } from './venue-funding-logic';
 import { percentOf } from './venue-risk-logic';
 import { venueFundingCopy } from './venue-funding-copy';
 
-/** How far back the funding payments are read. */
 const FUNDING_WINDOW_MS = 90 * 24 * 60 * 60 * 1000;
+const RATE_HISTORY_MS = 24 * 60 * 60 * 1000;
+const RATE_HISTORY_POLL_MS = 60_000;
 
-/**
- * The Funding tab of the venue futures desk (J-derivatives-08): the rate the venue publishes for the contract now, its
- * countdown and what the venue built it from, or "not published by this venue"; every funding payment the venue booked
- * on the person's positions; and a statement of them by position and period. Every figure is the venue's own, digit for
- * digit: nothing here is recomputed, and our ledger holds none of it.
- */
 export function VenueFunding({ market, owner, venueName, test }: { market: VenueMarket; owner: string; venueName: string; test: boolean }) {
   const { t } = venueFundingCopy.useCopy();
   const venue = useVenueApi();
@@ -30,6 +25,7 @@ export function VenueFunding({ market, owner, venueName, test }: { market: Venue
   return (
     <div className="lt-stack" data-testid="venue-funding-tab">
       <FundingNow market={market} test={test} />
+      <RateHistory market={market} venueName={venueName} test={test} />
       <section aria-label={t('Payments title')} data-testid="venue-funding-payments">
         <h3 className="lt-panel-title">
           {t('Payments title')} <TestMark test={test} />
@@ -52,6 +48,7 @@ function FundingNow({ market, test }: { market: VenueMarket; test: boolean }) {
   const inputs = funding?.inputs?.known ? funding.inputs.value : null;
   const now = useNow(1_000);
   const left = funding ? countdown(funding.nextFundingAt, now) : null;
+  const annualised = funding ? annualisedOf(funding.rate, funding.intervalSeconds) : null;
   return (
     <section aria-label={t('Funding title', { symbol: market.symbol })} data-testid="venue-funding-now">
       <h3 className="lt-panel-title">
@@ -63,6 +60,12 @@ function FundingNow({ market, test }: { market: VenueMarket; test: boolean }) {
             <dt>{t('Rate now')}</dt>
             <dd className="lt-num" data-line="rate" data-value={funding.rate}>
               {t('Rate value', { percent: percentOf(funding.rate), every: intervalText(funding.intervalSeconds) })}
+            </dd>
+          </div>
+          <div>
+            <dt>{t('Annualised')}</dt>
+            <dd className="lt-num" data-line="annualised" data-value={annualised ?? undefined}>
+              {annualised === null ? t('Annualised unknown') : t('Annualised value', { percent: percentOf(annualised) })}
             </dd>
           </div>
           <div>
@@ -118,7 +121,65 @@ function FundingNow({ market, test }: { market: VenueMarket; test: boolean }) {
   );
 }
 
-/** The amount without its sign, as the venue wrote it: the direction says who paid. */
+function RateHistory({ market, venueName, test }: { market: VenueMarket; venueName: string; test: boolean }) {
+  const { timeZone } = usePreferences();
+  const { t } = venueFundingCopy.useCopy();
+  const venue = useVenueApi();
+  const since = useMemo(() => new Date(Math.floor((Date.now() - RATE_HISTORY_MS) / 3_600_000) * 3_600_000).toISOString(), []);
+  const read = useVenueRead(
+    (signal) => venue.fundingHistory(market.baseAsset, since, signal),
+    `funding-history:${market.baseAsset}:${since}`,
+    RATE_HISTORY_POLL_MS,
+  );
+  const rows = read.data && read.data.symbol === market.symbol ? [...read.data.value].reverse() : null;
+  return (
+    <section aria-label={t('History title')} data-testid="venue-funding-history">
+      <h3 className="lt-panel-title">
+        {t('History title')} <TestMark test={test || (read.data?.test ?? false)} />
+      </h3>
+      <p className="lt-quiet">{t('History note', { venue: venueName, symbol: market.symbol })}</p>
+      {rows === null ? (
+        read.failure ? (
+          <p data-testid="venue-funding-history-unread">{t('History unread', { venue: venueName })}</p>
+        ) : null
+      ) : rows.length === 0 ? (
+        <p data-testid="venue-funding-history-none">{t('History none', { symbol: market.symbol })}</p>
+      ) : (
+        <div className="lt-table-scroll" tabIndex={0} role="region" aria-label={t('History title')}>
+          <table className="lt-table lt-table-dense">
+            <thead>
+              <tr>
+                <th scope="col">{t('History time')}</th>
+                <th scope="col">{t('History rate')}</th>
+                <th scope="col">{t('History premium')}</th>
+                <th scope="col">{t('History annualised')}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map((row) => (
+                <tr key={row.fundingAt} data-funding-at={row.fundingAt} data-rate={row.rate}>
+                  <td data-label={t('History time')}>
+                    <time dateTime={row.fundingAt}>{stamp(row.fundingAt, timeZone)}</time>
+                  </td>
+                  <td className="lt-num" data-label={t('History rate')} data-cell="rate">
+                    {percentOf(row.rate)}%
+                  </td>
+                  <td className="lt-num" data-label={t('History premium')} data-cell="premium">
+                    {row.premium == null ? t('Rule unpublished') : `${percentOf(row.premium)}%`}
+                  </td>
+                  <td className="lt-num" data-label={t('History annualised')} data-cell="annualised">
+                    {row.annualisedRate == null ? t('Annualised unknown') : `${percentOf(row.annualisedRate)}%`}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </section>
+  );
+}
+
 const unsigned = (amount: string) => (amount.startsWith('-') ? amount.slice(1) : amount);
 
 function Payments({ payments }: { payments: readonly VenueFundingPayment[] }) {
@@ -174,7 +235,6 @@ function Payments({ payments }: { payments: readonly VenueFundingPayment[] }) {
   );
 }
 
-/** The payments grouped by position (contract and side), each period on its own line, with each position's sum and the total by asset. */
 function Statement({ payments, venueName, test }: { payments: readonly VenueFundingPayment[]; venueName: string; test: boolean }) {
   const { timeZone } = usePreferences();
   const { t } = venueFundingCopy.useCopy();

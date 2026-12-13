@@ -1,12 +1,3 @@
-//! `GET /metrics` on the Rust binary's server, as `services/svc-ledger/src/metrics.ts` serves it: the TypeScript's
-//! `metrics.test.ts`, `metrics.boot.e2e.test.ts` and `observability-wiring.test.ts`, case for case, every request sent
-//! over a real socket to the kit's server (`service_kit::server::serve`, the loop the binary runs), and every body read
-//! back through a strict reader of the exposition grammar (`@intafaced/telemetry` `parseExposition`).
-//!
-//! `tests/fixtures/metrics-route.golden.json` (`scripts/record-metrics.mjs`) holds what the TypeScript route answered:
-//! each scrape byte for byte, with the reconciliation gauges over recorded reads, a read that throws and none; and the
-//! counts a sequence of requests leaves. The kit's exposition is held to `@intafaced/telemetry` in
-//! `crates/service-kit/tests/metrics_golden.rs`. The gauges read from a real book are in `tests/store_pg.rs`.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -38,8 +29,6 @@ use svc_ledger::metrics::reconcile_gauges;
 use svc_ledger::reconcile::LastVerified;
 
 use crate::support;
-
-// ---- the reader: `parseExposition`, strict, every line parses or it fails ----
 
 #[derive(Debug, Clone)]
 struct Sample {
@@ -153,8 +142,6 @@ fn parse_exposition(text: &str) -> Parsed {
     out
 }
 
-// ---- the server: the kit's `serve` loop on a real socket ----
-
 struct Reply {
     status: u16,
     content_type: String,
@@ -192,7 +179,6 @@ fn send(addr: &str, method: &str, url: &str) -> Reply {
     }
 }
 
-/// Runs `app` on a real port with the binary's loop, hands `f` its address, then stops the server.
 fn served<D: Door, T>(app: &App<D>, f: impl FnOnce(&str) -> T) -> T {
     let server = tiny_http::Server::http("127.0.0.1:0").unwrap();
     let addr = server.server_addr().to_ip().unwrap().to_string();
@@ -206,7 +192,6 @@ fn served<D: Door, T>(app: &App<D>, f: impl FnOnce(&str) -> T) -> T {
         log.clone(),
     );
     let stop = Arc::new(AtomicBool::new(false));
-    // Stops the server when `f` returns or fails, so a failed assertion fails the test instead of hanging it.
     struct Stop<'a>(&'a AtomicBool);
     impl Drop for Stop<'_> {
         fn drop(&mut self) {
@@ -239,16 +224,12 @@ fn label<'a>(s: &'a Sample, name: &str) -> &'a str {
     s.labels.get(name).map_or("", String::as_str)
 }
 
-// ---- `metrics.test.ts`' app: `registerMetrics`, `/health` and a handler that throws ----
-
-/// What a gauge read answers for this door.
 enum Gauges {
     None,
     Throws,
     Last(LastVerified),
 }
 
-/// `metrics.test.ts`' `ledger()`: metrics on, `/health` (the server's own answer), `/boom` throwing, nothing else.
 struct TestDoor {
     ids: RequestIds,
     metrics: Metrics,
@@ -378,7 +359,6 @@ fn emits_a_histogram_with_real_observations_not_an_empty_declaration() {
                 })
                 .collect()
         };
-        // Two `/health`s; the scrape itself is observed after its body is rendered.
         assert_eq!(of("_count", None)[0].value, 2.0);
         assert_eq!(of("_bucket", Some("+Inf"))[0].value, 2.0);
         let sum = of("_sum", None)[0].value;
@@ -434,8 +414,6 @@ fn does_not_carry_a_query_string_into_a_label() {
     });
 }
 
-/// `moduleLabel` is always `_local`: whatever path a request names, its observation's module is `_local` (the
-/// server's one observe, `App::observe`, takes no path at all).
 #[test]
 fn module_label_is_always_local_ledger_is_not_a_proxy() {
     let app = ledger();
@@ -456,8 +434,6 @@ fn module_label_is_always_local_ledger_is_not_a_proxy() {
     }
     assert_eq!(counters(&parsed).iter().map(|s| s.value).sum::<f64>(), 6.0);
 }
-
-// ---- the TypeScript's own answers, recorded ----
 
 fn golden() -> Json {
     json::parse(include_str!("fixtures/metrics-route.golden.json")).unwrap()
@@ -560,8 +536,6 @@ fn a_recorded_sequence_of_requests_leaves_the_counts_the_typescript_left() {
     });
 }
 
-// ---- `metrics.boot.e2e.test.ts`: the door the binary serves has `/metrics` ----
-
 fn ledger_door(store: Store) -> LedgerDoor {
     LedgerDoor::new(DoorConfig {
         internal_secret: "placeholder-metrics-test-secret".to_owned(),
@@ -596,7 +570,6 @@ fn main_rs() -> String {
     std::fs::read_to_string(PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("src/main.rs")).unwrap()
 }
 
-/// Executable lines: not `//` comments.
 fn live_lines(src: &str) -> Vec<(usize, &str)> {
     src.lines()
         .enumerate()
@@ -604,9 +577,6 @@ fn live_lines(src: &str) -> Vec<(usize, &str)> {
         .collect()
 }
 
-/// `index.ts` imports `registerMetrics`: here the door the binary builds keeps the metrics itself, so the served
-/// `LedgerDoor` answers `/metrics` with no other wiring. A database read that fails leaves the gauges out, never the
-/// scrape (the store here refuses every query).
 #[test]
 fn the_door_the_binary_serves_answers_metrics() {
     let app = App {
@@ -637,8 +607,6 @@ fn the_door_the_binary_serves_answers_metrics() {
     });
 }
 
-/// `calls registerMetrics(app, ...) before listen`: `main.rs` builds the served `App` from the `LedgerDoor` and runs
-/// it through the kit's `serve`, the loop that observes every reply, after it binds the port.
 #[test]
 fn main_serves_the_ledger_door_through_the_observing_loop() {
     let src = main_rs();
@@ -659,14 +627,11 @@ fn main_serves_the_ledger_door_through_the_observing_loop() {
     assert!(live[app].0 < serve.0 && bind.0 < serve.0);
 }
 
-/// `fails if the call is commented out`: the served door's `metrics` is on.
 #[test]
 fn the_ledger_door_keeps_metrics() {
     let door = ledger_door(Store::Down("metrics test: no database".to_owned()));
     assert!(door.metrics().is_some());
 }
-
-// ---- `observability-wiring.test.ts`: the scrape config reaches this endpoint ----
 
 fn read(rel: &str) -> String {
     std::fs::read_to_string(
@@ -677,7 +642,6 @@ fn read(rel: &str) -> String {
     .unwrap()
 }
 
-/// `blockAt`: the block under `key:` at `indent` spaces.
 fn block_at(text: &str, indent: usize, key: &str) -> String {
     let pad = " ".repeat(indent);
     let lines: Vec<&str> = text.lines().collect();
@@ -702,7 +666,6 @@ fn leading_spaces(l: &str) -> usize {
     l.len() - l.trim_start_matches(' ').len()
 }
 
-/// `scrapeJob`: the one `- job_name: <name>` entry.
 fn scrape_job(yaml: &str, job: &str) -> String {
     let lines: Vec<&str> = yaml.lines().collect();
     let starts: Vec<usize> = lines
@@ -783,7 +746,6 @@ fn scrapes_the_path_the_service_registers_character_for_character() {
 #[test]
 fn sits_on_the_same_compose_network_as_prometheus() {
     let apps = read("docker-compose.apps.yml");
-    // `/include:\s*\n\s*-\s*docker-compose\.yml/`, anywhere in the file.
     let includes = apps.match_indices("include:").any(|(at, key)| {
         let after = &apps[at + key.len()..];
         let gap = after.len() - after.trim_start().len();

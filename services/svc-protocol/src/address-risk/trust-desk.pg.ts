@@ -21,11 +21,6 @@ import {
   type TrustDeskStore,
 } from './trust-desk.js';
 
-/**
- * Postgres `TrustDeskStore` over `protocol.token_tier_requests`, `token_tiers`, `token_tier_audit` and `pool_onboarding`
- * (20261113040000). An approval or removal takes the row lock, so two racing approvals change the tier once; the tables'
- * own checks refuse an approver who asked, and an approved checklist with a blank item.
- */
 const iso = (value: Date | string) => new Date(value).toISOString();
 const isoOrNull = (value: Date | string | null) => (value === null ? null : iso(value));
 
@@ -147,10 +142,6 @@ const toNameTag = (r: NameTagRow): ProtocolNameTagRequest => {
     publishedAt: isoOrNull(r.published_at),
   };
 };
-/**
- * A request with its proof: the one it was published on, or while pending the newest proof stored for its address. A tag
- * carries no reputation of its own (UNKNOWN), so it never raises or lowers the address's risk.
- */
 const NAME_TAG_SELECT = `
   SELECT n.id, n.address, n.tag, n.reason, n.status, n.requester_id, n.first_approver_id, n.first_approved_at,
          n.second_approver_id, n.published_at, n.asked_at,
@@ -237,7 +228,6 @@ export class PostgresTrustDeskStore implements TrustDeskStore {
       await q`
         UPDATE protocol.token_tier_requests SET status = 'approved', approver_id = ${input.approverId}, decided_at = now()
         WHERE id = ${request.id}`;
-      // The tier in force before this one is what a removal returns to.
       await q`
         INSERT INTO protocol.token_tiers (chain_id, token, tier, prior_tier, reason, request_id, since)
         VALUES (${input.chainId}, ${request.token}, ${request.tier}, NULL, ${request.reason}, ${request.id}, now())
@@ -259,7 +249,6 @@ export class PostgresTrustDeskStore implements TrustDeskStore {
       if (current.prior_tier === null) {
         await q`DELETE FROM protocol.token_tiers WHERE chain_id = ${input.chainId} AND token = ${input.token}`;
       } else {
-        // Back to the earlier human tier, as it was approved; the step before it is the automated tier.
         const [prior] = await q<{ id: string; reason: string; decided_at: Date | string }[]>`
           SELECT id, reason, decided_at FROM protocol.token_tier_requests
           WHERE chain_id = ${input.chainId} AND token = ${input.token} AND status = 'approved' AND tier = ${current.prior_tier}
@@ -379,7 +368,6 @@ export class PostgresTrustDeskStore implements TrustDeskStore {
         SELECT token, reason, added_by, added_at FROM protocol.token_blocklist WHERE chain_id = ${chainId}
         ORDER BY added_at DESC, token LIMIT 500`,
     );
-    // A permissioned token is the token contract of an approved checklist, gated by that checklist's checker.
     const permissioned = PermissionedRow.array().parse(
       await this.sql`
         SELECT token_contract AS token, pool, checker_address AS checker, approved_at FROM protocol.pool_onboarding

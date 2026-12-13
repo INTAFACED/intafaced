@@ -1,9 +1,3 @@
-/**
- * The slippage a market order's worst price allows, in basis points from the best price it meets: what the review states
- * beside that worst price (issue 14397). On a perpetual the trader's typed worst price is the one sent; the desk's cap
- * only fills the box in, so a review naming the cap alone would describe another order. Rounded up to a hundredth of a
- * basis point, so it never understates what the order may pay; null when the best price is unknown or not positive.
- */
 import { parseAmount } from '../../../../shared/money';
 
 export function worstPriceSlippageBps(side: 'buy' | 'sell', worst: string, best: string | null): string | null {
@@ -18,7 +12,6 @@ export function worstPriceSlippageBps(side: 'buy' | 'sell', worst: string, best:
   return part ? `${whole}.${part}` : `${whole}`;
 }
 
-/** True when the order's own slippage is wider than the desk's published cap. */
 export function widerThanCap(bps: string, cap: string): boolean {
   return parseAmount(bps) > parseAmount(cap);
 }

@@ -57,7 +57,6 @@ export function createOperatorOpsRouter(sql: Sql) {
         },
         codedRefusal,
       ),
-      /** The handle of each account id a desk shows (an owner column): id and handle only, audited like a search. */
       handles: mountRecord(
         IDENTITY_ACCOUNT_DIRECTORY_HANDLES,
         async ({ ctx, input }) => {
@@ -141,7 +140,6 @@ export function createOperatorOpsRouter(sql: Sql) {
           }
         }),
     }),
-    /** Support-agent and founder-ops revoke of one customer key (DV-keys-04, ENGINE KS-11). Never returns a secret. */
     apiKeyOps: router({
       revoke: mountRecord(
         IDENTITY_API_KEY_OPS_REVOKE,

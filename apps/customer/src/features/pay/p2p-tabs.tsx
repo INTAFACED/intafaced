@@ -1,7 +1,6 @@
 import { Tabs } from '@intafaced/ui/lit/templates';
 import { payCopy } from './copy';
 
-/** The P2P rooms, in the order every P2P page lists them. An order's chat sits under Your orders. */
 const P2P_ROOMS = [
   { href: '/p2p', key: 'offers' },
   { href: '/uc/order', key: 'yourOrders', match: ['/p2p/orders', '/chat'] },
@@ -10,11 +9,28 @@ const P2P_ROOMS = [
   { href: '/p2p/access', key: 'tradingAccess' },
 ] as const;
 
-/**
- * The P2P section's tab bar, the kit's: the route's room lit, unless `current` names the room a page stands in for (an
- * order opened from the board, a member's record opened from an offer). `order` marks it on an order's own page.
- */
-export function P2PTabs({ current, order = false }: { current?: string; order?: boolean }) {
+function roomOf(path: string): string | undefined {
+  return P2P_ROOMS.find((room) => room.href === path || ('match' in room && (room.match as readonly string[]).includes(path)))?.href;
+}
+
+export function P2PTabs({ current, order = false, look = 'lit' }: { current?: string; order?: boolean; look?: 'lit' | 'app' }) {
+  if (look === 'app') {
+    const lit = current ?? (typeof location === 'undefined' ? undefined : roomOf(location.pathname));
+    return (
+      <nav
+        className="app-chips app-chips--scroll"
+        aria-label={payCopy.t('p2pRooms')}
+        data-testid="p2p-rooms"
+        data-order={order || undefined}
+      >
+        {P2P_ROOMS.map(({ href, key }) => (
+          <a key={href} href={href} className="app-chip" aria-current={href === lit ? 'page' : undefined}>
+            {payCopy.t(key)}
+          </a>
+        ))}
+      </nav>
+    );
+  }
   return (
     <div data-testid="p2p-rooms" data-order={order || undefined}>
       <Tabs

@@ -40,7 +40,7 @@ function makeKeyPair() {
 }
 
 /**
- * Sign exactly like a real authenticator: WebAuthn ES256 assertion signatures
+ * External: Sign exactly like a real authenticator: WebAuthn ES256 assertion signatures
  * are ASN.1 DER (a SEQUENCE of two INTEGERs), never raw r||s. Signing in
  * P1363 here is what hid the real-device failure before.
  */
@@ -50,7 +50,6 @@ function signAssertion(privateKey: ReturnType<typeof createPrivateKey>, authData
   return cryptoSign('SHA256', signed, { key: privateKey, dsaEncoding: 'der' });
 }
 
-/** The old (wrong) encoding, kept only to prove it is now refused. */
 function signAssertionP1363(privateKey: ReturnType<typeof createPrivateKey>, authData: Buffer, clientDataJSON: Buffer): Buffer {
   const clientDataHash = createHash('sha256').update(clientDataJSON).digest();
   return cryptoSign('SHA256', Buffer.concat([authData, clientDataHash]), { key: privateKey, dsaEncoding: 'ieee-p1363' });
@@ -97,10 +96,6 @@ describe('ChallengeStore (in-memory)', () => {
   });
 });
 
-/**
- * In-memory stand-in for Postgres so SqlChallengeStore can be unit-tested
- * without a live database. Two store instances share the same map → multi-pod.
- */
 function makeSharedChallengeSql() {
   type Row = { challenge: string; kind: ChallengeKind; user_id: string | null; expires_at: Date };
   const table = new Map<string, Row>();
@@ -109,7 +104,6 @@ function makeSharedChallengeSql() {
     async (strings: TemplateStringsArray, ...values: unknown[]) => {
       const text = strings.join('?').replace(/\s+/g, ' ').trim().toLowerCase();
 
-      // DELETE expired (prune)
       if (text.startsWith('delete from webauthn_challenges where expires_at < now()')) {
         const now = Date.now();
         for (const [k, v] of table) {
@@ -118,7 +112,6 @@ function makeSharedChallengeSql() {
         return [];
       }
 
-      // take: DELETE … WHERE challenge = ? RETURNING …
       if (text.startsWith('delete from webauthn_challenges where challenge =')) {
         const challenge = values[0] as string;
         const row = table.get(challenge);
@@ -127,7 +120,6 @@ function makeSharedChallengeSql() {
         return [row];
       }
 
-      // put: INSERT … ON CONFLICT
       if (text.startsWith('insert into webauthn_challenges')) {
         const challenge = values[0] as string;
         const kind = values[1] as ChallengeKind;
@@ -154,7 +146,6 @@ describe('SqlChallengeStore (shared backend — multi-pod simulation)', () => {
     await a.put('registration', 'cross-pod-1', 'user-a');
     const held = await b.take('cross-pod-1', 'registration');
     expect(held).toMatchObject({ userId: 'user-a', kind: 'registration', challenge: 'cross-pod-1' });
-    // single-use across pods
     expect(await a.take('cross-pod-1', 'registration')).toBeNull();
   });
 
@@ -169,7 +160,6 @@ describe('SqlChallengeStore (shared backend — multi-pod simulation)', () => {
     await new Promise((r) => setTimeout(r, 5));
     expect(await store.take('ttl-check', 'authentication')).toBeNull();
 
-    // prune drops expired leftovers
     table.set('stale', {
       challenge: 'stale',
       kind: 'registration',
@@ -404,7 +394,6 @@ describe('authentication ceremony', () => {
       challenge,
       origin: config.origin,
     });
-    // stored counter is 1; present 1 again
     const authData = buildAuthenticatorData({ rpID: config.rpID, counter: 1 });
     const signature = signAssertion(keys.privateKey, authData, clientDataJSON);
     const response: AuthenticationResponseJSON = {

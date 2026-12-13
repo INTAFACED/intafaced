@@ -1,7 +1,8 @@
 <div>
 <div class="if-app">
 <a href="#main" class="skip-link">Skip to content</a>
-<header data-testid="tb" class="tb" data-obscures="top" data-panels="tiles">
+<div data-system="app" class="app-shell" tabindex="-1">
+<header class="app-topbar-l" data-obscures="top">
 <a class="tb-brand" href="/home" aria-label="Go to Home">
 <span data-slot="brand-bar" class="brand-bar">
 <svg data-slot="brand-lockup" data-layout="horizontal" viewBox="0 0 6310.5 1000" width="151.45" height="24" fill="currentColor" focusable="false" aria-hidden="true">
@@ -12,89 +13,63 @@
 </svg>
 </span>
 </a>
-<nav data-testid="tb-nav" class="tb-nav" aria-label="Main navigation">
-<ul>
-<li data-testid="tb-item" class="tb-item ">
-<a data-testid="tb-tab" class="tb-tab" href="/home">Home</a>
-</li>
-<li data-testid="tb-item" class="tb-item ">
-<a data-testid="tb-tab" class="tb-tab" href="/money" aria-expanded="false">Money<svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-chevron-down tb-chev" aria-hidden="true">
-<path d="m6 9 6 6 6-6">
-</path>
-</svg>
-</a>
-</li>
-<li data-testid="tb-item" class="tb-item ">
-<a data-testid="tb-tab" class="tb-tab" href="/trade" aria-current="page" aria-expanded="false">Trade<svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-chevron-down tb-chev" aria-hidden="true">
-<path d="m6 9 6 6 6-6">
-</path>
-</svg>
-</a>
-</li>
-<li data-testid="tb-item" class="tb-item ">
-<a data-testid="tb-tab" class="tb-tab" href="/pay" aria-expanded="false">Pay<svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-chevron-down tb-chev" aria-hidden="true">
-<path d="m6 9 6 6 6-6">
-</path>
-</svg>
-</a>
-</li>
-<li data-testid="tb-item" class="tb-item ">
-<a data-testid="tb-tab" class="tb-tab" href="/more" aria-expanded="false">More<svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-chevron-down tb-chev" aria-hidden="true">
-<path d="m6 9 6 6 6-6">
-</path>
-</svg>
-</a>
-</li>
-</ul>
+<nav aria-label="Main navigation">
+<a href="/home" aria-current="page">Home</a>
+<a href="/money">Money</a>
+<a href="/uc/account">Account</a>
 </nav>
-<div data-testid="tb-right" class="tb-right">
-<nav class="web3-switch max-[1280px]:hidden" aria-label="Switch between the Exchange and Web3">
-<a href="/coin/BTC" aria-current="page">Exchange</a>
-<a href="/dex">Web3</a>
-</nav>
-<div class="tb-search ">
-<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-search" aria-hidden="true" focusable="false">
-<path d="m21 21-4.34-4.34">
-</path>
-<circle cx="11" cy="11" r="8">
-</circle>
-</svg>
-<input role="combobox" aria-expanded="false" aria-autocomplete="list" aria-label="Search markets" autocomplete="off" spellcheck="false" placeholder="Search markets" data-slot="input" type="text" value="" name="global-search">
-<kbd aria-hidden="true">Ctrl K</kbd>
-</div>
-<span class="tb-mode max-[1000px]:hidden" id="base-ui-_r_1_" data-base-ui-tooltip-trigger="" data-slot="tooltip-trigger">
-<div class="lit-segmented" role="group" aria-label="Simple or Pro layout">
-<button type="button" aria-pressed="true">Simple</button>
-<button type="button" aria-pressed="false">Pro</button>
-</div>
+<span class="app-topbar-l__space">
 </span>
-<button type="button" tabindex="0" data-base-ui-click-trigger="" id="base-ui-_r_2_" aria-haspopup="dialog" aria-expanded="false" data-slot="popover-trigger" data-testid="tb-bell" aria-label="Notifications" class="tb-icon-button tb-bell">
+<div class="tb-search-host">
+<button type="button" class="app-search tb-search" aria-label="Search markets and screens" aria-haspopup="dialog" aria-expanded="false">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M11 4.5a6.5 6.5 0 1 1 0 13 6.5 6.5 0 0 1 0-13zm5 11.5 4 4">
+</path>
+</svg>
+<span class="app-search__words">Search markets and screens</span>
+<kbd aria-hidden="true">Ctrl K</kbd>
+</button>
+</div>
+<button type="button" tabindex="0" data-base-ui-click-trigger="" id="base-ui-_r_1_" aria-haspopup="dialog" aria-expanded="false" data-slot="popover-trigger" data-testid="tb-bell" aria-label="Notifications, 3 unread" class="tb-icon-button tb-bell">
 <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-bell" aria-hidden="true">
 <path d="M10.268 21a2 2 0 0 0 3.464 0">
 </path>
 <path d="M3.262 15.326A1 1 0 0 0 4 17h16a1 1 0 0 0 .74-1.673C19.41 13.956 18 12.499 18 8A6 6 0 0 0 6 8c0 4.499-1.411 5.956-2.738 7.326">
 </path>
 </svg>
+<span data-testid="tb-badge" class="tb-badge" aria-hidden="true">
+</span>
 </button>
+<a class="app-key app-key--lime" href="/trade/futures">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M7 3.5v17M17 3.5v17M5 7.5h4v8H5zM15 6h4v6.5h-4z">
+</path>
+</svg>Trade</a>
 <div class="tb-account">
-<button aria-label="Account menu" aria-haspopup="true" aria-expanded="false" type="button" class="lit-bare tb-icon-button" data-slot="button" data-variant="bare" data-tone="bare" data-size="md">
-<svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-user" aria-hidden="true" focusable="false">
-<path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2">
-</path>
-<circle cx="12" cy="7" r="4">
-</circle>
-</svg>
+<button aria-label="Account menu" aria-haspopup="true" aria-expanded="false" type="button" class="lit-bare app-avatar" data-slot="button" data-variant="bare" data-tone="bare" data-size="md">
+<span aria-hidden="true">TE</span>
 </button>
 </div>
-</div>
 </header>
-<main id="main" tabindex="-1">
-<div data-testid="if-coin" class="coin-room" data-lit-empty="inline">
-<div class="lt-room" data-template="monitor" data-state="ready" data-mode="simple">
-<div class="lt-room-bar" data-region="room-bar" data-testid="coin-bar">
-<div class="lt-toolbar">
-<span aria-hidden="true" class="lit-asset" data-slot="asset-icon" data-asset="BTC" data-size="lg">
-<span class="lit-asset__art">
+<header class="app-topbar-p" data-obscures="top">
+<a class="app-iconkey" href="/home" aria-label="Back to Home">
+<svg class="app-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="m14.5 6-6 6 6 6">
+</path>
+</svg>
+</a>
+</header>
+<main id="main" tabindex="-1" class="app-main app-main--host">
+<div class="app-room">
+<div data-testid="if-coin" class="coin-room">
+<div data-system="app" class="app-shell app-scope" aria-label="Bitcoin price">
+<div class="app-grid">
+<div class="app-c8">
+<section data-testid="coin-price-card" class="app-panel app-heropanel coin-hero" aria-label="Bitcoin price">
+<div class="app-balance" data-testid="coin-price-card__figure">
+<div class="coin-head" data-testid="coin-head">
+<span class="app-coin app-coin--l" aria-hidden="true">
+<span aria-hidden="true">
 <svg width="24" height="24" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
 <path d="M24 0H0V24H24V0Z" fill="#F7931A">
 </path>
@@ -103,337 +78,352 @@
 </svg>
 </span>
 </span>
-<span class="lt-lines">
-<span data-testid="coin-name">Bitcoin</span>
-<span data-testid="coin-bar__ticker" class="lt-hint">BTC</span>
+<div class="coin-head__words">
+<h1 class="coin-said">Bitcoin price</h1>
+<span class="coin-said" data-testid="coin-bar__ticker">BTC</span>
+<span class="coin-head__name" data-testid="coin-name" aria-hidden="true">Bitcoin</span>
+<span class="coin-head__sub">
+<span data-testid="pair">BTC/USDT, spot</span>
 </span>
-<button aria-pressed="false" aria-label="Add BTC to watchlist" type="button" class="lit-button" data-slot="button" data-variant="ghost" data-tone="quiet" data-size="sm">
-<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-star" aria-hidden="true">
-<path d="M11.525 2.295a.53.53 0 0 1 .95 0l2.31 4.679a2.12 2.12 0 0 0 1.595 1.16l5.166.756a.53.53 0 0 1 .294.904l-3.736 3.638a2.12 2.12 0 0 0-.611 1.878l.882 5.14a.53.53 0 0 1-.771.56l-4.618-2.428a2.12 2.12 0 0 0-1.973 0L6.396 21.01a.53.53 0 0 1-.77-.56l.881-5.139a2.12 2.12 0 0 0-.611-1.879L2.16 9.795a.53.53 0 0 1 .294-.906l5.165-.755a2.12 2.12 0 0 0 1.597-1.16z">
-</path>
-</svg>
-</button>
-</div>
-<div data-testid="coin-bar__tabs">
-<div class="lt-tabs" role="group" aria-label="Coin sections">
-<button type="button" class="lt-tab" aria-pressed="true">Overview</button>
-<button type="button" class="lt-tab" aria-pressed="false">About</button>
 </div>
 </div>
-</div>
-<header class="lt-title-row">
-<div>
-<h1 class="lt-title">Bitcoin price</h1>
-</div>
-<div class="lt-room-action">
-<span class="lt-hint" data-testid="pair">BTC/USDT</span>
-</div>
-</header>
-<div class="lt-body">
-<div class="lt-grid lt-grid-main-side">
-<div class="lt-col-main">
-<section class="lt-region" data-region="chart" aria-label="Chart">
-<section data-testid="coin-price-card" class="lt-stack" aria-label="BTC price">
-<div class="lt-title-row lt-title-row-wrap">
-<div data-testid="coin-price-card__figure" class="lt-stack lt-unbroken">
-<div data-kind="error" class="lt-refusal" data-refusal="unreachable" role="alert">
-<p class="lt-refusal-title">Couldn’t load the price.</p>
-<button type="button" class="lit-button" data-slot="button" data-variant="secondary" data-tone="secondary" data-size="md">Try again</button>
-</div>
-</div>
-<label class="lt-field">
-<span id="_r_3_-label">Price in USDT</span>
-<select aria-label="Price in USDT" data-testid="quote-pill">
-<option value="USDT">USDT</option>
-<option value="USDC">USDC</option>
-</select>
-</label>
-</div>
-<div class="lt-chart-box" data-testid="chart-area">
-<div class="lt-chart-canvas" role="figure" aria-label="Price chart of BTC" data-testid="coin-chart">
-<div class="lt-chart-canvas-host" data-testid="coin-chart__host">
-</div>
-</div>
-</div>
-<div class="coin-chart-foot" data-lit-segmented="compact">
-<div data-testid="coin-ranges" class="lit-segmented" role="group" aria-label="Chart range">
-<button type="button" aria-pressed="true" aria-label="Last day" title="Last day">1D</button>
-<button type="button" aria-pressed="false" aria-label="Last week" title="Last week">1W</button>
-<button type="button" aria-pressed="false" aria-label="Last month" title="Last month">1M</button>
-<button type="button" aria-pressed="false" aria-label="Last six months" title="Last six months">6M</button>
-<button type="button" aria-pressed="false" aria-label="Last year" title="Last year">1Y</button>
-<button type="button" aria-pressed="false" aria-label="All time" title="All time">All</button>
-</div>
-<p class="lt-hint" data-testid="updated">
+<span class="coin-said" data-testid="price-label">Last trade price</span>
+<p class="app-hero" data-testid="price">
+<span role="img" aria-label="67,812.40 USDT">
+<span class="app-hero__figure">67,812<span class="app-hero__cents">.40</span>
+</span>
+<span class="app-hero__cur">USDT</span>
+</span>
 </p>
+<div class="app-balance__change" data-testid="change">
+<span class="app-num app-gain" dir="ltr">
+<svg class="app-ic app-ic--s coin-arrow" viewBox="0 0 24 24" aria-hidden="true" focusable="false" data-arrow="up">
+<path d="M12 6.5 18.5 17h-13z">
+</path>
+</svg>1,812.40 (2.75%)</span>
+<span class="app-balance__when">past 24 h</span>
 </div>
-</section>
-</section>
-<section class="lt-region" data-region="panels" aria-label="Details">
-<div class="lt-stack">
-<section class="lt-stack" aria-label="Your BTC" data-testid="your-coin">
-<div class="lt-lines">
-<h2 data-testid="coin-h2">Your BTC</h2>
-<span class="lt-figure">
-<span data-slot="amount" dir="ltr" data-ltr="">0.1 BTC</span>
-</span>
-<span data-slot="money" data-testid="coin-yours__value" dir="ltr" data-ltr="">$6,781.24</span>
 </div>
-<dl class="lt-kv">
+<div class="coin-ranges" data-testid="coin-ranges">
+<div class="app-chips" role="group" aria-label="Chart range">
+<button type="button" class="app-chip" aria-pressed="true">1D</button>
+<button type="button" class="app-chip" aria-pressed="false">1W</button>
+<button type="button" class="app-chip" aria-pressed="false">1M</button>
+<button type="button" class="app-chip" aria-pressed="false">3M</button>
+<button type="button" class="app-chip" aria-pressed="false">1Y</button>
+</div>
+</div>
+<div class="app-heropanel__keys">
+<a class="app-key app-key--grey" href="/trade/buy?asset=BTC" data-testid="buy-button">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M7 3.5v17M17 3.5v17M5 7.5h4v8H5zM15 6h4v6.5h-4z">
+</path>
+</svg>Buy or sell</a>
+<a class="app-key app-key--grey" href="/trade/spot/BTC-USDT" data-testid="trade-button">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M5.5 4.5h13a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2v-11a2 2 0 0 1 2-2zM3.5 9h17M9.5 9v10.5">
+</path>
+</svg>Trade on the desk</a>
+</div>
+<div class="coin-day" data-testid="coin-stats">
+<dl class="app-figs" aria-label="The past 24 hours" data-count="3">
 <div>
-<dt>Available</dt>
-<dd>
-<span data-slot="amount" dir="ltr" data-ltr="">0.1 BTC</span>
+<dt>24 h high</dt>
+<dd class="app-num">
+<span data-testid="stat-high">67,812.40</span>
 </dd>
 </div>
 <div>
-<dt>In orders</dt>
-<dd>
-<span data-slot="amount" dir="ltr" data-ltr="">0 BTC</span>
+<dt>24 h low</dt>
+<dd class="app-num">
+<span data-testid="stat-low">66,000.00</span>
+</dd>
+</div>
+<div>
+<dt>24 h volume</dt>
+<dd class="app-num">
+<span data-testid="stat-volume">—</span>
 </dd>
 </div>
 </dl>
-<section class="lt-stack" data-testid="coin-position" aria-label="Your position">
-<h3>Your position</h3>
-<p class="lt-hint" role="status">Your lot book could not be read, so the cost of this position is not shown.</p>
-</section>
-<div class="lt-actions">
-<a href="/pay/send" class="lt-button lt-button-secondary">Send</a>
-<a href="/trade/convert?from=BTC" class="lt-button lt-button-secondary">Convert</a>
+</div>
+<div class="app-chartwrap app-chartwrap--axis app-bleed" data-testid="chart-area">
+<div class="coin-chart coin-chart--axis" data-testid="coin-chart">
+<div class="coin-chart__host" data-testid="coin-chart__host">
+<div class="app-chart app-chart--gain" role="img" aria-label="Price chart of BTC" data-chart="" data-scrubbing="false">
+<svg viewBox="0 0 1000 100" preserveAspectRatio="none" aria-hidden="true">
+<defs>
+<linearGradient id="_r_2_" x1="0" x2="0" y1="0" y2="1">
+<stop class="app-chart__fill" offset="0" stop-opacity="0.16">
+</stop>
+<stop class="app-chart__fill" offset="1" stop-opacity="0">
+</stop>
+</linearGradient>
+</defs>
+<line class="app-chart__base" x1="0" x2="1000" y1="92" y2="92">
+</line>
+<path fill="url(#_r_2_)" d="M0.0 92.0 L3.5 92.0 L7.0 92.0 L10.5 92.0 L13.9 92.0 L17.4 92.0 L20.9 92.0 L24.4 92.0 L27.9 92.0 L31.4 92.0 L34.8 92.0 L38.3 92.0 L41.8 92.0 L45.3 92.0 L48.8 92.0 L52.3 92.0 L55.7 92.0 L59.2 92.0 L62.7 92.0 L66.2 92.0 L69.7 92.0 L73.2 92.0 L76.7 92.0 L80.1 92.0 L83.6 92.0 L87.1 92.0 L90.6 92.0 L94.1 92.0 L97.6 92.0 L101.0 92.0 L104.5 92.0 L108.0 92.0 L111.5 92.0 L115.0 92.0 L118.5 92.0 L122.0 92.0 L125.4 92.0 L128.9 92.0 L132.4 92.0 L135.9 92.0 L139.4 92.0 L142.9 92.0 L146.3 92.0 L149.8 92.0 L153.3 92.0 L156.8 92.0 L160.3 92.0 L163.8 92.0 L167.2 92.0 L170.7 92.0 L174.2 92.0 L177.7 92.0 L181.2 92.0 L184.7 92.0 L188.2 92.0 L191.6 92.0 L195.1 92.0 L198.6 92.0 L202.1 92.0 L205.6 92.0 L209.1 92.0 L212.5 92.0 L216.0 92.0 L219.5 92.0 L223.0 92.0 L226.5 92.0 L230.0 92.0 L233.4 92.0 L236.9 92.0 L240.4 92.0 L243.9 92.0 L247.4 92.0 L250.9 92.0 L254.4 92.0 L257.8 92.0 L261.3 92.0 L264.8 92.0 L268.3 92.0 L271.8 92.0 L275.3 92.0 L278.7 92.0 L282.2 92.0 L285.7 92.0 L289.2 92.0 L292.7 92.0 L296.2 92.0 L299.7 92.0 L303.1 92.0 L306.6 92.0 L310.1 92.0 L313.6 92.0 L317.1 92.0 L320.6 92.0 L324.0 92.0 L327.5 92.0 L331.0 92.0 L334.5 92.0 L338.0 92.0 L341.5 92.0 L344.9 92.0 L348.4 92.0 L351.9 92.0 L355.4 92.0 L358.9 92.0 L362.4 92.0 L365.9 92.0 L369.3 92.0 L372.8 92.0 L376.3 92.0 L379.8 92.0 L383.3 92.0 L386.8 92.0 L390.2 92.0 L393.7 92.0 L397.2 92.0 L400.7 92.0 L404.2 92.0 L407.7 92.0 L411.1 92.0 L414.6 92.0 L418.1 92.0 L421.6 92.0 L425.1 92.0 L428.6 92.0 L432.1 92.0 L435.5 92.0 L439.0 92.0 L442.5 92.0 L446.0 92.0 L449.5 92.0 L453.0 92.0 L456.4 92.0 L459.9 92.0 L463.4 92.0 L466.9 92.0 L470.4 92.0 L473.9 92.0 L477.4 92.0 L480.8 92.0 L484.3 92.0 L487.8 92.0 L491.3 92.0 L494.8 92.0 L498.3 92.0 L501.7 92.0 L505.2 92.0 L508.7 92.0 L512.2 92.0 L515.7 92.0 L519.2 92.0 L522.6 92.0 L526.1 92.0 L529.6 92.0 L533.1 92.0 L536.6 92.0 L540.1 92.0 L543.6 92.0 L547.0 92.0 L550.5 92.0 L554.0 92.0 L557.5 92.0 L561.0 92.0 L564.5 92.0 L567.9 92.0 L571.4 92.0 L574.9 92.0 L578.4 92.0 L581.9 92.0 L585.4 92.0 L588.9 92.0 L592.3 92.0 L595.8 92.0 L599.3 92.0 L602.8 92.0 L606.3 92.0 L609.8 92.0 L613.2 92.0 L616.7 92.0 L620.2 92.0 L623.7 92.0 L627.2 92.0 L630.7 92.0 L634.1 92.0 L637.6 92.0 L641.1 92.0 L644.6 92.0 L648.1 92.0 L651.6 92.0 L655.1 92.0 L658.5 92.0 L662.0 92.0 L665.5 92.0 L669.0 92.0 L672.5 92.0 L676.0 92.0 L679.4 92.0 L682.9 92.0 L686.4 92.0 L689.9 92.0 L693.4 92.0 L696.9 92.0 L700.3 92.0 L703.8 92.0 L707.3 92.0 L710.8 92.0 L714.3 92.0 L717.8 92.0 L721.3 92.0 L724.7 92.0 L728.2 92.0 L731.7 92.0 L735.2 92.0 L738.7 92.0 L742.2 92.0 L745.6 92.0 L749.1 92.0 L752.6 92.0 L756.1 92.0 L759.6 92.0 L763.1 92.0 L766.6 92.0 L770.0 92.0 L773.5 92.0 L777.0 92.0 L780.5 92.0 L784.0 92.0 L787.5 92.0 L790.9 92.0 L794.4 92.0 L797.9 92.0 L801.4 92.0 L804.9 92.0 L808.4 92.0 L811.8 92.0 L815.3 92.0 L818.8 92.0 L822.3 92.0 L825.8 92.0 L829.3 92.0 L832.8 92.0 L836.2 92.0 L839.7 92.0 L843.2 92.0 L846.7 92.0 L850.2 92.0 L853.7 92.0 L857.1 92.0 L860.6 92.0 L864.1 92.0 L867.6 92.0 L871.1 92.0 L874.6 92.0 L878.0 92.0 L881.5 92.0 L885.0 92.0 L888.5 92.0 L892.0 92.0 L895.5 92.0 L899.0 92.0 L902.4 92.0 L905.9 92.0 L909.4 92.0 L912.9 92.0 L916.4 92.0 L919.9 92.0 L923.3 92.0 L926.8 92.0 L930.3 92.0 L933.8 92.0 L937.3 92.0 L940.8 92.0 L944.3 92.0 L947.7 92.0 L951.2 92.0 L954.7 92.0 L958.2 92.0 L961.7 92.0 L965.2 92.0 L968.6 92.0 L972.1 92.0 L975.6 92.0 L979.1 92.0 L982.6 92.0 L986.1 92.0 L989.5 92.0 L993.0 92.0 L996.5 92.0 L1000.0 8.0 L1000 100 L0 100Z">
+</path>
+<path class="app-chart__line" d="M0.0 92.0 L3.5 92.0 L7.0 92.0 L10.5 92.0 L13.9 92.0 L17.4 92.0 L20.9 92.0 L24.4 92.0 L27.9 92.0 L31.4 92.0 L34.8 92.0 L38.3 92.0 L41.8 92.0 L45.3 92.0 L48.8 92.0 L52.3 92.0 L55.7 92.0 L59.2 92.0 L62.7 92.0 L66.2 92.0 L69.7 92.0 L73.2 92.0 L76.7 92.0 L80.1 92.0 L83.6 92.0 L87.1 92.0 L90.6 92.0 L94.1 92.0 L97.6 92.0 L101.0 92.0 L104.5 92.0 L108.0 92.0 L111.5 92.0 L115.0 92.0 L118.5 92.0 L122.0 92.0 L125.4 92.0 L128.9 92.0 L132.4 92.0 L135.9 92.0 L139.4 92.0 L142.9 92.0 L146.3 92.0 L149.8 92.0 L153.3 92.0 L156.8 92.0 L160.3 92.0 L163.8 92.0 L167.2 92.0 L170.7 92.0 L174.2 92.0 L177.7 92.0 L181.2 92.0 L184.7 92.0 L188.2 92.0 L191.6 92.0 L195.1 92.0 L198.6 92.0 L202.1 92.0 L205.6 92.0 L209.1 92.0 L212.5 92.0 L216.0 92.0 L219.5 92.0 L223.0 92.0 L226.5 92.0 L230.0 92.0 L233.4 92.0 L236.9 92.0 L240.4 92.0 L243.9 92.0 L247.4 92.0 L250.9 92.0 L254.4 92.0 L257.8 92.0 L261.3 92.0 L264.8 92.0 L268.3 92.0 L271.8 92.0 L275.3 92.0 L278.7 92.0 L282.2 92.0 L285.7 92.0 L289.2 92.0 L292.7 92.0 L296.2 92.0 L299.7 92.0 L303.1 92.0 L306.6 92.0 L310.1 92.0 L313.6 92.0 L317.1 92.0 L320.6 92.0 L324.0 92.0 L327.5 92.0 L331.0 92.0 L334.5 92.0 L338.0 92.0 L341.5 92.0 L344.9 92.0 L348.4 92.0 L351.9 92.0 L355.4 92.0 L358.9 92.0 L362.4 92.0 L365.9 92.0 L369.3 92.0 L372.8 92.0 L376.3 92.0 L379.8 92.0 L383.3 92.0 L386.8 92.0 L390.2 92.0 L393.7 92.0 L397.2 92.0 L400.7 92.0 L404.2 92.0 L407.7 92.0 L411.1 92.0 L414.6 92.0 L418.1 92.0 L421.6 92.0 L425.1 92.0 L428.6 92.0 L432.1 92.0 L435.5 92.0 L439.0 92.0 L442.5 92.0 L446.0 92.0 L449.5 92.0 L453.0 92.0 L456.4 92.0 L459.9 92.0 L463.4 92.0 L466.9 92.0 L470.4 92.0 L473.9 92.0 L477.4 92.0 L480.8 92.0 L484.3 92.0 L487.8 92.0 L491.3 92.0 L494.8 92.0 L498.3 92.0 L501.7 92.0 L505.2 92.0 L508.7 92.0 L512.2 92.0 L515.7 92.0 L519.2 92.0 L522.6 92.0 L526.1 92.0 L529.6 92.0 L533.1 92.0 L536.6 92.0 L540.1 92.0 L543.6 92.0 L547.0 92.0 L550.5 92.0 L554.0 92.0 L557.5 92.0 L561.0 92.0 L564.5 92.0 L567.9 92.0 L571.4 92.0 L574.9 92.0 L578.4 92.0 L581.9 92.0 L585.4 92.0 L588.9 92.0 L592.3 92.0 L595.8 92.0 L599.3 92.0 L602.8 92.0 L606.3 92.0 L609.8 92.0 L613.2 92.0 L616.7 92.0 L620.2 92.0 L623.7 92.0 L627.2 92.0 L630.7 92.0 L634.1 92.0 L637.6 92.0 L641.1 92.0 L644.6 92.0 L648.1 92.0 L651.6 92.0 L655.1 92.0 L658.5 92.0 L662.0 92.0 L665.5 92.0 L669.0 92.0 L672.5 92.0 L676.0 92.0 L679.4 92.0 L682.9 92.0 L686.4 92.0 L689.9 92.0 L693.4 92.0 L696.9 92.0 L700.3 92.0 L703.8 92.0 L707.3 92.0 L710.8 92.0 L714.3 92.0 L717.8 92.0 L721.3 92.0 L724.7 92.0 L728.2 92.0 L731.7 92.0 L735.2 92.0 L738.7 92.0 L742.2 92.0 L745.6 92.0 L749.1 92.0 L752.6 92.0 L756.1 92.0 L759.6 92.0 L763.1 92.0 L766.6 92.0 L770.0 92.0 L773.5 92.0 L777.0 92.0 L780.5 92.0 L784.0 92.0 L787.5 92.0 L790.9 92.0 L794.4 92.0 L797.9 92.0 L801.4 92.0 L804.9 92.0 L808.4 92.0 L811.8 92.0 L815.3 92.0 L818.8 92.0 L822.3 92.0 L825.8 92.0 L829.3 92.0 L832.8 92.0 L836.2 92.0 L839.7 92.0 L843.2 92.0 L846.7 92.0 L850.2 92.0 L853.7 92.0 L857.1 92.0 L860.6 92.0 L864.1 92.0 L867.6 92.0 L871.1 92.0 L874.6 92.0 L878.0 92.0 L881.5 92.0 L885.0 92.0 L888.5 92.0 L892.0 92.0 L895.5 92.0 L899.0 92.0 L902.4 92.0 L905.9 92.0 L909.4 92.0 L912.9 92.0 L916.4 92.0 L919.9 92.0 L923.3 92.0 L926.8 92.0 L930.3 92.0 L933.8 92.0 L937.3 92.0 L940.8 92.0 L944.3 92.0 L947.7 92.0 L951.2 92.0 L954.7 92.0 L958.2 92.0 L961.7 92.0 L965.2 92.0 L968.6 92.0 L972.1 92.0 L975.6 92.0 L979.1 92.0 L982.6 92.0 L986.1 92.0 L989.5 92.0 L993.0 92.0 L996.5 92.0 L1000.0 8.0" data-line="">
+</path>
+<path class="app-chart__endpoint" d="M1000 8.0h.01">
+</path>
+</svg>
+</div>
+<div class="coin-axis app-only-l" aria-hidden="true">
+<span>67,812.40</span>
+<span>66,906.20</span>
+<span>66,000.00</span>
+</div>
+</div>
+<div class="coin-xaxis app-only-l" aria-hidden="true">
+<span>12:05</span>
+<span>16:50</span>
+<span>21:40</span>
+<span>02:25</span>
+<span>07:15</span>
+<span>12:00</span>
+</div>
+</div>
 </div>
 </section>
-<section id="coin-about" class="lt-stack" aria-labelledby="coin-about-title" data-testid="about">
-<h2 id="coin-about-title" data-testid="coin-h2">About Bitcoin</h2>
-<div class="lt-prose">
+</div>
+<div class="app-c4 app-stack app-stack--col coin-side">
+<section class="app-panel coin-yours" aria-labelledby="coin-yours-title" data-testid="your-coin">
+<div class="app-panel__head">
+<h2 class="app-head" id="coin-yours-title" data-testid="coin-h2">Your position<span class="app-panel__count">Long 5×</span>
+</h2>
+</div>
+<div data-testid="coin-perp-position">
+<dl class="app-figs app-figs--wrap" data-count="2">
+<div>
+<dt>Unrealised P&amp;L</dt>
+<dd class="app-num">
+<span class=" app-gain">
+<span data-slot="money" dir="ltr" data-ltr="">+$256.95</span> <span class="app-label">+3.79%</span>
+</span>
+</dd>
+</div>
+<div>
+<dt>Value</dt>
+<dd class="app-num">
+<span data-slot="money" data-testid="coin-yours__value" dir="ltr" data-ltr="">$7,038.45</span>
+</dd>
+</div>
+</dl>
+<dl class="app-lines">
+<div>
+<dt>Size</dt>
+<dd class="app-num" data-figure="size">
+<span data-slot="amount" dir="ltr" data-ltr="">0.15 BTC</span>
+</dd>
+</div>
+<div>
+<dt>Entry</dt>
+<dd class="app-num" data-figure="entry">45,210.00</dd>
+</div>
+</dl>
+</div>
+</section>
+<section id="coin-about" class="app-panel coin-about" aria-labelledby="coin-about-title" data-testid="about">
+<div class="app-panel__head">
+<h2 class="app-head" id="coin-about-title" data-testid="coin-h2">
+<button aria-haspopup="dialog" type="button" class="app-key app-key--quiet app-key--head" data-testid="coin-details-open">About Bitcoin</button>
+</h2>
+</div>
+<div class="coin-words">
 <p>Bitcoin is a digital currency that runs on its own network of computers instead of being issued by a bank or a company.</p>
-<p>People use it to hold value and to send money to anyone, anywhere, at any hour.</p>
-<p>Its price moves with what buyers and sellers are willing to pay, so it can change quickly.</p>
 </div>
 </section>
-<section class="lt-stack" aria-labelledby="coin-recent-title" data-testid="recent">
-<div class="lt-title-row">
-<h2 id="coin-recent-title" data-testid="coin-h2">Recent BTC activity</h2>
-<a data-testid="coin-recent__all" class="lt-link" href="/money/activity?tab=trades&amp;asset=BTC">View all</a>
+<section class="app-panel coin-movers" aria-labelledby="coin-movers-title" data-testid="coin-movers">
+<div class="app-panel__head">
+<h2 class="app-head" id="coin-movers-title">Also moving</h2>
+<a class="app-link" href="/trade">
+<span>All markets</span>
+</a>
 </div>
-<div>
-<table data-testid="dk-table" class="lt-table" data-layout="activity">
-<thead>
-<tr>
-<th>Time</th>
-<th>Trade</th>
-<th data-align="end">Price</th>
-<th data-align="end">Total</th>
-<th data-align="end">Fee</th>
-</tr>
-</thead>
-<tbody>
-<tr data-fill="f1">
-<td data-label="Time">14 Oct, 08:02</td>
-<td data-label="Trade">
-<span class="lt-lines">
-<span data-testid="dk-trade-what" data-side="buy">Bought 0.00015 BTC</span>
-<span class="lt-hint">BTC/USDT</span>
-</span>
-</td>
-<td data-align="end" data-label="Price">65,083.66</td>
-<td data-align="end" data-label="Total">
-<span>9.762549 <span class="lt-hint">USDT</span>
-</span>
-</td>
-<td data-align="end" data-label="Fee">
-<span>0.00000015 BTC</span>
-</td>
-</tr>
-<tr data-fill="f2">
-<td data-label="Time">13 Oct, 10:30</td>
-<td data-label="Trade">
-<span class="lt-lines">
-<span data-testid="dk-trade-what" data-side="sell">Sold 0.002 BTC</span>
-<span class="lt-hint">BTC/USDT</span>
-</span>
-</td>
-<td data-align="end" data-label="Price">64,000.00</td>
-<td data-align="end" data-label="Total">
-<span>128.000000 <span class="lt-hint">USDT</span>
-</span>
-</td>
-<td data-align="end" data-label="Fee">
-<span>0.128 USDT</span>
-</td>
-</tr>
-</tbody>
-</table>
-</div>
-</section>
-</div>
-</section>
-</div>
-<div class="lt-col-side">
-<section class="lt-region" data-region="related" aria-label="Related">
-<div class="lt-stack">
-<section data-testid="buy-card" class="lt-region lt-stack" data-compact="true" data-lit-ticket="dense" aria-label="Buy or sell">
-<div class="lt-stack">
-<div data-testid="buy-form__top">
-<div data-lit-part="sides" class="lit-segmented" role="group" aria-label="Buy or sell">
-<button type="button" aria-pressed="true">Buy</button>
-<button type="button" aria-pressed="false">Sell</button>
-</div>
-</div>
-<div class="lt-stack">
-<div class="lt-field">
-<label for="_r_4_">Amount in USD</label>
-<input inputmode="decimal" autocomplete="off" spellcheck="false" enterkeyhint="done" placeholder="0" id="_r_4_" data-slot="input" type="text" value="">
-</div>
-<div class="lt-actions">
-<button type="button" class="lit-button" data-slot="button" data-variant="ghost" data-tone="quiet" data-size="md">Max</button>
-<button type="button" class="lit-button" data-slot="button" data-variant="ghost" data-tone="quiet" data-size="md">
-<svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-arrow-down-up" aria-hidden="true">
-<path d="m3 16 4 4 4-4">
-</path>
-<path d="M7 20V4">
-</path>
-<path d="m21 8-4-4-4 4">
-</path>
-<path d="M17 4v16">
-</path>
-</svg>Enter in BTC</button>
-</div>
-<p class="lt-hint">
-<span data-testid="approx">—</span>
-</p>
-</div>
-<div class="lt-stack">
-<div data-testid="buy-row" class="lt-actions" data-static="true">
-<span aria-hidden="true" class="lit-asset" data-slot="asset-icon" data-asset="BTC" data-size="md">
-<span class="lit-asset__art">
+<ul class="app-rows" aria-label="Also moving">
+<li data-row="mover">
+<a class="app-row" href="/coin/DOGE">
+<span class="app-row__lead">
+<span class="app-coin" aria-hidden="true">
+<span aria-hidden="true">
 <svg width="24" height="24" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
-<path d="M24 0H0V24H24V0Z" fill="#F7931A">
+<path d="M9.12905 3.4623l-.22388-.15804c-.01325-.00964-.02904-.01517-.04539-.01589c-.01637-.00073-.03259 .00337-.04663 .01179c-.01404 .00844-.0253 .0208-.03236 .03559c-.00706 .01478-.0096 .03131-.00732 .04754l.03511 .21949l-.02194 .87797c-.00033 .02316-.0098 .04526-.02634 .06146l-.02196 .02195c-.01953 .0192-.03324 .04357-.0395 .07023c-.06585 .27219-.1317 .55314-.18876 .83409c-.01679 .07282-.05323 .13962-.10536 .19316l-.18878 .20193c-.23704 .25462-.20632 .29851 .10097 .1317c.23268-.1317 .46534-.28535 .71117-.46972c.07902-.06146 .2195-.07902 .40826-.05707c.03512 .0044 .06585 .01756 .08777 .0439c.07908 .08341 .16246 .14487 .25464 .19754c.03074 .01318 .04825 .0439 .05265 .07903c.02203 .14925 0 .30729-.1053 .42143c-.19451 .22048-.30079 .50497-.29854 .79896c0 .04389-.01755 .07462-.05268 .09658c-.22388 .13169-.23706 .38192-.42143 .55751c-.08779 .07902-.1756 .14926-.27216 .21072l-.01756-.58825c-.00056-.01826-.00478-.03623-.01243-.05282c-.00764-.01659-.01854-.03149-.03206-.04378c-.01352-.01228-.02938-.02173-.04663-.02776c-.01723-.00603-.03552-.00852-.05375-.00734c-.07024 0-.14049 .0439-.20195 .11414c-.15364 .18877-.35118 .33363-.58824 .42583c-.18437 .04388-.30729 .18875-.38192 .43898c-.03512 .08779-.08779 .1756-.16242 .25461c.02195-.39947-.15805-.57946-.53996-.53995c-.08341 .00878-.21511 .08779-.3951 .24144c-.02293 .02079-.03836 .04856-.04389 .07902c-.05268 .24583-.18877 .42143-.42143 .52679c-.07463 .01756-.10975-.01756-.10536-.09219c0-.01317 0-.02195 .00878-.03512c.28974-.54874 .29412-1.20283 .79896-1.64182c.13505-.12564 .29105-.22667 .46094-.29851c.87359-.3073 1.33013-.88237 1.37404-1.7384l.02633-.86042c.00584-.31104 .0546-.61979 .14487-.9175c.0122-.0392 .03918-.07214 .07524-.0918c.03606-.01967 .07835-.02452 .11792-.01356l.24145 .06586c.03072 .00878 .05267 .02634 .06584 .05706l.13171 .33364h.00438z" fill="#E1B051">
 </path>
-<path d="M18.0114 10.4321C18.2596 8.7478 16.9846 7.84972 15.2284 7.23992L15.7972 4.97038L14.4103 4.62522L13.857 6.83884L12.7501 6.57419L13.3113 4.34467L11.9239 4L11.3546 6.27773L10.4724 6.069V6.06128L8.55582 5.5797L8.18656 7.06348C8.18656 7.06348 9.21334 7.3045 9.19696 7.31222C9.75855 7.45684 9.85497 7.82562 9.83905 8.11437L9.19696 10.7127L9.34158 10.7609L9.18924 10.7286L8.28296 14.3618C8.21885 14.5306 8.04194 14.787 7.64954 14.6824C7.66545 14.7066 6.64686 14.4419 6.64686 14.4419L5.95752 16.022L7.76186 16.4708L8.74816 16.7278L8.17065 19.0296L9.55802 19.3742L10.1196 17.0966L11.2341 17.3853L10.6653 19.6549L12.0522 20L12.6215 17.6982C14.9874 18.147 16.7682 17.9711 17.5143 15.8292C18.1155 14.1054 17.4821 13.1186 16.2388 12.4611C17.1451 12.2606 17.8267 11.6589 18.0032 10.4316L18.0114 10.4321ZM14.8433 14.8753C14.4181 16.5996 11.5151 15.661 10.577 15.4363L11.3387 12.381C12.2768 12.6216 15.2925 13.0786 14.8433 14.867V14.8753ZM15.2684 10.408C14.8833 11.9718 12.4614 11.1778 11.6834 10.9855L12.3727 8.21849C13.159 8.41131 15.6772 8.78009 15.2684 10.408Z" fill="white">
+<path d="M9.1292 3.46253l.16242 .18877c.24586 .33801 .44776 .70238 .61462 1.08869c.05264 .12731 .17996 .26339 .39066 .41704c.1185 .09218 0 .14049-.36434 .1317c-.25885-.2147-.4761-.47509-.64094-.76823c-.0604-.09999-.09649-.21277-.10535-.32925c-.01345-.18937-.09815-.36663-.23705-.49605c-.0077-.00748-.01733-.01265-.02782-.0149c-.01049-.00225-.02141-.0015-.03149 .00216c-.01008 .00367-.01893 .0101-.02552 .01856c-.00659 .00848-.01067 .01863-.01175 .0293l-.0044 .10535c-.03073-.06146-.04389-.14047-.04389-.22827l-.02634-.22388c-.00156-.01554 .00125-.0312 .00816-.04521c.00689-.014 .01757-.02579 .03084-.03402c.01327-.00824 .02857-.01258 .04418-.01254c.01561 .00003 .03091 .00445 .04413 .01274l.2195 .15804h.00438z" fill="#B87C29">
+</path>
+<path d="M16.0436 3.64249c-.0921 .00878-.1404 .07024-.1317 .1756c0 .16681 .0879 .28096 .0879 .43899c0 .10096-.0044 .19755-.0132 .29851c-.0175 .23266 .1844 .44777 .2458 .66727c.0878 .29851 .1054 .56629 .0615 .79457c-.044 .22389-.0747 .45654-.0967 .70239c-.0031 .05497-.0177 .10871-.0425 .15781c-.025 .04909-.0598 .09251-.1023 .12753c-.0127 .01029-.0214 .02471-.0245 .04073c-.0032 .01603-.0008 .03266 .0069 .04705l.0265 .02636c.1097 .06584 .1844 .15803 .2194 .27216c.0028 .01105 .009 .0209 .0178 .0281c.0088 .0072 .0196 .01136 .031 .01186c.0114 .0005 .0226-.00271 .032-.00911c.0094-.00642 .0165-.0157 .0202-.02646c.0483-.09657 .0702-.19314 .0658-.28973c.044 .0439 .0746 .0878 .079 .11414c.0879 .24145 .1932 .4785 .3073 .70238c.1229 .25023 .1976 .46094 .2328 .63653c.0745 .37753 .1228 .75508 .1448 1.12821c.0088 .18 .0614 .45212 .1316 .61462c.1888 .4741 .3205 .9527 .3951 1.4443v.9834c-.0044 .0307 .0044 .0614 .0264 .0877c.1098 .1448 .1361 .3204 .0877 .5268c-.0218 .0965 0 .1756 .0659 .2326c.0307 .0264 .0439 .0571 .0439 .0966c-.0088 .18-.0702 .3336-.1799 .461c-.0879 .0921-.145 .1974-.1844 .3072c-.1054 .3204-.3205 .619-.6585 .7025c-.0527 .013-.0984 .0461-.1273 .0921c-.136 .2284-.1756 .4302-.4566 .5356c-.0137 .0059-.0288 .0078-.0436 .0054c-.0147-.0023-.0286-.0087-.0398-.0186c-.0791-.0571-.1668-.0439-.2634 .0308c.0571-.2195 .1317-.439 .2283-.6453c.0483-.1055 .1142-.202 .1975-.2898c.1493-.1668 .1931-.3775 .1318-.641c-.0034-.0174-.0032-.0353 .0007-.0527c.0037-.0173 .0109-.0337 .0211-.0482c.1494-.2151 .2328-.439 .404-.6497c.1536-.1931 .2283-.4126 .2195-.6673c0-.0073-.0022-.0144-.0061-.0206c-.0038-.0063-.0093-.0113-.0159-.0144h-.0263c-.0068 .0027-.0129 .0072-.0176 .0131c-.2634 .2854-.619 .4565-.8341 .7901c-.2766 .439-.6102 .8078-1.0008 1.1195c-.0659 .0526-.0923 .1229-.0879 .2107c.0264 .2063 0 .4346 .2766 .439c.0438 .0044 .0615 .0264 .0615 .0659c0 .0877-.0264 .1668-.0747 .2326c-.1313 .1874-.2587 .3778-.3819 .5707c-.0001 .0144 .0053 .0283 .0151 .0389c.0098 .0105 .0232 .0171 .0376 .0182l.0702 .0044c-.0791 .0438-.1492 .1009-.2457 .1097c-.2636 .0264-.4347-.0132-.5138-.1097c.1494-.1887 .2854-.3381 .4039-.4523c.1317-.1141 .1756-.2633 .1581-.4302c-.0005-.0091-.003-.0181-.007-.0265c-.0041-.0083-.0097-.0158-.0167-.0219c-.0069-.006-.0149-.0108-.0237-.0137c-.0088-.003-.018-.0042-.0272-.0037c-.0659 .0088-.1229 .0264-.1844 .0527c-.0106 .0055-.0225 .0078-.0344 .0067c-.0119-.0012-.0231-.0057-.0324-.0132c-.0093-.0074-.0163-.0174-.02-.0288c-.0038-.0112-.004-.0235-.0011-.0349c.0221-.0878 .0265-.1844 .0177-.2766c-.0044-.0263 0-.0482 .013-.0703l.2416-.4081c.0023-.0035 .0041-.0074 .0049-.0115c.0009-.0041 .0009-.0083 .0001-.0124c-.0008-.0041-.0024-.0081-.0048-.0115c-.0024-.0035-.0054-.0064-.009-.0086c-.0055-.0046-.0125-.0071-.0197-.0071c-.0073 0-.0144 .0025-.0198 .0071c-.1625 .1624-.3381 .2633-.5269 .2985c-.0394 .0088-.0614-.0087-.0745-.0438l-.0088-.0352l.0044-.0044c.1141-.0439 .2063-.101 .2721-.1755c.0582-.0703 .0893-.1591 .0878-.2503c0-.2677 .3863-.6015 .5663-.7815c.0269-.0263 .0469-.059 .0585-.095c.0114-.0358 .014-.0741 .0074-.1112c-.0317-.1599-.0566-.321-.0747-.4829c-.0044-.057 .0176-.0966 .0659-.1185c.0133-.0077 .0287-.0107 .0438-.0088c.0133 0 .0265 .0088 .0395 .0175l.0352 .0351c.0307 .0264 .0571 .022 .0747-.013l.158-.2636c.0086-.016 .0117-.0345 .0087-.0526c-.0438-.3073 .044-.5619 .2547-.7507c.0703-.0877 .1097-.1844 .1141-.2985c.0016-.016-.0017-.0322-.0095-.0464c-.0079-.0141-.0199-.0255-.0343-.0325l-.1318-.088c-.0153-.0085-.0275-.0215-.0353-.0371c-.0079-.0156-.0108-.0332-.0086-.0506c.0176-.1316 .0658-.2458 .1449-.3511c.0176-.0221 .0176-.044-.0044-.0615c-.101-.0791-.1757-.2765-.0877-.3951c.0218-.0351 .0394-.0747 .0438-.1142c.0029-.0116 .0029-.0236-.0002-.0352c-.003-.0115-.0092-.022-.0174-.0306c-.1316-.12293-.158-.25462-.0746-.3995c.0132-.03072 .0132-.05707-.0088-.07902l-.2151-.22389c-.0084-.00856-.0147-.01897-.0185-.03037c-.0038-.01141-.005-.02354-.0034-.03547c.0027-.0316-.0009-.06342-.0108-.09358c-.0098-.03017-.0255-.05806-.0463-.08202c-.0041-.00544-.0095-.00987-.0155-.01292c-.0061-.00304-.0128-.00463-.0196-.00463c-.0077 .00092-.0149 .00384-.0212 .00846c-.0061 .00462-.0108 .01079-.014 .01788c-.0307 .07901-.0701 .14924-.1184 .2195l-.0264 .00877c-.0219 0-.0307-.01317-.0263-.03513l.0438-.21948c.0089-.03512-.0043-.05707-.0438-.05707l-.325-.01317c-.0077-.00027-.0155 .00156-.0224 .00531c-.0068 .00373-.0126 .00926-.0166 .01597c-.0041 .00673-.0062 .01439-.0063 .02223c0 .00784 .002 .01556 .0059 .02233l.1185 .1756c.0038 .00578 .0062 .01237 .0069 .01923c.0008 .00686-.0001 .01382-.0025 .02028c-.0027 .00653-.0068 .01234-.0121 .01692c-.0054 .00459-.0117 .00782-.0185 .00941c-.039 .00755-.0793 .00134-.1142-.01756l-.2898-.14486c-.0302-.01388-.0634-.01992-.0965-.01756l-.2195 .01318c-.0483 0-.0791-.01757-.0879-.06146l-.0132-.03513c-.0041-.01707-.0145-.03196-.0292-.04171c-.0146-.00976-.0324-.01367-.0497-.01096c-.2891 .05771-.5857 .0681-.878 .03072c-.0247-.00276-.0497 .00205-.0717 .01381c-.022 .01176-.0398 .02991-.0512 .05204c-.1786 .34688-.4283 .65207-.7332 .89555c-.0965 .0746-.2063 .1097-.316 .1492c-.0338 .011-.0641 .0307-.0878 .0571c-.1801 .202-.3424 .1536-.5882 .1492c-.2635-.0042-.518-.0175-.7727-.0307c-.052-.0373-.1123-.0614-.1755-.0702c-.0172-.0028-.033-.0112-.0449-.0239c-.012-.0127-.0194-.029-.021-.0463c-.0222-.2497-.1002-.4913-.2283-.70681c-.0071-.01452-.0185-.0265-.0326-.03435c-.0141-.00786-.0303-.01119-.0464-.00954c-.0155 .00138-.0302 .00704-.04261 .01635c-.01239 .0093-.02202 .02189-.02766 .03633l-.15364 .40387c-.00564 .01505-.01495 .02847-.02704 .03905c-.01219 .0105-.02674 .0179-.0424 .0214c-.01578 .0035-.03207 .003-.04753-.0015c-.01547-.0044-.0296-.0126-.04108-.02383c-.01485-.01556-.02417-.03565-.02632-.05708l-.03954-.25461c-.00594-.04049-.01629-.08024-.03074-.11852l-.08776-.24145c-.00484-.01291-.00484-.02715 .00001-.04005c.00484-.01292 .01419-.02364 .02633-.03019c.00831-.00353 .01733-.00503 .0263-.00438h.05715c.03073 0 .04825-.01318 .06146-.0439c.05265-.16682 .12722-.32925 .21069-.48289c.03053-.05364 .04631-.11446 .04549-.17619c-.00072-.06174-.01793-.12216-.04989-.17501c-.01762-.03073-.04394-.03511-.07027-.00878c-.20629 .1756-.37752 .36437-.51799 .54435c-.0439 .06585-.07462 .05707-.0878-.02195c-.00023-.02104-.00803-.04129-.02195-.05706c-.02194-.01756-.04389-.02195-.07462-.00878c-.26778 .13169-.47412 .28534-.61459 .46971c-.05857 .08317-.14636 .14117-.24583 .16243c-.03513 .00439-.0439-.00878-.03951-.0439c.0902-.23392 .20498-.45758 .3424-.66727c.04391-.06145 .02635-.12291-.0439-.18438c-.02195-.02633-.04389-.02633-.07023 0l-.32925 .3073c-.00077-.03203 .01015-.06324 .03074-.0878c.1317-.12291 .23266-.29411 .30729-.50922c.06585 .00438 .10535-.01757 .11853-.06585c.03072-.1317 .08779-.22388 .15365-.32925c.09657-.06146 .18875-.13169 .27216-.21071c.18438-.1756 .19755-.42582 .42143-.55752c.01683-.00967 .03066-.02382 .03995-.04087c.00929-.01704 .01371-.03632 .01274-.0557c0-.30729 .10095-.57069 .29854-.79897c.10089-.11853 .12733-.27217 .1053-.42143c-.00164-.01648-.00727-.03231-.01649-.04609c-.00911-.01377-.02161-.02509-.03616-.03293c-.09218-.05267-.17557-.11412-.25024-.19754c-.02325-.0244-.05431-.03993-.08778-.0439c-.19754-.02195-.33364 0-.41265 .05706c-.24583 .18438-.48289 .34242-.71117 .46974c-.3073 .1668-.33802 .12291-.10097-.13171l.18877-.20194c.05268-.05706 .08779-.12291 .10536-.19315l.18877-.83408c.00625-.02668 .01996-.05103 .0395-.07024l.02196-.02195c.01654-.01621 .026-.0383 .02634-.06146l.02194-.87798c-.00438 .09219 .00877 .17121 .03951 .23267c.03512 .0878 .0878 .15365 .14925 .18876c.01683 .00969 .03066 .02383 .03995 .04087c.00929 .01705 .0137 .03633 .01274 .05572c-.00134 .01941-.00828 .03804-.01995 .05362c-.01169 .01558-.02763 .02744-.0459 .03417c-.19316 .07901-.1756 .32046-.05707 .45216c.10536 .12292 .1756 .26339 .19755 .41704c.00438 .05267 .03511 .0878 .0834 .11853c.24583 .13169 .48291 .16243 .72434 .09658c.35999 0 .48289-.04391 .36439-.1317c.4828 .03073 .9438 .09658 1.3828 .19755c.1317 .02633 .2677 .04389 .4038 .04389c.2547 0 .4873 .07024 .7464 .09219c.2545 .02195 .5091 .0878 .7462-.03512c.1317-.07024 .2415-.16681 .3293-.28534c.1756 0 .3117-.04391 .4126-.1317c.0878-.07463 .1581-.16243 .2195-.259c.0176-.02195 .044-.0439 .0658-.05268c.2108-.09658 .36-.25461 .4522-.47849c.057-.14488 .0263-.3073 .0308-.46094c.0003-.03261 .0129-.06389 .0351-.08781c.2062-.23266 .7023-.17999 .9218-.06146z" fill="#C89539">
+</path>
+<path d="M16.0429 3.6416c.1756 .09659 .3072 .27219 .3819 .52679c.2095 .61801 .2726 1.27622 .1844 1.92278l-.1625 1.01407c.0044 .09658-.0175 .19315-.0658 .28973c-.0045 .00923-.0116 .01694-.0205 .02219c-.0088 .00524-.019 .00779-.0292 .00732c-.0103-.00046-.0202-.00392-.0286-.00994c-.0083-.00603-.0146-.01436-.0183-.02396c-.0377-.11569-.1176-.21289-.2238-.27217c-.015-.00837-.0263-.02191-.0321-.03808c-.0056-.01618-.0052-.03386 .0013-.04973c.0051-.01046 .0126-.0195 .022-.02633c.0878-.07024 .1317-.16682 .1448-.28534c.022-.24584 .0527-.4785 .0966-.70239c.0439-.22827 .0263-.49605-.0615-.79018c-.0615-.2195-.2633-.439-.2458-.67165l.0133-.29413c0-.16242-.088-.27656-.088-.44338c-.0087-.10536 .0395-.16242 .1318-.1756zM9.93655 5.2922c-.24615 .06513-.50807 .03042-.72875-.09656c-.0234-.01081-.04371-.02734-.05905-.04805c-.01535-.02071-.02523-.04495-.02875-.07049c-.02195-.15365-.08779-.29412-.19315-.41703c-.11414-.1317-.13169-.37315 .05706-.45217c.01828-.00673 .03421-.01859 .0459-.03417c.01168-.01558 .01861-.0342 .01996-.05362c.00096-.01939-.00344-.03866-.01274-.05571c-.0093-.01705-.02311-.03119-.03994-.04087c-.07069-.0431-.12363-.11004-.14926-.18877l.00439-.10536c.00109-.01067 .00516-.02082 .01175-.02929c.0066-.00846 .01545-.01489 .02552-.01856c.01008-.00367 .021-.00442 .03149-.00216c.01049 .00225 .02013 .00742 .02782 .0149c.14486 .14047 .22389 .30729 .23704 .49605c.0088 .11414 .04391 .22389 .10537 .32925c.1712 .30729 .38628 .56191 .64093 .77261h.00441z" fill="#85511C">
+</path>
+<path d="M14.2215 5.55194c.0165-.01279 .0363-.02043 .0571-.02195c.1097-.01317 .1493 .03073 .123 .13169c-.0076 .02474-.0231 .04632-.044 .06146c-.2502 .18439-.3819 .43899-.3951 .75946c-.0176 .24144 .1537 .36436 .1493 .59703l-.0132 .03951c-.0175 .01755-.0351 .02633-.057 .02633c-.0702-.00438-.1142-.04389-.1317-.10535c-.0351-.1317-.0878-.25462-.1669-.36437c-.0151-.02093-.0367-.03635-.0614-.0439c-.0409-.01103-.0782-.03206-.1089-.06118c-.0306-.02913-.0536-.06543-.0666-.10563c-.0103-.03181-.0285-.0605-.0529-.08341l-.2545-.2195c-.0267-.02037-.048-.0471-.0618-.07776c-.0138-.03067-.0197-.0643-.0172-.09783c.0021-.01474 .0095-.02819 .0209-.03788c.0112-.00969 .0256-.01494 .0405-.01479c.0132 0 .022 0 .0308 .00877c.1185 .07463 .2413 .10536 .3687 .09658c.0308 0 .0571-.01317 .0835-.03512l.5574-.45216z" fill="#B87C29">
+</path>
+<path d="M15.7006 6.47822c-.1931 .39591-.4925 .73029-.8648 .96578c-.0158 .00811-.0341 .00989-.0512 .00501c-.0171-.00489-.0318-.01609-.041-.03135l-.057-.09658c-.0118-.01899-.0289-.0341-.0493-.04347c-.0202-.00937-.0427-.01256-.0649-.0092l-.2985 .0395c-.0129 .00073-.026-.00242-.0372-.00905c-.0112-.00663-.0202-.01645-.0259-.0282c-.0056-.01176-.0076-.02492-.0058-.03782c.0019-.01291 .0074-.02498 .0162-.03468c.1712-.16242 .3688-.35558 .439-.58385c.044-.13609 .1273-.25022 .2459-.33803c.0081-.00557 .0143-.01348 .0178-.0227c.0035-.0092 .004-.01926 .0017-.02881c-.0024-.00955-.0076-.01815-.015-.02463c-.0075-.00649-.0168-.01055-.0265-.01164l-.1668-.00879c-.0192-.00193-.037-.01041-.0506-.02401c-.0136-.0136-.0222-.03148-.024-.05061c0-.04829 .0175-.08781 .0615-.12293c.0701-.05707 .136-.11413 .1931-.17999c.0262-.03246 .0614-.05673 .101-.06996c.0397-.01322 .0823-.01484 .1229-.00465c.1756 .03072 .3599 .04389 .5531 .02633c.0307-.00153 .0611 .00709 .0865 .02454c.0255 .01745 .0444 .04276 .054 .07204c.0308 .09657 .0394 .19754 .022 .28972c-.0177 .09659-.0659 .21073-.1362 .33803z" fill="#85511C">
+</path>
+<path d="M9.6381 7.38637c.09649-.29851 .23702-.62776 .4258-.99212c.0175-.03512 .0438-.0439 .079-.02634c.057 .02195 .0791 .06585 .0746 .12731c-.0252 .26117-.1158 .51177-.26341 .72873c-.15364 .23704-.14483 .48288-.2151 .74628c-.0042 .01207-.01188 .02263-.02202 .03044c-.01004 .0078-.02223 .01247-.03503 .01345c-.03954 .00439-.06586-.00438-.07898-.03073c-.03564-.06576-.05091-.14064-.04394-.2151c.01762-.12731 .04394-.25462 .07908-.38192z" fill="#B87C29">
+</path>
+<path d="M11.2542 8.46225l-.4214 .27656c-.1273 .05268-.2327 .05706-.3293 .00878c-.1668-.0878-.18-.31169-.2107-.4785c-.0129-.0644-.0083-.1311 .0133-.19316c.0351-.10536 .0613-.21511 .0745-.32486c.0308-.27655 .2854-.46971 .5268-.59702c.2239-.10975 .439-.07462 .6453 .11414c.2854 .2634 .1669 .64093 .0922 .96577c-.0033 .01458-.011 .02781-.0219 .03799c-.011 .01018-.0247 .01683-.0396 .01908c-.136 .02635-.2458 .08341-.3248 .17122h-.0044z" fill="#E1B051">
+</path>
+<path d="M8.68136 7.87391c-.06989 .10003-.12187 .21144-.15364 .32925c-.01317 .04829-.05268 .07024-.11853 .06586c-.08779-.37315-.31607-.56191-.68043-.5707c.23706-.09658 .4346-.24144 .58824-.43021c.06146-.07462 .13171-.10975 .20194-.11414c.01824-.00118 .03652 .00131 .05376 .00735c.01725 .00603 .0331 .01547 .04663 .02775c.01352 .0123 .02442 .02719 .03206 .04379c.00765 .01658 .01187 .03456 .01243 .05282l.01754 .58823zM15.8896 8.2295c.1756-.01317 .2854-.12291 .3249-.33364c.0014-.00575 .0041-.0111 .0079-.01567c.0038-.00455 .0085-.0082 .014-.01066c.0048-.00205 .01-.00312 .0153-.00312c.0052 0 .0105 .00107 .0154 .00312l.0351 .01317c.0207 .00926 .0378 .02492 .0489 .0447c.0111 .01976 .0155 .04258 .0126 .06505c-.0528 .37753-.0746 .74628-.0702 1.09748c0 .08339-.0308 .09657-.0967 .04389c-.057-.05707-.101-.1756-.1228-.35558c-.001-.01687-.0052-.03336-.0129-.04847c-.0076-.01511-.0181-.0285-.031-.03933c-.1537-.11853-.3161-.16682-.3512-.38631c-.0571-.34241 .0132-.64532 .2151-.90432c.0062-.00892 .0156-.01519 .0263-.01756c.0088 0 .0176 0 .0263 .00878v.01756l-.0877 .25461c-.0088 .03951 0 .07024 .0307 .09657c.0703 .05269 .0965 .11854 .0791 .19317c-.0034 .01767-.0101 .03453-.0198 .04961c-.0098 .01506-.0225 .02804-.0374 .03818c-.0362 .02322-.0664 .05486-.0878 .09219c-.0075 .01572-.0085 .03379-.0028 .05026c.0058 .01646 .0178 .02996 .0336 .03753c.0087 .00879 .0219 .00879 .0351 .00879z" fill="#B87C29">
+</path>
+<path d="M7.72852 7.69945c.36435 .00879 .58824 .19755 .68043 .5707c-.07462 .2151-.17559 .38631-.30729 .5136l-.35558 .09659c-.26339-.26339-.29852-.55313-.11853-.87798c.00878-.01317 .00439-.02195-.00877-.03073c-.00879-.00878-.02196-.0044-.03073 .00439c-.0483 .07902-.11414 .14048-.18438 .19755c-.0439-.0044-.06145-.01756-.05707-.0439c.07024-.24585 .19755-.39509 .38192-.4346v.00438z" fill="#0B0802">
+</path>
+<path d="M7.18423 8.38724c0 .02633-.00439 .0439-.02195 .04828c-.07463 .07464-.13169 .12292-.1712 .1317c-.08781 .03512-.1317 .09658-.1317 .18877c-.00439 .14047-.02195 .27657-.05268 .40387c-.06146 .24144 .02195 .38631 .24144 .43899c.04499 .01361 .09314 .01242 .1374-.00337c.04424-.01581 .08226-.04541 .10844-.08443c.10975-.14926 .23267-.28973 .36875-.42582l.07463-.01755c.08779 0 .08779 .05267 .00438 .16681c-.03014 .04235-.06554 .0807-.10534 .11414l-.31608 .2546c-.06585 .05269-.12291 .11415-.16681 .18438l-.1317 .21072l-.37753 .13607l.00878-.0307c0-.0176 .01316-.0264 .03511-.022c.01317 0 .02635-.0087 .03951-.0307c.0023-.0031 .00389-.0067 .00465-.0105c.00075-.0038 .00066-.0077-.00025-.0114c-.0878-.30733-.10537-.63219-.06585-.96582l.0834-.30729c.03073-.11414 .0483-.23706 .0483-.35997c0-.10536-.02635-.20194-.08341-.28974c-.0083-.01448-.02055-.02631-.03532-.03409c-.01478-.00777-.03146-.01117-.04809-.00981c-.14488 .00879-.24144 .07025-.28535 .18877c-.03512 .10975-.09218 .21511-.16681 .30729c-.07024 .08781-.1317 .19755-.17999 .32925c-.0878 .22388-.18876 .42582-.30729 .6102c-.04079 .04827-.08479 .09373-.13171 .13608c-.04389 .04829-.06584 .11413-.06146 .19315c0 .03073-.01316 .05707-.03072 .08341c-.03801 .05033-.05671 .11267-.05267 .17557c0 .0352 .01316 .0439 .04389 .0264c.02195-.0088 .0439-.0088 .07024 0c.16596 .1019 .34453 .1815 .53118 .237c.00828 .0071 .01491 .0158 .01948 .0256c.00454 .0099 .00688 .0206 .00686 .0315l-.00439 .0307c-.11125 .2461-.15663 .5169-.1317 .7859c.03072 .3072 .10097 .5618 .20632 .7638c.01756 .0351 .0439 .057 .08781 .0746c.03073 .0087 .04829 0 .05267-.0308l.01757-.0966l.22826 .3688c-.22388 .3601-.03511 .676 .10976 1.0054c.0101 .0243 .01379 .0506 .01072 .0769c-.00308 .0261-.01282 .0509-.02828 .0723c-.13171 .1844-.30291 .3248-.50923 .4258c-.15803 .079-.3073-.0044-.41265-.1229l-.06147-.044c-.01335-.0076-.02849-.0116-.04388-.0116c-.01542 0-.03056 .004-.04391 .0116c-.08779 .044-.14487 .0265-.17559-.0657c-.11415-.3601-.21949-.742-.31608-1.1415c-.16707-.7154-.11663-1.4645 .14487-2.1509c.06585-.1889 .11852-.38202 .15365-.58395c.0439-.22389 .10974-.46094 .20632-.70677c.01756-.04391 .04389-.08781 .07024-.12732c.0179-.02269 .0286-.0502 .03073-.07901c0-.06585 .03951-.12292 .10536-.16682c.23266-.10536 .36875-.28096 .42143-.52679c.00552-.03045 .02096-.05823 .0439-.07901c.17999-.15365 .31168-.23267 .39509-.24144c.38191-.04391 .5619 .14047 .53995 .53995z" fill="#EFE2AD">
+</path>
+<path d="M7.74165 8.87932c-.39509-.05269-.50923-.28535-.34241-.70678c.07463-.05706 .14047-.11852 .18876-.19754c.00879-.00879 .01756-.01317 .03074-.0044c.01316 .00879 .01755 .01756 .00877 .03074c-.17998 .32484-.14048 .61458 .11852 .87798h-.00438zM7.78994 8.03645c.00782-.00205 .01606-.00192 .0238 .0004c.00775 .00232 .01471 .00675 .0201 .01277c.00452 .0054 .00768 .01181 .00921 .01869c.00152 .00687 .00138 .01402-.00043 .02082c-.00481 .02058-.01451 .0397-.02825 .05574c-.01376 .01606-.03117 .02855-.05078 .03645c-.05266 .02634-.07461 .00877-.06146-.0439c.01318-.05707 .0439-.0878 .08781-.10097z" fill="#FCF9F5">
+</path>
+<path d="M6.64414 10.1353c-.03619 .0236-.06268 .0594-.07464 .101c-.06472 .0583-.11057 .1347-.13169 .2195c.00878-.1229-.07024-.1186-.22389 .0087c-.20194 .158-.26778 .518-.2634 .7596c-.02929-.2796 .01775-.5618 .1361-.8167c.00002-.0108-.00232-.0216-.00687-.0314c-.00456-.0098-.01119-.0185-.01947-.0257c-.18644-.054-.365-.1323-.53118-.2326c-.01052-.0066-.0227-.0101-.03511-.0101c-.01243 0-.02461 .0035-.03513 .0101c-.03073 .0132-.04389 .0044-.04389-.0307c-.0044-.0703 .01316-.13172 .05266-.17562c.01079-.0118 .01906-.02567 .02436-.04075c.00527-.0151 .00744-.0311 .00638-.04705c0-.07462 .01757-.14047 .06585-.18876c.06585-.07024 .10975-.11414 .12291-.13608c.12292-.18438 .22388-.38632 .3117-.61459c.04828-.12731 .10974-.23267 .17998-.32486c.07462-.09218 .13169-.19754 .16681-.30729c.0439-.11852 .14048-.17998 .28534-.18876c.01735-.00226 .03497 .00071 .05062 .00853c.01564 .00782 .02858 .02014 .03718 .03536c.05268 .0878 .08341 .18438 .07903 .28974c0 .12291-.01757 .24583-.0483 .36436l-.0834 .3073c-.0431 .32599-.02073 .65731 .06584 .97457l-.00439 .0088c-.01317 .0219-.02634 .0307-.04389 .0307c-.01757-.0044-.03074 0-.03074 .0219l-.00877 .0308z" fill="#FAF2CD">
+</path>
+<path d="M7.34673 8.13281c0 .02195 .01317 .03512 .05707 .03951c-.17121 .42143-.05707 .65849 .34241 .70238l.3512-.09219c-.01804 .024-.02733 .05342-.02635 .08341c-.09219 .10098-.20193 .17121-.33363 .20195l-.07463 .01755c-.32924-.01317-.48289-.35997-.50045-.64971c.01756 0 .02635-.02195 .02195-.04828c.07463-.08341 .12732-.16682 .16243-.25462z" fill="#5B4F40">
+</path>
+<path d="M8.07968 8.15991c-.03072 .04391-.03072 .09658 0 .11853c.03073 .02195 .08341 .00439 .10975-.03512c.03073-.0439 .03073-.09657 0-.11852c-.03073-.02195-.08341-.00439-.10975 .03511z" fill="#FCF9F5">
+</path>
+<path d="M10.5822 10.397c-.0658-.013-.0965 .0133-.0965 .0747c.0088 .2019-.0089 .3863-.0527 .5399c-.022 .088-.0351 .1801-.0395 .2723c0 .2019-.0703 .338 .0219 .5663l.0088 .4653c0 .0351 .0132 .0702 .0352 .0966c.1536 .1932 .3072 .3732 .4565 .5399c.18 .202 .1932 .4038 .0352 .6015c-.1318 .1623-.2371 .3072-.4522 .3555c-.3073 .0659-.58827 .1756-.8297 .338c-.17564 .1185-.38636 .1625-.58829 .2283c-.14048 .0483-.14487 .1009-.0044 .1581l.44775 .1887c.41709 .1843 .82104 .1976 1.26434 .1142c.2853-.0527 .4082-.3688 .5575-.5795c.1449-.2195 .4258-.2151 .619-.3863c.1536-.1317 .3336-.2634 .5399-.3863c.0283-.0151 .0503-.0402 .0614-.0702c.0615-.1537 .1054-.3118 .2547-.4039c.3555-.2195 .7024-.3863 1.0273-.5005c.3073-.1053 .5662-.2809 .8647-.4126c.0158-.0065 .0336-.007 .0498-.0012c.0162 .0056 .0297 .017 .038 .0319c.022 .0351 .022 .0659 0 .101c-.1536 .2502-.2808 .5312-.5136 .7199l-.6761 .5708c-.1492 .1229-.1403 .3687-.1667 .5487c-.0221 .1755-.1274 .3248-.3073 .4565c-.1757 .1229-.3512 .2414-.5444 .3511c-.1097 .0615-.1185 .1318-.0175 .2151c.0219 .0177 .0526 .0307 .0877 .0307c.0352 0 .0703 .0133 .0967 .0352l.2677 .2328c.0064 .0053 .0116 .0119 .0152 .0196c.0035 .0075 .0053 .0157 .0053 .0242c0 .0084-.0018 .0166-.0053 .0242c-.0036 .0076-.0088 .0144-.0152 .0197c-.0079 .005-.0169 .0081-.0263 .0088c-.3337 .0658-.6848 .1316-.8078 .5004c-.0047 .0132-.0066 .0274-.0056 .0413c.0011 .014 .0051 .0278 .0116 .0401c.0067 .0124 .0158 .0233 .0269 .0318c.011 .0088 .0237 .0151 .0374 .0185c.0615 .0175 .1229 .0088 .1755-.0219c.2459-.1317 .5445-.2414 .8167-.1317c.1666 .0658 .3335 .0965 .5003 .0965c.158 0 .3074 .0571 .439 .1668c.0308 .022 .0659 .0308 .101 .0265c.0747-.0133 .1317-.044 .1755-.0922c.0747 .0965 .2459 .1316 .5093 .1096c.0966-.0087 .1668-.0614 .2459-.1096l.7813-.4742c.0967-.0789 .1844-.0878 .2635-.0307c.0263 .0175 .0527 .0219 .0834 .0132c.2809-.1099 .3205-.3073 .4565-.5356c.0307-.044 .0746-.079 .1317-.0922c.3336-.0834 .5487-.382 .6584-.7024c.0352-.1098 .0966-.2151 .1757-.3073c.1141-.1273 .1756-.281 .1844-.4609c.001-.0184-.0025-.0369-.0101-.0537c-.0076-.0168-.0192-.0315-.0338-.0429c-.0659-.0614-.0878-.1361-.0659-.2326c.0483-.2065 .022-.382-.0878-.5269c-.0199-.0249-.0307-.0558-.0307-.0877l.0088-.9833c.0789 .2897 .1755 .5706 .2854 .834c.136 .3379 .2193 .597 .2545 .7814c.101 .5706 .1142 1.1458 .0307 1.7208c-.0571-.1492-.1185-.1141-.1887 .1054c-.0702 .2283-.0483 .4127-.1756 .6278c-.0966 .1755-.1274 .3643-.1448 .5574c-.0308 .2854-.0571 .562-.0747 .8341c-.0087 .1405-.0878 .2459-.2238 .3204c-.0277 .0141-.0494 .0375-.0615 .0659c-.0528 .1142-.0703 .2107-.1669 .3029c-.1756 .1713-.5706 .5356-.632 .7727c-.0352 .1317-.145 .2019-.2635 .2546c.0834-.101 .1317-.2107 .1581-.3336c.0395-.1888 .0658-.3073 .0877-.3513c.0571-.1448 .1318-.2809 .202-.4038c.259-.4302 .1667-.9175 .1053-1.3872c-.004-.0281-.0175-.0538-.0383-.073c-.0208-.0191-.0475-.0307-.0758-.0324c-.2327-.0175-.4302 .0133-.6057 .0878c-.3338 .1493-.6146 .2459-.922 .5268c-.2195 .1976-.3512 .4829-.5795 .6409c-.2721 .18-.6453 .3687-1.115 .5576c-.4917 .1932-.9877 .3775-1.4838 .5575c-.1404 .0482-.2766 .1141-.4082 .1887c-.4654 .2635-.6937 .7683-1.2337 .8999c-.1623 .0395-.3203 .1098-.4696 .2195c-.20198 .1362-.45653 .1757-.69362 .2196c-.2634 .0483-.50923 .1624-.79018 .2239c-.24584-.0878-.50484-.1844-.77702-.2722c-.26218-.0876-.51509-.2009-.75506-.338c-.30729-.1757-.57947-.3425-.8253-.5049c-.34129-.2281-.65766-.4915-.94383-.7857c-.28973-.2986-.28973-.6761-.10536-1.0274c.1361-.3862 .2195-.733 .23267-1.0448c.02195-.3731 .04829-.7418 .07902-1.1018c.00878-.1096 .05706-.294 .14047-.5575c.10097-.3204 .11414-.6584 .04391-1.0097c-.00878-.0351 .00438-.057 .03511-.0658c.02195-.0089 .04391-.0045 .07025 0c.10974 .1229 .25461 .2062 .41264 .1317c.20633-.1054 .37753-.2459 .50924-.4302c.01545-.0213 .0252-.0462 .02827-.0723c.00307-.0262-.00062-.0527-.01072-.077c-.14487-.3293-.33364-.6453-.10976-1.0053c0 .0658-.01315 .1317-.03071 .2064c-.00956 .0321-.01215 .066-.00761 .0993c.00454 .0333 .01611 .0653 .03394 .0937l.03074 .0747c.03072 .1537 .12291 .2722 .27216 .3513c.19755 .1141 .40827 .2019 .63216 .2677c.18437 .0571 .36875-.0132 .54873-.2151c.1317 .0045 .35997 .0527 .68044 .1493c.1756 .0526 .32484 .0088 .45215-.123c.0878-.0351 .28973-.0703 .59264-.1054c.13173-.0175 .39503-.1053 .78143-.2633c.0145-.0072 .0255-.0199 .0308-.0351c.005-.0143 .005-.0297 0-.0439v-.0264c-.0029-.008-.0083-.0149-.0154-.0198c-.0072-.0047-.0157-.0069-.0242-.0066h-.0132c-.2941 .1011-.60137 .1538-.93059 .1625c-.12297 0-.23709 .0526-.35124 .0878c-.20632 .0703-.60142-.1185-.7814-.2151c-.00683-.0556 .00233-.1119 .02644-.1624c.0241-.0507 .06216-.0933 .10965-.123c.02633-.0175 .04389-.0438 .05707-.0702c.02634-.0658 .07901-.0965 .15364-.0965c.08781 .0219 .23266 .0044 .43021-.0439c.12292-.0264 .18877-.0835 .19315-.1624c.00006-.0198-.00521-.0392-.01526-.0562c-.01003-.017-.02448-.031-.0418-.0404c-.04404-.0255-.07925-.0639-.10097-.1099c-.00879-.0174 0-.0351 .02196-.0438l.02633-.0044c.01318-.0044 .02195 0 .02633 .0088c.02195 .0527 .05708 .0879 .10536 .0965c.03073 .0088 .06147 0 .09658-.0263c.101-.079 .14925-.1974 .14484-.36c.06146-.1096 .16687-.1975 .3117-.2721c.0307-.0176 .0439-.044 .0351-.0746c-.0307-.1756-.10537-.3293-.21067-.461c-.11411-.1316-.29848-.18-.43901-.294c-.17998-.1449-.42581-.1186-.63214-.0527c-.00575 .0014-.01112 .0041-.01567 .0078c-.00457 .0038-.00821 .0087-.01067 .0141v.0131c0 .0177-.00878 .0307-.03073 .0307c-.04789 .0052-.09344 .0235-.1317 .0527c-.13616-.1451-.2966-.2655-.4741-.3555c-.30729-.1888-.70239-.16685-1.05359-.15806l.1317-.21073c.0439-.07023 .09659-.13169 .16244-.18438l.31607-.25461c.04389-.03951 .07902-.07463 .10535-.11413c.08341-.11414 .07903-.16682-.00438-.16682c.13169-.03072 .24144-.10096 .33362-.20194l.32925-.30729c.02634-.02633 .04828-.02633 .07463 0c.06584 .06146 .07902 .12292 .0439 .18437c-.13886 .20955-.25511 .43321-.3468 .66727c-.00879 .03512 0 .0483 .0395 .0439c.09948-.02125 .18727-.07926 .24584-.16243c.14048-.18437 .3468-.33802 .61458-.46971c.02634-.01318 .05269-.00878 .07025 .00877c.01714 .01441 .02813 .03482 .03072 .05707c.00878 .07903 .03951 .08781 .0878 .02195c.13169-.17998 .30731-.36435 .51361-.54435c.03072-.02633 .05264-.02195 .07027 .00879c.06586 .12291 .06586 .24145 0 .35119c-.07909 .15365-.15365 .31607-.2063 .48289c-.01321 .03073-.03073 .0439-.06146 .0439h-.05716c-.01292 .00085-.02522 .0061-.03479 .01487c-.00958 .00879-.01587 .02058-.01785 .03342v.02633l.08778 .24145c.01762 .03951 .02632 .07902 .03072 .11852l.03955 .25462c.00215 .0158 .00809 .03083 .01751 .04375c.00932 .0129 .02172 .02329 .03606 .03029c.01433 .0069 .03021 .0102 .04609 .0096c.01598-.0007 .03145-.0053 .04517-.0134c.01977-.0105 .03534-.02759 .04394-.04829l.14925-.40386c.00604-.01432 .01597-.02666 .02868-.03562c.01274-.00898 .02764-.01421 .04324-.01512c.0154-.00091 .0309 .00253 .0446 .00995c.0137 .00741 .025 .01849 .0327 .03199c.1317 .22389 .2063 .46095 .2284 .70235c.0007 .0182 .0076 .0355 .0196 .049c.0119 .0136 .0282 .0227 .0462 .0257c.0701 .0131 .1316 .0351 .1755 .0701z" fill="#E0C06E">
+</path>
+<path d="M12.4829 9.14637c-.0577 .02669-.121 .03876-.1843 .03513c-.0163-.00076-.0326 .00198-.0478 .00803c-.0151 .00606-.0288 .0153-.0401 .02709c-.101 .09658-.1799 .2195-.3161 .28095c-.1755 .07902-.3511 .08779-.5267 .03951c-.1712-.24583-.1888-.48289-.0659-.71555c.0027-.00791 .0076-.01488 .0141-.0201c.0064-.00523 .0143-.00849 .0226-.00941c.0083-.00093 .0168 .00053 .0242 .00421c.0075 .00366 .0137 .0094 .0181 .01652c.0396 .04829 .0879 .07462 .1449 .07902c.0615 0 .079-.02635 .0571-.08342c-.18-.40387-.6058 .05269-.6805 .2195c-.0878 .20194-.0176 .38632 .2108 .54435l.0175 .03511c.0088 .02195 .0044 .04391-.0132 .06586c-.0131 .01-.028 .01745-.0438 .02194c-.1756-.04829-.4346-.07901-.5312-.23706c-.0571-.09219-.0967-.18876-.1185-.28533c-.0042-.01565-.0039-.03212 .0008-.04762c.0046-.01548 .0134-.0294 .0254-.04018l.382-.35119l.4259-.27218c.3116-.0878 .5706-.04828 .7682 .10975c.1448 .11413 .294 .26778 .439 .46533c.0175 .01756 .0263 .03512 .0263 .04829l-.0044 .05706l-.0044 .00439z" fill="#0B0802">
+</path>
+<path d="M7.16281 8.43518c.01318 .28974 .1756 .63654 .50045 .64971c-.13169 .1317-.25899 .27656-.36875 .42582c-.02618 .03902-.06419 .06861-.10844 .08443c-.04425 .01579-.09241 .01698-.13739 .00337c-.21949-.05268-.3029-.19755-.24145-.43899c.03074-.1317 .04391-.2634 .05269-.40387c0-.08779 .04389-.15365 .1317-.18438c.03951-.01755 .09656-.06145 .17119-.1317v-.00439z" fill="#E1B051">
+</path>
+<path d="M11.364 9.53719c-.0308 .0395-.1141 .04828-.2502 .03511c-.2283-.15803-.2985-.34241-.2108-.54435c.0747-.16681 .5005-.62337 .6805-.21949c.022 .05706 .0044 .08779-.0571 .08341c-.0284-.00195-.056-.01002-.0811-.02366c-.025-.01364-.0468-.03252-.0638-.05535c-.0044-.00712-.0106-.01287-.0181-.01653c-.0074-.00368-.0158-.00513-.0242-.00421c-.0082 .00092-.0161 .00418-.0226 .00941c-.0065 .00522-.0113 .01219-.0141 .0201c-.1229 .23267-.1053 .46972 .0615 .71556z" fill="#FCF9F5">
+</path>
+<path d="M15.8987 11.6623c-.191-.0352-.3853-.0498-.5794-.0438c-.1933 .004-.3867-.0004-.5794-.0133c-.39-.0263-.7808 .0384-1.1415 .1888c-.4697 .1976-.9043 .4039-1.3038 .619c-.0406 .0233-.0853 .0381-.1317 .0438c-.0544 .004-.109-.0066-.1579-.0307c-.2635-.1141-.5049-.1317-.7332-.0615c-.0185 .0057-.0378 .0069-.0569 .0039c-.0191-.0031-.0371-.0103-.0529-.0214c-.0878-.0571-.1448-.1317-.1844-.2239c-.0147-.036-.0406-.0664-.0736-.0871c-.0331-.0205-.0719-.0298-.1107-.027c-.1625 .0132-.2898-.044-.3776-.1625c-.0922-.2237-.0219-.3599-.0219-.5618c0-.0879 .0175-.1801 .0439-.2722c.0394-.158 .0571-.3381 .0483-.5399c0-.0615 .0307-.0879 .0965-.0747c.2547 .0132 .5137 .0264 .7727 .0307c.2459 .0044 .4082 .0527 .5925-.1493c.0221-.0262 .0485-.0438 .0836-.057c.1097-.0438 .2195-.0746 .3159-.1492c.3049-.24352 .5547-.54871 .7333-.89558c.0116-.02292 .0302-.04159 .053-.0534c.0228-.01183 .0488-.01617 .0741-.01246c.3031 .03513 .5928 .02635 .8737-.03072c.0174-.00271 .0351 .0012 .0498 .01095c.0146 .00977 .0251 .02465 .0292 .04172l.0088 .03513c.0132 .04388 .0439 .06584 .0877 .06145l.224-.01316c.0352 0 .0658 0 .0966 .01755l.2896 .14487c.0352 .01756 .0747 .02195 .1142 .01756c.0069-.00161 .0133-.00483 .0186-.00942c.0053-.00458 .0095-.01038 .0122-.01692c.0031-.00613 .0047-.01289 .0047-.01976c0-.00685-.0016-.01362-.0047-.01975l-.1229-.17559c-.004-.00678-.006-.0145-.006-.02233c.0001-.00784 .0023-.01551 .0063-.02223c.0041-.00672 .0099-.01224 .0167-.01598c.0068-.00375 .0147-.00559 .0224-.00531l.3249 .01317c.0396 0 .0527 .02195 .0438 .05707l-.0438 .21949c0 .02195 .0044 .03512 .0264 .03512c.0088 0 .0218 0 .0263-.01317c.0483-.06585 .0878-.13609 .1229-.21511c.0027-.00653 .0067-.01234 .0121-.01692c.0054-.00459 .0117-.00781 .0186-.00941c.0069 0 .0136 .00159 .0197 .00463c.006 .00305 .0113 .00748 .0155 .01293c.0439 .05267 .0614 .10974 .057 .17559c0 .02634 .0044 .04391 .0219 .06585l.2151 .2195c.022 .02633 .022 .05267 .0088 .08341c-.0833 .14486-.057 .27655 .0747 .39513c.0176 .0219 .0263 .0439 .022 .0702c-.0079 .0397-.0243 .0772-.0484 .1098c-.0878 .1229-.0131 .3204 .0879 .3995c.0219 .0175 .0219 .0394 .0044 .0614c-.0791 .1053-.1318 .2195-.145 .3512c-.0022 .0173 .0007 .035 .0086 .0505c.0078 .0157 .0201 .0287 .0354 .0372l.1317 .0879c.0308 .0175 .0438 .0439 .0438 .079c-.0044 .1141-.0438 .2106-.1141 .2985z" fill="#FAF2CD">
+</path>
+<path d="M12.4825 9.14795c0 .0439-.0175 .08341-.0526 .12292c-.1757 .18875-.3776 .41704-.6234 .49605c-.2898 .0878-.4785-.02195-.7331-.07024c.0158-.0045 .0307-.01194 .0438-.02194c.0177-.02195 .0221-.0439 .0132-.06585l-.0175-.03513c.1361 .01757 .2194 .00001 .2502-.03511c.1843 .05268 .36 .03951 .5268-.03951c.1405-.06146 .2195-.18437 .3249-.28096c.0112-.01179 .0249-.02101 .04-.02708c.0152-.00605 .0315-.00879 .0478-.00804c.0658 0 .1273-.00878 .1843-.03951l-.0044 .0044zM7.02588 9.99959c.3512-.00877 .74629-.03073 1.05359 .15801c-.06585 .0351-.10098 .0571-.10976 .0702c-.04828 .1318-.14487 .1756-.27656 .1318c-.31649-.0986-.65118-.124-.97894-.0747c-.03951 .0088-.08781-.0088-.14487-.0483c.01319-.0397 .03951-.0737 .07463-.0965l.38191-.14051z" fill="#5B4F40">
+</path>
+<path d="M8.08006 10.156c.18876 .0966 .3468 .2151 .4741 .3512l.03512 .079c-.0439 .2107-.18876 .5838-.39509 .6848c-.03853 .0183-.06956 .0493-.0878 .0879c-.01428 .0368-.04058 .0677-.07463 .0877c-.14487 .0835-.28973 .1757-.43899 .281c-.14047 .1054-.35119 .1492-.50922 .057c-.23267-.1316-.42143-.3248-.57508-.5794l.00439-.0219c-.00878-.0571 .00001-.0966 .01317-.1186c.02195-.0262 .04829-.0307 .08341-.0132c.05268 .0308 .10096 .0352 .14925 .0176c.1317-.0439 .12731-.0834-.00878-.1098c-.10735-.0276-.20663-.0802-.28972-.1536c-.03513-.1053-.0439-.2195-.02195-.3512c.02112-.0846 .06697-.1611 .13169-.2195c.05706 .0395 .10536 .0571 .14487 .0483c.3281-.0479 .66279-.0209 .97894 .0791c.1317 .0438 .22828-.0044 .27656-.1318c.00879-.0175 .04391-.0439 .10976-.0746z" fill="#0B0802">
+</path>
+<path d="M9.67726 11.5483c.01321-.0395-.01311-.0747-.08779-.1097c-.03072-.0177-.04383-.0439-.03072-.0747c.02632-.0966 0-.1799-.07901-.2546c-.1317-.123-.25023-.2545-.35997-.3951c-.0878-.1097-.21073-.1625-.3512-.1756c-.0439-.0087-.06146 .0175-.05267 .0746c-.02635 .0088-.06585 0-.12731-.0263l-.03512-.079c.03919-.0261 .08467-.0413 .13169-.0439c.02195 0 .03513-.0176 .03074-.0352v-.0131c.00246-.0054 .0061-.0102 .01066-.014c.00457-.0038 .00992-.0065 .01568-.0079c.20632-.0659 .45216-.0879 .63215 .0526c.14052 .1142 .32489 .1581 .439 .2941c.1053 .1317 .17556 .281 .21071 .4609c.0088 .0352 0 .0571-.03515 .0747c-.14483 .0746-.25023 .1625-.30729 .2722h-.0044z" fill="#EFE2AD">
+</path>
+<path d="M6.43849 10.4565c-.02195 .1315-.01318 .2457 .02195 .351l.05267 .3777l-.00439 .0218c-.29412 .2284-.35998 .4742-.19315 .7288l-.01757 .0965c0 .0307-.02194 .044-.04829 .0307c-.03924-.0119-.07231-.0387-.09218-.0745c-.11579-.2393-.18435-.4987-.20193-.7638c-.00879-.2416 .05706-.6015 .259-.7639c.15364-.123 .23266-.1273 .22389 0v-.0043zM9.6782 11.5495c.00441 .1624-.04384 .281-.14484 .3599c-.03512 .0264-.06585 .0352-.09658 .0264c-.0439-.0088-.08341-.0439-.10536-.0965c-.00438-.0132-.01317-.0132-.02633-.0088l-.02634 .0044c-.02635 .0086-.03074 .0263-.02195 .0438c.02195 .0439 .05706 .0834 .10096 .1098c.01733 .0095 .03177 .0235 .04181 .0404c.01004 .0169 .01531 .0364 .01526 .0562c0 .079-.07024 .1316-.19315 .1667c-.19755 .044-.34241 .0615-.43022 .044c-.0517-.0131-.10001-.0371-.14167-.0705c-.04165-.0333-.07566-.0752-.09976-.1227c-.0163-.0263-.02254-.0574-.01757-.0878c.02195-.1098 .02635-.2151 .01757-.3161c-.01318-.1273 .05268-.2326 .13169-.3204c.02254-.0237 .03511-.0551 .03511-.0878v-.6761c-.00877-.0571 .01318-.0878 .05708-.079c.13608 .0175 .26339 .0703 .3512 .18c.10534 .1406 .22826 .2721 .35557 .3951c.07901 .0747 .10533 .158 .07901 .2546c-.00881 .0352 0 .057 .03073 .0747c.07467 .035 .101 .0702 .08778 .1097z" fill="#FCF9F5">
+</path>
+<path d="M8.58897 10.5867c.06146 .0262 .10097 .0351 .1273 .0263v.6804c0 .0307-.01316 .0615-.03511 .0835c-.07902 .0878-.14487 .1931-.1317 .3205c.00878 .1009 .00001 .2062-.01756 .3116c-.00439 .0351 0 .0615 .01317 .0878c.06145 .1098 .14487 .1756 .24584 .1932c-.07464 0-.12731 .0307-.15365 .0966c-.01199 .0282-.03178 .0526-.05707 .0702c-.04749 .0297-.08553 .0722-.10964 .1228c-.02411 .0505-.03328 .1068-.02645 .1625c-.30917-.116-.61793-.233-.92627-.3511c-.26245-.1029-.55405-.1029-.81652 0c-.06584 .1448-.05706 .2721 .03513 .3818c.06583 .0791 .15803 .1625 .26778 .1888c.14925 .0352 .42143 .079 .52679 .1888c.02195 .0219 .0439 .0351 .07901 .0351l.41265-.0043c-.17559 .2018-.36436 .2721-.54873 .2151c-.22388-.0659-.43461-.1582-.63216-.2636c-.06888-.0352-.12904-.0855-.17611-.147c-.04707-.0616-.07988-.1328-.09605-.2084c-.00555-.0266-.01596-.0519-.03073-.0747c-.01784-.0285-.02941-.0604-.03395-.0937c-.00453-.0333-.00194-.0673 .00761-.0994c.01756-.0747 .03072-.1406 .03072-.2065l-.22827-.3687c-.16681-.2545-.10096-.5004 .19316-.7287c.15364 .2547 .34242 .4478 .57068 .5795c.16242 .0877 .37315 .0439 .51802-.0571c.14485-.1053 .28972-.1974 .43459-.2809c.03569-.0193 .06361-.0503 .07903-.0878c.01755-.0396 .04389-.0703 .08779-.0878c.20193-.101 .35119-.4741 .39509-.6848h-.00439zM6.45987 10.8062c.10536 .0877 .20193 .1316 .28973 .1536c.1317 .0263 .13609 .0659 .00877 .1098c-.04828 .0176-.09657 .0131-.14924-.0176c-.03513-.0175-.06146-.0131-.08341 .0132c-.01756 .022-.02195 .0615-.01318 .1185l-.05267-.3775z" fill="#968C78">
+</path>
+<path d="M7.74599 11.2558c.12292 .0526 .23267 .0701 .24583 .0438c.01318-.0351-.07901-.0965-.20193-.1492c-.12291-.0482-.23266-.0659-.24583-.0352c-.00877 .0308 .07902 .0923 .20193 .1449v-.0043z" fill="#5B4F40">
+</path>
+<path d="M9.15128 11.3942c0 .0263-.01317 .044-.03951 .0571c-.02195 .0131-.03951 .0044-.0439-.022c0-.0176 0-.0351 .00878-.0526c.04391-.0879 .07024-.0791 .07463 .0175z" fill="#968C78">
+</path>
+<path d="M15.8983 11.661c-.2107 .1889-.2942 .4391-.2546 .7508c0 .0175 0 .0351-.0088 .0527l-.158 .2634c-.0176 .035-.044 .0438-.0747 .013l-.0351-.0351c-.0123-.0104-.0278-.0165-.0438-.0175c-.0088 0-.0265 0-.0396 .0088c-.0483 .022-.0703 .0615-.0659 .1185c.0176 .1581 .044 .316 .0747 .4829c.0066 .0372 .004 .0754-.0075 .1112c-.0114 .036-.0315 .0687-.0584 .0951c-.1756 .1756-.5619 .5137-.5707 .7814c0 .1053-.0307 .1888-.0834 .2503c-.0659 .0745-.158 .1316-.2721 .1756v.0043l.0044 .0352c.0131 .0351 .0351 .0527 .0746 .0438c.1887-.0351 .3643-.1316 .5267-.2941c.0056-.0047 .0126-.0071 .0198-.0071c.0073 0 .0143 .0024 .0198 .0071c.0059 .0044 .0101 .0109 .0117 .0182c.0017 .0073 .0006 .0148-.0029 .0214l-.2415 .4082c-.0137 .0208-.0198 .0456-.0175 .0703c.0132 .0921 .0088 .1844-.0133 .2765c-.0018 .0088-.0018 .0178 0 .0266c.002 .0086 .0059 .0168 .0113 .024c.0055 .0071 .0123 .013 .0203 .0171c.0078 .0041 .0166 .0065 .0256 .007l.0308-.0044c.0613-.0264 .1184-.044 .1843-.0527c.0175 0 .035 .0043 .0482 .0175c.0132 .0132 .022 .0264 .0264 .0439c.0219 .1756-.0308 .3205-.1581 .439c-.1458 .1388-.2808 .2884-.4039 .4478c-.0455 .0501-.1082 .0814-.1756 .0878c-.0159 .0031-.0325 .0027-.0484-.001c-.0158-.0038-.0308-.0109-.0437-.021c-.1225-.1049-.2778-.1639-.439-.1668c-.1756 0-.3381-.0307-.5048-.0965c-.2722-.1098-.5707 0-.8122 .1317c-.0534 .0301-.1165 .038-.1756 .0219c-.0136-.0036-.0265-.0098-.0377-.0185c-.0112-.0085-.0205-.0193-.0275-.0316c-.007-.0123-.0114-.0258-.013-.0398c-.0015-.0141-.0004-.0282 .0035-.0419c.123-.3687 .4742-.4388 .8079-.5003c.0099-.0025 .0189-.0075 .0263-.0146c.0074-.0072 .0128-.0161 .0154-.026c.0027-.0098 .0027-.0202 0-.0301c-.0028-.0099-.0081-.0188-.0155-.0259l-.2633-.2327c-.028-.0242-.0641-.0367-.101-.0352c-.0318 .0001-.0629-.0107-.0877-.0307c-.1011-.0834-.0879-.1536 .0174-.2194c.1933-.1054 .3732-.2195 .5444-.3468c.18-.1317 .2853-.281 .3074-.4565c.0263-.18 .0174-.4259 .1667-.5532l.676-.5663c.2328-.1888 .3601-.4698 .5137-.7199c.0098-.0151 .015-.0326 .015-.0505c0-.0179-.0052-.0356-.015-.0505c-.0083-.0149-.0219-.0264-.038-.0319c-.0162-.0058-.034-.0053-.0498 .0011c-.2985 .1318-.5574 .3074-.8648 .4127c-.3293 .1142-.6717 .2809-1.0272 .5005c-.1493 .0877-.1932 .2501-.2547 .4038c-.0111 .0301-.0331 .0551-.0614 .0703c-.2063 .1229-.3863 .2503-.5399 .3862c-.1933 .1756-.4742 .1713-.619 .3864c-.1493 .2107-.2722 .5267-.5576 .5794c-.4229 .0952-.86511 .0553-1.26428-.1142l-.44774-.1886c-.14048-.0572-.13609-.1098 0-.1581c.20632-.0658 .41265-.1098 .59268-.2283c.2529-.1636 .53434-.2783 .82974-.338c.2151-.0439 .3248-.1975 .4521-.3555c.158-.1977 .1449-.3951-.0351-.6015c-.1584-.1747-.3106-.3548-.4566-.5399c-.0219-.0264-.0351-.0615-.0351-.0967l-.0088-.4652c.0877 .1185 .2151 .1755 .3775 .158c.0388-.0029 .0777 .0066 .1107 .027c.0331 .0206 .059 .051 .0737 .0871c.0439 .0922 .101 .1669 .1843 .2239c.0159 .0111 .0339 .0183 .053 .0214c.019 .003 .0383 .0018 .0568-.0039c.2436-.0715 .5049-.0496 .7332 .0615c.0494 .0226 .1038 .0317 .1579 .0264c.0461-.0044 .0909-.0178 .1318-.0395c.3994-.2152 .834-.4215 1.2994-.6146c.3604-.1519 .751-.2181 1.1414-.1932c.1943 .0116 .3891 .0146 .5839 .0088c.1974 0 .3906 .0088 .5794 .0438v.0044z" fill="#E7CF90">
+</path>
+<path d="M8.97092 12.0091l-.02195-.0307c-.01757-.0308-.00878-.044 .02633-.0527c.02195-.0044 .0439 0 .05707 .0131c.00491 .0037 .00899 .0083 .01202 .0135c.00302 .0054 .00491 .0111 .00555 .0173c0 .0262-.00879 .0439-.03074 .0527c-.00877 .0043-.02195 .0043-.03072 0c-.00699-.0027-.01307-.0073-.01756-.0132z" fill="#968C78">
+</path>
+<path d="M8.04072 12.1855c-.01064-.0024-.02004-.0087-.02633-.0176c-.0057-.0075-.00877-.0168-.00877-.0262c0-.0396 .00877-.0703 .0439-.0878c.03072-.0176 .05266-.0132 .07023 .0175c.01316 .0219 .01756 .0439 .02194 .0658c0 .0439-.02194 .0615-.06146 .0527l-.03951-.0044z" fill="#5B4F40">
+</path>
+<path d="M8.44469 12.747c.17998 .0922 .57508 .281 .7814 .2107c.11415-.0352 .22828-.0878 .35124-.0878c.32113-.0049 .63947-.0597 .94387-.1625c.0077 .0005 .0152 .0032 .0215 .0079c.0062 .0047 .0109 .0111 .0136 .0185l.0087 .022v.0439c-.0031 .0079-.0078 .0152-.0139 .0212c-.006 .0061-.0133 .0108-.0211 .0139c-.3864 .1624-.64537 .2502-.78151 .2634c-.30729 .0439-.50045 .0746-.59263 .1097c-.13171-.0658-.27657-.1317-.42582-.1932c-.14317-.0582-.29166-.1022-.44339-.1316c-.54336-.1105-1.07426-.2752-1.58475-.4917c.26247-.1028 .55406-.1028 .81652 0c.30685 .1183 .61415 .2354 .92188 .3512l.00439 .0044z" fill="#0B0802">
+</path>
+<path d="M6.7009 12.3899c.51801 .2194 1.04479 .3863 1.58036 .496c.1756 .0351 .32485 .0746 .44777 .1316c.14927 .0615 .28974 .123 .42583 .1889c-.13171 .1316-.28096 .1756-.45216 .1229c-.2208-.0741-.44892-.1241-.68044-.1493l-.41265 .0044c-.01486-.0002-.02953-.0034-.04311-.0095c-.01359-.0061-.0258-.0147-.03591-.0256c-.10536-.1098-.37753-.1536-.52678-.1888c-.10666-.0337-.20024-.0996-.26779-.1887c-.0878-.1098-.10096-.2371-.03512-.3819z" fill="#5B4F40">
+</path>
+<path d="M16.0074 15.7877l-.7814 .4741h-.0703c-.0098-.0007-.0193-.0039-.0276-.0094c-.0082-.0056-.0149-.0132-.0193-.022c-.0045-.0088-.0065-.0187-.0059-.0286c.0005-.0099 .0036-.0195 .0089-.0278l.3731-.5443c.0441-.0659 .0703-.1449 .0747-.2327c0-.0395-.0219-.0615-.0614-.0615c-.281-.0088-.2502-.2371-.2722-.439c-.0088-.0921 .0176-.1624 .0834-.2151c.395-.3116 .7243-.6848 1.0008-1.1151c.2151-.3379 .5708-.5091 .8341-.7945c.0054-.006 .0125-.0104 .0201-.0128c.0078-.0022 .016-.0025 .0239-.0003c.0065 .0032 .0121 .0082 .0159 .0145c.0039 .0061 .006 .0133 .006 .0206c.0088 .2546-.0659 .4741-.2195 .6672c-.1712 .2064-.2545 .439-.4039 .6498c-.0103 .0144-.0175 .0308-.0211 .0482c-.0039 .0174-.0041 .0353-.0008 .0527c.0614 .2634 .0176 .4741-.1317 .6409c-.0834 .0878-.1492 .1844-.1975 .2898c-.0966 .2107-.1756 .4214-.2283 .6453z" fill="#B87C29">
+</path>
+<path d="M6.44246 14.766c-.07902 .022-.07463 .0877 .00878 .2107c.03951 .0439 .0834 .0966 .13169 .1362c.40827 .3423 .62337 .6935 1.1721 .9043c.03513 .0175 .06585 .0438 .07903 .079c.04389 .0877 .07462 .1712 .10097 .2546c.07023 .1974 .19753 .3774 .39508 .5355c.01223 .0097 .02639 .0167 .04154 .0205c.01514 .0038 .03091 .0043 .04625 .0015c.01601-.0031 .03108-.0099 .04404-.0198c.01295-.0099 .02342-.0226 .0306-.0373c.00632-.0133 .01528-.0253 .02634-.035c.01103-.0093 .02515-.014 .03951-.0133c.01316 0 .02633 .0045 .03511 .0133c.25462 .2281 .35119 .7901 .4346 1.1413c.00614 .0207 .0201 .0382 .03895 .0489c.01883 .0106 .04107 .0136 .06202 .0082c.01317 0 .02635-.0088 .03512-.022c.23267-.2415 .38197-.5268 .43903-.8648c.0044-.0351 .02632-.0483 .06146-.0439h.03072c.00451-.0004 .00912 .0007 .01301 .0031c.00399 .0023 .00707 .0058 .00891 .01v.0088l-.01321 .1449c0 .0395 .01321 .0527 .05275 .0483c.02633 0 .04384-.0132 .05705-.0396l.20629-.452c.0527-.1098 .1448-.1977 .2765-.2678c.2636-.1318 .5444-.2547 .7727-.4346c.1967-.1565 .4101-.2905 .6365-.3995c.0057-.009 .008-.0198 .0063-.0302c-.0016-.0105-.0069-.0201-.015-.0269c-.0088-.0044-.0265 0-.0527 .0088c.1844-.0791 .3205-.1449 .3995-.1932c.2195-.1316 .2941-.0746 .2326 .1712c-.0432 .1577-.1019 .3106-.1756 .4566c-.057 .1098-.1316 .1975-.237 .2502c-.3074 .1756-.5092 .4565-.8253 .6058c-.1731 .0791-.3282 .1926-.4558 .3338c-.1276 .1412-.225 .307-.2862 .4871c-.1052 .3337-.30722 .6146-.496 .8999c-.21971 .3079-.52498 .5445-.87796 .6804c-.10535 .0264-.20193 .0703-.28973 .1274c-.01343 .0088-.02947 .0127-.04545 .011c-.01597-.0015-.03092-.0086-.04235-.0198c-.05211-.1156-.08616-.2385-.10096-.3644c-.0501-.4386-.1686-.8667-.35119-1.2687c-.0641-.1481-.15656-.2824-.27218-.3951c-.44066-.427-.87243-.8632-1.29502-1.3081c-.18876-.1976-.28094-.4258-.39948-.6585c-.13775-.3098-.18787-.6514-.14486-.9878c.00804-.0099 .01867-.0175 .03072-.0219c.00878-.0044 .02195-.0088 .03513-.0044c.01316 0 .02633 .0044 .03512 .0132l.35997 .2941z" fill="#E1B051">
+</path>
+<path d="M6.44248 14.7662l.40388 .2986c.09658 .0702 .18876 .1493 .27217 .237c.28096 .2854 .79018 .4126 1.19843 .5136c.22829 .0571 .5268 .0834 .89993 .0747c.83141-.0227 1.66011-.1034 2.48031-.2414c.0051 .0044 .0094 .0099 .0121 .0162c.0026 .0063 .0037 .0131 .0033 .0199c-.0004 .0069-.0024 .0135-.0059 .0194c-.0034 .0059-.0082 .0109-.0138 .0146c-.2195 .1054-.4259 .2327-.6234 .3864c-.2284 .18-.5093 .3029-.7727 .4346c-.1317 .0702-.2239 .1579-.2766 .2634c-.06583 .158-.13599 .3072-.20625 .4565c-.00421 .0121-.01189 .0226-.02203 .0304c-.01014 .0078-.02232 .0125-.03503 .0135c-.03954 0-.05275-.0132-.05275-.0528l.01321-.1448c0-.0028-.00061-.0057-.00164-.0083c-.00112-.0027-.00276-.0052-.00481-.0071c-.00205-.0021-.0044-.0037-.00707-.0048c-.00266-.0012-.00553-.0017-.0084-.0017h-.03073c-.03513-.0043-.05705 .0088-.06146 .0439c-.05377 .3266-.2071 .6286-.43901 .8648c-.00991 .0105-.02251 .0182-.03645 .022c-.01393 .0039-.02866 .0039-.04258 0c-.01375-.0036-.02633-.0108-.03636-.0208c-.01006-.01-.0172-.0225-.0207-.0364c-.08781-.3511-.1756-.913-.43461-1.1413c-.00988-.0083-.02225-.0128-.03512-.0131c-.01755 0-.03072 0-.0395 .0131c-.01107 .0098-.02001 .0218-.02635 .0351c-.00716 .0146-.01765 .0275-.03059 .0374c-.01296 .0098-.02803 .0165-.04404 .0198c-.01534 .0027-.03112 .0022-.04626-.0016c-.01513-.0037-.0293-.0108-.04153-.0205c-.18014-.137-.31725-.3229-.39509-.5355c-.02634-.0877-.06146-.1712-.10096-.2547c-.0073-.0176-.01803-.0338-.03159-.0473c-.01356-.0137-.02969-.0243-.04744-.0316c-.54873-.2108-.76384-.562-1.17209-.9044c-.0483-.0439-.09219-.0877-.1317-.1361c-.0878-.1185-.0878-.1887-.00879-.2107z" fill="#B87C29">
+</path>
+<path d="M18.3126 15.082c.0263 .1931 .0615 .3862 .101 .575c.0615 .2721 .0439 .5137 .0571 .7903c.0088 .2853 .1053 .6146 .1141 .935c0 .2151 0 .4257-.0132 .6364c-.0131 .3952-.7813 1.0098-1.1853 1.3521c-.3423 .2942-.6672 .426-.9656 .3952c-.1669-.1098-.3996-.1098-.6981 0c-.0878 .0308-.0965 .0131-.0307-.0528c.1272-.1315 .2194-.2984 .2853-.496c.0101-.0341 .03-.0647 .0571-.0878c.1054-.0878 .2195-.1536 .3512-.2063c.1141-.0526 .2239-.1229 .2591-.2547c.0613-.2369 .4564-.6013 .632-.7726c.0966-.0922 .1142-.1886 .1669-.3073c.0129-.0268 .0345-.0484 .0615-.0614c.1404-.0746 .2194-.18 .2238-.3204c.0197-.2786 .0446-.5566 .0746-.8341c.0176-.1932 .0482-.3863 .1493-.5576c.1229-.2151 .101-.3994 .1755-.6276c.0659-.2196 .1318-.2547 .1844-.1054z" fill="#C89539">
+</path>
+<path d="M16.3808 18.9238c-.1317 .0527-.2414 .1229-.3468 .2063c-.027 .0232-.0469 .0537-.057 .0878c-.0563 .1849-.1538 .3545-.2853 .496c-.0659 .0659-.0528 .0879 .035 .0528c.2942-.1098 .5269-.1098 .6937 0c.0032 .0485-.0032 .0972-.0191 .1432c-.0157 .046-.0407 .0883-.0731 .1245c-.044 .0571-.1229 .1053-.2284 .1405c-.3906 .1273-.7418 .2722-1.0578 .439c-.2415 .123-.4961 .1404-.7551 .2063c-.079 .0221-.1712 0-.2371 .0615c-.0122 .0115-.0267 .0203-.0427 .0257c-.0159 .0053-.0328 .007-.0494 .005c-.1887-.0227-.3796-.0168-.5664 .0176c-.1712 .0351-.338 .0527-.5048 .0527c-1.1325 .0132-2.3223 .0526-3.46364-.0615c-.15622-.0167-.30646-.0692-.43899-.1536l-.46971-.3029c.28534-.0615 .53557-.1756 .79018-.2239c.24149-.0439 .49603-.0834 .69806-.2195c.1492-.1097 .3072-.18 .4696-.2195c.54-.1317 .7682-.641 1.2292-.8999c.1317-.0747 .2723-.1405 .4127-.1888c.496-.1755 .9921-.3644 1.4838-.5575c.4697-.1888 .8428-.3776 1.115-.5575c.2239-.1537 .3644-.4391 .5795-.6453c.3073-.2766 .5882-.3733 .9219-.5225c.1755-.0745 .3731-.1053 .6057-.0877c.028 .0024 .0544 .0142 .0751 .0333c.0206 .019 .0344 .0443 .039 .0721c.0615 .4696 .1538 .9568-.1053 1.387c-.0746 .123-.1449 .2635-.2063 .4039c-.0176 .044-.0439 .1625-.0834 .3513c-.0239 .1227-.0783 .2374-.1581 .3336z" fill="#E7CF90">
+</path>
+<path d="M6.29321 5.19543v3.62606h1.72523v6.79561h-1.72523v3.6261h6.94919c.091-.0023 .1817-.0081 .2721-.0177c.9182-.0839 1.8053-.3751 2.5945-.8515c1.5628-.9439 2.9149-2.792 2.9149-5.9264c0-3.29248-1.2907-5.25476-2.8534-6.29078c-.872-.57424-1.8811-.90606-2.9237-.96139h-6.95359zM13.1853 15.6171h-1.2773v-6.79561h1.3169c.0527 .00878 .1448 .01755 .2634 .04389c.237 .05268 .5444 .15804 .8428 .35119c.4829 .32485 1.2468 1.07993 1.2468 3.23103c0 1.8437-.7025 2.4934-1.1897 2.792c-.3663 .2173-.7781 .3465-1.2029 .3775z" fill="white">
 </path>
 </svg>
 </span>
 </span>
-<span data-testid="buy-row__text" class="lt-stack">
-<span class="lt-hint">Buy</span>
-<span>BTC</span>
 </span>
-</div>
-<div data-testid="buy-row" class="lt-stack" data-static="true">
-<span data-testid="buy-row__text" class="lt-stack">
-<label class="lt-field">
-<span id="_r_5_-label">Pay with</span>
-<select aria-labelledby="_r_5_-label">
-<option value="USDT">USDT balance</option>
-<option value="USDC">USDC balance</option>
-</select>
-</label>
+<span class="app-row__main">
+<span class="app-row__name">DOGE-USDT</span>
+<span class="app-row__sub">Dogecoin, spot</span>
 </span>
-<span class="lt-hint" data-testid="available">Available 4,100 USDT</span>
-</div>
-</div>
-<button disabled="" type="button" class="lit-button" data-slot="button" data-variant="primary" data-tone="primary" data-size="lg" data-block="true">Enter an amount</button>
-</div>
+<svg class="app-spark" viewBox="0 0 64 24" preserveAspectRatio="none" aria-hidden="true">
+<path d="M0 2 L2.8 2 L5.6 2 L8.3 2 L11.1 2 L13.9 2 L16.7 2 L19.5 2 L22.3 2 L25 2 L27.8 2 L30.6 2 L33.4 2 L36.2 2 L39 2 L41.7 2 L44.5 2 L47.3 2 L50.1 2 L52.9 2 L55.7 2 L58.4 2 L61.2 2 L64 22">
+</path>
+</svg>
+<span class="app-row__end">
+<span class="app-row__value app-num">0.1235</span>
+<span class="app-row__note app-num app-down">−4.94%</span>
+</span>
+</a>
+</li>
+<li data-row="mover">
+<a class="app-row" href="/coin/XRP">
+<span class="app-row__lead">
+<span class="app-coin" aria-hidden="true">
+<span aria-hidden="true">
+<svg width="24" height="24" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+<path d="M24 0H0V24H24V0Z" fill="black">
+</path>
+<path d="M17.6535 5H19.969L15.1519 10.139C14.7462 10.5678 14.2576 10.91 13.7159 11.1447C13.1741 11.3795 12.5904 11.5021 11.9999 11.505C11.4095 11.5021 10.8258 11.3795 10.2841 11.1447C9.74235 10.91 9.25382 10.5678 8.84798 10.139L4.02299 5H6.34649L10.0019 8.93648C11.0725 10.072 12.9274 10.072 13.998 8.93648L17.6535 5ZM6.31498 18.9919H4L8.84748 13.8685C9.25406 13.4395 9.74328 13.0974 10.2857 12.8625C10.8282 12.6278 11.4124 12.5053 12.0034 12.5025C12.5945 12.5054 13.1789 12.6278 13.7213 12.8627C14.2638 13.0976 14.753 13.4398 15.1595 13.869L20 18.9999H17.6844L14.0059 15.0789C12.935 13.944 11.0805 13.944 10.01 15.0789L6.31498 18.9919Z" fill="white">
+</path>
+</svg>
+</span>
+</span>
+</span>
+<span class="app-row__main">
+<span class="app-row__name">XRP-USDT</span>
+<span class="app-row__sub">XRP, spot</span>
+</span>
+<svg class="app-spark app-spark--gain" viewBox="0 0 64 24" preserveAspectRatio="none" aria-hidden="true">
+<path d="M0 22 L2.8 22 L5.6 22 L8.3 22 L11.1 22 L13.9 22 L16.7 22 L19.5 22 L22.3 22 L25 22 L27.8 22 L30.6 22 L33.4 22 L36.2 22 L39 22 L41.7 22 L44.5 22 L47.3 22 L50.1 22 L52.9 22 L55.7 22 L58.4 22 L61.2 22 L64 2">
+</path>
+</svg>
+<span class="app-row__end">
+<span class="app-row__value app-num">0.5230</span>
+<span class="app-row__note app-num app-gain">+2.15%</span>
+</span>
+</a>
+</li>
+<li data-row="mover">
+<a class="app-row" href="/coin/IFC">
+<span class="app-row__lead">
+<span class="app-coin" data-fallback="lettered" aria-hidden="true">I</span>
+</span>
+<span class="app-row__main">
+<span class="app-row__name">IFC-USDT</span>
+<span class="app-row__sub">IFC, spot</span>
+</span>
+<svg class="app-spark" viewBox="0 0 64 24" preserveAspectRatio="none" aria-hidden="true">
+<path d="M0 2 L2.8 2 L5.6 2 L8.3 2 L11.1 2 L13.9 2 L16.7 2 L19.5 2 L22.3 2 L25 2 L27.8 2 L30.6 2 L33.4 2 L36.2 2 L39 2 L41.7 2 L44.5 2 L47.3 2 L50.1 2 L52.9 2 L55.7 2 L58.4 2 L61.2 2 L64 22">
+</path>
+</svg>
+<span class="app-row__end">
+<span class="app-row__value app-num">0.4120</span>
+<span class="app-row__note app-num app-down">−2.14%</span>
+</span>
+</a>
+</li>
+</ul>
 </section>
-<button type="button" class="lit-button" data-slot="button" data-variant="secondary" data-tone="secondary" data-size="md" data-block="true">Recurring buy</button>
-<section data-testid="coin-stats" class="lt-stack" aria-label="Key stats">
-<dl class="lt-kv">
-<div data-testid="stat-high">
-<dt>24h high <span class="lit-tip" data-side="below">
-<button type="button" class="lit-tip__button" data-testid="coin-term" aria-label="About 24h high" aria-describedby="_r_6_-text" aria-expanded="false">
-<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" aria-hidden="true">
-<circle cx="12" cy="12" r="9">
-</circle>
-<path d="M12 11v5M12 8h.01">
+</div>
+<div class="app-c8 coin-activity">
+<section class="app-panel coin-recent" aria-labelledby="coin-recent-title" data-testid="recent">
+<div class="app-panel__head">
+<h2 class="app-head" id="coin-recent-title" data-testid="coin-h2">Your Bitcoin activity</h2>
+<a class="app-link" href="/money/activity?asset=BTC" data-testid="coin-recent__all">
+<span>All</span>
+</a>
+</div>
+<ul class="app-rows" aria-label="Your Bitcoin activity">
+<li data-row="fill" data-fill="test-fill-1">
+<div class="app-row app-row--plain">
+<span class="app-row__lead">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M7 3.5v17M17 3.5v17M5 7.5h4v8H5zM15 6h4v6.5h-4z">
 </path>
 </svg>
-</button>
-<span id="_r_6_-text" class="lit-sr">The highest price traded in the last 24 hours.</span>
 </span>
-</dt>
-<dd data-testid="coin-stats__value">—</dd>
-</div>
-<div data-testid="stat-low">
-<dt>24h low <span class="lit-tip" data-side="below">
-<button type="button" class="lit-tip__button" data-testid="coin-term" aria-label="About 24h low" aria-describedby="_r_7_-text" aria-expanded="false">
-<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" aria-hidden="true">
-<circle cx="12" cy="12" r="9">
-</circle>
-<path d="M12 11v5M12 8h.01">
-</path>
-</svg>
-</button>
-<span id="_r_7_-text" class="lit-sr">The lowest price traded in the last 24 hours.</span>
+<span class="app-row__main">
+<span class="app-row__name">Bought on BTC-PERP</span>
+<span class="app-row__sub">21 Oct, 07:00<span class="app-only-l">, 0.15 BTC at 45,210.00</span>
 </span>
-</dt>
-<dd data-testid="coin-stats__value">—</dd>
-</div>
-<div data-testid="stat-volume">
-<dt>24h volume (BTC) <span class="lit-tip" data-side="below">
-<button type="button" class="lit-tip__button" data-testid="coin-term" aria-label="About 24h volume (BTC)" aria-describedby="_r_8_-text" aria-expanded="false">
-<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" aria-hidden="true">
-<circle cx="12" cy="12" r="9">
-</circle>
-<path d="M12 11v5M12 8h.01">
-</path>
-</svg>
-</button>
-<span id="_r_8_-text" class="lit-sr">How much of this coin traded in the last 24 hours.</span>
 </span>
-</dt>
-<dd data-testid="coin-stats__value">—</dd>
-</div>
-<div data-testid="stat-balance">
-<dt>Your balance <span class="lit-tip" data-side="below">
-<button type="button" class="lit-tip__button" data-testid="coin-term" aria-label="About Your balance" aria-describedby="_r_9_-text" aria-expanded="false">
-<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" aria-hidden="true">
-<circle cx="12" cy="12" r="9">
-</circle>
-<path d="M12 11v5M12 8h.01">
-</path>
-</svg>
-</button>
-<span id="_r_9_-text" class="lit-sr">What you hold now, with its value at the last price.</span>
+<span class="app-row__end">
+<span class="app-row__value app-num">
+<span data-slot="money" dir="ltr" data-ltr="">−2.71 USDC</span>
 </span>
-</dt>
-<dd data-testid="coin-stats__value">
-<span data-slot="amount" dir="ltr" data-ltr="">0.1 BTC</span>
-<span data-slot="money" dir="ltr" data-ltr="">$6,781.24</span>
-</dd>
-</div>
-<div data-testid="stat-market-cap">
-<dt>Market cap <span class="lit-tip" data-side="below">
-<button type="button" class="lit-tip__button" data-testid="coin-term" aria-label="About Market cap" aria-describedby="_r_10_-text" aria-expanded="false">
-<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" aria-hidden="true">
-<circle cx="12" cy="12" r="9">
-</circle>
-<path d="M12 11v5M12 8h.01">
-</path>
-</svg>
-</button>
-<span id="_r_10_-text" class="lit-sr">Price times the coins in circulation. No circulating supply figure is published here, so it is not worked out.</span>
+<span class="app-row__note app-num">Fee paid</span>
 </span>
-</dt>
-<dd data-testid="coin-stats__value">not published</dd>
 </div>
-<div data-testid="coin-network">
-<dt>Networks <span class="lit-tip" data-side="below">
-<button type="button" class="lit-tip__button" data-testid="coin-term" aria-label="About Networks" aria-describedby="_r_11_-text" aria-expanded="false">
-<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" aria-hidden="true">
-<circle cx="12" cy="12" r="9">
-</circle>
-<path d="M12 11v5M12 8h.01">
-</path>
-</svg>
-</button>
-<span id="_r_11_-text" class="lit-sr">The networks you can deposit or withdraw this coin on here, as the platform lists them.</span>
-</span>
-</dt>
-<dd data-testid="coin-stats__value">couldn’t load, try again soon</dd>
-</div>
-</dl>
-</section>
-</div>
+</li>
+</ul>
 </section>
 </div>
 </div>
@@ -441,51 +431,29 @@
 </div>
 </div>
 </main>
-<nav class="mobile-doors" data-obscures="bottom" aria-label="Customer doors on phone">
-<a href="/home">
-<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-house lucide-home" aria-hidden="true" focusable="false">
-<path d="M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8">
-</path>
-<path d="M3 10a2 2 0 0 1 .709-1.528l7-6a2 2 0 0 1 2.582 0l7 6A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z">
+<nav data-system="app" class="app-tabbar" aria-label="Main" data-layer="nav" data-obscures="bottom">
+<a href="/home" aria-current="page">
+<svg class="app-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M4 10.5 12 4l8 6.5V20h-5.5v-5.5h-5V20H4z">
 </path>
 </svg>Home</a>
-<a href="/money">
-<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-wallet" aria-hidden="true" focusable="false">
-<path d="M19 7V4a1 1 0 0 0-1-1H5a2 2 0 0 0 0 4h15a1 1 0 0 1 1 1v4h-3a2 2 0 0 0 0 4h3a1 1 0 0 0 1-1v-2a1 1 0 0 0-1-1">
-</path>
-<path d="M3 5v14a2 2 0 0 0 2 2h15a1 1 0 0 0 1-1v-4">
-</path>
-</svg>Money</a>
-<a href="/trade" aria-current="page">
-<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-chart-no-axes-column lucide-bar-chart-2" aria-hidden="true" focusable="false">
-<path d="M5 21v-6">
-</path>
-<path d="M12 21V3">
-</path>
-<path d="M19 21V9">
+<a href="/trade/futures">
+<svg class="app-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M7 3.5v17M17 3.5v17M5 7.5h4v8H5zM15 6h4v6.5h-4z">
 </path>
 </svg>Trade</a>
-<a href="/pay">
-<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-square-arrow-up lucide-arrow-up-square" aria-hidden="true" focusable="false">
-<rect width="18" height="18" x="3" y="3" rx="2">
-</rect>
-<path d="m16 12-4-4-4 4">
+<a href="/money">
+<svg class="app-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M3 5.5h18v14H3zM3 9.5h18M15.5 14.5h2">
 </path>
-<path d="M12 16V8">
+</svg>Money</a>
+<a href="/uc/account">
+<svg class="app-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M12 4.7a3.8 3.8 0 1 1 0 7.6 3.8 3.8 0 0 1 0-7.6zM4.5 20c1.4-3.6 4.4-5.3 7.5-5.3s6.1 1.7 7.5 5.3">
 </path>
-</svg>Pay</a>
-<a href="/more">
-<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-layout-grid" aria-hidden="true" focusable="false">
-<rect width="7" height="7" x="3" y="3" rx="1">
-</rect>
-<rect width="7" height="7" x="14" y="3" rx="1">
-</rect>
-<rect width="7" height="7" x="14" y="14" rx="1">
-</rect>
-<rect width="7" height="7" x="3" y="14" rx="1">
-</rect>
-</svg>More</a>
+</svg>Account</a>
 </nav>
+</div>
 </div>
 <div class="lit-toasts" role="status" aria-live="polite" data-slot="toast-region">
 </div>

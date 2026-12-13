@@ -8,11 +8,6 @@ import { recipientCopy } from '../recipient-copy';
 
 type Problem = 'notFound' | 'self' | 'rateLimited' | 'unavailable' | 'failed' | 'malformed' | null;
 
-/**
- * The business room's person picker, drawn from the Volt kit (the Transfers room keeps `../RecipientPicker` until it
- * moves). Pick the person to pay by exact handle, from people remembered on this device, or from people just paid.
- * It never shows or asks for an internal ID: the handle is looked up and the resulting person is handed back.
- */
 export function RecipientPicker({ value, onChange }: { value: Payee | null; onChange: (payee: Payee | null) => void }) {
   const { Copy, t } = recipientCopy.useCopy();
   const { api, userId } = useSession();
@@ -46,7 +41,6 @@ export function RecipientPicker({ value, onChange }: { value: Payee | null; onCh
       }
       setRemembered(false);
       const found = { userId: outcome.userId.toLowerCase(), handle: outcome.handle };
-      // A saved handle can be released and taken by someone else. Never switch the payee silently.
       if (
         identityChanged(
           saved.find((row) => row.handle.toLowerCase() === clean.toLowerCase()),

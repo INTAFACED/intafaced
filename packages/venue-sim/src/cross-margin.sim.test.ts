@@ -7,13 +7,6 @@ import { TEST_CROSS_HAIRCUTS, TEST_CROSS_TIERS, TestVenueSimulator } from './sim
 import { TEST_VENUE_MARKETS } from './http-server.js';
 import type { TestVenueTypedData } from './signing.js';
 
-/**
- * J-derivatives-26 at the venue: cross positions share the account's equity; the TEST venue calls for margin below their
- * maintenance requirement, liquidates every cross position once equity falls to the account's liquidation level, takes
- * its fee into its TEST insurance fund, and on a gap past the account's equity ends the account at zero, the fund paying
- * the rest. Every figure is TEST.
- */
-
 const a = parseAmount;
 const XCRS = TEST_VENUE_MARKETS.find((m) => m.symbol === 'XCRS-PERP')!;
 
@@ -62,7 +55,6 @@ async function world() {
   });
   const cross: VenueIntent = { kind: 'update_leverage', symbol: 'XCRS-PERP', leverageBps: 200_000, marginMode: 'cross' };
   await run(maker, makerAccount, cross);
-  /** A person with TEST 300 USDC and a cross long of 50 XCRS-PERP at 100, 20x: maintenance 125, equity 297.75. */
   const person = async (name: string) => {
     const who = testWallet(name);
     const account: UserVenueAccount = { venueId: sim.venue.id, owner: who.address, subAccount: null };
@@ -91,12 +83,10 @@ describe('TEST venue cross margin (J-derivatives-26)', () => {
       } as VenueIntent);
       return w.sim.submit(out, await p.who.sign(out));
     };
-    // A cross loss at the mark is not free to leave: free less the loss less the venue's TEST fee of 1.
     const free = (await p.usdc()).free;
     w.sim.setMark('XCRS-PERP', a('99.9'));
     const losing = (await p.summary()).withdrawable!;
     expect(formatAmount(losing)).toBe(formatAmount(free - a('5') - a('1')));
-    // In profit: the long closes and the venue credits the realised profit once; what can leave is free less the fee.
     w.sim.setMark('XCRS-PERP', a('104'));
     expect(await w.run(w.maker, w.makerAccount, w.order('buy', '50', '104', 'maker:jd25-out:bid'))).toMatchObject({ accepted: true });
     const closed = await w.run(p.who, p.account, {
@@ -138,7 +128,6 @@ describe('TEST venue cross margin (J-derivatives-26)', () => {
     const who = testWallet('jd25-seven');
     const account: UserVenueAccount = { venueId: sim.venue.id, owner: who.address, subAccount: null };
     sim.deposit(account, 'USDC', a('590'), 'chain:jd25-seven:usdc');
-    // No bid on BTC-USDC yet: BTC has nothing to be valued at, so it is left out, never guessed.
     sim.deposit(account, 'BTC', a('0.00999'), 'chain:jd25-seven:btc');
     expect((await sim.accountSummary(account)).value.collateral).toEqual({
       known: true,
@@ -164,7 +153,6 @@ describe('TEST venue cross margin (J-derivatives-26)', () => {
       expect(await sim.submit(prepared, await maker.sign(prepared))).toMatchObject({ accepted: true });
     }
     const summary = (await sim.accountSummary(account)).value;
-    // BTC at the best bid of 20000: 199.8 USDC, less its TEST haircut of 10%: 179.82.
     expect(TEST_CROSS_HAIRCUTS.get('BTC')).toBe(a('0.1'));
     expect(summary.collateral).toEqual({
       known: true,

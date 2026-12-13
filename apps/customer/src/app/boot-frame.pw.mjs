@@ -1,36 +1,32 @@
-// Home's boot frame draws each block where Home's loading state draws it, so the hand-over from frame to app moves
-// nothing. For each width, in Volt (the only look), the frame is measured alone (the app's entry is held, so it never runs) and Home is
-// measured with every answer held (a return visit: the Get started list was closed last time), and every block's box
-// must match within TOLERANCE. Section heads and the label row are text-wide in Home, so only their top and height count.
 import { expect, test } from '@playwright/test';
 import { trpc } from '../shared/wire.fixtures.mjs';
 
 const TOLERANCE = 4;
 const USER = '11111111-1111-4111-8111-111111111111';
 
-/** [name, frame selector under #boot-frame, Home selector under #root, every match] */
 const BLOCKS = [
-  ['top bar', '.bf-top', 'header.tb'],
-  ['hero', '.hm-hero', '.hm-hero'],
-  ['label', '.bf-label', '[data-testid="home-label"]'],
-  ['figure', '.bf-total > *', '[data-testid="home-total"] > *'],
-  ['figure bar', '.bf-total .lt-ghost-item', '[data-testid="home-total"] .lt-ghost-item'],
-  ['change', '.bf-change > *', '[data-testid="home-change"] > *'],
-  ['ranges', '.bf-ranges', '.hm-hero .lit-segmented'],
-  ['chart', '.hm-chart', '.hm-chart'],
-  ['keys tray', '.bf-keys', '[data-testid="home-actions"]'],
-  ['key', '.bf-keys .lt-ghost-item', '[data-testid="home-actions"] .lt-ghost-item', true],
-  // the markets panel's head: its title is for screen readers only, so the view switch is what it draws
-  ['markets view', '.bf-markets-view', '.hm-markets > .lt-panel-head .lit-segmented'],
-  // the rail's sections, each one's visible title and its loading bars (the frame draws no words, so a title is a bar)
-  // the centre's sections under the markets (open positions and orders, recent activity), drawn as the rail's are
-  ['centre section', '.bf-centre > .hm-rail-sec', '[data-testid="home-centre"] > .hm-rail-sec', true],
-  ['centre bar', '.bf-centre .lt-ghost-item', '[data-testid="home-centre"] .lt-ghost-item', true],
-  ['side section', '.bf-side > .hm-rail-sec', '[data-testid="home-side"] > .hm-rail-sec', true],
-  ['side head', '.bf-side .bf-side-head', '[data-testid="home-side"] > .hm-rail-sec h2:not([data-sr-only])', true],
-  ['centre head', '.bf-centre .bf-side-head', '[data-testid="home-centre"] > .hm-rail-sec h2:not([data-sr-only])', true],
-  ['markets', '.hm-markets', '.hm-markets'],
-  ['side bar', '.bf-side .lt-ghost-item', '[data-testid="home-side"] .lt-ghost-item', true],
+  ['top bar', '.bf-top', 'header:is(.app-topbar-l, .app-topbar-p)', true],
+  ['tabs', '.bf-doors', '.app-tabbar', true],
+  ['hero', '.app-heropanel', '[data-testid="home-hero"]'],
+  ['label', '.app-balance__label', '[data-testid="home-label"]'],
+  ['figure', '.app-balance > .app-hero', '[data-testid="home-total"]'],
+  ['ranges', '.app-heropanel > .app-chips', '[data-testid="home-hero"] > .app-chips'],
+  ['range', '.app-heropanel > .app-chips > *', '[data-testid="home-hero"] > .app-chips > *', true],
+  ['chart', '.app-heropanel .app-chart', '[data-testid="home-hero"] .app-chart'],
+  ['keys tray', '.app-actions', '[data-testid="home-actions"] > .app-actions'],
+  ['key', '.app-actions > .app-act', '[data-testid="home-actions"] .app-act', true],
+  ['next step', '.bf-next', '[data-testid="home-next"]'],
+  ['next step row', '.bf-next .app-skel > li', '[data-testid="home-next"] .app-skel > li', true],
+  ['markets', '.bf-markets', '[data-testid="hp-markets"]'],
+  ['markets head', '.bf-markets > .app-panel__head', '[data-testid="hp-markets"] > .app-panel__head'],
+  ['markets view', '.bf-markets .app-chips', '[data-testid="hp-markets"] .app-chips'],
+  ['markets row', '.bf-markets .app-skel > li', '[data-testid="hp-markets"] .app-skel > li', true],
+  ['positions', '.bf-open', '[data-testid="home-open"]'],
+  ['positions head', '.bf-open > .app-panel__head', '[data-testid="home-open"] > .app-panel__head'],
+  ['positions row', '.bf-open .app-skel > li', '[data-testid="home-open"] .app-skel > li', true],
+  ['activity', '.bf-activity', 'section[aria-labelledby="home-activity-title"]'],
+  ['activity head', '.bf-activity > .app-panel__head', 'section[aria-labelledby="home-activity-title"] > .app-panel__head'],
+  ['activity row', '.bf-activity .app-skel > li', '[data-testid="home-activity"] .app-skel > li', true],
 ];
 
 async function boxes(browser, { width, height, frame }) {
@@ -38,12 +34,10 @@ async function boxes(browser, { width, height, frame }) {
   const page = await context.newPage();
   await page.addInitScript(
     ([user]) => {
-      localStorage.setItem('intafaced.customer.view.v1', JSON.stringify({ layoutMode: 'simple' }));
       localStorage.setItem(`intafaced.customer.home.started.open.v1:${user}`, 'closed');
     },
     [USER],
   );
-  // the session answers; every other answer is held, so Home stays in its loading state
   await page.route('**/api/**', async (route) => {
     if (route.request().url().includes('auth.refresh'))
       return route.fulfill({ status: 200, json: trpc({ accessToken: 'test-token', expiresAt: '2030-01-01T00:00:00.000Z', userId: USER }) });
@@ -52,14 +46,15 @@ async function boxes(browser, { width, height, frame }) {
     await page.route(/\/assets\/index-[^/]+\.js$/, () => {});
     await page.goto('/home', { waitUntil: 'commit' });
     await expect(page.locator('#boot-frame')).toBeVisible();
-    // the frame draws with the entry stylesheet's tokens; the browser holds paint for it, a measurement does not
     await page.waitForFunction(() => getComputedStyle(document.documentElement).getPropertyValue('--if-space-4').trim() !== '');
+    await page.waitForFunction(
+      () => getComputedStyle(document.querySelector('#boot-frame [data-system]')).getPropertyValue('--app-pad').trim() !== '',
+    );
   } else {
     await page.goto('/home');
     await expect(page.getByTestId('home-total')).toBeVisible();
-    await expect(page.getByTestId('home-work__rows')).toBeVisible();
-    // Home's text swaps to Inter when it arrives (font-display: swap), and at 390 the label row wraps to its settled
-    // height only in Inter; measured on the fallback face the row is 18 px shorter (#7896)
+    await expect(page.getByTestId('home-next')).toBeVisible();
+    await expect(page.getByTestId('home-value-loading')).toBeVisible();
     await page.evaluate(() => document.fonts.load('400 1rem Inter'));
   }
   const found = await page.evaluate(
@@ -91,7 +86,7 @@ for (const [width, height] of [
       for (let k = 0; k < count; k++) {
         const a = frame[i][k];
         const b = home[i][k];
-        if (!a && b && b[1] >= height) continue; // below the fold, where the frame draws nothing
+        if (!a && b && b[1] >= height) continue;
         const sides = /head|label/.test(name) ? [1, 3] : [0, 1, 2, 3];
         if (!a || !b || sides.some((j) => Math.abs(a[j] - b[j]) > TOLERANCE))
           off.push(`${name} ${k}: frame ${a?.join(',') ?? 'missing'}, Home ${b?.join(',') ?? 'missing'}`);

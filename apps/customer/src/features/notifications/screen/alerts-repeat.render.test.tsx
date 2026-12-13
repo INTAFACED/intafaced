@@ -3,10 +3,6 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-vi.mock('../../../shared/preferences', async (original) => {
-  const real = await original<typeof import('../../../shared/preferences')>();
-  return { ...real, usePreferences: () => real.currentPreferences() };
-});
 const reads = vi.hoisted(() => ({
   items: [] as unknown[],
   burst: null as null | { windowMinutes: number; maxTriggers: number },
@@ -206,7 +202,6 @@ describe('the price an alert watches, other alert kinds, and the condition cap',
     await choose(selectBy('indicator'), 'indicator');
     expect(host.querySelector('[data-testid="alerts-kind-refused"]')!.textContent).toContain('Indicator alerts are not offered');
     expect(button('Review alert').disabled).toBe(true);
-    // The price rule's own fields lock with it: the price to watch and adding a condition.
     expect(selectBy('bid').disabled).toBe(true);
     expect(button('Add a condition').disabled).toBe(true);
     await choose(selectBy('indicator'), 'price');

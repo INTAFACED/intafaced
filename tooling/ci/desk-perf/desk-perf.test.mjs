@@ -1,6 +1,3 @@
-// The perp desk measure (#12065) without a browser: the busy market changes every read the desk repaints, the same way
-// for base and head, in decimal strings; and the verdict judges pairs of trials.
-// Run: node --test tooling/ci/desk-perf/desk-perf.test.mjs (also by the tooling-tests gate).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { median, percentile, verdict } from './desk-perf.mjs';

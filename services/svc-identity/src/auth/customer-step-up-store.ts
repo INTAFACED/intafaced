@@ -1,7 +1,3 @@
-/**
- * Pending customer step-up rows and the mint/consume audit.
- * The spendable approval stays on action_approvals.
- */
 import type { Queryable } from '@intafaced/db';
 import { randomUUID } from 'node:crypto';
 import type { Sql } from 'postgres';
@@ -144,7 +140,6 @@ export class SqlCustomerStepUpStore {
     `;
   }
 
-  /** Consume audit. A same-person row minted by this ceremony copies its amount and target. */
   async auditConsumed(row: {
     readonly approvalId: string;
     readonly requesterId: string;

@@ -4,10 +4,8 @@ import type { FuturesOrder, FuturesOrderOrigin } from './api';
 import { futuresRefusal } from './refusals';
 import { tabsCopy } from './tabs-copy';
 
-/** States in which an order may still rest or fill, so a cancel is offered. `submit_unknown` is asked of the book first. */
 const LIVE_ORDER_STATES = new Set(['pending', 'held', 'submitting', 'open', 'submit_unknown']);
 
-/** Whether the trader may cancel it: a live order of theirs. A liquidation order is the venue's own. */
 export function cancellable(order: FuturesOrder): boolean {
   return LIVE_ORDER_STATES.has(order.status) && order.origin !== 'liquidation';
 }
@@ -20,10 +18,6 @@ function orderStatusKind(order: FuturesOrder): StatusKind {
   return 'failed';
 }
 
-/**
- * One futures order's state in words, with the service's refusal under it. The desk's Orders tab and the orders room
- * both show this, so an order reads the same in both places.
- */
 export function FuturesOrderStatus({ order }: { order: FuturesOrder }) {
   const { t } = tabsCopy.useCopy();
   const words: Record<string, string> = {
@@ -46,7 +40,6 @@ export function FuturesOrderStatus({ order }: { order: FuturesOrder }) {
   );
 }
 
-/** Who placed the order, and the trader's label on it. An order from before origins were kept reads as the trader's. */
 export function FuturesOrderOrigin({ origin, label }: { origin: FuturesOrderOrigin | null | undefined; label?: string | null }) {
   const { t } = tabsCopy.useCopy();
   const kind = origin ?? 'user';

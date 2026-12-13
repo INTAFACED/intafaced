@@ -1,9 +1,3 @@
-/**
- * A person cleared by the trading checks alone (`trd`, no approved level) trades on their own venue account: the venue
- * order door, and the protections and spot-order doors that send trigger orders on that same account, all read the
- * trading clear (`tradeTier`). This mounts the real private REST routes: the trading clear opens all three doors, and a
- * person with neither an approved level nor the clear keeps `denied.kyc_required`.
- */
 import { describe, expect, it } from 'vitest';
 import Fastify from 'fastify';
 import type { Principal } from '@intafaced/auth';
@@ -87,7 +81,6 @@ const STOP_LOSS = {
   clientOrderId: 'protect:11083:sl',
 };
 
-// Every door is off on this mount: a request the jurisdiction admits reaches it and answers `trade.user_venue_off`.
 const DOORS = [
   { method: 'GET', url: `/api/v1/venue/orders?owner=${OWNER}` },
   { method: 'GET', url: `/api/v1/venue/protections?owner=${OWNER}` },

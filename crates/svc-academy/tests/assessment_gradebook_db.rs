@@ -1,7 +1,3 @@
-//! The grading policy, the gradebook and the late policy, against a real Postgres: the port of
-//! `curriculum/course-gradebook.db.test.ts` (AC-assignments-04, ENGINE GR-5), assertion for assertion. The course, its
-//! outline and the enrolments are another slice's calls; they are written here as the rows those calls leave. The
-//! grades table a learner reads (`courseGrades`) is the learner slice's call, so its three assertions stay with it.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -90,7 +86,6 @@ impl Course {
         .unwrap()
     }
 
-    /// A hand-in by L graded `score` of 10, written as the grading desk writes it.
     fn graded(&self, item: &str, score: &str) {
         let view = self.submit(item, 1, "TEST working");
         let version = match at(&view, "nextVersion").compact().parse::<i64>() {
@@ -156,10 +151,8 @@ fn item_cell(row: &Json, item: &str) -> Json {
         .expect("the item is listed")
 }
 
-/// A published course with three assignments and a quiz, learners L and M enrolled.
 fn course() -> Option<Course> {
     let db = TestDb::migrated()?;
-    // `new Date()`: the test runs at the real time, as the TypeScript does.
     let now = svc_academy::door::system_now().0;
     let at_iso = Instant(now).iso();
     let mut c = db.client();
@@ -225,8 +218,6 @@ macro_rules! need {
     };
 }
 
-// ── grading policy and gradebook ────────────────────────────────────────────────────────────────────────────────────
-
 #[test]
 fn weights_that_add_up_wrongly_refuse_the_right_set_saves_and_the_lowest_drops_before_averaging() {
     let ids = need!(course());
@@ -242,7 +233,6 @@ fn weights_that_add_up_wrongly_refuse_the_right_set_saves_and_the_lowest_drops_b
         (at(&saved, "policy.revision"), at(&saved, "policy.setBy")),
         (Json::int(1), s(A))
     );
-    // Before anything is graded: not attempted, never zero.
     assert_eq!(at(&learner(&saved, L), "total"), Json::Null);
     assert!(
         list(&at(&saved, "learners.0.items"))
@@ -272,7 +262,6 @@ fn weights_that_add_up_wrongly_refuse_the_right_set_saves_and_the_lowest_drops_b
     );
     assert_eq!(at(&row, "total"), s("0.94"));
     assert_eq!(at(&learner(&view, M), "total"), Json::Null);
-    // A stale revision refuses; the same set again writes no event.
     assert_eq!(
         code_of(ids.save(["0.5", "0.5"], 0)),
         "academy.revision_stale"
@@ -356,12 +345,9 @@ fn a_course_nobody_joined_shows_an_empty_policy_and_no_rows() {
     );
 }
 
-// ── late policy ─────────────────────────────────────────────────────────────────────────────────────────────────────
-
 #[test]
 fn the_late_policy_saves_over_the_revision_read_lowers_a_late_hand_in_at_read_and_clears() {
     let ids = need!(course());
-    // Assignment One was due three days before L handed it in.
     let due = Instant(ids.now - 72 * HOUR).iso();
     assignments::save(&ids.store, &ids.one, 1, &brief(Some(&due)), A, ids.now).unwrap();
     ids.graded(&ids.one, "8");
@@ -387,18 +373,14 @@ fn the_late_policy_saves_over_the_revision_read_lowers_a_late_hand_in_at_read_an
     let mine =
         || assignments::learner_view(&ids.store, &ids.files(), &ids.one, L, ids.now).unwrap();
 
-    // No policy: nothing is taken off, and the learner sees "none".
     assert_eq!(cell(&ids.view()), graded("0.8", None));
     assert_eq!(at(&mine(), "latePolicy"), Json::Null);
-    // Clearing a course that has none writes nothing.
     late(0, None, 0).unwrap();
     assert_eq!(
         ids.count("SELECT 1 FROM academy.course_late_policy_events"),
         0
     );
 
-    // Set an hour before L handed in: 24 hours of grace, then 0.1 of the points per started day. 72 h late is 48 h past
-    // the grace, two days, so 2 points come off.
     let saved = late(0, Some(("24", "0.1")), -1).unwrap();
     for (k, v) in [
         ("revision", Json::int(1)),
@@ -425,14 +407,12 @@ fn the_late_policy_saves_over_the_revision_read_lowers_a_late_hand_in_at_read_an
         ),
         (s("6"), s("10"), s("8"))
     );
-    // The entered grade itself is untouched.
     assert_eq!(
         ids.db
             .texts("SELECT score::text FROM academy.assignment_grade_events"),
         ["8.00"]
     );
 
-    // A stale revision refuses; the same policy again writes no event.
     assert_eq!(
         code_of(late(0, Some(("0", "1")), 0)),
         "academy.revision_stale"
@@ -443,7 +423,6 @@ fn the_late_policy_saves_over_the_revision_read_lowers_a_late_hand_in_at_read_an
         1
     );
 
-    // A harsher policy set after L handed in takes nothing off that hand-in: L was not shown it when they handed in.
     let harsher = late(1, Some(("0", "1")), 1).unwrap();
     assert_eq!(at(&harsher, "latePolicy.revision"), Json::int(2));
     assert_eq!(
@@ -457,7 +436,6 @@ fn the_late_policy_saves_over_the_revision_read_lowers_a_late_hand_in_at_read_an
         (s("8"), Json::Null)
     );
 
-    // Cleared: the revision goes on, nothing is taken off, and the history keeps every save.
     let cleared = late(2, None, 2).unwrap();
     assert_eq!(
         (

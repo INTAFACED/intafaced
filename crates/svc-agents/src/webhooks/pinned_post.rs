@@ -1,12 +1,3 @@
-//! One webhook POST to addresses that were already vetted (`webhooks/webhook-pinned-post.ts`; J-agents-12 #5).
-//!
-//! The kit's `fetch` resolves the name itself, so the address that passed `resolve_public_addresses` is not
-//! necessarily the one it connects to (DNS rebinding). Here the agent's resolver answers only the vetted addresses, so
-//! the socket opens to one of them; the original hostname is kept for TLS SNI, the certificate check and the Host
-//! header. The addresses are tried in order only when the TCP connect itself fails; once connected there is no second
-//! attempt. Redirects are never followed (the status comes back as is, and the caller treats a 3xx as a failure), no
-//! proxy is used, no connection is pooled, and the body is never read. `timeout_ms` is one deadline for the whole call.
-
 use std::net::{IpAddr, SocketAddr};
 use std::time::Duration;
 
@@ -16,23 +7,19 @@ use ureq::unversioned::resolver::{ResolvedSocketAddrs, Resolver};
 use ureq::unversioned::transport::{DefaultConnector, NextTimeout};
 use url::Url;
 
-/// `PinnedPostRequest`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PinnedPost {
     pub url: Url,
-    /// Vetted addresses, in the order to try them. Never empty.
     pub addresses: Vec<IpAddr>,
     pub headers: Vec<(String, String)>,
     pub body: String,
     pub timeout_ms: u64,
 }
 
-/// `WebhookTransport`: the status the receiver answered, or why there was none. Tests put a recorder in its place.
 pub trait Transport: Send + Sync {
     fn post(&self, req: &PinnedPost) -> Result<u16, String>;
 }
 
-/// The vetted addresses, and nothing else, as the agent's DNS.
 #[derive(Debug)]
 struct Pinned(Vec<SocketAddr>);
 
@@ -51,7 +38,6 @@ impl Resolver for Pinned {
     }
 }
 
-/// `pinnedPost`: the real wire.
 pub struct PinnedTransport;
 
 impl Transport for PinnedTransport {
@@ -87,7 +73,6 @@ impl Transport for PinnedTransport {
         for (k, v) in &req.headers {
             out = out.header(k.as_str(), v.as_str());
         }
-        // The body is never read: the answer is dropped with its connection.
         let res = out.send(req.body.as_str()).map_err(|e| e.to_string())?;
         Ok(res.status().as_u16())
     }
@@ -95,7 +80,6 @@ impl Transport for PinnedTransport {
 
 #[cfg(test)]
 mod tests {
-    //! `webhook-url-guard.test.ts`'s `pinnedPost` cases, each against a receiver on the loopback.
     #![allow(
         clippy::unwrap_used,
         clippy::expect_used,
@@ -106,8 +90,6 @@ mod tests {
     use std::net::TcpListener;
     use std::sync::{Arc, Mutex};
 
-    /// A receiver that answers every request with `status` (and `extra` headers), or never when `None`; it counts
-    /// requests and keeps the last Host header.
     fn receiver(status: Option<u16>, extra: &'static str) -> (u16, Arc<Mutex<(u32, String)>>) {
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
         let port = listener.local_addr().unwrap().port();
@@ -165,7 +147,6 @@ mod tests {
     #[test]
     fn connects_to_the_pinned_ip_and_sends_the_original_host() {
         let (port, seen) = receiver(Some(204), "");
-        // `pinned.invalid` can never resolve (RFC 6761): reaching the receiver proves no lookup of the name happened.
         let url = format!("http://pinned.invalid:{port}/hook");
         assert_eq!(post(&url, &["127.0.0.1"], 5_000), Ok(204));
         assert_eq!(seen.lock().unwrap().1, format!("pinned.invalid:{port}"));

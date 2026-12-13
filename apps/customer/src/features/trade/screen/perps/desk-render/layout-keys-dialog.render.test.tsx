@@ -3,8 +3,6 @@ import { host, render, perps, press, key } from '../testing/desk-render.test-uti
 import { act } from 'react';
 import { describe, expect, it } from 'vitest';
 
-// The layout keys wait while a dialog is open over the desk: an order review keeps the layout it opened on.
-
 const shownTab = () => host.querySelector('[data-testid="perps-layouts"] [aria-current="true"]')?.textContent;
 
 describe("/trade/perps's layout keys beside a dialog", () => {
@@ -24,7 +22,6 @@ describe("/trade/perps's layout keys beside a dialog", () => {
       expect(shownTab()).toBe('Chart focus');
       expect(host.querySelector('[data-testid="perps-presets"]')).toBeNull();
     }
-    // Once it closes, the keys switch again.
     review.remove();
     key({ key: '¡', code: 'Digit1', altKey: true });
     expect(shownTab()).toBe('Trade');

@@ -56,8 +56,8 @@ const en = {
   stepUpCode: 'Authenticator code',
   stepUpCodeHint: 'The 6-digit code from your authenticator app.',
   stepUpCodeShort: 'Enter all 6 digits.',
-  stepUpNoFactor: 'Add an authenticator app or a passkey in Security first.',
-  stepUpSendWithout: 'Continue',
+  stepUpNoFactor:
+    'This needs a second factor and you have none. A passkey is your fingerprint, face, screen lock or security key. Add one here and this goes on.',
   cancel: 'Cancel',
   signing: 'Waiting for your wallet to sign: {step}…',
   step_open_sub_account: 'opening the agent account',
@@ -67,7 +67,7 @@ const en = {
   step_revoke_agent: 'the venue’s revoke',
   rejected: 'You rejected the signature. Nothing moved and no account was made.',
   rejectedSubAccountKept:
-    'You rejected the signature, so nothing moved and the agent account is not open. The venue had already opened its empty sub-account {name} under your earlier signature, and keeps it: it is listed above as Not opened.',
+    'You rejected the signature, so nothing moved and the agent account is not open. The venue had already opened its empty sub-account {name} under your earlier signature, and keeps it: it is listed above as Not opened, and your next agent account takes it, so no second sub-account is opened.',
   payloadUnreadable: 'The venue sent an action your wallet cannot read, so nothing was signed or sent.',
   rejectedNotEnded:
     'You rejected the signature, so nothing moved, but the opening account could not be ended just now ({message}). It is listed above as Opening.',

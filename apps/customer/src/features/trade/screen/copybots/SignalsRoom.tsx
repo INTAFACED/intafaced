@@ -1,32 +1,16 @@
 import { useState } from 'react';
 import { Button } from '@intafaced/ui/lit';
 import { useApi, useSession } from '../../../session';
-import { createRoomApi, type ProviderSignal, type SignalEarnings, type SignalVetting } from './api';
+import { createRoomApi, type ProviderSignal, type SignalEarnings } from './api';
 import { roomCopy } from './copy';
-import { Badge, EmptyState, KeyValue, Page, PageSection, Table, type TableColumn } from './kit';
+import { Badge, EmptyState, KeyValue, liveRows, Page, PageSection, Table, type TableColumn } from './kit';
 import { useLive } from './live';
-import { Freshness, InfoNote, RefusalNote } from './parts';
-import { PublishSignalRoom } from './PublishSignalRoom';
+import { Freshness, InfoNote } from './parts';
+import { DAY, PUBLISH, PublishSignalRoom, VettingNote, day, signalLinks, type T } from './PublishSignalRoom';
 import { roomRefusal } from './refusals';
 
-/**
- * Signals (CB-bots-api-signal-05, -06, -07; J-copy-bots-otc-22). A provider publishes a signal with a fee model, free
- * or a monthly fee; the platform vets the provider once against its criteria (verification level and a record of
- * their own trades) before the first publish. A profit share is refused as forbidden and an automatic recurring
- * subscription as not built, by the service, never hidden here. Archiving withdraws a signal from the list; buyers keep
- * the period they paid for. Earnings are per asset: gross is the sum of sales, net is gross less the house commission,
- * settled at each sale.
- */
-const PUBLISH = '/trade/bots/signals/publish';
-const SIGNALS = '/trade/bots/signals';
-const DAY = 86_400;
-/** The earnings window: every sale from the platform's first day to now. Data, not words. */
 const EARNINGS_FROM = '2000-01-01T00:00:00.000Z';
-
-type T = ReturnType<typeof roomCopy.useCopy>['t'];
-const TIER_WORDS: Record<string, string> = { none: 'Not verified', basic: 'Basic', full: 'Full', institutional: 'Institutional' };
-const tierWords = (tier: string | null) => (tier ? (TIER_WORDS[tier] ?? tier) : '—');
-const day = (iso: string) => iso.slice(0, 10);
+const VIEWS = ['list', 'mine', 'earnings', 'publish'] as const;
 
 export function SignalsRoom({ path }: { path: string }) {
   const url = new URL(path, 'http://x');
@@ -36,37 +20,16 @@ export function SignalsRoom({ path }: { path: string }) {
   return <SignalsHub view={view === 'mine' || view === 'earnings' ? view : 'list'} />;
 }
 
-function SignalsNav({ active }: { active: 'list' | 'mine' | 'earnings' | 'publish' }) {
+function SignalsNav({ active }: { active: (typeof VIEWS)[number] }) {
   const { t } = roomCopy.useCopy();
-  const links: Array<{ id: typeof active; label: string; href: string }> = [
-    { id: 'list', label: t('Signals'), href: SIGNALS },
-    { id: 'mine', label: t('My signals'), href: `${SIGNALS}?view=mine` },
-    { id: 'earnings', label: t('Earnings'), href: `${SIGNALS}?view=earnings` },
-    { id: 'publish', label: t('Publish a signal'), href: PUBLISH },
-  ];
   return (
     <nav className="lt-actions" aria-label={t('Signal sections')}>
-      {links.map((l) => (
-        <a key={l.id} href={l.href} aria-current={l.id === active ? 'page' : undefined}>
+      {signalLinks(t).map((l, i) => (
+        <a key={l.href} href={l.href} aria-current={VIEWS[i] === active ? 'page' : undefined}>
           {l.label}
         </a>
       ))}
     </nav>
-  );
-}
-
-function VettingNote({ vetting }: { vetting: SignalVetting }) {
-  const { t } = roomCopy.useCopy();
-  return (
-    <InfoNote>
-      {t('Vetting passed', {
-        date: day(vetting.passedAt),
-        tier: tierWords(vetting.tierSeen),
-        count: String(vetting.fillsSeen),
-        minTier: tierWords(vetting.minTier),
-        minFills: String(vetting.minFills),
-      })}
-    </InfoNote>
   );
 }
 
@@ -109,13 +72,11 @@ function SignalList() {
   return (
     <PageSection title={t('Published signals')} headingLevel={2} actions={<Freshness live={list} staleAfterMs={180_000} />}>
       <Table
+        {...liveRows(list)}
         label={t('Published signals')}
         columns={columns}
         rows={list.data ?? []}
         getRowId={(s) => s.id}
-        status={list.status === 'loading' ? 'loading' : list.status === 'error' ? 'error' : 'ready'}
-        onRetry={list.reload}
-        errorState={list.failure ? <RefusalNote failure={list.failure} retry={list.reload} /> : undefined}
         emptyState={<EmptyState title={t('No signals are published')} reason={t('Published signals are listed here.')} />}
         scroll
       />
@@ -126,7 +87,6 @@ function SignalList() {
 
 function MySignals() {
   const { t } = roomCopy.useCopy();
-  // The session itself, not the context (always present): null until the boot refresh brings a token.
   const { session } = useSession();
   const api = createRoomApi(useApi());
   const mine = useLive((signal) => api.mySignals(signal), `my-signals:${session ? 'in' : 'out'}`, 60_000);
@@ -186,13 +146,11 @@ function MySignals() {
         </div>
       ) : null}
       <Table
+        {...liveRows(mine)}
         label={t('Your signals')}
         columns={columns}
         rows={mine.data?.signals ?? []}
         getRowId={(s) => s.id}
-        status={mine.status === 'loading' ? 'loading' : mine.status === 'error' ? 'error' : 'ready'}
-        onRetry={mine.reload}
-        errorState={mine.failure ? <RefusalNote failure={mine.failure} retry={mine.reload} /> : undefined}
         emptyState={
           <EmptyState
             title={t('You have no signals')}
@@ -208,7 +166,6 @@ function MySignals() {
 
 function Earnings() {
   const { t } = roomCopy.useCopy();
-  // The session itself, not the context (always present): null until the boot refresh brings a token.
   const { session } = useSession();
   const api = createRoomApi(useApi());
   const earnings = useLive(
@@ -228,13 +185,11 @@ function Earnings() {
   return (
     <PageSection title={t('Earnings by asset')} headingLevel={2} actions={<Freshness live={earnings} staleAfterMs={180_000} />}>
       <Table
+        {...liveRows(earnings)}
         label={t('Earnings by asset')}
         columns={columns}
         rows={earnings.data?.assets ?? []}
         getRowId={(r) => r.assetId}
-        status={earnings.status === 'loading' ? 'loading' : earnings.status === 'error' ? 'error' : 'ready'}
-        onRetry={earnings.reload}
-        errorState={earnings.failure ? <RefusalNote failure={earnings.failure} retry={earnings.reload} /> : undefined}
         emptyState={<EmptyState title={t('No sales')} reason={t('Sales of your monthly fee signals show here.')} />}
         scroll
       />

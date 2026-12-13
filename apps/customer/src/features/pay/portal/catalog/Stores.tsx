@@ -1,5 +1,3 @@
-// volt-room: /pay/settings/stores
-// volt-room: portal:settings-stores
 import { useState } from 'react';
 import type { MerchantStore } from '@intafaced/contracts/merchant-stores';
 import type { PortalApi } from '../api';
@@ -13,7 +11,6 @@ import { Button, Field } from '@intafaced/ui/lit';
 import { Empty, EntityList, Failure, Freshness, Loading, MoreFooter, Section, SelectField } from '../volt/parts';
 import { dateTimeFormatter } from '@intafaced/i18n/display';
 
-/** The time zone this browser runs in: a sensible first choice for a store's own. */
 const browserZone = () => {
   try {
     return dateTimeFormatter().resolvedOptions().timeZone || 'UTC';
@@ -22,11 +19,6 @@ const browserZone = () => {
   }
 };
 
-/**
- * `/pay/settings/stores` (M-adv-org-access-05, J-merchant-03 step 6): the business's stores, open ones first. The roles
- * that manage products add a store and archive or reopen one; a store is never deleted. Each product's page says where
- * it is sold.
- */
 function Stores({ portal }: { portal: PortalApi }) {
   const { t } = c.useCopy();
   const may = useMayAddProducts();
@@ -120,7 +112,6 @@ function StoreCreate({ portal, onAdded }: { portal: PortalApi; onAdded: () => vo
   const [address, setAddress] = useState('');
   const [timezone, setTimezone] = useState(browserZone);
   const body = { name: name.trim(), ...(address.trim() ? { address: address.trim() } : {}), timezone: timezone.trim() };
-  // One request id per body: a retry after a lost answer makes one store, and any change is a new request.
   const request = useBodyRequestId('catalog:store-new', body);
   const [busy, setBusy] = useState(false);
   const [shown, setShown] = useState(false);
@@ -181,7 +172,6 @@ function StoreCreate({ portal, onAdded }: { portal: PortalApi; onAdded: () => vo
   );
 }
 
-/** `/pay/settings/stores` on the settings template: every role reads; the page gates adding and archiving. */
 export function StoresRoom({ portal }: { portal: PortalApi }) {
   const { t } = c.useCopy();
   return (

@@ -1,6 +1,3 @@
-// Reads a service's tRPC tree: each procedure's dotted path, the file and node it is written at, and its chain
-// (`guard(...).input(I).output(O).query(H)`). Follows nested `router({...})`, local consts, `...spread`s and
-// `createXRouter(...)` calls into other files.
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { bindingOf, calleeName, keyOf, load, resolveRelative, walk } from './ast.mjs';
@@ -11,10 +8,7 @@ import { wrappedInScope, wrappedUse } from './wrapped-check.mjs';
 
 const LEAF = new Set(['query', 'mutation']);
 
-/** The root router: `create<Name>Router` in `src/router.ts` whose body returns `router({...})`. */
 function rootOf(serviceDir, fnName) {
-  // The router a service serves, `export const appRouter = ...` in src/index.ts, when it has one: it holds every part
-  // (svc-identity merges some twenty create*Router parts there), and the router.ts root is one of them.
   const index = join(serviceDir, 'src', 'index.ts');
   if (!fnName && existsSync(index)) {
     const q = load(index);
@@ -36,17 +30,12 @@ function rootOf(serviceDir, fnName) {
   return { p, node: returned(p, fn) };
 }
 
-/** What a function returns: its arrow body or the argument of its last top-level `return`. */
 function returned(p, fn) {
   if (fn.body?.type !== 'BlockStatement') return fn.body;
   const rets = fn.body.body.filter((s) => s.type === 'ReturnStatement');
   return rets.at(-1)?.argument;
 }
 
-/**
- * Every procedure under `root`, by dotted path. Paths it cannot follow land in `unread` with the reason, so nothing is
- * guessed.
- */
 export function procedures(serviceDir, fnName) {
   const root = rootOf(serviceDir, fnName);
   const out = new Map();
@@ -55,7 +44,6 @@ export function procedures(serviceDir, fnName) {
   const seen = new Set();
   const visit = (p, node, prefix, depth, env = undefined) => {
     if (!node || depth > 40) return;
-    // A wrapper and what it wraps can start at one offset (`a?.b` and `a.b`), so the type is part of the key.
     const key = `${p.file}:${node.start}:${node.type}:${prefix}`;
     if (seen.has(key)) return;
     seen.add(key);
@@ -105,7 +93,6 @@ export function procedures(serviceDir, fnName) {
         return;
       }
       if (node.callee.type === 'Identifier') {
-        // A factory's parameters are read as the arguments this call passes (defined.mjs).
         const target = functionOf(p, node.callee, node.callee.name);
         if (target) return visit(target.p, returned(target.p, target.fn), prefix, depth + 1, boundParams(target.fn, node, p, env));
       }
@@ -127,8 +114,6 @@ export function procedures(serviceDir, fnName) {
       unread.push({ path: `${prefix}*`, why: `name ${node.name} not followed (${b.kind})`, file: p.file, at: node.start });
       return;
     }
-    // A router behind a switch (`flag ? live : empty`, `a ?? b`): every branch's procedures. A record is the same call
-    // whether or not its branch is mounted; unmounted, it is refused exactly as the call by name was.
     if (node.type === 'ConditionalExpression') {
       visit(p, node.consequent, prefix, depth + 1, env);
       visit(p, node.alternate, prefix, depth + 1, env);
@@ -140,7 +125,6 @@ export function procedures(serviceDir, fnName) {
       return;
     }
     if (node.type === 'MemberExpression' && !node.computed && node.property.type === 'Identifier') {
-      // `...campaigns.customer`: the property of an object a local, an import or a route builder's return gives.
       const obj = objectValue(p, node.object);
       const prop = obj?.node.properties.find((pr) => pr.type === 'Property' && keyOf(pr) === node.property.name);
       if (prop) return visit(obj.p, prop.value, prefix, depth + 1);
@@ -148,8 +132,6 @@ export function procedures(serviceDir, fnName) {
     unread.push({ path: `${prefix}*`, why: `${node.type} not followed`, file: p.file, at: node.start });
   };
   visit(root.p, root.node, '', 0);
-  // Two procedures under one path (a switch's live and stand-in branches): neither is the record, so both are named.
-  // garden/no-switch-router refuses a new one where it is written.
   for (const path of twice) {
     unread.push({ path, why: 'two procedures under one path (a switch router)', file: out.get(path).p.file });
     out.delete(path);
@@ -157,7 +139,6 @@ export function procedures(serviceDir, fnName) {
   return { procedures: out, unread };
 }
 
-/** A function a call names: declared in this file or imported from a relative file. */
 function functionOf(p, at, name) {
   const b = bindingOf(p, at, name);
   if (b.kind === 'function') return { p, fn: b.declaration };
@@ -170,7 +151,6 @@ function functionOf(p, at, name) {
   return undefined;
 }
 
-/** The file and name declaring what an import binding names, through re-exports (defined.mjs). */
 function importedFrom(p, b) {
   const file = resolveRelative(p.file, b.from);
   return file ? exportOf(load(file), b.imported) : undefined;
@@ -187,7 +167,6 @@ function exportedFunction(q, name) {
   return undefined;
 }
 
-/** The object literal an expression stands for: through locals, imports, parentheses and a function's return. */
 function objectValue(p, node, depth = 0) {
   if (!node || depth > 12) return undefined;
   if (node.type === 'ObjectExpression') return { p, node };
@@ -199,8 +178,6 @@ function objectValue(p, node, depth = 0) {
     node.type === 'ChainExpression'
   )
     return objectValue(p, node.expression, depth + 1);
-  // An object behind a switch (`ready ? build() : null`, `a && b`): the one branch that gives an object. Two that do are
-  // not guessed between.
   const branches =
     node.type === 'ConditionalExpression'
       ? [node.consequent, node.alternate]
@@ -237,10 +214,6 @@ function exported(q, name) {
   return undefined;
 }
 
-/**
- * A procedure's chain read from its leaf: the guard it starts from, its `.input()` and `.output()`, and its handler.
- * `problem` names anything a record can't hold (a `.use()`, two inputs, a guard of its own).
- */
 export function chainOf(proc) {
   const { p, node } = proc;
   const kind = node.callee.property.name === 'query' ? 'query' : 'mutation';
@@ -264,12 +237,9 @@ export function chainOf(proc) {
     } else break;
     cur = cur.callee.object;
   }
-  // The service's founder guard is named on the record and handed to the mount where the procedure stood (founder-guard.mjs).
   const guard = founderAccess(p, cur) ?? guardOf(p, cur, problems);
-  // A wrapped check is written where the record mounts: it must read there what it read at its guard.
   if (guard?.check?.inline && !wrappedInScope(p, node, guard.check))
     problems.push('guard use() chained: its wrapped check reads a name that means something else where the record mounts');
-  // So must a check of this file handed as the guard's `check` option: the mount is handed it by the same name.
   if (guard?.check?.names && !guard.check.inline && guard.check.file === p.file && !wrappedInScope(p, node, guard.check))
     problems.push(`guard check ${guard.check.name} means something else where the record mounts`);
   if (!output) problems.push('no .output(): the record has no answer schema to take');
@@ -279,15 +249,10 @@ export function chainOf(proc) {
 
 const ACCESS_OPTS = new Set(['module', 'plane', 'tier', 'person', 'ownSession', 'check']);
 
-/**
- * Guards whose check no record field says, so their calls stay by name: each with the reason. Naming one here only ever
- * keeps a call; it never moves one.
- */
 const KEPT_GUARDS = new Map([
   ['coachRunProcedure', 'checks agents:execute with its own refusal codes before the person-only check; no record field says that'],
 ]);
 
-/** What an expression stands for, through parentheses, `as const`, a guard function's bound parameters and local consts. */
 function valueOf(p, node, env, depth = 0) {
   if (!node || depth > 12) return undefined;
   if (
@@ -314,13 +279,11 @@ function valueOf(p, node, env, depth = 0) {
   return { p, node };
 }
 
-/** The literal an expression stands for (a string, number or boolean), or undefined. */
 function literalOf(p, node, env) {
   const v = valueOf(p, node, env);
   return v?.node.type === 'Literal' && ['string', 'number', 'boolean'].includes(typeof v.node.value) ? v.node.value : undefined;
 }
 
-/** The record's `access` for a guard expression, as source text, or a problem. */
 function guardOf(p, node, problems, depth = 0, env = undefined) {
   const kept = keptName(p, node, env);
   if (kept) {
@@ -341,14 +304,12 @@ function guardOf(p, node, problems, depth = 0, env = undefined) {
       return guardOf(bound.p, bound.node, problems, depth + 1, bound.env);
     }
     if (b.kind === 'var' && b.declarator.init) return guardOf(p, b.declarator.init, problems, depth + 1);
-    // A shared guard of the service's own file that checks more than its scope (`export const opsProcedure = ….use(…)`).
     if (b.kind === 'import') {
       const file = resolveRelative(p.file, b.from);
       const q = file ? load(file) : undefined;
       const init = q ? exported(q, b.imported) : undefined;
       if (init && checkedUse(q, init)) return guardOf(q, init, problems, depth + 1);
     }
-    // contracts' protectedProcedure is signedInProcedure() with no module: the same `authed` check and nothing more.
     if (node.name === 'protectedProcedure' && b.kind === 'import' && /^@intafaced\/contracts(\/trpc)?$/.test(b.from ?? ''))
       return { text: "{ caller: 'signedIn' }", base: node };
     problems.push(`guard ${node.name} (${b.kind}) is not one a record names`);
@@ -359,9 +320,6 @@ function guardOf(p, node, problems, depth = 0, env = undefined) {
     return undefined;
   }
   if (node.callee.type === 'MemberExpression') {
-    // A scope guard and one check of the service's own (`.use(({ ctx, next }) => { check(ctx); return next(); })`): the
-    // record names the check (guard-check.mjs).
-    // Or that check inside the service's own error mapper (wrapped-check.mjs): the mount is handed it without `next()`.
     const used = checkedUse(p, node) ?? wrappedUse(p, node);
     const base = used ? guardOf(p, used.base, [], depth + 1, env) : undefined;
     const access = base ? withCheck(base, used.check) : undefined;
@@ -369,11 +327,8 @@ function guardOf(p, node, problems, depth = 0, env = undefined) {
     problems.push(`guard ${calleeName(node)}() chained: not one a record names`);
     return undefined;
   }
-  // A guard a function of the service's own returns (`operator('admin:read')`, `executeProcedure()`): read what it
-  // returns, its parameters bound to this call's arguments.
   if (node.callee.type === 'Identifier' && !BUILDERS.has(node.callee.name)) {
     const target = functionOf(p, node.callee, node.callee.name);
-    // Only a function that is its one returned guard: a body with any other statement may return another guard.
     const single =
       target &&
       (target.fn.body?.type !== 'BlockStatement' ||
@@ -397,7 +352,6 @@ function guardOf(p, node, problems, depth = 0, env = undefined) {
     const v = literalOf(p, n, env);
     return v === undefined ? undefined : String(v);
   };
-  // The service's own check a guard's options hand it (`GuardOptions.check`), as `checkedUse` gives one; set by `opts`.
   let check;
   const opts = (n, allowed) => {
     if (!n) return '';
@@ -406,8 +360,6 @@ function guardOf(p, node, problems, depth = 0, env = undefined) {
     const parts = [];
     for (const prop of v.node.properties) {
       const k = prop.type === 'Property' ? keyOf(prop) : undefined;
-      // The service's own check (`GuardOptions.check`) is named on the record; the mount takes it from the service's parts,
-      // or is handed it by name where the record mounts (`partsFor`).
       if (k === 'check' && allowed.has(k) && prop.value.type === 'Identifier') {
         parts.push(`check: '${prop.value.name}'`);
         check = optionCheck(v.p, prop.value);
@@ -461,7 +413,6 @@ function guardOf(p, node, problems, depth = 0, env = undefined) {
   }
   if (name === 'serviceProcedureFor') {
     const list = literals(args[0]);
-    // `forbidden`: the door's own wording for an unlisted caller, which the record keeps.
     const rest = opts(args[1], new Set(['forbidden']));
     if (!list || rest === null) {
       problems.push('serviceProcedureFor arguments a record cannot copy');
@@ -470,7 +421,6 @@ function guardOf(p, node, problems, depth = 0, env = undefined) {
     return { text: `{ caller: 'service', callers: [${list.join(', ')}]${rest} }` };
   }
   if (name === 'personProcedure') {
-    // `personProcedure()` or `personProcedure(null, …)`: no scope; else the scope, then the guards a record copies.
     const none = !args[0] || (args[0].type === 'Literal' && args[0].value === null);
     const scope = none ? undefined : literalOf(p, args[0], env);
     const rest = opts(args[1], new Set(['module', 'plane', 'tier']));
@@ -487,7 +437,6 @@ function guardOf(p, node, problems, depth = 0, env = undefined) {
   return undefined;
 }
 
-/** The guard builders a record names (the rest of `guardOf`); any other call is a function of the service's own. */
 const BUILDERS = new Set([
   'scopedProcedure',
   'signedInProcedure',
@@ -497,13 +446,11 @@ const BUILDERS = new Set([
   'personProcedure',
 ]);
 
-/** The name of a kept guard this expression is, or calls: `founder`, `opsProcedure`, `coachRunProcedure()`. */
 function keptName(p, node, env) {
   const id =
     node?.type === 'CallExpression' && node.callee.type === 'Identifier' ? node.callee : node?.type === 'Identifier' ? node : undefined;
   if (!id || !KEPT_GUARDS.has(id.name)) return undefined;
   const b = bindingOf(p, id, id.name);
-  // A parameter bound to an argument is read through that argument; an unbound one is the guard the name says.
   if (b.kind === 'param' && env?.has(id.name)) return undefined;
   return id.name;
 }

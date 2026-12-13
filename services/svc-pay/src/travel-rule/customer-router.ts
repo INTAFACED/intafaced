@@ -3,20 +3,10 @@ import { z } from 'zod';
 import { travelRuleToTrpcError } from './errors.js';
 import { customerStatusSchema } from './schemas.js';
 import type { TravelRuleService } from './service.js';
+import { makeTrpcWrap } from '../namespaces/trpc-domain-error.js';
 
-async function wrap<T>(fn: () => Promise<T>): Promise<T> {
-  try {
-    return await fn();
-  } catch (error) {
-    throw travelRuleToTrpcError(error);
-  }
-}
+const wrap = makeTrpcWrap(travelRuleToTrpcError);
 
-/**
- * `travelRule.status.get` (W-compliance-notices-04): the caller's own withdrawal's travel-rule status, with the fields
- * still to give and the wait deadline. `trade:read`; the user id comes from the token, so another account's withdrawal
- * reads as not found. The founder side is `founderAdmin.travelRule.*`.
- */
 export function createTravelRuleCustomerRouter(service: TravelRuleService) {
   return router({
     travelRule: router({

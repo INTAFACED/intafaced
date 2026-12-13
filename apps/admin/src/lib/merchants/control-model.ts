@@ -1,19 +1,6 @@
 import type { MerchantControlProfile, PayCap, PayPricingRule } from '@intafaced/contracts';
 import { compareDecimal, formatAmount, isDecimalString, permille } from '@/lib/money';
 
-/**
- * Merchant control room (svc-pay `founderAdmin.control.*`, `founderAdmin.changes.*`).
- *
- * The profile, approval and halt shapes come from `@intafaced/contracts`. The tier, pricing-rule and usage
- * views live in svc-pay (`control/schemas.ts`) and are not published yet, so their shapes are mirrored here
- * by hand and parsed strictly: anything that is not exactly that shape reads as "invalid" and the page says
- * so, never a half-filled table. The service validates every change again; the rules below only give the
- * founder an answer before the round trip, in plain English.
- *
- * Nothing in this file carries a commercial number. Forms start empty; an unset section is "not configured:
- * payments refuse", never a placeholder.
- */
-
 interface Threshold {
   readonly assetCode: string;
   readonly amount: string;
@@ -222,7 +209,6 @@ export function asUsage(raw: unknown): UsageView | null {
   return { merchantId: raw.merchantId, tierId: raw.tierId, asOf: raw.asOf, rows };
 }
 
-/** 150 -> "1.50% (150 bps)". Integer arithmetic only. */
 export function bpsText(bps: number): string {
   return `${Math.floor(bps / 100)}.${String(bps % 100).padStart(2, '0')}% (${bps} bps)`;
 }
@@ -242,12 +228,10 @@ export const LAYER_LABEL: Record<PricingRuleView['layer'], string> = { global: '
 const LAYER_RANK: Record<PricingRuleView['layer'], number> = { merchant: 3, tier: 2, global: 1 };
 
 export interface UsageMeter {
-  /** 0 to 1000, for the bar width only. Null when usage is not measured (a per-payment cap has no counter). */
   readonly permille: number | null;
   readonly state: 'unmeasured' | 'ok' | 'near' | 'full';
 }
 
-/** "Near" is a display label at 80% used; it gates nothing. */
 export function usageMeter(row: Pick<UsageRow, 'limit' | 'used'>): UsageMeter {
   if (row.used === null || !isDec(row.used) || !isDec(row.limit)) return { permille: null, state: 'unmeasured' };
   if (compareDecimal(row.limit, '0') === 0) return { permille: 1000, state: 'full' };
@@ -257,11 +241,9 @@ export function usageMeter(row: Pick<UsageRow, 'limit' | 'used'>): UsageMeter {
 
 export interface PricingChainRow {
   readonly assetCode: string;
-  /** Every layer that has a rule for this asset, most specific first. The first one is the one in force. */
   readonly layers: { rule: PricingRuleView; inForce: boolean }[];
 }
 
-/** Group the three layers' rules by asset. The most specific layer with a rule for an asset wins (merchant, then tier, then global). */
 export function pricingChain(rules: readonly PricingRuleView[]): PricingChainRow[] {
   const assets = [...new Set(rules.map((r) => r.assetCode))].sort();
   return assets.map((assetCode) => {
@@ -334,7 +316,6 @@ const EMPTY_CHANGE_FORM: ChangeFormValues = {
   reason: '',
 };
 
-/** The change as the service takes it. */
 export type ControlChange =
   | { kind: 'set_tier'; tierId: string; archetypeId: string | null }
   | { kind: 'set_caps'; caps: PayCap[] }
@@ -460,8 +441,6 @@ export function buildControlChange(v: ChangeFormValues, merchantId: string): Bui
   return change && Object.keys(errors).length === 0 ? { ok: true, change, reason: v.reason.trim() } : { ok: false, errors };
 }
 
-// ── strict reader for a change that travels as text (the second founder's paste) ──
-
 function acceptControlChange(raw: unknown, merchantId: string): ControlChange | null {
   if (!isRec(raw)) return null;
   if (raw.kind === 'set_tier') {
@@ -478,7 +457,6 @@ function acceptControlChange(raw: unknown, merchantId: string): ControlChange | 
   }
   if (raw.kind === 'set_reserve') {
     const reserve = Object.keys(raw).sort().join(',') === 'kind,reserve' ? asReserve(raw.reserve) : undefined;
-    // A reserve is a percentage AND a hold period, or neither: the same rule the form and the service apply.
     return reserve && (reserve.rollingReserveBps === null) === (reserve.holdDays === null) ? { kind: 'set_reserve', reserve } : null;
   }
   if (raw.kind === 'set_pricing' && Object.keys(raw).sort().join(',') === 'kind,pricing') {
@@ -561,7 +539,6 @@ export function summariseControlChange(change: ControlChange, tiers: readonly Ti
   ]);
 }
 
-/** Starting values for the form: the merchant's own current numbers where there are any, never an invented default. */
 export function formFromProfile(profile: MerchantControlProfile | null, merchantRules: readonly PricingRuleView[]): ChangeFormValues {
   const base: ChangeFormValues = { ...EMPTY_CHANGE_FORM, caps: [{ ...EMPTY_CAP }], bands: [{ ...EMPTY_BAND }] };
   if (!profile) return base;
@@ -611,7 +588,6 @@ export function parseHandoff(text: string): Handoff | null {
     if (!isRec(raw) || raw.v !== 1) return null;
     if (!isStr(raw.requestId) || !UUID.test(raw.requestId) || !isStr(raw.merchantId) || !UUID.test(raw.merchantId)) return null;
     if (!isStr(raw.expectedVersion) || !/^(?:0|[1-9]\d{0,39})$/.test(raw.expectedVersion) || !isStr(raw.reason)) return null;
-    // The reason is read by the second founder: bounded like the service bounds it, never an unlimited block of text.
     if (validateReason(raw.reason) !== null || raw.reason.trim() !== raw.reason) return null;
     const change = acceptControlChange(raw.change, raw.merchantId.toLowerCase());
     return change
@@ -633,15 +609,12 @@ const stable = (v: unknown): string =>
     isRec(x) ? Object.fromEntries(Object.entries(x).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))) : x,
   );
 
-/** Is this the same change, for the same reason, as the one a request reference was already issued for? */
 export function isSameChange(a: { change: ControlChange; reason: string } | null, b: { change: ControlChange; reason: string }): boolean {
   return a !== null && a.reason === b.reason && stable(a.change) === stable(b.change);
 }
 
 const sortRules = <T extends { assetCode: string }>(list: readonly T[]) =>
   [...list].sort((a, b) => (a.assetCode < b.assetCode ? -1 : a.assetCode > b.assetCode ? 1 : 0));
-
-// Amounts are compared by VALUE (the service re-formats them: "0.30" comes back as "0.3"), never as strings.
 
 const amountEq = (a: string, b: string): boolean => (isDec(a) && isDec(b) ? compareDecimal(a, b) === 0 : a === b);
 const capKey = (c: PayCap): string => (c.kind === 'beneficiaries_per_day' ? c.kind : `${c.kind}:${c.assetCode}`);
@@ -652,7 +625,6 @@ const capEq = (a: PayCap, b: PayCap): boolean =>
 
 type CapMap = Map<string, PayCap>;
 const capMap = (list: readonly PayCap[]): CapMap => new Map(list.map((c) => [capKey(c), c]));
-/** svc-pay `effectiveCaps`: the tier's caps, each replaced by the merchant's own entry of the same kind and asset. */
 const mergeCaps = (tierCaps: readonly PayCap[], override: readonly PayCap[]): CapMap => {
   const merged = capMap(tierCaps);
   for (const c of override) merged.set(capKey(c), c);
@@ -688,17 +660,6 @@ const rulesEq = (a: readonly PayPricingRule[] | null, b: readonly PayPricingRule
 };
 const merchantLayer = (p: MerchantControlProfile): PayPricingRule[] => (p.pricing ?? []).filter((r) => r.layer === 'merchant');
 
-/**
- * After a confirm, does what the service reports hold exactly the change the second founder was shown, and nothing else?
- *
- * The second founder reads the change from a pasted request, so this is a check on the service's answer, on top of the
- * service refusing a confirm whose hash differs. It models the service exactly: same merchant and request, the version
- * advanced once, and every section equal to what it was or to what the change sets. Caps are the tier's caps merged per
- * kind with the merchant's own (svc-pay `effectiveCaps`), so a partial override keeps the tier's other kinds. Amounts compare by value.
- *
- * `tiers` are the tier definitions this page was loaded with. If a tier was edited since, the expectation is off: the
- * caller asks `relevantTiersChanged` before calling a failure an incident.
- */
 export function verifyConfirmResult(input: {
   handoff: Handoff;
   pageMerchantId: string;
@@ -727,7 +688,6 @@ export function verifyConfirmResult(input: {
   };
 
   if (change.kind === 'set_caps') {
-    // The service refuses caps for a merchant with no tier, so a confirm for one cannot have happened.
     const tier = tiers.find((t) => t.id === before.tierId);
     if (!tier) return false;
     return (
@@ -747,16 +707,13 @@ export function verifyConfirmResult(input: {
     return unchanged.tier && unchanged.archetype && unchanged.caps && unchanged.reserve && rulesEq(after.pricing, wantPricing);
   }
 
-  // set_tier: the archetype is the one asked for or, when none was, the new tier's own.
   const next = tiers.find((t) => t.id === change.tierId);
   if (!next) return false;
   if (after.tierId !== change.tierId || after.archetypeId !== (change.archetypeId ?? next.archetype)) return false;
-  // This merchant's own entries (not visible as such in the profile) carry over to the new tier.
   const old = before.tierId === null ? null : (tiers.find((t) => t.id === before.tierId) ?? null);
   if (before.tierId !== null && !old) return false;
   let capsOk: boolean;
   if (!old) {
-    // No tier before: the merchant's own caps (if any) were hidden, so only the new tier's keys can be required.
     capsOk = afterCaps !== null && next.caps.every((c) => afterCaps.has(capKey(c)));
   } else {
     const oldMap = capMap(old.caps);
@@ -769,7 +726,6 @@ export function verifyConfirmResult(input: {
       const tierNext = nextMap.get(k);
       const forcedOwn = was !== undefined && (tierWas === undefined || !capEq(was, tierWas));
       if (forcedOwn) return now !== undefined && capEq(now, was);
-      // Not visibly the merchant's own: it may still be an override that equals the old tier's value.
       const keepsOld = was === undefined ? now === undefined : now !== undefined && capEq(now, was);
       if (was === undefined) return tierNext ? now !== undefined && capEq(now, tierNext) : now === undefined;
       return keepsOld || (tierNext ? now !== undefined && capEq(now, tierNext) : now === undefined);
@@ -781,7 +737,6 @@ export function verifyConfirmResult(input: {
   return capsOk && reserveOk && rulesEq(merchantLayer(after), merchantLayer(before));
 }
 
-/** Did a tier this check depends on change after the page loaded it? Then a failed check cannot be called an incident: reload. */
 export function relevantTiersChanged(
   handoff: Handoff,
   before: MerchantControlProfile,
@@ -791,7 +746,6 @@ export function relevantTiersChanged(
   const ids = new Set(
     [before.tierId, handoff.change.kind === 'set_tier' ? handoff.change.tierId : null].filter((x): x is string => x !== null),
   );
-  // Only the fields verifyConfirmResult reads. A set_tier itself bumps `merchants`, which must not count as an edit.
   const relevant = (t: TierView | undefined) => (t ? { id: t.id, archetype: t.archetype, caps: t.caps, reserve: t.reserve } : null);
   return [...ids].some((id) => {
     const a = pageTiers.find((t) => t.id === id);
@@ -813,17 +767,11 @@ function span(ms: number): string {
   return `${Math.floor(s / 86_400)} d ${Math.floor((s % 86_400) / 3600)} h`;
 }
 
-/** "3 h 5 min" since an ISO time, or null when the time cannot be read. */
 export function waitedText(since: string, now: Date): string | null {
   const t = Date.parse(since);
   return Number.isFinite(t) ? span(now.getTime() - t) : null;
 }
 
-/**
- * How long a request has waited, and how much of its own validity window is left.
- * No SLA number has been agreed, so "soon" is relative to each request's own window: the last quarter of the
- * time between being asked and expiring. This is a display label; the service alone decides expiry.
- */
 export function ageView(createdAt: string, expiresAt: string, now: Date): AgeView {
   const created = Date.parse(createdAt);
   const expires = Date.parse(expiresAt);

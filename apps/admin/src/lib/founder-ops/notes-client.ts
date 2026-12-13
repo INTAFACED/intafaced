@@ -1,7 +1,6 @@
 import { founderMutationHeaders } from '@/lib/founder-browser';
 import type { OperatorNote } from './notes';
 
-/** Browser hop to `/api/merchants/notes`. The CSRF nonce is fetched per call; no token is ever stored. */
 export type NotesReply =
   | { readonly ok: true; readonly note: OperatorNote }
   | { readonly ok: false; readonly title: string; readonly body: string; readonly next: string };

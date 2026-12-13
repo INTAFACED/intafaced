@@ -1,4 +1,3 @@
-// volt-room: /trade/orders
 import { useMemo, useRef, useState } from 'react';
 import { Button, EmptyState, DateInput } from '@intafaced/ui/lit';
 import { SelectField } from '@intafaced/ui/lit/templates';
@@ -28,7 +27,6 @@ const SIDES = ['buy', 'sell'] as const;
 const STATES = ['closed', 'canceled', 'rejected', 'expired'] as const;
 const TYPES = ['market', 'limit', 'stop_limit', 'stop'] as const;
 
-/** The service's typed refusals of a filter, which the page says in its own words. */
 const FILTER_CODES: Record<string, 'filter' | 'from' | 'to' | 'range' | 'cursor'> = {
   'trade.invalid_filter': 'filter',
   'trade.invalid_since': 'from',
@@ -36,16 +34,11 @@ const FILTER_CODES: Record<string, 'filter' | 'from' | 'to' | 'range' | 'cursor'
   'trade.invalid_cursor': 'cursor',
 };
 
-/** The spot half's address: `?product=spot` once the plain address may open the venue half. */
 function spotAddress(path: string, query: string): string {
   if (new URL(path, location.origin).searchParams.get('product') !== 'spot') return `/trade/orders${query}`;
   return query === '' ? '/trade/orders?product=spot' : `/trade/orders?product=spot&${query.slice(1)}`;
 }
 
-/**
- * Order history (`/trade/orders`, `/trade/orders?product=spot`): the orders that have ended, filtered by side, state, type and dates by the service
- * itself, a page at a time. The filters live in the address, so a link keeps them and a mistyped one is refused in words.
- */
 export function OrderHistoryRoom({ path }: { path: string }) {
   const { t } = ordersCopy.useCopy();
   const { api, userId } = useSession();
@@ -75,7 +68,6 @@ export function OrderHistoryRoom({ path }: { path: string }) {
       return result;
     });
   }, `order-history:${key}`);
-  // Older pages read onto this read's first page; a new read (filters, refresh) starts from its own.
   const [paged, setPaged] = useState<{ key: string; state: State } | null>(null);
   const [readKey, setReadKey] = useState(key);
   if (readKey !== key) {

@@ -1,7 +1,3 @@
-// The redesign's workspace picture (S01, issue 12921): the chart's head ends with a ⋮, as every other panel's head does
-// (drawing, indicators, comparisons, then ⋮ at 1854 of 2528). The desk ended it with a gear. Now the chart's panel menu is
-// drawn with the same ⋮ mark as Recent orders' head, in the grey of the chart's other keys, and it still opens the same
-// menu (Go to date first). Checked on the Trade layout at 1710x985 and 1440x900.
 import { expect, test } from '@playwright/test';
 import { openDesk, useDemoNode } from '../testing/desk-fit.test-util.mjs';
 
@@ -31,7 +27,6 @@ for (const { width, height } of [
         label: last.getAttribute('aria-label'),
         mark: last.querySelector('svg').innerHTML,
         grey: getComputedStyle(last).color === getComputedStyle(first).color,
-        // Nothing the head draws sits after it.
         lastInHead: [...h.querySelectorAll('button')].every(
           (b) => b.getClientRects().length === 0 || b.getBoundingClientRect().right <= l.right + 0.5,
         ),
@@ -40,7 +35,6 @@ for (const { width, height } of [
     });
     expect(drawn).toEqual({ label: 'Panel menu', mark: panelMark, grey: true, lastInHead: true, inHead: true });
 
-    // Pressed, it opens the chart's own menu, as the gear did.
     await chart.locator('.chart-tools').getByRole('button', { name: 'Panel menu' }).click();
     await expect(page.getByTestId('perps-chart-go-to-date')).toBeVisible();
     await expect(page.getByTestId('perps-chart-bar-replay')).toBeVisible();

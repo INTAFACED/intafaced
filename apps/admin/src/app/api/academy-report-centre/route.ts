@@ -4,18 +4,6 @@ import { adminSessionErrorResponse } from '@/lib/founder-session';
 import { moduleDisabledResponse } from '@/lib/modules';
 import { changeReports, isReportsOp, loadReportFile, loadReports } from '@/lib/academy/analytics-server';
 
-/**
- * The Academy reports centre (AC-analytics-02).
- *
- *   GET                  every report task not deleted, newest first, and the founder's next request number
- *   GET ?task=<uuid>     a finished task's stored file as a CSV download, with its SHA-256
- *   POST { op: 'request', kind: 'learners', tag: <tag> | null, n }   requests report n; the report sweep runs it
- *   POST { op: 'abort', taskId }    stops a requested or running report; it never gets a file
- *   POST { op: 'delete', taskId }   takes a task off the list and drops its file
- *
- * Founder-only. svc-academy records the founder from their own token.
- */
-
 export const dynamic = 'force-dynamic';
 
 const NO_STORE = { 'cache-control': 'no-store' } as const;
@@ -46,7 +34,6 @@ export async function GET(request: Request) {
     const read = await loadReportFile(session, task);
     if (!('file' in read)) return Response.json(read.reply, { status: read.status, headers: NO_STORE });
     const { file } = read;
-    // The stored file, byte for byte: the hash the desk shows is the hash of this body.
     return new Response(file.csv, {
       headers: {
         ...NO_STORE,

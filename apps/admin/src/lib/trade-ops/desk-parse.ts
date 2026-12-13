@@ -1,9 +1,3 @@
-/**
- * Parsers for the svc-trade operator procedures the Positions, Risk limits and Liquidations rooms read
- * (`admin.positions.*`, `admin.risk.*`, `admin.futures.*`). A body that is not the expected shape returns null, so the
- * edge call refuses it as trade_ops.unexpected_shape instead of showing half of it. Money and sizes stay decimal STRINGS.
- */
-
 const rec = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
 const str = (v: unknown): v is string => typeof v === 'string';
 const strOrNull = (v: unknown): v is string | null => v === null || typeof v === 'string';
@@ -11,13 +5,11 @@ const dec = (v: unknown): v is string => typeof v === 'string' && /^-?\d+(\.\d+)
 const decOrNull = (v: unknown): v is string | null => v === null || dec(v);
 const uint = (v: unknown): v is string => typeof v === 'string' && /^(?:0|[1-9]\d*)$/.test(v);
 
-/** What `admin.positions.list/get` return per row. Mark, liquidation price, margin ratio and PnL are not served. */
 export interface AdminPositionRow {
   readonly id: string;
   readonly userId: string;
   readonly marketId: string;
   readonly side: 'long' | 'short';
-  /** trade.position_status: open, closing, closed, liquidated. Kept as the service's word. */
   readonly status: string;
   readonly size: string;
   readonly entryPrice: string;
@@ -58,25 +50,18 @@ export interface RiskLimitValues {
   readonly slippageCap: string | null;
   readonly throttle: string | null;
   readonly circuitBreaker: string | null;
-  /** A futures market's largest open interest, in its base asset (D-margin-05). */
   readonly oiLimit: string | null;
-  /** The largest share of `oiLimit` one account may hold, in basis points. */
   readonly oiShareBps: string | null;
-  /** The widest a futures market's price band may go while the dynamic range widens it, a fraction (D-instruments-08). */
   readonly priceRangeMax: string | null;
-  /** The premium of the futures book over the mark past which the band widens, a fraction. */
   readonly priceRangeTrigger: string | null;
-  /** How often the band is worked out again, in whole seconds. */
   readonly priceRangeCadenceSeconds: string | null;
 }
 
-/** `admin.risk.get`: the current limits, version "0" and all null when none were ever set. */
 export interface RiskCurrent extends RiskLimitValues {
   readonly marketId: string;
   readonly version: string;
 }
 
-/** One row of `admin.risk.history`: who changed it, who approved, why. */
 export interface RiskVersionRow extends RiskCurrent {
   readonly operatorId: string;
   readonly approverId: string;
@@ -89,11 +74,9 @@ function limitValues(v: Record<string, unknown>): RiskLimitValues | null {
   if (!decOrNull(v.collar) || !decOrNull(v.fatFinger)) return null;
   if (!(v.slippageCap === null || uint(v.slippageCap)) || !(v.throttle === null || uint(v.throttle))) return null;
   if (!(v.circuitBreaker === null || uint(v.circuitBreaker))) return null;
-  // A version written before the open-interest pair existed reads as unset, never as a number.
   const oiLimit = v.oiLimit === undefined ? null : v.oiLimit;
   const oiShareBps = v.oiShareBps === undefined ? null : v.oiShareBps;
   if (!decOrNull(oiLimit) || !(oiShareBps === null || uint(oiShareBps))) return null;
-  // The same for a version written before the dynamic price range existed.
   const priceRangeMax = v.priceRangeMax === undefined ? null : v.priceRangeMax;
   const priceRangeTrigger = v.priceRangeTrigger === undefined ? null : v.priceRangeTrigger;
   const priceRangeCadenceSeconds = v.priceRangeCadenceSeconds === undefined ? null : v.priceRangeCadenceSeconds;
@@ -138,11 +121,9 @@ export function parseRiskHistory(raw: unknown): readonly RiskVersionRow[] | null
   return rows;
 }
 
-/** Why a futures market's band is what it is, as svc-trade's `futures.price_band` job records it. */
 type PriceBandReason = 'within_trigger' | 'widened' | 'capped' | 'inputs_missing';
 const BAND_REASONS: readonly string[] = ['within_trigger', 'widened', 'capped', 'inputs_missing'];
 
-/** One change of a futures market's band, newest first. */
 export interface PriceBandChangeRow {
   readonly band: string;
   readonly previousBand: string | null;
@@ -153,11 +134,6 @@ export interface PriceBandChangeRow {
   readonly changedAt: string;
 }
 
-/**
- * `admin.risk.priceBand`: the band the job last worked out for the market (null while it never has) and each change.
- * The band new orders are held to is this one only while it is fresh and was worked for the limits in force; otherwise it
- * is the static band.
- */
 export interface PriceBandView {
   readonly marketId: string;
   readonly current: {
@@ -174,7 +150,6 @@ export interface PriceBandView {
   readonly changes: readonly PriceBandChangeRow[];
 }
 
-/** The Risk limits room's read: the limits, every version, and on a futures market the band (or why it is not shown). */
 export interface RiskRead {
   readonly current: RiskCurrent;
   readonly history: readonly RiskVersionRow[];
@@ -244,7 +219,6 @@ export interface DeskNearThreshold {
   readonly size: string;
   readonly markPrice: string | null;
   readonly liqPrice: string | null;
-  /** Basis points between mark and liquidation price; null with `reason` when either price is missing. */
   readonly distanceBps: number | null;
   readonly reason: string | null;
 }
@@ -360,10 +334,8 @@ interface InsuranceDraw {
 
 export interface InsuranceHistory {
   readonly asset: string;
-  /** value null carries the reason the balance could not be read. */
   readonly balance: { readonly value: string | null; readonly reason: string | null };
   readonly draws: readonly InsuranceDraw[];
-  /** Top-ups are never booked by this service; the reason says so. */
   readonly topUps: { readonly reason: string };
 }
 

@@ -35,9 +35,7 @@ export interface BacktestRunInput {
   readonly strategyVariantCount?: number;
   readonly environment?: string | null;
   readonly presentedAs?: string | null;
-  /** Head or an older immutable version. Blank is refused, never assumed to be 1. */
   readonly strategyVersion?: number | null;
-  /** Strategy cash. Blank leaves the equity curve null — 10000 is not assumed. */
   readonly cash?: string | null;
 }
 
@@ -60,7 +58,6 @@ export type BacktestRunResult = SimulatedPerformanceStamp & {
 
 const recorded = new WeakMap<object, RunResultBody>();
 
-/** Body computed for this result or refusal. Null when the run stopped before fills. */
 export function backtestBodyOf(key: object): RunResultBody | null {
   return recorded.get(key) ?? null;
 }
@@ -82,7 +79,6 @@ function completeWalkForward(raw: Partial<WalkForwardWindow> | null | undefined)
   return { inSampleFrom, inSampleTo, outOfSampleFrom, outOfSampleTo };
 }
 
-// Date.parse reads a zone-less date-time as local time. Require Z or a numeric offset.
 const EXPLICIT_OFFSET = /(?:Z|[+-]\d{2}:\d{2}|[+-]\d{4})$/i;
 
 function epoch(value: string): number | null {
@@ -130,7 +126,6 @@ function metricsFromFills(fills: readonly LakeFill[]): FillWindowMetrics {
     } catch {
       throw new QuantError('quant.params_invalid', 'fill qty and price must be decimal strings — candles are not invented');
     }
-    // parseAmount allows a leading minus. A negative leg must not count.
     if (qty < 0n || price < 0n) {
       throw new QuantError('quant.params_invalid', 'a negative fill qty or price is refused — candles are not invented');
     }

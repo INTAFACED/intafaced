@@ -6,7 +6,7 @@
  */
 .more-columns {
   display: grid;
-  grid-template-columns: minmax(0, 1.7fr) minmax(20rem, 1fr);
+  grid-template-columns: minmax(0, 1.7fr) minmax(17.5rem, 1fr);
   gap: var(--if-space-6);
   align-items: start;
 }
@@ -28,7 +28,7 @@
 }
 .more-details > div {
   display: grid;
-  grid-template-columns: 9.29rem minmax(0, 1fr);
+  grid-template-columns: 8.125rem minmax(0, 1fr);
   padding: var(--if-space-3) 0;
   border-block-end: 1px solid var(--lit-line-strong);
 }
@@ -83,7 +83,7 @@
   background: var(--lit-solid-bg);
   color: var(--lit-text-1);
   text-decoration: none;
-  min-height: 11.14rem;
+  min-height: 9.75rem;
 }
 .more-room-link:hover {
   background: color-mix(in srgb, var(--lit-text-1) 10%, var(--lit-solid-bg));
@@ -112,7 +112,7 @@
 }
 .market-catalogue-row {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 22.86rem);
+  grid-template-columns: minmax(0, 1fr) minmax(0, 20rem);
   gap: var(--if-space-8);
   min-width: 0;
   min-height: 0;
@@ -160,7 +160,7 @@
 }
 .market-catalogue-facts > div {
   display: grid;
-  grid-template-columns: 5.71rem minmax(0, 1fr);
+  grid-template-columns: 5rem minmax(0, 1fr);
   gap: var(--if-space-3);
 }
 .market-catalogue-facts dt {
@@ -220,7 +220,7 @@
   }
 }
 .more-body {
-  max-width: 54.29rem;
+  max-width: 47.5rem;
   line-height: 1.8;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
@@ -231,7 +231,7 @@
 }
 .more-code {
   width: 100%;
-  min-height: 17.14rem;
+  min-height: 15rem;
   font-family: var(--lit-font-mono);
 }
 .more-badge {
@@ -247,7 +247,7 @@
 .more-card-image {
   display: block;
   max-width: 100%;
-  max-height: 37.14rem;
+  max-height: 32.5rem;
   margin: auto;
 }
 .more-danger {
@@ -304,8 +304,8 @@
   margin-block-start: var(--if-space-4);
 }
 .more-media-tracks video {
-  width: min(100%, 34.29rem);
-  max-height: 25.71rem;
+  width: min(100%, 30rem);
+  max-height: 22.5rem;
   object-fit: contain;
   background: var(--lit-solid-bg);
 }
@@ -322,7 +322,7 @@
 }
 .more-paper-banner h2 {
   margin: 0;
-  font-size: 1rem;
+  font-size: 0.875rem;
 }
 .more-paper-banner p {
   margin: 0;
@@ -332,7 +332,7 @@
   justify-self: start;
   padding: 0 var(--if-space-1-5);
   border: 1px solid currentColor;
-  font-size: 0.75rem;
+  font-size: 0.65625rem;
   text-transform: uppercase;
   letter-spacing: 0.04em;
 }
@@ -359,7 +359,7 @@
 }
 .market-doors {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(12.25rem, 1fr));
   gap: var(--if-space-3);
   margin: 0;
   padding: 0;
@@ -383,7 +383,7 @@
 /* The kit's base reset strips native controls (appearance: none); the listing-type radios keep the browser's own. */
 .market-listing-type input[type='radio'] {
   appearance: auto;
-  inline-size: 1rem;
-  block-size: 1rem;
+  inline-size: 0.875rem;
+  block-size: 0.875rem;
   margin: 0;
 }

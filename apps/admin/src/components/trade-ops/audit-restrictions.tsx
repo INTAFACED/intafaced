@@ -9,7 +9,6 @@ import { validateUserId } from '@/lib/trade-ops/restrictions';
 import { ReadProblem } from './blocker-panel';
 import { AuditTable } from './audit-table';
 
-/** Restriction history by user id, read when asked (the service keeps this per account, not as one feed). */
 export function AuditRestrictions({ initialUserId = '' }: { initialUserId?: string }) {
   const [userId, setUserId] = useState(initialUserId);
   const [busy, setBusy] = useState(false);

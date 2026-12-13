@@ -3,12 +3,6 @@ import { POST as setMetadata } from './route';
 import { POST as reconciliation } from '../../ledger-reconciliation/route';
 import { treasuryToken } from '@/testing/recon-alert-fixtures.test-util';
 
-/**
- * A treasury write goes out on the console's one treasury credential, and svc-ledger records that credential's holder
- * as the founder who made the change. With the credential issued to founder A and founder B signed in, the metadata set and
- * the reconciliation update refuse `admin.treasury_holder_mismatch` and send nothing; founder A's own write goes out.
- */
-
 const auth = vi.hoisted(() => ({ authorize: vi.fn<() => Promise<unknown>>() }));
 vi.mock('@/lib/founder-session', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/lib/founder-session')>()),

@@ -1,8 +1,4 @@
 // @vitest-environment happy-dom
-// The perp chart's own controls from the redesign: the interval menu by long names with every interval the
-// venue serves, the auto-scale switch that shows whether it is on, the Range menu, the Volume fold kept with the panel,
-// and the bell on the last price's label that opens the alert form at that price. The chart library is a stand-in
-// that hands over a host: the price axis's auto-scale is its own state, turned off as a drag on the axis turns it off.
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -12,12 +8,12 @@ import { DeskViewProvider } from '../futures/desk-view';
 import { PerpsChart } from './PerpsChart';
 import { DeskSettingsProvider } from './desk-settings';
 import type { VenueMarketsRead } from '../../../charts';
+import { TestSessionProvider } from '../../../session';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 const OWNER = '0x1111111111111111111111111111111111111111';
 const AS_OF = '2026-12-01T08:00:00.000Z';
-/** 00:00 UTC of AS_OF's day: where the account's day P&L starts. */
 const DAY_START = '2026-12-01T00:00:00.000Z';
 const BTC: VenueMarket = {
   symbol: 'BTC-PERP',
@@ -52,7 +48,6 @@ const candle = (hour: number, open: string, close: string) => ({
   baseVolume: '3',
 });
 
-// The venue publishes no 24h move here: the head shows none.
 vi.mock('../../../../data', async (original) => ({
   ...(await original<typeof import('../../../../data')>()),
   useVenueTickers: () => ({ status: 'ready', asOf: 0, data: { value: {} } }),
@@ -76,8 +71,6 @@ vi.mock('../../venue/shared-read', async (original) => ({
 }));
 let chartMarketsRead: VenueMarketsRead;
 let ownerReads: Array<{ symbol: string | null; enabled: boolean }>;
-// The chart workbench's own reads (the venue's chart listing, the owner's chart counts) answer nothing here: the panel's
-// menus mount with them unread, as on a slow network.
 vi.mock('../../../charts/screen/venue-charts', async (original) => ({
   ...(await original<typeof import('../../../charts')>()),
   useVenueChartMarkets: () => chartMarketsRead,
@@ -93,9 +86,7 @@ vi.mock('../../../charts/screen/owner-values', async (original) => ({
     return { status: 'loading' };
   },
 }));
-vi.mock('../../../session/session', () => ({ useSession: () => ({ api: {}, userId: null }) }));
 vi.mock('../../../../shared/resource', () => ({ useResource: () => ({ resource: { status: 'loading' }, reload: vi.fn() }) }));
-// The person's zone is pinned so the change's span reads the same on every machine.
 vi.mock('../../../../shared/preferences', async (original) => {
   const real = await original<typeof import('../../../../shared/preferences')>();
   return { ...real, usePreferences: () => ({ ...real.currentPreferences(), timeZone: 'UTC' }) };
@@ -103,7 +94,6 @@ vi.mock('../../../../shared/preferences', async (original) => {
 const sent = vi.fn();
 vi.mock('../../venue/VenueKit', async (original) => ({
   ...(await original<typeof import('../../venue/VenueKit')>()),
-  // Any call to the venue at all is recorded: the panel's own keys must send nothing.
   useVenueApi: () =>
     new Proxy(
       {},
@@ -166,10 +156,8 @@ const layers = (patch: Partial<ChartLayers> = {}): ChartLayers => ({
   ...patch,
 });
 
-// The chart: a stand-in handing the panel a host whose price axis holds its own auto-scale state.
 let axisAutoScale = true;
 const element = document.createElement('div');
-// Any other call on the stand-in answers another stand-in, which reads as 0 where a number is wanted.
 const other = (key: string | symbol) => (key === 'then' ? undefined : key === Symbol.toPrimitive ? () => 0 : anything);
 const anything: unknown = new Proxy(() => anything, { get: (_t, key) => other(key), apply: () => anything });
 const stand = (own: Record<string, unknown>) => new Proxy(own, { get: (t, key) => (key in t ? t[key as string] : other(key)) });
@@ -219,21 +207,23 @@ const onAlertAt = vi.fn();
 const draw = (testId = 'perps-chart') =>
   act(() =>
     root.render(
-      <div data-palette="lime-a">
-        <DeskSettingsProvider value={{ record: { status: 'signed-out' }, change: vi.fn() }}>
-          <DeskViewProvider value={{ hideBalances: false }}>
-            <PerpsChart
-              market={BTC}
-              test
-              venueName="TEST Venue"
-              layers={layers()}
-              testId={testId}
-              onAlertAt={onAlertAt}
-              head={{ market: BTC, perps: [BTC], choose: vi.fn(), restore: vi.fn(), layer: { current: null } }}
-            />
-          </DeskViewProvider>
-        </DeskSettingsProvider>
-      </div>,
+      <TestSessionProvider value={{ api: {}, userId: null }}>
+        <div data-palette="lime-a">
+          <DeskSettingsProvider value={{ record: { status: 'signed-out' }, change: vi.fn() }}>
+            <DeskViewProvider value={{ hideBalances: false }}>
+              <PerpsChart
+                market={BTC}
+                test
+                venueName="TEST Venue"
+                layers={layers()}
+                testId={testId}
+                onAlertAt={onAlertAt}
+                head={{ market: BTC, perps: [BTC], choose: vi.fn(), restore: vi.fn(), layer: { current: null } }}
+              />
+            </DeskViewProvider>
+          </DeskSettingsProvider>
+        </div>
+      </TestSessionProvider>,
     ),
   );
 const byId = (id: string) => document.querySelector<HTMLElement>(`[data-testid="${id}"]`)!;
@@ -287,7 +277,6 @@ describe("the perp chart's controls", () => {
     draw();
     const key = byId('perps-chart-autoscale');
     expect(key.getAttribute('aria-pressed')).toBe('true');
-    // A drag on the price axis: the library turns its auto-scale off, and the switch reads it on the release.
     axisAutoScale = false;
     act(() => void window.dispatchEvent(new Event('pointerup')));
     expect(key.getAttribute('aria-pressed')).toBe('false');

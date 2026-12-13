@@ -37,7 +37,6 @@ import { opsRefusal } from '../refusal.js';
 
 const guards = { module: 'core-ops' as const, plane: 'fiat' as const };
 
-/** The operator scope for case work. `admin:compliance` expands to the read scope. */
 const operatorScope = 'admin:compliance' as const;
 
 function complianceError(err: unknown): never {
@@ -66,14 +65,12 @@ function decodeCursor(raw: string): CaseCursor {
   }
 }
 
-/** Stable id of a queue: the business key `compliance:queue:<name>:<version>`, hashed. */
 const inboxId = (name: string, version: number): string =>
   `inb_${createHash('sha256').update(complianceQueueBusinessKey(name, version)).digest('hex').slice(0, 24)}`;
 
 const entityTypes = new Set<string>(COMPLIANCE_ENTITY_TYPES);
 
 const openInputSchema = z.object({
-  /** The business key of the case. Opening the same id twice stores one case. */
   id: z.string().trim().min(1).max(128),
   inboxId: z.string().min(1).max(128),
   kind: z.enum(COMPLIANCE_CASE_KINDS),
@@ -102,7 +99,6 @@ export function createComplianceRouter(store: ComplianceStore | undefined, now: 
     }
   };
   const reader = scopedProcedure(operatorScope, guards);
-  /** A non-member is told whom to ask, and sees no row and no count. */
   const memberInbox = async (s: ComplianceStore, id: string, operator: string): Promise<ComplianceInbox> => {
     const inbox = await s.getInbox(id);
     if (!inbox) throw new OpsError(COMPLIANCE_INBOX_NOT_FOUND, 'No such inbox.');
@@ -131,7 +127,6 @@ export function createComplianceRouter(store: ComplianceStore | undefined, now: 
       opsRefusal,
     ),
 
-    /** For the access panel: who owns the inbox and whether the caller is a member. No rows, no count. */
     access: mountRecord(
       OPS_COMPLIANCE_INBOXES_ACCESS,
       ({ input, ctx }) =>
@@ -155,7 +150,6 @@ export function createComplianceRouter(store: ComplianceStore | undefined, now: 
       opsRefusal,
     ),
 
-    /** Defines a queue. The business key is `compliance:queue:<name>:<version>`: a repeat returns the stored definition. */
     define: mountRecord(
       OPS_COMPLIANCE_INBOXES_DEFINE,
       ({ input, ctx }) =>
@@ -227,7 +221,6 @@ export function createComplianceRouter(store: ComplianceStore | undefined, now: 
       opsRefusal,
     ),
 
-    /** The next open, unassigned case of the inbox in stable order. Null is an honest empty, not an error. */
     next: mountRecord(
       OPS_COMPLIANCE_CASES_NEXT,
       ({ input, ctx }) =>
@@ -239,7 +232,6 @@ export function createComplianceRouter(store: ComplianceStore | undefined, now: 
       opsRefusal,
     ),
 
-    /** Stores a case. The case id is the business key, so a replay returns the stored case. */
     open: reader
       .input(openInputSchema)
       .output(z.object({ case: complianceCaseSchema, created: z.boolean() }))
@@ -266,7 +258,6 @@ export function createComplianceRouter(store: ComplianceStore | undefined, now: 
             updatedAt: at,
           };
           const stored = await s.openCase(c, ctx.principal.userId);
-          // The id is the key. A replay naming another inbox must not hand back a case the caller cannot see.
           if (stored.case.inboxId !== inbox.id) {
             throw new OpsError(COMPLIANCE_CASE_ALREADY_OPEN, 'A case with this id is already open in another inbox.');
           }

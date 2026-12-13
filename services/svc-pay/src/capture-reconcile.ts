@@ -18,34 +18,6 @@ import type { PaymentCustody } from './payment-service.js';
 import type { CaptureRailStatus, RailResult } from './rails/rail-adapter.js';
 import { writeAudit } from './control/audit.js';
 
-/**
- * Payments left `authorized` after the capture already landed outside this service:
- * - `platform` custody: `payment.capture:<id>` committed in svc-ledger, status update did not.
- * - `merchant_wallet` / `partner` custody (launch money model): the fee post
- *   (`merchantFeeEarn` or `partnerFeeEarn`) committed in svc-ledger, status update did not; or
- *   when the fee rounds to zero (nothing posted), the rail already captured it (proved by
- *   `adapter.queryCapture` or a recorded `rail.capture` event).
- *
- * One bounded pass. It does not call `ledger.post`. Completion is the same
- * function a normal capture runs after its post (`finishBookedCapture`).
- * Two runners: a session try-lock around the pass (a busy lock returns, it does
- * not wait), and the merchant row then the payment row inside each payment's
- * transaction (the capture lock order). One payment's failure is counted and
- * the pass continues. A cursor `(created_at, id)` lets the caller walk past a
- * healthy or mismatched head; a short page returns no cursor so the next run
- * starts again.
- *
- * The HTTP ledger client returns `meta: {}` from `getTx`. Account ids and
- * directions are what prove the booked legs are this payment's expected accounts
- * (clearing/boundary for platform, `fees:pay` and the merchant or partner
- * receivable for outside-custody). A payment with no rail reference is a
- * mismatch, the same as a live capture. Account ids that cannot be read are a
- * mismatch too: there is no rail-reference-only fallback.
- *
- * `off` refuses and reads nothing. A blank limit refuses — this file does not
- * pick a batch size.
- */
-
 export type CaptureReconcileMode = 'off' | 'required';
 
 export type CaptureReconcileErrorCode =
@@ -61,7 +33,6 @@ export class CaptureReconcileError extends Error {
   }
 }
 
-/** Resume after this row. `createdAt` is the UTC timestamp the pass returned, microseconds included. */
 export interface CaptureReconcileCursor {
   readonly createdAt: string;
   readonly id: string;
@@ -69,10 +40,6 @@ export interface CaptureReconcileCursor {
 
 export interface CaptureReconcileInput {
   readonly limit?: number;
-  /**
-   * Absent means start at the oldest authorized row. `null` is a bad body,
-   * not "start over", and is refused.
-   */
   readonly cursor?: CaptureReconcileCursor | null;
 }
 
@@ -84,11 +51,9 @@ export interface CaptureReconcileReport {
   readonly alreadyCaptured: number;
   readonly mismatched: number;
   readonly failed: number;
-  /** Last row of a full page. Null when the page was short: the caller starts over. */
   readonly nextCursor: CaptureReconcileCursor | null;
 }
 
-/** Payment columns the capture completion path already reads. */
 export interface AuthorizedPaymentRow {
   id: string;
   merchant_id: string;
@@ -100,31 +65,22 @@ export interface AuthorizedPaymentRow {
   rail_ref: string | null;
   status: string;
   created_at: Date;
-  /** Who holds the payment's money. Absent means `platform` (the custodial layer). */
   custody?: PaymentCustody;
 }
 
 export interface BookedCaptureCompletion {
-  /** The ledger transaction the capture booked; null for a payment held outside our book whose fee rounds to nothing. */
   readonly ledgerTxId: string | null;
   readonly amount: Amount;
   readonly railRef: string;
-  /**
-   * When the ledger booked the capture. The reconciler passes it into the
-   * intake guard so the cap period is that instant, not the run.
-   */
   readonly postedAt?: Date;
-  /** Funds hold the rail reported on this capture, when present, so recovery restores `funds.pending`. */
   readonly funds?: RailResult['funds'];
 }
 
-/** Account ids `balance(railBoundary)` and `balance(merchantClearing)` returned. Empty means the book has no id yet. */
 export interface CaptureAccountIds {
   readonly railBoundaryAccountId: string;
   readonly merchantClearingAccountId: string;
 }
 
-/** Account ids `balance(houseFees)` and `balance(receivable)` returned for a fee-only outside-custody capture. */
 export interface FeeCaptureAccountIds {
   readonly houseFeesAccountId: string;
   readonly receivableAccountId: string;
@@ -136,17 +92,11 @@ export interface CaptureReconcileDeps {
   readonly lockMerchant: (tx: Sql, merchantId: string) => Promise<void>;
   readonly complete: (tx: Sql, row: AuthorizedPaymentRow, booked: BookedCaptureCompletion) => Promise<{ status: string }>;
   readonly onReconciled?: (view: { status: string }) => void;
-  /**
-   * Fee rate (in bps) an outside-custody payment books at capture: business pricing/default for `merchant_wallet`,
-   * partner contract rate for `partner`. When `asOf` is supplied (the ledger booking instant), returns the rate
-   * effective at that instant when pricing history is recorded. Required when reconciling outside-custody rows.
-   */
   readonly feeBpsFor?: (
     tx: Sql,
     row: Pick<AuthorizedPaymentRow, 'merchant_id' | 'rail_adapter' | 'custody'>,
     asOf?: Date,
   ) => Promise<number>;
-  /** Ask the rail whether an authorization has already been captured (for zero-fee outside-custody recovery). */
   readonly queryRailCapture?: (railAdapter: string, railRef: string) => Promise<CaptureRailStatus>;
 }
 
@@ -157,32 +107,19 @@ export interface CaptureReconcileLog {
 const noopLog: CaptureReconcileLog = { warn: () => undefined };
 let reconcileLog: CaptureReconcileLog = noopLog;
 
-/** Wired from the service log at boot. A throw here must not stop the pass. */
 export function setCaptureReconcileLogger(log: CaptureReconcileLog): void {
   reconcileLog = log;
-}
-
-export function resetCaptureReconcileLoggerForTests(): void {
-  reconcileLog = noopLog;
 }
 
 function safeWarn(fields: Record<string, unknown>, message: string): void {
   try {
     reconcileLog.warn(fields, message);
-  } catch {
-    // A broken logger must not stop the pass or undo a decision already committed.
-  }
+  } catch {}
 }
 
-/** Session advisory lock for this job. Not a commercial magnitude. */
-export const CAPTURE_RECONCILE_LOCK_A = 7411;
-export const CAPTURE_RECONCILE_LOCK_B = 2075;
+const CAPTURE_RECONCILE_LOCK_A = 7411;
+const CAPTURE_RECONCILE_LOCK_B = 2075;
 
-/**
- * A reserved postgres.js connection can run `BEGIN` (the driver allows it
- * there, and does not attach `begin` to that handle). The row lock is the
- * total order, so read committed queues instead of aborting the pass.
- */
 async function inReservedTransaction<T>(conn: Sql, fn: (tx: Sql) => Promise<T>): Promise<T> {
   await conn`BEGIN ISOLATION LEVEL READ COMMITTED`;
   try {
@@ -195,17 +132,15 @@ async function inReservedTransaction<T>(conn: Sql, fn: (tx: Sql) => Promise<T>):
   }
 }
 
-/** The ceiling the other internal jobs already use. A request past it is refused, not shrunk. */
 const MAX_BATCH = 500;
 
 const CURSOR_AT = /^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}:\d{2}(\.\d{1,6})?(Z|[+-]\d{2}:?\d{2})?$/;
 const PAYMENT_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-export function captureIdempotencyKey(paymentId: string): string {
+function captureIdempotencyKey(paymentId: string): string {
   return `payment.capture:${paymentId.toLowerCase()}`;
 }
 
-/** The ledger key `capture()` posts for this payment's custody mode. */
 export function captureLedgerKey(payment: { id: string; custody?: PaymentCustody; rail_adapter: string }): string {
   const custody = payment.custody ?? 'platform';
   const id = payment.id.toLowerCase();
@@ -214,7 +149,7 @@ export function captureLedgerKey(payment: { id: string; custody?: PaymentCustody
   return captureIdempotencyKey(id);
 }
 
-export function captureAccountsVerifiable(accounts: CaptureAccountIds): boolean {
+function captureAccountsVerifiable(accounts: CaptureAccountIds): boolean {
   return accounts.railBoundaryAccountId !== '' && accounts.merchantClearingAccountId !== '';
 }
 
@@ -226,10 +161,6 @@ function feeCaptureAccountsVerifiable(accounts: FeeCaptureAccountIds): boolean {
   );
 }
 
-/**
- * The two legs `recipes.paymentCapture` books: credit the rail boundary, debit merchant clearing.
- * Any other account or direction is a different movement under this payment's key.
- */
 function entriesOnCaptureAccounts(entries: LedgerTx['entries'], accounts: CaptureAccountIds): boolean {
   if (entries.length !== 2) return false;
   let credit = false;
@@ -248,10 +179,6 @@ function entriesOnCaptureAccounts(entries: LedgerTx['entries'], accounts: Captur
   return credit && debit;
 }
 
-/**
- * The two legs `recipes.merchantFeeEarn` / `recipes.partnerFeeEarn` book: debit `fees:pay`,
- * credit the business or partner fee receivable account.
- */
 function entriesOnFeeAccounts(entries: LedgerTx['entries'], accounts: FeeCaptureAccountIds): boolean {
   if (entries.length !== 2) return false;
   let debit = false;
@@ -270,19 +197,12 @@ function entriesOnFeeAccounts(entries: LedgerTx['entries'], accounts: FeeCapture
   return debit && credit;
 }
 
-/**
- * The booked capture is this payment's, for this amount, on this merchant's
- * clearing account and this rail's boundary account. The payment must already
- * have a rail reference: a live capture refuses without one, and so does this.
- */
 export function matchBookedCapture(
   row: AuthorizedPaymentRow,
   booked: LedgerTx,
   accounts: CaptureAccountIds,
 ): BookedCaptureCompletion | null {
   if ((row.custody ?? 'platform') !== 'platform') return null;
-  // Same refusal as capture(): no rail reference, no completion. Do not borrow
-  // the ledger meta's rail reference to fill one in.
   if (!row.rail_ref) return null;
   const key = captureIdempotencyKey(row.id);
   if (booked.idempotencyKey !== key || booked.module !== 'pay' || booked.reason !== 'payment.captured') return null;
@@ -314,11 +234,6 @@ export interface ExpectedFeeCapture {
   readonly expectedFeeBps: number;
 }
 
-/**
- * The booked fee-only capture is this outside-custody payment's (`merchant_wallet` or `partner`),
- * for this payment's expected fee, in this asset, on `fees:pay` and this merchant's or partner's
- * receivable account. Strict parity with `matchBookedCapture`.
- */
 export function matchBookedFeeCapture(
   row: AuthorizedPaymentRow,
   booked: LedgerTx,
@@ -382,10 +297,6 @@ export function matchBookedFeeCapture(
   return { ledgerTxId: booked.id, amount: authorized, railRef: row.rail_ref, postedAt };
 }
 
-/**
- * A zero-fee outside-custody capture proved by the rail's own capture query: exact rail reference,
- * authorized amount, asset and capture timestamp. Never matches when a positive fee is owed.
- */
 export function matchZeroFeeRailCapture(
   row: AuthorizedPaymentRow,
   queried: CaptureRailStatus,
@@ -416,10 +327,6 @@ export function matchZeroFeeRailCapture(
   };
 }
 
-/**
- * A zero-fee outside-custody capture proved by a recorded `rail.capture` event on this payment:
- * exact `ok: true`, `status: 'captured'`, `railRef`, `amount`, `assetId` and valid timestamp.
- */
 export function matchZeroFeeRailCaptureEvent(
   row: AuthorizedPaymentRow,
   payload: Record<string, unknown>,
@@ -492,12 +399,9 @@ function assertCursor(cursor: unknown): CaptureReconcileCursor | null {
   }
   const createdAt = (cursor as { createdAt?: unknown }).createdAt;
   const id = (cursor as { id?: unknown }).id;
-  // Type-check before any string method. A number here used to throw and surface as 500.
   if (typeof createdAt !== 'string' || !CURSOR_AT.test(createdAt)) {
     throw new CaptureReconcileError('cursor.createdAt is not an instant', 'pay.validation_failed');
   }
-  // `Date.parse` only keeps milliseconds. The cursor string keeps the microseconds
-  // Postgres stored, and that string is what the next query casts.
   const millisecond = createdAt.replace(/(\.\d{3})\d+/, '$1');
   if (!Number.isFinite(Date.parse(millisecond))) {
     throw new CaptureReconcileError('cursor.createdAt is not an instant', 'pay.validation_failed');
@@ -508,12 +412,6 @@ function assertCursor(cursor: unknown): CaptureReconcileCursor | null {
   return { createdAt, id };
 }
 
-/**
- * The cron body, checked before a connection is reserved. A missing cursor
- * starts at the oldest row. `null`, a non-object, or a non-string `createdAt`
- * is refused here so the route can answer 400 instead of letting a method
- * throw on the wrong shape.
- */
 export function captureReconcileInputFromBody(body: unknown): CaptureReconcileInput {
   if (body === null || typeof body !== 'object' || Array.isArray(body)) {
     throw new CaptureReconcileError('reconcile body is not an object', 'pay.validation_failed');
@@ -678,11 +576,6 @@ const LockedAuthorizedPaymentRow = z.object({
   custody: z.enum(['platform', 'merchant_wallet', 'partner']),
 });
 
-/**
- * One mismatch row per ledger transaction (or per payment when there is no ledger transaction,
- * as on a zero-fee outside-custody capture). The pass lock is held, so the existence check
- * and the insert cannot race another runner. A later pass sees the row and does not append again.
- */
 async function writeMismatchAuditOnce(
   tx: Sql,
   row: AuthorizedPaymentRow,
@@ -763,7 +656,6 @@ async function inLockedAuthorizedPayment(
     const peek = MerchantIdRow.array().parse(await tx`SELECT merchant_id FROM pay.payments WHERE id = ${input.paymentId}`);
     const merchantId = peek[0]?.merchant_id;
     if (!merchantId) throw new Error(`Payment ${input.paymentId} disappeared during reconcile`);
-    // Merchant row, then payment row. The same order capture uses, so the two cannot deadlock.
     await deps.lockMerchant(tx, merchantId);
     const locked = LockedAuthorizedPaymentRow.array().parse(
       await tx`

@@ -32,20 +32,9 @@ export function passkeysIn(limit: number) {
         rows.every((row, i) => i === 0 || Date.parse(rows[i - 1]!.createdAt) >= Date.parse(row.createdAt)),
     );
 }
-/**
- * The change a "Confirm it is you" may send again after a second-factor refusal: adding or removing a passkey, or
- * starting an authenticator. Not a confirmation (its code has likely expired by then) and not signing out everywhere.
- */
 export function stepUpKind(kind: SecurityKind | undefined): 'options' | 'remove' | 'setup' | null {
   return kind === 'options' || kind === 'register' ? 'options' : kind === 'remove' || kind === 'setup' ? kind : null;
 }
-/** Explicit AuthService branches before the relevant account change; HTTP status alone is insufficient.
- * registerOptions/setup may change preparation state, but do not enroll a credential/enable MFA.
- * Registration invalidity precedes credential UPDATE; MFA invalidity/key checks precede account UPDATE.
- * Rank/dependency failures after those writes and global sign-out have no such refusal guarantee.
- * `identity.step_up_required` and `identity.security_locked` (412) and `auth.mfa_required` (403) are
- * factor-gate refusals (svc-identity factor-gate.ts) before any read-modify-write of the account's factors.
- */
 const factorGateRefusals: Readonly<Record<string, number>> = {
   'auth.mfa_required': 403,
   'identity.delegated_refused': 403,
@@ -79,10 +68,6 @@ function securityFamily(kind: SecurityKind): SecurityFamily {
       ? 'authenticator'
       : 'sessions';
 }
-/**
- * Whether this change may be reviewed and sent now. Signing out everywhere again ends the same sessions, so an earlier
- * sign-out whose answer never arrived never blocks another one; it still blocks single-session revocations.
- */
 export function actionBlocked(journal: SecurityJournal, kind: SecurityKind): boolean {
   return kind === 'logout' ? journal.failed : familyBlocked(journal, securityFamily(kind));
 }

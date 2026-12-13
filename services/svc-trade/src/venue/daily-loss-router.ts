@@ -1,8 +1,3 @@
-/**
- * `trade.dailyLoss.*`: the person's opt-in daily loss limit on their own venue account (daily-loss-limit.ts). Every door
- * is a record (`@intafaced/contracts/trade-daily-loss-procedures`). Refusals keep their typed code on `data.cause.code`.
- * With the user-venue door off, every door answers 503 `trade.daily_loss_unavailable`.
- */
 import { router, TRPCError } from '@intafaced/contracts/trpc';
 import { mountRecord, type RefusalOf } from '@intafaced/contracts/procedure-mount';
 import { DAILY_LOSS_GET, DAILY_LOSS_OFF, DAILY_LOSS_SET } from '@intafaced/contracts/trade-daily-loss-procedures';

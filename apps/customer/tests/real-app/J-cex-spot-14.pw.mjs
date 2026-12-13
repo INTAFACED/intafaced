@@ -814,19 +814,18 @@ test(`${J} #7 a market inside its opening window or the higher-risk zone shows a
   await walletDoorAct(client, key, { intent: { kind: 'cancel_order', symbol: windowed.symbol, clientOrderKey: winKey } });
   expect(toUnits((await venueBalance(owner, 'USDC')).locked)).toBe(lockedBeforeWin);
 
-  // 2) Higher-risk zone market with order cap (opened from /trade in Pro layout in the same browser session)
+  // 2) Higher-risk zone market with order cap (opened from /trade in the same browser session)
   const zoneRecord = (await venueRecord(owner, '/markets')).value.find((m) => m.symbol === zoned.symbol);
   expect(zoneRecord).toMatchObject({ zone: 'higher_risk', zoneOrderCap: '100' });
 
   await page.goto('/trade');
-  await page.getByRole('button', { name: 'Pro', exact: true }).click();
   await page.getByRole('textbox', { name: 'Search markets', exact: true }).fill(zoned.base);
   const zoneRow = page
     .getByRole('grid', { name: 'Markets', exact: true })
     .getByRole('row')
     .filter({ hasText: `${zoned.base}/${zoned.quote}` });
   const writesZone = venueWrites(page);
-  await zoneRow.getByRole('button', { name: /^Trade / }).click();
+  await zoneRow.getByRole('button', { name: `Buy ${zoned.base}`, exact: true }).click();
   await expect(page.getByTestId('dk-zone')).toContainText('Higher-risk zone', { timeout: UNBUILT_MS });
   await expect(page.getByTestId('dk-zone')).toContainText(`Limit orders only, up to 100 ${zoned.quote} an order`);
   await expect(page.locator('[role=tab]', { hasText: /^Market$/ })).toHaveCount(0);
@@ -1423,6 +1422,9 @@ test(`${J} #11 the retail price improvement layer reads "Not available: priority
   await openVenueDesk(page, who, `/trade/spot/${mine.open.symbol}`, walletKey);
   await expect(page.getByTestId('dk-ticker')).toContainText('Retail price improvement');
   await expect(page.getByTestId('dk-ticker')).toContainText('Not available: priority class not specified');
+  await expect(
+    page.getByTestId('dk-ticker').getByText('Retail price improvement: Not available: priority class not specified', { exact: true }),
+  ).toBeInViewport({ ratio: 1 });
   await stepPicture();
 
   // An order requesting RPI is refused with trade.rpi_unavailable before any venue call or lock.

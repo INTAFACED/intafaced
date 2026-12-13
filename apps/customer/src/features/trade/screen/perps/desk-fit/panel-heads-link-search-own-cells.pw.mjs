@@ -4,10 +4,6 @@ import { LOADING, prepareDemoPage } from '../../../../../../tests/demo-world/pag
 
 useDemoNode();
 
-// The redesign's panel head, as its workspace picture draws it: the link square sits in a cell 45 wide,
-// 17 in from the tile's edge and centred, closed by a divider the head's full height; the market search follows in a
-// cell of its own, its magnifier 9 in, closed by a divider too when it shows a market (panel-head-blank-search-draws-no-divider
-// holds which). Every panel with a market, the chart included.
 test('desk at 1710x985: each panel head holds its link square and its market search in cells of their own', async ({ page }) => {
   await page.setViewportSize({ width: 1710, height: 985 });
   await prepareDemoPage(page, {
@@ -39,7 +35,6 @@ test('desk at 1710x985: each panel head holds its link square and its market sea
           tile: { left: box(panel).left },
           head: { top: box(head).top, bottom: box(head).bottom, inner: head.clientHeight },
           link: { left: box(link).left, width: box(link).width, top: box(link).top, bottom: box(link).bottom, divider: divider(link) },
-          // The square itself, whether the cell holds it alone or inside the key that opens its groups.
           chip: {
             left: box(link.querySelector('.color-chip')).left,
             width: box(link.querySelector('.color-chip')).width,
@@ -65,7 +60,6 @@ test('desk at 1710x985: each panel head holds its link square and its market sea
     expect(h.link.left - h.tile.left, at).toBeCloseTo(0, 0);
     expect(h.link.width, at).toBeCloseTo(45, 0);
     expect(h.link.divider, at).toEqual({ width: '1px', style: 'solid' });
-    // The divider runs the head's full height, above its rule.
     expect(h.link.top, at).toBeCloseTo(h.head.top, 0);
     expect(h.link.bottom - h.link.top, at).toBeCloseTo(h.head.inner, 0);
     expect(h.chip.left - h.tile.left, at).toBeCloseTo(17, 0);

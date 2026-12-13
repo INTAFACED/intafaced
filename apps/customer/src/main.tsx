@@ -2,7 +2,7 @@ import './app/desk-early';
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { SessionProvider } from './features/session/session';
-import { EmbeddedWalletAnnouncer, answerSessionKeyAsks } from './features/protocol';
+import { EmbeddedWalletAnnouncer } from './features/protocol';
 import './shared/styles.css';
 import './app/redesign.css';
 import './app/lit-look-styles';
@@ -11,16 +11,44 @@ import { LitLookRoot, applyLookSurfaces } from './app/LitLookRoot';
 import { currentPreferences } from './shared/preferences';
 import { loadCopyLanguage } from './shared/i18n';
 
-// Volt is the only look: index.html's root carries data-look="lit" from the first byte. Before the first paint, so a
-// person who chose Solid surfaces never sees a frame of glass.
+function listenSessionKeyAsks(): void {
+  try {
+    if (typeof BroadcastChannel === 'undefined') return;
+    const channel = new BroadcastChannel('intafaced.venue-session-key');
+    let heard: ((event: { data: unknown }) => void) | null = null;
+    let loading = false;
+    const queued: unknown[] = [];
+    const wrapped = {
+      postMessage: (message: unknown) => channel.postMessage(message),
+      close: () => channel.close(),
+      get onmessage() {
+        return heard;
+      },
+      set onmessage(handler: ((event: { data: unknown }) => void) | null) {
+        heard = handler;
+        channel.onmessage = handler ? (event) => handler({ data: event.data }) : null;
+      },
+    };
+    channel.onmessage = (event) => {
+      queued.push(event.data);
+      if (loading) return;
+      loading = true;
+      void import('./app/embedded-wallet-boot')
+        .then((m) => {
+          m.answerSessionKeyAsks({ open: () => wrapped });
+          for (const data of queued.splice(0)) heard?.({ data });
+        })
+        .catch(() => {
+          loading = false;
+        });
+    };
+  } catch {}
+}
+
 applyLookSurfaces();
-// The person's tabs share one trading session key (the venue keeps one per account): this tab answers the others' asks.
-answerSessionKeyAsks();
+listenSessionKeyAsks();
 const element = document.getElementById('root');
 if (!element) throw new Error('Customer root element is missing');
-// A person who reads another language sees the first page in it: the page waits for that language's text, which comes in
-// files beside the scripts (shared/i18n.tsx), and draws in English only where a file fails to arrive. The wait starts once
-// this file has run to its end, where the build names this script's own language files.
 void Promise.resolve()
   .then(() => loadCopyLanguage(currentPreferences().language))
   .finally(() =>
@@ -28,7 +56,6 @@ void Promise.resolve()
       <StrictMode>
         <LitLookRoot />
         <SessionProvider>
-          {/* The person's own embedded wallet, offered to every room that looks for a browser wallet (J-wallet-22). */}
           <EmbeddedWalletAnnouncer />
           <App />
         </SessionProvider>

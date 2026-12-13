@@ -25,11 +25,6 @@ function deskError(err: unknown): never {
   throw err;
 }
 
-/**
- * `announcements.list` and `announcements.active` (`admin:read`): the console's announcements, and the one showing now.
- * `announcements.save` and `announcements.change` (`admin:write`): save one as a draft or published, and publish or
- * withdraw it. No storage refuses `ops.announcement_storage_unconfigured`.
- */
 export function createAnnouncementsRouter(desk: AnnouncementDesk) {
   return router({
     list: mountRecord(

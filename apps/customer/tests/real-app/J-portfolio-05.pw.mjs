@@ -34,17 +34,16 @@ function state() {
   return now;
 }
 
-/** The screen's dollar text for an exact amount (fmtUsd): under 1 dollar at up to 4 places, else cents, half-up. */
+const CENT = toUnits('0.01');
+/** The screen's dollar text for an exact amount: cents, half-up, and never a zero for a figure that is not zero. */
 function usd(units, signed = false) {
   const negative = units < 0n;
   const abs = negative ? -units : units;
-  const places = abs < ONE ? 4 : 2;
-  const step = 10n ** BigInt(18 - places);
-  const rounded = (abs + step / 2n) / step;
-  let frac = (rounded % 10n ** BigInt(places)).toString().padStart(places, '0');
-  if (places === 4) frac = frac.replace(/0{1,2}$/, '');
-  const sign = rounded === 0n ? '' : negative ? '−' : signed ? '+' : '';
-  return `${sign}$${(rounded / 10n ** BigInt(places)).toLocaleString('en-US')}.${frac}`;
+  const cents = (abs + CENT / 2n) / CENT;
+  const frac = (cents % 100n).toString().padStart(2, '0');
+  const sign = abs === 0n ? '' : negative ? '−' : signed ? '+' : '';
+  if (cents === 0n && abs !== 0n) return `${sign}<$0.01`;
+  return `${sign}$${(cents / 100n).toLocaleString('en-US')}.${frac}`;
 }
 
 /** Dollars on screen ("+$1,234.56", "−$0.0123") back to units, exact to what is shown. */
@@ -68,7 +67,6 @@ async function sellPrice() {
   return String(price);
 }
 
-const CENT = toUnits('0.01');
 const near = (a, b, slack = CENT) => (a > b ? a - b : b - a) <= slack;
 const times = (a, b) => (a * b) / ONE;
 const total = (balances, asset) => toUnits(balances[asset]?.total ?? '0');

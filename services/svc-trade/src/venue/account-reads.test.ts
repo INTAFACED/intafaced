@@ -16,12 +16,6 @@ import { UserVenueRouter } from './venue-router.js';
 import { InMemoryBuilderFeeStore } from '../builder-fee/builder-fee-store.js';
 import { parseVenueEligibilityLevel, type VenueEligibilityLevel } from './venue-eligibility.js';
 
-/**
- * J-derivatives-12 through svc-trade's venue door: the perpetuals an account is eligible for under the owner's level (#5;
- * blank refuses every new position and empties the list with the reason), and the person's own builder fees with the
- * ledger transaction each posted (#4), read by their user id only. Every figure is TEST.
- */
-
 const USER = {
   userId: '11111111-1111-4111-8111-1111111111c2',
   sid: 's-12',
@@ -126,7 +120,6 @@ describe('/api/v1/venue eligible instruments (J-derivatives-12 #5)', () => {
     const refused = await open(false);
     expect(refused.statusCode).toBe(422);
     expect(refused.json().intafacedCode).toBe('trade.venue_eligibility_level_unset');
-    // A reduce-only order only takes risk off: the level does not stop it (it goes on to the venue's own checks).
     expect((await open(true)).json().intafacedCode).not.toBe('trade.venue_eligibility_level_unset');
   });
 

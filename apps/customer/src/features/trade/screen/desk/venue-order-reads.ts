@@ -5,13 +5,6 @@ import { usePolled } from '../../../protocol';
 import { VENUE_POLL_MS } from '../../venue/poll';
 import { useVenueApi } from '../../venue/VenueKit';
 
-// The venue spot desk's read-backs of orders that left the venue's open orders, by client id (J-cex-spot-01 #8).
-
-/**
- * The orders behind the venue's fills, and those this page placed, that have left the venue's open orders and not been
- * cancelled here, read back by client id: the ones the venue reads as filled are listed, Filled (J-cex-spot-01 #8). The
- * latest 20 are read.
- */
 export function useFilledOrders(
   owner: string | null,
   placed: string[],
@@ -35,13 +28,8 @@ export function useFilledOrders(
   return useMemo(() => (read.resource.status === 'ready' ? read.resource.data : []), [read.resource]);
 }
 
-/** An order the venue may still change: one read back as this is read again. */
 const stillWorking = (o: VenueOrder) => o.status === 'pending' || o.status === 'open' || o.status === 'partially_filled';
 
-/**
- * Of the orders read back, the finished spot ones, each once. The keys this tab holds are the account's, so the orders it
- * placed on the perp desk are read back too: they are not this desk's.
- */
 export function finishedSpotOrders(read: readonly VenueOrder[], markets: readonly VenueMarket[]): VenueOrder[] {
   const spot = new Set(markets.filter((m) => m.kind === 'spot').map((m) => m.symbol));
   const done = new Map<string | null, VenueOrder>();
@@ -49,11 +37,6 @@ export function finishedSpotOrders(read: readonly VenueOrder[], markets: readonl
   return [...done.values()];
 }
 
-/**
- * The orders this page cancelled, read back from the venue by their client ids, so they stay listed with their status.
- * Read just after the cancel, the venue's read side can still say open: an order is read again on the desk's poll until
- * the venue reads it done, then kept and not read again.
- */
 export function useCancelledOrders(owner: string | null, cancelled: Array<{ key: string; clientOrderId: string }>): VenueOrder[] {
   const venue = useVenueApi();
   const done = useRef(new Map<string, VenueOrder>());

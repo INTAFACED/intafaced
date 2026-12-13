@@ -9,10 +9,10 @@ import { useVenueMode } from '../../use-venue-mode';
 import { VenueFrame } from '../../venue/VenueKit';
 import type { ApiResult } from '../../../../shared/api';
 import { displayAmount } from '../../../../shared/money';
-import { createRoomApi, type GridBot, type GridRequest } from './api';
+import { createRoomApi, type GridBot, type GridRequest, type RoomApi } from './api';
 import { roomCopy } from './copy';
 import { Badge, EmptyState, KeyValue, Page, PageSection, Table, type BadgeTone, type TableColumn } from './kit';
-import { useWriteGuard } from './guard';
+import { newRequestKey, useWriteGuard, type WriteGuard } from './guard';
 import { GridExits, GridIdleYield, GridSettings, GridTopUp } from './GridManage';
 import { GridWithdraw } from './GridWithdraw';
 import { GridWallet, VenueGridFacts, VenueGridWithdraw, WALLET_CODES, useVenueGrid, venueFeeItems } from './GridVenue';
@@ -20,7 +20,6 @@ import { parseGridCount, previewGridPrices } from './grid-plan';
 import { useLive } from './live';
 import { AccountBadge, Freshness, InfoNote, ModeNav, PendingBanner, RefusalNote, SelectField } from './parts';
 
-/** A grid bot's state in words, the same in the room and in My bots. */
 export const GRID_WORD: Record<GridBot['status'], string> = {
   signing: 'Waiting for your wallet',
   initializing: 'Starting',
@@ -38,16 +37,11 @@ export const GRID_TONE: Record<GridBot['status'], BadgeTone> = {
   stopped: 'neutral',
 };
 
-/** Why a grid stopped, in words: its own exit, or the person. */
 const STOP_WORD: Readonly<Record<string, string>> = { price_exit: 'Price exit', owner_stop: 'You stopped it' };
-
-// One key per intent: kept while a reply is lost (so a resend is the same request), renewed after any definite answer.
-const newRequestKey = () => `grid-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
 
 type Level = GridBot['levels'][number];
 type Order = GridBot['orders'][number];
 
-/** The spot grid bot's own room: its wizard, or one bot's detail when the address names it (?bot=<id>). */
 export function GridRoom({ path }: { path: string }) {
   const { t } = roomCopy.useCopy();
   const transport = useApi();
@@ -58,11 +52,9 @@ export function GridRoom({ path }: { path: string }) {
   const guard = useWriteGuard();
   const [checking, setChecking] = useState(false);
   const [verdict, setVerdict] = useState<string | null>(null);
-  // The user-venue door on: a new grid trades on the person's own venue account (J-copy-bots-otc-14).
   const venueMode = useVenueMode();
   const venueUp = venueMode.mode === 'on' && venueMode.status.available ? venueMode.status : null;
 
-  // The wizard's first read: the service refuses it below the owner's verification level, as it refuses a create.
   const setup = useLive(
     (signal) => (session ? api.gridSetup(signal) : Promise.resolve({ ok: true as const, data: null })),
     `grid-setup:${session ? (userId ?? 'in') : 'out'}`,
@@ -71,6 +63,7 @@ export function GridRoom({ path }: { path: string }) {
   const markets = useLive((signal) => tradeApi.markets(signal), 'grid-markets', 300_000);
   const spot = (markets.data ?? []).filter((m) => m.spot && m.active && !m.paper && m.orderable);
 
+  const onCreated = (bot: GridBot) => navigate(`/trade/bots/grid?bot=${encodeURIComponent(bot.botId)}`, true);
   const check = async () => {
     const pending = guard.pending;
     if (!pending) return;
@@ -79,31 +72,25 @@ export function GridRoom({ path }: { path: string }) {
       return;
     }
     setChecking(true);
-    // A create is found by the request key it was sent with; a stop by the bot's own state.
     const listed = await api.gridList();
     setChecking(false);
     if (!listed.ok) {
       setVerdict(t('We could not check right now. Try again in a moment.'));
       return;
     }
-    const found = pending.operation
-      ? listed.data.find((b) => b.botId === pending.id)
-      : listed.data.find((b) => b.clientRequestId === pending.id);
-    if (pending.operation)
-      setVerdict(
-        found ? t('That bot is now {state}.', { state: t(GRID_WORD[found.status] as 'Stopped') }) : t('We couldn’t find that grid bot'),
-      );
-    else
-      setVerdict(
-        found
+    const found = listed.data.find((b) => (pending.operation ? b.botId : b.clientRequestId) === pending.id);
+    setVerdict(
+      pending.operation
+        ? found
+          ? t('That bot is now {state}.', { state: t(GRID_WORD[found.status] as 'Stopped') })
+          : t('We couldn’t find that grid bot')
+        : found
           ? t('The bot was created. It is in My bots.')
           : t('No bot exists with that request, so it did not go through. You can set it up again.'),
-      );
+    );
     guard.settle(pending);
-    if (found && !pending.operation) navigate(`/trade/bots/grid?bot=${encodeURIComponent(found.botId)}`, true);
+    if (found && !pending.operation) onCreated(found);
   };
-
-  const onCreated = (bot: GridBot) => navigate(`/trade/bots/grid?bot=${encodeURIComponent(bot.botId)}`, true);
   const body = !session ? (
     <EmptyState
       variant="refused"
@@ -112,7 +99,6 @@ export function GridRoom({ path }: { path: string }) {
       action={{ label: t('Sign in'), href: '/login?redirect=%2Ftrade%2Fbots%2Fgrid' }}
     />
   ) : botId && venueUp ? (
-    // A venue bot's own wallet signs its agent permission here, so the detail carries the wallet bar too.
     <>
       <GridWallet status={venueUp} />
       <GridDetail botId={botId} api={api} guard={guard} venue />
@@ -122,7 +108,6 @@ export function GridRoom({ path }: { path: string }) {
   ) : setup.status === 'loading' || venueMode.mode === 'checking' ? (
     <InfoNote>{t('Checking')}</InfoNote>
   ) : setup.failure && !setup.data ? (
-    // Refused (below the owner's level, or the level is blank): no form is offered and nothing can be written.
     <RefusalNote failure={setup.failure} retry={setup.reload} />
   ) : setup.data && venueUp ? (
     <>
@@ -171,14 +156,13 @@ export function GridRoom({ path }: { path: string }) {
 }
 
 type WizardProps = {
-  api: ReturnType<typeof createRoomApi>;
-  guard: ReturnType<typeof useWriteGuard>;
+  api: RoomApi;
+  guard: WriteGuard;
   range: { min: number; max: number } | null;
   band: number | null;
   onCreated: (bot: GridBot) => void;
 };
 
-/** The wizard on the venue: its spot markets and mid, and a create that asks the wallet for what the bot needs. */
 function VenueGridWizard({ status, ...props }: WizardProps & { status: Parameters<typeof useVenueGrid>[1] }) {
   const [symbol, setSymbol] = useState('BTC-USDC');
   const venue = useVenueGrid(props.api, status, symbol);
@@ -195,7 +179,6 @@ function GridWizard({
   venue,
 }: WizardProps & {
   markets: Array<{ symbol: string; base: string; quote: string; precision: { price: string; amount: string } }>;
-  /** Set on the venue: the market is chosen there, its price is the venue's, and the create goes through the wallet. */
   venue?: {
     symbol: string;
     onSymbol: (symbol: string) => void;
@@ -213,7 +196,7 @@ function GridWizard({
   const [grids, setGrids] = useState('');
   const [lower, setLower] = useState('');
   const [upper, setUpper] = useState('');
-  const [requestKey, setRequestKey] = useState(newRequestKey);
+  const [requestKey, setRequestKey] = useState(() => newRequestKey('grid'));
   const presets = useLive((signal) => api.gridPresets(signal), 'grid-presets', 300_000);
   const market = markets.find((m) => m.symbol === symbol) ?? null;
   const ticker = useTicker(symbol, { intervalMs: 15_000 });
@@ -225,7 +208,6 @@ function GridWizard({
     if (guard.busy || guard.locked) return;
     void guard.run(
       { kind: 'grid', id: requestKey, symbol },
-      // Blank and out-of-range fields go to the service as typed, so its refusal names the field.
       () => {
         const input = { clientRequestId: requestKey, symbol, lowerPrice: lower, upperPrice: upper, gridCount: count, investment };
         return venue ? venue.create(input) : api.gridCreate(input);
@@ -233,14 +215,12 @@ function GridWizard({
       onCreated,
     );
   };
-  // A definite refusal ends this intent, so the next try is a new request; a lost reply keeps the key for the check, and
-  // so does a signature the wallet did not give: the bot waits in signing, and the same key finds it again.
   const failure = guard.failure;
   const [failureSeen, setFailureSeen] = useState(failure);
   if (failureSeen !== failure) {
     setFailureSeen(failure);
     if (failure && failure.reason !== 'uncertain' && failure.reason !== 'aborted' && !WALLET_CODES.has(failure.code ?? ''))
-      setRequestKey(newRequestKey());
+      setRequestKey(newRequestKey('grid'));
   }
 
   return (
@@ -333,18 +313,7 @@ function GridWizard({
   );
 }
 
-function GridDetail({
-  botId,
-  api,
-  guard,
-  venue,
-}: {
-  botId: string;
-  api: ReturnType<typeof createRoomApi>;
-  guard: ReturnType<typeof useWriteGuard>;
-  /** The venue door is on, so the wallet is here to sign a venue bot's permission. */
-  venue: boolean;
-}) {
+function GridDetail({ botId, api, guard, venue }: { botId: string; api: RoomApi; guard: WriteGuard; venue: boolean }) {
   const { t } = roomCopy.useCopy();
   const [tab, setTab] = useState('levels');
   const tabsId = useId();
@@ -352,6 +321,7 @@ function GridDetail({
   const data = bot.data;
   if (!data) return bot.failure ? <RefusalNote failure={bot.failure} retry={bot.reload} /> : <InfoNote>{t('Checking')}</InfoNote>;
 
+  const exitPrice = (price: string | null) => (price ? `${displayAmount(price)} ${data.quoteAsset}` : t('Not set'));
   const stop = () => {
     if (guard.busy || guard.locked) return;
     void guard.run({ kind: 'grid', id: data.botId, symbol: data.symbol, operation: 'stop' }, () => api.gridStop(data.botId), bot.reload);
@@ -404,17 +374,10 @@ function GridDetail({
                 : `${displayAmount(data.reserve.amount)} ${data.reserve.asset}`
               : t('None'),
           },
-          // A grid on our own book shows its exits: each price, or Not set; the RSI exit is always Not set (no RSI source).
           ...(data.exits
             ? [
-                {
-                  label: t('Stop when the price falls to'),
-                  value: data.exits.stopBelow ? `${displayAmount(data.exits.stopBelow)} ${data.quoteAsset}` : t('Not set'),
-                },
-                {
-                  label: t('Stop when the price rises to'),
-                  value: data.exits.stopAbove ? `${displayAmount(data.exits.stopAbove)} ${data.quoteAsset}` : t('Not set'),
-                },
+                { label: t('Stop when the price falls to'), value: exitPrice(data.exits.stopBelow) },
+                { label: t('Stop when the price rises to'), value: exitPrice(data.exits.stopAbove) },
                 { label: t('RSI exit'), value: t('Not set') },
               ]
             : []),

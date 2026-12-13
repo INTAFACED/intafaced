@@ -27,20 +27,10 @@ import {
 } from '@intafaced/contracts/pay-founder-admin-procedures';
 import { mountRecord } from '@intafaced/contracts/procedure-mount';
 import { payRefusal } from '../../record-refusal.js';
+import { makeTrpcWrap } from '../../namespaces/trpc-domain-error.js';
 
-async function wrap<T>(fn: () => Promise<T>): Promise<T> {
-  try {
-    return await fn();
-  } catch (error) {
-    throw custodyApprovalToTrpcError(error);
-  }
-}
+const wrap = makeTrpcWrap(custodyApprovalToTrpcError);
 
-/**
- * `founderAdmin.custody.tasks.*`, `.config.*`, `.approvers.*` and `.approvalSettings.*` (W-custody-ops-06). Built from the
- * custody router's own founder procedure, so every call is founder-only and the actor is the signed-in founder. Approving
- * needs the payload hash the approver read and an active registered approver; the initiator never decides their own task.
- */
 export function createCustodyApprovalRouters(
   founder: ReturnType<typeof founderProcedure>,
   service: CustodyApprovalService,

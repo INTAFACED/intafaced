@@ -82,7 +82,6 @@ function sources(alerts: SupportChartsAlertsRead | null = alertsRead, layouts: S
   return { asked, alerts: a, layouts: l };
 }
 
-/** A store whose trail write for a read fails, as a database that refuses the insert does. */
 class AuditFailsStore extends MemorySupportStore {
   override async appendEvent(_input: AppendEventInput): Promise<never> {
     throw new Error('insert refused');

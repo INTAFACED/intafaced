@@ -134,7 +134,6 @@ describe('recoveryCodeOpensRecoveredDropCopyStream', () => {
     expect(
       refusal({ code: CODE, recoveryCodeHashes: HASHES, recoveredSessionId: KEEP, userId: USER, tokens: { ...tokens, secret: 'short' } }),
     ).toBe('auth.recovery_invalid');
-    // Its one effect is a read-only token for the recovered session it was given: no new session, no key revoke.
     expect(recoveryCodeOpensRecoveredDropCopyStream.length).toBe(1);
     const opened = await recoveryCodeOpensRecoveredDropCopyStream({
       code: ` ${CODE} `,

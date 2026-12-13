@@ -20,13 +20,6 @@ import {
 } from '@/lib/desk';
 import { activityWindow, type AnalyticsView, type ReportsDeskReply, type ReportsView } from './analytics-model';
 
-/**
- * The Academy's numbers and its reports centre, as the signed-in founder (AC-analytics-01, AC-analytics-02). svc-academy
- * counts from its own records, records the founder from their own token on every change, and refuses a blank owner value
- * by name. No money moves.
- */
-
-/** This desk's own words for the codes it uses; the rest come from the shared catalogue. */
 const COPY: Record<string, Omit<RefusalView, 'code' | 'changed'>> = {
   'academy.learner_summaries_list_limit_unset': {
     title: 'The summaries page size is not set',
@@ -111,7 +104,6 @@ export async function loadReports(ctx: FounderCallContext): Promise<ReportsView>
   return { tasks: partFrom(tasks, (d) => d, ACADEMY), asOf: new Date().toISOString() };
 }
 
-/** Why a call gave no answer, as the desk shows it. */
 function refusal(result: FounderCallResult<unknown>): { status: number; reply: ReportsDeskReply } {
   const refused = (code: string | null, status: number, uncertain = false) => ({
     status: status >= 400 && status < 600 ? status : 502,
@@ -133,7 +125,6 @@ function refusal(result: FounderCallResult<unknown>): { status: number; reply: R
   }
 }
 
-/** A finished task's stored file, exactly as svc-academy made it, or the typed refusal when it is not served. */
 export async function loadReportFile(
   ctx: FounderCallContext,
   taskId: string,
@@ -155,7 +146,6 @@ export async function changeReports(
     if (!asked.success) return { why: 'Which report, which tag (or every learner), and which request number?' };
     const made = await founderRecordCall(ctx, ACADEMY_ADMIN_REQUEST_REPORT, asked.data);
     if (made.kind !== 'ok') return refusal(made);
-    // A retried request for a number already taken answers that task: its time says when it was requested.
     return { status: 200, reply: { ok: true, what: `report request ${made.data.n} taken at ${made.data.requestedAt}`, task: made.data } };
   }
   const named = ACADEMY_ADMIN_ABORT_REPORT.input.safeParse(input);

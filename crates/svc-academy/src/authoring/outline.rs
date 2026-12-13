@@ -1,8 +1,3 @@
-//! The outline a learner reads (`academy-service.ts` `courseOutline`, `courseReleases`, `completionTimes`,
-//! `completionRule`, `watchedItems`, and the assessment repository's `passedSlugs` and `publishedSlugs`): each item of the
-//! item's course with the caller's own release state, completion rule and due date. Titles, kinds and lock reasons only:
-//! no body, and no staff name or reason from an extension.
-
 use crate::db::Store;
 use service_kit::json::Json;
 use service_kit::schema::js_trim;
@@ -13,7 +8,6 @@ use super::{refuse, tracks};
 use crate::curriculum::spine;
 use crate::errors::Refusal;
 
-/// `dueFor(dueAt, extendedUntil)` as the outline shows it.
 fn due_for(due: Option<i64>, extended: Option<i64>) -> (Json, bool) {
     match (due, extended) {
         (None, _) => (Json::Null, false),
@@ -22,7 +16,6 @@ fn due_for(due: Option<i64>, extended: Option<i64>) -> (Json, bool) {
     }
 }
 
-/// `courseOutline({ userId, itemSlug })`.
 pub fn course_outline(
     pool: &Store,
     user_id: &str,

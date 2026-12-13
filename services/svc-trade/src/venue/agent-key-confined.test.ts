@@ -26,11 +26,6 @@ import { attachProtectionRoutes } from './protections-rest.js';
 import { attachSpotConditionalRoutes } from './spot-conditionals-rest.js';
 import { attachUserVenueRoutes, type UserVenueRestDeps } from './user-venue-rest.js';
 
-// J-agents-21 #9: one default-deny gate for REST and tRPC. An API key that is or was ever connected to an agent
-// account may call only the assistant's own order route (POST /api/v1/venue/agent/orders). Every other REST route and
-// every /trpc procedure refuses 403 `auth.scope_denied` before reaching a handler. A key never connected, and the
-// person's own session, go on as before.
-
 const EDGE_SECRET = 'agent-key-confined-test-edge-secret-0123456789';
 const BOOT_EDGE_SECRET = 'test-only-edge-principal-secret-0123456789';
 const USER = '11111111-1111-4111-8111-1111111111d1';
@@ -157,9 +152,7 @@ async function mount(confined: (p: Principal) => Promise<boolean>) {
   return { app, calls };
 }
 
-/** Every route a confined agent key must never reach: venue, recurring, algo/TWAP, live-runs, tRPC, and unmatched paths. */
 const REFUSED_REQUESTS = [
-  // Move money & withdraw.
   { method: 'POST' as const, url: `/api/v1/venue/agent-accounts/${ACCOUNT}/withdraw`, payload: { moveId: ACCOUNT, amount: '1' } },
   { method: 'POST' as const, url: `/api/v1/venue/agent-accounts/${ACCOUNT}/fund`, payload: { moveId: ACCOUNT, amount: '1' } },
   {
@@ -167,14 +160,12 @@ const REFUSED_REQUESTS = [
     url: '/api/v1/venue/prepare',
     payload: { owner: OWNER, signer: { role: 'agent', address: OWNER }, intent: { kind: 'withdraw', asset: 'USDC', amount: '1' } },
   },
-  // Read/act on the main venue account.
   { method: 'GET' as const, url: `/api/v1/venue/balances?owner=${OWNER}` },
   { method: 'GET' as const, url: `/api/v1/venue/positions?owner=${OWNER}` },
   { method: 'GET' as const, url: '/api/v1/venue/status' },
   { method: 'GET' as const, url: '/api/v1/venue/gated-list' },
   { method: 'GET' as const, url: '/api/v1/venue/agent-accounts' },
   { method: 'POST' as const, url: '/api/v1/venue/submit', payload: { actionKey: 'order:x:1', signature: {} } },
-  // Protections & conditional spot orders.
   { method: 'GET' as const, url: `/api/v1/venue/protections?owner=${OWNER}` },
   { method: 'POST' as const, url: '/api/v1/venue/protections', payload: { owner: OWNER } },
   { method: 'POST' as const, url: '/api/v1/venue/protections/breakeven', payload: { owner: OWNER } },
@@ -186,10 +177,8 @@ const REFUSED_REQUESTS = [
   { method: 'DELETE' as const, url: `/api/v1/venue/spot-orders/${ACCOUNT}` },
   { method: 'POST' as const, url: '/api/v1/venue/spot-agent/prepare', payload: { owner: OWNER } },
   { method: 'POST' as const, url: '/api/v1/venue/spot-agent/revoke', payload: { owner: OWNER } },
-  // Live runs & own agents.
   { method: 'GET' as const, url: '/api/v1/quant/live-runs' },
   { method: 'GET' as const, url: `/api/v1/venue/own-agents/${ACCOUNT}/orders` },
-  // Recurring buys REST (all routes).
   { method: 'GET' as const, url: '/api/v1/recurring' },
   { method: 'GET' as const, url: '/api/v1/recurring/rule-1' },
   { method: 'GET' as const, url: '/api/v1/recurring/rule-1/runs' },
@@ -208,7 +197,6 @@ const REFUSED_REQUESTS = [
   { method: 'PATCH' as const, url: '/api/v1/recurring/rule-1', payload: { amount: '20' } },
   { method: 'POST' as const, url: '/api/v1/recurring/rule-1/top-up', payload: { clientId: 'top-1', amount: '5' } },
   { method: 'POST' as const, url: '/api/v1/recurring/rule-1/stop' },
-  // Venue TWAP / algo REST (create, read, amend, cancel).
   { method: 'POST' as const, url: '/api/v1/algo', payload: { owner: OWNER, kind: 'twap' } },
   { method: 'POST' as const, url: '/api/v1/algo/orders', payload: { owner: OWNER, kind: 'twap' } },
   { method: 'GET' as const, url: '/api/v1/algo?limit=10' },
@@ -218,7 +206,6 @@ const REFUSED_REQUESTS = [
   { method: 'GET' as const, url: '/api/v1/algo/orders/twap-1' },
   { method: 'PATCH' as const, url: '/api/v1/algo/orders/twap-1', payload: { totalQty: '0.5' } },
   { method: 'DELETE' as const, url: '/api/v1/algo/orders/twap-1' },
-  // tRPC writes and reads (single and batched).
   {
     method: 'POST' as const,
     url: '/trpc/bots.recurring.create',
@@ -238,7 +225,6 @@ const REFUSED_REQUESTS = [
   { method: 'POST' as const, url: '/trpc/dailyLoss.set', payload: { owner: OWNER, amount: '50' } },
   { method: 'POST' as const, url: '/trpc/profitLock.set', payload: { owner: OWNER, address: OWNER } },
   { method: 'GET' as const, url: '/trpc/bots.recurring.list,bots.grid.list?batch=1' },
-  // Default-deny: wrong method on assistant path and unknown routes.
   { method: 'GET' as const, url: AGENT_ORDERS_PATH },
   { method: 'POST' as const, url: '/api/v1/not-a-real-route', payload: {} },
 ] as const;
@@ -265,7 +251,6 @@ describe('single default-deny confinement gate for REST and tRPC (J-agents-21 #9
     expect(asked.length).toBe(REFUSED_REQUESTS.length);
     expect(calls).toEqual([]);
 
-    // The assistant's own route (with or without query string) goes through to the handler (door off here).
     for (const url of [AGENT_ORDERS_PATH, `${AGENT_ORDERS_PATH}?source=mcp`]) {
       const own = await server.inject({ method: 'POST', url, headers, payload: {} });
       expect(own.statusCode, url).toBe(404);
@@ -409,7 +394,6 @@ describe('single default-deny confinement gate for REST and tRPC (J-agents-21 #9
           intafacedCode: AGENT_KEY_CONFINED_CODE,
         });
       }
-      // The assistant's own route still passes confinement (door is off in this boot -> 404 trade.user_venue_off).
       const own = await booted.request(AGENT_ORDERS_PATH, { method: 'POST', headers, body: JSON.stringify({}) });
       expect(own.status).toBe(404);
       expect(await own.json()).toMatchObject({ intafacedCode: 'trade.user_venue_off' });

@@ -1,8 +1,3 @@
-/**
- * Bind / refuse an API key product/module list without rewriting auth-service.ts.
- * Exchange wrap: a bound key cannot mint a JWT for a product outside the list.
- * Empty list stays unset (full grantor intersection, no default product).
- */
 import type { Queryable } from '@intafaced/db';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { AuthError, type AuthService } from './auth-service.js';
@@ -14,8 +9,6 @@ import {
   scopesWithinProducts,
 } from './api-key-product.js';
 import { hashToken } from './passwords.js';
-
-export { ApiKeyProductError } from './api-key-product.js';
 
 export const requestProductAls = new AsyncLocalStorage<string | undefined>();
 
@@ -55,7 +48,6 @@ export async function bindApiKeyProductScope(
   return { id: out.id, productScopes: out.product_scopes ?? [] };
 }
 
-/** Wrap exchange so a bound key cannot mint a JWT for a foreign / missing product. */
 export function installApiKeyProductExchange(auth: AuthService, sql: Queryable): void {
   const orig = auth.exchangeApiKey.bind(auth);
   auth.exchangeApiKey = async (key: string, requestOrigin?: string | null) => {

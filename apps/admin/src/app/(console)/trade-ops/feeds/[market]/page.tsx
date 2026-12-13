@@ -7,11 +7,6 @@ import { BoundaryNote, FeedsTable } from '@/components/trade-ops/feeds-table';
 import { readFeedMarket } from '@/lib/trade-ops/feeds-calls';
 import { DEFAULT_GAP_WINDOW_MINUTES, utcSecond } from '@/lib/trade-ops/feeds-model';
 
-/**
- * One market's feed (J-charts-desk-18 #1 drill-down, #2): its candle stream, the candle gaps in a window, and the feed
- * event journal of drops and reconnects, written by svc-trade's feed watcher. Read only: nothing here changes the feed.
- * The symbol is in the address with its "/" encoded (BTC%2FUSDT); `?window=<minutes>` sets the gap window.
- */
 export const dynamic = 'force-dynamic';
 
 function decodeSymbol(raw: string): string {

@@ -1,7 +1,3 @@
-// Test harness only. Mounts the Pro desk with the real theme and providers but without the app shell,
-// signed in as a labelled fake user (add ?signedout=1 to stay signed out). Every API call is answered by the
-// Playwright test (no service is contacted). The route comes from the address bar, like the real app, so a click
-// on a market in the list changes the pair without a reload.
 import '../../../../../shared/styles.css';
 import '../../../../../app/public-styles';
 import '../../../../../app/redesign.css';
@@ -18,7 +14,6 @@ import Desk from '../index';
 
 const signedOut = new URLSearchParams(location.search).has('signedout');
 
-// Fake sign-in for the test only: a made-up user id and token, never a real credential.
 function SignedIn({ children }: { children: ReactNode }) {
   const { session, commit } = useSession();
   useHarnessSignIn(commit, signedOut);
@@ -31,7 +26,6 @@ function Page() {
   const path = current.split('?')[0] ?? '/';
   const search = current.slice(path.length);
   const pair = path.startsWith('/trade/spot/') ? decodeURIComponent(path.slice('/trade/spot/'.length)) : 'BTC-USDT';
-  // The app shell follows same-origin links without a reload; the harness does the same.
   const follow = (event: MouseEvent<HTMLElement>) => {
     const anchor = event.target instanceof Element ? event.target.closest('a') : null;
     if (!anchor || event.defaultPrevented || event.button !== 0) return;
@@ -59,7 +53,6 @@ function Page() {
             <Profiler
               id="desk"
               onRender={(_id, phase, actualDuration) => {
-                // Commit costs for the test to read (React Profiler, development build with StrictMode).
                 ((window as unknown as { __commits?: Array<{ phase: string; ms: number }> }).__commits ??= []).push({
                   phase,
                   ms: actualDuration,

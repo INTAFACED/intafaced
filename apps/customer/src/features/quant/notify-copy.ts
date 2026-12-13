@@ -1,6 +1,5 @@
 import { defineCopy } from '../../shared/i18n';
 
-// A strategy's notification channels and fill alerts (AL-live-06, AL-alerts-01; J-algo-dev-04 #5, #6, #7).
 const en = {
   channelsTitle: 'Notifications',
   channelsIntro:

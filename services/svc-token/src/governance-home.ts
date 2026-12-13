@@ -5,7 +5,6 @@ import { assertVotingType, type VotingType } from './ballot-tally.js';
 import { sealFromRow, sealSnapshot } from './governance-vote.js';
 import { TokenError, type ProposalKind, type ProposalRecord, type ProposalStatus } from './token-service.js';
 
-/** The only governance space. Further spaces are not this slice. */
 const GOVERNANCE_SPACE_ID = 'ifc';
 
 const HANDLE_MAX = 200;
@@ -135,7 +134,6 @@ function gateFromParts(input: {
   };
 }
 
-/** Env is used only when the stored row has not been published. Blank is unset. */
 function proposerGateFromEnv(env: {
   TOKEN_PROPOSER_RULE?: string;
   TOKEN_PROPOSAL_LIMIT?: string;
@@ -452,7 +450,6 @@ export async function editGovernanceDraft(
   sql: Sql,
   input: {
     proposalId: string;
-    /** The caller: the draft's author, or an operator when `asAdmin`. Recorded as the editor of the new revision. */
     authorId: string;
     asAdmin?: boolean;
     title?: string;
@@ -537,27 +534,15 @@ export async function insertGovernanceProposal(
     body: Record<string, unknown>;
     authorId: string;
     asAdmin: boolean;
-    /** The voting window, decided after the proposer rule passes (a blank setting refuses only an allowed author). */
     window: (tx: Queryable) => Promise<{ opensAt: Date; closesAt: Date }>;
     now: Date;
     handle?: string;
     title?: string;
     bodyMd?: string;
     discussionLink?: string;
-    /**
-     * Author's active stake, read on this transaction after the author lock.
-     * `unstake` locks the same `token.stakes` rows. A total from before the
-     * lock is not this figure.
-     */
     lockedStake: (tx: Queryable) => Promise<Amount>;
-    /** `basic` unless the author picks another type (MC-token-03). */
     votingType: VotingType;
-    /** Normalised choice list; null on `basic`. */
     choices: string[] | null;
-    /**
-     * Every account's active stake, locked and checked against its ledger pot
-     * on this transaction. Stored as the proposal's voting power.
-     */
     snapshot: (tx: Queryable) => Promise<ReadonlyMap<string, Amount>>;
   },
 ): Promise<ProposalRecord> {
@@ -624,8 +609,6 @@ export async function insertGovernanceProposal(
       `;
       const saved = inserted[0];
       if (!saved) throw new TokenError('Proposal could not be stored', 'token.proposal_not_found');
-      // Voting power is fixed here, in the same transaction as the proposal:
-      // a crash leaves neither, and stake moved later cannot change it.
       await sealSnapshot(tx, { proposalId: saved.id, takenAt: saved.created_at, byUser: await input.snapshot(tx) });
       const card = await loadProposalRow(tx, saved.id);
       if (!card) throw new TokenError('Proposal could not be reloaded', 'token.proposal_not_found');

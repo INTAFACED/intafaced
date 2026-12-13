@@ -54,8 +54,6 @@ function calendar(ordinal: number) {
 }
 const issuedPlans = new WeakSet<DailyPlan>();
 
-/** Runtime Intl supplies the calendar rules. Quarter-hour consistency anchors,
- * bounded search and source-grid checks refuse mappings we cannot represent. */
 export function planZonedDaily(input: string, requestedAtMs: number): DailyPlan {
   validClock(requestedAtMs);
   const zone = canonicalDailyZone(input);
@@ -117,8 +115,6 @@ export function planZonedDaily(input: string, requestedAtMs: number): DailyPlan 
     return value;
   }
   const current = dateAt(requestedAtMs);
-  // Two subsequent valid dates permit an elapsed read to cross midnight while
-  // retaining its original source plan and separately derived next boundary.
   const starts: { ordinal: number; startMs: number }[] = [];
   for (let ordinal = current - 19; ordinal <= current + 3; ordinal++) {
     const startMs = first(ordinal);
@@ -155,8 +151,6 @@ export function planZonedDaily(input: string, requestedAtMs: number): DailyPlan 
   return plan;
 }
 
-/** Every source row is validated before any result is returned. No source bar
- * is split, no gap is filled, and exact chronological open/close are retained. */
 export function deriveZonedDaily(source: readonly OHLCV[], plan: DailyPlan, readAtMs: number): ZonedDailySnapshot {
   validClock(readAtMs);
   if (!issuedPlans.has(plan) || readAtMs < plan.requestedAtMs || readAtMs - plan.requestedAtMs > READ_TIMEOUT)

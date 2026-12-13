@@ -2777,6 +2777,256 @@
         }
       ]
     },
+    "trade.admin.builderFees.recordRecovery": {
+      "service": "svc-trade",
+      "module": "trade",
+      "transport": "trpc",
+      "kind": "mutation",
+      "path": "admin.builderFees.recordRecovery",
+      "access": {
+        "caller": "scope",
+        "scope": "admin:write"
+      },
+      "refusals": {
+        "trade.builder_address_unset": "PRECONDITION_FAILED",
+        "trade.builder_recovery_tested_in_future": "PRECONDITION_FAILED"
+      },
+      "input": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "method": {
+            "type": "string",
+            "pattern": "^\\s*(?:\\S[\\s\\S]{8,1998}\\S)\\s*$"
+          },
+          "lastTestedAt": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+          }
+        },
+        "required": ["method", "lastTestedAt"],
+        "additionalProperties": false
+      },
+      "output": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "asOf": {
+            "type": "string"
+          },
+          "builder": {
+            "type": "string",
+            "minLength": 1
+          },
+          "record": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "method": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "lastTestedAt": {
+                    "type": "string"
+                  },
+                  "recordedBy": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "recordedAt": {
+                    "type": "string"
+                  }
+                },
+                "required": ["id", "method", "lastTestedAt", "recordedBy", "recordedAt"],
+                "additionalProperties": false
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": ["asOf", "builder", "record"],
+        "additionalProperties": false
+      },
+      "samples": [
+        {
+          "verdict": "accept",
+          "input": {
+            "method": "TEST: restore from the sealed recovery phrase held offline",
+            "lastTestedAt": "2026-12-01T09:00:00Z"
+          }
+        },
+        {
+          "verdict": "refuse",
+          "input": {
+            "method": "short",
+            "lastTestedAt": "yesterday"
+          }
+        }
+      ]
+    },
+    "trade.admin.builderFees.recovery": {
+      "service": "svc-trade",
+      "module": "trade",
+      "transport": "trpc",
+      "kind": "query",
+      "path": "admin.builderFees.recovery",
+      "access": {
+        "caller": "scope",
+        "scope": "admin:read"
+      },
+      "refusals": {
+        "trade.builder_address_unset": "PRECONDITION_FAILED"
+      },
+      "input": null,
+      "output": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "asOf": {
+            "type": "string"
+          },
+          "builder": {
+            "type": "string",
+            "minLength": 1
+          },
+          "record": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "method": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "lastTestedAt": {
+                    "type": "string"
+                  },
+                  "recordedBy": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "recordedAt": {
+                    "type": "string"
+                  }
+                },
+                "required": ["id", "method", "lastTestedAt", "recordedBy", "recordedAt"],
+                "additionalProperties": false
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": ["asOf", "builder", "record"],
+        "additionalProperties": false
+      },
+      "samples": [
+        {
+          "verdict": "accept"
+        }
+      ]
+    },
+    "trade.admin.builderFees.withdrawRecovery": {
+      "service": "svc-trade",
+      "module": "trade",
+      "transport": "trpc",
+      "kind": "mutation",
+      "path": "admin.builderFees.withdrawRecovery",
+      "access": {
+        "caller": "scope",
+        "scope": "admin:write"
+      },
+      "refusals": {
+        "trade.builder_address_unset": "PRECONDITION_FAILED",
+        "trade.builder_recovery_changed": "PRECONDITION_FAILED"
+      },
+      "input": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "recordId": {
+            "type": "string",
+            "pattern": "^\\d+$"
+          }
+        },
+        "required": ["recordId"],
+        "additionalProperties": false
+      },
+      "output": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "asOf": {
+            "type": "string"
+          },
+          "builder": {
+            "type": "string",
+            "minLength": 1
+          },
+          "record": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "method": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "lastTestedAt": {
+                    "type": "string"
+                  },
+                  "recordedBy": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "recordedAt": {
+                    "type": "string"
+                  }
+                },
+                "required": ["id", "method", "lastTestedAt", "recordedBy", "recordedAt"],
+                "additionalProperties": false
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": ["asOf", "builder", "record"],
+        "additionalProperties": false
+      },
+      "samples": [
+        {
+          "verdict": "accept",
+          "input": {
+            "recordId": "1"
+          }
+        },
+        {
+          "verdict": "refuse",
+          "input": {
+            "recordId": "latest"
+          }
+        }
+      ]
+    },
     "trade.admin.customerOrders": {
       "service": "svc-trade",
       "module": "trade",
@@ -11490,7 +11740,7 @@
           },
           "status": {
             "type": "string",
-            "enum": ["signing", "active", "suspended_insufficient_funds", "completed", "terminated"]
+            "enum": ["signing", "active", "suspended_insufficient_funds", "paused", "completed", "terminated"]
           },
           "statusReason": {
             "type": ["string", "null"]
@@ -11911,7 +12161,7 @@
           },
           "status": {
             "type": "string",
-            "enum": ["signing", "active", "suspended_insufficient_funds", "completed", "terminated"]
+            "enum": ["signing", "active", "suspended_insufficient_funds", "paused", "completed", "terminated"]
           },
           "statusReason": {
             "type": ["string", "null"]
@@ -12308,7 +12558,7 @@
             },
             "status": {
               "type": "string",
-              "enum": ["signing", "active", "suspended_insufficient_funds", "completed", "terminated"]
+              "enum": ["signing", "active", "suspended_insufficient_funds", "paused", "completed", "terminated"]
             },
             "statusReason": {
               "type": ["string", "null"]
@@ -12658,6 +12908,803 @@
         }
       ]
     },
+    "trade.bots.recurring.pause": {
+      "service": "svc-trade",
+      "module": "trade",
+      "transport": "trpc",
+      "kind": "mutation",
+      "path": "bots.recurring.pause",
+      "access": {
+        "caller": "scope",
+        "scope": "trade:write",
+        "module": "trade"
+      },
+      "refusals": {
+        "trade.recurring_unavailable": "SERVICE_UNAVAILABLE",
+        "trade.bots_verification_insufficient": "FORBIDDEN",
+        "trade.bots_verification_level_not_set": "FORBIDDEN",
+        "trade.recurring_not_found": "NOT_FOUND",
+        "trade.recurring_ended": "CONFLICT",
+        "trade.recurring_not_running": "CONFLICT",
+        "trade.recurring_buy_running": "CONFLICT"
+      },
+      "input": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "ruleId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          }
+        },
+        "required": ["ruleId"]
+      },
+      "output": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "ruleId": {
+            "type": "string"
+          },
+          "clientRequestId": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "enum": ["signing", "active", "suspended_insufficient_funds", "paused", "completed", "terminated"]
+          },
+          "statusReason": {
+            "type": ["string", "null"]
+          },
+          "quoteAsset": {
+            "type": "string"
+          },
+          "amount": {
+            "type": "string",
+            "pattern": "^-?[0-9]+(\\.[0-9]+)?$"
+          },
+          "frequency": {
+            "type": "string",
+            "enum": ["hourly", "daily", "weekly"]
+          },
+          "maxInvestment": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^-?[0-9]+(\\.[0-9]+)?$"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "funding": {
+            "type": "string",
+            "const": "venue"
+          },
+          "basket": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "symbol": {
+                  "type": "string"
+                },
+                "baseAsset": {
+                  "type": "string"
+                },
+                "weightPct": {
+                  "type": "string",
+                  "pattern": "^-?[0-9]+(\\.[0-9]+)?$"
+                },
+                "lowestPrice": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "pattern": "^-?[0-9]+(\\.[0-9]+)?$"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "highestPrice": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "pattern": "^-?[0-9]+(\\.[0-9]+)?$"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              },
+              "required": ["symbol", "baseAsset", "weightPct", "lowestPrice", "highestPrice"],
+              "additionalProperties": false
+            }
+          },
+          "nextRunAt": {
+            "type": ["string", "null"]
+          },
+          "createdAt": {
+            "type": "string"
+          },
+          "slots": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "slot": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991
+                },
+                "at": {
+                  "type": "string"
+                },
+                "amount": {
+                  "type": "string",
+                  "pattern": "^-?[0-9]+(\\.[0-9]+)?$"
+                },
+                "outcome": {
+                  "type": "string",
+                  "enum": ["pending", "bought", "skipped_insufficient_funds", "skipped_not_permitted"]
+                },
+                "spent": {
+                  "type": "string",
+                  "pattern": "^-?[0-9]+(\\.[0-9]+)?$"
+                },
+                "orders": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "orderKey": {
+                        "type": "string"
+                      },
+                      "symbol": {
+                        "type": "string"
+                      },
+                      "status": {
+                        "type": "string",
+                        "enum": ["open", "filled", "partial", "cancelled", "refused", "skipped_price_range"]
+                      },
+                      "qty": {
+                        "type": "string",
+                        "pattern": "^-?[0-9]+(\\.[0-9]+)?$"
+                      },
+                      "filled": {
+                        "type": "string",
+                        "pattern": "^-?[0-9]+(\\.[0-9]+)?$"
+                      },
+                      "spent": {
+                        "type": "string",
+                        "pattern": "^-?[0-9]+(\\.[0-9]+)?$"
+                      }
+                    },
+                    "required": ["orderKey", "symbol", "status", "qty", "filled", "spent"],
+                    "additionalProperties": false
+                  }
+                }
+              },
+              "required": ["slot", "at", "amount", "outcome", "spent", "orders"],
+              "additionalProperties": false
+            }
+          },
+          "conversions": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "orderKey": {
+                  "type": "string"
+                },
+                "symbol": {
+                  "type": "string"
+                },
+                "status": {
+                  "type": "string",
+                  "enum": ["open", "filled", "partial", "cancelled", "refused"]
+                },
+                "qty": {
+                  "type": "string",
+                  "pattern": "^-?[0-9]+(\\.[0-9]+)?$"
+                },
+                "filled": {
+                  "type": "string",
+                  "pattern": "^-?[0-9]+(\\.[0-9]+)?$"
+                },
+                "received": {
+                  "type": "string",
+                  "pattern": "^-?[0-9]+(\\.[0-9]+)?$"
+                }
+              },
+              "required": ["orderKey", "symbol", "status", "qty", "filled", "received"],
+              "additionalProperties": false
+            }
+          },
+          "result": {
+            "type": "object",
+            "properties": {
+              "cost": {
+                "type": "string",
+                "pattern": "^-?[0-9]+(\\.[0-9]+)?$"
+              },
+              "value": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "pattern": "^-?[0-9]+(\\.[0-9]+)?$"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "profitPct": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "pattern": "^-?[0-9]+(\\.[0-9]+)?$"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            },
+            "required": ["cost", "value", "profitPct"],
+            "additionalProperties": false
+          },
+          "venue": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "name": {
+                "type": "string"
+              },
+              "test": {
+                "type": "boolean"
+              },
+              "owner": {
+                "type": "string"
+              },
+              "agentAddress": {
+                "type": "string"
+              },
+              "agentName": {
+                "type": "string"
+              },
+              "validUntil": {
+                "type": ["string", "null"]
+              },
+              "renewBefore": {
+                "type": ["string", "null"]
+              },
+              "needsRenewal": {
+                "type": "boolean"
+              }
+            },
+            "required": ["id", "name", "test", "owner", "agentAddress", "agentName"],
+            "additionalProperties": false
+          },
+          "next": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "step": {
+                    "type": "string",
+                    "enum": ["approve_agent", "revoke_agent"]
+                  },
+                  "actionKey": {
+                    "type": "string"
+                  },
+                  "digest": {
+                    "type": "string"
+                  },
+                  "typedData": {
+                    "type": "object",
+                    "properties": {
+                      "domain": {
+                        "type": "object",
+                        "propertyNames": {
+                          "type": "string"
+                        },
+                        "additionalProperties": {
+                          "type": ["string", "number"]
+                        }
+                      },
+                      "types": {
+                        "type": "object",
+                        "propertyNames": {
+                          "type": "string"
+                        },
+                        "additionalProperties": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "name": {
+                                "type": "string"
+                              },
+                              "type": {
+                                "type": "string"
+                              }
+                            },
+                            "required": ["name", "type"],
+                            "additionalProperties": false
+                          }
+                        }
+                      },
+                      "primaryType": {
+                        "type": "string"
+                      },
+                      "message": {
+                        "type": "object",
+                        "propertyNames": {
+                          "type": "string"
+                        },
+                        "additionalProperties": {
+                          "type": ["string", "number", "boolean", "null"]
+                        }
+                      }
+                    },
+                    "required": ["domain", "types", "primaryType", "message"],
+                    "additionalProperties": false
+                  }
+                },
+                "required": ["actionKey", "digest", "typedData"],
+                "additionalProperties": false
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "ruleId",
+          "clientRequestId",
+          "status",
+          "statusReason",
+          "quoteAsset",
+          "amount",
+          "frequency",
+          "maxInvestment",
+          "funding",
+          "basket",
+          "nextRunAt",
+          "createdAt",
+          "slots",
+          "conversions",
+          "result",
+          "venue",
+          "next"
+        ],
+        "additionalProperties": false
+      },
+      "samples": [
+        {
+          "verdict": "accept",
+          "input": {
+            "ruleId": "7b1e4c2a-9d3f-5a6b-8c7d-1e2f3a4b5c6d"
+          }
+        },
+        {
+          "verdict": "refuse",
+          "input": {
+            "ruleId": ""
+          }
+        },
+        {
+          "verdict": "refuse",
+          "input": {}
+        }
+      ]
+    },
+    "trade.bots.recurring.resume": {
+      "service": "svc-trade",
+      "module": "trade",
+      "transport": "trpc",
+      "kind": "mutation",
+      "path": "bots.recurring.resume",
+      "access": {
+        "caller": "scope",
+        "scope": "trade:write",
+        "module": "trade"
+      },
+      "refusals": {
+        "trade.recurring_unavailable": "SERVICE_UNAVAILABLE",
+        "trade.bots_verification_insufficient": "FORBIDDEN",
+        "trade.bots_verification_level_not_set": "FORBIDDEN",
+        "trade.recurring_not_found": "NOT_FOUND",
+        "trade.recurring_ended": "CONFLICT",
+        "trade.recurring_not_paused": "CONFLICT"
+      },
+      "input": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "ruleId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          }
+        },
+        "required": ["ruleId"]
+      },
+      "output": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "ruleId": {
+            "type": "string"
+          },
+          "clientRequestId": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "enum": ["signing", "active", "suspended_insufficient_funds", "paused", "completed", "terminated"]
+          },
+          "statusReason": {
+            "type": ["string", "null"]
+          },
+          "quoteAsset": {
+            "type": "string"
+          },
+          "amount": {
+            "type": "string",
+            "pattern": "^-?[0-9]+(\\.[0-9]+)?$"
+          },
+          "frequency": {
+            "type": "string",
+            "enum": ["hourly", "daily", "weekly"]
+          },
+          "maxInvestment": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^-?[0-9]+(\\.[0-9]+)?$"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "funding": {
+            "type": "string",
+            "const": "venue"
+          },
+          "basket": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "symbol": {
+                  "type": "string"
+                },
+                "baseAsset": {
+                  "type": "string"
+                },
+                "weightPct": {
+                  "type": "string",
+                  "pattern": "^-?[0-9]+(\\.[0-9]+)?$"
+                },
+                "lowestPrice": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "pattern": "^-?[0-9]+(\\.[0-9]+)?$"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "highestPrice": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "pattern": "^-?[0-9]+(\\.[0-9]+)?$"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              },
+              "required": ["symbol", "baseAsset", "weightPct", "lowestPrice", "highestPrice"],
+              "additionalProperties": false
+            }
+          },
+          "nextRunAt": {
+            "type": ["string", "null"]
+          },
+          "createdAt": {
+            "type": "string"
+          },
+          "slots": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "slot": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991
+                },
+                "at": {
+                  "type": "string"
+                },
+                "amount": {
+                  "type": "string",
+                  "pattern": "^-?[0-9]+(\\.[0-9]+)?$"
+                },
+                "outcome": {
+                  "type": "string",
+                  "enum": ["pending", "bought", "skipped_insufficient_funds", "skipped_not_permitted"]
+                },
+                "spent": {
+                  "type": "string",
+                  "pattern": "^-?[0-9]+(\\.[0-9]+)?$"
+                },
+                "orders": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "orderKey": {
+                        "type": "string"
+                      },
+                      "symbol": {
+                        "type": "string"
+                      },
+                      "status": {
+                        "type": "string",
+                        "enum": ["open", "filled", "partial", "cancelled", "refused", "skipped_price_range"]
+                      },
+                      "qty": {
+                        "type": "string",
+                        "pattern": "^-?[0-9]+(\\.[0-9]+)?$"
+                      },
+                      "filled": {
+                        "type": "string",
+                        "pattern": "^-?[0-9]+(\\.[0-9]+)?$"
+                      },
+                      "spent": {
+                        "type": "string",
+                        "pattern": "^-?[0-9]+(\\.[0-9]+)?$"
+                      }
+                    },
+                    "required": ["orderKey", "symbol", "status", "qty", "filled", "spent"],
+                    "additionalProperties": false
+                  }
+                }
+              },
+              "required": ["slot", "at", "amount", "outcome", "spent", "orders"],
+              "additionalProperties": false
+            }
+          },
+          "conversions": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "orderKey": {
+                  "type": "string"
+                },
+                "symbol": {
+                  "type": "string"
+                },
+                "status": {
+                  "type": "string",
+                  "enum": ["open", "filled", "partial", "cancelled", "refused"]
+                },
+                "qty": {
+                  "type": "string",
+                  "pattern": "^-?[0-9]+(\\.[0-9]+)?$"
+                },
+                "filled": {
+                  "type": "string",
+                  "pattern": "^-?[0-9]+(\\.[0-9]+)?$"
+                },
+                "received": {
+                  "type": "string",
+                  "pattern": "^-?[0-9]+(\\.[0-9]+)?$"
+                }
+              },
+              "required": ["orderKey", "symbol", "status", "qty", "filled", "received"],
+              "additionalProperties": false
+            }
+          },
+          "result": {
+            "type": "object",
+            "properties": {
+              "cost": {
+                "type": "string",
+                "pattern": "^-?[0-9]+(\\.[0-9]+)?$"
+              },
+              "value": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "pattern": "^-?[0-9]+(\\.[0-9]+)?$"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "profitPct": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "pattern": "^-?[0-9]+(\\.[0-9]+)?$"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            },
+            "required": ["cost", "value", "profitPct"],
+            "additionalProperties": false
+          },
+          "venue": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "name": {
+                "type": "string"
+              },
+              "test": {
+                "type": "boolean"
+              },
+              "owner": {
+                "type": "string"
+              },
+              "agentAddress": {
+                "type": "string"
+              },
+              "agentName": {
+                "type": "string"
+              },
+              "validUntil": {
+                "type": ["string", "null"]
+              },
+              "renewBefore": {
+                "type": ["string", "null"]
+              },
+              "needsRenewal": {
+                "type": "boolean"
+              }
+            },
+            "required": ["id", "name", "test", "owner", "agentAddress", "agentName"],
+            "additionalProperties": false
+          },
+          "next": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "step": {
+                    "type": "string",
+                    "enum": ["approve_agent", "revoke_agent"]
+                  },
+                  "actionKey": {
+                    "type": "string"
+                  },
+                  "digest": {
+                    "type": "string"
+                  },
+                  "typedData": {
+                    "type": "object",
+                    "properties": {
+                      "domain": {
+                        "type": "object",
+                        "propertyNames": {
+                          "type": "string"
+                        },
+                        "additionalProperties": {
+                          "type": ["string", "number"]
+                        }
+                      },
+                      "types": {
+                        "type": "object",
+                        "propertyNames": {
+                          "type": "string"
+                        },
+                        "additionalProperties": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "name": {
+                                "type": "string"
+                              },
+                              "type": {
+                                "type": "string"
+                              }
+                            },
+                            "required": ["name", "type"],
+                            "additionalProperties": false
+                          }
+                        }
+                      },
+                      "primaryType": {
+                        "type": "string"
+                      },
+                      "message": {
+                        "type": "object",
+                        "propertyNames": {
+                          "type": "string"
+                        },
+                        "additionalProperties": {
+                          "type": ["string", "number", "boolean", "null"]
+                        }
+                      }
+                    },
+                    "required": ["domain", "types", "primaryType", "message"],
+                    "additionalProperties": false
+                  }
+                },
+                "required": ["actionKey", "digest", "typedData"],
+                "additionalProperties": false
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "ruleId",
+          "clientRequestId",
+          "status",
+          "statusReason",
+          "quoteAsset",
+          "amount",
+          "frequency",
+          "maxInvestment",
+          "funding",
+          "basket",
+          "nextRunAt",
+          "createdAt",
+          "slots",
+          "conversions",
+          "result",
+          "venue",
+          "next"
+        ],
+        "additionalProperties": false
+      },
+      "samples": [
+        {
+          "verdict": "accept",
+          "input": {
+            "ruleId": "7b1e4c2a-9d3f-5a6b-8c7d-1e2f3a4b5c6d"
+          }
+        },
+        {
+          "verdict": "refuse",
+          "input": {
+            "ruleId": ""
+          }
+        },
+        {
+          "verdict": "refuse",
+          "input": {}
+        }
+      ]
+    },
     "trade.bots.recurring.submitPermission": {
       "service": "svc-trade",
       "module": "trade",
@@ -12722,7 +13769,7 @@
           },
           "status": {
             "type": "string",
-            "enum": ["signing", "active", "suspended_insufficient_funds", "completed", "terminated"]
+            "enum": ["signing", "active", "suspended_insufficient_funds", "paused", "completed", "terminated"]
           },
           "statusReason": {
             "type": ["string", "null"]
@@ -13130,7 +14177,7 @@
           },
           "status": {
             "type": "string",
-            "enum": ["signing", "active", "suspended_insufficient_funds", "completed", "terminated"]
+            "enum": ["signing", "active", "suspended_insufficient_funds", "paused", "completed", "terminated"]
           },
           "statusReason": {
             "type": ["string", "null"]
@@ -13550,7 +14597,7 @@
           },
           "status": {
             "type": "string",
-            "enum": ["signing", "active", "suspended_insufficient_funds", "completed", "terminated"]
+            "enum": ["signing", "active", "suspended_insufficient_funds", "paused", "completed", "terminated"]
           },
           "statusReason": {
             "type": ["string", "null"]
@@ -14849,6 +15896,490 @@
         {
           "verdict": "refuse",
           "input": 42
+        }
+      ]
+    },
+    "trade.coolDown.get": {
+      "service": "svc-trade",
+      "module": "trade",
+      "transport": "trpc",
+      "kind": "query",
+      "path": "coolDown.get",
+      "access": {
+        "caller": "scope",
+        "scope": "trade:read",
+        "module": "trade"
+      },
+      "refusals": {
+        "trade.cool_down_unavailable": "SERVICE_UNAVAILABLE",
+        "trade.cool_down_request_invalid": "BAD_REQUEST"
+      },
+      "input": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "owner": {
+            "type": "string",
+            "maxLength": 64
+          }
+        },
+        "required": ["owner"]
+      },
+      "output": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "venue": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "name": {
+                "type": "string"
+              },
+              "test": {
+                "type": "boolean"
+              }
+            },
+            "required": ["id", "name", "test"],
+            "additionalProperties": false
+          },
+          "owner": {
+            "type": "string"
+          },
+          "active": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "mode": {
+                    "type": "string",
+                    "enum": ["advisory", "blocking"]
+                  },
+                  "minutes": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 1440
+                  }
+                },
+                "required": ["mode", "minutes"],
+                "additionalProperties": false
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "pending": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "terms": {
+                    "anyOf": [
+                      {
+                        "type": "object",
+                        "properties": {
+                          "mode": {
+                            "type": "string",
+                            "enum": ["advisory", "blocking"]
+                          },
+                          "minutes": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "maximum": 1440
+                          }
+                        },
+                        "required": ["mode", "minutes"],
+                        "additionalProperties": false
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "effectiveAt": {
+                    "type": "string"
+                  }
+                },
+                "required": ["terms", "effectiveAt"],
+                "additionalProperties": false
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "cooling": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "lossFillId": {
+                    "type": "string"
+                  },
+                  "lossAt": {
+                    "type": "string"
+                  },
+                  "endsAt": {
+                    "type": "string"
+                  }
+                },
+                "required": ["lossFillId", "lossAt", "endsAt"],
+                "additionalProperties": false
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": ["venue", "owner", "active", "pending", "cooling"],
+        "additionalProperties": false
+      },
+      "samples": [
+        {
+          "verdict": "accept",
+          "input": {
+            "owner": "0x1111111111111111111111111111111111111111"
+          }
+        },
+        {
+          "verdict": "refuse",
+          "input": {}
+        }
+      ]
+    },
+    "trade.coolDown.off": {
+      "service": "svc-trade",
+      "module": "trade",
+      "transport": "trpc",
+      "kind": "mutation",
+      "path": "coolDown.off",
+      "access": {
+        "caller": "scope",
+        "scope": "trade:write",
+        "module": "trade"
+      },
+      "refusals": {
+        "trade.cool_down_unavailable": "SERVICE_UNAVAILABLE",
+        "trade.cool_down_request_invalid": "BAD_REQUEST"
+      },
+      "input": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "owner": {
+            "type": "string",
+            "maxLength": 64
+          }
+        },
+        "required": ["owner"]
+      },
+      "output": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "venue": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "name": {
+                "type": "string"
+              },
+              "test": {
+                "type": "boolean"
+              }
+            },
+            "required": ["id", "name", "test"],
+            "additionalProperties": false
+          },
+          "owner": {
+            "type": "string"
+          },
+          "active": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "mode": {
+                    "type": "string",
+                    "enum": ["advisory", "blocking"]
+                  },
+                  "minutes": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 1440
+                  }
+                },
+                "required": ["mode", "minutes"],
+                "additionalProperties": false
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "pending": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "terms": {
+                    "anyOf": [
+                      {
+                        "type": "object",
+                        "properties": {
+                          "mode": {
+                            "type": "string",
+                            "enum": ["advisory", "blocking"]
+                          },
+                          "minutes": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "maximum": 1440
+                          }
+                        },
+                        "required": ["mode", "minutes"],
+                        "additionalProperties": false
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "effectiveAt": {
+                    "type": "string"
+                  }
+                },
+                "required": ["terms", "effectiveAt"],
+                "additionalProperties": false
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "cooling": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "lossFillId": {
+                    "type": "string"
+                  },
+                  "lossAt": {
+                    "type": "string"
+                  },
+                  "endsAt": {
+                    "type": "string"
+                  }
+                },
+                "required": ["lossFillId", "lossAt", "endsAt"],
+                "additionalProperties": false
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": ["venue", "owner", "active", "pending", "cooling"],
+        "additionalProperties": false
+      },
+      "samples": [
+        {
+          "verdict": "accept",
+          "input": {
+            "owner": "0x1111111111111111111111111111111111111111"
+          }
+        },
+        {
+          "verdict": "refuse",
+          "input": {}
+        }
+      ]
+    },
+    "trade.coolDown.set": {
+      "service": "svc-trade",
+      "module": "trade",
+      "transport": "trpc",
+      "kind": "mutation",
+      "path": "coolDown.set",
+      "access": {
+        "caller": "scope",
+        "scope": "trade:write",
+        "module": "trade"
+      },
+      "refusals": {
+        "trade.cool_down_unavailable": "SERVICE_UNAVAILABLE",
+        "trade.cool_down_request_invalid": "BAD_REQUEST",
+        "trade.cool_down_field_invalid": "BAD_REQUEST"
+      },
+      "input": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "owner": {
+            "type": "string",
+            "maxLength": 64
+          },
+          "minutes": {
+            "type": "number"
+          },
+          "mode": {
+            "type": "string",
+            "enum": ["advisory", "blocking"]
+          }
+        },
+        "required": ["owner", "minutes"]
+      },
+      "output": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "venue": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "name": {
+                "type": "string"
+              },
+              "test": {
+                "type": "boolean"
+              }
+            },
+            "required": ["id", "name", "test"],
+            "additionalProperties": false
+          },
+          "owner": {
+            "type": "string"
+          },
+          "active": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "mode": {
+                    "type": "string",
+                    "enum": ["advisory", "blocking"]
+                  },
+                  "minutes": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 1440
+                  }
+                },
+                "required": ["mode", "minutes"],
+                "additionalProperties": false
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "pending": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "terms": {
+                    "anyOf": [
+                      {
+                        "type": "object",
+                        "properties": {
+                          "mode": {
+                            "type": "string",
+                            "enum": ["advisory", "blocking"]
+                          },
+                          "minutes": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "maximum": 1440
+                          }
+                        },
+                        "required": ["mode", "minutes"],
+                        "additionalProperties": false
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "effectiveAt": {
+                    "type": "string"
+                  }
+                },
+                "required": ["terms", "effectiveAt"],
+                "additionalProperties": false
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "cooling": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "lossFillId": {
+                    "type": "string"
+                  },
+                  "lossAt": {
+                    "type": "string"
+                  },
+                  "endsAt": {
+                    "type": "string"
+                  }
+                },
+                "required": ["lossFillId", "lossAt", "endsAt"],
+                "additionalProperties": false
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": ["venue", "owner", "active", "pending", "cooling"],
+        "additionalProperties": false
+      },
+      "samples": [
+        {
+          "verdict": "accept",
+          "input": {
+            "owner": "0x1111111111111111111111111111111111111111",
+            "minutes": 30
+          }
+        },
+        {
+          "verdict": "accept",
+          "input": {
+            "owner": "0x1111111111111111111111111111111111111111",
+            "minutes": 30,
+            "mode": "blocking"
+          }
+        },
+        {
+          "verdict": "refuse",
+          "input": {
+            "owner": "0x1111111111111111111111111111111111111111",
+            "minutes": "30"
+          }
+        },
+        {
+          "verdict": "refuse",
+          "input": {
+            "owner": "0x1111111111111111111111111111111111111111",
+            "minutes": 30,
+            "mode": "hard"
+          }
         }
       ]
     },
@@ -20206,6 +21737,174 @@
         }
       ]
     },
+    "trade.journal.afterLoss": {
+      "service": "svc-trade",
+      "module": "trade",
+      "transport": "trpc",
+      "kind": "mutation",
+      "path": "journal.afterLoss",
+      "access": {
+        "caller": "scope",
+        "scope": "trade:read",
+        "check": "venueTradeClear"
+      },
+      "refusals": {
+        "trade.journal_unavailable": "SERVICE_UNAVAILABLE",
+        "trade.journal_request_invalid": "BAD_REQUEST",
+        "trade.journal_wallet_not_own": "FORBIDDEN"
+      },
+      "input": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "owner": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          }
+        },
+        "required": ["owner"]
+      },
+      "output": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "venue": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "name": {
+                "type": "string"
+              },
+              "test": {
+                "type": "boolean"
+              }
+            },
+            "required": ["id", "name", "test"],
+            "additionalProperties": false
+          },
+          "asOf": {
+            "type": "string"
+          },
+          "since": {
+            "type": "string"
+          },
+          "read": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "losingCloses": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "feeAsset": {
+            "type": ["string", "null"]
+          },
+          "trades": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "tradeId": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "symbol": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "openedAt": {
+                  "type": "string"
+                },
+                "netPnl": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "pattern": "^-?[0-9]+(\\.[0-9]+)?$"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "rMultiple": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "pattern": "^-?[0-9]+(\\.[0-9]+)?$"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "loss": {
+                  "type": "object",
+                  "properties": {
+                    "tradeId": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "closedAt": {
+                      "type": "string"
+                    },
+                    "netPnl": {
+                      "type": "string",
+                      "pattern": "^-?[0-9]+(\\.[0-9]+)?$"
+                    }
+                  },
+                  "required": ["tradeId", "closedAt", "netPnl"],
+                  "additionalProperties": false
+                },
+                "minutesAfter": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 9007199254740991
+                }
+              },
+              "required": ["tradeId", "symbol", "openedAt", "netPnl", "rMultiple", "loss", "minutesAfter"],
+              "additionalProperties": false
+            }
+          },
+          "netPnl": {
+            "type": "string",
+            "pattern": "^-?[0-9]+(\\.[0-9]+)?$"
+          },
+          "netUnknown": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "r": {
+            "type": "string",
+            "pattern": "^-?[0-9]+(\\.[0-9]+)?$"
+          },
+          "rCount": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          }
+        },
+        "required": ["venue", "asOf", "since", "read", "losingCloses", "feeAsset", "trades", "netPnl", "netUnknown", "r", "rCount"],
+        "additionalProperties": false
+      },
+      "samples": [
+        {
+          "verdict": "accept",
+          "input": {
+            "owner": "0x1111111111111111111111111111111111111111"
+          }
+        },
+        {
+          "verdict": "refuse",
+          "input": {}
+        }
+      ]
+    },
     "trade.journal.closedTrades": {
       "service": "svc-trade",
       "module": "trade",
@@ -20594,7 +22293,7 @@
                   "properties": {
                     "verdict": {
                       "type": "string",
-                      "enum": ["kept", "no_stop", "widened_unreached", "capped", "stopped", "left_out", "incomplete"]
+                      "enum": ["kept", "no_stop", "widened_unreached", "capped", "stopped", "left_out", "cooled_down", "incomplete"]
                     },
                     "netPnl": {
                       "anyOf": [
@@ -20650,6 +22349,31 @@
                             }
                           },
                           "required": ["limit", "loss", "asset", "warnedAt"],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "coolDown": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "minutes": {
+                              "type": "integer",
+                              "minimum": 1,
+                              "maximum": 9007199254740991
+                            },
+                            "lossAt": {
+                              "type": "string"
+                            },
+                            "warnedAt": {
+                              "type": "string"
+                            }
+                          },
+                          "required": ["minutes", "lossAt", "warnedAt"],
                           "additionalProperties": false
                         },
                         {
@@ -21163,7 +22887,7 @@
                 "properties": {
                   "verdict": {
                     "type": "string",
-                    "enum": ["kept", "no_stop", "widened_unreached", "capped", "stopped", "left_out", "incomplete"]
+                    "enum": ["kept", "no_stop", "widened_unreached", "capped", "stopped", "left_out", "cooled_down", "incomplete"]
                   },
                   "netPnl": {
                     "anyOf": [
@@ -21219,6 +22943,31 @@
                           }
                         },
                         "required": ["limit", "loss", "asset", "warnedAt"],
+                        "additionalProperties": false
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "coolDown": {
+                    "anyOf": [
+                      {
+                        "type": "object",
+                        "properties": {
+                          "minutes": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "maximum": 9007199254740991
+                          },
+                          "lossAt": {
+                            "type": "string"
+                          },
+                          "warnedAt": {
+                            "type": "string"
+                          }
+                        },
+                        "required": ["minutes", "lossAt", "warnedAt"],
                         "additionalProperties": false
                       },
                       {
@@ -22744,6 +24493,1107 @@
         {
           "verdict": "refuse",
           "input": 42
+        }
+      ]
+    },
+    "trade.ownAgents.plan.save": {
+      "service": "svc-trade",
+      "module": "trade",
+      "transport": "trpc",
+      "kind": "mutation",
+      "path": "ownAgents.plan.save",
+      "access": {
+        "caller": "scope",
+        "scope": "trade:write",
+        "module": "trade"
+      },
+      "refusals": {
+        "agents.allowance_request_invalid": "BAD_REQUEST",
+        "trade.user_venue_off": "NOT_FOUND",
+        "agents.plan_field_invalid": "BAD_REQUEST",
+        "agents.plan_running": "CONFLICT"
+      },
+      "input": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "agentId": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+          },
+          "planId": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+          },
+          "rules": {
+            "oneOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "kind": {
+                    "type": "string",
+                    "const": "grid"
+                  },
+                  "base": {
+                    "type": "string",
+                    "maxLength": 64
+                  },
+                  "lower": {
+                    "type": "string",
+                    "maxLength": 64
+                  },
+                  "upper": {
+                    "type": "string",
+                    "maxLength": 64
+                  },
+                  "grids": {
+                    "type": "integer",
+                    "minimum": 2,
+                    "maximum": 50
+                  },
+                  "perGrid": {
+                    "type": "string",
+                    "maxLength": 64
+                  }
+                },
+                "required": ["kind", "base", "lower", "upper", "grids", "perGrid"]
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "kind": {
+                    "type": "string",
+                    "const": "dca"
+                  },
+                  "base": {
+                    "type": "string",
+                    "maxLength": 64
+                  },
+                  "amount": {
+                    "type": "string",
+                    "maxLength": 64
+                  },
+                  "every": {
+                    "type": "string",
+                    "enum": ["hourly", "daily", "weekly"]
+                  }
+                },
+                "required": ["kind", "base", "amount", "every"]
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "kind": {
+                    "type": "string",
+                    "const": "rebalance"
+                  },
+                  "targets": {
+                    "minItems": 1,
+                    "maxItems": 10,
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "asset": {
+                          "type": "string",
+                          "maxLength": 64
+                        },
+                        "percent": {
+                          "type": "string",
+                          "maxLength": 64
+                        }
+                      },
+                      "required": ["asset", "percent"]
+                    }
+                  },
+                  "every": {
+                    "type": "string",
+                    "enum": ["hourly", "daily", "weekly"]
+                  }
+                },
+                "required": ["kind", "targets", "every"]
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "kind": {
+                    "type": "string",
+                    "const": "stop"
+                  },
+                  "owner": {
+                    "type": "string",
+                    "maxLength": 64
+                  },
+                  "distancePct": {
+                    "type": "string",
+                    "maxLength": 64
+                  }
+                },
+                "required": ["kind", "owner", "distancePct"]
+              }
+            ]
+          }
+        },
+        "required": ["agentId", "planId", "rules"]
+      },
+      "output": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "agentId": {
+            "type": "string"
+          },
+          "planId": {
+            "type": "string"
+          },
+          "rules": {
+            "oneOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "kind": {
+                    "type": "string",
+                    "const": "grid"
+                  },
+                  "base": {
+                    "type": "string",
+                    "maxLength": 64
+                  },
+                  "lower": {
+                    "type": "string",
+                    "maxLength": 64
+                  },
+                  "upper": {
+                    "type": "string",
+                    "maxLength": 64
+                  },
+                  "grids": {
+                    "type": "integer",
+                    "minimum": 2,
+                    "maximum": 50
+                  },
+                  "perGrid": {
+                    "type": "string",
+                    "maxLength": 64
+                  }
+                },
+                "required": ["kind", "base", "lower", "upper", "grids", "perGrid"],
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "kind": {
+                    "type": "string",
+                    "const": "dca"
+                  },
+                  "base": {
+                    "type": "string",
+                    "maxLength": 64
+                  },
+                  "amount": {
+                    "type": "string",
+                    "maxLength": 64
+                  },
+                  "every": {
+                    "type": "string",
+                    "enum": ["hourly", "daily", "weekly"]
+                  }
+                },
+                "required": ["kind", "base", "amount", "every"],
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "kind": {
+                    "type": "string",
+                    "const": "rebalance"
+                  },
+                  "targets": {
+                    "minItems": 1,
+                    "maxItems": 10,
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "asset": {
+                          "type": "string",
+                          "maxLength": 64
+                        },
+                        "percent": {
+                          "type": "string",
+                          "maxLength": 64
+                        }
+                      },
+                      "required": ["asset", "percent"],
+                      "additionalProperties": false
+                    }
+                  },
+                  "every": {
+                    "type": "string",
+                    "enum": ["hourly", "daily", "weekly"]
+                  }
+                },
+                "required": ["kind", "targets", "every"],
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "kind": {
+                    "type": "string",
+                    "const": "stop"
+                  },
+                  "owner": {
+                    "type": "string",
+                    "maxLength": 64
+                  },
+                  "distancePct": {
+                    "type": "string",
+                    "maxLength": 64
+                  }
+                },
+                "required": ["kind", "owner", "distancePct"],
+                "additionalProperties": false
+              }
+            ]
+          },
+          "status": {
+            "type": "string",
+            "enum": ["ready", "running", "stopped"]
+          },
+          "lastCode": {
+            "type": ["string", "null"]
+          },
+          "nextAt": {
+            "type": ["string", "null"]
+          },
+          "startedAt": {
+            "type": ["string", "null"]
+          },
+          "stoppedAt": {
+            "type": ["string", "null"]
+          }
+        },
+        "required": ["agentId", "planId", "rules", "status", "lastCode", "nextAt", "startedAt", "stoppedAt"],
+        "additionalProperties": false
+      },
+      "samples": [
+        {
+          "verdict": "accept",
+          "input": {
+            "agentId": "7b1e4c2a-9d3f-4a6b-8c7d-1e2f3a4b5c6d",
+            "planId": "7b1e4c2a-9d3f-4a6b-8c7d-1e2f3a4b5c6d",
+            "rules": {
+              "kind": "grid",
+              "base": "BTC",
+              "lower": "40000",
+              "upper": "50000",
+              "grids": 10,
+              "perGrid": "10"
+            }
+          }
+        },
+        {
+          "verdict": "accept",
+          "input": {
+            "agentId": "7b1e4c2a-9d3f-4a6b-8c7d-1e2f3a4b5c6d",
+            "planId": "7b1e4c2a-9d3f-4a6b-8c7d-1e2f3a4b5c6d",
+            "rules": {
+              "kind": "dca",
+              "base": "ETH",
+              "amount": "10",
+              "every": "daily"
+            }
+          }
+        },
+        {
+          "verdict": "refuse",
+          "input": {
+            "agentId": "7b1e4c2a-9d3f-4a6b-8c7d-1e2f3a4b5c6d",
+            "planId": "7b1e4c2a-9d3f-4a6b-8c7d-1e2f3a4b5c6d",
+            "rules": {
+              "kind": "dca",
+              "base": "ETH",
+              "amount": 10,
+              "every": "daily"
+            }
+          }
+        }
+      ]
+    },
+    "trade.ownAgents.plan.start": {
+      "service": "svc-trade",
+      "module": "trade",
+      "transport": "trpc",
+      "kind": "mutation",
+      "path": "ownAgents.plan.start",
+      "access": {
+        "caller": "scope",
+        "scope": "trade:write",
+        "module": "trade"
+      },
+      "refusals": {
+        "agents.allowance_request_invalid": "BAD_REQUEST",
+        "trade.user_venue_off": "NOT_FOUND",
+        "agents.plan_unset": "NOT_FOUND",
+        "agents.plan_not_permitted": "FORBIDDEN",
+        "agents.plan_order_too_small": "BAD_REQUEST",
+        "agents.allowance_unset": "CONFLICT",
+        "agents.allowance_not_signed": "CONFLICT",
+        "agents.allowance_ended": "CONFLICT",
+        "agents.allowance_revoked": "CONFLICT",
+        "agents.order_market_unknown": "BAD_REQUEST",
+        "agents.policy_unavailable": "SERVICE_UNAVAILABLE",
+        "agents.agent.paused": "FORBIDDEN",
+        "trade.protection_agent_unapproved": "CONFLICT"
+      },
+      "input": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "agentId": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+          }
+        },
+        "required": ["agentId"]
+      },
+      "output": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "agentId": {
+            "type": "string"
+          },
+          "planId": {
+            "type": "string"
+          },
+          "rules": {
+            "oneOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "kind": {
+                    "type": "string",
+                    "const": "grid"
+                  },
+                  "base": {
+                    "type": "string",
+                    "maxLength": 64
+                  },
+                  "lower": {
+                    "type": "string",
+                    "maxLength": 64
+                  },
+                  "upper": {
+                    "type": "string",
+                    "maxLength": 64
+                  },
+                  "grids": {
+                    "type": "integer",
+                    "minimum": 2,
+                    "maximum": 50
+                  },
+                  "perGrid": {
+                    "type": "string",
+                    "maxLength": 64
+                  }
+                },
+                "required": ["kind", "base", "lower", "upper", "grids", "perGrid"],
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "kind": {
+                    "type": "string",
+                    "const": "dca"
+                  },
+                  "base": {
+                    "type": "string",
+                    "maxLength": 64
+                  },
+                  "amount": {
+                    "type": "string",
+                    "maxLength": 64
+                  },
+                  "every": {
+                    "type": "string",
+                    "enum": ["hourly", "daily", "weekly"]
+                  }
+                },
+                "required": ["kind", "base", "amount", "every"],
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "kind": {
+                    "type": "string",
+                    "const": "rebalance"
+                  },
+                  "targets": {
+                    "minItems": 1,
+                    "maxItems": 10,
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "asset": {
+                          "type": "string",
+                          "maxLength": 64
+                        },
+                        "percent": {
+                          "type": "string",
+                          "maxLength": 64
+                        }
+                      },
+                      "required": ["asset", "percent"],
+                      "additionalProperties": false
+                    }
+                  },
+                  "every": {
+                    "type": "string",
+                    "enum": ["hourly", "daily", "weekly"]
+                  }
+                },
+                "required": ["kind", "targets", "every"],
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "kind": {
+                    "type": "string",
+                    "const": "stop"
+                  },
+                  "owner": {
+                    "type": "string",
+                    "maxLength": 64
+                  },
+                  "distancePct": {
+                    "type": "string",
+                    "maxLength": 64
+                  }
+                },
+                "required": ["kind", "owner", "distancePct"],
+                "additionalProperties": false
+              }
+            ]
+          },
+          "status": {
+            "type": "string",
+            "enum": ["ready", "running", "stopped"]
+          },
+          "lastCode": {
+            "type": ["string", "null"]
+          },
+          "nextAt": {
+            "type": ["string", "null"]
+          },
+          "startedAt": {
+            "type": ["string", "null"]
+          },
+          "stoppedAt": {
+            "type": ["string", "null"]
+          }
+        },
+        "required": ["agentId", "planId", "rules", "status", "lastCode", "nextAt", "startedAt", "stoppedAt"],
+        "additionalProperties": false
+      },
+      "samples": [
+        {
+          "verdict": "accept",
+          "input": {
+            "agentId": "7b1e4c2a-9d3f-4a6b-8c7d-1e2f3a4b5c6d"
+          }
+        },
+        {
+          "verdict": "refuse",
+          "input": 42
+        }
+      ]
+    },
+    "trade.ownAgents.plan.stop": {
+      "service": "svc-trade",
+      "module": "trade",
+      "transport": "trpc",
+      "kind": "mutation",
+      "path": "ownAgents.plan.stop",
+      "access": {
+        "caller": "scope",
+        "scope": "trade:write",
+        "module": "trade"
+      },
+      "refusals": {
+        "agents.allowance_request_invalid": "BAD_REQUEST",
+        "trade.user_venue_off": "NOT_FOUND",
+        "agents.plan_unset": "NOT_FOUND"
+      },
+      "input": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "agentId": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+          }
+        },
+        "required": ["agentId"]
+      },
+      "output": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "agentId": {
+            "type": "string"
+          },
+          "planId": {
+            "type": "string"
+          },
+          "rules": {
+            "oneOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "kind": {
+                    "type": "string",
+                    "const": "grid"
+                  },
+                  "base": {
+                    "type": "string",
+                    "maxLength": 64
+                  },
+                  "lower": {
+                    "type": "string",
+                    "maxLength": 64
+                  },
+                  "upper": {
+                    "type": "string",
+                    "maxLength": 64
+                  },
+                  "grids": {
+                    "type": "integer",
+                    "minimum": 2,
+                    "maximum": 50
+                  },
+                  "perGrid": {
+                    "type": "string",
+                    "maxLength": 64
+                  }
+                },
+                "required": ["kind", "base", "lower", "upper", "grids", "perGrid"],
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "kind": {
+                    "type": "string",
+                    "const": "dca"
+                  },
+                  "base": {
+                    "type": "string",
+                    "maxLength": 64
+                  },
+                  "amount": {
+                    "type": "string",
+                    "maxLength": 64
+                  },
+                  "every": {
+                    "type": "string",
+                    "enum": ["hourly", "daily", "weekly"]
+                  }
+                },
+                "required": ["kind", "base", "amount", "every"],
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "kind": {
+                    "type": "string",
+                    "const": "rebalance"
+                  },
+                  "targets": {
+                    "minItems": 1,
+                    "maxItems": 10,
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "asset": {
+                          "type": "string",
+                          "maxLength": 64
+                        },
+                        "percent": {
+                          "type": "string",
+                          "maxLength": 64
+                        }
+                      },
+                      "required": ["asset", "percent"],
+                      "additionalProperties": false
+                    }
+                  },
+                  "every": {
+                    "type": "string",
+                    "enum": ["hourly", "daily", "weekly"]
+                  }
+                },
+                "required": ["kind", "targets", "every"],
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "kind": {
+                    "type": "string",
+                    "const": "stop"
+                  },
+                  "owner": {
+                    "type": "string",
+                    "maxLength": 64
+                  },
+                  "distancePct": {
+                    "type": "string",
+                    "maxLength": 64
+                  }
+                },
+                "required": ["kind", "owner", "distancePct"],
+                "additionalProperties": false
+              }
+            ]
+          },
+          "status": {
+            "type": "string",
+            "enum": ["ready", "running", "stopped"]
+          },
+          "lastCode": {
+            "type": ["string", "null"]
+          },
+          "nextAt": {
+            "type": ["string", "null"]
+          },
+          "startedAt": {
+            "type": ["string", "null"]
+          },
+          "stoppedAt": {
+            "type": ["string", "null"]
+          }
+        },
+        "required": ["agentId", "planId", "rules", "status", "lastCode", "nextAt", "startedAt", "stoppedAt"],
+        "additionalProperties": false
+      },
+      "samples": [
+        {
+          "verdict": "accept",
+          "input": {
+            "agentId": "7b1e4c2a-9d3f-4a6b-8c7d-1e2f3a4b5c6d"
+          }
+        },
+        {
+          "verdict": "refuse",
+          "input": 42
+        }
+      ]
+    },
+    "trade.ownAgents.results": {
+      "service": "svc-trade",
+      "module": "trade",
+      "transport": "trpc",
+      "kind": "query",
+      "path": "ownAgents.results",
+      "access": {
+        "caller": "scope",
+        "scope": "trade:read",
+        "module": "trade"
+      },
+      "refusals": {
+        "agents.allowance_request_invalid": "BAD_REQUEST",
+        "trade.user_venue_off": "NOT_FOUND"
+      },
+      "input": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "agentIds": {
+            "minItems": 1,
+            "maxItems": 50,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            }
+          }
+        },
+        "required": ["agentIds"]
+      },
+      "output": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "asOf": {
+            "type": "string"
+          },
+          "dayStart": {
+            "type": "string"
+          },
+          "test": {
+            "type": "boolean"
+          },
+          "agents": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "agentId": {
+                  "type": "string"
+                },
+                "asset": {
+                  "type": ["string", "null"]
+                },
+                "today": {
+                  "type": "object",
+                  "properties": {
+                    "made": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "pattern": "^-?[0-9]+(\\.[0-9]+)?$"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "orders": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    },
+                    "refused": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    }
+                  },
+                  "required": ["made", "orders", "refused"],
+                  "additionalProperties": false
+                },
+                "week": {
+                  "type": "object",
+                  "properties": {
+                    "made": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "pattern": "^-?[0-9]+(\\.[0-9]+)?$"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "orders": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    },
+                    "refused": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    }
+                  },
+                  "required": ["made", "orders", "refused"],
+                  "additionalProperties": false
+                },
+                "markets": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                "plan": {
+                  "anyOf": [
+                    {
+                      "type": "object",
+                      "properties": {
+                        "agentId": {
+                          "type": "string"
+                        },
+                        "planId": {
+                          "type": "string"
+                        },
+                        "rules": {
+                          "oneOf": [
+                            {
+                              "type": "object",
+                              "properties": {
+                                "kind": {
+                                  "type": "string",
+                                  "const": "grid"
+                                },
+                                "base": {
+                                  "type": "string",
+                                  "maxLength": 64
+                                },
+                                "lower": {
+                                  "type": "string",
+                                  "maxLength": 64
+                                },
+                                "upper": {
+                                  "type": "string",
+                                  "maxLength": 64
+                                },
+                                "grids": {
+                                  "type": "integer",
+                                  "minimum": 2,
+                                  "maximum": 50
+                                },
+                                "perGrid": {
+                                  "type": "string",
+                                  "maxLength": 64
+                                }
+                              },
+                              "required": ["kind", "base", "lower", "upper", "grids", "perGrid"],
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "object",
+                              "properties": {
+                                "kind": {
+                                  "type": "string",
+                                  "const": "dca"
+                                },
+                                "base": {
+                                  "type": "string",
+                                  "maxLength": 64
+                                },
+                                "amount": {
+                                  "type": "string",
+                                  "maxLength": 64
+                                },
+                                "every": {
+                                  "type": "string",
+                                  "enum": ["hourly", "daily", "weekly"]
+                                }
+                              },
+                              "required": ["kind", "base", "amount", "every"],
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "object",
+                              "properties": {
+                                "kind": {
+                                  "type": "string",
+                                  "const": "rebalance"
+                                },
+                                "targets": {
+                                  "minItems": 1,
+                                  "maxItems": 10,
+                                  "type": "array",
+                                  "items": {
+                                    "type": "object",
+                                    "properties": {
+                                      "asset": {
+                                        "type": "string",
+                                        "maxLength": 64
+                                      },
+                                      "percent": {
+                                        "type": "string",
+                                        "maxLength": 64
+                                      }
+                                    },
+                                    "required": ["asset", "percent"],
+                                    "additionalProperties": false
+                                  }
+                                },
+                                "every": {
+                                  "type": "string",
+                                  "enum": ["hourly", "daily", "weekly"]
+                                }
+                              },
+                              "required": ["kind", "targets", "every"],
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "object",
+                              "properties": {
+                                "kind": {
+                                  "type": "string",
+                                  "const": "stop"
+                                },
+                                "owner": {
+                                  "type": "string",
+                                  "maxLength": 64
+                                },
+                                "distancePct": {
+                                  "type": "string",
+                                  "maxLength": 64
+                                }
+                              },
+                              "required": ["kind", "owner", "distancePct"],
+                              "additionalProperties": false
+                            }
+                          ]
+                        },
+                        "status": {
+                          "type": "string",
+                          "enum": ["ready", "running", "stopped"]
+                        },
+                        "lastCode": {
+                          "type": ["string", "null"]
+                        },
+                        "nextAt": {
+                          "type": ["string", "null"]
+                        },
+                        "startedAt": {
+                          "type": ["string", "null"]
+                        },
+                        "stoppedAt": {
+                          "type": ["string", "null"]
+                        }
+                      },
+                      "required": ["agentId", "planId", "rules", "status", "lastCode", "nextAt", "startedAt", "stoppedAt"],
+                      "additionalProperties": false
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "recent": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "type": "string"
+                      },
+                      "at": {
+                        "type": "string"
+                      },
+                      "kind": {
+                        "type": "string",
+                        "enum": ["order", "refused", "stop_set", "started", "stopped"]
+                      },
+                      "side": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "enum": ["buy", "sell"]
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "symbol": {
+                        "type": ["string", "null"]
+                      },
+                      "size": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "pattern": "^-?[0-9]+(\\.[0-9]+)?$"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "price": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "pattern": "^-?[0-9]+(\\.[0-9]+)?$"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "state": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "enum": ["filled", "resting", "unfilled"]
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "made": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "pattern": "^-?[0-9]+(\\.[0-9]+)?$"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "code": {
+                        "type": ["string", "null"]
+                      },
+                      "asked": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "pattern": "^-?[0-9]+(\\.[0-9]+)?$"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "left": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "pattern": "^-?[0-9]+(\\.[0-9]+)?$"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      }
+                    },
+                    "required": ["id", "at", "kind", "side", "symbol", "size", "price", "state", "made", "code", "asked", "left"],
+                    "additionalProperties": false
+                  }
+                }
+              },
+              "required": ["agentId", "asset", "today", "week", "markets", "plan", "recent"],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": ["asOf", "dayStart", "test", "agents"],
+        "additionalProperties": false
+      },
+      "samples": [
+        {
+          "verdict": "accept",
+          "input": {
+            "agentIds": ["7b1e4c2a-9d3f-4a6b-8c7d-1e2f3a4b5c6d"]
+          }
+        },
+        {
+          "verdict": "refuse",
+          "input": {
+            "agentIds": []
+          }
         }
       ]
     },
@@ -26079,6 +28929,743 @@
           "input": {
             "userId": "22222222-2222-4222-8222-222222222222",
             "withdrawalIds": []
+          }
+        }
+      ]
+    },
+    "trade.tradeLimit.get": {
+      "service": "svc-trade",
+      "module": "trade",
+      "transport": "trpc",
+      "kind": "query",
+      "path": "tradeLimit.get",
+      "access": {
+        "caller": "scope",
+        "scope": "trade:read",
+        "module": "trade"
+      },
+      "refusals": {
+        "trade.trade_limit_unavailable": "SERVICE_UNAVAILABLE",
+        "trade.trade_limit_request_invalid": "BAD_REQUEST"
+      },
+      "input": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "owner": {
+            "type": "string",
+            "maxLength": 64
+          }
+        },
+        "required": ["owner"]
+      },
+      "output": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "venue": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "name": {
+                "type": "string"
+              },
+              "test": {
+                "type": "boolean"
+              }
+            },
+            "required": ["id", "name", "test"],
+            "additionalProperties": false
+          },
+          "owner": {
+            "type": "string"
+          },
+          "active": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "mode": {
+                    "type": "string",
+                    "enum": ["advisory", "blocking"]
+                  },
+                  "perHour": {
+                    "anyOf": [
+                      {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 1000
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "perDay": {
+                    "anyOf": [
+                      {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 1000
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  }
+                },
+                "required": ["mode", "perHour", "perDay"],
+                "additionalProperties": false
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "pending": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "terms": {
+                    "anyOf": [
+                      {
+                        "type": "object",
+                        "properties": {
+                          "mode": {
+                            "type": "string",
+                            "enum": ["advisory", "blocking"]
+                          },
+                          "perHour": {
+                            "anyOf": [
+                              {
+                                "type": "integer",
+                                "minimum": 1,
+                                "maximum": 1000
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "perDay": {
+                            "anyOf": [
+                              {
+                                "type": "integer",
+                                "minimum": 1,
+                                "maximum": 1000
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          }
+                        },
+                        "required": ["mode", "perHour", "perDay"],
+                        "additionalProperties": false
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "effectiveAt": {
+                    "type": "string"
+                  }
+                },
+                "required": ["terms", "effectiveAt"],
+                "additionalProperties": false
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "countsFrom": {
+            "type": ["string", "null"]
+          },
+          "counted": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "asOf": {
+                    "type": "string"
+                  },
+                  "hour": {
+                    "type": "object",
+                    "properties": {
+                      "count": {
+                        "type": "integer",
+                        "minimum": -9007199254740991,
+                        "maximum": 9007199254740991
+                      },
+                      "clearsAt": {
+                        "type": ["string", "null"]
+                      }
+                    },
+                    "required": ["count", "clearsAt"],
+                    "additionalProperties": false
+                  },
+                  "day": {
+                    "type": "object",
+                    "properties": {
+                      "count": {
+                        "type": "integer",
+                        "minimum": -9007199254740991,
+                        "maximum": 9007199254740991
+                      },
+                      "since": {
+                        "type": "string"
+                      },
+                      "resetsAt": {
+                        "type": "string"
+                      }
+                    },
+                    "required": ["count", "since", "resetsAt"],
+                    "additionalProperties": false
+                  },
+                  "reached": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "enum": ["hour", "day"]
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "clearsAt": {
+                    "type": ["string", "null"]
+                  }
+                },
+                "required": ["asOf", "hour", "day", "reached", "clearsAt"],
+                "additionalProperties": false
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": ["venue", "owner", "active", "pending", "countsFrom", "counted"],
+        "additionalProperties": false
+      },
+      "samples": [
+        {
+          "verdict": "accept",
+          "input": {
+            "owner": "0x1111111111111111111111111111111111111111"
+          }
+        },
+        {
+          "verdict": "refuse",
+          "input": {}
+        }
+      ]
+    },
+    "trade.tradeLimit.off": {
+      "service": "svc-trade",
+      "module": "trade",
+      "transport": "trpc",
+      "kind": "mutation",
+      "path": "tradeLimit.off",
+      "access": {
+        "caller": "scope",
+        "scope": "trade:write",
+        "module": "trade"
+      },
+      "refusals": {
+        "trade.trade_limit_unavailable": "SERVICE_UNAVAILABLE",
+        "trade.trade_limit_request_invalid": "BAD_REQUEST"
+      },
+      "input": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "owner": {
+            "type": "string",
+            "maxLength": 64
+          }
+        },
+        "required": ["owner"]
+      },
+      "output": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "venue": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "name": {
+                "type": "string"
+              },
+              "test": {
+                "type": "boolean"
+              }
+            },
+            "required": ["id", "name", "test"],
+            "additionalProperties": false
+          },
+          "owner": {
+            "type": "string"
+          },
+          "active": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "mode": {
+                    "type": "string",
+                    "enum": ["advisory", "blocking"]
+                  },
+                  "perHour": {
+                    "anyOf": [
+                      {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 1000
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "perDay": {
+                    "anyOf": [
+                      {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 1000
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  }
+                },
+                "required": ["mode", "perHour", "perDay"],
+                "additionalProperties": false
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "pending": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "terms": {
+                    "anyOf": [
+                      {
+                        "type": "object",
+                        "properties": {
+                          "mode": {
+                            "type": "string",
+                            "enum": ["advisory", "blocking"]
+                          },
+                          "perHour": {
+                            "anyOf": [
+                              {
+                                "type": "integer",
+                                "minimum": 1,
+                                "maximum": 1000
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "perDay": {
+                            "anyOf": [
+                              {
+                                "type": "integer",
+                                "minimum": 1,
+                                "maximum": 1000
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          }
+                        },
+                        "required": ["mode", "perHour", "perDay"],
+                        "additionalProperties": false
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "effectiveAt": {
+                    "type": "string"
+                  }
+                },
+                "required": ["terms", "effectiveAt"],
+                "additionalProperties": false
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "countsFrom": {
+            "type": ["string", "null"]
+          },
+          "counted": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "asOf": {
+                    "type": "string"
+                  },
+                  "hour": {
+                    "type": "object",
+                    "properties": {
+                      "count": {
+                        "type": "integer",
+                        "minimum": -9007199254740991,
+                        "maximum": 9007199254740991
+                      },
+                      "clearsAt": {
+                        "type": ["string", "null"]
+                      }
+                    },
+                    "required": ["count", "clearsAt"],
+                    "additionalProperties": false
+                  },
+                  "day": {
+                    "type": "object",
+                    "properties": {
+                      "count": {
+                        "type": "integer",
+                        "minimum": -9007199254740991,
+                        "maximum": 9007199254740991
+                      },
+                      "since": {
+                        "type": "string"
+                      },
+                      "resetsAt": {
+                        "type": "string"
+                      }
+                    },
+                    "required": ["count", "since", "resetsAt"],
+                    "additionalProperties": false
+                  },
+                  "reached": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "enum": ["hour", "day"]
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "clearsAt": {
+                    "type": ["string", "null"]
+                  }
+                },
+                "required": ["asOf", "hour", "day", "reached", "clearsAt"],
+                "additionalProperties": false
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": ["venue", "owner", "active", "pending", "countsFrom", "counted"],
+        "additionalProperties": false
+      },
+      "samples": [
+        {
+          "verdict": "accept",
+          "input": {
+            "owner": "0x1111111111111111111111111111111111111111"
+          }
+        },
+        {
+          "verdict": "refuse",
+          "input": {}
+        }
+      ]
+    },
+    "trade.tradeLimit.set": {
+      "service": "svc-trade",
+      "module": "trade",
+      "transport": "trpc",
+      "kind": "mutation",
+      "path": "tradeLimit.set",
+      "access": {
+        "caller": "scope",
+        "scope": "trade:write",
+        "module": "trade"
+      },
+      "refusals": {
+        "trade.trade_limit_unavailable": "SERVICE_UNAVAILABLE",
+        "trade.trade_limit_request_invalid": "BAD_REQUEST",
+        "trade.trade_limit_field_invalid": "BAD_REQUEST"
+      },
+      "input": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "owner": {
+            "type": "string",
+            "maxLength": 64
+          },
+          "perHour": {
+            "type": ["number", "null"]
+          },
+          "perDay": {
+            "type": ["number", "null"]
+          },
+          "mode": {
+            "type": "string",
+            "enum": ["advisory", "blocking"]
+          }
+        },
+        "required": ["owner", "perHour", "perDay"]
+      },
+      "output": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "venue": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "name": {
+                "type": "string"
+              },
+              "test": {
+                "type": "boolean"
+              }
+            },
+            "required": ["id", "name", "test"],
+            "additionalProperties": false
+          },
+          "owner": {
+            "type": "string"
+          },
+          "active": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "mode": {
+                    "type": "string",
+                    "enum": ["advisory", "blocking"]
+                  },
+                  "perHour": {
+                    "anyOf": [
+                      {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 1000
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "perDay": {
+                    "anyOf": [
+                      {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 1000
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  }
+                },
+                "required": ["mode", "perHour", "perDay"],
+                "additionalProperties": false
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "pending": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "terms": {
+                    "anyOf": [
+                      {
+                        "type": "object",
+                        "properties": {
+                          "mode": {
+                            "type": "string",
+                            "enum": ["advisory", "blocking"]
+                          },
+                          "perHour": {
+                            "anyOf": [
+                              {
+                                "type": "integer",
+                                "minimum": 1,
+                                "maximum": 1000
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "perDay": {
+                            "anyOf": [
+                              {
+                                "type": "integer",
+                                "minimum": 1,
+                                "maximum": 1000
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          }
+                        },
+                        "required": ["mode", "perHour", "perDay"],
+                        "additionalProperties": false
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "effectiveAt": {
+                    "type": "string"
+                  }
+                },
+                "required": ["terms", "effectiveAt"],
+                "additionalProperties": false
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "countsFrom": {
+            "type": ["string", "null"]
+          },
+          "counted": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "asOf": {
+                    "type": "string"
+                  },
+                  "hour": {
+                    "type": "object",
+                    "properties": {
+                      "count": {
+                        "type": "integer",
+                        "minimum": -9007199254740991,
+                        "maximum": 9007199254740991
+                      },
+                      "clearsAt": {
+                        "type": ["string", "null"]
+                      }
+                    },
+                    "required": ["count", "clearsAt"],
+                    "additionalProperties": false
+                  },
+                  "day": {
+                    "type": "object",
+                    "properties": {
+                      "count": {
+                        "type": "integer",
+                        "minimum": -9007199254740991,
+                        "maximum": 9007199254740991
+                      },
+                      "since": {
+                        "type": "string"
+                      },
+                      "resetsAt": {
+                        "type": "string"
+                      }
+                    },
+                    "required": ["count", "since", "resetsAt"],
+                    "additionalProperties": false
+                  },
+                  "reached": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "enum": ["hour", "day"]
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "clearsAt": {
+                    "type": ["string", "null"]
+                  }
+                },
+                "required": ["asOf", "hour", "day", "reached", "clearsAt"],
+                "additionalProperties": false
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": ["venue", "owner", "active", "pending", "countsFrom", "counted"],
+        "additionalProperties": false
+      },
+      "samples": [
+        {
+          "verdict": "accept",
+          "input": {
+            "owner": "0x1111111111111111111111111111111111111111",
+            "perHour": 3,
+            "perDay": 10
+          }
+        },
+        {
+          "verdict": "accept",
+          "input": {
+            "owner": "0x1111111111111111111111111111111111111111",
+            "perHour": null,
+            "perDay": 10,
+            "mode": "blocking"
+          }
+        },
+        {
+          "verdict": "refuse",
+          "input": {
+            "owner": "0x1111111111111111111111111111111111111111",
+            "perHour": "3",
+            "perDay": 10
+          }
+        },
+        {
+          "verdict": "refuse",
+          "input": {
+            "owner": "0x1111111111111111111111111111111111111111",
+            "perHour": 3,
+            "perDay": 10,
+            "mode": "hard"
           }
         }
       ]

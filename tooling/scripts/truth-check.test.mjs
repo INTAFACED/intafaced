@@ -1,7 +1,3 @@
-/**
- * Temp-dir fixtures for truth-check.mjs. No network.
- * Run: node --test tooling/scripts/truth-check.test.mjs
- */
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
@@ -29,7 +25,6 @@ function git(cwd, args) {
   if (result.status !== 0) throw new Error(result.stderr || result.stdout || 'git failed');
 }
 
-/** `seed` writes files into the base commit (what main already holds); `mutate` changes the topic after it. */
 function fixture(mutate, seed) {
   const root = mkdtempSync(join(tmpdir(), 'truth-check-'));
   mkdirSync(join(root, 'tooling/agent-protocol'), { recursive: true });

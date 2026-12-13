@@ -10,14 +10,6 @@ import { Section, Waiting } from './volt-parts';
 import { ACADEMY_PROGRAMMES } from '@intafaced/contracts/academy-programmes-procedures';
 import { ACADEMY_PROGRAMME } from '@intafaced/contracts/academy-programme-procedures';
 
-/**
- * Course programmes (AC-programmes-01), drawn with the kit (intafaced issue 9566): ordered sets of published courses that
- * staff make. The Programmes tab lists them with the reader's three counts, and each programme has its own page with Start
- * on any course. The Certificates tab's programme section is AcademyCourseProgrammes.tsx. Every count is read from
- * Academy; nothing is kept here.
- */
-
-/** The page size the programme list asks for. */
 const PROGRAMMES_PAGE = 50;
 
 const COURSE_STATES = {
@@ -31,7 +23,6 @@ const COURSE_ACTIONS = {
   not_enrolled: 'programmeStart',
 } as const satisfies Record<AcademyProgrammeCourseState, string>;
 
-/** The programmes, newest first; `mine` keeps the ones the reader started a course in or earned. */
 export function useProgrammes(limit: number, mine = false) {
   const api = useApi();
   const { userId } = useSession();
@@ -53,7 +44,6 @@ function Counts({ programme }: { programme: AcademyProgramme }) {
   );
 }
 
-/** The Programmes tab's list: one card per programme, newest first. */
 export function AcademyCourseProgrammes() {
   const { t, Copy } = copy.useCopy();
   const list = useProgrammes(PROGRAMMES_PAGE);
@@ -93,7 +83,6 @@ export function AcademyCourseProgrammes() {
   );
 }
 
-/** `/academy/programmes/:slug`: the courses in order with the reader's state on each, the counts and the certificate. */
 export function AcademyProgrammePage({ slug }: { slug: string }) {
   const api = useApi();
   const { userId } = useSession();

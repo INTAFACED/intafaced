@@ -3,15 +3,8 @@ import { defineProcedure } from './procedure.js';
 import { approvalId, authenticationOptions, registrationOptions, requestId, sessionOutput } from './identity-call-schemas.js';
 import { jsonValueSchema } from './procedure-strict-schema.js';
 
-// Written by tooling/codemod/call-records from the router; edit freely, the codemod only appends.
-/** svc-identity `webauthn.*`, one record per call: svc-identity mounts each (`mountRecord`) and every app caller calls it by its record. */
-
 const base = { service: 'svc-identity', module: 'identity', transport: 'trpc' } as const;
 
-/**
- * Retire one enrolled authenticator. Self-only via principal.
- * Missing/foreign id → removed:false (never confirms existence).
- */
 export const IDENTITY_WEBAUTHN_REMOVE = defineProcedure({
   ...base,
   name: 'identity.webauthn.remove',
@@ -46,7 +39,6 @@ export const IDENTITY_WEBAUTHN_AUTH_OPTIONS = defineProcedure({
   ],
 });
 
-/** Sign in with a passkey: the assertion for the options `authOptions` gave this identifier opens a session. */
 export const IDENTITY_WEBAUTHN_AUTH_VERIFY = defineProcedure({
   ...base,
   name: 'identity.webauthn.authVerify',
@@ -68,7 +60,6 @@ export const IDENTITY_WEBAUTHN_AUTH_VERIFY = defineProcedure({
       }),
       clientExtensionResults: z.record(z.string(), jsonValueSchema).optional(),
     }),
-    /** A native or API client's own device key (a browser's comes in `ifc_dk`), for the new-device check. */
     deviceKey: z.string().min(16).max(128).optional(),
   }),
   output: sessionOutput,
@@ -107,7 +98,6 @@ export const IDENTITY_WEBAUTHN_REGISTER_OPTIONS = defineProcedure({
   samples: [{ verdict: 'accept' }, { verdict: 'refuse', input: 42 }],
 });
 
-/** Limit required — omit never dumps credentials. */
 export const IDENTITY_WEBAUTHN_LIST = defineProcedure({
   ...base,
   name: 'identity.webauthn.list',

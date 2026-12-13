@@ -1,10 +1,5 @@
-//! Who may use an agent under its published law (\`fleet/eligibility.ts\`, J-agents-01 #2), and the law itself
-//! (\`tier-laws.ts\`, \`AGENTS_TIER_LAWS\`): the scanner, navigator and support doors gate on the signed principal's tier,
-//! and refuse everyone while their law is unpublished. The verdict is those doors' own gate on the same law and tier.
-
 use service_kit::json::{self, Json};
 
-/// One door's law: unpublished, or each tier's grant in the law's own key order. A grant keeps the scanner's depth.
 #[derive(Debug, Clone, PartialEq, Default)]
 pub enum Law {
     #[default]
@@ -12,14 +7,12 @@ pub enum Law {
     Published(Vec<(String, Grant)>),
 }
 
-/// A tier's grant: the tools, and the scanner's \`maxSignals\`.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Grant {
     pub max_signals: Option<f64>,
     pub tools: Vec<String>,
 }
 
-/// \`TierLaws\`: none for a door is unpublished.
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct TierLaws {
     pub scanner: Option<Law>,
@@ -100,7 +93,6 @@ fn law(v: &Json, scanner: bool) -> Result<Law, String> {
     }
 }
 
-/// \`parseTierLaws\`: blank is no law; a malformed value refuses boot (\`agents.tier_laws_invalid\`).
 pub fn parse_tier_laws(raw: Option<&str>) -> Result<TierLaws, String> {
     let Some(raw) = raw.filter(|r| !r.trim().is_empty()) else {
         return Ok(TierLaws::default());
@@ -122,7 +114,6 @@ pub fn parse_tier_laws(raw: Option<&str>) -> Result<TierLaws, String> {
     Ok(laws)
 }
 
-/// The navigator, support and scanner doors' gate: none when open, else its reason.
 fn gate(law: Option<&Law>, tier: &str, scanner: bool) -> Option<&'static str> {
     let Some(Law::Published(matrix)) = law else {
         return Some("tier_law_blank");
@@ -142,7 +133,6 @@ fn gate(law: Option<&Law>, tier: &str, scanner: bool) -> Option<&'static str> {
     None
 }
 
-/// \`agentEligibility\`.
 pub fn agent_eligibility(agent_id: &str, laws: &TierLaws, tier: &str) -> Json {
     let your_plan = service_kit::schema::js_trim(tier).to_owned();
     let (law, scanner) = match agent_id {

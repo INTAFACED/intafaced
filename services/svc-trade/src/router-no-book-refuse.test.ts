@@ -1,7 +1,3 @@
-/**
- * A market whose matching engine holds no book (its 404) answers the tRPC order door with the named refusal
- * `trade.no_book` (NOT_FOUND), as the REST and ccxt doors do, never an unmapped 500 "Request failed".
- */
 import { describe, expect, it } from 'vitest';
 import type { Principal } from '@intafaced/auth';
 import { createEdgeContext, encodePrincipal, signPrincipalHeader } from '@intafaced/contracts';

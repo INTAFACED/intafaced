@@ -1,14 +1,9 @@
-import { displayAmount } from '../../../../shared/money';
+import { displayCents } from '../../../../shared/money';
 import { useBalance, useDeskView } from './desk-view';
 import type { VenueOrder, VenuePosition } from '../../venue-api';
 import { futuresVenueCopy } from './venue-copy';
 import { riskOf, type NetAt, type Unknown, type WhyUnknown } from './risk-strip';
 
-/**
- * Desk A's strip at the top: open P&L netted at the mark, and what the positions would make or lose if every stop, or every target,
- * filled at its trigger, after the venue's fee and ours in and out (J-derivatives-32 #1). A position with no stop is
- * named in place of a loss total, so a total never looks safer than it is.
- */
 export function RiskStrip({
   positions,
   orders,
@@ -20,7 +15,6 @@ export function RiskStrip({
   orders: readonly VenueOrder[];
   quote: string;
   netAt: NetAt;
-  /** Why a position's after-fee figures are not known, so the strip names the right cause. */
   whyUnknown?: WhyUnknown;
 }) {
   const { t } = futuresVenueCopy.useCopy();
@@ -34,7 +28,7 @@ export function RiskStrip({
       data-value={hideBalances ? undefined : value}
       data-sign={hideBalances ? undefined : value.startsWith('-') ? 'down' : value === '0' ? 'flat' : 'up'}
     >
-      {shown(`${value.startsWith('-') || value === '0' ? '' : '+'}${displayAmount(value, 2)} ${quote}`)}
+      {shown(`${value.startsWith('-') || value === '0' ? '' : '+'}${displayCents(value)} ${quote}`)}
     </dd>
   );
   const unknown = (testid: string, why: Unknown | null) => (

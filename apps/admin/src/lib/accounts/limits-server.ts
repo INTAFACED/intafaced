@@ -14,18 +14,10 @@ import {
 import { limitsReply } from './limits';
 import { IDENTITY_ACCOUNT_CONTROLS_LIMITS_SET } from '@intafaced/contracts/identity-account-controls-procedures';
 
-/**
- * Run an approved limit override above the owner ceiling (J-ops-console-04 #12) against identity, as the signed-in
- * founder. Identity spends the approval once, in the same transaction that sets the override. Each run takes a new request
- * id, for the reason given in `restore.ts`: identity replays a stored refusal per request id, and single use comes from the
- * approval.
- */
-
 type LimitRequest = Extract<DeskRequest, { kind: 'identity.account.limit_override' }>;
 
 const NO_STORE = { 'cache-control': 'no-store' } as const;
 
-/** What identity answered to an approved raise, as the desk shows it. Only a set override counts as done. */
 function limitRaiseReply(request: LimitRequest, result: AccountLimitResult): ExecuteReply {
   if (result.userId !== request.userId || result.rail !== request.rail || result.assetId !== request.assetId || result.action !== 'set')
     return { ok: false, refusal: explainRefusal('admin.ops_invalid_response', 502, true) };
@@ -54,7 +46,6 @@ export function limitsExecute(ctx: FounderCallContext): ExecuteFn {
   };
 }
 
-/** Identity's answer to a direct set or clear, in words, or why it could not be had. */
 export function limitsAnswer(result: FounderCallResult<AccountLimitResult>, userId: string): Response {
   if (result.kind !== 'ok') {
     const failed = failureRefusal('svc-identity', 'identity', result);

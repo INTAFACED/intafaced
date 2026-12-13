@@ -5,14 +5,9 @@ import { describe, expect, it, vi } from 'vitest';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
-/** The service's answers by procedure, and what the page sent. */
 const answers: Record<string, unknown> = {};
 const sent: Array<{ procedure: string; input: unknown }> = [];
 
-vi.mock('../../shared/preferences', async (original) => {
-  const real = await original<typeof import('../../shared/preferences')>();
-  return { ...real, usePreferences: () => real.currentPreferences() };
-});
 vi.mock('../session/session', () => {
   const answer = async (_service: string, procedure: string, input: unknown) => {
     sent.push({ procedure, input });

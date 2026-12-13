@@ -3,9 +3,6 @@ import { expect, test } from '@playwright/test';
 
 useDemoNode();
 
-// Issue 13812: in a wide room 1024 to 1440 wide, the chart's order strip lies over the plot on one row with Long, Short
-// and the position mark, and the candle's readout keeps to that one line. The candle's change stays on it, whole; the
-// figures the Volume line under the strip already shows give way first.
 for (const [width, height] of [
   [1024, 768],
   [1280, 800],
@@ -35,12 +32,10 @@ for (const [width, height] of [
       };
     });
     const at = JSON.stringify(m);
-    // The strip is the wide room's, over the plot on one row.
     expect(m.position, at).toBe('absolute');
     expect(m.change, at).not.toBeNull();
     expect(m.change.text, at).toMatch(/^Chg /);
     expect(m.change.width, at).toBeGreaterThan(0);
-    // Whole, on the readout's one shown line, beside the keys.
     expect(m.change.top, at).toBeGreaterThanOrEqual(m.readout.top - 0.5);
     expect(m.change.bottom, at).toBeLessThanOrEqual(m.readout.bottom + 0.5);
     expect(m.change.left, at).toBeGreaterThanOrEqual(m.readout.left - 0.5);

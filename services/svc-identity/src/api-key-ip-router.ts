@@ -26,10 +26,6 @@ async function currentList(sql: Queryable, userId: string, keyId: string): Promi
   return rows[0]?.ip_allowlist ?? [];
 }
 
-/**
- * Top-level bind / unbind / mint (not nested under apiKeys) so mergeRouters cannot
- * replace apiKeys.exchange. identity:write. Invalid IPs refuse.
- */
 export function createApiKeyIpRouter(sql: Sql, minter: ApiKeyMinter, gate: ApiKeyFactorGate) {
   return router({
     bindApiKeyIpAllowlist: mountRecord(

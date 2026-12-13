@@ -4,18 +4,6 @@ import { adminSessionErrorResponse } from '@/lib/founder-session';
 import { moduleDisabledResponse } from '@/lib/modules';
 import { changeGradebook, isGradebookOp, loadGradebook, loadGradeReportFile } from '@/lib/academy/gradebook-server';
 
-/**
- * The gradebook of a course staff made (AC-assignments-04).
- *
- *   GET ?courseId=<uuid>   the grading policy, the course's graded items, each enrolled learner's scores and the stored reports
- *   GET ?courseId=<uuid>&report=<n>   stored grade report n as a CSV download, with its SHA-256
- *   POST { op: 'makeReport', courseId, n }   stores report n: the gradebook now, with its time and hash
- *   POST { op: 'savePolicy', courseId, revision, types, reason }   weights adding up to exactly 1, with dropped lowest
- *   POST { op: 'saveLatePolicy', courseId, revision, policy: { graceHours, deductionPerDay } | null, reason }   the late policy
- *
- * Founder-only. svc-academy records the founder from their own token.
- */
-
 export const dynamic = 'force-dynamic';
 
 const NO_STORE = { 'cache-control': 'no-store' } as const;
@@ -52,7 +40,6 @@ export async function GET(request: Request) {
     }
     if (!('file' in read)) return Response.json(read.reply, { status: read.status, headers: NO_STORE });
     const { file } = read;
-    // The stored snapshot, byte for byte: the hash the desk shows is the hash of this body.
     return new Response(file.csv, {
       headers: {
         ...NO_STORE,

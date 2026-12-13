@@ -12,10 +12,6 @@ import {
 import { TestVenueSimulator, type SimMarketConfig } from './simulator.js';
 import type { TestVenueTypedData } from './signing.js';
 
-// J-cex-spot-04 #2 #6 on the TEST venue: the rules a venue publishes for a spot market (smallest order value, price band
-// around the middle of its own book, open orders per account) are published in its market list and enforced in its own
-// words, and a rule it does not publish is reported as such and never enforced with a figure of its own. TEST figures.
-
 const a = parseAmount;
 
 function key(name: string) {
@@ -89,7 +85,6 @@ async function world() {
     const prepared = await sim.prepare(acct(k), signer, intent);
     return sim.submit(prepared, await signWith(k, prepared));
   };
-  // The book's middle is 100: a maker's bid at 99 and ask at 101.
   expect(await place(maker, order('RUL-USDC', 'buy', '1', '99', 'order:maker:rul:bid'))).toMatchObject({ definite: true, accepted: true });
   expect(await place(maker, order('RUL-USDC', 'sell', '1', '101', 'order:maker:rul:ask'))).toMatchObject({
     definite: true,
@@ -123,12 +118,10 @@ describe('TEST venue simulator: a spot market publishes and enforces its own rul
     const below = await refusal(() => sim.preview(account, order('RUL-USDC', 'buy', '0.05', '100', 'order:t:rul:small')));
     expect(below.code).toBe('order_below_venue_min');
     expect(below.detail).toContain('10 USDC');
-    // 10% of the middle (100): 90 to 110.
     const above = await refusal(() => sim.preview(account, order('RUL-USDC', 'buy', '1', '110.1', 'order:t:rul:high')));
     expect(above.code).toBe('price_outside_venue_band');
     expect(above.detail).toContain('from 90 to 110 USDC');
     expect((await sim.preview(account, order('RUL-USDC', 'buy', '1', '110', 'order:t:rul:edge'))).value).toBeTruthy();
-    // Two resting orders fill the cap; the third is refused with the count and the cap, and nothing more is locked.
     expect(await place(trader, order('RUL-USDC', 'buy', '1', '95', 'order:t:rul:1'))).toMatchObject({ definite: true, accepted: true });
     expect(await place(trader, order('RUL-USDC', 'buy', '1', '95', 'order:t:rul:2'))).toMatchObject({ definite: true, accepted: true });
     const locked = (await sim.balances(account)).value.find((b) => b.asset === 'USDC')!.locked;
@@ -159,9 +152,7 @@ describe('TEST venue simulator: a spot market publishes and enforces its own rul
       type: 'market',
       timeInForce: 'IOC',
     });
-    // 0.2 at the middle (100) is 20 USDC, above the 10 minimum, though 0.2 at the one-tick bound is 0.02.
     expect((await sim.preview(account, market('sell', '0.2', '0.1', 'order:t:rul:mkt-sell'))).value).toBeTruthy();
-    // 0.05 at the middle is 5 USDC: still below the minimum, whatever the bound.
     const small = await refusal(() => sim.preview(account, market('buy', '0.05', '1000', 'order:t:rul:mkt-small')));
     expect(small.code).toBe('order_below_venue_min');
   });

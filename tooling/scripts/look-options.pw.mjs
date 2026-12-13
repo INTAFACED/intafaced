@@ -13,15 +13,12 @@ import { fund } from '../../apps/customer/tests/real-app/stack.mjs';
 
 const out = process.env.LOOK_OPTIONS_OUT;
 
-/** Volt, the only look: its three screens and its kit page, whole, then with its sheet and a toast open. */
 export const DIRECTIONS = [{ id: 'volt', solid: false, screens: ['home', 'money', 'buy', 'kit', 'kit-sheet', 'kit-toast'] }];
 export const SCREENS = [
   { id: 'home', path: '/home' },
   { id: 'desk', path: deskPath('BTC/USDT') },
   { id: 'money', path: '/money' },
-  // The simple buy, as Home's Buy opens it, with an amount typed so its quote and its action are live.
   { id: 'buy', path: '/trade/buy', amount: '100' },
-  // The Volt kit page (intafaced #9302): the whole page, then its sheet and its toast.
   { id: 'kit', path: '/kit', fullPage: true },
   { id: 'kit-sheet', path: '/kit', click: '[data-kit="open-sheet"]', opens: '[data-slot="dialog-content"]' },
   { id: 'kit-toast', path: '/kit', click: '[data-kit="show-toast"]', opens: '[data-slot="toast"]' },
@@ -41,13 +38,9 @@ const only = (name, list) => {
 test('look options', async ({ page }) => {
   expect(out, 'LOOK_OPTIONS_OUT names the folder').toBeTruthy();
   fs.mkdirSync(out, { recursive: true });
-  // Headless Chromium reports `prefers-reduced-transparency: reduce`, which turns every glass surface solid (lit.css,
-  // a11y/surfaces.ts): draw what a phone or computer with no such setting shows, as a person sees it. (The pictures of
-  // #9188 were taken without this, so their glass was drawn solid.)
   const cdp = await page.context().newCDPSession(page);
   await cdp.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-transparency', value: 'no-preference' }] });
   const who = await fundedTrader(page, 'look', '2500');
-  // Some TEST BTC too, through the same real ledger, so the screens show cash and crypto, as a customer's would.
   expect(fund(who.email, 'BTC', '0.015').tx).toBeTruthy();
   await signIn(page, who);
   const shots = [];
@@ -72,21 +65,17 @@ test('look options', async ({ page }) => {
           }
           if (s.click) {
             await page.locator(s.click).click();
-            // the sheet or toast is up, and its entrance has finished
             await page.locator(s.opens).first().waitFor({ state: 'visible' });
             await page.evaluate(() =>
               Promise.all(
                 document
                   .getAnimations()
-                  // a spinner or a skeleton's pulse runs forever: wait only for what ends
                   .filter((a) => a.effect?.getTiming().iterations !== Infinity)
                   .map((a) => a.finished.catch(() => undefined)),
               ),
             );
           }
           await page.evaluate(() => document.fonts.ready);
-          // Volt's phone Home keeps its label row on one line (intafaced #9302: it wrapped "Est. total value" and
-          // "Customise Home"): every part of the row shares one top, and the label is one line high.
           if (d.id === 'volt' && s.id === 'home' && size.id === 'phone') {
             const row = await page.getByTestId('home-label').evaluate((el) => {
               const tops = [...el.children].map((c) => Math.round(c.getBoundingClientRect().top + c.getBoundingClientRect().height / 2));
@@ -99,11 +88,9 @@ test('look options', async ({ page }) => {
           }
           const root = await page.evaluate(() => ({ ...document.documentElement.dataset }));
           if (!d.solid) expect(root.surfaces, `${s.path} draws glass`).toBe('glass');
-          // one direction asked for: its own folder, so the names drop the direction (`<screen>--<size>--<scheme>.png`)
           const one = only('LOOK_OPTIONS_DIRECTIONS', DIRECTIONS).length === 1;
           const file = `${one ? '' : `${d.id}--`}${s.id}--${size.id}--${scheme}.png`;
           if (s.fullPage) {
-            // a whole page as one tall screen, so what floats at the foot (the phone's tab bar) is drawn at the foot
             const tall = await page.evaluate(() => document.documentElement.scrollHeight);
             await page.setViewportSize({ width: size.width, height: tall });
             await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));

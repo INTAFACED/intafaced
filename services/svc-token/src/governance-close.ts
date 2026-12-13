@@ -1,13 +1,3 @@
-/**
- * §4.3 governance tally — quorum / threshold from owner env, never invented.
- *
- * `TOKEN_GOVERNANCE_QUORUM_BPS` and `TOKEN_GOVERNANCE_THRESHOLD_BPS` have no
- * default. Blank / missing / non-integer → `token.governance_quorum_unset`.
- * Explicit `0` is owner-present (always-met quorum or 0% pass bar), not a skip.
- *
- * Close writes `passed` | `rejected` only. Grant / listing execution is
- * `token.governance_execute_unwired` — this module does not move value.
- */
 const GOVERNANCE_QUORUM_BPS_ENV = 'TOKEN_GOVERNANCE_QUORUM_BPS';
 const GOVERNANCE_THRESHOLD_BPS_ENV = 'TOKEN_GOVERNANCE_THRESHOLD_BPS';
 
@@ -18,10 +8,6 @@ export type GovernanceBps = { readonly present: false } | { readonly present: tr
 
 export type ProposalKind = 'listing' | 'fee_param' | 'curriculum' | 'grant';
 
-/**
- * Read one owner bps field. Missing / blank / garbage is unset — never coerced
- * to 0 (0-as-free would be invented). Range is 0..=10000 inclusive.
- */
 function readGovernanceBps(raw: string | undefined): GovernanceBps {
   if (raw === undefined) return { present: false };
   const trimmed = raw.trim();
@@ -59,7 +45,6 @@ export function decideProposalOutcome(input: {
   return quorumMet && passMet ? 'passed' : 'rejected';
 }
 
-/** Grant and listing do not execute on close. Other kinds are status-only too. */
 export function executeUnwiredFor(kind: ProposalKind): typeof GOVERNANCE_EXECUTE_UNWIRED | null {
   return kind === 'grant' || kind === 'listing' ? GOVERNANCE_EXECUTE_UNWIRED : null;
 }

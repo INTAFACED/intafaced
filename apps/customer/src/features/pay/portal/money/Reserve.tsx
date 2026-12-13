@@ -9,11 +9,6 @@ import type { MerchantReserveView as ReserveView } from '@intafaced/contracts/me
 import type { PartnerTerms } from './partner-terms-api';
 import { PartnerReserveLine } from './PartnerTerms';
 
-/**
- * M-money-out-01: the reserve card on Money. The reserve is recorded on each settlement but no ledger recipe books it,
- * so the card says "recorded, not withheld" and never takes the recorded amount out of a balance. An unreadable
- * reserve reads as a failure, never as zero.
- */
 export function ReserveCard({
   resource,
   partner,
@@ -21,7 +16,6 @@ export function ReserveCard({
   test,
 }: {
   resource: Resource<ReserveView>;
-  /** The acquiring partner's own reserve rule, or "not known" (J-merchant-07 #1). */
   partner?: Resource<PartnerTerms>;
   retry: () => void;
   test: boolean;

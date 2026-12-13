@@ -4,16 +4,6 @@ import { z } from 'zod';
 
 const AgedDelivery = z.object({ status: z.string(), next_attempt_at: z.date(), created_at: z.date() });
 
-/**
- * A merchant webhook delivery still waiting to be sent or tried again (id: the delivery id), made `ms` earlier
- * (J-developer-10 #8): its claim lease or retry wait runs down as if its time had gone by, so a journey sees the drain
- * pass at that point without waiting it out. The row's next attempt and made times, and every attempt it journalled,
- * move back together, so their order and gaps stay as they were. A delivered or dead row is not aged. No payment,
- * ledger posting or endpoint is touched, and nothing is sent: the next drain pass decides that, as it always does.
- *
- * index.ts opens the door (`testAgeDoorOpen`) before any store, so svc-pay refuses to start with it anywhere but a TEST
- * stack, and mounts it always; closed, it answers `test_age.door_closed`.
- */
 export function ageWebhookDelivery(sql: Sql): TestAgeSubject {
   return async (id, ms) => {
     if (!z.uuid().safeParse(id).success) return null;

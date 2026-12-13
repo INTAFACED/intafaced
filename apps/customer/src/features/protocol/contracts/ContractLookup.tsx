@@ -6,7 +6,6 @@ import { ADDRESS_SHAPE } from '../routes';
 import { Field } from '../volt/parts';
 import { contractCopy } from './copy';
 
-/** The Contracts tab's lookup: any address opens its contract page. */
 export function ContractLookup() {
   const { language } = usePreferences();
   const { t } = contractCopy.forLocale(language);

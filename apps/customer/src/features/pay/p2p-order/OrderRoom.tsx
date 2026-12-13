@@ -1,11 +1,10 @@
-// volt-room: /uc/order
 import type { P2pCancelReason } from '@intafaced/contracts/p2p-cancel';
 import { useState, type ReactNode } from 'react';
 import { Button, Checkbox } from '@intafaced/ui/lit';
 import { RecordListTemplate } from '@intafaced/ui/lit/templates';
+import { Col, Grid, PageHead } from '@intafaced/ui/app';
+import { AppScope } from '../../../shared/app-system';
 import type { ApiResult } from '../../../shared/api';
-import { displayAmount } from '../../../shared/money';
-import { usePreferences } from '../../../shared/preferences';
 import { useResource } from '../../../shared/resource';
 import { payCopy, PayCopy, payRefusal } from '../copy';
 import { CancelOrder, RequestCancel } from '../p2p-cancel';
@@ -26,35 +25,33 @@ import { OrderReview } from '../personal/OrderReview';
 import { DisputeProgress, EscrowPath } from '../personal/P2PDepth';
 import type { Trade, TradeDestination } from '../schemas';
 import { Field, PayAmount, PayDetails, PayNotice, PaySection, PayState, ReviewedAction } from '../volt/parts';
+import { Stamp } from '../../../shared/Stamp';
+import { num } from '../../../data';
 
-/**
- * `/uc/order` (also `/p2p/orders` and `/p2p/orders/:tradeId`), on the record-list template: the P2P rooms above, then
- * either the person's order history or one open order in full (ledger or contract escrow, external payment details,
- * receipt, review, chat and dispute).
- */
 export function OrderRoom({ pay, tradeId, userId }: { pay: PersonalPayApi; tradeId: string | null; userId: string | null }) {
-  const { layoutMode } = usePreferences();
-  const mode = layoutMode === 'pro' ? 'pro' : 'simple';
   if (tradeId) {
     return (
       <RecordListTemplate
         title={payCopy.t('p2pOrder')}
         section={<P2PTabs order current="/uc/order" />}
         state={{ kind: 'ready' }}
-        mode={mode}
         list={<OrderDetail pay={pay} tradeId={tradeId} userId={userId} />}
       />
     );
   }
+  const words = payCopy.t('externalPaymentLedgerEscrowAndARecorded');
   return (
-    <RecordListTemplate
-      title={payCopy.t('personToPerson')}
-      description={payCopy.t('externalPaymentLedgerEscrowAndARecorded')}
-      section={<P2PTabs current="/uc/order" />}
-      state={{ kind: 'ready' }}
-      mode={mode}
-      list={<OrderHistory pay={pay} userId={userId} />}
-    />
+    <AppScope>
+      <Grid>
+        <PageHead title={payCopy.t('personToPerson')} words={words} lede={words} />
+        <Col span={12}>
+          <P2PTabs look="app" current="/uc/order" />
+        </Col>
+        <Col span={12} stack="col">
+          <OrderHistory pay={pay} userId={userId} />
+        </Col>
+      </Grid>
+    </AppScope>
   );
 }
 
@@ -83,7 +80,6 @@ export function OrderDetail({ pay, tradeId, userId }: { pay: PersonalPayApi; tra
   );
 }
 
-/** The agreed destination's values under the server's labels, in the server's order; any other key under its own name. */
 export function destinationRows(data: Pick<TradeDestination, 'details' | 'fields'>): [string, string][] {
   const named = data.fields.filter((field) => Object.hasOwn(data.details, field.key));
   const known = new Set(named.map((field) => field.key));
@@ -96,7 +92,6 @@ export function destinationRows(data: Pick<TradeDestination, 'details' | 'fields
 
 export function OrderPaymentDetails({ trade, pay, userId }: { trade: Trade; pay: PersonalPayApi; userId: string | null }) {
   const order = orderCopy.useCopy();
-  // The payee rule and the change notice are for whoever is not the seller; the seller sees their own details plainly.
   const isBuyer = userId !== null && userId !== trade.sellerId;
   const [requested, setRequested] = useState(false);
   const destination = useResource(
@@ -154,10 +149,6 @@ export function OrderPaymentDetails({ trade, pay, userId }: { trade: Trade; pay:
 type PaidChecks = { amount: boolean; ownAccount: boolean; details: boolean };
 const EMPTY_PAID_CHECKS: PaidChecks = { amount: false, ownAccount: false, details: false };
 
-/**
- * The buyer's three ticks before Mark payment sent. Reset each time the review opens, so closing it to go and pay, then
- * coming back, asks again.
- */
 function PaidChecklist({
   trade,
   checks,
@@ -173,7 +164,7 @@ function PaidChecklist({
       <legend>{t('paidChecklist')}</legend>
       {(
         [
-          ['amount', t('paidCheckAmount', { amount: displayAmount(trade.fiatAmount), currency: trade.fiatCurrency })],
+          ['amount', t('paidCheckAmount', { amount: num.asSent(trade.fiatAmount), currency: trade.fiatCurrency })],
           ['ownAccount', t('paidCheckOwnAccount')],
           ['details', t('paidCheckDetails')],
         ] as const
@@ -201,7 +192,6 @@ export function OrderActions({
   locked: boolean;
   onOutcome: (result: ApiResult<Trade>) => void;
 }) {
-  // J-p2p-01 #7: the buyer confirms three facts about the outside payment before the order says it was paid.
   const [paidChecks, setPaidChecks] = useState<PaidChecks>(EMPTY_PAID_CHECKS);
   const paidReady = paidChecks.amount && paidChecks.ownAccount && paidChecks.details;
   const { Copy, t } = orderCopy.useCopy();
@@ -253,7 +243,6 @@ export function OrderActions({
         )}
         {trade.buyerId === userId && trade.status === 'fiat_sent' && <RemindSeller trade={trade} pay={pay} onSent={reload} />}
         {trade.buyerId === userId && trade.status === 'fiat_sent' && <BuyerMismatch trade={trade} />}
-        {/* RC-p2p-02: a contract order is released, refunded and disputed on the contract (ContractEscrowPanel). */}
         {trade.escrowKind === 'contract' && <ContractEscrowPanel pay={pay} trade={trade} userId={userId} reload={reload} />}
         {trade.escrowKind !== 'contract' && trade.sellerId === userId && trade.status === 'fiat_sent' && (
           <ReleaseAction
@@ -313,7 +302,7 @@ function OrderDispute({ trade, pay, reloadOrder }: { trade: Trade; pay: Personal
               />
               {data.evidence.map((item) => (
                 <div className="lt-stack lt-stack-tight" key={item.seq}>
-                  <small className="lt-muted">{item.submittedAt ?? payCopy.t('timeNotRecorded')}</small>
+                  <small className="lt-muted">{item.submittedAt ? <Stamp at={item.submittedAt} /> : payCopy.t('timeNotRecorded')}</small>
                   <p>{typeof item.item === 'string' ? item.item : JSON.stringify(item.item)}</p>
                 </div>
               ))}

@@ -7,15 +7,6 @@ import { formatAsOf } from '@/lib/as-of';
 import { fetchLimitsDesk, postLimitsAction } from '@/lib/quant-limits-ops/browser';
 import { RESOURCE_WORDS, SANDBOX_WORDS, type LimitsDeskReply, type LimitsDeskView } from '@/lib/quant-limits-ops/model';
 
-/**
- * PLAN LIMITS DESK (AL-limits-01, AL-limits-02, J-algo-dev-12), on the quant desk.
- *
- * One plan (a quota profile, a name and not a price) at a time: its quota limits and its sandbox limits as svc-quant
- * stores them, blank reading "not set". A founder sets one limit with a reason, puts an account on the plan with a
- * reason, and runs the escape corpus against the sandbox under the plan's limits. svc-quant decides every write, refuses
- * a blank reason by name and keeps an audit row naming who and why. A write's key is the plan, the limit and the read it
- * was made from, so a retry of the same press never writes twice.
- */
 export function QuantLimitsDesk() {
   const [profile, setProfile] = useState('');
   const [view, setView] = useState<LimitsDeskView | null>(null);
@@ -40,7 +31,6 @@ export function QuantLimitsDesk() {
     setReply(answer);
     if (answer.ok && answer.corpus) setCorpus(answer.corpus);
     setBusy(false);
-    // Whatever the answer, the desk shows what svc-quant holds now.
     await read();
   };
 

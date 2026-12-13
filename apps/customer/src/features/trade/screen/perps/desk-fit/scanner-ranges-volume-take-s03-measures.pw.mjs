@@ -1,14 +1,8 @@
-// Issue 12921 (findings 9 and 12 of the picture review on 62bb771): the redesign's scanner picture (S03, at 1710×985)
-// draws the asset panel's ranges as a track 8 tall whose top is 18 under the title's middle, the price now a mark 4 wide
-// and as tall as the track, the low and high 15 under it and the next title 40 below them; its volume rows stand 24 apart.
-// Ours drew a track 5 tall with a mark 11 tall over it, 25 under the title, and rows 27.5 apart; and in a 1440 room
-// "Open interest" broke onto two lines beside "28.4K BTC".
 import { expect, test } from '@playwright/test';
 import { openDesk, publishLiveFigures, useDemoNode } from '../testing/desk-fit.test-util.mjs';
 
 useDemoNode();
 
-/** The asset panel's range sections and volume rows, measured in the page. */
 const measure = (page) =>
   page.evaluate(() => {
     const box = (el) => {

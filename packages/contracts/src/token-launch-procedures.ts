@@ -13,9 +13,6 @@ import {
   launchId,
 } from './token-call-schemas.js';
 
-// Written by tooling/codemod/call-records from the router; edit freely, the codemod only appends.
-/** svc-token `launch.*`, one record per call: svc-token mounts each (`mountRecord`) and every app caller calls it by its record. */
-
 const base = { service: 'svc-token', module: 'token', transport: 'trpc' } as const;
 
 export const TOKEN_LAUNCH_ADMIN_MOVES = defineProcedure({
@@ -167,7 +164,6 @@ export const TOKEN_LAUNCH_EVENTS_LIST = defineProcedure({
     .object({
       type: z.enum(LAUNCH_TYPES).optional(),
       state: z.enum(LAUNCH_STATES).optional(),
-      /** Optional here so an omit reaches `launch.events_list_limit_unset`, not a Zod "Required". */
       limit: z.number().int().min(1).max(200).optional(),
     })
     .default({}),

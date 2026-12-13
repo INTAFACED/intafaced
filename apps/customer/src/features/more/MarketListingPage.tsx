@@ -1,4 +1,3 @@
-// volt-room: /market/:listingId
 import { useState } from 'react';
 import {
   MARKET_LISTING,
@@ -22,17 +21,14 @@ import { marketExplorerCopy } from './market-explorer-copy';
 import { marketListingCopy } from './market-listing-copy';
 import { reviewablePurchase, reviewKey } from './market-listing';
 import { dateTimeFormatter } from '@intafaced/i18n/display';
+import { RefusalReference } from '../../shared/refusal-reference';
 
 const SCORES = [5, 4, 3, 2, 1] as const;
-/** The most purchases one read returns (svc-market `myPurchases`, which has no cursor). */
 const PURCHASES_READ = 50;
 
-/** `/market/<listingId>`: one listing's own page, with its terms, seller, reviews, and the seller's track record with its basis. */
 export function MarketListingPage({ listingId }: { listingId: string }) {
   const api = useApi();
   const { t } = marketListingCopy.useCopy();
-  // An id that cannot be a listing is answered here, without asking the service. The service answers an unknown or
-  // withdrawn listing 404 (`market.listing_not_found`, the only NOT_FOUND of its `listing` read).
   const wellFormed = MARKET_LISTING.input.safeParse({ listingId }).success;
   const detail = useResource(
     (signal) =>
@@ -86,7 +82,6 @@ function ListingBody({ detail }: { detail: MarketListingDetail }) {
   const { userId } = useSession();
   const date = (at: string) => dateTimeFormatter({ dateStyle: 'medium' }, preferences.language).format(new Date(at));
   const { listing, vendor, terms } = detail;
-  // After a review posts, only the summary and the list are read again, so the page and its message stay on screen.
   const [reviews, setReviews] = useState(detail.reviews);
   const [revision, setRevision] = useState(0);
   const period = terms.periodSeconds ? periodUnit(terms.periodSeconds) : null;
@@ -235,10 +230,6 @@ function WriteReview({ listingId, onPosted }: { listingId: string; onPosted: () 
         ? { kind: 'refused', text: t('reviewNotSettled'), code }
         : null;
 
-  /**
-   * The purchase that may review, read fresh from svc-market before each step (it can change between opening the form
-   * and posting it), or what stops the review.
-   */
   async function purchase(): Promise<{ id: string } | Outcome> {
     const mine = await api.call(
       MARKET_MY_PURCHASES,
@@ -248,7 +239,6 @@ function WriteReview({ listingId, onPosted }: { listingId: string; onPosted: () 
     if (!mine.ok) return { kind: 'failed', result: mine };
     const found = reviewablePurchase(mine.data, listingId);
     if (found) return found;
-    // A full page may hide an older purchase that could review: say so, never a refusal the service did not give.
     if (mine.data.length >= PURCHASES_READ) return { kind: 'unseen' };
     return { kind: 'refused', text: t('reviewNotSettled'), code: 'market.review_not_settled' };
   }
@@ -328,7 +318,7 @@ function WriteReview({ listingId, onPosted }: { listingId: string; onPosted: () 
       {outcome?.kind === 'posted' ? <p role="status">{t('reviewPosted')}</p> : null}
       {outcome?.kind === 'refused' ? (
         <p role="alert" data-code={outcome.code}>
-          {outcome.text} <code lang="zxx">{outcome.code}</code>
+          {outcome.text} <RefusalReference code={outcome.code} />
         </p>
       ) : null}
       {outcome?.kind === 'unseen' ? <p role="status">{t('reviewUnseen', { count: PURCHASES_READ })}</p> : null}

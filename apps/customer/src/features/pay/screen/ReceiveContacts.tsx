@@ -26,7 +26,6 @@ type Loaded =
   | { status: 'ready'; list: ReceiveContactList };
 type Step = { kind: 'address' } | { kind: 'code'; contact: ReceiveContact };
 
-/** The sentence for each refusal the service names. Never a guess: an unknown answer is the generic failure. */
 function receiveRefusalText(code: ReceiveContactCode | 'failed', max: number | null): string {
   switch (code) {
     case 'identity.receive_contact_invalid':
@@ -58,11 +57,6 @@ function receiveRefusalText(code: ReceiveContactCode | 'failed', max: number | n
   }
 }
 
-/**
- * Receive's ways to receive (PP-send-request-03, J-pay-03 #6): extra emails and phones people can pay this account by.
- * One counts only once its code, sent to it, is typed back here. A sender that is switched off is named in the dialog
- * before anything is stored; a cap the owner has not published refuses and says so, never a made-up number.
- */
 export function ReceiveContacts() {
   const { api } = useSession();
   const read = useResource(
@@ -142,7 +136,6 @@ export function ReceiveContacts() {
   }
 
   async function remove(contact: ReceiveContact) {
-    // One removal at a time: a second click on a row already going would only come back "not found".
     if (removing !== null) return;
     setRemoving(contact.id);
     setRowRefusal(null);

@@ -1,15 +1,3 @@
-/**
- * AMM mint + swapExactIn on disposable anvil (protocol.amm residual).
- *
- * Tokens: launch TokenFactory → two SovereignTokens (already compiled).
- * Pool: PoolFactory createPool → mint liquidity → swapExactIn.
- *
- * Skips without chain / viem. CI with REQUIRE_EVM_CHAIN=1 must run this.
- *
- * Sends from an account derived from this file's own path, funded on demand —
- * see the per-suite sender banner in `scripts/dev-chain.ts`. It used to name
- * anvil index 4, which `launch/router-launch-live.test.ts` had also picked.
- */
 import { describe, expect, it, beforeAll } from 'vitest';
 import { loadArtifact } from '../chain/artifacts.js';
 import type { DevChainClients } from '../../scripts/dev-chain.js';
@@ -19,7 +7,6 @@ import { computeTokenAddress } from '../launch/address.js';
 type Address = `0x${string}`;
 type Hex = `0x${string}`;
 
-/** Distinct 32-byte salts without node:crypto (avoids vitest TDZ on createHash). */
 function salt(byte: number): Hex {
   return `0x${byte.toString(16).padStart(2, '0').repeat(32)}` as Hex;
 }
@@ -51,7 +38,6 @@ describeOnChain('AMM mint + swapExactIn onchain', () => {
     if (!chainUp && devChainMod.devChainRequired()) {
       throw new Error('REQUIRE_EVM_CHAIN=1 but no RPC at ' + devChainMod.devRpcUrl());
     }
-    // Asserts the chain is disposable before it writes anything to it.
     clients = await devChainMod.devSuiteClients(import.meta.url);
 
     ({ factory: poolFactory } = await devChainMod.deployPoolFactory(clients));
@@ -90,7 +76,6 @@ describeOnChain('AMM mint + swapExactIn onchain', () => {
 
     const a = await launch('AMM Token A', 'AMMA', 0xaa);
     const b = await launch('AMM Token B', 'AMMB', 0xbb);
-    // sort as pool does
     if (a.token.toLowerCase() < b.token.toLowerCase()) {
       token0 = a.token;
       token1 = b.token;
@@ -99,7 +84,6 @@ describeOnChain('AMM mint + swapExactIn onchain', () => {
       token1 = a.token;
     }
 
-    // create pool
     const pfAbi = loadArtifact('PoolFactory').abi;
     const createHash = await clients.walletClient.writeContract({
       address: poolFactory,
@@ -117,7 +101,6 @@ describeOnChain('AMM mint + swapExactIn onchain', () => {
       args: [token0, token1, FEE_BPS],
     })) as Address;
 
-    // approve pool for large amounts
     const amount = 100_000n * 10n ** 18n;
     for (const token of [token0, token1]) {
       const hash = await clients.walletClient.writeContract({

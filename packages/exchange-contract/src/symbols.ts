@@ -1,30 +1,9 @@
-/**
- * CCXT unified symbol handling.
- *
- * CCXT identifies a market by a symbol string, not by our internal id:
- *
- *   spot          BTC/USDT
- *   linear perp   BTC/USDT:USDT
- *   inverse perp  BTC/USD:BTC
- *   dated future  BTC/USDT:USDT-251226
- *   option        BTC/USDT:USDT-251226-90000-C
- *
- * Getting this grammar exactly right is what makes an integration work on the
- * first attempt. It is small, fiddly, and entirely mechanical — so it lives
- * here, parsed and formatted in one place, and is tested to destruction.
- *
- * Asset / expiry / strike fragments use RE2-class matching (FH-SEC-01) so
- * untrusted symbol strings cannot ReDoS the contract parsers.
- */
-
 import { compileSafe, safeTest } from '@intafaced/safe-regex';
 
 export interface ParsedSymbol {
   base: string;
   quote: string;
-  /** Settlement asset — present on every contract market. */
   settle: string | null;
-  /** YYMMDD expiry for dated contracts. */
   expiry: string | null;
   strike: string | null;
   optionType: 'call' | 'put' | null;
@@ -51,7 +30,6 @@ function isAssetCode(s: string): boolean {
 
 export function parseSymbol(symbol: string): ParsedSymbol {
   if (typeof symbol !== 'string' || symbol.length === 0) throw new SymbolError(String(symbol), 'empty');
-  // Hard length cap before any split work (FH-SEC-01).
   if (symbol.length > 128) throw new SymbolError(symbol, 'symbol too long');
 
   const [pair, ...rest] = symbol.split(':');
@@ -64,7 +42,6 @@ export function parseSymbol(symbol: string): ParsedSymbol {
   if (!isAssetCode(base)) throw new SymbolError(symbol, `base "${base}" is not a valid asset code`);
   if (!isAssetCode(quote)) throw new SymbolError(symbol, `quote "${quote}" is not a valid asset code`);
 
-  // Spot: no settlement suffix at all.
   if (rest.length === 0) {
     return { base, quote, settle: null, expiry: null, strike: null, optionType: null, type: 'spot', linear: null, inverse: null };
   }
@@ -76,7 +53,6 @@ export function parseSymbol(symbol: string): ParsedSymbol {
 
   if (!isAssetCode(settle)) throw new SymbolError(symbol, `settle "${settle}" is not a valid asset code`);
 
-  // A contract settling in its quote asset is linear; in its base asset, inverse.
   const linear = settle === quote;
   const inverse = settle === base;
   if (!linear && !inverse) throw new SymbolError(symbol, `settle "${settle}" must be either the base or the quote asset`);
@@ -120,7 +96,6 @@ export function formatSymbol(parsed: Omit<ParsedSymbol, 'linear' | 'inverse' | '
   return `${pair}:${suffix}`;
 }
 
-/** True when two symbols name the same market, whatever the spacing or case. */
 export function symbolsEqual(a: string, b: string): boolean {
   try {
     return formatSymbol(parseSymbol(a.toUpperCase())) === formatSymbol(parseSymbol(b.toUpperCase()));

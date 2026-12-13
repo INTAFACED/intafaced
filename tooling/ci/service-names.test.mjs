@@ -1,7 +1,3 @@
-/**
- * Tests for service-names.mjs: every `svc-*` named in code is a service that exists (#14332).
- * No network. Run: node --test tooling/ci/service-names.test.mjs
- */
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
@@ -11,7 +7,6 @@ import { test } from 'node:test';
 
 import { existingNames, goneIn, known, outside, registeredServices, scan } from './service-names.mjs';
 
-/** A scratch git tree holding `files` ({ path: text }), each tracked. */
 function tree(files) {
   const root = mkdtempSync(join(tmpdir(), 'service-names-'));
   for (const [path, text] of Object.entries(files)) {
@@ -114,6 +109,7 @@ test('tests, fixtures, recorded replies and docs are outside; code and config ar
     'services/svc-market/src/wire-replay.golden/blank-1.json',
     'docs/roadmap/slices.json',
     'crates/svc-bank/README.md',
+    'tooling/ci/test-catches.json',
   ]) {
     assert.ok(outside(p), p);
   }

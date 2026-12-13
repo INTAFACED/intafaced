@@ -1,7 +1,3 @@
-/**
- * The quote desk's reads. The desk status, the pair list and the board are polled through the tab's one scheduler; each
- * open quote is read on its own with `rfq.get`, never trusted from device storage.
- */
 import { useCallback, useMemo, useRef, useState } from 'react';
 import type { ApiResult } from '../../../../shared/api';
 import { useEventListener, useInterval, useWhenSet } from '../../../../shared/outside';
@@ -10,50 +6,32 @@ import { ROOM_INTERVALS, usePrivateRead, usePublicRead } from '../rooms/read';
 import { roomWords, type Words } from '../rooms/refusals';
 import { forgetId, readIds, rememberId } from '../rooms/store';
 import type { Loadable } from '../rooms/ui';
-import { lifecycleOf, sameQuote, type ReadQuote } from './model';
+import { lifecycleOf, type ReadQuote } from './model';
 
-export function useDeskStatus(api: RoomApi): Loadable<DeskStatus> {
-  return usePrivateRead<DeskStatus>('otc-desk-status', (signal) => api.deskStatus(signal), ROOM_INTERVALS.deskStatus);
-}
+export const useDeskStatus = (api: RoomApi): Loadable<DeskStatus> =>
+  usePrivateRead<DeskStatus>('otc-desk-status', (signal) => api.deskStatus(signal), ROOM_INTERVALS.deskStatus);
 
-/** The owner's provider list (CB-otc-01); blank is an honest "No providers set", never a sample provider. */
-export function useOtcMakers(api: RoomApi): Loadable<OtcMakers> {
-  return usePrivateRead<OtcMakers>('otc-makers', (signal) => api.otcMakers(signal), ROOM_INTERVALS.deskStatus);
-}
+export const useOtcMakers = (api: RoomApi): Loadable<OtcMakers> =>
+  usePrivateRead<OtcMakers>('otc-makers', (signal) => api.otcMakers(signal), ROOM_INTERVALS.deskStatus);
 
-/** How far back the board reads, and how many requests it shows; the service refuses a blank window or limit. */
-const BOARD_LOOKBACK_MS = 24 * 3_600_000;
-const BOARD_LIMIT = 50;
-
-/**
- * The caller's requests, grouped by status with counts and each with its quotes ranked (CB-otc-02). The board is a
- * summary, so it is re-read at the progress cadence rather than each quote's; the open quote card keeps its own.
- */
-export function useRfqBoard(api: RoomApi): Loadable<RfqBoard> {
-  return usePrivateRead<RfqBoard>(
+export const useRfqBoard = (api: RoomApi): Loadable<RfqBoard> =>
+  usePrivateRead<RfqBoard>(
     'otc-rfq-board',
     (signal) => {
       const now = Date.now();
-      const window = {
-        from: new Date(now - BOARD_LOOKBACK_MS).toISOString(),
-        to: new Date(now + 60_000).toISOString(),
-        limit: BOARD_LIMIT,
-      };
+      const window = { from: new Date(now - 24 * 3_600_000).toISOString(), to: new Date(now + 60_000).toISOString(), limit: 50 };
       return api.rfqBoard(window, signal);
     },
     ROOM_INTERVALS.progress,
   );
-}
 
 export interface PairOption {
   symbol: string;
   base: string;
   quote: string;
-  /** Smallest size step, or null when the market does not say. */
   lot: string | null;
 }
 
-/** Real spot markets only: the desk quotes spot pairs, and a paper market is not a real price. */
 export function usePairs(api: RoomApi): Loadable<PairOption[]> {
   return usePublicRead<PairOption[]>(
     'otc-pairs',
@@ -74,16 +52,11 @@ export function usePairs(api: RoomApi): Loadable<PairOption[]> {
 }
 
 export type QuoteEntry =
-  | { status: 'loading' }
-  | { status: 'ready'; quote: RfqQuote; readAt: number }
-  /** The service answered with a typed no (for example the id is not yours). */
-  | { status: 'refused'; words: Words }
-  | { status: 'error' };
+  { status: 'loading' } | { status: 'ready'; quote: RfqQuote; readAt: number } | { status: 'refused'; words: Words } | { status: 'error' };
 
-/** One `rfq.get`, with the answer checked against the id asked for. */
 async function readQuote(api: RoomApi, quoteId: string, signal?: AbortSignal): Promise<ApiResult<RfqQuote>> {
   const result = await api.rfqGet(quoteId, signal);
-  if (result.ok && !sameQuote(quoteId, result.data))
+  if (result.ok && result.data.quoteId !== quoteId)
     return { ok: false, reason: 'invalid_response', message: 'The desk answered with a different quote.' };
   return result;
 }
@@ -94,18 +67,11 @@ function entryOf(result: ApiResult<RfqQuote>, now: number): QuoteEntry {
   return { status: 'refused', words: roomWords(result) };
 }
 
-const WATCH_EVERY_MS = ROOM_INTERVALS.quote;
-
-/**
- * Every quote id this browser knows (stored, opened by id, or in the link), each re-read once on arrival, and the
- * watched one again every few seconds while it can still change. A stored id is only a pointer to be re-read.
- */
 export function useQuoteBook(api: RoomApi, userId: string | null, linkedId: string | null, watched: string | null) {
   const [stored, setStored] = useState<string[]>(() => readIds('rfq', userId));
   const [entries, setEntries] = useState<Record<string, QuoteEntry>>({});
   const requested = useRef(new Set<string>());
 
-  // Read again once the room is on screen and whenever the person changes, then on every change another room makes.
   const sync = () => setStored(readIds('rfq', userId));
   useWhenSet(userId ?? '', sync);
   useEventListener(window, 'trade-room-ids-change', sync);
@@ -122,7 +88,6 @@ export function useQuoteBook(api: RoomApi, userId: string | null, linkedId: stri
     [api],
   );
 
-  // Each id is read once as it arrives.
   useWhenSet(ids, (arrived) => {
     for (const id of arrived) {
       if (requested.current.has(id)) continue;
@@ -131,18 +96,15 @@ export function useQuoteBook(api: RoomApi, userId: string | null, linkedId: stri
     }
   });
 
-  const watchedLife = (() => {
-    const entry = watched ? entries[watched] : undefined;
-    return entry?.status === 'ready' ? lifecycleOf(entry.quote) : null;
-  })();
+  const entry = watched ? entries[watched] : undefined;
+  const watchedLife = entry?.status === 'ready' ? lifecycleOf(entry.quote) : null;
   useInterval(
     () => {
       if (watched && document.visibilityState === 'visible') void load(watched);
     },
-    watched && (watchedLife === 'open' || watchedLife === 'bound') ? WATCH_EVERY_MS : null,
+    watched && (watchedLife === 'open' || watchedLife === 'bound') ? ROOM_INTERVALS.quote : null,
   );
 
-  /** Open a quote the person typed. Remembered only when the service shows it to them. */
   const open = useCallback(
     async (rawId: string): Promise<{ ok: true } | { ok: false; words: Words }> => {
       const id = rawId.trim();
@@ -156,7 +118,6 @@ export function useQuoteBook(api: RoomApi, userId: string | null, linkedId: stri
     [api, userId],
   );
 
-  /** A quote a write just returned: show it now, and keep a pointer to it. */
   const adopt = useCallback(
     (quote: RfqQuote) => {
       requested.current.add(quote.quoteId);

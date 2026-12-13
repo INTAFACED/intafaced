@@ -14,7 +14,6 @@ import {
   type StaffTestRoleName,
 } from './staff-test-roster.js';
 
-// The roster the local and test stacks boot with: the labelled TEST value in the identity owner-values profile.
 const profile = JSON.parse(
   readFileSync(fileURLToPath(new URL('../../../tooling/profiles/test-owner-values/identity.json', import.meta.url)), 'utf8'),
 ) as { values: Record<string, { value: string }> };
@@ -55,7 +54,6 @@ describe('production keeps the null mappings and admits no TEST role', () => {
   });
 
   it('refuses each TEST role on a production-like APP_ENV', () => {
-    // The planted fault: if this ever passes a roster through outside dev or test, production would admit a TEST role.
     for (const appEnv of PRODUCTION_LIKE) {
       const err = refusal(() => parseStaffTestRoster(STACK_ROSTER, appEnv));
       expect(err.code).toBe('identity.staff_test_roster_refused');

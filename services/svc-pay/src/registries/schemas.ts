@@ -1,7 +1,6 @@
 import { z } from 'zod';
 import { REGISTRIES, registryEventViewSchema, reasonSchema } from '@intafaced/contracts/pay-founder-admin-procedures';
 import {
-  VENUE_MODES,
   venueModeSchema,
   venueSaveInputSchema,
   assetCodeSchema,
@@ -11,8 +10,6 @@ import {
   walletRouteSaveInputSchema,
   registryPreviewInputSchema,
 } from '@intafaced/contracts/pay-founder-admin-registries-procedures';
-
-export type VenueMode = (typeof VENUE_MODES)[number];
 
 export type FeeEstimateSource = (typeof FEE_ESTIMATE_SOURCES)[number];
 
@@ -46,7 +43,6 @@ export const venueViewSchema = z
     minOrder: z.string().nullable(),
     maxOrder: z.string().nullable(),
     supportedPairs: z.array(z.string()),
-    /** From venue-adapter when a provider is wired; null is "unknown", never "healthy". */
     health: venueHealthViewSchema.nullable(),
     ...stamp,
     ...missing,

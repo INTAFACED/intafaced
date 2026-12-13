@@ -2,14 +2,6 @@ import type { AuditEntry, ControlPlaneState, KillSwitchSnapshot } from '@/lib/co
 import { BLOCKERS } from './blockers';
 import { blocked, ok, refused, unknown, type Outcome } from './outcome';
 
-/**
- * Pure rules for the Kill switch room: what the trade module's state is, and the control whose service does
- * not exist (mass cancel). Venue halt-all and resume-all live in matching-controls.ts. No network here; the route and the page call these. Stopping and
- * resuming the trade module is NOT here: it runs through the console's two-founder flow (`/api/kill-switch`,
- * `ModuleKillDesk`), the only path the edge's operator door accepts.
- */
-
-/** The only module this room switches. Fixed: the desk never offers another module. */
 const TRADE_MODULE = 'trade' as const;
 const REASON_MIN = 12;
 const REASON_MAX = 500;
@@ -30,11 +22,6 @@ export type TradeSwitchState =
       readonly confirmedBy: string | null;
     };
 
-/**
- * The console's read of the edge's module state, as a desk outcome. Only a decoded snapshot is `ok`. The operator door
- * refusing us (401/403) or the console not being configured is `refused` with the edge's own code; anything that did not
- * finish (unreachable, 5xx, a body that is not a snapshot, still loading) is `unknown`. Never "Open" without a snapshot.
- */
 export function killStateOutcome(state: ControlPlaneState, asOf: string = new Date().toISOString()): Outcome<KillSwitchSnapshot> {
   const detail = state.detail ?? 'The kill switch state was not read.';
   switch (state.status) {
@@ -49,17 +36,14 @@ export function killStateOutcome(state: ControlPlaneState, asOf: string = new Da
   }
 }
 
-/** Audit entries newest first (the edge already sends them that way; sorted here so the page never depends on it). */
 function auditNewestFirst(audit: readonly AuditEntry[]): AuditEntry[] {
   return [...audit].sort((a, b) => Date.parse(b.at) - Date.parse(a.at));
 }
 
-/** Only the entries that belong to the trade module. */
 export function tradeAudit(snapshot: KillSwitchSnapshot): AuditEntry[] {
   return auditNewestFirst(snapshot.audit.filter((e) => e.module === TRADE_MODULE));
 }
 
-/** Current state of the trade module, and when/by whom it last changed (the newest audit entry that changed it). */
 export function tradeSwitchState(snapshot: KillSwitchSnapshot): TradeSwitchState {
   const stopped = snapshot.disabledModules.includes(TRADE_MODULE);
   const lastChange = tradeAudit(snapshot).find((e) => e.changed && e.next === stopped) ?? null;
@@ -112,7 +96,6 @@ export function massCancelOutcome(input: Record<string, unknown>, signedInUserId
   return c.ok ? blocked(BLOCKERS.mass_cancel_operator_missing) : refused(c.code, c.message, 400);
 }
 
-/** What the customer-side tool does today, so the operator knows the gap. */
 export const MASS_CANCEL_TODAY =
   'Today a signed-in customer can cancel all of their own open orders (DELETE /api/v1/orders, optionally by symbol). There is no operator version by market or by account.';
 

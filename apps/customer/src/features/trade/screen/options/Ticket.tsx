@@ -27,11 +27,9 @@ export interface TicketProps {
   policy: Loadable<OptionsPolicy>;
   writer: RoomWriter;
   entry?: readonly [TicketEntry, Dispatch<SetStateAction<TicketEntry>>];
-  /** The time in force an order starts on: the one the account's order defaults name. */
   startTif?: OptionTimeInForce;
 }
 
-/** An option order from what is typed to what is sent, for every room that draws a ticket: its blocks, its cost, its review. */
 export function useOptionTicket({ market, hasContracts = true, policy, writer, entry, startTif = 'GTC' }: TicketProps) {
   const { t } = optionsCopy.useCopy();
   const now = useNow(30_000);
@@ -53,7 +51,6 @@ export function useOptionTicket({ market, hasContracts = true, policy, writer, e
   const [open, setOpen] = useState(false);
 
   const symbol = market?.symbol ?? null;
-  // Any edit, or another contract, makes the reviewed numbers stale: review again, and the next send is a new intent with a new id.
   const edit = JSON.stringify([symbol, side, size, price, tif, postOnly]);
   const [edited, setEdited] = useState(edit);
   if (edited !== edit) {
@@ -61,7 +58,6 @@ export function useOptionTicket({ market, hasContracts = true, policy, writer, e
     setReview(null);
     setFailure(null);
   }
-  // Post-only is a resting order's: another time in force drops it.
   const [tifSeen, setTifSeen] = useState(tif);
   if (tifSeen !== tif) {
     setTifSeen(tif);
@@ -156,8 +152,6 @@ export function useOptionTicket({ market, hasContracts = true, policy, writer, e
   const quote = market?.quote ?? '';
   const reviewCost = review ? cost(review.preview) : null;
   const money = (a: { amount: string; asset: string }) => figure(`${fmtAmount(a.amount, { places: 8 })} ${a.asset}`);
-  // The service records a paper order with no hold (svc-trade preview returns holdAmount 0 for paper). Only then is
-  // "nothing is held" true; any other figure the service sends is shown as it is.
   const heldAmount = review?.preview.holdAmount ?? null;
   const paperNothingHeld = Boolean(market?.paper) && heldAmount !== null && dec(heldAmount) === 0n;
   const rows = reviewCost

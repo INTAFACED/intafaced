@@ -1,15 +1,9 @@
-//! `transfers/schedule.ts`: when a standing order's occurrences fall. Occurrence `n` is defined by the order's start, its
-//! cadence and `n` alone, never by a counter or a clock reading, so the claim row and the ledger key of an occurrence
-//! agree by construction.
-
 use service_kit::time::{Instant, civil_from_days, days_from_civil, days_in_month};
 
-/// `MAX_CATCH_UP_PER_PASS`: how many occurrences one pass may post for one order.
 pub const MAX_CATCH_UP_PER_PASS: i64 = 12;
 
 const DAY_MS: i64 = 24 * 60 * 60 * 1000;
 
-/// `ScheduleCadence`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Cadence {
     Daily,
@@ -39,8 +33,6 @@ impl Cadence {
     }
 }
 
-/// `occurrenceStart`: when occurrence `n` is due. A monthly order on the 31st falls on the last day of a shorter month,
-/// at the start's time of day. A one-off has only occurrence 0 (`None` past it).
 pub fn occurrence_start(starts_at: Instant, cadence: Cadence, n: i64) -> Option<Instant> {
     if n < 0 {
         return None;
@@ -64,12 +56,10 @@ pub fn occurrence_start(starts_at: Instant, cadence: Cadence, n: i64) -> Option<
     }
 }
 
-/// `occurrenceStart` where the occurrence is known to exist.
 fn start(starts_at: Instant, cadence: Cadence, n: i64) -> Instant {
     occurrence_start(starts_at, cadence, n).unwrap_or(starts_at)
 }
 
-/// `dueOccurrence`: the highest occurrence due at `now`, or none before the start.
 pub fn due_occurrence(starts_at: Instant, cadence: Cadence, now: Instant) -> Option<i64> {
     if now.0 < starts_at.0 {
         return None;
@@ -94,8 +84,6 @@ pub fn due_occurrence(starts_at: Instant, cadence: Cadence, now: Instant) -> Opt
     }
 }
 
-/// `lastOccurrenceBefore`: the last occurrence strictly before the end; none when there is no end (or it is not after
-/// the start). A one-off's is 0.
 pub fn last_occurrence_before(
     starts_at: Instant,
     cadence: Cadence,
@@ -111,7 +99,6 @@ pub fn last_occurrence_before(
     due_occurrence(starts_at, cadence, Instant(end.0 - 1))
 }
 
-/// `DuePlan`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct DuePlan {
     pub occurrences: Vec<i64>,
@@ -119,8 +106,6 @@ pub struct DuePlan {
     pub completed: bool,
 }
 
-/// `planDue`: which occurrences a pass fires (at most `max_catch_up`), where the hint goes next, and whether the order is
-/// done.
 pub fn plan_due(
     starts_at: Instant,
     cadence: Cadence,

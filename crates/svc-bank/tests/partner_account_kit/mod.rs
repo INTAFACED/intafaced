@@ -1,6 +1,3 @@
-//! What the partner-account suites share: the Rust door on a real Postgres with this slice's wiring handed in, a
-//! ledger held in memory that applies each recipe's effect (the TypeScript suites' `MemoryLedger`), a security lock a
-//! test sets, and the signed person and service a call is made as.
 #![allow(
     dead_code,
     clippy::unwrap_used,
@@ -49,7 +46,6 @@ pub fn amount(s: &str) -> Amount {
     parse_amount(s).unwrap()
 }
 
-/// The TEST payout stand-in (`SIM`), with its records folder when given.
 pub fn sim(records: Option<&str>) -> Partner {
     payout_sim::partner_for("payout-sim", Some(CATALOGUE), Some("test"), None, records)
         .unwrap()
@@ -71,15 +67,11 @@ pub fn records_dir() -> String {
         .into_owned()
 }
 
-/// The ledger in memory: balances by account, each recipe's effect applied once under its key.
 #[derive(Default)]
 pub struct Book {
     pub balances: HashMap<String, Amount>,
-    /// Each booked transaction, in order: (idempotency key, id).
     pub journal: Vec<(String, String)>,
-    /// What `available` answers instead of the balance (a read that moved since).
     pub available_says: Option<Amount>,
-    /// Every post fails as the ledger being down does.
     pub down: bool,
 }
 
@@ -155,7 +147,6 @@ impl Ledger for MemLedger {
         if let Some((_, id)) = book.journal.iter().find(|(k, _)| *k == key) {
             return Ok(id.clone());
         }
-        // (from, to, amount): every recipe here is one leg.
         let (from, to, amount) = match recipe {
             Recipe::WithdrawHold(w) => (
                 available_account(&w.user_id, &w.asset_id),
@@ -208,7 +199,6 @@ impl Ledger for MemLedger {
     }
 }
 
-/// A TEST deposit into a person's available USDT (`recipes.deposit` on rail `test`).
 pub fn fund(ledger: &MemLedger, user: &str, value: &str, rail_ref: &str) {
     ledger.post_ok(&Recipe::Deposit {
         user_id: user.to_owned(),
@@ -219,7 +209,6 @@ pub fn fund(ledger: &MemLedger, user: &str, value: &str, rail_ref: &str) {
     });
 }
 
-/// The owner's security lock as a test sets it.
 #[derive(Clone, Default)]
 pub struct Lock(pub Arc<Mutex<LockState>>);
 
@@ -251,7 +240,6 @@ pub const SELF_FROZEN: LockState = LockState {
     self_frozen: true,
 };
 
-/// svc-ledger's posting freeze, open.
 struct Enabled;
 
 impl Freeze for Enabled {
@@ -263,16 +251,12 @@ impl Freeze for Enabled {
     }
 }
 
-/// What one door is built with.
 pub struct Setup {
     pub cap: Option<&'static str>,
     pub cooling: Option<&'static str>,
     pub partner: Option<Partner>,
-    /// The TEST partner bank (partner-held cases); none elsewhere, so every other case is the ledger path.
     pub partner_bank: bool,
-    /// The pool's size and its session-lock gate's (`DATABASE_POOL_MAX`).
     pub pool_max: usize,
-    /// The owner's security lock in place of the test's `Lock`.
     pub security_lock: Option<Box<dyn SecurityLock>>,
 }
 
@@ -376,7 +360,6 @@ pub fn send(
     (res.status, json::parse(&res.body).unwrap())
 }
 
-/// A tRPC mutation as `user` with `scopes`: its `result.data`, or the refusal.
 pub fn mutate(d: &BankDoor, user: &str, scopes: &[&str], path: &str, input: &str) -> Answer {
     Answer::of(send(
         d,
@@ -387,7 +370,6 @@ pub fn mutate(d: &BankDoor, user: &str, scopes: &[&str], path: &str, input: &str
     ))
 }
 
-/// A tRPC query (`?input=`).
 pub fn query(d: &BankDoor, user: &str, scopes: &[&str], path: &str, input: Option<&str>) -> Answer {
     let url = match input {
         Some(i) => format!(
@@ -399,13 +381,11 @@ pub fn query(d: &BankDoor, user: &str, scopes: &[&str], path: &str, input: Optio
     Answer::of(send(d, "GET", &url, "", person(user, scopes)))
 }
 
-/// A job door, signed as a service.
 pub fn job(d: &BankDoor, path: &str, body: &str) -> (u16, Json) {
     let h = s2s::legacy_headers("local-test-stack", INTERNAL, body, system_seconds()).unwrap();
     send(d, "POST", path, body, h)
 }
 
-/// One call's answer: the data, or its refusal's tRPC code and own code.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Answer {
     Ok(Json),
@@ -443,7 +423,6 @@ impl Answer {
         }
     }
 
-    /// The refusal's own code (`cause.code`), else its tRPC code.
     pub fn refused(self) -> String {
         match self {
             Answer::Refused { bank: Some(b), .. } => b,
@@ -460,7 +439,6 @@ impl Answer {
     }
 }
 
-/// A job door's answer: its JSON, or the refusal's code (`{"error","code"}`).
 pub fn job_ok(answer: (u16, Json)) -> Json {
     assert_eq!(answer.0, 200, "{}", answer.1.compact());
     answer.1
@@ -474,7 +452,6 @@ pub fn job_refused(answer: (u16, Json)) -> String {
     }
 }
 
-/// A field as text: a string as it is, anything else as JSON (`null` for a null or missing one).
 pub fn f(j: &Json, key: &str) -> String {
     match j.get(key) {
         Some(Json::String(s)) => s.clone(),
@@ -483,7 +460,6 @@ pub fn f(j: &Json, key: &str) -> String {
     }
 }
 
-/// Every `(key, value)` holds in `j` (`toMatchObject`), values as [`f`] reads them.
 pub fn matches(j: &Json, want: &[(&str, &str)]) {
     for (k, v) in want {
         assert_eq!(&f(j, k), v, "{k} in {}", j.compact());

@@ -1,8 +1,3 @@
-/**
- * J-agents-05 #4: a held tool call of an own agent puts one notice in the owner's inbox, naming the action and linking
- * to the Approvals inbox, once per approval request however often svc-agents sends it. It never carries what the agent
- * wants to write.
- */
 import { en } from '@intafaced/i18n';
 import { MemoryEventBus } from '@intafaced/events';
 import { describe, expect, it } from 'vitest';
@@ -20,7 +15,6 @@ const EDITED = '66666666-6666-4666-8666-6666666666b6';
 
 async function wired() {
   const notify = new NotifyService(new MemoryNotifyStore(), { fanoutEnabled: true });
-  /** What the consumer asked svc-notify to create, as sent. */
   const created: Parameters<NotifyService['create']>[0][] = [];
   const create = notify.create.bind(notify);
   notify.create = async (input) => {
@@ -62,7 +56,6 @@ describe('own agent approval request notice (J-agents-05 #4)', () => {
       title: 'Your agent wants to send a comment',
       body: 'It waits for your approval in the Approvals inbox. Nothing runs until you approve it.',
     });
-    // It asks the person to act before the request expires, so it goes out of app: the push channel is attempted.
     expect(created.map((input) => input.outOfApp)).toEqual([true, true]);
     expect(await inboxOf(OTHER)).toHaveLength(0);
   });

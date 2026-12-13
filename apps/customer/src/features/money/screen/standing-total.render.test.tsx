@@ -1,7 +1,6 @@
 import { renderToString } from 'react-dom/server';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-// Server rendering has no browser store to subscribe to, so the preferences hook answers with the stored defaults.
 vi.mock('../../../shared/preferences', async (original) => {
   const real = await original<typeof import('../../../shared/preferences')>();
   return { ...real, usePreferences: () => real.currentPreferences() };
@@ -10,7 +9,6 @@ vi.mock('../../../shared/preferences', async (original) => {
 import { StandingTotal } from './StandingTotal';
 import { standing } from './standing';
 
-// TEST figures and times. The clock is pinned so fresh and stale never change.
 const NOW = Date.UTC(2026, 9, 21, 12, 0, 0);
 const FRESH = new Date(NOW - 5_000).toISOString();
 const PRICES = {

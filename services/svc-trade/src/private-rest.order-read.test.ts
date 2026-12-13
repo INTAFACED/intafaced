@@ -1,8 +1,3 @@
-/**
- * An order id that is no order (`/trade/orders/not-an-order`) answers the typed not-found, never a 500. A malformed id
- * is refused before any read, the way `/orders/:id/trades` and `/orders/:id/queue` refuse it, so it never reaches the
- * `uuid` column, whose cast error would be an internal server error.
- */
 import { describe, expect, it } from 'vitest';
 import Fastify from 'fastify';
 import type { Principal } from '@intafaced/auth';
@@ -33,7 +28,6 @@ function headers(): Record<string, string> {
   };
 }
 
-/** The store as Postgres answers it: a malformed id fails the `uuid` cast; a well-formed unknown id is no row. */
 function read(id: string): never {
   if (!/^[0-9a-f-]{36}$/i.test(id)) {
     throw Object.assign(new Error(`invalid input syntax for type uuid: "${id}"`), { code: '22P02' });

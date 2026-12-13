@@ -4,9 +4,6 @@ import { LOADING, prepareDemoPage } from '../../../../../../tests/demo-world/pag
 
 useDemoNode();
 
-// Every ready-made layout that holds the positions, at a 1440 and a 1920 window, with a position open: no heading, figure
-// or row key in the Positions panel is drawn over another (issue 13516: "Unrealised result" over "Margin", and the
-// liquidation price under the close-size box, on the P&L and Two charts layouts).
 const PRESETS = ['Trade', 'Chart focus', 'Two charts', 'P&L', 'Options'];
 const WINDOWS = [
   { width: 1440, height: 900 },
@@ -38,8 +35,6 @@ for (const size of WINDOWS) {
           path: `${process.env.PERPS_FIT_SHOTS}/positions-${tab.toLowerCase().replace(/[^a-z]+/g, '-')}-${size.width}.png`,
         });
       found[tab] = await positions.evaluate((list) => {
-        // Each heading's and figure's words as drawn (a Range's box, so a heading wider than its column counts whole, unless
-        // its button cuts it short with "…"), and each control of a position's keys.
         const words = (el) => {
           const range = document.createRange();
           range.selectNodeContents(el);

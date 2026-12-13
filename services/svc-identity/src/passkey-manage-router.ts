@@ -32,11 +32,6 @@ function mapManage(err: unknown): never {
   return toSecurityStepUpTrpc(err);
 }
 
-/**
- * Top-level so mergeRouters cannot nest-replace `webauthn`. `listPasskeys` shows label, kind and last use plus the
- * owner's per-account limit (null = no limit stated). `renamePasskey` is the first user of the security step-up guard:
- * validate the input, then `require`, then an idempotent write.
- */
 export function createPasskeyManageRouter(sql: Sql, stepUp: SecurityStepUp, limits: { readonly maxPerAccount?: number | undefined } = {}) {
   return router({
     listPasskeys: mountRecord(
@@ -68,10 +63,6 @@ export function createPasskeyManageRouter(sql: Sql, stepUp: SecurityStepUp, limi
       },
       codedRefusal,
     ),
-    /**
-     * Bind one passkey to the actions it answers for (I-signin-sessions-10): `signin`, `money_out`, `security_change`.
-     * Sent sorted and comma-joined, the same string the step-up hashed; '' answers for every action.
-     */
     setPasskeyPurposes: mountRecord(
       IDENTITY_SET_PASSKEY_PURPOSES,
       async ({ ctx, input }) => {
@@ -91,7 +82,6 @@ export function createPasskeyManageRouter(sql: Sql, stepUp: SecurityStepUp, limi
       },
       codedRefusal,
     ),
-    /** Ask, or stop asking, for a passkey after the password at sign-in (I-signin-sessions-10). */
     setPasskeySecondStep: mountRecord(
       IDENTITY_SET_PASSKEY_SECOND_STEP,
       async ({ ctx, input }) => {

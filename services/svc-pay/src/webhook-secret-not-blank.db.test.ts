@@ -5,18 +5,6 @@ import { fileURLToPath } from 'node:url';
 import postgres from 'postgres';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
-/**
- * merchant_webhook_endpoints.signing_secret is the raw HMAC key. 0008 stores
- * it and secret_hash as text NOT NULL, which still admits '' and a string of
- * spaces. 0024 adds CHECK (length(btrim(column)) > 0) on each column.
- *
- * Prior forward files are applied first. Pay SQL is schema-qualified and
- * rewritten onto a schema in the database TEST_DATABASE_URL names. This file
- * does not start Postgres and does not create a database.
- *
- * The fixture secret lives only in this test. The migration does not invent one.
- */
-
 const here = dirname(fileURLToPath(import.meta.url));
 const drizzleDir = join(here, '..', 'drizzle');
 const CLOSING = '0024_pay_webhook_secret_not_blank.sql';
@@ -25,7 +13,6 @@ const CLOSING_DOWN = '0024_pay_webhook_secret_not_blank.down.sql';
 const SIGNING_SECRET_CK = 'merchant_webhook_endpoints_signing_secret_not_blank';
 const SECRET_HASH_CK = 'merchant_webhook_endpoints_secret_hash_not_blank';
 
-/** Space-only. btrim removes spaces, so this is blank for the check. */
 const SPACES = '   ';
 
 const FIXTURE_SIGNING_SECRET = 'l869-fixture-signing-secret';

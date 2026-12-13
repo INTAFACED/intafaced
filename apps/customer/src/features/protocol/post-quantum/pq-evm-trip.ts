@@ -1,11 +1,5 @@
 import { z } from 'zod';
 
-/**
- * The round trip to the signing page for one move to the HyperEVM side, or one withdrawal from it (J-wallet-27 #9): what
- * was asked and the visit it belongs to; for a move, how many sends out the venue had listed and what the HyperEVM side
- * held then, so the move is told apart once both report it. Only public values: kept in this tab's sessionStorage until
- * the page that comes back has used it, whatever the answer. Its own key, so the venue withdrawal's trip never reads it.
- */
 const TRIP_KEY = 'intafaced.pq-evm-trip';
 const common = {
   visit: z.string().regex(/^[0-9a-f]{32}$/),

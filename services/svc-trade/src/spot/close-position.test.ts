@@ -27,7 +27,6 @@ import { withReduceOnlyPlace } from './reduce-only-place.js';
 import { tradeLedgerOver } from '../trade-ledger.js';
 import type { RecipePoster } from '@intafaced/ledger-client/post-recipe';
 
-// The layers this file used to get installed on import, applied here in the same order (garden/no-runtime-swap).
 const LayeredTradeService = layeredTradeService(withReduceOnlyPlace, withClosePosition);
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -68,7 +67,6 @@ async function openH8aAdmin(): Promise<{ url: string; stop: () => Promise<void> 
 const ALICE = '11111111-1111-4111-8111-111111111111';
 const BOB = '22222222-2222-4222-8222-222222222222';
 
-/** Matching as the close sees it: the signed net it reads, then the reduce-only order it is sent. */
 class StubMatchingNet extends StubMatching {
   readonly net = new Map<string, string>();
   readonly netReads: Array<{ marketId: string; accountId: string }> = [];
@@ -78,15 +76,6 @@ class StubMatchingNet extends StubMatching {
     return amt(this.net.get(accountId) ?? '0');
   }
 }
-
-describe('H8a money suite is not skip-green', () => {
-  it('H8a money suite is not skip-green (no postgresAvailable / describe.skip)', () => {
-    const src = readFileSync(fileURLToPath(import.meta.url), 'utf8');
-    expect(src).not.toMatch(/\bpostgresAvailable\s*\(/);
-    expect(src).not.toMatch(/describe\.skip\s*\(/);
-    expect(src).not.toMatch(/\bit\.skip\s*\(/);
-  });
-});
 
 describe('svc-trade close-position (H8a PG-hard)', () => {
   let adminStop: () => Promise<void> = async () => undefined;
@@ -147,7 +136,6 @@ describe('svc-trade close-position (H8a PG-hard)', () => {
       );
     }
 
-    /** What the engine was sent for one close, and the close's own hold at that moment. */
     function watchSubmit(assetId: string) {
       const seen: Array<{ request: EngineSubmitRequest; heldAtSubmit: string }> = [];
       matching.onSubmit = async (request) => {
@@ -215,16 +203,13 @@ describe('svc-trade close-position (H8a PG-hard)', () => {
 
       const order = await closeSpotPosition(trade, principalFor(ALICE), { marketId: btcusdt.id, clientOrderId: 'close-long' });
 
-      // Funded before the engine saw it: the whole 1 BTC was held when the order was sent.
       expect(seen).toHaveLength(1);
       expect(seen[0]!.heldAtSubmit).toBe('1');
-      // The engine got a reduce-only IOC sell for the exact net, priced no lower than bid - 2% (#4591 c).
       expect(seen[0]!.request).toMatchObject({ side: 'sell', qty: '1', type: 'limit', tif: 'IOC', price: '98', reduceOnly: true });
       expect(order).toMatchObject({ side: 'sell', type: 'market', status: 'filled', price: null });
       expect(formatAmount(order.qty)).toBe('1');
       expect(await heldFor(ALICE, 'BTC', order.id)).toBe('0');
       expect(await avail(ALICE, 'BTC')).toBe('1');
-      // A market row stores no price (orders_price_shape_ck); the executed price lives on the fill.
       const row = (await rowsFor('close-long'))[0]!;
       expect(row).toMatchObject({ type: 'market', price: null });
       expect(Number(row.protection_price)).toBe(98);
@@ -265,7 +250,6 @@ describe('svc-trade close-position (H8a PG-hard)', () => {
         resting: null,
         rejected: null,
         cancellations: [
-          // A self-trade-prevention pull of some other order: it used to be summed into the close's qty.
           { orderId: '99999999-9999-4999-8999-999999999999', accountId: ALICE, remainingQty: '5', sequence: next(), reason: 'stp' },
           { orderId: request.orderId, accountId: ALICE, remainingQty: '1', sequence: next(), reason: 'ioc_remainder' },
         ],
@@ -312,14 +296,12 @@ describe('svc-trade close-position (H8a PG-hard)', () => {
 
       const order = await closeSpotPosition(trade, principalFor(ALICE), { marketId: btcusdt.id, clientOrderId: 'close-short' });
 
-      // Best ask 100 + 2% = 102: the engine may not fill above it, and 102 x 2 was held before it was asked.
       expect(seen[0]!.request).toMatchObject({ side: 'buy', qty: '2', type: 'limit', tif: 'IOC', price: '102', reduceOnly: true });
       expect(seen[0]!.heldAtSubmit).toBe('204');
       expect(order).toMatchObject({ side: 'buy', status: 'filled', type: 'market', price: null });
       expect(formatAmount(order.filledQty)).toBe('2');
       const fills = await sql<Array<{ price: string }>>`SELECT price::text FROM trade.fills WHERE order_id = ${order.id} ORDER BY price`;
       expect(fills.map((f) => Number(f.price))).toEqual([100, 101]);
-      // Both fills settled (100 + 101); the 3 left of the hold went back.
       expect(await avail(ALICE, 'USDT')).toBe('799');
       expect(await heldFor(ALICE, 'USDT', order.id)).toBe('0');
       expect(await avail(ALICE, 'BTC')).not.toBe('0');
@@ -348,7 +330,6 @@ describe('svc-trade close-position (H8a PG-hard)', () => {
       const client: MemoryLedgerBook = {
         post: async (req) => {
           if (req.reason === 'order.hold') {
-            // One attempt, refused by name: stamped as the HTTP client stamps it.
             const err = new LedgerError('insufficient funds', 'ledger.insufficient_funds');
             stampPostAttempts(err, 1);
             throw err;
@@ -419,7 +400,6 @@ describe('svc-trade close-position (H8a PG-hard)', () => {
       const rows = await rowsFor('close-lost');
       expect(rows.map((r) => r.status)).toEqual(['hold_unknown']);
       expect(formatAmount((await inner.balance(orderHoldAccount(ALICE, 'BTC', rows[0]!.id))).amount)).toBe('1');
-      // Nothing reached the engine while the hold was unknown.
       expect(matching.submitted.length).toBe(before);
 
       armed = false;

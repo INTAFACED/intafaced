@@ -4,13 +4,9 @@ import { DEMO_NOW, demoAnswer } from '../../../../../../tests/demo-world/index.m
 
 useDemoNode();
 
-// After "Flatten everything", the all-clear line and the time it was read lie inside the account panel with nothing scrolled
-// (J-derivatives-33 #3, intafaced issue 13475). Eight TEST orders make eight lines, as tall as that journey's five legs; the
-// demo world refuses each cancel, and the venue's read afterwards, which lists none, settles them as done.
 test('desk at 1440x900: after a flatten the all-clear line and its time show in the account panel with nothing scrolled', async ({
   page,
 }) => {
-  // TEST answers: no position, and eight copies of the demo world's first resting order until the flatten's lines are shown.
   const legs = page.getByTestId('venue-flatten-legs');
   const answerWith = (change) => async (route) => {
     const r = route.request();

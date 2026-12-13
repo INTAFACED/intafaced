@@ -5,15 +5,6 @@ import { handleStep } from '@/lib/desk/step-route';
 import { decodeMetadataDelete } from '@/lib/ledger/account-metadata-delete';
 import { postTreasury, treasuryStepCheck } from '@/lib/ledger/reconciliation-server';
 
-/**
- * Delete one metadata key on a ledger account (J-ops-console-03 #6, #7, OPS-ledger-desk-01).
- *
- * A TWO-FOUNDER request like a reconciliation run: one founder proposes the delete bound to the account, the key, the
- * reason and the key's revision; a different founder approves exactly that; the delete step goes to svc-edge on the
- * treasury transport and svc-ledger spends the approval once. Under the posting freeze svc-ledger refuses
- * `ledger.frozen` before identity spends anything, so the same approval deletes the key after the unfreeze.
- */
-
 export const dynamic = 'force-dynamic';
 
 export async function POST(request: Request) {

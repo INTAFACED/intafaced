@@ -1,11 +1,3 @@
-//! Quizzes and surveys on the items of a course staff made, and their attempts (`curriculum/course-quizzes.ts`).
-//!
-//! Staff save a quiz item's questions and rules as a draft over the revision they read, then publish it when nothing
-//! blocks it. Once a learner has an attempt (or a survey a response) its questions stay and it stays published. Each
-//! start checks enrolment, then the access code (a salted scrypt hash, never read back), then the IP filter. An attempt
-//! keeps its own copy of the questions; an essay leaves it pending review; the score shows as the quiz's results
-//! visibility allows. An anonymous survey stores the answers with the one-way hash of the device's token and no account.
-
 use std::net::IpAddr;
 
 use postgres::GenericClient;
@@ -23,7 +15,6 @@ use super::{
 use crate::db::{self, UNIQUE_VIOLATION};
 use crate::errors::Refusal;
 
-/// The quiz item's columns (`columns`).
 fn columns() -> String {
     format!(
         "i.id::text AS item_id, i.course_id::text AS course_id, i.title, i.kind, q.kind AS quiz_kind, q.anonymous, \
@@ -35,7 +26,6 @@ fn columns() -> String {
     )
 }
 
-/// The attempt's columns (`ATTEMPT`), unqualified.
 pub fn attempt_columns() -> String {
     format!(
         "id::text AS id, item_id::text AS item_id, user_id::text AS user_id, number, {} AS started_at, {} AS deadline_at, \
@@ -47,7 +37,6 @@ pub fn attempt_columns() -> String {
     )
 }
 
-/// A quiz item as read.
 #[derive(Debug, Clone)]
 pub struct QuizRow {
     pub item_id: String,
@@ -103,14 +92,12 @@ impl QuizRow {
     }
 }
 
-/// The learner's read: the quiz row with its course and the caller's enrolment.
 struct LearnerRow {
     quiz: QuizRow,
     course_slug: String,
     course_title: String,
 }
 
-/// An attempt as read.
 #[derive(Debug, Clone)]
 pub struct Attempt {
     pub id: String,
@@ -151,18 +138,15 @@ impl Attempt {
         })
     }
 
-    /// `row.quiz.questions`.
     pub fn questions(&self) -> &[Json] {
         array(field(&self.quiz, "questions"))
     }
 
-    /// `row.quiz.passMark`.
     pub fn pass_mark(&self) -> i64 {
         field_int(&self.quiz, "passMark").unwrap_or(0)
     }
 }
 
-/// `questionsOf(row)`: a question saved before question kinds existed is single choice.
 pub fn questions_of(questions: Option<&Json>) -> Vec<Json> {
     array(questions)
         .iter()
@@ -178,7 +162,6 @@ pub fn questions_of(questions: Option<&Json>) -> Vec<Json> {
         .collect()
 }
 
-/// A question as the output schema emits it: its variant's keys, in the variant's order.
 pub fn question_out(q: &Json) -> Json {
     let k = score::kind(q).to_owned();
     let get = |key: &str| field(q, key).cloned().unwrap_or(Json::Null);
@@ -220,7 +203,6 @@ pub fn question_out(q: &Json) -> Json {
     Json::Object(out)
 }
 
-/// `publishBlockers(quiz)`: what stops a draft from being published, in the editor's order.
 pub fn publish_blockers(
     kind: &str,
     questions: usize,
@@ -242,7 +224,6 @@ pub fn publish_blockers(
     out
 }
 
-/// `recordQuizEvent`.
 pub fn record_event<C: GenericClient>(
     c: &mut C,
     item_id: &str,
@@ -268,12 +249,10 @@ pub fn record_event<C: GenericClient>(
     Ok(())
 }
 
-/// `surveyTokenHash(itemId, clientToken)`.
 pub fn survey_token_hash(item_id: &str, token: &str) -> String {
     sha256_hex(format!("{item_id}:{token}").as_bytes())
 }
 
-/// `unmapped(address)`: `::ffff:a.b.c.d` as plain IPv4.
 pub fn unmapped(address: &str) -> &str {
     let lower_prefix = address
         .get(..7)
@@ -290,7 +269,6 @@ pub fn unmapped(address: &str) -> &str {
     }
 }
 
-/// `net.isIP(address)`: 4, 6 or 0.
 pub fn is_ip(address: &str) -> u8 {
     match address.parse::<IpAddr>() {
         Ok(IpAddr::V4(_)) => 4,
@@ -299,7 +277,6 @@ pub fn is_ip(address: &str) -> u8 {
     }
 }
 
-/// `ruleOf(rule)`: an address with an optional prefix.
 fn rule_of(rule: &str) -> Option<(IpAddr, Option<u32>)> {
     let (address, prefix) = match rule.rfind('/') {
         Some(at) => (rule.get(..at)?, Some(rule.get(at + 1..)?)),
@@ -321,7 +298,6 @@ fn rule_of(rule: &str) -> Option<(IpAddr, Option<u32>)> {
     (n <= max).then_some((ip, Some(n)))
 }
 
-/// `checkIpRules(rules)`: every entry an address or a CIDR range, trimmed; refuses `academy.ip_rule_invalid`.
 pub fn check_ip_rules(rules: Option<&[Json]>) -> Result<Option<Vec<String>>, Refusal> {
     let Some(rules) = rules else {
         return Ok(None);
@@ -353,7 +329,6 @@ fn bits(ip: IpAddr) -> (u128, u32) {
 }
 
 fn in_rule(address: IpAddr, rule: IpAddr, prefix: Option<u32>) -> bool {
-    // Node's block list compares an IPv4 address with an IPv6 rule (and back) through the IPv4-mapped form.
     let (address, rule) = match (address, rule) {
         (IpAddr::V4(a), IpAddr::V6(_)) => (IpAddr::V6(a.to_ipv6_mapped()), rule),
         (IpAddr::V6(a), IpAddr::V4(_)) => match a.to_ipv4_mapped() {
@@ -371,7 +346,6 @@ fn in_rule(address: IpAddr, rule: IpAddr, prefix: Option<u32>) -> bool {
     (a >> shift) == (r >> shift)
 }
 
-/// `addressAllowed(address, rules)`.
 pub fn address_allowed(address: &str, rules: &[String]) -> bool {
     let Ok(ip) = unmapped(address).parse::<IpAddr>() else {
         return false;
@@ -382,7 +356,6 @@ pub fn address_allowed(address: &str, rules: &[String]) -> bool {
         .any(|(rule, prefix)| in_rule(ip, rule, prefix))
 }
 
-/// `createQuizAddressResolver(cidrs)`: the trusted proxy ranges, or why one is not a CIDR range.
 pub fn proxy_rules(cidrs: &str) -> Result<Vec<String>, String> {
     if js_trim(cidrs).is_empty() {
         return Ok(Vec::new());
@@ -398,7 +371,6 @@ pub fn proxy_rules(cidrs: &str) -> Result<Vec<String>, String> {
     Ok(rules)
 }
 
-/// The resolver's answer: the edge's `x-intafaced-client-ip`, believed only from a socket peer inside the ranges.
 pub fn resolve_address(
     rules: &[String],
     peer: Option<&str>,
@@ -412,7 +384,6 @@ pub fn resolve_address(
     (is_ip(address) != 0).then(|| address.to_owned())
 }
 
-/// `sql.begin`'s connection or the pool's: whichever runs the statements.
 fn quiz_row<C: GenericClient>(c: &mut C, item_id: &str, lock: bool) -> Result<QuizRow, Refusal> {
     let sql = format!(
         "SELECT {} FROM academy.course_items i LEFT JOIN academy.course_quizzes q ON q.item_id = i.id \
@@ -487,7 +458,6 @@ fn learner_row<C: GenericClient>(
     })
 }
 
-/// Attempts and survey responses on the quiz.
 fn taken<C: GenericClient>(c: &mut C, item_id: &str) -> Result<i32, Refusal> {
     let r = one(
         c,
@@ -583,7 +553,6 @@ fn admin_in<C: GenericClient>(c: &mut C, row: &QuizRow) -> Result<Json, Refusal>
     ]))
 }
 
-/// `adminView(itemId)`.
 pub fn admin_view(pool: &Store, item_id: &str) -> Result<Json, Refusal> {
     with_client(pool, |c| {
         let row = quiz_row(c, item_id, false)?;
@@ -603,7 +572,6 @@ fn v_str<'a>(input: &'a service_kit::schema::Value, key: &str) -> Option<&'a str
     input.get(key).as_str()
 }
 
-/// `save(input)`: the draft over the revision read.
 pub fn save(pool: &Store, input: &Json, operator: &str, now: i64) -> Result<Json, Refusal> {
     let v = service_kit::schema::Value::from_json(input);
     let ip_allow = check_ip_rules(match field(input, "ipAllow") {
@@ -733,7 +701,6 @@ pub fn save(pool: &Store, input: &Json, operator: &str, now: i64) -> Result<Json
     })
 }
 
-/// `setState(input)`: publish when nothing blocks it, or take back to draft while nobody has taken it.
 pub fn set_state(
     pool: &Store,
     item_id: &str,
@@ -795,7 +762,6 @@ pub fn set_state(
     })
 }
 
-/// `learnerView(input)`.
 pub fn learner_view(pool: &Store, item_id: &str, user_id: &str, now: i64) -> Result<Json, Refusal> {
     with_client(pool, |c| {
         let row = learner_row(c, item_id, user_id, false, now)?;
@@ -880,7 +846,6 @@ pub fn learner_view(pool: &Store, item_id: &str, user_id: &str, now: i64) -> Res
     })
 }
 
-/// `hold`: one learner's attempts on one quiz are taken in turn.
 fn hold<C: GenericClient>(c: &mut C, user_id: &str, item_id: &str) -> Result<(), Refusal> {
     query(
         c,
@@ -986,7 +951,6 @@ fn own_open<C: GenericClient>(
     }
 }
 
-/// The key a question carries: a choice id, choice ids or a decimal; none on an essay.
 pub fn key_of_question(q: &Json) -> Json {
     let get = |k: &str| field(q, k).cloned().unwrap_or(Json::Null);
     match score::kind(q) {
@@ -997,7 +961,6 @@ pub fn key_of_question(q: &Json) -> Json {
     }
 }
 
-/// `ceil(a / b)` for a positive `b`.
 fn ceil_div(a: i64, b: i64) -> i64 {
     -((-a).div_euclid(b))
 }
@@ -1111,7 +1074,6 @@ fn attempt_in<C: GenericClient>(c: &mut C, row: &Attempt, now: i64) -> Result<Js
     ])))
 }
 
-/// `resultsShow(row)`: whether the quiz's visibility now lets this learner see a graded score, and its review mode.
 fn results_show<C: GenericClient>(c: &mut C, row: &Attempt) -> Result<(bool, String), Refusal> {
     let quiz = first(
         c,
@@ -1134,7 +1096,6 @@ fn results_show<C: GenericClient>(c: &mut C, row: &Attempt) -> Result<(bool, Str
     Ok((show, cell(&q, "review_mode")?))
 }
 
-/// `start(input)`: enrolment, then the access code, then the IP filter; an open attempt is answered as it stands.
 pub fn start(
     pool: &Store,
     item_id: &str,
@@ -1225,7 +1186,6 @@ pub fn start(
     })
 }
 
-/// `current(input)`: the caller's newest attempt, or null.
 pub fn current(pool: &Store, item_id: &str, user_id: &str, now: i64) -> Result<Json, Refusal> {
     let row = with_client(pool, |c| learner_row(c, item_id, user_id, false, now))?;
     begin(pool, |tx| {
@@ -1245,7 +1205,6 @@ pub fn current(pool: &Store, item_id: &str, user_id: &str, now: i64) -> Result<J
     })
 }
 
-/// `answer(input)`: one answer on the caller's open attempt.
 pub fn answer(
     pool: &Store,
     attempt_id: &str,
@@ -1280,7 +1239,6 @@ pub fn answer(
     })
 }
 
-/// `finish(input)`: score once; finishing again answers the same.
 pub fn finish(pool: &Store, attempt_id: &str, user_id: &str, now: i64) -> Result<Json, Refusal> {
     begin(pool, |tx| {
         let row = own_attempt(tx, attempt_id, user_id)?;
@@ -1299,7 +1257,6 @@ pub fn finish(pool: &Store, attempt_id: &str, user_id: &str, now: i64) -> Result
     })
 }
 
-/// `reviews(itemId)`: finished attempts waiting for an essay score, oldest first, under per-quiz aliases.
 pub fn reviews(pool: &Store, item_id: &str) -> Result<Json, Refusal> {
     with_client(pool, |c| {
         let row = quiz_row(c, item_id, false)?;
@@ -1349,7 +1306,6 @@ pub fn reviews(pool: &Store, item_id: &str) -> Result<Json, Refusal> {
     })
 }
 
-/// `scoreEssays(input)`: each essay from 0 to its points, then the attempt is graded.
 pub fn score_essays(
     pool: &Store,
     item_id: &str,
@@ -1442,7 +1398,6 @@ pub fn score_essays(
     reviews(pool, &item)
 }
 
-/// `submitSurvey(input)`: one response per learner; an anonymous one keeps no account and the hour only.
 pub fn submit_survey(
     pool: &Store,
     item_id: &str,

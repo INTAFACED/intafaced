@@ -4,11 +4,6 @@ import { chartGeometry } from './model';
 const W = 1000;
 const H = 300;
 
-/**
- * A plain SVG line of the result at expiry. Coordinates are whole numbers made in model.ts with bigint division, so no
- * money value is turned into a float to draw it. Colours are --if tokens only. The table beside it carries the same
- * numbers for anyone who cannot see the line.
- */
 export function PayoffChart({
   rows,
   label,

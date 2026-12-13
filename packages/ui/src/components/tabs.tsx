@@ -1,11 +1,8 @@
 'use client';
 
 /*
- * Structure adapted from shadcn/ui (Base UI flavour) `tabs.tsx`.
  * Source: https://github.com/shadcn-ui/ui/blob/30a58d4498f270af1c1e981a7d78a15cf5740841/apps/v4/registry/bases/base/ui/tabs.tsx
- * Commit: 30a58d4498f270af1c1e981a7d78a15cf5740841 · Licence: MIT · Copied: 2026-10-13
- * Changed: cn-* placeholder classes replaced with INTAFACED token classes; sliding
- * underline (Tabs.Indicator, 150 ms) and the lime tone for the top bar added.
+ * Licence: MIT
  */
 import * as React from 'react';
 import { Tabs as TabsPrimitive } from '@base-ui/react/tabs';
@@ -19,17 +16,10 @@ export function Tabs({ className, ...props }: TabsPrimitive.Root.Props) {
 }
 
 export interface TabsListProps extends TabsPrimitive.List.Props {
-  /** `default`: 2 px `fg` underline (panels). `lime`: 2 px lime underline (top bar). */
   tone?: Tone;
-  /** Draw the 1 px `line` rule under the whole list (panel tab bars: 44 px). */
   divider?: boolean;
 }
 
-/**
- * Underline tabs. Each tab is `text-base` 500, inactive `fg-2`, active `fg`. One line at every width: a list longer than
- * its box scrolls sideways (scroll bar hidden) and a tab keeps its width, so at a phone's width labels never squeeze over
- * each other (issue 10303).
- */
 export function TabsList({ className, children, tone = 'default', divider = false, ...props }: TabsListProps) {
   return (
     <ToneContext.Provider value={tone}>
@@ -76,5 +66,4 @@ export function TabsPanel({ className, ...props }: TabsPrimitive.Panel.Props) {
   return <TabsPrimitive.Panel data-slot="tabs-panel" className={cn('flex-1', focusRing, className)} {...props} />;
 }
 
-/** shadcn-style aliases. */
 export { TabsTab as TabsTrigger, TabsPanel as TabsContent };

@@ -1,4 +1,5 @@
 import { useRef, useState } from 'react';
+import { openOnBuilder } from './agent-room/fresh-draft';
 import { Button } from '@intafaced/ui/lit';
 import { useApi } from '../session';
 import { useResource } from '../../shared/resource';
@@ -7,18 +8,13 @@ import { navigate } from '../../app/location';
 import { agentBuilderCopy } from './agent-builder-copy';
 import { identityWordsKey } from './agent-room/IdentityPage';
 import { Failure, Panel, Read, TextArea } from './agent-room/parts';
+import { carriedWords, carryWords } from './agents-room/carried';
 import { type OwnAgentProposal } from '@intafaced/contracts/agents-own';
 import {
   AGENTS_OWN_ASSISTANT_STATE,
   AGENTS_OWN_ASSISTANT_DRAFT,
   AGENTS_OWN_ASSISTANT_ACCEPT,
 } from '@intafaced/contracts/agents-own-procedures';
-
-/**
- * The builder's drafting assistant (AG-builder-03; J-agents-03 #6), on /agents/new; the Identity page (AG-identity-01;
- * J-agents-03 #5) is agent-room/IdentityPage.tsx. Every answer is svc-agents' own; a refusal comes with its code.
- * Nothing here moves money.
- */
 
 type Failed = Extract<ApiResult<unknown>, { ok: false }>;
 type Words = ReturnType<typeof agentBuilderCopy.useCopy>['t'];
@@ -34,20 +30,14 @@ function Answer({ failed, t }: { failed: Failed; t: Words }) {
   );
 }
 
-/**
- * The builder's drafting assistant. While the owner has not chosen the model it shows the owner-decision notice and
- * drafts nothing; the rest of the builder works without it. A draft is shown with its tools, which passed the check a
- * save meets, and nothing is saved until the person accepts it.
- */
 export function AssistantPanel() {
   const api = useApi();
   const { t } = agentBuilderCopy.useCopy();
   const state = useResource((signal) => api.call(AGENTS_OWN_ASSISTANT_STATE, undefined, { signal }), 'own-assistant');
-  const [description, setDescription] = useState('');
+  const [description, setDescription] = useState(carriedWords);
   const [proposal, setProposal] = useState<OwnAgentProposal | null>(null);
   const [refused, setRefused] = useState<Failed | null>(null);
   const [busy, setBusy] = useState(false);
-  // One key per draft shown: accepting again after an answer that never arrived returns the agent the first accept made.
   const acceptKey = useRef('');
   const engine = state.resource.status === 'ready' ? state.resource.data.engine : undefined;
 
@@ -71,8 +61,11 @@ export function AssistantPanel() {
       acceptKey: acceptKey.current,
     });
     setBusy(false);
-    if (res.ok) navigate(`/agents/${res.data.id}`, true);
-    else setRefused(res);
+    if (res.ok) {
+      carryWords('');
+      openOnBuilder(res.data.id);
+      navigate(`/agents/${res.data.id}`, true);
+    } else setRefused(res);
   }
 
   return (

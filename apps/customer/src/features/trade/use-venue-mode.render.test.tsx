@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { authoredRefusal, type ApiResult } from '../../shared/api';
 import type { VenueStatus } from './venue-api';
 import { useVenueMode, type VenueMode } from './use-venue-mode';
+import { TestSessionProvider } from '../session';
 
 const venueStatus = vi.fn<(signal?: AbortSignal) => Promise<ApiResult<VenueStatus>>>();
 const rest = (path: string, _schema: unknown, options: { signal?: AbortSignal } = {}) => {
@@ -12,7 +13,6 @@ const rest = (path: string, _schema: unknown, options: { signal?: AbortSignal } 
   throw new Error(`unexpected ${path}`);
 };
 const session = { userId: 'u1' as string | null, api: { rest } };
-vi.mock('../session', () => ({ useSession: () => session }));
 
 const VENUE_UP: VenueStatus = {
   enabled: true,
@@ -58,7 +58,13 @@ describe('useVenueMode', () => {
       .mockResolvedValueOnce(authoredRefusal('unreachable', { key: 'serviceUnreachable' }))
       .mockResolvedValueOnce({ ok: true, data: VENUE_UP });
 
-    act(() => root.render(<Probe />));
+    act(() =>
+      root.render(
+        <TestSessionProvider value={session}>
+          <Probe />
+        </TestSessionProvider>,
+      ),
+    );
     await flush();
 
     expect(venueStatus).toHaveBeenCalledTimes(1);
@@ -78,7 +84,13 @@ describe('useVenueMode', () => {
     const transient = authoredRefusal('unreachable', { key: 'gatewayUnreachable' }, 503);
     venueStatus.mockResolvedValue(transient);
 
-    act(() => root.render(<Probe />));
+    act(() =>
+      root.render(
+        <TestSessionProvider value={session}>
+          <Probe />
+        </TestSessionProvider>,
+      ),
+    );
     await flush();
     expect(venueStatus).toHaveBeenCalledTimes(1);
     expect(latest).toEqual({ mode: 'checking', retrying: true });
@@ -92,7 +104,6 @@ describe('useVenueMode', () => {
       expect(latest).toEqual({ mode: 'checking', retrying: true });
     }
 
-    // Past the schedule (30 s), it keeps reading every 15 s and stays checking: a house desk never opens.
     for (let calls = 7; calls <= 10; calls += 1) {
       await act(async () => void vi.advanceTimersByTime(14_999));
       expect(venueStatus).toHaveBeenCalledTimes(calls - 1);
@@ -108,7 +119,6 @@ describe('useVenueMode', () => {
     expect(venueStatus).toHaveBeenCalledTimes(11);
     expect(latest).toMatchObject({ mode: 'on', status: VENUE_UP });
 
-    // A real answer ends the reading.
     await act(async () => void vi.advanceTimersByTime(300_000));
     expect(venueStatus).toHaveBeenCalledTimes(11);
   });
@@ -123,7 +133,13 @@ describe('useVenueMode', () => {
   ])('settles immediately to off with no retry on permanent answer: %s', async (_label, reply) => {
     venueStatus.mockResolvedValue(reply);
 
-    act(() => root.render(<Probe />));
+    act(() =>
+      root.render(
+        <TestSessionProvider value={session}>
+          <Probe />
+        </TestSessionProvider>,
+      ),
+    );
     await flush();
 
     expect(venueStatus).toHaveBeenCalledTimes(1);
@@ -145,7 +161,13 @@ describe('useVenueMode', () => {
       .mockResolvedValueOnce(authoredRefusal('unreachable', { key: 'serviceUnreachable' }))
       .mockResolvedValueOnce({ ok: true, data: down });
 
-    act(() => root.render(<Probe />));
+    act(() =>
+      root.render(
+        <TestSessionProvider value={session}>
+          <Probe />
+        </TestSessionProvider>,
+      ),
+    );
     await flush();
     expect(latest).toMatchObject({ mode: 'on', status: VENUE_UP });
 
@@ -168,7 +190,13 @@ describe('useVenueMode', () => {
       .mockResolvedValueOnce({ ok: true, data: VENUE_UP })
       .mockResolvedValue(authoredRefusal('unreachable', { key: 'serviceUnreachable' }));
 
-    act(() => root.render(<Probe />));
+    act(() =>
+      root.render(
+        <TestSessionProvider value={session}>
+          <Probe />
+        </TestSessionProvider>,
+      ),
+    );
     await flush();
     expect(latest).toMatchObject({ mode: 'on', status: VENUE_UP });
 
@@ -205,38 +233,64 @@ describe('useVenueMode', () => {
   it('cancels a pending retry timer and aborts on unmount, sign-out, or skip', async () => {
     venueStatus.mockResolvedValue(authoredRefusal('unreachable', { key: 'serviceUnreachable' }));
 
-    act(() => root.render(<Probe />));
+    act(() =>
+      root.render(
+        <TestSessionProvider value={session}>
+          <Probe />
+        </TestSessionProvider>,
+      ),
+    );
     await flush();
     expect(venueStatus).toHaveBeenCalledTimes(1);
     const firstSignal = venueStatus.mock.calls[0]![0];
     expect(firstSignal?.aborted).toBe(false);
 
-    // Signing out cancels the retry timer and aborts the controller.
     session.userId = null;
-    act(() => root.render(<Probe />));
+    act(() =>
+      root.render(
+        <TestSessionProvider value={session}>
+          <Probe />
+        </TestSessionProvider>,
+      ),
+    );
     expect(firstSignal?.aborted).toBe(true);
     expect(latest).toEqual({ mode: 'off' });
     await act(async () => void vi.advanceTimersByTime(60_000));
     expect(venueStatus).toHaveBeenCalledTimes(1);
 
-    // Skipping cancels a pending retry too.
     session.userId = 'u1';
-    act(() => root.render(<Probe skip={false} />));
+    act(() =>
+      root.render(
+        <TestSessionProvider value={session}>
+          <Probe skip={false} />
+        </TestSessionProvider>,
+      ),
+    );
     await flush();
     expect(venueStatus).toHaveBeenCalledTimes(2);
-    act(() => root.render(<Probe skip={true} />));
+    act(() =>
+      root.render(
+        <TestSessionProvider value={session}>
+          <Probe skip={true} />
+        </TestSessionProvider>,
+      ),
+    );
     expect(latest).toEqual({ mode: 'off' });
     await act(async () => void vi.advanceTimersByTime(60_000));
     expect(venueStatus).toHaveBeenCalledTimes(2);
 
-    // Unmounting cancels a pending retry too.
-    act(() => root.render(<Probe skip={false} />));
+    act(() =>
+      root.render(
+        <TestSessionProvider value={session}>
+          <Probe skip={false} />
+        </TestSessionProvider>,
+      ),
+    );
     await flush();
     expect(venueStatus).toHaveBeenCalledTimes(3);
     act(() => root.unmount());
     await act(async () => void vi.advanceTimersByTime(60_000));
     expect(venueStatus).toHaveBeenCalledTimes(3);
-    // Recreate root for afterEach cleanup.
     root = createRoot(host);
   });
 });

@@ -3,7 +3,6 @@ import { wireRecord } from './record.testkit';
 import { describe, expect, it, vi } from 'vitest';
 import { z } from 'zod';
 
-// Server rendering has no browser store; read the stored preferences once.
 vi.mock('./preferences', async (original) => {
   const real = await original<typeof import('./preferences')>();
   return { ...real, usePreferences: () => real.currentPreferences() };
@@ -19,7 +18,6 @@ import { roomRefusal } from '../features/trade/screen/copybots/refusals';
 
 type Failed = Extract<ApiResult<unknown>, { ok: false }>;
 
-/** The jurisdiction gate's reply to a person below the level a module needs, with the region it could not resolve. */
 const GATE_REPLY = {
   error: {
     message: 'Verification tier "full" required for bank in XX',

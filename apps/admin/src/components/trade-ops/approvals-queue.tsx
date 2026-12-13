@@ -20,12 +20,6 @@ import { recordApproval, useApprovalLog } from './approvals-log';
 
 const VERB_LABEL = { propose: 'Propose', approve: 'Approve', reject: 'Reject', revoke: 'Revoke' } as const;
 
-/**
- * Panel (c): the approval queue. Identity lists the approvals this operator may decide (`actionApproval.list`, view
- * `pending`); picking one fills in its id and hash, and the operator can still act on an id the proposer handed over.
- * Approve / reject / revoke are real calls. The requester can never approve or reject their own request:
- * this form refuses it first (when it knows who proposed it) and the service refuses it again.
- */
 export function ApprovalsQueue({ sessionUserId }: { sessionUserId: string }) {
   const log = useApprovalLog();
   const [verb, setVerb] = useState<ApprovalVerb>('approve');
@@ -210,7 +204,6 @@ function ApprovalResultHelp() {
   );
 }
 
-/** Works out the payload hash from the change details, the same way the proposal was hashed. */
 function HashHelper({ onHash }: { onHash: (hash: string) => void }) {
   const [userId, setUserId] = useState('');
   const [change, setChange] = useState<'restrict' | 'restore'>('restrict');
@@ -268,7 +261,6 @@ function HashHelper({ onHash }: { onHash: (hash: string) => void }) {
 
 type PendingOutcome = Outcome<{ approvals: readonly ActionApproval[]; pageFull: boolean }>;
 
-/** Approvals waiting for this operator, straight from identity. A failed read says so; it never shows an empty queue. */
 function PendingList({ onPick }: { onPick: (a: ActionApproval) => void }) {
   const [out, setOut] = useState<PendingOutcome | null>(null);
   const [busy, setBusy] = useState(false);
@@ -281,11 +273,6 @@ function PendingList({ onPick }: { onPick: (a: ActionApproval) => void }) {
   return <PendingListView out={out} busy={busy} onLoad={load} onPick={onPick} />;
 }
 
-/**
- * The pending list in a space of fixed height, the same while it loads, once it lands and when it is refused: the
- * approve form sits just below it, and a list that grew on landing would move the form under the operator's pointer,
- * so a click meant for the form could pick a row and swap the id and hash they typed.
- */
 export function PendingListView({
   out,
   busy,

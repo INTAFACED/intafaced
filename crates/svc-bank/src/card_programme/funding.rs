@@ -1,8 +1,3 @@
-//! The programme read and its funding (`ops/card-programme.ts`, `cards/programme-funding.ts` and the funding half of
-//! `CardService`): the card counts and daily volume, the settlement reconciliation against the card partner's own
-//! figures with the stablecoin conversion, and one funding instruction to the partner. The money is the partner's:
-//! nothing here posts to the ledger, and an unreported figure is "not known", never 0.
-
 use postgres::GenericClient;
 use service_kit::json::Json;
 use service_kit::money::{Amount, Rounding, format_amount, js_trim, mul_rounded, parse_amount};
@@ -19,12 +14,9 @@ use crate::spaces::space::{pg, with};
 
 const DAY_MS: i64 = 86_400_000;
 const MAX_SPAN_DAYS: i64 = 92;
-/// `NOT_KNOWN`: an unknown on the wire, so no surface can print a dash, a blank or a 0 in its place.
 const NOT_KNOWN: &str = "not known";
-/// `MISSING`: the app's side of a figure when the app holds no record for the asset.
 const MISSING: &str = "missing";
 
-/// `assertProgrammeSpan`: a from and a to, the to after the from, at most 92 days apart.
 pub fn assert_span(from: Option<&str>, to: Option<&str>) -> Result<(Instant, Instant), Refusal> {
     let (start, end) = (from.and_then(js_date), to.and_then(js_date));
     let (Some(start), Some(end)) = (start, end) else {
@@ -53,7 +45,6 @@ fn amount(s: &str) -> Result<Amount, Refusal> {
     parse_amount(s).map_err(Refusal::Other)
 }
 
-/// `readCardProgramme`: the counts, and per UTC day of the span each asset's approved volume and the declines.
 pub fn read(d: &Deps<'_>, from: Instant, to: Instant) -> Result<Json, Refusal> {
     let (counts, rows) = with(d.store(), |c| {
         let counts: (i64, i64, i64) = c
@@ -135,7 +126,6 @@ pub fn read(d: &Deps<'_>, from: Instant, to: Instant) -> Result<Json, Refusal> {
     ]))
 }
 
-/// `fundingOfferStates`: fund, defund and auto reload, each offered, not offered, or not known when the partner is silent.
 pub fn offer_states(terms: &PartnerTerms) -> [(&'static str, &'static str); 3] {
     let state = |offered: Option<bool>| match offered {
         None => "not_known",
@@ -150,7 +140,6 @@ pub fn offer_states(terms: &PartnerTerms) -> [(&'static str, &'static str); 3] {
     ]
 }
 
-/// `assertFundingOffered`: the partner offers that kind and has said which stablecoin the programme funds in.
 pub fn assert_offered(terms: &PartnerTerms, kind: &str) -> Result<String, Refusal> {
     let state = offer_states(terms)
         .iter()
@@ -179,8 +168,6 @@ pub fn assert_offered(terms: &PartnerTerms, kind: &str) -> Result<String, Refusa
     })
 }
 
-/// `appProgrammeFigures`: per funding asset, the open holds (what each posted hold still holds after every settled
-/// capture and reversal) and the settled captures.
 fn app_figures(c: &mut impl GenericClient) -> Result<BTreeMap<String, (Amount, Amount)>, Refusal> {
     let rows = c
         .query(
@@ -212,8 +199,6 @@ fn app_figures(c: &mut impl GenericClient) -> Result<BTreeMap<String, (Amount, A
     Ok(out)
 }
 
-/// `displayMarks`: one unit of each asset in the funding asset; the asset in itself is 1, any other from the rate source
-/// when it passes the card conversion policy's freshness and positive-price check, else left out ("not known").
 fn display_marks(
     d: &Deps<'_>,
     assets: &[String],
@@ -236,7 +221,6 @@ fn display_marks(
     out
 }
 
-/// `heldFigure`'s state for the partner's figure: `known`, `stale` or `unknown`.
 fn figure_state(
     sum: Option<Amount>,
     as_of: Option<Instant>,
@@ -270,7 +254,6 @@ fn figure_state(
 const FUNDING_COLS: &str = "client_request_id, kind, asset_id, amount::text, threshold::text, partner_ref, \
      floor(extract(epoch from approved_at) * 1000)::int8, floor(extract(epoch from created_at) * 1000)::int8";
 
-/// `FundingRow`.
 struct FundingRow {
     client_request_id: String,
     kind: String,
@@ -300,7 +283,6 @@ impl FundingRow {
         })
     }
 
-    /// `toFundingRequest`: an answered instruction.
     fn json(&self) -> Json {
         Json::obj([
             ("clientRequestId", Json::str(self.client_request_id.clone())),
@@ -320,7 +302,6 @@ impl FundingRow {
         ])
     }
 
-    /// `assertSameFunding`: the same client request id is the same instruction.
     fn assert_same(
         &self,
         kind: &str,
@@ -348,8 +329,6 @@ fn funding_row(c: &mut impl GenericClient, id: &str) -> Result<Option<FundingRow
     .transpose()
 }
 
-/// `programmeFunding` as `ops.cardProgrammeFunding` answers it: per funding asset the app's figures beside the
-/// partner's, the conversion into the funding asset, the offers and the instructions already answered.
 pub fn view(d: &Deps<'_>) -> Result<Json, Refusal> {
     let terms = d.cards.issuer().partner_terms()?;
     let now = d.cards.now();
@@ -457,7 +436,6 @@ pub fn view(d: &Deps<'_>) -> Result<Json, Refusal> {
     ]))
 }
 
-/// `positiveOrRefuse`.
 fn positive(raw: &str, what: &str) -> Result<Amount, Refusal> {
     match parse_amount(raw) {
         Ok(a) if is_decimal(raw) && a > Amount::ZERO => Ok(a),
@@ -468,10 +446,6 @@ fn positive(raw: &str, what: &str) -> Result<Amount, Refusal> {
     }
 }
 
-/// `requestProgrammeFunding`: one instruction to the card partner, after a second founder approved it. Refuses before
-/// the approval is used when the partner does not offer the kind or the amount is not positive. The same client request
-/// id replays the first answer. The row is written before the approval is used and marked approved after it, and the
-/// partner is told under the same key, so a crash repeats one instruction, never two, with one approval. Nothing posts.
 pub fn request(d: &Deps<'_>, input: &Value) -> Result<Json, Refusal> {
     let text = |k: &str| input.get(k).as_str().unwrap_or_default().to_owned();
     let kind = text("kind");

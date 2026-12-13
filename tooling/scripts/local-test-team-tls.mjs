@@ -1,21 +1,12 @@
-/**
- * LOCAL TEST HTTPS front for the stack's founder console (apps/admin on plain http). The Customer app's production build
- * links to the Team console only over HTTPS (apps/customer/src/app/TeamDesk.tsx), so the stack gives the link this HTTPS
- * address, with its own self-signed TEST certificate, which sends the browser on to the console instead of relaxing
- * that check. The key and certificate are made
- * per stack in its state folder (mode 600), name only 127.0.0.1 and localhost, and are never a live certificate.
- */
 import { spawnSync } from 'node:child_process';
 import { X509Certificate } from 'node:crypto';
 import fs from 'node:fs';
 import https from 'node:https';
 import path from 'node:path';
 
-/** Days a TEST certificate lasts; one with under a day left is made again. */
 const CERT_DAYS = 30;
 const DAY_MS = 24 * 3600 * 1000;
 
-/** When a PEM certificate stops being valid, in ms since the epoch (0 when it cannot be read). */
 export function certValidUntil(pem) {
   try {
     return Date.parse(new X509Certificate(pem).validTo) || 0;
@@ -24,7 +15,6 @@ export function certValidUntil(pem) {
   }
 }
 
-/** The state folder's TEST key and certificate for the console's HTTPS front, made with openssl when missing or expiring. */
 export function ensureTestCert(dir, { now = Date.now(), run = spawnSync } = {}) {
   const key = path.join(dir, 'team-tls.key');
   const cert = path.join(dir, 'team-tls.crt');
@@ -59,11 +49,6 @@ export function ensureTestCert(dir, { now = Date.now(), run = spawnSync } = {}) 
   return { key, cert };
 }
 
-/**
- * An HTTPS server on host:port that sends every request on to the same path at the console's own origin (`target`) with
- * a 308. It proxies nothing: the console checks that its requests reach it on its own origin (ADMIN_ORIGIN), so the
- * founder signs in there, and this front exists only so the Customer build's HTTPS-only Team link has a real address.
- */
 export function serveTeamTls({ host, port, target, key, cert }) {
   const base = new URL(target);
   const server = https.createServer({ key: fs.readFileSync(key), cert: fs.readFileSync(cert) }, (req, res) => {
@@ -77,7 +62,6 @@ export function serveTeamTls({ host, port, target, key, cert }) {
   });
 }
 
-/** GET `url` trusting only `certPath` as its authority: { status, location } or { status: 0 } on any failure. */
 export function httpsGetTrusting(url, certPath, timeoutMs = 2000) {
   return new Promise((resolve) => {
     const req = https.get(url, { ca: fs.readFileSync(certPath), timeout: timeoutMs }, (res) => {

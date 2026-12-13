@@ -13,9 +13,6 @@ import { TEST_VENUE_MARKETS } from './http-server.js';
 import type { TestVenueTypedData } from './signing.js';
 import { TestVenueSimulator } from './simulator.js';
 
-// J-cex-spot-05 at the venue: a resting order lowered in place, replaced at a new price in one signed action, and
-// several cancelled in one signed action, each answered from the venue's own record. Every figure is TEST.
-
 const a = parseAmount;
 const BTC = 'BTC-USDC';
 const ETH = 'ETH-USDC';
@@ -123,7 +120,6 @@ describe('TEST venue simulator: changing and cancelling resting orders (J-cex-sp
     expect(answer).toMatchObject({ accepted: true, order: { venueOrderId: before.venueOrderId, remaining: a('0.001') } });
     const after = (await byId(w, cloid(w, 'a')))!;
     expect(after).toMatchObject({ venueOrderId: before.venueOrderId, price: before.price, remaining: a('0.001'), locked: a('50') });
-    // Still first at its price: the open orders list it before the order placed after it.
     const open = (await w.sim.openOrders(w.account)).value.map((o) => o.venueClientOrderId);
     expect(open.indexOf(cloid(w, 'a'))).toBeLessThan(open.indexOf(cloid(w, 'b')));
     expect(await usdc(w)).toMatchObject({ locked: a('150'), free: a('9850') });

@@ -4,7 +4,6 @@ import type { CaseView } from './desk-schemas.js';
 import type { ScreeningCaseStatus, ScreeningFactor } from './decision.js';
 import type { ScreeningSubjectKind } from './store.js';
 
-/** Row access for the compliance desk. SQL only; every rule is in desk-service.ts. */
 export interface CaseRow {
   subject_kind: ScreeningSubjectKind;
   subject_key: string;
@@ -54,7 +53,6 @@ export async function getCase(sql: Queryable, kind: ScreeningSubjectKind, key: s
   return rows[0] ?? null;
 }
 
-/** Newest update first; the cursor is the last row's `updated_at` and key, so a page never repeats or skips a row. */
 export async function listCases(
   sql: Sql,
   q: { limit: number; status?: string | undefined; kind?: string | undefined; after?: { at: Date; key: string } | undefined },

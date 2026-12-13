@@ -3,10 +3,6 @@ import type { TestAgeSubject } from '@intafaced/service-kit';
 
 const iso = (v: Date | string | null): string | null => (v === null ? null : new Date(v).toISOString());
 
-/**
- * An OTC desk quote not yet settled, made `ms` earlier: its creation, expiry and acceptance all move back together, so
- * its quote expiry or settle window has passed as if the time had gone by. A settled quote is history and is not aged.
- */
 export function ageOtcQuote(sql: Sql): TestAgeSubject {
   return async (id, ms) => {
     const rows = await sql<{ created_at: Date; expires_at: Date; accepted_at: Date | null }[]>`
@@ -23,5 +19,4 @@ export function ageOtcQuote(sql: Sql): TestAgeSubject {
   };
 }
 
-/** The door's route is service-kit's, one for every service; svc-trade names only what it ages. */
 export { TEST_AGE_PATH, registerTestAgeDoor } from '@intafaced/service-kit';

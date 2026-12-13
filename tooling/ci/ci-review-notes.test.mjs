@@ -1,6 +1,3 @@
-// The CI review's non-blocking notes stay in the review run's job summary and log, and are never a pull request
-// comment: T3's watch counts an edited comment as new, so the one notes comment per pull request (#14106) still woke
-// the builder for notes it must not answer (project-state#4480; AGENTS.md, How work flows 5).
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
@@ -11,15 +8,12 @@ import { fileURLToPath } from 'node:url';
 
 const script = fileURLToPath(new URL('./ci-review.mjs', import.meta.url));
 const HEAD = 'a'.repeat(40);
-// #8823's real note (shortened): a PASS that carried it.
 const NOTE = "note: services/svc-ws/src/server.ts:212: the per-IP cap reads the socket's address, which behind the proxy is the proxy's";
 
-/** Run ci-review.mjs with a gh on PATH that records every call and answers as an open pull request on HEAD. */
 function run(args, extraEnv = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'ci-review-notes-'));
   const calls = join(dir, 'gh-calls');
   writeFileSync(calls, '');
-  // The pull request already carries an older head's notes comment, as #14116 did, so an edit would be the write.
   const listed = join(dir, 'comments');
   const old = { id: 5, body: `<!-- ci-review-notes -->\n**CI review notes on ${'b'.repeat(40)}**` };
   writeFileSync(listed, `${JSON.stringify(old)}\n`);
@@ -55,7 +49,6 @@ function run(args, extraEnv = {}) {
   return { code, log, summary: read(summary), output: read(output), gh: read(calls) };
 }
 
-/** Any write to a pull request's comments: a new one (POST) or an edit (PATCH), both of which wake T3's watch. */
 const writesComment = (gh) => /-X (POST|PATCH) [^\n]*issues\/(\d+\/)?comments/.test(gh) || /issues\/comments\/\d+/.test(gh);
 
 function judge(v) {

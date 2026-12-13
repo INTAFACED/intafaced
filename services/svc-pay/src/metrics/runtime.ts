@@ -17,14 +17,11 @@ export interface MetricsRuntimeDeps {
   pay: Pick<PayService, 'getMerchant' | 'getMerchantByUserId'> & BalanceReader;
   trees: MerchantAreaFence | null;
   rails: { health(): Array<{ id: string; usable: boolean; healthy: boolean; reason?: string | undefined }> };
-  /** Defaults to a count of open and claimed rows in pay.fraud_review_cases. */
   openFraudReviews?: (merchantId?: string) => number | Promise<number>;
   now?: () => Date;
 }
 
-/** Owner settings the reads need, apart from the wiring. */
 export interface MetricsRuntimeOptions {
-  /** `PAY_SETTLEMENT_ASSETS`, parsed. Absent or null: the settlement-assets read refuses `pay.settlement_assets_unset`. */
   settlementAssets?: readonly string[] | null;
 }
 

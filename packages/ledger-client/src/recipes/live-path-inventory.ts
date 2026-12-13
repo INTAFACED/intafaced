@@ -1,35 +1,13 @@
-/**
- * D26-P2-11 — Ledger recipe matrix closed for live paths.
- *
- * Done bar: every money path → named recipe or explicit §13.
- *
- * The registry (`export const recipes`) is the product surface. Every registry
- * key is either a §13 socket listed in RECIPE_SOCKETS (the recipe exists so the
- * path can be honest later; nothing posts it today) or live: a production
- * service posts it. Live is not written down here; it is every registry key
- * that is not a socket, and live-path-inventory.test.ts proves each one has a
- * production caller outside the recipe-gate catalog, and that no socket gains
- * one unannounced. So a new recipe that a service posts needs no row here; one
- * that nothing posts yet gets a socket row with its reason.
- */
-
 import { recipes, type RecipeName } from './index.js';
 
-/** A recipe nothing in production posts yet, and why. */
 export interface RecipeSocket {
   readonly kind: 'socket';
-  /** Always §13 — deliberate not-in-v1 / parked wire. */
   readonly socket: '§13';
   readonly reason: string;
 }
 
-/** How a registry recipe is accounted for against live money paths. */
 type RecipeDisposition = { readonly kind: 'live' } | RecipeSocket;
 
-/**
- * The §13 sockets. Socket reasons cite the ADR / park that keeps them unwired —
- * not a ticket to invent a caller. Wiring one deletes its row here.
- */
 export const RECIPE_SOCKETS = {
   marketMakerSeedFund: {
     kind: 'socket',
@@ -123,21 +101,13 @@ interface RecipeMatrixRow {
 }
 
 export interface RecipeMatrixInventory {
-  /** Registry keys, sorted. */
   readonly recipes: readonly RecipeName[];
-  /** One row per registry recipe. */
   readonly rows: readonly RecipeMatrixRow[];
   readonly live: readonly RecipeName[];
   readonly sockets: readonly RecipeName[];
-  /** Socket rows naming no registry recipe — a broken promise (the matrix lied). */
   readonly brokenPromises: readonly string[];
 }
 
-/**
- * Build the closed live-path inventory from the registry + RECIPE_SOCKETS: every
- * registry key that is not a socket is live. Pure data — no filesystem; the test
- * proves each live recipe has a production caller.
- */
 export function buildRecipeMatrixInventory(): RecipeMatrixInventory {
   const registry = (Object.keys(recipes) as RecipeName[]).slice().sort();
   const socketRows: Partial<Record<string, RecipeSocket>> = RECIPE_SOCKETS;

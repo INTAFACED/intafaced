@@ -1,16 +1,6 @@
 import { formatAmount, parseAmount } from '@intafaced/ledger-client';
 
-/**
- * Fees divided by gross, for one asset.
- *
- * Both inputs are the ledger scale (18 decimal places). The quotient is a
- * fraction rounded down to {@link FEE_RATE_PLACES} decimal places. It is
- * `exact` when that truncation loses nothing, and `rounded` when it does.
- * A zero gross is not a rate. A negative input is refused.
- */
-
-/** Decimal places of the published fraction. Not a fee and not a cap. */
-export const FEE_RATE_PLACES = 6;
+const FEE_RATE_PLACES = 6;
 const RATE_SCALE = 10n ** BigInt(FEE_RATE_PLACES);
 
 export type EffectiveRateStatus = 'exact' | 'rounded' | 'no_volume' | 'refused';

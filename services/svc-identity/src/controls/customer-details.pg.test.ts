@@ -96,7 +96,6 @@ if (!available) {
       expect(JSON.stringify(history)).not.toContain('Leeds');
       const events = await db.sql<Array<{ result: unknown }>>`SELECT result FROM customer_detail_events`;
       expect(storedText(events)).not.toContain('7946');
-      // Clearing a detail is a change; the same values again are none.
       expect(await desk.edit(first, edit({ city: null }, '1'))).toMatchObject({ outcome: 'applied', version: '2' });
       expect(await desk.edit(first, edit({ phone: '+44 20 7946 0000' }, '2'))).toMatchObject({ code: 'identity.details_unchanged' });
       expect(await desk.edit(first, edit({ phone: '+44 1' }, '1'))).toMatchObject({ outcome: 'conflict', version: '2' });
@@ -113,7 +112,6 @@ if (!available) {
         status: 'open',
         proposed: { legalName: 'Ada Lovelace', dateOfBirth: '1990-12-10' },
       });
-      // One open review at a time, and the requester cannot decide their own.
       expect(await desk.edit(first, edit({ taxNumber: 'AB123456C' }))).toMatchObject({
         code: 'identity.details_review_open',
         reviewId,
@@ -125,7 +123,6 @@ if (!available) {
       state = (await desk.state(first, { userId: target }))!;
       expect(state).toMatchObject({ version: '1', details: { legalName: 'Ada Lovelace', dateOfBirth: '1990-12-10' }, openReview: null });
       expect(await desk.decide(second, decision(reviewId, 'pass'))).toMatchObject({ code: 'identity.details_review_closed' });
-      // A review named under another customer, or one that does not exist, is not found and is filed under the customer named.
       const other = id(await seed());
       expect(await desk.decide(second, decision(reviewId, 'pass', other))).toMatchObject({
         code: 'identity.details_review_not_found',
@@ -167,7 +164,6 @@ if (!available) {
       target = id(second);
       expect(await desk.edit(first, edit({ city: 'Leeds' }))).toMatchObject({ code: 'identity.details_founder_forbidden' });
       target = id(customer);
-      // Someone who is not a live founder is answered and leaves nothing in the founders' history.
       const before = (await desk.history(first, { userId: target, limit: 50 })).length;
       expect(await desk.edit(customer, edit({ city: 'Leeds' }))).toMatchObject({ code: 'operator.denied' });
       expect(await desk.decide(customer, decision(withDocument.reviewId!, 'pass'))).toMatchObject({ code: 'operator.denied' });
@@ -210,24 +206,20 @@ if (!available) {
   describe('the own-name rule (P-ads-merchant-18, J-p2p-04 #2)', () => {
     it('answers only the outcome: unverified until a legal name passes review, then match or mismatch after normalising', async () => {
       expect(await desk.holderNameCheck({ userId: target, name: 'Anna-Lena Müller' })).toEqual({ userId: target, outcome: 'unverified' });
-      // An open review is not a verified name.
       const opened = await desk.edit(first, edit({ legalName: 'Anna-Lena Müller' }));
       expect(await desk.holderNameCheck({ userId: target, name: 'Anna-Lena Müller' })).toMatchObject({ outcome: 'unverified' });
       await desk.decide(second, decision(opened.reviewId!, 'pass'));
       for (const name of ['Anna-Lena Müller', 'anna lena muller', '  ANNA  LENA  MÜLLER ', 'Anna-Lena Mu\u0308ller']) {
         expect(await desk.holderNameCheck({ userId: target, name })).toEqual({ userId: target, outcome: 'match' });
       }
-      // A phone keyboard's hyphen (U+2010) is a dash like any other.
       expect(await desk.holderNameCheck({ userId: target, name: 'Anna\u2010Lena Muller' })).toMatchObject({ outcome: 'match' });
       for (const name of ['Müller Anna-Lena', 'Anna Müller', 'Anna-Lena Müllerr']) {
         expect(await desk.holderNameCheck({ userId: target, name })).toEqual({ userId: target, outcome: 'mismatch' });
       }
-      // Open details alone are not a name: a customer with only a city is unverified too.
       const other = id(await seed());
       await desk.edit(first, { ...edit({ city: 'Leeds' }), userId: other });
       expect(await desk.holderNameCheck({ userId: other, name: 'Leeds' })).toMatchObject({ outcome: 'unverified' });
       expect(await desk.holderNameCheck({ userId: randomUUID(), name: 'Anna-Lena Müller' })).toBeNull();
-      // A frozen, closed or archived account takes no new destination, whatever its name.
       await db.sql`UPDATE users SET status = 'frozen' WHERE id = ${target}`;
       expect(await desk.holderNameCheck({ userId: target, name: 'Anna-Lena Müller' })).toEqual({ userId: target, outcome: 'inactive' });
       await db.sql`UPDATE users SET status = 'closed' WHERE id = ${target}`;
@@ -238,7 +230,6 @@ if (!available) {
       expect(holderNameKey('Søren Kierkegaard')).toBe(holderNameKey('Soren Kierkegaard'));
       expect(holderNameKey('Straße')).toBe('strasse');
       expect(holderNameKey('O‘Brien')).toBe(holderNameKey("O'Brien"));
-      // Kiran and Karan differ only by a vowel sign.
       expect(holderNameKey('किरण')).not.toBe(holderNameKey('करण'));
       expect(holderNameKey('किरण')).toBe('किरण');
     });

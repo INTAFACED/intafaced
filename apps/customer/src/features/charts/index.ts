@@ -1,7 +1,3 @@
-/**
- * The charts feature's entry: another feature imports it only from here
- * (`garden/no-cross-feature-import`); a piece it needs that is not listed is exported here first.
- */
 export type { DrawingsApi } from './screen/drawings/useDrawings';
 export { AlertLevels } from './screen/alerts/ChartAlerts';
 export {
@@ -98,5 +94,5 @@ export { type Replay, REPLAY_SPEEDS, replayBars, type ReplayRefusal, type Replay
 export { useLatestLabel } from './screen/latest-label';
 export { useMarkCandles } from './screen/mark-candles';
 export { useReadClock } from './screen/candle-countdown';
-export { useVenueChartMarkets, type VenueMarketsRead, venueStatusInputs } from './screen/venue-charts';
+export { newestPrintMs, useVenueChartMarkets, type VenueMarketsRead, venueStatusInputs } from './screen/venue-charts';
 export { viewKeys } from './screen/chart-keys';

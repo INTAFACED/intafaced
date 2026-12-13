@@ -2,7 +2,6 @@ import type { Sql } from 'postgres';
 import { z } from 'zod';
 import { formatAmount, parseAmount, ZERO, type Amount } from '@intafaced/ledger-client/money';
 
-/** A resting entry's stop or target (entry-exits.ts), held in `trade.user_venue_entry_exits`. No balance, no post. */
 export interface EntryExit {
   readonly id: string;
   readonly userId: string;
@@ -26,15 +25,10 @@ export type EntryExitEnd =
   { readonly status: 'set' | 'cancelled'; readonly failure?: undefined } | { readonly status: 'failed'; readonly failure: string };
 
 export interface EntryExitStore {
-  /** Inserts the exit, or returns the one already stored under its `(userId, clientKey)`. */
   createOnce(e: EntryExit): Promise<EntryExit>;
-  /** Every exit still waiting, oldest first (the engine's work). */
   waiting(): Promise<readonly EntryExit[]>;
-  /** One account's exits still waiting, and those that failed since `failedSince`. */
   listForOwner(scope: { userId: string; venueId: string; owner: string }, failedSince: Date): Promise<readonly EntryExit[]>;
-  /** What the entry has filled with no exit yet, while the exit waits. */
   setUnprotected(id: string, amount: Amount, at: Date): Promise<void>;
-  /** Ends a waiting exit; an ended one never changes. */
   end(id: string, at: Date, to: EntryExitEnd): Promise<void>;
 }
 

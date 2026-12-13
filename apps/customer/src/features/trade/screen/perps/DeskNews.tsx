@@ -8,11 +8,6 @@ import { usePopover } from './popover';
 
 const focusOnOpen = (el: HTMLElement | null) => el?.focus({ preventScroll: true });
 
-/**
- * The top bar's what's-new key, beside the bell, and the short dated list of the desk's new features it opens, newest
- * first. Its dot shows until the list has been opened on this device with its newest entry at the top. Its mark is a
- * megaphone, not the redesign's sparkle: in this bar the sparkle is already the app's notifications (app/TopBar.tsx).
- */
 export function DeskNews({ open, setOpen }: { open: boolean; setOpen: (open: boolean) => void }) {
   const { t, renderedLocale } = deskNewsCopy.useCopy();
   const unseen = useNewsUnseen();

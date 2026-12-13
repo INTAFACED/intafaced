@@ -1,13 +1,4 @@
 #!/usr/bin/env node
-/**
- * Codemod for garden/no-history-comment: applies the rule's own fix (a citation dropped from a list or parentheses) and
- * lists what is left to reword by hand.
- *
- *   node tooling/lint/history-comment-codemod.mjs <path>...            dry run: the findings, and how many it would fix
- *   node tooling/lint/history-comment-codemod.mjs <path>... --write    applies the fixes
- *
- * Only the one rule runs, so --fix touches nothing else; the fix edits comment text only, never code.
- */
 import { spawnSync } from 'node:child_process';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';

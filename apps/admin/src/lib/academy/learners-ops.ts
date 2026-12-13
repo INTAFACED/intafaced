@@ -9,11 +9,6 @@ import {
   academyVoidQuizAttemptInputSchema,
 } from '@intafaced/contracts/academy-learner-desk';
 
-/**
- * The learner page's changes (J-academy-14), from the body the console sends to the call svc-academy takes. Pure, so it
- * is tested with the exact bodies the page builds. Every body names the learner (`userId`); a tag goes to svc-academy's
- * many-learner call as a list of one. A blank reason passes here, so svc-academy refuses it by name.
- */
 const OPS = {
   addNote: {
     schema: academyAddLearnerNoteInputSchema,

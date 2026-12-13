@@ -1,6 +1,3 @@
-//! The engine's events on JetStream (`JetStreamEventBus`): each one as `buildEnvelope` writes it, on its catalog
-//! subject, with its idempotency key as the `Nats-Msg-Id` so the stream drops a repeat inside its window.
-
 use std::sync::Arc;
 
 use service_kit::json::Json;
@@ -9,11 +6,8 @@ use service_kit::time::Instant;
 
 use crate::engine::EventBus;
 
-/// The stream svc-matching owns (`ownedStreams: ['matching']`).
 pub const STREAM_SERVICE: &str = "matching";
 
-/// The catalog subject of an engine event (`packages/events/src/catalog.ts`): `intafaced.<service>.<entity>.<verb>`
-/// (`subject.ts`), inside the stream's `intafaced.matching.>` (`tests/bus.rs`).
 pub fn subject_of(name: &str) -> Option<&'static str> {
     match name {
         "orderAccepted" => Some("intafaced.matching.order.accepted"),
@@ -25,7 +19,6 @@ pub fn subject_of(name: &str) -> Option<&'static str> {
     }
 }
 
-/// `createEnvelope`: id, subject, version, occurredAt, producer, idempotencyKey, payload, in that order.
 pub fn envelope(
     id: &str,
     subject: &str,
@@ -45,7 +38,6 @@ pub fn envelope(
     ])
 }
 
-/// `crypto.randomUUID()`.
 pub fn random_uuid() -> Result<String, String> {
     let mut b = [0u8; 16];
     getrandom::fill(&mut b).map_err(|e| e.to_string())?;
@@ -62,12 +54,9 @@ pub fn random_uuid() -> Result<String, String> {
     ))
 }
 
-/// The engine's bus on a JetStream connection.
 pub struct JetStreamEvents {
     pub js: Arc<JetStream>,
-    /// `SERVICE_NAME`.
     pub producer: String,
-    /// Milliseconds since the epoch: each envelope's `occurredAt`.
     pub clock: fn() -> i64,
 }
 

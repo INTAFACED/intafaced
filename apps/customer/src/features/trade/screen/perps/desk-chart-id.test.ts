@@ -1,5 +1,3 @@
-// The perp desk's chart ids: each chart that keeps its own settings is named by its panel and the moment it first
-// kept one, in the shape the account's door accepts.
 import { describe, expect, it } from 'vitest';
 import { deskChartIdSchema } from '@intafaced/contracts/desk-settings-preferences';
 import { newChartId } from './desk-chart-record';

@@ -17,7 +17,6 @@ export interface PreparedPaymentOperation {
   paymentId: string;
   merchantId: string;
   kind: 'payment.create' | 'payment.authorize' | 'payment.capture' | 'payment.refund';
-  /** Required for `payment.refund` so each refund has its own durable admission key. */
   businessId?: string;
   payload: Record<string, unknown>;
   authority?: IdentityOperationIntent['authority'];
@@ -27,7 +26,6 @@ export type PreparedLifecyclePaymentOperation = PreparedPaymentOperation & {
   kind: 'payment.create' | 'payment.authorize' | 'payment.capture';
 };
 
-/** Fixed-width admission business id for one `(paymentId, refundId)` pair (always <= 128 chars, preserves exact whitespace). */
 export function refundAdmissionBusinessId(paymentId: string, refundId: string): string {
   const digest = createHash('sha256').update(refundId).digest('hex').slice(0, 32);
   return `payment.refund:${paymentId.toLowerCase()}:${digest}`;
@@ -70,7 +68,6 @@ export async function preparePaymentAdmission(
   await tx`INSERT INTO pay.payment_admission_outcomes(business_id,kind,payload) VALUES(${businessId},'identity_requested',${tx.json(intent)})`;
   return intent;
 }
-/** Persist original owner intent and request marker before asking identity. */
 export async function withPaymentAdmission<T>(
   sql: Sql,
   identity: IdentityOperationDecisionPort | undefined,
@@ -95,14 +92,12 @@ export async function withPaymentAdmission<T>(
       return decision.status === 'granted';
     });
     if (!accepted) throw new PayoutAdmissionError('pay.identity_admission_denied');
-    // A committed grant is original admitted work, including after a cutoff.
     return payoutTransaction(connection, async (tx) => {
       await tx`SELECT id FROM pay.merchants WHERE id=${input.merchantId} FOR SHARE`;
       return effect(tx, true);
     });
   });
 }
-/** Caller owns the merchant exclusive restriction guard. */
 export async function drainPendingPaymentIdentityIntents(
   tx: Queryable,
   merchantId: string,
@@ -116,7 +111,6 @@ export async function drainPendingPaymentIdentityIntents(
     await tx`INSERT INTO pay.payment_admission_outcomes(business_id,kind,payload) VALUES(${row.business_id},${decision.status === 'granted' ? 'identity_granted' : 'identity_cancelled'},${tx.json(decision)}) ON CONFLICT DO NOTHING`;
   }
 }
-/** Exactly the pending records that an exclusive cutoff must drain. */
 export async function pendingIdentityIntentCount(tx: Queryable, merchantId: string): Promise<number> {
   const [row] = await tx`SELECT (
     (SELECT count(*) FROM pay.payout_admissions a WHERE a.merchant_id=${merchantId} AND a.identity_intent IS NOT NULL AND NOT EXISTS(SELECT 1 FROM pay.payout_outcomes o WHERE o.admission_id=a.id AND o.kind IN('identity_granted','identity_cancelled'))) +

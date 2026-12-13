@@ -1,8 +1,3 @@
-/**
- * `venue.ownActivity`: svc-tax's door to a person's own venue spot trading (own-activity.ts). Service-only:
- * `serviceProcedureFor(TRADE_VENUE_ACTIVITY_CALLERS)` proves the caller is svc-tax before the input is parsed. A read; a
- * POST only because the caller signs the body. The venue down answers SERVICE_UNAVAILABLE, never an empty list.
- */
 import {
   tradeVenueActivityInputSchema,
   tradeVenueActivitySchema,
@@ -16,7 +11,6 @@ import type { PreparedActionStore } from './prepared-action-store.js';
 import { readOwnVenueActivity } from './own-activity.js';
 import { readDeskSnapshot } from './desk-snapshot.js';
 
-/** The venue down, for `venue.deskSnapshot`: 503 `trade.desk_snapshot_unavailable`, never an empty list. */
 class DeskSnapshotUnavailableError extends Error {
   readonly code = 'trade.desk_snapshot_unavailable' as const;
 }
@@ -27,13 +21,11 @@ const deskRefusal: RefusalOf = (err) =>
     : undefined;
 
 export interface OwnVenueActivityDeps {
-  /** The connected venue; null when the door is off on this deployment. */
   readonly venue: (() => Promise<UserVenue>) | null;
   readonly store: PreparedActionStore;
   readonly now?: () => Date;
 }
 
-/** Mounted as `venue` on the root router. Unwired (no deps), it answers the door off. */
 export function ownVenueActivityRouter(deps?: OwnVenueActivityDeps) {
   return router({
     ownActivity: serviceProcedureFor(TRADE_VENUE_ACTIVITY_CALLERS)
@@ -48,7 +40,6 @@ export function ownVenueActivityRouter(deps?: OwnVenueActivityDeps) {
           throw new TRPCError({ code: 'SERVICE_UNAVAILABLE', message: `the venue could not be read just now [${detail}]`, cause: err });
         }
       }),
-    /** `venue.deskSnapshot`: svc-notify's read of a person's own perpetual desk for its read-only Telegram alerts. */
     deskSnapshot: mountRecord(
       TRADE_DESK_SNAPSHOT,
       async ({ input }) => {

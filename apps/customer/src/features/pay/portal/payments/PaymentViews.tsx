@@ -20,7 +20,6 @@ import type { ListFilters } from '../ui/FilterRow';
 import { PortalReview } from '../ui/PortalReview';
 import { portalCopy as c } from './copy';
 
-/** The columns the list draws, as the address holds them (`cols=amount,status`). Unknown names are dropped; none means the default set. */
 export function usePaymentColumns(): [PaymentViewColumn[], (next: readonly PaymentViewColumn[]) => void] {
   const [raw, setRaw] = useUrlParam('cols');
   return [parseColumns(raw), (next) => setRaw(next.join(','))];
@@ -35,7 +34,6 @@ function parseColumns(raw: string): PaymentViewColumn[] {
   return unique.length > 0 ? unique : [...PAYMENT_VIEW_DEFAULT_COLUMNS];
 }
 
-/** The list's filters as a view keeps them. A custom date range is not kept: a view holds a rolling window or none. */
 function viewFiltersOf(filters: ListFilters): PaymentViewFilters {
   const parsed = paymentViewFiltersSchema.safeParse({
     ...(filters.status ? { status: filters.status } : {}),
@@ -56,11 +54,6 @@ function applyView(view: PaymentView, filters: ListFilters, setColumns: (next: r
   setColumns(view.columns);
 }
 
-/**
- * Saved views on the payments list (M-adv-payments-core-01): choose one to put its filters and columns back, pick the
- * columns, and save what is on the list under a name. Sharing a view with the team is for the owner and admins; anyone
- * else sees the choice switched off with the reason.
- */
 export function PaymentViewsBar({
   portal,
   filters,
@@ -185,10 +178,6 @@ export function PaymentViewsBar({
   );
 }
 
-/**
- * The payer's email, masked as the service sends it. A role holding `payments.unmask` can ask for it in full with a
- * reason; the service writes the audit line before it answers. Anyone else gets no Unmask control at all.
- */
 export function PayerEmailCell({ portal, payment }: { portal: PortalApi; payment: Payment }) {
   const { t } = c.useCopy();
   const access = useOptionalMerchantAccess();

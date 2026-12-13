@@ -1,11 +1,3 @@
-/**
- * The announcement desk (SP-status-03): announcements on svc-notify's notice board as the founders see them (drafts
- * too), each with the category it is filed under, and the founders' category list. Pure and browser safe.
- *
- * An announcement is published like any notice: the author asks identity for an approval bound to the exact draft
- * (category included), a different founder approves it, and the founder who asked publishes it. The category list is an
- * owner value on the status page row: blank means the kinds alone, and svc-notify then refuses any category.
- */
 import { NOTICE_CATEGORIES_MAX, NOTICE_CATEGORY_ID, STATUS_PAGE_REASON_MAX, type NoticeCategory } from '@intafaced/contracts/status-page';
 import type { Part } from '@/lib/part';
 import type { PublishApproval } from './incidents-model';
@@ -13,18 +5,15 @@ import { isRecord } from '@intafaced/contracts/guards';
 
 export type { NoticeCategory };
 
-/** svc-notify's bounds: at most 20 categories, ids like `new-listings`, names up to 60 characters. */
 const CATEGORIES_MAX = NOTICE_CATEGORIES_MAX;
 export const CATEGORY_ID = NOTICE_CATEGORY_ID;
 const CATEGORY_NAME_MAX = 60;
 export const CATEGORIES_REASON_MAX = STATUS_PAGE_REASON_MAX;
 
-/** Who an announcement is for: everyone on the public board, or P2P merchants alone, signed in. */
 export const AUDIENCES = ['everyone', 'p2p-merchants'] as const;
 export type Audience = (typeof AUDIENCES)[number];
 const isAudience = (v: unknown): v is Audience => typeof v === 'string' && (AUDIENCES as readonly string[]).includes(v);
 
-/** One audience as svc-notify lists it (`notify.noticeAudiences`): whether its membership can be read there. */
 export interface AudienceOption {
   readonly id: Audience;
   readonly available: boolean;
@@ -45,9 +34,7 @@ export interface Announcement {
 }
 
 export interface NoticeCategories {
-  /** Null when no list is set. */
   readonly list: readonly NoticeCategory[] | null;
-  /** The status page revision the list was read at: a change names it. */
   readonly revision: number;
 }
 
@@ -68,7 +55,6 @@ function readCategory(v: unknown): NoticeCategory | null | undefined {
   return { id: v.id, name: v.name };
 }
 
-/** `notify.operatorNotices` rows, read whole or not at all. A row from before categories carries none. */
 export function readAnnouncements(raw: unknown): Announcement[] | null {
   if (!Array.isArray(raw)) return null;
   const out: Announcement[] = [];
@@ -88,7 +74,6 @@ export function readAnnouncements(raw: unknown): Announcement[] | null {
       return null;
     const category = readCategory(n.category);
     if (category === undefined) return null;
-    // A row from before audiences is for everyone; an audience this console does not know is not read as any.
     const audience = n.audience === undefined ? 'everyone' : n.audience;
     if (!isAudience(audience)) return null;
     out.push({
@@ -108,7 +93,6 @@ export function readAnnouncements(raw: unknown): Announcement[] | null {
   return out;
 }
 
-/** `notify.noticeAudiences`, read whole or not at all. */
 export function readAudiences(raw: unknown): AudienceOption[] | null {
   if (!Array.isArray(raw)) return null;
   const out: AudienceOption[] = [];
@@ -119,7 +103,6 @@ export function readAudiences(raw: unknown): AudienceOption[] | null {
   return out;
 }
 
-/** The list and revision from `statusPage.definition`; null for any other shape. A definition without the field has none set. */
 export function readCategories(raw: unknown): NoticeCategories | null {
   if (!isRecord(raw) || !Number.isInteger(raw.revision)) return null;
   const listed = raw.noticeCategories ?? null;
@@ -134,10 +117,6 @@ export function readCategories(raw: unknown): NoticeCategories | null {
   return { list, revision: raw.revision as number };
 }
 
-/**
- * The category list as the founder types it: one per line, `id: Name`. Blank is no list. Null, with why, when a line is
- * not in that shape, an id repeats, or there are too many.
- */
 export function parseCategories(text: string): { ok: true; list: NoticeCategory[] | null } | { ok: false; why: string } {
   const lines = text
     .split('\n')
@@ -170,7 +149,6 @@ export interface AnnouncementDraftInput {
   readonly audience: Audience;
 }
 
-/** Checked before it leaves the browser; svc-notify checks it again, the category against the list as it stands. */
 export function checkAnnouncementDraft(input: AnnouncementDraftInput): { ok: true } | { ok: false; why: string } {
   if (input.title.trim() === '' || input.title.trim().length > 200) return { ok: false, why: 'The title is 1 to 200 characters.' };
   if (input.body.trim() === '' || input.body.trim().length > 8000) return { ok: false, why: 'The message is 1 to 8000 characters.' };

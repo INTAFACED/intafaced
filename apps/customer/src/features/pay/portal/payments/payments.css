@@ -3,8 +3,8 @@
 /* How the hosted checkout looks (/pay/checkout): the form beside a preview of the payer's page. */
 .pp-look {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 18rem);
-  gap: 1.5rem;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 15.75rem);
+  gap: 1.3125rem;
   align-items: start;
 }
 @media (max-width: 720px) {
@@ -13,8 +13,8 @@
   }
 }
 .pp-look-picker input[type='color'] {
-  width: 3rem;
-  height: 2.5rem;
+  width: 2.625rem;
+  height: 2.1875rem;
   padding: 0;
   border: 1px solid var(--lit-line-strong);
   border-radius: var(--lit-radius-tile);
@@ -24,38 +24,38 @@
   margin: 0;
 }
 .pp-look-card {
-  padding: 1.25rem;
+  padding: 1.09375rem;
   border: 1px solid var(--lit-line-strong);
   border-radius: var(--lit-radius-tile);
   background: var(--lit-solid-bg);
 }
 .pp-look-logo {
   display: block;
-  max-width: 10rem;
-  max-height: 3rem;
-  margin: 0 0 0.75rem;
+  max-width: 8.75rem;
+  max-height: 2.625rem;
+  margin: 0 0 0.65625rem;
   object-fit: contain;
 }
 .pp-look-eyebrow {
-  margin: 0 0 0.35rem;
-  font-size: 0.75rem;
+  margin: 0 0 0.3046875rem;
+  font-size: 0.65625rem;
   letter-spacing: 0.08em;
   text-transform: uppercase;
   color: var(--lit-text-3);
 }
 .pp-look-item {
-  margin: 0 0 0.5rem;
-  font-size: 1.15rem;
+  margin: 0 0 0.4375rem;
+  font-size: 1.0078125rem;
   font-weight: 650;
 }
 .pp-look-amount {
-  margin: 0 0 1rem;
-  font-size: 1.4rem;
+  margin: 0 0 0.875rem;
+  font-size: 1.2265625rem;
   font-weight: 650;
 }
 .pp-look-button {
   display: block;
-  padding: 0.7rem 1rem;
+  padding: 0.609375rem 0.875rem;
   border-radius: var(--lit-radius-tile);
   text-align: center;
   font-weight: 650;
@@ -66,13 +66,13 @@
 /* The payment methods the hosted checkout offers (/pay/checkout): one card per method, in the checkout's order. */
 .pp-methods {
   display: grid;
-  gap: 0.75rem;
+  gap: 0.65625rem;
   margin: 0;
   padding: 0;
   list-style: none;
 }
 .pp-method {
-  padding: 0.85rem 1rem;
+  padding: 0.7421875rem 0.875rem;
   border: 1px solid var(--lit-line-strong);
   border-radius: var(--lit-radius-tile);
   background: var(--lit-solid-bg);
@@ -81,7 +81,7 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 0.75rem;
+  gap: 0.65625rem;
 }
 .pp-method-name {
   font-weight: 600;
@@ -90,7 +90,7 @@
   margin: 0;
 }
 .pp-method-limits {
-  margin: 0.5rem 0 0;
+  margin: 0.4375rem 0 0;
   padding: 0;
   border: 0;
 }

@@ -1,10 +1,5 @@
 import { z } from 'zod';
 
-/**
- * The round trip to the signing page for one withdrawal (J-wallet-27 #6): what was asked, the visit it belongs to, and how
- * many sends out the venue had listed then, so the one this makes is told apart. Only public values: kept in this tab's
- * sessionStorage until the page that comes back has used it, whatever the answer.
- */
 const TRIP_KEY = 'intafaced.pq-withdraw-trip';
 const tripSchema = z.object({
   visit: z.string().regex(/^[0-9a-f]{32}$/),

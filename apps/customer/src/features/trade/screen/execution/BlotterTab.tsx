@@ -1,8 +1,3 @@
-/**
- * Child orders and fills: open orders, recent closed orders and fills in one table. "Scaled" is matched by the id prefix
- * this room wrote; "Algo" by the children each schedule's own read lists, and otherwise only by market, side and time,
- * which the tab says and the export marks.
- */
 import { useMemo, useState } from 'react';
 import { Button, Segmented } from '@intafaced/ui/lit';
 import { Freshness } from '../rooms/RoomNotices';
@@ -99,7 +94,6 @@ export function BlotterTab({ parents }: { parents: readonly ParentRead[] }) {
                     ]
                   : [],
               ),
-              // A chosen schedule that can no longer be read stays named, so the filter in force is never hidden.
               ...(filter.parent !== 'all' && !parents.some((p) => p.ok && p.id === filter.parent)
                 ? [{ value: filter.parent, label: t('Schedule {id} not read', { id: filter.parent }) }]
                 : []),

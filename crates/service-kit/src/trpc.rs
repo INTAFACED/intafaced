@@ -1,39 +1,22 @@
-//! tRPC over HTTP as a TypeScript service serves it through the Fastify adapter (`@trpc/server/adapters/fastify`):
-//! the route (`/trpc/<path>`), the method a query or a mutation takes, the input (`?input=` for a query, the body for
-//! a mutation), and the error envelope `packages/contracts/src/trpc.ts`'s formatter writes: message, JSON-RPC code, and
-//! `data` with the tRPC code, HTTP status, the stack outside production, the path, the request id, `intafacedCode` for a
-//! guard's refusal, `cause.code` for a refusal that names one and `preview` for the typed Preview refusal.
-//!
-//! Not served: tRPC batching (`?batch=1`), HTTP methods other than GET and POST, and V8's own wording of a JSON syntax
-//! error. A service's wire replay sends none of them.
-
 use crate::access::Refused;
 use crate::json::{self, Json};
 use crate::server::{Request, Response};
 
-/// A tRPC error before it is formatted.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TrpcError {
     pub code: &'static str,
     pub message: String,
-    /// `intafacedCode`: set for a scope, two-factor or jurisdiction refusal (an `AuthError` or `JurisdictionError`).
     pub intafaced_code: Option<String>,
-    /// `cause.code`: the refusal's own code, when its cause names one.
     pub cause: Option<String>,
-    /// `data.preview`: the typed Preview refusal (`previewRefusalOf`), when the cause is one.
     pub preview: Option<Box<Preview>>,
-    /// `data.spend`: the caller's own figures on `bank.insufficient_funds` (`spendFiguresOf`): `assetId`, `available`,
-    /// `onHold`, `inEarn`.
     pub spend: Option<Box<SpendFigures>>,
 }
 
-/// `SpendFigures` (`spendFiguresOf`): what the caller holds of the asset they tried to spend.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SpendFigures {
     pub asset_id: String,
     pub available: String,
     pub on_hold: String,
-    /// `None`: the earn read failed, sent as `null`.
     pub in_earn: Option<String>,
 }
 
@@ -48,16 +31,11 @@ impl SpendFigures {
     }
 }
 
-/// `PREVIEW_REFUSAL_CODE` (`packages/contracts/src/preview-refusal.ts`).
 pub const PREVIEW_REFUSAL_CODE: &str = "preview.engine_not_built";
-/// `PREVIEW_LABEL`: the banner every preview page and refusal carries.
 pub const PREVIEW_LABEL: &str = "Preview · sample data";
 
-/// The typed Preview refusal (`previewRefusal(engine, action)`): an engine that is not built refuses its action and
-/// nothing is read or written.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Preview {
-    /// `<module>.<engine>`, e.g. `bank.credit_card`.
     pub engine: String,
     pub action: String,
 }
@@ -70,7 +48,6 @@ impl Preview {
         }
     }
 
-    /// `{ kind, code, engine, action, label }`, in the schema's order: a read's answer, and `data.preview`.
     pub fn to_json(&self) -> Json {
         Json::obj([
             ("kind", Json::str("preview")),
@@ -81,8 +58,6 @@ impl Preview {
         ])
     }
 
-    /// `throwPreviewRefusal`: PRECONDITION_FAILED `preview.engine_not_built — <engine>:<action>`, the refusal as the
-    /// cause.
     pub fn refuse(self) -> TrpcError {
         TrpcError {
             code: "PRECONDITION_FAILED",
@@ -96,7 +71,6 @@ impl Preview {
 }
 
 impl TrpcError {
-    /// An error with no cause code.
     pub fn plain(code: &'static str, message: impl Into<String>) -> TrpcError {
         TrpcError {
             code,
@@ -108,7 +82,6 @@ impl TrpcError {
         }
     }
 
-    /// An error whose cause carries `cause` as its code.
     pub fn caused(
         code: &'static str,
         message: impl Into<String>,
@@ -124,7 +97,6 @@ impl TrpcError {
         }
     }
 
-    /// A guard's refusal (`refuseGuard`, `refuseJurisdiction`): two-factor is `UNAUTHORIZED`, the rest `FORBIDDEN`.
     pub fn guard(refused: Refused) -> TrpcError {
         let code = if refused.code == "mfa.required" {
             "UNAUTHORIZED"
@@ -141,13 +113,11 @@ impl TrpcError {
         }
     }
 
-    /// `protectedProcedure` with no principal.
     pub fn unauthenticated() -> TrpcError {
         TrpcError::plain("UNAUTHORIZED", "Authentication required")
     }
 }
 
-/// tRPC's JSON-RPC code and HTTP status for each error code.
 pub fn codes(code: &str) -> (i64, u16) {
     match code {
         "BAD_REQUEST" => (-32600, 400),
@@ -163,7 +133,6 @@ pub fn codes(code: &str) -> (i64, u16) {
     }
 }
 
-/// The answer to a call that succeeded: `{"result":{"data":...}}`, or `{"result":{}}` when it returned nothing.
 pub fn ok(data: Option<Json>) -> Response {
     let result = match data {
         Some(d) => Json::obj([("data", d)]),
@@ -175,7 +144,6 @@ pub fn ok(data: Option<Json>) -> Response {
     }
 }
 
-/// The formatted error. `service` names the stack's one frame; `dev` sends it (tRPC sends a stack outside production).
 pub fn render(e: &TrpcError, path: &str, request_id: &str, service: &str, dev: bool) -> Response {
     let (rpc, status) = codes(e.code);
     let mut data = vec![
@@ -219,7 +187,6 @@ pub fn render(e: &TrpcError, path: &str, request_id: &str, service: &str, dev: b
     }
 }
 
-/// The call's path and the query string, when the URL is a tRPC route; `None` is outside it.
 pub fn route(url: &str) -> Option<(String, &str)> {
     let (path_part, query) = url.split_once('?').unwrap_or((url, ""));
     let raw = path_part
@@ -228,7 +195,6 @@ pub fn route(url: &str) -> Option<(String, &str)> {
     Some((percent_decode(raw, false), query))
 }
 
-/// Fastify's own answer outside every route.
 pub fn route_not_found(req: &Request<'_>) -> Response {
     let body = Json::obj([
         (
@@ -244,7 +210,6 @@ pub fn route_not_found(req: &Request<'_>) -> Response {
     }
 }
 
-/// A query answers GET, a mutation POST; the rest as tRPC refuses them.
 pub fn check_method(method: &str, is_query: bool, path: &str) -> Result<(), TrpcError> {
     match (method, is_query) {
         ("GET", true) | ("POST", false) => Ok(()),
@@ -266,7 +231,6 @@ pub fn check_method(method: &str, is_query: bool, path: &str) -> Result<(), Trpc
     }
 }
 
-/// `No procedure found on path "<path>"`.
 pub fn no_procedure(path: &str) -> TrpcError {
     TrpcError::plain(
         "NOT_FOUND",
@@ -274,7 +238,6 @@ pub fn no_procedure(path: &str) -> TrpcError {
     )
 }
 
-/// A header as Node joins a repeated one: with `", "`.
 pub fn header(req: &Request<'_>, name: &str) -> Option<String> {
     let values: Vec<&str> = req
         .headers
@@ -285,7 +248,6 @@ pub fn header(req: &Request<'_>, name: &str) -> Option<String> {
     (!values.is_empty()).then(|| values.join(", "))
 }
 
-/// The call's raw input, read only after the guard, as tRPC reads it lazily: `?input=` for GET, the body for POST.
 pub fn read_input(req: &Request<'_>, query: &str) -> Result<Option<Json>, TrpcError> {
     let raw = match req.method {
         "GET" => query_param(query, "input"),
@@ -299,7 +261,6 @@ pub fn read_input(req: &Request<'_>, query: &str) -> Result<Option<Json>, TrpcEr
     }
 }
 
-/// `URLSearchParams#get`: the first value of `name`, with `+` as a space and `%XX` decoded.
 pub fn query_param(query: &str, name: &str) -> Option<String> {
     query.split('&').find_map(|pair| {
         let (k, v) = pair.split_once('=').unwrap_or((pair, ""));
@@ -307,8 +268,6 @@ pub fn query_param(query: &str, name: &str) -> Option<String> {
     })
 }
 
-/// Percent-decoding as the WHATWG URL parser does it: a `%` not followed by two hex digits stays as it is, and bytes that
-/// are not UTF-8 become U+FFFD.
 pub fn percent_decode(s: &str, plus_is_space: bool) -> String {
     let b = s.as_bytes();
     let mut out = Vec::with_capacity(b.len());
@@ -359,8 +318,6 @@ mod tests {
         assert_eq!(TrpcError::guard(r("scope.denied")).code, "FORBIDDEN");
     }
 
-    /// `throwPreviewRefusal` through the formatter (`trpc-error-shape.test.ts`, "surfaces kind, code, engine, action
-    /// and label on data.preview"): the code as `data.cause`, then the refusal as `data.preview`.
     #[test]
     fn a_preview_refusal_is_precondition_failed_with_the_refusal_on_data_preview() {
         let e = Preview::new("bank.loan_schedule", "change_repayment_date").refuse();

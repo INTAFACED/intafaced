@@ -4,14 +4,6 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Destination, WithdrawAsset } from './contracts';
 
-/**
- * J-wallet-04 #2 and #4 on the screen: a mistyped address is refused with its reason before any call or any code is
- * asked for; a good one asks for a fresh confirmation and sends exactly that entry with the one-use token as its bearer;
- * Remove asks for the same confirmation and sends a business key, so a retry is the same removal. J-wallet-04 #3: the
- * bank's check runs before any code is asked for; a changed character is refused at the field, and a look-alike of a
- * saved address shows a warning that must be ticked before the save, which then says the customer checked it.
- */
-
 vi.mock('../../shared/preferences', async (original) => {
   const real = await original<typeof import('../../shared/preferences')>();
   return { ...real, usePreferences: () => real.currentPreferences() };
@@ -62,7 +54,6 @@ const ASSETS: WithdrawAsset[] = [
 ];
 vi.mock('./components', async (original) => {
   const real = await original<typeof import('./components')>();
-  // The room reads by its records now: each record's read is served from the same answers, by its path.
   const useBankRead = (procedure: string) =>
     procedure === 'ramps.destinations.networks'
       ? { resource: { status: 'ready', data: ASSETS }, reload: () => undefined }

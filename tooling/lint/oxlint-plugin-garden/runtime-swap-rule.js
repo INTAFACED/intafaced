@@ -1,19 +1,3 @@
-// garden/no-runtime-swap: a service is put together in one place at start-up; a module never replaces a function on another
-// module's class at run time. Installers used to swap methods in import order (`proto.placeOrder = async function …` on
-// TradeService's prototype), so which body ran depended on which file was imported last; each is now a layer, a function
-// from the class to a subclass (services/svc-trade/src/spot/fok-place.ts `withFokPlace`), applied in index.ts with
-// `layered()` (services/svc-trade/src/layered.ts; tooling/codemod/runtime-swap/rewrite.mjs moved them). Counted, outside
-// tests, by syntax:
-//   - `Imported.prototype.m = …` (also `??=`, `||=`, `Imported.prototype['m'] = …`), where `Imported` is an imported binding,
-//     a function parameter (`ctor: typeof TradeService`) or an alias of either;
-//   - the same through an alias of the prototype: `const proto = ctor.prototype as unknown as {…}; const p = proto;
-//     p.m = …`;
-//   - `Object.assign(<prototype>, { m: … })` (one per member) and `Object.defineProperty(<prototype>, 'm', …)`.
-// Not counted: a flag (`proto[FLAG] = true`, a computed key or a literal value), a class declared in the same file, a
-// browser global's prototype (a polyfill), and plain helpers that touch no prototype.
-// Judged by the lint ratchet: the copies on main (none left) are each file's ceiling and a file the change adds starts at
-// zero (tooling/ci/lint-ratchet.mjs, tooling/lint/ratchet.json
-// failInAddedFiles). `node tooling/lint/count-rule.mjs garden/no-runtime-swap` prints how many are left and where.
 const TEST_FILE = /(\.(test|spec|testkit)\.[cm]?[jt]sx?$)|(\.pw\.[cm]?[jt]s$)|(\/(test|tests|__tests__|__fixtures__)\/)/u;
 const FIX =
   'put the behaviour in the class itself, or compose it where the service is assembled at start-up (pass the part in, ' +
@@ -21,7 +5,6 @@ const FIX =
   "with layered(), as services/svc-trade/src/spot/fok-place.ts does), instead of replacing another module's method at run time";
 
 const isFn = (n) => n?.type === 'ArrowFunctionExpression' || n?.type === 'FunctionExpression';
-/** Strip `as T`, `satisfies T`, `x!` and parentheses. */
 const bare = (n) => {
   let x = n;
   while (
@@ -50,7 +33,6 @@ const paramNames = (fn) => {
   }
   return out;
 };
-/** A value that is just a flag: a literal, `undefined`, a negated literal (`!0`). */
 const isFlagValue = (v) => {
   const x = bare(v);
   return (
@@ -69,8 +51,8 @@ const noRuntimeSwap = {
     if (TEST_FILE.test(file)) return {};
     const imported = new Set();
     const localClasses = new Set();
-    const classAliases = new Set(); // `const C = Imported`
-    const protoAliases = new Set(); // `const proto = C.prototype as …`, `const p = proto`
+    const classAliases = new Set();
+    const protoAliases = new Set();
     const fnStack = [];
 
     const isParam = (name) => fnStack.some((fn) => paramNames(fn).includes(name));
@@ -79,7 +61,6 @@ const noRuntimeSwap = {
       if (x?.type !== 'Identifier' || localClasses.has(x.name)) return false;
       return imported.has(x.name) || classAliases.has(x.name) || isParam(x.name);
     };
-    /** `C.prototype` of a class from elsewhere, or an alias of one. */
     const isProto = (n) => {
       const x = bare(n);
       if (x?.type === 'Identifier') return protoAliases.has(x.name);

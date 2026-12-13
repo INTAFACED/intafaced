@@ -1,10 +1,5 @@
 import type { PlainRefusal } from './registry-model';
 
-/**
- * Plain-English refusals for the merchant control room (W1: changes, approvals) and for halts (W5).
- * Keys are the typed codes svc-pay puts in `error.data.cause.code`. The wording says what was refused,
- * why, and what to do next; it never shows a code or a stack.
- */
 export const CONTROL_COPY: Record<string, PlainRefusal> = {
   'pay.merchant_not_found': {
     title: 'That merchant does not exist',
@@ -121,7 +116,6 @@ export const CONTROL_COPY: Record<string, PlainRefusal> = {
     body: 'A payout halt can only name a rail this deployment sends on.',
     next: 'Pick a registered rail.',
   },
-  // ── business verification documents (J-merchant-02 step 3) ──
   'pay.kyb_document_already_reviewed': {
     title: 'This document already has a verdict',
     body: 'A verdict is final for that file. While the application is under review, the merchant answers Invalid by sending a new file for that document.',

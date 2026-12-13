@@ -1,13 +1,5 @@
-/**
- * A node:test reporter for tooling/ci/bug-test-base.mjs: one JSON line per finished test, with its file, name and, when
- * it failed, the name and code of the error the test itself threw (node wraps it as `cause`). A file that could not load
- * (a missing module or export) is reported as one failure named after the file, its error node's own "test failed".
- *
- *   node --test --test-reporter=./tooling/ci/bug-test-base-reporter.mjs --test-reporter-destination=<out> <file>
- */
 import { inspect } from 'node:util';
 
-/** Any value as text, never throwing: an object with no prototype has no toString for String() to call. */
 function text(value) {
   try {
     return String(value);
@@ -16,17 +8,18 @@ function text(value) {
   }
 }
 
-/**
- * The name, code and first message line of the error a test threw. node carries it across from the test's process,
- * and one it cannot copy (an assertion whose actual holds functions, #11944) arrives as a bare object holding only its
- * printed form, `AssertionError [ERR_ASSERTION]: Expected ...`: those are read from that form.
- */
 function errorOf(cause) {
   const printed = /^(\w+)(?: \[(\w+)\])?: (.*)$/.exec(inspect(cause).split('\n')[0]);
   const name = typeof cause.name === 'string' ? cause.name : (printed?.[1] ?? 'Error');
   const code = typeof cause.code === 'string' ? cause.code : (printed?.[2] ?? null);
   const message = typeof cause.message === 'string' ? cause.message : (printed?.[3] ?? text(cause));
   return { name, code, message: message.split('\n')[0] };
+}
+
+function causeOf(error) {
+  if (error.cause !== null && typeof error.cause === 'object') return errorOf(error.cause);
+  const got = typeof error.message === 'string' ? /^Got (\w+)(?: \[(\w+)\])?: (.*)$/m.exec(error.message) : null;
+  return got ? { name: got[1], code: got[2] ?? null, message: got[3] } : null;
 }
 
 export default async function* bugTestBaseReporter(source) {
@@ -39,7 +32,7 @@ export default async function* bugTestBaseReporter(source) {
       name,
       file,
       skipped: Boolean(skip || todo),
-      error: cause ? errorOf(cause) : null,
+      error: cause ? { ...errorOf(cause), cause: causeOf(cause) } : null,
     })}\n`;
   }
 }

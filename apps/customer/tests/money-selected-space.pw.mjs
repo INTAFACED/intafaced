@@ -171,7 +171,7 @@ async function snapshot(page, state, name) {
   await page.evaluate(() => document.fonts.ready);
   const observed = await page.evaluate(
     ({ name, targetName, targetId }) => {
-      const nav = document.querySelector('.mobile-doors'),
+      const nav = document.querySelector('.app-tabbar'),
         n = nav?.getBoundingClientRect(),
         edge = nav && getComputedStyle(nav).display !== 'none' && n.height > 0 ? n.top : innerHeight;
       const heading = [...document.querySelectorAll('#main h1,#main h2,#main h3')].find((node) => node.textContent.trim() === targetName);
@@ -287,7 +287,7 @@ async function aboveFooter(locator, minimum = 0) {
     .poll(() =>
       locator.evaluate((node, minimum) => {
         const r = node.getBoundingClientRect(),
-          nav = document.querySelector('.mobile-doors'),
+          nav = document.querySelector('.app-tabbar'),
           n = nav?.getBoundingClientRect();
         const edge = nav && getComputedStyle(nav).display !== 'none' && n.height > 0 ? n.top : innerHeight;
         return {
@@ -415,7 +415,6 @@ test('four widths preserve chosen space facts, privacy, natural Transfer entry a
         expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
         await expect(main(page)).toBeFocused();
         await snapshot(page, state, `selected-${width}-${requested}-current-before-actions`);
-        // Natural Tab from the arrived main must reach the existing current Transfer anchor.
         let reached = false;
         for (let turn = 0; turn < 24; turn++) {
           await page.keyboard.press('Tab');

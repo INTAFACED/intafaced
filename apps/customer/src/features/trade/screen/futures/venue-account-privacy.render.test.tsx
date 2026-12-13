@@ -1,6 +1,4 @@
 // @vitest-environment happy-dom
-// Privacy mode hides the venue balances in Your venue accounts → Account, as it hides every other balance on the
-// perp desk; with it off, the venue's figures show as it reports them.
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -80,9 +78,7 @@ describe('Your venue accounts → Account under privacy mode', () => {
     expect(cell('locked')).toBe(HIDDEN_MASK);
     expect(cell('total')).toBe(HIDDEN_MASK);
     expect(host.querySelector('[data-testid="venue-account-summary"] [data-asset="USDC"] th')?.textContent).toBe('USDC');
-    // The account summary was already masked: it stays so.
     expect(host.querySelector('[data-line="equity"]')?.textContent).toBe(HIDDEN_MASK);
-    // No balance figure is left anywhere in the panel's text.
     expect(host.querySelector('[data-testid="venue-account-summary"]')?.textContent).not.toContain('3000');
   });
 

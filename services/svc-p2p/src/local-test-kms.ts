@@ -15,19 +15,6 @@ import path from 'node:path';
 import { isExplicitDevOrTest, isProductionPosture } from '@intafaced/config';
 import { LocalTestKmsRefusedError, createLocalTestInstrumentKeyProvider, type InstrumentKeyProvider } from './instrument-key-provider.js';
 
-/**
- * Boot the local-test instrument key, or return null when the flag is unset.
- *
- * `LOCAL_TEST_KMS` is read only here (and named by the shared fixture guard).
- * It is not a field of `env.ts`. A set flag that misses any check throws
- * `LocalTestKmsRefusedError` and names every miss. It never falls through to
- * "no provider". An unset flag touches no file and logs nothing.
- *
- * The key is 32 random bytes, written once, mode 0600, next to its `TEST-`
- * label, inside a directory whose real path sits under a local-test stack
- * marker. The key is not logged, not put in env, and not written anywhere else.
- */
-
 const KEY_FILE = 'p2p-instrument.local-test.key';
 const MARKER_FILE = 'LOCAL-TEST-STACK.json';
 const MARKER_KIND = 'intafaced-local-test-stack';
@@ -85,10 +72,6 @@ function assessKmsDir(raw: string | undefined): { dir: string | null; reasons: s
     return { dir: null, reasons: ['LOCAL_TEST_KMS_DIR is outside a local test stack state directory'] };
   }
 
-  // One missing leaf is the stack's `<state>/p2p-kms` before the first boot.
-  // Ancestors are realpath'd so a system symlink (`/var` → `/private/var`) is
-  // the location we judge, not a reason to refuse. The named directory itself
-  // being a symlink is refused above, without following it.
   const parent = leaf === null ? path.dirname(raw) : raw;
   let parentReal: string;
   try {
@@ -118,9 +101,7 @@ function findMarkerDir(start: string): string | null {
         const parsed = JSON.parse(readFileSync(markerPath, 'utf8')) as { kind?: unknown };
         if (parsed?.kind === MARKER_KIND) return realpathSync(current);
       }
-    } catch {
-      // Absent, unreadable, or not the marker. Keep walking.
-    }
+    } catch {}
     const parent = path.dirname(current);
     if (parent === current) return null;
     current = parent;

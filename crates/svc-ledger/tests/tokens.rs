@@ -1,6 +1,3 @@
-//! The operator doors' access tokens against `verifyAccessToken`'s own verdicts: `fixtures/tokens.golden.json` holds
-//! what the TypeScript answered to tokens `scripts/record-door.mjs` made to probe it (expiries far in the past or the
-//! future, so the verdict does not move with the clock).
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -22,7 +19,6 @@ fn s(j: &Json, k: &str) -> Option<String> {
     }
 }
 
-/// The token, from the parts the fixture keeps.
 fn token(case: &Json) -> String {
     let Some(Json::Array(parts)) = case.get("parts") else {
         panic!("parts")

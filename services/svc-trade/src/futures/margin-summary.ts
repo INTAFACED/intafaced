@@ -1,17 +1,9 @@
-/**
- * Account margin summary. Exact decimal strings. A null input nulls every
- * figure that depends on it and names the field. Buying power is the one the
- * open's admission check uses (`collateralFigures`), passed in, never worked out
- * a second way; a blank haircut is `haircut_unset`, never a guess.
- */
 import { formatAmount, parseAmount, type Amount } from '@intafaced/ledger-client';
 
-export const MISSING_INPUT = 'missing_input' as const;
-export const HAIRCUT_UNSET_SUMMARY = 'haircut_unset' as const;
-/** Positions in more than one margin asset: no figure adds them up, since that would add different assets. */
-export const MARGIN_ASSETS_MIXED = 'margin_assets_mixed' as const;
-/** Equity at or below zero: the ratio has no meaning there, and the position is past its liquidation level. */
-export const EQUITY_NOT_POSITIVE = 'equity_not_positive' as const;
+const MISSING_INPUT = 'missing_input' as const;
+const HAIRCUT_UNSET_SUMMARY = 'haircut_unset' as const;
+const MARGIN_ASSETS_MIXED = 'margin_assets_mixed' as const;
+const EQUITY_NOT_POSITIVE = 'equity_not_positive' as const;
 
 export interface MarginSummaryPosition {
   readonly initialMargin: string | null;
@@ -26,13 +18,9 @@ export interface MarginSummaryMissing {
 }
 
 export interface MarginSummary {
-  /** Open and closing positions the figures cover. */
   readonly positions: number;
-  /** The margin asset every figure is in; null when the positions hold more than one. */
   readonly asset: string | null;
-  /** Free balance of `asset` in the ledger, which a new position or a margin top-up draws on. */
   readonly available: string | null;
-  /** Margin held on the open positions now (each position's collateral: its initial margin plus top-ups, less removals and funding). */
   readonly usedMargin: string | null;
   readonly totalInitialMargin: string | null;
   readonly totalMaintenanceMargin: string | null;
@@ -85,7 +73,6 @@ export function summarizeMargin(input: {
   readonly positions: readonly MarginSummaryPosition[];
   readonly available: string | null;
   readonly haircutBps: number | null;
-  /** The admission's buying power in `asset` (`PositionService.collateralFigures`); null when it was not read. */
   readonly buyingPower: string | null;
   readonly asset?: string | null;
 }): MarginSummary {
@@ -153,7 +140,6 @@ export function summarizeMargin(input: {
   };
 }
 
-/** Positions in more than one margin asset: every money figure is null and the reason is named, never a cross-asset sum. */
 export function mixedAssetSummary(positions: number): MarginSummary {
   return {
     positions,

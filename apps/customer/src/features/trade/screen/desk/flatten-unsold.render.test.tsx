@@ -1,7 +1,4 @@
 // @vitest-environment happy-dom
-// Flatten on the spot desk: the venue sells only whole steps, so 2.9979 PURR on a step of 1 PURR is a sell of 2
-// and 0.9979 left. The review names the 0.9979 that stays unsold before the trader confirms, and every unit is accounted
-// for: what is sold and what is left add up to the free balance exactly. Markets come from the venue's recorded answers.
 import { act, createRef } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -11,12 +8,12 @@ import type { TicketHandle } from './VenueSideForm';
 import { flattenSplit } from './VenueAccountPanel';
 import { parseAmount } from '../../../../shared/money';
 import { recordedVenueAccount, type RecordedVenueAccount } from '../../../../shared/recorded-venue.testkit';
+import { TestSessionProvider } from '../../../session';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 const OWNER = '0x1111111111111111111111111111111111111111';
 const { preview, venue } = vi.hoisted(() => {
-  // TEST: the venue takes every order asked of it; its fees read as not known, and it carries no builder fee.
   const preview = vi.fn(async (_owner: string, intent: { symbol: string; amount: string }) => ({
     ok: true,
     data: {
@@ -49,7 +46,6 @@ vi.mock('../../venue/venue-words', async (original) => ({
   ...(await original<typeof import('../../venue/venue-words')>()),
   useVenueApi: () => venue,
 }));
-vi.mock('../../../session/session', () => ({ useSession: () => ({ userId: null, api: {} }) }));
 vi.mock('../../venue/shared-read', async (original) => ({
   ...(await original<typeof import('../../venue/shared-read')>()),
   useVenueRead: () => ({ data: null, failure: null, reload: () => undefined }),
@@ -62,10 +58,6 @@ vi.mock('../../../protocol/venue-wallet/connect-wallet', async (original) => ({
   ...(await original<typeof import('../../../protocol')>()),
   useConnectWallet: () => async () => ({ ok: true }),
 }));
-vi.mock('../../../../shared/preferences', async (original) => {
-  const real = await original<typeof import('../../../../shared/preferences')>();
-  return { ...real, usePreferences: () => real.currentPreferences() };
-});
 vi.mock('../../../../data/hooks', () => ({ useDataEnv: () => ({ poller: { recordExternalRequest: () => undefined } }) }));
 
 const { VenueSideForm } = await import('./VenueSideForm');
@@ -95,7 +87,6 @@ const ACCOUNT: VenueAccount = {
 };
 
 let recorded: RecordedVenueAccount;
-/** The recorded PURR spot pair as the venue lists it: a step of 1 PURR. */
 let market: VenueMarket;
 beforeAll(async () => {
   recorded = await recordedVenueAccount('J-cex-spot-01-hl-venue');
@@ -124,28 +115,30 @@ async function ticket(
 ) {
   await act(async () =>
     root.render(
-      <VenueSideForm
-        side={over.side ?? 'buy'}
-        type={over.type ?? 'limit'}
-        tif="GTC"
-        protectionBps="500"
-        market={market}
-        status={status}
-        owner={OWNER}
-        access="verified"
-        account={ACCOUNT}
-        worst={over.worst ?? null}
-        bid={over.bid ?? null}
-        ask={null}
-        sizeUnit={over.sizeUnit ?? 'quote'}
-        capSet
-        run={() => Promise.reject(new Error('TEST: nothing is sent'))}
-        onPlaced={() => undefined}
-        waiting={false}
-        settledKeys={[]}
-        rates={null}
-        handle={handle}
-      />,
+      <TestSessionProvider value={{ userId: null, api: {} }}>
+        <VenueSideForm
+          side={over.side ?? 'buy'}
+          type={over.type ?? 'limit'}
+          tif="GTC"
+          protectionBps="500"
+          market={market}
+          status={status}
+          owner={OWNER}
+          access="verified"
+          account={ACCOUNT}
+          worst={over.worst ?? null}
+          bid={over.bid ?? null}
+          ask={null}
+          sizeUnit={over.sizeUnit ?? 'quote'}
+          capSet
+          run={() => Promise.reject(new Error('TEST: nothing is sent'))}
+          onPlaced={() => undefined}
+          waiting={false}
+          settledKeys={[]}
+          rates={null}
+          handle={handle}
+        />
+      </TestSessionProvider>,
     ),
   );
 }
@@ -159,7 +152,6 @@ describe('Flatten sells whole steps and names what stays unsold', () => {
     const split = flattenSplit(FREE, market.lotSize);
     expect(split).toEqual({ sell: '2', left: '0.9979' });
     expect(parseAmount(split!.sell) + parseAmount(split!.left)).toBe(parseAmount(FREE));
-    // A whole number of steps leaves nothing; under one step, there is nothing to flatten.
     expect(flattenSplit('3', market.lotSize)).toEqual({ sell: '3', left: '0' });
     expect(flattenSplit('0.9979', market.lotSize)).toBeNull();
   });
@@ -186,7 +178,6 @@ describe('Flatten sells whole steps and names what stays unsold', () => {
     await ticket({ side: 'sell', type: 'market' });
     await act(async () => handle.current!.flatten('2', '4', '0.9979'));
     await vi.waitFor(() => expect(unsold()).not.toBeNull());
-    // TEST: from now on the venue answers with a different lock, so at Confirm the review is shown again, nothing sent.
     preview.mockImplementation(async (_owner: string, intent: { symbol: string; amount: string }) => ({
       ok: true,
       data: {

@@ -1,22 +1,10 @@
-/**
- * THE VENUE'S DEPOSITS FOR ONE WALLET, FOR svc-campaigns (J-campaigns-04 #2 #3): `GET /internal/venue/deposits?owner=0x…`.
- *
- * The welcome checklist's deposit task ticks from the venue's own record of a deposit into the venue account a
- * customer's connected wallet owns. svc-campaigns reads that record here, through the user-venue door, as the
- * customer's own `/api/v1/venue/deposits` reads it: the venue's list, never a copy we keep. Read only: it prepares,
- * sends and posts nothing.
- *
- * Only svc-campaigns may call it (service credentials). The door off answers 503 `trade.venue.door_off`; the venue down
- * or refusing answers 503 with its typed code, never an empty list, so a read that failed is never "no deposit". Amounts
- * are decimal strings (`encodeVenueWire`).
- */
 import type { FastifyInstance } from 'fastify';
 import type { ServiceAuthMode, ServiceVerifier } from '@intafaced/contracts';
 import { verifyServiceRequest } from '@intafaced/contracts/service-auth-http';
 import { VenueRefusalError, encodeVenueWire, type AsOf, type UserVenueDeposit } from '@intafaced/venue-contracts';
 
 const ADDRESS = /^0x[0-9a-fA-F]{40}$/;
-export const INTERNAL_DEPOSITS_CALLERS: ReadonlySet<string> = new Set(['svc-campaigns']);
+const INTERNAL_DEPOSITS_CALLERS: ReadonlySet<string> = new Set(['svc-campaigns']);
 
 export interface InternalDepositsDoor {
   account(owner: string): Promise<{ venueId: string; owner: string; subAccount: string | null }>;

@@ -13,7 +13,6 @@ import {
 import { memberPayloadHash, parseMarketPlans, parseTerms, planPayloadHash, termsPayloadHash } from './maker-programme-view';
 import { memberDraft, planDraft, termsDraft } from './maker-programme-drafts';
 
-// The same TEST values and pinned hashes as svc-trade `src/admin/maker-programme-model.test.ts`.
 const TERMS: TermsInput = {
   tiers: [{ name: 'TEST Gold', minMakerVolume30d: '1000000', minUptimePct: '97.5', maxSpreadAtDepthBps: '20', rebateBps: '3' }],
   maxSpreadBps: '50',
@@ -47,7 +46,6 @@ const value = <T>(c: { ok: true; value: T } | { ok: false }) => {
   return c.value;
 };
 
-// Each field blank, padded, out of range or of the wrong form: the refusals both models give, and the values they bind.
 const ODD: readonly (string | null)[] = [
   '',
   '   ',

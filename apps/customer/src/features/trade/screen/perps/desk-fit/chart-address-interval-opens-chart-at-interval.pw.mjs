@@ -5,11 +5,6 @@ import { connectDeskWallet, openDesk, showPart, useDemoNode } from '../testing/d
 useDemoNode();
 test.use({ actionTimeout: 15_000 });
 
-// Issue 13043 (`/charts/:symbol` forwards to the desk's Chart focus layout): the old address named its chart's interval
-// (`/charts/XRPY-PERP?interval=1m`, where the journal's Leave replay went, J-charts-desk-20 #4). The desk's address takes
-// it too: `?open=chart&interval=1h` opens Chart focus on the market with its chart reading 1 hour candles, and a reload
-// keeps it there. At a phone and at a laptop.
-
 const HOUR_MS = 3_600_000;
 
 for (const [width, height] of [
@@ -39,7 +34,6 @@ for (const [width, height] of [
       const host = chart.getByTestId('pc-host');
       await expect(host.locator('canvas').first()).toBeAttached();
       await expect.poll(async () => Number(await host.getAttribute('data-bars'))).toBeGreaterThan(1);
-      // The candles drawn are an hour apart: each opens on the hour, and the first and last span whole hours.
       const first = Number(await host.getAttribute('data-first'));
       const last = Number(await host.getAttribute('data-last'));
       const bars = Number(await host.getAttribute('data-bars'));
@@ -51,7 +45,6 @@ for (const [width, height] of [
       expect(box.x + box.width, 'the chart ends inside the window').toBeLessThanOrEqual(width + 0.5);
     };
 
-    // The address `chartFocusHref('BTC-PERP', 'perpetual', '1h')` makes (places.ts).
     await page.goto('/trade/futures?symbol=BTC-PERP&open=chart&interval=1h');
     await opened();
     await page.reload();

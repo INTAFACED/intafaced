@@ -91,65 +91,6 @@ import {
 } from './market-data-honesty.js';
 import { MARKET_LISTING_PIN_IEEE, MARKET_LISTING_PIN_UNSET, MARKET_LISTING_SET_UNSET, listLiveMarkets } from './live-markets.js';
 
-/**
- * THE VENDOR LIFECYCLE ROUTER — Stage 3 (§8.7, `market.vendors`).
- *
- * ── WHY THE SCHEMAS STILL LIVE HERE AND NOT IN `packages/contracts`
- *
- * §15.2 required a contracts PR first for CROSS-SERVICE work, and Stage 1's
- * comment here predicted that Stage 2's stake read would earn one. On building
- * it, that turned out to be wrong, and the correction is worth writing down.
- *
- * The stake read is an outbound `fetch` to an HTTP endpoint svc-token ALREADY
- * publishes (`/internal/stake/:userId`), authenticated with the shared service
- * credential. It declares no new inter-service shape: nothing about svc-token
- * changes, and no other service needs to know svc-market calls it. The two
- * existing consumers of that exact endpoint — `svc-academy/src/stake-source.ts`
- * and `svc-trade/src/otc/stake-source.ts` — both do it the same way, and neither
- * has a contracts module. A contracts declaration is owed when a SHAPE crosses
- * the boundary and both sides must agree on it; a client for somebody else's
- * published endpoint is not that.
- *
- * Every shape below is still consumed only by svc-market's own clients through
- * the edge.
- *
- * ── WHICH PROCEDURES CARRY THE JURISDICTION GUARD, AND WHY NOT ALL OF THEM ──
- *
- * `applyAsVendor` and `mine` pass `{ module: 'market' }`, so the JURISDICTION_MATRIX is
- * live rather than decorative: `market` is `OPEN_BASIC`, so applying needs
- * verification tier `basic` and a region that is not blocked.
- *
- * The operator procedures deliberately do NOT. An operator is not the subject of
- * the rule — the matrix asks "may this USER trade/apply/list here, at their
- * verification tier", and gating a vetting queue on it would refuse a desk
- * operator whose own account is tier `none`, or one working from a region the
- * platform does not sell into. Their authority comes from `market:ops`, which is
- * never on a user session (packages/auth WITHHELD_FROM_SESSION).
- *
- * ── AND WHY STAGE 3's TWO READS CARRY NEITHER
- *
- * `profile` and `listed` are `publicProcedure`: no scope, no jurisdiction guard,
- * and genuinely reachable unauthenticated — svc-edge forwards a request with no
- * token, or with a refused one, as ANONYMOUS rather than rejecting it at the door
- * (`services/svc-edge/src/index.ts` "forwarding anonymous"), so these are the
- * marketplace a visitor sees before they have an account.
- *
- * No scope, because a shopfront nobody can look at is not a shopfront. No
- * `{ module: 'market' }` either: the matrix asks "may this USER apply/list here,
- * at their verification tier", and an anonymous reader is not a user — gating a
- * public page on a KYC tier would refuse everybody who has not signed up, which
- * is the entire audience. Halting the module is still possible and still lands
- * before this code: `/api/market` is in svc-edge `UPSTREAMS`, so the kill-switch
- * closes the door in an `onRequest` hook.
- */
-
-/**
- * Error codes are preserved, not flattened.
- *
- * `market.stake_required` (stake at all) and `market.slots_exhausted` (release
- * one, or stake for a higher tier) are both "you cannot take a slot", and a
- * client that cannot tell them apart cannot tell the vendor what to do next.
- */
 function mapError(err: unknown): never {
   if (err instanceof DualControlError || err instanceof ActionApprovalConsumeError) {
     throw new TRPCError({ code: 'PRECONDITION_FAILED', message: err.message, cause: err });
@@ -161,8 +102,6 @@ function mapError(err: unknown): never {
     const message = userCopy(err.code);
     if (err.code === 'market.vendor_not_found') throw new TRPCError({ code: 'NOT_FOUND', message, cause: err });
     if (err.code === 'market.vendor_already_applied') throw new TRPCError({ code: 'CONFLICT', message, cause: err });
-    // Signals (J-copy-bots-otc-22): criteria unset is the owner's blank; a provider short of them is refused; an
-    // unreadable trading record is ours to fix, never a pass or a fail.
     if (err.code === PROVIDER_CRITERIA_NOT_SET || err.code === PRICE_NOT_SET) {
       throw new TRPCError({ code: 'PRECONDITION_FAILED', message, cause: err });
     }
@@ -179,17 +118,8 @@ function mapError(err: unknown): never {
     if (err.code === 'market.stake_required' || err.code === 'market.vendor_not_approved') {
       throw new TRPCError({ code: 'FORBIDDEN', message, cause: err });
     }
-    // CONFLICT rather than FORBIDDEN: the vendor IS entitled, the capacity is
-    // simply taken. Retrying after a release is correct client behaviour and a
-    // 403 would tell them not to.
     if (err.code === 'market.slots_exhausted') throw new TRPCError({ code: 'CONFLICT', message, cause: err });
     if (err.code === 'market.stake_unavailable' || err.code === 'market.vendor_listing_count_unreadable') {
-      // OUR infrastructure, not the caller's request, and the distinction
-      // matters to a client: a 403 sends somebody off to go and stake, and
-      // telling them that because svc-token was unreachable sends them to do
-      // something they have already done. A 500 says "try again". Same mapping,
-      // and the same reasoning, as `academy.stake_unavailable`. An unreadable
-      // active-listing count is the same class: the row is there, the count is not.
       throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message, cause: err });
     }
     if (
@@ -229,7 +159,6 @@ function mapError(err: unknown): never {
     ) {
       throw new TRPCError({ code: 'PRECONDITION_FAILED', message, cause: err });
     }
-    // Orphan listing / missing slot / over-quota after unstake — preconditions, not bad payloads.
     if (err.code === 'market.listing_slot_missing' || err.code === 'market.slot_required' || err.code === 'market.listing_over_capacity') {
       throw new TRPCError({ code: 'PRECONDITION_FAILED', message, cause: err });
     }
@@ -251,7 +180,6 @@ function mapError(err: unknown): never {
     if (err.code === 'market.insufficient_funds') {
       throw new TRPCError({ code: 'PRECONDITION_FAILED', message, cause: err });
     }
-    // Omitted catalogue sort is a bad request. There is no default order.
     if (err.code === 'market.listings_sort_unset') {
       throw new TRPCError({ code: 'BAD_REQUEST', message, cause: err });
     }
@@ -265,11 +193,6 @@ function requireSignals(signals: SignalPublisher | undefined): SignalPublisher {
   return signals;
 }
 
-/**
- * A listing's performance is its seller's track record from stored fills: svc-trade's count of fills of the seller's
- * own orders, and the first one's time. A count, never a return. With no source wired, no seller, or a read that fails,
- * it is `reported: false` and carries no figure: never a zero.
- */
 async function listingPerformance(
   trackRecord: TrackRecordSource | null | undefined,
   sellerUserId: () => Promise<string | null>,
@@ -294,6 +217,107 @@ const categorySetOut = z.object({
   recordedAt: z.string().datetime(),
 });
 
+const inlineSchema1 = z.object({
+  listingId: z.string().guid(),
+  category: z.string().max(64),
+  reason: z.string().max(2_000),
+  businessKey: z.string().max(128),
+});
+const inlineSchema2 = z.object({ ref: z.string().min(1).max(200) });
+const inlineSchema3 = z.object({ claimed: z.boolean(), slot: marketSlotSchema });
+const inlineSchema4 = z
+  .object({
+    clientProposalId: z.string().guid(),
+    symbol: z.string().max(80),
+    settle: z.string().max(128),
+    oracleSource: z.string().max(256),
+    leverageCap: z.string().max(64),
+  })
+  .strict();
+const inlineSchema5 = z.object({
+  id: z.string().guid(),
+  proposerId: z.string().guid(),
+  symbol: z.string(),
+  settle: z.string(),
+  oracleSource: z.string(),
+  leverageCap: z.string(),
+  status: z.enum(['proposed', 'listed_unorderable', 'orderable']),
+  orderable: z.boolean(),
+  createdAt: z.string().datetime(),
+  updatedAt: z.string().datetime(),
+});
+const inlineSchema6 = z.object({ limit: z.number().int().positive().max(50).optional(), cursor: z.string().guid().optional() }).optional();
+const inlineSchema7 = z.object({ vendors: z.array(marketPublicVendorSchema), nextCursor: z.string().guid().nullable() });
+const inlineSchema8 = z.object({ vendorId: z.string().guid(), limit: z.number().int().positive().max(200).optional() });
+const inlineSchema9 = z.array(marketStatusEventSchema);
+const inlineSchema10 = z
+  .object({
+    title: z.string().min(1).max(120),
+    description: z.string().min(1).max(4_000),
+    assetId: z.string().min(1).max(32),
+    price: z.string().max(64).optional(),
+    category: z.string().max(64).optional(),
+  })
+  .strict();
+const inlineSchema11 = z.object({
+  marketId: z.string().min(1).max(128),
+  product: z.enum(['L1', 'L2', 'L3', 'queue', 'executable_l3']),
+});
+const inlineSchema12 = z.object({
+  kind: z.enum(['native_executable', 'implied', 'synthetic', 'indicative', 'index', 'mark']),
+  price: quotePriceSchema,
+  asNativeExecutable: z.boolean().optional(),
+  asBidAsk: z.boolean().optional(),
+});
+const inlineSchema13 = z
+  .object({
+    q: z.string().max(120).optional(),
+    offerType: z.enum(['one_time', 'subscription']).optional(),
+    assetId: z.string().max(32).optional(),
+    sort: z.enum(['newest', 'priceAsc', 'priceDesc', 'title']).optional(),
+    limit: z.number().int().positive().max(50).optional(),
+    cursor: z.string().max(512).optional(),
+  })
+  .optional();
+const inlineSchema14 = z.object({
+  items: z.array(marketReviewedListingSchema.extend({ vendorListingCount: z.number().int().nonnegative() })),
+  nextCursor: z.string().nullable(),
+});
+const inlineSchema15 = z.object({ listingId: z.string().guid().optional() }).optional();
+const inlineSchema16 = z.object({ listingId: z.string().guid().optional() }).optional();
+const inlineSchema17 = z.object({ from: z.string().max(64).optional(), to: z.string().max(64).optional() }).optional();
+const inlineSchema18 = z.object({
+  from: z.string().datetime(),
+  to: z.string().datetime(),
+  assets: z.array(
+    z.object({
+      assetId: z.string(),
+      gross: z.string(),
+      commission: z.string(),
+      net: z.string(),
+    }),
+  ),
+  sales: z.array(
+    z.object({
+      purchaseId: z.string().guid(),
+      listingId: z.string().guid(),
+      assetId: z.string(),
+      gross: z.string(),
+      commission: z.string(),
+      net: z.string(),
+      ledgerTxId: z.string().guid(),
+      settledAt: z.string().datetime(),
+    }),
+  ),
+});
+const inlineSchema19 = z.object({ vendorId: z.string().guid() });
+const inlineSchema20 = z.object({
+  vendorId: z.string().guid(),
+  count: z.string(),
+  mean: z.string().nullable(),
+  meanRounding: z.literal(REVIEW_MEAN_ROUNDING),
+});
+
 export function createMarketRouter(
   vendors: VendorService,
   commerce?: CommerceService,
@@ -305,7 +329,7 @@ export function createMarketRouter(
 ) {
   return router({
     /**
-     * Apply to be a vendor. One application per account; status is not an input.
+     * External: Apply to be a vendor. One application per account; status is not an input.
      *
      * Named `applyAsVendor` rather than `apply` because tRPC reserves `apply` as a
      * router key — a bare `apply` compiles and then throws at router construction.
@@ -322,7 +346,6 @@ export function createMarketRouter(
       marketRefusal,
     ),
 
-    /** The caller's own application. Null rather than a 404: "you have not applied" is an answer. */
     mine: mountRecord(
       MARKET_MINE,
       async ({ ctx }) => {
@@ -331,14 +354,6 @@ export function createMarketRouter(
       marketRefusal,
     ),
 
-    /**
-     * The operator queue. Defaults to undecided applications, oldest first.
-     *
-     * `limit` is optional here so omit reaches the service named refuse
-     * (`market.applications_list_limit_unset`) instead of a Zod "Required"
-     * that looks like a typo. Blank is not 50; pass 50 explicitly when that is
-     * the page you want.
-     */
     listApplications: mountRecord(
       MARKET_LIST_APPLICATIONS,
       async ({ input }) => {
@@ -351,17 +366,6 @@ export function createMarketRouter(
       marketRefusal,
     ),
 
-    /**
-     * Record an operator's decision and apply it.
-     *
-     * `decision` and `reason` come from the operator. `actorId` and `actorScope`
-     * come from the verified principal and the guard above — never from the
-     * request body, or the audit row records who the caller said they were.
-     *
-     * MFA + identity-issued action-bound approval. Typed-in `confirmOperatorId`
-     * is display attribution only — a second name is not a second person.
-     * `market:ops` is not INTERACTIVE_ONLY, so MFA is local like kyc.approve.
-     */
     vet: mountRecord(
       MARKET_VET,
       async ({ ctx, input }) => {
@@ -398,11 +402,6 @@ export function createMarketRouter(
     ),
 
     ops: router({
-      /**
-       * Settled volume, count, and commission per vendor and asset.
-       * Commission uses each purchase row's stored bps, floored like marketPurchase.
-       * Blank window or limit refuses. A session without market:ops never reaches this.
-       */
       sales: mountRecord(
         MARKET_OPS_SALES,
         async ({ input }) => {
@@ -423,11 +422,6 @@ export function createMarketRouter(
         marketRefusal,
       ),
 
-      /**
-       * Operator takedown. MFA is local because market:ops is not INTERACTIVE_ONLY.
-       * Identity approval type `market.takedown`, target id = listing id, expectedVersion `1`.
-       * Payload hash is marketActionPayloadHash('market.takedown', { listingId, reason }).
-       */
       takedownListing: mountRecord(
         MARKET_OPS_TAKEDOWN_LISTING,
         async ({ ctx, input }) => {
@@ -453,22 +447,8 @@ export function createMarketRouter(
         marketRefusal,
       ),
 
-      /**
-       * File a one-time listing under a product category. MFA is local because
-       * market:ops is not INTERACTIVE_ONLY. Actor is the principal, not the body.
-       * The slug and the audit row commit together. Replay is the business key.
-       * Strategy listings stay uncategorised in this slice.
-       */
       setListingCategory: scopedProcedure(MARKET_OPS_SCOPE)
-        .input(
-          z.object({
-            listingId: z.string().guid(),
-            /** Product slug. A string that is not the enum is market.category_invalid. */
-            category: z.string().max(64),
-            reason: z.string().max(2_000),
-            businessKey: z.string().max(128),
-          }),
-        )
+        .input(inlineSchema1)
         .output(categorySetOut)
         .mutation(async ({ ctx, input }) => {
           requireCommerce(commerce);
@@ -488,20 +468,9 @@ export function createMarketRouter(
         }),
     }),
 
-    /**
-     * Take a listing slot, if the caller's stake tier has one free.
-     *
-     * `ref` names what the slot is for and makes a retry idempotent — a dropped
-     * connection must not consume a second slot for the same listing. Stage 3
-     * passes a listing id.
-     *
-     * The applicant is always the PRINCIPAL: there is no vendorId input, because
-     * a slot claim that named its own vendor would let anyone spend somebody
-     * else's capacity.
-     */
     claimSlot: scopedProcedure('market:write', { module: 'market' })
-      .input(z.object({ ref: z.string().min(1).max(200) }))
-      .output(z.object({ claimed: z.boolean(), slot: marketSlotSchema }))
+      .input(inlineSchema2)
+      .output(inlineSchema3)
       .mutation(async ({ ctx, input }) => {
         try {
           return await vendors.claimSlot({ userId: ctx.principal.userId, ref: input.ref });
@@ -510,7 +479,6 @@ export function createMarketRouter(
         }
       }),
 
-    /** Give a slot back. `released: false` when it was not held — not a 404. */
     releaseSlot: mountRecord(
       MARKET_RELEASE_SLOT,
       async ({ ctx, input }) => {
@@ -524,33 +492,8 @@ export function createMarketRouter(
     ),
 
     proposePerpMarket: scopedProcedure('market:write', { module: 'market' })
-      .input(
-        z
-          .object({
-            clientProposalId: z.string().guid(),
-            // Empty strings reach the domain gate so the caller receives its
-            // typed missing-owner-decision code instead of an opaque Zod 400.
-            symbol: z.string().max(80),
-            settle: z.string().max(128),
-            oracleSource: z.string().max(256),
-            leverageCap: z.string().max(64),
-          })
-          .strict(),
-      )
-      .output(
-        z.object({
-          id: z.string().guid(),
-          proposerId: z.string().guid(),
-          symbol: z.string(),
-          settle: z.string(),
-          oracleSource: z.string(),
-          leverageCap: z.string(),
-          status: z.enum(['proposed', 'listed_unorderable', 'orderable']),
-          orderable: z.boolean(),
-          createdAt: z.string().datetime(),
-          updatedAt: z.string().datetime(),
-        }),
-      )
+      .input(inlineSchema4)
+      .output(inlineSchema5)
       .mutation(async ({ ctx, input }) => {
         if (!perpProposals) {
           throw new TRPCError({ code: 'PRECONDITION_FAILED', message: 'market perpetual proposals are not wired in this process' });
@@ -562,14 +505,6 @@ export function createMarketRouter(
         }
       }),
 
-    /**
-     * The caller's slot position, with capacity re-read from svc-token.
-     *
-     * `usable` rather than `held` is the number that answers "may this vendor
-     * present as listed" — see `slot-access.ts`. A vendor who has unstaked reads
-     * `usable: 0` here immediately, which is what makes DoD clause 5 hold
-     * without svc-market subscribing to an unstake event that does not exist.
-     */
     slots: mountRecord(
       MARKET_SLOTS,
       async ({ ctx }) => {
@@ -582,19 +517,6 @@ export function createMarketRouter(
       marketRefusal,
     ),
 
-    /**
-     * One listed vendor's public profile (Stage 3).
-     *
-     * NOT_FOUND covers every "you cannot see this vendor" — unknown id, never
-     * approved, suspended, holds no slot, or has unstaked below the tier that
-     * paid for their slots. One answer for all five, so nobody can use this
-     * endpoint to work out who was suspended. See `publicProfile`.
-     *
-     * `market.stake_unavailable` is deliberately NOT flattened into that: it
-     * reaches `mapError` and becomes a 500. A 404 would tell a caller this vendor
-     * does not exist, which is false, cacheable, and would still be being served
-     * long after svc-token came back.
-     */
     profile: mountRecord(
       MARKET_PROFILE,
       async ({ input }) => {
@@ -612,19 +534,6 @@ export function createMarketRouter(
       marketRefusal,
     ),
 
-    /**
-     * The public directory of listed vendors, in registration order.
-     *
-     * Registration order and nothing else: ranking and featured placement are the
-     * owner's (§8). A page can be shorter than `limit` when a vendor on it has
-     * dropped below their tier, and an svc-token outage empties it — nobody
-     * appears rather than everybody.
-     *
-     * `limit` is optional here so omit reaches the service named refuse
-     * (`market.listed_vendors_list_limit_unset`) instead of a Zod "Required"
-     * that looks like a typo. Blank is not 20; pass 20 explicitly when that is
-     * the page you want.
-     */
     listed: mountRecord(
       MARKET_LISTED,
       async ({ input, signal }) => {
@@ -637,18 +546,9 @@ export function createMarketRouter(
       marketRefusal,
     ),
 
-    /**
-     * The same directory, one page at a time, with where the next page resumes.
-     *
-     * `nextCursor: null` is the only "there are no more listed vendors". A page
-     * shorter than `limit` with a cursor means this request checked as many
-     * candidates as one page may (`LISTED_CANDIDATE_FACTOR`) and the rest are
-     * behind the cursor — newer eligible vendors are never hidden behind older
-     * ineligible ones. A closed connection aborts the pending stake reads.
-     */
     listedPage: publicProcedure
-      .input(z.object({ limit: z.number().int().positive().max(50).optional(), cursor: z.string().guid().optional() }).optional())
-      .output(z.object({ vendors: z.array(marketPublicVendorSchema), nextCursor: z.string().guid().nullable() }))
+      .input(inlineSchema6)
+      .output(inlineSchema7)
       .query(async ({ input, signal }) => {
         try {
           return await vendors.listedVendorsPage({ limit: input?.limit, cursor: input?.cursor, signal });
@@ -657,17 +557,9 @@ export function createMarketRouter(
         }
       }),
 
-    /**
-     * The audit trail for one application, newest first.
-     *
-     * `limit` is optional here so omit reaches the service named refuse
-     * (`market.history_limit_unset`) instead of a Zod "Required" that looks
-     * like a typo. Blank is not 50; pass 50 explicitly when that is the page
-     * you want.
-     */
     history: scopedProcedure(MARKET_OPS_SCOPE)
-      .input(z.object({ vendorId: z.string().guid(), limit: z.number().int().positive().max(200).optional() }))
-      .output(z.array(marketStatusEventSchema))
+      .input(inlineSchema8)
+      .output(inlineSchema9)
       .query(async ({ input }) => {
         try {
           return await vendors.history(input.vendorId, input.limit);
@@ -676,11 +568,6 @@ export function createMarketRouter(
         }
       }),
 
-    /**
-     * Whether this deployment has a house commission rate. Blank config is the
-     * refuse-closed default — createListing, public catalogue, and purchase
-     * will not invent a rate (D26-P1-M2).
-     */
     commerceProgramme: mountRecord(
       MARKET_COMMERCE_PROGRAMME,
       () => {
@@ -697,7 +584,6 @@ export function createMarketRouter(
       async ({ ctx, input }) => {
         requireCommerce(commerce);
         try {
-          // Blank MARKET_HOUSE_COMMISSION_BPS refuses before insert/slot claim.
           return await commerce.createListing({ userId: ctx.principal.userId, ...input });
         } catch (err) {
           mapError(err);
@@ -706,11 +592,6 @@ export function createMarketRouter(
       marketRefusal,
     ),
 
-    /**
-     * Strategy marketplace publish — same shop as createListing.
-     * Always a subscription with periodSeconds. Stake gate is claimSlot.
-     * No profit-share input. Catalogue ranking is not this door.
-     */
     createStrategyListing: mountRecord(
       MARKET_CREATE_STRATEGY_LISTING,
       async ({ ctx, input }) => {
@@ -724,25 +605,8 @@ export function createMarketRouter(
       marketRefusal,
     ),
 
-    /**
-     * One-time listing that names a product category. Not a strategy.
-     * Blank category and blank price refuse by name. An unknown slug is
-     * market.category_invalid. createListing may omit the category.
-     */
     createNonStrategyListing: scopedProcedure('market:write', { module: 'market' })
-      .input(
-        z
-          .object({
-            title: z.string().min(1).max(120),
-            description: z.string().min(1).max(4_000),
-            assetId: z.string().min(1).max(32),
-            /** Decimal string. Blank reaches the service refuse — not a free price. */
-            price: z.string().max(64).optional(),
-            /** Product slug. Omit and whitespace are `market.listing_category_unset`. */
-            category: z.string().max(64).optional(),
-          })
-          .strict(),
-      )
+      .input(inlineSchema10)
       .output(marketListingSchema.extend({ category: z.string().min(1).max(32) }))
       .mutation(async ({ ctx, input }) => {
         requireCommerce(commerce);
@@ -766,11 +630,6 @@ export function createMarketRouter(
       marketRefusal,
     ),
 
-    /**
-     * Caller's listings. `limit` optional so omit reaches
-     * `market.my_listings_list_limit_unset`. Blank is not 50; pass 50
-     * explicitly when that is the page you want.
-     */
     myListings: mountRecord(
       MARKET_MY_LISTINGS,
       async ({ ctx, input }) => {
@@ -784,49 +643,24 @@ export function createMarketRouter(
       marketRefusal,
     ),
 
-    /**
-     * PTX-M06-R06 / R09 — public market-data honesty door.
-     * L3/queue/executable L3 refuse by name. Index/mark never a bid/ask.
-     */
     marketData: router({
       policy: publicProcedure.query(() => describeMarketDataHonesty()),
-      book: publicProcedure
-        .input(
-          z.object({
-            marketId: z.string().min(1).max(128),
-            product: z.enum(['L1', 'L2', 'L3', 'queue', 'executable_l3']),
-          }),
-        )
-        .query(({ input }) => {
-          try {
-            return requestBook(input);
-          } catch (err) {
-            mapError(err);
-          }
-        }),
-      quote: publicProcedure
-        .input(
-          z.object({
-            kind: z.enum(['native_executable', 'implied', 'synthetic', 'indicative', 'index', 'mark']),
-            price: quotePriceSchema,
-            asNativeExecutable: z.boolean().optional(),
-            asBidAsk: z.boolean().optional(),
-          }),
-        )
-        .query(({ input }) => {
-          try {
-            return presentQuote(input);
-          } catch (err) {
-            mapError(err);
-          }
-        }),
+      book: publicProcedure.input(inlineSchema11).query(({ input }) => {
+        try {
+          return requestBook(input);
+        } catch (err) {
+          mapError(err);
+        }
+      }),
+      quote: publicProcedure.input(inlineSchema12).query(({ input }) => {
+        try {
+          return presentQuote(input);
+        } catch (err) {
+          mapError(err);
+        }
+      }),
     }),
 
-    /**
-     * Live venue catalogue. Listing which assets is owner SOCKET (P0-06).
-     * Unpinned / pin-is-not-a-set named-refuse. Never invents a market id.
-     * Public so a missing procedure cannot look like 404.
-     */
     liveMarkets: publicProcedure.query(() => {
       try {
         listLiveMarkets();
@@ -835,7 +669,6 @@ export function createMarketRouter(
       }
     }),
 
-    /** Alias of `liveMarkets` — a `/trpc/listedAssets` 404 would look like "not a door". */
     listedAssets: publicProcedure.query(() => {
       try {
         listLiveMarkets();
@@ -844,12 +677,6 @@ export function createMarketRouter(
       }
     }),
 
-    /**
-     * One shopfront listing by id (MC-market-01). Public, like `listings`.
-     * Unknown and not-on-the-shopfront are both `market.listing_not_found`.
-     * Blank commission is `market.commission_not_configured`, before the read.
-     * No seller user id. Performance is the seller's track record from stored fills (listingPerformance).
-     */
     listing: mountRecord(
       MARKET_LISTING,
       async ({ input }) => {
@@ -879,12 +706,6 @@ export function createMarketRouter(
       marketRefusal,
     ),
 
-    /**
-     * Public catalogue — empty when commission blank; else listed vendors only.
-     * `limit` optional so omit reaches `market.public_listings_list_limit_unset`.
-     * Blank is not 50; pass 50 explicitly when that is the page you want.
-     * Order is `created_at ASC, id ASC`. Search and paging are `listingsPage`.
-     */
     listings: mountRecord(
       MARKET_LISTINGS,
       async ({ input }) => {
@@ -898,30 +719,9 @@ export function createMarketRouter(
       marketRefusal,
     ),
 
-    /**
-     * Paged public catalogue. `sort` is required: omit or blank is
-     * `market.listings_sort_unset` (BAD_REQUEST). No default order.
-     * `limit` optional so omit reaches `market.public_listings_list_limit_unset`.
-     */
     listingsPage: publicProcedure
-      .input(
-        z
-          .object({
-            q: z.string().max(120).optional(),
-            offerType: z.enum(['one_time', 'subscription']).optional(),
-            assetId: z.string().max(32).optional(),
-            sort: z.enum(['newest', 'priceAsc', 'priceDesc', 'title']).optional(),
-            limit: z.number().int().positive().max(50).optional(),
-            cursor: z.string().max(512).optional(),
-          })
-          .optional(),
-      )
-      .output(
-        z.object({
-          items: z.array(marketReviewedListingSchema.extend({ vendorListingCount: z.number().int().nonnegative() })),
-          nextCursor: z.string().nullable(),
-        }),
-      )
+      .input(inlineSchema13)
+      .output(inlineSchema14)
       .query(async ({ input }) => {
         requireCommerce(commerce);
         try {
@@ -938,10 +738,6 @@ export function createMarketRouter(
         }
       }),
 
-    /**
-     * Product category enum for one-time listings. Not an owner env list.
-     * Strategy listings stay uncategorised for now.
-     */
     listingCategories: mountRecord(
       MARKET_LISTING_CATEGORIES_READ,
       () => {
@@ -955,11 +751,6 @@ export function createMarketRouter(
       marketRefusal,
     ),
 
-    /**
-     * One-time listings in one product category. Omit / blank category is
-     * not the whole catalogue. Omit limit is not 50. Strategy rows are excluded.
-     * Short page only — a cursor for this page is a later slice.
-     */
     listingsByCategory: mountRecord(
       MARKET_LISTINGS_BY_CATEGORY,
       async ({ input }) => {
@@ -976,11 +767,7 @@ export function createMarketRouter(
       marketRefusal,
     ),
 
-    /**
-     * Automatic recurring charge is not built (no second recipe / scheduler).
-     * One period is `purchase`. Public so a missing procedure cannot look like 404.
-     */
-    subscribe: publicProcedure.input(z.object({ listingId: z.string().guid().optional() }).optional()).mutation(async () => {
+    subscribe: publicProcedure.input(inlineSchema15).mutation(async () => {
       try {
         refuseRecurringSubscribe();
       } catch (err) {
@@ -988,8 +775,7 @@ export function createMarketRouter(
       }
     }),
 
-    /** Alias of `subscribe` — a `/trpc/recurring` 404 would look like "not a door". */
-    recurring: publicProcedure.input(z.object({ listingId: z.string().guid().optional() }).optional()).mutation(async () => {
+    recurring: publicProcedure.input(inlineSchema16).mutation(async () => {
       try {
         refuseRecurringSubscribe();
       } catch (err) {
@@ -997,10 +783,6 @@ export function createMarketRouter(
       }
     }),
 
-    /**
-     * One-time purchase. `purchaseId` is client-supplied so a retry is the same
-     * purchase. Blank commission config refuses before any post.
-     */
     purchase: mountRecord(
       MARKET_PURCHASE,
       async ({ ctx, input }) => {
@@ -1018,10 +800,6 @@ export function createMarketRouter(
       marketRefusal,
     ),
 
-    /**
-     * The buyer asks for a refund of a held purchase inside its refund window. The seller decides. Asking again returns
-     * the stored request. Outside held or after the window: `market.refund_not_held`.
-     */
     requestRefund: mountRecord(
       MARKET_REQUEST_REFUND,
       async ({ ctx, input }) => {
@@ -1035,11 +813,6 @@ export function createMarketRouter(
       marketRefusal,
     ),
 
-    /**
-     * The seller refunds a held purchase inside its window: the whole price returns to the buyer once
-     * (`market:refund:<purchase>:1`). Anyone but the seller: `market.refund_forbidden`. Released, or outside held:
-     * `market.refund_not_held`. A retry returns the refunded row.
-     */
     refund: mountRecord(
       MARKET_REFUND,
       async ({ ctx, input }) => {
@@ -1053,7 +826,6 @@ export function createMarketRouter(
       marketRefusal,
     ),
 
-    /** The seller's held purchases with a refund request, oldest first. Page size as `myPurchases`: omit refuses. */
     refundRequests: mountRecord(
       MARKET_REFUND_REQUESTS,
       async ({ ctx, input }) => {
@@ -1067,11 +839,6 @@ export function createMarketRouter(
       marketRefusal,
     ),
 
-    /**
-     * Caller's purchases. `limit` optional so omit reaches
-     * `market.my_purchases_list_limit_unset`. Blank is not 50; pass 50
-     * explicitly when that is the page you want.
-     */
     myPurchases: mountRecord(
       MARKET_MY_PURCHASES,
       async ({ ctx, input }) => {
@@ -1085,38 +852,9 @@ export function createMarketRouter(
       marketRefusal,
     ),
 
-    /**
-     * Caller's settled sales. Window is required. Commission is each row's snapshot.
-     * `sales` are the ledger postings. A non-vendor is refused. No payout batch.
-     */
     myEarnings: scopedProcedure('market:read', { module: 'market' })
-      .input(z.object({ from: z.string().max(64).optional(), to: z.string().max(64).optional() }).optional())
-      .output(
-        z.object({
-          from: z.string().datetime(),
-          to: z.string().datetime(),
-          assets: z.array(
-            z.object({
-              assetId: z.string(),
-              gross: z.string(),
-              commission: z.string(),
-              net: z.string(),
-            }),
-          ),
-          sales: z.array(
-            z.object({
-              purchaseId: z.string().guid(),
-              listingId: z.string().guid(),
-              assetId: z.string(),
-              gross: z.string(),
-              commission: z.string(),
-              net: z.string(),
-              ledgerTxId: z.string().guid(),
-              settledAt: z.string().datetime(),
-            }),
-          ),
-        }),
-      )
+      .input(inlineSchema17)
+      .output(inlineSchema18)
       .query(async ({ ctx, input }) => {
         requireCommerce(commerce);
         try {
@@ -1130,11 +868,6 @@ export function createMarketRouter(
         }
       }),
 
-    /**
-     * Signal publishing (CB-bots-api-signal-05, -06, -07; J-copy-bots-otc-22). Publish vets the provider once against
-     * the owner's criteria and answers a retried key with the first signal. Fee models are free and a monthly fee; a
-     * profit share and an automatic recurring subscription are refused by name. Earnings are per asset, settled at sale.
-     */
     signals: router({
       criteria: mountRecord(
         MARKET_SIGNALS_CRITERIA,
@@ -1239,15 +972,8 @@ export function createMarketRouter(
       ),
 
       summary: scopedProcedure('market:read', { module: 'market' })
-        .input(z.object({ vendorId: z.string().guid() }))
-        .output(
-          z.object({
-            vendorId: z.string().guid(),
-            count: z.string(),
-            mean: z.string().nullable(),
-            meanRounding: z.literal(REVIEW_MEAN_ROUNDING),
-          }),
-        )
+        .input(inlineSchema19)
+        .output(inlineSchema20)
         .query(async ({ input }) => {
           requireReviews(reviews);
           try {

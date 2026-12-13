@@ -18,10 +18,6 @@ import { localeDateTime } from '@intafaced/i18n/display';
 
 type FeeRow = LeadEarnings['items'][number];
 
-/**
- * A lead's own desk (J-copy-bots-otc-06 #3 to #5): what the lead has earned, as fee-share rows only, and the lead's level.
- * A profit share and a maximum ratio can be asked for here; the service refuses both, and the refusal is shown as it comes.
- */
 export function LeadDesk({ api }: { api: RoomApi }) {
   const { t } = roomCopy.useCopy();
   const earnings = useLive((signal) => api.leadEarnings(signal), 'copy-lead-earnings', 30_000);
@@ -80,7 +76,7 @@ export function LeadDesk({ api }: { api: RoomApi }) {
           columns={columns}
           rows={data?.items ?? []}
           getRowId={(r) => `${r.followId}:${r.fillId}`}
-          status={earnings.status === 'loading' ? 'loading' : earnings.status === 'error' ? 'error' : 'ready'}
+          status={earnings.status}
           onRetry={earnings.reload}
           scroll
           emptyState={
@@ -130,10 +126,6 @@ export function LeadDesk({ api }: { api: RoomApi }) {
   );
 }
 
-/**
- * The leaderboard (J-copy-bots-otc-06 #6; CB-copy-23): each ranked category is asked for by name and the service's
- * refusal is shown with it. No ranking is drawn; only the stated empty state shows.
- */
 export function Leaderboard({ api }: { api: RoomApi }) {
   const { t } = roomCopy.useCopy();
   return (
@@ -151,7 +143,6 @@ export function Leaderboard({ api }: { api: RoomApi }) {
   );
 }
 
-/** One ranked category, asked for on its own; its last answer stays while a new client asks again. */
 function RankedCategory({ api, item }: { api: RoomApi; item: (typeof RANKINGS)[number] }) {
   const { t } = roomCopy.useCopy();
   const read = useResource(

@@ -195,7 +195,6 @@ if (!available) {
       expect(sent.map((e) => e.payload)).toEqual([{ userId: u.userId, freezeId: row!.id, since: done.since.toISOString() }]);
       expect(sent[0]!.idempotencyKey).toBe(`identity.self_freeze.frozen:${row!.id}`);
       expect(await relaySelfFreezeEvents({ sql: db.sql, bus, now: () => new Date() })).toBe(0);
-      // A repeat freeze while it is open is the same freeze: nothing new to announce.
       await auth.selfFreeze({ userId: u.userId, actor: me, reason: 'personal', password: PASSWORD });
       expect(await relaySelfFreezeEvents({ sql: db.sql, bus, now: () => new Date() })).toBe(0);
     });
@@ -275,9 +274,7 @@ if (!available) {
       const plain = await mintFreezeLink(db.sql, { userId: u.userId, email: first, purpose: 'password-changed' });
       await db.sql`UPDATE users SET email = ${moved} WHERE id = ${u.userId}`;
       await expect(auth.redeemFreezeLink({ token: plain! })).rejects.toMatchObject({ code: FREEZE_LINK_INVALID });
-      // The notice of that change goes to the old address, after the change: its link is bound to the new one.
       const change = await mintFreezeLink(db.sql, { userId: u.userId, email: first, purpose: 'email-change-notice' });
-      // Moving back to the first address does not revive the first link: the change notice deleted it.
       await db.sql`UPDATE users SET email = ${first} WHERE id = ${u.userId}`;
       await expect(auth.redeemFreezeLink({ token: plain! })).rejects.toMatchObject({ code: FREEZE_LINK_INVALID });
       await expect(auth.redeemFreezeLink({ token: change! })).rejects.toMatchObject({ code: FREEZE_LINK_INVALID });

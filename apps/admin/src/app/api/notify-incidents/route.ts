@@ -15,21 +15,6 @@ import {
   writePostmortem,
 } from '@/lib/notify/incidents-server';
 
-/**
- * The incident desk.
- *
- *   GET                                                   incidents (drafts too), templates, components, publish approvals
- *   POST { op: 'draft', basis, title, body, impact, components, parentId, resolves }   a draft incident or update
- *   POST { op: 'request', noticeId }                      ask identity for the approval this draft's publish spends
- *   POST { op: 'approve', noticeId, approvalId }          a second founder approves the draft as svc-notify holds it now
- *   POST { op: 'publish', noticeId, approvalId, operationId }   svc-notify spends the approval once
- *   POST { op: 'define-template', ...template } / { op: 'retire-template', id }
- *   POST { op: 'write-postmortem', incidentId, body, expectedVersion }   a postmortem draft on a resolved incident
- *   POST { op: 'request-postmortem' | 'approve-postmortem' | 'publish-postmortem', incidentId, ... }   as for a draft
- *
- * Founder-only. Each service records the founder from their own token. No money moves.
- */
-
 export const dynamic = 'force-dynamic';
 
 const NO_STORE = { 'cache-control': 'no-store' } as const;

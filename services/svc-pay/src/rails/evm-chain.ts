@@ -37,28 +37,6 @@ import { runDurableBroadcast } from './durable-broadcast.js';
 import { ERC20_TRANSFER_TOPIC, fromChainUnits, requireAsset, toChainUnits, type EvmAsset } from './evm-assets.js';
 import type { ChainSendLookup, ChainSendPeek, ChainSendRequest, ConfirmedTransfer, CryptoChainPort, SendDepth } from './chain-port.js';
 
-/**
- * LIVE EVM implementation of `CryptoChainPort`.
- *
- * This is what turns `crypto-native` from a sandbox into a rail that can move
- * value. `posture` is `'live'` — a returned txHash is look-up-able on the node
- * this port is pointed at. Pointing it at anvil makes the rail live against a
- * local chain; pointing it at a public RPC makes it live against that chain.
- * The code does not invent a production network decision; the operator does, by
- * supplying `PAY_CRYPTO_RPC_URL` + `PAY_CRYPTO_CHAIN_ID`.
- *
- * Acceptance addresses come from an injected `DepositAddressSource` (no seed phrase in settings). The testnet source derives at
- * path `m/44'/60'/0'/<high>/<low>`, where `high` and `low` are the two 31-bit
- * halves (bits 31-61 and 0-30) of keccak256(`${paymentId}:${assetId}`). The
- * address is a pure function of the payment, so a restart gives the same one.
- * To recover funds by hand, recompute that path from the payment id and asset.
- * Occupancy is still process-local, so a clash between two payments in one
- * process (about 2^-62 per pair) refuses rather than walking to another index.
- *
- * Outbound sends are signed by an injected `EvmSigner` (no key in settings) and
- * journalled in the `BroadcastStore`, so a retried business key never broadcasts twice.
- */
-
 const ERC20_TRANSFER_ABI = [
   {
     type: 'function',
@@ -76,22 +54,11 @@ export interface EvmLiveChainOptions {
   readonly rpcUrl: string;
   readonly chainId: number;
   readonly chainName?: string;
-  /**
-   * Hands out per-payment acceptance addresses. The seed phrase lives behind this interface, never in settings. `null` is
-   * a watch-only chain (custody layer off): it watches a business's own wallet and refuses every address of ours with
-   * `pay.deposit_source_unset`.
-   */
   readonly deposits: DepositAddressSource | null;
-  /** Durable deposit address assignment journal. Defaults to single-process MemoryDepositAddressStore in tests/dev. */
   readonly depositAddresses?: DepositAddressStore;
-  /**
-   * Signs outbound payouts/refunds. The key lives behind this interface, never in settings. `null` is a watch-only chain
-   * (custody layer off): every send refuses with `pay.signer_unset` before anything is claimed or signed.
-   */
   readonly signer: EvmSigner | null;
   readonly assets: ReadonlyMap<string, EvmAsset>;
   readonly broadcasts: BroadcastStore;
-  /** How deep a transfer must be before we report it as finalized. Owner-published — never invent 6. */
   readonly minConfirmations: number;
   readonly requestTimeoutMs?: number;
 }
@@ -99,9 +66,7 @@ export interface EvmLiveChainOptions {
 export interface FinalizedInbound {
   readonly address: string;
   readonly transfer: ConfirmedTransfer;
-  /** Block the inbound landed in — watcher cursor, not money. */
   readonly blockNumber: bigint;
-  /** EVM log index, or transaction index for native value transfers. */
   readonly logIndex: number;
 }
 
@@ -119,15 +84,9 @@ interface ObservedInbound extends ConfirmedTransfer {
   readonly address: Address;
   readonly blockNumber: bigint;
   readonly logIndex: number;
-  /** True only after this refresh re-read a receipt that still contains the transfer. */
   readonly inReceipt: boolean;
 }
 
-/**
- * The outbound transaction was included, and the receipt is not a success.
- * The hash may already be in the broadcast journal — it left this process —
- * but `send` must not hand it back as a completed transfer.
- */
 export class EvmSendRevertedError extends Error {
   readonly code = 'pay.evm_send_reverted';
   readonly txHash: string;
@@ -156,9 +115,7 @@ export class EvmLiveChain implements CryptoChainPort {
 
   private readonly byPayment = new Map<string, AddressBookEntry>();
   private readonly byAddress = new Map<string, AddressBookEntry>();
-  /** One row per address + tx + log. An address holds every inbound. */
   private readonly observed = new Map<string, ObservedInbound>();
-  /** Observation keys already handed to the watcher after webhook 2xx/202. */
   private readonly finalizedEmitted = new Set<string>();
 
   private scanCursor = 0n;
@@ -203,7 +160,6 @@ export class EvmLiveChain implements CryptoChainPort {
     return this.requireSigner().signer.address;
   }
 
-  /** A watch-only chain (custody layer off) has no signer: every send refuses here, typed, before any claim. */
   private requireSigner(): { readonly signer: EvmSigner; readonly wallet: WalletClient } {
     if (!this.signer || !this.wallet) {
       throw new SignerUnsetError('this chain is watch-only (custody layer off): it sends nothing.');
@@ -211,7 +167,6 @@ export class EvmLiveChain implements CryptoChainPort {
     return { signer: this.signer, wallet: this.wallet };
   }
 
-  /** A watch-only chain (custody layer off) has no deposit source: no address of ours is handed out, restored or imported. */
   private requireDeposits(): DepositAddressSource {
     if (!this.deposits) {
       throw new DepositSourceUnsetError('this chain is watch-only (custody layer off): it hands out no address of ours.');
@@ -219,7 +174,6 @@ export class EvmLiveChain implements CryptoChainPort {
     return this.deposits;
   }
 
-  /** Chain id only. Not `refresh()` — that scans blocks. */
   async ping(): Promise<void> {
     const id = await this.public.getChainId();
     if (id !== this.options.chainId) {
@@ -231,11 +185,6 @@ export class EvmLiveChain implements CryptoChainPort {
     return this.depositAddresses.get(this.options.chainId, paymentId, assetId);
   }
 
-  /**
-   * Import a verified original deposit address assignment (for example from a prior
-   * verified derivation log) into the durable journal. Refuses unless this source
-   * actually derives `address` at `(derivationIndex, derivationPath)`.
-   */
   async importVerifiedDepositAddress(input: {
     readonly paymentId: string;
     readonly assetId: string;
@@ -280,12 +229,6 @@ export class EvmLiveChain implements CryptoChainPort {
     return record;
   }
 
-  /**
-   * Mark an unverifiable historical deposit assignment as unavailable so no new call
-   * guesses its derivation index from a hash. If an open payment already handed out a
-   * recorded address, reserving it here prevents collisions while keeping open payment
-   * identity intact.
-   */
   async markUnavailableDepositAddress(input: {
     readonly paymentId: string;
     readonly assetId: string;
@@ -305,16 +248,6 @@ export class EvmLiveChain implements CryptoChainPort {
     return record;
   }
 
-  /**
-   * Restore a pre-journal open payment that already recorded an acceptance address (`payments.rail_ref`).
-   *
-   * If the journal already holds an assigned row, it must match `recordedAddress` and is re-watched.
-   * If no journal row exists yet and `recordedAddress` matches the source's primary derivation at
-   * `offset = 0` (and passes source verification when supported), it is verifiably original and is
-   * journalled as `assigned` so subsequent `acceptanceAddress` / `CryptoNativeAdapter.authorize` polls
-   * continue seamlessly. Only a real mismatch (such as an older unproven collision walk) is marked
-   * `unavailable` while keeping its watch and collision reservation intact until verified import.
-   */
   async restoreRecordedDepositAddress(input: {
     readonly paymentId: string;
     readonly assetId: string;
@@ -477,11 +410,6 @@ export class EvmLiveChain implements CryptoChainPort {
     );
   }
 
-  /**
-   * A business's own receiving address, watched for one payment. Not derived here and not ours: `index` is -1, and no
-   * send ever names it. Two payments are never given one address (svc-pay's address book refuses it), so a collision
-   * here is a bug and refuses.
-   */
   async watchAddress(paymentId: string, assetId: string, address: string): Promise<string> {
     requireAsset(this.assets, assetId);
     if (!isAddress(address)) throw new Error('A receiving address must be an EVM address');
@@ -519,12 +447,7 @@ export class EvmLiveChain implements CryptoChainPort {
   async lookupSend(idempotencyKey: string): Promise<ChainSendLookup> {
     const hash = await this.broadcasts.get(idempotencyKey);
     if (hash) return { state: 'sent', txHash: hash, amount: null, assetId: null };
-    // Signed bytes are journalled before the broadcast RPC. No hash yet means
-    // the send may already have left. That is not proof it did not.
     if (await this.broadcasts.hasSigned(idempotencyKey)) return { state: 'unknown' };
-    // A caller reverses the hold on `not_sent` (PayoutQuery.tla, NeverPaidTwice), so the answer closes the key: closed,
-    // no send ever leaves under it (one still signing fails at putSigned); held, a send journalled signed bytes and may
-    // have left.
     const closed = await this.broadcasts.close(idempotencyKey);
     if (closed === 'held') {
       const landed = await this.broadcasts.get(idempotencyKey);
@@ -541,11 +464,6 @@ export class EvmLiveChain implements CryptoChainPort {
     return { state: 'none' };
   }
 
-  /**
-   * The depth of the send journalled under this key: the block that mined it and every block since. No hash journalled, no
-   * receipt yet, or a node that does not answer is `null` or 0, never a guess. A reverted receipt never counts as confirmed:
-   * it reads `{ reverted: true, depth }`, so the caller can give the hold back once the revert itself is deep enough.
-   */
   async sendDepth(idempotencyKey: string): Promise<SendDepth> {
     const hash = await this.broadcasts.get(idempotencyKey);
     if (!hash) return null;
@@ -558,10 +476,6 @@ export class EvmLiveChain implements CryptoChainPort {
   }
 
   async send(request: ChainSendRequest): Promise<{ txHash: string }> {
-    // Class M / DIRECTION §3.1: shape-check BEFORE claim → sign → putSigned →
-    // sendRaw → put hash → wait. isAddress after claim left a permanent
-    // __pending__ poison on a bad `to`. Signed bytes land before any broadcast
-    // RPC so crash-resume rebroadcasts the identical payload (not a second spend).
     if (!this.signer && (await this.broadcasts.close(request.idempotencyKey)) === 'held') {
       throw new Error(`send ${request.idempotencyKey} was signed before this chain went watch-only; its outcome is unknown`);
     }
@@ -603,7 +517,6 @@ export class EvmLiveChain implements CryptoChainPort {
       broadcast: async (signedRaw) => this.public.sendRawTransaction({ serializedTransaction: signedRaw as Hex }),
     });
 
-    // Owner depth, not viem's one-block default. A non-success receipt is a refusal.
     const receipt = await this.public.waitForTransactionReceipt({
       hash: stored as Hex,
       confirmations: this.minConfirmations,
@@ -614,11 +527,6 @@ export class EvmLiveChain implements CryptoChainPort {
     return { txHash: stored };
   }
 
-  /**
-   * Advance the tip and index new inbound transfers to watched addresses.
-   *
-   * Safe to call from `inboundTransfer` and from the watcher loop.
-   */
   async refresh(): Promise<void> {
     this.tip = await this.public.getBlockNumber();
     if (!this.started) {
@@ -627,27 +535,16 @@ export class EvmLiveChain implements CryptoChainPort {
       this.started = true;
     }
 
-    // An empty watch set must not move the cursor to tip+1. The first refresh
-    // after a restart often runs before open payments are registered again;
-    // jumping the cursor would discard the lookback and skip native deposits
-    // already mined. The cursor stays at the lookback until a later refresh
-    // has addresses and scans those blocks.
     if (this.byAddress.size === 0) {
       await this.recomputeConfirmations();
       return;
     }
 
-    // Keep the original range until every native block and configured token
-    // scan succeeds. A failed later RPC must retry earlier observations with
-    // their same transaction/log identity rather than discard the whole range.
     const fromBlock = this.scanCursor;
     const toBlock = this.tip;
 
     for (let blockNumber = fromBlock; blockNumber <= toBlock; blockNumber += 1n) {
       const block = await this.public.getBlock({ blockNumber, includeTransactions: true });
-      // Read the watch set for this block. acceptanceAddress may add an address
-      // during the awaited getBlock; a snapshot taken before the walk would
-      // miss it on every block still ahead while the cursor still advances.
       for (const tx of block.transactions) {
         if (typeof tx === 'string') continue;
         if (!tx.to) continue;
@@ -675,14 +572,6 @@ export class EvmLiveChain implements CryptoChainPort {
     if (fromBlock <= toBlock) this.scanCursor = toBlock + 1n;
   }
 
-  /**
-   * Transfers that have reached `minConfirmations` and have not yet been
-   * successfully delivered by the watcher. **Does not mark** — call
-   * `markFinalizedEmitted` only after webhook 2xx/202 so a failed POST retries.
-   *
-   * Tip distance is not enough. An observation is omitted when this refresh
-   * did not re-read a receipt that still contains the transfer.
-   */
   drainFinalized(): FinalizedInbound[] {
     const ready = [...this.observed.entries()]
       .filter(([key, observed]) => {
@@ -699,10 +588,6 @@ export class EvmLiveChain implements CryptoChainPort {
     }));
   }
 
-  /**
-   * Every inbound whose transfer this refresh re-read in a receipt, finalized or not, delivered or not. The deposit record
-   * follows these for confirmation progress; it moves no money. Same order as the watcher cursor.
-   */
   observedInbound(): FinalizedInbound[] {
     return [...this.observed.values()]
       .filter((observed) => observed.inReceipt)
@@ -715,10 +600,6 @@ export class EvmLiveChain implements CryptoChainPort {
       }));
   }
 
-  /**
-   * Every inbound seen and not yet delivered, in a receipt this refresh or not: the watcher's cursor never passes one. A
-   * transfer whose receipt read failed this refresh is here though `drainFinalized` leaves it out.
-   */
   undeliveredInbound(): ChainWatcherCursor[] {
     return [...this.observed.entries()]
       .filter(([key]) => !this.finalizedEmitted.has(key))
@@ -726,13 +607,6 @@ export class EvmLiveChain implements CryptoChainPort {
       .map(([, observed]) => ({ blockNumber: observed.blockNumber.toString(), txHash: observed.txHash, logIndex: observed.logIndex }));
   }
 
-  /**
-   * Record successful webhook delivery for one inbound at this address.
-   *
-   * The watcher calls this once per drained item, in cursor order. Each call
-   * marks the earliest unmarked finalized inbound so a later log or a later
-   * transaction to the same address is still drained.
-   */
   markFinalizedEmitted(address: string): void {
     const addr = address.toLowerCase();
     const pending = [...this.observed.entries()]
@@ -748,7 +622,6 @@ export class EvmLiveChain implements CryptoChainPort {
     this.finalizedEmitted.add(first[0]);
   }
 
-  /** Test helper — force the scan cursor (e.g. after anvil restart). */
   resetScan(fromBlock = 0n): void {
     this.scanCursor = fromBlock;
     this.started = true;
@@ -765,8 +638,6 @@ export class EvmLiveChain implements CryptoChainPort {
     blockNumber: bigint;
     logIndex: number;
   }): void {
-    // Same tx and same log updates that one row. A different log index is a
-    // second inbound — its amount stays. A different txHash is recorded too.
     const key = observationKey(input.address, input.txHash, input.logIndex);
     const confirmations = Number(this.tip - input.blockNumber + 1n);
     const next: ObservedInbound = {
@@ -786,7 +657,6 @@ export class EvmLiveChain implements CryptoChainPort {
   private async scanErc20(fromBlock: bigint, toBlock: bigint): Promise<void> {
     const erc20 = [...this.assets.values()].filter((a): a is Extract<EvmAsset, { kind: 'erc20' }> => a.kind === 'erc20');
     if (erc20.length === 0) return;
-    // Nothing new since the cursor already passed the tip.
     if (fromBlock > toBlock) return;
 
     for (const asset of erc20) {
@@ -838,7 +708,6 @@ export class EvmLiveChain implements CryptoChainPort {
     for (const [key, observed] of [...this.observed.entries()]) {
       const receipt = await this.receiptFor(observed.txHash as Hex);
       if (!receipt || !this.transferStillInReceipt(observed, receipt)) {
-        // A dropped or reverted transfer must not age in on tip distance.
         this.observed.set(key, { ...observed, inReceipt: false, confirmations: 0 });
         continue;
       }
@@ -857,8 +726,6 @@ export class EvmLiveChain implements CryptoChainPort {
     try {
       return (await this.public.getTransactionReceipt({ hash: txHash })) ?? null;
     } catch {
-      // Missing receipt, or the node did not answer. This refresh has not
-      // seen the transfer, so it must not count as confirmed.
       return null;
     }
   }
@@ -896,7 +763,6 @@ function observationKey(address: string, txHash: string, logIndex: number): stri
   return `${address.toLowerCase()}:${txHash.toLowerCase()}:${logIndex}`;
 }
 
-/** Same order as the watcher cursor: block, log index, tx hash. */
 function compareObserved(a: ObservedInbound, b: ObservedInbound): number {
   if (a.blockNumber < b.blockNumber) return -1;
   if (a.blockNumber > b.blockNumber) return 1;
@@ -915,18 +781,11 @@ function toTransfer(observed: ObservedInbound): ConfirmedTransfer {
   };
 }
 
-/** Stable HD slot for a payment and asset. Process occupancy is tracked separately. */
 export function stableDepositIndex(paymentId: string, assetId: string): number {
   const digest = keccak256(toBytes(`${paymentId}:${assetId}`));
   return Number(BigInt(digest) & 0x7fff_ffffn);
 }
 
-/**
- * Host stays so an operator can see which endpoint failed.
- * Userinfo, every path segment, and the query are blank: providers put the
- * key in the last segment (`/v2/<key>`), in a single segment (`/<key>`),
- * or in the query (`?apikey=`). This string is what `description` publishes.
- */
 function redactRpc(url: string): string {
   try {
     const u = new URL(url);

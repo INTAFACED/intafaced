@@ -1,18 +1,3 @@
-//! The `ops-reads` slice: the five service doors only svc-ops calls (`s2s-http.ts`). Each is a read: no lock it holds
-//! past its own statement, no write, no path into a post.
-//!
-//! - `feeRevenue` (`ledger/fee-revenue.ts`, `PostgresLedger.feeRevenue`): per venue and asset over a half-open window,
-//!   fees earned and returned on the `fees:*` house accounts and what each venue's Collect entries paid us.
-//! - `ownFunds` (`ledger/own-funds.ts`, `PostgresLedger.ownFunds`): every house and module account of ours with a
-//!   balance, customer money left out, and every own-funds place, in one statement.
-//! - `restoreWatermark` (`LedgerService.restoreWatermark`): the chain tip, live or as of the joint restore's cut-off.
-//! - `reconciliationEvaluations` (`listReconciliationEvaluations`): finished control runs after a cursor, oldest first.
-//! - `transactionsExist` (`ledger/transactions-exist.ts`): which asked transaction ids are booked, ids only.
-//!
-//! Every failure is a [`Failure`] the door answers through `httpError`: a refusal the caller can fix by its code, and a
-//! database error, a stored amount that does not read, or a stored row the contract no longer reads as the ledger's own
-//! 500.
-
 use postgres::{GenericClient, IsolationLevel};
 use service_kit::json::Json;
 use service_kit::money::{Amount, format_amount, parse_amount};
@@ -24,42 +9,30 @@ use crate::db::{Store, StoreError, transaction};
 use crate::door;
 use crate::errors::{self, Failure};
 
-/// `LEDGER_FEE_REVENUE_WINDOW_INVALID`.
 pub const FEE_REVENUE_WINDOW_INVALID: &str = "ledger.fee_revenue_window_invalid";
-/// `VENUE_BUILDER_FEE_PREFIX`: what a venue owes us in builder fees (`venueBuilderFeeReceivable`).
 pub const VENUE_BUILDER_FEE_PREFIX: &str = "venue-builder-fee:";
-/// `VENUE_BUILDER_ACCOUNT_PREFIX`: our builder account at a venue, an own-funds place (`venueBuilderAccount`).
 pub const VENUE_BUILDER_ACCOUNT_PREFIX: &str = "venue-builder-account:";
-/// `BUILDER_FEE_MODULE` (`recipes/builder-fee.ts`).
 pub const BUILDER_FEE_MODULE: &str = "trade";
-/// `BUILDER_FEE_COLLECT_REASON`: the reason `builderFeeReceive` (Collect) posts under.
 pub const BUILDER_FEE_COLLECT_REASON: &str = "trade.builder_fee.received";
-/// `MERCHANT_MONEY_PREFIXES` (`custody-layer.ts`): module pots that hold a merchant's own money.
 const MERCHANT_MONEY_PREFIXES: [&str; 2] = ["pay:clearing:", "pay:proceeds:"];
-/// `OWN_FUNDS_EXCLUDED_MODULE_PREFIXES`: module pots that hold someone else's money.
 pub const OWN_FUNDS_EXCLUDED_MODULE_PREFIXES: [&str; 4] = [
     "pay:clearing:",
     "pay:proceeds:",
     "ops:hold-confirm:",
     "campaigns:lock:",
 ];
-/// `OWN_FUNDS_EXCLUDED_HOUSE`: house pots that are not funds of ours.
 pub const OWN_FUNDS_EXCLUDED_HOUSE: [&str; 2] = ["burn", "futures-loss"];
-/// `OWN_FUNDS_PLACE_PREFIXES` with each place's kind (`PLACE_KIND`).
 pub const OWN_FUNDS_PLACES: [(&str, &str); 3] = [
     ("venue-builder-account:", "venue_builder_account"),
     ("partner-reserve:", "partner_reserve"),
     ("treasury-wallet:", "treasury_wallet"),
 ];
-/// `RECONCILIATION_EVALUATION_SETTLE_SECONDS`: a run shows in the feed once it has been finished this long.
 pub const RECONCILIATION_EVALUATION_SETTLE_SECONDS: i64 = 30;
 
-/// A timestamp column as `Date#toISOString()` gives it once postgres.js has read it: milliseconds, UTC.
 fn iso(column: &str) -> String {
     format!("to_char({column} AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS.MS\"Z\"')")
 }
 
-/// A database failure past the door: `httpError`'s 500, or a refusal by its own code.
 fn store(e: StoreError) -> Failure {
     match e.code {
         Some(code) if code.starts_with("ledger.") => Failure::Ledger {
@@ -82,17 +55,14 @@ impl From<postgres::Error> for Failure {
     }
 }
 
-/// `parseStoredAmount`: a stored numeric that does not read is the ledger's own fault.
 fn stored(text: &str) -> Result<Amount, Failure> {
     parse_amount(text).map_err(|_| Failure::Fault)
 }
 
-/// A string field of a parsed input (its schema has already required it).
 fn text<'a>(input: &'a Value, key: &str) -> &'a str {
     input.get(key).as_str().unwrap_or("")
 }
 
-/// A recorded schema run on a value: its output, or the ledger's own 500 (`schema.parse` throwing).
 fn contract(name: &str, value: &Json) -> Result<Json, Failure> {
     match door::parse(name, Value::from_json(value)) {
         Ok(Parsed::Ok(out)) => out.to_json().ok_or(Failure::Fault),
@@ -100,20 +70,15 @@ fn contract(name: &str, value: &Json) -> Result<Json, Failure> {
     }
 }
 
-// ── feeRevenue ────────────────────────────────────────────────────────────────────────────────────────────────────
-
-/// One venue and asset's fees over the window (`FeeRevenueRow`).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct FeeRevenueRow {
     pub venue_id: Option<String>,
     pub asset_id: String,
     pub earned: Amount,
     pub returned: Amount,
-    /// Null exactly when `venue_id` is null.
     pub collected: Option<Amount>,
 }
 
-/// `parseFeeRevenueInput` past its schema: the window as instants, refused when it is empty or inverted.
 pub fn fee_revenue_window(input: &Value) -> Result<(Instant, Instant), Failure> {
     let at = |k| zod_datetime(text(input, k), true).ok_or(Failure::Fault);
     let (from, to) = (at("from")?, at("to")?);
@@ -126,7 +91,6 @@ pub fn fee_revenue_window(input: &Value) -> Result<(Instant, Instant), Failure> 
     Ok((from, to))
 }
 
-/// `PostgresLedger.feeRevenue`: the sums run in the database, so nothing is buffered and no row cap clips the answer.
 pub fn fee_revenue(
     c: &mut impl GenericClient,
     from: Instant,
@@ -203,7 +167,6 @@ pub fn fee_revenue(
             let venue_id: Option<String> = r.try_get(0)?;
             let collected: Option<String> = r.try_get(4)?;
             Ok(FeeRevenueRow {
-                // A venue's fee with no Collect in the window is "0", the ledger's answer; a fee of our own has none.
                 collected: match &venue_id {
                     None => None,
                     Some(_) => Some(stored(collected.as_deref().unwrap_or("0"))?),
@@ -217,7 +180,6 @@ pub fn fee_revenue(
         .collect()
 }
 
-/// `serializeFeeRevenue`.
 pub fn fee_revenue_reply(from: Instant, to: Instant, rows: &[FeeRevenueRow]) -> Json {
     let assets = rows
         .iter()
@@ -246,9 +208,6 @@ pub fn fee_revenue_reply(from: Instant, to: Instant, rows: &[FeeRevenueRow]) -> 
     ])
 }
 
-// ── ownFunds ──────────────────────────────────────────────────────────────────────────────────────────────────────
-
-/// One house or module account with a balance (`OwnFundsRow`).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct OwnFundsRow {
     pub owner_type: String,
@@ -259,7 +218,6 @@ pub struct OwnFundsRow {
     pub balance: Amount,
 }
 
-/// One own-funds place as the ledger reads it (`OwnFundsPlaceRow`): zero or below; the negative is ours.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct OwnFundsPlaceRow {
     pub owner_id: String,
@@ -267,16 +225,13 @@ pub struct OwnFundsPlaceRow {
     pub balance: Amount,
 }
 
-/// What `ownFunds` read, in one snapshot.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct OwnFunds {
-    /// `asOf.toISOString()`: the database clock at the same statement.
     pub as_of: String,
     pub rows: Vec<OwnFundsRow>,
     pub places: Vec<OwnFundsPlaceRow>,
 }
 
-/// `isCustomerBalanceAccount` (`custody-layer.ts`): an account that holds a customer's money in our book.
 pub fn is_customer_balance_account(owner_type: &str, owner_id: &str) -> bool {
     match owner_type {
         "user" | "subaccount" => true,
@@ -287,7 +242,6 @@ pub fn is_customer_balance_account(owner_type: &str, owner_id: &str) -> bool {
     }
 }
 
-/// `excludedFromOwnFunds`: an account the own-funds read must never count.
 pub fn excluded_from_own_funds(owner_type: &str, owner_id: &str) -> bool {
     if is_customer_balance_account(owner_type, owner_id) {
         return true;
@@ -300,7 +254,6 @@ pub fn excluded_from_own_funds(owner_type: &str, owner_id: &str) -> bool {
         .any(|p| owner_id.starts_with(p))
 }
 
-/// `PostgresLedger.ownFunds`: one statement, so the balances and the places are one snapshot.
 pub fn own_funds(c: &mut impl GenericClient) -> Result<OwnFunds, Failure> {
     let modules: Vec<String> = OWN_FUNDS_EXCLUDED_MODULE_PREFIXES
         .iter()
@@ -364,8 +317,6 @@ pub fn own_funds(c: &mut impl GenericClient) -> Result<OwnFunds, Failure> {
     Ok(out)
 }
 
-/// `placeOf`: the place a row is, by its prefix, with what the book shows of ours there; a row that is not a place,
-/// shows less than nothing of ours or names no place is refused (`OwnFundsPlaceRowError`, the ledger's own 500).
 pub fn place_of(r: &OwnFundsPlaceRow) -> Result<Json, Failure> {
     let Some((prefix, kind)) = OWN_FUNDS_PLACES
         .iter()
@@ -388,8 +339,6 @@ pub fn place_of(r: &OwnFundsPlaceRow) -> Result<Json, Failure> {
     ]))
 }
 
-/// `serializeOwnFunds`: every row is checked again with the custody switch's own split, so a query that drifted from it
-/// refuses (`OwnFundsCustomerRowError`) rather than count customer money as ours.
 pub fn own_funds_reply(read: &OwnFunds) -> Result<Json, Failure> {
     if read
         .rows
@@ -421,9 +370,6 @@ pub fn own_funds_reply(read: &OwnFunds) -> Result<Json, Failure> {
     ]))
 }
 
-// ── restoreWatermark ──────────────────────────────────────────────────────────────────────────────────────────────
-
-/// Where the ledger stands, or stood (`position`, `integrity`, `lastWriteAt`).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Watermark {
     pub position: String,
@@ -431,8 +377,6 @@ pub struct Watermark {
     pub last_write_at: Option<String>,
 }
 
-/// `LedgerService.restoreWatermark`'s input: no body, `null` or `{}` is the live read; exactly `{ asOf }` is the read as
-/// of the cut-off. Anything else (a bare string, an array, other keys) is refused, never answered live.
 pub fn restore_as_of(body: Option<&Json>) -> Result<Option<String>, Failure> {
     let refused = || {
         Failure::ledger(
@@ -453,7 +397,6 @@ pub fn restore_as_of(body: Option<&Json>) -> Result<Option<String>, Failure> {
     }
 }
 
-/// `chain_tip is missing`: the ledger is not initialised.
 fn uninitialised() -> Failure {
     Failure::ledger(
         "ledger.uninitialised",
@@ -461,7 +404,6 @@ fn uninitialised() -> Failure {
     )
 }
 
-/// `PostgresLedger.restoreWatermark`: the chain tip's `seq` and hash, and the newest `posted_at`. No lock, no write.
 pub fn restore_watermark(c: &mut impl GenericClient) -> Result<Watermark, Failure> {
     let tips = c.query(
         "SELECT seq::text AS seq, hash FROM chain_tip WHERE id = true",
@@ -479,11 +421,6 @@ pub fn restore_watermark(c: &mut impl GenericClient) -> Result<Watermark, Failur
     })
 }
 
-/// `PostgresLedger.restoreWatermarkAsOf`: once the database clock is more than the skew bound past `as_of`, no post can
-/// still land at or before it. `FOR SHARE` on the tip waits out a post in flight and is released before the reads, so no
-/// post waits on them; the position is the chain prefix posted at or before the cut-off (0, the genesis tip, when none
-/// was). A blank bound refuses `ledger.skew_bound_unset`; a cut-off not yet that far past refuses
-/// `ledger.restore_asof_unanswerable`.
 pub fn restore_watermark_as_of(
     store: &Store,
     as_of: Instant,
@@ -543,7 +480,6 @@ pub fn restore_watermark_as_of(
     })
 }
 
-/// `restoreWatermark`'s reply (`RestoreWatermarkRead`); `asOf` is echoed as asked, and absent on a live read.
 pub fn restore_reply(at: &Watermark, read_at: Instant, as_of: Option<&str>) -> Json {
     let mut o = vec![
         ("service".to_owned(), Json::str("ledger")),
@@ -565,9 +501,6 @@ pub fn restore_reply(at: &Watermark, read_at: Instant, as_of: Option<&str>) -> J
     Json::Object(o)
 }
 
-// ── reconciliationEvaluations ─────────────────────────────────────────────────────────────────────────────────────
-
-/// `{ status: 'set', value }`, or `{ status: 'unset' }`.
 fn set_or_unset(value: Option<String>) -> Json {
     match value {
         Some(v) => Json::obj([("status", Json::str("set")), ("value", Json::String(v))]),
@@ -575,8 +508,6 @@ fn set_or_unset(value: Option<String>) -> Json {
     }
 }
 
-/// `toRun` without its account list (`const { accounts, ...run } = toRun(row)`): the stored run as `controls.runs`
-/// shows it.
 fn evaluated_run(r: &postgres::Row) -> Result<Json, Failure> {
     let run = RunRow::read(r)
         .and_then(|row| to_run(&row))
@@ -595,8 +526,6 @@ fn evaluated_run(r: &postgres::Row) -> Result<Json, Failure> {
     ))
 }
 
-/// `listReconciliationEvaluations` past its input check: finished runs that have settled, after the cursor, oldest
-/// first. The cursor carries microseconds, as Postgres stores them, bound as text, so the last row is never handed back.
 pub fn reconciliation_evaluations(
     c: &mut impl GenericClient,
     input: &Value,
@@ -661,10 +590,6 @@ pub fn reconciliation_evaluations(
     )
 }
 
-// ── transactionsExist ─────────────────────────────────────────────────────────────────────────────────────────────
-
-/// `transactionsExist` past its input check: the asked ids that name a booked transaction, lower-cased, in the order
-/// asked, each once.
 pub fn transactions_exist(c: &mut impl GenericClient, input: &Value) -> Result<Json, Failure> {
     let mut asked: Vec<String> = Vec::new();
     for id in input.get("txIds").as_array().unwrap_or(&[]) {
@@ -689,9 +614,6 @@ pub fn transactions_exist(c: &mut impl GenericClient, input: &Value) -> Result<J
     Ok(Json::obj([("found", Json::Array(found))]))
 }
 
-// ── The doors ─────────────────────────────────────────────────────────────────────────────────────────────────────
-
-/// One read on a connection of the pool; a pool or connection failure is the ledger's own 500.
 fn read<T>(
     store: &Store,
     f: impl FnOnce(&mut postgres::Client) -> Result<T, Failure>,
@@ -702,8 +624,6 @@ fn read<T>(
     f(client)
 }
 
-/// One `ops-reads` door, past `authenticate` and its first input check: `input` is what that check returned, `body` the
-/// body as the handler got it (`restoreWatermark` and `ownFunds` have no first check).
 pub fn answer(
     door: &str,
     store: &Store,

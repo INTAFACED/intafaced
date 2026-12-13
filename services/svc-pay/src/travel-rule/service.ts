@@ -24,29 +24,11 @@ import type {
   WaitLimitsView,
 } from './schemas.js';
 
-/**
- * The outbound travel rule (W-compliance-notices-04). One transfer record per withdrawal, whose status is its latest
- * transition (ENGINE T-1). Nothing here moves money.
- *
- * The owner decides everything that is a figure or a list: which (region, entity, asset) the rule applies to, the
- * amount threshold, the fields to collect, and how long a pending or repair wait may last. With no rule for a key the
- * assessment refuses `wallet.travel_rule_undecided`; with no wait limit a required transfer cannot be opened; with no
- * key the message path refuses `travel_rule.cipher_unwired`. A rule that says "not required" is the only way a transfer
- * is `not_required` (shown as "Bypassed"): it is decided when the transfer is opened, from the rule and its version,
- * and no operator can move a transfer there afterwards.
- *
- * A transfer reaches `accepted` or `completed` only from a counterparty reply or the system. A wait that runs out
- * becomes `blocking_time_expired`, which still blocks: a timer never approves. The counterparty network is not
- * connected (`vendor.travelrule`): a send with no provider records `provider_unavailable` and refuses.
- *
- * The rail send must call `assertMayBroadcast` before it signs; wiring that into the withdrawal door is W-withdraw-16.
- */
 export interface ProviderReply {
   readonly status: 'accepted' | 'pending' | 'rejected' | 'review' | 'repair';
   readonly reason?: string;
 }
 
-/** The counterparty network. None is connected here, so a send answers `vendor.travelrule`. */
 export interface TravelRuleProvider {
   send(input: { transferId: string; message: Record<string, unknown> }): Promise<ProviderReply>;
 }
@@ -55,7 +37,6 @@ export interface TravelRuleServiceDeps {
   readonly sql: Sql;
   readonly cipher?: MessageCipher | null;
   readonly provider?: TravelRuleProvider | null;
-  /** Injected for tests; production uses the wall clock. */
   readonly now?: () => Date;
 }
 
@@ -73,9 +54,7 @@ const LEGAL: Record<TransferStatus, readonly TransferStatus[]> = {
   canceled: [],
   failed: [],
 };
-/** What an operator may do: stop a transfer or ask for more information. Never approve, bypass or complete one. */
 const OPERATOR_MAY: readonly TransferStatus[] = ['canceled', 'rejected', 'repair', 'started'];
-/** What a counterparty reply may set. */
 const COUNTERPARTY_MAY: readonly TransferStatus[] = ['accepted', 'pending', 'rejected', 'review', 'repair'];
 const WAITING: readonly TransferStatus[] = ['pending', 'review', 'repair'];
 const OK_TO_BROADCAST: readonly TransferStatus[] = ['accepted', 'completed', 'not_required'];
@@ -182,7 +161,6 @@ export class TravelRuleService {
     return ruleView(row!);
   }
 
-  /** The current rule per (region, entity, asset): the latest row for each. */
   async listRules(): Promise<RuleView[]> {
     const rows = await this.deps.sql<RuleRow[]>`
       SELECT DISTINCT ON (region, entity, asset_id) seq::text, region, entity, asset_id, applies, threshold::text, fields, reason, set_by, set_at
@@ -211,7 +189,6 @@ export class TravelRuleService {
         FROM pay.travel_rule_rule_events
        WHERE entity = ${entity} AND asset_id = ${assetId} AND region IN (${region}, '*')
        ORDER BY region, seq DESC`;
-    // The exact region wins over the fallback.
     const rule = rows.find((r) => r.region === region) ?? rows.find((r) => r.region === '*');
     if (!rule) {
       throw new TravelRuleError(
@@ -238,14 +215,11 @@ export class TravelRuleService {
 
   private async loadTransfer(q: Queryable, where: 'id' | 'withdrawal', value: string, lock = false): Promise<TransferRow | undefined> {
     const col = where === 'id' ? 't.id' : 't.withdrawal_id';
-    // Lock in its own statement: under READ COMMITTED the next statement then reads the latest transition afresh. Locking
-    // inside the joined select would re-check only the transfer row and could return a stale status.
     if (lock) await q`SELECT id FROM pay.travel_rule_transfers WHERE id = ${value}::uuid FOR UPDATE`;
     const [row] = await q.unsafe<TransferRow[]>(`${SELECT_TRANSFER} WHERE ${col} = $1::uuid`, [value]);
     return row;
   }
 
-  /** Open the record for one withdrawal. Idempotent on the withdrawal; the same withdrawal with other terms conflicts. */
   async open(actor: string, input: OpenInput): Promise<TransferView> {
     const existing = await this.loadTransfer(this.deps.sql, 'withdrawal', input.withdrawalId);
     if (existing) return this.view(this.sameTerms(existing, input));
@@ -290,10 +264,6 @@ export class TravelRuleService {
     return t;
   }
 
-  /**
-   * Move one transfer, inside a transaction that holds its row lock. Repeating the move that already stands returns the
-   * stored record. A wait deadline is set when the transfer enters a waiting status.
-   */
   private async move(
     tx: Queryable,
     t: TransferRow,
@@ -332,7 +302,6 @@ export class TravelRuleService {
     );
   }
 
-  /** The counterparty's answer, or the adapter's. Only these can accept. */
   async recordReply(
     transferId: string,
     reply: { status: ProviderReply['status']; reason?: string },
@@ -346,14 +315,12 @@ export class TravelRuleService {
     );
   }
 
-  /** The system marks an accepted transfer completed once the on-chain send has finished. */
   async complete(transferId: string, actor: string): Promise<TransferView> {
     return this.locked(transferId, async (tx, t) =>
       this.view(await this.move(tx, t, 'completed', 'system', actor, 'the on-chain send finished')),
     );
   }
 
-  /** An operator can stop a transfer or ask for more information. Approving, bypassing or completing one is refused. */
   async operatorMark(actor: string, input: MarkInput): Promise<TransferView> {
     if (!OPERATOR_MAY.includes(input.to)) {
       throw new TravelRuleError(
@@ -364,7 +331,6 @@ export class TravelRuleService {
     return this.locked(input.transferId, async (tx, t) => this.view(await this.move(tx, t, input.to, 'operator', actor, input.reason)));
   }
 
-  /** Record `blocking_time_expired` for every waiting transfer whose deadline has passed. It never approves anything. */
   async expireDue(actor: string): Promise<string[]> {
     const at = this.now();
     const due = await this.deps.sql<Array<{ transfer_id: string }>>`
@@ -375,7 +341,6 @@ export class TravelRuleService {
     const expired: string[] = [];
     for (const { transfer_id } of due) {
       await this.locked(transfer_id, async (tx, t) => {
-        // A reply may have landed since the scan: act only on a transfer that is still waiting past its deadline.
         if (!WAITING.includes(t.status) || t.wait_deadline === null || t.wait_deadline > at) return;
         await this.move(tx, t, 'blocking_time_expired', 'system', actor, 'the wait limit passed');
         expired.push(transfer_id);
@@ -403,11 +368,6 @@ export class TravelRuleService {
     return have;
   }
 
-  /**
-   * Store an encrypted IVMS101-shaped message for a transfer, as a new version. Fields the rule requires and the message
-   * lacks put the transfer in `repair`; a complete message takes it out of `repair`. The amount, asset, network and
-   * address are taken from the stored transfer and withdrawal, not from the client.
-   */
   async attachMessage(actor: string, input: MessageInput): Promise<MessageResult> {
     const cipher = this.deps.cipher;
     if (!cipher) throw new TravelRuleError('travel_rule.cipher_unwired', 'no message key is loaded, so nothing is stored');
@@ -452,7 +412,6 @@ export class TravelRuleService {
     });
   }
 
-  /** The newest message, decrypted. For the counterparty adapter only: no router returns it. */
   async readMessage(transferId: string): Promise<Record<string, unknown>> {
     const cipher = this.deps.cipher;
     if (!cipher) throw new TravelRuleError('travel_rule.cipher_unwired', 'no message key is loaded');
@@ -463,10 +422,6 @@ export class TravelRuleService {
     return JSON.parse(plain.toString('utf8')) as Record<string, unknown>;
   }
 
-  /**
-   * Send the newest complete message to the counterparty. With no provider connected the transfer becomes
-   * `provider_unavailable` and the call refuses `vendor.travelrule`; nothing is approved.
-   */
   async submit(actor: string, transferId: string): Promise<TransferView> {
     const state = await this.locked(transferId, async (tx, t) => {
       if (['pending', 'review', 'accepted', 'completed'].includes(t.status)) return { done: this.view(t) as TransferView | null, t };
@@ -499,7 +454,6 @@ export class TravelRuleService {
         'vendor.travelrule',
         'Sending a travel-rule message needs vendor.travelrule. It is switched off in this build.',
       );
-    // The counterparty call runs outside any lock; a retry after a crash here sends the same transfer id again.
     const reply = await provider.send({ transferId, message: await this.readMessage(transferId) });
     return this.recordReply(transferId, reply, 'counterparty');
   }
@@ -556,7 +510,6 @@ export class TravelRuleService {
     return rows.map((r) => this.view(r));
   }
 
-  /** The customer's own view. Another account's withdrawal reads as not found. */
   async statusForCustomer(userId: string, withdrawalId: string): Promise<CustomerStatus> {
     const t = await this.loadTransfer(this.deps.sql, 'withdrawal', withdrawalId);
     if (!t || t.user_id !== userId)
@@ -577,10 +530,6 @@ export class TravelRuleService {
     };
   }
 
-  /**
-   * The gate the rail send makes before it signs: a withdrawal may be broadcast only with a record that is accepted,
-   * completed or decided not required by the owner rule. No record, or any other status, refuses.
-   */
   async assertMayBroadcast(withdrawalId: string): Promise<void> {
     const t = await this.loadTransfer(this.deps.sql, 'withdrawal', withdrawalId);
     if (!t) throw new TravelRuleError('travel_rule.record_missing', 'there is no travel-rule record for this withdrawal');

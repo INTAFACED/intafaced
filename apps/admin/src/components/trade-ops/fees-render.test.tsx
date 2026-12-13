@@ -12,7 +12,6 @@ import { RiskLimitsTable } from './risk-limits-table';
 
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: () => undefined }) }));
 
-// Listing-row bps 10/20 are deliberately NOT the charged 8/10, so any leak of the listing numbers into a charged cell fails.
 const market: MarketRow = {
   id: '00000000-0000-4000-8000-0000000000aa',
   symbol: 'BTC/USDT',

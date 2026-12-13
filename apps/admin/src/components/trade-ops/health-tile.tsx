@@ -4,23 +4,13 @@ import Link from 'next/link';
 import type { ReactNode } from 'react';
 import { Stat, StatusChip } from '@intafaced/ui';
 
-/**
- * One tile on the Health overview. It has its own state (Live, Unknown or Refused, always a word and a shape),
- * its own figure, and a link to the room that fixes it. A tile whose read failed shows the dash and the service's
- * words, never a zero. Tiles never depend on each other, so one failing tile cannot blank the rest.
- */
 export function HealthTile(props: {
   title: string;
   state: 'live' | 'unknown' | 'refused';
-  /** ISO time the tile's data was read. */
   asOf?: string | null;
-  /** The headline figure, pre-formatted; null = unknown. */
   value: string | null;
-  /** Plain-words reason when the state is not live. */
   reason?: string;
-  /** Service code or owner · requirement id shown small under the figure. */
   code?: string;
-  /** Extra plain lines (counts, notes). */
   lines?: readonly ReactNode[];
   href: string;
   linkLabel: string;

@@ -18,11 +18,6 @@ import { StoreVenueRoutingGate } from './venue-listing.js';
 import { InMemoryPreparedActionStore } from './prepared-action-store.js';
 import { UserVenueDoor, type BuilderFeeValue } from './user-venue-door.js';
 
-// J-derivatives-03 #9 at the door: a close and an open signed together (`place_orders`) on a venue that takes them in one
-// signed action. Each order is checked as an order alone (our builder fee, the listing gate), the action is stored under
-// its one business key, a retry is the stored action and places nothing new, and each order's builder fee is ours to the
-// builder-fee poster exactly as an order sent alone. Against the TEST venue simulator over loopback HTTP.
-
 const a = parseAmount;
 const USER = '11111111-1111-4111-8111-1111111111e9';
 const principal = {
@@ -114,7 +109,6 @@ describe('UserVenueDoor: orders signed together (J-derivatives-03 #9)', { timeou
     return d.submit(principal, prepared.actionKey, await sign(prepared.prepared));
   }
 
-  /** Approved our builder fee, 5x isolated, and long 1 ETH-PERP on the door's venue. */
   async function long(d: UserVenueDoor, tag: string) {
     expect(
       (await run(d, { kind: 'approve_builder_fee', builder: BUILDER.address, maxFeeBps: a('1') }, `builder:${owner}:${tag}`)).outcome,
@@ -138,8 +132,6 @@ describe('UserVenueDoor: orders signed together (J-derivatives-03 #9)', { timeou
   });
 
   it("a venue whose orders a trading session's key signs: the desk signs each order on its own, as only the owner's wallet signs them together", async () => {
-    // Hyperliquid takes several orders in one action, but its orders are signed by the session key, an agent, which this
-    // door never lets sign orders together: the desk is told 1, so it never offers what the door would refuse.
     together.sim.declareTradesSignedBy('session_key');
     try {
       expect(await door(together.url).d.status()).toMatchObject({ available: true, tradesSignedBy: 'session_key', ordersPerAction: 1 });
@@ -156,7 +148,6 @@ describe('UserVenueDoor: orders signed together (J-derivatives-03 #9)', { timeou
     const prepared = await d.prepare(principal, { owner, signer, intent: reverse(k) });
     expect(prepared).toMatchObject({ actionKey: k, reused: false, signed: false });
     const intent = prepared.prepared.intent as PlaceUserOrdersIntent;
-    // Each order went through the order checks alone: our builder fee is attached to each.
     for (const o of intent.orders) expect(o.builderFee).toEqual({ builder: BUILDER.address, feeBps: a('1') });
     const signature = await sign(prepared.prepared);
     const first = await d.submit(principal, k, signature);
@@ -171,7 +162,6 @@ describe('UserVenueDoor: orders signed together (J-derivatives-03 #9)', { timeou
       size: a('1'),
     });
 
-    // The same action asked again: the stored bytes, already signed; sent again, its first answer, nothing new placed.
     const fills = (await together.sim.fills(account, new Date(0))).value.length;
     expect(await d.prepare(principal, { owner, signer, intent: reverse(k) })).toMatchObject({ reused: true, signed: true });
     const again = await d.submit(principal, k, signature);
@@ -179,7 +169,6 @@ describe('UserVenueDoor: orders signed together (J-derivatives-03 #9)', { timeou
     expect(again.outcome).toEqual(first.outcome);
     expect((await together.sim.fills(account, new Date(0))).value).toHaveLength(fills);
 
-    // Each order's builder fee is ours to the poster and the recon, by its own client id.
     const ids = intent.orders.map((o) => venueClientOrderId(together.sim.venue.id, o.clientOrderKey));
     expect([...(await store.sentBuilderFeeOrders(together.sim.venue.id, { owner, subAccount: null }, ids))].sort()).toEqual(
       [...ids].sort(),

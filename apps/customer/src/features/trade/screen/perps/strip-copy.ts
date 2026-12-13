@@ -1,6 +1,5 @@
 import { defineCopy } from '../../../../shared/i18n';
 
-/** English source only. The perpetual's strip above every part of the phone's desk: its market, mark, change and funding. */
 export const perpStripCopy = defineCopy('trade.perps.strip', {
   Strip: '{symbol} market',
   Mark: 'Mark',

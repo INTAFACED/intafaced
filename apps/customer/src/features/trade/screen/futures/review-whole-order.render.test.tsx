@@ -1,7 +1,4 @@
 // @vitest-environment happy-dom
-// The futures review says the whole order and holds it as a single order is held: a split never drops the stop
-// loss or take profit typed, a split waits for the daily loss limit's "open it anyway" like a single order, and the review
-// names the side, a limit's price and the stop and target it attaches, from the order it sends.
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -9,6 +6,7 @@ import { chooseType, ticketField } from './ticket.test-util';
 import type { VenueMarket, VenueUp } from '../../venue-api';
 import { VenueFuturesDesk } from './VenueFuturesDesk';
 import { flatFrame } from './flat-frame.test-util';
+import { TestSessionProvider } from '../../../session';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -17,7 +15,6 @@ const { ASOF, mockState, preview, bestPrices, routePreview, run, createProtectio
   mockState: { markets: [], best: { bid: '89990', ask: '90000' }, unpolled: [] } as {
     markets: VenueMarket[];
     best: { bid: string | null; ask: string | null };
-    /** Contracts whose best-price poll has not answered yet: only the fresh read at review knows their price. */
     unpolled: string[];
   },
   preview: vi.fn(),
@@ -25,19 +22,17 @@ const { ASOF, mockState, preview, bestPrices, routePreview, run, createProtectio
   routePreview: vi.fn(),
   run: vi.fn(),
   createProtection: vi.fn(),
-  /** The person's daily loss limit as the desk reads it; null: never set. */
   loss: { view: null as unknown },
 }));
 
-// ETH-PERP's book sits far from BTC-PERP's, so a worst price carried over from the other contract shows.
 const bestOf = (symbol: string) => (symbol === 'ETH-PERP' ? { bid: '2999', ask: '3000' } : mockState.best);
 
-// The daily loss limit's read (J-derivatives-35), as the test sets it.
 vi.mock('../../risk/daily-loss-source', async (original) => ({
   ...(await original<typeof import('../../risk/daily-loss-source')>()),
   useDailyLoss: () => (loss.view === null ? { status: 'empty' } : { status: 'ready', data: loss.view }),
+  useCoolDown: () => ({ status: 'empty' }),
+  useTradeLimit: () => ({ status: 'empty' }),
 }));
-// The module's own useFreshAsOf and useFreshStep stay: the desk's panels read their clocks through them.
 vi.mock('../../venue/shared-read', async (original) => ({
   ...(await original<typeof import('../../venue/shared-read')>()),
   useVenueRead: (_fn: unknown, key: string) => {
@@ -86,7 +81,6 @@ vi.mock('../../account/AccountMode', async (original) => ({
   ...(await original<typeof import('../../account/AccountMode')>()),
   ActionLimitWarning: () => null,
 }));
-vi.mock('../../../session', () => ({ useApi: () => ({}), useSession: () => ({ api: {}, userId: null }) }));
 vi.mock('../../../../shared/resource', () => ({ useResource: () => ({ resource: { status: 'loading' }, reload: vi.fn() }) }));
 vi.mock('./VenueAccount', () => ({ VenueAccount: () => null }));
 vi.mock('./VenueFunding', () => ({ VenueFunding: () => null }));
@@ -156,7 +150,6 @@ let root: Root | null = null;
 beforeEach(() => {
   host = document.createElement('div');
   document.body.append(host);
-  // The cap of 0.005 BTC an order splits a 0.01 order in two; the venue judges triggers on its mark.
   mockState.markets = [{ ...BTC, triggerSources: ['mark'] }];
   mockState.best = { bid: '89990', ask: '90000' };
   mockState.unpolled = [];
@@ -184,7 +177,13 @@ afterEach(() => {
 function render(status: VenueUp = STATUS) {
   root = createRoot(host);
   const mounted = root;
-  act(() => mounted.render(<VenueFuturesDesk mode={{ mode: 'on', status, reload: vi.fn() }} symbol="BTC-PERP" frame={flatFrame} />));
+  act(() =>
+    mounted.render(
+      <TestSessionProvider value={{ api: {}, userId: null }}>
+        <VenueFuturesDesk mode={{ mode: 'on', status, reload: vi.fn() }} symbol="BTC-PERP" frame={flatFrame} />
+      </TestSessionProvider>,
+    ),
+  );
 }
 
 const ticket = () => host.querySelector<HTMLElement>('[data-testid="venue-ticket"]')!;
@@ -208,7 +207,6 @@ async function press(b: HTMLButtonElement) {
   });
 }
 
-/** Limit, 58000, 0.01 under a mark of 90000: one order on BTC-PERP, or two on a market capped at 0.005 an order. */
 async function limitLong(size = '0.01') {
   await chooseType('Limit');
   type(ticketField('Price'), '58000');
@@ -216,7 +214,6 @@ async function limitLong(size = '0.01') {
 }
 const capped = () => (mockState.markets = [{ ...BTC, triggerSources: ['mark'], maxOrderQty: '0.005' }]);
 
-/** An advisory limit of 100 USDC, already reached today. */
 const REACHED = {
   venue: { id: 'hyperliquid', name: 'TEST Venue', test: true },
   owner: '0x1111111111111111111111111111111111111111',
@@ -310,8 +307,8 @@ describe('the review names the whole order it sends (#12923 3)', () => {
     const sheet = review()!;
     expect(row(sheet, 'side')?.textContent).toBe('Long');
     expect(row(sheet, 'limit-price')?.textContent).toBe('58,000 USDC');
-    expect(row(sheet, 'stop_loss')?.textContent).toBe('56000 USDC, attached to this order once you confirm it');
-    expect(row(sheet, 'take_profit')?.textContent).toBe('95000 USDC, attached to this order once you confirm it');
+    expect(row(sheet, 'stop_loss')?.textContent).toBe('56,000 USDC, attached to this order once you confirm it');
+    expect(row(sheet, 'take_profit')?.textContent).toBe('95,000 USDC, attached to this order once you confirm it');
   });
 
   it("a short's review says short, and a market order's names no limit price", async () => {
@@ -332,7 +329,7 @@ describe('the review names the whole order it sends (#12923 3)', () => {
     type(ticketField('Stop loss (optional)'), '56000');
     await act(async () => ticket().querySelector<HTMLInputElement>('input[type="checkbox"]')!.click());
     await press(button(ticket(), 'Review long'));
-    expect(row(review()!, 'stop_loss')?.textContent).toBe('56000 USDC: not sent, a reduce-only order carries no stop loss or take profit');
+    expect(row(review()!, 'stop_loss')?.textContent).toBe('56,000 USDC: not sent, a reduce-only order carries no stop loss or take profit');
   });
 
   it('Confirm attaches the stop the review named, not one typed on the ticket since', async () => {

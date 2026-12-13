@@ -1,6 +1,3 @@
-// Test harness only. Mounts one trade room (?room=options|execution|otc) with the real theme and providers but without
-// the app shell, signed in as a labelled fake user (add &signedout=1 to stay signed out). Every API call is answered by
-// the Playwright test (no service is contacted). The path and search come from the address bar, like the real app.
 import '../../../../../shared/styles.css';
 import '../../../../../app/public-styles';
 import '../../../../../app/redesign.css';
@@ -22,7 +19,6 @@ const ROOMS: Record<string, ComponentType<ScreenProps>> = { options: Options, ex
 const HREF_TO_ROOM: Record<string, string> = { '/trade/options': 'options', '/execution': 'execution', '/otc': 'otc' };
 const signedOut = new URLSearchParams(location.search).has('signedout');
 
-// Fake sign-in for the test only: a made-up user id and token, never a real credential.
 function SignedIn({ children }: { children: ReactNode }) {
   const { session, commit } = useSession();
   useHarnessSignIn(commit, signedOut);
@@ -36,7 +32,6 @@ function Page() {
   const search = current.slice(path.length);
   const name = new URLSearchParams(search).get('room') ?? '';
   const Room = ROOMS[name];
-  // The mode strip links to the real routes; the harness keeps the page and switches the room instead.
   const follow = (event: MouseEvent<HTMLElement>) => {
     const anchor = event.target instanceof Element ? event.target.closest('a') : null;
     if (!anchor || event.defaultPrevented || event.button !== 0) return;

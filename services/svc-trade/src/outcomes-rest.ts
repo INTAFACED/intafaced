@@ -14,8 +14,7 @@ import type { OrderRecord, TimeInForce } from './spot/types.js';
 import type { EdgeTrust } from './edge-trust.js';
 import { internalRoute, privateWrite, publicRead } from './route-inventory.js';
 
-/** Why no market can be published yet: the owner's determination decision (E-1) is open. */
-export const OUTCOME_PUBLISH_BLOCKER = 'owner.decision' as const;
+const OUTCOME_PUBLISH_BLOCKER = 'owner.decision' as const;
 
 export interface OutcomeCatalogue {
   list(): readonly OutcomeMarket[];
@@ -44,7 +43,6 @@ export interface PlaceOutcomeOrderInput {
   price: bigint | null;
   tif?: TimeInForce;
   clientOrderId: string;
-  /** Full one-settlement-unit-per-contract hold, never price × size. */
   collateralAssetId: string;
   collateralAmount: string;
 }
@@ -54,17 +52,10 @@ export interface OutcomesRestDeps {
   edgeTrust?: EdgeTrust;
   serviceName: string;
   internalSecret: string;
-  /** Per-service keys (S2S v3). Unset: the shared secret alone, as before. */
   readonly s2s?: { readonly verifier: ServiceVerifier; readonly mode: ServiceAuthMode };
-  /**
-   * Isolated tests install retention. Production index already called
-   * `retainRawBody` on the same Fastify instance.
-   */
   installRawBody?: boolean;
   catalogue: OutcomeCatalogue;
-  /** Must post its hold through ledger-client and its order through matching. */
   placeOutcomeOrder?(principal: Principal, input: PlaceOutcomeOrderInput): Promise<OrderRecord>;
-  /** Must settle through ledger-client recipes; unset refuses. */
   settleMarket?(market: OutcomeMarket, result: OutcomeSide, settlementId: string): Promise<void>;
   now?: () => number;
 }
@@ -73,7 +64,6 @@ function sendError(reply: FastifyReply, status: number, code: string, message: s
   return reply.code(status).send({ error: code, message });
 }
 
-/** Public listing + authenticated order + S2S settlement doors. */
 export function registerOutcomesRest(app: FastifyInstance, deps: OutcomesRestDeps): void {
   if (deps.installRawBody !== false) retainRawBody(app);
   const edgeContext = createEdgeContext({ secret: deps.edgeSecret, ...deps.edgeTrust, serviceName: deps.serviceName });
@@ -89,7 +79,6 @@ export function registerOutcomesRest(app: FastifyInstance, deps: OutcomesRestDep
   app.post('/api/v1/outcomes/orders', privateWrite, async (req, reply) => {
     const { principal, region } = contextFrom(req);
     if (!principal) return sendError(reply, 401, 'trade.unauthenticated', 'signed principal required');
-    // Same gate as every other trade write: a region or tier that may not trade may not place an outcome order.
     const access = checkAccess({ module: 'trade', plane: 'fiat', region, kycTier: principal.tier });
     if (!access.allowed) return sendError(reply, 403, access.code ?? 'trade.permission_denied', access.reason);
     try {
@@ -125,7 +114,6 @@ export function registerOutcomesRest(app: FastifyInstance, deps: OutcomesRestDep
       return sendError(reply, 503, 'trade.outcome_order_path_unconfigured', 'ledger-backed outcome order path is not configured');
     }
 
-    // Outcome contracts settle at 0 or 1, so a limit price must lie strictly inside (0, 1); market orders have no price.
     const priceRaw = parsed.data.price;
     if (priceRaw == null || parsed.data.type !== 'limit') {
       return sendError(reply, 400, 'trade.outcome_order_invalid', 'outcome orders must be limit orders with a price between 0 and 1');
@@ -153,7 +141,6 @@ export function registerOutcomesRest(app: FastifyInstance, deps: OutcomesRestDep
     return reply.send(presentCcxtOrder(order, parsed.data.symbol));
   });
 
-  /** A service-signed request bound to its body, or a 401 sent and false. */
   function fromService(req: FastifyRequest, reply: FastifyReply): boolean {
     const service = verifyServiceRequest(req, {
       verifier: deps.s2s?.verifier,
@@ -165,8 +152,6 @@ export function registerOutcomesRest(app: FastifyInstance, deps: OutcomesRestDep
     return service !== null;
   }
 
-  // Publishing a market waits for the owner's decision on who determines a result, from which sources, the challenge window
-  // and the dispute path (ENGINE E-1, PM-2). Until then the door is there and refuses, typed; it publishes nothing.
   app.post('/api/v1/outcomes/markets/publish', internalRoute, async (req, reply) => {
     if (!fromService(req, reply)) return reply;
     const body = req.body;

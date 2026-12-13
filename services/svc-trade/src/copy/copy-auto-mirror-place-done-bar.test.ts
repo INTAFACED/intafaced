@@ -1,13 +1,3 @@
-/**
- * Done-bar — trade.copy auto-mirror place (follower placeOrder wire).
- *
- * Breaks caught:
- *   · flag off still refuse-closed (never silent success);
- *   · blank §8 copy env refuses (never invents leader_share_bps);
- *   · wired port places once at plan qty/price — never a fabricated mid;
- *   · redelivery of the same fillId does not place a second order;
- *   · placeMirror without a prior plan is not a fake success.
- */
 import type { Principal } from '@intafaced/auth';
 import { createEdgeContext, encodePrincipal, signPrincipalHeader } from '@intafaced/contracts';
 import { formatAmount, parseAmount } from '@intafaced/ledger-client';

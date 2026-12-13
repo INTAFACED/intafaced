@@ -1,5 +1,3 @@
-// The parts of brief-cases.mjs that need no model: how it reads the job's calls, drops a line and scores an answer, and
-// that each case file is one the runner can run.
 import assert from 'node:assert/strict';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';

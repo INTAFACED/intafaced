@@ -4,11 +4,6 @@ import { tickerSource, useDataEnv, type Loadable, type TickerRow } from './deps'
 type States = Readonly<Record<string, Loadable<TickerRow>>>;
 const NONE: States = {};
 
-/**
- * The ticker of each symbol, side by side, so the page can tell which of a coin's markets can be priced. It reads the same
- * shared sources as `useTicker`, so it adds no requests. A missing, loading or failed one is just its own entry; none
- * hides another.
- */
 export function useTickerStates(symbols: readonly string[]): States {
   const env = useDataEnv();
   const key = symbols.join(',');

@@ -1,53 +1,27 @@
 import { useId } from 'react';
 import { AlertTriangle } from 'lucide-react';
 import { Button } from '@intafaced/ui/lit';
-import { FreshnessChip, ListSelect } from '@intafaced/ui/lit/templates';
+import { ListSelect } from '@intafaced/ui/lit/templates';
 import { Badge } from './kit';
 import { roomCopy } from './copy';
 import type { WriteGuard } from './guard';
-import type { Live } from './live';
 import { isDevBuild } from '../../../../app/feature-registry';
 import { isTestBuild } from '../../../../shared/test-build';
 import { TradeSubNav } from '../TradeSubNav';
 import './copybots.css';
 
-/** The shared Trade sub-navigation, so every room stays one click away. */
 export function ModeNav() {
   return <TradeSubNav />;
 }
 
-/** Where the data on this screen came from and how old it is. Turns Stale by itself; says Unknown before the first read. */
-export function Freshness({ live, staleAfterMs }: { live: Pick<Live<unknown>, 'asOf' | 'failure' | 'status'>; staleAfterMs: number }) {
-  const { t } = roomCopy.useCopy();
-  if (live.status === 'loading')
-    return <FreshnessChip asOf={null} staleAfterMs={staleAfterMs} kind="unknown" reason={t('Waiting for the first read')} />;
-  if (live.asOf === null) {
-    return <FreshnessChip asOf={null} staleAfterMs={staleAfterMs} kind="unknown" reason={t('Could not be read')} />;
-  }
-  return (
-    <FreshnessChip
-      asOf={live.asOf}
-      staleAfterMs={staleAfterMs}
-      showAsOf
-      reason={live.failure ? t('The last refresh failed; showing the previous read') : undefined}
-    />
-  );
-}
-
-/** Live money, paper or a TEST build, always visible next to the title (workspace safety, TRD-0090). The build decides: a local-test build never claims real orders. */
 export function AccountBadge({ paper }: { paper: boolean }) {
   const { t } = roomCopy.useCopy();
   if (isDevBuild() || isTestBuild(globalThis.document)) return <Badge tone="warn">{t('TEST account: no real money')}</Badge>;
   return paper ? <Badge tone="warn">{t('Paper: no money moves')}</Badge> : <Badge tone="neutral">{t('Live account: real orders')}</Badge>;
 }
 
-// The two notes are drawn from the Volt kit in ./notes, shared with the recurring buy on a coin page.
-export { InfoNote, RefusalNote } from './notes';
+export { Freshness, InfoNote, RefusalNote } from './notes';
 
-/**
- * Shown while an earlier write has no confirmed outcome. New writes stay locked. "Check" asks the service what
- * happened to that exact request (a follow in the list, a schedule by its ID); only a definite answer unlocks.
- */
 export function PendingBanner({
   guard,
   check,
@@ -96,7 +70,6 @@ export function PendingBanner({
   );
 }
 
-/** A labelled drop-down: the lit `ListSelect`, named by the words above it. */
 export function SelectField({
   label,
   value,

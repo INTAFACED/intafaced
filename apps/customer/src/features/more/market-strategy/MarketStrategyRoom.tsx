@@ -1,4 +1,3 @@
-// volt-room: /market/strategy
 import { useState } from 'react';
 import {
   MARKET_APPLY_AS_VENDOR,
@@ -36,7 +35,6 @@ import {
 } from '../market-room/market-calls';
 import { dateTimeFormatter } from '@intafaced/i18n/display';
 
-/** A price exactly as the service stores it, with its asset; the figure scrolls by keyboard rather than being cut. */
 function MarketPrice({ price, assetId }: { price: string; assetId: string }) {
   return (
     <div className="lt-stack">
@@ -50,11 +48,6 @@ function MarketPrice({ price, assetId }: { price: string; assetId: string }) {
   );
 }
 
-/**
- * `/market/strategy` on the flow template: publish a strategy subscription, manage seller application and listing
- * capacity, review your listings, handle refund requests and inspect your purchases. Uses the same calls, predicates
- * and words as the strategy mode of `../Market.tsx`.
- */
 export function MarketStrategyRoom() {
   const api = useApi(),
     { userId } = useSession(),
@@ -83,7 +76,6 @@ export function MarketStrategyRoom() {
     (signal) => api.call(MARKET_MY_PURCHASES, { limit }, { signal, accept: (rows) => rows.every((row) => row.buyerId === userId) }),
     `purchases:${userId}:${limit}`,
   );
-  // The seller's held purchases whose buyer asked for a refund (MC-market-02).
   const refundRequests = useResource(
     (signal) => api.call(MARKET_REFUND_REQUESTS, { limit: 50 }, { signal, accept: (rows) => rows.every((r) => r.vendorUserId === userId) }),
     `refund-requests:${userId}:false:true`,
@@ -142,7 +134,6 @@ export function MarketStrategyRoom() {
       done: refundRequests.reload,
     });
   }
-  // Read from the service: null means the owner has not decided it, so the room names that blocker beside the refund controls.
   const policyUnset = programme.resource.status === 'ready' && programme.resource.data.refundPolicy === null;
   const policyNote = (
     <p className="lt-hint" role="note" data-code="owner.decision">

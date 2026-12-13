@@ -12,20 +12,6 @@ import {
 import { postRuleAction, type RuleAnswer } from '@/lib/campaigns-ops/builder-browser';
 import type { CampaignDeskReply } from '@/lib/campaigns-ops/builder-model';
 
-/**
- * THE EARNING RULES TAB (CM-rewards-hub-05, J-campaigns-16 #6).
- *
- * Each rule names a trigger from the catalogue (an event the platform already publishes), a condition on the event's
- * amount and an incentive formula from the closed grammar. Adding or removing a rule saves the campaign's definition:
- * the draft, or the next revision of a live campaign. svc-campaigns refuses a formula outside the grammar, a trigger
- * outside the catalogue and two rules with one name, each by its code, and pays each rule once per event.
- *
- * A rule's effect is an incentive in the reward asset, or points (CM-rewards-hub-04, J-campaigns-15 #5). A points effect
- * saves, but it waits for the owner's answer to whether INTAFACED runs a points programme whose points have value or
- * convert to cash: evaluating the rules on a TEST event refuses `owner.decision` for that rule alone, while the others say
- * what they would give, and nothing is written.
- */
-
 const TRIGGERS = Object.entries(EARNING_TRIGGERS) as [EarningTrigger, (typeof EARNING_TRIGGERS)[EarningTrigger]][];
 
 type Refusal = Extract<CampaignDeskReply, { ok: false }>;
@@ -193,10 +179,6 @@ const REASON: Record<Extract<EarningEvaluationResult, { outcome: 'nothing' }>['r
   zero: 'it works out to nothing',
 };
 
-/**
- * Evaluate the saved rules on one TEST event the founder types (CM-rewards-hub-05 preview and test). svc-campaigns reads
- * the stored rules and writes nothing; a lost reply changes nothing, so pressing again is safe.
- */
 function EvaluatePanel({ campaignId, asset, hasRules }: { campaignId: string; asset: string | null; hasRules: boolean }) {
   const [trigger, setTrigger] = useState<EarningTrigger>(TRIGGERS[0]![0]);
   const [values, setValues] = useState<Record<string, string>>({});

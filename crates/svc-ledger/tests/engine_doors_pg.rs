@@ -1,19 +1,3 @@
-//! The money doors on a real Postgres (`support`: each test in its own throwaway database; without a URL it skips, with
-//! `REQUIRE_POSTGRES=1` it fails). Every post enters through `POST /trpc/post` of the door, body-bound and signed as
-//! the service the TypeScript test signs as; every observation leaves through `/trpc/balance` or `/trpc/balances`; the
-//! freeze crosses `POST /operator/freeze`. The posts are the TypeScript tests' own, made by the same recipes and
-//! recorded in `fixtures/engine-posts.golden.json` (`scripts/record-engine-posts.mjs`).
-//!
-//! The TypeScript files and cases it holds, case for case:
-//! - `services/svc-ledger/src/money-spine-tip-reprove.test.ts`: every case (the fill through the door with holds cleared
-//!   and house fees, the retried fill moving value once, the freeze after holds, the anonymous post).
-//! - `services/svc-ledger/src/promise-falsify-public-doors.test.ts`: the door flows on a book, "keeps order and
-//!   withdrawal recipe pots separate across post and balances doors", "locks, draws, and releases loan recipes without
-//!   commingling collateral" and "refuses loan draw against an unfunded reserve". Its other cases are held elsewhere: the
-//!   refusals before the book by `posting_parity.rs` and `wire_replay.rs`, the freeze reason by `freeze_pg.rs`, a frozen
-//!   book by `posting_pg.rs`, and "blank loanId" is ledger-client's own.
-//!
-//! The TypeScript ran these over `MemoryLedger`; here the book is the Rust engine's, on Postgres.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -39,7 +23,6 @@ use svc_ledger::posting::engine::{Conflict, EngineOptions};
 static FIXTURE: LazyLock<Json> =
     LazyLock::new(|| json::parse(include_str!("fixtures/engine-posts.golden.json")).unwrap());
 
-/// `door_config`'s shared secret: the one the services sign with here.
 const SECRET: &str = "placeholder-operator-test-internal-secret";
 const APPROVER: &str = "dddddddd-dddd-4ddd-8ddd-dddddddddddd";
 
@@ -51,7 +34,6 @@ fn recorded(group: &str, name: &str) -> String {
         .compact()
 }
 
-/// The door as `index.ts` mounts it, posting with custody on, on a migrated book of its own.
 struct Doors {
     _db: TestDb,
     door: LedgerDoor,
@@ -86,7 +68,6 @@ fn doors(caller: &'static str) -> Option<Doors> {
 }
 
 impl Doors {
-    /// One service call, signed over its body as `serviceAuthHeadersForBody` signs it (none: unsigned).
     fn send(&self, path: &str, body: &str, signer: Option<&str>) -> (u16, Json) {
         let mut headers = match signer {
             Some(svc) => legacy_headers(svc, SECRET, body, system_seconds()).unwrap(),
@@ -104,7 +85,6 @@ impl Doors {
         }
     }
 
-    /// `servicePost(recipes.…)`.
     fn post(&self, name: &str) -> (u16, Json) {
         self.send("/trpc/post", &recorded("posts", name), Some(self.caller))
     }
@@ -115,7 +95,6 @@ impl Doors {
         body
     }
 
-    /// `serviceBalance(ref).json()`.
     fn balance(&self, account: &str) -> Json {
         let (status, body) = self.send(
             "/trpc/balance",
@@ -137,8 +116,6 @@ fn field(j: &Json, k: &str) -> String {
         other => panic!("{k}: {other:?} in {}", j.compact()),
     }
 }
-
-// ── money-spine-tip-reprove.test.ts ──────────────────────────────────────────────────────────────────────────────────
 
 fn fund_spine_holds(d: &Doors) {
     for name in [
@@ -215,11 +192,8 @@ fn an_anonymous_post_never_reaches_the_book() {
     assert_eq!(d.amount("spine.taker.usdt"), "0");
 }
 
-// ── promise-falsify-public-doors.test.ts: the flows on a book ────────────────────────────────────────────────────────
-
 const PF_USER: &str = "11111111-1111-4111-8111-111111111111";
 
-/// One holding of `/trpc/balances`' answer: its kind, purpose and amount.
 fn holding(list: &Json, kind: &str, purpose: &str) -> Option<String> {
     let Json::Array(items) = list else {
         panic!("not a list: {}", list.compact())

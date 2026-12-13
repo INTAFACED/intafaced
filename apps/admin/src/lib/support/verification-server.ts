@@ -13,7 +13,6 @@ const LABELS: PartLabels = {
   forbiddenMessage: `${SUPPORT_OPS_FORBIDDEN}. ${SUPPORT_OPS_FORBIDDEN_BODY}`,
 };
 
-/** The checks on one request, read as the signed-in founder. */
 export async function loadVerification(
   ctx: FounderCallContext,
   ticketId: string,
@@ -23,10 +22,6 @@ export async function loadVerification(
   return { asOf: now.toISOString(), checks: partFrom(result, (c) => c, LABELS) };
 }
 
-/**
- * Record a check, or ask for a read behind the gate. A read has no success answer svc-support can give today, so any
- * answer that is not a refusal is read as invalid, never shown as a balance.
- */
 export function runVerification(ctx: FounderCallContext, request: VerificationRequest): Promise<FounderCallResult<unknown>> {
   if (request.action === 'check') {
     return founderRecordCall(ctx, SUPPORT_DESK_RECORD_VERIFICATION_CHECK, {

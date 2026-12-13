@@ -1,5 +1,3 @@
-// DateInput: the native day box stays (keys, picker, form value, fill() in tests), and at rest it shows the
-// day in the page's language, never the browser's mm/dd/yyyy.
 import * as React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';

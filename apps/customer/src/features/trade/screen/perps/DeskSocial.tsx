@@ -15,13 +15,6 @@ import { SwitchRow } from './overlay-parts';
 import { socialCopy } from './social-copy';
 import { useSocialSettings, withSocial, type SocialSettings } from './social-settings';
 
-/**
- * The desk's Social widget (the redesign's S19, intafaced issue 14388), added from the panel gallery; a desk may hold several.
- * Its body is one state at a time, drawn as the desk's empty state (an icon, one sentence and at most one small key): signed
- * out, reading, unread (with Try again), and the join gate until the person joins (Join Social keeps `joined` with the account).
- * Joined, it is the feed (intafaced issue 14557): a box to post in and the newest posts of everyone who joined, read from
- * svc-identity (`identity.social.feed`, `identity.social.post`); with no posts yet it says so, never a made-up post.
- */
 export function SocialPanel() {
   const social = useSocialSettings();
   const { t } = socialCopy.useCopy();
@@ -85,7 +78,6 @@ export function SocialPanel() {
   );
 }
 
-/** Joined: the box to post in, then the newest posts of everyone who joined, newest first. */
 function SocialFeedBody() {
   const { t } = socialCopy.useCopy();
   const { api, userId } = useSession();
@@ -172,13 +164,11 @@ function SocialFeedBody() {
   );
 }
 
-/** The (i) beside the widget's title: what Social is and where its settings are. */
 export function SocialInfo() {
   const { t } = socialCopy.useCopy();
   return <InfoTip text={t('Info')} label={t('Info label')} data-testid="social-info" />;
 }
 
-/** One page's read and unread states, shared by Privacy and Account; ready, the page's own controls. */
 function Kept({
   social,
   testId,
@@ -212,7 +202,6 @@ function Kept({
   );
 }
 
-/** Where a page says a write was refused. */
 function useWrite(social: SocialSettings) {
   const { t } = socialCopy.useCopy();
   const [problem, setProblem] = useState<string | null>(null);
@@ -227,7 +216,6 @@ function useWrite(social: SocialSettings) {
   return { problem, busy, run };
 }
 
-/** Settings, Social, Privacy (S20, S31): a private profile, kept with the account, and the people blocked. */
 export function SocialPrivacyPage() {
   const social = useSocialSettings();
   const { t } = socialCopy.useCopy();
@@ -260,7 +248,6 @@ export function SocialPrivacyPage() {
   );
 }
 
-/** Settings, Social, Account (S20, S31): the person's name from their profile (`identity.profile.get`), and joining or leaving Social. */
 export function SocialAccountPage() {
   const social = useSocialSettings();
   const { t } = socialCopy.useCopy();

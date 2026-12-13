@@ -43,18 +43,14 @@ import {
 } from './pq-account.js';
 import { takeRelaySend, type RelaySendStore } from './relay-cap.js';
 
-/** `pqAccount.*` (J-wallet-27). The person comes from the signed principal, and their wallet from svc-protocol's own record. */
 export interface PqAccountRouterDeps {
   chain: () => PqAccountChain;
   chainId: () => number;
   rpcUrl: () => string;
-  /** Null while the owner's settings are blank or the chain is a mainnet. */
   setting: () => PqAccountSetting | null;
   wallets: Pick<EmbeddedWalletStore, 'find'>;
-  /** Counts the signature when it is made at the owner's paid wallet provider. */
   spend: (input: { userId: string; address: string; key: string; now: Date }) => Promise<unknown>;
   post: (url: string, body: unknown) => Promise<{ status: number; body: unknown }>;
-  /** Counts each relayer send against the day's cap. */
   relaySends: RelaySendStore;
   toTrpcError: (err: unknown) => TRPCError;
 }
@@ -72,7 +68,6 @@ export function createPqAccountRouter(deps: PqAccountRouterDeps) {
     if (!owner) throw pqRefusal('PRECONDITION_FAILED', 'protocol.pq_account_no_wallet', 'make your own wallet first; it owns the account.');
     return { setting, owner };
   };
-  /** The relayer for one person's call: it sends nothing the day's cap does not allow. */
   const relayFor = (userId: string, setting: PqAccountSetting) => ({
     chain: deps.chain(),
     setting,

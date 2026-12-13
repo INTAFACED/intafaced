@@ -7,24 +7,6 @@ import { iso, money } from './money.js';
 import { decodeCursor, encodeCursor, requireLimit, toPage } from './pagination.js';
 import { assertPermission, type MerchantCaller } from './roles.js';
 
-/**
- * CUSTOMER DIRECTORY, derived and never stored.
- *
- * A "customer" is an opaque reference the MERCHANT supplied: `customerRef` on a
- * payment (kept in the payment's `created` event), or `customer_id` on a
- * subscription or mandate. Nothing else about a person is known or kept here,
- * so there is nothing to leak beyond what the merchant already typed in.
- *
- * Because it is a projection of the merchant's own rows, every query starts
- * from `merchant_id = caller`, and a reference that only another merchant has
- * used is, to this caller, a reference that does not exist (M1/M2).
- *
- * Money: totals are summed from the append-only `captured` / `refunded` events
- * (the same source `payments` totals use) and returned as decimal strings, one
- * line per asset. Mixed assets are never added together.
- */
-
-/** Every (reference, source row) this merchant has, as one fragment reused by each query. */
 const refs = (sql: Sql, merchantId: string) => sql`
   SELECT e.payload->>'customerRef' AS ref, 'payment'::text AS source, p.id::text AS source_id, p.created_at AS seen_at
     FROM pay.payments p
@@ -111,7 +93,6 @@ export class CustomerDirectory {
     };
   }
 
-  /** KPI strip: how many customers, how many seen since a date the caller chooses, how many came back. */
   async summary(caller: MerchantCaller, input: { activeSince: string }) {
     assertPermission(caller, 'customers.read');
     const sql = this.sql;
@@ -140,7 +121,6 @@ export class CustomerDirectory {
              min(seen_at) AS first_seen, max(seen_at) AS last_seen
         FROM r WHERE ref = ${input.customerRef}
        HAVING count(*) > 0`;
-    // Same refusal whether the reference is another merchant's or nobody's.
     if (!found[0]) throw new MerchantOpsError('pay.customer_not_found', 'not_found');
     const totals = (await this.totalsFor(caller.merchantId, [input.customerRef])).get(input.customerRef) ?? [];
     const recent = await sql<Array<{ id: string; status: string; currency: string; amount: string; created_at: Date }>>`
@@ -168,10 +148,6 @@ export class CustomerDirectory {
     };
   }
 
-  /**
-   * Captured count and volume for one customer, one period, one asset.
-   * The period is the captured event's UTC day or ISO week. Assets are not summed.
-   */
   async series(
     caller: MerchantCaller,
     input: {

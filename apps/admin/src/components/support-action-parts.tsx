@@ -3,8 +3,6 @@ import type { Part } from '@/lib/part';
 import type { ActionReply } from '@/lib/support/browser';
 import { SUPPORT_OPS_FORBIDDEN } from '@/lib/support/refusal';
 
-/** Small pieces shared by the support desk's ticket actions and its help-article panel. */
-
 export function Failed({ name, part }: { name: string; part: Extract<Part<unknown>, { kind: 'failed' }> }) {
   return (
     <div className="adm-callout" data-tone={part.forbidden ? 'warn' : 'danger'} role="status" data-testid="support-failed">
@@ -15,7 +13,6 @@ export function Failed({ name, part }: { name: string; part: Extract<Part<unknow
   );
 }
 
-/** What svc-support said back to a write. A success is only ever the service's own sentence; a refusal says whether anything changed. */
 export function ActionOutcome({ reply, testId, children }: { reply: ActionReply | null; testId: string; children?: ReactNode }) {
   if (!reply) return null;
   if (reply.ok) {
@@ -43,7 +40,6 @@ export function ActionOutcome({ reply, testId, children }: { reply: ActionReply 
   );
 }
 
-/** The second click. Nothing is sent until "yes" is pressed; the button is off while a send is in progress. */
 export function ConfirmStep({
   title,
   consequence,

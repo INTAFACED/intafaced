@@ -1,11 +1,5 @@
 import { readyRoutes } from './routes.js';
 
-/**
- * GET `/ready` never probes upstream `/health`.
- *
- * `upstreamWiring.wired` sold a nonempty env URL as a live hop next to
- * `ready: true`. A URL is config. This process does not fetch.
- */
 const EDGE_UPSTREAM_UNPROBED = 'edge.upstream_unprobed' as const;
 
 export type ReadyUpstreamHonesty = {

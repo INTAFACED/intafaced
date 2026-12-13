@@ -27,13 +27,11 @@ function RatioCell({ position, t }: { position: Position; t: T }) {
   return (
     <span className="lt-row lt-row-end lt-row-nowrap">
       <span>{t('Ratio value', { pct: health.marginRatioPct, band: t(`Band ${health.band}`) })}</span>
-      {/* A bar is shape + word + number: the words before it say the ratio and its band. */}
       <meter aria-hidden="true" className="lt-meter" min={0} max={100} value={Number.parseInt(width ?? '0', 10)} data-band={health.band} />
     </span>
   );
 }
 
-/** A position's pre-liquidation stop on its row: the level and the mark its close order goes in at, as the service holds them. */
 function RiskStopLine({ stop, t }: { stop: RiskStops[string] | undefined; t: T }) {
   if (!stop || stop.status === 'none' || stop.status === 'ended') return null;
   const close = stop.closeOrder?.status;
@@ -56,7 +54,6 @@ function RiskStopLine({ stop, t }: { stop: RiskStops[string] | undefined; t: T }
 
 function StateCell({ position, called, t }: { position: Position; called: boolean; t: T }) {
   const row = rowOf(position);
-  // The chip maps a lifecycle state onto the kit's shapes: open = filled dot, closing = clock ring, the rest = dashed.
   const kind = row.state === 'open' ? 'live' : row.state === 'closing' ? 'stale' : 'unknown';
   const word = row.state === 'closing' ? t('State closing') : t(`State ${row.state}`);
   return (
@@ -80,7 +77,6 @@ export function PositionsTable({
 }: {
   positions: Loadable<Position[]>;
   marginCalls: Loadable<MarginCalls>;
-  /** Each live position's pre-liquidation stop; absent where the room does not read them. */
   riskStops?: Loadable<RiskStops>;
   freeBalances: Loadable<Record<string, BalanceEntry>>;
   planeOff: boolean;
@@ -243,7 +239,6 @@ export function PositionsTable({
         </div>
       </div>
       {stale ? <p className="lt-note lt-note-warn">{t('Positions stale note')}</p> : null}
-      {/* The table keeps its columns in every state; loading, a failed read and an empty list sit in its body. */}
       <Table
         caption={t('Positions table label')}
         mode="pro"

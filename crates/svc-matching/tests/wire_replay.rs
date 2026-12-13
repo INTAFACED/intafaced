@@ -1,11 +1,3 @@
-//! The wire replay. `tests/fixtures/wire-replay.golden/` is what the TypeScript service answered before it was
-//! deleted: every door `index.ts` mounted but `/ready` and `/metrics`, each door's own inputs and six generic bodies,
-//! nine callers, under two set-ups (`blank`: an empty environment; `set`: every owner value set, with one open market
-//! and a resting order). This sends the same requests (`fixtures/requests.json`), signed the same way at the
-//! recording's frozen clock, to the Rust door, and every answer must match byte for byte: status and body.
-//!
-//! The replay's engine keeps its state between doors, as the TypeScript replay's did, so a later door reads what earlier
-//! ones left.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -42,7 +34,6 @@ const WRONG_EDGE_SECRET: &str = "matching-wire-replay-wrong-edge-secret-32ch";
 const REGION: &str = "XX";
 const OPERATOR: &str = "11111111-1111-4111-8111-111111111111";
 const CONFIRM: &str = "44444444-4444-4444-8444-444444444444";
-/// The recording's frozen clock, 2026-11-19T00:00:00.000Z.
 const NOW_SECONDS: i64 = 1_795_046_400;
 
 fn now_ms() -> i64 {
@@ -60,7 +51,6 @@ fn text(j: &Json, k: &str) -> String {
     }
 }
 
-/// One recorded answer, with the request that drew it.
 struct Recorded {
     key: String,
     file: String,
@@ -96,11 +86,8 @@ fn read_golden() -> Vec<Recorded> {
     out
 }
 
-/// `(file, method, url, input)`: one request of the matrix.
 type RequestKey = (String, String, String, String);
 
-/// `(file, method, url, input)` and the body sent (none for no body), in the matrix's order: the order the TypeScript
-/// replay sent them in.
 fn read_requests() -> Vec<(RequestKey, Option<String>)> {
     let doc = json::parse(include_str!("fixtures/requests.json")).unwrap();
     let Some(Json::Array(list)) = doc.get("requests") else {
@@ -125,7 +112,6 @@ fn read_requests() -> Vec<(RequestKey, Option<String>)> {
         .collect()
 }
 
-/// `serviceAuthHeaders`: the v1 signature, which binds no body.
 fn unbound(service: &str, secret: &str) -> Vec<(String, String)> {
     let mut mac = Hmac::<Sha256>::new_from_slice(secret.as_bytes()).unwrap();
     mac.update(format!("{service}\n{NOW_SECONDS}").as_bytes());
@@ -142,7 +128,6 @@ fn unbound(service: &str, secret: &str) -> Vec<(String, String)> {
     ]
 }
 
-/// The edge's forwarded principal for the replay's operator, signed with `secret`.
 fn edge_principal(scopes: &[&str], mfa: bool, secret: &str) -> Vec<(String, String)> {
     let raw = Json::obj([
         ("sub", Json::str(OPERATOR)),
@@ -165,7 +150,6 @@ fn edge_principal(scopes: &[&str], mfa: bool, secret: &str) -> Vec<(String, Stri
     ]
 }
 
-/// The recording's callers, by name, for this payload.
 fn caller(name: &str, payload: &str) -> Vec<(String, String)> {
     let bound =
         |svc: &str, secret: &str| s2s::legacy_headers(svc, secret, payload, NOW_SECONDS).unwrap();
@@ -186,9 +170,6 @@ fn caller(name: &str, payload: &str) -> Vec<(String, String)> {
 const MARKET: &str = "BTC-USDT";
 const RESTING: &str = "cccccccc-cccc-4ccc-8ccc-cccccccccccc";
 
-/// The engine `wire-replay.test.ts` builds: a journal and a bus in memory, the clock, no snapshots. `set` starts where
-/// its seed left the TypeScript engine: the market opened and one sell resting. The seed is those two records, read
-/// back by a cold start, so the books begin as the TypeScript's did.
 fn engine(setup: &str) -> MatchingEngine {
     let mut journal = MemoryJournal::new();
     if setup == "set" {
@@ -244,8 +225,6 @@ fn door(setup: &str) -> MatchingDoor {
             edge_secret: (setup == "set").then(|| EDGE_SECRET.to_owned()),
             edge_key: None,
             clock: now_ms,
-            // `blank`: approvals unwired and nobody on the operator list; `set`: an approval that always consumes,
-            // asked by the operator and approved by the second, both listed.
             approvals: if setup == "set" {
                 Box::new(Stub {
                     approver_id: CONFIRM.to_owned(),
@@ -265,8 +244,6 @@ fn door(setup: &str) -> MatchingDoor {
     .unwrap()
 }
 
-/// `/health`'s latency percentiles are the bucket bound a wall-clock reply time fell in, which moves with the machine:
-/// the recording wrote each as 0 (`wire-replay.test.ts`), and so does this.
 fn wall_clock_percentiles(body: &str) -> String {
     let mut out = String::with_capacity(body.len());
     let mut rest = body;
@@ -288,7 +265,6 @@ fn wall_clock_percentiles(body: &str) -> String {
     out
 }
 
-/// The code a recorded body names, if any.
 fn code_of(body: &str) -> Option<String> {
     json::parse(body).ok().and_then(|j| match j.get("code") {
         Some(Json::String(c)) => Some(c.clone()),
@@ -296,7 +272,6 @@ fn code_of(body: &str) -> Option<String> {
     })
 }
 
-/// The route pattern a recorded URL reaches, as `<method> <pattern>`.
 fn pattern_of(method: &str, url: &str) -> Option<String> {
     let path = url.split_once('?').map_or(url, |(p, _)| p);
     let segments: Vec<&str> = path.split('/').collect();
@@ -325,8 +300,6 @@ fn the_door_answers_every_recorded_request_as_the_typescript_did() {
     let mut reached = BTreeSet::new();
     let mut sent = BTreeSet::new();
     let mut replayed = 0usize;
-    // As the TypeScript replay ran: each set-up on its own engine, the matrix's doors in order, each input from every
-    // caller in turn. Later doors read what earlier ones left.
     for setup in ["blank", "set"] {
         let door = door(setup);
         for ((file, method, url, input), body) in &requests {
@@ -406,7 +379,6 @@ fn the_door_answers_every_recorded_request_as_the_typescript_did() {
         requests.len(),
         "every request of the matrix is in the recording"
     );
-    // Every route the door serves is one the recording reaches, but the two the TypeScript replay cannot mount.
     let unreached: Vec<String> = ROUTES
         .iter()
         .map(|r| format!("{} {}", r.method, r.path))

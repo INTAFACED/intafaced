@@ -167,10 +167,6 @@ export const paymentsApi = ({ queryRecord, mutateRecord, queryRecordAs, listReco
     ),
   paymentRefundRows: (paymentId: string, merchantId: string, signal?: AbortSignal) =>
     listRecord(PAY_PAYMENT_REFUNDS_LIST, { merchantId, paymentId, limit: 200 }, signal),
-  /**
-   * Refunds issued inside a window, worked out from the refunds list itself (the day the refund was made), not from the
-   * day the payment was taken. Reads at most `REFUND_PAGES` pages and says when it stopped early.
-   */
   refundsIssued: async (merchantId: string, window: { from?: string; to?: string }, signal?: AbortSignal) => {
     const rows: pay.PaymentRefundRow[] = [];
     let cursor: string | undefined;
@@ -224,7 +220,6 @@ export const paymentsApi = ({ queryRecord, mutateRecord, queryRecordAs, listReco
   markInvoicePaid: (input: { requestId: string; invoiceId: string; paymentId: string }) =>
     mutateRecord(PAY_MERCHANT_OPS_INVOICES_MARK_PAID_BY_PAYMENT, input),
   payment: (paymentId: string, signal?: AbortSignal) => queryRecord(PAY_PAYMENT_GET, { paymentId }, signal),
-  /** The caller's own saved views and the team's shared ones (M-adv-payments-core-01). */
   paymentViews: (signal?: AbortSignal) => queryRecord(PAY_PAYMENT_VIEWS_LIST, { limit: 200 }, signal),
   createPaymentView: (input: {
     name: string;

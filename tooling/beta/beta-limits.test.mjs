@@ -28,13 +28,11 @@ const pinoLine = (ms) => JSON.stringify({ level: 30, time: ms, msg: 'request com
 const minuteLine = (minute, weight) => JSON.stringify({ msg: 'hl.venue_weight_minute', limit: 1200, minute, weight, byType: {} });
 
 test('the funder warns once its free TEST USDC covers fewer than FUNDER_WARN_TESTERS testers, and says how many it covers', () => {
-  // 68 free on 27 Nov: 2 testers of 25 each (#11063).
   const low = funderLimit({ funder: FUNDER, free: '68' });
   assert.equal(low.state, 'warn');
   assert.match(low.line, /68 free TEST USDC/);
   assert.match(low.line, /covers 2 testers/);
   assert.match(low.line, new RegExp(FUNDER));
-  // Exactly the threshold's worth is ok; one unit under is warn.
   const edge = String(25 * FUNDER_WARN_TESTERS);
   assert.equal(funderLimit({ funder: FUNDER, free: edge }).state, 'ok');
   assert.equal(funderLimit({ funder: FUNDER, free: `${25 * FUNDER_WARN_TESTERS - 1}.99999999` }).state, 'warn');
@@ -101,7 +99,7 @@ test('login seats count the Access viewers seen, against a limit only when one i
 test('the wallet provider warns on any service-reported quota refusal (429) in the last hour, and stays unread otherwise on the owner provider (#11063, #12498)', () => {
   const at = (minutesAgo) => NOW - minutesAgo * 60_000;
   const outcomes = [
-    { at: at(70), outcome: 'quota', status: 429 }, // older than the hour: not counted
+    { at: at(70), outcome: 'quota', status: 429 },
     { at: at(50), outcome: 'signed', status: 200 },
     { at: at(20), outcome: 'refused', status: 401 },
     { at: at(10), outcome: 'down', status: null },
@@ -118,7 +116,6 @@ test('the wallet provider warns on any service-reported quota refusal (429) in t
   assert.equal(warn.state, 'warn');
   assert.match(warn.line, /1 refused over its signing quota \(429\)/);
   assert.match(warn.line, /the last quota refusal at 09:29 UTC/);
-  // Exactly an hour ago is outside the window: no longer warn, and unread (never falsely ok) on the owner's provider.
   assert.equal(walletProviderLimit({ outcomes: [{ at: at(60), outcome: 'quota', status: 429 }], now: NOW }).state, 'unread');
   assert.equal(walletProviderLimit({ provider: 'test', outcomes: [{ at: at(60), outcome: 'quota', status: 429 }], now: NOW }).state, 'ok');
 });
@@ -133,7 +130,6 @@ test('on the owner provider with no outcomes in the hour, walletProviderLimit is
   assert.equal(testProvider.state, 'ok');
   assert.match(testProvider.line, /new wallets at the TEST provider/);
   assert.match(testProvider.line, /no service-reported outcome at the owner's provider in the last hour/);
-  // An older wallet at the owner's provider still signs there while new ones are TEST: a service-reported quota refusal still warns.
   const older = walletProviderLimit({ provider: 'test', outcomes: [{ at: NOW - 60_000, outcome: 'quota', status: 429 }], now: NOW });
   assert.equal(older.state, 'warn');
   assert.match(older.line, /new wallets at the TEST provider/);
@@ -169,7 +165,6 @@ test('tailSince reads a large log back only to the first line older than the hou
     walletOutcomes(text).map((o) => o.outcome),
     ['quota'],
   );
-  // A file with no line older than the hour is read whole, up to `max`.
   assert.equal(tailSince(file, 0, { chunk: 4096 }).length, fs.statSync(file).size);
   assert.ok(tailSince(file, 0, { chunk: 4096, max: 8192 }).length <= 8192);
   assert.equal(tailSince(path.join(root, 'missing.log'), 0), null);
@@ -220,7 +215,6 @@ test('readLimits reads all four live, from the funded file, the venue log, the i
     ],
   );
   assert.match(limits[3].line, /2 of 50 seats/);
-  // A failed testnet read is unread, not a crash and not ok.
   const broken = await readLimits(paths, {
     now: NOW,
     seatLimit: '',

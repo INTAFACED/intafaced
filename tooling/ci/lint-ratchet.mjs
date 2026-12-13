@@ -1,36 +1,4 @@
 #!/usr/bin/env node
-/**
- * LINT RATCHET: a pull request may not add lint findings, rule by rule, in the files it touches.
- *
- * For the files the change touches (added, modified, renamed, deleted; lintable extensions), it lints each file as it was
- * at the merge base and as it is at the head, with MAIN's `.oxlintrc.json`, main's garden plugin (tooling/lint/**) and
- * main's tooling/lint/ratchet.json, read with `git show`, so a change cannot loosen the rules it is judged by. It counts
- * findings per rule over those files on each side, prints the table (into the job summary on CI), and fails when a rule's
- * count is higher at the head than at the base, printing each new finding's line, message and fix.
- *
- * There is no baseline file: main's own code is the baseline, so the count tightens by itself and a function moved from
- * one touched file to another does not fail (its finding leaves one file and arrives in the other).
- *
- * Every rule enforces. A suppression (`oxlint-disable…` / `eslint-disable…`) is counted too, as `suppression/<rule>`, one
- * per rule it names, and `suppression/(every rule)` for one that names none: silencing a finding never gets past the
- * ratchet. In a test file only a suppression that can silence a garden rule counts (it names one, or names none); others
- * there stay free. ratchet.json `fixes` maps a rule (or its
- * plugin, or `suppression`) to the fix printed under each new finding. Rules in
- * ratchet.json `failInAddedFiles` replaced tests that judged the files a change ADDS: any finding in an added file
- * fails, even when a removal elsewhere pays for it, as the test did.
- *
- * A rule the change turns on (in its own `.oxlintrc.json`, against its merge base's) lands at zero: the whole tree at the head is
- * linted with the head's config and any finding of that rule fails, so no rule lands with a backlog (garden plan v2's one
- * rule, project-state#4359: "A new rule lands with every old case fixed by script or given a reasoned per-line
- * suppression in the same PR"; t3code lints its whole tree at error). A reasoned suppression is not a finding.
- *
- * Usage:
- *   node tooling/ci/lint-ratchet.mjs                    merge base with main .. HEAD (an automatic revert of X: X^ .. HEAD)
- *   node tooling/ci/lint-ratchet.mjs --base <ref> --head <ref> [--rules-ref <ref>] [--json]
- * Main is fetched fresh first (mainRef): on GitHub Actions from the repository's URL into refs/lint-ratchet/main, never
- * read from origin/main, which code the change ran earlier in the job could move; on the Mac from `origin`, so the push-time
- * run judges with the rules CI will.
- */
 import { execFileSync, spawnSync } from 'node:child_process';
 import { appendFileSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -54,7 +22,6 @@ const gitOr = (args, fallback = null) => {
 };
 const show = (ref, path) => gitOr(['show', `${ref}:${path}`]);
 
-/** The touched files between two commits: [{ base: path|null, head: path|null }], renames paired. */
 export function changedFiles(base, head) {
   const out = git(['diff', '--name-status', '-M', base, head]);
   const files = [];
@@ -69,8 +36,6 @@ export function changedFiles(base, head) {
   return files.filter((f) => LINTABLE.test(f.head ?? f.base));
 }
 
-/** The touched files with each base side read at `from` (an automatic revert's X^) instead of the merge base: a file's
- *  head path, when `from` holds it. `from` null: the files as they are. */
 export function restoredFrom(files, from, has = (ref, path) => show(ref, path) !== null) {
   if (!from) return files;
   return files
@@ -81,14 +46,7 @@ export function restoredFrom(files, from, has = (ref, path) => show(ref, path) !
     .filter((f) => f.base || f.head);
 }
 
-/** How long after main deleted a file a change may add it back as a restore (row d76's 90 days, project-state#4594). */
 export const RESTORE_DAYS = 90;
-/** The touched files with each test file this change adds at a path main deleted within RESTORE_DAYS read, on its base
- *  side, as main last held it (`baseRef`, the deleting commit's parent): putting back a test a purge cut wrongly carries the findings
- *  it had and adds none, as an automatic revert's files are judged against the code they restore (restoredFrom). A
- *  restore that adds a finding still fails; a file never on main, and product code (main-bisect's exact revert alone
- *  restores that: restoredFrom), is judged as added. `deletedAt(path)`: the commit on
- *  the base's history that deleted `path` within the window, else null. */
 export function restoredFiles(files, deletedAt) {
   return files.map((f) => {
     if (f.base || !f.head || !TEST_FILE.test(f.head)) return f;
@@ -101,8 +59,6 @@ const deletedOn = (base) => (path) => {
   return sha && Date.now() / 1000 - Number(at) <= RESTORE_DAYS * 86400 ? sha : null;
 };
 
-/** `garden(no-double-cast)` → `garden/no-double-cast`; a diagnostic with no code is an unused suppression. A message that
- * starts with `[kind]` is counted as `<rule>[kind]`, so one rule holding several kinds is still ratcheted kind by kind. */
 export const ruleOf = (d) => {
   if (!d.code) return /^Unused .*directive/u.test(d.message ?? '') ? 'unused-suppression' : 'unknown';
   const m = /^([\w-]+)\((.+)\)$/u.exec(d.code);
@@ -111,11 +67,9 @@ export const ruleOf = (d) => {
   return kind ? `${rule}[${kind[1]}]` : rule;
 };
 
-/** A test file: only its suppressions that can silence a garden rule are counted (countedIn). */
 export const TEST_FILE = /(?:^|\/)(?:tests?|testing|__tests__|fixtures)\/|\.(?:test|spec|pw)\.[cm]?[jt]sx?$/u;
 const DIRECTIVE = /(?:\/\/|\/\*)\s*(?:oxlint|eslint)-disable(?:-next-line|-line)?(?=[\s*]|$)([^\n]*)/gu;
 
-/** The suppressions in one file's text: [{ rule: 'suppression/<rule>', line }], one per rule a directive names. */
 export function suppressionsOf(text) {
   const out = [];
   for (const m of text.matchAll(DIRECTIVE)) {
@@ -132,14 +86,11 @@ export function suppressionsOf(text) {
   return out;
 }
 
-/** Whether a suppression in this file counts: every one outside tests; in a test file, one naming a garden rule or none. */
 export const countedIn = (file, rule) =>
   !TEST_FILE.test(file) || rule.startsWith('suppression/garden/') || rule === 'suppression/(every rule)';
 
-/** The fix printed under a new finding: ratchet.json `fixes` by rule, then by plugin. */
 export const fixOf = (rule, fixes = {}) => fixes[rule.replace(/\[[\w-]+\]$/u, '')] ?? fixes[rule.split('/')[0]];
 
-/** Writes main's config and plugin into dir/rules and returns the config text with the plugin path made absolute. */
 function rulesFrom(ref, dir) {
   const configText = show(ref, CONFIG);
   if (!configText) return null;
@@ -157,8 +108,6 @@ function rulesFrom(ref, dir) {
   return { config, starts: starts ? JSON.parse(starts) : {} };
 }
 
-/** Lints one side's files (path → text) with the config, from a tree of their own; returns { rule: { file: count } },
- * with each finding's line and text in `found` (rule → file → [{ line, text }]). */
 export function lintSide(files, config, dir, oxlint, found = {}) {
   rmSync(dir, { recursive: true, force: true });
   mkdirSync(dir, { recursive: true });
@@ -175,7 +124,6 @@ export function lintSide(files, config, dir, oxlint, found = {}) {
     cwd: dir,
     encoding: 'utf8',
     maxBuffer: 256 * 1024 * 1024,
-    // A rule that compares a file with its untouched neighbours (garden/no-copied-journey-function) reads them here.
     env: { ...process.env, GARDEN_TREE: ROOT },
   });
   let parsed;
@@ -201,7 +149,6 @@ export function lintSide(files, config, dir, oxlint, found = {}) {
   return counts;
 }
 
-/** The rules a config turns on, top level and in its overrides, by the name a finding carries (ruleOf, kind dropped). */
 export function enabledRules(config) {
   const on = (v) => !['off', 0, 'allow'].includes(Array.isArray(v) ? v[0] : v);
   const name = (r) => (r.includes('/') ? r : `eslint/${r}`).replace(/^@typescript-eslint\//u, 'typescript/');
@@ -214,13 +161,11 @@ export function enabledRules(config) {
   );
 }
 
-/** The rules the head's config turns on that main's does not. */
 export function newRules(mainConfig, headConfig) {
   const was = enabledRules(mainConfig);
   return [...enabledRules(headConfig)].filter((r) => !was.has(r)).sort();
 }
 
-/** Every finding of `rules` in the whole tree at `cwd`, linted with its own config: [{ rule, file, line, text }]. */
 export function wholeTree(oxlint, rules, cwd = ROOT) {
   const run = spawnSync(oxlint, ['-c', CONFIG, '--format', 'json'], {
     cwd,
@@ -245,8 +190,6 @@ export function wholeTree(oxlint, rules, cwd = ROOT) {
     .filter((f) => wanted.has(f.rule));
 }
 
-/** Main's config doesn't know a rule this change turns on, so it reads that rule's suppressions as unused: they are
- * taken off the head's `unused-suppression` count, file by file (each directive naming only such rules). */
 export function excuseUnused(counts, files, fresh) {
   const own = new Set(fresh.map((r) => `suppression/${r}`));
   for (const [file, text] of Object.entries(files)) {
@@ -260,7 +203,6 @@ export function excuseUnused(counts, files, fresh) {
 
 const sum = (byFile) => Object.values(byFile ?? {}).reduce((a, b) => a + b, 0);
 
-/** The verdict: one row per rule seen on either side, and the rules that rose. */
 export function compare(base, head, starts, added = new Set(), excused = new Set()) {
   const rows = [];
   for (const rule of [...new Set([...Object.keys(base), ...Object.keys(head)])].sort()) {
@@ -272,7 +214,6 @@ export function compare(base, head, starts, added = new Set(), excused = new Set
         .filter((f) => (head[rule][f] ?? 0) > 0 && keep(f))
         .sort();
     const newFiles = (starts.failInAddedFiles ?? []).includes(rule) ? inFiles((f) => added.has(f)) : [];
-    // A suppression of a rule this change turns on is how an old case lands without a fix (wholeTree), so it is excused.
     const fails = !excused.has(rule) && (rose || newFiles.length > 0);
     const files = fails ? inFiles((f) => newFiles.includes(f) || (head[rule][f] ?? 0) > (base[rule]?.[f] ?? 0)) : [];
     rows.push({ rule, was, now, fails, newFiles: fails ? newFiles : [], files, excused: excused.has(rule) });
@@ -304,13 +245,6 @@ export function table({ rows }, nFiles) {
   return lines.join('\n');
 }
 
-/**
- * Main as it is now, the rules a change is judged by, fetched fresh on CI and on the Mac alike: a branch cut before main
- * gained a rule otherwise passed the push-time run on a stale origin/main and failed CI's minutes later. On the Mac it is
- * fetched from `origin` and read by its fetched commit (FETCH_HEAD is this worktree's own, so builders pushing at once on
- * one repository never share a ref); a repository with no `origin` remote has only its own origin/main. null: the fetch
- * failed, and nothing is judged with rules that may be old.
- */
 export function mainRef() {
   if (process.env.GITHUB_ACTIONS && process.env.GITHUB_REPOSITORY) {
     const url = `${process.env.GITHUB_SERVER_URL ?? 'https://github.com'}/${process.env.GITHUB_REPOSITORY}`;
@@ -343,8 +277,6 @@ export function run(argv = process.argv.slice(2)) {
     console.error('✖ lint-ratchet: node_modules/.bin/oxlint is missing; run pnpm install');
     return 1;
   }
-  // main-bisect's proven revert of X is judged against X^, the code it restores (exact-revert.mjs autoRevertOf), over
-  // the files it touches: a culprit that deleted code today's rules count can still be reverted (project-state#3635).
   const restored = autoRevertOf(process.env, main, git);
   const from = restored ? `${restored}^` : base;
   if (restored)
@@ -373,7 +305,6 @@ export function run(argv = process.argv.slice(2)) {
     const baseCounts = lintSide(read(from, 'base'), rules.config, join(dir, 'base'), oxlint);
     const headFiles = read(head, 'head');
     const headConfig = restored ? null : show(head, CONFIG);
-    // New against the merge base and not yet in main's config: a rule main already enforces was judged when it landed there.
     const onMain = enabledRules(JSON.parse(show(main, CONFIG)));
     const fresh = headConfig ? newRules(JSON.parse(show(base, CONFIG) ?? '{}'), JSON.parse(headConfig)).filter((r) => !onMain.has(r)) : [];
     const headCounts = excuseUnused(lintSide(headFiles, rules.config, join(dir, 'head'), oxlint, found), headFiles, fresh);

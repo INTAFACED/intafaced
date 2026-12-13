@@ -1,6 +1,4 @@
 // @vitest-environment happy-dom
-// The desk chart dragged back: each drag near the oldest candle reads the page before it, until the venue has no
-// more, and no candle goes missing between the polled window and the older ones. The chart's view is a stand-in.
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -12,14 +10,11 @@ import { useOlderCandles, type DraggedChart } from './older-candles';
 const M = 60_000;
 const bars = (from: number, to: number): Candle[] =>
   Array.from({ length: to - from }, (_, i) => ({ t: (from + i) * M, o: '1', h: '1', l: '1', c: String(from + i), v: '1', filled: false }));
-/** The venue's whole history: minutes 100 to 2000. */
 const FIRST = 100;
-/** The venue's first minute in this test: FIRST, or none for a venue that answers every page. */
 let floor: number;
 
 let drawn: readonly Candle[];
 let range: { from: number; to: number };
-/** How many bars were drawn when the view was set. */
 let drawnAt: number;
 let tell: (range: { from: number; to: number }) => void;
 let asked: string[];
@@ -68,7 +63,6 @@ beforeEach(() => {
   drawnAt = 240;
   tell = () => undefined;
   const timeScale = {
-    // The library keeps the view on the same bars when older ones are put in front.
     getVisibleLogicalRange: () => ({ from: range.from + drawn.length - drawnAt, to: range.to + drawn.length - drawnAt }),
     subscribeVisibleLogicalRangeChange: (handler: typeof tell) => void (tell = handler),
     unsubscribeVisibleLogicalRangeChange: () => undefined,
@@ -93,7 +87,6 @@ describe('older candles on the desk chart', () => {
     await draw(bars(1760, 2000));
     await view(0, 246);
     expect(asked).toEqual([]);
-    // Opened on its whole window, it has read nothing back, so the desk states no depth over it.
     expect(seen).toMatchObject({ state: 'idle', readBack: false });
   });
 
@@ -131,7 +124,6 @@ describe('older candles on the desk chart', () => {
     await press();
     await view(-3, 90);
     await draw(bars(5000, 5240));
-    // Still dragged back: the page before the new window is read, and nothing older than the gap is kept.
     whole(4280, 5240);
     await draw(bars(1760, 2000), 'BTC:5m');
     whole(1760, 2000);
@@ -149,7 +141,6 @@ describe('older candles on the desk chart', () => {
   });
 
   describe('J-charts-desk-01 #5 go to date: reads back until the date is on the chart', () => {
-    /** How many pages one go to date reads at most (REACH_PAGES). */
     const REACH_PAGES = 10;
     type Reach = { kind: string; bars?: readonly Candle[]; oldest?: number };
     const reach = async (minute: number) => {
@@ -181,7 +172,6 @@ describe('older candles on the desk chart', () => {
       expect(await reach(10)).toEqual({ kind: 'ended', oldest: FIRST * M });
       whole(FIRST, 2000);
       expect(seen.state).toBe('ended');
-      // Asked again, nothing more is read: the venue has said it has none.
       expect(await reach(10)).toEqual({ kind: 'ended', oldest: FIRST * M });
       expect(asked).toHaveLength(4);
     });

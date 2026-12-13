@@ -18,7 +18,6 @@ import { ACADEMY_VIDEOS } from '@intafaced/contracts/academy-videos-procedures';
 const chipStatus = { recorded: 'done', pending: 'pending', open: 'unknown' } as const;
 const chipWords = { recorded: 'statusRecorded', pending: 'statusPending', open: 'statusOpen' } as const;
 
-/** Where this lesson sits: breadcrumb, position in its path, real progress and its recorded state. */
 export function ReaderHeader({
   slug,
   path,
@@ -65,7 +64,6 @@ export function ReaderHeader({
   );
 }
 
-/** Previous and next lesson within the same path, in the service's order. */
 export function ReaderPager({
   slug,
   path,
@@ -106,7 +104,6 @@ export function ReaderPager({
   );
 }
 
-/** Shown only when the video library lists a recording for this exact lesson. A library that cannot be read adds nothing here. */
 export function LessonVideoLink({ slug }: { slug: string }) {
   const api = useApi();
   const { userId } = useSession();
@@ -122,10 +119,6 @@ export function LessonVideoLink({ slug }: { slug: string }) {
   );
 }
 
-/**
- * A lesson whose prerequisite is unmet (AC-release-access-02): Academy refused before sending its body, and this names
- * the earlier items with a link to each. Titles come from the published catalogue; an unknown slug is shown as itself.
- */
 export function LockedItemNotice({ missing, lessons }: { missing: readonly string[]; lessons: readonly LessonSummary[] }) {
   const { t } = copy.useCopy();
   return (
@@ -154,16 +147,11 @@ export function LockedItemNotice({ missing, lessons }: { missing: readonly strin
   );
 }
 
-/** A lesson's recorded state, in words with the kit's mark. */
 function LessonChip({ status }: { status: LessonStatus }) {
   const { t } = copy.useCopy();
   return <StatusChip status={chipStatus[status]} label={t(chipWords[status])} />;
 }
 
-/**
- * A bar drawn only from a real ratio, as a meter (a settled measure of lessons recorded), not a progressbar: a progressbar
- * announces work still in flight, so assistive tech would read a finished 4-of-7 bar as a read that never ends.
- */
 function ProgressMeter({ percent, label }: { percent: number; label: string }) {
   const value = Math.max(0, Math.min(100, Math.round(percent)));
   return <meter min={0} max={100} value={value} aria-valuetext={`${value}%`} aria-label={label} />;

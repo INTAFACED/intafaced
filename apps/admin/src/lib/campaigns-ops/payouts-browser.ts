@@ -1,4 +1,3 @@
-/** Browser hop for the campaign payout board (J-campaigns-19). Same-origin BFF only; the CSRF nonce is fetched per change. */
 import { founderMutationHeaders } from '@/lib/founder-browser';
 import type { RuleAnswer } from './builder-browser';
 import { isRecord } from '@intafaced/contracts/guards';
@@ -6,7 +5,6 @@ import { isRecord } from '@intafaced/contracts/guards';
 const URL_ = '/api/more-ops/campaigns/payouts';
 
 function answerOf<T>(answer: unknown, unknown: string): RuleAnswer<T> {
-  // The console's own route shaped it from the service's schema-checked answer (payouts-server.ts).
   if (isRecord(answer) && answer.ok === true && 'data' in answer) return { ok: true, data: answer.data as T };
   if (isRecord(answer) && typeof answer.title === 'string' && typeof answer.body === 'string')
     return {
@@ -28,7 +26,6 @@ export async function payoutsRead<T>(query: string): Promise<RuleAnswer<T>> {
   }
 }
 
-/** One change. A dropped connection is an unknown outcome: the desk reads again and never repeats the change on its own. */
 export async function payoutsChange<T>(body: Record<string, unknown>): Promise<RuleAnswer<T>> {
   let headers: Record<string, string>;
   try {

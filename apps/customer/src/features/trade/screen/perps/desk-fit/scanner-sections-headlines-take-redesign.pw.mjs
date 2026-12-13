@@ -1,9 +1,9 @@
 import { expect, test } from '@playwright/test';
 import { openDesk, useDemoNode } from '../testing/desk-fit.test-util.mjs';
+import { DEMO_NOW, demoAnswer } from '../../../../../../tests/demo-world/index.mjs';
 
 useDemoNode();
 
-/** The asset panel's section titles, Recent headlines' (i) and each headline row's parts, measured in the page. */
 const measure = (page) =>
   page.evaluate(() => {
     const box = (el) => {
@@ -40,10 +40,6 @@ const measure = (page) =>
     return { heads, words: box(words), tip: tip && box(tip), rows };
   });
 
-// Issue 12921 (finding 3 and 4 of the picture review on 3fc08f2): the scanner's asset panel takes the redesign's scanner
-// picture (S03) and its own code: section titles at 15, weight 400; an (i) after Recent headlines; each headline's age in a
-// badge of one width (2.2rem at its 16px rem: 35.2) with the age centred; the source straight under the headline, 4 below
-// even when the headline is one line; and the ↗ a 16px mark level with the headline's first line.
 for (const [width, height] of [
   [1710, 985],
   [1440, 900],
@@ -65,8 +61,7 @@ for (const [width, height] of [
     expect(m.tip.left - m.words.right).toBeLessThanOrEqual(8);
     expect(Math.abs((m.tip.top + m.tip.bottom) / 2 - (m.words.top + m.words.bottom) / 2)).toBeLessThanOrEqual(2);
 
-    // S03's longer headlines are clamped to two lines; the demo world's third is one line in the 1710 room's panel.
-    expect(m.rows.map((r) => r.lines)).toEqual(width === 1710 ? [2, 2, 1] : [2, 2, 2]);
+    expect(m.rows.map((r) => r.lines)).toEqual([2, 2, 2]);
     for (const r of m.rows) {
       expect(Math.abs(r.age.width - 35.2), `${r.words}: badge width`).toBeLessThanOrEqual(0.6);
       expect(Math.abs((r.ageWords.left + r.ageWords.right) / 2 - (r.age.left + r.age.right) / 2)).toBeLessThanOrEqual(1);
@@ -75,5 +70,24 @@ for (const [width, height] of [
       expect(Math.round(r.arrow.width), `${r.words}: arrow`).toBe(16);
       expect(Math.abs(r.arrow.top - r.title.top), `${r.words}: arrow level with the first line`).toBeLessThanOrEqual(2);
     }
+
+    await page.route(/\/api\/trade\/trpc\/facts\.headlines/, (route) => {
+      const r = route.request();
+      const answer = demoAnswer(r.url(), r.method(), r.postData(), { signedIn: true, now: DEMO_NOW });
+      if (!answer) return route.fallback();
+      const headlines = answer.json.result.data.headlines.map((h, i) => (i === 2 ? { ...h, title: 'TEST short headline' } : h));
+      return route.fulfill({
+        status: answer.status,
+        json: { ...answer.json, result: { data: { ...answer.json.result.data, headlines } } },
+      });
+    });
+    await page.reload();
+    await page.getByTestId('perps-layout-add').click();
+    await page.getByTestId('perps-preset-scanner').click();
+    await expect(page.getByTestId('perps-asset-headlines').locator('.news-title').nth(2)).toHaveText('TEST short headline');
+    const short = await measure(page);
+    expect(short.rows[2].lines).toBe(1);
+    expect(short.rows[2].source.top - short.rows[2].title.bottom).toBeGreaterThanOrEqual(2);
+    expect(short.rows[2].source.top - short.rows[2].title.bottom).toBeLessThanOrEqual(5);
   });
 }

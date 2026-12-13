@@ -23,6 +23,7 @@ import { NOTIFY_LIST, NOTIFY_MUTE_PREFS, NOTIFY_SET_MUTE } from '@intafaced/cont
 import { type ProcedureOutput } from '@intafaced/contracts/procedure';
 import { localeDateTime } from '@intafaced/i18n/display';
 import { useMounted } from '../../shared/outside';
+import { RefusalReference } from '../../shared/refusal-reference';
 
 const notification = accountNotificationSchema;
 const outOfApp = accountNotifyOutOfAppSchema;
@@ -42,7 +43,6 @@ function Read<T>({ resource, retry, children }: { resource: Resource<T>; retry: 
   );
 }
 
-/** Account keys remount local selection/actions before another owner's data can appear. */
 export function Notifications() {
   const { userId } = useSession();
   return userId ? <NotificationRoom key={userId} userId={userId} /> : null;
@@ -280,7 +280,7 @@ function DeliveryDetails({ item }: { item: Notification }) {
                     )}
                     {row.refusalCode && (
                       <span className="notifications-reason">
-                        <Copy k="reason" />: <span lang="zxx">{row.refusalCode}</span>
+                        <Copy k="reason" />: <RefusalReference code={row.refusalCode} />
                       </span>
                     )}
                   </div>

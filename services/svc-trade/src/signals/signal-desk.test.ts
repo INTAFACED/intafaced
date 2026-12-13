@@ -63,13 +63,6 @@ describe('chart alert webhooks (CB-bots-api-signal-01)', () => {
   });
 });
 
-/**
- * What an alert can do, and who may place through a webhook (OWNER 88). An alert never picks the market, the venue
- * account, the trader or the parent, and a paused, ended or expired webhook prepares nothing. On every alert the shared check in
- * spot/place-eligibility.ts runs on the creator's live tier, never the tier the stored grant carries. A fake database answers
- * by statement; every write is recorded so a test can see that a refusal prepared nothing. An alert's order is only ever
- * prepared through the user-venue door, for the person's wallet to sign; nothing here sends it.
- */
 describe('a webhook prepares an order only for a person who may place a trade order', () => {
   const HOOK = '22222222-2222-4222-8222-222222222222';
   const TOKEN = 'the-webhook-token-0123456789';
@@ -109,7 +102,6 @@ describe('a webhook prepares an order only for a person who may place a trade or
       region: 'DE',
       token_hash: hex(TOKEN),
       token_prefix: TOKEN.slice(0, 6),
-      // The grant the create stored says basic; the alert must read the live tier instead.
       place_grant: { scopes: ['trade:read', 'trade:write'], sid: 's-1', tier: 'basic', mfa: false },
       grant_expires_at: new Date('2026-12-07T12:00:00Z'),
       state: 'active',
@@ -167,7 +159,6 @@ describe('a webhook prepares an order only for a person who may place a trade or
     const made = await w.desk.create(principal('basic'), { symbol: 'BTCUSDC', venueOwner: OWNER, clientRequestId: 'req-00000001' }, 'DE');
     expect(made.token).not.toBeNull();
     expect(w.admissions).toHaveLength(1);
-    // The same person and request key always name the same webhook, so a retried create admits the same strategy.
     const again = world({ liveTier: 'basic' });
     const twice = await again.desk.create(
       principal('basic'),
@@ -356,7 +347,6 @@ describe('a webhook prepares an order only for a person who may place a trade or
   });
 
   it('refuses an alert by jurisdiction on the region kept at create: no order', async () => {
-    // A screening list that blocks KP (the shared check's jurisdiction half); DE stays allowed.
     vi.stubEnv('INTAFACED_SANCTIONS_REGIONS', 'KP');
     vi.stubEnv('INTAFACED_SANCTIONS_LIST_SOURCE', 'test-fixture');
     try {
@@ -365,7 +355,6 @@ describe('a webhook prepares an order only for a person who may place a trade or
       expect(out.status).toBe(422);
       expect(out.body).toMatchObject({ ok: false, intents: [{ status: 'refused', code: 'denied.region_blocked', actionKey: null }] });
       expect(w.orders).toEqual([]);
-      // The same list lets a DE webhook place, so the refusal above is the region's.
       const de = world({ liveTier: 'basic' });
       expect((await de.alert('a-region-de')).status).toBe(200);
     } finally {
@@ -374,7 +363,6 @@ describe('a webhook prepares an order only for a person who may place a trade or
   });
 
   it('refuses an alert for a restricted account as trade.desk_restricted: no order', async () => {
-    // The restriction is the trading admission (controls/trading-controls.ts), asked for the alert's order before the door.
     const w = world({
       liveTier: 'basic',
       admitAlert: async () => {

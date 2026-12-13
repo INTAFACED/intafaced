@@ -1,14 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { keyedRange, viewKeys, type LogicalRange, type ViewScale } from './chart-keys';
 
-/** What a fit shows in these cases: every bar and the right offset. */
 const FITTED: LogicalRange = { from: -1, to: 216 };
 
-/**
- * A stand-in for the library's time scale with its timing: an asked range, or a fit, is applied on the next frame (the
- * last one asked wins), and reads report the drawn range until then. `leftmost` clamps a range the way the library keeps
- * bars in view at the left end.
- */
 function fakeChart(start: LogicalRange, leftmost = -Infinity) {
   let drawn: LogicalRange = start;
   let pending: LogicalRange | null = null;
@@ -27,7 +21,6 @@ function fakeChart(start: LogicalRange, leftmost = -Infinity) {
   return {
     scale,
     nextFrame: (run: () => void) => void callbacks.push(run),
-    /** One animation frame: the library draws what was asked first, then the callbacks asked after it run. */
     frame() {
       if (pending) {
         const shift = Math.max(0, leftmost - pending.from);
@@ -74,7 +67,6 @@ describe('chart view keys', () => {
   });
 
   it('starts from the drawn range after a frame, so a range the chart clamped is not built on', () => {
-    // At the left end the chart keeps its view where it is; a press of → afterwards moves it from there at once.
     const chart = fakeChart({ from: 0, to: 176 }, 0);
     const key = viewKeys(chart.nextFrame);
     key(chart.scale, 'ArrowLeft');
@@ -93,7 +85,6 @@ describe('chart view keys', () => {
     expect(key(chart.scale, 'ArrowLeft')).toBe(true);
     expect(chart.fitted()).toBe(true);
     chart.frame();
-    // The fit is drawn, then the waiting ← is asked from it; the pan before Home is not built on.
     expect(chart.drawn()).toEqual(FITTED);
     chart.frame();
     expect(chart.drawn()).toEqual({ from: -11, to: 206 });

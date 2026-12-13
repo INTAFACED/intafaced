@@ -13,14 +13,6 @@ import {
 import type { ApiClient } from '../../shared/api';
 import { plainSupportResult } from './support-refusal';
 
-/**
- * The calls the support desk makes to the support service for close, rate, attach and help-article feedback: which
- * procedure, which input, and which answer is believed. Each answer is checked against the request and the signed-in
- * account before it is used, and each refusal is turned into a plain sentence (see support-refusal.ts).
- *
- * Every send carries a request id that the caller makes once per decision. The service answers a repeat of the same id with
- * the first result instead of doing it twice, so a double tap or a retry cannot close, rate, attach or vote twice.
- */
 export function readRating(api: ApiClient, ticketId: string, userId: string | null, signal?: AbortSignal) {
   return api.call(
     SUPPORT_RATING,
@@ -29,7 +21,6 @@ export function readRating(api: ApiClient, ticketId: string, userId: string | nu
   );
 }
 
-/** Ids of the signed-in person's own requests that already carry a rating. Only used to offer "rate this" on the rest. */
 export function readRatedTicketIds(api: ApiClient, signal?: AbortSignal) {
   return api.call(SUPPORT_RATED_MINE, undefined, { signal });
 }
@@ -99,12 +90,10 @@ export function readRelated(api: ApiClient, articleId: string, signal?: AbortSig
   return api.call(SUPPORT_KB_RELATED, { id: articleId }, { signal });
 }
 
-/** The limits the owner set, read from the service. A blank limit is `null`; nothing here fills one in. */
 export function readAttachLimits(api: ApiClient, signal?: AbortSignal) {
   return api.call(SUPPORT_ATTACHMENT_LIMITS, undefined, { signal });
 }
 
-/** The files on one of the person's own requests, each with its scan state. Every row must belong to that request and person. */
 export function readTicketFiles(api: ApiClient, ticketId: string, userId: string | null, limit: number, signal?: AbortSignal) {
   return api.call(
     SUPPORT_TICKET_ATTACHMENTS,
@@ -113,7 +102,6 @@ export function readTicketFiles(api: ApiClient, ticketId: string, userId: string
   );
 }
 
-/** One of the person's own clean files, as base64. The service refuses a file that is still being checked or was not accepted. */
 export async function downloadFile(api: ApiClient, attachmentId: string) {
   return plainSupportResult(await api.call(SUPPORT_ATTACHMENT_DOWNLOAD, { attachmentId }));
 }

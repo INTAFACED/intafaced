@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Button, Menu } from '@intafaced/ui/lit';
 import { Dialog } from '@intafaced/ui/lit/templates';
 import { useSession } from '../../../../session';
+import { observeResize } from '../../../../../shared/outside';
 import { perpsCopy } from '../copy';
 import { DeskIcon, type DeskIconName } from '../desk-icons';
 import { useLeaving } from '../leaving';
@@ -20,17 +21,6 @@ import { RenameDialog } from './RenameDialog';
 import type { Keyed } from './frame-keys';
 import { PresetArt, ScratchArt } from './preset-art';
 
-/**
- * The layout strip uses the bar's free room before it hides a tab, and a mouse wheel reaches the hidden ones (issue
- * 13360). The bar centres the venue's name between two equal columns while the tabs and the bar's keys each fit their
- * half; when either needs more, `data-tabs-first` gives the tabs every pixel the name and the keys leave (frame.css).
- * Centred, the tabs need more when the strip runs past its edge; given the room first, they take their whole width (a
- * fit-content column) plus whatever still runs past, so the choice never flips back and forth. A wheel turned up or down
- * over a strip that runs past its edge moves it sideways.
- *
- * A tab the strip's edge cuts is marked `data-cut` and hidden until it is scrolled whole into view, so no layout's name
- * shows cut at either edge (issue 14309); the shade at the end edge still says the strip runs on (perps.css).
- */
 function fitLayoutStrip(strip: HTMLElement | null) {
   const bar = strip?.closest<HTMLElement>('.topbar');
   const left = strip?.closest<HTMLElement>('.topbar-left');
@@ -69,15 +59,14 @@ function fitLayoutStrip(strip: HTMLElement | null) {
   fit();
   strip.addEventListener('wheel', wheel, { passive: false });
   strip.addEventListener('scroll', markCut, { passive: true });
-  const resized = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(fit);
-  resized?.observe(bar);
+  const stopResize = observeResize(bar, fit);
   const changed = typeof MutationObserver === 'undefined' ? null : new MutationObserver(fit);
   changed?.observe(bar, { childList: true, subtree: true, characterData: true });
   document.fonts?.addEventListener?.('loadingdone', fit);
   return () => {
     strip.removeEventListener('wheel', wheel);
     strip.removeEventListener('scroll', markCut);
-    resized?.disconnect();
+    stopResize();
     changed?.disconnect();
     document.fonts?.removeEventListener?.('loadingdone', fit);
     bar.removeAttribute('data-tabs-first');
@@ -95,17 +84,9 @@ function scrollShownTabIntoStrip(key: HTMLButtonElement | null) {
     if (past !== 0) strip.scrollBy({ left: past });
   };
   reveal();
-  if (typeof ResizeObserver === 'undefined') return;
-  const watch = new ResizeObserver(reveal);
-  watch.observe(strip);
-  return () => watch.disconnect();
+  return observeResize(strip, reveal);
 }
 
-/**
- * The layout tabs at the start of the top bar (S10): one per layout, the shown one lit, each with its own menu (rename,
- * delete); then + opens the new-layout popover: start from scratch, or from one of the presets. + sits after the
- * tabs, outside their scrolling strip, so the popover it opens is drawn whole over the desk instead of clipped by it.
- */
 export function LayoutTabs({
   state,
   setState,
@@ -126,7 +107,6 @@ export function LayoutTabs({
   setAdding: (open: boolean) => void;
   keyed: React.RefObject<Keyed>;
   create: (from: DeskPerpPresetId | 'scratch') => void;
-  /** The presets the desk's kind offers (`presetIdsOf`). */
   presets: readonly DeskPerpPresetId[];
   names: Record<DeskPerpPresetId, string>;
   markets: Markets;
@@ -284,7 +264,6 @@ export function LayoutTabs({
   );
 }
 
-/** Each preset's icon on its tab; a layout started from scratch has the plain one. */
 const LAYOUT_ICON: Partial<Record<string, DeskIconName>> = {
   trade: 'grid',
   'chart-focus': 'market',

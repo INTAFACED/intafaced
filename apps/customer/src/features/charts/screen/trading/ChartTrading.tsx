@@ -1,19 +1,3 @@
-/**
- * Trading from the chart itself (J-charts-desk-15, C-trade-dom-03, C-trade-dom-05, C-ops-02).
- *
- * - A ticket under the chart: side, limit price and amount. While it is open with a price on the tick, the order is
- *   projected on the chart as a dashed preview line; no order exists until Place is pressed and the review confirmed.
- * - The price-axis plus button (at the pointer's price) and the chart's context menu open the ticket at that price.
- * - Confirm places the reviewed order under its review number (`reviewIdFor`). When the answer is lost, "Send again"
- *   sends the SAME number, so the trade service keeps one order however often it is sent.
- * - Each open limit order on this market shows as a line with its side and size. Dragging the line's handle to a new
- *   price asks for a review of the replacement; only Confirm sends the cancel-replace, so the old order is cancelled
- *   (its hold released once, by the service) only when the new one is confirmed. The replacement's number is
- *   `replaceKey(order, price, amount)`: the same on every retry.
- * - A drag further than the owner's protection distance from the last price asks first, naming the distance, before
- *   anything is sent; while the owner has not set the distance, a drag refuses and nothing is sent.
- * - While the market is halted, not open or unreadable, every order control on the chart is disabled and names why.
- */
 import { useContext, useMemo, useRef, useState, type FormEvent, type PointerEvent as ReactPointerEvent } from 'react';
 import { chartValue } from '../../../../shared/chart-value';
 import { createPortal } from 'react-dom';
@@ -47,19 +31,13 @@ const ORDER_ENTRY_REFUSED = 'trade.chart.order_entry_refused' as const;
 export interface ChartTradingProps {
   host: ChartHost | null;
   market: DeskMarket;
-  /** Why order entry is refused now (halted, not open, unreadable), from the chart's one rule; null when it is open. */
   refusal: string | null;
-  /** The owner's protection distance in basis points, or null while it is blank, still loading or unreadable. */
   protectionBps: number | null;
-  /** Why `protectionBps` is null: only 'unset' is the owner's blank; the others refuse without claiming it is unset. */
   protectionWhy?: 'loading' | 'unavailable' | 'unset' | null;
-  /** A bar replay is showing past bars: no order is placed or moved from a chart that doesn't show the market now. */
   replaying?: boolean;
-  /** The person's chart setting: the order button on the price scale. Off, the context menu still opens the ticket. */
   orderButton?: boolean;
 }
 
-/** A pointer that moves less than this many pixels between down and up is a click on the line, not a drag. */
 const DRAG_MIN_PX = 4;
 
 const isLineOrder = (order: Order, symbol: string): order is Order & { price: string } =>
@@ -106,13 +84,11 @@ export function ChartTrading({
         : [],
     [openOrders, market.symbol, drawsLimits],
   );
-  // An order's hold moves the balance too: every private list is read again, not only the open orders.
   const refreshOrders = useRefreshPrivate();
 
   useChartOverlay(signedIn ? host : null, {
     onCrosshair: (param) => {
       if (!host || !param.point) return;
-      // Only the price pane names a price: over the volume or a study pane the plus button goes away.
       const pane = pricePane(host);
       if (param.paneIndex !== undefined && param.paneIndex !== pane.index) return setCursor(null);
       const at = host.main.coordinateToPrice(param.point.y);
@@ -124,7 +100,7 @@ export function ChartTrading({
       const box = host.element.getBoundingClientRect();
       const y = event.clientY - box.top;
       const pane = pricePane(host);
-      if (y < pane.top || y > pane.top + pane.height) return setMenu(null); // not on the price pane: no price to order at
+      if (y < pane.top || y > pane.top + pane.height) return setMenu(null);
       const at = host.main.coordinateToPrice(y - pane.top);
       const snapped = at === null ? null : snapToTick(at, host.tickSize);
       if (snapped) setMenu({ x: event.clientX - box.left, y, price: snapped });
@@ -133,8 +109,6 @@ export function ChartTrading({
 
   const projected = open && signedIn && !locked && onTick(price, market.tickSize) ? price : null;
 
-  // The lines on the library's own canvas: the projected order dashed, each open order solid with its side and size. The
-  // price scale takes in every line, so an order far from the bars is still on the chart to read and to drag.
   const lineKey = `${projected ?? ''}|${side}|${lineOrders.map((o) => `${o.id}:${o.price}:${o.remaining}`).join(',')}`;
   const tone = (s: Side) => (s === 'buy' ? '--market-up' : '--market-down');
   useChartPriceLines(
@@ -183,7 +157,6 @@ export function ChartTrading({
     }
   };
 
-  /** Place: the service checks the order and prices its hold and fee; nothing is sent until Confirm. */
   const place = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (locked || !userId) return;
@@ -216,7 +189,6 @@ export function ChartTrading({
   const placed = (order: Order) => {
     forgetReviewId(order.clientOrderId ?? '');
     setReview(null);
-    // Only the order whose answer was lost is settled by this one; a different order leaves its "Send again" in place.
     setLost((was) => (was && was.clientOrderId === order.clientOrderId ? null : was));
     setOpen(false);
     setPrice('');
@@ -243,7 +215,6 @@ export function ChartTrading({
         return setNote({ tone: 'bad', text: t('Chart order changed') });
       }
       if (result.reason === 'uncertain') {
-        // The answer was lost: the order may or may not be on the book. Only the same number is ever sent again.
         setLost(review.draft);
         setReview(null);
         return setNote({ tone: 'bad', text: t('Chart order lost') });
@@ -265,7 +236,6 @@ export function ChartTrading({
       setNote({ tone: 'bad', text: t('Chart order refused') });
     });
 
-  /** A dropped line: the replacement is checked with the service and shown; nothing is cancelled or placed yet. */
   const reviewMove = async (order: Order, to: string) => {
     const draft = draftSchema.safeParse({
       symbol: order.symbol,
@@ -291,11 +261,9 @@ export function ChartTrading({
     void run(async () => {
       setNote(null);
       if (!host || locked) return;
-      // y is from the host's top, as the overlay draws it; the library reads it from the price pane's top.
       const at = host.main.coordinateToPrice(y - pricePane(host).top);
       const to = at === null ? null : snapToTick(at, market.tickSize);
       if (!to || samePrice(to, order.price ?? '')) return;
-      // The distance is judged against the last trade, read now; the read is a GET and sends no order.
       const ticker = await api.ticker(market.symbol);
       const last = ticker.ok ? (ticker.data.last ?? ticker.data.close) : null;
       const check = protectionCheck(to, last, protectionBps);
@@ -314,7 +282,6 @@ export function ChartTrading({
       env.poller.recordExternalRequest(2);
       const result = await api.replace(move.order, move.draft, move.preview, (fresh) => previewIsOrderable(asReplacement(fresh)));
       if (!result.ok && result.reason === 'changed' && 'preview' in result && result.preview) {
-        // The hold or fee moved before anything was sent: show the new values to confirm again.
         setMove({ ...move, preview: asReplacement(result.preview) });
         return setNote({ tone: 'bad', text: t('Chart order changed') });
       }
@@ -349,7 +316,7 @@ export function ChartTrading({
     const y = event.clientY - host.element.getBoundingClientRect().top;
     const from = drag.from;
     setDrag(null);
-    if (Math.abs(y - from) < DRAG_MIN_PX) return; // a click on the line moves nothing
+    if (Math.abs(y - from) < DRAG_MIN_PX) return;
     dropped(order, y);
   };
 

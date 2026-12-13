@@ -4,9 +4,6 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AccountModeState } from './AccountMode';
 
-// A move between perps and spot the wallet never signed says nothing was sent, and one whose answer was lost is
-// followed by its own key, never sent again under a new one.
-
 const OWNER = '0x1111111111111111111111111111111111111111';
 const run = vi.fn();
 const resend = vi.fn();
@@ -14,7 +11,7 @@ const usdc = (free: string) => [{ asset: 'USDC', free, locked: '0', total: free 
 const accountMode = vi.fn(async () => ({
   ok: true as const,
   data: {
-    asOf: '2026-11-29T00:00:10.000Z', // the venue's read after the move: later than the desk's
+    asOf: '2026-11-29T00:00:10.000Z',
     value: { mode: 'standard' as const, spot: usdc('0'), perps: usdc('100'), actions: null },
   },
 }));
@@ -23,10 +20,6 @@ vi.mock('../venue/VenueKit', async (actual) => ({
   useVenueApi: () => ({ accountMode }),
   useVenueActions: () => ({ run, resend }),
 }));
-vi.mock('../../../shared/preferences', async (original) => {
-  const real = await original<typeof import('../../../shared/preferences')>();
-  return { ...real, usePreferences: () => real.currentPreferences() };
-});
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 const { SpotShortOffer, AccountModePanel } = await import('./AccountMode');
 
@@ -73,7 +66,6 @@ describe('a perps-to-spot move the wallet never signed', () => {
     await offer();
     await act(async () => q('spot-short-move')!.click());
     const line = q('spot-short-result')?.textContent ?? '';
-    // Nothing was signed or sent: the wallet failed before the venue saw anything.
     expect(line).not.toMatch(/Sent/);
     expect(line).toBe('Your wallet couldn’t sign: the wallet provider is not answering. Nothing was signed or sent.');
   });
@@ -109,7 +101,6 @@ describe('a perps-to-spot move whose answer was lost', () => {
     await offer();
     await act(async () => q('spot-short-move')!.click());
     await settle();
-    // The follow sent the same move again (same key), never a new one, and the venue's answer replaced "not known".
     expect(run).toHaveBeenCalledTimes(1);
     expect(resend).toHaveBeenCalled();
     for (const call of resend.mock.calls) expect(keyOf(call)).toBe(keyOf(run.mock.calls[0]!));

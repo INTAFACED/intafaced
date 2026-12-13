@@ -1,6 +1,3 @@
-// The tests run a year ahead (clock-ahead.sh) once a day on main (year-ahead.yml, #14664): a test that passes only until
-// a literal date goes red there a year before that date, not on main on the day (main went red on 1 Dec 2026 with no
-// commit to blame). Until #14664 it ran on every pull request too, doubling its Tests and Rust jobs.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
@@ -63,7 +60,6 @@ test('the year-ahead run is daily on main and by dispatch, on every shard and Ru
 });
 
 test("the machine's /tmp cleaner is held before the shift goes system-wide, and started again after", () => {
-  // Under the shift systemd-tmpfiles-clean reads every file in /tmp as a year old and deletes it mid-run (job 142460712138).
   const script = readFileSync(SCRIPT, 'utf8');
   assert.match(script, /^timer=systemd-tmpfiles-clean\.timer$/m);
   const hold = script.search(/^  sudo systemctl stop "\$timer"$/m);
@@ -82,7 +78,6 @@ for (const [mode, extra, skip] of [
   [
     'shift',
     { CLOCK_AHEAD_WITH: 'shift', CLOCK_SHIFT_LIB: SHIFT_LIB },
-    // clock-shift.c is an LD_PRELOAD library for Linux (CLOCK_TAI, CLOCK_REALTIME_COARSE): CI's runners, not a Mac.
     (process.platform !== 'linux' && 'clock-shift.c builds only on Linux') || (!hasCc && 'no C compiler here'),
   ],
 ]) {

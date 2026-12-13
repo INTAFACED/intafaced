@@ -27,14 +27,6 @@ import { PayoutSaga, ledgerRewardId } from './payouts.js';
 import { ageReward } from './test-age-door.js';
 import { VoucherService } from './vouchers.js';
 
-/**
- * Fee rebate coupons against real Postgres and the in-memory reference ledger (J-campaigns-09 #5 #6,
- * CM-vouchers-coupons-03). A claimed coupon accrues `rebateBps` of our builder fee on each eligible fill, once per fill,
- * never past its face value; each accrual is owed from the campaign's budget and held until its delay passes. Every test
- * ends with the invariant: no coupon accrued past its face, no fill accrued twice, each accrual is exactly one owed
- * redemption, the ledger owes exactly what the owed accruals say, and no customer balance holds anything.
- */
-
 const adminUrl = process.env.TEST_DATABASE_URL?.trim();
 if (!adminUrl && (process.env.REQUIRE_POSTGRES === '1' || process.env.CI === 'true' || process.env.CI === '1')) {
   throw new Error('TEST_DATABASE_URL is required');
@@ -94,7 +86,6 @@ async function live(def: CampaignDefinitionInput) {
   return s.transition({ id: c.id, action: 'activate', revision: 1, actor: A });
 }
 
-/** svc-ledger with the custodial layer off: a post that touches a customer account is refused. */
 function custodyOff(inner: MemoryLedger): MemoryLedgerBook {
   return {
     post: async (request: PostRequest) => {
@@ -108,7 +99,6 @@ function custodyOff(inner: MemoryLedger): MemoryLedgerBook {
   };
 }
 
-/** A venue that answers each read with the fills the test put on it, every one every time (a redelivery each read). */
 let venue: { fills: CompetitionFill[]; unread: string | null };
 const fills: CompetitionFillSource = {
   async ourFills(_userId, since) {
@@ -151,7 +141,6 @@ async function claimed(feeRebate = { rebateBps: 5000, delaySeconds: 3600 }, face
 }
 const mine = async () => (await vouchers.mine({ accountId: ME })).vouchers;
 
-/** The invariant, on every coupon and every accrual the database holds. */
 async function invariant() {
   const over = await db!.sql`
     SELECT v.id FROM campaigns.vouchers v
@@ -216,26 +205,22 @@ if (!db) {
       const first = fill('0.0024');
       venue.fills.push(first);
       expect(await rebates.accrueFor(ME, new Date(Date.now() - HOUR))).toHaveLength(1);
-      // The same fill again, read by the next passes and two at once: nothing more accrues.
       await Promise.all([rebates.tick(), rebates.tick()]);
       await rebates.tick();
       let [v] = await mine();
       expect(v!.feeRebate!.accruals).toEqual([
         expect.objectContaining({ sequence: 1, fillId: first.fillId, builderFee: '0.0024', amount: '0.0012' }),
       ]);
-      // A zero-fee fill (svc-trade leaves it out; here it is answered anyway) accrues nothing.
       venue.fills.push(fill('0'));
       await rebates.tick();
       [v] = await mine();
       expect(v!.feeRebate!.accruals).toHaveLength(1);
-      // Two more fills: the first takes another 0.0012, the second only the 0.0006 left; a fourth accrues nothing.
       venue.fills.push(fill('0.0024'), fill('0.0024'), fill('0.0024'));
       await rebates.tick();
       await rebates.tick();
       [v] = await mine();
       expect(v!.feeRebate!.accruals.map((a) => a.amount)).toEqual(['0.0012', '0.0012', '0.0006']);
       expect(v).toMatchObject({ state: 'used', used: '0.003', remaining: '0' });
-      // Each accrual is one redemption, owed now and held until its delay passes.
       expect(v!.redemptions.map((r) => [r.sequence, r.amount, r.reward.state])).toEqual([
         [1, '0.0012', 'owed'],
         [2, '0.0012', 'owed'],
@@ -253,7 +238,6 @@ if (!db) {
         fill('5', { filledAt: new Date(Date.now() - 2 * HOUR).toISOString() }),
         fill('5', { filledAt: new Date(Date.now() + 72 * HOUR).toISOString() }),
         fill('5', { feeAsset: 'BTC' }),
-        // 1 bp of 0.00001 USDC is below a millionth: it rounds to nothing in the paying token.
         fill('0.00001'),
       );
       await rebates.accrueFor(ME, new Date(Date.now() - 3 * HOUR));
@@ -263,15 +247,12 @@ if (!db) {
     });
 
     it('keeps a rebate payable when the coupon face caps the accrual', async () => {
-      // A face finer than the paying token (0.0010005 USDC, six decimals): the cap is the face's payable part, 0.001,
-      // and the half-unit rest can never be paid, so nothing more accrues on it.
       const coupon = await claimed({ rebateBps: 5000, delaySeconds: 3600 }, '0.0010005');
       venue.fills.push(fill('0.004'));
       await rebates.tick();
 
       const current = (await mine()).find((v) => v.id === coupon.id)!;
       expect(current.redemptions.map((r) => r.amount)).toEqual(['0.001']);
-      // A later fill accrues nothing more on it.
       venue.fills.push(fill('0.004'));
       await rebates.tick();
       expect((await mine()).find((v) => v.id === coupon.id)!.redemptions).toHaveLength(1);

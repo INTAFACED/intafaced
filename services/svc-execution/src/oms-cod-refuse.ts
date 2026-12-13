@@ -1,10 +1,3 @@
-/**
- * Cancel-on-disconnect / dead-man is OWNER-SET. Unset refuses rather than
- * inventing a flatten. Session drop cancels in-scope opens only when set.
- * Matching halt is cancel-only on matching (D-halt) — this file does not recut it.
- * router.ts is not recut. Mill kill / drain / kill-parent files are not recut.
- */
-
 type OmsCodRefuseReason = 'cod_unset';
 
 export type OmsCodRefusal = {
@@ -17,10 +10,6 @@ function refuseUnset(detail: string): OmsCodRefusal {
   return { ok: false, reason: 'cod_unset', detail };
 }
 
-/**
- * Missing/blank/off COD policy refuses — never invent a flatten.
- * Set policy is explicit cancel (true | 'cancel' | 'on' | '1').
- */
 export function refuseUnsetCancelOnDisconnect(
   raw: string | boolean | null | undefined,
 ): OmsCodRefusal | { readonly ok: true; readonly cancelOnDisconnect: true } {

@@ -16,7 +16,6 @@ const fixtureEnvironment = (url: string, port: number) => ({
   OPS_ERASURE_ARCHIVE_TLS_INGRESS: 'trusted_loopback',
   OPS_ERASURE_ARCHIVE_PORT: String(port),
 });
-// A compiled child can take well over 12 s to boot on a CPU-starved CI runner.
 const CHILD_KILL_MS = 30_000;
 function child(environment: NodeJS.ProcessEnv) {
   const process = spawn(globalThis.process.execPath, [entry], { env: environment, stdio: ['ignore', 'pipe', 'pipe'] });
@@ -80,8 +79,6 @@ describe.runIf(Boolean(process.env.TEST_DATABASE_URL))('compiled archive receive
       let live = false;
       let lastStatus: number | null = null;
       let lastError = 'none';
-      // Poll until the process is live, has exited, or its own kill is about to fire.
-      // A fixed 10s or 11s cap ended while a starved CI boot was still starting.
       const deadline = Date.now() + CHILD_KILL_MS - 1_000;
       const childAlive = () => run.process.exitCode === null && run.process.signalCode === null;
       while (!live && Date.now() < deadline && childAlive()) {
@@ -94,7 +91,6 @@ describe.runIf(Boolean(process.env.TEST_DATABASE_URL))('compiled archive receive
           lastStatus = response.status;
           live = response.status === 200;
         } catch (error) {
-          // Wait for this owned process only; keep why the last poll failed for the message below.
           lastError =
             error instanceof Error ? `${error.message}${error.cause instanceof Error ? `: ${error.cause.message}` : ''}` : String(error);
         }

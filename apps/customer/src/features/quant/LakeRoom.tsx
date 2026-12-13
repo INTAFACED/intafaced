@@ -1,4 +1,3 @@
-// volt-room: /quant/data
 import { QUANT_LAKE_KINDS, type QuantLakeCatalogue } from '@intafaced/contracts/quant-research';
 import { useState } from 'react';
 import { useResource } from '../../shared/resource';
@@ -14,14 +13,9 @@ import { QUANT_LAKE_CATALOGUE } from '@intafaced/contracts/quant-lake-procedures
 
 type Dataset = QuantLakeCatalogue['symbols'][number]['datasets'][number];
 
-/**
- * The Data room, `/quant/data` (RC-algo-dev-02; J-algo-dev-16 #2): what the market data lake holds of the exchange's own
- * public ticks, book snapshots and fills, per symbol, with a coverage bar whose gaps are drawn as gaps.
- */
 export function LakeRoom({ paper }: { paper: boolean }) {
   const api = useApi();
   const { t, requestedLocale } = researchCopy.useCopy();
-  // Every time in the reader's own zone and language, to the second.
   const when = (iso: string) => readTime(iso, requestedLocale, true);
   const [kind, setKind] = useState('');
   const [symbol, setSymbol] = useState('');
@@ -97,7 +91,6 @@ export function LakeRoom({ paper }: { paper: boolean }) {
 
 function DatasetView({ symbol, dataset, from, to }: { symbol: string; dataset: Dataset; from: string; to: string }) {
   const { t, requestedLocale } = researchCopy.useCopy();
-  // Every time in the reader's own zone and language, to the second.
   const when = (iso: string) => readTime(iso, requestedLocale, true);
   const windowFrom = dataset.coverage[0]?.from ?? from;
   return (
@@ -168,7 +161,6 @@ function DatasetView({ symbol, dataset, from, to }: { symbol: string; dataset: D
   );
 }
 
-/** One normalised row in a line: a tick's bid, ask and last; a book's best levels; a fill's side, price and size. */
 function summary(kind: Dataset['kind'], payload: Record<string, unknown>): string {
   const text = (v: unknown) => (typeof v === 'string' ? v : '—');
   if (kind === 'tick') return `bid ${text(payload.bid)} · ask ${text(payload.ask)} · last ${text(payload.last)}`;

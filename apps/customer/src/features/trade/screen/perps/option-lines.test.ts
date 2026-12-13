@@ -4,7 +4,6 @@ import { testChain } from '../options/fixtures';
 import type { ListedMarket } from '../rooms/api';
 import { optionOrderLines } from './option-lines';
 
-/** A resting paper option order as the house desk lists it: a limit buy, nothing filled. */
 const order = (overrides: Partial<Order> = {}): Order =>
   ({
     id: 'o-1',

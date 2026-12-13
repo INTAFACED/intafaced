@@ -1,11 +1,9 @@
 import { useId, useMemo, useRef, useState, type FormEvent } from 'react';
-import { Button, Field, RadioTrack } from '@intafaced/ui/lit';
-import { SelectField } from '@intafaced/ui/lit/templates';
+import { ChooseField, ChoiceRow, Fields, Icon, Key, Note, TextField } from '@intafaced/ui/app';
 import { IDENTITY_AUTH_SIGN_UP_FINISH, IDENTITY_AUTH_SIGN_UP_PASSWORD_SCREENING } from '@intafaced/contracts/identity-auth-procedures';
 import type { ApiResult } from '../../../shared/api';
 import { RefusalReference } from '../../../shared/refusal-reference';
 import type { SignUpTicket } from '../../../app/way-in';
-import { FailureNote } from '../../../shared/failure-note';
 import { useFocusStep } from '../../../shared/focus-step';
 import { useMounted } from '../../../shared/outside';
 import { singleFlight } from '../../../shared/password';
@@ -13,43 +11,55 @@ import { useResource } from '../../../shared/resource';
 import { keyOf } from '../../../shared/resource-key';
 import { useSession } from '../../session';
 import { validAuthSession } from '../public-auth-guards';
-import { countryOptions, signUpCode, todayIso } from '../sign-up';
+import { birthDateIso, countryOptions, signUpCode } from '../sign-up';
 import { signUpCopy } from '../sign-up-copy';
 import { subdivisionOptions } from '../subdivisions';
 import { homeCountry } from './home-country';
 import { wayInCopy } from './way-in-copy';
+import { RefusalWords, SoFar, WayInFailure, WayInFoot, WayInLede, WayInRefusal } from './WayInFrame';
 
 type Refusal = Extract<ApiResult<unknown>, { ok: false }>;
-/** The service's own sentence saying why a region is blocked ("Ontario, Canada is not served at launch."), or none. */
 const GENERAL_BLOCK = 'We cannot open accounts for this country right now.';
 function blockReason(refusal: Refusal | null): string | undefined {
   const reason = refusal?.message.trim();
   return reason && reason !== GENERAL_BLOCK ? reason : undefined;
 }
 
-/**
- * "About you" (J-identity-01 #1, #2 and #9): the one card between a new address's code and its account. The service judges
- * age, country, nationality and the US-person answer, then the password, and only then makes the account and runs the
- * trading checks, so the first session already trades. The password is read from the form when it is sent and never kept.
- */
+export type AboutAnswers = {
+  legalName: string;
+  dateOfBirth: string;
+  country: string;
+  subdivision: string;
+  nationality: string;
+  usPerson: '' | 'no' | 'yes';
+};
+
 export function AboutYou({
   signUp,
   invite,
+  settled,
   onOpened,
+  kept,
+  onForward,
 }: {
   signUp: SignUpTicket;
   invite: string | undefined;
-  /** `cleared`: the trading checks passed, so the wallet comes next. */
-  onOpened: (cleared: boolean) => void;
+  settled: readonly { label: string; done: string }[];
+  onOpened: (cleared: boolean, answers: AboutAnswers) => void;
+  kept?: AboutAnswers | undefined;
+  onForward?: () => void;
 }) {
   const { t } = wayInCopy.useCopy();
   const words = signUpCopy.useCopy();
   const { api, commit } = useSession();
   const countries = useMemo(() => countryOptions(words.requestedLocale), [words.requestedLocale]);
-  const [country, setCountry] = useState(() => homeCountry(countries.map((entry) => entry.code)));
-  const [subdivision, setSubdivision] = useState('');
-  const [nationality, setNationality] = useState('');
-  const [busy, setBusy] = useState(false);
+  const [country, setCountry] = useState(() => kept?.country ?? homeCountry(countries.map((entry) => entry.code)));
+  const [subdivision, setSubdivision] = useState(kept?.subdivision ?? '');
+  const [nationality, setNationality] = useState(kept?.nationality ?? '');
+  const [usPerson, setUsPerson] = useState<'' | 'no' | 'yes'>(kept?.usPerson ?? '');
+  const [longEnough, setLongEnough] = useState(kept !== undefined);
+  const [sending, setBusy] = useState(false);
+  const busy = sending || kept !== undefined;
   const [refusal, setRefusal] = useState<Refusal | null>(null);
   const flight = useRef(singleFlight()).current;
   const form = useRef<HTMLFormElement>(null);
@@ -57,7 +67,6 @@ export function AboutYou({
   const problemId = useId();
   const provinces = useMemo(() => subdivisionOptions(country), [country]);
   useFocusStep([], () => form.current?.querySelector('input'));
-  // Whether the owner's breached-password list is set: when it is not, the card says so beside the password rule.
   const screening = useResource(
     (signal) => api.call(IDENTITY_AUTH_SIGN_UP_PASSWORD_SCREENING, undefined, { signal }),
     `sign-up-screening:${keyOf(api)}`,
@@ -65,10 +74,25 @@ export function AboutYou({
 
   async function open(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (kept) return onForward?.();
     const data = new FormData(event.currentTarget);
     const field = (name: string) => String(data.get(name) ?? '').trim();
-    // Left unanswered, the question is sent as no answer at all, and the service refuses it: never read as no.
-    const usPerson = field('usPerson');
+    const dateOfBirth = birthDateIso(field('dateOfBirth'));
+    if (!dateOfBirth)
+      return setRefusal({
+        ok: false,
+        reason: 'error',
+        code: 'identity.date_of_birth_invalid',
+        message: words.t('identity.date_of_birth_invalid'),
+      });
+    const answers: AboutAnswers = {
+      legalName: field('legalName'),
+      dateOfBirth: field('dateOfBirth'),
+      country,
+      subdivision,
+      nationality,
+      usPerson,
+    };
     await flight.run(async () => {
       setBusy(true);
       setRefusal(null);
@@ -80,21 +104,21 @@ export function AboutYou({
         ...(subdivision ? { subdivision } : {}),
         ...(nationality ? { nationality } : {}),
         ...(usPerson ? { usPerson: usPerson === 'yes' } : {}),
-        dateOfBirth: field('dateOfBirth'),
+        dateOfBirth,
         accountType: 'individual',
-        // Signing up from an invitation link names its referrer when the account is made (CM-referral-01, RF-1).
         ...(invite ? { inviteToken: invite } : {}),
       });
       if (!mounted.current) return;
       setBusy(false);
       const password = form.current?.elements.namedItem('password');
       if (password instanceof HTMLInputElement) password.value = '';
+      setLongEnough(false);
       if (!answer.ok) return setRefusal(answer);
       const { accessToken, expiresAt, userId, trading } = answer.data;
       const session = { accessToken, expiresAt, userId };
       if (!validAuthSession(session)) return setRefusal({ ok: false, reason: 'uncertain', message: words.t('identity.signup_code_used') });
       commit(session);
-      onOpened(trading.state === 'cleared');
+      onOpened(trading.state === 'cleared', answers);
     });
   }
 
@@ -113,83 +137,124 @@ export function AboutYou({
 
   const pick = countries.map((entry) => ({ value: entry.code, label: entry.name }));
   return (
-    <form ref={form} method="post" className="lt-stack" onSubmit={(event) => void open(event)} aria-label={t('aboutTitle')}>
-      <p>{t('aboutBody')}</p>
-      <Field label={t('legalName')} name="legalName" autoComplete="name" minLength={2} maxLength={200} required disabled={busy} />
-      <Field label={t('dateOfBirth')} name="dateOfBirth" type="date" autoComplete="bday" max={todayIso()} required disabled={busy} />
-      <SelectField
-        label={t('country')}
-        name="country"
-        required
-        disabled={busy}
-        value={country}
-        onChange={(next) => {
-          setCountry(next);
-          setSubdivision('');
-        }}
-        options={[{ value: '', label: words.t('countryPick'), disabled: true }, ...pick]}
-      />
-      {provinces.length > 0 && (
-        <SelectField
-          key={country}
-          label={words.t('subdivision')}
-          name="subdivision"
+    <form ref={form} method="post" className="app-wi__form" onSubmit={(event) => void open(event)} aria-label={t('aboutTitle')}>
+      <WayInLede>{t('aboutBody')}</WayInLede>
+      <Fields>
+        <TextField
+          label={t('legalName')}
+          formName="legalName"
+          autoComplete="name"
+          hint={t('legalNameHint')}
+          minLength={2}
+          maxLength={200}
+          required
+          defaultValue={kept?.legalName}
           disabled={busy}
-          value={subdivision}
-          onChange={setSubdivision}
-          options={[{ value: '', label: words.t('subdivisionPick') }, ...provinces.map((p) => ({ value: p.code, label: p.name }))]}
         />
-      )}
-      <SelectField
-        label={t('nationality')}
-        name="nationality"
-        required
-        disabled={busy}
-        value={nationality}
-        onChange={setNationality}
-        options={[{ value: '', label: t('nationalityPick'), disabled: true }, ...pick]}
-      />
-      <fieldset className="lt-group lt-stack" disabled={busy}>
-        <legend>{t('usPerson')}</legend>
-        <small className="lt-muted">{t('usPersonHint')}</small>
-        <RadioTrack
-          name="usPerson"
-          options={[
-            { value: 'no', label: t('usPersonNo') },
-            { value: 'yes', label: t('usPersonYes') },
-          ]}
-        />
-      </fieldset>
-      <Field
+        <Fields two>
+          <TextField
+            label={t('dateOfBirth')}
+            formName="dateOfBirth"
+            autoComplete="bday"
+            inputMode="numeric"
+            placeholder={t('dateOfBirthPlaceholder')}
+            maxLength={10}
+            required
+            bad={code === 'identity.date_of_birth_invalid'}
+            defaultValue={kept?.dateOfBirth}
+            disabled={busy}
+          />
+          <ChooseField
+            chevron
+            label={t('nationality')}
+            formName="nationality"
+            required
+            disabled={busy}
+            value={nationality}
+            onChange={setNationality}
+            options={[{ value: '', label: t('nationalityPick'), disabled: true }, ...pick]}
+          />
+        </Fields>
+        <Fields two>
+          <ChooseField
+            chevron
+            label={t('country')}
+            formName="country"
+            required
+            disabled={busy}
+            value={country}
+            onChange={(next) => {
+              setCountry(next);
+              setSubdivision('');
+            }}
+            options={[{ value: '', label: words.t('countryPick'), disabled: true }, ...pick]}
+          />
+          <ChooseField
+            chevron
+            key={country}
+            label={words.t('subdivision')}
+            formName="subdivision"
+            disabled={busy || provinces.length === 0}
+            value={subdivision}
+            onChange={setSubdivision}
+            options={
+              provinces.length === 0
+                ? [{ value: '', label: t('subdivisionNone') }]
+                : [{ value: '', label: words.t('subdivisionPick') }, ...provinces.map((p) => ({ value: p.code, label: p.name }))]
+            }
+          />
+        </Fields>
+      </Fields>
+      <div className="app-box">
+        <fieldset className="app-wi__pick" disabled={busy}>
+          <legend data-sr-only="">{t('usPerson')}</legend>
+          <ChoiceRow name="usPerson" value="no" checked={usPerson === 'no'} onChoose={() => setUsPerson('no')}>
+            {t('usPersonNo')}
+          </ChoiceRow>
+          <ChoiceRow name="usPerson" value="yes" checked={usPerson === 'yes'} sub={t('usPersonHint')} onChoose={() => setUsPerson('yes')}>
+            {t('usPersonYes')}
+          </ChoiceRow>
+        </fieldset>
+      </div>
+      <TextField
         label={words.t('password')}
-        name="password"
+        formName="password"
         type="password"
         autoComplete="new-password"
-        hint={words.t('passwordRule')}
+        onInput={(event) => setLongEnough(event.currentTarget.value.length >= 12)}
+        hint={
+          <>
+            {longEnough && <Icon name="check" small />}
+            <span>{words.t('passwordRule')}</span>
+          </>
+        }
         maxLength={200}
         required
         disabled={busy}
       />
       {screening.status === 'ready' && screening.data.breachedList === 'unset' && (
-        <p className="lt-note" role="status">
-          {words.t('screeningUnset')}
-        </p>
+        <div role="status">
+          <Note name={words.t('screeningUnset')} />
+        </div>
       )}
-      <Button tone="primary" size="lg" block type="submit" disabled={busy} aria-describedby={refusal ? problemId : undefined}>
-        {busy ? t('opening') : t('continue')}
-      </Button>
       {refusal && (
         <div id={problemId}>
           {problem ? (
-            <div className="lt-refusal" role="alert">
-              <p className="lt-refusal-body">{problem}</p>
+            <WayInRefusal>
+              <RefusalWords text={problem} />
               {refusal.code && <RefusalReference code={refusal.code} />}
-            </div>
+            </WayInRefusal>
           ) : (
-            <FailureNote result={refusal} />
+            <WayInFailure result={refusal} />
           )}
         </div>
       )}
+      <SoFar title={t('soFar')} steps={settled} />
+      <WayInFoot label={t('cardOf', { n: 3, of: 4 })}>
+        <Key variant="lime" type="submit" aria-disabled={sending || undefined} aria-describedby={refusal ? problemId : undefined}>
+          {sending ? t('opening') : t('continue')}
+        </Key>
+      </WayInFoot>
     </form>
   );
 }

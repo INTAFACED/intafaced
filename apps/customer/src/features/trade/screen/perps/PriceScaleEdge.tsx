@@ -1,9 +1,3 @@
-/**
- * The desk chart's price scale width, as the chart draws it, on the chart's frame as `--pc-scale-inline` (px), so the
- * order strip drawn over the plot ends before the scale's labels, however wide the market's prices make it (issue 12921:
- * at 1440 a BTC scale of 62,800.0 is wider than a fixed end, and the readout's figures ran under its labels). The
- * chart's own paint sets it, so it follows a new price, a zoom and a resize. It draws nothing.
- */
 import { useRef, useState } from 'react';
 import { useSeriesPrimitive, type AttachableSeries } from '../../../../shared/chart-drawing';
 import type { ChartSeries } from '../../../charts';
@@ -13,7 +7,6 @@ export interface PriceScaleEdgeHost {
   main: AttachableSeries & Pick<ChartSeries, 'priceScale'>;
 }
 
-/** The chart's frame, which holds the order strip: the variable is set there. */
 const FRAME = '.pdc-main';
 
 export function PriceScaleEdge({ host }: { host: PriceScaleEdgeHost | null }) {

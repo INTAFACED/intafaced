@@ -1,7 +1,4 @@
 import { CopyService } from '../controls/test-admission.js';
-/**
- * R-copy: follow closed in every closed region; leader money ≠ follower money.
- */
 import { describe, expect, it } from 'vitest';
 import { MemoryLedger, parseAmount, recipes, formatAmount, userAvailable } from '@intafaced/ledger-client';
 import { type LookupFollowerFillFeePort, type LookupLeaderFillPort } from './copy-service.js';

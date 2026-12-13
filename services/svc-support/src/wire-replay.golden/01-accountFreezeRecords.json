@@ -3241,83 +3241,83 @@
     },
     "contactChannels valid anon": {
       "status": 200,
-      "body": "{\"result\":{\"data\":{\"email\":null,\"phone\":null,\"chatHours\":null,\"revision\":0,\"updatedAt\":null}}}"
+      "body": "{\"result\":{\"data\":{\"email\":null,\"phone\":null,\"chatHours\":null,\"replyTime\":null,\"revision\":0,\"updatedAt\":null}}}"
     },
     "contactChannels valid customer": {
       "status": 200,
-      "body": "{\"result\":{\"data\":{\"email\":null,\"phone\":null,\"chatHours\":null,\"revision\":0,\"updatedAt\":null}}}"
+      "body": "{\"result\":{\"data\":{\"email\":null,\"phone\":null,\"chatHours\":null,\"replyTime\":null,\"revision\":0,\"updatedAt\":null}}}"
     },
     "contactChannels valid ops": {
       "status": 200,
-      "body": "{\"result\":{\"data\":{\"email\":null,\"phone\":null,\"chatHours\":null,\"revision\":0,\"updatedAt\":null}}}"
+      "body": "{\"result\":{\"data\":{\"email\":null,\"phone\":null,\"chatHours\":null,\"replyTime\":null,\"revision\":0,\"updatedAt\":null}}}"
     },
     "contactChannels valid none": {
       "status": 200,
-      "body": "{\"result\":{\"data\":{\"email\":null,\"phone\":null,\"chatHours\":null,\"revision\":0,\"updatedAt\":null}}}"
+      "body": "{\"result\":{\"data\":{\"email\":null,\"phone\":null,\"chatHours\":null,\"replyTime\":null,\"revision\":0,\"updatedAt\":null}}}"
     },
     "contactChannels absent anon": {
       "status": 200,
-      "body": "{\"result\":{\"data\":{\"email\":null,\"phone\":null,\"chatHours\":null,\"revision\":0,\"updatedAt\":null}}}"
+      "body": "{\"result\":{\"data\":{\"email\":null,\"phone\":null,\"chatHours\":null,\"replyTime\":null,\"revision\":0,\"updatedAt\":null}}}"
     },
     "contactChannels absent customer": {
       "status": 200,
-      "body": "{\"result\":{\"data\":{\"email\":null,\"phone\":null,\"chatHours\":null,\"revision\":0,\"updatedAt\":null}}}"
+      "body": "{\"result\":{\"data\":{\"email\":null,\"phone\":null,\"chatHours\":null,\"replyTime\":null,\"revision\":0,\"updatedAt\":null}}}"
     },
     "contactChannels absent ops": {
       "status": 200,
-      "body": "{\"result\":{\"data\":{\"email\":null,\"phone\":null,\"chatHours\":null,\"revision\":0,\"updatedAt\":null}}}"
+      "body": "{\"result\":{\"data\":{\"email\":null,\"phone\":null,\"chatHours\":null,\"replyTime\":null,\"revision\":0,\"updatedAt\":null}}}"
     },
     "contactChannels absent none": {
       "status": 200,
-      "body": "{\"result\":{\"data\":{\"email\":null,\"phone\":null,\"chatHours\":null,\"revision\":0,\"updatedAt\":null}}}"
+      "body": "{\"result\":{\"data\":{\"email\":null,\"phone\":null,\"chatHours\":null,\"replyTime\":null,\"revision\":0,\"updatedAt\":null}}}"
     },
     "contactChannels wrong-type anon": {
       "status": 200,
-      "body": "{\"result\":{\"data\":{\"email\":null,\"phone\":null,\"chatHours\":null,\"revision\":0,\"updatedAt\":null}}}"
+      "body": "{\"result\":{\"data\":{\"email\":null,\"phone\":null,\"chatHours\":null,\"replyTime\":null,\"revision\":0,\"updatedAt\":null}}}"
     },
     "contactChannels wrong-type customer": {
       "status": 200,
-      "body": "{\"result\":{\"data\":{\"email\":null,\"phone\":null,\"chatHours\":null,\"revision\":0,\"updatedAt\":null}}}"
+      "body": "{\"result\":{\"data\":{\"email\":null,\"phone\":null,\"chatHours\":null,\"replyTime\":null,\"revision\":0,\"updatedAt\":null}}}"
     },
     "contactChannels wrong-type ops": {
       "status": 200,
-      "body": "{\"result\":{\"data\":{\"email\":null,\"phone\":null,\"chatHours\":null,\"revision\":0,\"updatedAt\":null}}}"
+      "body": "{\"result\":{\"data\":{\"email\":null,\"phone\":null,\"chatHours\":null,\"replyTime\":null,\"revision\":0,\"updatedAt\":null}}}"
     },
     "contactChannels wrong-type none": {
       "status": 200,
-      "body": "{\"result\":{\"data\":{\"email\":null,\"phone\":null,\"chatHours\":null,\"revision\":0,\"updatedAt\":null}}}"
+      "body": "{\"result\":{\"data\":{\"email\":null,\"phone\":null,\"chatHours\":null,\"replyTime\":null,\"revision\":0,\"updatedAt\":null}}}"
     },
     "contactChannels empty anon": {
       "status": 200,
-      "body": "{\"result\":{\"data\":{\"email\":null,\"phone\":null,\"chatHours\":null,\"revision\":0,\"updatedAt\":null}}}"
+      "body": "{\"result\":{\"data\":{\"email\":null,\"phone\":null,\"chatHours\":null,\"replyTime\":null,\"revision\":0,\"updatedAt\":null}}}"
     },
     "contactChannels empty customer": {
       "status": 200,
-      "body": "{\"result\":{\"data\":{\"email\":null,\"phone\":null,\"chatHours\":null,\"revision\":0,\"updatedAt\":null}}}"
+      "body": "{\"result\":{\"data\":{\"email\":null,\"phone\":null,\"chatHours\":null,\"replyTime\":null,\"revision\":0,\"updatedAt\":null}}}"
     },
     "contactChannels empty ops": {
       "status": 200,
-      "body": "{\"result\":{\"data\":{\"email\":null,\"phone\":null,\"chatHours\":null,\"revision\":0,\"updatedAt\":null}}}"
+      "body": "{\"result\":{\"data\":{\"email\":null,\"phone\":null,\"chatHours\":null,\"replyTime\":null,\"revision\":0,\"updatedAt\":null}}}"
     },
     "contactChannels empty none": {
       "status": 200,
-      "body": "{\"result\":{\"data\":{\"email\":null,\"phone\":null,\"chatHours\":null,\"revision\":0,\"updatedAt\":null}}}"
+      "body": "{\"result\":{\"data\":{\"email\":null,\"phone\":null,\"chatHours\":null,\"replyTime\":null,\"revision\":0,\"updatedAt\":null}}}"
     },
     "contactChannels extra-key anon": {
       "status": 200,
-      "body": "{\"result\":{\"data\":{\"email\":null,\"phone\":null,\"chatHours\":null,\"revision\":0,\"updatedAt\":null}}}"
+      "body": "{\"result\":{\"data\":{\"email\":null,\"phone\":null,\"chatHours\":null,\"replyTime\":null,\"revision\":0,\"updatedAt\":null}}}"
     },
     "contactChannels extra-key customer": {
       "status": 200,
-      "body": "{\"result\":{\"data\":{\"email\":null,\"phone\":null,\"chatHours\":null,\"revision\":0,\"updatedAt\":null}}}"
+      "body": "{\"result\":{\"data\":{\"email\":null,\"phone\":null,\"chatHours\":null,\"replyTime\":null,\"revision\":0,\"updatedAt\":null}}}"
     },
     "contactChannels extra-key ops": {
       "status": 200,
-      "body": "{\"result\":{\"data\":{\"email\":null,\"phone\":null,\"chatHours\":null,\"revision\":0,\"updatedAt\":null}}}"
+      "body": "{\"result\":{\"data\":{\"email\":null,\"phone\":null,\"chatHours\":null,\"replyTime\":null,\"revision\":0,\"updatedAt\":null}}}"
     },
     "contactChannels extra-key none": {
       "status": 200,
-      "body": "{\"result\":{\"data\":{\"email\":null,\"phone\":null,\"chatHours\":null,\"revision\":0,\"updatedAt\":null}}}"
+      "body": "{\"result\":{\"data\":{\"email\":null,\"phone\":null,\"chatHours\":null,\"replyTime\":null,\"revision\":0,\"updatedAt\":null}}}"
     },
     "create valid anon": {
       "status": 401,

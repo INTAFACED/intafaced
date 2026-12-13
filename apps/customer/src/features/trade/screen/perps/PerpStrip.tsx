@@ -9,12 +9,6 @@ import { percentOf } from '../futures/venue-risk-logic';
 import { missingOf } from './asset-figures';
 import { perpStripCopy } from './strip-copy';
 
-/**
- * The perpetual's own strip, above every part of the phone's desk (intafaced issue 14858): a layout with no chart (P&L,
- * Scanner) still names the market traded, its mark price, its 24-hour change and its funding with the time to the next
- * settlement, and the Order part keeps it above the ticket. Every figure is the venue's own; one it does not publish says so.
- * Two short lines, so the Chart part's chart still reaches the dock on a 360-wide phone; the app's TEST banner names a TEST venue.
- */
 export function PerpStrip({ market }: { market: VenueMarket }) {
   const { t } = perpStripCopy.useCopy();
   const read = useVenueTickers();

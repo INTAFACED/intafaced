@@ -1,8 +1,3 @@
-/**
- * Currently restricted accounts. Identity (status frozen) and trading
- * (trading_restrictions.restricted). A lifted row is not here. No email, no name.
- * Reason and actor are the ones stored on the restrict audit, not invented.
- */
 import type { Sql } from 'postgres';
 import type { Context } from '@intafaced/contracts';
 
@@ -14,9 +9,9 @@ export class RestrictedListDeniedError extends Error {
   }
 }
 
-export const IDENTITY_RESTRICTED_LIST_LIMIT_UNSET = 'identity.restricted_list_limit_unset' as const;
-export const IDENTITY_RESTRICTED_LIST_CURSOR_INVALID = 'identity.restricted_list_cursor_invalid' as const;
-export const RESTRICTED_LIST_LIMIT_MAX = 200;
+const IDENTITY_RESTRICTED_LIST_LIMIT_UNSET = 'identity.restricted_list_limit_unset' as const;
+const IDENTITY_RESTRICTED_LIST_CURSOR_INVALID = 'identity.restricted_list_cursor_invalid' as const;
+const RESTRICTED_LIST_LIMIT_MAX = 200;
 
 export class RestrictedListLimitUnsetError extends Error {
   readonly code = IDENTITY_RESTRICTED_LIST_LIMIT_UNSET;

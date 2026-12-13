@@ -21,19 +21,10 @@ import {
   thresholdViewSchema,
 } from './schemas.js';
 import type { CustodyStuckService } from './service.js';
+import { makeTrpcWrap } from '../../namespaces/trpc-domain-error.js';
 
-async function wrap<T>(fn: () => Promise<T>): Promise<T> {
-  try {
-    return await fn();
-  } catch (error) {
-    throw custodyStuckToTrpcError(error);
-  }
-}
+const wrap = makeTrpcWrap(custodyStuckToTrpcError);
 
-/**
- * `founderAdmin.custody.queue.*` and `.stuck.*` (W-custody-ops-12). Built from the custody router's own founder procedure,
- * so every call is founder-only. With no signer or chain reader connected, the calls that need one answer `rail.crypto`.
- */
 export function createCustodyStuckRouters(
   founder: ReturnType<typeof founderProcedure>,
   service: CustodyStuckService,

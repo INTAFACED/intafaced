@@ -1,5 +1,4 @@
-// volt-room: /developers/hosts
-import { ReadingTemplate } from '@intafaced/ui/lit/templates';
+import type { Ref } from 'react';
 import { useSession } from '../session';
 import { developersCopy } from './developers-copy';
 import { liveCopy } from './developers-live-copy';
@@ -8,64 +7,54 @@ import { hostRows, hostTable } from './developers-model';
 import { ReadFailed, ReadLoading } from './ReadState';
 import { useRead } from './use-read';
 
-/** /developers/hosts on the reading template: every published base address by protocol and environment, and the regional rule. */
-export function HostsRoom() {
+export function HostsPart({ headingRef }: { headingRef?: Ref<HTMLHeadingElement> }) {
   const { t } = developersCopy.useCopy();
   const { t: live } = liveCopy.useCopy();
   const { api } = useSession();
   const { read, reload } = useRead((signal) => readDeveloperHosts(api, signal), [api]);
   const view = hostsView(read);
   return (
-    <div data-testid="developers-hosts">
-      <ReadingTemplate
-        title={t('hostsTitle')}
-        description={t('hostsPageLead')}
-        state={{ kind: 'ready' }}
-        body={
-          <section>
-            {view.kind === 'loading' ? (
-              <ReadLoading rows={9} label={live('loading')} />
-            ) : view.kind === 'failed' ? (
-              <ReadFailed title={live('loadFailed')} onRetry={reload} retryLabel={live('tryAgain')} />
-            ) : (
-              <>
-                {view.unsetCode ? (
-                  <p role="status" data-testid="developers-hosts-unset" data-code={view.unsetCode}>
-                    {t('hostsUnpublished')}
-                  </p>
-                ) : null}
-                <table className="lt-table">
-                  <thead>
-                    <tr>
-                      <th scope="col">{t('colProtocol')}</th>
-                      <th scope="col">{t('colEnvironment')}</th>
-                      <th scope="col">{t('colHost')}</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {hostRows(hostTable(view.read)).map((row) => (
-                      <tr key={`${row.protocol}:${row.environment}`} data-host-state={row.cell.state}>
-                        <td data-label={t('colProtocol')}>{t(`protocol_${row.protocol}` as const)}</td>
-                        <td data-label={t('colEnvironment')}>{t(`environment_${row.environment}` as const)}</td>
-                        <td data-label={t('colHost')}>{row.cell.state === 'set' ? <code>{row.cell.host}</code> : t('hostUnset')}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </>
-            )}
-            <RegionalRule />
-            <a className="lt-link lt-link-alone" href="/developers">
-              <span className="lt-arrow lt-arrow-back" aria-hidden="true" /> {t('hostsBack')}
-            </a>
-          </section>
-        }
-      />
-    </div>
+    <section id="dev-hosts-part" className="lt-stack" data-testid="developers-hosts" aria-labelledby="dev-hosts">
+      <h2 id="dev-hosts" ref={headingRef} tabIndex={-1}>
+        {t('hostsTitle')}
+      </h2>
+      <p>{t('hostsPageLead')}</p>
+      {view.kind === 'loading' ? (
+        <ReadLoading rows={9} label={live('loading')} />
+      ) : view.kind === 'failed' ? (
+        <ReadFailed title={live('loadFailed')} onRetry={reload} retryLabel={live('tryAgain')} />
+      ) : (
+        <>
+          {view.unsetCode ? (
+            <p role="status" data-testid="developers-hosts-unset" data-code={view.unsetCode}>
+              {t('hostsUnpublished')}
+            </p>
+          ) : null}
+          <table className="lt-table" aria-labelledby="dev-hosts">
+            <thead>
+              <tr>
+                <th scope="col">{t('colProtocol')}</th>
+                <th scope="col">{t('colEnvironment')}</th>
+                <th scope="col">{t('colHost')}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {hostRows(hostTable(view.read)).map((row) => (
+                <tr key={`${row.protocol}:${row.environment}`} data-host-state={row.cell.state}>
+                  <td data-label={t('colProtocol')}>{t(`protocol_${row.protocol}` as const)}</td>
+                  <td data-label={t('colEnvironment')}>{t(`environment_${row.environment}` as const)}</td>
+                  <td data-label={t('colHost')}>{row.cell.state === 'set' ? <code>{row.cell.host}</code> : t('hostUnset')}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </>
+      )}
+      <RegionalRule />
+    </section>
   );
 }
 
-/** The owner's rule for the regional hosts, read from svc-trade; until it is published the page says it waits for the owner. */
 function RegionalRule() {
   const { t } = developersCopy.useCopy();
   const { t: live } = liveCopy.useCopy();

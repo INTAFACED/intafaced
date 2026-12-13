@@ -11,10 +11,6 @@ import type { VenueOrderType, VenueSide } from './venue-desk';
 import { KYC_REQUIRED, useTradeAccess } from './venue-access';
 import { VenueWalletRow } from './VenueAccountPanel';
 
-/**
- * Why an unverified person's order button is off, with the way to Verify. `review`: a check holds the account, so the
- * note reads "under review" instead, never why, and offers nothing to verify (J-cex-spot-01 #2).
- */
 export function VerifyNote({ review = false }: { review?: boolean }) {
   const { t } = spotVenueCopy.useCopy();
   if (review)
@@ -38,13 +34,11 @@ export function VerifyNote({ review = false }: { review?: boolean }) {
   );
 }
 
-/** The spot desk for a person not verified for trading: every control, no venue figure, each order button off with Verify. */
 export function VenueVerifyDesk({ status, symbol }: { status: VenueUp; symbol: string }) {
   const { t } = spotVenueCopy.useCopy();
   const v = venueCopy.useCopy().t;
   const d = deskCopy.useCopy().t;
   const [type, setType] = useState<VenueOrderType>('limit');
-  // A held account reads "under review" in place of the way to Verify; any other refused account is asked to verify.
   const access = useTradeAccess() === 'review' ? 'review' : 'verify';
   const [base = symbol, quote = ''] = symbol.split('-');
   const feeLine = v('Fee line spot', {
@@ -93,7 +87,6 @@ export function VenueVerifyDesk({ status, symbol }: { status: VenueUp; symbol: s
       </TabPanel>
     </div>
   );
-  // Every control stays in reach: the order buttons are off with the way to Verify, so the desk is ready, not a gate.
   return (
     <div data-testid="if-desk" data-market={symbol} data-venue="on" data-access={access}>
       <DeskTemplate
@@ -103,7 +96,6 @@ export function VenueVerifyDesk({ status, symbol }: { status: VenueUp; symbol: s
         instrument={null}
         arrangement={{ columns: [{ region: 'chart', width: 'minmax(0, 1fr)' }] }}
         chart={
-          // The header heads the main column, not the instrument strip: no venue price was read for this person.
           <div className="lt-stack">
             <VenueHeader status={status} title={t('Spot on venue', { symbol })} feeLine={feeLine} />
             {account}
@@ -169,5 +161,4 @@ function VerifySideForm({
   );
 }
 
-/** Places a typed figure keeps on the unverified desk, where the venue's own steps were not read. */
 const VERIFY_PLACES = 8;

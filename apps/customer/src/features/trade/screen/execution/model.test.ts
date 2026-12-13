@@ -52,7 +52,6 @@ describe('create blocker', () => {
 
   it('an unread policy or creating switched off blocks too; a closed market blocks only once the scheduler runs', () => {
     expect(createBlocker(null, true)).toBe('Scheduler unknown');
-    // Each blocker names the service's own refusal code; an unread policy was answered nothing, so names none.
     expect(CREATE_BLOCKER_CODE['Scheduler off block']).toBe('trade.algo_jobs_disabled');
     expect(CREATE_BLOCKER_CODE['Create off block']).toBe('trade.algo_disabled');
     expect(CREATE_BLOCKER_CODE['Market closed block']).toBe('trade.market_closed');
@@ -256,7 +255,6 @@ describe('blotter', () => {
       { id: 'algo-u1-p1', children: [{ orderId: 'o-20' }, { orderId: 'o-22' }] },
       { id: 'algo-u1-p2', children: [{ orderId: 'o-21' }] },
     ]);
-    // o-22's order is no longer listed, but its schedule names it: its fill is still linked.
     const linked = buildBlotter([child, other], [], [fillOf('f-1', 'o-20'), fillOf('f-2', 'o-22')], [], childOf);
     expect(linked.map((r) => [r.id, r.source, r.parentId, r.byTime])).toEqual(
       expect.arrayContaining([
@@ -270,7 +268,6 @@ describe('blotter', () => {
     expect(one.map((r) => r.id).sort()).toEqual(['fill:f-1', 'fill:f-2', 'order:o-20']);
   });
   it('never links by a client id anyone can type, and marks a time-only match as such', () => {
-    // An API order carrying a real schedule's id shape, that the schedule does not list.
     const typed = { ...TEST_ORDERS.manual, id: 'o-30', symbol: 'ETH/USDT', clientOrderId: 'algo:algo-u1-p1:7' } as Order;
     const inWindow = { ...TEST_ORDERS.manual, id: 'o-31', side: 'buy', timestamp: TEST_WINDOWS[0]!.fromMs + 1 } as Order;
     const rows = buildBlotter([typed, inWindow], [], [], TEST_WINDOWS, childParents([{ id: 'algo-u1-p1', children: [] }]));
@@ -278,7 +275,6 @@ describe('blotter', () => {
     expect(by['order:o-30']).toEqual(['manual', null, false]);
     expect(by['order:o-31']).toEqual(['algo', null, true]);
     expect(filterBlotter(rows, { market: 'all', side: 'all', source: 'all', parent: 'algo-u1-p1' })).toHaveLength(0);
-    // The export says which algo rows are only a guess.
     expect(blotterCsv(rows.filter((r) => r.id === 'order:o-31')).split('\n')[1]).toContain(',algo_by_time,');
   });
   it('writes a CSV of exactly what is shown, with exact strings and safe text cells', () => {

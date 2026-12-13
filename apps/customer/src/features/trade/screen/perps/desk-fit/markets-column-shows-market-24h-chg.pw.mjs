@@ -4,10 +4,6 @@ import { LOADING, prepareDemoPage } from '../../../../../../tests/demo-world/pag
 
 useDemoNode();
 
-// The markets column at a 1440x900 computer, as the desk opens, shows each market's day whole (issue 12733): Market, its
-// change in money and percent, Mark and Volume each lie inside the column's visible box with nothing scrolled, and no
-// header's words are cut, with the figures a running venue publishes in the rows, not only the demo world's unpublished
-// dashes. The other figures, Funding and Open interest among them, scroll in whole.
 test('desk at 1440x900: the markets column shows Market, 24h chg, 24h %, Mark and Volume whole, the rest scrolled to', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await prepareDemoPage(page, {
@@ -23,7 +19,6 @@ test('desk at 1440x900: the markets column shows Market, 24h chg, 24h %, Mark an
   const markets = page.getByTestId('venue-contract-list');
   const table = markets.getByRole('grid', { name: 'Markets' });
   await expect(table.getByRole('row').nth(1)).toBeVisible();
-  // The live figures are drawn: the widths below are measured with them in the rows.
   await expect(table.getByRole('row').filter({ hasText: 'BTC-PERP' })).toContainText('59,990');
   await expect(table.getByRole('row').filter({ hasText: 'ETH-PERP' })).toContainText('912.3M');
   await expect(table.getByRole('row').filter({ hasText: 'XDEV-PERP' })).toContainText('11');
@@ -37,7 +32,6 @@ test('desk at 1440x900: the markets column shows Market, 24h chg, 24h %, Mark an
       regionEnd: r.right,
       cells: [...column.querySelectorAll('thead th')].map((th) => {
         const box = th.getBoundingClientRect();
-        // The header's words, measured as drawn: a range over its text, so a sort button's own clipping counts too.
         const range = document.createRange();
         range.selectNodeContents(th);
         const words = range.getBoundingClientRect();
@@ -58,7 +52,6 @@ test('desk at 1440x900: the markets column shows Market, 24h chg, 24h %, Mark an
   const opened = await markets.evaluate(measure);
   expect(opened.scrolled).toBe(0);
   for (const text of ['Market', '24h chg', '24h %', 'Mark', 'Volume']) whole(opened, text);
-  // The figures read as they come on screen widen their columns, so the end moves until they are drawn.
   await expect(async () => {
     await markets.getByRole('region', { name: 'Markets' }).evaluate((region) => region.scrollTo({ left: region.scrollWidth }));
     const scrolled = await markets.evaluate(measure);

@@ -2,11 +2,7 @@
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-
-// Switch margin mode → Cross on the venue account (J-derivatives-25 #6) while the venue is slow. The precheck reads the
-// venue's markets and the person's leverage on each it offers in cross, all at once under one signal with one deadline:
-// a venue still silent when it passes is refused naming the venue and the deadline, and Cancel stops every open read.
-// Nothing here signs or sends.
+import { venueAccountSummarySchema } from '@intafaced/contracts/trade-venue-door';
 
 const OWNER = '0x1111111111111111111111111111111111111111';
 const VENUE = { id: undefined, name: 'TEST venue simulator' };
@@ -14,7 +10,7 @@ const SUMMARY = {
   venueId: 'test-venue',
   asOf: '2026-11-29T00:00:00.000Z',
   value: {
-    asset: 'USDC',
+    asset: venueAccountSummarySchema.shape.asset.parse('USDC'),
     equity: '100',
     free: '100',
     usedMargin: '0',
@@ -33,10 +29,6 @@ vi.mock('../venue/VenueKit', async (actual) => ({
   useVenueApi: () => api,
   useVenueActions: () => ({ run: vi.fn() }),
 }));
-vi.mock('../../../shared/preferences', async (original) => {
-  const real = await original<typeof import('../../../shared/preferences')>();
-  return { ...real, usePreferences: () => real.currentPreferences() };
-});
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -44,8 +36,6 @@ const { MarginModePanel } = await import('./MarginMode');
 
 let host: HTMLDivElement;
 let root: Root;
-// Each leverage read the panel opens, with the signal it was given; a read answers only when the test says, or stops
-// with its signal, as the app's REST client does.
 let reads: { symbol: string; signal: AbortSignal | undefined; answer: (value: unknown) => void }[];
 beforeEach(() => {
   host = document.createElement('div');

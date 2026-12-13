@@ -2,15 +2,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { SocketLike } from '../../../shared/live-socket';
 import { createLiveMarket, type LiveUpdate } from './live-market';
 
-/**
- * Unit card — the desk's market data on one live socket
- *
- * 1. Promise: every panel's live book and candles ride one socket per tab to svc-ws's multiplexed door, whatever number
- *    of panels and markets; each channel is subscribed once; a dropped socket, a refusal, an unavailable book or a gap
- *    tells the panels `down` (so they poll again), and the next snapshot brings them back.
- * 2. Break: each panel read the venue every 2 s over REST, and nothing on the desk was live.
- * 3. Done bar: the cases below.
- */
 class FakeSocket implements SocketLike {
   onopen: ((event: unknown) => void) | null = null;
   onmessage: ((event: { data: unknown }) => void) | null = null;
@@ -214,7 +205,6 @@ describe('createLiveMarket', () => {
     s.onopen?.({});
     expect(s.sent[0]).toMatchObject({ op: 'subscribe', channels: [{ ch: 'trades', market: 'BTC-PERP' }] });
     s.ackAll();
-    // The ack alone says nothing: a quiet market and a dead push look the same until svc-ws says which.
     expect(tape.seen).toEqual([]);
     const trade = {
       type: 'trade',
@@ -225,7 +215,6 @@ describe('createLiveMarket', () => {
       ts: '2026-12-05T10:00:00.000Z',
       kind: 'unknown',
     };
-    // Our own engine's print carries no trade id: not the venue's tape.
     s.frame({ ch: 'trades', market: 'BTC-PERP', data: trade });
     s.frame({ ch: 'trades', market: 'BTC-PERP', data: { ...trade, tradeId: '77', price: 60100 } });
     expect(tape.seen).toEqual([]);
@@ -237,7 +226,6 @@ describe('createLiveMarket', () => {
       prints: [{ tradeId: '77', price: '60100', amount: '0.3', takerSide: 'sell', tradedAt: '2026-12-05T10:00:00.000Z' }],
       at: 9,
     });
-    // A panel that joins hears at once that the tape is live, with no prints of its own.
     const late = watcher();
     live.watch({ ch: 'trades', market: 'BTC-PERP' }, late.watcher);
     expect(late.seen).toEqual([{ ch: 'trades', prints: [], at: 9 }]);

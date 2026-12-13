@@ -23,18 +23,11 @@ import {
 } from '@intafaced/contracts/support-safety-procedures';
 import { localeDate, localeDateTime } from '@intafaced/i18n/display';
 
-/**
- * What the complaint and bereavement rooms share (BK-safe-03, J-bank-18 #5 #6): one request key per form, kept until a
- * send is answered, so a send whose answer was lost is sent again with the same key and shows the same acknowledgement;
- * the person's earlier acknowledgements; and the acknowledgement itself.
- */
-
 type T = ReturnType<typeof safetyCopy.useCopy>['t'];
 type Failed = Extract<ApiResult<unknown>, { ok: false }>;
 
 const newKey = (kind: SupportSafetyCaseKind) => `${kind}-${crypto.randomUUID()}`;
 
-/** A refusal in the room's own words; the service's sentence is never shown. */
 function safetyRefusal(failure: Failed, t: T): Refusal {
   const reference = failure.code ?? failure.reason;
   if (failure.code === SUPPORT_SAFETY_KEY_REUSED)
@@ -53,17 +46,12 @@ function safetyRefusal(failure: Failed, t: T): Refusal {
   };
 }
 
-/** A complaint and a report of a death carry the form's key; a scam report's transfer is its key, so it carries none of ours. */
 export const sendComplaint = (api: ApiClient, input: Omit<SupportComplaintInput, 'requestKey'>, requestKey: string) =>
   api.call(SUPPORT_SAFETY_COMPLAIN, { ...input, requestKey });
 export const sendBereavement = (api: ApiClient, input: Omit<SupportBereavementInput, 'requestKey'>, requestKey: string) =>
   api.call(SUPPORT_SAFETY_REPORT_BEREAVEMENT, { ...input, requestKey });
 export const sendScamReport = (api: ApiClient, input: SupportScamReportInput) => api.call(SUPPORT_SAFETY_REPORT_SCAM, input);
 
-/**
- * One send at a time, under the form's key; the key changes only after an answer that is not a lost one. A scam report
- * carries no key of ours: the transfer it names is its key (one report per transfer).
- */
 export function useSafetySend<I extends object>(
   kind: SupportSafetyCaseKind,
   ask: (api: ApiClient, input: I, requestKey: string) => Promise<ApiResult<SupportSafetyAcknowledgement>>,
@@ -94,7 +82,6 @@ export function useSafetySend<I extends object>(
   return { send, busy, sent, refusal };
 }
 
-/** The person's own acknowledgements of one kind, newest first. */
 export function useMyAcknowledgements(kind: SupportSafetyCaseKind, after: string | null) {
   const { api, userId } = useSession();
   return useResource(
@@ -109,7 +96,6 @@ export function useMyAcknowledgements(kind: SupportSafetyCaseKind, after: string
 const when = (iso: string) => localeDateTime(new Date(iso), { dateStyle: 'medium', timeStyle: 'short' });
 const day = (iso: string) => localeDate(new Date(iso), { dateStyle: 'long' });
 
-/** One acknowledgement: its reference, when, a complaint's deadline or "not set", a scam report's case note, and the request it made. */
 export function Acknowledgement({ ack, title, live }: { ack: SupportSafetyAcknowledgement; title?: string; live?: boolean }) {
   const { t } = safetyCopy.useCopy();
   const deadline = ack.responseDeadline;
@@ -157,7 +143,6 @@ export function Acknowledgement({ ack, title, live }: { ack: SupportSafetyAcknow
   );
 }
 
-/** The room's state: signed out, or ready with any refusal of the last send shown above the form. */
 export function safetyState(signedIn: boolean, refusal: Refusal | null, t: T, returnTo: string): RoomState {
   if (!signedIn)
     return {
@@ -173,7 +158,6 @@ export function safetyState(signedIn: boolean, refusal: Refusal | null, t: T, re
   return { kind: 'ready' };
 }
 
-/** The list of earlier acknowledgements of one kind, or why it could not be read. */
 export function EarlierAcknowledgements({
   kind,
   heading,

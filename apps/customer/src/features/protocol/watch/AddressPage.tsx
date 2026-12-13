@@ -1,4 +1,3 @@
-// volt-room: /chain/address/:address
 import { useState, type FormEvent } from 'react';
 import { upsertAddressWatch, WATCH_NOTE_MAX, WATCH_TAG_MAX, type AddressWatch } from '@intafaced/contracts/protocol-watch-preferences';
 import { Button } from '@intafaced/ui/lit';
@@ -69,7 +68,6 @@ function WatchDialog({
   );
 }
 
-/** The signed-in account's own watch on this address, and the button to add or change it. Nobody else's watch is read. */
 function WatchPanel({ address, t }: { address: string; t: WatchTranslate }) {
   const { userId } = useSession();
   const { list, change } = useAccountAddressWatches();
@@ -105,11 +103,6 @@ function WatchPanel({ address, t }: { address: string; t: WatchTranslate }) {
   );
 }
 
-/**
- * An address on the network the explorer reads (/chain/address/:address, D-explorer-03 and -04). Its kind, balance,
- * holdings, transactions, internal transactions and past balance are the indexer's, read at blocks it has stored; the
- * private watch is the account's own record (`protocol.address-watches`). The explorer holds no funds.
- */
 export function AddressPage({ address }: { address: string | undefined }) {
   const { language } = usePreferences();
   const { t, renderedLocale } = watchCopy.forLocale(language);

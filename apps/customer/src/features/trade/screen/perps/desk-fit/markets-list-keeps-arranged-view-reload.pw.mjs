@@ -4,9 +4,6 @@ import { connectDemoWallet, LOADING, prepareDemoPage } from '../../../../../../t
 
 useDemoNode();
 
-// A table the person arranges, kept: in the Markets list at a 1440x900 computer, its settings key (in the panel's head) hides Funding and moves
-// Volume earlier, a header press sorts by Mark and a Shift press then by 24h %, and a filter keeps the markets marked at
-// 1,000 or more. After a reload the list opens arranged just so: all four kept, in the layout.
 test('desk at 1440x900: the Markets list keeps a hidden column, a moved one, two sort keys and a filter across a reload', async ({
   page,
 }) => {

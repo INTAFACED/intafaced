@@ -1,10 +1,3 @@
-/**
- * Rotate one of the person's live keys with an overlap (DV-keys-04, J-developer-07 #1 #2). The replacement keeps the
- * old key's name, permissions, IP list, end date and signing; the old key keeps working for the overlap (its end date
- * moves to the overlap's end, never later) and stops at once with an overlap of 0. The overlap is capped by the owner's
- * maximum; while that is blank, any overlap above 0 refuses. A key is replaced at most once: a rotation retried after a
- * lost reply answers with the replacement already made, without its secret, and mints nothing.
- */
 import type { Queryable } from '@intafaced/db';
 import type { ApiKeyRotateInput, ApiKeyRotateOutput } from '@intafaced/contracts/api-keys';
 import type { Sql } from 'postgres';
@@ -14,7 +7,6 @@ import { DeveloperKeyError, KEY_COLUMNS, notFound, toRecord, type Caller, type D
 import { requireVerifiedPasskey } from './mint-api-key-passkey.js';
 import { rotateApiKey, RotateApiKeyError } from './rotate-api-key.js';
 
-/** `IDENTITY_API_KEY_ROTATE_OVERLAP_MAX_SECONDS`: whole seconds, or null when blank. Anything else stops the service. */
 export function parseRotateOverlapMaxSeconds(raw: string | undefined): number | null {
   const text = raw?.trim() ?? '';
   if (!text) return null;
@@ -27,7 +19,6 @@ class AlreadyRotated extends Error {}
 
 type KeyRow = Parameters<typeof toRecord>[0];
 
-/** The replacement already made for `keyId`, as the reply to a repeat, or null. */
 async function replacementOf(sql: Sql, userId: string, keyId: string): Promise<ApiKeyRotateOutput | null> {
   const rows = await sql<Array<KeyRow & { old_expires_at: Date | null; old_revoked_at: Date | null }>>`
     SELECT ${sql.unsafe(
@@ -49,7 +40,6 @@ export async function rotateDeveloperKey(
   deps: DeveloperKeysDeps,
   caller: Caller,
   input: ApiKeyRotateInput & { factorProof?: PayStepUpFactorProof | undefined },
-  /** Runs inside the rotation's transaction once the replacement exists (a rotation request marks itself approved). */
   onRotated?: (tx: Queryable, replacementId: string) => Promise<void>,
 ): Promise<ApiKeyRotateOutput> {
   const now = deps.now?.() ?? new Date();
@@ -73,7 +63,6 @@ export async function rotateDeveloperKey(
   try {
     return await guardedApiKeyAction(deps.gate, caller, input.factorProof, { action: 'rotate', keyId: input.keyId }, async (scope) => {
       const tx = scope.tx;
-      // One rotation of a key at a time: the second waits here and then finds the first one's replacement.
       await tx`SELECT id FROM api_keys WHERE id = ${input.keyId} AND user_id = ${caller.userId} FOR UPDATE`;
       if ((await tx`SELECT 1 FROM api_keys WHERE rotated_from = ${input.keyId}`).length > 0) throw new AlreadyRotated();
       const [user] = await tx<Array<{ webauthn_creds: unknown }>>`SELECT webauthn_creds FROM users WHERE id = ${caller.userId}`;

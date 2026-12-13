@@ -1,16 +1,3 @@
-// A call named by its wrapper's parameter: a function that sends the name it is handed to the service, its callers each
-// naming the call by a string:
-//   async function change(api, procedure: string, input) { return api.mutate('identity', procedure, input, schema); }
-//   change(api, 'receiveContacts.add', input);
-// or a spec whose `procedure` field a function sends, each object of it in the file naming the call by a string:
-//   type Change = { procedure: 'recovery.keys.add' | 'recovery.plan.set'; ... };
-//   const send = (change: Change) => api.mutate('identity', change.procedure, change.body, schema);
-//   attempt({ procedure: 'recovery.keys.add', ... });
-// Each caller's string is one site, and once every one has its record the whole wrapper moves at once: each string
-// becomes its record, the parameter (or the spec's field) is typed `AppProcedure`, and the wrapper sends
-// `callAs(api, procedure, input, schema, opts)` (apps/customer/src/shared/api.ts), which calls by the record and keeps the
-// wrapper's own schema as the answer's check, as it read the answer before. One caller left by name leaves them all.
-// Anything else the wrapper does with the name (compares it, hands the wrapper on, takes it from a request) stays, named.
 import { join, relative } from 'node:path';
 import { bindingOf, load, resolveRelative, sourceOf, text, walk } from './ast.mjs';
 import { hasRecordForm } from './tool-forms.mjs';
@@ -21,7 +8,6 @@ const isString = (n) => n?.type === 'Literal' && typeof n.value === 'string';
 const lineOf = (p, n) => p.src.slice(0, n.start).split('\n').length;
 const at = (p, n) => `${relative(join(p.file.slice(0, p.file.indexOf('/apps/')), '.'), p.file)}:${lineOf(p, n)}`;
 
-/** The strings a caller names its call by: one string, or a `? :` of two (each becomes its record in place); else undefined. */
 const namesOf = (arg) =>
   isString(arg)
     ? [arg]
@@ -29,7 +15,6 @@ const namesOf = (arg) =>
       ? [arg.consequent, arg.alternate]
       : undefined;
 
-/** `x.query(module, path, input, schema, opts?)` or `x.mutate(...)`, its module a string: the sender a wrapper may hand its name to. */
 function sender(n) {
   if (n?.type !== 'CallExpression' || n.callee.type !== 'MemberExpression' || n.callee.computed) return undefined;
   const name = n.callee.property.name;
@@ -38,7 +23,6 @@ function sender(n) {
   return { module: n.arguments[0].value, kind: name === 'query' ? 'query' : 'mutation' };
 }
 
-/** The innermost function around `node` that takes `name` as a plain parameter: `{ fn, id, index }`. */
 function paramOf(p, node, name) {
   for (let n = p.parents.get(node); n; n = p.parents.get(n)) {
     if (!/Function/.test(n.type)) continue;
@@ -49,20 +33,17 @@ function paramOf(p, node, name) {
   return undefined;
 }
 
-/** The name a function is called by, and the statement that declares it: `function f` or `const f = () =>`. */
 function nameOf(p, fn) {
   if (fn.type === 'FunctionDeclaration' && fn.id) return fn.id.name;
   const up = p.parents.get(fn);
   return up?.type === 'VariableDeclarator' && up.init === fn && up.id.type === 'Identifier' ? up.id.name : undefined;
 }
 
-/** Whether `id` (a name read in `p`) is the declaration `decl` names, as `bindingOf` sees it. */
 function boundTo(p, id, decl) {
   const b = bindingOf(p, id, id.name);
   return (b.kind === 'function' && b.declaration === decl) || (b.kind === 'var' && b.declarator.init === decl);
 }
 
-/** Every read of `name` in `root` that `isIt` says is the one we follow, but its own declaration. */
 function readsOf(p, root, name, isIt, decl) {
   const out = [];
   walk(root, (n) => {
@@ -77,12 +58,10 @@ function readsOf(p, root, name, isIt, decl) {
   return out;
 }
 
-/** The files a wrapper declared in `p` is imported into by name, each with the local name; `{ why }` when it is reached another way. */
 function importers(p, name, files) {
   const out = [];
   for (const file of files) {
     if (file === p.file) continue;
-    // The text first: parsing every app file to look for one name held all of them in memory (project-state#3674).
     if (!sourceOf(file).includes(name)) continue;
     const q = load(file);
     for (const stmt of q.program.body) {
@@ -100,16 +79,9 @@ function importers(p, name, files) {
   return { files: out };
 }
 
-/**
- * A wrapper handed out by the hook around it, in the object it returns (`function useChange() { ...; return { busy, run }; }`),
- * and called only through what each caller of the hook holds (`const change = useChange(); change.run('a.b', ...)`): those
- * calls, `{ calls }`; or `{ why }` for the first use that is not one (the holder handed on whole, taken apart, or the
- * wrapper read off it but not called).
- */
 function heldCalls(p, id, name) {
   const on = `${at(p, id)} hands ${name} on rather than calling it`;
   const prop = p.parents.get(id);
-  // A shorthand `{ run }` is read twice, by its key and its value: the value alone is followed.
   if (prop?.type === 'Property' && prop.shorthand && prop.key === id) return { calls: [] };
   const obj = prop?.type === 'Property' && prop.shorthand && prop.value === id ? p.parents.get(prop) : undefined;
   const ret = obj?.type === 'ObjectExpression' ? p.parents.get(obj) : undefined;
@@ -143,18 +115,12 @@ function heldCalls(p, id, name) {
   return { calls };
 }
 
-/** The function a destructured parameter `name` read at `n` belongs to. */
 function paramOwner(p, n, name) {
   for (let up = p.parents.get(n); up; up = p.parents.get(up))
     if (/Function/.test(up.type) && up.params.some((x) => JSON.stringify(x).includes(`"name":"${name}"`))) return up;
   return undefined;
 }
 
-/**
- * Each read of a hook's holder: `holder.<name>(...)` is a call, another member is no matter, and the holder handed as a
- * JSX prop (`<Form change={change} />`) to a component of this file that takes that prop apart is followed into it.
- * Pushes the calls; returns why one read is none of these.
- */
 function holderCalls(p, reads, holder, name, on, calls, seen) {
   for (const r of reads) {
     const m = p.parents.get(r);
@@ -188,10 +154,6 @@ function holderCalls(p, reads, holder, name, on, calls, seen) {
   return undefined;
 }
 
-/**
- * The calls of the wrapper `fn`, each with the string it names its call by at parameter `index`: `{ calls: [{ q, call, arg }] }`,
- * or `{ why }` for the first use that is not such a call.
- */
 function callersOf(p, fn, index, files) {
   const name = nameOf(p, fn);
   if (!name) return { why: 'it is no function its callers call by a name' };
@@ -238,20 +200,15 @@ function callersOf(p, fn, index, files) {
   return { calls };
 }
 
-/** One wrapper as a site of each of its callers, or `{ why }` it stays; `undefined` when the call is no wrapper's. */
 function paramWrapper(p, site, files) {
   const nameArg = site.node.arguments[1];
   const param = paramOf(p, nameArg, nameArg.name);
   if (!param) return undefined;
   const ann = param.id.typeAnnotation?.typeAnnotation;
-  // A closed set of strings is fan.mjs's: one site per value, in the one call.
   if (ann && ann.type !== 'TSStringKeyword') return undefined;
   const fname = nameOf(p, param.fn) ?? 'it';
-  // A tool with its record form beside it: each caller is its own site (tool-forms.mjs, pay-business.mjs), named with
-  // its own reason while it stays; the tool's sender is left only until its last caller moves.
   if (hasRecordForm(p.file, fname))
     return { why: `its tool ${fname} has a record form its callers move to one by one, and stays while a caller is left` };
-  // Every read of the name is one sender's call name, all to one service and of one kind.
   const reads = readsOf(
     p,
     param.fn.body,
@@ -259,7 +216,6 @@ function paramWrapper(p, site, files) {
     (n) => bindingOf(p, n, n.name).kind === 'param' && paramOf(p, n, n.name)?.fn === param.fn,
   );
   const inner = [];
-  // A read inside a template string (a cache key, `bills:${procedure}:...`) reads the record's path, which is the string.
   const keys = [];
   for (const r of reads) {
     const call = p.parents.get(r);
@@ -289,7 +245,6 @@ function paramWrapper(p, site, files) {
   };
 }
 
-/** A spec type declared in this file, as `{ alias, field }` (its `procedure` field), or `{ why }`. */
 function specType(p, param) {
   const ann = param.id.typeAnnotation?.typeAnnotation;
   if (ann?.type !== 'TSTypeReference' || ann.typeName.type !== 'Identifier' || ann.typeArguments)
@@ -310,7 +265,6 @@ function specType(p, param) {
   return { alias: b.declaration, field };
 }
 
-/** A spec whose `procedure` field a function sends, as a site of each object of it in the file; `{ why }`; or `undefined`. */
 function specWrapper(p, site) {
   const nameArg = site.node.arguments[1];
   const obj = nameArg.object;
@@ -321,7 +275,6 @@ function specWrapper(p, site) {
   const spec = specType(p, param);
   if (spec.why) return { why: spec.why };
   const typeName = spec.alias.id.name;
-  // Every read of a `.procedure` in the file is a sender's call name, so no other use of the field can read a string.
   const inner = [];
   let other;
   walk(p.program, (n) => {
@@ -333,7 +286,6 @@ function specWrapper(p, site) {
   if (other) return { why: `${at(p, other)} reads a spec's procedure for more than sending it` };
   if (new Set(inner.map((x) => `${x.module} ${x.kind}`)).size !== 1)
     return { why: 'its specs are sent to more than one service, or both as a query and a mutation' };
-  // Each spec object is one `procedure: '<call>'` in the file; one named any other way, or destructured, stays.
   const callers = [];
   let bad;
   walk(p.program, (n) => {
@@ -364,10 +316,6 @@ function specWrapper(p, site) {
   };
 }
 
-/**
- * The sites a call named by its wrapper's parameter or spec is: one per caller string, each carrying the wrapper; `[]` for
- * the second sender of a wrapper already seen; `{ why }` naming why its wrapper stays; or `undefined` when the call is none.
- */
 export function wrapperOut(p, site, files, seen) {
   if (site.shape !== 'query' && site.shape !== 'mutate') return undefined;
   const nameArg = site.node.arguments[1];
@@ -391,7 +339,6 @@ export function wrapperOut(p, site, files, seen) {
   }));
 }
 
-/** One caller of a wrapper, written later with the others (`wrapperIn`). */
 export function wrapperBranch(changes, s, name, spec) {
   const f = changes.of(s.wrapper.file);
   f.wrappers ??= new Map();
@@ -405,11 +352,6 @@ const relSpec = (from, to) => {
   return r;
 };
 
-/**
- * Each wrapper whose every caller has its record, moved whole: the strings become records, the name is typed
- * `AppProcedure`, and each sender becomes `callAs`. A wrapper with a caller left keeps all of them, each named.
- * `kindOf(name)` is the kind of a record already written, so a record of the other kind never moves a caller.
- */
 export function wrapperIn(changes, planned, done, kindOf = () => undefined) {
   for (const f of changes.files.values()) {
     for (const { w, got } of f.wrappers?.values() ?? []) {

@@ -23,7 +23,6 @@ const ASSET = 'USDT';
 describe('case-insensitive methodId matching on board filter and bank-rail validation', () => {
   let db: TestDatabase | undefined;
   let p2p!: P2pService;
-  /** The method each rail confirmation was asked about. */
   let railAsked: string[] = [];
 
   beforeAll(async () => {
@@ -123,9 +122,6 @@ describe('case-insensitive methodId matching on board filter and bank-rail valid
     expect(p2p.paymentValidationBlocker(trade)).toBeNull();
   });
 
-  // `methodIdKey` trims with JS `trim()`, every Unicode space and line end, so the board's
-  // method filter must too: an offer whose method is padded with a no-break space, a vertical tab,
-  // an ideographic space or a byte-order mark is takeable by that method, so it is on its board.
   it('board filter: an offer method padded with Unicode whitespace matches the canonical methodId', async () => {
     const offer = await p2p.createOffer({
       makerId: MAKER,
@@ -177,7 +173,6 @@ describe('case-insensitive methodId matching on board filter and bank-rail valid
     expect(board.offers).toEqual([]);
   });
 
-  // The board compares with the same trim as `methodIdKey`, which strips tabs and newlines, not only spaces.
   it('board filter: an offer method padded with a tab matches the canonical methodId', async () => {
     const offer = await p2p.createOffer({
       makerId: MAKER,
@@ -195,7 +190,6 @@ describe('case-insensitive methodId matching on board filter and bank-rail valid
     expect(board.offers.map((o) => o.id)).toEqual([offer.id]);
   });
 
-  // The rail adapter is asked about the canonical method id, not the order's own spelling.
   it('bank rail: the confirmation is asked for the canonical method id', async () => {
     const offer = await p2p.createOffer({
       makerId: MAKER,

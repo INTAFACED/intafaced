@@ -1,19 +1,3 @@
-/**
- * Waitlist capture + referral queue — drop 0 tease surface.
- *
- * Gates on `assertEnabled` from `@intafaced/config` (the #1590 product door).
- * Flag OFF → named FlagDisabledError, no silent enroll.
- * Store missing is the request-path "unbuilt" refuse (wired in index.ts).
- *
- * FLAG_REGISTRY marks both keys `request-path` on this service so OFF reads
- * as a built control (`overridden` / `killed`), not unbuilt plan.
- *
- * No IFC, no token rewards, no ledger. `position` is FIFO join order; `rank` (RC-campaigns-03) is the place among the
- * entries still waiting, by referred_count descending then join order, so each referral moves its referrer up.
- * A wave release (operator, second person) releases the top N waiting entries once; N is the owner's wave size, and a
- * blank size refuses `drop.wave_unset` before anything is spent or written. A release is a record, never an account.
- */
-
 import { assertEnabled, type FlagContext } from '@intafaced/config';
 import {
   WaitlistStoreError,
@@ -23,10 +7,8 @@ import {
   type WaitlistWave,
 } from './waitlist-store.js';
 
-/** The flag a wave release is gated by, recorded on the wave row. */
-export const WAVE_FLAG_KEY = 'waitlist.enabled';
+const WAVE_FLAG_KEY = 'waitlist.enabled';
 
-/** Owner setting: how many waiting entries one wave releases. NO DEFAULT; blank stays undefined and refuses every release. */
 export function parseWaveSize(raw: string | undefined): number | undefined {
   const value = raw?.trim();
   if (!value) return undefined;
@@ -61,14 +43,12 @@ export type WaitlistPosition = {
   readonly referralCode: string;
   readonly referredCount: number;
   readonly queueLength: number;
-  /** Place among the entries still waiting; null once released. */
   readonly rank: number | null;
   readonly waiting: number;
   readonly release: { readonly waveNumber: number; readonly releasedAt: Date } | null;
 };
 
 export type WaitlistWaves = {
-  /** The owner's wave size; null while unset (every release refuses `drop.wave_unset`). */
   readonly waveSize: number | null;
   readonly nextWave: number;
   readonly waiting: number;
@@ -87,12 +67,6 @@ export class WaitlistService {
     private readonly waveSize?: number,
   ) {}
 
-  /**
-   * Public enroll. `referralCode` requires `referral.queue` as well as
-   * `waitlist.enabled` — a code must not be silently discarded.
-   * A repeat enroll with a code attaches it when the row has none, and
-   * refuses when the row already has a different one.
-   */
   async enroll(input: { email: string; referralCode?: string }): Promise<WaitlistEnrollResult> {
     this.assertWaitlist();
     const trimmed = input.referralCode?.trim();
@@ -105,7 +79,6 @@ export class WaitlistService {
     }
   }
 
-  /** Public place-in-line by the code returned at enroll. */
   async position(referralCode: string): Promise<WaitlistPosition> {
     this.assertReferralQueue();
     let entry: WaitlistEntry | null;
@@ -118,12 +91,6 @@ export class WaitlistService {
     return this.placeOf(entry);
   }
 
-  /**
-   * The signed-in caller's own place (the drop room, J-campaigns-20 #4), found by the account's confirmed email. Null when
-   * that email never joined. `self` reads the session's own account, never the request, and runs only after the flag
-   * check, so a switched-off waitlist names its flag and reads no account. An unconfirmed email refuses
-   * `waitlist.email_unverified`, so nobody reads a place by typing someone else's address at sign-up.
-   */
   async mine(self: () => Promise<{ email: string; emailVerified: boolean } | null>): Promise<WaitlistPosition | null> {
     this.assertWaitlist();
     const account = await self();
@@ -140,20 +107,12 @@ export class WaitlistService {
     return entry ? this.placeOf(entry) : null;
   }
 
-  /** Operator view of the waves: the owner's size, the next wave number and every released wave. */
   async waves(): Promise<WaitlistWaves> {
     this.assertWaitlist();
     const [waves, waiting] = await Promise.all([this.store.waves(), this.store.waitingCount()]);
     return { waveSize: this.waveSize ?? null, nextWave: waves.length + 1, waiting, waves };
   }
 
-  /**
-   * Releases wave `waveNumber` (J-campaigns-20 #3). Refusals come before `authorize` spends the second person's
-   * approval: flag off, blank size, a number that is not the next wave, nobody waiting. The same wave number again
-   * returns the stored wave and spends nothing. `authorize` receives the size it binds the approval to, and runs before
-   * the store's transaction opens, so it never needs a second pool connection while the release holds one. A request
-   * that loses a race for the same wave after its approval is spent gets the stored wave back (fails closed).
-   */
   async release(
     input: { waveNumber: number; releasedBy: string },
     authorize: (size: number) => Promise<{ approverId: string }>,
@@ -182,7 +141,6 @@ export class WaitlistService {
     }
   }
 
-  /** Operator FIFO list. Includes email (PII) — admin:read only at the router. */
   async list(input: { limit: number; offset: number }): Promise<WaitlistList> {
     this.assertWaitlist();
     return this.store.list(input);

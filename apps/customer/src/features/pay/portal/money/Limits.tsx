@@ -1,5 +1,3 @@
-// volt-room: /pay/limits
-// volt-room: portal:limits
 import { useRef, useState } from 'react';
 import { Field, TextArea } from '@intafaced/ui/lit';
 import { Meter } from '@intafaced/ui/lit/templates';
@@ -33,7 +31,6 @@ import type {
 type Words = ReturnType<typeof mc.useCopy>['t'];
 const kindName = (t: Words, kind: string) => t(`limitKind_${kind}` as 'limitKind_daily_intake');
 
-/** `/pay/limits`: your tier, how much of each limit is used and when it resets, and how to ask for more. */
 function Limits({ portal, merchantId }: { portal: PortalApi; merchantId: string }) {
   const { t } = mc.useCopy();
   const test = useTestMode();
@@ -130,10 +127,8 @@ function Limits({ portal, merchantId }: { portal: PortalApi; merchantId: string 
   );
 }
 
-/** Where the page's index links to. `request` is the address the page's heading action opens (`/pay/limits#request`). */
 const SECTION = { usage: 'limits-usage', ladder: 'limits-ladder', request: 'request' };
 
-/** `/pay/limits` on the settings template: the index of its parts, what it means, and the page for the account. */
 export function LimitsRoom({ portal }: { portal: PortalApi }) {
   const { t } = mc.useCopy();
   return (
@@ -150,13 +145,11 @@ export function LimitsRoom({ portal }: { portal: PortalApi }) {
   );
 }
 
-/** How much of one limit is used, as the kit's meter with its words (`UsageBar` in `../components`). */
 function UsageBar({ pct, label }: { pct: number; label: string }) {
   const { t } = portalCopy.useCopy();
   return <Meter label={label} value={pct} text={pct >= 100 ? t('usageFull') : t('usagePct', { pct: Math.round(pct) })} />;
 }
 
-/** The tiers INTAFACED shows merchants, each with its limits and reserve. The merchant's own tier is marked. */
 export function TierLadder({ tiers, retry, test }: { tiers: Resource<TierList>; retry: () => void; test: boolean }) {
   const { t } = mc.useCopy();
   return (
@@ -279,7 +272,6 @@ function LimitItem({ row, test }: { row: LimitRow; test: boolean }) {
 
 const keyOf = (r: Pick<LimitRow, 'kind' | 'assetCode'>) => `${r.kind}:${r.assetCode ?? ''}`;
 
-/** Caps the merchant typed, checked against what they have now. An ask only counts if it is more than today's limit. */
 function askCaps(rows: readonly LimitRow[], typed: Record<string, string>): { caps: Cap[]; problem: 'none' | 'format' | 'notMore' | null } {
   const caps: Cap[] = [];
   let problem: 'format' | 'notMore' | null = null;

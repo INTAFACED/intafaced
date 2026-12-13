@@ -4,8 +4,6 @@ import { Failure } from '../../shared/ui';
 import { uiCopy, uiMessage, type UiMessage } from '../../shared/ui-copy';
 import { localeDate, localeDateTime, localeTime } from '@intafaced/i18n/display';
 
-// Authored presentation only. Native symbols, IDs, statuses and monetary values
-// enter through explicit parameters and never become translated wire values.
 const en = {
   unavailableMarketData: 'Market information unavailable',
   unavailableMarketErrorDetails: 'View market error',
@@ -809,7 +807,6 @@ const en = {
   replacementOrderStatus: 'Replacement {status}.',
 } as const;
 type TradeCopy = ReturnType<typeof defineCopy<typeof en>>;
-/** Every key written, a plural message as a plural message. */
 type TradeTranslation = { [K in keyof typeof en]: (typeof en)[K] extends string ? string : { one: string; other: string } };
 const es = {
   unavailableMarketData: 'Información de mercado no disponible',
@@ -2476,9 +2473,6 @@ const fr = {
 } satisfies TradeTranslation;
 export const tradeCopy: TradeCopy = defineCopy('trade', en, { es, fr });
 export const CopyText: TradeCopy['Copy'] = tradeCopy.Copy;
-// Composed notices keep their authored key while nested authored parameters
-// render in the current locale. Captured IDs, quantities and provider text stay
-// with the original response; no component scans or translates those values.
 export function TradeMessage<K extends keyof typeof en>({ k, params }: { k: K; params: () => TradeArguments<K>[0] }) {
   const { requestedLocale } = tradeCopy.useCopy();
   const translate = tradeCopy.t as unknown as (key: K, ...args: TradeArguments<K>) => string;
@@ -2543,8 +2537,6 @@ export function choiceNode(value: string) {
   return key ? <CopyText k={key} /> : value;
 }
 
-/** Timestamp presentation follows View; source ISO values and candle boundaries
- * stay with their contracts. Invalid timestamps retain the native unknown text. */
 export function tradeDate(value: string | number, style: 'date' | 'time' | 'dateTime' = 'dateTime') {
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return 'Invalid Date';
@@ -2588,8 +2580,6 @@ export function TradeOriginalMessage({ source }: { source: { message: string; me
   );
 }
 
-/** Service prose has no supplied language. Explicit authored refusals follow
- * the current locale without changing the original API message or wire data. */
 export function TradeFailure(props: Parameters<typeof Failure>[0]) {
   const { requestedLocale } = tradeCopy.useCopy();
   const message = authoredRefusals.get(props.result);

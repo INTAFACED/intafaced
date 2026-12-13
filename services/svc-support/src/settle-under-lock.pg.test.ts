@@ -6,20 +6,6 @@ import postgres from 'postgres';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { PostgresSupportStore, type SetStatusResult } from './store.js';
 
-/**
- * L1245 — setStatus rechecks settlement under the ticket lock.
- *
- * The service used to read latestCaseFile before store.setStatus. The store
- * locked the ticket and checked the lifecycle only. A later technical file
- * hid an earlier money_request, and a money_request that committed between
- * that pre-read and the locked update was invisible. The locked re-read of
- * the ticket and every case-file reason is the authority. latestCaseFile is
- * not. deposit_withdraw to resolved still refuses from the category. A closed
- * deposit_withdraw with no payout claim can close. No ledger row, no amount.
- * Same per-run database shape as escalate-locks-ticket.pg.test.ts. The
- * migrated name ends in _test and is never intafaced_test.
- */
-
 const ADMIN_URL = process.env.TEST_DATABASE_URL_SUPPORT_ADMIN ?? 'postgres://127.0.0.1:5432/postgres';
 const here = dirname(fileURLToPath(import.meta.url));
 const migrationsDir = join(here, '..', 'drizzle');
@@ -105,7 +91,6 @@ async function reasons(ticketId: string): Promise<string[]> {
   return rows.map((row) => row.reason);
 }
 
-/** True once some session in this database is waiting on a lock. */
 async function seesLockWait(timeoutMs: number): Promise<boolean> {
   const deadline = Date.now() + timeoutMs;
   while (Date.now() < deadline) {
@@ -259,9 +244,6 @@ describe('L1245 setStatus rechecks settlement under the ticket lock', () => {
       markLocked = resolve;
     });
 
-    // FOR SHARE blocks setStatus's FOR UPDATE, and it does not block the
-    // case-file insert's FOR KEY SHARE on the parent ticket. FOR UPDATE here
-    // would deadlock that insert, so the file could not commit during the wait.
     const holding = holder.begin(async (tx) => {
       await tx`SELECT status FROM support.tickets WHERE id = ${ticketId} FOR SHARE`;
       markLocked();

@@ -7,11 +7,6 @@ import { scopedProcedure } from '@intafaced/contracts/trpc';
 import { requireSupportOps } from './support-service.js';
 import type { WithdrawalFreezes } from './withdrawal-freeze.js';
 
-/**
- * `requestWithdrawalFreeze` (J-support-public-20 #7): the desk's (`support:ops`) only, by request. svc-identity records
- * the freeze; the answer is its record. `withdrawalFreezeRecords` reads the request's audit rows back from svc-identity.
- * There is no procedure that lifts it.
- */
 export function withdrawalFreezeProcedures(freezes: WithdrawalFreezes, mapError: (err: unknown) => never) {
   return {
     requestWithdrawalFreeze: scopedProcedure('support:ops')

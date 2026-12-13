@@ -1,8 +1,3 @@
-/**
- * The founders' bank rails desk (J-bank-30 #8): salary paid in by direct deposit, per currency, the payroll network's own
- * credits minus reversals against what the app showed, through svc-bank (`ops.salaryRails`). A shape this console does not
- * understand is refused whole, never guessed at. Pure, so the server loader and its tests share it.
- */
 type Rec = Record<string, unknown>;
 const rec = (v: unknown): Rec | null => (v && typeof v === 'object' && !Array.isArray(v) ? (v as Rec) : null);
 const str = (v: unknown): v is string => typeof v === 'string';
@@ -16,7 +11,6 @@ interface RailFigures {
 
 interface SalaryRailLine {
   readonly currency: string;
-  /** The network's own word; null when it keeps no record ("not known", never zero). */
   readonly network: RailFigures | null;
   readonly app: RailFigures;
   readonly matches: boolean | null;

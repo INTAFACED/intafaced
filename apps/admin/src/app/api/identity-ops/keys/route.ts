@@ -3,12 +3,6 @@ import { handleStep } from '@/lib/desk/step-route';
 import { identityKeysExecute, loadKeys } from '@/lib/identity-ops/keys-server';
 import { moduleDisabledResponse } from '@/lib/modules';
 
-/**
- * Founder signing-key rotation (I-signin-sessions-31). GET reads the key ids svc-identity holds (never key material).
- * POST runs one step of a two-founder request, exactly as `/api/kill-switch` does: identity issues the approval, a different
- * founder signs it, and svc-identity spends it once when the change runs.
- */
-
 export const dynamic = 'force-dynamic';
 
 export async function GET(request: Request) {

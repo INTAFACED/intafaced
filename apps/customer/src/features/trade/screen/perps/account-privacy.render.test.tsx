@@ -1,6 +1,4 @@
 // @vitest-environment happy-dom
-// The perp desk's Account panel hides its figures with one eye key in its head: the same privacy mode the top
-// bar's Settings menu shows, so either one turns it on and both say so.
 import { host, render, perps, key, pick, press } from './testing/desk-render.test-util';
 import { describe, expect, it } from 'vitest';
 import { HIDDEN_MASK } from '@intafaced/ui/lit';
@@ -9,7 +7,6 @@ import { savePreferences } from '../../../../shared/preferences';
 describe('/trade/perps, the account panel’s eye key', () => {
   const eye = () => host.querySelector<HTMLButtonElement>('[data-testid="account-privacy"]')!;
   const panel = () => host.querySelector<HTMLElement>('[data-testid="perps-account"]')!;
-  /** The top bar's Settings menu's Privacy mode, read the way a person reads it: open the menu, look, close it. */
   const menuPrivacy = () => {
     press(host.querySelector('[data-testid="perps-settings-key"]'));
     const on = document.querySelector('[data-testid="perps-menu-privacy"]')!.getAttribute('aria-checked');

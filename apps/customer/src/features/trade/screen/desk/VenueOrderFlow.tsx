@@ -1,11 +1,3 @@
-/**
- * The DOM on the venue spot desk (J-charts-desk-14 under the launch money model, docs/adr/2026-11-10-launch-money-model.md):
- * the same ladder, time and sales, depth chart and one-click strip as today's desk (OrderFlow.tsx, OneClick.tsx), drawn
- * from the venue's own book and prints and the person's own venue orders, every figure read through svc-trade's
- * user-venue door. One book read feeds the ladder, the depth chart and my place in the queue. Nothing here holds a
- * balance or sends an order: a ladder click asks the venue ticket for a draft (VenueSideForm.tsx, through the desk in VenueSpotDesk.tsx), and a one-click cancel
- * is the desk's own signed venue cancel.
- */
 import { useMemo, type ReactNode } from 'react';
 import type { OrderBook } from '@intafaced/exchange-contract/schemas';
 import type { Loadable } from '../../../../data/types';
@@ -24,11 +16,9 @@ import { placesOf } from './text';
 import { useBalance, useDeskView } from '../futures/desk-view';
 import { flowMarketOf, printsReach, venueBookAsOrderBook, venuePrintsAsTape, venueQueueEstimate } from './venue-flow';
 
-/** The levels a side the DOM reads (the door's most), and the prints the tape and the queue estimate read (its most). */
 const DOM_BOOK_DEPTH = 50;
 const DOM_TAPE_LIMIT = 500;
 
-/** A polled read as the DOM's loadable: the data once read, a typed refusal by its code, else an error to try again. */
 function loadableOf<T, U>(
   read: { data: T | null; failure: Extract<ApiResult<T>, { ok: false }> | null; reload: () => void },
   map: (data: T) => U,
@@ -39,7 +29,6 @@ function loadableOf<T, U>(
   return { status: 'loading' };
 }
 
-/** One of my venue orders on the ladder: what the row sums and the cancel review names, with the venue's own record. */
 export interface VenueRow {
   id: string;
   side: 'buy' | 'sell';
@@ -53,7 +42,6 @@ const working = (o: VenueOrder) => o.status === 'open' || o.status === 'partiall
 interface Props {
   market: VenueMarket;
   test: boolean;
-  /** The person's open orders on the venue (all markets), or null while unread. */
   openOrders: readonly VenueOrder[] | null;
   zone: Preferences['timeZone'];
   setting: DomSetting;
@@ -62,7 +50,6 @@ interface Props {
   onClose: () => void;
   instant: boolean;
   oneClick: ReactNode;
-  /** One signed venue cancel for one of my orders (VenueSpotDesk `cancel`), never retried here. */
   cancelOne: (order: VenueOrder) => Promise<CancelOutcome>;
   onCancelled: () => void;
 }
@@ -135,7 +122,6 @@ export function VenueOrderFlow({
   );
 }
 
-/** My resting venue limit orders on this market, and where each stands on the venue's own book. */
 function VenueQueue({
   market,
   mine,

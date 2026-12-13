@@ -17,12 +17,6 @@ import {
 import type { Outcome } from '@/lib/trade-ops/outcome';
 import { OutcomeNotice } from './outcome-notice';
 
-/**
- * The copy and bots kill switch (CB-ops-03): pause copy mirrors and bots by lead, by bot type or by symbol, and resume
- * them, two founders every time. A pause stops new copies and new bots in its scope (a halted symbol also stops running
- * bots' orders on it); it places, cancels and closes nothing, so open positions keep running.
- */
-
 const utc = (iso: string) => iso.replace('T', ' ').slice(0, 19);
 type Notice = { outcome: Outcome<unknown>; doneText: string } | null;
 
@@ -56,7 +50,6 @@ export function CopyBotsPauseDesk({ initial, userId }: { initial: Outcome<PauseD
   const value = kind === 'lead' ? lead : kind === 'bot_type' ? botType : symbol;
   const scope = { kind, value };
 
-  /** Resume a paused scope: the form is set to it, ready to ask a second founder. */
   function chooseResume(p: ActivePause) {
     setOp('resume');
     setKind(p.scope.kind);
@@ -141,7 +134,6 @@ export function CopyBotsPauseDesk({ initial, userId }: { initial: Outcome<PauseD
       {read.kind !== 'ok' ? <OutcomeNotice outcome={read} /> : null}
       {notice ? <OutcomeNotice outcome={notice.outcome} doneText={notice.doneText} /> : null}
 
-      {/* Each label holds only its own words, beside its field: a label around a select would carry every option's text. */}
       <form aria-label="Pause or resume" onSubmit={(e) => e.preventDefault()} className="flex flex-wrap items-end gap-3">
         <span className="flex flex-col gap-1 text-sm">
           <span className="text-fg-2">Change</span>

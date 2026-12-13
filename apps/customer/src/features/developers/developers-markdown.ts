@@ -1,8 +1,3 @@
-/**
- * The markdown variant of each written developer page and the docs index for assistants (`/developers/llms.txt`),
- * served as static files beside the app under `/developers/`. They are made from the same English copy and route tables
- * as the pages, at build time (`developers-files.ts`, written by vite.config.ts `developerDocs`), and never committed.
- */
 import { REQUEST_SIGN_VERSION } from '@intafaced/contracts/api-keys';
 import { AUTH_ERRORS_PATH } from '@intafaced/contracts/auth-errors';
 import { TRADE_ERROR_CATALOGUE } from '@intafaced/contracts/trade-errors';
@@ -56,7 +51,6 @@ const table = (head: string[], rows: string[][]) =>
   [`| ${head.join(' | ')} |`, `| ${head.map(() => '---').join(' | ')} |`, ...rows.map((row) => `| ${row.join(' | ')} |`)].join('\n');
 const code = (text: string) => `\`${text}\``;
 
-/** Where a section's page is: its page in this portal, the page it is published at, or what it is waiting on. */
 const sectionTarget = (section: Section) =>
   section.page
     ? `/developers/${section.id}`
@@ -64,7 +58,6 @@ const sectionTarget = (section: Section) =>
       ? section.published.href
       : portal('waitsFor', { blocker: blockerLabel(section.id) });
 
-/** Pages of this portal that read live notices an operator publishes, so they have no static markdown variant. */
 const LIVE_PAGES = ['status', 'changelog'] as const;
 
 export type DocsPage = { slug: string; title: string; summary: string; body: () => string };
@@ -189,7 +182,6 @@ export const DOCS_PAGES: readonly DocsPage[] = [
       ].join('\n\n'),
   },
   {
-    // The written part of the rate-limits page; its numbers are the owner's and are read live (DV-limits-01 to 03).
     slug: 'rate-limits',
     title: sectionTitle('rate-limits'),
     summary: limits('lead'),
@@ -212,7 +204,6 @@ export const DOCS_PAGES: readonly DocsPage[] = [
       ].join('\n\n'),
   },
   {
-    // The written part of the API explorer (DV-console-01); the explorer itself runs on its page.
     slug: 'explorer',
     title: sectionTitle('explorer'),
     summary: explorer('lead'),
@@ -450,7 +441,6 @@ export const DOCS_PAGES: readonly DocsPage[] = [
           .join('\n'),
         `## ${devSupport('neverTitle')}`,
         devSupport('neverKey'),
-        // The contacts are the owner's live settings: the page reads them, so the file names the page instead of a copy.
         `## ${devSupport('contactsTitle')}`,
         '[/developers/support](/developers/support)',
         `## ${devSupport('ticketTitle')}`,
@@ -487,11 +477,6 @@ export const DOCS_PAGES: readonly DocsPage[] = [
 
 export const markdownOf = (page: DocsPage) => `# ${page.title}\n\n${page.body()}\n`;
 
-/**
- * The docs index for assistants: each written page once, by its markdown variant; the live pages, which read published
- * notices and so have no static variant; every other section where it is published or what it waits for; then the
- * machine-readable files.
- */
 export function llmsTxt(): string {
   return [
     `# ${portal('title')}`,

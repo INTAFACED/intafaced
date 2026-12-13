@@ -1,7 +1,3 @@
-// volt-room: /pay/subscriptions
-// volt-room: /pay/subscriptions/:subscriptionId
-// volt-room: portal:subscriptions
-// volt-room: portal:subscription
 import { useMemo, useRef, useState, type ReactNode } from 'react';
 import type { z } from 'zod';
 import { Button } from '@intafaced/ui/lit';
@@ -53,10 +49,6 @@ type Mandate = z.infer<typeof mandateSchema>;
 type Execution = z.infer<typeof executionSchema>;
 const statuses = ['active', 'paused', 'cancelled', 'completed'] as const;
 
-/**
- * `/pay/subscriptions` and `/pay/subscriptions/:subscriptionId` on the record-list template: the business's recurring
- * schedules with their filters and export, or one schedule's own page. The owner alone reads them.
- */
 export function SubscriptionsRoom({
   portal,
   subscriptionId,
@@ -67,7 +59,6 @@ export function SubscriptionsRoom({
   authority: PayBusinessAuthority | null;
 }) {
   const { access, can } = useMerchantAccess();
-  // Until the business is known (and the person may read schedules), the template draws its own loading, refusal and role states.
   if (access.status !== 'ready' || !can('owner')) return <RecordListRoom need="owner">{() => ({})}</RecordListRoom>;
   return subscriptionId ? (
     <SubscriptionPage portal={portal} merchantId={access.merchantId} subscriptionId={subscriptionId} authority={authority} />
@@ -76,10 +67,6 @@ export function SubscriptionsRoom({
   );
 }
 
-/**
- * When the next run is due. An active schedule whose next run is already in the past has not had that run recorded
- * (the service moves the date forward as each run is recorded), so it says so instead of naming a time that has gone.
- */
 export function NextRun({ status, nextRunAt }: { status: string; nextRunAt: string }) {
   const now = useNow(30_000);
   const { requestedLocale } = uiCopy.useCopy();
@@ -99,7 +86,6 @@ function CycleChip({ status }: { status: Cycle['status'] }) {
   return <ToneChip tone={cycleTone[status]} label={c.t(status)} tip={c.t(`cycle_${status}`)} />;
 }
 
-/** When the figures were read, and a calm warning once they are more than five minutes old. */
 function ReadStamp({ at }: { at: string | null }) {
   const now = useNow(30_000);
   if (!at) return null;
@@ -113,7 +99,6 @@ function ReadStamp({ at }: { at: string | null }) {
   );
 }
 
-/** The records shown, as a CSV file stamped with when they were read. */
 function WindowExport({ headers, rows, at, name }: { headers: string[]; rows: unknown[][]; at: string | null; name: string }) {
   return (
     <Button
@@ -138,7 +123,6 @@ function SubscriptionsPage({ portal, merchantId }: { portal: PortalApi; merchant
     query,
     (s: Subscription) => s.id,
   );
-  // The amount and cadence belong to the mandate each subscription runs on, so they are read once and joined by mandate.
   const mandates = useResource((signal) => portal.mandates(merchantId, signal), `portal:mandates:${merchantId}`);
   const slots = useSubscriptionSlots({
     list: list.state,
@@ -153,7 +137,6 @@ function SubscriptionsPage({ portal, merchantId }: { portal: PortalApi; merchant
 
 type SubscriptionsViewProps = {
   list: ListState<Subscription>;
-  /** The mandates the subscriptions run on. While they are not read, the amount and cadence columns say so. */
   mandates?: Resource<Mandate[]>;
   filters: ListFilters;
   mandateId?: string;
@@ -161,7 +144,6 @@ type SubscriptionsViewProps = {
   reload: () => void;
 };
 
-/** The regions of the subscriptions list for the record-list template. */
 function useSubscriptionSlots({ list, mandates, filters, mandateId, loadMore, reload }: SubscriptionsViewProps): RecordListSlots {
   const at = useReadAt(list.status === 'ready', list);
   const rows = list.status === 'ready' ? list.items.filter((s) => !mandateId || s.mandateId === mandateId) : [];
@@ -379,7 +361,6 @@ function SubscriptionDetailView({
   cycles: Resource<{ subscriptionId: string; cycles: Cycle[] }>;
   executions: Resource<Execution[]>;
   pay: BusinessPayApi | null;
-  /** The catalogue price it runs on, read in the catalogue's words. */
   price?: ReactNode;
   reload: () => void;
 }) {
@@ -535,10 +516,6 @@ function SubscriptionDetailView({
   );
 }
 
-/**
- * A pause, resume or cancel whose answer was lost: one button reads the schedule and settles it. While the page is gone
- * nothing is sent (`current`).
- */
 function SubscriptionRecovery({
   check,
   onKnown,
@@ -550,7 +527,6 @@ function SubscriptionRecovery({
   const busyRef = useRef(false);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
-  // The view is on screen while its node is attached: the ref's cleanup marks it gone, so a late answer changes nothing.
   const attach = (node: HTMLDivElement | null) => {
     mounted.current = node !== null;
     if (!node) return;
@@ -602,7 +578,6 @@ function SubscriptionActions({
   terms: Mandate | null;
 }) {
   const [revision, setRevision] = useState(0);
-  // Refresh guard state without remounting an in-flight confirmation.
   const [, refreshLock] = useState(0);
   const [projected, setProjected] = useState<string | null | undefined>();
   const locked = Boolean(pay.guard.status(`${pay.authority!.userId}:subscription:${s.id}`));

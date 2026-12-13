@@ -1,8 +1,5 @@
 import { defineCopy } from '../../../shared/i18n';
 
-// English source only (UI-SPEC §4.4); other languages fall back to English. Curly quotes on purpose.
-// Chart templates on the workbench (C-embed-feed-ops-03, J-charts-desk-07 #6). Each refusal says the real reason in one
-// sentence; the service code is never shown.
 const messages = {
   Templates: 'Templates',
   'Chart templates': 'Chart templates',
@@ -28,7 +25,10 @@ const messages = {
   'Not drawable': 'This template holds a study this chart can’t draw, so nothing was changed.',
   Applied: 'Template “{name}” applied. Studies: {count}.',
   'Drawings placed': 'Drawings placed: {count}.',
-  'Drawings kept for': 'Its {count} drawings stay with {symbol}, the market they were drawn on, and are placed when it is applied there.',
+  'Drawings kept for': {
+    one: 'Its {count} drawing stays with {symbol}, the market it was drawn on, and is placed when the template is applied there.',
+    other: 'Its {count} drawings stay with {symbol}, the market they were drawn on, and are placed when it is applied there.',
+  },
   'Drawing cap unset': 'This template’s drawings can’t be placed while the drawing limit is not set, so nothing was changed.',
   'Drawings over cap': 'This template’s drawings would take this chart past its limit of {cap} drawings, so nothing was changed.',
   'identity.preferences_value_invalid': 'That template couldn’t be kept: the account allows 50 templates of up to 25 studies each.',

@@ -1,6 +1,4 @@
 // @vitest-environment happy-dom
-// The perp desk chart's price scale takes in the position's entry, stop and target, never its liquidation price: a
-// liquidation far from the market would stretch the scale and squash the candles to a thin line. Every figure is TEST.
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -27,12 +25,10 @@ vi.mock('./VenueProtect', async (original) => ({
   useExitSigner: () => vi.fn(),
 }));
 
-// A fake holds only the members ExitLines reads; each field it writes is checked against the real type.
 const fake = <T,>(part: Partial<T>): T => part as T;
 type Chart = ChartOrderHost['chart'];
 type Pane = ReturnType<Chart['panes']>[number];
 
-// TEST chart: price p is drawn at y = 4000 - p, in one 2000-pixel price pane; every option the lines set is kept.
 function fakeHost(applied: Record<string, unknown>[]): ChartOrderHost {
   const stage = document.createElement('div');
   const element = document.createElement('div');
@@ -61,8 +57,6 @@ function fakeHost(applied: Record<string, unknown>[]): ChartOrderHost {
 const market = { symbol: 'BTC-PERP', quoteAsset: 'USDC', tickSize: '0.1' } as VenueMarket;
 let position: VenuePosition;
 beforeAll(async () => {
-  // The venue's own answer: J-derivatives-03's account after its fifth action holds a long. That recorded long, moved
-  // onto BTC-PERP as a small 20x cross long whose estimated liquidation sits far below the market.
   const venue = await recordedVenueAccount('J-derivatives-03-hl-venue', { afterWrites: 5 });
   const long = venue.positions.find((p) => p.side === 'long');
   if (!long) throw new Error('the recording holds no long after its fifth action');
@@ -90,7 +84,6 @@ const exit = (role: 'stop_loss' | 'take_profit', price: string) =>
 const resting = (side: 'buy' | 'sell', price: string, status = 'open', symbol = 'BTC-PERP') =>
   ({ symbol, side, type: 'limit', reduceOnly: false, status, price, venueClientOrderId: `0x${side}${price}` }) as VenueOrder;
 const basis = { ok: true, openingFees: 0n, closeFeeBps: 0n } as const;
-// The bars' own range on the TEST chart, as the library reads it before the lines take anything in.
 const bars = () => ({ priceRange: { minValue: 51500, maxValue: 57000 } });
 
 let host: HTMLDivElement;
@@ -106,7 +99,6 @@ afterEach(() => {
   document.body.innerHTML = '';
 });
 
-/** The price scale's range once the lines are drawn: the bars' range through the last provider set, or the bars' alone. */
 function scaleWith(openOrders: VenueOrder[], openPositions = true) {
   const applied: Record<string, unknown>[] = [];
   act(() =>

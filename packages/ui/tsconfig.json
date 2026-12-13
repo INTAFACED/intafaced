@@ -14,6 +14,8 @@
     "src/**/*.test.tsx",
     "src/lit/generate.ts",
     "src/lit/format.ts",
+    "src/app/generate.ts",
+    "src/app/format.ts",
     "src/**/__gallery__/**",
     "dist",
     "node_modules"

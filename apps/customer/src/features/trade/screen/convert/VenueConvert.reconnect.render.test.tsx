@@ -1,15 +1,10 @@
 // @vitest-environment happy-dom
-/**
- * The Convert room on a venue that answered "unavailable" offers Retry (the venue mode's `reload()`). While that
- * reload's status read keeps failing, the room keeps its last status and says it is reconnecting, the shared words
- * every venue room uses, for as long as the read keeps failing (1, 2, 4, 8, 15 s, then every 15 s), until it answers.
- * The venue status replies are TEST stubs.
- */
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { authoredRefusal, type ApiResult } from '../../../../shared/api';
 import type { VenueStatus } from '../../venue-api';
+import { TestSessionProvider } from '../../../session';
 
 const venueStatus = vi.hoisted(() => vi.fn<(signal?: AbortSignal) => Promise<unknown>>());
 const session = vi.hoisted(() => ({
@@ -21,7 +16,6 @@ const session = vi.hoisted(() => ({
     },
   },
 }));
-vi.mock('../../../session/session', () => ({ useSession: () => session }));
 
 const { useVenueMode } = await import('../../use-venue-mode');
 const { VenueConvertRoom } = await import('./VenueConvert');
@@ -59,7 +53,13 @@ afterEach(() => {
 describe('Convert room, Retry while the venue status read keeps failing', () => {
   it('says it is reconnecting beside the unavailable card through every retry, and keeps saying it while the reads every 15 s keep failing', async () => {
     venueStatus.mockResolvedValueOnce({ ok: true, data: DOWN }).mockResolvedValue(failing);
-    act(() => root.render(<Room />));
+    act(() =>
+      root.render(
+        <TestSessionProvider value={session}>
+          <Room />
+        </TestSessionProvider>,
+      ),
+    );
     await flush();
     expect(host.querySelector('[data-testid="cvt-card"]')?.textContent).toContain(UNAVAILABLE);
     expect(reconnecting()).toBeNull();
@@ -93,7 +93,13 @@ describe('Convert room, Retry while the venue status read keeps failing', () => 
       .mockResolvedValueOnce({ ok: true, data: DOWN })
       .mockResolvedValueOnce(failing)
       .mockResolvedValueOnce({ ok: true, data: DOWN });
-    act(() => root.render(<Room />));
+    act(() =>
+      root.render(
+        <TestSessionProvider value={session}>
+          <Room />
+        </TestSessionProvider>,
+      ),
+    );
     await flush();
     act(() => [...host.querySelectorAll('button')].find((b) => b.textContent === 'Try again')!.click());
     await flush();

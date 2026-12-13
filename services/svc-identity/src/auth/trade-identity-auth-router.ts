@@ -29,11 +29,6 @@ function toTradeTrpc(err: unknown): never {
   throw err instanceof Error ? err : new Error('Trade identity auth failed');
 }
 
-/**
- * Doors for the trade identity slice. The book and the fill reader are
- * optional on purpose: absent means the named refusal, never a flat book
- * or a made-up fill. svc-trade is not this module.
- */
 export function createTradeIdentityAuthRouter(
   sql: Sql,
   deps: {

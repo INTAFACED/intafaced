@@ -28,10 +28,6 @@ function barTimeText(seconds: number, timeZone: string | undefined): string {
   return `${part('year')}-${part('month')}-${part('day')} ${part('hour')}:${part('minute')} ${part('timeZoneName')}`;
 }
 
-/**
- * Every drawing on the chart, with its bar times and decimal prices, so a test can read the exact stored values. The
- * chart's indicators list themselves in the slot above the drawings (the studies bar fills it through `onIndicatorsSlot`).
- */
 export function ObjectTree({ api, onIndicatorsSlot }: { api: DrawingsApi; onIndicatorsSlot?: (slot: HTMLElement | null) => void }) {
   const { t: copyT } = drawingsCopy.useCopy();
   const t = copyT as unknown as Translate;

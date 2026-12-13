@@ -1,11 +1,3 @@
-/**
- * The public status page's book (SP-status-01): the founders' definition (components and three owner values) and the
- * readings that give each component a state.
- *
- * Nothing is seeded. A definition change names the revision it read; the same change replayed under the same revision
- * returns the stored state, and a change from a stale revision is refused. A reading is keyed by (component, instant): a
- * replay is one row, and a different state or source at the same instant is refused.
- */
 import { createHash } from 'node:crypto';
 import type { Sql } from 'postgres';
 import type {
@@ -17,7 +9,6 @@ import type {
 } from '@intafaced/contracts';
 import { statusPageConfigureKey } from '@intafaced/contracts/status-page';
 
-/** Readings ahead of the service clock by more than this are refused: a source cannot report the future. */
 const STATUS_READING_SKEW_MS = 60_000;
 
 export class StatusPageError extends Error {
@@ -34,7 +25,6 @@ export type StatusDefinition = {
   readonly uptimeDays: number | null;
   readonly challengeBits: number | null;
   readonly subscribeRatePerHour: number | null;
-  /** Notice categories a founder files an announcement under; null when none is set (the kinds alone). */
   readonly noticeCategories: readonly NoticeCategory[] | null;
   readonly revision: number;
   readonly updatedAt: string | null;
@@ -55,13 +45,9 @@ export type StatusPageChange = {
 
 export interface StatusPageBook {
   definition(): Promise<StatusDefinition>;
-  /** Throws StatusPageError for a stale revision or a list the cap refuses. */
   configure(change: StatusPageChange): Promise<StatusDefinition>;
-  /** Throws StatusPageError for an unknown component, a future instant or a conflicting replay. */
   record(reading: StatusReading, by: string, at: Date): Promise<StatusReading>;
-  /** The newest reading of each component, whatever its age. */
   latest(): Promise<readonly StatusReading[]>;
-  /** For the uptime strip: per component and UTC day from `since`, the distinct states read that day. At most one row per pair. */
   daily(since: Date): Promise<readonly StatusDay[]>;
 }
 
@@ -81,7 +67,6 @@ const blank = (): StatusDefinition => ({
 
 type Values = Omit<StatusDefinition, 'revision' | 'updatedAt'>;
 
-/** The definition after a change, refused when the change would leave components above (or without) a cap. */
 function applyStatusChange(prior: StatusDefinition, input: StatusPageConfigureInput): Values {
   const next: Values = {
     components: input.components ?? prior.components,
@@ -108,7 +93,6 @@ const valuesOf = (v: Values) => [
 ];
 const sameValues = (a: Values, b: Values): boolean => JSON.stringify(valuesOf(a)) === JSON.stringify(valuesOf(b));
 
-/** What identifies one change: its fields and reason. The actor and the time are not part of it. */
 function statusFingerprint(input: StatusPageConfigureInput): string {
   const { expectedRevision: _revision, ...rest } = input;
   const fields = [
@@ -121,7 +105,6 @@ function statusFingerprint(input: StatusPageConfigureInput): string {
     'reason',
   ] as const;
   const named: unknown[] = fields.map((field) => (rest[field] === undefined ? null : [field, rest[field]]));
-  // Added after the first changes were logged: only a change that names it carries it, so older fingerprints still match.
   if (rest.noticeCategories !== undefined) named.push(['noticeCategories', rest.noticeCategories]);
   return createHash('sha256').update(JSON.stringify(named)).digest('hex');
 }
@@ -245,7 +228,6 @@ export class SqlStatusPageBook implements StatusPageBook {
     const key = statusPageConfigureKey(change.input.expectedRevision);
     const fingerprint = statusFingerprint(change.input);
     return this.sql.begin(async (tx) => {
-      // The single row is the lock: every writer serialises on it.
       await tx`INSERT INTO notify.status_page (singleton) VALUES (true) ON CONFLICT DO NOTHING`;
       const [locked] = await tx<PageRow[]>`
         SELECT components, component_cap, staleness_seconds, uptime_days, challenge_bits, subscribe_rate_per_hour, notice_categories,

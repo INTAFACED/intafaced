@@ -1,6 +1,5 @@
 import { defineCopy } from '../../../../shared/i18n';
 
-// A position's protections and its one-tap reverse on the venue futures desk (J-derivatives-03). English source only.
 export const venueProtectCopy = defineCopy('trade.futures.venue.protect', {
   'Protect button': 'Exit orders {symbol}',
   'Reverse button': 'Reverse {symbol}',
@@ -92,7 +91,6 @@ export const venueProtectCopy = defineCopy('trade.futures.venue.protect', {
     'The new {kind} at {to} rests, and the old one at {from} was not cancelled: {detail}. Both rest on the venue until you cancel the one at {from}.',
   side_long: 'long',
   side_short: 'short',
-  // The ticket's protections attached to its entry order.
   'Take profit optional': 'Take profit (optional)',
   'Stop loss optional': 'Stop loss (optional)',
   'Reduce-only': 'Reduce-only',
@@ -107,12 +105,22 @@ export const venueProtectCopy = defineCopy('trade.futures.venue.protect', {
     'This order still rests. As each part fills, our engine sets the take profit and stop loss on that part, under your agent permission, even with this page closed.',
   'Attach nothing filled': 'This order filled nothing, so no take profit or stop loss was set.',
   'Attach failed': 'The {kind} was not set: {detail}',
+  'Attach checking': 'The venue gave no clear answer. Looking for your {kind} on the venue…',
+  'Attach none': '{what} has no {kind}: the venue has no record of the one you signed.',
+  'Attach gone': '{what} has no {kind}: the venue did not keep the one you signed.',
+  'Attach unread': 'Treat {what} as having no {kind}: the venue isn’t answering, so the one you signed can’t be confirmed.',
+  'Attach unprepared': '{what} has no confirmed {kind}: our service didn’t answer, and nothing was sent to the venue.',
+  'Attach position': 'This position',
+  'Attach order': 'This order',
+  'Attach position inside': 'this position',
+  'Attach order inside': 'this order',
+  'Attach again': 'Set the {kind}',
+  'Attach again same': 'This sends the same signed order again, so it can’t set two.',
   'Entry exits': 'Stops and targets on resting orders',
   'Entry exit waits': '{symbol}: {kind} at {price} is set as the order fills.',
   'Entry exit unprotected': '{symbol}: {unprotected} filled with no {kind}.',
   'Entry exit failed': '{symbol}: the {kind} at {price} was not set: {detail}. Set it with the position’s exit orders.',
   'Entry exits unapproved': 'Our engine can’t set these until you approve the agent permission in your wallet.',
-  // One-tap reverse.
   'Reverse plan': 'Close {size} {base} {side}, then open {size} {base} {opposite}',
   'Reverse note': 'This venue takes one order per signature: you sign the close, then the open.',
   'Reverse note together': 'This venue takes the close and the open together: you sign once.',

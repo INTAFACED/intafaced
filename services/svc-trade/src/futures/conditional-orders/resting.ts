@@ -1,12 +1,3 @@
-/**
- * Resting futures limits.
- *
- * svc-matching lists an opaque market id when an operator opens a book. It has
- * no futures symbol and no product kind. PositionService does not take a fill
- * from that book: entryFromOpeningFills has no production caller, and a match
- * does not update trade.positions. This door refuses. It does not insert an
- * order and it does not build a matcher.
- */
 import { FuturesError } from '../position-service.js';
 
 export const FUTURES_RESTING_UNSUPPORTED = 'trade.futures_resting_unsupported';

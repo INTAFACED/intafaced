@@ -1,12 +1,3 @@
-/**
- * S2S producer payout door — pay accrued affiliate commission for one fee event.
- *
- * Accrue (`/internal/affiliates/accrue`) writes durable rows and posts nothing.
- * This door is the money half: planAffiliatePayout + postAffiliatePayout through
- * ledger-client. Refuse-closed on unset / unpublished rates, frozen
- * beneficiaries, and beneficiaries whose account is frozen or closed. No invented rates. Does not wire trade/pay callers.
- */
-
 import type { FastifyInstance } from 'fastify';
 import { retainRawBody } from '@intafaced/contracts/raw-body';
 import { z } from 'zod';
@@ -27,24 +18,13 @@ const bodySchema = z.object({ feeEventId: z.string().min(1).max(120) }).strict()
 
 export type AffiliateProducerPayoutDeps = {
   readonly internalSecret: string;
-  /** Per-service keys (S2S v3). Unset keeps the shared secret alone. */
   readonly s2s?: IdentityS2s;
-  /** Current freeze roster reader. Undefined refuses with `affiliate.payout.freeze_unwired`. */
   readonly freeze: { frozenIds(): Promise<ReadonlySet<string>> } | undefined;
-  /** Each beneficiary's account state (`AuthService.accountState`): a frozen or closed account is never paid. */
   readonly accounts: AccountStandingReader;
   readonly accruals: AccrualStore;
   readonly accrualTierLaw: AccrualTierLaw | undefined;
-  /** The partner programme depth (RC-campaigns-07). Undefined (blank) refuses every payout. */
   readonly programmeDepth: number | undefined;
   readonly ledger: AffiliatePayoutLedger | undefined;
-  /**
-   * Isolated tests need this (same reason accrue installs it). Production
-   * `index.ts` already called `retainRawBody` from accrue — a second install
-   * throws `Content type parser 'application/json' already present` and the
-   * process never listens (CX-8). Default true so this door stays testable
-   * without booting index.ts.
-   */
   readonly installRawBody?: boolean;
 };
 
@@ -89,7 +69,6 @@ export function registerAffiliateProducerPayout(app: FastifyInstance, deps: Affi
     const law = deps.accrualTierLaw ?? UNPUBLISHED_ACCRUAL_TIER_LAW;
 
     try {
-      // Depth first: nothing is paid under a programme whose reach nobody set.
       const maxTierDepth = requireProgrammeDepth(deps.programmeDepth);
       assertPayoutRateProvenance([], law);
 

@@ -21,10 +21,6 @@ const copy = defineCopy('api-key-rotation-request', {
   replayed: 'This key was already rotated. Its replacement was shown once when it was made and is in your list.',
 });
 
-/**
- * A key's own rotation request on its detail page (DV-keys-04, J-developer-07 #3). The key asked through the API; the
- * owner approves here with a passkey, and the one replacement is shown once. A spent request is not shown again.
- */
 export function RotationRequest({ keyId }: { keyId: string }) {
   const { t, requestedLocale } = copy.useCopy();
   const { api } = useSession();

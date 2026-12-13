@@ -3,7 +3,6 @@ import { useTimeout } from '../../../shared/outside';
 import { Button } from '@intafaced/ui/lit';
 import { accountScreenCopy } from './copy';
 
-/** Copies `value` to the clipboard and says so for two seconds. The value is shown by the caller, never changed here. */
 export function CopyButton({ value, label }: { value: string; label?: string }) {
   const { t } = accountScreenCopy.useCopy();
   const [state, setState] = useState<'idle' | 'done' | 'failed'>('idle');

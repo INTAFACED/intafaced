@@ -1,4 +1,3 @@
-// volt-room: /bank/limits
 import { isVerifyFirst } from '../../../shared/api';
 import { VerifyFirstNote } from '../../../shared/verify-first';
 import { BANK_TRANSFERS_QUOTE } from '@intafaced/contracts/bank-transfers-procedures';
@@ -14,7 +13,6 @@ import { useHoldings } from '../holdings';
 import { BankSettingsRoom } from '../bank-settings/BankSettingsRoom';
 import { Panel } from '../bank-settings/parts';
 
-/** Words for the limits, fees and plan room (BK-acct-04, J-bank-16 #6). No limit, fee or price is written here. */
 const limitsCopy = defineCopy('bank-limits', {
   title: 'Limits, fees and plan',
   description: 'What you can send today, the fees the bank has published and your plan.',
@@ -55,14 +53,12 @@ const limitsCopy = defineCopy('bank-limits', {
   failed: '{message}',
 });
 
-/** The room's sections, each a link to its part of the page. */
 const SECTIONS = [
   ['limits-sending', 'limitsTitle'],
   ['limits-fees', 'feesTitle'],
   ['limits-plan', 'planTitle'],
 ] as const;
 
-/** `/bank/limits` (BK-acct-04, J-bank-16 #6), inside the Overview room, on its settings template. */
 export function LimitsPage() {
   const { t } = limitsCopy.useCopy();
   return (
@@ -80,7 +76,6 @@ export function LimitsPage() {
   );
 }
 
-/** `/bank/limits`: today's send limit and what is left of it, the fee schedules, and the person's plan. */
 function LimitsRoom() {
   const { t } = limitsCopy.useCopy();
   const held = useHoldings();

@@ -15,19 +15,10 @@ import {
   utxoViewSchema,
 } from './schemas.js';
 import type { CustodyUtxoService } from './service.js';
+import { makeTrpcWrap } from '../../namespaces/trpc-domain-error.js';
 
-async function wrap<T>(fn: () => Promise<T>): Promise<T> {
-  try {
-    return await fn();
-  } catch (error) {
-    throw custodyUtxoToTrpcError(error);
-  }
-}
+const wrap = makeTrpcWrap(custodyUtxoToTrpcError);
 
-/**
- * `founderAdmin.custody.utxo.*` (W-custody-ops-13). Built from the custody router's own founder procedure, so every call
- * is founder-only. With no node connected, list, due and consolidate answer `rail.crypto`.
- */
 export function createCustodyUtxoRouters(
   founder: ReturnType<typeof founderProcedure>,
   service: CustodyUtxoService,

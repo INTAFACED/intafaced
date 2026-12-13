@@ -1,11 +1,5 @@
 import { renderToString } from 'react-dom/server';
-import { describe, expect, it, vi } from 'vitest';
-
-// Server rendering has no browser store to subscribe to, so the preferences hook answers with the stored defaults.
-vi.mock('../../shared/preferences', async (original) => {
-  const real = await original<typeof import('../../shared/preferences')>();
-  return { ...real, usePreferences: () => real.currentPreferences() };
-});
+import { describe, expect, it } from 'vitest';
 
 import { PredictionTicket } from './PredictionTicket';
 import type { PublishedOutcome } from './prediction-catalogue';

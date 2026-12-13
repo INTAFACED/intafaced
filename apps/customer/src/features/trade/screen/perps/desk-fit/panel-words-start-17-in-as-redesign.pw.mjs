@@ -1,12 +1,8 @@
-// Issue 12921 (finding 4 of the picture review on 62bb771): the redesign's pictures start every panel's words 17 in from
-// the panel tile's edge, in line with the head's link square (S01's Individual and Recent orders, S02's Positions, S03's
-// Amazon). Ours started them 14 in (Positions 15): the panel body's 1rem, and the titles outside it their own 1rem.
 import { expect, test } from '@playwright/test';
 import { openDesk, useDemoNode } from '../testing/desk-fit.test-util.mjs';
 
 useDemoNode();
 
-/** Where each docked panel's title, and the first words of the account and the ticket, start from the panel tile's edge. */
 const insets = (page) =>
   page.evaluate(() => {
     const start = (el) => {

@@ -11,7 +11,6 @@ import { stack } from './env';
 
 type Session = { userId: string; sid: string; scopes: string[]; tier: string; mfa: boolean; exp: number };
 
-/** What the edge does for a signed-in customer: it turns the session into a signed principal header for trade. */
 function edgeHeaders(session: Session): Record<string, string> {
   const raw = encodePrincipal({
     sub: session.userId,
@@ -31,12 +30,6 @@ function edgeHeaders(session: Session): Record<string, string> {
 
 type FetchLog = { method: string; path: string; status: number }[];
 
-/**
- * A fetch for the customer's own ApiClient. The client asks for `/api/v1/...` on its own origin; this sends that call to
- * the real trade service with the edge's principal header. Nothing is answered here: every response is the service's.
- * `dropResponses` loses the answer to the next N order placements AFTER the service has handled them, which is what a
- * network drop between trade and the browser looks like.
- */
 export function customerFetch(session: Session, opts: { dropResponses?: { n: number } } = {}) {
   const calls: FetchLog = [];
   const fetcher = (async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -56,15 +49,8 @@ export function customerFetch(session: Session, opts: { dropResponses?: { n: num
   return { fetcher, calls };
 }
 
-/** What the customer has done at identity: nothing yet, a KYC request filed, or the request approved by two operators. */
 export type Onboarding = 'signed_up' | 'kyc_pending' | 'kyc_approved';
 
-/**
- * A real customer: signed up at identity (the public door, as the app's sign-up does), so trade's account check sees a live
- * account. Verification is identity's own path: the customer files a request, two operators approve it (one proposes, a
- * different one approves, each on an MFA session), and the customer signs in again, so the tier trade sees is the one in the
- * access token identity issued. Nothing is forwarded or forced.
- */
 export async function newCustomer(
   opts: Parameters<typeof customerFetch>[1] & { onboarding?: Onboarding; kycTier?: 'basic' | 'full'; emailProved?: boolean } = {},
 ) {
@@ -74,7 +60,6 @@ export async function newCustomer(
   const password = randomBytes(18).toString('base64url');
   const issued = await identityCall<Issued>('auth.register', { handle, email, password, region: stack.region() }, null);
   let claims = claimsOf(issued.accessToken);
-  // A proved email, as every sign-up now ends with; `emailProved: false` keeps an unproved one for the refusal journeys.
   if (opts.emailProved !== false) await proveEmail(email, claims);
   let recordId: string | null = null;
   if (onboarding !== 'signed_up') {
@@ -91,7 +76,6 @@ export async function newCustomer(
     email,
     password,
     recordId,
-    /** Two operators approve the pending request; the customer signs in again so the tier reaches the session. */
     async approveKyc() {
       if (!this.recordId) throw new Error('no KYC request filed');
       const [proposer, approver] = inject('operators');
@@ -125,11 +109,6 @@ export async function newCustomer(
         proposer,
       );
     },
-    /**
-     * The customer's own withdrawal door, as the app walks it: enrol an authenticator (identity's totp.enrol and totp.confirm), then
-     * step up with a fresh code, which buys the five-minute token that carries trade:withdraw. A TOTP step is single-use, so the
-     * confirm takes the current step and the step-up the next one (inside identity's one-step drift window).
-     */
     async stepUp(): Promise<Claims> {
       const now = Date.now();
       const login = claimsOf((await identityCall<Issued>('auth.login', { identifier: email, password }, null)).accessToken);
@@ -142,7 +121,6 @@ export async function newCustomer(
       );
       return claimsOf(elevated.accessToken);
     },
-    /** A fresh sign-in: the tier in the new access token is whatever identity now says. */
     async signIn() {
       const again = await identityCall<Issued>('auth.login', { identifier: email, password }, null);
       return signedIn(sessionOf(claimsOf(again.accessToken), issued.userId), opts, customer);
@@ -177,13 +155,11 @@ function signedIn(session: Session, opts: Parameters<typeof customerFetch>[1], a
     api,
     trade: createTradeApi(api),
     calls,
-    /** The same person on a connection that loses answers. */
     again: (again: Parameters<typeof customerFetch>[1]) => signedIn(session, again, account),
   };
 }
 export type Customer = Awaited<ReturnType<typeof newCustomer>>;
 
-/** A signed read from the journey stack's ledger. The app's journeys never post to it; funding goes through fund(). */
 async function ledgerRead(path: string, body: unknown): Promise<unknown> {
   const raw = JSON.stringify(body);
   const response = await fetch(stack.ledger() + path, {
@@ -196,12 +172,10 @@ async function ledgerRead(path: string, body: unknown): Promise<unknown> {
   return JSON.parse(text);
 }
 
-/** Put TEST funds on a journey customer's account through the ledger deposit recipe (tooling/scripts/journey-fund.mjs). */
 export async function fund(userId: string, assetId: string, amount: string): Promise<void> {
   await fundJourneyCustomer({ ledgerUrl: stack.ledger(), internalSecret: stack.internalSecret(), userId, assetId, amount });
 }
 
-/** The ledger's own available balance, read directly: the proof that does not go through trade. */
 export async function ledgerAvailable(userId: string, assetId: string): Promise<string> {
   const json = (await ledgerRead('/trpc/balance', { ownerType: 'user', ownerId: userId, assetId, kind: 'available' })) as {
     amount?: string;

@@ -28,11 +28,6 @@ const perSecond = (perMinute: number) => {
 const liveKey = (key: ApiKeyRecord, now: number) =>
   !key.revoked && (key.expiresAt === null || Date.parse(key.expiresAt) > now) && key.mode === 'live';
 
-/**
- * /developers/rate-limits (DV-limits-01 to 03, J-developer-06 #1 #4 #5): the owner's tiers and the per-route costs as
- * the services enforce them (a banner while unset, never an invented number), what a 429 says, the backoff guidance,
- * and, signed in, the form to ask for a higher limit and the person's own requests with each answer.
- */
 export function RateLimitsPage({ title }: { title: string }) {
   const { t } = rateLimitsCopy.useCopy();
   const { api, userId } = useSession();
@@ -210,7 +205,6 @@ function LimitRequests({ tiers, tiersSet }: { tiers: RateTiersOutput | null; tie
     const starts = String(data.get('spikeStarts') ?? '') || null;
     const ends = String(data.get('spikeEnds') ?? '') || null;
     const fields = JSON.stringify([data.get('keyId'), asked, starts, ends, data.get('note')]);
-    // The same fields sent again (a retry after a lost reply) reuse the id, so the service records one request.
     if (submission.current?.fields !== fields) submission.current = { fields, id: newSubmissionId() };
     setBusy(true);
     setRefusal(null);

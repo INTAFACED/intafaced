@@ -7,7 +7,6 @@ import { describe, expect, it, vi } from 'vitest';
 
 const OWNER = '0x00000000000000000000000000000000000000aa';
 const SUB = '0x00000000000000000000000000000000000000bb';
-/** The allowance as svc-trade answers it: 20 USDC until the agent's order draws 6.12 of it. */
 let left = '20';
 const allowance = () => ({
   allowanceId: '33333333-3333-4333-8333-333333333333',
@@ -46,7 +45,6 @@ vi.mock('../session/session', () => {
           },
         };
       if (path.endsWith('/orders') && opts.method === 'POST') {
-        // As svc-trade does: the order draws on the allowance before it is sent.
         left = '13.88';
         const body = opts.body as { orderId: string };
         return {
@@ -125,7 +123,6 @@ const AGENT = {
   updatedAt: '2026-12-01T00:00:00.000Z',
 } as never;
 
-/** Lets every answer the mocked services already gave reach the page: they resolve as microtasks, never on a clock. */
 const settle = () =>
   act(async () => {
     for (let i = 0; i < 20; i += 1) await Promise.resolve();

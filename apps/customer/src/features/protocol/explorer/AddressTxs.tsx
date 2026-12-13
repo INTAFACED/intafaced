@@ -14,7 +14,6 @@ import { localeDateTime } from '@intafaced/i18n/display';
 type AddressTxRow = ExplorerAddressTxsPage['rows'][number];
 type Transfer = AddressTxRow['transfers'][number];
 
-/** A transfer's amount in the token's own decimals, or its raw base units when the contract did not say. No float. */
 function transferWords(transfer: Transfer, t: ExplorerTranslate): string {
   const { decimals, symbol, address } = transfer.token;
   const token = symbol ?? short(address);
@@ -24,10 +23,6 @@ function transferWords(transfer: Transfer, t: ExplorerTranslate): string {
   return t('transferSelf', { amount, token });
 }
 
-/**
- * The transactions an address sent, received, or was a party to as an ERC-20 transfer (D-explorer-03), newest first, in
- * pages of the owner's list limit. Every row is the indexer's; with no answer the table keeps its columns and says why.
- */
 export function AddressTxs({ address }: { address: string }) {
   const { language } = usePreferences();
   const { t, renderedLocale } = explorerCopy.forLocale(language);

@@ -216,14 +216,14 @@
 .lit-chips {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.5rem;
+  gap: 0.4375rem;
 }
 /* The new look's search chips (redesign, 1 Dec): 4px corners, a 1px edge that lifts on hover, the chosen chip raised. */
 .lit-chips button {
   display: inline-flex;
   align-items: center;
-  min-block-size: 2rem;
-  padding-inline: 0.75rem;
+  min-block-size: 1.75rem;
+  padding-inline: 0.65625rem;
   border: 0;
   border-radius: var(--if-r-xs);
   background: none;
@@ -272,8 +272,8 @@
 .lit-date > [data-part='shown'] {
   position: absolute;
   inset-block: 0;
-  inset-inline-start: 0.75rem;
-  inset-inline-end: 2.25rem;
+  inset-inline-start: 0.65625rem;
+  inset-inline-end: 1.96875rem;
   display: flex;
   align-items: center;
   overflow: hidden;
@@ -542,8 +542,8 @@
    the label size, under the block's own small title. */
 [data-lit-empty='inline'] .lit-empty {
   align-items: flex-start;
-  gap: 0.25rem;
-  padding-block: 0.25rem;
+  gap: 0.21875rem;
+  padding-block: 0.21875rem;
   padding-inline: 0;
   text-align: start;
   font-size: var(--lit-type-label-size);
@@ -616,14 +616,19 @@
 .lit-switch::before {
   content: '';
   position: absolute;
-  inset-inline: 0;
-  inset-block: 3px;
-  border-radius: 999px;
-  background: var(--if-line-stronger);
+  /* A room on touch sets --switch-press to the finger's size: the track's box grows to it, unseen, and fills only the pill. */
+  --switch-reach-inline: max(0px, (var(--switch-press, 0px) - 32px) / 2);
+  --switch-reach-block: max(0px, (var(--switch-press, 0px) - 18px) / 2);
+  inset-inline: calc(0px - var(--switch-reach-inline));
+  inset-block: calc(3px - var(--switch-reach-block));
+  padding-inline: var(--switch-reach-inline);
+  padding-block: var(--switch-reach-block);
+  border-radius: calc(9px + var(--switch-reach-inline)) / calc(9px + var(--switch-reach-block));
+  background: var(--if-line-stronger) content-box;
   transition: background-color var(--lit-t-quick) var(--lit-ease);
 }
 .lit-switch:hover:not(:disabled)::before {
-  background: var(--lit-control-rim);
+  background-color: var(--lit-control-rim);
 }
 .lit-switch::after {
   content: '';
@@ -639,10 +644,10 @@
   transition: transform var(--if-dur-200) var(--if-ease-medium);
 }
 .lit-switch[aria-checked='true']::before {
-  background: var(--lit-text-1);
+  background-color: var(--lit-text-1);
 }
 .lit-switch[aria-checked='true']:hover:not(:disabled)::before {
-  background: color-mix(in srgb, var(--lit-text-1) 88%, var(--lit-page));
+  background-color: color-mix(in srgb, var(--lit-text-1) 88%, var(--lit-page));
 }
 .lit-switch[aria-checked='true']::after {
   transform: translateX(14px);
@@ -706,8 +711,8 @@
    enter distance into place and leaves the same way, over 100ms on the medium curve; a tooltip only fades, over 200ms
    (it opens after 500ms and closes after 200ms, TooltipProvider). Every duration is 0ms under reduced motion. */
 .lt-pop {
-  min-inline-size: 12rem;
-  max-inline-size: min(22rem, calc(100vw - 2rem));
+  min-inline-size: 10.5rem;
+  max-inline-size: min(19.25rem, calc(100vw - 1.75rem));
   max-block-size: var(--available-height, 70vh);
   overflow-y: auto;
   padding: var(--lit-gap-item);
@@ -729,17 +734,17 @@
   translate: 0 calc(-1 * var(--if-enter-drop));
 }
 .lt-pop[data-size='wide'] {
-  inline-size: min(26rem, calc(100vw - 2rem));
+  inline-size: min(22.75rem, calc(100vw - 1.75rem));
   max-inline-size: none;
 }
 .lt-pop-title {
-  margin: 0 0 0.5rem;
+  margin: 0 0 0.4375rem;
   font-size: var(--if-text-base);
   line-height: 1.35;
   font-weight: 600;
 }
 .lt-tip {
-  max-inline-size: 18rem;
+  max-inline-size: 15.75rem;
   padding: 6px 10px;
   border: 1px solid var(--lit-line-strong);
   border-radius: var(--if-r-sm);
@@ -767,8 +772,8 @@
 .lt-menu {
   display: flex;
   flex-direction: column;
-  min-inline-size: 12rem;
-  max-inline-size: min(26rem, calc(100vw - 2rem));
+  min-inline-size: 10.5rem;
+  max-inline-size: min(22.75rem, calc(100vw - 1.75rem));
   max-block-size: var(--available-height);
   overflow-y: auto;
   padding-block: 5px;
@@ -830,8 +835,8 @@
   color: var(--lit-text-2);
 }
 .lt-menu-icon svg {
-  inline-size: 1rem;
-  block-size: 1rem;
+  inline-size: 0.875rem;
+  block-size: 0.875rem;
 }
 .lt-menu-words {
   flex: 1;
@@ -843,25 +848,29 @@
   white-space: nowrap;
 }
 .lit-switch.lt-menu-switch {
+  --switch-press: 0px;
   flex: none;
-  inline-size: 1.75rem;
-  block-size: 1rem;
+  inline-size: 1.53125rem;
+  block-size: 0.875rem;
   cursor: inherit;
 }
+.lit-switch.lt-menu-switch::before {
+  border-radius: 999px;
+}
 .lit-switch.lt-menu-switch::after {
-  inset-block-start: 0.1875rem;
-  inset-inline-start: 0.1875rem;
-  inline-size: 0.625rem;
-  block-size: 0.625rem;
+  inset-block-start: 0.1640625rem;
+  inset-inline-start: 0.1640625rem;
+  inline-size: 0.546875rem;
+  block-size: 0.546875rem;
 }
 .lit-switch.lt-menu-switch[data-on='true']::after {
-  transform: translateX(0.75rem);
+  transform: translateX(0.65625rem);
   /* On, the track is text 1 (the switch's own aria-checked look) and its knob the page, never lime. */
   background: var(--lit-page);
   box-shadow: none;
 }
 .lit-switch.lt-menu-switch[data-on='true']:dir(rtl)::after {
-  transform: translateX(-0.75rem);
+  transform: translateX(-0.65625rem);
 }
 
 /* ---- Values (b2-values.tsx): figures in rows, coin marks, status words, panel states ---- */
@@ -964,7 +973,7 @@
 /* The redesign's empty-state text (1 Dec): 13 px, muted, held to a short measure. */
 .lt-state-body {
   margin: 0;
-  max-inline-size: 24rem;
+  max-inline-size: 21rem;
   color: var(--lit-text-2);
   font-size: var(--lit-type-label-size);
   line-height: var(--lit-type-label-line);
@@ -978,14 +987,14 @@
 }
 .lt-bone[data-size='word'] {
   display: inline-block;
-  inline-size: 6rem;
-  block-size: 1.25rem;
+  inline-size: 5.25rem;
+  block-size: 1.09375rem;
 }
 .lt-bone[data-size='block'] {
-  block-size: 12rem;
+  block-size: 10.5rem;
 }
 .lt-bone[data-size='panel'] {
-  block-size: 28rem;
+  block-size: 24.5rem;
 }
 .lt-table-scroll {
   max-inline-size: 100%;
@@ -1152,7 +1161,7 @@
   position: absolute;
   inset-block: 0;
   inset-inline-end: 0;
-  inline-size: 0.375rem;
+  inline-size: 0.328125rem;
   cursor: col-resize;
   touch-action: none;
 }
@@ -1190,7 +1199,7 @@
 .lt-chart-stage {
   position: relative;
   flex: 1 1 auto;
-  min-block-size: 16.25rem;
+  min-block-size: 14.21875rem;
 }
 .lt-chart-host {
   position: absolute;
@@ -1204,14 +1213,14 @@
    its contrast; the pointer goes through to the chart. */
 .lt-chart-legend {
   position: absolute;
-  inset-block-start: 0.375rem;
-  inset-inline-start: 0.5rem;
+  inset-block-start: 0.328125rem;
+  inset-inline-start: 0.4375rem;
   z-index: 2;
   display: flex;
   flex-wrap: wrap;
-  gap: 0.5rem;
-  padding-block: 0.125rem;
-  padding-inline: 0.375rem;
+  gap: 0.4375rem;
+  padding-block: 0.109375rem;
+  padding-inline: 0.328125rem;
   border-radius: var(--lit-radius-tile);
   background: var(--lit-solid-bg);
   pointer-events: none;
@@ -1227,7 +1236,7 @@
 .lt-link.lt-chart-attribution {
   flex: none;
   align-self: flex-start;
-  margin-block-start: 0.25rem;
+  margin-block-start: 0.21875rem;
   font-size: var(--lit-type-micro-size);
 }
 
@@ -1239,7 +1248,7 @@ button.lt-menu-item {
   background: none;
   font: inherit;
   text-align: start;
-  gap: 0.5rem;
+  gap: 0.4375rem;
   flex-wrap: wrap;
 }
 button.lt-menu-item:hover {
@@ -1256,27 +1265,27 @@ button.lt-menu-item:focus-visible {
   flex: none;
   align-items: center;
   justify-content: center;
-  inline-size: 2rem;
-  block-size: 2rem;
+  inline-size: 1.75rem;
+  block-size: 1.75rem;
   overflow: hidden;
   border-radius: 50%;
   background: var(--lit-solid-bg-raised);
   color: var(--lit-text-1);
   font-family: var(--lit-font-ui);
-  font-size: 0.875rem;
+  font-size: 0.765625rem;
   font-weight: 600;
   line-height: 1;
   user-select: none;
 }
 .lit-asset[data-size='sm'] {
-  inline-size: 1.25rem;
-  block-size: 1.25rem;
-  font-size: 0.5625rem;
+  inline-size: 1.09375rem;
+  block-size: 1.09375rem;
+  font-size: 0.4921875rem;
 }
 .lit-asset[data-size='lg'] {
-  inline-size: 2.5rem;
-  block-size: 2.5rem;
-  font-size: 1.0625rem;
+  inline-size: 2.1875rem;
+  block-size: 2.1875rem;
+  font-size: 0.9296875rem;
 }
 .lit-asset[data-fallback='lettered'] {
   box-shadow: inset 0 0 0 1px var(--lit-line-strong);
@@ -1299,8 +1308,8 @@ button.lt-menu-item:focus-visible {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  inline-size: var(--tip-press, 1.5rem);
-  block-size: var(--tip-press, 1.5rem);
+  inline-size: var(--tip-press, 1.3125rem);
+  block-size: var(--tip-press, 1.3125rem);
   padding: 0;
   border: 0;
   border-radius: 50%;
@@ -1320,8 +1329,8 @@ button.lt-menu-item:focus-visible {
   position: absolute;
   z-index: 30;
   inline-size: max-content;
-  max-inline-size: 18rem;
-  padding: 0.5rem 0.75rem;
+  max-inline-size: 15.75rem;
+  padding: 0.4375rem 0.65625rem;
   border: 1px solid var(--lit-line-strong);
   border-radius: var(--if-r-sm);
   background: var(--lit-solid-bg-raised);
@@ -1347,7 +1356,7 @@ button.lt-menu-item:focus-visible {
   }
 }
 .lit-tip[data-side='below'] .lit-tip__bubble {
-  inset-block-start: calc(100% + 0.375rem);
+  inset-block-start: calc(100% + 0.328125rem);
   inset-inline-start: 50%;
   translate: -50% 0;
 }
@@ -1356,7 +1365,7 @@ button.lt-menu-item:focus-visible {
 }
 .lit-tip[data-side='end'] .lit-tip__bubble {
   inset-block-start: 0;
-  inset-inline-start: calc(100% + 0.375rem);
+  inset-inline-start: calc(100% + 0.328125rem);
 }
 
 /* HeroFigure: the hero type on Figure; the mask and the dash keep the figure's height so nothing below moves. */
@@ -1400,15 +1409,15 @@ button.lt-menu-item:focus-visible {
   border-radius: var(--if-r-sm);
 }
 .lit-fold [data-part='count'] {
-  padding-inline: 0.5rem;
+  padding-inline: 0.4375rem;
   border-radius: 999px;
   background: var(--lit-solid-bg-sunken);
   color: var(--lit-text-2);
   font-variant-numeric: tabular-nums;
 }
 .lit-fold [data-part='mark'] {
-  inline-size: 0.5rem;
-  block-size: 0.5rem;
+  inline-size: 0.4375rem;
+  block-size: 0.4375rem;
   margin-inline-start: auto;
   border-inline-end: 2px solid currentColor;
   border-block-end: 2px solid currentColor;
@@ -1428,8 +1437,8 @@ button.lt-menu-item:focus-visible {
 .lit-stack {
   position: relative;
   display: grid;
-  max-inline-size: 30rem;
-  padding-block-start: 2.25rem;
+  max-inline-size: 26.25rem;
+  padding-block-start: 1.96875rem;
 }
 .lit-stack__card {
   display: flex;
@@ -1441,11 +1450,11 @@ button.lt-menu-item:focus-visible {
 .lit-stack__card[data-card='back'] {
   position: absolute;
   inset-block-start: 0;
-  inset-inline: 1.5rem;
-  block-size: 6rem;
+  inset-inline: 1.3125rem;
+  block-size: 5.25rem;
   flex-direction: row;
   align-items: flex-start;
-  padding: 0.625rem 1.25rem;
+  padding: 0.546875rem 1.09375rem;
   background: var(--lit-object-spark-bg);
   color: var(--lit-object-spark-fg);
   box-shadow: var(--lit-fill-shadow);
@@ -1457,8 +1466,8 @@ button.lt-menu-item:focus-visible {
 }
 .lit-stack__card[data-card='front'] {
   position: relative;
-  min-block-size: 12.5rem;
-  padding: 1.25rem 1.375rem 1.375rem;
+  min-block-size: 10.9375rem;
+  padding: 1.09375rem 1.203125rem 1.203125rem;
   background: var(--lit-object-bg);
   color: var(--lit-object-fg);
   box-shadow: var(--lit-object-shadow);
@@ -1466,7 +1475,7 @@ button.lt-menu-item:focus-visible {
 .lit-stack__card[data-card='front'] [data-part='top'] {
   display: flex;
   align-items: center;
-  gap: 0.625rem;
+  gap: 0.546875rem;
 }
 .lit-stack__card[data-card='front'] [data-part='mark'] {
   display: inline-flex;
@@ -1481,29 +1490,29 @@ button.lt-menu-item:focus-visible {
 .lit-stack__card[data-card='front'] [data-part='figure'] {
   font-family: var(--lit-font-figure);
   font-weight: var(--lit-type-figure-weight);
-  font-size: 2rem;
+  font-size: 1.75rem;
   line-height: 1;
   letter-spacing: -0.035em;
 }
 .lit-stack__card[data-card='front'] [data-part='skeleton'] {
-  inline-size: 7.5rem;
-  block-size: 1.75rem;
+  inline-size: 6.5625rem;
+  block-size: 1.53125rem;
   border-radius: var(--lit-radius-tile);
   background: color-mix(in srgb, var(--lit-object-fg) 16%, transparent);
 }
 .lit-stack__card:focus-visible {
   outline: 2px solid var(--lit-focus);
-  outline-offset: 0.1875rem;
+  outline-offset: 0.1640625rem;
 }
 @media (min-width: 768px) {
   .lit-stack {
-    max-inline-size: 36rem;
+    max-inline-size: 31.5rem;
   }
   .lit-stack__card[data-card='front'] {
-    min-block-size: 14rem;
+    min-block-size: 12.25rem;
   }
   .lit-stack__card[data-card='front'] [data-part='figure'] {
-    font-size: 2.5rem;
+    font-size: 2.1875rem;
   }
 }
 
@@ -1524,9 +1533,9 @@ button.lt-menu-item:focus-visible {
 .lit-amount [data-part='box'] {
   display: flex;
   align-items: center;
-  gap: 0.5rem;
+  gap: 0.4375rem;
   min-block-size: var(--lit-control-h);
-  padding-inline: 0.875rem;
+  padding-inline: 0.765625rem;
   border-radius: var(--lit-radius-control);
   background: var(--lit-solid-bg-raised);
   box-shadow: inset 0 0 0 1px transparent;
@@ -1570,14 +1579,14 @@ button.lt-menu-item:focus-visible {
 .lit-amount [data-part='unit'] {
   display: inline-flex;
   align-items: center;
-  gap: 0.375rem;
+  gap: 0.328125rem;
   flex: none;
   color: var(--lit-text-2);
   font-weight: 600;
 }
 .lit-amount[data-size='hero'] [data-part='box'] {
   justify-content: center;
-  min-block-size: 4rem;
+  min-block-size: 3.5rem;
   background: none;
   box-shadow: none;
 }
@@ -1602,14 +1611,14 @@ button.lt-menu-item:focus-visible {
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 0.5rem;
+  gap: 0.4375rem;
   color: var(--lit-text-2);
   font-size: var(--lit-type-label-size);
   font-variant-numeric: tabular-nums;
 }
 .lit-amount [data-part='max'] {
-  min-block-size: 2.75rem;
-  padding-inline: 0.875rem;
+  min-block-size: 2.40625rem;
+  padding-inline: 0.765625rem;
   border: 0;
   border-radius: var(--if-r-xs);
   background: var(--lit-solid-bg-raised);
@@ -1642,21 +1651,41 @@ button.lt-menu-item:focus-visible {
 .lit-toasts {
   position: fixed;
   z-index: 60;
-  inset-block-start: calc(var(--toasts-start, var(--lit-topbar-h)) + 0.75rem);
+  inset-block-start: calc(var(--toasts-start, var(--lit-topbar-h)) + 0.65625rem);
   inset-inline: 0;
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 0.5rem;
-  padding-inline: 1rem;
+  gap: 0.4375rem;
+  padding-inline: 0.875rem;
   pointer-events: none;
+}
+/* While a modal sheet or dialog is open the region is a popover inside it (toast.tsx), drawn over it: it keeps the place
+   and the clear box above, not the browser's centred, bordered popover box. */
+.lit-toasts[popover] {
+  inset-block-end: auto;
+  inline-size: auto;
+  block-size: auto;
+  margin: 0;
+  padding-block: 0;
+  border: none;
+  background: none;
+  color: inherit;
+  overflow: visible;
+}
+/* Drawn over a sheet, a toast lets presses through to the sheet's own keys beneath it; only its close key takes them. */
+.lit-toasts[popover] .lit-toast {
+  pointer-events: none;
+}
+.lit-toasts[popover] .lit-toast [data-part='close'] {
+  pointer-events: auto;
 }
 .lit-toast {
   display: flex;
   align-items: flex-start;
-  gap: 0.75rem;
+  gap: 0.65625rem;
   inline-size: 100%;
-  max-inline-size: 24rem;
+  max-inline-size: 21rem;
   padding-block: 10px;
   padding-inline: 16px 6px;
   border: 1px solid var(--lit-line-strong);
@@ -1820,10 +1849,10 @@ button.lt-menu-item:focus-visible {
 .lit-payee {
   display: flex;
   align-items: center;
-  gap: 0.75rem;
+  gap: 0.65625rem;
   min-inline-size: 0;
-  padding-block: 0.5rem;
-  padding-inline: 0.75rem;
+  padding-block: 0.4375rem;
+  padding-inline: 0.65625rem;
   border-radius: var(--lit-radius-tile);
   background: var(--lit-solid-bg-raised);
   color: var(--lit-text-1);
@@ -1832,8 +1861,8 @@ button.lt-menu-item:focus-visible {
   display: grid;
   place-items: center;
   flex: none;
-  inline-size: 2.5rem;
-  block-size: 2.5rem;
+  inline-size: 2.1875rem;
+  block-size: 2.1875rem;
   border-radius: 50%;
   background: var(--lit-solid-bg-sunken);
   box-shadow: var(--lit-solid-lip);
@@ -1870,9 +1899,9 @@ button.lt-menu-item:focus-visible {
 .lit-note {
   display: flex;
   flex-direction: column;
-  gap: 0.375rem;
-  padding-block: 0.75rem;
-  padding-inline: 1rem;
+  gap: 0.328125rem;
+  padding-block: 0.65625rem;
+  padding-inline: 0.875rem;
   border-inline-start: 3px solid var(--lit-line-strong);
   border-radius: var(--lit-radius-tile);
   background: var(--lit-solid-bg-raised);
@@ -1906,8 +1935,8 @@ button.lt-menu-item:focus-visible {
 .lit-note [data-part='actions'] {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.5rem;
-  margin-block-start: 0.25rem;
+  gap: 0.4375rem;
+  margin-block-start: 0.21875rem;
 }
 
 /* Field with a mark before its text or a control after it (and SearchField): the box takes the input's look and the
@@ -1915,9 +1944,9 @@ button.lt-menu-item:focus-visible {
 .lit-field-control [data-part='box'] {
   display: flex;
   align-items: center;
-  gap: 0.5rem;
+  gap: 0.4375rem;
   min-block-size: var(--lit-control-h);
-  padding-inline: 0.875rem 0.375rem;
+  padding-inline: 0.765625rem 0.328125rem;
   border-radius: var(--lit-radius-control);
   background: var(--lit-solid-bg-raised);
   box-shadow: inset 0 0 0 1px transparent;
@@ -1963,9 +1992,9 @@ button.lt-menu-item:focus-visible {
    ultra-wide screen so 2560 reads like 1440. The width and gutter are named once here, so a template room that is the
    page's own (a reading or form page, apps/customer volt.css) takes the same ones. */
 :root {
-  --lt-page-max: 150rem;
-  --lt-page-gutter: clamp(1rem, 2vw, 2.5rem);
-  --lt-tiles-gutter: clamp(1rem, 1.6667vw, 1.5rem);
+  --lt-page-max: 131.25rem;
+  --lt-page-gutter: clamp(0.875rem, 2vw, 2.1875rem);
+  --lt-tiles-gutter: clamp(0.875rem, 1.6667vw, 1.3125rem);
 }
 .lt-page {
   /* Also the kit's `room` container, so tables and templates inside take their phone form by the page's width. */
@@ -1974,7 +2003,7 @@ button.lt-menu-item:focus-visible {
   max-inline-size: var(--lt-page-max);
   margin-inline: auto;
   padding-inline: var(--lt-page-gutter);
-  padding-block: 1.25rem 3.75rem;
+  padding-block: 1.09375rem 3.28125rem;
   box-sizing: border-box;
 }
 @media (min-width: 125rem) {
@@ -1989,24 +2018,24 @@ button.lt-menu-item:focus-visible {
 .lt-page-grid {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: 1rem;
+  gap: 0.875rem;
   align-items: start;
 }
 .lt-page-col {
   display: grid;
   /* One track that may shrink below its content, so a wide figure never widens the page past a phone's screen. */
   grid-template-columns: minmax(0, 1fr);
-  gap: 1rem;
+  gap: 0.875rem;
   min-inline-size: 0;
   align-content: start;
 }
-@container lt-page (min-width: 64rem) {
+@container lt-page (min-width: 56rem) {
   .lt-page-grid[data-layout='split'] {
     grid-template-columns: minmax(0, 8fr) minmax(0, 4fr);
   }
   .lt-page-grid[data-layout='hero'] {
     grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
-    gap: clamp(1.5rem, 3vw, 3.5rem);
+    gap: clamp(1.3125rem, 3vw, 3.0625rem);
     align-items: center;
   }
   .lt-page-grid[data-layout='even'] {
@@ -2019,24 +2048,24 @@ button.lt-menu-item:focus-visible {
 
 .lt-tile-row {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
-  gap: 0.75rem;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 12.25rem), 1fr));
+  gap: 0.65625rem;
 }
 .lt-tile-row[data-min='narrow'] {
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 11rem), 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 9.625rem), 1fr));
 }
 .lt-tile-row[data-min='wide'] {
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 15.75rem), 1fr));
 }
 
 /* PanelHead keeps the templates' panel head and title (templates.css) and adds only its spacing to what follows. */
 .lt-panel-head[data-part='panel-head'] {
-  margin-block-end: 0.75rem;
+  margin-block-end: 0.65625rem;
 }
 .lt-panel-aside {
   display: flex;
   align-items: center;
-  gap: 0.5rem;
+  gap: 0.4375rem;
   color: var(--lit-text-3);
   font-size: var(--lit-type-label-size);
 }
@@ -2045,7 +2074,7 @@ button.lt-menu-item:focus-visible {
 .lt-market-name {
   display: inline-flex;
   align-items: center;
-  gap: 0.75rem;
+  gap: 0.65625rem;
   min-inline-size: 0;
 }
 /* A market's name as its pick key (MarketTable's pickLabel): the name's own look, the key's focus ring. */
@@ -2094,13 +2123,13 @@ button.lt-menu-item:focus-visible {
   background: var(--lit-solid-bg-raised);
 }
 .lt-market-bone {
-  inline-size: 7rem;
-  block-size: 1.75rem;
+  inline-size: 6.125rem;
+  block-size: 1.53125rem;
 }
 .lt-market-table[data-loading] td:not(:first-child) bdi::before {
   content: '';
-  inline-size: 4rem;
-  block-size: 0.75rem;
+  inline-size: 3.5rem;
+  block-size: 0.65625rem;
 }
 .lt-market-table .lt-table th {
   color: var(--lit-text-3);
@@ -2127,8 +2156,8 @@ button.lt-menu-item:focus-visible {
 
 .lt-mover {
   display: grid;
-  gap: 0.25rem;
-  padding: 0.875rem 1rem;
+  gap: 0.21875rem;
+  padding: 0.765625rem 0.875rem;
   border-radius: var(--lit-radius-tile);
   background: var(--lit-sheen), var(--lit-solid-bg);
   box-shadow: var(--lit-solid-lip);
@@ -2142,14 +2171,14 @@ a.lt-mover:hover {
 .lt-mover-name {
   display: inline-flex;
   align-items: center;
-  gap: 0.5rem;
+  gap: 0.4375rem;
   min-inline-size: 0;
 }
 .lt-mover-top {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  gap: 0.5rem;
+  gap: 0.4375rem;
   font-size: var(--lit-type-label-size);
 }
 .lt-mover-price {
@@ -2163,9 +2192,9 @@ a.lt-mover:hover {
 .lt-market-tile {
   display: grid;
   align-content: start;
-  gap: 0.125rem;
-  min-inline-size: 8rem;
-  padding: 0.625rem 0.875rem;
+  gap: 0.109375rem;
+  min-inline-size: 7rem;
+  padding: 0.546875rem 0.765625rem;
   border: 0;
   border-radius: var(--lit-radius-tile);
   background: var(--lit-solid-bg);
@@ -2185,7 +2214,7 @@ a.lt-mover:hover {
   display: flex;
   justify-content: space-between;
   align-items: baseline;
-  gap: 0.75rem;
+  gap: 0.65625rem;
   font-size: var(--lit-type-label-size);
 }
 .lt-market-tile-price {
@@ -2205,7 +2234,7 @@ a.lt-mover:hover {
   display: none;
 }
 .lt-market-sorts button {
-  gap: 0.25rem;
+  gap: 0.21875rem;
 }
 @container room (max-width: 599px) {
   .lt-market-table .lt-table thead {
@@ -2226,16 +2255,16 @@ a.lt-mover:hover {
   }
   .lt-market-sorts {
     display: flex;
-    padding-block: 0.5rem;
+    padding-block: 0.4375rem;
   }
   .lt-market-table .lt-table tr {
     display: grid;
     grid-template-columns: minmax(0, 1fr) auto;
     grid-template-rows: auto auto;
     align-items: center;
-    column-gap: 0.75rem;
-    min-block-size: 3.5rem;
-    padding-block: 0.5rem;
+    column-gap: 0.65625rem;
+    min-block-size: 3.0625rem;
+    padding-block: 0.4375rem;
   }
   .lt-market-table .lt-table td {
     display: block;
@@ -2282,11 +2311,11 @@ a.lt-mover:hover {
   }
 }
 /* With room for it (22rem, so at 200% text it keeps the two-line row), a phone row is one line: name, price, change. */
-@container room (min-width: 22rem) and (max-width: 599px) {
+@container room (min-width: 19.25rem) and (max-width: 599px) {
   .lt-market-table .lt-table tr {
-    grid-template-columns: minmax(0, 1fr) auto 4.5rem;
+    grid-template-columns: minmax(0, 1fr) auto 3.9375rem;
     grid-template-rows: auto;
-    min-block-size: 3.25rem;
+    min-block-size: 2.84375rem;
   }
   .lt-market-table .lt-table td:nth-child(1) {
     grid-row: 1;
@@ -2341,10 +2370,10 @@ a.lt-mover:hover {
     flex-wrap: wrap;
     justify-content: space-between;
     align-items: baseline;
-    gap: 0.25rem 0.75rem;
+    gap: 0.21875rem 0.65625rem;
     grid-column: 1 / -1;
     block-size: auto;
-    padding-block-start: 0.25rem;
+    padding-block-start: 0.21875rem;
     text-align: end;
     font-size: var(--lit-type-label-size);
   }
@@ -2354,7 +2383,7 @@ a.lt-mover:hover {
     text-align: start;
   }
 }
-@container room (min-width: 22rem) and (max-width: 599px) {
+@container room (min-width: 19.25rem) and (max-width: 599px) {
   .lt-market-table[data-numbered]:not([data-change]) .lt-table tr {
     grid-template-columns: minmax(0, 1fr) auto;
   }
@@ -2412,19 +2441,19 @@ a.lt-mover:hover {
 }
 .lt-chart-marker-dot {
   position: absolute;
-  inset-inline-start: -0.3125rem;
-  inset-block-start: -0.3125rem;
-  inline-size: 0.625rem;
-  block-size: 0.625rem;
+  inset-inline-start: -0.2734375rem;
+  inset-block-start: -0.2734375rem;
+  inline-size: 0.546875rem;
+  block-size: 0.546875rem;
   border-radius: 999px;
   background: var(--lit-text-1);
-  box-shadow: 0 0 0 0.25rem var(--lit-page);
+  box-shadow: 0 0 0 0.21875rem var(--lit-page);
 }
 .lt-chart-marker-pill {
   position: absolute;
-  inset-inline-end: 0.75rem;
-  inset-block-end: 0.5rem;
-  padding: 0.25rem 0.625rem;
+  inset-inline-end: 0.65625rem;
+  inset-block-end: 0.4375rem;
+  padding: 0.21875rem 0.546875rem;
   border-radius: 999px;
   background: var(--lit-text-1);
   color: var(--lit-page);
@@ -2439,17 +2468,17 @@ a.lt-mover:hover {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(0, 1fr));
   grid-auto-flow: column;
-  gap: 0.625rem;
+  gap: 0.546875rem;
 }
 .lt-action {
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 0.625rem;
-  block-size: 4rem;
-  padding-inline: 1rem;
+  gap: 0.546875rem;
+  block-size: 3.5rem;
+  padding-inline: 0.875rem;
   border: 0;
-  border-radius: calc(var(--lit-radius-tile) - 0.125rem);
+  border-radius: calc(var(--lit-radius-tile) - 0.109375rem);
   background: var(--lit-secondary-bg);
   box-shadow: var(--lit-secondary-shadow);
   color: var(--lit-secondary-fg);
@@ -2477,8 +2506,8 @@ a.lt-mover:hover {
 }
 .lt-action-icon {
   display: inline-flex;
-  inline-size: 1.25rem;
-  block-size: 1.25rem;
+  inline-size: 1.09375rem;
+  block-size: 1.09375rem;
 }
 .lt-action-icon svg {
   inline-size: 100%;
@@ -2487,19 +2516,19 @@ a.lt-mover:hover {
 @container room (max-width: 599px) {
   .lt-action {
     flex-direction: column;
-    gap: 0.5rem;
+    gap: 0.4375rem;
     block-size: auto;
-    padding-block: 0.875rem;
-    padding-inline: 0.25rem;
+    padding-block: 0.765625rem;
+    padding-inline: 0.21875rem;
     font-size: var(--lit-type-label-size);
   }
 }
 
 .lt-panel-section {
   display: grid;
-  gap: 0.625rem;
-  padding-block: 1rem;
-  padding-inline: 1.25rem;
+  gap: 0.546875rem;
+  padding-block: 0.875rem;
+  padding-inline: 1.09375rem;
   border-block-start: 1px solid var(--lit-line);
 }
 .lt-panel-section:first-child {
@@ -2509,7 +2538,7 @@ a.lt-mover:hover {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 0.75rem;
+  gap: 0.65625rem;
   color: var(--lit-text-3);
 }
 .lt-panel-section-title {
@@ -2521,11 +2550,11 @@ a.lt-mover:hover {
 
 .lt-progress-segments {
   display: flex;
-  gap: 0.25rem;
+  gap: 0.21875rem;
 }
 .lt-progress-segments > span {
   flex: 1;
-  block-size: 0.25rem;
+  block-size: 0.21875rem;
   border-radius: 999px;
   background: var(--lit-solid-bg-raised);
 }
@@ -2542,9 +2571,9 @@ a.lt-mover:hover {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: center;
-  gap: 0.75rem;
-  min-block-size: 3.75rem;
-  padding-block: 0.5rem;
+  gap: 0.65625rem;
+  min-block-size: 3.28125rem;
+  padding-block: 0.4375rem;
   border-block-end: 1px solid var(--lit-line);
   color: inherit;
   text-decoration: none;
@@ -2555,8 +2584,8 @@ a.lt-mover:hover {
 .lt-activity-face {
   display: inline-grid;
   place-items: center;
-  inline-size: 2.25rem;
-  block-size: 2.25rem;
+  inline-size: 1.96875rem;
+  block-size: 1.96875rem;
   border-radius: 999px;
   background: var(--lit-solid-bg-raised);
   color: var(--lit-text-1);
@@ -2566,7 +2595,7 @@ a.lt-mover:hover {
 .lt-activity-what,
 .lt-activity-amount {
   display: grid;
-  gap: 0.125rem;
+  gap: 0.109375rem;
   min-inline-size: 0;
 }
 .lt-activity-amount {
@@ -2603,16 +2632,16 @@ a.lt-mover:hover {
 
 /* Parts with the legend on one wrapping line: swatch, word, amount. */
 .lt-parts[data-legend='row'] .lt-parts-bar {
-  block-size: 0.5rem;
+  block-size: 0.4375rem;
 }
 .lt-parts[data-legend='row'] .lt-parts-list {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.375rem 1.375rem;
+  gap: 0.328125rem 1.203125rem;
 }
 .lt-parts[data-legend='row'] .lt-parts-list li {
   display: inline-flex;
-  gap: 0.5rem;
+  gap: 0.4375rem;
   min-block-size: 0;
   border: 0;
   font-size: var(--lit-type-label-size);
@@ -2661,19 +2690,19 @@ a.lit-button {
   /* At 200% text on a phone a word wider than its column breaks rather than pushing the page sideways. */
   overflow-wrap: break-word;
   font-family: var(--lit-font-figure);
-  font-size: clamp(2.75rem, 5.4vw, 8.5rem);
+  font-size: clamp(2.40625rem, 5.4vw, 7.4375rem);
   line-height: 0.95;
   font-weight: 700;
   letter-spacing: -0.035em;
   color: var(--lit-text-1);
 }
 /* Beside a live panel (the hero layout) the headline follows the page's width, so each line stays one line in its 5/12 column. */
-@container lt-page (min-width: 64rem) {
+@container lt-page (min-width: 56rem) {
   .lt-page-grid[data-stage='start'] .lt-display {
-    font-size: clamp(2.75rem, 4.2cqi, 8.5rem);
+    font-size: clamp(2.40625rem, 4.2cqi, 7.4375rem);
   }
   .lt-page-grid[data-layout='hero'] .lt-display {
-    font-size: clamp(2.75rem, 5.2cqi, 8.5rem);
+    font-size: clamp(2.40625rem, 5.2cqi, 7.4375rem);
   }
 }
 .lt-display-line {
@@ -2685,7 +2714,7 @@ a.lit-button {
 .lt-section-title {
   margin: 0;
   font-family: var(--lit-font-figure);
-  font-size: clamp(1.5rem, 2.4vw, 2.5rem);
+  font-size: clamp(1.3125rem, 2.4vw, 2.1875rem);
   line-height: 1.1;
   font-weight: 600;
   letter-spacing: -0.02em;
@@ -2695,16 +2724,16 @@ a.lit-button {
 .lt-live-mark {
   display: inline-flex;
   align-items: center;
-  gap: 0.5rem;
+  gap: 0.4375rem;
   font-size: var(--lit-type-label-size);
   color: var(--lit-text-3);
 }
 .lt-live-mark-dot {
-  inline-size: 0.5rem;
-  block-size: 0.5rem;
+  inline-size: 0.4375rem;
+  block-size: 0.4375rem;
   border-radius: 999px;
   background: var(--lit-up);
-  box-shadow: 0 0 0.5rem var(--lit-up);
+  box-shadow: 0 0 0.4375rem var(--lit-up);
 }
 .lt-live-mark[data-off] .lt-live-mark-dot {
   background: var(--lit-text-disabled);
@@ -2713,7 +2742,7 @@ a.lit-button {
 
 .lt-strip {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 12.25rem), 1fr));
   margin: 0;
   padding: 0;
   list-style: none;
@@ -2725,9 +2754,9 @@ a.lit-button {
 .lt-strip > li {
   display: grid;
   align-content: start;
-  gap: 0.5rem;
-  padding-block: 1.25rem;
-  padding-inline: 1.375rem;
+  gap: 0.4375rem;
+  padding-block: 1.09375rem;
+  padding-inline: 1.203125rem;
   /* Hairlines between cells: each cell draws its start and top edge, pulled under its neighbour's; the panel clips the outer ones. */
   border-inline-start: 1px solid var(--lit-line);
   border-block-start: 1px solid var(--lit-line);
@@ -2737,7 +2766,7 @@ a.lit-button {
 .lt-strip-head {
   display: flex;
   align-items: center;
-  gap: 0.625rem;
+  gap: 0.546875rem;
   flex-wrap: wrap;
 }
 .lt-strip-title {
@@ -2749,7 +2778,7 @@ a.lit-button {
   color: var(--lit-text-2);
 }
 .lt-warn-badge {
-  padding: 0.0625rem 0.5rem;
+  padding: 0.0546875rem 0.4375rem;
   border-radius: 999px;
   box-shadow: inset 0 0 0 1px currentColor;
   color: var(--lit-warn-text);
@@ -2761,10 +2790,10 @@ a.lit-button {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);
   align-items: stretch;
-  gap: 1.5rem;
-  min-block-size: 7.5rem;
-  padding-block: 1rem;
-  padding-inline: 1.25rem 1rem;
+  gap: 1.3125rem;
+  min-block-size: 6.5625rem;
+  padding-block: 0.875rem;
+  padding-inline: 1.09375rem 0.875rem;
   border-radius: var(--lit-radius-tile);
   background: var(--lit-solid-bg-sunken);
   box-shadow: inset 0 0 0 1px var(--lit-line);
@@ -2775,26 +2804,26 @@ a.lit-button {
   display: grid;
   min-inline-size: 0;
   align-content: center;
-  gap: 0.25rem;
+  gap: 0.21875rem;
 }
 .lt-featured-name {
   display: inline-flex;
   align-items: center;
-  gap: 0.5rem;
+  gap: 0.4375rem;
   font-size: var(--lit-type-label-size);
 }
 .lt-featured-price {
   /* At 200% text on a phone the price wraps inside its tile instead of pushing the page sideways. */
   overflow-wrap: anywhere;
   white-space: normal;
-  font-size: clamp(2rem, 2.6vw, 2.75rem);
+  font-size: clamp(1.75rem, 2.6vw, 2.40625rem);
   line-height: 1.05;
   font-weight: var(--lit-type-figure-weight);
   letter-spacing: -0.02em;
 }
 .lt-featured-chart {
   min-inline-size: 0;
-  min-block-size: 5rem;
+  min-block-size: 4.375rem;
 }
 @container room (max-width: 599px) {
   .lt-featured {
@@ -2820,7 +2849,7 @@ a.lit-button {
 .lt-stat-strip > div {
   display: flex;
   flex-direction: column;
-  gap: 0.125rem;
+  gap: 0.109375rem;
   padding-inline: var(--lit-gap-section);
   border-inline-start: 1px solid var(--lit-line);
   min-inline-size: 0;
@@ -2868,13 +2897,13 @@ a.lit-button {
 .lt-market-header-id {
   display: inline-flex;
   align-items: center;
-  gap: 0.5rem;
+  gap: 0.4375rem;
   min-inline-size: 0;
 }
 .lt-market-header-price {
   display: inline-flex;
   align-items: baseline;
-  gap: 0.625rem;
+  gap: 0.546875rem;
 }
 .lt-market-header-last {
   font-family: var(--lit-font-figure);
@@ -2899,12 +2928,12 @@ a.lit-button {
   table-layout: fixed;
   font-family: var(--lit-font-mono);
   font-size: var(--lit-type-label-size);
-  line-height: 1.25rem;
+  line-height: 1.09375rem;
   font-variant-numeric: tabular-nums;
 }
 .lt-book th,
 .lt-tape th {
-  padding-block: 0 0.25rem;
+  padding-block: 0 0.21875rem;
   color: var(--lit-text-3);
   font-family: var(--lit-font-ui);
   font-size: var(--lit-type-micro-size);
@@ -2955,7 +2984,7 @@ a.lit-button {
   display: block;
   inline-size: 100%;
   /* A price to pick is at least a 24px target (WCAG 2.5.8); the root type is 14px. */
-  line-height: 1.75rem;
+  line-height: 1.53125rem;
 }
 .lt-book-pick:focus-visible {
   outline: 2px solid var(--lit-focus);
@@ -2965,7 +2994,7 @@ a.lit-button {
   /* The spread line wraps rather than spilling past the ladder when its words are long. */
   white-space: normal;
   overflow-wrap: anywhere;
-  padding-block: 0.375rem;
+  padding-block: 0.328125rem;
   border-block: 1px solid var(--lit-line);
   color: var(--lit-text-2);
   font-size: var(--lit-type-micro-size);
@@ -2980,7 +3009,7 @@ a.lit-button {
 }
 .lt-book-last-price {
   display: inline-block;
-  padding-inline: 0.375rem;
+  padding-inline: 0.328125rem;
   border-radius: var(--if-r-sm);
   background: var(--lit-solid-bg-raised);
   color: var(--lit-text-1);
@@ -3032,28 +3061,28 @@ button.lt-book-last-price {
 }
 .lt-market-hero {
   display: grid;
-  grid-template-columns: minmax(20rem, 32rem) 1fr;
-  gap: 2rem;
-  padding: 1.75rem;
+  grid-template-columns: minmax(17.5rem, 28rem) 1fr;
+  gap: 1.75rem;
+  padding: 1.53125rem;
   border-radius: var(--lit-radius-panel);
   background: var(--lit-solid-bg);
 }
 .lt-market-hero-main {
   display: flex;
   flex-direction: column;
-  gap: 0.75rem;
+  gap: 0.65625rem;
   min-inline-size: 0;
 }
 .lt-market-hero-picks {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.375rem;
-  margin-block-end: 0.5rem;
+  gap: 0.328125rem;
+  margin-block-end: 0.4375rem;
 }
 .lt-market-hero-name {
   display: flex;
   align-items: center;
-  gap: 0.75rem;
+  gap: 0.65625rem;
 }
 .lt-market-hero-pair {
   display: flex;
@@ -3063,7 +3092,7 @@ button.lt-book-last-price {
 .lt-market-hero-price {
   margin: 0;
   font-family: var(--lit-font-figure);
-  font-size: clamp(2.5rem, 3.4vw, 4.5rem);
+  font-size: clamp(2.1875rem, 3.4vw, 3.9375rem);
   white-space: nowrap;
   font-weight: var(--lit-type-figure-weight);
   letter-spacing: -0.02em;
@@ -3077,14 +3106,14 @@ button.lt-book-last-price {
 }
 .lt-market-hero-go {
   align-self: flex-start;
-  margin-block: 0.5rem;
+  margin-block: 0.4375rem;
 }
 .lt-market-hero-stats {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 1rem;
+  gap: 0.875rem;
   margin: 0;
-  padding-block-start: 1rem;
+  padding-block-start: 0.875rem;
   border-block-start: 1px solid var(--lit-line);
 }
 .lt-market-hero-stats dt {
@@ -3092,16 +3121,16 @@ button.lt-book-last-price {
   font-size: var(--lit-type-micro-size);
 }
 .lt-market-hero-stats dd {
-  margin: 0.25rem 0 0;
+  margin: 0.21875rem 0 0;
   font-weight: 600;
   font-variant-numeric: tabular-nums;
 }
 .lt-market-hero-chart {
   display: flex;
   flex-direction: column;
-  gap: 0.75rem;
+  gap: 0.65625rem;
   min-inline-size: 0;
-  min-block-size: 16rem;
+  min-block-size: 14rem;
 }
 .lt-market-hero-chart .lt-chart {
   flex: 1;
@@ -3110,7 +3139,7 @@ button.lt-book-last-price {
 .lt-market-hero-chart .lt-chart svg {
   inline-size: 100%;
   block-size: 100%;
-  min-block-size: 15rem;
+  min-block-size: 13.125rem;
 }
 .lt-market-hero-chart > p {
   margin: auto;
@@ -3119,10 +3148,10 @@ button.lt-book-last-price {
   animation: lt-market-pulse 1.6s var(--lit-ease) infinite;
 }
 .lt-market-bone-block[data-size='hero'] {
-  min-block-size: 22rem;
+  min-block-size: 19.25rem;
 }
 .lt-market-bone-block[data-size='tile'] {
-  min-block-size: 8.5rem;
+  min-block-size: 7.4375rem;
 }
 @keyframes lt-market-pulse {
   50% {
@@ -3137,15 +3166,15 @@ button.lt-book-last-price {
 @media (max-width: 56rem) {
   .lt-market-hero {
     grid-template-columns: minmax(0, 1fr);
-    padding: 1.25rem;
-    gap: 1.25rem;
+    padding: 1.09375rem;
+    gap: 1.09375rem;
   }
   .lt-market-hero-chart {
-    min-block-size: 8rem;
+    min-block-size: 7rem;
   }
   .lt-market-hero-chart .lt-chart svg {
-    min-block-size: 7rem;
-    max-block-size: 9rem;
+    min-block-size: 6.125rem;
+    max-block-size: 7.875rem;
   }
 }
 
@@ -3155,8 +3184,8 @@ button.lt-book-last-price {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  min-inline-size: 1.5rem;
-  min-block-size: 1.5rem;
+  min-inline-size: 1.3125rem;
+  min-block-size: 1.3125rem;
   padding: 0;
   border: 0;
   background: none;
@@ -3177,12 +3206,12 @@ button.lt-book-last-price {
 }
 .lt-toolbar-end {
   margin-inline-start: auto;
-  min-inline-size: min(100%, 16rem);
+  min-inline-size: min(100%, 14rem);
 }
 .lt-footnotes {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.25rem 1.5rem;
+  gap: 0.21875rem 1.3125rem;
   margin: 0;
   padding: 0;
   list-style: none;
@@ -3209,12 +3238,12 @@ button.lt-book-last-price {
    line (name, then the top figure over the bottom one), as on every exchange app. */
 @container room (max-width: 599px) {
   .lt-market-hero {
-    gap: 0.75rem;
+    gap: 0.65625rem;
   }
   /* The price fits the phone's width whatever the text size: a share of the room's width, never more than the big
      figure's size. */
   .lt-market-hero-price {
-    font-size: min(2.5rem, 11cqi);
+    font-size: min(2.1875rem, 11cqi);
   }
   .lt-market-hero-stats,
   .lt-market-hero-chart > [data-part='chart-title'] {
@@ -3222,8 +3251,8 @@ button.lt-book-last-price {
   }
   .lt-market-hero-chart,
   .lt-market-hero-chart .lt-chart svg {
-    min-block-size: 5.5rem;
-    max-block-size: 6.5rem;
+    min-block-size: 4.8125rem;
+    max-block-size: 5.6875rem;
   }
   /* A mover's price is the big figure: one and a half tiles show, so a six-figure price is never cut. */
   .lt-market-board .lt-tile-row[data-min='card'] {
@@ -3254,11 +3283,17 @@ button.lt-book-last-price {
     grid-template-columns: minmax(0, 1fr) auto;
     grid-template-areas: 'name top' 'name bottom';
     align-items: center;
-    column-gap: 0.75rem;
-    padding-block: 0.75rem;
+    column-gap: 0.65625rem;
+    padding-block: 0.65625rem;
   }
-  .lt-table[data-phone='line'] tr[data-row] :is(td, th)::before {
+  .lt-table[data-phone='line'] tr[data-row] :is(td, th)[data-phone]::before {
     content: none;
+  }
+  /* A figure with no place on the line (a perpetual's funding, its open interest) reads under it across the row with its
+     column's name beside it: the headers are hidden here, so a bare figure would say nothing of what it is. */
+  .lt-table[data-phone='line'] tr[data-row] td:not([data-phone]) {
+    grid-column: 1 / -1;
+    justify-content: space-between;
   }
   .lt-table[data-phone='line'] tr[data-row] :is(td, th) {
     min-block-size: 0;
@@ -3291,8 +3326,8 @@ button.lt-book-last-price {
 .lt-choice-tile {
   position: relative;
   display: grid;
-  gap: 0.125rem;
-  padding: 0.75rem 1rem;
+  gap: 0.109375rem;
+  padding: 0.65625rem 0.875rem;
   border-radius: var(--if-r-sm);
   border: 1px solid var(--lit-line-strong);
   background: var(--lit-solid-bg-sunken);
@@ -3334,8 +3369,8 @@ button.lt-book-last-price {
 }
 .lt-radio-track {
   display: flex;
-  gap: 0.25rem;
-  padding: 0.25rem;
+  gap: 0.21875rem;
+  padding: 0.21875rem;
   border-radius: var(--lit-radius-control);
   border: 1px solid var(--lit-line);
   background: var(--lit-solid-bg-sunken);
@@ -3345,8 +3380,8 @@ button.lt-book-last-price {
   flex: 1 1 0;
   display: grid;
   place-items: center;
-  min-block-size: 2.5rem;
-  padding-inline: 0.75rem;
+  min-block-size: 2.1875rem;
+  padding-inline: 0.65625rem;
   border-radius: var(--lit-radius-control);
   border: 1px solid transparent;
   color: var(--lit-text-2);
@@ -3374,21 +3409,21 @@ button.lt-book-last-price {
 .lt-wallet-card {
   display: grid;
   place-items: center;
-  padding-block: 1.5rem;
+  padding-block: 1.3125rem;
   background: radial-gradient(55% 60% at 50% 50%, color-mix(in srgb, var(--lit-accent) 12%, transparent), transparent 70%);
 }
 .lt-wallet-card__card {
-  inline-size: min(26rem, 80%);
+  inline-size: min(22.75rem, 80%);
   aspect-ratio: 1.586;
   display: grid;
   grid-template-rows: auto 1fr auto auto;
-  padding: 1.5rem;
+  padding: 1.3125rem;
   border-radius: var(--lit-radius-tile);
   background: var(--lit-secondary-bg);
   box-shadow:
-    0 2.5rem 5rem -2rem var(--lit-solid-bg-sunken),
+    0 2.1875rem 4.375rem -1.75rem var(--lit-solid-bg-sunken),
     inset 0 0 0 1px var(--lit-line-strong);
-  transform: perspective(60rem) rotateX(10deg) rotateY(-14deg) rotateZ(-3deg);
+  transform: perspective(52.5rem) rotateX(10deg) rotateY(-14deg) rotateZ(-3deg);
 }
 .lt-wallet-card__top {
   display: flex;
@@ -3396,8 +3431,8 @@ button.lt-book-last-price {
   align-items: center;
 }
 .lt-wallet-card__spark {
-  inline-size: 0.5rem;
-  block-size: 0.5rem;
+  inline-size: 0.4375rem;
+  block-size: 0.4375rem;
   border-radius: 50%;
   background: var(--lit-text-1);
 }
@@ -3413,7 +3448,7 @@ button.lt-book-last-price {
   font-weight: var(--lit-type-heading-weight);
   font-variant-numeric: tabular-nums;
 }
-@container lt-page (min-width: 64rem) {
+@container lt-page (min-width: 56rem) {
   .lt-wallet-card__value {
     font-size: var(--lit-type-title-size);
     font-weight: var(--lit-type-title-weight);
@@ -3427,18 +3462,18 @@ button.lt-book-last-price {
 /* The two panels of an auth page: the form, and the stage beside it (the hero object, the value line, three facts). */
 .lt-auth-panel,
 .lt-auth-stage {
-  padding: clamp(1.25rem, 2.4vw, 2.5rem);
-  gap: 1rem;
+  padding: clamp(1.09375rem, 2.4vw, 2.1875rem);
+  gap: 0.875rem;
 }
 .lt-auth-panel {
-  max-inline-size: 40rem;
+  max-inline-size: 35rem;
   inline-size: 100%;
   justify-self: center;
 }
 .lt-auth-stage {
   align-content: center;
   position: sticky;
-  inset-block-start: 1.25rem;
+  inset-block-start: 1.09375rem;
 }
 /* On a phone the stage's three facts stack, one per line, instead of two and an orphan. */
 @media (max-width: 37.4375rem) {
@@ -3447,7 +3482,7 @@ button.lt-book-last-price {
   }
 }
 /* An auth page whose stage comes first on a computer; on a phone the form stays first (it is first in the page). */
-@container lt-page (min-width: 64rem) {
+@container lt-page (min-width: 56rem) {
   .lt-page-grid[data-stage='start'] {
     align-items: stretch;
   }
@@ -3469,7 +3504,7 @@ button.lt-book-last-price {
 .lt-auth-or {
   display: flex;
   align-items: center;
-  gap: 0.75rem;
+  gap: 0.65625rem;
   margin: 0;
   color: var(--lit-text-3);
   font-size: var(--lit-type-label-size);
@@ -3490,8 +3525,8 @@ button.lt-book-last-price {
    over the part's own size at equal weight. */
 /* Keys in a table row: the dense height and inset, each key's words on one line. */
 [data-lit-keys='row'] .lit-button {
-  min-block-size: 2rem;
-  padding-inline: 0.75rem;
+  min-block-size: 1.75rem;
+  padding-inline: 0.65625rem;
   white-space: nowrap;
 }
 /* Small keys (the desk's lists, redesign of 1 Dec): an empty list's key and a search's filter chips 24px tall in the
@@ -3513,8 +3548,8 @@ button.lt-book-last-price {
 /* Step keys stacked at a field's end (a price's + and −): two to the field's height. */
 [data-lit-keys='step'] .lit-button {
   min-block-size: 0;
-  block-size: 1rem;
-  padding-inline: 0.5rem;
+  block-size: 0.875rem;
+  padding-inline: 0.4375rem;
   line-height: 1;
 }
 /* Side keys in a row beside a stepper (the book's Long and Short, as the redesign's code draws them, issue 13770): their
@@ -3527,7 +3562,7 @@ button.lt-book-last-price {
 }
 /* A stepper's − and + beside its size box (issue 13770): 24px icon keys with no side padding and no fade. */
 [data-lit-keys='stepper'] > .lit-button {
-  min-inline-size: 1.5rem;
+  min-inline-size: 1.3125rem;
   min-block-size: 24px;
   block-size: 24px;
   padding-inline: 0;
@@ -3537,7 +3572,7 @@ button.lt-book-last-price {
    not a solid fill. */
 [data-lit-keys='ladder'] > .lit-button {
   min-block-size: 32px;
-  padding-inline: 0.25rem;
+  padding-inline: 0.21875rem;
   border-radius: 4px;
   font-weight: 700;
 }
@@ -3640,13 +3675,13 @@ button.lt-book-last-price {
 }
 /* Keys in a panel's head: their icons at the head's 1rem. */
 [data-lit-keys='head'] .lit-button svg {
-  inline-size: 1rem;
-  block-size: 1rem;
+  inline-size: 0.875rem;
+  block-size: 0.875rem;
 }
 /* An icon-only key in a panel's head is 1.75rem wide, past the least full target (24 px at the desk's 14 px root), and
    keeps its height, so a head's market, figures and toolbar share one slim row and nothing under the head moves. */
 [data-lit-keys='head'] .lit-button[data-size='sm']:has(> svg:only-child) {
-  min-inline-size: 1.75rem;
+  min-inline-size: 1.53125rem;
   padding-inline: 0;
 }
 /* A row of choices too long for its panel folds onto a second row, and a long word breaks inside its own key. */
@@ -3667,13 +3702,13 @@ button.lt-book-last-price {
   display: inline-flex;
   flex-wrap: wrap;
   max-inline-size: 100%;
-  gap: 0.125rem;
-  padding: 0.1875rem;
+  gap: 0.109375rem;
+  padding: 0.1640625rem;
 }
 [data-lit-segmented='compact'] .lit-segmented button {
   flex: none;
   min-block-size: 0;
-  padding: 0.375rem 0.75rem;
+  padding: 0.328125rem 0.65625rem;
   font-size: var(--lit-type-label-size);
   line-height: 1.25;
 }
@@ -3691,14 +3726,14 @@ button.lt-book-last-price {
 [data-lit-segmented='tabs'] > .lit-segmented > button,
 [data-lit-segmented='tabs-line'] > .lit-segmented > button {
   flex: 0 0 auto;
-  padding-block: 0.4rem;
-  padding-inline: 0.75rem;
+  padding-block: 0.3515625rem;
+  padding-inline: 0.65625rem;
   border: 0;
   border-block-end: 2px solid transparent;
   border-radius: 0;
   background: transparent;
   color: var(--lit-text-3);
-  font-size: 0.857rem;
+  font-size: 0.75rem;
   min-block-size: 0;
   box-shadow: none;
 }
@@ -3719,9 +3754,9 @@ button.lt-book-last-price {
 [data-lit-segmented='title'] > .lit-segmented {
   align-items: baseline;
   flex-wrap: wrap;
-  gap: 0 0.4286rem;
+  gap: 0 6px;
   padding: 0;
-  padding-inline-end: 1.7857rem;
+  padding-inline-end: 25px;
   border: 0;
   border-radius: 0;
   background: transparent;
@@ -3729,25 +3764,25 @@ button.lt-book-last-price {
 [data-lit-segmented='title'] > .lit-segmented > button,
 [data-lit-segmented='title'] > .lit-segmented > button:hover:not(:disabled) {
   flex: 0 0 auto;
-  min-block-size: 1.7143rem;
+  min-block-size: 24px;
   padding: 0;
   border: 0;
   border-radius: 0;
   background: transparent;
   box-shadow: none;
   color: var(--lit-text-3);
-  font-size: 0.7857rem;
+  font-size: 11px;
   font-weight: 500;
 }
 [data-lit-segmented='title'] > .lit-segmented > button[aria-pressed='true'],
 [data-lit-segmented='title'] > .lit-segmented > button[aria-pressed='true']:hover:not(:disabled) {
   color: var(--lit-text-1);
-  font-size: 1.2143rem;
-  letter-spacing: -0.0071rem;
+  font-size: 17px;
+  letter-spacing: -0.1px;
 }
 /* A chart's ranges as small bare words, the chosen one outlined in the market's up colour. */
 [data-lit-segmented='ranges'] > .lit-segmented {
-  gap: 0.4286rem;
+  gap: 6px;
   padding: 0;
   border: 0;
   border-radius: 0;
@@ -3756,17 +3791,17 @@ button.lt-book-last-price {
 /* As the redesign's code draws them (issue 13769): 13px bold, 8px ends, 4px corners, no motion. */
 [data-lit-segmented='ranges'] > .lit-segmented > button {
   flex: 0 0 auto;
-  min-block-size: 1.7143rem;
-  min-inline-size: 1.7143rem;
-  padding: 0 0.5714rem;
+  min-block-size: 24px;
+  min-inline-size: 24px;
+  padding: 0 8px;
   border: 1px solid transparent;
   border-radius: var(--if-r-xs);
   background: transparent;
   box-shadow: none;
   color: var(--lit-text-2);
-  font-size: 0.9286rem;
+  font-size: 13px;
   font-weight: 700;
-  letter-spacing: 0.0071rem;
+  letter-spacing: 0.1px;
   transition: none;
 }
 /* The chosen range is lifted by its fill alone (the chosen segment's), its words the others' colour; never lime: lime is
@@ -3780,11 +3815,11 @@ button.lt-book-last-price {
    room each field stacks, its words above its control. */
 [data-lit-fields='beside'] .lit-field-control {
   display: grid;
-  grid-template-columns: var(--fields-words, 5rem) minmax(0, 1fr);
+  grid-template-columns: var(--fields-words, 4.375rem) minmax(0, 1fr);
   align-items: center;
-  column-gap: var(--fields-gap, 0.75rem);
-  row-gap: 0.125rem;
-  font-size: var(--fields-size, 0.875rem);
+  column-gap: var(--fields-gap, 0.65625rem);
+  row-gap: 0.109375rem;
+  font-size: var(--fields-size, 0.765625rem);
 }
 [data-lit-fields='beside'] .lit-field-control > label {
   grid-column: 1;
@@ -3798,7 +3833,7 @@ button.lt-book-last-price {
   grid-column: 1;
   grid-row: 2;
   color: var(--lit-text-3);
-  font-size: 0.72rem;
+  font-size: 0.6328125rem;
 }
 [data-lit-fields='beside'] .lit-field-control > [data-part='error'] {
   grid-column: 1 / -1;
@@ -3827,20 +3862,20 @@ button.lt-book-last-price {
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: 0;
-  padding: 0.2857rem;
-  border-radius: 0.2857rem;
+  padding: 0.25rem;
+  border-radius: 0.25rem;
   background: var(--lit-solid-bg-raised);
   box-shadow: none;
 }
 [data-lit-ticket='dense'] .lit-segmented[data-lit-part='sides'] button {
-  min-block-size: 1.7143rem;
+  min-block-size: 1.5rem;
   padding-block: 0;
-  border-radius: 0.2143rem;
+  border-radius: 0.1875rem;
   background: none;
   color: var(--lit-text-2);
   /* Its words in rem (12px on 16px lines at the desk's 14px root), so they grow with the page's text (issue 13502). */
-  font-size: 0.8571rem;
-  line-height: 1.1429rem;
+  font-size: 0.75rem;
+  line-height: 1rem;
   font-weight: 400;
   box-shadow: none;
 }
@@ -3858,17 +3893,17 @@ button.lt-book-last-price {
 /* The order types the venue doesn't offer, folded under the offered ones: small and quiet. `[data-not-offered]` keeps
    this at (0,4,0), above the desk's own quiet chip rule, as the room rule it replaces was. */
 [data-lit-ticket='dense'] [data-lit-part='types'] > * > .lit-button[data-not-offered] {
-  min-block-size: 1.7143rem;
-  padding-inline: 0.25rem;
-  font-size: 0.82rem;
+  min-block-size: 1.5rem;
+  padding-inline: 0.21875rem;
+  font-size: 0.71875rem;
 }
 /* Small keys throughout the ticket. The doubled class lifts this to (0,5,0), above the app's primary key rule
    (`:root [data-slot='button'][data-variant='primary']...`, 999px), which the room rule it replaces beat by order. */
 [data-lit-ticket='dense'] .lit-button.lit-button[data-size='md'][data-tone] {
-  min-block-size: 2.2857rem;
-  padding-inline: 0.85rem;
-  border-radius: 0.2857rem;
-  font-size: 0.93rem;
+  min-block-size: 2rem;
+  padding-inline: 0.7421875rem;
+  border-radius: 0.25rem;
+  font-size: 0.8125rem;
 }
 /* A row that opens more (the checklist's settings) keeps its key at the start. */
 [data-lit-ticket='dense'] [data-lit-part='ticket'] > .lt-stack-tight:has(> .lit-button[aria-expanded]),
@@ -3940,6 +3975,6 @@ button.lt-book-last-price {
   scrollbar-width: none;
 }
 [data-lit-segmented='tabs-line'] > .lit-segmented > button {
-  padding-inline: 0.375rem;
+  padding-inline: 0.328125rem;
   white-space: nowrap;
 }

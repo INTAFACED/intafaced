@@ -1,7 +1,5 @@
 import { defineCopy } from '../../../shared/i18n';
 
-// The trading account room (J-derivatives-25). English source; curly apostrophes on purpose. No venue or partner brand is
-// written here: each name is the one its own source gives. Every figure is its source's own, with its time.
 export const tradingAccountCopy = defineCopy('trade.account', {
   title: 'Trading account',
   close: 'Close the trading account',
@@ -49,8 +47,8 @@ export const tradingAccountCopy = defineCopy('trade.account', {
   moveStepUpCode: 'Authenticator code',
   moveStepUpCodeHint: 'The 6-digit code from your authenticator app.',
   moveStepUpCodeShort: 'Enter the 6-digit code.',
-  moveStepUpNoFactor: 'A move needs an authenticator app or a passkey. Add one in Security first.',
-  moveStepUpSendWithout: 'Continue without',
+  moveStepUpNoFactor:
+    'A move needs a second factor and you have none. A passkey is your fingerprint, face, screen lock or security key. Add one here and this move goes on.',
   moveSigning: 'Confirm in your wallet that it is yours.',
   moveSending: 'Your partner bank is sending it to your wallet…',
   moveDepositing: 'Confirm the deposit in your wallet…',
@@ -100,7 +98,6 @@ export const tradingAccountCopy = defineCopy('trade.account', {
   hVenueId: 'Venue id',
   sideLong: 'long',
   sideShort: 'short',
-  // The trading account's statement, from the venue's own records (J-derivatives-26 #7)
   statementTitle: 'Statement',
   statementIntro:
     'One file of your trading account’s orders, trades, liquidations and money movements for the days you pick, as {venue} records them. Nothing moves.',

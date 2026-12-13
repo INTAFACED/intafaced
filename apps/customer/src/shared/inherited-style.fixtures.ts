@@ -1,10 +1,3 @@
-/**
- * For render tests of the charts (shared/box-colours.ts): happy-dom computes a custom property only on the element a
- * rule or an inline style sets it on, while in CSS every custom property inherits (CSS Custom Properties, "Defining
- * custom properties"). `inheritedStyle` adds that one rule, so a chart's box reads what its ancestors declare, as a
- * browser does; every other property is happy-dom's own. Install it with
- * `vi.spyOn(window, 'getComputedStyle').mockImplementation(inheritedStyle)`.
- */
 const ownStyle = window.getComputedStyle.bind(window);
 
 export function inheritedStyle(element: Element, pseudo?: string | null): CSSStyleDeclaration {

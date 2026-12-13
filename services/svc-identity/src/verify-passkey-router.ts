@@ -23,10 +23,6 @@ const authenticationResponse = z.object({
   clientExtensionResults: z.record(z.string(), z.unknown()).optional(),
 });
 
-/**
- * Top-level verify (not nested under webauthn). identity:write.
- * Refuse if no enrolled credential. No invented challenge.
- */
 export function createVerifyPasskeyRouter(sql: Sql, rp: PasskeyRp) {
   const challenges = sqlPasskeyChallenges(sql);
   return router({

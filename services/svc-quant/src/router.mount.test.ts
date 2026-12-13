@@ -31,7 +31,6 @@ import { QUANT_SANDBOX_CAPABILITIES } from '@intafaced/contracts/quant-sandbox-p
 import { createQuantRouter, type QuantRouter } from './router.js';
 import { createMemoryQuota } from './quota/memory.js';
 
-/** A plan with every sandbox limit set, so a run here meets the limits a stack run meets (J-algo-dev-12). */
 const testQuota = () =>
   createMemoryQuota({
     defaultProfile: 'TEST plan',
@@ -39,8 +38,6 @@ const testQuota = () =>
   }).repository;
 import { createMemoryStrategyRepository } from './studio/memory-repository.js';
 
-// This file proves the blank-list refusal. Since OWNER 258 (1) a dev or test process with no env list screens with
-// the owner's unsigned rows (packages/config screening.ts), so the file keeps them out to stay on the blank list.
 process.env.INTAFACED_UNSIGNED_SANCTIONS_ROWS = 'off';
 
 const SECRET = 'a-quant-mount-test-edge-secret-long-enough';
@@ -89,7 +86,6 @@ async function mountQuant(router: QuantRouter): Promise<FastifyInstance> {
   return app;
 }
 
-/** router.ts and every area file under routes/, as one text: the procedures moved there from router.ts (project-state#2731). */
 function routerSources(): string {
   const here = dirname(fileURLToPath(import.meta.url));
   return ['router.ts', ...readdirSync(join(here, 'routes')).map((name) => join('routes', name))]

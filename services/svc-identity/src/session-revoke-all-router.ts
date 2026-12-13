@@ -3,10 +3,6 @@ import { router, scopedProcedure, TRPCError } from '@intafaced/contracts/trpc';
 import type { Sql } from 'postgres';
 import { revokeAllSessions, RevokeAllSessionsError } from './auth/revoke-all-sessions.js';
 
-/**
- * Top-level revoke-all (not nested under auth) so mergeRouters cannot
- * replace auth.logout. identity:write. Named userId required.
- */
 export function createSessionRevokeAllRouter(sql: Sql) {
   return router({
     revokeAllSessions: scopedProcedure('identity:write')

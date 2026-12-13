@@ -9,11 +9,6 @@ import { MemorySupportStore } from './store.js';
 import { SupportError, SupportService } from './support-service.js';
 import { founderApproves, withApprovalIds } from './survey-approval.fixture.js';
 
-/**
- * SP-tickets-02 — owner limits for attachments. A blank limit refuses naming its key, a limit the owner sets is read at
- * attach time, a request holds no more files than the owner allows, and only a staff lead sets the limits.
- */
-
 const authConfig = {
   secret: 'a-support-attachment-settings-test-secret-long-enough',
   issuer: 'intafaced',
@@ -190,10 +185,8 @@ describe('attach against the owner limits', () => {
     await attach(support, ticketId, 2);
     expect(await refusal(attach(support, ticketId, 3))).toMatchObject({ code: 'support.attachment_count_reached' });
     expect(files.puts).toBe(2);
-    // The reply to the first was lost: the same request id returns the same file and is not refused for the count.
     expect(await attach(support, ticketId, 1)).toEqual(one);
     expect(files.puts).toBe(2);
-    // Another request of the same customer has its own places.
     const other = await customer.create({ category: 'account', subject: 'Second', body: 'Another' });
     expect(await attach(support, other.id, 4)).toMatchObject({ ticketId: other.id });
   });

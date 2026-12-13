@@ -13,7 +13,6 @@ const CANCEL_REASONS = ['replaced', 'position_closed', 'position_gone', 'cancell
 type CancelReason = (typeof CANCEL_REASONS)[number];
 const isCancelReason = (reason: string): reason is CancelReason => (CANCEL_REASONS as readonly string[]).includes(reason);
 
-/** Why a fired order failed, in words about the fired order rather than a request the trader can change. */
 const FAILURES = {
   'trade.futures_reduce_only_exceeds_position': 'Failure covered',
   'trade.futures_engine_refused': 'Failure engine',
@@ -32,7 +31,6 @@ function failureWords(code: string | null, t: T): string {
   return `${t('Failure other')} ${refusal.title}. ${refusal.body}`;
 }
 
-/** What a failed order closed and where its position stands now, in one line. */
 function outcomeWords(outcome: ReturnType<typeof failedOutcome>, t: T, side: (s: Position['side']) => string): string {
   const parts: string[] = [];
   if (outcome.closed !== null) parts.push(t('Outcome closed part', { qty: fmtAmount(outcome.closed, { places: 8 }) }));
@@ -62,7 +60,6 @@ export function triggerStatus(order: ConditionalOrder): StatusKind {
   }
 }
 
-/** What the order is: a position's take profit or stop loss, or a free-standing stop by its kind. */
 export function triggerKind(order: ConditionalOrder, t: T): string {
   return order.attachment ? t(`Kind ${order.attachment}`) : t(`Kind ${order.kind}`);
 }
@@ -73,11 +70,6 @@ export function triggerLine(order: ConditionalOrder, t: T): string | null {
     : t('Trigger', { price: fmtPrice(order.triggerPrice, null), source: t(`Source ${order.triggerSource ?? 'mark'}`) });
 }
 
-/**
- * The lines under an order's status: what a fired one closed and through which order, and why one stopped. A failed
- * one also says what it closed and where its position stands now, when `positions` (the open positions) is given;
- * null while they cannot be read.
- */
 export function TriggerFacts({ order, positions }: { order: ConditionalOrder; positions?: readonly Position[] | null }) {
   const { t } = triggersCopy.useCopy();
   const sides = positionsCopy.useCopy().t;

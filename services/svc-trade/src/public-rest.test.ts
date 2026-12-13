@@ -49,40 +49,25 @@ describe('presenters', () => {
       { feeRates: { makerBps: 8, takerBps: 10 } },
     );
     expect(marketSchema.safeParse(wire).success).toBe(true);
-    // The schedule's rates, the ones fills charge, never the listing row's own 10/20 bps (#4679).
     expect(wire.maker).toBe('0.0008');
     expect(wire.taker).toBe('0.001');
-    // Precision is the tick and the lot themselves, not a count of places.
     expect(wire.precisionMode).toBe('TICK_SIZE');
     expect(wire.precision.price).toBe('0.01');
     expect(wire.precision.amount).toBe('0.0001');
     expect(wire.limits.amount.min).toBe('0.0001');
-    // Money fields are decimal strings, never numbers.
     expect(typeof wire.maker).toBe('string');
     expect(typeof wire.limits.cost.min).toBe('string');
   });
 
-  /**
-   * A bot must be able to tell a simulated market from a real one.
-   *
-   * `markets(limit)` still includes paper rows in the published page, so a paper market
-   * already appears in `fetchMarkets` as an ordinary `active: true` spot
-   * market — and `placeOrder` then routes it to the paper path, taking no hold
-   * and posting nothing to the ledger, while returning a 201 that looks like
-   * any other order. Without this field a bot books a position it does not
-   * have and has no way to find out.
-   */
   it('says out loud when a market is simulated', () => {
     const real = presentCcxtMarket(fakeMarket({ symbol: 'BTC/USDT' }));
     expect(real.paper).toBe(false);
     expect(real.limits.leverage.max).toBeNull();
-    // Still a valid CCXT market — the extra field must not break the schema.
     expect(marketSchema.safeParse(real).success).toBe(true);
 
     const sim = presentCcxtMarket(fakeMarket({ symbol: 'BTC/USDT', paper: true }));
     expect(sim.paper).toBe(true);
     expect(marketSchema.safeParse(sim).success).toBe(true);
-    // Not disguised as inactive — it IS tradable, just not for real money.
     expect(sim.active).toBe(true);
     expect(sim.orderable).toBe(true);
   });
@@ -132,17 +117,7 @@ describe('presenters', () => {
     expect(opt.orderable).toBe(false);
   });
 
-  /**
-   * A bot must tell "venue shut" from "exchange down" / empty book.
-   *
-   * `active` is listing status (operator halted / not launched). Session hours
-   * are a different question: EUR/USD is permanently listed and shut every
-   * weekend. Without `sessionOpen` + `hours` on the wire, a bot only sees an
-   * empty book or a `trade.market_closed` after it already tried to order.
-   * Same predicates as `assertMarketOpen` — never invent a second calendar.
-   */
   it('publishes schedule hours and sessionOpen from the same table as the order path', () => {
-    // Crypto is continuous — always open, no next flip.
     const btc = presentCcxtMarket(fakeMarket({ symbol: 'BTC/USDT' }), Date.parse('2026-01-10T12:00:00Z'));
     expect(btc.schedule).toBe('crypto-24x7');
     expect(btc.sessionOpen).toBe(true);
@@ -150,7 +125,6 @@ describe('presenters', () => {
     expect(btc.hours).toEqual({ kind: 'continuous' });
     expect(marketSchema.safeParse(btc).success).toBe(true);
 
-    // FX: Saturday UTC is closed on the interbank week (America/New_York).
     const eurusdSat = presentCcxtMarket(
       fakeMarket({
         symbol: 'EUR/USD',
@@ -159,24 +133,22 @@ describe('presenters', () => {
         schedule: 'fx-global',
         assetClass: 'forex',
       }),
-      Date.parse('2026-01-10T12:00:00Z'), // Saturday
+      Date.parse('2026-01-10T12:00:00Z'),
     );
-    expect(eurusdSat.active).toBe(true); // listed
-    expect(eurusdSat.sessionOpen).toBe(false); // venue shut
-    expect(eurusdSat.orderable).toBe(false); // FX separate — holiday/rail unpublished
+    expect(eurusdSat.active).toBe(true);
+    expect(eurusdSat.sessionOpen).toBe(false);
+    expect(eurusdSat.orderable).toBe(false);
     expect(eurusdSat.schedule).toBe('fx-global');
     expect(eurusdSat.hours.kind).toBe('sessions');
     if (eurusdSat.hours.kind === 'sessions') {
       expect(eurusdSat.hours.timezone).toBe('America/New_York');
       expect(eurusdSat.hours.windows.length).toBeGreaterThan(0);
-      // Empty holidays named unpublished on FX degrade — never invent days.
       expect(eurusdSat.hours.holidays).toEqual([]);
     }
     expect(eurusdSat.nextSessionChange).not.toBeNull();
     expect(eurusdSat.nextSessionChange?.open).toBe(true);
     expect(marketSchema.safeParse(eurusdSat).success).toBe(true);
 
-    // FX mid-week session windows open (Wednesday 12:00 UTC = still open NY).
     const eurusdWed = presentCcxtMarket(
       fakeMarket({
         symbol: 'EUR/USD',
@@ -199,14 +171,6 @@ describe('presenters', () => {
     expect(marketSchema.safeParse(eurusdWed).success).toBe(true);
   });
 
-  /**
-   * The regression this shape exists to stop. Seven of the sixteen live
-   * listings have a lot size that is not a power of ten — the six forex majors
-   * at 1000 units and NATGAS/USD at 10 — and the previous decimal-places
-   * report collapsed every one of them to `0`. A client rounding an amount to
-   * 0 decimal places builds 1500 units of EUR/USD, which the engine must
-   * reject because it enforces the lot as a multiple.
-   */
   it('reports a lot size larger than one exactly, not as zero decimal places', () => {
     const eurusd = presentCcxtMarket(
       fakeMarket({
@@ -223,7 +187,6 @@ describe('presenters', () => {
     expect(marketSchema.safeParse(eurusd).success).toBe(true);
     expect(eurusd.precision.amount).toBe('1000');
     expect(eurusd.precision.price).toBe('0.00001');
-    // The old report was the number 0, which reads as "whole units are fine".
     expect(eurusd.precision.amount).not.toBe(0);
 
     const natgas = presentCcxtMarket(
@@ -231,8 +194,6 @@ describe('presenters', () => {
     );
     expect(natgas.precision.amount).toBe('10');
 
-    // A quantity built from the reported precision is a multiple of the lot —
-    // the property a client actually depends on to get an order accepted.
     for (const wire of [eurusd, natgas]) {
       const lot = parseAmount(wire.precision.amount);
       expect(parseAmount(wire.limits.amount.min!) % lot).toBe(0n);
@@ -279,7 +240,6 @@ describe('presenters', () => {
     expect(wire.close).toBe('100.25');
     expect(typeof wire.bid).toBe('string');
     expect(typeof wire.last).toBe('string');
-    // Without a stats argument the rollups stay null — never invented.
     expect(wire.high).toBeNull();
     expect(wire.baseVolume).toBeNull();
   });
@@ -313,7 +273,6 @@ describe('presenters', () => {
     expect(wire.amount).toBe('0.25');
     expect(wire.cost).toBe('24.875');
     expect(typeof wire.price).toBe('string');
-    // No private fields on the wire object.
     expect('userId' in wire).toBe(false);
     expect('user_id' in wire).toBe(false);
   });
@@ -887,8 +846,6 @@ describe('public REST routes', () => {
     await app.close();
   });
 
-  // ── OHLCV ────────────────────────────────────────────────────────────────
-
   const candle = {
     openTimeMs: 1_700_000_000_000,
     open: parseAmount('100'),
@@ -904,11 +861,8 @@ describe('public REST routes', () => {
     expect(res.statusCode).toBe(200);
     const body = res.json() as unknown[];
     expect(body).toHaveLength(1);
-    // [timestamp, open, high, low, close, volume] — the contract's own shape.
     expect(ohlcvSchema.safeParse(body[0]).success).toBe(true);
     expect(body[0]).toEqual([1_700_000_000_000, '100', '105.5', '99', '101.25', '12.5']);
-    // Every price is a decimal string. A float here would lose the ledger's 18
-    // places on the way to a chart that people trade from.
     for (const field of (body[0] as unknown[]).slice(1)) expect(typeof field).toBe('string');
     await app.close();
   });
@@ -983,11 +937,6 @@ describe('public REST routes', () => {
     await app.close();
   });
 
-  /**
-   * A market that has never traded has no candles. That is an honest empty
-   * chart — and critically NOT a zero-filled series, which would put a price of
-   * 0 on a chart somebody trades from.
-   */
   it('GET /api/v1/ohlcv/:symbol returns empty for a market that has never traded', async () => {
     const app = await build(deps({ candles: async () => [] }));
     const res = await app.inject({ method: 'GET', url: '/api/v1/ohlcv/BTC%2FUSDT?timeframe=1m&limit=500' });
@@ -1024,13 +973,6 @@ describe('public REST routes', () => {
     await app.close();
   });
 
-  // ── Funding rate ─────────────────────────────────────────────────────────
-
-  /**
-   * Declared in REST_ROUTES and previously not mounted at all, so it answered
-   * Fastify's generic 404 — indistinguishable from a bad URL or a broken
-   * deploy. It is now a typed refusal, and above all NOT a fabricated "0".
-   */
   it('GET /api/v1/funding-rate/:symbol refuses a spot market with NotSupported, not a made-up rate', async () => {
     const app = await build();
     const res = await app.inject({ method: 'GET', url: '/api/v1/funding-rate/BTC%2FUSDT' });
@@ -1038,7 +980,6 @@ describe('public REST routes', () => {
     const body = res.json();
     expect(body.code).toBe('NotSupported');
     expect(body.intafacedCode).toBe('trade.funding_rate_spot_market');
-    // The refusal must not carry a number a client could mistake for a rate.
     expect(body.fundingRate).toBeUndefined();
     expect(JSON.stringify(body)).not.toMatch(/fundingRate/);
     await app.close();
@@ -1101,11 +1042,6 @@ describe('public REST routes', () => {
     await app.close();
   });
 
-  /**
-   * D26-P1-T1a public door: public mark uses the same liquidation-gated port as
-   * index.ts (`futuresJobs.markPrice` → `markPriceFromQuote`). A book that only
-   * has last-trade must not appear as markPrice on the wire.
-   */
   it('GET /api/v1/funding-rate/:symbol markPrice is null when the mark port only has last-trade', async () => {
     const perp = fakeMarket({
       id: '11111111-1111-4111-8111-111111111111',
@@ -1174,11 +1110,6 @@ describe('public REST routes', () => {
     await app.close();
   });
 
-  /**
-   * The whole point of the taxonomy: every failure on this surface validates
-   * against `exchangeErrorSchema`, so a CCXT client can branch on the class
-   * instead of pattern-matching our internal strings.
-   */
   it('answers every public failure in the CCXT error shape', async () => {
     const app = await build(
       deps({
@@ -1227,7 +1158,6 @@ describe('public REST routes', () => {
         );
         const res = await app.inject({ method: 'GET', url: '/api/v1/funding-rate/BTC%2FUSDT-PERP' });
         expect(res.statusCode).toBe(200);
-        // Only the published quote's own next time goes out: never the last stamp plus an interval.
         expect(res.json().nextFundingTimestamp, String(next)).toBe(next);
         await app.close();
       }

@@ -6,13 +6,6 @@ import { fileURLToPath } from 'node:url';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { hostedCheckoutHeaders, hostedCheckoutLocation, isHostedCheckoutPath, upstreamRedirectMode } from './hosted-checkout-proxy.js';
 
-/**
- * The hosted checkout through the edge (J-merchant-04 step 4). svc-pay answers
- * "Continue" with a 303 to the session page and sends its own security headers;
- * the edge used to refuse the redirect (a 502 for every payer) and drop the
- * headers. The second half boots the real entrypoint against a PAY_URL stub.
- */
-
 const HERE = dirname(fileURLToPath(import.meta.url));
 const ENTRYPOINT = join(HERE, 'index.ts');
 
@@ -78,7 +71,6 @@ async function freePort(): Promise<number> {
 }
 
 beforeAll(async () => {
-  // svc-pay's checkout routes, as far as the edge can tell.
   stub = createServer((req, res) => {
     req.resume();
     req.on('end', () => {
@@ -139,9 +131,7 @@ beforeAll(async () => {
     if (child.exitCode !== null) throw new Error(`svc-edge exited with ${child.exitCode}:\n${output}`);
     try {
       if ((await fetch(`${edgeBase}/health`)).ok) return;
-    } catch {
-      // not listening yet
-    }
+    } catch {}
     await new Promise((r) => setTimeout(r, 250));
   }
   throw new Error(`svc-edge never became reachable:\n${output}`);

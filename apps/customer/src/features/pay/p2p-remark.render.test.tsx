@@ -6,8 +6,6 @@ import { ReportRemark } from './p2p-remark';
 import type { PersonalPayApi } from './pay-api';
 import type { RemarkCase, Trade } from './schemas';
 
-/** J-p2p-04 #5 (P-ads-merchant-19): the payer reads the payment-note rules; either party reports a sensitive remark. */
-
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 let host: HTMLDivElement;
 let root: Root | null = null;
@@ -47,13 +45,11 @@ const trade = (status: Trade['status'] = 'fiat_sent', escrowedAt: string | null 
   contract: null,
   mismatch: null,
 });
-/** A pay client whose own-case read answers `own` (none by default). */
 const payWith = (
   methods: Partial<PersonalPayApi>,
   mine: RemarkCase | null = null,
   againstMe: { caseId: string; openedAt: string } | null = null,
 ) => payOf({ remarkCase: async () => ({ ok: true as const, data: { mine, againstMe } }), ...methods });
-/** A pay client with only the calls the test reads: each one it writes is checked against the real client. */
 const payOf = (fake: Partial<PersonalPayApi>): PersonalPayApi => fake as PersonalPayApi;
 const reported = (caseId: string): RemarkCase => ({
   id: caseId,

@@ -1,10 +1,3 @@
-//! How svc-agents is started: the fleet's compose file runs this crate's binary in its own image, after its own
-//! `migrate` one-shot, with the owner's blanks left blank. It holds the pins the TypeScript service's tests held on how
-//! it was started: `academy-url-compose-pin.test.ts`, `identity-url-compose-pin.test.ts`,
-//! `jwt-access-ttl-issuer-audience-compose-pin.test.ts`, `oplog/compose-pin.test.ts`,
-//! `upstream-auth-header-prefix-compose-pin.test.ts` and `usage-window-timeout-compose-pin.test.ts`. Their checks on
-//! `env.ts` are held here on `src/env.rs`'s source and, for what each field loads as, by `env_parity.rs` (every
-//! recorded environment answered as `env.ts` did).
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -18,7 +11,6 @@ const ENV_EXAMPLE: &str = include_str!("../../../.env.example");
 const ENV_RS: &str = include_str!("../src/env.rs");
 const MAIN_RS: &str = include_str!("../src/main.rs");
 
-/// `composeServiceBlock(compose, name)`: the service's lines, up to the next top-level service.
 fn block(name: &str) -> String {
     let lines: Vec<&str> = COMPOSE.split('\n').collect();
     let header = format!("  {name}:");
@@ -33,12 +25,10 @@ fn block(name: &str) -> String {
     lines[start..end].join("\n")
 }
 
-/// Lines that are exactly `line` (trimmed).
 fn count(haystack: &str, line: &str) -> usize {
     haystack.lines().filter(|l| l.trim() == line).count()
 }
 
-/// Lines that assign `key` (`<indent>KEY:`).
 fn assignments(haystack: &str, key: &str) -> usize {
     let lead = format!("{key}:");
     haystack
@@ -47,7 +37,6 @@ fn assignments(haystack: &str, key: &str) -> usize {
         .count()
 }
 
-/// The source with `//` comments dropped, so a commented-out line proves nothing.
 fn live(src: &str) -> String {
     src.lines()
         .filter(|l| !l.trim_start().starts_with("//"))
@@ -92,9 +81,6 @@ fn compose_runs_the_rust_binary_on_4008_after_its_own_migrations() {
     }
 }
 
-/// `academy-url-compose-pin.test.ts` and `identity-url-compose-pin.test.ts`: the Coach's curriculum, identity and the
-/// ledger are each pinned once on the fleet network; the ledger is required with no localhost default, identity is
-/// optional with none.
 #[test]
 fn the_outside_services_are_pinned_once_and_never_guessed() {
     let b = block("svc-agents");
@@ -107,22 +93,18 @@ fn the_outside_services_are_pinned_once_and_never_guessed() {
         assert_eq!(assignments(&b, key), 1, "{key} is set once");
     }
     assert!(!b.contains("localhost:4001"));
-    // env.rs: LEDGER_URL is a required URL; IDENTITY_URL is among the optional URLs; no localhost default.
     let env = live(ENV_RS);
     assert!(env.contains("o.url(\"LEDGER_URL\");"));
     assert!(env.contains(
         "for k in [\"IDENTITY_URL\", \"ACADEMY_URL\", \"SUPPORT_URL\", \"TRADE_URL\"] {"
     ));
     assert!(!env.contains("localhost:4001") && !env.contains("localhost:4002"));
-    // main.rs: the ledger client is built from LEDGER_URL only; a blank IDENTITY_URL builds no identity port.
     let main = live(MAIN_RS);
     assert!(main.contains("&str_of(\"LEDGER_URL\")"));
     assert!(main.contains("env.str(\"IDENTITY_URL\").filter(|u| !u.is_empty())"));
     assert!(!main.contains("localhost:4001") && !main.contains("localhost:4002"));
 }
 
-/// `jwt-access-ttl-issuer-audience-compose-pin.test.ts` and `upstream-auth-header-prefix-compose-pin.test.ts`: each
-/// reaches the container once with the loader's default; no operator signing secret is invented for this service.
 #[test]
 fn the_token_settings_and_the_upstream_auth_reach_the_container_with_the_loaders_defaults() {
     let b = block("svc-agents");
@@ -158,9 +140,6 @@ fn the_token_settings_and_the_upstream_auth_reach_the_container_with_the_loaders
     assert!(env.contains("o.string(\"AGENTS_UPSTREAM_AUTH_PREFIX\", \"\");"));
 }
 
-/// `usage-window-timeout-compose-pin.test.ts`: the billing window, metering switch and fee asset refuse `compose up`
-/// when unset or blank (never 60, never true, never `IFC`); the timeout is 60000; the fee asset is required in env.rs;
-/// the provider stays `mock`.
 #[test]
 fn the_billing_window_and_the_metering_switch_are_never_invented() {
     let b = block("svc-agents");
@@ -214,8 +193,6 @@ fn the_billing_window_and_the_metering_switch_are_never_invented() {
     assert!(env.contains("int_issues(window, 1, 1440)") && env.contains("1440 % n != 0"));
 }
 
-/// `oplog/compose-pin.test.ts`: the operator log's three owner values are blank-is-unset in env.rs, passed key-only
-/// once, and blank in `.env.example`.
 #[test]
 fn the_operator_log_owner_values_pass_through_blank() {
     let b = block("svc-agents");
@@ -249,8 +226,6 @@ fn the_operator_log_owner_values_pass_through_blank() {
     }
 }
 
-/// #6044: the spend-hold reconciler's max age is blank-is-unset in env.rs, passed key-only once, and blank in
-/// `.env.example` (no default age).
 #[test]
 fn the_spend_hold_max_age_owner_value_passes_through_blank() {
     let b = block("svc-agents");
@@ -286,7 +261,6 @@ impl Drop for TempEnvFile {
     }
 }
 
-/// Every `${VAR:?...}` variable name in `text` (skipping YAML comment lines).
 fn required_compose_vars(text: &str) -> std::collections::BTreeSet<String> {
     let mut vars = std::collections::BTreeSet::new();
     for line in text.lines() {
@@ -310,8 +284,6 @@ fn required_compose_vars(text: &str) -> std::collections::BTreeSet<String> {
     vars
 }
 
-/// `.env.example` without `AGENTS_FEE_ASSET_ID`, with every other `:?` compose variable filled so only
-/// `AGENTS_FEE_ASSET_ID` varies when evaluating `docker compose config`.
 fn compose_env_without_fee_asset() -> String {
     let mut out = String::new();
     let mut set = std::collections::BTreeSet::new();
@@ -376,8 +348,6 @@ fn run_compose_config(root: &std::path::Path, env_contents: &str) -> std::proces
     .expect("docker compose must be available to evaluate docker-compose.apps.yml")
 }
 
-/// Issue #4552: actual `docker compose config` evaluation refuses when `AGENTS_FEE_ASSET_ID` is unset or blank, and
-/// passes an explicit owner asset through to `svc-agents` unchanged (never inventing `IFC`).
 #[test]
 fn compose_config_refuses_unset_or_blank_fee_asset_and_passes_explicit_asset() {
     let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))

@@ -1,8 +1,6 @@
 import { defineCopy } from '../../../../shared/i18n';
 
-// English source only (UI-SPEC 4.4); other languages fall back to English. Plain money words: no internal terms.
 const messages = {
-  // Page
   'Buy crypto': 'Buy crypto',
   Trade: 'Trade',
   'Order history': 'Order history',
@@ -11,7 +9,6 @@ const messages = {
   'Sell crypto in a few steps': 'Sell crypto in a few steps',
   'Sell crypto intro': 'Sell a coin offered here for USDT or USDC, added to your balance.',
   'Buy crypto intro': 'Buy a coin offered here, paid from your USDT or USDC balance.',
-  // Card
   'Buy or sell': 'Buy or sell',
   Buy: 'Buy',
   Sell: 'Sell',
@@ -28,7 +25,6 @@ const messages = {
   'Available loading': 'Available —',
   Max: 'Max',
   'Estimated price': 'Estimated price',
-  // The price's freshness, in the words the old kit's chip used.
   'Price live': 'Live',
   'Price stale': 'Stale',
   'Price refused word': 'Refused',
@@ -54,12 +50,10 @@ const messages = {
   'Not enough {asset}. You have {value} available.': 'Not enough {asset}. You have {value} available.',
   'Couldn’t check this order': 'We couldn’t check this order. Nothing was sent.',
   'Couldn’t work out Max': 'We couldn’t work out the most you can use. Enter an amount instead.',
-  // Coin picker
   'Choose a coin': 'Choose a coin',
   'Search coins': 'Search coins',
   'No coin matches': 'No coin matches “{query}”.',
   'Change coin': 'Change coin',
-  // Review
   'Review your buy': 'Review your buy',
   'Review your sell': 'Review your sell',
   'Review hint': 'Check the numbers. Nothing is bought until you confirm.',
@@ -86,7 +80,6 @@ const messages = {
   'Confirm buy': 'Confirm buy',
   'Confirm sell': 'Confirm sell',
   Sending: 'Sending…',
-  // Result
   'You bought {amount} {coin}': 'You bought {amount} {coin}',
   'You sold {amount} {coin}': 'You sold {amount} {coin}',
   Paid: 'Paid',
@@ -100,7 +93,6 @@ const messages = {
   'Still working title': 'Your order is still being worked on',
   'Still working body': 'Check Activity for the result before placing another.',
   'Try again': 'Try again',
-  // Unknown outcome and blocks
   'Not confirmed title': 'We couldn’t confirm this order',
   'Not confirmed body': 'It may have gone through. Check Activity before trying again.',
   'Check order': 'Check order',
@@ -114,7 +106,6 @@ const messages = {
   'Other tab': 'Another tab is sending an order. Wait for it to finish, then try again.',
   'No safe storage': 'This browser can’t keep a safe record of the order, so we haven’t sent it. Use a current Chrome, Safari or Firefox.',
   'Sign in again': 'Your session ended. Sign in to carry on.',
-  // States
   'Couldn’t load coins': 'Couldn’t load coins.',
   Retry: 'Try again',
   'No coins title': 'No coins to buy right now',
@@ -123,7 +114,6 @@ const messages = {
   'Venue spot title': 'Buy on the spot desk',
   'Venue spot body': 'These coins trade on the spot desk, at the venue’s own prices.',
   'Buy {coin} on the spot desk': 'Buy {coin} on the spot desk',
-  // Your orders
   'Your orders': 'Your orders',
   'Your orders hint': 'Open orders first, then your latest finished ones.',
   Time: 'Time',
@@ -153,7 +143,39 @@ const messages = {
   'Still open': 'The order is still open. You can cancel it again if you still want to.',
   'Still being checked': 'The order is still being checked. Look again in a moment.',
   'Open in Activity': 'Open in Activity',
-  // Names we can say without guessing
+  Receipt: 'Receipt',
+  Keypad: 'Amount keys',
+  Delete: 'Delete',
+  'Trade page words': 'Buy, sell or convert in one sheet. More order types are on the desk.',
+  'Connect to trade title': 'Connect your wallet to trade',
+  'Connect to trade body': 'Buying and selling here uses your own trading account, signed by your wallet. We hold none of it.',
+  Half: 'Half',
+  'Available word': 'Available',
+  'Per coin in': 'per coin, {quote}',
+  'Fee at review buy': 'The venue’s, shown at review · ours none on a buy',
+  'Fee at review sell': 'The venue’s and ours, shown at review',
+  'Protection at review': 'Set from the live price at review',
+  'More order types on the desk': 'More order types on the desk',
+  'Add to buy': 'Add {asset} to buy',
+  'Nothing to sell': 'No {coin} to sell',
+  TEST: 'TEST',
+  'From your wallet': 'From your wallet to your trading account',
+  'Buy {coin} first': 'Buy {coin} first',
+  'Our fee': 'Our fee',
+  'Ours none on a buy': 'None on a buy',
+  'Trading account balance': '{asset} balance, trading account',
+  'Checking with the venue': 'Checking with the venue',
+  'Open first': 'Open first',
+  'Trading account': 'Trading account',
+  'Available to trade': 'Available to trade',
+  'Set aside for open orders': 'Set aside for open orders',
+  'You paid {amount}': 'You paid {amount}',
+  'Waiting limit converts': 'Waiting limit converts',
+  'No limit converts waiting': 'No limit converts waiting.',
+  'Convert {amount} to {to}': 'Convert {amount} to {to}',
+  'When the price reaches {price}': 'When the price reaches {price}',
+  'More order types': 'More order types',
+  'Open the desk': 'Open the desk',
   Bitcoin: 'Bitcoin',
   Ethereum: 'Ethereum',
 } as const;
@@ -162,7 +184,6 @@ export const buyCopy: ReturnType<typeof defineCopy<typeof messages>> = defineCop
 
 const nameKey = { BTC: 'Bitcoin', ETH: 'Ethereum' } as const satisfies Record<string, keyof typeof messages>;
 
-/** The plain name for a coin we can name, else null (the ticker then stands alone). */
 export function coinName(base: string, copy: Pick<ReturnType<typeof buyCopy.useCopy>, 't'>): string | null {
   return base in nameKey ? copy.t(nameKey[base as keyof typeof nameKey]) : null;
 }

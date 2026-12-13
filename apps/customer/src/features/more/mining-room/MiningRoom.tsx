@@ -1,4 +1,3 @@
-// volt-room: /mining
 import { useState } from 'react';
 import { Button, Field, Tag, Text } from '@intafaced/ui/lit';
 import { CatalogueTemplate, KeyValue, SectionTabs } from '@intafaced/ui/lit/templates';
@@ -33,7 +32,6 @@ import { EmptyNote, FailureNote, Section, Waiting } from '../volt-parts';
 type Read<T> = { resource: Resource<T>; reload: () => void };
 type Failed = Extract<ApiResult<unknown>, { ok: false }>;
 
-/** Each section's own address; /mining itself is the overview. */
 const SECTION_PATHS: Readonly<Record<Exclude<MiningTab, 'Overview'>, string>> = {
   Workers: '/mining/workers',
   Shares: '/mining/shares',
@@ -41,12 +39,6 @@ const SECTION_PATHS: Readonly<Record<Exclude<MiningTab, 'Overview'>, string>> = 
   Status: '/mining/status',
 };
 
-/**
- * /mining on the kit (J-more-catalogue-05 #1 to #3): the verdict on the pool and its journey, what the pool is, how to
- * connect a rig, the miner secret, and the reachability test. The same reads and words as the overview tab of the old
- * room (`../MiningAvailability.tsx`), which the section addresses still draw; each other section's button opens its
- * own address, keeping the simulated view when this one is simulated.
- */
 export function MiningRoom({ paper }: { paper: boolean }) {
   const health = useMiningHealth();
   const probe = usePoolProbe();
@@ -93,7 +85,6 @@ export function MiningRoom({ paper }: { paper: boolean }) {
   );
 }
 
-/** The verdict on the pool from its public liveness, and each journey step with whether it can start and why not. */
 function PoolJourney({ health }: { health: Read<MiningHealth> }) {
   const { Copy, t } = miningDepthCopy.useCopy();
   const { reading, loading, verdict, steps } = useMiningJourney(health);
@@ -151,7 +142,6 @@ function PoolJourney({ health }: { health: Read<MiningHealth> }) {
   );
 }
 
-/** What the pool is: each published section, or "Not set" with nothing invented; a wholly blank overview is all unset. */
 function OverviewView({ read }: { read: Read<PoolOverview> }) {
   const { t } = miningPoolCopy.useCopy();
   const { resource } = read;
@@ -178,7 +168,6 @@ function OverviewView({ read }: { read: Read<PoolOverview> }) {
   );
 }
 
-/** How to point a rig at the pool: each value with its copy button, and the worker name for the rig typed here. */
 export function ConnectView({ read }: { read: Read<PoolConnection> }) {
   const { t } = miningPoolCopy.useCopy();
   const [rig, setRig] = useState('');
@@ -243,10 +232,6 @@ export function ConnectView({ read }: { read: Read<PoolConnection> }) {
   );
 }
 
-/**
- * The account's miner secret, which the rig sends as its password. A new one is shown once, here, with its copy button;
- * after that the room only says when it was issued. Issuing again replaces it, and the old one stops working.
- */
 function SecretView({ read, issue }: { read: Read<MinerSecretStatus>; issue: () => Promise<ApiResult<IssuedMinerSecret>> }) {
   const { t } = miningPoolCopy.useCopy();
   const { timeZone } = usePreferences();
@@ -259,8 +244,6 @@ function SecretView({ read, issue }: { read: Read<MinerSecretStatus>; issue: () 
     setFailure(null);
     const result = await issue();
     setBusy(false);
-    // No re-read after an issue: the answer carries its own issue time, and a re-read that failed would hide the secret
-    // the person sees only this once.
     if (result.ok) setShown(result.data);
     else setFailure(result);
   }
@@ -307,10 +290,7 @@ function CopyLine({
   label: string;
   copyLabel: string;
   value: string | null;
-  /** What the line reads when the value itself is no text for a person (a long id, a test machine's address); the copy
-   *  button still copies `value`. */
   shown?: string;
-  /** What shows in place of a missing value; "Not set" unless said. */
   empty?: string;
 }) {
   const { t } = miningPoolCopy.useCopy();
@@ -319,7 +299,6 @@ function CopyLine({
     <div>
       <dt>{label}</dt>
       <dd>
-        {/* A value is code; its absence is words, so the hint reads as a hint and not as a value to copy. */}
         {value === null ? (
           <span className="lt-hint" data-testid={id}>
             {empty ?? t('notSet')}
@@ -340,7 +319,6 @@ function CopyLine({
   );
 }
 
-/** The reachability test: one connect from the pool's own network to its published address; the last answer stays shown. */
 export function ProbeView({ state, onPress }: { state: ProbeState; onPress: () => void }) {
   const { t } = miningPoolCopy.useCopy();
   const code = state.status === 'failed' ? state.failure.code : undefined;

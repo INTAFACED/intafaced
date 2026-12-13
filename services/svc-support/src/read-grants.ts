@@ -28,30 +28,9 @@ import { SupportError } from './support-service.js';
 import type { VerificationAuditRow } from './verification-checks.js';
 import type { VenueLinkOwner, VenueWithdrawalOwner } from './ticket-links.js';
 
-/**
- * A CUSTOMER'S GRANT FOR SUPPORT TO READ (J-support-public-20 #2, RC-support-public-01; owner row d115, 17 Nov 2026).
- *
- * The desk may not read a customer's balance or withdrawal destination from a request until the customer, on their own
- * request, grants support a read for a set time. The newest grant is the one that counts: it ends at its own time, and
- * a new grant replaces it. Without a live grant every read refuses `support.read_grant_required` (`none` or `expired`)
- * and nothing is asked of any owner.
- *
- * Under a live grant the figure comes from its owner, asked for the request's own customer (never one the agent names):
- * the balance from svc-trade, the destination of each withdrawal linked to the request from svc-pay (from svc-trade, a
- * venue withdrawal, with the custody layer off). An owner that is
- * not wired, or gave no answer, refuses `support.disclosure_unwired` naming it. Fills have no door yet and refuse the
- * same way. svc-support stores no figure.
- *
- * Each answered read is one append-only row the customer reads on their request (what, who, when), written before the
- * answer leaves: a read that cannot be listed is not answered. Every ask, answered or refused, is also a row of the
- * desk's own audit with the operator. A closed request takes no grant and opens no read. Nothing here moves or posts
- * money.
- */
-
 const READ_GRANT_REQUIRED = 'support.read_grant_required' as const;
 const READ_WITHDRAWAL_UNLINKED = 'support.read_withdrawal_unlinked' as const;
 
-/** The figures' owners, asked as svc-support. Each answers null when it gave no verified answer. */
 export interface ReadOwners {
   balance?: (userId: string) => Promise<SupportCustomerBalances | null>;
   destinations?: (input: { userId: string; withdrawalIds: string[] }) => Promise<SupportWithdrawalDestination[] | null>;
@@ -59,13 +38,10 @@ export interface ReadOwners {
 
 type StoredGrant = { grantedAt: string; expiresAt: string };
 
-/** Where grants and the customer's list of reads are kept. Both only ever grow. */
 export interface ReadGrantBook {
   grant(row: { ticketId: string; userId: string } & StoredGrant): Promise<void>;
-  /** The newest grant on the request, or null when the customer gave none. */
   latest(ticketId: string): Promise<StoredGrant | null>;
   recordRead(row: { ticketId: string } & SupportReadRow): Promise<void>;
-  /** The request's reads, newest first. */
   reads(ticketId: string, limit: number): Promise<SupportReadRow[]>;
 }
 
@@ -127,18 +103,14 @@ export class SqlReadGrantBook implements ReadGrantBook {
 }
 
 type TicketReader = {
-  /** The ticket for its owner, or for an operator: one outside their sight answers `support.not_found`. */
   getTicket(input: { userId: string; ticketId: string; asOperator?: boolean }): Promise<SupportTicket>;
 };
 
 export interface ReadGrantParts {
   readonly book: ReadGrantBook;
   readonly support: TicketReader;
-  /** The ids of the withdrawals linked to a request (`ticket-links.ts`). */
   readonly linkedWithdrawals: (ticketId: string) => Promise<string[]>;
-  /** Left out, none is wired: every read under a grant refuses naming its owner. */
   readonly owners?: ReadOwners;
-  /** The desk's own audit of every ask (`support.verification_audit`). */
   readonly audit?: (row: VerificationAuditRow) => Promise<void>;
   readonly now?: () => Date;
 }
@@ -164,10 +136,8 @@ export class ReadGrants {
     return { ticketId, grantedAt: grant.grantedAt, expiresAt: grant.expiresAt, active: Date.parse(grant.expiresAt) > at.getTime() };
   }
 
-  /** The customer, on their own request, grants support a read for `seconds`. Someone else's request is not found. */
   async grant(userId: string, input: { ticketId: string; seconds: number }): Promise<SupportReadGrant> {
     const ticket = await this.support.getTicket({ userId, ticketId: input.ticketId });
-    // Only the request's own customer grants: an operator reading as staff is never the one who gives permission.
     if (ticket.userId !== userId) throw new SupportError('ticket not found', 'support.not_found');
     if (ticket.status === 'closed') throw new SupportError('a closed request takes no grant', 'support.ticket_closed');
     const at = this.now();
@@ -176,7 +146,6 @@ export class ReadGrants {
     return this.view(ticket.id, grant, at);
   }
 
-  /** The customer's own view: the newest grant on their request and each read the desk was answered. */
   async access(userId: string, ticketId: string): Promise<SupportReadAccess> {
     const ticket = await this.support.getTicket({ userId, ticketId });
     if (ticket.userId !== userId) throw new SupportError('ticket not found', 'support.not_found');
@@ -188,7 +157,6 @@ export class ReadGrants {
     };
   }
 
-  /** One read by the desk. Refused without the customer's live grant; answered from the owner, and listed, with one. */
   async read(operatorId: string, ticketId: string, kind: SupportDisclosureKind): Promise<SupportDisclosure> {
     const ticket = await this.support.getTicket({ userId: operatorId, ticketId, asOperator: true });
     const at = this.now();
@@ -217,14 +185,12 @@ export class ReadGrants {
       if (withdrawalIds.length === 0) return fail(READ_WITHDRAWAL_UNLINKED, 'no withdrawal is linked to this request');
       if (!this.owners.destinations) return unwired('serves the desk no read door here');
       const withdrawals = await this.owners.destinations({ userId: ticket.userId, withdrawalIds }).catch(() => null);
-      // Only the linked withdrawals are an answer: anything else is no answer at all.
       if (withdrawals === null || withdrawals.some((row) => !withdrawalIds.includes(row.withdrawalId)))
         return unwired('gave no verified answer');
       answer = { kind, readAt, grantExpiresAt: grant.expiresAt, withdrawals };
     } else {
       return unwired('serves the desk no read door yet');
     }
-    // Listed to the customer before the answer leaves: a read that cannot be listed is not answered.
     await this.book.recordRead({ ticketId: ticket.id, kind, readBy: operatorId, readAt });
     await trail('read');
     return answer;
@@ -233,11 +199,6 @@ export class ReadGrants {
 
 type S2s = { signer: ServiceSigner; mode: ServiceAuthMode };
 
-/**
- * svc-trade's balance door and svc-pay's destination door, each signed as svc-support. Any failure is no answer (null).
- * With the custody layer off (`venueWithdrawals` given), a linked withdrawal is a venue withdrawal and its destination is
- * svc-trade's answer instead; svc-trade's balance door answers from the venue on its own switch.
- */
 export function createReadOwners(input: {
   tradeUrl?: string;
   payUrl?: string;
@@ -293,11 +254,6 @@ export function createReadOwners(input: {
   return owners;
 }
 
-/**
- * svc-trade's venue withdrawals door (`SUPPORT_VENUE_WITHDRAWALS_READ`), signed as svc-support: of these keys, the
- * customer's own signed venue withdrawals with where each goes. Any failure is no answer (null). Null with no URL or
- * no secret.
- */
 export function createVenueWithdrawalsClient(input: { tradeUrl?: string; internalSecret: string; s2s?: S2s }): VenueWithdrawalOwner | null {
   if (!input.tradeUrl || !identitySecretSet(input.internalSecret)) return null;
   const baseUrl = input.tradeUrl;
@@ -318,11 +274,6 @@ export function createVenueWithdrawalsClient(input: { tradeUrl?: string; interna
   };
 }
 
-/**
- * svc-trade's venue links door (`SUPPORT_VENUE_LINKS_READ`), signed as svc-support: of these keys, the customer's own
- * venue orders or deposits, each with whether its outcome is unresolved. Any failure is no answer (null). Null with no
- * URL or no secret.
- */
 export function createVenueLinksClient(input: { tradeUrl?: string; internalSecret: string; s2s?: S2s }): VenueLinkOwner | null {
   if (!input.tradeUrl || !identitySecretSet(input.internalSecret)) return null;
   const baseUrl = input.tradeUrl;

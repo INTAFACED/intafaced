@@ -7,17 +7,6 @@ import { VENUE_POLL_MS } from './poll';
 import { READ_STALE, useFreshAsOf, useVenueRead, type SharedRead, setLiveMarketForTests, type LiveRead } from './shared-read';
 import type { LiveChannel, LiveMarket, LiveUpdate, LiveWatcher } from './live-market';
 
-/**
- * Unit card — one read per market across the desk's panels
- *
- * 1. Promise: every panel showing one market's read (the ticket and its preview on best prices, the book and the ladder,
- *    the positions and the ticket on an account) shares one loop, so the venue is asked once per interval however many
- *    panels the desk mounts; the venue weight the beta spends stays what one panel costs.
- * 2. Break: each panel ran its own `usePolled`, so two panels on one market made two requests every interval.
- * 3. Done bar: two panels on one key make one request at mount and one per interval; a third panel mounted later adds
- *    none and shows the answer at once; the last to leave stops the reads; a refusal keeps the last answer; `reload`
- *    reads once for everyone; a different key is its own read.
- */
 let root: Root;
 let host: HTMLDivElement;
 const seen = new Map<string, SharedRead<number>>();
@@ -151,11 +140,6 @@ it('a refused read is tried again after its own shorter wait, then keeps its int
   expect(load).toHaveBeenCalledTimes(2);
 });
 
-/**
- * After an outage or a sleep, old prices must not look live. One failed read keeps the answer (nothing flickers);
- * past max(30 s, 3 intervals) with no good answer the answer goes and the failure stays beside it, whether the reads
- * fail, hang, or the laptop slept through them.
- */
 describe('an answer too old to show', () => {
   const down = { ok: false, reason: 'unreachable', code: 'trade.venue.venue_down', message: 'down' } as ApiResult<number>;
   const advance = (ms: number) => act(async () => void (await vi.advanceTimersByTimeAsync(ms)));
@@ -202,7 +186,6 @@ describe('an answer too old to show', () => {
     const load = vi.fn(async (_signal: AbortSignal) => answer);
     await act(async () => root.render(<Panel name="positions" load={load} readKey="p:0xabc:true" />));
     await flush();
-    // The wall clock moves eight hours while no timer runs, as a laptop asleep.
     vi.setSystemTime(Date.now() + 8 * 3_600_000);
     answer = down;
     await tick();
@@ -211,17 +194,6 @@ describe('an answer too old to show', () => {
   });
 });
 
-/**
- * Unit card — an answer that reads the same is not drawn again
- *
- * 1. Promise: a desk with nothing changing draws nothing again but its "as of" lines; a part of an answer that didn't
- *    change keeps its identity, so a panel that shows only that part can skip its redraw.
- * 2. Break: the venue stamps every answer with a new `asOf` and every poll parses a new object, so each read published a
- *    new answer and the whole desk redrew about twice a second with nothing changed.
- * 3. Done bar: the same content under a new `asOf` publishes nothing, and moves only `useFreshAsOf`; a changed row
- *    publishes a new answer whose unchanged rows are the old ones; the same refusal read again (a new request id each
- *    time) publishes nothing.
- */
 type Row = { symbol: string; price: string };
 type Stamped = { asOf: string; value: Row[] };
 const drawn = { panel: 0, line: 0 };
@@ -271,16 +243,6 @@ describe('an answer that reads the same', () => {
   });
 });
 
-/**
- * Unit card — a shared read fed by the live stream
- *
- * 1. Promise: a read with a live channel shows each update as it comes and stops reading the venue while the stream is
- *    live; the moment the stream is down it reads at once and every interval again; an answer older than 30 s whose
- *    reads fail is dropped (an old price is missing, not live).
- * 2. Break: the desk read its book, best prices and candles every 2 s and nothing was live; a failed read kept its answer
- *    on screen for ever.
- * 3. Done bar: the cases below.
- */
 describe('useVenueRead with a live channel', () => {
   let watchers: { channel: LiveChannel; watcher: LiveWatcher; stopped: boolean }[];
   let was: LiveMarket;
@@ -361,12 +323,6 @@ describe('useVenueRead with a live channel', () => {
   });
 });
 
-/**
- * Every widget of the venue desks (futures, perps and spot) reads through the shared store, never its own poll, but for
- * the reads whose load acts for its own caller, which one shared load would do for one panel only: the session read takes
- * the tab's held key into its caller's state, a pending row hands its order up to its own list, and the cancelled-orders
- * read keeps its caller's finished orders.
- */
 const OWN_POLL = new Set(['./VenueSession.tsx', '../screen/desk/VenuePending.tsx', '../screen/desk/venue-order-reads.ts']);
 describe('the venue desks', () => {
   const sources = import.meta.glob(

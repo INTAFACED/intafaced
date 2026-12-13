@@ -1,11 +1,3 @@
-//! Private-wallet ownership proof (`ramps/wallet-ownership.ts`, W-withdraw-17): the customer proves they control a saved
-//! address by signing a message with its key (EIP-191 `personal_sign`). Nothing is paid out to prove anything.
-//!
-//! `start` offers a message naming the address, a proof id and when the offer lapses (the owner's
-//! `BANK_WALLET_PROOF_WINDOW_MINUTES`); `verify` recovers the signer and marks the proof verified for the owner's
-//! `BANK_WALLET_PROOF_VALID_DAYS`. Another signer is refused by name and the offer stays open. Blank window or validity
-//! refuses with its own `_unset` code.
-
 use postgres::{GenericClient, Row};
 use service_kit::approvals::random_uuid;
 use service_kit::json::Json;
@@ -19,16 +11,13 @@ use crate::spaces::space::{at, pg, with};
 
 use super::store::{self, is_uuid, positive_digits};
 
-/// `WalletProofRow`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Proof {
     pub id: String,
     pub user_id: String,
     pub destination_id: String,
-    /// The saved address, lower-case, as it was when the proof started.
     pub address: String,
     pub message: String,
-    /// `pending` or `verified`.
     pub status: String,
     pub expires_at: Instant,
     pub verified_at: Option<Instant>,
@@ -36,14 +25,12 @@ pub struct Proof {
     pub signature: Option<String>,
 }
 
-/// `EntryProofs`: an entry's newest offer still `pending` and newest `verified` proof.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct EntryProofs {
     pub pending: Option<Proof>,
     pub verified: Option<Proof>,
 }
 
-/// `Ownership`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Ownership {
     pub state: &'static str,
@@ -68,8 +55,6 @@ impl Ownership {
     }
 }
 
-/// `ownershipOf`: a still-valid verified proof wins over any newer offer; then an open offer; then whatever lapsed. Given
-/// the entry's address now, a proof made for another address is ignored.
 pub fn ownership_of(
     proofs: Option<&EntryProofs>,
     now: Instant,
@@ -124,7 +109,6 @@ pub fn ownership_of(
     }
 }
 
-/// `recoverPersonalSignAddress`, shared with the own moves' proof: the address that signed `message`, lower case.
 pub use crate::automations::own_moves::wallet::recover_personal_sign_address;
 
 fn short(address: &str) -> String {
@@ -137,7 +121,6 @@ fn short(address: &str) -> String {
     )
 }
 
-/// `proofMessage`: the exact text the customer signs.
 pub fn proof_message(address: &str, proof_id: &str, expires_at: Instant) -> String {
     [
         "INTAFACED wallet ownership proof".to_owned(),
@@ -215,7 +198,6 @@ fn proof_of(r: &Row) -> Result<Proof, Refusal> {
     })
 }
 
-/// `latest`: per entry of the customer's, the newest pending offer and the newest verified proof.
 pub fn latest(
     c: &mut impl GenericClient,
     user_id: &str,
@@ -251,7 +233,6 @@ pub fn latest(
     Ok(out)
 }
 
-/// One entry's proofs out of [`latest`].
 pub fn of<'a>(
     latest: &'a [(String, EntryProofs)],
     destination_id: &str,
@@ -262,7 +243,6 @@ pub fn of<'a>(
         .map(|(_, p)| p)
 }
 
-/// `startWalletProof`'s answer.
 pub struct Started {
     pub proof_id: String,
     pub destination_id: String,
@@ -270,8 +250,6 @@ pub struct Started {
     pub expires_at: Instant,
 }
 
-/// `startWalletProof`: offer a message to sign for one of the customer's own saved crypto addresses; an offer still
-/// open for the entry is answered again.
 pub fn start(
     store: &Store,
     window_raw: Option<&str>,
@@ -359,7 +337,6 @@ fn get(
     rows.first().map(proof_of).transpose()
 }
 
-/// `verifyWalletProof`: check a signature for an open offer. The saved address must have signed it.
 pub fn verify(
     store: &Store,
     validity_raw: Option<&str>,
@@ -413,8 +390,6 @@ pub fn verify(
         ));
     }
     let days = validity(validity_raw)?;
-    // The clock is read after the lookups, and the proof is marked only while the offer is still open at that time, so a
-    // signature never lands after the "Sign before" the message promised.
     let now = clock();
     let valid_until = Instant(now.0 + days * 86_400_000);
     let done = with(store, |c| {

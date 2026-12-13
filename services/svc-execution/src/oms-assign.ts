@@ -1,13 +1,3 @@
-/**
- * List orphaned EMS child fills and assign one to a live TWAP/VWAP/POV parent.
- *
- * Desk recovery door. Fill facts come from EMS only — this never invents a
- * print, never posts ledger, never touches matching, and never auto-confirms.
- * Assignment is one-shot: a child that already has a parent in the approved
- * store refuses. Parent remaining is a hard cap — missing leftover refuses
- * rather than inventing unlimited size. Manual prints are a separate book
- * and stay off this list.
- */
 import { parseAmount } from '@intafaced/ledger-client';
 import type { EmsOrderStore } from './oms-ems-store.js';
 import { fillFacts, type ChildFillFacts } from './oms-fill-confirm.js';

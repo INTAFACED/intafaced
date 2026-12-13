@@ -1,13 +1,3 @@
-//! Salary paid in by direct deposit (J-bank-30) against the Rust door on a real Postgres: the checks of the TypeScript's
-//! `salary/salary.db.test.ts` that fall on this part's own calls, each test named after the TypeScript test's words. The
-//! money is the TEST partner's: a credit is one pay-in there, a split leg one guarded partner move into a space, a
-//! reversal one move out, each under its business key and read back once. Customers enter through the tRPC door, the
-//! payroll network through its signed job doors.
-//!
-//! Two unported slices stand in as rows: the space (`spaces.create`, slice `spaces`) and the income sorter
-//! (`sorter.create`, slice `automations`) are written straight into their tables, and the operator's stop
-//! (`partnerStops.set`, slice `ops-desk`) into `bank.partner_stops`, as `tests/partner_db.rs` does. Without
-//! `TEST_DATABASE_URL` each test skips; with `REQUIRE_POSTGRES=1` it fails.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -47,7 +37,6 @@ const HOLDER: &str = "TEST Ada Lovelace";
 const DAY_MS: i64 = 86_400_000;
 
 thread_local! {
-    /// How far this test's clock runs ahead of the wall clock: the TypeScript test moves `now` for the window.
     static AHEAD: Cell<i64> = const { Cell::new(0) };
 }
 
@@ -55,7 +44,6 @@ fn clock() -> Instant {
     Instant(door::system_now().0 + AHEAD.with(Cell::get))
 }
 
-/// svc-ledger's posting freeze as the test sets it: open unless a test closes it.
 #[derive(Clone)]
 struct Posting(Arc<Mutex<bool>>);
 
@@ -75,7 +63,6 @@ struct Bank {
     records: PathBuf,
 }
 
-/// What `make()` varies.
 #[derive(Clone, Copy)]
 struct Make {
     currencies: Option<&'static str>,
@@ -120,7 +107,6 @@ impl Bank {
         self.door.as_ref().unwrap()
     }
 
-    /// `make(over)`: the same partner book and store, this part's wiring rebuilt from the varied environment.
     fn make(&mut self, m: Make) {
         let wiring = Wiring::from_env(&env(self, m)).unwrap();
         self.door = Some(self.door.take().unwrap().with_partner_account(wiring));
@@ -247,7 +233,6 @@ fn encode(s: &str) -> String {
         .collect()
 }
 
-/// A tRPC call as one person: a query is a GET with its input in the URL, a mutation a POST.
 fn trpc(
     b: &Bank,
     user: &str,
@@ -278,10 +263,9 @@ fn query(b: &Bank, path: &str, input: &str) -> (u16, Json) {
     trpc(b, ADA, "GET", path, input, &["bank:read", "bank:write"])
 }
 
-/// The payroll network's signed job call.
 fn job(b: &Bank, path: &str, body: &str) -> (u16, Json) {
-    let headers = // Signed at the door's clock, which a test may move ahead.
-    s2s::legacy_headers("svc-bank", INTERNAL, body, clock().0.div_euclid(1000)).unwrap();
+    let headers =
+        s2s::legacy_headers("svc-bank", INTERNAL, body, clock().0.div_euclid(1000)).unwrap();
     send(
         b,
         "POST",
@@ -291,7 +275,6 @@ fn job(b: &Bank, path: &str, body: &str) -> (u16, Json) {
     )
 }
 
-/// `codeOf`: the refusal's own code (a tRPC cause or a job door's `code`), or `resolved`.
 fn code(answer: &(u16, Json)) -> String {
     if answer.0 == 200 {
         return "resolved".to_owned();
@@ -330,7 +313,6 @@ fn credit_body(network_id: &str, amount: &str, holder: &str, details: &str) -> S
     .compact()
 }
 
-/// `send(networkId, amount, holderName)`: the network's credit to Ada's USD details.
 fn credit(b: &Bank, network_id: &str, amount: &str, holder: &str) -> (u16, Json) {
     job(
         b,
@@ -362,7 +344,6 @@ fn text(v: &Json, path: &[&str]) -> String {
     }
 }
 
-/// `held(spaceId)`: what the partner's own book holds for Ada in USD.
 fn held(b: &Bank, space: Option<&str>) -> String {
     let account = AccountRef {
         user_id: ADA.to_owned(),
@@ -390,7 +371,6 @@ fn salary_moves(b: &Bank, keep: impl Fn(&str) -> bool) -> usize {
         .count()
 }
 
-/// `savings()`: Ada's USD Savings space and her Main, as `spaces.create` and `spaces.ensurePrimary` write them.
 fn savings(db: &TestDb) -> String {
     let mut c = db.client();
     let id: String = c
@@ -413,7 +393,6 @@ fn main_space(db: &TestDb) {
         .unwrap();
 }
 
-/// `split10(spaceId)`: Ada's live USD income sorter, 10% into the space, as `sorter.create` writes it.
 fn split10(db: &TestDb, space: &str) {
     let mut c = db.client();
     let sorter: String = c
@@ -561,8 +540,6 @@ fn n3_n4_n5_credits_once_at_the_partner_splits_10_percent_into_savings_once_and_
         code(&credit(&b, "net-1", "2001", HOLDER)),
         "bank.direct_deposit_conflict"
     );
-    // The ledger posts nothing for money the partner holds: this part holds no ledger client, and the store holds no
-    // row but the credit and its leg.
     assert_eq!(db.count("SELECT count(*) FROM bank.salary_credits"), 1);
     assert_eq!(db.count("SELECT count(*) FROM bank.salary_split_legs"), 1);
 }
@@ -582,7 +559,6 @@ fn n6_returns_a_credit_that_names_another_account_holder_crediting_nothing() {
     assert_eq!(text(&back.1, &["credit", "creditMoveId"]), "null");
     assert_eq!(held(&b, None), "0");
     assert_eq!(move_by_key(&b, "salary:credit:net-2"), None);
-    // Case and spacing do not make a different name.
     assert_eq!(
         text(
             &credit(&b, "net-3", "5", "  test ada   LOVELACE ").1,
@@ -609,7 +585,6 @@ fn n7_reverses_inside_the_window_split_legs_come_back_first_then_the_whole_credi
     assert_eq!(held(&b, None), "0");
     assert_eq!(held(&b, Some(&space)), "0");
     assert_eq!(move_by_key(&b, "salary:reverse:net-4").unwrap().1, "2000");
-    // Asked again, the same reversal: nothing more moves.
     assert_eq!(
         text(&reverse(&b, "net-4").1, &["credit", "reversalMoveId"]),
         text(&reversed.1, &["credit", "reversalMoveId"])
@@ -624,7 +599,6 @@ fn a_split_or_reversal_move_asks_the_posting_freeze_and_the_operator_stop_and_mo
     let b = bank(&db);
     let space = savings(&db);
     split10(&db, &space);
-    // Frozen: the network's pay-in lands (the partner's own act), but our split instruction is refused and stays pending.
     b.posting(false);
     assert_eq!(
         code(&credit(&b, "net-guard", "2000", HOLDER)),
@@ -633,7 +607,6 @@ fn a_split_or_reversal_move_asks_the_posting_freeze_and_the_operator_stop_and_mo
     assert_eq!(held(&b, None), "2000");
     assert_eq!(held(&b, Some(&space)), "0");
     assert_eq!(move_by_key(&b, "salary:split:net-guard:0"), None);
-    // Lifted: the network's retry sends the split once under the same key.
     b.posting(true);
     let retry = credit(&b, "net-guard", "2000", HOLDER);
     let Some(Json::Array(legs)) = field(&retry.1, &["credit"]).get("legs") else {
@@ -642,7 +615,6 @@ fn a_split_or_reversal_move_asks_the_posting_freeze_and_the_operator_stop_and_mo
     assert_eq!(text(&legs[0], &["status"]), "settled");
     assert_eq!(held(&b, Some(&space)), "200");
 
-    // An operator's stop on partner moves refuses the reversal before the partner is asked, with the freeze open.
     stop(&db, &["bank_move"]);
     assert_eq!(code(&reverse(&b, "net-guard")), "bank.partner_stopped");
     assert_eq!(held(&b, None), "1800");
@@ -743,7 +715,6 @@ fn n8_the_rail_desk_reads_matches_the_network_credits_minus_reversals_equal_what
         text(&desk(), &["partner", "label"]),
         "TEST payroll network (payroll-sim), payroll-sim"
     );
-    // A row the network never carried is a difference, named.
     db.client()
         .execute(
             "INSERT INTO bank.salary_credits (network_id, user_id, account_details_id, asset_id, amount, originator_name, holder_name, state, credit_move_id, received_at) \

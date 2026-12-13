@@ -3,7 +3,7 @@ import { randomBytes } from 'node:crypto';
 import { test, expect } from './journey.mjs';
 import { signIn } from './desk.mjs';
 import { api, journeyState, signUpInBrowser, stepState } from './stack.mjs';
-import { data, operatorPair } from './campaign-desk.mjs';
+import { call, data, operatorPair } from './campaign-desk.mjs';
 
 // J-campaigns-01, in the running app (docs/roadmap/journeys.json): find a campaign I can take part in and join it.
 // One test per step, titled "J-campaigns-01 #<n>", run in order. The campaigns are this run's TEST campaigns, made by the
@@ -12,6 +12,9 @@ import { data, operatorPair } from './campaign-desk.mjs';
 // tooling/profiles/test-owner-values/campaigns.json). The customer signs up on the Customer app and reads /campaigns.
 // #4 and #5 read participation rules and region lists (CM-eligibility-rules-01): svc-campaigns asks svc-identity for the
 // account type and the region chosen at sign-up. The region list is a TEST list made for this run.
+// Each step also reads svc-campaigns' own customer doors through Edge as the same person (catalogue.list, catalogue.get,
+// participation.join, participation.requestReview, participation.mine), so a wrong stored answer fails at the service
+// that made it, beside the screen that draws it.
 const J = 'J-campaigns-01';
 const run = journeyState(`${J}-${process.env.JOURNEY_RUN_ID ?? 'local'}`);
 const tag = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
@@ -116,6 +119,25 @@ const shown = (iso, timeZone) =>
   }).format(new Date(iso));
 const tokyo = (iso) => shown(iso, 'Asia/Tokyo');
 
+/** A campaigns door's refusal as `who`: its whole message (`<words> [<code>]`), and nothing answered. */
+async function refusalOf(who, method, procedure, input) {
+  const client = await api(who);
+  const res =
+    method === 'GET'
+      ? await client.get(`/api/campaigns/trpc/${procedure}?input=${encodeURIComponent(JSON.stringify(input))}`)
+      : await client.post(`/api/campaigns/trpc/${procedure}`, input);
+  expect(res.body?.result, `${procedure} answered: ${JSON.stringify(res.body).slice(0, 300)}`).toBeUndefined();
+  return res.body?.error?.message ?? '';
+}
+
+/** `who`'s own participations as svc-campaigns holds them (participation.mine takes no input). */
+async function mineOf(who) {
+  const res = await (await api(who)).get('/api/campaigns/trpc/participation.mine');
+  if (!res.body?.result) throw new Error(`participation.mine refused (${res.status}): ${JSON.stringify(res.body).slice(0, 300)}`);
+  return res.body.result.data.campaigns;
+}
+const myIds = async (who) => (await mineOf(who)).map((m) => m.campaign.id);
+
 const card = (page, id) => page.locator(`[data-testid="campaign-card"][data-campaign-id="${id}"]`);
 
 test(`${J} #1 /campaigns with nothing running shows the full catalogue layout and an honest empty state`, async ({
@@ -138,7 +160,19 @@ test(`${J} #1 /campaigns with nothing running shows the full catalogue layout an
   await expect(toMine).toBeVisible();
   await expect(toMine).toHaveAttribute('href', '/campaigns/mine');
   // Nothing runs, and the page says so honestly: no invented card.
-  expect((await catalogueOf(me)).campaigns).toEqual([]);
+  const empty = await catalogueOf(me);
+  expect(empty.campaigns).toEqual([]);
+  // The door's type list is whole: every type once, and only the two parked types carry a blocker, owner.decision.
+  expect(new Set(empty.types.map((t) => t.type)).size).toBe(empty.types.length);
+  expect(empty.types.filter((t) => t.blocker !== null).map((t) => [t.type, t.blocker])).toEqual(
+    expect.arrayContaining([
+      ['gift_card', 'owner.decision'],
+      ['points', 'owner.decision'],
+    ]),
+  );
+  expect(empty.types.filter((t) => t.blocker !== null)).toHaveLength(2);
+  // A new account has joined nothing.
+  expect(await myIds(me)).toEqual([]);
   await expect(page.getByTestId('campaign-card')).toHaveCount(0);
   await expect(page.getByTestId('campaign-catalogue')).toContainText('No campaign is running right now');
   // Its one action takes me to my campaigns and vouchers, where a voucher code is claimed.
@@ -183,8 +217,24 @@ test(`${J} #2 two active campaigns show their state, time frame and who can join
   const page = await customer(browser);
   await signIn(page, me);
   await openCatalogue(page);
-  const listed = (await catalogueOf(me)).campaigns;
+  const listedAt = await catalogueOf(me);
+  const listed = listedAt.campaigns;
   expect(listed.map((c) => c.id)).not.toContain(gift.id);
+  // The door: the gift-card draft is no campaign a customer can open; each live one is listed with the time frame the
+  // founders set, active, and the participation rules that say who can join.
+  expect(await refusalOf(me, 'GET', 'catalogue.get', { id: gift.id })).toContain('[campaign.unknown]');
+  const rules = { [first.id]: [], [second.id]: ['business'] };
+  for (const c of [first, second]) {
+    const stored = listed.find((x) => x.id === c.id);
+    expect(stored, `${c.name} is listed`).toBeTruthy();
+    expect(stored).toMatchObject({ name: c.name, type: c.type, state: 'active', startsAt: c.startsAt, endsAt: c.endsAt });
+    expect(stored.participation.exclusions).toEqual(rules[c.id]);
+    expect(stored.participation.regionScope).toBe('platform');
+  }
+  expect(listedAt.types.filter((t) => t.type === 'gift_card' || t.type === 'points').map((t) => t.blocker)).toEqual([
+    'owner.decision',
+    'owner.decision',
+  ]);
   await expect(card(page, gift.id)).toHaveCount(0);
   // Each card shows its state, its time frame (the stored one, read in my zone, UTC here) and who can join.
   const who = { [first.id]: 'Every signed-in account', [second.id]: 'Signed-in accounts except business accounts' };
@@ -256,6 +306,10 @@ test(`${J} #3 a campaign's page shows its rules, its time frame in my time zone,
     await expect(unset.getByRole('heading', { name: welcome.name, exact: true })).toBeVisible({ timeout: 30_000 });
     await expect(unset.getByTestId('campaign-reward')).toHaveText('Not set');
     await expect(unset.getByTestId('campaign-budget-left')).toHaveText('1000 USDT of 1000 USDT');
+    // The door answers the same: no reward set, and the cap with all of it left.
+    const unsetAt = await call(me, 'GET', 'catalogue.get', { id: welcome.id });
+    expect(unsetAt.reward).toBeNull();
+    expect(unsetAt.budget).toEqual({ asset: 'USDT', limit: '1000', left: '1000' });
   } finally {
     data(
       await ctx.edge.mutate('campaigns', 'ops.campaigns.transition', { id: welcome.id, action: 'end', revision: welcome.revision }, a),
@@ -275,6 +329,21 @@ test(`${J} #3 a campaign's page shows its rules, its time frame in my time zone,
   await expect(detail.getByTestId('campaign-state')).toHaveText('Active');
   const stored = (await catalogueOf(me)).campaigns.find((c) => c.id === campaignId);
   expect(stored).toMatchObject({ budget: { limit: '1000', left: '1000', asset: 'USDT' }, reward: { amount: '10', asset: 'USDT' } });
+  // The campaign's own door holds what its page reads: the rules, the stored time frame read in the platform zone, no
+  // weekday or hour window, the cap and the reward.
+  const one = await call(me, 'GET', 'catalogue.get', { id: campaignId });
+  expect(one).toMatchObject({
+    id: campaignId,
+    name: campaignName,
+    state: 'active',
+    rules: `TEST rules for ${campaignName}: sign in and press Join. Nothing is paid by this TEST campaign.`,
+    startsAt: stored.startsAt,
+    endsAt: stored.endsAt,
+    timeZone: 'UTC',
+    windows: { weekdays: null, hours: null },
+    budget: { asset: 'USDT', limit: '1000', left: '1000' },
+    reward: { asset: 'USDT', amount: '10' },
+  });
   // The start and end converted to Tokyo time, the zone named.
   await expect(detail.getByText('Time frame, in your time zone', { exact: true })).toBeVisible();
   await expect(detail.getByTestId('campaign-window')).toHaveText(`${tokyo(stored.startsAt)} to ${tokyo(stored.endsAt)}`);
@@ -299,6 +368,7 @@ test(`${J} #3 a live campaign whose owner set no cap shows its page with no budg
   const noCap = await ctx.edge.mutate('campaigns', 'ops.campaigns.transition', { id: uncapped.id, action: 'submit', revision: 1 }, a);
   expect(noCap.json?.error?.message ?? noCap.text).toContain('campaigns.budget_unset');
   expect((await catalogueOf(me)).campaigns.map((c) => c.id)).not.toContain(uncapped.id);
+  expect(await refusalOf(me, 'GET', 'catalogue.get', { id: uncapped.id })).toContain('[campaign.unknown]');
   const page = await customer(browser, 'Asia/Tokyo');
   await signIn(page, me);
   await page.goto(`/campaigns/${uncapped.id}`);
@@ -315,6 +385,9 @@ test(`${J} #3 a live campaign whose owner set no cap shows its page with no budg
   });
   expect(pass.budget ?? null).toBeNull();
   try {
+    // The door: the uncapped campaign is live and holds no budget and no reward.
+    const passAt = await call(me, 'GET', 'catalogue.get', { id: pass.id });
+    expect(passAt).toMatchObject({ id: pass.id, state: 'active', budget: null, reward: null });
     // An active campaign is a card I can open, cap or no cap.
     await openCatalogue(page);
     await card(page, pass.id).getByRole('link', { name: pass.name, exact: true }).click({ timeout: 15_000 });
@@ -351,6 +424,13 @@ test(`${J} #4 an excluded account type sees the typed reason and can ask for one
   await expect(reason).toHaveAttribute('data-code', 'campaigns.not_eligible', { timeout: 30_000 });
   await expect(reason).toHaveText('Can I take part: This campaign’s rules leave out your account, so you cannot join it.');
   await expect(detail.getByRole('button', { name: `Join ${excluding.name}`, exact: true })).toHaveCount(0);
+  // The door: my answer for this campaign is not eligible, with no review yet, and a join refuses with the same typed
+  // reason and makes no participation.
+  expect((await call(firm, 'GET', 'catalogue.get', { id: excluding.id })).eligibility).toEqual({ state: 'not_eligible', review: null });
+  expect(await refusalOf(firm, 'POST', 'participation.join', { campaignId: excluding.id })).toBe(
+    'This campaign’s rules leave out your account [campaigns.not_eligible]',
+  );
+  expect(await myIds(firm)).not.toContain(excluding.id);
   // A one-time review request: the page says it can be asked once, and once asked the button is gone.
   await expect(detail).toContainText('You can ask once per campaign.');
   await expect(detail.getByTestId('campaign-review')).toHaveCount(0);
@@ -364,6 +444,12 @@ test(`${J} #4 an excluded account type sees the typed reason and can ask for one
   );
   expect(again.body?.result?.data?.created, JSON.stringify(again.body).slice(0, 300)).toBe(false);
   expect(third.body?.result?.data, JSON.stringify(third.body).slice(0, 300)).toEqual(again.body.result.data);
+  // The one request is the campaign's, and the door's answer for me now carries it.
+  expect(again.body.result.data.review.campaignId).toBe(excluding.id);
+  expect((await call(firm, 'GET', 'catalogue.get', { id: excluding.id })).eligibility).toEqual({
+    state: 'not_eligible',
+    review: { requestedAt: again.body.result.data.review.requestedAt },
+  });
   // A fresh load still shows the one request, the same reason, and no button to ask again.
   const requested = await detail.getByTestId('campaign-review').innerText();
   await page.reload();
@@ -402,7 +488,11 @@ test(`${J} #5 a region-scoped campaign from a blocked region shows the reason; a
     // The whole answer is the generic refusal and its typed code: no region, nothing about this person.
     expect(refusal, JSON.stringify(probe.body).slice(0, 300)).toBe('This campaign is not open in your region [campaigns.region_blocked]');
     expect(probe.body?.result).toBeUndefined();
-    seen.push({ shown: await reason.innerText(), probe: refusal });
+    // The campaign's door gives this person the same generic answer, and nothing was joined.
+    const answer = (await call(who, 'GET', 'catalogue.get', { id: scoped.id })).eligibility;
+    expect(answer).toEqual({ state: 'region_blocked', review: null });
+    expect(await myIds(who)).not.toContain(scoped.id);
+    seen.push({ shown: await reason.innerText(), probe: refusal, answer });
   }
   // The second person gets exactly the first person's answer, on the page and from the service.
   expect(seen[1]).toEqual(seen[0]);
@@ -454,6 +544,8 @@ test(`${J} #6 pressing Join twice is one participation; a campaign outside its w
   const rows = after.body?.result?.data?.campaigns.filter((m) => m.campaign.id === target.id);
   expect(rows).toHaveLength(1);
   expect(rows[0].participation).toEqual(first.result.data.participation);
+  // The campaign's own door reads the one participation back as mine.
+  expect((await call(me, 'GET', 'catalogue.get', { id: target.id })).mine).toEqual(first.result.data.participation);
   await other.close();
   run.write({ ...run.read(), joinedId: target.id, joinedName: target.name });
 
@@ -463,6 +555,7 @@ test(`${J} #6 pressing Join twice is one participation; a campaign outside its w
   const tomorrow = (today % 7) + 1;
   const weekdays = [1, 2, 3, 4, 5, 6, 7].filter((d) => d !== today && d !== tomorrow);
   const closed = await liveCampaign(`TEST weekdays ${tag}`, { weekdays });
+  expect((await call(me, 'GET', 'catalogue.get', { id: closed.id })).windows).toEqual({ weekdays, hours: null });
   await page.goto(`/campaigns/${closed.id}`);
   await detail.getByRole('button', { name: `Join ${closed.name}`, exact: true }).click({ timeout: 30_000 });
   await expect(detail.getByTestId('campaign-refusal')).toHaveAttribute('data-code', 'campaign.outside_window');
@@ -470,6 +563,10 @@ test(`${J} #6 pressing Join twice is one participation; a campaign outside its w
     'This campaign does not run at this time. Try again inside its days and hours.',
   );
   await expect(detail.getByTestId('campaign-joined')).toHaveCount(0);
+  // The service names which window refused: the day.
+  expect(await refusalOf(me, 'POST', 'participation.join', { campaignId: closed.id })).toBe(
+    'This campaign does not run today [campaign.outside_window]',
+  );
 
   // A campaign that runs every day, but only in an hour window that has not begun yet in the platform time zone (UTC):
   // two hours from now when that is still today, else early tomorrow morning, so the step holds across midnight.
@@ -477,6 +574,7 @@ test(`${J} #6 pressing Join twice is one participation; a campaign outside its w
   const from = hour <= 20 ? hour + 2 : 2;
   const hours = { from: `${String(from).padStart(2, '0')}:00`, to: `${String(from + 1).padStart(2, '0')}:00` };
   const later = await liveCampaign(`TEST hours ${tag}`, { hours });
+  expect((await call(me, 'GET', 'catalogue.get', { id: later.id })).windows).toEqual({ weekdays: null, hours });
   await page.goto(`/campaigns/${later.id}`);
   await expect(detail.getByTestId('campaign-hours')).toHaveText(`${hours.from} to ${hours.to} (UTC)`, { timeout: 30_000 });
   await detail.getByRole('button', { name: `Join ${later.name}`, exact: true }).click();
@@ -515,5 +613,11 @@ test(`${J} #7 /campaigns/mine shows the campaign I joined`, async ({ browser, st
   for (const id of refusedIds) await expect(page.locator(`[data-testid="my-campaign"][data-campaign-id="${id}"]`)).toHaveCount(0);
   const drawn = await page.getByTestId('my-campaign').evaluateAll((rows) => rows.map((r) => r.getAttribute('data-campaign-id')));
   expect(drawn.toSorted()).toEqual(joinedIds.toSorted());
+  // The door holds exactly the same: my participations are the campaigns I joined, each its own campaign's, and the
+  // campaign I joined in #6 under its name.
+  const held = await mineOf(me);
+  expect(held.map((m) => m.campaign.id).toSorted()).toEqual(joinedIds.toSorted());
+  for (const m of held) expect(m.participation.campaignId).toBe(m.campaign.id);
+  expect(held.find((m) => m.campaign.id === joinedId)?.campaign.name).toBe(joinedName);
   await stepPicture(page);
 });

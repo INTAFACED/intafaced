@@ -1,7 +1,3 @@
-//! `statements/statement-file.ts`: a statement file of the person's own posted lines. Amounts stay the decimal strings
-//! the ledger sent; the file states no balance. The signature is `loans::reads::sign_statement` (HMAC-SHA256 under a key
-//! HKDF-derived from the service secret), the one both files share.
-
 use service_kit::money::{Amount, format_amount, parse_amount};
 use service_kit::time::js_date;
 
@@ -9,10 +5,8 @@ use super::Line;
 use crate::errors::Refusal;
 pub use crate::loans::reads::{csv_cell, sign_statement};
 
-/// `STATEMENT_NOT_TAX_FORM`: every file says so (J-portfolio-11 #3).
 pub const NOT_TAX_FORM: &str = "This is not a tax form. It works out no gain, loss or tax.";
 
-/// `STATEMENT_CSV_HEADER`.
 pub const CSV_HEADER: [&str; 13] = [
     "Date (UTC)",
     "Type",
@@ -29,7 +23,6 @@ pub const CSV_HEADER: [&str; 13] = [
     "Notice",
 ];
 
-/// `/^0(\.0+)?$/`.
 fn is_zero_text(s: &str) -> bool {
     match s.strip_prefix('0') {
         Some("") => true,
@@ -40,7 +33,6 @@ fn is_zero_text(s: &str) -> bool {
     }
 }
 
-/// `signedAmount`: an outgoing line's amount with a minus, unless it is zero.
 pub fn signed_amount(line: &Line) -> String {
     if line.direction == "out" && !is_zero_text(&line.amount) {
         format!("-{}", line.amount)
@@ -49,21 +41,17 @@ pub fn signed_amount(line: &Line) -> String {
     }
 }
 
-/// `LineTotal`: the net of one asset's lines, money in minus money out. Not a balance.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct LineTotal {
     pub asset: String,
-    /// Signed decimal string.
     pub net: String,
     pub lines: usize,
 }
 
-/// JavaScript's `<` on two strings: UTF-16 code units in order.
 fn js_less(a: &str, b: &str) -> std::cmp::Ordering {
     a.encode_utf16().cmp(b.encode_utf16())
 }
 
-/// `lineTotals`: per asset, the sum of the signed amounts of exactly these lines, sorted by asset code.
 pub fn line_totals(lines: &[Line]) -> Result<Vec<LineTotal>, Refusal> {
     let mut sums: Vec<(String, Amount, usize)> = Vec::new();
     for line in lines {
@@ -92,7 +80,6 @@ pub fn line_totals(lines: &[Line]) -> Result<Vec<LineTotal>, Refusal> {
         .collect())
 }
 
-/// `statementCsv`: a BOM, the header, one row a line, CRLF after every row.
 pub fn statement_csv(lines: &[Line]) -> String {
     let mut rows = vec![
         CSV_HEADER
@@ -131,7 +118,6 @@ pub fn statement_csv(lines: &[Line]) -> String {
     format!("\u{FEFF}{}\r\n", rows.join("\r\n"))
 }
 
-/// `pdfText`: `(`, `)` and `\` escaped, printable ASCII kept, every other code point `?`.
 fn pdf_text(value: &str) -> String {
     let mut out = String::with_capacity(value.len());
     for ch in value.chars() {
@@ -147,10 +133,8 @@ fn pdf_text(value: &str) -> String {
     out
 }
 
-/// `PDF_BODY_LINES`: body lines on one page, besides the "Page i of n" line.
 const PDF_BODY_LINES: usize = 54;
 
-/// `statementPdf`: one page object and one content stream per page; every line is drawn.
 pub fn statement_pdf(lines: &[String]) -> Vec<u8> {
     let page_count = lines.len().div_ceil(PDF_BODY_LINES).max(1);
     let mut streams: Vec<String> = Vec::with_capacity(page_count);
@@ -217,20 +201,16 @@ pub fn statement_pdf(lines: &[String]) -> Vec<u8> {
     body.into_bytes()
 }
 
-/// `statementLines`'s input.
 pub struct LinesInput<'a> {
     pub holder_user_id: &'a str,
     pub from: &'a str,
     pub to: &'a str,
     pub generated_at: &'a str,
     pub rows: &'a [Line],
-    /// `trades` heads the file as a trade history; every other report is the account statement.
     pub trades: bool,
-    /// One named space: `(id, name)`.
     pub space: Option<(&'a str, &'a str)>,
 }
 
-/// `statementLines`: the header, one line a row, and the per-asset totals of the rows.
 pub fn statement_lines(input: &LinesInput<'_>) -> Result<Vec<String>, Refusal> {
     let mut lines = vec![format!(
         "INTAFACED {} {}",
@@ -303,7 +283,6 @@ mod tests {
         }
     }
 
-    // statement-totals.test.ts: lineTotals
     #[test]
     fn nets_money_in_minus_money_out_per_asset_exactly_sorted_by_asset() {
         let totals = line_totals(&[

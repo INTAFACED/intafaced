@@ -18,19 +18,10 @@ import {
   refuelViewSchema,
 } from './schemas.js';
 import type { CustodyFeesService } from './service.js';
+import { makeTrpcWrap } from '../../namespaces/trpc-domain-error.js';
 
-async function wrap<T>(fn: () => Promise<T>): Promise<T> {
-  try {
-    return await fn();
-  } catch (error) {
-    throw custodyFeesToTrpcError(error);
-  }
-}
+const wrap = makeTrpcWrap(custodyFeesToTrpcError);
 
-/**
- * `founderAdmin.custody.fees.*` and `founderAdmin.custody.gas.*` (W-custody-ops-10). Built from the custody router's own
- * founder procedure, so every call is founder-only. `actorOf` is the custody router's own.
- */
 export function createCustodyFeesRouters(
   founder: ReturnType<typeof founderProcedure>,
   service: CustodyFeesService,

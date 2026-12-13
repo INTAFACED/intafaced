@@ -28,25 +28,8 @@ import {
 } from '@intafaced/contracts/account-controls';
 import { isRecord } from '@intafaced/contracts/guards';
 
-/**
- * The request a founder hands to the other founder.
- *
- * Identity can issue, approve and consume an approval but has no read for "which approvals are waiting for me"
- * or "was mine approved yet" (gap filed in admin-BACKEND-NEEDS.md). So the first founder's console shows a
- * REQUEST PACKET: the approval id, the operation id and the exact request, as one line of text. The second founder
- * pastes it, reads the decoded request in plain words, and approves THAT request.
- *
- * A packet is not authority. The approver's console recomputes the payload hash from the fields it DECODED and
- * identity refuses (`action_approval.payload_mismatch`) unless that equals the hash stored when the first founder
- * proposed. A packet edited in transit therefore cannot get a different request approved.
- *
- * Pure: no Node-only imports, so the browser and the server use the same parser.
- */
-
-/** identity's staff close reason codes (`accountCloseReasonCodes` in contracts; a test keeps the two equal). */
 export const CLOSE_REASON_CODES = ['fraud', 'negative_balance', 'bank_reason', 'customer_request', 'other'] as const;
 export type AccountCloseReasonCode = (typeof CLOSE_REASON_CODES)[number];
-/** Identity's archive reason codes (contracts `accountArchiveReasonCodes`, J-ops-console-04 #10). */
 export const ARCHIVE_REASON_CODES = ['dormant', 'customer_request', 'duplicate', 'other'] as const;
 export type AccountArchiveReasonCode = (typeof ARCHIVE_REASON_CODES)[number];
 
@@ -57,19 +40,13 @@ const VERSION = /^[\x20-\x7e]{1,128}$/;
 const WHOLE = /^[1-9][0-9]{0,8}$/;
 const GOV_REVISION = /^(?:0|[1-9][0-9]{0,8})$/;
 const REVISION = /^(?:0|[1-9][0-9]{0,8})$/;
-/** The console's business key for a staff change (contracts `requestId`: 8 to 160 characters). */
 const STAFF_REQUEST_ID = /^[A-Za-z0-9._:-]{8,160}$/;
-/** A plain address, as contracts reads one after trimming and lower-casing. */
 const STAFF_EMAIL = /^[^\s@]{1,64}@[^\s@]{1,189}\.[^\s@]{2,}$/;
 
 export type DeskRequest =
   | { readonly kind: 'edge.kill'; readonly module: ModuleId; readonly disabled: boolean; readonly reason: string }
   | { readonly kind: 'ledger.freeze'; readonly reason: string; readonly version: string }
   | { readonly kind: 'ledger.unfreeze'; readonly version: string }
-  /**
-   * Run one reconciliation control (svc-ledger OPS-reconciliation-01). `version` is the control version read; `asOf` is `now` or a
-   * past instant as an ISO string; `margin` is the seconds read before that instant, or `unset` for a run now. All four are signed.
-   */
   | {
       readonly kind: 'ledger.reconciliation_control.run';
       readonly controlId: string;
@@ -78,10 +55,6 @@ export type DeskRequest =
       readonly margin: string;
       readonly reason: string;
     }
-  /**
-   * Pause, resume or retire one reconciliation control (svc-ledger OPS-reconciliation-02). `version` is the control version
-   * read; svc-ledger binds the control, the move and the reason to the approval at that version.
-   */
   | {
       readonly kind: 'ledger.reconciliation_control.lifecycle';
       readonly controlId: string;
@@ -89,10 +62,6 @@ export type DeskRequest =
       readonly lifecycle: ReconciliationLifecycle;
       readonly reason: string;
     }
-  /**
-   * Delete one operator metadata key on a ledger account (svc-ledger, J-ops-console-03 #6). `version` is the key's revision
-   * read; svc-ledger binds the account, the key and the reason to the approval at that revision.
-   */
   | {
       readonly kind: 'ledger.account_metadata.delete';
       readonly accountId: string;
@@ -105,15 +74,9 @@ export type DeskRequest =
   | { readonly kind: 'academy.ambassador.unfreeze'; readonly userId: string }
   | { readonly kind: 'academy.ambassador.appoint'; readonly userId: string }
   | { readonly kind: 'academy.residency.decide'; readonly id: string; readonly decision: ResidencyDecision }
-  /** Revoke one issued certificate by its public code (svc-academy `admin.revokeCert`, J-academy-17 #6). */
   | { readonly kind: 'academy.cert.revoke'; readonly publicId: string; readonly reason: string }
-  /** Issue one learner a certificate as an exception (svc-academy `admin.grantCertException`, J-academy-17 #5). */
   | { readonly kind: 'academy.cert.exception'; readonly userId: string; readonly certId: string; readonly reason: string }
   | { readonly kind: 'bank.card.status'; readonly cardId: string; readonly status: CardStatus; readonly reason: string }
-  /**
-   * One programme funding instruction to the card partner (svc-bank `ops.requestCardProgrammeFunding`, J-bank-26 #6): fund or
-   * defund an amount of the funding stablecoin, or set auto reload with a threshold. A blank threshold is the empty string.
-   */
   | {
       readonly kind: 'bank.card.funding';
       readonly fundingKind: CardFundingKind;
@@ -124,10 +87,6 @@ export type DeskRequest =
   | { readonly kind: 'market.listing.takedown'; readonly listingId: string; readonly reason: string }
   | { readonly kind: 'identity.auth_key.rotate'; readonly keyId: string }
   | { readonly kind: 'identity.auth_key.remove_old'; readonly keyIds: string }
-  /**
-   * Set one governed action type's approval row (svc-identity `approvalPolicy.set`, J-ops-console-09 #1). The four values
-   * travel as typed; a blank one is a row identity reads as unset. `expectedVersion` is the row version the founder read.
-   */
   | {
       readonly kind: 'identity.approval_policy.set';
       readonly actionType: ConsoleSettablePolicyActionType;
@@ -137,14 +96,8 @@ export type DeskRequest =
       readonly maxAgeSeconds: string;
       readonly expectedVersion: string;
     }
-  /** Invite one named person to the console (svc-identity `staff.invite`, J-ops-console-09 #2). `requestId` makes a lost reply safe. */
   | { readonly kind: 'identity.staff.invite'; readonly requestId: string; readonly email: string; readonly displayName: string }
-  /** Release the next waitlist wave (svc-identity `waitlist.waves.release`, RC-campaigns-03). `size` is the owner's wave size read. */
   | { readonly kind: 'campaigns.waitlist.wave_release'; readonly wave: string; readonly size: string }
-  /**
-   * Token governance (svc-token `governance.*`, J-more-catalogue-10). A blank figure or role is the empty string: the
-   * setting is cleared or the role revoked. `revision` is the settings' or the account's role revision read.
-   */
   | {
       readonly kind: 'token.governance.settings.set';
       readonly votingDelayMs: string;
@@ -152,12 +105,7 @@ export type DeskRequest =
       readonly revision: string;
     }
   | { readonly kind: 'token.governance.role.set'; readonly userId: string; readonly role: GovernanceRole | ''; readonly revision: string }
-  /** Lift a staff freeze on one account (svc-identity `accountControls.change`, restore). `version` is the identity control version read. */
   | { readonly kind: 'identity.account.unfreeze'; readonly userId: string; readonly reason: string; readonly version: string }
-  /**
-   * Launch issuer lens (svc-token `launch.*`, J-more-catalogue-14). `revision` is the issuer's or the launch's revision read
-   * (0 for a new issuer); `event` is svc-token's canonical launch payload, exactly the text the founders approve.
-   */
   | {
       readonly kind: 'token.launch.issuer.set';
       readonly issuerId: string;
@@ -167,7 +115,6 @@ export type DeskRequest =
     }
   | { readonly kind: 'token.launch.event.create'; readonly event: string }
   | { readonly kind: 'token.launch.event.move'; readonly eventId: string; readonly to: LaunchMoveTarget; readonly revision: string }
-  /** Lift a compliance freeze on one customer deposit address (svc-pay `founderAdmin.depositFreezes.unfreeze`). `freezeId` is the open freeze read. */
   | {
       readonly kind: 'pay.deposit_address.unfreeze';
       readonly userId: string;
@@ -176,7 +123,6 @@ export type DeskRequest =
       readonly freezeId: string;
       readonly reason: string;
     }
-  /** Staff close and reopen of one account (J-ops-console-04 #7). A close carries a reason code from identity's list. */
   | {
       readonly kind: 'identity.account.close';
       readonly userId: string;
@@ -185,7 +131,6 @@ export type DeskRequest =
       readonly version: string;
     }
   | { readonly kind: 'identity.account.reopen'; readonly userId: string; readonly reason: string; readonly version: string }
-  /** Archive of one closed customer record (J-ops-console-04 #10). Irreversible; a reason code from identity's list. */
   | {
       readonly kind: 'identity.account.archive';
       readonly userId: string;
@@ -193,7 +138,6 @@ export type DeskRequest =
       readonly reason: string;
       readonly version: string;
     }
-  /** Move one account onto another product tier (J-ops-console-04 #11). `version` is the account's tier version read. */
   | {
       readonly kind: 'identity.account.tier_move';
       readonly userId: string;
@@ -201,10 +145,6 @@ export type DeskRequest =
       readonly reason: string;
       readonly version: string;
     }
-  /**
-   * A customer limit override above the owner ceiling (J-ops-console-04 #12): the figures (null keeps the base figure), the
-   * stored end time and the override version read. Under the ceiling one founder sets it directly, with no packet.
-   */
   | {
       readonly kind: 'identity.account.limit_override';
       readonly userId: string;
@@ -216,10 +156,6 @@ export type DeskRequest =
       readonly reason: string;
       readonly version: string;
     }
-  /**
-   * Release part or all of one staff hold on a customer's funds back to them (svc-ops `staffHolds.release`, J-ops-console-04
-   * #3, #4). svc-ops binds the hold and the amount; the customer and coin are shown so the approver knows whose money it is.
-   */
   | {
       readonly kind: 'ops.hold.release';
       readonly holdNo: string;
@@ -228,7 +164,6 @@ export type DeskRequest =
       readonly amount: string;
       readonly reason: string;
     }
-  /** Confirm one staff hold: what is still held moves to the owner-named account (svc-ops `staffHolds.confirm`, #5). */
   | {
       readonly kind: 'ops.hold.confirm';
       readonly holdNo: string;
@@ -236,17 +171,7 @@ export type DeskRequest =
       readonly assetId: string;
       readonly reason: string;
     }
-  /**
-   * Accept one reconciliation discrepancy (svc-ops `alerts.accept`, OPS-reconciliation-04, J-ops-console-07 #9). svc-ops binds
-   * the alert, the note and the hash of the evidence both founders read; a changed figure no longer matches and is refused.
-   * The note is `reason`. A blank one parses so the route can refuse it by name before identity is asked.
-   */
   | { readonly kind: 'ops.reconciliation_alert.accept'; readonly alertId: string; readonly evidenceHash: string; readonly reason: string }
-  /**
-   * Reverse one posted ledger transaction (svc-ops `ledgerReversals.execute`, OPS-ledger-desk-02, J-ops-console-05 #1-#3). The
-   * request was stored first as svc-ops' intent row `requestNo`; the approval binds that row, the original, the reason and the
-   * case reference. The ledger builds the compensating transaction from the stored original.
-   */
   | {
       readonly kind: 'ops.ledger.reverse';
       readonly requestNo: string;
@@ -254,11 +179,6 @@ export type DeskRequest =
       readonly reason: string;
       readonly caseRef: string;
     }
-  /**
-   * Set or clear one asset's minimum buffer on the capital monitor (svc-ops `capital.setThreshold`, J-ops-console-24 #1).
-   * `minimum` blank clears it (the asset is not monitored again) and then `contact` is blank too. Both founders sign the
-   * asset, the minimum, the contact a breach is escalated to and the reason.
-   */
   | {
       readonly kind: 'ops.capital.threshold.set';
       readonly assetId: string;
@@ -266,7 +186,6 @@ export type DeskRequest =
       readonly contact: string;
       readonly reason: string;
     }
-  /** One venue cost note (svc-ops `recordVenueCost`). `reason` is the source note the service stores and the approver signs. */
   | {
       readonly kind: 'ops.venue_cost.record';
       readonly period: string;
@@ -275,10 +194,6 @@ export type DeskRequest =
       readonly asset: string;
       readonly reason: string;
     }
-  /**
-   * Protocol listing decisions (svc-ops `protocolListing`). A hide or delist carries an owner-published reason code and a free-text
-   * reason, both signed by the approver; a restore carries neither. A hide is a listing decision, not an on-chain pause.
-   */
   | {
       readonly kind: 'protocol.pool.hide';
       readonly chainId: number;
@@ -289,28 +204,11 @@ export type DeskRequest =
   | { readonly kind: 'protocol.pool.restore'; readonly chainId: number; readonly poolAddress: string }
   | { readonly kind: 'protocol.market.delist'; readonly symbol: string; readonly reasonCode: string; readonly reason: string }
   | { readonly kind: 'protocol.market.restore'; readonly symbol: string }
-  /** Console maintenance mode (svc-ops `consoleMode.set`, OPS-admin-access-08): on with a reason, off with none. Both need a second founder. */
   | { readonly kind: 'ops.console_mode.on'; readonly reason: string }
   | { readonly kind: 'ops.console_mode.off' }
-  /**
-   * Open one KYC document from identity's encrypted vault (svc-identity `kyc.getDocument`, J-ops-console-02 #5). Identity binds
-   * the approval to the document id alone and spends it on the read, so one approval opens it once.
-   */
   | { readonly kind: 'identity.kyc_document.open'; readonly documentId: string }
-  /**
-   * Accept or reject one selfie a person sent for comparison with their ID photo (svc-identity `kyc.selfie.decide`,
-   * I-kyc-compliance-09). Identity binds the selfie id and the decision to the approval; neither founder may be the person.
-   */
   | { readonly kind: 'identity.kyc_selfie.decide'; readonly selfieId: string; readonly decision: SelfieDecision }
-  /**
-   * Approve one pending verification at the level it asks for (svc-identity `kyc.approve`, I-kyc-compliance-07). Identity binds the
-   * record to the approval; neither founder may be the person.
-   */
   | { readonly kind: 'identity.kyc.approve'; readonly recordId: string }
-  /**
-   * The joint restore desk (svc-ops `restore.record` and `restore.finalize`, OPS-ledger-desk-05). A stamp binds the service, what
-   * its position counts and the watermark the operator read; finalize binds the run and its cut-off. svc-ops spends each once.
-   */
   | { readonly kind: 'ops.restore.record'; readonly service: RestoreServiceName; readonly stampKind: string; readonly watermark: string }
   | { readonly kind: 'ops.restore.finalize'; readonly restoreNo: string; readonly cutOff: string };
 
@@ -324,34 +222,21 @@ const POSITIVE_DECIMAL = /^(?:0|[1-9]\d{0,19})(?:\.\d{1,18})?$/;
 const positiveDecimal = (v: unknown): v is string => typeof v === 'string' && POSITIVE_DECIMAL.test(v) && /[1-9]/.test(v);
 const RESIDENCY_DECISIONS = ['accepted', 'rejected'] as const;
 export type ResidencyDecision = (typeof RESIDENCY_DECISIONS)[number];
-/** The decisions identity takes on a selfie (`kycSelfieDecisionSchema`). */
 export const SELFIE_DECISIONS = kycSelfieDecisionSchema.options;
 export type SelfieDecision = KycSelfieDecision;
-/** svc-identity's signing-key id, and the sorted comma list of ids a remove-old names (`auth-key-ring.ts`). */
 const AUTH_KEY_ID = /^[a-z0-9][a-z0-9._-]{0,31}$/;
 const POOL_ADDRESS = /^0x[0-9a-fA-F]{40}$/;
 const REASON_CODE = /^[A-Za-z0-9._:-]{1,64}$/;
-/** A market symbol as the service keys it: no surrounding space, no lower case, so one market has one target id. */
 const MARKET_SYMBOL = /^[A-Z0-9][A-Z0-9._/-]{0,63}$/;
 const CERT_PUBLIC_ID = /^[0-9a-f]{32}$/;
 const CERT_ID = /^[a-z0-9:_-]{1,64}$/;
-/** svc-ops' reconciliation alert evidence hash: SHA-256 hex of the contract's canonical evidence. */
 const EVIDENCE_HASH = /^[0-9a-f]{64}$/;
-/** svc-ops' staff hold number: one global sequence. */
 const HOLD_NO = /^[1-9][0-9]{0,18}$/;
-/** svc-ops' reversal request number. */
 const REVERSAL_NO = /^[1-9][0-9]{0,18}$/;
-/**
- * svc-ops' stamp kind (`parseWatermarkInput`'s NAME, lower case as it stores it), and a watermark: printable with no spaces, at
- * most 256 characters. Every service reports its position as a decimal string (contracts `restoreWatermarkReadSchema`), and a
- * space could end the typed confirm phrase where no one can see it.
- */
 export const STAMP_KIND = /^[a-z0-9][a-z0-9._:-]{0,63}$/;
 export const WATERMARK = /^[\x21-\x7e]{1,256}$/;
-/** svc-ledger's control version. A margin is the contract's decimal (`reconciliationDecimalSchema`). */
 const CONTROL_VERSION = /^[1-9]\d{0,15}$/;
 
-/** `now`, or an instant exactly as `Date#toISOString` writes it: svc-ledger hashes that form, so no other spelling is signed. */
 function isRunInstant(value: unknown): value is string {
   if (value === 'now') return true;
   if (typeof value !== 'string' || !Number.isFinite(Date.parse(value))) return false;
@@ -364,16 +249,12 @@ export interface ApprovalPacket {
   readonly request: DeskRequest;
   readonly approvalId: string;
   readonly operationId: string;
-  /** When identity will stop honouring the approval. Display only; identity decides. */
   readonly expiresAt: string;
-  /** Who proposed it (identity user id). Display only; identity decides. */
   readonly requesterId: string;
 }
 
-/** Identity's tier ids: lowercase letters, digits, `_` and `-`, at most 32. */
 const TIER_ID = /^[a-z0-9][a-z0-9_-]{0,31}$/;
 
-/** Identity keeps a closure or tier reason to 255 characters. */
 function validClosureReason(value: unknown): value is string {
   return validReason(value) && value.length <= 255;
 }
@@ -382,7 +263,6 @@ export function validReason(value: unknown): value is string {
   return typeof value === 'string' && value.trim() === value && value.length >= REASON_MIN && value.length <= REASON_MAX;
 }
 
-/** Strict reader for one request. Anything that is not exactly a known shape is null. */
 export function readDeskRequest(raw: unknown): DeskRequest | null {
   if (!isRecord(raw)) return null;
   const keys = Object.keys(raw).sort().join(',');
@@ -402,14 +282,11 @@ export function readDeskRequest(raw: unknown): DeskRequest | null {
     if (typeof raw.version !== 'string' || !VERSION.test(raw.version)) return null;
     return { kind: 'ledger.unfreeze', version: raw.version };
   }
-  // svc-ledger binds the control, the instant, the margin and the reason to the approval, at the control version read.
   if (raw.kind === 'ledger.reconciliation_control.run') {
     if (keys !== 'asOf,controlId,kind,margin,reason,version') return null;
     if (typeof raw.controlId !== 'string' || !UUID.test(raw.controlId) || !validReason(raw.reason)) return null;
     if (typeof raw.version !== 'string' || !CONTROL_VERSION.test(raw.version) || !isRunInstant(raw.asOf)) return null;
     if (typeof raw.margin !== 'string') return null;
-    // A run now reads at its own instant, so it carries no margin. A past run names the one it reads with, or `unset` to
-    // leave it blank: svc-ledger then reads with the control's own margin, or refuses ops.control_margin_unset itself.
     if (raw.asOf === 'now' ? raw.margin !== 'unset' : raw.margin !== 'unset' && !reconciliationDecimalSchema.safeParse(raw.margin).success)
       return null;
     return {
@@ -467,7 +344,6 @@ export function readDeskRequest(raw: unknown): DeskRequest | null {
     if (keys !== 'kind,revision,votingDelayMs,votingPeriodMs') return null;
     const { votingDelayMs: d, votingPeriodMs: p, revision } = raw;
     if (typeof d !== 'string' || (d !== '' && !MS.test(d)) || typeof p !== 'string' || (p !== '' && !MS.test(p))) return null;
-    // svc-token stores a period above zero; a delay of 0 is a deliberate zero.
     if (p === '0' || typeof revision !== 'string' || !GOV_REVISION.test(revision)) return null;
     return { kind: 'token.governance.settings.set', votingDelayMs: d, votingPeriodMs: p, revision };
   }
@@ -476,7 +352,6 @@ export function readDeskRequest(raw: unknown): DeskRequest | null {
     if (typeof raw.userId !== 'string' || !ROLE_USER.test(raw.userId)) return null;
     if (raw.role !== '' && !(GOVERNANCE_ROLES as readonly unknown[]).includes(raw.role)) return null;
     if (typeof raw.revision !== 'string' || !GOV_REVISION.test(raw.revision)) return null;
-    // A revoke needs a role to revoke, so it is never the first move.
     if (raw.role === '' && raw.revision === '0') return null;
     return { kind: 'token.governance.role.set', userId: raw.userId, role: raw.role as GovernanceRole | '', revision: raw.revision };
   }
@@ -487,7 +362,6 @@ export function readDeskRequest(raw: unknown): DeskRequest | null {
     if (name !== raw.name || name.length < 1 || name.length > 120) return null;
     if (typeof raw.state !== 'string' || !(LAUNCH_ISSUER_STATES as readonly string[]).includes(raw.state)) return null;
     if (typeof raw.revision !== 'string' || !REVISION.test(raw.revision)) return null;
-    // A new issuer starts as applied; svc-token refuses any other state at revision 0.
     if (raw.revision === '0' && raw.state !== 'applied') return null;
     return { kind: 'token.launch.issuer.set', issuerId: raw.issuerId, name, state: raw.state as LaunchIssuerState, revision: raw.revision };
   }
@@ -579,7 +453,6 @@ export function readDeskRequest(raw: unknown): DeskRequest | null {
     if (!accountLimitAssetIdSchema.safeParse(raw.assetId).success) return null;
     const figure = (value: unknown) => value === null || accountLimitAmountSchema.safeParse(value).success;
     if (!figure(raw.perTx) || !figure(raw.rolling24h) || (raw.perTx === null && raw.rolling24h === null)) return null;
-    // The end time is bound into the approval hash as this exact instant, so only the canonical ISO form is read.
     if (
       typeof raw.expiresAt !== 'string' ||
       Number.isNaN(Date.parse(raw.expiresAt)) ||
@@ -604,15 +477,12 @@ export function readDeskRequest(raw: unknown): DeskRequest | null {
     if (typeof raw.userId !== 'string' || !UUID.test(raw.userId)) return null;
     return { kind: 'academy.ambassador.appoint', userId: raw.userId };
   }
-  // The service binds only the application id and the decision to the approval, so no free-text note rides along: a note could
-  // be changed after the second founder approved and nothing would notice.
   if (raw.kind === 'academy.residency.decide') {
     if (keys !== 'decision,id,kind') return null;
     if (typeof raw.id !== 'string' || !UUID.test(raw.id)) return null;
     if (typeof raw.decision !== 'string' || !(RESIDENCY_DECISIONS as readonly string[]).includes(raw.decision)) return null;
     return { kind: 'academy.residency.decide', id: raw.id, decision: raw.decision as ResidencyDecision };
   }
-  // svc-academy binds the code (or the learner and certificate) and the reason to the approval.
   if (raw.kind === 'academy.cert.revoke') {
     if (keys !== 'kind,publicId,reason') return null;
     if (typeof raw.publicId !== 'string' || !CERT_PUBLIC_ID.test(raw.publicId) || !validReason(raw.reason)) return null;
@@ -624,16 +494,12 @@ export function readDeskRequest(raw: unknown): DeskRequest | null {
     if (typeof raw.certId !== 'string' || !CERT_ID.test(raw.certId)) return null;
     return { kind: 'academy.cert.exception', userId: raw.userId, certId: raw.certId, reason: raw.reason };
   }
-  // svc-bank binds the card and the status to the approval; the reason is required by the service (10+ characters) and recorded
-  // with the freeze, but it is not part of what the second founder signs. It is in the packet so they read it.
   if (raw.kind === 'bank.card.status') {
     if (keys !== 'cardId,kind,reason,status') return null;
     if (typeof raw.cardId !== 'string' || !UUID.test(raw.cardId) || !validReason(raw.reason)) return null;
     if (typeof raw.status !== 'string' || !(CARD_STATUSES as readonly string[]).includes(raw.status)) return null;
     return { kind: 'bank.card.status', cardId: raw.cardId, status: raw.status as CardStatus, reason: raw.reason };
   }
-  // svc-bank binds the kind, the amount and the threshold to the approval; the reason is recorded with the instruction and
-  // rides in the packet so the second founder reads it. Only auto reload carries a threshold.
   if (raw.kind === 'bank.card.funding') {
     if (keys !== 'amount,fundingKind,kind,reason,threshold') return null;
     if (typeof raw.fundingKind !== 'string' || !(CARD_FUNDING_KINDS as readonly string[]).includes(raw.fundingKind)) return null;
@@ -647,25 +513,21 @@ export function readDeskRequest(raw: unknown): DeskRequest | null {
       reason: raw.reason,
     };
   }
-  // svc-market binds the listing AND the reason to the approval, so a changed reason cannot ride on an approved takedown.
   if (raw.kind === 'market.listing.takedown') {
     if (keys !== 'kind,listingId,reason') return null;
     if (typeof raw.listingId !== 'string' || !UUID.test(raw.listingId) || !validReason(raw.reason)) return null;
     return { kind: 'market.listing.takedown', listingId: raw.listingId, reason: raw.reason };
   }
-  // svc-identity binds the new key id (rotate) or the exact verify-only ids (remove-old) to the approval. Key material is never in a request.
   if (raw.kind === 'identity.auth_key.rotate') {
     if (keys !== 'keyId,kind') return null;
     if (typeof raw.keyId !== 'string' || !AUTH_KEY_ID.test(raw.keyId) || raw.keyId === 'legacy') return null;
     return { kind: 'identity.auth_key.rotate', keyId: raw.keyId };
   }
-  // svc-identity binds the wave number and the owner's wave size to the approval, both as whole-number strings.
   if (raw.kind === 'campaigns.waitlist.wave_release') {
     if (keys !== 'kind,size,wave') return null;
     if (typeof raw.wave !== 'string' || !WHOLE.test(raw.wave) || typeof raw.size !== 'string' || !WHOLE.test(raw.size)) return null;
     return { kind: 'campaigns.waitlist.wave_release', wave: raw.wave, size: raw.size };
   }
-  // svc-identity binds the type, the four values as typed and the row version read (`approvalPolicySetPayloadFields`).
   if (raw.kind === 'identity.approval_policy.set') {
     if (keys !== 'actionType,applier,approverAudience,expectedVersion,kind,maxAgeSeconds,requiredApprovals') return null;
     const parsed = approvalPolicySetFieldsSchema.safeParse({
@@ -678,12 +540,10 @@ export function readDeskRequest(raw: unknown): DeskRequest | null {
     });
     if (!parsed.success) return null;
     const v = parsed.data;
-    // Values as typed, trimmed: what the founder sees is what is hashed.
     if ([raw.requiredApprovals, raw.approverAudience, raw.applier, raw.maxAgeSeconds].some((x) => typeof x !== 'string' || x.trim() !== x))
       return null;
     return { kind: 'identity.approval_policy.set', ...v };
   }
-  // svc-identity binds the named person (email, name) and the request id's target to the approval (`staffChangeApprovalSubject`).
   if (raw.kind === 'identity.staff.invite') {
     if (keys !== 'displayName,email,kind,requestId') return null;
     if (typeof raw.requestId !== 'string' || !STAFF_REQUEST_ID.test(raw.requestId)) return null;
@@ -705,7 +565,6 @@ export function readDeskRequest(raw: unknown): DeskRequest | null {
       return null;
     return { kind: 'identity.auth_key.remove_old', keyIds: raw.keyIds };
   }
-  // svc-ops binds the reason to turning maintenance mode on, and nothing beyond the console itself to turning it off.
   if (raw.kind === 'ops.console_mode.on') {
     if (keys !== 'kind,reason' || !validReason(raw.reason)) return null;
     return { kind: 'ops.console_mode.on', reason: raw.reason };
@@ -714,7 +573,6 @@ export function readDeskRequest(raw: unknown): DeskRequest | null {
     if (keys !== 'kind') return null;
     return { kind: 'ops.console_mode.off' };
   }
-  // svc-ops binds the hold and the amount of a release, and the hold alone for a confirm (it moves whatever is left).
   if (raw.kind === 'ops.hold.release' || raw.kind === 'ops.hold.confirm') {
     const release = raw.kind === 'ops.hold.release';
     if (keys !== (release ? 'amount,assetId,holdNo,kind,reason,userId' : 'assetId,holdNo,kind,reason,userId')) return null;
@@ -732,7 +590,6 @@ export function readDeskRequest(raw: unknown): DeskRequest | null {
       reason: raw.reason,
     };
   }
-  // svc-ops binds the alert, the note and the evidence hash. A blank note is read so the route refuses it as ops.resolve_note_required.
   if (raw.kind === 'ops.reconciliation_alert.accept') {
     if (keys !== 'alertId,evidenceHash,kind,reason') return null;
     if (typeof raw.alertId !== 'string' || !UUID.test(raw.alertId)) return null;
@@ -740,7 +597,6 @@ export function readDeskRequest(raw: unknown): DeskRequest | null {
     if (raw.reason !== '' && !validReason(raw.reason)) return null;
     return { kind: 'ops.reconciliation_alert.accept', alertId: raw.alertId, evidenceHash: raw.evidenceHash, reason: raw.reason as string };
   }
-  // svc-ops binds the request number, the original, the reason and the case reference to the approval.
   if (raw.kind === 'ops.ledger.reverse') {
     if (keys !== 'caseRef,kind,originalTxId,reason,requestNo') return null;
     if (typeof raw.requestNo !== 'string' || !REVERSAL_NO.test(raw.requestNo)) return null;
@@ -754,7 +610,6 @@ export function readDeskRequest(raw: unknown): DeskRequest | null {
       caseRef: raw.caseRef,
     };
   }
-  // svc-ops binds the asset, minimum, contact and reason to the approval: a changed figure is a different request.
   if (raw.kind === 'ops.capital.threshold.set') {
     if (keys !== 'assetId,contact,kind,minimum,reason') return null;
     if (typeof raw.assetId !== 'string' || !OPS_CAPITAL_ASSET.test(raw.assetId)) return null;
@@ -763,7 +618,6 @@ export function readDeskRequest(raw: unknown): DeskRequest | null {
     if ((raw.minimum === '') !== (raw.contact === '') || !validReason(raw.reason)) return null;
     return { kind: 'ops.capital.threshold.set', assetId: raw.assetId, minimum: raw.minimum, contact: raw.contact, reason: raw.reason };
   }
-  // svc-ops binds the month, line, amount, asset and source note to the approval: a changed figure is a different request.
   if (raw.kind === 'ops.venue_cost.record') {
     if (keys !== 'amount,asset,category,kind,period,reason') return null;
     if (typeof raw.period !== 'string' || !PERIOD.test(raw.period)) return null;
@@ -814,7 +668,6 @@ export function readDeskRequest(raw: unknown): DeskRequest | null {
     if (typeof raw.watermark !== 'string' || !WATERMARK.test(raw.watermark)) return null;
     return { kind: 'ops.restore.record', service, stampKind: raw.stampKind, watermark: raw.watermark };
   }
-  // The cut-off is the run's own, exactly as svc-ops stored it (`toISOString`): that is the spelling it signs.
   if (raw.kind === 'ops.restore.finalize') {
     if (keys !== 'cutOff,kind,restoreNo') return null;
     if (typeof raw.restoreNo !== 'string' || !RESTORE_NO.test(raw.restoreNo)) return null;
@@ -858,7 +711,6 @@ export function encodePacket(packet: ApprovalPacket): string {
 export type PacketReading =
   { readonly ok: true; readonly packet: ApprovalPacket } | { readonly ok: false; readonly reason: 'empty' | 'not_a_packet' | 'damaged' };
 
-/** Read what a founder pasted. Whitespace around it is ignored; anything else that is not exactly a packet is refused. */
 export function decodePacket(text: string): PacketReading {
   const trimmed = text.trim();
   if (trimmed === '') return { ok: false, reason: 'empty' };
@@ -891,15 +743,10 @@ export function decodePacket(text: string): PacketReading {
   };
 }
 
-/**
- * Whether running this request also needs the running founder's own fresh authenticator code (a same-person step-up
- * spent at identity for exactly this change). Only these executors receive the code; no other service ever sees it.
- */
 export function needsStepUp(request: DeskRequest): boolean {
   return request.kind === 'token.governance.role.set';
 }
 
-/** The exact phrase a founder types before any step on this request. It names the thing being changed. */
 export function confirmPhrase(request: DeskRequest): string {
   switch (request.kind) {
     case 'edge.kill':
@@ -1005,7 +852,6 @@ export function confirmPhrase(request: DeskRequest): string {
   }
 }
 
-/** Plain-words description of what the request does. Shown to BOTH founders before they act. */
 export function describeRequest(request: DeskRequest): string {
   switch (request.kind) {
     case 'edge.kill':
@@ -1176,7 +1022,6 @@ export function requestReason(request: DeskRequest): string | null {
   }
 }
 
-/** True when this packet's approval is already past the time identity gave it. Advisory: identity is the authority. */
 export function packetExpired(packet: ApprovalPacket, now: Date): boolean {
   return Date.parse(packet.expiresAt) <= now.getTime();
 }

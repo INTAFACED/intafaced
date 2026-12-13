@@ -1,8 +1,3 @@
-/**
- * The parts the More and Algo dev rooms on the kit share (intafaced issue 9568): a read's waiting, failed and empty answers, a
- * section with its heading, and a table that scrolls in its own named region. Drawn only from the kit's `lt-` classes and
- * parts; the words of a failure are the shared `Failure`'s (`shared/failure-words.ts`).
- */
 import type { ComponentPropsWithoutRef, ReactNode } from 'react';
 import { Button } from '@intafaced/ui/lit';
 import { FailureNote } from '../../shared/failure-note';
@@ -15,13 +10,11 @@ const copyText = voltPartsCopy.t;
 
 export { FailureNote };
 
-/** Data on its way; `label` says what, when it is more than loading. */
 export function Waiting({ label }: { label?: ReactNode }) {
   const { t } = uiCopy.useCopy();
   return <p role="status">{label ?? t('loading')}…</p>;
 }
 
-/** Nothing to show yet, said as such, with its heading. */
 export function EmptyNote({ title, children, action }: { title: ReactNode; children?: ReactNode; action?: ReactNode }) {
   return (
     <div className="lt-empty">
@@ -32,7 +25,6 @@ export function EmptyNote({ title, children, action }: { title: ReactNode; child
   );
 }
 
-/** One read's answer: waiting, its failure, empty, or the data. */
 export function KitRead<T>({
   resource,
   retry,
@@ -43,7 +35,6 @@ export function KitRead<T>({
   resource: Resource<T>;
   retry: () => void;
   empty?: string;
-  /** With `empty`: the room's first state (what it is for and one action) in place of the bare line. */
   first?: Omit<FirstStateProps, 'title'>;
   children: (data: T) => ReactNode;
 }) {
@@ -59,7 +50,6 @@ export function KitRead<T>({
   return <>{children(resource.data)}</>;
 }
 
-/** A section of a room under its own heading. */
 export function Section({ title, children, ...rest }: Omit<ComponentPropsWithoutRef<'section'>, 'title'> & { title?: ReactNode }) {
   return (
     <section {...rest}>
@@ -69,7 +59,6 @@ export function Section({ title, children, ...rest }: Omit<ComponentPropsWithout
   );
 }
 
-/** A table in a region of its own, named, that scrolls by keyboard when it is wider than the room. */
 export function ScrollTable({
   label,
   headers,
@@ -78,7 +67,6 @@ export function ScrollTable({
 }: {
   label: string;
   headers: readonly ReactNode[];
-  /** Too many columns for its panel: each row stacks as labelled fields (every cell carries `data-label`). */
   stack?: boolean;
   children: ReactNode;
 }) {
@@ -100,7 +88,6 @@ export function ScrollTable({
   );
 }
 
-/** How many rows a read returned of the window asked for, and a larger window while the service's cap allows one. */
 export function KitLimit({
   count,
   limit,

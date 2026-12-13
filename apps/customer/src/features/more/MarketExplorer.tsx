@@ -19,10 +19,6 @@ import { marketListingCopy } from './market-listing-copy';
 import type { ApiResult } from '../../shared/api';
 import { dateTimeFormatter } from '@intafaced/i18n/display';
 
-/**
- * The Market's four doors to what the copy room runs (MC-market-01): spot and futures copy trading, the bot marketplace
- * and the signal marketplace. Each opens its own section of `/trade/copy`, which owns the machinery; nothing is ranked.
- */
 const MARKET_DOORS = [
   { key: 'doorSpot', note: 'doorSpotNote', href: '/trade/copy?tab=spot' },
   { key: 'doorFutures', note: 'doorFuturesNote', href: '/trade/copy?tab=futures' },
@@ -51,7 +47,6 @@ export function MarketDoors() {
   );
 }
 
-/** A category's words: the known slugs are written in every language; an unknown one shows as the service names it. */
 function useCategoryLabel() {
   const { t } = marketListingCopy.useCopy();
   return (slug: string) => {
@@ -70,10 +65,6 @@ const CATEGORY_KEYS = {
   cat_partner_integrations: 'cat_partner_integrations',
 } as const;
 
-/**
- * The vendor marketplace's category taxonomy (RC-more-catalogue-18), read from svc-market (`listingCategories`), never
- * written here. `allLabel` is the choice of no category: every listing in the catalogue, or none filed on a new listing.
- */
 export function CategorySelect({ value, onChange, allLabel }: { value: string; onChange: (slug: string) => void; allLabel: string }) {
   const api = useApi();
   const { t } = marketListingCopy.useCopy();
@@ -179,7 +170,6 @@ export function ListingDetail({
   signedIn: boolean;
   onClose: () => void;
   onSeller: (vendorId: string) => void;
-  /** The listing's purchase controls, drawn by the Market room. */
   children?: ReactNode;
 }) {
   const api = useApi();

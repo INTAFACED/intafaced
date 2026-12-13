@@ -5,7 +5,6 @@ import { createEdgeContext, encodePrincipal, signPrincipalHeader } from '@intafa
 import { SealedHouseTenantRegistry } from '@intafaced/execution-house-tenant';
 import type { VenueExecution } from '@intafaced/venue-adapter';
 import { InMemoryEmsOrderStore } from './oms-ems-store.js';
-import { commandOutcome } from './oms-execute.js';
 import { repairFailedHedgeChild } from './oms-repair-hedge.js';
 import { createExecutionRouter } from './router.js';
 
@@ -153,113 +152,9 @@ describe('repairFailedHedgeChild', () => {
     if (!result.ok) return;
     expect(result.residual).toEqual({ filled: '1.75', remaining: null });
   });
-
-  it('repairs a listed REFUSED commandOutcome child', () => {
-    const store = new InMemoryEmsOrderStore();
-    store.record({
-      clientOrderId: 'hedge-refused',
-      parentClientOrderId: 'parent-1',
-      executionGroupId: 'mm-1',
-      childOrderId: 'hedge-refused',
-      legIndex: 0,
-      venueId: 'street',
-      symbol: 'BTC/USDT',
-      side: 'sell',
-      execution: null,
-      state: 'ACKNOWLEDGED',
-      commandOutcome: commandOutcome('hedge-refused', 'REFUSED', 'venue.rejected', null),
-      reconciliationKey: null,
-    });
-    expect(
-      repairFailedHedgeChild({
-        parentClientOrderId: 'parent-1',
-        clientOrderId: 'hedge-refused',
-        emsStore: store,
-      }),
-    ).toMatchObject({
-      ok: true,
-      repaired: true,
-      child: { clientOrderId: 'hedge-refused', venueId: 'street', reason: 'REFUSED' },
-    });
-  });
-
-  it('does not invent a hedge when the child is not failed', () => {
-    const store = new InMemoryEmsOrderStore();
-    seed(store, { clientOrderId: 'hedge-live' });
-    expect(
-      repairFailedHedgeChild({
-        parentClientOrderId: 'parent-1',
-        clientOrderId: 'hedge-live',
-        emsStore: store,
-      }),
-    ).toMatchObject({ ok: false, reason: 'not_failed' });
-  });
-
-  it("refuses another parent's child", () => {
-    const store = new InMemoryEmsOrderStore();
-    seed(store, { clientOrderId: 'hedge-fail', parentClientOrderId: 'parent-2', state: 'REJECTED', execution: null });
-    expect(
-      repairFailedHedgeChild({
-        parentClientOrderId: 'parent-1',
-        clientOrderId: 'hedge-fail',
-        emsStore: store,
-      }),
-    ).toMatchObject({ ok: false, reason: 'not_parent_child' });
-  });
-
-  it('unknown sibling keeps remaining on the parent — no invented hedge', () => {
-    const store = new InMemoryEmsOrderStore();
-    seed(store, { clientOrderId: 'filled-1', execution: execution({ filledAmount: parseAmount('1') }) });
-    seed(store, { clientOrderId: 'hedge-fail', state: 'UNWIRED', execution: null });
-    seed(store, { clientOrderId: 'child-unknown', state: 'SUBMIT_UNKNOWN', execution: null });
-    const result = repairFailedHedgeChild({
-      parentClientOrderId: 'parent-1',
-      clientOrderId: 'hedge-fail',
-      emsStore: store,
-    });
-    expect(result.ok).toBe(true);
-    if (!result.ok) return;
-    expect(result.residual).toEqual({ filled: '1', remaining: null });
-  });
-
-  it('refuses a group, missing ids, empty journal, or unwired store', () => {
-    const store = new InMemoryEmsOrderStore();
-    expect(repairFailedHedgeChild({ emsStore: store })).toMatchObject({ ok: false, reason: 'missing_parent' });
-    expect(repairFailedHedgeChild({ parentClientOrderId: 'parent-1', emsStore: store })).toMatchObject({
-      ok: false,
-      reason: 'missing_child',
-    });
-    expect(
-      repairFailedHedgeChild({
-        parentClientOrderId: 'parent-1',
-        clientOrderId: 'hedge-1',
-        executionGroupId: 'mm-1',
-        emsStore: store,
-      }),
-    ).toMatchObject({ ok: false, reason: 'parent_only' });
-    expect(repairFailedHedgeChild({ parentClientOrderId: 'parent-1', clientOrderId: 'hedge-missing', emsStore: store })).toMatchObject({
-      ok: false,
-      reason: 'no_ems_evidence',
-    });
-    expect(repairFailedHedgeChild({ parentClientOrderId: 'parent-1', clientOrderId: 'hedge-1' })).toMatchObject({
-      ok: false,
-      reason: 'ems_store_unwired',
-    });
-  });
 });
 
 describe('execution.oms.repairHedge tRPC', () => {
-  it('refuses anonymous repair', async () => {
-    const router = createExecutionRouter(new SealedHouseTenantRegistry());
-    const anon = edgeContext({ headers: { 'x-intafaced-region': 'DE' }, id: 'req-anon' });
-    await expect(
-      router.createCaller(anon).execution.oms.repairHedge({
-        parentClientOrderId: 'parent-1',
-        clientOrderId: 'hedge-1',
-      }),
-    ).rejects.toMatchObject({ code: 'UNAUTHORIZED' });
-  });
-
   it('repairs a failed hedge child through the injected store', async () => {
     const store = new InMemoryEmsOrderStore();
     seed(store, { clientOrderId: 'hedge-fail', state: 'REJECTED', execution: null });

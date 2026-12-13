@@ -1,25 +1,13 @@
 import { isExplicitDevOrTest } from '@intafaced/config';
 import { MemoryAttachmentStore, type AttachmentStore, type MalwareScanner, type ScanVerdict } from './attachments.js';
 
-/**
- * LOCAL-TEST adapters for the attachment desk, so a journey on the test stack can attach a file in the real app.
- * Production boots with neither: both are refused unless APP_ENV is exactly `dev` or `test`, and each is named in its
- * setting so no one mistakes it for a real store or a real scanner.
- *
- * - `local-test-memory` keeps bytes in this process and loses them on restart. It is not durable storage.
- * - `local-test-eicar` calls a file infected only when it carries the industry-standard EICAR test string, and clean
- *   otherwise. It cannot find real malware and says nothing about a real file's safety.
- */
-
 const LOCAL_TEST_STORE = 'local-test-memory';
 const LOCAL_TEST_SCANNER = 'local-test-eicar';
 const ATTACHMENT_ADAPTER_REFUSED = 'support.attachment_adapter_refused';
 
-// Joined at run time so this file is not itself taken for a virus by a file scanner.
 const EICAR = ['X5O!P%@AP[4\\PZX54(P^)7CC)7}$', 'EICAR-STANDARD-ANTIVIRUS-TEST-FILE', '!$H+H*'].join('');
 
 class LocalTestEicarScanner implements MalwareScanner {
-  /** `delayMs` makes each check take that long, so a journey can see a file while it is being checked. */
   constructor(private readonly delayMs = 0) {}
 
   async scan(bytes: Uint8Array): Promise<ScanVerdict> {
@@ -28,7 +16,6 @@ class LocalTestEicarScanner implements MalwareScanner {
   }
 }
 
-/** The LOCAL-TEST scanner's delay: blank is none; otherwise a whole number of milliseconds from 1 to 60000. */
 function parseLocalTestScanDelay(raw: string | undefined): number {
   const value = raw?.trim() ?? '';
   if (value === '') return 0;
@@ -44,11 +31,9 @@ export type LocalTestAttachmentBoot = {
   readonly appEnv: string | undefined;
   readonly store: string | undefined;
   readonly scanner: string | undefined;
-  /** SUPPORT_LOCAL_TEST_SCAN_DELAY_MS: only with the LOCAL-TEST scanner, and only in dev or test. */
   readonly scanDelayMs?: string | undefined;
 };
 
-/** Blank settings install nothing. A named adapter outside dev and test, or one this build does not have, throws. */
 export function openLocalTestAttachments(input: LocalTestAttachmentBoot): {
   store: AttachmentStore | null;
   scanner: MalwareScanner | null;

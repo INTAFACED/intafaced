@@ -4,15 +4,6 @@ import { fileURLToPath } from 'node:url';
 import { LOCAL_TEST_FIXTURE_REFUSE_CODE } from '@intafaced/config';
 import { describe, expect, it } from 'vitest';
 
-/**
- * THE SHIPPED ENTRYPOINT MUST REFUSE LOCAL-TEST STAND-INS.
- *
- * `assertNoLocalTestFixtures` is unit-tested in packages/config. That proves the
- * function; it does not prove `index.ts` calls it. This boots the real module
- * with a fixture list and no explicit dev/test APP_ENV. Refusal is a non-zero
- * exit that names the stable code, before postgres is opened.
- */
-
 const HERE = dirname(fileURLToPath(import.meta.url));
 const ENTRYPOINT = join(HERE, 'index.ts');
 const SECRET = 'p'.repeat(48);

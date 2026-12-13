@@ -5,16 +5,6 @@ import { OPERATOR_TOOLS, toolById, usesAccountConsole } from '@/lib/operator-too
 import { readConsoleStatus } from '@/lib/console-status';
 import { adminSessionConfig, openFounderSession } from '@/lib/founder-session';
 
-/**
- * Operator tools BFF — list wired procedures and invoke them via edge tRPC.
- *
- * GET  → catalog + per-tool wire status (never invents a live platform answer)
- * POST → invoke one tool; tokens stay server-side
- *
- * Missing EDGE_URL / authority token → 503 with wire: not-wired, never a green
- * local success for money or compliance mutations.
- */
-
 export const dynamic = 'force-dynamic';
 
 export async function GET(request: Request) {
@@ -91,7 +81,5 @@ export async function POST(request: Request) {
 
   const session = openFounderSession(request.headers.get('cookie'), adminSessionConfig());
   const result = await invokeOperatorTool(tool.id, rawInput, session.accessToken);
-  // Pass through the real status. A not-wired console is 503; a scope refuse
-  // from the service is whatever the edge returned — never forced to 200.
   return Response.json(result, { status: result.ok ? 200 : result.status });
 }

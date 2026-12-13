@@ -1,6 +1,5 @@
 import { defineCopy } from '../../shared/i18n';
 
-// English source only (UI-SPEC §4.4); other languages fall back to English. Curly apostrophes on purpose.
 const messages = {
   Watchlists: 'Watchlists',
   'Watchlist name': 'Watchlist',
@@ -34,7 +33,7 @@ const messages = {
   Remove: 'Remove',
   'Minimise section {title}': 'Minimise {title}',
   'Expand section {title}': 'Expand {title}',
-  '{count} markets': '{count} markets',
+  '{count} markets': { one: '{count} market', other: '{count} markets' },
   'New section name': 'New section name',
   'Add section': 'Add section',
   Flag: 'Flag',

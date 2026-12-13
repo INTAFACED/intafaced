@@ -1,4 +1,3 @@
-/** Browser hop for the subscriber desk. Same-origin BFF only; the CSRF nonce is fetched per change. */
 import { founderMutationHeaders } from '@/lib/founder-browser';
 import { readImportResult, type SubscriberDeskReply, type SubscriberDeskView, type SubscriberState } from './subscribers-model';
 import { isRecord } from '@intafaced/contracts/guards';
@@ -28,7 +27,6 @@ const unknown = (body: string): SubscriberDeskReply => ({
   changed: 'unknown',
 });
 
-/** One change. A dropped connection is an unknown outcome: the desk reads again, never repeats the change. */
 export async function postSubscriberChange(body: Record<string, unknown>): Promise<SubscriberDeskReply> {
   let headers: Record<string, string>;
   try {

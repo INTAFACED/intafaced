@@ -1,11 +1,3 @@
-//! `halt-law.test.ts` (`services/svc-matching/src/engine/`), ported test for test onto the Rust engine. Each test is
-//! named after the TypeScript `it` it ports. The halt is [`MatchingEngine::switch`] as `index.ts` composes it, so each
-//! switch carries a confirming operator, an evidence ref and a delisting policy (as `tests/venue_engine.rs` does).
-//!
-//! `halt-law.ts` adds one call, `engine.restart(marketId)`, which no door, no other module and the binary never reach:
-//! the port has no such call. Its law, that a restart never reopens a halted market, is held here by the restart the
-//! Rust has, a cold start: a fresh engine on the same journal, recovered. So the two `restart` tests are ported with the
-//! cold start in place of `restart`; `halt_restart_open` itself, the refusal code of the missing call, is not ported.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -55,7 +47,6 @@ fn build() -> MatchingEngine {
     engine_on(MemoryJournal::new())
 }
 
-/// `new MatchingEngine({ journal, bus: new MemoryEventBus(...), snapshotEvery: 0 }).recover()`: the cold start.
 fn reboot(engine: &MatchingEngine) -> MatchingEngine {
     let mut journal = MemoryJournal::new();
     for r in engine.journal().read().unwrap() {
@@ -107,7 +98,6 @@ fn code(r: &SubmitResult) -> &str {
     &r.rejected.as_ref().unwrap().code
 }
 
-/// `engine.book(marketId).toState().asks[0]?.orders[0]?.orderId`.
 fn live_ask_id(engine: &MatchingEngine) -> Option<String> {
     let state = engine.existing_book(MARKET)?.to_state();
     let Some(Json::Array(asks)) = state.get("asks") else {
@@ -155,7 +145,6 @@ fn halt_leaves_a_resting_order_live_journal_has_halt_not_a_cancel_of_that_id() {
             .any(|r| r.kind() == Some("halt") && r.field("marketId") == Some(&Json::str(MARKET)))
     );
     assert!(!records.iter().any(|r| r.kind() == Some("cancel")));
-    // `replay(&journal.read().unwrap()).get(MARKET)`: the book a cold start rebuilds still holds the rest.
     assert_eq!(live_ask_id(&reboot(&engine)).as_deref(), Some(REST));
 }
 
@@ -211,8 +200,6 @@ fn recover_of_a_halted_journal_stays_halted_does_not_invent_open() {
     assert_eq!(code(&blocked), MARKET_HALTED);
 }
 
-/// `restart` is the cold start (header): it appends nothing, so no resume and no cancel; the market stays halted and
-/// the rest stays.
 #[test]
 fn restart_while_halted_still_halted_rest_stays_no_resume_or_cancel_journalled() {
     let mut engine = build();

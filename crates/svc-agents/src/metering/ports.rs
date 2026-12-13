@@ -1,15 +1,3 @@
-//! What metering asks outside svc-agents, each behind one trait, built once in `main.rs` and handed to the door
-//! (`docs/agents/shape.md` rule 5):
-//!
-//! - [`Ledger`]: svc-ledger's `postRecipe` door. A window's charge names a `packages/ledger-client` recipe
-//!   (`feeCharge`, `chargeEarn`, `chargeCollect`) and its business inputs; svc-ledger builds the entries (AGENTS.md
-//!   floor 1). svc-agents builds none and holds no balance.
-//! - [`UsagePayment`]: how a person pays, read from svc-bank (`payment/usage-payment.ts`, `POST
-//!   /internal/agents/usage-payment`). No `BANK_URL`: everyone is on the custodial ledger charge ([`LedgerOnly`]).
-//! - [`Affiliates`]: svc-identity's affiliate accrue and payout after a charge (`affiliate-accrue.ts`,
-//!   `affiliate-payout.ts`): best effort, never failing the charge. No `IDENTITY_URL`: nothing is asked.
-//! - [`Bus`]: the event bus's publish side, for `agentUsageSettled`.
-
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -18,10 +6,8 @@ use service_kit::json::{self, Json};
 use service_kit::money::{Amount, format_amount};
 use service_kit::s2s::CallSigner;
 
-/// One `packages/ledger-client` recipe a window's charge names, with its business inputs.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Recipe {
-    /// `recipes.feeCharge({ chargeId, userId, module, mode: 'asset', assetId, amount, reason })`: the custodial charge.
     FeeCharge {
         charge_id: String,
         user_id: String,
@@ -30,8 +16,6 @@ pub enum Recipe {
         amount: Amount,
         reason: String,
     },
-    /// `recipes.chargeEarn({ module, saleId, userId, memberUserId?, assetId, price: { perUnit }, units: 1n })`: the window
-    /// earned in our ledger as owed by the person (or the business, naming the member).
     ChargeEarn {
         module: String,
         sale_id: String,
@@ -40,7 +24,6 @@ pub enum Recipe {
         asset_id: String,
         per_unit: Amount,
     },
-    /// `recipes.chargeCollect({ module, userId, to: { kind: 'partner-reserve', partnerId }, paymentId, assetId, amount })`.
     ChargeCollect {
         module: String,
         user_id: String,
@@ -52,7 +35,6 @@ pub enum Recipe {
 }
 
 impl Recipe {
-    /// The recipe's name at the `postRecipe` door.
     pub fn name(&self) -> &'static str {
         match self {
             Recipe::FeeCharge { .. } => "feeCharge",
@@ -61,7 +43,6 @@ impl Recipe {
         }
     }
 
-    /// The idempotency key the recipe builds from its inputs, and so the key the ledger's receipt must name.
     pub fn idempotency_key(&self) -> String {
         match self {
             Recipe::FeeCharge {
@@ -79,7 +60,6 @@ impl Recipe {
         }
     }
 
-    /// The business inputs, amounts as decimal strings and counts as integer strings, as on the wire.
     pub fn input(&self) -> Json {
         match self {
             Recipe::FeeCharge {
@@ -149,21 +129,16 @@ impl Recipe {
     }
 }
 
-/// A post the ledger did not take: the code it named (`ledger.insufficient_funds`, `ledger.posting_frozen`, ...) when
-/// it named one, and why. Nothing is assumed booked.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct LedgerError {
     pub code: Option<String>,
     pub message: String,
 }
 
-/// svc-ledger's `postRecipe`.
 pub trait Ledger: Send + Sync {
-    /// Books the recipe once under its key; the transaction id, the same on every repeat of the key.
     fn post_recipe(&self, recipe: &Recipe) -> Result<String, LedgerError>;
 }
 
-/// No `LEDGER_URL`: every post is refused, so nothing is charged and every window stays owed on its key.
 pub struct NoLedger;
 
 impl Ledger for NoLedger {
@@ -175,8 +150,6 @@ impl Ledger for NoLedger {
     }
 }
 
-/// `POST /trpc/postRecipe` on svc-ledger, signed as svc-agents. A 502, 503 or 504 is asked again, twice at most, under
-/// the same key; any other refusal is returned as the ledger named it. The receipt must name the recipe's own key.
 pub struct LedgerHttp {
     pub base_url: String,
     pub signer: CallSigner,
@@ -186,7 +159,6 @@ pub struct LedgerHttp {
     pub sleep: fn(Duration),
 }
 
-/// svc-ledger's `postRecipe` path.
 pub const POST_RECIPE_PATH: &str = "/trpc/postRecipe";
 
 impl LedgerHttp {
@@ -278,18 +250,13 @@ impl Ledger for LedgerHttp {
     }
 }
 
-/// How the person (or the team's business) pays for this window (`AgentsUsagePaymentRead`).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum HeldBy {
-    /// The custodial layer: a ledger fee charge.
     Ledger,
-    /// Their partner holds their money: the window is earned as owed, then collected.
     Partner,
-    /// No payment method: the window is earned as owed and nothing is asked of a partner.
     None,
 }
 
-/// `AgentsUsagePaymentCollect`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Collected {
     Paid {
@@ -297,15 +264,12 @@ pub enum Collected {
         partner_id: String,
         label: String,
     },
-    /// The partner refused, by name (`insufficient_funds`, `partner_unavailable`, ...): the window stays owed.
     Refused(String),
 }
 
-/// `UsagePaymentUnavailable`: how this person pays could not be read. Never read as "no payment method".
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PaymentUnavailable;
 
-/// `UsagePaymentPort`.
 pub trait UsagePayment: Send + Sync {
     fn read(
         &self,
@@ -313,8 +277,6 @@ pub trait UsagePayment: Send + Sync {
         asset_id: &str,
         business_id: Option<&str>,
     ) -> Result<HeldBy, PaymentUnavailable>;
-    /// `read` with the partner's reported balance (`available`), which the runtime's funds check reads; none when
-    /// the partner has not reported it (an unknown figure, never 0).
     fn read_available(
         &self,
         user_id: &str,
@@ -333,7 +295,6 @@ pub trait UsagePayment: Send + Sync {
     ) -> Result<Collected, PaymentUnavailable>;
 }
 
-/// `ledgerOnlyPayment`: no `BANK_URL`, everyone on the custodial ledger charge.
 pub struct LedgerOnly;
 
 impl UsagePayment for LedgerOnly {
@@ -352,10 +313,8 @@ impl UsagePayment for LedgerOnly {
     }
 }
 
-/// `AGENTS_USAGE_PAYMENT_PATH`.
 pub const USAGE_PAYMENT_PATH: &str = "/internal/agents/usage-payment";
 
-/// `AGENTS_USAGE_PAYMENT_REFUSALS`.
 pub const PAYMENT_REFUSALS: [&str; 6] = [
     "insufficient_funds",
     "partner_unavailable",
@@ -365,8 +324,6 @@ pub const PAYMENT_REFUSALS: [&str; 6] = [
     "not_partner_held",
 ];
 
-/// `createHttpUsagePaymentPort`: svc-bank's door, signed as svc-agents for svc-bank. A failed call or an answer that
-/// breaks the contract's schema is `PaymentUnavailable`; a collect answered for another amount is too.
 pub struct UsagePaymentHttp {
     pub url: String,
     pub signer: CallSigner,
@@ -425,7 +382,6 @@ fn str_of<'a>(o: &'a Json, k: &str) -> Option<&'a str> {
     }
 }
 
-/// The contract's `decimal`: up to 30 digits, then up to 18 after a point.
 fn is_decimal(s: &str) -> bool {
     let (whole, frac) = s.split_once('.').map_or((s, None), |(w, f)| (w, Some(f)));
     (1..=30).contains(&whole.len())
@@ -556,7 +512,6 @@ impl UsagePayment for UsagePaymentHttp {
                     && label_ok(label)
                     && is_decimal(paid)
                     && service_kit::time::zod_datetime(paid_at, false).is_some();
-                // The partner's answer must be for the amount asked; any other is not this window's payment.
                 if !shaped || paid != asked {
                     return Err(PaymentUnavailable);
                 }
@@ -571,9 +526,7 @@ impl UsagePayment for UsagePaymentHttp {
     }
 }
 
-/// svc-identity's affiliate legs after a usage charge. Best effort: a failure never unwinds the charge.
 pub trait Affiliates: Send + Sync {
-    /// `POST /internal/affiliates/accrue` with the fee.
     fn accrue(
         &self,
         fee_event_id: &str,
@@ -581,11 +534,9 @@ pub trait Affiliates: Send + Sync {
         fee: Amount,
         asset_id: &str,
     ) -> Result<(), String>;
-    /// `POST /internal/affiliates/payout` with the fee event id.
     fn payout(&self, fee_event_id: &str) -> Result<(), String>;
 }
 
-/// `NoopAffiliateAccrue` and `NoopAffiliatePayout`: no `IDENTITY_URL`.
 pub struct NoAffiliates;
 
 impl Affiliates for NoAffiliates {
@@ -597,12 +548,9 @@ impl Affiliates for NoAffiliates {
     }
 }
 
-/// `AFFILIATE_PRODUCER_PATH` and `AFFILIATE_PRODUCER_PAYOUT_PATH`.
 pub const ACCRUE_PATH: &str = "/internal/affiliates/accrue";
 pub const PAYOUT_PATH: &str = "/internal/affiliates/payout";
 
-/// `createAffiliateAccrueClient` and `createAffiliatePayoutClient`: signed as svc-agents for svc-identity, 2 s each; a
-/// 412 (rates unset or unpublished, nothing accrued) is not a failure.
 pub struct AffiliatesHttp {
     pub base_url: String,
     pub signer: CallSigner,
@@ -670,10 +618,8 @@ impl Affiliates for AffiliatesHttp {
     }
 }
 
-/// The event bus's publish side: the one in service-kit, which only its outbox relay calls.
 pub use service_kit::outbox::{Bus, JetStreamBus, NoBus};
 
-/// An object from fields built up one by one, in their order.
 fn obj(fields: Vec<(&str, Json)>) -> Json {
     Json::Object(fields.into_iter().map(|(k, v)| (k.to_owned(), v)).collect())
 }

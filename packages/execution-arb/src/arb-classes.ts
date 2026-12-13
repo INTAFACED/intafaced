@@ -1,8 +1,3 @@
-/**
- * §28 arb class scanners — triangular / basis / funding on the same SOR cost
- * model as cross-exchange. Empty books refuse. Never invent mids, spreads, bps,
- * or funding rates.
- */
 import { scanExternalCrossExchangeArb, type ScanExternalArbInput, type ScanExternalArbResult } from './arbitrage.js';
 
 export const ARB_SCAN_CLASSES = ['cross-exchange', 'triangular', 'basis', 'funding'] as const;
@@ -12,10 +7,6 @@ export const EMPTY_BOOK_REFUSE = 'empty book — refuse rather than invent a spr
 
 export type ScanArbClassInput = ScanExternalArbInput & {
   readonly scanClass: ArbScanClass;
-  /**
-   * Caller-supplied funding rate (decimal string parsed upstream). Null/omit
-   * on the funding class → refuse. Never a default bps.
-   */
   readonly fundingRate?: string | null;
 };
 

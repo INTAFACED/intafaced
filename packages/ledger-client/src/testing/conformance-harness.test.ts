@@ -2,14 +2,6 @@ import { afterAll, expect } from 'vitest';
 import { MemoryLedger } from '../memory-ledger.js';
 import { runLedgerConformance, type LedgerHarness } from './conformance.js';
 
-/**
- * `LedgerHarness.teardown` is once, when the suite finishes. `reset` stays
- * between tests. A harness that omits teardown still finishes.
- *
- * The book is the in-memory reference. The harness only records lifecycle
- * calls. Nothing here opens a database or a process.
- */
-
 type Mark = 'reset' | 'teardown';
 
 function recordingHarness(marks: Mark[], withTeardown: boolean): () => Promise<LedgerHarness> {

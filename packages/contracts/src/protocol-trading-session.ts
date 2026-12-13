@@ -1,9 +1,3 @@
-/**
- * svc-trade's user-venue door (services/svc-trade/src/venue/user-venue-rest.ts) and its session-key answers
- * (src/venue/session-key.ts) as the trading session room reads them (J-wallet-22 #8, slice D-venue-09): the door's
- * status, the session record, the prepare and submit answers, the builder-fee approval and the venue's markets.
- * Browser-safe (zod only).
- */
 import { z } from 'zod';
 
 export const tradingDoorStatusSchema = z.union([
@@ -30,7 +24,6 @@ export const tradingSessionViewSchema = z
     sessionId: z.string(),
     actionKey: z.string(),
     agentAddress: z.string(),
-    /** The name the venue lists the key under (one per sign-in); absent from an older svc-trade. */
     agentName: z.string().optional(),
     validUntil: z.string().nullable(),
     state: tradingSessionStateSchema,
@@ -39,7 +32,6 @@ export const tradingSessionViewSchema = z
   })
   .passthrough();
 export type TradingSessionView = z.infer<typeof tradingSessionViewSchema>;
-/** Another of the person's live sessions that a new start in this sign-in would end: every key name is taken. */
 export const tradingSessionReplacedSchema = z.object({
   sessionId: z.string(),
   startedAt: z.string(),
@@ -51,9 +43,7 @@ export const tradingSessionStatusSchema = z.object({
   venueId: z.string(),
   owner: z.string(),
   current: tradingSessionViewSchema.nullable(),
-  /** What a new start in this sign-in would do; absent from an older svc-trade. */
   next: z.object({ replaces: tradingSessionReplacedSchema.nullable() }).optional(),
-  // The named-agent places a new session key would need: `full` means Start is refused, naming `heldBy`.
   places: z.object({ limit: z.number().int().nullable(), heldBy: z.array(z.string()), full: z.boolean() }).optional(),
   asOf: z.string(),
 });
@@ -68,7 +58,6 @@ export const tradingPreparedSchema = z
   })
   .passthrough();
 export type TradingPrepared = z.infer<typeof tradingPreparedSchema>;
-/** `POST /venue/session/start` and `/venue/session/end`: the prepared approval, with the session it belongs to. */
 export const tradingSessionPreparedSchema = tradingPreparedSchema.and(z.object({ sessionId: z.string() }));
 const tradingOutcomeSchema = z.union([
   z
@@ -87,12 +76,10 @@ export const tradingSubmitSchema = z.object({ actionKey: z.string(), outcome: tr
 export type TradingSubmitAnswer = z.infer<typeof tradingSubmitSchema>;
 export const builderFeeApprovalSchema = z.object({ value: z.string() }).passthrough();
 
-/** `GET /venue/markets`: each market's symbol, kind and the order types the venue takes on it. */
 export const tradingMarketsSchema = z
   .object({ value: z.array(z.object({ symbol: z.string(), kind: z.string(), orderTypes: z.array(z.string()) }).passthrough()) })
   .passthrough();
 
-/** `GET /venue/orders/by-key?actionKey=...`: one order sent through our door, read back by its business key. */
 export const tradingOrderByKeySchema = z
   .object({
     actionKey: z.string(),

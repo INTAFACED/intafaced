@@ -4,10 +4,6 @@ import { openDesk, publishLiveFigures, showPart, useDemoNode } from '../testing/
 
 useDemoNode();
 
-// Issue 13043: the desk's Scanner is the one place a person screens markets, at a computer's size and on a phone. Over
-// the spot markets that take an order it lists rows with a count, takes the person's columns and the change column's
-// timeframe, shows the same markets as a table and as charts, and exports a file of exactly the rows shown; each key and
-// row stays whole inside the panel.
 for (const [width, height] of [
   [1440, 900],
   [390, 844],
@@ -22,11 +18,10 @@ for (const [width, height] of [
     const scan = scanner.getByTestId('perps-scan');
     await scanner.scrollIntoViewIfNeeded();
 
-    // Spot markets, every one that takes an order.
     await scan.getByRole('button', { name: 'Add filter', exact: true }).click();
     const form = page.getByRole('form', { name: 'Screen filters' });
     await form.getByRole('combobox', { name: 'Market kind' }).selectOption({ label: 'Spot' });
-    await form.getByRole('button', { name: 'Apply', exact: true }).click();
+    await form.getByRole('button', { name: 'Apply', exact: true }).press('Enter');
     await expect(scan).toHaveAttribute('data-kind', 'spot');
     const table = scan.getByRole('grid', { name: 'Screener results' });
     const rows = table.locator('tbody tr[data-symbol]');
@@ -38,18 +33,18 @@ for (const [width, height] of [
       `${symbols.length} ${symbols.length === 1 ? 'market matches' : 'markets match'}`,
     );
 
-    // Columns: Volume off, High on; the change over one hour.
     await scan.getByTestId('perps-scan-columns').click();
     const columns = page.getByRole('group', { name: 'Columns', exact: true });
-    await columns.getByRole('checkbox', { name: 'Volume 24h' }).uncheck();
-    await columns.getByRole('checkbox', { name: 'High 24h' }).check();
+    await columns.getByRole('checkbox', { name: 'Volume 24h' }).press('Space');
+    await expect(columns.getByRole('checkbox', { name: 'Volume 24h' })).not.toBeChecked();
+    await columns.getByRole('checkbox', { name: 'High 24h' }).press('Space');
+    await expect(columns.getByRole('checkbox', { name: 'High 24h' })).toBeChecked();
     await page.getByRole('combobox', { name: 'Change timeframe' }).selectOption({ label: '1 hour' });
     await page.keyboard.press('Escape');
     const headers = () => table.locator('thead th').allInnerTexts();
     await expect.poll(headers).toEqual(['Market', 'Last', 'Change 1h', 'High 24h']);
     await expect(rows.first().locator('td[data-column="change"]')).toHaveAttribute('data-state', /^(value|no-history|not-served)$/);
 
-    // Each key and the table's first row whole inside the panel.
     const panel = (await scanner.boundingBox()) ?? { x: 0, y: 0, width: 0, height: 0 };
     const inside = async (locator, name) => {
       const at = await locator.boundingBox();
@@ -63,7 +58,6 @@ for (const [width, height] of [
     await inside(scan.getByTestId('screener-count'), 'the count');
     if (process.env.PERPS_FIT_SHOTS) await page.screenshot({ path: `${process.env.PERPS_FIT_SHOTS}/scanner-spot-${width}.png` });
 
-    // The same markets as charts, in the same order, then as a table again.
     const view = scan.getByRole('group', { name: 'View' });
     await view.getByRole('button', { name: 'Chart' }).click();
     await expect(view.getByRole('button', { name: 'Chart' })).toHaveAttribute('aria-pressed', 'true');
@@ -77,7 +71,6 @@ for (const [width, height] of [
     await view.getByRole('button', { name: 'Table' }).click();
     await expect.poll(listed).toEqual(symbols);
 
-    // Export: a file of exactly the rows shown, in the picked columns.
     const downloading = page.waitForEvent('download');
     await scan.getByRole('button', { name: 'Export CSV' }).click();
     const download = await downloading;

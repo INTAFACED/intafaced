@@ -4,16 +4,6 @@ import { adminSessionErrorResponse } from '@/lib/founder-session';
 import { moduleDisabledResponse } from '@/lib/modules';
 import { changeTeam, isTeamOp, loadModeration } from '@/lib/academy/team-server';
 
-/**
- * The moderation desk (J-academy-18, AC-rooms-02).
- *
- *   GET ?courseId=<uuid>   reported posts still showing, and every moderation action, on one course or all
- *   POST { op: 'deletePost', postId, reason } | { op: 'bulkDelete', courseId, authorId, reason }
- *
- * A read-only session (a support agent) reads the queue; svc-academy refuses a change from it, and from anyone whose roles
- * on the course do not permit moderation.
- */
-
 export const dynamic = 'force-dynamic';
 
 const NO_STORE = { 'cache-control': 'no-store' } as const;

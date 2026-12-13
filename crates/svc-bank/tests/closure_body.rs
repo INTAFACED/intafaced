@@ -1,6 +1,3 @@
-//! `parseClosureCheckBody` (`services/svc-bank/src/closure/closure-check.ts`) against its own answers on a set of bodies
-//! (`tests/fixtures/closure-body.golden.json`, recorded by `scripts/record-door.mjs`): the Rust door accepts exactly the
-//! bodies it accepts.
 #![allow(
     clippy::unwrap_used,
     clippy::panic,

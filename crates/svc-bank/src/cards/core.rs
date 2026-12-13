@@ -1,11 +1,3 @@
-//! The card itself (`card-service.ts`, `card-controls.ts`, `card-view.ts`; the router's `programme`, `list`, `issue`,
-//! `setStatus`, `setLimits`, `setChannels`, `controls.*`, `replace`, `activate`, `uses`), and the freeze a shared pot's
-//! holder asks for (`sharedPots.freezeCard`).
-//!
-//! The issuer is asked first, and a row is written only once it answered: a row the issuer never heard of is a card a
-//! person can see and cannot use. A retried issue, limit or channel change is the same change (the card id, the
-//! command id), and a different one under the same id refuses.
-
 use postgres::GenericClient;
 use service_kit::edge::Principal;
 use service_kit::json::Json;
@@ -22,7 +14,6 @@ use crate::errors::Refusal;
 use crate::partner::refuse;
 use crate::spaces::space::{in_tx, owner_list_limit, pg, with};
 
-/// `CARD_CATEGORIES`.
 pub const CATEGORIES: [&str; 8] = [
     "gambling",
     "cash_like",
@@ -47,18 +38,13 @@ pub fn bool_of(v: &Value, key: &str) -> bool {
 }
 
 pub fn int_of(v: &Value, key: &str) -> Option<i64> {
-    #[allow(
-        clippy::cast_possible_truncation,
-        reason = "the schema held it to a whole number"
-    )]
-    v.get(key).as_number().map(|n| n as i64)
+    v.get(key).as_whole()
 }
 
 pub fn amount_of(s: &str) -> Result<Amount, Refusal> {
     parse_amount(s).map_err(Refusal::Other)
 }
 
-/// A field that may be absent, `null`, or a value: `None` absent, `Some(None)` null.
 pub fn tri<'v>(v: &'v Value, key: &str) -> Option<Option<&'v str>> {
     match v.get(key) {
         Value::Undefined => None,
@@ -67,7 +53,6 @@ pub fn tri<'v>(v: &'v Value, key: &str) -> Option<Option<&'v str>> {
     }
 }
 
-/// `cardProgrammeOutput(issuer.programme)`.
 pub fn programme_json(d: &Deps<'_>) -> Json {
     let p = d.issuer().programme();
     Json::obj([
@@ -77,12 +62,10 @@ pub fn programme_json(d: &Deps<'_>) -> Json {
     ])
 }
 
-/// `assertCardsListLimit`.
 pub fn cards_list_limit(limit: Option<f64>) -> Result<i64, Refusal> {
     owner_list_limit(limit, "bank.cards_list_limit_unset", "cards.list")
 }
 
-/// `cardsPage`: one page of a person's cards, newest first.
 pub fn cards_page(
     c: &mut impl GenericClient,
     user_id: &str,
@@ -98,7 +81,6 @@ pub fn cards_page(
     .collect()
 }
 
-/// `heldCount`: active or frozen cards of one kind this person holds. A closed card is not held.
 pub fn held_count(
     c: &mut impl GenericClient,
     user_id: &str,
@@ -139,7 +121,6 @@ fn shipping_required() -> Refusal {
     )
 }
 
-/// `requireShippingAddress`: every part trimmed, the country upper-cased, the blank optional parts null.
 pub fn require_shipping_address(input: Option<&Address>) -> Result<Address, Refusal> {
     let a = input.ok_or_else(shipping_required)?;
     let t = |s: &str| service_kit::money::js_trim(s).to_owned();
@@ -165,7 +146,6 @@ pub fn require_shipping_address(input: Option<&Address>) -> Result<Address, Refu
     Ok(out)
 }
 
-/// The address an input names (`shippingAddressInput`), as given: `None` when absent.
 pub fn address_of(v: &Value) -> Option<Address> {
     if matches!(v, Value::Undefined | Value::Null) {
         return None;
@@ -181,7 +161,6 @@ pub fn address_of(v: &Value) -> Option<Address> {
     })
 }
 
-/// What `issue` is asked for.
 #[derive(Debug, Clone, Default)]
 pub struct IssueAsk {
     pub card_id: String,
@@ -190,10 +169,8 @@ pub struct IssueAsk {
     pub settlement_asset_id: Option<String>,
     pub cashback_bps: Option<i64>,
     pub per_authorization_limit: Amount,
-    /// `None` is virtual.
     pub card_type: Option<String>,
     pub shipping_address: Option<Address>,
-    /// `Some(false)` starts the card not activated (a physical card ordered through `cards.order`).
     pub activated: Option<bool>,
     pub uses_allowed: Option<i64>,
     pub design_id: Option<String>,
@@ -220,7 +197,6 @@ fn address_text(a: Option<&Address>) -> Option<String> {
     a.map(|a| a.json().compact())
 }
 
-/// `issue`: the issuer first, then the row under the person's count lock. A redelivered issue is the same card.
 pub fn issue(d: &Deps<'_>, ask: &IssueAsk) -> Result<Card, Refusal> {
     d.assert_module_enabled()?;
     d.assert_issuer_may_mutate()?;
@@ -345,8 +321,6 @@ pub fn issue(d: &Deps<'_>, ask: &IssueAsk) -> Result<Card, Refusal> {
     Ok(existing)
 }
 
-/// `setStatus`: freeze, unfreeze or close. The issuer is told first, and a refusal there changes nothing. `actor` is
-/// who asked: the owner, or a holder of the shared pot the card is linked to (`holder`).
 pub fn set_status(
     d: &Deps<'_>,
     card_id: &str,
@@ -406,7 +380,6 @@ pub fn set_status(
     with(d.store(), |c| super::card(c, card_id))
 }
 
-/// `commandHash`: sha256 over `key=value` lines, the keys sorted.
 fn command_hash(fields: &[(&str, String)]) -> String {
     let mut sorted: Vec<&(&str, String)> = fields.iter().collect();
     sorted.sort_by(|a, b| a.0.cmp(b.0));
@@ -418,7 +391,6 @@ fn command_hash(fields: &[(&str, String)]) -> String {
     super::issuer::sha256_hex(&canonical)
 }
 
-/// `claimCommand`: `true` for a new command, `false` for a replay of the same one; another change refuses.
 fn claim_command(
     tx: &mut postgres::Transaction<'_>,
     card_id: &str,
@@ -460,7 +432,6 @@ fn limit_exceeded(message: &str) -> Refusal {
     refuse("bank.card_limit_exceeded", message)
 }
 
-/// `limitToken`.
 fn limit_token(v: Option<Option<Amount>>) -> String {
     match v {
         None => String::new(),
@@ -469,7 +440,6 @@ fn limit_token(v: Option<Option<Amount>>) -> String {
     }
 }
 
-/// What `setLimits` is asked for: each ceiling absent (`None`, kept), removed (`Some(None)`) or set.
 pub struct Limits {
     pub per: Amount,
     pub daily: Option<Option<Amount>>,
@@ -477,7 +447,6 @@ pub struct Limits {
     pub cash: Option<Option<Amount>>,
 }
 
-/// `setLimits`: `commandId` retries the same change.
 pub fn set_limits(
     d: &Deps<'_>,
     card_id: &str,
@@ -526,7 +495,6 @@ pub fn set_limits(
     with(d.store(), |c| super::card(c, &card.id))
 }
 
-/// `setChannels`: the four switches; `commandId` retries the same four.
 pub fn set_channels(
     d: &Deps<'_>,
     card_id: &str,
@@ -563,7 +531,6 @@ fn control_invalid(message: String) -> Refusal {
     refuse("bank.card_control_invalid", message)
 }
 
-/// `controlValue`: a category from the list, a country's two letters (upper-cased), or a merchant's name (lower-cased).
 pub fn control_value(kind: &str, raw: &str) -> Result<String, Refusal> {
     let value = service_kit::money::js_trim(raw);
     match kind {
@@ -586,7 +553,6 @@ pub fn control_value(kind: &str, raw: &str) -> Result<String, Refusal> {
             Ok(country)
         }
         _ => {
-            // `value.length` counts UTF-16 units.
             let units = value.encode_utf16().count();
             if value.is_empty() || units > 64 || value.chars().any(|c| (c as u32) < 0x20) {
                 return Err(control_invalid(
@@ -607,7 +573,6 @@ fn control_json(r: &postgres::Row) -> Json {
     ])
 }
 
-/// `cards.controls.*`' answer: the categories, the live controls and the lock history (newest 50).
 pub fn controls(c: &mut impl GenericClient, card_id: &str) -> Result<Json, Refusal> {
     let live = c
         .query(
@@ -657,7 +622,6 @@ pub fn controls(c: &mut impl GenericClient, card_id: &str) -> Result<Json, Refus
     ]))
 }
 
-/// `blockControl`: blocking what is already blocked answers the live control.
 pub fn block_control(d: &Deps<'_>, card_id: &str, kind: &str, raw: &str) -> Result<(), Refusal> {
     with(d.store(), |c| {
         let card = card(c, card_id)?;
@@ -686,7 +650,6 @@ pub fn block_control(d: &Deps<'_>, card_id: &str, kind: &str, raw: &str) -> Resu
                     &[&card_id, &kind, &value],
                 )
                 .map_err(|e| pg(&e))?;
-            // Lifted between the two statements: the block is the person's newer word, so it is made again.
             if !live.is_empty() {
                 return Ok(());
             }
@@ -694,7 +657,6 @@ pub fn block_control(d: &Deps<'_>, card_id: &str, kind: &str, raw: &str) -> Resu
     })
 }
 
-/// `liftControl`: lifting again answers the same; one not on this card is not found.
 pub fn lift_control(d: &Deps<'_>, card_id: &str, control_id: &str) -> Result<(), Refusal> {
     with(d.store(), |c| {
         let rows = c
@@ -718,13 +680,10 @@ fn replace_conflict(message: &str) -> Refusal {
     refuse("bank.card_replace_conflict", message)
 }
 
-/// `reverseOpenHolds`: every hold still open on a lost or stolen card goes back through slice `card-ops`' `reverse`
-/// (`moves::settle::reverse_open_holds`).
 fn reverse_open_holds(d: &Deps<'_>, card: &Card) -> Result<(), Refusal> {
     super::moves::settle::reverse_open_holds(&super::moves::Moves::bare(d), card)
 }
 
-/// Whether `card` is already closed by the replace that names `replacement_id` for `reason`.
 fn closed_by(card: &Card, replacement_id: &str, reason: &str) -> bool {
     card.status == "closed"
         && card.replaced_by_card_id.as_deref() == Some(replacement_id)
@@ -754,7 +713,6 @@ fn close_replaced(
         if current.status == "active"
             && let Err(refusal) = set_status(d, &current.id, "frozen", Some(&current.user_id))
         {
-            // A same-id replace call may have closed the card since the read above.
             let now = with(d.store(), |c| super::card(c, &card.id))?;
             return if closed_by(&now, replacement_id, reason) {
                 Ok(())
@@ -790,7 +748,6 @@ fn close_replaced(
     })
 }
 
-/// `replace`: close this card and issue another with the same asset, ceilings and channels; `replacementId` is the key.
 pub fn replace(
     d: &Deps<'_>,
     card_id: &str,
@@ -881,7 +838,6 @@ pub fn replace(
     with(d.store(), |c| super::card(c, &created.id))
 }
 
-/// `activate`: once is enough.
 pub fn activate(d: &Deps<'_>, card_id: &str, user_id: &str) -> Result<Card, Refusal> {
     d.assert_module_enabled()?;
     d.assert_issuer_may_mutate()?;
@@ -911,7 +867,6 @@ pub fn activate(d: &Deps<'_>, card_id: &str, user_id: &str) -> Result<Card, Refu
     })
 }
 
-/// `usesMade`: captured payments on this card so far.
 pub fn uses_made(c: &mut impl GenericClient, card_id: &str) -> Result<i64, Refusal> {
     Ok(c
         .query_one(
@@ -923,7 +878,6 @@ pub fn uses_made(c: &mut impl GenericClient, card_id: &str) -> Result<i64, Refus
         .get(0))
 }
 
-/// `sharedPots.freezeCard`' second half: the holder's freeze, recorded as `holder`, the pot's log written with the row.
 pub fn freeze_for_holder(d: &Deps<'_>, card_id: &str, user_id: &str) -> Result<Json, Refusal> {
     let frozen = set_status(d, card_id, "frozen", Some(user_id))?;
     Ok(Json::obj([
@@ -947,7 +901,6 @@ fn controls_answer(d: &Deps<'_>, card_id: &str) -> Result<Json, Refusal> {
     with(d.store(), |c| controls(c, card_id))
 }
 
-/// This part's calls.
 pub fn answer(d: &Deps<'_>, ctx: &Ctx<'_>) -> Option<Result<Json, Refusal>> {
     let input = &ctx.input;
     let user = ctx
@@ -1170,7 +1123,6 @@ mod tests {
             want
         );
         assert_eq!(want.len(), 64);
-        // A real sha256, not a stand-in.
         use sha2::{Digest, Sha256};
         assert_eq!(format!("{:x}", Sha256::digest(b"a=1\nb=2")), want);
     }

@@ -24,13 +24,6 @@ import {
 import { OutcomeNotice } from './outcome-notice';
 import { Field, TwoPersonForm, type Refusal } from './two-person-form';
 
-/**
- * The venue markets section of the Markets room (J-cex-spot-16): which markets of the outside venue INTAFACED shows, our
- * routing state, our largest routed order and a scheduled delisting, each beside the venue's own state and largest
- * order. Every change is a two-person request: founder A files it, a different founder approves it in Freezes &
- * approvals, then it is written here. Nothing here moves money or touches an open order.
- */
-
 const TABLE = 'w-full border-collapse text-sm [&_td]:py-1 [&_td]:pe-3 [&_td]:align-top [&_th]:py-1 [&_th]:pe-3 [&_th]:text-start';
 
 type Written = { symbol: string; version: number; proposerId: string; approverId: string };
@@ -161,7 +154,6 @@ function MarketSelect({ markets, value, onChange }: { markets: readonly VenueMar
   );
 }
 
-/** One change of one market as a two-person request. */
 function ChangeForm({
   change,
   view,

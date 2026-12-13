@@ -4,12 +4,6 @@ import { orderSchema } from '../../src/features/trade/trade-api';
 import { BASE, QUOTE, SYMBOL, balance, draft, orderOf, reviewAndPlace } from './desk';
 import { fund, ledgerAvailable, newCustomer, until, type Customer } from './stack';
 
-/**
- * A sell OCO (take-profit plus stop-loss) from the pro trader's side. The desk does not offer OCO yet (UNSUPPORTED_TYPES in
- * features/trade/screen/desk/tif.ts), so the order goes through the app's ApiClient with the body the service documents. One order,
- * one base hold; the take-profit leg rests on the book, the stop-loss leg does not until its trigger. Buy-side OCO and bracket
- * refuse with a typed reason by design.
- */
 const ocoBody = (extra: Record<string, unknown> = {}) => ({
   symbol: SYMBOL,
   side: 'sell',
@@ -99,7 +93,6 @@ describe('pro trader: sell OCO', () => {
       (await ledgerAvailable(seller.userId, QUOTE)) === '4.4' ? true : undefined,
     );
 
-    // The engine cancels the stop-loss sibling on any first fill; the take-profit remainder still rests and still needs its funds.
     expect(await balance(seller.trade, BASE)).toMatchObject({ free: '0.9', used: '0.06' });
     expect(await restingAt(seller, '110')).toEqual(['0.06']);
 
@@ -119,7 +112,6 @@ describe('pro trader: sell OCO', () => {
       body: ocoBody({ side: 'buy', price: '80', takeProfit: { stopPrice: '90' }, stopLoss: { stopPrice: '70' } }),
     });
     expect(buyOco.ok).toBe(false);
-    // A buy OCO places only with a stop-loss limit (stopLoss.price); without it the single hold has no worst price.
     if (!buyOco.ok) expect(buyOco.code).toBe('trade.oco_stop_limit_required');
 
     const bracket = await trader.api.rest('/orders', orderSchema, {

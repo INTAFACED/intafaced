@@ -10,19 +10,6 @@ import { storeNotFound } from '../stores/stores.js';
 import { assertWriter, isUnique, productNotFound, UUID } from './products.js';
 import { asAssetId } from '@intafaced/contracts/asset-id';
 
-/**
- * Prices on catalogue products (M-catalogue-02, J-merchant-03 step 3; replacing them, M-adv-payments-core-20, step 4).
- *
- * Scoped like the products: the caller's own business, `products.read` to read and quote, `products.manage` from an
- * interactive session to add a price or move the default. A price is a fixed amount of one asset, charged once or every
- * month, or a customer-chosen amount between the business's own minimum and maximum (one-time only; both bounds are
- * required). The first active price of a product is its default; setting another as default moves the mark in one
- * transaction, under the product's row lock, so a product never has two. A price is never edited: Replace price makes a
- * new one that names the old, and archives the old in the same transaction; whatever used the old price (a
- * subscription) stays on it. Nothing here moves money; a quote only says what a price would charge.
- */
-
-/** Pickers offer live prices only: what a live document or checkout can charge. A test price reads and quotes by id. */
 const MODE = 'live' as const;
 
 interface PriceRow {
@@ -73,7 +60,6 @@ interface PricedRow extends PriceRow {
   product_status: 'active' | 'archived';
 }
 
-/** A price's fields (aliased `pr`) with its product's (aliased `p`). */
 const PRICED = (sql: Sql | TransactionSql) => sql`
   pr.id, pr.product_id, pr.request_hash, pr.billing, pr.kind, pr.asset_id, pr.amount::text, pr.min_amount::text,
   pr.max_amount::text, pr.is_default, pr.status, pr.replaces_id, pr.created_by, pr.created_at,
@@ -85,7 +71,6 @@ const pricedView = (row: PricedRow): PricedProduct => ({
   product: { id: row.product_id, productKey: row.product_key, name: row.product_name, status: row.product_status },
 });
 
-/** A typed decimal amount as the ledger's scaled bigint; zero or less is not an amount. */
 function positive(raw: string): bigint {
   let value: bigint;
   try {
@@ -97,7 +82,6 @@ function positive(raw: string): bigint {
   return value;
 }
 
-/** The checked amounts of a create, written back in canonical form. */
 function amountsOf(input: PriceCreateInput): { amount: string | null; min: string | null; max: string | null } {
   if (input.kind === 'fixed') {
     if (input.minAmount !== undefined || input.maxAmount !== undefined)
@@ -115,10 +99,6 @@ function amountsOf(input: PriceCreateInput): { amount: string | null; min: strin
   return { amount: null, min: formatAmount(min), max: formatAmount(max) };
 }
 
-/**
- * What a create asked for, in canonical form, so a replay can tell the same request from a reused id. A replacement also
- * names the price it replaces; a plain create's hash is unchanged by that.
- */
 function requestHash(
   input: PriceCreateInput,
   amounts: { amount: string | null; min: string | null; max: string | null },
@@ -138,7 +118,6 @@ function requestHash(
 export class ProductPrices {
   constructor(private readonly sql: Sql) {}
 
-  /** A product's prices, oldest first, archived ones included so old documents still resolve. */
   async list(caller: MerchantCaller, input: { productId: string; limit?: number | undefined; cursor?: string | undefined }) {
     assertPermission(caller, 'products.read');
     const limit = requireLimit(input.limit);
@@ -155,10 +134,6 @@ export class ProductPrices {
     return toPage(rows, limit, view, (row) => encodeCursor(row.cursor_ts, row.id));
   }
 
-  /**
-   * Add a price to an active product. The product's first active price becomes its default. The same request id with
-   * the same details answers with the price it made; with other details it is refused.
-   */
   async create(caller: MerchantCaller, input: PriceCreateInput): Promise<{ price: MerchantPrice; replayed: boolean }> {
     assertWriter(caller);
     const amounts = amountsOf(input);
@@ -175,7 +150,6 @@ export class ProductPrices {
       });
     } catch (err) {
       if (isUnique(err, 'catalog_prices_request_once')) {
-        // The same request won a race with this one: answer as its replay.
         const raced = await this.replay(this.sql, caller, input.requestId, hash);
         if (raced) return { price: raced, replayed: true };
       }
@@ -183,7 +157,6 @@ export class ProductPrices {
     }
   }
 
-  /** Make one active price the product's default, taking the mark off the one that had it. Setting it twice is a no-op. */
   async setDefault(caller: MerchantCaller, input: { productId: string; priceId: string }): Promise<MerchantPrice> {
     assertWriter(caller);
     return this.sql.begin(async (tx) => {
@@ -205,12 +178,6 @@ export class ProductPrices {
     });
   }
 
-  /**
-   * Replace a price: archive it and make a new one with the given details, in one transaction under the product's lock.
-   * The new price takes the default mark when the old one had it, and names the old one (`replacesId`). Whatever used
-   * the old price keeps it: a subscription's price never changes. A price is replaced once; an archived price is not
-   * replaced again. The same request id with the same details answers with the pair it made.
-   */
   async replace(
     caller: MerchantCaller,
     input: PriceReplaceInput,
@@ -232,8 +199,6 @@ export class ProductPrices {
     try {
       return await this.sql.begin(async (tx) => {
         const product = await this.product(tx, caller, details.productId, true);
-        // The same request may have finished while this one waited for the product's lock: answer as its replay, not
-        // as a refusal of the price it already archived.
         const raced = await replayed(tx);
         if (raced) return raced;
         if (product.status !== 'active') throw new MerchantOpsError('pay.product_archived', 'precondition');
@@ -258,7 +223,6 @@ export class ProductPrices {
     }
   }
 
-  /** What uses a price: the subscriptions started on it that have not ended. Replace price says this before it acts. */
   async usage(caller: MerchantCaller, priceId: string): Promise<{ priceId: string; openSubscriptions: number }> {
     const { price } = await this.get(caller, priceId);
     const [row] = await this.sql<Array<{ open: number }>>`
@@ -267,10 +231,6 @@ export class ProductPrices {
     return { priceId: price.id, openSubscriptions: row?.open ?? 0 };
   }
 
-  /**
-   * One price and its product, archived or not, so a document that names a price (a subscription) still reads it after
-   * the price is replaced or the product archived.
-   */
   async get(caller: MerchantCaller, priceId: string): Promise<PricedProduct> {
     assertPermission(caller, 'products.read');
     if (!UUID.test(priceId)) throw priceNotFound();
@@ -282,11 +242,6 @@ export class ProductPrices {
     return pricedView(row);
   }
 
-  /**
-   * What a picker offers: active prices of active live products, newest price first, narrowed by billing, kind, asset and
-   * amount.
-   * An archived product, an archived price and a replaced price are never offered; they still read through `get`.
-   */
   async choices(
     caller: MerchantCaller,
     input: {
@@ -316,11 +271,6 @@ export class ProductPrices {
     return toPage(rows, limit, pricedView, (row) => encodeCursor(row.cursor_ts, row.id));
   }
 
-  /**
-   * What an active price of an active product charges, in either catalogue (the amount check on a product's page), and,
-   * given a store and channel, whether the product is sold there at all. A fixed price takes no amount. A customer-chosen price takes the amount the customer entered and refuses one below its
-   * minimum or above its maximum.
-   */
   async quote(
     caller: MerchantCaller,
     input: { priceId: string; amount?: string | undefined; storeId?: string | undefined; channel?: SaleChannel | undefined },
@@ -346,7 +296,6 @@ export class ProductPrices {
     return answer(formatAmount(chosen));
   }
 
-  /** Refuses a sale in a store that is not the business's, is archived, or does not sell the product in that channel. */
   private async soldAt(caller: MerchantCaller, productId: string, storeId: string, channel: SaleChannel): Promise<void> {
     const [store] = await this.sql<Array<{ status: 'active' | 'archived'; off: boolean }>>`
       SELECT status, EXISTS (
@@ -378,7 +327,6 @@ export class ProductPrices {
     return view(rows[0]!);
   }
 
-  /** The caller's own product, test or live, locked for the transaction when asked; anything else is not found. */
   private async product(db: Sql | TransactionSql, caller: MerchantCaller, productId: string, lock = false) {
     if (!UUID.test(productId)) throw productNotFound();
     const [row] = await db<Array<{ id: string; status: 'active' | 'archived' }>>`

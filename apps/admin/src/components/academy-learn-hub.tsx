@@ -9,14 +9,6 @@ import { fetchHub, postHubChange } from '@/lib/academy/hub-browser';
 import type { HubDeskReply, HubView } from '@/lib/academy/hub-model';
 import { AcademyNav, Failed, Outcome } from '@/components/academy-courses-desk';
 
-/**
- * LEARN HUB DESK (AC-articles-01).
- *
- * The hub has one featured slot. It holds a course lesson learners can read, chosen from the lesson's own page with a
- * reason (it leaves the slot when the lesson is withdrawn from learners), or a curriculum article; either replaces the
- * other, and Clear empties it whichever it holds. Nothing is promoted automatically. Topics are names staff own,
- * each with an address that is never one of the Academy's tabs; courses are filed under them on the course page.
- */
 export function AcademyLearnHub({ initial }: { initial: HubView | null }) {
   const [view, setView] = useState(initial);
   const [busy, setBusy] = useState(false);
@@ -39,7 +31,6 @@ export function AcademyLearnHub({ initial }: { initial: HubView | null }) {
       setName('');
       setSlug('');
     }
-    // Whatever the answer, the desk shows what svc-academy holds now.
     await reload();
   };
 

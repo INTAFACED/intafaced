@@ -21,7 +21,6 @@ describe('sub-account create refusals', () => {
   });
 
   it('keeps every other answer unconfirmed', () => {
-    // A known code at another status, an unknown code, an uncertain answer and a success are not refusals.
     expect(isCreateRefusal(refused('auth.sub_account_cap_unset', 200))).toBe(false);
     expect(isCreateRefusal(refused('constructor', 403, 'forbidden'))).toBe(false);
     expect(isCreateRefusal(refused('auth.something_else', 412))).toBe(false);

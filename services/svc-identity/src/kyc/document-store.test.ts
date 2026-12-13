@@ -91,7 +91,6 @@ describe('PII access control — no free cross-user document read', () => {
     const meta = await store.put({ userId: USER_A, contentType: 'image/png', bytes: Buffer.from('x') });
 
     await expect(store.deleteFor(meta.id, { kind: 'owner', userId: USER_B })).resolves.toBe(false);
-    // still there for owner
     expect((await store.getFor(meta.id, { kind: 'owner', userId: USER_A })).meta.id).toBe(meta.id);
 
     expect(await store.deleteFor(meta.id, { kind: 'compliance', operatorId: OP })).toBe(true);

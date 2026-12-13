@@ -8,13 +8,6 @@ import type { Cell, ReadOutcome, Row } from '@/lib/ops-desk/types';
 import { formatAsOf } from '@/lib/as-of';
 import './desk.css';
 
-/**
- * One customer's balances and the entries behind them (PF-balances-01), for the finance-treasury desk. Read when asked, never with
- * the page: svc-bank writes a log line with the operator and the customer before it reads any figure. Every figure is svc-bank's own
- * string, printed as given. A refusal is shown in the service's words with its code, and nothing is shown in place of a figure that
- * could not be read.
- */
-
 const CUSTOMER_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 function OutcomeProblem({ outcome, what }: { outcome: ReadOutcome; what: string }) {
@@ -177,7 +170,6 @@ function EntriesPanel({ userId, assetId }: { userId: string; assetId: string }) 
   );
 }
 
-/** Look up one customer by account id: their balance per coin, then the entries behind any coin. */
 export function CustomerBalances() {
   const [typed, setTyped] = useState('');
   const [asked, setAsked] = useState<string | null>(null);

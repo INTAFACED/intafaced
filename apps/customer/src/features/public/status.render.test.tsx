@@ -3,7 +3,6 @@ import { describe, expect, it, vi } from 'vitest';
 import type { Loadable } from '../../data/types';
 import type { MaintenanceWindow, MarketMode, PublishedPostmortem, StatusPage as StatusPageRead } from './status';
 
-// Server rendering has no browser store to subscribe to, so the preferences hook answers with the stored defaults.
 vi.mock('../../shared/preferences', async (original) => {
   const real = await original<typeof import('../../shared/preferences')>();
   return { ...real, usePreferences: () => real.currentPreferences() };
@@ -16,7 +15,6 @@ let postmortemLoad: Loadable<PublishedPostmortem[]> = { status: 'loading' };
 vi.mock('../../data/hooks', () => ({
   useDataEnv: () => ({ poller: { source: (key: string) => ({ key }) }, api: {}, userId: null }),
   useSource: (source: { key: string }) =>
-    // This deployment's venue door is off, so /status reads its own modes (the venue's are J-cex-spot-14 #2's own test).
     source.key === 'venue-market-states'
       ? { status: 'refused', code: 'trade.user_venue_off' }
       : source.key === 'public-status-maintenance'
@@ -47,16 +45,19 @@ describe('/status', () => {
     expect(html).toContain('Not reported');
     expect(html).not.toContain('>Open<');
   });
-  it('labels each mode cell with its column, so on a phone each market stacks as labelled rows, never a squeezed three-column table (#11454)', () => {
+  it('draws each market as one row with its mode and what it means, so on a phone it stacks, never a squeezed three-column table (#11454)', () => {
     load = {
       status: 'ready',
       asOf: 1,
       data: [{ symbol: 'BTC/USDT', state: null, reasonCode: null, observedAt: null }],
     };
     const html = renderToString(<StatusPage />);
+    expect(html).not.toContain('<table');
     const row = html.slice(html.indexOf('data-testid="status-mode-BTC/USDT"'));
-    const cells = [...row.slice(0, row.indexOf('</tr>')).matchAll(/<td([^>]*)>/g)].map((hit) => hit[1]);
-    expect(cells).toEqual([' data-label="Market"', ' data-label="Mode"', ' data-label="What it means"']);
+    const one = row.slice(0, row.indexOf('</li>'));
+    expect(one).toContain('class="app-row__name">BTC/USDT<');
+    expect(one).toContain('The service gave no mode for this market, so none is shown.');
+    expect(one).toContain('Not reported');
   });
   it("names a market's maintenance window on its row, with a blank end as End time not set (J-cex-spot-14 #5)", () => {
     load = {
@@ -248,7 +249,6 @@ describe('/status components', () => {
     expect(html).toContain('Couldn’t load postmortems');
     expect(html).not.toContain('status-postmortem-i2');
     expect(html).toContain('Deposits delayed');
-    // With only open incidents nothing could be missing, so a failed read says nothing.
     pageLoad = {
       status: 'ready',
       asOf: 1,

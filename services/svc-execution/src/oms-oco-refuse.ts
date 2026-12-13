@@ -1,9 +1,3 @@
-/**
- * Live OMS OCO/bracket that is not matching OCO refuses by field.
- * Matching `oco-link.ts` / `oco-cancel.ts` / `bracket.ts` already install
- * linked rest + guaranteed cancel of the other side — do not dual-implement.
- * OMS submit cannot cancel the sibling. Paper OCO/bracket stays paper.
- */
 type OmsOcoRefuseReason = 'oco_unsupported' | 'bracket_unsupported';
 
 type OmsOcoRefuseField = 'oco' | 'bracket' | 'takeProfit' | 'stopLoss' | 'ocoSiblingId' | 'kind';
@@ -30,10 +24,6 @@ function kindOcoReason(kind: string | null | undefined): OmsOcoRefuseReason | nu
   return null;
 }
 
-/**
- * Live OMS OCO/bracket is not matching OCO.
- * Refuse by field rather than silently submitting a single limit.
- */
 export function refuseLiveOmsOco(input: {
   readonly oco?: boolean;
   readonly bracket?: boolean;

@@ -10,14 +10,7 @@ import { PayFailure, PayState, PayTime } from '../volt/parts';
 import { consoleCopy } from './p2p-console-copy';
 import { dateTimeFormatter } from '@intafaced/i18n/display';
 
-/**
- * P-ads-merchant-08 (J-p2p-05 #4): the merchant console. Presence (online, offline or a weekly schedule in the person's
- * own time zone) decides whether their ads are on the board; the to-do list shows the open orders that wait on someone,
- * soonest deadline first; a bulk action pauses, resumes or removes several ads, each answering for itself.
- */
-
 const DAYS = [1, 2, 3, 4, 5, 6, 7] as const;
-/** The most ads one bulk action takes (svc-p2p's own limit). */
 const MAX_BULK = 100;
 const dayKey = (day: number) => `day${day}` as `day${(typeof DAYS)[number]}`;
 const ownZone = () => {
@@ -229,8 +222,6 @@ export function BulkAds({
   const paused = useResource((signal) => pay.pausedOffers(signal), `pay:bulk-paused:${userId}:${revision}`);
   const [picked, setPicked] = useState<string[]>([]);
   const [asking, setAsking] = useState<BulkOutcome['action'] | null>(null);
-  // The request's key names this action on these ads, asked at this moment: a retry from the same confirmation after a
-  // lost reply sends it again and is answered once; cancelling and asking again is a new request with a new key.
   const [key, setKey] = useState('');
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<Extract<ApiResult<unknown>, { ok: false }> | null>(null);

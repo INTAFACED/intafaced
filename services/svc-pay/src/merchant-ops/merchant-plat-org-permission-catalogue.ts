@@ -9,25 +9,9 @@ import {
   type MerchantRole,
 } from './roles.js';
 
-/**
- * M-plat-org-03 (spec group merchant-plat-org): the predefined roles and a
- * permission catalogue people can read.
- *
- * ONE SOURCE OF TRUTH. Every grant below is read from `roles.ts`
- * (`roleHasPermission`, `rolesWithPermission`); this file only adds the words
- * people read (the area a permission belongs to, a plain description of each
- * role) and never a second grant table. The `satisfies` maps make the build
- * fail when a permission or role is added to `roles.ts` without its catalogue
- * words, so the catalogue and the code table cannot drift.
- *
- * Built-in roles are read only: no procedure edits them, and a forced write is
- * refused with `pay.team_builtin_role_immutable`.
- */
-
 const PERMISSION_AREAS = ['payments', 'money_out', 'team', 'developer', 'reports', 'risk', 'account'] as const;
 export type PermissionArea = (typeof PERMISSION_AREAS)[number];
 
-/** Which area of the Roles page a permission is listed under. */
 const AREA_OF = {
   'team.read': 'team',
   'team.manage': 'team',
@@ -57,11 +41,6 @@ const AREA_OF = {
   'payments.unmask': 'payments',
 } as const satisfies Record<MerchantPermission, PermissionArea>;
 
-/**
- * An action that only makes sense together with another permission (the page
- * shows the pair). Each entry is checked against the role table in the unit
- * test: every role holding the key also holds what it requires.
- */
 const REQUIRES: Partial<Record<MerchantPermission, readonly MerchantPermission[]>> = {
   'team.manage': ['team.read'],
   'disputes.respond': ['disputes.read'],
@@ -78,7 +57,6 @@ const REQUIRES: Partial<Record<MerchantPermission, readonly MerchantPermission[]
 
 const BUILT_IN_ROLES = ['owner', ...TEAM_ROLES] as const satisfies readonly MerchantRole[];
 
-/** One plain sentence per built-in role: what it can and cannot do. */
 const ROLE_DESCRIPTION = {
   owner: 'The person who opened the merchant account. Can do everything, and cannot be removed or demoted by a role change.',
   admin: 'Can do everything the owner can, including managing the team, the business profile, webhooks and products.',
@@ -92,11 +70,9 @@ const ROLE_DESCRIPTION = {
 export interface CataloguePermission {
   readonly key: MerchantPermission;
   readonly area: PermissionArea;
-  /** A write is dropped for an API key or a session without MFA, whatever the role. */
   readonly kind: 'read' | 'write';
   readonly requires: readonly MerchantPermission[];
   readonly heldBy: readonly MerchantRole[];
-  /** True when no built-in role holds it: the page flags it. */
   readonly unheld: boolean;
 }
 
@@ -113,7 +89,6 @@ export interface PermissionCatalogue {
   readonly areas: ReadonlyArray<{ readonly area: PermissionArea; readonly permissions: readonly CataloguePermission[] }>;
 }
 
-/** Writes are what an API key loses: read from the session rule in roles.ts, not restated here. */
 const OWNER_WITHOUT_MFA = capabilityFlagsForSession('owner', false);
 
 function permissionEntry(key: MerchantPermission): CataloguePermission {
@@ -128,7 +103,6 @@ function permissionEntry(key: MerchantPermission): CataloguePermission {
   };
 }
 
-/** The whole catalogue, derived from the role table at call time. */
 export function permissionCatalogue(): PermissionCatalogue {
   const roles = BUILT_IN_ROLES.map((role): CatalogueRole => ({
     role,
@@ -144,7 +118,6 @@ export function permissionCatalogue(): PermissionCatalogue {
   return { roles, areas };
 }
 
-/** Built-in roles have no write. Any attempt to change one is refused with a named reason. */
 export function refuseBuiltInRoleEdit(): never {
   throw new MerchantOpsError('pay.team_builtin_role_immutable', 'forbidden');
 }

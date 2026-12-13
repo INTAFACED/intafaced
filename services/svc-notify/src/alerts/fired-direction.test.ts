@@ -1,8 +1,3 @@
-/**
- * A fired alert's text names the side the mark that set it off is on. A `crossing` alert stores `above` as a placeholder
- * direction, and a fall through its level must not read "crossed above 53576 (mark 53495)".
- */
-
 import { describe, expect, it } from 'vitest';
 import { NotifyService } from '../notify-service.js';
 import { MemoryNotifyStore } from '../store.js';
@@ -10,12 +5,13 @@ import { AlertService } from './service.js';
 import { MemoryAlertStore } from './store.js';
 import { TEST_ALERT_LIMITS } from './test-limits.js';
 import type { MarkSource } from './types.js';
+const TEST_NOW_MS = Date.parse('2026-12-13T00:00:00.000Z');
 
 const NOW = new Date('2026-12-04T02:03:45Z');
 
 function rig(start: string) {
   let price = start;
-  const marks: MarkSource = { kind: 'live', quote: async (_m, at) => ({ kind: 'ok', price, at: at ?? new Date() }) };
+  const marks: MarkSource = { kind: 'live', quote: async (_m, at) => ({ kind: 'ok', price, at: at ?? new Date(TEST_NOW_MS) }) };
   const notifyStore = new MemoryNotifyStore();
   const alerts = new AlertService(
     new MemoryAlertStore(),
@@ -33,7 +29,7 @@ describe('a fired alert names the side the mark crossed to', () => {
   it('a crossing alert that fires on a fall says below, with the mark that fired it', async () => {
     const { alerts, fired, mark } = rig('53600');
     await alerts.create({ userId: 'u1', marketId: 'BTC-USD', direction: 'above', targetPrice: '53576', condition: 'crossing' }, NOW);
-    await alerts.evaluateDueAlerts(NOW); // first sight: at or above
+    await alerts.evaluateDueAlerts(NOW);
     mark('53495');
     expect((await alerts.evaluateDueAlerts(NOW)).fired).toBe(1);
     const [row] = await fired();

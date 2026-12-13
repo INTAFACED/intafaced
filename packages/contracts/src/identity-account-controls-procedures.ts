@@ -40,13 +40,9 @@ import {
   customerDetailsEditInputSchema,
 } from './account-controls.js';
 
-/** What a phone number on record holds: zod trims it first, which JSON Schema cannot say before its pattern. */
 const PHONE_SAYS = 'trimmed, an optional + then a digit and 3 to 31 digits, spaces, brackets or dashes';
 
-// Written by tooling/codemod/call-records from the router; edit freely, the codemod only appends.
-/** svc-identity `accountControls.*`, one record per call: svc-identity mounts each (`mountRecord`) and every app caller calls it by its record. */
-
-const base = { service: 'svc-identity', module: 'identity', transport: 'trpc' } as const;
+const base = { service: 'svc-identity', module: 'identity', transport: 'trpc', refusals: {} } as const;
 
 export const IDENTITY_ACCOUNT_CONTROLS_ARCHIVE_PROPOSALS = defineProcedure({
   ...base,
@@ -54,7 +50,6 @@ export const IDENTITY_ACCOUNT_CONTROLS_ARCHIVE_PROPOSALS = defineProcedure({
   kind: 'query',
   path: 'accountControls.archiveProposals',
   access: { caller: 'signedIn' },
-  refusals: {},
   input: z.object({}).strict(),
   output: accountArchiveProposalsSchema,
   outputChecks: { account_archive_proposals_holds: { at: 'output', says: 'No proposal without a dormancy period' } },
@@ -70,7 +65,6 @@ export const IDENTITY_ACCOUNT_CONTROLS_DETAILS_DECIDE = defineProcedure({
   kind: 'mutation',
   path: 'accountControls.detailsDecide',
   access: { caller: 'signedIn' },
-  refusals: {},
   input: customerDetailDecisionInputSchema,
   output: customerDetailsResultSchema,
   samples: [
@@ -94,7 +88,6 @@ export const IDENTITY_ACCOUNT_CONTROLS_TIERS = defineProcedure({
   kind: 'query',
   path: 'accountControls.tiers',
   access: { caller: 'signedIn' },
-  refusals: {},
   input: z.object({}).strict(),
   output: accountTierListSchema,
   samples: [
@@ -109,7 +102,6 @@ export const IDENTITY_ACCOUNT_CONTROLS_CLOSURE_STATE = defineProcedure({
   kind: 'query',
   path: 'accountControls.closureState',
   access: { caller: 'signedIn' },
-  refusals: {},
   input: accountClosureLookupInputSchema,
   output: accountClosureStateSchema.nullable(),
   samples: [
@@ -124,7 +116,6 @@ export const IDENTITY_ACCOUNT_CONTROLS_DETAILS_HISTORY = defineProcedure({
   kind: 'query',
   path: 'accountControls.detailsHistory',
   access: { caller: 'signedIn' },
-  refusals: {},
   input: customerDetailsHistoryInputSchema,
   output: z.array(customerDetailsResultSchema),
   samples: [
@@ -139,7 +130,6 @@ export const IDENTITY_ACCOUNT_CONTROLS_TIER_STATE = defineProcedure({
   kind: 'query',
   path: 'accountControls.tierState',
   access: { caller: 'signedIn' },
-  refusals: {},
   input: accountTierLookupInputSchema,
   output: accountTierStateSchema.nullable(),
   samples: [
@@ -154,7 +144,6 @@ export const IDENTITY_ACCOUNT_CONTROLS_ARCHIVE_HISTORY = defineProcedure({
   kind: 'query',
   path: 'accountControls.archiveHistory',
   access: { caller: 'signedIn' },
-  refusals: {},
   input: accountArchiveHistoryInputSchema,
   output: z.array(accountArchiveResultSchema),
   outputChecks: {
@@ -179,7 +168,6 @@ export const IDENTITY_ACCOUNT_CONTROLS_ARCHIVE_STATE = defineProcedure({
   kind: 'query',
   path: 'accountControls.archiveState',
   access: { caller: 'signedIn' },
-  refusals: {},
   input: accountArchiveLookupInputSchema,
   output: accountArchiveStateSchema.nullable(),
   outputChecks: {
@@ -197,7 +185,6 @@ export const IDENTITY_ACCOUNT_CONTROLS_LIMITS_HISTORY = defineProcedure({
   kind: 'query',
   path: 'accountControls.limitsHistory',
   access: { caller: 'signedIn' },
-  refusals: {},
   input: accountLimitsHistoryInputSchema,
   output: z.array(accountLimitResultSchema),
   outputChecks: {
@@ -232,7 +219,6 @@ export const IDENTITY_ACCOUNT_CONTROLS_LIMITS = defineProcedure({
   kind: 'query',
   path: 'accountControls.limits',
   access: { caller: 'signedIn' },
-  refusals: {},
   input: accountLimitsLookupInputSchema,
   output: accountLimitsStateSchema.nullable(),
   outputChecks: {
@@ -254,7 +240,6 @@ export const IDENTITY_ACCOUNT_CONTROLS_GET_STATE = defineProcedure({
   kind: 'query',
   path: 'accountControls.getState',
   access: { caller: 'signedIn' },
-  refusals: {},
   input: accountControlLookupInputSchema.refine((input) => input.target.area === 'identity', 'Identity target required'),
   checks: { answer_holds: { at: 'input', says: 'Identity target required' } },
   output: accountControlStateSchema.nullable(),
@@ -271,7 +256,6 @@ export const IDENTITY_ACCOUNT_CONTROLS_HISTORY = defineProcedure({
   kind: 'query',
   path: 'accountControls.history',
   access: { caller: 'signedIn' },
-  refusals: {},
   input: accountControlHistoryInputSchema.refine((input) => input.target.area === 'identity', 'Identity target required'),
   checks: { answer_holds: { at: 'input', says: 'Identity target required' } },
   output: z.array(accountControlResultSchema),
@@ -298,7 +282,6 @@ export const IDENTITY_ACCOUNT_CONTROLS_CHANGE = defineProcedure({
   kind: 'mutation',
   path: 'accountControls.change',
   access: { caller: 'signedIn' },
-  refusals: {},
   input: identityAccountControlInputSchema.refine(
     (input) => input.target.area === 'identity' || input.target.area === 'trading',
     'Identity or trading target required',
@@ -343,7 +326,6 @@ export const IDENTITY_ACCOUNT_CONTROLS_LIMITS_CLEAR = defineProcedure({
   kind: 'mutation',
   path: 'accountControls.limitsClear',
   access: { caller: 'signedIn' },
-  refusals: {},
   input: accountLimitOverrideClearInputSchema,
   output: accountLimitResultSchema,
   outputChecks: {
@@ -388,7 +370,6 @@ export const IDENTITY_ACCOUNT_CONTROLS_ARCHIVE = defineProcedure({
   kind: 'mutation',
   path: 'accountControls.archive',
   access: { caller: 'signedIn' },
-  refusals: {},
   input: accountArchiveInputSchema,
   output: accountArchiveResultSchema,
   outputChecks: {
@@ -422,7 +403,6 @@ export const IDENTITY_ACCOUNT_CONTROLS_CLOSURE = defineProcedure({
   kind: 'mutation',
   path: 'accountControls.closure',
   access: { caller: 'signedIn' },
-  refusals: {},
   input: accountClosureInputSchema,
   output: accountClosureResultSchema,
   outputChecks: {
@@ -453,7 +433,6 @@ export const IDENTITY_ACCOUNT_CONTROLS_TIER_MOVE = defineProcedure({
   kind: 'mutation',
   path: 'accountControls.tierMove',
   access: { caller: 'signedIn' },
-  refusals: {},
   input: accountTierMoveInputSchema,
   output: accountTierResultSchema,
   outputChecks: {
@@ -483,7 +462,6 @@ export const IDENTITY_ACCOUNT_CONTROLS_CLOSURE_HISTORY = defineProcedure({
   kind: 'query',
   path: 'accountControls.closureHistory',
   access: { caller: 'signedIn' },
-  refusals: {},
   input: accountClosureHistoryInputSchema,
   output: z.array(accountClosureResultSchema),
   outputChecks: {
@@ -504,7 +482,6 @@ export const IDENTITY_ACCOUNT_CONTROLS_TIER_HISTORY = defineProcedure({
   kind: 'query',
   path: 'accountControls.tierHistory',
   access: { caller: 'signedIn' },
-  refusals: {},
   input: accountTierHistoryInputSchema,
   output: z.array(accountTierResultSchema),
   outputChecks: {
@@ -525,7 +502,6 @@ export const IDENTITY_ACCOUNT_CONTROLS_OPERATOR_STATUS = defineProcedure({
   kind: 'query',
   path: 'accountControls.operatorStatus',
   access: { caller: 'signedIn' },
-  refusals: {},
   input: z.object({}).strict(),
   output: accountOperatorEntitlementSchema,
   samples: [
@@ -540,7 +516,6 @@ export const IDENTITY_ACCOUNT_CONTROLS_LIMITS_SET = defineProcedure({
   kind: 'mutation',
   path: 'accountControls.limitsSet',
   access: { caller: 'signedIn' },
-  refusals: {},
   input: accountLimitOverrideSetInputSchema,
   checks: {
     account_limit_override_set_input_holds: { at: 'input', says: 'An override sets at least one figure' },
@@ -622,7 +597,6 @@ export const IDENTITY_ACCOUNT_CONTROLS_DETAILS = defineProcedure({
   kind: 'query',
   path: 'accountControls.details',
   access: { caller: 'signedIn' },
-  refusals: {},
   input: customerDetailsLookupInputSchema,
   output: customerDetailsStateSchema.nullable(),
   outputChecks: {
@@ -645,7 +619,6 @@ export const IDENTITY_ACCOUNT_CONTROLS_DETAILS_REVIEWS = defineProcedure({
   kind: 'query',
   path: 'accountControls.detailsReviews',
   access: { caller: 'signedIn' },
-  refusals: {},
   input: customerDetailReviewsInputSchema,
   output: z.array(customerDetailReviewSchema),
   outputChecks: {
@@ -664,7 +637,6 @@ export const IDENTITY_ACCOUNT_CONTROLS_DETAILS_EDIT = defineProcedure({
   kind: 'mutation',
   path: 'accountControls.detailsEdit',
   access: { caller: 'signedIn' },
-  refusals: {},
   input: customerDetailsEditInputSchema,
   checks: {
     customer_detail_changes_holds: { at: 'input.changes', says: 'at least one detail' },

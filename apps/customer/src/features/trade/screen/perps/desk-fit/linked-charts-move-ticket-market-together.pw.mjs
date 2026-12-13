@@ -5,11 +5,6 @@ import { DEMO_NOW, demoAnswer } from '../../../../../../tests/demo-world/index.m
 
 useDemoNode();
 
-// Issue 13317: a market picked in a chart's search travels through that chart's link group and no further. The chart
-// linked with the order ticket moves the ticket, the address and the order's review with it, so the chart read is the
-// market the order is sent on; a chart in another group moves alone. Each layout comes back on the market it was left on.
-
-/** The demo world's venue as one whose wallet signs each order, with a TEST preview, so Review opens on the desk. */
 async function reviewable(page) {
   await publishLiveFigures(page);
   await page.route(/\/api\/v1\/venue\/status(\?|$)/, (route) => {
@@ -40,14 +35,10 @@ async function reviewable(page) {
   });
 }
 
-/** The market a panel shows, as its own head's search field reads. */
 const marketIn = (page, testId) => page.getByTestId(testId).locator('.pd-panel-head input').first();
-/** The market a chart shows, as its symbol search reads. */
 const chartOn = (page, testId) => page.getByTestId(testId).locator('input.chart-symbol');
-/** The address's market. */
 const address = (page) => new URL(page.url()).searchParams.get('symbol');
 
-/** A market picked from a chart's own search: its field pressed, the symbol typed, its row in the list pressed. */
 async function pickInChart(page, testId, symbol) {
   const field = chartOn(page, testId);
   await field.click();
@@ -57,18 +48,12 @@ async function pickInChart(page, testId, symbol) {
   await list.getByRole('option', { name: new RegExp(`^${symbol}\\b`) }).click();
 }
 
-/** The layout shown, by its tab. */
 async function showLayout(page, name) {
   const layouts = page.getByTestId('perps-layouts');
   await layouts.getByRole('button', { name, exact: true }).click();
   await expect(layouts.locator('[aria-current="true"]')).toHaveText(name);
 }
 
-/**
- * The chart linked with the ticket, the ticket, the ticket's size field and the address all on one market. A desk opened
- * on an address with no market in it (`bare`) may keep the address bare until a market is picked or a layout switched;
- * it never names another market.
- */
 async function deskOn(page, symbol, { bare = false } = {}) {
   const base = symbol.replace(/-PERP$/, '');
   await expect(chartOn(page, 'perps-chart')).toHaveValue(symbol);
@@ -106,7 +91,6 @@ test('desk at 1440x900: in Two charts, a market picked in the second chart’s g
   await showLayout(page, 'Two charts');
   await expect(chartOn(page, 'perps-chart-2')).toHaveValue('ETH-PERP');
   await deskOn(page, 'BTC-PERP', { bare: true });
-  // The first chart is in the ticket's link group, the second in another.
   const groupOf = async (testId) => {
     const label = await page
       .getByTestId(testId)
@@ -122,7 +106,6 @@ test('desk at 1440x900: in Two charts, a market picked in the second chart’s g
   await expect(chartOn(page, 'perps-chart-2')).toHaveValue('XSTK-PERP');
   await deskOn(page, 'BTC-PERP', { bare: true });
 
-  // And the first chart's pick reaches the ticket, leaving the second chart on its own market.
   await pickInChart(page, 'perps-chart', 'ETH-PERP');
   await deskOn(page, 'ETH-PERP');
   await expect(chartOn(page, 'perps-chart-2')).toHaveValue('XSTK-PERP');
@@ -141,14 +124,12 @@ test('desk at 1440x900: each layout comes back on the market it was left on, aft
   await deskOn(page, 'XSTD-PERP');
   await expect(chartOn(page, 'perps-chart-2')).toHaveValue('XSTK-PERP');
 
-  // After a switch.
   await showLayout(page, 'Trade');
   await deskOn(page, 'ETH-PERP');
   await showLayout(page, 'Two charts');
   await deskOn(page, 'XSTD-PERP');
   await expect(chartOn(page, 'perps-chart-2')).toHaveValue('XSTK-PERP');
 
-  // After a reload, on the desk's own address with no market in it: the layout shown and the one behind it each keep theirs.
   await page.goto('/trade/futures');
   await connectDeskWallet(page);
   await page.waitForFunction((loading) => !document.querySelector(loading), LOADING, { timeout: 10_000 }).catch(() => {});

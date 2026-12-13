@@ -6,13 +6,6 @@ import type { TicketFill, TicketHandle } from './VenueTicket';
 import type { FlattenHoldHandle } from './VenueFlatten';
 import type { DeskKeys } from './desk-parts';
 
-/**
- * The keys that bring the order ticket up on `market`'s desk: on a side, with a fill, on another market (moving the desk to
- * it first with `choose`), or to its first field; and the trading keys (DeskKeys), which only fill the ticket and open its
- * review, put focus on its size, or start and let go of the flatten hold. With `ordersWait` no ticket takes an order, so each key
- * that brings one up says why instead, in the ticket's own words: it brings the waiting ticket up and puts focus on its line
- * (`waitsWhy`).
- */
 export function useTicketKeys(market: VenueMarket, choose: (symbol: string) => void, ordersWait = false) {
   const [side, setSide] = useState<'buy' | 'sell'>('buy');
   const ticketRef = useRef<HTMLDivElement | null>(null);

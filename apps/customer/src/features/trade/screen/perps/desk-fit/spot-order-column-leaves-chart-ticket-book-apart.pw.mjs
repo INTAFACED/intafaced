@@ -4,15 +4,6 @@ import { LOADING, prepareDemoPage } from '../../../../../../tests/demo-world/pag
 
 useDemoNode();
 
-// Issue 14563: on the spot desk the chart panel holds the chart, the ticket's strip and the book. Pressed toward the start
-// (as J-cex-spot-03 #6 widens the order column to picture its table whole), the order column's border squeezed that panel
-// to three grid columns, and the ticket's Buy limit sat on the Buy/Sell keys, the book's tabs on its best bid and ask,
-// the chart's labels on each other. The border now stops where the chart panel keeps its least width.
-
-/**
- * The words in `panel` (on its keys, tabs, rows and labels) drawn over one another: each pair of visible boxes (cut to what the boxes they sit in
- * show) that cross by more than 2px. The book's rows scroll under its own foot, so they are left out.
- */
 const overDrawn = (panel) =>
   panel.evaluate((root) => {
     const shown = (el) => {
@@ -68,7 +59,6 @@ for (const [width, height] of [
     const opened = Number(await border.getAttribute('aria-valuenow'));
     await border.focus();
     for (let step = 0; step < 24; step += 1) await border.press('ArrowLeft');
-    // The order column did widen, and stopped short of the chart's least three grid columns.
     await expect.poll(async () => Number(await border.getAttribute('aria-valuenow'))).toBeLessThan(opened);
     expect(Number(await border.getAttribute('aria-valuenow'))).toBeGreaterThan(Math.round(((6 + 3) / 24) * 100));
     await expect.poll(() => overDrawn(panel), { message: 'the order column widened as far as it goes' }).toEqual([]);

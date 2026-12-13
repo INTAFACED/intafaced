@@ -1,9 +1,3 @@
-/**
- * Copy, bots and OTC operator reads on Postgres (CB-ops-05, CB-ops-04; J-copy-bots-otc-13): counts come from the rows,
- * a count that fails to read is null with its code and never 0, a blank metrics window refuses, a lookup needs the
- * lookup scope and writes one audit row, and a quote accepted but not settled by its deadline is a settlement exception
- * carrying its saga key. TEST people and TEST quotes only.
- */
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { type Principal } from '@intafaced/auth';
 import { MemoryLedger } from '@intafaced/ledger-client';
@@ -96,7 +90,6 @@ async function bot(id: string, userId: string, status = 'active'): Promise<void>
   )`;
 }
 
-/** A TEST quote row in the given lifecycle; accepted and settled times follow the lifecycle's constraint. */
 async function quote(
   quoteId: string,
   userId: string,
@@ -181,7 +174,6 @@ describe('quote desk (CB-ops-04, J-copy-bots-otc-13 #4)', () => {
         deadline: ago(60_000).toISOString(),
       },
     ]);
-    // Listing it moved nothing: the quote is still accepted and unsettled.
     const [row] = await sql()<Array<{ lifecycle: string; settled_at: Date | null }>>`
       SELECT lifecycle::text AS lifecycle, settled_at FROM trade.otc_desk_quotes WHERE quote_id = 'q-late'`;
     expect(row).toEqual({ lifecycle: 'bound', settled_at: null });

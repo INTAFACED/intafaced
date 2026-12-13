@@ -1,8 +1,3 @@
-/**
- * `trade.entryExits.list`: the stops and targets held for the person's resting entries (entry-exits.ts), from our record
- * only. The door is a record (`@intafaced/contracts/trade-entry-exits-procedures`). With the user-venue door off it answers
- * 503 `trade.user_venue_off`.
- */
 import { router } from '@intafaced/contracts/trpc';
 import { mountRecord } from '@intafaced/contracts/procedure-mount';
 import { ENTRY_EXITS_LIST } from '@intafaced/contracts/trade-entry-exits-procedures';

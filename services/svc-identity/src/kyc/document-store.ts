@@ -19,7 +19,6 @@ export class KycDocumentError extends Error {
   }
 }
 
-/** Blank / non-integer / out of 1..200 KYC document-meta window. Never invent a page size. */
 export const IDENTITY_KYC_DOCUMENTS_LIST_LIMIT_UNSET = 'identity.kyc_documents_list_limit_unset' as const;
 const KYC_DOCUMENTS_LIST_LIMIT_MAX = 200;
 
@@ -33,7 +32,6 @@ export class KycDocumentsListLimitUnsetError extends Error {
   }
 }
 
-/** Owner-published KYC document-meta window. Missing / null / non-int / out of 1..max refuses. */
 function publishedKycDocumentsListLimit(value: number | undefined | null): number {
   if (value === undefined || value === null || !Number.isInteger(value) || value < 1 || value > KYC_DOCUMENTS_LIST_LIMIT_MAX) {
     throw new KycDocumentsListLimitUnsetError(
@@ -50,10 +48,6 @@ export type PutDocumentInput = {
   userId: string;
   contentType: string;
   bytes: Buffer;
-  /**
-   * Operator / tooling principal who put the document (compliance audit).
-   * Required on the operator tRPC path; optional for internal tooling tests.
-   */
   storedBy?: string | null;
 };
 
@@ -62,36 +56,17 @@ export type StoredDocumentMeta = {
   userId: string;
   contentType: string;
   byteLength: number;
-  /** Operator who stored ciphertext — never the document subject by default. */
   storedBy: string | null;
   createdAt: Date;
 };
 
-/**
- * Who may open document BYTES.
- *
- * - `owner` — only the subject whose user_id is on the row.
- * - `compliance` — operator holding admin:compliance (tooling / review).
- *
- * There is deliberately no free `get(id)`: an opaque uuid is not a capability.
- * §10 / Engine C — cross-user PII read is a product break, not a convenience.
- */
 export type DocReader = { kind: 'owner'; userId: string } | { kind: 'compliance'; operatorId: string };
 
 export type KycDocumentVault = {
   put(input: PutDocumentInput): Promise<StoredDocumentMeta>;
-  /**
-   * Decrypt only when the reader is allowed. Cross-user owner reads throw
-   * `kyc_doc.not_found` (same as missing — no existence oracle).
-   */
   getFor(id: string, reader: DocReader): Promise<{ meta: StoredDocumentMeta; bytes: Buffer }>;
-  /** Meta only — never ciphertext, never plaintext. Limit required — omit never dumps. */
   listMetaForUser(userId: string, limit: number): Promise<StoredDocumentMeta[]>;
   deleteFor(id: string, reader: DocReader): Promise<boolean>;
-  /**
-   * Opaque id for `kyc_records.provider_ref`. Refuses when the document is not
-   * owned by `userId` (or missing). Returns meta only.
-   */
   assertDocumentForUser(documentId: string, userId: string): Promise<StoredDocumentMeta>;
 };
 
@@ -108,10 +83,6 @@ function assertReader(reader: DocReader | null | undefined): DocReader {
   return reader;
 }
 
-/**
- * Owner may only touch their row. Compliance may touch any row that exists.
- * Wrong-owner → not_found (no cross-user oracle). Missing → not_found.
- */
 export function assertDocAccess(rowUserId: string, reader: DocReader): void {
   const r = assertReader(reader);
   if (r.kind === 'compliance') return;
@@ -120,15 +91,6 @@ export function assertDocAccess(rowUserId: string, reader: DocReader): void {
   }
 }
 
-/**
- * §10 encrypted KYC document store (mechanism).
- *
- * - Bytes live only in identity.kyc_documents (ciphertext).
- * - Opaque id is what kyc_records.provider_ref may point at later.
- * - kyc.status / public API never returns bytes (no read procedure mounted).
- * - Live vendor webhook is Class X — not this module.
- * - Reads are principal-bound: no free get-by-id.
- */
 export class KycDocumentStore implements KycDocumentVault {
   constructor(
     private readonly sql: Sql,
@@ -145,7 +107,6 @@ export class KycDocumentStore implements KycDocumentVault {
   }
 
   async put(input: PutDocumentInput): Promise<StoredDocumentMeta> {
-    // Refuse before any validation write-up — no invented key, no ciphertext.
     const key = this.requireKey();
     if (!input.contentType || input.contentType.length > 128 || /[\r\n]/.test(input.contentType)) {
       throw new KycDocumentError('Invalid content type', 'kyc_doc.bad_content_type');
@@ -190,7 +151,6 @@ export class KycDocumentStore implements KycDocumentVault {
   }
 
   async getFor(id: string, reader: DocReader): Promise<{ meta: StoredDocumentMeta; bytes: Buffer }> {
-    // Refuse before reader or row — no invented key, no plaintext.
     const key = this.requireKey();
     assertReader(reader);
     const rows = await this.sql<
@@ -260,8 +220,6 @@ export class KycDocumentStore implements KycDocumentVault {
 
   async deleteFor(id: string, reader: DocReader): Promise<boolean> {
     assertReader(reader);
-    // Missing and wrong-owner both return false. Throwing not_found only for a
-    // stored row would tell the caller that another customer has this id.
     const rows = await this.sql<Array<{ id: string; user_id: string }>>`
       SELECT id, user_id FROM kyc_documents WHERE id = ${id}
     `;
@@ -303,10 +261,6 @@ export class KycDocumentStore implements KycDocumentVault {
   }
 }
 
-/**
- * In-memory vault for unit tests (same ACL surface as SQL store).
- * Ciphertext still sealed so tests prove decrypt path, not plaintext rows.
- */
 export class MemoryKycDocumentStore implements KycDocumentVault {
   private readonly rows = new Map<
     string,
@@ -336,7 +290,6 @@ export class MemoryKycDocumentStore implements KycDocumentVault {
   }
 
   async put(input: PutDocumentInput): Promise<StoredDocumentMeta> {
-    // Refuse before any validation write-up — no invented key, no ciphertext.
     const key = this.requireKey();
     if (!input.contentType || input.contentType.length > 128 || /[\r\n]/.test(input.contentType)) {
       throw new KycDocumentError('Invalid content type', 'kyc_doc.bad_content_type');
@@ -369,7 +322,6 @@ export class MemoryKycDocumentStore implements KycDocumentVault {
   }
 
   async getFor(id: string, reader: DocReader): Promise<{ meta: StoredDocumentMeta; bytes: Buffer }> {
-    // Refuse before reader or row — no invented key, no plaintext.
     const key = this.requireKey();
     assertReader(reader);
     const row = this.rows.get(id);
@@ -412,8 +364,6 @@ export class MemoryKycDocumentStore implements KycDocumentVault {
 
   async deleteFor(id: string, reader: DocReader): Promise<boolean> {
     assertReader(reader);
-    // Missing and wrong-owner both return false. Throwing not_found only for a
-    // stored row would tell the caller that another customer has this id.
     const row = this.rows.get(id);
     if (!row) return false;
     if (reader.kind === 'owner' && reader.userId !== row.userId) return false;

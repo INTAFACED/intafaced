@@ -894,6 +894,10 @@ services:
       # Margin-use warning levels in percent, owner-published (80,90). Compose ships empty: blank judges no warning and
       # Home's trade read refuses trade.margin_use_levels_unset. Local rigs set test values.
       TRADE_MARGIN_USE_WARN_LEVELS: ${TRADE_MARGIN_USE_WARN_LEVELS:-}
+      TRADE_WALLET_WATCH_RPC_URL: ${TRADE_WALLET_WATCH_RPC_URL:-}
+      TRADE_WALLET_WATCH_CHAIN_ID: ${TRADE_WALLET_WATCH_CHAIN_ID:-}
+      TRADE_WALLET_WATCH_TOKENS: ${TRADE_WALLET_WATCH_TOKENS:-}
+      TRADE_WALLET_WATCH_CONFIRMATIONS: ${TRADE_WALLET_WATCH_CONFIRMATIONS:-}
       TRADE_CANCEL_ALL_AFTER_SWEEP_INTERVAL_MS: ${TRADE_CANCEL_ALL_AFTER_SWEEP_INTERVAL_MS:-5000}
       # Market, IOC, and FOK rows older than this are released, not submitted.
       TRADE_HOLD_UNKNOWN_TAKER_MAX_AGE_MS: ${TRADE_HOLD_UNKNOWN_TAKER_MAX_AGE_MS:-30000}

@@ -24,8 +24,8 @@ function share(over: Partial<StoredShareRow> = {}): StoredShareRow {
     leaderId: LEAD,
     followerId: FOLLOWER,
     assetId: 'USDT',
-    protocolFee: 1_000_000_000_000_000n, // 0.001
-    owed: 100_000_000_000_000n, // 0.0001
+    protocolFee: 1_000_000_000_000_000n,
+    owed: 100_000_000_000_000n,
     skippedReason: null,
     settled: true,
     createdAt: new Date(NOW.getTime() - 3_600_000),
@@ -33,7 +33,6 @@ function share(over: Partial<StoredShareRow> = {}): StoredShareRow {
   };
 }
 
-/** The transaction the ledger would hold for a request, as getTxByKey returns it. */
 function tx(req: PostRequest): LedgerTx {
   return {
     id: `tx:${req.idempotencyKey}`,
@@ -56,7 +55,6 @@ function tx(req: PostRequest): LedgerTx {
   };
 }
 
-/** The two posts the real settle path makes for a share, from the same recipes. */
 function posted(s: StoredShareRow, amount = s.owed) {
   const plan = planCopyFeeShareSettle({
     fillId: s.fillId,

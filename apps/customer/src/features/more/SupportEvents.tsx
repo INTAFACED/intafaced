@@ -6,15 +6,10 @@ import { useResource } from '../../shared/resource';
 import { Button } from '@intafaced/ui/lit';
 import { supportEventsCopy } from './support-events-copy';
 import { EmptyNote, FailureNote, Waiting } from './volt-parts';
-import { localeDateTime } from '@intafaced/i18n/display';
+import { Stamp } from '../../shared/Stamp';
 
 export type SupportEvent = SupportTicketEvent;
 
-/**
- * What this page believes of the history it is sent, over the record's reply: no more rows than asked for, each on this
- * ticket and, when a customer acted, by its owner; each once, in rising order; and a status on a row only when it is a
- * real status change. An answer that breaks any of these reads as unverified and nothing of it is shown.
- */
 const supportEventsAccepted =
   (ticketId: string, limit: number, ownerId: string) =>
   (rows: readonly SupportTicketEvent[]): boolean =>
@@ -32,12 +27,9 @@ function hasSupportEventGap(rows: SupportEvent[]) {
   return rows.some((row, index) => row.sequence !== (index === 0 ? 1 : rows[index - 1]!.sequence + 1));
 }
 
-// The parent mounts this only inside a verified exact-owner ticket read. The
-// events handler performs its own owner check; the wire ticket ID is verified
-// again here before any event content is rendered.
 export function SupportEvents({ ticketId, ticketUpdatedAt }: { ticketId: string; ticketUpdatedAt: string }) {
   const { api, userId } = useSession();
-  const { t, Copy, requestedLocale, languageFor } = supportEventsCopy.useCopy();
+  const { t, Copy, languageFor } = supportEventsCopy.useCopy();
   const headingId = useId();
   const [limit, setLimit] = useState(50);
   const { resource, reload } = useResource(async (signal) => {
@@ -90,8 +82,8 @@ export function SupportEvents({ ticketId, ticketUpdatedAt }: { ticketId: string;
                       <p className="lt-hint">
                         <Copy k={event.actorRole === 'operator' ? 'operator' : event.actorId === userId ? 'you' : 'user'} />
                         {' · '}
-                        <time dateTime={event.occurredAt} lang={requestedLocale}>
-                          {localeDateTime(new Date(event.occurredAt), undefined, requestedLocale)}
+                        <time dateTime={event.occurredAt} lang="zxx">
+                          <Stamp at={event.occurredAt} />
                         </time>
                       </p>
                       {event.kind === 'status_changed' && event.fromStatus && event.toStatus && (
@@ -123,7 +115,9 @@ export function SupportEvents({ ticketId, ticketUpdatedAt }: { ticketId: string;
                             <dt>
                               <Copy k="recordedAt" />
                             </dt>
-                            <dd lang="zxx">{event.occurredAt}</dd>
+                            <dd lang="zxx">
+                              <Stamp at={event.occurredAt} />
+                            </dd>
                           </div>
                         </dl>
                       </details>

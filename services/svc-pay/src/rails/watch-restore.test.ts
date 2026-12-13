@@ -19,7 +19,6 @@ const mk = () =>
     minConfirmations: 1,
   });
 
-/** A node whose only activity is one native deposit in block 1. */
 function installDeposit(chain: EvmLiveChain, to: string) {
   const hash = `0x${'ab'.repeat(32)}` as const;
   (chain as unknown as { public: unknown }).public = {

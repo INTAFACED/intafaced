@@ -1,22 +1,8 @@
 import { parseAmount, type Amount } from '@intafaced/ledger-client';
 
-/**
- * PER-CUSTOMER WITHDRAWAL LIMITS (D-148). No defaults, no sandbox numbers.
- *
- * `PAY_WITHDRAWAL_LIMITS_BY_TIER` is a JSON object: KYC tier -> asset id ->
- * `{ "perTx": "<decimal>", "rolling24h": "<decimal>" }`. The owner sets every
- * figure. A missing, blank, malformed or non-positive entry (either figure) is
- * UNSET, never unlimited and never zero-means-open. Limits are per asset, in that
- * asset's own units; no price is read or invented here.
- */
 export const PAY_WITHDRAWAL_LIMITS_ENV = 'PAY_WITHDRAWAL_LIMITS_BY_TIER';
 
-/**
- * ENFORCEMENT SWITCH. `PAY_WITHDRAWAL_LIMITS=off|required`, default `off`.
- * Any other value, including a blank one, FAILS BOOT: a typo must never silently
- * turn enforcement off.
- */
-export const PAY_WITHDRAWAL_LIMITS_MODE_ENV = 'PAY_WITHDRAWAL_LIMITS';
+const PAY_WITHDRAWAL_LIMITS_MODE_ENV = 'PAY_WITHDRAWAL_LIMITS';
 export type WithdrawalLimitMode = 'off' | 'required';
 
 export function loadWithdrawalLimitMode(env: Record<string, string | undefined>): WithdrawalLimitMode {
@@ -32,9 +18,7 @@ export interface WithdrawalLimit {
 }
 
 export interface WithdrawalLimits {
-  /** Tier -> asset id -> limit. A missing entry means no limit is set. */
   readonly byTier: ReadonlyMap<string, ReadonlyMap<string, WithdrawalLimit>>;
-  /** Entries present but unusable, for status ("configured but invalid"). */
   readonly invalid: readonly string[];
 }
 

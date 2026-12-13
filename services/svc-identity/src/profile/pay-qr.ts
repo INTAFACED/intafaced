@@ -1,22 +1,3 @@
-/**
- * SIGNED PAY QR (PP-send-request-11): a scan pays the account it names even when people cannot find that account by
- * its handle.
- *
- * - The payload names the payee by their stable account id, never the handle: `v1.<account id>.<handle tag>.<signature>`.
- *   The handle tag is a keyed hash of the handle the code was made for, so the handle itself never appears; the
- *   signature is HMAC-SHA256 under `IDENTITY_PAY_QR_KEY` over a domain-separated string of the id and the tag. A switch
- *   to "people can't find me" never breaks a code already shared: sharing the code is the payee's own consent to be
- *   paid, so a resolve answers whatever the discoverability switch says.
- * - A handle change retires the codes made before it: a resolve whose tag does not match the current handle refuses
- *   `identity.qr_invalid`, so an old code never tells its holder the payee's new handle. Receive shows the new code.
- * - Blank key: the owner has not set one, so issuing and resolving both refuse `identity.qr_key_unset`. Nothing is
- *   invented.
- * - A payload that does not verify refuses `identity.qr_invalid` before anything is read: the account id inside an
- *   unverified payload is never looked up, so a forged code learns nothing about who exists.
- * - A key carrying the `local-test:` marker is the local stack's own TEST key, made on that machine. It is refused at
- *   boot unless APP_ENV is exactly dev or test.
- * - Reads only. Nothing here writes a row.
- */
 import { createHmac, timingSafeEqual } from 'node:crypto';
 import type { Sql } from 'postgres';
 import { hasLocalTestMarker, isExplicitDevOrTest } from '@intafaced/config';
@@ -34,7 +15,7 @@ export class PayQrError extends Error {
   }
 }
 
-export const PAY_QR_KEY_MIN = 32;
+const PAY_QR_KEY_MIN = 32;
 const VERSION = 'v1';
 const DOMAIN = 'intafaced.pay-qr.v1\n';
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
@@ -43,10 +24,6 @@ const SIGNATURE = /^[A-Za-z0-9_-]{43}$/;
 const TAG_LENGTH = 16;
 const TAG = /^[A-Za-z0-9_-]{16}$/;
 
-/**
- * The boot reading of `IDENTITY_PAY_QR_KEY`. Blank is null (every call refuses `identity.qr_key_unset`). A key shorter
- * than 32 characters, or a `local-test:` key outside an explicit dev or test process, stops the boot.
- */
 export function payQrKeyFromEnv(raw: string | undefined, appEnv: string | undefined): string | null {
   const key = (raw ?? '').trim();
   if (key === '') return null;
@@ -74,7 +51,6 @@ function same(a: string, b: string): boolean {
   return x.length === y.length && timingSafeEqual(x, y);
 }
 
-/** The account id and handle tag a payload carries, or null when it does not verify under `key`. Reads nothing. */
 function verifyPayQr(key: string, payload: string): { userId: string; tag: string } | null {
   if (payload.length > PAY_QR_PAYLOAD_MAX) return null;
   const parts = payload.split('.');
@@ -119,7 +95,6 @@ export class PayQrService {
     return rows[0];
   }
 
-  /** The caller's own pay code, for their current handle. Only the account holder's own session. */
   async mine(actor: PayQrActor): Promise<{ payload: string }> {
     PayQrService.refuseDelegated(actor);
     const key = this.requireKey();
@@ -130,10 +105,6 @@ export class PayQrService {
     return { payload: `${VERSION}.${userId}.${tag}.${sign(key, userId, tag)}` };
   }
 
-  /**
-   * Who a scanned payload pays. Verified first; only a verified account id is read, and a code made for an earlier
-   * handle is refused like a forged one. Only the account holder's own session scans.
-   */
   async resolve(actor: PayQrActor, payload: string): Promise<PayQrPreview> {
     PayQrService.refuseDelegated(actor);
     const key = this.requireKey();

@@ -115,7 +115,6 @@ if (!available) {
       }
     });
 
-    // Retries that overlap the first call race on two unique keys (restore_no and idempotency_key) at once.
     it('returns the one stored run to every retry of a start that races, with one outbox row', async () => {
       const opened = await open();
       try {

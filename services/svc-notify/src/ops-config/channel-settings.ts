@@ -1,13 +1,3 @@
-/**
- * Owner channel settings: enable or disable an out-of-app channel and name the
- * adapter the owner configured. Changing one needs a second person.
- *
- * No credential is read, stored or returned here. `configured` comes from the
- * registry, which reads it from the environment. A channel with no row follows the
- * environment alone (the behaviour before this existed); a row can only switch a
- * channel off, never make an unconfigured one send.
- */
-
 import type { ChannelStatus } from '../channels/registry.js';
 import { OUT_OF_APP_CHANNELS, type OutOfAppChannel } from '../channels/channel.js';
 import type { CommandLog } from '../preferences/account.js';
@@ -26,7 +16,6 @@ export type ChannelSettingRow = {
 
 export interface ChannelSettingsStore {
   all(): Promise<readonly ChannelSettingRow[]>;
-  /** Writes the next version of one channel. `exists` when the approval was already used. */
   append(input: {
     channel: OutOfAppChannel;
     enabled: boolean;
@@ -79,17 +68,12 @@ export class MemoryChannelSettingsStore implements ChannelSettingsStore {
 
 export type ChannelSettingWire = {
   readonly channel: OutOfAppChannel;
-  /** The environment has this channel's credentials. Never the credentials. */
   readonly configured: boolean;
-  /** Env variable names the operator still has to set. */
   readonly requires: string[];
-  /** The owner's switch. Null = no change recorded; the environment decides alone. */
   readonly enabled: boolean | null;
   readonly adapter: string | null;
   readonly version: number;
-  /** `unconfigured` sends are refused `channel.not_configured` (undeliverable); `disabled` are refused `channel.disabled`. */
   readonly effective: 'sending' | 'disabled' | 'unconfigured';
-  /** Allowlisted NotConnected id for an unconfigured channel. */
   readonly notConnected: `vendor.${OutOfAppChannel}` | null;
 };
 
@@ -106,7 +90,6 @@ export class ChannelSettings {
     private readonly now: () => Date = () => new Date(),
   ) {}
 
-  /** Channels the owner switched off. One small read per dispatch. */
   async disabled(): Promise<ReadonlySet<OutOfAppChannel>> {
     const rows = await this.store.all();
     return new Set(rows.filter((r) => !r.enabled).map((r) => r.channel));
@@ -118,7 +101,6 @@ export class ChannelSettings {
     return OUT_OF_APP_CHANNELS.map((channel) => wire(channel, rows.get(channel) ?? null, status.get(channel) ?? null));
   }
 
-  /** What the second person has to approve: the hash, the target and the version it is bound to. */
   async proposal(input: { channel: OutOfAppChannel; enabled: boolean; adapter?: string | null }) {
     const adapter = normaliseAdapter(input.adapter);
     const current = (await this.store.all()).find((r) => r.channel === input.channel);

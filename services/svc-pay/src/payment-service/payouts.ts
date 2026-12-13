@@ -1,9 +1,3 @@
-/**
- * Settlement payouts and settlement reads: pay out, reconcile a dispatched payout, list and read settlements.
- *
- * Moved out of `payment-service.ts` as it was (owner decision 2026-10-23): `PayService` keeps one method per
- * function here, which passes itself as `svc`.
- */
 import type { Queryable } from '@intafaced/db';
 import { clearingPendingMessage, heldInSettlementOf } from './funds.js';
 import { postPayRecipe } from '../ledger-receipt.js';
@@ -54,25 +48,6 @@ import {
   toSettlement,
 } from './internal.js';
 
-/**
- * Pay a settled window out of the book, to a bank or a chain (§6.1 "payout to
- * bank/crypto via adapter `payout`").
- *
- * Holds, settles, and reverses `merchantProceeds`. A personal withdrawal is
- * not this exit. There is no state in which the merchant's money is neither
- * in proceeds, nor in the proceeds payout hold, nor gone with a rail
- * reference against it. An attempt already held on the owner's user account
- * finishes on that hold so a second proceeds hold is not posted.
- *
- * IF THIS CRASHES between the hold and the dispatch marker, the funds are
- * in the proceeds payout hold and no rail call was journalled. Re-running
- * is an undispatched resume: a first refusal may still reverse.
- * The marker commits after the hold and before the rail, and it stores the
- * provider idempotency key. A resume that already has that marker treats
- * any refusal or error as unknown: the hold stays, `payout_attempts` stays,
- * and only `reconcileDispatchedPayout` may reverse or finalise, after it
- * queries that same key.
- */
 export async function payoutSettlement(
   svc: PayServiceInternal,
   input: {
@@ -80,7 +55,6 @@ export async function payoutSettlement(
     railId: string;
     destination?: { kind: string; ref: string };
     identityAuthority?: import('@intafaced/contracts').IdentityOperationIntent['authority'];
-    /** A sandbox key cannot enter a live payout. */
     keyEnv?: 'sandbox';
   },
 ): Promise<SettlementRecord> {
@@ -102,13 +76,9 @@ export async function payoutSettlement(
           throw new PayError('Recovery parameters differ from the admitted payout', 'pay.payout_recovery_conflict');
         }
       }
-      // An admission that already existed when this call began is a resumed
-      // payout; one this call creates cannot have a hold on the ledger yet.
       const resumedAdmission = admission !== null;
       if (settlement.status === 'paid_out') return settlement;
       if (settlement.status === 'pending') {
-        // RC-merchant-10: a window waiting on the rail holds clearing, not available money. Refused by name, before any
-        // admission, hold or rail call, so nothing moves.
         const held = await heldInSettlementOf(connection, settlement.id);
         if (held.length > 0)
           throw new PayError(clearingPendingMessage(settlement.id, held), 'pay.payout_clearing_pending', {
@@ -119,14 +89,12 @@ export async function payoutSettlement(
       if (settlement.status !== 'posted' && settlement.status !== 'failed')
         throw new PayError('Settlement is not payable', 'pay.invalid_transition');
       if (settlement.status === 'failed') {
-        // A window released before it posted has no proceeds behind it; only a failed payout may retry.
         const [released] = await connection`
             SELECT 1 FROM pay.settlements WHERE id = ${settlement.id} AND failure_code = 'pay.settlement_released'
           `;
         if (released) throw new PayError('Settlement was released before it posted; nothing to pay out', 'pay.settlement_released');
       }
       if (input.keyEnv === 'sandbox' || (await svc.settlementIncludesSandbox(connection, settlement.id))) {
-        // Before the admission and before the hold. Both payout books name a live account.
         svc.refuseSandboxLive(
           true,
           recipes.merchantProceedsPayoutSettle({
@@ -141,16 +109,8 @@ export async function payoutSettlement(
       const adapter = svc.rails.require(admission?.rail_id ?? input.railId, 'payout');
       assertRailMayMoveValue(adapter, 'payout', svc.valueMovement);
       refuseUnusableRail(adapter, svc.now());
-      // Classified before the admission exists. An unrecognised book must
-      // refuse without a pending exposure row. A resumed admission already
-      // has that row; its book is read below, once, for the plan.
       let payoutBook: 'legacy' | 'proceeds' | undefined;
       if (!admission) {
-        // A resumed admission finishes under the net it was admitted with.
-        // A fresh payout for a reserved merchant is refused before any admission:
-        // a percentage already on the merchant (tier, or an override written before
-        // set_reserve refused) must not leave as the full net. No recipe can hold
-        // the reserved part, so nothing is admitted and no hold is posted.
         await assertPayoutReserveWired(connection, settlement.merchantId);
         const held = payoutHoldKeys(settlement.id, settlement.payoutAttempts);
         if ((await svc.ledger.getTxByKey(held.legacy)) || (await svc.ledger.getTxByKey(held.proceeds)))
@@ -164,14 +124,8 @@ export async function payoutSettlement(
           assetId: settlement.assetId,
         });
         if (payoutBook === 'proceeds') {
-          // Refunds drawn on the proceeds after the settlement posted leave the frozen net larger than
-          // the balance behind it. The merchant is owed the net less those refunds, so a fresh payout
-          // is cut down to the balance before any admission exists: an admitted payout is immutable,
-          // and its hold could never post. Gross falls with net; the fee is not returned on a refund.
           const available = (await svc.ledger.balance(merchantProceeds(merchant.id, settlement.assetId))).amount;
           if (available < settlement.net) {
-            // A refund or a chargeback that may still be reversed (a refund the rail refuses, a won
-            // dispute) would put its money back after the cut and strand it.
             const inFlight = await connection`
                 SELECT 1
                   FROM pay.payments p
@@ -280,11 +234,6 @@ export async function payoutSettlement(
         railId: admission.rail_id,
         destinationKind: admission.destination_kind,
       });
-      // The settlement's own post decides the pot. A pre-cutover window
-      // debited userAvailable, so its payout is the personal withdraw trio.
-      // A proceeds window never pays from that hold. Fresh calls already
-      // classified above; a resumed admission classifies here, still before
-      // any new hold.
       const book =
         payoutBook ??
         (await svc.recognisedPayoutBook({
@@ -310,11 +259,7 @@ export async function payoutSettlement(
       let refused = outcomes.find((outcome) => outcome.kind === 'rail_refused')?.payload as
         { failureReason: string; failureCode: string } | undefined;
       const dispatched = outcomes.find((outcome) => outcome.kind === 'dispatched');
-      // Read before this call inserts its own marker. A row already there
-      // is an earlier dispatch, same rule as a user withdrawal's firstDispatch.
       const priorDispatched = dispatched !== undefined;
-      // Only a rail call made on this attempt feeds auto-trip. A stored
-      // outcome is bookkeeping for a call that already counted, or didn't.
       let freshRail: 'accepted' | 'refused' | null = null;
       if (!refused && !accepted) {
         const instruction = {
@@ -339,10 +284,6 @@ export async function payoutSettlement(
             state: 'dispatched',
           });
         }
-        // Seam: before any hold is posted or rail asked, including crash
-        // recovery. Recovery means the hold is already on the ledger (value in
-        // flight); an admitted payout that has moved nothing yet is `fresh`,
-        // so a halt still stops it.
         const holdBooked = resumedAdmission && (await svc.ledger.getTxByKey(plan.holdKey)) !== null;
         await svc.guards.beforePayoutExecute({
           sql: connection,
@@ -356,8 +297,6 @@ export async function payoutSettlement(
           replay: holdBooked ? { kind: 'recovery', reason: 'payout_hold_booked' } : FRESH,
         });
         await postPayRecipe(svc.ledger, plan.hold);
-        // The ledger hold is already durable. This transaction commits the
-        // marker, including that hold's key, before the rail is asked.
         if (!priorDispatched) {
           await payoutTransaction(connection, async (tx) => {
             await tx`INSERT INTO pay.payout_outcomes(admission_id,kind,payload) VALUES(${admission!.id},'dispatched',${tx.json(dispatchedMarker(idempotencyKey, plan.holdKey))}) ON CONFLICT DO NOTHING`;
@@ -373,8 +312,6 @@ export async function payoutSettlement(
         try {
           result = await withRailSpan(adapter.id, 'payout', () => adapter.payout(instruction));
         } catch (error) {
-          // The hold is already on the ledger. Counting may halt the next
-          // payout. It does not reverse this one or replace the throw.
           await svc.accountRailOutcome({
             kind: 'throw',
             target: { level: 'merchant', merchantId: admission.merchant_id },
@@ -417,8 +354,6 @@ export async function payoutSettlement(
             failureCode: (safeFailure(refused?.failureCode ?? 'rail.failed') ?? { code: 'pay.failed' }).code,
           });
         });
-        // After the refusal is durable. Accounting must not unwind the
-        // reverse or replace pay.rail_failed: the book already shows the payout failed.
         if (freshRail === 'refused') {
           await svc.accountRailOutcome({
             kind: 'failure',
@@ -447,17 +382,12 @@ export async function payoutSettlement(
       return { ...settlement, status: 'paid_out' as const, payoutMethod: admission.rail_id, payoutRef: accepted.railRef };
     });
   }).catch(async (error) => {
-    // The payout lock, its reserved connection and the admission transaction are all gone here.
     await settleGuardRefusal(error);
     if (error instanceof PayoutAdmissionError) throw new PayError(error.message, error.code);
     throw error;
   });
 }
 
-/**
- * Ask the rail about a dispatched payout's original key, then reverse once
- * or finalise once. A rail with no status query leaves the hold where it is.
- */
 export async function reconcileDispatchedPayout(svc: PayServiceInternal, settlementId: string): Promise<SettlementRecord> {
   return withMoneySpan('pay.reconcileDispatchedPayout', { operation: 'payout', settlementId }, async () => {
     return withPayoutLock(svc.sql, settlementId, async (connection) => {
@@ -472,8 +402,6 @@ export async function reconcileDispatchedPayout(svc: PayServiceInternal, settlem
       const accepted = outcomes.find((outcome) => outcome.kind === 'rail_accepted')?.payload as { railRef: string } | undefined;
       const reversed = outcomes.some((outcome) => outcome.kind === 'reversed');
       const settled = outcomes.some((outcome) => outcome.kind === 'settled');
-      // Only this admission's own outcome says it is finished. A retry runs from a settlement still marked `failed`
-      // (the earlier attempt's reversal), so that status alone is not proof this attempt was reversed.
       if (reversed) return svc.getSettlement(settlementId, connection);
       const proceedsPlan = settlementLedgerPlan({
         settlementId: admission.settlement_id,
@@ -534,8 +462,6 @@ export async function reconcileDispatchedPayout(svc: PayServiceInternal, settlem
             state: 'dispatched',
           });
         }
-        // A send the chain mined and reverted moved nothing, so it never settles. Below the rail's finality depth a reorg
-        // could still drop the revert and mine the same signed send: the hold stays. At it, the hold goes back like a refusal.
         if (queried.status === 'reverted' && !queried.final) {
           throw new PayError('Payout send reverted on the chain, not final yet; hold stays', 'pay.rail_outcome_unknown', {
             settlementId,
@@ -605,11 +531,6 @@ export async function reconcileDispatchedPayout(svc: PayServiceInternal, settlem
   });
 }
 
-/**
- * The stored verified destination for this rail. An offered destination is
- * refused before this runs. An unverified row (`pay.payout_destination_unverified`)
- * or one still inside its hold (`pay.payout_destination_held`) is not payable. Does not write. Does not invent a PSP.
- */
 export async function resolvePayoutDestination(
   svc: PayServiceInternal,
   railId: string,
@@ -655,10 +576,6 @@ export async function getSettlement(
   return toSettlement(row);
 }
 
-/**
- * Merchant fleet list — settlements already stored; this only reads them.
- * No freeze, no post, no payout. Caller fences merchant ownership / area.
- */
 export async function listSettlements(
   svc: PayServiceInternal,
   input: {
@@ -705,7 +622,6 @@ export async function listSettlements(
   return svc.settlementPage(rows, limit);
 }
 
-/** One settlement with the timestamps, failure and pricing snapshot stored for it. */
 export async function readSettlement(svc: PayServiceInternal, settlementId: string): Promise<SettlementRead> {
   const rows = await svc.sql<SettlementDetailRow[]>`
     SELECT id, merchant_id, "window", asset_id, gross, fees, net,
@@ -720,12 +636,6 @@ export async function readSettlement(svc: PayServiceInternal, settlementId: stri
   return page.items[0]!;
 }
 
-/**
- * Payments frozen into this settlement, oldest first, paged by `(created_at, id)`.
- * The amount is the net written on `settlement.included` at freeze. A payment's
- * face amount does not sum to the gross once a capture or refund was partial.
- * An included event from before that field returns a null amount and a flag.
- */
 export async function listSettlementLines(
   svc: PayServiceInternal,
   input: { settlementId: string; limit?: number; cursor?: string },

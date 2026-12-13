@@ -10,10 +10,6 @@ import { loadRecipients } from '@/lib/notify/recipients-server';
 import { loadSearchMisses } from '@/lib/notify/search-misses-server';
 import { SearchMissesPanel } from '@/components/notify-search-misses';
 
-/**
- * Notify delivery health: per-channel outcomes and failures from svc-notify, with the time they were read. Read-only. Below it, the channel and template settings, also read-only.
- * When the founder session lacks the operator read permission the desk says so instead of showing zeros.
- */
 export default async function NotifyPage() {
   requireModulePage('notify');
   const founder = await requireFounderPage();

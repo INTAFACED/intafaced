@@ -1,8 +1,8 @@
-import { router, TRPCError } from '@intafaced/contracts/trpc';
+import { router } from '@intafaced/contracts/trpc';
 import type { Sql } from 'postgres';
 import { z } from 'zod';
 import type { FounderAuthority } from '../founder-authority.js';
-import { founderProcedure, type FounderContext } from '../namespaces/founder-procedure.js';
+import { founderProcedure } from '../namespaces/founder-procedure.js';
 import type { MessageCipher } from './cipher.js';
 import { travelRuleToTrpcError } from './errors.js';
 import {
@@ -23,40 +23,20 @@ import {
   waitLimitsViewSchema,
 } from './schemas.js';
 import { TravelRuleService, type TravelRuleProvider } from './service.js';
+import { founderActorOf as actorOf, makeTrpcWrap } from '../namespaces/trpc-domain-error.js';
 
-/** What a mount supplies besides the founder authority. */
 export type TravelRuleMountDeps = Omit<TravelRuleRouterDeps, 'founderAuthority'>;
 
 export interface TravelRuleRouterDeps {
   readonly founderAuthority: FounderAuthority;
   readonly sql: Sql;
   readonly cipher?: MessageCipher | null;
-  /** No counterparty network is connected; a send then answers `vendor.travelrule`. */
   readonly provider?: TravelRuleProvider | null;
-  /** Tests inject a clock; production uses the wall clock. */
   readonly now?: () => Date;
 }
 
-function actorOf(ctx: unknown): string {
-  const id = (ctx as Partial<FounderContext>).founderUserId;
-  if (typeof id !== 'string' || id.trim() === '') throw new TRPCError({ code: 'FORBIDDEN', message: 'operator.denied' });
-  return id;
-}
+const wrap = makeTrpcWrap(travelRuleToTrpcError);
 
-async function wrap<T>(fn: () => Promise<T>): Promise<T> {
-  try {
-    return await fn();
-  } catch (error) {
-    throw travelRuleToTrpcError(error);
-  }
-}
-
-/**
- * `founderAdmin.travelRule.*` (W-compliance-notices-04): the owner's applicability rules and wait limits, the transfer
- * records, the encrypted message and the send. Founder-only: every procedure is built from `founderProcedure`. No
- * procedure returns a decrypted message, and none can approve, complete or bypass a transfer: `mark` refuses those with
- * `travel_rule.operator_cannot_bypass`.
- */
 export function createTravelRuleRouter(deps: TravelRuleRouterDeps) {
   const founder = founderProcedure(deps.founderAuthority);
   const service = new TravelRuleService({ sql: deps.sql, cipher: deps.cipher, provider: deps.provider, now: deps.now });

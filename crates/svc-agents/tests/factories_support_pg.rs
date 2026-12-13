@@ -1,18 +1,3 @@
-//! `support.runSession` against a real Postgres (`TEST_DATABASE_URL_AGENTS` or `TEST_DATABASE_URL`, a server whose
-//! admin database name ends in `_test`), each test in its own throwaway database migrated by the crate's own runner.
-//! Without a URL it skips; with `REQUIRE_POSTGRES=1` it fails.
-//!
-//! The cases of `services/svc-agents/src/support-agent/session-run.test.ts` and `run-session-route.test.ts`, ported
-//! onto the real runtime through the Rust door: the session is opened, every ask goes through the runtime's `act`
-//! (judged by the guardrail stored in `agent_definitions` and written to `agent_actions`), and the session is settled
-//! and closed. The TypeScript's fake runtime records which tools reached their executor; here that is the action log
-//! (an executed row is a tool that ran, a refused row one the guardrail stopped). The desk is
-//! `createFixtureSupportDesk` ported (`FixtureDesk`), with the overrides the TypeScript cases make.
-//!
-//! Not ported, as the real runtime cannot be made to do what the fake did: the two abort cases (the Rust door has no
-//! request abort signal), "reports what the meter settled" (the fake hands back settlements for windows no support run
-//! meters: a run never calls the engine, so the real meter has none to settle) and "propagates the original failure
-//! even when settlement also fails" (with no window, the real settlement has nothing that can fail).
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -64,8 +49,6 @@ const MONEY: [&str; 12] = [
     "p2p.release",
 ];
 
-// ── The desk ────────────────────────────────────────────────────────────────
-
 fn article(key: &str, title: &str, body: &str) -> Article {
     Article {
         article_key: key.to_owned(),
@@ -74,7 +57,6 @@ fn article(key: &str, title: &str, body: &str) -> Article {
     }
 }
 
-/// `ARTICLE`.
 fn withdrawal_hold() -> Article {
     article(
         "support.kb.withdrawal_hold",
@@ -91,25 +73,19 @@ fn account_access() -> Article {
     )
 }
 
-/// One call's headers.
 type Headers = Vec<(String, String)>;
 
-/// `createFixtureSupportDesk(rows)`, with the overrides the TypeScript cases put on it.
 struct FixtureDesk {
     articles: Vec<Article>,
     tickets: Vec<Ticket>,
     accounts: Vec<Account>,
     unread_accounts: bool,
-    /// `desk.readAccount = async () => ...`.
     account_override: Option<AccountRead>,
-    /// A search that throws.
     search_fails: bool,
     searched: Mutex<Vec<(String, Option<f64>)>>,
-    /// The headers each ticket read was sent with.
     ticket_headers: Arc<Mutex<Vec<Headers>>>,
 }
 
-/// `testDesk(overrides)`: the article, the person's own ticket and their account.
 fn test_desk() -> FixtureDesk {
     FixtureDesk {
         articles: vec![withdrawal_hold()],
@@ -192,9 +168,6 @@ impl Desk for FixtureDesk {
     }
 }
 
-// ── The world ───────────────────────────────────────────────────────────────
-
-/// `law`: the person's plan may use the three desk reads.
 fn law_of(tools: &[&str]) -> String {
     Json::obj([(
         "support",
@@ -238,7 +211,6 @@ impl World {
         self.store.pool().unwrap()
     }
 
-    /// The support agent's stored guardrail (the boot's, or a case's own).
     fn register(&self, g: &svc_agents::runtime::guardrails::Guardrail) {
         let stored = serialise_guardrail(g).compact();
         let mut conn = self.pool().get().unwrap();
@@ -290,7 +262,6 @@ impl World {
         })
     }
 
-    /// `(kind, status, tool, refusal_code)` of every action, in order.
     fn actions(&self) -> Vec<(String, String, Option<String>, Option<String>)> {
         self.db
             .client()
@@ -320,7 +291,6 @@ impl World {
             .collect()
     }
 
-    /// `(status, count)` of the sessions.
     fn sessions(&self) -> Vec<(String, String)> {
         self.db
             .client()
@@ -335,7 +305,6 @@ impl World {
     }
 }
 
-/// The bus each executed action's completion is published on; these cases read the action log instead.
 struct Events;
 
 impl Bus for Events {
@@ -344,7 +313,6 @@ impl Bus for Events {
     }
 }
 
-/// A `Guardrail` changed in place, as the TypeScript cases change theirs.
 trait CloneWith {
     fn clone_with(&self, f: impl FnOnce(&mut Self)) -> Self;
 }
@@ -380,7 +348,6 @@ fn headers(scopes: &[&str], tier: &str) -> Vec<(String, String)> {
     ]
 }
 
-/// `support.runSession(input)` as the person, read back as `{ data }` or `{ error: { code, message } }`.
 fn run_as(door: &AgentsDoor, input: &Json, scopes: &[&str], tier: &str) -> Json {
     let h = headers(scopes, tier);
     let body = input.compact();
@@ -442,23 +409,18 @@ fn parse(text: &str) -> Json {
     json::parse(text).unwrap()
 }
 
-/// `PUBLISHED_KB`.
 const CATALOG: &str = r#"[{"id":"support.kb.withdrawal_hold","titleKey":"support.kb.withdrawal_hold.title","bodyKey":"support.kb.withdrawal_hold.body"}]"#;
 
-/// `kbAsk()`.
 const KB_ASK: &str = r#"{"tool":"support.kb.search","articles":[{"articleKey":"support.kb.withdrawal_hold","titleKey":"support.kb.withdrawal_hold.title","bodyKey":"support.kb.withdrawal_hold.body"}],"limit":20}"#;
 
-/// `accountAsk(userId)`.
 fn account_ask(user: &str) -> String {
     format!(
         r#"{{"tool":"identity.account.read","account":{{"userId":"{user}","status":"active","kycTier":"tier2"}}}}"#
     )
 }
 
-/// `ticketAsk()`.
 const TICKET_ASK: &str = r#"{"tool":"support.ticket.read","ticket":{"ticketId":"tkt-1","ownerUserId":"11111111-1111-4111-8111-111111111111","status":"open","category":"withdrawals"}}"#;
 
-/// `baseInput` with these asks: a live plane and the published catalog.
 fn input(asks: &[&str]) -> Json {
     parse(&format!(
         r#"{{"plane":"live","kbCatalog":{CATALOG},"asks":[{}]}}"#,
@@ -477,8 +439,6 @@ fn unmetered(answer: &Json) {
     );
 }
 
-// ── support.reply metered session run ──────────────────────────────────────
-
 #[test]
 fn answers_through_the_runtime_then_settles_and_closes_the_session() {
     let Some(w) = World::new() else { return };
@@ -495,7 +455,6 @@ fn answers_through_the_runtime_then_settles_and_closes_the_session() {
         &[Json::str("support.kb.withdrawal_hold")]
     );
     assert_eq!(s(&arr(d, "findings")[0], "tool"), KB);
-    // One audited tool call per read: the guardrail saw every lookup.
     assert_eq!(w.executed(), vec![KB, "identity.account.read"]);
     let sessions = w.sessions();
     assert_eq!(sessions.len(), 1);
@@ -503,7 +462,6 @@ fn answers_through_the_runtime_then_settles_and_closes_the_session() {
     let m = d.get("metering").unwrap();
     assert_eq!(s(m, "sessionId"), sessions[0].0);
     assert_eq!(m.get("sessionClosed"), Some(&Json::Bool(true)));
-    // The field order the route's output declares.
     let Json::Object(fields) = d else { panic!() };
     let keys: Vec<&str> = fields.iter().map(|(k, _)| k.as_str()).collect();
     assert_eq!(
@@ -552,8 +510,6 @@ fn bills_zero_for_a_run_that_never_called_the_engine() {
     assert_eq!(m.get("assetId"), Some(&Json::str("IFC")));
 }
 
-// ── The guardrail is load-bearing ──────────────────────────────────────────
-
 #[test]
 fn does_not_run_a_money_tool_a_caller_supplied_tier_matrix_tried_to_grant() {
     let Some(w) = World::new() else { return };
@@ -561,7 +517,6 @@ fn does_not_run_a_money_tool_a_caller_supplied_tier_matrix_tried_to_grant() {
     let a = run(&door, &input(&[KB_ASK, r#"{"tool":"pay.refund"}"#]));
     let d = data(&a);
     assert_eq!(s(d, "status"), "ok", "{}", a.compact());
-    // The refund never reached its executor: no executed row, one refused row.
     assert_eq!(w.executed(), vec![KB]);
     assert_eq!(w.refused(), vec!["pay.refund"]);
     assert_eq!(
@@ -644,7 +599,6 @@ fn records_a_guardrail_action_budget_refusal_as_an_unanswered_read() {
             .all(|u| s(u, "refusedBy") == "guardrail" && s(u, "reason") == "agents.action_limit")
     );
     assert_eq!(w.executed(), vec![KB]);
-    // Still settled and closed despite the refusals.
     assert_eq!(w.sessions()[0].1, "closed");
 }
 
@@ -656,13 +610,10 @@ fn reads_the_ticket_as_the_person_with_their_signed_principal_forwarded() {
     let door = w.door(Some(&law()), Some(desk));
     let a = run(&door, &input(&[KB_ASK, TICKET_ASK]));
     assert_eq!(s(data(&a), "status"), "ok", "{}", a.compact());
-    // `forwardedPrincipalHeaders(ctx)`: the edge's exact bytes, its signature and the region, nothing else.
     let mut sent = headers(&["agents:read", "agents:execute"], "basic");
     sent.retain(|(k, _)| k != "content-type");
     assert_eq!(*seen.lock().unwrap(), vec![sent]);
 }
-
-// ── Honesty: never fabricate what a tool could not return ─────────────────
 
 #[test]
 fn refuses_when_account_state_was_asked_and_missing() {
@@ -889,7 +840,6 @@ fn a_padded_tool_is_the_trimmed_tool_and_a_fractional_page_is_refused() {
         &door,
         &input(&[r#"{"tool":" support.kb.search ","kbQuery":"withdrawal","limit":2.5e0}"#]),
     );
-    // A fractional page size is refused at the input, as zod's int check does.
     assert_eq!(s(a.get("error").unwrap(), "code"), "BAD_REQUEST");
     let a = run(
         &door,
@@ -897,14 +847,10 @@ fn a_padded_tool_is_the_trimmed_tool_and_a_fractional_page_is_refused() {
     );
     let d = data(&a);
     assert_eq!(s(d, "status"), "ok", "{}", a.compact());
-    // The padded tool is the trimmed tool on the action log, and the one session it opened.
     assert_eq!(w.executed(), vec![KB]);
     assert_eq!(w.sessions().len(), 1);
 }
 
-// ── Free outcomes, before a session exists ─────────────────────────────────
-
-/// (name, law, a desk, input, status, reason).
 type FreeCase<'a> = (&'a str, Option<String>, bool, Json, &'a str, &'a str);
 
 #[test]
@@ -912,7 +858,6 @@ fn every_free_outcome_opens_no_session_and_bills_nothing() {
     let Some(w) = World::new() else { return };
     let account = account_ask(USER);
     let cases: Vec<FreeCase<'_>> = vec![
-        // (name, law, desk, input, status, reason)
         (
             "a money request",
             Some(law()),
@@ -1045,13 +990,10 @@ fn every_free_outcome_opens_no_session_and_bills_nothing() {
     assert!(w.actions().is_empty());
 }
 
-// ── support.runSession route (`run-session-route.test.ts`) ─────────────────
-
 #[test]
 fn the_route_refuses_before_any_session() {
     let Some(w) = World::new() else { return };
     let door = w.door(Some(&law()), None);
-    // A signed tier the stored law does not grant refuses tier_not_granted and bills 0.
     let a = run_as(
         &door,
         &input(&[KB_ASK]),
@@ -1064,16 +1006,13 @@ fn the_route_refuses_before_any_session() {
         ("refuse", "tier_not_granted")
     );
     unmetered(d);
-    // agents:execute is required.
     let a = run_as(&door, &input(&[KB_ASK]), &["agents:read"], "basic");
     assert_eq!(s(a.get("error").unwrap(), "code"), "FORBIDDEN");
-    // A body naming its own tier or law is rejected before the gate.
     for extra in [r#""userTier":"basic""#, r#""law":{"published":true}"#] {
         let body = parse(&format!(r#"{{"plane":"live","asks":[{KB_ASK}],{extra}}}"#));
         let a = run_as(&door, &body, &["agents:read", "agents:execute"], "none");
         assert_eq!(s(a.get("error").unwrap(), "code"), "BAD_REQUEST");
     }
-    // The ask list is capped.
     let asks = vec![KB_ASK; 21];
     let a = run(
         &door,
@@ -1086,8 +1025,6 @@ fn the_route_refuses_before_any_session() {
     assert!(w.sessions().is_empty());
 }
 
-// ── The thrown path ────────────────────────────────────────────────────────
-
 #[test]
 fn settles_and_closes_even_when_the_run_throws() {
     let Some(w) = World::new() else { return };
@@ -1097,7 +1034,6 @@ fn settles_and_closes_even_when_the_run_throws() {
     let a = run(&door, &input(&[KB_ASK]));
     let e = a.get("error").unwrap_or_else(|| panic!("{}", a.compact()));
     assert_eq!(s(e, "code"), "INTERNAL_SERVER_ERROR");
-    // No leaked open session; the failed read is on the log.
     let sessions = w.sessions();
     assert_eq!(sessions.len(), 1);
     assert_eq!(sessions[0].1, "closed");

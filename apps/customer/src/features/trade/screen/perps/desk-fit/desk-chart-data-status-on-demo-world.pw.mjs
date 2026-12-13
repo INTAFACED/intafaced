@@ -4,7 +4,6 @@ import { openDesk, useDemoNode } from '../testing/desk-fit.test-util.mjs';
 
 useDemoNode();
 
-/** The venue's market list as the demo world records it, with BTC-PERP in the trading state `status` the venue reports. */
 async function routeVenueState(page, status) {
   await page.route(
     (url) => url.pathname === '/api/v1/venue/markets',
@@ -19,14 +18,12 @@ async function routeVenueState(page, status) {
   );
 }
 
-/** Every candle read of the venue fails, as when its market data stops answering. */
 async function routeCandlesDown(page) {
   await page.route(/\/api\/v1\/venue\/candles\?/, (route) =>
     route.fulfill({ status: 503, contentType: 'application/json', body: JSON.stringify({ message: 'TEST the venue does not answer' }) }),
   );
 }
 
-/** The chip is drawn whole in the chart's head, clear of the market, its figures, the TEST mark and the keys. */
 async function expectChipInHead(chart) {
   const chip = chart.getByTestId('chart-status');
   await expect(chip).toBeVisible();
@@ -36,7 +33,6 @@ async function expectChipInHead(chart) {
     let clip = box(chip);
     for (let up = chip.parentElement; up !== head.parentElement; up = up.parentElement) {
       const style = getComputedStyle(up);
-      // Only a box that is drawn and clips its content cuts the chip (a `display: contents` wrapper has no box).
       if (style.display === 'contents' || (style.overflowX === 'visible' && style.overflowY === 'visible')) continue;
       const c = box(up);
       clip = {
@@ -62,11 +58,6 @@ async function expectChipInHead(chart) {
   }
 }
 
-// Issue 13043 (J-charts-desk-02 moving onto the desk): "I can tell whether the data I am looking at is live, delayed, stale,
-// halted or test". The desk chart takes the Charts room's data status: one chip in the chart's head and a banner for the
-// states that stop the chart reading as live. A halted market says so with its time and turns the chart's own Long and
-// Short off with the halt named (#3); a feed that stopped reads Down with the last trade, never a frozen price as live
-// (#4); the TEST mark stays on a TEST venue (#5). At a phone and at a laptop.
 for (const [width, height] of [
   [390, 844],
   [1440, 900],
@@ -113,7 +104,6 @@ for (const [width, height] of [
     await expect(chip).toHaveAttribute('data-feed', 'down');
     await expect(chip).toContainText('Down');
     await expectChipInHead(chart);
-    // The read's failure is named once, by the venue's reason, above the chart: no second line repeats it.
     await expect(chart.getByTestId('venue-read-problem')).toContainText('TEST the venue does not answer');
     await expect(chart.getByTestId('chart-banner')).toHaveCount(0);
   });

@@ -1,5 +1,3 @@
-//! The founder console's daily counts and completions by item, as the `opsMetrics` and `completionsByItem` parts of
-//! `learning/customer.db.test.ts`, through the door; and the UTC window's edge cases (`learning/metrics.ts`).
 #![allow(
     clippy::unwrap_used,
     clippy::panic,
@@ -31,7 +29,6 @@ fn cell(v: i64) -> Json {
 #[test]
 fn operators_get_daily_counts_and_a_session_without_admin_read_is_refused() {
     let Some((db, store)) = setup() else { return };
-    // `truncateAll` before each TypeScript test empties the recording start too.
     exec(&db, "DELETE FROM academy.metrics_recording");
     exec(
         &db,
@@ -218,7 +215,6 @@ fn completions_count_per_catalogue_item_apply_the_path_filter_and_refuse_an_unkn
     assert_eq!(status, 403);
 }
 
-/// `parseUtcDay` and `utcWindow`: what the console's range checks refuse, by name.
 #[test]
 fn the_utc_window_refuses_what_is_not_a_real_day_a_reversed_range_and_more_than_the_maximum() {
     assert_eq!(parse_utc_day("2026-10-17"), Some((2026, 10, 17)));
@@ -244,7 +240,6 @@ fn the_utc_window_refuses_what_is_not_a_real_day_a_reversed_range_and_more_than_
         code(utc_window("opsMetrics", "2026-02-31", "2026-03-01")),
         "academy.metrics_range_invalid"
     );
-    // 366 days is the most a window may span; one more refuses (the enrolments test's 2025-01-01 to 2026-01-02).
     assert!(utc_window("opsMetrics", "2025-01-01", "2026-01-01").is_ok());
     assert_eq!(MAX_DAYS, 366);
     assert_eq!(

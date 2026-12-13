@@ -12,11 +12,6 @@ import { bookMessage, useAddressBook, type BookFailure } from './useAddressBook'
 
 type Book = { kind: 'idle' } | { kind: 'opening' } | { kind: 'ready'; book: AddressBook } | { kind: 'closed'; failure: BookFailure };
 
-/**
- * The address book and wallet groups (D-portfolio-wallet-03). Kept by svc-protocol for this wallet address, so a contact
- * saved here is there on another device: the book opens with a sign-in the wallet signs (it moves nothing), and every
- * call carries that session. A group is this wallet and some of its contacts; its page shows their combined activity.
- */
 export function AddressBookPanel() {
   const { language } = usePreferences();
   const { t } = walletCopy.forLocale(language);
@@ -30,14 +25,11 @@ export function AddressBookPanel() {
   const [grouping, setGrouping] = useState(false);
   const [removing, setRemoving] = useState<string | null>(null);
   const turn = useRef(0);
-  // The wallet the page shows now: a call that returns after the wallet changed leaves the new wallet's book alone.
   const current = useRef(address);
   current.current = address;
 
-  // Words are chosen as the page renders: `t` is a new function on every render, so no effect or callback holds it.
   const fail = (failure: BookFailure) => bookMessage(t, failure);
 
-  /** Reads the book; opens the session first when there is none. A quiet re-read keeps the tables on screen meanwhile. */
   const load = useCallback(
     async (quiet = false) => {
       const mine = ++turn.current;
@@ -49,7 +41,6 @@ export function AddressBookPanel() {
     [run],
   );
 
-  // The book is this wallet's: a new or changed wallet reads its own, and no wallet shows none.
   useWhenSet(address, () => void load());
   const [bookFor, setBookFor] = useState(address);
   if (bookFor !== address) {

@@ -31,29 +31,21 @@ import type { TicketFill } from '../futures/VenueTicket';
 
 type SpotTab = 'open' | 'history' | 'positions';
 
-/** What the spot desk's order tables need from the desk: its account's reads, its order keys and its cancel. */
 interface SpotOrders {
   status: VenueUp;
   market: VenueMarket;
-  /** The venue's listed markets: an order's own market rules when it is changed. */
   markets: readonly VenueMarket[];
   owner: string | null;
   account: VenueAccount;
   run: RunAction;
   cancel: (order: VenueOrder) => Promise<CancelOutcome>;
-  /** The spot orders that filled or that this page cancelled, as the venue reads them: Trade history lists them. */
   finished: VenueOrder[];
   tagOf: (clientOrderId: string) => string | undefined;
 }
 
-/** Whether an order's market is a perpetual: the account's open orders are one list, and the spot desk names those. */
 const perpetualIn = (markets: readonly VenueMarket[]) => (symbol: string) =>
   markets.some((m) => m.symbol === symbol && m.kind === 'perpetual');
 
-/**
- * The spot desk's tables: Open orders (with the dead man's switch, Cancel many and Edit), Trade history and Positions,
- * the last action's outcome, the order history link and the statement.
- */
 export function SpotTables({
   orders: { status, market, markets, owner, account, run, cancel, finished, tagOf },
   tab,
@@ -154,9 +146,7 @@ export function SpotTables({
   );
 }
 
-/** How the spot desk's trading keys reach its tickets: never a send, only a ticket filled and its review opened. */
 interface SpotTicketKeys {
-  /** Set by the frame, whose ticket can be off the desk: shows it before a key fills it. */
   openTicket: RefObject<(() => void) | null>;
   side: VenueSide;
   setSide: (side: VenueSide) => void;
@@ -164,19 +154,11 @@ interface SpotTicketKeys {
   offeredTypes: readonly VenueOrderType[];
   bestBid: string | null;
   bestAsk: string | null;
-  /** A market order's worst price on this side under the owner's protection, or null when it is blank. */
   worstOf: (side: VenueSide) => string | null;
   handles: Record<VenueSide, RefObject<TicketHandle | null>>;
-  /** A chart's or book's fill on one side's ticket: with a price, a limit there in review; without, its size alone. Never sent. */
   fill: (side: VenueSide, fill: TicketFill) => void;
 }
 
-/**
- * The desk's trading keys on the spot tickets. B and S fill one side's ticket and open its review (a limit at the best
- * price it meets, the ask to buy and the bid to sell, or a market order bounded by the protection); the ticket does
- * nothing while an order has no answer yet. Shift+Q puts focus on the shown ticket's size. A spot desk holds no position:
- * the flatten hold does nothing.
- */
 function spotKeys({
   openTicket,
   side: shown,
@@ -217,7 +199,6 @@ function spotKeys({
   return { keys, toTicket };
 }
 
-/** The spot desk drawn in a frame (the new desk's): its parts handed to the frame once, with the desk's dialogs beside it. */
 export function SpotDeskFrame({
   frame,
   orders,
@@ -238,12 +219,9 @@ export function SpotDeskFrame({
   keys: SpotTicketKeys;
   feeLine: ReactNode;
   timeZone: ComponentProps<typeof VenueDeskTicker>['timeZone'];
-  /** The orders with no answer yet, which hold every new order, or what their look-up found: shown on every layout. */
   pending: ReactNode;
   account: ReactNode;
-  /** The chart's market, the DOM and "Trade from the chart", which the desk's chart draws on the desk's own market. */
   chart: SpotChart;
-  /** Placing and moving orders on the chart itself (J-charts-desk-15), drawn over the chart on the desk's own market. */
   chartOrders: (host: ChartOrderHost | null) => ReactNode;
   ticket: ReactNode;
   tables: ReactNode;

@@ -1,11 +1,18 @@
 import { keyRateLimitSchema, type KeyRateLimit } from '@intafaced/contracts/api-rate-limits';
 import { z } from 'zod';
 import { publicProcedure, router, scopedProcedure, TRPCError } from '@intafaced/contracts/trpc';
+import { transaction } from '@intafaced/db';
 import type { Sql } from 'postgres';
 import { ApiKeyAccountError } from './auth/api-key-account.js';
 import { AuthError, assertDelegateCannotGrant } from './auth/auth-service.js';
 import { optionalFactorProof, guardedApiKeyAction, type ApiKeyFactorGate } from './auth/api-key-fresh-factor.js';
-import { assertApiKeyAccount, assertPortfolioKeyRoom, bindApiKeyAccount, requestAccountAls } from './auth/bind-api-key-account.js';
+import {
+  assertApiKeyAccount,
+  assertPortfolioKeyRoom,
+  bindApiKeyAccount,
+  publishedPortfolioKeyCap,
+  requestAccountAls,
+} from './auth/bind-api-key-account.js';
 import { assertEdgeSignedRequest, requestSignAls, requestSignWireSchema } from './auth/api-key-request-sign.js';
 import { assertNotOrderKeyOnLegacyDoor } from './auth/api-key-signs-by-default.js';
 import { mintApiKeyBoundToAccount } from './auth/mint-api-key-account.js';
@@ -75,18 +82,7 @@ function toAccountTrpc(err: unknown): never {
   throw new TRPCError({ code: 'BAD_REQUEST', message: (err as Error).message, cause: err });
 }
 
-/**
- * Top-level mint / bind / assert / exchange-for-account (not nested under apiKeys)
- * so mergeRouters cannot replace apiKeys.exchange. identity:write except the
- * public named-account exchange. Empty account id refuses.
- */
-export function createApiKeyAccountRouter(
-  sql: Sql,
-  minter: AccountExchanger,
-  gate: ApiKeyFactorGate,
-  /** The owner's `IDENTITY_PORTFOLIO_KEYS_MAX`: these doors bind keys to a sub-account too, so they keep its cap. */
-  portfolioKeyCap: number | null,
-) {
+export function createApiKeyAccountRouter(sql: Sql, minter: AccountExchanger, gate: ApiKeyFactorGate, portfolioKeyCap: number | null) {
   return router({
     bindApiKeyAccount: scopedProcedure('identity:write')
       .input(z.object({ keyId: z.string().guid(), accountId: z.string().guid() }))
@@ -94,8 +90,15 @@ export function createApiKeyAccountRouter(
       .mutation(async ({ ctx, input }) => {
         try {
           assertDelegateCannotGrant(ctx.principal.kid);
-          await assertPortfolioKeyRoom(sql, ctx.principal.userId, input.accountId, portfolioKeyCap, input.keyId);
-          return await bindApiKeyAccount(sql, ctx.principal.userId, input.keyId, input.accountId);
+          const cap = publishedPortfolioKeyCap(portfolioKeyCap);
+          return await transaction(
+            sql,
+            async (tx) => {
+              await assertPortfolioKeyRoom(tx, ctx.principal.userId, input.accountId, cap, input.keyId);
+              return bindApiKeyAccount(tx, ctx.principal.userId, input.keyId, input.accountId);
+            },
+            { isolation: 'read committed' },
+          );
         } catch (err) {
           toAccountTrpc(err);
         }
@@ -151,10 +154,6 @@ export function createApiKeyAccountRouter(
           toAccountTrpc(err);
         }
       }),
-    /**
-     * Public: long-lived key + named account → short-lived access JWT.
-     * Bound keys must name the bound account. Empty account id refuses.
-     */
     exchangeApiKeyForAccount: publicProcedure
       .input(
         z.object({

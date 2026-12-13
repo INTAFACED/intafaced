@@ -5,17 +5,6 @@ import { REGULAR_FEE_TIER } from './fee-schedule.js';
 import type { EngineSubmitRequest } from './matching-client.js';
 import type { Market, OrderRecord, OrderSide, OrderStatus, OrderType, RecoveryReason, TimeInForce } from './types.js';
 
-/**
- * THE PARSE BOUNDARY.
- *
- * Postgres hands `numeric(38,18)` back as a decimal string and `numeric(8,0)`
- * as a decimal string too. This file is the only place either becomes a
- * TypeScript value, so there is exactly one line to inspect when asking "could
- * a float have got in here" — and the answer is no, because `parseAmount`
- * rejects anything lossy and `Number` is applied only to basis points, which
- * are counts rather than quantities of value.
- */
-
 export interface MarketRow {
   id: string;
   symbol: string;
@@ -31,13 +20,9 @@ export interface MarketRow {
   maker_bps: string;
   taker_bps: string;
   listed_at: Date | null;
-  /** Absent on reads that do not select it. */
   delists_at?: Date | null;
-  /** Absent on reads that do not select it. */
   opening_window_ends_at?: Date | null;
-  /** Absent on reads that do not select it. */
   zone?: string | null;
-  /** Absent on reads that do not select it. */
   zone_order_cap?: string | null;
   asset_class: Market['assetClass'];
   schedule: Market['schedule'];
@@ -51,7 +36,6 @@ export interface MarketRow {
   futures_family?: 'linear' | 'inverse' | null;
   futures_settle_asset?: string | null;
   contract_size?: string | null;
-  /** Absent on reads that do not select them; set together on every options row (`markets_options_terms_ck`). */
   option_type?: 'call' | 'put' | null;
   option_strike?: string | null;
   option_expiry_at?: Date | null;
@@ -120,7 +104,6 @@ export function toMarket(row: MarketRow): Market {
     futuresContractStyle: style,
     futuresExpiryAt: row.futures_expiry_at ?? null,
     futuresSettlementFixing: row.futures_settlement_fixing ?? null,
-    // Absent when the SELECT did not carry the column; present (maybe null) when it did.
     ...(row.futures_family !== undefined ? { futuresFamily: row.futures_family } : {}),
     ...(row.futures_settle_asset !== undefined ? { futuresSettleAsset: row.futures_settle_asset } : {}),
     ...(row.contract_size !== undefined ? { contractSize: row.contract_size === null ? null : parseAmount(row.contract_size) } : {}),
@@ -145,9 +128,7 @@ export interface OrderRow {
   hold_amount: string;
   amend_released: string;
   fee_discount_bps: string;
-  /** Absent from a read that names its columns without it: the regular tier, as every order before tiers. */
   fee_tier?: string | null;
-  /** Absent from a read that names its columns without them, and null unless the order pays its fees in the token. */
   fee_currency?: string | null;
   fee_ifc_discount_bps?: number | string | null;
   tag?: string | null;
@@ -159,7 +140,6 @@ export interface OrderRow {
   recovery_reason: RecoveryReason | null;
   reconciliation_key: string | null;
   lifecycle_proof: unknown | null;
-  /** Absent on reads that name columns without it; null on pre-migration or non-placeOrder rows. */
   engine_request?: unknown | null;
   replacement_of: string | null;
   replacement_request_hash: string | null;
@@ -170,7 +150,6 @@ export interface OrderRow {
 
 function readLifecycleProof(value: unknown): OrderRecord['lifecycleProof'] {
   if (value == null) return null;
-  // postgres.js can hand a jsonb string back as text. One parse, then the schema.
   const parsed = typeof value === 'string' ? (JSON.parse(value) as unknown) : value;
   return lifecycleAdmissionProofSchema.parse(parsed);
 }
@@ -287,11 +266,9 @@ export interface FillRow {
   fee_asset: string;
   fee_amount: string;
   fee_bps: string;
-  /** Absent on rows read before the rebate migration; null when the leg earned none. */
   rebate_bps?: number | string | null;
   rebate_amount?: string | null;
   rebate_asset?: string | null;
-  /** Absent on rows read before the token-fee migration. */
   fee_fallback?: string | null;
   sequence: number;
   ts: Date;

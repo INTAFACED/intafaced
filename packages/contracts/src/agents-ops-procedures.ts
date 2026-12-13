@@ -1,12 +1,6 @@
 import { z } from 'zod';
-import { defineProcedure, NO_INPUT, type Refusals } from './procedure.js';
+import { defineProcedure, type Refusals } from './procedure.js';
 
-/**
- * svc-agents `ops.reconcileSpendHolds`: operator door that releases spend holds older than the owner-configured
- * `AGENTS_SPEND_HOLD_MAX_AGE_SECONDS` whose usage was never recorded, along with their think claims. Requires
- * `admin:write` on an interactive personal session with two-factor authentication (`mfa`). A blank owner age refuses
- * `agents.spend_hold_max_age_unset` with no default.
- */
 const base = { service: 'svc-agents', module: 'agents', transport: 'trpc' } as const;
 
 export const AGENTS_OPS_RECONCILE_SPEND_HOLDS = defineProcedure({
@@ -20,11 +14,9 @@ export const AGENTS_OPS_RECONCILE_SPEND_HOLDS = defineProcedure({
     'agents.spend_limit_invalid': 'BAD_REQUEST',
     'agents.capability_unavailable': 'SERVICE_UNAVAILABLE',
   }) satisfies Refusals,
-  input: NO_INPUT,
   output: z.object({
     released: z.number().int().nonnegative(),
     maxAgeSeconds: z.string().min(1),
     reconciledAt: z.string().datetime(),
   }),
-  samples: [{ verdict: 'accept' }],
 });

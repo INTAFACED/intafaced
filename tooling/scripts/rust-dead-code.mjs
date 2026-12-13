@@ -1,24 +1,4 @@
 #!/usr/bin/env node
-/**
- * Lists the Rust code in `crates/` that nothing reaches (intafaced #12186): the compiler's own dead-code findings, with
- * every crate's public items counted too. The compiler only judges private items (a library's `pub` item is, to it,
- * reachable from outside), so for each crate this script copies the workspace to a scratch directory, turns the
- * crate's every `pub` into `pub(crate)`, and makes its binary (`src/main.rs`) and its one test binary (`tests/it.rs`)
- * modules of the library's test build, so the roots are exactly what runs: the binary's `main` (and with it every route
- * the server mounts), every `#[test]`, every unit test and every `#[macro_export]` macro. `cargo check` on that copy
- * then reports, as `dead_code` and `unused_imports`, each item no root reaches.
- *
- * Another crate may still reach an item this way: svc-ledger's tests use svc-agents' and svc-bank's clients, and every
- * service uses service-kit. So each finding in a crate others depend on is marked deprecated in a second copy, and a
- * dependent that uses it gets the compiler's deprecation warning: that finding is kept off the list, printed as
- * "kept: used by a dependent".
- *
- *   node tooling/scripts/rust-dead-code.mjs [--crate <name>]... [--json <file>]
- *
- * Prints one line per finding, `<path>:<line> <kind> <name>: <the compiler's words>`, then a count per crate; `--json <file>` also writes
- * both lists there as JSON. Exits 1 when it finds anything, 0 when the crates hold no unreached code, 2 when a copy fails to compile (the
- * rewrite met code it can't make crate-private: the compiler's errors are printed).
- */
 import { spawnSync } from 'node:child_process';
 import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -27,7 +7,6 @@ import { fileURLToPath } from 'node:url';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 
-/** Every `.rs` file under `dir`, recursively. */
 function rustFiles(dir) {
   const out = [];
   for (const name of readdirSync(dir)) {
@@ -38,27 +17,18 @@ function rustFiles(dir) {
   return out;
 }
 
-/**
- * `pub` turned `pub(crate)`, leaving `pub(...)` as it is. A `pub` inside a string or comment is changed too; that is
- * harmless for a compile that only looks for dead code (a raw string's text is never read).
- */
 export function crateLocal(text) {
   return text.replace(/(^|[^A-Za-z0-9_#"'])pub(?=\s)(?!\s*\()/g, '$1pub(crate)');
 }
 
-/**
- * A binary's or test root's text as the module `root` of its own library: its own `crate::x` becomes
- * `crate::<root>::x`, the library's `<lib>::x` becomes `crate::x`.
- */
 export function asModule(text, lib, root) {
   return text
     .replace(/(^|[^A-Za-z0-9_$])crate::/g, `$1crate::${root}::`)
     .replace(new RegExp(`(^|[^A-Za-z0-9_])(::)?${lib}::`, 'g'), '$1crate::')
     .replace(new RegExp(`^use ${lib};$`, 'gm'), '')
-    .replaceAll('env!("CARGO_BIN_EXE_', 'concat!("CARGO_BIN_EXE_'); // set for test binaries only; the path is never run here
+    .replaceAll('env!("CARGO_BIN_EXE_', 'concat!("CARGO_BIN_EXE_');
 }
 
-/** The workspace's member crates (`crates/*` with a Cargo.toml, `crates/vendor` aside). */
 function members() {
   return readdirSync(join(ROOT, 'crates'))
     .filter((n) => n !== 'vendor' && existsSync(join(ROOT, 'crates', n, 'Cargo.toml')))
@@ -69,10 +39,6 @@ function libName(crate) {
   return crate.replaceAll('-', '_');
 }
 
-/**
- * A scratch copy of the workspace (sources and manifests, no build output); the repository's other top-level entries
- * are linked, for the files a crate includes from outside `crates/` (`include_str!("../../../docker-compose.apps.yml")`).
- */
 function scratchCopy(dir) {
   rmSync(dir, { recursive: true, force: true });
   mkdirSync(dir, { recursive: true });
@@ -87,7 +53,6 @@ function scratchCopy(dir) {
   });
 }
 
-/** Rewrites `crate` in the copy at `dir` so its test build's dead-code findings cover its public items. */
 function rewrite(dir, crate) {
   const base = join(dir, 'crates', crate);
   const lib = libName(crate);
@@ -106,7 +71,6 @@ function rewrite(dir, crate) {
   writeFileSync(libRs, `${readFileSync(libRs, 'utf8')}\n${roots.join('\n')}\n`);
 }
 
-/** Marks each root (a finding a dependent uses) `#[allow(dead_code)]` in the copy at `dir`: the compiler then counts it live. */
 function markRoots(dir, roots) {
   const byFile = new Map();
   for (const f of roots) byFile.set(f.path, new Set([...(byFile.get(f.path) ?? []), f.line]));
@@ -117,7 +81,6 @@ function markRoots(dir, roots) {
   }
 }
 
-/** The compiler's messages for the crate's library test build in the copy at `dir`. */
 function check(dir, crate, target) {
   const r = spawnSync('cargo', ['check', '-p', crate, '--lib', '--profile', 'test', '--message-format=json', '--quiet'], {
     cwd: dir,
@@ -136,7 +99,6 @@ function check(dir, crate, target) {
 
 const LINT = new Set(['dead_code', 'unused_imports']);
 
-/** Findings from compiler messages: one per span the lint names (one message may name several items). */
 function findings(crate, msgs, dir) {
   const out = [];
   for (const m of msgs) {
@@ -149,26 +111,19 @@ function findings(crate, msgs, dir) {
         .split('::')
         .at(-1)
         .split(/\s+as\s+/)
-        .at(-1); // an import's name is its last segment, or its rename
+        .at(-1);
       out.push({ crate, path, line: s.line_start, kind: m.code.code, message: label, name });
     }
   }
   return out;
 }
 
-/** The member crates that name `crate` as a dependency of any kind (svc-ledger's tests name svc-agents and svc-bank). */
 function dependents(crate) {
   return members().filter(
     (c) => c !== crate && new RegExp(`^${crate}\\s*=`, 'm').test(readFileSync(join(ROOT, 'crates', c, 'Cargo.toml'), 'utf8')),
   );
 }
 
-/**
- * Of `found`, the findings another crate uses: each is marked `#[deprecated(note = "rust-dead-code <n>")]` in a fresh
- * copy (its visibility as written), and the dependents' every target is checked; a `deprecated` warning in a dependent
- * that carries the note names a use. An import (`pub use`) can't be marked, so one a dependent might use through it is
- * kept when its name appears in a dependent's code.
- */
 function usedElsewhere(dir, crate, deps, found, target) {
   scratchCopy(dir);
   const used = new Set();
@@ -186,7 +141,6 @@ function usedElsewhere(dir, crate, deps, found, target) {
     for (const i of idx) {
       const f = found[i];
       if (f.kind === 'unused_imports') {
-        // only a `pub use` reaches another crate
         let at = f.line - 1;
         while (at > 0 && !/^\s*(pub(\([^)]*\))?\s+)?use\b/.test(lines[at])) at--;
         if (/^\s*pub\s+use\b/.test(lines[at]) && new RegExp(`\\b${f.name}\\b`).test(depText)) used.add(i);
@@ -230,8 +184,6 @@ function main(argv) {
   for (const crate of crates) {
     const dir = join(scratch, 'ws');
     const deps = dependents(crate);
-    // Rounds: what a dependent uses is a root in the next round (`#[allow(dead_code)]` seeds the compiler's liveness),
-    // so what only it calls is live too; the list settles when a round finds no new use.
     const roots = new Map();
     for (;;) {
       scratchCopy(dir);

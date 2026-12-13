@@ -1,13 +1,7 @@
-// garden/compose-only: a file that only composes other files' parts declares nothing of its own. Switched on per file in
-// .oxlintrc.json `overrides`, with the names it may declare (`names`) and the objects that may hold only spreads of what
-// it imports (`spreads`). The bank's contracts.ts is the first: every bank journey once appended its shapes and
-// procedures there, and parallel builds collided in it; a shape goes in its area's contracts-<area>.ts instead.
-// Judged by the lint ratchet: a new copy fails, the copies on main are the baseline (tooling/ci/lint-ratchet.mjs).
 const FIX =
   'put the shape in its area file (contracts-<area>.ts) and the call in a record in @intafaced/contracts; this file only ' +
   'composes the areas';
 
-/** The names one top-level statement declares, with the node to report on. */
 function declared(statement) {
   const d =
     statement.type === 'ExportNamedDeclaration' || statement.type === 'ExportDefaultDeclaration' ? statement.declaration : statement;

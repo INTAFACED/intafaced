@@ -11,12 +11,6 @@ import { useExitSigner } from './VenueProtect';
 
 type Note = { tone: 'good' | 'bad'; text: string; code: string | null };
 
-/**
- * Edit, on a stop or target resting on the venue as its trigger order (J-derivatives-03 #1): the one change is its
- * trigger, moved as a dragged chart line moves it (`useMoveTrigger`), so it stays a reduce-only trigger order: in place,
- * or a new trigger order placed and then the old one cancelled. Never a cancel-and-replace with a plain order: a long's stop replaced by a sell limit below the mark
- * would fill at once and close the position.
- */
 export function TriggerEdit({
   order,
   market,
@@ -25,7 +19,6 @@ export function TriggerEdit({
   onClose,
 }: {
   order: VenueOrder & { trigger: NonNullable<VenueOrder['trigger']> };
-  /** The order's own contract, for its tick; null when the desk doesn't list it. */
   market: VenueMarket | null;
   owner: string;
   onDone: () => void;

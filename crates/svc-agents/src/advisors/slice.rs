@@ -1,15 +1,10 @@
-//! The advisors slice's nine calls. The door has already checked the caller, the scope, the region, the Coach run's
-//! three checks and the input; each handler here runs as `router.ts` (and `coach/router.ts`) runs it. `coach.runSession`
-//! and `portfolio.plan` run inside the router's `guard`; the others answer a thrown error as tRPC does, a 500 with its
-//! words.
-
 use service_kit::access::Jurisdiction;
 use service_kit::json::Json;
 use service_kit::schema::Value;
 use service_kit::trpc::TrpcError;
 
 use super::Advisors;
-use super::coach_run::{CoachAsk, PgRunStore, run_coach_answer};
+use super::coach_run::{CoachAsk, JournalAsk, PgRunStore, run_coach_answer, run_coach_journal};
 use super::drafts::{
     GrowthAsk, InstallAsk, LaunchAsk, ScreeningAsk, draft_screening, growth_propose, launch_assess,
     marketplace_install, refuse_kyc_review,
@@ -37,12 +32,10 @@ fn strings<'a>(v: &'a Value, key: &str) -> Vec<&'a str> {
         .unwrap_or_default()
 }
 
-/// A thrown `Error` outside the guard: tRPC's 500 with the error's words.
 fn thrown(message: String) -> TrpcError {
     TrpcError::plain("INTERNAL_SERVER_ERROR", message)
 }
 
-/// What the slice reads besides the call.
 pub struct Deps<'a> {
     pub store: &'a Store,
     pub gateway: &'a GatewaySlice,
@@ -52,7 +45,6 @@ pub struct Deps<'a> {
     pub jurisdiction: &'a Jurisdiction,
 }
 
-/// Answers one call of the slice.
 pub fn handle(ctx: &Ctx<'_>, d: &Deps<'_>) -> Result<Option<Json>, TrpcError> {
     let input = &ctx.input;
     let user = ctx.principal.map_or("", |p| p.user_id.as_str());
@@ -72,6 +64,7 @@ pub fn handle(ctx: &Ctx<'_>, d: &Deps<'_>) -> Result<Option<Json>, TrpcError> {
             ))
         }
         "coach.runSession" => coach_run(ctx, d, user).map_err(to_trpc)?,
+        "coach.journal" => coach_journal(ctx, d, user).map_err(to_trpc)?,
         "launch.assess" => launch_assess(&LaunchAsk {
             deployer: text(input, "deployer"),
             as_badge: flag(input, "asBadge"),
@@ -117,7 +110,6 @@ pub fn handle(ctx: &Ctx<'_>, d: &Deps<'_>) -> Result<Option<Json>, TrpcError> {
     Ok(Some(answer))
 }
 
-/// `coach.runSession`, inside the guard.
 fn coach_run(ctx: &Ctx<'_>, d: &Deps<'_>, user: &str) -> Result<Json, RunError> {
     let pool = d.store.pool()?;
     let x = Rt {
@@ -144,7 +136,32 @@ fn coach_run(ctx: &Ctx<'_>, d: &Deps<'_>, user: &str) -> Result<Json, RunError> 
     Ok(result.to_json())
 }
 
-/// `portfolio.plan`, inside the guard: with balances and prices wired the holdings are read first, then planned.
+fn coach_journal(ctx: &Ctx<'_>, d: &Deps<'_>, user: &str) -> Result<Json, RunError> {
+    let pool = d.store.pool()?;
+    let x = Rt {
+        rt: d.rt,
+        pool,
+        gateway: &d.gateway.gateway,
+        m: d.m,
+        now: ctx.now,
+    };
+    let input = &ctx.input;
+    let result = run_coach_journal(
+        &x,
+        &PgRunStore(pool),
+        d.advisors.journal.as_deref(),
+        &JournalAsk {
+            user_id: user,
+            request_id: text(input, "requestId").unwrap_or_default(),
+            question: text(input, "question").unwrap_or_default(),
+            owner: text(input, "owner").unwrap_or_default(),
+            forwarded: &ctx.forwarded,
+        },
+        ctx.now,
+    )?;
+    Ok(result.to_json())
+}
+
 fn portfolio_plan(input: &Value, a: &Advisors, user: &str) -> Result<Json, RunError> {
     let raw = input.get("targets").as_array();
     let targets: Option<Vec<Target<'_>>> = raw.map(|items| {

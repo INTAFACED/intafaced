@@ -5,17 +5,6 @@ export interface MerchantNames {
   legalName: string | null;
 }
 
-/**
- * What to store at onboarding.
- *
- * - An explicit `legalName` / `displayName` wins.
- * - A client that has not been updated still sends the legal name inside
- *   `settlementPrefs.businessDetails.legalName` (the portal did, before names had
- *   their own fields), so that is read as the legal name. A malformed value there is
- *   ignored, not refused: it is free-form JSON the service never promised to validate.
- * - A merchant that gave one name is known by it, so a missing display name falls
- *   back to the legal name. Nothing else is ever guessed.
- */
 export function resolveMerchantNames(input: {
   displayName?: string | null | undefined;
   legalName?: string | null | undefined;

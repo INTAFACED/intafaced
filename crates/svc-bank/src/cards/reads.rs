@@ -1,16 +1,3 @@
-//! What the authorisations and the card partner say (`card-service.ts`: `authorizationsOf`, `recurringOf`,
-//! `cashbackSummary`, `payFrom`, `setPayFromOrder`, `partnerQuotes`, `partnerBalances`, `partnerHeld`; `partner-terms.ts`:
-//! `payFromAssets`, `assertPayFromOrder`, `requireSpendAssets`; the read side of `partner-card-holds.ts`; `rank-tier.ts`),
-//! and the router's `cards.authorizations`, `cards.recurring`, `cards.cashback`, `cards.payFrom`,
-//! `cards.setPayFromOrder` and `cards.partnerHeld`.
-//!
-//! Reads only, but for the saved pay-from order: nothing here holds, captures or posts. Every null is "not known",
-//! never 0.
-//!
-//! The TEST partner card's book ([`CardHoldBook`]) lives in this process, as the TypeScript's `testPartnerCardHolds`
-//! does, kept once in the slice's wiring (`Wiring::holds`). Its holds are made by slice `card-ops`' hold instruction
-//! (`moves::partner_book`), and its reads run an uncaptured hold out at its time.
-
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Mutex;
 
@@ -32,10 +19,6 @@ use crate::partner::pay_in::{self, PayInRail};
 use crate::partner::{CardStep, TestPartner, money_held_by, refuse};
 use crate::spaces::space::{owner_list_limit, pg, with};
 
-// ---------------------------------------------------------------------------------------------------------------
-// The partner card holds port, read side (`PartnerCardHolds`: `figures`, `holdState`, `quote`).
-
-/// `PartnerCardFigures`: what the partner reports for one cardholder and asset. Each `None` is "not known".
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Figures {
     pub test: bool,
@@ -46,7 +29,6 @@ pub struct Figures {
 }
 
 impl Figures {
-    /// `partnerFiguresOutput`, in its key order.
     pub fn json(&self) -> Json {
         let opt = |v: &Option<String>| v.clone().map_or(Json::Null, Json::str);
         Json::obj([
@@ -59,7 +41,6 @@ impl Figures {
     }
 }
 
-/// `PartnerHoldConversion`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct HoldConversion {
     pub settlement_asset_id: String,
@@ -68,13 +49,11 @@ pub struct HoldConversion {
     pub rate_as_of: String,
 }
 
-/// `PartnerHoldReport`: one hold as the partner reports it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct HoldReport {
     pub test: bool,
     pub partner_ref: String,
     pub mode: String,
-    /// `held`, `captured`, `released` or `expired`.
     pub status: String,
     pub amount: String,
     pub captured: String,
@@ -87,7 +66,6 @@ pub struct HoldReport {
 }
 
 impl HoldReport {
-    /// `partnerHoldReportOutput`, in its key order; the two optional keys only when the partner said them.
     pub fn json(&self) -> Json {
         let mut f = vec![
             ("test".to_owned(), Json::Bool(self.test)),
@@ -125,59 +103,37 @@ impl HoldReport {
     }
 }
 
-/// `PartnerRateQuote`: one unit of an asset in a settlement asset, with the quote's own time.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Quote {
     pub rate: String,
     pub as_of: String,
 }
 
-/// The read side of `PartnerCardHolds`. Its reads stay open behind the posting freeze and the operator's stop
-/// (`freezeGuardedCardHolds`, `stopGuardedCardHolds` pass `figures`, `holdState` and `quote` straight through), so no
-/// guard stands in front of them here.
 pub trait HoldReads {
-    /// The partner's figures for this cardholder and asset.
     fn figures(&self, user_id: &str, asset_id: &str) -> Result<Figures, Refusal>;
-    /// The hold as the partner reports it now, or `None` when it has no record of it.
     fn hold_state(&self, hold_key: &str) -> Result<Option<HoldReport>, Refusal>;
-    /// The partner's quote, `Ok(None)` when it quotes none; `None` for a partner without quotes.
     fn quote(&self, _asset_id: &str, _settlement: &str) -> Option<Result<Option<Quote>, Refusal>> {
         None
     }
-    /// What the partner captured for this cardholder in this asset, `Ok(None)` when it reports no book for them;
-    /// `None` for a partner without the read.
     fn captured(&self, _user_id: &str, _asset_id: &str) -> Option<Result<Option<String>, Refusal>> {
         None
     }
 }
 
-/// `partnerCardKey('hold', authorizationId)`: our id, never the network's reference.
 pub fn hold_key(authorization_id: &str) -> String {
     format!("card.partner.hold:{authorization_id}")
 }
 
-/// The TEST partner card's hold time, a TEST figure (`TEST_CARD_HOLD_DAYS`).
 pub const TEST_CARD_HOLD_DAYS: i64 = 7;
 
-/// One cardholder's book in one asset at the TEST partner card.
-///
-/// The TEST card draws on the person's own main account at the TEST partner in the card's asset when the partner holds
-/// one for them (`drawn`): a hold leaves that account, a release, a hold time running out or a refund comes back to it,
-/// each one partner move under the instruction's key, so the partner balance the person reads is what the card spends.
-/// With no such account, the book starts at the TEST figure the TEST partner card reports for the asset. Which one a
-/// book draws on is chosen while it holds nothing, so an open hold always goes back where it came from.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Book {
-    /// True when the book draws on the person's own account at the TEST partner, not on a TEST figure.
     pub drawn: bool,
-    /// The TEST figure's book only: what is left of it. A drawn book reads the partner account instead.
     pub available: Amount,
     pub held: Amount,
-    /// The keys of this book's holds that still hold something.
     pub open: BTreeSet<String>,
 }
 
-/// One hold the TEST partner card took.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Hold {
     pub partner_ref: String,
@@ -191,8 +147,6 @@ pub struct Hold {
     pub released: Amount,
     pub refunded: Amount,
     pub expired: bool,
-    /// Whether the book it holds from was drawn on the partner account when it was taken (`hold.book.drawn`): what it
-    /// gives back goes back there, whatever book the person has since.
     pub drawn: bool,
 }
 
@@ -228,12 +182,10 @@ impl Hold {
     }
 }
 
-/// The TEST partner card's in-process state: each cardholder's book per asset (`user|asset`), and each hold by its key.
 #[derive(Debug, Default)]
 pub struct CardHoldBook {
     pub books: BTreeMap<String, Book>,
     pub holds: BTreeMap<String, Hold>,
-    /// Each instruction's first answer under its key, with the body it answered (`once`): slice `card-ops`' writes.
     pub answers: BTreeMap<String, (String, super::moves::partner_book::Kept)>,
 }
 
@@ -241,7 +193,6 @@ pub(crate) fn book_id(user_id: &str, asset_id: &str) -> String {
     format!("{user_id}|{asset_id}")
 }
 
-/// `TestPartnerCardFunds`: the person's own main account at the TEST partner a card draws on, for one call.
 #[derive(Clone, Copy)]
 pub struct CardFunds<'a> {
     pub partner: Option<&'a TestPartner>,
@@ -249,18 +200,15 @@ pub struct CardFunds<'a> {
 }
 
 impl CardFunds<'_> {
-    /// No partner account to draw on: every book keeps to the TEST figure.
     pub const NONE: CardFunds<'static> = CardFunds {
         partner: None,
         now: Instant(0),
     };
 
-    /// `available`: what the person's main account in `asset_id` holds now, `None` when the partner holds none.
     pub fn available(&self, user_id: &str, asset_id: &str) -> Option<Amount> {
         self.partner?.lock().card_available(user_id, asset_id)
     }
 
-    /// `move`: one card step as one partner move under `key`; a key the partner already holds moves nothing more.
     pub fn move_funds(
         &self,
         key: &str,
@@ -279,8 +227,6 @@ impl CardFunds<'_> {
 }
 
 impl CardHoldBook {
-    /// `bookOf` with no partner account: the kept book, or one started from the TEST figure; `None` when the partner
-    /// reports no figure.
     pub fn book_of(
         &mut self,
         terms: &PartnerTerms,
@@ -290,9 +236,6 @@ impl CardHoldBook {
         self.book_at(terms, user_id, asset_id, None)
     }
 
-    /// `bookOf`: a book that holds nothing follows the partner account (`account`, `None` when the partner holds no
-    /// such account): drawn once the partner holds one, the TEST figure without. A book that holds something is kept
-    /// as it is, so an open hold always goes back where it came from.
     pub fn book_at(
         &mut self,
         terms: &PartnerTerms,
@@ -333,8 +276,6 @@ impl CardHoldBook {
         self.books.get_mut(&id)
     }
 
-    /// `bookOf` over the partner's own account, then what the book has: `freeIn` (the partner account's figure when
-    /// drawn, else what is left of the TEST figure), what it holds, and whether it is drawn. `None` when there is no book.
     pub(crate) fn standing(
         &mut self,
         terms: &PartnerTerms,
@@ -352,8 +293,6 @@ impl CardHoldBook {
         Some((free, b.held, b.drawn))
     }
 
-    /// `spendable` and what is held: the book's own free figure and anything else the partner credited the cardholder;
-    /// a drawn book spends what the account holds and nothing beside it (`compose.ts`: `drawn ? 0n : ...`).
     pub(crate) fn spendable(
         &mut self,
         terms: &PartnerTerms,
@@ -366,8 +305,6 @@ impl CardHoldBook {
             .map(|(free, held, drawn)| (if drawn { free } else { free + credited }, held))
     }
 
-    /// `holdFrom`: money leaves the free figure into a hold under `key`: one partner move when the book is drawn, else
-    /// off the TEST figure. The caller has the book (`book_at`) and has checked it covers `amount`.
     pub(crate) fn hold_from(
         &mut self,
         funds: &CardFunds<'_>,
@@ -391,8 +328,6 @@ impl CardHoldBook {
         Ok(drawn)
     }
 
-    /// `giveBack`: money comes back from a hold to where it came from under `key`: one partner move when the hold was
-    /// drawn, else onto the TEST figure (of a book the TEST figure still keeps).
     pub(crate) fn give_back(
         &mut self,
         funds: &CardFunds<'_>,
@@ -415,8 +350,6 @@ impl CardHoldBook {
         Ok(())
     }
 
-    /// `runOut`: the partner gives an uncaptured hold back when its hold time runs out, or when the person's TEST
-    /// switch says so, under `<partner ref>:expired`.
     pub(crate) fn run_out(
         &mut self,
         key: &str,
@@ -449,22 +382,16 @@ impl CardHoldBook {
     }
 }
 
-/// The TEST partner card (`testPartnerCardHolds`), read side, over its book for one call.
 pub struct TestCardHolds<'a> {
     pub book: &'a Mutex<CardHoldBook>,
-    /// The TEST partner card's answers (`cardIssuer.partnerTerms()`).
     pub terms: &'a PartnerTerms,
-    /// The TEST partner: each person's `cardHold` switch.
     pub partner: Option<&'a TestPartner>,
-    /// The issuer: the TEST partner's provisional dispute credits.
     pub issuer: &'a Issuer,
-    /// The TEST pay-in: what the person paid themselves shows on the card (J-bank-31 #4).
     pub pay_in: Option<&'a PayInRail>,
     pub now: Instant,
 }
 
 impl TestCardHolds<'_> {
-    /// The TEST partner's card funds (`testPartner.cardFunds`), at this call's time.
     pub fn funds(&self) -> CardFunds<'_> {
         CardFunds {
             partner: self.partner,
@@ -477,7 +404,6 @@ impl TestCardHolds<'_> {
             .is_some_and(|p| p.switches(user_id).card_hold == "expired")
     }
 
-    /// `testCardCredited` plus `payInCredited`: what else the TEST partner credited this cardholder in this asset.
     pub(crate) fn credited(&self, user_id: &str, asset_id: &str) -> Amount {
         let mut sum: Amount = Amount::ZERO;
         if let Some(book) = self.issuer.sim_book() {
@@ -532,7 +458,6 @@ impl HoldReads for TestCardHolds<'_> {
         })
     }
 
-    /// `captured`: every hold's captured part, once the partner keeps a book for this cardholder and asset.
     fn captured(&self, user_id: &str, asset_id: &str) -> Option<Result<Option<String>, Refusal>> {
         let funds = self.funds();
         let mut book = self.lock();
@@ -563,7 +488,6 @@ impl HoldReads for TestCardHolds<'_> {
         Ok(book.holds.get(hold_key).map(Hold::report))
     }
 
-    /// `quoteOf`: its own TEST rate, stamped with its clock now; with any rates reported, the asset they are in is 1.
     fn quote(&self, asset_id: &str, settlement: &str) -> Option<Result<Option<Quote>, Refusal>> {
         let quoted = self
             .terms
@@ -587,8 +511,6 @@ impl HoldReads for TestCardHolds<'_> {
     }
 }
 
-/// `partnerHolds`: the TEST partner card, only with the TEST partner and the simulator both chosen (not in a live
-/// posture), as `composeCardsArea` builds it.
 pub fn test_card_holds<'a>(
     d: &'a Deps<'_>,
     book: &'a Mutex<CardHoldBook>,
@@ -605,13 +527,8 @@ pub fn test_card_holds<'a>(
     })
 }
 
-// ---------------------------------------------------------------------------------------------------------------
-// The owner's spendable assets and the pay-from order (`partner-terms.ts`).
-
-/// `NOT_USED_FOR_CARDS`.
 pub const NOT_USED_FOR_CARDS: [&str; 2] = ["trading", "agent"];
 
-/// `requireSpendAssets`.
 pub fn require_spend_assets(list: Option<&Vec<String>>) -> Result<&Vec<String>, Refusal> {
     list.ok_or_else(|| {
         refuse(
@@ -621,14 +538,12 @@ pub fn require_spend_assets(list: Option<&Vec<String>>) -> Result<&Vec<String>, 
     })
 }
 
-/// `PayFromAsset`: the asset and `offered`, `not_offered`, `not_known` or `not_listed`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PayFromAsset {
     pub asset_id: String,
     pub state: &'static str,
 }
 
-/// `payFromAssets`: every asset on the owner's list, then every other the person's cards draw on.
 pub fn pay_from_assets(
     owner: &[String],
     terms: &PartnerTerms,
@@ -656,7 +571,6 @@ pub fn pay_from_assets(
     out
 }
 
-/// `assertPayFromOrder`: at least one asset, none twice, each one the partner can spend from and the owner lists.
 pub fn assert_pay_from_order(order: &[String], rows: &[PayFromAsset]) -> Result<(), Refusal> {
     let distinct: BTreeSet<&String> = order.iter().collect();
     if order.is_empty() || distinct.len() != order.len() {
@@ -681,32 +595,22 @@ pub fn assert_pay_from_order(order: &[String], rows: &[PayFromAsset]) -> Result<
     Ok(())
 }
 
-// ---------------------------------------------------------------------------------------------------------------
-// Pay from (J-bank-29 #1, #2).
-
-/// `DisplayMark`: a price and the time its source stamped it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Mark {
     pub price: Amount,
     pub as_of: Instant,
 }
 
-/// `DEFAULT_CARD_CONVERSION_POLICY.maxAgeSeconds`.
 pub const CONVERSION_MAX_AGE_SECONDS: i64 = 60;
 
-/// `acceptableForMarking` under the card conversion policy: above zero, no older than its window, no more than 30 s in
-/// the future.
 pub fn acceptable_for_marking(price: Amount, as_of: Instant, now: Instant) -> bool {
     if price <= Amount::ZERO {
         return false;
     }
     let age_ms = now.0 - as_of.0;
-    // `ageSeconds > maxAgeSeconds` and `ageSeconds < -30`, on milliseconds as the TypeScript divides them.
     (-30_000..=CONVERSION_MAX_AGE_SECONDS * 1000).contains(&age_ms)
 }
 
-/// `partnerQuotes`: the partner's own quote for each asset, when it is a plain decimal with a readable, fresh time; a
-/// partner that quotes none, or cannot answer, leaves the rate "not known".
 pub fn partner_quotes(
     holds: Option<&dyn HoldReads>,
     assets: &[String],
@@ -734,8 +638,6 @@ pub fn partner_quotes(
     out
 }
 
-/// What the issuer reported a cardholder can spend, kept only where it is a plain decimal (`partnerBalances`' last step).
-/// A partner that does not answer reads `None`; no issuer, or the simulator in a live posture, is the blocker to name.
 pub fn reported_balances(
     reported: Result<Option<Vec<(String, String)>>, Refusal>,
 ) -> Result<Option<BTreeMap<String, String>>, Refusal> {
@@ -751,8 +653,6 @@ pub fn reported_balances(
     Ok(reported.map(|list| list.into_iter().filter(|(_, v)| is_decimal(v)).collect()))
 }
 
-/// `partnerBalances`: with a partner that holds the card money, its own live figure for each asset; otherwise the
-/// issuer's reported list.
 pub fn partner_balances(
     d: &Deps<'_>,
     holds: Option<&dyn HoldReads>,
@@ -779,14 +679,11 @@ fn opt_str(v: Option<String>) -> Json {
     v.map_or(Json::Null, Json::str)
 }
 
-/// `payFrom`: the owner's spendable assets and any other the person's open cards draw on, each with its state, the
-/// partner's balance and the partner's rate with its time; the saved order; the account kinds a card never pays from.
 pub fn pay_from(
     d: &Deps<'_>,
     holds: Option<&dyn HoldReads>,
     user_id: &str,
 ) -> Result<Json, Refusal> {
-    // The partner first: with no issuer, or the simulator in a live deployment, that is the blocker to name.
     let terms = d.issuer().partner_terms()?;
     let owner = require_spend_assets(d.settings().spend_assets.as_ref())?.clone();
     let (cards, saved) = with(d.store(), |c| {
@@ -822,7 +719,6 @@ pub fn pay_from(
         .filter(|a| a.state == "offered")
         .map(|a| a.asset_id.clone())
         .collect();
-    // One settlement asset to quote in: the one every open card settles in; none, or several, and the rate is "not known".
     let mut settlements: Vec<&String> = Vec::new();
     for (_, s) in &cards {
         if !settlements.contains(&s) {
@@ -875,8 +771,6 @@ pub fn pay_from(
     ]))
 }
 
-/// `setPayFromOrder`: save the order once each asset is one the owner lists and the partner can spend from; the same
-/// order again changes nothing. Moves no value.
 pub fn set_pay_from_order(
     d: &Deps<'_>,
     holds: Option<&dyn HoldReads>,
@@ -899,10 +793,6 @@ pub fn set_pay_from_order(
     pay_from(d, holds, user_id)
 }
 
-// ---------------------------------------------------------------------------------------------------------------
-// The card's authorisations, recurring payments and the partner's holds.
-
-/// `assertCardAuthorizationsListLimit`.
 pub fn authorizations_list_limit(limit: Option<f64>) -> Result<i64, Refusal> {
     owner_list_limit(
         limit,
@@ -921,7 +811,6 @@ fn opt_amount_text(s: Option<String>) -> Result<Json, Refusal> {
         .map(|v| v.unwrap_or(Json::Null))
 }
 
-/// `parseChannel`.
 pub(crate) fn channel(v: &str) -> &str {
     match v {
         "online" | "contactless" | "atm" | "foreign" | "card-present" => v,
@@ -929,8 +818,6 @@ pub(crate) fn channel(v: &str) -> &str {
     }
 }
 
-/// `authorizationsOf` and the router's shape: the card's decisions, newest first, each with its refund, its pay-from
-/// order, what was captured and returned of it, and its conversion.
 pub fn authorizations(
     c: &mut impl GenericClient,
     card_id: &str,
@@ -965,7 +852,6 @@ pub fn authorizations(
         let t = |i: usize| -> Result<Option<i64>, Refusal> { r.try_get(i).map_err(|e| pg(&e)) };
         let pay_from_order: Option<Vec<String>> = r.try_get(12).map_err(|e| pg(&e))?;
         let decided_at = r.try_get::<_, i64>(13).map_err(|e| pg(&e))?;
-        // The conversion: every column present together, or none.
         let conversion = match (o(14)?, o(15)?, o(16)?, o(17)?, o(18)?, o(19)?, t(20)?) {
             (Some(sa), Some(samt), Some(fa), Some(famt), Some(rate), Some(q), Some(at)) => {
                 Some((sa, samt, fa, famt, rate, q, at))
@@ -1033,7 +919,6 @@ pub fn authorizations(
     Ok(Json::Array(out))
 }
 
-/// `recurringOf`: the approved payments the issuer flagged as recurring, one row per merchant, newest first.
 pub fn recurring(c: &mut impl GenericClient, card_id: &str, page: i64) -> Result<Json, Refusal> {
     let sql = format!(
         "SELECT a.merchant, a.merchant_country, count(*)::int8, {first}, {last}, \
@@ -1068,8 +953,6 @@ pub fn recurring(c: &mut impl GenericClient, card_id: &str, page: i64) -> Result
         .map(Json::Array)
 }
 
-/// `partnerHeld`: whose book a new authorisation is held in now, the partner's figures for the card's asset, and each
-/// partner-held authorisation as the partner reports it now. A partner with no record of a hold reads null.
 pub fn partner_held(
     d: &Deps<'_>,
     holds: Option<&dyn HoldReads>,
@@ -1123,21 +1006,14 @@ pub fn partner_held(
     ]))
 }
 
-// ---------------------------------------------------------------------------------------------------------------
-// Cashback by rank card tier (RC-bank-02, J-bank-13 #7).
-
-/// `rewardsIssuerConnected` asked of a card of this programme: the simulator pays only behind its TEST stand-in.
 fn paying(d: &Deps<'_>) -> bool {
     let p = d.issuer().programme();
     if d.settings().simulator_pays && p.id == "card-sim" {
         return true;
     }
-    // A simulated programme, `none` and `card-sim` never pay; no live issuer exists.
     !(p.simulated || p.id == "none" || p.id == "card-sim")
 }
 
-/// `cashbackSummary`: the caller's tier and its rate, every tier's rate, the asset it is paid in, the totals over every
-/// reward record, the last 50 records, whether this programme pays at all, and whether it is simulated.
 pub fn cashback(d: &Deps<'_>, user_id: &str) -> Result<Json, Refusal> {
     let Some(rates) = d.settings().cashback_rates.as_ref() else {
         return Err(refuse(
@@ -1221,12 +1097,8 @@ pub fn cashback(d: &Deps<'_>, user_id: &str) -> Result<Json, Refusal> {
     ]))
 }
 
-// ---------------------------------------------------------------------------------------------------------------
-// svc-identity's rank perks door (`rank-tier.ts`, `createIdentityRankTier`).
-
 const RANK_FETCH_MS: u64 = 3_000;
 
-/// `encodeURIComponent`.
 fn encode(s: &str) -> String {
     let mut out = String::new();
     for b in s.bytes() {
@@ -1243,7 +1115,6 @@ fn rank_unavailable(message: impl Into<String>) -> Refusal {
     refuse("bank.rank_unavailable", message)
 }
 
-/// `rankPerksSchema`'s `cardTier`, when the whole body is in shape.
 pub fn card_tier_of_perks(body: &Json) -> Option<String> {
     let num = |k: &str| match body.get(k) {
         Some(Json::Number(n)) if n.is_finite() => Some(*n),
@@ -1265,8 +1136,6 @@ pub fn card_tier_of_perks(body: &Json) -> Option<String> {
     }
 }
 
-/// `createIdentityRankTier`: `GET /internal/rank/:userId/perks`, signed as svc-bank for svc-identity, 3 s; only
-/// `cardTier` is read. Down, refusing or unreadable refuses `bank.rank_unavailable`: no tier is guessed.
 pub struct IdentityRankTier {
     base: String,
     signer: CallSigner,
@@ -1316,9 +1185,6 @@ impl RankTier for IdentityRankTier {
     }
 }
 
-// ---------------------------------------------------------------------------------------------------------------
-// The calls.
-
 fn principal_user<'a>(ctx: &'a Ctx<'_>) -> &'a str {
     ctx.principal
         .map(|p| p.user_id.as_str())
@@ -1335,7 +1201,6 @@ fn asset_ids(v: &Value) -> Vec<String> {
     }
 }
 
-/// This part's calls, or `None` for a call it does not hold.
 pub fn answer(d: &Deps<'_>, ctx: &Ctx<'_>) -> Option<Result<Json, Refusal>> {
     let path = ctx.call.path;
     if !matches!(
@@ -1393,7 +1258,6 @@ mod tests {
         rows.iter().map(|r| (r.asset_id.clone(), r.state)).collect()
     }
 
-    // partner-terms.test.ts, "spend-from switch".
     #[test]
     fn marks_each_owner_asset_offered_or_not_offered_from_the_partner_list_then_the_persons_other_card_assets()
      {
@@ -1603,7 +1467,6 @@ mod tests {
         assert!(CUSTODY_MODES.contains(&f.mode.unwrap().as_str()));
     }
 
-    // partner-card-holds.test.ts, "the TEST card draws on the person's own partner account (#10227)": the book side.
     mod drawn {
         use super::*;
         use crate::cards::terms::PartnerTerms;
@@ -1642,7 +1505,6 @@ mod tests {
             p.lock().card_available(ADA, "USDC")
         }
 
-        /// The hold instruction's book side (`partner_book::take`): the book chosen, the money held, the hold kept.
         fn hold(
             book: &Mutex<CardHoldBook>,
             terms: &PartnerTerms,
@@ -1672,7 +1534,6 @@ mod tests {
             );
         }
 
-        /// The release instruction's book side: whatever is still open goes back where it came from, under `key`.
         fn release(book: &Mutex<CardHoldBook>, funds: &CardFunds<'_>, hold_key: &str, key: &str) {
             let mut b = book.lock().unwrap();
             let back = b.holds.get(hold_key).unwrap().open();
@@ -1708,13 +1569,11 @@ mod tests {
                 pay_in: None,
                 now: Instant(1_700_000_000_000),
             };
-            // The partner main account, never the TEST figure of 100.
             assert_eq!(figures(&holds), pair("400", "0"));
             let funds = holds.funds();
             hold(&book, &terms, &funds, "card.partner.hold:a", "20");
             assert_eq!(main_of(&partner), Some(amt("380")));
             assert_eq!(figures(&holds), pair("380", "20"));
-            // The same key again moves nothing more at the partner.
             funds
                 .move_funds(
                     "card.partner.hold:a",
@@ -1759,12 +1618,10 @@ mod tests {
                 now: Instant(1_700_000_000_000),
             };
             let mut b = CardHoldBook::default();
-            // compose.ts: `credited: (userId, assetId, drawn) => drawn ? 0n : ...`.
             assert_eq!(
                 b.spendable(&terms, &funds, ADA, "USDC", amt("7")),
                 Some((amt("1000"), Amount::ZERO))
             );
-            // With no partner account the TEST figure and the credit both count.
             assert_eq!(
                 b.spendable(&terms, &funds, "bob", "USDC", amt("7")),
                 Some((amt("107"), Amount::ZERO))
@@ -1811,7 +1668,6 @@ mod tests {
             let funds = holds.funds();
             assert_eq!(figures(&holds), pair("100", "0"));
             hold(&book, &terms, &funds, "card.partner.hold:a", "10");
-            // The account opens while the TEST figure's hold is open: the book keeps to the figure until it holds nothing.
             fund(&partner, "f-40", "40");
             assert_eq!(figures(&holds), pair("90", "10"));
             release(
@@ -1820,11 +1676,9 @@ mod tests {
                 "card.partner.hold:a",
                 "card.partner.release:a",
             );
-            // The hold went back to the TEST figure, never into the partner account.
             assert_eq!(main_of(&partner), Some(amt("40")));
             assert_eq!(figures(&holds), pair("40", "0"));
             assert!(book.lock().unwrap().books[&book_id(ADA, "USDC")].drawn);
-            // A drawn hold open while the account is emptied elsewhere still comes back to the account.
             hold(&book, &terms, &funds, "card.partner.hold:b", "15");
             assert_eq!(main_of(&partner), Some(amt("25")));
             assert_eq!(figures(&holds), pair("25", "15"));
@@ -1835,7 +1689,6 @@ mod tests {
                 "card.partner.release:b",
             );
             assert_eq!(main_of(&partner), Some(amt("40")));
-            // An empty drawn book whose account the partner no longer reports is kept drawn (the TypeScript's `if (kept)`).
             let other = TestPartner::new().unwrap();
             let gone = CardFunds {
                 partner: Some(&other),
@@ -1845,7 +1698,6 @@ mod tests {
                 book.lock().unwrap().standing(&terms, &gone, ADA, "USDC"),
                 Some((Amount::ZERO, Amount::ZERO, true))
             );
-            // And a TEST figure book that holds nothing turns drawn once the account opens.
             let mut fresh = CardHoldBook::default();
             assert_eq!(
                 fresh.standing(&terms, &CardFunds::NONE, ADA, "USDC"),

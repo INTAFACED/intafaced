@@ -1,4 +1,3 @@
-// volt-room: /trade/orders/:id
 import { useMemo, useRef, useState, type ReactNode } from 'react';
 import type { Trade } from '@intafaced/exchange-contract/schemas';
 import { Button, EmptyState, Text } from '@intafaced/ui/lit';
@@ -39,7 +38,6 @@ function Row({ label, children }: { label: string; children: ReactNode }) {
   );
 }
 
-/** The rank discount as the person reads it: "None" at zero, a percentage otherwise, "Not stated" when the wire has none. */
 function discountText(rate: string | undefined, t: OrdersT): string {
   if (rate === undefined) return t('notStated');
   return isZero(rate) ? t('discountNone') : fmtPct(rate, { signed: false });
@@ -53,7 +51,6 @@ function Reason({ order, t }: { order: Order; t: OrdersT }) {
   return <Row label={t('reason')}>{text}</Row>;
 }
 
-/** The slippage line: against the person ("worse") or for them ("better"), without the sign; none or not known in words. */
 function slippageText(s: Slippage | 'not-filled' | 'unknown', price: (value: string) => string, quote: string, t: OrdersT): string {
   if (s === 'not-filled') return t('slippageNotFilled');
   if (s === 'unknown') return t('notStated');
@@ -67,7 +64,6 @@ function slippageText(s: Slippage | 'not-filled' | 'unknown', price: (value: str
   return better ? t('slippageBetter', words) : t('slippageWorse', words);
 }
 
-/** A stop order's trigger: its stop price, whether it fired, when and at what price, and how far its fills landed. */
 function Trigger({
   order,
   average,
@@ -115,7 +111,6 @@ function Trigger({
   );
 }
 
-/** One fill, opened for its detail: price, amount, total, role, fee, fee asset, fee rate and the order's rank discount. */
 function Fill({ fill, order, precision, t }: { fill: Trade; order: Order; precision: Precision; t: OrdersT }) {
   const { timeZone } = usePreferences();
   const quote = quoteOf(fill.symbol);
@@ -200,11 +195,6 @@ function Changes({ read, tick, t }: { read: Read<OrderChange[]>; tick: string | 
   );
 }
 
-/**
- * One order (`/trade/orders/:id`): its state, what filled and what each fill cost, why it ended (or that no reason was
- * recorded), and every change with its time. Another person's order, or an id that is no order, reads "Order not found"
- * with no hint either way. An open order can be cancelled here; the page says what the cancel gave back.
- */
 export function OrderDetailRoom({ orderId }: { orderId: string }) {
   const { t } = ordersCopy.useCopy();
   const desk = deskCopy.useCopy();
@@ -269,7 +259,6 @@ export function OrderDetailRoom({ orderId }: { orderId: string }) {
   const lot = precision.lotOf(o.symbol);
   const base = baseOf(o.symbol);
   const quote = quoteOf(o.symbol);
-  // The wire's average when it states one, else the average of the fills this page read (when they cover the order).
   const average = o.average ?? (fills.status === 'ready' ? fillsAverage(fills.data, o.filled) : null);
   const side = o.side === 'buy' ? t('sideBuy') : t('sideSell');
   async function cancel() {
@@ -282,7 +271,6 @@ export function OrderDetailRoom({ orderId }: { orderId: string }) {
     const result = await tradeApi.cancel({ id: order.data.id, symbol: order.data.symbol });
     busyRef.current = false;
     setBusy(false);
-    // The hold this page read is what came back only if nothing filled since that read; otherwise it states no number.
     if (result.ok)
       setCancelled(
         before && dec(filledBefore) !== null && dec(result.data.filled) === dec(filledBefore)

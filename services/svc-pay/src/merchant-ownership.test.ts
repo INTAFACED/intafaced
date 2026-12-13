@@ -4,12 +4,6 @@ import { assertMerchantAreaAccess, assertMerchantOwnership } from './merchant-ow
 import { PayError } from './payment-service.js';
 import { SubMerchantError, type PermissionArea } from './submerchants.js';
 
-/**
- * PayFac area residual on the gateway surface (README): money paths used to
- * authorize with ownership alone. These pins prove self still wins, a parent
- * without a grant is refused by area name, and a grant / root path succeeds.
- */
-
 const ROOT = '11111111-1111-4111-8111-111111111111';
 const LEAF = '22222222-2222-4222-8222-222222222222';
 const ROOT_USER = 'user-root';
@@ -42,7 +36,6 @@ function fence(held: Partial<Record<string, PermissionArea[]>>) {
   return {
     async assertHolds(actor: string, subject: string, area: PermissionArea) {
       if (actor === subject) return;
-      // Root holds everything over descendants (mirrors SubMerchantService.holds).
       if (actor === ROOT && subject === LEAF) return;
       const areas = held[`${actor}->${subject}`] ?? [];
       if (areas.includes(area)) return;
@@ -52,14 +45,13 @@ function fence(held: Partial<Record<string, PermissionArea[]>>) {
 }
 
 function midFence() {
-  // Intermediate ancestor with only DEFAULT grants — no payment.refund.
   const MID = '33333333-3333-4333-8333-333333333333';
   return {
     mid: MID,
     fence: {
       async assertHolds(actor: string, subject: string, area: PermissionArea) {
         if (actor === subject) return;
-        if (actor === ROOT) return; // root of tree
+        if (actor === ROOT) return;
         if (actor === MID && subject === LEAF) {
           if (area === 'merchant.profile' || area === 'submerchant') return;
           throw new SubMerchantError(`no ${area}`, 'pay.submerchant_permission_denied', { area });

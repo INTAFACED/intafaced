@@ -3,8 +3,6 @@ import { expect, test } from '@playwright/test';
 
 useDemoNode();
 
-// Issues 12846, 12942: on a phone the chart comes first, under one row of keys and the bar of the desk's parts, and Short
-// shows the order ticket's part on its short side, the page at its top.
 test('desk at 390x844: one row of keys, the desk’s parts in order with the chart shown first; Short shows the ticket', async ({ page }) => {
   await openDesk(page, 390, 844);
   const top = async (id) => (await page.getByTestId(id).first().boundingBox()).y;

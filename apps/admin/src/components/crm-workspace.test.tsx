@@ -64,7 +64,6 @@ describe('next action history and editor', () => {
     const entry = activityTitle({ kind: 'next_action_changed', note: 'Send the deck', referenceId: '2026-10-16T09:00:00.000Z' }, owners);
     expect(entry.title).toBe('Next action changed');
     expect(entry.title).not.toMatch(/stage/i);
-    // The shared formatter reads the founder's own clock, so assert the shape rather than a zone.
     expect(entry.note).toMatch(/^Send the deck · due 1[67] Oct 2026, \d{2}:\d{2}$/);
     expect(activityTitle({ kind: 'next_action_changed', note: 'Send the deck', referenceId: null }, owners).note).toBe('Send the deck');
     expect(activityTitle({ kind: 'next_action_changed', note: null, referenceId: 'not a date' }, owners)).toEqual({
@@ -77,14 +76,12 @@ describe('next action history and editor', () => {
     expect(quickDue(1, now)).toBe('2026-10-16T09:00');
     expect(quickDue(3, now)).toBe('2026-10-18T09:00');
     expect(quickDue(7, now)).toBe('2026-10-22T09:00');
-    // Late in the evening, "tomorrow" is still the next calendar day.
     expect(quickDue(1, Date.parse('2026-10-15T23:50:00Z'))).toBe('2026-10-16T09:00');
-    // Across a month end.
     expect(quickDue(3, Date.parse('2026-10-30T10:00:00Z'))).toBe('2026-11-02T09:00');
   });
   it('warns about a past due time but never blocks it', () => {
     expect(pastDueWarning('2026-10-14T09:00', now)).toMatch(/already passed/);
-    expect(pastDueWarning('2026-10-15T09:00', now)).toMatch(/already passed/); // 09:00 is before 10:00 now
+    expect(pastDueWarning('2026-10-15T09:00', now)).toMatch(/already passed/);
     expect(pastDueWarning('2026-10-15T11:00', now)).toBeNull();
     expect(pastDueWarning('', now)).toBeNull();
     expect(pastDueWarning('garbage', now)).toBeNull();
@@ -126,7 +123,6 @@ describe('search through a merged contact', () => {
 });
 
 describe('overdue and source wording', () => {
-  // "Today" and "1 day" are local calendar days, so pin the zone these dates are written for.
   const zone = process.env.TZ;
   beforeAll(() => {
     process.env.TZ = 'UTC';
@@ -136,7 +132,7 @@ describe('overdue and source wording', () => {
     else process.env.TZ = zone;
   });
   it('says "1 day overdue" for an earlier calendar day even when under 24 hours have passed, and "today" only for the same day', () => {
-    expect(overdueLabel('2026-10-14T23:30:00Z', now)).toBe('1 day overdue'); // 10.5 hours ago, but yesterday
+    expect(overdueLabel('2026-10-14T23:30:00Z', now)).toBe('1 day overdue');
     expect(overdueLabel('2026-10-15T00:10:00Z', now)).toBe('Overdue today');
   });
   it("formats counts with the en-GB locale, not the Mac's", () => {

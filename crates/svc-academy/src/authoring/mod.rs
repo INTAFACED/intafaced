@@ -1,10 +1,3 @@
-//! The authoring slice's parts, as the TypeScript service runs them: course records (`curriculum/courses.ts`), lessons
-//! (`lessons.ts`), media and captions (`media.ts`), the Learn hub and its featured slot (`learn-hub.ts`,
-//! `featured.ts`), programmes (`programme-records.ts`), a course's terms and start (`course-terms.ts`,
-//! `course-start.ts`), release and pacing (`course-release.ts`, `course-item-rules.ts`, `release/access.ts`), the video
-//! library and its signed object store (`video/*`), the outline a learner reads, and the team check that guards an
-//! edit (`team/course-team.ts` `require`). `slices::authoring` answers the calls; every statement is the TypeScript's.
-
 pub mod courses;
 pub mod item_rules;
 pub mod learn_hub;
@@ -26,8 +19,6 @@ use service_kit::schema::Value;
 use crate::errors::{AcademyError, Refusal};
 use crate::settings::Settings;
 
-/// The owner's values the slice reads, from the loaded environment (`AcademyService` options and the router's video
-/// deps, as `index.ts` builds them). `None` is a blank value: nothing is defaulted.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct Options {
     pub outline_max_sections: Option<i64>,
@@ -73,7 +64,6 @@ fn list_of(s: &Settings, key: &str) -> Option<Vec<String>> {
 }
 
 impl Options {
-    /// From the settings the door holds (the loaded environment; empty in the replay, as the TypeScript's `{}`).
     pub fn from_settings(s: &Settings) -> Options {
         Options {
             outline_max_sections: int_of(s, "ACADEMY_OUTLINE_MAX_SECTIONS"),
@@ -102,22 +92,18 @@ impl Options {
     }
 }
 
-/// `new AcademyError(message, code)` as a refusal.
 pub fn refuse<T>(message: impl Into<String>, code: &str) -> Result<T, Refusal> {
     Err(AcademyError::new(message, code).into())
 }
 
-/// A string field of the checked input (`""` when absent).
 pub fn text<'a>(input: &'a Value, key: &str) -> &'a str {
     input.get(key).as_str().unwrap_or("")
 }
 
-/// A nullable string field: `None` for `null` (or absent).
 pub fn opt_text<'a>(input: &'a Value, key: &str) -> Option<&'a str> {
     input.get(key).as_str()
 }
 
-/// An integer field the schema checked (`.int()`).
 pub fn int(input: &Value, key: &str) -> i64 {
     opt_int(input, key).unwrap_or(0)
 }
@@ -129,7 +115,6 @@ pub fn opt_int(input: &Value, key: &str) -> Option<i64> {
         .and_then(|n| format!("{n}").parse().ok())
 }
 
-/// A nullable string as JSON.
 pub fn nullable(v: Option<String>) -> Json {
     v.map_or(Json::Null, Json::String)
 }

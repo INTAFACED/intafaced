@@ -48,7 +48,6 @@ function Read<T>({ resource, retry, children }: { resource: Resource<T>; retry: 
   );
 }
 
-/** A new actor remounts all private resources, the window and its selection. */
 export function ReferralRecords() {
   const { userId } = useSession();
   return userId ? <OwnerRecords key={userId} userId={userId} /> : null;
@@ -129,7 +128,6 @@ function OwnerRecords({ userId }: { userId: string }) {
     ).format(new Date(value));
   }
   const timeZoneLabel = timeZone === 'device' ? dateTimeFormatter().resolvedOptions().timeZone : timeZone;
-  /** A period in the largest whole unit it fills: 3600 reads "1 hour", 90 reads "90 seconds". */
   function period(seconds: number) {
     const units = [
       ['day', 86_400],

@@ -41,6 +41,9 @@ generated `coin-art.generated.ts` drifts from the SVG files.
 | `eth.svg`  | ETH (the upstream "background" variant is a black tile; kept as shipped)            |
 | `usdt.svg` | USDT                                                                                |
 | `usdc.svg` | USDC                                                                                |
+| `sol.svg`  | SOL, from `networks/branded/solana.svg`: the project's own three-bar mark           |
+| `arb.svg`  | ARB, from `networks/branded/arbitrum-one.svg` (upstream `ARB.svg` is another coin)  |
+| `doge.svg` | DOGE, from `tokens/branded/DOGE.svg` (the white tile hides the mark's white D)      |
 | none       | IFC: INTAFACED's own asset has no brand art yet, so it renders as a lettered circle |
 
 **The drawings are MIT; the marks themselves are trademarks of their projects.** They are shown only to identify
@@ -56,7 +59,7 @@ sha256; licence **SIL OFL 1.1**, no Reserved Font Name; copied 2026-11-23.
 
 | Our file                   | Source                                                                                                                        | Glyphs                                          |
 | -------------------------- | ----------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------- |
-| `volt-symbols.woff2`       | Inter 4.1 (https://github.com/rsms/inter, release `v4.1`), `web/InterVariable.woff2`                                          | Arrows, shapes and ✓ ✗ Inter draws              |
+| `volt-symbols.woff2`       | Inter 4.1 (https://github.com/rsms/inter, release `v4.1`), `web/InterVariable.woff2`                                          | Arrows, ≈ ≤ ≥, shapes and ✓ ✗ Inter draws       |
 | `volt-symbols-small.woff2` | JetBrains Mono 2.304 (https://github.com/JetBrains/JetBrainsMono, release `v2.304`), `fonts/variable/JetBrainsMono[wght].ttf` | The small triangles, ✕ and the rest Inter lacks |
 
 ## Packages (installed, exact pins in `package.json`)

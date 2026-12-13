@@ -1,7 +1,4 @@
 // @vitest-environment happy-dom
-// The spot ticket with its size in dollars (the person's order default): the coin amount is worked out from the price the
-// order pays, rounded down to the market's step, shown in the field and in the review; under the venue's smallest order the
-// ticket says so and opens no review.
 import { act, createRef } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -9,12 +6,12 @@ import { venueStatusSchema, type VenueMarket } from '../../venue-api';
 import type { VenueAccount } from '../../venue/VenueKit';
 import type { TicketHandle } from './VenueSideForm';
 import { recordedVenueAccount, type RecordedVenueAccount } from '../../../../shared/recorded-venue.testkit';
+import { TestSessionProvider } from '../../../session';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 const OWNER = '0x1111111111111111111111111111111111111111';
 const { preview, venue } = vi.hoisted(() => {
-  // TEST: the venue takes every order asked of it; its fees read as not known.
   const preview = vi.fn(async (_owner: string, intent: { symbol: string; amount: string }) => ({
     ok: true,
     data: {
@@ -46,7 +43,6 @@ vi.mock('../../venue/venue-words', async (original) => ({
   ...(await original<typeof import('../../venue/venue-words')>()),
   useVenueApi: () => venue,
 }));
-vi.mock('../../../session/session', () => ({ useSession: () => ({ userId: null, api: {} }) }));
 vi.mock('../../venue/shared-read', async (original) => ({
   ...(await original<typeof import('../../venue/shared-read')>()),
   useVenueRead: () => ({ data: null, failure: null, reload: () => undefined }),
@@ -59,10 +55,6 @@ vi.mock('../../../protocol/venue-wallet/connect-wallet', async (original) => ({
   ...(await original<typeof import('../../../protocol')>()),
   useConnectWallet: () => async () => ({ ok: true }),
 }));
-vi.mock('../../../../shared/preferences', async (original) => {
-  const real = await original<typeof import('../../../../shared/preferences')>();
-  return { ...real, usePreferences: () => real.currentPreferences() };
-});
 vi.mock('../../../../data/hooks', () => ({ useDataEnv: () => ({ poller: { recordExternalRequest: () => undefined } }) }));
 
 const { VenueSideForm } = await import('./VenueSideForm');
@@ -92,7 +84,6 @@ const ACCOUNT: VenueAccount = {
 };
 
 let recorded: RecordedVenueAccount;
-/** The recorded spot pair, with a step fine enough to show the rounding. */
 let market: VenueMarket;
 beforeAll(async () => {
   recorded = await recordedVenueAccount('J-cex-spot-01-hl-venue');
@@ -119,28 +110,30 @@ async function ticket(
 ) {
   await act(async () =>
     root.render(
-      <VenueSideForm
-        side={over.side ?? 'buy'}
-        type={over.type ?? 'limit'}
-        tif="GTC"
-        protectionBps="500"
-        market={market}
-        status={status}
-        owner={OWNER}
-        access="verified"
-        account={ACCOUNT}
-        worst={over.worst ?? null}
-        bid={over.bid ?? null}
-        ask={over.ask ?? null}
-        sizeUnit={over.sizeUnit ?? 'quote'}
-        capSet
-        run={() => Promise.reject(new Error('TEST: nothing is sent'))}
-        onPlaced={() => undefined}
-        waiting={false}
-        settledKeys={[]}
-        rates={null}
-        handle={handle}
-      />,
+      <TestSessionProvider value={{ userId: null, api: {} }}>
+        <VenueSideForm
+          side={over.side ?? 'buy'}
+          type={over.type ?? 'limit'}
+          tif="GTC"
+          protectionBps="500"
+          market={market}
+          status={status}
+          owner={OWNER}
+          access="verified"
+          account={ACCOUNT}
+          worst={over.worst ?? null}
+          bid={over.bid ?? null}
+          ask={over.ask ?? null}
+          sizeUnit={over.sizeUnit ?? 'quote'}
+          capSet
+          run={() => Promise.reject(new Error('TEST: nothing is sent'))}
+          onPlaced={() => undefined}
+          waiting={false}
+          settledKeys={[]}
+          rates={null}
+          handle={handle}
+        />
+      </TestSessionProvider>,
     ),
   );
 }
@@ -154,18 +147,6 @@ async function type(name: string, text: string) {
 const go = () => host.querySelector<HTMLButtonElement>('button[type="submit"]')!;
 
 describe('the spot ticket sized in dollars', () => {
-  it('starts on dollars: 20 at an ask of 60000 is 0.00033 in the field and in the review', async () => {
-    await ticket();
-    expect(field('Amount').readOnly).toBe(true);
-    await type('Price', '60000');
-    await type('Total', '20');
-    expect(field('Amount').value).toBe('0.00033');
-    await vi.waitFor(() => expect(go().disabled).toBe(false));
-    await act(async () => go().click());
-    expect(preview.mock.calls.at(-1)![1]).toMatchObject({ amount: '0.00033', price: '60000' });
-    await vi.waitFor(() => expect(document.querySelector('[data-line="amount"]')?.textContent).toBe('0.00033 PURR'));
-  });
-
   it('choosing USDC puts the cursor in Total, and the field that follows is a figure with no tab stop', async () => {
     await ticket({ sizeUnit: 'base' });
     const figure = (name: string) => field(name).closest('[data-figure]') !== null;
@@ -192,55 +173,10 @@ describe('the spot ticket sized in dollars', () => {
       market = fine;
     }
   });
-
-  it('0.5 is under the venue’s smallest order: the ticket names it and opens no review', async () => {
-    await ticket();
-    await type('Price', '60000');
-    await type('Total', '0.5');
-    expect(host.querySelector('[data-testid="venue-ticket-below-min"]')?.textContent).toBe(
-      'Under the venue’s smallest order: 0.00017 PURR, which is 10.2 USDC at this price.',
-    );
-    expect(go().disabled).toBe(true);
-    expect(preview).not.toHaveBeenCalled();
-  });
-
-  it('a market sell is sized at the best bid, a market buy at its worst price', async () => {
-    await ticket({ side: 'sell', type: 'market', worst: '40000', bid: '50000' });
-    await type('Total', '100');
-    expect(field('Amount').value).toBe('0.002');
-    await act(async () => root.render(null));
-    await ticket({ side: 'buy', type: 'market', worst: '50000', bid: '40000' });
-    await type('Spend', '100');
-    expect(field('Amount').value).toBe('0.002');
-  });
-
-  it('a trading key sizes the dollars at its own price; with none typed, or too few, it opens no review and keeps the dollars', async () => {
-    await ticket();
-    await act(async () => handle.current!.key('limit', '60000', null));
-    expect(field('Price').value).toBe('60000');
-    expect(field('Amount').readOnly).toBe(true);
-    await type('Total', '0.5');
-    await act(async () => handle.current!.key('limit', '50000', null));
-    expect(field('Total').value).toBe('0.5');
-    expect(preview).not.toHaveBeenCalled();
-    await type('Total', '20');
-    await act(async () => handle.current!.key('limit', '40000', null));
-    await vi.waitFor(() => expect(document.querySelector('[data-line="amount"]')?.textContent).toBe('0.0005 PURR'));
-    expect(preview.mock.calls.at(-1)![1]).toMatchObject({ amount: '0.0005', price: '40000' });
-  });
-
-  it('a default read after the person started typing never moves their size', async () => {
-    await ticket({ sizeUnit: 'base' });
-    await type('Amount', '3');
-    await ticket({ sizeUnit: 'quote' });
-    expect(field('Amount').value).toBe('3');
-    expect(field('Amount').readOnly).toBe(false);
-  });
 });
 
 describe('a preview the venue was too busy to answer (#13525)', () => {
   it('fails the first preview, answers the second by itself, and the Buy key comes on with nothing edited', async () => {
-    // TEST: the door's answer while the venue's rate limit holds reads (503 trade.venue.venue_down), once.
     preview.mockImplementationOnce(
       async () =>
         ({

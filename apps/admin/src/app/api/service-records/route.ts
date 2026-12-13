@@ -4,15 +4,6 @@ import { adminBffSession } from '@/lib/admin-bff-gate';
 import { adminSessionErrorResponse } from '@/lib/founder-session';
 import { saveServiceRecord } from '@/lib/service-page/server';
 
-/**
- * Service records per module (OPS-service-health-01).
- *
- *   POST { module, expectedRevision, ownerTeam, dependencies, runbook }   replace that module's record from the revision read
- *
- * Founder-only. svc-ops checks each value and names a bad one, refuses a save from an old read, and records the founder in
- * the token as the actor. Blank owner or runbook is unset. The page re-reads after every outcome, never repeats a save.
- */
-
 export const dynamic = 'force-dynamic';
 
 const NO_STORE = { 'cache-control': 'no-store' } as const;

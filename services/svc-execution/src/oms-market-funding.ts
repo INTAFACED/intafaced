@@ -1,10 +1,3 @@
-/**
- * Bridge MarketDataAdapter.fundingRate → OMS observation.
- *
- * Method absent is a throw, not a 0 rate — "we never wired funding on this
- * adapter" must not look like "the venue prints 0". Null mark / index pass
- * through. Does not invent a settlement.
- */
 import type { FundingRate, MarketDataAdapter } from '@intafaced/venue-contracts';
 
 export type OmsFundingFn = (symbol: string) => Promise<FundingRate>;

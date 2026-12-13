@@ -1,5 +1,5 @@
 /**
- * THE BENCH'S HTTP/2 FRONT (project-state#4570): the desk open bench's phone reaches the Customer app the way the beta's
+ * External: THE BENCH'S HTTP/2 FRONT (project-state#4570): the desk open bench's phone reaches the Customer app the way the beta's
  * testers do. The beta is served through Cloudflare, which speaks HTTP/2 (and offers HTTP/3) over TLS to the browser;
  * the LOCAL TEST stack's Customer server speaks plain HTTP/1.1, where Chromium opens at most six connections to the host
  * and queues every other request behind them. This front terminates TLS with a throwaway certificate, speaks HTTP/2 to
@@ -24,10 +24,8 @@ import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 
-/** Headers HTTP/2 forbids or that name one hop's connection; never passed either way. */
 const HOP = new Set(['connection', 'keep-alive', 'proxy-connection', 'transfer-encoding', 'upgrade', 'http2-settings', 'te']);
 
-/** The request headers passed to the stack: the browser's, less the pseudo and hop headers, with the stack's host and origin. */
 export function upstreamHeaders(headers, upstream, front) {
   const out = {};
   for (const [k, v] of Object.entries(headers)) {
@@ -41,7 +39,6 @@ export function upstreamHeaders(headers, upstream, front) {
   return out;
 }
 
-/** The response headers passed to the browser: the stack's, less the hop headers, a Location on the stack's host moved to the front. */
 export function downstreamHeaders(headers, upstream, front) {
   const out = {};
   for (const [k, v] of Object.entries(headers)) {
@@ -53,7 +50,6 @@ export function downstreamHeaders(headers, upstream, front) {
   return out;
 }
 
-/** A throwaway self-signed certificate for 127.0.0.1 and localhost, and its SPKI hash as Chromium reads it. */
 function throwawayCertificate() {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'desk-bench-h2-'));
   try {
@@ -127,8 +123,6 @@ export async function startH2Front(upstreamOrigin) {
     });
     req.pipe(pass);
   });
-  // A WebSocket's upgrade (HTTP/1.1 through allowHTTP1): the request line and headers go to the stack as they came, then
-  // both sockets are joined.
   server.on('upgrade', (req, socket, head) => {
     const s = net.connect(upstream.port, upstream.hostname, () => {
       const headers = { ...req.headers, host: upstream.host };
@@ -159,7 +153,6 @@ export async function startH2Front(upstreamOrigin) {
       new Promise((resolve) => {
         agent.destroy();
         server.close(() => resolve());
-        // Open HTTP/2 sessions and tunnels hold close() until they end; the bench is done with them.
         setTimeout(resolve, 2_000).unref();
       }),
   };

@@ -19,7 +19,6 @@ const fill = (over: Partial<VenueFill>): VenueFill => ({
   ...over,
 });
 
-// The desk walk's case: open 0.053 long, close 40% then the rest, then open a new 0.053 long.
 const open1 = fill({ side: 'buy', amount: '0.053', venueFee: '0.0715', builderFee: '0.0079', filledAt: '2026-11-30T10:00:00.000Z' });
 const close40 = fill({
   side: 'sell',
@@ -53,7 +52,6 @@ describe('closedPositionsOf (J-derivatives-01 #11)', () => {
   });
 
   it('keeps the closed position as it was when a new position opens on the same market', () => {
-    // The venue answers newest first; the order read must not matter.
     expect(closedPositionsOf([open2, closeRest, close40, open1])).toEqual([
       { symbol: 'ETH-PERP', closedAt: closeRest.filledAt, realised: '-0.106', venueFee: '0.1431', builderFee: '0.0159' },
     ]);

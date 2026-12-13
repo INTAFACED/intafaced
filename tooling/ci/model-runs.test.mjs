@@ -1,11 +1,3 @@
-/**
- * The TLA+ model runs that cover code the models once lagged (#13651): each run named here exists in its model's
- * check.sh and ends as that run expects (`ok <name>`). CI's Model check runs every model whole; this runs only the
- * named runs (check.sh's ONLY), so a model that drops one of these paths, or no longer catches its broken variant, fails
- * here by name. Needs Java 11+ (`java` on the PATH, or $JAVA); with none it skips outside CI and fails in CI. The TLA+
- * tools download into a temporary folder of its own (TLA_CACHE), never the shared cache.
- * Run by tooling/scripts/tooling-tests.mjs.
- */
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { mkdtempSync, rmSync } from 'node:fs';
@@ -18,20 +10,15 @@ const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const java = process.env.JAVA || 'java';
 const hasJava = spawnSync(java, ['-version'], { stdio: 'ignore' }).status === 0;
 
-/** Each model's runs for the paths #13651 found missing, by the code they stand for. */
 const RUNS = {
   'services/svc-pay/model/check.sh': [
-    'code-lock-held', // the code, reorgs and the signer going and coming back included
+    'code-lock-held',
     'code-lock-lost',
-    'broken-reverted-not-final', // #10183: a reverted receipt gives the hold back only once final
-    'broken-nosigner-closes-held', // #12895: with no signer, a key holding signed bytes is not closed
-    'before-14191-shallow-settle', // #14175: a reconcile settled below the rail's depth, before #14191
+    'broken-reverted-not-final',
+    'broken-nosigner-closes-held',
+    'before-14191-shallow-settle',
   ],
-  'services/svc-trade/model/check.sh': [
-    'broken-sweep-skips-unpaid', // #12402: sweepUnbookedFills pays a fill the bus gave up on
-    'broken-sweep-skips-held-closes', // #12402: retryHeldCloses closes an order a refusal held open
-    'broken-amend-retry-reposts', // an amend's retry reads its release back by key, never posts it again
-  ],
+  'services/svc-trade/model/check.sh': ['broken-sweep-skips-unpaid', 'broken-sweep-skips-held-closes', 'broken-amend-retry-reposts'],
 };
 
 for (const [check, runs] of Object.entries(RUNS)) {

@@ -1,7 +1,3 @@
-/**
- * Unbind one product from an API key list. Module name after trim/lowercase.
- * The rest of the list stays. Empty after unbind stays unset (no default product).
- */
 import type { Queryable } from '@intafaced/db';
 import { ApiKeyProductError, normalizeProduct } from './api-key-product.js';
 import { inTransaction } from './api-key-request-sign.js';

@@ -1,18 +1,6 @@
-/**
- * Tells the follower when a follow skipped a leader fill or stopped copying (J-copy-bots-otc-03 #6): svc-trade publishes
- * `trade.copy.skipped` and `trade.copy.stopped`, and svc-notify turns them into an in-app notice.
- *
- * Each is published after the row it reports is written, keyed so a resend is one event: a skip on
- * (followId, leaderFillId) and a stop on (followId, closeOnly). A bus that fails is logged and never undoes or holds up
- * the copy step itself; the skip log and the follow's state stay the record, and the screen reads them.
- *
- * A skip the follower caused (`paused`, `stopped`) is not published: they chose it, and a paused follow skips every
- * leader fill, so a notice each time would only be noise.
- */
 import type { EventBus } from '@intafaced/events';
 import type { CopySkipReason } from './skip-log.js';
 
-/** Why a follow stopped copying, as `trade.copy.stopped` names it. */
 export type CopyStopReason = 'follower' | 'lead_stopped' | 'risk_control' | 'permission_ended';
 
 export interface CopyNotices {
@@ -34,10 +22,6 @@ export interface CopyNotices {
   }): Promise<void>;
 }
 
-/**
- * The skips the follower did not choose, so they are told. A lead's order marked not a lead trade (`not_lead_order`)
- * is not one: it was never a trade to copy, so it shows in the follow's skip log only.
- */
 type ToldSkip = Exclude<CopySkipReason, 'not_lead_order' | 'paused' | 'stopped' | 'per_contract_cap' | 'daily_cap'>;
 const SKIPS_TOLD: ReadonlySet<CopySkipReason> = new Set<ToldSkip>([
   'lead_stopped',
@@ -98,5 +82,4 @@ export function busCopyNotices(bus: Pick<EventBus, 'publish'>, warn: Warn = defa
   };
 }
 
-/** No bus wired: nothing is told. */
 export const NO_COPY_NOTICES: CopyNotices = { skipped: async () => {}, stopped: async () => {} };

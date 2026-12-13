@@ -3,29 +3,19 @@ import { isHiddenPath } from '../../../app/feature-registry';
 import { useApi } from '../../session';
 import { held, useResource } from '../../../shared/resource';
 
-/**
- * The real state of the six More rooms (J-more-catalogue-01 #1, MC-order-01). Market, Launch and Token are open rooms: each
- * tile says whether the service behind it answers right now, read from that service's own `/health` through the edge, never
- * assumed. Predict, Mining and Blueprint are parked (the owner's scope decision of 6 Nov 2026): each tile says so and names
- * what it waits on. Nothing is hidden for either.
- */
 export type LiveState = 'checking' | 'open' | 'not_answering';
 export type RoomState = { kind: 'live'; state: LiveState } | { kind: 'parked'; blocker: ParkedBlocker };
 
-/** What a parked room waits on: how Predict settles is the owner's decision; the pool and Blueprint's extras come after launch. */
 export type ParkedBlocker = 'owner.decision' | 'after.launch';
 
-/** Each open room tile and the edge module of the service its room reads. Launch's catalogue is served by svc-token. */
-export const LIVE_ROOMS = { market: 'market', launch: 'token', token: 'token' } as const;
+const LIVE_ROOMS = { market: 'market', launch: 'token', token: 'token' } as const;
 
-/** Each parked room tile and what it waits on. */
-export const PARKED_ROOMS: Readonly<Record<'predict' | 'mining' | 'blueprint', ParkedBlocker>> = {
+const PARKED_ROOMS: Readonly<Record<'predict' | 'mining' | 'blueprint', ParkedBlocker>> = {
   predict: 'owner.decision',
   mining: 'after.launch',
   blueprint: 'after.launch',
 };
 
-/** Which More-room service health checks run on this build: hidden rooms (off on the beta) are not polled. */
 export function liveRoomHealthModules(): ('market' | 'token')[] {
   const out: ('market' | 'token')[] = [];
   if (!isHiddenPath('/market')) out.push('market');
@@ -33,7 +23,6 @@ export function liveRoomHealthModules(): ('market' | 'token')[] {
   return out;
 }
 
-/** The state of each of the six room tiles, keyed by tile id. Hidden tiles (e.g. off on the beta) are not polled. */
 export function useRoomStates(): Record<string, RoomState> {
   const api = useApi();
   const market = useResource(

@@ -84,10 +84,6 @@ function receiptOf(stored: MemoryReceipt): WriteReceipt {
   return { operation: stored.operation, response: clone(stored.response as StrategyDetail) };
 }
 
-/**
- * In-memory port for tests. Production does not construct this.
- * Version objects are appended, never rewritten.
- */
 export function createMemoryStrategyRepository(quota?: QuotaGate): StrategyRepository {
   const rows = new Map<string, MemoryRow>();
   const receipts = new Map<string, MemoryReceipt>();
@@ -96,7 +92,6 @@ export function createMemoryStrategyRepository(quota?: QuotaGate): StrategyRepos
     return `${accountId}\0${idempotencyKey}`;
   }
 
-  /** Memory counts the strategies' source as storage; Postgres adds the run results. */
   function held(accountId: string): { saved: bigint; storage: bigint } {
     const own = [...rows.values()].filter((row) => row.accountId === accountId);
     const storage = own.reduce((sum, row) => row.versions.reduce((acc, v) => acc + utf8Bytes(v.source), sum), 0n);
@@ -208,7 +203,6 @@ export function createMemoryStrategyRepository(quota?: QuotaGate): StrategyRepos
       }
       const next: StrategyVersionRecord = { ...clone(input.draft), version: previous.version + 1, createdAt: new Date().toISOString() };
       row.versions.push(next);
-      // A saved version names the strategy again; the head follows it until the next rename.
       row.name = null;
       const detail = detailOf(row);
       remember(input.accountId, input.idempotencyKey, 'revise', detail);

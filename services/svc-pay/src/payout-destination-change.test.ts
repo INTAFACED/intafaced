@@ -127,7 +127,6 @@ describe('PayoutDestinationChange', () => {
     const h = harness(3600);
     const verified = await h.change.set({ ...open(h.merchantId), caller: caller(h.ownerId) });
     expect(verified).toEqual({ status: 'held', railId: RAIL, kind: 'crypto', ref: A, activatesAt: '2026-10-17T01:00:00.000Z' });
-    // Held: nothing is paid to it before activatesAt.
     await expect(h.book.require({ merchantId: h.merchantId, railId: RAIL })).rejects.toMatchObject({
       code: 'pay.payout_destination_held',
     });
@@ -174,13 +173,11 @@ describe('PayoutDestinationChange', () => {
       code: 'pay.destination_hold_unset',
     });
     expect(await h.book.read({ merchantId: h.merchantId, railId: RAIL })).toBeNull();
-    // A saved, unverified one stays unverified.
     await h.change.add({ ...open(h.merchantId), caller: caller(h.ownerId) });
     await expect(h.change.set({ ...open(h.merchantId), caller: caller(h.ownerId) })).rejects.toMatchObject({
       code: 'pay.destination_hold_unset',
     });
     expect(await h.book.read({ merchantId: h.merchantId, railId: RAIL })).toMatchObject({ verified: false, ref: A });
-    // A verified one is not changed.
     await h.book.seedVerified({ merchantId: h.merchantId, railId: RAIL, kind: 'crypto', ref: A });
     await expect(h.change.set({ ...open(h.merchantId), caller: caller(h.ownerId), ref: B })).rejects.toMatchObject({
       code: 'pay.destination_hold_unset',
@@ -198,15 +195,12 @@ describe('PayoutDestinationChange', () => {
     await expect(h.book.require({ merchantId: h.merchantId, railId: RAIL })).rejects.toMatchObject({
       code: 'pay.payout_destination_unverified',
     });
-    // Saving the same one again changes nothing and tells nobody twice.
     expect(await h.change.add({ merchantId: h.merchantId, railId: RAIL, kind: 'crypto', ref: A, caller: caller(h.ownerId) })).toEqual(
       saved,
     );
     expect(h.notes).toHaveLength(1);
-    // Saving another while unverified replaces it, still unverified.
     await h.change.add({ merchantId: h.merchantId, railId: RAIL, kind: 'crypto', ref: B, caller: caller(h.ownerId) });
     expect(await h.book.read({ merchantId: h.merchantId, railId: RAIL })).toMatchObject({ verified: false, ref: B, pending: null });
-    // Verifying it with the step-up: held for 45 s, then active.
     const verified = await h.change.set({ ...open(h.merchantId), ref: B, caller: caller(h.ownerId) });
     expect(verified).toEqual({ status: 'held', railId: RAIL, kind: 'crypto', ref: B, activatesAt: '2026-10-17T00:00:45.000Z' });
     await expect(h.book.require({ merchantId: h.merchantId, railId: RAIL })).rejects.toMatchObject({
@@ -296,7 +290,6 @@ describe('PayoutDestinationChange', () => {
     });
     expect(consumed).toBe(0);
     expect(await h.book.read({ merchantId: h.merchantId, railId: RAIL })).toMatchObject({ ref: A, verified: false, activatesAt: null });
-    // The saved one verifies; and with no row at all, one call saves and verifies (the go-live save).
     expect((await change.set({ ...open(h.merchantId), caller: caller(h.ownerId) })).status).toBe('held');
     expect(consumed).toBe(1);
     const fresh = harness(3600);
@@ -319,7 +312,6 @@ describe('PayoutDestinationChange', () => {
       await expect(h.book.require({ merchantId: h.merchantId, railId: RAIL })).rejects.toMatchObject({
         code: 'pay.payout_destination_unverified',
       });
-      // Even after the old hold end it stays unverified: the hold is gone, not paused.
       h.advance('2026-10-17T02:00:00.000Z');
       await expect(h.book.require({ merchantId: h.merchantId, railId: RAIL })).rejects.toMatchObject({
         code: 'pay.payout_destination_unverified',
@@ -335,7 +327,6 @@ describe('PayoutDestinationChange', () => {
         'Payout destination verified|A payout destination for crypto-native (0x0000…0f01) is verified and becomes active at 2026-10-17T01:00:00.000Z.',
         'Payout destination verification cancelled|The waiting period for the payout destination for crypto-native (0x0000…0f01) was cancelled. It is unverified and cannot receive a payout until it is verified again.',
       ]);
-      // Verifying again starts a whole new hold.
       expect(await h.change.set({ ...open(h.merchantId), caller: caller(h.ownerId) })).toMatchObject({
         status: 'held',
         activatesAt: '2026-10-17T03:00:00.000Z',

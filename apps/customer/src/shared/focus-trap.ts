@@ -1,9 +1,3 @@
-/**
- * A modal pane's keyboard focus (garden/no-effect-in-product): while `active`, everything outside the pane is inert,
- * Tab and Shift+Tab cycle through the pane's visible controls, Escape calls `onEscape`, and focus starts on the
- * pane's element matching `initialFocus` (else the pane). When it ends, the inert flags are put back as they were and
- * focus returns to where it was. Knows no screen.
- */
 import { useEffect, useRef, type RefObject } from 'react';
 
 const CONTROLS =

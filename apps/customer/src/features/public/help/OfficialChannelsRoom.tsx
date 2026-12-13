@@ -1,12 +1,10 @@
-// volt-room: /help/official-channels
-import { useState, type FormEvent } from 'react';
+import { useId, useState, type FormEvent, type Ref } from 'react';
 import { checkOfficialChannel, type OfficialChannelList } from '@intafaced/contracts/support-official-channels';
-import { Button, EmptyState, Field } from '@intafaced/ui/lit';
-import { ReadingTemplate, type RoomState } from '@intafaced/ui/lit/templates';
+import { DeadEnd, Key, TextField } from '@intafaced/ui/app';
 import { useResource } from '../../../shared/resource';
 import { useSession } from '../../session';
 import { defineCopy } from '../../../shared/i18n';
-import { FailureNote } from '../../more';
+import { FailureNote, useSupportContact, Waiting } from '../../more';
 import { SUPPORT_OFFICIAL_CHANNELS } from '@intafaced/contracts/support-official-channels-procedures';
 
 const copy = defineCopy('public.official-channels', {
@@ -31,6 +29,13 @@ const copy = defineCopy('public.official-channels', {
   dusting: 'Unknown tokens and dust in your wallet',
   emailCompromise: 'If your email may be compromised',
   report: 'Report a scam message',
+  loading: 'Loading the official channel list',
+  supportTitle: 'Support email and phone',
+  supportEmail: 'Support email:',
+  supportPhone: 'Support phone:',
+  emailUnset: 'Support email is not set.',
+  phoneUnset: 'Support phone is not set.',
+  contactUnread: 'The support contact details could not be read just now.',
 });
 
 const GUIDES = [
@@ -40,71 +45,107 @@ const GUIDES = [
   ['kb-security-email-compromise', 'emailCompromise'],
 ] as const;
 
-/**
- * `/help/official-channels` (I-signin-sessions-26, J-identity-13 #1), on the reading template: the owner's published list
- * of our domains, senders and channels, a check that says whether a typed address is on it exactly (in the browser, no
- * call), and the scam guides. With no list published it says so and the check takes nothing; the guides stay.
- */
-export function OfficialChannelsRoom() {
+export function OfficialChannelsPart({ headingRef }: { headingRef?: Ref<HTMLHeadingElement> }) {
   const { t, languageFor } = copy.useCopy();
   const { api } = useSession();
+  const heading = useId();
   const { resource, reload } = useResource((signal) => api.call(SUPPORT_OFFICIAL_CHANNELS, undefined, { signal }), 'official-channels');
   const list = resource.status === 'ready' && resource.data.published ? resource.data : null;
-  const state: RoomState = resource.status === 'loading' ? { kind: 'loading' } : { kind: 'ready' };
   return (
-    <div data-testid="official-channels" lang={languageFor('title')}>
-      <ReadingTemplate
-        title={t('title')}
-        description={t('intro')}
-        state={state}
-        body={
-          resource.status === 'loading' ? null : (
-            <div className="lt-stack">
-              {resource.status === 'failed' && <FailureNote result={resource.failure} retry={reload} />}
-              {resource.status === 'ready' && !resource.data.published && (
-                <div role="status" data-testid="official-channels__unpublished">
-                  <EmptyState title={t('unpublished')} />
-                </div>
-              )}
-              {list && <Published list={list} />}
-              {resource.status === 'ready' && <Check list={list} />}
+    <section
+      id="official-channels"
+      className="app-art__words"
+      aria-labelledby={heading}
+      data-testid="official-channels"
+      lang={languageFor('title')}
+    >
+      <h2 id={heading} className="app-head" ref={headingRef} tabIndex={-1}>
+        {t('title')}
+      </h2>
+      <p className="app-label app-t2">{t('intro')}</p>
+      {resource.status === 'loading' ? (
+        <Waiting label={t('loading')} />
+      ) : (
+        <div className="app-art__words">
+          {resource.status === 'failed' && <FailureNote result={resource.failure} retry={reload} />}
+          {resource.status === 'ready' && !resource.data.published && (
+            <div role="status" data-testid="official-channels__unpublished">
+              <DeadEnd title={t('unpublished')} icon="book" headingLevel={3} />
             </div>
-          )
-        }
-        related={
-          <section aria-labelledby="official-guides" className="lt-stack">
-            <h2 id="official-guides">{t('guidesTitle')}</h2>
-            <ul data-testid="official-channels__guides">
-              {GUIDES.map(([id, key]) => (
-                <li key={id}>
-                  <a className="lt-link" href={`/helpdetail?id=${id}`}>
-                    {t(key)}
-                  </a>
-                </li>
-              ))}
-            </ul>
-            <p>
-              <a className="lt-link" href="/support/new?topic=phishing">
-                {t('report')}
+          )}
+          {list && <Published list={list} />}
+          {resource.status === 'ready' && <Check list={list} />}
+        </div>
+      )}
+      <SupportChannels />
+      <section aria-labelledby="official-guides" className="app-art__words">
+        <h3 id="official-guides" className="app-head">
+          {t('guidesTitle')}
+        </h3>
+        <ul data-testid="official-channels__guides">
+          {GUIDES.map(([id, key]) => (
+            <li key={id}>
+              <a className="app-link" href={`/helpdetail?id=${id}`}>
+                {t(key)}
               </a>
-            </p>
-          </section>
-        }
-      />
-    </div>
+            </li>
+          ))}
+        </ul>
+        <p>
+          <a className="app-link" href="/support/new?topic=phishing">
+            {t('report')}
+          </a>
+        </p>
+      </section>
+    </section>
+  );
+}
+
+function SupportChannels() {
+  const { t } = copy.useCopy();
+  const contact = useSupportContact();
+  if (contact.status === 'loading') return null;
+  return (
+    <section aria-labelledby="official-support" className="app-art__words" data-testid="official-support">
+      <h3 id="official-support" className="app-head">
+        {t('supportTitle')}
+      </h3>
+      {contact.status === 'unread' && !contact.email && (
+        <p role="status" data-testid="support-contact-unread">
+          {t('contactUnread')}
+        </p>
+      )}
+      {contact.email ? (
+        <p data-testid="official-support-email">
+          {t('supportEmail')}{' '}
+          <a className="app-link" href={`mailto:${contact.email}`} lang="zxx">
+            {contact.email}
+          </a>
+        </p>
+      ) : (
+        contact.status === 'ready' && <p data-testid="support-email-unset">{t('emailUnset')}</p>
+      )}
+      {contact.phone ? (
+        <p data-testid="official-support-phone">
+          {t('supportPhone')} <span lang="zxx">{contact.phone}</span>
+        </p>
+      ) : (
+        contact.status === 'ready' && <p data-testid="support-phone-unset">{t('phoneUnset')}</p>
+      )}
+    </section>
   );
 }
 
 function Published({ list }: { list: OfficialChannelList }) {
   const { t } = copy.useCopy();
   return (
-    <section data-testid="official-channels__list" aria-label={t('title')} className="lt-stack">
+    <section data-testid="official-channels__list" aria-label={t('title')} className="app-art__words">
       {list.test && (
-        <p role="note" data-testid="official-channels__test">
+        <p role="note" className="app-note" data-testid="official-channels__test">
           {t('test')}
         </p>
       )}
-      <h2>{t('domainsTitle')}</h2>
+      <h3 className="app-head">{t('domainsTitle')}</h3>
       <ul lang="zxx">
         {list.domains.map((domain) => (
           <li key={domain}>{domain}</li>
@@ -112,7 +153,7 @@ function Published({ list }: { list: OfficialChannelList }) {
       </ul>
       {list.senders.length > 0 && (
         <>
-          <h2>{t('sendersTitle')}</h2>
+          <h3 className="app-head">{t('sendersTitle')}</h3>
           <ul lang="zxx">
             {list.senders.map((sender) => (
               <li key={sender}>{sender}</li>
@@ -122,7 +163,7 @@ function Published({ list }: { list: OfficialChannelList }) {
       )}
       {list.channels.length > 0 && (
         <>
-          <h2>{t('channelsTitle')}</h2>
+          <h3 className="app-head">{t('channelsTitle')}</h3>
           <ul>
             {list.channels.map((channel) => (
               <li key={channel.url}>
@@ -146,11 +187,13 @@ function Check({ list }: { list: OfficialChannelList | null }) {
     setResult(checkOfficialChannel(list, value));
   }
   return (
-    <section aria-labelledby="official-check" className="lt-stack">
-      <h2 id="official-check">{t('checkTitle')}</h2>
-      <p className="lt-hint">{t('checkBody')}</p>
-      <form className="lt-stack" onSubmit={submit} noValidate>
-        <Field
+    <section aria-labelledby="official-check" className="app-art__words">
+      <h3 id="official-check" className="app-head">
+        {t('checkTitle')}
+      </h3>
+      <p className="app-label app-t2">{t('checkBody')}</p>
+      <form className="app-art__words" onSubmit={submit} noValidate>
+        <TextField
           label={t('checkField')}
           lang="zxx"
           value={value}
@@ -162,10 +205,10 @@ function Check({ list }: { list: OfficialChannelList | null }) {
           autoComplete="off"
           spellCheck={false}
         />
-        <div className="lt-actions">
-          <Button type="submit" tone="primary" disabled={!list}>
+        <div className="app-keys">
+          <Key variant="grey" type="submit" aria-disabled={!list}>
             {t('check')}
-          </Button>
+          </Key>
         </div>
       </form>
       {list && result && (

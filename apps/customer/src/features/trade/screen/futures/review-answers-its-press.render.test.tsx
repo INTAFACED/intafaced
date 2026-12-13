@@ -1,7 +1,4 @@
 // @vitest-environment happy-dom
-// A review answers only the ticket it was pressed on: a change to the ticket between the press and the venue's answer
-// (side, type, size or price) drops the answer, for the single, routed and split reviews, so a review can never say
-// "Open short" over a buy. Every word in a review comes from the order it sends.
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -9,6 +6,7 @@ import { chooseType, ticketField } from './ticket.test-util';
 import type { VenueMarket, VenueUp } from '../../venue-api';
 import { VenueFuturesDesk } from './VenueFuturesDesk';
 import { flatFrame } from './flat-frame.test-util';
+import { TestSessionProvider } from '../../../session';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -17,7 +15,6 @@ const { ASOF, mockState, preview, bestPrices, routePreview } = vi.hoisted(() => 
   mockState: { markets: [], best: { bid: '89990', ask: '90000' }, unpolled: [] } as {
     markets: VenueMarket[];
     best: { bid: string | null; ask: string | null };
-    /** Contracts whose best-price poll has not answered yet: only the fresh read at review knows their price. */
     unpolled: string[];
   },
   preview: vi.fn(),
@@ -25,13 +22,13 @@ const { ASOF, mockState, preview, bestPrices, routePreview } = vi.hoisted(() => 
   routePreview: vi.fn(),
 }));
 
-// ETH-PERP's book sits far from BTC-PERP's, so a worst price carried over from the other contract shows.
 const bestOf = (symbol: string) => (symbol === 'ETH-PERP' ? { bid: '2999', ask: '3000' } : mockState.best);
 
-// The daily loss limit's read (J-derivatives-35) needs a session, which this desk has none of: the limit reads as off.
 vi.mock('../../risk/daily-loss-source', async (original) => ({
   ...(await original<typeof import('../../risk/daily-loss-source')>()),
   useDailyLoss: () => ({ status: 'empty' }),
+  useCoolDown: () => ({ status: 'empty' }),
+  useTradeLimit: () => ({ status: 'empty' }),
 }));
 vi.mock('../../venue/shared-read', async (original) => ({
   ...(await original<typeof import('../../venue/shared-read')>()),
@@ -79,12 +76,10 @@ vi.mock('../../account/AccountMode', async (original) => ({
   ...(await original<typeof import('../../account/AccountMode')>()),
   ActionLimitWarning: () => null,
 }));
-vi.mock('../../../session', () => ({ useApi: () => ({}), useSession: () => ({ api: {}, userId: null }) }));
 vi.mock('../../../../shared/resource', () => ({ useResource: () => ({ resource: { status: 'loading' }, reload: vi.fn() }) }));
 vi.mock('./VenueAccount', () => ({ VenueAccount: () => null }));
 vi.mock('./VenueFunding', () => ({ VenueFunding: () => null }));
 vi.mock('./VenueRisk', () => ({ VenueCollateral: () => null, VenueTiers: () => null }));
-// The routed review shows the words it is handed and the side of the order it would send.
 vi.mock('./VenueRoutes', () => ({
   RoutedReview: ({ title, confirmLabel, intent }: { title: string; confirmLabel: string; intent: { side: string } }) => (
     <div data-testid="routed-review" data-side={intent.side}>
@@ -149,7 +144,6 @@ const PREVIEW = {
 };
 const ROUTE = { side: 'buy', venues: [] };
 
-/** An answer the test holds back until it says, so the ticket can change between the press and the answer. */
 function heldBack() {
   let answer!: (value: unknown) => void;
   const promise = new Promise((resolve) => (answer = resolve));
@@ -186,7 +180,13 @@ afterEach(() => {
 function render(status: VenueUp = STATUS) {
   root = createRoot(host);
   const mounted = root;
-  act(() => mounted.render(<VenueFuturesDesk mode={{ mode: 'on', status, reload: vi.fn() }} symbol="BTC-PERP" frame={flatFrame} />));
+  act(() =>
+    mounted.render(
+      <TestSessionProvider value={{ api: {}, userId: null }}>
+        <VenueFuturesDesk mode={{ mode: 'on', status, reload: vi.fn() }} symbol="BTC-PERP" frame={flatFrame} />
+      </TestSessionProvider>,
+    ),
+  );
 }
 
 const ticket = () => host.querySelector<HTMLElement>('[data-testid="venue-ticket"]')!;
@@ -213,14 +213,12 @@ async function answer(held: { answer: (value: unknown) => void }, value: unknown
   });
 }
 
-/** Limit, 58000, 0.01: the ticket the issue's repro pressed Review long on. */
 async function limitLong() {
   await chooseType('Limit');
   type(ticketField('Price'), '58000');
   type(ticketField('Size (BTC)'), '0.01');
 }
 
-// Each change the person can make between pressing Review and the venue's answer.
 const changes: Array<[string, () => Promise<void> | void]> = [
   ['side', () => press(button(ticket(), 'Short'))],
   ['type', () => chooseType('Market')],
@@ -311,7 +309,6 @@ describe('a review answers only the ticket it was pressed on (#12938)', () => {
     const offer = () => host.querySelector<HTMLElement>('[data-testid="venue-split-offer"]');
     expect(offer()).not.toBeNull();
 
-    // The offer's parts are previewed one by one; the side changes before they answer.
     const held = heldBack();
     preview.mockReset();
     preview.mockReturnValueOnce(held.promise).mockResolvedValue({ ok: true, data: PREVIEW });
@@ -320,7 +317,6 @@ describe('a review answers only the ticket it was pressed on (#12938)', () => {
     await answer(held, { ok: true, data: PREVIEW });
     expect(preview).toHaveBeenCalled();
     expect(host.querySelector('[data-testid="venue-split-review"]')).toBeNull();
-    // The offer was for a long: with the ticket now short it is gone, so it cannot open a review of the other side.
     expect(offer()).toBeNull();
   });
 

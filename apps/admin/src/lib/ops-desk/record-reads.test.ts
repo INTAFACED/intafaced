@@ -26,7 +26,6 @@ afterEach(() => vi.unstubAllGlobals());
 
 const COUNTS = { draft: 1, published: 2, concluded: 0, archived: 0, deleted: 0 };
 
-// A read of a call with a record never shows an answer that record refuses, where the desk columns alone would.
 describe('a desk read of a call with a record parses by that record', () => {
   it("academy courses: the record's answer reads; one without the course list the record requires does not", async () => {
     answer({ courses: [], counts: COUNTS });

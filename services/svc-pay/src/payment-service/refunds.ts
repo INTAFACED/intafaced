@@ -1,9 +1,3 @@
-/**
- * Refunds: the refund path, the settled pot it draws from, and recovery of a booked refund.
- *
- * Moved out of `payment-service.ts` as it was (owner decision 2026-10-23): `PayService` keeps one method per
- * function here, which passes itself as `svc`.
- */
 import { z } from 'zod';
 import { postPayRecipe } from '../ledger-receipt.js';
 import { postRecipeRequest } from '@intafaced/ledger-client/post-recipe';
@@ -40,35 +34,6 @@ import {
   totalsFor,
 } from './internal.js';
 
-/**
- * Refund, in full or in part. THE OUTBOUND MONEY PATH.
- *
- * Merchant refund of a captured payment through ledger-client
- * (`recipes.paymentRefund`). Refuse `pay.nothing_captured` if nothing was
- * captured — before the ledger posts. No PSP. No invented dest (crypto
- * returns to the payer).
- *
- * The ledger moves FIRST, in its own committed transaction, and only then is
- * the rail asked to send money out. That order is the whole design:
- *
- *   · The merchant must be shown to have the money before any of it leaves.
- *     A post-settlement refund the merchant cannot cover fails here, at the
- *     ledger, before anything irreversible happens.
- *
- *   · IF THIS CRASHES AFTER THE LEDGER POST AND BEFORE THE RAIL CALL, nothing
- *     is stranded: the book is already correct — the merchant is debited and
- *     the value sits at the rail boundary, which is exactly what "we owe this
- *     to a buyer" means. A `refund.posted` event with no `refunded` sibling is
- *     the marker an operator reconciles from.
- *
- *   · IF THE RAIL THEN REFUSES, the ledger post is reversed and the merchant
- *     gets their money back in the same call.
- *
- * A retry of a refund id that is already in flight is REFUSED rather than
- * re-sent. The rail receives the durable `refundId` (M226-02) so live crypto
- * can journal the outbound chain send under a stable key; "send it again and
- * hope" is how one refund becomes two.
- */
 export async function refund(
   svc: PayServiceInternal,
   paymentId: string,
@@ -110,10 +75,6 @@ export async function refundInner(
     original?: PaymentRow;
     originalCapturedTxHashes?: readonly string[];
   }) => {
-    // Seam: first thing in the transaction, before the payment row lock (a
-    // guard's own locks must rank before it; seams/guards.ts) and before any
-    // write, so a refusal rolls back to nothing. Reads the payment unlocked
-    // for its merchant, asset and whether this refund id already completed.
     const peek = await readPayment(tx, paymentId);
     const completed =
       options.refundId !== undefined &&
@@ -134,8 +95,6 @@ export async function refundInner(
       replay: completed ? { kind: 'replay', reason: 'refund_already_completed' } : FRESH,
     });
     const row = await lockPayment(tx, paymentId);
-    // Launch money model (OWNER 226): the payer's money is in the business's own wallet or with the partner, never in
-    // our book, so nothing here can send it back. Refused before any post or rail call.
     if ((row.custody ?? 'platform') !== 'platform') {
       throw new PayError(
         'This payment was paid to the business’s own wallet or the partner, so a refund is sent from there. Nothing was moved.',
@@ -150,38 +109,7 @@ export async function refundInner(
       throw new PayError('Refund payload changed after admission', 'pay.identity_admission_conflict');
     }
 
-    // A COMPLETED `refundId` IS A REPLAY, NOT A SECOND REFUND.
-    //
-    // `refundId` is a business key — it is what
-    // `payment.refund:<paymentId>:<refundId>` makes the ledger idempotent
-    // on. The ledger would therefore already dedupe a repeat and move
-    // nothing, but the EVENT LOG would not:
-    // `totalsFor` sums every `refunded` row, so appending a second one for
-    // the same business key leaves the book correct and the PROJECTION
-    // wrong — `refundedAmount` doubles, and refundable shrinks by a refund
-    // that never happened. That desync is worse to unpick than a refusal.
-    //
-    // So a caller who repeats a completed refund id gets the payment as it
-    // stands, having moved and recorded nothing. This is the same rule the
-    // authorize path already states as "an authorization that already
-    // happened is not an error", and it is what makes it safe for
-    // `public-rest.ts` to derive this id from the caller's Idempotency-Key.
-    //
-    // Checked FIRST, before every status and balance check, deliberately: a
-    // FULL refund moves the payment to `refunded` and its refundable balance to
-    // zero, so a retry of the same id (a lost reply, or a concurrent retry that
-    // takes the row lock after the winner recorded the refund) would otherwise
-    // be refused `pay.nothing_captured` or `pay.refund_exceeds_captured` for a
-    // refund that succeeded, and a merchant told "refused" may send a second
-    // refund under a new id.
-    //
-    // Only for an EXPLICIT id. The `${paymentId}:${sequence + 1}` default is
-    // a fresh ordinal by construction and can never be a replay of itself.
     if (options.refundId !== undefined) {
-      // A COMPLETED refundId is one business event with ONE amount.
-      // Same id + same amount → replay (no second movement / event).
-      // Same id + different amount → conflict: silent 200 with the old
-      // amount would teach the merchant their second request succeeded.
       const alreadyDone = await tx<Array<{ amount: string | null }>>`
           SELECT payload->>'amount' AS amount
             FROM pay.payment_events
@@ -215,11 +143,6 @@ export async function refundInner(
       });
     }
 
-    // Pre-settlement only: a pending settlement freeze has claimed this
-    // payment's clearing. Refunding from clearing under a frozen gross is
-    // how another payment's capture funds the window (or the post sticks
-    // forever on insufficient clearing). After the window posts the status
-    // is `settled` and the refund draws on available instead — allowed.
     if (row.status === 'captured') {
       const pendingSettlement = await tx<Array<{ settlement_id: string }>>`
           SELECT e.payload->>'settlementId' AS settlement_id
@@ -244,11 +167,7 @@ export async function refundInner(
       throw new PayError(`Payment ${row.id} has nothing captured — refund refused`, 'pay.nothing_captured', { paymentId: row.id });
     }
 
-    // A completed `refundId` was answered above, before the status checks.
     if (options.refundId !== undefined) {
-      // Spent after reverse: ledger key will no-op; rail may still pay.
-      // A genuine re-attempt needs a new refundId (public REST: new
-      // Idempotency-Key → new restRefundId).
       const spent = await tx<Array<{ n: string }>>`
           SELECT COUNT(*)::text AS n
             FROM pay.payment_events
@@ -287,10 +206,6 @@ export async function refundInner(
       `;
     if (inFlight.length > 0) {
       const pending = inFlight[0]!;
-      // The same explicit refund id, asked again, is the retry of a refund whose rail reply was lost. The ledger
-      // already moved and says so (`refund.posted`), so book nothing: resume at the rail with the same id. Only a
-      // rail that answers a repeated id with its first result may be asked again; on any other this stays in flight
-      // for someone to reconcile, because asking it again could pay twice.
       const resumable =
         options.refundId !== undefined &&
         inFlight.length === 1 &&
@@ -331,13 +246,6 @@ export async function refundInner(
       };
     }
 
-    // BEFORE THE LEDGER MOVES, not at the rail call in Phase 2. This
-    // transaction is about to debit the merchant and commit "a refund is on
-    // its way out"; refusing after that leaves a `refund.posted` event with
-    // no rail behind it, which is the `pay.refund_in_flight` state — and that
-    // state deliberately blocks every further refund on the payment until an
-    // operator reconciles it. A refusal that was knowable here must not cost
-    // the merchant that.
     const refundRail = svc.rails.require(row.rail_adapter, 'refund');
     assertRailMayMoveValue(refundRail, 'refund', svc.valueMovement);
     refuseUnusableRail(refundRail, svc.now());
@@ -369,13 +277,6 @@ export async function refundInner(
     try {
       posted = await postPayRecipe(svc.ledger, call);
     } catch (error) {
-      // `source` is derived from the payment's CURRENT status, but the ledger key
-      // `payment.refund:<paymentId>:<refundId>` does not contain it and it decides which account is debited. If an
-      // earlier attempt booked this refund and its reply was lost (timeout, deadline, unreadable acknowledgement) the
-      // transaction rolled back with no `refund.posted`; the payment may have settled since, so this attempt asks for
-      // the other account. The ledger then answers with the ORIGINAL booking (or refuses the key) and every retry
-      // would fail, while a new refundId would debit the merchant twice. Recover only that case: the booked
-      // transaction is read back, checked leg by leg, and its own source is adopted.
       const recovered = await svc.recoverBookedRefund(error, {
         key: expectedRequest.idempotencyKey,
         paymentId: row.id,
@@ -418,8 +319,6 @@ export async function refundInner(
     };
   };
 
-  // ── Phase 1: debit the merchant, and commit the fact that we are about to
-  // send money out. Nothing external is called inside this transaction.
   const prepared = await (async () => {
     if (!svc.identityOperationAdmission) {
       return transaction(svc.sql, (tx) => runPhase1({ tx, admitted: false }), { isolation: 'read committed', maxAttempts: 5 });
@@ -510,11 +409,8 @@ export async function refundInner(
     }
   })();
 
-  // A repeat of a completed refund id. Nothing moved, nothing was appended,
-  // and no rail was asked — the payment is returned exactly as it stands.
   if (prepared.replay) return prepared.view;
 
-  // ── Phase 2: send it. The book already says this money is on its way out.
   const adapter = svc.rails.require(prepared.row.rail_adapter, 'refund');
   const railRef = prepared.row.rail_ref!;
   let result: RailResult;
@@ -527,8 +423,6 @@ export async function refundInner(
       }),
     );
   } catch (error) {
-    // The book already says the refund is on its way out. Counting may halt
-    // later payouts. It does not reverse, replay, or replace this throw.
     await svc.accountRailOutcome({
       kind: 'throw',
       target: { level: 'merchant', merchantId: prepared.row.merchant_id },
@@ -567,13 +461,10 @@ export async function refundInner(
     }
   }
 
-  // ── Phase 3: record what the rail did, and reverse the ledger if it refused.
   const settled = await transaction(
     svc.sql,
     async (tx) => {
       const row = await lockPayment(tx, paymentId);
-      // A resumed refund can reach here twice (two retries of the same id). The first to commit decides; the other
-      // records nothing and answers with the same outcome.
       const decided = await tx<Array<{ event: string }>>`
         SELECT event FROM pay.payment_events
          WHERE payment_id = ${row.id} AND event IN ('refunded', 'refund.reversed')
@@ -599,8 +490,6 @@ export async function refundInner(
       };
 
       if (!result.ok) {
-        // Put the merchant's money back. Its own business key, so a retry of
-        // the reversal finds the reversal rather than the refund.
         svc.refuseSandboxLive(await svc.paymentIsSandbox(tx, row.id), postRecipeRequest(reverseCall).request);
         await postPayRecipe(svc.ledger, reverseCall);
         await appendEvent(tx, row.id, 'refund.reversed', {
@@ -608,9 +497,6 @@ export async function refundInner(
           amount: formatAmount(amount),
           failureCode: result.failureCode ?? 'rail.failed',
         });
-        // Recorded, then thrown OUTSIDE this transaction. Throwing here would
-        // roll back the very event that says the reversal happened, and the
-        // next refund attempt would see a refund still in flight.
         return { ok: false as const, view: await svc.view(tx, row) };
       }
 
@@ -622,16 +508,10 @@ export async function refundInner(
       });
 
       if (prepared.refunded + amount >= prepared.captured) {
-        // Phase 1 read the status in an earlier transaction. A dispute may have arrived while the rail was paying
-        // (`markDisputed` under its own lock), and `disputed -> refunded` is not a legal move. The money and the
-        // `refunded` event stand; the payment stays disputed, and a won dispute finishes the move to `refunded`
-        // (restoreAfterWonDispute), so a refunded payment is never put back in front of a settlement window.
         if (row.status === 'disputed') return { ok: true as const, view: await svc.view(tx, row) };
         return { ok: true as const, view: await svc.view(tx, await movePayment(tx, row, 'refunded')) };
       }
 
-      // Partially refunded. The status stays where it was: the merchant is
-      // still owed the remainder, and a settlement sweep must still see it.
       return { ok: true as const, view: await svc.view(tx, row) };
     },
     { isolation: 'read committed', maxAttempts: 5 },
@@ -660,7 +540,6 @@ export async function refundInner(
   return settled.view;
 }
 
-/** Transfer hashes recorded on the payment's successful `rail.capture` event, if the rail reported them. */
 async function readCapturedTxHashes(tx: Queryable, paymentId: string): Promise<readonly string[] | undefined> {
   const rows = await tx`
     SELECT payload->'txHashes' AS tx_hashes
@@ -677,10 +556,6 @@ async function readCapturedTxHashes(tx: Queryable, paymentId: string): Promise<r
   return valid.length > 0 ? valid : undefined;
 }
 
-/**
- * The pot a settled payment's own settlement post debited.
- * No settled event, or a post that is neither legacy nor proceeds, refuses.
- */
 export async function settledPotForPayment(
   svc: PayServiceInternal,
   sql: Queryable,
@@ -715,16 +590,6 @@ export async function settledPotForPayment(
   });
 }
 
-/**
- * The pot a chargeback's settled leg uses.
- *
- * A `settled` event means this payment's own settlement post already chose
- * the pot. Current status does not: `markDisputed` runs before the opening
- * on the operator route, and a stored-plan replay, a won return, and a lost
- * close must name the same pot or they post a different body under the
- * dispute key. No settled event means the money is still in clearing, and
- * the settled leg (if any) is proceeds.
- */
 export async function chargebackSettledPot(
   svc: PayServiceInternal,
   paymentId: string,
@@ -739,16 +604,6 @@ export async function chargebackSettledPot(
   return svc.settledPotForPayment(svc.sql, paymentId, merchantUserId);
 }
 
-/**
- * The book a payout may draw. Absent or unrecognised refuses before any
- * admission row exists, so treasury exposure does not keep a pending payout
- * the rail will never be asked to send.
- */
-/**
- * A payment stays `disputed` after a lost or accepted case, so the status alone cannot tell an open
- * dispute from a closed one. Only an open or contested case (or a disputed payment with no case row
- * yet) can still hand money back.
- */
 export async function hasUnresolvedDispute(svc: PayServiceInternal, sql: Sql, merchantId: string, assetId: string): Promise<boolean> {
   const disputed = await sql<Array<{ id: string }>>`
     SELECT id FROM pay.payments
@@ -788,15 +643,6 @@ export async function recognisedPayoutBook(
   });
 }
 
-/**
- * A refund whose first attempt was booked by svc-ledger but never acknowledged to us (see the phase-1 call).
- *
- * Returns the booked transaction and the source it was booked from, when `error` is a receipt mismatch or an
- * idempotency refusal AND the ledger really holds this refund key with exactly the two legs `paymentRefund` books:
- * the merchant account (clearing, proceeds, or the pre-cutover user available) credited and the rail boundary debited,
- * in this asset. A booking for a different amount is a refund id reused for another refund (`pay.refund_id_conflict`).
- * Anything else, including nothing booked, returns null so the caller rethrows the original error.
- */
 export async function recoverBookedRefund(
   svc: PayServiceInternal,
   error: unknown,

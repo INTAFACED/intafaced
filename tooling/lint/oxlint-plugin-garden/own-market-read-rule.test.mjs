@@ -1,7 +1,3 @@
-// garden/no-own-market-read on planted files: own-book hooks (`useMarkets`, `useTickers`), raw `/markets` reads
-// (direct or through a same-file const) and hardcoded default pair links (including lowercase and URI-encoded spellings)
-// fire outside `apps/customer/src/data/market-catalogue.ts` and name the catalogue fix; the catalogue itself, hook
-// definitions, venue reads, dynamic pair links, tests and other apps stay quiet.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
@@ -16,7 +12,6 @@ const OXLINT = join(ROOT, 'node_modules', '.bin', 'oxlint');
 const skip = !existsSync(OXLINT) && 'no node_modules';
 const RULE = 'garden/no-own-market-read';
 
-/** oxlint's JSON diagnostics over planted files, linted with the root config. */
 function lint(files) {
   const config = JSON.parse(readFileSync(join(ROOT, '.oxlintrc.json'), 'utf8'));
   const dir = mkdtempSync(join(tmpdir(), 'garden-own-market-'));

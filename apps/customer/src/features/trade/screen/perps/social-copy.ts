@@ -1,6 +1,5 @@
 import { defineCopy } from '../../../../shared/i18n';
 
-/** English source only. The desk's Social widget (S19) and the settings dialog's Social pages, Privacy and Account (S20, S31). */
 export const socialCopy = defineCopy('trade.perps.social', {
   Social: 'Social',
   'Info label': 'About Social',

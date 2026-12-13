@@ -1,5 +1,3 @@
-// The desk bench's own arithmetic and parsers (#12188): its figures are only as good as the quantiles, the /proc reads,
-// the book it keeps from svc-ws's frames and the frames it reads off the socket.
 import assert from 'node:assert/strict';
 import {
   barMisses,
@@ -21,7 +19,6 @@ import {
   treeOf,
 } from './desk-bench.mjs';
 
-// Nearest-rank quantiles: p50 of 1..100 is 50, p99 is 99, and nothing gives null rather than a made-up zero.
 {
   const ms = Array.from({ length: 100 }, (_, i) => 100 - i);
   assert.equal(quantile(ms, 0.5), 50);
@@ -32,7 +29,6 @@ import {
   assert.deepEqual(latencySummary([1.04, 2.06]), { n: 2, p50: 1, p99: 2.1, max: 2.1 });
 }
 
-// The arguments: defaults are the issue's (8 testers, 1/100/1000 subscribers), and a bad count refuses by name.
 {
   assert.deepEqual(parseArgs([]).subscribers, [1, 100, 1000]);
   assert.equal(parseArgs([]).wave, 8);
@@ -42,7 +38,6 @@ import {
   assert.match(parseArgs(['--what']).error, /unknown argument/);
 }
 
-// /proc/<pid>/stat: a name with spaces and parentheses never shifts the fields; CPU is utime + stime.
 {
   const line = '4242 (node (svc) x) S 7 4242 4242 0 -1 4194560 100 0 0 0 250 50 0 0 20 0 11 0 123 456 789';
   assert.deepEqual(parseStat(line), { pid: 4242, ppid: 7, cpuTicks: 300 });
@@ -50,7 +45,6 @@ import {
   assert.deepEqual(treeOf(5, { 1: 0 }), []);
 }
 
-// The book a subscriber keeps: a snapshot replaces it, a delta's "0" removes a level, and the best bid follows.
 {
   const b = bookKeeper();
   assert.equal(
@@ -79,7 +73,6 @@ import {
   assert.equal(b.bestBid(), null);
 }
 
-// WebSocket frames: short, 16-bit and 64-bit lengths, and a frame cut in half waits for the rest.
 {
   const text = (s) => {
     const p = Buffer.from(s);
@@ -109,14 +102,12 @@ import {
   const cut = readFrames(all.subarray(0, 20));
   assert.equal(cut.frames.length, 1);
   assert.equal(cut.rest.length, 20 - 9);
-  // A client frame is masked, and unmasking it gives the payload back.
   const f = clientFrame(0xa, Buffer.from('ping!'));
   assert.equal(f[1] & 0x80, 0x80);
   const mask = f.subarray(2, 6);
   assert.equal(Buffer.from(f.subarray(6).map((b, i) => b ^ mask[i % 4])).toString(), 'ping!');
 }
 
-// Each client leaves from its own loopback address, never .0, .1 or .255, so no per-address limit is shared by many.
 {
   const seen = new Set(Array.from({ length: 1100 }, (_, i) => loopbackFor(i, 1000)));
   assert.equal(seen.size, 1100);
@@ -127,7 +118,6 @@ import {
   }
 }
 
-// The report names a service the stack does not run as not running, never with a figure.
 {
   const md = markdown({
     label: 'run 1',
@@ -157,7 +147,6 @@ import {
 
 console.log('desk-bench: quantiles, args, /proc reads, the kept book, WebSocket frames, addresses and the report');
 
-// #12338's bar: 95% of the asked cycles, place p99 under 500 ms, no error; each miss is named, none when it holds.
 {
   const opts = { seconds: 30, paceMs: 1000 };
   const ok = { testers: 80, cycles: 2280, place: { p99: 499.9 }, errorRate: 0 };
@@ -175,7 +164,6 @@ console.log('desk-bench: quantiles, args, /proc reads, the kept book, WebSocket 
   assert.match(parseArgs(['--profile']).error, /needs a value/);
 }
 
-// A profile's self time: by function and by place, per cycle, from the sample deltas; V8's own nodes keep their names.
 {
   const root = '/repo';
   assert.equal(placeOf('', root), 'V8 / native');
@@ -209,7 +197,6 @@ console.log('desk-bench: quantiles, args, /proc reads, the kept book, WebSocket 
     ],
   );
 }
-// --max-cpu is <process>=<ms> for a process the bench watches; --identity-profile names its file (#12344).
 {
   assert.deepEqual(parseArgs(['--max-cpu', 'identity=2', '--max-cpu', 'edge=1.5']).maxCpu, { identity: 2, edge: 1.5 });
   assert.match(parseArgs(['--max-cpu', 'identity']).error, /--max-cpu/);
@@ -219,7 +206,6 @@ console.log('desk-bench: quantiles, args, /proc reads, the kept book, WebSocket 
   assert.match(parseArgs(['--identity-profile']).error, /needs a value/);
 }
 
-// A ceiling is checked at every load, and a process with no figure counts as over it, never as within.
 {
   const orders = [
     { load: '1x', cpuPerCycleMs: { identity: 1.9, edge: 3 } },
@@ -230,8 +216,6 @@ console.log('desk-bench: quantiles, args, /proc reads, the kept book, WebSocket 
   assert.deepEqual(overCeilings([orders[0]], { identity: 2 }), []);
 }
 
-// Each sample is charged to our nearest own frame above it, wherever its self time went; idle is nobody's.
-// root → handler (services/svc-x) → verify (a package) → hash (Node); gc and idle hang off root. 1 ms a sample.
 {
   const root = '/repo';
   const frame = (functionName, url = '', lineNumber = 0) => ({ functionName, url, lineNumber });
@@ -257,7 +241,6 @@ console.log('desk-bench: quantiles, args, /proc reads, the kept book, WebSocket 
   );
 }
 
-// The report names svc-identity's profile, its own callers, and each figure over its ceiling.
 {
   const base = {
     label: 'run 1',
@@ -290,7 +273,6 @@ console.log('desk-bench: quantiles, args, /proc reads, the kept book, WebSocket 
   assert.match(md, /Over its ceiling:\*\* identity at 10x: 3 ms per cycle \(ceiling 2\)/);
   assert.match(markdown({ ...base, ceilings: { max: { identity: 2 }, over: [] } }), /Within every ceiling:\*\* identity ≤ 2 ms/);
 }
-// A service's requests by door, from its Fastify log: ids and queries folded, other lines and bad JSON skipped.
 {
   const line = (method, url) => JSON.stringify({ level: 30, req: { method, url }, msg: 'incoming request' });
   const log = [
@@ -309,7 +291,6 @@ console.log('desk-bench: quantiles, args, /proc reads, the kept book, WebSocket 
 }
 console.log('desk-bench: bar and profile summary ok');
 
-// The code-reach recorder is seen in a service's cmdline only as its preload, so the bench refuses the stack that runs it.
 {
   assert.equal(
     recordsCodeReach(
@@ -321,10 +302,8 @@ console.log('desk-bench: bar and profile summary ok');
   assert.equal(recordsCodeReach(['/usr/bin/node', '/r/services/svc-trade/dist/index.js', ''].join('\0')), false);
 }
 
-// The machine's busy cores over a load: user..steal ticks less idle and iowait, per second of wall time (100 ticks a second).
 {
   const before = 'cpu  100 0 100 1000 0 0 0 0 0 0';
   const after = 'cpu  400 0 200 1200 100 0 0 0 0 0';
-  // 400 busy ticks (300 user, 100 system) over 2 s is 2 cores; 300 idle and iowait ticks are not counted.
   assert.equal(busyCores(before, after, 2000), 2);
 }

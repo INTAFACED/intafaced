@@ -6,21 +6,10 @@ import type { MarketRegistry } from './depth/registry.js';
 import { MuxSourceError, parseTicker, type CandleSource, type MarketDirectory, type RawTicker, type TickerSource } from './mux/sources.js';
 import type { WireCandle } from './mux/candle-hub.js';
 
-/**
- * Venue-backed public market-data sources for svc-ws (J-cex-spot-14 #8).
- *
- * When svc-trade's user-venue door is on, public depth, tickers, spreads and candles come from the outside venue
- * through svc-trade's public venue routes (`/api/v1/venue/market-states`, `/api/v1/venue/public-book`,
- * `/api/v1/venue/tickers`, `/api/v1/venue/chart-candles`) with no credential. When the venue door is switched off
- * (`404 trade.user_venue_off`), each wrapper falls back to the own-engine source. Any other failure (venue down, 5xx,
- * malformed body) is surfaced as an upstream error and never silently falls back to our own book.
- */
-
 const VENUE_DOOR_OFF = 'trade.user_venue_off';
 const DECIMAL = /^-?\d+(\.\d+)?$/;
 const ENGINE_UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-/** An own-engine market id from `trade.markets` is a UUID and never a venue symbol. */
 export function isEngineMarketUuid(marketId: string): boolean {
   return ENGINE_UUID.test(marketId);
 }
@@ -74,10 +63,6 @@ function parseVenueLevels(raw: unknown, side: string, marketId: string): WireLev
   });
 }
 
-/**
- * One answer of svc-trade's public book (`/api/v1/venue/public-book`, or one event of its `/stream`) as a depth snapshot.
- * Throws `DepthNoBookError` with no book, `DepthSourceError` when it carries no sequence or a level is not decimal strings.
- */
 export function venueDepthSnapshot(marketId: string, body: Record<string, unknown>): DepthSnapshot {
   const val = objOf(body.value);
   if (!val) throw new DepthNoBookError(marketId);
@@ -93,7 +78,6 @@ export function venueDepthSnapshot(marketId: string, body: Record<string, unknow
   };
 }
 
-/** Lists every listed venue market symbol when the venue door is on; empty when the door is off. */
 export class VenueMarketRegistry implements MarketRegistry {
   constructor(private readonly options: VenueFeedOptions) {}
 
@@ -111,7 +95,6 @@ export class VenueMarketRegistry implements MarketRegistry {
   }
 }
 
-/** Reads public depth from the venue when the door is on and lists `marketId`, else from the own-engine source. */
 export class VenueOrEngineDepthSource implements DepthSource {
   constructor(
     private readonly engine: DepthSource,
@@ -152,7 +135,6 @@ export class VenueOrEngineDepthSource implements DepthSource {
   }
 }
 
-/** Resolves venue symbols (`BTC-USDC` and `BTC/USDC` -> `BTC-USDC`) when the door is on, else delegates to the engine directory. */
 export class VenueOrEngineMarketDirectory implements MarketDirectory {
   readonly #bySymbol = new Map<string, string>();
   readonly #byId = new Map<string, string>();
@@ -217,17 +199,9 @@ export class VenueOrEngineMarketDirectory implements MarketDirectory {
   }
 }
 
-/**
- * How long svc-ws keeps the venue's tickers before reading them again. The mux polls every second while a ticker
- * subscriber is open, and each of svc-trade's venue ticker reads costs one venue read per listed spot market: with about
- * twenty listed, reading every second spent the venue's whole per-minute request weight, so a desk's next market read
- * was refused HTTP 429. Kept 5 s here, svc-ws's polling costs a fifth of that; a page's own ticker read stays fresh.
- */
 export const VENUE_TICKERS_KEEP_MS = 5_000;
 
-/** Reads public tickers and spreads from the venue when the door is on, else from the own-engine source. */
 export class VenueOrEngineTickerSource implements TickerSource {
-  /** The venue's last ticker answer and when its read started; the own engine's are never kept. */
   #kept: { at: number; rows: readonly RawTicker[] } | null = null;
 
   constructor(
@@ -244,7 +218,6 @@ export class VenueOrEngineTickerSource implements TickerSource {
     return rows ?? this.engine.fetch();
   }
 
-  /** The venue's tickers, or null when svc-trade's venue door is off. */
   private async readVenue(): Promise<readonly RawTicker[] | null> {
     let res: ProbeResult;
     try {
@@ -267,7 +240,6 @@ export class VenueOrEngineTickerSource implements TickerSource {
   }
 }
 
-/** Reads public candles from the venue when the door is on, else from the own-engine source. */
 export class VenueOrEngineCandleSource implements CandleSource {
   constructor(
     private readonly engine: CandleSource,

@@ -1,4 +1,4 @@
-import { router, TRPCError } from '@intafaced/contracts/trpc';
+import { router } from '@intafaced/contracts/trpc';
 import {
   PAY_ALLOWLIST_APPROVE,
   PAY_ALLOWLIST_CANCEL,
@@ -23,25 +23,15 @@ import {
 import { mountRecord } from '@intafaced/contracts/procedure-mount';
 import { z } from 'zod';
 import type { FounderAuthority } from '../../founder-authority.js';
-import { founderProcedure, type FounderContext } from '../../namespaces/founder-procedure.js';
+import { founderProcedure } from '../../namespaces/founder-procedure.js';
 import { payRefusal } from '../../record-refusal.js';
 import { toTrpcError } from '../../router.js';
 import { quorumViewSchema, resumeInputSchema, setQuorumInputSchema, suspendInputSchema, userQueryInputSchema } from './schemas.js';
 import type { AllowlistService } from './service.js';
+import { founderActorOf as actorOf, makeTrpcWrap } from '../../namespaces/trpc-domain-error.js';
 
-async function wrap<T>(fn: () => Promise<T>): Promise<T> {
-  try {
-    return await fn();
-  } catch (error) {
-    throw toTrpcError(error);
-  }
-}
+const wrap = makeTrpcWrap(toTrpcError);
 
-/**
- * `allowlist.*`: the customer and approver side of the withdrawal allowlist (W-withdraw-10), mounted from its records
- * (`@intafaced/contracts/pay-allowlist-procedures`), which name each call's scope, input, answer and refusals. The caller
- * is always the token's user. A change is readable by its requester and by an eligible approver of its team.
- */
 export function createAllowlistRouter(service: AllowlistService) {
   return router({
     allowlist: router({
@@ -102,20 +92,8 @@ export function createAllowlistRouter(service: AllowlistService) {
   });
 }
 
-/** What a mount supplies besides the founder authority. */
 export type AllowlistMountDeps = { readonly service: AllowlistService };
 
-function actorOf(ctx: unknown): string {
-  const id = (ctx as Partial<FounderContext>).founderUserId;
-  if (typeof id !== 'string' || id.trim() === '') throw new TRPCError({ code: 'FORBIDDEN', message: 'operator.denied' });
-  return id;
-}
-
-/**
- * `founderAdmin.allowlist.*` (W-withdraw-10). Founder-only. `setQuorum` is where the owner sets who approves list changes
- * for a user and how many: nothing has a default, so a blank field is a parse error. The reads show a user's list, changes,
- * mode and one-time policy to the operator desks. `suspend` and `resume` stop and restore one entry at once.
- */
 export function createAllowlistFounderRouter(deps: AllowlistMountDeps & { founderAuthority: FounderAuthority }) {
   const founder = founderProcedure(deps.founderAuthority);
   return router({

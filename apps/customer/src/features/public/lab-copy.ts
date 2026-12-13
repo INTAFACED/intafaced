@@ -1,6 +1,5 @@
 import { defineCopy } from '../../shared/i18n';
 
-// English source only. The Lab lists only what the owner has published; nothing is shown in its place.
 export const labCopy = defineCopy('public-lab', {
   title: 'Lab',
   lead: 'Short entries the owner chooses to point at: rooms of the app that are not in the main navigation.',

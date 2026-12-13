@@ -86,6 +86,10 @@ jobs:
     timeout-minutes: 20
     permissions:
       contents: read
+      actions: read # a push to main reads its pull request's CI run (main-reuse.mjs)
+      pull-requests: read # the pull request a push to main merged
+    outputs:
+      reused: ${{ steps.reuse.outputs.run }}
     # What tells main-bisect's automatic revert (exact-revert.mjs autoRevertOf): its branch, author, commit count, head and
     # head repository (the test judge runs only for this repository's own). Read by lint-ratchet and the kit-ceilings
     # test (in `pnpm gates`), which judge a proven revert of X against X^ (project-state#3635, #3697). Empty on a push.
@@ -102,9 +106,30 @@ jobs:
       # reads (`git show <base>:<path>`, a rename's other side) is fetched when read. Main's whole history is a 464 MiB
       # pack, 20 of this job's 21 s of checkout on main run 48201293167 (project-state#4566).
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         with:
           fetch-depth: 0
           filter: blob:none
+          sparse-checkout: |
+            tooling/ci
+            tooling/scripts
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: github.event_name != 'push' || github.ref != 'refs/heads/main'
+        with:
+          fetch-depth: 0
+          filter: blob:none
+      # A push to main runs no gate when its pull request's CI ran them on this exact tree, merged onto this commit's
+      # parent, and passed (Nino, 11 Dec 2026, project-state#4586: "Yes, same code only"; tooling/ci/main-reuse.mjs says
+      # every condition). It runs on the runner's own node, before the install it may save.
+      - id: reuse
+        name: A pull request's Doctrine gates passed this exact tree
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: node tooling/ci/closure-reuse.mjs gates
+      - name: Populate full working tree when Doctrine gates must run
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.reuse.outputs.run == ''
+        run: git sparse-checkout disable
       # Main as it is now (project-state#3035): main fetched afresh and the pull request's head merged onto it again, in
       # the shape of GitHub's merge commit (main the first parent, the head the second, so the steps below that read
       # HEAD^1 as the base still see only the pull request's own change, and origin/main is that main). So this job runs
@@ -136,11 +161,14 @@ jobs:
           fi
           echo "judging $head merged onto main $(git rev-parse HEAD^1)"
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        if: steps.reuse.outputs.run == ''
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        if: steps.reuse.outputs.run == ''
         with:
           node-version-file: .node-version
           cache: pnpm
       - run: pnpm install --frozen-lockfile
+        if: steps.reuse.outputs.run == ''
 
       # ONE STEP, ON PURPOSE — and this is the point of the change.
       #
@@ -167,8 +195,125 @@ jobs:
       # does not stop at the first failure, so every broken gate shows up in one
       # run rather than one per push.
       - name: Doctrine gates (the same list `pnpm verify` runs)
+        if: steps.reuse.outputs.run == ''
         timeout-minutes: 10 # a hung gate stops here
-        run: pnpm gates
+        run: pnpm gates --without-tooling-tests ${{ steps.reuse.outputs.gates_mode == 'fast' && '--skip-unchanged-meta' || '' }}
+
+  # The tooling unit tests from `pnpm gates` (tooling/scripts/tooling-tests.mjs), sharded 4 ways at t=0 in parallel
+  # with Doctrine gates on pull requests. On main pushes, tooling-tests-main / tooling-targeted run only what changed.
+  tooling-tests:
+    name: Tooling tests (${{ matrix.shard }})
+    if: github.event_name != 'push' || github.ref != 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: ['1/4', '2/4', '3/4', '4/4']
+    permissions:
+      contents: read
+      actions: read # a push to main reads its pull request's CI run (main-reuse.mjs)
+      pull-requests: read # the pull request a push to main merged
+    env:
+      PR_HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
+      PR_HEAD_REF: ${{ github.event.pull_request.head.ref }}
+      PR_AUTHOR: ${{ github.event.pull_request.user.login }}
+      PR_AUTHOR_TYPE: ${{ github.event.pull_request.user.type }}
+      PR_COMMITS: ${{ github.event.pull_request.commits }}
+      PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          filter: blob:none
+      - id: reuse
+        name: A pull request's Doctrine gates passed this exact tree
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: node tooling/ci/closure-reuse.mjs gates
+      - name: Judge on main as it is now
+        if: github.event_name == 'pull_request'
+        run: |
+          head=$(git rev-parse --verify HEAD^2)
+          base=${GITHUB_BASE_REF:-main} sync="merge origin/main and push"
+          git fetch --no-tags --quiet origin +refs/heads/main:refs/remotes/origin/main
+          if [[ $base == volt/* ]]; then
+            git fetch --no-tags --quiet origin "+refs/heads/$base:refs/remotes/origin/$base"
+            sync="merge origin/$base and push (and if $base lacks main, merge main into $base and push that merge to it directly)"
+            if ! git merge-base --is-ancestor "$(git merge-base "$head" refs/remotes/origin/main)" "refs/remotes/origin/$base"; then
+              echo "::error title=Tooling tests::$head carries main commits $base lacks, which its squash would bring in without main as a parent: push the merge of main to $base directly (git push origin <merge sha>:refs/heads/$base), close this pull request if that was all it did, else merge origin/$base into it and push"
+              exit 1
+            fi
+          fi
+          git checkout --quiet --detach refs/remotes/origin/main
+          if ! git -c user.name=ci -c user.email=ci@invalid merge --quiet --no-ff --no-edit "$head"; then
+            echo "::error title=Tooling tests::$head no longer merges with main: $sync"
+            exit 1
+          fi
+          echo "judging $head merged onto main $(git rev-parse HEAD^1)"
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        if: steps.reuse.outputs.run == ''
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        if: steps.reuse.outputs.run == ''
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+        if: steps.reuse.outputs.run == ''
+      - name: Tooling tests (${{ matrix.shard }})
+        if: steps.reuse.outputs.run == ''
+        timeout-minutes: 10
+        run: node tooling/scripts/tooling-tests.mjs --shard "${{ matrix.shard }}"
+
+  tooling-tests-main:
+    name: Tooling tests main (${{ matrix.shard }})
+    needs: [changes]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.changes.outputs.tooling_mode == 'full'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: ['1/4', '2/4', '3/4', '4/4']
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          filter: blob:none
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Tooling tests (${{ matrix.shard }})
+        timeout-minutes: 10
+        run: node tooling/scripts/tooling-tests.mjs --shard "${{ matrix.shard }}"
+
+  tooling-targeted:
+    name: Targeted tooling tests
+    needs: [changes]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.changes.outputs.tooling_mode == 'targeted'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          filter: blob:none
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Targeted tooling tests
+        env:
+          TOOLING_FILES: ${{ needs.changes.outputs.tooling_files }}
+        run: |
+          mapfile -t files < <(node -e 'for (const f of JSON.parse(process.env.TOOLING_FILES || "[]")) console.log(f)')
+          node tooling/scripts/tooling-tests.mjs --files "${files[@]}"
 
   # The guards that judge a pull request by main's rules, in a job of their own that never runs the pull request's code
   # (project-state#4413, ask #1704). They ran in the Doctrine gates job, after `pnpm install` and `pnpm gates` had run the
@@ -190,9 +335,12 @@ jobs:
       contents: read
       actions: read # the Test-diff guard reads earlier heads' Tests jobs; the journey baseline guard and the map rebuild read main's journeys runs
       pull-requests: read # the guards read the pull request's current body
+      checks: read # the Test-diff guard reads a found-code replay's notices (check 8, a property test's proof)
+      issues: read # and the bug's close, whose commit's first parent is the pre-fix code
     # What tells main-bisect's automatic revert (exact-revert.mjs autoRevertOf), as the Doctrine gates job sets it: read
     # by the Test-diff guard and Look drift, which judge a proven revert of X against X^ (project-state#3635, #3697).
     env:
+      API_BUDGET_WAIT_MIN: 61 # a spent hourly budget: each guard waits for its reset (tooling/ci/api-budget.mjs)
       PR_HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
       PR_HEAD_REF: ${{ github.event.pull_request.head.ref }}
       PR_AUTHOR: ${{ github.event.pull_request.user.login }}
@@ -205,9 +353,10 @@ jobs:
         with:
           ref: ${{ github.event.repository.default_branch }}
           fetch-depth: 0
+          filter: blob:none
           persist-credentials: false
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .node-version
           cache: pnpm
@@ -263,6 +412,17 @@ jobs:
           guard=tooling/ci/test-delta.mjs
           [ -f "$GITHUB_WORKSPACE/$guard" ] || { echo "main has no $guard yet: nothing to judge by"; exit 0; }
           node "$GITHUB_WORKSPACE/$guard" guard
+
+      # The ceilings (tooling/ci/ceilings.mjs, project-state#4696): each number a run won (comment lines, suppressions,
+      # product lines, markdown lines) stays under its ceiling in main's tooling/ci/ceilings.json, and the change raises or drops none.
+      # Main holds no copy only until the pull request adding it merges.
+      - name: Ceilings (rules from main)
+        if: github.event_name == 'pull_request' && !cancelled() && steps.pr.outcome == 'success'
+        run: |
+          cd "$RUNNER_TEMP/pr"
+          guard=tooling/ci/ceilings.mjs
+          [ -f "$GITHUB_WORKSPACE/$guard" ] || { echo "main has no $guard yet: nothing to judge by"; exit 0; }
+          node "$GITHUB_WORKSPACE/$guard" --ceilings "$GITHUB_WORKSPACE/tooling/ci/ceilings.json"
 
       # The journeys baseline's rules (docs/runbooks/regression-issue-state.md): a step that passed on main is never added
       # as unbuilt, only a pass on main takes a step off, and the file is rewritten only from a finished run on main it
@@ -363,52 +523,54 @@ jobs:
     timeout-minutes: 10 # healthy run: under 1 min; a slow registry install passed 5 min on three PRs on 2026-10-22
     permissions:
       contents: read
-      actions: read # main's CI runs, for a push to main's base (main-base.mjs)
+      actions: read # main's CI runs, for a push to main's base (main-base.mjs), and its pull request's (main-reuse.mjs)
+      pull-requests: read # the pull request a push to main merged (main-reuse.mjs)
     outputs:
+      reused: ${{ steps.reuse.outputs.reused }}
+      tests_mode: ${{ steps.reuse.outputs.tests_mode }}
+      build_mode: ${{ steps.reuse.outputs.build_mode }}
+      gates_mode: ${{ steps.reuse.outputs.gates_mode }}
+      gates_reused: ${{ steps.reuse.outputs.gates_reused }}
+      tooling_mode: ${{ steps.reuse.outputs.tooling_mode }}
+      tooling_files: ${{ steps.reuse.outputs.tooling_files }}
+      targeted_tests: ${{ steps.reuse.outputs.targeted_tests }}
+      targeted_build_dirs: ${{ steps.reuse.outputs.targeted_build_dirs }}
+      targeted_bare: ${{ steps.reuse.outputs.targeted_bare }}
       full: ${{ steps.cls.outputs.full }}
-      main_base: ${{ steps.base.outputs.sha }}
+      main_base: ${{ steps.reuse.outputs.base_sha }}
       affected: ${{ steps.cls.outputs.affected }}
       rust: ${{ steps.cls.outputs.rust }}
       rust_crates: ${{ steps.cls.outputs.rust_crates }}
       look: ${{ steps.cls.outputs.look }}
+      customer: ${{ steps.cls.outputs.customer }}
       shards: ${{ steps.cls.outputs.shards }}
       bare: ${{ steps.cls.outputs.bare }}
+      evm: ${{ steps.cls.outputs.evm }}
+      java: ${{ steps.cls.outputs.java }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          # Every commit and tree, but only the head's files: this job diffs names (ci-affected.mjs, main-base.mjs) and
+          # Every commit and tree, but only the head's files: this job diffs names (ci-affected.mjs, closure-reuse.mjs) and
           # reads the head's own tree, never an older file. Main's whole history is a 464 MiB pack; without the older
           # files it is about 96 MiB, and every test job waits on this one (project-state#4566).
           fetch-depth: 0
           filter: blob:none
-      # The two scripts below import only node's own modules and run one package, turbo, for its dry run
-      # (ci-affected.mjs testedPackages): turbo alone, at the lockfile's version, instead of restoring the pnpm store and
-      # installing the workspace, 16 of this job's 35 s on main run 48201293167, while every test job waits on it
-      # (project-state#4566). A turbo that cannot answer makes the run wide (more tests, never fewer).
-      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
-        with:
-          node-version-file: .node-version
-      - name: turbo alone, at the lockfile's version
-        run: |
-          version=$(sed -nE 's/^  turbo@([0-9]+\.[0-9]+\.[0-9]+):$/\1/p' pnpm-lock.yaml | head -n 1)
-          if [ -z "$version" ]; then echo "::error::no turbo@<version> in pnpm-lock.yaml"; exit 1; fi
-          npm install --global --no-audit --no-fund "turbo@$version"
-          # The call ci-affected.mjs makes, answered without the workspace installed: a run that classifies wide never
-          # makes it, so it is made here on every run.
-          pnpm -s turbo run test --dry-run=json --filter=@intafaced/config | node -e "let s='';process.stdin.on('data',(d)=>(s+=d)).on('end',()=>{if(!JSON.parse(s).tasks.some((t)=>t.task==='test'&&t.package==='@intafaced/config'))process.exit(1)})"
-      # A push to main tests what changed since main's newest green CI run; none (the day's first run, a red full run
-      # since, no green run) tests everything, as every push to main did before (project-state#4566).
-      - id: base
-        name: Main's newest green run
+      # Compositional exact-input closure reuse & main base (project-state#4566): reuses PR CI runs on exact trees or
+      # disjoint exact-input closures across concurrent merges, runs only overlapping interaction tests in test-targeted,
+      # and falls back to ci-affected.mjs on wide overlap, global config, Rust, CI code, or daily full runs.
+      - id: reuse
+        name: Compositional exact-input closure & base
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: node tooling/ci/main-base.mjs
+        run: node tooling/ci/closure-reuse.mjs
+      # Pure-Node workspace reverse-dependency graph (tooling/ci/workspace-graph.mjs) runs on the runner's built-in
+      # Node with no pnpm/setup-node/turbo install (~14 s off the serial critical path of every run, project-state#4566).
       - id: cls
         name: Classify changed paths
+        if: steps.reuse.outputs.tests_mode != 'reuse' && steps.reuse.outputs.tests_mode != 'none' && steps.reuse.outputs.tests_mode != 'targeted'
         env:
-          MAIN_BASE: ${{ steps.base.outputs.sha }}
+          MAIN_BASE: ${{ steps.reuse.outputs.base_sha }}
         run: node tooling/ci/ci-affected.mjs --github-output
 
   # A bug fix's test, shown failing on the code before the fix (#11267): every changed file that is not a test goes back
@@ -426,7 +588,7 @@ jobs:
     name: Bug test on the base
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-24.04
-    timeout-minutes: 30 # healthy run: the install, the test databases and one package's tests, about 5 min; no bug, 1 min
+    timeout-minutes: 95 # healthy run: the install, the test databases and one package's tests, about 5 min; no bug, 1 min; up to 61 more for a spent API budget
     permissions:
       contents: read
       issues: read # the labels of the issues the pull request names
@@ -459,7 +621,7 @@ jobs:
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
       # Node with no pnpm cache: a run that finds no bug installs nothing, and setup-node's post step fails a run whose
       # pnpm store was never made (#13603). The cache comes with the install, in the setup-node below.
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .node-version
           package-manager-cache: false
@@ -468,6 +630,7 @@ jobs:
       - name: Which bug this fixes (rules from main)
         id: bug
         env:
+          API_BUDGET_WAIT_MIN: 61 # a spent hourly budget: wait for its reset (tooling/ci/api-budget.mjs)
           BASE: ${{ github.event.repository.default_branch }}
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
@@ -482,7 +645,7 @@ jobs:
           echo "script=$script" >> "$GITHUB_OUTPUT"
           node "$script" --which
       - if: steps.bug.outputs.issue != ''
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .node-version
           cache: pnpm
@@ -576,7 +739,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .node-version
       - name: Install the pinned toolchain
@@ -667,11 +830,254 @@ jobs:
           PARTS: ${{ needs.rust-parts.result }}
         run: '[ "$PARTS" = success ] || { echo "::error::the Rust parts finished $PARTS: the red one is a Rust (<part>) job of this run"; exit 1; }'
 
+  # Rust p99 (tooling/ci/rust-p99.mjs, project-state#4696): the svc-dex this pull request builds, timed by main's bench
+  # (the request mix and native client of dex-shadow.yml, the median of five rounds), keeps its whole-mix p99 under its ceiling in
+  # main's tooling/ci/ceilings.json. Only when the change reaches svc-dex (rust-scope.mjs); main's guard judges, the
+  # pull request's own only while main has none.
+  rust-p99:
+    name: Rust p99
+    needs: [changes]
+    if: github.event_name == 'pull_request' && needs.changes.outputs.rust == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25 # healthy run: about 4 min
+    permissions:
+      contents: read
+    env:
+      PR_HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
+      PR_HEAD_REF: ${{ github.event.pull_request.head.ref }}
+      PR_AUTHOR: ${{ github.event.pull_request.user.login }}
+      PR_AUTHOR_TYPE: ${{ github.event.pull_request.user.type }}
+      PR_COMMITS: ${{ github.event.pull_request.commits }}
+      PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+      MERGE_SHA: ${{ github.sha }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          fetch-depth: 0
+          filter: blob:none
+          persist-credentials: false
+      - name: Whether the change reaches svc-dex
+        id: reach
+        env:
+          RUST_CRATES: ${{ needs.changes.outputs.rust_crates }}
+        run: |
+          git fetch --no-tags --quiet origin "$MERGE_SHA" "$PR_HEAD_SHA"
+          git worktree add --detach -q "$RUNNER_TEMP/pr" "$MERGE_SHA"
+          scope=$(cd "$RUNNER_TEMP/pr" && rustup toolchain install > /dev/null && node tooling/ci/rust-scope.mjs $RUST_CRATES)
+          echo "the change builds: $scope"
+          if [[ " $scope " == *" --workspace "* || " $scope " == *" -p svc-dex "* ]]; then echo reach=true >> "$GITHUB_OUTPUT"; fi
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        if: steps.reach.outputs.reach == 'true'
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        if: steps.reach.outputs.reach == 'true'
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+      - name: Build main's bench and the pull request's svc-dex
+        if: steps.reach.outputs.reach == 'true'
+        run: |
+          set -euo pipefail
+          if [ ! -f tooling/ci/rust-p99.mjs ]; then echo "main has no tooling/ci/rust-p99.mjs yet: the pull request's own bench judges"; git checkout -q "$MERGE_SHA"; fi
+          pnpm install --frozen-lockfile
+          pnpm exec turbo run build --filter=@intafaced/svc-indexer...
+          rustup toolchain install
+          cargo build --release --manifest-path tooling/bench/shadow/drive-rs/Cargo.toml
+          (cd "$RUNNER_TEMP/pr" && rustup toolchain install && cargo build --release --locked -p svc-dex)
+      - name: Rust p99 ceiling (rules from main)
+        if: steps.reach.outputs.reach == 'true'
+        run: |
+          guard=tooling/ci/rust-p99.mjs
+          . tooling/bench/shadow/dex-env.sh
+          node "$guard" --dex "$RUNNER_TEMP/pr/target/release/svc-dex" \
+            --drive tooling/bench/shadow/drive-rs/target/release/shadow-drive --ceilings tooling/ci/ceilings.json
+
+  # F2 survivors (tooling/ci/f2-survivors.mjs, project-state#4696): a pull request that changes the test of a step F2
+  # planted a caught fault under replays that plant on its head (real-app-journeys.yml by hand on a branch it deletes when
+  # it ends), and fails when the step's test passes there and fails on the same plant at the merge base. Main's guard
+  # judges, the pull request's own only while main has none. A fork's pull request gets no write token: it does not run.
+  f2-survivors:
+    name: F2 survivors
+    if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-24.04
+    # healthy run: seconds when no planted step's test changed, about 20 min a replay round; plus up to 61 minutes for a
+    # spent API budget's reset (tooling/ci/api-budget.mjs, intafaced#15507)
+    timeout-minutes: 185
+    permissions:
+      contents: write # the replay branches f2/judge-<pr>-*, deleted when the job ends
+      actions: write # real-app-journeys.yml by hand on them, and their reports
+    env:
+      API_BUDGET_WAIT_MIN: 61 # a spent hourly budget: wait for its reset, never a ceiling broken (intafaced#15507)
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      PR: ${{ github.event.pull_request.number }}
+      PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+      PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+      GIT_AUTHOR_NAME: github-actions[bot]
+      GIT_AUTHOR_EMAIL: 41898282+github-actions[bot]@users.noreply.github.com
+      GIT_COMMITTER_NAME: github-actions[bot]
+      GIT_COMMITTER_EMAIL: 41898282+github-actions[bot]@users.noreply.github.com
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          fetch-depth: 0
+          filter: blob:none
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+      - name: F2 survivors ceiling (rules from main)
+        run: |
+          guard=tooling/ci/f2-survivors.mjs
+          if [ ! -f "$GITHUB_WORKSPACE/$guard" ]; then echo "main has no $guard yet: the pull request's own judges"; git fetch --no-tags --quiet origin "$PR_HEAD_SHA"; git checkout -q FETCH_HEAD; fi
+          node "$GITHUB_WORKSPACE/$guard" --base "$PR_BASE_SHA" --head "$PR_HEAD_SHA" --pr "$PR" --ceilings "$GITHUB_WORKSPACE/tooling/ci/ceilings.json"
+      - name: Delete the replay branches
+        if: always()
+        run: node "$GITHUB_WORKSPACE/tooling/ci/f2-survivors.mjs" --clean --pr "$PR" --head "$PR_HEAD_SHA"
+
+  # CI time (tooling/ci/ci-time.mjs, project-state#4696): the Doctrine gates step and the Tooling tests shards' steps, the
+  # gates' fixed work in every run, keep their summed time in this run under its ceiling in main's
+  # tooling/ci/ceilings.json, however the work is split. It reads the steps' times from
+  # GitHub and runs none of the pull request's code; the pull request's own copy judges only while main has none. Also on
+  # a push to main that ran the gates (no reuse), so main holds a reading project-state's scorer checks the ceiling against.
+  ci-time:
+    name: CI time
+    needs: [gates, tooling-tests]
+    if: ${{ !cancelled() && needs.gates.result != 'skipped' && needs.gates.outputs.reused == '' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 70 # healthy run: seconds; up to 61 minutes for a spent API budget's reset (tooling/ci/api-budget.mjs)
+    permissions:
+      contents: read
+      actions: read # this run's Doctrine gates and Tooling tests jobs and their step times
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          fetch-depth: 1
+          filter: blob:none
+          sparse-checkout: |
+            tooling/ci
+            tooling/scripts
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+      - name: CI time ceiling (rules from main)
+        env:
+          API_BUDGET_WAIT_MIN: 61 # a spent hourly budget: wait for its reset, never a ceiling broken (intafaced#15507)
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          guard=tooling/ci/ci-time.mjs
+          if [ ! -f "$GITHUB_WORKSPACE/$guard" ]; then echo "main has no $guard yet: the pull request's own judges"; git fetch --no-tags --quiet --depth 1 origin "$GITHUB_SHA"; git checkout -q FETCH_HEAD; fi
+          node "$GITHUB_WORKSPACE/$guard" --ceilings "$GITHUB_WORKSPACE/tooling/ci/ceilings.json"
+
+  # Phone desk cold (tooling/ci/phone-cold.mjs, project-state#4696): the desk this pull request's stack serves, opened
+  # cold at phone size by main's bench (desk-bench.yml's desk-phone-bench.mjs: Lighthouse's mobile throttling, over
+  # HTTP/2, five opens), keeps its usable median under its ceiling in main's tooling/ci/ceilings.json. Only when the
+  # change builds the Customer app, as Wire bytes; main's guard judges, the pull request's own only while main has none.
+  # A fork's pull request gets no repository secret, so its stack would refuse every money read; it does not run.
+  phone-cold:
+    name: Phone desk cold
+    needs: [changes]
+    if: github.event_name == 'pull_request' && needs.changes.outputs.customer == 'true' && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40 # healthy run: about 5 min, 9 when no Rust build is cached
+    permissions:
+      contents: read
+    env:
+      PR_HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
+      PR_HEAD_REF: ${{ github.event.pull_request.head.ref }}
+      PR_AUTHOR: ${{ github.event.pull_request.user.login }}
+      PR_AUTHOR_TYPE: ${{ github.event.pull_request.user.type }}
+      PR_COMMITS: ${{ github.event.pull_request.commits }}
+      PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+      MERGE_SHA: ${{ github.sha }}
+      # The owner's labelled TEST screening placeholder and the beta's stack settings, as desk-bench.yml starts its stack.
+      INTAFACED_SANCTIONS_REGIONS: ${{ secrets.INTAFACED_SANCTIONS_REGIONS }}
+      INTAFACED_SANCTIONS_LIST_SOURCE: ${{ secrets.INTAFACED_SANCTIONS_LIST_SOURCE }}
+      LOCAL_STACK_CUSTODY_LAYER: 'off'
+      LOCAL_STACK_PROFILE: launch-desk
+      LOCAL_STACK_USER_VENUE: 'on'
+      LOCAL_STACK_TEST_MARKETS: 'off'
+      LOCAL_STACK_VALUATION_PRICES: test
+      LOCAL_STACK_CHAIN_HISTORY: '3600'
+      LOCAL_STACK_CODE_REACH: 'off'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: ${{ startsWith(github.event.pull_request.head.ref, 'revert/auto-') && '0' || '1' }}
+          filter: ${{ startsWith(github.event.pull_request.head.ref, 'revert/auto-') && 'blob:none' || '' }}
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+      - name: Stack paths and pnpm next to node
+        run: |
+          {
+            echo "LOCAL_STACK_STATE=$RUNNER_TEMP/stack-state"
+            echo "LOCAL_STACK_NATS_BIN=$RUNNER_TEMP/nats-server"
+          } >> "$GITHUB_ENV"
+          ln -sf "$(command -v pnpm)" "$(dirname "$(command -v node)")/pnpm"
+      - name: Get a nats-server binary
+        uses: ./.github/actions/nats-server
+        with:
+          path: ${{ runner.temp }}/nats-server
+      - name: Install the pull request's stack and take main's bench
+        run: |
+          set -euo pipefail
+          git fetch --no-tags --quiet --depth=1 origin "${{ github.event.repository.default_branch }}"
+          git worktree add --detach -q "$RUNNER_TEMP/main" FETCH_HEAD
+          if [[ "$PR_HEAD_REF" == revert/auto-* ]]; then git fetch --no-tags --quiet origin "$PR_HEAD_SHA"; fi
+          pnpm install --frozen-lockfile
+      # The Rust services' release binaries, from the cache Real-app journeys keeps (its key and path, so main's entry is
+      # found): `start` checks each against the hash of its own inputs kept beside it (stack-bin-inputs.sha256) and builds
+      # again any that does not match, so a copy built from other source is never started. Building them all took 219 s
+      # of this job's 332 s stack start (run 48826146892), and this job was the longest path of the run (project-state#4696).
+      - name: The Rust builds' key
+        id: bins-key
+        run: |
+          id=$(git ls-files -s -- Cargo.lock Cargo.toml rust-toolchain.toml crates | sha256sum | cut -c1-24)
+          { echo "key=stack-bins-$RUNNER_OS-$id"; echo "prefix=stack-bins-$RUNNER_OS-"; } >> "$GITHUB_OUTPUT"
+      - name: Restore the Rust builds
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            crates/*/dist
+          key: ${{ steps.bins-key.outputs.key }}
+          restore-keys: ${{ steps.bins-key.outputs.prefix }}
+      - name: Install the browser
+        timeout-minutes: 15
+        uses: ./.github/actions/browser
+      - name: Start the pull request's stack (TEST funds only)
+        run: |
+          set -euo pipefail
+          node tooling/scripts/local-test-stack.mjs start --no-admin
+          node tooling/scripts/local-test-gates.mjs apply
+      - name: Phone desk cold ceiling (rules from main)
+        run: |
+          guard=tooling/ci/phone-cold.mjs
+          if [ -f "$RUNNER_TEMP/main/$guard" ]; then
+            (cd "$RUNNER_TEMP/main" && node "$RUNNER_TEMP/main/$guard" --app "$GITHUB_WORKSPACE" --ceilings "$RUNNER_TEMP/main/tooling/ci/ceilings.json")
+          else
+            echo "main has no $guard yet: the pull request's own bench judges"
+            node "$GITHUB_WORKSPACE/$guard" --app "$GITHUB_WORKSPACE" --ceilings "$GITHUB_WORKSPACE/tooling/ci/ceilings.json"
+          fi
+      - name: Stop the stack
+        if: always()
+        run: node tooling/scripts/local-test-stack.mjs stop || true
+
   build:
     name: Typecheck & build
+    # Skipped on exact-tree / exact-input closure reuse, non-product pushes, or targeted interaction runs (closure-reuse.mjs).
+    if: needs.changes.outputs.reused == '' && needs.changes.outputs.build_mode != 'reuse' && needs.changes.outputs.build_mode != 'none' && needs.changes.outputs.build_mode != 'targeted'
     runs-on: ubuntu-24.04
     timeout-minutes: 20 # healthy run: 4-11 min
     needs: [changes]
+    outputs:
+      customer: ${{ steps.cold-open.outputs.built }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -680,7 +1086,7 @@ jobs:
           fetch-depth: 0
           filter: blob:none
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .node-version
           cache: pnpm
@@ -711,7 +1117,7 @@ jobs:
       # dependents, turbo's ^build covering their dependencies, plus what a selected reader's tests read (--build-filters:
       # apps/admin's next build types its tests, which import other services' sources); docs only has nothing to build. Measured: the whole
       # repo took 3m50s to build plus 5m50s to typecheck, the slowest job of a PR run.
-      - name: Build
+      - name: Build & typecheck
         env:
           TURBO_RUN_SUMMARY: true
           MAIN_BASE: ${{ needs.changes.outputs.main_base }}
@@ -724,34 +1130,32 @@ jobs:
           # below are the ones a test job's build restores (tooling/ci/test-env.sh).
           while IFS= read -r line; do export "$line"; done < <(bash tooling/ci/test-env.sh)
           {
-          if [ "$FULL" = true ]; then pnpm build
+          if [ "$FULL" = true ]; then
+            pnpm turbo run build typecheck
           elif [ "$AFFECTED" = true ]; then
-            filters=()
-            while IFS= read -r f; do filters+=("--filter=$f"); done < <(node tooling/ci/ci-affected.mjs --build-filters)
-            pnpm turbo run build "${filters[@]}"
-          else echo "docs only: nothing to build"; fi
-          # On main, every package the test jobs build ('!./apps/*', as they filter), so main's saved entry holds
-          # them all: each test job restores main's entry and builds only what the pull request changed (#14586).
-          # With main's last entry restored, only what this commit changed is built; the rest is a cache hit.
+            build_filters=()
+            while IFS= read -r f; do build_filters+=("--filter=$f"); done < <(node tooling/ci/ci-affected.mjs --build-filters)
+            tc_filters=()
+            while IFS= read -r f; do tc_filters+=("--filter=$f"); done < <(node tooling/ci/ci-affected.mjs --filters)
+            if [ "${build_filters[*]}" = "${tc_filters[*]}" ]; then
+              pnpm turbo run build typecheck "${tc_filters[@]}"
+            else
+              extra=()
+              for bf in "${build_filters[@]}"; do
+                seen=false
+                for tf in "${tc_filters[@]}"; do [ "$bf" = "$tf" ] && seen=true && break; done
+                [ "$seen" = false ] && extra+=("$bf")
+              done
+              [ ${#extra[@]} -gt 0 ] && pnpm turbo run build "${extra[@]}"
+              pnpm turbo run build typecheck "${tc_filters[@]}"
+            fi
+          else echo "docs only: nothing to build or typecheck"; fi
+          # On main, every package the test jobs build ('!./apps/*', as they filter) plus @intafaced/customer for Look's
+          # base cache, so main's saved entry holds them all: each test job and Look build restores main's entry and builds
+          # only what the pull request changed (#14586, project-state#4859).
           if [ "$EVENT" = push ]; then pnpm turbo run build '--filter=!./apps/*'; fi
+          if [ "$EVENT" = push ]; then pnpm turbo run build --filter=@intafaced/customer; fi
           } 2>&1 | tee "$RUNNER_TEMP/build.log"
-      - name: Typecheck
-        env:
-          TURBO_RUN_SUMMARY: true
-          MAIN_BASE: ${{ needs.changes.outputs.main_base }}
-          FULL: ${{ needs.changes.outputs.full }}
-          AFFECTED: ${{ needs.changes.outputs.affected }}
-        run: |
-          set -o pipefail
-          while IFS= read -r line; do export "$line"; done < <(bash tooling/ci/test-env.sh)
-          {
-          if [ "$FULL" = true ]; then pnpm typecheck
-          elif [ "$AFFECTED" = true ]; then
-            filters=()
-            while IFS= read -r f; do filters+=("--filter=$f"); done < <(node tooling/ci/ci-affected.mjs --filters)
-            pnpm turbo run typecheck "${filters[@]}"
-          else echo "docs only: nothing to typecheck"; fi
-          } 2>&1 | tee -a "$RUNNER_TEMP/build.log"
       # Keeps only the cache entries this run's tasks named (.turbo/runs: every task's hash, hit or miss), then saves them
       # under this commit. A docs-only run ran no task and saves nothing.
       - name: Keep only this run's cache entries
@@ -774,6 +1178,20 @@ jobs:
         with:
           path: .turbo/cache
           key: turbo-main-${{ runner.os }}-${{ github.sha }}
+      - name: Key for main's Customer app look-dist-before cache
+        id: look-dist-key
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        run: |
+          if [ -f apps/customer/dist/index.html ]; then
+            { echo "ready=true"; echo "key=look-dist-before-$RUNNER_OS-$GITHUB_SHA"; } >> "$GITHUB_OUTPUT"
+          fi
+      - name: Save main's Customer app build for Look
+        if: steps.look-dist-key.outputs.ready == 'true'
+        continue-on-error: true
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: apps/customer/dist
+          key: ${{ steps.look-dist-key.outputs.key }}
       - name: Save this pull request's turbo cache
         if: steps.turbo-prune.outputs.tasks != '0' && github.event_name == 'pull_request'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -787,6 +1205,20 @@ jobs:
         run: |
           if [ -f apps/customer/dist/index.html ]; then pnpm --filter @intafaced/customer test:deployment
           else echo "the Customer app was not built: nothing to test"; fi
+      # The Customer app's first open as built here, for the Wire bytes job, which measures it with main's guard in a job
+      # that runs none of this pull request's code (project-state#4696, #4413).
+      - name: Keep the Customer app's first open
+        id: cold-open
+        if: github.event_name == 'pull_request'
+        run: if [ -f apps/customer/dist/index.html ]; then echo built=true >> "$GITHUB_OUTPUT"; fi
+      - if: steps.cold-open.outputs.built == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: customer-cold-open
+          path: |
+            apps/customer/dist/index.html
+            apps/customer/dist/assets/
+          retention-days: 1
       # The tooling tests that read a build (NEEDS_BUILD in tooling/scripts/tooling-tests.mjs; the Doctrine gates job runs
       # the rest unbuilt). Each runs when the build output it names is there: a change that builds none of what a test
       # reads cannot move what it checks (tooling-tests.test.mjs proves each one's inputs build its output). A build of the
@@ -817,6 +1249,60 @@ jobs:
           sed -E 's/\x1b\[[0-9;]*m//g' "$RUNNER_TEMP/build.log" | { grep -E 'error TS[0-9]+' || true; } | sed -E 's/^@intafaced\///' |
             sort -u | head -n 10 | cut -c1-300 | sed 's/^/::error title=Type error::/'
 
+  test-targeted:
+    name: Targeted tests
+    if: needs.changes.outputs.tests_mode == 'targeted'
+    needs: [changes]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: ${{ needs.changes.outputs.targeted_bare != 'true' && 'postgres:16-alpine' || '' }}
+        env:
+          POSTGRES_USER: intafaced
+          POSTGRES_PASSWORD: intafaced
+          POSTGRES_DB: intafaced
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -h 127.0.0.1 -p 5432 -U intafaced"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+      redis:
+        image: ${{ needs.changes.outputs.targeted_bare != 'true' && 'redis:7-alpine' || '' }}
+        ports: ['6379:6379']
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 2
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - uses: ./.github/actions/test-infra
+        if: needs.changes.outputs.targeted_bare != 'true'
+      - name: Test environment, no services
+        if: needs.changes.outputs.targeted_bare == 'true'
+        run: bash tooling/ci/test-env.sh >> "$GITHUB_ENV"
+      - name: Restore main's turbo cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .turbo/cache
+          key: turbo-main-${{ runner.os }}-${{ github.sha }}
+          restore-keys: turbo-main-${{ runner.os }}-
+      - name: Run targeted interaction/affected tests
+        env:
+          TARGETED_TESTS: ${{ needs.changes.outputs.targeted_tests }}
+          TARGETED_BUILD_DIRS: ${{ needs.changes.outputs.targeted_build_dirs }}
+        run: node tooling/ci/run-targeted-tests.mjs
+
   test-full:
     # A run-everything change (full, and a full push to main) splits the suite SHARD_COUNT ways (ci-affected.mjs), one job each, by the package
     # lists in tooling/ci/test-shards.mjs: the first shards hold whole packages, then one shard per piece of the packages too
@@ -827,7 +1313,7 @@ jobs:
     # dependents and the readers in tooling/ci/test-read-edges.json. The seal reads the matrix as one job (green only
     # when every shard is) and fails a skipped one unless the classifier said there was nothing to test.
     name: Tests (${{ matrix.shard }})
-    if: needs.changes.outputs.full == 'true' || needs.changes.outputs.affected == 'true'
+    if: (needs.changes.outputs.full == 'true' || needs.changes.outputs.affected == 'true') && needs.changes.outputs.tests_mode != 'reuse' && needs.changes.outputs.tests_mode != 'none' && needs.changes.outputs.tests_mode != 'targeted'
     needs: [changes]
     strategy:
       fail-fast: false # a red shard must not hide what the others found
@@ -873,14 +1359,16 @@ jobs:
           # (`Main's tip` below). Main's whole history is a 464 MiB pack, 16 of the 23 s a shard spent checking out (main run
           # 48079778796, project-state#4566). A `changed` shard diffs against its merge-base with main: it keeps it all.
           fetch-depth: ${{ matrix.shard == 'changed' && '0' || '2' }}
-      # The anvil image pulls while pnpm and node set up, not after (tooling/ci/prepull-images.sh).
-      - run: bash tooling/ci/prepull-images.sh
+          filter: ${{ matrix.shard == 'changed' && 'blob:none' || '' }}
+      # The anvil image pulls while pnpm and node set up, not after (tooling/ci/prepull-images.sh), only on shards that use EVM.
+      - if: ${{ contains(fromJSON(needs.changes.outputs.evm || '["changed"]'), matrix.shard) }}
+        run: bash tooling/ci/prepull-images.sh
       - name: Main's tip
         # svc-identity's closure test diffs against origin/main, which a shallow checkout of a pull request lacks.
         if: matrix.shard != 'changed'
         run: git fetch --no-tags --quiet --depth=1 origin +refs/heads/main:refs/remotes/origin/main
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .node-version
           cache: pnpm
@@ -888,6 +1376,9 @@ jobs:
 
       - uses: ./.github/actions/test-infra
         if: ${{ !contains(fromJSON(needs.changes.outputs.bare || '[]'), matrix.shard) }}
+        with:
+          evm: ${{ contains(fromJSON(needs.changes.outputs.evm || '["changed"]'), matrix.shard) && 'true' || 'false' }}
+          java: ${{ contains(fromJSON(needs.changes.outputs.java || '["changed"]'), matrix.shard) && 'true' || 'false' }}
       # The same test environment without the services: turbo's hashes match main's cache, and REQUIRE_POSTGRES and
       # REQUIRE_EVM_CHAIN make a test that starts to probe either fail on the missing server instead of skipping.
       - name: Test environment, no services (this shard's tests use none)
@@ -907,7 +1398,10 @@ jobs:
             node tooling/ci/test-shards.mjs --shard "$SHARD" > "$RUNNER_TEMP/filters.txt"
             node tooling/ci/test-shards.mjs --vitest-shard "$SHARD" > "$RUNNER_TEMP/piece.txt"
             if [ -s "$RUNNER_TEMP/piece.txt" ]; then echo "piece $(cat "$RUNNER_TEMP/piece.txt") of its package's test files"; fi
-            if grep -qx '@intafaced/svc-protocol' "$RUNNER_TEMP/filters.txt"; then echo 'protocol=true' >> "$GITHUB_OUTPUT"; fi
+            if grep -qx '@intafaced/svc-protocol' "$RUNNER_TEMP/filters.txt"; then
+              piece=$(cat "$RUNNER_TEMP/piece.txt")
+              if [ -z "$piece" ] || [[ "$piece" == 1/* ]]; then echo 'protocol=true' >> "$GITHUB_OUTPUT"; fi
+            fi
           fi
           echo "packages for $SHARD:"; cat "$RUNNER_TEMP/filters.txt"
           # An empty list would make the build and `pnpm test` below run unfiltered, i.e. the whole suite again.
@@ -1115,6 +1609,111 @@ jobs:
   # The look gate on the rooms a pull request changes (#9325; look-pr.yml): before and after pictures for the CI review,
   # and red when the head adds a finding on a new-look page. Only when the change draws a Customer room or the kit
   # (ci-affected.mjs reachesLook); the seal needs it green then.
+  # Wire bytes (tooling/ci/ceilings.mjs coldOpen, project-state#4696): what the Customer app's first open loads, brotli,
+  # stays under its ceiling in main's tooling/ci/ceilings.json. It measures the build job's copy with main's guard and
+  # runs none of the pull request's code; Rules from main judges a raised or dropped ceiling.
+  wire:
+    name: Wire bytes
+    needs: [changes, build]
+    if: github.event_name == 'pull_request' && needs.build.outputs.customer == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10 # healthy run: under a minute
+    permissions:
+      contents: read
+      actions: read # the build job's artifact
+    env:
+      PR_HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
+      PR_HEAD_REF: ${{ github.event.pull_request.head.ref }}
+      PR_AUTHOR: ${{ github.event.pull_request.user.login }}
+      PR_AUTHOR_TYPE: ${{ github.event.pull_request.user.type }}
+      PR_COMMITS: ${{ github.event.pull_request.commits }}
+      PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          fetch-depth: 0
+          filter: blob:none
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: customer-cold-open
+          path: ${{ runner.temp }}/customer
+      - name: Wire bytes ceiling (rules from main)
+        run: |
+          git fetch --no-tags --quiet origin "$PR_HEAD_SHA"
+          guard=tooling/ci/wire-bytes.mjs
+          [ -f "$GITHUB_WORKSPACE/$guard" ] || { echo "main has no $guard yet: nothing to judge by"; exit 0; }
+          node "$GITHUB_WORKSPACE/$guard" "$RUNNER_TEMP/customer" "$GITHUB_WORKSPACE/tooling/ci/ceilings.json"
+
+  # The change beside main as it is now (tooling/ci/merged-tests.mjs; project-state#4687). Two changes that each pass alone
+  # can fail together, and that is how main's CI broke about 30 times in the 30 days to 12 Dec 2026. The run's first
+  # attempt does nothing: the merge seal re-runs this one job, last, when main has changed the customer app or a package
+  # since (ci-jobs-seal.mjs mergedVerdict). It then merges the head onto main afresh and runs only what both sides reach.
+  # Main may move on for 30 minutes after it, so this is never a queue.
+  merged:
+    name: Merged with main
+    if: github.event_name == 'pull_request' && !startsWith(github.base_ref, 'volt/')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40 # healthy run: seconds when nothing meets, else 4 to 15 min
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: github.run_attempt != '1'
+        with:
+          fetch-depth: 0
+          filter: blob:none
+          persist-credentials: false
+      - name: The head merged onto main as it is now
+        if: github.run_attempt != '1'
+        run: |
+          echo "TESTED_ON=$(git rev-parse HEAD^1)" >> "$GITHUB_ENV"
+          head=$(git rev-parse --verify HEAD^2)
+          git fetch --no-tags --quiet origin +refs/heads/main:refs/remotes/origin/main
+          git worktree add --quiet --detach "$RUNNER_TEMP/rules" refs/remotes/origin/main
+          echo "PICKS=$RUNNER_TEMP/rules/tooling/ci/merged-tests.mjs" >> "$GITHUB_ENV"
+          if [ ! -f "$RUNNER_TEMP/rules/tooling/ci/merged-tests.mjs" ]; then echo PICKS=tooling/ci/merged-tests.mjs >> "$GITHUB_ENV"; fi
+          git checkout --quiet --detach refs/remotes/origin/main
+          if ! git -c user.name=ci -c user.email=ci@invalid merge --quiet --no-ff --no-edit "$head"; then
+            echo "::error title=Merged with main::$head no longer merges with main: merge origin/main and push"
+            exit 1
+          fi
+      - name: What the change and newer main both reach
+        id: pick
+        if: github.run_attempt != '1'
+        run: node "$PICKS" pick "$TESTED_ON"
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        if: steps.pick.outputs.any == 'true'
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        if: steps.pick.outputs.any == 'true'
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+        if: steps.pick.outputs.any == 'true'
+      - name: Restore main's turbo cache
+        if: steps.pick.outputs.any == 'true'
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .turbo/cache
+          key: turbo-main-${{ runner.os }}-${{ github.sha }}
+          restore-keys: turbo-main-${{ runner.os }}-
+      - name: Build what the customer app's tests load, the services they read included
+        if: steps.pick.outputs.any == 'true'
+        run: |
+          bash tooling/ci/test-env.sh >> "$GITHUB_ENV"
+          while IFS= read -r line; do export "$line"; done < <(bash tooling/ci/test-env.sh)
+          pnpm exec turbo run build '--filter=!./apps/*' --output-logs=errors-only
+      - name: Install the browser
+        if: steps.pick.outputs.browser == 'true'
+        timeout-minutes: 15
+        uses: ./.github/actions/browser
+      - name: The change and newer main together
+        if: steps.pick.outputs.any == 'true'
+        run: node "$PICKS" run "$TESTED_ON"
+
   look:
     name: Look
     needs: [changes]
@@ -1139,9 +1738,31 @@ jobs:
       actions: read # the CI review's runs and their jobs on the head (ci-review.yml); no comment or status is read
       pull-requests: read # the changed files, to tell whether this change needs the independent review or a full journeys run
       issues: read # the journeys verdict a shared-setup change needs reads the regression issues the baseline names
-    needs: [changes, gates, rules, build, test-full, rust, look]
+    needs:
+      [
+        changes,
+        gates,
+        tooling-tests,
+        tooling-tests-main,
+        tooling-targeted,
+        rules,
+        build,
+        test-full,
+        test-targeted,
+        rust,
+        look,
+      ]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        with:
+          fetch-depth: 1
+          filter: blob:none
+          sparse-checkout: |
+            tooling/ci
+            tooling/scripts
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: github.event_name != 'push' || github.ref != 'refs/heads/main'
       - name: Require needed jobs
         id: needed
         # On a pull request this only repeats a red job of this run, which is the builder's wake already, and merge-seal.yml
@@ -1154,12 +1775,20 @@ jobs:
           LOOK: ${{ needs.changes.outputs.look }}
           CHANGES: ${{ needs.changes.result }}
           GATES: ${{ needs.gates.result }}
+          TOOLING_TESTS: ${{ (github.event_name == 'push' && github.ref == 'refs/heads/main') && needs.tooling-tests-main.result || needs.tooling-tests.result }}
+          TOOLING_TARGETED: ${{ needs.tooling-targeted.result }}
+          TOOLING_MODE: ${{ needs.changes.outputs.tooling_mode }}
+          TESTS_MODE: ${{ needs.changes.outputs.tests_mode }}
+          BUILD_MODE: ${{ needs.changes.outputs.build_mode }}
           RULES: ${{ github.event_name == 'pull_request' }}
           RULES_RESULT: ${{ needs.rules.result }}
           BUILD: ${{ needs.build.result }}
           T_FULL: ${{ needs.test-full.result }}
+          T_TARGETED: ${{ needs.test-targeted.result }}
           RUST_RESULT: ${{ needs.rust.result }}
           LOOK_RESULT: ${{ needs.look.result }}
+          REUSED: ${{ needs.changes.outputs.reused }}
+          GATES_REUSED: ${{ needs.gates.outputs.reused }}
         run: node tooling/ci/ci-affected.mjs --seal
       # The default branch's copy of the seal's scripts, which decide the two steps below whatever the pull request changes.
       - name: The default branch's seal scripts
@@ -1205,7 +1834,7 @@ jobs:
   seal-start:
     name: Start the seal
     # prettier-ignore
-    needs: [changes, gates, rules, build, test-full, rust-parts, rust, look, bug-test, merge-seal]
+    needs: [changes, gates, tooling-tests, tooling-tests-main, tooling-targeted, rules, build, wire, test-full, test-targeted, rust-parts, rust, rust-p99, phone-cold, ci-time, f2-survivors, look, bug-test, merged, merge-seal]
     if: ${{ !cancelled() && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && !startsWith(github.base_ref, 'volt/') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 70 # healthy run: seconds; up to 4 minutes for a seal already running, up to 61 for a spent API budget's reset

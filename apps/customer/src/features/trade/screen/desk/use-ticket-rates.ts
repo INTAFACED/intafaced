@@ -4,14 +4,8 @@ import { venueCopy } from '../../venue/venue-copy';
 import type { VenueMarket, VenueUp } from '../../venue-api';
 import { ticketRates, type TicketRates } from './ticket-fees';
 
-/** The venue's fee page changes with its schedule, not by the second. */
 const PUBLIC_FEES_POLL_MS = 60_000;
 
-/**
- * The rates a spot ticket states before review (`ticketRates`), and the desk header's fee line with the same rates: a
- * venue that charges by tier gives a market no rate of its own, so its public fee page, read with no account, names a
- * new account's rate there.
- */
 export function useTicketRates(market: VenueMarket, status: VenueUp): { rates: TicketRates | null; feeLine: string } {
   const { t: v } = venueCopy.useCopy();
   const venue = useVenueApi();

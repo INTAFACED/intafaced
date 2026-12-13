@@ -6,7 +6,6 @@ import { SCREENS } from '@/lib/founder-ops/screens';
 export function PageFinder() {
   const dialog = useRef<HTMLDialogElement>(null);
   const [query, setQuery] = useState('');
-  // Ctrl K belongs to the console-wide command palette, which lists these pages too; this button stays for the merchant desk.
   const ready = useHydrated();
   return (
     <>

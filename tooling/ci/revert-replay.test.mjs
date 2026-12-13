@@ -1,12 +1,3 @@
-// node --test tooling/ci/revert-replay.test.mjs
-//
-// The scorer for "no break a pull request's own checks could catch reaches main": every revert on main in the 30 days
-// to 5 Dec 2026 (25), replayed. A revert whose cause a pull request's own journeys run could have caught is replayed
-// through this checkout's journeyTouch and pullPick with the inputs its touch job read (fixtures/revert-replay-30-days.json
-// says how each was read): `catch` must run the journey that broke, and a change that stops it fails here; `open` is a
-// break the rules still miss, each with its reason, and catching one fails here too until it moves to `catch`, so the
-// count stays true. Every other revert is the floor: a break no pull request's own check could have caught, each with
-// its class and the evidence for it.
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
@@ -16,7 +7,6 @@ import { journeyTouch, namedInputs, namedJourneyIds, pullPick } from './journey-
 const F = JSON.parse(readFileSync(new URL('./fixtures/revert-replay-30-days.json', import.meta.url), 'utf8'));
 const idOf = (f) => JOURNEY_TEST.exec(`apps/customer/tests/real-app/${f}`)?.[1];
 
-/** What the reverted pull request's own journeys run runs under this checkout's rules. */
 const replay = (c) => {
   const journeyFiles = new Set([...F.map.journeys, ...c.added]);
   const named = namedInputs({ ids: namedJourneyIds({ title: c.title, branch: c.branch }), journeyFiles });

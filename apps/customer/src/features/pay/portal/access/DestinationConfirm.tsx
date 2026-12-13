@@ -2,10 +2,6 @@ import { Button, Field } from '@intafaced/ui/lit';
 import { stepUpCopy } from './step-up-copy';
 import type { DestinationProof } from './destination-step-up';
 
-/**
- * Inside the destination review: the authenticator code, or a passkey instead. The review's own button then confirms
- * and saves in one go. The code is the owner's to type each time: it is cleared after every try, right or wrong.
- */
 export function DestinationConfirm({
   proof,
   onChange,

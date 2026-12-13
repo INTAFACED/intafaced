@@ -2,7 +2,6 @@ import { useId } from 'react';
 import type { DeskWorkspaceV2 } from '@intafaced/contracts/desk-layouts-preferences';
 import { belowOf } from '../layouts';
 
-/** An empty desk: a dotted page with a plus. */
 export function ScratchArt() {
   const dots = useId();
   return (
@@ -19,7 +18,6 @@ export function ScratchArt() {
   );
 }
 
-/** A small drawing of a layout's panels, from its own grid: the chart panels marked, the rest plain. */
 export function PresetArt({ desk }: { desk: DeskWorkspaceV2 }) {
   return (
     <span className="pd-preset-art" aria-hidden="true">

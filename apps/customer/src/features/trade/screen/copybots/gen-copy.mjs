@@ -1,4 +1,3 @@
-// Builds copy.ts from every English string the Copy and Bots rooms pass to t(). Key = the English text.
 import fs from 'node:fs';
 const dir = new URL('./', import.meta.url).pathname;
 const files = fs
