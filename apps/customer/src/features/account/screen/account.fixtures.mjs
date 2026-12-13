@@ -299,3 +299,20 @@ export const settled = {
   'kyc.tradingChecks.read': () => ({ state: 'cleared', country: 'US', listSet: true }),
   'withdrawal.tierLimits': () => ({ enforced: false, limits: [] }),
 };
+
+const ago = (minutes) => new Date(Date.now() - minutes * 60_000).toISOString();
+const LAPTOP = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/140.0 Safari/537.36';
+const PHONE = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1 Version/18.0 Mobile Safari/604.1';
+export const me = () => ({ userId: owner, handle: 'test_friend', emailVerified: true, createdAt: ago(53 * 24 * 60) });
+export const profile = () => ({ displayName: 'Tester 4821', locale: 'en', region: null, version: 1 });
+export const securityLog = ({ limit = 100 } = {}) => ({ events: testSecurityLog().slice(0, limit), more: false });
+function testSecurityLog() {
+  const event = (id, kind, minutes, rest = {}) => ({ id, kind, at: ago(minutes), method: null, subject: null, userAgent: null, ...rest });
+  return [
+    event('signed_in:1', 'signed_in', 60, { method: 'passkey', userAgent: LAPTOP }),
+    event('signed_in:2', 'signed_in', 185, { method: 'passkey', userAgent: PHONE }),
+    event('key_created:1', 'api_key_created', 4 * 24 * 60, { subject: 'Tax export' }),
+    event('factor:1', 'totp_added', 53 * 24 * 60),
+    event('signed_in:3', 'signed_in', 53 * 24 * 60 + 5, { method: 'sign_up', userAgent: LAPTOP }),
+  ];
+}

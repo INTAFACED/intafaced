@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import {
   apiKeys,
   attempts,
+  developerKeys,
   failure,
   settled,
   kyc,
@@ -12,11 +13,13 @@ import {
   noSessions,
   passkeys,
   perks,
+  me,
+  profile,
   rank,
   recentSessions,
+  securityLog,
   trpc,
 } from './account.fixtures.mjs';
-import { TRPC } from '../../../../tests/real-app/look-fixtures.mjs';
 
 const shots = process.env.ACCOUNT_SHOTS ?? join(tmpdir(), 'intafaced-account-shots');
 mkdirSync(shots, { recursive: true });
@@ -37,10 +40,10 @@ const defaults = {
   'rank.get': () => rank(),
   'rank.perks': () => perks(),
   'subAccounts.list': () => [],
-  me: TRPC['identity:me'],
-  'profile.get': TRPC['identity:profile.get'],
-  securityLog: TRPC['identity:securityLog'],
-  'developerKeys.list': TRPC['identity:developerKeys.list'],
+  me: () => me(),
+  'profile.get': () => profile(),
+  securityLog: (input) => securityLog(input),
+  'developerKeys.list': () => developerKeys(),
   'webauthn.list': () => passkeys(),
   listSessions: () => recentSessions(),
   'kyc.status': () => kyc('basic', [kycRecord()]),
