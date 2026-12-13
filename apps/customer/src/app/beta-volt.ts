@@ -69,10 +69,32 @@ export type BetaNeed = 'business' | 'venue' | 'staking' | 'vaults';
 export type BetaAccess = Readonly<Record<BetaNeed, boolean>>;
 const NONE: BetaAccess = { business: false, venue: false, staking: false, vaults: false };
 let access: BetaAccess = NONE;
+const listeners = new Set<() => void>();
+let queued = false;
 
 export function betaAccess(): BetaAccess {
   return access;
 }
+export function subscribeBetaAccess(listener: () => void): () => void {
+  listeners.add(listener);
+  return () => {
+    listeners.delete(listener);
+  };
+}
 export function setBetaAccess(next: Partial<BetaAccess>): void {
-  access = { ...NONE, ...next };
+  const updated: BetaAccess = { ...NONE, ...next };
+  if (
+    updated.business === access.business &&
+    updated.venue === access.venue &&
+    updated.staking === access.staking &&
+    updated.vaults === access.vaults
+  )
+    return;
+  access = updated;
+  if (listeners.size === 0 || queued) return;
+  queued = true;
+  queueMicrotask(() => {
+    queued = false;
+    for (const listener of listeners) listener();
+  });
 }

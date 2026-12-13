@@ -1,4 +1,4 @@
-import { Component, lazy, Suspense, type MouseEvent, type ReactNode } from 'react';
+import { Component, lazy, Suspense, useSyncExternalStore, type MouseEvent, type ReactNode } from 'react';
 import { lazyRoom, retryFailedRooms } from '../shared/lazy-room';
 import { Page, EmptyState, Button } from '../shared/ui';
 import { RoomLoading } from './RoomLoading';
@@ -15,7 +15,7 @@ import { useCustomerRoomArrival } from '../shared/room-arrival';
 import { useWhenSet } from '../shared/outside';
 import { useDocumentTitle } from '../shared/document-title';
 import { betaAddressRedirect, blockedFeatureFor, hiddenFeatureFor, isDevBuild, type Feature } from './feature-registry';
-import { betaRooms } from './beta-volt';
+import { betaAccess, betaRooms, subscribeBetaAccess } from './beta-volt';
 import { LegacyRoom, preloadAccountRoutes, type LegacyArea } from './LegacyRoom';
 import { matchPath } from './path-match';
 import { preloadScreen, screens } from './screens';
@@ -133,6 +133,7 @@ export function App() {
   const room = findRoom(path);
   const web3Frame = room?.area === 'web3' && !inExchangeFrame(path);
   const { api, session, restoring, restoreFailed, retryRestore } = useSession();
+  useSyncExternalStore(subscribeBetaAccess, betaAccess, betaAccess);
   const betaEnabled = betaRooms() !== undefined;
   const dev = isDevBuild();
   const devFeatures = dev && path === '/dev/features';

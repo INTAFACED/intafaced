@@ -1,5 +1,7 @@
 import './more-hub.css';
+import { useSyncExternalStore } from 'react';
 import { OverviewTemplate } from '@intafaced/ui/lit/templates';
+import { betaAccess, subscribeBetaAccess } from '../../../app/beta-volt';
 import type { ScreenProps } from '../../../app/screen-types';
 import { moreCopy } from './copy';
 import { defaultDeskPair, doorLabel, markMenuSpotNavigation, roomTitle } from '../../../app/navigation';
@@ -14,6 +16,7 @@ export default function MoreScreen(_props: ScreenProps) {
 const DEFAULT_SPOT_HREF = `/trade/spot/${defaultDeskPair}`;
 
 export function MoreHub({ states }: { states: Record<string, RoomState> }) {
+  useSyncExternalStore(subscribeBetaAccess, betaAccess, betaAccess);
   const { t } = moreCopy.useCopy();
   const { language } = usePreferences();
   const groupLabel = (id: ServiceGroupId) => (id === 'Account' || id === 'Web3' || id === 'Information' ? t(id) : doorLabel(id, language));
