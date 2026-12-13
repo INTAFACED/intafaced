@@ -1,5 +1,6 @@
 // World: gates, restart
 import { test, expect } from './journey.mjs';
+import { connectBrowserWallet, openBrowserWallet, walletSection } from './wallet-page.mjs';
 import { restartService, tool } from './stack.mjs';
 import { installTestWallet, TEST_WALLET } from './test-wallet.mjs';
 
@@ -140,11 +141,16 @@ test(`${J} #4 Connect wallet lists the browser wallet by its own name; connectin
     announce();
   });
   await page.goto('/wallet');
-  await expect(page.getByRole('button', { name: `Connect ${TEST_WALLET.name}`, exact: true })).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Connect TEST Other Wallet', exact: true })).toBeVisible();
-  await page.getByRole('button', { name: `Connect ${TEST_WALLET.name}`, exact: true }).click();
-  await expect(page.locator('[data-wallet-address]')).toHaveText(wallet.address);
-  await expect(page.locator('[data-wallet-network="ok"]')).toHaveText('Base Sepolia test network. Testnet only.');
+  const offered = await openBrowserWallet(page);
+  await expect(offered.getByRole('button', { name: `Connect ${TEST_WALLET.name}`, exact: true })).toBeVisible();
+  await expect(offered.getByRole('button', { name: 'Connect TEST Other Wallet', exact: true })).toBeVisible();
+  await offered.getByRole('button', { name: `Connect ${TEST_WALLET.name}`, exact: true }).click();
+  await expect(offered).toHaveCount(0);
+  const connected = await openBrowserWallet(page);
+  await expect(connected.locator('[data-wallet-address]')).toHaveText(wallet.address);
+  await expect(connected.locator('[data-wallet-network="ok"]')).toHaveText('Base Sepolia test network. Testnet only.');
+  // The Web3 rooms' header names the same wallet.
+  await page.goto('/dex');
   await expect(walletChip(page)).toHaveText(`${TEST_WALLET.name} · ${wallet.address.slice(0, 6)}…${wallet.address.slice(-4)}`);
   await expect.poll(async () => (await walletChip(page).textContent()).split(' · ')[1]).toMatch(SHORT);
 });
@@ -154,19 +160,24 @@ test(`${J} #5 a wallet switched to Ethereum mainnet reads "Wrong network" with a
 }) => {
   const wallet = await installTestWallet(page, { chainId: 84532 });
   const short = `${wallet.address.slice(0, 6)}…${wallet.address.slice(-4)}`;
-  await page.goto('/wallet');
-  await page.getByRole('button', { name: `Connect ${TEST_WALLET.name}`, exact: true }).click();
+  await connectBrowserWallet(page);
+  // The chip is in the header of the Web3 rooms; the same page, so the wallet stays on the network it is switched to.
+  await walletSection(page, 'Activity');
   await expect(walletChip(page)).toHaveText(`${TEST_WALLET.name} · ${short}`);
 
   await wallet.setChain(1);
   await expect(walletChip(page)).toHaveText(`Wrong network · ${short}`);
-  await expect(page.locator('[data-wallet-network="chain_mismatch"]')).toHaveText(
+  await page.goBack();
+  const sheet = await openBrowserWallet(page);
+  await expect(sheet.locator('[data-wallet-network="chain_mismatch"]')).toHaveText(
     'This wallet is on another network. Switch it to Base Sepolia test network to continue.',
   );
-  await page.getByRole('button', { name: 'Switch network', exact: true }).click();
-  await expect(walletChip(page)).toHaveText(`${TEST_WALLET.name} · ${short}`);
-  await expect(page.locator('[data-wallet-network="ok"]')).toHaveText('Base Sepolia test network. Testnet only.');
+  await sheet.getByRole('button', { name: 'Switch network', exact: true }).click();
+  await expect(sheet.locator('[data-wallet-network="ok"]')).toHaveText('Base Sepolia test network. Testnet only.');
   await expect(page.getByRole('button', { name: 'Switch network', exact: true })).toHaveCount(0);
+  await page.keyboard.press('Escape');
+  await walletSection(page, 'Activity');
+  await expect(walletChip(page)).toHaveText(`${TEST_WALLET.name} · ${short}`);
   await expect(networkChip(page)).toHaveText('Base Sepolia test network · Testnet only');
 });
 
@@ -344,7 +355,7 @@ test(`${J} #8 from a blocked region every Protocol read refuses with the notice 
     }, blocked.address);
     for (const read of reads) expect(read, read.proc).toMatchObject({ status: 403, code: 'denied.region_blocked', data: null });
     // No signing action is offered: no permit form, no representation to accept, and the wallet is never asked.
-    await regionPage.getByRole('button', { name: 'Approvals', exact: true }).click();
+    await walletSection(regionPage, 'Approvals');
     await expect(regionPage.locator('main')).toContainText('no signing action is offered');
     await expect(regionPage.locator('[data-form="permit"]')).toHaveCount(0);
     await expect(regionPage.getByRole('button', { name: 'Review and sign', exact: true })).toHaveCount(0);
@@ -358,10 +369,8 @@ test(`${J} #8 from a blocked region every Protocol read refuses with the notice 
 
   // The allowed-region run.
   const wallet = await installTestWallet(page, { chainId: 84532, tokens: [TEST_TOKEN] });
-  await page.goto('/wallet');
-  await page.getByRole('button', { name: `Connect ${TEST_WALLET.name}`, exact: true }).click();
-  await expect(page.locator('[data-wallet-address]')).toHaveText(wallet.address);
-  await page.getByRole('button', { name: 'Approvals', exact: true }).click();
+  await connectBrowserWallet(page);
+  await walletSection(page, 'Approvals');
   const form = page.locator('[data-form="permit"]');
   await fillPermit(form);
   await form.getByRole('button', { name: 'Review and sign', exact: true }).click();
@@ -411,10 +420,8 @@ test(`${J} #9 a typed-data request shows token, amount, spender and expiry befor
   page,
 }) => {
   const wallet = await installTestWallet(page, { chainId: 84532, tokens: [TEST_TOKEN] });
-  await page.goto('/wallet');
-  await page.getByRole('button', { name: `Connect ${TEST_WALLET.name}`, exact: true }).click();
-  await expect(page.locator('[data-wallet-address]')).toHaveText(wallet.address);
-  await page.getByRole('button', { name: 'Approvals', exact: true }).click();
+  await connectBrowserWallet(page);
+  await walletSection(page, 'Approvals');
 
   const form = page.locator('[data-form="permit"]');
   await fillPermit(form);

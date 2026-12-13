@@ -1,6 +1,7 @@
 // World: book, restart, stack
 import { keccak256, toHex } from 'viem';
 import { test, expect } from './journey.mjs';
+import { walletSection } from './wallet-page.mjs';
 import { ADMIN, founderSignIn } from './admin.mjs';
 import { signIn } from './desk.mjs';
 import { CHAIN_ID, TOKEN_USD, testChain } from './dex.mjs';
@@ -98,7 +99,7 @@ async function connectWallet(page, who, privateKey) {
   await installTestWallet(page, { chainId: CHAIN_ID, privateKey, rpcUrl: testChain().gateUrl });
   await signIn(page, who);
   await page.goto('/wallet');
-  await page.getByRole('button', { name: 'Venue account', exact: true }).click();
+  await walletSection(page, 'Venue account');
   await expect(page).toHaveURL(/\/wallet\/venue$/);
   await page.getByRole('button', { name: new RegExp(`Connect ${TEST_WALLET.name}`) }).click();
   await page.getByRole('button', { name: /Connect to my account/ }).click();

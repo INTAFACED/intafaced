@@ -1,7 +1,8 @@
 // World: none
 import { test, expect } from './journey.mjs';
+import { connectBrowserWallet } from './wallet-page.mjs';
 import { CHAIN_ID, TOKEN_A, TOKEN_B, UNBUILT, connectWallet, dexRun } from './dex.mjs';
-import { installTestWallet, testWalletKey, TEST_WALLET } from './test-wallet.mjs';
+import { installTestWallet, testWalletKey } from './test-wallet.mjs';
 import { bodyRows, tableIn } from './tables.mjs';
 
 // J-dex-protocol-21, in the running app (docs/roadmap/journeys.json): lend and borrow peer to peer for a fixed term,
@@ -40,9 +41,7 @@ async function borrower(browser) {
   const context = await browser.newContext();
   const page = await context.newPage();
   const wallet = await installTestWallet(page, { chainId: CHAIN_ID, tokens: TOKENS, privateKey });
-  await page.goto('/wallet');
-  await page.getByRole('button', { name: `Connect ${TEST_WALLET.name}` }).click();
-  await expect(page.getByRole('button', { name: 'Disconnect' })).toBeVisible();
+  await connectBrowserWallet(page);
   await page.goto('/dex/lend/fixed');
   await expect(book(page)).toBeVisible(UNBUILT);
   return { context, page, wallet };
