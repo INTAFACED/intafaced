@@ -391,25 +391,33 @@ function HomeFace({
       </div>
     ),
     figure: ({ value, unit }) => <HeroNumber value={value} unit={unit} hidden={hideBalances} />,
-    sheet: (lines) =>
-      where ? (
+    sheet: (lines) => {
+      const content = (
+        <div className="app-grid">
+          <section className="app-grid" aria-label={command.t('How this is worked out')}>
+            {lines}
+            <p className="app-label app-t2">{t('Total value rule')}</p>
+            {isHiddenPath('/money') ? null : (
+              <a className="app-link" href="/money">
+                {t('Assets')}
+              </a>
+            )}
+          </section>
+          {shows('work') ? <WorkListView hidden={hideBalances} onShown={setNeedsYou} read={work} /> : null}
+          {startedOpen ? <GetStarted steps={started.steps} onHide={started.hide} main /> : null}
+          <CustomiseHome home={home} />
+        </div>
+      );
+      return where ? (
         <Sheet title={command.t('Where you stand')} testId="home-where" test={false} onClose={() => setWhere(false)}>
-          <div className="app-grid">
-            <section className="app-grid" aria-label={command.t('How this is worked out')}>
-              {lines}
-              <p className="app-label app-t2">{t('Total value rule')}</p>
-              {isHiddenPath('/money') ? null : (
-                <a className="app-link" href="/money">
-                  {t('Assets')}
-                </a>
-              )}
-            </section>
-            {shows('work') ? <WorkListView hidden={hideBalances} onShown={setNeedsYou} read={work} /> : null}
-            {startedOpen ? <GetStarted steps={started.steps} onHide={started.hide} main /> : null}
-            <CustomiseHome home={home} />
-          </div>
+          {content}
         </Sheet>
-      ) : null,
+      ) : (
+        <div data-testid="home-where" hidden>
+          {content}
+        </div>
+      );
+    },
   };
 
   const panels: Record<HomePanelId, ReactNode> = {

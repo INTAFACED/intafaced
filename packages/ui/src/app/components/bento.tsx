@@ -54,7 +54,9 @@ export function BentoTile({
           </span>
         )}
       </span>
-      <span className={`app-bento__value app-num${masked ? ' app-mask' : ''}${trendCls(trend)}`}>{value}</span>
+      {value !== undefined && value !== null && (
+        <span className={`app-bento__value app-num${masked ? ' app-mask' : ''}${trendCls(trend)}`}>{value}</span>
+      )}
       {visual !== undefined && <span className="app-bento__visual">{visual}</span>}
       {meta !== undefined && <span className="app-bento__meta">{meta}</span>}
     </>

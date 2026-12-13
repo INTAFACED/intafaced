@@ -173,18 +173,16 @@ function TileFace({
   hidden: boolean;
   t: T;
 }) {
-  const value =
-    reading || !tile.known ? (
-      <span className="app-label app-t2">{reading ? t('Tile reading') : t(NOT_KNOWN[id])}</span>
-    ) : !tile.any ? null : tile.valueUsd === null ? (
-      <span className="app-label app-t2">{t('Tile no price')}</span>
-    ) : (
-      <Shown text={hidden ? null : num.money(tile.valueUsd)} hidden={hidden} />
-    );
+  const hasFigure = !reading && tile.known && tile.any && tile.valueUsd !== null;
+  const value = hasFigure ? <Shown text={hidden ? null : num.money(tile.valueUsd)} hidden={hidden} /> : null;
   const meta =
     reading || !tile.known
-      ? undefined
-      : `${sentence}${tile.unpriced.length > 0 && tile.valueUsd !== null ? ` ${t('Tile unpriced', { assets: tile.unpriced.join(', ') })}` : ''}`;
+      ? reading
+        ? t('Tile reading')
+        : t(NOT_KNOWN[id])
+      : tile.any && tile.valueUsd === null
+        ? `${t('Tile no price')} ${sentence}`
+        : `${sentence}${tile.unpriced.length > 0 && tile.valueUsd !== null ? ` ${t('Tile unpriced', { assets: tile.unpriced.join(', ') })}` : ''}`;
   return (
     <BentoTile
       testId="assets-tile"
@@ -192,7 +190,7 @@ function TileFace({
       label={t(TILE_TITLE[id])}
       value={value}
       meta={meta}
-      masked={!reading && tile.known && tile.any && tile.valueUsd !== null}
+      masked={hasFigure}
     />
   );
 }
