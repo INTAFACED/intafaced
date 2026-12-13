@@ -19,6 +19,8 @@ const PACKAGE_DIR = { '@intafaced/customer': 'apps/customer', '@intafaced/ui': '
 const VITEST = ['node_modules/.bin/vitest'];
 
 const CODE = /\.(?:ts|tsx|mts|cts|mjs|cjs|js|jsx)$/;
+const SECRET_SCAN_FILE =
+  /(?:^|\/)(?:\.env(?:\.[^/]+)?|Dockerfile|docker-compose\.ya?ml)$|\.(?:properties|ya?ml|env|conf|cfg|ini|toml|json|java|kt|[cm]?[jt]sx?|vue|go|py|rb|sh|bash|xml|gradle)$/i;
 const TEST = /\.(?:test|spec|node-test|compare)\.[cm]?[jt]sx?$/;
 const VITEST_FILE = /\.(?:test|spec)\.[cm]?[jt]sx?$/;
 const DATABASE_TEST = /\.(?:pg|db|sql)\.(?:test|spec)\./;
@@ -104,6 +106,16 @@ export function plan({
       id: 'format',
       cmd: ['node_modules/.bin/prettier', '--check', ...toFormat],
       fix: `pnpm exec prettier --write ${toFormat.length <= 6 ? toFormat.join(' ') : '<the files above>'}`,
+    });
+  const toSecretScan = present.filter((f) => SECRET_SCAN_FILE.test(f));
+  if (has('tooling/ci/secret-scan.mjs') && toSecretScan.length)
+    checks.push({
+      id: 'secrets',
+      cmd:
+        toSecretScan.length <= 200
+          ? ['node', 'tooling/ci/secret-scan.mjs', '--files', ...toSecretScan]
+          : ['node', 'tooling/ci/secret-scan.mjs'],
+      fix: 'replace each credential-shaped literal or :-fallback named above with an env var or step output; check again: node tooling/ci/secret-scan.mjs',
     });
   if (
     has('tooling/ci/dead-code.mjs') &&

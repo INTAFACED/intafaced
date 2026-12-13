@@ -130,7 +130,10 @@ function exemptReason(rel) {
   return null;
 }
 
+const filesFlag = process.argv.indexOf('--files');
+const SCOPED_FILES = filesFlag >= 0 ? process.argv.slice(filesFlag + 1).filter(Boolean) : null;
 const TRACKED_FILES = new Set(tracked());
+const FILES_TO_SCAN = SCOPED_FILES ? new Set(SCOPED_FILES) : TRACKED_FILES;
 
 const isPlaceholder = (value) => PLACEHOLDER_VALUES.some((p) => p.test(value.trim()));
 
@@ -266,7 +269,7 @@ let filesScanned = 0;
 let sourceFilesScanned = 0;
 let assignmentsChecked = 0;
 
-for (const rel of TRACKED_FILES) {
+for (const rel of FILES_TO_SCAN) {
   const isConfig = isScanned(rel);
   const isSource = !isConfig && isScannedSource(rel);
   if (!isConfig && !isSource) continue;
@@ -441,7 +444,7 @@ for (const v of violations) {
   }
 }
 
-const staleRegisterEntries = REGISTERED.filter((e) => !seenRegisterKeys.has(registerKey(e)));
+const staleRegisterEntries = SCOPED_FILES ? [] : REGISTERED.filter((e) => !seenRegisterKeys.has(registerKey(e)));
 
 const ROTATION_DOC = 'docs/SECRET-ROTATION-READINESS.md';
 
