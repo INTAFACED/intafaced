@@ -9,7 +9,8 @@ import { tradingAccountCopy } from './trading-account-copy';
 import { useSession } from '../../session';
 import { BANK_OWN_MOVES_LIST } from '@intafaced/contracts/bank-own-moves-procedures';
 import { BANK_PAY_YOURSELF_SUMMARY } from '@intafaced/contracts/bank-pay-yourself-procedures';
-import { localeDateTime } from '@intafaced/i18n/display';
+import { usePreferences } from '../../../shared/preferences';
+import { stamp, utcDay } from '../../../shared/time';
 
 type LiquidationRow = {
   id: string;
@@ -46,8 +47,6 @@ function fileRows(csv: string): Record<string, string>[] {
 
 const MOVES_READ = 100;
 
-const utcToday = (at: Date) => at.toISOString().slice(0, 10);
-
 export function venueEntries(rows: readonly Record<string, string>[], venue: string): StatementEntry[] {
   return rows
     .filter((r) => r.record && r.record !== 'order')
@@ -68,13 +67,14 @@ const inRange = (iso: string | null | undefined, from: string, to: string) =>
   !!iso && Date.parse(iso) >= Date.parse(from) && Date.parse(iso) < Date.parse(to);
 
 export function TradingStatement({ status, owner }: { status: VenueUp; owner: string }) {
+  const { timeZone } = usePreferences();
   const { t } = tradingAccountCopy.useCopy();
   const venue = useVenueApi();
   const { api } = useSession();
   const name = status.venue.displayName;
   const [asOf, setAsOf] = useState(() => new Date());
-  const [fromDay, setFromDay] = useState(() => utcToday(new Date()));
-  const [toDay, setToDay] = useState(() => utcToday(new Date()));
+  const [fromDay, setFromDay] = useState(() => utcDay(new Date()));
+  const [toDay, setToDay] = useState(() => utcDay(new Date()));
   const [made, setMade] = useState<Made>({ at: 'idle' });
 
   async function make() {
@@ -148,7 +148,7 @@ export function TradingStatement({ status, owner }: { status: VenueUp; owner: st
     const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
     const link = document.createElement('a');
     link.href = url;
-    link.download = `statement-${job.from.slice(0, 10)}-${utcToday(new Date(Date.parse(job.to) - 1))}.csv`;
+    link.download = `statement-${job.from.slice(0, 10)}-${utcDay(new Date(Date.parse(job.to) - 1))}.csv`;
     link.click();
     URL.revokeObjectURL(url);
   }
@@ -196,7 +196,7 @@ export function TradingStatement({ status, owner }: { status: VenueUp; owner: st
               <li key={e.key} data-record={e.record} data-ref={e.ref}>
                 <p>
                   <strong data-cell="record">{t(recordWord(e.record))}</strong> · <span data-cell="what">{e.what}</span> ·{' '}
-                  <span data-cell="time">{e.time ? localeDateTime(new Date(e.time)) : ''}</span>
+                  <span data-cell="time">{e.time ? stamp(e.time, timeZone) : ''}</span>
                 </p>
                 <dl className="lt-kv">
                   <div>

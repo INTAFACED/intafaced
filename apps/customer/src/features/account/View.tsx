@@ -21,7 +21,7 @@ import { SettingsWays } from '../notifications';
 import { QuickSizesSheet } from './QuickSizesSheet';
 import { tradingSettingsCopy } from './trading-settings-copy';
 import { useAccountViewStatus } from './ViewSync';
-import { dateTimeFormatter } from '@intafaced/i18n/display';
+import { deviceTimeZone } from '../../shared/time';
 import { zoneLabel } from './zone-label';
 import { customerCopyCoverage, useCopyRevision } from '../../shared/i18n';
 import { canonicalUiLocale, uiLocales, uiLocaleDescriptor, uiDirection } from '../../shared/locale';
@@ -60,7 +60,7 @@ function DeskSettingsLink() {
 
 function deviceZone(): string {
   try {
-    return zoneLabel(dateTimeFormatter({}, 'en').resolvedOptions().timeZone);
+    return zoneLabel(deviceTimeZone());
   } catch {
     return 'UTC';
   }

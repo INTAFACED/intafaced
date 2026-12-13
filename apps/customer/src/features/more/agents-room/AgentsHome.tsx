@@ -33,7 +33,7 @@ import { savePreferences, usePreferences } from '../../../shared/preferences';
 import { useResource, type Resource } from '../../../shared/resource';
 import { isTestBuild } from '../../../shared/test-build';
 import { Stamp } from '../../../shared/Stamp';
-import { clockTime, dayIn } from '../../../shared/time';
+import { clockTime, dayIn, utcDay } from '../../../shared/time';
 import { t as copyText } from '../copy';
 import { agentConnectCopy } from '../agent-connect-copy';
 import { readAgentAccounts, readAgentActivity, readAgentConnections, readKeys, venueTotal } from '../agent-connect-api';
@@ -435,7 +435,7 @@ function YourAssistant({ onConnect }: { onConnect: () => void }) {
     const names = connections.data.connections
       .filter((row) => row.accountId === account.accountId)
       .map((row) => ({ id: row.keyId, name: keys.data.keys.find((key) => key.id === row.keyId)?.name ?? row.keyId }));
-    const day = new Date().toISOString().slice(0, 10);
+    const day = utcDay(Date.now());
     const logs = await Promise.all(names.map((key) => readAgentActivity(api, key.id, signal)));
     const calls = logs.reduce<number | null>(
       (sum, log) => (sum === null || !log.ok ? null : sum + log.data.rows.filter((row) => row.at.startsWith(day)).length),

@@ -2,6 +2,7 @@ import type { LotBookAnswer, PnlOverTime, PnlPoint } from '@intafaced/contracts/
 import { PNL_BREAKDOWN_MAX_DAYS } from '@intafaced/contracts/tax-lot-book';
 import { dec, maxOf, minOf, ZERO, type Scaled } from '../../../data/decimal';
 import type { Preferences } from '../../../shared/preferences';
+import { utcDay } from '../../../shared/time';
 
 export type { PnlOverTime, PnlPoint };
 export const BREAKDOWN_MAX_DAYS = PNL_BREAKDOWN_MAX_DAYS;
@@ -22,7 +23,7 @@ function dayStart(day: string, offsetMinutes: number): number | null {
   if (!match) return null;
   const [, y, m, d] = match;
   const utc = Date.UTC(Number(y), Number(m) - 1, Number(d));
-  if (new Date(utc).toISOString().slice(0, 10) !== day) return null;
+  if (utcDay(utc) !== day) return null;
   return utc - offsetMinutes * 60_000;
 }
 
@@ -91,7 +92,7 @@ export function rangeSearch(search: string, next: { range: PnlRange } | { fromDa
 
 export function dayOf(at: string | number, offset: number): string {
   const ms = typeof at === 'number' ? at : Date.parse(at);
-  return new Date(ms + offset * 60_000).toISOString().slice(0, 10);
+  return utcDay(ms + offset * 60_000);
 }
 
 export interface ChartPoint {

@@ -355,7 +355,7 @@ describe('the key detail', () => {
     world.queries['developerKeys.get'] = [detail({ ...live, expiresAt: '2099-01-01T00:00:00.000Z' })];
     await render(<ApiKeyDetail keyId={KEY} />);
     const region = host.querySelector('section[aria-label="Key detail"]')!;
-    expect(region.textContent).toContain('Works through 2098-12-31 (UTC)');
+    expect(region.textContent).toContain('Works through 31 Dec 2098 (UTC)');
     expect(region.textContent).toMatch(/Idle expiry\s*not set/);
     expect(region.textContent).toContain('IP policy');
     expect(region.textContent).toContain('Only from 203.0.113.7');
@@ -382,21 +382,21 @@ describe('the key detail', () => {
 
     it('a key whose end has passed reads Ended with its last day, and its state is Ended', async () => {
       expect(await expiryOf('2026-11-30T00:00:00.000Z')).toEqual({
-        expiry: 'Ended. Its last day was 2026-11-29 (UTC).',
+        expiry: 'Ended. Its last day was 29 Nov 2026 (UTC).',
         state: 'Ended',
       });
     });
 
     it('a key that ends at this very instant has already ended', async () => {
       expect(await expiryOf('2026-11-30T12:00:00.000Z')).toEqual({
-        expiry: 'Ended. Its last day was 2026-11-30 (UTC).',
+        expiry: 'Ended. Its last day was 30 Nov 2026 (UTC).',
         state: 'Ended',
       });
     });
 
     it('a key that ends later still works through its last day, and its state is Active', async () => {
       const { expiry, state } = await expiryOf('2026-12-01T00:00:00.000Z');
-      expect(expiry).toMatch(/^Works through 2026-11-30 \(UTC\)\. It stops at .+\.$/);
+      expect(expiry).toMatch(/^Works through 30 Nov 2026 \(UTC\)\. It stops at .+\.$/);
       expect(state).toBe('Active');
     });
   });
@@ -416,7 +416,16 @@ describe('the key detail', () => {
     await settleUntil(shows('The end date is saved.'));
     expect(world.assertions).toBe(1);
     expect(world.asked.filter((a) => a.kind === 'mutate')[1]!.input).toMatchObject({ factorProof: { webauthn: { id: 'cred' } } });
-    expect(host.textContent).toContain('Works through 2099-01-01 (UTC)');
+    expect(host.textContent).toContain('Works through 1 Jan 2099 (UTC)');
+  });
+
+  // Catches: the usage as-of time losing its seconds, so a Refresh a few seconds later shows the same time and J-developer-06 #3 ("an as-of time that moves on Refresh") cannot be seen.
+  it('writes the usage as-of time to the second', async () => {
+    world.queries['developerKeys.get'] = [detail(live)];
+    world.usage = Promise.resolve({ ok: true, data: { state: 'none', asOf: '2026-11-07T08:00:05.000Z', keyId: KEY } });
+    await render(<ApiKeyDetail keyId={KEY} />);
+    await settleUntil(() => Boolean(host.querySelector('[data-testid="api-keys__usage-as-of"]')));
+    expect(host.querySelector('[data-testid="api-keys__usage-as-of"]')?.textContent).toMatch(/^As of .+, \d{2}:\d{2}:05( UTC(\+8)?)?$/);
   });
 
   it('nothing that loads after the key moves its Rotate button: the rotation request and usage arrive below it (#13486)', async () => {

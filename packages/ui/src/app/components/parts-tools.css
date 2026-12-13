@@ -1,7 +1,6 @@
 /*
- * The tools and states family's parts (project-state#4760, design/new-look/app-2026-12-11/system/app/parts-tools.css):
- * Agents, Agent detail, Developers, Fees, Status and the three whole-app states build from these and parts.css.
- * Tokens only, as parts.css: a raw number is a layout fact. Status is white or grey, never lime and never amber.
+ * The tools and states family's parts (Pure Direction B, project-state decision PR 4911): Agents, Agent detail,
+ * Developers, Fees, Status and the three whole-app states build from these and parts.css. Tokens only, as parts.css.
  * Load after parts.css.
  */
 
@@ -1119,7 +1118,7 @@ dialog.app-sheet .app-sheet__body > p {
 }
 .app-finder {
   position: fixed;
-  inset-block: var(--if-banner-offset, 0px) 0;
+  inset-block: var(--app-banner-offset, 0px) 0;
   inset-inline: 0;
   display: flex;
   flex-direction: column;

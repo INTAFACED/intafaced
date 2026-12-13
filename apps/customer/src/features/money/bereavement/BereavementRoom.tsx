@@ -12,6 +12,7 @@ import {
   useSafetySend,
   sendBereavement,
 } from '../safety-ack';
+import { utcDay } from '../../../shared/time';
 
 const RELATIONS: readonly [SupportBereavementRelation, Extract<SafetyCopyKey, `relation${string}`>][] = [
   ['spouse_or_partner', 'relationSpouse'],
@@ -39,7 +40,7 @@ export function BereavementRoom() {
     /^\d{4}-\d{2}-\d{2}$/.test(form.dateOfDeath) &&
     form.reporterName.trim().length >= 2 &&
     form.reporterContact.trim().length >= 3;
-  const today = new Date().toISOString().slice(0, 10);
+  const today = utcDay(Date.now());
 
   async function submit(e: FormEvent) {
     e.preventDefault();

@@ -19,13 +19,12 @@ import {
   BANK_CARDS_DISPUTES_EVIDENCE,
   BANK_CARDS_DISPUTES_WITHDRAW,
 } from '@intafaced/contracts/bank-cards-disputes-procedures';
-import { localeDateTime } from '@intafaced/i18n/display';
+import { stamp } from '../../../shared/time';
 
 type CardRecord = z.infer<typeof cardSchema>;
 type Failed = Extract<ApiResult<unknown>, { ok: false }>;
 
-const timeOf = (iso: string) =>
-  localeDateTime(new Date(iso), { year: 'numeric', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+const timeOf = (iso: string) => stamp(iso);
 
 export function CardDisputesPanel({ card }: { card: CardRecord }) {
   const { t } = cardDisputesCopy.useCopy();

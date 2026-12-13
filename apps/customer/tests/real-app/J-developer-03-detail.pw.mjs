@@ -177,7 +177,10 @@ test(`${J} #9 sets an expiry and opens the key detail: expiry, idle expiry and I
 
   // The detail shows the stored end date, the idle expiry (a LOCAL TEST 90 days on this stack) and the IP policy.
   await page.reload();
-  await expect(page.getByTestId('api-keys__expiry')).toContainText(`Works through ${day(20)} (UTC)`);
+  // The screen writes a day the one way every screen does: `2 Jan 2027`, in UTC here.
+  const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  const [y, m, d] = day(20).split('-').map(Number);
+  await expect(page.getByTestId('api-keys__expiry')).toContainText(`Works through ${d} ${MONTHS[m - 1]} ${y} (UTC)`);
   await expect(page.getByTestId('api-keys__idle')).toContainText('90 days');
   await expect(page.getByTestId('api-keys__idle')).toContainText('No job ends idle keys today');
   await expect(detail.getByText('IP policy')).toBeVisible();

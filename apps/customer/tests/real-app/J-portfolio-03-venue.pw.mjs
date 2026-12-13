@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs';
 import { createWalletClient, encodeFunctionData, http, parseAbi, parseUnits } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
 import { test, expect } from './journey.mjs';
+import { shownStamp } from './clock.mjs';
 import { api, journeyState, ORIGIN } from './stack.mjs';
 import { signIn, signUp, verify } from './desk.mjs';
 import { CHAIN_ID, connectWhenAsked, fundOnTestChain, testChain } from './dex.mjs';
@@ -113,23 +114,8 @@ const decimal = (v) => {
   return `${neg ? '-' : ''}${a / SCALE}${frac ? `.${frac}` : ''}`;
 };
 
-/** The time as the list writes it on this device: "14 Nov, 21:29" (with the year when it is not this year). */
-const localTime = (page, iso) =>
-  page.evaluate((at) => {
-    const ms = Date.parse(at);
-    const year = (x) => new Intl.DateTimeFormat('en-GB', { year: 'numeric' }).format(x);
-    const text = new Intl.DateTimeFormat('en-GB', {
-      day: 'numeric',
-      month: 'short',
-      ...(year(ms) === year(Date.now()) ? {} : { year: 'numeric' }),
-      hour: '2-digit',
-      minute: '2-digit',
-      hour12: false,
-    })
-      .format(ms)
-      .replace(',', '');
-    return `${text.slice(0, text.lastIndexOf(' '))}, ${text.slice(text.lastIndexOf(' ') + 1)}`;
-  }, iso);
+/** The time as the list writes it on this device: "Today, 21:29", "14 Nov, 21:29", or with the year when it is not this year. */
+const localTime = (page, iso) => shownStamp(page, iso);
 
 /** The person signs one action on the TEST venue with their own wallet key, as their wallet would (TEST setup only). */
 async function signOnVenue(walletKey, intent) {

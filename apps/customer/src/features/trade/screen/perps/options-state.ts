@@ -1,9 +1,9 @@
 import { useState } from 'react';
-import { localeDate } from '@intafaced/i18n/display';
 import { optionsCopy } from '../options/copy';
 import { BLANK_ENTRY, type Side } from '../options/model';
 import type { ListedMarket, OptionQuote } from '../rooms/api';
 import { fmtAmount } from '../rooms/ui';
+import { dayDate } from '../../../../shared/time';
 
 export function useDeskOptions() {
   const [contract, setContract] = useState<string | null>(null);
@@ -31,7 +31,7 @@ export function useContractName() {
   const { t } = optionsCopy.useCopy();
   return (market: ListedMarket) => {
     if (!market.strike || !market.expiryDatetime || !market.optionType) return market.symbol;
-    const day = localeDate(new Date(market.expiryDatetime), { day: 'numeric', month: 'short', timeZone: 'UTC' });
+    const day = dayDate(market.expiryDatetime, 'UTC');
     return `${market.base} ${day} ${fmtAmount(market.strike)} ${market.optionType === 'call' ? t('Call') : t('Put')}`;
   };
 }

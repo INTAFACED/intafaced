@@ -336,7 +336,12 @@ test(`${J} #6 creates a claim link for TEST tokens and shares it: a link with th
     expect(held.expiresAt - block.timestamp, 'expires one minute after the block that locked it').toBe(60n);
     const row = links.locator(`tr[data-claim-link="${getAddress(id)}"]`);
     await expect(row).toContainText(`${amount} TEST Token A`, { timeout: 15_000 });
-    await expect(row).toContainText(new Date(Number(held.expiresAt) * 1000).getFullYear().toString());
+    // The expiry as the page writes a moment: `Today, 14:57`, in the person's zone (the device's by default).
+    const expiryClock = await page.evaluate(
+      (at) => new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digit', hour12: false }).format(at),
+      Number(held.expiresAt) * 1000,
+    );
+    await expect(row).toContainText(new RegExp(`You can take these back after [^,]+, ${expiryClock}\\.`));
     await expect(row).toContainText('Waiting to be claimed');
     return { url, id, key, row };
   };

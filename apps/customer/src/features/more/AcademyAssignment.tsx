@@ -4,6 +4,7 @@ import { Button } from '@intafaced/ui/lit';
 import { FileField, TextAreaField } from '@intafaced/ui/lit/templates';
 import type { ApiResult } from '../../shared/api';
 import { usePreferences } from '../../shared/preferences';
+import { stamp } from '../../shared/time';
 import { useResource } from '../../shared/resource';
 import { useKept } from '../../shared/kept';
 import { useApi } from '../session';
@@ -17,7 +18,6 @@ import { ACADEMY_UPLOAD_ASSIGNMENT_FILE } from '@intafaced/contracts/academy-upl
 import { ACADEMY_ASSIGNMENT } from '@intafaced/contracts/academy-assignment-procedures';
 import { ACADEMY_SUBMIT_ASSIGNMENT } from '@intafaced/contracts/academy-submit-assignment-procedures';
 import { ACADEMY_MARK_FEEDBACK_READ } from '@intafaced/contracts/academy-mark-feedback-read-procedures';
-import { dateTimeFormatter } from '@intafaced/i18n/display';
 
 type Failure = Extract<ApiResult<never>, { ok: false }>;
 type T = (typeof copy)['t'];
@@ -40,14 +40,6 @@ export function byteSize(bytes: number): string {
   if (bytes >= 1024) return `${+(bytes / 1024).toFixed(1)} KiB`;
   return `${bytes} B`;
 }
-
-const when = (iso: string, language: string) => {
-  try {
-    return dateTimeFormatter({ dateStyle: 'long', timeStyle: 'short' }, language).format(new Date(iso));
-  } catch {
-    return iso;
-  }
-};
 
 async function base64Of(file: File): Promise<string> {
   const bytes = new Uint8Array(await file.arrayBuffer());
@@ -113,7 +105,7 @@ function Asks({ data, t }: { data: AcademyAssignmentView; t: T }) {
 
 function AssignmentSubmissions({ data }: { data: AcademyAssignmentView }) {
   const { t } = copy.useCopy();
-  const { language } = usePreferences();
+  const { timeZone } = usePreferences();
   if (data.submissions.length === 0)
     return (
       <p className="lt-muted" data-testid="assignment-submissions">
@@ -128,7 +120,7 @@ function AssignmentSubmissions({ data }: { data: AcademyAssignmentView }) {
           <span data-testid="academy-lms-meta" className="lt-actions lt-hint">
             <span>{t(STATE_KEYS[s.state])}</span>
             <span>{s.late ? t('asgLate') : data.dueAt ? t('asgOnTime') : null}</span>
-            <span>{t('asgSubmittedAt', { date: when(s.submittedAt, language) })}</span>
+            <span>{t('asgSubmittedAt', { date: stamp(s.submittedAt, timeZone) })}</span>
           </span>
           {s.text && (
             <p className="lt-muted" lang="und">
@@ -156,7 +148,7 @@ function AssignmentGrade({
   onMarkRead: (version: number, n: number) => void;
 }) {
   const { t } = copy.useCopy();
-  const { language } = usePreferences();
+  const { timeZone } = usePreferences();
   if (!grade)
     return (
       <p className="lt-muted" data-testid="assignment-grade">
@@ -169,7 +161,7 @@ function AssignmentGrade({
       <strong>{t('grdScore', { score: grade.score, points: grade.points })}</strong>
       {grade.entered !== null && <p data-testid="assignment-grade-late">{t('grdLate', { entered: grade.entered })}</p>}
       <span data-testid="academy-lms-meta" className="lt-actions lt-hint">
-        {t('grdForVersion', { version: grade.version, date: when(grade.gradedAt, language) })}
+        {t('grdForVersion', { version: grade.version, date: stamp(grade.gradedAt, timeZone) })}
       </span>
       <p lang="und" className="lt-pre-wrap">
         {grade.comment ?? t('grdNoComment')}
@@ -187,7 +179,7 @@ function AssignmentGrade({
 
 function AssignmentBrief({ data }: { data: AcademyAssignmentView }) {
   const { t } = copy.useCopy();
-  const { language } = usePreferences();
+  const { timeZone } = usePreferences();
   return (
     <div className="lt-stack">
       <nav className="lt-toolbar" aria-label={t('breadcrumb')}>
@@ -196,12 +188,12 @@ function AssignmentBrief({ data }: { data: AcademyAssignmentView }) {
         </a>
       </nav>
       <p data-testid="academy-lms-meta" className="lt-actions lt-hint">
-        <span data-testid="assignment-due">{data.dueAt ? t('asgDue', { date: when(data.dueAt, language) }) : t('asgNoDue')}</span>
+        <span data-testid="assignment-due">{data.dueAt ? t('asgDue', { date: stamp(data.dueAt, timeZone) }) : t('asgNoDue')}</span>
         <span data-testid="assignment-points">{t('asgPoints', { points: data.points })}</span>
       </p>
       {data.extension && (
         <p className="lt-actions lt-hint" data-testid="assignment-extension">
-          <span lang="und">{t('asgExtended', { date: when(data.extension.dueAt, language), reason: data.extension.reason })}</span>
+          <span lang="und">{t('asgExtended', { date: stamp(data.extension.dueAt, timeZone), reason: data.extension.reason })}</span>
         </p>
       )}
       <section aria-label={t('asgBrief')}>

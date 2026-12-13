@@ -9,6 +9,7 @@ import { testBanner } from './deployment/test-banner.mjs';
 import { TEST_BUDGET, workerPool } from '../../tooling/vitest/budget.mjs';
 import { clockTests } from './scripts/clock-readers.mjs';
 import { copyLanguages } from './scripts/copy-languages.mjs';
+import { copyCoins } from '../../packages/ui/vite-coins.mjs';
 import { stripContracts } from './scripts/strip-contracts.mjs';
 
 export function assertLocalTestBuildAllowed(mode: string, env: Record<string, string | undefined>): void {
@@ -182,6 +183,7 @@ export default defineConfig(({ mode }) => {
     esbuild: { jsx: 'automatic' },
     plugins: [
       copyLanguages(),
+      copyCoins(),
       stripContracts(env),
       noNodeBuiltins(),
       tailwindcss(),

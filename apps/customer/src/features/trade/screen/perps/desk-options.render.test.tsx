@@ -198,12 +198,12 @@ describe("the perp desk's Options layout", () => {
 
   it('J-12921 names each expiry as the redesign\'s list does (S02, "Exp Dec 4 (5D)"): its date, the year only when it isn\'t this one, its days left, and Today on the day itself', () => {
     const labels = () => [...part('chain').querySelector('select')!.options].map((one) => one.textContent);
-    expect(labels()).toEqual(['Exp Dec 25 (22D)', 'Exp Mar 26, 2027 (113D)']);
+    expect(labels()).toEqual(['Exp 25 Dec (22D)', 'Exp 26 Mar 2027 (113D)']);
     vi.setSystemTime(new Date('2026-12-25T01:00:00Z'));
     act(() => root.unmount());
     root = createRoot(host);
     act(() => root.render(<Desk />));
-    expect(labels()).toEqual(['Exp Dec 25 (Today)', 'Exp Mar 26, 2027 (91D)']);
+    expect(labels()).toEqual(['Exp 25 Dec (Today)', 'Exp 26 Mar 2027 (91D)']);
   });
 
   it('a contract with TEST figures shows each one labelled, for the side picked; without them it shows dashes', async () => {

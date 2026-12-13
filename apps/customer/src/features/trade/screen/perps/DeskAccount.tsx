@@ -1,7 +1,6 @@
 import { Suspense, lazy, useState, type CSSProperties } from 'react';
 import { Button, ButtonLink, Segmented } from '@intafaced/ui/lit';
 import { TimeLine, subtractDecimals } from '@intafaced/ui/lit/templates';
-import { dateTimeFormatter } from '@intafaced/i18n/display';
 import { loadTradingAccountSheet } from '../..';
 import { navigate, useLocation } from '../../../../app/location';
 import { useUnverified } from '../../venue/public-reads';
@@ -20,6 +19,7 @@ import { ACCOUNT_RANGES, READ_OF, cutRange, type AccountRange } from './account-
 import { accountSheetAsked, accountSheetHref } from './account-sheet-address';
 import { DeskIcon } from './desk-icons';
 import { deskMarketsCopy } from './markets-copy';
+import { stamp } from '../../../../shared/time';
 
 export type Range = 'day' | 'week' | 'month' | 'all';
 
@@ -262,11 +262,7 @@ export function rangeChange(pnl: PnlSeries | null): string | null {
 }
 
 export function timeText(iso: string): string {
-  try {
-    return dateTimeFormatter({ dateStyle: 'medium', timeStyle: 'short' }, 'en-GB').format(new Date(iso));
-  } catch {
-    return iso;
-  }
+  return Number.isNaN(Date.parse(iso)) ? iso : stamp(iso);
 }
 
 function Rolling({ text }: { text: string }) {

@@ -1,6 +1,6 @@
 import { useMemo, useState, type ReactNode } from 'react';
 import { Icon, Panel, PanelLink, PLine, Row, Rows, Sheet, Skel, StatusWord, TextField } from '@intafaced/ui/app';
-import type { Refusal } from '@intafaced/ui/lit/templates';
+import type { Refusal } from '@intafaced/ui/app';
 import type { ProtocolPqAccount, ProtocolPqWithdrawalAddresses } from '@intafaced/contracts/protocol-pq-account';
 import { leaveTo, navigate } from '../../../app/location';
 import type { ApiClient, ApiResult } from '../../../shared/api';

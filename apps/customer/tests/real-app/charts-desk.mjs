@@ -70,8 +70,19 @@ export const figureLines = (row) => row.getByTestId('drawing-figures').locator('
 /** The prices in a row's point text, in the order stored: "... · 65000.10 | ... · 65100.50" gives ["65000.10", "65100.50"]. */
 export const pricesOf = (text) => [...text.matchAll(/· (-?\d+(?:\.\d+)?)/g)].map((m) => m[1]);
 
-/** The stored bar times of a row, as the tree shows them (UTC, to the minute). */
-export const timesOf = (text) => [...text.matchAll(/(\d{4}-\d{2}-\d{2} \d{2}:\d{2}) UTC/g)].map((m) => m[1]);
+/**
+ * The stored bar times of a row's points (UTC, to the minute, as `barTimeText` writes them), in the order stored. The tree
+ * writes each point as the person's stamp ("Today, 14:32"), which names no date or zone, so the time is read from the
+ * `<time>`'s datetime the row carries for it; each must also show a stamp.
+ */
+export const timesOf = async (points) =>
+  (await points.locator('time').evaluateAll((els) => els.map((el) => [el.getAttribute('datetime') ?? '', el.textContent ?? '']))).map(
+    ([at, shown]) => {
+      if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/.test(at) || !/\d{2}:\d{2}/.test(shown))
+        throw new Error(`a point's time reads "${at}", shown as "${shown}"`);
+      return barTimeText(Date.parse(at) / 1000);
+    },
+  );
 
 /** A row by its name, as the tree names it ("Trend line 1"). */
 export const rowNamed = (page, pattern) => page.locator('[data-drawing-id]').filter({ has: page.getByRole('button', { name: pattern }) });

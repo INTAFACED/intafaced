@@ -4,7 +4,6 @@ import { useResource } from '../../shared/resource';
 import { useFocusOn } from '../../shared/focus-on';
 import { useJournalRestore } from '../../shared/journal-restore';
 import { useLifetime } from '../../shared/lifetime';
-import { Button } from '@intafaced/ui/lit';
 import {
   ChooseField,
   Door,
@@ -822,9 +821,9 @@ function PausedOffers({
                   </div>
                   <PauseReason offer={offer} />
                   <StateSince offer={offer} />
-                  <Button tone="secondary" onClick={(event) => choose(offer.id, event.currentTarget)}>
+                  <Key variant="grey" onClick={(event) => choose(offer.id, event.currentTarget)}>
                     <Copy k="inspect" />
-                  </Button>
+                  </Key>
                 </li>
               ))}
             </ul>

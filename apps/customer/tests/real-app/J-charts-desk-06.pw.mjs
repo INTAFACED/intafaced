@@ -197,7 +197,7 @@ test(`${J} #1 draws a Fibonacci retracement, and its levels are the figures of t
   const barTimes = [await clickBar(page, 50, 0.3), await clickBar(page, 80, 0.6)];
   const row = rowNamed(page, /^Fib retracement \d+$/);
   const placed = await pointText(row).textContent();
-  expect(timesOf(placed).map(ms), 'the two points are on bar 50 and bar 80').toEqual(barTimes.map((t) => t * 1000));
+  expect((await timesOf(pointText(row))).map(ms), 'the two points are on bar 50 and bar 80').toEqual(barTimes.map((t) => t * 1000));
   const [a, b] = pricesOf(placed);
   const expected = LEVELS.map((level) => `${level} at ${levelCents(b, a, b, level)}`);
   const shown = await figureLines(row).allTextContents();
@@ -253,7 +253,7 @@ test(`${J} #3 adds a Gann fan and a Fibonacci extension, each from its stated ru
   // times its ratio, at the tick.
   const fanText = await pointText(fan).textContent();
   const [pa, pb] = pricesOf(fanText).map(Number);
-  const [ta, tb] = timesOf(fanText).map(ms);
+  const [ta, tb] = (await timesOf(pointText(fan))).map(ms);
   const base = (pb - pa) / ((tb - ta) / 900_000);
   const shownFan = await figureLines(fan).allTextContents();
   GANN.forEach((ratio, i) => {
@@ -416,7 +416,7 @@ test(`${J} #6 measures between two bars and two prices: the bars, the price diff
   await clickPlot(page, 0.7, 0.7);
   const measure = rowNamed(page, /^Measure \d+$/);
   const prices = pricesOf(await pointText(measure).textContent()).map(Number);
-  const times = timesOf(await pointText(measure).textContent()).map((t) => Date.parse(`${t.replace(' ', 'T')}:00Z`) / 1000);
+  const times = (await timesOf(pointText(measure))).map((t) => Date.parse(`${t.replace(' ', 'T')}:00Z`) / 1000);
   // The chart opens at 15m (the default interval): bars are the time difference over 900 seconds.
   const bars = Math.abs(times[1] - times[0]) / 900;
   // The price difference keeps its sign: a fall from the first point to the second is negative.

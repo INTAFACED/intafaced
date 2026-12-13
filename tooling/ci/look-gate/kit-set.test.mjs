@@ -131,18 +131,33 @@ test(
   },
 );
 
-// Catches: the kit check judging an app-system screen ([data-system="app"]) by the lit kit, blocking every port onto it (#15184);
-// the check runs only in a browser on the rendered page, so no type, lint or static scan sees which subtree it reads.
-test('an app-system subtree is left to app-values.mjs; the same faults in a lit room still block (#15184)', { skip }, async () => {
-  const faults =
-    '<h2 style="font-size: 24px">Help</h2><button class="app-key">Ask</button><input type="text" class="app-field__in" aria-label="Search"><p class="ring">Focus</p>';
-  const css = '.ring { outline: 1px solid var(--if-focus) }';
-  assert.deepEqual((await kitOn('<div data-system="app">' + faults + '</div>', css)).findings, {});
-  const lit = await kitOn(faults, css);
-  assert.deepEqual(lit.findings['kit-control'], ['raw <button>', 'raw <input type=text>']);
-  assert.ok(lit.findings['kit-scale'].includes('type size 24px'));
-  assert.deepEqual(lit.findings['kit-token'], ['reads --if-focus']);
-});
+// Catches: the kit check exempting [data-system="app"] from legacy wrappers, --if-*/--lit-* reads, or raw controls, or
+// judging valid APP parts by the desk lit kit (project-state decision PR #4911, #15184); runs only in a browser DOM.
+test(
+  'an app-system subtree passes valid app parts and blocks legacy wrappers, old/lit tokens and raw controls (#15184)',
+  { skip },
+  async () => {
+    const appTokens =
+      '[data-system="app"] { --app-font-ui: var(--lit-font-ui); --app-t-title: 24px; --app-t-body: 15px; --app-r-panel: 12px; }';
+    const cleanApp =
+      '<div data-system="app"><h2 class="app-title" style="font-size: var(--app-t-title)">Help</h2><button class="app-key">Ask</button><input type="text" class="app-field__in" aria-label="Search"></div>';
+    assert.deepEqual((await kitOn(cleanApp, appTokens)).findings, {});
+    const dirtyApp =
+      '<div data-system="app"><div class="legacy-room"><p class="ring">Old</p><p class="litmix">Lit</p><button>Raw</button></div></div>';
+    const dirtyCss = `${appTokens} .ring { outline: 1px solid var(--if-focus) } .litmix { color: var(--lit-text-1) }`;
+    const appFindings = (await kitOn(dirtyApp, dirtyCss)).findings;
+    assert.deepEqual(appFindings['kit-wrapper'], ['renders in the older wrapper (app/LegacyRoom.tsx, .legacy-room)']);
+    assert.deepEqual(appFindings['kit-token'], ['reads --if-focus', 'reads --lit-text-1']);
+    assert.deepEqual(appFindings['kit-control'], ['raw <button>']);
+    const faults =
+      '<h2 style="font-size: 24px">Help</h2><button class="app-key">Ask</button><input type="text" class="app-field__in" aria-label="Search"><p class="ring">Focus</p>';
+    const css = '.ring { outline: 1px solid var(--if-focus) }';
+    const lit = await kitOn(faults, css);
+    assert.deepEqual(lit.findings['kit-control'], ['raw <button>', 'raw <input type=text>']);
+    assert.ok(lit.findings['kit-scale'].includes('type size 24px'));
+    assert.deepEqual(lit.findings['kit-token'], ['reads --if-focus']);
+  },
+);
 
 test('a finding keeps its identity when its value moves, so only a kind a route newly fails is new', () => {
   const row = (findings) => [{ target: '/money', viewport: 'phone', customer: true, findings }];

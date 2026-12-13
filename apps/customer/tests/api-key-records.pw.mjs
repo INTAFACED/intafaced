@@ -397,13 +397,19 @@ test('actual Login and View use resolved timestamp language for unsupported Wels
     await expect(rows(page)).toHaveCount(1);
     const observed = await section(page).evaluate(
       (node, { requested, instant }) => {
-        const formatter = new Intl.DateTimeFormat(requested, { dateStyle: 'medium', timeStyle: 'short', timeZone: 'UTC' });
+        const formatter = new Intl.DateTimeFormat(requested, { dateStyle: 'medium', timeStyle: 'short' });
+        const parts = (options, ms) =>
+          Object.fromEntries(new Intl.DateTimeFormat(requested, options).formatToParts(ms).map((part) => [part.type, part.value]));
+        const day = parts({ year: 'numeric', month: 'short', day: 'numeric', weekday: 'short' }, Date.parse(instant));
+        const clock = parts({ hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23' }, Date.parse(instant));
+        const sameYear = parts({ year: 'numeric', month: 'short', day: 'numeric', weekday: 'short' }, Date.now()).year === day.year;
+        const date = `${day.day} ${day.month.replace(/\.$/u, '')}${sameYear ? '' : ` ${day.year}`}`;
         const time = node.querySelector('time');
         return {
           requested,
           supported: Intl.DateTimeFormat.supportedLocalesOf([requested]),
           resolved: formatter.resolvedOptions().locale,
-          expectedText: formatter.format(new Date(instant)) + ' UTC',
+          expectedText: `${date}, ${clock.hour === '24' ? '00' : clock.hour}:${clock.minute}`,
           text: time.textContent,
           dateTime: time.dateTime,
           lang: time.lang,

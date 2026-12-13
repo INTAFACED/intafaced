@@ -3,6 +3,7 @@
 import { test, expect } from './journey.mjs';
 import { signUp } from './desk.mjs';
 import { EDGE, api, otherTrader, tool } from './stack.mjs';
+import { shownStamp } from './clock.mjs';
 
 // J-charts-desk-02, in the running app (docs/roadmap/journeys.json): a person tells whether the data on a chart is live,
 // delayed, stale, halted or test. One test per step, titled "J-charts-desk-02 #<n>". Expected values are worked from
@@ -45,21 +46,6 @@ const host = (page) => page.getByTestId('cw').getByTestId('wc-host').first();
 const tradeButton = (page) => page.locator('button[data-testid="cw-link"]').first();
 /** The chart page's own market control, labelled "Market" in its header. */
 const marketControl = (page) => page.getByTestId('cw-market').first();
-
-/** A time as the chart writes it in its banner, in the viewer's clock. */
-const bannerTime = (page, ms) =>
-  page.evaluate(
-    (at) =>
-      new Intl.DateTimeFormat('en-GB', {
-        day: 'numeric',
-        month: 'short',
-        year: 'numeric',
-        hour: '2-digit',
-        minute: '2-digit',
-        hourCycle: 'h23',
-      }).format(at),
-    ms,
-  );
 
 /** The seconds the chip names ("Last trade 41 s ago"), or NaN. */
 const chipSeconds = async (page) => Number(((await chip(page).textContent()) ?? '').match(/Last trade (\d+) s ago/)?.[1]);
@@ -255,18 +241,7 @@ test.describe(`${J} #3 on a halted market (a real matching halt)`, () => {
     const halt = await res.json();
     expect(halt.halted).toBe(true);
     expect(halt.haltedSince, 'matching names when the halt began').toMatch(/^\d{4}-\d\d-\d\dT/);
-    const asOf = await page.evaluate(
-      (iso) =>
-        new Intl.DateTimeFormat('en-GB', {
-          day: 'numeric',
-          month: 'short',
-          year: 'numeric',
-          hour: '2-digit',
-          minute: '2-digit',
-          hourCycle: 'h23',
-        }).format(Date.parse(iso)),
-      halt.haltedSince,
-    );
+    const asOf = await shownStamp(page, halt.haltedSince);
     await expect(banner(page)).toContainText(`Halted as of ${asOf}.`);
     // The chart's way to the desk is off, with the reason.
     const trade = tradeButton(page);
@@ -342,7 +317,7 @@ test.describe(`${J} #4 on our own outage, opened after svc-trade has stopped`, (
     expect(await chipSeconds(page)).toBeGreaterThan(staleAge);
     await expect(banner(page)).toHaveAttribute('data-kind', 'stale');
     await expect(banner(page)).toContainText(`(over ${staleAge} s old).`);
-    await expect(banner(page)).toContainText(`Last trade: ${await bannerTime(page, lastTrade)}.`);
+    await expect(banner(page)).toContainText(`Last trade: ${await shownStamp(page, lastTrade)}.`);
     expect(await newestTradeMs(ETH), 'no ETH trade landed while the chart read it').toBe(lastTrade);
     await expect(chip(page)).not.toContainText('Real-time');
     await stepPicture();
@@ -370,7 +345,7 @@ test.describe(`${J} #4 on our own outage, opened after svc-trade has stopped`, (
       await expect(chip(page)).toHaveAttribute('data-status', 'down', { timeout: 60_000 });
       await expect(chip(page)).toContainText('Down');
       await expect(banner(page)).toHaveAttribute('data-kind', 'down');
-      await expect(banner(page)).toContainText(`Last trade: ${await bannerTime(page, lastTrade)}.`);
+      await expect(banner(page)).toContainText(`Last trade: ${await shownStamp(page, lastTrade)}.`);
       await expect(feedLine(page)).toContainText('Feed down');
       // Never shown as live while it stays stopped.
       await page.waitForTimeout(5_000);

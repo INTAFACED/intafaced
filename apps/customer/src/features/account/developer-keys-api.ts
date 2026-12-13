@@ -32,6 +32,7 @@ import { requestPasskeyAssertion } from '../session';
 import type { ApiKeysCopyKey } from './api-keys-copy';
 import { subaccountsIn, type Subaccount } from './subaccount-guards';
 import { callAs } from '../../shared/api';
+import { dayDate } from '../../shared/time';
 import { IDENTITY_SUB_ACCOUNTS_LIST } from '@intafaced/contracts/identity-sub-accounts-procedures';
 import { IDENTITY_WEBAUTHN_LIST } from '@intafaced/contracts/identity-webauthn-procedures';
 import { passkeysIn } from './security-guards';
@@ -169,7 +170,7 @@ export async function setDeveloperKeyExpiry(
 }
 
 export function lastDayUtc(expiresAt: string): string {
-  return new Date(Date.parse(expiresAt) - 1).toISOString().slice(0, 10);
+  return dayDate(Date.parse(expiresAt) - 1, 'UTC', Date.now(), { year: true });
 }
 
 export type IdlePeriod =

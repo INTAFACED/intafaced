@@ -3,7 +3,7 @@ import { CardNote, ChoiceRow, Fail, Icon, Key, Lines, Row, Rows, ShortAddress, S
 import { useWhenSet } from '../../../shared/outside';
 import { usePreferences } from '../../../shared/preferences';
 import { stamp } from '../../../shared/time';
-import type { Refusal } from '@intafaced/ui/lit/templates';
+import type { Refusal } from '@intafaced/ui/app';
 import { useConnectWallet } from '../venue-wallet/connect-wallet';
 import { networkLabel } from '../blockers';
 import { venueWalletCopy } from '../venue-wallet/venue-wallet-copy';

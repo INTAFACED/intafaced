@@ -18,7 +18,8 @@ import { useBalance } from '../futures/desk-view';
 import { Button, Field } from '@intafaced/ui/lit';
 import { spotConditionalCopy } from './spot-conditional-copy';
 import { ENTRY_KINDS, SPOT_FIELDS, legsOutOfOrder, optionalField, spotClientId, type SpotField } from './spot-conditional-logic';
-import { localeDateTime } from '@intafaced/i18n/display';
+import { stamp } from '../../../../shared/time';
+import { usePreferences } from '../../../../shared/preferences';
 
 type CT = ReturnType<typeof spotConditionalCopy.useCopy>['t'];
 
@@ -445,6 +446,7 @@ function legLine(t: CT, leg: SpotLegView, asset: (leg: SpotLegView) => string, s
 }
 
 function PendingRow({ order: o, onChanged }: { order: SpotConditionalView; onChanged: () => void }) {
+  const { timeZone } = usePreferences();
   const { t } = spotConditionalCopy.useCopy();
   const balance = useBalance();
   const venue = useVenueApi();
@@ -500,7 +502,7 @@ function PendingRow({ order: o, onChanged }: { order: SpotConditionalView; onCha
           {o.expireAt ? (
             <span data-expire-at={o.expireAt}>
               {' · '}
-              {t(o.status === 'expired' ? 'Expired at' : 'Expires at', { at: localeDateTime(new Date(o.expireAt)) })}
+              {t(o.status === 'expired' ? 'Expired at' : 'Expires at', { at: stamp(o.expireAt, timeZone) })}
             </span>
           ) : null}
         </span>

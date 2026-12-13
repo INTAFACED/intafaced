@@ -250,3 +250,48 @@ for (const signedIn of [true, false]) {
     });
   }
 }
+
+for (const phone of PHONES) {
+  for (const path of ['/home', '/notifications', '/help']) {
+    test(`${path} at ${phone.width}x${phone.height}: every key in the phone bar takes a 44 px tap`, async ({ page }) => {
+      await page.setViewportSize(phone);
+      await prepareDemoPage(page, {
+        signedIn: true,
+        node: node.url,
+        refusal: { code: 'phone_bar_taps.no_answer', message: 'The demo world has no answer for this call.' },
+      });
+      await page.goto(path);
+      await connectDemoWallet(page, { signedIn: true });
+      await page.waitForFunction((loading) => !document.querySelector(loading), LOADING, { timeout: 10_000 }).catch(() => {});
+      await expect(page.locator('header.app-topbar-p button[aria-label^="Notifications"]')).toBeVisible();
+      const taps = await page.locator('header.app-topbar-p').evaluate((bar) => {
+        const keys = [...bar.querySelectorAll('a, button, [role="button"]')].filter((el) => el.getBoundingClientRect().width > 0);
+        return keys.map((el) => {
+          const r = el.getBoundingClientRect();
+          const cx = r.left + r.width / 2;
+          const cy = r.top + r.height / 2;
+          const reach = (dx, dy) => {
+            let d = 0;
+            while (d < 40) {
+              const t = document.elementFromPoint(cx + dx * (d + 1), cy + dy * (d + 1));
+              if (!t || !el.contains(t)) break;
+              d++;
+            }
+            return d;
+          };
+          const name = el.getAttribute('aria-label') ?? el.textContent.trim();
+          return `${name} ${reach(-1, 0) + reach(1, 0) + 1}x${reach(0, -1) + reach(0, 1) + 1}`;
+        });
+      });
+      expect(taps.length, 'keys in the phone bar').toBeGreaterThan(0);
+      const short = taps.filter((t) =>
+        t
+          .split(' ')
+          .at(-1)
+          .split('x')
+          .some((n) => Number(n) < 44),
+      );
+      expect(short, `phone bar keys under 44 px: ${taps.join(', ')}`).toEqual([]);
+    });
+  }
+}

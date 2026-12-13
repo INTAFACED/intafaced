@@ -31,10 +31,11 @@ import { OrgKeys } from './OrgKeys';
 import { ApiVersionPanel } from './ApiVersionPanel';
 import { RevokeAllKeys } from './ApiKeysRevokeAll';
 import { ApiKeysCallLog } from './ApiKeysCallLog';
+import { usePreferences } from '../../shared/preferences';
+import { dayDate } from '../../shared/time';
 import { ApiKeysLimits } from './ApiKeysLimits';
 import { ApiKeysUsage } from './ApiKeysUsage';
 import { IDENTITY_DEVELOPER_SANDBOXES_LIST } from '@intafaced/contracts/identity-developer-sandboxes-procedures';
-import { dateTimeFormatter } from '@intafaced/i18n/display';
 
 export function KeySafety() {
   const { t } = copy.useCopy();
@@ -249,7 +250,8 @@ function StateWord({ apiKey, state }: { apiKey: ApiKeyRecord; state: ReturnType<
 }
 
 export function ApiKeys() {
-  const { t, languageFor, requestedLocale } = copy.useCopy();
+  const { t, languageFor } = copy.useCopy();
+  const { timeZone } = usePreferences();
   const { api, userId } = useSession();
   const { resource, reload } = useResource((signal) => readDeveloperKeys(api, signal), `developer-keys:${userId}`);
   const { resource: subaccounts } = useResource((signal) => readKeySubaccounts(api, signal), `developer-key-subaccounts:${userId}`);
@@ -261,13 +263,12 @@ export function ApiKeys() {
   const [notice, setNotice] = useState<ApiKeysPlainKey | null>(null);
   const sending = useRef(false);
   const showAccount = labels.size > 0 || (resource.status === 'ready' && resource.data.keys.some((key) => key.accountId !== null));
-  const when = useMemo(() => dateTimeFormatter({ dateStyle: 'medium', timeZone: 'UTC' }, requestedLocale), [requestedLocale]);
-  const at = (iso: string) => (
+  const now = Date.now();
+  const at = (iso: string, year = false) => (
     <time dateTime={iso} dir="auto">
-      {when.format(new Date(iso))}
+      {dayDate(iso, timeZone, now, { year })}
     </time>
   );
-  const now = Date.now();
   const capped = resource.status === 'ready' ? capRefusal(resource.data.cap) : null;
   const keys = resource.status === 'ready' ? resource.data.keys : [];
 
@@ -452,7 +453,7 @@ export function ApiKeys() {
                             </span>
                           </td>
                           <td className="app-t2">{key.lastUsedAt === null ? t('neverUsed') : at(key.lastUsedAt)}</td>
-                          <td className="app-t2">{key.expiresAt === null ? t('noEnd') : at(key.expiresAt)}</td>
+                          <td className="app-t2">{key.expiresAt === null ? t('noEnd') : at(key.expiresAt, true)}</td>
                           <td className="app-keys__wrap">
                             <StateWord apiKey={key} state={state} />
                           </td>

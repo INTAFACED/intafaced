@@ -14,7 +14,8 @@ import { Button, Tag } from '@intafaced/ui/lit';
 import { DataTable, EmptyState, Failure, Field, Loading, Panel } from '../volt/parts';
 import { protocolCopy as copy } from '../copy';
 import { useWallet, type Sequence } from '../wallet/WalletProvider';
-import { localeDateTime } from '@intafaced/i18n/display';
+import { usePreferences } from '../../../shared/preferences';
+import { stamp } from '../../../shared/time';
 
 type Translate = ReturnType<typeof copy.forLocale>['t'];
 
@@ -302,6 +303,7 @@ function TransfersTable({
   onAct?: (row: BridgeTransfer) => void;
   onLeave?: (row: BridgeTransfer) => void;
 }) {
+  const { timeZone } = usePreferences();
   return (
     <DataTable label={t('bridgeTransfers')} headers={[t('hdr_from'), t('hdr_to'), t('hdr_amount_sent'), t('hdr_state'), t('hdr_started')]}>
       {rows.length === 0 ? (
@@ -336,7 +338,7 @@ function TransfersTable({
                 </Button>
               )}
             </td>
-            <td>{localeDateTime(new Date(row.createdAt))}</td>
+            <td>{stamp(row.createdAt, timeZone)}</td>
           </tr>
         ))
       )}

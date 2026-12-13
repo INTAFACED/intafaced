@@ -23,7 +23,7 @@ import {
   Tags,
   type IconName,
 } from '@intafaced/ui/app';
-import { encodeQr } from '@intafaced/ui/lit/templates';
+import { encodeQr } from '@intafaced/ui/app';
 import { coinHref } from '../../../app/navigation';
 import { isHiddenPath } from '../../../app/feature-registry';
 import { navigate } from '../../../app/location';

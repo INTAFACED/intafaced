@@ -7,7 +7,7 @@ import { Failure, Panel, Read } from './parts';
 import { agentBuilderCopy } from '../agent-builder-copy';
 import { type OwnAgent, type OwnAgentToken } from '@intafaced/contracts/agents-own';
 import { AGENTS_OWN_IDENTITY_GET, AGENTS_OWN_IDENTITY_ISSUE, AGENTS_OWN_IDENTITY_REVOKE } from '@intafaced/contracts/agents-own-procedures';
-import { localeDateTime } from '@intafaced/i18n/display';
+import { Stamp } from '../../../shared/Stamp';
 
 type Failed = Extract<ApiResult<unknown>, { ok: false }>;
 type Words = ReturnType<typeof agentBuilderCopy.useCopy>['t'];
@@ -101,12 +101,14 @@ export function IdentityPage({ agent }: { agent: OwnAgent }) {
                   </dd>
                   <dt>{t('identityIssued')}</dt>
                   <dd>
-                    <time dateTime={token.issuedAt}>{localeDateTime(new Date(token.issuedAt))}</time>
+                    <time dateTime={token.issuedAt}>
+                      <Stamp at={token.issuedAt} />
+                    </time>
                   </dd>
                   <dt>{t('identityExpires')}</dt>
                   <dd>
                     <time data-testid="token-expires" dateTime={token.expiresAt}>
-                      {localeDateTime(new Date(token.expiresAt))}
+                      <Stamp at={token.expiresAt} />
                     </time>
                   </dd>
                   <dt>{t('identityState')}</dt>

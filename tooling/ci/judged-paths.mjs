@@ -18,8 +18,8 @@ export const JUDGE_PATHS = [
     'the feature registry, path matcher, beta switch and blocked-room reasons the journeys import',
   ],
   [
-    /^apps\/customer\/src\/(app\/(navigation|navigation-copy|screen-types|rooms\/[^/]+)|features\/protocol\/routes|shared\/(preferences|locale))\.ts$/,
-    'the route table J-home-ia-02 #2 reads (navigation.ts, its area files in rooms/) and the files it imports',
+    /^apps\/customer\/src\/(app\/(navigation|navigation-copy|screen-types|rooms\/[^/]+)|features\/protocol\/routes|shared\/(preferences|locale|time))\.ts$/,
+    'the route table J-home-ia-02 #2 reads (navigation.ts, its area files in rooms/) and the files it imports, preferences.ts and the time.ts it imports among them',
   ],
   [
     /^apps\/customer\/deployment\/(host-dispatch|render-security-headers|test-banner)\.mjs$/,
