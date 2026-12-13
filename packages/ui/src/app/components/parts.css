@@ -93,7 +93,7 @@
   letter-spacing: 0;
 }
 .app-hero__cur {
-  font-size: var(--app-cents);
+  font-size: var(--app-t-head);
   font-weight: var(--app-w-label);
   color: var(--app-text-2);
   letter-spacing: 0;
@@ -1223,9 +1223,6 @@ html[data-app-sheet='open'] {
 }
 .app-receipt .app-title {
   margin-block-start: var(--app-sp-2);
-}
-.app-receipt .app-hero__cur {
-  font-size: var(--app-t-head);
 }
 .app-receipt__mark .app-ic {
   inline-size: calc(var(--app-done-mark) / 2);
