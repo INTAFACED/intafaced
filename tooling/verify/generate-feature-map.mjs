@@ -521,15 +521,8 @@ function renderReadme(data) {
   ].join('\n');
 }
 
-export function writeFeatureMap(repoRoot = REPO_ROOT, outDir = path.join(repoRoot, 'tooling', 'verify', 'features')) {
-  const data = buildFeatureMapData(repoRoot);
-  fs.mkdirSync(outDir, { recursive: true });
-  fs.writeFileSync(path.join(outDir, 'README.md'), renderReadme(data), 'utf8');
-  for (const area of data.areas) {
-    fs.writeFileSync(path.join(outDir, `${area.slug}.md`), renderAreaMarkdown(area), 'utf8');
-  }
-  fs.writeFileSync(path.join(outDir, 'multi-surface-journeys.md'), renderMultiSurfaceMarkdown(), 'utf8');
-  const featureMap = {
+function serializeFeatureMap(data) {
+  return {
     betaScreenCount: data.betaScreens36.length,
     betaRouteCount: data.betaRoutes.length,
     launchJourneyCount: data.launchJourneys.length,
@@ -552,13 +545,77 @@ export function writeFeatureMap(repoRoot = REPO_ROOT, outDir = path.join(repoRoo
       gotchas: a.gotchas,
     })),
   };
+}
+
+export function checkFeatureMap(repoRoot = REPO_ROOT, featuresDir = path.join(repoRoot, 'tooling', 'verify', 'features')) {
+  const data = buildFeatureMapData(repoRoot);
+  const expected = serializeFeatureMap(data);
+  const drifts = [];
+  const jsonPath = path.join(featuresDir, 'feature-map.json');
+  const readmePath = path.join(featuresDir, 'README.md');
+  if (!fs.existsSync(jsonPath)) {
+    drifts.push('tooling/verify/features/feature-map.json is missing');
+  } else {
+    const tracked = JSON.parse(fs.readFileSync(jsonPath, 'utf8'));
+    if (tracked.betaRouteCount !== expected.betaRouteCount) {
+      drifts.push(`betaRouteCount drifted: tracked ${tracked.betaRouteCount}, expected ${expected.betaRouteCount}`);
+    }
+    if (tracked.launchJourneyCount !== expected.launchJourneyCount) {
+      drifts.push(`launchJourneyCount drifted: tracked ${tracked.launchJourneyCount}, expected ${expected.launchJourneyCount}`);
+    }
+    const bySlug = new Map((tracked.areas ?? []).map((a) => [a.slug, a]));
+    for (const area of expected.areas) {
+      const got = bySlug.get(area.slug);
+      if (!got) {
+        drifts.push(`area ${area.slug} missing from feature-map.json`);
+        continue;
+      }
+      if (JSON.stringify(got.routes) !== JSON.stringify(area.routes)) {
+        drifts.push(`area ${area.slug} routes metadata drifted from apps/customer/src/app/rooms/`);
+      }
+      const structuralJourneys = (js) => (js ?? []).map(({ id, title, module, stepCount }) => ({ id, title, module, stepCount }));
+      if (JSON.stringify(structuralJourneys(got.journeys)) !== JSON.stringify(structuralJourneys(area.journeys))) {
+        drifts.push(`area ${area.slug} launch journeys drifted from docs/roadmap/journeys.json`);
+      }
+    }
+  }
+  const expectedReadme = renderReadme(data);
+  const trackedReadme = fs.existsSync(readmePath) ? fs.readFileSync(readmePath, 'utf8') : null;
+  if (trackedReadme !== expectedReadme) {
+    drifts.push('tooling/verify/features/README.md drifted from current beta route / launch journey counts');
+  }
+  return { ok: drifts.length === 0, drifts, betaRouteCount: expected.betaRouteCount, launchJourneyCount: expected.launchJourneyCount };
+}
+
+export function writeFeatureMap(repoRoot = REPO_ROOT, outDir = path.join(repoRoot, 'tooling', 'verify', 'features')) {
+  const data = buildFeatureMapData(repoRoot);
+  fs.mkdirSync(outDir, { recursive: true });
+  fs.writeFileSync(path.join(outDir, 'README.md'), renderReadme(data), 'utf8');
+  for (const area of data.areas) {
+    fs.writeFileSync(path.join(outDir, `${area.slug}.md`), renderAreaMarkdown(area), 'utf8');
+  }
+  fs.writeFileSync(path.join(outDir, 'multi-surface-journeys.md'), renderMultiSurfaceMarkdown(), 'utf8');
+  const featureMap = serializeFeatureMap(data);
   fs.writeFileSync(path.join(outDir, 'feature-map.json'), `${JSON.stringify(featureMap, null, 2)}\n`, 'utf8');
   return featureMap;
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(fs.realpathSync(process.argv[1])).href) {
-  const coverage = writeFeatureMap(REPO_ROOT);
-  process.stdout.write(
-    `verify:map wrote ${coverage.featureFiles.length} feature files covering ${coverage.betaRouteCount} beta routes and ${coverage.launchJourneyCount} launch journeys.\n`,
-  );
+  if (process.argv.includes('--check')) {
+    const res = checkFeatureMap(REPO_ROOT);
+    if (!res.ok) {
+      process.stderr.write(`verify:map --check FAILED (${res.drifts.length} drift(s)):\n`);
+      for (const d of res.drifts) process.stderr.write(`  - ${d}\n`);
+      process.stderr.write('Fix: run `pnpm verify:map` and commit tooling/verify/features/feature-map.json and README.md\n');
+      process.exit(1);
+    }
+    process.stdout.write(
+      `verify:map --check PASS: ${res.betaRouteCount} beta routes and ${res.launchJourneyCount} launch journeys in sync.\n`,
+    );
+  } else {
+    const coverage = writeFeatureMap(REPO_ROOT);
+    process.stdout.write(
+      `verify:map wrote ${coverage.featureFiles.length} feature files covering ${coverage.betaRouteCount} beta routes and ${coverage.launchJourneyCount} launch journeys.\n`,
+    );
+  }
 }

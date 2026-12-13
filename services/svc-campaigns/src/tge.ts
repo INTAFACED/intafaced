@@ -7,8 +7,8 @@ export function parseTgeSchedule(raw: string | undefined): TgeSchedule | null {
   let parsed: unknown;
   try {
     parsed = JSON.parse(value);
-  } catch {
-    throw new Error('CAMPAIGNS_TGE_SCHEDULE_JSON must be JSON: {"claimOpensAt":"<ISO time>"}');
+  } catch (cause) {
+    throw new Error('CAMPAIGNS_TGE_SCHEDULE_JSON must be JSON: {"claimOpensAt":"<ISO time>"}', { cause });
   }
   const out = tgeScheduleSchema.strict().safeParse(parsed);
   if (!out.success) throw new Error('CAMPAIGNS_TGE_SCHEDULE_JSON must be {"claimOpensAt":"<ISO time with offset>"}');

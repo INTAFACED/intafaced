@@ -515,8 +515,8 @@ export function parseBuilderFee(address: string | undefined, feeBps: string | un
   let fee: Amount;
   try {
     fee = parseAmount(f);
-  } catch {
-    throw new Error(`TRADE_USER_VENUE_BUILDER_FEE_BPS must be a decimal number of basis points, got ${JSON.stringify(feeBps)}`);
+  } catch (cause) {
+    throw new Error(`TRADE_USER_VENUE_BUILDER_FEE_BPS must be a decimal number of basis points, got ${JSON.stringify(feeBps)}`, { cause });
   }
   if (fee < 0n) throw new Error('TRADE_USER_VENUE_BUILDER_FEE_BPS must not be negative');
   return { address: a, feeBps: fee };

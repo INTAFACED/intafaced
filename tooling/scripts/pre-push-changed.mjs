@@ -133,6 +133,30 @@ export function plan({
       cmd: ['node', 'tooling/ci/published-routes.mjs'],
       fix: 'node tooling/ci/published-routes.mjs --write, then commit the generated routes file',
     });
+  if (
+    has('tooling/verify/generate-feature-map.mjs') &&
+    under(
+      changed,
+      /^(?:apps\/customer\/src\/app\/(?:beta-screens\.json|rooms\/)|docs\/roadmap\/journeys\.json$|tooling\/verify\/(?:generate-feature-map\.mjs|features\/))/,
+    )
+  )
+    checks.push({
+      id: 'feature map',
+      cmd: ['node', 'tooling/verify/generate-feature-map.mjs', '--check'],
+      fix: 'pnpm verify:map, then commit tooling/verify/features/feature-map.json and README.md',
+    });
+  if (
+    has('tooling/formal/run-tlc.mjs') &&
+    under(
+      changed,
+      /^(?:tooling\/formal\/|services\/[^/]+\/model\/|services\/svc-trade\/src\/spot\/trade-service\/|services\/svc-pay\/src\/|services\/svc-identity\/src\/(?:router\.ts|auth\/)|services\/svc-ws\/src\/private\/|services\/svc-p2p\/src\/p2p-service\.ts$)/,
+    )
+  )
+    checks.push({
+      id: 'formal manifest sync',
+      cmd: ['node', 'tooling/formal/run-tlc.mjs', '--check-sync'],
+      fix: 'update tooling/formal/manifest.json, the TLA+ model, or its Mermaid statechart; verify with pnpm formal:check',
+    });
   for (const r of registries)
     if (has('node_modules/.bin/prettier') && changed.some((f) => f.startsWith(`${r.dir}/src/`)))
       checks.push({

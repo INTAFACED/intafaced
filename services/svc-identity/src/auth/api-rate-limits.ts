@@ -62,9 +62,10 @@ export function parseRatePolicy(raw: string | undefined): RatePolicy | null {
   let parsed: z.infer<typeof policySchema>;
   try {
     parsed = policySchema.parse(JSON.parse(text));
-  } catch {
+  } catch (cause) {
     throw new Error(
       'IDENTITY_API_RATE_LIMITS must be JSON {"tiers":[{"id":"base"|"sandbox","burst":n,"refillPerMinute":n}],"grantCeilingPerMinute":n|null}',
+      { cause },
     );
   }
   const ids = parsed.tiers.map((tier) => tier.id);

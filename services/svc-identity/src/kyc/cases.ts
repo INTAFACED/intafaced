@@ -35,8 +35,8 @@ export function parseKycRejectReasons(raw: string | undefined, setting = 'IDENTI
   let parsed: unknown;
   try {
     parsed = JSON.parse(raw);
-  } catch {
-    throw new Error(`${setting} must be a JSON array of { code, reason, guidance }`);
+  } catch (cause) {
+    throw new Error(`${setting} must be a JSON array of { code, reason, guidance }`, { cause });
   }
   if (!Array.isArray(parsed) || parsed.length === 0) throw new Error(`${setting} must list at least one reason`);
   for (const entry of parsed) {

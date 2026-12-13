@@ -1,7 +1,7 @@
 // World: restart
 import { privateKeyToAccount } from 'viem/accounts';
 import { test, expect } from './journey.mjs';
-import { createOwnAgent, launchAgentsRun, openOwnAgent, tableIn } from './agents.mjs';
+import { createOwnAgent, launchAgentsRun, openOwnAgent, tableIn, agentPages } from './agents.mjs';
 import { signIn } from './desk.mjs';
 import { api, toUnits } from './stack.mjs';
 import { installTestWallet, testWalletKey } from './test-wallet.mjs';
@@ -217,7 +217,7 @@ test(`${J} #1 writes an allow and a deny rule for one action at different scopes
   }
   // The decision is stored, not the page's: a fresh load reads the same.
   await page.reload();
-  await page.getByRole('group', { name: 'Agent pages' }).getByRole('button', { name: 'Access', exact: true }).click();
+  await (await agentPages(page)).getByRole('button', { name: 'Access', exact: true }).click();
   await expect(access(page).getByTestId('effective-place-order')).toHaveText('Refused: a deny rule wins');
   // No rule names cancelling: left to the agent's other limits until rules are required, then refused.
   await expect(access(page).getByTestId('effective-cancel-order')).toHaveText('No rule: the agent’s other limits decide');
@@ -275,7 +275,7 @@ test(`${J} #2 gives the agent access to sub-account A only: a tool naming sub-ac
   expect(await policyCheck(id, 'place_order', `sub:${subs['Sub-account A']}`)).toEqual({ status: 200, code: null, outcome: 'allowed' });
   // Stored, not the page's: a fresh load reads the same.
   await page.reload();
-  await page.getByRole('group', { name: 'Agent pages' }).getByRole('button', { name: 'Access', exact: true }).click();
+  await (await agentPages(page)).getByRole('button', { name: 'Access', exact: true }).click();
   await expect(tableIn(main(page).getByRole('region', { name: 'Account access', exact: true }), 'Granted access')).toContainText(
     'Sub-account A',
   );

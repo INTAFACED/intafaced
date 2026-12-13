@@ -322,8 +322,8 @@ export function memoryChainPaceFromEnv(env: Record<string, string | undefined>):
     let amount: Amount;
     try {
       amount = parseAmount(refuse);
-    } catch {
-      throw new Error(`PAY_TEST_CHAIN_REFUSE_AMOUNT must be an exact decimal amount, not "${refuse}"`);
+    } catch (cause) {
+      throw new Error(`PAY_TEST_CHAIN_REFUSE_AMOUNT must be an exact decimal amount, not "${refuse}"`, { cause });
     }
     if (amount <= 0n) throw new Error(`PAY_TEST_CHAIN_REFUSE_AMOUNT must be above zero, not "${refuse}"`);
     pace.refuseAmount = amount;

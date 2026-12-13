@@ -522,6 +522,7 @@
           "provenSteps": 8,
           "testFiles": ["apps/customer/tests/real-app/J-home-ia-02.pw.mjs"],
           "locators": [
+            "role=heading name=/^not in this beta$/i",
             "role=heading name='Sign in to continue'",
             "role=navigation name='Main navigation'",
             "role=navigation name='Main'",
@@ -532,8 +533,7 @@
             "role=group name='Simple or Pro layout'",
             "role=navigation name='Switch between the Exchange and Web3'",
             "role=heading",
-            "role=heading name='All services'",
-            "role=option"
+            "role=heading name='All services'"
           ]
         },
         {
@@ -2264,7 +2264,6 @@
             "role=main",
             "role=form name='Spending limits'",
             "role=region name='Session'",
-            "role=group name='Agent pages'",
             "role=button name='Build'",
             "role=form name='Agent builder'",
             "role=textbox name=/^Spend cap per session/",
@@ -2272,7 +2271,8 @@
             "role=link",
             "role=textbox name=/^Per call/",
             "role=textbox name=/^Per session/",
-            "role=textbox name=/^Per month/"
+            "role=textbox name=/^Per month/",
+            "role=button name='Save limits'"
           ]
         },
         {

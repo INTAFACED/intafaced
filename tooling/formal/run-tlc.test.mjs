@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { loadManifest, parseTlcOutput, renderTlcConfig } from './run-tlc.mjs';
+import { checkFormalSync, coveredModelsFor, loadManifest, parseTlcOutput, renderTlcConfig } from './run-tlc.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = path.resolve(HERE, '..', '..');
@@ -57,4 +58,33 @@ test('parseTlcOutput parses clean runs and invariant violation counterexamples',
   assert.equal(fail.violatedInvariant, 'NoDuplicateFillEvents');
   assert.equal(fail.distinctStates, 42);
   assert.match(fail.counterexample ?? '', /State 1/);
+});
+
+// Catches: a TLA+ manifest pointing at a renamed/deleted source file or missing check.sh slipping past pre-push and nightly drift checks.
+test('checkFormalSync passes on repo and fails on planted missing covered file, and coveredModelsFor maps changed paths', () => {
+  const clean = checkFormalSync(REPO_ROOT);
+  assert.equal(clean.ok, true, `expected clean formal sync, got: ${clean.errors.join('; ')}`);
+  assert.equal(clean.modelCount, 5);
+
+  const hit = coveredModelsFor(['services/svc-ws/src/private/hub.ts']);
+  assert.deepEqual(
+    hit.map((m) => m.id),
+    ['ws-reconnect-gap-replay'],
+  );
+
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'intafaced-formal-drift-'));
+  try {
+    const manifest = loadManifest();
+    const tampered = {
+      ...manifest,
+      models: [{ ...manifest.models[0], covers: [...manifest.models[0].covers, 'services/svc-trade/src/does-not-exist.ts'] }],
+    };
+    const manifestPath = path.join(tmpDir, 'manifest.json');
+    fs.writeFileSync(manifestPath, JSON.stringify(tampered), 'utf8');
+    const bad = checkFormalSync(REPO_ROOT, manifestPath);
+    assert.equal(bad.ok, false);
+    assert.ok(bad.errors.some((e) => e.includes('does-not-exist.ts')));
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
 });

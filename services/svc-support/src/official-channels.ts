@@ -9,8 +9,8 @@ export function officialChannelsFromEnv(raw: string | undefined): OfficialChanne
   let parsed: unknown;
   try {
     parsed = JSON.parse(raw);
-  } catch {
-    throw new Error('SUPPORT_OFFICIAL_CHANNELS is not JSON');
+  } catch (cause) {
+    throw new Error('SUPPORT_OFFICIAL_CHANNELS is not JSON', { cause });
   }
   const list = officialChannelListSchema.safeParse(parsed);
   if (!list.success) throw new Error(`SUPPORT_OFFICIAL_CHANNELS is not a valid list: ${list.error.issues[0]?.message ?? 'invalid'}`);

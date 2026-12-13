@@ -49,8 +49,8 @@ export function parseSepoliaDeployEnv(env: NodeJS.ProcessEnv = process.env): Sep
   let protocol: string;
   try {
     protocol = new URL(rpcUrl).protocol;
-  } catch {
-    throw new Error('PROTOCOL_RPC_URL must be a URL');
+  } catch (cause) {
+    throw new Error('PROTOCOL_RPC_URL must be a URL', { cause });
   }
   if (protocol !== 'https:' && protocol !== 'http:') {
     throw new Error('PROTOCOL_RPC_URL must be an http(s) URL');

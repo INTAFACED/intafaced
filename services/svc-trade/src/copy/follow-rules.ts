@@ -50,8 +50,8 @@ export function parseCopyMinInvestment(raw: string | undefined): CopyMinInvestme
   let amount: Amount;
   try {
     amount = parseAmount(trimmed);
-  } catch {
-    throw new Error('TRADE_COPY_MIN_INVESTMENT must be a decimal amount or blank');
+  } catch (cause) {
+    throw new Error('TRADE_COPY_MIN_INVESTMENT must be a decimal amount or blank', { cause });
   }
   if (amount <= 0n) throw new Error('TRADE_COPY_MIN_INVESTMENT must be more than zero or blank');
   return { published: true, amount };
