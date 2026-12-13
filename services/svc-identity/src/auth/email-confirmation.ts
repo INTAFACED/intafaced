@@ -1,7 +1,9 @@
 import { createHmac, randomInt, timingSafeEqual } from 'node:crypto';
 import { transaction, type Queryable } from '@intafaced/db';
 import type { Sql } from 'postgres';
+import { z } from 'zod';
 import { AuthError } from './auth-service.js';
+import { maskEmail } from '../ops/account-directory.js';
 import { checkMailSourceCap, lockMailSource, mailSourceHash, publishedSourceRateMax, recordMailSourceAttempt } from './mail-source-cap.js';
 import { generateToken, hashToken } from './passwords.js';
 import type { PasswordResetMail } from './password-reset.js';
@@ -261,6 +263,37 @@ export async function requestEmailConfirmation(
     deps.log.warn({ userId: input.userId }, 'auth.email_confirm_delivery_failed');
   }
   return { accepted: true };
+}
+
+export interface DeadLinkFacts {
+  readonly sentAt: Date | null;
+  readonly worksSeconds: number | null;
+  readonly newGoesTo: string | null;
+  readonly verified: boolean;
+}
+
+const LinkProofRow = z.object({ user_id: z.string(), email_hash: z.string(), created_at: z.coerce.date() });
+const LinkOwnerRow = z.object({ email: z.string(), email_verified_at: z.coerce.date().nullable() });
+
+export async function deadEmailLink(deps: EmailConfirmDeps, input: { token: string; userId: string | undefined }): Promise<DeadLinkFacts> {
+  const [proof] = LinkProofRow.array().parse(
+    await deps.sql`SELECT user_id, email_hash, created_at FROM email_confirmation_proofs WHERE code_hash = ${hashToken(input.token)} LIMIT 1`,
+  );
+  const userId = input.userId ?? proof?.user_id;
+  const [user] = userId
+    ? LinkOwnerRow.array().parse(
+        await deps.sql`SELECT email::text AS email, email_verified_at FROM users WHERE id = ${userId} AND status = 'active'`,
+      )
+    : [];
+  const mailedToThisAddress = proof && user && hashesEqual(proof.email_hash, hashToken(normalizeConfirmEmail(user.email)));
+  const readerMaySee = input.userId !== undefined || mailedToThisAddress ? user : undefined;
+  const verified = readerMaySee !== undefined && isEmailConfirmed(readerMaySee);
+  return {
+    sentAt: proof?.created_at ?? null,
+    worksSeconds: publishedEmailConfirmTtlSeconds(deps.ttlSeconds) ?? null,
+    newGoesTo: readerMaySee && !verified ? maskEmail(readerMaySee.email) : null,
+    verified,
+  };
 }
 
 export async function confirmEmail(deps: EmailConfirmDeps, input: { token: string }): Promise<{ userId: string }> {

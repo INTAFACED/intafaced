@@ -22,6 +22,7 @@ function persistSql(initialCreds: unknown[]) {
   const written: unknown[] = [];
   const fn = async (strings: TemplateStringsArray, ...values: unknown[]) => {
     const text = strings.join('?');
+    if (text.includes('account_self_freezes')) return [];
     if (text.includes('SELECT')) return [{ email: 'a@b.c', handle: 'h', webauthn_creds: creds }];
     written.push(values);
     const payload = values.find((v) => Array.isArray(v));

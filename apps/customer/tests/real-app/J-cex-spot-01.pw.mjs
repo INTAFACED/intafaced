@@ -413,7 +413,13 @@ test(`${J} #3 passes the trading checks on "About you" while signing up (no ID d
     const answered = blankPage.waitForResponse(
       (r) => r.request().method() === 'POST' && /\/api\/identity\//.test(r.url()) && /tradingChecks\.run/i.test(r.url()),
     );
-    await runChecks(blankPage.locator('main'), { legalName: `TEST Trader ${other.handle}`, country: 'DE' });
+    // The checks open from the Trading row in Capabilities, one tap away, in their own sheet; the sheet is what asks,
+    // so no ID, selfie or vendor is asked there.
+    await blankPage.getByTestId('verification__trading-row').getByRole('button').click();
+    await runChecks(blankPage.getByRole('dialog', { name: 'Trading', exact: true }), {
+      legalName: `TEST Trader ${other.handle}`,
+      country: 'DE',
+    });
     expect(JSON.stringify(await (await answered).json())).toContain('kyc.screening_list_unset');
     await expect(blankPage.locator('[data-code="kyc.screening_list_unset"]')).toBeVisible();
     await blankPage.goto('/trade');

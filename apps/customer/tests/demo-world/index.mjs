@@ -2,6 +2,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { fixtureAnswer } from '../../../../tooling/ci/look-gate/fixture-answer.mjs';
 import { headlinesAnswer } from './headlines.mjs';
 import { optionsAnswer } from './options.mjs';
+import { postQuantumAnswer } from './post-quantum.mjs';
 import { seededAccount } from './seed.mjs';
 
 function load() {
@@ -117,6 +118,8 @@ export function demoAnswer(href, method, body, { signedIn, now = DEMO_NOW, prefe
   if (options) return options;
   const headlines = headlinesAnswer(url, method, { now });
   if (headlines) return headlines;
+  const postQuantum = postQuantumAnswer(url, method, { signedIn, now });
+  if (postQuantum) return postQuantum;
   if (signedIn && method === 'GET' && Object.hasOwn(SEEDED, url.pathname)) {
     const seeded = SEEDED[url.pathname];
     return typeof seeded === 'function' ? seeded(url) : seeded;

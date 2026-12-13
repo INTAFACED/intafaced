@@ -3,6 +3,7 @@ import { installTestWallet } from '../real-app/test-wallet.mjs';
 import { demoChain } from './chain.mjs';
 import { DEMO_NOW, demoAnswer, demoPreferences } from './index.mjs';
 import { demoWalletKey } from './seed.mjs';
+import { walletAnswer, walletPath } from './wallet.mjs';
 
 export const LOADING = '.loading, [aria-busy="true"], .room-loading';
 
@@ -14,12 +15,15 @@ export const DEMO_ROOMS = [
   { path: '/trade/spot/PURR-USDC', signedIn: true },
   { path: '/trade/futures', signedIn: true },
   { path: '/money', signedIn: true },
+  { path: '/wallet', signedIn: true },
   { path: '/uc/recharge', signedIn: true },
   { path: '/verification', signedIn: true },
+  { path: '/trade/buy', signedIn: true },
   { path: '/trade/convert', signedIn: true },
   { path: '/fees', signedIn: true },
   { path: '/fees/my-tier', signedIn: true },
   { path: '/helpdetail?id=kb-deposit-trading', signedIn: true },
+  { path: '/uc/safe/post-quantum', signedIn: true },
 ];
 
 const DEMO_CHAIN_ID = demoAnswer('http://x/api/v1/venue/status', 'GET', null, { signedIn: true })?.json?.chainId ?? null;
@@ -54,7 +58,9 @@ export async function prepareDemoPage(page, { signedIn, node, refusal, onUnanswe
   const preferences = demoPreferences();
   await page.route('**/api/**', (route) => {
     const r = route.request();
-    const answer = demoAnswer(r.url(), r.method(), r.postData(), { signedIn, now: DEMO_NOW, preferences });
+    const told = demoAnswer(r.url(), r.method(), r.postData(), { signedIn, now: DEMO_NOW, preferences });
+    const onWallet = signedIn && walletPath(new URL(r.frame().url(), 'http://x').pathname);
+    const answer = (onWallet && walletAnswer(r.url(), r.method(), { now: DEMO_NOW, status: told })) || told;
     if (answer) return route.fulfill({ status: answer.status, contentType: 'application/json', body: JSON.stringify(answer.json) });
     if (!signedIn && r.url().includes('/api/identity/trpc/auth.refresh'))
       return route.fulfill({ status: 401, contentType: 'application/json', body: JSON.stringify(NO_SESSION) });
@@ -69,6 +75,12 @@ export async function prepareDemoPage(page, { signedIn, node, refusal, onUnanswe
 export async function connectDemoWallet(page, { signedIn }) {
   if (!signedIn) return;
   const connect = page.getByRole('button', { name: 'Connect TEST Wallet' }).first();
+  if (walletPath(new URL(page.url()).pathname)) {
+    const own = page.getByRole('button', { name: 'Connect the one I use' });
+    await connect.or(own).first().waitFor({ state: 'visible', timeout: 30_000 });
+    if (!(await connect.isVisible())) await own.click();
+    return connectShown(page, connect);
+  }
   const parts = page.getByTestId('perps-phone-tabs');
   const order = parts.getByRole('button', { name: 'Order', exact: true });
   const seen = await connect

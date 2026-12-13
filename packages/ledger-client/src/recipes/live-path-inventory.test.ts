@@ -132,11 +132,11 @@ const PINNED_SOCKETS: readonly { name: RecipeName; fingerprint: string }[] = [
 ];
 
 const BUYBACK_PLACE = 'services/svc-trade/src/spot/trade-service/buyback.ts';
-const BUYBACK_ORDER = 'services/svc-trade/src/spot/buyback-order.ts';
+const HOLD_RELEASE = 'services/svc-trade/src/spot/trade-service/hold-release.ts';
 const BUYBACK_FILLS = 'services/svc-trade/src/spot/trade-service/fills.ts';
 const SOCKET_CALLER_ALLOWLIST: ReadonlyMap<RecipeName, readonly string[]> = new Map([
   ['buybackOrderHold', [BUYBACK_PLACE]],
-  ['buybackOrderHoldRelease', [BUYBACK_ORDER]],
+  ['buybackOrderHoldRelease', [HOLD_RELEASE]],
   ['buybackTakerFill', [BUYBACK_FILLS]],
 ]);
 

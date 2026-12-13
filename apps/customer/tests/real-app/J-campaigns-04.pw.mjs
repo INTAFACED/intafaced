@@ -4,6 +4,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { privateKeyToAccount } from 'viem/accounts';
 import { test, expect } from './journey.mjs';
+import { walletSection } from './wallet-page.mjs';
 import { signIn, signUp, verify } from './desk.mjs';
 import { CHAIN_ID, TOKEN_USD, fundOnTestChain, testChain } from './dex.mjs';
 import { api, fund, journeyState, signOutBrowser, STACK_PORTS, stackUrl, stepState } from './stack.mjs';
@@ -222,7 +223,7 @@ async function openVenue(page, who, privateKey, { rpcUrl = null } = {}) {
   const wallet = await installTestWallet(page, { chainId: CHAIN_ID, privateKey, rpcUrl });
   await signIn(page, who);
   await page.goto('/wallet');
-  await page.getByRole('button', { name: 'Venue account', exact: true }).click();
+  await walletSection(page, 'Venue account');
   await expect(page).toHaveURL(/\/wallet\/venue$/);
   await page.getByRole('button', { name: `Connect ${TEST_WALLET.name}` }).click();
   return wallet;
@@ -575,7 +576,7 @@ test(`${J} #3 deposits only the rewards INTAFACED paid to the wallet: the deposi
   // It is checked against what we paid, not ignored: money of their own on top, past what we paid, ticks it.
   fundOnTestChain(other.address, 'venue');
   await page.goto('/wallet');
-  await page.getByRole('button', { name: 'Venue account', exact: true }).click();
+  await walletSection(page, 'Venue account');
   // The page keeps the browser wallet connected: it asks to connect it again only when it is not.
   const connectWallet = page.getByRole('button', { name: `Connect ${TEST_WALLET.name}` });
   await expect(

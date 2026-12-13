@@ -11,6 +11,7 @@ type Row = {
   address: string;
   test: boolean;
   created_at: Date | string;
+  backed_up_at: Date | string | null;
 };
 
 const toRow = (r: Row): EmbeddedWalletRow => ({
@@ -21,6 +22,7 @@ const toRow = (r: Row): EmbeddedWalletRow => ({
   address: getAddress(r.address),
   test: r.test,
   createdAt: new Date(r.created_at),
+  ...(r.backed_up_at === null ? {} : { backedUpAt: new Date(r.backed_up_at) }),
 });
 
 export class PostgresEmbeddedWalletStore implements EmbeddedWalletStore {
@@ -28,7 +30,7 @@ export class PostgresEmbeddedWalletStore implements EmbeddedWalletStore {
 
   async find(userId: string): Promise<EmbeddedWalletRow | null> {
     const [row] = await this.sql<Row[]>`
-      SELECT user_id, idempotency_key, provider, provider_wallet_id, address, test, created_at
+      SELECT user_id, idempotency_key, provider, provider_wallet_id, address, test, created_at, backed_up_at
       FROM protocol.embedded_wallets WHERE user_id = ${userId}`;
     return row ? toRow(row) : null;
   }
@@ -41,7 +43,7 @@ export class PostgresEmbeddedWalletStore implements EmbeddedWalletStore {
       VALUES (${input.idempotencyKey}, ${input.userId}, ${input.provider}, ${input.providerWalletId}, ${getAddress(input.address)},
               ${input.test}, ${input.createdAt.toISOString()})
       ON CONFLICT (idempotency_key) DO NOTHING
-      RETURNING user_id, idempotency_key, provider, provider_wallet_id, address, test, created_at`;
+      RETURNING user_id, idempotency_key, provider, provider_wallet_id, address, test, created_at, backed_up_at`;
     } catch (err) {
       const { code, constraint_name } = err as { code?: string; constraint_name?: string };
       const lost =
@@ -60,5 +62,12 @@ export class PostgresEmbeddedWalletStore implements EmbeddedWalletStore {
     const existing = await this.find(input.userId);
     if (!existing) throw new Error('protocol.embedded_wallets refused the row but holds none for this person');
     return { row: existing, created: false };
+  }
+
+  async markBackedUp(userId: string, at: Date): Promise<EmbeddedWalletRow | null> {
+    await this.sql`
+      UPDATE protocol.embedded_wallets SET backed_up_at = COALESCE(backed_up_at, ${at.toISOString()})
+      WHERE user_id = ${userId}`;
+    return this.find(userId);
   }
 }
