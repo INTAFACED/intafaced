@@ -82,6 +82,7 @@ describe('heldEverywhere (J-portfolio-10 #4): a coin bought on the venue counts 
     priceUsd: '60000',
   };
   it('shows the venue holding alone, valued at the page price, when the ledger holds none', () => {
+    // Catches: a coin bought on the desk at launch sits on the venue account, not the ledger, and the coin page said "No BTC position" for it (#15527).
     expect(heldEverywhere('BTC', null, { total: '0.003', free: '0.002' }, '65000')).toMatchObject({
       asset: 'BTC',
       total: '0.003',
@@ -92,6 +93,7 @@ describe('heldEverywhere (J-portfolio-10 #4): a coin bought on the venue counts 
     });
   });
   it('adds the venue holding to the ledger one, at the ledger price', () => {
+    // Catches: a person with coins in both places shown only one of them, so the quantity disagrees with the lot book that counts both.
     expect(heldEverywhere('BTC', ledger, { total: '0.05', free: '0.05' }, '65000')).toMatchObject({
       total: '0.15',
       available: '0.13',
@@ -101,11 +103,13 @@ describe('heldEverywhere (J-portfolio-10 #4): a coin bought on the venue counts 
     });
   });
   it('leaves the ledger holding as it is when the venue holds none', () => {
+    // Catches: an empty or zero venue balance turning a ledger holding into a new object with its 24h change and share dropped.
     expect(heldEverywhere('BTC', ledger, null, '65000')).toBe(ledger);
     expect(heldEverywhere('BTC', ledger, { total: '0', free: '0' }, '65000')).toBe(ledger);
     expect(heldEverywhere('BTC', null, null, '65000')).toBeNull();
   });
   it('has no value without a price', () => {
+    // Catches: a venue holding valued at zero dollars when the page has no dollar price for it, a fake figure.
     expect(heldEverywhere('BTC', null, { total: '1', free: '1' }, null)?.usdValue).toBeNull();
   });
 });

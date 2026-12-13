@@ -34,7 +34,7 @@ export function CoinActivity({ asset, name, account }: { asset: string; name: st
       ) : (
         <Rows label={t('Your {name} activity', { name })}>
           {account.data.fills.slice(0, SHOWN).map((fill) => (
-            <li key={fill.fillId} data-row="fill">
+            <li key={fill.fillId} data-row="fill" data-fill={fill.fillId}>
               <FillRow fill={fill} asset={asset} />
             </li>
           ))}
