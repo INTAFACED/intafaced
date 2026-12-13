@@ -1405,10 +1405,13 @@ function reviewerCallFaults(wf) {
     } else if (varCaps && !reader) {
       const maxTurns = /\[ "\$REVIEW_MAX_TURNS" -ge 1 \] && \[ "\$REVIEW_MAX_TURNS" -le (\d+) \]/.exec(wf);
       const maxBudget = /\[ "\$REVIEW_MAX_BUDGET" -ge 1 \] && \[ "\$REVIEW_MAX_BUDGET" -le (\d+) \]/.exec(wf);
-      const modelAllow = /case "\$REVIEW_MODEL" in claude-opus-5-5\|claude-sonnet-5-5\|claude-haiku-5-5\)/.test(wf);
+      const tierMap =
+        /case "\$REVIEW_TIER" in\n\s+deep\) REVIEW_MODEL=\S+ ;;\n\s+ui-room\) REVIEW_MODEL=\S+ ;;\n\s+docs-only\|test-signal\|standard\) REVIEW_MODEL=\S+ ;;\n\s+\*\).*exit 1/.test(
+          wf,
+        );
       if (!maxTurns || Number(maxTurns[1]) > 40) faults.push(`${at} REVIEW_MAX_TURNS not clamped <= 40`);
       if (!maxBudget || Number(maxBudget[1]) > 15) faults.push(`${at} REVIEW_MAX_BUDGET not clamped <= 15`);
-      if (!modelAllow) faults.push(`${at} REVIEW_MODEL not allowlisted`);
+      if (!tierMap) faults.push(`${at} REVIEW_TIER not mapped to pinned models`);
     } else {
       faults.push(`${at} has no --max-turns N --max-budget-usd N`);
     }
@@ -1435,7 +1438,7 @@ test('every reviewer call reads only the default branch checkout, with Read, Gre
   assert.equal(reviewTier({ files: [] }).name, 'deep');
   assert.equal(reviewTier({ files: ['apps/customer/src/features/home/Home.tsx'] }).name, 'ui-room');
   assert.equal(reviewTier({ files: ['services/svc-ws/src/hub.test.ts'] }).name, 'test-signal');
-  assert.equal(reviewTier({ files: ['docs/roadmap/proven-steps.json'] }).name, 'skip');
+  assert.equal(reviewTier({ files: ['apps/customer/render-record/home.html'] }).name, 'skip');
   assert.equal(reviewTier({ files: ['docs/architecture.md'] }).name, 'docs-only');
   assert.equal(reviewTier({ files: ['services/svc-ws/src/hub.ts'] }).name, 'standard');
   assert.equal(
@@ -1449,7 +1452,12 @@ test('every reviewer call reads only the default branch checkout, with Read, Gre
   assert.ok(
     relevantOwnerDecisions('diff --git a/services/svc-bank/src/cards.ts b/services/svc-bank/src/cards.ts\n+admin:read\n').length >= 1,
   );
-  assert.ok(composeBrief('BRIEF', 'diff --git a/tooling/ci/ci-review/REVIEW.md b/tooling/ci/ci-review/REVIEW.md\n').includes('2026-11-09'));
+  assert.ok(
+    composeBrief(
+      'BRIEF\n<!-- RELEVANT_OWNER_DECISIONS -->\n',
+      'diff --git a/tooling/ci/ci-review/REVIEW.md b/tooling/ci/ci-review/REVIEW.md\n',
+    ).includes('2026-11-09'),
+  );
 });
 
 test('the reviewer-call check fails on each planted fault', async () => {
@@ -1484,10 +1492,7 @@ test('the reviewer-call check fails on each planted fault', async () => {
     'settings sources back': once(`--setting-sources "" --strict`, `--setting-sources "user,project" --strict`),
     'no turn cap': once('--max-turns "$REVIEW_MAX_TURNS" --max-budget-usd "$REVIEW_MAX_BUDGET"', '--max-budget-usd "$REVIEW_MAX_BUDGET"'),
     'a raised cap': wf.replace('-le 40 ]', '-le 400 ]'),
-    'unpinned model': wf.replace(
-      'case "$REVIEW_MODEL" in claude-opus-5-5|claude-sonnet-5-5|claude-haiku-5-5)',
-      'case "$REVIEW_MODEL" in *)',
-    ),
+    'unpinned tier': wf.replace('*) echo "::error::disallowed review tier: $REVIEW_TIER"; exit 1 ;;', '*) REVIEW_MODEL=any ;;'),
     'a call through npx': once(
       'node "$GITHUB_WORKSPACE/tooling/ci/ci-review.mjs" read "$dir"\n',
       'node "$GITHUB_WORKSPACE/tooling/ci/ci-review.mjs" read "$dir"\n          npx --yes some-cli -p "hi"\n',

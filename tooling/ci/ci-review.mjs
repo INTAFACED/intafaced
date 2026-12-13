@@ -866,25 +866,24 @@ export function relevantOwnerDecisions(diff, entries = loadOwnerDecisions()) {
 const OWNER_DECISIONS_SLOT = '<!-- RELEVANT_OWNER_DECISIONS -->';
 
 export function composeBrief(briefText, diff, entries = loadOwnerDecisions()) {
+  if (!briefText.includes(OWNER_DECISIONS_SLOT)) return briefText;
   const matched = relevantOwnerDecisions(diff, entries);
   const block = matched.length ? matched.join('\n') : '';
-  if (briefText.includes(OWNER_DECISIONS_SLOT)) return briefText.replace(OWNER_DECISIONS_SLOT, block).replace(/\n{3,}/g, '\n\n');
-  if (matched.length === 0) return briefText;
-  return `${briefText.trim()}\n\n${block}\n`;
+  return briefText.replace(OWNER_DECISIONS_SLOT, block).replace(/\n{3,}/g, '\n\n');
 }
 
 export const REVIEW_TIERS = {
-  skip: { name: 'skip', model: null, effort: null, maxTurns: 0, maxBudget: 0 },
-  'docs-only': { name: 'docs-only', model: 'claude-haiku-5-5', effort: 'low', maxTurns: 8, maxBudget: 1 },
-  'test-signal': { name: 'test-signal', model: 'claude-haiku-5-5', effort: 'low', maxTurns: 10, maxBudget: 1 },
-  'ui-room': { name: 'ui-room', model: 'claude-sonnet-5-5', effort: 'low', maxTurns: 18, maxBudget: 3 },
-  standard: { name: 'standard', model: 'claude-haiku-5-5', effort: 'medium', maxTurns: 18, maxBudget: 2 },
-  deep: { name: 'deep', model: 'claude-opus-5-5', effort: 'medium', maxTurns: 30, maxBudget: 10 },
+  skip: { name: 'skip', effort: null, maxTurns: 0, maxBudget: 0 },
+  'docs-only': { name: 'docs-only', effort: 'low', maxTurns: 8, maxBudget: 1 },
+  'test-signal': { name: 'test-signal', effort: 'low', maxTurns: 10, maxBudget: 1 },
+  'ui-room': { name: 'ui-room', effort: 'low', maxTurns: 18, maxBudget: 3 },
+  standard: { name: 'standard', effort: 'medium', maxTurns: 18, maxBudget: 2 },
+  deep: { name: 'deep', effort: 'medium', maxTurns: 30, maxBudget: 10 },
 };
 
 export const HIGH_RISK_PATH =
   /^(?:packages\/(?:ledger-client|money-math|auth)\/|packages\/config\/src\/freeze-authority\.ts$|packages\/db\/src\/migrate\.ts$|services\/svc-(?:ledger|bank|pay|trade|identity|ops)\/|crates\/)/;
-export const SKIP_ONLY_PATH = /^(?:apps\/customer\/render-record\/[^/]+\.html$|docs\/roadmap\/proven-steps\.json$)/;
+export const SKIP_ONLY_PATH = /^apps\/customer\/render-record\/[^/]+\.html$/;
 const DOC_ONLY_PATH = /^(?:docs\/.*\.md$|[^/]+\.md$)/;
 const UNIT_TEST_FILE = /\.(test|spec)\.[cm]?[jt]sx?$/;
 
@@ -907,7 +906,7 @@ export function reviewTier({ files, diff = '', hasTests = false }) {
   if (gate || highRisk || delTest || cited) return REVIEW_TIERS.deep;
   const room = list.some(drawsRoom);
   const judged = list.some(judgedFile);
-  if (!hasTests && !room && !judged && list.every((f) => SKIP_ONLY_PATH.test(f))) return REVIEW_TIERS.skip;
+  if (!hasTests && !judged && list.every((f) => SKIP_ONLY_PATH.test(f))) return REVIEW_TIERS.skip;
   if (!hasTests && !room && !judged && list.every((f) => DOC_ONLY_PATH.test(f) || SKIP_ONLY_PATH.test(f))) return REVIEW_TIERS['docs-only'];
   if (!hasTests && !judged && list.every((f) => UNIT_TEST_FILE.test(f))) return REVIEW_TIERS['test-signal'];
   if (room) return REVIEW_TIERS['ui-room'];
@@ -1451,17 +1450,16 @@ export async function writeReviewInputs(
   const hasTests = existsSync(join(tests, 'prompt.txt'));
   const tier = reviewTier({ files: diffPaths(diff), diff, hasTests });
   if (tier.name === 'skip') {
-    const why = `note: deterministic-skip: only docs/recordings/proven-steps changed (${diffPaths(diff).slice(0, 3).join(', ')}); covered by deterministic CI gates (ci-review.mjs reviewTier)`;
+    const why = `note: deterministic-skip: only render recordings changed (${diffPaths(diff).slice(0, 3).join(', ')}); covered by deterministic CI gates (ci-review.mjs reviewTier)`;
     writeFileSync(join(dir, 'verdict.json'), JSON.stringify({ head, verdict: 'PASS', findings: [why] }));
     writeFileSync(join(dir, 'skip-reviewer'), '1');
     return `deterministic-skip for #${pr} at ${head}: ${bytes} bytes; PASS without calling the reviewer`;
   }
   writeFileSync(join(dir, 'tier.txt'), tier.name);
-  writeFileSync(join(dir, 'model.txt'), tier.model);
   writeFileSync(join(dir, 'effort.txt'), tier.effort);
   writeFileSync(join(dir, 'max-turns.txt'), String(tier.maxTurns));
   writeFileSync(join(dir, 'max-budget.txt'), String(tier.maxBudget));
-  const tierNote = ` [${tier.name}: ${tier.model} ${tier.effort} ${tier.maxTurns}/$${tier.maxBudget}]`;
+  const tierNote = ` [${tier.name}: ${tier.effort} ${tier.maxTurns}/$${tier.maxBudget}]`;
   if (hasTests) {
     const said = withImages(readFileSync(join(tests, 'prompt.txt'), 'utf8'));
     writeFileSync(join(dir, 'schema.json'), JSON.stringify(COMBINED_SCHEMA));

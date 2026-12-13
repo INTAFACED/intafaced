@@ -41,7 +41,10 @@ export function jobCall(yml) {
   const literalCaps = [...yml.matchAll(/--max-turns (\d+) --max-budget-usd (\d+)/g)].map((m) => [m[1], m[2]]);
   const reviewTurns = /REVIEW_MAX_TURNS=.*\|\| echo (\d+)\)/.exec(yml)?.[1] ?? literalCaps[0]?.[0];
   const reviewBudget = /REVIEW_MAX_BUDGET=.*\|\| echo (\d+)\)/.exec(yml)?.[1] ?? literalCaps[0]?.[1];
-  const reviewModel = /REVIEW_MODEL=.*\|\| echo (\S+)\)/.exec(yml)?.[1] ?? /--model (\S+) --effort (\S+)/.exec(yml)?.[1];
+  const deepModel = /deep\) REVIEW_MODEL=(\S+) ;;/.exec(yml)?.[1];
+  const uiModel = /ui-room\) REVIEW_MODEL=(\S+) ;;/.exec(yml)?.[1];
+  const fastModel = /docs-only\|test-signal\|standard\) REVIEW_MODEL=(\S+) ;;/.exec(yml)?.[1];
+  const reviewModel = deepModel ?? /--model (\S+) --effort (\S+)/.exec(yml)?.[1];
   const reviewEffort = /REVIEW_EFFORT=.*\|\| echo (\S+)\)/.exec(yml)?.[1] ?? /--model (\S+) --effort (\S+)/.exec(yml)?.[2];
   const cli = /node_modules\/\.bin\/([\w-]+)" -p/.exec(yml);
   const model = /READER_MODEL: (\S+)/.exec(yml);
@@ -58,8 +61,23 @@ export function jobCall(yml) {
     !cli
   )
     throw new Error('ci-review.yml no longer has the calls brief-cases.mjs reads; update jobCall');
+  const tierModels = {
+    deep: reviewModel,
+    'ui-room': uiModel ?? reviewModel,
+    'docs-only': fastModel ?? reviewModel,
+    'test-signal': fastModel ?? reviewModel,
+    standard: fastModel ?? reviewModel,
+  };
   return {
-    review: { cli: cli[1], reads: reads[0], model: reviewModel, effort: reviewEffort, turns: reviewTurns, budget: reviewBudget },
+    review: {
+      cli: cli[1],
+      reads: reads[0],
+      model: reviewModel,
+      effort: reviewEffort,
+      turns: reviewTurns,
+      budget: reviewBudget,
+      tierModels,
+    },
     read: { cli: cli[1], reads: reads[1], model: model[1], effort: effort[1], turns: literalCaps.at(-1)[0], budget: literalCaps.at(-1)[1] },
   };
 }
@@ -223,10 +241,10 @@ async function runReview(c, brief, call, work, treeAt, { routed = false } = {}) 
   const repo = await treeAt(base);
   const effectiveBrief = routed ? composeBrief(brief, diff) : brief;
   const tier = routed ? reviewTier({ files: diffPaths(diff), diff }) : null;
-  const effectiveCall =
-    tier && tier.model
-      ? { ...call, model: tier.model, effort: tier.effort, turns: String(tier.maxTurns), budget: String(tier.maxBudget) }
-      : call;
+  const tierModel = tier && tier.name !== 'skip' ? (call.tierModels?.[tier.name] ?? call.model) : null;
+  const effectiveCall = tierModel
+    ? { ...call, model: tierModel, effort: tier.effort, turns: String(tier.maxTurns), budget: String(tier.maxBudget) }
+    : call;
   const prompt = buildPrompt({ brief: effectiveBrief, diff, pr: c.pr, head });
   const text = await ask(effectiveCall, { repo, prompt, schema: VERDICT_SCHEMA, question: REVIEW_ASK, out: join(work, 'answer.json') });
   let costUSD = 0;
@@ -297,7 +315,7 @@ async function main() {
   const runs = Number(arg('--runs', '2'));
   if (!Number.isInteger(runs) || runs < 1) throw new Error(`--runs must be a whole number of at least 1, not ${arg('--runs')}`);
   console.log(
-    `${judge}: ${cases.length} cases, ${runs} runs each, on ${routed ? 'routed (Sonnet/Opus)' : `${call.model} at ${call.effort}`}${arg('--drop') ? `, without the line holding "${arg('--drop')}"` : ''}; answers in ${out}`,
+    `${judge}: ${cases.length} cases, ${runs} runs each, on ${routed ? 'routed tiers' : `${call.model} at ${call.effort}`}${arg('--drop') ? `, without the line holding "${arg('--drop')}"` : ''}; answers in ${out}`,
   );
   const keep = arg('--trees');
   const trees = keep ?? join(out, 'trees');

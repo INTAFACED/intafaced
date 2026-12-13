@@ -7,7 +7,7 @@ import { parseArgs, readInput, review } from '../../.github/workflows/ci-review/
 import { REVIEW_ASK, streamInput } from './ci-review.mjs';
 
 const WF_TEXT = readFileSync(new URL('../../.github/workflows/ci-review.yml', import.meta.url), 'utf8');
-const MODEL = /REVIEW_MODEL=.*\|\| echo (\S+)\)/.exec(WF_TEXT)?.[1] ?? /--model (\S+) --effort medium/.exec(WF_TEXT)[1];
+const MODEL = /deep\) REVIEW_MODEL=(\S+) ;;/.exec(WF_TEXT)?.[1] ?? /--model (\S+) --effort medium/.exec(WF_TEXT)[1];
 
 const usage = { input_tokens: 1000, output_tokens: 100 };
 const o = (ws, more) => ({
