@@ -3086,6 +3086,27 @@ describe('HIP-3 perp DEXs: the stock, index and gold perpetuals', () => {
     return { fake, venue };
   }
 
+  // Catches: one HIP-3 dex's failed read throwing away every perpetual's price, so BTC-PERP shows no price; each read alone passes its own test.
+  it("perpetual prices: a named DEX whose read fails is left out, and the main DEX's prices still come (intafaced#15401)", async () => {
+    const { fake, venue } = hip3Venue();
+    await venue.markets(null);
+    const listed = fake.info.metaAndAssetCtxs!;
+    fake.info.metaAndAssetCtxs = (b) => {
+      if (b.dex === 'xyz') throw new Error('xyz down');
+      return listed(b);
+    };
+    const read = await venue.perpetualPrices();
+    expect(read.value.map((p) => [p.symbol, formatAmount(p.markPrice)])).toEqual([
+      ['BTC-PERP', '60000'],
+      ['ETH-PERP', '2010'],
+      ['ISO-PERP', '1'],
+    ]);
+    fake.info.metaAndAssetCtxs = () => {
+      throw new Error('all down');
+    };
+    await expect(venue.perpetualPrices()).rejects.toBeDefined();
+  });
+
   it('lists each live market of a named DEX under its dex prefix, and no delisted or untraded one', async () => {
     const { venue } = hip3Venue();
     const listed = (await venue.markets(null)).value;
