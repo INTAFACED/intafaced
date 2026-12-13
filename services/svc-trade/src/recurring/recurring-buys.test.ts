@@ -1,5 +1,5 @@
 import type http from 'node:http';
-import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi, afterEach } from 'vitest';
 import { keccak256, toHex, type TypedDataDefinition } from 'viem';
 import { privateKeyToAccount, type PrivateKeyAccount } from 'viem/accounts';
 import type { Principal } from '@intafaced/auth';
@@ -16,6 +16,14 @@ import { StoreVenueRoutingGate } from '../venue/venue-listing.js';
 import { CARD_FUNDING_OFF, RecurringBuys, RecurringError, convertOrderKey, recurringAgentKey, slotOrderKey } from './recurring-buys.js';
 import { recurringTrpcError } from './router.js';
 import { InMemoryRecurringStore } from './store.js';
+const TEST_NOW_MS = Date.parse('2026-12-13T00:00:00.000Z');
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(TEST_NOW_MS);
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
 
 const a = parseAmount;
 const USER = '11111111-1111-4111-8111-11111111c516';
@@ -26,7 +34,7 @@ const person = {
   scopes: ['trade:read', 'trade:write'],
   tier: 'full',
   mfa: false,
-  expiresAt: new Date(Date.now() + 600_000),
+  expiresAt: new Date(TEST_NOW_MS + 600_000),
 } as Principal;
 const BUILDER = '0x00000000000000000000000000000000000000b4';
 const REGION = 'DE';
@@ -167,11 +175,11 @@ describe('the recurring buy on the venue (J-copy-bots-otc-16)', { timeout: 60_00
       closeSlippageBps: 1000,
       spreadLimitBps: 5000,
       walletConnection: connection,
-      now: () => new Date(),
+      now: () => new Date(TEST_NOW_MS),
     } as never);
     store = new InMemoryRecurringStore();
     notices = [];
-    clock = new Date();
+    clock = new Date(TEST_NOW_MS);
     freeze = new MemoryFreezeRead();
     recurring = new RecurringBuys({
       door,

@@ -1,7 +1,7 @@
 import { withdrawalAssetOf } from '@intafaced/venue-contracts';
 import Fastify from 'fastify';
 import { createServer, type Server } from 'node:http';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi, beforeEach } from 'vitest';
 import type { Principal } from '@intafaced/auth';
 import { verifyServiceHeaders, type StepUpCheck } from '@intafaced/contracts';
 import { parseAmount } from '@intafaced/ledger-client/money';
@@ -15,6 +15,14 @@ import {
   createVenueWalletConnectionGate,
   requiresLiveWalletConnection,
 } from './wallet-connection.js';
+const TEST_NOW_MS = Date.parse('2026-12-13T00:00:00.000Z');
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(TEST_NOW_MS);
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
 
 const a = parseAmount;
 const USER = '11111111-1111-4111-8111-111111112625';
@@ -29,7 +37,7 @@ const principal = {
   scopes: ['trade:read', 'trade:write'],
   tier: 'basic',
   mfa: false,
-  expiresAt: new Date(Date.now() + 600_000),
+  expiresAt: new Date(TEST_NOW_MS + 600_000),
 } as Principal;
 
 const order = (clientOrderKey: string): PlaceUserOrderIntent =>
@@ -301,7 +309,7 @@ describe('venue-wallet connection gate over svc-protocol (#12624)', () => {
       store: new InMemoryPreparedActionStore(),
       stepUp: noStepUp,
       builder: null,
-      now: () => new Date(),
+      now: () => new Date(TEST_NOW_MS),
       listings: new StoreVenueRoutingGate(listedTestStore(['BTC-USDC'])),
       ordersPageMax: 50,
       slippageCapBps: null,

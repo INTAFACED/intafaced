@@ -1,5 +1,5 @@
 import Fastify, { type FastifyInstance } from 'fastify';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, beforeEach, vi } from 'vitest';
 import type { Principal } from '@intafaced/auth';
 import { parseAmount, type Amount } from '@intafaced/ledger-client/money';
 import type { PlaceUserOrderIntent, PreparedVenueAction, UserVenueMarket, VenueIntent } from '@intafaced/venue-contracts';
@@ -19,6 +19,14 @@ import {
 import { attachUserVenueRoutes } from './user-venue-rest.js';
 import { listedTestStore } from './venue-listing-store.js';
 import { StoreVenueRoutingGate } from './venue-listing.js';
+const TEST_NOW_MS = Date.parse('2026-12-13T00:00:00.000Z');
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(TEST_NOW_MS);
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
 
 const a = parseAmount;
 const USER = '11111111-1111-4111-8111-1111111111d1';
@@ -29,7 +37,7 @@ const principal = {
   scopes: ['trade:read', 'trade:write'],
   tier: 'basic',
   mfa: false,
-  expiresAt: new Date(Date.now() + 600_000),
+  expiresAt: new Date(TEST_NOW_MS + 600_000),
 } as Principal;
 const owner = '0x00000000000000000000000000000000000000a1';
 const signer = { role: 'owner' as const, address: owner };
@@ -76,7 +84,7 @@ const BARE_PERP: UserVenueMarket = { ...PERP, symbol: 'BAR-PERP', minOrderNotion
 function stubVenue(best: { bid: Amount | null; ask: Amount | null }) {
   const asked = { previews: 0, prepares: 0 };
   const venueId = 'stub';
-  const at = () => new Date();
+  const at = () => new Date(TEST_NOW_MS);
   const venue = {
     venue: { id: venueId, displayName: 'stub TEST venue', kind: 'external-dex', sequencedDepth: true, proofLevel: 'simulator' },
     markets: async () => ({ venueId, value: [MARKET, PERP, BARE, BARE_PERP], asOf: at() }),
@@ -123,7 +131,7 @@ function door(
     spreadLimitBps,
     instantOrderMaxQuote,
     closeSlippageBps: 1000,
-    now: () => new Date(),
+    now: () => new Date(TEST_NOW_MS),
     listings: new StoreVenueRoutingGate(listedTestStore(['BTC-USDC', 'BTC-PERP', 'BAR-USDC', 'BAR-PERP'], 'stub')),
   };
   const d = new UserVenueDoor(deps);
@@ -281,7 +289,7 @@ describe('POST /api/v1/venue/preview and /prepare answer the protection refusals
     app = Fastify();
     attachUserVenueRoutes(
       app,
-      new UserVenueRouter({ doors: [door(cap).d], store: new InMemoryPreparedActionStore(), now: () => new Date() }),
+      new UserVenueRouter({ doors: [door(cap).d], store: new InMemoryPreparedActionStore(), now: () => new Date(TEST_NOW_MS) }),
       {
         requirePrincipal: () => principal,
         requireTradeJurisdiction: () => true,

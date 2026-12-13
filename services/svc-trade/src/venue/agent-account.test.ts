@@ -1,7 +1,7 @@
 import { subAccountTransferAssetOf } from '@intafaced/venue-contracts';
 import { MemoryFreezeRead } from '../quant/live-run/ports.js';
 import http from 'node:http';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, afterEach, vi } from 'vitest';
 import { keccak256, toHex } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
 import type { Principal } from '@intafaced/auth';
@@ -16,6 +16,14 @@ import { InMemoryPreparedActionStore } from './prepared-action-store.js';
 import { UserVenueDoor } from './user-venue-door.js';
 import { listedTestStore } from './venue-listing-store.js';
 import { StoreVenueRoutingGate } from './venue-listing.js';
+const TEST_NOW_MS = Date.parse('2026-12-13T00:00:00.000Z');
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(TEST_NOW_MS);
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
 
 const a = parseAmount;
 const USER = '11111111-1111-4111-8111-1111111111c1';
@@ -26,7 +34,7 @@ const principal = {
   scopes: ['trade:read', 'trade:write'],
   tier: 'basic',
   mfa: false,
-  expiresAt: new Date(Date.now() + 600_000),
+  expiresAt: new Date(TEST_NOW_MS + 600_000),
 } as Principal;
 
 const key = privateKeyToAccount(keccak256(toHex('intafaced TEST wallet svc-trade agent account')));
@@ -103,7 +111,7 @@ describe('the agent account on the TEST venue', () => {
       listings: new StoreVenueRoutingGate(listedTestStore(['BTC-USDC', 'BTC-PERP'])),
       slippageCapBps: 50,
       closeSlippageBps: 1000,
-      now: () => new Date(),
+      now: () => new Date(TEST_NOW_MS),
     });
     accounts = new AgentAccounts({
       door,
@@ -111,7 +119,7 @@ describe('the agent account on the TEST venue', () => {
       stepUp: su.check,
       values,
       freeze: new MemoryFreezeRead(),
-      now: () => new Date(),
+      now: () => new Date(TEST_NOW_MS),
     });
   }
   let topUps = 0;
@@ -147,7 +155,7 @@ describe('the agent account on the TEST venue', () => {
       listings: new StoreVenueRoutingGate(listedTestStore(['BTC-USDC', 'BTC-PERP'])),
       slippageCapBps: null,
       closeSlippageBps: 1000,
-      now: () => new Date(),
+      now: () => new Date(TEST_NOW_MS),
     });
     accounts = new AgentAccounts({
       door,
@@ -155,7 +163,7 @@ describe('the agent account on the TEST venue', () => {
       stepUp: su.check,
       values: VALUES,
       freeze: new MemoryFreezeRead(),
-      now: () => new Date(),
+      now: () => new Date(TEST_NOW_MS),
     });
     expect((await accounts.terms()).agentPermission).toEqual({ venue: sim.venue.displayName, reach: 'owner_accounts' });
     expect((await create200()).agentPermission.reach).toBe('owner_accounts');
@@ -178,7 +186,7 @@ describe('the agent account on the TEST venue', () => {
       listings: new StoreVenueRoutingGate(listedTestStore(['BTC-USDC', 'BTC-PERP'])),
       slippageCapBps: null,
       closeSlippageBps: 1000,
-      now: () => new Date(),
+      now: () => new Date(TEST_NOW_MS),
     });
     accounts = new AgentAccounts({
       door,
@@ -186,7 +194,7 @@ describe('the agent account on the TEST venue', () => {
       stepUp: su.check,
       values: VALUES,
       freeze: new MemoryFreezeRead(),
-      now: () => new Date(),
+      now: () => new Date(TEST_NOW_MS),
     });
     const accountId = id();
     let v = await create200(accountId);
@@ -209,7 +217,7 @@ describe('the agent account on the TEST venue', () => {
       listings: new StoreVenueRoutingGate(listedTestStore(['BTC-USDC', 'BTC-PERP'])),
       slippageCapBps: null,
       closeSlippageBps: 1000,
-      now: () => new Date(),
+      now: () => new Date(TEST_NOW_MS),
     });
     accounts = new AgentAccounts({
       door,
@@ -217,7 +225,7 @@ describe('the agent account on the TEST venue', () => {
       stepUp: su.check,
       values: VALUES,
       freeze: new MemoryFreezeRead(),
-      now: () => new Date(),
+      now: () => new Date(TEST_NOW_MS),
     });
     const terms = await accounts.terms();
     expect(terms.agentPermission).toBeNull();

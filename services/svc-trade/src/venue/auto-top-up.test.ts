@@ -1,5 +1,5 @@
 import type http from 'node:http';
-import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi, afterEach } from 'vitest';
 import { keccak256, toHex } from 'viem';
 import { privateKeyToAccount, type PrivateKeyAccount } from 'viem/accounts';
 import type { Principal } from '@intafaced/auth';
@@ -16,6 +16,14 @@ import { UserVenueDoor, UserVenueDoorError } from './user-venue-door.js';
 import { listedTestStore } from './venue-listing-store.js';
 import { StoreVenueRoutingGate } from './venue-listing.js';
 import { MemoryWalletConnectionGate } from './wallet-connection.testkit.js';
+const TEST_NOW_MS = Date.parse('2026-12-13T00:00:00.000Z');
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(TEST_NOW_MS);
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
 
 const a = parseAmount;
 const ETH = 'ETH-PERP';
@@ -52,7 +60,7 @@ describe('venue auto top-up (J-derivatives-06 #4)', { timeout: 60_000 }, () => {
   let person: Principal;
   let connection: MemoryWalletConnectionGate;
 
-  const newEngine = () => new VenueAutoTopUp({ door, store, keys, keySeed: SEED, freeze, now: () => new Date() });
+  const newEngine = () => new VenueAutoTopUp({ door, store, keys, keySeed: SEED, freeze, now: () => new Date(TEST_NOW_MS) });
 
   beforeEach(async () => {
     sim.setMark(ETH, a('3000'));
@@ -69,7 +77,7 @@ describe('venue auto top-up (J-derivatives-06 #4)', { timeout: 60_000 }, () => {
       closeSlippageBps: 1000,
       ordersPageMax: 100,
       walletConnection: (connection = new MemoryWalletConnectionGate()),
-      now: () => new Date(),
+      now: () => new Date(TEST_NOW_MS),
     } as never);
     store = new InMemoryAutoTopUpStore();
     keys = new InMemoryServerAgentKeyStore();
@@ -86,7 +94,7 @@ describe('venue auto top-up (J-derivatives-06 #4)', { timeout: 60_000 }, () => {
       scopes: ['trade:read', 'trade:write'],
       tier: 'basic',
       mfa: false,
-      expiresAt: new Date(Date.now() + 600_000),
+      expiresAt: new Date(TEST_NOW_MS + 600_000),
     } as Principal;
     connection.connect(userId, owner);
   });
@@ -352,7 +360,7 @@ describe('venue auto top-up (J-derivatives-06 #4)', { timeout: 60_000 }, () => {
 
   it('settles a lost top-up the venue applied after the agent key was renewed, and the next crossing adds once with the new key', async () => {
     let skew = 0;
-    engine = new VenueAutoTopUp({ door, store, keys, keySeed: SEED, freeze, now: () => new Date(Date.now() + skew) });
+    engine = new VenueAutoTopUp({ door, store, keys, keySeed: SEED, freeze, now: () => new Date(TEST_NOW_MS + skew) });
     await isolatedLong();
     const start = await position();
     const level = sub(start.withResult, a('20'));
@@ -524,7 +532,7 @@ describe('venue auto top-up (J-derivatives-06 #4)', { timeout: 60_000 }, () => {
     const spy = vi.spyOn(door, 'submit').mockImplementation(async (principal, actionKey, sig, opts) => {
       if (!intercepted && actionKey === autoTopUpChangeKey(owner, ETH, 1)) {
         intercepted = true;
-        await actions.signOnce(principal.userId, actionKey, sig, new Date());
+        await actions.signOnce(principal.userId, actionKey, sig, new Date(TEST_NOW_MS));
         const uncertain: Awaited<ReturnType<UserVenueDoor['submit']>> = {
           actionKey,
           replayed: false,
