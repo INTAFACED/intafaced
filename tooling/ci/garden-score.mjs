@@ -47,6 +47,16 @@ export function severityOf(entry) {
 
 export function parseOxlintRulesOutput(text) {
   const byCategory = {};
+  if (!text || !text.trim()) return byCategory;
+  const trimmed = text.trim();
+  if (trimmed.startsWith('[')) {
+    for (const r of JSON.parse(trimmed)) {
+      if (!r?.value || !r?.scope || !r?.category) continue;
+      const cat = String(r.category).toLowerCase();
+      (byCategory[cat] ??= []).push({ name: r.value, source: r.scope, fullName: `${r.scope}/${r.value}` });
+    }
+    return byCategory;
+  }
   let section = '';
   for (const line of text.split('\n')) {
     const header = /^##\s+([^(]+)/.exec(line);
@@ -157,7 +167,7 @@ export function score(root = process.cwd(), { runnerCases = null } = {}) {
   const config = JSON.parse(readFileSync(join(root, OXLINT_CONFIG), 'utf8'));
   const oxlintBin = join(root, 'node_modules', '.bin', 'oxlint');
   const rulesText = existsSync(oxlintBin)
-    ? execFileSync(oxlintBin, ['--rules'], { cwd: root, encoding: 'utf8', maxBuffer: 16 * 1024 * 1024 })
+    ? execFileSync(oxlintBin, ['--rules', '--format', 'json'], { cwd: root, encoding: 'utf8', maxBuffer: 16 * 1024 * 1024 })
     : '';
   const lint = analyzeOxlintConfig(config, parseOxlintRulesOutput(rulesText));
 
