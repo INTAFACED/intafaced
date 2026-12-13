@@ -50,6 +50,7 @@ describe('useReveal', () => {
     expect(scrolled).toHaveBeenCalledTimes(1);
   });
 
+  // Catches: a strip reveal falling back to scrollIntoView (jumps the page) or only firing at mount, so a chip pushed out by late counts stays off-screen; types and lint cannot see layout.
   it('along a strip, scrolls only the strip sideways to the chosen item, never the page, and again when the strip widens (#15703)', () => {
     const box = (left: number, right: number) =>
       ({ left, right, top: 0, bottom: 28, width: right - left, height: 28, x: left, y: 0 }) as DOMRect;
