@@ -1003,7 +1003,7 @@ fn an_operator_reversal_returns_every_own_account_to_where_it_was() {
 }
 
 fn recorded_bodies() -> Vec<(Option<Caller>, Json)> {
-    const FILES: [&str; 18] = [
+    const FILES: [&str; 19] = [
         include_str!("fixtures/post-recipe.golden.jsonl"),
         include_str!("fixtures/post-recipe-bank.golden.jsonl"),
         include_str!("fixtures/post-recipe-bank-2.golden.jsonl"),
@@ -1013,6 +1013,7 @@ fn recorded_bodies() -> Vec<(Option<Caller>, Json)> {
         include_str!("fixtures/post-recipe-p2p.golden.jsonl"),
         include_str!("fixtures/post-recipe-market.golden.jsonl"),
         include_str!("fixtures/post-recipe-trade.golden.jsonl"),
+        include_str!("fixtures/post-recipe-trade-6.golden.jsonl"),
         include_str!("fixtures/post-recipe-trade-2.golden.jsonl"),
         include_str!("fixtures/post-recipe-trade-3.golden.jsonl"),
         include_str!("fixtures/post-recipe-trade-4.golden.jsonl"),
