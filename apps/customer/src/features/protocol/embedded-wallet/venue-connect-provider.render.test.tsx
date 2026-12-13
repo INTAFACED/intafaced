@@ -14,10 +14,6 @@ import { createApiClient } from '../../../shared/api';
 const api = vi.hoisted(() => ({ client: null as unknown }));
 const signedAt = vi.hoisted(() => ({ providers: [] as string[] }));
 
-vi.mock('../../session', async (original) => ({
-  ...(await original<typeof import('../../session')>()),
-  useSession: () => ({ userId: 'u-13855', api: api.client }),
-}));
 vi.mock('./provider-client', async (original) => {
   const real = await original<typeof import('./provider-client')>();
   return {
@@ -41,6 +37,7 @@ vi.mock('./provider-client', async (original) => {
 });
 
 import { EmbeddedWalletRoom } from './EmbeddedWalletRoom';
+import { TestSessionProvider } from '../../session';
 
 const ADDRESS = '0x00000000000000000000000000000000000000A1';
 const EXPIRES = '2099-01-01T00:00:00.000Z';
@@ -113,7 +110,13 @@ describe('Connect to the venue signs where the wallet just made is kept (#13855)
   it('a wallet made at the TEST provider while the setting names the owner’s provider signs at the TEST provider', async () => {
     root = createRoot(host);
     const mounted = root;
-    await act(async () => mounted.render(<EmbeddedWalletRoom />));
+    await act(async () =>
+      mounted.render(
+        <TestSessionProvider value={{ userId: 'u-13855', api: api.client }}>
+          <EmbeddedWalletRoom />
+        </TestSessionProvider>,
+      ),
+    );
     await vi.waitFor(() => expect(button('Create with a passkey')).toBeDefined());
     await act(async () => button('Create with a passkey')!.click());
     await vi.waitFor(() => expect(button('Connect to the venue')?.disabled).toBe(false));
