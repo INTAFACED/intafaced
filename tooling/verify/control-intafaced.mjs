@@ -64,7 +64,7 @@ Commands:
   perf-metrics        Read CDP Performance metrics + navigation/paint timings
   trace [file]        Capture Chrome DevTools trace JSON (--duration <ms>)
   verify-screens      Drive & health-check the 36 beta screens on this checkout's own stack (pnpm local:stack),
-                      signed in as a new funded TEST person; way-in screens signed out (--filter <csv>)
+                      signed in as a new verified, funded TEST person; way-in screens signed out (--filter <csv>)
   cleanup             Stop tracked PIDs & scratch profile while keeping .verify/proofs/
 `;
 
@@ -1223,6 +1223,7 @@ async function cmdVerifyScreens(checkout, endpoints, stack, flags) {
 
   const { chromium } = createRequire(path.join(endpoints.root, 'package.json'))('@playwright/test');
   const real = await import('../../apps/customer/tests/real-app/stack.mjs');
+  const desk = await import('../../apps/customer/tests/real-app/desk.mjs');
   const { localTestDeviceState } = await import('../scripts/local-test-facts.mjs');
   if (real.ORIGIN !== baseUrl)
     throw new Error(`the journeys' stack is ${real.ORIGIN}, this checkout's is ${baseUrl}: set no LOCAL_STACK_SLOT of another slot`);
@@ -1242,12 +1243,15 @@ async function cmdVerifyScreens(checkout, endpoints, stack, flags) {
     const page = await signedInContext.newPage();
     const who = real.testPerson('verify');
     const trading = await real.signUpInBrowser(page, who);
+    await desk.verify(page, who);
+    await desk.signIn(page, who);
     const ref = `verify-screens-${who.handle}`.slice(0, 64);
     const funded = real.fund(who.email, 'USDT', '1000', ref);
     person = {
       handle: who.handle,
       email: who.email,
       trading: trading?.state ?? null,
+      verified: 'Full (TEST operators)',
       funded: 'USDT 1000 (TEST)',
       ledgerTx: funded.tx ?? null,
       ref,
@@ -1316,7 +1320,7 @@ async function cmdVerifyScreens(checkout, endpoints, stack, flags) {
   emit(report, flags, (r) => {
     const lines = [
       `verify-screens: ${r.verifiedScreens}/${r.totalScreens} passed (failed=${r.failedScreens}) on stack slot ${r.stackSlot} ${r.baseUrl} viewport=${r.viewport} cdpPort=${r.cdpPort} in ${r.durationMs}ms`,
-      `  signed in as TEST ${r.person?.handle} (${r.person?.funded}, ledger tx ${r.person?.ledgerTx ?? 'n/a'}): ${r.verifiedSignedIn}/${r.signedInScreens} signed-in screens passed; way-in screens driven signed out`,
+      `  signed in as TEST ${r.person?.handle} (${r.person?.verified}, ${r.person?.funded}, ledger tx ${r.person?.ledgerTx ?? 'n/a'}): ${r.verifiedSignedIn}/${r.signedInScreens} signed-in screens passed; way-in screens driven signed out`,
       `  report: ${r.reportPath}`,
     ];
     for (const s of r.screens) {
