@@ -20,6 +20,11 @@ const run = (cmd, args, opts = {}) => {
 };
 
 let ok = true;
+const pkgs = [...new Set(tests.map((t) => packageDirOf(t)).filter(Boolean))];
+const filters = pkgs.map((d) => `--filter=./${d}...`);
+if (filters.length && !run('pnpm', ['exec', 'turbo', 'run', 'build', ...filters, '--filter=!./apps/*', '--output-logs=errors-only'])) {
+  process.exit(1);
+}
 for (const dir of buildDirs) {
   if (!existsSync(`${dir}/package.json`)) continue;
   if (!run('pnpm', ['--filter', `./${dir}`, 'run', 'typecheck'])) ok = false;
