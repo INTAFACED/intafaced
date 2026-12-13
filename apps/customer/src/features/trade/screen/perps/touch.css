@@ -117,10 +117,15 @@
   .pd [data-testid='perps-ticket'] :is([data-testid='venue-order-types'], [data-testid='venue-ticket-leverage'], .xd-switch-row) {
     min-block-size: var(--pd-touch);
   }
-  /* The leverage in force and its setting head the ticket (issues 14641, 15813); the Long and Short keys under them are drawn
-     shorter than a press, so their boxes reach up past them: a gap keeps them off the sign key. */
-  .pd [data-testid='perps-ticket'] :is([data-testid='venue-ticket-leverage'], [data-testid='venue-margin']) {
+  /* The leverage in force heads the ticket (issue 14641); the Long and Short keys under it are drawn shorter than a press,
+     so their boxes reach up past them: a gap keeps them off this row's key. */
+  .pd [data-testid='perps-ticket'] [data-testid='venue-ticket-leverage'] {
     margin-block-end: 0.4375rem;
+  }
+  /* The leverage setting under it ends on its sign key, whose own unseen box reaches down as far as theirs reach up
+     (issue 15813): the gap holds both. */
+  .pd [data-testid='perps-ticket'] [data-testid='venue-margin'] {
+    margin-block-end: calc(var(--pd-touch) - var(--pdt-control-h) + 0.125rem);
   }
   .pd [data-testid='perps-ticket'] .lt-field > label::after,
   .pd [data-testid='perps-ticket'] label.lt-field:has(> input:is([type='checkbox'], [type='radio']))::after {
