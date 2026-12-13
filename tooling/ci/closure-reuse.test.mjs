@@ -580,6 +580,20 @@ test('compositional closure reuse: disjoint PRs reuse, colliding PRs run exact i
       );
     else assert(!toolingInline && !runs.includes('tooling-targeted'), `${what}: no targeted tooling tests`);
   }
+  for (const gitExit of ['0', '4']) {
+    const dir = stubDir();
+    writeFileSync(join(dir, 'git'), '#!/bin/bash\necho "git $*"; exit "${GIT_EXIT:-0}"\n');
+    chmodSync(join(dir, 'git'), 0o755);
+    runStep('Fill in the working tree', { GIT_EXIT: gitExit }, dir, 'gates');
+    const filled = runStep('The working tree is filled in', {}, dir, 'gates');
+    assert.equal(filled.status, Number(gitExit), 'gates: the install waits for the tree and fails with it');
+    assert.match(filled.stdout, /git sparse-checkout disable/, 'gates: the whole working tree is filled in');
+  }
+  const gateSteps = ciJobs.gates.steps.map((s) => s.name ?? s.run ?? s.uses);
+  assert(
+    gateSteps.indexOf('The working tree is filled in') < gateSteps.indexOf('pnpm install --frozen-lockfile'),
+    'gates: the install runs on the filled-in tree',
+  );
   const inline = (env) =>
     runStep('Targeted tests', { TOOLING: 'true', VITEST: 'true', TOOLING_FILES: '["tooling/a.test.mjs"]', ...env }, stubDir());
   const both = inline({});
