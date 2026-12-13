@@ -696,8 +696,7 @@
   padding: 0;
 }
 @media (max-width: 1023.98px) {
-  :root .app-main--host .app-shell.app-scope,
-  :root .app-main--host .app-shell .app-cols {
+  :root .app-main--host .app-shell.app-scope {
     padding-block-start: var(--app-sp-4);
   }
   :root .if-app:has(.app-main--host) {
