@@ -1172,7 +1172,7 @@ jobs:
             sort -u | head -n 10 | cut -c1-300 | sed 's/^/::error title=Type error::/'
 
   test-targeted:
-    name: Tests (targeted)
+    name: Targeted tests
     if: needs.changes.outputs.tests_mode == 'targeted'
     needs: [changes]
     runs-on: ubuntu-24.04
