@@ -1,8 +1,6 @@
 import { z } from 'zod';
 import type { MatchingVenueLoad } from './matching-venue-incident.js';
-import { VENUE_INCIDENT_CODES, venueIncidentOutput } from '@intafaced/contracts/notify-call-schemas';
-
-export type VenueIncidentCode = (typeof VENUE_INCIDENT_CODES)[number];
+import { venueIncidentOutput } from '@intafaced/contracts/notify-call-schemas';
 
 export type VenueIncidentTruth = z.infer<typeof venueIncidentOutput>;
 

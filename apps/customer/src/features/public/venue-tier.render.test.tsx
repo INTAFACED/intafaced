@@ -1,7 +1,7 @@
 import { renderToString } from 'react-dom/server';
 import type { VenueFeeTier, VenuePublicFees } from '@intafaced/contracts/trade-venue-door';
 import { describe, expect, it } from 'vitest';
-import { OtherFees } from './FeesPanels';
+import { OtherFees, TierHero, type PaidRead } from './FeesPanels';
 import { VenueTierView } from './VenueFees';
 
 const rate = (value: string) => ({ known: true as const, value });
@@ -96,5 +96,22 @@ describe("/fees: a withdrawal's cost beside the trading fees", () => {
     expect(html).toMatch(/data-cell="withdrawal-fee" data-value="".*?Not published/);
     expect(html).toContain('Arrival time not published by the venue');
     expect(html).not.toContain('0 USDC');
+  });
+});
+
+describe('My tier: what you paid carries its unit (#15595)', () => {
+  const owner = '0x00000000000000000000000000000000000000aa';
+  const paidCell = (paid: PaidRead) => {
+    const html = renderToString(
+      <TierHero read={{ state: 'ready', owner, made: false, tier }} paid={paid} fees={null} onVip={() => undefined} />,
+    );
+    return html.match(/Paid, 30 days[\s\S]*?<span class="app-mask">([^<]*)<\/span>/)?.[1];
+  };
+
+  // Catches: "Paid, 30 days: 0.00" with no unit, so no one can tell 0.00 of what; both are text, so types pass it.
+  it('writes the 30 days’ fees with the asset they were paid in, none paid included', () => {
+    expect(paidCell({ state: 'none', asset: 'USDC' })).toBe('0.00 USDC');
+    const paid = { total: '12.5', venue: '12.5', ours: '0', rebates: '0', others: [], days: [] };
+    expect(paidCell({ state: 'ready', asset: 'USDC', paid })).toBe('12.50 USDC');
   });
 });

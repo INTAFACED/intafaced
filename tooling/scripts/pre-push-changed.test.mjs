@@ -98,7 +98,15 @@ test('the test checks run only on the changes they read, and none without the in
     'ops-desk catalog',
   ]);
   assert.deepEqual(ids(['services/svc-quant/src/engine.ts']), ['format', 'dead-code', 'ceilings', 'conflict keys']);
-  assert.deepEqual(ids(['services/svc-quant/src/engine.test.ts']), ['format', 'dead-code', 'test keep bar', 'ceilings', 'conflict keys']);
+  assert.deepEqual(ids(['services/svc-quant/src/engine.test.ts']), [
+    'format',
+    'dead-code',
+    'test keep bar',
+    'ceilings',
+    'conflict keys',
+    'cross-package reads',
+  ]);
+  assert.deepEqual(ids(['apps/customer/index.html']), ['app values', 'recorded calls', 'render record']);
   assert.deepEqual(ids(['services/svc-trade/src/routes.ts']), ['format', 'dead-code', 'ceilings', 'conflict keys', 'published routes']);
   assert.deepEqual(ids(['crates/svc-ledger/src/lib.rs']), ['test keep bar', 'ceilings', 'conflict keys']);
   assert.deepEqual(ids(['apps/customer/tests/real-app/J-pay-01.pw.mjs']), ['format', 'dead-code', 'ceilings', 'look drift']);
@@ -115,6 +123,30 @@ test('the test checks run only on the changes they read, and none without the in
     ids(['apps/customer/src/features/pay/screen/index.tsx'], (f) => !f.startsWith('node_modules/')),
     ['ceilings', 'look drift', 'app values'],
   );
+  assert.deepEqual(
+    toolingTestsOf(
+      ['tooling/ci/helper.mjs'],
+      all,
+      {},
+      {
+        toolingTests: ['tooling/ci/other.test.mjs', 'tooling/ci/unrelated.test.mjs'],
+        readSource: (f) => (f === 'tooling/ci/other.test.mjs' ? "import { x } from './helper.mjs';\n" : ''),
+      },
+    ),
+    ['tooling/ci.test.mjs', 'tooling/ci/helper.test.mjs', 'tooling/ci/other.test.mjs'],
+  );
+  const related = plan({
+    changed: ['apps/customer/src/shared/SessionGate.tsx'],
+    present: ['apps/customer/src/shared/SessionGate.tsx'],
+    formatExts: [],
+    registries: [],
+    has: all,
+    workspaces: [{ dir: 'apps/customer', json: { name: '@intafaced/customer', scripts: { test: 'vitest run' } } }],
+    packageTestsOf: () => ['apps/customer/src/features/trade/Desk.render.test.tsx', 'apps/customer/src/features/home/Home.test.tsx'],
+    readSource: (f) =>
+      f.includes('Desk.render.test.tsx') ? "import { SessionGate } from '../../shared/SessionGate';\n" : "import { x } from './other';\n",
+  }).find((c) => c.id === 'unit tests (@intafaced/customer)');
+  assert.deepEqual(related.cmd, ['node_modules/.bin/vitest', 'run', 'src/features/trade/Desk.render.test.tsx']);
 });
 
 test('every refusal names its fix command', () => {
@@ -886,4 +918,33 @@ test('a push changing algo-result.ts with no test database goes on; one with a p
   } finally {
     planted.done();
   }
+});
+
+// Catches: route/journey changes or TLA+-covered state-machine edits skipping local Feature Map and formal manifest sync checks before push.
+test('plan schedules feature map and formal manifest sync checks when covered files change', () => {
+  const has = (p) => p === 'tooling/verify/generate-feature-map.mjs' || p === 'tooling/formal/run-tlc.mjs';
+  const mapChecks = plan({
+    changed: ['apps/customer/src/app/rooms/money.ts'],
+    present: ['apps/customer/src/app/rooms/money.ts'],
+    formatExts: [],
+    registries: [],
+    has,
+    base: 'origin/main',
+  });
+  assert.ok(
+    mapChecks.some((c) => c.id === 'feature map'),
+    'expected feature map check on room edit',
+  );
+  const formalChecks = plan({
+    changed: ['services/svc-ws/src/private/hub.ts'],
+    present: ['services/svc-ws/src/private/hub.ts'],
+    formatExts: [],
+    registries: [],
+    has,
+    base: 'origin/main',
+  });
+  assert.ok(
+    formalChecks.some((c) => c.id === 'formal manifest sync'),
+    'expected formal manifest sync check on TLA+-covered edit',
+  );
 });

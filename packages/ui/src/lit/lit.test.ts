@@ -395,11 +395,11 @@ describe("the look's material: the owner's faces and cents, on the desk redesign
     expect([litType.body.size, litType.heading.size, litType.hero.size]).toEqual(['13px', '17px', '28px']);
     expect(css).toContain('--if-text-base: 13px;');
   });
-  it("names the desk's own corners and type steps, in rem as the desk draws them: 2px and 4px corners, 21, 10.5, 11.5 and 15px type", () => {
+  it("names the desk's own corners and type steps, in rem of the 16px root as the desk draws them: 2px and 4px corners, 21, 10.5, 11.5 and 15px type", () => {
     const shape = Object.fromEntries(Object.entries(lit));
-    expect([shape['radius-mark'], shape['radius-chip']]).toEqual(['0.142857143rem', '4px']);
+    expect([shape['radius-mark'], shape['radius-chip']]).toEqual(['0.125rem', '4px']);
     const type = Object.fromEntries(Object.entries(litType).map(([k, t]) => [k, t.size]));
-    expect(['pane', 'caption', 'readout', 'notice'].map((r) => type[r])).toEqual(['1.5rem', '0.75rem', '0.821428571rem', '1.071428571rem']);
+    expect(['pane', 'caption', 'readout', 'notice'].map((r) => type[r])).toEqual(['1.3125rem', '0.65625rem', '0.71875rem', '0.9375rem']);
   });
   it("draws every big figure at the figure weight (the owner's pick: Manrope 300), never a fixed bold", () => {
     const css = readFileSync(join(here, 'components/components.css'), 'utf8');

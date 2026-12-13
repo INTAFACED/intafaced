@@ -848,7 +848,7 @@ function Preview({ row, points }: { row: Row | undefined; points: readonly Decim
 }
 
 function volumeText(value: Decimal, quote: string): string {
-  return `${num.total(value)} ${quote}`;
+  return num.volume(value, quote);
 }
 const fundingText = (rate: Decimal): string => num.rate(rate);
 

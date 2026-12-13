@@ -228,7 +228,7 @@ function DayFigures({ ticker, day, quote }: { ticker: TickerRow | null; day: Loa
           { label: t('24h low'), value: <span data-testid="stat-low">{num.price(low)}</span> },
           {
             label: t('24h volume'),
-            value: <span data-testid="stat-volume">{volume === null ? UNKNOWN : `${num.sized(volume)} ${quote}`}</span>,
+            value: <span data-testid="stat-volume">{volume === null ? UNKNOWN : num.volume(volume, quote)}</span>,
           },
         ]}
       />

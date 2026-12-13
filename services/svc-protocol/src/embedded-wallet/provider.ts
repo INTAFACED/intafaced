@@ -247,7 +247,7 @@ const OWNER_PROVIDER_DISPLAY_NAME = 'your wallet provider';
 
 export const OWNER_PROVIDER_INFO: ProtocolEmbeddedWalletProvider = Object.freeze({
   id: 'turnkey',
-  displayName: OWNER_PROVIDER_DISPLAY_NAME,
+  displayName: 'Turnkey',
   test: false,
   capabilities: Object.freeze({ export: false, recovery: false }),
 });

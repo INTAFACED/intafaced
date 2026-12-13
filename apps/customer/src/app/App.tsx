@@ -1,4 +1,4 @@
-import { Component, Suspense, type MouseEvent, type ReactNode } from 'react';
+import { Component, lazy, Suspense, type MouseEvent, type ReactNode } from 'react';
 import { lazyRoom, retryFailedRooms } from '../shared/lazy-room';
 import { Page, EmptyState, Button } from '../shared/ui';
 import { RoomLoading } from './RoomLoading';
@@ -15,7 +15,7 @@ import { useCustomerRoomArrival } from '../shared/room-arrival';
 import { useWhenSet } from '../shared/outside';
 import { useDocumentTitle } from '../shared/document-title';
 import { betaAddressRedirect, blockedFeatureFor, hiddenFeatureFor, isDevBuild, type Feature } from './feature-registry';
-import { useBetaAccess } from './BetaAccess';
+import { betaRooms } from './beta-volt';
 import { LegacyRoom, preloadAccountRoutes, type LegacyArea } from './LegacyRoom';
 import { matchPath } from './path-match';
 import { preloadScreen, screens } from './screens';
@@ -24,7 +24,7 @@ import { waitsForCopy, type WaitsFor } from './waits-for-copy';
 import { isMerchantArea } from '../features/pay/portal/chrome/model';
 import { SessionNotice } from './SessionNotice';
 import { inExchangeFrame, rememberShellRoute } from '../features/protocol/shell-state';
-import { TeamDesk, teamConsoleHref } from './TeamDesk';
+import { teamConsoleHref } from './team-console-href';
 import { SessionRetryPanel, SignInPanel } from './SignInPanel';
 import { askForBank } from './ask-for-bank';
 import { DESK_PATH, openWayIn, useWayIn, useWayInVisits } from './way-in';
@@ -39,6 +39,8 @@ const SharedResultRoute = lazyRoom(() => import('../features/quant/SharedResultR
 const WayInSheet = lazyRoom(() => import('../features/public/way-in/WayInSheet'));
 const ProtocolRoutes = lazyRoom(loadProtocol);
 const Web3Shell = lazyRoom(loadWeb3Shell);
+const TeamDesk = lazyRoom(() => import('./TeamDesk').then((m) => ({ default: m.TeamDesk })));
+const BetaAccessSync = lazy(() => import('./BetaAccess').then((m) => ({ default: m.BetaAccessSync })));
 const DevFeatures = lazyRoom(() => import('./DevFeatures').then((m) => ({ default: m.DevFeatures })));
 const VoltKit = lazyRoom(() => import('./kit/VoltKit'));
 const NotFound = lazyRoom(() => import('./NotFound'));
@@ -131,7 +133,7 @@ export function App() {
   const room = findRoom(path);
   const web3Frame = room?.area === 'web3' && !inExchangeFrame(path);
   const { api, session, restoring, restoreFailed, retryRestore } = useSession();
-  useBetaAccess();
+  const betaEnabled = betaRooms() !== undefined;
   const dev = isDevBuild();
   const devFeatures = dev && path === '/dev/features';
   const voltKit = !room && path === '/kit';
@@ -289,7 +291,9 @@ export function App() {
   ) : room?.area === 'team' ? (
     <Shell door={undefined} path={path}>
       {ribbon}
-      <TeamDesk href={teamHref} />
+      <Suspense fallback={fallback}>
+        <TeamDesk href={teamHref} />
+      </Suspense>
     </Shell>
   ) : web3Frame ? (
     <Suspense fallback={framedFallback}>
@@ -314,6 +318,11 @@ export function App() {
       <div onClick={followLink} aria-hidden={coveredByModal}>
         <ApplyView />
         <AccountViewSync />
+        {betaEnabled ? (
+          <Suspense fallback={null}>
+            <BetaAccessSync />
+          </Suspense>
+        ) : null}
         <RoomBoundary key={`${frameKey}:${visits}`}>{content}</RoomBoundary>
       </div>
       {wayIn ? (

@@ -19,7 +19,7 @@ function boot(path: string, view?: object) {
   new Function(BOOT_SCRIPT)();
   return document.getElementById('root')!;
 }
-const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
+const flush = () => new Promise<void>((resolve) => setImmediate(resolve));
 
 afterEach(() => {
   vi.useRealTimers();

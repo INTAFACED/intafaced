@@ -1,0 +1,328 @@
+#!/usr/bin/env node
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { dirname, join, posix, relative, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { EDGES_FILE } from './cross-package-reads.mjs';
+import { importTargets, moduleKeys } from './journey-reach-map.mjs';
+
+const ROOT = fileURLToPath(new URL('../../', import.meta.url));
+const GROUPS = ['apps', 'services', 'packages', 'tooling'];
+const SKIP_DIRS = new Set(['node_modules', 'dist', '.next', '.turbo', 'coverage', 'build', 'target', '.git']);
+const TEST_FILE = /\.(?:test|spec|compare)\.[cm]?[jt]sx?$/;
+const CODE_FILE = /\.(?:[cm]?[jt]sx?|css|json|html)$/;
+const REAL_APP_DIR = 'apps/customer/tests/real-app';
+const WORKSPACE_IMPORT = /(?:\bfrom\s*|\bimport\s*\(\s*|\bimport\s+|\bmock\s*\(\s*)(['"])(@intafaced\/[^'"\n]+)\1/g;
+const MOCKED_REL = /\bvi\.(?:mock|doMock|importActual)\s*(?:<[^(]*>)?\(\s*(['"])(\.[^'"\n]+)\1/g;
+const FOLDER_READER_RE = /\b(?:readdir|readdirSync|globSync|execFileSync|execSync|spawnSync)\b|import\.meta\.glob/;
+const PACKAGE_CONFIG_RE = /(?:^|\/)(?:package\.json|tsconfig[^/]*\.json|vite\.config\.[^/]+|vitest\.[^/]*config\.[^/]+)$/;
+const SETUP_FILE_RE = /(?:^|\/)(?:vitest\.setup|setupTests|test-setup|test-helpers|test-db|global-setup)\.[^/]+$/;
+
+export function posixPath(p) {
+  return String(p || '')
+    .replace(/\\/g, '/')
+    .replace(/^\.\//, '');
+}
+
+export function packageDirOf(file) {
+  const m = /^((?:apps|services|packages|tooling)\/[^/]+)\//.exec(posixPath(file));
+  return m ? m[1] : null;
+}
+
+export function isNonVitestFile(file) {
+  const f = posixPath(file);
+  return (
+    f.endsWith('.md') ||
+    f.startsWith('apps/customer/look-baselines/') ||
+    f.startsWith('apps/admin/look-baselines/') ||
+    (f.endsWith('.pw.mjs') && !f.startsWith('apps/customer/tests/real-app/'))
+  );
+}
+
+export function loadWorkspace(root = ROOT) {
+  const byDir = new Map();
+  const byName = new Map();
+  for (const group of GROUPS) {
+    const base = join(root, group);
+    if (!existsSync(base)) continue;
+    for (const d of readdirSync(base).sort()) {
+      const pj = join(base, d, 'package.json');
+      if (!existsSync(pj)) continue;
+      const json = JSON.parse(readFileSync(pj, 'utf8'));
+      const dir = `${group}/${d}`;
+      const deps = new Set();
+      for (const k of ['dependencies', 'devDependencies', 'peerDependencies', 'optionalDependencies']) {
+        for (const n of Object.keys(json[k] ?? {})) deps.add(n);
+      }
+      const pkg = { dir, name: json.name, deps, scripts: json.scripts ?? {}, json };
+      byDir.set(dir, pkg);
+      byName.set(json.name, pkg);
+    }
+  }
+  const revDeps = new Map();
+  for (const pkg of byDir.values()) {
+    for (const dep of pkg.deps) {
+      const target = byName.get(dep);
+      if (target && target.dir !== pkg.dir) {
+        if (!revDeps.has(target.dir)) revDeps.set(target.dir, new Set());
+        revDeps.get(target.dir).add(pkg.dir);
+      }
+    }
+  }
+  return { byDir, byName, revDeps };
+}
+
+function* walkTests(dir) {
+  for (const e of readdirSync(dir, { withFileTypes: true })) {
+    if (SKIP_DIRS.has(e.name)) continue;
+    const p = join(dir, e.name);
+    if (e.isDirectory()) yield* walkTests(p);
+    else if (/\.(?:test|spec)\.[cm]?[jt]sx?$/.test(e.name)) yield p;
+  }
+}
+
+function stripComments(src) {
+  return src.replace(/\/\*[\s\S]*?\*\//g, ' ').replace(/(^|[^:'"`\\])\/\/[^\n]*/g, '$1');
+}
+
+export function scanFileExactCrossReads(root = ROOT, ws = loadWorkspace(root)) {
+  const dirs = new Set(ws.byDir.keys());
+  const exact = [];
+  const scannedPairs = new Set();
+  for (const pkg of ws.byDir.values()) {
+    if (pkg.dir.startsWith('tooling/')) continue;
+    for (const abs of walkTests(join(root, pkg.dir))) {
+      const rel = posixPath(relative(root, abs));
+      const text = stripComments(readFileSync(abs, 'utf8'));
+      const found = new Set();
+      for (const m of text.matchAll(/\b((?:apps|services|packages)\/[A-Za-z0-9._-]+(?:\/[A-Za-z0-9._/@-]+)?)/g)) {
+        const raw = m[1].replace(/[.,;:'"`)\]]+$/, '');
+        const tPkg = raw.split('/').slice(0, 2).join('/');
+        if (!dirs.has(tPkg) || tPkg === pkg.dir) continue;
+        if (pkg.deps.has(ws.byDir.get(tPkg).name)) continue;
+        found.add(`${tPkg}\0${raw}`);
+      }
+      for (const m of text.matchAll(/['"`]((?:\.\.\/)+[A-Za-z0-9._/@-]+)['"`]/g)) {
+        const up = resolve(root, dirname(rel), m[1]);
+        const target = posixPath(relative(root, up));
+        const tPkg = target.split('/').slice(0, 2).join('/');
+        if (!dirs.has(tPkg) || tPkg === pkg.dir) continue;
+        if (pkg.deps.has(ws.byDir.get(tPkg).name)) continue;
+        found.add(`${tPkg}\0${target}`);
+      }
+      for (const m of text.matchAll(
+        /['"`](apps|services|packages)['"`]\s*,\s*['"`]([A-Za-z0-9._-]+)['"`](?:\s*,\s*['"`]([A-Za-z0-9._/@-]+)['"`])?/g,
+      )) {
+        const tPkg = `${m[1]}/${m[2]}`;
+        if (!dirs.has(tPkg) || tPkg === pkg.dir) continue;
+        if (pkg.deps.has(ws.byDir.get(tPkg).name)) continue;
+        const prefix = m[3] ? `${tPkg}/${m[3]}` : tPkg;
+        found.add(`${tPkg}\0${prefix}`);
+      }
+      for (const entry of found) {
+        const [targetPkg, targetPrefix] = entry.split('\0');
+        scannedPairs.add(`${pkg.dir}\0${targetPkg}`);
+        exact.push({ readerPkg: pkg.dir, readerFile: rel, targetPkg, targetPrefix });
+      }
+    }
+  }
+  const manualFile = join(root, EDGES_FILE);
+  if (existsSync(manualFile)) {
+    const manual = JSON.parse(readFileSync(manualFile, 'utf8')).edges ?? {};
+    for (const [readerPkg, targets] of Object.entries(manual)) {
+      if (!dirs.has(readerPkg)) continue;
+      for (const targetPkg of targets) {
+        if (!dirs.has(targetPkg) || targetPkg === readerPkg) continue;
+        if (scannedPairs.has(`${readerPkg}\0${targetPkg}`)) continue;
+        exact.push({ readerPkg, readerFile: null, targetPkg, targetPrefix: targetPkg });
+      }
+    }
+  }
+  return exact;
+}
+
+export function prefixMatches(file, prefix) {
+  const f = posixPath(file);
+  const p = posixPath(prefix).replace(/\/$/, '');
+  return f === p || f.startsWith(`${p}/`);
+}
+
+function edgeMatchesFiles(edge, files) {
+  if (!files.some((f) => prefixMatches(f, edge.targetPrefix))) return false;
+  if (
+    edge.readerFile === 'apps/mobile/scripts/build-wrap.test.mjs' &&
+    edge.targetPkg === 'apps/customer' &&
+    !files.some((f) => f.startsWith('apps/customer/deployment/') || f === 'apps/customer/vite.config.ts')
+  ) {
+    return false;
+  }
+  return true;
+}
+
+export function affectedPackagesForTask(
+  changedFiles,
+  { root = ROOT, ws = loadWorkspace(root), task = 'test', crossReads = null, extraDirs = [] } = {},
+) {
+  const files = (changedFiles || []).map(posixPath).filter(Boolean);
+  const directSeeds = new Set();
+  const readerDirs = new Set(extraDirs.map(posixPath));
+  const exactReaderFiles = new Set();
+
+  for (const f of files) {
+    if (isNonVitestFile(f)) continue;
+    const dir = packageDirOf(f);
+    if (dir && ws.byDir.has(dir)) directSeeds.add(dir);
+  }
+  const reads = crossReads ?? scanFileExactCrossReads(root, ws);
+  const vitestFiles = files.filter((f) => !isNonVitestFile(f));
+  for (const edge of reads) {
+    if (!edgeMatchesFiles(edge, vitestFiles)) continue;
+    if (edge.readerFile) exactReaderFiles.add(edge.readerFile);
+    readerDirs.add(edge.readerPkg);
+  }
+  const reached = new Set(directSeeds);
+  const queue = [...directSeeds];
+  while (queue.length) {
+    const cur = queue.shift();
+    for (const dep of ws.revDeps.get(cur) ?? []) {
+      if (!reached.has(dep)) {
+        reached.add(dep);
+        queue.push(dep);
+      }
+    }
+  }
+  for (const dir of readerDirs) {
+    if (ws.byDir.has(dir)) reached.add(dir);
+  }
+
+  const packages = [...reached]
+    .map((dir) => ws.byDir.get(dir))
+    .filter((p) => p && p.scripts?.[task])
+    .map((p) => p.name)
+    .sort();
+
+  return {
+    packages,
+    dirs: [...reached].sort(),
+    exactReaderFiles: [...exactReaderFiles].sort(),
+  };
+}
+
+export function exactCrossReadEdgesForFiles(changedFiles, crossReads) {
+  const files = (changedFiles || []).map(posixPath).filter(Boolean);
+  const out = {};
+  for (const edge of crossReads) {
+    if (!edgeMatchesFiles(edge, files)) continue;
+    out[edge.readerPkg] = [...new Set([...(out[edge.readerPkg] ?? []), edge.targetPrefix])];
+  }
+  return out;
+}
+
+function exportsOf(dir, json) {
+  const first = (v) => (typeof v === 'string' ? v : v ? (first(v.import) ?? first(v.default) ?? first(v.types)) : null);
+  const out = new Map();
+  for (const [k, v] of Object.entries(json.exports ?? { '.': json.main ?? './dist/index.js' })) {
+    const p = first(v);
+    if (p) out.set(json.name + k.slice(1), posix.join(dir, p.replace(/^\.\/dist\//, './src/').replace(/(?:\.d)?\.(?:js|ts)$/, '')));
+  }
+  return out;
+}
+
+export function buildRepoImportGraph({ files, read }) {
+  const byKey = new Map();
+  const pkgTests = new Map();
+  for (const f of files) {
+    if (CODE_FILE.test(f)) {
+      for (const k of moduleKeys(f)) byKey.set(k, [...(byKey.get(k) ?? []), f]);
+    }
+    const pkg = packageDirOf(f);
+    if (pkg && TEST_FILE.test(f) && !isNonVitestFile(f)) {
+      let set = pkgTests.get(pkg);
+      if (!set) pkgTests.set(pkg, (set = new Set()));
+      set.add(f);
+    }
+  }
+  const named = new Map();
+  const roots = new Map();
+  for (const f of files) {
+    if (/^(?:apps|packages|services)\/[^/]+\/package\.json$/.test(f)) {
+      const json = JSON.parse(read(f));
+      roots.set(json.name, posix.dirname(f));
+      for (const [k, v] of exportsOf(posix.dirname(f), json)) named.set(k, v);
+    }
+  }
+  const importers = new Map();
+  const add = (to, from) => {
+    let set = importers.get(to);
+    if (!set) importers.set(to, (set = new Set()));
+    set.add(from);
+  };
+  const readers = [];
+  for (const f of files) {
+    const pkg = packageDirOf(f);
+    if (!pkg || pkg.startsWith('tooling/') || !/\.(?:[cm]?[jt]sx?|css)$/.test(f)) continue;
+    if (f.endsWith('.pw.mjs')) continue;
+    const text = read(f) ?? '';
+    const paths = [...importTargets(text, f), ...[...text.matchAll(MOCKED_REL)].map((m) => posix.join(posix.dirname(f), m[2]))];
+    for (const p of paths) for (const t of byKey.get(p) ?? []) add(t, f);
+    for (const [, , name] of text.matchAll(WORKSPACE_IMPORT)) {
+      const source = byKey.get(named.get(name));
+      const root = roots.get(name.split('/').slice(0, 2).join('/'));
+      if (source) for (const t of source) add(t, f);
+      else if (root) add(root, f);
+    }
+    if (TEST_FILE.test(f) && f.startsWith(`${REAL_APP_DIR}/`)) {
+      for (const m of text.matchAll(/['"`](J-[A-Za-z0-9._-]+\.pw\.mjs)['"`]/g)) add(`${REAL_APP_DIR}/${m[1]}`, f);
+    }
+    if (FOLDER_READER_RE.test(text) && TEST_FILE.test(f)) {
+      const mentionsAppRoot =
+        /['"`]\.\.\/(?:\.\.\/)*src['"`]|join\([^)]*['"`]src['"`]\)|['"`]apps\/customer['"`]|['"`]render-record['"`]/.test(text);
+      const featMatch = /^(apps\/customer\/src\/features\/[^/]+)\//.exec(f);
+      const scopeDir = f.startsWith(`${REAL_APP_DIR}/`) ? REAL_APP_DIR : !mentionsAppRoot && featMatch ? featMatch[1] : pkg;
+      readers.push({ file: f, pkg, scopeDir });
+    }
+  }
+  return { importers, readers, pkgTests };
+}
+
+export function reachTests(graph, changedFiles, { crossReads = [] } = {}) {
+  const list = (changedFiles || []).map(posixPath).filter(Boolean);
+  const vitestChanged = list.filter((f) => !isNonVitestFile(f));
+  if (!vitestChanged.length) return { fallback: false, tests: [], packages: [] };
+
+  const seen = new Set();
+  const touchedPkgs = new Set();
+
+  for (const f of vitestChanged) {
+    if (PACKAGE_CONFIG_RE.test(f) || SETUP_FILE_RE.test(f)) {
+      return { fallback: true, reason: `config/setup file changed: ${f}`, tests: [], packages: [] };
+    }
+    const pkg = packageDirOf(f);
+    if (!pkg || pkg.startsWith('tooling/')) {
+      return { fallback: true, reason: `non-product file in Vitest scope: ${f}`, tests: [], packages: [] };
+    }
+    touchedPkgs.add(pkg);
+    seen.add(f);
+    if (f.startsWith(`${REAL_APP_DIR}/`) && (f.endsWith('.pw.mjs') || /\/(?:futures-desk|venue(?:-[a-z-]+)?)\.mjs$/.test(f))) {
+      seen.add('apps/customer/scripts/futures-selectors.test.mjs');
+    }
+    if (!TEST_FILE.test(f)) {
+      for (const r of graph.readers) {
+        if (f.startsWith(`${r.scopeDir}/`)) seen.add(r.file);
+      }
+    }
+  }
+  for (const edge of crossReads) {
+    if (!edgeMatchesFiles(edge, vitestChanged)) continue;
+    if (edge.readerFile) {
+      seen.add(edge.readerFile);
+    } else {
+      for (const t of graph.pkgTests?.get(edge.readerPkg) ?? []) seen.add(t);
+    }
+  }
+  for (const f of seen) {
+    for (const imp of graph.importers.get(f) ?? []) seen.add(imp);
+  }
+
+  const tests = [...seen].filter((f) => TEST_FILE.test(f) && !isNonVitestFile(f)).sort();
+  return { fallback: false, tests, packages: [...touchedPkgs].sort() };
+}

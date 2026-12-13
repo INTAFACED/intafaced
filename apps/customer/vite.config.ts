@@ -207,6 +207,17 @@ export default defineConfig(({ mode }) => {
         treeshake: {
           moduleSideEffects: (id: string) => (FEATURE_ENTRY.test(id) || UI_DIST.test(id) || EXCHANGE_CONTRACT.test(id) ? false : undefined),
         },
+        output: {
+          codeSplitting: {
+            groups: [
+              {
+                name: 'entry-core',
+                tags: ['$initial'],
+                priority: 10,
+              },
+            ],
+          },
+        },
       },
     },
     test: {

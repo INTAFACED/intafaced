@@ -1,6 +1,7 @@
 import { Change, HeroFigure, type FigurePart } from '@intafaced/ui/lit';
 import { formatMoneyToParts, formatNumberToParts } from '@intafaced/i18n/format';
 import { displayLocale } from '@intafaced/i18n/display';
+import { besideArrow } from './deps';
 
 export function usdParts(value: string): FigurePart[] {
   return formatMoneyToParts(value, 'USD', displayLocale(), { minFractionDigits: 2, maxFractionDigits: 2 });
@@ -58,7 +59,7 @@ export function ChangeLine({
   if (text === null) return <span data-slot="change-text">—</span>;
   return (
     <span data-slot="change-text">
-      <Change text={hidden ? MASK : text} dir={hidden ? 'flat' : sign} spoken={hidden ? '' : spoken[sign]} />
+      <Change text={hidden ? MASK : besideArrow(text)} dir={hidden ? 'flat' : sign} spoken={hidden ? '' : spoken[sign]} />
     </span>
   );
 }

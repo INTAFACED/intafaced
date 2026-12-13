@@ -50,7 +50,7 @@ async function mount(api: ApiClient, userId: string | null = USER) {
   root = createRoot(host);
   const mounted = root;
   await act(async () => mounted.render(<Probe api={api} userId={userId} />));
-  await act(async () => void (await new Promise((resolve) => setTimeout(resolve, 0))));
+  await act(async () => void (await new Promise<void>((resolve) => setImmediate(resolve))));
 }
 beforeEach(() => {
   host = document.createElement('div');

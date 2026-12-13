@@ -32,7 +32,7 @@ function checkRenderedText(text) {
   return violations;
 }
 
-function checkLayoutMetrics({ scrollWidth, innerWidth, rafDeltaMs, uncaughtErrors }) {
+function checkLayoutMetrics({ scrollWidth, innerWidth, rafDeltaMs, uncaughtErrors, brokenImages }) {
   const violations = [];
   if (Array.isArray(uncaughtErrors) && uncaughtErrors.length > 0) {
     violations.push({
@@ -52,7 +52,27 @@ function checkLayoutMetrics({ scrollWidth, innerWidth, rafDeltaMs, uncaughtError
       detail: `UI main thread stalled: requestAnimationFrame delta ${Math.round(rafDeltaMs)}ms > 1500ms`,
     });
   }
+  if (Array.isArray(brokenImages) && brokenImages.length > 0) {
+    violations.push({
+      invariant: 'noBrokenImages',
+      detail: `Broken visible image(s): ${brokenImages.slice(0, 3).join(', ')}`,
+    });
+  }
   return violations;
+}
+
+export function violationDedupKey(violation) {
+  let pathname = '/';
+  try {
+    pathname = new URL(violation.url).pathname;
+  } catch {
+    pathname = String(violation.url ?? '/');
+  }
+  const names = (violation.invariants ?? [])
+    .map((x) => x.invariant)
+    .sort()
+    .join('+');
+  return `${names}:${pathname}:${violation.viewport ?? 'unknown'}`;
 }
 
 export function evaluatePageInvariants(snapshot) {

@@ -39,10 +39,10 @@ run_tlc() {
 }
 
 run() {
-  local name="$1" allow_cancel="$2" expect="$3" d="$work/$1"
+  local name="$1" allow_cancel="$2" allow_over_dispute="$3" expect="$4" d="$work/$1"
   mkdir -p "$d"
   cp "$here/P2pEscrowLifecycle.tla" "$d/P2pEscrowLifecycle.tla"
-  printf 'SPECIFICATION Spec\nCONSTANTS\n  AllowCancelAfterFiatSent = %s\nINVARIANTS\n  EscrowConservation\n  NoDoubleReleaseOrRefund\n  NoFundsStrandedAtTerminal\n  NoCancelAfterFiatSent\nCHECK_DEADLOCK FALSE\n' "$allow_cancel" > "$d/P2pEscrowLifecycle.cfg"
+  printf 'SPECIFICATION Spec\nCONSTANTS\n  AllowCancelAfterFiatSent = %s\n  AllowReleaseOverDispute = %s\nINVARIANTS\n  EscrowConservation\n  NoDoubleReleaseOrRefund\n  NoFundsStrandedAtTerminal\n  NoCancelAfterFiatSent\n  DisputedTradeOnlyModeratorResolves\nCHECK_DEADLOCK FALSE\n' "$allow_cancel" "$allow_over_dispute" > "$d/P2pEscrowLifecycle.cfg"
   local status=0
   run_tlc "$d" P2pEscrowLifecycle.cfg P2pEscrowLifecycle.tla || status=$?
   case "$status" in 0 | 11 | 12 | 13) ;; *) echo "COULD NOT CHECK $name: TLC exit $status"; tail -n 40 "$d/out.txt"; couldnt=1; return ;; esac
@@ -56,8 +56,9 @@ run() {
   fi
 }
 
-run code-escrow-lifecycle FALSE pass
-run broken-cancel-after-fiat-sent TRUE NoCancelAfterFiatSent
+run code-escrow-lifecycle              FALSE FALSE pass
+run broken-cancel-after-fiat-sent      TRUE  FALSE NoCancelAfterFiatSent
+run broken-seller-release-over-dispute FALSE TRUE  DisputedTradeOnlyModeratorResolves
 
 if [ "$failed" -eq 0 ] && [ "$couldnt" -eq 1 ]; then exit 3; fi
 exit "$failed"
