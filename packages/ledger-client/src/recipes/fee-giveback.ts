@@ -3,7 +3,7 @@ import { formatAmount } from '../money.js';
 import type { AccountRef, EntryInput, PostRequest } from '../types.js';
 import { InvalidEntryError, LedgerError, isValidOwnerId } from '../types.js';
 import { houseFees, moduleAccount } from '../accounts.js';
-import { BUILDER_FEE_POT, earnedBuilderFeeKey } from './builder-fee.js';
+import { BUILDER_FEE_POT, earnedBuilderFeeKey, requireVenueFillId } from './builder-fee.js';
 import { ownFundsPlaceAccount, type OwnFundsPlace } from './own-funds.js';
 
 const MODULE = 'trade';
@@ -113,7 +113,7 @@ export interface FeeGiveBackOweInput {
 export function feeGiveBackOwe(input: FeeGiveBackOweInput): PostRequest {
   const venueId = requireVenue(input.venueId);
   const venueAccount = requireVenueRef('venueAccount', input.venueAccount);
-  const fillId = requireVenueRef('fillId', input.fillId);
+  const fillId = requireVenueFillId(input.fillId);
   const userId = requireUser(input.userId);
   const assetId = requireAsset(input.assetId);
   const feePaid = requirePositive('feePaid', input.feePaid);
