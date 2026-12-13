@@ -73,7 +73,7 @@ export function KeyUsage({ keyId }: { keyId: string }) {
         {usage && (
           <p data-testid="api-keys__usage-as-of">
             <span data-testid="api-keys__limits-as-of">
-              <time dateTime={usage.asOf}>{t('asOf', { at: at(usage.asOf) })}</time>
+              <time dateTime={usage.asOf}>{t('asOf', { at: stamp(usage.asOf, timeZone, Date.now(), true) })}</time>
             </span>
           </p>
         )}

@@ -419,6 +419,15 @@ describe('the key detail', () => {
     expect(host.textContent).toContain('Works through 1 Jan 2099 (UTC)');
   });
 
+  // Catches: the usage as-of time losing its seconds, so a Refresh a few seconds later shows the same time and J-developer-06 #3 ("an as-of time that moves on Refresh") cannot be seen.
+  it('writes the usage as-of time to the second', async () => {
+    world.queries['developerKeys.get'] = [detail(live)];
+    world.usage = Promise.resolve({ ok: true, data: { state: 'none', asOf: '2026-11-07T08:00:05.000Z', keyId: KEY } });
+    await render(<ApiKeyDetail keyId={KEY} />);
+    await settleUntil(() => Boolean(host.querySelector('[data-testid="api-keys__usage-as-of"]')));
+    expect(host.querySelector('[data-testid="api-keys__usage-as-of"]')?.textContent).toMatch(/^As of .+, \d{2}:\d{2}:05( UTC(\+8)?)?$/);
+  });
+
   it('nothing that loads after the key moves its Rotate button: the rotation request and usage arrive below it (#13486)', async () => {
     const requestId = '2d8e4f3a-5b6c-4d7e-8f9a-0b1c2d3e4f5a';
     let answerRequest!: (value: unknown) => void;
