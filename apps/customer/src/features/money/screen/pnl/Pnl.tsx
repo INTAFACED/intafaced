@@ -51,7 +51,7 @@ import {
 } from '../pnl-source';
 import { PnlBreakdownCard, PnlTimePart, rangeRefusal, usePnlTime, type PnlTime } from './PnlOverTime';
 import { firstActivity, pnlLinePoints, rangeSearch } from '../pnl-time-model';
-import { ChangeInValueCard, FullBridgeCard, ValueOverTimeCard, useValueTime } from './ValueOverTime';
+import { ChangeInValueCard, FullBridgeCard, ValueOverTimeCard, useValueTime, valueHasMoney } from './ValueOverTime';
 import { PERP_WINDOW_DAYS, plusKnown, plusPerps, type PerpBook } from '../pnl-perps';
 import { useTradingHistory, useVenueIsTest, useVenuePerps } from '../pnl-perps-source';
 import { resultLine, shareOfMoney, tradingBridge, venueRangeFor } from '../pnl-result';
@@ -1028,7 +1028,17 @@ export default function Pnl({ search = '' }: { search?: string }) {
   if (perpRead.status === 'loading') return left(panel(<Skel rows={3} label={t('Profit and loss')} />));
   if (bookEmpty && !hasPerps) {
     if (perpRead.status === 'failed') return failed(perpRead.retry);
-    return frame(<EmptyPage copy={copy} />, early);
+    const youngEmpty = first !== null && time.now - Date.parse(first) < WEEK_MS;
+    const side = valueHasMoney(value) ? (
+      <ChangeInValueCard
+        value={value}
+        trading={null}
+        span={rangeWords(time, first, youngEmpty, timeZone, copy).span}
+        onDetails={() => open('value')}
+        hidden={hideBalances}
+      />
+    ) : null;
+    return frame(<EmptyPage copy={copy} side={side} />, early);
   }
 
   const shownView = bookEmpty ? null : view;

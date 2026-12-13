@@ -380,7 +380,7 @@ const GHOST_CLOSED = [
   { symbol: 'ETH-PERP', side: 'Perp closed short' },
 ] as const;
 
-export function EmptyPage({ copy }: { copy: Copy }) {
+export function EmptyPage({ copy, side }: { copy: Copy; side?: ReactNode }) {
   const { t } = copy;
   const zero = splitNumber(num.money('0'));
   const step = (href: string, icon: 'deposit' | 'trade', name: string, sub: string, door: string): ReactNode => (
@@ -485,6 +485,7 @@ export function EmptyPage({ copy }: { copy: Copy }) {
             ))}
           </Rows>
         </Card>
+        {side}
         <Card label={t('Next')} count={t('Next count')}>
           <Rows label={t('Next')}>
             {step('/wallet/venue', 'deposit', t('Next deposit'), t('Next deposit sub'), t('Deposit'))}

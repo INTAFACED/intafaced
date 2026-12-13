@@ -219,6 +219,10 @@ function netOther(bridge: BankValueOverTime['bridge']): string | null {
 
 const isZero = (value: string | null) => dec(value) === 0n;
 
+export function valueHasMoney({ read }: ValueTime): boolean {
+  return read.status === 'ready' && !BRIDGE_LEGS.every(({ leg }) => isZero(bridgeValue(read.data.bridge, leg)));
+}
+
 interface WorthLine {
   leg: string;
   label: string;

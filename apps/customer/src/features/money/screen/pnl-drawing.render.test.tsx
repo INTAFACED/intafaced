@@ -134,4 +134,37 @@ describe('/money/pnl counts the venue’s perpetuals', () => {
     expect(text).toContain('Couldn’t load your profit and loss');
     expect(text).toContain('Try again');
   });
+
+  // Catches: a customer whose $1,000 deposit is their only money told "No trades to measure yet" with no sign of it; the empty page dropped Change in value, and only the custody-off journey reads it there.
+  it('still shows the deposit and the worth in Change in value when there are no trades yet', () => {
+    reads.book = { status: 'empty' };
+    reads.perps = { status: 'none' } satisfies PerpRead;
+    reads.value = {
+      status: 'ready',
+      data: {
+        from: '2026-11-12T00:00:00.000Z',
+        to: '2026-12-12T00:00:00.000Z',
+        interval: '1d',
+        points: [],
+        bridge: {
+          openingUsd: '0',
+          depositsUsd: '1000',
+          withdrawalsUsd: '0',
+          feesUsd: '0',
+          otherFlowsUsd: '0',
+          marketMoveUsd: '0',
+          closingUsd: '1000',
+          missing: [],
+        },
+      },
+    };
+    const html = page();
+    expect(words(html)).toContain('No trades to measure yet');
+    expect(html).toMatch(/data-bridge="value"/);
+    expect(html).toMatch(/data-leg="deposits"[^>]*data-usd="1000"|data-usd="1000"[^>]*data-leg="deposits"/);
+    expect(html).toMatch(/data-leg="closing"[^>]*data-usd="1000"|data-usd="1000"[^>]*data-leg="closing"/);
+
+    reads.value = { status: 'loading' };
+    expect(page()).not.toContain('data-bridge="value"');
+  });
 });
