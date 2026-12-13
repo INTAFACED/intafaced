@@ -1039,7 +1039,12 @@ select.app-field__in {
 /* ══ hit areas: everything a thumb presses is at least --hit, even drawn smaller ══ */
 .app-link::after,
 .app-seg a::after,
-.app-switch::after {
+.app-switch::after,
+.app-chip::after,
+.app-door::after,
+.app-actlink::after,
+.app-textkey::after,
+.app-safe__link::after {
   content: '';
   position: absolute;
   inset-inline-start: calc(50% - max(100%, var(--app-hit)) / 2);
@@ -1061,6 +1066,9 @@ select.app-field__in {
   .app-only-l,
   .app-hide-p {
     display: none !important;
+  }
+  .app-link {
+    min-block-size: var(--app-hit);
   }
   .app-chips--scroll .app-chip {
     min-inline-size: var(--app-hit);

@@ -143,7 +143,7 @@
 .app-helphead__chips .app-chip {
   flex: none;
   background: var(--app-e1);
-  box-shadow: var(--app-e2-depth);
+  box-shadow: var(--app-hair-inset-edge), var(--app-e2-depth);
   color: var(--app-text-1);
 }
 .app-helphead__chips .app-chip:hover {
@@ -755,7 +755,7 @@ button.app-file:hover {
 }
 .app-rate .app-chip[aria-pressed='false'] {
   background: var(--app-e1);
-  box-shadow: var(--app-e2-depth);
+  box-shadow: var(--app-hair-inset-edge), var(--app-e2-depth);
   color: var(--app-text-1);
 }
 /* a status word that opens what is known about the request */
