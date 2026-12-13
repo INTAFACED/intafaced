@@ -3,7 +3,7 @@ import { defineProcedure } from './procedure.js';
 import { profileField } from './bank-call-schemas.js';
 import { assetIdSchema } from './asset-id.js';
 
-const base = { service: 'svc-bank', module: 'bank', transport: 'trpc' } as const;
+const base = { service: 'svc-bank', module: 'bank', transport: 'trpc', refusals: {} } as const;
 
 export const iso = z.string().datetime();
 
@@ -69,7 +69,6 @@ export const BANK_BANK_ACCOUNT_ANSWER_REQUEST = defineProcedure({
   kind: 'mutation',
   path: 'bankAccount.answerRequest',
   access: { caller: 'scope', scope: 'bank:write', module: 'bank' },
-  refusals: {},
   input: z
     .object({
       requestId: z.string().min(1).max(128),
@@ -98,7 +97,6 @@ export const BANK_BANK_ACCOUNT_ANSWER_REVIEW = defineProcedure({
   kind: 'mutation',
   path: 'bankAccount.answerReview',
   access: { caller: 'scope', scope: 'bank:write', module: 'bank' },
-  refusals: {},
   input: z
     .object({
       reviewId: z.string().min(1).max(128),
@@ -126,7 +124,6 @@ export const BANK_BANK_ACCOUNT_REQUEST_CLOSURE = defineProcedure({
   kind: 'mutation',
   path: 'bankAccount.requestClosure',
   access: { caller: 'scope', scope: 'bank:write', module: 'bank' },
-  refusals: {},
   input: z
     .object({
       closureId: businessId,
@@ -170,7 +167,6 @@ export const BANK_BANK_ACCOUNT_REOPEN = defineProcedure({
   kind: 'mutation',
   path: 'bankAccount.reopen',
   access: { caller: 'scope', scope: 'bank:write', module: 'bank' },
-  refusals: {},
   input: forProfile,
   checks: { profile_field_holds: { at: 'input.profile', says: 'Expected "personal" or "business:<account id>"' } },
   output: closureOut,
@@ -187,7 +183,6 @@ export const BANK_BANK_ACCOUNT_REQUEST_DATA = defineProcedure({
   kind: 'mutation',
   path: 'bankAccount.requestData',
   access: { caller: 'scope', scope: 'bank:write', module: 'bank' },
-  refusals: {},
   input: z.object({ requestId: businessId, kind: z.enum(['access', 'portability']), profile: profileField }).strict(),
   checks: { profile_field_holds: { at: 'input.profile', says: 'Expected "personal" or "business:<account id>"' } },
   output: dataRequestOut,
@@ -206,7 +201,6 @@ export const BANK_BANK_ACCOUNT_ONBOARDING = defineProcedure({
   kind: 'query',
   path: 'bankAccount.onboarding',
   access: { caller: 'scope', scope: 'bank:read', module: 'bank' },
-  refusals: {},
   input: forProfile,
   checks: { profile_field_holds: { at: 'input.profile', says: 'Expected "personal" or "business:<account id>"' } },
   output: z
@@ -246,7 +240,6 @@ export const BANK_BANK_ACCOUNT_REQUESTS = defineProcedure({
   kind: 'query',
   path: 'bankAccount.requests',
   access: { caller: 'scope', scope: 'bank:read', module: 'bank' },
-  refusals: {},
   input: forProfile,
   checks: { profile_field_holds: { at: 'input.profile', says: 'Expected "personal" or "business:<account id>"' } },
   output: z
@@ -271,7 +264,6 @@ export const BANK_BANK_ACCOUNT_REVIEWS = defineProcedure({
   kind: 'query',
   path: 'bankAccount.reviews',
   access: { caller: 'scope', scope: 'bank:read', module: 'bank' },
-  refusals: {},
   input: forProfile,
   checks: { profile_field_holds: { at: 'input.profile', says: 'Expected "personal" or "business:<account id>"' } },
   output: z.object({ reviews: z.array(reviewOut) }).strict(),
@@ -288,7 +280,6 @@ export const BANK_BANK_ACCOUNT_DATA_REQUESTS = defineProcedure({
   kind: 'query',
   path: 'bankAccount.dataRequests',
   access: { caller: 'scope', scope: 'bank:read', module: 'bank' },
-  refusals: {},
   input: forProfile,
   checks: { profile_field_holds: { at: 'input.profile', says: 'Expected "personal" or "business:<account id>"' } },
   output: z.object({ requests: z.array(dataRequestOut) }).strict(),

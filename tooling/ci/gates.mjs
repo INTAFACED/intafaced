@@ -559,6 +559,7 @@ export function gateAnnotation(gate) {
 
 export const GATES_FIRST = new Set(['tooling-tests']);
 export const GATES_LAST = new Set(['money-property-mutation']);
+export const UNCHANGED_META_GATES = new Set(['empty-denominator', 'secret-scan-mutation', 'money-property-mutation']);
 /** External: How many of the other gates run at once: the runner's cores, at most 4 (GitHub's ubuntu-24.04 runner has 4). */
 export const GATES_AT_ONCE = Math.max(1, Math.min(4, availableParallelism()));
 
@@ -606,10 +607,13 @@ export function runGate(gate) {
 async function main() {
   const changedOnly = process.argv.includes('--changed');
   const withoutTooling = process.argv.includes('--without-tooling-tests');
+  const skipUnchangedMeta = process.argv.includes('--skip-unchanged-meta');
   const baseAt = process.argv.indexOf('--base');
   const base = baseAt > 0 ? process.argv[baseAt + 1] : 'origin/main';
   const changed = changedOnly ? changedSinceMain(ROOT, base) : null;
-  const gates = gatesToRun(GATES, changed).filter((g) => !(withoutTooling && g.id === 'tooling-tests'));
+  const gates = gatesToRun(GATES, changed)
+    .filter((g) => !(withoutTooling && g.id === 'tooling-tests'))
+    .filter((g) => !(skipUnchangedMeta && UNCHANGED_META_GATES.has(g.id)));
 
   if (process.argv.includes('--list')) {
     for (const gate of gates) console.log(gate.id);

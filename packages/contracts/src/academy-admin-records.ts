@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { defineProcedure, NO_INPUT } from './procedure.js';
+import { defineProcedure } from './procedure.js';
 import {
   academyAdminAssignmentSchema,
   academyAssistantDraftInputSchema,
@@ -112,7 +112,7 @@ import {
   academyCertRevocationSchema,
 } from './academy-certificates.js';
 
-const base = { service: 'svc-academy', module: 'academy', transport: 'trpc' } as const;
+const base = { service: 'svc-academy', module: 'academy', transport: 'trpc', refusals: {} } as const;
 
 export const ACADEMY_ADMIN_ASSIGNMENT = defineProcedure({
   ...base,
@@ -158,7 +158,6 @@ export const ACADEMY_ADMIN_COURSE_GRADE_REPORTS = defineProcedure({
   kind: 'query',
   path: 'admin.courseGradeReports',
   access: { caller: 'scope', scope: 'admin:read', module: 'academy' },
-  refusals: {},
   input: academyCourseGradebookInputSchema,
   output: academyGradeReportsSchema,
   samples: [
@@ -173,7 +172,6 @@ export const ACADEMY_ADMIN_GRADE_REPORT_FILE = defineProcedure({
   kind: 'query',
   path: 'admin.gradeReportFile',
   access: { caller: 'scope', scope: 'admin:read', module: 'academy' },
-  refusals: {},
   input: academyGradeReportFileInputSchema,
   output: academyGradeReportFileSchema,
   samples: [
@@ -188,7 +186,6 @@ export const ACADEMY_ADMIN_MAKE_GRADE_REPORT = defineProcedure({
   kind: 'mutation',
   path: 'admin.makeGradeReport',
   access: { caller: 'scope', scope: 'admin:write', module: 'academy' },
-  refusals: {},
   input: academyMakeGradeReportInputSchema,
   output: academyGradeReportSchema,
   samples: [
@@ -266,9 +263,7 @@ export const ACADEMY_ADMIN_FEATURED_SLOT = defineProcedure({
   path: 'admin.featuredSlot',
   access: { caller: 'scope', scope: 'admin:read', module: 'academy' },
   refusals: { 'academy.slug_reserved': 'BAD_REQUEST' },
-  input: NO_INPUT,
   output: academyFeaturedSlotSchema,
-  samples: [{ verdict: 'accept' }],
 });
 
 export const ACADEMY_ADMIN_CLEAR_FEATURED = defineProcedure({
@@ -410,7 +405,6 @@ export const ACADEMY_ADMIN_LEARNERS = defineProcedure({
   kind: 'query',
   path: 'admin.learners',
   access: { caller: 'scope', scope: 'admin:read', module: 'academy' },
-  refusals: {},
   input: academyLearnersInputSchema,
   output: academyLearnersSchema,
   samples: [
@@ -932,10 +926,7 @@ export const ACADEMY_ADMIN_ACADEMY_ROLES = defineProcedure({
   kind: 'query',
   path: 'admin.academyRoles',
   access: { caller: 'scope', scope: 'admin:read', module: 'academy' },
-  refusals: {},
-  input: NO_INPUT,
   output: academyRolesSchema,
-  samples: [{ verdict: 'accept' }],
 });
 
 export const ACADEMY_ADMIN_SET_CUSTOM_ROLE_ACTIVE = defineProcedure({

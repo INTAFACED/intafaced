@@ -1,4 +1,4 @@
-import { router, TRPCError } from '@intafaced/contracts/trpc';
+import { router } from '@intafaced/contracts/trpc';
 import {
   PAY_ALLOWLIST_APPROVE,
   PAY_ALLOWLIST_CANCEL,
@@ -23,19 +23,14 @@ import {
 import { mountRecord } from '@intafaced/contracts/procedure-mount';
 import { z } from 'zod';
 import type { FounderAuthority } from '../../founder-authority.js';
-import { founderProcedure, type FounderContext } from '../../namespaces/founder-procedure.js';
+import { founderProcedure } from '../../namespaces/founder-procedure.js';
 import { payRefusal } from '../../record-refusal.js';
 import { toTrpcError } from '../../router.js';
 import { quorumViewSchema, resumeInputSchema, setQuorumInputSchema, suspendInputSchema, userQueryInputSchema } from './schemas.js';
 import type { AllowlistService } from './service.js';
+import { founderActorOf as actorOf, makeTrpcWrap } from '../../namespaces/trpc-domain-error.js';
 
-async function wrap<T>(fn: () => Promise<T>): Promise<T> {
-  try {
-    return await fn();
-  } catch (error) {
-    throw toTrpcError(error);
-  }
-}
+const wrap = makeTrpcWrap(toTrpcError);
 
 export function createAllowlistRouter(service: AllowlistService) {
   return router({
@@ -98,12 +93,6 @@ export function createAllowlistRouter(service: AllowlistService) {
 }
 
 export type AllowlistMountDeps = { readonly service: AllowlistService };
-
-function actorOf(ctx: unknown): string {
-  const id = (ctx as Partial<FounderContext>).founderUserId;
-  if (typeof id !== 'string' || id.trim() === '') throw new TRPCError({ code: 'FORBIDDEN', message: 'operator.denied' });
-  return id;
-}
 
 export function createAllowlistFounderRouter(deps: AllowlistMountDeps & { founderAuthority: FounderAuthority }) {
   const founder = founderProcedure(deps.founderAuthority);

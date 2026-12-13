@@ -3,14 +3,9 @@ import { z } from 'zod';
 import { travelRuleToTrpcError } from './errors.js';
 import { customerStatusSchema } from './schemas.js';
 import type { TravelRuleService } from './service.js';
+import { makeTrpcWrap } from '../namespaces/trpc-domain-error.js';
 
-async function wrap<T>(fn: () => Promise<T>): Promise<T> {
-  try {
-    return await fn();
-  } catch (error) {
-    throw travelRuleToTrpcError(error);
-  }
-}
+const wrap = makeTrpcWrap(travelRuleToTrpcError);
 
 export function createTravelRuleCustomerRouter(service: TravelRuleService) {
   return router({

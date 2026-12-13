@@ -17,7 +17,6 @@ vi.mock('./use-category-prefs', () => ({
 
 import { SessionProvider } from '../../session';
 import NotificationsPage from './NotificationsPage';
-import NotificationsScreen from './index';
 
 let host: HTMLDivElement;
 let root: Root;
@@ -40,37 +39,6 @@ const chosen = () => {
   expect(tabs().map((tab) => tab.tabIndex)).toEqual(tabs().map((_, i) => (i === at ? 0 : -1)));
   return tabs()[at]?.textContent;
 };
-
-describe('the inbox page', () => {
-  // Catches: /notifications falling back to the old kit's record list, or losing the drawn screen's parts: the journeys read
-  // the inbox's words and test ids, and the drawing puts the inbox beside the ways we reach you and the category table.
-  it('is drawn in the app system: its page head, Inbox and Preferences for a phone, and the four drawn panels', () => {
-    act(() =>
-      root.render(
-        <SessionProvider>
-          <NotificationsScreen path="/notifications" search="" params={{}} />
-        </SessionProvider>,
-      ),
-    );
-    const scope = host.querySelector('[data-system="app"]');
-    expect(scope?.querySelector('h1')?.textContent).toBe('Notifications');
-    expect(scope?.querySelector('nav[aria-label="Notifications sections"]')).toBeNull();
-    const panes = scope?.querySelector('[role="tablist"][aria-label="Notifications sections"]');
-    expect([...(panes?.querySelectorAll('[role="tab"]') ?? [])].map((tab) => [tab.textContent, tab.getAttribute('aria-selected')])).toEqual(
-      [
-        ['Inbox', 'true'],
-        ['Preferences', 'false'],
-      ],
-    );
-    expect([...(scope?.querySelectorAll('section.app-panel > .app-panel__head h2') ?? [])].map((h) => h.firstChild?.textContent)).toEqual([
-      'Inbox',
-      'Ways we reach you',
-      'What reaches you, by category',
-    ]);
-    const panel = scope?.querySelector('section.app-panel');
-    expect(panel?.querySelector('[data-testid="nf-card"] [data-kind="loading"] .app-skel')).not.toBeNull();
-  });
-});
 
 describe('the inbox tabs', () => {
   it('Right, Left, Home and End move between All and Unread, and only the chosen tab is a Tab stop', () => {

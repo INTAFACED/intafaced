@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { defineProcedure } from './procedure.js';
 import { HANDLES_CAP } from './identity-call-schemas.js';
 
-const base = { service: 'svc-identity', module: 'identity', transport: 'trpc' } as const;
+const base = { service: 'svc-identity', module: 'identity', transport: 'trpc', refusals: {} } as const;
 
 export const IDENTITY_ACCOUNT_DIRECTORY_HANDLES = defineProcedure({
   ...base,
@@ -10,7 +10,6 @@ export const IDENTITY_ACCOUNT_DIRECTORY_HANDLES = defineProcedure({
   kind: 'query',
   path: 'accountDirectory.handles',
   access: { caller: 'scope', scope: 'admin:compliance' },
-  refusals: {},
   input: z.object({ ids: z.array(z.string().guid()).min(1).max(HANDLES_CAP) }).strict(),
   output: z.object({ rows: z.array(z.object({ id: z.string().guid(), handle: z.string() }).strict()) }).strict(),
   samples: [
@@ -37,7 +36,6 @@ export const IDENTITY_ACCOUNT_DIRECTORY_SEARCH = defineProcedure({
   kind: 'query',
   path: 'accountDirectory.search',
   access: { caller: 'scope', scope: 'admin:compliance' },
-  refusals: {},
   input: z
     .object({
       email: z.string().max(320).optional(),
