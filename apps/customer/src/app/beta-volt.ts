@@ -1,3 +1,4 @@
+import { useSyncExternalStore } from 'react';
 import { hasPattern, matchPath } from './path-match';
 
 export type BetaRooms = readonly (readonly [route: string, shown: boolean])[];
@@ -69,10 +70,27 @@ export type BetaNeed = 'business' | 'venue' | 'staking' | 'vaults';
 export type BetaAccess = Readonly<Record<BetaNeed, boolean>>;
 const NONE: BetaAccess = { business: false, venue: false, staking: false, vaults: false };
 let access: BetaAccess = NONE;
+const followers = new Set<() => void>();
+let telling = false;
 
 export function betaAccess(): BetaAccess {
   return access;
 }
 export function setBetaAccess(next: Partial<BetaAccess>): void {
-  access = { ...NONE, ...next };
+  const value = { ...NONE, ...next };
+  if ((Object.keys(NONE) as BetaNeed[]).every((need) => value[need] === access[need])) return;
+  access = value;
+  if (telling) return;
+  telling = true;
+  queueMicrotask(() => {
+    telling = false;
+    for (const follower of followers) follower();
+  });
+}
+function followBetaAccess(follower: () => void): () => void {
+  followers.add(follower);
+  return () => followers.delete(follower);
+}
+export function useFollowBetaAccess(): BetaAccess {
+  return useSyncExternalStore(followBetaAccess, betaAccess, betaAccess);
 }
