@@ -51,7 +51,7 @@ export function MovingNow({ deposits, withdrawals, t }: { deposits: DepositsRead
       >
         {deposits.status === 'loading' ? <p className="app-pline">{t('Moving reading')}</p> : null}
         {deposits.status === 'failed' ? <Fail name={t('Moving unread')} /> : null}
-        {withdrawals.data === null && withdrawals.failure ? <Fail name={t('Moving out unread')} /> : null}
+        {withdrawals.data === null && withdrawals.failure && deposits.status !== 'failed' ? <Fail name={t('Moving out unread')} /> : null}
         {deposits.status === 'ready' && moving.length === 0 && outgoing.length === 0 ? (
           <p className="app-pline">{t('Moving none')}</p>
         ) : null}

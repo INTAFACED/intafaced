@@ -66,6 +66,7 @@ function page(withdrawals: WithdrawalsRead) {
 }
 
 describe('#15557: a withdrawal the venue has taken but not paid stays on Money until it lands', () => {
+  // Catches: the total dropping a withdrawal the venue took but has not paid, as it did for 5 minutes on the beta; each balance read alone is right, so only the sum shows it.
   it('the total still counts it, as its own part on its way to the wallet; once paid it leaves the total', () => {
     const held = totalOf(HELD_BACK);
     expect(held.totalUsd).toBe('24.99');
@@ -74,6 +75,7 @@ describe('#15557: a withdrawal the venue has taken but not paid stays on Money u
     expect(totalOf(PAID).parts.some((p) => p.id === 'moving')).toBe(false);
   });
 
+  // Catches: Moving now saying nothing is moving while a withdrawal is on its way; it read deposits only, and no type ties it to withdrawals.
   it('Moving now shows the outgoing amount, its stage and where it is going, never "nothing is on its way"', () => {
     const doc = page(HELD_BACK);
     const moving = doc.querySelector('[data-testid="assets-moving"]')!;
@@ -86,12 +88,14 @@ describe('#15557: a withdrawal the venue has taken but not paid stays on Money u
     expect(out.querySelector('[aria-current="step"]')?.textContent).toBe('Venue paying it out');
   });
 
+  // Catches: the Moving tile leaving out money on its way to the wallet, so its share and sentence disagree with Moving now.
   it('the Moving tile counts it and says where it is going', () => {
     const tile = page(HELD_BACK).querySelector('[data-tile="moving"]')!;
     expect(tile.getAttribute('data-value-usd')).toBe('12.49');
     expect(tile.textContent).toContain('12.49 USDC from the venue to your wallet');
   });
 
+  // Catches: a pending withdrawal shown as completed or dropped from Activity; the state map is a plain record no other test reads for pending.
   it('Activity lists it as pending while the venue has not paid it, then completed', () => {
     expect(venueWithdrawalLines(HELD_BACK.value, 'TEST venue')).toMatchObject([
       { kind: 'withdrawal', direction: 'out', amount: '12.49', state: 'pending', detail: { destination: OWNER } },
@@ -99,6 +103,7 @@ describe('#15557: a withdrawal the venue has taken but not paid stays on Money u
     expect(venueWithdrawalLines(PAID.value, 'TEST venue')[0]?.state).toBe('completed');
   });
 
+  // Catches: a paid withdrawal still shown as moving or counted twice, once in the wallet and once on its way.
   it('once the venue reports it paid, Moving now and the tile no longer show it', () => {
     const doc = page(PAID);
     expect(doc.querySelector('[data-testid="assets-moving-out"]')).toBeNull();
