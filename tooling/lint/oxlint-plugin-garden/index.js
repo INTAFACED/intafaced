@@ -48,6 +48,9 @@ import { tradingWalletRules } from './trading-wallet-rule.js';
 import { handVenueAnswerRules } from './hand-venue-answer-rule.js';
 import { unreadReadRules } from './unread-read-rule.js';
 import { venueNumberRules } from './venue-number-rule.js';
+import { theoTestRules } from './theo-test-rules.js';
+import { theoRuntimeRules } from './theo-runtime-rules.js';
+import { theoUiRules } from './theo-ui-rules.js';
 
 const TEST_FILE = /(\.(test|spec|testkit)\.[cm]?[jt]sx?$)|(\.pw\.[cm]?[jt]s$)|(\/(test|tests|__tests__)\/)/u;
 const isTest = (context) => TEST_FILE.test(context.filename ?? context.getFilename());
@@ -275,5 +278,8 @@ export default {
     ...handVenueAnswerRules,
     ...unreadReadRules,
     ...venueNumberRules,
+    ...theoTestRules,
+    ...theoRuntimeRules,
+    ...theoUiRules,
   },
 };
