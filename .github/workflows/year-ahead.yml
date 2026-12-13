@@ -238,7 +238,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: [svc-bank, svc-ledger, svc-agents, rest]
+        part: [svc-bank, svc-ledger, svc-agents, svc-academy, rest]
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     permissions:
