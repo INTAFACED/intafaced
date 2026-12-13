@@ -295,8 +295,8 @@ export function HelpBrowse({ topic }: { topic?: (reads: HelpReads) => ReactNode 
   };
   const figures = (
     <BentoGrid cols={3}>
-      <BentoTile label={t('publishedAnswers')} value={!off && read.status === 'ready' ? String(answers.length) : '-'} />
-      <BentoTile label={t('myRequests')} value={requests.openCount === null ? '-' : t('openCount', { count: requests.openCount })} />
+      <BentoTile label={t('publishedAnswers')} value={!off && read.status === 'ready' ? String(answers.length) : '\u2014'} />
+      <BentoTile label={t('myRequests')} value={requests.openCount === null ? '\u2014' : t('openCount', { count: requests.openCount })} />
       <BentoTile label={t('status')} value={status.word} />
     </BentoGrid>
   );
