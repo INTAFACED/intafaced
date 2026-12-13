@@ -1,16 +1,6 @@
 import { homeCopy } from './copy';
 import type { UiDisplayCurrency } from '@intafaced/contracts/ui-view-preferences';
-import { dec, roundScaled, toFixedString, refusalCopy, useDisplayRate, type HomePortfolio } from './deps';
-
-function rounded(value: string | null, places: number): string | null {
-  const parsed = dec(value);
-  return parsed === null ? null : toFixedString(roundScaled(parsed, places), places);
-}
-
-function dollars(value: string | null): string {
-  const cents = rounded(value, 2);
-  return cents === null ? '—' : `$${cents}`;
-}
+import { num, refusalCopy, useDisplayRate, type HomePortfolio } from './deps';
 
 function totalUnit(data: HomePortfolio, displayCurrency: UiDisplayCurrency) {
   const inBtc = displayCurrency === 'BTC' && data.btc != null && data.btc.total !== null;
@@ -38,7 +28,7 @@ export function TotalUnitNote({
   if (inBtc)
     return (
       <p className={className} data-testid={testId} data-total-unit="BTC">
-        {hidden ? t('Shown in BTC hidden') : t('Shown in BTC', { usd: dollars(data.totalUsd) })}
+        {hidden ? t('Shown in BTC hidden') : t('Shown in BTC', { usd: num.money(data.totalUsd) })}
       </p>
     );
   if (btcMissing)

@@ -11,13 +11,13 @@ const world = vi.hoisted(() => ({
   tape: { status: 'empty' } as unknown,
   higher: { status: 'empty' } as unknown,
 }));
-vi.mock('../../../session/session', () => ({ useSession: () => ({ userId: 'u1', api: {} }) }));
 vi.mock('./data', () => ({ useTape: () => world.tape }));
 vi.mock('../../../trade/screen/chart/candles', async (original) => ({
   ...(await original<typeof import('../../../trade')>()),
   useChartCandles: () => world.higher,
 }));
 import { StudiesBar, type StudiesBarProps, type StudyGroupLink } from './StudiesBar';
+import { TestSessionProvider } from '../../../session';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -128,18 +128,20 @@ async function render(
   const mounted = root;
   await act(async () =>
     mounted.render(
-      <StudiesBar
-        host={fake.host}
-        market={market}
-        interval={(props.interval ?? '15m') as never}
-        bars={props.bars === undefined ? bars(240) : props.bars}
-        workbench={props.workbench}
-        percent={props.percent}
-        replaying={props.replaying}
-        group={props.group}
-        treeSlot={props.treeSlot}
-        menu={props.menu}
-      />,
+      <TestSessionProvider value={{ userId: 'u1', api: {} }}>
+        <StudiesBar
+          host={fake.host}
+          market={market}
+          interval={(props.interval ?? '15m') as never}
+          bars={props.bars === undefined ? bars(240) : props.bars}
+          workbench={props.workbench}
+          percent={props.percent}
+          replaying={props.replaying}
+          group={props.group}
+          treeSlot={props.treeSlot}
+          menu={props.menu}
+        />
+      </TestSessionProvider>,
     ),
   );
 }

@@ -50,12 +50,12 @@ vi.mock('../../../protocol', async (original) => {
   return { ...real, useWallet: () => ({ status: 'disconnected', address: null, guard: null }) };
 });
 vi.mock('../../../../data/hooks', () => ({ useDataEnv: () => ({ poller: { recordExternalRequest: () => undefined } }) }));
-vi.mock('../../../session/session', () => ({ useSession: () => ({ userId: 'u-fees', api: { rest: refused, call: refused } }) }));
 
 import { venueStatusSchema, type VenueMarket, type VenueUp } from '../../venue-api';
 import type { VenueAccount } from '../../venue/VenueKit';
 import { VenueSideForm } from './VenueSideForm';
 import { useTicketRates } from './use-ticket-rates';
+import { TestSessionProvider } from '../../../session';
 
 const MARKET: VenueMarket = {
   symbol: 'PURR-USDC',
@@ -152,7 +152,13 @@ async function ticket() {
   const status = STATUS;
   root = createRoot(host);
   const mounted = root;
-  await act(async () => mounted.render(<BuyTicket status={status} />));
+  await act(async () =>
+    mounted.render(
+      <TestSessionProvider value={{ userId: 'u-fees', api: { rest: refused, call: refused } }}>
+        <BuyTicket status={status} />
+      </TestSessionProvider>,
+    ),
+  );
   return () => document.querySelector('[data-testid="dk-form"]')?.textContent ?? '';
 }
 

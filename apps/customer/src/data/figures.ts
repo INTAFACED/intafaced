@@ -92,6 +92,8 @@ export const num = {
   moneyExact: (value: Maybe) => read(value, (v) => `${sign(v, false)}$${digits(abs(v), PRICE_PLACES, ALL)}`),
   price: (value: Maybe) => read(value, (v) => `${sign(v, false)}${priced(v)}`),
   priceUsd: (value: Maybe) => read(value, (v) => `${sign(v, false)}$${priced(v)}`),
+  tickUsd: (value: Maybe) =>
+    read(value, (v) => (v === 0n || abs(v) >= SCALE * 1000n ? `${sign(v, false)}$${digits(abs(v), 0, 0)}` : num.priceUsd(value))),
   priceIn: (value: Maybe, quote: string) => (quote === 'USD' || dec(value) === null ? num.priceUsd(value) : `${num.price(value)} ${quote}`),
   coin: (value: Maybe) =>
     read(value, (v) => {
@@ -120,7 +122,7 @@ export const num = {
     }),
   volume: (value: Maybe, unit: string) => read(value, (v) => `${volume(v)} ${unit}`),
   share: (ratio: Maybe) => read(ratio, (v) => percentOf(v, false)),
-  times: (bps: number) => `${digits((BigInt(Math.round(bps)) * SCALE) / 10_000n, 0, 2)}x`,
+  times: (bps: number) => `${digits((BigInt(Math.round(bps)) * SCALE) / 10_000n, 0, 2)}×`,
   count: (value: number) => digits(BigInt(Math.trunc(value)) * SCALE, 0, 0),
 };
 export const besideArrow = (text: string): string => text.replace(SIGNS, '');

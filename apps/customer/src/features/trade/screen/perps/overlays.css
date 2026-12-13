@@ -1397,8 +1397,8 @@
     max-inline-size: calc(100% - 1rem);
   }
 }
-/* The app's dock is drawn only at this width (shell.css, .mobile-doors): the ticket stands over it. */
-@media (max-width: 47.9375rem) {
+/* The APP tab bar is drawn below 1024px (app/shell.css, .app-bare): the ticket stands over it. */
+@media (max-width: 1023.98px) {
   .pd .lo-ticket {
     --pdt-dock: var(--lit-dock-h, 0rem);
   }

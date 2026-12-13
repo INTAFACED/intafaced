@@ -34,7 +34,7 @@ import { presentConversion, presentConvertQuote, presentPairs, type ConvertSigne
 import { StatementError } from '../statements/statement-export.js';
 import type { VenueStatements } from './venue-statements.js';
 import type { VenueAdlAcks } from './venue-adl-acks.js';
-import type { UserVenueAccount, VenueRefusal } from '@intafaced/venue-contracts';
+import type { UserVenueAccount, UserVenueWithdrawal, VenueRefusal } from '@intafaced/venue-contracts';
 import type { LoggedBuilderFee } from '../builder-fee/builder-fee-store.js';
 import { tradeTier } from '@intafaced/auth';
 
@@ -782,7 +782,7 @@ export function attachUserVenueRoutes(app: FastifyInstance, router: UserVenueRou
       return venue.departures(a);
     },
     '/api/v1/venue/withdrawal-terms': async (d, q) => {
-      if (!q.asset || !/^[A-Z0-9]{2,12}$/.test(q.asset)) throw new VenueWireError('asset is required');
+      if (!q.asset || !/^[A-Z0-9]{2,12}(?:-[A-Z0-9]{2,12})?$/.test(q.asset)) throw new VenueWireError('asset is required');
       const venue = await d.venue();
       if (!venue.withdrawalTerms)
         throw new VenueRefusalError({ venueId: venue.venue.id, code: 'not_offered', detail: 'this venue publishes no withdrawal terms' });
@@ -1391,9 +1391,16 @@ export function attachUserVenueRoutes(app: FastifyInstance, router: UserVenueRou
 async function signedWithdrawalsAsVenueReports(d: UserVenueDoor, principal: Principal, account: UserVenueAccount) {
   const venue = await d.venue();
   const signed = await d.signedWithdrawals(principal, account);
-  const reads = await Promise.all(signed.map(async (w) => ({ askedAt: w.askedAt, read: await venue.withdrawal(account, w.nonce) })));
+  const reads = await Promise.all(signed.map(async (w) => ({ ...w, read: await venue.withdrawal(account, w.nonce) })));
+  // External: a venue may list a withdrawal only once it has paid it (Hyperliquid: minutes later); one it accepted is pending until then.
   const value = reads
-    .flatMap(({ askedAt, read }) => (read.value ? [{ ...read.value, askedAt }] : []))
+    .flatMap(({ nonce, askedAt, taken, read }): (UserVenueWithdrawal & { askedAt: Date })[] =>
+      read.value
+        ? [{ ...read.value, askedAt }]
+        : taken
+          ? [{ nonce, ...taken, status: 'pending', fee: { known: false }, networkFee: { known: false }, askedAt }]
+          : [],
+    )
     .sort((x, y) => (y.requestedAt ?? y.askedAt).getTime() - (x.requestedAt ?? x.askedAt).getTime());
   const oldestRead = reads.reduce<Date | null>((oldest, { read }) => (oldest === null || read.asOf < oldest ? read.asOf : oldest), null);
   return { venueId: venue.venue.id, asOf: oldestRead ?? new Date(), value };

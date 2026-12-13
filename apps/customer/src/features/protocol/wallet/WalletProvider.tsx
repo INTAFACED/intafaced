@@ -602,7 +602,7 @@ function SignSheet({
 }) {
   const { language } = usePreferences();
   const { t } = walletCopy.forLocale(language);
-  const facts = describeRequest(request);
+  const facts = describeRequest(request, account);
   return (
     <Dialog
       sheet="sign"
@@ -633,7 +633,7 @@ function SignSheet({
         {facts.map((fact, index) => (
           <div key={`${fact.label}:${index}`}>
             <dt>{t(`fact_${fact.label}`)}</dt>
-            <dd className="lt-mono">{fact.value}</dd>
+            <dd className="lt-mono">{fact.own ? `${fact.value} (${t('fact_ownWallet')})` : fact.value}</dd>
           </div>
         ))}
       </dl>
