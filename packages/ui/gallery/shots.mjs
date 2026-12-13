@@ -2,8 +2,10 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { chromium } from '@playwright/test';
-import { findChromiumExecutable } from '../../../tooling/uiproof/playwright-browsers.mjs';
+import { assertHeadlessBrowserAllowed, findChromiumExecutable } from '../../../tooling/uiproof/playwright-browsers.mjs';
 import AxeBuilder from '@axe-core/playwright';
+
+assertHeadlessBrowserAllowed();
 
 const base = process.env.GALLERY_URL ?? 'http://127.0.0.1:3290/';
 const out = process.env.SHOTS_DIR ?? join(homedir(), '.codex/context/work/design/kit');
