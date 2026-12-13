@@ -70,8 +70,17 @@ export const figureLines = (row) => row.getByTestId('drawing-figures').locator('
 /** The prices in a row's point text, in the order stored: "... · 65000.10 | ... · 65100.50" gives ["65000.10", "65100.50"]. */
 export const pricesOf = (text) => [...text.matchAll(/· (-?\d+(?:\.\d+)?)/g)].map((m) => m[1]);
 
-/** The stored bar times of a row, as the tree shows them (UTC, to the minute). */
-export const timesOf = (text) => [...text.matchAll(/(\d{4}-\d{2}-\d{2} \d{2}:\d{2}) UTC/g)].map((m) => m[1]);
+/**
+ * The stored bar times of a row, in UTC to the minute ("2026-12-13 14:15"), read from the `<time>` element the tree writes
+ * each point's stamp in (its text is the person's stamp form, "Today, 14:15").
+ */
+export const timesOf = (row) =>
+  pointText(row)
+    .locator('time')
+    .evaluateAll((els) => els.map((el) => el.getAttribute('datetime').slice(0, 16).replace('T', ' ')));
+
+/** The stamps a row shows for its points, as the person reads them ("Today, 14:15"). */
+export const stampsOf = (row) => pointText(row).locator('time').allTextContents();
 
 /** A row by its name, as the tree names it ("Trend line 1"). */
 export const rowNamed = (page, pattern) => page.locator('[data-drawing-id]').filter({ has: page.getByRole('button', { name: pattern }) });
