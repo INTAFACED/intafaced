@@ -7,13 +7,13 @@ import type { Entry } from './select';
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 const reads = vi.hoisted(() => ({ days: { status: 'loading' } as unknown, spot: { status: 'empty' } as unknown }));
-vi.mock('../../../session/session', () => ({ useSession: () => ({ session: null }) }));
 vi.mock('./deps', async (original) => {
   const real = await original<typeof import('./deps')>();
   return { ...real, useSparklines: () => reads.spot, useVenueDays: () => reads.days };
 });
 
 import { Board } from './Board';
+import { TestSessionProvider } from '../../../session';
 
 const perp = (base: string, volume: string, orderable = true): Entry => ({
   market: {
@@ -52,7 +52,14 @@ const spot = (base: string, volume: string): Entry => {
 
 let host: HTMLDivElement;
 let root: Root;
-const draw = (...entries: Entry[]) => act(() => root.render(<Board entries={entries} mode="pro" />));
+const draw = (...entries: Entry[]) =>
+  act(() =>
+    root.render(
+      <TestSessionProvider value={{ session: null }}>
+        <Board entries={entries} mode="pro" />
+      </TestSessionProvider>,
+    ),
+  );
 const trade = () => [...host.querySelectorAll('[data-testid="mkt-hero"] a')].find((a) => a.textContent?.startsWith('Trade'));
 const expectTrade = (base: string) => {
   expect(trade()?.textContent).toBe(`Trade ${base}-PERP`);

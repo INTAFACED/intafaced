@@ -216,6 +216,7 @@ const en = {
   fact_token: 'Token',
   fact_calldata: 'Calldata',
   fact_recipient: 'To',
+  fact_ownWallet: 'Your wallet',
   fact_value: 'Value',
   fact_message: 'Message',
   fact_maxFee: 'Network fee, most per gas',

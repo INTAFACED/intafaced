@@ -7,7 +7,7 @@ import { primeOpeningReads } from '../../app/early-reads';
 import { useWhenSet } from '../../shared/outside';
 
 export { sessionSchema, type Session };
-type SessionContext = {
+export type SessionContext = {
   session: Session | null;
   api: ApiClient;
   commit: (session: Session) => void;
@@ -26,7 +26,8 @@ type SessionContext = {
   profiles: Profiles;
   userId: string | null;
 };
-const Context = createContext<SessionContext | null>(null);
+export const SessionReactContext = createContext<SessionContext | null>(null);
+const Context = SessionReactContext;
 
 export function SessionProvider({ children }: { children: ReactNode }) {
   const [controller] = useState(createSessionController);

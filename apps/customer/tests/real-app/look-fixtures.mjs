@@ -20,6 +20,7 @@ import {
   spaces,
   summary,
 } from '../../src/features/money/screen/money.fixtures.mjs';
+import { valueOverTime } from '../demo-world/value-over-time.mjs';
 import { DAY, utcDay } from './clock.mjs';
 import { helpCalls } from './help-fixtures.mjs';
 import { helpArticleCalls } from './help-article-fixtures.mjs';
@@ -58,6 +59,21 @@ export const session = (now) => ({
   userId: owner,
   accessToken: 'look-gate-test-token',
   expiresAt: new Date(now + 30 * 86_400_000).toISOString(),
+});
+
+/** TEST: three positions the venue reports in the connected trading account, the ones the drawn Home shows; the coin page shows the BTC one. */
+const position = (symbol, side, size, leverage, entryPrice, markPrice, unrealisedPnl, margin, liquidationPrice) => ({
+  symbol,
+  side,
+  size,
+  entryPrice,
+  markPrice,
+  unrealisedPnl,
+  marginMode: 'cross',
+  margin,
+  leverageBps: leverage * 10_000,
+  liquidationPrice: liquidationPrice ? { known: true, value: liquidationPrice } : { known: false },
+  maintenanceMargin: { known: false },
 });
 
 /** TEST: how each kind of line counts in the year's tax groups, as svc-bank publishes them on a test stack. */
@@ -270,6 +286,7 @@ export const TRPC = {
       },
     ],
   }),
+  'bank:portfolio.valueOverTime': (input) => valueOverTime(input, { now: Date.now(), end: 12481.91, move: 0.0168 }),
   'bank:spaces.list': () => spaces(),
   'bank:business.list': () => [],
   // The TEST account's money is not held at a partner, so Withdraw shows no partner holds (J-wallet-01 #3).
@@ -495,6 +512,15 @@ export const REST = {
   'orders/open': () => openOrders(),
   'orders/closed': () => closedOrders(),
   'venue/status': () => ({ enabled: false }),
+  'venue/positions': () => ({
+    venueId: 'test-venue',
+    asOf: new Date(Date.now()).toISOString(),
+    value: [
+      position('BTC-PERP', 'long', '0.15', 5, '45210', '46923', '256.95', '1407.69', '37200'),
+      position('ETH-PERP', 'short', '2', 3, '1482.1', '1449.8', '64.6', '988.07'),
+      position('SOL-PERP', 'long', '40', 10, '98.75', '96.42', '-93.2', '395'),
+    ],
+  }),
   // Fees, read with the venue door off: the TEST venue's published schedule, and our own book off, as at launch.
   'venue/fees': () => testVenueFees(),
   'fees/published': () => ({
@@ -549,25 +575,7 @@ export const REST = {
     asset: 'USDC',
     agentPermission: { venue: 'TEST venue', reach: 'own_account_only' },
   }),
-  // TEST: the trading account's open long and its opening fill, so the coin page's Your position and activity are drawn.
-  'venue/positions': () => ({
-    venueId: 'test-venue',
-    asOf: new Date(Date.now()).toISOString(),
-    value: [
-      {
-        symbol: 'BTC-PERP',
-        side: 'long',
-        size: '0.15',
-        entryPrice: '45210',
-        markPrice: '46923',
-        unrealisedPnl: '256.95',
-        marginMode: 'cross',
-        margin: '1407.69',
-        leverageBps: 50000,
-        liquidationPrice: { known: true, value: '37200' },
-      },
-    ],
-  }),
+  // TEST: the open long's opening fill, so the coin page's activity is drawn.
   'venue/fills': () => ({
     venueId: 'test-venue',
     asOf: new Date(Date.now()).toISOString(),

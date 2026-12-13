@@ -14,6 +14,7 @@ import { helpHref } from '../help-guards';
 import { helpCategoryHref } from '../help-library';
 import { HostDispatch } from '../HostDispatch';
 import { AskUs, MyRequests, OfficialCheck, TalkToAPerson, useMyRequests, useServiceStatus } from './HelpPanels';
+import { GetAppPart } from './GetAppPart';
 import { MulePolicyPart } from './MulePolicyRoom';
 import { OfficialChannelsPart } from './OfficialChannelsRoom';
 import {
@@ -221,7 +222,7 @@ function BrowseByTopic({ topics, answers }: { topics: ReturnType<typeof useTopic
   );
 }
 
-const PARTS = { 'mule-policy': MulePolicyPart, learn: LearnPart, 'official-channels': OfficialChannelsPart } as const;
+const PARTS = { 'mule-policy': MulePolicyPart, learn: LearnPart, 'official-channels': OfficialChannelsPart, app: GetAppPart } as const;
 
 function HelpPartPage({ at }: { at: HelpPart }) {
   const { t } = copy.useCopy();

@@ -1,10 +1,20 @@
 import { useMemo, useState } from 'react';
 import { Chart, ChipGroup, Fail, Note } from '@intafaced/ui/app';
+import { classifyRefusal } from '../../../data/refusal-codes';
 import { useValueOverTime } from '../../money';
+import { READ_OF, cutRange, useAccountHistoryOf, useVenueApi, type AccountRange } from '../../trade';
 import { usePreferences } from '../../../shared/preferences';
 import { commandCopy } from './command-copy';
-import { dayTime } from './clock';
-import { dec } from './deps';
+import { axisTime, dayTime } from './clock';
+import { dec, num } from './deps';
+import { Shown } from './app-parts';
+import { useHomeOwner } from './HomeStanding';
+
+const TIMES = 6;
+const spaced = <T,>(points: readonly T[]): T[] =>
+  points.length <= TIMES
+    ? [...points]
+    : Array.from({ length: TIMES }, (_, i) => points[Math.round((i * (points.length - 1)) / (TIMES - 1))] as T);
 
 const RANGES = [
   { key: '1D', hours: 24 },
@@ -15,12 +25,63 @@ const RANGES = [
 ] as const;
 type RangeKey = (typeof RANGES)[number]['key'];
 
+const ACCOUNT_RANGE: Record<RangeKey, AccountRange> = { '1D': '1D', '1W': '1W', '1M': '1M', '3M': '3M', All: 'ALL' };
+
+type Point = { at: string; value: string };
+type HomeValue = {
+  state: 'reading' | 'down' | 'connect' | 'empty' | 'drawn';
+  own: boolean;
+  threeMonths: boolean;
+  points: readonly Point[];
+};
+
+function fromFirstMoney(points: readonly Point[]): readonly Point[] {
+  const start = points.findIndex((p) => (dec(p.value) ?? 0n) !== 0n);
+  return start < 0 ? [] : points.slice(start);
+}
+
 const fromOf = (hours: number) => new Date(Math.floor((Date.now() - hours * 3_600_000) / 60_000) * 60_000).toISOString();
+
+function useHomeValue(range: RangeKey): HomeValue {
+  const hours = RANGES.find((r) => r.key === range)!.hours;
+  const from = useMemo(() => fromOf(hours), [hours]);
+  const bank = useValueOverTime({ from });
+  const banked =
+    bank.status === 'ready'
+      ? fromFirstMoney(bank.data.points.flatMap((p) => (p.valueUsd === null ? [] : [{ at: p.at, value: p.valueUsd }])))
+      : [];
+  const fromBank = bank.status === 'loading' || banked.length > 1;
+  const owner = useHomeOwner();
+  const account = fromBank ? null : owner;
+  const venue = useVenueApi();
+  const history = useAccountHistoryOf(venue, account, READ_OF[ACCOUNT_RANGE[range]]);
+  const whole = useAccountHistoryOf(venue, account, 'all').data?.value.accountValue;
+  if (fromBank) return { state: bank.status === 'loading' ? 'reading' : 'drawn', own: false, threeMonths: true, points: banked };
+  if (account === null) {
+    const down = bank.status === 'error' || bank.status === 'refused';
+    const verify = bank.status === 'refused' && classifyRefusal(bank.code) === 'verify';
+    return { state: verify ? 'connect' : down ? 'down' : 'empty', own: false, threeMonths: true, points: [] };
+  }
+  const now = new Date();
+  const threeMonths = Boolean(whole?.known && cutRange(whole.value, '3M', now));
+  const read = history.data?.value.accountValue;
+  if (!read) return { state: history.failure ? 'down' : 'reading', own: true, threeMonths, points: [] };
+  if (!read.known) return { state: 'down', own: true, threeMonths, points: [] };
+  const points = fromFirstMoney(cutRange(read.value, ACCOUNT_RANGE[range], now) ?? []);
+  return { state: points.length > 1 ? 'drawn' : 'empty', own: true, threeMonths, points };
+}
 
 export function ValueRanges({ range, onRange }: { range: RangeKey; onRange: (range: RangeKey) => void }) {
   const { t } = commandCopy.useCopy();
+  const { state, threeMonths } = useHomeValue(range);
+  if (state === 'connect') return null;
   return (
-    <ChipGroup label={t('Value range')} options={RANGES.map((r) => ({ id: r.key, label: t(r.key) }))} chosen={range} onChoose={onRange} />
+    <ChipGroup
+      label={t('Value range')}
+      options={RANGES.filter((r) => threeMonths || r.key !== '3M').map((r) => ({ id: r.key, label: t(r.key) }))}
+      chosen={range}
+      onChoose={onRange}
+    />
   );
 }
 
@@ -28,38 +89,42 @@ export function useValueRange() {
   return useState<RangeKey>('1D');
 }
 
-export function ValueChart({ range }: { range: RangeKey }) {
+export function ValueChart({ range, hidden }: { range: RangeKey; hidden: boolean }) {
   const { t } = commandCopy.useCopy();
   const { timeZone } = usePreferences();
-  const hours = RANGES.find((r) => r.key === range)!.hours;
-  const from = useMemo(() => fromOf(hours), [hours]);
-  const value = useValueOverTime({ from });
-  const label = t('Your value over time, {range}', { range: t(range) });
-  if (value.status === 'loading')
+  const { state, own, points } = useHomeValue(range);
+  const label = t(own ? 'Trading account over time, {range}' : 'Your value over time, {range}', { range: t(range) });
+  if (state === 'reading')
     return (
       <div aria-busy="true" data-testid="home-value-loading">
         <Chart data={{ kind: 'series', points: [] }} label={label} />
       </div>
     );
-  if (value.status === 'error' || value.status === 'refused')
+  if (state === 'down')
     return (
       <div data-testid="home-value-down">
         <Fail name={t('Value chart down')} />
       </div>
     );
-  const all =
-    value.status === 'ready' ? value.data.points.flatMap((p) => (p.valueUsd === null ? [] : [{ at: p.at, value: p.valueUsd }])) : [];
-  const start = all.findIndex((p) => (dec(p.value) ?? 0n) !== 0n);
-  const points = start < 0 ? [] : all.slice(start);
-  if (points.length < 2)
+  if (state !== 'drawn')
     return (
       <div data-testid="home-value-empty">
-        <Note name={t('Value chart empty')} />
+        <Note name={t(state === 'connect' ? 'Value chart connect' : 'Value chart empty')} />
       </div>
     );
   return (
-    <div data-testid="home-value-chart">
-      <Chart data={{ kind: 'series', points: points.map((p) => ({ value: p.value, at: dayTime(p.at, timeZone) ?? '' })) }} label={label} />
+    <div data-testid="home-value-chart" data-of={own ? 'trading-account' : 'total'}>
+      {own ? <p className="hm-chartof app-label app-t3">{t('Trading account value')}</p> : null}
+      <Chart
+        data={{ kind: 'series', points: points.map((p) => ({ value: p.value, at: dayTime(p.at, timeZone) ?? '' })) }}
+        label={label}
+        side={(value) => <Shown value={num.tickUsd(value)} hidden={hidden} />}
+      />
+      <div className="hm-times app-only-l app-num" aria-hidden="true">
+        {spaced(points).map((p) => (
+          <span key={p.at}>{axisTime(p.at, timeZone, range === '1D')}</span>
+        ))}
+      </div>
     </div>
   );
 }

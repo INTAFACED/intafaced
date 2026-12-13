@@ -120,12 +120,12 @@ export function QrBox({ code, address, label, keys }: { code: ReactNode; address
   );
 }
 
-export function Coin({ asset, label }: { asset: string; label?: string }) {
+export function Coin({ asset, label, large = false }: { asset: string; label?: string; large?: boolean }) {
   const coin = asset.slice(asset.indexOf(':') + 1).replace(/-PERP$/i, '');
   const art = hasCoinArt(coin);
   return (
     <span
-      className="app-coin"
+      className={large ? 'app-coin app-coin--l' : 'app-coin'}
       data-fallback={art ? undefined : 'lettered'}
       role={label ? 'img' : undefined}
       aria-label={label}

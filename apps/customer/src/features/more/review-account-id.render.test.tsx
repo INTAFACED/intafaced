@@ -5,10 +5,10 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
 const USER = '11111111-1111-4111-8111-111111111111';
 const { api, session } = vi.hoisted(() => ({ api: { canWrite: () => true }, session: {} }));
-vi.mock('../session', () => ({ useSession: () => ({ userId: USER, api, session }) }));
 
 import { useAction } from './common';
 import { useKitAction } from './volt-action';
+import { TestSessionProvider } from '../session';
 
 let host: HTMLDivElement;
 let root: Root;
@@ -48,7 +48,13 @@ it.each([
       </>
     );
   }
-  await act(async () => root.render(<Room />));
+  await act(async () =>
+    root.render(
+      <TestSessionProvider value={{ userId: USER, api, session }}>
+        <Room />
+      </TestSessionProvider>,
+    ),
+  );
   await act(async () => host.querySelector('button')!.click());
   const text = document.body.textContent ?? '';
   expect(text).toContain('Cannot sign in');

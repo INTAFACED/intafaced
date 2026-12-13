@@ -36,7 +36,7 @@ export const roles: readonly AppToken[] = [
   ['hit', '44px', 'the smallest thing a thumb is asked to press'],
   ['focus-ring', `2px solid ${app('focus')}`, 'one focus ring everywhere'],
   ['focus-gap', '2px', "the ring's gap"],
-  ['r-action', '0.428571429rem', 'action keys, as the desk builds them'],
+  ['r-action', '6px', 'action keys, as the desk builds them, in px: the app root is 14px, so a rem here draws wrong'],
 ];
 
 export const tokens: readonly AppToken[] = [
@@ -159,6 +159,7 @@ export const parts: readonly AppToken[] = [
   ['act-h', '84px', "a quick action's cell"],
   ['chart-h', '136px', 'the chart on a phone'],
   ['chart-h-l', '262px', 'the chart on a laptop'],
+  ['chart-gutter', '72px', 'the room beside it for its round values'],
   ['bars-h', '28px', 'P&L bars on a phone'],
   ['bars-h-l', '72px', 'P&L bars on a laptop'],
   ['metal-h', '196px', 'the metal card on a phone'],
@@ -213,6 +214,8 @@ export const parts: readonly AppToken[] = [
   ['metal-h-wallet', '232px', "the Wallet screen's metal card on a laptop (parts-money.css .walletcard .metal)"],
   ['m-held', '1000ms', "a held price's bar running down (parts-money.css .held .bar i)"],
   ['dot-unread', '8px', 'an unread notification (parts-account.css .app-unread)'],
+  ['chart-h-home', '316px', "Home's chart on a laptop, level with What's moving beside it (parts-home.css)"],
+  ['price-col', '80px', "a market list's price column, so every line starts at one place (parts-home.css)"],
   ['m-stagger', '150ms', "the delay between waiting rows' pulses (parts.css .skel)"],
 ];
 
