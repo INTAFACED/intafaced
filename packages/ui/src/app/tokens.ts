@@ -214,6 +214,8 @@ export const parts: readonly AppToken[] = [
   ['metal-h-wallet', '232px', "the Wallet screen's metal card on a laptop (parts-money.css .walletcard .metal)"],
   ['m-held', '1000ms', "a held price's bar running down (parts-money.css .held .bar i)"],
   ['dot-unread', '8px', 'an unread notification (parts-account.css .app-unread)'],
+  ['chart-h-home', '316px', "Home's chart on a laptop, level with What's moving beside it (parts-home.css)"],
+  ['price-col', '80px', "a market list's price column, so every line starts at one place (parts-home.css)"],
   ['m-stagger', '150ms', "the delay between waiting rows' pulses (parts.css .skel)"],
 ];
 

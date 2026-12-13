@@ -273,20 +273,11 @@
       #boot-frame .app-panel__tools .app-chip {
         inline-size: 4.5rem;
       }
-      /* Home's command.css: an empty slot takes no gap; on a phone Positions comes before What's moving */
       #boot-frame .app-grid > :empty {
         display: none;
       }
-      @media (max-width: 1023.98px) {
-        #boot-frame .bf-open {
-          order: 1;
-        }
-        #boot-frame .bf-markets {
-          order: 2;
-        }
-        #boot-frame .bf-activity {
-          order: 3;
-        }
+      #boot-frame .bf-late {
+        order: 1;
       }
       /* a panel's waiting rows (parts-shared.css .app-skel) */
       #boot-frame .app-skel {
@@ -412,7 +403,7 @@
           margin-inline-end: 72px;
         }
         #boot-frame .app-chart {
-          block-size: 316px;
+          block-size: var(--app-chart-h-home);
         }
       }
       /* the waiting pulse: today's frame's on its doors; the app's waiting rows' own (parts.css app-live) on Home's parts */
@@ -467,7 +458,7 @@
               </div>
               <div class="app-chartwrap app-bleed"><div class="app-chart"></div></div>
             </div>
-            <div class="app-panel bf-open">
+            <div class="app-panel bf-open bf-late">
               <div class="app-panel__head"><span class="bf-line"></span></div>
               <ul class="app-skel">
                 <li>
@@ -504,7 +495,7 @@
                 </li>
               </ul>
             </div>
-            <div class="app-panel bf-markets">
+            <div class="app-panel bf-markets bf-late">
               <div class="app-panel__head"><span class="bf-line"></span></div>
               <div class="app-panel__tools">
                 <div class="app-chips"><i class="app-chip"></i><i class="app-chip"></i><i class="app-chip"></i></div>
@@ -537,7 +528,7 @@
                 </li>
               </ul>
             </div>
-            <div class="app-panel bf-activity">
+            <div class="app-panel bf-activity bf-late">
               <div class="app-panel__head"><span class="bf-line"></span></div>
               <ul class="app-skel">
                 <li>

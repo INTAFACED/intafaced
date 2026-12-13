@@ -1,32 +1,9 @@
 /* Home as drawn (project-state design/new-look, app-2026-12-11). */
-.hm-app .app-grid > :empty {
-  display: none;
-}
 /* The label, the figure and the change are one press: it opens Where you stand. The eye stays its own key. */
 .hm-where {
   position: relative;
   display: grid;
   gap: var(--app-sp-1);
-}
-.hm-where .app-iconkey,
-.hm-where [data-slot='state-block'] {
-  position: relative;
-  z-index: 1;
-}
-/* What's moving: every line starts at one place, whatever the price beside it is wide. */
-.hm-app [data-testid='hp-markets'] .app-row__end {
-  min-inline-size: 5rem;
-}
-.hm-app .app-row__sub .hm-side {
-  margin-inline-end: var(--app-sp-1);
-}
-/* A longer language wraps its label in its own column; the figures stay level. */
-.hm-app .app-figs > div {
-  align-content: space-between;
-}
-.hm-app .app-figs dt {
-  white-space: normal;
-  overflow-wrap: anywhere;
 }
 .hm-chartof {
   margin: 0;
@@ -43,25 +20,13 @@
 .hm-side {
   font-weight: var(--app-w-strong);
 }
-.hm-app .app-row {
-  padding-block: var(--app-sp-2);
-}
-.hm-app .app-row .app-key {
-  flex: none;
-}
 .hm-connect {
   display: grid;
   gap: var(--app-sp-2);
   justify-items: end;
 }
-.hm-app .app-table .app-label {
-  color: inherit;
-}
 .hm-unrealised {
   margin-inline-start: auto;
-}
-.app-heropanel > .hm-steps {
-  order: 5;
 }
 .hm-steps {
   margin-block-start: var(--app-sp-2);
@@ -69,18 +34,7 @@
   border-radius: var(--app-r-panel);
   box-shadow: var(--app-e1-depth);
 }
-.hm-app .app-heropanel > [data-testid='home-arriving'] {
-  order: 3;
-}
 @media (max-width: 1023.98px) {
-  /* Drawn on a phone, the balance starts right under the search. */
-  :root .app-main--host .hm-app > .app-shell.app-scope {
-    padding-block-start: 0;
-  }
-  /* The wallet's own name can be long: its key goes under the words, level with them. */
-  .hm-app [data-testid='home-standing-connect'] .app-row {
-    flex-wrap: wrap;
-  }
   .hm-connect {
     flex-basis: 100%;
     justify-items: stretch;
@@ -95,26 +49,6 @@
     order: 3;
   }
 }
-@media (min-width: 1024px) {
-  .hm-app .app-heropanel {
-    --app-chart-h-l: 316px; /* look-drift-allow: the drawn Home's chart, level with What's moving beside it */
-  }
-  .app-heropanel > .hm-steps {
-    grid-column: 1 / -1;
-    margin: 0;
-    border-block-start: var(--app-hairline) solid var(--app-line);
-    border-radius: 0;
-    box-shadow: none;
-  }
-  .hm-app .app-heropanel > [data-testid='home-arriving'] {
-    grid-column: 1 / -1;
-    margin: 0 var(--app-pad) var(--app-pad);
-  }
-  .hm-app .app-heropanel .app-arrival {
-    background: var(--app-e0);
-    box-shadow: var(--app-e-sunk);
-  }
-}
 
 /* Spendable now's sheet: a part's name at the start, its amount at the end, its source under them. */
 [data-testid='home-spendable-sheet'] ul {
@@ -127,8 +61,8 @@
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: baseline;
-  column-gap: 0.75rem;
-  padding-block: 0.5rem;
+  column-gap: var(--app-sp-3);
+  padding-block: var(--app-sp-2);
   border-block-start: 1px solid var(--lit-line);
 }
 [data-testid='home-spendable-sheet'] [data-spendable] > :is([data-part-source], [data-part-name] + .lt-hint) {
