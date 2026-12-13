@@ -97,6 +97,7 @@ describe("the portal on the desk's kit (#13328)", () => {
 });
 
 describe('the API reference on a phone (#15774)', () => {
+  // Catches: a reference table in a plain <div>, which at 390px widens the whole page 37px; jsdom has no layout, so types, lint and the render record never see the overflow.
   it('scrolls each route and stream table inside its own box, so the page does not widen past the screen', () => {
     const page = portal('/developers/reference');
     const tables = page.split('<table').slice(1);
