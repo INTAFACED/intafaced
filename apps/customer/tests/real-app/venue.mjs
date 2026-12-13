@@ -175,8 +175,30 @@ const JOURNEY_CALLER = { 'x-test-venue-caller': 'journey' };
  */
 const JOURNEY_LANE = { 'x-venue-lane': 'person' };
 
+/**
+ * Live only: the box's venue server refuses a read when its minute of Hyperliquid weight is spent (packages/venue-hyperliquid
+ * budget.ts) and says how long until it is not. The journey's own read is not the step under test, so it waits that long, as a
+ * person waits on the desk, and asks once more; at most `WEIGHT_RETRIES` times, never past one weight window each.
+ */
+const WEIGHT_SPENT = /venue weight is spent for (\d+) s more/;
+const WEIGHT_RETRIES = 3;
+export function weightWaitMs(status, body) {
+  if (status !== 422 || body?.refusal?.code !== 'venue_down') return null;
+  const m = WEIGHT_SPENT.exec(String(body.refusal.detail ?? ''));
+  return m && Number(m[1]) <= 61 ? (Number(m[1]) + 1) * 1_000 : null;
+}
+
 /** One call to either TEST venue by its base URL. */
 export async function testVenueAt(base, path, body) {
+  for (let tries = 0; ; tries += 1) {
+    const out = await testVenueOnce(base, path, body);
+    const waitMs = weightWaitMs(out.status, out.body);
+    if (waitMs === null || tries >= WEIGHT_RETRIES) return out;
+    await new Promise((resolve) => setTimeout(resolve, waitMs));
+  }
+}
+
+async function testVenueOnce(base, path, body) {
   const res = await venueFetch(`${base}${path}`, {
     method: body === undefined ? 'GET' : 'POST',
     headers: {
