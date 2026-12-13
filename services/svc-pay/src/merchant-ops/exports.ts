@@ -118,7 +118,6 @@ const jobView = (r: JobRow) => ({
   createdAt: iso(r.created_at),
   completedAt: r.completed_at ? iso(r.completed_at) : null,
 });
-export type ExportJobView = ReturnType<typeof jobView>;
 
 function csvText(value: string | null | undefined): string {
   let v = value ?? '';

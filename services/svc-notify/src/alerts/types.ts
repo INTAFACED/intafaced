@@ -14,8 +14,6 @@ import {
 } from '@intafaced/contracts/notify-call-schemas';
 import type { AlertMarket } from '@intafaced/contracts/notify-room';
 
-export type AlertKind = SourcedAlertKind | 'portfolio' | UnpublishedAlertKind;
-
 export function isSourcedAlertKind(kind: string | undefined): kind is SourcedAlertKind {
   return (SOURCED_ALERT_KINDS as readonly string[]).includes(kind ?? '');
 }
