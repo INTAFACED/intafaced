@@ -173,7 +173,8 @@ function volumeFigure(value: string): string {
 }
 
 function Pending({ read, children }: { read: boolean; children: ReactNode }) {
-  return read ? children : <span className="app-t3">—</span>;
+  const { t } = accountScreenCopy.useCopy();
+  return read ? children : <span className="app-t3">{t('Not read')}</span>;
 }
 
 export function ProfilePanel({ hub }: { hub: Hub }) {
@@ -282,7 +283,7 @@ export function LevelPanel({ hub }: { hub: Hub }) {
               ) : limits ? (
                 t('No limit set')
               ) : (
-                '—'
+                t('Not read')
               )
             }
           />
@@ -291,7 +292,7 @@ export function LevelPanel({ hub }: { hub: Hub }) {
           <Row
             size="one"
             name={t('Leverage')}
-            value={verifyFirst ? t('After you verify') : leverage > 0 ? t('Up to', { times: num.times(leverage) }) : '—'}
+            value={verifyFirst ? t('After you verify') : leverage > 0 ? t('Up to', { times: num.times(leverage) }) : t('Not read')}
           />
         </li>
       </Rows>
@@ -515,7 +516,11 @@ function AgentRow({ agent, onResumed }: { agent: FleetAgent; onResumed: () => vo
           </>
         }
         trailing={twoLines(
-          state === 'unread' ? '—' : <StatusWord tone={state === 'running' ? 'live' : 'plain'}>{t(AGENT_STATE[state])}</StatusWord>,
+          state === 'unread' ? (
+            t('Not read')
+          ) : (
+            <StatusWord tone={state === 'running' ? 'live' : 'plain'}>{t(AGENT_STATE[state])}</StatusWord>
+          ),
           paused ? (
             <PanelLink plain disabled={busy} label={t('Resume agent', { name })} onPress={() => void resume()}>
               {t('Resume')}
@@ -549,7 +554,7 @@ export function ToolsPanel({ hub }: { hub: Hub }) {
     'perpetual',
     published,
   );
-  const percent = (rate: typeof rates.takerFeeBps) => (rate.known ? `${bpsToPercent(rate.value)}%` : '—');
+  const percent = (rate: typeof rates.takerFeeBps) => (rate.known ? `${bpsToPercent(rate.value)}%` : t('Not read'));
   const place = tier ? placeIn(tier.schedule, tier.account) : null;
   return (
     <Panel title={t('Trading tools')} label={t('Trading tools')}>
