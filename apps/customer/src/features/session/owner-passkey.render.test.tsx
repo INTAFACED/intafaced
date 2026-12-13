@@ -6,8 +6,8 @@ import { IDENTITY_AUTH_OWNER_PROOF_OPTIONS } from '@intafaced/contracts/identity
 import { IDENTITY_WEBAUTHN_AUTH_OPTIONS } from '@intafaced/contracts/identity-webauthn-procedures';
 
 const call = vi.hoisted(() => vi.fn());
-vi.mock('./session', () => ({ useApi: () => ({ call }) }));
 import { OwnerPasskey } from './OwnerPasskey';
+import { TestSessionProvider } from './index';
 
 class Assertion {
   clientDataJSON = new Uint8Array([1]).buffer;
@@ -34,7 +34,13 @@ async function press(get: () => Promise<unknown>, identifier?: () => string | nu
   const onAnswer = vi.fn();
   const host = document.createElement('div');
   const root = createRoot(host);
-  await act(async () => root.render(<OwnerPasskey disabled={false} identifier={identifier} onAnswer={onAnswer} />));
+  await act(async () =>
+    root.render(
+      <TestSessionProvider value={{ api: { call } }}>
+        <OwnerPasskey disabled={false} identifier={identifier} onAnswer={onAnswer} />
+      </TestSessionProvider>,
+    ),
+  );
   await act(async () => host.querySelector('button')!.click());
   const text = host.textContent;
   await act(async () => root.unmount());

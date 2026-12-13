@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { openDesk, useDemoNode } from '../testing/desk-fit.test-util.mjs';
+import { DEMO_NOW, demoAnswer } from '../../../../../../tests/demo-world/index.mjs';
 
 useDemoNode();
 
@@ -60,7 +61,7 @@ for (const [width, height] of [
     expect(m.tip.left - m.words.right).toBeLessThanOrEqual(8);
     expect(Math.abs((m.tip.top + m.tip.bottom) / 2 - (m.words.top + m.words.bottom) / 2)).toBeLessThanOrEqual(2);
 
-    expect(m.rows.map((r) => r.lines)).toEqual(width === 1710 ? [2, 2, 1] : [2, 2, 2]);
+    expect(m.rows.map((r) => r.lines)).toEqual([2, 2, 2]);
     for (const r of m.rows) {
       expect(Math.abs(r.age.width - 35.2), `${r.words}: badge width`).toBeLessThanOrEqual(0.6);
       expect(Math.abs((r.ageWords.left + r.ageWords.right) / 2 - (r.age.left + r.age.right) / 2)).toBeLessThanOrEqual(1);
@@ -69,5 +70,24 @@ for (const [width, height] of [
       expect(Math.round(r.arrow.width), `${r.words}: arrow`).toBe(16);
       expect(Math.abs(r.arrow.top - r.title.top), `${r.words}: arrow level with the first line`).toBeLessThanOrEqual(2);
     }
+
+    await page.route(/\/api\/trade\/trpc\/facts\.headlines/, (route) => {
+      const r = route.request();
+      const answer = demoAnswer(r.url(), r.method(), r.postData(), { signedIn: true, now: DEMO_NOW });
+      if (!answer) return route.fallback();
+      const headlines = answer.json.result.data.headlines.map((h, i) => (i === 2 ? { ...h, title: 'TEST short headline' } : h));
+      return route.fulfill({
+        status: answer.status,
+        json: { ...answer.json, result: { data: { ...answer.json.result.data, headlines } } },
+      });
+    });
+    await page.reload();
+    await page.getByTestId('perps-layout-add').click();
+    await page.getByTestId('perps-preset-scanner').click();
+    await expect(page.getByTestId('perps-asset-headlines').locator('.news-title').nth(2)).toHaveText('TEST short headline');
+    const short = await measure(page);
+    expect(short.rows[2].lines).toBe(1);
+    expect(short.rows[2].source.top - short.rows[2].title.bottom).toBeGreaterThanOrEqual(2);
+    expect(short.rows[2].source.top - short.rows[2].title.bottom).toBeLessThanOrEqual(5);
   });
 }

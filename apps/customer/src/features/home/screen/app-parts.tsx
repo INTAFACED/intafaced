@@ -1,5 +1,7 @@
 import type { ReactNode } from 'react';
-import { Fail, Key, Note } from '@intafaced/ui/app';
+import { Fail, Key, Note, type Trend } from '@intafaced/ui/app';
+import { DIRECTION_GLYPH, direction, type Decimal } from '../../../data';
+import { dec, num, str } from './deps';
 
 const UNKNOWN = '—';
 const HIDDEN_MASK = '••••';
@@ -117,4 +119,25 @@ export function Shown({
       {hidden ? HIDDEN_MASK : (value ?? UNKNOWN)}
     </span>
   );
+}
+
+const unsigned = (value: Decimal) => value.trim().replace(/^-/, '');
+
+export function moveText(pct: Decimal | null | undefined, usd?: Decimal | null): string | null {
+  const way = direction(usd ?? pct);
+  if (way === null) return null;
+  const share = pct != null && dec(pct) !== null ? num.share(unsigned(pct)) : null;
+  const amount = usd != null ? num.money(unsigned(usd)) : null;
+  const figures = amount === null ? share : share === null ? amount : `${amount} (${share})`;
+  return `${DIRECTION_GLYPH[way]} ${figures}`.trim();
+}
+
+export const trendOf = (value: Decimal | null | undefined): Trend => {
+  const way = direction(value);
+  return way === 'up' ? 'gain' : way === 'down' ? 'loss' : 'flat';
+};
+
+export function sumOf(values: readonly Decimal[]): Decimal | null {
+  const read = values.map((value) => dec(value));
+  return read.some((value) => value === null) ? null : str(read.reduce<bigint>((sum, value) => sum + (value ?? 0n), 0n));
 }

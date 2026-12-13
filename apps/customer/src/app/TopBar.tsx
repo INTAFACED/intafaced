@@ -78,13 +78,6 @@ export function AccountButton({ avatar = false, onSignOut }: { avatar?: boolean;
   );
 }
 
-const Sparkle = () => (
-  <svg width="18" height="18" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
-    <path d="M8 1.2 9.45 5.6 13.8 7 9.45 8.4 8 12.8 6.55 8.4 2.2 7l4.35-1.4L8 1.2Z" />
-    <path d="M12.6 10.8l.55 1.65L14.8 13l-1.65.55L12.6 15.2l-.55-1.65L10.4 13l1.65-.55.55-1.65Z" />
-  </svg>
-);
-
 function DeskMenu({ onSignOut }: { onSignOut: () => void }) {
   const { t } = shellCopy.useCopy();
   const { session } = useSession();
@@ -170,16 +163,16 @@ export function TopBar({ path, onSignOut }: { door?: Door; path: string; onSignO
   return (
     <>
       {createPortal(<DeskMenu onSignOut={onSignOut} />, slots.links)}
-      {createPortal(session ? <BellPopover path={path} icon={<Sparkle />} /> : null, slots.notices)}
+      {createPortal(session ? <BellPopover path={path} /> : null, slots.notices)}
       {createPortal(
         session ? (
-          <AccountButton onSignOut={onSignOut} />
+          <AccountButton avatar onSignOut={onSignOut} />
         ) : restoring ? null : (
           <>
-            <a className="tb-login" href={signIn}>
-              {t('Log in')}
+            <a className="app-topbar__link" href={signIn}>
+              {t('Sign in')}
             </a>
-            <a className="tb-signup" href="/register">
+            <a className="app-topbar__link" href="/register">
               {t('Sign up')}
             </a>
           </>

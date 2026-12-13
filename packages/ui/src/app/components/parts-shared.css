@@ -1164,7 +1164,7 @@ select.app-field__in {
     grid-area: chart;
   }
   .app-heropanel .app-chart {
-    margin-inline-end: 72px;
+    margin-inline-end: var(--app-chart-gutter);
   }
   .app-heropanel:has(> .app-heropanel__keys) {
     grid-template-areas: 'bal chips' 'keys keys' 'figs figs' 'chart chart';

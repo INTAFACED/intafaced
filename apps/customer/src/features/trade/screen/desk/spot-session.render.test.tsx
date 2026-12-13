@@ -36,7 +36,6 @@ function rest(path: string): Promise<unknown> {
   return Promise.resolve({ ok: false, reason: 'refused', code: 'test.not_answered', message: 'TEST: not answered here' });
 }
 const call = () => Promise.resolve({ ok: false, reason: 'refused', code: 'test.not_answered', message: 'TEST: not answered here' });
-vi.mock('../../../session/session', () => ({ useSession: () => ({ userId: USER, api: { rest, call } }) }));
 vi.mock('./VenueSpotDesk', async () => {
   const { DeskSessionLine } = await import('../../venue/VenueSession');
   return { VenueSpotDesk: () => <DeskSessionLine /> };
@@ -44,6 +43,7 @@ vi.mock('./VenueSpotDesk', async () => {
 
 import { venueStatusSchema } from '../../venue-api';
 import { VenueSpotGate } from './VenueSpotGate';
+import { TestSessionProvider } from '../../../session';
 
 const MARKET = { symbol: 'PURR-USDC', kind: 'spot', baseAsset: 'PURR', quoteAsset: 'USDC' };
 const STATUS = {
@@ -78,7 +78,13 @@ describe('the spot desk on a venue whose orders a session key signs', () => {
     const status = venueStatusSchema.parse(STATUS);
     if (!status.enabled) throw new Error('the TEST status is an enabled venue');
     const mode = { mode: 'on' as const, status, reload: () => undefined };
-    await act(async () => mounted.render(<VenueSpotGate mode={mode} pair="PURR-USDC" fallback={<p>today</p>} />));
+    await act(async () =>
+      mounted.render(
+        <TestSessionProvider value={{ userId: USER, api: { rest, call } }}>
+          <VenueSpotGate mode={mode} pair="PURR-USDC" fallback={<p>today</p>} />
+        </TestSessionProvider>,
+      ),
+    );
     await vi.waitFor(() => expect(document.querySelector('[data-testid="venue-session"]')).not.toBeNull());
     await vi.waitFor(() => expect(document.querySelector('[data-testid="venue-session-start"]')).not.toBeNull());
   });

@@ -12,6 +12,7 @@ import { venueWithdrawalSchema, type VenueWithdrawal } from '@intafaced/contract
 import type { VenueIntent } from '../venue-api';
 import type { ActionResult } from '../venue/VenueKit';
 import { parseReceipt } from '../../protocol';
+import { TestSessionProvider } from '../../session';
 
 const OWNER = '0x1111111111111111111111111111111111111111';
 const ACCOUNT: UserVenueAccount = { venueId: 'hyperliquid-testnet', owner: OWNER, subAccount: null };
@@ -79,21 +80,6 @@ vi.mock('@intafaced/contracts/sleep', () => ({
   sleep: async (ms: number) => {
     now += ms;
   },
-}));
-vi.mock('../../session', () => ({
-  useSession: () => ({
-    userId: 'user-1',
-    api: {
-      call: async () => ({
-        ok: true,
-        data: {
-          payIn: { address: PAY_IN, token: TOKEN, tokenDecimals: 6, chainId: 84532 },
-          partnerFee: null,
-          credits: credited ? sends.map((_, i) => ({ txHash: sentHash(i), status: 'available' })) : [],
-        },
-      }),
-    },
-  }),
 }));
 vi.mock('../../money', () => ({
   StepUpConfirm: (props: { request: () => { fields: Record<string, unknown> }; onApproved: (id: string) => void }) => (
@@ -186,7 +172,27 @@ afterEach(() => {
 });
 
 const render = (summary: VenueAccountSummary) =>
-  act(() => root.render(<MoveOut owner={OWNER} venue={VENUE} summary={summary} partner="TEST partner bank" onMoved={() => undefined} />));
+  act(() =>
+    root.render(
+      <TestSessionProvider
+        value={{
+          userId: 'user-1',
+          api: {
+            call: async () => ({
+              ok: true,
+              data: {
+                payIn: { address: PAY_IN, token: TOKEN, tokenDecimals: 6, chainId: 84532 },
+                partnerFee: null,
+                credits: credited ? sends.map((_, i) => ({ txHash: sentHash(i), status: 'available' })) : [],
+              },
+            }),
+          },
+        }}
+      >
+        <MoveOut owner={OWNER} venue={VENUE} summary={summary} partner="TEST partner bank" onMoved={() => undefined} />
+      </TestSessionProvider>,
+    ),
+  );
 
 async function moveOut(amount: string) {
   const input = host.querySelector('input[name="move-out-amount"]') as HTMLInputElement;
@@ -226,7 +232,7 @@ describe("J-derivatives-25 #10 #11: the move out read from Hyperliquid's recorde
 
   it('sends nothing on for money reaching the wallet that is not the venue’s payout, then sends the payout the venue names, once (#13280)', async () => {
     const recorded = (await recordedWithdrawal())!;
-    expect(recorded).toMatchObject({ nonce: NONCE, amount: '9', status: 'done', networkFee: { known: false } });
+    expect(recorded).toMatchObject({ nonce: NONCE, amount: '10', status: 'done', networkFee: { known: true, value: '1' } });
     expect(recorded.txHash).toBe(PAID_TX);
     withdrawals = { [NONCE]: null };
     balances = [3_000_000n, 8_000_000n];
@@ -252,7 +258,7 @@ describe("J-derivatives-25 #10 #11: the move out read from Hyperliquid's recorde
   });
 
   it('waits on a payout the venue names until its receipt pays the wallet the pay-in token, and counts nothing else in it', async () => {
-    const recorded = (await recordedWithdrawal())!;
+    const recorded = { ...(await recordedWithdrawal())!, networkFee: { known: false as const } };
     withdrawals = { [NONCE]: recorded };
     const other = '0x5555555555555555555555555555555555555555';
     render(await recordedSummary());
@@ -358,7 +364,7 @@ describe("J-derivatives-25 #10 #11: the move out read from Hyperliquid's recorde
     expect(sends).toEqual([{ to: TOKEN, data: `0xa9059cbb${PAY_IN.slice(2).padStart(64, '0')}${units(9)}` }]);
     expect(onItsWay()).toEqual([NONCE_2]);
 
-    withdrawals = { ...withdrawals, [NONCE_2]: { ...recorded, nonce: NONCE_2, amount: '4', txHash: PAID_TX_2 } };
+    withdrawals = { ...withdrawals, [NONCE_2]: { ...recorded, nonce: NONCE_2, amount: '5', txHash: PAID_TX_2 } };
     receipts = { ...receipts, [PAID_TX_2]: payout(4_000_000n) };
     await checkAgain(NONCE_2);
     await vi.waitFor(() => expect(sends).toHaveLength(2), { timeout: 5_000 });

@@ -1,10 +1,10 @@
 import { renderToString } from 'react-dom/server';
-import { describe, expect, it, vi } from 'vitest';
-vi.mock('../../../session/session', () => ({ useSession: () => ({ api: {}, userId: 'TEST-user' }) }));
+import { describe, expect, it } from 'vitest';
 import type { Resource } from '../../../../shared/resource';
 import type { MerchantRecord } from '../schemas';
 import { CheckoutSettingsView } from './CheckoutSettings';
 import { HomePanelsView } from './HomePanels';
+import { TestSessionProvider } from '../../../session';
 
 const ready = <T,>(data: T): Resource<T> => ({ status: 'ready', data });
 const noop = () => undefined;
@@ -23,15 +23,17 @@ const rails = ready([
 ]);
 const panels = (patch: Partial<Parameters<typeof HomePanelsView>[0]> = {}) =>
   renderToString(
-    <HomePanelsView
-      merchant={merchant}
-      role="owner"
-      rails={rails}
-      settings={ready({ status: 'not_configured' as const })}
-      retryRails={noop}
-      retrySettings={noop}
-      {...patch}
-    />,
+    <TestSessionProvider value={{ api: {}, userId: 'TEST-user' }}>
+      <HomePanelsView
+        merchant={merchant}
+        role="owner"
+        rails={rails}
+        settings={ready({ status: 'not_configured' as const })}
+        retryRails={noop}
+        retrySettings={noop}
+        {...patch}
+      />
+    </TestSessionProvider>,
   );
 
 describe('Home panels, in plain words', () => {
@@ -90,7 +92,11 @@ describe('Home panels, in plain words', () => {
 
 describe('checkout settings page', () => {
   const view = (settings: Resource<never> | Resource<import('./schemas').CheckoutSettings>) =>
-    renderToString(<CheckoutSettingsView settings={settings as never} retry={noop} merchantId={merchant.id} authority={null} />);
+    renderToString(
+      <TestSessionProvider value={{ api: {}, userId: 'TEST-user' }}>
+        <CheckoutSettingsView settings={settings as never} retry={noop} merchantId={merchant.id} authority={null} />
+      </TestSessionProvider>,
+    );
   it('says plainly when nothing is set up', () => {
     expect(view(ready({ status: 'not_configured' as const }))).toContain('No website addresses set up');
   });

@@ -442,6 +442,11 @@
   min-inline-size: 0;
   padding-inline: 0.6429rem 0.8571rem;
 }
+/* Non-chart panel heads carry a 32px square search key matching the redesign's symbol search:
+   its 14px magnifier sits 9px inside the cell's start edge. */
+.pd-panel-head:where(:not(.chart-header)) > .pd-head-search {
+  padding-inline: 0 0.8571rem;
+}
 /* A search cell showing no market, its magnifier alone, ends with no divider (S01's Recent orders); one showing a market
    keeps it: the chart's name, the asset's or chain's, a list narrowed to one ("AAOI ×"). */
 .pd-panel:not([data-type='chart'], [data-type='asset'], [data-type='option-chain'])
@@ -449,20 +454,42 @@
   > .pd-head-search:not(:has(.pd-narrowed)) {
   border-inline-end: none;
 }
-/* The row's market search: the redesign's magnifier, opening into a field when it has focus. On the chart the field is
-   the market's name itself. */
+/* The row's market search: the redesign's 32px magnifier key, opening into a field when it has focus. On the chart the
+   field is the market's name itself. */
+.pd-head-search-wrap {
+  display: flex;
+  align-items: center;
+  min-inline-size: 0;
+}
+.pd-head-search-key {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  inline-size: 2.285714286rem;
+  block-size: 2.285714286rem;
+  border-radius: 0.285714286rem;
+  color: var(--muted);
+}
+.pd-head-search-key svg {
+  flex: none;
+  inline-size: 1rem;
+  block-size: 1rem;
+}
 .pd-panel-head:where(:not(.chart-header)) .pd-panel-search {
   flex: 0 1 auto;
   min-inline-size: 0;
 }
 .pd .pd-panel-search [data-part='box'] {
-  inline-size: 1rem;
+  inline-size: 0;
   min-block-size: 1.7143rem;
   padding-inline: 0;
   gap: 0.5rem;
+  border-width: 0;
   border-color: transparent;
   background: transparent;
   color: var(--muted);
+  overflow: hidden;
 }
 .pd .pd-panel-search [data-part='box'] input {
   min-block-size: 1.7143rem;
@@ -470,7 +497,8 @@
 }
 /* The asset panel and the options chain name their market beside the search key. */
 .pd :is([data-type='asset'], [data-type='option-chain']) .pd-panel-search [data-part='box'] {
-  inline-size: 8.5714rem;
+  inline-size: 7.5rem;
+  overflow: visible;
 }
 .pd :is([data-type='asset'], [data-type='option-chain']) .pd-panel-search [data-part='box'] input {
   padding: 0;
@@ -481,15 +509,9 @@
 .pd .pd-panel-search:focus-within [data-part='box'] {
   inline-size: 9rem;
   padding-inline: 0.3571rem;
+  border-width: 1px;
   border-color: var(--border);
-}
-.pd-panel-search [data-part='before'] {
-  display: flex;
-}
-/* The magnifier is the field's label, so a press opens the field. */
-.pd-panel-search [data-part='before'] label {
-  display: flex;
-  cursor: pointer;
+  overflow: visible;
 }
 /* A list panel narrowed to one market by its search key: "BTC ×", which shows every market again. */
 .pd .pd-head-search .pd-narrowed {
@@ -662,10 +684,17 @@
     grid-template-columns: 1fr 1fr;
     gap: 0.5rem;
   }
-  /* A phone draws the app's dock at the foot: the bar stands over it. */
-  @media (max-width: 767px) {
+  /* Below 1024px the APP tab bar floats at the foot (app/shell.css, .app-bare): the bar stands over it. */
+  @media (max-width: 1023.98px) {
     .pd-room > .pd-foot-pair {
       inset-block-end: calc(var(--lit-dock-h, 0rem) + env(safe-area-inset-bottom, 0rem) + 0.5rem);
+    }
+    /* The room's foot clears the dock, and the Long and Short bar over it, so its last control scrolls clear of both. */
+    .pd-room {
+      padding-block-end: var(--lit-dock-h, 0rem);
+    }
+    .pd-room:has(> .pd-foot-pair) {
+      padding-block-end: calc(5rem + var(--lit-dock-h, 0rem));
     }
   }
   /* Hidden, not taken away: a press that ends the typing must meet what it was aimed at, so the bar still measures as
@@ -719,7 +748,7 @@
     inset-block-end: env(safe-area-inset-bottom, 0rem);
     z-index: 1;
   }
-  @media (max-width: 767px) {
+  @media (max-width: 1023.98px) {
     .pd-phone-part [data-type='order-entry'] .xd-ticket-go {
       inset-block-end: calc(var(--lit-dock-h, 0rem) + env(safe-area-inset-bottom, 0rem));
     }
