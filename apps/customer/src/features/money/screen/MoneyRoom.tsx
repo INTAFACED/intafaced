@@ -15,7 +15,7 @@ export function MoneyRoom({ move = false, moveAt, at }: { move?: boolean; moveAt
     return <WhereItSits status={venue.status} onLeaveMove={move ? leaveMove : undefined} moveAt={moveAt} at={at} />;
   return (
     <>
-      <Portfolio />
+      <Portfolio venue={venue.mode} />
       {move && venue.mode !== 'checking' ? <MoveMoneySheet start="deposit" at={moveAt} onClose={leaveMove} /> : null}
     </>
   );

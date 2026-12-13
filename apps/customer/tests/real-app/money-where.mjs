@@ -9,7 +9,7 @@ export async function openWhere(page) {
   const sheet = page.getByTestId('assets-where');
   if (await sheet.isVisible()) return sheet;
   const split = page.getByTestId('assets-where-open');
-  const custodial = page.getByTestId('source-partner');
+  const custodial = page.locator('[data-testid="if-money"]:not([data-venue="checking"]) [data-testid="source-partner"]');
   await expect(split.or(custodial).first()).toBeVisible({ timeout: 30_000 });
   // The custodial Money page (venue door off) draws its partner account on the page itself, with no split to press.
   if (!(await split.isVisible())) return null;

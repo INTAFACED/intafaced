@@ -474,7 +474,7 @@ function Accounts({ accounts, hidden, copy }: { accounts: NamedAccount[]; hidden
   );
 }
 
-export default function Portfolio() {
+export default function Portfolio({ venue }: { venue?: 'off' | 'checking' | 'on' }) {
   const copy = moneyCopy.useCopy();
   const { t } = copy;
   const { hideBalances, displayCurrency, timeZone } = usePreferences();
@@ -684,7 +684,7 @@ export default function Portfolio() {
 
   return (
     <UnitContext.Provider value={unit}>
-      <div data-testid="if-money" data-source={view?.source ?? undefined} data-unit={unit.code}>
+      <div data-testid="if-money" data-source={view?.source ?? undefined} data-unit={unit.code} data-venue={venue}>
         <MoneyOverview
           title={t('Money')}
           state={loading ? { kind: 'loading' } : { kind: 'ready' }}
