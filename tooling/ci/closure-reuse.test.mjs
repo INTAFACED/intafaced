@@ -475,4 +475,69 @@ test('compositional closure reuse: disjoint PRs reuse, colliding PRs run exact i
       .sort();
   assert.deepEqual(dry(warm.split(' ').slice(3)), [...dry(['--filter=!./apps/*']), '@intafaced/customer'].sort());
   assert.deepEqual(dry(['--filter=!./apps/*', '--filter=@intafaced/customer']), []);
+
+  const changes = parse(readFileSync(join(ROOT, '.github/workflows/ci.yml'), 'utf8')).jobs.changes;
+  const stepOf = (name) => changes.steps.find((s) => s.name === name).run;
+  const realNode = process.execPath;
+  const runStep = (name, env, dir) => {
+    const out = join(dir, `out-${name.length}`);
+    writeFileSync(out, '');
+    let status = 0;
+    let stdout = '';
+    try {
+      stdout = execFileSync('bash', ['-e', '-c', stepOf(name)], {
+        cwd: ROOT,
+        encoding: 'utf8',
+        env: { ...process.env, PATH: `${dir}:${process.env.PATH}`, RUNNER_TEMP: dir, GITHUB_OUTPUT: out, REAL_NODE: realNode, ...env },
+        stdio: ['ignore', name === 'Start the closure decision' ? 'ignore' : 'pipe', 'ignore'],
+        timeout: 60_000,
+      });
+    } catch (e) {
+      status = e.status;
+      stdout = e.stdout ?? '';
+    }
+    return { status, stdout, out: readFileSync(out, 'utf8').trim().split('\n').filter(Boolean).sort() };
+  };
+  const stubDir = () => {
+    const dir = mkdtempSync(join(tmpdir(), 'changes-steps-'));
+    writeFileSync(
+      join(dir, 'node'),
+      [
+        '#!/bin/bash',
+        'case "$*" in',
+        '  *closure-reuse.mjs*) echo decided; echo tests_mode=targeted >> "$GITHUB_OUTPUT"; exit "${DECIDE:-0}" ;;',
+        '  *tooling-tests.mjs*) echo "tooling $*"; exit "${TOOLING_EXIT:-0}" ;;',
+        '  *run-targeted-tests.mjs*) echo "vitest $REQUIRE_POSTGRES"; exit "${VITEST_EXIT:-0}" ;;',
+        '  *) exec "$REAL_NODE" "$@" ;;',
+        'esac',
+      ].join('\n'),
+    );
+    chmodSync(join(dir, 'node'), 0o755);
+    return dir;
+  };
+  for (const decide of ['0', '3']) {
+    const dir = stubDir();
+    runStep('Start the closure decision', { DECIDE: decide }, dir);
+    const waited = runStep('Compositional exact-input closure & base', {}, dir);
+    assert.equal(waited.status, Number(decide), 'the waiting step ends with the decision exit code');
+    assert.match(waited.stdout, /decided/, 'the waiting step prints the decision log');
+    assert.deepEqual(waited.out, ['tests_mode=targeted'], 'the waiting step hands on the decision outputs');
+  }
+  const inline = (env) =>
+    runStep('Targeted tests', { TOOLING: 'true', VITEST: 'true', TOOLING_FILES: '["tooling/a.test.mjs"]', ...env }, stubDir());
+  const both = inline({});
+  assert.deepEqual([both.status, both.out], [0, ['tooling=true', 'vitest=true']], 'both parts pass');
+  assert.match(both.stdout, /tooling-tests\.mjs --files tooling\/a\.test\.mjs/, 'the tooling part runs the named files');
+  assert.match(both.stdout, /vitest 1/, 'the Vitest part runs with the test environment');
+  assert.deepEqual(
+    Object.values(inline({ VITEST_EXIT: '1' })).filter((v) => typeof v !== 'string'),
+    [1, ['tooling=true']],
+  );
+  assert.deepEqual(
+    Object.values(inline({ TOOLING_EXIT: '1' })).filter((v) => typeof v !== 'string'),
+    [1, ['vitest=true']],
+  );
+  const alone = inline({ TOOLING: 'false' });
+  assert.deepEqual([alone.status, alone.out], [0, ['vitest=true']], 'the Vitest part alone');
+  assert.doesNotMatch(alone.stdout, /tooling-tests\.mjs/, 'no tooling tests when none are targeted');
 });
