@@ -4,6 +4,7 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, describe, expect, it } from 'vitest';
 import { DecimalInput, Dialog, Sheet, Tabs, isRightToLeft, nextTabIndex, readingArrow } from './b2-basics.js';
+import { InfoTip } from './info-tip.js';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -445,5 +446,35 @@ describe('Dialog that moves (moveHint)', () => {
     placed(dialog, { left: 5, top: 5, right: 1500, bottom: 300 });
     press(handle!, 'ArrowRight');
     expect(dialog.style.transform).toBe('translate(-5px, 18px)');
+  });
+});
+
+describe('an InfoTip opened on a 390 px phone', () => {
+  // Catches: a tip bubble running off a phone screen so its words are cut and the whole page scrolls sideways (Money's total
+  // tip ran 67 px past the edge); happy-dom has no layout and the Money browser checks open the tip only at 1440 px.
+  it('opens an end tip that would run off the screen below the (i), nudged back inside the screen', () => {
+    const width = Object.getOwnPropertyDescriptor(document.documentElement, 'clientWidth');
+    const measure = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'getBoundingClientRect');
+    Object.defineProperty(document.documentElement, 'clientWidth', { configurable: true, value: 390 });
+    Object.defineProperty(HTMLElement.prototype, 'getBoundingClientRect', {
+      configurable: true,
+      value(this: HTMLElement) {
+        const start = this.closest('.lit-tip')?.getAttribute('data-side') === 'end' ? 186 : 226;
+        const left = start + Number(/-?\d+/.exec(this.style.getPropertyValue('--tip-nudge'))?.[0] ?? 0);
+        return { left, right: left + 275, top: 0, bottom: 60, width: 275, height: 60 } as DOMRect;
+      },
+    });
+    try {
+      const view = draw(<InfoTip text="USDT and USDC count as 1 USD." label="How the total is worked out" side="end" />);
+      act(() => view.querySelector('button')!.click());
+      const bubble = view.querySelector<HTMLElement>('.lit-tip__bubble')!;
+      expect(view.querySelector('.lit-tip')!.getAttribute('data-side')).toBe('below');
+      expect(bubble.getBoundingClientRect()).toMatchObject({ left: 107, right: 382 });
+    } finally {
+      if (measure) Object.defineProperty(HTMLElement.prototype, 'getBoundingClientRect', measure);
+      else delete (HTMLElement.prototype as Partial<HTMLElement>).getBoundingClientRect;
+      if (width) Object.defineProperty(document.documentElement, 'clientWidth', width);
+      else delete (document.documentElement as Partial<HTMLElement>).clientWidth;
+    }
   });
 });
