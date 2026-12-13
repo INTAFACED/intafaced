@@ -2,7 +2,8 @@ import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { classify, shardMatrix } from './ci-affected.mjs';
+import { classify, SHARD_COUNT, shardMatrix } from './ci-affected.mjs';
+import { shardList, testPackages } from './test-shards.mjs';
 import { affectedPackagesForTask, exactCrossReadEdgesForFiles, loadWorkspace, scanFileExactCrossReads } from './workspace-graph.mjs';
 
 const ROOT = fileURLToPath(new URL('../../', import.meta.url));
@@ -57,15 +58,21 @@ test('file-exact cross-package reads skip svc-trade on customer UI edits, includ
 
 // Catches: shardMatrix re-introducing the unconditional svc-protocol Foundry shard on unrelated customer PRs, or dropping it when svc-protocol or one of its dependencies changes.
 test('shardMatrix skips svc-protocol shard when unaffected and keeps it when svc-protocol or its dependency changes', () => {
+  const protoShards = shardList(testPackages(ROOT), SHARD_COUNT)
+    .map((s, i) => (s.names.includes('@intafaced/svc-protocol') ? `${i + 1}/${SHARD_COUNT}` : null))
+    .filter(Boolean);
+  assert.ok(protoShards.length > 0, 'workspace has at least one svc-protocol shard');
+
   const custOnly = shardMatrix({ full: false, affected: true }, ['@intafaced/customer']);
-  assert.equal(custOnly.includes('3/34'), false, 'customer-only change must not run svc-protocol shard 3/34');
+  for (const sh of protoShards) assert.equal(custOnly.includes(sh), false, `customer-only change must not run svc-protocol shard ${sh}`);
 
   const withProto = shardMatrix({ full: false, affected: true }, ['@intafaced/customer', '@intafaced/svc-protocol']);
-  assert.equal(withProto.includes('3/34'), true, 'svc-protocol change MUST run shard 3/34');
+  for (const sh of protoShards) assert.equal(withProto.includes(sh), true, `svc-protocol change MUST run shard ${sh}`);
 
   const dbDep = affectedPackagesForTask(['packages/db/src/index.ts'], { root: ROOT, ws, task: 'test', crossReads });
   assert.equal(dbDep.packages.includes('@intafaced/svc-protocol'), true, 'packages/db change reaches @intafaced/svc-protocol');
-  assert.equal(shardMatrix({ full: false, affected: true }, dbDep.packages).includes('3/34'), true);
+  const dbShards = shardMatrix({ full: false, affected: true }, dbDep.packages);
+  for (const sh of protoShards) assert.equal(dbShards.includes(sh), true, `packages/db change MUST run svc-protocol shard ${sh}`);
 });
 
 // Catches: CI data files (proven-steps.json, ceilings.json), look-baselines, or non-real-app .pw.mjs exploding into full/affected Vitest runs, while keeping real-app .pw.mjs covered for cited-paths.test.mjs.
