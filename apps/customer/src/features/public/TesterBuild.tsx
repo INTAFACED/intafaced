@@ -1,9 +1,11 @@
+import { betaRooms } from '../../app/beta-volt';
 import { isTestBuild } from '../../shared/test-build';
 import { testerBuildCopy } from './tester-build-copy';
 
 export function TesterBuild() {
   const { t, languageFor } = testerBuildCopy.useCopy();
-  if (!isTestBuild()) return null;
+  const localStackOwnBuild = isTestBuild() && betaRooms() === undefined;
+  if (!localStackOwnBuild) return null;
   return (
     <section className="lt-note lt-stack" aria-labelledby="tester-build-title" data-testid="tester-build" lang={languageFor('title')}>
       <h2 id="tester-build-title">{t('title')}</h2>
