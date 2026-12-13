@@ -644,9 +644,9 @@ export function Sheet({
       aria-label={titleLang ? undefined : title}
       aria-labelledby={titleLang ? titleId : undefined}
       aria-describedby={description ? descriptionId : undefined}
-      onClose={alert ? undefined : (e) => e.target === e.currentTarget && onClose()}
+      onClose={alert ? undefined : (e) => e.target === e.currentTarget && e.currentTarget.isConnected && onClose()}
       onCancel={(e) => {
-        if (e.target !== e.currentTarget) return;
+        if (e.target !== e.currentTarget || !e.currentTarget.isConnected) return;
         e.preventDefault();
         onClose();
       }}

@@ -354,6 +354,14 @@ describe('Sheet', () => {
     });
     expect(asked).toBe(1);
     expect(dialog.open).toBe(true);
+
+    dialog.remove();
+    act(() => {
+      dialog.dispatchEvent(new Event('cancel', { cancelable: true }));
+      dialog.dispatchEvent(new Event('close'));
+    });
+    expect(asked, 'a sheet taken off the page is no close the person asked for').toBe(1);
+    el.append(dialog);
   });
 });
 
