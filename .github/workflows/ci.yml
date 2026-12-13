@@ -933,19 +933,20 @@ jobs:
         if: always()
         run: node "$GITHUB_WORKSPACE/tooling/ci/f2-survivors.mjs" --clean --pr "$PR" --head "$PR_HEAD_SHA"
 
-  # CI time (tooling/ci/ci-time.mjs, project-state#4696): the Doctrine gates step, the fixed part of every run's critical
-  # path, keeps its time in this run under its ceiling in main's tooling/ci/ceilings.json. It reads the step's times from
+  # CI time (tooling/ci/ci-time.mjs, project-state#4696): the Doctrine gates step and the Tooling tests shards' steps, the
+  # gates' fixed work in every run, keep their summed time in this run under its ceiling in main's
+  # tooling/ci/ceilings.json, however the work is split. It reads the steps' times from
   # GitHub and runs none of the pull request's code; the pull request's own copy judges only while main has none. Also on
   # a push to main that ran the gates (no reuse), so main holds a reading project-state's scorer checks the ceiling against.
   ci-time:
     name: CI time
-    needs: [gates]
+    needs: [gates, tooling-tests]
     if: ${{ !cancelled() && needs.gates.result != 'skipped' && needs.gates.outputs.reused == '' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 70 # healthy run: seconds; up to 61 minutes for a spent API budget's reset (tooling/ci/api-budget.mjs)
     permissions:
       contents: read
-      actions: read # this run's Doctrine gates job and its step times
+      actions: read # this run's Doctrine gates and Tooling tests jobs and their step times
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -1029,12 +1030,6 @@ jobs:
           git worktree add --detach -q "$RUNNER_TEMP/main" FETCH_HEAD
           if [[ "$PR_HEAD_REF" == revert/auto-* ]]; then git fetch --no-tags --quiet origin "$PR_HEAD_SHA"; fi
           pnpm install --frozen-lockfile
-      - name: Restore main's turbo cache
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: .turbo/cache
-          key: turbo-main-${{ runner.os }}-${{ github.sha }}
-          restore-keys: turbo-main-${{ runner.os }}-
       # The Rust services' release binaries, from the cache Real-app journeys keeps (its key and path, so main's entry is
       # found): `start` checks each against the hash of its own inputs kept beside it (stack-bin-inputs.sha256) and builds
       # again any that does not match, so a copy built from other source is never started. Building them all took 219 s
@@ -1057,12 +1052,8 @@ jobs:
       - name: Start the pull request's stack (TEST funds only)
         run: |
           set -euo pipefail
-          VITE_TEAM_URL=https://127.0.0.1:3143 INTAFACED_SOURCEMAP=hidden pnpm exec turbo run build --filter=@intafaced/customer --output-logs=errors-only
-          node tooling/scripts/local-test-stack.mjs customer-dist "$PWD/apps/customer/dist"
           node tooling/scripts/local-test-stack.mjs start --no-admin
-          node tooling/scripts/local-test-gates.mjs futures
-          node tooling/scripts/local-test-gates.mjs charts
-          node tooling/scripts/local-test-gates.mjs assets
+          node tooling/scripts/local-test-gates.mjs apply
       - name: Phone desk cold ceiling (rules from main)
         run: |
           guard=tooling/ci/phone-cold.mjs
@@ -1157,10 +1148,11 @@ jobs:
               pnpm turbo run build typecheck "${tc_filters[@]}"
             fi
           else echo "docs only: nothing to build or typecheck"; fi
-          # On main, every package the test jobs build ('!./apps/*', as they filter), so main's saved entry holds
-          # them all: each test job restores main's entry and builds only what the pull request changed (#14586).
-          # With main's last entry restored, only what this commit changed is built; the rest is a cache hit.
+          # On main, every package the test jobs build ('!./apps/*', as they filter) plus @intafaced/customer for Look's
+          # base cache, so main's saved entry holds them all: each test job and Look build restores main's entry and builds
+          # only what the pull request changed (#14586, project-state#4859).
           if [ "$EVENT" = push ]; then pnpm turbo run build '--filter=!./apps/*'; fi
+          if [ "$EVENT" = push ]; then pnpm turbo run build --filter=@intafaced/customer; fi
           } 2>&1 | tee "$RUNNER_TEMP/build.log"
       # Keeps only the cache entries this run's tasks named (.turbo/runs: every task's hash, hit or miss), then saves them
       # under this commit. A docs-only run ran no task and saves nothing.
@@ -1184,6 +1176,20 @@ jobs:
         with:
           path: .turbo/cache
           key: turbo-main-${{ runner.os }}-${{ github.sha }}
+      - name: Key for main's Customer app look-dist-before cache
+        id: look-dist-key
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        run: |
+          if [ -f apps/customer/dist/index.html ]; then
+            { echo "ready=true"; echo "key=look-dist-before-$RUNNER_OS-$GITHUB_SHA"; } >> "$GITHUB_OUTPUT"
+          fi
+      - name: Save main's Customer app build for Look
+        if: steps.look-dist-key.outputs.ready == 'true'
+        continue-on-error: true
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: apps/customer/dist
+          key: ${{ steps.look-dist-key.outputs.key }}
       - name: Save this pull request's turbo cache
         if: steps.turbo-prune.outputs.tasks != '0' && github.event_name == 'pull_request'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
