@@ -927,15 +927,28 @@ test(`${J} #8 either person opens the balance page: the partner's balance with i
     // the same figures the sender's quote gives for this send. The partner records a fee it takes as its own line, and
     // there is none in this account; the ledger posted no fee of ours either, so the person's ledger holds nothing.
     await row.getByTestId('money-act__title').click();
-    const entry = page.getByTestId('money-entry');
-    for (const part of fees.split(' · ')) {
+    // The opened entry is this row's, and its fee lines are exactly the bank's: no other line, no other figure.
+    const entry = page.getByTestId('money-entry').and(page.locator(`[data-entry="${await row.getAttribute('data-entry')}"]`));
+    await expect(entry).toHaveCount(1);
+    const feeLines = fees.split(' · ').map((part) => {
       const amount = part.match(/^(Fee|Network fee) ([\d.,]+) USDT$/);
-      const cents = amount?.[2].includes('.') ? amount[2].padEnd(amount[2].indexOf('.') + 3, '0') : `${amount?.[2]}.00`;
-      const said = amount
-        ? `${amount[1]}${cents} USDT`
-        : { 'No fee': 'FeeNone', 'No network fee': 'Network feeNone', 'Network fee not known': 'Network feeNot reported' }[part];
-      await expect(entry, part).toContainText(said);
-    }
+      if (!amount)
+        return {
+          'No fee': ['Fee', 'None'],
+          'No network fee': ['Network fee', 'None'],
+          'Network fee not known': ['Network fee', 'Not reported'],
+        }[part];
+      const cents = amount[2].includes('.') ? amount[2].padEnd(amount[2].indexOf('.') + 3, '0') : `${amount[2]}.00`;
+      return [amount[1], `${cents} USDT`];
+    });
+    const feeLinesShown = async () => {
+      const [terms, values] = await Promise.all([
+        entry.getByRole('term').allTextContents(),
+        entry.getByRole('definition').allTextContents(),
+      ]);
+      return terms.map((term, i) => [term, values[i]]).filter(([term]) => term === 'Fee' || term === 'Network fee');
+    };
+    await expect.poll(feeLinesShown).toEqual(feeLines);
     await expect(list.locator('[data-testid="money-act"][data-kind="fee"]')).toHaveCount(0);
     expect(await ledgerUsdt(side.who)).toBe('0');
     await signOutBrowser(page.context());
