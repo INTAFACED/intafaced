@@ -87,6 +87,8 @@ export function UptimeRow({
   testId,
   stripTestId,
   dataState,
+  onPress,
+  pressLabel,
 }: {
   name: ReactNode;
   state: ReactNode;
@@ -100,11 +102,21 @@ export function UptimeRow({
   testId?: string;
   stripTestId?: string;
   dataState?: string;
+  onPress?: () => void;
+  pressLabel?: string;
 }) {
   return (
     <li className="app-uptrow" data-testid={testId} data-state={dataState}>
       <div className="app-uptrow__top">
-        <strong className="app-uptrow__name">{name}</strong>
+        <strong className="app-uptrow__name">
+          {onPress ? (
+            <button type="button" className="app-row__press" aria-haspopup="dialog" aria-label={pressLabel} onClick={onPress}>
+              {name}
+            </button>
+          ) : (
+            name
+          )}
+        </strong>
         {state}
       </div>
       {sub !== undefined && <span className="app-uptrow__sub">{sub}</span>}

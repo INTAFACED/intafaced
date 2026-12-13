@@ -42,4 +42,38 @@ const noBareLocaleFormat = {
   },
 };
 
-export const localeFormatRules = { 'no-bare-locale-format': noBareLocaleFormat };
+const CUSTOMER = /(?:^|\/)apps\/customer\/src\//u;
+const DATE_HOME = /(?:^|\/)apps\/customer\/src\/shared\/time\.ts$/u;
+const DATE_FORMATTERS = new Set(['localeDate', 'localeTime', 'localeDateTime', 'dateTimeFormatter', 'formatDate']);
+const DATE_FIX =
+  'the one date form in apps/customer/src/shared/time.ts: stamp (Today, 14:32 / 9 Dec, 08:00), clockTime, dayDate, dayHeading, monthHeading, or <Stamp at={…} />; a key or a file name through dayIn, utcDay or utcMonth';
+
+const isoSlice = (callee) =>
+  callee?.type === 'MemberExpression' &&
+  !callee.computed &&
+  callee.property?.name === 'slice' &&
+  callee.object?.type === 'CallExpression' &&
+  callee.object.callee?.type === 'MemberExpression' &&
+  !callee.object.callee.computed &&
+  callee.object.callee.property?.name === 'toISOString';
+
+const noOwnDateForm = {
+  meta: {
+    type: 'problem',
+    docs: { description: 'A customer screen writes a date or a time one way, through shared/time.ts, in the chosen zone (#15595).' },
+  },
+  create(context) {
+    const file = (context.filename ?? context.getFilename()).split('\\').join('/');
+    if (!CUSTOMER.test(file) || LEFT_OUT.test(file) || DATE_HOME.test(file)) return {};
+    return {
+      CallExpression(node) {
+        const callee = node.callee;
+        if (callee?.type === 'Identifier' && DATE_FORMATTERS.has(callee.name))
+          context.report({ node, message: `${callee.name}() writes a date its own way: use ${DATE_FIX}` });
+        else if (isoSlice(callee)) context.report({ node, message: `toISOString().slice() cuts a date by hand: use ${DATE_FIX}` });
+      },
+    };
+  },
+};
+
+export const localeFormatRules = { 'no-bare-locale-format': noBareLocaleFormat, 'no-own-date-form': noOwnDateForm };

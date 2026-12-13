@@ -490,10 +490,10 @@ test(`${J} #9 opens the positions room: entry, mark, unrealised result, margin, 
   expect(p.leverageBps).toBe(Number(LEVERAGE) * 10_000);
   expect(p.marginMode).toBe('isolated');
   await expect(row(page).locator('[data-cell="leverage"]')).toHaveText(`${LEVERAGE}x Isolated`);
-  // The as-of line names a time, not only the words: en-GB medium date and time, or the venue's own ISO time when the
-  // person's time zone can't format it (VenueKit useAsOfText).
+  // The as-of line names a time, not only the words: the day and the time to the second, as the app writes an event's
+  // time (VenueKit useAsOfText).
   await expect(room.getByTestId('venue-as-of')).toHaveText(
-    /^As of (\d{1,2} [A-Z][a-z]{2,3} \d{4}, \d{2}:\d{2}:\d{2}|\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?Z)$/,
+    /^As of (Today|Yesterday|\d{1,2} [A-Z][a-z]{2,3}(?: \d{4})?), \d{2}:\d{2}:\d{2}(?: UTC(?:\+8)?)?$/,
   );
   await expect(room.getByTestId('venue-test').first()).toHaveText('TEST');
   // The step's picture is of the positions room, every figure the step names whole in it.

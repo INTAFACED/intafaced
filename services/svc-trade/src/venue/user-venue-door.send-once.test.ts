@@ -1,6 +1,6 @@
 import http from 'node:http';
 import * as fc from 'fast-check';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, afterEach, beforeEach, vi } from 'vitest';
 import { keccak256, toHex } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
 import type { Principal } from '@intafaced/auth';
@@ -20,6 +20,14 @@ import { listedTestStore } from './venue-listing-store.js';
 import { StoreVenueRoutingGate } from './venue-listing.js';
 import { InMemoryPreparedActionStore } from './prepared-action-store.js';
 import { UserVenueDoor } from './user-venue-door.js';
+const TEST_NOW_MS = Date.parse('2026-12-13T00:00:00.000Z');
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(TEST_NOW_MS);
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
 
 const a = parseAmount;
 const USER = '11111111-1111-4111-8111-11111111184a';
@@ -30,7 +38,7 @@ const principal = {
   scopes: ['trade:read', 'trade:write'],
   tier: 'basic',
   mfa: false,
-  expiresAt: new Date(Date.now() + 600_000),
+  expiresAt: new Date(TEST_NOW_MS + 600_000),
 } as Principal;
 
 const key = privateKeyToAccount(keccak256(toHex('intafaced TEST wallet svc-trade #9184 send once')));
@@ -94,7 +102,7 @@ describe('UserVenueDoor sends a signed action once', () => {
           definite: true,
           accepted: false,
           refusal: { venueId: prepared.venueId, code: 'nonce_rejected', detail: 'Invalid nonce: nonce too low' },
-          asOf: new Date(),
+          asOf: new Date(TEST_NOW_MS),
         };
       }
       wire.push(prepared.nonce);
@@ -122,7 +130,7 @@ describe('UserVenueDoor sends a signed action once', () => {
       store,
       stepUp: noStepUp,
       builder: null,
-      now: () => new Date(),
+      now: () => new Date(TEST_NOW_MS),
       listings: new StoreVenueRoutingGate(listedTestStore(['BTC-USDC'])),
       ordersPageMax: 50,
       slippageCapBps: null,
@@ -234,7 +242,7 @@ describe('UserVenueDoor sends a signed action once', () => {
     expect(second.outcome).toEqual(first.outcome);
     expect(wire.filter((n) => n === prepared.prepared.nonce)).toHaveLength(1);
     expect(await onVenue(prepared.prepared.venueClientOrderId!)).toBe(1);
-    expect(await store.claimSend(USER, prepared.actionKey, new Date(), new Date(Date.now() + 30_000))).toBe(true);
+    expect(await store.claimSend(USER, prepared.actionKey, new Date(TEST_NOW_MS), new Date(TEST_NOW_MS + 30_000))).toBe(true);
   });
 
   it('concurrent submits: a definite refusal recorded by the first is replayed by the second without sending again (#12386)', async () => {
@@ -287,7 +295,7 @@ describe('UserVenueDoor sends a signed action once', () => {
     const store = new InMemoryPreparedActionStore();
     const d = door(store);
     const prepared = await d.prepare(principal, { owner, signer, intent: buy(), idempotencyKey: 'bot-9184:order:store' });
-    await store.signOnce(USER, prepared.actionKey, await sign(prepared.prepared), new Date());
+    await store.signOnce(USER, prepared.actionKey, await sign(prepared.prepared), new Date(TEST_NOW_MS));
     const accept: VenueSubmitOutcome = { definite: true, accepted: true, venueRef: '1', order: null, asOf: new Date(0) };
     await store.recordOutcome(USER, prepared.actionKey, accept);
     const refusal: VenueSubmitOutcome = {

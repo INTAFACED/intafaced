@@ -26,8 +26,8 @@ function scaled(raw: string, code: 'pay.invoice_line_invalid'): bigint {
   }
   try {
     return parseAmount(raw);
-  } catch {
-    throw new MerchantOpsError(code, 'bad_request');
+  } catch (cause) {
+    throw new MerchantOpsError(code, 'bad_request', { cause });
   }
 }
 

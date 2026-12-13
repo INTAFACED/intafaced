@@ -742,11 +742,10 @@ const embeddedWalletMaker = turnkeyFromSettings({
   apiPrivateKey: env.TURNKEY_API_PRIVATE_KEY,
 });
 const embeddedWalletRoute = embeddedWalletRouteFromSettings(env.IDENTITY_EMBEDDED_WALLET_WALKERS, env.IDENTITY_EMBEDDED_WALLET_OWNER_WALK);
+const inlineSchema1 = z.object({ email: z.string().nullable() }).array();
+
 const embeddedWalletRouteOf = async (userId: string) => {
-  const [row] = z
-    .object({ email: z.string().nullable() })
-    .array()
-    .parse(await sql`SELECT email::text AS email FROM users WHERE id = ${userId}`);
+  const [row] = inlineSchema1.parse(await sql`SELECT email::text AS email FROM users WHERE id = ${userId}`);
   return embeddedWalletRouteFor(embeddedWalletRoute, row?.email ?? null);
 };
 export const appRouter = mergeRouters(

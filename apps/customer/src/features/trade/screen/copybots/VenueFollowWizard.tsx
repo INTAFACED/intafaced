@@ -25,9 +25,8 @@ import { bpsText } from './desk';
 import { CostBox, FollowFrame, LeaderStep, MarketsStep, followProblems, instantOf } from './FollowWizard';
 import { roomCopy } from './copy';
 import { InfoNote, RefusalNote } from './parts';
-import { localeDateTime } from '@intafaced/i18n/display';
-
-const asOfText = (iso: string) => localeDateTime(new Date(iso));
+import { stamp } from '../../../../shared/time';
+import { usePreferences } from '../../../../shared/preferences';
 
 type Typed = PreparedAnswer['prepared']['typedData'];
 
@@ -52,6 +51,7 @@ export function VenueFollowWizard({
   builder: VenueUp['builder'];
   onFollowed: () => void;
 }) {
+  const { timeZone } = usePreferences();
   const { t } = roomCopy.useCopy();
   const venue = useVenueApi();
   const wallet = useWallet();
@@ -115,7 +115,7 @@ export function VenueFollowWizard({
               free: freeText ?? '0',
               asset,
               venue: venueName,
-              time: asOfText(read.asOf),
+              time: stamp(read.asOf, timeZone),
             })
           : '',
   };
@@ -323,7 +323,7 @@ export function VenueFollowWizard({
               {
                 label: t('Free {asset} on your venue account', { asset }),
                 value: read && freeText !== null ? `${freeText} ${asset}` : t('Balance unread'),
-                hint: read ? t('As the venue reports it, as of {time}', { time: asOfText(read.asOf) }) : undefined,
+                hint: read ? t('As the venue reports it, as of {time}', { time: stamp(read.asOf, timeZone) }) : undefined,
               },
             ]}
           />
@@ -386,7 +386,7 @@ export function VenueFollowWizard({
               { label: t('Most per order'), value: `${displayAmount(perOrder)} ${asset}` },
               { label: t('Most in total'), value: `${displayAmount(aggregate)} ${asset}` },
               { label: t('Fixed amount per copied order'), value: `${displayAmount(fixed)} ${asset}` },
-              { label: t('Permission ends'), value: localeDateTime(new Date(expiry)) },
+              { label: t('Permission ends'), value: stamp(expiry, timeZone) },
             ]}
           />
           <CostBox

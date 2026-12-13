@@ -1,7 +1,7 @@
 /*
- * The APP system's money family parts (Trade sheet, Activity, Profit and loss, Wallet, Person-to-person), ported from
- * project-state design/new-look/app-2026-12-11/system/app/parts-money.css (#4760). Tokens only: a raw number here is a
- * layout fact, never a colour. Lime only on a gain (--gain selectors). Load after app.css, parts.css and parts-shared.css.
+ * The APP system's money family parts (Trade sheet, Activity, Profit and loss, Wallet, Person-to-person; Pure Direction B,
+ * project-state decision PR 4911). Tokens only: a raw number here is a layout fact, never a colour. Lime only on a gain
+ * (--gain selectors). Load after app.css, parts.css and parts-shared.css.
  */
 
 /* ── page head on a phone: one short line under the bar's title ── */
@@ -779,12 +779,17 @@
   justify-items: end;
   gap: 2px;
 }
-/* the empty board's next steps */
-.app-p2p-next {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
+/* a row whose words can wrap: they keep clear of the lines above and below */
+.app-p2p-wraps .app-row__main {
+  padding-block: var(--app-sp-2);
+}
+/* the amount a person pays, typed in its sheet */
+.app-p2p-amount {
+  display: grid;
   gap: var(--app-sp-3);
+}
+.app-p2p-amount > .app-panelkeys {
+  padding: 0;
 }
 /* "Open a specific offer": a quiet link that opens its field */
 .app-p2p-known {
@@ -831,6 +836,139 @@
   display: block;
   color: inherit;
   text-decoration: none;
+}
+.app-p2p-open > .app-lines {
+  border-block-start: var(--app-hairline) solid var(--app-line);
+}
+/* the order typed into an offer's sheet: the amount, the offer's lines, what more there is to read, one lime key */
+.app-p2p-take {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--app-sp-3);
+}
+.app-p2p-take .app-entry__note::first-letter {
+  text-transform: uppercase;
+}
+/* a line whose value is chosen: the value with its arrow, the box and the key drawn as plain words */
+.app-p2p-choose {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--app-sp-1);
+  min-inline-size: 0;
+}
+.app-p2p-choose .app-field {
+  display: block;
+  min-inline-size: 0;
+}
+.app-p2p-choose .app-field__in,
+.app-p2p-choose .app-key {
+  block-size: auto;
+  min-block-size: 0;
+  inline-size: auto;
+  max-inline-size: 100%;
+  padding: 0;
+  border: 0;
+  border-radius: var(--app-r-chip);
+  background: transparent;
+  box-shadow: none;
+  color: var(--app-text-1);
+  font-size: var(--app-t-body);
+  font-weight: inherit;
+  cursor: pointer;
+}
+.app-p2p-choose .app-field__in {
+  appearance: none;
+  field-sizing: content;
+  text-align: end;
+  text-align-last: end;
+  text-overflow: ellipsis;
+}
+.app-p2p-choose .app-field__in:hover,
+.app-p2p-choose .app-field__in:focus {
+  box-shadow: none;
+}
+.app-p2p-choose .app-key {
+  gap: var(--app-sp-1);
+}
+.app-p2p-choose .app-ic {
+  color: var(--app-text-2);
+  pointer-events: none;
+}
+/* quiet links that open in place, side by side until one is open */
+.app-p2p-more {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--app-sp-1) var(--app-sp-4);
+}
+.app-p2p-more > details[open] {
+  flex: 1 0 100%;
+}
+.app-p2p-more summary {
+  margin: 0;
+  padding-inline: 0;
+  list-style: none;
+  cursor: pointer;
+}
+.app-p2p-more summary::-webkit-details-marker {
+  display: none;
+}
+.app-p2p-more > details[open] > summary {
+  margin-block-end: var(--app-sp-2);
+  color: var(--app-text-1);
+}
+.app-p2p-safe {
+  font-size: var(--app-t-label);
+  line-height: var(--app-lh-label);
+  color: var(--app-text-2);
+}
+.app-p2p-safe p {
+  margin: 0;
+}
+.app-p2p-safe ul {
+  margin: var(--app-sp-2) 0 0;
+  padding-inline-start: var(--app-sp-4);
+  list-style: disc;
+}
+/* the sheet's foot, inside the form it sends: it stays in view while the lines scroll under it */
+.app-p2p-foot {
+  position: sticky;
+  z-index: 2;
+  inset-block-end: calc(var(--app-sp-3) * -1);
+  margin-inline: calc(var(--app-pad) * -1);
+  margin-block-end: calc(var(--app-sp-3) * -1);
+  padding: var(--app-sp-3) var(--app-pad) calc(var(--app-sp-4) + env(safe-area-inset-bottom));
+  border-block-start: var(--app-hairline) solid var(--app-line);
+  background: var(--app-e3);
+}
+@media (min-width: 1024px) {
+  .app-p2p-foot {
+    border-end-start-radius: var(--app-r-sheet);
+    border-end-end-radius: var(--app-r-sheet);
+  }
+}
+.app-sheet__body:has(.app-p2p-foot) {
+  scroll-padding-block-end: calc(var(--app-key-h) * 3);
+}
+/* on a laptop the page's keys are grey; the sheet's last step stays the one lime key */
+.app-sheet .app-p2p-foot .app-key--lime {
+  background: var(--app-key);
+  color: var(--app-on-key);
+}
+.app-sheet .app-p2p-foot .app-key--lime:hover {
+  background: var(--app-key-hover);
+}
+/* an order's lines read as one value, its unit included */
+.app-p2p-offer .app-lines .app-t2,
+.app-p2p-open > .app-lines .app-t2 {
+  color: inherit;
+}
+/* a finished order whose name takes two lines keeps its air */
+.app-rows > [data-order] > .app-row {
+  padding-block: var(--app-sp-2);
+}
+/* Refresh, a link written as a button, keeps the link's edge in the panel's head */
+.app-panel__head button.app-link {
+  margin-inline-end: calc(var(--app-sp-2) * -1);
 }
 
 /* Activity */
@@ -1300,6 +1438,9 @@
 .app-tradesheet .app-sheet__body > .app-seg {
   margin-inline: 0;
 }
+.app-seg button {
+  text-align: center;
+}
 .app-tradesheet__flow {
   display: flex;
   flex-direction: column;
@@ -1571,6 +1712,7 @@ dialog.app-sheet::backdrop {
 }
 
 /* a key in the sheet that can't go yet stays in its place, dimmed: the sheet's tests read it there */
+.app-p2p-foot .app-key[disabled],
 .app-tradesheet .app-key[disabled],
 .app-tradesheet--dialog .app-key[disabled] {
   display: inline-flex;

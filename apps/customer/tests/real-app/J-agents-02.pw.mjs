@@ -13,6 +13,7 @@ import { installTestWallet } from './test-wallet.mjs';
 import { chainBalance } from './venue.mjs';
 import { fundAtPartner, holdAtPartner, partnerBookAccounts, partnerBookMoves, partnerMainBalance, withPartner } from './partner.mjs';
 import { openSecurity } from './security-room.mjs';
+import { shownStamp } from './clock.mjs';
 
 // J-agents-02, in the running app (docs/roadmap/journeys.json): set my spending limits and see that a run I cannot pay
 // for never starts. One test per step, titled "J-agents-02 #<n>", run in order on one verified TEST account and an
@@ -428,7 +429,31 @@ test(`${J} #4 asks for a run when the payment method's available amount, as the 
   const figure = fromUnits(held * 10n ** 12n);
   // The figure is named in the token the chain holds, by the chain's own name for it, never relabelled.
   const token = await chain.readContract({ address: TEST_USD, abi: erc20Abi, functionName: 'symbol', blockNumber: block });
-  const shown = await page.evaluate((iso) => new Date(iso).toLocaleString(), asOf);
+  const shown = await page.evaluate((iso) => {
+    const part = (ms) =>
+      Object.fromEntries(
+        new Intl.DateTimeFormat('en', {
+          day: 'numeric',
+          month: 'short',
+          year: 'numeric',
+          hour: '2-digit',
+          minute: '2-digit',
+          hourCycle: 'h23',
+        })
+          .formatToParts(ms)
+          .map((p) => [p.type, p.value]),
+      );
+    const key = (p) => `${p.year} ${p.month} ${p.day}`;
+    const at = part(Date.parse(iso));
+    const now = Date.now();
+    const day =
+      key(at) === key(part(now))
+        ? 'Today'
+        : key(at) === key(part(now - 86_400_000))
+          ? 'Yesterday'
+          : `${at.day} ${at.month}${at.year === part(now).year ? '' : ` ${at.year}`}`;
+    return `${day}, ${at.hour}:${at.minute}`;
+  }, asOf);
   await expect(refusal).toContainText(
     `Wallet ${address.slice(0, 6)}…${address.slice(-4)} holds ${figure} ${token}, as TEST chain 84532, block ${block} reported it at ${shown}.`,
   );
@@ -486,12 +511,26 @@ test(`${J} #4 asks for a run when the payment method's available amount, as the 
   const poorBefore = await ledgerBalances(poor);
   const poorBook = await partnerBook(poor);
   const short = session(page).getByRole('alert');
+  const partnerFigure = fromUnits(await partnerUsdt(poor));
+  const askedAt = Date.now();
   await withEngineHeld(async (engineCalls) => {
     await session(page).getByRole('button', { name: 'Run', exact: true }).click();
-    await expect(short).toContainText('Your available balance is below this run’s worst case, so it did not start.');
     await expect(short.locator('code')).toHaveText('agents.funds_insufficient');
     await stillCalls(engineCalls, 0);
   });
+  const answeredAt = Date.now();
+  await expect(short).toHaveAttribute('data-method', 'partner');
+  const partnerAsOf = (await short.getAttribute('data-as-of')) ?? '';
+  const partnerAt = Date.parse(partnerAsOf);
+  expect(
+    partnerAt >= askedAt - 5_000 && partnerAt <= answeredAt + 5_000,
+    `the partner's as-of time ${partnerAsOf} is the read made for this run (${new Date(askedAt).toISOString()}..${new Date(answeredAt).toISOString()})`,
+  ).toBe(true);
+  const partnerShown = await shownStamp(page, partnerAsOf);
+  await expect(short).toContainText(
+    `Your payment method at TEST partner bank has ${partnerFigure} USDT available, as TEST partner bank reported it at ${partnerShown}. That is below this run’s worst case of `,
+  );
+  await expect(short).toContainText('so it did not start. Nothing was charged.');
   await expect(session(page).getByRole('region', { name: 'Reply' })).toHaveCount(0);
   const poorRuns = tableIn(main(page), 'Runs').getByRole('row');
   await expect(poorRuns).toHaveCount(2);

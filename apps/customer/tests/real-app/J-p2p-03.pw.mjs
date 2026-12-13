@@ -77,10 +77,11 @@ const grouped = (decimal) => decimal.replace(/^\d+/, (whole) => whole.replace(/\
 // text box instead of waiting, so the step reaches for the list by its role: only the loaded list is a combobox.
 const fiatPicker = (form) => form.getByRole('combobox', { name: 'Fiat currency', exact: true });
 
-/** Opens Post an ad as a trader does: the P2P board from the menu, then its Create offer link. */
+/** Opens Post an ad as a trader does: the P2P board from the menu, its Verification row, then the sheet's Post your own offer link. */
 async function openPostAd(page) {
   await page.goto('/p2p');
-  await page.getByRole('link', { name: 'Create offer', exact: true }).first().click();
+  await page.getByTestId('p2p-verification').click();
+  await page.getByRole('dialog').getByRole('link', { name: 'Post your own offer', exact: true }).click();
   await expect(page).toHaveURL(/\/uc\/ad\/create$/);
 }
 
@@ -484,9 +485,9 @@ test('J-p2p-03 #5 methods over the owner cap refuse; a taker below the requireme
 
   // In the app, as the taker: the order form refuses while they type, with both numbers.
   await signIn(page, taker);
+  // The board's Verification row opens an offer by its ID; the form is submitted from its field, as Enter does.
   await page.goto('/p2p');
-  await page.getByText('Open a specific offer', { exact: true }).click();
-  // Each board row has its own Inspect button too; the offer-ID form is submitted from its field, as Enter does.
+  await page.getByTestId('p2p-verification').click();
   const offerIdField = page.getByLabel('Offer ID', { exact: true });
   await offerIdField.fill(ad.id);
   await offerIdField.press('Enter');
@@ -530,13 +531,14 @@ test('J-p2p-03 #6 the summary lists every field; confirming twice posts one ad, 
   expect(await adsMarked(state, `${marker}-replay`)).toHaveLength(1);
   // Nothing is reserved at post: the free balance is what was funded.
   expect((await s.query('offers.sellBalance', { asset: 'USDT' })).available).toBe(FUNDS);
-  // On the board, and in My Ads: the posted ad's own row, by its id, with its price and both limits in order.
+  // On the board, and in My Ads: the posted ad's own row, by its id, with its price and both limits in order: in the
+  // money paid on the board (the coin limits at the ad's price), in the coin in My Ads.
   const limits = new RegExp(`(^|\\D)${AD.min}\\s*USDT\\s*–\\s*${AD.max}\\s*USDT`);
   await page.goto(`/p2p?makerId=${state.sellerId}`);
-  const boardRow = page.locator(`li[data-testid="p2p-offer-row"][data-offer-id="${ads[0].id}"]`);
+  const boardRow = page.locator(`[data-testid="p2p-offer-row"][data-offer-id="${ads[0].id}"]`);
   await expect(boardRow).toHaveCount(1);
   await expect(boardRow).toContainText(AD.price);
-  await expect(boardRow).toContainText(limits);
+  await expect(boardRow.getByTestId('p2p-offer-limits')).toHaveText(/^9\.30? – 93(\.00)?(\sEUR)?$/);
   await page.goto('/uc/ad');
   const mineRow = page.locator(`li[data-testid="p2p-offer-row"][data-offer-id="${ads[0].id}"]`);
   await expect(mineRow).toHaveCount(1);

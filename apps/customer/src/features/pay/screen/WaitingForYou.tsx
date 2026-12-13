@@ -10,13 +10,13 @@ import { useResource } from '../../../shared/resource';
 import { keyOf } from '../../../shared/object-key';
 import { useKept } from '../../../shared/kept';
 import { useEventListener } from '../../../shared/outside';
-import { localeDate } from '@intafaced/i18n/display';
+import { dayDate } from '../../../shared/time';
 
 type Loaded = { status: 'loading' } | { status: 'failed' } | { status: 'ready'; list: ReceivedHold[] };
 
 export function WaitingForYou() {
   const { api } = useSession();
-  const { hideBalances: hidden } = usePreferences();
+  const { hideBalances: hidden, timeZone } = usePreferences();
   const read = useResource(
     async (signal): Promise<ApiResult<Loaded>> => {
       const outcome = await fetchWaitingPayments(api, signal);
@@ -66,7 +66,7 @@ export function WaitingForYou() {
           {loaded.list.map((hold) => {
             const who = hold.fromHandle ? `@${hold.fromHandle}` : payCopy.t('Someone not in your contacts');
             const amount = hidden ? HIDDEN_MASK : `${fmtAmount(hold.amount)} ${hold.assetId}`;
-            const date = localeDate(new Date(hold.releaseAt), { day: 'numeric', month: 'short', year: 'numeric' });
+            const date = dayDate(hold.releaseAt, timeZone);
             const expired = Date.parse(hold.releaseAt) <= Date.now();
             const open = hold.state === 'held' && !expired;
             const where =

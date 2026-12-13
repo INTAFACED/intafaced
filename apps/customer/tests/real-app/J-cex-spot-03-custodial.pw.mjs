@@ -12,7 +12,7 @@ import {
   previewed,
   reviewSheet,
 } from './desk.mjs';
-import { localMinuteField, minuteStart } from './clock.mjs';
+import { localMinuteField, minuteStart, shownStamp } from './clock.mjs';
 
 // J-cex-spot-03's custodial checks, on our own engine (BTC/USDT, TEST USDT on our ledger): its fill-or-kill and
 // good-till-date. They need our own book and a ledger-funded trader, so they are custody-on checks by design and this
@@ -130,7 +130,7 @@ test(`${J}, the custodial Later branch, checked on our own engine: a good-till-d
   const review = reviewSheet(enginePage);
   await expect(review).toContainText('Good till date');
   // The review's Expires row is the time that was picked, as this browser writes it.
-  const picked = await enginePage.evaluate((ms) => new Date(ms).toLocaleString(), at);
+  const picked = await shownStamp(enginePage, at);
   await expect(review.locator('dl > div', { has: enginePage.locator('dt', { hasText: /^Expires$/ }) }).locator('dd')).toHaveText(picked);
   await confirm(enginePage, 'buy');
   expect(sent).toHaveLength(1);

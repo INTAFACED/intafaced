@@ -1,7 +1,6 @@
 /*
- * The coin page (/coin/:asset) on the APP system (project-state design/new-look/app-2026-12-11/system/app/coin.html: its
- * "coin page" rules, .coinhead and .coinkeys). The page is drawn from the parts in packages/ui/src/app; this file only
- * places them: the coin's head in the hero, the hero's areas (price, ranges, keys, the day's figures, the chart), the
+ * The coin page (/coin/:asset) on the APP system (Pure Direction B, project-state decision PR 4911). The page is drawn
+ * from the parts in packages/ui/src/app; this file only places them: the coin's head in the hero, the hero's areas (price,
  * chart's axes, and the order of the panels on a phone. Every size, colour and duration is an --app- token; a raw number
  * here is a layout fact.
  */

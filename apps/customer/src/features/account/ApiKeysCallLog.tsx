@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useState } from 'react';
 import type { ApiKeyCall, ApiKeyRecord } from '@intafaced/contracts/api-keys';
 import { IDENTITY_DEVELOPER_KEYS_CALLS } from '@intafaced/contracts/identity-developer-keys-procedures';
 import { Icon, Key, Note, Panel, Row, Rows, Skel, StatusWord } from '@intafaced/ui/app';
@@ -7,7 +7,8 @@ import { defineCopy } from '../../shared/i18n';
 import { useResource } from '../../shared/resource';
 import { useSession } from '../session';
 import { Failure } from './kit-parts';
-import { dateTimeFormatter } from '@intafaced/i18n/display';
+import { usePreferences } from '../../shared/preferences';
+import { stamp } from '../../shared/time';
 
 const copy = defineCopy(
   'api-keys-call-log',
@@ -64,17 +65,14 @@ async function readNewestCalls(
 }
 
 export function ApiKeysCallLog({ keys }: { keys: readonly ApiKeyRecord[] }) {
-  const { t, requestedLocale } = copy.useCopy();
+  const { t } = copy.useCopy();
+  const { timeZone } = usePreferences();
   const { api, userId } = useSession();
   const [all, setAll] = useState(false);
   const limit = all ? ALL : SHOWN;
   const { resource, reload } = useResource(
     (signal) => readNewestCalls(api, keys, limit, signal),
     `api-keys-calls:${userId}:${limit}:${keys.map((key) => key.id).join(',')}`,
-  );
-  const when = useMemo(
-    () => dateTimeFormatter({ timeStyle: 'medium', dateStyle: 'medium', timeZone: 'UTC' }, requestedLocale),
-    [requestedLocale],
   );
   return (
     <Panel
@@ -107,7 +105,7 @@ export function ApiKeysCallLog({ keys }: { keys: readonly ApiKeyRecord[] }) {
                   }
                   sub={
                     <>
-                      <bdi lang="und">{call.keyName}</bdi> · <time dateTime={call.at}>{when.format(new Date(call.at))} UTC</time>
+                      <bdi lang="und">{call.keyName}</bdi> · <time dateTime={call.at}>{stamp(call.at, timeZone, Date.now(), true)}</time>
                     </>
                   }
                   trailing={

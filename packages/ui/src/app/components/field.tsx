@@ -13,6 +13,7 @@ export function Field({
   hint,
   hintId,
   bad = false,
+  hideLabel = false,
   inline = false,
   children,
 }: {
@@ -21,12 +22,13 @@ export function Field({
   hint?: ReactNode;
   hintId?: string;
   bad?: boolean;
+  hideLabel?: boolean;
   inline?: boolean;
   children: ReactNode;
 }) {
   return (
     <div className={['app-field', bad ? 'app-field--bad' : '', inline ? 'app-field--inline' : ''].filter(Boolean).join(' ')}>
-      <label className="app-field__k" htmlFor={htmlFor}>
+      <label className={hideLabel ? 'app-field__k app-sr' : 'app-field__k'} htmlFor={htmlFor}>
         {label}
       </label>
       {children}
@@ -45,15 +47,16 @@ export function TextField({
   formName,
   hint,
   bad = false,
+  hideLabel = false,
   ...input
-}: { label: ReactNode; name?: string; formName?: string; hint?: ReactNode; bad?: boolean } & Omit<
+}: { label: ReactNode; name?: string; formName?: string; hint?: ReactNode; bad?: boolean; hideLabel?: boolean } & Omit<
   InputHTMLAttributes<HTMLInputElement>,
   'className' | 'id' | 'name'
 >) {
   const id = useId();
   const hintId = `${id}-hint`;
   return (
-    <Field label={label} htmlFor={id} hint={hint} hintId={hintId} bad={bad}>
+    <Field label={label} htmlFor={id} hint={hint} hintId={hintId} bad={bad} hideLabel={hideLabel}>
       <input
         {...input}
         id={id}

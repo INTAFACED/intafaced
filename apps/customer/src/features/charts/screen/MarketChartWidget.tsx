@@ -41,7 +41,7 @@ import { ChartAlerts } from './alerts/ChartAlerts';
 import { CompareTools } from './CompareTools';
 import { useNow } from '../../trade';
 import { DateInput } from '@intafaced/ui/lit';
-import { dateTimeFormatter } from '@intafaced/i18n/display';
+import { stamp } from '../../../shared/time';
 
 function toolsOpenAtFirst(): boolean {
   return typeof window === 'undefined' || typeof window.matchMedia !== 'function' || !window.matchMedia('(max-width: 760px)').matches;
@@ -96,7 +96,7 @@ export const MarketChartWidget = memo(function MarketChartWidget({
   markets,
 }: WidgetProps) {
   const { t } = chartsCopy.useCopy();
-  const { timeZone, language } = usePreferences();
+  const { timeZone } = usePreferences();
   const { userId } = useSession();
   const source = useChartSource();
   const venue = source.kind === 'venue' ? source : null;
@@ -213,22 +213,7 @@ export const MarketChartWidget = memo(function MarketChartWidget({
     setDateNote(null);
     setShownFor({ symbol: market.symbol, interval, mode });
   }
-  const day = useCallback(
-    (ms: number) =>
-      dateTimeFormatter(
-        {
-          day: 'numeric',
-          month: 'short',
-          year: 'numeric',
-          hour: '2-digit',
-          minute: '2-digit',
-          hourCycle: 'h23',
-          ...(zoneName(timeZone) ? { timeZone: zoneName(timeZone) } : {}),
-        },
-        language === 'en' ? 'en-GB' : language,
-      ).format(ms),
-    [language, timeZone],
-  );
+  const day = useCallback((ms: number) => stamp(ms, timeZone), [timeZone]);
   const labels = useMemo(
     () => ({
       open: t('O'),

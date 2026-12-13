@@ -34,8 +34,8 @@ function completeRisk(risk: Partial<StudioRiskBlock> | null | undefined): Studio
 function decimalField(raw: string, field: string): string {
   try {
     parseAmount(raw);
-  } catch {
-    throw new QuantError('quant.params_invalid', `${field} must be a decimal string`);
+  } catch (cause) {
+    throw new QuantError('quant.params_invalid', `${field} must be a decimal string`, { cause });
   }
   return raw;
 }

@@ -1,7 +1,7 @@
 import { useMemo, useState, type ReactNode } from 'react';
 import { privateKeyToAccount } from 'viem/accounts';
 import { Lines, PanelKeys, PLine, Skel, StatusWord, TextField, Sheet } from '@intafaced/ui/app';
-import type { Refusal } from '@intafaced/ui/lit/templates';
+import type { Refusal } from '@intafaced/ui/app';
 import type { ProtocolPqAccount } from '@intafaced/contracts/protocol-pq-account';
 import { tradingMarketsSchema } from '@intafaced/contracts/protocol-trading-session';
 import { leaveTo, navigate } from '../../../app/location';

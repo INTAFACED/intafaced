@@ -1,6 +1,7 @@
 import { useCallback, useState } from 'react';
 import { Button, Checkbox, Field, Segmented } from '@intafaced/ui/lit';
 import { usePreferences } from '../../../shared/preferences';
+import { stamp } from '../../../shared/time';
 import { displayAmount } from '../../../shared/money';
 import { Section, Waiting } from '../../more';
 import {
@@ -13,25 +14,13 @@ import {
   type CountedDailyLoss,
 } from './daily-loss-source';
 import { dailyLossCopy } from './daily-loss-copy';
-import { dateTimeFormatter } from '@intafaced/i18n/display';
 
 type T = ReturnType<typeof dailyLossCopy.useCopy>['t'];
 const LIMIT_RE = /^[0-9]+(\.[0-9]+)?$/;
 
 export function useWhen(): (iso: string) => string {
   const { timeZone } = usePreferences();
-  return useCallback(
-    (iso: string) => {
-      try {
-        const zone = timeZone === 'UTC' ? 'UTC' : timeZone === 'UTC+8' ? 'Etc/GMT-8' : undefined;
-        const text = dateTimeFormatter({ timeZone: zone, dateStyle: 'medium', timeStyle: 'short' }, 'en-GB').format(new Date(iso));
-        return zone ? `${text} ${timeZone}` : text;
-      } catch {
-        return iso;
-      }
-    },
-    [timeZone],
-  );
+  return useCallback((iso: string) => stamp(iso, timeZone), [timeZone]);
 }
 
 const amount = (v: string) => displayAmount(v);

@@ -1,8 +1,13 @@
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import { chmodSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { evaluateClosure, isMainCiCode, isMetaGateInput, isMovedGlobalForCommit } from './closure-reuse.mjs';
+import { evaluateClosure, isMainCiCode, isMetaGateInput, isMovedGlobalForCommit, targetedInfra } from './closure-reuse.mjs';
 import { affectedToolingTests, buildRepoImportGraph, loadWorkspace, reachTests } from './workspace-graph.mjs';
+import { parse } from 'yaml';
 
 const ROOT = fileURLToPath(new URL('../../', import.meta.url));
 const ws = loadWorkspace(ROOT);
@@ -418,4 +423,56 @@ test('compositional closure reuse: disjoint PRs reuse, colliding PRs run exact i
   const realAppTool = affectedToolingTests(['apps/customer/tests/real-app/J-home-ia-01.pw.mjs'], ROOT);
   assert.equal(realAppTool.mode, 'targeted');
   assert.ok(realAppTool.files.length > 0, 'journey-file edit runs journey-scan tooling tests');
+
+  assert.deepEqual(targetedInfra(['packages/i18n/src/display.test.ts', 'apps/admin/src/lib/admin-bff-gate.test.ts']), {
+    evm: false,
+    java: false,
+  });
+  assert.deepEqual(targetedInfra(['packages/i18n/src/display.test.ts', 'services/svc-pay/src/a.test.ts']), { evm: true, java: false });
+  assert.deepEqual(targetedInfra(['packages/sbe-codec/src/a.test.ts']), { evm: false, java: true });
+  assert.deepEqual(targetedInfra(['packages/i18n/src/display.test.ts'], '/nonexistent/'), { evm: true, java: true });
+
+  const buildStep = parse(readFileSync(join(ROOT, '.github/workflows/ci.yml'), 'utf8')).jobs.build.steps.find(
+    (s) => s.name === 'Build & typecheck',
+  ).run;
+  const turboRuns = (env) => {
+    const dir = mkdtempSync(join(tmpdir(), 'build-step-'));
+    writeFileSync(join(dir, 'pnpm'), '#!/bin/sh\necho "$*" >> "$PNPM_LOG"\n');
+    chmodSync(join(dir, 'pnpm'), 0o755);
+    writeFileSync(join(dir, 'pnpm.log'), '');
+    execFileSync('bash', ['-c', buildStep], {
+      cwd: ROOT,
+      env: {
+        ...process.env,
+        PATH: `${dir}:${process.env.PATH}`,
+        PNPM_LOG: join(dir, 'pnpm.log'),
+        RUNNER_TEMP: dir,
+        FULL: '',
+        AFFECTED: '',
+        BUILD_MODE: '',
+        EVENT: 'push',
+        ...env,
+      },
+      stdio: ['ignore', 'ignore', 'pipe'],
+    });
+    return readFileSync(join(dir, 'pnpm.log'), 'utf8').trim().split('\n').filter(Boolean);
+  };
+  const warm = 'turbo run build --filter=./packages/* --filter=./services/* --filter=./tooling/* --filter=@intafaced/customer';
+  assert.deepEqual(turboRuns({ BUILD_MODE: 'fallback' }), ['turbo run typecheck', warm]);
+  assert.deepEqual(turboRuns({}), [warm]);
+  assert.deepEqual(turboRuns({ FULL: 'true', BUILD_MODE: 'fallback' }), ['turbo run build typecheck', warm]);
+  assert.deepEqual(turboRuns({ FULL: 'true', EVENT: 'pull_request' }), ['turbo run build typecheck']);
+  const dry = (filters) =>
+    JSON.parse(
+      execFileSync('pnpm', ['turbo', 'run', 'build', ...filters, '--dry=json'], {
+        cwd: ROOT,
+        encoding: 'utf8',
+        maxBuffer: 1 << 28,
+        stdio: ['ignore', 'pipe', 'ignore'],
+      }),
+    )
+      .packages.filter((p) => p !== '//')
+      .sort();
+  assert.deepEqual(dry(warm.split(' ').slice(3)), [...dry(['--filter=!./apps/*']), '@intafaced/customer'].sort());
+  assert.deepEqual(dry(['--filter=!./apps/*', '--filter=@intafaced/customer']), []);
 });

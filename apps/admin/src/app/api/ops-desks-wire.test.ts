@@ -1,33 +1,17 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import * as bank from './bank-ops/route';
+import { configureFounderEnv, founderRequest, stubFounderFetch } from '@/testing/founder-request.test-util';
 
-const gate = vi.hoisted(() => ({ session: vi.fn<() => Promise<unknown>>() }));
-vi.mock('@/lib/admin-bff-gate', () => ({ adminBffSession: gate.session }));
-
-const FOUNDER = '11111111-1111-4111-8111-111111111111';
-const ctx = {
-  session: {
-    userId: FOUNDER,
-    accessToken: 'founder-access-token',
-    refreshToken: 'r',
-    expiresAt: '2030-01-01T00:00:00.000Z',
-    issuedAt: '2026-01-01T00:00:00.000Z',
-    csrf: 'c'.repeat(43),
-  },
-  config: { origin: 'https://admin.example', edgeUrl: 'http://edge:4000', key: Buffer.alloc(32, 1) },
-};
 const AT = '2026-10-18T01:00:00.000Z';
 const ok = (data: unknown) => Response.json({ result: { data } });
-const get = (path: string) => new Request(`http://admin.example${path}`);
+const get = (path: string) => founderRequest(path);
 
 beforeEach(() => {
-  gate.session.mockResolvedValue(ctx);
-  vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+  configureFounderEnv('http://edge:4000');
 });
 afterEach(() => {
-  vi.restoreAllMocks();
+  vi.unstubAllEnvs();
   vi.unstubAllGlobals();
-  gate.session.mockReset();
 });
 
 const ANSWERS: Record<string, unknown> = {
@@ -207,8 +191,7 @@ const ANSWERS: Record<string, unknown> = {
 
 describe('bank desk: the BANKOPS reads', () => {
   it('a service that answers in a drifted shape fails that read alone', async () => {
-    vi.stubGlobal(
-      'fetch',
+    stubFounderFetch(
       vi.fn(async (url: string) =>
         url.includes('/ops.loanBook') ? ok({ ...(ANSWERS['ops.loanBook'] as object), openCount: '4' }) : ok(ANSWERS['ops.poolTotals']),
       ),

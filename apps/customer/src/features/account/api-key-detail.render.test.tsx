@@ -36,6 +36,19 @@ const api = {
     return Promise.resolve({ ok: true, data: { version: null, setAt: null } });
   },
   plain: (_module: string, path: string) => {
+    if (path === '/rate-limits/usage')
+      return Promise.resolve({
+        ok: true,
+        data: {
+          state: 'counted',
+          asOf: '2026-11-07T08:00:00.000Z',
+          day: '2026-11-07',
+          callsToday: 38,
+          remaining: 1146,
+          burst: 1200,
+          refillPerMinute: 1200,
+        },
+      });
     if (world.usage) return world.usage;
     const keyId = /keys\/([^/]+)\/usage/.exec(path)?.[1] ?? '';
     return Promise.resolve({ ok: true, data: { state: 'none', asOf: '2026-11-07T08:00:00.000Z', keyId } });
@@ -106,6 +119,8 @@ beforeEach(() => {
   world.queries = {
     'developerKeys.rotationRequest': [{ ok: true, data: { request: null } }],
     'webauthn.list': [{ ok: true, data: [{ credentialId: 'AAAAAAAAAAAAAAAAAAAAAA', createdAt: '2026-10-01T00:00:00.000Z' }] }],
+    apiRateTiers: [{ ok: true, data: { asOf: '2026-11-07T08:00:00.000Z', tiers: [], grantCeilingPerMinute: null } }],
+    'developerSandboxes.list': [{ ok: true, data: { sandboxes: [], cap: { limit: null, held: 0 }, baseUrl: null } }],
   };
   world.mutate = [];
   world.asked = [];
@@ -139,11 +154,30 @@ describe('the key list on the app system (#15109)', () => {
     expect(scope.querySelector('h1')?.textContent).toBe('API keys');
     expect([...scope.querySelectorAll('section.app-panel h2')].map((h) => h.textContent)).toEqual([
       'Keys on this account',
+      'Usage',
       'Call log',
       'Keeping a key safe',
       'Connected apps',
+      'Limits',
       'API version',
     ]);
+    await settleUntil(shows('Left this minute'));
+    expect(
+      [...scope.querySelectorAll('[data-testid="api-keys__usage"] dl div')].map((d) => [
+        d.querySelector('dt')?.textContent,
+        d.querySelector('dd')?.textContent,
+      ]),
+      'the account budget the edge counted, never a figure of our own',
+    ).toEqual([
+      ['Calls today', '38'],
+      ['Limit a minute', '1,200'],
+      ['Left this minute', '1,146'],
+    ]);
+    expect(scope.querySelector('[data-testid="api-keys__usage"]')?.textContent).toContain('As of 08:00 UTC.');
+    expect(scope.querySelector('[data-testid="api-keys__limits"]')?.textContent, 'no tier set: no figure').toContain(
+      'No limits are set yet',
+    );
+    expect(scope.querySelector('[data-testid="api-keys__limits"] .app-row__value')).toBeNull();
     const table = scope.querySelector('table[data-testid="api-keys__table"]')!;
     expect(table.classList.contains('app-table')).toBe(true);
     expect([...table.querySelectorAll('thead th')].map((th) => th.textContent)).toEqual([
@@ -170,6 +204,10 @@ describe('the key list on the app system (#15109)', () => {
       'RotateRevoke',
     ]);
     expect(
+      [...row.querySelectorAll('[data-cell="ips"], [data-cell="mode"]')].map((cell) => cell.className),
+      'the address and mode are spoken, not drawn: the key page shows them',
+    ).toEqual(['app-sr', 'app-sr']);
+    expect(
       [...scope.querySelectorAll('a[href="/uc/safe/api-keys/new"]')].map((a) => [
         a.textContent,
         a.closest('.app-only-l, .app-only-p')?.className,
@@ -186,9 +224,26 @@ describe('the key list on the app system (#15109)', () => {
     expect(dialog.textContent).not.toContain('TEST');
   });
 
-  // Catches: the empty list losing "You have no API keys." or its one Create a key (J-developer-03 #1, J-identity-06-apps read both), or a second Create a key link the journey's click by name would then find twice.
-  it('with no keys: the one empty line and the one lime Create a key', async () => {
+  // Catches: the empty list losing "You have no API keys." or its one Create a key (J-developer-03 #1, J-identity-06-apps read both), or a second Create a key link the journey's click by name would then find twice;
+  // and the drawn screen's Limits showing a figure the server did not send, Connected apps losing its honest empty state, or the sandbox rows drifting from the drawing.
+  it('with no keys: the one empty line, the one lime Create a key, Limits, the sandbox rows and Connected apps with its empty state', async () => {
     world.queries['developerKeys.list'] = [list([])];
+    world.queries.apiRateTiers = [
+      {
+        ok: true,
+        data: {
+          asOf: '2026-11-07T08:00:00.000Z',
+          tiers: [
+            { id: 'base', burst: 240, refillPerMinute: 1234 },
+            { id: 'user', burst: 600, refillPerMinute: 4321 },
+          ],
+          grantCeilingPerMinute: null,
+        },
+      },
+    ];
+    world.queries['developerSandboxes.list'] = [
+      { ok: true, data: { sandboxes: [], cap: { limit: 3, held: 0 }, baseUrl: 'https://sandbox.example.test/v1' } },
+    ];
     await render(<ApiKeys />);
     await settleUntil(shows('You have no API keys.'));
     expect(host.querySelector('[data-system="app"]'), 'the page is drawn in the app scope').not.toBeNull();
@@ -197,6 +252,27 @@ describe('the key list on the app system (#15109)', () => {
     expect(scope.textContent).toContain('0 of 3 keys in use.');
     const create = [...scope.querySelectorAll('a[href="/uc/safe/api-keys/new"]')];
     expect(create.map((a) => [a.textContent, a.className])).toEqual([['Create a key', 'app-key app-key--lime']]);
+    const heads = [...scope.querySelectorAll('section.app-panel h2')].map((h) => h.textContent);
+    expect(heads).toEqual([
+      'Keys on this account',
+      'What a key can do',
+      'Try it on TEST first',
+      'Keeping a key safe',
+      'Connected apps',
+      'Limits',
+      'API version',
+    ]);
+    const limits = scope.querySelector('[data-testid="api-keys__limits"]')!;
+    expect(limits.querySelector('.app-row__name')?.textContent).toBe('Calls a minute');
+    expect(limits.querySelector('.app-row__value')?.textContent).toBe('1,234');
+    expect(limits.textContent).toContain('As of 08:00 UTC.');
+    expect(limits.querySelector('a[href="/developers/rate-limits"]')?.textContent).toBe('Ask for more in Developers.');
+    const sandbox = scope.querySelector('section[aria-labelledby="api-keys-sandbox"]')!;
+    expect([...sandbox.querySelectorAll('.app-row__name')].map((n) => n.textContent)).toEqual(['Address', 'Money', 'API guide']);
+    expect(sandbox.querySelector('[data-testid="api-keys__sandbox-address"]')?.textContent).toBe('sandbox.example.test');
+    const apps = scope.querySelector('section[aria-labelledby="api-keys-apps"]')!;
+    expect(apps.textContent).toContain('No connected apps.');
+    expect(apps.querySelectorAll('button, li')).toHaveLength(0);
   });
 });
 
@@ -279,7 +355,7 @@ describe('the key detail', () => {
     world.queries['developerKeys.get'] = [detail({ ...live, expiresAt: '2099-01-01T00:00:00.000Z' })];
     await render(<ApiKeyDetail keyId={KEY} />);
     const region = host.querySelector('section[aria-label="Key detail"]')!;
-    expect(region.textContent).toContain('Works through 2098-12-31 (UTC)');
+    expect(region.textContent).toContain('Works through 31 Dec 2098 (UTC)');
     expect(region.textContent).toMatch(/Idle expiry\s*not set/);
     expect(region.textContent).toContain('IP policy');
     expect(region.textContent).toContain('Only from 203.0.113.7');
@@ -306,21 +382,21 @@ describe('the key detail', () => {
 
     it('a key whose end has passed reads Ended with its last day, and its state is Ended', async () => {
       expect(await expiryOf('2026-11-30T00:00:00.000Z')).toEqual({
-        expiry: 'Ended. Its last day was 2026-11-29 (UTC).',
+        expiry: 'Ended. Its last day was 29 Nov 2026 (UTC).',
         state: 'Ended',
       });
     });
 
     it('a key that ends at this very instant has already ended', async () => {
       expect(await expiryOf('2026-11-30T12:00:00.000Z')).toEqual({
-        expiry: 'Ended. Its last day was 2026-11-30 (UTC).',
+        expiry: 'Ended. Its last day was 30 Nov 2026 (UTC).',
         state: 'Ended',
       });
     });
 
     it('a key that ends later still works through its last day, and its state is Active', async () => {
       const { expiry, state } = await expiryOf('2026-12-01T00:00:00.000Z');
-      expect(expiry).toMatch(/^Works through 2026-11-30 \(UTC\)\. It stops at .+\.$/);
+      expect(expiry).toMatch(/^Works through 30 Nov 2026 \(UTC\)\. It stops at .+\.$/);
       expect(state).toBe('Active');
     });
   });
@@ -340,7 +416,16 @@ describe('the key detail', () => {
     await settleUntil(shows('The end date is saved.'));
     expect(world.assertions).toBe(1);
     expect(world.asked.filter((a) => a.kind === 'mutate')[1]!.input).toMatchObject({ factorProof: { webauthn: { id: 'cred' } } });
-    expect(host.textContent).toContain('Works through 2099-01-01 (UTC)');
+    expect(host.textContent).toContain('Works through 1 Jan 2099 (UTC)');
+  });
+
+  // Catches: the usage as-of time losing its seconds, so a Refresh a few seconds later shows the same time and J-developer-06 #3 ("an as-of time that moves on Refresh") cannot be seen.
+  it('writes the usage as-of time to the second', async () => {
+    world.queries['developerKeys.get'] = [detail(live)];
+    world.usage = Promise.resolve({ ok: true, data: { state: 'none', asOf: '2026-11-07T08:00:05.000Z', keyId: KEY } });
+    await render(<ApiKeyDetail keyId={KEY} />);
+    await settleUntil(() => Boolean(host.querySelector('[data-testid="api-keys__usage-as-of"]')));
+    expect(host.querySelector('[data-testid="api-keys__usage-as-of"]')?.textContent).toMatch(/^As of .+, \d{2}:\d{2}:05( UTC(\+8)?)?$/);
   });
 
   it('nothing that loads after the key moves its Rotate button: the rotation request and usage arrive below it (#13486)', async () => {

@@ -3,7 +3,7 @@ import { formatAmount, mulBps } from '../money.js';
 import type { AccountRef, EntryInput, PostRequest } from '../types.js';
 import { InvalidEntryError, LedgerError, isValidOwnerId } from '../types.js';
 import { houseFees, moduleAccount } from '../accounts.js';
-import { BUILDER_FEE_POT, builderFeePayoutKey, earnedBuilderFeeKey } from './builder-fee.js';
+import { BUILDER_FEE_POT, builderFeePayoutKey, earnedBuilderFeeKey, requireVenueFillId } from './builder-fee.js';
 import { ownFundsPlaceAccount, type OwnFundsPlace } from './own-funds.js';
 
 const MODULE = 'trade';
@@ -158,7 +158,7 @@ export interface FeeShareOweInput {
 export function feeShareOwe(input: FeeShareOweInput): PostRequest {
   const venueId = requireVenue(input.venueId);
   const venueAccount = requireVenueRef('venueAccount', input.venueAccount);
-  const fillId = requireVenueRef('fillId', input.fillId);
+  const fillId = requireVenueFillId(input.fillId);
   const recipient = requireRecipient(input.recipient);
   const assetId = requireAsset(input.assetId);
   const feeEarned = requirePositive('feeEarned', input.feeEarned);

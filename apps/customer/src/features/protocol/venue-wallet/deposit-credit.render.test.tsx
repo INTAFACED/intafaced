@@ -16,27 +16,6 @@ const venue = vi.hoisted(() => ({
 const waits = vi.hoisted(() => ({ pending: [] as (() => void)[] }));
 vi.mock('@intafaced/contracts/sleep', () => ({ sleep: () => new Promise<void>((resolve) => waits.pending.push(resolve)) }));
 vi.mock('./ProfitLock', () => ({ ProfitLock: () => null }));
-vi.mock('../wallet/WalletProvider', async (original) => ({
-  ...(await original<typeof import('../wallet/WalletProvider')>()),
-  useWallet: () => ({
-    status: 'connected',
-    address: OWNER,
-    chainId: 84532,
-    guard: null,
-    connected: null,
-    wallets: [],
-    problem: null,
-    connect: async () => {},
-    disconnect: () => {},
-    switchNetwork: async () => {},
-    sign: async () => {
-      venue.free = venue.afterSend.free;
-      venue.row = venue.afterSend.row;
-      return { status: 'sent', hash: HASH };
-    },
-    code: async () => '0x',
-  }),
-}));
 vi.mock('./venue-wallet-api', async (original) => ({
   ...(await original<typeof import('./venue-wallet-api')>()),
   createVenueWalletApi: () => ({
@@ -126,6 +105,7 @@ vi.mock('./venue-account-api', async (original) => ({
 
 import { VenueWalletRoom } from './VenueWalletRoom';
 import { TestSessionProvider } from '../../session';
+import { TestWalletProvider } from '..';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 let host: HTMLDivElement;
@@ -163,9 +143,30 @@ async function depositTwentyFive() {
   const mounted = root;
   await act(async () =>
     mounted.render(
-      <TestSessionProvider value={{ userId: '00000000-0000-4000-8000-000000000009', api: {} }}>
-        <VenueWalletRoom />
-      </TestSessionProvider>,
+      <TestWalletProvider
+        value={{
+          status: 'connected',
+          address: OWNER,
+          chainId: 84532,
+          guard: null,
+          connected: null,
+          wallets: [],
+          problem: null,
+          connect: async () => {},
+          disconnect: () => {},
+          switchNetwork: async () => {},
+          sign: async () => {
+            venue.free = venue.afterSend.free;
+            venue.row = venue.afterSend.row;
+            return { status: 'sent', hash: HASH };
+          },
+          code: async () => '0x',
+        }}
+      >
+        <TestSessionProvider value={{ userId: '00000000-0000-4000-8000-000000000009', api: {} }}>
+          <VenueWalletRoom />
+        </TestSessionProvider>
+      </TestWalletProvider>,
     ),
   );
   await vi.waitFor(() => expect(button('Deposit TEST USDC')).toBeDefined());

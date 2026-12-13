@@ -67,6 +67,15 @@ function mostUsedThenOneATopic({
     .map((row) => row.article);
 }
 
+const inlineSchema1 = z.object({ id: z.string(), name: z.string(), position: z.number().int(), retired: z.boolean() });
+const inlineSchema2 = z.object({
+  id: z.string(),
+  categoryId: z.string(),
+  name: z.string(),
+  position: z.number().int(),
+  retired: z.boolean(),
+});
+
 export function kbLibraryProcedures(
   book: KbLibraryBook,
   support: Pick<SupportService, 'listKbVisible' | 'listKbUse' | 'publishKbText' | 'kbNeedsSignIn'>,
@@ -186,7 +195,7 @@ export function kbLibraryProcedures(
 
     kbSaveCategory: scopedProcedure('support:ops')
       .input(supportKbSaveCategoryInputSchema)
-      .output(z.object({ id: z.string(), name: z.string(), position: z.number().int(), retired: z.boolean() }))
+      .output(inlineSchema1)
       .mutation(async ({ ctx, input }) => {
         requireSupportOps(ctx.principal!);
         refuseName(input.name);
@@ -198,7 +207,7 @@ export function kbLibraryProcedures(
 
     kbSaveSection: scopedProcedure('support:ops')
       .input(supportKbSaveSectionInputSchema)
-      .output(z.object({ id: z.string(), categoryId: z.string(), name: z.string(), position: z.number().int(), retired: z.boolean() }))
+      .output(inlineSchema2)
       .mutation(async ({ ctx, input }) => {
         requireSupportOps(ctx.principal!);
         refuseName(input.name);

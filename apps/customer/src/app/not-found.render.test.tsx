@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('../features/session/session', async (original) => {
   const real = await original<typeof import('../features/session/session')>();
@@ -39,6 +39,10 @@ import { App } from './App';
 
 let host: HTMLDivElement;
 let root: Root;
+
+beforeAll(async () => {
+  await import('./Finder');
+});
 
 beforeEach(() => {
   host = document.createElement('div');

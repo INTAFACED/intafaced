@@ -13,6 +13,7 @@ import type { VenueIntent } from '../venue-api';
 import type { ActionResult } from '../venue/VenueKit';
 import { parseReceipt } from '../../protocol';
 import { TestSessionProvider } from '../../session';
+import { TestVenueProvider } from '../venue/venue.testkit';
 
 const OWNER = '0x1111111111111111111111111111111111111111';
 const ACCOUNT: UserVenueAccount = { venueId: 'hyperliquid-testnet', owner: OWNER, subAccount: null };
@@ -95,20 +96,6 @@ vi.mock('../../money', () => ({
     </button>
   ),
 }));
-vi.mock('../venue/VenueKit', () => ({
-  useVenueActions: () => ({
-    run: async (intent: VenueIntent): Promise<ActionResult> => {
-      intents.push(intent);
-      try {
-        await adapter.prepare(ACCOUNT, { role: 'owner', address: OWNER }, decodeVenueWire<AdapterIntent>(intent));
-      } catch (error) {
-        return { kind: 'refused', code: 'not_offered', message: (error as Error).message, beforeWallet: false };
-      }
-      const nonce = nonces[intents.length - 1] ?? NONCE;
-      return { kind: 'outcome', outcome: { definite: true, accepted: true } as never, reused: false, clientOrderId: null, nonce };
-    },
-  }),
-}));
 vi.mock('../../protocol', async (original) => {
   const real = await original<typeof import('../../protocol')>();
   return {
@@ -174,23 +161,38 @@ afterEach(() => {
 const render = (summary: VenueAccountSummary) =>
   act(() =>
     root.render(
-      <TestSessionProvider
-        value={{
-          userId: 'user-1',
-          api: {
-            call: async () => ({
-              ok: true,
-              data: {
-                payIn: { address: PAY_IN, token: TOKEN, tokenDecimals: 6, chainId: 84532 },
-                partnerFee: null,
-                credits: credited ? sends.map((_, i) => ({ txHash: sentHash(i), status: 'available' })) : [],
-              },
-            }),
+      <TestVenueProvider
+        actions={{
+          run: async (intent: VenueIntent): Promise<ActionResult> => {
+            intents.push(intent);
+            try {
+              await adapter.prepare(ACCOUNT, { role: 'owner', address: OWNER }, decodeVenueWire<AdapterIntent>(intent));
+            } catch (error) {
+              return { kind: 'refused', code: 'not_offered', message: (error as Error).message, beforeWallet: false };
+            }
+            const nonce = nonces[intents.length - 1] ?? NONCE;
+            return { kind: 'outcome', outcome: { definite: true, accepted: true } as never, reused: false, clientOrderId: null, nonce };
           },
         }}
       >
-        <MoveOut owner={OWNER} venue={VENUE} summary={summary} partner="TEST partner bank" onMoved={() => undefined} />
-      </TestSessionProvider>,
+        <TestSessionProvider
+          value={{
+            userId: 'user-1',
+            api: {
+              call: async () => ({
+                ok: true,
+                data: {
+                  payIn: { address: PAY_IN, token: TOKEN, tokenDecimals: 6, chainId: 84532 },
+                  partnerFee: null,
+                  credits: credited ? sends.map((_, i) => ({ txHash: sentHash(i), status: 'available' })) : [],
+                },
+              }),
+            },
+          }}
+        >
+          <MoveOut owner={OWNER} venue={VENUE} summary={summary} partner="TEST partner bank" onMoved={() => undefined} />
+        </TestSessionProvider>
+      </TestVenueProvider>,
     ),
   );
 

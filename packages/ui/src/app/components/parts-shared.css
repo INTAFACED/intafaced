@@ -1,7 +1,7 @@
 /*
- * The APP system's shared parts the money family uses (Trade sheet, Activity, P&L, Wallet, P2P), ported from
- * project-state design/new-look/app-2026-12-11/system/app/parts.css. Every size, radius, shadow, duration and colour is
- * an --app- token (app.css) or a lit role; a raw number here is a layout fact. Load after app.css and parts.css.
+ * The APP system's shared parts the money family uses (Trade sheet, Activity, P&L, Wallet, P2P; Pure Direction B,
+ * project-state decision PR 4911). Every size, radius, shadow, duration and colour is an --app- token (app.css); a raw
+ * number here is a layout fact. Load after app.css and parts.css.
  */
 
 /* ── the scope: the APP look inside another frame (a screen wrapped in AppScope) ── */
@@ -183,14 +183,16 @@ button.app-door:hover {
   color: var(--app-text-1);
   overflow: hidden;
 }
-.app-coin:not(:has(svg)) {
+.app-coin:not(:has(img, svg)) {
   box-shadow: var(--app-hair-inset-rim);
 }
 .app-coin > span,
+.app-coin > img,
 .app-coin svg {
   display: block;
   inline-size: 100%;
   block-size: 100%;
+  object-fit: cover;
 }
 .app-coin--l {
   inline-size: var(--app-mark-l);

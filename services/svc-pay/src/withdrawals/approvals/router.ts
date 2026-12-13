@@ -25,6 +25,8 @@ import { founderActorOf as actorOf, makeTrpcWrap } from '../../namespaces/trpc-d
 
 const wrap = makeTrpcWrap(toTrpcError);
 
+const inlineSchema1 = z.array(requestViewSchema);
+
 export function createWithdrawalApprovalRouter(service: WithdrawalApprovalService) {
   return router({
     withdrawalApproval: router({
@@ -57,13 +59,15 @@ export function createWithdrawalApprovalRouter(service: WithdrawalApprovalServic
       ),
       listForTeam: scopedProcedure('trade:read', { module: 'ledger' })
         .input(listForTeamInputSchema)
-        .output(z.array(requestViewSchema))
+        .output(inlineSchema1)
         .query(({ ctx, input }) => wrap(() => service.listForTeam(ctx.principal.userId, input))),
     }),
   });
 }
 
 export type WithdrawalApprovalMountDeps = { readonly service: WithdrawalApprovalService };
+
+const inlineSchema2 = z.object({}).strict();
 
 export function createWithdrawalApprovalFounderRouter(deps: WithdrawalApprovalMountDeps & { founderAuthority: FounderAuthority }) {
   const founder = founderProcedure(deps.founderAuthority);
@@ -77,7 +81,7 @@ export function createWithdrawalApprovalFounderRouter(deps: WithdrawalApprovalMo
       .output(policyViewSchema.nullable())
       .query(({ input }) => wrap(() => deps.service.policy(input.userId, input.assetId))),
     settleDue: founder
-      .input(z.object({}).strict())
+      .input(inlineSchema2)
       .output(settleResultSchema)
       .mutation(({ ctx }) => wrap(() => deps.service.settleDue(actorOf(ctx)))),
   });

@@ -2,7 +2,7 @@
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { BANNER_TEXT, testBanner } from '../../deployment/test-banner.mjs';
+import { BANNER_TEXT, BANNER_WORDS, testBanner } from '../../deployment/test-banner.mjs';
 import INDEX from '../../index.html?raw';
 
 function built(env: Record<string, string | undefined>): string {
@@ -57,7 +57,7 @@ describe('the TEST banner', () => {
   it('is absent in a real-money deployment, and the app shows nothing a test build shows', async () => {
     await load({ VITE_MONEY: 'real' });
     expect(document.getElementById('local-test-stack-banner')).toBeNull();
-    expect(document.body.textContent).not.toContain('TEST FUNDS');
+    expect(document.body.textContent).not.toContain(BANNER_WORDS);
     expect(document.querySelector('[data-testid="tester-build"]')).toBeNull();
   });
 

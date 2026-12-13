@@ -55,8 +55,8 @@ export function runSandbox(input: SandboxRunInput, deps: SandboxDeps): SandboxRu
   const cash = requirePaperCash(input.cash);
   try {
     parseAmount(cash);
-  } catch {
-    throw new QuantError(QUANT_SANDBOX_SYNTAX, 'cash must be a decimal string');
+  } catch (cause) {
+    throw new QuantError(QUANT_SANDBOX_SYNTAX, 'cash must be a decimal string', { cause });
   }
   const book = createPaperBook({
     startingCash: cash,

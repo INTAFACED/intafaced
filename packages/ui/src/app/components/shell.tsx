@@ -107,6 +107,7 @@ export function TabBar({ tab, links, label = 'Main' }: { tab?: AppTab; links: Sh
 export function Shell({
   tab,
   title: ownTitle,
+  fallbackTitle,
   back: ownBack,
   brand,
   links,
@@ -130,6 +131,7 @@ export function Shell({
 }: {
   tab?: AppTab;
   title?: string;
+  fallbackTitle?: string;
   back?: { href: string; label: string };
   brand?: ReactNode;
   links: ShellLinks;
@@ -154,7 +156,7 @@ export function Shell({
   const [searching, setSearching] = useState(false);
   const [roomBar, setRoomBar] = useState<PhoneBar>();
   const [backBeside, setBackBeside] = useState(false);
-  const title = ownTitle ?? roomBar?.title;
+  const title = ownTitle ?? roomBar?.title ?? fallbackTitle;
   const back = roomBar?.back ?? ownBack;
   const ownSearch = search !== undefined || phoneSearch !== undefined;
   const onKey = (e: KeyboardEvent<HTMLDivElement>) => {

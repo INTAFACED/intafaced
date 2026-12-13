@@ -1,36 +1,17 @@
 import type { Preferences } from '../../../shared/preferences';
-import { dateTimeFormatter } from '@intafaced/i18n/display';
+import { clockTime as shownClock, dayDate, stamp } from '../../../shared/time';
 
 type Zone = Preferences['timeZone'];
 
 export function clockTime(at: number, zone: Zone): string {
-  const timeZone = zone === 'UTC' ? 'UTC' : zone === 'UTC+8' ? 'Etc/GMT-8' : undefined;
-  const time = dateTimeFormatter({ hour: '2-digit', minute: '2-digit', hour12: false, timeZone }, 'en-GB').format(at);
-  return zone === 'device' ? time : `${time} ${zone}`;
+  return shownClock(at, zone);
 }
 
 export function axisTime(iso: string, zone: Zone, withinDay: boolean): string {
-  const timeZone = zone === 'UTC' ? 'UTC' : zone === 'UTC+8' ? 'Etc/GMT-8' : undefined;
-  const shown = withinDay
-    ? ({ hour: '2-digit', minute: '2-digit', hour12: false } as const)
-    : ({ day: 'numeric', month: 'short' } as const);
-  return dateTimeFormatter({ ...shown, timeZone }, 'en-GB').format(Date.parse(iso));
+  return withinDay ? shownClock(iso, zone, { bare: true }) : dayDate(iso, zone);
 }
 
 export function dayTime(iso: string, zone: Zone): string | null {
-  const at = Date.parse(iso);
-  if (!Number.isFinite(at)) return null;
-  const timeZone = zone === 'UTC' ? 'UTC' : zone === 'UTC+8' ? 'Etc/GMT-8' : undefined;
-  const text = dateTimeFormatter(
-    {
-      day: 'numeric',
-      month: 'short',
-      hour: '2-digit',
-      minute: '2-digit',
-      hour12: false,
-      timeZone,
-    },
-    'en-GB',
-  ).format(at);
-  return zone === 'device' ? text : `${text} ${zone}`;
+  if (!Number.isFinite(Date.parse(iso))) return null;
+  return stamp(iso, zone);
 }

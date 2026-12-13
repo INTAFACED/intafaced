@@ -1,6 +1,6 @@
 import { lazy, Suspense, useState, type ReactNode } from 'react';
-import { BrandBar, HideBalancesProvider, ToastProvider, TooltipProvider } from '@intafaced/ui/lit';
-import { Shell as AppShell } from '@intafaced/ui/app';
+import { HideBalancesProvider, ToastProvider, TooltipProvider } from '@intafaced/ui/lit';
+import { BrandBar, Key, Shell as AppShell } from '@intafaced/ui/app';
 import '@intafaced/ui/app/app.css';
 import '@intafaced/ui/app/parts.css';
 import { useSession } from '../features/session/session';
@@ -9,13 +9,12 @@ import { useBarSlots } from '../shared/bar-slots';
 import { useBannerOffset } from '../shared/banner-offset';
 import { useMediaQuery } from '../shared/outside';
 import type { Door } from './navigation';
-import { safeReturnTo } from './navigation';
+import { findRoom, roomTitle, safeReturnTo } from './navigation';
 import { shellCopy } from './shell-copy';
 import { AccountButton, TopBar } from './TopBar';
 import { TopSearch, useHeldSearch } from './TopSearch';
 import { isMerchantArea } from '../features/pay/portal/chrome/model';
 import { SessionNotice } from './SessionNotice';
-import { Button } from '../shared/ui';
 import { currentReturnLocation, navigate } from './location';
 import { DESK_PATH } from './way-in';
 import { APP_LINKS, appTab } from './app-links';
@@ -24,6 +23,19 @@ import { LazyBell } from './LazyBell';
 const AlertPopups = lazy(() => import('../features/notifications/screen/AlertPopups').then((m) => ({ default: m.AlertPopups })));
 
 const PARENT_BACK = { home: 'Back to Home', money: 'Back to Money', account: 'Back to Account' } as const;
+
+const SHORT_TITLE = { '/help': 'Help', '/helpdetail': 'Help', '/helplist': 'Help', '/status': 'Status', '/fees': 'Fees' } as const;
+const UNTITLED = ['/home', '/coin/'];
+
+function usePhoneTitle(path: string): string | undefined {
+  const { t, requestedLocale } = shellCopy.useCopy();
+  const pathname = path.split(/[?#]/)[0] ?? path;
+  if (UNTITLED.some((p) => (p.endsWith('/') ? pathname.startsWith(p) : pathname === p))) return undefined;
+  const short = Object.entries(SHORT_TITLE).find(([p]) => pathname === p || pathname.startsWith(`${p}/`));
+  if (short) return t(short[1]);
+  const room = findRoom(pathname);
+  return room && room.area !== 'trade' ? roomTitle(room, requestedLocale) : undefined;
+}
 
 function drawsDeskTiles(path: string): boolean {
   const pathname = path.split(/[?#]/)[0] ?? path;
@@ -55,17 +67,22 @@ export function Shell({ door, path, children }: { door?: Door; path: string; chi
   useBannerOffset();
   const merchant = isMerchantArea(path);
   const tab = appTab(door, path);
+  const phoneTitle = usePhoneTitle(path);
   const parent = tab === 'money' ? 'money' : tab === 'account' ? 'account' : 'home';
   const root = Object.values(APP_LINKS).includes(path.split(/[?#]/)[0] ?? path);
-  const back = root ? undefined : { href: APP_LINKS[parent], label: t(PARENT_BACK[parent]) };
+  const back = root
+    ? undefined
+    : path.startsWith('/support/')
+      ? { href: '/help', label: t('Back to Help') }
+      : { href: APP_LINKS[parent], label: t(PARENT_BACK[parent]) };
   const body = (
     <>
       {logoutNote === 'not-confirmed' && (
         <p className="tb-note" role="status">
           {t('Not signed out yet. Reloading would sign you back in.')}{' '}
-          <Button variant="secondary" onClick={retrySignOut}>
+          <Key variant="grey" onClick={retrySignOut}>
             {t('Retry')}
-          </Button>
+          </Key>
         </p>
       )}
       <SessionNotice />
@@ -100,6 +117,7 @@ export function Shell({ door, path, children }: { door?: Door; path: string; chi
               </a>
               <AppShell
                 tab={slots ? 'trade' : tab}
+                fallbackTitle={slots || guest ? undefined : phoneTitle}
                 back={back}
                 brand={
                   <a className="tb-brand" href={guest ? guest.desk : APP_LINKS.home} aria-label={guest ? 'INTAFACED' : t('Go to Home')}>

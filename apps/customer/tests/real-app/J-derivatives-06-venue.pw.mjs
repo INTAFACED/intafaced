@@ -143,8 +143,9 @@ test(`${J} #1 opens Account metrics: equity, free, used margin and margin ratio 
     // Exact decimals: nothing rounded to the cent (the used margin carries every digit the venue gave).
     expect(summary.usedMargin).toMatch(/^\d+(\.\d+)?$/);
   }).toPass({ timeout: 30_000 });
-  // With the time the venue's figures are as of.
-  await expect(block.getByTestId('venue-as-of')).toHaveText(/\d{4}.*\d{2}:\d{2}:\d{2}/);
+  // With the time the venue's figures are as of, written to the second in the app's one date form
+  // ("Today, 15:25:50", "12 Dec, …", "12 Dec 2025, …"), with the zone only when one was chosen.
+  await expect(block.getByTestId('venue-as-of')).toHaveText(/^As of .+, \d{2}:\d{2}:\d{2}( UTC(\+8)?)?$/);
   await ledgerUntouched(s);
 });
 

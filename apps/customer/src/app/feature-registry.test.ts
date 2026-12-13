@@ -162,7 +162,12 @@ describe('top-bar menus link rooms that open', () => {
     expect(appTab('More', '/more')).toBe('account');
     expect(appTab(undefined, '/uc/safe')).toBe('account');
     expect(appTab(undefined, '/help')).toBe('account');
-    expect(appTab(undefined, '/status')).toBeUndefined();
+    expect(appTab(undefined, '/helpdetail')).toBe('account');
+    expect(appTab(undefined, '/developers')).toBe('account');
+    expect(appTab(undefined, '/status')).toBe('account');
+    expect(appTab(undefined, '/fees')).toBe('account');
+    expect(appTab(undefined, '/notifications')).toBeUndefined();
+    expect(appTab('Trade', '/coin/BTC')).toBe('home');
     expect(appTab(findRoom('/notifications')?.door, '/notifications'), 'drawn with no tab lit (#15402)').toBeUndefined();
   });
 });

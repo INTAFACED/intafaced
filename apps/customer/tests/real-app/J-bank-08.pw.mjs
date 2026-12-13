@@ -306,7 +306,14 @@ test(`${J} #1 opens Earn and compares pools: pools side by side with rates, and 
   expect(steps[1]).toBeLessThanOrEqual(steps[2]);
   expect(steps[2]).toBeLessThanOrEqual(afterCut + 5_000);
   // The calendar day each step shows, in UTC as the bank's rate records are kept.
-  const shown = (at) => new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' }).format(at);
+  const shown = (at) => {
+    const p = Object.fromEntries(
+      new Intl.DateTimeFormat('en', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' })
+        .formatToParts(at)
+        .map((x) => [x.type, x.value]),
+    );
+    return p.year === String(new Date().getUTCFullYear()) ? `${p.day} ${p.month}` : `${p.day} ${p.month} ${p.year}`;
+  };
 
   // The table, newest first: each row carries its step's own instant and shows its date, rate and reason.
   const rows = history.getByTestId('earn-rate-history-table').locator('tbody tr');
