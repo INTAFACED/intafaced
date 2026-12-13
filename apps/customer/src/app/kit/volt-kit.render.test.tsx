@@ -125,7 +125,10 @@ describe('the Volt kit page (intafaced issue 9302), with Volt the only look (iss
   it('/kit shows the money parts issue 9563 adds, and the info tip opens on focus, tap and hover and closes on Escape', async () => {
     await open('/kit');
     const block = host.querySelector('[data-testid="volt-kit"] [data-block="money-parts"]')!;
-    expect(block.querySelector('[data-slot="asset-icon"][data-asset="BTC"] svg'), 'a listed asset draws its art').not.toBeNull();
+    expect(
+      block.querySelector('[data-slot="asset-icon"][data-asset="BTC"] img[src="/coins/btc.svg"]'),
+      'a listed asset draws its art',
+    ).not.toBeNull();
     expect(
       block.querySelector('[data-slot="asset-icon"][data-asset="XYZ"]')?.getAttribute('data-fallback'),
       'an unknown asset is lettered',

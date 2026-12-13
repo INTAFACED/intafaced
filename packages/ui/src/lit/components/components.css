@@ -1295,6 +1295,7 @@ button.lt-menu-item:focus-visible {
   display: block;
   inline-size: 100%;
   block-size: 100%;
+  object-fit: cover;
 }
 
 /* InfoTip: a quiet (i) key; its bubble is an opaque raised panel next to it. */
