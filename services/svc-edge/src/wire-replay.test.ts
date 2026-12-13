@@ -91,9 +91,7 @@ function waitForListening(proc: ChildProcess): Promise<void> {
   });
 }
 
-// freePort() closes its probe before svc-edge binds, so a parallel test can take the port in between (#15556):
-// a boot that dies on EADDRINUSE starts again on another port, a bounded number of times.
-const BOOT_ATTEMPTS = 5;
+const BOOT_ATTEMPTS_WHEN_PORT_TAKEN = 5;
 
 async function boot(routesFile: string, upstreamBase: string, pickPort: () => Promise<number> = freePort) {
   for (let attempt = 1; ; attempt++) {
@@ -101,7 +99,7 @@ async function boot(routesFile: string, upstreamBase: string, pickPort: () => Pr
     try {
       return await bootOn(await pickPort(), routesFile, upstreamBase);
     } catch (error) {
-      if (attempt >= BOOT_ATTEMPTS || !/\bEADDRINUSE\b/.test(String(error))) throw error;
+      if (attempt >= BOOT_ATTEMPTS_WHEN_PORT_TAKEN || !/\bEADDRINUSE\b/.test(String(error))) throw error;
     }
   }
 }
@@ -356,7 +354,7 @@ describe('the wire replay: svc-edge answers every route and door as recorded', (
   }, 300_000);
 });
 
-describe('the wire replay boot (#15556)', () => {
+describe('the wire replay boot', () => {
   it('starts on another port when its first port is taken before svc-edge binds it', async () => {
     const taken = createServer();
     await new Promise<void>((resolve) => taken.listen(0, '127.0.0.1', resolve));
