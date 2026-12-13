@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import { TestWalletProvider } from '../../protocol';
-import { FallbackSessionProvider } from '../../session';
+import * as sessionModule from '../../session';
 import type { VenueApi } from '../venue-api';
 import { VenueReadContext, type SharedRead, type VenueReadOverride } from './shared-read';
 import { VenueActionsContext, VenueOwnerContext, type VenueActionsOverride } from './VenueKit';
@@ -35,8 +35,14 @@ export function TestVenueProvider({ owner, api, actions, read, wallet, children 
   if (wallet !== undefined) {
     tree = <TestWalletProvider value={wallet}>{tree}</TestWalletProvider>;
   }
-  if (typeof FallbackSessionProvider === 'function') {
-    tree = <FallbackSessionProvider>{tree}</FallbackSessionProvider>;
+  let Fallback: typeof sessionModule.FallbackSessionProvider | undefined;
+  try {
+    Fallback = sessionModule.FallbackSessionProvider;
+  } catch {
+    Fallback = undefined;
+  }
+  if (typeof Fallback === 'function') {
+    tree = <Fallback>{tree}</Fallback>;
   }
   return <>{tree}</>;
 }
