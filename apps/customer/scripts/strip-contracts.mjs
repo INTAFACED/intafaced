@@ -2,7 +2,7 @@ import { parseSync } from 'vite';
 
 const CONTRACT_DIST = /\/packages\/(?:contracts|exchange-contract)\/dist\/(?!openapi-from-zod\.js$|procedure-registry\.js$).+\.js$/;
 const PROCEDURE_RUNTIME = /\/packages\/contracts\/dist\/procedure\.js$/;
-const STRIPPED_METADATA = new Set(['samples', 'checks', 'outputChecks', 'refusals', 'access']);
+const STRIPPED_METADATA = new Set(['samples', 'checks', 'outputChecks', 'access']);
 const KEEP_INPUT_PROCEDURES = new Set(['market.listing']);
 
 function normalizeId(id) {
