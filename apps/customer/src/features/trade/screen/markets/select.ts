@@ -1,5 +1,5 @@
 import { SCALE } from '@intafaced/money-math';
-import { fmtAmount, fmtPct, fmtPrice, fmtUsd, type Decimal, type MarketRow as MarketData, type TickerRow } from '../../../../data';
+import { fmtAmount, fmtPct, fmtPrice, num, type Decimal, type MarketRow as MarketData, type TickerRow } from '../../../../data';
 import { add, compareDecimal, dec, ratio, signOf, str, sub } from '../../../../data/decimal';
 import { normalizePair } from '../../../../app/navigation';
 
@@ -17,8 +17,6 @@ export interface Sort {
   key: SortKey;
   dir: SortDir;
 }
-
-const isUsdQuote = (quote: string) => quote === 'USDT' || quote === 'USDC' || quote === 'USD';
 
 function byDecimal(a: Decimal | null | undefined, b: Decimal | null | undefined, dir: SortDir): number {
   const aKnown = dec(a) !== null;
@@ -77,7 +75,7 @@ export function fundingText(perp: PerpFacts | undefined): string {
 export function interestText(market: MarketData, perp: PerpFacts | undefined): string {
   const value = perp?.openInterest ?? null;
   if (dec(value) === null) return '—';
-  return isUsdQuote(market.quote) ? fmtUsd(value, { compact: true }) : `${fmtAmount(value, { places: 2 })} ${market.quote}`;
+  return num.volume(value, market.quote);
 }
 
 export const displayName = (entry: Entry) => (entry.perp ? `${entry.market.base}-PERP` : `${entry.market.base}/${entry.market.quote}`);
@@ -211,13 +209,13 @@ function displayTick(tickSize: Decimal | null | undefined, value: Decimal | null
 export function priceText(market: MarketData, value: Decimal | null | undefined): string {
   const price = fmtPrice(value, displayTick(market.tickSize, value));
   if (price === '—') return price;
-  return isUsdQuote(market.quote) ? `$${price}` : `${price} ${market.quote}`;
+  return market.quote === 'USD' ? `$${price}` : `${price} ${market.quote}`;
 }
 
 export function volumeText(market: MarketData, ticker: TickerRow | undefined): string {
   const value = ticker?.quoteVolume24h ?? null;
   if (dec(value) === null) return '—';
-  return isUsdQuote(market.quote) ? fmtUsd(value, { compact: true }) : `${fmtAmount(value, { places: 2 })} ${market.quote}`;
+  return num.volume(value, market.quote);
 }
 
 export function rangePosition(ticker: TickerRow | undefined): number | null {

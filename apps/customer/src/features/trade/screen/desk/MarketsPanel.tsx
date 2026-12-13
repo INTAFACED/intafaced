@@ -17,7 +17,7 @@ import {
 } from './deps';
 import { useMinWidth } from './hooks';
 import { pairOf, type DeskMarket } from './market';
-import { isUsdQuote, turnoverText } from './text';
+import { turnoverText } from './text';
 import { partialWindowStart, sinceLabel } from '../markets/window';
 import { usePreferences } from '../../../../shared/preferences';
 import { useSession } from '../../../session';
@@ -138,7 +138,7 @@ export const MarketsPanel = memo(function MarketsPanel({ selected, hrefFor, onCh
                   <span data-testid="dk-mk-pair" className="lt-strong">
                     {market.symbol}
                   </span>
-                  {volume !== null && isUsdQuote(market.quote) ? (
+                  {volume !== null ? (
                     <span data-testid="dk-mk-sub" className="lt-num lt-note">
                       {t('Volume short', { value: turnoverText(volume, market.quote) })}
                     </span>
