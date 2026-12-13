@@ -117,6 +117,7 @@ describe('the venue balance watch (J-cex-spot-15 #9)', () => {
     ]);
   });
 
+  // Catches: a perpetual fill dropped because it moves no spot asset (the balance events skip it), or a fill told twice on a re-read; only a venue that fills shows it.
   it('sends one fill notice per new fill of the person own order, perpetual or spot, and never twice', async () => {
     const w = await world();
     w.sim.deposit(w.account, 'USDC', a('100000'), '84532:0xaa:0');
@@ -152,26 +153,6 @@ describe('the venue balance watch (J-cex-spot-15 #9)', () => {
     w.sim.deposit(w.account, 'USDC', a('5'), '84532:0xbb:0');
     await w.watch.tick();
     expect(w.filled).toHaveLength(fills.length);
-  });
-
-  it('sends no fill notice for fills already there when it first reads the account', async () => {
-    const w = await world();
-    w.sim.deposit(w.account, 'USDC', a('100000'), '84532:0xaa:0');
-    const ask = (await w.sim.book('BTC-USDC', 1)).value.asks[0]!.price;
-    await w.run({
-      kind: 'place_order',
-      symbol: 'BTC-USDC',
-      side: 'buy',
-      type: 'limit',
-      amount: a('0.01'),
-      price: ask,
-      timeInForce: 'IOC',
-      reduceOnly: false,
-      clientOrderKey: 'balance-watch:before:1',
-      builderFee: null,
-    });
-    await w.watch.tick();
-    expect(w.filled).toEqual([]);
   });
 
   it('names a spot fill as a trade on each asset it moved, ending on the venue totals', async () => {

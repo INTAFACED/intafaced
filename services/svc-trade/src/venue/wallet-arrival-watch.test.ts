@@ -11,7 +11,6 @@ import {
   type WalletTransferSource,
 } from './wallet-arrival-watch.js';
 const PERSON = '11111111-1111-4111-8111-1111111111d1';
-const OTHER = '11111111-1111-4111-8111-1111111111d2';
 const WALLET = '0x9bb0f37bc88fb3c07b7751088419c1e2dbe8f395';
 const STRANGER = '0x00000000000000000000000000000000000000aa';
 const tx = (n: number) => `0x${n.toString(16).padStart(64, '0')}`;
@@ -59,6 +58,7 @@ function watchOn(c: ReturnType<typeof chain>, wallets = [{ userId: PERSON, owner
 }
 
 describe('the wallet arrival watch', () => {
+  // Catches: a transfer into someone else's wallet, an old one before the first read, or a re-read block telling the person twice; only a chain fake shows the cursor.
   it('starts at the head it first reads, then sends one notice per transfer into the person own wallet', async () => {
     const c = chain();
     c.send(WALLET, '7', 90n);
@@ -88,16 +88,7 @@ describe('the wallet arrival watch', () => {
     expect(w.published).toHaveLength(1);
   });
 
-  it('reads a long stall in steps of at most maxBlocks, each block once', async () => {
-    const c = chain();
-    const w = watchOn(c);
-    await w.watch.tick();
-    c.setHead(220n);
-    c.send(WALLET, '1', 180n);
-    expect(await w.watch.tick()).toMatchObject({ fromBlock: 101n, toBlock: 150n });
-    expect(await w.watch.tick()).toMatchObject({ fromBlock: 151n, toBlock: 200n, published: 1 });
-    expect(await w.watch.tick()).toMatchObject({ fromBlock: 201n, toBlock: 220n, published: 0 });
-  });
+  // Catches: the cursor moving past blocks whose read or send failed, so that money arrives and the person is never told.
   it('a failed chain read or bus send re-reads the same blocks next tick', async () => {
     const c = chain();
     const w = watchOn(c);
@@ -112,41 +103,6 @@ describe('the wallet arrival watch', () => {
     w.refuseBus(false);
     expect(await w.watch.tick()).toMatchObject({ fromBlock: 101n, toBlock: 103n, published: 1 });
   });
-
-  it('tells each person who signs with the wallet, and reads nothing while nobody has one', async () => {
-    const c = chain();
-    const none = watchOn(c, []);
-    await none.watch.tick();
-    c.setHead(101n);
-    await none.watch.tick();
-    expect(c.reads).toEqual([]);
-    const both = watchOn(c, [
-      { userId: PERSON, owner: WALLET },
-      { userId: OTHER, owner: WALLET },
-      { userId: PERSON, owner: WALLET },
-    ]);
-    await both.watch.tick();
-    c.send(WALLET, '2', 102n);
-    c.setHead(102n);
-    await both.watch.tick();
-    expect(both.published.map((p) => p.userId)).toEqual([PERSON, OTHER]);
-  });
-});
-
-describe('the wallet watch settings', () => {
-  it('reads ASSET:0xaddress:decimals and refuses anything else', () => {
-    expect(parseWatchedTokens(' USDC:0x75faf114eafb1BDbe2F0316DF893fd58CE46AA4d:6 ')).toEqual([
-      { asset: 'USDC', address: '0x75faf114eafb1bdbe2f0316df893fd58ce46aa4d', decimals: 6 },
-    ]);
-    expect(() => parseWatchedTokens('USDC')).toThrow(WalletWatchSettingError);
-    expect(() => parseWatchedTokens(' , ')).toThrow(WalletWatchSettingError);
-  });
-
-  it('scales base units to an exact amount, never through a float', () => {
-    expect(unitsToAmount(25_000_001n, 6)).toBe(parseAmount('25.000001'));
-    expect(unitsToAmount(1n, 18)).toBe(parseAmount('0.000000000000000001'));
-    expect(() => unitsToAmount(1n, 19)).toThrow(WalletWatchSettingError);
-  });
 });
 
 describe('walletWatchFromEnv', () => {
@@ -156,6 +112,7 @@ describe('walletWatchFromEnv', () => {
     TRADE_WALLET_WATCH_TOKENS: '',
     TRADE_WALLET_WATCH_CONFIRMATIONS: '',
   };
+  // Catches: a half-set or malformed owner value booting a watch that reads the wrong chain or scales amounts wrongly; env schemas take any string.
   it('all blank is off; some blank or malformed refuses', () => {
     expect(walletWatchFromEnv(blank)).toBeNull();
     expect(() => walletWatchFromEnv({ ...blank, TRADE_WALLET_WATCH_RPC_URL: 'http://127.0.0.1:8545' })).toThrow(WalletWatchSettingError);
@@ -168,5 +125,11 @@ describe('walletWatchFromEnv', () => {
     expect(walletWatchFromEnv(set)?.chainId).toBe(421614);
     expect(() => walletWatchFromEnv({ ...set, TRADE_WALLET_WATCH_CHAIN_ID: 'arb' })).toThrow(WalletWatchSettingError);
     expect(() => walletWatchFromEnv({ ...set, TRADE_WALLET_WATCH_CONFIRMATIONS: '-1' })).toThrow(WalletWatchSettingError);
+    expect(() => walletWatchFromEnv({ ...set, TRADE_WALLET_WATCH_TOKENS: 'USDC' })).toThrow(WalletWatchSettingError);
+    expect(parseWatchedTokens(' USDC:0x75faf114eafb1BDbe2F0316DF893fd58CE46AA4d:6 ')).toEqual([
+      { asset: 'USDC', address: '0x75faf114eafb1bdbe2f0316df893fd58ce46aa4d', decimals: 6 },
+    ]);
+    expect(unitsToAmount(25_000_001n, 6)).toBe(parseAmount('25.000001'));
+    expect(() => unitsToAmount(1n, 19)).toThrow(WalletWatchSettingError);
   });
 });

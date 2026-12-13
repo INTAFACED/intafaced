@@ -113,7 +113,7 @@ export function unitsToAmount(units: bigint, decimals: number): Amount {
 const TRANSFER = parseAbiItem('event Transfer(address indexed from, address indexed to, uint256 value)');
 const WALLETS_PER_READ = 200;
 const isAddress = (a: string): a is Address => /^0x[0-9a-fA-F]{40}$/.test(a);
-export function evmWalletTransferSource(input: {
+function evmWalletTransferSource(input: {
   rpcUrl: string;
   chainId: number;
   tokens: readonly WatchedToken[];
