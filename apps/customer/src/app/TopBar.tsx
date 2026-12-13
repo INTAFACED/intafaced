@@ -13,11 +13,11 @@ import { currentReturnLocation } from './location';
 import { safeReturnTo, type Door } from './navigation';
 import { ShellIcon } from './icons';
 import { shellCopy } from './shell-copy';
+import { AccountMenuBody } from './AccountMenu';
 import { isMerchantArea } from '../features/pay/portal/chrome/model';
 import { lazyRoom } from '../shared/lazy-room';
 import { APP_LINKS } from './app-links';
 
-const AccountMenuBody = lazy(() => import('./AccountMenu').then((m) => ({ default: m.AccountMenuBody })));
 const BellPopover = lazy(() => import('../features/notifications/screen/BellPopover').then((m) => ({ default: m.BellPopover })));
 
 export const preloadMerchantChrome = () => import('../features/pay/portal/chrome/Chrome').then((m) => ({ default: m.MerchantTopBar }));
@@ -72,9 +72,7 @@ export function AccountButton({ avatar = false, onSignOut }: { avatar?: boolean;
       </Button>
       {open && (
         <div className="tb-popover tb-account-menu" id={id}>
-          <Suspense fallback={null}>
-            <AccountMenuBody close={() => setOpen(false)} onSignOut={onSignOut} />
-          </Suspense>
+          <AccountMenuBody close={() => setOpen(false)} onSignOut={onSignOut} />
         </div>
       )}
     </div>
